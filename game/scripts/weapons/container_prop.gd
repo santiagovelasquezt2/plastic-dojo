@@ -4,10 +4,15 @@ extends WeaponBase
 ## and shatters on heavy impact or strike to spawn random weapons, Noodle Boxes, or Chi Idols.
 
 signal spawn_requested(kind: String, pos: Vector3, vel: Vector3)
+signal shattered(debris_root: Node3D)
 
 const POT_HEIGHT: float = 0.45
 const POT_RADIUS: float = 0.22
 const CRATE_SIZE: float = 0.55
+const SHARD_COUNT_MIN: int = 4
+const SHARD_COUNT_MAX: int = 6
+const SHARD_LIFETIME: float = 1.2
+const SHARD_GRAVITY: float = 18.0
 const POT_GLB: String = "res://assets/models/weapons/clay_pot.glb"
 const CRATE_GLB: String = "res://assets/models/weapons/weapon_crate.glb"
 
@@ -25,7 +30,93 @@ const LOOT_TABLE: Array[String] = [
 
 var _hp: float = 16.0
 var _shattered: bool = false
-var _approach_speed := 0.0
+
+
+class ShatterDebrisBurst extends Node3D:
+	var shards: Array[MeshInstance3D] = []
+	var velocities: Array[Vector3] = []
+	var angular_velocities: Array[Vector3] = []
+	var base_scales: Array[Vector3] = []
+	var lifetime: float = SHARD_LIFETIME
+	var gravity: float = SHARD_GRAVITY
+	var elapsed: float = 0.0
+	var floor_y: float = 0.04
+
+	func setup(origin: Vector3, kind: String, inherited_vel: Vector3) -> void:
+		name = "ContainerDebris"
+		add_to_group("container_debris")
+		global_position = origin
+		var is_crate: bool = (kind == "weapon_crate")
+		var primary_mat: StandardMaterial3D = WeaponBase.make_glossy_material(
+			Color(0.64, 0.44, 0.24) if is_crate else Color(0.76, 0.36, 0.20),
+			0.34 if is_crate else 0.26
+		)
+		var accent_mat: StandardMaterial3D = WeaponBase.make_glossy_material(
+			Color(0.28, 0.24, 0.22) if is_crate else Color(0.86, 0.48, 0.26),
+			0.30,
+			0.45 if is_crate else 0.0
+		)
+
+		var shard_count: int = randi_range(SHARD_COUNT_MIN, SHARD_COUNT_MAX)
+		for i in range(shard_count):
+			var shard := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			if is_crate:
+				box.size = Vector3(randf_range(0.14, 0.22), randf_range(0.05, 0.08), randf_range(0.04, 0.07))
+			else:
+				box.size = Vector3(randf_range(0.10, 0.15), randf_range(0.08, 0.12), randf_range(0.035, 0.055))
+			shard.mesh = box
+			shard.material_override = accent_mat if (i == 0 or i == shard_count - 1) else primary_mat
+			var t: float = float(i) / maxf(1.0, float(shard_count - 1))
+			var fan_ang: float = lerpf(0.32, PI - 0.32, t) + randf_range(-0.18, 0.18)
+			shard.position = Vector3(cos(fan_ang) * 0.08, sin(fan_ang) * 0.08, randf_range(-0.06, 0.06))
+			shard.rotation = Vector3(randf_range(-1.2, 1.2), randf_range(-1.2, 1.2), randf_range(-1.8, 1.8))
+			add_child(shard)
+			shards.append(shard)
+			base_scales.append(Vector3.ONE)
+
+			var spd: float = randf_range(3.2, 6.2)
+			var vel := Vector3(
+				cos(fan_ang) * spd + inherited_vel.x,
+				sin(fan_ang) * spd + maxf(0.0, inherited_vel.y) + 1.4,
+				randf_range(-1.1, 1.1)
+			)
+			velocities.append(vel)
+			angular_velocities.append(Vector3(
+				randf_range(-11.0, 11.0),
+				randf_range(-11.0, 11.0),
+				randf_range(-14.0, 14.0)
+			))
+
+	func _physics_process(delta: float) -> void:
+		elapsed += delta
+		var shrink_start: float = lifetime * 0.72
+		var scale_factor: float = 1.0
+		if elapsed > shrink_start:
+			var fade_t: float = clampf((elapsed - shrink_start) / maxf(0.05, lifetime - shrink_start), 0.0, 1.0)
+			scale_factor = maxf(0.01, 1.0 - fade_t)
+
+		for i in range(shards.size()):
+			var shard: MeshInstance3D = shards[i]
+			var vel: Vector3 = velocities[i]
+			var ang: Vector3 = angular_velocities[i]
+			vel.y -= gravity * delta
+			var next_pos: Vector3 = shard.position + vel * delta
+			var world_y: float = global_position.y + next_pos.y
+			if world_y < floor_y and vel.y < 0.0:
+				next_pos.y = floor_y - global_position.y
+				vel.y = -vel.y * 0.36
+				vel.x *= 0.72
+				vel.z *= 0.72
+				ang *= 0.76
+			shard.position = next_pos
+			shard.rotation += ang * delta
+			shard.scale = base_scales[i] * scale_factor
+			velocities[i] = vel
+			angular_velocities[i] = ang
+
+		if elapsed >= lifetime:
+			queue_free()
 
 
 func _ready() -> void:
@@ -35,6 +126,8 @@ func _ready() -> void:
 	throw_damage = 18.0
 	knockback_force = 11.5
 	min_hit_speed = 4.2
+	effective_reach = CRATE_SIZE if container_kind == "weapon_crate" else POT_HEIGHT
+	throw_spin_speed = 12.0
 	mass = 1.6 if container_kind == "clay_pot" else 2.2
 	linear_damp = 0.35
 	angular_damp = 1.1
@@ -122,14 +215,12 @@ func receive_weapon_hit(damage: float, impulse: Vector3, _attacker: Node) -> voi
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
-	# Jolt reports body_entered after solving the impact, often at rest.
-	_approach_speed = linear_velocity.length()
 
 
 func _on_body_entered(body: Node) -> void:
 	if _shattered:
 		return
-	var impact_speed := maxf(_approach_speed, linear_velocity.length())
+	var impact_speed := maxf(_approach_linear_velocity.length(), linear_velocity.length())
 	var thrown_impact := is_thrown and impact_speed >= 5.5
 	super._on_body_entered(body)
 
@@ -148,14 +239,25 @@ func shatter() -> void:
 		return
 	_shattered = true
 	var shatter_pos := Vector3(global_position.x, global_position.y, 0.0)
+	var inherited_vel := Vector3(_approach_linear_velocity.x, _approach_linear_velocity.y, 0.0) * 0.25
 	if holder != null and holder.has_method("release_weapon_reference"):
 		holder.call("release_weapon_reference", self)
 	holder = null
 
+	# Immediately disarm collisions and hide so spawned loot never overlaps the breaking container.
+	collision_layer = 0
+	collision_mask = 0
+	visible = false
+	set_deferred("freeze", true)
+	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col != null:
+		col.set_deferred("disabled", true)
+
 	var sfx_name: String = "crate_break" if container_kind == "weapon_crate" else "pot_shatter"
 	_emit_sfx_with_fighter(sfx_name, shatter_pos, last_thrower)
-	_spawn_debris_burst(shatter_pos)
+	var debris_root: Node3D = _spawn_debris_burst(shatter_pos, inherited_vel)
 	_spawn_loot(shatter_pos)
+	shattered.emit(debris_root)
 	queue_free()
 
 
@@ -183,8 +285,9 @@ func _spawn_loot(pos: Vector3) -> void:
 		loot_kind = "chi_idol"
 		scene_path = LOOT_TABLE[4]
 
-	var spawn_pos := Vector3(pos.x, pos.y + 0.25, 0.0)
-	var pop_vel := Vector3(randf_range(-2.2, 2.2), 5.2, 0.0)
+	# Spawn cleanly above deck height on Z = 0 with gentle pop velocity to prevent physics jitter.
+	var spawn_pos := Vector3(pos.x, maxf(pos.y + 0.18, 0.35), 0.0)
+	var pop_vel := Vector3(randf_range(-1.5, 1.5), 4.4, 0.0)
 
 	# Prefer MatchManager-tracked spawning when connected so loot props get SFX & cleanup wiring.
 	if spawn_requested.get_connections().size() > 0:
@@ -198,46 +301,23 @@ func _spawn_loot(pos: Vector3) -> void:
 		return
 	var loot: Node = (packed as PackedScene).instantiate()
 	if loot is Node3D:
-		parent_node.call_deferred("add_child", loot)
 		var loot_node := loot as Node3D
+		loot_node.position = spawn_pos
+		if loot is RigidBody3D:
+			var rb := loot as RigidBody3D
+			rb.linear_velocity = pop_vel
+		parent_node.call_deferred("add_child", loot)
 		loot_node.set_deferred("global_position", spawn_pos)
 		if loot is RigidBody3D:
 			var rb := loot as RigidBody3D
 			rb.set_deferred("linear_velocity", pop_vel)
 
 
-func _spawn_debris_burst(pos: Vector3) -> void:
+func _spawn_debris_burst(pos: Vector3, inherited_vel: Vector3 = Vector3.ZERO) -> Node3D:
 	var parent_node: Node = get_parent()
 	if parent_node == null:
-		return
-	var shard_color: Color = Color(0.64, 0.44, 0.24) if container_kind == "weapon_crate" else Color(0.76, 0.36, 0.20)
-	var shard_mat: StandardMaterial3D = make_glossy_material(shard_color, 0.32)
-
-	var fx_root := Node3D.new()
-	fx_root.name = "ContainerDebris"
-	parent_node.add_child(fx_root)
-	fx_root.global_position = pos
-
-	var shards: Array[MeshInstance3D] = []
-	var vels: Array[Vector3] = []
-	for i in range(6):
-		var shard := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.11, 0.08, 0.06)
-		shard.mesh = box
-		shard.material_override = shard_mat
-		fx_root.add_child(shard)
-		shards.append(shard)
-		var ang: float = randf_range(0.3, PI - 0.3)
-		var spd: float = randf_range(3.5, 7.5)
-		vels.append(Vector3(cos(ang) * spd, sin(ang) * spd, randf_range(-1.2, 1.2)))
-
-	var tween: Tween = fx_root.create_tween()
-	tween.set_parallel(true)
-	for i in range(shards.size()):
-		var shard: MeshInstance3D = shards[i]
-		var end_pos: Vector3 = vels[i] * 0.45 + Vector3(0.0, -1.6, 0.0)
-		tween.tween_property(shard, "position", end_pos, 0.48)
-		tween.tween_property(shard, "rotation", Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0)), 0.48)
-		tween.tween_property(shard, "scale", Vector3(0.01, 0.01, 0.01), 0.48)
-	tween.chain().tween_callback(fx_root.queue_free)
+		return null
+	var burst := ShatterDebrisBurst.new()
+	parent_node.add_child(burst)
+	burst.setup(pos, container_kind, inherited_vel)
+	return burst

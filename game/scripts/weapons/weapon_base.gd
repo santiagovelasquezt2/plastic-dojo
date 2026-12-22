@@ -15,7 +15,12 @@ const LAYER_PROJECTILE: int = 64
 @export var base_damage: float = 12.0
 @export var throw_damage: float = 16.0
 @export var knockback_force: float = 10.0
+@export var horizontal_knockback_scale: float = 1.0
+@export var min_vertical_knockback: float = 4.5
 @export var min_hit_speed: float = 4.5
+@export var effective_reach: float = 0.50
+@export var throw_spin_speed: float = 14.0
+@export var hit_cooldown_duration: float = 0.22
 @export var grip_offset: Vector3 = Vector3.ZERO
 @export var can_swing: bool = true
 @export var can_throw: bool = true
@@ -29,6 +34,9 @@ var _regrab_locked_fighter: Node = null
 var _hit_cooldowns: Dictionary = {}
 var _visual_root: Node3D = null
 var _age: float = 0.0
+var _approach_linear_velocity: Vector3 = Vector3.ZERO
+var _approach_angular_speed: float = 0.0
+var _approach_speed: float = 0.0
 
 
 func _ready() -> void:
@@ -75,6 +83,38 @@ func _physics_process(delta: float) -> void:
 	if holder == null and (global_position.y < -9.0 or global_position.x < -20.0):
 		queue_free()
 
+	# Jolt reports body_entered after resolving impact impulses; remember pre-impact motion.
+	_approach_linear_velocity = linear_velocity
+	_approach_angular_speed = absf(angular_velocity.z)
+	_approach_speed = linear_velocity.length() + _approach_angular_speed * _angular_hit_radius()
+
+
+func _angular_hit_radius() -> float:
+	return 0.45
+
+
+func _compute_impact_speed() -> float:
+	var live_speed: float = linear_velocity.length() + absf(angular_velocity.z) * _angular_hit_radius()
+	return maxf(live_speed, _approach_speed)
+
+
+func compute_hit_knockback(target_pos: Vector3, _impact_speed: float, origin_pos: Vector3 = global_position) -> Vector3:
+	var dir: Vector3 = target_pos - origin_pos
+	dir.z = 0.0
+	if dir.length_squared() < 0.001:
+		dir = Vector3(1.0, 0.3, 0.0)
+	else:
+		dir = dir.normalized()
+	return Vector3(
+		dir.x * knockback_force * horizontal_knockback_scale,
+		maxf(dir.y * knockback_force, min_vertical_knockback),
+		0.0
+	)
+
+
+func _should_cause_knockdown(damage: float, _impact_speed: float) -> bool:
+	return is_thrown or damage >= 14.0
+
 
 func _enforce_planar_lock() -> void:
 	axis_lock_linear_z = true
@@ -100,6 +140,9 @@ func on_picked_up(fighter: Node, _hand_body: RigidBody3D) -> void:
 	is_thrown = false
 	regrab_lock_timer = 0.0
 	_regrab_locked_fighter = null
+	_approach_linear_velocity = Vector3.ZERO
+	_approach_angular_speed = 0.0
+	_approach_speed = 0.0
 	# Let the carrier's feet decide which platforms support the pair. A
 	# separate one-way collision can leave a weapon pinned above the hand.
 	_set_platform_collision(false)
@@ -115,6 +158,9 @@ func on_dropped(release_vel: Vector3) -> void:
 	regrab_lock_timer = regrab_lock_duration
 	_regrab_locked_fighter = prev_holder
 	linear_velocity = Vector3(release_vel.x, release_vel.y, 0.0)
+	_approach_linear_velocity = linear_velocity
+	_approach_angular_speed = absf(angular_velocity.z)
+	_approach_speed = linear_velocity.length()
 	if prev_holder != null:
 		_set_fighter_collision_exceptions(prev_holder, false)
 
@@ -127,7 +173,11 @@ func on_thrown(thrower: Node, launch_vel: Vector3) -> void:
 	regrab_lock_timer = regrab_lock_duration
 	_regrab_locked_fighter = prev_holder
 	linear_velocity = Vector3(launch_vel.x, launch_vel.y, 0.0)
-	angular_velocity = Vector3(0.0, 0.0, -14.0 * signf(launch_vel.x if absf(launch_vel.x) > 0.1 else 1.0))
+	var spin_sign: float = signf(launch_vel.x if absf(launch_vel.x) > 0.1 else 1.0)
+	angular_velocity = Vector3(0.0, 0.0, -throw_spin_speed * spin_sign)
+	_approach_linear_velocity = linear_velocity
+	_approach_angular_speed = absf(angular_velocity.z)
+	_approach_speed = linear_velocity.length() + _approach_angular_speed * _angular_hit_radius()
 	if prev_holder != null:
 		# Brief grace so thrown weapon exits thrower's body cleanly.
 		_schedule_clear_thrower_exceptions(prev_holder)
@@ -165,7 +215,7 @@ func receive_weapon_hit(_damage: float, _impulse: Vector3, _attacker: Node) -> v
 func _on_body_entered(body: Node) -> void:
 	if body == null:
 		return
-	var speed: float = linear_velocity.length() + absf(angular_velocity.z) * 0.45
+	var speed: float = _compute_impact_speed()
 	if speed < min_hit_speed:
 		if is_thrown and (body is StaticBody3D):
 			is_thrown = false
@@ -175,32 +225,29 @@ func _on_body_entered(body: Node) -> void:
 	var attacker: Node = last_thrower if is_thrown else holder
 
 	if victim != null and victim != attacker:
+		if not is_thrown and regrab_lock_timer > 0.0 and victim == _regrab_locked_fighter:
+			return
 		var key: int = victim.get_instance_id()
 		if _hit_cooldowns.has(key):
 			return
-		_hit_cooldowns[key] = 0.22
+		_hit_cooldowns[key] = hit_cooldown_duration
 		var dmg: float = throw_damage if is_thrown else base_damage
 		var victim_pos: Vector3 = victim.call("get_focus_position") as Vector3 if victim.has_method("get_focus_position") else (victim as Node3D).global_position
-		var dir: Vector3 = (victim_pos - global_position)
-		dir.z = 0.0
-		if dir.length_squared() < 0.001:
-			dir = Vector3(1.0, 0.3, 0.0)
-		else:
-			dir = dir.normalized()
-		var kb: Vector3 = Vector3(dir.x * knockback_force, maxf(dir.y * knockback_force, 4.5), 0.0)
+		var kb: Vector3 = compute_hit_knockback(victim_pos, speed, global_position)
 		if victim.has_method("receive_hit"):
-			victim.call("receive_hit", dmg, kb, attacker, is_thrown or dmg >= 14.0, weapon_kind)
+			victim.call("receive_hit", dmg, kb, attacker, _should_cause_knockdown(dmg, speed), weapon_kind)
 		_emit_sfx_with_fighter("plastic_clack", global_position, attacker)
 		if is_thrown:
 			is_thrown = false
 	elif body is WeaponBase and body != self:
 		var other_prop := body as WeaponBase
 		if other_prop.has_method("receive_weapon_hit"):
-			other_prop.receive_weapon_hit(base_damage, linear_velocity * 0.5, attacker)
-		sfx_event.emit("plastic_clack", global_position)
+			var impact_vel: Vector3 = _approach_linear_velocity if _approach_linear_velocity.length_squared() > linear_velocity.length_squared() else linear_velocity
+			other_prop.receive_weapon_hit(base_damage, impact_vel * 0.5, attacker)
+		_emit_sfx_with_fighter("plastic_clack", global_position, attacker)
 	elif body is StaticBody3D:
 		if is_thrown and speed >= 6.0:
-			sfx_event.emit("plastic_clack", global_position)
+			_emit_sfx_with_fighter("plastic_clack", global_position, attacker)
 			is_thrown = false
 
 

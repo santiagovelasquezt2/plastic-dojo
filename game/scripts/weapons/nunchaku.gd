@@ -7,23 +7,38 @@ const HANDLE_LENGTH: float = 0.34
 const HANDLE_RADIUS: float = 0.038
 const CHAIN_LENGTH: float = 0.18
 const CHAIN_LINKS: int = 3
+const HANDLE_B_THROW_SPIN: float = 36.0
+const MULTI_HIT_WINDOW_GUARD: float = 0.045
 const GLB_PATH: String = "res://assets/models/weapons/nunchaku_handle.glb"
 
 var handle_b: RigidBody3D = null
 var _chain_joint: Generic6DOFJoint3D = null
 var _chain_visual_root: Node3D = null
 var _chain_link_meshes: Array[MeshInstance3D] = []
+var _prev_swing_dir: Vector2 = Vector2.ZERO
+var _whip_sfx_cooldown: float = 0.0
+var _handle_b_approach_speed: float = 0.0
+var _handle_b_approach_velocity: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
 	weapon_kind = "nunchaku"
-	base_damage = 13.0
+	base_damage = 12.0
 	throw_damage = 16.0
-	knockback_force = 10.5
-	min_hit_speed = 3.5
+	knockback_force = 9.5
+	horizontal_knockback_scale = 0.95
+	min_vertical_knockback = 4.6
+	min_hit_speed = 3.2
+	effective_reach = HANDLE_LENGTH * 2.0 + CHAIN_LENGTH
+	throw_spin_speed = 30.0
+	hit_cooldown_duration = 0.10
 	mass = 0.45
-	linear_damp = 0.25
-	angular_damp = 0.65
+	linear_damp = 0.22
+	angular_damp = 0.55
+	var plastic := PhysicsMaterial.new()
+	plastic.friction = 0.30
+	plastic.bounce = 0.25
+	physics_material_override = plastic
 	collision_layer = LAYER_WEAPON_PROP
 	collision_mask = LAYER_WORLD | LAYER_ONEWAY | LAYER_FIGHTER_BODY | LAYER_WEAPON_PROP
 	_ensure_collider()
@@ -85,8 +100,9 @@ func _setup_second_handle_and_chain() -> void:
 	handle_b.name = "HandleB"
 	handle_b.top_level = true
 	handle_b.mass = mass # Exact 1:1 mass ratio (well under 10:1 stability ceiling)
-	handle_b.linear_damp = 0.25
-	handle_b.angular_damp = 0.55
+	handle_b.linear_damp = 0.22
+	handle_b.angular_damp = 0.48
+	handle_b.physics_material_override = physics_material_override
 	handle_b.continuous_cd = true
 	handle_b.can_sleep = false
 	handle_b.contact_monitor = true
@@ -167,6 +183,8 @@ func _setup_second_handle_and_chain() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if _whip_sfx_cooldown > 0.0:
+		_whip_sfx_cooldown = maxf(0.0, _whip_sfx_cooldown - delta)
 	if handle_b == null or not is_instance_valid(handle_b):
 		return
 
@@ -186,11 +204,13 @@ func _physics_process(delta: float) -> void:
 		var stretch: float = dist - CHAIN_LENGTH
 		var rel_vel: Vector3 = handle_b.linear_velocity - linear_velocity
 		var radial_speed: float = rel_vel.dot(dir)
-		var pull_mag: float = clampf(stretch * 140.0 + maxf(0.0, radial_speed) * 14.0, 0.0, 55.0)
+		var pull_mag: float = clampf(stretch * 145.0 + maxf(0.0, radial_speed) * 14.0, 0.0, 58.0)
 		var pull: Vector3 = dir * pull_mag
 		handle_b.apply_force(-pull, tip_b - handle_b.global_position)
 		apply_force(pull * 0.45, tip_a - global_position)
 
+	_handle_b_approach_velocity = handle_b.linear_velocity
+	_handle_b_approach_speed = handle_b.linear_velocity.length() + absf(handle_b.angular_velocity.z) * 0.35
 	_update_chain_visuals(tip_a, tip_b)
 
 
@@ -219,6 +239,9 @@ func _update_chain_visuals(tip_a: Vector3, tip_b: Vector3) -> void:
 
 func on_picked_up(fighter: Node, hand_body: RigidBody3D) -> void:
 	super.on_picked_up(fighter, hand_body)
+	_prev_swing_dir = Vector2.ZERO
+	_handle_b_approach_speed = 0.0
+	_handle_b_approach_velocity = Vector3.ZERO
 	_set_handle_b_fighter_exceptions(fighter, true)
 
 
@@ -235,8 +258,11 @@ func _clear_of_platforms() -> bool:
 func on_dropped(release_vel: Vector3) -> void:
 	var prev_holder: Node = holder
 	super.on_dropped(release_vel)
+	_prev_swing_dir = Vector2.ZERO
 	if handle_b != null and is_instance_valid(handle_b):
 		handle_b.linear_velocity = Vector3(release_vel.x, release_vel.y, 0.0)
+		_handle_b_approach_velocity = handle_b.linear_velocity
+		_handle_b_approach_speed = handle_b.linear_velocity.length()
 	if prev_holder != null:
 		_set_handle_b_fighter_exceptions(prev_holder, false)
 
@@ -244,9 +270,17 @@ func on_dropped(release_vel: Vector3) -> void:
 func on_thrown(thrower: Node, launch_vel: Vector3) -> void:
 	var prev_holder: Node = holder if holder != null else thrower
 	super.on_thrown(thrower, launch_vel)
+	_prev_swing_dir = Vector2.ZERO
 	if handle_b != null and is_instance_valid(handle_b):
-		handle_b.linear_velocity = Vector3(launch_vel.x, launch_vel.y, 0.0)
-		handle_b.angular_velocity = Vector3(0.0, 0.0, -24.0 * signf(launch_vel.x if absf(launch_vel.x) > 0.1 else 1.0))
+		var spin_sign: float = signf(launch_vel.x if absf(launch_vel.x) > 0.1 else 1.0)
+		var planar_launch := Vector3(launch_vel.x, launch_vel.y, 0.0)
+		var whip_scale: float = clampf(planar_launch.length() / 12.0, 0.0, 1.0)
+		var perp := Vector3(-planar_launch.y, planar_launch.x, 0.0)
+		perp = perp.normalized() if perp.length_squared() > 0.001 else Vector3(0.0, 1.0, 0.0)
+		handle_b.linear_velocity = planar_launch + perp * (3.2 * whip_scale * spin_sign)
+		handle_b.angular_velocity = Vector3(0.0, 0.0, -HANDLE_B_THROW_SPIN * spin_sign)
+		_handle_b_approach_velocity = handle_b.linear_velocity
+		_handle_b_approach_speed = handle_b.linear_velocity.length() + absf(handle_b.angular_velocity.z) * 0.35
 	if prev_holder != null and is_inside_tree():
 		var tree: SceneTree = get_tree()
 		if tree != null:
@@ -258,39 +292,95 @@ func on_thrown(thrower: Node, launch_vel: Vector3) -> void:
 
 func apply_swing_input(right_stick: Vector2, hand_pos: Vector3, facing: float, dt: float) -> void:
 	super.apply_swing_input(right_stick, hand_pos, facing, dt)
-	if holder == null or handle_b == null or not is_instance_valid(handle_b):
+	if holder == null:
 		return
-	if right_stick.length() > 0.22:
-		# Whip momentum into handle B along the right-stick direction.
-		var whip_dir := Vector3(right_stick.x, right_stick.y, 0.0).normalized()
-		handle_b.apply_central_force(whip_dir * 18.0)
+	if right_stick.length() <= 0.18:
+		_prev_swing_dir = Vector2.ZERO
+		return
+
+	var stick_dir: Vector2 = right_stick.normalized()
+	var angular_flick: float = 0.0
+	if _prev_swing_dir.length_squared() > 0.01:
+		var delta_angle: float = _prev_swing_dir.angle_to(stick_dir)
+		angular_flick = clampf(delta_angle / maxf(dt, 0.004), -22.0, 22.0)
+	_prev_swing_dir = stick_dir
+
+	# Snappy extra whip torque on handle A for crisp flick arcs.
+	var target_angle: float = atan2(stick_dir.y, stick_dir.x) - PI * 0.5
+	var angle_err: float = wrapf(target_angle - rotation.z, -PI, PI)
+	var snap_torque: float = clampf(angle_err * 20.0 + angular_flick * 1.15, -28.0, 28.0)
+	apply_torque(Vector3(0.0, 0.0, snap_torque))
+
+	if handle_b != null and is_instance_valid(handle_b):
+		var whip_dir := Vector3(stick_dir.x, stick_dir.y, 0.0)
+		var chain_vec: Vector3 = handle_b.global_position - global_position
+		chain_vec.z = 0.0
+		var tangent := Vector3(-whip_dir.y, whip_dir.x, 0.0)
+		if chain_vec.length_squared() > 0.001:
+			var chain_dir: Vector3 = chain_vec.normalized()
+			tangent = Vector3(-chain_dir.y, chain_dir.x, 0.0)
+		var tangential_push: float = clampf(angular_flick * 2.2, -22.0, 22.0)
+		handle_b.apply_central_force(whip_dir * 24.0 + tangent * tangential_push)
+		handle_b.apply_torque(Vector3(0.0, 0.0, clampf(angular_flick * 1.35 + angle_err * 8.0, -16.0, 16.0)))
+
+	if absf(angular_flick) > 8.5 and _whip_sfx_cooldown <= 0.0:
+		_whip_sfx_cooldown = 0.26
+		_emit_sfx_with_fighter("whoosh", global_position, holder)
+
+
+func _on_body_entered(body: Node) -> void:
+	if body == null or body == handle_b:
+		return
+	var speed: float = _compute_impact_speed()
+	if speed < min_hit_speed:
+		if is_thrown and (body is StaticBody3D):
+			is_thrown = false
+		return
+	var victim: Node = _resolve_fighter_owner(body)
+	var attacker: Node = last_thrower if is_thrown else holder
+	if victim != null and victim != attacker:
+		if _try_register_multi_hit(victim, attacker, "a", global_position, speed):
+			if is_thrown:
+				is_thrown = false
+		return
+	super._on_body_entered(body)
 
 
 func _on_handle_b_body_entered(body: Node) -> void:
 	if body == null or body == self or handle_b == null:
 		return
-	var speed: float = handle_b.linear_velocity.length() + absf(handle_b.angular_velocity.z) * 0.35
+	var live_speed: float = handle_b.linear_velocity.length() + absf(handle_b.angular_velocity.z) * 0.35
+	var speed: float = maxf(live_speed, _handle_b_approach_speed)
 	if speed < min_hit_speed:
 		return
 	var victim: Node = _resolve_fighter_owner(body)
 	var attacker: Node = last_thrower if is_thrown else holder
 	if victim != null and victim != attacker:
-		var key: int = victim.get_instance_id()
-		if _hit_cooldowns.has(key):
-			return
-		_hit_cooldowns[key] = 0.20
-		var victim_pos: Vector3 = victim.call("get_focus_position") as Vector3 if victim.has_method("get_focus_position") else (victim as Node3D).global_position
-		var dir: Vector3 = victim_pos - handle_b.global_position
-		dir.z = 0.0
-		dir = dir.normalized() if dir.length_squared() > 0.001 else Vector3(1.0, 0.3, 0.0)
-		var dmg: float = throw_damage if is_thrown else base_damage
-		var kb := Vector3(dir.x * knockback_force, maxf(dir.y * knockback_force, 5.0), 0.0)
-		if victim.has_method("receive_hit"):
-			victim.call("receive_hit", dmg, kb, attacker, is_thrown or speed > 9.5, "nunchaku")
-		_emit_sfx_with_fighter("plastic_clack", handle_b.global_position, attacker)
+		_try_register_multi_hit(victim, attacker, "b", handle_b.global_position, speed)
 	elif body is WeaponBase and body != self:
 		var prop := body as WeaponBase
-		prop.receive_weapon_hit(base_damage, handle_b.linear_velocity * 0.5, attacker)
+		var impact_vel: Vector3 = _handle_b_approach_velocity if _handle_b_approach_velocity.length_squared() > handle_b.linear_velocity.length_squared() else handle_b.linear_velocity
+		prop.receive_weapon_hit(base_damage, impact_vel * 0.5, attacker)
+		_emit_sfx_with_fighter("plastic_clack", handle_b.global_position, attacker)
+
+
+func _try_register_multi_hit(victim: Node, attacker: Node, handle_tag: String, hit_pos: Vector3, speed: float) -> bool:
+	if not is_thrown and regrab_lock_timer > 0.0 and victim == _regrab_locked_fighter:
+		return false
+	var vid: String = str(victim.get_instance_id())
+	var handle_key: String = handle_tag + ":" + vid
+	var any_key: String = "any:" + vid
+	if _hit_cooldowns.has(handle_key) or _hit_cooldowns.has(any_key):
+		return false
+	_hit_cooldowns[handle_key] = hit_cooldown_duration
+	_hit_cooldowns[any_key] = MULTI_HIT_WINDOW_GUARD
+	var victim_pos: Vector3 = victim.call("get_focus_position") as Vector3 if victim.has_method("get_focus_position") else (victim as Node3D).global_position
+	var dmg: float = throw_damage if is_thrown else base_damage
+	var kb: Vector3 = compute_hit_knockback(victim_pos, speed, hit_pos)
+	if victim.has_method("receive_hit"):
+		victim.call("receive_hit", dmg, kb, attacker, is_thrown or speed > 9.5, "nunchaku")
+	_emit_sfx_with_fighter("plastic_clack", hit_pos, attacker)
+	return true
 
 
 func _set_handle_b_fighter_exceptions(fighter: Node, enabled: bool) -> void:
