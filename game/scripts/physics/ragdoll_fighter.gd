@@ -1068,6 +1068,8 @@ func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockd
 		state = FighterState.STUNNED
 		_stun_timer = 1.0
 		_tumble(kb_planar)
+	else:
+		_vary_recoil(RagdollTuning.LIGHT_HIT_SCALE * kb_planar.length() / 11.5)
 
 	damaged.emit(self, dealt, attacker)
 	health_changed.emit(self, health, MAX_HEALTH)
@@ -1107,13 +1109,29 @@ func _tumble(launch: Vector3) -> void:
 	for body in _body_list:
 		center += body.global_position * body.mass
 	center /= _total_mass
-	_reaction_index = (_reaction_index + 3) % 7
+	var step := ((_reaction_index + 1) * 3) % 7
+	var offset := (step - 3) / 3.0
 	var direction := -signf(launch.x) if absf(launch.x) > 0.1 else facing
-	var spin := direction * (RagdollTuning.TUMBLE_SPEED + RagdollTuning.TUMBLE_VARIANCE * (_reaction_index - 3) / 3.0)
+	var spin := direction * (RagdollTuning.TUMBLE_SPEED + RagdollTuning.TUMBLE_VARIANCE * offset)
 	for body in _body_list:
 		var tangent := Vector3.BACK.cross(body.global_position - center) * spin
 		body.linear_velocity += tangent + Vector3.UP * 0.42
 		body.angular_velocity.z = spin
+	_vary_recoil(1.0)
+
+
+func _vary_recoil(strength: float) -> void:
+	# Golden-angle steps keep the limb response out of sync with the seven
+	# tumble speeds without consuming random numbers from the match or bots.
+	_reaction_index += 1
+	var phase := _reaction_index * 2.39996323
+	var arms := Vector3(cos(phase), sin(phase), 0) * RagdollTuning.ARM_IMPULSE * strength
+	var legs := Vector3.RIGHT * sin(phase) * RagdollTuning.LEG_IMPULSE * strength
+	_lower_arm_l.apply_central_impulse(arms)
+	_lower_arm_r.apply_central_impulse(-arms)
+	_lower_leg_l.apply_central_impulse(legs)
+	_lower_leg_r.apply_central_impulse(-legs)
+	_head.angular_velocity.z += cos(phase) * RagdollTuning.HEAD_SPIN_VARIANCE * strength
 
 
 func _trigger_ko(attacker: Node, cause: String) -> void:

@@ -38,6 +38,7 @@ const LEAN_SWAY := 0.16
 const TUMBLE_SPEED := 5.2 # rad/s
 const TUMBLE_VARIANCE := 1.8 # ±rad/s, less than TUMBLE_SPEED
 const HEAD_SPIN_VARIANCE := 3.0 # ±rad/s
+const LIGHT_HIT_SCALE := 0.25 # maximum fraction of full recoil
 const ARM_IMPULSE := 1.15 # N·s
 const LEG_IMPULSE := 1.65 # N·s
 
