@@ -1,9 +1,9 @@
 extends Node3D
-## Tree Glade. Attach directly to Arena and call configure(stage_index).
+## Glade. Attach directly to Arena and call configure(stage_index).
 ## Three moss pads share the tree's roots, but rebound independently.
 
 const ArenaRig := preload("res://scripts/match/stage_lion_temple.gd").ArenaRig
-const TITLE := "Tree Glade"
+const TITLE := "Glade"
 const SPAWNS := [Vector3(-6, 1.3, 0), Vector3(6, 1.3, 0), Vector3(-3.7, 3.45, 0), Vector3(3.7, 4.0, 0)]
 const BARK := "492536"
 const CEDAR := "a25435"

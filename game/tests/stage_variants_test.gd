@@ -44,7 +44,8 @@ func _run() -> void:
 	frames = "--frames" in OS.get_cmdline_user_args()
 	if frames:
 		RenderingServer.render_loop_enabled = false
-	_check(Club.STAGES == ["Lantern Courtyard", "Windmill", "Nin Bin Cliff", "Whale Restaurant", "Lion Temple", "Tree Glade"], "selector roster")
+	_check(Club.STAGES == ["Village", "Windmill", "Ninja Hideout", "Whale Restaurant",
+			"Lion Temple", "Glade"], "selector roster in saved stage order")
 	_check(Engine.physics_ticks_per_second == 120, "120 Hz physics")
 	await _switch_stages()
 	root.add_child(stage_root)
@@ -127,7 +128,7 @@ func _exercise(index: int) -> void:
 			layout = [Vector2(-8.4, -2.7), Vector2(-2.3, 2.3), Vector2(2.7, 8.4), Vector2(-4.65, 4.65)]
 			tops = Vector2(2.5, 2.5)
 		elif index == 5:
-			stage = arena.get_node("Tree Glade")
+			stage = arena.get_node("Glade")
 			hub = stage.leaves[1]
 			layout = [Vector2(-8.025, -1.875), Vector2(-2.475, 1.175), Vector2(2.825, 8.075), Vector2(-5.25, 6.1)]
 			tops = Vector2(2.15, 2.7)

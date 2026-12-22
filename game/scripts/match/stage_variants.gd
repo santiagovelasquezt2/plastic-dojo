@@ -2,7 +2,10 @@ extends Node3D
 ## Visuals live here. Playable bodies live under the same arena's Collision rig.
 const LionTemple := preload("res://scripts/match/stage_lion_temple.gd")
 const TreeGlade := preload("res://scripts/match/stage_tree_glade.gd")
-const NAMES := ["Lantern Courtyard", "Windmill", "Nin Bin Cliff", "Whale Restaurant",
+# Order is saved in player profiles. Slot 0 is a layout guess based on the
+# open middle and pagoda in Village (research/03 §3). The courtyard has a
+# flat deck and three raised platforms where the console arena has a grassy bowl.
+const NAMES := ["Village", "Windmill", "Ninja Hideout", "Whale Restaurant",
 		LionTemple.TITLE, TreeGlade.TITLE]
 const CLIFF_EDGE := 8.75
 
