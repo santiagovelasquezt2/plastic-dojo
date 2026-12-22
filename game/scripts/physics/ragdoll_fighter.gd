@@ -61,6 +61,7 @@ enum FighterState {
 @export var display_name: String = "P1"
 @export var player_color: Color = Color(0.184, 0.769, 0.310)
 @export var is_ai: bool = false
+var team_id := -1
 @export var ai_level: int = 2
 @export var auto_respawn: bool = false
 
@@ -326,6 +327,10 @@ func is_grounded() -> bool:
 
 func is_grabbed() -> bool:
 	return _grabbed_by != null and is_instance_valid(_grabbed_by)
+
+
+func is_ally(other: Node) -> bool:
+	return team_id >= 0 and other != self and other is RagdollFighter and other.team_id == team_id
 
 
 func is_holding_fighter() -> bool:
@@ -773,7 +778,7 @@ func _handle_grab_and_ledge_inputs(intent: InputIntent) -> void:
 				best = score_prop
 		if not offhand:
 			for other: RagdollFighter in get_tree().get_nodes_in_group("fighters"):
-				if other == self or not other.is_alive or other.is_grabbed() or other._grab_immunity_timer > 0.0:
+				if other == self or is_ally(other) or not other.is_alive or other.is_grabbed() or other._grab_immunity_timer > 0.0:
 					continue
 				var score_other := _grab_score(other.get_focus_position(), aim, 1.15, 1)
 				if score_other > best:
@@ -960,7 +965,7 @@ func _strike_contact(kick: bool, kb: Vector2, damage: float, knockdown: bool, ta
 		if rb == null or rb == _held_weapon or rb == _held_weapon_offhand:
 			continue
 		var victim := rb.get_meta("fighter") as RagdollFighter if rb.has_meta("fighter") else null
-		if victim != null and victim.is_alive and not struck.has(victim):
+		if victim != null and not is_ally(victim) and victim.is_alive and not struck.has(victim):
 			struck[victim] = true
 			var hp_before := victim.health
 			victim.receive_hit(damage, Vector3(kb.x, kb.y, 0), self, knockdown, tag)
@@ -985,11 +990,11 @@ func _strike_contact(kick: bool, kb: Vector2, damage: float, knockdown: bool, ta
 
 
 func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockdown: bool = false, source_tag: String = "melee") -> void:
-	if not is_alive or _invuln_timer > 0.0:
+	if not is_alive or _invuln_timer > 0.0 or is_ally(attacker):
 		return
 
 	# Check directional Block shield!
-	if state == FighterState.BLOCKING and not is_stunned():
+	if source_tag != "ricochet" and state == FighterState.BLOCKING and not is_stunned():
 		var incoming_dir := Vector2(-knockback.x, -knockback.y)
 		if attacker != null and is_instance_valid(attacker) and attacker.has_method("get_focus_position"):
 			var a_pos: Vector3 = attacker.call("get_focus_position") as Vector3
@@ -1789,6 +1794,9 @@ func _apply_player_appearance() -> void:
 				var h_inst: Node = (h_res as PackedScene).instantiate()
 				if h_inst is Node3D:
 					head_holder.add_child(h_inst)
+					if team_id >= 0:
+						for piece in h_inst.find_children("*", "MeshInstance3D", true, false):
+							piece.material_override = tunic_mat
 					hat_loaded = true
 		if not hat_loaded:
 			_build_fallback_hat(player_id, head_holder, tunic_mat, dark_mat)

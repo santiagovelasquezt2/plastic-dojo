@@ -357,7 +357,7 @@ func _tick_firefly(intent: InputIntent, dt: float, torso_pos: Vector3) -> void:
 	if tree != null:
 		for node in tree.get_nodes_in_group("fighters"):
 			var target := node as RagdollFighter
-			if target == null or target == _fighter or not target.is_alive or target._invuln_timer > 0.0:
+			if target == null or target == _fighter or target.is_ally(_fighter) or not target.is_alive or target._invuln_timer > 0.0:
 				continue
 			var f_pos := target.get_focus_position()
 			var dist_xy: float = Vector2(f_pos.x - torso_pos.x, f_pos.y - torso_pos.y).length()

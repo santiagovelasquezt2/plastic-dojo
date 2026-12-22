@@ -22,6 +22,11 @@ var _firefly_cooldown: float = 0.0
 var _target_node: Node = null
 var _swing_phase := 0.0
 var _grab_cooldown := 0.0
+var _anchor := Vector3.ZERO
+var _stationary := 0.0
+var _sidestep := 0.0
+var _step_dir := 0.0
+var _lip_time := 0.0
 
 
 func compute_intent(fighter: Node, dt: float) -> InputIntent:
@@ -49,6 +54,7 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 
 	# 1. Escape grab cleanly using the same fair Chi-mod input as humans!
 	if grabbed:
+		_reset_footwork()
 		_combo_queue.clear()
 		if level >= 2:
 			intent.chi_mod_held = true
@@ -61,6 +67,7 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 		return intent
 
 	if fighter.is_holding_fighter():
+		_reset_footwork()
 		# Let the tether pull the victim in, then throw towards the open edge.
 		intent.move = Vector2(-0.97, 0.24)
 		intent.right_stick = Vector2(0.0, -1.0)
@@ -69,7 +76,9 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 
 	# 2. Steer active Firefly cleanly toward target or back onto the deck!
 	if chi_sys != null and chi_sys.has_method("is_in_firefly") and bool(chi_sys.call("is_in_firefly")):
-		if my_pos.x < -7.5:
+		if my_pos.x < -9.8 and my_pos.y < 0.8:
+			intent.move = Vector2(0, 1)
+		elif my_pos.x < -7.5:
 			intent.move = Vector2(0.85, 0.55).normalized()
 		elif _target_node != null and is_instance_valid(_target_node) and _target_node.has_method("get_focus_position"):
 			var tp: Vector3 = _target_node.call("get_focus_position") as Vector3
@@ -89,6 +98,22 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 		return intent
 
 	# 4. Left-cliff danger & recovery!
+	# Steering into the end of the deck can wedge an arm beneath the lip.
+	# Pull free before trying to climb, or fall clear if out of Chi.
+	if grounded or my_pos.x > -9.5 or my_pos.y > 0.45:
+		_lip_time = 0.0
+	elif _lip_time >= 0.4 or absf(my_vel.y) < 0.5:
+		_lip_time += dt
+		if _lip_time >= 0.4:
+			intent.move = Vector2.LEFT
+			if _lip_time >= 0.6 and level >= 2 and my_chi >= 1.0 and _firefly_cooldown <= 0.0:
+				_lip_time = 0.0
+				_firefly_aim = Vector2(0, 1)
+				intent.punch_held = true
+				_firefly_trigger_phase = 1
+			return intent
+	else:
+		_lip_time = 0.0
 	if my_pos.x < CLIFF_DANGER_X:
 		# Hard bot uses upward-right Firefly to rescue from the left cliff!
 		if level >= 3 and not grounded and (my_pos.y < 0.6 or my_vel.y < -1.5) and my_chi >= 1.0 and _firefly_cooldown <= 0.0:
@@ -174,6 +199,9 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 	if deciding:
 		_decision_timer = _get_reaction_interval(level)
 		_target_node = _find_nearest_enemy(fighter, my_pos)
+
+	if _reposition_if_stalled(intent, my_pos, grounded, dt):
+		return intent
 
 	# 11. Opportunistic pickup / weapon grab (Medium & Hard)
 	var held_weapon: WeaponBase = fighter.call("get_held_weapon") as WeaponBase if fighter.has_method("get_held_weapon") else null
@@ -315,6 +343,40 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 	return intent
 
 
+func _reset_footwork() -> void:
+	_lip_time = 0.0
+	_stationary = 0.0
+	_sidestep = 0.0
+
+
+# Two weapon users can swing indefinitely just inside the pursuit threshold.
+# Break the deadlock with a short hop, using the same movement inputs as P1.
+func _reposition_if_stalled(intent: InputIntent, pos: Vector3, grounded: bool, dt: float) -> bool:
+	if not is_instance_valid(_target_node) or not _target_node.is_alive:
+		_reset_footwork()
+		return false
+	if pos.distance_squared_to(_anchor) >= 0.04:
+		_anchor = pos
+		_stationary = 0.0
+	_stationary += dt
+	if _stationary >= 3.0:
+		var dx: float = _target_node.get_focus_position().x - pos.x
+		_step_dir = signf(dx) if absf(dx) > 1.8 else (-1.0 if dx >= 0 else 1.0)
+		if absf(pos.x) > 6.0:
+			_step_dir = -signf(pos.x)
+		_stationary = 0.0
+		_sidestep = 0.35
+		_grab_cooldown = maxf(_grab_cooldown, 0.75)
+		_combo_queue.clear()
+		intent.jump_pressed = grounded
+		intent.jump_held = grounded
+	if _sidestep <= 0.0:
+		return false
+	_sidestep -= dt
+	intent.move.x = _step_dir
+	return true
+
+
 func _queue_combo_for_level(level: int) -> void:
 	_combo_queue.clear()
 	if level == 1:
@@ -357,6 +419,7 @@ func _tick_timers(dt: float) -> void:
 
 
 func _reset_substates() -> void:
+	_reset_footwork()
 	_target_node = null
 	_decision_timer = 0.0
 	_combo_step_timer = 0.0
@@ -376,6 +439,8 @@ func _find_nearest_enemy(self_fighter: Node, my_pos: Vector3) -> Node:
 	var best_d: float = 999.0
 	for node in tree.get_nodes_in_group("fighters"):
 		if node == self_fighter or not is_instance_valid(node):
+			continue
+		if self_fighter is RagdollFighter and self_fighter.is_ally(node):
 			continue
 		if not bool(node.get("is_alive")):
 			continue

@@ -21,6 +21,8 @@ func _run() -> void:
 			await _duel(level, "shuriken")
 			await _duel(level, "pinned")
 	await _duel(3, "rescue")
+	await _duel(2, "lip")
+	await _duel(1, "stall")
 	print("[BOT] failures=", failures)
 	quit(int(failures > 0))
 
@@ -47,14 +49,26 @@ func _duel(level: int, task: String) -> void:
 	for i in 170:
 		await physics_frame
 	bot.ai_level = level
+	if task == "stall":
+		await _stall(bot, player)
+		room.queue_free()
+		await physics_frame
+		return
 	if task == "rescue":
 		bot.respawn_at(Vector3(-11.2, 0.5, 0))
+	if task == "lip":
+		# Hold the seed 403 wedged position constant for half a second.
+		bot.respawn_at(Vector3(-10.38, -0.28, 0) - bot._rest_offsets.torso)
+		for i in 50:
+			var output := bot.bot_controller.compute_intent(bot, 1.0 / 120)
+			if i == 49:
+				_check(output.move.x < 0, "pull free of the cliff")
 	var closest := INF
 	var rescued := false
 	var dashed := false
 	var fired := false
 	var picked := false
-	var duration: int = {"pursuit": 720, "rescue": 360, "shuriken": 120, "pinned": 720}[task]
+	var duration: int = {"pursuit": 720, "rescue": 360, "shuriken": 120, "pinned": 720, "lip": 600}[task]
 	for tick in duration:
 		var input := InputIntent.new()
 		if task == "pursuit":
@@ -74,6 +88,8 @@ func _duel(level: int, task: String) -> void:
 	var label := "%s L%d" % [task, level]
 	print("[BOT] ", label, " closest=", closest, " P1 HP=", player.health, " P2=", bot.get_focus_position())
 	match task:
+		"lip":
+			_check(rescued and dashed, label)
 		"rescue":
 			print("[BOT] dash=", dashed, " landed=", rescued)
 			_check(dashed and rescued and bot.is_alive, label)
@@ -89,3 +105,35 @@ func _duel(level: int, task: String) -> void:
 				_check(closest < 1.25 and player.health < 100, label)
 	room.queue_free()
 	await physics_frame
+
+
+func _stall(bot: RagdollFighter, player: RagdollFighter) -> void:
+	# Keep the two torsos 0.9 m apart, as in the seed 401 weapon deadlock.
+	# Suppress normal attacks, then let any escape inputs drive real physics.
+	player.respawn_at(Vector3(2.1, 1.3, 0))
+	var brain := bot.bot_controller
+	var start := bot.get_focus_position()
+	var jumped := -1
+	for tick in 430:
+		var intent := brain.compute_intent(bot, 1.0 / 120)
+		if jumped < 0 and intent.jump_pressed:
+			jumped = tick
+			_check(intent.move.x > 0, "back off from nearby opponent")
+		bot.apply_intent(intent if jumped >= 0 else null, 1.0 / 120)
+		await physics_frame
+	var dx := bot.get_focus_position().x - start.x
+	print("[BOT] stall jump=", jumped, " dx=", dx)
+	_check(jumped in range(350, 380) and dx > 0.5, "reposition after three seconds")
+	for state in ["dummy", "stunned", "grabbed", "ally"]:
+		brain._reset_substates()
+		bot.ai_level = 0 if state == "dummy" else 2
+		bot.state = RagdollFighter.FighterState.STUNNED if state == "stunned" else RagdollFighter.FighterState.IDLE
+		bot._grabbed_by = player if state == "grabbed" else null
+		bot.team_id = 1
+		player.team_id = 1 if state == "ally" else 0
+		for tick in 390:
+			var intent := brain.compute_intent(bot, 1.0 / 120)
+			if intent.jump_pressed or (state != "ally" and intent.move != Vector2.ZERO):
+				_check(false, "no forced movement during " + state)
+				break
+		_check(brain._target_node == null, "no enemy during " + state)
