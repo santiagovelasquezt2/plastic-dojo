@@ -276,17 +276,7 @@ func _build_party_menu(center: CenterContainer, title: TextureRect, subtitle: La
 	_pairs_button.add_theme_font_size_override("font_size", 26)
 	_party_menu.add_child(_pairs_button)
 	buttons.append(_pairs_button)
-	for side in [0, 1]:
-		var arrow := Label.new()
-		arrow.text = "<" if side == 0 else ">"
-		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		arrow.add_theme_font_size_override("font_size", 30)
-		_pairs_button.add_child(arrow)
-		arrow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		arrow.anchor_left = 0.8 * side
-		arrow.anchor_right = arrow.anchor_left + 0.2
+	_pairs_button.draw.connect(_draw_partner_arrows)
 	_party_menu.add_child(_slots)
 	for i in 4:
 		var slot := _make_menu_button("", _switch_team.bind(i))
@@ -302,6 +292,18 @@ func _build_party_menu(center: CenterContainer, title: TextureRect, subtitle: La
 	_wrap_focus(buttons)
 	_update_party_rules()
 	_party_menu.hide()
+
+
+func _draw_partner_arrows() -> void:
+	if not _pairs:
+		return
+	# Center each chevron in its clickable fifth of the toggle.
+	var size := _pairs_button.size
+	for side in [-1, 1]:
+		var tip := Vector2(size.x * (0.5 + side * 0.4) + side * 5, size.y / 2 - 2)
+		var tail := tip - Vector2(side * 10, 0)
+		var points := PackedVector2Array([tail + Vector2.UP * 10, tip, tail + Vector2.DOWN * 10])
+		_pairs_button.draw_polyline(points, Color("ffc349"), 5, true)
 
 
 func _change_partner(direction: int) -> void:
@@ -329,8 +331,7 @@ func _toggle_pairs() -> void:
 
 func _update_party_rules() -> void:
 	_pairs_button.text = "Teams (Red vs Blue)     " + ("On" if _pairs else "Off    •    Free-for-all")
-	for arrow in _pairs_button.get_children():
-		arrow.visible = _pairs
+	_pairs_button.queue_redraw()
 	_slots.visible = _pairs
 	var next := _slots.get_child(0) if _pairs else _back
 	_pairs_button.focus_neighbor_bottom = _pairs_button.get_path_to(next)

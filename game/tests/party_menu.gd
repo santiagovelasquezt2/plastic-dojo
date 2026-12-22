@@ -47,12 +47,13 @@ func _tap(code: int, pad := false) -> void:
 		Input.flush_buffered_events()
 
 
-func _click(label: String) -> void:
+func _click(label: String, x_fraction := 0.5) -> void:
 	for button in main.find_children("*", "Button", true, false):
 		if button.is_visible_in_tree() and button.text == label:
 			for down in [true, false]:
 				var mouse := InputEventMouseButton.new()
-				mouse.position = button.get_global_rect().get_center()
+				var rect: Rect2 = button.get_global_rect()
+				mouse.position = rect.position + rect.size * Vector2(x_fraction, 0.5)
 				mouse.button_index = MOUSE_BUTTON_LEFT
 				mouse.pressed = down
 				root.push_input(mouse, true)
@@ -164,6 +165,11 @@ func _run() -> void:
 			_check_layout()
 			if i == 1:
 				_check(_focused("Teams (Red vs Blue)     On"), "teams toggle")
+				_click("Teams (Red vs Blue)     On", 0.9)
+				_check(main.title_overlay.pairing == 1, "right chevron switches partner")
+				_click("Teams (Red vs Blue)     On", 0.1)
+				_check(main.title_overlay.pairing == 0, "left chevron restores partner")
+				_check(_focused("Teams (Red vs Blue)     On"), "chevrons preserve toggle and focus")
 				_tap(down, pad)
 				_tap(JOY_BUTTON_DPAD_RIGHT, true)
 				_tap(accept, pad)
