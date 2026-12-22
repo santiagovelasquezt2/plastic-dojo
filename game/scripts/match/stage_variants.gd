@@ -359,6 +359,12 @@ func _open_cliff() -> void:
 	var slab := BoxShape3D.new()
 	slab.size = Vector3(CLIFF_EDGE * 2, 1.2, 4)
 	deck.get_node("CollisionShape3D").shape = slab
+	# Allow the camera to frame the high bridge and the -7 m KO plane together.
+	var camera := get_viewport().get_camera_3d() as EntityFrameCamera
+	if camera:
+		var previous := camera.max_z
+		camera.max_z = maxf(previous, 36.0)
+		tree_exiting.connect(camera.set.bind("max_z", previous), CONNECT_ONE_SHOT)
 
 
 func _pagoda(x: float, z: float, height: float) -> void:
