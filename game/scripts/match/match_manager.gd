@@ -544,6 +544,8 @@ func _finish_match() -> void:
 			if not pairs and is_instance_valid(f) and "player_id" in f and int(f.get("player_id")) == winner_id:
 				winner_node = f
 				break
+	if winner_node is RagdollFighter and winner_node.is_alive:
+		winner_node.celebrate()
 	if _camera != null and winner_node != null and winner_node.is_alive:
 		_camera.set_spotlight_target(winner_node)
 	if _sfx_manager != null:
@@ -589,6 +591,9 @@ func _build_rankings() -> Array:
 
 
 func _emit_hud_snapshot() -> void:
+	if _sfx_manager != null:
+		var timed := current_mode != "sandbox" and state == MatchState.PLAYING
+		_sfx_manager.music.set_countdown(time_remaining if timed else INF)
 	var panels: Array = []
 	var top_score: int = 0
 	for f in fighters:

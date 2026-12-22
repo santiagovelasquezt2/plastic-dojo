@@ -65,6 +65,13 @@ func _run() -> void:
 	_check(is_zero_approx(music._menu.volume_linear), "match only")
 	var match_peak := await _measure("match", 0.55)
 	_check(match_peak > 0.015 and match_peak < 0.13, "match audible under effects")
+	music.set_countdown(7.5)
+	_check(is_equal_approx(music._match.pitch_scale, 1.05), "final seconds ramp")
+	music.set_countdown(0)
+	_check(is_equal_approx(music._match.pitch_scale, 1.1) and music._menu.pitch_scale == music._match.pitch_scale, "synchronized finale")
+	_check(await _measure("finale", 0.32) > 0.015, "audible finale")
+	music.set_countdown(180)
+	_check(music._match.pitch_scale == 1.0, "restart tempo")
 	var full := music._match.volume_linear
 	music.set_volume(0.5)
 	_check(is_equal_approx(music._match.volume_linear, full * 0.5), "volume")

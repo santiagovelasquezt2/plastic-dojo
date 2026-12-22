@@ -5,6 +5,20 @@ signal rematch_requested()
 signal main_menu_requested()
 signal button_clicked()
 
+const AWARDS := {
+	"beacon": ["Peak Performance", "The hill is yours. So is the sweeping."],
+	"kiteball": ["Black Belt in Fishing", "The fish has requested a transfer."],
+	"ricochet": ["Duck of the Dojo", "To dodge the ball, first admit it exists."],
+	"drill": ["Words from the master", "Practice makes perfect. Mats make it quieter."],
+}
+const BRAWL := [
+	["Supreme Plastic", "Plastic bends. Ego comes in spare parts."],
+	["Master of the Flop", "Fall seven times. Bounce on the eighth."],
+	["Fist of Fortune", "A wise fist knows when to order noodles."],
+]
+var _award := Label.new()
+var _proverb := Label.new()
+var _round := 0
 var _banner_label: Label = null
 var _rankings_box: VBoxContainer = null
 var _rematch_btn: Button = null
@@ -14,8 +28,14 @@ func _ready() -> void:
 	_build_ui()
 
 
-func show_results(winner_id: int, rankings: Array) -> void:
+func show_results(winner_id: int, rankings: Array, mode := "") -> void:
 	visible = true
+	var caption: Array = AWARDS.get(mode, BRAWL[_round % BRAWL.size()])
+	if winner_id < 0:
+		caption = ["Shared Custody of the Trophy", "Two masters. One last dumpling."]
+	_award.text = caption[0]
+	_proverb.text = caption[1]
+	_round += 1
 	if _banner_label != null:
 		_banner_label.text = "Draw" if winner_id < 0 else "Player %d wins!" % (winner_id + 1)
 
@@ -115,6 +135,14 @@ func _build_ui() -> void:
 	_banner_label.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.04, 1.0))
 	_banner_label.add_theme_constant_override("outline_size", 10)
 	banner_panel.add_child(_banner_label)
+
+	var caption := VBoxContainer.new()
+	vbox.add_child(caption)
+	for line in [_award, _proverb]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.add_theme_font_size_override("font_size", 26 if line == _award else 22)
+		line.add_theme_color_override("font_color", Color("ffce59") if line == _award else Color("fff2d6"))
+		caption.add_child(line)
 
 	_rankings_box = VBoxContainer.new()
 	_rankings_box.add_theme_constant_override("separation", 10)

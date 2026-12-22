@@ -44,10 +44,19 @@ func start() -> void:
 
 
 func set_playing_match(active: bool) -> void:
+	if not active:
+		set_countdown(INF)
 	if _in_match == active:
 		return
 	_in_match = active
 	set_process(true)
+
+
+func set_countdown(seconds: float) -> void:
+	# Sweep both decks together from 120 to 132 BPM in the last 15 s.
+	var tempo := 1.0 + 0.1 * clampf(1.0 - seconds / 15.0, 0.0, 1.0)
+	_menu.pitch_scale = tempo
+	_match.pitch_scale = tempo
 
 
 func set_volume(normalized: float) -> void:

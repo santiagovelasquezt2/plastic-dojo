@@ -148,6 +148,13 @@ var _block_dir: Vector2 = Vector2.RIGHT
 var _stun_timer: float = 0.0
 var _invuln_timer: float = 0.0
 var _hit_flash_timer: float = 0.0
+const ACTIVE_DAMP := 1.4
+const LIMP_DAMP := 0.32
+const STAND_GAIN := 68.0
+const TUMBLE_SPEED := 5.2
+const RECOVERY_TIME := 0.43
+var _recovery_left := 0.0
+var _reaction_index := 0
 var _ko_timer: float = 0.0
 var _last_attacker: Node = null
 var _last_hit_time: float = 0.0
@@ -300,6 +307,8 @@ func respawn_at(pos: Vector3) -> void:
 	if _rig_built:
 		_finish_untangle()
 		_place_all_bodies_at_rest_pose(target)
+		_set_limp(false)
+	_recovery_left = 0.0
 
 	health_changed.emit(self, health, MAX_HEALTH)
 	chi_changed.emit(self, chi)
@@ -410,12 +419,13 @@ func _step_simulation(intent: InputIntent, dt: float) -> void:
 
 	_enforce_planar_z_zero()
 	_update_timers(dt)
+	_recovery_left = maxf(0, _recovery_left - dt)
 	if not intent.grab_held and not intent.grab_pressed:
 		_grab_consumed = false
 
 	if not is_alive or state == FighterState.KO:
 		_ko_timer += dt
-		_drive_all_joints_to_pose(dt, 0.04)
+		_tick_untangle(dt)
 		_update_visual_feedback(dt)
 		if auto_respawn and _ko_timer >= 3.0:
 			respawn_at(_spawn_origin)
@@ -469,7 +479,8 @@ func _step_simulation(intent: InputIntent, dt: float) -> void:
 		if _stun_timer <= 0.0 and (_grounded or _pelvis.linear_velocity.length() < 2.2):
 			state = FighterState.IDLE
 			_stun_timer = 0.0
-		_drive_all_joints_to_pose(dt, 0.08)
+		_recovery_left = RECOVERY_TIME
+		_drive_all_joints_to_pose(dt, 0.035)
 		_update_visual_feedback(dt)
 		return
 
@@ -598,6 +609,7 @@ func _update_ground_and_oneway_pass(intent: InputIntent, dt: float) -> void:
 		var dist: float = origin.y - hit_pos.y
 		if dist <= 1.12 and _pelvis.linear_velocity.y <= 3.5:
 			if not _grounded and _pelvis.linear_velocity.y < -2.5 and not is_grabbed() and state != FighterState.SWINGING:
+				_recovery_left = RECOVERY_TIME
 				sfx_event.emit("foot_tap", hit_pos)
 			_grounded = true
 			_ground_y = hit_pos.y
@@ -669,7 +681,8 @@ func _tick_locomotion_and_suspension(intent: InputIntent, dt: float) -> void:
 			sfx_event.emit("whoosh", _torso.global_position)
 	else:
 		var lean_target: float = clampf(-move_x * 0.14, -0.18, 0.18) if _grounded else 0.0
-		var upright_k: float = 68.0 if _grounded else 28.0
+		lean_target += _wobble() * 0.16
+		var upright_k: float = STAND_GAIN if _grounded else 28.0
 		var upright_d: float = 9.5 if _grounded else 5.5
 		var torso_err: float = wrapf(lean_target - _torso.rotation.z, -PI, PI)
 		var pelvis_err: float = wrapf(lean_target * 0.5 - _pelvis.rotation.z, -PI, PI)
@@ -1055,6 +1068,7 @@ func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockd
 		_drop_held_weapons()
 		state = FighterState.STUNNED
 		_stun_timer = 1.0
+		_tumble(kb_planar)
 
 	damaged.emit(self, dealt, attacker)
 	health_changed.emit(self, health, MAX_HEALTH)
@@ -1062,6 +1076,45 @@ func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockd
 
 	if health <= 0.0:
 		_trigger_ko(attacker, source_tag)
+
+
+func celebrate() -> void:
+	# Results freeze the physics tree. Move only the mesh holders, in world up.
+	var hops := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	for body in _body_list:
+		var holder: Node3D = _visual_nodes[body.name]
+		var up := body.global_basis.inverse() * Vector3.UP
+		hops.parallel().tween_method(_victory_arc.bind(holder, holder.position, up), 0.0, 2.0, 0.64)
+
+
+func _victory_arc(time: float, holder: Node3D, rest: Vector3, up: Vector3) -> void:
+	var phase := fmod(time, 1.0)
+	var height := 0.36 if time < 1.0 else 0.17
+	holder.position = rest + up * height * 4.0 * phase * (1.0 - phase)
+
+
+func _set_limp(limp: bool) -> void:
+	# Retain anatomical stops and anchors, release all pose motors.
+	for body in _body_list:
+		body.angular_damp = LIMP_DAMP if limp else ACTIVE_DAMP
+	for joint in _joints.values():
+		joint.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, not limp)
+
+
+func _tumble(launch: Vector3) -> void:
+	# Rotate around the mass centre so the throw keeps its range. Spinning
+	# just the torso loses nearly all of the kick to the constraint solver.
+	var center := Vector3.ZERO
+	for body in _body_list:
+		center += body.global_position * body.mass
+	center /= _total_mass
+	_reaction_index = (_reaction_index + 3) % 7
+	var direction := -signf(launch.x) if absf(launch.x) > 0.1 else facing
+	var spin := direction * (TUMBLE_SPEED + 0.45 * (_reaction_index - 3))
+	for body in _body_list:
+		var tangent := Vector3.BACK.cross(body.global_position - center) * spin
+		body.linear_velocity += tangent + Vector3.UP * 0.42
+		body.angular_velocity.z = spin
 
 
 func _trigger_ko(attacker: Node, cause: String) -> void:
@@ -1072,6 +1125,7 @@ func _trigger_ko(attacker: Node, cause: String) -> void:
 	state = FighterState.KO
 	_ko_timer = 0.0
 	_release_all_grabs_and_weapons(true)
+	_set_limp(true)
 	for body in _body_list:
 		_set_body_contacts(body, false)
 	if chi_system != null:
@@ -1169,7 +1223,7 @@ func _release_grabbed_fighter(launch_vel: Vector3) -> void:
 			# Move the entire rig at release so hanging limbs don't absorb the throw.
 			for body in victim._body_list:
 				body.linear_velocity = launch_vel * 0.72
-			victim._torso.angular_velocity.z = -launch_vel.x * 0.6
+			victim._tumble(launch_vel)
 			victim.state = FighterState.STUNNED
 			victim._stun_timer = 0.75
 			victim._last_attacker = self
@@ -1411,7 +1465,7 @@ func _build_ragdoll_rig() -> void:
 		rb.mass = bd["mass"] as float
 		_total_mass += rb.mass
 		rb.linear_damp = 0.35
-		rb.angular_damp = 1.4
+		rb.angular_damp = ACTIVE_DAMP
 		rb.can_sleep = false
 		rb.continuous_cd = (b_name.begins_with("lower_") or b_name == "torso")
 		# Strict 2.5D plane lock on EVERY dynamic body
@@ -1520,11 +1574,15 @@ func _build_ragdoll_rig() -> void:
 		_joints[j_name] = joint
 
 
-func _drive_all_joints_to_pose(dt: float, drive_scale: float) -> void:
+func _tick_untangle(dt: float) -> void:
 	if _untangle_time > 0.0:
 		_untangle_time -= dt
 		if _untangle_time <= 0.0:
 			_finish_untangle()
+
+
+func _drive_all_joints_to_pose(dt: float, drive_scale: float) -> void:
+	_tick_untangle(dt)
 	var strained := false
 	var targets: Dictionary = _compute_pose_targets()
 	for js in _joint_specs:
@@ -1566,6 +1624,10 @@ func _drive_all_joints_to_pose(dt: float, drive_scale: float) -> void:
 		body_a.apply_torque(Vector3(0.0, 0.0, -torque_z * 0.5))
 	if not strained:
 		_strain_ticks = 0
+
+
+func _wobble() -> float:
+	return facing * (_recovery_left / RECOVERY_TIME) * sin((RECOVERY_TIME - _recovery_left) * 23.0)
 
 
 func _compute_pose_targets() -> Dictionary:
@@ -1687,6 +1749,12 @@ func _compute_pose_targets() -> Dictionary:
 		t["hip_r"] = -f * 0.25
 		t["knee_r"] = -f * 1.55
 
+	if _grounded and state == FighterState.IDLE and not is_holding_fighter() and _held_weapon == null:
+		var sway := _wobble()
+		t.shoulder_l += sway * 0.56
+		t.shoulder_r -= sway * 0.46
+		t.neck -= sway * 0.22
+		t.knee_r -= sway * 0.18
 	return t
 
 
