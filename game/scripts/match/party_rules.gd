@@ -91,11 +91,21 @@ func _ring(at: Vector3, radius: float, tube: float, mat: Material) -> MeshInstan
 
 
 func _basket(side: int, lacquer: Material) -> void:
-	var cane := WeaponBase.make_glossy_material(Color("df8132"))
-	var weave := WeaponBase.make_glossy_material(Color("753322"))
 	var rim := WeaponBase.make_glossy_material(GOLD, 0.22, 0.2, GOLD, 0.55)
 	basket_rims[side] = rim
 	# Recess the basket behind the action so carriers remain visible.
+	const BASKET := "res://assets/models/props/fish_basket.glb"
+	var scene := load(BASKET) as PackedScene if ResourceLoader.exists(BASKET) else null
+	if scene:
+		var basket := scene.instantiate() as Node3D
+		basket.name = "FishBasket%d" % side
+		basket.position = Vector3(side * GOAL, 0, -1.22)
+		add_child(basket)
+		# A separate luminous trim follows the outside of the woven lip.
+		_ring(basket.position + Vector3.UP * HEIGHT, 1.15, 0.045, rim).name = "BasketRim%d" % side
+		return
+	var cane := WeaponBase.make_glossy_material(Color("df8132"))
+	var weave := WeaponBase.make_glossy_material(Color("753322"))
 	var center := Vector3(side * GOAL, 0, -0.94)
 	_box(center + Vector3.UP * 0.1, Vector3(1.56, 0.2, 1.1), lacquer)
 	for i in 20:

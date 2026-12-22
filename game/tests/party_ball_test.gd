@@ -104,7 +104,26 @@ func _test_fish(procedural: bool) -> void:
 	kite.queue_free()
 
 
+func _test_baskets() -> void:
+	var manager := MatchManager.new()
+	manager.current_mode = "kiteball"
+	var rules := preload("res://scripts/match/party_rules.gd").new()
+	root.add_child(rules)
+	rules.begin(manager)
+	for side in [-1, 1]:
+		var basket := rules.get_node_or_null("FishBasket%d" % side) as Node3D
+		var rim := rules.get_node("BasketRim%d" % side) as MeshInstance3D
+		_check(basket != null and basket.scene_file_path.ends_with("/fish_basket.glb"), "sculpted side basket")
+		if basket:
+			_check(basket.is_visible_in_tree() and basket.position.x == side * rules.GOAL, "basket at scoring plane")
+			_check(rim.position == basket.position + Vector3.UP * rules.HEIGHT, "dunk flash at basket lip")
+			_check(rim.get_active_material(0) == rules.basket_rims[side], "rim uses scoring material")
+	rules.free()
+	manager.free()
+
+
 func _run() -> void:
+	_test_baskets()
 	root.add_child(preload("res://scenes/arena/lantern_cliff_courtyard.tscn").instantiate())
 	for fighter in [a, b]:
 		fighter.setup(int(fighter == b), Color.GREEN, Vector3.ZERO)
