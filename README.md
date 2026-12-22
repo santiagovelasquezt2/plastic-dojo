@@ -16,20 +16,20 @@ export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
 
 The launcher imports automatically on a fresh checkout. Refresh the import after an update. On Linux set GODOT_BIN to your Godot 4.8 executable. F11 toggles fullscreen.
 
-**Four-Way Brawl** fills open seats with bots. On one pad press D-pad down three times from Play Match and confirm with Cross or A. The selecting pad takes P1. To include a keyboard with one to three pads, accept with Enter. Four pads use all four seats.
+**Deathmatch** fills open seats with bots. On one pad press D-pad down three times from Play Match and confirm with Cross or A. The selecting pad takes P1. To include a keyboard with one to three pads, accept with Enter. Four pads use all four seats.
 
 **Local Multiplayer** starts a smaller match. Confirm with a pad for two or more pad players, or use the keyboard alongside a single pad. **Play Match** starts a bot duel. **Sandbox Practice** lets you try props with 1–4, cycle the opponent with 5 and reset with R. Play Match and Sandbox prefer a connected controller.
 
-**Party Rules** starts four-seat matches. Switch Pairs on and use left or right on the D-pad or arrow keys to choose a teammate for P1. Teams share points and wear matching colors. Open seats use bots. Rematch keeps the chosen pairs and seats.
+**Party Rules** starts four-seat matches. Switch Teams on and use left or right on the D-pad or arrow keys to choose a teammate for P1. Teams share points and wear matching colors. Open seats use bots. Rematch keeps the chosen teams and seats.
 
 | Game | How to score |
 |---|---|
-| Brawl | Knockouts and ring-outs. Pause to enable damage scoring. |
-| Beacon | Keep opponents off the lit strip while standing on it. Free Pose doubles the rate. |
-| Kiteball | Grab the ribbon ball. Throw through either hoop for two points. Pass to a teammate first for three. Carrying it through earns nothing. |
-| Ricochet | A knockout with the gold ball scores. Guard to deflect it. Tap Chi for a spare in place of Lightning Ball, then punch to throw. |
+| Deathmatch | Knockouts and ring-outs. Pause to enable damage scoring. |
+| King of the Hill | Keep opponents off the lit strip while standing on it. Free Pose doubles the rate. |
+| Capture the Fish | Grab the fish. Toss it into either basket for two points. Pass to a teammate first for three. Carrying it in earns nothing. |
+| Dodgeball | A knockout with the ball scores. Guard to return it. Tap Chi for a spare in place of Lightning Ball, then punch to throw. |
 
-**Challenges & More** opens nine timed challenges, stage selection, Customize Fighter, music volume and fullscreen. Start with Enter for keyboard or Cross/A for that pad. Master Pip’s Tutorial guides you through twelve moves. Acrobatics takes you through a six-hoop route. In Catch & Cast, catching a serve earns one point and hitting the server earns two more.
+**Challenges & More** opens nine timed challenges, stage selection, Customize, music volume and fullscreen. Start with Enter for keyboard or Cross/A for that pad. Master Bao’s Tutorial guides you through twelve moves. Acrobatics takes you through a six-hoop route. In Catch & Cast, catching a serve earns one point and hitting the server earns two more.
 
 Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a player, edit one of five shared designs and select Wear this design. The numbers beside a design identify other players wearing it. Changes affect everyone wearing that design, including CPUs. Stage, music, best scores and outfits are stored locally in Godot's user://dojo_club.cfg.
 
