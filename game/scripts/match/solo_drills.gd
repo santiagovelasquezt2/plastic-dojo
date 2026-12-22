@@ -2,7 +2,7 @@ extends Node
 ## One minute per drill. Score only actions completed in the arena.
 enum { BASICS, CIRCUIT, JUGGLE, HILL, FISH, CATCH, STARS, DASH, SURVIVAL }
 const DRILLS := [
-	{"name": "Master Pip's Tutorial", "hint": "Learn twelve moves. Finish with 15 seconds left for Plastic.", "bronze": 3, "silver": 6, "gold": 12, "plastic": 13},
+	{"name": "Master Bao's Tutorial", "hint": "Learn twelve moves. Finish with 15 seconds left for Plastic.", "bronze": 3, "silver": 6, "gold": 12, "plastic": 13},
 	{"name": "Acrobatics", "hint": "Run and jump through the glowing hoops in order.", "bronze": 4, "silver": 10, "gold": 18, "plastic": 24},
 	{"name": "Jugglery", "hint": "Launch P2 with punch then kick. Only airborne hits count.", "bronze": 1, "silver": 3, "gold": 6, "plastic": 10},
 	{"name": "King of the Hill", "hint": "Hold the lit strip alone. Free pose for double points.", "bronze": 8, "silver": 24, "gold": 48, "plastic": 80},
@@ -99,7 +99,7 @@ func hint() -> String:
 					"Firefly: hold %s and tap %s" % [keys[3], keys[6]],
 					"Slam: hold %s and %s until impact" % [keys[2], keys[6]],
 				]
-			return "Pip   %d/12   %s" % [step + (7 if advanced else 1), prompts[step]]
+			return "Master Bao   %d/12   %s" % [step + (7 if advanced else 1), prompts[step]]
 		STARS:
 			return "Aim and fire with " + keys[3] if player.get_held_weapon() else "Pick up stars with " + keys[4]
 		DASH:

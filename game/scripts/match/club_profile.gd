@@ -33,12 +33,17 @@ func _init(file := "user://dojo_club.cfg") -> void:
 		for key in data.get_section_keys("scores"):
 			best[key] = maxi(0, int(data.get_value("scores", key)))
 
-	# Preserve the original three courses and their earned trim.
-	var renamed := {"Belt Basics": "Master Pip's Tutorial", "Sky Circuit": "Acrobatics"}
+	# Scores are keyed by display name. Keep the best across previous titles.
+	var renamed := {
+		"Belt Basics": "Master Bao's Tutorial",
+		"Master Pip's Tutorial": "Master Bao's Tutorial",
+		"Sky Circuit": "Acrobatics",
+	}
 	for old in renamed:
 		var key: String = renamed[old]
 		if best.has(old):
 			best[key] = maxi(best.get(key, 0), best[old])
+			best.erase(old)
 	var rank := highest_rank()
 	for i in 5:
 		var parts := PackedInt32Array()

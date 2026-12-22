@@ -7,7 +7,7 @@ signal button_clicked()
 
 const AWARDS := {
 	"beacon": ["Peak Performance", "The hill is yours. So is the sweeping."],
-	"kiteball": ["Ribbon Ace", "The hoop would like a rematch."],
+	"kiteball": ["Catch of the Day", "The fish basket would like a rematch."],
 	"ricochet": ["Duck of the Dojo", "To dodge the ball, first admit it exists."],
 	"drill": ["Words from the master", "Practice makes perfect. Mats make it quieter."],
 }

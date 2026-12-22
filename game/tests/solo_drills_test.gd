@@ -115,6 +115,7 @@ func _run() -> void:
 
 
 func _tutorial() -> void:
+	_check(rules.hint().begins_with("Master Bao   1/12"), "tutorial coach")
 	tape.input.punch_pressed = true
 	await _advance(50)
 	_check(p.score == 0, "out of order")

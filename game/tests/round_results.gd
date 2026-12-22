@@ -39,6 +39,8 @@ func _run() -> void:
 		await create_timer(0.18).timeout
 		var banner := "Blue wins!" if mgr.pairs else "Player 3 wins!"
 		_check(overlay._banner_label.text == ("Draw" if draw else banner), "result for " + mode)
+		if mode == "kiteball":
+			_check(overlay._proverb.text == "The fish basket would like a rematch.", "fish basket quip")
 		_check(overlay._rematch_btn.has_focus(), "focus")
 		var safe := Rect2(overlay.size * 0.05, overlay.size * 0.9)
 		for item in overlay.find_children("*", "Control", true, false):

@@ -177,7 +177,7 @@ func _run() -> void:
 	await _choose("Challenges & More")
 	await _choose("Challenges", true)
 	_safe(club)
-	await _choose("1   Master Pip's Tutorial")
+	await _choose("1   Master Bao's Tutorial")
 	_check(mgr.current_mode == "drill" and mgr.state == MatchManager.MatchState.PLAYING, "drill launched")
 	await _step(55)
 	_send(KEY_D, true)
@@ -197,11 +197,11 @@ func _run() -> void:
 	var toast := main.winner_overlay.get_node("PartUnlock") as Label
 	_check(toast.text.contains("Gold leaf") and toast.global_position.x > 960 and toast.global_position.y > 540, "unlock toast")
 	_safe(main.winner_overlay._banner_label.get_parent().get_parent().get_parent())
-	_check(club._gold() and Club.new(save_path).best.get("Master Pip's Tutorial") == 3, "best saved")
+	_check(club._gold() and Club.new(save_path).best.get("Master Bao's Tutorial") == 3, "best saved")
 	await _choose("Rematch", true)
 	mgr.time_remaining = 0.001
 	await _frames()
-	_check(Club.new(save_path).best.get("Master Pip's Tutorial") == 3, "lower score preserves best")
+	_check(Club.new(save_path).best.get("Master Bao's Tutorial") == 3, "lower score preserves best")
 	_tap(JOY_BUTTON_DPAD_RIGHT, true)
 	await _choose("Main Menu", true)
 	await _choose("Challenges & More", true)
@@ -224,6 +224,11 @@ func _run() -> void:
 func _test_progression() -> void:
 	var courses = preload("res://scripts/match/solo_drills.gd").DRILLS
 	var profile := Club.new(save_path)
+	profile.best["Belt Basics"] = 4
+	profile.best["Master Pip's Tutorial"] = 6
+	_check(profile.save() == OK, "save legacy scores")
+	profile = Club.new(save_path)
+	_check(profile.best.get("Master Bao's Tutorial") == 6 and profile.highest_rank() == 2, "keep legacy tutorial medal")
 	for rank in range(1, 5):
 		var medal: String = Club.MEDALS[rank]
 		for course in courses:
