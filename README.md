@@ -29,9 +29,9 @@ The launcher imports automatically on a fresh checkout. Refresh the import after
 | Kiteball | Grab the ribbon ball. Throw through either hoop for two points. Pass to a teammate first for three. Carrying it through earns nothing. |
 | Ricochet | A knockout with the gold ball scores. Guard to deflect it. Tap Chi for a spare in place of Lightning Ball, then punch to throw. |
 
-**Dojo Club** has three one-minute Solo Drills, stage selection, music volume, fullscreen and the Toy Locker. Start a drill with Enter for keyboard or Cross/A for that pad. Belt Basics teaches six actions. Sky Circuit leads through six hoops. Catch & Cast awards one point for catching a serve and two more for hitting the server. Bronze in any drill unlocks gold leaf.
+**Challenges & More** opens nine timed challenges, stage selection, Customize Fighter, music volume and fullscreen. Start with Enter for keyboard or Cross/A for that pad. Master Pip’s Tutorial guides you through twelve moves. Acrobatics takes you through a six-hoop route. In Catch & Cast, catching a serve earns one point and hitting the server earns two more.
 
-Choose a player, edit one of five shared designs and select Wear this design. The numbers beside a design identify other players wearing it. Changes affect everyone wearing that design, including CPUs. Stage, music, best scores and outfits are stored locally in Godot's user://dojo_club.cfg.
+Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a player, edit one of five shared designs and select Wear this design. The numbers beside a design identify other players wearing it. Changes affect everyone wearing that design, including CPUs. Stage, music, best scores and outfits are stored locally in Godot's user://dojo_club.cfg.
 
 | Move | Keyboard | DualSense | Xbox |
 |---|---|---|---|
