@@ -128,9 +128,7 @@ func open(next := "home", focus := 0) -> void:
 			_choice("Slot %d of 5" % (slot + 1) + wearers, _next_slot)
 			for i in Club.PARTS.size():
 				var id: int = profile.slots[slot][i]
-				var paint: String = Club.HATS[id] if i == 0 else Club.TRIMS[id]
-				if i == 8:
-					paint = Club.FINISH[id]
+				var paint := Club.choice_name(i, id)
 				_choice(Club.PARTS[i] + "    " + paint, _paint.bind(i))
 			_choice("Wear this design" if profile.selected[seat] != slot else "Wearing    Reset to original", _equip)
 			_choice("Apply preset    " + Club.PRESETS[preset], _preset)

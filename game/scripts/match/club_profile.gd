@@ -4,11 +4,17 @@ const STAGES := preload("res://scripts/match/stage_variants.gd").NAMES
 const TRIMS := ["Original", "Milk white", "Baoerine", "Jade", "Gold leaf"]
 const COLORS := [Color.WHITE, Color("fff3da"), Color("ff6321"), Color("00caa4"), Color("ffca38")]
 const PARTS := ["Headgear", "Lenses", "Collar", "Gloves", "Knees", "Boots", "Gi", "Sash", "Finish"]
-const HATS := ["Spikes", "Reed hat", "Topknot", "Streamers", "Chef hat", "Crown", "Ninja hood"]
+const HATS := ["Spikes", "Reed hat", "Topknot", "Streamers", "Chef hat", "Dragon crown", "Ninja hood", "Master beard"]
+# IDs 0–3 are the fighter's stock hats. Keep saved outfit indices stable.
+const HAT_MODELS := ["hat_chef", "hat_dragon_crown", "hat_ninja_hood", "hat_master_beard"]
+const ACCESSORIES := {
+	2: {"label": "Shoulder pads", "model": "acc_shoulder_pads", "rank": 2},
+	7: {"label": "Back scroll", "model": "acc_back_scroll", "rank": 3},
+}
 const FINISH := ["Classic", "Satin", "High gloss"]
 const ROUGHNESS := [0.22, 0.55, 0.07]
 const MEDALS := ["", "Bronze", "Silver", "Gold", "Plastic"]
-const REWARDS := ["Gold leaf", "Chef hat", "Crown", "Ninja hood"]
+const REWARDS := ["Gold leaf", "Chef hat + shoulder pads", "Dragon crown + back scroll", "Ninja hood + master beard"]
 const PRESETS := ["Scout", "Gardener", "Dancer", "Boxer"]
 const OUTFITS := [
 	[0, 1, 0, 0, 1, 0, 3, 1, 2], [1, 0, 3, 0, 0, 3, 1, 2, 1],
@@ -94,10 +100,51 @@ func highest_rank() -> int:
 
 static func choice_count(index: int, rank: int) -> int:
 	if index == 0:
-		return 4 + maxi(0, rank - 1)
+		return HATS.size() if rank == 4 else 4 + maxi(0, rank - 1)
 	if index == 8:
 		return FINISH.size()
-	return 5 if rank > 0 else 4
+	if ACCESSORIES.has(index) and rank >= ACCESSORIES[index].rank:
+		return TRIMS.size() + 1
+	return TRIMS.size() if rank > 0 else 4
+
+
+static func choice_name(index: int, id: int) -> String:
+	if index == 0:
+		return HATS[id]
+	if index == 8:
+		return FINISH[id]
+	if id == TRIMS.size():
+		return ACCESSORIES[index].label
+	return TRIMS[id]
+
+
+static func optional_model(path: String) -> Node3D:
+	if not ResourceLoader.exists(path, "PackedScene"):
+		return null
+	var scene := load(path) as PackedScene
+	if scene == null or not scene.can_instantiate():
+		return null
+	var model := scene.instantiate()
+	if model is Node3D:
+		var meshes := model.find_children("*", "MeshInstance3D", true, false)
+		if model is MeshInstance3D:
+			meshes.append(model)
+		for piece: MeshInstance3D in meshes:
+			if piece.mesh != null and piece.mesh.get_surface_count() > 0:
+				piece.set_layer_mask_value(2, true) # Fighter fill light.
+				return model
+	if model != null:
+		model.free()
+	return null
+
+
+static func _attach(parent: Node3D, model_name: String) -> bool:
+	var model := optional_model("res://assets/models/custom/%s.glb" % model_name)
+	if model == null:
+		return false
+	model.name = "ClubTrim"
+	parent.add_child(model)
+	return true
 
 
 # Decorative soft plastic shells follow the existing mesh holders. The
@@ -109,6 +156,10 @@ static func decorate(f: RagdollFighter, parts: PackedInt32Array) -> void:
 		_headpiece(f, parts[0])
 	for index in [1, 2, 3, 4, 5, 7]:
 		if parts[index] == 0:
+			continue
+		if parts[index] == TRIMS.size():
+			if not _attach(f._visual_nodes.torso, ACCESSORIES[index].model):
+				_accessory_fallback(f._visual_nodes.torso, index)
 			continue
 		var ink := StandardMaterial3D.new()
 		ink.albedo_color = COLORS[parts[index]]
@@ -156,11 +207,35 @@ static func _part(parent: Node3D, mesh: Mesh, ink: Material, at: Vector3) -> Mes
 	return ornament
 
 
+static func _accessory_fallback(torso: Node3D, index: int) -> void:
+	var ink := StandardMaterial3D.new()
+	ink.roughness = 0.24
+	ink.albedo_color = COLORS[4]
+	if index == 2:
+		for side in [-1, 1]:
+			_oval(torso, ink, Vector3(0, 0.12, side * 0.23), Vector3(0.30, 0.18, 0.26))
+	else:
+		var roll := CylinderMesh.new()
+		roll.top_radius = 0.10
+		roll.bottom_radius = 0.10
+		roll.height = 0.50
+		ink.albedo_color = COLORS[1]
+		_part(torso, roll, ink, Vector3(-0.21, 0, 0)).rotation.x = 1.05
+
+
 static func _headpiece(f: RagdollFighter, style: int) -> void:
 	var head: Node3D = f._visual_nodes.head
+	if _attach(head, HAT_MODELS[style - 4]):
+		return
 	var ink := StandardMaterial3D.new()
-	ink.albedo_color = f.player_color if f.team_id >= 0 else [COLORS[1], COLORS[4], Color("25243a")][style - 4]
 	ink.roughness = 0.21
+	if style == 7:
+		ink.albedo_color = COLORS[1]
+		_oval(head, ink, Vector3(0.18, -0.21, 0), Vector3(0.15, 0.34, 0.21))
+		for side in [-1, 1]:
+			_oval(head, ink, Vector3(0.19, -0.08, side * 0.09), Vector3(0.07, 0.055, 0.18))
+		return
+	ink.albedo_color = f.player_color if f.team_id >= 0 else [COLORS[1], COLORS[4], Color("25243a")][style - 4]
 	if style == 6:
 		_oval(head, ink, Vector3(-0.044, 0, 0), Vector3(0.41, 0.49, 0.48))
 		_oval(head, ink, Vector3(0.115, -0.098, 0), Vector3(0.25, 0.17, 0.39))

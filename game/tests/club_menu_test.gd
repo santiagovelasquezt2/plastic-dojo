@@ -214,6 +214,7 @@ func _run() -> void:
 	await _choose("Apply preset")
 	_check(club.mannequin.club_parts == PackedInt32Array(Club.OUTFITS[0]), "preset preview")
 	_test_progression()
+	await _test_sculpted_parts()
 	main.free()
 	await _frames()
 	_cleanup()
@@ -238,7 +239,10 @@ func _test_progression() -> void:
 			profile.best[course.name] = threshold
 		_check(profile.save() == OK, "save " + medal)
 		profile = Club.new(save_path)
-		_check(profile.highest_rank() == rank and Club.choice_count(0, rank) == 3 + rank, "unlock " + medal)
+		var hats := 3 + rank + int(rank == 4) # Plastic also unlocks the beard.
+		_check(profile.highest_rank() == rank and Club.choice_count(0, rank) == hats, "unlock " + medal)
+		_check(Club.choice_count(2, rank) == 5 + int(rank >= 2), "shoulder pads at Silver")
+		_check(Club.choice_count(7, rank) == 5 + int(rank >= 3), "back scroll at Gold")
 		for course in courses:
 			_check(Club.medal(course, profile.best[course.name]) == medal, "reload " + medal)
 
@@ -256,3 +260,40 @@ func _test_progression() -> void:
 		if i >= 2:
 			_check(live._visual_nodes.head.get_child_count() >= 5, "procedural headgear")
 		manager.return_to_menu()
+
+
+func _models(holder: Node3D) -> Array[String]:
+	var paths: Array[String] = []
+	for child in holder.get_children():
+		if child.scene_file_path.begins_with("res://assets/models/custom/"):
+			_check(child.is_visible_in_tree() and child.transform.is_equal_approx(Transform3D.IDENTITY), "visible at socket")
+			paths.append(child.scene_file_path.get_file())
+	return paths
+
+
+func _test_sculpted_parts() -> void:
+	var club := main.title_overlay.club
+	var manager := main.match_manager
+	club.profile.best["Master Bao's Tutorial"] = 13
+	club.profile.selected[0] = club.slot
+	club.profile.slots[club.slot] = PackedInt32Array([3, 0, 4, 0, 0, 0, 0, 4, 0])
+	club.open("locker")
+	await _choose("Collar")
+	_check(club.actions[4].text.ends_with("Shoulder pads"), "pads in locker")
+	await _choose("Sash")
+	_check(club.actions[9].text.ends_with("Back scroll"), "scroll in locker")
+	var accessories := ["acc_shoulder_pads.glb", "acc_back_scroll.glb"]
+	for hat in ["hat_chef", "hat_dragon_crown", "hat_ninja_hood", "hat_master_beard"]:
+		await _choose("Headgear", true)
+		var preview: RagdollFighter = club.mannequin
+		_check(_models(preview._visual_nodes.head) == [hat + ".glb"], "preview " + hat)
+		_check(_models(preview._visual_nodes.torso) == accessories, "preview both accessories")
+		manager.club = Club.new(save_path)
+		manager.start_match("deathmatch", 2)
+		await _frames()
+		var live: RagdollFighter = manager.fighters[0]
+		_check(_models(live._visual_nodes.head) == [hat + ".glb"], "reload live " + hat)
+		_check(_models(live._visual_nodes.torso) == accessories, "reload both accessories")
+		manager.return_to_menu()
+	await _choose("Headgear")
+	_check(_models(club.mannequin._visual_nodes.head).is_empty(), "stock hat clears sculpt")
