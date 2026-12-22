@@ -2,7 +2,7 @@ class_name EntityFrameCamera
 extends Camera3D
 
 @export var min_z: float = 9.6
-@export var max_z: float = 22.0
+@export var max_z: float = 24.0
 @export var min_x: float = -4.5
 @export var max_x: float = 5.0
 @export var min_y: float = 1.6
@@ -24,8 +24,8 @@ func _ready() -> void:
 	fov = 38.0
 	position = Vector3(0.5, 2.6, 15.5)
 	look_at(Vector3(0.5, 2.0, 0.0), Vector3.UP)
-	_lens.dof_blur_far_enabled = true
-	_lens.dof_blur_near_enabled = true
+	_lens.dof_blur_far_enabled = RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	_lens.dof_blur_near_enabled = _lens.dof_blur_far_enabled
 	_lens.dof_blur_amount = 0.105
 	_lens.dof_blur_far_transition = 6.0
 	_lens.dof_blur_near_transition = 2.2
@@ -60,12 +60,48 @@ func clear_spotlight() -> void:
 
 
 func _process(delta: float) -> void:
-	var desired_pos := _compute_desired_camera_position()
-	var desired_focus := _compute_desired_focus()
-
-	var lerp_weight := 1.0 - exp(-smooth_speed * delta)
-	position = position.lerp(desired_pos, lerp_weight)
-	_current_focus = _current_focus.lerp(desired_focus, lerp_weight)
+	var points := _get_active_points()
+	var weight := 1.0 - exp(-smooth_speed * delta)
+	var focus := Vector3(0.5, 2.2, 0)
+	var distance := 15.5
+	if not points.is_empty():
+		var low := points[0]
+		var high := low
+		for point in points:
+			low = low.min(point)
+			high = high.max(point)
+		focus = (low + high) * 0.5
+		focus.x = clampf(focus.x, min_x, max_x)
+		focus.y = clampf(focus.y + vertical_offset, min_y, max_y)
+		focus.z = 0
+		# Reserve the top 22% for scores and numbered tags, bottom 12% for controls.
+		# Expand immediately at the boundary. Ease back in after the launch.
+		var tangent := tan(deg_to_rad(fov * 0.5))
+		var view := get_viewport().get_visible_rect().size
+		var horizontal := tangent * view.x / view.y * 0.86
+		var padding := 0.25 + _shake_strength * 0.5
+		var top := high.y + 0.85 + padding
+		var bottom := low.y - 1.15 - padding
+		var required := maxf((high.x - low.x + 2.0) / (2.0 * horizontal),
+				(top - bottom) / (1.32 * tangent))
+		var ideal := maxf(maxf(high.x - focus.x, focus.x - low.x) * 1.88 + 5.4,
+				(high.y - low.y) * 1.9 + 7.6)
+		distance = clampf(lerpf(position.z, ideal, weight), maxf(min_z, required), max_z)
+		distance = minf(distance, max_z)
+		focus = _current_focus.lerp(focus, weight)
+		var half_width := distance * horizontal - 1.0
+		focus.x = clampf(focus.x, high.x - half_width, low.x + half_width)
+		var lower := top - distance * tangent * 0.56
+		var upper := bottom + distance * tangent * 0.76
+		focus.y = clampf(focus.y, lower, upper) if lower <= upper else (lower + upper) * 0.5
+		if is_instance_valid(_spotlight_target):
+			focus = _current_focus.lerp(points[0] + Vector3.UP * 0.35, weight)
+			distance = lerpf(position.z, min_z * 0.85, weight)
+	else:
+		focus = _current_focus.lerp(focus, weight)
+		distance = lerpf(position.z, distance, weight)
+	_current_focus = focus
+	position = focus + Vector3(0, 0.55, distance)
 
 	var shake_offset := Vector3.ZERO
 	if _shake_strength > 0.001:
@@ -105,55 +141,3 @@ func _extract_focus(node: Node) -> Vector3:
 	if node is Node3D:
 		return (node as Node3D).global_position
 	return Vector3(0.5, 2.0, 0.0)
-
-
-func _compute_desired_focus() -> Vector3:
-	var pts := _get_active_points()
-	if pts.is_empty():
-		return Vector3(0.5, 2.2, 0.0)
-
-	if _spotlight_target != null and is_instance_valid(_spotlight_target):
-		var p := pts[0]
-		return Vector3(clampf(p.x, min_x, max_x), clampf(p.y + 0.35, min_y, max_y), 0.0)
-
-	var min_px: float = pts[0].x
-	var max_px: float = pts[0].x
-	var min_py: float = pts[0].y
-	var max_py: float = pts[0].y
-	for p in pts:
-		min_px = minf(min_px, p.x)
-		max_px = maxf(max_px, p.x)
-		min_py = minf(min_py, p.y)
-		max_py = maxf(max_py, p.y)
-
-	var cx := clampf((min_px + max_px) * 0.5, min_x, max_x)
-	var cy := clampf((min_py + max_py) * 0.5 + vertical_offset, min_y, max_y)
-	return Vector3(cx, cy, 0.0)
-
-
-func _compute_desired_camera_position() -> Vector3:
-	var pts := _get_active_points()
-	var focus := _compute_desired_focus()
-	if pts.is_empty():
-		return Vector3(0.5, 2.8, 15.5)
-
-	if _spotlight_target != null and is_instance_valid(_spotlight_target):
-		return Vector3(focus.x, focus.y + 0.45, min_z * 0.85)
-
-	var min_px: float = pts[0].x
-	var max_px: float = pts[0].x
-	var min_py: float = pts[0].y
-	var max_py: float = pts[0].y
-	for p in pts:
-		min_px = minf(min_px, p.x)
-		max_px = maxf(max_px, p.x)
-		min_py = minf(min_py, p.y)
-		max_py = maxf(max_py, p.y)
-
-	# Allow extra width when tracking stops at a side of the courtyard.
-	var span_x := 2.0 * maxf(focus.x - min_px, max_px - focus.x)
-	var span_y: float = max_py - min_py
-	var desired_z: float = maxf(min_z, maxf(span_x * 0.94 + 5.4, span_y * 1.9 + 7.6))
-	desired_z = clampf(desired_z, min_z, max_z)
-
-	return Vector3(focus.x, focus.y + 0.55, desired_z)

@@ -31,6 +31,10 @@ func set_camera(cam: Camera3D) -> void:
 
 
 func apply_snapshot(snapshot: Dictionary) -> void:
+	if not bool(snapshot.get("active", false)):
+		_popups.clear()
+		_lag_hp.clear()
+		_status_text = ""
 	_snapshot = snapshot
 	var panels: Array = snapshot.get("panels", [])
 	for p in panels:
@@ -115,7 +119,7 @@ func _draw_player_panels(view_size: Vector2, panels: Array) -> void:
 	var gap := 26.0
 	var total_w := float(count) * panel_w + float(maxi(0, count - 1)) * gap
 	var start_x := (view_size.x - total_w) * 0.5
-	var top_y := 32.0
+	var top_y := roundf(view_size.y * 0.05) + 6.0
 
 	for i in range(count):
 		var p: Dictionary = panels[i]
@@ -198,11 +202,17 @@ func _draw_overhead_markers(panels: Array) -> void:
 			continue
 		var tip := _camera.unproject_position(head_pos).round() + Vector2.UP * 8
 		var col: Color = p.get("color", Color.WHITE)
-		var tri := PackedVector2Array([tip, tip + Vector2(-14, -23), tip + Vector2(14, -23)])
-		draw_colored_polygon(tri, col.lightened(0.08))
-		draw_line(tip + Vector2(-10, -20), tip + Vector2(10, -20), col.lightened(0.58), 3.0, true)
-		tri.append(tip)
-		draw_polyline(tri, Color("180f1d"), 3.5, true)
+		var inset := size * 0.05
+		var anchor := tip.clamp(inset + Vector2(23, 158), size - inset - Vector2(23, 74))
+		var center := anchor + Vector2.UP * 26
+		var direction := (tip - center).normalized()
+		var tangent := direction.orthogonal() * 12
+		var base := center + direction * 10
+		draw_colored_polygon(PackedVector2Array([base - tangent, base + tangent, center + direction * 26]), INK)
+		draw_circle(center, 20, INK, true, -1, true)
+		draw_circle(center, 16, col.lightened(0.28), true, -1, true)
+		var number := str(int(p.get("player_id", 0)) + 1)
+		draw_string(_font, center + Vector2(-16, 8), number, HORIZONTAL_ALIGNMENT_CENTER, 32, 23, INK)
 
 
 func _draw_timer(view_size: Vector2) -> void:
@@ -210,7 +220,7 @@ func _draw_timer(view_size: Vector2) -> void:
 	var time_text := "%02d:%02d" % [secs / 60, secs % 60]
 	var text_col := Color("ff6242") if secs <= 15 else PAPER
 	var width := _font.get_string_size(time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x
-	_draw_outlined_text(Vector2((view_size.x - width) * 0.5, view_size.y - 44), time_text, 44, text_col)
+	_draw_outlined_text(Vector2((view_size.x - width) * 0.5, view_size.y * 0.95 - 16), time_text, 44, text_col)
 
 
 func _draw_combo_popups() -> void:
@@ -224,6 +234,8 @@ func _draw_combo_popups() -> void:
 		var dur: float = float(pop["duration"])
 		var t := clampf(age / dur, 0.0, 1.0)
 		var screen_pos := _camera.unproject_position(world_pos) + Vector2(0.0, -54.0 * t)
+		var width := _font.get_string_size(String(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x
+		screen_pos = screen_pos.clamp(size * 0.05 + Vector2(8, 156), size * 0.95 - Vector2(width + 8, 82))
 		var col: Color = pop["color"]
 		col.a = 1.0 - t * t
 		_draw_outlined_text(screen_pos, String(pop["text"]), 38, col)
@@ -238,7 +250,7 @@ func _draw_sandbox_strip(view_size: Vector2) -> void:
 		var advance := _font.get_string_size(keys[i] + "  " + hints[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 24
 		advances.append(advance)
 		width += advance
-	var origin := Vector2(roundf((view_size.x - width) * 0.5), view_size.y - 94)
+	var origin := Vector2(roundf((view_size.x - width) * 0.5), view_size.y * 0.95 - 64)
 	draw_style_box(_backing, Rect2(origin, Vector2(width, 56)))
 	draw_string(_font, origin + Vector2(20, 36), "Sandbox", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("ffd051"))
 	draw_line(origin + Vector2(138, 13), origin + Vector2(138, 43), Color("887468"), 2)
@@ -254,7 +266,7 @@ func _draw_status_banner(view_size: Vector2) -> void:
 	var bw := 380.0
 	var bh := 46.0
 	var bx := (view_size.x - bw) * 0.5
-	var by := 132.0
+	var by := view_size.y * 0.05 + 116.0
 	draw_rect(Rect2(bx, by, bw, bh), Color(0.11, 0.08, 0.06, 0.88), true)
 	draw_rect(Rect2(bx, by, bw, bh), Color(1.0, 0.84, 0.30, 0.95), false, 2.0)
 	_draw_outlined_text(Vector2(bx + 24.0, by + 30.0), _status_text, 22, Color(1.0, 0.95, 0.78, 1.0))
