@@ -117,7 +117,8 @@ func _physics_process(dt: float) -> void:
 		if not _balconies.is_empty():
 			direction = signf(cos(_time * 1.6))
 		_next_hit[f.player_id] = _time + 1.2
-		var launch := Vector3(13 * direction, 7, 0)
+		# Leave room for the extra torso speed from the knockdown tumble.
+		var launch := Vector3(11 * direction, 7, 0)
 		if not _balconies.is_empty():
 			launch = Vector3(10 * direction, 5, 0)
 		var hp := f.health
