@@ -4,6 +4,19 @@ extends Node3D
 
 const NAMES := ["Tidal Workshop", "Sunpetal Grove", "Orbit Foundry"]
 
+# Platform spans are given by the two edges, from left to right. Preserve
+# both takeoff lanes at ±5.8 m and the six Sky Circuit hoop heights.
+const LAYOUTS := [
+	# Long recovery shelf at the cliff, short bridge over the mill.
+	[Vector2(-9.5, -3.9), Vector2(-2.9, 2.45), Vector2(3.7, 7.7), Vector2(-7.9, 4.8)],
+	# Flip the long approach toward the wall. The bridge favours the right.
+	[Vector2(-7.3, -3.6), Vector2(-1.9, 3.3), Vector2(3.75, 9.65), Vector2(-4.6, 8.25)],
+	# Two short satellites and the longest upper runway.
+	[Vector2(-7.25, -4.05), Vector2(-3.75, 3.75), Vector2(4.05, 7.25), Vector2(-6.85, 6.85)],
+]
+const SHELVES := ["MidLeftPlatform", "HighCenterBridge", "MidRightPlatform"]
+const BEAMS := ["SwingBeamLeft", "SwingBeamRight"]
+
 var _paint := {}
 var _rotors: Array[Node3D] = []
 var _speeds: Array[float] = []
@@ -13,6 +26,19 @@ var _rng := RandomNumberGenerator.new()
 func configure(index: int) -> void:
 	assert(index in [1, 2, 3])
 	var arena := get_parent()
+	var layout: Array = LAYOUTS[index - 1]
+	for i in SHELVES.size():
+		var body := arena.get_node("Collision/" + SHELVES[i]) as StaticBody3D
+		var span: Vector2 = layout[i]
+		body.position.x = (span.x + span.y) * 0.5
+		var collider := body.get_node("CollisionShape3D") as CollisionShape3D
+		# The courtyard shares a BoxShape across both sides and later rounds.
+		var slab := collider.shape.duplicate() as BoxShape3D
+		slab.size.x = span.y - span.x
+		collider.shape = slab
+	for i in BEAMS.size():
+		var anchor := arena.get_node("Collision/" + BEAMS[i]) as Area3D
+		anchor.position.x = layout[3][i]
 	_rng.seed = 9120 + index
 	for section in ["ArenaModel", "FallbackVisuals"]:
 		if arena.has_node(section):
@@ -147,16 +173,21 @@ func _deck(base: String, face: String, edge: String) -> void:
 		_disk(self, Vector3(x, -0.68, 2.09), 0.078, 0.06, edge)
 	for i in 9:
 		_box(self, Vector3(11.48, 0.7 + i * 1.35, 0), Vector3(0.08, 0.1, 4.8), edge)
-	for x in [-6.25, 0.0, 6.25]:
-		var width := 6.4 if x == 0 else 4.5
-		var y := 4.875 if x == 0 else 2.475
-		_box(self, Vector3(x, y, 0), Vector3(width, 0.25, 2.4), base)
+	for shelf in SHELVES:
+		var body := get_parent().get_node("Collision/" + shelf) as StaticBody3D
+		var slab := body.get_node("CollisionShape3D").shape as BoxShape3D
+		var x := body.position.x
+		var y := body.position.y
+		var width := slab.size.x
+		_box(self, body.position, slab.size, base).name = shelf
 		_box(self, Vector3(x, y + 0.055, 0), Vector3(width + 0.01, 0.14, 2.43), face)
 		_box(self, Vector3(x, y + 0.035, 1.22), Vector3(width - 0.28, 0.046, 0.03), edge)
 		for side in [-1, 1]:
 			_box(self, Vector3(x + side * (width * 0.5 - 0.095), y, 0), Vector3(0.18, 0.255, 2.46), edge)
-	for x in [-5.8, 5.8]:
-		_disk(self, Vector3(x, 5.4, 0), 0.16, 2.2, face)
+	for beam in BEAMS:
+		var pivot := get_parent().get_node("Collision/" + beam) as Area3D
+		var x := pivot.position.x
+		_disk(self, pivot.position, 0.16, 2.2, face).name = beam
 		_disk(self, Vector3(x, 5.4, 1.1), 0.19, 0.09, edge)
 		_disk(self, Vector3(x, 5.4, 1.16), 0.1, 0.04, base)
 		_box(self, Vector3(x, 7.6, -1.12), Vector3(0.11, 4.4, 0.16), face)

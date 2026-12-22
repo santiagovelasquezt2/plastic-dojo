@@ -314,8 +314,11 @@ func _bind_joypad(device_id: int) -> void:
 				chosen_slot = slot
 				break
 
-	# The keyboard is a fallback in solo modes and an independent local player.
-	if chosen_slot == null and not _local_multiplayer and not _keyboard_drill and _keyboard_slot == 0:
+	# A returning spare pad should take the only playable solo seat, even
+	# when its serial is reserved elsewhere. Keep deliberate keyboard starts.
+	if not _local_multiplayer and not _keyboard_drill and _keyboard_slot == 0:
+		if chosen_slot != null:
+			chosen_slot.serial_number = ""
 		chosen_slot = _slots[0]
 		_keyboard_slot = -1
 

@@ -113,6 +113,7 @@ func _run() -> void:
 	await _four_pads()
 	await _inactive_pad()
 	await _brawl_from_title()
+	await _drill_reconnect()
 	main.show_title_screen()
 	await _step(2)
 	_check(main.entities_root.get_child_count() == 0, "menu cleanup")
@@ -304,6 +305,46 @@ func _inactive_pad() -> void:
 	_check(bot.is_ai and bot.chi_system.is_holding_ball(), "unused pad cannot interrupt CPU-held ball")
 	devices.unplug(1)
 	_check(devices.get_slot_type(0) == "keyboard" and not manager.fighters[0].is_ai, "solo keyboard fallback")
+
+
+func _drill_reconnect() -> void:
+	main.show_title_screen()
+	devices.pads = [1, 2]
+	main.title_overlay.selecting_pad = 2
+	manager.drill_index = 0
+	main.start_game_mode("drill")
+	await _step(55)
+	_axis(2, JOY_AXIS_LEFT_X, 1.0)
+	await _step(35)
+	_axis(2, JOY_AXIS_LEFT_X, 0.0)
+	_check(manager.rules.hint().contains("Cross"), "DualSense advances to jump")
+	devices.unplug(2)
+	_check(devices.get_slot_type(0) == "keyboard" and manager.rules.hint().contains("Space"), "drill fallback prompt")
+	devices.unplug(1)
+	devices.plug(5) # Same serial as the previously idle Xbox pad.
+	_check(devices._slots[0].device_id == 5 and manager.rules.hint().contains("Jump with A"), "returning spare pad controls solo drill")
+	_check(devices._slots[1].serial_number.is_empty(), "spare reservation cleared")
+	_button(5, JOY_BUTTON_A, true)
+	_button(5, JOY_BUTTON_A, false)
+	await _step(16)
+	_check(manager.fighters[0].score == 2 and manager.rules.hint().contains("Hold B"), "replacement pad completes jump")
+	devices.plug(6)
+	_check(devices._slots[0].device_id == 5, "original pad cannot displace active replacement")
+
+	main.show_title_screen()
+	main.title_overlay.selecting_pad = -1
+	main.start_game_mode("drill")
+	devices.unplug(5)
+	devices.plug(1)
+	_axis(1, JOY_AXIS_LEFT_X, 1.0)
+	await _step(60)
+	_check(devices.get_slot_type(0) == "keyboard" and manager.rules.hint().contains("A or D"), "keyboard drill retains keyboard prompts")
+	_check(manager.fighters[0]._last_intent.move == Vector2.ZERO and manager.fighters[0].score == 0, "returning pad cannot move keyboard player")
+	_axis(1, JOY_AXIS_LEFT_X, 0.0)
+	_key(KEY_D, true)
+	await _step(35)
+	_key(KEY_D, false)
+	_check(manager.fighters[0].score == 1, "keyboard player completes movement")
 
 
 func _brawl_from_title() -> void:

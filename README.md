@@ -63,4 +63,6 @@ Aim at a grip and press Grab. Hold to catch a beam in flight. Release Grab befor
 
 Choose one. Both import, launch the main scene, test the audio mix and run gameplay probes at 60 and 120 fixed presentation rates. The extended series uses four three-minute mixed party rounds and four three-minute two- and four-fighter bot matches. Logs stay in the printed temporary directory. See the [Cloud playtest](research/13-cloud-playtest.md) for exact probes, render commands and hardware checks.
 
+See the [club and party test log](research/14-club-playtest.md) for team controls, layout checks, rendered Chi tests and long runs.
+
 The [review frames](game/tools/review_frames) include a synthetic score and marker stress test in frame 06. [Blender sources](game/tools/blender/README.md) and [historical research](research/README.md) document the original assets and design background.
