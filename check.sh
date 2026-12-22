@@ -26,7 +26,7 @@ run_check music_mix --script res://tests/music_mix.gd
 for rate in 60 120; do
   for test in physics_soak_test ragdoll_flop_test movement_probe fighter_regression reaction_matrix joint_load edge_cases contact_matrix \
               grip_regression grab_direction input_regression pad_playtest chi_contacts \
-              match_regression bot_duels tv_framing party_ball_test party_menu party_scoring stage_variants_test solo_drills_test club_menu_test; do
+              match_regression bot_duels tv_framing party_ball_test party_menu party_scoring stage_variants_test solo_drills_test club_menu_test round_results; do
     run_check "$test-$rate" --fixed-fps "$rate" --script "res://tests/$test.gd"
   done
 done

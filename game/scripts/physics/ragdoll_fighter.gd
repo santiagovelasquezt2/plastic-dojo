@@ -1065,6 +1065,10 @@ func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockd
 
 	# Trigger Stunned/Ragdoll state (~1 s recovery with green knockdown sphere)
 	if cause_knockdown or damage >= 14.0 or kb_planar.length() >= 11.5:
+		# A captive skips the ordinary stun clock. Break the grip before
+		# tumbling, keeping the incoming impulse and attack attribution.
+		if is_grabbed():
+			_grabbed_by._release_grabbed_fighter(Vector3.ZERO)
 		_drop_held_weapons()
 		state = FighterState.STUNNED
 		_stun_timer = 1.0

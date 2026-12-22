@@ -95,5 +95,23 @@ func _run() -> void:
 		_check(a.chi_system.is_in_firefly() and hands > 0.2 and feet > 0.2 and reach > 0.5, "staggered dash")
 		a.release_controls()
 		_check(not a.chi_system.is_busy(), "disconnect clears dash")
+	# A third fighter can rescue a captive. Holding the button must not
+	# pin the stunned victim or immediately switch to a new target.
+	p.clear()
+	a.reset_for_match(Vector3(-1, 1.3, 0))
+	b.reset_for_match(Vector3(-0.2, 1.3, 0))
+	var rival := RagdollFighter.new()
+	rival.setup(2, Color.YELLOW, Vector3(3, 1.3, 0))
+	root.add_child(rival)
+	await _step(240)
+	p.grab_pressed = true
+	p.grab_held = true
+	await _step(15)
+	_check(a.is_holding_fighter() and b.is_grabbed(), "rescue setup")
+	b.receive_hit(16, Vector3(6, 8, 0), rival, true)
+	_check(b.is_stunned() and not b.is_grabbed() and not a.is_holding_fighter(), "knockdown breaks both ends of grip")
+	await _step(360)
+	print("[RESCUE] grabbed=", b.is_grabbed(), " stunned=", b.is_stunned(), " timer=", b._stun_timer)
+	_check(not b.is_stunned() and not b.is_grabbed() and b.is_grounded() and b.is_alive, "recovered after rescue")
 	print("[CHOICE] failures=", failures)
 	quit(1 if failures else 0)
