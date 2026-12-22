@@ -189,6 +189,8 @@ func _run() -> void:
 		_check(is_instance_valid(mgr.rules) == (i != 0) and main.game_hud.visible, "rules loaded " + mode)
 		if paired:
 			_check(mgr.fighters.map(func(f): return f.team_id) == [0, 0, 1, 1], "custom roster")
+			var panels: Array = main.game_hud._snapshot.panels
+			_check(panels.map(func(p): return p.team) == [0, 0, 1, 1] and panels[1].player_id == 1, "HUD groups by roster")
 		if pad:
 			_check(devices._slots[0].device_id == 2 and mgr.fighters.slice(1).all(func(f): return f.is_ai), "single pad and bots")
 		else:
@@ -197,6 +199,8 @@ func _run() -> void:
 		await _pause_action("Restart", pad)
 		_check(not paused and mgr.fighters[0].get_instance_id() != first_id, "restart " + mode)
 		_check(mgr.current_mode == mode and mgr.pairs == paired, "preserve choice " + mode)
+		if paired:
+			_check(mgr.fighters[1].is_ally(mgr.fighters[0]), "preserve roster on restart")
 		_check(is_instance_valid(mgr.rules) == (i != 0), "restart rules " + mode)
 		if paired:
 			_check(mgr.fighters[0].is_ally(mgr.fighters[1]), "preserve changed teams")

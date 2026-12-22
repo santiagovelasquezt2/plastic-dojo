@@ -70,6 +70,7 @@ func _beacon() -> void:
 	await _stage("beacon", true, [-0.7, -5, 0.7, 5])
 	_advance(60)
 	_check(_scores() == [1, 0, 1, 0], "two allies share a single tick")
+	_check(game.rules.has_node("Crown0") and game.rules.light.albedo_color == a.player_color, "hill crown matches team")
 	b.respawn_at(Vector3(0, 1.3, 0))
 	for i in 120:
 		await physics_frame
@@ -102,6 +103,9 @@ func _kiteball() -> void:
 	await _stage("kiteball", false, [4, -4, -6, -8])
 	var rules = game.rules
 	var ball: PartyBall = rules.ball
+	for side in [-1, 1]:
+		var rim := rules.get_node("BasketRim%d" % side) as MeshInstance3D
+		_check(rim.mesh is TorusMesh and rim.rotation == Vector3.ZERO and rim.position.y > 1, "open top rim")
 	# Cross both sides of the entire gate in one tick. Sampling only the
 	# endpoints misses an in-bounds crossing on a diagonal path.
 	ball.global_position = Vector3(8, 1.3, 0)
@@ -121,6 +125,7 @@ func _kiteball() -> void:
 		if rules.scores == 1:
 			break
 		await physics_frame
+	_check(rules.basket_rims[1].emission_energy_multiplier > 1 and rules.basket_rims[-1].emission_energy_multiplier < 1, "only scoring basket flashes")
 	_check(_scores() == [2, 0, 0, 0] and rules.scores == 1, "physical solo goal")
 	await physics_frame
 	_advance(90)
@@ -138,6 +143,13 @@ func _kiteball() -> void:
 	_advance(1)
 	_check(_scores() == [2, 2, 0, 0] and rules.scores == 2, "interpolated left goal")
 	print("[PARTY] kiteball solo and swept crossing ", _scores())
+	await physics_frame
+	_advance(90)
+	rules.ball.on_thrown(a, Vector3.DOWN)
+	rules.previous = Vector3(7, 2, 0)
+	rules.ball.global_position = Vector3(7, 1, 0)
+	_advance(1)
+	_check(_scores() == [4, 2, 0, 0] and rules.scores == 3, "vertical dunk")
 	await _relay(0, 3)
 	await _relay(125, 2)
 
@@ -205,6 +217,44 @@ func _ricochet() -> void:
 	_finish(-1)
 
 
+func _custom_teams() -> void:
+	game.teams = [1, 1, 0, 0]
+	await _stage("four_way", true, [-6, -3, 3, 6])
+	b.receive_hit(100, Vector3.ZERO, a, true)
+	_check(b.health == 100 and _scores() == [0, 0, 0, 0], "no friendly damage or points")
+	game._on_fighter_ko(b, a, "fall")
+	_check(_scores() == [0, 0, 0, 0], "no friendly KO credit")
+	c.receive_hit(100, Vector3.ZERO, a, true)
+	_check(_scores() == [13, 13, 0, 0], "shared damage and KO")
+	_finish(1)
+	_check(rows[0].name == "Blue  P1 + P2" and rows[1].name == "Red  P3 + P4", "custom ranking labels")
+	await _stage("ricochet", true, [-2, -6, 1, 6])
+	var rebound: PartyBall = game.rules.ball
+	rebound.global_position = Vector3(-1.3, 1, 0)
+	rebound.on_thrown(a, Vector3(13, -8, 0))
+	var bounced := false
+	for tick in 45:
+		await physics_frame
+		if rebound.global_position.y < 0.45 and rebound.linear_velocity.y > 1:
+			bounced = true
+		if not c.is_alive:
+			break
+	_check(bounced and not c.is_alive and _scores() == [1, 1, 0, 0], "floor rebound KO credits thrower's team")
+	game.teams = [0, 1, 1, 1]
+	await _stage("ricochet", true, [-6, -3, 3, 6])
+	var ball: PartyBall = game.rules.ball
+	ball.on_thrown(a, Vector3.RIGHT * 14)
+	for i in range(1, 4):
+		ball._on_body_entered(game.fighters[i]._torso)
+		ball._on_body_entered(game.fighters[i]._lower_arm_r)
+		_check(a.score == i and ball._kos == i, "one point per KO across body parts")
+		if i < 3:
+			ball._on_body_entered(root.find_children("*", "StaticBody3D", true, false)[0])
+			_check(ball.is_thrown and ball.last_thrower == a, "bounce retains charge")
+	_check(ball.is_queued_for_deletion() and _scores() == [3, 0, 0, 0], "third KO spends ball")
+	_finish(0)
+
+
 func _run() -> void:
 	root.add_child(preload("res://scenes/arena/lantern_cliff_courtyard.tscn").instantiate())
 	root.add_child(arena)
@@ -233,6 +283,7 @@ func _run() -> void:
 		_check(game.fighters[order[2]].score == 3 and mate.score == 0, "selected pair shares score")
 		_finish(1)
 		_check(rows[0].name == "Blue  P%d + P%d" % [order[2] + 1, order[3] + 1], "winning players named")
+	await _custom_teams()
 	game.return_to_menu()
 	await process_frame
 	_check(arena.get_child_count() == 0, "clear party entities")

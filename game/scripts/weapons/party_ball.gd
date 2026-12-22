@@ -1,11 +1,11 @@
 class_name PartyBall
 extends WeaponBase
-## Soft kite shuttle or three-charge rubber ricochet. Only a throw arms it.
+## Floppy fish or three-charge dodgeball. Only a throw arms it.
 
 signal spent()
 
 const RADIUS := 0.24
-const LINK_LENGTH := 0.105
+const LINK_LENGTH := 0.037
 const MAX_KOS := 3
 
 @export var lethal := false
@@ -15,7 +15,22 @@ var _incoming := Vector3.ZERO
 var _lights: Array[MeshInstance3D] = []
 var _links: Array[MeshInstance3D] = []
 var _tips: Array[Vector3] = []
-var _previous: Array[Vector3] = []
+var _phase := 0.0
+var _flukes: Array[MeshInstance3D] = []
+var _shell: StandardMaterial3D
+var _flash := 0.0
+
+
+func on_picked_up(fighter: Node, hand: RigidBody3D) -> void:
+	super.on_picked_up(fighter, hand)
+	if lethal:
+		_pulse(Color("58ffff"))
+
+
+func _pulse(color: Color) -> void:
+	_flash = 0.22
+	_shell.emission = color
+	_shell.emission_energy_multiplier = 3.0
 
 
 func _ready() -> void:
@@ -40,6 +55,8 @@ func _ready() -> void:
 
 func on_thrown(thrower: Node, velocity: Vector3) -> void:
 	super.on_thrown(thrower, velocity)
+	if lethal:
+		_pulse(Color("ff7214"))
 	_slow_time = 0.0
 	_incoming = linear_velocity
 
@@ -64,8 +81,13 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 	_incoming = linear_velocity
 	if not lethal:
-		_tick_ribbon(delta)
-	elif is_thrown:
+		_tick_tail(delta)
+		return
+	_flash = maxf(0, _flash - delta)
+	if _flash == 0:
+		_shell.emission = Color("ff980d")
+		_shell.emission_energy_multiplier = 1.6 if is_thrown else (1.1 if holder else 0.55)
+	if is_thrown:
 		# Ignore a momentarily slow apex. A settled ball is safe to retrieve.
 		_slow_time = _slow_time + delta if linear_velocity.length_squared() < 1.0 else 0.0
 		if _slow_time >= 0.5:
@@ -89,6 +111,7 @@ func _on_body_entered(body: Node) -> void:
 	if target.state == RagdollFighter.FighterState.BLOCKING and incoming.dot(aim) >= 0.25:
 		_set_fighter_collision_exceptions(target, true)
 		on_thrown(target, Vector3(aim.x, aim.y, 0) * 17.5)
+		_pulse(Color("38caff"))
 		_emit_sfx_with_fighter("block", global_position, target)
 		target._show_contact(global_position, true)
 		return
@@ -123,45 +146,50 @@ func _build_visuals() -> void:
 	var milk := make_glossy_material(Color("fff9d1"), 0.2, 0.0, Color("fff1ab"), 1.15)
 	var coral := make_glossy_material(Color("ff3557"))
 	var aqua := make_glossy_material(Color("00d8cb"))
-	_bead(Vector3.ZERO, Vector3.ONE * RADIUS * 2, sun if lethal else aqua)
-	_bead(Vector3(0, 0, 0.09), Vector3(0.43, 0.43, 0.32), ink)
-	_bead(Vector3(0, 0, 0.13), Vector3(0.37, 0.37, 0.26), sun if lethal else coral)
-	if lethal:
-		for i in MAX_KOS:
-			var angle := TAU * i / MAX_KOS
-			var point := Vector3(sin(angle), cos(angle), 0) * 0.085 + Vector3.BACK * 0.25
-			_lights.append(_bead(point, Vector3.ONE * 0.105, milk))
+	if not lethal:
+		_fish(aqua, coral, sun, milk, ink)
 		return
-	for i in 4:
-		var angle := TAU * i / 4.0
-		var fin := _bead(Vector3.RIGHT.rotated(Vector3.BACK, angle) * 0.235, Vector3(0.22, 0.098, 0.12), sun if i % 2 else coral)
-		fin.rotation.z = angle + 0.58
-	_bead(Vector3.BACK * 0.256, Vector3(0.165, 0.165, 0.045), milk)
+	_shell = sun
+	_bead(Vector3.ZERO, Vector3.ONE * RADIUS * 2, sun)
+	_bead(Vector3(0, 0, 0.09), Vector3(0.43, 0.43, 0.32), ink)
+	_bead(Vector3(0, 0, 0.13), Vector3(0.37, 0.37, 0.26), sun)
+	for i in MAX_KOS:
+		var angle := TAU * i / MAX_KOS
+		var point := Vector3(sin(angle), cos(angle), 0) * 0.085 + Vector3.BACK * 0.25
+		_lights.append(_bead(point, Vector3.ONE * 0.105, milk))
+
+
+func _fish(aqua: Material, coral: Material, sun: Material, milk: Material, ink: Material) -> void:
+	_bead(Vector3.ZERO, Vector3(0.76, 0.49, 0.42), aqua).name = "FishBody"
+	_bead(Vector3(0.04, -0.116, 0), Vector3(0.57, 0.26, 0.36), milk)
+	_bead(Vector3(-0.09, 0.222, 0), Vector3(0.38, 0.22, 0.1), coral).name = "Dorsal"
+	_bead(Vector3(0.36, -0.04, 0), Vector3(0.1, 0.13, 0.17), coral)
+	for side in [-1, 1]:
+		var fin := _bead(Vector3(-0.115, -0.06, side * 0.2), Vector3(0.29, 0.14, 0.07), sun)
+		fin.rotation.z = 0.52
+		_bead(Vector3(0.195, 0.06, side * 0.16), Vector3.ONE * 0.2, milk)
+		_bead(Vector3(0.22, 0.06, side * 0.227), Vector3.ONE * 0.124, ink)
+		_bead(Vector3(0.24, 0.086, side * 0.28), Vector3.ONE * 0.043, milk)
+		_flukes.append(_bead(Vector3.ZERO, Vector3(0.33, 0.155, 0.095), coral))
 	for i in 9:
-		var link := _bead(Vector3.ZERO, Vector3.ONE, [coral, sun, milk][floori(i / 3.0)])
-		link.top_level = true
-		link.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_links.append(link)
-		var tip := global_position + Vector3.DOWN * LINK_LENGTH * (i + 1)
-		_tips.append(tip)
-		_previous.append(tip)
-	_tick_ribbon(0.0)
+		var width := 0.32 - i * 0.026
+		_links.append(_bead(Vector3.ZERO, Vector3(0.17, width, width * 0.86), aqua if i < 5 else sun))
+		_tips.append(Vector3.ZERO)
+	_tick_tail(0)
 
 
-func _tick_ribbon(delta: float) -> void:
-	# Inertial tail with fixed-length links, independent of the shell's spin.
-	var anchor := global_position + Vector3.FORWARD * 0.06
+func _tick_tail(delta: float) -> void:
+	# A traveling bend from the spine to the forked tail. Throw spin adds drag.
+	_phase += delta * (10.0 + minf(12, linear_velocity.length()))
+	var anchor := Vector3.LEFT * 0.22
+	var bend := 0.0
 	for i in _links.size():
-		var old := _tips[i]
-		var next := old + (old - _previous[i]) * 0.96 + Vector3.DOWN * 20.0 * delta * delta
-		_previous[i] = old
-		var axis := (next - anchor).normalized()
-		if axis == Vector3.ZERO:
-			axis = Vector3.DOWN
-		_tips[i] = anchor + axis * LINK_LENGTH
-		var width := 0.09 - i * 0.005
-		var link := _links[i]
-		link.global_position = anchor.lerp(_tips[i], 0.5)
-		link.rotation.z = atan2(axis.y, axis.x)
-		link.scale = Vector3(LINK_LENGTH * 1.45, width, width)
-		anchor = _tips[i]
+		bend = (sin(_phase - i * 0.24) - clampf(angular_velocity.z * 0.03, -0.5, 0.5)) * (i + 1) * 0.105
+		anchor += Vector3.LEFT.rotated(Vector3.BACK, bend) * LINK_LENGTH
+		_tips[i] = anchor
+		_links[i].position = anchor
+		_links[i].rotation.z = bend
+	for i in 2:
+		var angle := bend + (0.72 if i == 0 else -0.72)
+		_flukes[i].rotation.z = angle
+		_flukes[i].position = anchor + Vector3.LEFT.rotated(Vector3.BACK, angle) * 0.115

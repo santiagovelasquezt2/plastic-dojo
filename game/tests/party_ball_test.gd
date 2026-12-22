@@ -51,6 +51,8 @@ func _run() -> void:
 		root.add_child(fighter)
 	await _reset()
 	var kite := _ball(false)
+	_check(kite.has_node("FishBody") and kite.has_node("Dorsal") and kite._flukes.size() == 2, "fish body and forked tail")
+	var tail := kite._flukes[0].position
 	var grab := InputIntent.new()
 	grab.grab_pressed = true
 	a.apply_intent(grab, 1.0 / 120)
@@ -62,7 +64,7 @@ func _run() -> void:
 	a.apply_intent(toss, 1.0 / 120)
 	for i in 32:
 		await physics_frame
-	_check(contacts > 0 and b.health == 100 and a.health == 100, "Kiteball contact is harmless")
+	_check(contacts > 0 and b.health == 100 and a.health == 100, "Capture the Fish contact is harmless")
 	kite.global_position = Vector3(4, 1.35, 0)
 	kite.on_thrown(a, Vector3.DOWN * 4)
 	var bounced := false
@@ -71,6 +73,7 @@ func _run() -> void:
 		if kite.global_position.y < 0.4 and kite.linear_velocity.y > 1.0:
 			bounced = true
 	_check(bounced and kite.last_thrower == a, "rubber bounce retains credit")
+	_check(kite._flukes[0].position.distance_to(tail) > 0.01, "tail bends in flight")
 	_check(kite._tips.size() == 9 and kite._tips.back().is_finite(), "flexible tail")
 	var blast := ChiBall.new()
 	root.add_child(blast)
@@ -78,7 +81,7 @@ func _run() -> void:
 	blast.detonate()
 	await physics_frame
 	_check(kite.last_thrower == b and kite.linear_velocity.x > 0, "Chi blast redirects and credits striker")
-	print("[BALL] Kiteball contacts=", contacts, " bounced=", bounced)
+	print("[BALL] Capture the Fish contacts=", contacts, " bounced=", bounced)
 	kite.queue_free()
 	await _reset()
 	var gold := _ball(true)
@@ -107,7 +110,9 @@ func _run() -> void:
 		intent.move = Vector2.LEFT if mode == "guard" else Vector2.RIGHT
 		gold.global_position = Vector3(-1.35, 1.2, 0)
 		gold.on_picked_up(a, a._lower_arm_r)
+		_check(gold._shell.emission == Color("58ffff"), "catch glow")
 		gold.on_thrown(a, Vector3(17.5, 2.5, 0))
+		_check(gold._shell.emission == Color("ff7214"), "throw glow")
 		for i in 30:
 			b.apply_intent(intent, 1.0 / 120)
 			await physics_frame
@@ -116,6 +121,7 @@ func _run() -> void:
 		print("[BALL] mode=", mode, " contacts=", contacts, " hp=", b.health, " spent=", spent_count)
 		_check(contacts > 0 and a.health == 100, "actual impact and thrower safety")
 		if mode == "guard":
+			_check(gold._shell.emission == Color("38caff"), "deflect glow")
 			_check(b.health == 100 and gold.last_thrower == b and gold.linear_velocity.x < 0, "guard redirects with new credit")
 			for i in 32:
 				await physics_frame

@@ -40,7 +40,7 @@ func _run() -> void:
 			seed(63)
 			main.start_game_mode(mode, 4, mode in ["four_way", "kiteball"])
 			await create_timer(0.56).timeout
-			await _save("08_pairs" if mode == "four_way" else {"beacon":"09_beacon", "kiteball":"10_kiteball", "ricochet":"11_ricochet"}[mode])
+			await _save("08_deathmatch" if mode == "four_way" else {"beacon":"09_king_of_the_hill", "kiteball":"10_capture_the_fish", "ricochet":"11_dodgeball"}[mode])
 			main.show_title_screen()
 			await process_frame
 	main.title_overlay._open_club()

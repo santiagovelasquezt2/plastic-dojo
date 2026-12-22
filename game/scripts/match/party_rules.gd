@@ -19,6 +19,7 @@ var pad_owner := -1
 var credit := 0.0
 var cooldown := 0.0
 var light: StandardMaterial3D
+var basket_rims := {}
 var possession := 0.0
 var scores := 0
 var shaking := [false, false, false, false]
@@ -30,6 +31,9 @@ func begin(manager: MatchManager) -> void:
 	light = StandardMaterial3D.new()
 	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	light.albedo_color = MINT
+	light.emission_enabled = true
+	light.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	light.emission = Color.WHITE
 	var lacquer := StandardMaterial3D.new()
 	lacquer.albedo_color = Color("123140")
 	lacquer.roughness = 0.26
@@ -38,6 +42,7 @@ func begin(manager: MatchManager) -> void:
 		for side in [-1, 1]:
 			_box(Vector3(0, 0.033, side * 0.77), Vector3(PAD * 2, 0.04, 0.09), light)
 			_box(Vector3(side * PAD, 0.036, 0), Vector3(0.08, 0.05, 1.6), light)
+		_hill(lacquer)
 		for x in 9:
 			_box(Vector3((x - 4) * 0.38, 0.04, 0), Vector3(0.15, 0.03, 0.36), light)
 		return
@@ -48,17 +53,7 @@ func begin(manager: MatchManager) -> void:
 			center.position = Vector3(side * GOAL, HEIGHT, 0)
 			add_child(center)
 			framing.append(center)
-			# Side-on scoring gates. The back half sits behind the play plane.
-			for radius in [1.04, 1.11]:
-				var rim := TorusMesh.new()
-				rim.inner_radius = radius - 0.046
-				rim.outer_radius = radius + 0.046
-				rim.material = light if radius < 1.1 else lacquer
-				var node := _mesh(rim, Vector3(side * GOAL, HEIGHT, -0.32))
-				node.rotation.x = PI * 0.5
-				node.scale.x = 0.38
-			_box(Vector3(side * GOAL, 0.095, -0.2), Vector3(1.2, 0.19, 0.8), lacquer)
-			_box(Vector3(side * GOAL, 0.16, 0.24), Vector3(0.88, 0.065, 0.08), light)
+			_basket(side, lacquer)
 	else:
 		light.albedo_color = GOLD
 	_serve()
@@ -85,6 +80,65 @@ func _box(at: Vector3, size: Vector3, mat: Material) -> void:
 	mesh.material = mat
 	mesh.size = size
 	_mesh(mesh, at)
+
+
+func _ring(at: Vector3, radius: float, tube: float, mat: Material) -> MeshInstance3D:
+	var ring := TorusMesh.new()
+	ring.inner_radius = radius - tube
+	ring.outer_radius = radius + tube
+	ring.material = mat
+	return _mesh(ring, at)
+
+
+func _basket(side: int, lacquer: Material) -> void:
+	var cane := WeaponBase.make_glossy_material(Color("df8132"))
+	var weave := WeaponBase.make_glossy_material(Color("753322"))
+	var rim := WeaponBase.make_glossy_material(GOLD, 0.22, 0.2, GOLD, 0.55)
+	basket_rims[side] = rim
+	# Recess the basket behind the action so carriers remain visible.
+	var center := Vector3(side * GOAL, 0, -0.94)
+	_box(center + Vector3.UP * 0.1, Vector3(1.56, 0.2, 1.1), lacquer)
+	for i in 20:
+		var angle := i * TAU / 20
+		var slat := BoxMesh.new()
+		slat.size = Vector3(0.2, 1.16, 0.09)
+		slat.material = cane if i % 2 else weave
+		var strip := _mesh(slat, center + Vector3.UP * 0.73 + Vector3.BACK.rotated(Vector3.UP, angle) * 0.79)
+		strip.rotation = Vector3(0.31, angle, 0)
+	for i in 6:
+		var y := 0.22 + 0.18 * i
+		_ring(center + Vector3.UP * y, 0.62 + (y - 0.18) * 0.32, 0.052, weave if i % 2 else cane)
+	_ring(center + Vector3.UP * HEIGHT, 0.98, 0.085, rim).name = "BasketRim%d" % side
+
+
+func _hill(lacquer: Material) -> void:
+	_box(Vector3(0, -0.09, 0.82), Vector3(PAD * 2, 0.2, 0.25), lacquer)
+	_box(Vector3(0, -0.05, 0.96), Vector3(PAD * 2, 0.08, 0.04), light)
+	for side in [-1, 1]:
+		_box(Vector3(side * PAD, 1.12, -0.95), Vector3(0.05, 2.24, 0.05), light)
+	_box(Vector3(0, 2.3, -1), Vector3(0.93, 0.15, 0.15), light)
+	for i in [-1, 0, 1]:
+		var point := CylinderMesh.new()
+		point.bottom_radius = 0.19
+		point.top_radius = 0.035
+		point.height = 0.43 if i == 0 else 0.32
+		point.material = light
+		var tip := _mesh(point, Vector3(i * 0.34, 2.47, -1))
+		tip.name = "Crown%d" % i
+		tip.rotation.z = -i * 0.4
+
+
+func _goal(side: int, point: Vector3) -> bool:
+	var plane := GOAL * side
+	# Sweep across the open top for dunks and across the center for fast side throws.
+	if previous.y > HEIGHT and point.y <= HEIGHT:
+		var x := lerpf(previous.x, point.x, (HEIGHT - previous.y) / (point.y - previous.y))
+		if absf(x - plane) <= RADIUS:
+			return true
+	if previous.x * side < GOAL and point.x * side >= GOAL:
+		var y := lerpf(previous.y, point.y, (plane - previous.x) / (point.x - previous.x))
+		return absf(y - HEIGHT) <= RADIUS
+	return false
 
 
 func _serve() -> void:
@@ -125,18 +179,18 @@ func tick(dt: float) -> void:
 		pass_window = maxf(0, pass_window - dt)
 		if mode == "kiteball" and is_instance_valid(ball.last_thrower):
 			for side in [-1, 1]:
-				var plane: float = GOAL * side
-				if previous.x * side < GOAL and point.x * side >= GOAL:
-					var y := lerpf(previous.y, point.y, (plane - previous.x) / (point.x - previous.x))
-					if absf(y - HEIGHT) <= RADIUS:
-						var assist := pass_ready and relay_window > 0 and last_carrier == ball.last_thrower
-						var scorer := ball.last_thrower as RagdollFighter
-						game.award(scorer, 3 if assist else 2)
-						game.status_message.emit("P%d   %s" % [scorer.player_id + 1, "Relay +3" if assist else "Goal +2"])
-						game._on_sfx_event("meditate_chime", point)
-						scores += 1
-						ball.queue_free()
-						break
+				if _goal(side, point):
+					var rim: StandardMaterial3D = basket_rims[side]
+					rim.emission_energy_multiplier = 6.0
+					create_tween().tween_property(rim, "emission_energy_multiplier", 0.55, 0.55)
+					var assist := pass_ready and relay_window > 0 and last_carrier == ball.last_thrower
+					var scorer := ball.last_thrower as RagdollFighter
+					game.award(scorer, 3 if assist else 2)
+					game.status_message.emit("P%d   %s" % [scorer.player_id + 1, "Relay +3" if assist else "Goal +2"])
+					game._on_sfx_event("meditate_chime", point)
+					scores += 1
+					ball.queue_free()
+					break
 		if point.y < -3.0 or absf(point.x) > 12:
 			ball.queue_free()
 	previous = point
@@ -160,7 +214,7 @@ func _beacon(dt: float) -> void:
 		pad_owner = -1
 		credit = 0.0
 		return
-	light.albedo_color = leader.player_color.lightened(0.28)
+	light.albedo_color = leader.player_color
 	var side := leader.team_id if game.pairs else leader.player_id
 	if side != pad_owner:
 		credit = 0.0
@@ -221,7 +275,7 @@ func _chase(f: RagdollFighter, point: Vector3) -> InputIntent:
 	return input
 
 
-# Neutral Chi in Ricochet charges a personal rubber ball instead of lightning.
+# Neutral Chi in Dodgeball charges a personal rubber ball instead of lightning.
 # It stays physical after release. Limit each seat to one spare at a time.
 func charge_spare(f: RagdollFighter, input: InputIntent) -> void:
 	if mode != "ricochet" or not f.is_alive or f.is_stunned() or f.is_grabbed():
