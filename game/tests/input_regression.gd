@@ -66,6 +66,15 @@ func _run() -> void:
 			_check(devices._slots[0].device_id == count, "selecting controller gets P1")
 			mgr.selecting_pad = -1
 
+	devices.pads = [5]
+	mgr.selecting_pad = 5
+	mgr.start_match("four_way")
+	for attempt in 2:
+		_check(devices._slots[0].device_id == 5 and devices._keyboard_slot == -1, "one pad owns P1 on start and rematch")
+		_check(mgr.fighters.slice(1).all(func(f): return f.is_ai), "three active CPU opponents")
+		mgr.restart_match()
+	mgr.selecting_pad = -1
+	devices.pads = [1, 2, 3, 4]
 	devices.serials = {2: "two", 3: "three", 5: "three", 6: "two"}
 	mgr.start_match("local_mp")
 	devices._on_joy_connection_changed(2, false)

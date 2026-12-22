@@ -262,7 +262,7 @@ func update_slot_lightbar(slot_idx: int, color: Color, brightness: float = 1.0) 
 	Input.call("set_joy_light", slot.device_id, scaled)
 
 
-func configure_players(local_multiplayer: bool, selecting_pad: int = -1) -> void:
+func configure_players(local_multiplayer: bool, selecting_pad: int = -1, fill_with_bots := false) -> void:
 	_local_multiplayer = local_multiplayer
 	_roster_size = 0
 	_keyboard_slot = -1
@@ -273,12 +273,14 @@ func configure_players(local_multiplayer: bool, selecting_pad: int = -1) -> void
 	if pad_selected:
 		pads.erase(selecting_pad)
 		pads.push_front(selecting_pad)
-	var pads_only := pads.size() >= MAX_SLOTS or (pads.size() >= 2 and pad_selected)
+	var pads_only := pads.size() >= MAX_SLOTS or (pad_selected and (fill_with_bots or pads.size() >= 2))
 	if pads.is_empty() or (local_multiplayer and not pads_only):
 		assign_keyboard_to_slot(0)
 	for device_id in pads:
 		_bind_joypad(device_id)
 	_roster_size = maxi(2, get_connected_human_slots().size()) if local_multiplayer else 1
+	if fill_with_bots:
+		_roster_size = MAX_SLOTS
 	discard_menu_input()
 
 

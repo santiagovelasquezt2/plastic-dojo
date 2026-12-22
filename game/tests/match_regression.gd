@@ -81,6 +81,11 @@ func _run() -> void:
 	manager.fighters[2].score = 1
 	manager._finish_match()
 	_check(winner == 2 and camera._spotlight_target == manager.fighters[2], "Winner spotlight failed")
+	manager.restart_match()
+	manager.fighters[2].score = 1
+	manager.fighters[2]._trigger_ko(null, "ring_out")
+	manager._finish_match()
+	_check(winner == 2 and camera._spotlight_target == null, "Spotlit a fallen winner")
 	manager.return_to_menu()
 	await process_frame
 	print("[MATCH] ", "FAIL" if failed else "PASS")

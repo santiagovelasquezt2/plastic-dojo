@@ -96,6 +96,9 @@ func _ensure_optional_helpers() -> void:
 func _on_slot_disconnected(slot: int) -> void:
 	if slot >= fighters.size() or state not in [MatchState.PLAYING, MatchState.PAUSED]:
 		return
+	if fighters[slot].is_ai:
+		return
+	fighters[slot].release_controls()
 	if current_mode in ["local_mp", "four_way"]:
 		fighters[slot].is_ai = true
 		status_message.emit("P%d disconnected. CPU playing until reconnect." % (slot + 1))
@@ -105,11 +108,13 @@ func _on_slot_connected(slot: int, device: String) -> void:
 	if slot >= fighters.size() or state not in [MatchState.PLAYING, MatchState.PAUSED]:
 		return
 	if current_mode in ["local_mp", "four_way"] or slot == 0:
+		if fighters[slot].is_ai:
+			fighters[slot].release_controls()
 		fighters[slot].is_ai = false
 		status_message.emit("P%d connected (%s)" % [slot + 1, device])
 
 
-func start_match(mode: String = "deathmatch", player_count: int = 2) -> void:
+func start_match(mode: String = "deathmatch", player_count: int = 2, rematch := false) -> void:
 	current_mode = mode
 	state = MatchState.PLAYING
 	get_tree().paused = false
@@ -125,11 +130,15 @@ func start_match(mode: String = "deathmatch", player_count: int = 2) -> void:
 	_clear_entities()
 
 	if _input_manager is InputManager:
-		_input_manager.configure_players(mode in ["local_mp", "four_way"], selecting_pad)
+		if rematch:
+			# Keep live device IDs and reserved slots across a Bluetooth reconnect.
+			_input_manager.discard_menu_input()
+		else:
+			_input_manager.configure_players(mode in ["local_mp", "four_way"], selecting_pad, mode == "four_way")
 	var total_slots := clampi(player_count, 2, 4)
 	if mode == "four_way":
 		total_slots = 4
-	elif mode == "local_mp":
+	elif mode == "local_mp" and not rematch:
 		total_slots = maxi(2, _detect_human_slots(4))
 	elif mode == "sandbox":
 		total_slots = 2
@@ -150,7 +159,7 @@ func start_match(mode: String = "deathmatch", player_count: int = 2) -> void:
 
 
 func restart_match() -> void:
-	start_match(current_mode, maxi(2, fighters.size()))
+	start_match(current_mode, maxi(2, fighters.size()), true)
 
 
 func return_to_menu() -> void:
@@ -423,8 +432,9 @@ func _on_fighter_damaged(victim: Node, amount: float, attacker: Node) -> void:
 	if damage_scoring and attacker != victim and attacker in fighters:
 		var aid: int = int(attacker.get("player_id"))
 		var acc: float = float(_damage_accum.get(aid, 0.0)) + amount
-		var pts: int = int(floor(acc / 10.0))
-		_damage_accum[aid] = acc - float(pts) * 10.0
+		# Fractional blast falloff can leave a full 10 HP a few ulps short.
+		var pts := floori((acc + 1e-9) / 10.0)
+		_damage_accum[aid] = maxf(0.0, acc - float(pts) * 10.0)
 		if pts > 0 and "score" in attacker:
 			attacker.set("score", int(attacker.get("score")) + pts)
 
@@ -479,7 +489,7 @@ func _finish_match() -> void:
 			if is_instance_valid(f) and "player_id" in f and int(f.get("player_id")) == winner_id:
 				winner_node = f
 				break
-	if _camera != null and winner_node != null:
+	if _camera != null and winner_node != null and winner_node.is_alive:
 		_camera.set_spotlight_target(winner_node)
 	if _sfx_manager != null:
 		_sfx_manager.play_sfx("gong_ko")
@@ -558,13 +568,11 @@ func _emit_hud_snapshot() -> void:
 
 
 func _should_slot_be_ai(slot_id: int, mode: String) -> bool:
-	if slot_id == 0:
-		return false
 	if mode in ["local_mp", "four_way"]:
 		if _input_manager is InputManager:
 			return not _input_manager.is_slot_connected(slot_id)
 		return slot_id > Input.get_connected_joypads().size()
-	return true
+	return slot_id != 0
 
 
 func _detect_human_slots(max_slots: int) -> int:
@@ -589,6 +597,8 @@ func _get_fighter_head(f: Node) -> Vector3:
 
 
 func _clear_entities() -> void:
+	if _sfx_manager != null:
+		_sfx_manager.stop_all()
 	# Projectiles and short-lived effects also live here, outside the prop list.
 	# Detach synchronously so a same-frame restart sees only the new fighters.
 	if _entities_root != null:
