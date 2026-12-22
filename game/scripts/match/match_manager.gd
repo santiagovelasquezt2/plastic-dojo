@@ -52,7 +52,14 @@ const PARTY := ["four_way", "beacon", "kiteball", "ricochet"]
 const TEAM_COLORS := [Color("ff4936"), Color("368aff")]
 # Seat order is stable for input. Only the team assignment and scoreboard move.
 const PAIR_ORDERS := [[0, 2, 1, 3], [0, 3, 1, 2], [0, 1, 2, 3]]
-var pairing := 0
+const MODE_NAMES := {"deathmatch": "Deathmatch", "local_mp": "Deathmatch", "four_way": "Deathmatch",
+	"beacon": "King of the Hill", "kiteball": "Capture the Fish", "ricochet": "Dodgeball"}
+var teams := teams_for_pairing(0)
+var pairing: int:
+	get:
+		return pairing_for_teams(teams)
+	set(index):
+		teams = teams_for_pairing(index)
 var pairs := false
 var rules: Node
 var drill_index := 0
@@ -74,6 +81,21 @@ var _input_manager: Node = null
 var _sfx_manager: SFXManager = null
 var _camera: EntityFrameCamera = null
 var _entities_root: Node3D = null
+
+
+static func teams_for_pairing(index: int) -> Array:
+	var roster := [0, 0, 0, 0]
+	var order: Array = PAIR_ORDERS[index]
+	roster[order[2]] = 1
+	roster[order[3]] = 1
+	return roster
+
+
+static func pairing_for_teams(roster: Array) -> int:
+	for index in PAIR_ORDERS.size():
+		if teams_for_pairing(index) == roster:
+			return index
+	return -1  # Custom colors or an uneven team.
 
 
 func _ready() -> void:
@@ -442,7 +464,7 @@ func _spawn_fighter(slot_id: int, is_bot: bool, bot_level: int) -> Node:
 	if club != null:
 		fighter.club_parts = club.look(slot_id)
 	if pairs:
-		fighter.team_id = 0 if slot_id in PAIR_ORDERS[pairing].slice(0, 2) else 1
+		fighter.team_id = teams[slot_id]
 		color = TEAM_COLORS[fighter.team_id]
 	var spawn_pos := SPAWN_POSITIONS[slot_id % SPAWN_POSITIONS.size()]
 	if fighter.has_method("setup"):
@@ -482,7 +504,7 @@ func _on_fighter_damaged(victim: Node, amount: float, attacker: Node) -> void:
 	if _camera != null and amount >= 12.0:
 		_camera.add_shake(clampf(amount * 0.015, 0.12, 0.55))
 
-	if rules == null and damage_scoring and attacker != victim and attacker in fighters:
+	if rules == null and damage_scoring and attacker != victim and attacker in fighters and not victim.is_ally(attacker):
 		var aid: int = attacker.team_id if pairs else attacker.player_id
 		var acc: float = float(_damage_accum.get(aid, 0.0)) + amount
 		# Fractional blast falloff can leave a full 10 HP a few ulps short.
@@ -500,7 +522,7 @@ func _on_fighter_ko(victim: Node, attacker: Node, _cause: String) -> void:
 		return
 	_respawn_timers[vid] = RESPAWN_DELAY_SEC
 
-	if attacker != victim and attacker in fighters:
+	if attacker != victim and attacker in fighters and not victim.is_ally(attacker):
 		if rules == null:
 			award(attacker, 3 if damage_scoring else 1)
 		elif current_mode == "ricochet" and _cause.begins_with("ricochet"):
@@ -565,12 +587,14 @@ func _build_rankings() -> Array:
 		var is_bot: bool = bool(f.get("is_ai")) if ("is_ai" in f) else false
 		var label := "Player %d" % (pid + 1)
 		if pairs:
-			var order: Array = PAIR_ORDERS[pairing]
-			var side: int = f.team_id
-			if pid != order[side * 2]:
+			pid = f.team_id
+			if teams.find(pid) != i:
 				continue
-			label = "%s  P%d + P%d" % [["Red", "Blue"][side], pid + 1, order[side * 2 + 1] + 1]
-			pid = side
+			var roster := PackedStringArray()
+			for slot in teams.size():
+				if teams[slot] == pid:
+					roster.append("P%d" % (slot + 1))
+			label = ["Red  ", "Blue  "][pid] + " + ".join(roster)
 		rows.append({
 			"player_id": pid,
 			"name": label,
@@ -617,6 +641,7 @@ func _emit_hud_snapshot() -> void:
 			continue
 		panels.append({
 			"player_id": pid,
+			"team": f.team_id if pairs else -1,
 			"label": "P%d" % (pid + 1),
 			"is_ai": is_bot,
 			"color": col,
@@ -630,9 +655,8 @@ func _emit_hud_snapshot() -> void:
 			"fighter": f,
 		})
 
-	if pairs and panels.size() == 4:
-		var order: Array = PAIR_ORDERS[pairing]
-		panels = [panels[order[0]], panels[order[1]], panels[order[2]], panels[order[3]]]
+	if pairs:
+		panels.sort_custom(func(a, b): return a.team < b.team or (a.team == b.team and a.player_id < b.player_id))
 	hud_snapshot_updated.emit({
 		"pairs": pairs,
 		"mode": current_mode,

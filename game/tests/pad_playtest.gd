@@ -358,7 +358,7 @@ func _brawl_from_title() -> void:
 		_button(5, JOY_BUTTON_DPAD_DOWN, false)
 		await process_frame
 	var focused := root.gui_get_focus_owner() as Button
-	_check(focused != null and focused.text == "Four-Way Brawl", "D-pad selects brawl")
+	_check(focused != null and focused.text == "Deathmatch", "D-pad selects brawl")
 	_button(5, JOY_BUTTON_A, true)
 	_button(5, JOY_BUTTON_A, false)
 	await _step(3)

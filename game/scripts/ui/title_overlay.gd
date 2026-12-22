@@ -21,8 +21,13 @@ var _pairs_button: Button
 var _beacon_rule: Label
 var _kiteball_rule: Label
 var _pairs := false
-var pairing := 0
+var pairing: int:
+	get:
+		return MatchManager.pairing_for_teams(teams)
 var _horizontal_held := false
+var teams := MatchManager.teams_for_pairing(0)
+var _slots := HBoxContainer.new()
+var _back: Button
 var club: PanelContainer
 var _club_button: Button
 
@@ -80,8 +85,8 @@ func _input(event: InputEvent) -> void:
 			var box := _pairs_button.get_global_rect()
 			if box.has_point(event.position):
 				var x: float = (event.position.x - box.position.x) / box.size.x
-				if x > 0.29:
-					_change_partner(-1 if x < 0.60 else 1)
+				if x < 0.2 or x > 0.8:
+					_change_partner(-1 if x < 0.2 else 1)
 					return
 		if _pairs_button.has_focus() and (event is InputEventKey or event is InputEventJoypadButton):
 			if not event.is_echo() and (event.is_action("ui_left") or event.is_action("ui_right")):
@@ -154,7 +159,7 @@ func _build_ui() -> void:
 		["Play Match", func() -> void: play_match_requested.emit()],
 		["Sandbox Practice", func() -> void: sandbox_requested.emit()],
 		["Local Multiplayer", func() -> void: local_mp_requested.emit()],
-		["Four-Way Brawl", func() -> void: four_way_requested.emit()],
+		["Deathmatch", func() -> void: four_way_requested.emit()],
 		["Party Rules", _open_party_menu],
 		["Controls", func() -> void: controls_requested.emit()],
 		["Challenges & More", _open_club],
@@ -175,7 +180,7 @@ func _build_ui() -> void:
 	_wrap_focus(buttons)
 
 	var hint := Label.new()
-	hint.text = "Four-Way Brawl fills empty spots with bots."
+	hint.text = "Deathmatch fills empty spots with bots."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 26)
 	hint.add_theme_color_override("font_color", Color(0.22, 0.11, 0.04, 0.95))
@@ -229,16 +234,16 @@ func _build_party_menu(center: CenterContainer, title: TextureRect, subtitle: La
 	_party_menu.add_child(heading)
 
 	var modes := [
-		["four_way", "Brawl", "Score knockouts and ring-outs.\nMost points wins."],
-		["beacon", "Beacon", ""],
-		["kiteball", "Kiteball", ""],
-		["ricochet", "Ricochet", "Throw for a KO. Guard to return.\nTap Chi for a spare ball."],
+		["four_way", "Deathmatch", "Score knockouts and ring-outs.\nMost points wins."],
+		["beacon", "King of the Hill", ""],
+		["kiteball", "Capture the Fish", ""],
+		["ricochet", "Dodgeball", "Throw for a KO. Guard to return.\nTap Chi for a spare ball."],
 	]
 	var buttons: Array[Button] = []
 	for entry in modes:
 		var mode := String(entry[0])
 		var button := _make_menu_button(entry[1], func() -> void: party_requested.emit(mode, _pairs))
-		button.custom_minimum_size = Vector2(622, 108)
+		button.custom_minimum_size = Vector2(824, 96)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		# Keep the entire row clickable and let the standard focus style
 		# extend across both the name and its two-line explanation.
@@ -252,12 +257,12 @@ func _build_party_menu(center: CenterContainer, title: TextureRect, subtitle: La
 		rule.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		button.add_child(rule)
 		rule.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		rule.offset_left = 200
+		rule.offset_left = 354
 		rule.offset_bottom = -4
 		var divider := ColorRect.new()
 		divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		divider.color = Color("ffc349")
-		divider.position = Vector2(178, 23)
+		divider.position = Vector2(332, 17)
 		divider.size = Vector2(4, 58)
 		button.add_child(divider)
 		_party_menu.add_child(button)
@@ -271,19 +276,49 @@ func _build_party_menu(center: CenterContainer, title: TextureRect, subtitle: La
 	_pairs_button.add_theme_font_size_override("font_size", 26)
 	_party_menu.add_child(_pairs_button)
 	buttons.append(_pairs_button)
-	_update_party_rules()
+	for side in [0, 1]:
+		var arrow := Label.new()
+		arrow.text = "<" if side == 0 else ">"
+		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		arrow.add_theme_font_size_override("font_size", 30)
+		_pairs_button.add_child(arrow)
+		arrow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		arrow.anchor_left = 0.8 * side
+		arrow.anchor_right = arrow.anchor_left + 0.2
+	_party_menu.add_child(_slots)
+	for i in 4:
+		var slot := _make_menu_button("", _switch_team.bind(i))
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.custom_minimum_size = Vector2(180, 60)
+		slot.add_theme_font_size_override("font_size", 25)
+		_slots.add_child(slot)
 	var back := _make_menu_button("Back", _leave_party_menu)
+	_back = back
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_party_menu.add_child(back)
 	buttons.append(back)
 	_wrap_focus(buttons)
+	_update_party_rules()
 	_party_menu.hide()
 
 
 func _change_partner(direction: int) -> void:
 	get_viewport().set_input_as_handled()
 	button_clicked.emit()
-	pairing = posmod(pairing + direction, MatchManager.PAIR_ORDERS.size())
+	var index := pairing
+	if index < 0:
+		index = -1 if direction > 0 else 0
+	teams = MatchManager.teams_for_pairing(posmod(index + direction, MatchManager.PAIR_ORDERS.size()))
+	_update_party_rules()
+
+
+func _switch_team(slot: int) -> void:
+	# Swap with the next seat if this would leave a team empty.
+	if teams.count(teams[slot]) == 1:
+		teams[(slot + 1) % 4] = teams[slot]
+	teams[slot] = 1 - teams[slot]
 	_update_party_rules()
 
 
@@ -293,13 +328,24 @@ func _toggle_pairs() -> void:
 
 
 func _update_party_rules() -> void:
-	var order: Array = MatchManager.PAIR_ORDERS[pairing]
-	var teams := "P1 + P%d     vs     P%d + P%d" % [order[1] + 1, order[2] + 1, order[3] + 1]
-	_pairs_button.text = "Pairs on       <    " + teams + "    >" if _pairs else "Pairs off     Free-for-all"
+	_pairs_button.text = "Teams (Red vs Blue)     " + ("On" if _pairs else "Off    •    Free-for-all")
+	for arrow in _pairs_button.get_children():
+		arrow.visible = _pairs
+	_slots.visible = _pairs
+	var next := _slots.get_child(0) if _pairs else _back
+	_pairs_button.focus_neighbor_bottom = _pairs_button.get_path_to(next)
+	_back.focus_neighbor_top = _back.get_path_to(next if _pairs else _pairs_button)
+	for i in 4:
+		var slot := _slots.get_child(i) as Button
+		slot.text = "P%d   %s" % [i + 1, ["Red", "Blue"][teams[i]]]
+		slot.focus_neighbor_top = slot.get_path_to(_pairs_button)
+		slot.focus_neighbor_bottom = slot.get_path_to(_back)
+		for state in ["normal", "focus", "hover", "pressed"]:
+			slot.get_theme_stylebox(state).bg_color = [Color("bd221c"), Color("1456ab")][teams[i]]
 	var objective := "Keep rivals off the lit center." if _pairs else "Stand alone on the lit center."
 	_beacon_rule.text = objective + "\nFree Pose doubles your points."
 	var bonus := "Pass first for a bonus point." if _pairs else "Each goal earns two points."
-	_kiteball_rule.text = "Throw the toy through either hoop.\n" + bonus
+	_kiteball_rule.text = "Toss the fish into either basket.\n" + bonus
 
 
 func _make_menu_button(label_text: String, callback: Callable) -> Button:

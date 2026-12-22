@@ -9,6 +9,7 @@ signal damage_scoring_toggled()
 signal button_clicked()
 signal controls_closed()
 
+var _heading := Label.new()
 var _menu_panel: PanelContainer = null
 var _controls_panel: PanelContainer = null
 var _resume_btn: Button = null
@@ -27,6 +28,7 @@ func _ready() -> void:
 
 
 func open_pause(ai_level: int, damage_scoring: bool, mode := "deathmatch") -> void:
+	_heading.text = MatchManager.MODE_NAMES.get(mode, "Paused")
 	for i in _ball_cells.size():
 		_ball_cells[i].text = SPARE[i] if mode == "ricochet" else LIGHTNING[i]
 	_ai_btn.visible = mode != "drill"
@@ -97,7 +99,7 @@ func _build_ui() -> void:
 	mvbox.add_theme_constant_override("separation", 14)
 	_menu_panel.add_child(mvbox)
 
-	var heading := Label.new()
+	var heading := _heading
 	heading.text = "Paused"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size", 46)

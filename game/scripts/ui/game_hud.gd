@@ -143,7 +143,7 @@ func _draw_player_panels(view_size: Vector2, panels: Array) -> void:
 		var tag := "%s (CPU)" % label_str if is_ai else label_str
 		var paired: bool = _snapshot.get("pairs", false)
 		if paired:
-			tag = ("RED  " if i < 2 else "BLUE  ") + tag
+			tag = ("RED  " if p.team == 0 else "BLUE  ") + tag
 			draw_rect(Rect2(px + 14, top_y + 36, panel_w - 28, 4), p_color)
 		draw_string(_font, Vector2(px + 16, top_y + 30), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, p_color.lightened(0.25))
 		var show_score := not paired or i == 0 or i == count - 1
@@ -285,6 +285,10 @@ func _draw_timer(view_size: Vector2) -> void:
 	var width := _font.get_string_size(time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x
 	var origin := Vector2(roundf((view_size.x - width) * 0.5), view_size.y * 0.95 - 24)
 	draw_style_box(_backing, Rect2(origin - Vector2(22, 46), Vector2(width + 44, 60)))
+	var mode: String = MatchManager.MODE_NAMES.get(_snapshot.get("mode", ""), "")
+	if not mode.is_empty():
+		var span := _font.get_string_size(mode, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+		_draw_outlined_text(Vector2((view_size.x - span) / 2, origin.y - 54), mode, 24, PAPER)
 	draw_string(_font, origin, time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44, text_col)
 
 

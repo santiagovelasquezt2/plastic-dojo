@@ -33,6 +33,9 @@ func _run() -> void:
 		var first: RagdollFighter = game.fighters[0]
 		_check(not first.is_ai and game.fighters.slice(1).all(func(f): return f.is_ai), "mixed roster")
 		_check(first.is_ally(game.fighters[2]) and not first.is_ally(game.fighters[1]), "pair assignment")
+		for fighter in game.fighters:
+			var band := fighter.find_child("TeamBand", true, false) as MeshInstance3D
+			_check(band != null and band.is_visible_in_tree() and fighter.player_color == MatchManager.TEAM_COLORS[fighter.team_id], "visible team colors")
 		var key := InputEventKey.new()
 		key.keycode = KEY_D
 		key.pressed = true

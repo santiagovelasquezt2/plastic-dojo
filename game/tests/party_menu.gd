@@ -121,8 +121,10 @@ func _run() -> void:
 	_check(_focused("Party Rules"), "D-pad opens fifth item")
 	_tap(JOY_BUTTON_A, true)
 	await _frames()
-	_check(_focused("Brawl"), "party menu starts at Brawl")
+	_check(_focused("Deathmatch"), "party menu starts at Deathmatch")
 	_check_layout()
+	for label in ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]:
+		_check(main.title_overlay._party_menu.get_children().any(func(n): return n is Button and n.text == label), label)
 	if not frame_path.is_empty():
 		RenderingServer.force_draw()
 		_check(root.get_texture().get_image().save_png(frame_path) == OK, "save frame")
@@ -155,11 +157,24 @@ func _run() -> void:
 				_check(main.title_overlay.pairing == 1, "pad swaps teammate")
 				_tap(JOY_BUTTON_DPAD_RIGHT, true)
 				_check(main.title_overlay.pairing == 2, "pad selects P2 teammate")
+				_check(main.title_overlay.teams == [0, 0, 1, 1], "preset updates seat colors")
+				_tap(JOY_BUTTON_DPAD_RIGHT, true)
+				_check(main.title_overlay.teams == [0, 1, 0, 1], "partner wraps to P3")
+			await _frames()
 			_check_layout()
-			for step in 2:
+			if i == 1:
+				_check(_focused("Teams (Red vs Blue)     On"), "teams toggle")
+				_tap(down, pad)
+				_tap(JOY_BUTTON_DPAD_RIGHT, true)
+				_tap(accept, pad)
+				_check(_focused("P2   Red"), "pad changes P2")
+				_click("P3   Red")
+				_check(main.title_overlay.teams == [0, 0, 1, 1], "mouse changes P3")
+				_tap(JOY_BUTTON_DPAD_UP, true)
+			for step in (3 if i == 1 else 2):
 				_tap(down, pad)
 		if i == 2:
-			_click("Kiteball")
+			_click("Capture the Fish")
 		else:
 			for step in i:
 				_tap(down, pad)
@@ -172,6 +187,8 @@ func _run() -> void:
 			break
 		_check(mgr.fighters.size() == 4 and mgr.pairs == paired, "rules and roster " + mode)
 		_check(is_instance_valid(mgr.rules) == (i != 0) and main.game_hud.visible, "rules loaded " + mode)
+		if paired:
+			_check(mgr.fighters.map(func(f): return f.team_id) == [0, 0, 1, 1], "custom roster")
 		if pad:
 			_check(devices._slots[0].device_id == 2 and mgr.fighters.slice(1).all(func(f): return f.is_ai), "single pad and bots")
 		else:
