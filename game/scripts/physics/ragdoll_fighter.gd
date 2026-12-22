@@ -80,6 +80,9 @@ var _body_list: Array[RigidBody3D] = []
 var _rest_offsets: Dictionary = {} # String -> Vector3
 var _joints: Dictionary = {} # String -> Generic6DOFJoint3D
 var _joint_specs: Array[Dictionary] = []
+var _strain_ticks := 0
+var _untangle_time := 0.0
+var _pinned_props: Array[RigidBody3D] = []
 var _visual_nodes: Dictionary = {} # String -> Node3D
 var _facing_nodes: Array[Node3D] = []
 var _visual_facing := 0.0
@@ -293,8 +296,7 @@ func respawn_at(pos: Vector3) -> void:
 	facing = 1.0 if target.x <= 0.0 else -1.0
 
 	if _rig_built:
-		for body in _body_list:
-			_set_body_contacts(body, true)
+		_finish_untangle()
 		_place_all_bodies_at_rest_pose(target)
 
 	health_changed.emit(self, health, MAX_HEALTH)
@@ -1321,9 +1323,40 @@ func _set_body_contacts(body: RigidBody3D, active: bool) -> void:
 		body.collision_mask |= LAYER_WEAPON_PROP | LAYER_PROJECTILE
 		# Only the cores push one another. All limbs remain physical against
 		# the stage, weapons and projectiles, and queryable for melee hits.
-		if body.name in [&"pelvis", &"torso", &"head"]:
+		if body.name in [&"pelvis", &"torso", &"head"] and _untangle_time <= 0.0:
 			body.collision_layer |= LAYER_FIGHTER_HITBOX
 			body.collision_mask |= LAYER_FIGHTER_HITBOX
+
+
+# In the locked plane a staff or a rival's head can thread between two
+# joints. Briefly let the trapped pair slide past, retaining world contact,
+# hurt boxes and all the spring/momentum of the original impact.
+func _untangle(pivot: Vector3) -> void:
+	_untangle_time = 0.25
+	var probe := PhysicsShapeQueryParameters3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.32
+	probe.shape = sphere
+	probe.transform.origin = pivot
+	probe.collision_mask = LAYER_WEAPON_PROP | LAYER_PICKUP
+	for hit in get_world_3d().direct_space_state.intersect_shape(probe):
+		if hit.collider is RigidBody3D and hit.collider not in _pinned_props:
+			_pinned_props.append(hit.collider)
+	for body in _body_list:
+		_set_body_contacts(body, true)
+		for prop in _pinned_props:
+			body.add_collision_exception_with(prop)
+
+
+func _finish_untangle() -> void:
+	_untangle_time = 0.0
+	_strain_ticks = 0
+	for body in _body_list:
+		_set_body_contacts(body, is_alive)
+		for prop in _pinned_props:
+			if is_instance_valid(prop):
+				body.remove_collision_exception_with(prop)
+	_pinned_props.clear()
 
 
 func _build_ragdoll_rig() -> void:
@@ -1469,7 +1502,12 @@ func _build_ragdoll_rig() -> void:
 		_joints[j_name] = joint
 
 
-func _drive_all_joints_to_pose(_dt: float, drive_scale: float) -> void:
+func _drive_all_joints_to_pose(dt: float, drive_scale: float) -> void:
+	if _untangle_time > 0.0:
+		_untangle_time -= dt
+		if _untangle_time <= 0.0:
+			_finish_untangle()
+	var strained := false
 	var targets: Dictionary = _compute_pose_targets()
 	for js in _joint_specs:
 		var j_name: String = js["name"] as String
@@ -1477,6 +1515,14 @@ func _drive_all_joints_to_pose(_dt: float, drive_scale: float) -> void:
 		var body_a: RigidBody3D = _bodies[js["a"] as String] as RigidBody3D
 		var body_b: RigidBody3D = _bodies[js["b"] as String] as RigidBody3D
 		var target_ang: float = float(targets.get(j_name, 0.0))
+		if not strained and is_alive and _untangle_time <= 0.0:
+			var a := body_a.to_global(js.anchor - _rest_offsets[js.a])
+			var b := body_b.to_global(js.anchor - _rest_offsets[js.b])
+			if a.distance_squared_to(b) > 0.08 * 0.08:
+				strained = true
+				_strain_ticks += 1
+				if _strain_ticks >= 4:
+					_untangle((a + b) * 0.5)
 
 		var k_val: float = (js["k"] as float) * drive_scale
 		var d_val: float = (js["d"] as float) * maxf(drive_scale, 0.15)
@@ -1500,6 +1546,8 @@ func _drive_all_joints_to_pose(_dt: float, drive_scale: float) -> void:
 		var torque_z: float = clampf(err * k_val * pd_gain - rel_omega * d_val * pd_gain, -tau_max, tau_max)
 		body_b.apply_torque(Vector3(0.0, 0.0, torque_z))
 		body_a.apply_torque(Vector3(0.0, 0.0, -torque_z * 0.5))
+	if not strained:
+		_strain_ticks = 0
 
 
 func _compute_pose_targets() -> Dictionary:

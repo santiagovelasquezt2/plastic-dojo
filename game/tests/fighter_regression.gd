@@ -10,6 +10,7 @@ var extension := 0.0
 var start_x := 0.0
 var cue_frames := 0
 var hit_sounds := 0
+var staff: StaffWeapon
 
 
 func _initialize() -> void:
@@ -114,6 +115,18 @@ func _physics_process(dt: float) -> bool:
 			_check(not b.is_alive and b._torso.collision_layer == 0 and b._torso.get_collision_mask_value(1), "KO retains terrain contact only")
 			b.respawn_at(Vector3(4, 1.3, 0))
 			_check(b._torso.get_collision_mask_value(4) and b._lower_leg_l.get_collision_layer_value(3), "respawn restores core and limb contacts")
+			staff = StaffWeapon.new()
+			staff.position = Vector3(5, 1.5, 0)
+			root.add_child(staff)
+		2620:
+			b._untangle(staff.global_position)
+			_check(staff in b._torso.get_collision_exceptions() and not staff in a._torso.get_collision_exceptions(), "release only the wedged fighter")
+			_check(b._torso.get_collision_layer_value(3) and b._torso.get_collision_mask_value(1) and not b._torso.get_collision_mask_value(4), "keep terrain and hurt boxes during release")
+		2656:
+			_check(not staff in b._torso.get_collision_exceptions() and b._torso.get_collision_mask_value(4), "restore contacts after sliding free")
+			b._untangle(staff.global_position)
+			b.respawn_at(Vector3(4, 1.3, 0))
+			_check(not staff in b._torso.get_collision_exceptions() and b._torso.get_collision_mask_value(4), "respawn clears temporary wedge exceptions")
 			print("[FIGHTER] %d checks, %d failures" % [checks, failures])
 			quit(1 if failures else 0)
 			return true
