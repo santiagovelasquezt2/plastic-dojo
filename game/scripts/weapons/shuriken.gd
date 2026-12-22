@@ -146,6 +146,9 @@ func use_primary_action(fighter: Node, aim_dir: Vector2) -> bool:
 
 
 func _on_body_entered(body: Node) -> void:
+	# Several ragdoll limbs may report contact in one physics frame.
+	if is_queued_for_deletion():
+		return
 	if not is_projectile:
 		super._on_body_entered(body)
 		return

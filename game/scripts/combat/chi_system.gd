@@ -142,7 +142,7 @@ func get_chi_glow_strength() -> float:
 
 
 func accept_caught_ball(ball: ChiBall) -> void:
-	if ball == null or not is_instance_valid(ball):
+	if not is_instance_valid(ball) or not ball.can_be_caught_by(_fighter):
 		return
 	if active_ball != null and is_instance_valid(active_ball) and active_ball != ball:
 		active_ball.queue_free()
@@ -150,6 +150,7 @@ func accept_caught_ball(ball: ChiBall) -> void:
 	ball_level = ball.level
 	state = ChiState.HOLDING_BALL
 	ball.catch_by(_fighter)
+	_emit_sfx("grab", ball.global_position)
 
 
 func throw_held_ball(aim_dir: Vector2, hand_pos: Vector3) -> bool:
@@ -291,9 +292,8 @@ func _tick_ball_charge(intent: InputIntent, dt: float, hand_pos: Vector3) -> voi
 	if active_ball == null or not is_instance_valid(active_ball):
 		state = ChiState.IDLE
 		return
-	# Pressing punch while charging immediately throws the current ball.
+	# The fighter consumes punch once in its combat handler, after Chi ticks.
 	if intent.punch_pressed:
-		throw_held_ball(intent.move, hand_pos)
 		return
 
 	var still_charging: bool = (intent.chi_mod_held or intent.shake_intensity > 0.28) \
@@ -323,8 +323,6 @@ func _tick_holding_ball(intent: InputIntent, _dt: float, hand_pos: Vector3) -> v
 		_ball_charge_timer = 0.0
 		state = ChiState.CHARGING_BALL
 		return
-	if intent.punch_pressed:
-		throw_held_ball(intent.move, hand_pos)
 
 
 func _start_firefly(intent: InputIntent, torso_pos: Vector3) -> void:

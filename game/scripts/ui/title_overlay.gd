@@ -4,22 +4,54 @@ extends Control
 signal play_match_requested()
 signal sandbox_requested()
 signal local_mp_requested()
+signal four_way_requested()
 signal controls_requested()
 signal fullscreen_requested()
 signal quit_requested()
 signal button_clicked()
 
 var _first_button: Button = null
+var selecting_pad := -1
 
 
 func _ready() -> void:
+	_bind_menu_controls()
 	_build_ui()
 	focus_default()
+
+
+func _bind_menu_controls() -> void:
+	# Built-in UI actions can ship with keyboard bindings only.
+	var buttons := {
+		"ui_accept": JOY_BUTTON_A, "ui_cancel": JOY_BUTTON_B,
+		"ui_up": JOY_BUTTON_DPAD_UP, "ui_down": JOY_BUTTON_DPAD_DOWN,
+		"ui_left": JOY_BUTTON_DPAD_LEFT, "ui_right": JOY_BUTTON_DPAD_RIGHT,
+	}
+	for action in buttons:
+		var button := InputEventJoypadButton.new()
+		button.device = -1
+		button.button_index = buttons[action]
+		if not InputMap.action_has_event(action, button):
+			InputMap.action_add_event(action, button)
+	for action in ["ui_up", "ui_down", "ui_left", "ui_right"]:
+		var stick := InputEventJoypadMotion.new()
+		stick.device = -1
+		stick.axis = JOY_AXIS_LEFT_X if action in ["ui_left", "ui_right"] else JOY_AXIS_LEFT_Y
+		stick.axis_value = -1.0 if action in ["ui_up", "ui_left"] else 1.0
+		if not InputMap.action_has_event(action, stick):
+			InputMap.action_add_event(action, stick)
 
 
 func focus_default() -> void:
 	if _first_button != null and is_visible_in_tree():
 		_first_button.grab_focus()
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not event.is_pressed():
+		return
+	if event is InputEventMouseButton or event.is_action("ui_accept"):
+		selecting_pad = event.device if event is InputEventJoypadButton else -1
 
 
 func _build_ui() -> void:
@@ -45,7 +77,7 @@ func _build_ui() -> void:
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 30)
+	vbox.add_theme_constant_override("separation", 19)
 	center.add_child(vbox)
 
 	var title_box := VBoxContainer.new()
@@ -71,7 +103,7 @@ func _build_ui() -> void:
 
 	var btn_box := VBoxContainer.new()
 	btn_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_box.add_theme_constant_override("separation", 18)
+	btn_box.add_theme_constant_override("separation", 13)
 	btn_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vbox.add_child(btn_box)
 
@@ -79,6 +111,7 @@ func _build_ui() -> void:
 		["Play Match", func() -> void: play_match_requested.emit()],
 		["Sandbox Practice", func() -> void: sandbox_requested.emit()],
 		["Local Multiplayer", func() -> void: local_mp_requested.emit()],
+		["Four-Way Brawl", func() -> void: four_way_requested.emit()],
 		["Controls", func() -> void: controls_requested.emit()],
 		["Fullscreen", func() -> void: fullscreen_requested.emit()],
 		["Quit", func() -> void: quit_requested.emit()],
@@ -99,10 +132,12 @@ func _build_ui() -> void:
 			buttons[i].focus_neighbor_bottom = buttons[i].get_path_to(next_btn)
 
 	var hint := Label.new()
-	hint.text = "Press Enter or Cross/A to select. Press F11 for fullscreen."
+	hint.text = "Four-Way Brawl fills open slots with bots   •   F11 for fullscreen\nWith 2–3 pads, Enter adds keyboard P1. Cross/A uses pads only."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 22)
 	hint.add_theme_color_override("font_color", Color(0.22, 0.11, 0.04, 0.95))
+	hint.add_theme_color_override("font_outline_color", Color(1.0, 0.94, 0.72, 0.95))
+	hint.add_theme_constant_override("outline_size", 5)
 	vbox.add_child(hint)
 
 

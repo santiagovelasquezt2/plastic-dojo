@@ -69,6 +69,8 @@ class PlayerSlot:
 
 var _slots: Array[PlayerSlot] = []
 var _keyboard_slot: int = -1
+var _local_multiplayer := false
+var _roster_size := 0
 var _elapsed_time: float = 0.0
 
 
@@ -83,7 +85,7 @@ func _ready() -> void:
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
-	_scan_initial_devices()
+	configure_players(false)
 
 
 func _exit_tree() -> void:
@@ -91,7 +93,50 @@ func _exit_tree() -> void:
 		Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
 
 
-func _process(delta: float) -> void:
+func _input(event: InputEvent) -> void:
+	# A complete tap may arrive between simulation ticks. Polling alone loses it.
+	if event.is_echo():
+		return
+	var button: int
+	var slot: PlayerSlot
+	if event is InputEventKey and _keyboard_slot >= 0:
+		slot = _slots[_keyboard_slot]
+		button = event.keycode
+	elif event is InputEventJoypadButton:
+		for candidate in _slots:
+			if candidate.connected and candidate.device_id == event.device:
+				slot = candidate
+				break
+		match event.button_index:
+			JOY_BUTTON_A: button = KEY_SPACE
+			JOY_BUTTON_X: button = KEY_J
+			JOY_BUTTON_Y: button = KEY_K
+			JOY_BUTTON_RIGHT_SHOULDER: button = KEY_U
+			JOY_BUTTON_LEFT_SHOULDER: button = KEY_I
+			JOY_BUTTON_START: button = KEY_ESCAPE
+	if slot == null:
+		return
+	var intent := slot.intent
+	if event.is_pressed():
+		match button:
+			KEY_SPACE: intent.jump_pressed = true
+			KEY_J: intent.punch_pressed = true
+			KEY_K: intent.kick_pressed = true
+			KEY_U: intent.grab_pressed = true
+			KEY_I: intent.chi_mod_pressed = true
+			KEY_ESCAPE: intent.pause_pressed = true
+	elif button == KEY_I:
+		intent.chi_mod_released = true
+
+
+func discard_menu_input() -> void:
+	# Seed held state so accepting a menu with Cross/A cannot start a jump.
+	poll_inputs(0.0)
+	for slot in _slots:
+		slot.intent.reset_edge_flags()
+
+
+func poll_inputs(delta: float) -> void:
 	_elapsed_time += delta
 	for i in range(MAX_SLOTS):
 		var slot: PlayerSlot = _slots[i]
@@ -178,7 +223,7 @@ func assign_keyboard_to_slot(slot_idx: int) -> void:
 		return
 	if _keyboard_slot >= 0 and _keyboard_slot < MAX_SLOTS and _slots[_keyboard_slot].bound_type == "keyboard":
 		_clear_slot(_slots[_keyboard_slot])
-	var target: PlayerSlot = _slots[slot_idx]
+	var target := _clear_slot(_slots[slot_idx])
 	target.bound_type = "keyboard"
 	target.device_id = -1
 	target.serial_number = ""
@@ -217,25 +262,28 @@ func update_slot_lightbar(slot_idx: int, color: Color, brightness: float = 1.0) 
 	Input.call("set_joy_light", slot.device_id, scaled)
 
 
-func _scan_initial_devices() -> void:
-	var pads: Array[int] = Input.get_connected_joypads()
+func configure_players(local_multiplayer: bool, selecting_pad: int = -1) -> void:
+	_local_multiplayer = local_multiplayer
+	_roster_size = 0
+	_keyboard_slot = -1
+	for slot in _slots:
+		_clear_slot(slot)
+	var pads := _connected_pads().duplicate()
+	var pad_selected := pads.has(selecting_pad)
+	if pad_selected:
+		pads.erase(selecting_pad)
+		pads.push_front(selecting_pad)
+	var pads_only := pads.size() >= MAX_SLOTS or (pads.size() >= 2 and pad_selected)
+	if pads.is_empty() or (local_multiplayer and not pads_only):
+		assign_keyboard_to_slot(0)
 	for device_id in pads:
 		_bind_joypad(device_id)
-	# Ensure keyboard is always available (P1 if no controllers, else first open slot).
-	_ensure_keyboard_bound()
+	_roster_size = maxi(2, get_connected_human_slots().size()) if local_multiplayer else 1
+	discard_menu_input()
 
 
-func _ensure_keyboard_bound() -> void:
-	if _keyboard_slot >= 0 and _slots[_keyboard_slot].bound_type == "keyboard" and _slots[_keyboard_slot].connected:
-		return
-	for i in range(MAX_SLOTS):
-		if not _slots[i].connected and _slots[i].serial_number.is_empty():
-			assign_keyboard_to_slot(i)
-			return
-	for i in range(MAX_SLOTS):
-		if not _slots[i].connected:
-			assign_keyboard_to_slot(i)
-			return
+func _connected_pads() -> Array[int]:
+	return Input.get_connected_joypads()
 
 
 func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
@@ -262,20 +310,20 @@ func _bind_joypad(device_id: int) -> void:
 				chosen_slot = slot
 				break
 
-	# 2. If slot 0 currently holds keyboard fallback and this is the first gamepad,
-	#    give P1 to the gamepad and relocate keyboard to the next open slot.
-	if chosen_slot == null and _keyboard_slot == 0 and _count_connected_gamepads() == 0:
+	# The keyboard is a fallback in solo modes and an independent local player.
+	if chosen_slot == null and not _local_multiplayer and _keyboard_slot == 0:
 		chosen_slot = _slots[0]
 		_keyboard_slot = -1
 
-	# 3. Otherwise take the first disconnected, unreserved slot.
+	# A replacement pad should take over a CPU-controlled fighter before
+	# binding to an unused position outside the current match.
 	if chosen_slot == null:
-		for slot in _slots:
-			if not slot.connected and slot.serial_number.is_empty():
+		for i in _roster_size:
+			var slot := _slots[i]
+			if not slot.connected:
 				chosen_slot = slot
-				break
-
-	# 4. Fallback to any disconnected slot.
+				if slot.serial_number.is_empty():
+					break
 	if chosen_slot == null:
 		for slot in _slots:
 			if not slot.connected:
@@ -285,53 +333,37 @@ func _bind_joypad(device_id: int) -> void:
 	if chosen_slot == null:
 		return
 
+	chosen_slot = _clear_slot(chosen_slot)
 	chosen_slot.bound_type = dev_type
 	chosen_slot.device_id = device_id
 	chosen_slot.serial_number = serial
 	chosen_slot.connected = true
-	chosen_slot.has_sensor_sample = false
-	chosen_slot.invert_timer = 0.0
-	chosen_slot.is_inverted = false
-	chosen_slot.shake_times.clear()
-	chosen_slot.intent.clear()
 
 	update_slot_lightbar(chosen_slot.slot_index, PLAYER_COLORS[chosen_slot.slot_index], 0.85)
 	slot_connected.emit(chosen_slot.slot_index, dev_type)
-	_ensure_keyboard_bound()
 
 
 func _unbind_joypad(device_id: int) -> void:
 	for slot in _slots:
 		if slot.device_id == device_id and slot.bound_type != "keyboard":
 			var idx: int = slot.slot_index
-			slot.connected = false
-			slot.device_id = -1
-			slot.has_sensor_sample = false
-			slot.is_inverted = false
-			slot.invert_timer = 0.0
-			slot.shake_times.clear()
-			slot.intent.clear()
+			var serial := slot.serial_number
+			_clear_slot(slot).serial_number = serial
 			slot_disconnected.emit(idx)
 			# Keep slot.serial_number reserved for seamless reconnection.
-			if _count_connected_gamepads() == 0 and _keyboard_slot != 0:
+			if idx == 0 and not _local_multiplayer:
 				assign_keyboard_to_slot(0)
 			return
 
 
-func _clear_slot(slot: PlayerSlot) -> void:
-	slot.bound_type = "none"
-	slot.device_id = -1
-	slot.serial_number = ""
-	slot.connected = false
+func _clear_slot(slot: PlayerSlot) -> PlayerSlot:
+	# Reset edge history, trigger timers, IMU calibration and rumble together.
 	slot.intent.clear()
-
-
-func _count_connected_gamepads() -> int:
-	var count: int = 0
-	for slot in _slots:
-		if slot.connected and slot.bound_type != "keyboard":
-			count += 1
-	return count
+	var fresh := PlayerSlot.new()
+	fresh.slot_index = slot.slot_index
+	fresh.motion_enabled = slot.motion_enabled
+	_slots[fresh.slot_index] = fresh
+	return fresh
 
 
 func _read_device_serial(device_id: int) -> String:
@@ -340,9 +372,6 @@ func _read_device_serial(device_id: int) -> String:
 		var serial_val: Variant = info.get("serial_number", "")
 		if serial_val is String and not (serial_val as String).is_empty():
 			return serial_val as String
-		var guid_val: Variant = info.get("guid", "")
-		if guid_val is String and not (guid_val as String).is_empty():
-			return "%s#%d" % [guid_val as String, device_id]
 	return ""
 
 

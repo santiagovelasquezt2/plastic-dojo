@@ -30,8 +30,19 @@ func _connect_signals() -> void:
 	title_overlay.local_mp_requested.connect(func() -> void:
 		start_game_mode("local_mp", 4)
 	)
+	title_overlay.four_way_requested.connect(func() -> void:
+		start_game_mode("four_way", 4)
+	)
 	title_overlay.controls_requested.connect(func() -> void:
+		title_overlay.visible = false
 		pause_overlay.open_controls_only()
+	)
+	pause_overlay.controls_closed.connect(func() -> void:
+		if match_manager.state == MatchManager.MatchState.MENU:
+			title_overlay.visible = true
+			title_overlay.focus_default()
+		else:
+			match_manager.set_paused(false)
 	)
 	title_overlay.fullscreen_requested.connect(func() -> void:
 		match_manager.toggle_fullscreen()
@@ -79,6 +90,7 @@ func _connect_signals() -> void:
 
 
 func start_game_mode(mode: String, player_count: int = 2) -> void:
+	match_manager.selecting_pad = title_overlay.selecting_pad
 	title_overlay.visible = false
 	pause_overlay.close_overlay()
 	winner_overlay.visible = false

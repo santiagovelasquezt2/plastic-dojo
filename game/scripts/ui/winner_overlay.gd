@@ -17,7 +17,7 @@ func _ready() -> void:
 func show_results(winner_id: int, rankings: Array) -> void:
 	visible = true
 	if _banner_label != null:
-		_banner_label.text = "Winner: Player %d" % (winner_id + 1)
+		_banner_label.text = "Draw" if winner_id < 0 else "Player %d wins!" % (winner_id + 1)
 
 	if _rankings_box != null:
 		for child in _rankings_box.get_children():
@@ -30,7 +30,7 @@ func show_results(winner_id: int, rankings: Array) -> void:
 			row.add_theme_constant_override("separation", 18)
 
 			var rank_lbl := Label.new()
-			rank_lbl.text = "#%d" % (idx + 1)
+			rank_lbl.text = "#%d" % entry.get("rank", idx + 1)
 			rank_lbl.custom_minimum_size = Vector2(56, 36)
 			rank_lbl.add_theme_font_size_override("font_size", 28)
 			rank_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.24, 1.0))

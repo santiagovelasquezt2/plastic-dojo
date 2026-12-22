@@ -7,6 +7,7 @@ signal main_menu_requested()
 signal ai_difficulty_cycled()
 signal damage_scoring_toggled()
 signal button_clicked()
+signal controls_closed()
 
 var _menu_panel: PanelContainer = null
 var _controls_panel: PanelContainer = null
@@ -44,6 +45,17 @@ func open_controls_only() -> void:
 func close_overlay() -> void:
 	visible = false
 	_standalone_controls = false
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or event.is_echo() or not event.is_pressed():
+		return
+	if event.is_action("ui_cancel") or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START):
+		get_viewport().set_input_as_handled()
+		if _controls_panel.visible:
+			_back_btn.pressed.emit()
+		else:
+			_resume_btn.pressed.emit()
 
 
 func update_toggles(ai_level: int, damage_scoring: bool) -> void:
@@ -100,12 +112,12 @@ func _build_ui() -> void:
 	for btn in [_resume_btn, controls_btn, _ai_btn, _scoring_btn, restart_btn, main_btn]:
 		mvbox.add_child(btn)
 
-	_controls_panel = _make_card(Vector2(1260, 680))
+	_controls_panel = _make_card(Vector2(1460, 680))
 	_controls_panel.visible = false
 	center.add_child(_controls_panel)
 
 	var cvbox := VBoxContainer.new()
-	cvbox.add_theme_constant_override("separation", 18)
+	cvbox.add_theme_constant_override("separation", 12)
 	_controls_panel.add_child(cvbox)
 
 	var chead := Label.new()
@@ -149,11 +161,11 @@ func _build_ui() -> void:
 		["Block", "L", "Circle", "B"],
 		["Jump", "Space", "Cross", "A"],
 		["Grab and ledge", "U", "R1", "RB"],
-		["Chi modifier", "I", "L1", "LB"],
-		["Lightning Ball", "Hold I + J", "Hold L1 + Square", "Hold LB + X"],
-		["Firefly Dash", "Hold I + Jump", "Hold L1 + Cross", "Hold LB + A"],
-		["Chi Slam", "Hold I + K", "Hold L1 + Triangle", "Hold LB + Y"],
+		["Lightning Ball", "Hold I, then J to throw", "Hold L1, then Square", "Hold LB, then X"],
+		["Firefly Dash", "Hold J or K, tap I", "Hold Square or Triangle, tap L1", "Hold X or Y, tap LB"],
+		["Chi Slam", "Hold L, press and release I", "Hold Circle, press and release L1", "Hold B, press and release LB"],
 		["Meditate", "Hold O", "Hold R3 or Invert", "Hold RS"],
+		["Air tilt", "Q or E", "L2 or R2", "LT or RT"],
 		["Free Pose", "Hold F", "Hold L2 + R2", "Hold LT + RT"],
 		["Pause", "Escape", "Options", "Menu"],
 	]
@@ -180,6 +192,7 @@ func _build_ui() -> void:
 	_back_btn = _make_button("Back", func() -> void:
 		if _standalone_controls:
 			close_overlay()
+			controls_closed.emit()
 		else:
 			_controls_panel.visible = false
 			_menu_panel.visible = true

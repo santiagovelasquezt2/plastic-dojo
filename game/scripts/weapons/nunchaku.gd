@@ -239,7 +239,7 @@ func on_thrown(thrower: Node, launch_vel: Vector3) -> void:
 	if prev_holder != null and is_inside_tree():
 		var tree: SceneTree = get_tree()
 		if tree != null:
-			tree.create_timer(0.18).timeout.connect(func() -> void:
+			tree.create_timer(0.18, false, true).timeout.connect(func() -> void:
 				if is_instance_valid(self) and is_instance_valid(prev_holder):
 					_set_handle_b_fighter_exceptions(prev_holder, false)
 			)
@@ -262,7 +262,7 @@ func _on_handle_b_body_entered(body: Node) -> void:
 	if speed < min_hit_speed:
 		return
 	var victim: Node = _resolve_fighter_owner(body)
-	var attacker: Node = holder if holder != null else last_thrower
+	var attacker: Node = last_thrower if is_thrown else holder
 	if victim != null and victim != attacker:
 		var key: int = victim.get_instance_id()
 		if _hit_cooldowns.has(key):

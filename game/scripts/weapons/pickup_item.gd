@@ -171,7 +171,7 @@ func _on_body_entered(body: Node) -> void:
 			# Thrown Noodle Box strikes the target for heavy damage!
 			super._on_body_entered(body)
 			return
-		if not is_thrown and _age > 0.15:
+		if not is_thrown and _age > 0.15 and not _hit_cooldowns.has(fighter.get_instance_id()):
 			if try_consume_by(fighter):
 				return
 	super._on_body_entered(body)

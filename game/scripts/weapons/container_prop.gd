@@ -25,6 +25,7 @@ const LOOT_TABLE: Array[String] = [
 
 var _hp: float = 16.0
 var _shattered: bool = false
+var _approach_speed := 0.0
 
 
 func _ready() -> void:
@@ -119,14 +120,21 @@ func receive_weapon_hit(damage: float, impulse: Vector3, _attacker: Node) -> voi
 		shatter()
 
 
+func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	# Jolt reports body_entered after solving the impact, often at rest.
+	_approach_speed = linear_velocity.length()
+
+
 func _on_body_entered(body: Node) -> void:
 	if _shattered:
 		return
-	var impact_speed: float = linear_velocity.length()
+	var impact_speed := maxf(_approach_speed, linear_velocity.length())
+	var thrown_impact := is_thrown and impact_speed >= 5.5
 	super._on_body_entered(body)
 
 	var should_break: bool = false
-	if is_thrown and impact_speed >= 5.5:
+	if thrown_impact:
 		should_break = true
 	elif _age > 0.35 and impact_speed >= break_impact_speed:
 		should_break = true

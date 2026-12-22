@@ -18,7 +18,8 @@ var _firefly_trigger_phase: int = 0 # 0=idle, 1=hold attack, 2=tap chi_mod
 var _firefly_aim: Vector2 = Vector2.RIGHT
 var _firefly_cooldown: float = 0.0
 var _target_node: Node = null
-var _strafe_dir: float = 1.0
+var _swing_phase := 0.0
+var _grab_cooldown := 0.0
 
 
 func compute_intent(fighter: Node, dt: float) -> InputIntent:
@@ -31,7 +32,7 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 
 	var level: int = int(fighter.get("ai_level")) if "ai_level" in fighter else 2
 	if level <= 0:
-		# Level 0 = Dummy: neutral stand for combo & juggle practice.
+		_reset_substates()
 		return intent
 
 	_tick_timers(dt)
@@ -46,10 +47,22 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 
 	# 1. Escape grab cleanly using the same fair Chi-mod input as humans!
 	if grabbed:
+		_combo_queue.clear()
 		if level >= 2:
 			intent.chi_mod_held = true
 		elif randf() < 0.35:
 			intent.chi_mod_pressed = true
+		return intent
+
+	if fighter.is_stunned():
+		_reset_substates()
+		return intent
+
+	if fighter.is_holding_fighter():
+		# Let the tether pull the victim in, then throw towards the open edge.
+		intent.move = Vector2(-0.97, 0.24)
+		intent.right_stick = Vector2(0.0, -1.0)
+		intent.punch_pressed = _combo_step_timer <= 0.0
 		return intent
 
 	# 2. Steer active Firefly cleanly toward target or back onto the deck!
@@ -138,7 +151,7 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 	if level >= 2:
 		var incoming_ball: ChiBall = _find_incoming_chi_ball(fighter, my_pos)
 		if incoming_ball != null:
-			if level >= 3 and randf() < 0.72:
+			if level >= 3 and fighter.get_held_weapon() == null and incoming_ball.global_position.distance_to(my_pos) < 1.35 and randf() < 0.72:
 				intent.grab_pressed = true
 				return intent
 			var b_dir := Vector2(incoming_ball.global_position.x - my_pos.x, incoming_ball.global_position.y - my_pos.y).normalized()
@@ -155,15 +168,14 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 		return intent
 
 	# 10. Periodic strategic decision refresh
-	if _decision_timer <= 0.0:
+	var deciding := _decision_timer <= 0.0
+	if deciding:
 		_decision_timer = _get_reaction_interval(level)
 		_target_node = _find_nearest_enemy(fighter, my_pos)
-		if randf() < 0.25:
-			_strafe_dir = -_strafe_dir
 
 	# 11. Opportunistic pickup / weapon grab (Medium & Hard)
 	var held_weapon: WeaponBase = fighter.call("get_held_weapon") as WeaponBase if fighter.has_method("get_held_weapon") else null
-	if level >= 2 and held_weapon == null:
+	if level >= 2 and held_weapon == null and _grab_cooldown <= 0.0:
 		var desired_item: WeaponBase = _find_useful_item(fighter, my_pos, my_hp, my_chi)
 		if desired_item != null:
 			var dx: float = desired_item.global_position.x - my_pos.x
@@ -176,6 +188,7 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 				_jump_cooldown = 0.55
 			if dist < 1.25:
 				intent.grab_pressed = true
+				_grab_cooldown = 0.4
 			return intent
 
 	if _target_node == null or not is_instance_valid(_target_node) or not bool(_target_node.get("is_alive")):
@@ -198,10 +211,8 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 		return intent
 
 	# 12. Movement & platform navigation
-	if dist_xy > 1.18:
+	if dist_xy > 0.90:
 		intent.move.x = signf(delta_xy.x) if absf(delta_xy.x) > 0.25 else 0.0
-	elif dist_xy < 0.72:
-		intent.move.x = -signf(delta_xy.x) * 0.5
 
 	# Jump up to reach higher platforms or airborne juggle target
 	if delta_xy.y > 1.05 and grounded and _jump_cooldown <= 0.0:
@@ -222,26 +233,34 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 				intent.punch_pressed = true
 				_combo_step_timer = 0.22 if level >= 3 else 0.36
 				return intent
+		elif dist_xy < 6.0 and (held_weapon is ContainerProp or held_weapon is PickupItem or (deciding and dist_xy > 2.4 and randf() < 0.24)):
+			intent.move = dir_to_enemy
+			intent.punch_pressed = true
+			_grab_cooldown = 0.6
+			return intent
 		elif dist_xy < 2.2:
-			var swing_ang: float = atan2(dir_to_enemy.y, dir_to_enemy.x) + sin(float(Time.get_ticks_msec()) * 0.014) * 1.1
+			var swing_ang: float = atan2(dir_to_enemy.y, dir_to_enemy.x) + sin(_swing_phase) * 1.1
 			intent.right_stick = Vector2(cos(swing_ang), sin(swing_ang))
 			return intent
+		return intent
 
 	# 14. Execute queued melee combo steps
-	if not _combo_queue.is_empty() and _combo_step_timer <= 0.0:
+	if dist_xy > 1.65:
+		_combo_queue.clear()
+	if not _combo_queue.is_empty() and _combo_step_timer <= 0.0 and dist_xy < 1.25:
 		var next_step: String = _combo_queue.pop_front() as String
 		intent.move = dir_to_enemy
 		if next_step == "P":
 			intent.punch_pressed = true
 		else:
 			intent.kick_pressed = true
-		_combo_step_timer = 0.18 if level >= 3 else 0.26
+		_combo_step_timer = 0.28
 		return intent
 
 	# 15. Chi offense decisions (Medium & Hard)
-	if level >= 2 and my_chi >= 1.0:
+	if level >= 2 and my_chi >= 1.0 and deciding:
 		# Chi Slam when surrounded or foe is close
-		if dist_xy < 2.4 and randf() < (0.045 if level >= 3 else 0.018):
+		if dist_xy < 2.4 and randf() < 0.22:
 			intent.block_held = true
 			intent.chi_mod_pressed = true
 			intent.chi_mod_held = true
@@ -249,7 +268,7 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 			return intent
 
 		# Firefly gap-closer at mid-range
-		if dist_xy > 3.2 and dist_xy < 7.5 and _firefly_cooldown <= 0.0 and randf() < (0.032 if level >= 3 else 0.012):
+		if dist_xy > 3.2 and dist_xy < 7.5 and _firefly_cooldown <= 0.0 and randf() < 0.22:
 			_firefly_aim = dir_to_enemy
 			intent.move = _firefly_aim
 			intent.punch_held = true
@@ -257,19 +276,24 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 			return intent
 
 		# Lightning Ball at medium/long range
-		if dist_xy > 3.8 and dist_xy < 10.5 and randf() < (0.025 if level >= 3 else 0.012):
+		if dist_xy > 3.8 and dist_xy < 10.5 and randf() < 0.18:
 			intent.chi_mod_held = true
 			var desired_extra: float = 0.62 if (level >= 3 and my_chi >= 3.0) else 0.32
 			_charge_ball_timer = desired_extra
 			return intent
 
 	# 16. Close-range combat (combos, air juggles, occasional block)
-	if dist_xy <= 1.48:
+	if dist_xy <= 1.18 and _combo_step_timer <= 0.0:
+		if level >= 2 and _grab_cooldown <= 0.0 and dist_xy < 1.05 and randf() < 0.18:
+			intent.grab_pressed = true
+			_grab_cooldown = 2.5
+			_combo_step_timer = 0.32
+			return intent
 		if not enemy_grounded and level >= 2:
 			# Air juggle follow-up!
 			intent.move = Vector2(dir_to_enemy.x, maxf(dir_to_enemy.y, 0.55)).normalized()
 			intent.kick_pressed = true
-			_combo_step_timer = 0.20
+			_combo_step_timer = 0.28
 			return intent
 
 		if level >= 2 and randf() < (0.06 if level >= 3 else 0.03):
@@ -278,16 +302,12 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 			intent.move = dir_to_enemy
 			return intent
 
-		if _combo_step_timer <= 0.0:
-			_queue_combo_for_level(level)
-			if not _combo_queue.is_empty():
-				var first: String = _combo_queue.pop_front() as String
-				intent.move = dir_to_enemy
-				if first == "P":
-					intent.punch_pressed = true
-				else:
-					intent.kick_pressed = true
-				_combo_step_timer = 0.18 if level >= 3 else 0.28
+		_queue_combo_for_level(level)
+		var first: String = _combo_queue.pop_front()
+		intent.move = dir_to_enemy
+		intent.punch_pressed = first == "P"
+		intent.kick_pressed = first == "K"
+		_combo_step_timer = 0.28 if level >= 2 else 0.46
 
 	return intent
 
@@ -323,6 +343,8 @@ func _get_reaction_interval(level: int) -> float:
 
 
 func _tick_timers(dt: float) -> void:
+	_swing_phase = fmod(_swing_phase + 14.0 * dt, TAU)
+	_grab_cooldown = maxf(0.0, _grab_cooldown - dt)
 	_decision_timer = maxf(0.0, _decision_timer - dt)
 	_combo_step_timer = maxf(0.0, _combo_step_timer - dt)
 	_block_timer = maxf(0.0, _block_timer - dt)
@@ -332,6 +354,9 @@ func _tick_timers(dt: float) -> void:
 
 
 func _reset_substates() -> void:
+	_target_node = null
+	_decision_timer = 0.0
+	_combo_step_timer = 0.0
 	_combo_queue.clear()
 	_charge_ball_timer = 0.0
 	_slam_charge_timer = 0.0
@@ -394,7 +419,8 @@ func _find_useful_item(self_fighter: Node, my_pos: Vector3, my_hp: float, my_chi
 		if w.global_position.x < CLIFF_DANGER_X + 0.5:
 			continue
 		var d: float = Vector2(w.global_position.x - my_pos.x, w.global_position.y - my_pos.y).length()
-		if d > 5.5:
+		# Avoid camping under loot on another platform.
+		if d > 3.5 or absf(w.global_position.y - my_pos.y) > 1.45:
 			continue
 		var priority: float = 0.0
 		if w.weapon_kind == "chi_idol" and my_chi < 4.5:
@@ -403,6 +429,8 @@ func _find_useful_item(self_fighter: Node, my_pos: Vector3, my_hp: float, my_chi
 			priority = 9.0 - d
 		elif w.weapon_kind in ["staff", "nunchaku", "shuriken"]:
 			priority = 5.0 - d
+		elif w is ContainerProp:
+			priority = 3.0 - d
 		if priority > best_score:
 			best_score = priority
 			best = w

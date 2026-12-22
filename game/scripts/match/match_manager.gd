@@ -29,7 +29,6 @@ const FIGHTER_SCENE_PATHS: Array[String] = [
 
 const FIGHTER_SCRIPT_PATH := "res://scripts/physics/ragdoll_fighter.gd"
 const INPUT_MANAGER_SCRIPT_PATH := "res://scripts/input/input_manager.gd"
-const AI_CONTROLLER_SCRIPT_PATH := "res://scripts/ai/ai_controller.gd"
 
 const WEAPON_SCENES: Dictionary = {
 	"staff": "res://scenes/weapons/staff.tscn",
@@ -44,18 +43,17 @@ const WEAPON_SCENES: Dictionary = {
 const MATCH_DURATION_SEC: float = 180.0
 const RESPAWN_DELAY_SEC: float = 3.0
 const CRATE_DROP_INTERVAL_SEC: float = 14.0
-const KILL_PLANE_Y: float = -7.0
-const KILL_PLANE_X: float = -18.0
 
 enum MatchState { MENU, PLAYING, PAUSED, FINISHED }
 
 var state: MatchState = MatchState.MENU
-var current_mode: String = "deathmatch" # "deathmatch", "sandbox", "local_mp"
+var current_mode: String = "deathmatch"
 var damage_scoring: bool = false
 var ai_difficulty: int = 2 # 0=Dummy, 1=Easy, 2=Medium, 3=Hard
 var time_remaining: float = MATCH_DURATION_SEC
 
 var fighters: Array[Node] = []
+var selecting_pad := -1
 var _damage_accum: Dictionary = {}
 var _respawn_timers: Dictionary = {}
 var _spawned_props: Array[Node] = []
@@ -64,7 +62,6 @@ var _hud_tick_accum: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 var _input_manager: Node = null
-var _ai_controller: Node = null
 var _sfx_manager: SFXManager = null
 var _camera: EntityFrameCamera = null
 var _entities_root: Node3D = null
@@ -91,12 +88,25 @@ func _ensure_optional_helpers() -> void:
 			_input_manager.name = "InputManager"
 			add_child(_input_manager)
 
-	if _ai_controller == null and ResourceLoader.exists(AI_CONTROLLER_SCRIPT_PATH):
-		var ai_script := load(AI_CONTROLLER_SCRIPT_PATH) as Script
-		if ai_script != null:
-			_ai_controller = ai_script.new()
-			_ai_controller.name = "AIController"
-			add_child(_ai_controller)
+	if _input_manager is InputManager:
+		_input_manager.slot_disconnected.connect(_on_slot_disconnected)
+		_input_manager.slot_connected.connect(_on_slot_connected)
+
+
+func _on_slot_disconnected(slot: int) -> void:
+	if slot >= fighters.size() or state not in [MatchState.PLAYING, MatchState.PAUSED]:
+		return
+	if current_mode in ["local_mp", "four_way"]:
+		fighters[slot].is_ai = true
+		status_message.emit("P%d disconnected. CPU playing until reconnect." % (slot + 1))
+
+
+func _on_slot_connected(slot: int, device: String) -> void:
+	if slot >= fighters.size() or state not in [MatchState.PLAYING, MatchState.PAUSED]:
+		return
+	if current_mode in ["local_mp", "four_way"] or slot == 0:
+		fighters[slot].is_ai = false
+		status_message.emit("P%d connected (%s)" % [slot + 1, device])
 
 
 func start_match(mode: String = "deathmatch", player_count: int = 2) -> void:
@@ -105,6 +115,7 @@ func start_match(mode: String = "deathmatch", player_count: int = 2) -> void:
 	get_tree().paused = false
 	time_remaining = MATCH_DURATION_SEC
 	_drop_timer = 5.0
+	_hud_tick_accum = 0.0
 	_damage_accum.clear()
 	_respawn_timers.clear()
 
@@ -113,8 +124,12 @@ func start_match(mode: String = "deathmatch", player_count: int = 2) -> void:
 
 	_clear_entities()
 
+	if _input_manager is InputManager:
+		_input_manager.configure_players(mode in ["local_mp", "four_way"], selecting_pad)
 	var total_slots := clampi(player_count, 2, 4)
-	if mode == "local_mp":
+	if mode == "four_way":
+		total_slots = 4
+	elif mode == "local_mp":
 		total_slots = maxi(2, _detect_human_slots(4))
 	elif mode == "sandbox":
 		total_slots = 2
@@ -152,6 +167,8 @@ func set_paused(paused: bool) -> void:
 		return
 	state = MatchState.PAUSED if paused else MatchState.PLAYING
 	get_tree().paused = paused
+	if _input_manager is InputManager:
+		_input_manager.discard_menu_input()
 	pause_toggled.emit(paused)
 
 
@@ -229,6 +246,7 @@ func _handle_sandbox_key(keycode: Key) -> void:
 
 func reset_all_fighters() -> void:
 	_respawn_timers.clear()
+	_damage_accum.clear()
 	for i in range(fighters.size()):
 		var f := fighters[i]
 		if not is_instance_valid(f):
@@ -247,7 +265,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_drive_inputs(delta)
-	_check_kill_planes()
+	if state != MatchState.PLAYING:
+		return
 	_step_respawns(delta)
 	_step_prop_drops(delta)
 
@@ -279,9 +298,6 @@ func _drive_inputs(delta: float) -> void:
 				intent = _input_manager.call("get_intent", i)
 			elif _input_manager.has_method("get_player_intent"):
 				intent = _input_manager.call("get_player_intent", i)
-		elif is_bot and _ai_controller != null:
-			if _ai_controller.has_method("compute_intent"):
-				intent = _ai_controller.call("compute_intent", f, fighters, delta)
 
 		if intent != null:
 			if "pause_pressed" in intent and bool(intent.get("pause_pressed")):
@@ -295,20 +311,7 @@ func _drive_inputs(delta: float) -> void:
 				intent.call("reset_edge_flags")
 
 
-func _check_kill_planes() -> void:
-	for f in fighters:
-		if not is_instance_valid(f):
-			continue
-		var alive := bool(f.get("is_alive")) if ("is_alive" in f) else true
-		if not alive:
-			continue
-		var pos := _get_fighter_focus(f)
-		if pos.y < KILL_PLANE_Y or pos.x < KILL_PLANE_X:
-			_on_fighter_ko(f, null, "ring_out")
-			if "is_alive" in f:
-				f.set("is_alive", false)
-
-
+# Fighters detect ring-outs, release held objects and credit recent attackers.
 func _step_respawns(delta: float) -> void:
 	var to_respawn: Array[int] = []
 	for pid in _respawn_timers.keys():
@@ -411,11 +414,13 @@ func _spawn_fighter(slot_id: int, is_bot: bool, bot_level: int) -> Node:
 	return fighter
 
 
-func _on_fighter_damaged(_victim: Node, amount: float, attacker: Node) -> void:
+func _on_fighter_damaged(victim: Node, amount: float, attacker: Node) -> void:
+	if state != MatchState.PLAYING or victim not in fighters or amount <= 0.0:
+		return
 	if _camera != null and amount >= 12.0:
 		_camera.add_shake(clampf(amount * 0.015, 0.12, 0.55))
 
-	if damage_scoring and attacker != null and is_instance_valid(attacker) and "player_id" in attacker:
+	if damage_scoring and attacker != victim and attacker in fighters:
 		var aid: int = int(attacker.get("player_id"))
 		var acc: float = float(_damage_accum.get(aid, 0.0)) + amount
 		var pts: int = int(floor(acc / 10.0))
@@ -425,20 +430,19 @@ func _on_fighter_damaged(_victim: Node, amount: float, attacker: Node) -> void:
 
 
 func _on_fighter_ko(victim: Node, attacker: Node, _cause: String) -> void:
-	if victim == null or not is_instance_valid(victim):
+	if state != MatchState.PLAYING or victim not in fighters:
 		return
-	var vid: int = int(victim.get("player_id")) if ("player_id" in victim) else -1
-	if vid >= 0 and not _respawn_timers.has(vid):
-		_respawn_timers[vid] = RESPAWN_DELAY_SEC
+	var vid := int(victim.get("player_id"))
+	if _respawn_timers.has(vid):
+		return
+	_respawn_timers[vid] = RESPAWN_DELAY_SEC
 
-	if attacker != null and is_instance_valid(attacker) and attacker != victim and "score" in attacker:
+	if attacker != victim and attacker in fighters:
 		var ko_pts := 3 if damage_scoring else 1
 		attacker.set("score", int(attacker.get("score")) + ko_pts)
 
 	if _camera != null:
 		_camera.add_shake(0.45)
-	if _sfx_manager != null:
-		_sfx_manager.play_sfx("gong_ko", _get_fighter_focus(victim))
 	_emit_hud_snapshot()
 
 
@@ -464,10 +468,12 @@ func _on_spawn_requested(kind: String, pos: Vector3, vel: Vector3) -> void:
 
 func _finish_match() -> void:
 	state = MatchState.FINISHED
+	_entities_root.process_mode = Node.PROCESS_MODE_DISABLED
+	_emit_hud_snapshot()
 	var rankings := _build_rankings()
-	var winner_id: int = 0
+	var winner_id: int = -1 # Draws have no single spotlight target.
 	var winner_node: Node = null
-	if not rankings.is_empty():
+	if rankings.size() == 1 or (rankings.size() > 1 and rankings[1].rank != 1):
 		winner_id = int(rankings[0]["player_id"])
 		for f in fighters:
 			if is_instance_valid(f) and "player_id" in f and int(f.get("player_id")) == winner_id:
@@ -498,8 +504,13 @@ func _build_rankings() -> Array:
 			"is_ai": is_bot,
 		})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.score == b.score:
+			return a.player_id < b.player_id
 		return int(a["score"]) > int(b["score"])
 	)
+	for i in rows.size():
+		var tied: bool = i > 0 and rows[i].score == rows[i - 1].score
+		rows[i].rank = rows[i - 1].rank if tied else i + 1
 	return rows
 
 
@@ -549,14 +560,16 @@ func _emit_hud_snapshot() -> void:
 func _should_slot_be_ai(slot_id: int, mode: String) -> bool:
 	if slot_id == 0:
 		return false
-	if mode == "local_mp":
-		var connected_pads := Input.get_connected_joypads().size()
-		# Keyboard controls P1; each connected controller can claim a human slot.
-		return slot_id > connected_pads
+	if mode in ["local_mp", "four_way"]:
+		if _input_manager is InputManager:
+			return not _input_manager.is_slot_connected(slot_id)
+		return slot_id > Input.get_connected_joypads().size()
 	return true
 
 
 func _detect_human_slots(max_slots: int) -> int:
+	if _input_manager is InputManager:
+		return clampi(_input_manager.get_connected_human_slots().size(), 2, max_slots)
 	var pads := Input.get_connected_joypads().size()
 	return clampi(1 + pads, 2, max_slots)
 
@@ -576,13 +589,14 @@ func _get_fighter_head(f: Node) -> Vector3:
 
 
 func _clear_entities() -> void:
-	for f in fighters:
-		if is_instance_valid(f):
-			f.queue_free()
+	# Projectiles and short-lived effects also live here, outside the prop list.
+	# Detach synchronously so a same-frame restart sees only the new fighters.
+	if _entities_root != null:
+		for entity in _entities_root.get_children():
+			_entities_root.remove_child(entity)
+			entity.queue_free()
+		_entities_root.process_mode = Node.PROCESS_MODE_INHERIT
 	fighters.clear()
-	for p in _spawned_props:
-		if is_instance_valid(p):
-			p.queue_free()
 	_spawned_props.clear()
 
 

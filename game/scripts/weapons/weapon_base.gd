@@ -83,7 +83,7 @@ func _build_visuals() -> void:
 
 
 func can_be_grabbed_by(fighter: Node) -> bool:
-	if fighter == null or holder != null:
+	if fighter == null or holder != null or is_queued_for_deletion():
 		return false
 	if regrab_lock_timer > 0.0 and fighter == _regrab_locked_fighter:
 		return false
@@ -103,6 +103,7 @@ func on_picked_up(fighter: Node, _hand_body: RigidBody3D) -> void:
 func on_dropped(release_vel: Vector3) -> void:
 	var prev_holder: Node = holder
 	holder = null
+	last_thrower = null
 	is_thrown = false
 	regrab_lock_timer = regrab_lock_duration
 	_regrab_locked_fighter = prev_holder
@@ -127,7 +128,7 @@ func on_thrown(thrower: Node, launch_vel: Vector3) -> void:
 
 
 func apply_swing_input(right_stick: Vector2, hand_pos: Vector3, _facing: float, _dt: float) -> void:
-	if not can_swing or holder == null:
+	if holder == null:
 		return
 	var target_pos := Vector3(hand_pos.x + grip_offset.x, hand_pos.y + grip_offset.y, 0.0)
 	var pos_err: Vector3 = target_pos - global_position
@@ -137,7 +138,7 @@ func apply_swing_input(right_stick: Vector2, hand_pos: Vector3, _facing: float, 
 		pull_force = pull_force.normalized() * max_pull
 	apply_central_force(Vector3(pull_force.x, pull_force.y, 0.0))
 
-	if right_stick.length() > 0.18:
+	if can_swing and right_stick.length() > 0.18:
 		var target_angle: float = atan2(right_stick.y, right_stick.x) - PI * 0.5
 		var angle_err: float = wrapf(target_angle - rotation.z, -PI, PI)
 		var torque_z: float = clampf(angle_err * 32.0 - angular_velocity.z * 3.2, -45.0, 45.0)
@@ -164,7 +165,7 @@ func _on_body_entered(body: Node) -> void:
 		return
 
 	var victim: Node = _resolve_fighter_owner(body)
-	var attacker: Node = holder if holder != null else last_thrower
+	var attacker: Node = last_thrower if is_thrown else holder
 
 	if victim != null and victim != attacker:
 		var key: int = victim.get_instance_id()
@@ -233,7 +234,7 @@ func _schedule_clear_thrower_exceptions(thrower: Node) -> void:
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return
-	var timer: SceneTreeTimer = tree.create_timer(0.18)
+	var timer: SceneTreeTimer = tree.create_timer(0.18, false, true)
 	timer.timeout.connect(func() -> void:
 		if is_instance_valid(self) and is_instance_valid(thrower):
 			_set_fighter_collision_exceptions(thrower, false)
@@ -261,7 +262,9 @@ func _attach_glb_or_fallback(glb_path: String, fallback_builder: Callable) -> No
 
 
 func _emit_sfx_with_fighter(event_name: String, world_pos: Vector3, fighter: Node = null) -> void:
-	sfx_event.emit(event_name, world_pos)
+	if sfx_event.has_connections():
+		sfx_event.emit(event_name, world_pos)
+		return
 	var target: Node = fighter if (fighter != null and is_instance_valid(fighter)) else (holder if (holder != null and is_instance_valid(holder)) else last_thrower)
 	if target != null and is_instance_valid(target) and target.has_signal("sfx_event"):
 		target.emit_signal("sfx_event", event_name, world_pos)
