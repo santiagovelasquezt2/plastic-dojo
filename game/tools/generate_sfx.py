@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Procedural SFX synthesizer for Plastic Dojo.
 
-Generates 18 crisp 16-bit 44.1 kHz mono WAV files into game/assets/audio/
+Generates 19 crisp 16-bit 44.1 kHz mono WAV files into game/assets/audio/
 using only the Python standard library (wave, math, random, struct).
 """
 
@@ -64,6 +64,17 @@ def highpass(samples: list[float], cutoff_hz: float) -> list[float]:
 def make_noise(n: int, seed: int) -> list[float]:
     rng = random.Random(seed)
     return [rng.uniform(-1.0, 1.0) for _ in range(n)]
+
+
+def synth_foot_tap() -> list[float]:
+    # A hollow sole with a short, softer lip hitting the deck first.
+    result = []
+    for i in range(int(0.075 * SAMPLE_RATE)):
+        t = i / SAMPLE_RATE
+        lip = math.sin(TWO_PI * 1190 * t) * math.exp(-195 * t)
+        sole = math.sin(TWO_PI * 315 * t) * math.exp(-78 * t)
+        result.append(0.42 * lip + sole)
+    return result
 
 
 def synth_punch() -> list[float]:
@@ -385,6 +396,7 @@ def main() -> None:
     os.makedirs(audio_dir, exist_ok=True)
 
     bank = {
+        "foot_tap": synth_foot_tap(),
         "punch": synth_punch(),
         "kick": synth_kick(),
         "block": synth_block(),

@@ -5,6 +5,7 @@ const AUDIO_DIR := "res://assets/audio/"
 const POOL_SIZE := 16
 
 const SFX_NAMES: Array[String] = [
+	"foot_tap",
 	"punch",
 	"kick",
 	"block",
@@ -26,6 +27,7 @@ const SFX_NAMES: Array[String] = [
 ]
 
 const VOLUME_DB_MAP: Dictionary = {
+	"foot_tap": -13.0,
 	"punch": -2.0,
 	"kick": -1.5,
 	"block": -3.0,
@@ -46,6 +48,7 @@ const VOLUME_DB_MAP: Dictionary = {
 	"menu_click": -5.0,
 }
 
+var _last_tick := {}
 var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player_idx: int = 0
@@ -79,6 +82,14 @@ func _create_player_pool() -> void:
 
 func set_muted(muted: bool) -> void:
 	_muted = muted
+	if muted:
+		stop_all()
+
+
+func stop_all() -> void:
+	_last_tick.clear()
+	for player in _players:
+		player.stop()
 
 
 func play_sfx(event_name: String, world_pos: Vector3 = Vector3.ZERO) -> void:
@@ -88,11 +99,17 @@ func play_sfx(event_name: String, world_pos: Vector3 = Vector3.ZERO) -> void:
 	if stream == null:
 		return
 
+	# Several limbs can announce the same impact during one physics step.
+	var tick := Engine.get_physics_frames()
+	if event_name != "menu_click" and _last_tick.get(event_name, -1) == tick:
+		return
+	_last_tick[event_name] = tick
 	var player := _acquire_player()
+	player.process_mode = Node.PROCESS_MODE_ALWAYS if event_name == "menu_click" else Node.PROCESS_MODE_PAUSABLE
 	player.stream = stream
 	var base_db: float = float(VOLUME_DB_MAP.get(event_name, -3.0))
 	var dist_attenuation: float = clampf(absf(world_pos.x) * 0.08, 0.0, 2.5)
-	player.volume_db = base_db - dist_attenuation
+	player.volume_db = base_db - dist_attenuation - 6.0
 	if event_name == "menu_click" or event_name == "gong_start" or event_name == "gong_ko":
 		player.pitch_scale = 1.0
 	else:
