@@ -589,6 +589,9 @@ func _build_rankings() -> Array:
 
 
 func _emit_hud_snapshot() -> void:
+	if _sfx_manager != null:
+		var timed := current_mode != "sandbox" and state == MatchState.PLAYING
+		_sfx_manager.music.set_countdown(time_remaining if timed else INF)
 	var panels: Array = []
 	var top_score: int = 0
 	for f in fighters:

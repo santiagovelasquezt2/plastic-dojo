@@ -11,13 +11,13 @@ const ROOTS := [38, 36, 34, 33, 38, 41, 43, 33]
 # Alternating step and MIDI pitch. Leave rests for the answering lower voice.
 const CALLS := [
 	[0, 62, 3, 69, 6, 65, 10, 67],
-	[1, 64, 6, 60, 12, 67, 14, 64],
-	[0, 65, 3, 72, 6, 70, 9, 69, 12, 65],
-	[2, 64, 8, 61, 11, 64],
+	[1, 65, 6, 60, 12, 67, 14, 69],
+	[0, 65, 3, 72, 6, 74, 9, 69, 12, 65],
+	[2, 67, 8, 62, 11, 65],
 	[0, 62, 3, 69, 6, 65, 9, 67, 12, 74],
 	[3, 72, 6, 69, 10, 65],
-	[0, 67, 3, 70, 6, 74, 10, 72, 13, 70],
-	[0, 69, 6, 64, 10, 61],
+	[0, 67, 3, 69, 6, 74, 10, 72, 13, 69],
+	[0, 69, 6, 67, 10, 60],
 ]
 const ANSWERS := [[57, 53], [55, 52], [53, 50], [52, 49], [53, 57], [60, 57], [58, 55], [52, 57]]
 var mix := PackedFloat32Array()
@@ -51,7 +51,18 @@ func _render(battle: bool) -> Error:
 		_drum(base, 0.34 if battle else 0.18)
 		_shake(base + 6, 0.07)
 		_shake(base + 14, 0.06)
+		# D minor pentatonic flute answers the picked phrase.
+		if bar % 2:
+			_flute(base + 7, 81 if bar == 5 else 79, 0.105)
+			_flute(base + 11, 77 if bar == 1 else 74, 0.125)
+		if bar == 0:
+			_gong(base)
 		if battle:
+			# Muted thumb pickup and popped octave ahead of the backbeat.
+			_pluck(base + 3, bass + 12, 0.19, true)
+			_pluck(base + 14, bass + 12, 0.16, true)
+			_shake(base + 4, 0.15)
+			_shake(base + 12, 0.17)
 			_pluck(base + 6, bass + 12, 0.23, true)
 			_pluck(base + 11, bass, 0.28, true)
 			_pluck(base + 15, ANSWERS[bar][0] + 12, 0.15)
@@ -87,9 +98,18 @@ func _pluck(step: int, midi: int, level: float, bass := false) -> void:
 	for i in RATE:
 		var t := float(i) / RATE
 		var phase := TAU * hz * t
+		# Fret snap on the bass, a short scoop into the lead note.
+		if bass:
+			phase += 1.6 * (1 - exp(-95 * t))
+		else:
+			phase -= 0.95 * (1 - exp(-38 * t))
 		# Slightly stretched partials give the short attack a hard, hollow edge.
 		var body := sin(phase) + 0.18 * sin(phase * 2.004 + 0.3)
 		var edge := 0.30 * sin(phase * 3.013) + 0.12 * sin(phase * 5.025)
+		if bass:
+			edge += 0.45 * rng.randf_range(-1, 1) * exp(-140 * t)
+		else:
+			edge += 0.24 * sin(phase * 7.04)
 		var env := minf(t * 380, 1) * exp(-t * decay) * minf(1, (1 - t) * 20)
 		mix[(step * STEP + i) % LENGTH] += level * env * (body + edge * exp(-20 * t))
 
@@ -117,3 +137,21 @@ func _shake(step: int, level: float) -> void:
 		var brush := (noise - previous) * minf(t * 400, 1) * exp(-44 * t)
 		mix[(step * STEP + 96 + i) % LENGTH] += level * brush
 		previous = noise
+
+
+func _flute(step: int, midi: int, level: float) -> void:
+	var hz := 440.0 * pow(2.0, (midi - 69) / 12.0)
+	for i in STEP * 5:
+		var t := float(i) / RATE
+		var phase := TAU * hz * t + 0.48 * sin(TAU * 5.4 * t) + 2.2 * exp(-42 * t)
+		var breath := rng.randf_range(-1, 1) * (0.04 + 0.22 * exp(-42 * t))
+		var env := minf(1, t * 24) * minf(1, (0.625 - t) * 5)
+		mix[(step * STEP + i) % LENGTH] += level * env * (sin(phase) + 0.16 * sin(phase * 2) + breath)
+
+
+func _gong(step: int) -> void:
+	for i in BAR:
+		var t := float(i) / RATE
+		var phase := TAU * 147 * t + 3.0 * exp(-9 * t)
+		var bloom := sin(phase) + 0.63 * sin(phase * 1.52) + 0.34 * sin(phase * 2.73)
+		mix[(step * STEP + i) % LENGTH] += 0.11 * bloom * minf(1, t * 16) * exp(-2.6 * t) * minf(1, (2 - t) * 8)
