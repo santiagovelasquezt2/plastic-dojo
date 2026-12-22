@@ -205,6 +205,7 @@ func _run() -> void:
 	main.profile = Club.new("user://audit_%d_%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()])
 	root.add_child(main)
 	main.sfx_manager.set_muted(true)
+	main.match_manager.voice_bank.set_muted(true)
 	await _settle()
 	var size := root.get_visible_rect().size
 	safe = Rect2(size * 0.05, size * 0.90)
