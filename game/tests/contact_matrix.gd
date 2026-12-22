@@ -53,6 +53,12 @@ func _run() -> void:
 	await _counter()
 	await _interruption()
 	await _overhead_crossing()
+	for blocked in [true, false]:
+		a._show_contact(a.get_focus_position(), blocked)
+		_check(is_equal_approx(a._contact_cue.scale.x, 0.14), "initial contact radius")
+		_check(a._contact_cue.mesh.rings == (24 if blocked else 4), "distinct block and hit shapes")
+		await _step(16)
+		_check(not a._contact_cue.visible, "short impact lifetime")
 	print("[CONTACT] %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -106,6 +112,8 @@ func _strike(kind: String, kick: bool, distance: float) -> void:
 	if kind == "retreat":
 		q.move = Vector2.RIGHT
 	await _step(14)
+	if kind == "guard":
+		_check(b._block_shield.visible and b._block_shield.global_position.x < b.get_focus_position().x, "guard visible before strike")
 	var start := b.get_focus_position().x - a.get_focus_position().x
 	var before := a.chi
 	frame = -1

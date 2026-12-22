@@ -2010,20 +2010,25 @@ func _build_auxiliary_vfx() -> void:
 	_block_shield = MeshInstance3D.new()
 	_block_shield.name = "BlockShieldVFX"
 	_block_shield.top_level = true
-	var shield_mesh := CylinderMesh.new()
-	shield_mesh.top_radius = 0.48
-	shield_mesh.bottom_radius = 0.48
-	shield_mesh.height = 0.12
-	_block_shield.mesh = shield_mesh
+	# A tapered rim in the play plane reads edge-on, including before contact.
+	var shield_mesh := ImmediateMesh.new()
 	var shield_mat := StandardMaterial3D.new()
-	shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shield_mat.albedo_color = Color(0.24, 0.68, 1.0, 0.45)
-	shield_mat.emission_enabled = true
-	shield_mat.emission = Color(0.28, 0.78, 1.0)
-	shield_mat.emission_energy_multiplier = 2.4
+	shield_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	shield_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_block_shield.material_override = shield_mat
-	_block_shield.scale = Vector3(0.42, 1.15, 0.75)
+	shield_mat.vertex_color_use_as_albedo = true
+	shield_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, shield_mat)
+	for i in 19:
+		var t := i / 18.0
+		var angle := lerpf(-1.02, 1.02, t)
+		var normal := Vector3(cos(angle), sin(angle), 0)
+		var offset := Vector3(-0.48, 0, 0)
+		shield_mesh.surface_set_color(Color("d9ffff"))
+		shield_mesh.surface_add_vertex(offset + normal * 0.55)
+		shield_mesh.surface_set_color(Color("1883ff"))
+		shield_mesh.surface_add_vertex(offset + normal * (0.54 - 0.085 * sin(PI * t)))
+	shield_mesh.surface_end()
+	_block_shield.mesh = shield_mesh
+	_block_shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_block_shield.visible = false
 	add_child(_block_shield)
 
@@ -2098,6 +2103,8 @@ func _show_contact(point: Vector3, guarded: bool) -> void:
 	var material := _contact_cue.material_override as StandardMaterial3D
 	material.albedo_color = Color(0.35, 0.95, 1.0) if guarded else Color(1.0, 0.73, 0.20)
 	_contact_cue.global_position = point + Vector3(0, 0, 0.42)
+	# Seed both interpolation endpoints before revealing a new impact.
+	_contact_cue.scale = Vector3.ONE * 0.14
 	_contact_cue.reset_physics_interpolation()
 	_contact_time = 0.12
 	_contact_cue.show()
@@ -2114,11 +2121,14 @@ func _update_visual_feedback(dt: float) -> void:
 
 	var torso_pos: Vector3 = _torso.global_position
 	if _block_shield != null and is_instance_valid(_block_shield):
+		var appeared := not _block_shield.visible
 		_block_shield.visible = (is_alive and state == FighterState.BLOCKING)
 		if _block_shield.visible:
 			var b_dir: Vector2 = _block_dir.normalized() if _block_dir.length_squared() > 0.01 else Vector2(facing, 0.0)
-			_block_shield.global_position = Vector3(torso_pos.x + b_dir.x * 0.54, torso_pos.y + b_dir.y * 0.54, 0.0)
+			_block_shield.global_position = Vector3(torso_pos.x + b_dir.x * 0.54, torso_pos.y + b_dir.y * 0.54, 0.31)
 			_block_shield.rotation = Vector3(0.0, 0.0, atan2(b_dir.y, b_dir.x))
+			if appeared:
+				_block_shield.reset_physics_interpolation()
 
 	if _knockdown_sphere != null and is_instance_valid(_knockdown_sphere):
 		_knockdown_sphere.visible = (is_alive and state == FighterState.STUNNED)
