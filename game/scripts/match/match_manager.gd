@@ -404,6 +404,8 @@ func _spawn_fighter(slot_id: int, is_bot: bool, bot_level: int) -> Node:
 	var spawn_pos := SPAWN_POSITIONS[slot_id % SPAWN_POSITIONS.size()]
 	if fighter.has_method("setup"):
 		fighter.call("setup", slot_id, color, spawn_pos, is_bot, bot_level)
+		if fighter is RagdollFighter:
+			fighter.add_child(preload("res://scripts/match/contact_shadow.gd").new())
 	else:
 		if fighter is Node3D:
 			(fighter as Node3D).global_position = spawn_pos

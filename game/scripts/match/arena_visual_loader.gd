@@ -21,6 +21,11 @@ func _try_load_arena_glb() -> void:
 		return
 	visual_instance.name = "ArenaModel"
 	add_child(visual_instance)
+	for beam in get_node("Collision").get_children():
+		if beam.is_in_group("swing_beam"):
+			var charm := preload("res://scripts/match/beam_charm.gd").new()
+			charm.position = Vector3(0, -0.12, -0.84)
+			beam.add_child(charm)
 
 	var fallback := get_node_or_null("FallbackVisuals") as Node3D
 	if fallback != null:

@@ -248,7 +248,9 @@ func _draw_timer(view_size: Vector2) -> void:
 	var time_text := "%02d:%02d" % [secs / 60, secs % 60]
 	var text_col := Color("ff6242") if secs <= 15 else PAPER
 	var width := _font.get_string_size(time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x
-	_draw_outlined_text(Vector2((view_size.x - width) * 0.5, view_size.y * 0.95 - 16), time_text, 44, text_col)
+	var origin := Vector2(roundf((view_size.x - width) * 0.5), view_size.y * 0.95 - 24)
+	draw_style_box(_backing, Rect2(origin - Vector2(22, 46), Vector2(width + 44, 60)))
+	draw_string(_font, origin, time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44, text_col)
 
 
 func _draw_combo_popups() -> void:
