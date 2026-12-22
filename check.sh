@@ -21,14 +21,18 @@ if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--long" ) ]]; then
 fi
 run_check import --import
 run_check main --quit-after 8
-run_check audio_mix --script res://tests/audio_mix.gd
-run_check music_mix --script res://tests/music_mix.gd
+for test in audio_mix music_mix voice_audio_test prop_models_test custom_parts_models_test; do
+  run_check "$test" --script "res://tests/$test.gd"
+done
 for rate in 60 120; do
-  for test in physics_soak_test ragdoll_flop_test movement_probe fighter_regression reaction_matrix joint_load edge_cases contact_matrix \
+  for test in physics_soak_test ragdoll_flop_test movement_probe fighter_regression reaction_matrix hit_variance_test \
+              joint_load edge_cases contact_matrix \
               grip_regression grab_direction input_regression pad_playtest chi_contacts \
-              match_regression bot_duels tv_framing party_ball_test party_menu party_scoring stage_variants_test solo_drills_test club_menu_test round_results; do
+              match_regression bot_duels tv_framing party_ball_test party_menu party_scoring \
+              stage_variants_test extra_stages_test solo_drills_test club_menu_test round_results fidelity_audit_test; do
     run_check "$test-$rate" --fixed-fps "$rate" --script "res://tests/$test.gd"
   done
+  run_check "team_bot_matrix_test-$rate" --fixed-fps "$rate" --script res://tests/team_bot_matrix_test.gd -- "$@"
 done
 run_check party --fixed-fps 60 --script res://tests/party_rounds.gd -- "$@"
 run_check matches --fixed-fps 60 --script res://tests/match_series.gd -- "$@"
