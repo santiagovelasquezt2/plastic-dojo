@@ -138,6 +138,127 @@ func _check_match_mix() -> void:
 	bank.stop_all()
 
 
+func _expect_voice(live: Bank, slot: int, cue: StringName) -> void:
+	var player := live._players[slot]
+	_check(player.playing and player.stream == Bank.CLIPS[cue], "live %s %s" % [player.name, cue])
+
+
+func _check_live_match() -> void:
+	const DT := 1.0 / 120
+	var main: PlasticDojoMain = preload("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	main.start_game_mode("kiteball", 4)
+	main.sfx_manager.music.start()
+	var game := main.match_manager
+	var live := game.voice_bank
+	var a: RagdollFighter = game.fighters[0]
+	var b: RagdollFighter = game.fighters[1]
+	var c: RagdollFighter = game.fighters[2]
+	var d: RagdollFighter = game.fighters[3]
+	for fighter in game.fighters:
+		fighter.is_ai = false
+	AudioServer.add_bus_effect(0, capture)
+
+	var punch := InputIntent.new()
+	punch.punch_pressed = true
+	a.apply_intent(punch, DT)
+	var kick := InputIntent.new()
+	kick.kick_pressed = true
+	b.apply_intent(kick, DT)
+	var charge := InputIntent.new()
+	charge.chi_mod_held = true
+	c.apply_intent(charge, DT)
+	var staff := game.spawn_prop("staff", d._get_right_hand_tip()) as WeaponBase
+	d._held_weapon = staff
+	staff.on_picked_up(d, d._lower_arm_r)
+	d.apply_intent(punch, DT)
+	_check(staff.is_thrown and staff.last_thrower == d, "live staff throw")
+	_expect_voice(live, 0, &"hiyah_1")
+	_expect_voice(live, 1, &"hiyah_2")
+	_expect_voice(live, 2, &"chi_yell")
+	_expect_voice(live, 3, &"hiyah_2")
+
+	var fish: PartyBall = game.rules.ball
+	fish.on_thrown(a, Vector3.DOWN * 10)
+	game.rules.previous = Vector3(game.rules.GOAL, 2, 0)
+	fish.global_position = Vector3(game.rules.GOAL, 1, 0)
+	game.rules.tick(DT)
+	_check(a.score == 2, "live fish dunk")
+	_expect_voice(live, Bank.FISH, &"fish_slap")
+	var peak := await _measure("live match", 0.06)
+	_check(peak > 0.05 and peak < 0.90, "live mix audible within limiter ceiling")
+
+	game.set_paused(true)
+	var left := live._remaining.duplicate()
+	a.sfx_event.emit("firefly_dash", a.get_focus_position())
+	await _measure("live pause fade", 0.10)
+	_check(live._players.all(func(p): return p.stream_paused), "match pauses voices")
+	_check(await _measure("live paused", 0.08) < 0.0001, "live match silent")
+	_check(left == live._remaining, "paused match ignores cues and freezes cooldowns")
+	game.set_paused(false)
+	_check(await _measure("live resumed", 0.10) > 0.03, "match resumes playback")
+	_check(live._remaining[2] < left[2] and not live._players[2].stream_paused, "Chi resumes")
+	# The goal removes the first fish. Hit P2 with its replacement before it bounces.
+	for i in 100:
+		if is_instance_valid(game.rules.ball) and not game.rules.ball.is_queued_for_deletion():
+			break
+		await physics_frame
+	fish = game.rules.ball
+	_check(live._remaining[Bank.FISH] == 0, "goal slap expired before next throw")
+	fish.global_position = b._torso.global_position + Vector3.LEFT
+	fish.on_thrown(a, Vector3.RIGHT * 17.5)
+	for i in 12:
+		await physics_frame
+	_expect_voice(live, Bank.FISH, &"fish_slap")
+	_check(live._remaining[Bank.FISH] > 0, "re-served fish hits fighter")
+	b._invuln_timer = 0
+	b.receive_hit(100, Vector3.ZERO, a, true)
+	_expect_voice(live, 1, &"ko_groan")
+	game.time_remaining = DT * 0.5
+	await physics_frame
+	await physics_frame
+	_check(game.state == MatchManager.MatchState.FINISHED, "match clock expired")
+	_expect_voice(live, 0, &"taunt_laugh")
+
+	game.restart_match()
+	_check(not live._players.any(func(p): return p.playing), "rematch clears voices")
+	var key := InputEventKey.new()
+	key.keycode = KEY_F
+	key.pressed = true
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+	for i in 3:
+		await physics_frame
+	_expect_voice(live, 0, &"taunt_laugh")
+	key.pressed = false
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+
+	main.start_game_mode("ricochet", 4, true)
+	for fighter in game.fighters:
+		fighter.is_ai = false
+	a = game.fighters[0]
+	b = game.fighters[1]
+	b._invuln_timer = 0
+	var ball: PartyBall = game.rules.ball
+	ball.global_position = b._torso.global_position + Vector3.LEFT
+	ball.on_thrown(a, Vector3.RIGHT * 17.5)
+	for i in 12:
+		await physics_frame
+	_check(a.score == 1 and not b.is_alive, "live dodgeball KO")
+	_expect_voice(live, Bank.FISH, &"fish_slap")
+	_expect_voice(live, 1, &"ko_groan")
+	game._finish_match()
+	_expect_voice(live, 0, &"taunt_laugh")
+	_expect_voice(live, 2, &"taunt_laugh")
+	_check(not live._players[3].playing, "losing team does not celebrate")
+	main.show_title_screen()
+	_check(not live._players.any(func(p): return p.playing), "menu clears voices")
+	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
+	main.queue_free()
+	await process_frame
+
+
 func _run() -> void:
 	root.add_child(bank)
 	capture.buffer_length = 2.0
@@ -151,6 +272,7 @@ func _run() -> void:
 	await _check_match_mix()
 	bank.queue_free()
 	await process_frame
+	await _check_live_match()
 	OS.delay_msec(120)
 	print("[VOICE] checks=%d failures=%d" % [checks, failures])
 	quit(int(failures > 0))
