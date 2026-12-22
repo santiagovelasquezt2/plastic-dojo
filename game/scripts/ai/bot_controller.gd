@@ -315,7 +315,7 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 func _queue_combo_for_level(level: int) -> void:
 	_combo_queue.clear()
 	if level == 1:
-		_combo_queue = ["P"] if randf() < 0.6 else ["K"]
+		_combo_queue.append("P" if randf() < 0.6 else "K")
 		return
 	var roll: float = randf()
 	if roll < 0.24:
