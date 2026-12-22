@@ -5,9 +5,9 @@ extends Node3D
 const ArenaRig := preload("res://scripts/match/stage_lion_temple.gd").ArenaRig
 const TITLE := "Tree Glade"
 const SPAWNS := [Vector3(-6, 1.3, 0), Vector3(6, 1.3, 0), Vector3(-3.7, 3.45, 0), Vector3(3.7, 4.0, 0)]
-const BARK := "643744"
+const BARK := "492536"
 const CEDAR := "a25435"
-const MOSS := "9ac943"
+const MOSS := "7eac32"
 const LIME := "def673"
 const PINE := "165448"
 const BLOOM := "ff8c72"
@@ -67,8 +67,8 @@ func _valley() -> void:
 	for i in 11:
 		var x := (i - 5) * 4.1
 		var height := 8 + 6 * absf(sin(i * 1.3))
-		rig.oval(self, Vector3(x, -2, -13), Vector3(7, height, 2), "599597")
-		rig.oval(self, Vector3(x - 1, -2, -10), Vector3(6, height * 0.64, 2), "356f7b")
+		rig.oval(self, Vector3(x, -2, -13), Vector3(7, height, 2), "36707b")
+		rig.oval(self, Vector3(x - 1, -2, -10), Vector3(6, height * 0.64, 2), "244556")
 	rig.box(self, Vector3(0, -4.5, -8), Vector3(54, 8, 0.4), "3c9b9a")
 	for i in 23:
 		var at := Vector3((i - 11) * 1.6, -1.45 + sin(1.7 * i) * 0.8, -7.6)
@@ -99,16 +99,18 @@ func _tree() -> void:
 	_limb(fork, Vector3(-1.5, 9.1, -5), 0.85, 0.45, BARK)
 	for i in 5:
 		var toe := Vector3(3 * i - 5, -0.65, -2.95)
-		_limb(toe, crook, 0.81, 0.26, "78403e" if i % 2 else BARK)
+		_limb(toe, crook, 0.81, 0.26, "5b3439" if i % 2 else BARK)
 	for side in [-1, 1]:
 		var elbow := Vector3(side * 4.7, 5.65 + 0.53 * side, -3.6)
 		_limb(crook, elbow, 0.83, 0.49, BARK)
+		rig.oval(self, elbow, Vector3.ONE * 1.19, BARK)
 		_limb(elbow, Vector3(8.8 * side, 8.3, -4.0), 0.55, 0.21, BARK)
 		_limb(fork, Vector3(side * 5.6, 8.6, -4.1), 0.63, 0.28, BARK)
 		for i in 4:
-			var p := Vector3(side * (7.6 + i * 0.75), 7.5, -3.8)
-			var end := p + Vector3.DOWN * (2.1 + 1.05 * cos(i * 1.8))
+			var p := Vector3(side * (7.6 + i * 0.75), 8.1, -3.8)
+			var end := p + Vector3.DOWN * (2.7 + 1.05 * cos(i * 1.8))
 			_limb(p, end, 0.052, 0.024, CEDAR)
+			rig.oval(self, end + Vector3.DOWN * 0.15, Vector3(0.28, 0.34, 0.28), BLOOM)
 			for s in [-1, 1]:
 				rig.oval(self, end + Vector3(s * 0.22, 0, 0), Vector3(0.62, 0.27, 0.18), MOSS).rotation.z = s * 0.52
 	for i in 7:
@@ -133,11 +135,11 @@ func _grip(id: String, at: Vector3) -> void:
 func _floor(body: StaticBody3D) -> void:
 	var size := rig.size_of(body)
 	rig.box(self, body.position, size, BARK).name = body.name
-	rig.box(self, Vector3(0, -0.13, 0), Vector3(size.x, 0.26, 4.01), "73a83e")
+	rig.box(self, Vector3(0, -0.13, 0), Vector3(size.x, 0.26, 4.01), "507934")
 	for i in 25:
 		var x := (i - 12) * 0.81
 		rig.oval(self, Vector3(x, -0.87, 1.09), Vector3(1.32, 1.73, 2.0), "724344")
-		rig.oval(self, Vector3(x, -0.29, 1.91), Vector3(0.97, 0.54, 0.47), "73a83e")
+		rig.oval(self, Vector3(x, -0.29, 1.91), Vector3(0.97, 0.54, 0.47), "507934")
 		if i % 3 == 0:
 			rig.oval(self, Vector3(x, -0.49, 2.11), Vector3.ONE * 0.24, BLOOM)
 

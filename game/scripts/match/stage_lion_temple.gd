@@ -18,11 +18,15 @@ var struck := {}
 func configure(_index: int = 0) -> void:
 	rig.attach(self, SPAWNS, Color("ff9950"), 11.7, -2.25)
 	rig.backdrop("ffb76b", "56375e")
-	rig.disc(self, Vector3(0, 8, -14), 3.2, 0.18, "ffe09a")
+	var sunset := rig.disc(self, Vector3(0, 8, -14), 3.2, 0.18, "f5985a")
+	sunset.mesh.material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# The two suspension posts hook over a continuous lintel.
+	rig.box(self, Vector3(0, 9.18, -1.3), Vector3(12.4, 0.31, 0.48), "922334")
+	rig.box(self, Vector3(0, 9.32, -1.3), Vector3(12.8, 0.085, 0.55), GOLD)
 	for side in [-1, 1]:
 		for i in 3:
 			var at := Vector3(side * (4 + i * 6), -3, -12 + i)
-			rig.oval(self, at, Vector3(11, 13 + i * 2, 2), "925063")
+			rig.oval(self, at, Vector3(11, 13 + i * 2, 2), "583651")
 			_roof(at + Vector3(0, 6 + i, 1), 6 - i)
 		_roof(Vector3(side * 8.6, 8.25, -5.4), 8.6)
 		for x in [6.7, 10.5]:
@@ -35,7 +39,7 @@ func configure(_index: int = 0) -> void:
 	for side in [-1, 1]:
 		var at := Vector3(side * 4.65, 6.15, 0)
 		rig.beam("SwingBeamLeft" if side < 0 else "SwingBeamRight", at, RED, GOLD)
-		rig.box(self, at + Vector3(0, 1.6, -1.28), Vector3(0.12, 3.2, 0.18), GOLD)
+		rig.box(self, at + Vector3(0, 1.52, -1.28), Vector3(0.12, 3.04, 0.18), GOLD)
 		rig.box(self, at + Vector3(0, 0.36, -1.28), Vector3(0.56, 0.56, 0.2), RED).rotation.z = PI / 4
 		rig.disc(self, at + Vector3.BACK * 1.22, 0.115, 0.06, RED)
 	_build_gong()
@@ -95,8 +99,8 @@ func _stone_deck(body: StaticBody3D) -> void:
 	rig.box(self, body.position, size, INK).name = body.name
 	for i in 14:
 		var x := (i - 6.5) * 1.4
-		rig.box(self, Vector3(x, -0.25, 0), Vector3(1.38, 0.5, 4.04), "99747a")
-		rig.box(self, Vector3(x, -1.35, 0), Vector3(1.37, 1.54, 4.02), "493b54")
+		rig.box(self, Vector3(x, -0.25, 0), Vector3(1.38, 0.5, 4.04), "745668")
+		rig.box(self, Vector3(x, -1.35, 0), Vector3(1.37, 1.54, 4.02), "342b46")
 		rig.box(self, Vector3(x, -0.88, 2.02), Vector3(0.32, 0.32, 0.05), RED).rotation.z = PI / 4
 		rig.disc(self, Vector3(x, -0.88, 2.07), 0.085, 0.05, GOLD)
 	rig.box(self, Vector3(0, -0.12, 2.03), Vector3(size.x, 0.052, 0.06), GOLD)
@@ -120,7 +124,12 @@ func _roof(at: Vector3, width: float) -> void:
 		rig.box(self, eave, Vector3(width * 0.51, 0.6, 2.5), JADE).rotation.z = -side * 0.21
 		var tip := at + Vector3(side * width * 0.48, -0.21, 0)
 		rig.box(self, tip, Vector3(1.32, 0.39, 2.6), JADE).rotation.z = side * 0.44
+		for j in 6:
+			var rib := eave + Vector3(side * width * (j - 2.5) * 0.078, 0.35, 0)
+			rib.y -= absf(rib.x - at.x) * 0.21 - width * 0.051
+			rig.disc(self, rib, 0.072, 2.56, "26505a")
 		rig.oval(self, tip + Vector3(side * 0.59, 0.35, 1.1), Vector3.ONE * 0.35, GOLD)
+	rig.box(self, at + Vector3(0, -0.68, 1.1), Vector3(width * 0.94, 0.067, 0.15), GOLD)
 	rig.box(self, at + Vector3.DOWN * 0.55, Vector3(width * 0.92, 0.25, 2.26), "982639")
 
 
@@ -249,9 +258,9 @@ class ArenaRig:
 		if not paints.has(color):
 			var paint := StandardMaterial3D.new()
 			paint.albedo_color = Color(color)
-			paint.roughness = 0.32
+			paint.roughness = 0.37
 			paint.clearcoat_enabled = true
-			paint.clearcoat = 0.46
+			paint.clearcoat = 0.35
 			paints[color] = paint
 		mesh.material = paints[color]
 		var node := MeshInstance3D.new()
