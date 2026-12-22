@@ -40,6 +40,7 @@ func _run() -> void:
 	manager.configure(room, null, null, tape)
 	manager.set_physics_process(false)
 	manager.set_damage_scoring(true)
+	_check(DRILLS.DRILLS.size() == 9 and DRILLS.DRILLS[0].name.ends_with("Tutorial"), "tutorial first")
 	for index in DRILLS.DRILLS.size():
 		manager.drill_index = index
 		manager.start_match("drill", 2)
@@ -56,6 +57,50 @@ func _run() -> void:
 			DRILLS.BASICS: await _tutorial()
 			DRILLS.CIRCUIT: await _circuit()
 			DRILLS.CATCH: await _catch()
+			DRILLS.JUGGLE:
+				q.receive_hit(3, Vector3.UP * 10, p)
+				_check(p.score == 0, "ground contact")
+				await _advance(18)
+				q.receive_hit(3, Vector3.UP * 10, p)
+				_check(p.score == 1, "air contact")
+			DRILLS.HILL:
+				p.respawn_at(Vector3(0, 1, 0))
+				await _advance(90)
+				_check(p.score == 1, "uncontested hold")
+			DRILLS.FISH:
+				var goal = rules.objective
+				goal.ball.last_thrower = p
+				goal.ball.global_position = Vector3(goal.GOAL + 0.1, goal.HEIGHT, 0)
+				rules.tick(0.01)
+				_check(p.score == 2, "solo goal")
+			DRILLS.STARS:
+				tape.input.grab_pressed = true
+				await _advance(5)
+				_check(p.get_held_weapon() == rules.supply, "grab stars")
+				tape.input.move = Vector2(1, 0.13).normalized()
+				tape.input.punch_pressed = true
+				await _advance()
+				tape.input.clear()
+				await _advance(68)
+				_check(p.score == 1, "fire across arena")
+				var star := ShurikenWeapon.new()
+				room.add_child(star)
+				star.launch_as_projectile(p, Vector2.RIGHT, rules.hoop.position)
+				rules.tick(0.01)
+				_check(p.score == 2, "moving target")
+			DRILLS.DASH:
+				p.respawn_at(rules.hoop.position)
+				rules.tick(0.01)
+				_check(p.score == 0, "walking cannot score")
+				p.chi_system._start_firefly(tape.input, p.get_focus_position())
+				rules.tick(0.01)
+				_check(p.score == 1, "firefly through ring")
+			DRILLS.SURVIVAL:
+				q._trigger_ko(p, "melee")
+				await _advance(365)
+				_check(p.score == 1 and q.is_alive and q.ai_level == 2, "next wave")
+				p._trigger_ko(q, "melee")
+				_check(manager.time_remaining == 0, "last life")
 		print("[DRILL] ", spec.name, " score=", p.score, " hint=", rules.hint())
 		manager.time_remaining = 0.001
 		await _advance()
@@ -100,6 +145,49 @@ func _tutorial() -> void:
 	tape.input.punch_pressed = true
 	await _advance(10)
 	_check(p.score == 6 and rules.step == 0 and not p.is_holding_fighter(), "throw and repeat")
+
+	tape.input.clear()
+	await _advance(50)
+	tape.input.kick_pressed = true
+	await _advance()
+	tape.input.clear()
+	await _advance(31)
+	tape.input.punch_pressed = true
+	await _advance()
+	tape.input.clear()
+	await _advance(55)
+	_check(p.score == 7, "heavy combo")
+	tape.input.jump_pressed = true
+	await _advance()
+	tape.input.clear()
+	tape.input.air_tilt = 1
+	await _advance(120)
+	_check(p.score == 8, "flip")
+	tape.input.clear()
+	tape.input.meditate_held = true
+	await _advance(12)
+	_check(p.score == 9, "meditate")
+	tape.input.clear()
+	await _advance(10)
+	tape.input.chi_mod_held = true
+	await _advance(30)
+	tape.input.punch_pressed = true
+	await _advance()
+	tape.input.clear()
+	await _advance(30)
+	_check(p.score == 10, "lightning")
+	tape.input.move = Vector2.UP
+	tape.input.punch_held = true
+	tape.input.chi_mod_pressed = true
+	await _advance()
+	tape.input.clear()
+	await _advance(145)
+	_check(p.score == 11, "dash")
+	tape.input.block_held = true
+	tape.input.chi_mod_held = true
+	tape.input.chi_mod_pressed = true
+	await _advance(240)
+	_check(p.score == 13, "slam and speed bonus")
 
 
 func _circuit() -> void:
