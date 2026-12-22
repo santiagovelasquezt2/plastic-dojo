@@ -15,6 +15,9 @@ var _resume_btn: Button = null
 var _ai_btn: Button = null
 var _scoring_btn: Button = null
 var _back_btn: Button = null
+var _ball_cells: Array[Label] = []
+const LIGHTNING := ["Lightning Ball", "Hold I, then J to throw", "Hold L1, then Square", "Hold LB, then X"]
+const SPARE := ["Spare ball", "Tap I, then J to throw", "Tap L1, then Square", "Tap LB, then X"]
 var _standalone_controls: bool = false
 
 
@@ -23,7 +26,11 @@ func _ready() -> void:
 	_build_ui()
 
 
-func open_pause(ai_level: int, damage_scoring: bool) -> void:
+func open_pause(ai_level: int, damage_scoring: bool, mode := "deathmatch") -> void:
+	for i in _ball_cells.size():
+		_ball_cells[i].text = SPARE[i] if mode == "ricochet" else LIGHTNING[i]
+	_ai_btn.visible = mode != "drill"
+	_scoring_btn.visible = mode not in ["drill", "beacon", "kiteball", "ricochet"]
 	_standalone_controls = false
 	visible = true
 	_menu_panel.visible = true
@@ -34,6 +41,8 @@ func open_pause(ai_level: int, damage_scoring: bool) -> void:
 
 
 func open_controls_only() -> void:
+	for i in _ball_cells.size():
+		_ball_cells[i].text = LIGHTNING[i]
 	_standalone_controls = true
 	visible = true
 	_menu_panel.visible = false
@@ -161,7 +170,7 @@ func _build_ui() -> void:
 		["Block", "L", "Circle", "B"],
 		["Jump", "Space", "Cross", "A"],
 		["Grab and ledge", "U", "R1", "RB"],
-		["Lightning Ball", "Hold I, then J to throw", "Hold L1, then Square", "Hold LB, then X"],
+		LIGHTNING,
 		["Firefly Dash", "Hold J or K, tap I", "Hold Square or Triangle, tap L1", "Hold X or Y, tap LB"],
 		["Chi Slam", "Hold L, press and release I", "Hold Circle, press and release L1", "Hold B, press and release LB"],
 		["Meditate", "Hold O", "Hold R3 or Invert", "Hold RS"],
@@ -185,6 +194,8 @@ func _build_ui() -> void:
 				Color(0.98, 0.95, 0.88, 1.0) if col_idx == 0 else Color("eee6ea")
 			)
 			grid.add_child(cell)
+			if row == LIGHTNING:
+				_ball_cells.append(cell)
 
 	var footer := CenterContainer.new()
 	cvbox.add_child(footer)

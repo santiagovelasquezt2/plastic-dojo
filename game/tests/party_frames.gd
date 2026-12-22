@@ -28,19 +28,34 @@ func _run() -> void:
 	root.add_child(main)
 	for i in 6:
 		await process_frame
-	await _save("01_title")
-	main.title_overlay._open_party_menu()
+	if not OS.get_cmdline_user_args().has("--locker"):
+		await _save("01_title")
+		main.title_overlay._open_party_menu()
+		for i in 4:
+			await process_frame
+		await _save("07_party_rules")
+		for mode in ["four_way", "beacon", "kiteball", "ricochet"]:
+			seed(63)
+			main.start_game_mode(mode, 4, mode in ["four_way", "kiteball"])
+			await create_timer(0.56).timeout
+			await _save("08_pairs" if mode == "four_way" else {"beacon":"09_beacon", "kiteball":"10_kiteball", "ricochet":"11_ricochet"}[mode])
+			main.show_title_screen()
+			await process_frame
+	main.title_overlay._open_club()
+	main.profile.slots[0] = PackedInt32Array([2, 1, 1, 2, 3, 1])
+	for entry in [["locker", "15_locker"], ["drills", "16_drills"], ["stage", "17_stage"], ["home", "18_club"]]:
+		main.title_overlay.club.open(entry[0])
+		for i in 5:
+			await process_frame
+		if entry[0] == "locker":
+			RenderingServer.force_draw()
+			await create_timer(0.7).timeout
+			RenderingServer.force_draw()
+		await _save(entry[1])
+	main.queue_free()
 	for i in 4:
 		await process_frame
-	await _save("07_party_rules")
-	for mode in ["four_way", "beacon", "kiteball", "ricochet"]:
-		seed(63)
-		main.start_game_mode(mode, 4, mode in ["four_way", "kiteball"])
-		await create_timer(0.56).timeout
-		await _save("08_pairs" if mode == "four_way" else {"beacon":"09_beacon", "kiteball":"10_kiteball", "ricochet":"11_ricochet"}[mode])
-		main.show_title_screen()
-		await process_frame
-	main.queue_free()
+		RenderingServer.force_draw()
 	await process_frame
 	await process_frame
 	quit()

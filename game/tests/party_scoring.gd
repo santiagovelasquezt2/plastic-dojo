@@ -126,6 +126,7 @@ func _kiteball() -> void:
 	_advance(90)
 	_check(is_instance_valid(rules.ball) and rules.ball.last_thrower == null, "clean re-serve")
 	ball = rules.ball
+	_check(rules.framing.has(rules) and rules.get_focus_position() == ball.global_position, "follow re-served ball")
 	ball.on_thrown(b, Vector3.LEFT)
 	ball.global_position = Vector3(-8, 5, 0)
 	_advance(1)
@@ -179,6 +180,8 @@ func _finish(expected: int) -> void:
 
 func _ricochet() -> void:
 	await _stage("ricochet", true, [-2, 1, -6, 6])
+	game.rules.ball.global_position = Vector3(8, 1, 0)
+	_check(game.rules.framing.has(game.rules) and game.rules.get_focus_position() == Vector3(8, 1, 0), "track loose ball")
 	game.rules.ball.global_position = Vector3(-1.3, 1.2, 0)
 	await _grab(a, Vector2.RIGHT)
 	await _throw(a)
@@ -192,6 +195,10 @@ func _ricochet() -> void:
 	_check(not game.fighters[3].is_alive and _scores() == [1, 0, 1, 0], "ordinary KO scores nothing")
 	_finish(0)
 	await _stage("ricochet", true, [-2, 1, -6, 6])
+	var motion := InputIntent.new()
+	motion.shake_intensity = 0.62
+	game.rules.charge_spare(a, motion)
+	_check(a.get_held_weapon() is PartyBall and motion.shake_intensity == 0 and a.chi == 0, "motion creates a spare instead of lightning")
 	game.award(c, 1)
 	game.award(b, 1)
 	_check(_scores() == [1, 1, 1, 1], "paired points tied")

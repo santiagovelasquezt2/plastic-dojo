@@ -35,6 +35,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		_popups.clear()
 		_lag_hp.clear()
 		_status_text = ""
+	if snapshot.get("mode", "") == "drill" and snapshot.get("active", false):
+		_status_text = snapshot.get("hint", "")
+		_status_timer = 0.3
 	_snapshot = snapshot
 	var panels: Array = snapshot.get("panels", [])
 	for p in panels:

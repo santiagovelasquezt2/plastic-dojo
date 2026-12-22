@@ -11,11 +11,24 @@ extends Node3D
 @onready var winner_overlay: WinnerOverlay = $UILayer/WinnerOverlay
 
 
+const Club := preload("res://scripts/match/club_profile.gd")
+var profile := Club.new()
+var active_stage := 0
+
+
 func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	game_hud.set_camera(camera)
 	match_manager.configure(entities_root, camera, sfx_manager)
 
+	match_manager.club = profile
+	title_overlay.club.profile = profile
+	title_overlay.club.volume.connect(sfx_manager.music.set_volume)
+	sfx_manager.music.set_volume(profile.music / 3.0)
+	title_overlay.club.course.connect(func(index: int):
+		match_manager.drill_index = index
+		start_game_mode("drill")
+	)
 	_connect_signals()
 	show_title_screen()
 
@@ -93,6 +106,18 @@ func _connect_signals() -> void:
 
 
 func start_game_mode(mode: String, player_count: int = 2, pairs := false) -> void:
+	if profile.stage != active_stage:
+		var old := get_node("Arena")
+		remove_child(old)
+		old.queue_free()
+		var arena := preload("res://scenes/arena/lantern_cliff_courtyard.tscn").instantiate()
+		arena.name = "Arena"
+		add_child(arena)
+		active_stage = profile.stage
+		if active_stage > 0:
+			var scenery := preload("res://scripts/match/stage_variants.gd").new()
+			arena.add_child(scenery)
+			scenery.configure(active_stage)
 	match_manager.selecting_pad = title_overlay.selecting_pad
 	title_overlay.visible = false
 	pause_overlay.close_overlay()
@@ -117,14 +142,28 @@ func open_pause_controls_for_review() -> void:
 func _on_pause_toggled(is_paused: bool) -> void:
 	game_hud.visible = not is_paused
 	if is_paused:
-		pause_overlay.open_pause(match_manager.ai_difficulty, match_manager.damage_scoring)
+		pause_overlay.open_pause(match_manager.ai_difficulty, match_manager.damage_scoring, match_manager.current_mode)
 	else:
 		pause_overlay.close_overlay()
 
 
 func _on_match_ended(winner_id: int, rankings: Array) -> void:
 	pause_overlay.close_overlay()
-	winner_overlay.show_results(winner_id, rankings)
+	if match_manager.current_mode == "drill":
+		var drill: Dictionary = match_manager.rules.DRILLS[match_manager.drill_index]
+		var points: int = match_manager.fighters[0].score
+		var unlocked: bool = not title_overlay.club._gold()
+		profile.best[drill.name] = maxi(points, profile.best.get(drill.name, 0))
+		var saved := profile.save() == OK
+		var medal := Club.medal(drill, points)
+		winner_overlay.show_results(0, [{"name": drill.name, "rank": 1, "score": points}])
+		winner_overlay._banner_label.text = "Best   %d" % profile.best[drill.name] if medal.is_empty() else medal + " medal"
+		if unlocked and title_overlay.club._gold():
+			winner_overlay._banner_label.text += "    Gold leaf unlocked"
+		if not saved:
+			winner_overlay._banner_label.text = "Score not saved"
+	else:
+		winner_overlay.show_results(winner_id, rankings)
 
 
 func _play_menu_click() -> void:

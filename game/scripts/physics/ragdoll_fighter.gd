@@ -62,6 +62,7 @@ enum FighterState {
 @export var player_color: Color = Color(0.184, 0.769, 0.310)
 @export var is_ai: bool = false
 var team_id := -1
+var club_parts := PackedInt32Array()
 @export var ai_level: int = 2
 @export var auto_respawn: bool = false
 
@@ -1786,7 +1787,7 @@ func _apply_player_appearance() -> void:
 	# Attach player-specific hat on head
 	var head_holder: Node3D = _visual_nodes.get("head", null) as Node3D
 	if head_holder != null:
-		var hat_path: String = HAT_PATHS[clampi(player_id, 0, HAT_PATHS.size() - 1)]
+		var hat_path: String = HAT_PATHS[player_id if club_parts.is_empty() else club_parts[0]]
 		var hat_loaded: bool = false
 		if ResourceLoader.exists(hat_path):
 			var h_res: Resource = load(hat_path)
@@ -1800,6 +1801,8 @@ func _apply_player_appearance() -> void:
 					hat_loaded = true
 		if not hat_loaded:
 			_build_fallback_hat(player_id, head_holder, tunic_mat, dark_mat)
+	if not club_parts.is_empty():
+		preload("res://scripts/match/club_profile.gd").decorate(self, club_parts)
 	_orient_visuals()
 
 

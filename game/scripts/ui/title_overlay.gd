@@ -21,6 +21,8 @@ var _pairs_button: Button
 var _beacon_rule: Label
 var _kiteball_rule: Label
 var _pairs := false
+var club: PanelContainer
+var _club_button: Button
 
 
 func _ready() -> void:
@@ -55,6 +57,7 @@ func focus_default() -> void:
 	if _first_button != null and is_visible_in_tree():
 		_main_menu.show()
 		_party_menu.hide()
+		club.hide()
 		_first_button.grab_focus()
 
 
@@ -131,7 +134,7 @@ func _build_ui() -> void:
 		["Four-Way Brawl", func() -> void: four_way_requested.emit()],
 		["Party Rules", _open_party_menu],
 		["Controls", func() -> void: controls_requested.emit()],
-		["Fullscreen", func() -> void: fullscreen_requested.emit()],
+		["Dojo Club", _open_club],
 		["Quit", func() -> void: quit_requested.emit()],
 	]
 
@@ -139,6 +142,8 @@ func _build_ui() -> void:
 	for entry in items:
 		var btn := _make_menu_button(String(entry[0]), entry[1])
 		btn_box.add_child(btn)
+		if btn.text == "Dojo Club":
+			_club_button = btn
 		if btn.text == "Party Rules":
 			_party_button = btn
 		buttons.append(btn)
@@ -155,6 +160,19 @@ func _build_ui() -> void:
 	hint.add_theme_constant_override("outline_size", 5)
 	vbox.add_child(hint)
 	_build_party_menu(center, title, subtitle)
+	club = load("res://scripts/ui/club_menu.gd").new()
+	center.add_child(club)
+	club.click.connect(func(): button_clicked.emit())
+	club.fullscreen.connect(func(): fullscreen_requested.emit())
+	club.closed.connect(func():
+		_main_menu.show()
+		_club_button.grab_focus()
+	)
+
+
+func _open_club() -> void:
+	_main_menu.hide()
+	club.open()
 
 
 func _wrap_focus(buttons: Array[Button]) -> void:

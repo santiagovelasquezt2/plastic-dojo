@@ -48,6 +48,7 @@ const VOLUME_DB_MAP: Dictionary = {
 	"menu_click": -5.0,
 }
 
+var music := preload("res://scripts/match/dojo_music.gd").new()
 var _last_tick := {}
 var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
@@ -60,6 +61,7 @@ func _ready() -> void:
 	_rng.randomize()
 	_load_streams()
 	_create_player_pool()
+	add_child(music)
 
 
 func _load_streams() -> void:
@@ -82,6 +84,7 @@ func _create_player_pool() -> void:
 
 func set_muted(muted: bool) -> void:
 	_muted = muted
+	music.set_muted(muted)
 	if muted:
 		stop_all()
 
@@ -103,6 +106,8 @@ func play_sfx(event_name: String, world_pos: Vector3 = Vector3.ZERO) -> void:
 	var tick := Engine.get_physics_frames()
 	if event_name != "menu_click" and _last_tick.get(event_name, -1) == tick:
 		return
+	if event_name in ["gong_start", "gong_ko", "lightning_boom", "slam_boom", "kick", "block"]:
+		music.duck()
 	_last_tick[event_name] = tick
 	var player := _acquire_player()
 	player.process_mode = Node.PROCESS_MODE_ALWAYS if event_name == "menu_click" else Node.PROCESS_MODE_PAUSABLE

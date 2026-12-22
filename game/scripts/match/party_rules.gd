@@ -6,6 +6,7 @@ const RADIUS := 1.02
 const PAD := 1.85
 const MINT := Color("52ffe1")
 const GOLD := Color("ffc057")
+var framing: Array[Node] = []
 var game: MatchManager
 var mode: String
 var ball: PartyBall
@@ -20,6 +21,7 @@ var cooldown := 0.0
 var light: StandardMaterial3D
 var possession := 0.0
 var scores := 0
+var shaking := [false, false, false, false]
 
 
 func begin(manager: MatchManager) -> void:
@@ -39,8 +41,13 @@ func begin(manager: MatchManager) -> void:
 		for x in 9:
 			_box(Vector3((x - 4) * 0.38, 0.04, 0), Vector3(0.15, 0.03, 0.36), light)
 		return
+	framing.append(self)
 	if mode == "kiteball":
 		for side in [-1, 1]:
+			var center := Marker3D.new()
+			center.position = Vector3(side * GOAL, HEIGHT, 0)
+			add_child(center)
+			framing.append(center)
 			# Side-on scoring gates. The back half sits behind the play plane.
 			for radius in [1.04, 1.11]:
 				var rim := TorusMesh.new()
@@ -55,6 +62,13 @@ func begin(manager: MatchManager) -> void:
 	else:
 		light.albedo_color = GOLD
 	_serve()
+
+
+# Keep the shared objective in view through re-serves. Ignore runaway balls.
+func get_focus_position() -> Vector3:
+	if not is_instance_valid(ball) or ball.is_queued_for_deletion():
+		return Vector3(0, 2.1, 0)
+	return ball.global_position.clamp(Vector3(-9, 0, 0), Vector3(9, 7, 0))
 
 
 func _mesh(mesh: Mesh, at: Vector3) -> MeshInstance3D:
@@ -212,12 +226,15 @@ func _chase(f: RagdollFighter, point: Vector3) -> InputIntent:
 func charge_spare(f: RagdollFighter, input: InputIntent) -> void:
 	if mode != "ricochet" or not f.is_alive or f.is_stunned() or f.is_grabbed():
 		return
-	if not input.chi_mod_held and not input.chi_mod_pressed:
+	var shake_edge: bool = input.shake_intensity > 0.35 and not shaking[f.player_id]
+	shaking[f.player_id] = input.shake_intensity > 0.28 if shaking[f.player_id] else shake_edge
+	input.shake_intensity = 0.0
+	if not input.chi_mod_held and not input.chi_mod_pressed and not shake_edge:
 		return
 	if input.punch_held or input.kick_held or input.block_held or f.chi_system.is_busy():
 		return
 	input.chi_mod_held = false
-	if not input.chi_mod_pressed or f.is_holding_fighter() or f.get_held_weapon() != null:
+	if (not input.chi_mod_pressed and not shake_edge) or f.is_holding_fighter() or f.get_held_weapon() != null:
 		return
 	if f.state == RagdollFighter.FighterState.SWINGING or f.chi_system.is_holding_ball():
 		return

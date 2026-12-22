@@ -51,7 +51,9 @@ var current_mode: String = "deathmatch"
 const PARTY := ["four_way", "beacon", "kiteball", "ricochet"]
 const TEAM_COLORS := [Color("ff4936"), Color("368aff")]
 var pairs := false
-var rules: Node3D
+var rules: Node
+var drill_index := 0
+var club: RefCounted
 var damage_scoring: bool = false
 var ai_difficulty: int = 2 # 0=Dummy, 1=Easy, 2=Medium, 3=Hard
 var time_remaining: float = MATCH_DURATION_SEC
@@ -112,8 +114,7 @@ func _on_slot_connected(slot: int, device: String) -> void:
 	if slot >= fighters.size() or state not in [MatchState.PLAYING, MatchState.PAUSED]:
 		return
 	if (current_mode == "local_mp" or current_mode in PARTY) or slot == 0:
-		if fighters[slot].is_ai:
-			fighters[slot].release_controls()
+		fighters[slot].release_controls()
 		fighters[slot].is_ai = false
 		status_message.emit("P%d connected (%s)" % [slot + 1, device])
 
@@ -150,18 +151,27 @@ func start_match(mode: String = "deathmatch", player_count: int = 2, rematch := 
 
 	for i in range(total_slots):
 		var is_bot := _should_slot_be_ai(i, mode)
-		var bot_level := 0 if (mode == "sandbox" and is_bot) else ai_difficulty
+		var bot_level := 0 if (mode in ["sandbox", "drill"] and is_bot) else ai_difficulty
 		_spawn_fighter(i, is_bot, bot_level)
 
-	if mode in ["beacon", "kiteball", "ricochet"]:
+	if mode == "drill":
+		time_remaining = 60.0
+		rules = load("res://scripts/match/solo_drills.gd").new()
+		_entities_root.add_child(rules)
+		rules.begin(self, drill_index)
+	elif mode in ["beacon", "kiteball", "ricochet"]:
 		rules = load("res://scripts/match/party_rules.gd").new()
 		_entities_root.add_child(rules)
 		rules.begin(self)
 
 	if _camera != null:
-		_camera.set_targets(fighters)
+		if mode in ["kiteball", "ricochet"]:
+			_camera.set_targets(fighters + rules.framing)
+		else:
+			_camera.set_targets(fighters)
 
 	if _sfx_manager != null:
+		_sfx_manager.music.set_playing_match(true)
 		_sfx_manager.play_sfx("gong_start")
 
 	match_started.emit(current_mode)
@@ -174,6 +184,8 @@ func restart_match() -> void:
 
 func return_to_menu() -> void:
 	state = MatchState.MENU
+	if _sfx_manager != null:
+		_sfx_manager.music.set_playing_match(false)
 	get_tree().paused = false
 	if _camera != null:
 		_camera.clear_spotlight()
@@ -200,6 +212,8 @@ func toggle_pause() -> void:
 
 
 func set_ai_difficulty(level: int) -> void:
+	if current_mode == "drill":
+		return
 	ai_difficulty = clampi(level, 0, 3)
 	for f in fighters:
 		if is_instance_valid(f) and "is_ai" in f and bool(f.get("is_ai")):
@@ -277,6 +291,7 @@ func reset_all_fighters() -> void:
 		elif f.has_method("respawn_at"):
 			f.call("respawn_at", pos)
 	if _sfx_manager != null:
+		_sfx_manager.music.set_playing_match(true)
 		_sfx_manager.play_sfx("gong_start")
 
 
@@ -316,8 +331,10 @@ func _drive_inputs(delta: float) -> void:
 		var is_bot := bool(f.get("is_ai")) if ("is_ai" in f) else false
 		var intent: Variant = null
 
-		if is_bot and rules != null:
+		if is_bot and rules != null and current_mode != "drill":
 			intent = rules.bot_intent(f, delta)
+			if intent == null and current_mode == "ricochet":
+				intent = f.bot_controller.compute_intent(f, delta)
 		if not is_bot and _input_manager != null:
 			if _input_manager.has_method("get_intent"):
 				intent = _input_manager.call("get_intent", i)
@@ -330,7 +347,7 @@ func _drive_inputs(delta: float) -> void:
 				if intent.has_method("reset_edge_flags"):
 					intent.call("reset_edge_flags")
 				return
-			if rules != null and not is_bot:
+			if rules != null and current_mode != "drill":
 				rules.charge_spare(f, intent)
 			if f.has_method("apply_intent"):
 				f.call("apply_intent", intent, delta)
@@ -419,6 +436,8 @@ func _spawn_fighter(slot_id: int, is_bot: bool, bot_level: int) -> Node:
 	_entities_root.add_child(fighter)
 
 	var color := PLAYER_COLORS[slot_id % PLAYER_COLORS.size()]
+	if club != null:
+		fighter.club_parts = club.look(slot_id)
 	if pairs:
 		fighter.team_id = slot_id % 2
 		color = TEAM_COLORS[slot_id % 2]
@@ -580,6 +599,8 @@ func _emit_hud_snapshot() -> void:
 		var col: Color = Color(f.get("player_color")) if ("player_color" in f) else PLAYER_COLORS[pid % 4]
 		var head_pos := _get_fighter_head(f)
 
+		if current_mode == "drill" and i > 0:
+			continue
 		panels.append({
 			"player_id": pid,
 			"label": "P%d" % (pid + 1),
@@ -600,6 +621,7 @@ func _emit_hud_snapshot() -> void:
 	hud_snapshot_updated.emit({
 		"pairs": pairs,
 		"mode": current_mode,
+		"hint": rules.hint() if current_mode == "drill" and rules != null else "",
 		"time_remaining": time_remaining,
 		"panels": panels,
 		"active": state == MatchState.PLAYING or state == MatchState.PAUSED,
