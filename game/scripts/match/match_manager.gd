@@ -69,6 +69,7 @@ var ai_difficulty: int = 2 # 0=Dummy, 1=Easy, 2=Medium, 3=Hard
 var time_remaining: float = MATCH_DURATION_SEC
 
 var fighters: Array[Node] = []
+var voice_bank := preload("res://scripts/match/voice_bank.gd").new()
 var selecting_pad := -1
 var _damage_accum: Dictionary = {}
 var _respawn_timers: Dictionary = {}
@@ -101,12 +102,15 @@ static func pairing_for_teams(roster: Array) -> int:
 func _ready() -> void:
 	_rng.randomize()
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	voice_bank.name = "VoiceBank"
+	add_child(voice_bank)
 
 
 func configure(entities_root: Node3D, camera: EntityFrameCamera, sfx_manager: SFXManager, input_manager: Node = null) -> void:
 	_entities_root = entities_root
 	_camera = camera
 	_sfx_manager = sfx_manager
+	voice_bank.set_muted(sfx_manager == null)
 	_input_manager = input_manager
 	_ensure_optional_helpers()
 
@@ -189,6 +193,7 @@ func start_match(mode: String = "deathmatch", player_count: int = 2, rematch := 
 		_entities_root.add_child(rules)
 		rules.begin(self)
 
+	voice_bank.watch_objective(rules.objective if mode == "drill" else rules)
 	if _camera != null:
 		if mode in ["kiteball", "ricochet"]:
 			_camera.set_targets(fighters + rules.framing)
@@ -304,6 +309,7 @@ func _handle_sandbox_key(keycode: Key) -> void:
 
 
 func reset_all_fighters() -> void:
+	voice_bank.stop_all()
 	_respawn_timers.clear()
 	_damage_accum.clear()
 	for i in range(fighters.size()):
@@ -327,6 +333,7 @@ func _physics_process(delta: float) -> void:
 	_drive_inputs(delta)
 	if state != MatchState.PLAYING:
 		return
+	voice_bank.track_actions(fighters)
 	_step_respawns(delta)
 	if rules != null:
 		rules.tick(delta)
@@ -430,7 +437,7 @@ func spawn_prop(kind: String, pos: Vector3, vel: Vector3 = Vector3.ZERO) -> Node
 	if prop is RigidBody3D and vel != Vector3.ZERO:
 		(prop as RigidBody3D).linear_velocity = Vector3(vel.x, vel.y, 0.0)
 	if prop.has_signal("sfx_event"):
-		prop.connect("sfx_event", _on_sfx_event)
+		prop.connect("sfx_event", _on_sfx_event.bind(prop))
 	if prop.has_signal("spawn_requested"):
 		prop.connect("spawn_requested", _on_spawn_requested)
 	_spawned_props.append(prop)
@@ -482,7 +489,7 @@ func _spawn_fighter(slot_id: int, is_bot: bool, bot_level: int) -> Node:
 	if fighter.has_signal("juggle_hit"):
 		fighter.connect("juggle_hit", _on_juggle_hit)
 	if fighter.has_signal("sfx_event"):
-		fighter.connect("sfx_event", _on_sfx_event)
+		fighter.connect("sfx_event", _on_sfx_event.bind(fighter))
 	if fighter.has_signal("spawn_requested"):
 		fighter.connect("spawn_requested", _on_spawn_requested)
 
@@ -521,6 +528,9 @@ func _on_fighter_ko(victim: Node, attacker: Node, _cause: String) -> void:
 	if _respawn_timers.has(vid):
 		return
 	_respawn_timers[vid] = RESPAWN_DELAY_SEC
+	voice_bank.play_voice(&"ko_groan", vid)
+	if _cause.begins_with("ricochet"):
+		voice_bank.play_voice(&"fish_slap", vid)
 
 	if attacker != victim and attacker in fighters and not victim.is_ally(attacker):
 		if rules == null:
@@ -542,7 +552,9 @@ func _on_juggle_hit(attacker: Node, victim: Node, combo_count: int) -> void:
 	combo_popup.emit(_get_fighter_focus(victim) + Vector3(0.0, 0.9, 0.0), combo_count, color)
 
 
-func _on_sfx_event(event_name: String, world_pos: Vector3) -> void:
+func _on_sfx_event(event_name: String, world_pos: Vector3, source: Node = null) -> void:
+	if state == MatchState.PLAYING:
+		voice_bank.on_event(event_name, world_pos, source)
 	if _sfx_manager != null:
 		_sfx_manager.play_sfx(event_name, world_pos)
 	if _camera != null and (event_name == "slam_boom" or event_name == "lightning_boom"):
@@ -562,6 +574,7 @@ func _finish_match() -> void:
 	var winner_node: Node = null
 	if rankings.size() == 1 or (rankings.size() > 1 and rankings[1].rank != 1):
 		winner_id = int(rankings[0]["player_id"])
+		voice_bank.celebrate(fighters, winner_id, pairs)
 		for f in fighters:
 			if not pairs and is_instance_valid(f) and "player_id" in f and int(f.get("player_id")) == winner_id:
 				winner_node = f
@@ -697,6 +710,7 @@ func _get_fighter_head(f: Node) -> Vector3:
 
 
 func _clear_entities() -> void:
+	voice_bank.stop_all()
 	rules = null
 	if _sfx_manager != null:
 		_sfx_manager.stop_all()
