@@ -192,6 +192,10 @@ func _draw_overhead_markers(panels: Array) -> void:
 	if _camera == null:
 		return
 	var occupied: Array[Vector2] = []
+	var faces: Array[Vector2] = []
+	var radii: Array[float] = []
+	var tips: Array[Vector2] = []
+	var players: Array[Dictionary] = []
 	for p in panels:
 		if not bool(p.get("is_alive", true)):
 			continue
@@ -202,9 +206,17 @@ func _draw_overhead_markers(panels: Array) -> void:
 			head_pos = fighter.get_head_position()
 		if _camera.is_position_behind(head_pos):
 			continue
-		var tip := _camera.unproject_position(head_pos).round() + Vector2.UP * 8
+		var face := head_pos - Vector3.UP * 0.37
+		var projected := _camera.unproject_position(face)
+		faces.append(projected)
+		radii.append(projected.distance_to(_camera.unproject_position(face + Vector3.RIGHT * 0.20)))
+		tips.append(_camera.unproject_position(head_pos).round() + Vector2.UP * 8)
+		players.append(p)
+	for i in players.size():
+		var p := players[i]
+		var tip := tips[i]
 		var col: Color = p.get("color", Color.WHITE)
-		var center := _marker_center(tip, occupied)
+		var center := _marker_center(tip, occupied, faces, radii)
 		occupied.append(center)
 		var direction := (tip - center).normalized()
 		var tangent := direction.orthogonal() * 12
@@ -216,7 +228,8 @@ func _draw_overhead_markers(panels: Array) -> void:
 		draw_string(_font, center + Vector2(-16, 8), number, HORIZONTAL_ALIGNMENT_CENTER, 32, 23, INK)
 
 
-func _marker_center(tip: Vector2, occupied: Array[Vector2]) -> Vector2:
+func _marker_center(tip: Vector2, occupied: Array[Vector2],
+		faces: Array[Vector2] = [], radii: Array[float] = []) -> Vector2:
 	# Place in player order so two coincident heads never exchange identities.
 	# Check either side of each occupied tag, keeping the pointer inside overscan.
 	var inset := size * 0.05
@@ -228,6 +241,15 @@ func _marker_center(tip: Vector2, occupied: Array[Vector2]) -> Vector2:
 	for other in occupied:
 		candidates.append(other.x - 46)
 		candidates.append(other.x + 46)
+	# Include both ends of the horizontal interval blocked by each face.
+	# The arrow may point sideways, so reserve its entire 26 px radius.
+	for i in faces.size():
+		var radius := radii[i] + 27.0
+		var dy := absf(faces[i].y - desired.y)
+		if dy < radius:
+			var dx := sqrt(radius * radius - dy * dy)
+			candidates.append(faces[i].x - dx)
+			candidates.append(faces[i].x + dx)
 	for x: float in candidates:
 		if x < inset.x + 28 or x > size.x - inset.x - 28:
 			continue
@@ -235,6 +257,10 @@ func _marker_center(tip: Vector2, occupied: Array[Vector2]) -> Vector2:
 		var free := true
 		for other in occupied:
 			if candidate.distance_squared_to(other) < 45 * 45:
+				free = false
+				break
+		for i in faces.size():
+			if candidate.distance_to(faces[i]) < radii[i] + 26.0:
 				free = false
 				break
 		if free and absf(x - desired.x) < distance:
