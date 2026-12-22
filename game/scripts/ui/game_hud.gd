@@ -141,7 +141,8 @@ func _draw_player_panels(view_size: Vector2, panels: Array) -> void:
 		draw_string(_font, Vector2(px + 16, top_y + 30), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, p_color.lightened(0.25))
 		draw_string(_font, Vector2(px + 14, top_y + 31), str(score_val), HORIZONTAL_ALIGNMENT_RIGHT, panel_w - 30, 28, PAPER)
 		if is_leader:
-			_draw_crown(Vector2(px + panel_w - 68, top_y + 21))
+			var score_width := _font.get_string_size(str(score_val), HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+			_draw_crown(Vector2(px + panel_w - 40 - score_width, top_y + 21))
 
 		# White-bordered HP bar with lagging dark damage bar and yellow->orange->red fill.
 		var bar_rect := Rect2(px + 14.0, top_y + 40.0, panel_w - 28.0, 18.0)
@@ -190,6 +191,7 @@ func _draw_crown(center: Vector2) -> void:
 func _draw_overhead_markers(panels: Array) -> void:
 	if _camera == null:
 		return
+	var occupied: Array[Vector2] = []
 	for p in panels:
 		if not bool(p.get("is_alive", true)):
 			continue
@@ -202,9 +204,8 @@ func _draw_overhead_markers(panels: Array) -> void:
 			continue
 		var tip := _camera.unproject_position(head_pos).round() + Vector2.UP * 8
 		var col: Color = p.get("color", Color.WHITE)
-		var inset := size * 0.05
-		var anchor := tip.clamp(inset + Vector2(23, 158), size - inset - Vector2(23, 74))
-		var center := anchor + Vector2.UP * 26
+		var center := _marker_center(tip, occupied)
+		occupied.append(center)
 		var direction := (tip - center).normalized()
 		var tangent := direction.orthogonal() * 12
 		var base := center + direction * 10
@@ -213,6 +214,33 @@ func _draw_overhead_markers(panels: Array) -> void:
 		draw_circle(center, 16, col.lightened(0.28), true, -1, true)
 		var number := str(int(p.get("player_id", 0)) + 1)
 		draw_string(_font, center + Vector2(-16, 8), number, HORIZONTAL_ALIGNMENT_CENTER, 32, 23, INK)
+
+
+func _marker_center(tip: Vector2, occupied: Array[Vector2]) -> Vector2:
+	# Place in player order so two coincident heads never exchange identities.
+	# Check either side of each occupied tag, keeping the pointer inside overscan.
+	var inset := size * 0.05
+	var top := 136 if _status_text.is_empty() else 194
+	var desired := (tip + Vector2.UP * 26).clamp(inset + Vector2(28, top), size - inset - Vector2(28, 100))
+	var best := desired
+	var distance := INF
+	var candidates := [desired.x]
+	for other in occupied:
+		candidates.append(other.x - 46)
+		candidates.append(other.x + 46)
+	for x: float in candidates:
+		if x < inset.x + 28 or x > size.x - inset.x - 28:
+			continue
+		var candidate := Vector2(x, desired.y)
+		var free := true
+		for other in occupied:
+			if candidate.distance_squared_to(other) < 45 * 45:
+				free = false
+				break
+		if free and absf(x - desired.x) < distance:
+			best = candidate
+			distance = absf(x - desired.x)
+	return best
 
 
 func _draw_timer(view_size: Vector2) -> void:
@@ -263,7 +291,7 @@ func _draw_sandbox_strip(view_size: Vector2) -> void:
 
 
 func _draw_status_banner(view_size: Vector2) -> void:
-	var bw := 380.0
+	var bw := _font.get_string_size(_status_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 48
 	var bh := 46.0
 	var bx := (view_size.x - bw) * 0.5
 	var by := view_size.y * 0.05 + 116.0

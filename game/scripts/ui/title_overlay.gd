@@ -132,9 +132,9 @@ func _build_ui() -> void:
 			buttons[i].focus_neighbor_bottom = buttons[i].get_path_to(next_btn)
 
 	var hint := Label.new()
-	hint.text = "Four-Way Brawl fills open slots with bots   •   F11 for fullscreen\nWith 2–3 pads, Enter adds keyboard P1. Cross/A uses pads only."
+	hint.text = "Four-Way Brawl fills empty spots with bots."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 22)
+	hint.add_theme_font_size_override("font_size", 26)
 	hint.add_theme_color_override("font_color", Color(0.22, 0.11, 0.04, 0.95))
 	hint.add_theme_color_override("font_outline_color", Color(1.0, 0.94, 0.72, 0.95))
 	hint.add_theme_constant_override("outline_size", 5)

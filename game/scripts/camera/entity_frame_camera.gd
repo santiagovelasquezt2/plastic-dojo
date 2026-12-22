@@ -86,14 +86,15 @@ func _process(delta: float) -> void:
 				(top - bottom) / (1.32 * tangent))
 		var ideal := maxf(maxf(high.x - focus.x, focus.x - low.x) * 1.88 + 5.4,
 				(high.y - low.y) * 1.9 + 7.6)
-		distance = clampf(lerpf(position.z, ideal, weight), maxf(min_z, required), max_z)
-		distance = minf(distance, max_z)
+		distance = clampf(maxf(required, lerpf(position.z, ideal, weight)), min_z, max_z)
 		focus = _current_focus.lerp(focus, weight)
 		var half_width := distance * horizontal - 1.0
 		focus.x = clampf(focus.x, high.x - half_width, low.x + half_width)
 		var lower := top - distance * tangent * 0.56
 		var upper := bottom + distance * tangent * 0.76
-		focus.y = clampf(focus.y, lower, upper) if lower <= upper else (lower + upper) * 0.5
+		# At maximum zoom a falling fighter can lose foot room. Keep the
+		# highest live head below the panels until the ring-out resolves.
+		focus.y = clampf(focus.y, lower, maxf(lower, upper))
 		if is_instance_valid(_spotlight_target):
 			focus = _current_focus.lerp(points[0] + Vector3.UP * 0.35, weight)
 			distance = lerpf(position.z, min_z * 0.85, weight)
