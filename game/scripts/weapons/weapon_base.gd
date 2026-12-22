@@ -45,6 +45,10 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_age += delta
+	# A released prop can still straddle a platform. Arming the mask inside
+	# the slab lets the solver eject the prop upward through the carrier.
+	if holder == null and not get_collision_mask_value(2) and _clear_of_platforms():
+		_set_platform_collision(true)
 	if regrab_lock_timer > 0.0:
 		regrab_lock_timer = maxf(0.0, regrab_lock_timer - delta)
 		if regrab_lock_timer <= 0.0:
@@ -96,6 +100,9 @@ func on_picked_up(fighter: Node, _hand_body: RigidBody3D) -> void:
 	is_thrown = false
 	regrab_lock_timer = 0.0
 	_regrab_locked_fighter = null
+	# Let the carrier's feet decide which platforms support the pair. A
+	# separate one-way collision can leave a weapon pinned above the hand.
+	_set_platform_collision(false)
 	_set_fighter_collision_exceptions(fighter, true)
 	_emit_sfx_with_fighter("grab", global_position, fighter)
 
@@ -212,6 +219,26 @@ func _resolve_fighter_owner(body: Node) -> Node:
 			return p
 		p = p.get_parent()
 	return null
+
+
+func _set_platform_collision(enabled: bool) -> void:
+	set_collision_mask_value(2, enabled)
+
+
+func _clear_of_platforms() -> bool:
+	return not _intersects_platform(self)
+
+
+func _intersects_platform(body: RigidBody3D) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = LAYER_ONEWAY
+	for collider in body.get_children():
+		if collider is CollisionShape3D and not collider.disabled and collider.shape != null:
+			query.shape = collider.shape
+			query.transform = collider.global_transform
+			if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+				return true
+	return false
 
 
 func _set_fighter_collision_exceptions(fighter: Node, enabled: bool) -> void:

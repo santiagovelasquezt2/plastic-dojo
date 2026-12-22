@@ -96,6 +96,7 @@ func _setup_second_handle_and_chain() -> void:
 	handle_b.axis_lock_angular_y = true
 	handle_b.collision_layer = LAYER_WEAPON_PROP
 	handle_b.collision_mask = LAYER_WORLD | LAYER_ONEWAY | LAYER_FIGHTER_BODY | LAYER_WEAPON_PROP
+	handle_b.set_collision_mask_value(2, get_collision_mask_value(2))
 
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
@@ -219,6 +220,16 @@ func _update_chain_visuals(tip_a: Vector3, tip_b: Vector3) -> void:
 func on_picked_up(fighter: Node, hand_body: RigidBody3D) -> void:
 	super.on_picked_up(fighter, hand_body)
 	_set_handle_b_fighter_exceptions(fighter, true)
+
+
+func _set_platform_collision(enabled: bool) -> void:
+	super._set_platform_collision(enabled)
+	if is_instance_valid(handle_b):
+		handle_b.set_collision_mask_value(2, enabled)
+
+
+func _clear_of_platforms() -> bool:
+	return super._clear_of_platforms() and (not is_instance_valid(handle_b) or not _intersects_platform(handle_b))
 
 
 func on_dropped(release_vel: Vector3) -> void:

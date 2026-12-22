@@ -9,6 +9,7 @@ var checks := 0
 var extension := 0.0
 var start_x := 0.0
 var cue_frames := 0
+var hit_sounds := 0
 
 
 func _initialize() -> void:
@@ -17,6 +18,10 @@ func _initialize() -> void:
 	b.setup(1, Color.BLUE, Vector3(0.875, 1.3, 0.0))
 	root.add_child(a)
 	root.add_child(b)
+	a.sfx_event.connect(func(event, _position):
+		if event == "punch" or event == "kick":
+			hit_sounds += 1
+	)
 
 
 func _check(ok: bool, label: String) -> void:
@@ -98,11 +103,17 @@ func _physics_process(dt: float) -> bool:
 		2310:
 			_check(b.health < 100.0 and cue_frames in range(12, 16) and not a._contact_cue.visible, "brief hit cue")
 			_check(a._contact_cue.mesh.rings == 4, "diamond on damage")
+			_check(hit_sounds == 1, "only actual hit plays punch sound")
 			cue_frames = 0
 			_reset_pair()
 		2610:
 			_check(b.health == 100.0 and cue_frames in range(12, 16) and not a._contact_cue.visible, "brief guard cue")
 			_check(a._contact_cue.mesh.rings == 24, "round cue on guard")
+			_check(hit_sounds == 1, "no damage sound on block")
+			b.receive_hit(100, Vector3.ZERO, null)
+			_check(not b.is_alive and b._torso.collision_layer == 0 and b._torso.get_collision_mask_value(1), "KO retains terrain contact only")
+			b.respawn_at(Vector3(4, 1.3, 0))
+			_check(b._torso.get_collision_mask_value(4) and b._lower_leg_l.get_collision_layer_value(3), "respawn restores core and limb contacts")
 			print("[FIGHTER] %d checks, %d failures" % [checks, failures])
 			quit(1 if failures else 0)
 			return true

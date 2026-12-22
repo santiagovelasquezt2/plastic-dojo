@@ -33,6 +33,7 @@ const DROP_THROUGH_DURATION: float = 0.32
 const COMBO_WINDOW: float = 0.55
 const KILL_PLANE_Y: float = -7.0
 const KILL_PLANE_X: float = -18.0
+const SWING_RADIUS := 0.69 # shoulder offset + upper arm + forearm to palm
 const ESCAPE_RATE_CAP: float = 6.0 # max 6 inputs/s same-room fairness cap
 
 const PLASTIC_SHADER_PATH: String = "res://shaders/plastic_toy.gdshader"
@@ -122,6 +123,7 @@ var _drop_through_timer: float = 0.0
 var _air_kick_lift_count: int = 0
 var _somersault_accum: float = 0.0
 var _walk_phase: float = 0.0
+var _step_travel := 0.0
 
 # Combat combos & hit tracking
 var _combo_seq: Array[String] = []
@@ -154,6 +156,7 @@ var _held_weapon: WeaponBase = null
 var _held_weapon_offhand: WeaponBase = null
 var _grabbed_fighter: RagdollFighter = null
 var _grabbed_by: RagdollFighter = null
+var _grab_consumed := false
 var _grab_escape_meter: float = 0.0
 var _grab_escape_cooldown: float = 0.0
 var _grab_immunity_timer: float = 0.0
@@ -163,8 +166,11 @@ var _swing_anchor: Vector3 = Vector3.ZERO
 var _swing_angle: float = -PI * 0.5
 var _swing_ang_vel: float = 0.0
 var _swing_chi_accum: float = 0.0
+var _swing_time := 0.0
+var _swing_left := false
 var _swing_release_cooldown: float = 0.0
 var _swing_kick_cooldown: float = 0.0
+var _swing_kick_active := false
 
 
 func _ready() -> void:
@@ -227,6 +233,23 @@ func reset_for_match(pos: Vector3) -> void:
 	respawn_at(pos)
 
 
+# A replacement player or bot should never inherit a charged move or a grip.
+func release_controls() -> void:
+	_last_intent.clear()
+	_grab_consumed = false
+	_jump_buffer_timer = 0.0
+	_attack_timer = 0.0
+	_combo_seq.clear()
+	_combo_window_timer = 0.0
+	_release_all_grabs_and_weapons(true)
+	if chi_system != null:
+		chi_system.cancel_all(true)
+	if state == FighterState.SWINGING:
+		_exit_ledge_swing(_torso.linear_velocity)
+	elif is_alive and state != FighterState.STUNNED:
+		state = FighterState.IDLE
+
+
 func respawn_at(pos: Vector3) -> void:
 	var target := Vector3(pos.x, pos.y, 0.0)
 	_spawn_origin = target
@@ -252,6 +275,13 @@ func respawn_at(pos: Vector3) -> void:
 	airborne_juggle_count = 0
 	_grab_escape_meter = 0.0
 	_grab_immunity_timer = 0.0
+	_grab_floor_slam_cooldown = 0.0
+	_swing_release_cooldown = 0.0
+	_swing_kick_cooldown = 0.0
+	_last_intent.clear()
+	_grab_consumed = false
+	_step_travel = 0.0
+	_walk_phase = 0.0
 	_drop_through_timer = 0.0
 	_grounded = false
 	_on_platform = false
@@ -263,6 +293,8 @@ func respawn_at(pos: Vector3) -> void:
 	facing = 1.0 if target.x <= 0.0 else -1.0
 
 	if _rig_built:
+		for body in _body_list:
+			_set_body_contacts(body, true)
 		_place_all_bodies_at_rest_pose(target)
 
 	health_changed.emit(self, health, MAX_HEALTH)
@@ -370,6 +402,8 @@ func _step_simulation(intent: InputIntent, dt: float) -> void:
 
 	_enforce_planar_z_zero()
 	_update_timers(dt)
+	if not intent.grab_held and not intent.grab_pressed:
+		_grab_consumed = false
 
 	if not is_alive or state == FighterState.KO:
 		_ko_timer += dt
@@ -390,6 +424,7 @@ func _step_simulation(intent: InputIntent, dt: float) -> void:
 
 	# Update Grabbed victim state if held by another fighter
 	if is_grabbed():
+		_jump_buffer_timer = 0.0
 		_tick_while_grabbed(intent, dt)
 		_drive_all_joints_to_pose(dt, 0.20)
 		_update_visual_feedback(dt)
@@ -428,6 +463,7 @@ func _step_simulation(intent: InputIntent, dt: float) -> void:
 	# Handle Ledge / Overhead Beam Swing state
 	if state == FighterState.SWINGING:
 		_tick_ledge_swing(intent, dt)
+		_tick_held_objects(intent, dt)
 		_drive_all_joints_to_pose(dt, 0.78)
 		_update_visual_feedback(dt)
 		return
@@ -439,7 +475,11 @@ func _step_simulation(intent: InputIntent, dt: float) -> void:
 		state = FighterState.IDLE
 
 	# Handle Grab / Pickup / Drop / Catch ChiBall / Catch Ledge
-	_handle_grab_and_ledge_inputs(intent, dt)
+	_handle_grab_and_ledge_inputs(intent)
+	if state == FighterState.SWINGING:
+		_drive_all_joints_to_pose(dt, 0.78)
+		_update_visual_feedback(dt)
+		return
 
 	# Handle Blocking (Circle / B / L held)
 	if state != FighterState.ATTACKING and state != FighterState.FREE_POSE:
@@ -510,7 +550,7 @@ func _update_ground_and_oneway_pass(intent: InputIntent, dt: float) -> void:
 			_jump_buffer_timer = JUMP_BUFFER_TIME
 
 	# Disable OneWayPlatform (bit 2) collision while ascending, dropping through, or grabbing a swing beam.
-	var pass_oneway: bool = (_drop_through_timer > 0.0) \
+	var pass_oneway: bool = (_drop_through_timer > 0.0) or is_grabbed() \
 		or (_pelvis.linear_velocity.y > 0.75 and not _grounded) \
 		or (state == FighterState.SWINGING) \
 		or (not _grounded and intent.grab_held)
@@ -544,6 +584,8 @@ func _update_ground_and_oneway_pass(intent: InputIntent, dt: float) -> void:
 		var hit_pos: Vector3 = hit["position"] as Vector3
 		var dist: float = origin.y - hit_pos.y
 		if dist <= 1.12 and _pelvis.linear_velocity.y <= 3.5:
+			if not _grounded and _pelvis.linear_velocity.y < -2.5 and not is_grabbed() and state != FighterState.SWINGING:
+				sfx_event.emit("foot_tap", hit_pos)
 			_grounded = true
 			_ground_y = hit_pos.y
 			_coyote_timer = COYOTE_TIME
@@ -555,6 +597,7 @@ func _update_ground_and_oneway_pass(intent: InputIntent, dt: float) -> void:
 			return
 
 	_grounded = false
+	_step_travel = 0.0
 	_grounded_reset_timer = 0.0
 
 
@@ -579,6 +622,11 @@ func _tick_locomotion_and_suspension(intent: InputIntent, dt: float) -> void:
 	_pelvis.apply_central_force(Vector3(force_x * 0.65, 0.0, 0.0))
 	_torso.apply_central_force(Vector3(force_x * 0.35, 0.0, 0.0))
 
+	if _grounded and absf(move_x) > 0.15 and absf(_pelvis.linear_velocity.x) > 0.7:
+		_step_travel += absf(_pelvis.linear_velocity.x) * dt
+		if _step_travel >= 1.45:
+			_step_travel -= 1.45
+			sfx_event.emit("foot_tap", Vector3(_pelvis.global_position.x, _ground_y, 0.0))
 	if _grounded and absf(move_x) > 0.15 and state != FighterState.BLOCKING:
 		_walk_phase += dt * absf(move_x) * 11.0
 	else:
@@ -635,11 +683,15 @@ func _tick_firefly_physics(_dt: float) -> void:
 	var dir: Vector2 = chi_system.firefly_dir
 	var vel := Vector3(dir.x * ChiSystem.FIREFLY_SPEED, dir.y * ChiSystem.FIREFLY_SPEED, 0.0)
 	facing = 1.0 if dir.x >= 0.0 else -1.0
-	for b in _body_list:
-		b.linear_velocity = b.linear_velocity.lerp(vel, 0.45)
-	var body_angle: float = atan2(dir.y, dir.x) - PI * 0.5
-	var err: float = wrapf(body_angle - _torso.rotation.z, -PI, PI)
-	_torso.apply_torque(Vector3(0.0, 0.0, clampf(err * 55.0 - _torso.angular_velocity.z * 6.0, -70.0, 70.0)))
+	# Rotate around the chest while accelerating. Giving every part only
+	# the same forward velocity damps the very rotation the pose needs.
+	var body_angle := atan2(dir.y, dir.x) - PI * 0.5
+	var err := angle_difference(_torso.rotation.z, body_angle)
+	var spin := Vector3.BACK * clampf(err * 12.0, -10.0, 10.0)
+	for body in _body_list:
+		var turn := spin.cross(body.global_position - _torso.global_position)
+		body.linear_velocity = body.linear_velocity.lerp(vel + turn, 0.45)
+	_torso.apply_torque(Vector3.BACK * clampf(err * 55.0 - _torso.angular_velocity.z * 6.0, -70.0, 70.0))
 
 
 func _tick_meditation_physics(intent: InputIntent, _dt: float) -> void:
@@ -658,57 +710,87 @@ func _tick_meditation_physics(intent: InputIntent, _dt: float) -> void:
 	_pelvis.apply_torque(Vector3(0.0, 0.0, clampf(pelvis_err * 50.0 - _pelvis.angular_velocity.z * 8.0, -65.0, 65.0)))
 
 
-func _handle_grab_and_ledge_inputs(intent: InputIntent, _dt: float) -> void:
-	# 1. Hold Grab while airborne near a Layer-8 Swing Beam to latch on!
-	if intent.grab_held and not _grounded and _swing_release_cooldown <= 0.0 and _grabbed_fighter == null:
-		var anchor_pos: Vector3 = _find_nearby_grab_zone()
-		if anchor_pos != Vector3.INF:
-			_enter_ledge_swing(anchor_pos)
+# Blend directional alignment with distance. Without stick input retain the
+# familiar priority of beam, incoming ball, prop, then opponent.
+func _grab_score(point: Vector3, aim: Vector2, reach: float, priority: int) -> float:
+	var delta := point - _torso.global_position
+	var distance := delta.length()
+	if distance > reach:
+		return -INF
+	if aim == Vector2.ZERO:
+		return priority - distance / reach
+	var alignment := aim.dot(Vector2(delta.x, delta.y).normalized())
+	return alignment - 0.25 * distance / reach if alignment >= 0.25 else -INF
+
+
+func _handle_grab_and_ledge_inputs(intent: InputIntent) -> void:
+	if _grab_consumed or not (intent.grab_pressed or intent.grab_held):
+		return
+	if is_holding_fighter():
+		if intent.grab_pressed:
+			_release_grabbed_fighter(Vector3(facing * 2.5, 2.0, 0.0))
+			_grab_consumed = true
+		return
+
+	var aim := intent.move.normalized() if intent.move.length() > 0.25 else Vector2.ZERO
+	var beam := Vector3.INF
+	var best := -INF
+	var target: Node
+	if not _grounded and _swing_release_cooldown <= 0.0 and _held_weapon_offhand == null:
+		beam = _find_nearby_grab_zone()
+		if beam != Vector3.INF:
+			best = _grab_score(beam, aim, 1.55, 4)
+
+	var offhand := state == FighterState.FREE_POSE and get_held_weapon() != null and _held_weapon_offhand == null
+	if intent.grab_pressed and get_held_weapon() != null and not offhand:
+		if best == -INF:
+			_drop_held_weapons()
+			_grab_consumed = true
 			return
+	elif intent.grab_pressed:
+		for ball: ChiBall in get_tree().get_nodes_in_group("chi_balls"):
+			if not ball.can_be_caught_by(self):
+				continue
+			var score_ball := _grab_score(ball.global_position, aim, 1.65, 3)
+			if score_ball > best:
+				target = ball
+				best = score_ball
+		for weapon: WeaponBase in get_tree().get_nodes_in_group("weapons"):
+			if not weapon.can_be_grabbed_by(self):
+				continue
+			var score_prop := _grab_score(weapon.global_position, aim, 1.45, 2)
+			if score_prop > best:
+				target = weapon
+				best = score_prop
+		if not offhand:
+			for other: RagdollFighter in get_tree().get_nodes_in_group("fighters"):
+				if other == self or not other.is_alive or other.is_grabbed() or other._grab_immunity_timer > 0.0:
+					continue
+				var score_other := _grab_score(other.get_focus_position(), aim, 1.15, 1)
+				if score_other > best:
+					target = other
+					best = score_other
 
-	if not intent.grab_pressed:
+	# A held button can catch a beam while rising, but cannot switch after
+	# picking something up, releasing it, or jumping away from a beam.
+	if best == -INF:
 		return
-
-	# 2. If currently holding a grabbed fighter -> release them
-	if _grabbed_fighter != null:
-		_release_grabbed_fighter(Vector3(facing * 2.5, 2.0, 0.0))
-		return
-
-	# 3. If holding a weapon (and not Free-Posing to pick up a second offhand weapon) -> drop it
-	var wants_offhand: bool = (state == FighterState.FREE_POSE and _held_weapon != null and _held_weapon_offhand == null)
-	if _held_weapon != null and not wants_offhand:
-		_drop_held_weapons()
-		return
-
-	# 4. Priority grab search: (a) incoming ChiBall, (b) PickupItem, (c) WeaponBase, (d) enemy Fighter
-	var hand_pos: Vector3 = _get_right_hand_tip()
-	var search_center: Vector3 = _torso.global_position.lerp(hand_pos, 0.5)
-
-	# 4a. Catch / Steal incoming Chi Ball mid-flight!
-	var ball: ChiBall = _find_nearest_catchable_chi_ball(search_center, 1.65)
-	if ball != null and chi_system != null:
-		chi_system.accept_caught_ball(ball)
-		return
-
-	# 4b & 4c. Pick up nearest Pickup or Weapon
-	var weapon: WeaponBase = _find_nearest_weapon(search_center, 1.45)
-	if weapon != null:
-		if weapon is PickupItem:
-			if (weapon as PickupItem).try_consume_by(self):
-				return
-		if wants_offhand:
-			_held_weapon_offhand = weapon
-			weapon.on_picked_up(self, _lower_arm_l)
+	_grab_consumed = true
+	if target == null:
+		_enter_ledge_swing(beam)
+	elif target is ChiBall:
+		chi_system.accept_caught_ball(target)
+	elif target is WeaponBase:
+		if target is PickupItem and target.try_consume_by(self):
+			return
+		if offhand:
+			_held_weapon_offhand = target
+			target.on_picked_up(self, _lower_arm_l)
 		else:
-			_held_weapon = weapon
-			weapon.on_picked_up(self, _lower_arm_r)
-		return
-
-	# 4d. Grab nearest enemy RagdollFighter
-	if not wants_offhand:
-		var target_fighter: RagdollFighter = _find_nearest_grabbable_fighter(hand_pos, 0.86)
-		if target_fighter != null:
-			_grab_fighter(target_fighter)
+			_held_weapon = target
+			target.on_picked_up(self, _lower_arm_r)
+	elif target is RagdollFighter:
+		_grab_fighter(target)
 
 
 func _handle_combat_inputs(intent: InputIntent, dt: float) -> void:
@@ -845,9 +927,13 @@ func _start_combo_attack(step: String, stick_aim: Vector2) -> void:
 
 
 func _execute_melee_hit_check() -> bool:
-	var strike_origin := _lower_leg_r.to_global(Vector3(0, -0.16, 0)) if _attack_is_kick else _get_right_hand_tip()
+	return _strike_contact(_attack_is_kick, _attack_kb, _attack_damage, _attack_knockdown, _attack_name)
+
+
+func _strike_contact(kick: bool, kb: Vector2, damage: float, knockdown: bool, tag: String) -> bool:
+	var strike_origin := _lower_leg_r.to_global(Vector3(0, -0.16, 0)) if kick else _get_right_hand_tip()
 	var sphere := SphereShape3D.new()
-	sphere.radius = 0.20 if _attack_is_kick else 0.16
+	sphere.radius = 0.20 if kick else 0.16
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = sphere
 	query.transform.origin = strike_origin
@@ -855,6 +941,7 @@ func _execute_melee_hit_check() -> bool:
 	query.exclude = _get_self_rids()
 	var struck := {}
 	var hit_any := false
+	var impact := false
 	for contact in get_world_3d().direct_space_state.intersect_shape(query):
 		var rb := contact.collider as RigidBody3D
 		if rb == null or rb == _held_weapon or rb == _held_weapon_offhand:
@@ -863,22 +950,24 @@ func _execute_melee_hit_check() -> bool:
 		if victim != null and victim.is_alive and not struck.has(victim):
 			struck[victim] = true
 			var hp_before := victim.health
-			victim.receive_hit(_attack_damage, Vector3(_attack_kb.x, _attack_kb.y, 0), self, _attack_knockdown, _attack_name)
+			victim.receive_hit(damage, Vector3(kb.x, kb.y, 0), self, knockdown, tag)
 			if victim.health < hp_before:
+				impact = true
 				_show_contact(strike_origin, false)
 			elif victim.state == FighterState.BLOCKING and victim._invuln_timer <= 0.0:
 				_show_contact(strike_origin, true)
 			hit_any = true
 		elif rb.is_in_group("weapons") and not struck.has(rb):
 			struck[rb] = true
-			var imp := Vector3(_attack_kb.x * 0.7, maxf(_attack_kb.y * 0.6, 3.0), 0.0)
+			var imp := Vector3(kb.x * 0.7, maxf(kb.y * 0.6, 3.0), 0.0)
 			rb.apply_central_impulse(imp)
+			impact = true
 			if rb.has_method("receive_weapon_hit"):
-				rb.call("receive_weapon_hit", _attack_damage, imp, self)
+				rb.call("receive_weapon_hit", damage, imp, self)
 			hit_any = true
 
-	if hit_any:
-		sfx_event.emit("kick" if _attack_is_kick else "punch", strike_origin)
+	if impact:
+		sfx_event.emit("kick" if kick else "punch", strike_origin)
 	return hit_any
 
 
@@ -963,6 +1052,8 @@ func _trigger_ko(attacker: Node, cause: String) -> void:
 	state = FighterState.KO
 	_ko_timer = 0.0
 	_release_all_grabs_and_weapons(true)
+	for body in _body_list:
+		_set_body_contacts(body, false)
 	if chi_system != null:
 		chi_system.cancel_all(true)
 
@@ -1037,6 +1128,7 @@ func _grab_fighter(victim: RagdollFighter) -> void:
 	victim._release_grabbed_fighter(Vector3.ZERO)
 	_set_grip_collisions(victim, false)
 	victim.state = FighterState.IDLE
+	victim.chi_system.cancel_all(true)
 	victim._jump_buffer_timer = 0.0
 	victim._grab_escape_meter = 0.0
 	victim._grab_escape_cooldown = 0.0
@@ -1118,7 +1210,7 @@ func _find_nearby_grab_zone() -> Vector3:
 		return Vector3.INF
 	var query := PhysicsShapeQueryParameters3D.new()
 	var sphere := SphereShape3D.new()
-	sphere.radius = 1.20
+	sphere.radius = 0.98
 	query.shape = sphere
 	query.transform = Transform3D(Basis.IDENTITY, _head.global_position)
 	query.collision_mask = LAYER_GRAB_ZONE
@@ -1143,18 +1235,22 @@ func _find_nearby_grab_zone() -> Vector3:
 
 func _enter_ledge_swing(anchor: Vector3) -> void:
 	state = FighterState.SWINGING
+	_swing_time = 0.0
+	_swing_kick_active = false
+	_swing_left = get_held_weapon() != null
 	_swing_anchor = Vector3(anchor.x, anchor.y, 0.0)
 	var offset: Vector2 = Vector2(_torso.global_position.x - _swing_anchor.x, _torso.global_position.y - _swing_anchor.y)
 	_swing_angle = atan2(offset.y, offset.x) if offset.length_squared() > 0.01 else -PI * 0.5
 	var tangent := Vector2(-sin(_swing_angle), cos(_swing_angle))
 	var v_xy := Vector2(_torso.linear_velocity.x, _torso.linear_velocity.y)
-	_swing_ang_vel = clampf(v_xy.dot(tangent) / 0.90, -8.0, 8.0)
+	_swing_ang_vel = clampf(v_xy.dot(tangent) / SWING_RADIUS, -8.0, 8.0)
 	_swing_chi_accum = 0.0
 	sfx_event.emit("grab", _swing_anchor)
 
 
 func _tick_ledge_swing(intent: InputIntent, dt: float) -> void:
-	var radius: float = 0.92
+	var radius := SWING_RADIUS
+	_swing_time += dt
 	# Pendulum gravity + Left Stick swing pumping
 	var grav_acc: float = -(_gravity / radius) * cos(_swing_angle) * 0.72
 	var tangent := Vector2(-sin(_swing_angle), cos(_swing_angle))
@@ -1175,47 +1271,35 @@ func _tick_ledge_swing(intent: InputIntent, dt: float) -> void:
 		_swing_kick_cooldown = 0.35
 		var dir_sign: float = signf(_swing_ang_vel) if absf(_swing_ang_vel) > 0.5 else facing
 		_swing_ang_vel = clampf(_swing_ang_vel + dir_sign * 4.5, -10.5, 10.5)
-		_execute_swing_kick(tangent * dir_sign)
+		_swing_kick_active = true
+		sfx_event.emit("whoosh", _torso.global_position)
+	if _swing_kick_active and _swing_kick_cooldown >= 0.18:
+		var dir := tangent * signf(_swing_ang_vel)
+		var kb := Vector2(dir.x * 15.0, maxf(dir.y * 12.0, 6.5))
+		_swing_kick_active = not _strike_contact(true, kb, 14.0, true, "swing_kick")
 
-	# Position torso smoothly along the swing orbit
-	var target_pos := Vector3(
-		_swing_anchor.x + cos(_swing_angle) * radius,
-		_swing_anchor.y + sin(_swing_angle) * radius,
-		0.0
-	)
-	var tang_vel := Vector3(tangent.x * _swing_ang_vel * radius, tangent.y * _swing_ang_vel * radius, 0.0)
-	var pos_err: Vector3 = target_pos - _torso.global_position
-	_torso.linear_velocity = tang_vel + pos_err * 16.0
-	_pelvis.linear_velocity = tang_vel + (target_pos + Vector3(0.0, -0.30, 0.0) - _pelvis.global_position) * 14.0
-
-	var body_angle: float = _swing_angle + PI * 0.5
-	var err: float = wrapf(body_angle - _torso.rotation.z, -PI, PI)
-	_torso.apply_torque(Vector3(0.0, 0.0, clampf(err * 55.0 - _torso.angular_velocity.z * 6.0, -70.0, 70.0)))
+	# Drive a common angular motion about the gripping hand. The corrective
+	# translation is shared so the active joints can still bend under load.
+	var radial := Vector3(cos(_swing_angle), sin(_swing_angle), 0.0)
+	var target_pos := _swing_anchor + radial * radius
+	var hand := _get_left_hand_tip() if _swing_left else _get_right_hand_tip()
+	var catch_weight := smoothstep(0.06, 0.24, _swing_time)
+	var correction := (target_pos - _torso.global_position).lerp(_swing_anchor - hand, catch_weight)
+	var turn := _swing_ang_vel * dt
+	for body in _body_list:
+		var offset := body.global_position - _swing_anchor
+		var orbit := (offset.rotated(Vector3.BACK, turn) - offset) / dt
+		body.linear_velocity = body.linear_velocity.lerp(orbit + (correction * 40.0).limit_length(8.0), 0.5)
+	var body_angle := _swing_angle + PI * 0.5
+	for body in [_torso, _pelvis]:
+		body.angular_velocity.z = _swing_ang_vel + angle_difference(body.rotation.z, body_angle) * 18.0
 
 	# Jump (Space/Cross) or releasing Grab launches off the beam!
 	if intent.jump_pressed or not intent.grab_held:
 		var steer := Vector3(intent.move.x * 4.8, maxf(intent.move.y * 4.8, 3.8), 0.0)
-		var launch: Vector3 = tang_vel * 1.25 + steer + Vector3(0.0, 3.5, 0.0)
+		var tang_vel := Vector3(tangent.x, tangent.y, 0) * _swing_ang_vel * radius
+		var launch := tang_vel + steer + Vector3(0.0, 3.5, 0.0)
 		_exit_ledge_swing(launch)
-
-
-func _execute_swing_kick(kick_dir: Vector2) -> void:
-	sfx_event.emit("whoosh", _torso.global_position)
-	var tree: SceneTree = get_tree()
-	if tree == null:
-		return
-	var foot_pos: Vector3 = _lower_leg_r.global_position
-	for node in tree.get_nodes_in_group("fighters"):
-		if node == self or not is_instance_valid(node) or not (node is RagdollFighter):
-			continue
-		var victim := node as RagdollFighter
-		if not victim.is_alive:
-			continue
-		var dist_xy: float = Vector2(victim.get_focus_position().x - foot_pos.x, victim.get_focus_position().y - foot_pos.y).length()
-		if dist_xy <= 1.45:
-			var dir: Vector2 = kick_dir.normalized() if kick_dir.length_squared() > 0.01 else Vector2(facing, 0.3).normalized()
-			victim.receive_hit(14.0, Vector3(dir.x * 15.0, maxf(dir.y * 12.0, 6.5), 0.0), self, true, "swing_kick")
-			sfx_event.emit("kick", foot_pos)
 
 
 func _exit_ledge_swing(launch_vel: Vector3) -> void:
@@ -1226,67 +1310,21 @@ func _exit_ledge_swing(launch_vel: Vector3) -> void:
 	sfx_event.emit("whoosh", _torso.global_position)
 
 
-# --- Nearest Target Finders ---
-
-func _find_nearest_catchable_chi_ball(center: Vector3, max_dist: float) -> ChiBall:
-	var tree: SceneTree = get_tree()
-	if tree == null:
-		return null
-	var best: ChiBall = null
-	var best_d: float = max_dist
-	for node in tree.get_nodes_in_group("chi_balls"):
-		if node is ChiBall and is_instance_valid(node):
-			var ball := node as ChiBall
-			if not ball.can_be_caught_by(self):
-				continue
-			var d: float = Vector2(ball.global_position.x - center.x, ball.global_position.y - center.y).length()
-			if d < best_d:
-				best_d = d
-				best = ball
-	return best
-
-
-func _find_nearest_weapon(center: Vector3, max_dist: float) -> WeaponBase:
-	var tree: SceneTree = get_tree()
-	if tree == null:
-		return null
-	var best: WeaponBase = null
-	var best_d: float = max_dist
-	for node in tree.get_nodes_in_group("weapons"):
-		if node is WeaponBase and is_instance_valid(node):
-			var w := node as WeaponBase
-			if w == _held_weapon or w == _held_weapon_offhand:
-				continue
-			if not w.can_be_grabbed_by(self):
-				continue
-			var d: float = Vector2(w.global_position.x - center.x, w.global_position.y - center.y).length()
-			if d < best_d:
-				best_d = d
-				best = w
-	return best
-
-
-func _find_nearest_grabbable_fighter(center: Vector3, max_dist: float) -> RagdollFighter:
-	var tree: SceneTree = get_tree()
-	if tree == null:
-		return null
-	var best: RagdollFighter = null
-	var best_d: float = max_dist
-	for node in tree.get_nodes_in_group("fighters"):
-		if node == self or not (node is RagdollFighter) or not is_instance_valid(node):
-			continue
-		var other := node as RagdollFighter
-		if not other.is_alive or other.is_grabbed() or other._grab_immunity_timer > 0.0:
-			continue
-		var p: Vector3 = other.get_focus_position()
-		var d: float = Vector2(p.x - center.x, p.y - center.y).length()
-		if d < best_d:
-			best_d = d
-			best = other
-	return best
-
-
 # --- 12-Body Active-Ragdoll Rig Builder & Procedural Pose Motor ---
+
+# Fallen toys still tumble on the stage. They no longer obstruct active
+# players or wedge a dropped weapon between two bodies until respawn.
+func _set_body_contacts(body: RigidBody3D, active: bool) -> void:
+	body.collision_layer = LAYER_FIGHTER_BODY if active else 0
+	body.collision_mask = LAYER_WORLD | (LAYER_ONEWAY if _on_platform else 0)
+	if active:
+		body.collision_mask |= LAYER_WEAPON_PROP | LAYER_PROJECTILE
+		# Only the cores push one another. All limbs remain physical against
+		# the stage, weapons and projectiles, and queryable for melee hits.
+		if body.name in [&"pelvis", &"torso", &"head"]:
+			body.collision_layer |= LAYER_FIGHTER_HITBOX
+			body.collision_mask |= LAYER_FIGHTER_HITBOX
+
 
 func _build_ragdoll_rig() -> void:
 	_rig_built = true
@@ -1329,8 +1367,7 @@ func _build_ragdoll_rig() -> void:
 		rb.axis_lock_linear_z = true
 		rb.axis_lock_angular_x = true
 		rb.axis_lock_angular_y = true
-		rb.collision_layer = LAYER_FIGHTER_BODY
-		rb.collision_mask = LAYER_WORLD | LAYER_ONEWAY | LAYER_FIGHTER_BODY | LAYER_WEAPON_PROP | LAYER_PROJECTILE
+		_set_body_contacts(rb, true)
 		rb.set_meta("fighter", self)
 		rb.set_meta("part_name", b_name)
 
@@ -1409,8 +1446,7 @@ func _build_ragdoll_rig() -> void:
 		joint.node_a = joint.get_path_to(body_a)
 		joint.node_b = joint.get_path_to(body_b)
 
-		# Lock X & Y linear translation only; leave Z linear and X/Y angular unlocked to avoid
-		# over-constraining the planar axis_lock_* on the RigidBody3Ds (Jolt stability rule!).
+		# Z translation is already constrained by the bodies' planar locks.
 		joint.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT, true)
 		joint.set_param_x(Generic6DOFJoint3D.PARAM_LINEAR_LOWER_LIMIT, 0.0)
 		joint.set_param_x(Generic6DOFJoint3D.PARAM_LINEAR_UPPER_LIMIT, 0.0)
@@ -1447,6 +1483,8 @@ func _drive_all_joints_to_pose(_dt: float, drive_scale: float) -> void:
 		var tau_max: float = (js["tau"] as float) * maxf(drive_scale, 0.08)
 		if state == FighterState.ATTACKING and _attack_is_kick and j_name == "hip_r":
 			k_val *= 2.0
+		if chi_system.is_in_firefly() and j_name in ["shoulder_r", "elbow_r", "hip_l", "knee_l"]:
+			k_val *= 3.8
 
 		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, k_val)
 		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, d_val)
@@ -1494,14 +1532,16 @@ func _compute_pose_targets() -> Dictionary:
 
 	# Firefly flying superhero streak pose
 	if chi_system != null and chi_system.is_in_firefly():
-		t["shoulder_l"] = PI * 0.92
-		t["elbow_l"] = 0.10
-		t["shoulder_r"] = PI * 0.92
-		t["elbow_r"] = -0.10
-		t["hip_l"] = -0.15
-		t["knee_l"] = -0.25
-		t["hip_r"] = 0.15
-		t["knee_r"] = -0.25
+		# Lead with one fist, fold the other elbow and let the bent
+		# trailing knee follow the change in direction through the springs.
+		t["shoulder_l"] = f * 1.25
+		t["elbow_l"] = f * 1.40
+		t["shoulder_r"] = f * 2.94
+		t["elbow_r"] = f * 0.32
+		t["hip_l"] = f * 0.78
+		t["knee_l"] = -f * 1.12
+		t["hip_r"] = -f * 0.28
+		t["knee_r"] = -f * 0.18
 		return t
 
 	# Free Pose: arms directly track Left Stick & Right Stick!
@@ -1518,14 +1558,16 @@ func _compute_pose_targets() -> Dictionary:
 
 	# Swinging on overhead beam
 	if state == FighterState.SWINGING:
-		t["shoulder_l"] = PI * 0.95
-		t["elbow_l"] = 0.10
-		t["shoulder_r"] = PI * 0.95
-		t["elbow_r"] = -0.10
+		var grip_side := "l" if _swing_left else "r"
+		t["shoulder_" + grip_side] = f * 2.94
+		t["elbow_" + grip_side] = f * 0.38
 		t["hip_l"] = 0.35 * f
 		t["knee_l"] = -0.55 * f
 		t["hip_r"] = -0.25 * f
 		t["knee_r"] = -0.45 * f
+		if _swing_kick_cooldown >= 0.18:
+			t["hip_r"] = signf(_swing_ang_vel) * 1.25
+			t["knee_r"] = 0.0
 		return t
 
 	# Directional Block guard pose
@@ -1974,7 +2016,7 @@ func _offset_segment(part: StringName, offset: Vector3) -> void:
 func _align_limbs() -> void:
 	# Bring the arms together when they reach forward during a dash.
 	var reach := 0.065 if chi_system.is_in_firefly() else 0.125
-	if state == FighterState.ATTACKING or _grabbed_fighter != null:
+	if state in [FighterState.ATTACKING, FighterState.SWINGING] or _grabbed_fighter != null:
 		reach = 0.0
 	var shoulder := _torso.global_basis * Vector3(-facing * reach, 0, 0.15)
 	_offset_segment(&"upper_arm_r", shoulder)
