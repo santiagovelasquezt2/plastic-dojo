@@ -3,7 +3,6 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 // Use PlayerColor surfaces for the team tint. Keep the printed face's base map.
 uniform vec4 albedo_color : source_color = vec4(1.0);
-uniform sampler2D albedo_texture : source_color, hint_default_white, filter_linear_mipmap_anisotropic;
 uniform float roughness : hint_range(0.08, 1.0) = 0.245;
 uniform float clearcoat : hint_range(0.0, 1.0) = 0.5;
 uniform float clearcoat_roughness : hint_range(0.0, 1.0) = 0.175;
@@ -15,7 +14,7 @@ uniform float hit_flash : hint_range(0.0, 1.0) = 0.0;
 void fragment() {
     // A mesh-wide override preserves the colored trim. White accepts team paint.
     float tint_mask = step(0.99, min(COLOR.r, min(COLOR.g, COLOR.b)));
-    vec3 plastic = mix(COLOR.rgb, albedo_color.rgb, tint_mask) * texture(albedo_texture, UV).rgb;
+    vec3 plastic = mix(COLOR.rgb, albedo_color.rgb, tint_mask);
     float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
     ALBEDO = mix(plastic, vec3(1.0, 0.91, 0.71), hit_flash);
     ROUGHNESS = roughness;
