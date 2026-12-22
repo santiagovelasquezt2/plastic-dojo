@@ -36,6 +36,9 @@ func _run() -> void:
 		for fighter in game.fighters:
 			var band := fighter.find_child("TeamBand", true, false) as MeshInstance3D
 			_check(band != null and band.is_visible_in_tree() and fighter.player_color == MatchManager.TEAM_COLORS[fighter.team_id], "visible team colors")
+			if band != null:
+				var stripe := band.material_override as StandardMaterial3D
+				_check(stripe != null and stripe not in fighter._plastic_materials and is_equal_approx(stripe.albedo_color.h, fighter.player_color.h), "team stripe keeps its hue independently of hit flash")
 		var key := InputEventKey.new()
 		key.keycode = KEY_D
 		key.pressed = true

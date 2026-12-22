@@ -1864,18 +1864,22 @@ func _apply_player_appearance() -> void:
 
 	# Attach player-specific hat on head
 	var head_holder: Node3D = _visual_nodes.get("head", null) as Node3D
-	if head_holder != null:
-		if team_id >= 0:
-			var band := MeshInstance3D.new()
-			band.name = "TeamBand"
-			var wrap := CylinderMesh.new()
-			wrap.top_radius = 0.248
-			wrap.bottom_radius = 0.257
-			wrap.height = 0.11
-			band.mesh = wrap
-			band.material_override = tunic_mat
-			band.position.y = 0.105
-			head_holder.add_child(band)
+	if head_holder != null and team_id >= 0:
+		var band := MeshInstance3D.new()
+		band.name = "TeamBand"
+		var wrap := CylinderMesh.new()
+		wrap.top_radius = 0.248
+		wrap.bottom_radius = 0.257
+		wrap.height = 0.11
+		band.mesh = wrap
+		# Keep the team stripe saturated even when the tunic flashes on impact.
+		var stripe := StandardMaterial3D.new()
+		stripe.albedo_color = player_color.darkened(0.28)
+		stripe.roughness = 0.42
+		stripe.metallic_specular = 0.18
+		band.material_override = stripe
+		band.position.y = 0.105
+		head_holder.add_child(band)
 	if head_holder != null and (club_parts.is_empty() or club_parts[0] < HAT_PATHS.size()):
 		var hat_path: String = HAT_PATHS[player_id if club_parts.is_empty() else club_parts[0]]
 		var hat_loaded: bool = false

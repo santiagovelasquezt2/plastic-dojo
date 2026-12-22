@@ -168,12 +168,17 @@ func _run() -> void:
 				_tap(JOY_BUTTON_DPAD_RIGHT, true)
 				_tap(accept, pad)
 				_check(_focused("P2   Red"), "pad changes P2")
+				_check(main.title_overlay.teams == [0, 0, 0, 1] and main.title_overlay.pairing == -1, "uneven roster replaces preset")
 				_click("P3   Red")
 				_check(main.title_overlay.teams == [0, 0, 1, 1], "mouse changes P3")
+				_check(main.title_overlay.pairing == 2, "seat edits restore P2 preset")
 				_tap(JOY_BUTTON_DPAD_UP, true)
 			for step in (3 if i == 1 else 2):
 				_tap(down, pad)
 		if i == 2:
+			# Exercise the unlocked headgear path without touching the saved profile.
+			main.profile.slots[0][0] = 6
+			main.profile.selected[2] = 0
 			_click("Capture the Fish")
 		else:
 			for step in i:
@@ -189,8 +194,12 @@ func _run() -> void:
 		_check(is_instance_valid(mgr.rules) == (i != 0) and main.game_hud.visible, "rules loaded " + mode)
 		if paired:
 			_check(mgr.fighters.map(func(f): return f.team_id) == [0, 0, 1, 1], "custom roster")
+			_check(mgr.pairing == 2 and mgr.fighters.map(func(f): return f.player_id) == [0, 1, 2, 3], "same pairing and seats at kickoff")
 			var panels: Array = main.game_hud._snapshot.panels
 			_check(panels.map(func(p): return p.team) == [0, 0, 1, 1] and panels[1].player_id == 1, "HUD groups by roster")
+		if i == 2:
+			var head: Node = mgr.fighters[2]._visual_nodes.head
+			_check(head.has_node("TeamBand") and head.has_node("ClubTrim"), "team stripe and unlocked hood coexist")
 		if pad:
 			_check(devices._slots[0].device_id == 2 and mgr.fighters.slice(1).all(func(f): return f.is_ai), "single pad and bots")
 		else:
