@@ -1,0 +1,22 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/container_prop.gd" id="1_container"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_crate"]
+size = Vector3(0.55, 0.55, 0.55)
+
+[node name="WeaponCrate" type="RigidBody3D"]
+collision_layer = 16
+collision_mask = 87
+mass = 2.2
+continuous_cd = true
+contact_monitor = true
+max_contacts_reported = 8
+axis_lock_linear_z = true
+axis_lock_angular_x = true
+axis_lock_angular_y = true
+script = ExtResource("1_container")
+container_kind = "weapon_crate"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_crate")

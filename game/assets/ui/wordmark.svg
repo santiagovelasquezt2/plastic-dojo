@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2336" height="452" viewBox="0 0 1168 226">
+  <defs>
+    <!-- Each centerline follows the shallow arch of the box lid. -->
+    <g id="plastic" transform="translate(20) skewX(-6)">
+      <path d="M56 161 L47 57 Q78 49 97 54 C130 63 128 110 91 116 L53 122"/>
+      <path transform="translate(10)" d="M151 68 L158 149 L199 145"/>
+      <path transform="translate(17)" d="M233 142 L246 62 L271 61 L296 137 M238 119 L289 116"/>
+      <path transform="translate(32)" d="M371 61 C349 49 319 58 321 77 C323 98 375 86 376 110 C377 131 344 141 321 128"/>
+      <path transform="translate(38)" d="M411 56 L469 54 M440 56 L442 132"/>
+      <path transform="translate(44)" d="M505 55 L506 131"/>
+      <path transform="translate(53)" d="M597 61 C561 42 538 68 538 94 C538 124 564 144 597 125"/>
+    </g>
+    <g id="dojo" transform="translate(20) skewX(-6)">
+      <path transform="translate(55)" d="M669 137 L673 42 C718 39 739 60 736 94 C734 123 715 141 669 137 Z"/>
+      <path transform="translate(73)" d="M799 65 C759 61 753 144 793 146 C834 150 840 68 799 65 Z"/>
+      <path transform="translate(89)" d="M870 71 L911 75 L904 130 C900 160 860 162 853 134"/>
+      <path transform="translate(109)" d="M975 80 C934 76 924 158 965 163 C1007 168 1017 86 975 80 Z"/>
+    </g>
+    <g id="title">
+      <use xlink:href="#plastic"/>
+      <use xlink:href="#dojo"/>
+    </g>
+  </defs>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <use xlink:href="#title" y="12" stroke="#341728" stroke-width="60"/>
+    <use xlink:href="#title" stroke="#341728" stroke-width="59"/>
+    <use xlink:href="#title" y="8" stroke="#8d2920" stroke-width="48"/>
+    <use xlink:href="#title" stroke="#331727" stroke-width="47"/>
+    <use xlink:href="#plastic" y="5" stroke="#f8a538" stroke-width="30"/>
+    <use xlink:href="#plastic" stroke="#fff4d3" stroke-width="30"/>
+    <use xlink:href="#dojo" y="5" stroke="#b5211b" stroke-width="30"/>
+    <use xlink:href="#dojo" stroke="#ff4726" stroke-width="30"/>
+  </g>
+</svg>
