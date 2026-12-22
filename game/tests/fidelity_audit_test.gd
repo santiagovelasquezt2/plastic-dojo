@@ -5,6 +5,9 @@ extends SceneTree
 
 const Club := preload("res://scripts/match/club_profile.gd")
 const Courses := preload("res://scripts/match/solo_drills.gd")
+# research/03-characters-arenas-items.md §2, with the coach shown on the tutorial button.
+const CHALLENGE_NAMES := ["Master Bao's Tutorial", "Survival", "Sharpshooter", "Capture the Fish",
+	"Acrobatics", "King of the Hill", "Way of the Firefly", "Cleaning Up", "Kung Fu Juggling"]
 const PROJECT_LABELS := ["Four-Way Brawl", "Brawl", "Beacon", "Kiteball", "Ricochet",
 	"Pairs", "Dojo Club", "Solo Drills", "Toy Locker", "Tidal Workshop", "Sunpetal Grove",
 	"Orbit Foundry", "Belt Basics", "Sky Circuit", "Catch & Cast", "Master Pip's Tutorial",
@@ -84,7 +87,7 @@ func _page(page: String, panel: Control) -> Array[String]:
 	return buttons
 
 
-func _roster(topic: String, names: Array, buttons: Array[String], target: int) -> void:
+func _roster(topic: String, names: Array, buttons: Array[String], target: int, expected := []) -> void:
 	var missing := []
 	var unique := {}
 	# A challenge button may have a row number before the name and a
@@ -98,8 +101,12 @@ func _roster(topic: String, names: Array, buttons: Array[String], target: int) -
 			missing.append(entry)
 		if not entry.strip_edges().is_empty():
 			unique[entry] = true
-	_report(topic, missing.is_empty() and unique.size() == names.size() and names.size() >= target,
-		{"names": names, "unique": unique.size(), "target": target, "missing_from_menu": missing})
+	var ok := missing.is_empty() and unique.size() == names.size() and names.size() >= target
+	var data := {"names": names, "unique": unique.size(), "target": target, "missing_from_menu": missing}
+	if not expected.is_empty():
+		data.unexpected = names.filter(func(entry): return entry not in expected)
+		ok = ok and data.unexpected.is_empty() and names.size() == expected.size()
+	_report(topic, ok, data)
 
 
 func _menus() -> void:
@@ -124,7 +131,7 @@ func _menus() -> void:
 	_roster("stages", Club.STAGES, await _page("stages", club), 8)
 	club.open("drills")
 	var names := Courses.DRILLS.map(func(drill): return drill.name)
-	_roster("challenges", names, await _page("challenges", club), 9)
+	_roster("challenges", names, await _page("challenges", club), 9, CHALLENGE_NAMES)
 	club.open("locker")
 	await _page("locker", club)
 	club.open("home")

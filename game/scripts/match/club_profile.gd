@@ -45,6 +45,9 @@ func _init(file := "user://dojo_club.cfg") -> void:
 		"Master Pip's Tutorial": "Master Bao's Tutorial",
 		"Sky Circuit": "Acrobatics",
 		"Jugglery": "Kung Fu Juggling",
+		"Catch & Cast": "Cleaning Up",
+		"Chi Flight": "Way of the Firefly",
+		"Last Stand": "Survival",
 	}
 	for old in renamed:
 		var key: String = renamed[old]

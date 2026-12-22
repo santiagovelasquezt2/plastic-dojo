@@ -233,6 +233,19 @@ func _test_progression() -> void:
 	profile = Club.new(save_path)
 	_check(profile.best.get("Master Bao's Tutorial") == 6 and profile.highest_rank() == 2, "keep legacy tutorial medal")
 	_check(profile.best.get("Kung Fu Juggling") == 3, "higher juggling score survives migration")
+	profile.best["Catch & Cast"] = 27
+	profile.best["Cleaning Up"] = 9
+	profile.best["Chi Flight"] = 5
+	profile.best["Way of the Firefly"] = 9
+	profile.best["Last Stand"] = 2
+	_check(profile.save() == OK, "save mixed challenge titles")
+	profile = Club.new(save_path)
+	_check(profile.best.get("Cleaning Up") == 27 and profile.highest_rank() == 4, "retain legacy Plastic medal")
+	_check(profile.best.get("Way of the Firefly") == 9, "retain higher current score")
+	_check(profile.best.get("Survival") == 2, "migrate legacy score without a current score")
+	for old in ["Catch & Cast", "Chi Flight", "Last Stand"]:
+		_check(not profile.best.has(old), "remove legacy key " + old)
+	_check(profile.save() == OK and Club.new(save_path).best == profile.best, "migrated scores survive reload")
 	for rank in range(1, 5):
 		var medal: String = Club.MEDALS[rank]
 		for course in courses:

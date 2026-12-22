@@ -9,10 +9,10 @@ const DRILLS := [
 	{"name": "Kung Fu Juggling", "hint": "Punch then kick to launch the frog. Only airborne hits count.", "bronze": 1, "silver": 3, "gold": 6, "plastic": 10},
 	{"name": "King of the Hill", "hint": "Hold the lit strip alone. Free pose for double points.", "bronze": 8, "silver": 24, "gold": 48, "plastic": 80},
 	{"name": "Capture the Fish", "hint": "Grab the catch and throw through either goal for two points.", "bronze": 2, "silver": 4, "gold": 8, "plastic": 12},
-	{"name": "Catch & Cast", "hint": "Catch a serve for 1 point. Hit P2 with it for 2 more.", "bronze": 3, "silver": 9, "gold": 18, "plastic": 27},
+	{"name": "Cleaning Up", "hint": "Catch a serve for 1 point. Hit P2 with it for 2 more.", "bronze": 3, "silver": 9, "gold": 18, "plastic": 27},
 	{"name": "Sharpshooter", "hint": "Pick up throwing stars and shoot the moving ring.", "bronze": 2, "silver": 5, "gold": 9, "plastic": 14},
-	{"name": "Chi Flight", "hint": "Dash through glowing rings with Firefly. Chi refills.", "bronze": 2, "silver": 5, "gold": 9, "plastic": 14},
-	{"name": "Last Stand", "hint": "KO tougher rivals each wave. One life!", "bronze": 1, "silver": 2, "gold": 3, "plastic": 4},
+	{"name": "Way of the Firefly", "hint": "Dash through glowing rings with Firefly. Chi refills.", "bronze": 2, "silver": 5, "gold": 9, "plastic": 14},
+	{"name": "Survival", "hint": "KO tougher rivals each wave. One life!", "bronze": 1, "silver": 2, "gold": 3, "plastic": 4},
 ]
 const BUTTONS := {
 	"keyboard": ["A or D", "Space", "L", "J", "U", "K", "I", "Q/E", "O"],

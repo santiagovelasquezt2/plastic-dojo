@@ -56,7 +56,9 @@ func _run() -> void:
 		match index:
 			DRILLS.BASICS: await _tutorial()
 			DRILLS.CIRCUIT: await _circuit()
-			DRILLS.CATCH: await _catch()
+			DRILLS.CATCH:
+				_check(spec.name == "Cleaning Up", "catch challenge title")
+				await _catch()
 			DRILLS.JUGGLE:
 				_check(spec.name == "Kung Fu Juggling" and rules.hint().contains("frog"), "juggling instructions")
 				var frog := q._torso.get_node_or_null("JugglingFrog") as Node3D
@@ -99,6 +101,7 @@ func _run() -> void:
 				rules.tick(0.01)
 				_check(p.score == 2, "moving target")
 			DRILLS.DASH:
+				_check(spec.name == "Way of the Firefly", "firefly challenge title")
 				p.respawn_at(rules.hoop.position)
 				rules.tick(0.01)
 				_check(p.score == 0, "walking cannot score")
@@ -106,6 +109,7 @@ func _run() -> void:
 				rules.tick(0.01)
 				_check(p.score == 1, "firefly through ring")
 			DRILLS.SURVIVAL:
+				_check(spec.name == "Survival", "survival challenge title")
 				q._trigger_ko(p, "melee")
 				await _advance(365)
 				_check(p.score == 1 and q.is_alive and q.ai_level == 2, "next wave")
