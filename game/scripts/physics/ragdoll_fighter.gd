@@ -1898,7 +1898,15 @@ func _apply_player_appearance() -> void:
 		band.material_override = stripe
 		band.position.y = 0.105
 		head_holder.add_child(band)
-	if head_holder != null and (club_parts.is_empty() or club_parts[0] < HAT_PATHS.size()):
+		# Keep the authored enamel out of the hit-flash materials. The band
+		# remains the team marker if the hat isn't available.
+		var team_path := "res://assets/models/props/team_hat_%s.glb" % ("red" if team_id == 0 else "blue")
+		var team_scene := load(team_path) as PackedScene if ResourceLoader.exists(team_path) else null
+		if team_scene:
+			var hat := team_scene.instantiate()
+			hat.name = "TeamHat"
+			head_holder.add_child(hat)
+	elif head_holder != null and (club_parts.is_empty() or club_parts[0] < HAT_PATHS.size()):
 		var hat_path: String = HAT_PATHS[player_id if club_parts.is_empty() else club_parts[0]]
 		var hat_loaded: bool = false
 		if ResourceLoader.exists(hat_path):
@@ -1907,9 +1915,6 @@ func _apply_player_appearance() -> void:
 				var h_inst: Node = (h_res as PackedScene).instantiate()
 				if h_inst is Node3D:
 					head_holder.add_child(h_inst)
-					if team_id >= 0:
-						for piece in h_inst.find_children("*", "MeshInstance3D", true, false):
-							piece.material_override = tunic_mat
 					hat_loaded = true
 		if not hat_loaded:
 			_build_fallback_hat(player_id, head_holder, tunic_mat, dark_mat)

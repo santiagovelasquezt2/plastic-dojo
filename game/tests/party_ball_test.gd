@@ -126,8 +126,16 @@ func _run() -> void:
 	_test_baskets()
 	root.add_child(preload("res://scenes/arena/lantern_cliff_courtyard.tscn").instantiate())
 	for fighter in [a, b]:
-		fighter.setup(int(fighter == b), Color.GREEN, Vector3.ZERO)
+		fighter.team_id = int(fighter == b)
+		fighter.setup(fighter.team_id, MatchManager.TEAM_COLORS[fighter.team_id], Vector3.ZERO)
 		root.add_child(fighter)
+		var team := "red" if fighter == a else "blue"
+		var head: Node3D = fighter._visual_nodes.head
+		var hat := head.get_node_or_null("TeamHat/team_hat_" + team) as MeshInstance3D
+		_check(hat != null and hat.is_visible_in_tree(), team + " hat on head socket")
+		if hat:
+			for i in hat.mesh.get_surface_count():
+				_check(hat.get_active_material(i) not in fighter._plastic_materials, team + " hat immune to flash")
 	await _test_fish(true)
 	await _test_fish(false)
 	await _reset()
