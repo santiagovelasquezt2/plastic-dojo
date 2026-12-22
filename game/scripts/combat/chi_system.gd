@@ -553,17 +553,16 @@ func _ensure_vfx_nodes() -> void:
 		_slam_glow = MeshInstance3D.new()
 		_slam_glow.name = "SlamChargeGlowVFX"
 		_slam_glow.top_level = true
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.42
-		sphere.height = 0.84
-		_slam_glow.mesh = sphere
+		# A tilted hoop tightens around the waist. Leave the face and fists clear.
+		var hoop := TorusMesh.new()
+		hoop.inner_radius = 0.385
+		hoop.outer_radius = 0.435
+		_slam_glow.mesh = hoop
+		_slam_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_slam_glow.rotation.x = 0.33
 		var s_mat := StandardMaterial3D.new()
-		s_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		s_mat.albedo_color = Color(0.72, 0.92, 1.0, 0.32)
-		s_mat.emission_enabled = true
-		s_mat.emission = Color(0.45, 0.85, 1.0)
-		s_mat.emission_energy_multiplier = 3.4
-		s_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		s_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		s_mat.albedo_color = Color(0.26, 0.91, 1.0)
 		_slam_glow.material_override = s_mat
 		_slam_glow.visible = false
 		_fighter.add_child(_slam_glow)
@@ -588,11 +587,15 @@ func _update_vfx(torso_pos: Vector3, dt: float) -> void:
 			_trail_path.clear()
 
 	if _slam_glow != null and is_instance_valid(_slam_glow):
+		var appeared := not _slam_glow.visible
 		_slam_glow.visible = (state == ChiState.CHARGING_SLAM)
 		if _slam_glow.visible:
 			_slam_glow.global_position = torso_pos
 			var ratio: float = clampf(slam_charge_time / SLAM_MAX_CHARGE, 0.0, 1.0)
-			_slam_glow.scale = Vector3.ONE * (0.85 + ratio * 1.15)
+			_slam_glow.scale = Vector3.ONE * (1.7 - 0.63 * ratio)
+			_slam_glow.rotation.z = 0.2 * sin(slam_charge_time * 14.0)
+			if appeared:
+				_slam_glow.reset_physics_interpolation()
 
 
 # Trace the actual turn of the dash. The streaks sit behind the figure.
@@ -637,7 +640,7 @@ func _spawn_slam_shockwave_vfx(pos: Vector3, radius: float) -> void:
 
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.22
+	torus.inner_radius = 0.325
 	torus.outer_radius = 0.36
 	ring.mesh = torus
 	ring.rotation = Vector3(PI * 0.5, 0.0, 0.0)
@@ -646,7 +649,8 @@ func _spawn_slam_shockwave_vfx(pos: Vector3, radius: float) -> void:
 	mat.albedo_color = Color(0.55, 0.90, 1.0, 0.88)
 	mat.emission_enabled = true
 	mat.emission = Color(0.42, 0.86, 1.0)
-	mat.emission_energy_multiplier = 4.8
+	mat.emission_energy_multiplier = 1.15
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.material_override = mat
 	fx.add_child(ring)
 
@@ -654,10 +658,12 @@ func _spawn_slam_shockwave_vfx(pos: Vector3, radius: float) -> void:
 	var sm := SphereMesh.new()
 	sm.radius = 0.30
 	sm.height = 0.60
+	wave_sphere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wave_sphere.mesh = sm
 	var s_mat := mat.duplicate() as StandardMaterial3D
-	s_mat.albedo_color.a = 0.38
-	s_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	s_mat.albedo_color.a = 0.10
+	s_mat.emission_energy_multiplier = 0.48
+	s_mat.cull_mode = BaseMaterial3D.CULL_BACK
 	wave_sphere.material_override = s_mat
 	fx.add_child(wave_sphere)
 

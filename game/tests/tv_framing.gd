@@ -170,6 +170,12 @@ func _measure_layout(hud: GameHUD) -> void:
 		var score_width := hud._font.get_string_size("99999", HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		if 16 + label_width > panel_width - 40 - score_width - 14:
 			_fail("crown obscures player label", 0, i)
+		for side in ["RED", "BLUE"]:
+			var tag := "%s  P%d (CPU)" % [side, i + 1]
+			var team_width := hud._font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+			var points := hud._font.get_string_size("999", HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+			if 16 + team_width > panel_width - 40 - points - 14:
+				_fail("team leader overlaps crown", 0, tag)
 	var time_width := hud._font.get_string_size("02:58", HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x
 	timer = Rect2(roundf((size.x - time_width) * 0.5) - 22, size.y * 0.95 - 70, time_width + 44, 60).grow_individual(2, 0, 2, 6)
 	var status_width := hud._font.get_string_size(STATUS, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 48

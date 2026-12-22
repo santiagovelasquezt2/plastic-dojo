@@ -287,21 +287,25 @@ func _spawn_explosion_vfx(pos: Vector3, radius: float) -> void:
 	sphere.mesh = sm
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.55, 0.90, 1.0, 0.78)
+	mat.albedo_color = Color(0.55, 0.90, 1.0, 0.13)
 	mat.emission_enabled = true
 	mat.emission = Color(0.42, 0.85, 1.0)
-	mat.emission_energy_multiplier = 4.5
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.emission_energy_multiplier = 0.55
+	sphere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sphere.material_override = mat
 	fx.add_child(sphere)
 
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = 0.16
+	tm.inner_radius = 0.25
 	tm.outer_radius = 0.28
 	ring.mesh = tm
 	ring.rotation = Vector3(PI * 0.5, 0.0, 0.0)
-	ring.material_override = mat.duplicate()
+	var rim := mat.duplicate() as StandardMaterial3D
+	rim.emission_energy_multiplier = 1.25
+	rim.albedo_color.a = 0.88
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.material_override = rim
 	fx.add_child(ring)
 
 	var target_scale: float = maxf(1.5, radius * 3.8)
@@ -309,7 +313,7 @@ func _spawn_explosion_vfx(pos: Vector3, radius: float) -> void:
 	tween.set_parallel(true)
 	tween.tween_property(sphere, "scale", Vector3.ONE * target_scale, 0.28).set_ease(Tween.EASE_OUT)
 	tween.tween_property(mat, "albedo_color:a", 0.0, 0.28)
-	tween.tween_property(ring, "scale", Vector3.ONE * (target_scale * 1.25), 0.30).set_ease(Tween.EASE_OUT)
+	tween.tween_property(ring, "scale", Vector3.ONE * (target_scale), 0.30).set_ease(Tween.EASE_OUT)
 	tween.tween_property(ring.material_override, "albedo_color:a", 0.0, 0.30)
 	tween.chain().tween_callback(fx.queue_free)
 
