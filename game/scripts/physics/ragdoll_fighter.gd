@@ -26,7 +26,7 @@ const TARGET_STAND_HEIGHT: float = 0.84
 const MOVE_SPEED: float = 6.2
 const BLOCK_MOVE_SPEED: float = 3.2
 const CARRY_MOVE_SPEED: float = 3.8
-const JUMP_VELOCITY: float = 11.4
+const JUMP_VELOCITY: float = 12.0
 const COYOTE_TIME: float = 0.10
 const JUMP_BUFFER_TIME: float = 0.10
 const DROP_THROUGH_DURATION: float = 0.32
@@ -101,6 +101,8 @@ var _belt_sash: RigidBody3D = null
 # Auxiliary VFX meshes
 var _block_shield: MeshInstance3D = null
 var _knockdown_sphere: MeshInstance3D = null
+var _contact_cue: MeshInstance3D
+var _contact_time := 0.0
 
 # Simulation & combat state
 var _gravity: float = 20.0
@@ -112,6 +114,7 @@ var _intent_applied_this_tick: bool = false
 var _last_intent: InputIntent = InputIntent.new()
 
 var _grounded: bool = false
+var _on_platform := false
 var _ground_y: float = 0.0
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
@@ -132,7 +135,6 @@ var _attack_aim: Vector2 = Vector2.RIGHT
 var _attack_damage: float = 8.0
 var _attack_kb: Vector2 = Vector2(7.0, 4.0)
 var _attack_knockdown: bool = false
-var _attack_range: float = 1.15
 var _attack_cooldown: float = 0.0
 
 var _block_dir: Vector2 = Vector2.RIGHT
@@ -240,6 +242,9 @@ func respawn_at(pos: Vector3) -> void:
 	_ko_timer = 0.0
 	_invuln_timer = 1.25
 	_hit_flash_timer = 0.0
+	_contact_time = 0.0
+	if _contact_cue != null:
+		_contact_cue.hide()
 	_attack_timer = 0.0
 	_attack_cooldown = 0.0
 	_combo_seq.clear()
@@ -248,6 +253,10 @@ func respawn_at(pos: Vector3) -> void:
 	_grab_escape_meter = 0.0
 	_grab_immunity_timer = 0.0
 	_drop_through_timer = 0.0
+	_grounded = false
+	_on_platform = false
+	_jump_buffer_timer = 0.0
+	_coyote_timer = 0.0
 	_air_kick_lift_count = 0
 	_somersault_accum = 0.0
 	_last_attacker = null
@@ -283,6 +292,10 @@ func is_grounded() -> bool:
 
 func is_grabbed() -> bool:
 	return _grabbed_by != null and is_instance_valid(_grabbed_by)
+
+
+func is_holding_fighter() -> bool:
+	return is_instance_valid(_grabbed_fighter)
 
 
 func is_stunned() -> bool:
@@ -486,11 +499,13 @@ func _update_timers(dt: float) -> void:
 
 func _update_ground_and_oneway_pass(intent: InputIntent, dt: float) -> void:
 	if intent.jump_pressed:
-		if intent.move.y < -0.55 and _grounded:
-			# S + Space: drop through one-way platform cleanly!
+		if intent.move.y < -0.55 and _on_platform:
 			_drop_through_timer = DROP_THROUGH_DURATION
+			_jump_buffer_timer = 0.0
+			_coyote_timer = 0.0
 			_grounded = false
-			_pelvis.linear_velocity.y = minf(_pelvis.linear_velocity.y, -2.5)
+			for body in _body_list:
+				body.linear_velocity.y = minf(body.linear_velocity.y, -2.5)
 		else:
 			_jump_buffer_timer = JUMP_BUFFER_TIME
 
@@ -499,8 +514,6 @@ func _update_ground_and_oneway_pass(intent: InputIntent, dt: float) -> void:
 		or (_pelvis.linear_velocity.y > 0.75 and not _grounded) \
 		or (state == FighterState.SWINGING) \
 		or (not _grounded and intent.grab_held)
-	for b in _body_list:
-		b.set_collision_mask_value(2, not pass_oneway)
 
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	if space == null:
@@ -515,6 +528,17 @@ func _update_ground_and_oneway_pass(intent: InputIntent, dt: float) -> void:
 	)
 	query.exclude = _get_self_rids()
 	var hit: Dictionary = space.intersect_ray(query)
+
+	# Only arm a one-way surface when landing from above. A timer alone can
+	# expire with the head still inside the platform and pin the entire rig.
+	var was_on_platform := _on_platform
+	_on_platform = false
+	if not hit.is_empty() and (hit.collider.collision_layer & LAYER_ONEWAY):
+		_on_platform = was_on_platform or origin.y - hit.position.y >= TARGET_STAND_HEIGHT - 0.06
+		if not _on_platform:
+			hit.clear()
+	for body in _body_list:
+		body.set_collision_mask_value(2, _on_platform)
 
 	if not hit.is_empty():
 		var hit_pos: Vector3 = hit["position"] as Vector3
@@ -564,8 +588,8 @@ func _tick_locomotion_and_suspension(intent: InputIntent, dt: float) -> void:
 	if _grounded and _drop_through_timer <= 0.0:
 		var current_h: float = _pelvis.global_position.y - _ground_y
 		var v_y: float = _pelvis.linear_velocity.y
-		var k_h: float = 340.0
-		var d_h: float = 42.0
+		var k_h: float = 1600.0
+		var d_h: float = 280.0
 		var susp_f: float = k_h * (TARGET_STAND_HEIGHT - current_h) - d_h * v_y + _total_mass * _gravity
 		susp_f = clampf(susp_f, -120.0, 560.0)
 		_torso.apply_central_force(Vector3(0.0, susp_f * 0.60, 0.0))
@@ -682,7 +706,7 @@ func _handle_grab_and_ledge_inputs(intent: InputIntent, _dt: float) -> void:
 
 	# 4d. Grab nearest enemy RagdollFighter
 	if not wants_offhand:
-		var target_fighter: RagdollFighter = _find_nearest_grabbable_fighter(search_center, 1.38)
+		var target_fighter: RagdollFighter = _find_nearest_grabbable_fighter(hand_pos, 0.86)
 		if target_fighter != null:
 			_grab_fighter(target_fighter)
 
@@ -691,9 +715,9 @@ func _handle_combat_inputs(intent: InputIntent, dt: float) -> void:
 	# Active attack state tick
 	if state == FighterState.ATTACKING:
 		_attack_timer -= dt
-		if not _attack_hit_applied and _attack_timer <= _attack_duration * 0.58:
-			_attack_hit_applied = true
-			_execute_melee_hit_check()
+		# Follow the extending limb through its active frames until contact.
+		if not _attack_hit_applied and _attack_timer <= _attack_duration * 0.65 and _attack_timer >= _attack_duration * 0.08:
+			_attack_hit_applied = _execute_melee_hit_check()
 		if _attack_timer <= 0.0:
 			state = FighterState.IDLE
 		return
@@ -748,7 +772,6 @@ func _start_combo_attack(step: String, stick_aim: Vector2) -> void:
 	_attack_aim = aim
 	_attack_hit_applied = false
 	_attack_is_kick = (step == "K")
-	_attack_range = 1.22 if _attack_is_kick else 1.12
 	_attack_knockdown = false
 	_attack_duration = 0.22
 	_attack_cooldown = 0.16
@@ -821,43 +844,42 @@ func _start_combo_attack(step: String, stick_aim: Vector2) -> void:
 	sfx_event.emit("whoosh", _torso.global_position)
 
 
-func _execute_melee_hit_check() -> void:
-	var strike_origin: Vector3 = _torso.global_position + Vector3(_attack_aim.x * 0.62, _attack_aim.y * 0.62, 0.0)
-	var tree: SceneTree = get_tree()
-	if tree == null:
-		return
-
-	var hit_any: bool = false
-	for node in tree.get_nodes_in_group("fighters"):
-		if node == self or not is_instance_valid(node) or not (node is RagdollFighter):
+func _execute_melee_hit_check() -> bool:
+	var strike_origin := _lower_leg_r.to_global(Vector3(0, -0.16, 0)) if _attack_is_kick else _get_right_hand_tip()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.20 if _attack_is_kick else 0.16
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = sphere
+	query.transform.origin = strike_origin
+	query.collision_mask = LAYER_FIGHTER_BODY | LAYER_WEAPON_PROP
+	query.exclude = _get_self_rids()
+	var struck := {}
+	var hit_any := false
+	for contact in get_world_3d().direct_space_state.intersect_shape(query):
+		var rb := contact.collider as RigidBody3D
+		if rb == null or rb == _held_weapon or rb == _held_weapon_offhand:
 			continue
-		var victim := node as RagdollFighter
-		if not victim.is_alive:
-			continue
-		var v_pos: Vector3 = victim.get_focus_position()
-		var dist_xy: float = Vector2(v_pos.x - strike_origin.x, v_pos.y - strike_origin.y).length()
-		if dist_xy <= _attack_range:
-			var kb := Vector3(_attack_kb.x, _attack_kb.y, 0.0)
-			victim.receive_hit(_attack_damage, kb, self, _attack_knockdown, _attack_name)
+		var victim := rb.get_meta("fighter") as RagdollFighter if rb.has_meta("fighter") else null
+		if victim != null and victim.is_alive and not struck.has(victim):
+			struck[victim] = true
+			var hp_before := victim.health
+			victim.receive_hit(_attack_damage, Vector3(_attack_kb.x, _attack_kb.y, 0), self, _attack_knockdown, _attack_name)
+			if victim.health < hp_before:
+				_show_contact(strike_origin, false)
+			elif victim.state == FighterState.BLOCKING and victim._invuln_timer <= 0.0:
+				_show_contact(strike_origin, true)
 			hit_any = true
-
-	# Also strike breakable crates & pots
-	for prop in tree.get_nodes_in_group("weapons"):
-		if prop == _held_weapon or prop == _held_weapon_offhand or not is_instance_valid(prop):
-			continue
-		if not (prop is RigidBody3D):
-			continue
-		var rb := prop as RigidBody3D
-		var dist_xy: float = Vector2(rb.global_position.x - strike_origin.x, rb.global_position.y - strike_origin.y).length()
-		if dist_xy <= _attack_range:
+		elif rb.is_in_group("weapons") and not struck.has(rb):
+			struck[rb] = true
 			var imp := Vector3(_attack_kb.x * 0.7, maxf(_attack_kb.y * 0.6, 3.0), 0.0)
 			rb.apply_central_impulse(imp)
-			if prop.has_method("receive_weapon_hit"):
-				prop.call("receive_weapon_hit", _attack_damage, imp, self)
+			if rb.has_method("receive_weapon_hit"):
+				rb.call("receive_weapon_hit", _attack_damage, imp, self)
 			hit_any = true
 
 	if hit_any:
 		sfx_event.emit("kick" if _attack_is_kick else "punch", strike_origin)
+	return hit_any
 
 
 func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockdown: bool = false, source_tag: String = "melee") -> void:
@@ -890,10 +912,11 @@ func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockd
 	# Release grab or ledge swing on heavy hit
 	if state == FighterState.SWINGING and damage >= 10.0:
 		_exit_ledge_swing(Vector3(knockback.x * 0.4, knockback.y * 0.4, 0.0))
-	if _grabbed_fighter != null and damage >= 10.0:
+	if _grabbed_fighter != null and (damage >= 10.0 or cause_knockdown or knockback.length() >= 11.5):
 		_release_grabbed_fighter(Vector3.ZERO)
 
-	health = maxf(0.0, health - damage)
+	var dealt := minf(health, damage)
+	health -= dealt
 	_hit_flash_timer = 0.14
 	if attacker != null and attacker != self:
 		_last_attacker = attacker
@@ -924,7 +947,7 @@ func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockd
 		state = FighterState.STUNNED
 		_stun_timer = 1.0
 
-	damaged.emit(self, damage, attacker)
+	damaged.emit(self, dealt, attacker)
 	health_changed.emit(self, health, MAX_HEALTH)
 	sfx_event.emit("plastic_clack", _torso.global_position)
 
@@ -983,10 +1006,11 @@ func _tick_held_objects(intent: InputIntent, dt: float) -> void:
 		var v_torso: RigidBody3D = _grabbed_fighter._torso
 		var err: Vector3 = anchor - v_torso.global_position
 		err.z = 0.0
-		var tether: Vector3 = err * 320.0 - v_torso.linear_velocity * 22.0
-		if tether.length() > 420.0:
-			tether = tether.normalized() * 420.0
-		v_torso.apply_central_force(tether)
+		# Accelerate the whole puppet so its weight does not stretch the grip.
+		var acceleration := err * 180.0 + (_torso.linear_velocity - v_torso.linear_velocity) * 22.0
+		acceleration.y += _gravity
+		for body in _grabbed_fighter._body_list:
+			body.apply_central_force(acceleration.limit_length(95.0) * body.mass)
 
 		# Slamming grabbed foe downward into floor deals floor-slam damage!
 		if _grab_floor_slam_cooldown <= 0.0 and intent.right_stick.y < -0.55 and v_torso.linear_velocity.y < -5.5 and v_torso.global_position.y < _ground_y + 0.75:
@@ -995,11 +1019,25 @@ func _tick_held_objects(intent: InputIntent, dt: float) -> void:
 			sfx_event.emit("plastic_clack", v_torso.global_position)
 
 
+# Avoid the tether pulling the captive into the carrier's own colliders.
+func _set_grip_collisions(victim: RagdollFighter, enabled: bool) -> void:
+	for body in _body_list:
+		for other in victim._body_list:
+			if enabled:
+				body.remove_collision_exception_with(other)
+			else:
+				body.add_collision_exception_with(other)
+
+
 func _grab_fighter(victim: RagdollFighter) -> void:
 	if victim == null or victim == self or victim.is_grabbed() or victim._grab_immunity_timer > 0.0:
 		return
 	_grabbed_fighter = victim
 	victim._grabbed_by = self
+	victim._release_grabbed_fighter(Vector3.ZERO)
+	_set_grip_collisions(victim, false)
+	victim.state = FighterState.IDLE
+	victim._jump_buffer_timer = 0.0
 	victim._grab_escape_meter = 0.0
 	victim._grab_escape_cooldown = 0.0
 	sfx_event.emit("grab", _torso.global_position)
@@ -1011,12 +1049,15 @@ func _release_grabbed_fighter(launch_vel: Vector3) -> void:
 	var victim: RagdollFighter = _grabbed_fighter
 	_grabbed_fighter = null
 	if is_instance_valid(victim):
+		_set_grip_collisions(victim, true)
 		victim._grabbed_by = null
 		victim._grab_escape_meter = 0.0
 		victim._grab_immunity_timer = 0.55
 		if launch_vel.length_squared() > 1.0:
-			victim._torso.linear_velocity = Vector3(launch_vel.x, launch_vel.y, 0.0)
-			victim._pelvis.linear_velocity = Vector3(launch_vel.x * 0.9, launch_vel.y * 0.9, 0.0)
+			# Move the entire rig at release so hanging limbs don't absorb the throw.
+			for body in victim._body_list:
+				body.linear_velocity = launch_vel * 0.72
+			victim._torso.angular_velocity.z = -launch_vel.x * 0.6
 			victim.state = FighterState.STUNNED
 			victim._stun_timer = 0.75
 			victim._last_attacker = self
@@ -1388,7 +1429,7 @@ func _build_ragdoll_rig() -> void:
 		joint.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
 		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, js["k"] as float)
 		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, js["d"] as float)
-		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_FORCE_LIMIT, js["tau"] as float)
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_DRIVE_TORQUE_LIMIT, js["tau"] as float)
 		_joints[j_name] = joint
 
 
@@ -1404,19 +1445,17 @@ func _drive_all_joints_to_pose(_dt: float, drive_scale: float) -> void:
 		var k_val: float = (js["k"] as float) * drive_scale
 		var d_val: float = (js["d"] as float) * maxf(drive_scale, 0.15)
 		var tau_max: float = (js["tau"] as float) * maxf(drive_scale, 0.08)
+		if state == FighterState.ATTACKING and _attack_is_kick and j_name == "hip_r":
+			k_val *= 2.0
 
 		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, k_val)
 		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING, d_val)
-		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_FORCE_LIMIT, tau_max)
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_DRIVE_TORQUE_LIMIT, tau_max)
 
+		# Jolt's spring equilibrium uses A relative to B. Pose targets and
+		# the supplemental torque below use B relative to A.
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, -target_ang)
 		var pd_gain: float = 0.45
-		if joint.has_method("set_angular_target_rotation"):
-			joint.call("set_angular_target_rotation", Quaternion(Vector3(0.0, 0.0, 1.0), target_ang))
-			pd_gain = 0.22
-		else:
-			joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT, target_ang)
-
-		# Conservative clamped PD torque assist/fallback (120 Hz unconditionally stable)
 		var rel_ang: float = wrapf(body_b.rotation.z - body_a.rotation.z, -PI, PI)
 		var rel_omega: float = body_b.angular_velocity.z - body_a.angular_velocity.z
 		var err: float = wrapf(target_ang - rel_ang, -PI, PI)
@@ -1430,10 +1469,10 @@ func _compute_pose_targets() -> Dictionary:
 	var t: Dictionary = {
 		"waist": 0.0,
 		"neck": 0.0,
-		"shoulder_l": f * 0.42,
-		"elbow_l": f * 0.85,
-		"shoulder_r": f * 0.65,
-		"elbow_r": f * 0.95,
+		"shoulder_l": f * 1.18,
+		"elbow_l": f * 1.27,
+		"shoulder_r": f * 0.47,
+		"elbow_r": f * 1.88,
 		"hip_l": f * 0.18,
 		"knee_l": -f * 0.22,
 		"hip_r": -f * 0.18,
@@ -1501,7 +1540,8 @@ func _compute_pose_targets() -> Dictionary:
 
 	# Attack strike pose toward 360-degree _attack_aim
 	if state == FighterState.ATTACKING:
-		var aim_ang: float = wrapf(atan2(_attack_aim.x, -_attack_aim.y) - _torso.rotation.z, -PI, PI)
+		var base_angle := _pelvis.rotation.z if _attack_is_kick else _torso.rotation.z
+		var aim_ang: float = wrapf(atan2(_attack_aim.x, -_attack_aim.y) - base_angle, -PI, PI)
 		if _attack_is_kick:
 			t["hip_r"] = clampf(aim_ang, -2.15, 2.15)
 			t["knee_r"] = 0.08
@@ -1513,6 +1553,11 @@ func _compute_pose_targets() -> Dictionary:
 			t["shoulder_l"] = -f * 0.55
 			t["elbow_l"] = f * 1.15
 		return t
+
+	if is_holding_fighter():
+		var grip := _last_intent.right_stick if _last_intent.right_stick.length() > 0.2 else Vector2(f, 0.18)
+		t["shoulder_r"] = wrapf(atan2(grip.x, -grip.y) - _torso.rotation.z, -PI, PI)
+		t["elbow_r"] = 0.18 * f
 
 	# Carrying weapon with Right Stick aim
 	if _held_weapon != null and _last_intent.right_stick.length() > 0.18:
@@ -1531,8 +1576,8 @@ func _compute_pose_targets() -> Dictionary:
 		# Martial arts tucked air jump pose
 		t["hip_l"] = f * 0.65
 		t["knee_l"] = -f * 1.05
-		t["hip_r"] = -f * 0.35
-		t["knee_r"] = -f * 0.85
+		t["hip_r"] = -f * 0.25
+		t["knee_r"] = -f * 1.55
 
 	return t
 
@@ -1848,6 +1893,17 @@ func _build_fallback_hat(id: int, head_holder: Node3D, tunic_mat: Material, dark
 
 
 func _build_auxiliary_vfx() -> void:
+	_contact_cue = MeshInstance3D.new()
+	_contact_cue.name = "MeleeContact"
+	_contact_cue.mesh = TorusMesh.new()
+	_contact_cue.rotation.x = PI * 0.5
+	_contact_cue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cue_material := StandardMaterial3D.new()
+	cue_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_contact_cue.material_override = cue_material
+	_contact_cue.hide()
+	add_child(_contact_cue)
+
 	# 1. Blue crescent directional Block shield
 	_block_shield = MeshInstance3D.new()
 	_block_shield.name = "BlockShieldVFX"
@@ -1918,6 +1974,8 @@ func _offset_segment(part: StringName, offset: Vector3) -> void:
 func _align_limbs() -> void:
 	# Bring the arms together when they reach forward during a dash.
 	var reach := 0.065 if chi_system.is_in_firefly() else 0.125
+	if state == FighterState.ATTACKING or _grabbed_fighter != null:
+		reach = 0.0
 	var shoulder := _torso.global_basis * Vector3(-facing * reach, 0, 0.15)
 	_offset_segment(&"upper_arm_r", shoulder)
 	_offset_segment(&"lower_arm_r", shoulder)
@@ -1930,7 +1988,24 @@ func _align_limbs() -> void:
 	_offset_segment(&"lower_leg_l", -hip)
 
 
-func _update_visual_feedback(_dt: float) -> void:
+# A cool ring for a guard and a warm diamond for damage. Leave the cue
+# at the point of contact as the two fighters recoil.
+func _show_contact(point: Vector3, guarded: bool) -> void:
+	var ring := _contact_cue.mesh as TorusMesh
+	ring.rings = 24 if guarded else 4
+	var material := _contact_cue.material_override as StandardMaterial3D
+	material.albedo_color = Color(0.35, 0.95, 1.0) if guarded else Color(1.0, 0.73, 0.20)
+	_contact_cue.global_position = point + Vector3(0, 0, 0.42)
+	_contact_cue.reset_physics_interpolation()
+	_contact_time = 0.12
+	_contact_cue.show()
+
+
+func _update_visual_feedback(dt: float) -> void:
+	if _contact_time > 0.0:
+		_contact_time = maxf(0.0, _contact_time - dt)
+		_contact_cue.scale = Vector3.ONE * (0.26 - _contact_time)
+		_contact_cue.visible = _contact_time > 0.0
 	if _visual_facing != facing:
 		_orient_visuals()
 	_align_limbs()
