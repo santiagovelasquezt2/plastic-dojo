@@ -19,6 +19,7 @@ func _run() -> void:
 		await _duel(level, "pursuit")
 		if level >= 2:
 			await _duel(level, "shuriken")
+			await _duel(level, "pinned")
 	await _duel(3, "rescue")
 	print("[BOT] failures=", failures)
 	quit(int(failures > 0))
@@ -35,9 +36,13 @@ func _duel(level: int, task: String) -> void:
 	room.add_child(player)
 	room.add_child(bot)
 	var stash: ShurikenWeapon
-	if task == "shuriken":
+	if task in ["shuriken", "pinned"]:
 		stash = preload("res://scenes/weapons/shuriken.tscn").instantiate()
 		stash.position = Vector3(2, 0.3, 0)
+		if task == "pinned":
+			# Synthetic inaccessible loot directly under the bot's feet.
+			stash.freeze = true
+			stash.position = Vector3(3, -0.18, 0)
 		room.add_child(stash)
 	for i in 170:
 		await physics_frame
@@ -49,7 +54,7 @@ func _duel(level: int, task: String) -> void:
 	var dashed := false
 	var fired := false
 	var picked := false
-	var duration: int = {"pursuit": 720, "rescue": 360, "shuriken": 120}[task]
+	var duration: int = {"pursuit": 720, "rescue": 360, "shuriken": 120, "pinned": 720}[task]
 	for tick in duration:
 		var input := InputIntent.new()
 		if task == "pursuit":
@@ -75,6 +80,8 @@ func _duel(level: int, task: String) -> void:
 		"shuriken":
 			print("[BOT] picked=", picked, " fired=", fired)
 			_check(picked and fired and closest > 1.65 and player.health < 100, label)
+		"pinned":
+			_check(not picked and not fired and player.health < 100, label)
 		"pursuit":
 			if level == 0:
 				_check(absf(bot.get_focus_position().x - 3) < 0.15 and player.health == 100, label)

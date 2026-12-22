@@ -3,6 +3,8 @@ extends Node
 ## Fair AI sparring bot emitting standard InputIntent structs every physics tick (zero cheating).
 ## Difficulty levels: 0=Dummy, 1=Easy, 2=Medium, 3=Hard (includes left-cliff Firefly recovery!).
 
+const PICKUP_DISTANCE := 1.25
+const APPROACH_TOLERANCE := 0.15
 const CLIFF_DANGER_X: float = -8.6
 const DECK_SAFE_X: float = -4.5
 
@@ -181,12 +183,13 @@ func compute_intent(fighter: Node, dt: float) -> InputIntent:
 			var dx: float = desired_item.global_position.x - my_pos.x
 			var dy: float = desired_item.global_position.y - my_pos.y
 			var dist: float = Vector2(dx, dy).length()
-			intent.move = Vector2(signf(dx) if absf(dx) > 0.15 else 0.0, 0.0)
+			intent.move = Vector2(signf(dx) if absf(dx) > APPROACH_TOLERANCE else 0.0, 0.0)
 			if dy > 1.1 and grounded and _jump_cooldown <= 0.0:
 				intent.jump_pressed = true
 				intent.jump_held = true
 				_jump_cooldown = 0.55
-			if dist < 1.25:
+			if dist < PICKUP_DISTANCE:
+				intent.move = Vector2(dx, dy).normalized()
 				intent.grab_pressed = true
 				_grab_cooldown = 0.4
 			return intent
@@ -419,6 +422,11 @@ func _find_useful_item(self_fighter: Node, my_pos: Vector3, my_hp: float, my_chi
 		if w.global_position.x < CLIFF_DANGER_X + 0.5:
 			continue
 		var d: float = Vector2(w.global_position.x - my_pos.x, w.global_position.y - my_pos.y).length()
+		# Jump for higher loot, but never stop above an unreachable item.
+		# Even at the edge of the steering dead zone a grab must be possible.
+		var below := my_pos.y - w.global_position.y
+		if below > 0 and below * below + APPROACH_TOLERANCE * APPROACH_TOLERANCE >= PICKUP_DISTANCE * PICKUP_DISTANCE:
+			continue
 		# Avoid camping under loot on another platform.
 		if d > 3.5 or absf(w.global_position.y - my_pos.y) > 1.45:
 			continue
