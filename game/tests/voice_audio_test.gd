@@ -222,6 +222,11 @@ func _check_live_match() -> void:
 
 	game.restart_match()
 	_check(not live._players.any(func(p): return p.playing), "rematch clears voices")
+	_check(live.play_voice(&"chi_yell", 1), "voice starts before SFX mute")
+	main.sfx_manager.set_muted(true)
+	_check(not live._players.any(func(p): return p.playing), "SFX mute stops active voices")
+	_check(not live.play_voice(&"chi_yell", 1), "SFX mute blocks new voices")
+	main.sfx_manager.set_muted(false)
 	var key := InputEventKey.new()
 	key.keycode = KEY_F
 	key.pressed = true
@@ -260,6 +265,10 @@ func _check_live_match() -> void:
 
 
 func _run() -> void:
+	var manager := MatchManager.new()
+	var owned_bank := manager.voice_bank
+	manager.free()
+	_check(not is_instance_valid(owned_bank), "off-tree manager frees its voice bank")
 	root.add_child(bank)
 	capture.buffer_length = 2.0
 	# Capture before the Master limiter so it cannot hide excessive voice gain.

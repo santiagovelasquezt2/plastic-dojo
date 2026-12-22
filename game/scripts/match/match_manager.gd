@@ -99,18 +99,26 @@ static func pairing_for_teams(roster: Array) -> int:
 	return -1  # Custom colors or an uneven team.
 
 
+func _init() -> void:
+	# A rules-only manager may be freed without ever entering the tree.
+	voice_bank.name = "VoiceBank"
+	add_child(voice_bank)
+
+
 func _ready() -> void:
 	_rng.randomize()
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	voice_bank.name = "VoiceBank"
-	add_child(voice_bank)
 
 
 func configure(entities_root: Node3D, camera: EntityFrameCamera, sfx_manager: SFXManager, input_manager: Node = null) -> void:
 	_entities_root = entities_root
 	_camera = camera
+	if is_instance_valid(_sfx_manager):
+		_sfx_manager.mute_changed.disconnect(voice_bank.set_muted)
 	_sfx_manager = sfx_manager
-	voice_bank.set_muted(sfx_manager == null)
+	if _sfx_manager != null:
+		_sfx_manager.mute_changed.connect(voice_bank.set_muted)
+	voice_bank.set_muted(_sfx_manager == null or _sfx_manager.is_muted())
 	_input_manager = input_manager
 	_ensure_optional_helpers()
 

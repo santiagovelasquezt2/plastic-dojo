@@ -1,6 +1,8 @@
 class_name SFXManager
 extends Node
 
+signal mute_changed(muted: bool)
+
 const AUDIO_DIR := "res://assets/audio/"
 const POOL_SIZE := 16
 
@@ -163,11 +165,16 @@ func _create_player_pool() -> void:
 		_players.append(player)
 
 
+func is_muted() -> bool:
+	return _muted
+
+
 func set_muted(muted: bool) -> void:
 	_muted = muted
 	music.set_muted(muted)
 	if muted:
 		stop_all()
+	mute_changed.emit(muted)
 
 
 func stop_all() -> void:

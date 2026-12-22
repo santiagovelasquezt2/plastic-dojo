@@ -1,5 +1,5 @@
 extends SceneTree
-## Run in real time with the Dummy audio driver so the mixer can produce samples.
+## The Dummy driver mixes in wall time even when simulation frames are fixed.
 
 const NEW_SFX_CUES: Array[String] = [
 	"fish_flop",
@@ -65,9 +65,21 @@ func _validate_wav_pcm(cue_name: String) -> Dictionary:
 	return result
 
 
+func _wait_for_mix(capture: AudioEffectCapture, seconds: float) -> bool:
+	var count := ceili(AudioServer.get_mix_rate() * seconds)
+	var deadline := Time.get_ticks_msec() + 3000
+	while capture.get_frames_available() < count:
+		if Time.get_ticks_msec() >= deadline:
+			printerr("[MIX] FAIL timed out waiting for ", count, " audio frames")
+			return false
+		OS.delay_msec(5)
+		await process_frame
+	return true
+
+
 func _measure_cue_mix(capture: AudioEffectCapture, duration: float) -> Dictionary:
 	capture.clear_buffer()
-	await create_timer(duration).timeout
+	var mixed := await _wait_for_mix(capture, duration)
 	var frames := capture.get_buffer(capture.get_frames_available())
 	var peak := 0.0
 	var energy := 0.0
@@ -79,7 +91,7 @@ func _measure_cue_mix(capture: AudioEffectCapture, duration: float) -> Dictionar
 		peak = maxf(peak, maxf(absf(frame.x), absf(frame.y)))
 		energy += frame.length_squared() * 0.5
 	var rms := sqrt(energy / float(maxi(1, frames.size())))
-	var ok := frames.size() > 0 and finite_ok and is_finite(rms) and peak > 0.015 and peak <= 0.98 and rms > 0.002 and rms <= 0.65
+	var ok := mixed and frames.size() > 0 and finite_ok and is_finite(rms) and peak > 0.015 and peak <= 0.98 and rms > 0.002 and rms <= 0.65
 	return {
 		"ok": ok,
 		"frames": frames.size(),
@@ -110,7 +122,7 @@ func _run() -> void:
 		for p in sfx._players:
 			if p.playing and p.stream == sfx._streams.get("kick"):
 				pitches[p.pitch_scale] = true
-	await create_timer(0.45).timeout
+	var mixed := await _wait_for_mix(capture, 0.45)
 	var frames := capture.get_buffer(capture.get_frames_available())
 	var peak := 0.0
 	var mix_finite := true
@@ -187,7 +199,6 @@ func _run() -> void:
 	paused = false
 	await process_frame
 	paused_ok = paused_ok and not gong.stream_paused
-	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
 	sfx.stop_all()
 	var stale := sfx._players.any(func(player: AudioStreamPlayer) -> bool: return player.playing)
 	var all_ok := (
@@ -199,6 +210,7 @@ func _run() -> void:
 		and paused_ok
 		and not stale
 		and not missing
+		and mixed
 		and mix_finite
 		and peak >= 0.03
 		and peak <= 0.98
@@ -210,5 +222,7 @@ func _run() -> void:
 	if not all_ok:
 		printerr("[MIX] FAIL summary")
 	sfx.queue_free()
-	await create_timer(0.12).timeout
-	quit(int(not all_ok))
+	capture.clear_buffer()
+	var drained := await _wait_for_mix(capture, 0.12)
+	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
+	quit(int(not all_ok or not drained))
