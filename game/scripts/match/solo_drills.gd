@@ -1,10 +1,12 @@
 extends Node
 ## One minute per drill. Score only actions completed in the arena.
+const Club := preload("res://scripts/match/club_profile.gd")
+const FROG_PATH := "res://assets/models/props/juggling_frog.glb"
 enum { BASICS, CIRCUIT, JUGGLE, HILL, FISH, CATCH, STARS, DASH, SURVIVAL }
 const DRILLS := [
 	{"name": "Master Bao's Tutorial", "hint": "Learn twelve moves. Finish with 15 seconds left for Plastic.", "bronze": 3, "silver": 6, "gold": 12, "plastic": 13},
 	{"name": "Acrobatics", "hint": "Run and jump through the glowing hoops in order.", "bronze": 4, "silver": 10, "gold": 18, "plastic": 24},
-	{"name": "Jugglery", "hint": "Launch P2 with punch then kick. Only airborne hits count.", "bronze": 1, "silver": 3, "gold": 6, "plastic": 10},
+	{"name": "Kung Fu Juggling", "hint": "Punch then kick to launch the frog. Only airborne hits count.", "bronze": 1, "silver": 3, "gold": 6, "plastic": 10},
 	{"name": "King of the Hill", "hint": "Hold the lit strip alone. Free pose for double points.", "bronze": 8, "silver": 24, "gold": 48, "plastic": 80},
 	{"name": "Capture the Fish", "hint": "Grab the catch and throw through either goal for two points.", "bronze": 2, "silver": 4, "gold": 8, "plastic": 12},
 	{"name": "Catch & Cast", "hint": "Catch a serve for 1 point. Hit P2 with it for 2 more.", "bronze": 3, "silver": 9, "gold": 18, "plastic": 27},
@@ -51,6 +53,15 @@ func begin(manager: MatchManager, index: int) -> void:
 			partner.damaged.connect(_hit)
 			player.sfx_event.connect(_action)
 		JUGGLE:
+			# Keep the partner's contacts, launches and respawns. The frog faces
+			# the camera, so follow torso tumble without the tunic's facing yaw.
+			var frog := _make_frog(FROG_PATH)
+			frog.name = "JugglingFrog"
+			frog.scale = Vector3.ONE * 3.1
+			frog.position.y = -0.30
+			partner._torso.add_child(frog)
+			for holder: Node3D in partner._visual_nodes.values():
+				holder.hide()
 			player.juggle_hit.connect(_juggle)
 		HILL, FISH:
 			objective = preload("res://scripts/match/party_rules.gd").new()
@@ -187,6 +198,29 @@ func _targets() -> void:
 				star.queue_free()
 				_advance()
 				return
+
+
+static func _make_frog(path: String) -> Node3D:
+	var model := Club.optional_model(path)
+	if model != null:
+		return model
+	var frog := Node3D.new()
+	_frog_oval(frog, Color("229a31"), Vector3(0, -0.09, 0), Vector3(0.40, 0.34, 0.32))
+	_frog_oval(frog, Color("ecff82"), Vector3(0, -0.10, 0.08), Vector3(0.29, 0.26, 0.21))
+	_frog_oval(frog, Color("78dc18"), Vector3(0, 0.09, 0), Vector3(0.46, 0.30, 0.36))
+	for side in [-1, 1]:
+		var eye := Vector3(0.12 * side, 0.21, 0.08)
+		_frog_oval(frog, Color.WHITE, eye, Vector3.ONE * 0.20)
+		_frog_oval(frog, Color("15132e"), eye + Vector3(0, 0, 0.075), Vector3.ONE * 0.11)
+		_frog_oval(frog, Color("78dc18"), Vector3(0.17 * side, -0.20, 0.04), Vector3(0.19, 0.13, 0.24))
+	return frog
+
+
+static func _frog_oval(parent: Node3D, color: Color, at: Vector3, size: Vector3) -> void:
+	var ink := StandardMaterial3D.new()
+	ink.albedo_color = color
+	ink.roughness = 0.24
+	Club._oval(parent, ink, at, size)
 
 
 func _juggle(attacker: Node, victim: Node, _count: int) -> void:

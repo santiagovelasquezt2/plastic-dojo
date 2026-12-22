@@ -227,9 +227,12 @@ func _test_progression() -> void:
 	var profile := Club.new(save_path)
 	profile.best["Belt Basics"] = 4
 	profile.best["Master Pip's Tutorial"] = 6
+	profile.best["Jugglery"] = 1
+	profile.best["Kung Fu Juggling"] = 3
 	_check(profile.save() == OK, "save legacy scores")
 	profile = Club.new(save_path)
 	_check(profile.best.get("Master Bao's Tutorial") == 6 and profile.highest_rank() == 2, "keep legacy tutorial medal")
+	_check(profile.best.get("Kung Fu Juggling") == 3, "higher juggling score survives migration")
 	for rank in range(1, 5):
 		var medal: String = Club.MEDALS[rank]
 		for course in courses:

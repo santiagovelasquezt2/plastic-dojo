@@ -58,9 +58,19 @@ func _run() -> void:
 			DRILLS.CIRCUIT: await _circuit()
 			DRILLS.CATCH: await _catch()
 			DRILLS.JUGGLE:
+				_check(spec.name == "Kung Fu Juggling" and rules.hint().contains("frog"), "juggling instructions")
+				var frog := q._torso.get_node_or_null("JugglingFrog") as Node3D
+				_check(frog != null and frog.scene_file_path == "res://assets/models/props/juggling_frog.glb" and frog.is_visible_in_tree(), "live frog model")
+				for holder: Node3D in q._visual_nodes.values():
+					_check(not holder.is_visible_in_tree(), "hide partner meshes")
+				var fallback := DRILLS._make_frog("res://missing_frog.glb")
+				_check(fallback.find_children("*", "MeshInstance3D", true, false).size() >= 7, "procedural frog")
+				fallback.free()
+				var start_height := q.get_focus_position().y
 				q.receive_hit(3, Vector3.UP * 10, p)
 				_check(p.score == 0, "ground contact")
 				await _advance(18)
+				_check(frog != null and frog.global_position.y > start_height, "frog follows launch")
 				q.receive_hit(3, Vector3.UP * 10, p)
 				_check(p.score == 1, "air contact")
 			DRILLS.HILL:
