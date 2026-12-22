@@ -1,6 +1,9 @@
 extends Node3D
 ## Visuals live here. Playable bodies live under the same arena's Collision rig.
-const NAMES := ["Lantern Courtyard", "Windmill", "Nin Bin Cliff", "Whale Restaurant"]
+const LionTemple := preload("res://scripts/match/stage_lion_temple.gd")
+const TreeGlade := preload("res://scripts/match/stage_tree_glade.gd")
+const NAMES := ["Lantern Courtyard", "Windmill", "Nin Bin Cliff", "Whale Restaurant",
+		LionTemple.TITLE, TreeGlade.TITLE]
 const CLIFF_EDGE := 8.75
 
 # Platform spans are given by the two edges, from left to right. Preserve
@@ -31,8 +34,17 @@ var _rng := RandomNumberGenerator.new()
 
 
 func configure(index: int) -> void:
-	assert(index in [1, 2, 3])
+	assert(index > 0 and index < NAMES.size())
 	var arena := get_parent()
+	if index in [4, 5]:
+		# ArenaRig needs Arena as its direct parent. It handles match_started
+		# (including rematches) and restores the rig on arena removal.
+		set_physics_process(false)
+		var stage: Node3D = LionTemple.new() if index == 4 else TreeGlade.new()
+		stage.name = NAMES[index]
+		arena.add_child(stage)
+		stage.configure(index)
+		return
 	_rig = arena.get_node("Collision")
 	_cliff = index == 2
 	var layout: Array = LAYOUTS[index - 1]
