@@ -62,6 +62,7 @@ func _run() -> void:
 		_check(b.health == {"exposed": 83, "guard": 100, "protected": 100, "defeated": 0}[mode], mode + " damage")
 		_check(a.chi_system.is_in_firefly() == (mode in ["protected", "defeated"]), mode + " stop")
 	_test_crates()
+	await _test_hands()
 	print("[CHI] failures=", failures)
 	quit(int(failures > 0))
 
@@ -85,3 +86,91 @@ func _test_crates() -> void:
 		for crate in crates:
 			var expected: float = 500.0 if crate.holder == a else 500.0 - dash * ChiSystem.FIREFLY_DAMAGE
 			_check(crate._hp == expected, "one hit per dash per loose crate, spare own item")
+	for crate in crates:
+		crate.queue_free()
+
+
+func _test_hands() -> void:
+	var start := Vector3(-4, 1.3, 0)
+	for passenger in [false, true]:
+		a.respawn_at(start)
+		b.respawn_at(start + Vector3.RIGHT * (0.8 if passenger else 13.0))
+		for i in 180:
+			await physics_frame
+		var staff := preload("res://scenes/weapons/staff.tscn").instantiate() as WeaponBase
+		root.add_child(staff)
+		staff.global_position = a.get_focus_position() + Vector3.RIGHT * (7.0 if passenger else 0.7)
+		var grab := InputIntent.new()
+		grab.grab_pressed = true
+		a.apply_intent(grab, DT)
+		await physics_frame
+		_check((b.is_grabbed() if passenger else staff.holder == a), "pickup setup")
+		var dash := _dash()
+		dash.move = Vector2.LEFT
+		dash.punch_pressed = true
+		a.set_chi(0.5)
+		a.apply_intent(dash, DT)
+		await physics_frame
+		_check((b.is_grabbed() if passenger else staff.holder == a), "failed rescue retains grip")
+		a.set_chi(1.0)
+		a.apply_intent(dash, DT)
+		for i in 24:
+			await physics_frame
+		var gap := a._get_right_hand_tip().distance_to(b.get_focus_position() if passenger else staff.global_position)
+		print("[CHI] passenger=", passenger, " gap=", gap, " held=", b.is_grabbed() or staff.holder == a)
+		_check(a.chi_system.is_in_firefly() and staff.holder == null and not b.is_grabbed(), "release load on rescue")
+		a.release_controls()
+		staff.queue_free()
+		await physics_frame
+	a.respawn_at(start)
+	b.respawn_at(Vector3(5, 1.3, 0))
+	for i in 180:
+		await physics_frame
+	a.set_chi(0.5)
+	a.apply_intent(_dash(), DT)
+	_check(not a.chi_system.is_busy() and a.chi == 0.5, "insufficient energy")
+	await physics_frame
+	a.set_chi(3.0)
+	var charge := InputIntent.new()
+	charge.chi_mod_held = true
+	for i in 40:
+		a.apply_intent(charge, DT)
+		await physics_frame
+	_check(a.chi_system.ball_level == 2 and a.chi == 1.0, "two paid charge steps")
+	a.receive_hit(10, Vector3.ZERO, b)
+	_check(a.chi_system.state == ChiSystem.ChiState.HOLDING_BALL, "damage interrupts charging")
+	var ball := a.chi_system.active_ball
+	a.receive_hit(100, Vector3.ZERO, b)
+	await process_frame
+	await process_frame
+	_check(not a.is_alive and not is_instance_valid(ball), "KO removes carried ball")
+	a.respawn_at(start)
+	_check(a.chi == 1 and not a.chi_system.is_holding_ball(), "respawn resets charge")
+	for i in 180:
+		await physics_frame
+	var crate := preload("res://scenes/weapons/weapon_crate.tscn").instantiate() as ContainerProp
+	crate.max_hp = 500
+	root.add_child(crate)
+	crate.global_position = a.get_focus_position() + Vector3.RIGHT * 0.65
+	var grip := InputIntent.new()
+	grip.grab_pressed = true
+	a.apply_intent(grip, DT)
+	await physics_frame
+	_check(crate.holder == a, "crate setup")
+	a.apply_intent(null, DT)
+	await physics_frame
+	var shot := preload("res://scenes/weapons/chi_ball.tscn").instantiate() as ChiBall
+	root.add_child(shot)
+	shot.launch(b, Vector2.RIGHT, a.get_focus_position() + Vector3.LEFT)
+	grip.free_pose_held = true
+	grip.move = Vector2.LEFT
+	a.apply_intent(grip, DT)
+	_check(not a.chi_system.is_holding_ball() and crate.holder == a, "no catch with occupied throwing hand")
+	shot.queue_free()
+	await physics_frame
+	var rescue := _dash()
+	rescue.move = Vector2.LEFT
+	a.apply_intent(rescue, DT)
+	for tick in 4:
+		await physics_frame
+	_check(crate.holder == null and crate._hp == 500, "dash away from crate without striking behind")

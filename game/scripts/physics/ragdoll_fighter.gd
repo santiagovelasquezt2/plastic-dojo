@@ -436,7 +436,12 @@ func _step_simulation(intent: InputIntent, dt: float) -> void:
 	var hand_pos: Vector3 = _get_right_hand_tip()
 	var can_use_chi: bool = (state != FighterState.STUNNED and state != FighterState.SWINGING)
 	if chi_system != null:
+		var was_busy := chi_system.is_busy() or chi_system.is_holding_ball()
 		chi_system.tick(intent, dt, torso_pos, hand_pos, can_use_chi, false)
+		# Specials take the hands only once the move actually starts. A failed
+		# rescue at zero Chi must never drop a passenger.
+		if not was_busy and (chi_system.is_busy() or chi_system.is_holding_ball()):
+			_release_all_grabs_and_weapons(true)
 
 	# Apply Firefly physics override
 	if chi_system != null and chi_system.is_in_firefly():
@@ -726,6 +731,8 @@ func _grab_score(point: Vector3, aim: Vector2, reach: float, priority: int) -> f
 
 
 func _handle_grab_and_ledge_inputs(intent: InputIntent) -> void:
+	if chi_system.is_busy() or chi_system.is_holding_ball():
+		return
 	if _grab_consumed or not (intent.grab_pressed or intent.grab_held):
 		return
 	if is_holding_fighter():
@@ -751,7 +758,7 @@ func _handle_grab_and_ledge_inputs(intent: InputIntent) -> void:
 			return
 	elif intent.grab_pressed:
 		for ball: ChiBall in get_tree().get_nodes_in_group("chi_balls"):
-			if not ball.can_be_caught_by(self):
+			if offhand or not ball.can_be_caught_by(self):
 				continue
 			var score_ball := _grab_score(ball.global_position, aim, 1.65, 3)
 			if score_ball > best:
@@ -812,6 +819,10 @@ func _handle_combat_inputs(intent: InputIntent, dt: float) -> void:
 	# Punch button while carrying a Chi Ball -> throw Chi Ball!
 	if intent.punch_pressed and chi_system != null and chi_system.is_holding_ball():
 		chi_system.throw_held_ball(intent.move, _get_right_hand_tip())
+		return
+
+	# An unsuccessful simultaneous rescue chord must not also throw.
+	if intent.chi_mod_pressed and intent.punch_held and (is_holding_fighter() or get_held_weapon() != null):
 		return
 
 	# Punch button while grabbing an opponent -> throw opponent!
@@ -1035,6 +1046,7 @@ func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockd
 
 	# Trigger Stunned/Ragdoll state (~1 s recovery with green knockdown sphere)
 	if cause_knockdown or damage >= 14.0 or kb_planar.length() >= 11.5:
+		_drop_held_weapons()
 		state = FighterState.STUNNED
 		_stun_timer = 1.0
 
@@ -1125,9 +1137,9 @@ func _set_grip_collisions(victim: RagdollFighter, enabled: bool) -> void:
 func _grab_fighter(victim: RagdollFighter) -> void:
 	if victim == null or victim == self or victim.is_grabbed() or victim._grab_immunity_timer > 0.0:
 		return
+	victim._release_all_grabs_and_weapons(true)
 	_grabbed_fighter = victim
 	victim._grabbed_by = self
-	victim._release_grabbed_fighter(Vector3.ZERO)
 	_set_grip_collisions(victim, false)
 	victim.state = FighterState.IDLE
 	victim.chi_system.cancel_all(true)

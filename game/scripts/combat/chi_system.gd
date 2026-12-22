@@ -361,7 +361,10 @@ func _tick_firefly(intent: InputIntent, dt: float, torso_pos: Vector3) -> void:
 				continue
 			var f_pos := target.get_focus_position()
 			var dist_xy: float = Vector2(f_pos.x - torso_pos.x, f_pos.y - torso_pos.y).length()
-			if dist_xy <= 0.92:
+			# A rescue moving away from a released passenger must not hit
+			# them behind the launching shoulder.
+			var ahead := Vector2(f_pos.x - torso_pos.x, f_pos.y - torso_pos.y).dot(firefly_dir)
+			if dist_xy <= 0.92 and ahead >= -0.10:
 				var kb := Vector3(firefly_dir.x * FIREFLY_KNOCKBACK, maxf(firefly_dir.y * FIREFLY_KNOCKBACK, 7.0), 0.0)
 				var hp_before := target.health
 				target.receive_hit(FIREFLY_DAMAGE, kb, _fighter, true, "firefly")
@@ -379,7 +382,8 @@ func _tick_firefly(intent: InputIntent, dt: float, torso_pos: Vector3) -> void:
 				continue
 			var id := rb.get_instance_id()
 			var dist_xy: float = Vector2(rb.global_position.x - torso_pos.x, rb.global_position.y - torso_pos.y).length()
-			if dist_xy <= 0.85 and not _firefly_prop_ids.has(id):
+			var ahead := Vector2(rb.global_position.x - torso_pos.x, rb.global_position.y - torso_pos.y).dot(firefly_dir)
+			if dist_xy <= 0.85 and ahead >= -0.10 and not _firefly_prop_ids.has(id):
 				_firefly_prop_ids[id] = true
 				rb.receive_weapon_hit(FIREFLY_DAMAGE, Vector3(firefly_dir.x, firefly_dir.y, 0.0) * 14.0, _fighter)
 
