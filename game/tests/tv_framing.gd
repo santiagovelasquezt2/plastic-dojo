@@ -48,6 +48,17 @@ func _run() -> void:
 					if violations < 3:
 						printerr("Outside play area at ", t, " head ", head, " feet ", feet)
 					violations += 1
+		# A fighter is still live until the torso crosses the -7 m KO plane.
+		actors[0].position = Vector3(-12, -6.9, 0)
+		actors[1].position = Vector3(6, 5.9, 0)
+		camera._process(1.0 / hz)
+		var size := camera.get_viewport().get_visible_rect().size
+		var low := camera.unproject_position(actors[0].position + Vector3.DOWN * 1.15) / size
+		var high := camera.unproject_position(actors[1].position + Vector3.UP * 0.8) / size
+		samples += 2
+		if low.y > 0.89 or high.y < 0.21:
+			printerr("Ring-out framing ", hz, " Hz head ", high, " feet ", low)
+			violations += 1
 	var hud := GameHUD.new()
 	root.add_child(hud)
 	hud.set_anchors_preset(Control.PRESET_TOP_LEFT)

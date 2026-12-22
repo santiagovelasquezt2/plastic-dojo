@@ -86,7 +86,11 @@ func _process(delta: float) -> void:
 				(top - bottom) / (1.32 * tangent))
 		var ideal := maxf(maxf(high.x - focus.x, focus.x - low.x) * 1.88 + 5.4,
 				(high.y - low.y) * 1.9 + 7.6)
-		distance = clampf(maxf(required, lerpf(position.z, ideal, weight)), min_z, max_z)
+		# A live ring-out opposite a high jump can exceed the usual zoom limit.
+		# Allow the same safety range as the cliff and ease back after the KO.
+		var limit := maxf(max_z, lerpf(position.z, max_z, weight))
+		var desired := minf(lerpf(position.z, ideal, weight), limit)
+		distance = clampf(maxf(required, desired), min_z, maxf(max_z, 36.0))
 		focus = _current_focus.lerp(focus, weight)
 		var half_width := distance * horizontal - 1.0
 		focus.x = clampf(focus.x, high.x - half_width, low.x + half_width)
