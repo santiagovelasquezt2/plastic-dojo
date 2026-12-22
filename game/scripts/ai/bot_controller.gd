@@ -461,6 +461,8 @@ func _find_incoming_chi_ball(self_fighter: Node, my_pos: Vector3) -> ChiBall:
 	for node in tree.get_nodes_in_group("chi_balls"):
 		if node is ChiBall and is_instance_valid(node):
 			var ball := node as ChiBall
+			if self_fighter is RagdollFighter and is_instance_valid(ball.owner_fighter) and self_fighter.is_ally(ball.owner_fighter):
+				continue
 			if not ball.can_be_caught_by(self_fighter):
 				continue
 			var diff := Vector2(my_pos.x - ball.global_position.x, my_pos.y - ball.global_position.y)

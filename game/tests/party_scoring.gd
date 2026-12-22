@@ -218,6 +218,21 @@ func _run() -> void:
 	await _beacon()
 	await _kiteball()
 	await _ricochet()
+	for index in 3:
+		game.pairing = index
+		await _stage("four_way", true, [-5, -2, 2, 5])
+		var order: Array = MatchManager.PAIR_ORDERS[index]
+		var mate: RagdollFighter = game.fighters[order[1]]
+		var shot := ChiBall.new()
+		arena.add_child(shot)
+		var at := mate.get_focus_position()
+		shot.launch(a, Vector2.RIGHT, at + Vector3.LEFT)
+		_check(mate.bot_controller._find_incoming_chi_ball(mate, at) == null, "bot ignores allied shot")
+		shot.queue_free()
+		game.award(game.fighters[order[3]], 3)
+		_check(game.fighters[order[2]].score == 3 and mate.score == 0, "selected pair shares score")
+		_finish(1)
+		_check(rows[0].name == "Blue  P%d + P%d" % [order[2] + 1, order[3] + 1], "winning players named")
 	game.return_to_menu()
 	await process_frame
 	_check(arena.get_child_count() == 0, "clear party entities")

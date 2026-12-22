@@ -50,6 +50,9 @@ var state: MatchState = MatchState.MENU
 var current_mode: String = "deathmatch"
 const PARTY := ["four_way", "beacon", "kiteball", "ricochet"]
 const TEAM_COLORS := [Color("ff4936"), Color("368aff")]
+# Seat order is stable for input. Only the team assignment and scoreboard move.
+const PAIR_ORDERS := [[0, 2, 1, 3], [0, 3, 1, 2], [0, 1, 2, 3]]
+var pairing := 0
 var pairs := false
 var rules: Node
 var drill_index := 0
@@ -140,7 +143,7 @@ func start_match(mode: String = "deathmatch", player_count: int = 2, rematch := 
 			# Keep live device IDs and reserved slots across a Bluetooth reconnect.
 			_input_manager.discard_menu_input()
 		else:
-			_input_manager.configure_players(mode == "local_mp" or mode in PARTY, selecting_pad, mode in PARTY)
+			_input_manager.configure_players(mode == "local_mp" or mode in PARTY, selecting_pad, mode in PARTY, mode == "drill" and selecting_pad < 0)
 	var total_slots := clampi(player_count, 2, 4)
 	if mode in PARTY:
 		total_slots = 4
@@ -439,8 +442,8 @@ func _spawn_fighter(slot_id: int, is_bot: bool, bot_level: int) -> Node:
 	if club != null:
 		fighter.club_parts = club.look(slot_id)
 	if pairs:
-		fighter.team_id = slot_id % 2
-		color = TEAM_COLORS[slot_id % 2]
+		fighter.team_id = 0 if slot_id in PAIR_ORDERS[pairing].slice(0, 2) else 1
+		color = TEAM_COLORS[fighter.team_id]
 	var spawn_pos := SPAWN_POSITIONS[slot_id % SPAWN_POSITIONS.size()]
 	if fighter.has_method("setup"):
 		fighter.call("setup", slot_id, color, spawn_pos, is_bot, bot_level)
@@ -558,11 +561,17 @@ func _build_rankings() -> Array:
 		var score_val: int = int(f.get("score")) if ("score" in f) else 0
 		var col: Color = Color(f.get("player_color")) if ("player_color" in f) else PLAYER_COLORS[pid % 4]
 		var is_bot: bool = bool(f.get("is_ai")) if ("is_ai" in f) else false
-		if pairs and pid >= 2:
-			continue
+		var label := "Player %d" % (pid + 1)
+		if pairs:
+			var order: Array = PAIR_ORDERS[pairing]
+			var side: int = f.team_id
+			if pid != order[side * 2]:
+				continue
+			label = "%s  P%d + P%d" % [["Red", "Blue"][side], pid + 1, order[side * 2 + 1] + 1]
+			pid = side
 		rows.append({
 			"player_id": pid,
-			"name": (["Red  P1 + P3", "Blue  P2 + P4"][pid] if pairs else "Player %d" % (pid + 1)),
+			"name": label,
 			"pair": pairs,
 			"score": score_val,
 			"color": col,
@@ -617,7 +626,8 @@ func _emit_hud_snapshot() -> void:
 		})
 
 	if pairs and panels.size() == 4:
-		panels = [panels[0], panels[2], panels[1], panels[3]]
+		var order: Array = PAIR_ORDERS[pairing]
+		panels = [panels[order[0]], panels[order[1]], panels[order[2]], panels[order[3]]]
 	hud_snapshot_updated.emit({
 		"pairs": pairs,
 		"mode": current_mode,

@@ -143,7 +143,7 @@ func _draw_player_panels(view_size: Vector2, panels: Array) -> void:
 		var tag := "%s (CPU)" % label_str if is_ai else label_str
 		var paired: bool = _snapshot.get("pairs", false)
 		if paired:
-			tag = ("RED  " if pid % 2 == 0 else "BLUE  ") + tag
+			tag = ("RED  " if i < 2 else "BLUE  ") + tag
 			draw_rect(Rect2(px + 14, top_y + 36, panel_w - 28, 4), p_color)
 		draw_string(_font, Vector2(px + 16, top_y + 30), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, p_color.lightened(0.25))
 		var show_score := not paired or i == 0 or i == count - 1

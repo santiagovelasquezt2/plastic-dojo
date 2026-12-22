@@ -21,6 +21,8 @@ var _pairs_button: Button
 var _beacon_rule: Label
 var _kiteball_rule: Label
 var _pairs := false
+var pairing := 0
+var _horizontal_held := false
 var club: PanelContainer
 var _club_button: Button
 
@@ -62,8 +64,29 @@ func focus_default() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or not event.is_pressed():
+	if not is_visible_in_tree():
 		return
+	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_X:
+		if absf(event.axis_value) < 0.35:
+			_horizontal_held = false
+		elif _pairs and _pairs_button.has_focus() and absf(event.axis_value) > 0.6 and not _horizontal_held:
+			_horizontal_held = true
+			_change_partner(signi(int(event.axis_value * 10)))
+			return
+	if not event.is_pressed():
+		return
+	if _pairs and _pairs_button.is_visible_in_tree():
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			var box := _pairs_button.get_global_rect()
+			if box.has_point(event.position):
+				var x: float = (event.position.x - box.position.x) / box.size.x
+				if x > 0.29:
+					_change_partner(-1 if x < 0.60 else 1)
+					return
+		if _pairs_button.has_focus() and (event is InputEventKey or event is InputEventJoypadButton):
+			if not event.is_echo() and (event.is_action("ui_left") or event.is_action("ui_right")):
+				_change_partner(1 if event.is_action("ui_right") else -1)
+				return
 	if _party_menu.visible and event.is_action("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		button_clicked.emit()
@@ -257,13 +280,22 @@ func _build_party_menu(center: CenterContainer, title: TextureRect, subtitle: La
 	_party_menu.hide()
 
 
+func _change_partner(direction: int) -> void:
+	get_viewport().set_input_as_handled()
+	button_clicked.emit()
+	pairing = posmod(pairing + direction, MatchManager.PAIR_ORDERS.size())
+	_update_party_rules()
+
+
 func _toggle_pairs() -> void:
 	_pairs = not _pairs
 	_update_party_rules()
 
 
 func _update_party_rules() -> void:
-	_pairs_button.text = "Pairs on     P1 + P3 vs P2 + P4" if _pairs else "Pairs off     Free-for-all"
+	var order: Array = MatchManager.PAIR_ORDERS[pairing]
+	var teams := "P1 + P%d     vs     P%d + P%d" % [order[1] + 1, order[2] + 1, order[3] + 1]
+	_pairs_button.text = "Pairs on       <    " + teams + "    >" if _pairs else "Pairs off     Free-for-all"
 	var objective := "Keep rivals off the lit center." if _pairs else "Stand alone on the lit center."
 	_beacon_rule.text = objective + "\nFree Pose doubles your points."
 	var bonus := "Pass first for a bonus point." if _pairs else "Each goal earns two points."

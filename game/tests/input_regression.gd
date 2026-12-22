@@ -67,7 +67,13 @@ func _run() -> void:
 			mgr.selecting_pad = -1
 
 	devices.pads = [5]
+	mgr.start_match("drill")
+	_check(devices.get_slot_type(0) == "keyboard" and mgr.rules.hint().contains("A or D"), "keyboard starts drill with idle pad")
+	mgr.set_ai_difficulty(3)
+	_check(mgr.fighters[1].ai_level == 0, "training dummy stays passive")
 	mgr.selecting_pad = 5
+	mgr.start_match("drill")
+	_check(devices._slots[0].device_id == 5 and mgr.rules.hint().contains("Left stick"), "pad starts drill with idle keyboard")
 	mgr.start_match("four_way")
 	for attempt in 2:
 		_check(devices._slots[0].device_id == 5 and devices._keyboard_slot == -1, "one pad owns P1 on start and rematch")

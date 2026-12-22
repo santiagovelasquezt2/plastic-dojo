@@ -150,6 +150,11 @@ func _run() -> void:
 			for step in 4:
 				_tap(down, pad)
 			_tap(accept, pad)
+			if i == 1:
+				_tap(JOY_BUTTON_DPAD_RIGHT, true)
+				_check(main.title_overlay.pairing == 1, "pad swaps teammate")
+				_tap(JOY_BUTTON_DPAD_RIGHT, true)
+				_check(main.title_overlay.pairing == 2, "pad selects P2 teammate")
 			_check_layout()
 			for step in 2:
 				_tap(down, pad)
@@ -176,6 +181,11 @@ func _run() -> void:
 		_check(not paused and mgr.fighters[0].get_instance_id() != first_id, "restart " + mode)
 		_check(mgr.current_mode == mode and mgr.pairs == paired, "preserve choice " + mode)
 		_check(is_instance_valid(mgr.rules) == (i != 0), "restart rules " + mode)
+		if paired:
+			_check(mgr.fighters[0].is_ally(mgr.fighters[1]), "preserve changed teams")
+			mgr.award(mgr.fighters[3], 7)
+			var rankings := mgr._build_rankings()
+			_check(mgr.fighters[2].score == mgr.fighters[3].score and rankings[0].player_id == 1 and rankings[0].name == "Blue  P3 + P4", "team ledger and winners")
 		await _pause_action("Main Menu", pad)
 		_check(_focused("Play Match") and mgr.fighters.is_empty(), "clean return from " + mode)
 	main.free()

@@ -34,6 +34,8 @@ func _run() -> void:
 		for i in 4:
 			await process_frame
 		await _save("07_party_rules")
+		main.title_overlay._toggle_pairs()
+		await _save("19_pairing")
 		for mode in ["four_way", "beacon", "kiteball", "ricochet"]:
 			seed(63)
 			main.start_game_mode(mode, 4, mode in ["four_way", "kiteball"])

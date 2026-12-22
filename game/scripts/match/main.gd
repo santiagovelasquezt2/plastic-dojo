@@ -35,6 +35,7 @@ func _ready() -> void:
 
 func _connect_signals() -> void:
 	title_overlay.party_requested.connect(func(mode: String, pairs: bool) -> void:
+		match_manager.pairing = title_overlay.pairing
 		start_game_mode(mode, 4, pairs)
 	)
 	title_overlay.play_match_requested.connect(func() -> void:

@@ -18,7 +18,20 @@ The launcher imports automatically on a fresh checkout. Refresh the import after
 
 **Four-Way Brawl** fills open seats with bots. On one pad press D-pad down three times from Play Match and confirm with Cross or A. The selecting pad takes P1. To include a keyboard with one to three pads, accept with Enter. Four pads use all four seats.
 
-**Local Multiplayer** starts a smaller match. Confirm with a pad for two or more pad players, or use the keyboard alongside a single pad. **Play Match** starts a bot duel. **Sandbox Practice** lets you try props with 1–4, cycle the opponent with 5 and reset with R. Solo modes prefer a connected controller.
+**Local Multiplayer** starts a smaller match. Confirm with a pad for two or more pad players, or use the keyboard alongside a single pad. **Play Match** starts a bot duel. **Sandbox Practice** lets you try props with 1–4, cycle the opponent with 5 and reset with R. Play Match and Sandbox prefer a connected controller.
+
+**Party Rules** starts four-seat matches. Switch Pairs on and use left or right on the D-pad or arrow keys to choose a teammate for P1. Teams share points and wear matching colors. Open seats use bots. Rematch keeps the chosen pairs and seats.
+
+| Game | How to score |
+|---|---|
+| Brawl | Knockouts and ring-outs. Pause to enable damage scoring. |
+| Beacon | Keep opponents off the lit strip while standing on it. Free Pose doubles the rate. |
+| Kiteball | Grab the ribbon ball. Throw through either hoop for two points. Pass to a teammate first for three. Carrying it through earns nothing. |
+| Ricochet | A knockout with the gold ball scores. Guard to deflect it. Tap Chi for a spare in place of Lightning Ball, then punch to throw. |
+
+**Dojo Club** has three one-minute Solo Drills, stage selection, music volume, fullscreen and the Toy Locker. Start a drill with Enter for keyboard or Cross/A for that pad. Belt Basics teaches six actions. Sky Circuit leads through six hoops. Catch & Cast awards one point for catching a serve and two more for hitting the server. Bronze in any drill unlocks gold leaf.
+
+Choose a player, edit one of five shared designs and select Wear this design. The numbers beside a design identify other players wearing it. Changes affect everyone wearing that design, including CPUs. Stage, music, best scores and outfits are stored locally in Godot's user://dojo_club.cfg.
 
 | Move | Keyboard | DualSense | Xbox |
 |---|---|---|---|
@@ -48,6 +61,6 @@ Aim at a grip and press Grab. Hold to catch a beam in flight. Release Grab befor
 ./check.sh --long
 ```
 
-Choose one. Both import, launch the main scene, test the audio mix and run gameplay probes at 60 and 120 fixed presentation rates. The extended series uses four three-minute matches. Logs stay in the printed temporary directory. See the [Cloud playtest](research/13-cloud-playtest.md) for exact probes, render commands and hardware checks.
+Choose one. Both import, launch the main scene, test the audio mix and run gameplay probes at 60 and 120 fixed presentation rates. The extended series uses four three-minute mixed party rounds and four three-minute two- and four-fighter bot matches. Logs stay in the printed temporary directory. See the [Cloud playtest](research/13-cloud-playtest.md) for exact probes, render commands and hardware checks.
 
 The [review frames](game/tools/review_frames) include a synthetic score and marker stress test in frame 06. [Blender sources](game/tools/blender/README.md) and [historical research](research/README.md) document the original assets and design background.

@@ -69,6 +69,7 @@ class PlayerSlot:
 
 var _slots: Array[PlayerSlot] = []
 var _keyboard_slot: int = -1
+var _keyboard_drill := false
 var _local_multiplayer := false
 var _roster_size := 0
 var _elapsed_time: float = 0.0
@@ -262,7 +263,8 @@ func update_slot_lightbar(slot_idx: int, color: Color, brightness: float = 1.0) 
 	Input.call("set_joy_light", slot.device_id, scaled)
 
 
-func configure_players(local_multiplayer: bool, selecting_pad: int = -1, fill_with_bots := false) -> void:
+func configure_players(local_multiplayer: bool, selecting_pad: int = -1, fill_with_bots := false, keyboard_drill := false) -> void:
+	_keyboard_drill = keyboard_drill
 	_local_multiplayer = local_multiplayer
 	_roster_size = 0
 	_keyboard_slot = -1
@@ -274,7 +276,7 @@ func configure_players(local_multiplayer: bool, selecting_pad: int = -1, fill_wi
 		pads.erase(selecting_pad)
 		pads.push_front(selecting_pad)
 	var pads_only := pads.size() >= MAX_SLOTS or (pad_selected and (fill_with_bots or pads.size() >= 2))
-	if pads.is_empty() or (local_multiplayer and not pads_only):
+	if _keyboard_drill or pads.is_empty() or (local_multiplayer and not pads_only):
 		assign_keyboard_to_slot(0)
 	for device_id in pads:
 		_bind_joypad(device_id)
@@ -313,7 +315,7 @@ func _bind_joypad(device_id: int) -> void:
 				break
 
 	# The keyboard is a fallback in solo modes and an independent local player.
-	if chosen_slot == null and not _local_multiplayer and _keyboard_slot == 0:
+	if chosen_slot == null and not _local_multiplayer and not _keyboard_drill and _keyboard_slot == 0:
 		chosen_slot = _slots[0]
 		_keyboard_slot = -1
 
