@@ -119,6 +119,7 @@ func start_game_mode(mode: String, player_count: int = 2, pairs := false) -> voi
 			var scenery := preload("res://scripts/match/stage_variants.gd").new()
 			arena.add_child(scenery)
 			scenery.configure(active_stage)
+			match_manager.match_started.connect(scenery.reset_motion.unbind(1))
 	match_manager.selecting_pad = title_overlay.selecting_pad
 	title_overlay.visible = false
 	pause_overlay.close_overlay()

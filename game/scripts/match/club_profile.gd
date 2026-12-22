@@ -1,6 +1,6 @@
 extends RefCounted
 ## Local-only cabinet. Reads have no side effects, including on a fresh install.
-const STAGES := ["Lantern Cliff Courtyard", "Tidal Workshop", "Sunpetal Grove", "Orbit Foundry"]
+const STAGES := preload("res://scripts/match/stage_variants.gd").NAMES
 const TRIMS := ["Original", "Milk white", "Baoerine", "Jade", "Gold leaf"]
 const COLORS := [Color.WHITE, Color("fff3da"), Color("ff6321"), Color("00caa4"), Color("ffca38")]
 const PARTS := ["Headgear", "Lenses", "Collar", "Gloves", "Knees", "Boots", "Gi", "Sash", "Finish"]

@@ -120,7 +120,7 @@ func _run() -> void:
 	_safe(club)
 	await _choose("Stage", true)
 	_safe(club)
-	await _choose("Tidal Workshop", true)
+	await _choose("Windmill", true)
 	_check(main.profile.stage == 1 and main.active_stage == 0, "defer stage until match")
 	await _choose("Music")
 	_check(main.profile.music == 3 and main.sfx_manager.music._volume == 1, "full volume")
