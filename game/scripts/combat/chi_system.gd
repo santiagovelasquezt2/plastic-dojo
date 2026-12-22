@@ -49,7 +49,7 @@ var _ball_charge_timer: float = 0.0
 
 var firefly_dir: Vector2 = Vector2.RIGHT
 var firefly_timer: float = 0.0
-var _firefly_hit_ids: Dictionary = {}
+var _firefly_prop_ids: Dictionary = {}
 
 var slam_charge_time: float = 0.0
 var _slam_from_motion: bool = false
@@ -195,7 +195,7 @@ func cancel_all(destroy_ball: bool = false) -> void:
 	slam_charge_time = 0.0
 	meditate_timer = 0.0
 	meditate_healing_active = false
-	_firefly_hit_ids.clear()
+	_firefly_prop_ids.clear()
 	_update_vfx(Vector3.ZERO, 0.0)
 
 
@@ -328,7 +328,7 @@ func _tick_holding_ball(intent: InputIntent, _dt: float, hand_pos: Vector3) -> v
 func _start_firefly(intent: InputIntent, torso_pos: Vector3) -> void:
 	state = ChiState.FIREFLY
 	firefly_timer = FIREFLY_DURATION
-	_firefly_hit_ids.clear()
+	_firefly_prop_ids.clear()
 	if intent.move.length() > 0.20:
 		firefly_dir = intent.move.normalized()
 	elif torso_pos.x < -9.2:
@@ -356,31 +356,32 @@ func _tick_firefly(intent: InputIntent, dt: float, torso_pos: Vector3) -> void:
 	var tree: SceneTree = get_tree()
 	if tree != null:
 		for node in tree.get_nodes_in_group("fighters"):
-			if node == _fighter or not is_instance_valid(node):
+			var target := node as RagdollFighter
+			if target == null or target == _fighter or not target.is_alive or target._invuln_timer > 0.0:
 				continue
-			if not node.has_method("get_focus_position"):
-				continue
-			var nid: int = node.get_instance_id()
-			if _firefly_hit_ids.has(nid):
-				continue
-			var f_pos: Vector3 = node.call("get_focus_position") as Vector3
+			var f_pos := target.get_focus_position()
 			var dist_xy: float = Vector2(f_pos.x - torso_pos.x, f_pos.y - torso_pos.y).length()
 			if dist_xy <= 0.92:
-				_firefly_hit_ids[nid] = true
 				var kb := Vector3(firefly_dir.x * FIREFLY_KNOCKBACK, maxf(firefly_dir.y * FIREFLY_KNOCKBACK, 7.0), 0.0)
-				if node.has_method("receive_hit"):
-					node.call("receive_hit", FIREFLY_DAMAGE, kb, _fighter, true, "firefly")
-				_emit_sfx("kick", f_pos)
+				var hp_before := target.health
+				target.receive_hit(FIREFLY_DAMAGE, kb, _fighter, true, "firefly")
+				# A guard stops the dash and already plays its own contact sound.
+				if target.health < hp_before:
+					_emit_sfx("kick", f_pos)
+				if _fighter is RagdollFighter:
+					_fighter._show_contact(torso_pos.lerp(f_pos, 0.5), target.health == hp_before)
 				_stop_firefly()
 				return
 
 		for prop in tree.get_nodes_in_group("weapons"):
-			if not is_instance_valid(prop) or not (prop is RigidBody3D):
+			var rb := prop as WeaponBase
+			if rb == null or rb.holder == _fighter or rb.is_queued_for_deletion():
 				continue
-			var rb := prop as RigidBody3D
+			var id := rb.get_instance_id()
 			var dist_xy: float = Vector2(rb.global_position.x - torso_pos.x, rb.global_position.y - torso_pos.y).length()
-			if dist_xy <= 0.85 and prop.has_method("receive_weapon_hit"):
-				prop.call("receive_weapon_hit", FIREFLY_DAMAGE, Vector3(firefly_dir.x, firefly_dir.y, 0.0) * 14.0, _fighter)
+			if dist_xy <= 0.85 and not _firefly_prop_ids.has(id):
+				_firefly_prop_ids[id] = true
+				rb.receive_weapon_hit(FIREFLY_DAMAGE, Vector3(firefly_dir.x, firefly_dir.y, 0.0) * 14.0, _fighter)
 
 	if firefly_timer <= 0.0:
 		_stop_firefly()
@@ -389,7 +390,7 @@ func _tick_firefly(intent: InputIntent, dt: float, torso_pos: Vector3) -> void:
 func _stop_firefly() -> void:
 	state = ChiState.IDLE
 	firefly_timer = 0.0
-	_firefly_hit_ids.clear()
+	_firefly_prop_ids.clear()
 
 
 func _tick_slam_charge(intent: InputIntent, dt: float, torso_pos: Vector3) -> void:
