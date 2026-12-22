@@ -148,11 +148,6 @@ var _block_dir: Vector2 = Vector2.RIGHT
 var _stun_timer: float = 0.0
 var _invuln_timer: float = 0.0
 var _hit_flash_timer: float = 0.0
-const ACTIVE_DAMP := 1.4
-const LIMP_DAMP := 0.32
-const STAND_GAIN := 68.0
-const TUMBLE_SPEED := 5.2
-const RECOVERY_TIME := 0.43
 var _recovery_left := 0.0
 var _reaction_index := 0
 var _ko_timer: float = 0.0
@@ -479,8 +474,8 @@ func _step_simulation(intent: InputIntent, dt: float) -> void:
 		if _stun_timer <= 0.0 and (_grounded or _pelvis.linear_velocity.length() < 2.2):
 			state = FighterState.IDLE
 			_stun_timer = 0.0
-		_recovery_left = RECOVERY_TIME
-		_drive_all_joints_to_pose(dt, 0.035)
+		_recovery_left = RagdollTuning.RECOVERY_TIME
+		_drive_all_joints_to_pose(dt, RagdollTuning.STUN_DRIVE)
 		_update_visual_feedback(dt)
 		return
 
@@ -609,7 +604,7 @@ func _update_ground_and_oneway_pass(intent: InputIntent, dt: float) -> void:
 		var dist: float = origin.y - hit_pos.y
 		if dist <= 1.12 and _pelvis.linear_velocity.y <= 3.5:
 			if not _grounded and _pelvis.linear_velocity.y < -2.5 and not is_grabbed() and state != FighterState.SWINGING:
-				_recovery_left = RECOVERY_TIME
+				_recovery_left = RagdollTuning.RECOVERY_TIME
 				sfx_event.emit("foot_tap", hit_pos)
 			_grounded = true
 			_ground_y = hit_pos.y
@@ -661,8 +656,8 @@ func _tick_locomotion_and_suspension(intent: InputIntent, dt: float) -> void:
 	if _grounded and _drop_through_timer <= 0.0:
 		var current_h: float = _pelvis.global_position.y - _ground_y
 		var v_y: float = _pelvis.linear_velocity.y
-		var k_h: float = 1600.0
-		var d_h: float = 280.0
+		var k_h := RagdollTuning.SUSPENSION_STIFFNESS
+		var d_h := RagdollTuning.SUSPENSION_DAMPING
 		var susp_f: float = k_h * (TARGET_STAND_HEIGHT - current_h) - d_h * v_y + _total_mass * _gravity
 		susp_f = clampf(susp_f, -120.0, 560.0)
 		_torso.apply_central_force(Vector3(0.0, susp_f * 0.60, 0.0))
@@ -681,9 +676,9 @@ func _tick_locomotion_and_suspension(intent: InputIntent, dt: float) -> void:
 			sfx_event.emit("whoosh", _torso.global_position)
 	else:
 		var lean_target: float = clampf(-move_x * 0.14, -0.18, 0.18) if _grounded else 0.0
-		lean_target += _wobble() * 0.16
-		var upright_k: float = STAND_GAIN if _grounded else 28.0
-		var upright_d: float = 9.5 if _grounded else 5.5
+		lean_target += _wobble() * RagdollTuning.LEAN_SWAY
+		var upright_k: float = RagdollTuning.STAND_STIFFNESS if _grounded else 28.0
+		var upright_d: float = RagdollTuning.STAND_DAMPING if _grounded else 5.5
 		var torso_err: float = wrapf(lean_target - _torso.rotation.z, -PI, PI)
 		var pelvis_err: float = wrapf(lean_target * 0.5 - _pelvis.rotation.z, -PI, PI)
 		_torso.apply_torque(Vector3(0.0, 0.0, clampf(torso_err * upright_k - _torso.angular_velocity.z * upright_d, -95.0, 95.0)))
@@ -1100,7 +1095,7 @@ func _victory_arc(time: float, holder: Node3D, rest: Vector3, up: Vector3) -> vo
 func _set_limp(limp: bool) -> void:
 	# Retain anatomical stops and anchors, release all pose motors.
 	for body in _body_list:
-		body.angular_damp = LIMP_DAMP if limp else ACTIVE_DAMP
+		body.angular_damp = RagdollTuning.KO_DAMP if limp else RagdollTuning.angular_damping(body.name)
 	for joint in _joints.values():
 		joint.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, not limp)
 
@@ -1114,7 +1109,7 @@ func _tumble(launch: Vector3) -> void:
 	center /= _total_mass
 	_reaction_index = (_reaction_index + 3) % 7
 	var direction := -signf(launch.x) if absf(launch.x) > 0.1 else facing
-	var spin := direction * (TUMBLE_SPEED + 0.45 * (_reaction_index - 3))
+	var spin := direction * (RagdollTuning.TUMBLE_SPEED + RagdollTuning.TUMBLE_VARIANCE * (_reaction_index - 3) / 3.0)
 	for body in _body_list:
 		var tangent := Vector3.BACK.cross(body.global_position - center) * spin
 		body.linear_velocity += tangent + Vector3.UP * 0.42
@@ -1469,7 +1464,7 @@ func _build_ragdoll_rig() -> void:
 		rb.mass = bd["mass"] as float
 		_total_mass += rb.mass
 		rb.linear_damp = 0.35
-		rb.angular_damp = ACTIVE_DAMP
+		rb.angular_damp = RagdollTuning.angular_damping(b_name)
 		rb.can_sleep = false
 		rb.continuous_cd = (b_name.begins_with("lower_") or b_name == "torso")
 		# Strict 2.5D plane lock on EVERY dynamic body
@@ -1529,17 +1524,17 @@ func _build_ragdoll_rig() -> void:
 
 	# Build 11 Generic6DOFJoint3D connections strictly at Z = 0.0
 	_joint_specs = [
-		{"name": "waist",      "a": "pelvis",      "b": "torso",       "anchor": Vector3(0.0, 0.11, 0.0),   "min": -0.60, "max": 0.60, "k": 55.0, "d": 7.0, "tau": 60.0},
-		{"name": "neck",       "a": "torso",       "b": "head",        "anchor": Vector3(0.0, 0.49, 0.0),   "min": -0.55, "max": 0.55, "k": 28.0, "d": 4.2, "tau": 26.0},
-		{"name": "shoulder_l", "a": "torso",       "b": "upper_arm_l", "anchor": Vector3(0.0, 0.42, 0.0),   "min": -2.95, "max": 2.95, "k": 26.0, "d": 3.2, "tau": 28.0},
-		{"name": "elbow_l",    "a": "upper_arm_l", "b": "lower_arm_l", "anchor": Vector3(0.0, 0.14, 0.0),   "min": -2.35, "max": 2.35, "k": 20.0, "d": 2.6, "tau": 22.0},
-		{"name": "shoulder_r", "a": "torso",       "b": "upper_arm_r", "anchor": Vector3(0.0, 0.42, 0.0),   "min": -2.95, "max": 2.95, "k": 26.0, "d": 3.2, "tau": 28.0},
-		{"name": "elbow_r",    "a": "upper_arm_r", "b": "lower_arm_r", "anchor": Vector3(0.0, 0.14, 0.0),   "min": -2.35, "max": 2.35, "k": 20.0, "d": 2.6, "tau": 22.0},
-		{"name": "hip_l",      "a": "pelvis",      "b": "upper_leg_l", "anchor": Vector3(0.0, -0.11, 0.0),  "min": -2.20, "max": 2.20, "k": 38.0, "d": 5.0, "tau": 40.0},
-		{"name": "knee_l",     "a": "upper_leg_l", "b": "lower_leg_l", "anchor": Vector3(0.0, -0.47, 0.0),  "min": -2.20, "max": 2.20, "k": 28.0, "d": 3.8, "tau": 30.0},
-		{"name": "hip_r",      "a": "pelvis",      "b": "upper_leg_r", "anchor": Vector3(0.0, -0.11, 0.0),  "min": -2.20, "max": 2.20, "k": 38.0, "d": 5.0, "tau": 40.0},
-		{"name": "knee_r",     "a": "upper_leg_r", "b": "lower_leg_r", "anchor": Vector3(0.0, -0.47, 0.0),  "min": -2.20, "max": 2.20, "k": 28.0, "d": 3.8, "tau": 30.0},
-		{"name": "sash",       "a": "pelvis",      "b": "belt_sash",   "anchor": Vector3(-0.08, -0.02, 0.0),"min": -1.80, "max": 1.80, "k": 5.0,  "d": 1.2, "tau": 6.0},
+		{"name": "waist",      "a": "pelvis",      "b": "torso",       "anchor": Vector3(0.0, 0.11, 0.0),   "limit": RagdollTuning.WAIST_LIMIT, "k": 55.0, "d": 7.0, "tau": 60.0},
+		{"name": "neck",       "a": "torso",       "b": "head",        "anchor": Vector3(0.0, 0.49, 0.0),   "limit": RagdollTuning.NECK_LIMIT, "k": 28.0, "d": 4.2, "tau": 26.0},
+		{"name": "shoulder_l", "a": "torso",       "b": "upper_arm_l", "anchor": Vector3(0.0, 0.42, 0.0),   "limit": RagdollTuning.SHOULDER_LIMIT, "k": 26.0, "d": 3.2, "tau": 28.0},
+		{"name": "elbow_l",    "a": "upper_arm_l", "b": "lower_arm_l", "anchor": Vector3(0.0, 0.14, 0.0),   "limit": RagdollTuning.ELBOW_LIMIT, "k": 20.0, "d": 2.6, "tau": 22.0},
+		{"name": "shoulder_r", "a": "torso",       "b": "upper_arm_r", "anchor": Vector3(0.0, 0.42, 0.0),   "limit": RagdollTuning.SHOULDER_LIMIT, "k": 26.0, "d": 3.2, "tau": 28.0},
+		{"name": "elbow_r",    "a": "upper_arm_r", "b": "lower_arm_r", "anchor": Vector3(0.0, 0.14, 0.0),   "limit": RagdollTuning.ELBOW_LIMIT, "k": 20.0, "d": 2.6, "tau": 22.0},
+		{"name": "hip_l",      "a": "pelvis",      "b": "upper_leg_l", "anchor": Vector3(0.0, -0.11, 0.0),  "limit": RagdollTuning.HIP_LIMIT, "k": 38.0, "d": 5.0, "tau": 40.0},
+		{"name": "knee_l",     "a": "upper_leg_l", "b": "lower_leg_l", "anchor": Vector3(0.0, -0.47, 0.0),  "limit": RagdollTuning.KNEE_LIMIT, "k": 28.0, "d": 3.8, "tau": 30.0},
+		{"name": "hip_r",      "a": "pelvis",      "b": "upper_leg_r", "anchor": Vector3(0.0, -0.11, 0.0),  "limit": RagdollTuning.HIP_LIMIT, "k": 38.0, "d": 5.0, "tau": 40.0},
+		{"name": "knee_r",     "a": "upper_leg_r", "b": "lower_leg_r", "anchor": Vector3(0.0, -0.47, 0.0),  "limit": RagdollTuning.KNEE_LIMIT, "k": 28.0, "d": 3.8, "tau": 30.0},
+		{"name": "sash",       "a": "pelvis",      "b": "belt_sash",   "anchor": Vector3(-0.08, -0.02, 0.0),"limit": RagdollTuning.SASH_LIMIT, "k": 5.0,  "d": 1.2, "tau": 6.0},
 	]
 
 	for js in _joint_specs:
@@ -1568,8 +1563,8 @@ func _build_ragdoll_rig() -> void:
 		joint.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, false)
 
 		joint.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
-		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, js["min"] as float)
-		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, js["max"] as float)
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, -float(js.limit))
+		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, js.limit)
 
 		joint.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING, true)
 		joint.set_param_z(Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS, js["k"] as float)
@@ -1631,7 +1626,12 @@ func _drive_all_joints_to_pose(dt: float, drive_scale: float) -> void:
 
 
 func _wobble() -> float:
-	return facing * (_recovery_left / RECOVERY_TIME) * sin((RECOVERY_TIME - _recovery_left) * 23.0)
+	var recovery := _recovery_left / RagdollTuning.RECOVERY_TIME
+	var elapsed := RagdollTuning.RECOVERY_TIME - _recovery_left
+	var sway := recovery * sin(elapsed * RagdollTuning.RECOVERY_FREQUENCY)
+	if _grounded and state == FighterState.IDLE and absf(_last_intent.move.x) > 0.15:
+		sway += RagdollTuning.GAIT_SWAY * sin(_walk_phase) * absf(_last_intent.move.x)
+	return facing * sway
 
 
 func _compute_pose_targets() -> Dictionary:
