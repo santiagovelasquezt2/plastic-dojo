@@ -17,6 +17,8 @@ var _links: Array[MeshInstance3D] = []
 var _tips: Array[Vector3] = []
 var _phase := 0.0
 var _flukes: Array[MeshInstance3D] = []
+var _tail: MeshInstance3D
+var _fan: MeshInstance3D
 var _shell: StandardMaterial3D
 var _flash := 0.0
 
@@ -140,23 +142,75 @@ func _bead(offset: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
 	return bead
 
 
+func _load_model() -> Node3D:
+	var path := "res://assets/models/props/dodgeball.glb" if lethal else "res://assets/models/props/plastic_fish.glb"
+	if not ResourceLoader.exists(path):
+		return null
+	var scene := load(path) as PackedScene
+	return scene.instantiate() as Node3D if scene else null
+
+
+func _bind_model(model: Node3D) -> bool:
+	if not lethal:
+		var tail := model.get_node_or_null("Koi/Tail") as MeshInstance3D
+		var fan := model.get_node_or_null("Koi/Tail/Fan") as MeshInstance3D
+		if not tail or not fan:
+			return false
+		_tail = tail
+		_fan = fan
+		# Fit the cheek to the existing rubber collider, leaving the fins free.
+		model.scale = Vector3.ONE * (RADIUS / 0.185)
+		_tick_tail(0)
+		return true
+	var ball := model.get_node_or_null("dodgeball") as MeshInstance3D
+	if not ball or not ball.mesh:
+		return false
+	for i in ball.mesh.get_surface_count():
+		var mat := ball.get_active_material(i) as StandardMaterial3D
+		if mat and mat.resource_name == "Ice candy":
+			# Spares share the mesh but must pulse independently of the match ball.
+			_shell = mat.duplicate()
+			_shell.emission_enabled = true
+			ball.set_surface_override_material(i, _shell)
+			return true
+	return false
+
+
 func _build_visuals() -> void:
+	var model := _load_model()
+	if model and not _bind_model(model):
+		model.free()
+		model = null
+	if model:
+		add_child(model)
+		if not lethal:
+			return
+	var milk := make_glossy_material(Color("fff9d1"), 0.2, 0.0, Color("fff1ab"), 1.15)
+	if not model:
+		_build_fallback(milk)
+		if not lethal:
+			return
+	# Keep the charge lights clear of the star on the front badge.
+	var radius := 0.17 if model else 0.085
+	var depth := 0.18 if model else 0.25
+	for i in MAX_KOS:
+		var angle := TAU * i / MAX_KOS
+		var point := Vector3(sin(angle) * radius, cos(angle) * radius, depth)
+		_lights.append(_bead(point, Vector3.ONE * 0.105, milk))
+
+
+func _build_fallback(milk: Material) -> void:
 	var sun := make_glossy_material(Color("ffc228"), 0.28, 0.1, Color("ff980d"), 0.55)
 	var ink := make_glossy_material(Color("422044"))
-	var milk := make_glossy_material(Color("fff9d1"), 0.2, 0.0, Color("fff1ab"), 1.15)
-	var coral := make_glossy_material(Color("ff3557"))
-	var aqua := make_glossy_material(Color("00d8cb"))
 	if not lethal:
+		var coral := make_glossy_material(Color("ff3557"))
+		var aqua := make_glossy_material(Color("00d8cb"))
 		_fish(aqua, coral, sun, milk, ink)
 		return
 	_shell = sun
 	_bead(Vector3.ZERO, Vector3.ONE * RADIUS * 2, sun)
 	_bead(Vector3(0, 0, 0.09), Vector3(0.43, 0.43, 0.32), ink)
 	_bead(Vector3(0, 0, 0.13), Vector3(0.37, 0.37, 0.26), sun)
-	for i in MAX_KOS:
-		var angle := TAU * i / MAX_KOS
-		var point := Vector3(sin(angle), cos(angle), 0) * 0.085 + Vector3.BACK * 0.25
-		_lights.append(_bead(point, Vector3.ONE * 0.105, milk))
 
 
 func _fish(aqua: Material, coral: Material, sun: Material, milk: Material, ink: Material) -> void:
@@ -181,10 +235,15 @@ func _fish(aqua: Material, coral: Material, sun: Material, milk: Material, ink: 
 func _tick_tail(delta: float) -> void:
 	# A traveling bend from the spine to the forked tail. Throw spin adds drag.
 	_phase += delta * (10.0 + minf(12, linear_velocity.length()))
+	var drag := clampf(angular_velocity.z * 0.03, -0.5, 0.5)
+	if _tail:
+		_tail.rotation.z = (sin(_phase) - drag) * 0.46
+		_fan.rotation.z = (sin(_phase - 1.1) - drag) * 0.63
+		return
 	var anchor := Vector3.LEFT * 0.22
 	var bend := 0.0
 	for i in _links.size():
-		bend = (sin(_phase - i * 0.24) - clampf(angular_velocity.z * 0.03, -0.5, 0.5)) * (i + 1) * 0.105
+		bend = (sin(_phase - i * 0.24) - drag) * (i + 1) * 0.105
 		anchor += Vector3.LEFT.rotated(Vector3.BACK, bend) * LINK_LENGTH
 		_tips[i] = anchor
 		_links[i].position = anchor

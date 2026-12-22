@@ -9,6 +9,11 @@ var contacts := 0
 var self_contacts := 0
 
 
+class ProceduralBall extends PartyBall:
+	func _load_model() -> Node3D:
+		return null
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -19,8 +24,8 @@ func _check(ok: bool, label: String) -> void:
 		printerr("[BALL] FAIL ", label)
 
 
-func _ball(lethal: bool) -> PartyBall:
-	var toy := PartyBall.new()
+func _ball(lethal: bool, procedural := false) -> PartyBall:
+	var toy := ProceduralBall.new() if procedural else PartyBall.new()
 	toy.lethal = lethal
 	toy.position = Vector3(-1.35, 1.2, 0)
 	root.add_child(toy)
@@ -44,15 +49,21 @@ func _reset() -> void:
 	contacts = 0
 
 
-func _run() -> void:
-	root.add_child(preload("res://scenes/arena/lantern_cliff_courtyard.tscn").instantiate())
-	for fighter in [a, b]:
-		fighter.setup(int(fighter == b), Color.GREEN, Vector3.ZERO)
-		root.add_child(fighter)
+func _test_fish(procedural: bool) -> void:
 	await _reset()
-	var kite := _ball(false)
-	_check(kite.has_node("FishBody") and kite.has_node("Dorsal") and kite._flukes.size() == 2, "fish body and forked tail")
-	var tail := kite._flukes[0].position
+	var kite := _ball(false, procedural)
+	var tail: Vector3
+	var hinges: Vector2
+	if procedural:
+		_check(kite.has_node("FishBody") and kite.has_node("Dorsal") and kite._flukes.size() == 2, "fish body and forked tail")
+		tail = kite._flukes[0].position
+	else:
+		_check(kite._tail != null and kite._fan != null and kite._links.is_empty(), "imported fish replaces beads")
+		if not kite._tail or not kite._fan:
+			kite.queue_free()
+			return
+		_check(kite._fan.get_parent() == kite._tail and kite._tail.is_visible_in_tree(), "visible fork on live hinge")
+		hinges = Vector2(kite._tail.rotation.z, kite._fan.rotation.z)
 	var grab := InputIntent.new()
 	grab.grab_pressed = true
 	a.apply_intent(grab, 1.0 / 120)
@@ -62,8 +73,12 @@ func _run() -> void:
 	toss.punch_pressed = true
 	toss.move = Vector2.RIGHT
 	a.apply_intent(toss, 1.0 / 120)
+	var travel := Vector2.ZERO
 	for i in 32:
 		await physics_frame
+		if not procedural:
+			var pose := Vector2(kite._tail.rotation.z, kite._fan.rotation.z)
+			travel = travel.max((pose - hinges).abs())
 	_check(contacts > 0 and b.health == 100 and a.health == 100, "Capture the Fish contact is harmless")
 	kite.global_position = Vector3(4, 1.35, 0)
 	kite.on_thrown(a, Vector3.DOWN * 4)
@@ -73,8 +88,12 @@ func _run() -> void:
 		if kite.global_position.y < 0.4 and kite.linear_velocity.y > 1.0:
 			bounced = true
 	_check(bounced and kite.last_thrower == a, "rubber bounce retains credit")
-	_check(kite._flukes[0].position.distance_to(tail) > 0.01, "tail bends in flight")
-	_check(kite._tips.size() == 9 and kite._tips.back().is_finite(), "flexible tail")
+	if procedural:
+		_check(kite._flukes[0].position.distance_to(tail) > 0.01, "tail bends in flight")
+		_check(kite._tips.size() == 9 and kite._tips.back().is_finite(), "flexible tail")
+	else:
+		_check(travel.x > 0.3, "sculpted tail bends in flight")
+		_check(travel.y > 0.3, "fan bends independently")
 	var blast := ChiBall.new()
 	root.add_child(blast)
 	blast.launch(b, Vector2.RIGHT, kite.global_position + Vector3.LEFT * 0.5)
@@ -83,8 +102,28 @@ func _run() -> void:
 	_check(kite.last_thrower == b and kite.linear_velocity.x > 0, "Chi blast redirects and credits striker")
 	print("[BALL] Capture the Fish contacts=", contacts, " bounced=", bounced)
 	kite.queue_free()
+
+
+func _run() -> void:
+	root.add_child(preload("res://scenes/arena/lantern_cliff_courtyard.tscn").instantiate())
+	for fighter in [a, b]:
+		fighter.setup(int(fighter == b), Color.GREEN, Vector3.ZERO)
+		root.add_child(fighter)
+	await _test_fish(true)
+	await _test_fish(false)
 	await _reset()
+	var fallback := _ball(true, true)
+	_check(fallback._shell != null and fallback._lights.size() == 3, "procedural ball has shell and charges")
+	fallback.free()
 	var gold := _ball(true)
+	var mesh := gold.find_child("dodgeball", true, false) as MeshInstance3D
+	_check(mesh != null and mesh.is_visible_in_tree() and gold._lights.size() == 3, "live dodgeball model and charges")
+	if mesh:
+		var materials := range(mesh.mesh.get_surface_count()).map(func(i): return mesh.get_active_material(i))
+		_check(gold._shell in materials and gold._shell.emission_enabled, "glow on imported surface")
+	var spare := _ball(true)
+	_check(spare._shell != gold._shell, "personal ball has independent glow")
+	spare.free()
 	gold.global_position = Vector3(7, PartyBall.RADIUS, 0)
 	gold.on_thrown(a, Vector3.RIGHT * 0.2)
 	for i in 24:
