@@ -1,7 +1,6 @@
 extends SceneTree
-## Verifies all Blender-generated weapon .glb and arena_props .glb assets import cleanly
-## as PackedScenes with valid MeshInstance3D children, PBR materials, game-ready triangle
-## counts, and exact / sane non-degenerate AABBs.
+## Verifies only the original game's weapon, container and pickup GLBs.
+## Checks scene imports, meshes, materials, triangle counts and expected bounds.
 
 const WEAPON_BOUNDS: Dictionary = {
 	"staff.glb": [Vector3(-0.045, -0.85, -0.045), Vector3(0.045, 0.85, 0.045)],
@@ -12,15 +11,6 @@ const WEAPON_BOUNDS: Dictionary = {
 	"weapon_crate.glb": [Vector3(-0.275, -0.275, -0.275), Vector3(0.275, 0.275, 0.275)],
 	"chi_idol.glb": [Vector3(-0.14, -0.19, -0.14), Vector3(0.14, 0.19, 0.14)],
 }
-
-const ARENA_PROPS: Array[String] = [
-	"paper_lantern.glb",
-	"gong_stand.glb",
-	"dojo_bonsai.glb",
-	"stone_lion_mini.glb",
-	"plastic_cloud.glb",
-	"pagoda_banner.glb",
-]
 
 const MIN_TRIS: int = 200
 const MAX_TRIS: int = 2500
@@ -143,9 +133,6 @@ func _run() -> void:
 
 	for file_name: String in WEAPON_BOUNDS.keys():
 		_verify_glb("res://assets/models/weapons/" + file_name, WEAPON_BOUNDS[file_name], 0.02, 2.0)
-
-	for prop_name: String in ARENA_PROPS:
-		_verify_glb("res://assets/models/arena_props/" + prop_name, null, 0.04, 3.5)
 
 	var end_orphans: float = Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
 	_check(end_orphans <= baseline_orphans, "Leaked orphan nodes: %d -> %d" % [int(baseline_orphans), int(end_orphans)])

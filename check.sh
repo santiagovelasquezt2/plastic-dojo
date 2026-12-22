@@ -21,7 +21,7 @@ if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--long" ) ]]; then
 fi
 run_check import --import
 run_check main --quit-after 8
-for test in audio_mix music_mix voice_audio_test prop_models_test custom_parts_models_test; do
+for test in audio_mix music_mix voice_audio_test prop_models_test custom_parts_models_test blender_weapons_test; do
   run_check "$test" --script "res://tests/$test.gd"
 done
 for rate in 60 120; do
