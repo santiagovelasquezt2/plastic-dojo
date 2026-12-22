@@ -331,3 +331,18 @@ func _brawl_from_title() -> void:
 	await _step(3)
 	_check(manager.fighters[0].state == RagdollFighter.FighterState.BLOCKING, "P1 guards after menu")
 	_button(5, JOY_BUTTON_B, false)
+	for round_index in 3:
+		manager.time_remaining = 0.01
+		await _step(5)
+		await process_frame
+		_check(main.winner_overlay.visible and main.winner_overlay._rematch_btn.has_focus(), "winner screen focuses rematch")
+		_button(5, JOY_BUTTON_A, true)
+		_button(5, JOY_BUTTON_A, false)
+		await _step(4)
+		_check(manager.state == MatchManager.MatchState.PLAYING and manager.fighters.size() == 4, "single pad rematch %d" % round_index)
+		_check(devices._slots[0].device_id == 5 and devices._keyboard_slot == -1, "pad retains P1 without keyboard")
+		_check(manager.fighters.slice(1).all(func(f): return f.is_ai), "opponents remain CPUs")
+		_button(5, JOY_BUTTON_B, true)
+		await _step(3)
+		_check(manager.fighters[0].state == RagdollFighter.FighterState.BLOCKING, "P1 guards after rematch")
+		_button(5, JOY_BUTTON_B, false)

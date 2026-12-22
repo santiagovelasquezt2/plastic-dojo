@@ -37,6 +37,7 @@ window/vsync/vsync_mode=1
 common/physics_ticks_per_second=120
 common/physics_interpolation=true
 3d/physics_engine="Jolt Physics"
+jolt_physics_3d/simulation/position_steps=4
 3d/default_gravity=20.0
 3d/default_gravity_vector=Vector3(0, -1, 0)
 

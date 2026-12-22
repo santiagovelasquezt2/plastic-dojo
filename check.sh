@@ -23,7 +23,7 @@ run_check import --import
 run_check main --quit-after 8
 run_check audio_mix --script res://tests/audio_mix.gd
 for rate in 60 120; do
-  for test in physics_soak_test movement_probe fighter_regression edge_cases contact_matrix \
+  for test in physics_soak_test movement_probe fighter_regression joint_load edge_cases contact_matrix \
               grip_regression grab_direction input_regression pad_playtest chi_contacts \
               match_regression bot_duels tv_framing; do
     run_check "$test-$rate" --fixed-fps "$rate" --script "res://tests/$test.gd"
