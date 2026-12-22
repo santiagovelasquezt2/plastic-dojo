@@ -1078,6 +1078,21 @@ func receive_hit(damage: float, knockback: Vector3, attacker: Node, cause_knockd
 		_trigger_ko(attacker, source_tag)
 
 
+func celebrate() -> void:
+	# Results freeze the physics tree. Move only the mesh holders, in world up.
+	var hops := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	for body in _body_list:
+		var holder: Node3D = _visual_nodes[body.name]
+		var up := body.global_basis.inverse() * Vector3.UP
+		hops.parallel().tween_method(_victory_arc.bind(holder, holder.position, up), 0.0, 2.0, 0.64)
+
+
+func _victory_arc(time: float, holder: Node3D, rest: Vector3, up: Vector3) -> void:
+	var phase := fmod(time, 1.0)
+	var height := 0.36 if time < 1.0 else 0.17
+	holder.position = rest + up * height * 4.0 * phase * (1.0 - phase)
+
+
 func _set_limp(limp: bool) -> void:
 	# Retain anatomical stops and anchors, release all pose motors.
 	for body in _body_list:

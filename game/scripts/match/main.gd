@@ -157,14 +157,14 @@ func _on_match_ended(winner_id: int, rankings: Array) -> void:
 		profile.best[drill.name] = maxi(points, profile.best.get(drill.name, 0))
 		var saved := profile.save() == OK
 		var medal := Club.medal(drill, points)
-		winner_overlay.show_results(0, [{"name": drill.name, "rank": 1, "score": points}])
+		winner_overlay.show_results(0, [{"name": drill.name, "rank": 1, "score": points}], "drill")
 		winner_overlay._banner_label.text = "Best   %d" % profile.best[drill.name] if medal.is_empty() else medal + " medal"
 		if unlocked and title_overlay.club._gold():
 			winner_overlay._banner_label.text += "    Gold leaf unlocked"
 		if not saved:
 			winner_overlay._banner_label.text = "Score not saved"
 	else:
-		winner_overlay.show_results(winner_id, rankings)
+		winner_overlay.show_results(winner_id, rankings, match_manager.current_mode)
 
 
 func _play_menu_click() -> void:
