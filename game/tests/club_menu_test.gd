@@ -65,7 +65,7 @@ func _tap(code: int, pad := false) -> void:
 
 
 func _choose(prefix: String, pad := false) -> void:
-	for i in 12:
+	for i in 16:
 		var focused := root.gui_get_focus_owner() as Button
 		if focused != null and focused.text.begins_with(prefix):
 			if pad:
@@ -116,7 +116,7 @@ func _run() -> void:
 		main.free()
 		quit(2)
 		return
-	await _choose("Dojo Club", true)
+	await _choose("Challenges & More", true)
 	_safe(club)
 	await _choose("Stage", true)
 	_safe(club)
@@ -126,23 +126,23 @@ func _run() -> void:
 	_check(main.profile.music == 3 and main.sfx_manager.music._volume == 1, "full volume")
 	await _choose("Music", true)
 	_check(main.profile.music == 0 and main.sfx_manager.music._volume == 0, "music off")
-	await _choose("Toy Locker", true)
+	await _choose("Customize Fighter", true)
 	_safe(club)
 	_check(club.preview.size.x > 0 and club.preview.size.y > 0, "nonempty preview")
 	_check(not club._gold(), "new profile starts locked")
 	for i in 4:
 		await _choose("Lenses", true)
 	_check(main.profile.slots[0][1] == 0, "gold finish cannot be equipped early")
-	await _choose("Design", true)
+	await _choose("Slot", true)
 	await _choose("Headgear", true)
 	await _choose("Gloves")
 	await _choose("Wear this design")
-	var design := PackedInt32Array([2, 0, 0, 1, 0, 0])
+	var design := PackedInt32Array([2, 0, 0, 1, 0, 0, 0, 0, 0])
 	_check(main.profile.look(0) == design and club.mannequin.club_parts == design, "preview and P1 equip")
 	await _choose("Player 1", true)
 	await _choose("Boots", true)
 	await _choose("Wear this design", true)
-	var bot_design := PackedInt32Array([0, 0, 0, 0, 0, 1])
+	var bot_design := PackedInt32Array([0, 0, 0, 0, 0, 1, 0, 0, 0])
 	_check(main.profile.look(1) == bot_design and main.profile.look(0) == design, "second seat has independent outfit")
 	_tap(JOY_BUTTON_B, true)
 	await _frames()
@@ -156,8 +156,8 @@ func _run() -> void:
 	club = main.title_overlay.club
 	_check(main.profile.stage == 1 and main.profile.music == 0 and main.sfx_manager.music._volume == 0, "preferences survive reload")
 	_check(main.profile.selected[0] == 1 and main.profile.look(0) == design, "preset survives reload")
-	await _choose("Dojo Club")
-	await _choose("Toy Locker", true)
+	await _choose("Challenges & More")
+	await _choose("Customize Fighter", true)
 	_check(club.slot == 1, "locker opens on equipped design")
 	_tap(KEY_ESCAPE)
 	await _frames()
@@ -174,10 +174,10 @@ func _run() -> void:
 	_tap(KEY_ESCAPE)
 	await _frames()
 	await _choose("Main Menu", true)
-	await _choose("Dojo Club")
-	await _choose("Solo Drills", true)
+	await _choose("Challenges & More")
+	await _choose("Challenges", true)
 	_safe(club)
-	await _choose("Belt Basics")
+	await _choose("1   Master Pip's Tutorial")
 	_check(mgr.current_mode == "drill" and mgr.state == MatchManager.MatchState.PLAYING, "drill launched")
 	await _step(55)
 	_send(KEY_D, true)
@@ -194,23 +194,60 @@ func _run() -> void:
 	await _frames()
 	var banner := main.winner_overlay._banner_label.text
 	_check(main.winner_overlay.visible and banner.contains("Bronze") and banner.contains("Gold leaf unlocked"), "unlock banner")
+	var toast := main.winner_overlay.get_node("PartUnlock") as Label
+	_check(toast.text.contains("Gold leaf") and toast.global_position.x > 960 and toast.global_position.y > 540, "unlock toast")
 	_safe(main.winner_overlay._banner_label.get_parent().get_parent().get_parent())
-	_check(club._gold() and Club.new(save_path).best.get("Belt Basics") == 3, "best saved")
+	_check(club._gold() and Club.new(save_path).best.get("Master Pip's Tutorial") == 3, "best saved")
 	await _choose("Rematch", true)
 	mgr.time_remaining = 0.001
 	await _frames()
-	_check(Club.new(save_path).best.get("Belt Basics") == 3, "lower score preserves best")
+	_check(Club.new(save_path).best.get("Master Pip's Tutorial") == 3, "lower score preserves best")
 	_tap(JOY_BUTTON_DPAD_RIGHT, true)
 	await _choose("Main Menu", true)
-	await _choose("Dojo Club", true)
-	await _choose("Toy Locker")
+	await _choose("Challenges & More", true)
+	await _choose("Customize Fighter")
 	var edited: int = club.slot
 	for i in 4:
 		await _choose("Lenses")
 	_check(Club.new(save_path).slots[edited][1] == 4, "earned finish available and saved")
 	_safe(club)
+	await _choose("Apply preset")
+	_check(club.mannequin.club_parts == PackedInt32Array(Club.OUTFITS[0]), "preset preview")
+	_test_progression()
 	main.free()
 	await _frames()
 	_cleanup()
 	print("[CLUB] checks=", checks, " failures=", failures, " banner=", banner)
 	quit(int(failures > 0))
+
+
+func _test_progression() -> void:
+	var courses = preload("res://scripts/match/solo_drills.gd").DRILLS
+	var profile := Club.new(save_path)
+	for rank in range(1, 5):
+		var medal: String = Club.MEDALS[rank]
+		for course in courses:
+			var threshold: int = course[medal.to_lower()]
+			_check(Club.medal(course, threshold - 1) == Club.MEDALS[rank - 1], "below " + medal)
+			_check(Club.medal(course, threshold) == medal, "earned " + medal)
+			profile.best[course.name] = threshold
+		_check(profile.save() == OK, "save " + medal)
+		profile = Club.new(save_path)
+		_check(profile.highest_rank() == rank and Club.choice_count(0, rank) == 3 + rank, "unlock " + medal)
+		for course in courses:
+			_check(Club.medal(course, profile.best[course.name]) == medal, "reload " + medal)
+
+	for i in 5:
+		profile.slots[i] = PackedInt32Array([i + 2, 4, 1, 2, 3, 4, i, 1, i % 3])
+	var manager := main.match_manager
+	for i in 5:
+		profile.selected[0] = i
+		_check(profile.save() == OK, "save slot")
+		manager.club = Club.new(save_path)
+		manager.start_match("drill", 2)
+		var live: RagdollFighter = manager.fighters[0]
+		_check(live.club_parts == profile.slots[i] and manager.club.selected[0] == i, "live slot %d" % i)
+		_check(live.get_ragdoll_bodies().size() == manager.fighters[1].get_ragdoll_bodies().size(), "same rig")
+		if i >= 2:
+			_check(live._visual_nodes.head.get_child_count() >= 5, "procedural headgear")
+		manager.return_to_menu()

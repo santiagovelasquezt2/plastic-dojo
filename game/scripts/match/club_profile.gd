@@ -3,8 +3,17 @@ extends RefCounted
 const STAGES := ["Lantern Cliff Courtyard", "Tidal Workshop", "Sunpetal Grove", "Orbit Foundry"]
 const TRIMS := ["Original", "Milk white", "Baoerine", "Jade", "Gold leaf"]
 const COLORS := [Color.WHITE, Color("fff3da"), Color("ff6321"), Color("00caa4"), Color("ffca38")]
-const PARTS := ["Headgear", "Lenses", "Collar", "Gloves", "Knees", "Boots"]
-const HATS := ["Spikes", "Reed hat", "Topknot", "Streamers"]
+const PARTS := ["Headgear", "Lenses", "Collar", "Gloves", "Knees", "Boots", "Gi", "Sash", "Finish"]
+const HATS := ["Spikes", "Reed hat", "Topknot", "Streamers", "Chef hat", "Crown", "Ninja hood"]
+const FINISH := ["Classic", "Satin", "High gloss"]
+const ROUGHNESS := [0.22, 0.55, 0.07]
+const MEDALS := ["", "Bronze", "Silver", "Gold", "Plastic"]
+const REWARDS := ["Gold leaf", "Chef hat", "Crown", "Ninja hood"]
+const PRESETS := ["Scout", "Gardener", "Dancer", "Boxer"]
+const OUTFITS := [
+	[0, 1, 0, 0, 1, 0, 3, 1, 2], [1, 0, 3, 0, 0, 3, 1, 2, 1],
+	[2, 0, 1, 0, 1, 1, 2, 3, 2], [3, 0, 0, 2, 3, 2, 0, 1, 0],
+]
 var path := "user://dojo_club.cfg"
 var stage := 0
 var music := 2
@@ -20,17 +29,25 @@ func _init(file := "user://dojo_club.cfg") -> void:
 		data.load(path)
 	stage = clampi(int(data.get_value("club", "stage", 0)), 0, STAGES.size() - 1)
 	music = clampi(int(data.get_value("club", "music", 2)), 0, 3)
+	if data.has_section("scores"):
+		for key in data.get_section_keys("scores"):
+			best[key] = maxi(0, int(data.get_value("scores", key)))
+
+	# Preserve the original three courses and their earned trim.
+	var renamed := {"Belt Basics": "Master Pip's Tutorial", "Sky Circuit": "Acrobatics"}
+	for old in renamed:
+		var key: String = renamed[old]
+		if best.has(old):
+			best[key] = maxi(best.get(key, 0), best[old])
+	var rank := highest_rank()
 	for i in 5:
 		var parts := PackedInt32Array()
 		for j in PARTS.size():
 			var value := int(data.get_value("look%d" % i, PARTS[j], i % 4 if j == 0 else 0))
-			parts.append(clampi(value, 0, 3 if j == 0 else 4))
+			parts.append(clampi(value, 0, choice_count(j, rank) - 1))
 		slots.append(parts)
 	for i in 4:
 		selected[i] = clampi(int(data.get_value("players", str(i), -1)), -1, 4)
-	if data.has_section("scores"):
-		for key in data.get_section_keys("scores"):
-			best[key] = maxi(0, int(data.get_value("scores", key)))
 
 
 func save() -> Error:
@@ -52,6 +69,8 @@ func look(id: int) -> PackedInt32Array:
 
 
 static func medal(drill: Dictionary, score: int) -> String:
+	if score >= drill.plastic:
+		return "Plastic"
 	if score >= drill.gold:
 		return "Gold"
 	if score >= drill.silver:
@@ -61,18 +80,39 @@ static func medal(drill: Dictionary, score: int) -> String:
 	return ""
 
 
+func highest_rank() -> int:
+	var rank := 0
+	for drill in load("res://scripts/match/solo_drills.gd").DRILLS:
+		rank = maxi(rank, MEDALS.find(medal(drill, best.get(drill.name, 0))))
+	return rank
+
+
+static func choice_count(index: int, rank: int) -> int:
+	if index == 0:
+		return 4 + maxi(0, rank - 1)
+	if index == 8:
+		return FINISH.size()
+	return 5 if rank > 0 else 4
+
+
 # Decorative soft plastic shells follow the existing mesh holders. The
 # collision bodies, joint motors, masses and scoring radii stay untouched.
 static func decorate(f: RagdollFighter, parts: PackedInt32Array) -> void:
 	if parts.size() != PARTS.size():
 		return
-	for index in range(1, parts.size()):
+	if parts[0] >= 4:
+		_headpiece(f, parts[0])
+	for index in [1, 2, 3, 4, 5, 7]:
 		if parts[index] == 0:
 			continue
 		var ink := StandardMaterial3D.new()
 		ink.albedo_color = COLORS[parts[index]]
 		ink.metallic = 0.55 if parts[index] == 4 else 0.08
 		ink.roughness = 0.24
+		if index == 7:
+			_oval(f._visual_nodes.pelvis, ink, Vector3.ZERO, Vector3(0.38, 0.16, 0.38))
+			_oval(f._visual_nodes.belt_sash, ink, Vector3.ZERO, Vector3(0.12, 0.30, 0.11))
+			continue
 		for side in ["l", "r"]:
 			var x := -1.0 if side == "l" else 1.0
 			match index:
@@ -109,3 +149,29 @@ static func _part(parent: Node3D, mesh: Mesh, ink: Material, at: Vector3) -> Mes
 	ornament.position = at
 	parent.add_child(ornament)
 	return ornament
+
+
+static func _headpiece(f: RagdollFighter, style: int) -> void:
+	var head: Node3D = f._visual_nodes.head
+	var ink := StandardMaterial3D.new()
+	ink.albedo_color = f.player_color if f.team_id >= 0 else [COLORS[1], COLORS[4], Color("25243a")][style - 4]
+	ink.roughness = 0.21
+	if style == 6:
+		_oval(head, ink, Vector3(-0.044, 0, 0), Vector3(0.41, 0.49, 0.48))
+		_oval(head, ink, Vector3(0.115, -0.098, 0), Vector3(0.25, 0.17, 0.39))
+		return
+	var band := CylinderMesh.new()
+	band.top_radius = 0.23
+	band.bottom_radius = 0.202
+	band.height = 0.145
+	_part(head, band, ink, Vector3.UP * 0.176)
+	for i in 6:
+		var radial := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 6)
+		if style == 4:
+			_oval(head, ink, Vector3.UP * 0.30 + radial * 0.12, Vector3.ONE * 0.31)
+		else:
+			var peak := CylinderMesh.new()
+			peak.top_radius = 0.016
+			peak.bottom_radius = 0.093
+			peak.height = 0.17
+			_part(head, peak, ink, Vector3.UP * 0.31 + radial * 0.165)

@@ -1807,7 +1807,13 @@ func _get_self_rids() -> Array[RID]:
 
 func _apply_player_appearance() -> void:
 	_plastic_materials.clear()
-	var tunic_mat: Material = _create_plastic_material(player_color, 0.22)
+	const Looks := preload("res://scripts/match/club_profile.gd")
+	var custom := club_parts.size() == Looks.PARTS.size()
+	var dye := player_color
+	if custom and team_id < 0 and club_parts[6] != 0:
+		dye = Looks.COLORS[club_parts[6]]
+	var gloss: float = Looks.ROUGHNESS[club_parts[8]] if custom else 0.22
+	var tunic_mat: Material = _create_plastic_material(dye, gloss)
 	var skin_mat: Material = _create_plastic_material(Color(0.95, 0.80, 0.65), 0.24)
 	var dark_mat: Material = _create_plastic_material(Color(0.14, 0.14, 0.17), 0.28)
 	_plastic_materials.append(tunic_mat)
@@ -1858,7 +1864,7 @@ func _apply_player_appearance() -> void:
 
 	# Attach player-specific hat on head
 	var head_holder: Node3D = _visual_nodes.get("head", null) as Node3D
-	if head_holder != null:
+	if head_holder != null and (club_parts.is_empty() or club_parts[0] < HAT_PATHS.size()):
 		var hat_path: String = HAT_PATHS[player_id if club_parts.is_empty() else club_parts[0]]
 		var hat_loaded: bool = false
 		if ResourceLoader.exists(hat_path):
@@ -1874,7 +1880,7 @@ func _apply_player_appearance() -> void:
 		if not hat_loaded:
 			_build_fallback_hat(player_id, head_holder, tunic_mat, dark_mat)
 	if not club_parts.is_empty():
-		preload("res://scripts/match/club_profile.gd").decorate(self, club_parts)
+		Looks.decorate(self, club_parts)
 	_orient_visuals()
 
 

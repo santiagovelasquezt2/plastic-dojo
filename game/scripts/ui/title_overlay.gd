@@ -157,7 +157,7 @@ func _build_ui() -> void:
 		["Four-Way Brawl", func() -> void: four_way_requested.emit()],
 		["Party Rules", _open_party_menu],
 		["Controls", func() -> void: controls_requested.emit()],
-		["Dojo Club", _open_club],
+		["Challenges & More", _open_club],
 		["Quit", func() -> void: quit_requested.emit()],
 	]
 
@@ -165,7 +165,7 @@ func _build_ui() -> void:
 	for entry in items:
 		var btn := _make_menu_button(String(entry[0]), entry[1])
 		btn_box.add_child(btn)
-		if btn.text == "Dojo Club":
+		if btn.text == "Challenges & More":
 			_club_button = btn
 		if btn.text == "Party Rules":
 			_party_button = btn

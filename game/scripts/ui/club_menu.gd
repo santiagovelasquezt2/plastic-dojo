@@ -9,6 +9,7 @@ signal fullscreen
 signal click
 var profile: RefCounted
 var page := ""
+var preset := 0
 var seat := 0
 var slot := 0
 var column := VBoxContainer.new()
@@ -63,9 +64,9 @@ func _label(text: String, size := 26) -> Label:
 
 func _choice(text: String, callback: Callable) -> Button:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(580, 61)
+	button.custom_minimum_size = Vector2(580, 44 if page == "locker" else 61)
 	button.text = text
-	button.add_theme_font_size_override("font_size", 27)
+	button.add_theme_font_size_override("font_size", 23 if page == "locker" else 27)
 	TitleOverlay.style_button(button)
 	column.add_child(button)
 	actions.append(button)
@@ -89,12 +90,14 @@ func open(next := "home", focus := 0) -> void:
 		child.queue_free()
 	actions.clear()
 	page = next
+	column.add_theme_constant_override("separation", 7 if next == "locker" else 11)
 	match page:
 		"home":
-			_label("Dojo Club", 40)
-			_choice("Solo Drills", func(): open("drills"))
+			_label("Dojo Menu", 40)
+			var first_visit: bool = not profile.best.has(Courses.DRILLS[0].name)
+			_choice("Challenges    Start tutorial" if first_visit else "Challenges", func(): open("drills"))
 			_choice("Stage    " + Club.STAGES[profile.stage], func(): open("stage", profile.stage))
-			_choice("Toy Locker", func(): open("locker"))
+			_choice("Customize Fighter", func(): open("locker"))
 			_choice("Music    " + ["Off", "Soft", "Medium", "Full"][profile.music], _music)
 			_choice("Fullscreen", func(): fullscreen.emit())
 		"stage":
@@ -103,26 +106,36 @@ func open(next := "home", focus := 0) -> void:
 				_choice(Club.STAGES[index], _select_stage.bind(index))
 			_label("Applies to your next round", 22)
 		"drills":
-			_label("Solo Drills     60 seconds", 36)
+			_label("Challenges     60 seconds", 36)
+			var detail := _label("", 24)
+			var targets := _label("", 23)
 			for i in Courses.DRILLS.size():
 				var drill: Dictionary = Courses.DRILLS[i]
 				var best: int = profile.best.get(drill.name, 0)
-				_choice("%s     %s   %d" % [drill.name, Club.medal(drill, best), best], _play.bind(i))
-				_label(drill.hint, 21)
+				var entry := _choice("%d   %s     %s   %d" % [i + 1, drill.name, Club.medal(drill, best), best], _play.bind(i))
+				var describe := func():
+					detail.text = drill.hint
+					targets.text = "Bronze %d     Silver %d     Gold %d     Plastic %d" % [drill.bronze, drill.silver, drill.gold, drill.plastic]
+				entry.focus_entered.connect(describe)
+				entry.mouse_entered.connect(describe)
 		"locker":
-			_label("Toy Locker", 36)
+			_label("Customize Fighter", 36)
 			_choice("Player %d" % (seat + 1), _next_seat)
 			var wearers := ""
 			for i in profile.selected.size():
 				if i != seat and profile.selected[i] == slot:
 					wearers += "  P%d" % (i + 1)
-			_choice("Design %d of 5" % (slot + 1) + wearers, _next_slot)
+			_choice("Slot %d of 5" % (slot + 1) + wearers, _next_slot)
 			for i in Club.PARTS.size():
 				var id: int = profile.slots[slot][i]
 				var paint: String = Club.HATS[id] if i == 0 else Club.TRIMS[id]
+				if i == 8:
+					paint = Club.FINISH[id]
 				_choice(Club.PARTS[i] + "    " + paint, _paint.bind(i))
 			_choice("Wear this design" if profile.selected[seat] != slot else "Wearing    Reset to original", _equip)
-			_label("Earn any medal for gold leaf" if not _gold() else "Gold leaf unlocked", 22)
+			_choice("Apply preset    " + Club.PRESETS[preset], _preset)
+			var rank: int = profile.highest_rank()
+			_label("All parts unlocked" if rank == 4 else "%s medal unlocks %s" % [Club.MEDALS[rank + 1], Club.REWARDS[rank]], 22)
 			_show_toy()
 	_choice("Back", back)
 	for i in actions.size():
@@ -183,15 +196,22 @@ func _next_slot() -> void:
 
 
 func _paint(index: int) -> void:
-	var count := 4 if index == 0 or not _gold() else 5
+	var count := Club.choice_count(index, profile.highest_rank())
 	profile.slots[slot][index] = (profile.slots[slot][index] + 1) % count
 	open("locker", 2 + index)
 	_save()
 
 
+func _preset() -> void:
+	profile.slots[slot] = PackedInt32Array(Club.OUTFITS[preset])
+	preset = (preset + 1) % Club.PRESETS.size()
+	open("locker", 3 + Club.PARTS.size())
+	_save()
+
+
 func _equip() -> void:
 	profile.selected[seat] = -1 if profile.selected[seat] == slot else slot
-	open("locker", 8)
+	open("locker", 2 + Club.PARTS.size())
 	_save()
 
 

@@ -44,7 +44,7 @@ func _run() -> void:
 			main.show_title_screen()
 			await process_frame
 	main.title_overlay._open_club()
-	main.profile.slots[0] = PackedInt32Array([2, 1, 1, 2, 3, 1])
+	main.profile.slots[0] = PackedInt32Array([5, 1, 1, 2, 3, 1, 3, 4, 2])
 	for entry in [["locker", "15_locker"], ["drills", "16_drills"], ["stage", "17_stage"], ["home", "18_club"]]:
 		main.title_overlay.club.open(entry[0])
 		for i in 5:

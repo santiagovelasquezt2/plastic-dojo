@@ -153,14 +153,26 @@ func _on_match_ended(winner_id: int, rankings: Array) -> void:
 	if match_manager.current_mode == "drill":
 		var drill: Dictionary = match_manager.rules.DRILLS[match_manager.drill_index]
 		var points: int = match_manager.fighters[0].score
-		var unlocked: bool = not title_overlay.club._gold()
+		var old_rank: int = profile.highest_rank()
 		profile.best[drill.name] = maxi(points, profile.best.get(drill.name, 0))
 		var saved := profile.save() == OK
 		var medal := Club.medal(drill, points)
 		winner_overlay.show_results(0, [{"name": drill.name, "rank": 1, "score": points}], "drill")
 		winner_overlay._banner_label.text = "Best   %d" % profile.best[drill.name] if medal.is_empty() else medal + " medal"
-		if unlocked and title_overlay.club._gold():
+		if saved and old_rank == 0 and profile.highest_rank() > 0:
 			winner_overlay._banner_label.text += "    Gold leaf unlocked"
+		if saved and profile.highest_rank() > old_rank:
+			var toast := Label.new()
+			toast.name = "PartUnlock"
+			toast.text = "Unlocked   " + " • ".join(Club.REWARDS.slice(old_rank, profile.highest_rank()))
+			toast.add_theme_font_size_override("font_size", 28)
+			toast.add_theme_color_override("font_color", Color("ffdc85"))
+			toast.add_theme_constant_override("outline_size", 9)
+			winner_overlay.add_child(toast)
+			toast.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+			toast.position -= Vector2(110, 75)
+			winner_overlay.visibility_changed.connect(toast.queue_free, CONNECT_ONE_SHOT)
+			toast.create_tween().tween_callback(toast.queue_free).set_delay(4)
 		if not saved:
 			winner_overlay._banner_label.text = "Score not saved"
 	else:
