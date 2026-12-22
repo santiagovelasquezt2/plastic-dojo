@@ -48,6 +48,10 @@ enum MatchState { MENU, PLAYING, PAUSED, FINISHED }
 
 var state: MatchState = MatchState.MENU
 var current_mode: String = "deathmatch"
+const PARTY := ["four_way", "beacon", "kiteball", "ricochet"]
+const TEAM_COLORS := [Color("ff4936"), Color("368aff")]
+var pairs := false
+var rules: Node3D
 var damage_scoring: bool = false
 var ai_difficulty: int = 2 # 0=Dummy, 1=Easy, 2=Medium, 3=Hard
 var time_remaining: float = MATCH_DURATION_SEC
@@ -99,7 +103,7 @@ func _on_slot_disconnected(slot: int) -> void:
 	if fighters[slot].is_ai:
 		return
 	fighters[slot].release_controls()
-	if current_mode in ["local_mp", "four_way"]:
+	if (current_mode == "local_mp" or current_mode in PARTY):
 		fighters[slot].is_ai = true
 		status_message.emit("P%d disconnected. CPU playing until reconnect." % (slot + 1))
 
@@ -107,14 +111,15 @@ func _on_slot_disconnected(slot: int) -> void:
 func _on_slot_connected(slot: int, device: String) -> void:
 	if slot >= fighters.size() or state not in [MatchState.PLAYING, MatchState.PAUSED]:
 		return
-	if current_mode in ["local_mp", "four_way"] or slot == 0:
+	if (current_mode == "local_mp" or current_mode in PARTY) or slot == 0:
 		if fighters[slot].is_ai:
 			fighters[slot].release_controls()
 		fighters[slot].is_ai = false
 		status_message.emit("P%d connected (%s)" % [slot + 1, device])
 
 
-func start_match(mode: String = "deathmatch", player_count: int = 2, rematch := false) -> void:
+func start_match(mode: String = "deathmatch", player_count: int = 2, rematch := false, team_play := false) -> void:
+	pairs = team_play and mode in PARTY
 	current_mode = mode
 	state = MatchState.PLAYING
 	get_tree().paused = false
@@ -134,9 +139,9 @@ func start_match(mode: String = "deathmatch", player_count: int = 2, rematch := 
 			# Keep live device IDs and reserved slots across a Bluetooth reconnect.
 			_input_manager.discard_menu_input()
 		else:
-			_input_manager.configure_players(mode in ["local_mp", "four_way"], selecting_pad, mode == "four_way")
+			_input_manager.configure_players(mode == "local_mp" or mode in PARTY, selecting_pad, mode in PARTY)
 	var total_slots := clampi(player_count, 2, 4)
-	if mode == "four_way":
+	if mode in PARTY:
 		total_slots = 4
 	elif mode == "local_mp" and not rematch:
 		total_slots = maxi(2, _detect_human_slots(4))
@@ -147,6 +152,11 @@ func start_match(mode: String = "deathmatch", player_count: int = 2, rematch := 
 		var is_bot := _should_slot_be_ai(i, mode)
 		var bot_level := 0 if (mode == "sandbox" and is_bot) else ai_difficulty
 		_spawn_fighter(i, is_bot, bot_level)
+
+	if mode in ["beacon", "kiteball", "ricochet"]:
+		rules = load("res://scripts/match/party_rules.gd").new()
+		_entities_root.add_child(rules)
+		rules.begin(self)
 
 	if _camera != null:
 		_camera.set_targets(fighters)
@@ -159,7 +169,7 @@ func start_match(mode: String = "deathmatch", player_count: int = 2, rematch := 
 
 
 func restart_match() -> void:
-	start_match(current_mode, maxi(2, fighters.size()), true)
+	start_match(current_mode, maxi(2, fighters.size()), true, pairs)
 
 
 func return_to_menu() -> void:
@@ -167,6 +177,7 @@ func return_to_menu() -> void:
 	get_tree().paused = false
 	if _camera != null:
 		_camera.clear_spotlight()
+		_camera.set_targets([])
 	_clear_entities()
 	_emit_hud_snapshot()
 
@@ -277,7 +288,10 @@ func _physics_process(delta: float) -> void:
 	if state != MatchState.PLAYING:
 		return
 	_step_respawns(delta)
-	_step_prop_drops(delta)
+	if rules != null:
+		rules.tick(delta)
+	else:
+		_step_prop_drops(delta)
 
 	if current_mode != "sandbox":
 		time_remaining = maxf(0.0, time_remaining - delta)
@@ -302,6 +316,8 @@ func _drive_inputs(delta: float) -> void:
 		var is_bot := bool(f.get("is_ai")) if ("is_ai" in f) else false
 		var intent: Variant = null
 
+		if is_bot and rules != null:
+			intent = rules.bot_intent(f, delta)
 		if not is_bot and _input_manager != null:
 			if _input_manager.has_method("get_intent"):
 				intent = _input_manager.call("get_intent", i)
@@ -314,6 +330,8 @@ func _drive_inputs(delta: float) -> void:
 				if intent.has_method("reset_edge_flags"):
 					intent.call("reset_edge_flags")
 				return
+			if rules != null and not is_bot:
+				rules.charge_spare(f, intent)
 			if f.has_method("apply_intent"):
 				f.call("apply_intent", intent, delta)
 			if intent.has_method("reset_edge_flags"):
@@ -401,6 +419,9 @@ func _spawn_fighter(slot_id: int, is_bot: bool, bot_level: int) -> Node:
 	_entities_root.add_child(fighter)
 
 	var color := PLAYER_COLORS[slot_id % PLAYER_COLORS.size()]
+	if pairs:
+		fighter.team_id = slot_id % 2
+		color = TEAM_COLORS[slot_id % 2]
 	var spawn_pos := SPAWN_POSITIONS[slot_id % SPAWN_POSITIONS.size()]
 	if fighter.has_method("setup"):
 		fighter.call("setup", slot_id, color, spawn_pos, is_bot, bot_level)
@@ -425,20 +446,28 @@ func _spawn_fighter(slot_id: int, is_bot: bool, bot_level: int) -> Node:
 	return fighter
 
 
+func award(fighter: Node, points: int) -> void:
+	if state != MatchState.PLAYING or fighter not in fighters:
+		return
+	for member in fighters:
+		if member == fighter or (pairs and member.team_id == fighter.team_id):
+			member.score += points
+
+
 func _on_fighter_damaged(victim: Node, amount: float, attacker: Node) -> void:
 	if state != MatchState.PLAYING or victim not in fighters or amount <= 0.0:
 		return
 	if _camera != null and amount >= 12.0:
 		_camera.add_shake(clampf(amount * 0.015, 0.12, 0.55))
 
-	if damage_scoring and attacker != victim and attacker in fighters:
-		var aid: int = int(attacker.get("player_id"))
+	if rules == null and damage_scoring and attacker != victim and attacker in fighters:
+		var aid: int = attacker.team_id if pairs else attacker.player_id
 		var acc: float = float(_damage_accum.get(aid, 0.0)) + amount
 		# Fractional blast falloff can leave a full 10 HP a few ulps short.
 		var pts := floori((acc + 1e-9) / 10.0)
 		_damage_accum[aid] = maxf(0.0, acc - float(pts) * 10.0)
 		if pts > 0 and "score" in attacker:
-			attacker.set("score", int(attacker.get("score")) + pts)
+			award(attacker, pts)
 
 
 func _on_fighter_ko(victim: Node, attacker: Node, _cause: String) -> void:
@@ -450,8 +479,10 @@ func _on_fighter_ko(victim: Node, attacker: Node, _cause: String) -> void:
 	_respawn_timers[vid] = RESPAWN_DELAY_SEC
 
 	if attacker != victim and attacker in fighters:
-		var ko_pts := 3 if damage_scoring else 1
-		attacker.set("score", int(attacker.get("score")) + ko_pts)
+		if rules == null:
+			award(attacker, 3 if damage_scoring else 1)
+		elif current_mode == "ricochet" and _cause.begins_with("ricochet"):
+			award(attacker, 1)
 
 	if _camera != null:
 		_camera.add_shake(0.45)
@@ -488,7 +519,7 @@ func _finish_match() -> void:
 	if rankings.size() == 1 or (rankings.size() > 1 and rankings[1].rank != 1):
 		winner_id = int(rankings[0]["player_id"])
 		for f in fighters:
-			if is_instance_valid(f) and "player_id" in f and int(f.get("player_id")) == winner_id:
+			if not pairs and is_instance_valid(f) and "player_id" in f and int(f.get("player_id")) == winner_id:
 				winner_node = f
 				break
 	if _camera != null and winner_node != null and winner_node.is_alive:
@@ -508,12 +539,15 @@ func _build_rankings() -> Array:
 		var score_val: int = int(f.get("score")) if ("score" in f) else 0
 		var col: Color = Color(f.get("player_color")) if ("player_color" in f) else PLAYER_COLORS[pid % 4]
 		var is_bot: bool = bool(f.get("is_ai")) if ("is_ai" in f) else false
+		if pairs and pid >= 2:
+			continue
 		rows.append({
 			"player_id": pid,
-			"name": "Player %d" % (pid + 1),
+			"name": (["Red  P1 + P3", "Blue  P2 + P4"][pid] if pairs else "Player %d" % (pid + 1)),
+			"pair": pairs,
 			"score": score_val,
 			"color": col,
-			"is_ai": is_bot,
+			"is_ai": is_bot and not pairs,
 		})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.score == b.score:
@@ -561,7 +595,10 @@ func _emit_hud_snapshot() -> void:
 			"fighter": f,
 		})
 
+	if pairs and panels.size() == 4:
+		panels = [panels[0], panels[2], panels[1], panels[3]]
 	hud_snapshot_updated.emit({
+		"pairs": pairs,
 		"mode": current_mode,
 		"time_remaining": time_remaining,
 		"panels": panels,
@@ -570,7 +607,7 @@ func _emit_hud_snapshot() -> void:
 
 
 func _should_slot_be_ai(slot_id: int, mode: String) -> bool:
-	if mode in ["local_mp", "four_way"]:
+	if mode == "local_mp" or mode in PARTY:
 		if _input_manager is InputManager:
 			return not _input_manager.is_slot_connected(slot_id)
 		return slot_id > Input.get_connected_joypads().size()
@@ -599,6 +636,7 @@ func _get_fighter_head(f: Node) -> Vector3:
 
 
 func _clear_entities() -> void:
+	rules = null
 	if _sfx_manager != null:
 		_sfx_manager.stop_all()
 	# Projectiles and short-lived effects also live here, outside the prop list.

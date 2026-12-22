@@ -1,0 +1,237 @@
+extends Node3D
+## Match-scoped objectives. All physical players and bots still use InputIntent.
+const GOAL := 7.25
+const HEIGHT := 1.28
+const RADIUS := 1.02
+const PAD := 1.85
+const MINT := Color("52ffe1")
+const GOLD := Color("ffc057")
+var game: MatchManager
+var mode: String
+var ball: PartyBall
+var previous: Vector3
+var last_carrier: RagdollFighter
+var pass_window := 0.0
+var relay_window := 0.0
+var pass_ready := false
+var pad_owner := -1
+var credit := 0.0
+var cooldown := 0.0
+var light: StandardMaterial3D
+var possession := 0.0
+var scores := 0
+
+
+func begin(manager: MatchManager) -> void:
+	game = manager
+	mode = manager.current_mode
+	light = StandardMaterial3D.new()
+	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	light.albedo_color = MINT
+	var lacquer := StandardMaterial3D.new()
+	lacquer.albedo_color = Color("123140")
+	lacquer.roughness = 0.26
+	if mode == "beacon":
+		_box(Vector3(0, 0.013, 0), Vector3(PAD * 2, 0.02, 1.65), lacquer)
+		for side in [-1, 1]:
+			_box(Vector3(0, 0.033, side * 0.77), Vector3(PAD * 2, 0.04, 0.09), light)
+			_box(Vector3(side * PAD, 0.036, 0), Vector3(0.08, 0.05, 1.6), light)
+		for x in 9:
+			_box(Vector3((x - 4) * 0.38, 0.04, 0), Vector3(0.15, 0.03, 0.36), light)
+		return
+	if mode == "kiteball":
+		for side in [-1, 1]:
+			# Side-on scoring gates. The back half sits behind the play plane.
+			for radius in [1.04, 1.11]:
+				var rim := TorusMesh.new()
+				rim.inner_radius = radius - 0.046
+				rim.outer_radius = radius + 0.046
+				rim.material = light if radius < 1.1 else lacquer
+				var node := _mesh(rim, Vector3(side * GOAL, HEIGHT, -0.32))
+				node.rotation.x = PI * 0.5
+				node.scale.x = 0.38
+			_box(Vector3(side * GOAL, 0.095, -0.2), Vector3(1.2, 0.19, 0.8), lacquer)
+			_box(Vector3(side * GOAL, 0.16, 0.24), Vector3(0.88, 0.065, 0.08), light)
+	else:
+		light.albedo_color = GOLD
+	_serve()
+
+
+func _mesh(mesh: Mesh, at: Vector3) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	piece.position = at
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(piece)
+	return piece
+
+
+func _box(at: Vector3, size: Vector3, mat: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.material = mat
+	mesh.size = size
+	_mesh(mesh, at)
+
+
+func _serve() -> void:
+	ball = PartyBall.new()
+	ball.lethal = mode == "ricochet"
+	ball.position = Vector3(0, 2.1, 0)
+	ball.sfx_event.connect(game._on_sfx_event)
+	add_child(ball)
+	previous = ball.position
+	last_carrier = null
+	pass_window = 0
+	relay_window = 0
+	pass_ready = false
+	possession = 0
+
+
+func tick(dt: float) -> void:
+	if mode == "beacon":
+		_beacon(dt)
+		return
+	if not is_instance_valid(ball) or ball.is_queued_for_deletion():
+		cooldown += dt
+		if cooldown >= 0.7:
+			cooldown = 0.0
+			_serve()
+		return
+	relay_window = maxf(0, relay_window - dt)
+	var point := ball.global_position
+	if ball.holder != null:
+		if last_carrier != ball.holder:
+			pass_ready = pass_window > 0 and ball.holder.is_ally(last_carrier)
+			relay_window = 1.0 if pass_ready else 0.0
+			last_carrier = ball.holder
+			possession = 0.0
+		possession += dt
+		pass_window = 1.0
+	else:
+		pass_window = maxf(0, pass_window - dt)
+		if mode == "kiteball" and is_instance_valid(ball.last_thrower):
+			for side in [-1, 1]:
+				var plane: float = GOAL * side
+				if previous.x * side < GOAL and point.x * side >= GOAL:
+					var y := lerpf(previous.y, point.y, (plane - previous.x) / (point.x - previous.x))
+					if absf(y - HEIGHT) <= RADIUS:
+						var assist := pass_ready and relay_window > 0 and last_carrier == ball.last_thrower
+						var scorer := ball.last_thrower as RagdollFighter
+						game.award(scorer, 3 if assist else 2)
+						game.status_message.emit("P%d   %s" % [scorer.player_id + 1, "Relay +3" if assist else "Goal +2"])
+						game._on_sfx_event("meditate_chime", point)
+						scores += 1
+						ball.queue_free()
+						break
+		if point.y < -3.0 or absf(point.x) > 12:
+			ball.queue_free()
+	previous = point
+
+
+func _beacon(dt: float) -> void:
+	var leader: RagdollFighter
+	var posing := false
+	var contested := false
+	for f: RagdollFighter in game.fighters:
+		var p := f.get_focus_position()
+		if not f.is_alive or not f.is_grounded() or f.is_stunned() or f.is_grabbed() or absf(p.x) > PAD or p.y > 2:
+			continue
+		if leader != null and not leader.is_ally(f):
+			contested = true
+			break
+		leader = f
+		posing = posing or f.state == RagdollFighter.FighterState.FREE_POSE
+	if contested or leader == null:
+		light.albedo_color = GOLD if contested else MINT
+		pad_owner = -1
+		credit = 0.0
+		return
+	light.albedo_color = leader.player_color.lightened(0.28)
+	var side := leader.team_id if game.pairs else leader.player_id
+	if side != pad_owner:
+		credit = 0.0
+		pad_owner = side
+	credit += dt * (4.0 if posing else 2.0)
+	if credit >= 1.0 - 1e-8:
+		game.award(leader, 1)
+		credit = maxf(0, credit - 1.0)
+		scores += 1
+
+
+func bot_intent(f: RagdollFighter, dt: float) -> InputIntent:
+	if not f.is_alive or f.ai_level == 0 or f.is_grabbed() or f.is_stunned() or f.get_focus_position().x < -8.6 or f.chi_system.is_busy() or f.is_holding_fighter():
+		return null
+	var input := InputIntent.new()
+	var pos := f.get_focus_position()
+	if mode == "beacon":
+		if absf(pos.x) < PAD - 0.25 and pos.y < 2:
+			if pad_owner == (f.team_id if game.pairs else f.player_id):
+				input.free_pose_held = true
+				return input
+			return null
+		return _chase(f, Vector3(0, 1, 0))
+	if not is_instance_valid(ball) or ball.is_queued_for_deletion():
+		return null
+	if ball.holder == f:
+		var goal := Vector3(GOAL if pos.x >= 0 else -GOAL, HEIGHT, 0)
+		if mode == "ricochet":
+			var enemy: Node = f.bot_controller._find_nearest_enemy(f, pos)
+			if enemy == null:
+				return input
+			goal = enemy.get_focus_position()
+		var distance := absf(goal.x - pos.x)
+		if (distance > 5.8 or pos.y > 2.5) and possession < 1.6:
+			return _chase(f, goal)
+		var delta := goal - f._get_right_hand_tip()
+		input.move = Vector2(delta.x, delta.y + 0.015 * distance * distance - 0.11 * distance).normalized()
+		input.punch_pressed = possession > 0.22
+		return input
+	if ball.holder != null:
+		return null
+	var offset := ball.global_position - pos
+	if offset.length() < 1.4 and ball.can_be_grabbed_by(f):
+		input.move = Vector2(offset.x, offset.y).normalized()
+		input.grab_pressed = true
+		return input
+	return _chase(f, ball.global_position)
+
+
+func _chase(f: RagdollFighter, point: Vector3) -> InputIntent:
+	var input := InputIntent.new()
+	var gap := point - f.get_focus_position()
+	input.move.x = clampf(gap.x * 2, -1, 1)
+	if f.is_grounded() and absf(gap.y) > 1.6:
+		input.jump_pressed = true
+		if gap.y < 0:
+			input.move = Vector2(0, -1)
+	return input
+
+
+# Neutral Chi in Ricochet charges a personal rubber ball instead of lightning.
+# It stays physical after release. Limit each seat to one spare at a time.
+func charge_spare(f: RagdollFighter, input: InputIntent) -> void:
+	if mode != "ricochet" or not f.is_alive or f.is_stunned() or f.is_grabbed():
+		return
+	if not input.chi_mod_held and not input.chi_mod_pressed:
+		return
+	if input.punch_held or input.kick_held or input.block_held or f.chi_system.is_busy():
+		return
+	input.chi_mod_held = false
+	if not input.chi_mod_pressed or f.is_holding_fighter() or f.get_held_weapon() != null:
+		return
+	if f.state == RagdollFighter.FighterState.SWINGING or f.chi_system.is_holding_ball():
+		return
+	var key := "Spare%d" % f.player_id
+	if has_node(key) or not f.chi_system.spend_chi(1.0):
+		return
+	var spare := PartyBall.new()
+	spare.lethal = true
+	spare.name = key
+	spare.position = f._get_right_hand_tip()
+	spare.sfx_event.connect(game._on_sfx_event)
+	add_child(spare)
+	f._held_weapon = spare
+	spare.on_picked_up(f, f._lower_arm_r)
+	input.grab_pressed = false
+	input.grab_held = false
+	game._on_sfx_event("chi_charge", spare.position)

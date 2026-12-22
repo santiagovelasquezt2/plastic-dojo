@@ -19,6 +19,9 @@ func show_results(winner_id: int, rankings: Array) -> void:
 	if _banner_label != null:
 		_banner_label.text = "Draw" if winner_id < 0 else "Player %d wins!" % (winner_id + 1)
 
+	if winner_id >= 0 and not rankings.is_empty() and rankings[0].get("pair", false):
+		_banner_label.text = "Red wins!" if winner_id == 0 else "Blue wins!"
+
 	if _rankings_box != null:
 		for child in _rankings_box.get_children():
 			child.queue_free()

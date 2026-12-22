@@ -21,6 +21,9 @@ func _ready() -> void:
 
 
 func _connect_signals() -> void:
+	title_overlay.party_requested.connect(func(mode: String, pairs: bool) -> void:
+		start_game_mode(mode, 4, pairs)
+	)
 	title_overlay.play_match_requested.connect(func() -> void:
 		start_game_mode("deathmatch", 2)
 	)
@@ -89,12 +92,12 @@ func _connect_signals() -> void:
 	match_manager.match_ended.connect(_on_match_ended)
 
 
-func start_game_mode(mode: String, player_count: int = 2) -> void:
+func start_game_mode(mode: String, player_count: int = 2, pairs := false) -> void:
 	match_manager.selecting_pad = title_overlay.selecting_pad
 	title_overlay.visible = false
 	pause_overlay.close_overlay()
 	winner_overlay.visible = false
-	match_manager.start_match(mode, player_count)
+	match_manager.start_match(mode, player_count, false, pairs)
 
 
 func show_title_screen() -> void:

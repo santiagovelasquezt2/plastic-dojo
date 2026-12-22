@@ -5,6 +5,7 @@ signal play_match_requested()
 signal sandbox_requested()
 signal local_mp_requested()
 signal four_way_requested()
+signal party_requested(mode: String, pairs: bool)
 signal controls_requested()
 signal fullscreen_requested()
 signal quit_requested()
@@ -12,6 +13,14 @@ signal button_clicked()
 
 var _first_button: Button = null
 var selecting_pad := -1
+var _main_menu: VBoxContainer
+var _party_menu: VBoxContainer
+var _party_button: Button
+var _brawl_button: Button
+var _pairs_button: Button
+var _beacon_rule: Label
+var _kiteball_rule: Label
+var _pairs := false
 
 
 func _ready() -> void:
@@ -44,11 +53,18 @@ func _bind_menu_controls() -> void:
 
 func focus_default() -> void:
 	if _first_button != null and is_visible_in_tree():
+		_main_menu.show()
+		_party_menu.hide()
 		_first_button.grab_focus()
 
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event.is_pressed():
+		return
+	if _party_menu.visible and event.is_action("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		button_clicked.emit()
+		_leave_party_menu()
 		return
 	if event is InputEventMouseButton or event.is_action("ui_accept"):
 		selecting_pad = event.device if event is InputEventJoypadButton else -1
@@ -76,6 +92,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var vbox := VBoxContainer.new()
+	_main_menu = vbox
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_theme_constant_override("separation", 19)
 	center.add_child(vbox)
@@ -112,6 +129,7 @@ func _build_ui() -> void:
 		["Sandbox Practice", func() -> void: sandbox_requested.emit()],
 		["Local Multiplayer", func() -> void: local_mp_requested.emit()],
 		["Four-Way Brawl", func() -> void: four_way_requested.emit()],
+		["Party Rules", _open_party_menu],
 		["Controls", func() -> void: controls_requested.emit()],
 		["Fullscreen", func() -> void: fullscreen_requested.emit()],
 		["Quit", func() -> void: quit_requested.emit()],
@@ -121,15 +139,12 @@ func _build_ui() -> void:
 	for entry in items:
 		var btn := _make_menu_button(String(entry[0]), entry[1])
 		btn_box.add_child(btn)
+		if btn.text == "Party Rules":
+			_party_button = btn
 		buttons.append(btn)
 
-	if not buttons.is_empty():
-		_first_button = buttons[0]
-		for i in range(buttons.size()):
-			var prev_btn := buttons[(i - 1 + buttons.size()) % buttons.size()]
-			var next_btn := buttons[(i + 1) % buttons.size()]
-			buttons[i].focus_neighbor_top = buttons[i].get_path_to(prev_btn)
-			buttons[i].focus_neighbor_bottom = buttons[i].get_path_to(next_btn)
+	_first_button = buttons[0]
+	_wrap_focus(buttons)
 
 	var hint := Label.new()
 	hint.text = "Four-Way Brawl fills empty spots with bots."
@@ -139,6 +154,102 @@ func _build_ui() -> void:
 	hint.add_theme_color_override("font_outline_color", Color(1.0, 0.94, 0.72, 0.95))
 	hint.add_theme_constant_override("outline_size", 5)
 	vbox.add_child(hint)
+	_build_party_menu(center, title, subtitle)
+
+
+func _wrap_focus(buttons: Array[Button]) -> void:
+	for i in buttons.size():
+		buttons[i].focus_neighbor_top = buttons[i].get_path_to(buttons[i - 1])
+		buttons[i].focus_neighbor_bottom = buttons[i].get_path_to(buttons[(i + 1) % buttons.size()])
+
+
+func _open_party_menu() -> void:
+	_main_menu.hide()
+	_party_menu.show()
+	_brawl_button.grab_focus()
+
+
+func _leave_party_menu() -> void:
+	_party_menu.hide()
+	_main_menu.show()
+	_party_button.grab_focus()
+
+
+func _build_party_menu(center: CenterContainer, title: TextureRect, subtitle: Label) -> void:
+	_party_menu = VBoxContainer.new()
+	_party_menu.add_theme_constant_override("separation", 15)
+	center.add_child(_party_menu)
+	var wordmark := title.duplicate() as TextureRect
+	wordmark.custom_minimum_size = Vector2(610, 132)
+	_party_menu.add_child(wordmark)
+	var heading := subtitle.duplicate() as Label
+	heading.text = "Party Rules"
+	heading.add_theme_font_size_override("font_size", 42)
+	_party_menu.add_child(heading)
+
+	var modes := [
+		["four_way", "Brawl", "Score knockouts and ring-outs.\nMost points wins."],
+		["beacon", "Beacon", ""],
+		["kiteball", "Kiteball", ""],
+		["ricochet", "Ricochet", "Throw for a KO. Guard to return.\nTap Chi for a spare ball."],
+	]
+	var buttons: Array[Button] = []
+	for entry in modes:
+		var mode := String(entry[0])
+		var button := _make_menu_button(entry[1], func() -> void: party_requested.emit(mode, _pairs))
+		button.custom_minimum_size = Vector2(622, 108)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		# Keep the entire row clickable and let the standard focus style
+		# extend across both the name and its two-line explanation.
+		for state in ["normal", "hover", "pressed"]:
+			button.get_theme_stylebox(state).content_margin_left = 24
+		var rule := Label.new()
+		rule.text = entry[2]
+		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rule.add_theme_font_size_override("font_size", 23)
+		rule.add_theme_color_override("font_color", Color("fff3cf"))
+		rule.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		button.add_child(rule)
+		rule.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		rule.offset_left = 200
+		rule.offset_bottom = -4
+		var divider := ColorRect.new()
+		divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		divider.color = Color("ffc349")
+		divider.position = Vector2(178, 23)
+		divider.size = Vector2(4, 58)
+		button.add_child(divider)
+		_party_menu.add_child(button)
+		buttons.append(button)
+		if mode == "beacon":
+			_beacon_rule = rule
+		if mode == "kiteball":
+			_kiteball_rule = rule
+	_brawl_button = buttons[0]
+	_pairs_button = _make_menu_button("", _toggle_pairs)
+	_pairs_button.add_theme_font_size_override("font_size", 26)
+	_party_menu.add_child(_pairs_button)
+	buttons.append(_pairs_button)
+	_update_party_rules()
+	var back := _make_menu_button("Back", _leave_party_menu)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_party_menu.add_child(back)
+	buttons.append(back)
+	_wrap_focus(buttons)
+	_party_menu.hide()
+
+
+func _toggle_pairs() -> void:
+	_pairs = not _pairs
+	_update_party_rules()
+
+
+func _update_party_rules() -> void:
+	_pairs_button.text = "Pairs on     P1 + P3 vs P2 + P4" if _pairs else "Pairs off     Free-for-all"
+	var objective := "Keep rivals off the lit center." if _pairs else "Stand alone on the lit center."
+	_beacon_rule.text = objective + "\nFree Pose doubles your points."
+	var bonus := "Pass first for a bonus point." if _pairs else "Each goal earns two points."
+	_kiteball_rule.text = "Throw the toy through either hoop.\n" + bonus
 
 
 func _make_menu_button(label_text: String, callback: Callable) -> Button:
