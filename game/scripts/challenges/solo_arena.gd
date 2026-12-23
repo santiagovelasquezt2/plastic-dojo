@@ -37,8 +37,12 @@ func setup(stage_id: String, guide := false) -> void:
 		world.environment.fog_depth_begin *= Fighter.H
 		world.environment.fog_depth_end *= Fighter.H
 		camera.far *= Fighter.H
-		for light: DirectionalLight3D in stage.find_children("*", "DirectionalLight3D", false):
+	_sun = null
+	for light: DirectionalLight3D in stage.find_children("*", "DirectionalLight3D", false):
+		if stage_id != "staring_forest":
 			light.directional_shadow_max_distance *= Fighter.H
+		if not _sun or (light.shadow_enabled and not _sun.shadow_enabled):
+			_sun = light
 	camera.current = true
 	camera.set_physics_process(false)
 	var spawn: Vector3 = stage.get_node("SpawnP1").global_position
@@ -65,12 +69,14 @@ func _spawn(outfit: PackedScene, at: Vector3, direction: int) -> Fighter:
 	var rig := outfit.instantiate()
 	if outfit != BAO:
 		rig.match_fill = fighter_fill
-	_torsos.append(rig.get_node("Pelvis/Torso"))
+		if _sun:
+			rig.sun_direction = _sun.global_basis.z.normalized()
 	fighter.add_child(rig)
 	add_child(fighter)
 	fighter.bind_visual_rig(rig)
+	_stances.append(ReadyStance.new(rig, fighter.facing))
 	fighters.append(fighter)
-	_update_player(fighters.size() - 1)
+	_update_player(fighters.size() - 1, 0.0)
 	fighter.reset_physics_interpolation()
 	return fighter
 
@@ -78,7 +84,7 @@ func _spawn(outfit: PackedScene, at: Vector3, direction: int) -> Fighter:
 func replace_enemy() -> void:
 	if fighters.size() > 1:
 		fighters.pop_back().free()
-		_torsos.pop_back()
+		_stances.pop_back()
 	var spawn: Vector3 = stage.get_node("SpawnP2").global_position
 	if absf(spawn.x - player.pelvis.global_position.x) < Fighter.H:
 		spawn = stage.get_node("SpawnP1").global_position
@@ -100,10 +106,14 @@ func set_frozen(value: bool) -> void:
 	hud.queue_redraw()
 
 
-func tick() -> void:
+func tick(dt := 0.0) -> void:
+	if dt <= 0.0:
+		dt = get_physics_process_delta_time()
 	for i in fighters.size():
-		_update_player(i)
+		_update_player(i, dt)
 	var axis := _aim(0)
+	if not _stances.is_empty() and absf(axis.x) > 0.05:
+		_stances[0].release()
 	player.set_move(axis.x, absf(axis.x) > 0.85)
 	player.set_aim(axis)
 	if grab_held and player.action == &"" and not player.grip and not player.carrying:
