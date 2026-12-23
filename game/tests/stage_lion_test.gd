@@ -26,6 +26,28 @@ func _project(p: Vector3) -> Vector2:
 	return root.get_camera_3d().unproject_position(p) / root.get_visible_rect().size * Vector2(640, 360)
 
 
+func _carvings() -> void:
+	var source := FileAccess.open("res://assets/stages/lion_temple/lion_temple.glb", FileAccess.READ)
+	_check(source != null and source.get_length() <= 6_000_000, "Stage GLB within 6 MB")
+	for name in ["guards", "guards_east"]:
+		var figure := stage.get_node("Scenery/" + name) as MeshInstance3D
+		var vertices: PackedVector3Array = figure.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var crest := Vector2(0, INF)
+		var toes := false
+		for point in vertices:
+			var world := figure.to_global(point)
+			var uv := _project(world)
+			if uv.y < crest.y:
+				crest = uv
+			# The forward part of the boot must project beyond the wall
+			# beneath the skirt and behind the fighting lane.
+			if uv.y > 282 and uv.y < 295 and world.z > -2.7 and world.z < -1.0:
+				toes = true
+		var center := 85.0 if name == "guards" else 560.0
+		_check(absf(crest.x - center) < 10 and absf(crest.y - 34) < 7, name + " helmet in L1")
+		_check(toes, name + " boots in L1")
+
+
 func _survey() -> void:
 	var eye := stage.get_node("Camera3D") as Camera3D
 	_check(eye == root.get_camera_3d() and eye.fov == 35 and eye.rotation.is_zero_approx(), "Lens")
@@ -143,6 +165,7 @@ func _run() -> void:
 	await physics_frame
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "Jolt")
 	_survey()
+	_carvings()
 	_deck("LeftShelf", 86, 214, 245)
 	_deck("Bridge", 225, 401, 174)
 	_deck("RightShelf", 412, 540, 245)
