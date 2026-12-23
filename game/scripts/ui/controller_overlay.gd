@@ -79,7 +79,7 @@ func _paused_input(event: InputEvent) -> void:
 
 
 func _disconnect_input(action: StringName, event: InputEvent) -> void:
-	if arena.roster_locked:
+	if pause.roster_locked:
 		if action == &"ui_accept":
 			pause.quit_to_menu()
 		return
@@ -117,7 +117,7 @@ func _pause_key(event: InputEvent) -> bool:
 func _join_pad(device: int) -> void:
 	if solo or pause.players <= 0:
 		return
-	if arena.roster_locked:
+	if pause.roster_locked:
 		# A mixed CLI lineup may claim predeclared human slots before
 		# kickoff. Never fall through to a CPU or join during play.
 		if arena.mode.remaining == arena.seconds:
@@ -165,7 +165,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func can_join() -> bool:
-	return pause and not solo and not arena.roster_locked and not arena.bot_seats.is_empty() and pause.players > 0
+	return pause and not solo and not pause.roster_locked and not arena.bot_seats.is_empty() and pause.players > 0
 
 
 func show_choices() -> void:
@@ -218,7 +218,7 @@ func _draw_disconnect() -> void:
 	_heading("Controller disconnected", 151)
 	_device(pads.remembered_kind(missing), Vector2(640, 247), .88)
 	_label("Reconnect Player %d’s controller to resume." % (missing + 1), Vector2(640, 334), 29)
-	if arena.roster_locked:
+	if pause.roster_locked:
 		_choices(["Quit to Menu"], 444)
 		return
 	var hint := "A joined player can choose an option below."

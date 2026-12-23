@@ -152,6 +152,7 @@ func _ready() -> void:
 	_spawn_fighters(player_count)
 	_prefer_human_seats()
 	_pause.bot_seats = bot_seats
+	_pause.roster_locked = roster_locked
 	_pause.players = fighters.size()
 	_pause.exit_requested.connect(_finish)
 	_pause.interrupted.connect(_stop_input)
