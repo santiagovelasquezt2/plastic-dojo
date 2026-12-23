@@ -36,7 +36,9 @@ void fragment() {
     // The sea cuts through the same depths but stays closer to focus.
     float water = 1.0 - smoothstep(0.005, 0.04, abs(world.y + 24.0 / 38.0));
     float near_blur = smoothstep(1.15, 3.1, -distance_z) * (1.0 - 0.63 * water);
-    focus_loss = max(focus_loss, max(near_blur, 0.34 * water));
+    // Preserve narrow reflections in the shallows under the dock.
+    float shallows = water * smoothstep(-2.0, 1.0, world.z);
+    focus_loss = max(focus_loss, max(near_blur, 0.34 * water)) * (1.0 - 0.47 * shallows);
     // The sky already carries a broad gradient. Avoid pulling the mast
     // and cable silhouettes into the background blur disc.
     focus_loss *= 1.0 - 0.80 * smoothstep(100.0, 130.0, distance_z);
