@@ -99,7 +99,7 @@ func _start_shot(name: String) -> void:
 
 
 func _start_take() -> void:
-	arena = LESSON.instantiate() if shot in LESSON_SHOTS else MATCH.instantiate()
+	arena = LESSON.instantiate() if shot in LESSON_SHOTS or shot == "recovery" else MATCH.instantiate()
 	if shot == "grab_escape":
 		arena.select_stage(preload("res://scenes/stages/ninja_hideout.tscn"))
 		arena.stage.get_node("SpawnP1").position = Vector3(-.5, -.025, 0)
@@ -123,7 +123,10 @@ func _start_take() -> void:
 		elif shot == "village":
 			arena.stage.get_node("SpawnP1").position = Vector3(-1.28, .06, 0)
 			arena.stage.get_node("SpawnP2").position = Vector3(.94, .11, 0)
-	elif shot in ["staff_duel", "clay_pot", "recovery"]:
+	elif shot == "recovery":
+		arena.get_node("Glade/SpawnP1").position = Vector3(-2.10, .08, 0)
+		arena.get_node("Glade/SpawnP2").position = Vector3(1.24, .16, 0)
+	elif shot in ["staff_duel", "clay_pot"]:
 		arena.get_node("Glade/SpawnP1").position = Vector3(-1.1, .033, 0)
 		arena.get_node("Glade/SpawnP2").position = Vector3(.6, .07, 0)
 	elif shot == "match":
@@ -138,7 +141,7 @@ func _start_take() -> void:
 			printerr("Unknown shot ", shot)
 			quit(1)
 			return
-	if shot in ["recovery", "grab_hold", "wall_slam", "grip_lift", "wall_rebound", "up_toss",
+	if shot in ["grab_hold", "wall_slam", "grip_lift", "wall_rebound", "up_toss",
 			"pot_carry", "crate_carry", "pot_pair", "pot_arc", "clay_pot"]:
 		arena.outfits = arena.outfits.duplicate()
 		arena.outfits[1] = preload("res://scenes/characters/master_bao.tscn")
@@ -197,8 +200,10 @@ func _start_take() -> void:
 			_equip("staff")
 			prop = p1.held_prop
 		"recovery":
-			# The gold pot still knocks a standing opponent off their feet.
-			_equip("gold_pot")
+			# A direct hit knocks the instructor down. The normal clay
+			# belly throw only staggers a standing target.
+			_tutorial_pupil()
+			prop = _recovery_pot(.64)
 		"clay_pot":
 			prop = _loose("clay_pot", p1.pelvis.global_position.x - 1.9, .5)
 			prop.picked_up.connect(func(_who): _mark("pickup"))
@@ -330,8 +335,28 @@ func _start_lesson(lesson: Solo) -> void:
 	lesson._stances[0].release()
 
 
-# These four sources are solo lessons. Use the tutorial roster, damage
-# receiver and breakable discs, without a second player on the same deck.
+func _tutorial_pupil() -> void:
+	# Use the editor wardrobe for the wide-brim tutorial pupil.
+	var rig := p1.get_node("FighterP1")
+	var palette := {"Trousers": Color("2656e2"), "Jacket": Color("d69572")}
+	for mesh: MeshInstance3D in rig.get_node("Pelvis").find_children("*", "MeshInstance3D", true, false):
+		var part := mesh.mesh.surface_get_material(0).resource_name
+		if part in palette:
+			mesh.material_override.set_shader_parameter("pigment", palette[part])
+	var head := rig.get_node("Pelvis/Torso/Head")
+	for child in head.get_children():
+		if child.name in Parts.HAIR_MESHES:
+			child.hide()
+	var hat := Parts.piece(Parts.HAIR, 13)
+	head.add_child(hat)
+	for mesh in hat.get_children():
+		var cloth: StandardMaterial3D = mesh.material_override
+		cloth.emission_enabled = true
+		cloth.emission = Color("f637a1")
+		cloth.emission_energy_multiplier = .7
+
+
+# Use the tutorial roster, damage receiver and breakable discs.
 func _setup_chi() -> void:
 	var solo := LESSON.instantiate()
 	arena = solo
@@ -356,24 +381,7 @@ func _setup_chi() -> void:
 	solo.add_child(update)
 	p1 = solo.player
 	if shot in ["tutorial_meditate", "lightning_ball"]:
-		# Use the editor wardrobe for the wide-brim tutorial pupil.
-		var rig := p1.get_node("FighterP1")
-		var palette := {"Trousers": Color("2656e2"), "Jacket": Color("d69572")}
-		for mesh: MeshInstance3D in rig.get_node("Pelvis").find_children("*", "MeshInstance3D", true, false):
-			var part := mesh.mesh.surface_get_material(0).resource_name
-			if part in palette:
-				mesh.material_override.set_shader_parameter("pigment", palette[part])
-		var head := rig.get_node("Pelvis/Torso/Head")
-		for child in head.get_children():
-			if child.name in Parts.HAIR_MESHES:
-				child.hide()
-		var hat := Parts.piece(Parts.HAIR, 13)
-		head.add_child(hat)
-		for mesh in hat.get_children():
-			var cloth: StandardMaterial3D = mesh.material_override
-			cloth.emission_enabled = true
-			cloth.emission = Color("f637a1")
-			cloth.emission_energy_multiplier = .7
+		_tutorial_pupil()
 	if shot != "tutorial_meditate":
 		p2 = solo._spawn(solo.BAO, Vector3(5.08, .33, 0), -1)
 		if shot != "slam":
@@ -472,7 +480,7 @@ func _stage_move() -> bool:
 			arena.stage.get_node("SpawnP1").position = Vector3(4.72, 1.91, 0)
 			arena.stage.get_node("SpawnP2").position = Vector3(-2.78, 0, 0)
 			arena.stage.get_node("SpawnP3").position = Vector3(-2.16, 0, 0)
-			arena.stage.get_node("SpawnP4").position = Vector3(-.56, 0, 0)
+			arena.stage.get_node("SpawnP4").position = Vector3(-1.27, 0, 0)
 			return true
 		"punch_heavy":
 			a = Vector2(2.54, .99)
@@ -1336,12 +1344,12 @@ func _drive_move(f: int, edge: bool) -> void:
 			# A rearward sweep with travel to the right. Let the physical
 			# landing choose the get-up and fail the shot if it is supine.
 			if edge and f == 26:
-				p2.receive_hit(p1, 14, Vector3(5.55, 1.5, 0), false, false, p2.HitTier.SWEEP_KNOCKDOWN, Vector3.RIGHT)
+				p2.receive_hit(p1, 14, Vector3(5.95, 2.45, 0), false, false, p2.HitTier.SWEEP_KNOCKDOWN, Vector3.LEFT)
 			if edge and f == 32:
 				arena.fighters[1].press(&"kick", Vector2.RIGHT)
 			if f >= 60:
 				p2.set_move(1, true)
-			arena.camera.position.x = .96 + .54 * smoothstep(42, 90, f)
+			arena.camera.position.x = .96 + .19 * smoothstep(42, 90, f)
 			if p2._motion and p2._motion.clip == &"getup_prone":
 				_once(shot)
 			if observed.has(shot) and p2.grounded and not p2.in_hitstun():
@@ -1689,6 +1697,34 @@ func _water(body: Node3D) -> void:
 		_mark("water")
 
 
+func _recovery_pot(offset: float) -> WeaponProp:
+	var item := _loose("gold_pot", p1.pelvis.global_position.x + offset, p1._ground_y + .42)
+	item.picked_up.connect(func(_who): _mark("pickup"))
+	item.released.connect(func(_v): _mark("throw"))
+	item.shattered.connect(func(_at, _impulse): _mark("shatter"))
+	return item
+
+
+func _drive_recovery(f: int, edge: bool) -> void:
+	(arena as Solo).tick(1.0 / Engine.physics_ticks_per_second)
+	if edge and f in [1, 100, 210]:
+		if f > 1:
+			prop = _recovery_pot(-.65)
+		p1.press(&"grab", Vector2(1 if f == 1 else -1, -.85))
+	if edge and f in [38, 143]:
+		p1.press(&"throw", Vector2(1, .08))
+	var forward := (f >= 15 and f < 57) or (f >= 114 and f < 179)
+	var retreat := f >= 71 and f < 100
+	p1.set_move(1.0 if forward else (-1.0 if retreat else 0.0), retreat)
+	p2.set_move(-.65 if f >= 117 and f < 160 else 0.0)
+	var mid := (p1.pelvis.global_position.x + p2.pelvis.global_position.x) / (2 * p1.H)
+	var first := smoothstep(35, 76, f) - smoothstep(89, 112, f)
+	var second := smoothstep(132, 170, f) - smoothstep(204, 233, f)
+	var zoom := first + second
+	var offset := lerpf(.77, .34, first) + .21 * second
+	arena.camera.position = Vector3(mid - offset, 1.43 - .27 * zoom, 6.75 - .94 * zoom)
+
+
 func _drive() -> void:
 	if shot in CHI_LESSONS:
 		_drive_chi()
@@ -1755,14 +1791,7 @@ func _drive() -> void:
 			if edge and f == 60:
 				p2.release_action()
 		"recovery":
-			var mid := (p1.pelvis.global_position.x + p2.pelvis.global_position.x) / (2 * p1.H)
-			arena.camera.position = Vector3(mid - .09, 1.33, 6.24)
-			p1.set_move(1.0 if f > 108 and gap > 3.5 else 0.0)
-			p2.set_move(-1.0 if f > 112 and gap > 3.8 else 0.0)
-			if edge and f == 112:
-				_equip("gold_pot")
-			if edge and f in [41, 142]:
-				p1.press(&"throw", Vector2(1, -.1))
+			_drive_recovery(f, edge)
 		"staff_duel":
 			# Step into the spin, then jump back to open a lane for the throw.
 			var retreat := -.86 if f >= 38 and f < 91 else 0.0
