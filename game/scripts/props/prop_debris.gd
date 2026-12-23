@@ -10,6 +10,8 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 	for piece: MeshInstance3D in source.get_children():
 		var body := RigidBody3D.new()
 		body.mass = .075
+		body.angular_damp = 2.5
+		body.linear_damp = .35
 		body.collision_layer = 0
 		body.collision_mask = 3
 		body.continuous_cd = true
@@ -40,6 +42,8 @@ func _flecks(point: Vector3) -> void:
 	var ceramic := StandardMaterial3D.new()
 	ceramic.albedo_color = Color("e4cdb8")
 	chip.material = ceramic
+	chips.use_fixed_seed = true
+	chips.seed = 3801
 	chips.mesh = chip
 	chips.amount = 17
 	chips.one_shot = true
@@ -58,5 +62,5 @@ func _flecks(point: Vector3) -> void:
 
 func _physics_process(dt: float) -> void:
 	age += dt
-	if age >= 1.3:
+	if age >= 1.3 - 1e-6:
 		queue_free()
