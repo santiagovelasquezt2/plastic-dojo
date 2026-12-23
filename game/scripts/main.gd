@@ -1,10 +1,15 @@
 extends Node
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
+# The current party host has two seats. A second pad owns P2 on launch.
+var bot_seats: Array[int] = []
+var bot_difficulty: Array[int] = [1, 1]
 @onready var menu := $ModeLevelSelect
 
 
 func _ready() -> void:
+	if get_node("/root/Pads").pad_count() < 2:
+		bot_seats.append(1)
 	menu.stage_index = menu.STAGES.find("Glade")
 	menu.confirmed.connect(_start_match)
 
@@ -20,6 +25,8 @@ func _start_match(stage: String, mode: String, _team: bool, seconds: int,
 	var arena := MATCH.instantiate()
 	if stage != "Glade":
 		arena.select_stage(load(path))
+	arena.bot_seats.assign(bot_seats)
+	arena.bot_difficulty.assign(bot_difficulty)
 	arena.mode_name = mode
 	arena.seconds = seconds
 	arena.score_limit = score_limit
@@ -29,6 +36,8 @@ func _start_match(stage: String, mode: String, _team: bool, seconds: int,
 
 
 func _return_to_menu(arena: Node) -> void:
+	bot_seats.assign(arena.bot_seats)
+	bot_difficulty.assign(arena.bot_difficulty)
 	arena.queue_free()
 	menu.back()
 	menu.process_mode = Node.PROCESS_MODE_INHERIT

@@ -3,6 +3,8 @@ extends Node3D
 
 signal finished
 
+const Brain := preload("res://scripts/ai/bot_brain.gd")
+const World := preload("res://scripts/ai/bot_world.gd")
 const Mode := preload("res://scripts/modes/mode_base.gd")
 const CAMERA := preload("res://scripts/camera/arena_camera.gd")
 const MODES := {
@@ -14,28 +16,24 @@ const MODES := {
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const ReadyStance := preload("res://scripts/matches/glade_ready_stance.gd")
 const RAGDOLL := preload("res://scenes/combat/ragdoll_fighter.tscn")
-const DIRECTIONS := [[KEY_A, KEY_D, KEY_S, KEY_W], [KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP]]
-const RUN_KEYS := [KEY_SHIFT, KEY_PERIOD]
-# Match Vector2 precision so equality stays walk (X) or light (Y).
-const STICK_THRESHOLDS := Vector2(0.85, 0.55)
-# W and Up also jump. Keep grounded heavies separate from SoloArena's C/M commands.
-const HEAVY_KEYS := [
-	{KEY_C: &"heavy_punch", KEY_V: &"heavy_kick"},
-	{KEY_N: &"heavy_punch", KEY_M: &"heavy_kick"}
-]
+const Router := preload("res://scripts/input/pad_router.gd")
+const Actions := preload("res://scripts/input/input_actions.gd")
+const Pause := preload("res://scripts/input/pad_pause.gd")
 const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
-const KEYS := [
-	{KEY_W: &"jump", KEY_F: &"punch", KEY_G: &"kick", KEY_H: &"grab", KEY_R: &"guard", KEY_T: &"firefly"},
-	{KEY_UP: &"jump", KEY_J: &"punch", KEY_K: &"kick", KEY_L: &"grab", KEY_I: &"guard", KEY_O: &"firefly"}
-]
-const BUTTONS := {
-	JOY_BUTTON_A: &"jump", JOY_BUTTON_X: &"pad_punch", JOY_BUTTON_Y: &"pad_kick",
-	JOY_BUTTON_RIGHT_SHOULDER: &"grab", JOY_BUTTON_B: &"guard", JOY_BUTTON_LEFT_SHOULDER: &"firefly"
-}
 
 @export var outfits: Array[PackedScene]
 @export_range(0.0, 1.0) var fighter_fill := 0.0
-@export var bot_enabled := false
+@export var bot_seats: Array[int] = []
+@export var bot_difficulty: Array[int] = [1, 1]
+@export var bot_seed := 1
+@export var bot_enabled := false:
+	get: return 1 in bot_seats
+	set(value):
+		if value and 1 not in bot_seats:
+			bot_seats.append(1)
+		elif not value:
+			bot_seats.erase(1)
+			_brains.erase(1)
 @export var seconds := 180
 @export var score_limit := 0
 
@@ -43,6 +41,7 @@ const BUTTONS := {
 @export var damage_scoring := false
 var mode: Mode
 var stage: Node3D
+@onready var pads: Router = get_node("/root/Pads")
 @onready var camera: Camera3D = stage.get_node("Camera3D")
 @onready var hud := $Overlay/CombatHUD
 @onready var vfx := $CombatVFX
@@ -51,11 +50,13 @@ var _stances: Array[ReadyStance] = []
 var _sun: DirectionalLight3D
 var _opening_center: Vector3
 var _bot_delay := 0.0
-var _kick := false
+var _bot_life := 0
+var _brains := {}
+var _bot_world: World
+var _bot_snapshot := {}
 var _reset_delay := 0.0
 var _winner_hold := 0.0
-var _pads: Array[int] = []
-var _pads_tick := -1
+@onready var _pause := Pause.new()
 var _input_tick := -1
 var _pending_inputs: Array[Array] = [[], []]
 
@@ -103,18 +104,19 @@ func _ready() -> void:
 	_opening_center = camera.global_position - Vector3(camera.h_offset, camera.v_offset, 0)
 	hud.external_clock = true
 	hud.set_timer(seconds)
-	_snapshot_pads()
 	var input_step := InputStep.new()
 	input_step.process_physics_priority = -1
 	add_child(input_step)
 	_spawn_pair()
+	_pause.players = fighters.size()
+	_pause.exit_requested.connect(_finish)
+	_pause.interrupted.connect(_stop_input)
+	add_child(_pause)
 	mode = MODES[mode_name].new()
 	add_child(mode)
 	mode.damage_scoring = damage_scoring
 	mode.setup(stage, fighters, seconds, score_limit)
 	camera.objectives = mode.focus
-	if mode_name == "Capture the Fish":
-		bot_enabled = false
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
 		_watch_prop(prop)
 	get_tree().node_added.connect(_watch_prop)
@@ -163,6 +165,7 @@ func _spawn_pair() -> void:
 		fighter.reset_physics_interpolation()
 	camera.set_fighters(fighters)
 	_bot_delay = 0.0
+	_brains.clear()
 
 
 func _update_player(i: int, dt: float) -> void:
@@ -198,6 +201,7 @@ func _physics_process(dt: float) -> void:
 		_reset_delay = 3.0
 		_winner_hold = CAMERA.WINNER_HOLD
 		camera.hold_winner()
+		_pause.players = 0
 		for child in get_children():
 			child.process_mode = Node.PROCESS_MODE_DISABLED
 		return
@@ -205,6 +209,7 @@ func _physics_process(dt: float) -> void:
 		_reset_delay -= dt
 		if _reset_delay <= 1e-6:
 			_reset_delay = 0.0
+			_bot_life += 1
 			_spawn_pair()
 			mode.respawn()
 		return
@@ -219,25 +224,29 @@ func _physics_process(dt: float) -> void:
 		elif mode_name == "Deathmatch" and stage.name == &"Windmill":
 			_reset_delay = 182.0 / 60
 		return
+	_bot_snapshot = {}
 	for i in 2:
-		if i == 1 and bot_enabled:
-			_spar(dt)
+		if i in bot_seats:
+			_spar(dt, i)
 		else:
 			var axis := _aim(i)
 			_pose_input(i, axis)
 			if absf(axis.x) > 0.05 or fighters[i].free_pose:
 				_stances[i].release()
-			# Keyboard directions produce full deflection even when walking.
 			var movement := 0.0 if fighters[i].free_pose else axis.x
-			var running := absf(movement) > 0.05 and (Input.is_physical_key_pressed(RUN_KEYS[i])
-					or (absf(movement) > STICK_THRESHOLDS.x and _keyboard_x(i) == 0))
-			fighters[i].set_move(movement, running)
-			fighters[i].set_aim(axis)
+			fighters[i].set_move(movement, pads.running(i, movement))
+			fighters[i].set_aim(pads.get_aim(i))
 			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
-				if i < _pads.size():
-					var sweep := Vector2(Input.get_joy_axis(_pads[i], JOY_AXIS_RIGHT_X),
-							-Input.get_joy_axis(_pads[i], JOY_AXIS_RIGHT_Y))
-					fighters[i].swing_prop(sweep, sweep.length() > 0.75)
+				var sweep := pads.get_sweep(i)
+				fighters[i].swing_prop(sweep, sweep.length() > Actions.SWEEP_HEAVY)
+
+
+func _stop_input(seat: int) -> void:
+	_pending_inputs[seat].clear()
+	var fighter := fighters[seat]
+	fighter.release_action()
+	fighter.free_pose = false
+	fighter.set_move(0)
 
 
 func _reveal_winner() -> void:
@@ -264,91 +273,63 @@ func _pose_input(i: int, axis: Vector2) -> void:
 	if mode_name != "King of the Hill":
 		return
 	var fighter := fighters[i]
-	var pose := Input.is_physical_key_pressed(KEY_E if i == 0 else KEY_U)
-	var other := Vector2.ZERO
-	if i < _pads.size():
-		var pad := _pads[i]
-		pose = pose or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) > .5 \
-				or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > .5
-		other = Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), -Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
+	var pose := pads.is_pressed(i, &"pose")
+	var other := pads.get_sweep(i)
 	fighter.free_pose = pose and fighter.action == &"" and (axis.length() > .2 or other.length() > .2)
 	if fighter.free_pose:
 		fighter.pose_sticks = Vector2(90 + rad_to_deg(axis.angle()), -90 - rad_to_deg(other.angle()))
 
 
-func _spar(dt: float) -> void:
-	_stances[1].release()
-	var bot := fighters[1]
-	var gap := fighters[0].pelvis.global_position - bot.pelvis.global_position
-	var direction := signf(gap.x)
-	_bot_delay = maxf(0, _bot_delay - dt)
-	bot.set_move(direction if absf(gap.x) > 0.56 else 0.0)
-	if _bot_delay > 0 or bot.knocked_down or bot.action != &"":
+func _spar(dt: float, i := 1) -> void:
+	_stances[i].release()
+	# SoloArena replaces the second fighter between Survival waves.
+	if not mode and _bot_delay > 0:
+		_bot_delay = maxf(0, _bot_delay - dt)
+		if _brains.erase(i):
+			_bot_life += 1
 		return
-	if absf(gap.y) > 1.0 and bot.grounded:
-		bot.press(&"jump", Vector2(0, signf(gap.y)))
-	elif absf(gap.x) < 0.8:
-		bot.press(&"kick" if _kick else &"punch", Vector2(direction, 0))
-		_kick = not _kick
-	else:
-		return
-	_bot_delay = 0.65
-
-
-func _keyboard_x(i: int) -> int:
-	var keys: Array = DIRECTIONS[i]
-	return int(Input.is_physical_key_pressed(keys[1])) - int(Input.is_physical_key_pressed(keys[0]))
+	var level := bot_difficulty[i] if i < bot_difficulty.size() else 1
+	if not _brains.has(i) or _brains[i].difficulty != level:
+		_brains[i] = Brain.new(bot_seed + 65537 * _bot_life, level, i)
+		if mode:
+			_brains[i].mode_input = mode.handle_input
+	var brain: Brain = _brains[i]
+	if brain.due(dt) and (not mode or _bot_snapshot.is_empty()):
+		if not _bot_world:
+			_bot_world = World.new(stage)
+		_bot_snapshot = _bot_world.snapshot(self, [])
+	brain.think(dt, fighters[i], _bot_snapshot)
 
 
 func _aim(i: int) -> Vector2:
-	var keys: Array = DIRECTIONS[i]
-	var axis := Vector2(_keyboard_x(i),
-		int(Input.is_physical_key_pressed(keys[3])) - int(Input.is_physical_key_pressed(keys[2])))
-	if i < _pads.size():
-		var pad := _pads[i]
-		var stick := Vector2(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X), -Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y))
-		if stick.length() > 0.2:
-			axis += stick
-		axis.x += int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT))
-		axis.x -= int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT))
-		axis.y += int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_UP))
-		axis.y -= int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN))
-	return axis.limit_length()
+	return pads.get_move(i)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_echo():
+	var move := pads.event_action(event)
+	var i := pads.event_seat(event)
+	if i < 0 or i >= fighters.size() or move == &"":
 		return
-	var key := KEY_NONE
-	var button := JOY_BUTTON_INVALID
-	if event is InputEventKey:
-		key = event.physical_keycode if event.physical_keycode else event.keycode
-	elif event is InputEventJoypadButton:
-		button = event.button_index
-	else:
-		return
-	if event.is_pressed() and (key == KEY_ESCAPE or button == JOY_BUTTON_START):
+	if event.is_pressed() and move == &"pause":
 		get_viewport().set_input_as_handled()
-		_finish()
+		if event is InputEventKey or mode.winner >= 0:
+			_finish()
+		else:
+			_pause.pause()
 		return
 	if _reset_delay > 0:
 		return
-	if mode_name != "Capture the Fish" and event.is_pressed() and (key == KEY_B or button == JOY_BUTTON_BACK):
+	if event.is_pressed() and move == &"bot_toggle":
 		_queue_input(1, &"toggle_bot")
 		get_viewport().set_input_as_handled()
 		return
-	for i in 2:
-		var move: StringName = KEYS[i].get(key, HEAVY_KEYS[i].get(key, &""))
-		if button != JOY_BUTTON_INVALID and _pads.find(event.device) == i:
-			move = BUTTONS.get(button, &"")
-		if move == &"":
-			continue
-		if event.is_pressed():
-			_queue_input(i, move)
-		elif move == &"guard" or move == &"grab":
-			_queue_input(i, &"release")
-		get_viewport().set_input_as_handled()
+	if move not in Actions.COMBAT:
 		return
+	if event.is_pressed():
+		_queue_input(i, pads.combat_action(event, move))
+	elif move in [&"guard", &"grab"] and not pads.is_pressed(i, move):
+		_queue_input(i, &"release")
+	get_viewport().set_input_as_handled()
 
 
 func _queue_input(i: int, move: StringName) -> void:
@@ -365,27 +346,21 @@ func _begin_input_step() -> void:
 	_drain_input()
 
 
-func _snapshot_pads() -> void:
-	var tick := Engine.get_physics_frames()
-	if _pads_tick != tick:
-		_pads_tick = tick
-		_pads = Input.get_connected_joypads()
-
-
 func _drain_input() -> void:
-	_snapshot_pads()
 	for i in fighters.size():
 		var fighter := fighters[i]
 		var queue := _pending_inputs[i]
 		if queue.is_empty():
 			continue
-		var aim := _aim(i)
+		var aim := pads.get_sweep(i)
+		if aim.is_zero_approx():
+			aim = _aim(i)
 		for move: StringName in queue:
 			if move == &"toggle_bot":
 				bot_enabled = not bot_enabled
 				fighter.free_pose = false
 				fighter.release_action()
-			elif i == 1 and bot_enabled:
+			elif i in bot_seats:
 				continue
 			elif move == &"release":
 				fighter.release_action()
@@ -396,20 +371,19 @@ func _drain_input() -> void:
 
 func _press(i: int, move: StringName, aim: Vector2) -> void:
 	var fighter := fighters[i]
-	var heavy := false
-	if move == &"pad_punch" or move == &"pad_kick":
+	var heavy := move == &"pad_punch" or move == &"pad_kick"
+	if heavy:
 		move = &"punch" if move == &"pad_punch" else &"kick"
-		heavy = i < _pads.size() and Input.is_joy_button_pressed(_pads[i], JOY_BUTTON_RIGHT_STICK)
 	# Light attacks turn the staff, heavy attacks throw it. Grab drops.
 	if fighter.held_prop and fighter.held_prop.kind == &"staff":
-		if move in [&"heavy_punch", &"heavy_kick"] or (heavy and move in RISING_ATTACKS):
+		if move in [&"heavy_punch", &"heavy_kick"] or heavy:
 			move = &"throw"
 		elif move in RISING_ATTACKS:
 			_stances[i].release()
 			fighter.swing_prop(Vector2.UP, true)
 			return
 	# Punch must still throw a held fighter, weapon or mode objective upward.
-	if (heavy or aim.y > STICK_THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
+	if (heavy or aim.y > Actions.THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
 		move = RISING_ATTACKS.get(move, move)
 	if mode.handle_input(i, move, aim):
 		_stances[i].release()
