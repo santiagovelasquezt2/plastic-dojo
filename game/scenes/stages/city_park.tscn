@@ -1,0 +1,151 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/stages/city_park_stage.gd" id="1_stage"]
+[ext_resource type="PackedScene" path="res://assets/stages/city_park/city_park.glb" id="2_model"]
+
+[sub_resource type="Environment" id="Environment_park"]
+background_mode = 1
+background_color = Color(0.051, 0.063, 0.082, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.45, 0.49, 0.72, 1)
+ambient_light_energy = 0.38
+reflected_light_source = 1
+tonemap_mode = 0
+
+[sub_resource type="Shader" id="Shader_lens"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled;
+uniform sampler2D scene : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+void vertex() {
+	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+void fragment() {
+	float scale = max(0.0, log2(VIEWPORT_SIZE.y / 360.0));
+	vec3 sharp = textureLod(scene, SCREEN_UV, 0.0).rgb;
+	vec3 soft = textureLod(scene, SCREEN_UV, scale + 0.6).rgb;
+	vec3 near_light = textureLod(scene, SCREEN_UV, scale + 2.8).rgb;
+	vec3 far_light = textureLod(scene, SCREEN_UV, scale + 4.25).rgb;
+	vec3 base = mix(sharp, soft, 0.46);
+	vec3 bloom = max(near_light - (OUTPUT_IS_SRGB ? 0.16 : 0.035), vec3(0.0));
+	bloom += max(far_light - (OUTPUT_IS_SRGB ? 0.11 : 0.015), vec3(0.0));
+	ALBEDO = base + bloom * (OUTPUT_IS_SRGB ? 0.14 : 0.09);
+}"
+
+[sub_resource type="ShaderMaterial" id="Material_lens"]
+render_priority = -120
+shader = SubResource("Shader_lens")
+
+[sub_resource type="QuadMesh" id="Quad_lens"]
+material = SubResource("Material_lens")
+size = Vector2(2, 2)
+
+[sub_resource type="BoxShape3D" id="Lane"]
+size = Vector3(6.765625, 0.5, 2)
+
+[sub_resource type="BoxShape3D" id="LeftFoundation"]
+size = Vector3(2.5, 2.1066176, 2)
+
+[sub_resource type="BoxShape3D" id="RightFoundation"]
+size = Vector3(2.5, 2.0142045, 2)
+
+[sub_resource type="BoxShape3D" id="End"]
+size = Vector3(0.5, 18, 2)
+
+[node name="CityPark" type="Node3D"]
+script = ExtResource("1_stage")
+
+[node name="Scenery" parent="." instance=ExtResource("2_model")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_park")
+
+[node name="Moonlight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-51, -163, 0)
+light_color = Color(0.79, 0.84, 1, 1)
+light_energy = 1.25
+shadow_enabled = true
+shadow_bias = 0.025
+shadow_normal_bias = 0.22
+directional_shadow_max_distance = 24.0
+
+[node name="Fill" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-18, 35, 0)
+light_color = Color(0.98, 0.83, 0.74, 1)
+light_energy = 0.42
+
+[node name="LeftLanterns" type="OmniLight3D" parent="."]
+position = Vector3(-2, 1.5, -1.2)
+light_color = Color(0.53, 0.64, 1, 1)
+light_energy = 0.8
+omni_range = 3.2
+
+[node name="RightLanterns" type="OmniLight3D" parent="."]
+position = Vector3(1.53, 1.32, -1.2)
+light_color = Color(0.98, 0.34, 0.87, 1)
+light_energy = 0.87
+omni_range = 3.2
+
+[node name="WindowLight" type="OmniLight3D" parent="."]
+position = Vector3(3.5, 1.2, 0.65)
+light_color = Color(1, 0.87, 0.61, 1)
+light_energy = 0.62
+omni_range = 2.8
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 2.265625, 8.920112)
+current = true
+fov = 35.0
+near = 0.05
+far = 70.0
+
+[node name="Lens" type="MeshInstance3D" parent="Camera3D"]
+position = Vector3(0, 0, -0.2)
+cast_shadow = 0
+extra_cull_margin = 64.0
+mesh = SubResource("Quad_lens")
+
+[node name="Floor" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="Lane" type="CollisionShape3D" parent="Floor"]
+position = Vector3(-0.4921875, -0.25, 0)
+shape = SubResource("Lane")
+
+[node name="Walls" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="LeftHouse" type="CollisionShape3D" parent="Walls"]
+position = Vector3(-5.125, 1.0533088, 0)
+shape = SubResource("LeftFoundation")
+
+[node name="RightHouse" type="CollisionShape3D" parent="Walls"]
+position = Vector3(4.140625, 1.0071023, 0)
+shape = SubResource("RightFoundation")
+
+[node name="Left" type="CollisionShape3D" parent="Walls"]
+position = Vector3(-6.625, 8, 0)
+shape = SubResource("End")
+
+[node name="Right" type="CollisionShape3D" parent="Walls"]
+position = Vector3(5.640625, 8, 0)
+shape = SubResource("End")
+
+[node name="LeftRoof" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="RightRoof" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="SpawnP1" type="Marker3D" parent="."]
+position = Vector3(-0.96875, 0, 0)
+
+[node name="SpawnP2" type="Marker3D" parent="."]
+position = Vector3(0.84375, 0, 0)
+
+[node name="SpawnP3" type="Marker3D" parent="."]
+position = Vector3(-5, 2.625, 0)
+
+[node name="SpawnP4" type="Marker3D" parent="."]
+position = Vector3(3.5625, 2.2585227, 0)
