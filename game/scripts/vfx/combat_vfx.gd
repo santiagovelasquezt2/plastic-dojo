@@ -527,11 +527,12 @@ func _wall_dust(t: float, phase: float) -> void:
 	var alpha := smoothstep(0, .19, t) * (1 - smoothstep(.32, 1, t))
 	for i in 20:
 		var a := phase + i * 2.39996
-		var drift := Vector2(.27 * cos(a), .69 * sin(a) - .09)
+		var radius := .28 + .72 * fmod(i * .618, 1.0)
+		var drift := Vector2(.29 * cos(a) * radius, .82 * sin(a) * sqrt(radius) - .15)
 		var pos := drift * spread + Vector2.DOWN * t * t * .34
 		var diameter := (.22 + .53 * sqrt(t)) * (.75 + .21 * (i % 3))
 		var tint := Color("9d8f7a").lerp(Color("cecac1"), .5 + .5 * sin(a))
-		_stamp(CLOUD, pos, Vector2.ONE * diameter, tint, .51 * alpha, a + t)
+		_stamp(CLOUD, pos, Vector2.ONE * diameter, tint, .41 * alpha, a + t)
 
 
 func _landing(t: float) -> void:

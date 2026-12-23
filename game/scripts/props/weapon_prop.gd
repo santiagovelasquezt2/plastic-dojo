@@ -59,6 +59,7 @@ var _sweep_angle := 0.0
 var _life := 0.0
 var _staff_spin := 0.0
 var _was_carried := false
+var _rim_offset := Vector3.ZERO
 var _contacts: Array[Contact] = []
 
 
@@ -219,11 +220,28 @@ func drop() -> void:
 	released.emit(linear_velocity)
 
 
+# While held, the pin is on the upper back rim. Keep the physical hull
+# and shell together in front of the chest, with the opening under the
+# hand. Return to the centre pivot and combat plane for free flight.
+func seat_rim() -> void:
+	if _rim_offset != Vector3.ZERO:
+		return
+	var height := .35 if kind == &"crate" else .27
+	_rim_offset = Vector3(0, -height, height + .12)
+	$Model.position += _rim_offset
+	$Collision.position += _rim_offset
+
+
 func _detach() -> void:
 	if is_instance_valid(grip):
 		grip.node_a = NodePath()
 		grip.queue_free()
 		grip = null
+	if _rim_offset != Vector3.ZERO:
+		$Model.position -= _rim_offset
+		$Collision.position -= _rim_offset
+		global_position += global_basis * Vector3.UP * _rim_offset.y
+		_rim_offset = Vector3.ZERO
 	if is_instance_valid(holder) and holder.held_prop == self:
 		holder.held_prop = null
 	holder = null
