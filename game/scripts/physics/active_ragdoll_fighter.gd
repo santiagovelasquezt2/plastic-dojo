@@ -912,7 +912,7 @@ func _strike_impulse() -> void:
 				elif prop.kind == &"crate" and aim.y >= 0 and aim.y < .12:
 					# Clear the lower leading corner from the belt-height release.
 					aim.y = .12
-				prop.throw_prop(aim)
+				prop.throw_prop(aim, _throw_take == 0)
 				if prop.kind == &"staff":
 					prop.angular_velocity.z = -facing * 2.5
 			elif holding_prop:

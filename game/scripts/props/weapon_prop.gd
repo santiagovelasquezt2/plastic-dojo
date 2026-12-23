@@ -58,6 +58,7 @@ var _angle := 0.0
 var _stroke_timeout := 0.0
 var _grace := 0.0
 var _thrown := false
+var _belly_throw := false
 var _parts: Array[RigidBody3D] = []
 var _speeds: Dictionary[RigidBody3D, Vector3] = {}
 var _struck: Array[Node] = []
@@ -299,7 +300,7 @@ func _detach() -> void:
 	_swinging = false
 
 
-func throw_prop(aim: Vector2) -> bool:
+func throw_prop(aim: Vector2, belly_throw := false) -> bool:
 	if not is_instance_valid(holder):
 		return false
 	var direction := aim.normalized() if aim != Vector2.ZERO else Vector2(holder.facing, .14).normalized()
@@ -307,6 +308,7 @@ func throw_prop(aim: Vector2) -> bool:
 	var velocity := Vector3(direction.x, direction.y, 0) * throw_speed
 	_detach()
 	_thrown = true
+	_belly_throw = belly_throw
 	_struck.clear()
 	if kind == &"shuriken":
 		collision_layer = PROJECTILE
@@ -522,8 +524,9 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3)
 		# Launch away from the wielder even on the descending part of the arc.
 		side = signf(target.pelvis.global_position.x - holder.pelvis.global_position.x)
 		launch = Vector3(side * 5.6, 13.8, 0)
-	elif kind == &"clay_pot" and _thrown and target.grounded:
-		# The rim breaks on contact. Only the short, planted recoil remains.
+	elif kind == &"clay_pot" and _thrown and _belly_throw and target.grounded:
+		# Only the belly-height push gives a short, planted recoil.
+		# Direct ceramic hits retain the knockdown and supine recovery.
 		ceramic = false
 		tier = ActiveRagdollFighter.HitTier.LIGHT
 		slide = side * 1.1
