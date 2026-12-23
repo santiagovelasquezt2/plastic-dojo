@@ -59,6 +59,7 @@ var pose_sticks := Vector2.ZERO
 var carrying: ActiveRagdollFighter
 var held_by: ActiveRagdollFighter
 var grip: PinJoint3D
+var held_prop: WeaponProp
 
 # Parent-first arrays. All anchors and offsets are in the standing bind pose.
 var _parts: Array[RigidBody3D] = []
@@ -199,6 +200,11 @@ func set_move(axis: float, running := false) -> void:
 	_run = running
 
 
+func swing_prop(aim: Vector2) -> void:
+	if is_instance_valid(held_prop):
+		held_prop.swing(aim)
+
+
 ## World XY, positive Y up. Guard latches until release_action(). For a
 ## platform grab, sustained meditation or a charged ball, pass hold=true.
 ## Punch with a captive throws. Down + jump drops through a platform.
@@ -331,7 +337,13 @@ func _start(move: StringName, dt: float) -> void:
 		return
 	if not WINDOWS.has(move) or action != &"" or is_instance_valid(grip):
 		return
-	if is_instance_valid(carrying) or holding_prop:
+	if is_instance_valid(held_prop):
+		if move == &"grab":
+			held_prop.drop()
+			return
+		if move == &"punch":
+			move = &"throw"
+	elif is_instance_valid(carrying) or holding_prop:
 		if move != &"throw" and move != &"punch":
 			return
 		move = &"throw"
@@ -349,6 +361,11 @@ func _start(move: StringName, dt: float) -> void:
 	if absf(_aim.x) > 0.01:
 		facing = 1 if _aim.x > 0 else -1
 	_direction = _aim if _aim != Vector3.ZERO else Vector3.RIGHT * facing
+	if move == &"grab" and grounded and _aim == Vector3.ZERO:
+		# T 3739–3745. Reach down for loose objects even with a neutral stick.
+		var low := _nearest_prop(_floor_point() + Vector3(.52 * facing, .18, 0), .64)
+		if low:
+			_direction = Vector3(facing, -.85, 0).normalized()
 	_default_throw = _aim == Vector3.ZERO
 	_steer = Vector3.ZERO
 	action = move
@@ -398,7 +415,7 @@ func _advance(dt: float) -> void:
 		chi -= 1
 		_charges += 1
 		_next_pulse = INF
-	if action == &"grab" and _hold and not grounded and not carrying:
+	if action == &"grab" and _hold and not grounded and not carrying and not is_instance_valid(held_prop) and not holding_prop:
 		# The hand can catch the underside before the close-grab transfer.
 		_try_grip()
 		if is_instance_valid(grip):
@@ -466,7 +483,9 @@ func _strike_impulse() -> void:
 			var speed := 7.0 if action.begins_with("heavy") else 4.5
 			limb.apply_impulse(_direction * speed * limb.mass, _tip() - limb.global_position)
 		&"throw":
-			if holding_prop:
+			if is_instance_valid(held_prop):
+				held_prop.throw_prop(Vector2(_direction.x, _direction.y))
+			elif holding_prop:
 				prop_thrown.emit(Vector3.ZERO if _default_throw else _direction)
 			elif is_instance_valid(carrying):
 				var victim := carrying
@@ -499,7 +518,25 @@ func sweep_fighters(start: Vector3, finish: Vector3, radius: float) -> Array[Nod
 	return found
 
 
+func _nearest_prop(point: Vector3, distance: float) -> WeaponProp:
+	var nearest: WeaponProp
+	for prop: WeaponProp in get_tree().get_nodes_in_group(WeaponProp.GROUP):
+		if prop.get_world_3d() != get_world_3d() or not prop.available():
+			continue
+		var offset := prop.global_position - point
+		if offset.length() < distance and offset.x * facing > -.65:
+			distance = offset.length()
+			nearest = prop
+	return nearest
+
+
 func _contact() -> void:
+	if action == &"grab":
+		if is_instance_valid(held_prop) or is_instance_valid(carrying) or holding_prop:
+			return
+		var prop := _nearest_prop(_tip(), H * .59)
+		if prop and prop.pickup(self):
+			return
 	var radius := 0.22 if action in [&"grab", &"firefly"] else 0.145
 	for other: ActiveRagdollFighter in sweep_fighters(_previous_tip, _tip(), radius):
 		if _hit.has(other) or is_instance_valid(other.held_by):
@@ -560,6 +597,10 @@ func _update_balls(dt: float) -> void:
 			moving_cue.emit(&"lightning_ball", finish, ball)
 
 
+func _receive(source: ActiveRagdollFighter, damage: int, velocity: Vector3, blockable := true) -> bool:
+	return receive_hit(source, damage, velocity, blockable)
+
+
 func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3, blockable := true) -> bool:
 	var side := source.pelvis.global_position.x - pelvis.global_position.x
 	if blockable and action == &"guard" and frame >= 3 and frame < 5 and side * facing >= 0:
@@ -606,6 +647,8 @@ func _carry(dt: float) -> void:
 
 
 func _drop() -> void:
+	if is_instance_valid(held_prop):
+		held_prop.drop()
 	if is_instance_valid(carrying):
 		carrying.held_by = null
 		carrying.knocked_down = true
@@ -643,6 +686,24 @@ func _release_grip() -> void:
 		grip.node_a = NodePath()
 		grip.queue_free()
 		grip = null
+
+
+# The lead hand pins the shaft. Solve the other arm toward a sliding point
+# on that line. A second hard joint would overconstrain the two shoulders.
+func _staff_support(upper: float, lower: float) -> Vector2:
+	var arm := 37 * PX
+	var forearm := 63.5 * PX
+	var lead := Vector2.RIGHT * 88 * PX
+	lead += Vector2(6 * PX, -arm).rotated(deg_to_rad(upper))
+	lead += Vector2(5 * PX, -forearm).rotated(deg_to_rad(lower))
+	var shaft := Vector2.RIGHT.rotated(held_prop.rotation.z * facing)
+	var along := lead.dot(shaft)
+	var target := lead - shaft * signf(along) * clampf(absf(along), .3, .69)
+	var d := clampf(target.length(), forearm - arm + .01, arm + forearm)
+	var reach := atan2(target.x, -target.y)
+	var shoulder := acos(clampf((arm*arm + d*d - forearm*forearm) / (2*arm*d), -1, 1))
+	var elbow := acos(clampf((forearm*forearm + d*d - arm*arm) / (2*forearm*d), -1, 1))
+	return Vector2(rad_to_deg(reach - shoulder), rad_to_deg(reach + elbow))
 
 
 # Absolute plane angles, in degrees. Positive rotation lifts a hanging
@@ -729,6 +790,16 @@ func _pose(dt: float) -> Array[float]:
 	if (is_instance_valid(carrying) or holding_prop) and action != &"throw":
 		upper = 164
 		lower = 181
+	if is_instance_valid(held_prop) and action != &"throw":
+		if held_prop.kind == &"staff":
+			upper = 66 + 80 * absf(sin(held_prop.rotation.z))
+			lower = 97 + 70 * absf(sin(held_prop.rotation.z))
+			var support := _staff_support(upper, lower)
+			rear_upper = support.x
+			rear_lower = support.y
+		else:
+			upper = 112
+			lower = 149
 	if _rise_time > 0.28:
 		thigh = 82
 		rear_thigh = 65

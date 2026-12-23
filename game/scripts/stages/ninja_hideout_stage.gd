@@ -1,0 +1,86 @@
+@tool
+extends Node3D
+
+# N1 projected endpoints in the Z = 0 lane. The bridge shares a single mesh
+# with both landings. Short bevels join the 1–2 pixel height differences
+# without presenting a vertical edge to a moving foot.
+const PIXELS_PER_METRE := 34.0
+const FLOOR := [Vector2(204, 318), Vector2(278, 318), Vector2(282, 316),
+	Vector2(359, 311), Vector2(362, 310), Vector2(402, 310)]
+const SHELVES := {
+	&"LeftCliff": [Vector2(116, 249), Vector2(211, 249)],
+	&"LowerLeft": [Vector2(210, 179), Vector2(281, 183)],
+	&"UpperLeft": [Vector2(208, 74), Vector2(292, 80)],
+	&"LowerRight": [Vector2(379, 224), Vector2(519, 224)],
+	&"UpperRight": [Vector2(351, 134), Vector2(499, 134)],
+}
+const MAPS := {
+	&"wood": preload("res://assets/stages/ninja_hideout/textures/wood.png"),
+	&"stone": preload("res://assets/stages/ninja_hideout/textures/stone.png"),
+	&"sky": preload("res://assets/stages/ninja_hideout/textures/sky.png"),
+}
+
+# COLOR_0 stores the baked illumination as display values. Sample the maps
+# as data before converting to the renderer's output space.
+const SURFACE := """
+shader_type spatial;
+render_mode cull_disabled, unshaded, fog_disabled;
+uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+uniform bool textured = true;
+void fragment() {
+	vec3 rgb = COLOR.rgb;
+	if (textured) {
+		rgb *= texture(grain, UV).rgb * (255.0 / 128.0);
+	}
+	rgb = clamp(rgb, vec3(0.0), vec3(1.0));
+	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
+	ALBEDO = OUTPUT_IS_SRGB ? rgb : linear_rgb;
+}
+"""
+
+
+func _ready() -> void:
+	var shader := Shader.new()
+	shader.code = SURFACE
+	for mesh: MeshInstance3D in $Scenery.get_children():
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		if MAPS.has(mesh.name):
+			material.set_shader_parameter("grain", MAPS[mesh.name])
+		else:
+			material.set_shader_parameter("textured", false)
+		mesh.material_override = material
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if Engine.is_editor_hint():
+		return
+	_surface($Floor, FLOOR, 0.32)
+	for key in SHELVES:
+		_surface(get_node(NodePath(key)), SHELVES[key], 0.45)
+
+
+func _point(pixel: Vector2, depth: float) -> Vector3:
+	return Vector3((pixel.x - 320) / PIXELS_PER_METRE, (314 - pixel.y) / PIXELS_PER_METRE, depth)
+
+
+func _surface(body: StaticBody3D, profile: Array, half_depth: float) -> void:
+	var faces := PackedVector3Array()
+	var across := Vector3.BACK * (2 * half_depth)
+	for i in range(1, profile.size()):
+		var a := _point(profile[i - 1], -half_depth)
+		var b := _point(profile[i], -half_depth)
+		faces.append_array([a, b, b + across, a, b + across, a + across])
+	var surface := ConcavePolygonShape3D.new()
+	surface.backface_collision = false
+	surface.set_faces(faces)
+	var collision := CollisionShape3D.new()
+	collision.shape = surface
+	body.add_child(collision)
+
+
+func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
+	if deck.get_parent() != self or not deck.is_in_group(&"one_way_platform"):
+		return
+	if dropping:
+		fighter.add_collision_exception_with(deck)
+	else:
+		fighter.remove_collision_exception_with(deck)

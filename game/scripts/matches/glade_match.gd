@@ -69,7 +69,9 @@ func _ready() -> void:
 	world.environment = world.environment.duplicate()
 	world.environment.fog_depth_begin *= Fighter.H
 	world.environment.fog_depth_end *= Fighter.H
-	stage.get_node("Sun").directional_shadow_max_distance *= Fighter.H
+	for child in stage.get_children():
+		if child is DirectionalLight3D:
+			child.directional_shadow_max_distance *= Fighter.H
 	camera.far *= Fighter.H
 	# The [05] optical axis is 0.09 H right and 0.13 H below the tracker
 	# target. The stage already includes that offset before tracking starts.
@@ -167,6 +169,11 @@ func _physics_process(dt: float) -> void:
 			var axis := _aim(i)
 			_pose_input(i, axis)
 			fighters[i].set_move(0.0 if fighters[i].free_pose else axis.x)
+			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
+				var pads := Input.get_connected_joypads()
+				if i < pads.size():
+					fighters[i].swing_prop(Vector2(Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_X),
+							-Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_Y)))
 
 
 func _pose_input(i: int, axis: Vector2) -> void:
