@@ -29,6 +29,21 @@ func _project(p: Vector3) -> Vector2:
 func _carvings() -> void:
 	var source := FileAccess.open("res://assets/stages/lion_temple/lion_temple.glb", FileAccess.READ)
 	_check(source != null and source.get_length() <= 6_000_000, "Stage GLB within 6 MB")
+	_check(source != null and source.get_length() <= 5_800_000, "Lion Temple export within 5.8 MB")
+	# The two inner silhouettes frame the pagoda differently. Check the
+	# actual stone at the height of the brows, independent of sky bloom.
+	var lions := stage.get_node("Scenery/lions") as MeshInstance3D
+	var stone: PackedVector3Array = lions.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var west := -INF
+	var east := INF
+	for point in stone:
+		var uv := _project(lions.to_global(point))
+		if uv.y >= 35 and uv.y <= 55:
+			if uv.x < 320:
+				west = maxf(west, uv.x)
+			else:
+				east = minf(east, uv.x)
+	_check(absf(west - 303) < 9 and absf(east - 356) < 9, "L1 brow silhouettes")
 	for name in ["guards", "guards_east"]:
 		var figure := stage.get_node("Scenery/" + name) as MeshInstance3D
 		var vertices: PackedVector3Array = figure.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

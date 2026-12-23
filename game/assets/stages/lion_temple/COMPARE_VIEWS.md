@@ -15,11 +15,11 @@ for rate in 60 120; do
 done
 ```
 
-Each test run exercises Jolt at both physics rates. It checks the projected contacts and edges, single-sided traversal, drop-through, uninterrupted floor, side walls, four spawns, weight travel and overlap with a fighter-layer probe.
+Each test run exercises Jolt at both physics rates. The asset checks cover the 5,800,000-byte limit, the silhouettes of both brows, helmet height and boot placement. The Jolt checks cover the projected contacts and edges, single-sided traversal, drop-through, uninterrupted floor, side walls, four spawns, weight travel and overlap with a fighter-layer probe.
 
 ## Capture
 
-Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. V12 samples L1 at frame 2 with the gong close to its opening angle. The L4 comparison uses a 34.1° vertical lens. The camera pans slightly left and pitches down to keep the bridge near row 130 and bring the foreground pier across the left edge. These estimates apply to the capture tool only.
+Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. V13 samples L1 at frame 2 with the gong close to its opening angle. The L4 comparison uses a 34.1° vertical lens. The camera pans slightly left and pitches down to keep the bridge near row 130 and bring the foreground pier across the left edge. These estimates apply to the capture tool only.
 
 ```bash
 renderer=compatibility
@@ -67,7 +67,7 @@ The drum follows a 123 px arm. The unscaled scene opens at 0.676 radians. The [s
 
 ## Native Compatibility capture without an X11 listener
 
-V12 uses the same two camera commands and frame counts with the repository's [private Wayland sink](../../../tools/offscreen_wayland.py). Godot opens a software OpenGL 3 context and saves its own viewport. Run this from the worktree root to reproduce the comparisons.
+V13 uses the same two camera commands and frame counts with the repository's [private Wayland sink](../../../tools/offscreen_wayland.py). Godot opens a software OpenGL 3 context and saves its own viewport. Run this from the worktree root to reproduce the comparisons.
 
 ```bash
 /workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a python3 -B - <<'CAPTURE'
@@ -77,9 +77,9 @@ sys.path.insert(0, "game/tools")
 from make_compare import compare
 from offscreen_wayland import run
 
-out = Path("../compare/lion_temple/v12")
+out = Path("../compare/lion_temple/v13")
 out.mkdir(parents=True, exist_ok=True)
-temp = Path("/tmp/lion_temple/v12")
+temp = Path("/tmp/lion_temple/v13")
 temp.mkdir(parents=True, exist_ok=True)
 close = ["--camera-pos", "-0.80,2.98,11.06",
          "--camera-target", "-1.00,2.415,0", "--fov", "34.1"]
@@ -98,8 +98,8 @@ for view, frames, camera in [(1, 2, []), (4, 74, close)]:
     if code or "[SHOT] Saved" not in log.read_text() or "ERROR" in log.read_text():
         raise SystemExit(1)
     ref = Path(f"research/spec/frames/stages/lion_temple_{view}.jpg")
-    compare(ref, shot, f"Lion Temple L{view} · v12", 640).save(
-        out / f"lion_temple_{view}_v12.png")
+    compare(ref, shot, f"Lion Temple L{view} · v13", 640).save(
+        out / f"lion_temple_{view}_v13.png")
 CAPTURE
 ```
 
@@ -115,6 +115,15 @@ At 640 × 360, trailer frame 1933 and hill frame 9434 (zero-based) match the sur
 
 The L4 bridge and shelf contact spans above already agree within five pixels. Keep the L4 camera unchanged. The difference in the foreground column extent is sensitive to depth. The stage script controls the depth range by scaling the focus quad along its local Z axis.
 
+## V13 footage checks
+
+- In `UMZvqgxK3S8` at 52 s the open west jaw has teeth in shadow. At 64.3–64.7 s its forehead faces the camera more directly than the eastern profile. The footage does not support closing both mouths or pitching both heads by the same angle.
+- The same 52 s shot shows narrow shoulder plates separate from the face and a broad cuirass with a thin horizontal lip. At 42–43 s the weight has cracks and a bright moving reflection. A central set of rivets is not visible. The large pink flower by the pier fills about 22 pixels in the L1 survey, close to its previous size.
+- In `Q6nyGszGClM` near 312 s the four exposed rear blocks are partly screened on the left by flowers. They are separate from the projecting paving along the front. At 314 s there are still dark, spaced recesses behind the horizontal wall bands. The front edges of the ledges turn up in short segmented curbs.
+- In the L1 panels, counting pixels with R > 192 and G > 138 within x 264–383, y 0–131 gives 2,702 on console, 3,388 in V12 and 2,535 in V13. In the lower part of that opening (rows 84–131), the counts are 1,671, 2,217 and 1,752 respectively. This measures bright sky and glare together. V13 still has slightly too little sky above the eastern brow. The L4 opening at row 164 starts within six pixels of the original, and the gong centres coincide to within a few pixels. V13 uses the same cameras.
+
+The V13 export is 5,691,456 bytes with 173,424 triangles across ten meshes. The lion mesh has two closed components with 30,256 and 22,924 triangles. The L1 and L4 captures retain the V12 layout of two 640 × 360 panels under a 64-pixel header.
+
 ## Review status
 
-Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 through V12 use native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
+Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 through V13 use native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
