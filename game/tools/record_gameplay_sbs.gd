@@ -39,6 +39,11 @@ func _setup() -> void:
 		quit(1)
 		return
 	shot = args[0]
+	_start_take()
+	physics_frame.connect(_drive)
+
+
+func _start_take() -> void:
 	arena = MATCH.instantiate()
 	if shot in SHOWCASE or shot in ["windmill", "lion_temple", "whale_restaurant"]:
 		arena.select_stage(load("res://scenes/stages/%s.tscn" % shot))
@@ -57,10 +62,16 @@ func _setup() -> void:
 			printerr("Unknown shot ", shot)
 			quit(1)
 			return
+	if shot in ["nunchaku", "fish", "staff"]:
+		# Use the same slots as the match editor without consulting a user save.
+		arena.editor_save_path = "res://tools/weapon_outfits.cfg"
 	root.add_child(arena)
 	current_scene = arena
 	p1 = arena.fighters[0]
 	p2 = arena.fighters[1]
+	if shot in ["fish", "staff"]:
+		# Only the pupil has a player strip in the two single-player cuts.
+		arena.hud.player_count = 1
 	if shot in TRACKED:
 		arena.camera.hold_opening = false
 	elif move_shot:
@@ -148,7 +159,6 @@ func _setup() -> void:
 	for fighter in [p1, p2]:
 		fighter.combat_cue.connect(_cue)
 		fighter.impact.connect(_impact.bind(fighter))
-	physics_frame.connect(_drive)
 
 
 # Glade spawn coordinates are in fighter heights. Set the lens before the
@@ -225,6 +235,10 @@ func _stage_move() -> bool:
 			lens = Vector3(-.25, .95, 4.6)
 		"fish":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
+			arena.seconds = 241
+			arena.player_count = 3
+			arena.custom_slots = [-1, 2, 4]
+			arena.stage.get_node("SpawnP3").position = Vector3(-3.38, .02, 0)
 			a = Vector2(-5.82, .86)
 			b = Vector2(-6.28, .86)
 			lens = Vector3(-5.06, 1.18, 8.55)
@@ -235,6 +249,8 @@ func _stage_move() -> bool:
 			lens = Vector3(-5.48, 1.16, 9.35)
 		"nunchaku":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+			arena.seconds = 259
+			arena.custom_slots = [0, 1]
 			a = Vector2(-2.08, 3.52)
 			b = Vector2(.10, 3.48)
 			lens = Vector3(-.99, 4.07, 3.97)
@@ -253,9 +269,11 @@ func _stage_move() -> bool:
 			b = Vector2(2.78, .21)
 			lens = Vector3(-.16, 1.5, 6.05)
 		"staff", "staff_deck":
+			if shot == "staff":
+				arena.custom_slots = [3, -1]
 			a = Vector2(1.44, .17)
 			b = Vector2(3.82 if shot == "staff" else -3.77, .32)
-			lens = Vector3(-.25, 1.34, 5.75)
+			lens = Vector3(-.78, 1.69, 6.45) if shot == "staff" else Vector3(-.25, 1.34, 5.75)
 		"grab_hold":
 			b = Vector2(.02, .005)
 		"wall_slam":
