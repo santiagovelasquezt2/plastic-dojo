@@ -180,9 +180,13 @@ func _sample(own: Dictionary, foe: Dictionary, gap := .7, extras := {}, seed_val
 
 func _controls() -> void:
 	var guarded := false
+	var early_blocks := 0
 	var jumped := false
 	var chains := {}
 	for seed_value in 100:
+		var rush := _sample({}, {vel=Vector2(-4, 0)}, 2.3, {}, seed_value)
+		if rush.button == &"guard":
+			early_blocks += 1
 		var guard := _sample({}, {action=&"kick"}, 1.3, {}, seed_value)
 		if guard.button == &"guard":
 			guarded = true
@@ -194,6 +198,7 @@ func _controls() -> void:
 		var fall := _sample({pos=Vector2(6.2, .5), vel=Vector2(1, -3), airborne=true}, {}, 1.0, {}, seed_value)
 		jumped = jumped or fall.button == &"jump"
 		_check(fall.move < 0, "steer away from drop")
+	_check(early_blocks in range(12, 55), "occasional anticipatory guard")
 	_check(guarded and jumped and chains.size() == 6, "coverage of guard, jump, six openers")
 	var recovering := _sample({knocked_down=true}, {})
 	_check(recovering.button == &"" and recovering.state == &"Get up", "respect knockdown")

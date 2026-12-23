@@ -126,7 +126,12 @@ func _select_target() -> void:
 	for other in _seen.fighters:
 		if other.seat == seat or _ally(other) or other.health <= 0:
 			continue
-		var score: float = _self.pos.distance_to(other.pos) + .018 * other.health
+		# M 4260–4520. Prefer dropping to a rival below over running
+		# across the whole arena to join an exchange on the far deck.
+		var gap: Vector2 = other.pos - _self.pos
+		if gap.y < 0:
+			gap.y *= .70
+		var score: float = gap.length() + .018 * other.health
 		if other.seat == target:
 			score -= .65
 		if other.knocked_down or other.held:
@@ -309,6 +314,11 @@ func _defend() -> bool:
 	var threat: StringName = &""
 	if _enemy.action in THREATS and (_delta.length() < 2.25 or _enemy.action in [&"throw", &"lightning_ball", &"firefly"]):
 		threat = _enemy.action
+	elif _seen.mode == "Deathmatch" and not _self.airborne and not _enemy.knocked_down \
+			and _delta.length() < 2.8 and _enemy.vel.x * _side < -2.0:
+		# A visible rush sometimes draws an early shield. Waiting for a
+		# delayed strike alone misses nearly every live startup.
+		threat = &"rush"
 	if _seen.mode == "Dodgeball" and _seen.goal.armed:
 		var offset: Vector2 = _seen.goal.pos - _self.pos
 		if offset.dot(_seen.goal.vel) < 0 and offset.length() < 8:
@@ -324,7 +334,8 @@ func _defend() -> bool:
 	# the shield drops. Otherwise short holds can chain indefinitely.
 	if decisions < _guard_until + 9:
 		return false
-	if cover or _rng.randf() < profile.guard:
+	var chance: float = profile.guard * (.6 if threat == &"rush" else 1.0)
+	if cover or _rng.randf() < chance:
 		state = &"Guard"
 		button = &"guard"
 		_guard_until = decisions + _rng.randi_range(5, 12)
