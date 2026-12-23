@@ -26,8 +26,8 @@ Use the four equal 320 × 450 panels in this order. These are project slot assig
 | --- | --- | ---: |
 | P1 | [Black jacket, left](../../../research/spec/frames/characters/fighter_jackets.jpg) | 38,704 |
 | P2 | [Red mask and conical hat, left](../../../research/spec/frames/characters/fighter_masks.jpg) | 25,572 |
-| P3 | [Master Mei, right](../../../research/spec/frames/characters/fighter_jackets.jpg) | 40,052 |
-| P4 | [Kaito, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 35,814 |
+| P3 | [Master Mei, right](../../../research/spec/frames/characters/fighter_jackets.jpg) | 40,668 |
+| P4 | [Kaito, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 37,902 |
 
 The lineup uses one orthographic camera with 7° of downward pitch and a 2.26656 m vertical span. This projects the upright 335-unit ruler onto 335 pixels. Each 320 px slot is 1.611776 m wide. The pitch is estimated from the visible shoe tops and brim. The showcase expands the viewport to fit the capture aspect. A shared selector shader calculates vinyl reflections in view space and a separate shader draws the yellow panel behind the figures. The live match adds a warm fill on the fighters only. Check contact patches there, where the floor and decks supply collision surfaces.
 
@@ -128,3 +128,7 @@ for shot in fighter_roster master_bao; do
     --scene "res://scenes/characters/${shot}_showcase.tscn"
 done
 ```
+
+## Face review v7
+
+The [v7 validation notes](../../../research/review/fighter_faces_v7.md) cover the preserved P2 panel, Master Mei’s pins and the preview lighting. To rebuild the three updated roster slots, append `-- --slots 1 3 4` to the Blender command above. The default still builds all four. Build Bao separately with `build_master_bao.py`. For an engine capture use the v6 commands with the output directory changed to `v7`.
