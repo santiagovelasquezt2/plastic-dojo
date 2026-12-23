@@ -55,6 +55,10 @@ const _DIRECTIONS := {
 	&"dpad_up": Vector2.UP, &"dpad_down": Vector2.DOWN,
 	&"dpad_left": Vector2.LEFT, &"dpad_right": Vector2.RIGHT,
 }
+const _XBOX_COLORS := {
+	&"south": Color("80ee44"), &"east": Color("ff5043"),
+	&"west": Color("4cbaff"), &"north": Color("ffdc3a"),
+}
 const _INK := Color("130100")
 static var _bold: FontVariation
 
@@ -108,6 +112,7 @@ static func _font() -> FontVariation:
 		_bold = FontVariation.new()
 		_bold.base_font = ThemeDB.fallback_font
 		_bold.variation_embolden = 0.9
+		_bold.spacing_glyph = 1
 	return _bold
 
 
@@ -189,15 +194,9 @@ static func draw(canvas: CanvasItem, kind: StringName, button: StringName, cente
 				_symbol(canvas, center, size, button, tint)
 				return
 			if kind == &"xbox":
-				_caption(canvas, text, center, roundi(size * 0.78), _XBOX_COLORS[button] * tint)
+				_caption(canvas, text, center, roundi(size * 0.71), _XBOX_COLORS[button] * tint)
 				return
 		_caption(canvas, text, center, roundi(size * (0.51 if text.length() > 1 else 0.71)), tint)
-
-
-const _XBOX_COLORS := {
-	&"south": Color("80ee44"), &"east": Color("ff5043"),
-	&"west": Color("4cbaff"), &"north": Color("ffdc3a"),
-}
 
 
 # Dark molded cap, a cool reflected rim at the top and a recessed face.
@@ -223,8 +222,8 @@ static func _symbol(canvas: CanvasItem, c: Vector2, s: float, button: StringName
 			var box := Rect2(c - Vector2.ONE * s * 0.242, Vector2.ONE * s * 0.484)
 			canvas.draw_rect(box, Color("ff62dc") * tint, false, stroke, true)
 		&"north":
-			var top := c + Vector2(0, -0.295) * s
-			var base := Vector2(0.31, 0.235) * s
+			var top := c + Vector2(0, -0.28) * s
+			var base := Vector2(0.28, 0.21) * s
 			canvas.draw_polyline(PackedVector2Array([top, c + base, c + Vector2(-base.x, base.y), top]),
 					Color("49fa88") * tint, stroke, true)
 
@@ -239,7 +238,7 @@ static func _keycap(canvas: CanvasItem, c: Vector2, extent: Vector2, keyboard: b
 	var inset := Vector2.ONE * (radius + s * 0.025)
 	var half := extent * 0.5 - inset
 	for corner in 4:
-		var sign_xy := [Vector2(1, -1), Vector2.ONE, Vector2(-1, 1), -Vector2.ONE][corner] as Vector2
+		var sign_xy: Vector2 = [Vector2(1, -1), Vector2.ONE, Vector2(-1, 1), -Vector2.ONE][corner]
 		for j in 7:
 			var angle := (corner - 1 + j / 6.0) * PI * 0.5
 			var p := half * sign_xy + Vector2.from_angle(angle) * radius
@@ -268,25 +267,33 @@ static func _arrow(canvas: CanvasItem, tip: Vector2, dir: Vector2, depth: float,
 
 
 static func _dpad(canvas: CanvasItem, c: Vector2, s: float, active: Vector2, tint: Color) -> void:
-	var ink := Color("121219") * tint
-	canvas.draw_rect(Rect2(c - Vector2(0.5, 0.18) * s, Vector2(1, 0.36) * s), ink, true, -1, true)
-	canvas.draw_rect(Rect2(c - Vector2(0.18, 0.5) * s, Vector2(0.36, 1) * s), ink, true, -1, true)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for dir in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+		for offset in [Vector2(0.18, 0.18), Vector2(0.48, 0.18), Vector2(0.48, -0.18)]:
+			var p: Vector2 = dir * offset.x + dir.orthogonal() * offset.y
+			points.append(c + p * s)
+			colors.append(Color("454750").lerp(Color("0c0c13"), p.y + 0.5) * tint)
+	canvas.draw_polygon(points, colors)
+	points.append(points[0])
+	canvas.draw_polyline(points, Color("0b0a0e") * tint, s * 0.04, true)
 	for dir: Vector2 in _DIRECTIONS.values():
-		var color := Color("b3b7c0") if active == Vector2.ZERO else Color("616471")
+		var color := Color("d1d3d8") if active == Vector2.ZERO else Color("696c77")
 		if dir == active:
 			color = Color.WHITE
-			canvas.draw_circle(c + dir * s * 0.31, s * 0.16, Color("d72937") * tint, true, -1, true)
-		_arrow(canvas, c + dir * s * 0.395, dir, s * 0.145, color * tint)
+			var arm := Rect2(c + (dir * 0.31 - Vector2.ONE * 0.15) * s, Vector2.ONE * 0.3 * s)
+			canvas.draw_rect(arm, Color("db1e30") * tint, true, -1, true)
+		_arrow(canvas, c + dir * s * 0.393, dir, s * 0.134, color * tint)
 
 
 static func _stick(canvas: CanvasItem, c: Vector2, s: float, button: StringName, tint: Color) -> void:
 	_disc(canvas, c, s, tint)
 	canvas.draw_circle(c, s * 0.26, Color("383a42") * tint, true, -1, true)
 	var side := "L" if button in [&"stick_left", &"stick_left_rotate"] else "R"
-	_caption(canvas, side, c, roundi(s * 0.48), tint)
+	_caption(canvas, side, c, roundi(s * 0.44), tint)
 	if button in [&"stick_left_rotate", &"stick_right_rotate"]:
-		canvas.draw_arc(c, s * 0.357, -PI * 0.32, PI * 1.36, 40, tint, s * 0.056, true)
-		_arrow(canvas, c + Vector2(0.01, -0.37) * s, Vector2.RIGHT, s * 0.16, tint)
+		canvas.draw_arc(c, s * 0.346, -PI * 0.28, PI * 1.40, 40, tint, s * 0.06, true)
+		_arrow(canvas, c + Vector2(0.03, -0.34) * s, Vector2.RIGHT, s * 0.137, tint)
 	else:
 		for dir: Vector2 in _DIRECTIONS.values():
 			_arrow(canvas, c + dir * s * 0.425, dir, s * 0.125, tint)
