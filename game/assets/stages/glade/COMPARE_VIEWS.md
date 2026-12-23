@@ -53,7 +53,7 @@ Use the complete 640 × 360 study frame. All views use a level 35° vertical len
 
 For a luma check, resize each capture to 640 × 360 and crop to (10, 45, 630, 320). Use the gamma-encoded RGB coefficients in the sheet. The reference at spawn has median luma 42.5 and 7% of pixels at or above 220. These statistics include actors and overlays. The scene contains fixed stage elements only. Tutorial targets, fighters, HUD, loose pickups and transient effects belong to separate game states. The two hanging dummies are shown at rest.
 
-The offline mesh preview placed the left tip around column 155 at spawn, farther left than the reported 202. The measured −2.45 m tip at Z = 0 projects to column 158 with the specified lens and eye position. The geometry retains the survey span. Check this discrepancy and the size of the bright opening behind the upper deck in both renderers. Renderer captures and independent visual review are pending.
+In v2 the lower branch keeps the survey collision span. Its underside uses a view-dependent horizontal offset in the stage shader. The GLB stores that offset as one minus vertex alpha. Check the rendered tip against column 202 in [05] and 163 in [02]. Inspect contact and shadow alignment while the camera rises from Y=0.73 to 1.48, particularly with a fighter near the left end. The left dummy is fixed at the [05] alignment and sits slightly right and low in [02]. See the [author review](../../../../research/review/stage_glade.md) for projected measurements and limitations.
 
 ## Gameplay integration
 

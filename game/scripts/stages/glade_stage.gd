@@ -30,6 +30,12 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform bool mapped = true;
 uniform float response = 0.16;
+void vertex() {
+	// Restore the survey projection as the eye rises to the lower tread.
+	// The underside correction is stored in metres in the GLB's alpha channel.
+	float eye_height = CAMERA_POSITION_WORLD.y - NODE_POSITION_WORLD.y;
+	VERTEX.x += (1.0 - COLOR.a) * (1.0 - smoothstep(0.73, 1.48, eye_height));
+}
 void fragment() {
 	vec4 sample_rgba = mapped ? texture(grain, UV) : vec4(0.502,0.502,0.502,1.0);
 	if (sample_rgba.a < 0.38) { discard; }
@@ -69,6 +75,8 @@ func _paint_scenery() -> void:
 		if mesh.name in [&"sky", &"stone", &"water"]:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mat.set_shader_parameter("response", 0.0)
+		elif mesh.name == &"moss":
+			mat.set_shader_parameter("response", 0.055)
 		mesh.material_override = mat
 
 
