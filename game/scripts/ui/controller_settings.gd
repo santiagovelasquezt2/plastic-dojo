@@ -102,9 +102,11 @@ func _draw() -> void:
 		if kind != &"":
 			_device(kind, Vector2(x + 57, 481), .36)
 		var label := pads.seat_label(i)
-		if kind != &"" and pads.seat_kinds[i].is_empty():
+		if pads.disconnected(i):
 			label = "Disconnected"
-		_label(label, Vector2(x, 533), 23, BERRY if lit else INK, Color.TRANSPARENT, 220)
+		elif kind != &"":
+			Prompts.draw(self, pads, &"select", Vector2(x, 558), 25, 210, i)
+		_label(label, Vector2(x, 521), 23, BERRY if lit else INK, Color.TRANSPARENT, 220)
 	if _save_error:
 		_label("Cannot save input.cfg", Vector2(356, 609), 20, BERRY)
 	Prompts.draw(self, pads, &"identify" if cursor == 4 else &"settings", Vector2(740, 610))

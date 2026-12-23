@@ -57,6 +57,7 @@ func _controllers() -> void:
 		host.menu.accept()
 	var arena: Arena = host.get_node("GladeMatch")
 	for i in 4:
+		_tap(3 - i, JOY_BUTTON_START)
 		_tap(3 - i, JOY_BUTTON_Y if i % 2 else JOY_BUTTON_X)
 	await physics_frame
 	for i in 4:
@@ -95,6 +96,7 @@ func _keyboard() -> void:
 			and arena.bot_seed == 7 and arena.mode.teams == [0, 1, 0, 1], "debug arguments")
 	for i in 2:
 		pads.simulate_connect(i, "DualSense", "pad%d" % i)
+		_tap(i, JOY_BUTTON_A)
 		_tap(i, JOY_BUTTON_X)
 	await physics_frame
 	await physics_frame
@@ -130,6 +132,7 @@ func _keyboard_and_three_pads() -> void:
 	punch.pressed = false
 	root.push_input(punch)
 	for i in 3:
+		_tap(i, JOY_BUTTON_START)
 		_tap(i, JOY_BUTTON_Y)
 	await physics_frame
 	await physics_frame

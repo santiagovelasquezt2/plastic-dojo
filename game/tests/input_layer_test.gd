@@ -266,6 +266,8 @@ func _hotplug() -> void:
 		for seat in count:
 			var id := count - seat - 1
 			_tap(id, JOY_BUTTON_X)
+			_check(pads.seat_device(seat) == -1, "attack cannot sign up a new controller")
+			_tap(id, JOY_BUTTON_START)
 			_check(pads.seat_device(seat) == id and pads.join(id) == seat, "reverse press order")
 			_check(_state(seat, &"move_right", true), "pre-join axis state")
 		for id in count:
@@ -298,6 +300,9 @@ func _hotplug() -> void:
 	pads.simulate_disconnect(2)
 	pads.simulate_connect(2, "Xbox", "different")
 	_check(pads.seat_device(2) == -1, "ID reuse does not steal a seat")
+	_tap(2, JOY_BUTTON_START)
+	_check(pads.seat_device(2) == -1 and pads.remembered_kind(2) == &"playstation", "held until released")
+	pads.leave(2)
 	_tap(2, JOY_BUTTON_START)
 	_check(pads.seat_device(2) == 2 and pads.device_kind(2) == &"xbox", "replacement on press")
 	for seat in 4:
@@ -407,13 +412,16 @@ func _match() -> void:
 		main.free()
 		return
 	var arena = main.get_node("GladeMatch")
+	_tap(0, JOY_BUTTON_START)
 	_tap(0, JOY_BUTTON_Y)
 	_tap(1, JOY_BUTTON_X)
 	await physics_frame
 	_check(arena.fighters[0].action == &"punch" and arena.fighters[1].action == &"kick", "fighter ownership")
 	_tap(0, JOY_BUTTON_BACK)
 	_check(arena.bot_enabled, "view enables bot")
+	pads.simulate_button(1, JOY_BUTTON_RIGHT_STICK, true)
 	_tap(1, JOY_BUTTON_BACK)
+	pads.simulate_button(1, JOY_BUTTON_RIGHT_STICK, false)
 	_check(not arena.bot_enabled, "create disables bot")
 	arena._spawn_pair()
 	_check(pads.seat_device(0) == 1 and pads.seat_device(1) == 0, "respawn retains seats")
@@ -476,6 +484,11 @@ func _match() -> void:
 	pads.simulate_disconnect(1)
 	pads.simulate_connect(1, "Replacement", "new")
 	_tap(1, JOY_BUTTON_START)
+	_check(paused and pads.seat_device(1) == -1, "Start cannot take the disconnected owner's seat")
+	_key(KEY_ENTER, true)
+	_key(KEY_ENTER, false)
+	_check(not paused and arena.bot_enabled, "explicit CPU handoff releases the missing seat")
+	_tap(1, JOY_BUTTON_START)
 	_check(not paused and pads.seat_device(1) == 1, "replacement join edge cannot toggle pause")
 	pads.simulate_disconnect(1)
 	pads.simulate_disconnect(2)
@@ -490,7 +503,10 @@ func _match() -> void:
 	pads.simulate_connect(2, "DualSense")
 	main = MAIN.instantiate()
 	root.add_child(main)
+	main.bot_seats.clear()
 	main._start_match("Glade", "Capture the Fish", false, 60, 0, false)
+	_tap(2, JOY_BUTTON_START)
+	_check(pads.seat_device(0) == 2 and not main.get_node("GladeMatch").bot_enabled, "human duel before Create")
 	_tap(2, JOY_BUTTON_BACK)
 	await physics_frame
 	_check(not main.get_node("GladeMatch").bot_enabled, "Create cannot toggle bot in Capture the Fish")

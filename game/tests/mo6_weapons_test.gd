@@ -122,6 +122,8 @@ func _bindings() -> void:
 				star.free()
 		arena.free()
 	for id in 2:
+		# Disconnect alone reserves the seat and pauses the next match.
+		pads.leave(id)
 		pads.simulate_disconnect(id)
 
 

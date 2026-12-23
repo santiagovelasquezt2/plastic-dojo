@@ -3,6 +3,8 @@ extends RefCounted
 ## Controller legends in local canvas units. The caller supplies the seat's device
 ## kind and owns the canvas transform. No input polling or router dependency.
 
+# Columns of the original printable sheet. Switch uses the same physical
+# positions as Xbox with different legends.
 const KINDS := [&"playstation", &"xbox", &"generic", &"keyboard"]
 const BUTTONS := [
 	&"south", &"east", &"west", &"north", &"l1", &"r1", &"l2", &"r2", &"l3", &"r3",
@@ -20,6 +22,11 @@ const _XBOX := {
 	&"l1": "LB", &"r1": "RB", &"l2": "LT", &"r2": "RT", &"l3": "LS", &"r3": "RS",
 	&"start": "Menu", &"select": "View",
 }
+const _SWITCH := {
+	&"south": "B", &"east": "A", &"west": "Y", &"north": "X",
+	&"l1": "L", &"r1": "R", &"l2": "ZL", &"r2": "ZR", &"l3": "LS", &"r3": "RS",
+	&"start": "+", &"select": "−",
+}
 # Layout numbers, independent of a specific pad's raw hardware indices.
 const _GENERIC := {
 	&"south": "Button 1", &"east": "Button 2", &"west": "Button 3", &"north": "Button 4",
@@ -36,6 +43,7 @@ const _COMMON := {
 # allows arrows to aim. In the editor A/D rotates the figure. A held staff
 # swings with either strike key, as there is no independent keyboard sweep.
 const _KEYBOARD := {
+	&"p2_jump": "Up", &"p2_guard": "I",
 	&"previous": "Q", &"next": "E", &"rewards": "R", &"preset": "Home",
 	&"tab": "Tab", &"pause_key": "F1",
 	&"solo_slam": "C", &"meditate": "M",
@@ -74,6 +82,7 @@ static func label(kind: StringName, button: StringName) -> String:
 	match kind:
 		&"playstation": return _PLAYSTATION.get(button, "?")
 		&"xbox": return _XBOX.get(button, "?")
+		&"switch": return _SWITCH.get(button, "?")
 		_: return _GENERIC.get(button, "?")
 
 
