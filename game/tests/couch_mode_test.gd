@@ -345,7 +345,7 @@ func _geometry(step: int) -> void:
 	hud._layout_markers()
 	var scale := TV.factor(step).x
 	_check(TV.BODY * 1.5 * scale >= 28, "body at 1080p")
-	_check(roundi(TV.PROMPT * .66) * 1.5 * scale >= 32, "prompts at 1080p")
+	_check(TV.PROMPT_TEXT * 1.5 * scale >= 32, "prompts at 1080p")
 	var rects := [hud.footer_bounds(&"join", Vector2(252, 667), true),
 			hud.footer_bounds(&"results", Vector2(717, 633)),
 			Rect2(584, 658, 112, 32), Rect2(584, 14, 112, 32),

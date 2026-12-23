@@ -10,6 +10,7 @@ const LABELS := ["0%", "2.5%", "5%", "7.5%", "10%"]
 # At the tightest fit 1 design pixel = 1080/720 * .8 = 1.2 TV pixels.
 const BODY := 24
 const PROMPT := 41 # Glyphs.prompt_row uses .66 of the icon height.
+const PROMPT_TEXT := roundi(PROMPT * .66)
 const Glyphs := preload("res://scripts/input/pad_glyphs.gd")
 
 

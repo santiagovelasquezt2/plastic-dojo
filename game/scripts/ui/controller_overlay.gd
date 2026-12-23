@@ -206,7 +206,7 @@ func _draw_disconnect() -> void:
 	var hint := "A joined player can choose an option below."
 	if pads.prompt_kind == &"keyboard" and missing < 2:
 		hint = "Press K to use Keyboard %d." % (missing + 1)
-	_label(hint, Vector2(640, 374), 23, BERRY)
+	_label(hint, Vector2(640, 374), Prompts.TV.PROMPT_TEXT, BERRY)
 	_choices(["Continue with Keyboard" if solo else "Continue with CPU", "Quit to Menu"], 444)
 	Prompts.draw(self, pads, &"disconnect", Vector2(724, 590))
 

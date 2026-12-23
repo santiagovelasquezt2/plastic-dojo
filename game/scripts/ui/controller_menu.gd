@@ -170,7 +170,7 @@ func _draw_players() -> void:
 				Prompts.draw(self, pads, row, Vector2(x, 503), Prompts.TV.PROMPT, 216, i)
 		else:
 			full = false
-			_label("Press", Vector2(x, 310), 26, BERRY)
+			_label("Press", Vector2(x, 310), Prompts.TV.PROMPT_TEXT, BERRY)
 			Glyphs.draw(self, pads.prompt_kind, Prompts.button(pads, "confirm"), Vector2(x, 363), 46)
 		var caption := pads.seat_label(i).trim_suffix(" Wireless Controller") if active else "CPU (%s)" % Profiles.NAMES[levels[i]]
 		_label(caption, Vector2(x, 438), 29, Color.WHITE if chosen else INK, BERRY if chosen else Color.TRANSPARENT, 226)
@@ -179,7 +179,7 @@ func _draw_players() -> void:
 		elif couch and i == owner_seat:
 			_label("Host", Vector2(x, 269), 24, BERRY)
 	if couch:
-		_label("Up / Down    Choose CPU       Left / Right    Difficulty", Vector2(640, 593), 25)
+		_label("Up / Down    Choose CPU       Left / Right    Difficulty", Vector2(640, 593), Prompts.TV.PROMPT_TEXT)
 		Prompts.draw(self, pads, &"party", Vector2(640, 674))
 	else:
 		_label("Use 1 or 2 to switch a keyboard player on or off.", Vector2(640, 595), 24)
