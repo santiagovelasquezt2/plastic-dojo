@@ -46,7 +46,8 @@ func _run() -> void:
 	print("[BOT] stalls=", stalls, " unforced falls=", suicides, "/", bot_count, " ally targets=", bad_targets)
 	for level in 5:
 		_check(points[level] > 0, "no progress " + MODES[level])
-		_check(scores[level] > 0, "no damage " + Profiles.NAMES[level])
+		var mean_damage: float = scores[level] / float(4 * PAIRS)
+		_check(mean_damage >= 5 and mean_damage <= 100, "duel damage " + Profiles.NAMES[level])
 		if level > 0:
 			_check(wins[level] > wins[level - 1], "tier wins " + Profiles.NAMES[level])
 	_check(stalls == 0, "3 seconds without input while able to act")

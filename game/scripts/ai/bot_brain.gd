@@ -324,7 +324,9 @@ func _objective() -> bool:
 			state = &"Contest"
 			_travel(offset, .28)
 			return true
-		if _delta.length() > 1.65:
+		var rival: Vector2 = _enemy.pos - goal.pos
+		var contested: bool = absf(rival.x) < goal.width * .5 and absf(rival.y - .79) < .35
+		if not contested and _delta.length() > 1.65:
 			state = &"Hold hill"
 			pose = true
 			return true
@@ -368,10 +370,10 @@ func _shoot(blocked: bool) -> void:
 			if absf(gap.x) > 1.45 or gap.y > 4.65:
 				_travel(gap, .65)
 				return
-			var hand_x: float = gap.x - .9 * _self.facing
-			aim = Vector2(hand_x / 16.0, 1).normalized()
-			if absf(hand_x) < .55:
-				aim = Vector2(0, 1)
+			# Turning the throw also changes the releasing hand. A slight
+			# tilt faces the rim without overshooting it on the way down.
+			var tilt := .016 * signf(gap.x) if gap.x * _self.facing < -.12 else 0.0
+			aim = Vector2(tilt, 1).normalized()
 		state = &"Shoot fish"
 	else:
 		state = &"Throw ball"
@@ -389,6 +391,7 @@ func _equipment() -> bool:
 		var melee: bool = _self.weapon in [&"staff", &"nunchaku", &"fish"]
 		if melee and _delta.length() < 2.0:
 			state = &"Sweep"
+			_travel(_delta, 1.1 if _self.weapon == &"staff" else .65)
 			sweep = Vector2(_side, sin(decisions * .45)).normalized()
 		elif (melee or _delta.length() > 6.5) and _self.weapon != &"shuriken":
 			state = &"Close armed"

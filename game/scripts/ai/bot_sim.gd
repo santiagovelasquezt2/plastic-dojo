@@ -54,7 +54,6 @@ class Pawn:
 	var pose_sticks := Vector2.ZERO
 	var idle := 0
 	var last_hit := -1000
-	var spent := false
 	var damage := 0
 
 	func _init(i: int, side: int, x: float) -> void:

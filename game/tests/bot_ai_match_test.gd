@@ -40,7 +40,7 @@ func _run() -> void:
 			if game == 0 and seed_index == 0:
 				continue
 			await _round(game, seed_index)
-	print("[BOT] %d Hz points=%s winners (tie/P1/P2)=%s states=%s" % [hz, totals, winners, states])
+	print("[BOT] %d Hz points=%s winners (tie/P1/P2)=%s states=%s" % [hz, totals, winners, states.keys()])
 	for game in MODES.size():
 		_check(totals[game] > 0, "no score in " + MODES[game])
 	_check(winners[1] > 0 and winners[2] > 0, "both seats must win")
@@ -53,7 +53,10 @@ func _ownership() -> void:
 	var host := MAIN.instantiate()
 	root.add_child(host)
 	await process_frame
-	_check(host.bot_seats == [1], "headless party fills P2")
+	var two_pads := Input.get_connected_joypads().size() >= 2
+	_check(host.bot_seats == ([] if two_pads else [1]), "fill P2 only without a second pad")
+	if two_pads:
+		host.bot_seats.assign([1])
 	host.bot_difficulty[1] = 3
 	for launch in 2:
 		host._start_match("Glade", "Capture the Fish", false, 30, 0, false)
