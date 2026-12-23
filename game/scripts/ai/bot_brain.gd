@@ -36,7 +36,7 @@ var pose := false
 var release := false
 
 var _rng := RandomNumberGenerator.new()
-var _phase := 0.0
+var _phase := 0
 var _queue: Array[Dictionary] = []
 var _seen: Dictionary
 var _self: Dictionary
@@ -70,14 +70,15 @@ func _init(seed_value: int, level: int, index: int, team_id := -1, job: StringNa
 
 
 func due(dt: float) -> bool:
-	return _phase + dt * RATE >= 1.0 - 1e-7
+	return _phase + RATE >= roundi(1.0 / dt)
 
 
 func think(dt: float, me: Object, world: Dictionary) -> bool:
-	_phase += dt * RATE
-	if _phase < 1.0 - 1e-7:
+	var ticks_per_second := roundi(1.0 / dt)
+	_phase += RATE
+	if _phase < ticks_per_second:
 		return false # sticks and held buttons persist on the fighter
-	_phase -= 1.0
+	_phase -= ticks_per_second
 	decisions += 1
 	_self = world.fighters[seat]
 	var latency := roundi(profile.reaction * RATE * _rng.randf_range(.88, 1.12))

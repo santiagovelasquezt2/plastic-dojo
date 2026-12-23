@@ -73,6 +73,11 @@ var _strengths := [{}, {}, {}, {}]
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Actions.register()
+	# Headless runs start with an empty device list and factory defaults.
+	# Synthetic connections and explicit settings fixtures still use the
+	# normal routing path, independently of the host machine.
+	if DisplayServer.get_name() == "headless":
+		return
 	load_settings()
 	Input.joy_connection_changed.connect(_connection_changed)
 	for id in Input.get_connected_joypads():
@@ -107,6 +112,7 @@ func _attach(pad: Device) -> void:
 			_detach(other.id)
 			break
 	_connected[pad.id] = pad
+	_connected.sort()
 	if _connected.size() == 1:
 		if not _received_input:
 			_set_prompt(pad.kind)
@@ -137,6 +143,7 @@ func _detach(id: int) -> void:
 		return
 	Input.stop_joy_vibration(id)
 	_connected.erase(id)
+	_connected.sort()
 	if _connected.is_empty():
 		_set_prompt(&"keyboard")
 		menu_convention_changed.emit()
@@ -207,6 +214,7 @@ func join_keyboard(seat: int) -> bool:
 	if seat not in [0, 1] or _seats[seat] or seat in keyboard_seats:
 		return false
 	keyboard_seats.append(seat)
+	keyboard_seats.sort()
 	seat_joined.emit(seat)
 	return true
 
@@ -430,6 +438,9 @@ func _refresh(seat: int) -> void:
 	var aim := get_aim(seat)
 	_directions(next, "move_", move)
 	_directions(next, "aim_", aim)
+	# Canonicalize after key releases and axis erases before emitting
+	# simultaneous action edges. Old was sorted on the preceding refresh.
+	next.sort()
 	var old: Dictionary = _strengths[seat]
 	_strengths[seat] = next
 	for action in old:

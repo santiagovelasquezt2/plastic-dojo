@@ -79,6 +79,10 @@ func _paused_input(event: InputEvent) -> void:
 
 
 func _disconnect_input(action: StringName, event: InputEvent) -> void:
+	if arena.roster_locked:
+		if action == &"ui_accept":
+			pause.quit_to_menu()
+		return
 	if _move(action, 2):
 		return
 	if event is InputEventKey and event.pressed and Router.Actions.key(event) == KEY_K and missing < 2:
@@ -102,6 +106,7 @@ func _replace(cpu: bool) -> void:
 	else:
 		pads.join_keyboard(seat)
 		arena.bot_seats.erase(seat)
+	arena.bot_seats.sort()
 	pause.replace_missing(seat)
 
 
@@ -110,13 +115,23 @@ func _pause_key(event: InputEvent) -> bool:
 
 
 func _join_pad(device: int) -> void:
-	if not solo and pause.players > 0:
+	if solo or pause.players <= 0:
+		return
+	if arena.roster_locked:
+		# A mixed CLI lineup may claim predeclared human slots before
+		# kickoff. Never fall through to a CPU or join during play.
+		if arena.mode.remaining == arena.seconds:
+			for seat in pads.preferred_seats:
+				if pads.join(device, seat, pause.players) >= 0:
+					break
+	else:
 		_take_over(pads.join(device, -1, pause.players))
 
 
 func _take_over(seat: int) -> void:
 	if seat in arena.bot_seats and seat < arena.fighters.size():
 		arena.bot_seats.erase(seat)
+		arena.bot_seats.sort()
 		arena.fighters[seat].release_action()
 		get_viewport().set_input_as_handled()
 		arena.hud.queue_redraw()
@@ -150,7 +165,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func can_join() -> bool:
-	return pause and not solo and not arena.bot_seats.is_empty() and pause.players > 0
+	return pause and not solo and not arena.roster_locked and not arena.bot_seats.is_empty() and pause.players > 0
 
 
 func show_choices() -> void:
@@ -203,6 +218,9 @@ func _draw_disconnect() -> void:
 	_heading("Controller disconnected", 151)
 	_device(pads.remembered_kind(missing), Vector2(640, 247), .88)
 	_label("Reconnect Player %d’s controller to resume." % (missing + 1), Vector2(640, 334), 29)
+	if arena.roster_locked:
+		_choices(["Quit to Menu"], 444)
+		return
 	var hint := "A joined player can choose an option below."
 	if pads.prompt_kind == &"keyboard" and missing < 2:
 		hint = "Press K to use Keyboard %d." % (missing + 1)
@@ -218,7 +236,7 @@ func _draw_details() -> void:
 	_label("Score", Vector2(812, 236), 31, Color.WHITE, INK)
 	var order := range(arena.hud.player_count)
 	var scores: PackedInt32Array = arena.hud.scores
-	order.sort_custom(func(a, b): return scores[a] > scores[b])
+	order.sort_custom(func(a, b): return a < b if scores[a] == scores[b] else scores[a] > scores[b])
 	for i in order.size():
 		var seat: int = order[i]
 		var y := 300 + i * 60

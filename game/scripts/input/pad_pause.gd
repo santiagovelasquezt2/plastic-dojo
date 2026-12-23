@@ -86,6 +86,7 @@ func _update() -> void:
 	elif _owns_pause:
 		_owns_pause = false
 		get_tree().paused = false
+	_missing.sort()
 	changed.emit(_manual, _missing.keys())
 
 
