@@ -14,7 +14,7 @@ const ITEMS := {
 const POOLS := {
 	&"Glade": [&"clay_pot", &"staff", &"crate", &"gold_pot", &"noodles"],
 	&"Village": [&"gold_pot", &"crate", &"clay_pot"],
-	&"Windmill": [&"gold_pot", &"shuriken"],
+	&"Windmill": [&"gold_pot", &"shuriken", &"clay_pot"],
 	&"WhaleRestaurant": [&"crate", &"nunchaku", &"staff", &"gold_pot", &"fish"],
 	&"LionTemple": [&"gold_pot", &"fish", &"staff"],
 	&"StaringForest": [&"shuriken", &"clay_pot", &"crate"],
