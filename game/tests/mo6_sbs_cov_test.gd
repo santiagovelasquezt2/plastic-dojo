@@ -309,7 +309,10 @@ func _begin_take(id: String) -> void:
 	observed.clear()
 	events.clear()
 	_start_take()
-	_check(move_shot and arena.fighters.size() == 2, "match ready", id)
+	if id == "getup_prone":
+		_check(move_shot and arena.fighters.size() == 4 and p2.name == &"P4", "red pointer")
+	else:
+		_check(move_shot and arena.fighters.size() == 2, "match ready", id)
 	if id in LESSON_SHOTS:
 		var bounce := arena.stage.get_node("Bounce") as DirectionalLight3D
 		_check(bounce.light_energy > .8 and p2.has_node("MasterBao"), "instructor fill", id)
@@ -345,6 +348,7 @@ func _short_takes() -> void:
 				_check(p1.health == 100 and events.count(&"block") == 1, "live block")
 			"getup_prone":
 				_check(events.count(&"recovery_ring") == 1, "visible recovery")
+				_check(p1.health == 92 and p2.health == 86, "independent dock contacts")
 		arena.free()
 		await physics_frame
 

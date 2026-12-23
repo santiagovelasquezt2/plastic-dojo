@@ -67,6 +67,14 @@ func _start_take() -> void:
 		_start_lesson(arena)
 	p1 = arena.fighters[0]
 	p2 = arena.fighters[1]
+	if shot == "getup_prone":
+		# Red pointer on the dock is P4. Follow the attacking pair in
+		# these two slots without changing their seat colours or HUD.
+		p1 = arena.fighters[2]
+		p2 = arena.fighters[3]
+		p2.facing = -1
+		arena.camera.position = Vector3(.96, 1.43, 8.1)
+		arena.camera.reset_physics_interpolation()
 	if move_shot:
 		arena.camera.set_physics_process(false)
 	if shot in ["staff", "clay_pot", "recovery"]:
@@ -145,10 +153,11 @@ func _stage_move() -> bool:
 	match shot:
 		"getup_prone":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
-			arena.outfits[1] = preload("res://scenes/characters/fighter_p4.tscn")
-			arena.stage.get_node("SpawnP1").position = Vector3(-3.3, 0, 0)
-			arena.stage.get_node("SpawnP2").position = Vector3(-1.85, 0, 0)
-			arena.stage.get_node("Camera3D").position = Vector3(0, 1.52, 8.35)
+			arena.player_count = 4
+			arena.stage.get_node("SpawnP1").position = Vector3(4.72, 1.91, 0)
+			arena.stage.get_node("SpawnP2").position = Vector3(-2.78, 0, 0)
+			arena.stage.get_node("SpawnP3").position = Vector3(-2.16, 0, 0)
+			arena.stage.get_node("SpawnP4").position = Vector3(-.56, 0, 0)
 			return true
 		"punch_heavy":
 			a = Vector2(2.54, .99)
@@ -520,6 +529,8 @@ func _drive_move(f: int, edge: bool) -> void:
 			# landing choose the get-up and fail the shot if it is supine.
 			if edge and f == 20:
 				p2.receive_hit(p1, 14, Vector3(3, 1.5, 0), false, false, p2.HitTier.SWEEP_KNOCKDOWN, Vector3.RIGHT)
+			if edge and f == 32:
+				arena.fighters[1].press(&"kick", Vector2.RIGHT)
 			if p2._motion and p2._motion.clip == &"getup_prone":
 				_once(shot)
 			if observed.has(shot) and p2.grounded and not p2.in_hitstun():
