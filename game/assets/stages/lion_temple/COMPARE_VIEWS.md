@@ -19,7 +19,7 @@ Each test run exercises Jolt at both physics rates. It checks the projected cont
 
 ## Capture
 
-Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. V7 samples L1 at frame 2, with the gong close to its opening angle. L4 uses a 34.36° lens and a downward pitch of 0.52° to include the front step.
+Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. V7 and V8 sample L1 at frame 2, with the gong close to its opening angle. L4 uses a 34.36° lens and a downward pitch of 0.52° to include the front step.
 
 ```bash
 renderer=compatibility
@@ -65,6 +65,46 @@ The table projects collision spans at Z = 0. The visible edges include the proje
 
 The drum follows a 123 px arm. The unscaled scene opens at 0.676 radians. The [stage script](../../../scripts/stages/lion_temple_stage.gd) controls the scaled swing, period, contact and damage. Baskets, the illuminated hill strip, pickups, fighters and HUD belong to the respective modes.
 
+## Native Compatibility capture without an X11 listener
+
+V8 uses the same two camera commands and frame counts with the repository's [private Wayland sink](../../../tools/offscreen_wayland.py). Godot opens a software OpenGL 3 context and saves its own viewport. Run this from the worktree root to reproduce the comparisons.
+
+```bash
+/workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a python3 -B - <<'CAPTURE'
+from pathlib import Path
+import sys
+sys.path.insert(0, "game/tools")
+from make_compare import compare
+from offscreen_wayland import run
+
+out = Path("../compare/lion_temple/v8")
+out.mkdir(parents=True, exist_ok=True)
+temp = Path("/tmp/lion_temple/v8")
+temp.mkdir(parents=True, exist_ok=True)
+close = ["--camera-pos", "-1.03,2.50,10.85",
+         "--camera-target", "-1.03,2.402,0", "--fov", "34.36"]
+for view, frames, camera in [(1, 2, []), (4, 74, close)]:
+    shot = temp / f"lion_temple_{view}.png"
+    log = shot.with_suffix(".log")
+    command = ["./play.sh", "--display-driver", "wayland", "--rendering-driver",
+               "opengl3", "--rendering-method", "gl_compatibility", "--audio-driver",
+               "Dummy", "--fixed-fps", "60", "--script", "res://tools/render_shot.gd",
+               "--", "--scene", "res://scenes/stages/lion_temple.tscn",
+               "--out", str(shot), "--width", "1280", "--height", "720",
+               "--frames", str(frames), *camera]
+    with log.open("w") as output:
+        code = run(command, ".", output, temp / "data")
+    print(f"L{view} Godot exit {code}", log.read_text())
+    if code or "[SHOT] Saved" not in log.read_text() or "ERROR" in log.read_text():
+        raise SystemExit(1)
+    ref = Path(f"research/spec/frames/stages/lion_temple_{view}.jpg")
+    compare(ref, shot, f"Lion Temple L{view} · v8", 640).save(
+        out / f"lion_temple_{view}_v8.png")
+CAPTURE
+```
+
+In this sandbox Xvfb fails to bind its socket. The outer wrapper can return 1 after both Godot processes exit 0. Check the individual exit codes and save messages.
+
 ## Review status
 
-Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. The commands above describe the native capture to run with a working display. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
+Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 uses native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
