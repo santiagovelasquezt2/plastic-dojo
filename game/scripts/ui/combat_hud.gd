@@ -19,6 +19,8 @@ var health := PackedFloat32Array([1, 1, 1, 1])
 var displayed_health := health.duplicate()
 var chi := PackedFloat32Array([1, 1, 1, 1])
 var scores := PackedInt32Array([0, 0, 0, 0])
+var external_clock := false
+var result := -1
 var banner := ""
 var _banner_age := 0.0
 var _pulse := 0.0
@@ -79,7 +81,7 @@ func set_marker(player: int, center: Variant) -> void:
 
 func _process(delta: float) -> void:
 	_pulse = fmod(_pulse + delta * 6, TAU)
-	if countdown:
+	if countdown and not external_clock:
 		set_timer(seconds_left - delta)
 	for i in 4:
 		displayed_health[i] = move_toward(displayed_health[i], health[i], delta * 1.75)
@@ -90,8 +92,17 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func show_result(winner: int) -> void:
+	result = winner
+	banner = ""
+	queue_redraw()
+
+
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, size / BASE)
+	if result >= 0:
+		_draw_result()
+		return
 	var best := 0
 	var leader := -1
 	for i in player_count:
@@ -186,3 +197,15 @@ func _draw_banner() -> void:
 		draw_set_transform(Vector2.ZERO, 0, size / BASE)
 		_stamp(TYPE, BANNERS[banner], Vector2(633, 355), scale_in,
 				Color(1, 1, 1, 1 - smoothstep(.67, .81, _banner_age)))
+
+
+# Winner text and name baselines from ui_hud [23].
+func _draw_result() -> void:
+	var heading := "TIE!" if result == 0 else "WINNER!"
+	var origin := Vector2(440, 504)
+	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 40, 9, Color("ffe3f4"))
+	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 40, Color("8a0038"))
+	if result > 0:
+		var player := "Player %d" % result
+		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, 5, Color.BLACK)
+		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, Color.WHITE)

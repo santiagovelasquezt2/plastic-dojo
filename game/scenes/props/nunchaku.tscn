@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/weapon_prop.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/props/nunchaku.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/props/chain.glb" id="3"]
+
+[sub_resource type="CapsuleShape3D" id="Link"]
+radius = 0.018
+height = 0.3
+
+[sub_resource type="CapsuleShape3D" id="Shape"]
+radius = 0.041
+height = 0.59
+
+[node name="Nunchaku" type="RigidBody3D"]
+mass = 0.21
+inertia = Vector3(0.001, 0.065, 0.065)
+script = ExtResource("1")
+kind = &"nunchaku"
+throw_speed = 14.0
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape")
+rotation_degrees = Vector3(0, 0, 90)
+
+[node name="Chain" type="RigidBody3D" parent="."]
+position = Vector3(0.445, 0, 0)
+mass = 0.07
+
+[node name="Links" parent="Chain" instance=ExtResource("3")]
+
+[node name="Collision" type="CollisionShape3D" parent="Chain"]
+rotation_degrees = Vector3(0, 0, 90)
+shape = SubResource("Link")
+
+[node name="FreeHandle" type="RigidBody3D" parent="."]
+position = Vector3(0.89, 0, 0)
+rotation_degrees = Vector3(0, 0, 180)
+mass = 0.21
+
+[node name="Model" parent="FreeHandle" instance=ExtResource("2")]
+
+[node name="Collision" type="CollisionShape3D" parent="FreeHandle"]
+rotation_degrees = Vector3(0, 0, 90)
+shape = SubResource("Shape")

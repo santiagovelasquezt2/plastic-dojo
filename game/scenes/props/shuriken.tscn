@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/weapon_prop.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/props/shuriken.glb" id="2"]
+
+[sub_resource type="CylinderShape3D" id="Shape"]
+radius = 0.157
+height = 0.034
+
+[node name="Shuriken" type="RigidBody3D"]
+mass = 0.09
+script = ExtResource("1")
+kind = &"shuriken"
+throw_speed = 32.0
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape")
+rotation_degrees = Vector3(90, 0, 0)

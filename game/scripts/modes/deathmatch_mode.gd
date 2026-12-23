@@ -1,0 +1,16 @@
+extends "res://scripts/modes/mode_base.gd"
+
+# research/02, Mode 1. Carry partial tens across hits and respawns.
+var _remainder := [0, 0]
+
+
+func damage(attacker: int, amount: int) -> void:
+	if damage_scoring:
+		_remainder[attacker] += amount
+		while _remainder[attacker] >= 10:
+			_remainder[attacker] -= 10
+			scores[attacker] += 1
+
+
+func knockout(attacker: int) -> void:
+	scores[attacker] += 3 if damage_scoring else 1
