@@ -87,9 +87,12 @@ REELS = {
     "10_weapons_carry": [
         Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
         Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit")),
-        Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("clay_pot", "throw", "hit")),
+        Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("grab", "clay_pot", "throw", "hit", "shatter")),
         # V2 5326 is the two-hand carry reference shared by pots and crates.
-        Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck")),
+        Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck"), warmup=14),
+        # 5bf 14072–14164 shows the actual crate, including a contested break.
+        Shot("crate_break", "Crate pickup and break", "5bfIZyc1oE0", 234.767867, 53,
+             ("grab", "crate", "throw", "hit", "shatter")),
     ],
     # object_grab_throw/measurements.json. Align the releases to run 4010,
     # right 3792, goal 646 and the flash before staff_floor 7289.

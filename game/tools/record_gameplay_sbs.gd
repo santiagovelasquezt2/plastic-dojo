@@ -49,6 +49,9 @@ func _setup() -> void:
 			printerr("Unknown shot ", shot)
 			quit(1)
 			return
+	if shot in ["grab_hold", "wall_slam", "grip_lift", "wall_rebound", "up_toss",
+			"pot_carry", "crate_carry", "pot_pair", "pot_arc", "clay_pot"]:
+		arena.outfits[1] = preload("res://scenes/characters/master_bao.tscn")
 	root.add_child(arena)
 	current_scene = arena
 	p1 = arena.fighters[0]
@@ -82,8 +85,12 @@ func _setup() -> void:
 			_equip(shot)
 		"crate_carry":
 			_equip("crate")
-		"pot_carry":
-			_equip("clay_pot")
+		"pot_carry", "crate_break":
+			var crate := shot == "crate_break"
+			var x := p1.pelvis.global_position.x + (1.04 if crate else -.79)
+			prop = _loose("crate" if crate else "clay_pot", x, .42)
+			prop.released.connect(func(_v): _mark("throw"))
+			prop.shattered.connect(func(_at, _impulse): _mark("shatter"))
 	if shot == "whale_restaurant":
 		arena.stage.water_entered.connect(_water)
 		# Stay with the dock edge when the match camera drops the falling fighter.
@@ -124,9 +131,9 @@ func _stage_move() -> bool:
 			b = Vector2(2.35, .18)
 			lens = Vector3(.35, .92, 6.25)
 		"wall_rebound":
-			a = Vector2(1.2, .14)
-			b = Vector2(1.72, .17)
-			lens = Vector3(1.45, 1.23, 6.45)
+			a = Vector2(1.6, 2.42)
+			b = Vector2(2.12, 2.48)
+			lens = Vector3(1.77, 3.15, 4.5)
 		"grip_lift", "grab_hold":
 			a = Vector2(1.25, .14)
 			b = Vector2(1.95, .17)
@@ -156,9 +163,13 @@ func _stage_move() -> bool:
 			b = Vector2(.85, 2.33)
 			lens = Vector3(-.15, 2.5, 5.6)
 		"crate_carry":
-			a = Vector2(.7, .08)
-			b = Vector2(-1.9, .05)
-			lens = Vector3(0, 1.8, 7.6)
+			a = Vector2(.16, .02)
+			b = Vector2(1.1, .12)
+			lens = Vector3(.92, .64, 3.55)
+		"crate_break":
+			a = Vector2(-.61, .02)
+			b = Vector2(1.2, .14)
+			lens = Vector3(.11, .89, 4.65)
 		"slam":
 			a = Vector2(-.4, .02)
 			b = Vector2(.43, .05)
@@ -168,8 +179,9 @@ func _stage_move() -> bool:
 			b = Vector2(.95, 2.34)
 			lens = Vector3(.75, 2.65, 6.2)
 		"pot_carry":
-			b = Vector2(.85, .09)
-			lens = Vector3(-.25, .95, 4.6)
+			a = Vector2(.95, .11)
+			b = Vector2(2.53, .18)
+			lens = Vector3(.12, 1.24, 6.36)
 		"fish":
 			b = Vector2(.65, .07)
 		"nunchaku":
@@ -179,8 +191,8 @@ func _stage_move() -> bool:
 			b = Vector2(.02, .005)
 			lens = Vector3(-.72, .93, 4.65)
 		"wall_slam":
-			a = Vector2(2.63, .18)
-			b = Vector2(3.15, .19)
+			a = Vector2(2.38, .18)
+			b = Vector2(2.9, .19)
 			lens = Vector3(2.78, 1.78, 8.35)
 		"victory":
 			a = Vector2(-.2, .01)
@@ -276,7 +288,7 @@ func _drive_prop(f: int, edge: bool) -> void:
 		if shot == "fish_arc":
 			arena.mode.handle_input(0, &"grab", Vector2.DOWN)
 		else:
-			p1.press(&"grab", Vector2(1, -1) if shot == "staff_slide" else Vector2.ZERO)
+			p1.press(&"grab", Vector2(1, -1))
 	if edge and f == (66 if shot == "pot_arc" else 50):
 		var aim := Vector2(1, .17)
 		if shot == "fish_arc":
@@ -335,14 +347,18 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			var travel := p2.pelvis.global_position - latch_position
 			if travel.y > .4 and absf(travel.x) > .4:
 				_once("carry")
-	if shot == "up_toss":
+	if shot == "wall_rebound":
+		var pan := smoothstep(50, 92, f)
+		var drop := smoothstep(90, 146, f)
+		arena.camera.position = Vector3(1.77 + .56 * pan, 3.15 - 1.55 * drop, 4.5 + 1.9 * drop)
+	elif shot == "up_toss":
 		# Widen for the apex, return to the floor for the head rebound.
 		var wide := smoothstep(132, 166, f) * (1.0 - smoothstep(206, 246, f))
 		arena.camera.position = Vector3(0, .94, 4.7).lerp(Vector3(0, 1.96, 8.6), wide)
 	if shot == "grip_lift":
 		return
 	if edge and f == (125 if shot == "up_toss" else 47):
-		var aim := Vector2(1, .38)
+		var aim := Vector2(1, .48)
 		if shot == "up_toss":
 			aim = Vector2(0, 1)
 		elif shot == "bank_slide":
@@ -403,16 +419,16 @@ func _grab_take(f: int, edge: bool) -> void:
 		arena.camera.position.y = .93 + .34 * smoothstep(149, 166, f)
 	elif shot == "wall_slam":
 		# T5593 catch and T5617 separation are only 24 ticks apart.
-		if edge and f == 14:
+		if edge and f == 15:
 			p1.press(&"grab", Vector2.RIGHT)
-		if edge and f == 28:
+		if edge and f == 29:
 			p1.press(&"throw", Vector2.RIGHT)
 		if p2._thrown_timer > 0:
 			_once("throw")
 		if p2._wall_slammed:
 			_once("wall_slam")
 		var zoom := smoothstep(3, 49, f)
-		arena.camera.position = Vector3(2.78, 1.78, 8.35).lerp(Vector3(2.5, .94, 4.92), zoom)
+		arena.camera.position = Vector3(2.78, 1.78, 8.35).lerp(Vector3(2.28, .89, 4.72), zoom)
 		arena.camera.position.x -= .24 * smoothstep(63, 94, f)
 	else:
 		p1.set_move(1 if f < 12 or f >= 51 else 0)
@@ -494,18 +510,29 @@ func _drive_move(f: int, edge: bool) -> void:
 					p1.swing_prop(Vector2.RIGHT.rotated(PI - (f - 16) * .22))
 			if p1.held_prop and p1._weapon_clock > 0 and absf(p1.held_prop.angular_velocity.z) > 5:
 				_once(p1.held_prop.kind)
-		"pot_carry", "crate_carry":
+		"pot_carry", "crate_carry", "crate_break":
 			if shot == "pot_carry":
-				p1.set_move(-.6 if f < 36 else (1.0 if f < 56 else 0.0))
-				if edge and f == 48:
-					p1.press(&"throw", Vector2(1, .2))
-			else:
-				p1.set_move(-1.0 if f < 58 else 0.0)
 				if edge and f == 6:
+					p1.press(&"grab", Vector2(-1, -1))
+				p1.set_move(-.66 if f < 38 else (1.0 if f < 58 else 0.0))
+				if edge and f == 49:
+					p1.press(&"throw", Vector2(1, .10))
+				var close := smoothstep(40, 90, f)
+				arena.camera.position = Vector3(.12, 1.24, 6.36).lerp(Vector3(1.57, .84, 4.25), close)
+			elif shot == "crate_break":
+				if edge and f == 5:
+					p1.press(&"grab", Vector2(1, -1))
+				if edge and f == 60:
+					p1.press(&"throw", Vector2(1, .22))
+			else:
+				p1.set_move(-1.0 if f >= 27 and f < 85 else 0.0)
+				if edge and f == 32:
 					p1.press(&"jump")
+				var airborne := smoothstep(32, 65, f)
+				arena.camera.position = Vector3(.92, .64, 3.55).lerp(Vector3(.03, 1.85, 6.64), airborne)
 				if p1.held_prop and p1.grounded and p1.pelvis.global_position.y > 2.5:
 					_once("deck")
-			if p1.held_prop and p1._carry_clock >= 20 and absf(p1.pelvis.linear_velocity.x) > .5:
+			if p1.held_prop and p1._carry_clock >= 20 and (shot == "crate_break" or absf(p1.pelvis.linear_velocity.x) > .5):
 				_once(p1.held_prop.kind)
 
 
