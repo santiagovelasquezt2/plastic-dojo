@@ -7,17 +7,18 @@ Run from the worktree root. The [Ninja Hideout survey](../../../../research/spec
 The GLB and PNGs are included. Rebuilding uses Blender 4.3 with NumPy and Pillow. The generator reads no reference images.
 
 ```bash
-blender --background --python-exit-code 1 --python game/tools/blender/build_stage_hideout.py
-./play.sh --headless --import
-./play.sh --headless --fixed-fps 60 --script res://tests/stage_hideout_test.gd
-./play.sh --headless --fixed-fps 120 --script res://tests/stage_hideout_test.gd
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+"$slot" blender --background --python-exit-code 1 --python game/tools/blender/build_stage_hideout.py
+"$slot" ./play.sh --headless --import
+"$slot" ./play.sh --headless --fixed-fps 60 --script res://tests/stage_hideout_test.gd
+"$slot" ./play.sh --headless --fixed-fps 120 --script res://tests/stage_hideout_test.gd
 ```
 
 Both test runs should print `[STAGE_HIDEOUT] PASS`. Each checks both Jolt tick rates, including two-way travel across the bridge and ascent, landing and drop-through on each shelf.
 
 ## Orchestrator captures
 
-Use Bash. The first invocation below captures all four Compatibility views under Xvfb. On a machine with a desktop and Forward+ support, run the same block with the final line changed to `capture_hideout forward_plus ./play.sh --rendering-method forward_plus`.
+Use Bash to capture all four Compatibility views under Xvfb on a host that allows local display sockets.
 
 ```bash
 capture_hideout() {
@@ -44,7 +45,7 @@ capture_hideout() {
       --title "Ninja Hideout · N$index · $renderer" || return 1
   done
 }
-capture_hideout gl_compatibility xvfb-run -a ./play.sh --rendering-method gl_compatibility --rendering-driver opengl3
+capture_hideout gl_compatibility /workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-method gl_compatibility --rendering-driver opengl3
 ```
 
 | View | What to check |
@@ -62,4 +63,4 @@ Layer 1 joins the two low landings and the sloped crossing. Short bevels span th
 
 P1 and P2 follow the opening positions in `5bfIZyc1oE0` frames 00071–00072. P3 and P4 use estimated positions on the two right levels. The stage excludes fighters, HUD, loose pots, recording borders and the changing Acrobatics outlines. The scenery uses baked vertex lighting and a screen diffusion pass. The moon and fill lights illuminate dynamic actors.
 
-Software previews checked the GLB against all four framings. Godot captures and independent fidelity scoring are pending. Record the reviewed comparisons in `research/review/ninja_hideout.md` during Phase C.
+Wave 4 used software previews of the exported GLB for N1–N4. The OpenGL capture and independent score remain pending. See the [stage review](../../../../research/review/stage_ninja_hideout.md) for the comparison and validation details.
