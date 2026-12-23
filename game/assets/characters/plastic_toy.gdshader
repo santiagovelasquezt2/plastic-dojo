@@ -7,6 +7,7 @@ uniform sampler2D surface_grain : filter_linear_mipmap, repeat_enable;
 uniform float finish : hint_range(0.0, 1.0) = 0.42;
 
 uniform float match_fill : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 sun_direction = vec3(0.0);
 
 void fragment() {
 	ALBEDO = pigment.rgb * texture(print_map, UV).rgb;
@@ -16,12 +17,18 @@ void fragment() {
 	// Leave a broad reflection on satin. Suppress both lobes on matte hair.
 	float satin = 1.0 - smoothstep(0.43, 0.61, finish);
 	SPECULAR = mix(0.085, 0.29, satin) * (1.0 - smoothstep(0.68, 0.72, finish));
-	// Fighter-only warm bounce and a soft highlight along the silhouette.
+	// Project the backlight onto the viewing plane. At opposite ends of
+	// the stage this catches opposite shoulders and the top of the brim.
+	vec3 sun = mat3(VIEW_MATRIX) * sun_direction;
+	vec3 tangent = sun - VIEW * dot(sun, VIEW);
+	float wrap = smoothstep(-0.16, 0.32, dot(NORMAL, tangent));
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	vec3 warm = vec3(1.0, 0.86, 0.71);
-	float bounce = OUTPUT_IS_SRGB ? 0.32 : 0.22;
-	float rim = OUTPUT_IS_SRGB ? 0.16 : 0.045;
-	EMISSION = match_fill * warm * (bounce * ALBEDO + rim * edge * edge);
-	RIM = 0.034 * satin + 0.05 * match_fill;
+	float rim = edge * edge * (0.17 + 0.81 * wrap);
+	vec3 gold = OUTPUT_IS_SRGB ? vec3(1.0, 0.79, 0.46) : vec3(1.0, 0.59, 0.18);
+	vec3 bounce = ALBEDO * vec3(0.46, 0.38, 0.34);
+	// Preserve detail in black lacquer under the tree's shadow.
+	vec3 lift = OUTPUT_IS_SRGB ? vec3(0.064, 0.046, 0.04) : vec3(0.006, 0.004, 0.003);
+	EMISSION = match_fill * (bounce + lift + gold * (OUTPUT_IS_SRGB ? rim : rim * rim));
+	RIM = 0.034 * satin + 0.08 * match_fill;
 	RIM_TINT = 0.25;
 }

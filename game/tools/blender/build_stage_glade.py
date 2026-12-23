@@ -184,6 +184,7 @@ def lump(center, radii, color, mat="moss", rough=.12, count=10, rings=6):
             row.append((p,(i/count*max(w*2,.5),j/rings*max(h,.5)),tint(color,value)))
         rows.append(row)
     grid(mat, rows)
+    return rows
 
 
 def export():
@@ -247,7 +248,7 @@ def basin():
                     wear = .93+.105*sin(a*8-b*4)+.068*cos(23*a+13*b)
                     c = tint((123,94,59),light*wear*(1-.55*edge**2))
                 elif z>0:
-                    c = tint((18,18,11),light*(.94+.06*cos(z*5)))
+                    c = tint((25,25,16),light*(.94+.06*cos(z*5)))
                 else:
                     c = tint((51,51,23),light)
                 row.append(((a,earth(a,b),b),(a*.65,b*.65),c))
@@ -261,16 +262,26 @@ def basin():
         b = earth(a,z)-.012
         dx = h*r(-.61,.61)
         w = r(.002,.007)
-        c = tint((18,19,11) if z>0 else (39,42,23),r(.76,1.31))
+        c = tint((24,25,15) if z>0 else (39,42,23),r(.76,1.31))
         quad("solid",[(a-w,b,z),(a+w,b,z),(a+dx+.0008,b+h,z+.01),
                       (a+dx,b+h,z+.01)],c)
     bank_verts = batches["moss"][0]
     start = len(bank_verts)
+    tufts = random.Random(608).uniform
     for i in range(84):
         a = r(-5,5)
         z = r(-3.2,-1.06)
-        lump((a,earth(a,z)-.06,z),(r(.41,.98),r(.07,.335),r(.38,.71)),
-             tint((42,46,25),r(.73,1.12)),rough=.085)
+        mound = lump((a,earth(a,z)-.06,z),(r(.41,.98),r(.07,.335),r(.38,.71)),
+                     tint((42,46,25),r(.73,1.12)),rough=.085)
+        # A few short blades on each lit shoulder break the smooth outline.
+        # Sample the mesh itself and follow the cut in the bank below.
+        for (x,y,d),_,tone in mound[-2][:-1:2]:
+            y -= saddle(x) + .014
+            for lean in (-.4,0,.4):
+                h = tufts(.03,.082)
+                tip = x + h*(lean+tufts(-.32,.32))
+                quad("solid",[(x-.009,y,d),(x+.009,y,d),(tip+.001,y+h,d),
+                              (tip-.001,y+h,d)],tint(tone,tufts(.9,1.48)))
     # Cut back the overlapping shoulders too, so the reflection remains visible.
     for i in range(start,len(bank_verts)):
         a,b,z = bank_verts[i]
@@ -278,7 +289,7 @@ def basin():
     for i in range(36):
         a = r(-6,6)
         z = r(1.1,3.35)
-        lump((a,earth(a,z)-.18,z),(r(.4,1.1),r(.12,.3),.57),(16,16,10))
+        lump((a,earth(a,z)-.18,z),(r(.4,1.1),r(.12,.3),.57),(22,22,14))
 
 
 def tree():
@@ -320,9 +331,9 @@ def tree():
          (.88,2.144,-.53,.109),(1.066,2.258,-.21,.101),(1.53,2.26,-.08,.088),
          (2.35,2.39,-.04,.075),(2.59,2.46,-.09,.031)],
         [(-.16,.94,-.75,.225),(-.38,1.14,-.55,.167),(-.54,1.338,-.28,.125),
-         (-.85,1.342,-.18,.103),(-1.15,1.318,-.16,.142),
-         (-1.49,1.394,-.15,.124),(-1.67,1.428,-.11,.126),
-         (-1.96,1.49,-.09,.083),(-2.012,1.47,-.08,.06)],
+         (-.85,1.349,-.15,.116),(-1.15,1.332,-.13,.148),
+         (-1.49,1.413,-.11,.111),(-1.67,1.444,-.09,.104),
+         (-1.936,1.495,-.075,.078),(-1.982,1.478,-.07,.053)],
         [(1.32,2.26,-.046,.064),(1.51,2.10,.03,.045),(1.77,2.12,.04,.031),
          (1.99,2.12,.075,.016),(2.12,2.073,.11,.002)],
         [(1.55,2.11,.037,.029),(1.76,2.04,.076,.017),(1.826,2,.089,.002)]]
@@ -415,11 +426,14 @@ def decks():
             elif not high:
                 skew = [-.17,-.146,-.064,-.07,.019,.049,.108,.12,.247][i]
                 front = [.15,.205,.24,.197,.269,.124,.186,.208,.339][i]
-                if i in (1,2,4,6):
-                    w *= .88
-                tilt = min(.018,tilt)
+                # Keep daylight between the projecting ends even at the low
+                # spawn angle. The thinner support still meets each board.
+                w *= [.92,.76,.8,.83,.72,.84,.74,.94,1][i]
+                back = max(back, -.53)
+                front += .035 if i in (1,3,5,6) else 0
+                tilt = max(-.015,min(.018,tilt))
                 if i==0:
-                    back,w,a = -.785,.072,-1.9145
+                    back,w,a = -.58,.066,-1.9205
                     b,slope,tilt = 1.581,-.23,-.012
             def board(x,z,dy=0):
                 return (a+x+skew*z,b+(x+skew*z)*slope+tilt*z+dy,z)
@@ -429,11 +443,11 @@ def decks():
                        (w,front-.04),(.73*w,front),(nick+.009,front),
                        (nick,front-r(.012,.067)),(nick-.011,front-.008),
                        (-w,front-r(0,.042 if high or i else 0))]
-            depth = r(.028,.038)
+            depth = r(.028,.038) if high else r(.022,.03)
             tone = tint((112,89,58) if high else (115,95,72),r(.79,1.12))
             # Planar n-gons retain the concave notch when Blender triangulates.
             verts, uvs, colors, faces = batches["timber"]
-            for dy,c in [(0,tone),(-depth,(37,29,23))]:
+            for dy,c in [(0,tone),(-depth,(37,29,23) if high else (46,36,26))]:
                 indices = list(range(len(verts),len(verts)+len(outline)))
                 faces.append(indices if dy==0 else indices[::-1])
                 for x,z in outline:

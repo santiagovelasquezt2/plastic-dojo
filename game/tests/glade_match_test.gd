@@ -69,6 +69,10 @@ func _check_standing(fighter: Fighter, floor_body: StaticBody3D, tick: int) -> v
 		var shell := rig.find_child(feature, true, false) as MeshInstance3D
 		_check(shell != null and shell.material_override.get_shader_parameter("match_fill") > 0.0,
 				label + "outfit and fighter lighting")
+		var sun: DirectionalLight3D = floor_body.get_node("../Sun")
+		var light: Vector3 = shell.material_override.get_shader_parameter(
+				"sun_direction") if shell else Vector3.ZERO
+		_check(light.is_equal_approx(sun.global_basis.z.normalized()), label + "rim direction")
 		for side in ["L", "R"]:
 			var patch := rig.get_node("ContactShadow" + side) as MeshInstance3D
 			_check(patch.visible and patch.material_override.get_shader_parameter("strength") > 0.35,
@@ -85,7 +89,19 @@ func _check_framing(arena: Node) -> void:
 	var origin := camera.unproject_position(Vector3.ZERO) * scale
 	_check(origin.distance_to(Vector2(425, 260)) < 5, "Glade [05] path projection")
 	for i in 2:
-		var head: Vector3 = arena.fighters[i].bodies.Head.global_position
+		var fighter: Fighter = arena.fighters[i]
+		var rig := fighter.get_node("Fighter%s" % fighter.name) as Node3D
+		var hips := rig.get_node("Pelvis") as Node3D
+		var torso := hips.get_node("Torso") as Node3D
+		var lead := "R" if i == 0 else "L"
+		var hand := torso.find_child("Hand" + lead, true, false) as Node3D
+		var foot := hips.find_child("Foot" + lead, true, false) as Node3D
+		_check(hips.global_basis.z.x * fighter.facing > 0.7
+				and torso.global_basis.z.x * fighter.facing > 0.8
+				and hand.global_position.y > torso.global_position.y + 0.15
+				and (hand.global_position.x - torso.global_position.x) * fighter.facing > 0.22
+				and foot.global_position.z < -0.06, fighter.name + " angled guard")
+		var head: Vector3 = fighter.bodies.Head.global_position
 		var marker: Vector2 = arena.hud._markers.get(i + 1, Vector2.INF) * scale
 		var projected := camera.unproject_position(head) * scale
 		_check(absf(marker.x - (534 if i == 0 else 87)) < 6
@@ -114,6 +130,10 @@ func _check_controls(arena: Node, rate: int) -> void:
 	_check(arena.bot_enabled, "enable bot")
 	for tick in range(rate * 4):
 		await physics_frame
+		if tick == rate / 8:
+			for fighter in arena.fighters:
+				var hips := fighter.get_node("Fighter%s/Pelvis" % fighter.name) as Node3D
+				_check(absf(hips.global_basis.z.x) < 0.001, fighter.name + " guard released")
 		if arena.fighters[0].health < 100:
 			break
 	_check(arena.fighters[0].health < 100 and arena.fighters[1].chi > 1, "bot hit")

@@ -33,7 +33,8 @@ uniform float response = 0.16;
 void vertex() {
 	// Restore the survey projection as the eye rises to the lower tread.
 	// The underside correction is stored in metres in the GLB's alpha channel.
-	float eye_height = CAMERA_POSITION_WORLD.y - NODE_POSITION_WORLD.y;
+	// Both the offset and the fade thresholds are in local fighter heights.
+	float eye_height = (CAMERA_POSITION_WORLD.y - NODE_POSITION_WORLD.y) / length(MODEL_MATRIX[1].xyz);
 	VERTEX.x += (1.0 - COLOR.a) * (1.0 - smoothstep(0.73, 1.48, eye_height));
 }
 void fragment() {

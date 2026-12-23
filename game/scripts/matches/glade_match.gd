@@ -4,6 +4,7 @@ extends Node3D
 signal finished
 
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
+const ReadyStance := preload("res://scripts/matches/glade_ready_stance.gd")
 const RAGDOLL := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const DIRECTIONS := [[KEY_A, KEY_D, KEY_S, KEY_W], [KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP]]
 const KEYS := [
@@ -25,7 +26,7 @@ const BUTTONS := {
 @onready var hud := $Overlay/CombatHUD
 @onready var vfx := $CombatVFX
 var fighters: Array[Fighter] = []
-var _torsos: Array[Node3D] = []
+var _stances: Array[ReadyStance] = []
 var _opening_center: Vector3
 var _bot_delay := 0.0
 var _kick := false
@@ -55,7 +56,7 @@ func _spawn_pair() -> void:
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
-	_torsos.clear()
+	_stances.clear()
 	for i in 2:
 		var fighter: Fighter = RAGDOLL.instantiate()
 		fighter.combat_cue.connect(vfx.trigger)
@@ -66,26 +67,21 @@ func _spawn_pair() -> void:
 		fighter.facing = -1 if i == 0 else 1
 		var rig := outfits[i].instantiate()
 		rig.match_fill = fighter_fill
-		_torsos.append(rig.get_node("Pelvis/Torso"))
+		rig.sun_direction = $Glade/Sun.global_basis.z.normalized()
 		fighter.add_child(rig)
 		add_child(fighter)
 		fighter.bind_visual_rig(rig)
+		_stances.append(ReadyStance.new(rig, fighter.facing))
 		fighters.append(fighter)
-		_update_player(i)
+		_update_player(i, 0.0)
 		fighter.reset_physics_interpolation()
 	camera.set_fighters(fighters)
 	_bot_delay = 0.0
 
 
-func _update_player(i: int) -> void:
+func _update_player(i: int, dt: float) -> void:
 	var fighter := fighters[i]
-	# The planar driver rewrites the neutral segment transforms every tick.
-	# Turn the jacket and face in depth after that pass, keeping the original
-	# shoulder and neck sockets attached to the turned torso.
-	var torso := _torsos[i]
-	var head: Node3D = torso.get_node("Head")
-	torso.rotate_object_local(Vector3.UP, fighter.facing * deg_to_rad(32))
-	head.rotate_object_local(Vector3.UP, fighter.facing * deg_to_rad(30))
+	_stances[i].apply(dt, fighter)
 	hud.set_health(i + 1, fighter.health / 100.0)
 	hud.set_chi(i + 1, fighter.chi)
 	var above := fighter.bodies.Head.global_position + Vector3.UP * 0.55
@@ -97,7 +93,7 @@ func _physics_process(dt: float) -> void:
 		_finish()
 		return
 	for i in 2:
-		_update_player(i)
+		_update_player(i, dt)
 	if _reset_delay > 0:
 		_reset_delay -= dt
 		if _reset_delay <= 0:
@@ -117,7 +113,10 @@ func _physics_process(dt: float) -> void:
 		if i == 1 and bot_enabled:
 			_spar(dt)
 		else:
-			fighters[i].set_move(_aim(i).x)
+			var axis := _aim(i).x
+			if absf(axis) > 0.05:
+				_stances[i].release()
+			fighters[i].set_move(axis)
 			if is_instance_valid(fighters[i].held_prop):
 				var pads := Input.get_connected_joypads()
 				if i < pads.size():
@@ -126,6 +125,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _spar(dt: float) -> void:
+	_stances[1].release()
 	var bot := fighters[1]
 	var gap := fighters[0].pelvis.global_position - bot.pelvis.global_position
 	var direction := signf(gap.x)

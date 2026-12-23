@@ -12,7 +12,7 @@ var _material := ShaderMaterial.new()
 var _ray := PhysicsRayQueryParameters3D.new()
 
 
-func _init(foot: Node3D) -> void:
+func _init(foot: Node3D, sun_direction := Vector3.ZERO) -> void:
 	_foot = foot
 	name = "ContactShadow" + String(foot.name).right(1)
 	process_physics_priority = 30
@@ -22,6 +22,7 @@ func _init(foot: Node3D) -> void:
 	disc.size = Vector2(0.8, 0.96)
 	mesh = disc
 	_material.shader = SHADOW
+	_material.set_shader_parameter("cast_direction", -Vector2(sun_direction.x, sun_direction.z))
 	material_override = _material
 	_ray.collision_mask = Fighter.WORLD | Fighter.PLATFORM
 	_ray.hit_back_faces = false
