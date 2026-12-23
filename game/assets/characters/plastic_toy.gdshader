@@ -9,7 +9,12 @@ uniform float finish : hint_range(0.0, 1.0) = 0.42;
 uniform float match_fill : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 sun_direction = vec3(0.0);
 
+#include "res://assets/characters/hair_strands.gdshaderinc"
+
 void fragment() {
+	if (between_strands(UV)) {
+		discard;
+	}
 	ALBEDO = pigment.rgb * texture(print_map, UV).rgb * mix(0.48, 1.0, COLOR.r);
 	float grain = texture(surface_grain, UV).r - 0.5;
 	ROUGHNESS = clamp(finish + 0.28 * grain, 0.0, 1.0);
