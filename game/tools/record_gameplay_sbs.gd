@@ -167,7 +167,7 @@ func _start_take() -> void:
 		p1 = arena.fighters[2]
 		p2 = arena.fighters[3]
 		p2.facing = -1
-		arena.camera.position = Vector3(.96, 1.43, 8.1)
+		arena.camera.position = Vector3(.44, 1.43, 8.1)
 		arena.camera.reset_physics_interpolation()
 	if shot in ["fish", "staff"] and not short_fish:
 		# Only the pupil has a player strip in the two single-player cuts.
@@ -477,6 +477,11 @@ func _stage_move() -> bool:
 		"getup_prone":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
 			arena.player_count = 4
+			# The red marker is over the maroon outfit. Blue is in the
+			# exchange to the left of the wheel.
+			arena.outfits = arena.outfits.duplicate()
+			arena.outfits[2] = preload("res://scenes/characters/fighter_p4.tscn")
+			arena.outfits[3] = preload("res://scenes/characters/fighter_p3.tscn")
 			arena.stage.get_node("SpawnP1").position = Vector3(4.72, 1.91, 0)
 			arena.stage.get_node("SpawnP2").position = Vector3(-2.78, 0, 0)
 			arena.stage.get_node("SpawnP3").position = Vector3(-2.16, 0, 0)
@@ -1349,7 +1354,7 @@ func _drive_move(f: int, edge: bool) -> void:
 				arena.fighters[1].press(&"kick", Vector2.RIGHT)
 			if f >= 60:
 				p2.set_move(1, true)
-			arena.camera.position.x = .96 + .19 * smoothstep(42, 90, f)
+			arena.camera.position.x = .44 + .68 * smoothstep(57, 90, f)
 			if p2._motion and p2._motion.clip == &"getup_prone":
 				_once(shot)
 			if observed.has(shot) and p2.grounded and not p2.in_hitstun():
@@ -1718,11 +1723,14 @@ func _drive_recovery(f: int, edge: bool) -> void:
 	p1.set_move(1.0 if forward else (-1.0 if retreat else 0.0), retreat)
 	p2.set_move(-.65 if f >= 117 and f < 160 else 0.0)
 	var mid := (p1.pelvis.global_position.x + p2.pelvis.global_position.x) / (2 * p1.H)
-	var first := smoothstep(35, 76, f) - smoothstep(89, 112, f)
-	var second := smoothstep(132, 170, f) - smoothstep(204, 233, f)
+	var first := smoothstep(26, 68, f) - smoothstep(89, 112, f)
+	var second := smoothstep(127, 165, f) - smoothstep(204, 233, f)
 	var zoom := first + second
-	var offset := lerpf(.77, .34, first) + .21 * second
-	arena.camera.position = Vector3(mid - offset, 1.43 - .27 * zoom, 6.75 - .94 * zoom)
+	# Lead the incoming throw, then follow the retreat instead of
+	# panning away from the pupil as the instructor starts to rise.
+	var retreat_pan := smoothstep(65, 91, f) - smoothstep(112, 141, f)
+	var offset := .77 - .65 * retreat_pan + .75 * smoothstep(155, 215, f)
+	arena.camera.position = Vector3(mid - offset, 1.4 - .34 * zoom, 6.75 - .94 * zoom)
 
 
 func _drive() -> void:

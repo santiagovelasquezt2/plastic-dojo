@@ -220,6 +220,7 @@ func _take(id: String) -> void:
 
 func _dock_take() -> void:
 	_take("getup_prone")
+	_check(p2.has_node("FighterP3") and p1.has_node("FighterP4"), "maroon figure under the red marker")
 	var start := 0.0
 	var last := -INF
 	for i in 180:
@@ -232,6 +233,9 @@ func _dock_take() -> void:
 		var x := p2.pelvis.global_position.x
 		if elapsed == 40:
 			start = x
+			var lens: Camera3D = arena.camera
+			var belt := lens.unproject_position(p2.pelvis.global_position).x / lens.get_viewport().get_visible_rect().size.x
+			_check(belt > .37 and belt < .43, "enter over the near side of the wheel", belt)
 		if elapsed <= 57:
 			_check(pitch > 58 and p2.bodies.Head.global_position.x < x, "backward landing", [elapsed, pitch])
 		if elapsed >= 70:
@@ -256,8 +260,18 @@ func _glade_take() -> void:
 		if elapsed >= 84 and elapsed <= 91:
 			_check(pitch > 45 and p2.bodies.Head.global_position.x < p2.pelvis.global_position.x,
 				"flat catch with head left", [elapsed, pitch])
+		var height := p2.pelvis.global_position.y - p2._ground_y
+		if elapsed >= 96 and elapsed <= 101:
+			_check(height > .4, "hips lift ahead of the head", [elapsed, height])
 		if elapsed >= 182 and elapsed <= 188:
 			_check(pitch > 0 and pitch < 58, "step into seated catch", [elapsed, pitch])
+			_check(height > .31, "braced foot keeps the belt off the dirt", [elapsed, height])
+		if elapsed >= 195 and elapsed <= 201:
+			_check(height > .66, "stand over the braced foot", [elapsed, height])
+		if elapsed >= 211:
+			var lens: Camera3D = arena.camera
+			var x := lens.unproject_position(p2.pelvis.global_position).x / lens.get_viewport().get_visible_rect().size.x
+			_check(x > .72 and x < .84, "closing shot follows the retreat", [elapsed, x])
 		if (elapsed >= 109 and elapsed < 117) or (elapsed >= 204 and elapsed < 210):
 			_check(absf(pitch) < 26 and p2.pelvis.global_position.y - p2._ground_y > .54,
 				"guard restored", [elapsed, pitch])

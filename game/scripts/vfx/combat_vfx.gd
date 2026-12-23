@@ -912,10 +912,12 @@ func _recovery(f: float, effect: Effect) -> void:
 		# S 9254. The hand clears a compact disc and leaves mist at
 		# the point of contact. The crest fades before it meets the deck.
 		diameter = lerpf(.89, 1.19, 1 - exp(-f * .26))
-		glow = 1 - smoothstep(1, 11, f)
-		_glow(Vector2.ZERO, diameter, Color("53e548"), glow * .47)
-		_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * .81, Color("54cf68"), glow * .41, phase)
-		_glow(Vector2(.12 * effect.facing, -.05), .46, Color("dbff8a"), glow * .45)
+		glow = 1 - smoothstep(3, 12, f)
+		# The lit hand is off centre. Leave the torso visible through
+		# the mist even when the deck and the costume are both bright.
+		_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * .82, Color("49d64a"), glow * .34, phase)
+		_glow(Vector2(.21 * effect.facing, -.05), .36, Color("b6ff72"), glow * .26)
+		_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("79f733"), glow * .34)
 	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("7add4d"), glow * .49)
 	_glow(Vector2.ZERO, diameter * .94, Color("49cc6b"), glow * .28)
 	for i in 4:

@@ -1583,7 +1583,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 				# A step into the blow leaves a foot under the belt.
 				var com_velocity := _velocity()
 				_step_into_hit = smoothstep(.6, 2.4, -facing * com_velocity.x)
-				_down_time -= .024 * _step_into_hit
+				_down_time -= .01 * _step_into_hit
 				# Stop the stepping leg pulling the hip through an extra
 				# half turn. Opposing impulses preserve linear momentum.
 				if _step_into_hit > 0:
@@ -1602,7 +1602,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 			if source.action == &"slam":
 				spin *= clampf(absf(velocity.x) / (2 * H), .16, 1)
 			if _roll_return:
-				_tumble(facing * lerpf(3.7, 1.1, _step_into_hit))
+				_tumble(facing * lerpf(3.7, .75, _step_into_hit))
 			elif absf(_slide_speed) > FAST_SWEEP:
 				_tumble(-facing * 7.2)
 			else:
@@ -1705,7 +1705,7 @@ func _flop(dt: float) -> void:
 		# Turn about the centre of mass. Bleed off spin before the hand
 		# catches so a backward slide cannot somersault over the head.
 		if _roll_return and _hit_clock > 18:
-			var pitch := deg_to_rad(lerpf(92, 26, _step_into_hit) * facing)
+			var pitch := deg_to_rad(lerpf(92, 42, _step_into_hit) * facing)
 			var spin := clampf(angle_difference(bodies.Torso.rotation.z, pitch) * 10, -4, 4)
 			_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 16))
 		elif absf(_slide_speed) > FAST_SWEEP and _hit_clock > 14:
@@ -1727,10 +1727,16 @@ func _flop(dt: float) -> void:
 	# A face-down skid can plant the palms before it stops moving.
 	if skim:
 		_down_time = minf(_down_time, .06)
+	if _step_into_hit > 0:
+		# Spread the load over the planted foot. The second landing
+		# in T stays seated instead of bottoming out on the hips.
+		var brake := maxf(0, -1.0 - _velocity().y) * _step_into_hit
+		_push(Vector3.UP * brake)
 	_down_time -= dt
 	# S 9254 and T 3830. The halo is already broad while the body is
 	# still down. Throws have their own airborne/slide trigger above.
-	if not _throw_flight and not _caught_sole and _down_time <= .11:
+	var cue_window := .011 if _roll_return else .11
+	if not _throw_flight and not _caught_sole and _down_time <= cue_window:
 		_recovery_halo()
 	if _down_time > 0 or (_sliding and absf(_velocity().x) > 0.25 and _down_time > -0.15):
 		return
@@ -1922,8 +1928,8 @@ func _passive(dt: float, struggle := 0.0) -> void:
 				target = (65 if lead else 44) if _roll_return else (25 if lead else -6)
 				k = .84
 			elif i in [3, 7]:
-				target = (63 if lead else -29) if _roll_return else (56 if lead else 109)
-				k = .24
+				target = (63 if lead else 32) if _roll_return else (56 if lead else 109)
+				k = .36 if _roll_return else .24
 			elif i in [4, 8]:
 				target = 82 if lead else 38
 				k = .14
@@ -2234,7 +2240,7 @@ func _locomotion(step: float) -> Motion.Pose:
 
 func _recovery_halo() -> void:
 	_caught_sole = true
-	var center := pelvis.global_position.lerp(bodies.Torso.global_position, .35)
+	var center := pelvis.global_position.lerp(bodies.Torso.global_position, .85 if absf(_slide_speed) > FAST_SWEEP else .35)
 	if grounded:
 		center.y = maxf(center.y, _ground_y + (.43 if _sweep_rise else .28) * H)
 	combat_cue.emit(&"recovery_ring", center)
@@ -3272,7 +3278,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		var damping := 25 if _motion.clip == Motion.JUMP and velocity.y < 0 else 33
 		accel.y = clampf(gravity + error * 520 - velocity.y * damping, braking, 115)
 		if _motion.clip in [Motion.SUPINE, Motion.PRONE]:
-			if not _motion.left and not _motion.right and _step_into_hit < .5:
+			if not _motion.left and not _motion.right and not _roll_return:
 				accel.y = 0
 			else:
 				# Leave room for the planted leg to add lift to the hip.
@@ -3281,7 +3287,12 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 				if _sweep_rise:
 					max_vy = 2.9 if _roll_return or absf(_slide_speed) > FAST_SWEEP else 1.5
 					accel.y = clampf(gravity + error * 440 - velocity.y * 32, -30, 54)
-				var headroom := minf(max_vy - pelvis.linear_velocity.y, 2.35 - velocity.y)
+				if _roll_return:
+					# The hand catches the body first. Brake the downward
+					# momentum while the knees are tucked, before sole support.
+					accel.y = clampf(gravity + error * 530 - velocity.y * 34, -30, 91)
+				var com_limit := 3.1 if _roll_return else 2.35
+				var headroom := minf(max_vy - pelvis.linear_velocity.y, com_limit - velocity.y)
 				accel.y = minf(accel.y, gravity + headroom / dt)
 	return accel
 
