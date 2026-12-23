@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/props/closeup.gd" id="1"]
+
+[sub_resource type="Environment" id="studio"]
+background_mode = 1
+background_color = Color(0.14, 0.108, 0.084, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.76, 0.71, 0.65, 1)
+ambient_light_energy = 0.32
+
+[node name="Closeup" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Studio" type="WorldEnvironment" parent="."]
+environment = SubResource("studio")
+
+[node name="Key" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-47, 35, 0)
+light_color = Color(1, 0.948, 0.895, 1)
+light_energy = 1.42
+
+[node name="Rim" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-24, -132, 0)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 3.0
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 0, 8)
+projection = 1
+size = 5.4
+current = true
+
+[node name="CoolBounce" type="OmniLight3D" parent="."]
+position = Vector3(-2.32, 0.03, 0.22)
+light_color = Color(0.76, 0.9, 1, 1)
+light_energy = 2.1
+omni_range = 2.4
+
+[node name="WarmBounce" type="OmniLight3D" parent="."]
+position = Vector3(-0.1, 2.45, 0.32)
+light_color = Color(1, 0.83, 0.53, 1)
+light_energy = 1.3
+omni_range = 2.0
+
+[node name="PickupLight" type="OmniLight3D" parent="."]
+position = Vector3(4.42, -1.45, 0.85)
+light_color = Color(1, 0.9, 0.91, 1)
+light_energy = 1.15
+omni_range = 1.65
