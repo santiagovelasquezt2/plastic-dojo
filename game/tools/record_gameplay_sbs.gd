@@ -19,6 +19,8 @@ var quiet_ticks := 0
 var latch_position: Vector3
 var landing_x := 0.0
 var head_low := INF
+var targets: Node3D
+var last_tip: Vector3
 
 
 func _initialize() -> void:
@@ -58,6 +60,13 @@ func _setup() -> void:
 	if shot in ["staff", "clay_pot", "recovery"]:
 		_equip("staff" if shot == "staff" else "clay_pot")
 	match shot:
+		"punch_heavy", "kick_heavy_flying":
+			targets = preload("res://scripts/challenges/solo_targets.gd").new()
+			arena.add_child(targets)
+			if shot == "punch_heavy":
+				targets.place(Vector3(1.47, .98, 0) * p1.H, Color("254669"))
+			else:
+				targets.place(Vector3(.86, 2.78, 0) * p1.H)
 		"pot_arc", "pot_pair", "staff_slide":
 			var staff := shot == "staff_slide"
 			var x := p1.pelvis.global_position.x
@@ -110,6 +119,37 @@ func _stage_move() -> bool:
 	var b := Vector2(.5, .055)
 	var lens := Vector3(0, .87, 4.25)
 	match shot:
+		"getup_prone":
+			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
+			arena.outfits[1] = preload("res://scenes/characters/fighter_p4.tscn")
+			arena.stage.get_node("SpawnP1").position = Vector3(-3.3, 0, 0)
+			arena.stage.get_node("SpawnP2").position = Vector3(-1.85, 0, 0)
+			arena.stage.get_node("Camera3D").position = Vector3(0, 1.52, 8.35)
+			return true
+		"punch_heavy":
+			a = Vector2(2.54, .18)
+			b = Vector2(.42, .05)
+			lens = Vector3(2, 1.25, 5)
+		"kick_heavy_ground":
+			a = Vector2(-.7, .02)
+			b = Vector2(-.15, .01)
+			lens = Vector3(-.61, .92, 4.6)
+		"kick_heavy_flying":
+			a = Vector2(-1.03, 1.51)
+			b = Vector2(1.18, .14)
+			lens = Vector3(.42, 2, 7.35)
+		"block":
+			a = Vector2(2.5, .18)
+			b = Vector2(3.21, .21)
+			lens = Vector3(2.45, 1.06, 4.35)
+		"combo_drop_in":
+			a = Vector2(.35, .04)
+			b = Vector2(-.23, .01)
+			lens = Vector3(-.03, .87, 4.55)
+		"combo_launch":
+			a = Vector2(-1.15, .03)
+			b = Vector2(-.53, .02)
+			lens = Vector3(-.96, 1, 5.1)
 		"pot_arc", "pot_pair":
 			a = Vector2(-.75, .02)
 			b = Vector2(1.55, .15)
@@ -248,6 +288,8 @@ func _mark(event: String) -> void:
 
 
 func _cue(kind: StringName, _point: Vector3) -> void:
+	if kind in [&"parry", &"block", &"recovery_ring"]:
+		_mark(kind)
 	if kind in [&"punch", &"kick", &"grab", &"hit"]:
 		_mark(kind)
 	elif kind in [&"chi_charge", &"slam", &"chi_pulse", &"lightning_explosion", &"firefly_burst"]:
@@ -379,8 +421,82 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			_once("settle")
 
 
+func _drive_target(f: int, edge: bool) -> void:
+	var flying := shot == "kick_heavy_flying"
+	if flying:
+		var pan := smoothstep(23, 68, f)
+		arena.camera.position = Vector3(.42, 2, 7.35).lerp(Vector3(1.02, 2.25, 7.85), pan)
+	else:
+		var pan := smoothstep(23, 70, f)
+		arena.camera.position = Vector3(2, 1.25, 5).lerp(Vector3(1.25, .99, 4.25), pan)
+		p1.set_move(-.65 if f >= 50 else 0.0)
+	if edge and f == (22 if flying else 24):
+		p1.press(&"heavy_kick" if flying else &"heavy_punch", Vector2(0, 1) if flying else Vector2.LEFT)
+	if (p1._flying and not p1.grounded) or p1._strike == &"punch_heavy":
+		_once(shot)
+	# Use the tutorial's swept test, including the gap between simulation samples.
+	var tip := p1._tip()
+	if observed.has(shot) and p1._phase_started and p1.action != &"":
+		var win := p1._window()
+		if p1.frame <= win.x + win.y and targets.strike(last_tip, tip, .18):
+			_once("break")
+	last_tip = tip
+	if flying and observed.has("break") and p1.grounded and p1._on_deck and p1.pelvis.global_position.y > 2.3 * p1.H:
+		_once("upper_deck")
+
+
+func _drive_string(f: int, edge: bool) -> void:
+	var second := shot == "combo_launch"
+	var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
+	var side := 1 if second else -1
+	p1.set_move(side if absf(gap) > .92 and f >= 22 else 0.0, true)
+	if edge:
+		if second and f in [22, 38, 58, 78]:
+			p1.press(&"kick" if f in [22, 78] else &"punch", Vector2.RIGHT)
+		elif not second and f in [22, 40, 61]:
+			p1.press(&"punch", Vector2.LEFT)
+	var elevation := maxf(0, p2.pelvis.global_position.y / p2.H - .5)
+	var center := (p1.pelvis.global_position.x + p2.pelvis.global_position.x) / (2 * p1.H)
+	var distance := 4.55 + maxf(elevation * 1.3, absf(gap) / p1.H - 1)
+	arena.camera.position = Vector3(center - .09, .87 + elevation * .46, distance)
+	if second and p2.knocked_down and elevation > 2.0:
+		_once("canopy")
+
+
 func _drive_move(f: int, edge: bool) -> void:
 	match shot:
+		"punch_heavy", "kick_heavy_flying":
+			_drive_target(f, edge)
+		"kick_heavy_ground":
+			if edge and f == 26:
+				p1.press(&"heavy_kick", Vector2.RIGHT)
+			if p1._strike == &"kick_heavy" and p1.grounded and not p1._flying:
+				_once(shot)
+			arena.camera.position.y = .92 + .75 * smoothstep(31, 60, f)
+			arena.camera.position.z = 4.6 + 1.95 * smoothstep(31, 60, f)
+		"block":
+			if edge and f == 20:
+				p1.press(&"guard", Vector2.RIGHT)
+			if edge and f == 36:
+				p2.press(&"punch", Vector2.LEFT)
+			if f >= 69:
+				p1.set_aim(Vector2.from_angle(PI * .5 * smoothstep(69, 73, f) * (1 - smoothstep(81, 83, f))))
+			if p1._blocking(Vector3.UP) and p1._direction.y > .9:
+				_once("high_guard")
+			elif p1._blocking(Vector3.RIGHT) and p1._direction.x > .9:
+				_once("side_return" if observed.has("high_guard") else "side_guard")
+			arena.camera.position.x = 2.45 + .24 * smoothstep(20, 47, f)
+		"getup_prone":
+			# A rearward sweep with travel to the right. Let the physical
+			# landing choose the get-up and fail the shot if it is supine.
+			if edge and f == 20:
+				p2.receive_hit(p1, 14, Vector3(3, 1.5, 0), false, false, p2.HitTier.SWEEP_KNOCKDOWN, Vector3.RIGHT)
+			if p2._motion and p2._motion.clip == &"getup_prone":
+				_once(shot)
+			if observed.has(shot) and p2.grounded and not p2.in_hitstun():
+				_once("standing")
+		"combo_drop_in", "combo_launch":
+			_drive_string(f, edge)
 		"pot_arc", "pot_pair", "staff_slide", "fish_arc":
 			_drive_prop(f, edge)
 		"grip_lift", "wall_rebound", "up_toss", "bank_slide":
