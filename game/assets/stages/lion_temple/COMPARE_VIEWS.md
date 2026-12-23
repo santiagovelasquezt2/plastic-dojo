@@ -19,7 +19,7 @@ Each test run exercises Jolt at both physics rates. It checks the projected cont
 
 ## Capture
 
-Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. The hazard update changed the pendulum timing. The historical 15-frame L1 capture can now show the weight farther left than the surveyed opening pose.
+Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. V6 samples L1 at frame 2, with the gong close to its opening angle. L4 uses a 34.2° lens and a downward pitch of 1.12° to include the front step.
 
 ```bash
 renderer=compatibility
@@ -38,10 +38,10 @@ capture_lion() {
     --out "/workspace/plastic-dojo-rebuild/compare/lion_temple/$renderer/lion_temple_$i.png" \
     --title "Lion Temple L$i · $renderer"
 }
-capture_lion 1 15
+capture_lion 1 2
 capture_lion 2 49 --camera-pos 0.162,3.12,13.20
 capture_lion 3 49 --camera-pos 3.333,2.875,11.89
-capture_lion 4 74 --camera-pos -1.019,2.389,10.572
+capture_lion 4 74 --camera-pos -1.018,2.595,11.35 --camera-target -1.018,2.374,0 --fov 34.2
 ```
 
 | View | Check in reference space |
@@ -53,18 +53,18 @@ capture_lion 4 74 --camera-pos -1.019,2.389,10.572
 
 ## Measurements and integration
 
-One projected fighter height is one stage unit. At Z = 0 the L1 mapping is X = (u − 313) / 46.25 and Y = (329 − v) / 46.25. The camera uses a level 35° vertical lens. Projecting the same contact edges into the estimated L4 camera gives the following positions, rounded to pixels.
+One projected fighter height is one stage unit. At Z = 0 the L1 mapping is X = (u − 313) / 46.25 and Y = (329 − v) / 46.25. L1 uses a level 35° vertical lens. Projecting the same contact edges into the estimated L4 camera gives the following positions, rounded to pixels.
 
 | Surface | L1 model X @ Y | L4 model X @ Y | L4 survey X @ Y |
 | --- | --- | --- | --- |
-| Left shelf | 86–214 @ 245 | 110–259 @ 211 | 110–259 @ 211 |
-| Bridge | 225–401 @ 174 | 272–478 @ 128 | 273–480 @ 129 |
-| Right shelf | 412–540 @ 245 | 491–640 @ 211 | 484–634 @ 210 |
+| Left shelf | 86–214 @ 245 | 119–262 @ 209 | 110–259 @ 211 |
+| Bridge | 225–401 @ 174 | 274–470 @ 130 | 273–480 @ 129 |
+| Right shelf | 412–540 @ 245 | 483–626 @ 209 | 484–634 @ 210 |
 
-The model uses symmetric spans. The survey measures visible edges at different depths. Floor and wall bodies use layer 1. The three elevated surfaces use layer 2 and the Glade one-way convention. The stairs, piers and statues sit behind the fighting lane. The camera focal length, shelf depth, walls at ±6.119, spawn contacts and one-way rules are estimates. No opening frame establishes the spawn order.
+The table projects collision spans at Z = 0. The visible edges include the projecting stone lips and vary with depth. The stepped ledges have asymmetric stonework over symmetric collision spans. Floor and wall bodies use layer 1. The three elevated surfaces use layer 2 and the Glade one-way convention. The stairs, piers and statues sit behind the fighting lane. The camera focal length, shelf depth, walls at ±6.119, spawn contacts and one-way rules are estimates. No opening frame establishes the spawn order.
 
 The drum follows a 123 px arm. The unscaled scene opens at 0.676 radians. The [stage script](../../../scripts/stages/lion_temple_stage.gd) controls the scaled swing, period, contact and damage. Baskets, the illuminated hill strip, pickups, fighters and HUD belong to the respective modes.
 
 ## Review status
 
-Wave 3 used Godot Compatibility captures of L1 and L4. The Wave 4 previews use offline OpenGL with the imported meshes. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
+Wave 3 used Godot Compatibility captures of L1 and L4. V5 and V6 use offline OpenGL with the imported meshes. The commands above describe the native capture to run with a working display. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
