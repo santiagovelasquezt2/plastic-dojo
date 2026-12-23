@@ -27,6 +27,26 @@ func _surface(p: Vector3) -> void:
 		hit.position.distance_to(p) < 0.002, "Floor at %s" % p)
 
 
+func _scenery() -> void:
+	var source := FileAccess.open("res://assets/stages/village/village.glb", FileAccess.READ)
+	_check(source != null and source.get_length() <= 6_000_000, "Village GLB size")
+	var lens := stage.get_node("Camera3D/Lens").material_override as ShaderMaterial
+	var diffusion := stage.get_node("Atmosphere/Diffusion").material as ShaderMaterial
+	_check(lens != null and lens.shader != null and lens.render_priority < 0, "Depth pass")
+	_check(diffusion != null and diffusion.shader != null and
+		stage.get_node("Atmosphere").layer < 0, "Light diffusion below HUD")
+	if lens != null:
+		# Matches transform the stage and the camera together.
+		var original := stage.transform
+		stage.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 2.0), Vector3(3, 0, 1))
+		stage.force_update_transform()
+		var to_stage: Transform3D = lens.get_shader_parameter("world_to_stage")
+		_check((to_stage * stage.global_transform).is_equal_approx(Transform3D.IDENTITY),
+			"Focus follows scaled match")
+		stage.transform = original
+		stage.force_update_transform()
+
+
 func _survey() -> void:
 	var camera := stage.get_node("Camera3D") as Camera3D
 	_check(camera == root.get_camera_3d() and camera.fov == 35.0 and
@@ -94,6 +114,7 @@ func _run() -> void:
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "Backend")
 	var sun := stage.get_node("Sun") as DirectionalLight3D
 	_check(sun.shadow_enabled and sun.light_color.r > sun.light_color.b, "Daylight key")
+	_scenery()
 	for batch in ["stone", "grass", "bronze", "bark", "sky"]:
 		var mesh := stage.get_node("Scenery/" + batch) as MeshInstance3D
 		var material := mesh.material_override as ShaderMaterial
