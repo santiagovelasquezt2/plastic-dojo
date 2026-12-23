@@ -22,6 +22,7 @@ class Shot(NamedTuple):
     start: float  # presentation seconds, not archive JPEG index
     frames: int  # exact 30 fps output length
     events: tuple[str, ...] = ()  # required in order, unrelated cues may intervene
+    warmup: int = WARMUP  # 30 fps frames before the visible take
 
 
 TUTORIAL = "rACwTMDssIE"
@@ -87,7 +88,36 @@ REELS = {
         # V2 5326 is the two-hand carry reference shared by pots and crates.
         Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck")),
     ],
+    # object_grab_throw/measurements.json. Align the releases to run 4010,
+    # right 3792, goal 646 and the flash before staff_floor 7289.
+    "11_object_grab_throw": [
+        Shot("pot_arc", "Ceramic pot grab and throw", TUTORIAL, 65.732633, 57,
+             ("grab", "hold", "throw", "ascent", "descent", "hit", "shatter")),
+        # Preroll both vessels. The intact one on the left is rebound 3800.
+        Shot("pot_pair", "Pot rebound and shatter", TUTORIAL, 63.146422, 27,
+             ("fall", "throw", "contact", "bounce", "hit", "shatter"), warmup=26),
+        Shot("fish_arc", "Fish grab and arc", "f7fM3VLyGVg", 20.655, 48,
+             ("grab", "hold", "throw", "ascent", "descent")),
+        Shot("staff_slide", "Staff throw and settle", TUTORIAL_V2, 120.55, 75,
+             ("grab", "hold", "throw", "slide", "settle")),
+    ],
+    # fighter_grab_throw/measurements.json. G latch 5387, H release 10307,
+    # D bank contact 14232 and C/U carry into the upward release 11706.
+    "12_fighter_throw_bounce": [
+        Shot("grip_lift", "Grab and carry", TUTORIAL, 89.556133, 39,
+             ("grab", "latch", "hold", "carry")),
+        Shot("wall_rebound", "Lateral throw and wall rebound", TUTORIAL_V2, 170.725, 111,
+             ("grab", "carry", "throw", "wall_slam", "rebound", "floor", "slide", "settle")),
+        Shot("bank_slide", "Downward throw and slide", "bYCJoRnUvY8", 473.3, 90,
+             ("grab", "carry", "throw", "floor", "slide", "settle")),
+        Shot("up_toss", "Upward toss and floor bounce", TUTORIAL_V2, 192.75, 138,
+             ("grab", "carry", "throw", "ascent", "descent", "floor", "floor_bounce", "rise")),
+    ],
 }
+
+
+THROW_REELS = ("11_object_grab_throw", "12_fighter_throw_bounce")
+THROW_SHOTS = {shot.name for name in THROW_REELS for shot in REELS[name]}
 
 
 def capture(shot, work, args):
@@ -99,7 +129,7 @@ def capture(shot, work, args):
                         "--rendering-method", "gl_compatibility", "--audio-driver", "Dummy",
                         "--resolution", "640x360", "--fixed-fps", str(args.capture_fps),
                         "--write-movie", str(movie), "--quit-after",
-                        str((shot.frames + WARMUP + 1) * args.capture_fps // FPS),
+                        str((shot.frames + shot.warmup + 1) * args.capture_fps // FPS),
                         "--script", "res://tools/record_gameplay_sbs.gd", "--", shot.name]
         print("Recording", shot.name, flush=True)
         with log.open("w") as output:
@@ -118,6 +148,8 @@ def capture(shot, work, args):
     for event in shot.events:
         if event not in events:
             raise RuntimeError(f"{shot.name} missed {event}\n{trace}")
+    if shot.name in THROW_SHOTS:
+        print(f"[SBS] {shot.name} OK  " + " -> ".join(shot.events), flush=True)
     return movie
 
 
@@ -156,7 +188,7 @@ def build(dest, shots, work, args):
                 raise FileNotFoundError(f"Missing reference: {reference} or {alternate}")
             reference = alternate
         movie = capture(shot, work, args)
-        for source, start in [(reference, shot.start), (movie, WARMUP / FPS)]:
+        for source, start in [(reference, shot.start), (movie, shot.warmup / FPS)]:
             cmd += ["-threads", "2", "-ss", str(start), "-i", source]
         filters += [panel(2*i, "Original console", shot.frames, f"left{i}"),
                     panel(2*i+1, f"Our Rebuild — {shot.title}", shot.frames, f"right{i}"),
@@ -170,6 +202,16 @@ def build(dest, shots, work, args):
                               "-c:v", "libx264", "-crf", "24", "-pix_fmt", "yuv420p",
                               "-r", str(FPS), "-movflags", "+faststart", result], check=True)
         verify(result, shots)
+        if dest.stem in THROW_REELS:
+            sheets = dest.parent / "sheets"
+            sheets.mkdir(exist_ok=True)
+            sheet = result.with_name(dest.stem + "-sheet.png")
+            frames = sum(shot.frames for shot in shots)
+            subprocess.run([
+                "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", result,
+                "-vf", f"fps={20 * FPS}/{frames},scale=640:180:flags=lanczos,tile=4x5",
+                "-frames:v", "1", "-update", "1", sheet], check=True)
+            sheet.replace(sheets / sheet.name)
         result.replace(dest)
 
 

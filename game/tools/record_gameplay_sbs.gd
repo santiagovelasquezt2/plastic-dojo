@@ -13,6 +13,12 @@ var tick := 0
 var down := false
 var observed := {}
 var move_shot := false
+var prop: WeaponProp
+var second_pot: WeaponProp
+var quiet_ticks := 0
+var latch_position: Vector3
+var landing_x := 0.0
+var head_low := INF
 
 
 func _initialize() -> void:
@@ -52,6 +58,20 @@ func _setup() -> void:
 	if shot in ["staff", "clay_pot", "recovery"]:
 		_equip("staff" if shot == "staff" else "clay_pot")
 	match shot:
+		"pot_arc", "pot_pair", "staff_slide":
+			var staff := shot == "staff_slide"
+			var x := p1.pelvis.global_position.x
+			prop = _loose("staff", x + .8, .18) if staff else _loose("clay_pot", x + 1.04, .36)
+			prop.shattered.connect(func(_at, _impulse): _mark("shatter"))
+			prop.released.connect(func(_v):
+				if prop._thrown:
+					_once("throw"))
+		"fish_arc":
+			prop = arena.mode.prop
+		"wall_rebound", "up_toss", "bank_slide":
+			for part: RigidBody3D in p2.bodies.values():
+				part.max_contacts_reported = 4
+				part.contact_monitor = true
 		"lightning_ball", "slam", "firefly":
 			p1.chi = 2
 		"meditate":
@@ -88,6 +108,34 @@ func _stage_move() -> bool:
 	var b := Vector2(.5, .055)
 	var lens := Vector3(0, .87, 4.25)
 	match shot:
+		"pot_arc", "pot_pair":
+			a = Vector2(-.75, .02)
+			b = Vector2(1.55, .15)
+			lens = Vector3(0, .86, 5.0)
+		"fish_arc":
+			arena.mode_name = "Capture the Fish"
+			a = Vector2(-.46, .02)
+			b = Vector2(2.9, .19)
+			lens = Vector3(1.4, 1.08, 5.6)
+		"staff_slide":
+			a = Vector2(-1.67, .03)
+			b = Vector2(2.35, .18)
+			lens = Vector3(.35, .92, 6.25)
+		"wall_rebound":
+			a = Vector2(1.2, .14)
+			b = Vector2(1.72, .17)
+			lens = Vector3(1.45, 1.23, 6.45)
+		"grip_lift":
+			b = Vector2(.02, .005)
+			lens = Vector3(-.72, .89, 3.95)
+		"up_toss":
+			a = Vector2(.35, .04)
+			b = Vector2(.87, .09)
+			lens = Vector3(0, .94, 4.7)
+		"bank_slide":
+			a = Vector2(-2.5, .1)
+			b = Vector2(-1.98, .06)
+			lens = Vector3(-1, .88, 5.35)
 		"air_punch", "air_kick":
 			a = Vector2(-.44, .02)
 			b = Vector2(.07, .01)
@@ -172,8 +220,129 @@ func _once(event: String) -> void:
 		_mark(event)
 
 
+func _loose(kind: String, x: float, y: float) -> WeaponProp:
+	var item: WeaponProp = load("res://scenes/props/%s.tscn" % kind).instantiate()
+	item.position = Vector3(x, y, 0)
+	arena.add_child(item)
+	return item
+
+
+func _drive_prop(f: int, edge: bool) -> void:
+	if edge and f == 10:
+		if shot == "fish_arc":
+			arena.mode.handle_input(0, &"grab", Vector2.DOWN)
+		else:
+			p1.press(&"grab", Vector2(1, -1) if shot == "staff_slide" else Vector2.ZERO)
+	if edge and f == (66 if shot == "pot_arc" else 50):
+		var aim := Vector2(1, .17)
+		if shot == "fish_arc":
+			aim = Vector2(1, .41)
+		elif shot == "staff_slide":
+			aim = Vector2(1, -.28)
+		p1.press(&"throw", aim)
+	# T 3794–3824 tracks the *other* vessel. Start it tumbling during
+	# preroll, then let Jolt resolve both impacts independently.
+	if shot == "pot_pair" and edge and f == 50:
+		second_pot = _loose("clay_pot", -2.65, .8)
+		second_pot.rotation.z = .25
+		second_pot.angular_velocity.z = -24
+		second_pot.linear_velocity.x = 3.0
+	if is_instance_valid(second_pot):
+		if second_pot.linear_velocity.y < -2:
+			_once("fall")
+		if observed.has("fall") and second_pot.get_contact_count() > 0:
+			_once("contact")
+		if observed.has("contact") and second_pot.linear_velocity.y > .5:
+			_once("bounce")
+	if not is_instance_valid(prop):
+		return
+	if p1.held_prop == prop or p1.holding_prop:
+		_once("hold")
+	if shot == "fish_arc" and arena.mode.thrower == 0:
+		_once("throw")
+	if not observed.has("throw"):
+		return
+	var v := prop.linear_velocity
+	if shot == "staff_slide":
+		if prop.get_contact_count() > 0 and v.x > 1:
+			_once("slide")
+		# Require a quarter second with negligible translation and rotation.
+		quiet_ticks = quiet_ticks + 1 if v.length() < .1 and absf(prop.angular_velocity.z) < .1 else 0
+		if quiet_ticks >= 30:
+			_once("settle")
+	elif v.x > 8:
+		if v.y > .5:
+			_once("ascent")
+		elif observed.has("ascent") and v.y < -.1:
+			_once("descent")
+
+
+func _drive_fighter(f: int, edge: bool) -> void:
+	if edge and f == 10:
+		p1.press(&"grab", Vector2.RIGHT)
+	if p1.carrying == p2 and p2.held_by == p1:
+		if not observed.has("latch"):
+			latch_position = p2.pelvis.global_position
+			_once("latch")
+		if p1.action == &"":
+			_once("hold")
+			var travel := p2.pelvis.global_position - latch_position
+			if travel.y > .4 and absf(travel.x) > .4:
+				_once("carry")
+	if shot == "up_toss":
+		# Widen for the apex, return to the floor for the head rebound.
+		var wide := smoothstep(132, 166, f) * (1.0 - smoothstep(206, 246, f))
+		arena.camera.position = Vector3(0, .94, 4.7).lerp(Vector3(0, 1.96, 8.6), wide)
+	if shot == "grip_lift":
+		return
+	if edge and f == (125 if shot == "up_toss" else 47):
+		var aim := Vector2(1, .38)
+		if shot == "up_toss":
+			aim = Vector2(0, 1)
+		elif shot == "bank_slide":
+			aim = Vector2(1, -1)
+		p1.press(&"throw", aim)
+	if p2._thrown_timer > 0:
+		_once("throw")
+	if not observed.has("throw"):
+		return
+	var v := p2._velocity()
+	if p2._wall_slammed:
+		_once("wall_slam")
+		if v.x < -2 and v.y > 1:
+			_once("rebound")
+	if shot == "up_toss" and v.y > 8:
+		_once("ascent")
+	if v.y < -5:
+		_once("descent")
+	if observed.has("descent") and not observed.has("floor"):
+		for part: RigidBody3D in p2.bodies.values():
+			if arena.stage.get_node("Floor") in part.get_colliding_bodies():
+				landing_x = p2.pelvis.global_position.x
+				_once("floor")
+				break
+	if not observed.has("floor"):
+		return
+	if shot == "up_toss":
+		var head: RigidBody3D = p2.bodies.Head
+		if head.get_contact_count() > 0:
+			head_low = minf(head_low, head.global_position.y)
+		if p2.knocked_down and head.global_position.y > head_low + .06:
+			_once("floor_bounce")
+	else:
+		if p2.grounded and absf(p2.pelvis.global_position.x - landing_x) > .4 and absf(v.x) > 1:
+			_once("slide")
+		quiet_ticks = quiet_ticks + 1 if p2.grounded and v.length() < .85 else 0
+		if quiet_ticks >= 18:
+			_once("settle")
+
+
 func _drive_move(f: int, edge: bool) -> void:
 	match shot:
+		"pot_arc", "pot_pair", "staff_slide", "fish_arc":
+			_drive_prop(f, edge)
+		"grip_lift", "wall_rebound", "up_toss", "bank_slide":
+			_drive_fighter(f, edge)
 		"air_punch", "air_kick":
 			if edge and f == 5:
 				p1.press(&"jump")
