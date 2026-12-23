@@ -33,7 +33,7 @@ func _run() -> void:
 			await physics_frame
 			for fighter in arena.fighters:
 				_check_standing(fighter, arena.get_node("Glade/Floor"), tick)
-			if tick == 15:
+			if tick == 15 or tick == 60:
 				_check_framing(arena)
 			if failed:
 				break
@@ -87,7 +87,7 @@ func _check_framing(arena: Node) -> void:
 	var scale := Vector2(640, 360) / root.get_visible_rect().size
 	var camera: Camera3D = arena.camera
 	var origin := camera.unproject_position(Vector3.ZERO) * scale
-	_check(origin.distance_to(Vector2(425, 260)) < 5, "Glade [05] path projection")
+	_check(origin.distance_to(Vector2(425, 260)) < 5, "Glade [05] path projection %s" % origin)
 	for i in 2:
 		var fighter: Fighter = arena.fighters[i]
 		var rig := fighter.get_node("Fighter%s" % fighter.name) as Node3D
@@ -106,7 +106,7 @@ func _check_framing(arena: Node) -> void:
 		var projected := camera.unproject_position(head) * scale
 		_check(absf(marker.x - (534 if i == 0 else 87)) < 6
 				and absf(marker.x - projected.x) < 3 and marker.y < projected.y - 20,
-				"player %d pointer" % (i + 1))
+				"player %d pointer %s head %s" % [i + 1, marker, projected])
 		_check(arena.hud.health[i] == 1 and arena.hud.chi[i] == 1, "opening HUD")
 
 
@@ -121,6 +121,7 @@ func _tap(key: Key) -> void:
 
 
 func _check_controls(arena: Node, rate: int) -> void:
+	var opening: Vector3 = arena.camera.global_position
 	_tap(KEY_F)
 	_tap(KEY_K)
 	await physics_frame
@@ -137,6 +138,7 @@ func _check_controls(arena: Node, rate: int) -> void:
 		if arena.fighters[0].health < 100:
 			break
 	_check(arena.fighters[0].health < 100 and arena.fighters[1].chi > 1, "bot hit")
+	_check(arena.camera.global_position.x > opening.x + 1.0, "camera follows advancing bot")
 	_check(is_equal_approx(arena.hud.health[0], arena.fighters[0].health / 100.0)
 			and arena.hud.chi[1] == arena.fighters[1].chi, "live HUD")
 	_tap(KEY_B)
@@ -149,6 +151,9 @@ func _check_controls(arena: Node, rate: int) -> void:
 		if arena.fighters[0].health > 0:
 			break
 	_check(arena.hud.health[0] == 1 and arena.hud.scores[1] == 1, "respawn")
+	_check_framing(arena)
+	for tick in range(rate / 2):
+		await physics_frame
 	_check_framing(arena)
 
 

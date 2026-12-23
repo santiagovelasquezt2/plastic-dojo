@@ -6,7 +6,7 @@ const ContactShadow := preload("res://scenes/characters/contact_shadow.gd")
 
 var _pose: Dictionary[Node3D, Transform3D] = {}
 var _legs: Array[Leg] = []
-var _released := false
+var released := false
 var _slope: float
 var _pelvis: Node3D
 var _torso: Node3D
@@ -95,7 +95,7 @@ func _plant(leg: Leg) -> void:
 
 
 func release() -> void:
-	_released = true
+	released = true
 
 
 func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
@@ -108,7 +108,7 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 			or is_instance_valid(fighter.held_by) or (dt > 0.0 and not fighter.grounded) \
 			or absf(_pelvis.position.x) > 0.45:
 		release()
-	if _released:
+	if released:
 		_weight = move_toward(_weight, 0.0, dt * 12.0)
 	var hip := _pelvis.position
 	for joint in _pose:
