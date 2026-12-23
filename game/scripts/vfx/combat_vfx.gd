@@ -13,6 +13,7 @@ const FILAMENT := Color("bde6ff")
 const ALPHA_BURSTS := [&"dust", &"mist"]
 const LENGTH := {
 	&"recovery_ring": 24, &"parry": 9,
+	&"punch": 16, &"kick": 16,
 	&"hit": 16, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
@@ -48,6 +49,7 @@ class Effect:
 	var last_sample := -1
 	var guard_age := 0.0
 	var bounce: OmniLight3D
+	var strength := 1.0
 
 	func _init(id: StringName, point: Vector3, index: int) -> void:
 		kind = id
@@ -231,9 +233,12 @@ func watch(fighter: ActiveRagdollFighter, stage: Node3D) -> void:
 
 func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = null) -> void:
 	sounds.cue(kind, point, fighter)
-	if kind in [&"punch", &"kick"]:
-		kind = &"hit"
-	elif kind == &"ko":
+	if kind == &"chi_pulse" and fighter and fighter.action == &"meditate":
+		# A sustained heal brightens the torso aura. Keep the travelling
+		# white pulse for pickups and the last charge on release.
+		if fighter._hold and fighter.chi > 0 and fighter.health < 100:
+			return
+	if kind == &"ko":
 		VoiceBank.cue(&"round.ko", {priority = 3})
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
@@ -261,7 +266,7 @@ func _spawn(kind: StringName, point: Vector3) -> Effect:
 
 
 func track(kind: StringName, point: Vector3, source: Object) -> void:
-	if kind not in [&"guard", &"charge", &"palm", &"chi_aura", &"firefly", &"lightning_ball"]:
+	if kind not in [&"guard", &"charge", &"palm", &"chi_aura", &"taunt", &"firefly", &"lightning_ball"]:
 		return
 	var id := source.get_instance_id()
 	var effect: Effect = _tracked.get(id)
@@ -276,6 +281,8 @@ func track(kind: StringName, point: Vector3, source: Object) -> void:
 		var motion := Vector2(delta_pos.x, delta_pos.y)
 		if not motion.is_zero_approx():
 			effect.angle = motion.angle()
+	elif kind == &"chi_aura" and source is ActiveRagdollFighter:
+		effect.strength = smoothstep(32, 76, source.frame)
 	effect.origin = point
 	effect.refreshed = true
 
@@ -306,7 +313,11 @@ func _physics_process(delta: float) -> void:
 	# A successful block emits a one-shot. The held stance has no moving
 	# signal, so follow the fighter's current guard direction.
 	for fighter in get_tree().get_nodes_in_group(&"ragdoll_fighters"):
-		if fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5:
+		if fighter.action == &"taunt" and fighter.frame > 12:
+			track(&"taunt", fighter.bodies.Torso.global_position, fighter)
+			var glow := _tracked[fighter.get_instance_id()]
+			glow.strength = smoothstep(12, 24, fighter.frame) * (1.0 - smoothstep(49, 57, fighter.frame))
+		elif fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5:
 			var direction: Vector3 = fighter._direction
 			var point: Vector3 = fighter.bodies.Torso.global_position + direction * 0.62
 			track(&"guard", point, fighter)
@@ -432,9 +443,14 @@ func _draw_source(effect: Effect) -> void:
 			_guard(effect.facing, effect.angle, 0.68 + 0.32 * smoothstep(0, 3, f), 1.0, f)
 		&"chi_aura":
 			_stamp(GLOW, Vector2.ZERO, Vector2(1.37, 1.19), Color("829ae2"),
-					0.58 + 0.1 * sin(phase), 0, -0.13)
+					effect.strength * (0.93 + 0.06 * sin(phase)), 0, -0.13)
 			_stamp(CLOUD, Vector2.DOWN * 0.16, Vector2(1.12, 0.56),
-					Color("617bd4"), 0.38, 0, -0.12)
+					Color("617bd4"), 0.65 * effect.strength, 0, -0.12)
+			_glow(Vector2.ZERO, 0.97, ICE, effect.strength * 0.48)
+		&"taunt":
+			var size := 0.85 + 0.56 * effect.strength + 0.08 * sin(phase)
+			_stamp(GLOW, Vector2.ZERO, Vector2.ONE * size, Color("beff44"), effect.strength, 0, -0.12)
+			_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * 0.74, GOLD, effect.strength * 0.52, phase)
 		&"charge", &"palm":
 			_charge(effect, phase)
 		&"firefly":
@@ -544,7 +560,7 @@ func _draw_burst(effect: Effect) -> void:
 			_glow(Vector2(effect.facing * 0.09, 0).rotated(effect.angle), 0.36, Color("99a7f5"), fade * fade)
 		&"guard_fade":
 			_guard(effect.facing, effect.angle, 1.0, fade, effect.guard_age + f)
-		&"hit":
+		&"hit", &"punch", &"kick":
 			_contact(effect)
 		&"chi_pulse":
 			var offset := Vector2(0, 0.34 - t * 0.72)
@@ -599,19 +615,44 @@ func _guard(side: float, angle: float, growth: float, fade: float, age: float) -
 	_stamp(LIP, offset, size, Color.WHITE, fade * smoothstep(0.0, 5.0, age), angle)
 
 
+# Two 30 fps frames of light at the striking limb. Only thin embers
+# travel beyond the contact patch, retaining the 16-tick spark tail.
+func _melee(f: float, phase: float) -> void:
+	var light := 1.0 - smoothstep(1, 4, f)
+	if light > 0:
+		_glow(Vector2.ZERO, 0.24, WARM, light)
+		_stamp(BEAD, Vector2.ZERO, Vector2.ONE * 0.115, Color.WHITE, light)
+		for i in 5:
+			var a := phase + TAU * i / 5
+			_stamp(RAY, Vector2.from_angle(a) * 0.056, Vector2(0.11, 0.029), GOLD, light, a)
+	var travel: float = 0.57 * (1.0 - pow(1.0 - clampf((f - 3) / 10, 0, 1), 2))
+	var fade := 0.65 * (1.0 - smoothstep(3, 16, f))
+	for side: int in [-1, 1]:
+		for angle: float in [-0.32, 0.2]:
+			var a := angle + 0.09 * sin(phase)
+			var p := Vector2.from_angle(a) * side * travel - Vector2(0, f * f * 0.0006)
+			_stamp(CINDER, p, Vector2(0.048, 0.018), WARM, fade, a)
+
+
 func _contact(effect: Effect) -> void:
 	var f := effect.frame
 	var phase := effect.phase
+	var gold := 1.0 - smoothstep(6, 10, f)
+	var churn := smoothstep(0, 3, f)
 	if f >= SHOCK_FRAME:
 		effect.stop_bounce()
+	else:
+		_contact_light(effect, gold, churn)
+	if effect.kind != &"hit":
+		_melee(f, phase)
+	elif f >= SHOCK_FRAME:
 		_aftershock(f, phase)
 		_flecks(f, phase)
-		return
-	# T 6739–6755. Flash, churning gold, hollow shock and a lingering ember.
-	var gold := 1.0 - smoothstep(6, 10, f)
-	var white := 1.0 - smoothstep(1, 5.07, f)
-	var size := 0.68 + 0.30 * smoothstep(0, 2, f)
-	var churn := smoothstep(0, 3, f)
+	else:
+		_impact(f, phase, gold, churn)
+
+
+func _contact_light(effect: Effect, gold: float, churn: float) -> void:
 	# Soft reflected light follows low impacts, falling off with height.
 	var height := _center.y / H
 	var spill := (0.66 + 0.34 * churn) * (1.0 - smoothstep(0.27, 0.56, absf(height)))
@@ -623,9 +664,17 @@ func _contact(effect: Effect) -> void:
 			effect.bounce.position = _center + Vector3.BACK * 0.22
 			add_child(effect.bounce)
 		effect.bounce.light_energy = spill * gold * 1.35
-		var floor_pos := Vector2(0, -height + 0.044)
-		_stamp(GLOW, floor_pos, Vector2(0.72, 0.23), Color("ff7c43"), spill * 0.18, 0, 0.91)
-		_stamp(SCATTER, floor_pos, Vector2(0.61, 0.182), Color("ffb363"), spill * 0.83, 0, 0.91)
+		# Wide floor sprites would push melee flashes beyond the striking limb.
+		if effect.kind == &"hit":
+			var floor_pos := Vector2(0, -height + 0.044)
+			_stamp(GLOW, floor_pos, Vector2(0.72, 0.23), Color("ff7c43"), spill * 0.18, 0, 0.91)
+			_stamp(SCATTER, floor_pos, Vector2(0.61, 0.182), Color("ffb363"), spill * 0.83, 0, 0.91)
+
+
+# T 6739–6755. Flash, churning gold, hollow shock and a lingering ember.
+func _impact(f: float, phase: float, gold: float, churn: float) -> void:
+	var white := 1.0 - smoothstep(1, 5.07, f)
+	var size := 0.68 + 0.30 * smoothstep(0, 2, f)
 	_glow(Vector2.ZERO, size * 0.96, Color("ff321d"), 1.0)
 	_glow(Vector2.ZERO, size * 0.8, Color("ec4626"), gold * 0.66)
 	_stamp(BEAD, Vector2.ZERO, Vector2(0.8, 0.73), Color("c83f30"), 0.31)

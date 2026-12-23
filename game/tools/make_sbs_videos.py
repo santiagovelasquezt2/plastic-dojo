@@ -52,7 +52,7 @@ REELS = {
     ],
     "06_stage_showcase": [
         Shot("glade", "Glade", "4FBm7_KmQbI", 100.0, 45),
-        Shot("village", "Village", "XWpCd-M4ljI", 35.0, 45),
+        Shot("village", "Village", "XWpCd-M4ljI", 35.0, 45, warmup=24),
         Shot("staring_forest", "Staring Forest", "cOZJkHw1MEw", 322.0, 45),
         Shot("city_park", "City Park", "1ueveCIqD-Q", 42.0, 45),
         Shot("ninja_hideout", "Ninja Hideout", "A_m6GoQq-tA", 105.0, 45),
@@ -70,7 +70,7 @@ REELS = {
         Shot("lightning_ball", "Lightning ball", TUTORIAL, 157.724233, 38,
              ("lightning_ball", "lightning_explosion")),
         Shot("slam", "Chi slam", TUTORIAL_V2, 334.916667, 47, ("chi_charge", "slam", "P2 hp 90")),
-        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 39, ("meditate", "chi_pulse")),
+        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 39, ("meditate", "chi_pulse"), warmup=15),
         Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 26, ("firefly", "firefly_burst")),
     ],
     "09_grab_throw_taunt": [
@@ -79,7 +79,7 @@ REELS = {
         Shot("wall_slam", "Throw and wall slam", TUTORIAL, 92.926167, 46,
              ("grab", "throw", "wall_slam")),
         Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",)),
-        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",)),
+        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=38),
     ],
     "10_weapons_carry": [
         Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
