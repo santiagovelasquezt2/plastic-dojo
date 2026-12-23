@@ -120,6 +120,18 @@ static func _text_width(text: String, pixels: int) -> float:
 	return _font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x
 
 
+# The emboldened final glyph (especially the k in Back) can extend several
+# pixels past its advance. Reserve that ink when packing or aligning a row.
+static func _overhang(text: String, pixels: int) -> float:
+	var server := TextServerManager.get_primary_interface()
+	var rid := _font().get_rids()[0]
+	var glyph := server.font_get_glyph_index(rid, pixels, text.unicode_at(text.length() - 1), 0)
+	var point_size := Vector2i(pixels, 0)
+	var end := server.font_get_glyph_offset(rid, point_size, glyph).x \
+			+ server.font_get_glyph_size(rid, point_size, glyph).x
+	return maxf(0, end - server.font_get_glyph_advance(rid, pixels, glyph).x)
+
+
 static func _caption(canvas: CanvasItem, text: String, center: Vector2, pixels: int, color: Color) -> void:
 	var baseline := center + Vector2(-0.5 * _text_width(text, pixels), pixels * 0.36)
 	canvas.draw_string(_font(), baseline.round(), text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, color)
@@ -160,10 +172,10 @@ static func prompt_row(canvas: CanvasItem, kind: StringName, items: Array, origi
 		x += width
 		if not text.is_empty():
 			x += size * 0.32
-			var advance := _text_width(text, pixels)
 			if canvas:
-				_caption(canvas, text, Vector2(x + advance * 0.5, y), pixels, _INK)
-			x += advance
+				var baseline := Vector2(x, y + pixels * 0.36).round()
+				canvas.draw_string(_font(), baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, _INK)
+			x += _text_width(text, pixels) + _overhang(text, pixels)
 	return Rect2(origin, Vector2(x - origin.x, size))
 
 
