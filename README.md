@@ -37,7 +37,7 @@ To choose a lineup directly, put match arguments after `--`. The first three exa
 ./play.sh -- --players=4 --keyboard --bots=
 ```
 
-- **Seats use zero-based indices.** `--bots=1,3` puts CPUs in P2 and P4. An empty `--bots=` selects all humans. Omit the flag to fill open seats after counting connected pads and reserving at least one human.
+- **Seats use zero-based indices.** `--bots=1,3` puts CPUs in P2 and P4. An empty `--bots=` selects all humans. On a regular graphical launch, omit the flag to fill open seats after counting connected pads and reserving at least one human.
 - Use `--keyboard` to reserve P1 for the keyboard when joining with up to three pads. Without it, the two keyboard layouts share P1 and P2 with their pads. Up to four fighters play at a time.
 - `--difficulty=2` sets every CPU to Hard. A list such as `--difficulty=1,0,2,3` follows absolute seat order. Levels run from 0 Easy through 1 Normal, 2 Hard, 3 Expert and 4 Master Bao.
 - `--teams` with four seats pairs P1 and P3 in Red against P2 and P4 in Blue. Teammates share the score and cannot damage each other. Smaller matches use individual scores.
@@ -45,6 +45,20 @@ To choose a lineup directly, put match arguments after `--`. The first three exa
 - `--seconds=30` starts a short round. For automated playback, add `--headless --fixed-fps 120 --quit-after 4100` **before** the `--` separator. For a 30-second round this includes the result and menu return.
 
 See [match checks and review frames](PROGRESS.md#live-matches) for coverage and [Bots](PROGRESS.md#bots) for the CPU behaviour study. The archived lobby notes below describe an older build.
+
+## Bots
+
+Easy pauses often and swings wide. Normal will sometimes back off, jump in or grab a nearby item. Hard links more strikes. Expert and Master Bao close gaps sooner, but still drop their guard and miss. Each CPU reads a delayed view of the fight and uses the same movement, grab, throw and Chi controls as a player. On Glade and Windmill, CPU Deathmatches include loose gear both sides can use.
+
+For a repeatable four-CPU match, run
+
+```sh
+./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,1,2 --stage=Windmill --seed=29
+```
+
+With `--seed` or a headless launch, the default is P1 human and CPU opponents in the remaining seats, independent of host pads. Specify every seat in `--bots` for hands-off playback. An explicit seed locks the lineup during play, including the P2 shortcut and mid-match takeovers. Omit `--seed` for ordinary couch play. Headless playback uses factory pad settings and built-in outfit presets.
+
+[Footage notes](research/spec/bot_ai_footage_evidence.md) · [Windmill comparison](compare/bot_ai/windmill.jpg) · [Replays and measured behaviour](PROGRESS.md#bots)
 
 ## Play on a Mac
 
