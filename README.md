@@ -50,15 +50,18 @@ See [match checks and review frames](PROGRESS.md#live-matches) for coverage and 
 
 Easy pauses often and swings wide. Normal will sometimes back off, jump in or grab a nearby item. Hard links more strikes. Expert and Master Bao close gaps sooner, but still drop their guard and miss. Each CPU reads a delayed view of the fight and uses the same movement, grab, throw and Chi controls as a player.
 
+**Expert (3) and Master Bao (4)** extend the three recorded settings. In the [Windmill footage](research/spec/bot_ai_footage_evidence.md#expert-and-master-bao), the fighter dressed as Bao plays on Hard. He throws a pot, shields briefly and charges a Lightning Ball from across the arena. The [side-by-side comparison](compare/bot_ai/master_bao.jpg) shows how the level 4 CPU handles similar situations. Picking the difficulty leaves the outfit unchanged. The tutorial teacher follows the lesson script.
+
 Matches with a CPU can drop loose equipment in all eight arenas and all four party modes. Anyone can grab it. A CPU may stop for a pot or a crate, close in with a staff, nunchaku or fish, or throw a star. It can also eat noodles when hurt. On the hill, CPUs look for gear along the climb and stay on the scoring strip once they reach it. In Capture the Fish and Dodgeball, they free a hand when the objective comes within reach.
 
 **Capture the Fish** works with two to four fighters in all eight arenas. CPUs chase the loose fish, attack or grab the carrier, dodge on the way to the basket and go after rebounds. In 2v2 they can also protect the carrier or run ahead for a pass. A throw or deliberate drop through the open rim earns **10 points** for the last player to release it. Teams pool those points. Holding the fish, knocking it loose and completing a pass earn zero.
 
-Use either command for a repeatable four-CPU match. The second plays the Windmill 2v2 round in the [Fish review frames](compare/bot_ai/fish.jpg).
+Use these commands for repeatable four-CPU matches. The second plays the Windmill 2v2 round in the [Fish review frames](compare/bot_ai/fish.jpg). The third uses the same four-second round as the Expert and Master Bao replay test.
 
 ```sh
 ./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,1,2 --stage=Windmill --seed=29
 ./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,1,2 --stage=Windmill --seed=29 --mode="Capture the Fish" --teams
+./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,3,4 --stage=Windmill --seconds=4 --seed=29
 ```
 
 With `--seed` or a headless launch, the default is P1 human and CPU opponents in the remaining seats, independent of host pads. Specify every seat in `--bots` for hands-off playback. An explicit seed locks the lineup during play, including the P2 shortcut and mid-match takeovers. Omit `--seed` for ordinary couch play. Headless playback uses factory pad settings and built-in outfit presets.
