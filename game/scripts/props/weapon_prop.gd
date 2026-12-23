@@ -17,6 +17,21 @@ const PROJECTILE := 64
 const H := 1.70
 const Debris = preload("res://scripts/props/prop_debris.gd")
 
+# Rounded from object_grab_throw/measurements.json. Rightward spin is
+# signed about +Z. Crate and chain speeds are the authored aimed throws.
+# Their observations are disarms, so drop() preserves each body's motion.
+# The articulated centroid is not a gravity measurement for either baton.
+const RELEASE_SPEED := {
+	&"clay_pot": 16.75, &"gold_pot": 16.75, &"staff": 16.29,
+	&"fish": 14.60, &"shuriken": 31.40, &"crate": 12.0, &"nunchaku": 14.0,
+}
+const SPIN := {
+	&"clay_pot": .58, &"gold_pot": .58, &"staff": -.84, &"fish": -8.0,
+	&"crate": -2.38, &"nunchaku": -14.49, &"shuriken": -43.0,
+}
+const GRAVITY := {&"clay_pot": 21.56, &"gold_pot": 21.56, &"crate": 19.55, &"fish": 21.79}
+const SLIDE_DECEL := {&"crate": 5.43, &"fish": 16.25, &"staff": 13.97}
+
 @export var kind: StringName
 @export var throw_speed := 10.0
 @export var fragments: PackedScene
@@ -42,12 +57,18 @@ var _struck: Array[Node] = []
 var _swinging := false
 var _sweep_angle := 0.0
 var _life := 0.0
+var _staff_spin := 0.0
+var _was_carried := false
 
 
 func _ready() -> void:
+	# Run after the fighter's release tick, before Jolt advances.
+	process_physics_priority = 1
+	if RELEASE_SPEED.has(kind):
+		throw_speed = RELEASE_SPEED[kind]
 	_setup_part(self)
 	if mode_managed:
-		set_physics_process(false)
+		set_physics_process(kind == &"fish")
 		return
 	add_to_group(GROUP)
 	if kind == &"nunchaku":
@@ -68,6 +89,22 @@ func _setup_part(part: RigidBody3D) -> void:
 	part.axis_lock_angular_x = true
 	part.axis_lock_angular_y = true
 	part.continuous_cd = true
+	if GRAVITY.has(kind):
+		part.gravity_scale = GRAVITY[kind] / ProjectSettings.get_setting("physics/3d/default_gravity")
+	if RELEASE_SPEED.has(kind):
+		part.linear_damp_mode = DAMP_MODE_REPLACE
+		part.angular_damp_mode = DAMP_MODE_REPLACE
+	if SLIDE_DECEL.has(kind) or kind in [&"clay_pot", &"gold_pot"]:
+		# One material for floor and wall. No isolated wall fit. Never
+		# mutate the shared scene resource when spawning another fish.
+		var material := PhysicsMaterial.new()
+		if part.physics_material_override:
+			material = part.physics_material_override.duplicate()
+		if SLIDE_DECEL.has(kind):
+			material.friction = SLIDE_DECEL[kind] / GRAVITY.get(kind, 20.0)
+		else:
+			material.bounce = .45
+		part.physics_material_override = material
 	if mode_managed:
 		part.collision_mask = WORLD
 		return
@@ -77,7 +114,8 @@ func _setup_part(part: RigidBody3D) -> void:
 	if not fragments:
 		part.contact_monitor = true
 		part.body_entered.connect(_contact.bind(part))
-	part.angular_damp = .35
+	if kind in [&"noodles", &"nunchaku"]:
+		part.angular_damp = .35
 	_speeds[part] = part.linear_velocity
 
 
@@ -128,6 +166,7 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 	_exclude_source(true)
 	_grace = 0.0
 	_thrown = false
+	_staff_spin = 0.0
 	_life = 0.0
 	_struck.clear()
 	_angle = 0.0 if fighter.facing > 0 or kind != &"nunchaku" else PI
@@ -189,7 +228,9 @@ func throw_prop(aim: Vector2) -> bool:
 	for part in _parts:
 		part.linear_velocity = velocity
 		_speeds[part] = velocity
-	angular_velocity.z = -sign_x * (43.0 if kind == &"shuriken" else 5.0)
+	angular_velocity.z = sign_x * SPIN.get(kind, -5.0)
+	if kind == &"staff":
+		_staff_spin = angular_velocity.z
 	released.emit(velocity)
 	return true
 
@@ -204,15 +245,27 @@ func consume() -> bool:
 
 
 func _physics_process(dt: float) -> void:
+	if mode_managed:
+		# ThrowableMode owns the hand and writes a 15 m/s shot on
+		# unfreeze. Leave inherited drop velocities and resets alone.
+		if _was_carried and not freeze and is_equal_approx(linear_velocity.length(), 15.0):
+			linear_velocity = linear_velocity.normalized() * throw_speed
+			angular_velocity.z = signf(linear_velocity.x) * SPIN[kind]
+		_was_carried = freeze
+		return
+	if _staff_spin != 0.0:
+		# The fighter applies its generic staff spin after throw_prop().
+		angular_velocity.z = _staff_spin
+		_staff_spin = 0.0
 	if _thrown and sleeping:
 		_thrown = false
 	if _life > 0:
 		_life -= dt
-		if _life <= 0:
+		if _life <= 1e-6:
 			queue_free()
 	if _grace > 0:
 		_grace -= dt
-		if _grace <= 0:
+		if _grace <= 1e-6:
 			_exclude_source(false)
 	if is_instance_valid(holder):
 		if holder.knocked_down or holder.health == 0 or not is_instance_valid(_hand):
@@ -245,13 +298,24 @@ func _cue(id: StringName, point: Vector3) -> void:
 # The manifold can have several points on one rim. Sum their normal
 # impulses once per step so a flat landing and an edge hit use the same units.
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-	if not fragments or shattered_already or state.get_contact_count() == 0:
+	if shattered_already or state.get_contact_count() == 0:
 		return
 	var impulse := 0.0
+	var supported := false
 	var strongest := 0.0
 	var index := 0
 	for i in state.get_contact_count():
-		var normal_impulse := absf(state.get_contact_impulse(i).dot(state.get_contact_local_normal(i)))
+		var normal := state.get_contact_local_normal(i)
+		if not supported and normal.y > .95 and not holder and absf(state.linear_velocity.y) < .25:
+			# Contact friction stops sliding but a rounded rim can roll
+			# indefinitely without slipping. Bleed the remaining spin.
+			supported = true
+			state.angular_velocity = state.angular_velocity.move_toward(Vector3.ZERO, 12.0 * state.step)
+			if not fragments:
+				return
+		if not fragments:
+			continue
+		var normal_impulse := absf(state.get_contact_impulse(i).dot(normal))
 		impulse += normal_impulse
 		if normal_impulse > strongest:
 			strongest = normal_impulse
@@ -261,6 +325,14 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var body := state.get_contact_collider_object(index) as Node3D
 	var point := state.get_contact_local_position(index)
 	var velocity := _speeds[self] - state.get_contact_collider_velocity_at_position(index)
+	# The loose second clay pot survives a 12.60 m/s deck arrival.
+	# For loose gold, exclude the rebound from the fracture impulse.
+	# Thrown, wall, fighter and other prop impacts use the full manifold.
+	if not _thrown and not holder and body is StaticBody3D and state.get_contact_local_normal(index).y > .9:
+		if kind == &"clay_pot" and velocity.y >= -13.0:
+			impulse = 0.0
+		elif kind == &"gold_pot":
+			impulse /= 1.0 + physics_material_override.bounce
 	_resolve.call_deferred(body, point, velocity, impulse)
 
 
@@ -292,7 +364,7 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 		if speed >= 3 and target.health > 0:
 			_struck.append(target)
 			var ceramic := kind in [&"clay_pot", &"gold_pot"]
-			var launch := Vector3(signf(velocity.x)*2.4, 2.35 if ceramic else 2.8, 0) * H
+			var launch := Vector3(signf(velocity.x)*2.4, 2.33 if ceramic else 2.8, 0) * H
 			if target.receive_hit(_source, 10, launch, true, ceramic):
 				_cue(&"hit", body.global_position)
 	if break_impulse > 0 and impulse >= break_impulse:
