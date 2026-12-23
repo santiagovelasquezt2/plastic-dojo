@@ -95,9 +95,12 @@ var _bot_world: World
 var _bot_snapshot := {}
 var _reset_delay := 0
 var _winner_hold := 0
+var _rays: ShaderMaterial
+var _spotlight: MeshInstance3D
 @onready var _pause := Pause.new()
 var _input_tick := -1
 var _pending_inputs: Array[Array] = []
+var _held_modifiers: Array[Dictionary] = []
 
 
 # Match scoring and HUD run after the fighters and the camera (priority 20).
@@ -266,12 +269,14 @@ func _spawn_fighters(count: int) -> void:
 		fighter.free()
 	fighters.clear()
 	_pending_inputs.clear()
+	_held_modifiers.clear()
 	_stances.clear()
 	var center: float = stage.global_position.x
 	if count == 2:
 		center = (_spawn_point(0).x + _spawn_point(1).x) * .5
 	for i in count:
 		_pending_inputs.append([])
+		_held_modifiers.append({})
 		var fighter: Fighter = RAGDOLL.instantiate()
 		vfx.watch(fighter, stage)
 		fighter.name = "P%d" % (i + 1)
@@ -279,9 +284,11 @@ func _spawn_fighters(count: int) -> void:
 		fighter.position = to_local(spawn)
 		fighter.facing = 1 if spawn.x < center else -1
 		var rig := _outfit(i)
-		rig.match_fill = fighter_fill
-		if _sun:
-			rig.sun_direction = _sun.global_basis.z.normalized()
+		# The tutorial opponent uses its own finish, as in SoloArena.
+		if "match_fill" in rig:
+			rig.match_fill = fighter_fill
+			if _sun:
+				rig.sun_direction = _sun.global_basis.z.normalized()
 		fighter.add_child(rig)
 		add_child(fighter)
 		fighter.bind_visual_rig(rig)
@@ -309,12 +316,14 @@ func _physics_process(dt: float) -> void:
 	var hz := Engine.physics_ticks_per_second
 	var ticks := roundi(dt * hz)
 	if mode.winner >= 0:
+		_reset_delay -= ticks
 		if _winner_hold > 0:
 			_winner_hold -= ticks
 			if _winner_hold <= 0:
 				_winner_hold = 0
 				_reveal_winner()
-		_reset_delay -= ticks
+		elif _rays:
+			_follow_winner(dt)
 		if _reset_delay <= 0:
 			_finish()
 		return
@@ -387,6 +396,7 @@ func _physics_process(dt: float) -> void:
 func _stop_input(seat: int) -> void:
 	if seat < _pending_inputs.size(): # SoloArena uses immediate input.
 		_pending_inputs[seat].clear()
+		_held_modifiers[seat].clear()
 	var fighter := fighters[seat]
 	fighter.release_action()
 	fighter.free_pose = false
@@ -407,11 +417,55 @@ func _reveal_winner() -> void:
 	vfx.clear()
 	for player in mode.winners:
 		var winner := fighters[player - 1]
-		winner.set_move(0)
 		winner.process_mode = Node.PROCESS_MODE_INHERIT
-		# Reuse the radial gold burst without playing another KO gong.
-		vfx._spawn(&"ko", winner.bodies.Torso.global_position)
+		winner.celebrate()
+		vfx._spawn(&"winner", winner.bodies.Torso.global_position)
+	if mode.winner > 0:
+		# The normal HUD blur makes the narrow winner lettering unreadable.
+		hud.material = null
+		_rays = ShaderMaterial.new()
+		_rays.shader = preload("res://scripts/vfx/winner_rays.gdshader")
+		_spotlight = MeshInstance3D.new()
+		_spotlight.mesh = QuadMesh.new()
+		_spotlight.mesh.size = Vector2(2, 2)
+		_spotlight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_spotlight.material_override = _rays
+		add_child(_spotlight)
+		var key := OmniLight3D.new()
+		key.light_color = Color("ffdeae")
+		key.light_energy = 4.8
+		key.omni_range = 3.4
+		_spotlight.add_child(key)
+		key.position = Vector3(.55, .48, 1.8)
+		_follow_winner(0)
+		camera.reset_physics_interpolation()
 	hud.show_result(mode.winner)
+
+
+func _follow_winner(dt: float) -> void:
+	var bounds := AABB()
+	for player in mode.winners:
+		var i := player - 1
+		var winner := fighters[i]
+		# A round can end mid-jump. Let each teammate land independently.
+		if winner.action == &"" and winner.grounded:
+			winner.press(&"victory", Vector2.ZERO, true)
+		if dt > 0:
+			_update_player(i, dt)
+		var focus := winner.pelvis.global_position
+		focus.y = winner._ground_y + 1.23 if winner.grounded else focus.y + .34
+		bounds = AABB(focus, Vector3.ZERO) if player == mode.winner else bounds.expand(focus)
+	var center := bounds.get_center()
+	var distance := 4.28
+	if mode.winners.size() > 1:
+		# Leave room for both outstretched arms, even across decks.
+		var aperture := 2 * tan(deg_to_rad(camera.fov * .5))
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		distance = maxf(distance, (bounds.size.x + 2.1) / (aperture * aspect * .76))
+		distance = maxf(distance, (bounds.size.y + 2.4) / (aperture * .86))
+	_spotlight.global_position = center + Vector3.FORWARD * .58
+	camera.global_position = center + Vector3(-camera.h_offset, -camera.v_offset, distance)
+	_rays.set_shader_parameter("phase", (2.5 - float(_reset_delay) / Engine.physics_ticks_per_second) * deg_to_rad(78))
 
 
 func _pose_input(i: int, axis: Vector2) -> void:
@@ -474,10 +528,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if move not in Actions.COMBAT:
 		return
+	# Resolve R3 chords on press. Releasing the modifier first must not
+	# change the hold, or let an ordinary L1 release cancel keyboard Z.
+	var buttons := _held_modifiers[i]
 	if event.is_pressed():
-		_queue_input(i, pads.combat_action(event, move))
-	elif move in [&"guard", &"grab"] and not pads.is_pressed(i, move):
-		_queue_input(i, &"release")
+		var resolved := pads.combat_action(event, move)
+		if resolved != move and resolved in Actions.HELD:
+			buttons[move] = resolved
+		_queue_input(i, resolved)
+	else:
+		var held := move
+		if event is InputEventJoypadButton and buttons.has(move):
+			held = buttons[move]
+			buttons.erase(move)
+		if held in Actions.HELD and not pads.is_pressed(i, held) and held not in buttons.values():
+			_queue_input(i, StringName("release_" + held))
 	get_viewport().set_input_as_handled()
 
 
@@ -514,8 +579,11 @@ func _drain_input() -> void:
 				fighter.release_action()
 			elif i in bot_seats:
 				continue
-			elif move == &"release":
-				fighter.release_action()
+			elif move.begins_with("release_"):
+				var held := move.trim_prefix("release_")
+				if fighter.action == held or fighter._request == held or (held == "grab" and fighter.grip) \
+						or (held == "guard" and fighter.guarding_slam()):
+					fighter.release_action()
 			else:
 				_press(i, move, aim)
 		queue.clear()
@@ -526,13 +594,13 @@ func _press(i: int, move: StringName, aim: Vector2) -> void:
 	var heavy := move == &"pad_punch" or move == &"pad_kick"
 	if heavy:
 		move = &"punch" if move == &"pad_punch" else &"kick"
-	# Light attacks turn the staff, heavy attacks throw it. Grab drops.
-	if fighter.held_prop and fighter.held_prop.kind == &"staff":
+	# Light attacks swing the weapon, heavy attacks throw it. Grab drops.
+	if fighter.has_melee_weapon():
 		if move in [&"heavy_punch", &"heavy_kick"] or heavy:
 			move = &"throw"
 		elif move in RISING_ATTACKS:
 			_stances[i].release()
-			fighter.swing_prop(Vector2.UP, true)
+			fighter.swing_prop(aim if aim != Vector2.ZERO else Vector2.UP, true)
 			return
 	# Punch must still throw a held fighter, weapon or mode objective upward.
 	if (heavy or aim.y > Actions.THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
@@ -540,7 +608,7 @@ func _press(i: int, move: StringName, aim: Vector2) -> void:
 	if mode.handle_input(i, move, aim):
 		_stances[i].release()
 	else:
-		fighter.press(move, aim, move == &"grab")
+		fighter.press(move, aim, move in Actions.HELD)
 
 
 func _finish() -> void:

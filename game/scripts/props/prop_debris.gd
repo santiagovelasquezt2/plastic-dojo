@@ -4,6 +4,7 @@ extends Node3D
 var age := 0.0
 # Fragment scenes share immutable meshes. Identical names on different props
 # need not describe the same hull.
+const CHIP_SCALE := .54
 static var _hulls: Dictionary[Mesh, ConvexPolygonShape3D] = {}
 
 
@@ -20,13 +21,21 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 		body.continuous_cd = true
 		var collider := CollisionShape3D.new()
 		if not _hulls.has(piece.mesh):
-			_hulls[piece.mesh] = piece.mesh.create_convex_shape(true, true)
+			var hull := piece.mesh.create_convex_shape(true, true)
+			if not crate:
+				var points := hull.points
+				for i in points.size():
+					points[i] *= CHIP_SCALE
+				hull.points = points
+			_hulls[piece.mesh] = hull
 		collider.shape = _hulls[piece.mesh]
 		body.add_child(collider)
 		var local := piece.transform
 		piece.owner = null
 		source.remove_child(piece)
 		piece.transform = Transform3D.IDENTITY
+		if not crate:
+			piece.scale = Vector3.ONE * CHIP_SCALE
 		body.add_child(piece)
 		add_child(body)
 		body.global_transform = pose * local
