@@ -104,6 +104,7 @@ var _inset := StyleBoxFlat.new()
 
 
 func _ready() -> void:
+	pads.menu_convention_changed.connect(queue_redraw)
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = 0.88
 	_bold.spacing_glyph = 1

@@ -3,7 +3,7 @@ extends Node
 ## and an automatic pause lasts until every missing player is back.
 
 signal exit_requested
-signal interrupted
+signal interrupted(seat: int)
 
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
@@ -18,6 +18,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	pads.seat_disconnected.connect(_disconnected)
 	pads.seat_reconnected.connect(_reconnected)
+	pads.action_released.connect(_released)
 
 
 func _exit_tree() -> void:
@@ -32,7 +33,9 @@ func pause() -> void:
 
 func _disconnected(seat: int) -> void:
 	if seat < players:
+		print("[Pads] P%d disconnected" % (seat + 1))
 		_missing[seat] = true
+		interrupted.emit(seat)
 		_update()
 
 
@@ -41,12 +44,19 @@ func _reconnected(seat: int) -> void:
 		_update()
 
 
+func _released(seat: int, action: StringName) -> void:
+	# The match cannot consume releases while paused. Preserve the other
+	# players' grips and guards if they are still held when play resumes.
+	if _owns_pause and seat < players and action in [&"grab", &"guard", &"firefly", &"move_down"]:
+		interrupted.emit(seat)
+
+
 func _update() -> void:
 	if _manual or not _missing.is_empty():
 		if not get_tree().paused:
 			_owns_pause = true
 			get_tree().paused = true
-			interrupted.emit()
+			print("[Pads] Paused. Reconnect missing pads, or use Back to exit.")
 	elif _owns_pause:
 		_owns_pause = false
 		get_tree().paused = false

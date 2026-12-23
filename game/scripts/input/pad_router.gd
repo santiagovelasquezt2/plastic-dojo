@@ -7,7 +7,7 @@ signal action_released(seat: int, action: StringName)
 signal seat_joined(seat: int)
 signal seat_disconnected(seat: int)
 signal seat_reconnected(seat: int)
-signal settings_changed
+signal menu_convention_changed
 
 const Actions := preload("res://scripts/input/input_actions.gd")
 const Device := preload("res://scripts/input/pad_device.gd")
@@ -23,7 +23,7 @@ var swap_confirm_back := false:
 	set(value):
 		swap_confirm_back = value
 		Actions.configure_menu(value)
-		settings_changed.emit()
+		menu_convention_changed.emit()
 var rumble_enabled := true:
 	set(value):
 		rumble_enabled = value
@@ -45,8 +45,11 @@ func _ready() -> void:
 		_connection_changed(id, true)
 
 
-static func classify(pad_name: String, guid := "", vendor := 0, product := 0) -> StringName:
-	return Device.classify(pad_name, guid, vendor, product)
+static func classify(pad_name: String, guid := "", vendor = 0, product = 0) -> StringName:
+	# Input.get_joy_info supplies integers. Also accept USB IDs in hex notation.
+	var vid: int = vendor.hex_to_int() if vendor is String else vendor
+	var pid: int = product.hex_to_int() if product is String else product
+	return Device.classify(pad_name, guid, vid, pid)
 
 
 func _connection_changed(id: int, connected: bool) -> void:
@@ -60,6 +63,8 @@ func _attach(pad: Device) -> void:
 	if _connected.has(pad.id):
 		_detach(pad.id)
 	_connected[pad.id] = pad
+	if _connected.size() == 1:
+		menu_convention_changed.emit()
 	# Match serial first, then GUID + name. With indistinguishable pads, the
 	# lowest matching vacant seat wins. Other replacements must press to join.
 	var fallback := -1
@@ -82,6 +87,8 @@ func _detach(id: int) -> void:
 		return
 	Input.stop_joy_vibration(id)
 	_connected.erase(id)
+	if _connected.is_empty():
+		menu_convention_changed.emit()
 	var seat := _seats.find(pad)
 	pad.clear()
 	pad.id = -1
@@ -201,7 +208,12 @@ func _input(event: InputEvent) -> void:
 				_refresh(seat)
 			return
 		if seat < 0 and event.pressed:
+			var was_paused := get_tree().paused
 			seat = join(event.device)
+			# A replacement pad's join press must not also attack or pause again.
+			if was_paused and not get_tree().paused:
+				get_viewport().set_input_as_handled()
+				return
 		held = pad.held
 	if seat < 0:
 		return
@@ -396,6 +408,15 @@ func simulate_connect(id: int, pad_name: String, guid := "", vendor := 0, produc
 
 func simulate_disconnect(id: int) -> void:
 	_detach(id)
+	# SDL normally clears Godot's raw device cache on removal. Synthetic pads
+	# bypass SDL, so neutralize that cache *after* testing the router's cleanup.
+	for button in Actions.BUTTONS:
+		if Input.is_joy_button_pressed(id, button):
+			simulate_button(id, button, false)
+	for axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
+			JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		if Input.get_joy_axis(id, axis) != 0:
+			simulate_motion(id, axis, 0.0)
 
 
 func simulate_button(id: int, button: JoyButton, pressed: bool) -> void:

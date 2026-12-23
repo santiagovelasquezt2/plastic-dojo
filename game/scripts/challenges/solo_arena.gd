@@ -24,9 +24,9 @@ func _ready() -> void:
 	add_child(_pause)
 
 
-func _stop_input() -> void:
+func _stop_input(seat: int) -> void:
 	grab_held = false
-	super._stop_input()
+	super._stop_input(seat)
 
 
 func setup(stage_id: String, guide := false) -> void:
@@ -122,7 +122,10 @@ func tick(dt := 0.0) -> void:
 	var axis := _movement()
 	if not _stances.is_empty() and absf(axis.x) > 0.05:
 		_stances[0].release()
-	player.set_move(axis.x, absf(axis.x) > Actions.THRESHOLDS.x)
+	var running := absf(axis.x) > Actions.THRESHOLDS.x
+	if pads.keyboard_direction(0).x == 0 and pads.keyboard_direction(1).x == 0:
+		running = pads.running(0, axis.x)
+	player.set_move(axis.x, running)
 	player.set_aim(_aim(0))
 	if grab_held and player.action == &"" and not player.grip and not player.carrying:
 		player.press(&"grab", _aim(0), true)

@@ -113,6 +113,10 @@ func _classification() -> void:
 	_check(Router.classify("", "ZZZZ00004c050000e60c000000010000") == &"generic", "bad GUID")
 	_check(Router.classify("Controller", "", 0x057e, 0) == &"switch", "Nintendo VID")
 	_check(Router.classify("Controller", "", 0x054c, 0xffff) == &"generic", "unknown Sony device")
+	_check(Router.classify("Wireless Controller", "", "054c", "0ce6") == &"playstation", "hex Sony IDs")
+	_check(Router.classify("", "", "0x045e", "0x028e") == &"xbox", "hex Microsoft IDs")
+	_check(Router.classify("Sony Interactive Entertainment Wireless Controller") == &"playstation", "DS4 raw name")
+	_check(Router.classify("Microsoft Wireless Controller") == &"xbox", "Xbox raw name")
 	_section("classification")
 
 
@@ -188,6 +192,9 @@ func _buttons() -> void:
 			pads.simulate_button(id, button, true)
 			pads.simulate_disconnect(id)
 			_check(_state(0, action, false) and released.count([0, action]) == 2, label + " unplug")
+			_check(not Input.is_joy_button_pressed(id, button), label + " engine cache")
+			if button in [JOY_BUTTON_A, JOY_BUTTON_B]:
+				_check(not Input.is_action_pressed("ui_accept") and not Input.is_action_pressed("ui_cancel"), label + " UI released")
 			pads.simulate_connect(id, model[0])
 			_check(_state(0, action, false) and pads.seat_device(0) == id, label + " replug")
 			pads.simulate_button(id, button, false)
@@ -408,12 +415,27 @@ func _match() -> void:
 	_check(not arena.bot_enabled, "create disables bot")
 	arena._spawn_pair()
 	_check(pads.seat_device(0) == 1 and pads.seat_device(1) == 0, "respawn retains seats")
+	for tick in 32:
+		await physics_frame
+	pads.simulate_button(1, JOY_BUTTON_RIGHT_STICK, true)
+	_tap(1, JOY_BUTTON_B)
+	pads.simulate_button(1, JOY_BUTTON_RIGHT_STICK, false)
+	pads.simulate_button(0, JOY_BUTTON_RIGHT_STICK, true)
+	_tap(0, JOY_BUTTON_X)
+	pads.simulate_button(0, JOY_BUTTON_RIGHT_STICK, false)
+	await physics_frame
+	_check(arena.fighters[0].action == &"slam" and arena.fighters[1].action == &"heavy_punch", "modified attacks")
+	arena._spawn_pair()
+	pads.simulate_button(0, JOY_BUTTON_B, true)
 	pads.simulate_button(1, JOY_BUTTON_B, true)
 	await physics_frame
 	_check(arena.fighters[0]._hold, "guard held")
 	var time: float = arena.mode.remaining
 	pads.simulate_disconnect(1)
 	_check(paused and not arena.fighters[0]._hold, "unplug pauses and clears hold")
+	_check(arena.fighters[1]._hold, "other guard preserved")
+	pads.simulate_button(0, JOY_BUTTON_B, false)
+	_check(not arena.fighters[1]._hold, "release during pause")
 	pads.simulate_disconnect(0)
 	await process_frame
 	await process_frame
@@ -450,6 +472,10 @@ func _match() -> void:
 	await physics_frame
 	_check(not arena.fighters[1].free_pose, "pose release")
 	pads.simulate_disconnect(1)
+	pads.simulate_connect(1, "Replacement", "new")
+	_tap(1, JOY_BUTTON_START)
+	_check(not paused and pads.seat_device(1) == 1, "replacement join edge cannot toggle pause")
+	pads.simulate_disconnect(1)
 	main.free()
 	_check(not paused, "scene teardown releases auto-pause")
 	pads.simulate_disconnect(2)
@@ -468,13 +494,14 @@ func _solo() -> void:
 	if solo.tutorial:
 		_tap(4, JOY_BUTTON_B)
 		_check(not solo.tutorial.arena.frozen, "swapped card accept")
-		for button in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_DPAD_DOWN]:
+		var powers := {JOY_BUTTON_LEFT_SHOULDER: &"lightning_ball", JOY_BUTTON_LEFT_STICK: &"firefly",
+			JOY_BUTTON_RIGHT_STICK: &"slam", JOY_BUTTON_DPAD_DOWN: &"meditate"}
+		for button in powers:
 			var event := InputEventJoypadButton.new()
 			event.button_index = button
 			event.device = 4
 			event.pressed = true
-			var index := [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_DPAD_DOWN].find(button)
-			_check(solo.tutorial.arena.command(event) == [&"lightning_ball", &"firefly", &"slam", &"meditate"][index], "solo powers")
+			_check(solo.tutorial.arena.command(event) == powers[button], "solo powers")
 		_tap(4, JOY_BUTTON_START)
 		_check(paused, "pause solo")
 		_tap(4, JOY_BUTTON_A)

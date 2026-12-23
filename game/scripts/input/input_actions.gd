@@ -34,7 +34,7 @@ const KEYS := [
 		KEY_J: &"punch", KEY_K: &"kick", KEY_L: &"grab", KEY_I: &"guard", KEY_O: &"firefly",
 		KEY_N: &"heavy_punch", KEY_M: &"heavy_kick", KEY_U: &"pose", KEY_PERIOD: &"run", KEY_P: &"taunt"},
 ]
-const MODIFIED := {&"punch": &"heavy_punch", &"kick": &"heavy_kick", &"guard": &"slam"}
+const MODIFIED := {&"punch": &"pad_punch", &"kick": &"pad_kick", &"guard": &"slam"}
 const COMBAT := [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"heavy_punch", &"heavy_kick", &"taunt"]
 const SOLO_KEYS := {KEY_ENTER: &"ok", KEY_SPACE: &"jump", KEY_ESCAPE: &"back", KEY_TAB: &"review",
 	KEY_Q: &"lightning_ball", KEY_E: &"firefly", KEY_C: &"slam", KEY_M: &"meditate"}

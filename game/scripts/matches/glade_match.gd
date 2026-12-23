@@ -187,6 +187,7 @@ func _physics_process(dt: float) -> void:
 		_reset_delay = 3.0
 		_winner_hold = CAMERA.WINNER_HOLD
 		camera.hold_winner()
+		_pause.players = 0
 		for child in get_children():
 			child.process_mode = Node.PROCESS_MODE_DISABLED
 		return
@@ -224,13 +225,12 @@ func _physics_process(dt: float) -> void:
 				fighters[i].swing_prop(sweep, sweep.length() > Actions.SWEEP_HEAVY)
 
 
-func _stop_input() -> void:
-	for queue in _pending_inputs:
-		queue.clear()
-	for fighter in fighters:
-		fighter.release_action()
-		fighter.free_pose = false
-		fighter.set_move(0)
+func _stop_input(seat: int) -> void:
+	_pending_inputs[seat].clear()
+	var fighter := fighters[seat]
+	fighter.release_action()
+	fighter.free_pose = false
+	fighter.set_move(0)
 
 
 func _reveal_winner() -> void:
@@ -353,16 +353,19 @@ func _drain_input() -> void:
 
 func _press(i: int, move: StringName, aim: Vector2) -> void:
 	var fighter := fighters[i]
+	var heavy := move == &"pad_punch" or move == &"pad_kick"
+	if heavy:
+		move = &"punch" if move == &"pad_punch" else &"kick"
 	# Light attacks turn the staff, heavy attacks throw it. Grab drops.
 	if fighter.held_prop and fighter.held_prop.kind == &"staff":
-		if move in [&"heavy_punch", &"heavy_kick"]:
+		if move in [&"heavy_punch", &"heavy_kick"] or heavy:
 			move = &"throw"
 		elif move in RISING_ATTACKS:
 			_stances[i].release()
 			fighter.swing_prop(Vector2.UP, true)
 			return
 	# Punch must still throw a held fighter, weapon or mode objective upward.
-	if aim.y > Actions.THRESHOLDS.y and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
+	if (heavy or aim.y > Actions.THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
 		move = RISING_ATTACKS.get(move, move)
 	if mode.handle_input(i, move, aim):
 		_stances[i].release()

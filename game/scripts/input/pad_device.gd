@@ -42,7 +42,9 @@ static func classify(pad_name: String, pad_guid: String, vendor: int, product: i
 	for token in ["dualsense", "dualshock", "playstation", "ps5controller", "ps4controller", "ps3controller"]:
 		if token in compact:
 			return &"playstation"
-	if "xbox" in compact or "xinput" in compact or "x360" in compact:
+	if "sony" in compact and "wirelesscontroller" in compact:
+		return &"playstation"
+	if "xbox" in compact or "xinput" in compact or "x360" in compact or "microsoftwirelesscontroller" in compact:
 		return &"xbox"
 	if vendor == 0x057e or "nintendo" in compact or "switchpro" in compact or "joycon" in compact:
 		return &"switch"
@@ -89,6 +91,7 @@ func motion(event: InputEventJoypadMotion) -> void:
 			_navigation.erase(event.axis)
 		elif absf(value) >= Actions.MENU_PRESS and _navigation.get(event.axis, 0) != signf(value):
 			_navigation[event.axis] = signf(value)
-			var horizontal := event.axis == JOY_AXIS_LEFT_X
-			var index := (0 if horizontal else 2) + int(value > 0 if horizontal else value < 0)
-			event.set_meta(&"pads_ui", StringName("ui_" + Actions.DIRECTIONS[index]))
+			if event.axis == JOY_AXIS_LEFT_X:
+				event.set_meta(&"pads_ui", &"ui_left" if value < 0 else &"ui_right")
+			else:
+				event.set_meta(&"pads_ui", &"ui_up" if value < 0 else &"ui_down")
