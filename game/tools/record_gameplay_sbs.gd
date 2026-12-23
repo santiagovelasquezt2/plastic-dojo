@@ -85,6 +85,10 @@ func _setup() -> void:
 		"victory":
 			_show_victory()
 		"nunchaku", "fish", "shuriken":
+			if shot == "nunchaku":
+				# Both fighters face outwards during the first Windmill pass.
+				p1.facing = -1
+				p2.facing = 1
 			_equip(shot)
 			prop = p1.held_prop
 			if shot == "nunchaku":
@@ -197,7 +201,7 @@ func _stage_move() -> bool:
 		"fish":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
 			a = Vector2(-5.74, .86)
-			b = Vector2(-6.66, .86)
+			b = Vector2(-6.43, .86)
 			lens = Vector3(-5.48, 1.16, 9.35)
 		"nunchaku":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
@@ -281,7 +285,8 @@ func _equip(kind: String) -> void:
 	var item: WeaponProp = load("res://scenes/props/%s.tscn" % kind).instantiate()
 	arena.add_child(item)
 	item.shattered.connect(func(_at, _impulse): _mark("shatter"))
-	item.released.connect(func(_v): _mark("throw"))
+	item.released.connect(func(_v):
+		_mark("throw" if item._thrown else "drop"))
 	if not item.pickup(p1):
 		printerr("Could not equip ", kind)
 		quit(1)
@@ -536,6 +541,10 @@ func _drive_move(f: int, edge: bool) -> void:
 			if shot == "fish":
 				if edge and f in [14, 37]:
 					p1.swing_prop(Vector2.UP, true)
+				if edge and f == 43:
+					p1.press(&"jump")
+				if observed.has("fish") and not p1.grounded and p1.pelvis.linear_velocity.y > 4:
+					_once("jump")
 				p1.set_move(-.72 if f >= 17 and f < 46 else 0.0)
 				arena.camera.position.z = 9.35 - .6 * smoothstep(4, 54, f)
 			else:
@@ -543,8 +552,8 @@ func _drive_move(f: int, edge: bool) -> void:
 					p1.swing_prop(Vector2.UP, true)
 				if edge and f in [11, 52]:
 					p2.swing_prop(Vector2.UP, true)
-				p1.set_move(.85 if f >= 25 and f < 55 else 0.0)
-				p2.set_move(-.55 if f >= 32 and f < 44 else 0.0)
+				p1.set_move(.85 if f >= 28 and f < 56 else 0.0)
+				p2.set_move(-.55 if f >= 34 and f < 48 else 0.0)
 				arena.camera.position.x = -1.03 + .19 * smoothstep(32, 60, f)
 			if p1.held_prop and p1._weapon_clock > 0 and absf(p1.held_prop.angular_velocity.z) > 5:
 				_once(p1.held_prop.kind)
