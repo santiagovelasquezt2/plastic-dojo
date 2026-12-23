@@ -29,6 +29,7 @@ func _wait(frames: int) -> void:
 
 func _run() -> void:
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "backend")
+	_check_v21_assets()
 	for hz in [60, 120]:
 		rate = hz
 		Engine.physics_ticks_per_second = rate
@@ -202,3 +203,44 @@ func _fall() -> void:
 	await _wait(46)
 	_check(breaks == 1 and last_impulse >= threshold, "unheld pot breaks on floor impulse")
 	_check(not is_instance_valid(pot), "falling pot removed")
+
+
+func _check_v21_assets() -> void:
+	var expected := {
+		"staff": ["Staff"],
+		"clay_pot": ["Pot"],
+		"clay_shards": ["Shard0", "Shard1", "Shard2", "Shard3", "Shard4", "Shard5"],
+		"gold_shards": ["Shard0", "Shard1", "Shard2", "Shard3", "Shard4", "Shard5"],
+		"noodles": ["Noodles"],
+		"crate": ["Panel0B", "Panel1B", "Panel2B", "Panel0A", "Panel1A", "Panel2A"],
+	}
+	for asset in expected:
+		var packed := load("res://assets/props/" + asset + ".glb") as PackedScene
+		_check(packed != null, asset + " glb loads")
+		if packed == null:
+			continue
+		var inst := packed.instantiate()
+		var names: Array[String] = []
+		for child in inst.get_children():
+			names.append(child.name)
+			if child is MeshInstance3D:
+				var mi := child as MeshInstance3D
+				_check(mi.mesh != null and mi.mesh.get_surface_count() > 0, asset + "/" + child.name + " mesh")
+				for s in mi.mesh.get_surface_count():
+					var mat := mi.mesh.surface_get_material(s) as StandardMaterial3D
+					_check(mat != null and mat.albedo_texture != null, asset + "/" + child.name + " mat")
+					if mat != null:
+						if asset in ["staff", "clay_pot", "clay_shards", "noodles", "crate"]:
+							_check(mat.metallic <= 0.01, asset + " non-metallic finish")
+						elif asset == "gold_shards":
+							_check(mat.metallic <= 0.35, "gold_shards glossy yellow-gold finish")
+				if asset in ["clay_shards", "gold_shards", "crate"]:
+					var hull := mi.mesh.create_convex_shape(true, true)
+					_check(hull != null and hull.points.size() >= 4, asset + "/" + child.name + " hull")
+		for req in expected[asset]:
+			_check(req in names, asset + " node " + req)
+		inst.free()
+	var closeup := (load("res://scenes/props/closeup.tscn") as PackedScene).instantiate()
+	root.add_child(closeup)
+	_check(closeup.find_children("*", "MeshInstance3D", true, false).size() >= 16, "closeup showcase meshes")
+	closeup.free()
