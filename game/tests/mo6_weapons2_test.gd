@@ -97,6 +97,10 @@ func _shelf(right: float, left: float) -> void:
 			_check(f.grounded and absf(f.pelvis.global_position.x - origin.x) < .24, "on rock", [i, mirror, right, f.pelvis.global_position.x, f.grounded])
 			var nose := item.to_global(Vector3.RIGHT * .72)
 			high = maxf(high, nose.y - f.bodies.Head.global_position.y)
+			if i >= 46 * step:
+				var cheek := item.to_global(Vector3.RIGHT * .87)
+				_check(cheek.y > f.pelvis.global_position.y - .70, "cheek clears shelf",
+					[i, mirror, cheek.y - f.pelvis.global_position.y])
 			lean = maxf(lean, f.facing * f.bodies.Torso.rotation_degrees.z)
 			if i < 34 * step:
 				_check(hits.is_empty() and target.health == 100, "no windup hit", i)

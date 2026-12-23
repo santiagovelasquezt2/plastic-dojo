@@ -1846,6 +1846,10 @@ func _whip_pose(angles: Array[float]) -> Array[float]:
 		angles[4] = 68 - 92 * hoist + 83 * slap
 		angles[7] = 34 + 80 * hoist - 61 * coil + 24 * slap - 53 * settle
 		angles[8] = 102 + 46 * hoist - 22 * coil - 27 * slap - 31 * settle
+		if _whip_turn:
+			# Keep the fist high as the cheek swings down past the knee.
+			angles[7] += 23 * settle
+			angles[8] += 47 * settle
 	elif _whip_cross and _whip_turn:
 		var reach := smoothstep(3, 14, t) - smoothstep(24, 34, t)
 		var lift := smoothstep(21, 32, t)
@@ -2150,8 +2154,9 @@ func _pose() -> Array[float]:
 				rear_upper = back.x
 				rear_lower = back.y
 		elif held_prop.kind in [&"nunchaku", &"fish"]:
-			upper = 32
-			lower = 119
+			var hanging := held_prop.kind == &"fish" and held_prop.global_basis.x.y < -.65
+			upper = 47 if hanging else 32
+			lower = 120 if hanging else 119
 			rear_upper = -14
 			rear_lower = 93
 		elif held_prop.kind == &"shuriken":
