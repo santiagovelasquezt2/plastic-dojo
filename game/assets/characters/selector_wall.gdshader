@@ -13,19 +13,19 @@ void fragment() {
 	p.x += 160.0 * float(slots);
 	int slot = int(floor(p.x / 320.0));
 	p.x = mod(p.x, 320.0) - 157.0;
-	float d = rounded_box(p - vec2(0.0, 247.0), vec2(115.0, 229.0), 18.0);
+	float d = rounded_box(p - vec2(0.0, 247.0), vec2(114.5, 229.0), 18.0);
 	float depth = smoothstep(30.0, 403.0, p.y);
-	vec3 gold = vec3(.997, .966 - .184 * depth, .068 - .063 * depth);
-	gold.g -= (.08 - .07 * depth) * smoothstep(138.0, 155.0, abs(p.x));
-	gold.g += (.056 + .074 * depth) * exp(-pow(abs(abs(p.x)-138.0)/7.0, 2.0));
-	gold.g -= (0.26 * depth + 0.02) * exp(-abs(d)/8.0);
-	vec3 recess = vec3(.997, .827 + .07 * smoothstep(30.0, 290.0, p.y), .018 + .014 * depth);
+	vec3 gold = vec3(.998, .983 - .197 * depth, .087 - .061 * depth);
+	gold.g -= (.092 - .076 * depth) * smoothstep(135.0, 149.0, -p.x);
+	gold.g += (.027 + .095 * depth) * exp(-pow(abs(p.x+136.0)/6.0, 2.0));
+	gold.g -= (0.207 * depth + 0.015) * exp(-abs(d)/8.0);
+	vec3 recess = vec3(.997, .823 + .067 * smoothstep(65.0, 330.0, p.y), .035 + .01 * depth);
 	recess.g -= 0.019 * exp(-abs(d + 12.0) / 31.0);
-	recess.g += 0.045 * exp(-abs(d)/22.0);
+	recess.g += 0.038 * exp(-abs(d)/18.0);
 	recess.gb += vec2(.018, .01) * exp(-abs(d + 14.0)/17.0);
 	vec3 c = mix(recess, gold, smoothstep(-2.5, .45, d));
 	c -= vec3(.052, .081 + .112 * depth, .043) * exp(-abs(d + .25)/1.4);
-	c += vec3(0.0, 0.06, 0.072) * exp(-abs(d + 3.0) / 3.0);
+	c += vec3(0.0, 0.036, 0.075) * exp(-abs(d + 3.0) / 3.0);
 	c -= vec3(0.0, 0.043, 0.03) * exp(-abs(d - 18.0) / 6.8);
 	c += vec3(0.0, 0.008, 0.005) * sin(0.073*p.x+0.2*sin(p.y*0.04));
 	// Recessed rocker and red arrows along the clipped lower edge of the slot.
@@ -40,8 +40,12 @@ void fragment() {
 	c.g -= 0.07 * exp(-abs(track + 2.0)/1.4);
 	float button = min(arrow, knob);
 	c = mix(c, vec3(1.0, 0.984, 0.57), 1.0 - smoothstep(0.8, 3.7, button));
-	vec3 red = mix(vec3(1.0, 0.0, 0.27), vec3(0.65, 0.0, 0.17), smoothstep(-5.0, 7.0, q.y));
+	vec3 red = mix(vec3(1.0, 0.0, 0.27), vec3(0.74, 0.0, 0.23), smoothstep(-5.0, 7.0, q.y));
 	red += vec3(0.08, 0.28, 0.24) * exp(-abs(q.y+6.0)/1.8);
+	// A curved reflection follows the upper bevel of the slider.
+	vec2 lens = vec2((q.x + offset) / 15.0, (q.y + 5.0) / 2.85);
+	lens.y += .76 * lens.x * lens.x;
+	red += vec3(.24, .48, .56) * exp(-dot(lens, lens)) * smoothstep(0., 2., -knob);
 	red *= 0.76 + 0.24 * smoothstep(-1.0, 4.5, -button);
 	c = mix(c, red, 1.0 - smoothstep(-1.1, 1.2, button));
 	ALBEDO = OUTPUT_IS_SRGB ? c : pow((c + 0.055) / 1.055, vec3(2.4));
