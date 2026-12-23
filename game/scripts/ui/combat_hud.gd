@@ -270,9 +270,13 @@ func _draw_banner() -> void:
 # Winner text and name baselines from ui_hud [23].
 func _draw_result() -> void:
 	var heading := "TIE!" if result == 0 else "WINNER!"
-	var origin := Vector2(440, 504)
-	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 40, 9, Color("ffe3f4"))
-	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 40, Color("8a0038"))
+	var unit := size / BASE
+	draw_set_transform(Vector2(640, 506) * unit, 0, unit * Vector2(.42, 1.06))
+	var origin := Vector2(-200, 0)
+	draw_string_outline(_bold, origin + Vector2(4, 3), heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 9, Color.BLACK)
+	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 6, Color.WHITE)
+	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, Color("990027"))
+	draw_set_transform(Vector2.ZERO, 0, unit)
 	if result > 0:
 		var player := "Player %d" % result
 		if not teams.is_empty():

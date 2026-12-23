@@ -86,6 +86,8 @@ var _bot_world: World
 var _bot_snapshot := {}
 var _reset_delay := 0.0
 var _winner_hold := 0.0
+var _rays: ShaderMaterial
+var _spotlight: MeshInstance3D
 @onready var _pause := Pause.new()
 var _input_tick := -1
 var _pending_inputs: Array[Array] = []
@@ -298,12 +300,14 @@ func _update_player(i: int, dt: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	if mode.winner >= 0:
+		_reset_delay -= dt
 		if _winner_hold > 0:
 			_winner_hold -= dt
 			if _winner_hold < 0.000001:
 				_winner_hold = 0
 				_reveal_winner()
-		_reset_delay -= dt
+		elif _rays:
+			_follow_winner(dt)
 		if _reset_delay < 0.000001:
 			_finish()
 		return
@@ -389,11 +393,44 @@ func _reveal_winner() -> void:
 	vfx.clear()
 	for player in mode.winners:
 		var winner := fighters[player - 1]
-		winner.set_move(0)
 		winner.process_mode = Node.PROCESS_MODE_INHERIT
-		# Reuse the radial gold burst without playing another KO gong.
-		vfx._spawn(&"ko", winner.bodies.Torso.global_position)
+		winner.celebrate()
+		vfx._spawn(&"winner", winner.bodies.Torso.global_position)
+	if mode.winner > 0:
+		# The normal HUD blur makes the narrow winner lettering unreadable.
+		hud.material = null
+		_rays = ShaderMaterial.new()
+		_rays.shader = preload("res://scripts/vfx/winner_rays.gdshader")
+		_spotlight = MeshInstance3D.new()
+		_spotlight.mesh = QuadMesh.new()
+		_spotlight.mesh.size = Vector2(2, 2)
+		_spotlight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_spotlight.material_override = _rays
+		add_child(_spotlight)
+		var key := OmniLight3D.new()
+		key.light_color = Color("ffdeae")
+		key.light_energy = 4.0
+		key.omni_range = 3.4
+		_spotlight.add_child(key)
+		key.position = Vector3(.55, .48, 1.8)
+		_follow_winner(0)
+		camera.reset_physics_interpolation()
 	hud.show_result(mode.winner)
+
+
+func _follow_winner(dt: float) -> void:
+	var i := mode.winner - 1
+	var winner := fighters[i]
+	# A round can end mid-jump. Let the winner land before planting both feet.
+	if winner.action == &"" and winner.grounded:
+		winner.press(&"victory", Vector2.ZERO, true)
+	if dt > 0:
+		_update_player(i, dt)
+	var center := winner.pelvis.global_position
+	center.y = winner._ground_y + 1.18 if winner.grounded else center.y + .34
+	_spotlight.global_position = center + Vector3.FORWARD * .58
+	camera.global_position = center + Vector3(-camera.h_offset, -camera.v_offset, 4.55)
+	_rays.set_shader_parameter("phase", (2.5 - _reset_delay) * deg_to_rad(78))
 
 
 func _pose_input(i: int, axis: Vector2) -> void:
@@ -458,8 +495,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_pressed():
 		_queue_input(i, pads.combat_action(event, move))
-	elif move in [&"guard", &"grab"] and not pads.is_pressed(i, move):
-		_queue_input(i, &"release")
+	elif not pads.is_pressed(i, move):
+		# Release the same action even when R3 came up before L1/L3.
+		var held: StringName = Actions.MODIFIED.get(move, move) if event is InputEventJoypadButton and move in [&"firefly", &"taunt"] else move
+		if held in Actions.HELD:
+			_queue_input(i, StringName("release_" + held))
 	get_viewport().set_input_as_handled()
 
 
@@ -494,8 +534,10 @@ func _drain_input() -> void:
 				fighter.release_action()
 			elif i in bot_seats:
 				continue
-			elif move == &"release":
-				fighter.release_action()
+			elif move.begins_with("release_"):
+				var held := move.trim_prefix("release_")
+				if fighter.action == held or fighter._request == held or (held == "grab" and fighter.grip):
+					fighter.release_action()
 			else:
 				_press(i, move, aim)
 		queue.clear()
@@ -520,7 +562,7 @@ func _press(i: int, move: StringName, aim: Vector2) -> void:
 	if mode.handle_input(i, move, aim):
 		_stances[i].release()
 	else:
-		fighter.press(move, aim, move == &"grab")
+		fighter.press(move, aim, move in Actions.HELD)
 
 
 func _finish() -> void:
