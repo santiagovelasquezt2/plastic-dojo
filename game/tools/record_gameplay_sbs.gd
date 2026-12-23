@@ -76,8 +76,8 @@ func _setup() -> void:
 			p1.chi = 2
 		"meditate":
 			p1.health = 80
-		"victory":
-			_show_victory()
+		"taunt":
+			arena.mode.scores = PackedInt32Array([23, 32])
 		"nunchaku", "fish":
 			_equip(shot)
 		"crate_carry":
@@ -181,10 +181,22 @@ func _stage_move() -> bool:
 			b = Vector2(2.92, .19)
 			lens = Vector3(2.25, 1.23, 5.25)
 		"victory":
-			a = Vector2(-.2, .01)
-			b = Vector2(2.8, .19)
-			lens = Vector3(-.2, .64, 4.32)
-		"meditate", "taunt":
+			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+			arena.outfits[0] = preload("res://scenes/characters/master_bao.tscn")
+			arena.score_limit = 1
+			var mill := arena.stage
+			mill.get_node("SpawnP1").position = mill.get_node("SpawnP4").position
+			return true
+		"taunt":
+			arena.mode_name = "King of the Hill"
+			arena.seconds = 37
+			arena.select_stage(preload("res://scenes/stages/city_park.tscn"))
+			var park := arena.stage
+			park.get_node("SpawnP1").position = park.get_node("SpawnP4").position
+			park.get_node("SpawnP2").position = Vector3(.55, 0, 0)
+			park.get_node("Camera3D").position = Vector3(-1.86, 2.72, 9.75)
+			return true
+		"meditate":
 			a = Vector2(-.2, .01)
 			b = Vector2(1.5, .17)
 			lens = Vector3(.1, .83, 3.8)
@@ -195,42 +207,6 @@ func _stage_move() -> bool:
 	var camera := arena.get_node("Glade/Camera3D") as Camera3D
 	camera.position = lens
 	return true
-
-
-func _show_victory() -> void:
-	# Cut straight to the winner hold, keeping the fighter live for the pose.
-	arena.camera.hold_winner()
-	arena.camera.reset_physics_interpolation()
-	# Skip Glade's health-bar blur on the small result lettering.
-	arena.hud.material = null
-	arena.hud.show_result(1)
-	# Keep the gold banner from CombatHUD._draw_banner for the whole pose.
-	# Mask out the winner and fade the arena at the edges, below the result text.
-	var rays := TextureRect.new()
-	rays.texture = arena.hud.TYPE
-	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var overlay := arena.hud.get_parent()
-	overlay.add_child(rays)
-	overlay.move_child(rays, 0)
-	var material := ShaderMaterial.new()
-	material.shader = Shader.new()
-	material.shader.code = """
-shader_type canvas_item;
-render_mode blend_premul_alpha;
-void fragment() {
-	vec2 p = (UV - vec2(0.5, 0.49)) * vec2(16.0 / 9.0, 1.0);
-	float r = length(p);
-	float a = TIME * 0.27;
-	vec2 ray = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * p;
-	// Stay inside the 288 px banner at (160, 40) on the HUD atlas.
-	vec2 atlas = vec2(304.0, 184.0) + clamp(ray * 230.0, vec2(-143.0), vec2(143.0));
-	float mask = texture(TEXTURE, atlas * TEXTURE_PIXEL_SIZE).a;
-	float gold = smoothstep(0.12, 0.22, r) * smoothstep(0.03, 0.53, mask) * 0.72;
-	float shade = smoothstep(0.14, 0.65, r) * 0.96;
-	COLOR = vec4(vec3(1.0, 0.91, 0.16) * gold, mix(shade, 1.0, gold));
-}
-"""
-	rays.material = material
 
 
 func _equip(kind: String) -> void:
@@ -426,10 +402,20 @@ func _drive_move(f: int, edge: bool) -> void:
 				p1.press(&"firefly", Vector2.RIGHT)
 			if p1.action == &"firefly" and not p1.grounded and p1.frame >= 12:
 				_once("firefly")
-		"meditate", "taunt", "victory":
+		"victory":
+			if edge and f == 2:
+				p2.health = 0
+			if arena.hud.result == 1 and p1.action == &"victory" and p1.frame >= 12:
+				_once(shot)
+		"taunt":
+			if edge and f == 4:
+				arena._press(1, &"taunt", Vector2.ZERO)
+			if p2.action == &"taunt" and p2.frame >= 12:
+				_once(shot)
+		"meditate":
 			if edge and f == 5:
-				p1.press(shot, Vector2.ZERO, shot == "victory")
-			if p1.action == shot and p1.frame >= 12:
+				p1.press(&"meditate", Vector2.ZERO, true)
+			if p1.action == &"meditate" and p1.frame >= 12:
 				_once(shot)
 		"grab_hold", "wall_slam":
 			if edge and f == (12 if shot == "grab_hold" else 6):

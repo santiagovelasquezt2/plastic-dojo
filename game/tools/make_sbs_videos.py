@@ -78,8 +78,8 @@ REELS = {
         # Include the grab windup before the second throw, tree flash at T 5622.
         Shot("wall_slam", "Throw and wall slam", TUTORIAL, 92.926167, 46,
              ("grab", "throw", "wall_slam")),
-        Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",)),
-        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",)),
+        Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",), warmup=4),
+        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=19),
     ],
     "10_weapons_carry": [
         Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),

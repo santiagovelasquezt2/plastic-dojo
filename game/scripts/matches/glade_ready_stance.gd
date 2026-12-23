@@ -28,6 +28,11 @@ class Leg:
 	var knee_socket: Vector3
 	var hip_angle: float
 	var flexion: float
+	var pole := Basis.IDENTITY
+	var upper: Node3D
+	var lower: Node3D
+	var shoulder_socket: Vector3
+	var elbow_socket: Vector3
 
 
 func _init(rig: Node3D, facing: int) -> void:
@@ -65,6 +70,10 @@ func _init(rig: Node3D, facing: int) -> void:
 		var upper: Node3D = _torso.get_node("UpperArm" + side)
 		var lower: Node3D = upper.get_node("LowerArm" + side)
 		var hand: Node3D = lower.get_node("Hand" + side)
+		leg.upper = upper
+		leg.lower = lower
+		leg.shoulder_socket = upper.position
+		leg.elbow_socket = lower.position
 		# Stagger the feet along the two opening slopes. Keep the trailing
 		# foot closer to the camera and turn the leading toe into the arena.
 		var x := (0.16 if lead else -0.07) if low else (0.13 if lead else 0.03)
@@ -131,6 +140,53 @@ func _plant_frontal(leg: Leg, side: int, ground: float, reach: float) -> void:
 	var fold := acos(clampf(cosine, -1, 1)) + side * upper.angle_to(lower)
 	leg.flexion = -side * clampf(fold, 0, deg_to_rad(135))
 	leg.hip_angle = (upper + lower.rotated(leg.flexion)).angle_to(span)
+	# The knee points toward the camera. Rolling around the planted
+	# hip-to-ankle line retains both endpoints through each dip.
+	leg.pole = Basis(Vector3(span.x, span.y, 0).normalized(), side * deg_to_rad(77))
+
+
+func _arms(leg: Leg, upper: float, lower: float, weight: float, depth := 0.0) -> void:
+	leg.upper.position = leg.upper.position.lerp(leg.shoulder_socket, weight)
+	leg.lower.position = leg.lower.position.lerp(leg.elbow_socket, weight)
+	var yaw := Basis(Vector3.RIGHT, -depth)
+	var shoulder := yaw * Basis(Vector3.BACK, deg_to_rad(upper))
+	var elbow := Basis(Vector3.BACK, deg_to_rad(lower))
+	leg.upper.global_basis = leg.upper.global_basis.slerp(shoulder, weight)
+	leg.lower.global_basis = leg.lower.global_basis.slerp(elbow, weight)
+
+
+func _gesture(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
+	var t := fighter._action_tick
+	if fighter.action == &"victory":
+		# One straight arm leads each sweep. The other forearm crosses
+		# the chest, with the hand reaching the cheek before the reversal.
+		var right := smoothstep(17, 34, t) * (1 - smoothstep(46, 57, t))
+		var left := 1 - smoothstep(5, 15, t) + smoothstep(59, 76, t)
+		var reach := right if side > 0 else left
+		var cross := left if side > 0 else right
+		var angle := side * (9 + 96 * reach - 44 * cross)
+		_arms(leg, angle, side * (8 + 105 * reach - 143 * cross), _frontal, cross * .8)
+	elif fighter.action == &"taunt":
+		var rise := smoothstep(0, 16, t) * (1 - smoothstep(23, 43, t))
+		var counter := smoothstep(28, 36, t) * (1 - smoothstep(36, 53, t))
+		var upper := 20 + 91 * rise if side > 0 else -63 - 23 * counter + 34 * smoothstep(38, 55, t)
+		var lower := 39 + 86 * rise if side > 0 else upper - 18 + 13 * sin(t * .25)
+		_arms(leg, upper, lower, _frontal, .24)
+	elif fighter.action == &"meditate":
+		var tick := fighter._motion.tick
+		var lift := smoothstep(16, 24, tick) if side < 0 else smoothstep(31, 67, tick)
+		var gather := smoothstep(80, 111, tick) * (1 - smoothstep(127, 158, tick))
+		var bend := lerpf(70, 84 + 5 * sin(tick * .12), lift)
+		var fore := lerpf(66, 163 + 5 * cos(tick * .14), lift)
+		_arms(leg, side * (bend - 76 * gather), side * (fore + 48 * gather), _frontal, .35)
+	elif fighter.action == &"slam":
+		var raise := smoothstep(31, 49, t)
+		var drop := smoothstep(54, 60, t)
+		var rebound := smoothstep(62, 71, t)
+		var upper := lerpf(41, 151, raise) - 170 * drop + 53 * rebound
+		var lower := lerpf(-47, 161, raise) - 178 * drop - 56 * rebound
+		_arms(leg, side * upper, side * lower, _frontal, .28 * (1 - raise + rebound))
+
 
 
 # The planar body stops can still be in profile during the turn. Rebuild
@@ -138,20 +194,39 @@ func _plant_frontal(leg: Leg, side: int, ground: float, reach: float) -> void:
 # extension (a shortest-arc quaternion blend can go through the knee stop).
 func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	var angles: Array[float] = []
-	var planted := front and fighter._motion.clip == ActiveRagdollFighter.Motion.TAUNT
+	var planted := front and fighter.action in [&"taunt", &"victory", &"lightning_ball"]
+	if planted:
+		var settle := fighter.action == &"victory"
+		var height := .842 + .016 * sin(fighter.frame * .25)
+		if settle:
+			height = .852 - .11 * (1 - smoothstep(0, 12, minf(absf(fighter.frame - 18), absf(fighter.frame - 59))))
+		if fighter.grounded:
+			_pelvis.global_position.y = lerpf(_pelvis.global_position.y, fighter._ground_y + height, _frontal)
+		var tilt := clampf(fighter._motion.targets()[1], -15, 15)
+		_torso.global_basis = _torso.global_basis.slerp(Basis(Vector3.BACK, deg_to_rad(tilt)), _frontal)
+		_head.global_basis = _head.global_basis.slerp(Basis(Vector3.BACK, deg_to_rad(tilt * .47)), _frontal)
 	if front and not planted:
 		angles = fighter._motion.targets()
 	for leg in _legs:
 		var side := 1 if leg.hip_socket.x > 0 else -1
 		if planted:
-			_plant_frontal(leg, side, fighter._ground_y, 0.16 if fighter.action == &"taunt" else 0.25)
+			_plant_frontal(leg, side, fighter._ground_y, .086)
+		elif front and fighter.action == &"meditate":
+			# T 8264. The two-link stack is only about 0.4 m high.
+			var tuck := smoothstep(12, 23, fighter._motion.tick)
+			leg.hip_angle = deg_to_rad(side * lerpf(48, 77, tuck))
+			leg.flexion = deg_to_rad(-side * lerpf(20, 134, tuck))
+			leg.pole = Basis.IDENTITY
 		elif front:
+			leg.pole = Basis.IDENTITY
 			var hip := 9 if side == fighter.facing else 5
 			leg.hip_angle = deg_to_rad(angles[hip] * fighter.facing)
 			leg.flexion = deg_to_rad((angles[hip + 1] - angles[hip]) * fighter.facing)
+		if front:
+			_gesture(leg, side, fighter)
 		leg.thigh.position = leg.thigh.position.lerp(leg.hip_socket, _frontal)
 		leg.shin.position = leg.shin.position.lerp(leg.knee_socket, _frontal)
-		leg.thigh.global_basis = leg.thigh.global_basis.slerp(Basis(Vector3.BACK, leg.hip_angle), _frontal)
+		leg.thigh.global_basis = leg.thigh.global_basis.slerp(leg.pole * Basis(Vector3.BACK, leg.hip_angle), _frontal)
 		leg.shin.rotation.z = lerpf(leg.shin.rotation.z, leg.flexion, _frontal)
 		leg.foot.basis = Basis.IDENTITY.slerp(leg.shin.global_basis.inverse(), _frontal)
 
@@ -160,6 +235,8 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	# Physics sync restores the planar +Z bind facing before each pass.
 	var front := fighter.action in [&"taunt", &"victory", &"meditate", &"slam"] \
 		and fighter._motion != null and fighter._motion.is_frontal_pose()
+	if fighter.action == &"lightning_ball" and fighter.grounded:
+		front = fighter._action_tick <= 18
 	var turning := _frontal > 0.0
 	_frontal = move_toward(_frontal, 1.0 if front else 0.0, dt * 10.0)
 	var profile := fighter.facing * (1.0 - _frontal)
