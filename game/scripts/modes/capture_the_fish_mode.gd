@@ -45,6 +45,14 @@ func build() -> void:
 	focus.append(prop)
 
 
+func play(dt: float) -> void:
+	super(dt)
+	# At Whale the current suspends a lost fish above the ordinary
+	# out-of-bounds plane, below both the dock and lethal waterline.
+	if carrier < 0 and stage.name == &"WhaleRestaurant" and prop.global_position.y < stage._water_y():
+		reset_prop()
+
+
 func drop(i: int) -> void:
 	# A deliberate drop over the rim retains credit, unlike a disarm.
 	_release(fighters[i].pelvis.linear_velocity, i)
