@@ -42,7 +42,7 @@ capture_windmill 4 96 --camera-pos -2.37,4.16,6.0 --camera-target -2.37,4.16,0
 
 | Plate | Inspect |
 | --- | --- |
-| M1 | Hub at (296, 65), lower left bar near (122, 150), left and right poles at x43 and x610. Check the shadow under the mill deck, the slender bright line below the right deck and the transition from path to soft wheat. |
+| M1 | Hub at (296, 65), lower left bar near (122, 150), left and right poles at x43 and x610. Check the shadow under the mill deck, the continuous timber face below the right deck and the transition from path to soft wheat. |
 | M2 | Hub near (290, 140), exposed gable, white plume, both guy ropes and the two smaller mills. |
 | M3 | Hub near (165, 12). Check the timber courses, right deck ends, roof tiles, pink flowers and the low statue left of the door. |
 | M4 | Close view of the pierced hub, lashings, bowed rails and panel seams. The basket is mode specific. |
@@ -53,4 +53,4 @@ The camera is level with a 35° vertical field of view. One metre projects to 39
 
 The pole limits, depth, floor between visible contacts, shed collision profile and one-way rules are estimates. The P2 close-up shows support at the right lip. The rest of that roof is inferred. Use collision layers 1 and 2 and call `set_drop_through` for the supporting deck until clear. Sails and the bent connection have no confirmed collision or damage response. The rotor runs counterclockwise at the observed 50°/s. It shares a pivot across the frame and cloth meshes. No fighters, HUD, loose vessels, transient effects or mode objectives are baked into the stage.
 
-The shader combines painted occlusion with directional lighting. Compare the sky, amber cloth and dark doorway to the survey swatches in both renderers. Check that the depth pass softens the distant mills and near grass without obscuring the shelf edges. Offline geometry previews are preliminary. Godot captures, independent cross-model critique, author validation and scoring remain pending. Record those results in `research/review/windmill.md` during Phase C.
+The shader combines painted occlusion with directional lighting. Compare the sky, amber cloth and dark doorway to the survey swatches in both renderers. Check that the depth pass softens the distant mills and near grass without obscuring the shelf edges. Offline geometry previews are preliminary. See the [Phase C review](../../../../research/review/stage_windmill.md) for the v1 critique, author validation and v2 verification status.
