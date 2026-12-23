@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/physics/active_ragdoll_fighter.gd" id="1"]
+
+[node name="RagdollFighter" type="Node3D"]
+script = ExtResource("1")
