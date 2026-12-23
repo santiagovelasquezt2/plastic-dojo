@@ -37,10 +37,10 @@ def textures():
         im.convert('RGB').save(TEX / (name + '.png'))
 
     y, x = np.mgrid[:size, :size]/size
-    grain = 128+17*noise(6, 20)+17*noise(7, 113)+10*noise(90, 256)
+    grain = 128+27*noise(6, 20)+25*noise(7, 113)+10*noise(90, 256)
     grain += 10*np.sin(tau*(y*29+noise(4, 7)*.37))
     save('wood', grain)
-    save('stone', 128+11*noise(8, 9)+10*noise(19, 24)+11*noise(52, 49)+8*noise(214, 246))
+    save('stone', 128+21*noise(8, 9)+18*noise(19, 24)+11*noise(52, 49)+8*noise(214, 246))
 
     # Sky and cloud bank. The distant plane is wider than the fall camera.
     size = 512
@@ -54,23 +54,24 @@ def textures():
 
     cloud = noise(13, 16)*5+noise(39, 45)*2.7+noise(123, 111)
     sky = ramp(y+cloud*.7-.045*(x-80), [
-        (218, (6, 7, 9)), (248, (20, 32, 41)), (310, (49, 70, 79)), (369, (82, 97, 98))])
+        (218, (11, 12, 15)), (248, (24, 35, 40)), (310, (42, 58, 66)), (369, (73, 87, 89))])
     stars = (noise(512, 512) > 2.62)[..., None]*8
     # N1 has a low diagonal cloud bank and a much fainter return on the right.
-    bank = np.minimum(286+.38*x, 357-.23*(x-530))
+    bank = np.minimum(279+.42*x, 371-.26*(x-530))
     drift = y-bank+cloud*.68
     mist = ramp(drift, [(-21,(0,0,0)), (0,(22,23,21)), (16,(36,29,18)), (88,(10,9,3))])
-    sky += mist*np.clip(1+cloud[..., None]*.027,.7,1.2)
+    sky += mist*np.clip(1+cloud[..., None]*.027-.5*(x[...,None]>400),.4,1.12)
 
     # Diffuse penumbra. Retain a sliver of bright limb on the right (N4).
-    radius = np.hypot(x-397, y-118)
+    radius = np.hypot(x-399, y-115)
     grain = noise(20, 17)*6+noise(49, 38)*2
-    haze = ramp(radius+grain*.32, [(63,(235,228,186)), (84,(177,177,158)),
-                (101,(113,117,111)), (122,(26,27,27)), (149,(0,0,0))])
-    inner = np.hypot(x-409, y-118)+grain*.58
-    width = np.interp(x, [320,355,460], [31,24,10])
-    alpha = np.clip(.5+(81-inner)/width, 0, 1)[..., None]
-    gold = ramp(x+grain, [(314,(250,206,102)), (340,(255,250,160)),
+    haze = ramp(radius+grain*.32, [(60,(235,225,181)), (84,(185,178,141)),
+                (99,(145,145,126)), (110,(124,124,114)), (121,(56,56,55)),
+                (135,(19,19,21)), (151,(0,0,0))])
+    inner = np.hypot(x-409, y-114)+grain*.58
+    width = np.interp(x, [320,355,460], [42,29,14])
+    alpha = np.clip(.5+(90-inner)/width, 0, 1)[..., None]
+    gold = ramp(x+grain, [(314,(255,217,115)), (340,(255,253,168)),
                           (392,(255,255,221)), (468,(255,255,255))])
     save('sky', sky+stars*(radius > 126)[..., None]+haze*(1-alpha)+gold*alpha)
 
@@ -165,20 +166,59 @@ def screen_y(y, d):
     return 180+(y-180)*FOCAL/(FOCAL+d)
 
 
+def crag(profile, n, right=False):
+    """Continuous cut face. Each course gives y, bounds, front depth and
+    illumination. Keep the mineral seams roughly vertical across setbacks."""
+    faults = [r(-1,1) for _ in range(n+1)]
+    prev = None
+    for level,(y,lo,hi,d,base) in enumerate(profile):
+        row, colors = [], []
+        for j in range(n+1):
+            t = j/n
+            f = faults[j]
+            edge = abs(t*2-1)**6
+            x = lo+(hi-lo)*t + (f*3+r(-2,2) if 0<j<n else 0)
+            z = d+edge*18+f*4+r(-2,2)
+            # Broad shoulder blending the right buttress into the lower shelf.
+            if right and level >= 3:
+                z -= 25*min(1,max(0,(x-439)/22))
+            h = (f*3+r(-3,3))*min(1,level*.25)
+            if level < 3:
+                h *= .4
+            row.append(V((x,y+h,z)))
+            rim = t if right else 1-t
+            value = base*(.76+.36*f+r(-.16,.16))
+            value += (32 if level<8 else 12)*rim**9
+            if right and 269<=y<=309:
+                value += 34*max(0,1-abs(x-374)/103)
+            colors.append(tint((1,.995,.97),max(11,value)))
+        if prev:
+            for i in range(n):
+                slope = (row[i+1].z-row[i].z)/(row[i+1].x-row[i].x)
+                light = min(1.65,max(.62,1+slope*(.49 if right else -.49)))
+                if level <= 2:
+                    light = 1
+                face([prev[i],prev[i+1],row[i+1],row[i]],
+                     [tint(c,light) for c in (last[i],last[i+1],colors[i+1],colors[i])],
+                     'stone',[(0,0),(.26,0),(.26,.45),(0,.45)])
+            for j in (0,n):
+                back = V((0,0,108))
+                face([prev[j],row[j],row[j]+back,prev[j]+back],(22,22,23),'stone')
+        prev, last = row, colors
+
+
 def cliffs():
-    # Interlock the full-height standing faces instead of laying discs on top.
-    for params in [
-        (195,247,62,75,40,298,23,12),(160,250,15,45,33,187,29,-3),
-        (136,249,1,22,27,122,42,-6),(169,249,3,27,26,153,32,7),
-        (199,249,6,15,26,177,27,-4),(226,253,45,28,21,164,16,5),
-        (258,312,85,43,28,216,18,-16),(246,321,7,47,19,178,15,-6),
-        (226,318,3,24,27,120,31,3),(264,318,3,24,27,146,35,8),
-        (444,271,57,99,50,224,24,13),(392,269,31,53,24,133,34,9),
-        (362,268,19,21,15,104,37,4),(480,282,21,70,40,219,21,5),
-        (494,224,14,43,40,192,36,7),(516,227,13,20,37,115,39,3),
-        (410,313,4,51,21,163,17,1),(374,310,0,20,25,137,40,7),
-        (399,310,1,17,26,103,28,-4),(436,309,2,31,29,167,31,2)]:
-        rock(*params)
+    crag([(244,121,249,65,41),(248,116,250,2,64),(251,114,248,-16,40),
+          (257,118,245,-18,19),(276,115,248,-22,32),(299,112,254,-19,24),
+          (323,108,273,-23,18),(342,113,288,-21,20),(374,126,297,-13,13),
+          (480,132,294,-8,12)],16)
+    crag([(307,212,298,42,37),(317,205,295,-1,64),(321,204,298,-20,28),
+          (332,205,309,-22,14),(360,201,304,-24,16),(477,208,280,-4,12)],10)
+    crag([(219,356,515,76,32),(223,349,520,4,66),(227,350,526,-6,37),
+          (231,350,531,24,22),(248,354,538,26,20),(267,353,540,25,18),
+          (272,342,536,8,39),(282,341,534,-2,28),(300,347,536,-4,21),
+          (309,354,538,-6,29),(313,362,543,-23,31),(320,359,549,-24,16),
+          (349,356,555,-24,18),(379,365,550,-16,14),(480,370,550,-2,11)],23,True)
 
 
 def post(x, y, d, height=27):
@@ -194,14 +234,14 @@ def lamp(x, y, d, size=1, hanging=False, lean=0):
         path = [(-13, .2, 0), (-17, 4, 1), (-19, 5, .78)]
     path.extend([(-20, 4, 1.3), (-26, 4, .4), (-27, 7.8, .72), (-29, 4.4, 1.35),
                  (-30, 3, .75), (-32, 4, .8), (-34, 2.9, 1.68), (-35, .1, 2.2)])
-    size *= .83
+    size *= .77
     turned(x, y, d, [(h*size,w*size*.82,k) for h,w,k in path], (31,30,32), lean=lean)
     for i in [-1,0,1]:
         a = i*.94
         u, z = x-23*size*lean+sin(a)*4.3*size, d-cos(a)*4.3*size
         face([(u+(cos(a)*s+t*lean)*size, y+(t-23)*size, z+sin(a)*s*size)
               for s,t in [(-1.1,-1.55),(1.1,-1.55),(1.1,1.55),(-1.1,1.55)]],
-             tint((215,202,188), 1-.5*abs(i)), 'plain')
+             tint((193,190,199), 1-.5*abs(i)), 'plain')
 
 
 def line(a, b, sag):
@@ -219,26 +259,31 @@ def crossing():
     for d in [-11,11]:
         a,b = V(pt(279,d)),V(pt(363,d))
         beam(a+V((0,1,0)),b+V((0,1,0)),4.2,(25,22,24),4.8)
-        beam(a,b,2.9,(34,30,33),2.8)
-        beam(a-V((0,1.5,0)),b-V((0,1.5,0)),1.15,(106,101,99))
+        beam(a,b,2.9,(42,21,24),2.8)
+        beam(a-V((0,1.5,0)),b-V((0,1.5,0)),1.45,(201,203,213))
+        beam(a-V((0,6,0)),b-V((0,6,0)),1.4,(41,27,29))
+        for i in range(11):
+            p = a.lerp(b,i/10)
+            beam(p,p-V((0,6,0)),1.7,(26,21,22))
+            beam(p+V((1,0,0)),p+V((1,-5,0)),.64,(137,141,143))
     for i in range(11):
         x = 283+i*7.5
         beam(pt(x,-11),pt(x,11),3.2,(74,70,68),2.6)
     # Bend around the front of the terrace, clear of the granite in depth.
     def fence(t,h):
-        return (402+65*t,311+4*sin(t*pi)+2*t-h,-34-9*sin(t*pi))
-    for i in range(13):
-        t = i/12
-        if i%6 == 0:
+        return (400+74*t,310+5*sin(t*pi)+2*t-h,-52-9*sin(t*pi))
+    for i in range(11):
+        t = i/10
+        if i%5 == 0:
             post(*fence(t,0),21)
         else:
-            beam(fence(t,0),fence(t,16),3.1,(21,17,16))
+            beam(fence(t,0),fence(t,17),3.9,(21,17,16))
         if i:
             for h,w,c in [(2,3,(21,17,16)),(16,3.5,(28,25,23)),(18,1,(54,51,49))]:
-                beam(fence(t,h),fence(t-1/12,h),w,c)
-    lamp(141,249,17,1.23)
-    lamp(509,224,21,1.28)
-    lamp(358,310,-3,1.24,lean=.09)
+                beam(fence(t,h),fence(t-1/10,h),w,c)
+    lamp(141,249,17,1.04)
+    lamp(509,224,21,.97)
+    lamp(358,310,-3,.66,lean=.09)
     line((299,101,39),(356,113,40),1.6)
     line((248,209,131),(368,188,127),10)
 
@@ -247,23 +292,23 @@ def steps():
     # The flight turns away behind the leaning tower. Draw the stone curbs
     # along both edges of the same curve as the risers.
     def edge(t, s, lift=0):
-        x = 272+23*(.5-.5*cos(pi*t))+11*t**4-42*t**13
+        x = 274+20*(.5-.5*cos(pi*t))+11*t**4-42*t**13
         d = 18+114*t+s*14*t**6
-        return V((x+s*(18-6*t**5), 309-138*t+lift+s*(5*t**6+.65*sin(41*t)), d))
+        return V((x+s*(15-2*t**5), 307-136*t+lift+s*(5*t**6+.65*sin(41*t)), d))
 
     for i in range(26):
         a, b = i/26, (i+1)/26
-        k = (.31+.69*a**2)*r(.46,1.27)
+        k = (.34+.68*a**2)*r(.55,1.37)
         p, q = edge(a,-1), edge(a,1)
         u, v = edge(b,-1,3.2+.41*sin(i)), edge(b,1,3.1+.5*cos(i))
-        face([p,q,v,u],tint((107,102,99),k),'stone')
+        face([p,q,v,u],tint((135,137,132),k),'stone')
         face([u,v,edge(b,1),edge(b,-1)],tint((19,16,18),k+.33),'stone')
         if i%2 == 0:
             rock(p.x-9,p.y-3,p.z-1,8,6,30,r(22,44),-4)
         for s in [-1,1]:
             inner = [edge(a,s,-4),edge(b,s,-4)]
-            outer = [p+V((s*7,0,0)) for p in inner]
-            face(inner+outer[::-1],tint((83,80,76),k),'stone')
+            outer = [p+V((s*6,0,0)) for p in inner]
+            face(inner+outer[::-1],tint((94,97,94),k),'stone')
             for row, c in [(inner,(39,34,33)),(outer,(43,40,40))]:
                 face(row+[p+V((0,34,0)) for p in reversed(row)],tint(c,k),'stone')
     face([edge(0,-1),edge(0,1),edge(0,1,15),edge(0,-1,15)],(12,10,10),'stone')
@@ -280,7 +325,7 @@ def deck(left, right, ya, yb, n):
         a, b = i/n, (i+.96)/n
         front, back = -10+r(-.8,.8), 35
         top = [point(a,front), point(a,back), point(b,back), point(b,front)]
-        c = tint((85,78,74),r(.86,1.23))
+        c = tint((85,78,74),r(.86,1.04))
         bottom = [p+V((0,3,0)) for p in top]
         face(top,c)
         strip(top,bottom,c,factors=(.55,.24,.31,.53))
@@ -292,12 +337,12 @@ def deck(left, right, ya, yb, n):
 
 def tower(left):
     # Inclination is visible in both post and sill directions in N2.
-    base = 176 if left else 217
-    middle = 77 if left else 130
-    crown = -45 if left else 45
-    tilt = .132 if left else -.018
+    base = 176 if left else 215
+    middle = 73 if left else 128
+    crown = -45 if left else 46
+    tilt = .132 if left else -.034
     d = 88 if left else 82
-    radius = 59 if left else 49
+    radius = 57 if left else 46
     phase = .11 if left else -.26
 
     def locate(y, dx, dz):
@@ -319,7 +364,7 @@ def tower(left):
     first_wood = len(batches["wood"][1])
     first_stone = len(batches["stone"][1])
     # Masonry courses recessed behind the timber frame.
-    for j in range(7):
+    for j in range(7 if left else 0):
         y = base+9+j*11
         a = corners(y, radius+1)
         b = corners(y+11,radius+1)
@@ -343,7 +388,8 @@ def tower(left):
 
     # Eight bays. A recessed paper panel, sill and two stepped surrounds.
     for floor, ceiling in [(base,middle+10),(middle-1,crown)]:
-        lower, upper = corners(floor,radius),corners(ceiling,radius)
+        bay = radius*.83 if left and floor!=base else radius
+        lower, upper = corners(floor,bay),corners(ceiling,bay)
         for i in range(8):
             j = (i+1)%8
             normal = V(((lower[i].x+lower[j].x)*.5-locate(floor,0,0).x,0,
@@ -354,13 +400,19 @@ def tower(left):
                         for x,t in [(l,.5+h),(u,.5+h),(u,.5-h),(l,.5-h)]]
             value = (1.08 if left else .8)*(.97 if floor==base else .84)
             prev = frame(.5,.5,0)
+            if left and (i!=0 or floor!=base):
+                face(prev,[tint((27,26,24),k) for k in (.49,.42,1.13,.81)],'stone')
+                beam(lower[i],upper[i],10,(24,24,23))
+                for t in [.07,.12,.86,.91]:
+                    beam(lower[i].lerp(upper[i],t),lower[j].lerp(upper[j],t),4,(28,27,25))
+                continue
             for w,h,z,col in [(.37,.36,0,(19,17,16)),(.34,.34,2,(29,25,23)),
                               (.31,.32,2,(22,20,19)),(.285,.29,0,(15,12,12)),
                               (.235,.26,0,(26,23,22)),(.21,.24,-3,(36,32,30))]:
                 row = frame(w,h,z)
                 strip(prev,row,tint(col,value),factors=(.54,.93,1.57,1.17))
                 prev = row
-            c = (15,16,18) if left else (26,24,22)
+            c = (29,29,28) if left else (51,50,49)
             face(prev,[tint(c,v) for v in [.35,.47,1.19,.93]])
             beam(prev[0].lerp(prev[1],.47),prev[3].lerp(prev[2],.47),1.5,(17,16,16))
             beam(lower[i],upper[i],9,(29,27,26) if left else (20,16,14))
@@ -370,7 +422,7 @@ def tower(left):
                 beam(lower[i].lerp(upper[i],t),lower[i].lerp(upper[i],t+3/(floor-ceiling)),10,(25,22,21))
 
     for y in [base,middle]:
-        rad = (67 if y==base else 71) if left else 77
+        rad = (67 if y==base else 67) if left else 75
         band(y-8,radius+5,9,(22,18,17))
         band(y,rad+2,10,(22,19,19),True)
         band(y,rad+2.5,2.4,(49,46,45))
@@ -384,7 +436,7 @@ def tower(left):
             return locate(y-rise, (rad-6)*sin(t), -(rad-6)*cos(t))
 
         # N1 and N2 show the upper-right rail behind the projecting lip.
-        spans = [(-1.86,-.93),(-.08,1.86)] if left or y==base else [(-1.86,1.86)]
+        spans = [(-1.86,-.93),(-.08,1.86)] if left or y==base else [(-1.86,-.82),(-.13,1.86)]
         for start,end in spans:
             n = round((end-start)*9)
             for i in range(n+1):
@@ -401,7 +453,7 @@ def tower(left):
             beam((x,216,60),(x,136,60),7.5,(30,24,17))
             for y,w in [(142,11),(146,9),(211,10)]:
                 beam((x,y,60),(x,y+4,60),w,(32,25,18))
-        for x,c in [(398,(81,78,73)),(430,(28,29,39)),(462,(137,69,64))]:
+        for x,c in [(398,(104,101,98)),(430,(57,55,55)),(462,(156,93,88))]:
             beam((x,136,14),(x,144,14),.9,(16,12,10))
             turned(x,142,14,[(0,1,0),(1,2,.32),(2,2.5,.9),(5,2.7,1.12),
                              (8,2.5,.82),(9,1.8,.61),(10,.4,.26)],c,mat='plain')
@@ -418,35 +470,47 @@ def tower(left):
         paint = batches['wood'][1]
         for i in range(first_wood,len(paint)):
             red,green,blue = paint[i]
-            paint[i] = (red*.76,green*.91,blue*.99)
+            paint[i] = (red*.99,green*1.04,blue*1.09)
 
-    # Folded roof planes with pronounced hip ridges and upturned tips.
-    band(crown-3,radius+5,13,(15,12,9),True)
-    band(crown+8,radius+9,4,(20,16,13))
+    # Glazed pan tiles and relief hips. The cap tilts independently
+    # of the gallery. The front rolls hang lower between the raised hips.
+    band(crown-3,radius+5,13,(15,14,13),True)
+    band(crown+8,radius+9,4,(20,19,18))
+    def tile(a, rad, h):
+        x = rad*sin(a)
+        fold = (.5+.5*cos(8*a))**3
+        y = crown+h-.10*x-13*fold*(rad/72)**3
+        return V(((414 if not left else 237)+x,y,d-rad*cos(a)))
     for i in range(8):
         angle = i*pi/4
-        def tile(t, rad, h):
-            a,b = angle,angle+pi/4
-            rise = abs(2*t-1)**3
-            return locate(crown+h-rise*12*(rad/76)**3,
-                          rad*((1-t)*sin(a)+t*sin(b)), -rad*((1-t)*cos(a)+t*cos(b)))
-        for j in range(7):
-            t,u = j/7,(j+1)/7
-            col = tint((18,18,21),r(.68,1.25))
-            for rad,h,rad2,h2 in [(15,-49,39,-35),(39,-35,59,-8),(59,-8,76,1)]:
-                a,b = tile(t,rad,h),tile(u,rad,h)
-                v,w = tile(t,rad2,h2),tile(u,rad2,h2)
-                face([a,b,w,v],col)
-                beam(a,v,5 if j==0 else 1.8,tint(col,1.96 if j==0 else 1.4))
-            a,b = tile(t,76,1),tile(u,76,1)
-            beam(a,b,3.6,(32,31,30))
-            face([a,b,tile(u,59,11),tile(t,59,11)],(9,8,9))
-        beam(tile(0,69,1),tile(0,79,-4),5,(41,38,33))
-        beam(tile(0,75,-4),tile(0,80,-8),2.4,(83,80,68))
-        beam(tile(0,70,8),tile(0,59,21),4,(26,22,20))
-        if i in [2,6]:
-            beam(tile(0,70,7),tile(0,70,17),1.2,(24,18,16))
-            lamp(*tile(0,70,28),.54,True)
+        for j in range(8):
+            a,b = angle+j*pi/32,angle+(j+1)*pi/32
+            col = tint((17,17,16),r(.58,1.4))
+            for rad,h,rad2,h2 in [(14,-47,43,-33),(43,-33,51,-19),
+                                   (51,-19,60,-7),(60,-7,72,1)]:
+                u,v = tile(a,rad,h),tile(b,rad,h)
+                w,q = tile(b,rad2,h2),tile(a,rad2,h2)
+                face([u,v,w,q],col,'stone')
+                beam(u,q,4.8 if j==0 else 2.7,tint(col,1.65))
+                glint = r(41,113) if rad in [43,60] else r(19,41)
+                offset = V((-.8,-1.3,-1))
+                beam(u+offset,u.lerp(q,.72)+offset,1.2,tint((1,1,.91),glint))
+            face([q,w,tile(b,67,10),tile(a,67,10)],(11,10,10))
+            beam(q,w,4,(31,30,28))
+            turned(q.x,q.y,q.z, [(-4,1,1),(-2,3.7,1.7),(2,4,.82),(5,.7,.42)],
+                   (31,30,28),6)
+        path = [(59,-9,6),(69,0,7),(74,0,6),(78,-2,4),(79,-9,1)]
+        for (u,y,w),(v,h,_) in zip(path,path[1:]):
+            beam(tile(angle,u,y),tile(angle,v,h),w,(34,33,29))
+        # Pierced scroll brackets beneath the two silhouette corners.
+        if i in (2,6):
+            for offset in (0,8):
+                last = tile(angle,70-offset,8)
+                for t in np.linspace(0,5.6,13):
+                    q = tile(angle,64-offset+(6-t*.79)*cos(t),11+offset*.3+(5-t*.6)*sin(t))
+                    beam(last,q,1.65,(29,28,25))
+                    last = q
+            beam(tile(angle,71,8),tile(angle,50,23),3.1,(23,21,19))
     band(crown-43,33,6,(28,26,23),True)
     band(crown-50,18,7,(30,29,26),True)
 
@@ -463,6 +527,11 @@ def export():
         coords = np.array(uvs,'f')
         coords[:,1] = 1-coords[:,1]
         uv.data.foreach_set('uv',coords[np.ravel(tris)].ravel())
+        if name == 'wood':
+            # Neutral ash stain. Retain a trace of red in the bridge slats.
+            rgb = np.asarray(colors)
+            gray = rgb.mean(axis=1)[:,None]
+            colors = .24*rgb+.76*gray
         attr = mesh.color_attributes.new(name='Light',type='FLOAT_COLOR',domain='POINT')
         attr.data.foreach_set('color',np.column_stack([np.asarray(colors,'f')/255,
                                                       np.ones(len(colors),'f')]).ravel())
