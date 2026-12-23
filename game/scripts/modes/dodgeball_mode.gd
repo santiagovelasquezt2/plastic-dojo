@@ -51,7 +51,7 @@ func in_flight(_dt: float) -> void:
 	# B 17640–17755. A wall return can hit the thrower without
 	# crediting the opponent. A guarded redirect changes possession.
 	if velocity.x * _outbound_x < 0:
-		var other := fighters[1 - thrower]
+		var other := fighters[(thrower + 1) % fighters.size()]
 		if attacker in other.sweep_fighters(previous, prop.global_position, 0.21):
 			targets.append(attacker)
 	for target in targets:
@@ -68,7 +68,7 @@ func in_flight(_dt: float) -> void:
 			return
 
 
-func knockout(attacker: int) -> void:
-	if _self_hit and _ball_victim == 1 - attacker:
+func knockout(attacker: int, victim: int) -> void:
+	if _self_hit and _ball_victim == victim:
 		return
-	scores[attacker] += BALL_POINTS if _ball_victim == 1 - attacker else 1
+	scores[attacker] += BALL_POINTS if _ball_victim == victim else 1
