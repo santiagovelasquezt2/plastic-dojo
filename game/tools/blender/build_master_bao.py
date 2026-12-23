@@ -234,13 +234,13 @@ def expression(y, angle, paint=False):
     hollow = hollow*hollow*(3-2*hollow)
     wrinkle = 1.6*np.sin(x/8) + 2.4*np.cos(x/21)
     if paint:
-        rgb = np.full((*x.shape,3), [170,115,78], np.float32)
+        rgb = np.full((*x.shape,3), [182,123,80], np.float32)
 
         def glaze(col, a):
             rgb[:] += (col-rgb)*(a*mask)[:,:,None]
 
         glaze([216,162,113], .51*g(22,98,143,160))
-        glaze([94,36,19], .69*g(123,225,75,340)*np.clip(-x/93,0,1))
+        glaze([104,46,24], .52*g(123,225,75,340)*np.clip(-x/93,0,1))
         glaze([244,190,123], .48*g(50,214,75,36))
         glaze([149,82,48], .46*g(95,365,90,115))
         # Broken umber creases sit on the shadow side of each raised fold.
@@ -248,36 +248,35 @@ def expression(y, angle, paint=False):
             glaze([91,45,27], .17*g(63,v+4+wrinkle,58,7))
             glaze([235,192,140], .25*g(46,v-6+wrinkle,65,9))
         glaze([255,196,141], .81*g(70,brow-4,76,11))
-        glaze([78,34,19], .47*g(0,255-.35*q,30,14))
-        glaze([68,29,15], .52*g(78,brow+26,83,19))
-        glaze([52,21,10], .43*g(79,brow+20+.002*(q-76)**2+wrinkle,83,12))
+        glaze([78,34,19], .36*g(0,255-.35*q,26,12))
+        glaze([68,29,15], .42*g(80,brow+26,52,17))
+        glaze([52,21,10], .3*g(80,brow+20+.002*(q-76)**2+wrinkle,55,10))
         glaze([231,166,108], .83*g(78,lid+1,47,23))
-        # A sliver of pale eye between the smiling lids.
-        gap = np.maximum(0,1-((q-77)/42)**2)*(5.64+.64*np.sign(x))
-        opening_mask = np.clip((gap-np.abs(y-lid))*.64,0,1)
-        glaze([58,26,14], np.minimum(1,1.2*g(79,lid-gap,44,7.5)))
-        glaze([252,199,130], opening_mask)
-        glaze([255,251,213], np.minimum(1,1.29*g(83,lid-.23*gap,28,3.71)))
-        glaze([111,68,31], opening_mask*g(74,lid-3,8,9))
-        glaze([246,197,145], .68*g(83,lid+11,35,5))
-        glaze([75,33,17], .43*g(85,lid+18+wrinkle,40,6))
-        glaze([87,40,21], .42*g(106,lid+27-.14*(q-95),28,4))
+        # Warm closed crescents: the shut lids arch up over one dark crease.
+        crease = lid - 4.2*np.maximum(0,1-((q-78)/41)**2)
+        glaze([214,152,98], .55*g(78,crease-9,40,6))
+        glaze([96,46,24], .5*g(79,crease-3.5,40,3.2))
+        glaze([54,24,12], np.minimum(1,1.25*g(79,crease,38,2.4)))
+        glaze([128,68,38], .32*g(80,crease+5,36,3.5))
+        glaze([240,190,138], .42*g(83,lid+11,35,5))
+        glaze([75,33,17], .2*g(85,lid+18+wrinkle,40,6))
+        glaze([87,40,21], .24*g(106,lid+27-.14*(q-95),28,4))
         glaze([235,177,119], .52*g(68,laugh,54,9))
         glaze([91,44,23], .62*g(72,laugh+19,49,13))
-        glaze([60,27,14], .36*g(84,laugh+17+wrinkle,48,7))
+        glaze([60,27,14], .18*g(84,laugh+17+wrinkle,48,7))
         glaze([78,38,13], .76*g(24,361,21,7))
         glaze([139,75,45], .59*g(59,399,64,53))
         glaze([173,102,66], .73*g(16,447-.003*q*q,66,10))
         glaze([146,95,84], np.clip((1.31-opening)*3.5,0,1))
         for i in range(3):
-            glaze([75,32,17], .65*g(137,289+12*i+(.32*i-.32)*(q-128),22,3.6))
+            glaze([75,32,17], .3*g(137,289+12*i+(.32*i-.32)*(q-128),22,3.6))
         glaze([87,38,20], .15*g(14,208+.56*q,8,21))
         glaze([104,48,23], .12*g(7,195+.16*q,29,7))
         glaze([238,183,118], .54*g(12,322,26,38))
         glaze([236,171,122], .48*g(14,349,27,11))
         glaze([104,54,33], .39*g(111,384,14,50))
         rng = np.random.default_rng(1885)
-        for resolution, contrast in ((48, 4.2), (126, 8.6), (236, 7.8)):
+        for resolution, contrast in ((48, 2.6), (126, 2.4), (236, 1.2)):
             noise = rng.normal(0,contrast,(resolution,resolution)).astype('float32')
             grain = Image.fromarray(noise).resize((512,512), Image.Resampling.BICUBIC)
             rgb += np.asarray(grain)[:,:,None] * (.58+.75*g(71,306,146,126))[:,:,None]
@@ -289,10 +288,11 @@ def expression(y, angle, paint=False):
     relief = sum(2.21*g(56,v-6+wrinkle,78,12)-1.35*g(57,v+4+wrinkle,66,8) for v in [upper,lower])
     relief += 1.9*g(0,185,25,9)-1.42*g(0,195+.18*q,47,7)-1.3*g(13,205,9,18)
     # One continuous mould from the brow ridge down through the smile.
-    relief += (24*g(70,brow+3,80,22)+16*g(25,231,24,38)-14*g(79,266,62,31)
+    relief += (31*g(70,brow+3,80,22)+16*g(25,231,24,38)-17*g(79,266,62,31)
         + 9*g(78,lid-13,43,14) - 1.2*g(82,lid-7,49,4)
+        - 2.6*g(79,lid-4.2*np.maximum(0,1-((q-78)/41)**2),40,3)
         + 6*g(78,lid+12,41,12) - 3*g(83,lid+18,50,4)
-        + 12*g(126,323,39,34) + 10*g(65,laugh,49,20)
+        + 16*g(126,323,39,34) + 12*g(65,laugh,49,20)
         - 6*g(74,laugh+20,42,13) + 12*g(103,389,12,46)
         + 39*g(0,296,28,63) + 17*g(0,337,22,33)
         + 30*g(0,346,39,22)+15*g(31,343,21,13)
@@ -301,7 +301,7 @@ def expression(y, angle, paint=False):
     for i in range(3):
         relief -= 2.85*g(146,303+i*8-.16*(q-146),17,2.8)
     # Low-amplitude tooling grain across the skin breaks up glossy highlights.
-    relief += .38*np.sin(.29*x+.07*y)*np.cos(.36*y-.18*x)
+    relief += .12*np.sin(.29*x+.07*y)*np.cos(.36*y-.18*x)
     z += relief*mask
     z += (144-z)*hollow*mask
     return np.stack((x,np.broadcast_to(y,x.shape),z),axis=-1)
@@ -412,8 +412,8 @@ def hair():
         # One soft mound per temple, with feathered, irregular lower tips.
         def scallop(x,y,z,a):
             bottom = max(0, (y-104)*.2)
-            ripple = .06*sin(7*a + y*.44) + .045*cos(5*a - y*.21)
-            return x*(1+ripple), y+bottom*(sin(6*a)+.65*cos(9*a)), z*(1+ripple)
+            ripple = .085*sin(7*a + y*.44) + .06*cos(5*a - y*.21) + .035*sin(13*a + y*.7)
+            return x*(1+ripple), y+bottom*(sin(6*a)+.65*cos(9*a)+.4*sin(14*a)), z*(1+ripple)
         loft(head,'TempleTuft',ivory,[(83+y*H,rx*H,rz*H,x*H*s,6+z*H)
              for x,y,z,rx,rz in [(183,120,45,7,8),(196,138,49,39,55),
                 (212,164,55,47,62),(217,191,57,49,66),
@@ -442,7 +442,7 @@ def jacket():
         5,64,folds)
 
     def opening(x,y,z,a):
-        return x,y+17*max(0,cos(a))**3+1.5*sin(a*5),z+6*max(0,cos(a))**3
+        return x,y+15*max(0,cos(a))**1.7+1.5*sin(a*5),z+5*max(0,cos(a))**1.7
 
     loft(torso,'Collar',cream,[(164,24,16),(159,25,17),(158.7,26,18),
         (159,27,19),(166,33.5,22),(167,33.5,22),(168,31,20)],2,56,opening)
