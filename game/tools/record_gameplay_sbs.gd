@@ -142,14 +142,10 @@ func _stage_move() -> bool:
 			a = Vector2(2.5, .18)
 			b = Vector2(3.21, .21)
 			lens = Vector3(2.45, 1.06, 4.35)
-		"combo_drop_in":
-			a = Vector2(.35, .04)
-			b = Vector2(-.23, .01)
-			lens = Vector3(-.03, .87, 4.55)
-		"combo_launch":
-			a = Vector2(-1.15, .03)
-			b = Vector2(-.53, .02)
-			lens = Vector3(-.96, 1, 5.1)
+		"combo_drop_in", "combo_launch":
+			a = Vector2(1.03, .12)
+			b = Vector2(.45, .05)
+			lens = Vector3(.65, .98, 4.55)
 		"pot_arc", "pot_pair":
 			a = Vector2(-.75, .02)
 			b = Vector2(1.55, .15)
@@ -446,20 +442,25 @@ func _drive_target(f: int, edge: bool) -> void:
 
 
 func _drive_string(f: int, edge: bool) -> void:
-	var second := shot == "combo_launch"
+	# Both cuts play the same uninterrupted match. Cross beneath the first
+	# launch and turn for the kick opener as the opponent returns to earth.
 	var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
-	var side := 1 if second else -1
-	p1.set_move(side if absf(gap) > .92 and f >= 22 else 0.0, true)
+	var side := -1 if f < 106 else 1
+	var cross_under := (f >= 68 and f < 69) or (f >= 78 and f < 104)
+	var approach := gap * side > .92 and f >= 22 and (f < 72 or f >= 109)
+	p1.set_move(side if cross_under or approach else 0.0, true)
 	if edge:
-		if second and f in [22, 38, 58, 78]:
-			p1.press(&"kick" if f in [22, 78] else &"punch", Vector2.RIGHT)
-		elif not second and f in [22, 40, 61]:
+		if f in [22, 40, 61]:
 			p1.press(&"punch", Vector2.LEFT)
+		elif f in [123, 140, 158, 180]:
+			p1.press(&"kick" if f in [123, 180] else &"punch", Vector2.RIGHT)
+	if p2.knocked_down and gap > .65:
+		_once("cross_under")
 	var elevation := maxf(0, p2.pelvis.global_position.y / p2.H - .5)
 	var center := (p1.pelvis.global_position.x + p2.pelvis.global_position.x) / (2 * p1.H)
 	var distance := 4.55 + maxf(elevation * 1.3, absf(gap) / p1.H - 1)
 	arena.camera.position = Vector3(center - .09, .87 + elevation * .46, distance)
-	if second and p2.knocked_down and elevation > 2.0:
+	if p2.knocked_down and elevation > 2.0:
 		_once("canopy")
 
 
