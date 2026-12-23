@@ -8,7 +8,7 @@ var bot_difficulty: Array[int] = [1, 1]
 
 
 func _ready() -> void:
-	if Input.get_connected_joypads().size() < 2:
+	if get_node("/root/Pads").pad_count() < 2:
 		bot_seats.append(1)
 	menu.stage_index = menu.STAGES.find("Glade")
 	menu.confirmed.connect(_start_match)
