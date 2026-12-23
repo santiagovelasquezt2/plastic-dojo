@@ -529,7 +529,7 @@ func _physics_process(dt: float) -> void:
 			carrier._drop()
 			_launch(Vector3(carrier.facing * 3.5, 4.2, 0))
 			carrier._push(Vector3(-carrier.facing * 1.8, 0, 0))
-		elif not held_by.overhead_grab:
+		else:
 			_passive(dt, 0.08)
 		return
 	if health == 0:
@@ -1366,11 +1366,10 @@ func _contact() -> void:
 				other._flail_time = 0
 				other.knocked_down = false
 				if overhead_grab:
+					# GR-1: keep the captive dynamic and unfrozen; _carry binds two
+					# solver pins once the load clears the hat.
 					_lift_time = 0
 					_lift_start.clear()
-					for part in other._parts:
-						_lift_start.append(part.global_transform.translated(-pelvis.global_position))
-						part.freeze = true
 				_grab_clock = 12
 				combat_cue.emit(&"grab", other.bodies.Torso.global_position)
 			return
@@ -2131,38 +2130,10 @@ func _interrupt(keep_weapon := false) -> void:
 		held_by._drop()
 
 
-# Blend the whole bind skeleton into a single rigid load over seven
-# video frames. Local offsets preserve the length of every limb.
-func _press_overhead(dt: float) -> void:
-	_lift_time += dt * 60
-	var lift := smoothstep(0, 6 if direction_track else 14, _lift_time)
-	var release := smoothstep(12, 20, frame) if action == &"throw" else 0.0
-	var anchor := pelvis.global_position + Vector3(facing * (.04 + .78 * release), 1.06 + .12 * release, 0)
-	# Frozen links skip the next integration step. Carry them with the
-	# holder through takeoff, especially at lower physics rates.
-	if _jumping:
-		var travel := pelvis.linear_velocity
-		if _flight_time == 0:
-			travel.y = UP_G * (RISE - dt * .5)
-		anchor += travel * dt
-	var roll := -facing * PI * .5
-	if _direction.y > 0 and action == &"throw":
-		roll *= 1.0 - release
-	var rotation := Basis(Vector3.BACK, roll)
-	for i in carrying._parts.size():
-		var link := carrying._parts[i]
-		var rest := carrying._rest[i] - carrying._rest[0]
-		var start := _lift_start[i].translated(pelvis.global_position)
-		link.global_transform = start.interpolate_with(Transform3D(rotation, anchor + rotation * rest), lift)
-
-
-# G5387–5411. Track the midpoint between the two grips and the
-# head-to-belt axis separately. A common impulse moves the load without
-# folding its spine. Only the end corrections rotate it, leaving limbs free.
+# G5387–5411. Hold the captive as a live ragdoll using two solver pins
+# (hand-to-crown and hand-to-belt). When overhead_grab is enabled, use the
+# higher press offset without ever freezing or teleporting body parts.
 func _carry(dt: float) -> void:
-	if overhead_grab:
-		_press_overhead(dt)
-		return
 	# A completed struggle releases this tick. Do not add a support
 	# impulse to the independent escape launch when the carrier ticks first.
 	if carrying._escape_meter >= .99999:
@@ -2172,8 +2143,14 @@ func _carry(dt: float) -> void:
 	var center := (head.global_position + belt.global_position) * .5
 	var axis := head.global_position - belt.global_position
 	var lift := smoothstep(11, 17, _grab_clock)
-	var offset := Vector2(.79, .43).lerp(Vector2(0, 1.15), lift)
+	var offset := Vector2(.79, .43).lerp(Vector2(0, 1.19), lift)
 	var pitch := lerpf(0, 90, lift)
+	if overhead_grab:
+		_lift_time += dt * 60
+		var press_lift := smoothstep(0, 6 if direction_track else 14, _lift_time)
+		var release := smoothstep(12, 20, frame) if action == &"throw" else 0.0
+		offset = offset.lerp(Vector2(.04 + .78 * release, 1.06 + .12 * release), press_lift)
+		pitch = 90.0 * (1.0 - release) if (_direction.y > 0 and action == &"throw") else 90.0
 	var swing := _held_swing >= 0
 	if action == &"throw":
 		# Stay above the crown through the draw. Lower the load only
@@ -2224,14 +2201,24 @@ func _carry(dt: float) -> void:
 	var step := (accel + Vector3.UP * support).limit_length(235) * dt
 	carrying._push(step)
 	var desired := Vector3.UP.rotated(Vector3.BACK, deg_to_rad(pitch * facing)) * .64
-	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
-	var couple := correction.limit_length(270) * dt / (1.0 / head.mass + 1.0 / belt.mass)
+	# Keep higher axis damping only during unbound reload after a floor sweep
+	# so the head pendulum settles above the hat without altering _cast's throw arc.
+	var reloading := _carry_pins.is_empty() and not timed and _swing_hit and _grab_clock >= CARRY_BIND_CLOCK
+	var axis_c := 42.0 if reloading else 29.0
+	var correction := (desired - axis) * 530.0 - (head.linear_velocity - belt.linear_velocity) * axis_c
+	var couple := correction.limit_length(270.0) * dt / (1.0 / head.mass + 1.0 / belt.mass)
 	head.apply_central_impulse(couple)
 	belt.apply_central_impulse(-couple)
 	# The support legs bear the load once planted. Transmit the initial
 	# catch through the trunk, without repeatedly tipping the carrier.
 	if grounded:
-		bodies.Torso.apply_central_impulse(-step * carrying._mass * (.12 if _grab_clock < 23 else .04))
+		var catch_load := -step * carrying._mass * (.24 if _grab_clock < 23 else .04)
+		bodies.Torso.apply_central_impulse(catch_load)
+		# Lever-arm catch torque (r x F): lifting the captive forward of the torso
+		# naturally folds the carrier's spine forward (reference rACwTMDssIE #5395-5399).
+		if _grab_clock < 24:
+			var lever := (center - bodies.Torso.global_position).limit_length(0.9)
+			bodies.Torso.apply_torque_impulse(Vector3.BACK * lever.cross(catch_load).z * 0.14)
 	if swing:
 		if not _swing_hit:
 			_check_held_impact()
@@ -2281,7 +2268,7 @@ func _hands_on_load() -> bool:
 # belt, anchored where the hands actually closed. The limbs stay free.
 func _bind_carry_pins() -> void:
 	_release_carry_pins()
-	if overhead_grab or not is_instance_valid(carrying):
+	if not is_instance_valid(carrying):
 		return
 	var pair := _carry_hands()
 	_carry_pins.append(_make_pin(pair[0], carrying.bodies.Head))
@@ -3717,7 +3704,7 @@ func _balance(dt: float) -> void:
 			# Only compensate a gentle fraction on the lumbar Torso pivot (plus modest
 			# lifting support on shoulders during direct puppet posing so gravity does
 			# not drop the extended arm below its target crest).
-			var g_frac := 0.35 if i == 1 else (0.75 if (free_pose and action == &"" and i in [3, 7]) else 0.0)
+			var g_frac := 0.35 if i == 1 else 0.0
 			tau_grav[i] = t_g * g_frac * grav_scale_active
 	# Grounded Pelvis uses slightly firmer stance authority; airborne stays looser.
 	var pelvis_scale := 1.4 if grounded else 1.0
@@ -3793,8 +3780,9 @@ func _balance(dt: float) -> void:
 			wn *= 1.25
 			tau_max *= 1.40
 		if (turning_staff or _motion.clip == Motion.WHIP) and arm:
-			wn *= 1.30
-			tau_max *= 1.45
+			wn *= 1.42 if _motion.clip == Motion.WHIP else 1.30
+			tau_max *= 1.80 if _motion.clip == Motion.WHIP else 1.45
+			alpha_ff = maxf(alpha_ff, 0.25 if _motion.clip == Motion.WHIP else 0.0)
 		if _motion.clip == Motion.RUN and i == 1:
 			wn *= 1.12
 		if holding_prop and action != &"throw" and arm:
@@ -3819,10 +3807,10 @@ func _balance(dt: float) -> void:
 			zeta = 0.80
 			tau_max *= 1.30
 		if free_pose and action == &"" and arm:
-			wn = 26.0 if not forearm else 28.0
-			zeta = 0.42 if not forearm else 0.46
+			wn = 32.0 if not forearm else 30.0
+			zeta = 0.42 if not forearm else 0.38
 			tau_max = 36.0 if not forearm else 24.0
-			alpha_ff = 1.0
+			alpha_ff = 0.85
 		if _motion.clip == Motion.SUPINE and i == 1 and _motion.tick >= 24:
 			zeta = 0.50
 		if _motion.clip == Motion.JUMP and _jumping and _run and absf(_axis) > .05 and i == 2:
@@ -3874,7 +3862,7 @@ func _balance(dt: float) -> void:
 		# by the parent's ability to absorb the impulse within one step.
 		# UpperArm's capsule inertia (0.0035) ignores its attached 1.0 kg forearm, so give
 		# shoulders a modest 2.2x effective inertia share when active (zero FK wire spring).
-		var shoulder_scale := (3.0 if (free_pose and action == &"") else 2.2) if (i in [3, 7] and not knocked_down and _hit_state < 0) else 1.0
+		var shoulder_scale := 2.4 if (i in [3, 7] and not knocked_down and _hit_state < 0) else 1.0
 		var inert := body.inertia.z * pelvis_scale if p < 0 else body.inertia.z * shoulder_scale
 		var kp := inert * wn * wn
 		var kd := 2.0 * zeta * wn * inert
