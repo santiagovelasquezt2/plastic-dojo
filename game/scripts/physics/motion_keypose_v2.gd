@@ -29,7 +29,7 @@ const WHIP := &"weapon_nunchaku_fish"
 const PROP_THROW := &"weapon_pot_shuriken_throw"
 const CARRY := &"pot_crate_carry"
 const TAUNT := &"taunts_victory"
-const PELVIS_HEM_OFFSET := 0.08
+const PELVIS_HEM_OFFSET := 0.05
 # Inclusive takes: first, last, facing sign, lead side. Datum converts
 # recorded belt height (or displacement) to pelvis height above support.
 const CLIP_SPEC := {
@@ -90,6 +90,7 @@ class Pose:
 	var take: Array
 	var space: StringName
 	var mirror_legs := false
+	var track: Array
 
 	func bearing(joint: String) -> float:
 		var v := joints[joint]
@@ -119,13 +120,26 @@ class Pose:
 		return right if lead_is_left() != mirror_legs else left
 
 	func direction() -> float:
-		if clip == RUN and tick < 13:
+		if clip == RUN and tick < 19:
 			return 1.0
-		if clip == JUMP and tick >= 59:
-			return -1.0
 		return take[2]
 
 	func targets() -> Array[float]:
+		var frame := floori(tick)
+		var a: Array = track[frame]
+		var b: Array = track[mini(frame + 1, take[1])]
+		var out: Array[float] = []
+		for i in a.size():
+			var local := lerpf(a[i], b[i], tick - frame)
+			out.append(local if i == 0 else out[PARENT[i]] + local)
+		if mirror_legs:
+			for i in [5, 6]:
+				var tmp := out[i]
+				out[i] = out[i + 4]
+				out[i + 4] = tmp
+		return out
+
+	func _project(previous: Array) -> Array[float]:
 		var spine := bearing("spine")
 		var head := bearing("head")
 		if space != &"abs_all" and clip != RUN:
@@ -137,37 +151,65 @@ class Pose:
 		out.append_array(chain("L" if lead_is_left() else "R"))
 		for i in out.size():
 			out[i] *= direction()
-		if mirror_legs:
-			for i in [5, 6]:
-				var tmp := out[i]
-				out[i] = out[i + 4]
-				out[i + 4] = tmp
 		# Keep the nunchaku hand on the same side of the shoulder
 		# stop as its projected roll crosses the brim at tick 12.
 		if clip == WHIP and tick < 14 and out[7] < 0:
 			var elbow := out[8] - out[7]
 			out[7] = out[1] + MARGIN_LIMIT[7]
 			out[8] = out[7] + elbow
-		if clip == JUMP and tick <= 18:
-			var flex := absf(out[6] - out[5])
-			out[5] = absf(out[5])
-			out[6] = out[5] - flex
-		if clip == &"punch_light" and tick >= 17:
-			out[6] = out[5] - absf(out[6] - out[5])
+		if clip == PRONE:
+			# Face down, then step the legs under the rolling chest.
+			for i in 5:
+				out[i] *= -1
+			var side := lerpf(-1, 1, smoothstep(4, 11, tick))
+			for i in [5, 9]:
+				var bend := out[i + 1] - out[i]
+				out[i] *= side
+				out[i + 1] = out[i] - absf(bend)
+		if clip == JUMP:
+			var bend := out[6] - out[5]
+			out[5] = lerpf(absf(out[5]), out[5], smoothstep(15, 21, tick))
+			out[6] = out[5] + bend
+			# The legs change screen side on descent. The trunk stays forward.
+			var side := lerpf(1, -1, smoothstep(56, 62, tick))
+			for i in [5, 9]:
+				bend = out[i + 1] - out[i]
+				out[i] *= side
+				out[i + 1] = out[i] - absf(bend)
+		if clip == IDLE:
+			out[4] -= 25
+		if clip in [&"punch_heavy", &"kick_heavy"]:
+			var neck := wrapf(out[2] - out[1], -180, 180)
+			if neck < -12:
+				out[2] = out[1] - 12 + (neck + 12) * 0.32
+		if clip == &"punch_light" and tick < 4:
+			out[8] = out[7] - absf(out[8] - out[7])
 		if clip == &"kick_light":
 			if tick > 11 and tick <= 25:
 				out[10] = out[9] - lerpf(10, 95, smoothstep(11, 17, tick)) + 60 * smoothstep(17, 22, tick)
 			if tick > 10 and tick < 17:
 				out[7] = lerpf(-93, 94, smoothstep(10, 17, tick))
-		return _clamp_anatomical(out)
+		if previous:
+			out[0] = previous[0] + wrapf(out[0] - previous[0], -180, 180)
+		return _local_hinges(out, previous)
 
 	# Walk from leaves to root to measure original local angles before
 	# reconstructing the chain against each corrected parent.
-	static func _clamp_anatomical(out: Array[float]) -> Array[float]:
+	static func _local_hinges(out: Array[float], previous: Array) -> Array[float]:
 		for i in range(10, 0, -1):
 			var delta := wrapf(out[i] - out[PARENT[i]], -180, 180)
 			var limit: float = MARGIN_LIMIT[i]
-			out[i] = clampf(delta, -limit, 6 if i in [6, 10] else limit)
+			# A projected far knee can change sign under occlusion. Preserve
+			# its flexion magnitude rather than driving it into extension.
+			if i in [6, 10]:
+				delta = -absf(delta)
+			elif i in [4, 8] and previous and absf(delta) > limit:
+				delta = absf(delta) * signf(previous[i]) if previous[i] != 0 else delta
+			out[i] = clampf(delta, -limit, limit)
+		return out
+
+	static func _clamp_anatomical(out: Array[float]) -> Array[float]:
+		_local_hinges(out, [])
 		for i in range(1, 11):
 			out[i] += out[PARENT[i]]
 		return out
@@ -183,7 +225,43 @@ static func data(id: StringName) -> Dictionary:
 		var clip: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 		assert(clip.move_id == id and not clip.keyframes.is_empty(), "Invalid motion study " + path)
 		_clips[id] = clip
+		clip.hinges = _bake(id)
 	return _clips[id]
+
+
+# Project once at capture rate. Work in hinge space, where opposite sides
+# of a folded elbow are far apart. Keep cuts independent and spread abrupt
+# changes over adjacent frames without shifting the whole take in time.
+static func _bake(id: StringName) -> Array:
+	var track := []
+	for take in CLIP_SPEC[id].takes:
+		var previous := []
+		for frame in range(take[0], take[1] + 1):
+			previous = sample(id, frame)._project(previous)
+			track.append(previous)
+		# Parent-first so a child's remaining travel accounts for its
+		# parent's rotation. Each correction stays between the two keys.
+		for joint in PARENT.size():
+			var parent: int = PARENT[joint]
+			for pass_index in 32:
+				var changed := false
+				for frame in range(take[0] + 1, take[1] + 1):
+					var a: Array = track[frame - 1]
+					var b: Array = track[frame]
+					var inherited := 0.0
+					var p := parent
+					while p >= 0:
+						inherited += b[p] - a[p]
+						p = PARENT[p]
+					var delta: float = b[joint] - a[joint]
+					var allowed := clampf(delta, -52 - minf(0, inherited), 52 - maxf(0, inherited))
+					if absf(delta - allowed) > 0.01:
+						a[joint] += (delta - allowed) * 0.5
+						b[joint] -= (delta - allowed) * 0.5
+						changed = true
+				if not changed:
+					break
+	return track
 
 
 static func loop_tick(id: StringName, elapsed: float) -> float:
@@ -194,6 +272,7 @@ static func sample(id: StringName, tick: float) -> Pose:
 	var clip := data(id)
 	var keys: Array = clip.keyframes
 	var p := Pose.new()
+	p.track = clip.get("hinges", [])
 	p.clip = id
 	p.tick = clampf(tick, 0, clip.total_frames_60hz - 1)
 	p.space = CLIP_SPEC[id].space
