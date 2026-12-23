@@ -1,0 +1,241 @@
+extends SceneTree
+## Measure both ends of the load relative to the moving carrier, including
+## the late idle loop, the plant after a carry jump and release under load.
+const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
+const VFX := preload("res://scenes/vfx/combat_vfx.tscn")
+const MATCH := preload("res://scenes/matches/glade_match.tscn")
+
+var hz: int
+var step: int
+var checks := 0
+var failures := 0
+var lab: Node3D
+var a: Fighter
+var b: Fighter
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	if hz not in [60, 120] or root.world_3d.direct_space_state.get_class() != "JoltPhysicsDirectSpaceState3D":
+		printerr("[FAIL] Requires Jolt and --fixed-fps 60 or 120")
+		quit(1)
+		return
+	Engine.physics_ticks_per_second = hz
+	step = hz / 60
+	seed(618)
+	await physics_frame
+	for side in [-1, 1]:
+		await _hold(side)
+		await _cast(side)
+		for kind in ["clay_pot", "gold_pot", "crate"]:
+			await _bracket(side, kind)
+	lab.free()
+	_effects()
+	await _wardrobe()
+	print("[MO6_GRAB_THROW] %s %d Hz assertions=%d failures=%d" % [
+		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
+	quit(0 if failures == 0 else 1)
+
+
+func _check(ok: bool, label: String, detail = null) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		if failures <= 24:
+			printerr("[FAIL] ", label, " ", detail)
+
+
+func _wait(ticks: int) -> void:
+	for i in ticks * step:
+		await physics_frame
+
+
+func _box(at: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = size
+	body.position = at
+	body.add_child(shape)
+	lab.add_child(body)
+
+
+func _pair(side: int, gap := .86) -> void:
+	if lab:
+		lab.free()
+	lab = Node3D.new()
+	root.add_child(lab)
+	_box(Vector3.DOWN * .5, Vector3(90, 1, 5))
+	a = Fighter.new()
+	b = Fighter.new()
+	a.facing = side
+	b.facing = -side
+	b.position.x = gap * side
+	lab.add_child(a)
+	lab.add_child(b)
+	await _wait(30)
+
+
+func _clearance() -> float:
+	return minf(b.pelvis.global_position.y, b.bodies.Head.global_position.y) - a.bodies.Head.global_position.y
+
+
+func _hold(side: int) -> void:
+	await _pair(side)
+	var cues: Array[StringName] = []
+	a.combat_cue.connect(func(id, _where): cues.append(id))
+	a.press(&"grab", Vector2(side, 0))
+	await _wait(12)
+	_check(not a.carrying, "grip before extension")
+	var fold := 0.0
+	var apex := 0.0
+	for i in 190 * step:
+		if i == 65 * step:
+			a.set_move(side)
+		if i == 90 * step:
+			a.press(&"jump")
+		if i == 98 * step:
+			a.set_move(0)
+		await physics_frame
+		_check(a.carrying == b and b.held_by == a, "grip continuity", i)
+		if i < 22 * step:
+			fold = minf(fold, side * a.bodies.Torso.rotation_degrees.z)
+		if i < 28 * step:
+			continue
+		var axis := b.bodies.Head.global_position - b.pelvis.global_position
+		_check(_clearance() > .24, "crown clearance", [side, i, _clearance()])
+		_check(-side * axis.x > .36 and absf(axis.y) < .31, "head and belt level", [i, axis])
+		apex = maxf(apex, a.pelvis.global_position.y)
+	_check(fold < -48, "loaded forward stumble", fold)
+	_check(apex > 2.5 and a.grounded, "land with grip", apex)
+	_check(cues.count(&"grab") == 1, "single latch glint", cues)
+	a.press(&"kick")
+	var low := INF
+	for i in 45 * step:
+		await physics_frame
+		low = minf(low, b.bodies.Head.global_position.y)
+		_check(b.held_by == a, "retained sweep", i)
+	_check(low < .55 and cues.count(&"hit") == 1, "sweep contact", [low, cues])
+	_check(_clearance() > .24, "reload after sweep", _clearance())
+	for tap in 4:
+		b.press(&"punch")
+		await physics_frame
+		if tap < 3:
+			_check(b.held_by == a and is_equal_approx(b._escape_meter, (tap + 1) * .25), "struggle", tap)
+	_check(not a.carrying and not b.held_by, "release on fourth struggle")
+	_check(b._velocity().x * side > 3 and b._velocity().y > 3.5, "outward breakout", b._velocity())
+
+
+func _cast(side: int) -> void:
+	await _pair(side)
+	var cues: Array[StringName] = []
+	b.combat_cue.connect(func(id, _where): cues.append(id))
+	a.press(&"grab")
+	await _wait(60)
+	var wall := a.pelvis.global_position.x + side * 2.3
+	_box(Vector3(wall, 3, 0), Vector3(.2, 8, 3))
+	a.press(&"throw", Vector2(side, 0))
+	for i in 19 * step:
+		await physics_frame
+		_check(b.held_by == a and _clearance() > .24, "windup stays above brim", [i, _clearance()])
+	var apex := 0.0
+	var crossed := false
+	var landed := false
+	# The slower supine recovery takes 51 ticks after the slide.
+	for i in 160 * step:
+		await physics_frame
+		if not b._wall_slammed:
+			continue
+		var center := (b.pelvis.global_position + b.bodies.Head.global_position) * .5
+		apex = maxf(apex, center.y)
+		if center.y > 2.25 and (center.x - a.pelvis.global_position.x) * side < 0:
+			crossed = true
+		landed = landed or b._sliding
+		_check(b.bodies.Head.global_position.y > -.01 and b.bodies.Torso.global_position.y > -.01,
+			"crown and shoulders above floor", [side, i, center])
+	_check(cues.count(&"wall_slam") == 1 and cues.count(&"smoke") == 1, "single trunk impact", cues)
+	_check(b._wall_hit_pos.y > 2 and absf(b._wall_hit_pos.x - wall) < .15, "high trunk", b._wall_hit_pos)
+	_check(apex > 2.75 and crossed, "arc back over carrier", [side, apex])
+	_check(landed and not b._throw_flight and not b._throw_roll, "slide and stand", b._motion.clip)
+
+
+func _bracket(side: int, kind: String) -> void:
+	await _pair(side, 18)
+	var prop: WeaponProp = load("res://scenes/props/%s.tscn" % kind).instantiate()
+	lab.add_child(prop)
+	var shell := prop.get_node("Model") as Node3D
+	var hull := prop.get_node("Collision") as Node3D
+	_check(prop.pickup(a), "grip", kind)
+	await _wait(30)
+	for i in 58 * step:
+		if i == 24 * step:
+			a.set_move(side)
+		await physics_frame
+		if not is_instance_valid(prop):
+			_check(false, "shattered against carrier", kind)
+			return
+		var center := shell.global_position - a.pelvis.global_position
+		var rim := prop.global_position - a.pelvis.global_position
+		_check(prop.holder == a and prop.grip != null, "retained bracket", [kind, i])
+		_check(shell.global_position.is_equal_approx(hull.global_position), "shell and hull together", kind)
+		_check(center.y > .12 and center.y < .59 and center.z > .34, "sternum height", [kind, i, center])
+		_check(rim.y > .48 and rim.y < .88 and absf(rim.x) < .37, "rim below brim", [kind, i, rim])
+	a.press(&"throw", Vector2(side, .12))
+	await _wait(10)
+	_check(prop._thrown and not prop.holder and not a.held_prop, "release", kind)
+	_check(shell.position.is_zero_approx() and hull.position.is_zero_approx(), "free body pivot", kind)
+	_check(absf(prop.global_position.z) < .01 and prop.linear_velocity.x * side > 6, "combat plane", kind)
+
+
+func _effects() -> void:
+	var fx: CombatVFX = VFX.instantiate()
+	root.add_child(fx)
+	fx.set_physics_process(false)
+	var origin := Vector3(2, 2.5, 0)
+	fx.trigger(&"grab", origin)
+	fx.trigger(&"wall_slam", origin)
+	for i in 2 * step:
+		fx.advance(1.0 / hz)
+	fx.trigger(&"hit", origin)
+	fx.trigger(&"smoke", origin)
+	fx.trigger(&"smoke", origin + Vector3.RIGHT)
+	_check(fx._bursts.size() == 4, "one flash per impact")
+	for i in 44 * step:
+		var names := fx._bursts.map(func(effect): return effect.kind)
+		if i > 0 and i <= 41 * step:
+			_check(names.count(&"wall_dust") == 1, "dust through recovery", i)
+		if i <= 7 * step:
+			_check(names.has(&"grab") and names.count(&"smoke") == 1, "independent sparks and trail", i)
+		if i > 23 * step:
+			_check(not names.has(&"wall_slam"), "flash cleared before dust", i)
+		fx.advance(1.0 / hz)
+	_check(fx._bursts.is_empty(), "dust clears")
+	fx.free()
+
+
+func _wardrobe() -> void:
+	var arena := MATCH.instantiate()
+	arena.outfits[1] = preload("res://scenes/characters/master_bao.tscn")
+	root.add_child(arena)
+	for index in 2:
+		var fighter: Fighter = arena.fighters[index]
+		var kind := "crate" if index == 0 else "clay_pot"
+		var prop: WeaponProp = load("res://scenes/props/%s.tscn" % kind).instantiate()
+		arena.add_child(prop)
+		_check(prop.pickup(fighter), "outfit pickup", index)
+		await _wait(40)
+		var torso: Node3D = arena._stances[index]._torso
+		for i in 10 * step:
+			await physics_frame
+			var center: Vector3 = prop.get_node("Model").global_position
+			for side in ["L", "R"]:
+				var palm: Node3D = torso.get_node("UpperArm%s/LowerArm%s/Hand%s" % [side, side, side])
+				var offset := palm.global_position - center
+				_check(offset.x * (1 if side == "L" else -1) > .15 and absf(offset.y) < .18,
+					"opposing palms at shell", [index, side, offset])
+	arena.free()

@@ -1402,6 +1402,10 @@ func _interrupt() -> void:
 # head-to-belt axis separately. A common impulse moves the load without
 # folding its spine. Only the end corrections rotate it, leaving limbs free.
 func _carry(dt: float) -> void:
+	# A completed struggle releases this tick. Do not add a support
+	# impulse to the independent escape launch when the carrier ticks first.
+	if carrying._escape_meter >= .99999:
+		return
 	var head := carrying.bodies.Head
 	var belt := carrying.pelvis
 	var center := (head.global_position + belt.global_position) * .5
