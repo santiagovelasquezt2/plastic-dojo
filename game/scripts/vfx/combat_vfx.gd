@@ -19,7 +19,9 @@ const SOUND := {
 	&"slam": &"slam_boom", &"ko": &"gong_ko", &"firefly": &"firefly_dash",
 	&"charge": &"chi_charge", &"lightning_ball": &"whoosh",
 }
-enum { GLOW, BEAD, RIM, CLOUD, GUARD }
+# GUARD occupies both left-hand cells in the bottom half of the atlas.
+enum { GLOW, BEAD, RIM, CLOUD, GUARD, FLAME, SHELL = 7 }
+const ARC_ANGLES := [0.17, 1.22, 2.54, 4.01]
 
 class Effect:
 	var kind: StringName
@@ -80,20 +82,34 @@ func _make_atlas() -> Texture2D:
 			image.set_pixel(x, y + N, Color(Color.WHITE, 1.0 - smoothstep(0.0, 0.031, absf(r - 0.88))))
 			var cloud := soft * (0.72 + n * 0.28) * (1.0 - smoothstep(0.5, 1.0, r + n * 0.3))
 			image.set_pixel(x + N, y + N, Color(Color.WHITE, cloud))
-	# S 27995. The guard has a second, dimmer edge just outside the rim.
-	# Store it twice as tall as the circular masks to keep the horns smooth.
+			# Two independent layers for the torn edge and the expanding smoke.
+			var grain := noise.get_noise_2d(x * 2.9, y * 2.9)
+			var torn := r + n * 0.19 + grain * 0.09
+			var flame := (1.0 - smoothstep(0.48, 0.91, torn)) * (0.9 + n * 0.42 + grain * 0.31)
+			image.set_pixel(x + N, y + 2 * N, Color(Color.WHITE, clampf(flame, 0, 1)))
+			var ridge := r + n * 0.057 - 0.6
+			var ring := exp(-pow(ridge / (0.15 if ridge < 0 else 0.22), 2))
+			image.set_pixel(x + N, y + 3 * N, Color(Color.WHITE, ring * (0.81 + n * 0.31 + grain * 0.13)))
+	# S 27995. Sample nested projected ellipses, preserving the dark seam
+	# between the outer glint and the thicker refracted band at the limb.
 	for y in 2 * N:
 		var v := (y + 0.5 - N) / (0.96 * N)
-		var taper := sqrt(maxf(0, 1.0 - v * v))
 		for x in N:
 			var u := (x + 0.5) / N
-			var d := (u - 0.22 - 0.56 * (1.0 - taper)) / maxf(0.12, taper)
-			var edge := exp(-pow((d + 0.05) / 0.019, 2)) * 0.28
-			var rim := exp(-pow(d / 0.034, 2)) * 0.53
-			var veil := exp(-pow((d - 0.057) / 0.116, 2)) * 0.48
-			var glow := exp(-pow(d / 0.24, 2)) * 0.21
-			var value := (edge + rim + veil + glow) * smoothstep(0, 0.36, taper)
-			image.set_pixel(x, 2 * N + y, Color(Color.WHITE, minf(1, value)))
+			var n := noise.get_noise_2d(x, y)
+			var d := 1.0 - Vector2((u - 0.829 - v * 0.077) / 0.57, v).length()
+			var inner := d - 0.136 + v * v * 0.108 - 0.009 * cos(v * 5.2)
+			var edge := exp(-pow(d / 0.018, 2)) * 0.77
+			var band := smoothstep(-0.088, -0.044, inner) * (1.0 - smoothstep(0.032, 0.123, inner))
+			var glint := exp(-pow((inner + 0.05) / 0.019, 2))
+			var fold := exp(-pow((inner - 0.095) / 0.022, 2))
+			var wash := exp(-pow((inner - 0.044) / 0.36, 2)) * (0.33 + n * 0.13)
+			var light := Color("5574ea") * wash + Color("8ba8ff") * band * 0.79
+			light += Color("bdedff") * (edge + glint * 0.3 + fold * 0.17)
+			light.a = (1.0 - smoothstep(0.52, 0.86, u)) * (0.93 + 0.06 * v + n * 0.07)
+			light.a *= 1.0 - 0.29 * smoothstep(0.71, 1.0, absf(v))
+			light.a *= smoothstep(0, 0.1, u) * (1.0 - smoothstep(0.985, 1.025, absf(v)))
+			image.set_pixel(x, 2 * N + y, light.clamp())
 	return ImageTexture.create_from_image(image)
 
 
@@ -228,6 +244,8 @@ func advance(delta: float) -> void:
 # towards the camera so the point of contact clears a forearm or shoe.
 func _stamp(mask: int, offset: Vector2, size: Vector2, tint: Color, opacity: float,
 		angle := 0.0, depth := 0.14) -> void:
+	if opacity <= 0:
+		return
 	var mid := _center + Vector3(offset.x, offset.y, depth) * H
 	var axis := Vector2.from_angle(angle) * H * 0.5
 	var a := Vector3(axis.x, axis.y, 0) * size.x
@@ -273,18 +291,25 @@ func _draw_source(effect: Effect) -> void:
 			var width := 0.45 + 0.032 * sin(phase * 2) + shell * (0.58 - 0.36 * smoothstep(0, 7, f))
 			# T 8827. The diffuse core contracts inside a nearly stationary shell.
 			if shell > 0:
-				var diameter := 1.34 + 0.22 * smoothstep(0, 6, f)
+				var diameter := 1.34 + 0.26 * smoothstep(0, 6, f)
 				_stamp(RIM, Vector2.ZERO, Vector2.ONE * diameter, Color("829ae2"), shell * 0.36)
 				for i in 10:
 					var speck := Vector2.from_angle(i * 2.4 + effect.phase) * (0.22 + i * 0.031 + f * 0.009)
-					_stamp(BEAD, speck, Vector2.ONE * (0.017 + i * 0.003), Color("8afff5"), 0.62 * shell)
-			for i in 5:
-				var reach := lerpf(width * 0.53, 0.66 + 0.08 * sin(i * 3.1 + phase), shell)
-				var tip := Vector2.from_angle(effect.phase + f * 0.024 + 1.257 * i + 0.24 * sin(i * 4.6)) * reach
-				_arc(Vector2.ZERO, tip, i * 8.1 + floorf(f * 0.5), 0.47)
+					_stamp(BEAD, speck, Vector2.ONE * (0.02 + i * 0.0032), Color("8afff5"), 0.7 * shell)
+			# Unequal gaps between families of filaments. Some split near the limb.
+			for i in ARC_ANGLES.size():
+				var reach := lerpf(width * 0.53, 0.67 + 0.08 * sin(i * 3.1 + phase), shell)
+				var angle: float = effect.phase + f * 0.024 + ARC_ANGLES[i]
+				var tip := Vector2.from_angle(angle) * reach
+				_arc(Vector2.ZERO, tip, i * 8.1 + floorf(f * 0.5), 0.49)
 				if shell > 0 and i in [1, 3]:
-					_arc(Vector2.ZERO, tip.rotated(0.13), i + floorf(f * 0.5), 0.37 * shell)
+					_arc(tip * 0.32, tip.rotated(0.16), i + floorf(f * 0.5), 0.38 * shell)
 			if shell > 0:
+				for i in 7:
+					var dir := Vector2.from_angle(phase * 0.63 + i * 2.4)
+					var pos := dir * width * (0.246 + 0.053 * sin(phase + i * 4.7))
+					_stamp(FLAME, pos, Vector2.ONE * width * 0.425, ICE, shell * 0.56, phase + i)
+					_glow(pos, width * 0.72, Color("296dff"), shell * 0.55)
 				_glow(Vector2.ZERO, 1.32, Color("1c54ff"), 0.74 * shell)
 				_glow(Vector2(0.068, -0.05), 0.92, Color("2dc2ff"), 0.81 * shell)
 			_glow(Vector2.ZERO, width * 1.54, Color("416cff"), 0.93)
@@ -293,9 +318,18 @@ func _draw_source(effect: Effect) -> void:
 		&"lightning_ball", &"firefly":
 			var dash := effect.kind == &"firefly"
 			if dash:
-				_stamp(BEAD, Vector2.ZERO, Vector2.ONE * 0.94, Color("1e49e4"), 0.72)
-				_glow(Vector2.ZERO, 1.02, Color("398dfb"), 0.77)
-				_stamp(CLOUD, Vector2(0.06, 0.03), Vector2(0.58, 0.66), Color("8ad5ff"), 0.55, phase)
+				_stamp(FLAME, Vector2.ZERO, Vector2.ONE * 0.98, Color("1544fc"), 0.85, sin(phase) * 0.09)
+				_glow(Vector2.ZERO, 1.02, Color("2877ff"), 0.73)
+				_stamp(CLOUD, Vector2(0.06, 0.03), Vector2(0.6, 0.66), Color("72cdff"), 0.54, phase)
+				_stamp(FLAME, Vector2.ZERO, Vector2(0.31, 0.21), ICE, 0.47, phase * 0.25)
+				for i in 3:
+					var start := phase + i * 2.19 + 0.27 * sin(i * 2.6 + f * 0.19)
+					var prev := Vector2.from_angle(start) * 0.15
+					for j in range(1, 10):
+						var angle := start + j * 0.18
+						var pos := Vector2.from_angle(angle) * (0.095 + 0.022 * j + 0.024 * sin(j * 5 + phase + i))
+						_line(prev, pos, 0.037, ICE, (0.39 + 0.16 * sin(i + phase)) * sin(j * PI / 10))
+						prev = pos
 			else:
 				_glow(Vector2.ZERO, 0.68, Color("476dfa"), 0.88)
 				_glow(Vector2.ZERO, 0.38, ICE, 0.86)
@@ -333,14 +367,18 @@ func _draw_burst(effect: Effect) -> void:
 			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * 0.68, Color("f6fdff"), burn)
 		&"mist", &"smoke":
 			var dash := effect.kind == &"mist"
-			var knot := dash and effect.last_sample % 3 == 0
-			var size := 0.33 + t * 0.18 if dash else 0.32 - t * 0.15
 			var pos := Vector2.from_angle(effect.phase) * t * 0.067
-			var alpha := (0.68 if knot else 0.19) if dash else 0.52
-			_stamp(CLOUD, pos, Vector2.ONE * size, Color("7894cb") if dash else BLUE,
-					alpha * (1.0 - t * t), effect.phase + t, -0.08)
-			if knot:
-				_glow(pos, size * 0.69, Color("96c1fd"), 0.19 * fade)
+			if dash:
+				var knot := effect.last_sample % 3 == 0
+				var size := 0.36 + t * 0.08
+				var strength := (0.56 if knot else 0.27) * (1.0 - pow(t, 4))
+				_stamp(FLAME, pos, Vector2(size, size * 0.97), Color("406ace"),
+						strength * 0.69, 0.2 * sin(effect.phase + t), -0.08)
+				if knot:
+					_stamp(CLOUD, pos, Vector2.ONE * size, Color("a6dbff"), strength * 0.36, -0.25 * t, -0.08)
+			else:
+				_stamp(CLOUD, pos, Vector2.ONE * (0.32 - t * 0.15), BLUE,
+						0.52 * (1.0 - t * t), effect.phase + t, -0.08)
 		&"slam":
 			var width := 0.5 + 2.63 * (1.0 - pow(fade, 3))
 			_stamp(RIM, Vector2.ZERO, Vector2.ONE * width, BLUE, 1.0 - smoothstep(0.33, 0.8, t))
@@ -359,55 +397,85 @@ func _landing(t: float) -> void:
 
 
 func _guard(side: float, growth: float, fade: float) -> void:
-	_stamp(GUARD, Vector2.ZERO, Vector2(-side * 0.52, 0.86) * growth, Color("869afa"), fade)
-	_glow(Vector2(side * 0.14, 0.19) * growth, 0.36 * growth, Color("584bad"), fade * 0.39)
+	_stamp(GUARD, Vector2.ZERO, Vector2(-side * 0.56, 0.86) * growth, Color.WHITE, fade)
+	_stamp(CLOUD, Vector2(-side * 0.004, 0.214) * growth, Vector2(0.14, 0.29) * growth,
+			Color("9041ff"), fade * 0.67, side * 0.39)
+	_glow(Vector2(side * 0.1, 0.17) * growth, 0.48 * growth, Color("524abc"), fade * 0.42)
 
 
 func _contact(f: float, phase: float) -> void:
-	# T 6739–6755. Fast white ignition, slower yellow disc, red haze, ember.
+	# T 6739–6755. Flash, churning gold, hollow shock and a lingering ember.
 	var corona := 1.0 - smoothstep(8, 14, f)
 	var gold := 1.0 - smoothstep(6, 10, f)
-	var white := 1.0 - smoothstep(1, 7, f)
-	var size := 0.72 + 0.26 * smoothstep(0, 2, f)
-	var heat_scale := corona * (0.36 + 0.64 * gold)
-	_glow(Vector2.ZERO, size, Color("ff522e"), heat_scale)
-	_glow(Vector2.ZERO, size * 0.83, Color("ec6632"), heat_scale * 0.8)
-	# Broad reflected light remains as the hot centre dies away.
-	_stamp(BEAD, Vector2.ZERO, Vector2(0.88, 0.82), Color("ec704b"), corona * 0.43)
-	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * 0.55, Color("ffcf4d"), gold * 0.92)
-	_glow(Vector2.ZERO, size * 0.62, Color("fffbb5"), white)
-	_stamp(CLOUD, Vector2(-0.025, -0.01), Vector2(0.94, 0.9) * size, Color("f64b21"), corona * 0.38)
-	_stamp(CLOUD, Vector2(0.05, 0.08), Vector2(0.89, 0.81) * size, Color("f34c23"), corona * 0.33)
-	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * 0.195, Color("ff974e"), 0.84 * (1.0 - smoothstep(12, 16, f)))
+	var white := 1.0 - smoothstep(1, 5.28, f)
+	var size := 0.65 + 0.33 * smoothstep(0, 2, f)
+	var scatter := smoothstep(5, 10, f)
+	var heat := corona * (1.0 - scatter * 0.72)
+	_glow(Vector2.ZERO, size, Color("ff411f"), heat)
+	_glow(Vector2.ZERO, size * 0.83, Color("ec5328"), gold * 0.78)
+	_stamp(BEAD, Vector2.ZERO, Vector2(0.88, 0.82), Color("f55748"), corona * (0.43 + scatter * 0.064))
+	_stamp(CLOUD, Vector2(-0.025, -0.01), Vector2(0.94, 0.9) * size, Color("f64b21"), gold * 0.38)
+	_stamp(CLOUD, Vector2(0.05, 0.08), Vector2(0.89, 0.81) * size, Color("f34c23"), gold * 0.33)
+	_stamp(FLAME, Vector2.ZERO, Vector2.ONE * size * 0.59, Color("ffe345"), gold, phase + f * 0.08)
+	_stamp(FLAME, Vector2.ZERO, Vector2.ONE * size * 0.55, Color("ffb931"), gold * 0.41, -phase - f * 0.11)
+	_glow(Vector2.ZERO, size * 0.58, Color("fffbb5"), white * 0.81)
+	_stamp(SHELL, Vector2.ZERO, Vector2.ONE * (0.39 + 0.028 * f), Color("ff7543"), scatter * corona * 0.64)
+	var ember := Color("ff9f16").lerp(Color("ffa259"), scatter)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * 0.211, ember, 0.84 * (1.0 - smoothstep(12, 16, f)))
+	_stamp(FLAME, Vector2(-0.008, 0.01), Vector2(0.132, 0.102), Color("fffaca"), gold * 0.32, phase)
+	# Narrow tongues break up the perimeter during the gold hold.
+	var lick := smoothstep(0, 3, f) * gold
+	for i in 9:
+		var axis := Vector2.from_angle(phase + 2.4 * i)
+		var pos := axis * (0.184 + 0.017 * sin(i * 4.23 + f * 0.45))
+		_stamp(FLAME, pos, Vector2(0.2, 0.075), Color("fea333"), lick * 0.31, axis.angle() + 0.26)
 	for i in 12:
-		var dir := Vector2.from_angle(i * 2.4 + phase)
+		var dir := Vector2.from_angle(i * 2.4 + phase + 0.08 * sin(i * 5.9))
 		var speed := 0.77 + 0.19 * sin(i * 4.83 + phase)
-		var travel := (0.105 + 0.59 * (1.0 - exp(-f / 7))) * speed
+		var travel := (0.105 + 0.63 * (1.0 - exp(-f / 7))) * speed
 		var p := dir * travel
 		p.y -= f * f * 0.00049
 		if f < 4:
-			_line(dir * 0.05, dir * speed * 0.235, 0.037, WARM, (1.0 - f / 4) * 0.38)
+			_line(dir * 0.05, dir * speed * 0.26, 0.052 + 0.019 * cos(i), WARM, (1.0 - f / 4) * 0.42)
 		if i % 2 == 0:
-			var heat := 1.0 - smoothstep(6, 10 + i * 0.6, f)
-			_glow(p, 0.15 * heat, WARM, heat * 0.43)
-			_stamp(BEAD, p, Vector2.ONE * (0.072 + 0.022 * sin(i)), Color("ffc290"), heat * 0.58)
+			var spark := 1.0 - smoothstep(6, 11 + i * 0.56, f)
+			_glow(p, 0.17, Color("ff8139"), spark * 0.32)
+			_stamp(BEAD, p, Vector2.ONE * (0.088 + 0.022 * sin(i)), Color("ffb474"), spark * 0.45)
 	if f < 8:
 		var dir := Vector2.from_angle(phase - 1.56)
-		_line(dir * 0.05, dir * 0.4, 0.026, GOLD, 0.61 * (1.0 - f / 8))
-		_line(Vector2.ZERO, Vector2(0.015, -0.21), 0.038, GOLD, white)
+		var ray := 1.0 - f / 8
+		_line(dir * 0.05, dir * (0.39 + 0.2 * white), 0.041, GOLD, 0.43 * ray)
+		_line(dir * 0.12, dir * 0.54, 0.109, WARM, 0.25 * white)
+		var foot := Vector2(0.016, -0.223)
+		_line(Vector2.ZERO, foot, 0.043, GOLD, white * 0.78)
+		_stamp(FLAME, foot, Vector2(0.12, 0.10), WARM, white * 0.74, phase, 0.26)
+		for i in 5:
+			var spray := Vector2.from_angle(i * 0.69 + 0.22) * (0.045 + 0.03 * sin(i * 4.6))
+			_line(foot, foot + spray, 0.024, WARM, white * 0.64)
+			var fleck := foot + spray * 1.27 - Vector2.UP * 0.015
+			_stamp(BEAD, fleck, Vector2.ONE * 0.021, GOLD, white * 0.55, 0, 0.29)
 
 
 func _arc(a: Vector2, b: Vector2, phase: float, fade: float) -> void:
 	var previous := a
 	var normal := (b - a).orthogonal()
+	var fork := a
 	for i in range(1, 25):
-		var p := a.lerp(b, i / 24.0)
+		var t := i / 24.0
+		var p := a.lerp(b, t)
 		if i < 24:
-			p += normal * (sin(phase * 4.37 + i * 8.19) * 0.034 + cos(i * 0.8 + phase) * 0.046)
-		_line(previous, p, 0.029, BLUE, fade * 0.33)
-		_line(previous, p, 0.011, ICE, fade)
-		if i == 15:
-			_line(p, p + normal.rotated(phase) * 0.24, 0.009, ICE, fade * 0.7)
+			var bend := sin(i * 0.61 + phase) * 0.042 + cos(i * 1.39 - phase) * 0.023
+			var jitter := sin(phase * 4.37 + i * i * 2.19) * 0.026
+			p += normal * (bend + jitter) * sin(PI * t)
+		var pulse := (0.82 + 0.18 * sin(phase + i * 1.73)) * fade
+		_line(previous, p, 0.054, BLUE, pulse * 0.39)
+		_line(previous, p, 0.017, ICE, pulse)
+		if i == 14:
+			fork = p
+		elif i > 14 and i < 21:
+			var split := p + normal * ((i - 14) * 0.029 + 0.023 * cos(i + phase))
+			_line(fork, split, 0.015, ICE, pulse * 0.63)
+			fork = split
 		previous = p
 
 
