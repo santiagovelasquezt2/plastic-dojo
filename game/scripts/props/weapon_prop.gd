@@ -491,7 +491,9 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 				if kind in [&"staff", &"fish", &"nunchaku", &"shuriken"]:
 					if holder:
 						holder._weapon_pause = 2.0
-					combat_cue.emit(&"hit", point)
+					# Keep the gameplay hit for replays and feedback. The
+					# second cue changes only the just-created flash.
+					_cue(&"hit", point)
 					_source.combat_cue.emit(&"weapon_hit", point)
 				else:
 					_cue(&"hit", body.global_position)

@@ -292,9 +292,7 @@ func _mark(event: String) -> void:
 
 
 func _cue(kind: StringName, _point: Vector3) -> void:
-	if kind == &"weapon_hit":
-		_mark("hit")
-	elif kind in [&"punch", &"kick", &"grab", &"hit"]:
+	if kind in [&"punch", &"kick", &"grab", &"hit"]:
 		_mark(kind)
 	elif kind in [&"chi_charge", &"slam", &"chi_pulse", &"lightning_explosion", &"firefly_burst"]:
 		_mark(kind)

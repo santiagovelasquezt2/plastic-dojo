@@ -152,6 +152,11 @@ func _guard_mask(image: Image, noise: FastNoiseLite) -> void:
 
 
 func trigger(kind: StringName, point: Vector3) -> void:
+	if kind == &"weapon_hit" and not _bursts.is_empty():
+		var contact := _bursts.back() as Effect
+		if contact.kind == &"hit" and contact.frame == 0 and contact.origin == point:
+			contact.kind = kind
+			return
 	if kind in [&"punch", &"kick"]:
 		audio.play(kind)
 		kind = &"hit"

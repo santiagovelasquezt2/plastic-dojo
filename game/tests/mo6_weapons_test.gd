@@ -269,8 +269,13 @@ func _contact() -> void:
 		await physics_frame
 	var at := target.bodies.Torso.global_position + Vector3.UP * .075
 	var elapsed := f._weapon_clock
+	var hits := []
+	f.combat_cue.connect(func(kind, point):
+		if kind == &"hit":
+			hits.append(point))
 	for part in [target.bodies.Torso, target.bodies.Head]:
 		pole._resolve(part, at, Vector3.LEFT * 7, 0)
+	_check(hits == [at], "one gameplay hit at contact")
 	_check(f._weapon_pause == 2 and target.health == 90, "one hit starts pause")
 	var flashes := 0
 	for burst in arena.vfx._bursts:
