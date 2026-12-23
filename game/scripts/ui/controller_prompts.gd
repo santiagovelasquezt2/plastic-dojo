@@ -2,6 +2,7 @@ extends RefCounted
 ## Footer vocabulary shared by the browser, arena and lesson cards.
 ## Layout coordinates are in the same 1280 x 720 space as the HUD.
 
+const TV := preload("res://scripts/ui/tv_layout.gd")
 const Glyphs := preload("res://scripts/input/pad_glyphs.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
 const ROWS := {
@@ -54,15 +55,9 @@ static func row(pads: Router, screen: StringName) -> Array:
 	return items
 
 
-static func draw(canvas: CanvasItem, pads: Router, screen: StringName, center: Vector2,
-		height := 35.0, max_width := 1160.0) -> void:
-	var items := row(pads, screen)
-	var kind := pads.prompt_kind
-	var bounds := Glyphs.prompt_row(null, kind, items, Vector2.ZERO, height)
-	if bounds.size.x > max_width:
-		height = floorf(height * max_width / bounds.size.x)
-		bounds = Glyphs.prompt_row(null, kind, items, Vector2.ZERO, height)
-	Glyphs.prompt_row(canvas, kind, items, (center - bounds.size * .5).round(), height)
+static func draw(canvas: Control, pads: Router, screen: StringName, center: Vector2,
+		height := float(TV.PROMPT), max_width := 1160.0) -> void:
+	TV.prompt(canvas, pads.prompt_kind, row(pads, screen), center, max_width, height)
 
 
 static func controls(pads: Router, solo: bool) -> Array:

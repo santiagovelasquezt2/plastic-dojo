@@ -97,6 +97,7 @@ var _inset := StyleBoxFlat.new()
 
 
 func _ready() -> void:
+	Prompts.TV.fit(self)
 	pads.prompts_changed.connect(queue_redraw)
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = 0.88
@@ -576,7 +577,7 @@ func _draw_parts() -> void:
 
 func _draw_slots() -> void:
 	draw_texture_rect(_tiles.get_texture(), Rect2(61, 114, 1148, 506), false)
-	_text("Select Character on HDD", 501, 187, 20)
+	_text("Select Character on HDD", 501, 187, Prompts.TV.BODY)
 	draw_style_box(_inset, Rect2(268, 204, 726, 384))
 	for i in 5:
 		var row := 70 + (90 if i >= 3 else 0)
@@ -606,7 +607,7 @@ func _draw_rewards() -> void:
 		else:
 			var cell := Rect2(306 * (i % 4), 288 * _row(i), 306, 288)
 			draw_texture_rect_region(_tiles.get_texture(), Rect2(at + Vector2(14, 46), Vector2(124, 116)), cell)
-		_text(REWARDS[col][row], int(at.x) + 131, int(at.y) + 104, 20)
+		_text(REWARDS[col][row], int(at.x) + 131, int(at.y) + 104, Prompts.TV.BODY)
 	Prompts.draw(self, pads, &"rewards", Vector2(640, 674))
 
 

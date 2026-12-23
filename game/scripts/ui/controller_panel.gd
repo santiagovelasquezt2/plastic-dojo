@@ -44,6 +44,7 @@ func _panel(rect: Rect2) -> void:
 
 func _label(text: String, center: Vector2, height: int, ink := INK, edge := Color.TRANSPARENT,
 		max_width := 900.0, aspect := .8) -> void:
+	height = maxi(height, Prompts.TV.BODY)
 	var width := face.get_string_size(text, 0, -1, height).x
 	var scale_x := minf(aspect, max_width / maxf(width, 1))
 	draw_set_transform(center * size / BASE, 0, size / BASE * Vector2(scale_x, 1))
