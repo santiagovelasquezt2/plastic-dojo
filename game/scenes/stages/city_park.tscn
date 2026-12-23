@@ -33,7 +33,8 @@ void fragment() {
 	// Keep the central drum and sculpture in focus. The leaning houses
 	// sit closer than the lanterns, beyond the sides of the main arcade.
 	float flanks = smoothstep(2.5, 3.7, abs(world.x)) * smoothstep(1.1, 2.1, distance_behind_lane);
-	float defocus = max(flanks, smoothstep(3.2, 5.4, distance_behind_lane));
+	float defocus = max(flanks * 0.46, smoothstep(4.2, 5.4, distance_behind_lane));
+	float lane = (1.0 - smoothstep(0.0, 0.18, abs(world.y))) * (1.0 - smoothstep(1.0, 2.2, distance_behind_lane));
 	vec2 pixel_size = 1.0 / vec2(640.0, 360.0);
 	vec3 sharp = textureLod(scene, SCREEN_UV, 0.0).rgb;
 	vec3 soft = vec3(0.0);
@@ -41,9 +42,9 @@ void fragment() {
 	for (int i = 0; i < 12; i++) {
 		float angle = float(i) * 2.399963;
 		vec2 offset = vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / 12.0);
-		soft += textureLod(scene, SCREEN_UV + pixel_size * offset * (1.03 + 1.02 * defocus), 0.0).rgb;
+		soft += textureLod(scene, SCREEN_UV + pixel_size * offset * (1.08 + 0.97 * defocus - 0.41 * lane), 0.0).rgb;
 	}
-	vec3 base = mix(sharp, soft / 12.0, 0.68 + 0.26 * defocus);
+	vec3 base = mix(sharp, soft / 12.0, 0.73 + 0.21 * defocus - 0.22 * lane);
 	// The two OpenGL color conversions (opaque and lens passes) lose
 	// shadow detail. Roll the correction off before the lit midtones.
 	if (OUTPUT_IS_SRGB) {

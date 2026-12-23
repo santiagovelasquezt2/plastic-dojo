@@ -50,13 +50,13 @@ def textures():
     haze = np.clip((v-77+cloud*12)/109, 0, 1)
     bank = np.exp(-((v-7+cloud*12)/38)**2)
     sky = np.array([10, 12, 16]) + haze[..., None]*[14, 16, 30]
-    sky += (bank*np.clip(.65+.38*cloud,0,1.6))[...,None]*[13,16,19]
+    sky += (bank*np.clip(.65+.38*cloud,0,1.6))[...,None]*[9,11,14]
     silver = np.exp(-((v-6+cloud*13)/33)**2-((u-378)/86)**2)
     sky += silver[...,None]*[10,13,16] + cloud[...,None]*2.45
     # A luminous cloud veil breaks up the lunar core behind the crest.
     moon = np.hypot(u-316, v-13)+cloud*2.8
-    sky += np.exp(-(moon/28)**2)[..., None]*[141, 146, 136]
-    sky += np.exp(-(moon/48)**2)[..., None]*[49, 60, 69]
+    sky += np.exp(-(moon/29)**4)[..., None]*[226, 218, 175]
+    sky += np.exp(-(moon/44)**2)[..., None]*[65, 69, 70]
     save('night', sky)
 
     # Flagstone courses with chipped corners, broken joints and varying
@@ -81,23 +81,23 @@ def textures():
         tone = np.where(distance>edge,noise_rng.uniform(.54,1.23,8)[row],tone)
         edge = np.maximum(edge,distance)
     crown = np.clip((edge-.55)/2.5,0,1)
-    grit = noise(28,31)*.43+noise(96,77)*.13+noise(290,210)*.05
-    relief = crown*(1.42+grit*.58)
+    grit = noise(28,31)*.43+noise(96,77)*.21+noise(290,210)*.075
+    relief = crown*(1.45+grit*.78)
     ny,nx = np.gradient(relief)
     nz = 1/np.sqrt(1+nx*nx+ny*ny)
     roughness = np.clip(.44+grit*.16+.26*(1-crown),.29,.83)
     spec = np.clip((.93-.36*ny-.11*nx)*nz,0,1)**(13/roughness)
     # Narrow reflected pool under the moon, with falloff into the side
     # recesses. Lift the joints without saturating the slate.
-    light = np.exp(-((u-284)/141)**2 - ((d-7)/100)**2)
-    pool = np.exp(-((u-234)/68)**2 - ((d-14)/59)**2)
-    shade = (.22+.69*tone+.09*grit)*(.32+.68*crown)
-    lit = (shade+1.91*spec)*light
-    rock = np.array([10.,10.,20.])+lit[...,None]*[27,29,35]+pool[...,None]*[9,11,11]
+    light = np.exp(-((u-284)/132)**2 - ((d-7)/94)**2)
+    pool = np.exp(-((u-240)/57)**2 - ((d-28)/39)**2)
+    shade = (.22+.69*tone+.09*grit)*(.29+.71*crown)
+    lit = (shade+2.4*spec)*light
+    rock = np.array([10.,10.,20.])+lit[...,None]*[27,29,35]+pool[...,None]*[12,15,15]
     rock += (shade-.45)[...,None]*[14,14,20]
-    rock += (grit*light)[...,None]*[4,4,6]
-    rock += (spec*pool)[...,None]*[12,14,15]
-    rock += np.exp(-((u-399)/57)**2 - (d/74)**2)[...,None]*[3,3,5]
+    rock += (grit*light)[...,None]*[6,7,9]
+    rock += (spec*pool)[...,None]*[19,21,24]
+    rock += np.exp(-((u-399)/68)**2 - (d/82)**2)[...,None]*[5,5,7]
     # Contact shadows at the houses and beneath the step.
     for seat in (87,490):
         rock *= 1-.41*np.exp(-((u-seat)/29)**2-(d/27)**2)[...,None]
@@ -160,6 +160,11 @@ def sweep(points, radii, color, n=8, mat='stone', gloss=0):
             diffuse = .85-.34*normal.y-.21*normal.x+.29*normal.z
             shine = max(0,normal.dot(V((-.5,-.72,-.48))))**10
             shine += 1.1*max(0,normal.dot(V((.95,-.30,-.08))))**16
+            if mat == 'clay':
+                # Broken highlights from the high sky on weathered clay.
+                shoulder = max(0, -.78*normal.y-.56*normal.z+.27*abs(normal.x))
+                shine = shoulder**24 * (.78+.22*sin(.07*center.x+center.z))
+                diffuse = .89-.18*normal.y+.32*normal.z
             if mat == 'slate':
                 # Diffuse moon reflection across each weathered roll.
                 shine = .56 * max(0, -.88*normal.y-.46*normal.z)**5
@@ -176,7 +181,7 @@ def sweep(points, radii, color, n=8, mat='stone', gloss=0):
     if mat in ('bronze','slate'):
         rows.reverse()
         paint.reverse()
-    grid(rows, paint, mat)
+    grid(rows, paint, 'stone' if mat == 'clay' else mat)
 
 
 def rod(a, b, radius, color, n=6, **kwargs):
@@ -210,6 +215,8 @@ def window(center, axis, w, h, color, shade=0, tower=False):
         box(c+front*2.6+axis*side*(w/2+.7),1.1,h,1,(93,78,61),axis=axis)
     light = c+front*8+DOWN*h*shade*.45
     facing = max(.22, abs(axis.x))
+    if tower and facing < .8:
+        facing *= .61
     if tower:
         glow(light, w*4.25*facing, h*2.1, tint((36,34,30), facing))
         glow(light+front, w*1.52*facing, h*1.19, tint((27,25,22), facing))
@@ -220,14 +227,14 @@ def window(center, axis, w, h, color, shade=0, tower=False):
 
 def balcony(a, b, h, count, base=(15,15,21)):
     line = b-a
-    for dy, radius in [(0,2.8),(h,1.8),(h-5,.85)]:
+    for dy, radius in [(0,2.8),(h,2.1),(h-5,1.12)]:
         rod(a-DOWN*dy,b-DOWN*dy,radius,base,gloss=.85)
     for j in range(count+1):
         foot = a+line*j/count
         heavy = j in (0,count)
-        rod(foot, foot-DOWN*(h+3*heavy), 2.9 if heavy else 1.65,base,gloss=.75)
+        rod(foot, foot-DOWN*(h+3*heavy), 3.25 if heavy else (2.18 if h>30 else 1.65),base,gloss=.75)
         if h > 30:
-            upright(foot.x,foot.z,[(foot.y-d,w) for d,w in [(7,1.8),(12,2.4),(17,2.1),(20,1.7)]],
+            upright(foot.x,foot.z,[(foot.y-d,w) for d,w in [(6,2.2),(11,3.1),(16,2.5),(21,2.15)]],
                     (39,37,40),gloss=.85)
         if heavy:
             box(foot-DOWN*(h+3),6,2,6,(19,20,26))
@@ -247,12 +254,12 @@ def storey(cx, cz, radius, top, bottom, phase, upper=False):
         h = bottom-top
         front = DOWN.cross(axis)
         grid([[q+DOWN*t*h for q in [left,foot,right]] for t in (0,.23,.54,.86,1)],
-             [[tint((25,25,30),v*k) for v in (.45,1.08,.45)] for k in (.29,.67,1,.74,.51)],'stone')
+             [[tint((25,25,30),v*k) for v in (.45,1.08,.45)] for k in (.26,.67,1,.74,.51)],'stone')
         if upper and j in (-2,-1,0):
             middle = j == -1
-            c = foot + DOWN*h*.53 + front - axis*(j+1)*24
-            window(c,axis,14 if middle else 10,36,
-                   (146,138,119) if middle else (202,190,162),.08 if middle else .21,True)
+            c = foot + DOWN*h*.53 + front - axis*(j+1)*19 - DOWN*(1 if middle else 2)
+            window(c,axis,15,36,
+                   (152,144,125) if middle else (205,193,168),.08 if middle else (.12 if j<0 else .44),True)
             if middle:
                 for side in [-1,1]:
                     for offset,w,d,col in [(14,2,5,(38,37,41)),(20,6,7,(21,21,27)),
@@ -260,29 +267,38 @@ def storey(cx, cz, radius, top, bottom, phase, upper=False):
                         box(c+axis*side*offset,w,64,d,col,'stone',axis)
                 for y,width in [(-29,36),(-34,44),(24,39)]:
                     box(c+DOWN*y, width,3,6,(31,29,31),axis=axis)
-                glow(c+front*21,45,60,(19,18,18))
+                glow(c+front*21,54,64,(21,20,20))
+                glow(c+front*30+DOWN*14,58,48,(23,23,22))
         elif not upper and j in (-1,0):
             c = foot + DOWN*(h*.53-1.6) + front
-            window(c+axis*(2 if j==-1 else -2),axis,22,35,(149,144,128),.48 if j == -1 else .08,True)
+            window(c+axis*(2 if j==-1 else -2),axis,22,35,(142,139,125),.48 if j == -1 else .08,True)
             # Reflected light on the inner reveals falls off before the
             # adjacent bay and leaves the fluted central post in shadow.
             for side in (-1,1):
-                glow(c+axis*side*14+front*16,26,48,(25,24,23))
-                glow(c+axis*side*16+front*25,34,54,(22,21,21))
+                glow(c+axis*side*12+front*16,33,55,(27,26,24))
+                glow(c+axis*side*14+front*25,46,60,(25,24,22))
             if j == -1:
-                glow(V((cx,241,140)),35,64,(32,32,32))
+                glow(V((cx,242,140)),38,65,(20,20,20))
             box(c+DOWN*22+front*2,33,2.6,5,(43,41,43),axis=axis)
         for dy, w, dep in [(2,6,10),(9,3,5),(h-3,5,10),(h-9,3,5)]:
             box(foot+DOWN*dy,(left-right).length+2,w,dep,(16,15,20),axis=axis)
-        upright(left.x,left.z,[(top,10),(top+6,10),(top+9,9.4),(bottom-11,9.3),
+        # Recess the narrow post between the two illuminated bays.
+        column = .71 if not upper and j == 0 else 1
+
+        def post(profile, color, n=12, gloss=1.1):
+            upright(left.x,left.z,[(y,r*column) for y,r in profile],
+                    color,n,gloss=gloss)
+
+        post([(top,10),(top+6,10),(top+9,9.4),(bottom-11,9.3),
             (bottom-9,9),(bottom-6,8),(bottom-4,10),(bottom,10)], (19,19,28),n=16,gloss=1.14)
         if not upper:
-            upright(left.x,left.z,[(top+3,11),(top+5,13),(top+12,10),(top+15,11),(top+17,9)],
+            post([(top+3,11),(top+5,13),(top+12,10),(top+15,11),(top+17,9)],
                     (29,29,42),12,gloss=1.6)
         for dx in [-5,0,5]:
-            rod(left+V((dx,10,-8.4)),left+V((dx,h-12,-8.4)),1.55,(24,24,31),gloss=.72)
+            offset = V((dx,0,-8.4))*column
+            rod(left+offset+DOWN*10,left+offset+DOWN*(h-12),1.55*column,(21,21,30),gloss=.72)
         if not upper:
-            upright(left.x,left.z,[(bottom-14,10),(bottom-13,12),(bottom-11,11),
+            post([(bottom-14,10),(bottom-13,12),(bottom-11,11),
                     (bottom-6,12),(bottom-3,14),(bottom,14)],(25,25,32),12,gloss=1.1)
         if upper:
             balcony(point(a,radius+9,bottom-3),point(b,radius+9,bottom-3),33,6,(33,32,37))
@@ -318,7 +334,7 @@ def pagoda():
     # joins two raised half-round tiles. Projecting corner caps turn up.
     rows, colors = [], []
     sections = [(80,158,.49),(88,165,.79),(94,174,.72),(106,183,.95),
-                (124,190,1.13),(140,193,1.2),(144,193,1.7),(144,196,.67),(141,201,.45)]
+                (121,190,1.13),(136,193,1.2),(140,193,1.7),(140,196,.67),(137,200,.45)]
     for radius,y,k in sections:
         row, shades = [], []
         for i in range(193):
@@ -326,10 +342,10 @@ def pagoda():
             wave = (.5+.5*cos(t*24))
             corner = (.5+.5*cos(t*8))**7
             f = (radius-80)/64
-            r = radius+corner*8*f
+            r = radius+corner*5*f
             row.append((cx+r*sin(t),y-5*f*wave-4*f*corner+3*f,cz-r*cos(t)))
             light = (1+.22*sin(t*24)+.17*wave+.15*cos(t*5))*(1-.25*sin(t))
-            shades.append(tint((25,27,39), k*light))
+            shades.append(tint((28,30,43), k*light))
         rows.append(row)
         colors.append(shades)
     grid(rows,colors,'stone',(16,1))
@@ -337,15 +353,15 @@ def pagoda():
     for i in range(24):
         a = tau*i/24
         tip = (.5+.5*cos(a*8))**7
-        path = [(cx+(r+tip*8*(r-80)/64)*sin(a),y-(2+4*tip)*(r-80)/64,
-                 cz-(r+tip*8*(r-80)/64)*cos(a)) for r,y,k in sections[:7]]
+        path = [(cx+(r+tip*5*(r-80)/64)*sin(a),y-(2+4*tip)*(r-80)/64,
+                 cz-(r+tip*5*(r-80)/64)*cos(a)) for r,y,k in sections[:7]]
         path.append(V(path[-1])+V((4*sin(a),-tip*3,-4*cos(a))))
         if i % 12 == 0:
-            path = [V(p)+DOWN*2.9 for p in path]
-        sweep(path,[2.8,3.4,3.8,4.1,4.5,4.6,5.6,.8],(21,24,34),18,'slate',gloss=1.6)
+            path = [V(p)+DOWN*3.9 for p in path]
+        sweep(path,[2.8,3.4,3.8,4.1,4.5,4.6,5.6,.8],(25,27,40),24,'slate',gloss=1.24)
         # The turned ridge is slightly brighter along its moonward edge.
         line = [V(p)+V((-1.5,-h,-.7)) for p,h in zip(path,(2,3,3.25,3.7,4,4.1,4.8))]
-        sweep(line,[.1,.36,.81,.95,.7,.4,.1],(70,76,92),7,'slate',gloss=1.25)
+        sweep(line,[.1,.52,.97,1.14,.95,.55,.1],(46,49,62),10,'slate',gloss=.82)
         cap = path[-1]
         if i % 12 == 0:
             continue
@@ -358,7 +374,7 @@ def pagoda():
 def ornament():
     # In the wide view the shoulder is silhouetted against the moon.
     # Catmull-Rom interpolation carries the taper through each bend.
-    bronze, rim = (21,24,22), (46,48,40)
+    bronze, rim = (20,23,19), (42,44,34)
 
     # Compress the shoulders toward the cornice. Keep the swept
     # crown against the moon and the lower return behind the drum.
@@ -377,10 +393,10 @@ def ornament():
               [max(.05,w)*(1+d/FOCAL) for u,v,d,w in curve],col,n,'bronze',gloss)
 
     # Low heavy haunch, continuous arched back, lower jaw and swept crest.
-    cast([(246,57,211,5),(268,48,207,14),(293,42,204,19),(317,44,210,22),
-          (344,51,209,24),(361,64,216,23),(368,82,223,20),(365,104,239,17),
-          (354,121,260,14),(338,132,280,10),(316,136,302,4)], (14,16,15),3.35,36)
-    cast([(267,53,206,7),(281,37,205,19),(290,18,199,22),(299,0,197,19),
+    cast([(246,57,211,5),(268,48,207,14),(293,41,204,23),(317,35,210,24),
+          (345,50,209,22),(360,66,216,23),(366,82,227,21),(363,102,245,17),
+          (352,118,269,14),(338,132,280,10),(316,136,302,4)], (16,19,19),2.45,48)
+    cast([(267,53,206,7),(280,37,201,22),(290,18,191,25),(300,0,190,21),
           (313,-8,193,16),(327,-5,189,13),(335,6,183,11),(339,13,178,7),
           (347,18,170,5),(351,17,168,1.6)],bronze,2.65,28)
     cast([(319,4,161,6),(326,15,160,4),(335,21,157,3),(346,23,158,.4)])
@@ -410,38 +426,29 @@ def ornament():
     for i in range(3):
         u = 331+4*i
         cast([(u,-4+i*2,142,1.35),(u+1,1+i*2,141,.1)],(72,69,52),1.5,8)
-    # Overlapping breast plates turn under the shoulder. A dark seam
-    # separates each plate from the raised, polished edge of the next.
-    for i in range(8):
-        y = -4+i*6
-        x = 294-i*1.64
-        w = 16-abs(i-3)*1.1
-        plate = [(x-w,y-2,175,.3),(x-w*.51,y+1,168,2.8),
-                 (x,y+2,164,3.5),(x+w*.58,y,166,3),(x+w,y-5,170,.4)]
-        cast(plate,(20,23,21),1.75,12)
-        cast([(u,v+1,d-r,r*.23) for u,v,d,r in plate],(32,34,29),1.5,8)
+    # A continuous breast rolls under the near shoulder. Two shallow
+    # folds follow its length, disappearing into the dark haunch.
+    cast([(270,45,192,6),(279,34,179,13),(288,15,177,16),
+          (297,-4,179,12),(302,-16,182,4)],(23,25,20),1.9,32)
+    cast([(277,41,168,.2),(284,27,163,1.6),(290,14,160,1.2),
+          (295,2,165,.2)],(46,47,38),1.6,12)
+    cast([(255,49,181,.1),(262,40,175,1.2),(272,25,170,2.5),
+          (284,12,166,1.3),(292,-3,164,.1)],(31,34,27),1.5,12)
     # Short swept scales on the back and a serrated silhouette.
     for i in range(9):
         x,y = 267+i*2,26-i*5.5
         cast([(x+7,y+1,190,4),(x,y,188,3.2),(x-4,y+1,187,1.8),
-              (x-5,y+4,186,.1)],(31,32,27),2.8,10)
+              (x-5,y+4,186,.1)],(24,26,22),1.9,10)
     # Break up the edge of the reflection with a broader penumbra.
-    cast([(331,26,171,.1),(344,27,173,3.1),(361,35,176,2.6),
-          (378,54,181,1.95),(386,75,195,1.15),(388,91,213,.1)],(87,91,86),1.8,12)
+    cast([(332,27,171,.1),(345,30,173,1.8),(361,39,176,1.55),
+          (378,56,181,1.5),(386,75,195,.85),(388,91,213,.1)],(86,88,84),1.8,12)
     for u,v,w,k in [(346,35,19,23),(360,42,15,26),(371,54,12,24),
                     (379,66,9,23),(384,78,7,15)]:
         glow(project(u,v,162),w,w*1.45,(k,k,k))
-    # Raised scutes follow the descending coil and narrow in shadow.
-    for i in range(10):
-        t = i/9
-        x = 339+31*sin(2.07*t)
-        y = 38+64*t
-        d = 175+25*t*t
-        k = (.75-.53*t)*(.7+.3*cos(i*2.4))
-        cast([(x-9,y+5,d+3,.1),(x-5,y+3,d,1.3),(x+3,y,d-1,1.6),
-              (x+9,y+2,d+2,1.1),(x+12,y+5,d+6,.1)],tint((30,35,31),k),2,12)
-        cast([(x-3,y+2,d-3,.1),(x+3,y,d-4,.8),(x+9,y+1,d-2,.1)],
-             (80,86,77) if i in (6,8) else tint((70,74,62),k),1.7,8)
+    # Only the tips of two scales catch light below the bend.
+    for u,v,k in [(368,85,.45),(369,94,1.21)]:
+        cast([(u-6,v,181,.1),(u-2,v-.5,179,.79),(u+3,v+.4,180,.68),
+              (u+5,v+1,182,.1)],tint((73,77,68),k),1.5,10)
     # A pair of swept whiskers and a thin lip of moonlight at the jaw.
     cast([(345,16,153,.4),(340,22,150,1.2),(328,20,149,1.5),
           (321,14,148,1.4),(320,6,148,.1)],(55,59,49),1.65,8)
@@ -449,31 +456,33 @@ def ornament():
           (351,28,156,.1)],rim,2,8)
     # A low forearm folds around the lip. Keep the talons close to
     # the knuckle and in shadow, leaving the highlight on the wrist.
-    for x,y,d in [(303,0,151),(331,-19,178)]:
+    for x,y,d in [(308,0,151),(332,-21,178)]:
         cast([(x-7,-11+y,d+25,9),(x-1,4+y,d,9),(x+2,23+y,d-3,7.6),
               (x+5,38+y,d-7,7),(x+14,47+y,d-12,7),(x+21,51+y,d-14,5)],
-             (24,28,24),3.15,24)
+             (22,26,21),2.7,28)
         for i in range(3):
-            u = x+16+5*i
+            u = x+16+3.65*i
             v = y-abs(i-1)*2
             cast([(x+12,45+y,d-16,3),(u,49+v,d-20,3.7),
-                  (u+3,54+v,d-22,2.3),(u+2,57+v,d-23,1.5)],(36,38,33),3.4,12)
+                  (u+3,54+v,d-22,2.3),(u+2,57+v,d-23,1.5)],(27,30,25),2.65,12)
             cast([(u+3,54+v,d-25,1.9),(u+4,58+v,d-27,1.25),
-                  (u+2,62+v,d-27,.1)],(61,63,53),2.9,10)
-        for i in range(8):
-            u,v = x+.55*i,2+i*4.8+y
-            cast([(u-7,v-2,d-10,.2),(u-4,v+1,d-14,1.45),
-                  (u,v+2,d-16,2),(u+4,v,d-14,.1)],rim,2.6,10)
+                  (u+2,61+v,d-27,.1)],(45,48,39),2.25,10)
+        # Subtle tendon on the inside of the wrist.
+        cast([(x-6,2+y,d-7,.1),(x-5,15+y,d-9,1.25),
+              (x-3,28+y,d-11,.9),(x+1,37+y,d-12,.1)],(44,47,37),1.7,10)
         cast([(x+6,1+y,d-11,1),(x+8,15+y,d-10,2.2),
               (x+9,30+y,d-12,1.7),(x+6,36+y,d-15,.1)],rim,2.65,10)
         cast([(x,29+y,d-18,.1),(x+5,42+y,d-19,1.7),
               (x+13,47+y,d-21,1.3),(x+19,52+y,d-21,.1)],(94,95,81),1.85,10)
-    cast([(271,36,210,8),(258,48,201,6),(249,51,189,5),(245,60,184,1)],
-         (29,29,24),2.7)
+    # Far paw hooks back under the haunch, with the outer thumb
+    # visible in profile and the other claws curled into the lip.
+    cast([(277,30,209,10),(268,39,202,9),(261,49,192,6),
+          (253,51,181,5.8),(248,54,179,3.3),(249,58,179,1)],
+         (24,27,21),2.5)
     for i in range(3):
-        x = 243+4*i
-        cast([(257,46,181,2),(x+3,50,175,3.1),(x+1,55,172,2),
-              (x+2,60,171,.2)],(34,35,28),2.6,10)
+        u = 247+3.4*i
+        cast([(259,49,182,2),(u+2,50+i,175,2.5),(u,54+i,172,2),
+              (u+2,57+i,173,.2)],(31,33,25),2.4,10)
     # A low coil in deep shade behind the railing. Leave a small
     # opening between the two arcs for the oblique view.
     cast([(263,143,346,10),(246,164,337,11),(225,161,314,9),(222,148,296,6),
@@ -487,13 +496,15 @@ def ornament():
     glow(project(321,14,120),60,56,(21,26,23))
     glow(project(347,31,116),48,37,(37,41,40))
     glow(project(367,46,152),26,27,(22,23,22))
-    glow(project(294,27,118),57,46,(27,29,25))
+    glow(project(268,25,118),72,55,(21,20,19))
     glow(project(235,123,217),21,15,(27,25,21))
     for i in range(5):
         x,y = 231+i*1.7,119+i*3.2
         cast([(x-4,y+2,239,.1),(x,y,237,1.35),(x+5,y+2,239,.1)],
              (50,52,44),2.9,9)
-    glow(project(316,48,106),24,19,(50,51,43))
+    glow(project(313,47,106),15,11,(81,81,64))
+    glow(project(305,38,108),58,47,(22,22,19))
+    glow(project(354,39,146),41,32,(18,18,17))
 
 
 def houses():
@@ -526,61 +537,60 @@ def houses():
             box((26,280,-64),33,78,3,(10,11,16))
             box((26,237,-64),44,3,4,(25,24,30))
         # Fill the end gable under a single pitch.
-        for z,offset in [(-57,31),(57,11)]:
+        lift = 9 if sign > 0 else 3
+        for z,offset in [(-57,31-lift),(57,11)]:
             quad(a+axis*29+AWAY*z+DOWN*offset,end+AWAY*z+DOWN*offset,
                  (end.x,225,z),(wall,225,z),(13,12,17),'wood')
         for z in [-60,-27,26,57]:
-            beam = AWAY*z + DOWN*(16+max(0,-z)*.37)
-            rod(a+axis*10+beam,end+beam,6,(14,14,18))
-        rod(a+axis*7+DOWN*42-AWAY*56,a+axis*7+DOWN*21+AWAY*56,6,(18,16,17))
+            beam = AWAY*z + DOWN*(16+max(0,-z)*(.37-lift/60))
+            rod(a+axis*(12+max(0,-z)*.38)+beam,end+beam,6,(14,14,18))
+        rod(a+axis*32+DOWN*(46-lift)-AWAY*56,a+axis*9+DOWN*19+AWAY*56,4.5,(12,11,15))
         for z in [-60,60]:
-            rail = AWAY*z+DOWN*(10+max(0,-z)*.37)
-            rod(a+axis*7+rail,end+rail,4,(17,16,22),gloss=.95)
+            rail = AWAY*z+DOWN*(10+max(0,-z)*(.37-lift/60))
+            rod(a+axis*(33 if z<0 else 7)+rail,end+rail,4,(17,16,22),gloss=.95)
         # A continuous timber backing closes the slots between rolls.
         inside = a+axis*4+DOWN*12
-        quad(inside-AWAY*60+DOWN*20,inside+AWAY*60,
-             inside+AWAY*60+axis*188,inside-AWAY*60+DOWN*20+axis*188,(12,11,17))
+        quad(inside+axis*24-AWAY*60+DOWN*(31-lift),inside+AWAY*60,
+             inside+AWAY*60+axis*188,inside-AWAY*60+DOWN*(20-lift)+axis*188,(12,11,17))
         # Broad, hollow rolls. Turn each exposed mouth towards the lane
         # and bevel the fired rim around its recessed central medallion.
         for j in range(-3,4):
             z = j*20
-            o = a+DOWN*(10.1+max(0,-j)*5.6)+AWAY*z+axis*(.07*abs(z)+max(0,j)*1.6)
+            o = a+DOWN*(10.1+max(0,-j)*(5.6-lift/3))+AWAY*z+axis*(.07*abs(z)+max(0,j)*1.6)
             if sign>0:
-                o += (axis*7-DOWN*4)*max(0,1-abs(j)*.33)
+                o += axis*2-DOWN*max(0,3-abs(j))
             else:
                 o += DOWN*max(0,j)*1.4
-            # Laps and reflective strips share the curvature of the clay.
+            setback = max(0, 1-j)**2*1.38
+            o += axis*setback + DOWN*(setback*pitch*.84 + max(0,-j)*.45)
+            # Use diffuse stone grain on the fired clay. The exposed
+            # ends retain small polished patches around the medallion.
             def course(t):
                 return o+axis*t+DOWN*(2.8-4*exp(-max(t,0)/8))
             path = [course(t) for t in (191,126,79,32,15,7,3,0)]
-            sweep(path,[7.5,7.8,7.7,7.6,7.4,7.4,7.8,8.2],(17,17,21),20,'slate',gloss=1.66)
+            sheen = (1.1,3.7,4.4,3.25,1.45,.85,.72)[j+3]
+            sweep(path,[7.5,7.8,7.7,7.6,7.4,7.4,7.8,8.2],(12,12,16),24,'clay',gloss=sheen)
             for t in (26,58,93,128,164):
                 sweep([course(t+u) for u in (-3,-1,0,2)],
-                      [7.6,7.95,8,7.6],(14,14,18),16,'slate',gloss=1.5)
-            # Broken silver arcs along the glazed shoulder of each roll.
-            if j<=0:
-                high = V((-pitch*sign,-1,0)).normalized()*6.1-AWAY*4.85
-                for t in (1,26,58,93,128,164):
-                    line = [course(t+u)+high for u in (0,3,12,22,30)]
-                    sweep(line,[.12,1.1,.88,.72,.12],
-                          tint((87,86,94),.84+.16*cos(t+j)),8,'slate',gloss=.8)
+                      [7.6,7.95,8,7.6],(12,12,17),20,'clay',gloss=sheen*.88)
             lip = course(0)
             face = (-axis-AWAY*.65).normalized()
             sweep([lip+face*t for t in (-3,0,1,2,2.6,2,1.3,1.1)],
-                  [7.3,8,8.6,8.3,7,6.2,5.9,.1],(32,31,34),24,'slate',gloss=1.9)
+                  [7,7.6,8,7.8,7,6.2,5.9,.1],(21,20,24),24,'slate',gloss=1.42)
+            cap = tint((28,27,30),.65 if j in (-3,1) else 1)
             sweep([lip+face*t for t in (1,2,4,5.2,5.5)],
-                  [6,6.3,5.9,3.4,.1],(38,37,40),18,'slate',gloss=2.82)
+                  [6,6.3,5.9,3.4,.1],cap,20,'slate',gloss=3.4)
             # A short arc of glaze on the upper shoulder of the end cap.
             top = (face.cross(DOWN)).normalized()
             up = face.cross(top)
             arc = [lip+face*3.5+(top*sin(t)+up*cos(t))*5.6
                    for t in (-1.15,-.75,-.4,0,.4,.75,1.15)]
-            sweep(arc,[.15,.69,1.1,1.3,1.1,.69,.15],(69,67,70),7,'slate',gloss=1.34)
+            sweep(arc,[.15,.69,1.1,1.3,1.1,.69,.15],tint(cap,2.9),7,'slate',gloss=1.34)
             if j in (-3,3):
                 # Coiled ridge scroll with the return nested inside the lip.
                 scroll = [lip+face*3+axis*u+DOWN*v for u,v in
                           [(19,-3),(11,-5),(4,-7),(-2,-10),(-6,-8),(-7,-4),(-4,-1),(0,-3),(-1,-6)]]
-                sweep(scroll,[1,3,3.8,3.6,3.1,2.9,2.4,2,1],(30,29,32),14,'slate',gloss=2.1)
+                sweep(scroll,[1,2,2.6,2.5,2.1,2,1.6,1.4,.7],(23,22,26),14,'slate',gloss=1.2)
             c = o+DOWN*5
             d = c+AWAY*20-DOWN*(6 if j<0 else 0)
             quad(c,d,d+axis*190,c+axis*190,(10,10,14),'stone')
@@ -599,10 +609,25 @@ def houses():
 
 
 def corner_stones():
-    # The level top of each masonry plinth follows the one-way seat.
-    for x in (87,490):
-        box((x,315,4),29,20,20,(9,9,16),'stone')
-        box((x,305,2),30,4,23,(13,13,22),'stone')
+    # Flat landing along the crown, broken into tapering roots below.
+    for x,side in [(87,-1),(490,1)]:
+        rows, colors = [], []
+        for y,rx,rz,k in [(303,.1,.1,1),(303,15,7,1.4),(307,14,9,1),
+                          (314,12,11,.75),(325,18,15,.56)]:
+            row, shades = [], []
+            for j in range(25):
+                t = tau*j/24
+                swell = 1+.11*sin(5*t+.3*y)+.07*cos(3*t)
+                row.append((x+rx*cos(t)*swell,y,rz*sin(t)*swell))
+                shades.append(tint((12,12,21),k*(1+.26*sin(t*4))))
+            rows.append(row)
+            colors.append(shades)
+        grid(rows,colors,'stone')
+        for j in range(5):
+            u = x+side*(j*5-9)
+            path = [(u,305,2),(u-side*2,310,-4),(u+side*2,316,-8),
+                    (u+side*(j-2)*3,322,-11),(u+side*(j-2)*6,325,-12)]
+            sweep(path,[2.5,4,3.8,3,.4],(14,14,25),10,gloss=.69)
 
 
 def paving(relief):
@@ -613,28 +638,38 @@ def paving(relief):
         row = []
         for i in range(113):
             h = relief[round(j*511/64),round(i*511/112)]
-            row.append((18+536*i/112,325+.42*(1.4-h),332*j/64-230))
+            row.append((18+536*i/112,325+.58*(1.4-h),332*j/64-230))
         rows.append(row)
     grid(rows,WHITE,'paving')
     # Continuous wet stone. Paint the moon pool across the whole span
     # so it stays continuous at grazing angles and falls into the riser.
     rows, colors = [], []
     variation = Random(731)
-    for z in np.linspace(51,164,27):
+    for z in np.linspace(47,164,39):
         k = exp(-((z-91)/91)**2)
         row, shades = [], []
         for x in np.linspace(39,535,97):
-            beam = exp(-((x-254)/158)**2)
-            light = beam*k*(1+.048*sin(x*.17+z*.07)+variation.uniform(-.092,.092))
+            beam = exp(-((x-254)/137)**2)
+            wear = .07*sin(x*.17+z*.07)+variation.uniform(-.13,.13)
+            light = beam*k*(1+wear)
             row.append((x,316,z))
-            shades.append((10+43*light,10+51*light,19+55*light))
+            shades.append((10+42*light,10+50*light,19+52*light))
         rows.append(row)
         colors.append(shades)
-    grid(rows,colors)
+    grid(rows,colors,'stone',(1.48,.62))
     # The front face is in the shade of the lip.
-    box((287,322,94),496,11,85,(10,11,20),'solid')
+    box((287,322,90),496,11,85,(15,16,25),'stone')
     glow(V((243,307,44)),190,24,(13,15,19))
     glow(V((335,311,43)),109,15,(12,15,18))
+    glow(V((254,317,39)),210,11,(12,16,16))
+    # Slate flakes along the worn edge interrupt the straight shadow.
+    for x,z,w in [(190,37,4),(204,46,9),(267,36,8),(284,42,12),(376,40,5)]:
+        rim = [V((x+w*cos(t),324.6,z+5*sin(t))) for t in np.linspace(.55,tau+.55,5)]
+        peak = V((x-w*.28,321.9,z+1))
+        cap = [peak.lerp(a,.24) for a in rim]
+        grid([rim,cap],(19,20,33),'stone')
+        quad(cap[0],cap[1],cap[2],cap[3],(34,35,48),'stone')
+        rod(rim[1],peak,.62,(37,39,53))
     # Hand-cut blocks with a chipped, bevelled nosing. Recess the
     # backing courses so the cap casts a thin shadow between the stones.
     def coping(l,r,y,z,back,h,light):
@@ -644,9 +679,9 @@ def paving(relief):
         rows, colors = [], []
         for dy,d,k in [(0,back,.78),(0,26,1),(0,4,.94),(1,1,1.04),(3,0,.56),(h,0,.41)]:
             rows.append([(x,y+dy+w*min(1,6/(1+d)),z+d+w*1.55) for x,w in zip(edge,wear)])
-            colors.append([tint(light(x,z+d),k*rand(.94,1.07)) for x in edge])
+            colors.append([tint(light(x,z+d),k*rand(.97,1.04)) for x in edge])
         grid(rows,colors,'stone',(.66,.85))
-        rod(rows[2][0],rows[0][0],.75,(12,14,22),6)
+        rod(rows[2][0],rows[0][0],.5,(26,28,39),6)
     box((215,303,197),340,24,116,(14,15,27),'solid')
     box((215,299,195),340,4,116,(9,10,18),'solid')
     box((215,308,194),340,3,116,(19,20,31),'solid')
@@ -656,14 +691,14 @@ def paving(relief):
         return tint((47,51,62),.75+.62*exp(-((x-218)/105)**2))
     for i in range(9):
         u = 49+i*37
-        coping(u,u+37,288+rand(-.5,.5),135+rand(-1,1),46,8,terrace)
+        coping(u,u+37,289+rand(-.26,.26),135+rand(-.6,.6),46,8,terrace)
     box((408,311,155),124,15,35,(12,12,26),'stone')
     # Short run of low pavers between the tall gate posts.
     for x in [395,417,438]:
         box((x,312,139),21,7,28,(18,19,33),'stone')
         coping(x-10.6,x+10.6,306+rand(-1,1),124,30,7,
                lambda x,z: (39,42,57))
-    for x in [371,455]:
+    for x in [371,452]:
         for y,w,h in [(310,29,5),(294,25,28),(280,31,4),(276,25,4),(272,18,4),(269,11,3)]:
             # Clipped corners and a sloping arris catch a small blue rim.
             profile = [(-.41,-.5),(.41,-.5),(.5,-.41),(.5,.41),(.41,.5),
@@ -671,27 +706,27 @@ def paving(relief):
             rows, colors = [], []
             for r,dy,k in [(0,0,1.16),(w-3,0,1.55),(w,1.5,1.07),(w,h,.77)]:
                 rows.append([(x+dx*r,y-h/2+dy,140+dz*r) for dx,dz in profile])
-                colors.append([tint((15,15,34),k*shade*rand(.87,1.07)*(1.65 if y<=280 else .9))
+                colors.append([tint((16,17,31),k*shade*rand(.87,1.07)*(1.56 if y<=280 else .88))
                                for shade in (1.16,1.12,1.45,.82,.65,.66,1,1.24,1.16)])
             grid(rows,colors,'stone',(1.6,.73))
             if y in (276,280,310):
                 rod((x-w*.39,y-h/2,141-w/2),(x+w*.39,y-h/2,141-w/2),
-                    .95,(38,42,58),10,mat='slate',gloss=2.4)
+                    .82,(36,39,50),10,gloss=1.4)
         upright(x,140,[(264,1),(266,5),(269,7)],(32,32,44),12,mat='slate',gloss=.9)
         box((x+12.6,294,140),1,28,24,(28,28,44),'stone')
-    for x in [347,475]:
+    for x in [347,472]:
         # Low plinth and contact shadow on the shallow step.
         upright(x,115,[(315,2),(315.2,8),(315.7,10)],(18,20,32),16)
         upright(x,115,[(268,1),(274,5),(278,11),(280,11),(282,6),(292,6),(294,8),
-                (296,7),(298,3),(309,4),(312,7),(317,8)],(20,21,35),gloss=1.2)
+                (296,7),(298,3),(309,4),(312,7),(317,8)],(20,22,34),gloss=1.35)
         box((x,288,109),3,4,1,(51,54,60))
         upright(x,115,[(274,5),(277,9),(279,12)],(56,61,78),10,mat='slate',gloss=2.4)
 
 
 def lanterns():
-    pale, pink = (163,183,156),(151,80,143)
+    pale, pink = (161,187,161),(175,97,167)
     for a,b,y,depth,pendants in [
-            (125,270,212,342,[(192,223,pale),(211,225,pink)]),
+            (125,270,212,342,[(192,222,pale),(211,223,pink)]),
             (344,485,227,365,[(401,237,pale),(418,241,pink)]),
             (336,392,215,475,[(379,232,(152,98,165))]),
             (150,283,208,580,[(226,221,pale),(237,223,pink)])]:
@@ -706,29 +741,33 @@ def lanterns():
             for s in [-1,1]:
                 rod(c+DOWN*s*9,c+DOWN*s*12,radius*.85,(48,42,48),8)
             for k in [-6,-3,0,3,6]:
-                box(c-AWAY*radius+DOWN*k,10,1.1,1,tint(color,.54))
+                box(c-AWAY*radius+DOWN*k,10,.72,1,tint(color,.72))
             if i==1:
                 ink = c-AWAY*(radius+2)
                 for x,y,dx,dy in [(-4,-3,3,-4),(0,-6,0,5),(-4,1,4,0),
                                   (-1,1,-4,4),(2,1,4,4)]:
-                    rod(ink+V((x,y,0)),ink+V((dx,dy,0)),.89,tint(color,.14))
-            cast = (42,46,40) if not i else (55,22,53)
+                    rod(ink+V((x,y,0)),ink+V((dx,dy,0)),.68,tint(color,.41))
+            cast = (41,48,40) if not i else (56,18,52)
+            if not i:
+                glow(c-AWAY*14,28,27,(14,14,13))
+            else:
+                glow(c-AWAY*15,16,20,(38,17,35))
             if depth>500:
                 cast = tint((65,49,81),.48)
-            glow(c-AWAY*12,105,103,tint(cast,.46))
-            glow(c-AWAY*13,44,51,tint(cast,1.08))
+            glow(c-AWAY*12,98,94,tint(cast,.43))
+            glow(c-AWAY*13,41,49,tint(cast,1.06))
             if depth<500:
-                glow(project(u,v+8,84),81,78,tint(cast,.23))
+                glow(project(u,v+8,84),75,72,tint(cast,.18))
 
     # The near-right string casts pink light into the recessed side bay.
-    glow(project(377,230,131),26,46,(24,9,30))
+    glow(project(377,230,131),25,46,(27,12,32))
     glass = project(378,248,215)
     box(glass,5,6,3,(111,95,116),'paper')
     glow(glass-AWAY*4,18,15,(44,36,46))
     light = project(378,231,248)
     box(light,5,17,4,(87,62,98),'paper')
     glow(light-AWAY*6,24,32,(36,19,42))
-    glow(project(225,230,133),25,43,(12,5,15))
+    glow(project(225,230,133),25,43,(15,8,20))
     for u,color in [(357,(6,10,17)),(431,(16,4,15)),(183,(6,11,17))]:
         glow(project(u,282,72),62,25,color)
 
@@ -749,7 +788,7 @@ def background():
     # Two leaning drums stand behind the trunks. Their light is much
     # weaker than the warm panes of the huts in the foreground.
     for sign in [-1,1]:
-        x = 85 if sign<0 else 501
+        x = 85 if sign<0 else 493
         first = {name:len(group[0]) for name,group in batches.items()}
         depth = 300 if sign>0 else 253
         k = 1+depth/FOCAL
@@ -761,12 +800,12 @@ def background():
         for y,w in [(52,106),(58,101),(68,94),(144,99),(153,92),(185,100),(192,108),(201,97)]:
             p = project(x,y,depth)
             upright(p.x,depth,[(p.y-5,w-5),(p.y,w),(p.y+7,w-4)],(19,19,27),16)
-        for u,v in [(x-38,88),(x+41 if sign>0 else x+43,96 if sign>0 else 88),
-                    (x-65 if sign>0 else x+56,220)]:
+        for u,v in [(x-38,88),(x+45 if sign>0 else x+43,96 if sign>0 else 88),
+                    (x-57 if sign>0 else x+51,220)]:
             if sign > 0 and u == x-38:
                 continue
             c = project(u,v,depth-112)
-            window(c,RIGHT,21 if sign>0 and v<100 else 11,41 if v<100 else 32,
+            window(c,RIGHT,22 if sign>0 and v<100 else 11,41 if v<100 else 32,
                    (146,142,123) if sign<0 else (181,173,152),.44 if u<x else .15)
         def rail(a):
             return center+V((106*sin(a),-36,-106*cos(a)))
@@ -784,9 +823,9 @@ def background():
         for name,(verts,colors,_,_) in batches.items():
             for i in range(first.get(name,0),len(verts)):
                 if name in ('halo','paper'):
-                    colors[i] = tint(colors[i], .83 if name == 'paper' else .64)
+                    colors[i] = tint(colors[i], .86 if name == 'paper' else .72)
                 else:
-                    colors[i] = tuple(.68*v+b for v,b in zip(colors[i], (3,4,8)))
+                    colors[i] = tuple(.75*v+b for v,b in zip(colors[i], (2,2,4)))
                 vx,vy,vz = V(verts[i])-center
                 scale = .78 if sign>0 else 1
                 vy *= (.80 if sign>0 else .9) if vy<0 else 1
@@ -805,19 +844,39 @@ def background():
                     box(base-DOWN*26,7,52,8,(16,16,21))
         # Continuous trunks taper behind the eaves. A narrow cool rim
         # keeps the outer contour legible without streaking the bark.
-        x = 100 if sign<0 else 490
+        x = 104 if sign<0 else 484
         path = [project(x+sign*(y-132)*.166+1.6*sin(y*.036),y,83)
                 for y in [-265,-62,15,56,91,137,184,221,239,268,299,321]]
-        widths = [34,31,29,29,27,27,29,30,31,32,34,36]
-        sweep(path,widths,(12,12,24) if sign<0 else (11,11,21),32,'solid',gloss=.36)
+        widths = [31,28,26,26,24,24,26,27,28,27,26,29]
+        sweep(path,widths,(14,14,25) if sign<0 else (13,14,24),32,'stone',gloss=.54)
         edge = [p+V((sign*(r-1),0,-6)) for p,r in zip(path,widths)]
-        sweep(edge,[.55,1,1.1,1.4,.7,1.9,2.5,1.1,1.4,2,1,.6],(21,23,35),7,'solid')
+        sweep(edge,[.55,1,1.1,1.4,.7,1.9,2.5,1.1,1.4,2,1,.6],(25,27,41),7,'solid')
         # The smaller stems lean back under the eaves, leaving just
         # a narrow glimpse of the lower windows between their trunks.
-        inner = 116 if sign < 0 else 463
-        stem = [(inner+sign*27,324),(inner+sign*4,271),(inner,239),
-                (inner+sign*5,211),(inner+sign*24,192)]
-        sweep([project(u,v,62) for u,v in stem],[12,10,8,7,5],(12,13,23),16,'solid')
+        inner = 119 if sign < 0 else 463
+        stem = [(inner+sign*22,316),(inner+sign*10,302),(inner+sign*9,286),
+                (inner+sign*12,277),(inner+sign*8,259),(inner+sign*5,239),
+                (inner+sign*5,216),(inner+sign*14,198)]
+        roots = [project(u,v,62) for u,v in stem]
+        sweep(roots,[13,11,9,8,10,8,7,5],(12,13,23),16,gloss=.65)
+        for j in range(4):
+            path = [p+V((j*4-6+3*sin(j+i),0,-7)) for i,p in enumerate(roots[1:])]
+            path[0] += V(((j-2)*4,3,-6))
+            sweep(path,[4,3,3.3,3,2,1.5,.4],(16,17,27),9,gloss=.71)
+        # A fork frames the sliver of lamplight on each side.
+        fork = [(inner+sign*13,301),(inner-sign*4,274),(inner-sign*9,266),
+                (inner-sign*15,250),(inner-sign*16,235),(inner-sign*18,222),
+                (inner-sign*13,215),(inner+sign*1,210),(inner+sign*24,205)]
+        sweep([project(u,v,94) for u,v in fork],[6,9,8,6,7,9,8,7,10],(13,14,22),14,gloss=.55)
+        # Buttresses run forward below the fork into the landing.
+        foot = V((87 if sign<0 else 490,307,0))
+        for dx,height in [(-7,3),(-4,-5),(2,0),(7,6)]:
+            start = project(inner+sign*7+dx,266+height,55)
+            end = foot+RIGHT*dx
+            path = [start,start.lerp(end,.34)+RIGHT*sign*(2+3*sin(dx)),
+                    start.lerp(end,.57)-RIGHT*sign*(1+cos(dx)),end-DOWN*3,end+DOWN*10]
+            sweep(path,[1.3,3,4.6,4,1],(10,11,19),10,gloss=.55)
+        glow(project(inner-sign,246,38),30,43,(17,18,24))
         # Layered sprays taper to individual leaves at the sky line.
         for branch in range(5):
             root = project(x, -72+branch*8, 230)
@@ -900,7 +959,7 @@ def background():
     for j in range(8):
         foot = a+(b-a)*j/8
         box(foot+DOWN*17,4,35,6,(14,15,29))
-    glow(project(166,234,264),79,63,(17,15,37))
+    glow(project(166,234,264),80,65,(19,19,38))
     # Narrow sill in front of the left string.
     a,b = project(181,239,297),project(214,236,297)
     quad(a,b,b+DOWN*16,a+DOWN*16,(14,13,24))
