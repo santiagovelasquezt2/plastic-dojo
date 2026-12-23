@@ -26,10 +26,17 @@ void fragment() {
 	vec3 sharp = textureLod(screen_map, uv, 0.0).rgb;
 	vec3 soft = textureLod(screen_map, uv, scale + 0.52 + 0.48 * edge).rgb;
 	vec3 glow = textureLod(screen_map, uv, scale + 3.25).rgb;
-	vec3 col = mix(sharp, soft, 0.53 + edge * 0.23);
-	col += max(glow - vec3(0.16), vec3(0.0)) * vec3(0.10, 0.10, 0.075);
+	// Keep the bright cores of wet stone and diffuse the light around them.
+	float sheen = smoothstep(0.13, 0.55, sharp.g);
+	vec3 col = mix(sharp, soft, 0.52 + edge * 0.25 - 0.21 * sheen);
+	vec3 halo = textureLod(screen_map, uv, scale + 1.85).rgb;
+	col += max(halo - vec3(0.23), vec3(0.0)) * vec3(0.085, 0.085, 0.06);
+	float clearing = smoothstep(0.012, 0.053, glow.g - glow.r);
+	col += max(glow - vec3(0.13), vec3(0.0)) * (0.095 + 0.17 * clearing);
+	float red = smoothstep(0.025, 0.09, halo.r - halo.g);
+	col = mix(col, halo, red * 0.34 * (1.0 - smoothstep(0.2, 0.45, sharp.r)));
 	col *= 1.0 - 0.26 * edge;
-	col += vec3(0.031, 0.031, 0.030) * (1.0 - smoothstep(0.02, 0.32, col.g));
+	col += vec3(0.031, 0.031, 0.030) * (1.0 - smoothstep(0.02, 0.28, col.g));
 	COLOR = vec4(col, 1.0);
 }"
 
