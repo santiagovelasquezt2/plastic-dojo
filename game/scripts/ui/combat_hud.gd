@@ -19,6 +19,7 @@ var health := PackedFloat32Array([1, 1, 1, 1])
 var displayed_health := health.duplicate()
 var chi := PackedFloat32Array([1, 1, 1, 1])
 var scores := PackedInt32Array([0, 0, 0, 0])
+var teams: Array[int] = []
 var external_clock := false
 var result := -1
 var banner := ""

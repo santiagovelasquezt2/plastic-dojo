@@ -16,7 +16,8 @@ var sun_direction := Vector3.ZERO
 func _ready() -> void:
 	var finishes := {}
 	for mesh_instance: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		var source := mesh_instance.mesh.surface_get_material(0) as StandardMaterial3D
+		# Editor parts can supply a tint or a procedural mesh via the override.
+		var source := mesh_instance.get_active_material(0) as StandardMaterial3D
 		if not finishes.has(source):
 			var material := ShaderMaterial.new()
 			material.shader = SELECTOR if selector_finish else PLASTIC

@@ -8,7 +8,8 @@ const SKIN := "8a463f"
 
 func _update_player(i: int, dt: float) -> void:
 	super(i, dt)
-	if stage.name != &"Glade":
+	# The two fitted costumes and their joint corrections belong to shot [05].
+	if stage.name != &"Glade" or player_count != 2 or i in _custom_parts:
 		return
 	var rig := fighters[i].get_node("FighterP%d" % (i + 1)) as Node3D
 	var stance := _stances[i]

@@ -32,6 +32,14 @@ const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
 
 ## The standalone card retains the captured availability matrix.
 @export var all_modes_on_merged_stages := false
+# Party selection state. Keep the existing confirmed signal for standalone cards.
+@export_range(2, 4) var player_count := 2:
+	set(value): player_count = clampi(value, 2, 4)
+@export var bot_seats: Array[int] = []
+@export var bot_difficulty: Array[int] = [1, 1, 1, 1]
+@export var custom_slots: Array[int] = []
+@export var bot_seed := 1
+@export var keyboard_p1 := false
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
 

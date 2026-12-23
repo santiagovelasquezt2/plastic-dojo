@@ -30,6 +30,9 @@ var rumble_enabled := true:
 		if not value:
 			for seat in Actions.SEATS:
 				stop_rumble(seat)
+# Live match preference for newly joined pads. Preserve existing ownership
+# and fall back to ordinary signup when all human seats are occupied.
+var preferred_seats: Array[int] = []
 var _seats: Array[Device] = [null, null, null, null]
 var _connected: Dictionary[int, Device] = {}
 var _keys := [{}, {}]
@@ -119,6 +122,11 @@ func join(id: int, requested := -1) -> int:
 				seat = i
 				break
 		if seat < 0:
+			for i in preferred_seats:
+				if not _seats[i]:
+					seat = i
+					break
+		if seat < 0:
 			seat = _seats.find(null)
 	if seat >= 0:
 		_assign(seat, pad)
@@ -154,6 +162,10 @@ func device_kind(seat: int) -> StringName:
 	if seat_device(seat) >= 0:
 		return _seats[seat].kind
 	return &"keyboard" if seat in [0, 1] else &""
+
+
+func connected_count() -> int:
+	return _connected.size()
 
 
 func has_pads() -> bool:
