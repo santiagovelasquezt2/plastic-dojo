@@ -75,7 +75,11 @@ func _init(device: int, pad_name: String, pad_guid: String, info: Dictionary) ->
 	_transports[_transport] = not serial.is_empty() or not path.is_empty()
 	if not path.is_empty():
 		_paths[path] = true
-	_settle_until = Engine.get_process_frames() + 2
+	_settle_until = Engine.get_physics_frames() + _settle_ticks()
+
+
+static func _settle_ticks() -> int:
+	return maxi(1, roundi(Engine.physics_ticks_per_second / 30.0))
 
 
 static func _auxiliary(value: String) -> bool:
@@ -173,7 +177,7 @@ func remember(old: RefCounted) -> void:
 	_returning = true
 	_active_axes.clear()
 	_blocked_axes.clear()
-	_settle_until = Engine.get_process_frames() + 2
+	_settle_until = Engine.get_physics_frames() + _settle_ticks()
 
 
 func mark_ambiguous(other: RefCounted) -> void:
@@ -244,7 +248,7 @@ func _settling(axis: JoyAxis, value: float) -> bool:
 		_blocked_axes.erase(axis)
 		_active_axes[axis] = true
 		return false
-	if Engine.get_process_frames() >= _settle_until or _active_axes.has(axis):
+	if Engine.get_physics_frames() >= _settle_until or _active_axes.has(axis):
 		return false
 	var threshold := Actions.TRIGGER_PRESS if axis >= JOY_AXIS_TRIGGER_LEFT else Actions.OUTER
 	if absf(value) >= (Actions.MENU_RELEASE if _returning else threshold):

@@ -12,11 +12,12 @@ const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
 const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step"]
 const LENGTH := {
+	&"paper_trail": 38, &"park_hit": 12, &"park_flash": 13, &"red_slash": 6, &"down_guard": 15, &"wood_dust": 21,
 	&"grab": 9, &"wall_slam": 24,
 	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"recovery_ring": 24, &"parry": 9,
 	&"punch": 16, &"kick": 16, &"target_break": 7, &"chi_spark": 12,
-	&"pot_hit": 6, &"throw_trail": 9, &"return_arc": 12,
+	&"pot_hit": 12, &"throw_trail": 9, &"fire_trail": 14, &"return_arc": 12,
 	&"hit": 16, &"weapon_hit": 6, &"staff_break": 34, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
@@ -53,6 +54,7 @@ class Effect:
 	var voice := 0
 	var last_sample := -1
 	var guard_age := 0.0
+	var compact := false
 	var heavy := false
 	var strength := 1.0
 	var bounce: OmniLight3D
@@ -64,6 +66,8 @@ class Effect:
 
 	# A thrown fighter kicks up a longer cloud than a wall jump.
 	func duration() -> int:
+		if compact:
+			return 4
 		return 42 if kind == &"wall_dust" and heavy else LENGTH[kind]
 
 	func stop_bounce() -> void:
@@ -77,6 +81,9 @@ class Effect:
 @onready var sounds := Sound.new()
 static var _atlas: Texture2D
 var target_sparks := false
+var small_sparks := false
+var tight_kicks := false
+var guard_scale := 1.0
 var _bursts: Array[Effect] = []
 var _tracked: Dictionary[int, Effect] = {}
 var _batch := ImmediateMesh.new()
@@ -282,8 +289,14 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 		VoiceBank.cue(&"round.ko", {priority = 3})
 	if kind == &"punch" and target_sparks:
 		kind = &"target_break"
+	if kind == &"block":
+		if small_sparks:
+			return
+		if fighter and fighter.knocked_down:
+			kind = &"down_guard"
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
+		effect.compact = small_sparks and kind in [&"hit", &"punch"]
 		if kind in [&"punch", &"kick"] and fighter:
 			effect.heavy = fighter.action in [&"heavy_punch", &"heavy_kick"]
 		elif kind == &"firefly_burst":
@@ -309,6 +322,11 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 func throw_trail(start: Vector3, finish: Vector3) -> void:
 	if start.distance_squared_to(finish) > .00001:
 		_spawn(&"throw_trail", start).end = finish
+
+
+func fire_trail(start: Vector3, finish: Vector3) -> void:
+	if start.distance_squared_to(finish) > .00001:
+		_spawn(&"fire_trail", start).end = finish
 
 
 func lightning_arc(start: Vector3, finish: Vector3) -> void:
@@ -387,9 +405,12 @@ func _physics_process(delta: float) -> void:
 	# A successful block emits a one-shot. The held stance has no moving
 	# signal, so follow the fighter's current guard direction.
 	for fighter in get_tree().get_nodes_in_group(&"ragdoll_fighters"):
+		if small_sparks:
+			continue
 		if (fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5) or fighter.guarding_slam():
 			var direction: Vector3 = fighter._direction
-			var point: Vector3 = fighter.bodies.Torso.global_position + direction * .68
+			var reach := .46 if guard_scale < .99 else .68
+			var point: Vector3 = fighter.bodies.Torso.global_position + direction * reach
 			track(&"guard", point, fighter)
 			var effect: Effect = _tracked[fighter.get_instance_id()]
 			effect.facing = fighter.facing
@@ -446,7 +467,7 @@ func _begin_effect(effect: Effect) -> void:
 	_center = effect.origin
 	var mat := _light
 	match effect.kind:
-		&"weapon_hit":
+		&"weapon_hit", &"pot_hit", &"fire_trail":
 			mat = _containment
 		&"guard", &"block", &"guard_fade":
 			mat = _alpha
@@ -684,7 +705,45 @@ func _draw_burst(effect: Effect) -> void:
 	var f := effect.frame
 	var t: float = f / effect.duration()
 	var fade := 1.0 - t
+	if effect.compact:
+		_glow(Vector2.ZERO, .23, ICE, fade)
+		for i in 6:
+			var axis := Vector2.from_angle(effect.phase + i * 2.4)
+			_line(axis * .03, axis * (.085 + .11 * t), .014, ICE if i % 2 else Color.WHITE, fade)
+		return
 	match effect.kind:
+		&"down_guard":
+			var size := .5 + .64 * smoothstep(0, 7, f)
+			var green := Color("8cff65")
+			var alpha := 1 - smoothstep(8, 15, f)
+			_stamp(RIM, Vector2.ZERO, Vector2.ONE * size, green, alpha)
+			_glow(Vector2.ZERO, size, green, .52 * alpha)
+		&"red_slash":
+			var offset := Vector2(.7 * t, .13 * t)
+			_stamp(RAY, offset, Vector2(1.05, .18), Color("ff3249"), fade, .18)
+			_line(offset - Vector2(.47, .09), offset, .033, Color("ff7357"), fade)
+		&"paper_trail":
+			for i in 15:
+				var offset := Vector2(-(.64 + .11 * (i % 8)) * t, t * (1.34 + .11 * (i % 6) - 2.35 * t))
+				var turn := i * 2.4 + t * 8
+				offset.y += .07 * sin(turn)
+				_stamp(BEAD, offset, Vector2(.13, .043), Color("fff6db"), sqrt(fade), turn)
+		&"wood_dust":
+			for i in 19:
+				var axis := Vector2.from_angle(effect.phase + i * 2.4)
+				var point := axis * (.26 + .48 * t) + Vector2(0, t * (.39 - t))
+				_stamp(CLOUD, point, Vector2.ONE * (.2 + .29 * t), Color("eea259"), .44 * fade, i + t)
+				_stamp(BEAD, point * 1.3, Vector2(.078, .027), GOLD, fade, i + 5 * t)
+		&"park_hit", &"park_flash":
+			var hot := effect.kind == &"park_hit"
+			var tint := Color("ff8329") if hot else ICE
+			var power := 1 - smoothstep(.34, 1, t)
+			_glow(Vector2.ZERO, 1.55, tint, power)
+			_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * (.6 + .56 * t), tint, power, effect.phase)
+			_glow(Vector2.ZERO, .68 if hot else .96, Color.WHITE, power)
+			for i in 13:
+				var axis := Vector2.from_angle(i * 2.4 + effect.phase)
+				_line(axis * .1, axis * (.29 + t * (.43 + .11 * (i % 3))), .029, tint, fade)
 		&"grab":
 			var size := .16 + .32 * sqrt(t)
 			_glow(Vector2.ZERO, size * 1.6, GOLD, fade)
@@ -780,14 +839,31 @@ func _draw_burst(effect: Effect) -> void:
 			var segment := Vector2(d.x, d.y)
 			_line(Vector2.ZERO, segment, .13 * fade, Color("e23093"), .58 * fade)
 			_line(Vector2.ZERO, segment, .041 * fade, Color("ff98cf"), .94 * fade)
+		&"fire_trail":
+			var d := (effect.end - effect.origin) / H
+			var segment := Vector2(d.x, d.y)
+			var heat := 1.0 - smoothstep(.18, 1.0, t)
+			_line(Vector2.ZERO, segment, .30 * heat, Color("ff5c0a"), .78 * heat)
+			_line(Vector2.ZERO, segment, .18 * heat, Color("ffb724"), .95 * heat)
+			_line(Vector2.ZERO, segment, .072 * heat, Color("fff8c8"), heat)
+			var mid := segment * .5
+			_glow(mid, .34 * heat, Color("ff8014"), .65 * heat)
+			_stamp(FLAME, mid, Vector2.ONE * (.24 * heat), Color("ffd84a"), .75 * heat, effect.phase + f * .2)
 		&"pot_hit":
-			var hot := 1 - smoothstep(1, 6, f)
-			_glow(Vector2.ZERO, .61, Color("ff721e"), hot)
-			_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * (.24 + .14 * t), Color("ff902b"), hot, effect.phase)
-			_glow(Vector2.ZERO, .22, Color("fff2a4"), hot)
-			for i in 9:
+			var hot := 1.0 - smoothstep(.15, 1.0, t)
+			var flash := 1.0 - smoothstep(0.0, .62, t)
+			_glow(Vector2.ZERO, 1.12 + .22 * t, Color("ff6314"), hot)
+			_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * (.58 + .24 * t), Color("ff921c"), hot, effect.phase + f * .07)
+			_stamp(FLAME, Vector2.ZERO, Vector2.ONE * (.48 + .16 * t), Color("ffcf2b"), hot, -effect.phase - f * .09)
+			_glow(Vector2.ZERO, .54, Color("ffe055"), flash)
+			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * .36, Color("fff9b0"), flash)
+			for i in 8:
+				var bearing := effect.phase + i * 2.4
+				_stamp(PLUME, Vector2.from_angle(bearing) * (.14 + .12 * t), Vector2(.32, .11),
+						Color("ffd030") if i % 2 else Color("fffad0"), hot, bearing)
+			for i in 11:
 				var axis := Vector2.from_angle(effect.phase + i * 2.4)
-				_line(axis * .06, axis * (.12 + .18 * t), .02, GOLD, fade)
+				_line(axis * .08, axis * (.20 + .30 * t), .028, GOLD, fade)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .65 + .15 * t, Color("ffe0bf"), alpha * .89)
@@ -880,28 +956,29 @@ func _landing(t: float) -> void:
 
 func _guard(side: float, angle: float, growth: float, fade: float, age: float) -> void:
 	fade *= 1.0 - 0.12 * smoothstep(6, 13, age)
-	var size := Vector2(-side * 0.61, 0.957) * growth
-	var center := Vector2(side * 0.108, 0.03).rotated(angle) * growth
-	_stamp(GLOW, center, Vector2(1.1, 1.34) * growth, Color("3a53b8"), fade * 0.41, angle)
+	var g := growth * guard_scale
+	var size := Vector2(-side * 0.61, 0.957) * g
+	var center := Vector2(side * 0.108, 0.03).rotated(angle) * g
+	_stamp(GLOW, center, Vector2(1.1, 1.34) * g, Color("3a53b8"), fade * 0.41, angle)
 	_stamp(GUARD, Vector2.ZERO, size, Color.WHITE, fade, angle)
 	var spread := smoothstep(2, 14, age)
-	var offset := Vector2(side * (spread - 0.26) * 0.045, 0).rotated(angle) * growth
+	var offset := Vector2(side * (spread - 0.26) * 0.045, 0).rotated(angle) * g
 	_stamp(LIP, offset, size, Color.WHITE, fade * smoothstep(0.0, 5.0, age), angle)
 
 
 func _recovery(f: float, phase: float) -> void:
 	var diameter := lerpf(.72, 1.46, 1 - exp(-f * .24))
-	var glow := smoothstep(-1, 3, f) * (1 - smoothstep(3, 15, f))
-	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("78ff42"), glow * .57)
-	_glow(Vector2.ZERO, diameter * 1.14, Color("35e66c"), glow * .64)
-	_stamp(CLOUD, Vector2(0, .04), Vector2(.65, .48), Color("a5ff69"), glow * .6)
+	var glow := smoothstep(-1, 3, f) * (1 - smoothstep(4, 16, f))
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("7cff48"), glow * .74)
+	_glow(Vector2.ZERO, diameter * 1.14, Color("35e66c"), glow * .62)
+	_stamp(CLOUD, Vector2(0, .04), Vector2(.56, .42), Color("a8ff74"), glow * .52)
 	for i in 7:
 		var travel := (f + i * .8) / 24
 		var offset := Vector2(.18 * sin(phase + i * 2.4 + travel), travel * .67 - .16)
 		var size := lerpf(.13, .052, travel)
 		var spark := smoothstep(.02, .24, travel) * (1 - smoothstep(.42, 1, travel))
 		_stamp(CLOUD, offset, Vector2(size, size * 2.3), Color("75ff63"), spark * .56, -.3)
-		_glow(offset, size, Color("e6ff9b"), spark * .67)
+		_glow(offset, size, Color("e6ff9b"), spark * .68)
 
 
 # Two 30 fps frames of light at the striking limb. Only thin embers
@@ -963,6 +1040,25 @@ func _contact_light(effect: Effect, gold: float, churn: float) -> void:
 			_stamp(SCATTER, floor_pos, Vector2(0.61, 0.182), Color("ffb363"), spill * 0.83, 0, 0.91)
 
 
+func _tight_starburst(f: float, phase: float) -> void:
+	var burst := 1.0 - smoothstep(1.0, 9.0, f)
+	var core := 1.0 - smoothstep(0.5, 5.5, f)
+	if burst > 0:
+		_glow(Vector2.ZERO, .44, Color("ff7a18"), burst * .92)
+		_glow(Vector2.ZERO, .28, Color("ffd438"), burst)
+		_stamp(BEAD, Vector2.ZERO, Vector2.ONE * .17, Color("fffbe0"), core)
+		for i in 8:
+			var angle := phase + i * TAU / 8.0
+			var ray_len := (.24 if i % 2 == 0 else .15) * (.82 + .35 * smoothstep(0, 3, f))
+			_stamp(RAY, Vector2.from_angle(angle) * ray_len * .52, Vector2(ray_len, .052),
+					Color("ffe76a") if i % 2 == 0 else Color("ff9e2c"), burst, angle)
+	var spark_fade := 1.0 - smoothstep(2.0, 14.0, f)
+	for i in 7:
+		var dir := Vector2.from_angle(phase + i * 2.4)
+		var dist := .10 + .28 * (1.0 - exp(-f * .26))
+		_line(dir * (dist - .07 * burst), dir * dist, .016, GOLD, spark_fade * .9)
+
+
 func _contact(effect: Effect) -> void:
 	var f := effect.frame
 	var phase := effect.phase
@@ -980,6 +1076,9 @@ func _contact(effect: Effect) -> void:
 		spread = 1.0 - 0.42 * pow(sin(phase - 2.4), 2) if kick else 0.8
 		if not effect.heavy:
 			_melee(f, phase, spread)
+			return
+		if kick and tight_kicks:
+			_tight_starburst(f, phase)
 			return
 		_strike_flash(f, phase, kick)
 		if not kick:

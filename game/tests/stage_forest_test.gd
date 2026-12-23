@@ -63,6 +63,40 @@ func _composition() -> void:
 			"Visible beam edge at %d, mesh error %f" % [u, closest])
 
 
+func _v11_finishes() -> void:
+	var model := FileAccess.open("res://assets/stages/staring_forest/staring_forest.glb", FileAccess.READ)
+	_check(model != null and model.get_length() > 0 and model.get_length() <= 6_000_000,
+		"Forest GLB size budget")
+	# Lacy alpha-masked 512x512 leaf atlas must have genuine sky/mist perforations.
+	var foliage: MeshInstance3D = stage.get_node("Scenery/foliage")
+	var fmat := foliage.material_override as ShaderMaterial
+	var ftex := fmat.get_shader_parameter("paint") as Texture2D
+	_check(ftex != null and ftex.get_width() == 512 and ftex.get_height() == 512,
+		"Lacy 512x512 foliage atlas")
+	if ftex != null:
+		var img := ftex.get_image()
+		var transparent := 0
+		var total := 0
+		for py in range(0, img.get_height(), 4):
+			for px in range(0, img.get_width(), 4):
+				total += 1
+				if img.get_pixel(px, py).a < 0.42:
+					transparent += 1
+		var open_ratio := float(transparent) / float(maxi(1, total))
+		_check(open_ratio >= 0.25 and open_ratio <= 0.78,
+			"Foliage lacy perforation ratio %0.2f" % open_ratio)
+	# Verify Focus depth-mist shader and Lens diffusion shader are wired.
+	var focus: MeshInstance3D = stage.get_node_or_null("Focus")
+	var diff: ColorRect = stage.get_node_or_null("Lens/Diffusion")
+	_check(focus != null and focus.mesh != null and diff != null and diff.material is ShaderMaterial,
+		"Forest Focus and Lens shaders")
+	for name in ["inclined", "upright", "moss", "haze", "grain", "foliage"]:
+		var piece: MeshInstance3D = stage.get_node("Scenery/" + name)
+		var arrays := piece.mesh.surface_get_arrays(0)
+		_check(arrays[Mesh.ARRAY_VERTEX].size() > 0 and arrays[Mesh.ARRAY_COLOR].size() > 0,
+			"Mesh vertices and colors for " + name)
+
+
 func _layout() -> void:
 	for uv in [Vector2(1, 209), Vector2(91.8, 209), Vector2(92.2, 273), Vector2(139.8, 273),
 			Vector2(140.2, 297.04), Vector2(190, 309), Vector2(242, 322.5), Vector2(284, 329),
@@ -132,6 +166,7 @@ func _run() -> void:
 	await physics_frame
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "Jolt")
 	_composition()
+	_v11_finishes()
 	for rate in [60, 120]:
 		Engine.physics_ticks_per_second = rate
 		await process_frame

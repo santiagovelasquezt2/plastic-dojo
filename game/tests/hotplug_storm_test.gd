@@ -132,7 +132,10 @@ func _interfaces() -> void:
 	_tap(0, JOY_BUTTON_A)
 	_tap(1, JOY_BUTTON_A)
 	_check(not pads.has_pads() and pads.seat_device(0) < 0, "no identity or zero buttons")
+	var settle_start := Engine.get_physics_frames()
 	pads.simulate_connect(2, "", guid, 0, 0, "sony")
+	_check(pads._connected[2]._settle_until == settle_start + Device._settle_ticks(),
+			"startup settle uses fixed physics ticks")
 	_check(pads.join(2) == 0 and not pads.seat_label(0).is_empty() and pads.device_kind(0) == &"playstation",
 			"nameless pad classified by GUID")
 	pads.simulate_motion(2, JOY_AXIS_TRIGGER_RIGHT, -1)
@@ -206,6 +209,15 @@ func _twins() -> void:
 	pads.simulate_disconnect(2)
 	_check(pads.pad_count() == 1 and pads.seat_device(0) == 3, "path identifies twin, old index retires late")
 	_clear()
+	for order in [[5, 2], [2, 5]]:
+		pads.simulate_connect(0, NAMES[0][1], _guid(0, true), 0, 0, "det_twin")
+		pads.join(0)
+		for id in order:
+			pads.simulate_connect(id, NAMES[0][0], _guid(0, false), 0, 0, "det_twin")
+		_check(pads._devices.keys() == [0, 2, 5], "sorted _devices before detach")
+		pads.simulate_disconnect(0)
+		_check(pads.seat_device(0) == 2, "deterministic twin fallback independent of attach order")
+		_clear()
 
 
 # Tokens 0/1 and 2/3 are the two owners' BT/USB endpoints. Tokens 4/5

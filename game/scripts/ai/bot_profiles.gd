@@ -6,6 +6,9 @@ const NAMES := ["Easy", "Normal", "Hard", "Expert", "Master Bao"]
 # Reaction in seconds, band in metres. Pace is the time between new
 # commitments in 30 Hz decisions. Linked attacks share one commitment.
 # Even Master Bao can hesitate, miss, drop guard or fumble a link.
+# Footage M 2900–2990 shows the Bao outfit on Hard. Expert and Master
+# Bao are local extensions of Hard, independent of costume or tutorial.
+# See research/spec/bot_ai_footage_evidence.md for the measured exchanges.
 const LEVELS := [
 	{reaction=.55, accuracy=.48, confirm=.24, pace=Vector2i(24, 39), guard=.15,
 		grab=.09, combo=2, props=.28, hesitate=.32, recovery=.52, band=Vector2(.61, 1.14)},

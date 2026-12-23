@@ -10,6 +10,7 @@ for rate in 60 120; do
     exit 1
   fi
   grep -E '^\[BOT\] replay 120Hz Jolt [0-9a-f]{64}$' "$logs/$rate" > "$logs/$rate.sha"
+  grep -E '^\[BOT\] Expert/Bao replay 120Hz Jolt [0-9a-f]{64}$' "$logs/$rate" >> "$logs/$rate.sha"
   ./play.sh --headless --fixed-fps "$rate" --script res://tests/bot_equipment_test.gd 2>&1 | tee "$logs/$rate.gear"
   if grep -Eq 'ERROR:|\] FAIL' "$logs/$rate.gear" || ! grep -q '^\[BOTEQ\] PASS' "$logs/$rate.gear"; then
     exit 1
@@ -25,4 +26,4 @@ if ! cmp "$logs/60.sha" "$logs/120.sha"; then
   echo "[BOT] FAIL cross-rate replay in $logs" >&2
   exit 1
 fi
-echo "[BOT] PASS 3 cross-rate replays in $logs"
+echo "[BOT] PASS 4 cross-rate replays in $logs"
