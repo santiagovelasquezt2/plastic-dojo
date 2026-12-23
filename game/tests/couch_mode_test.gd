@@ -87,6 +87,7 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = roundi(1.0 / root.get_process_delta_time())
 	pads = root.get_node("Pads")
 	pads.swap_confirm_back = false
+	pads.match_hints = false
 	pads.overscan = 2
 	review = "--review" in OS.get_cmdline_user_args()
 	_check(not Front.fullscreen([], false), "desktop window")
@@ -285,6 +286,9 @@ func _walk(guest: int) -> void:
 		_check(pads.overscan == value, "persist margin")
 		_geometry(value)
 	_tap(OKAY)
+	_tap(DOWN)
+	_tap(RIGHT)
+	_check(pads.match_hints, "enable match hints from title settings")
 	_tap(BACK)
 	_tap(DOWN)
 	_tap(OKAY)
@@ -292,6 +296,9 @@ func _walk(guest: int) -> void:
 	var arena := host.get_node_or_null("GladeMatch")
 	_check(arena != null, "two presses to play")
 	if arena:
+		pads.match_hints = false
+		pads.load_settings(path)
+		_check(pads.match_hints, "Quick Match keeps controller preferences")
 		_tap(START)
 		_check(paused, "manual pause")
 		_tap(DOWN)
@@ -300,6 +307,11 @@ func _walk(guest: int) -> void:
 		_check(arena.hud.controller.settings.visible, "settings from pause")
 		_safe_root(arena.hud.controller)
 		_safe_root(arena.hud.controller.settings)
+		arena.hud.controller.settings.settings_path = path
+		_tap(UP)
+		_tap(UP)
+		_tap(OKAY)
+		_check(not pads.match_hints, "disable match hints from pause")
 		_tap(BACK)
 		_tap(START)
 		_check(not paused, "resume")

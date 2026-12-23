@@ -3,7 +3,8 @@ extends "res://scripts/ui/controller_panel.gd"
 signal closed
 signal identify(seat: int, lit: bool)
 
-const LABELS := ["Swap confirm/back", "Rumble", "Intensity", "Stick deadzone", "Adjust Screen", "Identify"]
+enum Row { SWAP, RUMBLE, INTENSITY, DEADZONE, OVERSCAN, MATCH_HINTS, IDENTIFY }
+const LABELS := ["Swap confirm/back", "Rumble", "Intensity", "Stick deadzone", "Adjust Screen", "Match hints", "Identify"]
 var pattern := false
 var settings_path := Router.SETTINGS
 var seat := 0
@@ -48,23 +49,24 @@ func handle(event: InputEvent) -> void:
 		VoiceBank.cue(&"menu.accept" if action == &"ui_accept" else &"menu.cursor")
 		var step := -1 if action == &"ui_left" else 1
 		match cursor:
-			0: pads.swap_confirm_back = not pads.swap_confirm_back
-			1: pads.rumble_enabled = not pads.rumble_enabled
-			2:
+			Row.SWAP: pads.swap_confirm_back = not pads.swap_confirm_back
+			Row.RUMBLE: pads.rumble_enabled = not pads.rumble_enabled
+			Row.INTENSITY:
 				var level := roundi(pads.rumble_intensity * 4)
 				pads.rumble_intensity = (1 + posmod(level - 1 + step, 4)) * .25
-			3: pads.deadzone = posmod(pads.deadzone + step, Router.DEADZONES.size())
-			5:
-				if action == &"ui_accept":
-					_identify()
-				else:
-					seat = posmod(seat + step, 4)
-			4:
+			Row.DEADZONE: pads.deadzone = posmod(pads.deadzone + step, Router.DEADZONES.size())
+			Row.OVERSCAN:
 				if action == &"ui_accept":
 					pattern = true
 				else:
 					pads.overscan = posmod(pads.overscan + step, Prompts.TV.MARGINS.size())
-		if cursor != 5:
+			Row.MATCH_HINTS: pads.match_hints = not pads.match_hints
+			Row.IDENTIFY:
+				if action == &"ui_accept":
+					_identify()
+				else:
+					seat = posmod(seat + step, 4)
+		if cursor != Row.IDENTIFY:
 			_save_error = pads.save_settings(settings_path) != OK
 	queue_redraw()
 
@@ -120,11 +122,12 @@ func _draw() -> void:
 		return
 	_heading("Controller Settings", 126)
 	var values := ["On" if pads.swap_confirm_back else "Off", "On" if pads.rumble_enabled else "Off",
-			"%d%%" % roundi(pads.rumble_intensity * 100), Router.DEADZONES[pads.deadzone], Prompts.TV.LABELS[pads.overscan], "Player %d" % (seat + 1)]
+			"%d%%" % roundi(pads.rumble_intensity * 100), Router.DEADZONES[pads.deadzone],
+			Prompts.TV.LABELS[pads.overscan], "On" if pads.match_hints else "Off", "Player %d" % (seat + 1)]
 	for i in LABELS.size():
-		var y := 181 + 48 * i
+		var y := 179 + 42 * i
 		_label(LABELS[i], Vector2(478, y), 29, ORANGE if cursor == i else Color.WHITE, INK, 340, .73)
-		_well(Rect2(719, y - 21, 180, 43), cursor == i)
+		_well(Rect2(719, y - 18, 180, 37), cursor == i)
 		_label(values[i], Vector2(809, y), 24, Color.WHITE if cursor == i else INK)
 		if cursor == i:
 			for direction in [-1, 1]:
@@ -135,7 +138,7 @@ func _draw() -> void:
 		var x := 261 + 252 * i
 		var lit := i == _flashing and fmod(_remaining, .26) > .1
 		_marker(i, Vector2(x - 40, 482), 1.65 if lit else 1.0)
-		_label("P%d" % (i + 1), Vector2(x, 480), 26, ORANGE if cursor == 5 and i == seat else Color.WHITE, INK)
+		_label("P%d" % (i + 1), Vector2(x, 480), 26, ORANGE if cursor == Row.IDENTIFY and i == seat else Color.WHITE, INK)
 		var kind := pads.remembered_kind(i)
 		if kind != &"":
 			_device(kind, Vector2(x + 57, 481), .36)
@@ -147,7 +150,7 @@ func _draw() -> void:
 		_label(label, Vector2(x, 521), 23, BERRY if lit else INK, Color.TRANSPARENT, 220)
 	if _save_error:
 		_label("Cannot save input.cfg", Vector2(356, 609), 20, BERRY)
-	Prompts.draw(self, pads, &"identify" if cursor == 5 else &"settings", Vector2(740, 610))
+	Prompts.draw(self, pads, &"identify" if cursor == Row.IDENTIFY else &"settings", Vector2(740, 610))
 
 
 func _draw_controls() -> void:
