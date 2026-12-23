@@ -68,8 +68,9 @@ func _draw() -> void:
 		return
 	if tutorial:
 		if not speech:
+			_layout_markers()
 			_draw_player(0, false)
-	else:
+	if not tutorial or not speech:
 		if not lip.is_empty():
 			var a := get_transform().affine_inverse() * lip[0] * BASE / size
 			var b := get_transform().affine_inverse() * lip[1] * BASE / size
@@ -79,6 +80,7 @@ func _draw() -> void:
 			for width in [18, 10, 5]:
 				draw_polyline(rim, Color(glow, .2), width, true)
 			draw_polyline(rim, glow.lightened(.5), 3, true)
+	if not tutorial:
 		_solo_strip()
 		_progress(380, 31, scores[0])
 		for i in str(scores[0]).length():
@@ -88,6 +90,11 @@ func _draw() -> void:
 				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
 	if combo > 0 and _markers.has(1):
 		var pos: Vector2 = Prompts.TV.projected(self, _markers[1]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
+		if tutorial:
+			pos.x -= 74
+			pos.y = maxf(32, pos.y + 26)
+			for i in 5:
+				draw_circle(pos + Vector2(16, -10), 40 - 5 * i, Color(1, .55, .16, .11))
 		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, 25, 9, Color("ad35a0"))
 		draw_string(_bold, pos, "%dx" % combo, 0, -1, 25, Color("fddb8b"))
 	if results:

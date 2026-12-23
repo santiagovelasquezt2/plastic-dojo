@@ -9,6 +9,7 @@ const BAO := preload("res://scenes/characters/master_bao.tscn")
 var player: Fighter
 var frozen := false
 var grab_held := false
+var _disc_time := 0.0
 var _focus := &""
 var _focus_tick := 0.0
 var _return_tick := 0.0
@@ -129,13 +130,27 @@ func set_frozen(value: bool) -> void:
 	hud.queue_redraw()
 
 
+func break_air_target(point: Vector3, count: int) -> void:
+	player.air_contact(point)
+	vfx.trigger(&"disc_chips", point)
+	vfx.audio.play_event(&"target_bare", {position = point})
+	hud.combo = count if count > 1 else 0
+	_disc_time = 39
+
+
 func tick(dt := 0.0) -> void:
 	if dt <= 0.0:
 		dt = get_physics_process_delta_time()
 	for i in fighters.size():
 		_update_player(i, dt)
 	if hud.tutorial:
+		if _disc_time > 0:
+			_disc_time = maxf(0, _disc_time - 60 * dt)
+			if _disc_time == 0:
+				hud.combo = 0
 		_follow_chi(dt)
+		if stage.name == &"Glade" and _focus == &"":
+			_frame_decks()
 	var axis := _movement()
 	if not _stances.is_empty() and absf(axis.x) > 0.05:
 		_stances[0].release()
@@ -146,6 +161,25 @@ func tick(dt := 0.0) -> void:
 	player.set_aim(_aim(0))
 	if grab_held and player.action == &"" and not player.grip and not player.carrying:
 		player.press(&"grab", _aim(0), true)
+
+
+# In the high deck shots Bao can occupy the bottom quarter of the frame.
+# Start the bank blur just below the projected lane, even during the descent.
+func _frame_decks() -> void:
+	var bank := camera.unproject_position(Vector3.UP * .18)
+	var height := get_viewport().get_visible_rect().size.y
+	var lens: ShaderMaterial = stage.get_node("Lens/Diffusion").material
+	lens.set_shader_parameter("bank_start", clampf(bank.y / height - .025, .718, 1.0))
+	if not player.grip:
+		if not hud.lip.is_empty():
+			hud.lip.clear()
+		return
+	var glade := preload("res://scripts/stages/glade_stage.gd")
+	var deck := glade.UPPER if player.grip.global_position.x < stage.global_position.x else glade.LOWER
+	var line := PackedVector2Array()
+	for point: Vector2 in [deck.front(), deck.back()]:
+		line.append(camera.unproject_position(stage.to_global(Vector3(point.x, point.y, 0))))
+	hud.lip = line
 
 
 # Keep both the lesson and the comparison take on the same physics clock.

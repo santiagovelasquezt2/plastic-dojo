@@ -392,6 +392,8 @@ func _physics_process(dt: float) -> void:
 					if targets.strike(_last_tip, tip, .32 if move == &"firefly" else .18):
 						if move == &"firefly":
 							player.firefly_contact(tip)
+						elif player._air_strike():
+							arena.break_air_target(tip, BASIC.size() - targets.discs.size())
 						else:
 							arena.vfx.trigger(&"hit", tip)
 							arena.vfx.audio.play_event(&"target_bare", {position = tip})

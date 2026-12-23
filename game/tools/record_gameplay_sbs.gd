@@ -8,12 +8,13 @@ const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const LESSON := preload("res://scenes/challenges/solo_arena.tscn")
 const Solo := preload("res://scripts/challenges/solo_arena.gd")
 const CHI_LESSONS := ["lightning_ball", "tutorial_meditate", "firefly", "slam"]
-const LESSON_SHOTS := [
+const AIR_LESSONS := ["air_punch", "air_kick", "wall_jump", "double_jump", "ledge_swing"]
+const LESSON_SHOTS := AIR_LESSONS + [
 	"punch_heavy", "kick_heavy_ground", "kick_heavy_flying", "block", "combo_drop_in", "combo_launch"
 ]
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
-const TRACKED := ["city_park", "combo", "air_punch", "air_kick", "wall_jump", "double_jump",
-	"duel_firefly", "duel_slam", "duel_lightning", "fish_launch", "staff", "clay_pot"]
+const TRACKED := ["city_park", "combo", "duel_air_punch", "duel_air_kick", "duel_wall_jump", "duel_double_jump",
+	"duel_firefly", "duel_slam", "duel_lightning", "fish_launch", "staff_duel", "clay_pot"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
 var previous_star: Vector3
@@ -107,7 +108,7 @@ func _start_take() -> void:
 		elif shot == "village":
 			arena.stage.get_node("SpawnP1").position = Vector3(-1.28, .06, 0)
 			arena.stage.get_node("SpawnP2").position = Vector3(.94, .11, 0)
-	elif shot in ["staff", "clay_pot", "recovery"]:
+	elif shot in ["staff_duel", "clay_pot", "recovery"]:
 		arena.get_node("Glade/SpawnP1").position = Vector3(-1.1, .033, 0)
 		arena.get_node("Glade/SpawnP2").position = Vector3(.6, .07, 0)
 	elif shot == "match":
@@ -126,12 +127,22 @@ func _start_take() -> void:
 			"pot_carry", "crate_carry", "pot_pair", "pot_arc", "clay_pot"]:
 		arena.outfits = arena.outfits.duplicate()
 		arena.outfits[1] = preload("res://scenes/characters/master_bao.tscn")
+	if shot in ["nunchaku", "fish", "staff"]:
+		# Use the same slots as the match editor without consulting a user save.
+		arena.editor_save_path = "res://tools/weapon_outfits.cfg"
 	root.add_child(arena)
 	current_scene = arena
 	if arena is Solo:
 		_start_lesson(arena)
 	p1 = arena.fighters[0]
 	p2 = arena.fighters[1]
+	if shot in AIR_LESSONS:
+		_prepare_air()
+	elif shot == "air_dive":
+		p1 = arena.fighters[3]
+		p1.facing = 1
+		arena.camera.position = Vector3(-.83, 2.81, 10.5)
+		arena.camera.reset_physics_interpolation()
 	if shot == "getup_prone":
 		# Red pointer on the dock is P4. Follow the attacking pair in
 		# these two slots without changing their seat colours or HUD.
@@ -140,6 +151,9 @@ func _start_take() -> void:
 		p2.facing = -1
 		arena.camera.position = Vector3(.96, 1.43, 8.1)
 		arena.camera.reset_physics_interpolation()
+	if shot in ["fish", "staff"]:
+		# Only the pupil has a player strip in the two single-player cuts.
+		arena.hud.player_count = 1
 	if shot in TRACKED:
 		arena.camera.hold_opening = false
 	elif move_shot:
@@ -155,8 +169,9 @@ func _start_take() -> void:
 				targets.radius = .54
 				targets.place(Vector3(.86, 2.78, 0) * p1.H, Color("254669"))
 				targets.place(Vector3(2, .97, 0) * p1.H, Color("254669"))
-		"staff":
+		"staff_duel":
 			_equip("staff")
+			prop = p1.held_prop
 		"recovery":
 			# The gold pot still knocks a standing opponent off their feet.
 			_equip("gold_pot")
@@ -204,28 +219,37 @@ func _start_take() -> void:
 			_show_victory()
 		"park_taunt":
 			arena.mode.scores = PackedInt32Array([23, 32])
-		"nunchaku", "fish", "fish_launch", "shuriken":
-			if shot == "nunchaku":
+		"fish":
+			# The left fighter keeps the tail after the right jacket lifts.
+			prop = _loose("fish", 0, 0)
+			prop.pickup(p2)
+		"nunchaku", "fish_combo", "fish_launch", "nunchaku_contact", "shuriken":
+			if shot.begins_with("nunchaku"):
 				# Both fighters face outwards during the first Windmill pass.
 				p1.facing = -1
 				p2.facing = 1
-			_equip("fish" if shot == "fish_launch" else shot)
+			_equip(shot.get_slice("_", 0))
 			prop = p1.held_prop
-			if shot == "nunchaku":
+			if shot.begins_with("nunchaku"):
 				_loose("nunchaku", 0, 0).pickup(p2)
 			elif shot == "shuriken":
 				targets = Targets.new()
 				arena.add_child(targets)
 				targets.radius = .85
 				targets.place(p1.pelvis.global_position + Vector3(.32, 3.85, 0))
-		"staff_deck":
+		"staff", "staff_deck":
 			_equip("staff")
 			prop = p1.held_prop
 			targets = Targets.new()
 			arena.add_child(targets)
 			targets.radius = .32
-			for x in [-2.14, -1.50, -.86]:
-				targets.place(Vector3(x, 1.67 - .08 * (x + 1.5), 0) * p1.H)
+			var marks := [-1.77, -1.36, -.95] if shot == "staff" else [-2.14, -1.50, -.86]
+			if shot == "staff":
+				# The first two frames precede the visible cut. Let the
+				# rising cap break the last ground disc during that run-in.
+				targets.place(Vector3(1.44, .80, 0))
+			for x in marks:
+				targets.place(Vector3(x, 1.72 - .08 * (x + 1.5), 0) * p1.H)
 		"staff_turn":
 			_equip("staff")
 		"crate_carry":
@@ -436,19 +460,43 @@ func _stage_move() -> bool:
 			a = Vector2(-2.5, .1)
 			b = Vector2(-1.98, .06)
 			lens = Vector3(-1, .88, 5.35)
-		"air_punch":
+		"air_punch", "air_kick", "wall_jump", "double_jump", "ledge_swing":
+			a = Vector2(-1.48, 1.53)
+			b = Vector2(1.19, .14)
+			lens = Vector3(.08, 2.46, 7.12)
+			match shot:
+				"wall_jump":
+					a = Vector2(1.95, 2.47)
+					b = Vector2(.83, .14)
+					lens = Vector3(1.83, 1.97, 7.34)
+				"double_jump":
+					a = Vector2(-2.22, 1.64)
+					lens = Vector3(-.96, 3.4, 7.48)
+				"ledge_swing":
+					a = Vector2(-2.12, 1.59)
+					b = Vector2(3.16, .2)
+					lens = Vector3(.24, 1.5, 7.35)
+		"air_dive":
+			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
+			arena.player_count = 4
+			arena.stage.get_node("SpawnP1").position = Vector3(.3, 2.64, 0)
+			arena.stage.get_node("SpawnP2").position = Vector3(2.15, 0, 0)
+			arena.stage.get_node("SpawnP3").position = Vector3(-4, 0, 0)
+			arena.stage.get_node("SpawnP4").position = Vector3(3.41, 0, 0)
+			return true
+		"duel_air_punch":
 			a = Vector2(-.44, .02)
 			b = Vector2(.07, .01)
 			lens = Vector3(0, .85, 4.5)
-		"air_kick":
+		"duel_air_kick":
 			a = Vector2(-1.5, .03)
 			b = Vector2(.85, 2.33)
 			lens = Vector3(0, 2.0, 7.8)
-		"wall_jump":
+		"duel_wall_jump":
 			a = Vector2(2.5, .18)
 			b = Vector2(.5, .055)
 			lens = Vector3(1.5, 1.25, 6.2)
-		"double_jump":
+		"duel_double_jump":
 			a = Vector2(-2.75, .15)
 			b = Vector2(.3, .04)
 			lens = Vector3(-1.2, 1.15, 5.8)
@@ -475,12 +523,28 @@ func _stage_move() -> bool:
 			lens = Vector3(-1.4, 2.25, 5.4)
 		"fish":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
+			arena.seconds = 241
+			arena.player_count = 3
+			arena.custom_slots = [-1, 2, 4]
+			arena.stage.get_node("SpawnP3").position = Vector3(-3.38, .02, 0)
+			a = Vector2(-5.82, .86)
+			b = Vector2(-6.28, .86)
+			lens = Vector3(-5.06, 1.18, 8.55)
+		"fish_combo":
+			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
 			a = Vector2(-5.74, .86)
 			b = Vector2(-6.43, .86)
 			lens = Vector3(-5.48, 1.16, 9.35)
 		"fish_launch":
 			b = Vector2(.12, .03)
 		"nunchaku":
+			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+			arena.seconds = 259
+			arena.custom_slots = [0, 1]
+			a = Vector2(-2.08, 3.52)
+			b = Vector2(.10, 3.48)
+			lens = Vector3(-.99, 4.07, 3.97)
+		"nunchaku_contact":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
 			a = Vector2(-1.95, 3.52)
 			b = Vector2(-.08, 3.48)
@@ -492,12 +556,14 @@ func _stage_move() -> bool:
 			lens = Vector3(-3.55, 3.02, 9.5)
 		"staff_turn":
 			a = Vector2(1.55, .18)
-			b = Vector2(3.35, .21)
+			b = Vector2(2.78, .21)
 			lens = Vector3(-.16, 1.5, 6.05)
-		"staff_deck":
+		"staff", "staff_deck":
+			if shot == "staff":
+				arena.custom_slots = [3, -1]
 			a = Vector2(1.44, .17)
-			b = Vector2(-3.77, .32)
-			lens = Vector3(-.25, 1.34, 5.75)
+			b = Vector2(3.82 if shot == "staff" else -3.77, .32)
+			lens = Vector3(-.78, 1.69, 6.45) if shot == "staff" else Vector3(-.25, 1.34, 5.75)
 		"wall_slam":
 			a = Vector2(2.38, .18)
 			b = Vector2(2.9, .19)
@@ -655,7 +721,7 @@ func _cue(kind: StringName, _point: Vector3) -> void:
 	# halo is cosmetic and can fire on either side of floor contact.
 	if kind == &"recovery_ring" and shot in ["wall_slam", "wall_rebound"]:
 		return
-	if kind in [&"punch", &"kick", &"grab", &"hit", &"block", &"parry", &"recovery_ring"]:
+	if kind in [&"wall_dust", &"dive_burst", &"punch", &"kick", &"grab", &"hit", &"block", &"parry", &"recovery_ring"]:
 		_mark(kind)
 	elif kind in [&"chi_charge", &"slam", &"chi_pulse", &"lightning_explosion", &"firefly_burst"]:
 		_mark(kind)
@@ -841,6 +907,132 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			_once("settle")
 
 
+func _prepare_air() -> void:
+	arena.camera.h_offset = 0
+	arena.camera.v_offset = 0
+	arena.camera.reset_physics_interpolation()
+	targets = Targets.new()
+	arena.add_child(targets)
+	targets.radius = .46
+	if shot in ["air_punch", "air_kick", "wall_jump"]:
+		targets.place(Vector3(2.35, 2.03, 0), Color("254669"))
+	if shot in ["air_punch", "air_kick"]:
+		targets.place(Vector3(1.68, 4.93, 0) if shot == "air_kick" else Vector3(2.02, 4.61, -.41), Color("254669"))
+	if shot == "air_punch":
+		targets.place(Vector3(-.41, 6.45, 0), Color("254669"))
+	if shot == "double_jump":
+		# In the crossing the fighter passes in front of the two red
+		# targets. Keep their faces behind the wrist and the raised knee.
+		targets.radius = .91
+		for x in [-1.96, -.01]:
+			targets.place(Vector3(x, 7.62, -.73), Color("b83b21"))
+	var pink := shot in ["air_punch", "ledge_swing"]
+	var rig := p1.get_node("FighterP1")
+	var head := rig.get_node("Pelvis/Torso/Head")
+	for child in head.get_children():
+		if child.name in Parts.HAIR_MESHES:
+			child.hide()
+	var hair := Parts.piece(Parts.HAIR, 13 if pink else 1)
+	head.add_child(hair)
+	if pink:
+		for mesh in hair.get_children():
+			var cloth: StandardMaterial3D = mesh.material_override
+			cloth.emission_enabled = true
+			cloth.emission = Color("f637a1")
+			cloth.emission_energy_multiplier = .7
+	var palette := {"Trousers": Color("2656e2" if pink else "22212a"), "Jacket": Color("d69572" if pink else "292529")}
+	for mesh: MeshInstance3D in rig.get_node("Pelvis").find_children("*", "MeshInstance3D", true, false):
+		var material := mesh.mesh.surface_get_material(0)
+		if material and material.resource_name in palette:
+			var part := material.resource_name
+			mesh.material_override.set_shader_parameter("pigment", palette[part])
+
+
+func _drive_air(f: int, edge: bool) -> void:
+	var hip := p1.pelvis.global_position
+	var camera := arena.camera
+	match shot:
+		"air_punch", "air_kick":
+			var boot := shot == "air_kick"
+			p1.set_move(1 if f >= (0 if boot else 7) and f < (42 if boot else 38) else 0, true)
+			if edge and f == (6 if boot else 2):
+				p1.press(&"jump")
+			if edge and f == (21 if boot else 23):
+				p1.press(&"kick" if boot else &"punch", Vector2(1, -.39) if boot else Vector2.RIGHT)
+			if p1._air_strike() and not p1.grounded:
+				_once("air_" + String(p1.action))
+			var tip := p1._tip()
+			if p1._air_strike() and p1._phase_started and p1.frame <= p1._window().x + p1._window().y:
+				if targets.strike(last_tip, tip, .18):
+					(arena as Solo).break_air_target(tip, 4 if boot else 3)
+					_once("break")
+			last_tip = tip
+			var pan := smoothstep(9, 60, f)
+			var rise := .18 if boot else .47
+			var follow := sin(PI * smoothstep(5, 59, f))
+			camera.position = Vector3(.08 + (.97 if boot else .62) * pan, 2.39 + .10 * pan + rise * follow, 7.12 + .12 * pan)
+		"wall_jump":
+			p1.set_move(1 if f >= -4 and p1._jump_take < 0 else 0, true)
+			if hip.x > 5.76 and p1._jump_take < 0 and not p1.grounded:
+				p1.press(&"jump")
+			if p1._wall_brace > 0:
+				_once("brace")
+			if p1._jump_take == 0 and p1._wall_brace == 0 and p1._velocity().x < -2:
+				_once("wall_jump")
+			var pan := smoothstep(15, 69, f)
+			var lead := smoothstep(4, 28, f) * (1 - smoothstep(38, 65, f))
+			camera.position = Vector3(1.83 + .54 * pan + .51 * lead, 1.97 - .91 * pan, 7.34 - 2.13 * pan)
+		"double_jump":
+			p1.set_move(1 if f >= 5 and f < 58 else 0, true)
+			if edge and f in [21, 35, 78]:
+				p1.press(&"jump")
+			if p1._extra_jump and p1._velocity().y > 0:
+				_once("double_jump")
+			if p1._extra_jump and p1.bodies.Torso.rotation.z > 1.4:
+				_once("layout")
+			var pan := smoothstep(23, 96, f)
+			var lift := smoothstep(16, 43, f) * (1 - smoothstep(51, 66, f))
+			var plant := smoothstep(53, 67, f) * (1 - smoothstep(74, 92, f))
+			var height := 3.4 + .48 * pan + .51 * lift - .32 * plant - .16 * sin(pan * TAU)
+			camera.position = Vector3(-.96 + 1.5 * pan, height, 7.48 - 1.67 * pan)
+			# Check the planted pose after the moving camera has caught up.
+			if edge and f == 68 and p1.grounded and p1._on_deck:
+				var deck := camera.unproject_position(hip + Vector3.DOWN * .8)
+				if deck.y < root.get_visible_rect().size.y * .91:
+					_once("deck_visible")
+		"ledge_swing":
+			if edge and f == -9:
+				p1.press(&"jump", Vector2(0, -1))
+			if edge and f == -3:
+				p1.press(&"grab", Vector2(0, 1), true)
+			if p1.grip:
+				_once("pin")
+				p1.set_move(1 if f >= 36 else 0, true)
+				var radius := hip - p1.grip.global_position
+				if radius.y > .5:
+					_once("inversion")
+				if observed.has("inversion") and radius.y < -.6:
+					_once("return")
+				if observed.has("return") and radius.x > .6 and radius.y > -.22 and f >= 150:
+					p1.press(&"jump")
+			elif p1._jump_take == 2:
+				_once("release")
+				p1.set_move(.68 if f < 244 else 0, true)
+				if p1._on_deck and p1.grounded and hip.x > 0:
+					_once("crossed")
+			var pan := smoothstep(183, 237, f)
+			camera.position = Vector3(.49, 1.10 + 1.31 * pan, 6.46 + 2.64 * pan)
+		"air_dive":
+			if edge and f in [-37, -9]:
+				p1.press(&"jump")
+			if edge and f == 0:
+				p1.press(&"punch", Vector2(0, -1))
+			if p1.action == &"dive":
+				_once("dive")
+	if p1.grounded and p1._on_deck and hip.y > 2.3 * p1.H:
+		_once("upper_deck")
+
+
 func _drive_target(f: int, edge: bool) -> void:
 	var flying := shot == "kick_heavy_flying"
 	if flying:
@@ -979,18 +1171,20 @@ func _drive_move(f: int, edge: bool) -> void:
 			_drive_prop(f, edge)
 		"grip_lift", "wall_rebound", "up_toss", "bank_slide":
 			_drive_fighter(f, edge)
-		"air_punch", "air_kick":
-			if shot == "air_kick":
+		"air_punch", "air_kick", "wall_jump", "double_jump", "ledge_swing", "air_dive":
+			_drive_air(f - (50 if shot == "air_dive" else 20), edge)
+		"duel_air_punch", "duel_air_kick":
+			if shot == "duel_air_kick":
 				p1.set_move(1.0 if f < 34 else 0.0, true)
 			if edge and f == 5:
 				p1.press(&"jump")
-				if shot == "air_punch":
+				if shot == "duel_air_punch":
 					p2.press(&"jump")
 			if edge and f == 27:
-				p1.press(&"punch" if shot == "air_punch" else &"kick", Vector2.RIGHT)
+				p1.press(&"punch" if shot == "duel_air_punch" else &"kick", Vector2.RIGHT)
 			if p1._air_take >= 0 and not p1.grounded:
 				_once("air_" + String(p1.action))
-		"wall_jump":
+		"duel_wall_jump":
 			p1.set_move(1.0 if p1._jump_take < 0 else -1.0, true)
 			if edge and f == 8:
 				p1.press(&"jump")
@@ -998,7 +1192,7 @@ func _drive_move(f: int, edge: bool) -> void:
 				p1.press(&"wall_jump")
 			if p1._jump_take == 0 and p1.pelvis.linear_velocity.x < 0:
 				_once("wall_jump")
-		"double_jump":
+		"duel_double_jump":
 			p1.set_move(1.0, true)
 			if edge and f == 18:
 				p1.press(&"jump")
@@ -1053,6 +1247,8 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once("taunt")
 		"grab_hold", "wall_slam", "grab_escape":
 			_grab_take(f, edge)
+		"staff":
+			_drive_staff(f, edge)
 		"staff_deck":
 			p1.set_move(-1.0 if f < 66 else (.8 if f > 93 and f < 134 else 0.0))
 			if edge and f == 24:
@@ -1090,15 +1286,39 @@ func _drive_move(f: int, edge: bool) -> void:
 						_once("target")
 						prop.queue_free()
 				previous_star = prop.global_position
-		"nunchaku", "fish", "fish_launch":
-			if shot == "fish":
-				if edge and f in [14, 37]:
-					p1.swing_prop(Vector2.UP, true)
-				if edge and f == 43:
+		"fish":
+			if edge and f == 9:
+				p2.swing_prop(Vector2.UP, true)
+			if p2.held_prop == prop and p2._weapon_clock > 0 and absf(prop.angular_velocity.z) > 5:
+				_once("fish")
+			if p1.knocked_down and p1.pelvis.linear_velocity.y > 6:
+				_once("launch")
+			if f >= 62 and p2.grounded and prop.holder == p2 and p1.health == 90:
+				_once("retained")
+			arena.camera.position.y = 1.18 + .32 * smoothstep(38, 66, f)
+			arena.camera.position.z = 8.55 - .4 * smoothstep(4, 54, f)
+		"nunchaku":
+			p2.set_move(-.08 if f == 26 else 0.)
+			if edge and f in [14, 55]:
+				p1.swing_prop(Vector2.UP, true)
+			if edge and f == 27:
+				p2.swing_prop(Vector2.LEFT, true)
+			if p1.held_prop and p1._weapon_clock > 0 and absf(prop.angular_velocity.z) > 5:
+				_once("nunchaku")
+			if p2.bodies.Torso.rotation_degrees.z > 28:
+				_once("lean")
+			if f >= 72 and p1.grounded and p2.grounded and p1.health == 100 and p2.health == 100 \
+					and p2.pelvis.global_position.x - p1.pelvis.global_position.x > 3.3:
+				_once("planted")
+		"nunchaku_contact", "fish_combo", "fish_launch":
+			if shot == "fish_combo":
+				if edge and f in [7, 30]:
+					p1.swing_prop(Vector2(-1, .65 if f == 7 else -.45))
+				if edge and f == 51:
 					p1.press(&"jump")
 				if observed.has("fish") and not p1.grounded and p1.pelvis.linear_velocity.y > 4:
 					_once("jump")
-				p1.set_move(-.72 if f >= 17 and f < 46 else 0.0)
+				p1.set_move(-.68 if f >= 9 and f < 39 else 0.0)
 				arena.camera.position.z = 9.35 - .6 * smoothstep(4, 54, f)
 			elif shot == "fish_launch":
 				if edge and f == 22:
@@ -1140,6 +1360,56 @@ func _drive_move(f: int, edge: bool) -> void:
 					_once("deck")
 			if p1.held_prop and p1._carry_clock >= 20 and (shot == "crate_break" or absf(p1.pelvis.linear_velocity.x) > .5):
 				_once(p1.held_prop.kind)
+
+
+# World-space stick direction at the reversals of the platform take.
+# The weapon motor supplies the response, with no edits to the shaft,
+# fighter transforms, hit results or fall after release.
+const STAFF_AIM := [
+	Vector2(0, 88), Vector2(5, 77), Vector2(16, -53), Vector2(21, -45),
+	Vector2(32, 36), Vector2(44, -14), Vector2(50, -21), Vector2(65, 51),
+	Vector2(72, 26), Vector2(78, -31), Vector2(86, 22), Vector2(96, -24),
+	Vector2(111, 28), Vector2(124, -8), Vector2(136, 6), Vector2(144, 0),
+]
+
+
+func _drive_staff(f: int, edge: bool) -> void:
+	if f < 69:
+		p1.set_move(-1, f < 23)
+	else:
+		p1.set_move(.92 if f >= 93 and f < 118 else 0.)
+	if edge and f == 26:
+		p1.press(&"jump")
+	if edge and f == 142:
+		p1.press(&"throw", Vector2(0, -1))
+	if edge and f < 142:
+		for i in range(1, STAFF_AIM.size()):
+			var b: Vector2 = STAFF_AIM[i]
+			if f <= b.x:
+				var a: Vector2 = STAFF_AIM[i - 1]
+				var pitch := remap(f, a.x, b.x, a.y, b.y)
+				p1.swing_prop(Vector2.from_angle(deg_to_rad(pitch)) * .65)
+				break
+	if not p1.grounded and p1.pelvis.linear_velocity.y > 4:
+		_once("jump")
+	if p1.grounded and p1.pelvis.global_position.y > 2.7:
+		_once("deck")
+	var centre: Vector3 = prop.get_node("Collision").global_position
+	var tip := prop.global_basis.x * 1.36
+	# These one-way deck targets take a strike from above the boards.
+	var before := targets.discs.duplicate()
+	var low := not observed.has("jump") and absf(prop.angular_velocity.z) > 6
+	if (low or observed.has("deck")) and targets.strike(centre - tip, centre + tip, .05):
+		_mark("ground_target" if low else "target")
+		for disc in before:
+			if disc not in targets.discs:
+				arena.vfx.trigger(&"staff_break", disc.global_position)
+	if prop._thrown and absf(sin(prop.rotation.z)) < .16 and prop.get_contact_count() > 0:
+		_once("flat")
+	var pan := smoothstep(8, 83, f)
+	var travel := smoothstep(92, 129, f)
+	arena.camera.position = Vector3(-.78, 1.69, 6.45).lerp(Vector3(-1.92, 2.20, 5.14), pan)
+	arena.camera.position.x += travel * .78
 
 
 func _impact(_ko: bool, fighter: ActiveRagdollFighter) -> void:
@@ -1217,7 +1487,7 @@ func _drive() -> void:
 				_equip("gold_pot")
 			if edge and f in [44, 148]:
 				p1.press(&"throw", Vector2(1, -.1))
-		"staff":
+		"staff_duel":
 			# Step into the spin, then jump back to open a lane for the throw.
 			var retreat := -.86 if f >= 38 and f < 91 else 0.0
 			p1.set_move(1.0 if gap > 1.45 and f < 34 else retreat)
