@@ -117,6 +117,28 @@ REELS = {
         Shot("up_toss", "Upward toss and floor bounce", TUTORIAL_V2, 192.75, 138,
              ("grab", "carry", "throw", "ascent", "descent", "floor", "floor_bounce", "rise")),
     ],
+    "13_heavy_strikes_block": [
+        # T 2659 and V2 3052 are the first missing target frames. T 6739
+        # is the single-support kick at the end of the tutorial string.
+        Shot("punch_heavy", "Heavy punch", TUTORIAL, 44.19415, 27,
+             ("punch_heavy", "break"), warmup=10),
+        Shot("kick_heavy_ground", "Grounded heavy kick", TUTORIAL, 112.245467, 20,
+             ("kick_heavy_ground", "kick", "down"), warmup=10),
+        Shot("kick_heavy_flying", "Flying heavy kick", TUTORIAL_V2, 50.4, 29,
+             ("kick_heavy_flying", "break", "upper_deck"), warmup=10),
+        Shot("block", "Side and overhead guard", TUTORIAL, 190.907383, 36,
+             ("side_guard", "block", "high_guard", "side_return"), warmup=10),
+    ],
+    "14_getup_prone_combo": [
+        # Whale Restaurant, red pointer. Pre-roll the knock so S 9260
+        # is the face-down landing, then follow the whole rise.
+        Shot("getup_prone", "Face-down recovery", "sD5j8GSyq4k", 154.133333, 25,
+             ("down", "rise", "getup_prone", "standing"), warmup=20),
+        Shot("combo_drop_in", "Launch and drop-in", TUTORIAL, 109.7096, 56,
+             ("punch", "punch", "punch", "down", "cross_under", "recovery_ring", "rise"), warmup=10),
+        Shot("combo_launch", "Kick string and canopy launch", TUTORIAL, 111.377933, 72,
+             ("cross_under", "rise", "kick", "punch", "punch", "kick", "down", "canopy"), warmup=65),
+    ],
 }
 
 
