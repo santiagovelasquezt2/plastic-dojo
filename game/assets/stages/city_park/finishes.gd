@@ -4,7 +4,7 @@ const GLAZE := preload("res://assets/stages/city_park/glaze.gdshader")
 
 
 # The parent builds the one-way seats and assigns its default paint in _ready.
-# Use the carved boards in the stage mesh and leave both platforms intact.
+# Use the stone ledges in the stage mesh and leave both platforms intact.
 func apply_finishes() -> void:
 	for seat in ["LeftBench", "RightBench"]:
 		for part in get_parent().get_node(seat).get_children():
