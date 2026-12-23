@@ -4,6 +4,7 @@ extends Node3D
 ## Read pelvis for live position. Call set_move for continuous input, press once
 ## for an action. Simulation and move windows advance exclusively on physics ticks.
 
+signal audio_cue(kind: StringName, point: Vector3)
 signal prop_thrown(aim: Vector3)
 signal impact(knockout: bool)
 signal damaged_by(source: ActiveRagdollFighter, amount: int)
@@ -734,6 +735,7 @@ func _air_jump(move: StringName, dt: float) -> void:
 		return
 	_clear_motion()
 	_jump_take = 0 if wall else 1
+	audio_cue.emit(&"jump", origin)
 	if wall:
 		facing = wall
 	else:
@@ -939,6 +941,7 @@ func _strike_impulse() -> void:
 				var victim := carrying
 				_drop()
 				victim._take_throw(self, _throw_velocity())
+				audio_cue.emit(&"throw_release", victim.pelvis.global_position)
 		&"lightning_ball":
 			var ball := LightningBall.new(_tip(), _direction, _charges)
 			_projectiles.append(ball)

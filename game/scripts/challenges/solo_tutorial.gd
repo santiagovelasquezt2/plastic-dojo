@@ -266,6 +266,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if move.is_empty():
 		return
 	get_viewport().set_input_as_handled()
+	if event.is_pressed() and (move in [&"back", &"review"] or
+			(arena.frozen and move in [&"guard", &"ok", &"jump"])):
+		VoiceBank.cue(&"post.stats" if lesson == &"complete" else &"lesson.page")
 	if move == &"back" and event.is_pressed():
 		if arena.frozen and _card > 0 and lesson != &"complete":
 			_show_card(_card - 1)
@@ -324,6 +327,7 @@ func _next() -> void:
 			arena.hud.medal = 4
 			arena.hud.results = true
 			arena.set_frozen(true)
+			get_node("/root/Voices").results(4)
 			completed.emit()
 			return
 	if lesson in [&"lightning_ball", &"firefly", &"slam"]:
@@ -333,13 +337,17 @@ func _next() -> void:
 
 
 func _place(points: Array, ink: Color) -> void:
+	arena.vfx.audio.play_event(&"target_spawn")
 	for point: Vector2 in points:
 		targets.place(Vector3(point.x, point.y, 0) * Fighter.H, ink)
 
 
 func _power(kind: StringName, point: Vector3, source: Object) -> void:
 	if not arena.frozen and lesson == &"lightning_ball":
+		var remaining: int = targets.discs.size()
 		targets.strike_ball(kind, point, source, player)
+		if targets.discs.size() < remaining:
+			arena.vfx.audio.play_event(&"combo_ping", {position = point, step = LIGHTNING.size() - targets.discs.size()})
 
 
 func _impact(_ko: bool) -> void:
@@ -386,6 +394,9 @@ func _physics_process(dt: float) -> void:
 							player.firefly_contact(tip)
 						else:
 							arena.vfx.trigger(&"hit", tip)
+							arena.vfx.audio.play_event(&"target_bare", {position = tip})
+						var count := FIREFLY.size() if move == &"firefly" else BASIC.size()
+						arena.vfx.audio.play_event(&"combo_ping", {position = tip, step = count - targets.discs.size()})
 						_kicked = _kicked or strike == &"kick"
 						if lesson == &"punch" or targets.discs.is_empty():
 							_next()
@@ -394,7 +405,7 @@ func _physics_process(dt: float) -> void:
 			if player.action == &"grab" and player.frame >= 9 and player.grounded and near_staff:
 				staff_held = true
 				staff.global_position = tip
-				arena.vfx.audio.play(&"grab")
+				arena.vfx.audio.play_event(&"staff_lift", {position = tip})
 				_next()
 		&"lightning_ball":
 			if targets.discs.is_empty():

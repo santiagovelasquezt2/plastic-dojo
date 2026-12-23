@@ -313,6 +313,7 @@ func consume() -> bool:
 	if kind != &"noodles" or not is_instance_valid(holder) or holder.health >= 100:
 		return false
 	holder.health += healing
+	holder.audio_cue.emit(&"noodles", global_position)
 	_detach()
 	queue_free()
 	return true

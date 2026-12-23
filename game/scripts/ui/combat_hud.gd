@@ -36,7 +36,6 @@ var _hint_seconds := 4.0
 var _bold := FontVariation.new()
 var _markers := {}
 var _marker_layout := {}
-var number_markers := true
 
 
 func _ready() -> void:
@@ -179,7 +178,7 @@ func _layout_markers() -> void:
 		if not _markers.has(player):
 			continue
 		var point: Vector2 = Prompts.TV.projected(self, _markers[player])
-		if number_markers and player_count > 1:
+		if player_count > 1:
 			point = point.clamp(Vector2(40, 134), Vector2(1240, 664))
 			point.x = _free_column(point)
 		_marker_layout[player] = point
@@ -229,10 +228,6 @@ func _draw_player(i: int, leading: bool) -> void:
 	if _marker_layout.has(i + 1):
 		var center: Vector2 = _marker_layout[i + 1]
 		_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
-		if number_markers and player_count > 1:
-			var origin := center - Vector2(14, 13)
-			draw_string_outline(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, Prompts.TV.BODY, 5, Color.BLACK)
-			draw_string(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, Prompts.TV.BODY, Color.WHITE)
 	_stamp(TRIM, Rect2(0, 0, 158, 27), Vector2(x + 111, 54), 1.0)
 	var color := _health_color(health[i])
 	if displayed_health[i] > health[i]:

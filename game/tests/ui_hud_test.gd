@@ -5,6 +5,7 @@ const Hud := preload("res://scripts/ui/combat_hud.gd")
 const MENU_SCENE := preload("res://scenes/ui/mode_level_select.tscn")
 const HUD_SCENE := preload("res://scenes/ui/combat_hud.tscn")
 
+var _checks := 0
 var _failures := 0
 var _selection: Array = []
 var _went_back := false
@@ -15,6 +16,7 @@ func _initialize() -> void:
 
 
 func _expect(value: bool, reason: String) -> void:
+	_checks += 1
 	if not value:
 		printerr("[UI_HUD] FAIL ", reason)
 		_failures += 1
@@ -23,9 +25,10 @@ func _expect(value: bool, reason: String) -> void:
 func _run() -> void:
 	await _test_menu()
 	await _test_hud()
+	await _test_overhead_markers()
 	await process_frame
 	if _failures == 0:
-		print("[UI_HUD] PASS")
+		print("[UI_HUD] PASS %d checks" % _checks)
 	quit(0 if _failures == 0 else 1)
 
 
@@ -141,3 +144,30 @@ func _test_hud() -> void:
 	await process_frame
 	_expect(hud.banner == "FIGHT!", "round event")
 	hud.queue_free()
+
+
+func _test_overhead_markers() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(Hud.BASE)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	root.add_child(viewport)
+	var hud: Hud = HUD_SCENE.instantiate()
+	hud.show_start = false
+	viewport.add_child(hud)
+	for player in range(1, 5):
+		hud.set_marker(player, Vector2(player * 200, 300))
+	await process_frame
+	await process_frame
+	_expect(hud._marker_layout.size() == 4, "four overhead triangles")
+	var first: Vector2 = hud._marker_layout.get(1, Vector2.ZERO)
+	_expect((hud.get_transform() * first).is_equal_approx(Vector2(200, 300)), "triangle tracks its screen position with overscan")
+	if DisplayServer.get_name() != "headless":
+		# Only the 30 × 24 pointer cell may leave ink in each transparent crop.
+		var frame := viewport.get_texture().get_image()
+		for player in range(1, 5):
+			var crop := frame.get_region(Rect2i(player * 200 - 32, 252, 64, 80))
+			var ink := crop.get_used_rect()
+			_expect(ink.has_area() and Rect2i(17, 36, 30, 24).encloses(ink),
+					"P%d marker stays within the triangle bounds" % player)
+	viewport.free()

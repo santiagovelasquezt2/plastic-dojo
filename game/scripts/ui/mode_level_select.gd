@@ -92,7 +92,7 @@ func is_mode_available(stage: int, mode: int) -> bool:
 
 
 func move_cursor(step: int) -> void:
-	$AudioBank.play(&"menu_click")
+	VoiceBank.cue([&"menu.arena", &"menu.mode_cycle", &"menu.cursor"][page])
 	match page:
 		Page.LEVEL:
 			stage_index = posmod(stage_index + step, STAGES.size())
@@ -117,7 +117,7 @@ func _settings_count() -> int:
 func change_setting(step: int) -> void:
 	if page != Page.SETTINGS:
 		return
-	$AudioBank.play(&"menu_click")
+	VoiceBank.cue(&"menu.cursor")
 	match setting:
 		0: team = not team
 		1: time_index = posmod(time_index + step, time_limits.size())
@@ -129,6 +129,7 @@ func change_setting(step: int) -> void:
 
 
 func accept() -> void:
+	VoiceBank.cue(&"menu.launch" if page == Page.SETTINGS else &"menu.accept")
 	match page:
 		Page.LEVEL:
 			page = Page.MODE
@@ -147,6 +148,8 @@ func accept() -> void:
 
 
 func back() -> void:
+	if is_visible_in_tree():
+		VoiceBank.cue(&"menu.back")
 	match page:
 		Page.SETTINGS:
 			team = _saved[0]
@@ -168,10 +171,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and not pads.has_pads():
 		action = pads.ui_action(event, circle_selects)
 	if page != Page.SETTINGS and action == &"ui_preset":
+		VoiceBank.cue(&"menu.accept")
 		controllers.open(true)
 	elif page != Page.SETTINGS and event.is_pressed() and not event.is_echo() and (
 			(event is InputEventJoypadButton and pads.event_action(event) in [&"pause", &"punch"]) or
 			(event is InputEventKey and Router.Actions.key(event) == KEY_TAB)):
+		VoiceBank.cue(&"menu.accept")
 		controllers.open()
 	elif action == &"ui_down":
 		move_cursor(1)

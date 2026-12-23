@@ -73,6 +73,7 @@ func _paused_input(event: InputEvent) -> void:
 		match cursor:
 			0: pause.resume()
 			1, 2:
+				VoiceBank.cue(&"menu.accept")
 				settings.open(cursor == 1, solo)
 				queue_redraw()
 			3: pause.quit_to_menu()
@@ -116,6 +117,7 @@ func _join_pad(device: int) -> void:
 
 func _take_over(seat: int) -> void:
 	if seat in arena.bot_seats and seat < arena.fighters.size():
+		get_node("/root/Voices").ready_voice(seat)
 		arena.bot_seats.erase(seat)
 		arena.fighters[seat].release_action()
 		get_viewport().set_input_as_handled()
@@ -167,12 +169,14 @@ func _result_input(event: InputEvent) -> void:
 		return
 	if action == &"ui_preset" or (details and (action == &"ui_cancel" or (offer_rematch and action == &"ui_accept"))):
 		details = not details
+		VoiceBank.cue(&"post.stats" if details else &"menu.back")
 		# The existing automatic return clock waits while reading the scores.
 		arena.set_physics_process(not details and not offer_rematch)
 		visible = details or offer_rematch
 		queue_redraw()
 	elif action in [&"ui_accept", &"ui_cancel"]:
 		rematch = offer_rematch and cursor == 0 and action == &"ui_accept"
+		VoiceBank.cue(&"post.retry_menu" if action == &"ui_accept" else &"menu.back")
 		pause.quit_to_menu()
 	else:
 		return

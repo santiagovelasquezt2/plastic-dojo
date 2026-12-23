@@ -287,7 +287,7 @@ func _physics_process(dt: float) -> void:
 
 # Limit spring lag and the transient KO punch-in to the available overscan.
 # Work in the optical plane so the Glade offsets count towards the margins.
-# The upper strip reserves 14% for the HUD and 4% for the marker number.
+# The upper strip reserves 14% for the HUD and 4% for overhead triangle clearance.
 func _keep_in_view() -> void:
 	if not _safe_low.is_finite():
 		return
