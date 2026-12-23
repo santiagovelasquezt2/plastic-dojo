@@ -84,3 +84,10 @@ As Wave 2 lanes land and verify each parameter group at **60 Hz and 120 Hz** via
   - **State targets:** knockdown/thrown/flop = full limp (1.0), HEAVY_STAGGER/LAUNCH/SWEEP_KNOCKDOWN = 0.85, LIGHT = 0.25, getup restores smoothly over motion tick ~6..28.
   - **Motor stiffness:** heavy stagger keeps leg/torso support (0.20-0.35 limb factor) while loosening upper/distal chain (0.90) so it stays standing but reads less rigid; light hit mildly softens distal. Knockdown passive strengths unchanged (0.15/0.09/0.25) but now paired with relaxed angular damp.
   - **Verification:** `fullbody_physics_regression_test.gd` PASS (60+120, 60v120 hit_reactions_limp pelvis diff 0.3327m <= 0.65m) and `ragdoll_physics_test.gd` PASS (60/120). No rendering/check.sh run (orchestrator handles).
+- **2026-12-23 (`lane/body-hybrid-v1`, Pass 1 / Item 2 - partial, safe):** Added per-joint zeta shaping in `_balance()` torque PD (kept existing 1150*k omega_n gain for stability).
+  - **Head/Neck (i==2):** zeta `0.46 -> 0.34` (more whip/lag on impacts/landings).
+  - **Spine/Torso (i==1):** zeta capped to `0.58` (looser coil than default 0.72).
+  - **Forearms (i==4,8):** zeta capped to `0.40` on recovery/overshoot phases (sequential whip).
+  - **Upper arms (i==3,7):** zeta capped to `0.44` on overshoot.
+  - **Linear FK spring (420*k) dial-down attempt:** Tried reducing to 80/45/12 (torso/thigh/arm) and then 220/220/160; both broke mo6_grab_throw_test (71-103 failures) and/or fullbody 60/120 parity (active anchor gap / core RMS). Reverted to original 420*k for now. Needs a staged retune with grab/carry pose compensation before landing.
+  - **Verification:** `ragdoll_physics_test.gd` PASS (60/120), `fullbody_physics_regression_test.gd` PASS (60/120, 60v120 max_pelvis 0.389m), `mo6_grab_throw_test.gd` PASS (60Hz, 4319 assertions). No rendering/check.sh.

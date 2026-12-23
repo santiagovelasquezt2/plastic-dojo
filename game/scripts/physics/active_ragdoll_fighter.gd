@@ -3583,6 +3583,16 @@ func _balance(dt: float) -> void:
 		if _flying and i == lead + 3 and _motion.tick >= 24 and _motion.tick <= 30:
 			turn += 2.3 * (angle_difference(angles[p], angles[i]) - angle_difference(_parts[p].rotation.z, body.rotation.z))
 		var zeta := (0.46 if i == 2 else 0.52) if distal else damping
+		# Per-joint zeta shaping (prototype/footage): head whips/lags, torso coils,
+		# arms get sequential whip on recovery/overshoot.
+		if i == 2:
+			zeta = 0.34
+		elif i == 1:
+			zeta = minf(zeta, 0.58)
+		elif i in [4, 8] and _motion.phase in [&"recovery", &"overshoot"]:
+			zeta = minf(zeta, 0.40)
+		elif i in [3, 7] and _motion.phase == &"overshoot":
+			zeta = minf(zeta, 0.44)
 		if (action == &"slam" or _motion.clip == Motion.CARRY) and arm:
 			zeta = 0.9
 		if (pressing or _motion.clip == Motion.CARRY) and arm:
