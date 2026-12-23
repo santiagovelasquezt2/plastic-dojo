@@ -271,9 +271,10 @@ func _spawn_fighters(count: int) -> void:
 		fighter.position = to_local(spawn)
 		fighter.facing = 1 if spawn.x < center else -1
 		var rig := _outfit(i)
-		rig.match_fill = fighter_fill
-		if _sun:
-			rig.sun_direction = _sun.global_basis.z.normalized()
+		if "match_fill" in rig:
+			rig.match_fill = fighter_fill
+			if _sun:
+				rig.sun_direction = _sun.global_basis.z.normalized()
 		fighter.add_child(rig)
 		add_child(fighter)
 		fighter.bind_visual_rig(rig)
