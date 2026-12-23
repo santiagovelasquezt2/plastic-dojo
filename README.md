@@ -52,10 +52,13 @@ Easy pauses often and swings wide. Normal will sometimes back off, jump in or gr
 
 Matches with a CPU can drop loose equipment in all eight arenas and all four party modes. Anyone can grab it. A CPU may stop for a pot or a crate, close in with a staff, nunchaku or fish, or throw a star. It can also eat noodles when hurt. On the hill, CPUs look for gear along the climb and stay on the scoring strip once they reach it. In Capture the Fish and Dodgeball, they free a hand when the objective comes within reach.
 
-For a repeatable four-CPU match, run
+**Capture the Fish** works with two to four fighters in all eight arenas. CPUs chase the loose fish, attack or grab the carrier, dodge on the way to the basket and go after rebounds. In 2v2 they can also protect the carrier or run ahead for a pass. A throw or deliberate drop through the open rim earns **10 points** for the last player to release it. Teams pool those points. Holding the fish, knocking it loose and completing a pass earn zero.
+
+Use either command for a repeatable four-CPU match. The second plays the Windmill 2v2 round in the [Fish review frames](compare/bot_ai/fish.jpg).
 
 ```sh
 ./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,1,2 --stage=Windmill --seed=29
+./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,1,2 --stage=Windmill --seed=29 --mode="Capture the Fish" --teams
 ```
 
 With `--seed` or a headless launch, the default is P1 human and CPU opponents in the remaining seats, independent of host pads. Specify every seat in `--bots` for hands-off playback. An explicit seed locks the lineup during play, including the P2 shortcut and mid-match takeovers. Omit `--seed` for ordinary couch play. Headless playback uses factory pad settings and built-in outfit presets.
@@ -152,7 +155,7 @@ Generic pads use SDL face positions. On Nintendo-style labels the south button m
 |---|---|
 | Deathmatch | Knockouts and ring-outs. Pause to enable damage scoring. |
 | King of the Hill | Keep opponents off the lit strip while standing on it. Free Pose doubles the rate. |
-| Capture the Fish | Grab the fish. Toss it into either basket for two points. Pass to a teammate first for three. Carrying it in earns nothing. |
+| Capture the Fish | The old build used two points or three after a pass. See [current Fish scoring](#bots). |
 | Dodgeball | A knockout with the ball scores. Guard to return it. Tap Chi for a spare in place of Lightning Ball, then punch to throw. |
 
 **Challenges & More** opens nine timed challenges, stage selection, Customize, music volume and fullscreen. Start with Enter for keyboard or Cross/A for that pad. Master Bao’s Tutorial guides you through twelve moves. Acrobatics takes you through a six-hoop route. In Catch & Cast, catching a serve earns one point and hitting the server earns two more.

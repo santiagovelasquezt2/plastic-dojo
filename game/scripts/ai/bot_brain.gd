@@ -4,6 +4,7 @@ extends RefCounted
 ## passed to think implements the ActiveRagdollFighter input methods (or a
 ## kinematic double). Mode grabs go through the human mode input hook first.
 const Profiles = preload("res://scripts/ai/bot_profiles.gd")
+const Fish = preload("res://scripts/ai/bot_fish.gd")
 const RATE := 30
 const CHAINS := {
 	"Plastic Fist": [&"kick", &"punch"],
@@ -37,6 +38,7 @@ var release := false
 
 var _rng := RandomNumberGenerator.new()
 var _phase := 0
+var _fish := Fish.new()
 var _queue: Array[Dictionary] = []
 var _seen: Dictionary
 var _self: Dictionary
@@ -110,6 +112,8 @@ func think(dt: float, me: Object, world: Dictionary) -> bool:
 			_prop_check = decisions + retry
 			_seek_until = 0
 	_decide()
+	if _seen.get("goal", {}).has("basket"):
+		_fish.check_route(self)
 	_last_frame = _self.frame
 	_previous_action = _self.action
 	me.set_move(move, running)
@@ -156,6 +160,12 @@ func _select_target() -> void:
 				if nearby.seat != seat and nearby.seat != other.seat and nearby.health > 0 \
 						and nearby.pos.distance_squared_to(other.pos) < 1.8:
 					score += 1.4
+		if _seen.goal.has("basket") and _seen.goal.carrier >= 0:
+			var carrier: Dictionary = _seen.fighters[_seen.goal.carrier]
+			if other.seat == carrier.seat:
+				score = -INF # keep chasing the carrier across a crowded floor
+			elif carrier.seat != seat and _ally(carrier):
+				score = other.pos.distance_squared_to(carrier.pos)
 		if score < cost:
 			best = other.seat
 			cost = score
@@ -232,8 +242,11 @@ func _decide() -> void:
 	if _recover():
 		return
 	var blocked := _friendly_in_way()
+	if _seen.goal.has("basket"):
+		_fish.play(self, blocked)
+		return
 	if _self.objective:
-		_shoot(blocked)
+		_throw_ball(blocked)
 		return
 	if _defend():
 		return
@@ -292,6 +305,8 @@ func _recover() -> bool:
 			else:
 				_jump_at = decisions + 5
 		return true
+	if _seen.goal.has("sweeps"):
+		return _fish.evade(self)
 	for point: Vector2 in _seen.hazards:
 		var offset: Vector2 = point - _self.pos
 		if absf(offset.x) < 1.4 and absf(offset.y) < 1.05 and not _self.airborne:
@@ -398,23 +413,9 @@ func _objective(blocked: bool) -> bool:
 			pose = true
 			return true
 		return false
-	if goal.carrier >= 0:
-		if _ally(_seen.fighters[goal.carrier]) and goal.has("basket") and _delta.length() > 1.3:
-			state = &"Defend basket"
-			_travel(goal.basket - _self.pos, .8)
-			return true
-		return false # pressure their carrier or screen for ours
-	if goal.armed:
+	if goal.carrier >= 0 or goal.armed:
 		return false
-	if goal.has("basket") and goal.vel.length() > 6:
-		# While the fish is in flight (including a sail deflection), a
-		# pickup on the approach can replace an otherwise unrelated fight.
-		return not blocked and _weapon == &"" and offset.length() > 2.6 and _seek_equipment(offset)
-	if role == &"defender" and goal.has("basket") and offset.length() > 3:
-		state = &"Defend basket"
-		_travel(goal.basket - _self.pos, .85)
-		return true
-	state = &"Chase fish" if goal.has("basket") else &"Chase ball"
+	state = &"Chase ball"
 	if _weapon != &"":
 		if offset.length() <= 1.85 or blocked:
 			button = &"grab" # free the hand before trying the mode grab
@@ -430,35 +431,14 @@ func _objective(blocked: bool) -> bool:
 	return true
 
 
-func _shoot(blocked: bool) -> void:
-	var goal: Dictionary = _seen.goal
-	if goal.has("basket"):
-		state = &"Carry fish"
-		var gap: Vector2 = goal.basket - _self.pos
-		# The hand reaches about .9 m forward on release. Shoot through
-		# an upright rim on the descending leg or directly into a side rim.
-		if goal.side:
-			if gap.x > 4.0 or gap.y > 1.7 or gap.y < -1.6:
-				_travel(gap - Vector2(2.6, 0), .4)
-				return
-			aim = Vector2(maxf(.35, gap.x - .8), gap.y + .045 * gap.x * gap.x).normalized()
-		else:
-			if absf(gap.x) > 1.45 or gap.y > 4.65:
-				_travel(gap, .65)
-				return
-			# Turning the throw also changes the releasing hand. A slight
-			# tilt faces the rim without overshooting it on the way down.
-			var tilt := .016 * signf(gap.x) if gap.x * _self.facing < -.12 else 0.0
-			aim = Vector2(tilt, 1).normalized()
-		state = &"Shoot fish"
-	else:
-		state = &"Throw ball"
-		if blocked:
-			_jump()
-			return
-		var lead := _delta + Vector2(_enemy.vel.x, 0).limit_length(4) * .1
-		lead.y += .015 * lead.x * lead.x - .05 * absf(lead.x)
-		aim = _scatter(lead)
+func _throw_ball(blocked: bool) -> void:
+	state = &"Throw ball"
+	if blocked:
+		_jump()
+		return
+	var lead := _delta + Vector2(_enemy.vel.x, 0).limit_length(4) * .1
+	lead.y += .015 * lead.x * lead.x - .05 * absf(lead.x)
+	aim = _scatter(lead)
 	button = &"punch"
 
 
