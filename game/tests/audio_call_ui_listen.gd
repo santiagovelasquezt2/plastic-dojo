@@ -67,8 +67,14 @@ func _run() -> void:
 
 	print("[LISTEN] Intros, then the KO, cheer and winner hit")
 	music.play_match(&"Glade", 1)
+	await _cue(&"intro.hip", 1.5, {fighter = 0})
+	await _cue(&"intro.rising_vowel", 1.9, {fighter = 0})
+	await _cue(&"intro.mask_growl", 1.3, {fighter = 1})
+	await _cue(&"intro.nasal", 1.5, {fighter = 1})
 	await _cue(&"intro.trill", 2.05, {fighter = 2})
+	await _cue(&"intro.falsetto", 2.1, {fighter = 2})
 	await _cue(&"intro.chatter", 1.67, {fighter = 3})
+	await _cue(&"intro.burble", 1.8, {fighter = 3})
 	await _cue(&"intro.bao", 1.72)
 	await _cue(&"round.ko", .1)
 	await _cue(&"round.finish_cheer", 1.4, {delay_ms = 0})
@@ -76,6 +82,8 @@ func _run() -> void:
 
 	print("[LISTEN] Victory calls")
 	await _cue(&"win.tang_rise", 3.18, {fighter = 0})
+	await _cue(&"win.tang_reply", 2.9, {fighter = 0})
+	await _cue(&"win.mask_roar", 4.2, {fighter = 1})
 	await _cue(&"win.mask_babble", 4.1, {fighter = 3})
 	await _cue(&"win.mask_high", 1.45, {fighter = 2})
 	music.stop()

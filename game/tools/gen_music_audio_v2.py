@@ -30,6 +30,20 @@ PATCH = {
 }
 ROOM = {'menu': (.025,.807), 'editor': (.020,.921)}
 
+# Six-second programme anchors from music_score.WINDOWS, in quarter notes
+# and stereo LUFS. Ride the corresponding musical phrases, including reprises.
+# Bar intervals are zero-based and exclude the end bar.
+LEVELS = {
+    'menu': (0, -19.589, [(0,4)]),
+    'editor': (32, -22.729, [(8,12),(26,30),(50,54)]),
+    'tutorial': (16, -19.852, [(4,8),(22,26)]),
+    'reeds': (144, -25.605, [(12,16),(36,40),(48,52)]),
+    'forest': (59, -25.854, [(14,18),(30,34)]),
+    'twang': (86.572829, -22.414, [(20,25)]),
+    'plucks': (6.538666, -22.847, [(0,7)]),
+    'groove': (64+.115/.52235, -20.82, [(16,20),(48,52)]),
+}
+
 
 def gain(db):
     return 10.**(.05*db)
@@ -153,13 +167,17 @@ def strike_envelopes(strokes, step, length, rng, mix):
     return controls
 
 
-def percussion(mix,rng,strokes,step,name):
+def percussion(mix,rng,strokes,step,name,shape=None):
     env = strike_envelopes(strokes,step,len(mix),rng,mix)
     env *= np.array([1.,1.,1.08,1.01,.96,.96,1.02,1.,1.,.97,.74],dtype='f')
+    bands = BANDS
+    if shape is not None:
+        shape(env,strokes,name)
+        bands = (*BANDS[:-1], 17300)
     # Free-running filtered noise. Split the low drum excitation, brush,
     # wires and metal into broad bands and apply the scored dynamics.
     n = len(mix)
-    for b,(low,high) in enumerate(zip(BANDS,BANDS[1:])):
+    for b,(low,high) in enumerate(zip(bands,bands[1:])):
         sos = signal.butter(3,[low,high],btype='bandpass',fs=RATE,output='sos')
         # Use stable double-precision filtering for the lowest modes.
         width = (.08,.15,.22,.27,.30,.32,.36,.38,.41,.44,.48)[b]
@@ -188,12 +206,13 @@ def percussion(mix,rng,strokes,step,name):
             mix[a:a+block,1] += m-s
 
 
-def room(mix,name,rng):
-    delay,tail = ROOM.get(name,(.021,.79))
+def room(mix,name,rng,*,tight=False):
+    delay,tail = (.011,.62) if tight else ROOM.get(name,(.021,.79))
     src = mix.mean(axis=1)
     ir_size = round(tail*.61*RATE)
     t = np.arange(ir_size,dtype='f')/RATE
-    send = signal.butter(2,[215,4850],btype='bandpass',output='sos',fs=RATE)
+    send = signal.butter(4 if tight else 2,[285,8500] if tight else [215,4850],
+                         btype='bandpass',output='sos',fs=RATE)
     dry = signal.sosfilt(send,np.r_[src[-4096:],src])[4096:].astype('f')
     for channel in range(2):
         impulse = rng.standard_normal(ir_size,dtype='f')
@@ -201,9 +220,44 @@ def room(mix,name,rng):
         impulse *= .154/np.linalg.norm(impulse)
         for strength,offset in ((.104,1),(-.069,1.68),(.042,2.41)):
             impulse[round(RATE*(delay*offset+channel*.0035))] += strength
+        if tight:
+            impulse *= .67
         wet = signal.oaconvolve(dry,impulse)
         mix[:,channel] += wet[:len(mix)]
         mix[:ir_size-1,channel] += wet[len(mix):]
+
+
+def balance(mix, score, target):
+    """Match the exposed phrase after FX while preserving programme headroom."""
+    beat, reference, sections = LEVELS[score['id']]
+    quarter = RATE*60/score['bpm']
+    start = round(beat*quarter)
+    meter = pyln.Meter(RATE)
+    # Allow for the small loudness loss in the Vorbis encoder.
+    foreground = gain(reference+.10-meter.integrated_loudness(mix[start:start+6*RATE]))
+    overall = gain(target+.10-meter.integrated_loudness(mix))
+
+    # One beat into and out of each passage. Wrap the pickup at beat zero.
+    knots = []
+    for a,b in sections:
+        knots.extend(((4*a-1,0),(4*a,1),(4*b,1),(4*b+1,0)))
+    beats, weights = np.array(knots).T
+    def ride(frames):
+        return np.interp(frames/quarter, beats, weights, period=score['bars']*4)
+
+    # Solve for the remaining power on the other sections at the centre
+    # of each 400 ms K-weighted block. Never compress the individual hits.
+    power = 10.**(.1*np.asarray(meter.blockwise_loudness))
+    weight = ride((np.arange(len(power))*.1+.2)*RATE)
+    share = np.average(weight, weights=power)
+    background = (overall**2-share*foreground**2)/(1-share)
+    if background <= 0:
+        raise ValueError(f"Insufficient headroom for {score['id']}")
+    for i in range(0,len(mix),RATE*10):
+        chunk = mix[i:i+RATE*10]
+        w = ride(np.arange(i,i+len(chunk)))
+        chunk *= np.sqrt(background + (foreground**2-background)*w)[:,None]
+    return mix
 
 
 def synthesize(score, target):
@@ -218,16 +272,16 @@ def synthesize(score, target):
         play_note(mix,rng,event,step)
     percussion(mix,rng,parts['strokes'],step,name)
     room(mix,name,rng)
-    peak = np.max(np.abs(mix))
-    measured = pyln.Meter(RATE).integrated_loudness(mix)
-    scale = gain(target-measured)
-    if peak*scale>.86:
+    return finish(mix,score,target)
+
+
+def finish(mix,score,target):
+    balance(mix,score,target)
+    if np.max(np.abs(mix))>.86:
         # Soft knee, only for exceptional coincident peaks.
-        x = mix*scale
-        high = np.abs(x)>.65
-        x[high] = np.sign(x[high])*(.65+.21*np.tanh((np.abs(x[high])-.65)/.21))
-        mix,scale = x,1.
-    return np.rint(mix*(scale*32767)).astype('<i2')
+        high = np.abs(mix)>.65
+        mix[high] = np.sign(mix[high])*(.65+.21*np.tanh((np.abs(mix[high])-.65)/.21))
+    return np.rint(mix*32767).astype('<i2')
 
 
 def main():

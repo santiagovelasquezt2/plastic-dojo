@@ -296,21 +296,19 @@ func _start_take() -> void:
 		"fish_arc":
 			prop = arena.mode.prop
 			if follow_throw:
+				arena.mode.remaining = 88.5
 				arena.mode.scores[1] = 10
 				arena.mode.goal_points = 7
 				arena.mode.shot_time = 12.9 / 30
 				p2.audio_cue.connect(func(kind, _point):
 					if kind == &"fish_goal":
 						_once("score"))
-				arena.mode.basket.mount_side_goal(Vector3(1.82, 4.78, 0))
-				arena.mode.origin = Vector3(-2.87, 2.91, 0)
+				arena.mode.basket.mount_side_goal(Vector3(2.35, 7.62, 0),
+						preload("res://assets/stages/lion_temple/textures/stone.png"))
+				arena.mode.origin = Vector3(-2.55, 5.95, 0)
 				arena.mode.reset_prop()
 				prop.get_node("Model").scale *= 1.25
 				prop._scales.set_shader_parameter("fill", .8)
-				# Keep the raised platform above the foreground blur.
-				var diffusion := arena.stage.get_node("Lens/Diffusion") as CanvasItem
-				diffusion.material = diffusion.material.duplicate()
-				diffusion.material.set_shader_parameter("bank_start", .89)
 				last_tip = p2.hand_position()
 			else:
 				p2.chi = 2
@@ -482,7 +480,7 @@ func _setup_chi() -> void:
 			targets.radius = .74
 			targets.place(Vector3(2.81, 5.55, 0), Color("bc3a21"))
 			p1.moving_cue.connect(targets.strike_ball.bind(p1))
-			solo.camera.global_position = Vector3(.06, 4.49, 9.27)
+			solo.camera.global_position = Vector3(.39, 4.49, 12.35)
 		"slam":
 			p2.impact.connect(_impact.bind(p2))
 			solo.camera.global_position = Vector3(3.41, 1.53, 7.13)
@@ -494,7 +492,7 @@ func _setup_chi() -> void:
 			targets.radius = .82
 			targets.place(Vector3(2.3, 4.77, 0), Color("bc3a21"), 3)
 			p1._launch(Vector3.DOWN * 5.6)
-			solo.camera.global_position = Vector3(-.1, 5.26, 9.05)
+			solo.camera.global_position = Vector3(-.1, 5.66, 8.61)
 	solo.camera.reset_physics_interpolation()
 	last_tip = p1._tip()
 
@@ -557,10 +555,11 @@ func _stage_move() -> bool:
 			lens = Vector3(1.6, 1, 6.45)
 		"fish_arc" when follow_throw:
 			arena.mode_name = "Capture the Fish"
-			# Glade calls the raised wooden platform on the left LowerDeck.
-			a = Vector2(-.83, 1.5)
-			b = Vector2(-2.21, 1.62)
-			lens = Vector3(-.52, 2.39, 4.65)
+			arena.select_stage(preload("res://scenes/stages/lion_temple.tscn"))
+			# Stand on the left half of Lion Temple's central bridge facing the east hoop.
+			a = Vector2(-.55, 3.36)
+			b = Vector2(-1.55, 3.36)
+			lens = Vector3(-.05, 4.18, 4.62)
 		"staff_slide" when follow_throw:
 			a = Vector2(-1.67, .03)
 			b = Vector2(2.35, .18)
@@ -1530,7 +1529,10 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once("victory")
 		"park_taunt":
 			arena.camera.position.x = -1.79 + .11 * smoothstep(8, 56, f)
-			if edge and f == 4:
+			if edge and f == 1:
+				p1.press(&"jump", Vector2.DOWN)
+			p1.set_move(-.82 if f < 48 else 0.0, true)
+			if edge and f == 8:
 				arena._press(1, &"taunt", Vector2.ZERO)
 			if p2.action == &"taunt" and p2.frame >= 12:
 				_once("taunt")
