@@ -84,9 +84,9 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 func _flecks(point: Vector3) -> void:
 	var chips := CPUParticles3D.new()
 	var chip := BoxMesh.new()
-	chip.size = Vector3(.028, .021, .012)
+	chip.size = Vector3(.018, .012, .007)
 	var ceramic := StandardMaterial3D.new()
-	ceramic.albedo_color = Color("e4cdb8")
+	ceramic.albedo_color = Color("cab9a3")
 	chip.material = ceramic
 	chips.use_fixed_seed = true
 	chips.seed = 3801

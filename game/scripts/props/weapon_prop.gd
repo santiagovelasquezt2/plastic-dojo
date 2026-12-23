@@ -112,11 +112,6 @@ func _ready() -> void:
 	_setup_part(self)
 	if kind == &"staff":
 		$Model.scale = Vector3(1, .86, .86)
-		for mesh: MeshInstance3D in $Model.find_children("*", "MeshInstance3D", true, false):
-			var lacquer := mesh.get_active_material(0).duplicate() as StandardMaterial3D
-			lacquer.albedo_color *= Color("d9b09b")
-			lacquer.roughness = .57
-			mesh.material_override = lacquer
 	if kind == &"fish":
 		var mesh := $Model.get_node("Fish") as MeshInstance3D
 		var paint := mesh.get_active_material(0) as StandardMaterial3D
@@ -444,7 +439,8 @@ func drop() -> void:
 
 
 func _rim_height() -> float:
-	return .46 if kind == &"crate" else .38
+	# The stoneware pot is built at .88 of the glazed brass pot (Review 78).
+	return .46 if kind == &"crate" else (.334 if kind == &"clay_pot" else .38)
 
 
 # While braced, the pin is on the upper back rim. Keep the physical hull

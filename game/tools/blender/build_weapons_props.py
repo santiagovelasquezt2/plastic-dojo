@@ -228,6 +228,7 @@ class Mesh:
         self.mat = mat
         self.vertices, self.faces, self.data = [], [], []
         self.shade = []
+        self.scale = 1.
 
     def row(self, points, light=1.):
         start = len(self.vertices)
@@ -269,7 +270,8 @@ class Mesh:
             # Detail-heavy handles must not shift the pivot towards one corner.
             pivot = Vector([(min(axis)+max(axis))/2 for axis in zip(*self.vertices)])
         mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata([Vector(p)-pivot for p in self.vertices], [], self.faces)
+        pivot = pivot*self.scale
+        mesh.from_pydata([Vector(p)*self.scale-pivot for p in self.vertices], [], self.faces)
         if name.startswith('Shard'):
             # Smooth along the exposed clay, split normals where it meets
             # either glazed skin. Keep the wall thickness visible in profile.
@@ -352,10 +354,10 @@ def silver_for(mat, amount):
     return {1: chrome, 2: chrome}
 
 
-# T 4815–4826, T 7675–7679, P 2145–2153. Warm beige/off-white wrapped cord
-# ends slightly thicker than the red shaft, flush junction (no black groove),
-# fine tight spiral cord wrap, and softly rounded tucked tips.
-shaft = Mesh(paint('lacquer', ['8a0116','b8a58a'], .50))
+# T 4815–4826, T 7675–7679, P 2145–2153. Vivid red lacquer shaft with warm
+# beige/off-white wrapped cord ends slightly thicker than the shaft, flush
+# junction (no black groove), fine tight spiral wrap, and tucked tips.
+shaft = Mesh(paint('lacquer', ['c41826','b8a58a'], .40))
 for side in (-1,1):
     for i in range(65):
         t = i/64
@@ -541,6 +543,9 @@ def fracture(count, gold):
     return cuts if gold else [cuts[-j]*.90 for j in range(count)]
 
 
+POT_SCALE = .88
+
+
 def pot(mat, broken, finishes=None, *, gold=False):
     count = 64
     shape = profile if gold else clay_profile
@@ -550,6 +555,9 @@ def pot(mat, broken, finishes=None, *, gold=False):
     split_row = 10 if gold else 9
     for part in range(6 if broken else 1):
         body = Mesh(mat)
+        # Review 78 (pot_arc k3): our stoneware pot read ~1.2-1.5x the console pot
+        # next to a fighter. Measured vessel/fighter ratio ~.33 in flight (T 3958).
+        body.scale = POT_SCALE if not gold else 1.
         top = part >= 3
         limits = shoulders if top else base
         start, end = limits[part%3:part%3+2] if broken else (0,count-1)
@@ -607,10 +615,7 @@ def pot(mat, broken, finishes=None, *, gold=False):
                 light *= (.86,.75,.60,.65,.84)[i-14]
             elif not gold and 15 <= i <= 20:
                 light *= (.88,.62,.38,.31,.42,.78)[i-15]
-            if broken and not gold:
-                # Lighter speckled grey-tan ceramic shards (T 3811–3815).
-                light = min(1.0, light * 1.04)
-            elif broken and gold:
+            if broken and gold:
                 light = min(1.0, max(.90, light))
             outer.append(body.row(shell,light))
             visibility = (.92+.08*min(1,i/8)) if (broken and gold) else (.78+.14*min(1,i/8)) if broken else .085
@@ -657,11 +662,12 @@ def pot(mat, broken, finishes=None, *, gold=False):
         body.finish('Shard'+str(part) if broken else 'Pot',broken,finishes)
 
 
-# T 3788–3795: warmer taupe stoneware with a soft (not porcelain) belly glint.
-for name, colors in [('clay', ['a08a75','ab9683','4d3f33','7e6c5e','b8a794','b2a08d']),
-                     ('gold', ['b99332','ceaa46','886123','a36c18','d1a444','dbc176'])]:
+# T 3788–3795, Glade 17/25, Review 78: darker glossy grey-brown stoneware
+# with a crisp belly glint and high-contrast pale inner rim/lip.
+for name, colors in [('clay', ['867360','cfc2b0','3a2e25','635447','b9aa96','c8b9a6']),
+                     ('gold', ['d0a830','e4c04a','a37c24','bd8820','ebc551','f3dc86'])]:
     gold = name == 'gold'
-    glaze = paint(name, colors, .46 if gold else .40, .54 if gold else 0)
+    glaze = paint(name, colors, .46 if gold else .24, .54 if gold else 0)
     # Light returned by the surrounding brass is only present in the
     # intact pot. Exposed interiors and cut edges are rough and unpolished.
     finishes = {}
@@ -683,9 +689,9 @@ for name, colors in [('clay', ['a08a75','ab9683','4d3f33','7e6c5e','b8a794','b2a
         glaze = paint(name, ['f0cf4c','f8de70','cfa22c','dcb33c','fae16a','f2dc80'],
                       .30,.20,shards=True)
     else:
-        # T 3810–3815: airborne shards read as lighter speckled grey-tan
-        # stoneware (pale exterior, darker brown inner wall).
-        glaze = paint(name, ['b6a590','c0b09c','56473a','806e60','c3b4a1','c6b8a5'], .32)
+        # T 3810–3815, Review 78: curved shards match the darker glossy
+        # grey-brown exterior with pale high-contrast interior & break edges.
+        glaze = paint(name, ['806e5c','cbbda9','3a2e25','635447','cbbda8','d6c8b5'], .24)
     biscuit = glaze.copy()
     biscuit.name = name + ' unglazed break'
     biscuit.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = .10 if gold else 0
