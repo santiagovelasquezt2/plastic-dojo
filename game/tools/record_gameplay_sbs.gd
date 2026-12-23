@@ -127,9 +127,10 @@ func _stage_move() -> bool:
 			a = Vector2(1.2, .14)
 			b = Vector2(1.72, .17)
 			lens = Vector3(1.45, 1.23, 6.45)
-		"grip_lift":
-			b = Vector2(.02, .005)
-			lens = Vector3(-.72, .89, 3.95)
+		"grip_lift", "grab_hold":
+			a = Vector2(1.25, .14)
+			b = Vector2(1.95, .17)
+			lens = Vector3(1.4, .98, 4.8)
 		"up_toss":
 			a = Vector2(.35, .04)
 			b = Vector2(.87, .09)
@@ -174,12 +175,13 @@ func _stage_move() -> bool:
 		"nunchaku":
 			a = Vector2(-1, .03)
 			b = Vector2(.72, .08)
-		"grab_hold":
+		"grab_escape":
 			b = Vector2(.02, .005)
+			lens = Vector3(-.72, .93, 4.65)
 		"wall_slam":
-			a = Vector2(2.4, .18)
-			b = Vector2(2.92, .19)
-			lens = Vector3(2.25, 1.23, 5.25)
+			a = Vector2(2.63, .18)
+			b = Vector2(3.15, .19)
+			lens = Vector3(2.78, 1.78, 8.35)
 		"victory":
 			a = Vector2(-.2, .01)
 			b = Vector2(2.8, .19)
@@ -320,7 +322,9 @@ func _drive_prop(f: int, edge: bool) -> void:
 
 
 func _drive_fighter(f: int, edge: bool) -> void:
-	if edge and f == 10:
+	if shot == "grip_lift":
+		_grab_take(f, edge)
+	elif edge and f == 10:
 		p1.press(&"grab", Vector2.RIGHT)
 	if p1.carrying == p2 and p2.held_by == p1:
 		if not observed.has("latch"):
@@ -379,6 +383,50 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			_once("settle")
 
 
+func _grab_take(f: int, edge: bool) -> void:
+	var held := p1.carrying == p2 and p2.held_by == p1
+	if held and p1.action == &"":
+		_once("hold")
+	if shot == "grab_escape":
+		if edge and f == 4:
+			p1.press(&"grab", Vector2.RIGHT)
+		if edge and f in [60, 106]:
+			p1.press(&"kick")
+		if held and p1._swing_hit:
+			_once("sweep")
+		if edge and f in [132, 138, 146, 152]:
+			p2.press(&"punch")
+		if held and p2._escape_meter > 0:
+			_once("struggle")
+		if observed.has("struggle") and not p2.held_by and not p1.carrying and p2._velocity().y > 3:
+			_once("escape")
+		arena.camera.position.y = .93 + .34 * smoothstep(149, 166, f)
+	elif shot == "wall_slam":
+		# T5593 catch and T5617 separation are only 24 ticks apart.
+		if edge and f == 14:
+			p1.press(&"grab", Vector2.RIGHT)
+		if edge and f == 28:
+			p1.press(&"throw", Vector2.RIGHT)
+		if p2._thrown_timer > 0:
+			_once("throw")
+		if p2._wall_slammed:
+			_once("wall_slam")
+		var zoom := smoothstep(3, 49, f)
+		arena.camera.position = Vector3(2.78, 1.78, 8.35).lerp(Vector3(2.5, .94, 4.92), zoom)
+		arena.camera.position.x -= .24 * smoothstep(63, 94, f)
+	else:
+		p1.set_move(1 if f < 12 or f >= 51 else 0)
+		if edge and f == 12:
+			p1.press(&"grab", Vector2.RIGHT)
+		if edge and f == 64:
+			p1.press(&"jump")
+		if held and p1._jumping and not p1.grounded:
+			_once("carry_jump")
+		var center := (p1.pelvis.global_position + p2.pelvis.global_position) * .5 / p1.H
+		arena.camera.position.x = lerpf(arena.camera.position.x, center.x + .08, .075)
+		arena.camera.position.y = .98 + .16 * smoothstep(20, 45, f) + .94 * smoothstep(62, 84, f)
+
+
 func _drive_move(f: int, edge: bool) -> void:
 	match shot:
 		"pot_arc", "pot_pair", "staff_slide", "fish_arc":
@@ -431,17 +479,8 @@ func _drive_move(f: int, edge: bool) -> void:
 				p1.press(shot, Vector2.ZERO, shot == "victory")
 			if p1.action == shot and p1.frame >= 12:
 				_once(shot)
-		"grab_hold", "wall_slam":
-			if edge and f == (12 if shot == "grab_hold" else 6):
-				p1.press(&"grab", Vector2.RIGHT)
-			if p1.carrying == p2 and p2.held_by == p1 and p1.action == &"":
-				_once("hold")
-			if shot == "wall_slam" and edge and f == 30:
-				p1.press(&"throw", Vector2.RIGHT)
-			if p2._thrown_timer > 0:
-				_once("throw")
-			if p2._wall_slammed:
-				_once("wall_slam")
+		"grab_hold", "wall_slam", "grab_escape":
+			_grab_take(f, edge)
 		"nunchaku", "fish":
 			if shot == "fish":
 				p1.set_move(1.0 if f >= 18 and f < 33 else 0.0, true)

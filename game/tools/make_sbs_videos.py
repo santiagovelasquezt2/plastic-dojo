@@ -74,10 +74,13 @@ REELS = {
         Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 26, ("firefly", "firefly_burst")),
     ],
     "09_grab_throw_taunt": [
-        Shot("grab_hold", "Grab and hold", TUTORIAL, 89.539455, 34, ("grab", "hold")),
+        Shot("grab_hold", "Grab and hold", TUTORIAL, 89.539455, 34, ("grab", "hold", "carry_jump")),
         # Include the grab windup before the second throw, tree flash at T 5622.
         Shot("wall_slam", "Throw and wall slam", TUTORIAL, 92.926167, 46,
              ("grab", "throw", "wall_slam")),
+        # The Survival prompt identifies the escape mechanic but not the input.
+        Shot("grab_escape", "Struggle and escape", "Q6nyGszGClM", 69.6, 56,
+             ("grab", "hold", "sweep", "struggle", "escape"), warmup=30),
         Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",)),
         Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",)),
     ],

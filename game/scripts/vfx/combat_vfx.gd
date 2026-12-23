@@ -10,14 +10,16 @@ const GOLD := Color("fef18e")
 const ICE := Color("a7e5fc")
 const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
-const ALPHA_BURSTS := [&"dust", &"mist"]
+const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust"]
 const LENGTH := {
+	&"grab": 9, &"wall_slam": 24, &"wall_dust": 42,
 	&"recovery_ring": 24, &"parry": 9,
 	&"hit": 16, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
 }
 const SOUND := {
+	&"grab": &"grab",
 	&"parry": &"block",
 	&"block": &"block", &"dust": &"plastic_clack", &"lightning_explosion": &"lightning_zap",
 	&"slam": &"slam_boom", &"ko": &"gong_ko", &"firefly": &"firefly_dash",
@@ -152,6 +154,15 @@ func _guard_mask(image: Image, noise: FastNoiseLite) -> void:
 
 
 func trigger(kind: StringName, point: Vector3) -> void:
+	# The fighter sends the impact and smoke cues two ticks after the
+	# rebound. Route only that contact to the trunk burst. Lightning
+	# trails and ordinary punch flashes may coexist on the same tick.
+	if kind in [&"hit", &"smoke"]:
+		for wall in _bursts:
+			if wall.kind == &"wall_slam" and wall.frame <= 3 and wall.origin == point:
+				if kind == &"smoke":
+					_spawn(&"wall_dust", point)
+				return
 	if kind in [&"punch", &"kick"]:
 		audio.play(kind)
 		kind = &"hit"
@@ -423,6 +434,20 @@ func _draw_burst(effect: Effect) -> void:
 	var t: float = f / LENGTH[effect.kind]
 	var fade := 1.0 - t
 	match effect.kind:
+		&"grab":
+			var size := .16 + .32 * sqrt(t)
+			_glow(Vector2.ZERO, size * 1.6, GOLD, fade)
+			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * .17, Color.WHITE, fade)
+			_stamp(RIM, Vector2.ZERO, Vector2.ONE * size, GOLD, fade)
+			for i in 8:
+				var angle := effect.phase + i * TAU / 8
+				_stamp(GLOW, Vector2.from_angle(angle) * size * .49,
+					Vector2(.24, .045), Color.WHITE, fade, angle)
+		&"wall_slam":
+			if f >= 2:
+				_wall_flash(f - 2, effect.phase)
+		&"wall_dust":
+			_wall_dust(t, effect.phase)
 		&"recovery_ring":
 			var diameter := lerpf(0.45, 1.18, t)
 			var glow := smoothstep(0, 0.15, t) * (1.0 - smoothstep(0.55, 1, t))
@@ -481,6 +506,32 @@ func _draw_burst(effect: Effect) -> void:
 			_stamp(GLOW, Vector2.ZERO, Vector2(width, 0.84), Color("eeedf8"), fade)
 		&"ko":
 			_knockout(f, effect.phase)
+
+
+func _wall_flash(age: float, phase: float) -> void:
+	var fire := 1.0 - smoothstep(4, 10, age)
+	_stamp(GLOW, Vector2.ZERO, Vector2(.82, 1.14), Color("ff742b"), fire)
+	_stamp(FLAME, Vector2.ZERO, Vector2(.43, .67), Color("ff912d"), fire, .09)
+	_stamp(BEAD, Vector2.ZERO, Vector2(.21, .31), GOLD, fire)
+	for i in 12:
+		var t := age / 22.0
+		var ray := Vector2.from_angle(phase + i * 2.39996)
+		var pos := ray * ((.37 + .13 * (i % 3)) * sqrt(t)) + Vector2.DOWN * .28 * t * t
+		_stamp(BEAD, pos, Vector2.ONE * (.03 + .016 * (i % 3)), WARM, 1 - t)
+		_glow(pos, .12, WARM, 1 - t)
+
+
+func _wall_dust(t: float, phase: float) -> void:
+	# R5629–5656. Small fast puffs lead the slower descending veil.
+	var spread := 1.0 - pow(1 - t, 4)
+	var alpha := smoothstep(0, .19, t) * (1 - smoothstep(.32, 1, t))
+	for i in 20:
+		var a := phase + i * 2.39996
+		var drift := Vector2(.27 * cos(a), .69 * sin(a) - .09)
+		var pos := drift * spread + Vector2.DOWN * t * t * .34
+		var diameter := (.22 + .53 * sqrt(t)) * (.75 + .21 * (i % 3))
+		var tint := Color("9d8f7a").lerp(Color("cecac1"), .5 + .5 * sin(a))
+		_stamp(CLOUD, pos, Vector2.ONE * diameter, tint, .51 * alpha, a + t)
 
 
 func _landing(t: float) -> void:

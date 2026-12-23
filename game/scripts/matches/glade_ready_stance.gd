@@ -138,7 +138,7 @@ func _plant_frontal(leg: Leg, side: int, ground: float, reach: float) -> void:
 # extension (a shortest-arc quaternion blend can go through the knee stop).
 func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	var angles: Array[float] = []
-	var planted := front and fighter._motion.clip == ActiveRagdollFighter.Motion.TAUNT
+	var planted := front and (fighter._motion.clip == ActiveRagdollFighter.Motion.TAUNT or fighter.action == &"throw")
 	if front and not planted:
 		angles = fighter._motion.targets()
 	for leg in _legs:
@@ -160,6 +160,8 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	# Physics sync restores the planar +Z bind facing before each pass.
 	var front := fighter.action in [&"taunt", &"victory", &"meditate", &"slam"] \
 		and fighter._motion != null and fighter._motion.is_frontal_pose()
+	if fighter.action == &"throw" and not fighter._prop_throw and fighter.frame >= 20 and fighter.grounded:
+		front = true
 	var turning := _frontal > 0.0
 	_frontal = move_toward(_frontal, 1.0 if front else 0.0, dt * 10.0)
 	var profile := fighter.facing * (1.0 - _frontal)
@@ -169,7 +171,7 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 		_face_camera(fighter, front)
 	if _weight == 0.0:
 		return
-	if fighter.action != &"" or fighter.health < 100 or fighter.knocked_down \
+	if fighter.action != &"" or fighter.held_prop or fighter.health < 100 or fighter.knocked_down \
 			or is_instance_valid(fighter.held_by) or (dt > 0.0 and not fighter.grounded) \
 			or absf(_pelvis.position.x) > 0.45:
 		release()
