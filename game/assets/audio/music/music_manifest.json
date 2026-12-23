@@ -1,0 +1,101 @@
+{
+  "sample_rate": 44100,
+  "cues": [
+    {
+      "cue": "menu",
+      "file": "menu.ogg",
+      "bpm": 120,
+      "bars": 40,
+      "loop_seconds": 80.0,
+      "frames": 3528000,
+      "lufs": -22.588,
+      "peak": 0.335667,
+      "seam_delta": 0.036032,
+      "source_study_id": "menu"
+    },
+    {
+      "cue": "editor",
+      "file": "editor.ogg",
+      "bpm": 92,
+      "bars": 66,
+      "loop_seconds": 172.17392290249433,
+      "frames": 7592870,
+      "lufs": -22.249,
+      "peak": 0.274991,
+      "seam_delta": 0.006957,
+      "source_study_id": "editor"
+    },
+    {
+      "cue": "tutorial",
+      "file": "tutorial.ogg",
+      "bpm": 96,
+      "bars": 48,
+      "loop_seconds": 120.0,
+      "frames": 5292000,
+      "lufs": -21.548,
+      "peak": 0.349123,
+      "seam_delta": 0.003822,
+      "source_study_id": "tutorial"
+    },
+    {
+      "cue": "reeds",
+      "file": "reeds.ogg",
+      "bpm": 100,
+      "bars": 56,
+      "loop_seconds": 134.4,
+      "frames": 5927040,
+      "lufs": -22.678,
+      "peak": 0.318867,
+      "seam_delta": 0.000952,
+      "source_study_id": "reeds"
+    },
+    {
+      "cue": "forest",
+      "file": "forest.ogg",
+      "bpm": 128,
+      "bars": 44,
+      "loop_seconds": 82.5,
+      "frames": 3638250,
+      "lufs": -22.568,
+      "peak": 0.30248,
+      "seam_delta": 0.010467,
+      "source_study_id": "forest"
+    },
+    {
+      "cue": "twang",
+      "file": "twang.ogg",
+      "bpm": 120,
+      "bars": 32,
+      "loop_seconds": 64.0,
+      "frames": 2822400,
+      "lufs": -22.051,
+      "peak": 0.328688,
+      "seam_delta": 0.01136,
+      "source_study_id": "twang"
+    },
+    {
+      "cue": "plucks",
+      "file": "plucks.ogg",
+      "bpm": 120,
+      "bars": 98,
+      "loop_seconds": 196.0,
+      "frames": 8643600,
+      "lufs": -21.834,
+      "peak": 0.395567,
+      "seam_delta": 0.008138,
+      "source_study_id": "plucks"
+    },
+    {
+      "cue": "groove",
+      "file": "groove.ogg",
+      "bpm": 115,
+      "bars": 100,
+      "loop_seconds": 208.6956462585034,
+      "frames": 9203478,
+      "lufs": -21.71,
+      "peak": 0.377339,
+      "seam_delta": 0.030195,
+      "source_study_id": "groove"
+    }
+  ]
+}
