@@ -53,10 +53,6 @@ func _init(device: int, pad_name: String, pad_guid: String, info: Dictionary) ->
 	var raw := str(info.get("raw_name", "")).strip_edges()
 	if label.is_empty():
 		label = raw
-	_transport = _compact(label) + "|" + guid
-	_transports[_transport] = not serial.is_empty() or not path.is_empty()
-	if not path.is_empty():
-		_paths[path] = true
 	var names := _compact(label + " " + raw)
 	# The SDL backend can supply decimal VID/PID strings. Also handle the
 	# integer form and GUIDs whose vendor/product fields are all we have.
