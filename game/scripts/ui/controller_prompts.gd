@@ -6,6 +6,9 @@ const TV := preload("res://scripts/ui/tv_layout.gd")
 const Glyphs := preload("res://scripts/input/pad_glyphs.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
 const ROWS := {
+	&"quick": [["confirm", "Start Match"], ["cancel", "Back"]],
+	&"party": [["confirm", "Join / Play"], ["cancel", "Leave"], ["players", "Done"]],
+	&"again": [["details", "Details"], ["confirm", "Select"], ["cancel", "Back to menu"]],
 	&"select": [["confirm", "Select"], ["cancel", "Back"]],
 	&"main": [["players", "Players"], ["options", "Options"], ["confirm", "Select"], ["cancel", "Back"]],
 	&"rules": [["confirm", "Accept"], ["cancel", "Cancel"]],

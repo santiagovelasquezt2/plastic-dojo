@@ -110,6 +110,8 @@ func _process(delta: float) -> void:
 
 func show_result(winner: int) -> void:
 	result = winner
+	if controller and controller.offer_rematch:
+		controller.show_choices()
 	banner = ""
 	queue_redraw()
 
@@ -282,7 +284,8 @@ func _draw_result() -> void:
 		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, 5, Color.BLACK)
 		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, Color.WHITE)
 
-	_footer(&"results", Vector2(717, 633))
+	if not controller or not controller.offer_rematch:
+		_footer(&"results", Vector2(717, 633))
 
 
 func _footer(screen: StringName, center: Vector2, press := false) -> void:
