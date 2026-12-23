@@ -326,6 +326,16 @@ func _physics_process(dt: float) -> void:
 			var turn := angle_difference(rotation.z, _angle)
 			var whip := kind in [&"fish", &"nunchaku"] and holder._whip_turn and holder._weapon_clock >= 0
 			var speed := clampf(turn * 44, -29, 29) if whip else clampf(turn * 22, -16, 16)
+			if whip and kind == &"nunchaku":
+				# Pull the links taut only on the rising stroke. The second
+				# baton is free to overtake the hand on reversal (I7P 456–459).
+				var taut := smoothstep(5, 12, holder._weapon_clock) * (1 - smoothstep(18, 24, holder._weapon_clock))
+				var chain: RigidBody3D = $Chain
+				var free: RigidBody3D = $FreeHandle
+				var out := global_basis.x
+				var tension := out * (taut * 26 * dt)
+				free.apply_central_impulse(tension)
+				chain.apply_central_impulse(-tension)
 			if holder._weapon_pause > 0:
 				speed = 0
 				angular_velocity.z = 0

@@ -203,7 +203,7 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	if armed:
 		yaw = -12.0
 		if fighter.held_prop.kind == &"staff":
-			yaw += 27 * sin(fighter.held_prop.rotation.z)
+			yaw = 10 + 65 * absf(sin(fighter.held_prop.rotation.z))
 		if fighter.action == &"throw":
 			yaw += 42 * (1 - smoothstep(3, 8, fighter.frame))
 	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw))

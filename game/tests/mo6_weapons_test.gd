@@ -151,6 +151,9 @@ func _grips() -> void:
 				for f in arena.fighters:
 					f.swing_prop(Vector2(0, 1), true)
 			await physics_frame
+			# Physics_frame precedes visual sync. Sample both the shaft
+			# and the palm after the match has applied shoulder yaw.
+			await process_frame
 			if tick < -12 * step:
 				continue
 			for i in 2:
@@ -196,6 +199,7 @@ func _grips() -> void:
 			if kind == "fish":
 				_check(flex > .2 and flex < .86, "fish flex bounded", flex)
 		if kind in ["staff", "shuriken"]:
+			await physics_frame
 			for f in arena.fighters:
 				f.press(&"throw", Vector2(0, 1) if kind == "shuriken" else Vector2(f.facing, 0))
 			for tick in 9 * step:
