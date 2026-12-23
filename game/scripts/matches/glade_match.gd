@@ -508,13 +508,13 @@ func _press(i: int, move: StringName, aim: Vector2) -> void:
 	var heavy := move == &"pad_punch" or move == &"pad_kick"
 	if heavy:
 		move = &"punch" if move == &"pad_punch" else &"kick"
-	# Light attacks turn the staff, heavy attacks throw it. Grab drops.
-	if fighter.held_prop and fighter.held_prop.kind == &"staff":
+	# Light attacks swing the weapon, heavy attacks throw it. Grab drops.
+	if fighter.has_melee_weapon():
 		if move in [&"heavy_punch", &"heavy_kick"] or heavy:
 			move = &"throw"
 		elif move in RISING_ATTACKS:
 			_stances[i].release()
-			fighter.swing_prop(Vector2.UP, true)
+			fighter.swing_prop(aim if aim != Vector2.ZERO else Vector2.UP, true)
 			return
 	# Punch must still throw a held fighter, weapon or mode objective upward.
 	if (heavy or aim.y > Actions.THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):

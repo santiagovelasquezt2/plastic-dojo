@@ -57,7 +57,9 @@ var _struck: Array[Node] = []
 var _swinging := false
 var _sweep_angle := 0.0
 var _life := 0.0
-var _staff_spin := 0.0
+var _grip_offset := 0.0
+var _bend := 0.0
+var _scales: ShaderMaterial
 var _was_carried := false
 var _contacts: Array[Contact] = []
 
@@ -86,6 +88,14 @@ func _ready() -> void:
 	if RELEASE_SPEED.has(kind):
 		throw_speed = RELEASE_SPEED[kind]
 	_setup_part(self)
+	if kind == &"fish":
+		var mesh := $Model.get_node("Fish") as MeshInstance3D
+		var paint := mesh.get_active_material(0) as StandardMaterial3D
+		_scales = ShaderMaterial.new()
+		_scales.shader = preload("res://scripts/props/fish_flex.gdshader")
+		_scales.set_shader_parameter("scales", paint.albedo_texture)
+		_scales.set_shader_parameter("finish", paint.roughness_texture)
+		mesh.material_override = _scales
 	if mode_managed:
 		set_physics_process(kind == &"fish")
 		return
@@ -185,10 +195,14 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 	_exclude_source(true)
 	_grace = 0.0
 	_thrown = false
-	_staff_spin = 0.0
 	_life = 0.0
 	_struck.clear()
-	_angle = 0.0 if fighter.facing > 0 or kind != &"nunchaku" else PI
+	_angle = PI if fighter.facing < 0 and kind in [&"nunchaku", &"fish"] else 0.0
+	if kind == &"fish":
+		# Drive rotation about the narrow tail, leaving the palm pin neutral.
+		center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
+		center_of_mass = Vector3.ZERO
+		_set_grip_offset(.285)
 	var anchor := _hand.to_global(Vector3.DOWN * 21.0 * fighter.PX)
 	global_transform = Transform3D(Basis(Vector3.BACK, _angle), anchor)
 	if kind == &"nunchaku":
@@ -204,6 +218,20 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 	_cue(&"grab", anchor)
 	picked_up.emit(fighter)
 	return true
+
+
+# In hand the origin is the pin. Shift the whole capsule with its mesh.
+# Slide the grip to centre during windup so launch starts at the hand.
+func _set_grip_offset(offset: float) -> void:
+	_grip_offset = offset
+	$Collision.position.x = offset
+	$Model.position.x = offset
+
+
+func _flex(dt: float) -> void:
+	var target := clampf(-angular_velocity.z * .035, -.85, .85)
+	_bend = lerpf(_bend, target, 1 - exp(-24 * dt))
+	_scales.set_shader_parameter("bend", _bend)
 
 
 ## A nonzero stick changes the target angle. The free handle always simulates.
@@ -226,6 +254,10 @@ func _detach() -> void:
 		grip = null
 	if is_instance_valid(holder) and holder.held_prop == self:
 		holder.held_prop = null
+	if _grip_offset != 0.0:
+		_set_grip_offset(0)
+	if kind == &"fish":
+		center_of_mass_mode = CENTER_OF_MASS_MODE_AUTO
 	holder = null
 	_hand = null
 	_grace = .18
@@ -248,8 +280,6 @@ func throw_prop(aim: Vector2) -> bool:
 		part.linear_velocity = velocity
 		_speeds[part] = velocity
 	angular_velocity.z = sign_x * SPIN.get(kind, -5.0)
-	if kind == &"staff":
-		_staff_spin = angular_velocity.z
 	released.emit(velocity)
 	return true
 
@@ -265,6 +295,8 @@ func consume() -> bool:
 
 
 func _physics_process(dt: float) -> void:
+	if _scales:
+		_flex(dt)
 	if mode_managed:
 		# ThrowableMode owns the hand and writes a 15 m/s shot on
 		# unfreeze. Leave inherited drop velocities and resets alone.
@@ -273,10 +305,6 @@ func _physics_process(dt: float) -> void:
 			angular_velocity.z = signf(linear_velocity.x) * SPIN[kind]
 		_was_carried = freeze
 		return
-	if _staff_spin != 0.0:
-		# The fighter applies its generic staff spin after throw_prop().
-		angular_velocity.z = _staff_spin
-		_staff_spin = 0.0
 	if _thrown and sleeping:
 		_thrown = false
 	if _life > 0:
@@ -293,21 +321,54 @@ func _physics_process(dt: float) -> void:
 		if holder.knocked_down or holder.health == 0 or not is_instance_valid(_hand):
 			drop()
 		else:
+			if kind == &"staff" or kind == &"fish":
+				var socket := .285
+				if kind == &"staff":
+					var turning := holder._staff_turn and holder._weapon_clock >= 0
+					socket = 0.0 if turning else -.30 * holder.facing
+				if holder.action == &"throw":
+					socket = 0.0
+				if _grip_offset != socket:
+					_set_grip_offset(move_toward(_grip_offset, socket, 3.0 * dt))
 			# T 4810–4822, about 0.2 s to bring the shaft down to horizontal.
 			var turn := angle_difference(rotation.z, _angle)
-			var speed := clampf(turn * 22.0, -16.0, 16.0)
-			angular_velocity.z = move_toward(angular_velocity.z, speed, 450 * dt)
+			var whip := kind in [&"fish", &"nunchaku"] and holder._whip_turn and holder._weapon_clock >= 0
+			var speed := clampf(turn * 44, -29, 29) if whip else clampf(turn * 22, -16, 16)
+			if whip and kind == &"nunchaku":
+				# Pull the links taut only on the rising stroke. The second
+				# baton is free to overtake the hand on reversal (I7P 456–459).
+				var taut := smoothstep(5, 12, holder._weapon_clock) * (1 - smoothstep(18, 24, holder._weapon_clock))
+				var chain: RigidBody3D = $Chain
+				var free: RigidBody3D = $FreeHandle
+				var out := global_basis.x
+				var tension := out * (taut * 26 * dt)
+				free.apply_central_impulse(tension)
+				chain.apply_central_impulse(-tension)
+			if holder._weapon_pause > 0:
+				speed = 0
+				angular_velocity.z = 0
+			angular_velocity.z = move_toward(angular_velocity.z, speed, (1050 if whip else 450) * dt)
 			# A fresh pass can land after reversal or half a continuous turn.
 			if absf(speed) > 5 and (not _swinging or speed * _sweep_angle < 0 or absf(_sweep_angle) >= PI):
 				# Keep the fractional step across consecutive half turns.
 				_sweep_angle = fmod(_sweep_angle, PI) if _swinging and speed * _sweep_angle > 0 else 0.0
 				_swinging = true
-				_struck.clear()
+				# The fish crosses PI and rebounds in one measured slap.
+				if not (whip and kind == &"fish"):
+					_struck.clear()
 				_cue(&"whoosh", global_position)
-			elif absf(speed) < 1:
+			elif absf(speed) < 1 and holder._weapon_pause <= 0:
 				_swinging = false
 			if _swinging:
 				_sweep_angle += angular_velocity.z * dt
+	if is_instance_valid(_source) and (holder or _thrown):
+		if kind == &"staff" and (absf(angular_velocity.z) > 6 or linear_velocity.length() > 10):
+			var shape: CollisionShape3D = $Collision
+			var tip := global_basis.x * 1.32
+			_source.moving_cue.emit(&"staff_trail", shape.global_position + tip, self)
+			_source.moving_cue.emit(&"staff_trail", shape.global_position - tip, shape)
+		elif kind == &"nunchaku" and $FreeHandle.linear_velocity.length() > 5:
+			_source.moving_cue.emit(&"whip_trail", $FreeHandle.to_global(Vector3.LEFT * .29), self)
 	for part in _parts:
 		_speeds[part] = part.linear_velocity
 
@@ -388,7 +449,16 @@ func _contact(body: Node3D, part: RigidBody3D) -> void:
 	# tree order as fighter sweeps before a single-use projectile can retire.
 	if _contacts.is_empty():
 		_flush_contacts.call_deferred()
-	_contacts.append(Contact.new(body, part, velocity))
+	var hit := Contact.new(body, part, velocity)
+	if body is RigidBody3D and kind in [&"staff", &"nunchaku", &"fish", &"shuriken"]:
+		var shape := part.get_node("Collision") as CollisionShape3D
+		var closest := shape.global_position
+		if shape.shape is CapsuleShape3D:
+			var extent := (shape.shape as CapsuleShape3D).height * .5
+			var axis := shape.global_basis.y
+			closest += axis * clampf(axis.dot(body.global_position - closest), -extent, extent)
+		hit.point = closest
+	_contacts.append(hit)
 
 
 func _flush_contacts() -> void:
@@ -419,7 +489,15 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 			var ceramic := kind in [&"clay_pot", &"gold_pot"]
 			var launch := Vector3(signf(velocity.x)*2.4, 2.33 if ceramic else 2.8, 0) * H
 			if target.receive_hit(_source, 10, launch, true, ceramic):
-				_cue(&"hit", body.global_position)
+				if kind in [&"staff", &"fish", &"nunchaku", &"shuriken"]:
+					if holder:
+						holder._weapon_pause = 2.0
+					# Keep the gameplay hit for replays and feedback. The
+					# second cue changes only the just-created flash.
+					_cue(&"hit", point)
+					_source.combat_cue.emit(&"weapon_hit", point)
+				else:
+					_cue(&"hit", body.global_position)
 	if break_impulse > 0 and impulse >= break_impulse:
 		shatter(impulse, velocity)
 	elif _thrown and kind == &"shuriken":
