@@ -54,6 +54,7 @@ class Effect:
 	var guard_age := 0.0
 	var heavy := false
 	var grounded_strike := false
+	var floor_recovery := false
 	var under_shin := false
 	var delay := 0.0
 	var strength := 1.0
@@ -286,6 +287,9 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 		kind = &"target_break"
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
+		if kind == &"recovery_ring" and fighter and fighter.knocked_down and fighter._sweep_rise:
+			effect.floor_recovery = true
+			effect.facing = fighter.facing
 		if kind in [&"punch", &"kick"] and fighter:
 			effect.heavy = fighter.action in [&"heavy_punch", &"heavy_kick"]
 			if fighter._air_take < 0 and not fighter._flying and fighter._strike != &"":
@@ -734,7 +738,7 @@ func _draw_burst(effect: Effect) -> void:
 				var size := Vector2(.025 + absf(sin(a + f * .27)) * .05, .074)
 				_stamp(BEAD, offset, size, Color("a1d4ff") if i % 3 else Color.WHITE, 1 - t * t, a + t * 5)
 		&"recovery_ring":
-			_recovery(f, effect.phase)
+			_recovery(f, effect)
 		&"parry":
 			_glow(Vector2.ZERO, 0.55, ICE, fade)
 			_stamp(RIM, Vector2.ZERO, Vector2.ONE * (0.25 + t * 0.6), Color.WHITE, fade)
@@ -900,9 +904,18 @@ func _guard(side: float, angle: float, growth: float, fade: float, age: float) -
 	_stamp(LIP, offset, size, Color.WHITE, fade * smoothstep(0.0, 5.0, age), angle)
 
 
-func _recovery(f: float, phase: float) -> void:
+func _recovery(f: float, effect: Effect) -> void:
+	var phase := effect.phase
 	var diameter := lerpf(.87, 1.63, 1 - exp(-f * .26))
 	var glow := smoothstep(-1, 2, f) * (1 - smoothstep(2, 12, f))
+	if effect.floor_recovery:
+		# S 9254. The hand clears a compact disc and leaves mist at
+		# the point of contact. The crest fades before it meets the deck.
+		diameter = lerpf(.89, 1.19, 1 - exp(-f * .26))
+		glow = 1 - smoothstep(1, 11, f)
+		_glow(Vector2.ZERO, diameter, Color("53e548"), glow * .47)
+		_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * .81, Color("54cf68"), glow * .41, phase)
+		_glow(Vector2(.12 * effect.facing, -.05), .46, Color("dbff8a"), glow * .45)
 	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("7add4d"), glow * .49)
 	_glow(Vector2.ZERO, diameter * .94, Color("49cc6b"), glow * .28)
 	for i in 4:
@@ -910,6 +923,9 @@ func _recovery(f: float, phase: float) -> void:
 		var offset := Vector2(.14 * sin(phase + i * 2.4 + travel), travel * .24 - .11 + .06 * i)
 		var size := lerpf(.36, .62, travel)
 		var mist := smoothstep(0, .20, travel) * (1 - smoothstep(.38, 1, travel))
+		if effect.floor_recovery:
+			offset.y -= .26 * travel
+			mist *= 1.45
 		_stamp(CLOUD, offset, Vector2.ONE * size, Color("49bd66"), mist * .25, phase + i)
 		_stamp(BEAD, offset * 1.8, Vector2(.025, .049), Color("86e67e"), mist * .42, phase + i)
 
