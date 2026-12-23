@@ -1,9 +1,11 @@
 extends SceneTree
-## Replay measured belt motion through ArenaCamera, without Jolt or a renderer.
+## Replay measured belt motion through ArenaCamera, then verify the live match reveal.
 ## --fixed-fps changes render cadence, so explicitly exercise both physics rates.
 
 const Camera := preload("res://scripts/camera/arena_camera.gd")
-const STUDY := "res://../research/motion/camera_tracking_smoothing/keyposes.json"
+const MATCH := preload("res://scenes/matches/glade_match.tscn")
+const POT := preload("res://scenes/props/clay_pot.tscn")
+const STUDY := "res://../research/motion/camera_%s/keyposes.json"
 const PIXELS_PER_METRE := 115.0
 
 class Stage extends Node3D:
@@ -11,9 +13,11 @@ class Stage extends Node3D:
 
 class Fighter extends Node3D:
 	signal impact(knockout: bool)
+	signal combat_cue(kind: StringName, point: Vector3)
 	var health := 100
 	var grounded := true
-	var pelvis := self
+	var knocked_down := false
+	var pelvis: Node3D = self
 
 var rate: int
 var checks := 0
@@ -36,13 +40,23 @@ func _check(ok: bool, label: String) -> void:
 		printerr("[CAMERA] FAIL %d Hz %s" % [rate, label])
 
 
+func _study(name: String, count: int) -> Dictionary:
+	var path := ProjectSettings.globalize_path(STUDY % name)
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary or data.get("keyframes", []).size() != count:
+		_check(false, "missing or incomplete " + name)
+		return {}
+	return data
+
+
 func _run() -> void:
-	var data = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path(STUDY)))
-	if not data is Dictionary or data.get("keyframes", []).size() != 20:
-		printerr("[CAMERA] FAIL missing or incomplete study")
+	study = _study("tracking_smoothing", 20)
+	var framing := _study("framing_zoom", 127)
+	var impacts := _study("impact_shake", 160)
+	var slowmo := _study("slowmo_timing", 20)
+	if failures:
 		quit(1)
 		return
-	study = data
 	var traces := {}
 	for hz in [60, 120]:
 		rate = hz
@@ -56,8 +70,13 @@ func _run() -> void:
 		_score(traces[rate])
 		_steps()
 		_targets()
+		_framing(framing.keyframes)
+		_shake(impacts.keyframes)
+		_timing(slowmo)
 		_edge()
+		await _wall()
 		stage.free()
+		await _winner()
 		print("[CAMERA] %d Hz %d/%d checks passed" % [
 				hz, checks - start - (failures - failed_before), checks - start])
 	_compare_rates(traces[60], traces[120])
@@ -191,6 +210,7 @@ func _score(trace: PackedVector3Array) -> void:
 
 func _steps() -> void:
 	stage.position = Vector3.ZERO
+	_check(is_equal_approx(camera.min_distance, 5.6 * Camera.H), "combat zoom floor")
 	tutor.health = 0
 	player.grounded = true
 	player.position = Vector3(0, 1, 0)
@@ -214,12 +234,12 @@ func _steps() -> void:
 	tutor.position = Vector3(-30, 3, 0)
 	for opening in [true, false]:
 		var start := camera.min_distance if opening else camera.max_distance
-		var end := camera.max_distance if opening else camera.min_distance
-		var omega := 8.4 if opening else 10.0
+		var end := camera.max_distance if opening else 2.45 * Camera.H / (0.68 * _aperture())
+		var omega := 8.4 if opening else 4.2
 		if not opening:
 			tutor.position = player.position
 		var bounded := true
-		for i in range(1, rate * 2 + 1):
+		for i in range(1, rate * 3 + 1):
 			camera._physics_process(1.0 / rate)
 			bounded = bounded and camera.position.z >= camera.min_distance and camera.position.z <= camera.max_distance
 			if i == rate / 5:
@@ -246,12 +266,13 @@ func _targets() -> void:
 	var width := root.get_visible_rect().size.x
 	var left := camera.unproject_position(tutor.position).x / width
 	var right := camera.unproject_position(player.position).x / width
-	_check(absf(left - 0.15) < 0.001 and absf(right - 0.85) < 0.001, "group framing")
+	var gap := 0.5 - 0.35 * 7 / (7 + 1.15 * Camera.H)
+	_check(absf(left - gap) < 0.001 and absf(right - (1 - gap)) < 0.001, "padded group framing")
 	camera.set_fighters([player])
 	for i in rate * 2:
 		camera._physics_process(1.0 / rate)
 	_check(absf(camera.position.x - player.position.x) < 0.015
-			and not tutor.impact.is_connected(camera.shake), "subset and signal disconnect")
+			and not tutor.impact.has_connections() and not tutor.combat_cue.has_connections(), "subset and signal disconnect")
 	var objective := Node3D.new()
 	stage.add_child(objective)
 	objective.position = tutor.position
@@ -262,7 +283,7 @@ func _targets() -> void:
 	var settled := camera.position
 	player.impact.emit(true)
 	camera._physics_process(1.0 / rate)
-	_check(camera.position.distance_to(settled) > 0.01, "knockout shake")
+	_check(camera.position.z < settled.z, "knockout zoom starts")
 	camera.reset_tracking(settled)
 	camera._physics_process(1.0 / rate)
 	_check(camera.position.distance_to(settled) < 0.001, "reset clears shake and velocity")
@@ -304,3 +325,263 @@ func _compare_rates(a: PackedVector3Array, b: PackedVector3Array) -> void:
 		peak = peak.max((a[i] - b[2 * i]).abs())
 	_check(peak.x < 0.015 and peak.y < 0.02 and peak.z < 0.07, "60/120 Hz delta %s" % peak)
 	print("[CAMERA] maximum 60/120 Hz difference %s m" % peak)
+
+
+func _aperture() -> float:
+	return 2 * tan(deg_to_rad(17.5))
+
+
+# Only Blue is digitized in the JSON. Recover the other extreme belts
+# from study.md's measured L/R/T/B percentages at each marked tick.
+const MARGINS := [
+	[[0,6,18,44,25], [3,7,18,46,23], [12,11,18,53,26], [16,13,19,57,26],
+	[24,15,20,68,25], [30,16,21,74,22], [42,19,22,72,23], [48,19,20,70,28], [54,19,20,54,28]],
+	[[55,34,36,29,20], [69,32,34,38,24], [79,29,31,49,26], [81,28,31,52,26],
+	[85,27,29,50,28], [89,26,27,47,29], [97,25,25,41,31], [107,24,23,39,34], [125,21,21,38,34]],
+	[[126,16,21,53,45], [140,17,18,34,43], [146,18,18,25,38], [150,20,21,20,35],
+	[158,23,26,19,30], [162,26,30,22,28], [170,30,34,17,24], [174,32,36,16,23],
+	[184,36,37,19,20], [196,37,38,22,18]],
+]
+
+
+func _gaps(mark: Array) -> Vector4:
+	return Vector4(mark[1], mark[2], mark[3], mark[4]) * 0.01
+
+
+func _framing(keys: Array) -> void:
+	stage.kill_x = 20
+	var cast := [player, tutor]
+	var index := 0
+	for marks in MARGINS:
+		if index > 0:
+			var extra := Fighter.new()
+			stage.add_child(extra)
+			cast.append(extra)
+		camera.set_fighters(cast)
+		var start := _vec(keys[index].camera.pos_m)
+		camera.reset_tracking(start)
+		var next: Dictionary = keys[index + 1]
+		camera._velocity.z = (next.camera.pos_m[2] - start.z) * 60 / (next.frame_60hz - marks[0][0])
+		tutor.grounded = cast.size() != 2
+		var mark := 0
+		var peak_error := Vector4.ZERO
+		var scale_error := 0.0
+		var scales := PackedFloat32Array()
+		var stride := rate / 60
+		for step in range((marks[-1][0] - marks[0][0]) * stride + 1):
+			var tick: float = marks[0][0] + float(step) / stride
+			while tick > keys[index + 1].frame_60hz:
+				index += 1
+			while tick > marks[mark + 1][0]:
+				mark += 1
+			var a: Dictionary = keys[index]
+			var b: Dictionary = keys[index + 1]
+			var t := inverse_lerp(a.frame_60hz, b.frame_60hz, tick)
+			var ref := _vec(a.camera.pos_m).lerp(_vec(b.camera.pos_m), t)
+			var u := inverse_lerp(marks[mark][0], marks[mark + 1][0], tick)
+			var gaps := _gaps(marks[mark]).lerp(_gaps(marks[mark + 1]), u)
+			var height := ref.z * _aperture()
+			var width := height * 16 / 9
+			player.position = _vec(a.root_pos_m).lerp(_vec(b.root_pos_m), t)
+			var top := ref.y + (0.5 - gaps.z) * height
+			var bottom := ref.y + (gaps.w - 0.5) * height
+			tutor.position = Vector3(ref.x + (0.5 - gaps.y) * width, top, 0)
+			if cast.size() == 2 and absf(player.position.y - bottom) > absf(player.position.y - top):
+				tutor.position.y = bottom
+			if cast.size() >= 3:
+				cast[2].position = Vector3(ref.x, bottom, 0)
+			if cast.size() == 4:
+				cast[3].position = Vector3(ref.x, top, 0)
+				tutor.position.y = (top + bottom) * 0.5
+			camera._physics_process(0 if step == 0 else 1.0 / rate)
+			var scale_now := start.z / camera.position.z
+			scales.append(scale_now)
+			scale_error = maxf(scale_error, absf(scale_now - start.z / ref.z))
+			if u == 1 or step == 0:
+				var actual := Vector4.ONE
+				for fighter in cast:
+					var p := camera.unproject_position(fighter.position) / root.get_visible_rect().size
+					actual = actual.min(Vector4(p.x, 1 - p.x, p.y, 1 - p.y))
+				peak_error = peak_error.max((actual - gaps).abs())
+		index += 2 # Next shot starts after the last interpolation pair.
+		print("[CAMERA] %dP scale error %.3f margins %s" % [cast.size(), scale_error, peak_error])
+		_check(scale_error < 0.06, "scale trajectory %dP" % cast.size())
+		_check(peak_error[peak_error.max_axis_index()] < 0.04,
+				"pelvis margins %dP" % cast.size())
+		match cast.size():
+			2:
+				_check(scales[42 * stride] < 0.93 and scales[-1] > scales[42 * stride], "2P reversal")
+			3:
+				_check(scales[-1] > 1.42 and scales[-1] > scales[42 * stride], "3P tightening")
+			4:
+				_check(scales[14 * stride] > 1 and scales[-1] < 0.60, "4P vertical pullback")
+	tutor.grounded = true
+	camera.set_fighters([player, tutor])
+	stage.kill_x = 8
+	for i in [2, 3]:
+		cast[i].free()
+
+
+func _shake(keys: Array) -> void:
+	camera.set_fighters([player])
+	player.position = Vector3.ZERO
+	var tiers := [&"light", &"heavy", &"pot", &"slam", &"ko"]
+	for block in tiers.size():
+		var tier: StringName = tiers[block]
+		var measured_peak := 0.0
+		var anchor := block * 32 + 8
+		for i in range(anchor, anchor + 24):
+			var lens: Dictionary = keys[i].camera
+			measured_peak = maxf(measured_peak, _vec(lens.shake_m).length() * 720 / (_aperture() * lens.pos_m[2]))
+		var start := Vector3(0, Camera.H * 0.23, keys[anchor].camera.pos_m[2])
+		camera.reset_tracking(start)
+		player.health = 100
+		camera._physics_process(0)
+		var samples := PackedVector2Array()
+		var energy := Vector2.ZERO
+		var peak := 0.0
+		var stride := rate / 60
+		for step in range(31 * stride + 1):
+			if step == 8 * stride:
+				match tier:
+					&"light", &"heavy":
+						player.health -= 6 if tier == &"light" else 14
+						player.impact.emit(false)
+					&"slam":
+						player.combat_cue.emit(tier, Vector3.ZERO)
+					&"ko":
+						camera.shake(true)
+					_:
+						camera.shake_tier(tier)
+			camera._physics_process(0 if step == 8 * stride else 1.0 / rate)
+			var delta := camera.position - camera._center
+			var px := Vector2(delta.x, delta.y) * 720 / (_aperture() * camera.position.z)
+			if step <= 8 * stride:
+				_check(px.is_zero_approx(), "%s zero onset" % tier)
+			peak = maxf(peak, px.length())
+			if step % stride == 0:
+				samples.append(px)
+				energy += px * px
+		# Eleven-picture cubic Savitzky–Golay trend, sampled at 60 Hz.
+		var weights := [-36, 9, 44, 69, 84, 89, 84, 69, 44, 9, -36]
+		var residual := 0.0
+		for i in range(8, samples.size() - 5):
+			var trend := Vector2.ZERO
+			for j in weights.size():
+				trend += samples[i + j - 5] * weights[j] / 429.0
+			residual = maxf(residual, samples[i].distance_to(trend))
+		print("[CAMERA] %s peak %.3f measured %.3f residual %.3f" % [tier, peak, measured_peak, residual])
+		var limit := 0.45 if tier == &"ko" else 0.96
+		_check(peak < limit and residual < limit and peak > measured_peak * 0.65
+				and peak <= measured_peak + 0.02, "%s shake strength" % tier)
+		_check((energy.x > energy.y) == (tier == &"light"), "%s axis bias" % tier)
+		_check(samples[-1].length() < peak * 0.05, "%s decay" % tier)
+	player.combat_cue.emit(&"wall_slam", Vector3.ZERO)
+	_check(camera._tier == &"slam", "wall slam cue")
+	camera.reset_tracking(Vector3(0, 0, camera.min_distance))
+	camera.shake()
+	_check(camera._tier == &"heavy", "legacy default shake")
+	camera.shake(true)
+	camera.shake_tier(&"pot")
+	_check(camera._tier == &"ko", "same-tick shatter cannot overpower KO")
+
+
+func _timing(data: Dictionary) -> void:
+	var keys: Array = data.keyframes
+	var flash := int(data.phases[2].start_frame)
+	var stride := rate / 60
+	player.health = 100
+	tutor.position = Vector3(2, 0, 0)
+	camera.set_fighters([player, tutor])
+	camera.reset_tracking(Vector3(1, 0.3, keys[0].camera.pos_m[2]))
+	var best := 0.0
+	var at := 0.0
+	var previous := Vector3.INF
+	var i := 0
+	for step in range(int(data.total_frames_60hz - 1) * stride + 1):
+		var tick := float(step) / stride
+		while tick > keys[i + 1].frame_60hz:
+			i += 1
+		var t := inverse_lerp(keys[i].frame_60hz, keys[i + 1].frame_60hz, tick)
+		player.position = _vec(keys[i].root_pos_m).lerp(_vec(keys[i + 1].root_pos_m), t)
+		if tick == flash:
+			player.health = 0
+			player.impact.emit(true)
+		camera._physics_process(0 if step == 0 else 1.0 / rate)
+		_check(Engine.time_scale == keys[i].camera.time_scale and Engine.time_scale == 1.0, "KO clock")
+		_check(previous != camera.position, "no frozen picture at %.1f" % tick)
+		previous = camera.position
+		var zoom := camera._center.z / camera.position.z
+		if zoom > best:
+			at = tick
+			best = zoom
+		if tick == 60:
+			_check(absf(zoom - keys[0].camera.pos_m[2] / keys[-1].camera.pos_m[2]) < 0.02, "KO pullback")
+	_check(absf(at - flash - 12) <= 2 and absf(best - 1.148) < 0.002, "KO zoom peak")
+	_check(camera.position.x < 0.3, "stay with KO through bounce")
+	for step in rate:
+		camera._physics_process(1.0 / rate)
+	_check(absf(camera.position.x - tutor.position.x) < 0.03, "release KO focus")
+	player.health = 100
+
+
+# The fighter currently emits no wall cue. Verify a real Jolt stop
+# against world geometry also reaches the slam response.
+func _wall() -> void:
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	wall.add_child(shape)
+	stage.add_child(wall)
+	var belt := RigidBody3D.new()
+	belt.gravity_scale = 0
+	belt.collision_layer = 4
+	belt.position.x = -2
+	shape = CollisionShape3D.new()
+	shape.shape = SphereShape3D.new()
+	belt.add_child(shape)
+	stage.add_child(belt)
+	player.pelvis = belt
+	player.knocked_down = true
+	camera.set_fighters([player])
+	camera.reset_tracking(Vector3(0, 0, camera.min_distance))
+	camera.set_physics_process(true)
+	belt.linear_velocity.x = 8
+	for step in range(rate / 4):
+		await physics_frame
+		if camera._tier == &"slam":
+			break
+	_check(camera._tier == &"slam" and absf(belt.linear_velocity.x) < 2, "Jolt wall slam")
+	camera.set_physics_process(false)
+
+
+func _winner() -> void:
+	var arena := MATCH.instantiate()
+	arena.score_limit = 1
+	root.add_child(arena)
+	await physics_frame
+	var pot := POT.instantiate()
+	arena.add_child(pot)
+	pot.shattered.emit(Vector3.ZERO, 10)
+	_check(arena.camera._tier == &"pot", "live pot connection")
+	arena.fighters[1].health = 0
+	await physics_frame
+	var held: Vector3 = arena.camera.global_position
+	var belt: Vector3 = arena.fighters[0].pelvis.global_position
+	_check(is_equal_approx(arena.camera._center.z / held.z, 1.2), "winner zoom")
+	for step in range(rate / 2):
+		_check(arena.hud.result == -1 and arena.camera.global_position == held
+				and arena.fighters[0].pelvis.global_position == belt
+				and not arena.fighters[0].can_process(), "winner hold tick %d" % step)
+		await physics_frame
+	_check(arena.hud.result == 1 and arena.fighters[0].can_process()
+			and not arena.fighters[1].can_process() and arena.vfx._bursts.size() == 1,
+			"winner released after exactly half a second")
+	_check(not is_instance_valid(pot) or pot.is_queued_for_deletion(), "clear props before reveal")
+	for step in range(rate * 5 / 2 - 1):
+		await physics_frame
+	_check(arena.can_process() and arena.fighters[0].pelvis.global_position.is_finite(),
+			"winner stays live during reveal")
+	await physics_frame
+	_check(not arena.can_process(), "match ends after 2.5 seconds of reveal")
+	arena.free()
