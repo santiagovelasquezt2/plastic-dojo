@@ -49,6 +49,8 @@ var _tracked: Dictionary[int, Effect] = {}
 var _batch := ImmediateMesh.new()
 var _light := StandardMaterial3D.new()
 var _dust := StandardMaterial3D.new()
+var _surface_material: StandardMaterial3D
+var _surface_open := false
 var _serial := 0
 var _center: Vector3
 
@@ -204,7 +206,7 @@ func _physics_process(delta: float) -> void:
 func advance(delta: float) -> void:
 	_batch.clear_surfaces()
 	var step := delta * 60.0
-	var lights := false
+	_surface_material = _light
 	var dust := false
 	for source in _tracked.keys():
 		var effect := _tracked[source]
@@ -217,9 +219,6 @@ func advance(delta: float) -> void:
 			effect.last_sample = floori(effect.frame)
 			var puff := _spawn(&"mist" if effect.kind == &"firefly" else &"smoke", effect.origin)
 			puff.last_sample = effect.last_sample
-		if not lights:
-			_batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _light)
-			lights = true
 		_center = effect.origin
 		_draw_source(effect)
 		effect.frame += step
@@ -230,22 +229,24 @@ func advance(delta: float) -> void:
 		elif effect.kind == &"dust":
 			dust = true
 		else:
-			if not lights:
-				_batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _light)
-				lights = true
 			_center = effect.origin
 			_draw_burst(effect)
 			effect.frame += step
-	if lights:
-		_batch.surface_end()
+	_end_surface()
 	if dust:
-		_batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _dust)
+		_surface_material = _dust
 		for effect in _bursts:
 			if effect.kind == &"dust":
 				_center = effect.origin
 				_landing(effect.frame / LENGTH[&"dust"])
 				effect.frame += step
+		_end_surface()
+
+
+func _end_surface() -> void:
+	if _surface_open:
 		_batch.surface_end()
+		_surface_open = false
 
 
 # The combat plane is XY. Keep depth tests against the stage, bias hot particles
@@ -254,6 +255,10 @@ func _stamp(mask: int, offset: Vector2, size: Vector2, tint: Color, opacity: flo
 		angle := 0.0, depth := 0.14) -> void:
 	if opacity <= 0:
 		return
+	# A whole pass can be transparent, such as the first frame of a recovery ring.
+	if not _surface_open:
+		_batch.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _surface_material)
+		_surface_open = true
 	var mid := _center + Vector3(offset.x, offset.y, depth) * H
 	var axis := Vector2.from_angle(angle) * H * 0.5
 	var a := Vector3(axis.x, axis.y, 0) * size.x
