@@ -19,7 +19,7 @@ Each test run exercises Jolt at both physics rates. It checks the projected cont
 
 ## Capture
 
-Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. V7 through V9 sample L1 at frame 2, with the gong close to its opening angle. L4 uses a 35.30° lens and a downward pitch of 0.68° to include the front step.
+Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. V10 samples L1 at frame 2 with the gong close to its opening angle. The L4 comparison uses a 38° vertical lens and 0.35° upward pitch. The wider lens brings the right arm into view while keeping the lane scale near 54 pixels per fighter. These settings apply to the capture tool only.
 
 ```bash
 renderer=compatibility
@@ -41,7 +41,7 @@ capture_lion() {
 capture_lion 1 2
 capture_lion 2 49 --camera-pos 0.162,3.12,13.20
 capture_lion 3 49 --camera-pos 3.333,2.875,11.89
-capture_lion 4 74 --camera-pos -1.05,2.53,10.52 --camera-target -1.05,2.405,0 --fov 35.30
+capture_lion 4 74 --camera-pos -1.03,2.31,9.73 --camera-target -1.03,2.37,0 --fov 38.0
 ```
 
 | View | Check in reference space |
@@ -57,9 +57,9 @@ One projected fighter height is one stage unit. At Z = 0 the L1 mapping is X = (
 
 | Surface | L1 model X @ Y | L4 model X @ Y | L4 survey X @ Y |
 | --- | --- | --- | --- |
-| Left shelf | 86–214 @ 245 | 113–261 @ 212 | 110–259 @ 211 |
-| Bridge | 225–401 @ 174 | 274–479 @ 129 | 273–480 @ 129 |
-| Right shelf | 412–540 @ 245 | 491–640 @ 212 | 484–634 @ 210 |
+| Left shelf | 86–214 @ 245 | 112–260 @ 210 | 110–259 @ 211 |
+| Bridge | 225–401 @ 174 | 273–477 @ 127 | 273–480 @ 129 |
+| Right shelf | 412–540 @ 245 | 490–639 @ 210 | 484–634 @ 210 |
 
 The table projects collision spans at Z = 0. The visible edges include the projecting stone lips and vary with depth. The cantilevered ledges have asymmetric stonework over symmetric collision spans. Floor and wall bodies use layer 1. The three elevated surfaces use layer 2 and the Glade one-way convention. The stairs, piers and statues sit behind the fighting lane. The camera focal length, shelf depth, walls at ±6.119, spawn contacts and one-way rules are estimates. No opening frame establishes the spawn order.
 
@@ -67,7 +67,7 @@ The drum follows a 123 px arm. The unscaled scene opens at 0.676 radians. The [s
 
 ## Native Compatibility capture without an X11 listener
 
-V9 uses the same two camera commands and frame counts with the repository's [private Wayland sink](../../../tools/offscreen_wayland.py). Godot opens a software OpenGL 3 context and saves its own viewport. Run this from the worktree root to reproduce the comparisons.
+V10 uses the same two camera commands and frame counts with the repository's [private Wayland sink](../../../tools/offscreen_wayland.py). Godot opens a software OpenGL 3 context and saves its own viewport. Run this from the worktree root to reproduce the comparisons.
 
 ```bash
 /workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a python3 -B - <<'CAPTURE'
@@ -77,12 +77,12 @@ sys.path.insert(0, "game/tools")
 from make_compare import compare
 from offscreen_wayland import run
 
-out = Path("../compare/lion_temple/v9")
+out = Path("../compare/lion_temple/v10")
 out.mkdir(parents=True, exist_ok=True)
-temp = Path("/tmp/lion_temple/v9")
+temp = Path("/tmp/lion_temple/v10")
 temp.mkdir(parents=True, exist_ok=True)
-close = ["--camera-pos", "-1.05,2.53,10.52",
-         "--camera-target", "-1.05,2.405,0", "--fov", "35.30"]
+close = ["--camera-pos", "-1.03,2.31,9.73",
+         "--camera-target", "-1.03,2.37,0", "--fov", "38.0"]
 for view, frames, camera in [(1, 2, []), (4, 74, close)]:
     shot = temp / f"lion_temple_{view}.png"
     log = shot.with_suffix(".log")
@@ -98,13 +98,17 @@ for view, frames, camera in [(1, 2, []), (4, 74, close)]:
     if code or "[SHOT] Saved" not in log.read_text() or "ERROR" in log.read_text():
         raise SystemExit(1)
     ref = Path(f"research/spec/frames/stages/lion_temple_{view}.jpg")
-    compare(ref, shot, f"Lion Temple L{view} · v9", 640).save(
-        out / f"lion_temple_{view}_v9.png")
+    compare(ref, shot, f"Lion Temple L{view} · v10", 640).save(
+        out / f"lion_temple_{view}_v10.png")
 CAPTURE
 ```
 
 In this sandbox Xvfb fails to bind its socket. The outer wrapper can return 1 after both Godot processes exit 0. Check the individual exit codes and save messages.
 
+## V10 geometry
+
+The lions share one mesh, as do the warriors. The eastern instances reflect each mesh across the staircase. The generator bakes short-range occlusion on the dense carving before decimating it in Blender. It omits concealed paving undersides and reduces sampling on the deep tile returns. The GLB keeps normals for the polished surfaces. All four maps remain external, at 512 × 512.
+
 ## Review status
 
-Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 and V9 use native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
+Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 through V10 use native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
