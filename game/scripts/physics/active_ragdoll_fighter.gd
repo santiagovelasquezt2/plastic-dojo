@@ -1810,6 +1810,9 @@ func _timeline(dt: float) -> Motion.Pose:
 	var step := dt * 60
 	if is_instance_valid(grip):
 		var swing := Motion.sample(Motion.SWING, _swing_tick)
+		if floori(_swing_tick) != floori(_swing_tick + step) and _velocity().length() > 5.0:
+			var foot: RigidBody3D = bodies.ShinR if facing > 0 else bodies.ShinL
+			combat_cue.emit(&"swing_wake", foot.to_global(Vector3.DOWN * 40 * PX))
 		_swing_tick += step
 		if _swing_tick >= 364:
 			_swing_tick -= 49

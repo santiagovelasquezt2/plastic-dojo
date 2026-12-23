@@ -365,6 +365,7 @@ func _stage_move() -> bool:
 			match shot:
 				"wall_jump":
 					a = Vector2(1.95, 2.47)
+					b = Vector2(.83, .14)
 					lens = Vector3(1.83, 1.97, 7.34)
 				"double_jump":
 					a = Vector2(-2.22, 1.64)
@@ -670,7 +671,9 @@ func _drive_air(f: int, edge: bool) -> void:
 					_once("break")
 			last_tip = tip
 			var pan := smoothstep(9, 60, f)
-			camera.position = Vector3(.08 + (.97 if boot else .62) * pan, 2.39 + .28 * pan, 7.12 + .12 * pan)
+			var rise := .18 if boot else .47
+			var follow := sin(PI * smoothstep(5, 59, f))
+			camera.position = Vector3(.08 + (.97 if boot else .62) * pan, 2.39 + .10 * pan + rise * follow, 7.12 + .12 * pan)
 		"wall_jump":
 			p1.set_move(1 if f >= -4 and p1._jump_take < 0 else 0, true)
 			if hip.x > 5.76 and p1._jump_take < 0 and not p1.grounded:
@@ -680,7 +683,7 @@ func _drive_air(f: int, edge: bool) -> void:
 			if p1._jump_take == 0 and p1._wall_brace == 0 and p1._velocity().x < -2:
 				_once("wall_jump")
 			var pan := smoothstep(15, 69, f)
-			camera.position = Vector3(1.83 + 1.02 * pan, 1.97 - .91 * pan, 7.34 - 2.13 * pan)
+			camera.position = Vector3(1.83 + .54 * pan, 1.97 - .91 * pan, 7.34 - 2.13 * pan)
 		"double_jump":
 			p1.set_move(1 if f >= 5 and f < 58 else 0, true)
 			if edge and f in [21, 35, 78]:
@@ -690,7 +693,8 @@ func _drive_air(f: int, edge: bool) -> void:
 			if p1._extra_jump and p1.bodies.Torso.rotation.z > 1.4:
 				_once("layout")
 			var pan := smoothstep(16, 93, f)
-			camera.position = Vector3(-.96 + 1.5 * pan, 3.4 + .56 * pan - .28 * sin(pan * TAU), 7.48 - 1.67 * pan)
+			var lift := smoothstep(21, 54, f) * (1 - smoothstep(58, 80, f))
+			camera.position = Vector3(-.96 + 1.5 * pan, 3.4 + .56 * pan + .46 * lift - .28 * sin(pan * TAU), 7.48 - 1.67 * pan)
 		"ledge_swing":
 			if edge and f == -9:
 				p1.press(&"jump", Vector2(0, -1))

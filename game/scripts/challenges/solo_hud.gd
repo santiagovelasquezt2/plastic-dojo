@@ -68,8 +68,9 @@ func _draw() -> void:
 		return
 	if tutorial:
 		if not speech:
+			_layout_markers()
 			_draw_player(0, false)
-	else:
+	if not tutorial or not speech:
 		if not lip.is_empty():
 			var a := get_transform().affine_inverse() * lip[0] * BASE / size
 			var b := get_transform().affine_inverse() * lip[1] * BASE / size
@@ -79,6 +80,7 @@ func _draw() -> void:
 			for width in [18, 10, 5]:
 				draw_polyline(rim, Color(glow, .2), width, true)
 			draw_polyline(rim, glow.lightened(.5), 3, true)
+	if not tutorial:
 		_solo_strip()
 		_progress(380, 31, scores[0])
 		for i in str(scores[0]).length():

@@ -229,6 +229,8 @@ func _wall(side: int) -> void:
 func _pin(side: int) -> void:
 	var deck := _block(Vector3.UP * 2.8, Vector3(3, .15, 1), Fighter.PLATFORM)
 	var f := _fighter(side)
+	cues.clear()
+	f.combat_cue.connect(_cue)
 	await _wait(30)
 	f.press(&"jump")
 	await _wait(3)
@@ -254,9 +256,12 @@ func _pin(side: int) -> void:
 				launch = true
 				break
 		_check(inverted and returned and launch, "one revolution plus upswing", side)
+		_check(cues.get(&"swing_wake", []).size() > 20, "blue wake on moving shoe")
+		var samples: int = cues.get(&"swing_wake", []).size()
 		f.press(&"jump")
 		await _wait(3)
 		_check(f.grip == null and f._jump_take == 2 and f._velocity().y > 9, "release", f._velocity())
+		_check(cues.get(&"swing_wake", []).size() == samples, "wake ends at release")
 	f.free()
 	deck.free()
 
@@ -301,7 +306,7 @@ func _effects() -> void:
 				_check((box.get_center() - at).slide(Vector3.BACK).length() < .12, "spray at tip", box)
 			fx.advance(1.0 / (step * 60))
 			_check(fx.mesh.get_surface_count() == 0, "no delayed shock", move)
-	for kind in [&"air_hit", &"wall_dust", &"air_step", &"dive_burst", &"dive_band"]:
+	for kind in [&"air_hit", &"wall_dust", &"air_step", &"dive_burst", &"dive_band", &"swing_wake"]:
 		var point := Vector3(1.8, 2.4, 0)
 		if kind == &"air_hit":
 			fx.trigger(&"kick", point)
@@ -313,6 +318,39 @@ func _effects() -> void:
 		fx.advance(1.0 / (step * 60))
 		_check(fx._bursts.is_empty(), "burst ends", kind)
 	fx.free()
+
+
+func _deck_view() -> void:
+	var solo := preload("res://scenes/challenges/solo_arena.tscn").instantiate()
+	root.add_child(solo)
+	solo.get_node("Glade/SpawnP1").position = Vector3(-1.92, 1.59, 0)
+	solo.setup("glade")
+	solo.hud.tutorial = true
+	var f: Fighter = solo.player
+	var lens: ShaderMaterial = solo.stage.get_node("Lens/Diffusion").material
+	for i in 16:
+		solo.camera.position = Vector3(.24, 1.0 + i * .13, 7.35)
+		solo.tick(1.0 / (step * 60))
+		var start: float = lens.get_shader_parameter("bank_start")
+		_check(start >= .7179 and start <= 1.0, "lane focus", start)
+		if i >= 11:
+			_check(start > .94, "keep the instructor sharp", start)
+		solo.hud._layout_markers()
+		_check(solo.hud._marker_layout.has(1), "tutorial marker")
+		await _wait(1)
+	f.press(&"jump", Vector2(0, -1))
+	await _wait(6)
+	f.press(&"grab", Vector2(0, 1), true)
+	await _wait(25)
+	solo.tick(1.0 / (step * 60))
+	_check(f.grip != null and solo.hud.lip.size() == 2, "lit next platform")
+	if not solo.hud.lip.is_empty():
+		_check(solo.hud.lip[1].x > solo.hud.lip[0].x, "screen-space deck width")
+	f.press(&"jump")
+	await _wait(2)
+	solo.tick(1.0 / (step * 60))
+	_check(solo.hud.lip.is_empty(), "release clears the deck")
+	solo.free()
 
 
 func _run() -> void:
@@ -336,5 +374,6 @@ func _run() -> void:
 		await _dive(side)
 	_effects()
 	floor_body.free()
+	await _deck_view()
 	print("[MO6_AERIAL] %s %d Hz checks=%d failures=%d" % ["PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
 	quit(int(failures > 0))
