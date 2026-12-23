@@ -10,7 +10,7 @@ The [motion sheet](../../../research/spec/physics_vfx_audio.md#weapons-and-loose
 | clay_pot | [Glade 17](../../../research/spec/frames/glade/17-staff-pot.jpg), T 3794, 3803, 3813 | Pale belly, dark opening and foot, small side loops, pale fracture edges |
 | gold_pot | [Glade 22](../../../research/spec/frames/glade/22-gold-pot.jpg), P 1951 | Wide bright lip, dark throat, gold body on the right deck |
 | fish | [Whale W1](../../../research/spec/frames/stages/whale_restaurant_1.jpg), [UI 19](../../../research/spec/frames/ui/19-fish.jpg) | Low green silhouette and narrow tail wrist. [UI 14](../../../research/spec/frames/ui/14-tutorial.jpg) gives a larger secondary view |
-| noodles | T 7200, 7420 | White folded flaps and a small round seal. The v5 pickup follows the floor view and omits the sticks seen earlier in the lesson. |
+| noodles | T 7200, 7420 | White folded flaps and a small round seal. The pickup follows the floor view and omits the sticks seen earlier in the lesson. |
 | crate | [Glade 21](../../../research/spec/frames/glade/21-pendulum-box.jpg) | Brown panels and narrow green strap |
 
 ## Build and exercise
@@ -20,10 +20,10 @@ Blender 4.3 with Pillow builds the geometry and packs its generated maps into th
 ```sh
 slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
 "$slot" blender -b -t 2 --python-exit-code 1 -P game/tools/blender/build_weapons_props.py
-"$slot" ./play.sh --headless --import
+"$slot" ./play.sh --headless --rendering-driver opengl3 --import
 for rate in 60 120; do
   for suite in weapons_props game_modes; do
-    "$slot" ./play.sh --headless --fixed-fps "$rate" --script "res://tests/${suite}_test.gd"
+    "$slot" ./play.sh --headless --rendering-driver opengl3 --fixed-fps "$rate" --script "res://tests/${suite}_test.gd"
   done
 done
 ```
@@ -34,7 +34,7 @@ Instantiate `res://scenes/props/<scene>.tscn` under the arena at Z = 0. Set the 
 - `fighter.swing_prop(aim)` takes world XY with positive Y up. `fighter.press(&"punch", aim)` uses the fighter's throw wind-up. `prop.throw_prop(aim)` releases immediately. A mode can call `prop.consume()` on held noodles.
 - Observe `picked_up`, `released`, `struck` and `shattered` for mode logic. Props forward cues through the current or last fighter to CombatVFX. For unowned impacts use `combat_cue`. Avoid wiring both routes to the same listener. The shared audio bank provides the clack. The shatter signal carries the contact impulse for a dedicated ceramic cue.
 
-The recordings do not establish exact masses, break thresholds, damage, healing, projectile speeds, chain link count, debris lifetime or interior geometry. These values are estimates. The two pots use the same fracture pattern. The fish uses one rigid body. The small carton mark is an approximation of the visible strokes.
+The recordings do not establish exact masses, break thresholds, damage, healing, projectile speeds, chain link count, debris lifetime or interior geometry. These values are estimates. Both pots break into three shoulder sections and three base sections. Their crack paths and lower section widths differ. The fish uses one rigid body. The small carton mark is an approximation of the visible strokes.
 
 ## Isolated capture for review
 

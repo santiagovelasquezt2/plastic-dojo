@@ -11,18 +11,18 @@ func _ready() -> void:
 	_pose("nunchaku", 106, 226, 284, 0, 0, -22)
 	_pose("chain", 195, 299, 280, 0, 0, -75)
 	_pose("nunchaku", 236, 417, 280, 0, 0, 111)
-	_pose("clay_pot", 405, 243, 220, 7, -34, -21)
+	_pose("clay_pot", 405, 243, 220, 7, -23, -21)
 	_pose("gold_pot", 629, 246, 237, 42, -4, 8)
 	_pose("crate", 844, 241, 155, 10, -44, 4)
 
 	# Only the three large, separated wall sections visible in each crop.
-	_pose("clay_shards", 407, 405, 187, -8, -33, -23, "Shard5")
-	_pose("clay_shards", 338, 474, 172, 41, 70, -37, "Shard0")
-	_pose("clay_shards", 438, 495, 170, 33, -30, 183, "Shard2")
-	_pose("gold_shards", 570, 478, 132, 44, 62, -33, "Shard0")
-	_pose("gold_shards", 630, 443, 131, 22, 151, 17, "Shard3")
-	_pose("gold_shards", 697, 469, 124, 63, -84, -15, "Shard1")
-	_pose("noodles", 882, 446, 266, 16, 12, 79)
+	_pose("clay_shards", 403, 400, 192, -15, -70, 17, "Shard5")
+	_pose("clay_shards", 337, 475, 171, 35, 86, -43, "Shard0")
+	_pose("clay_shards", 438, 495, 170, 29, -30, 183, "Shard2")
+	_pose("gold_shards", 575, 480, 137, 50, 66, -31, "Shard0")
+	_pose("gold_shards", 629, 445, 141, 16, 119, 20, "Shard3")
+	_pose("gold_shards", 692, 469, 131, 53, -122, -30, "Shard1")
+	_pose("noodles", 871, 448, 262, 22, 8, 78)
 
 
 func _pose(asset: String, x: float, y: float, pixels: float, pitch: float,
