@@ -4,6 +4,7 @@ extends "res://tools/record_gameplay_sbs.gd"
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const Motion := preload("res://scripts/physics/motion_keypose_v2.gd")
 const FX := preload("res://scenes/vfx/combat_vfx.tscn")
+const TUTORIAL := preload("res://scenes/challenges/solo_tutorial.tscn")
 var checks := 0
 var failures := 0
 var hz: int
@@ -36,9 +37,11 @@ func _run() -> void:
 	await physics_frame
 	_spacing()
 	_glow()
-	await _rises()
+	await _rises(-1)
+	await _rises(1)
 	await _heavy()
 	await _guard()
+	await _lesson_strikes()
 	# The movie driver always steps Jolt at 120, including 30/60 fps output.
 	Engine.physics_ticks_per_second = 120
 	await physics_frame
@@ -149,12 +152,11 @@ func _wait(frames: int) -> void:
 		await physics_frame
 
 
-func _rises() -> void:
+func _rises(facing: int) -> void:
 	for side: int in [-1, 1]:
-		var lab := _pair(5, -1)
-		p2.position.x = -5
+		var lab := _pair(5, facing)
 		await _wait(30)
-		p1.receive_hit(p2, 14, Vector3(3 * side, 3, 0), false)
+		p1.receive_hit(p2, 14, Vector3(-3 * side * facing, 3, 0), false)
 		var enter := -1
 		var ring := -1
 		var last := 0.0
@@ -252,6 +254,50 @@ func _guard() -> void:
 		await _wait(8)
 		_check(fx._tracked.is_empty(), "shield released")
 		lab.free()
+
+
+func _key(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _lesson_strikes() -> void:
+	for code in [KEY_F, KEY_G, KEY_V]:
+		var tutorial := TUTORIAL.instantiate()
+		root.add_child(tutorial)
+		var punching: bool = code == KEY_F
+		tutorial.step = tutorial.STEPS.find(&"punch" if punching else &"kick")
+		tutorial._resume()
+		await _wait(22)
+		var player: Fighter = tutorial.player
+		var discs: Node3D = tutorial.targets
+		# Keep the disc over the tip through startup. Only an active
+		# fist or shoe should break it, including the flying window.
+		discs.place(player._tip())
+		if code != KEY_V:
+			_key(KEY_UP, true)
+		_key(code, true)
+		await _wait(2)
+		_check(player.action == (&"heavy_punch" if punching else &"heavy_kick"),
+			"tutorial heavy input", [code, player.action])
+		_check(player._flying == (code == KEY_G), "rising aim selects flight", code)
+		_key(code, false)
+		_key(KEY_UP, false)
+		var startup := 25 if code == KEY_G else (6 if punching else 4)
+		for i in (startup + 4) * step:
+			if discs.discs.is_empty():
+				break
+			discs.discs[0].global_position = player._tip()
+			await physics_frame
+			if player.frame <= startup:
+				_check(discs.discs.size() == 1, "startup cannot break a disc", [code, player.frame])
+		_check(discs.discs.is_empty() and tutorial.arena.frozen, "heavy completes lesson", code)
+		tutorial.free()
+		await physics_frame
 
 
 func _begin_take(id: String) -> void:
