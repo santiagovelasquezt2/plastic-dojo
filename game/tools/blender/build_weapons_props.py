@@ -1,7 +1,7 @@
-"""blender -b -t 2 -P game/tools/blender/build_weapons_props.py
+"""/workspace/plastic-dojo-rebuild/with_render_slot.sh blender -b -t 2 -P game/tools/blender/build_weapons_props.py
 
 Metres, Z up, front -Y. T/P/M are the supplied physics_vfx_audio takes.
-All geometry and embedded albedo maps are generated here. No reference I/O.
+Generates geometry, albedo and roughness maps without reading references.
 """
 import sys
 from math import cos, sin, pi, tau
@@ -38,45 +38,68 @@ def paint(name, colors, roughness=.28, metal=0):
     w = 256
     h = 128 if name in ('paper','clay','gold','wood') else 64
     image = Image.new('RGB', (w, h * len(colors)))
+    finish = Image.new('RGB', image.size)
+    ceramic = name in ('clay','gold')
+    # Cloudy washes beneath the glaze, long fibres in timber, short scuffs
+    # around the weapon grips. The second map stores roughness in green.
+    fields = {
+        'wood': [(6,5,12),(32,4,7),(111,7,4),(173,23,3)],
+        'lacquer': [(5,12,9),(31,15,6),(69,44,4)],
+        'enamel': [(7,4,7),(38,16,5)],
+        'paper': [(5,7,3),(47,36,2)],
+        'scales': [(9,7,9),(33,19,5)],
+    }
+    scales = ([(9,4,16),(23,9,11),(56,25,8),(109,64,6)] if ceramic
+              else fields.get(name, [(7,6,9),(30,19,5)]))
     for i, color in enumerate(colors):
-        if name in ('clay','gold','wood'):
-            scales = [(9,4,4),(22,9,3),(64,22,2)]
-            if name == 'wood':
-                scales = [(8,5,7),(44,3,7),(128,5,5),(165,32,4)]
-            pigment = patina(rng, w, h, scales)
+        base = bytes.fromhex(color)
+        pigment = patina(rng, w, h, scales)
         for x in range(w):
-            grain = rng.uniform(-1, 1)
             for y in range(h):
-                noise = rng.uniform(-1.8, 1.8) + grain
-                if name == 'wood':
-                    # Long, gently wandering fibres in the bevelled panels.
-                    t = x + 5*sin(y/22 + x/29)
-                    if i == 0:
-                        noise += pigment(x,y) + 3*sin(t*.19) + 2*cos(t*.49)
+                grain = rng.uniform(-3,3)
+                stain = pigment(x,y)
+                noise = stain + grain
+                tint = (1,1,1)
+                gloss_loss = -1.7*stain + grain
+                if ceramic:
+                    tint = (1,.97,.91) if name == 'clay' else (1,1,.38)
+                    # Sparse pits, oxide flecks and chalky broken edges.
+                    if rng.random() < .013:
+                        noise -= rng.uniform(18,52)
+                        gloss_loss += 44
+                    if i == 5:
+                        noise += rng.uniform(-22,22)
+                        gloss_loss += 92
                     elif i == 4:
-                        noise += .65*pigment(x,y)
+                        gloss_loss += 37
+                elif name == 'wood':
+                    if i == 0:
+                        t = x + 4*sin(y/22 + x/29)
+                        noise += 3*sin(t*.19) + 2*cos(t*.49)
+                        # Broad panel UVs use the middle 66% of each band.
+                        edge = max(abs(x/w-.5)*2,abs(y/h-.5)*3)
+                        noise -= max(0,edge-.68)**2*169
                     else:
-                        noise += .36*pigment(x,y)
-                if name == 'paper':
-                    noise *= .22
-                if name == 'scales' and i == 0:
-                    u = (x + 5*(y//6)) % 10
-                    noise += 4*cos((y + (u-5)**2*.09)*tau/6)
-                    noise -= 24*max(0, (y/h-.58)*3)
-                if name in ('enamel', 'lacquer', 'steel', 'blade'):
-                    noise *= .45
-                if name in ('clay', 'gold'):
-                    tone = pigment(x,y) + .6*noise
-                    base = bytes.fromhex(color)
-                    tint = (1,.93,.83) if name == 'clay' else (.86,1,.43)
-                    image.putpixel((x,y+h*i), tuple(round(c+f*tone) for c,f in zip(base,tint)))
-                    continue
-                image.putpixel((x, y+h*i), tuple(round(c+noise) for c in bytes.fromhex(color)))
+                        noise *= .50
+                    if i == 4:
+                        gloss_loss += 49
+                elif name == 'scales' and i == 0:
+                    u = (x + 5*(y//5)) % 10
+                    noise += 7*cos((y + (u-5)**2*.08)*tau/5)
+                    noise -= 16*max(0, (y/h-.58)*3)
+                elif name == 'lacquer' and i:
+                    gloss_loss += 34
+                elif name == 'lacquer' and i == 0:
+                    grip = max(0,1-abs(y/h-.5)*5)
+                    noise -= grip*(12+6*sin(y*2.4+.35*cos(tau*x/w)))
+                    gloss_loss += 28*grip
+                image.putpixel((x,y+h*i), tuple(round(c+f*noise) for c,f in zip(base,tint)))
+                finish.putpixel((x,y+h*i), (255,round(255*roughness+gloss_loss),255))
     if name == 'paper':
         # T 7420, small round ink stamp on the broad side.
         seal = Image.new('RGB', (256, 256), '#' + colors[0])
         d = ImageDraw.Draw(seal)
-        red = '#af3927'
+        red = '#a35b46'
 
         # Variable pressure around the ring and in the two sweeping marks.
         def brush(points, widths):
@@ -88,15 +111,23 @@ def paint(name, colors, roughness=.28, metal=0):
                     r = (1-t)*widths[i//2] + t*widths[i//2+1] + rng.uniform(-1,1)
                     d.ellipse((x-r,y-r,x+r,y+r),fill=red)
 
-        brush([(131,19),(237,15),(239,126),(237,226),(134,238),
-               (17,236),(17,136),(10,27),(137,18)], [6,11,6,10,6])
-        brush([(32,166),(65,116),(84,139),(101,157),(116,164),
-               (141,178),(167,157),(189,147),(212,172)], [6,15,8,12,3])
-        brush([(181,136),(126,108),(142,58),(159,102),(197,83),
-               (199,93),(205,117)], [3,13,10,5])
-        brush([(101,129),(117,119),(136,150)], [2,9])
-        seal = seal.filter(ImageFilter.GaussianBlur(2.8))
-        image.paste(seal.rotate(-90).resize((184, 70), Image.Resampling.LANCZOS), (36, 29))
+        brush([(131,21),(236,20),(238,125),(234,227),(130,236),
+               (21,237),(20,135),(16,24),(137,20)], [3,5,3,6,3])
+        brush([(40,166),(63,122),(83,142),(99,161),(115,165),
+               (150,175),(174,158),(195,150),(215,176)], [2,8,4,6,1])
+        brush([(174,135),(126,115),(136,61),(164,96),(202,80),
+               (192,100),(203,123)], [1,8,6,2])
+        brush([(116,92),(117,120),(139,135)], [1,5])
+        brush([(69,142),(90,103),(108,146)], [2,5])
+        brush([(141,170),(155,181),(175,169)], [3,1])
+        brush([(62,132),(67,115),(79,108)], [1,3])
+        d.ellipse((166,106,176,116),fill=red)
+        # Uneven transfer through waxed stock, with a soft ink edge.
+        seal = seal.filter(ImageFilter.GaussianBlur(3.6))
+        seal = seal.rotate(-90).resize((191, 68), Image.Resampling.LANCZOS)
+        mask = Image.new('L',seal.size)
+        mask.putdata([rng.randrange(146,256) for _ in range(seal.width*seal.height)])
+        image.paste(seal,(32,30),mask)
     mat = bpy.data.materials.new(name)
     mat['bands'] = len(colors)
     mat.use_nodes = True
@@ -104,13 +135,24 @@ def paint(name, colors, roughness=.28, metal=0):
     bsdf = nodes.get('Principled BSDF')
     bsdf.inputs['Roughness'].default_value = roughness
     bsdf.inputs['Metallic'].default_value = metal
-    tex = nodes.new('ShaderNodeTexImage')
-    with TemporaryDirectory() as folder:
-        path = Path(folder) / (name + '.png')
-        image.save(path)
-        tex.image = bpy.data.images.load(str(path))
-        tex.image.pack()
-    mat.node_tree.links.new(tex.outputs[0], bsdf.inputs['Base Color'])
+
+    def texture(pixels, label, data=False):
+        node = nodes.new('ShaderNodeTexImage')
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / (label + '.png')
+            pixels.save(path)
+            node.image = bpy.data.images.load(str(path))
+            if data:
+                node.image.colorspace_settings.name = 'Non-Color'
+            node.image.pack()
+        return node.outputs[0]
+
+    link = mat.node_tree.links.new
+    link(texture(image,name), bsdf.inputs['Base Color'])
+    if ceramic or name in ('wood','lacquer','blade','scales'):
+        channels = nodes.new('ShaderNodeSeparateColor')
+        link(texture(finish,name+'_finish',True),channels.inputs[0])
+        link(channels.outputs[1],bsdf.inputs['Roughness'])
     return mat
 
 
@@ -223,28 +265,29 @@ def export(name):
 
 
 # T 4820. Rounded silver-grey sleeves sit flush with the moulded red shaft.
-shaft = Mesh(paint('lacquer', ['eb1229', 'b8c1cb', '969ea8'], .365, .045))
+shaft = Mesh(paint('lacquer', ['cc1123', '92897f', '604e44'], .44, .09))
 shaft.rod((-1.36, 0, 0), (1.36, 0, 0), [
-    (0, .021, 1), (.001, .032, 1), (.004, .042, 1), (.009, .047, 1), (.105, .051, 1),
-    (.108, .051, 2), (.110, .050, 0), (.890, .050, 0), (.892, .051, 0),
-    (.895, .051, 2), (.991, .047, 1), (.996, .042, 1), (.999, .032, 1), (1, .021, 1)])
+    (0,.030,1),(.001,.034,1),(.003,.037,1),(.098,.043,1),(.102,.044,1),
+    (.104,.043,1),(.105,.040,2),(.108,.040,2),(.110,.042,0),
+    (.890,.042,0),(.892,.040,0),(.895,.040,2),(.896,.043,2),(.898,.044,1),
+    (.902,.043,1),(.997,.037,1),(.999,.034,1),(1,.030,1)])
 shaft.finish('Staff')
 export('staff')
 
 # P 2130. Caps taper into the pin. The grip is slightly wider at the butt.
-handle = Mesh(paint('enamel', ['50b4fa', 'f0faff', '92abb9'], .29, .04))
+handle = Mesh(paint('enamel', ['329af0', 'd9ecf8', '92abb9'], .29, .04))
 chrome = handle.mat.copy()
 chrome.name = 'Chrome'
 metal = chrome.node_tree.nodes.get('Principled BSDF')
-metal.inputs['Roughness'].default_value = .195
+metal.inputs['Roughness'].default_value = .26
 metal.inputs['Metallic'].default_value = .68
 handle.rod((-.295, 0, 0), (.295, 0, 0), [
-    (0, .035, 1), (.004, .042, 1), (.013, .046, 1), (.167, .046, 1),
-    (.173, .045, 1), (.177, .044, 2), (.797, .043, 0), (.802, .044, 1),
+    (0, .036, 1), (.005, .042, 1), (.012, .044, 1), (.210, .044, 1),
+    (.215, .044, 2), (.797, .043, 0), (.802, .044, 1),
     (.811, .043, 1), (.820, .040, 1), (.827, .037, 2), (.953, .036, 1),
     (.964, .034, 1), (.974, .027, 1), (.978, .019, 2), (1, .017, 1)])
 handle.loop([(.291+.014*cos(a*pi/10),.015*sin(a*pi/10),0)
-             for a in range(20)],.007,(0,0,1),1,10)
+             for a in range(20)],.0055,(0,0,1),1,10)
 handle.finish('Handle', finishes={1: chrome, 2: chrome})
 export('nunchaku')
 links = Mesh(paint('steel', ['eefaff'], .16, .62))
@@ -253,26 +296,25 @@ for i in range(3):
     for k in range(20):
         a = tau*k/20
         # Racetrack links. The middle link turns through both end eyes.
-        x = .091*(i-1) + .021*cos(a) + (.036 if cos(a) > 0 else -.036)
-        path.append((x, .021*(i%2)*sin(a), .021*(1-i%2)*sin(a)))
-    links.loop(path, .009, (0, 0, 1) if i%2 else (0, 1, 0), 0, 12)
+        x = .091*(i-1) + .019*cos(a) + (.038 if cos(a) > 0 else -.038)
+        path.append((x, .019*(i%2)*sin(a), .019*(1-i%2)*sin(a)))
+    links.loop(path, .007, (0, 0, 1) if i%2 else (0, 1, 0), 0, 12)
 # Keep both socket centres fixed while giving the middle link some slack.
 for v in links.vertices:
     v.z += .023*cos(pi*v.x/.30)
 links.finish('Chain')
 export('chain')
 
-# M 19023–24. Concave shoulder behind each swept tip. The small aperture
-# has a separate bevel, so it stays legible when the blade turns.
-star = Mesh(paint('blade', ['8b99a4', 'dfebf3', '44505c'], .22, .73))
-edge = [(.151,.024), (.115,-.003), (.080,-.016), (.051,-.023),
-        (.038,-.030), (.033,-.046), (.038,-.077), (.037,-.115)]
+# M 19023–24. Broad swept facets with a short clipped apex.
+star = Mesh(paint('blade', ['a49b85', 'd5c9ad', '544e42'], .435, .51))
+edge = [(.154,.024),(.124,-.010),(.091,-.025),(.060,-.034),
+        (.048,-.041),(.043,-.057),(.046,-.094),(.043,-.125)]
 rings = []
-for y, scale, bore, band in [(-.010,0,.017,2), (-.014,0,.022,1),
-                              (-.014,.70,0,0), (-.012,.78,0,1),
+for y, scale, bore, band in [(-.010,0,.012,2), (-.014,0,.017,1),
+                              (-.014,.76,0,0), (-.012,.82,0,1),
                               (-.001,1,0,1), (.001,1,0,2),
-                              (.012,.78,0,1), (.014,.70,0,1),
-                              (.014,0,.022,0), (.010,0,.017,1)]:
+                              (.012,.82,0,1), (.014,.76,0,1),
+                              (.014,0,.017,0), (.010,0,.012,1)]:
     points = []
     for j in range(4):
         a = -pi*j/2
@@ -315,21 +357,41 @@ clay_profile = profile[:16] + [
     (.213,.262,1,1, .206,.259)]
 
 
-def rounded(path, passes=2):
-    """Cut corners of a closed control polygon while retaining straight spans."""
-    points = list(map(Vector, path))
-    for _ in range(passes):
-        points = [a.lerp(b, t) for a,b in zip(points, points[1:] + points[:1])
-                  for t in (.25, .75)]
-    return points
+def ear(body, side, gold):
+    # Taper the pulled clay between broad pressed pads at the two roots.
+    # The clay vessel has a smaller, higher loop than the gold one.
+    if gold:
+        path = [(.197,.146,.040),(.234,.150,.032),(.262,.134,.021),
+                (.311,.096,.017),(.358,.046,.016),(.377,.019,.017),(.383,.002,.017),
+                (.380,-.023,.016),(.355,-.047,.017),(.319,-.060,.021),
+                (.289,-.060,.034),(.262,-.055,.043)]
+    else:
+        path = [(.193,.148,.036),(.230,.150,.026),(.260,.137,.018),
+                (.299,.109,.015),(.328,.071,.014),(.345,.033,.015),
+                (.343,.001,.014),(.328,-.023,.014),(.306,-.034,.018),
+                (.288,-.036,.026),(.268,-.031,.033)]
+    for j,(x,z,r) in enumerate(path):
+        x0,z0,_ = path[max(0,j-1)]
+        x1,z1,_ = path[min(len(path)-1,j+1)]
+        normal = Vector((z0-z1,0,side*(x1-x0))).normalized()
+        centre = Vector((side*x,.004*sin(.78*j+side),z))
+        row = body.row((centre + r*(.88*cos(k*pi/8)*normal +
+                        Vector((0,-sin(k*pi/8),0))) for k in range(16)),
+                       min(1,.68+.14*min(j,len(path)-1-j)))
+        if j:
+            body.strip(prev,row,0,v=((j-1)/(len(path)-1),j/(len(path)-1)))
+        else:
+            body.face(row[::-1],2)
+        prev = row
+    body.face(prev,2)
 
 
-def ear(body, side):
-    # One convex arch. Both ends disappear into the upper wall.
-    path = [(.220,.142),(.262,.134),(.302,.108),(.339,.078),
-            (.370,.048),(.386,.015),(.384,-.019),(.368,-.052),
-            (.339,-.078),(.302,-.094),(.264,-.097)]
-    body.loop([(side*x, 0, z) for x,z in path], .023, (0,1,0), 2, 16, closed=False)
+def pinch(angle):
+    # Uneven thumb impressions on the lip, linearly joined for flat spots.
+    heights = (1,-2,-1,4,3,-4,-2,1,5,-2,0,-4,2,1,-3,4,2,-1,3)
+    t = (angle/tau % 1)*len(heights)
+    j = int(t)%len(heights)
+    return .00165*(heights[j]+(heights[(j+1)%len(heights)]-heights[j])*(t-int(t)))
 
 
 def fracture(count, gold):
@@ -341,7 +403,7 @@ def fracture(count, gold):
     rng = Random('glaze' if gold else 'clay')
     cuts = []
     for (j,a),(k,b) in zip(knots,knots[1:]):
-        cuts.extend(a+(b-a)*(x-j)/(k-j)+rng.uniform(-.08,.08) for x in range(j,k))
+        cuts.extend(a+(b-a)*(x-j)/(k-j)+rng.uniform(-.16,.16) for x in range(j,k))
     return cuts if gold else cuts[13:]+cuts[:13]
 
 
@@ -378,26 +440,39 @@ def pot(mat, broken, finishes=None):
                         a += .048*sin((i-8)*.76)*cos(2*a)
                     else:
                         a += .12*sin((8-i)*.66)*cos(a+.8)
-                # A slight thrown wobble survives around both broken lips.
-                warp = .0025*sin(3*a+.4) + .0016*cos(7*a+z*9)
-                dz = warp*max(0,(i-14)/10)
-                radius = r+warp*min(1,r/.14)
+                # Both skins follow the same hand-thrown distortions.
+                rim = max(0,(i-15)/9)
+                dent = pinch(a)
+                warp = .0047*sin(3*a+.4+z*3) + .003*cos(7*a+z*9) + .45*dent
+                dz = rim*(warp + dent*(1.6 if gold else .67))
+                flare = rim*(.014+dent) if gold else 0
+                radius = r + flare + warp*min(1,r/.14)
+                # Round the inner floor into the belly and vary wall gauge.
+                if i < 8:
+                    zi += (.002,.006,.009,.010,.010,.008,.006,.005)[i]
+                ri += flare + warp*.64 - (.005+.38*dent)*min(1,i/6,(24-i)/5)
+                if gold and i >= 16:
+                    ri += .009*(1-rim)
                 shell.append((radius*cos(a),radius*sin(a),z+dz))
                 lining.append((ri*cos(a),ri*sin(a),zi+dz))
                 uv.append((a/tau, (z+dz+.26)/.54))
-                # Spread the lip over its own band to avoid radial smears.
-                v = (i-20)/4 if i >= 20 else (zi+dz+.23)/.50
-                inside_uv.append((a/tau, v))
+                inside_uv.append((a/tau, (i-15)/9 if i>=15 else (zi+.24)/.41))
+            if 14 <= i <= 18:
+                light *= (.86,.75,.60,.65,.84)[i-14]
             outer.append(body.row(shell,light))
-            visibility = .90 if broken else .47
-            if i >= 16:
-                visibility = (.56,.62,.69,.75,.81,.90,.96,1,1)[i-16]
+            visibility = .65 if broken else .115
+            if i >= 15:
+                visibility = (.20,.23,.26,.32,.47,.68,.83,.94,1,1)[i-15]
             inner.append(body.row(lining,visibility))
             if len(outer)>1:
-                lining_band = 1 if i >= 21 else 3 if i >= 16 else 4
+                if i == 15:
+                    # End the belly island before starting the lip at v=0.
+                    inside_uv = [(u,1) for u,_ in inside_uv]
+                lining_band = 1 if i >= 16 else 4
                 body.glazed_strip(outer[-2],outer[-1],prev_uv,uv,band,not broken)
                 body.glazed_strip(inner[-1],inner[-2],inside_uv,prev_inside,lining_band,not broken)
-            prev_uv, prev_inside = uv, inside_uv
+            prev_uv = uv
+            prev_inside = [(u,0) for u,_ in inside_uv] if i == 15 else inside_uv
         if top:
             body.strip(inner[0],outer[0],5,wrap=False,smooth=False)
         else:
@@ -408,7 +483,7 @@ def pot(mat, broken, finishes=None):
                 bends = [(.060,.016),(-.035,.053),(-.024,-.047)]
                 path = [bends[(part+1)%3],(.011,-.021),bends[part]]
                 bottom += body.row([(x,y,shape[0][1]) for x,y in path],.70)
-                floor += body.row([(x,y,shape[0][5]) for x,y in path],.90)
+                floor += body.row([(x,y,shape[0][5]+.002) for x,y in path],.65)
                 body.strip(bottom[-4:]+bottom[:1], floor[-4:]+floor[:1],
                            5,wrap=False,smooth=False)
             body.face(bottom[::-1],2)
@@ -422,57 +497,63 @@ def pot(mat, broken, finishes=None):
                 a, b = (inside, outside) if j else (outside, inside)
                 body.strip(a, b, 5, wrap=False, smooth=False)
         if not broken or part == 5:
-            ear(body,1)
+            ear(body,1,gold)
         if not broken or part == 4:
-            ear(body,-1)
+            ear(body,-1,gold)
         body.finish('Shard'+str(part) if broken else 'Pot',broken,finishes)
 
 
-for name, colors in [('clay', ['cbb49c','c2a98e','ac8b73','876a55','c3aa90','dbc5aa']),
-                     ('gold', ['ffd72d','ffe578','f1bf2c','dda136','f8cb43','ffdf79'])]:
-    glaze = paint(name, colors, .32 if name == 'gold' else .44, .045 if name == 'gold' else 0)
+for name, colors in [('clay', ['b5a294','b7a28c','957b68','786351','99816c','e3c6a4']),
+                     ('gold', ['e9b82a','ffda56','c68c24','a36c18','c28b25','ffe3a0'])]:
+    glaze = paint(name, colors, .36 if name == 'gold' else .51, .18 if name == 'gold' else 0)
     finishes = {}
     if name == 'gold':
-        # Approximate warm bounce deep in the vessel, confined to the
-        # shadowed lining. Loose pieces receive direct light instead.
-        for band, label, bounce in [(3,'Gold lining',(.042,.022,.010,1)),
-                                    (4,'Gold bowl',(.073,.043,.021,1))]:
-            lining = glaze.copy()
-            lining.name = label
-            shader = lining.node_tree.nodes.get('Principled BSDF')
-            shader.inputs['Emission Color'].default_value = bounce
-            shader.inputs['Emission Strength'].default_value = 1
-            finishes[band] = lining
+        # Low reflected light at the bottom of the intact bowl only.
+        bowl = glaze.copy()
+        bowl.name = 'Deep ochre'
+        shader = bowl.node_tree.nodes.get('Principled BSDF')
+        shader.inputs['Emission Color'].default_value = (.029,.015,.007,1)
+        shader.inputs['Emission Strength'].default_value = 1
+        finishes[4] = bowl
     pot(glaze, False, finishes)
     export(name+'_pot')
-    pot(glaze, True)
+    biscuit = glaze.copy()
+    biscuit.name = name + ' unglazed break'
+    biscuit.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = 0
+    pot(glaze, True, {5: biscuit})
     export(name+'_shards')
 
 
 # UI 14, W1. Cross-sections run from the tail wrist to the lower lip.
-# A shallow fork at the tail and a slight overbite at the nose.
-fish = Mesh(paint('scales', ['397e3b','285c2c'], .25, .035))
+# A fan tail narrows at the wrist. A recessed line separates the
+# swelling operculum from the flank just behind the jaw.
+fish = Mesh(paint('scales', ['438435','285c29','193421','84a453'], .31, .035))
 sections = [
     # x, half-height, centre height, half-depth
-    (-.475,.028,.001,.006),(-.472,.060,.001,.011),(-.464,.074,.001,.015),
-    (-.451,.079,.001,.018),(-.433,.074,.001,.020),
-    (-.396,.054,.002,.021),(-.357,.032,.003,.024),(-.311,.028,.004,.030),
-    (-.265,.041,.004,.040),(-.181,.069,.002,.057),(-.099,.092,.001,.071),
-    (-.020,.106,0,.080),(.058,.110,0,.084),(.128,.103,0,.081),
-    (.186,.097,-.002,.080),(.239,.091,-.004,.077),(.293,.083,-.006,.070),
-    (.347,.070,-.008,.061),(.391,.060,-.011,.051),(.426,.046,-.012,.040),
-    (.446,.033,-.011,.029),(.456,.019,-.009,.018),(.459,.007,-.008,.007)]
+    (-.475,.045,.001,.006),(-.472,.070,.001,.010),(-.464,.079,.001,.014),
+    (-.451,.080,.001,.018),(-.433,.073,.001,.020),
+    (-.396,.051,.002,.021),(-.357,.032,.003,.024),(-.311,.028,.004,.030),
+    (-.265,.043,.004,.040),(-.181,.076,.005,.059),(-.099,.103,.006,.076),
+    (-.020,.117,.004,.086),(.058,.118,.001,.088),(.128,.111,-.001,.084),
+    (.177,.103,-.003,.082),(.192,.101,-.004,.079),(.201,.100,-.005,.077),
+    (.210,.100,-.005,.085),(.233,.099,-.005,.093),(.264,.094,-.006,.089),
+    (.293,.089,-.006,.080),(.345,.083,-.009,.069),(.389,.074,-.012,.064),
+    (.423,.067,-.013,.056),(.444,.055,-.015,.044),
+    (.456,.037,-.016,.034),(.461,.018,-.016,.022),(.462,.008,-.016,.009)]
 rows = []
 for i,(x,r,z,depth) in enumerate(sections):
     ring = []
     for j in range(32):
         a = tau*j/32
-        fork = .017*max(0,(-x-.36)/.115)**2*cos(a)**4
-        jaw = max(0,(x-.37)/.09)
+        fan = .004*max(0,(-x-.36)/.115)**2*cos(a)**4
+        jaw = max(0,(x-.325)/.137)
         crease = jaw**2*max(0,1-abs(sin(a)+.195)*5)
-        ring.append((x+fork+.008*jaw*sin(a)-.010*crease,
-                     (depth-.006*crease)*cos(a), z+r*sin(a)))
-    row = fish.row(ring, .83 if x < -.35 else 1)
+        gill = max(0,1-abs(x-.201)/.125)
+        ridge = max(0,1-abs(x)/.23)*max(0,sin(a))**4
+        ring.append((x+fan+.046*gill*(sin(a)**2+.27*sin(a))-.011*crease,
+                     (depth-.008*crease)*cos(a),
+                     z+r*sin(a)+.004*ridge*cos(115*x)))
+    row = fish.row(ring, .71 if i == 16 else .83 if x < -.35 else 1)
     if rows:
         for j in range(32):
             k = (j+1)%32
@@ -498,14 +579,15 @@ def fin(stations):
 
 
 for side in (-1,1):
-    # Low relief in the same moulded green, with no painted pupil.
-    fish.rod((.327,side*.047,.017),(.332,side*.066,.022),
-             [(0,.018,0),(.64,.017,0),(.91,.012,0),(1,.007,1)],24)
-    fin([(-.218,side*.068,-.076,.003,.011),(-.207,side*.076,-.075,.008,.022),
-         (-.180,side*.081,-.073,.012,.027),(-.131,side*.073,-.057,.016,.026),
-         (-.087,side*.057,-.044,.012,.018),(-.078,side*.045,-.037,.007,.008)])
-fin([(-.248,0,.043,.004,.006),(-.213,0,.063,.009,.021),
-     (-.160,0,.077,.013,.026),(-.085,0,.087,.018,.020),(-.010,0,.097,.011,.008)])
+    # Raised olive eye surround and a small inset dark pupil.
+    fish.rod((.329,side*.051,.023),(.334,side*.083,.028),
+             [(0,.026,0),(.56,.025,0),(.79,.020,1),(.90,.015,3),(1,.010,2)],24)
+    fin([(-.252,side*.087,-.062,.002,.004),(-.232,side*.087,-.069,.004,.011),
+         (-.188,side*.088,-.066,.006,.019),(-.131,side*.078,-.046,.007,.022),
+         (-.087,side*.066,-.030,.007,.015),(-.078,side*.052,-.024,.003,.007)])
+fin([(-.248,0,.043,.004,.006),(-.213,0,.073,.009,.025),
+     (-.174,0,.086,.012,.024),(-.150,0,.089,.012,.019),
+     (-.121,0,.092,.014,.028),(-.085,0,.096,.017,.020),(-.010,0,.108,.011,.008)])
 fish.finish('Fish')
 export('fish')
 
@@ -518,12 +600,12 @@ def corners(extent, radius):
             yield (sx*(extent-radius)+radius*cos(a), sy*(extent-radius)+radius*sin(a))
 
 
-# T 7420. White folded stock throughout, open to the bottom fold.
-box = Mesh(paint('paper', ['fffcf4','fffdf7'], .49))
+# T 7420. Waxed stock wrapped around a softly squared opening.
+box = Mesh(paint('paper', ['ffebdc','ffecdd'], .42))
 for i,(r,z) in enumerate([(.122,-.15),(.128,-.148),(.132,-.143),(.166,.118),
                           (.167,.130),(.165,.133),(.161,.133),(.160,.130),
                           (.126,-.139)]):
-    row = box.row([(x,y,z) for x,y in corners(r,.011)], .80 if i == 8 else 1)
+    row = box.row([(x,y,z) for x,y in corners(r,.018)], .80 if i == 8 else 1)
     if i == 0:
         box.face(row[::-1],1)
     elif i == 3:
@@ -539,36 +621,42 @@ for i,(r,z) in enumerate([(.122,-.15),(.128,-.148),(.132,-.143),(.166,.118),
 box.face(prev,1)
 
 
-def fold(origin, across, reach, width, tip):
-    # Both skins of the flap have a shared rolled edge. This keeps the
-    # lit interior distinct from the outer face even at grazing angles.
+def fold(origin, across, reach, width, tip, curl, skew=0):
+    # Sweep the card out of the crease, bowing it across its width. Both
+    # surfaces turn around a finite edge, including at the rounded tip.
     a,b = Vector(across), Vector(reach)
     normal = a.cross(b).normalized()
-    outline = rounded([(-width,0),(width,0),(width,.22),(tip,.95),
-                       (tip*.76,1),(-tip*.76,1),(-tip,.95),(-width,.22)],1)
-    for i,(scale,d) in enumerate([(.98,-.0018),(1,0),(.98,.0018)]):
-        row = box.row(Vector(origin)+a*u*scale+b*(.5+(v-.5)*scale)+normal*d
-                      for u,v in outline)
-        if i == 0:
-            box.face(row[::-1],1)
+    for i,t in enumerate((0,.035,.10,.20,.38,.57,.75,.87,.94,.985,1)):
+        span = width+(tip-width)*t**1.35
+        span *= 1-.24*max(0,(t-.86)/.14)**2
+        edge = []
+        for j in range(13):
+            u = j/6-1
+            bend = curl*(sin(t*pi)*.62 + .66*t*u*u)
+            v = t*(1-.074*u*u+.035*u)
+            edge.append(Vector(origin)+a*(span*u+skew*t)+b*v+normal*bend)
+        thick = normal*(.001 if t==1 else .002)
+        row = box.row([p+thick for p in edge]+[p-thick for p in reversed(edge)])
+        if i:
+            box.strip(prev,row,1,v=(last,t))
         else:
-            box.strip(prev,row,1)
-        prev = row
+            box.face(row[::-1],1)
+        prev,last = row,t
     box.face(prev,1)
 
 
-# Fold the bottom flap into the opening, just behind the near wall.
-fold((-.157,0,.128),(0,1,0),(.088,0,.035),.154,.111)
-fold((.163,0,.128),(0,1,0),(.126,0,.114),.166,.084)
-fold((0,.163,.128),(1,0,0),(0,.036,.085),.154,.096)
-fold((0,-.163,.128),(1,0,0),(0,-.049,.104),.155,.120)
+# The near gusset laps over the tucked flap and curls into the opening.
+fold((-.160,0,.126),(0,1,0),(.105,0,.060),.153,.083,.023)
+fold((.162,0,.126),(0,1,0),(.130,0,.117),.157,.089,-.018,.006)
+fold((0,.161,.126),(1,0,0),(0,.024,.147),.153,.080,.028,-.015)
+fold((0,-.162,.126),(1,0,0),(0,.042,.156),.159,.080,.032,-.034)
 box.finish('Noodles')
 export('noodles')
 
 
 # P 1915, 1922. The strap bows clear of the right face, wraps the far
 # corner and turns back into the wood. The top rail carries the pale trim.
-wood = paint('wood', ['794230','5d3526','369335','7a4430','f8f0dc'], .51)
+wood = paint('wood', ['5a3021','321d15','346537','4b271a','ffffff'], .58)
 
 
 def band_path(panel, path, axis, offset, width, depth, band):
@@ -580,10 +668,10 @@ def band_path(panel, path, axis, offset, width, depth, band):
         ring = []
         for j in range(16):
             a = j*pi/8
-            u = width*sin(a)
-            y,d = point + normal*depth*cos(a)
+            u = width*sin(a)*(1+.076*sin(17*point.x)+.055*cos(26*point.x))
+            y,d = point + normal*depth*cos(a)*(1+.10*sin(23*point.x))
             if axis == 2:
-                rise = .065*max(0, (point.x+.03)/.43)**3 - .012*cos(7*y)
+                rise = .004*sin(13*y) + .060*max(0, (point.x+.03)/.43)**3 - .012*cos(7*y)
                 ring.append((d,y,offset+rise+u))
             else:
                 ring.append((offset-u,y,d))
@@ -597,20 +685,22 @@ def band_path(panel, path, axis, offset, width, depth, band):
 
 
 def drape(panel):
-    # A thin, rippled cloth, turning over the top edge onto the front.
-    path = [(-.365,.110),(-.362,.136),(-.358,.240),(-.357,.313),(-.352,.343),
-            (-.341,.355),(-.319,.360),(-.259,.361),(-.135,.361),(-.070,.366),
-            (.005,.369),(.092,.365),(.228,.361),(.272,.357)]
+    # Gather the cloth at the corner. Splay the hem below the bunch,
+    # with the folds running diagonally into the collected fabric.
+    path = [(-.365,.081),(-.362,.118),(-.358,.226),(-.357,.305),(-.353,.340),
+            (-.342,.357),(-.319,.361),(-.259,.362),(-.135,.361),(-.070,.368),
+            (.005,.371),(.092,.366),(.228,.362),(.272,.357)]
     for i,(y,z) in enumerate(path):
         t = min(1,max(0,(i-3)/3))
         edge = []
-        for j in range(17):
-            u = j/16
-            x = -.362+.162*u+.005*sin(14*y+u)
-            wave = .006*sin(15*u+y*5)+.004*cos(22*u+z*7)+.005
-            hem = (.024*u+.011*cos(10*u)) * max(0,1-i/2)
+        for j in range(25):
+            u = j/24
+            x = -.354+(.136+.033*sin(11*y+z*6))*u+.011*sin(16*y+z*9+u)
+            wave = .024+.013*sin(10*u+y*9+z*6)+.007*cos(19*u+z*14)
+            wave += .008*sin(23*y+14*z+u*6)
+            hem = (.082*u+.018*cos(7*u)) * max(0,1-i/2)
             edge.append((x,y-wave*(1-t),z+wave*t+hem))
-        back = [(x,y+.008*(1-t),z-.008*t) for x,y,z in reversed(edge)]
+        back = [(x,y+.013*(1-t),z-.013*t) for x,y,z in reversed(edge)]
         row = panel.row(edge+back)
         if i:
             panel.strip(prev,row,4,v=((i-1)/13,i/13))
@@ -630,19 +720,20 @@ for side in (-1,1):
 
         prev = square(.304,.304,.016,.53)
         panel.face(prev[::-1],1)
-        for d,r,radius,band,shade in [(.332,.332,.022,1,.86),(.342,.342,.010,3,.99),
-                                       (.348,.332,.016,3,1),(.35,.321,.022,0,1),
+        for d,r,radius,band,shade in [(.327,.327,.029,1,.63),(.339,.339,.026,3,.78),
+                                       (.346,.329,.029,3,.90),(.349,.319,.032,3,.94),
                                        (.35,.305,.020,0,.97)]:
             face = square(d,r,radius,shade)
             panel.strip(prev,face,band)
             prev = face
         # Preserve a single uninterrupted UV island over the broad face.
-        panel.face(prev,0,coords=[(.5+x/.61,.5+y/.61) for x,y in corners(.305,.020)])
+        grain = [(.5+x/.61,.5+y/.61) for x,y in corners(.305,.020)]
+        panel.face(prev,0,coords=[(v,u) for u,v in grain] if axis == 1 else grain)
         if axis == 2 and side == 1:
             band_path(panel,[(-.31,.318),(-.305,.355),(-.296,.382),(-.250,.400),
                              (-.110,.433),(.080,.456),(.236,.457),(.315,.448),
                              (.357,.435),(.386,.410),(.398,.365),(.385,.306),
-                             (.363,.285),(.329,.268)],axis,.018,.066,.023,2)
+                             (.363,.285),(.329,.268)],axis,.018,.057,.019,2)
         if axis == 0 and side == 1:
             band_path(panel,[(-.34,.328),(-.315,.353),(-.250,.362),(0,.368),
                              (.290,.36),(.326,.352),(.34,.328)],axis,-.137,.074,.013,2)
