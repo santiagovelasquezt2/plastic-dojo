@@ -4,8 +4,10 @@ extends Node3D
 
 const ContactShadow := preload("res://scenes/characters/contact_shadow.gd")
 const PLASTIC := preload("res://assets/characters/plastic_toy.gdshader")
+const SELECTOR := preload("res://assets/characters/selector_vinyl.gdshader")
 const GRAIN := preload("res://assets/characters/textures/grain.png")
 
+@export var selector_finish := false
 @export var combat_stance := false
 @export_range(0.0, 1.0) var match_fill := 0.0
 var sun_direction := Vector3.ZERO
@@ -17,11 +19,12 @@ func _ready() -> void:
 		var source := mesh_instance.mesh.surface_get_material(0) as StandardMaterial3D
 		if not finishes.has(source):
 			var material := ShaderMaterial.new()
-			material.shader = PLASTIC
+			material.shader = SELECTOR if selector_finish else PLASTIC
 			material.set_shader_parameter("pigment", source.albedo_color)
 			material.set_shader_parameter("finish", source.roughness)
-			material.set_shader_parameter("match_fill", match_fill)
-			material.set_shader_parameter("sun_direction", sun_direction)
+			if not selector_finish:
+				material.set_shader_parameter("match_fill", match_fill)
+				material.set_shader_parameter("sun_direction", sun_direction)
 			material.set_shader_parameter("surface_grain", GRAIN)
 			if source.albedo_texture:
 				material.set_shader_parameter("print_map", source.albedo_texture)

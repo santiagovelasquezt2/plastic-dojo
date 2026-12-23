@@ -4,7 +4,7 @@ Use the repository root as the working directory. The black jacket in [the selec
 
 ## Rebuild and test
 
-Blender 4.3 needs NumPy and Pillow in its Python environment. The script builds each outfit in an empty scene. Each GLB embeds its own 512 × 512 painted face. Godot reads the grain separately for roughness.
+Blender 4.3 needs NumPy and Pillow in its Python environment. The script builds each outfit in an empty scene. Each GLB embeds its own 512 × 512 painted face. The exporter samples nearby surfaces in 48 directions to store local visibility in vertex colors. Godot reads the grain separately for roughness and selector reflections.
 
 ```sh
 /usr/bin/blender --background --python-exit-code 1 --python game/tools/blender/build_fighter.py
@@ -28,10 +28,12 @@ Use the four equal 320 × 450 panels in this order. These are project slot assig
 | P3 | [Master Mei, right](../../../research/spec/frames/characters/fighter_jackets.jpg) | 20,984 |
 | P4 | [Kaito, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 20,072 |
 
-The lineup shares the selector lights and uses an orthographic camera to keep all four slots on the same ruler. The live match adds a warm fill on the fighters only. Check contact patches there, where the floor and decks supply collision surfaces.
+The lineup uses one orthographic camera with 7° of downward pitch and a 2.26656 m vertical span. This projects the upright 335-unit ruler onto 335 pixels. Each 320 px slot is 1.611776 m wide. The pitch is estimated from the visible shoe tops and brim. The showcase expands the viewport to fit the capture aspect. A shared selector shader calculates vinyl reflections in view space and a separate shader draws the yellow panel behind the figures. The live match adds a warm fill on the fighters only. Check contact patches there, where the floor and decks supply collision surfaces.
 
 ```sh
-./play.sh --headless --script res://tests/fighter_roster_test.gd
+for fps in 60 120; do
+  ./play.sh --headless --fixed-fps "$fps" --script res://tests/fighter_roster_test.gd
+done
 xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 \
   --script res://tools/render_shot.gd -- --width 1280 --height 450 --frames 15 \
   --scene res://scenes/characters/fighter_roster_showcase.tscn --out /tmp/fighter-roster.png
@@ -39,9 +41,21 @@ xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fp
 
 ## P1 capture
 
-The guard stands at the origin against dark brown. The upright figure at X = 6 has a yellow wall, warm overhead light and local bounce. Use the front and turn overrides below to aim the current camera at the upright figure. Without overrides the scene opens on the guard. Camera settings are estimates.
+Extract the first 320 × 450 pixels of the lineup above to preserve the same camera and pose for both comparisons. Each selector reference contains two consecutive 320 × 450 panels at native resolution.
 
-For matching scale use the left 320 × 450 panel of the selector and the central 320 × 450 pixels of the 800 × 450 front capture. Keep both crops the same size before pairing. Fitting the entire two-slot reference beside a single full-width render changes the figure scale.
+```bash
+refs=research/spec/frames/characters
+out=/tmp/fighter-compat
+mkdir -p "$out"
+ffmpeg -loglevel error -y -i /tmp/fighter-roster.png -vf crop=320:450:0:0 -frames:v 1 "$out/front.png"
+ffmpeg -loglevel error -y -i "$refs/fighter_jackets.jpg" -i "$refs/fighter_masks.jpg" -i "$refs/fighter_wraps.jpg" \
+  -filter_complex '[0:v]split[j][k];[j]crop=320:450:0:0[p1];[1:v]crop=320:450:0:0[p2];[k]crop=320:450:320:0[p3];[2:v]crop=320:450:0:0[p4];[p1][p2][p3][p4]hstack=inputs=4,format=rgb24' \
+  -frames:v 1 "$out/roster-ref.png"
+python3 game/tools/make_compare.py --ref "$out/roster-ref.png" --ours /tmp/fighter-roster.png \
+  --out "$out/roster-pair.png" --title "Fighters / P1 – P4"
+```
+
+The individual showcase opens on a guard at the origin against dark brown. Its upright figure at X = 6 uses the selector finish. Use the turn override for the latter and the close and guard overrides for the former.
 
 Run this Bash block on Linux with Xvfb, xauth and OpenGL 3. For Forward+ on a desktop change the first line to `renderer=(./play.sh --rendering-method forward_plus)` and choose a separate output directory.
 
@@ -55,7 +69,6 @@ capture_fighter_view() {
     --out "$out/$1.png" --width "$2" --height "$3" \
     --camera-pos "$4" --camera-target "$5" --fov "$6"
 }
-capture_fighter_view front 800 450 6,1.28,6 6,0.99,0 21.8
 capture_fighter_view turn 800 450 2.44,1.28,4.83 6,0.99,0 21.8
 capture_fighter_view close 1280 720 0.048,1.26,2.55 0.048,1.26,0 35
 capture_fighter_view guard 1280 720 0,1.12,3.65 0,0.81,0 29
@@ -80,10 +93,12 @@ compare_fighter_panel() {
   python3 game/tools/make_compare.py --ref "$out/$1-ref.png" --ours "$out/$1-crop.png" \
     --title "P1 fighter / $1" --out "$out/$1-pair.png"
 }
-compare_fighter_panel front fighter_jackets crop=320:450:0:0 crop=320:450:240:0
+compare_fighter_panel front fighter_jackets crop=320:450:0:0 null
 compare_fighter_panel turn editor_turns crop=320:440:0:0 crop=320:440:240:10
 compare_fighter_panel close fighter_play crop=190:300:0:60 crop=380:600:426:120
 compare_fighter_panel guard fighter_guard null crop=640:720:320:0
 ```
+
+The standard comparison utility fits its inputs to a landscape cell. For the native P1 pair, pad each 320 × 450 input to 960 × 540 at (320,44) before pairing, then extract the two 320 × 450 rectangles at (320,140) and (1280,140) under the resized header. Only the header is resampled.
 
 Godot headless tests use the dummy renderer. Compare real captures from both rendering methods before approving the finish.
