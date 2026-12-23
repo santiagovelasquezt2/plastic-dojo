@@ -15,7 +15,7 @@ class ClaimBanner extends "res://scripts/ui/controller_panel.gd":
 
 	func _draw() -> void:
 		var seat := pads.claim_seat
-		if seat < 0 or pads.match_join_requested.has_connections():
+		if seat < 0 or get_tree().paused:
 			return
 		_base()
 		var kind := Prompts.kind_for(pads, seat)

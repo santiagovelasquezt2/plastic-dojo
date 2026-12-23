@@ -20,6 +20,7 @@ var settings := Settings.new()
 func _ready() -> void:
 	super()
 	var claims := CanvasLayer.new()
+	claims.layer = 2 # Also above the rematch menu on the arena HUD.
 	add_child(claims)
 	claims.add_child(Lobby.ClaimBanner.new())
 	add_child(settings)

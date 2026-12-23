@@ -344,6 +344,23 @@ func _interruptions() -> void:
 	_check(not paused, "owner resumes")
 	await physics_frame
 	_check(pads.get_move(0).is_zero_approx() and pads.get_move(1).is_zero_approx(), "no stale axes")
+	context = "rematch menu"
+	overlay.offer_rematch = true
+	overlay.arena.mode.remaining = .001
+	for tick in Engine.physics_ticks_per_second * 2:
+		await physics_frame
+		if overlay.arena.hud.result >= 0:
+			break
+	_check(overlay.visible and overlay.pause.players == 0, "results open")
+	pads.simulate_disconnect(3)
+	pads.simulate_disconnect(5)
+	_connect(0, MODELS[1], 0)
+	_connect(1, MODELS[1], 0)
+	_check(not paused and pads.claim_seats() == [0, 1], "claims available over results")
+	_tap(1, JOY_BUTTON_A)
+	_tap(0, JOY_BUTTON_START)
+	_check(pads.seat_device(0) == 1 and pads.seat_device(1) == 0 and not overlay.rematch
+			and overlay.visible, "restore owners without selecting rematch")
 	host.free()
 	_clear()
 

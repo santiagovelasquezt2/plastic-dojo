@@ -178,6 +178,9 @@ func can_join() -> bool:
 
 
 func show_choices() -> void:
+	# The winner freeze retires the match roster. The rematch menu still
+	# needs the lobby's reservations and must consume any pending claims.
+	pads.set_claim_filter(Callable())
 	arena.set_physics_process(false)
 	cursor = 0
 	show()
