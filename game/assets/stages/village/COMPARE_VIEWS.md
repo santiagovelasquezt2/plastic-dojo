@@ -7,20 +7,23 @@ The [Village survey](../../../../research/spec/stages_all.md#village) and the se
 Run from the worktree root with Blender 4.3, NumPy, Pillow and Godot 4.8. The generator uses measured coordinates, seeded procedural maps and vertex lighting. It reads no reference images. Keep the five maps and their import settings alongside the GLB.
 
 ```bash
-blender -b -t 4 --python-exit-code 1 -P game/tools/blender/build_stage_village.py
-./play.sh --headless --import
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+run=("$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --rendering-method gl_compatibility)
+"$slot" blender -b -t 4 --python-exit-code 1 -P game/tools/blender/build_stage_village.py
+"${run[@]}" --headless --import
 for rate in 60 120; do
-  ./play.sh --headless --fixed-fps "$rate" --script res://tests/stage_village_test.gd
+  "${run[@]}" --headless --fixed-fps "$rate" --script res://tests/stage_village_test.gd
 done
 ```
 
 ## Capture
 
-These commands use the active picture for each comparison. Only temporary reference copies have recording bars removed. The default V1 camera renders the full viewport. Leave the scene camera untouched for that shot. Run the block once per renderer, serially. For Forward+ on a graphical desktop replace the first two assignments with `renderer=forward_plus` and `run=(./play.sh --rendering-method forward_plus)`.
+These commands use the active picture for each comparison. Only temporary reference copies have recording bars removed. The default V1 camera renders the full viewport. Leave the scene camera untouched for that shot. The OpenGL capture needs a host where Xvfb can open a local display.
 
 ```bash
 renderer=compatibility
-run=(xvfb-run -a ./play.sh --rendering-driver opengl3 --rendering-method gl_compatibility)
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+run=("$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --rendering-method gl_compatibility)
 out="/tmp/village/$renderer"
 mkdir -p "$out"
 capture_village() {
@@ -61,5 +64,7 @@ The Glade convention assigns one metre to a projected fighter height. At Z = 0, 
 Jolt uses a continuous single-sided floor and layer 1 walls at ±7.2 m. The outer bank extensions and walls use the visible picture limits. No frame establishes exact offscreen bounds. P1 and P2 use the horizontal positions of the two V1 actors projected onto the floor. P3 and P4 are spaced along the interior lane. All four markers are estimated ground contacts at Z = 0, not verified opening positions. The lens, depth, lighting, hidden geometry and alternate cameras are estimates.
 
 ## Review status
+
+The Wave 4 pair at `/workspace/plastic-dojo-rebuild/compare/village/v5/village_1_v5.png` uses an offscreen EGL preview of the Godot mesh data and lens shader. The [v5 review](../../../../research/review/stage_village.md#v5--wave-4-astra-validation) records the limits of this comparison. Use the V1 command above for a native Godot capture on a display-enabled host.
 
 The Wave 3 wide pairs use Godot OpenGL Compatibility and the V1 active picture above. They are in `/workspace/plastic-dojo-rebuild/compare/village/v2/`, `v3/` and `v4/` with filenames `village_1_v2.png` through `village_1_v4.png`. These suffixes identify revisions of V1. For the independent scores and remaining differences see the [Village review](../../../../research/review/stage_village.md). Forward+ was outside this pass.

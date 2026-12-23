@@ -44,19 +44,19 @@ def textures():
         save(name, field[:, :, None]+amount[:, :, None]*np.array(tint))
 
     moss = np.clip(.9*noise(6, 11)+.42*noise(26)+.23*noise(73), 0, 1)
-    bark = 113+24*noise(13, 4)+14*noise(162, 49)+28*grooves
-    bark += -80*np.maximum(0, grooves-.65)+53*np.maximum(0, np.roll(grooves, 5, 1)-.53)
-    patina('bark', bark, (22, 55, -16), moss)
+    bark = 116+24*noise(13, 4)+8*noise(162, 49)+9*grooves
+    bark += -24*np.maximum(0, grooves-.65)+18*np.maximum(0, np.roll(grooves, 5, 1)-.53)
+    patina('bark', bark, (15, 34, -8), moss)
     grain = noise(21)+.35*noise(70)
     cracks = np.exp(-abs(grain+.18*noise(143))*5)
     stone = 123+14*noise(5)+17*grain+16*noise(123)+13*noise(370)
     stone += 35*np.roll(cracks, 4, 0)-72*cracks
     patina('stone', stone, (10, 18, -6), moss)
     pits = noise(35)+.65*noise(83)+.6*noise(250)
-    metal = 132+17*noise(7)+14*pits-48*np.maximum(0, pits-1.15)
-    patina('bronze', metal, (-42, -13, 21), np.clip(noise(13)-.58, 0, 1))
-    fields = 126+17*noise(5)+15*noise(27)+10*noise(85)+14*noise(320, 163)
-    patina('grass', fields, (5, 3, -3), noise(8))
+    metal = 134+19*noise(7)+12*pits-45*np.maximum(0, pits-1.15)
+    patina('bronze', metal, (-35, -12, 12), np.clip(noise(13)-.48, 0, 1))
+    fields = 127+12*noise(5)+8*noise(27)+6*noise(85)+8*noise(320, 163)
+    patina('grass', fields, (4, 2, -2), noise(8))
     # V1 sky field covers (-300,-300) to (940,380).
     u, v = 1240*x-300, 680*y-300
     cloud = 3*noise(23, 12)+1.6*noise(65)
@@ -90,16 +90,17 @@ def grid(mat, rows):
             # Aerial perspective is baked by depth, strongest over the saddle.
             if depth >= 7 and mat != 'sky':
                 glow = exp(-((x-353)/56)**2-((y-155)/30)**2)
-                haze = (.013 if depth < 14 else .055) + .15*glow
+                haze = (.013 if depth < 14 else .055) + .21*glow
                 air = (175,191,203)
                 if depth in (10,11) and y > 125:
-                    air = (88,86,60)
-                    haze += .22
+                    air = (97,97,77)
+                    haze += .34*min(1,(y-125)/69)
                 if depth in (14,16):
-                    haze += .13
-                    air = (148,154,103)
+                    haze += .22
+                    air = (143,152,109)
                 elif depth == 19:
-                    haze += .052
+                    haze += .061
+                    air = (191,172,157)
                 c = tuple(a+(b-a)*haze for a,b in zip(c,air))
             colors.append((*c, 255))
             if j and i:
@@ -166,13 +167,13 @@ def horizon():
                  for j,y in enumerate((-300,380))])
     # Two distant pagodas and overlapping, hazy slopes.
     layer(19)
-    for x, y, w in [(432, 86, 21), (382, 127, 9)]:
+    for x, y, w in [(433, 89, 21), (384, 131, 9)]:
         s = w/21
         sweep([(x,y-8*s,0,.2*s),(x,y,0,2*s),(x,y+62*s,0,8*s),(x,y+87*s,0,13*s)], (86,61,52))
         for k in range(3):
             roof(x, y+(10+15*k)*s, (16+4*k)*s, 9*s, 0, True)
-    for dist, cx, cy, radius, c in [(16,215,137,135,(121,119,64)),
-                                   (14,464,134,143,(111,116,58))]:
+    for dist, cx, cy, radius, c in [(16,215,137,135,(107,105,59)),
+                                   (14,452,135,135,(93,98,47))]:
         layer(dist)
         rows = []
         for j in range(15):
@@ -181,17 +182,19 @@ def horizon():
                 x = i*10-100
                 t = (x-cx)/radius
                 y = cy+26*t*t+1.3*sin(x*.061)+j*7
+                if dist == 14:
+                    y += 14*exp(-((x-363)/45)**2)
                 glow = exp(-((x-361)/58)**2-((y-151)/29)**2)
-                value = 1.02-.053*min(j,13)+.37*glow+.05*sin(.048*x+j*.4)
-                row.append(((x,y,12*sin(t)-j), x/36,y/34,scale(c,value)))
+                value = 1.02-.054*min(j,13)+.39*glow+.035*sin(.048*x+j*.4)
+                row.append(((x,y,12*sin(t)-j), x/86,y/76,scale(c,value)))
             rows.append(row)
         grid('grass', rows)
 
 
 def roof(cx, y, w, h, tilt, far=False):
     # Swept eaves, with a second continuous rolled lip and dark soffit.
-    wall = (76,46,42) if far else (30,25,22)
-    tile = (79,63,70) if far else (62,64,63)
+    wall = (76,46,42) if far else (27,22,19)
+    tile = (76,57,58) if far else (58,56,51)
     sweep([(cx,y-h*.59,-7,w*.47),(cx,y+1,-7,w*.66),(cx,y+h*1.6,-7,w*.63)],
           wall, sides=8, flatten=.6)
     for lower in (False, True):
@@ -220,9 +223,13 @@ def roof(cx, y, w, h, tilt, far=False):
 
 def hillside():
     layer(11)
-    for x,y,w,t in [(145,128,42,-7),(194,95,37,0),(246,130,37,6)]:
+    # Rear walls close the space between the three stepped pavilions.
+    grid('stone', [[((x,y,-15),x/87,y/60,(36,30,24))
+                    for x,y in zip((87,145,181,218,260),profile)]
+                   for profile in [(117,114,108,105,133),(193,193,193,193,193)]])
+    for x,y,w,t in [(143,128,47,-7),(196,96,37,0),(247,130,37,6)]:
         roof(x,y,w,25,t)
-    for x,y,w,h in [(194,188,29,89),(145,198,36,58),(246,194,39,49)]:
+    for x,y,w,h in [(199,197,28,61),(145,198,36,45),(246,194,39,39)]:
         # Broad stratified rock shelves beneath the roofs.
         for i in range(6):
             t = i/5
@@ -231,25 +238,25 @@ def hillside():
             r = w*(.65+.48*t)
             sweep([(u,v-4,0,.72*r),(u,v,0,r),(u-3,v+5,0,.96*r),
                    (u-6,v+h*.27,0,r*.83)],
-                  scale((76,75,49),.48+.48*t),'stone',13,.14,.81)
+                  scale((76,72,49),.29+.65*t),'stone',13,.14,.81)
             for j in range(2):
                 px = u+rand(-.74,.74)*r
                 oval((px,v+rand(-2,2),r*.73),(rand(7,17),rand(3,6),6),
-                     scale((92,94,54),.44+.57*t),'grass',rough=.2,sides=7,rings=3)
+                     scale((92,91,54),.28+.75*t),'grass',rough=.2,sides=7,rings=3)
     # Central incline, widening into the clearing below the high pavilion.
     layer(10)
     for side in (-1,1):
-        sweep([(192+side*13,110,27,5),(192+side*17,165,40,7),
-               (192+side*29,223,64,10)],(45,42,28),sides=9,rough=.1)
+        sweep([(201+side*9,126,21,3),(200+side*13,165,26,4),
+               (197+side*24,223,44,6)],(45,42,28),sides=9,rough=.1)
     rows = []
     for j in range(21):
         t = j/20
-        width = 11+13*t**1.6
+        width = 8+17*t**1.6
         row = []
         for i in range(9):
             u = i/4-1
-            c = scale((95,96,54),(.43+.57*t+.082*(j%2))*(1-.35*u**4))
-            row.append(((191+u*width+1.7*sin(t*5),110+109*t,32+38*t),u*.64,t*2.7,c))
+            c = scale((109,111,60),(.36+.64*t+.095*(j%2))*(1-.24*u**4))
+            row.append(((200+u*width+1.7*sin(t*5),126+93*t,26+24*t),u*.64,t*2.7,c))
         rows.append(row)
     grid('stone',rows)
     layer(9)
@@ -261,10 +268,10 @@ def hillside():
     # Red gate behind the right shoulder.
     layer(7)
     for x in (352,391):
-        sweep([(x,159,0,2.7),(x,173,0,2.55),(x,227,0,3.3)], (78,48,29),'bark')
+        sweep([(x,159,0,2.7),(x,173,0,2.55),(x,227,0,3.3)], (67,44,29),'bark')
         sweep([(x,206,0,3.5),(x,227,0,4.1)], (41,36,22))
     sweep([(339,154,1,1),(348,158,1,3.4),(365,160,1,3.8),(378,160,1,3.8),
-           (397,158,1,3.4),(407,154,1,1)], (102,55,33),'bark')
+           (397,158,1,3.4),(407,154,1,1)], (82,46,30),'bark')
     sweep([(345,170,1,1.45),(398,170,1,1.45)], (81,47,32),'bark')
     sweep([(371,162,1,2),(371,170,1,2)], (85,57,34))
 
@@ -276,29 +283,35 @@ def bronze(p, n):
     sky = max(0, -n.y)
     spec = max(0, n.dot(V((.38,-.46,.803))))**22
     rim = max(0, n.dot(V((-.84,-.4,.36))))**17
-    warm = exp(-((p.x-279)/17)**2-((p.y-159)/28)**2)
-    foot = exp(-((p.x-286)/27)**4-((p.y-279)/7)**2)
+    warm = exp(-((p.x-279)/18)**2-((p.y-162)/27)**2)
+    foot = exp(-((p.x-286)/26)**4-((p.y-279)/6)**2)
     palm = exp(-((p.x-250)/9)**4-((p.y-150)/14)**4)
-    shade = .068+(.19+.54*warm+.72*foot+.08*palm)*key**2+.09*warm+.38*foot
+    shade = .068+(.19+.54*warm+.68*foot+.24*palm)*key**2+.09*warm+.33*foot
     shine = spec*.82+rim*.58+.47*sky**9
-    if p.y < 143 or palm > .16:
-        shade += .16*key if p.y < 143 else .018*key
+    if p.y < 142 or palm > .16:
+        shade += .16*key if p.y < 142 else .018*key
         shine += .82*max(0, n.dot(V((.48,-.25,.84))))**21
-    if p.y < 143:
+    if p.y < 142:
         shade += .09*max(0,n.z)
-    if 147 < p.y < 180:
-        shade += .1*warm*n.z
+        shade += .067*max(0,n.z)
+        shine *= .9
+    elif p.y < 181:
+        # Oxidised collar in the shadow of the chin. Broad reflected light
+        # on the breast gives a satin finish beside the polished folds.
+        chin = exp(-((p.x-279)/14)**2-((p.y-143)/10)**2)
+        shade = shade*(1-.35*chin)+.20*warm*max(0,n.z)
+        shine *= (.57+.53*palm)*(1-.7*chin)
     if p.y > 174:
         shade *= .84+.16*foot
-        shine *= .54+.31*foot
+        shine *= .54+.24*foot
     if 195 < p.y < 255:
         # Narrow bands of gilding along the turned-up edges.
-        shine += .65*max(0, n.dot(V((.12,-.86,.49))))**25
+        shine += .62*max(0, n.dot(V((.12,-.86,.49))))**25
     if 225 < p.y < 257:
         shade *= .8
         shine *= .96
-    alloy = (151,143,91) if p.y < 143 else (159,133,68)
-    return tuple(min(255, s+h*shine) for s,h in zip(scale(alloy,shade),(203,200,174)))
+    alloy = (151,143,94) if p.y < 142 else (157,136,75)
+    return tuple(min(255, s+h*shine) for s,h in zip(scale(alloy,shade),(199,192,145)))
 
 
 def cast(path, color=bronze, sides=16, flatten=1):
@@ -328,12 +341,12 @@ def statue():
             a = (i-5+.5*(j%2))*.308
             radius = 50+4*sin(j*1.6)
             px, pz = x+radius*sin(a),radius*.7*cos(a)
-            py = 229+j*8
+            py = 229+j*8+.95*sin(2.4*i+j)
             # Flattened lotus scales, with a fine lip on the folded edge.
             cast([(px,py+5,pz,.8),(px,py+3,pz,5),(px,py,pz,8.8),
-                  (px,py-2,pz,8),(px,py-4,pz-1,4),(px,py-6,pz-2,.32)],
+                  (px,py-2,pz,8),(px,py-4,pz-1,6),(px,py-5,pz-2,.65)],
                  sides=12,flatten=.48)
-            cast([(px+t*cos(a),py-3+abs(t)*.31,pz+3.8-t*sin(a),r)
+            cast([(px+t*cos(a),py-3+t*t*.038,pz+3.8-t*sin(a),r)
                   for t,r in [(-8,.2),(-4,.78),(0,.97),(4,.78),(8,.2)]],sides=7)
     lotus_end = len(batches['bronze'][0])
     # Seated robe, outward knees and folded hems.
@@ -358,6 +371,11 @@ def statue():
                 (14+5*k,157+3*k,16-k,3.8),(11+4*k,168+5*k,17-k,3.1),
                 (7+2*k,177+4*k,18,2.3),(-4,182+2*k,19,.4)]],flatten=.49)
         bead((x+sign*27,171,2),(12,24,14),-.22*sign,sides=22)
+    # The inner robe crosses the lower chest above the upturned hand.
+    for j in range(2):
+        cast([(x+u,v+3*j,z,r) for u,v,z,r in [
+            (-13,164,16,.3),(-8,169,19,1.8),(1,171,19,1.6),
+            (9,169,18,1.7),(15,165,15,.25)]],flatten=.52)
     # Raised right palm, sleeve and cuff. Opposite hand faces up over the lap.
     cast([(245,186,8,11),(246,181,16,12),(249,167,22,9),(250,161,23,6)],flatten=.75)
     bead((250,154,24),(5,7,3),-.13)
@@ -408,7 +426,7 @@ def statue():
         elif i < lotus_end:
             width = .89
         elif i < knees_end:
-            width = .989
+            width = 1.09
         elif i < head_start:
             width = .979
         else:
@@ -419,12 +437,15 @@ def statue():
 
 def flower(x,y,z,size):
     sweep([(x-3,y+size*2,z-4,1),(x,y,z-2,.7)],(44,52,19),'grass',6)
-    for j in range(33):
-        a = j*tau/19
-        r = size*rand(.85,1.04)*(1 if j < 19 else .73)
-        oval((x+r*.57*cos(a), y+r*.57*sin(a), z+rand(-.6,.8)+j*.037), (r*.51,r*.202,1.45),
-             scale((133,70,80),rand(.68,1.21)), 'grass', a, sides=6, rings=3)
-    oval((x,y,z+1),(size*.22,size*.22,1.6),(134,87,60),'grass')
+    # Three overlapping whorls with a cupped, uneven rim and pale inner petals.
+    for ring, count in enumerate((12,9,6)):
+        for j in range(count):
+            a = (j+rand(-.13,.13))*tau/count+ring*.66
+            r = size*rand(.91,1.04)*(1-.24*ring)
+            p = (x+r*.56*cos(a),y+r*.51*sin(a),z+ring*1.45+rand(-.51,.51))
+            color = scale((128,77,81),rand(.79,1.12)+.07*ring)
+            oval(p,(r*.51,r*.35,1.7),color,'grass',a+rand(-.45,.11),sides=8,rings=4)
+    oval((x,y,z+4),(size*.24,size*.22,1.4),(99,57,41),'grass')
 
 
 def garden():
@@ -437,7 +458,7 @@ def garden():
         sweep([(x,266,4,.7),(x,256,4,.7)],(34,29,24),sides=6)
     sweep([(218,257,0,9),(218,255,0,8),(218,249,0,2),(218,246,0,.6)],
           (72,65,61), sides=8)
-    for x,y,z,r in [(200,259,4,14),(224,275,9,9),(346,268,2,9)]:
+    for x,y,z,r in [(200,259,4,15),(224,275,9,10),(346,268,2,10)]:
         flower(x,y,z,r)
     layer(-.25)
     flower(120,286,114,8)
@@ -463,15 +484,19 @@ def crag(x,y,w,h,z,light=1,head=False):
             moss = max(0,-v+.31*sin(a*6+phase)+k*2)
             value = .68-.28*u-.24*v+k*2.1+.18*sin(phase+j*2+i*.5)
             if not head and x>490 and h>45:
-                value *= .76
+                value *= .67
                 if u<-.65:
                     value += .23
             if head and cos(a)>0:
-                r = sqrt(((px-536)/28)**2+((py-65+.29*(px-536))/22)**2)
+                r = sqrt(((px-531)/31)**2+((py-67+.29*(px-531))/24)**2)
                 pz -= 22*exp(-r**4)
-                value *= 1-.69*exp(-(r*1.22)**4)
-                value += 1.16*exp(-((r-.99)/.33)**2)*max(0,(py-65)/21)
-            c = (34+4*moss,33+6*moss,33-4*moss)
+                value *= 1-.53*exp(-(r*1.22)**4)
+                value += 1.28*exp(-((r-.91)/.41)**2)*max(0,(py-65)/21)
+            c = (33+4*moss,32+6*moss,29-4*moss)
+            if x < 150:
+                # Warm reflected light from the clearing lifts the lower planes.
+                c = (47+6*moss,46+8*moss,41-6*moss)
+                value = .22+.52*value+.41*exp(-((py-209)/24)**2)
             row.append(((px,py,pz), (px+.43*pz)/114,py/100,scale(c,light*value)))
         rows.append(row)
     grid('stone',rows)
@@ -479,11 +504,11 @@ def crag(x,y,w,h,z,light=1,head=False):
 
 def grove():
     layer(5)
-    for x,y,w,h in [(22,156,44,54),(51,215,62,75),(548,174,53,73),
+    for x,y,w,h in [(22,156,44,54),(51,215,62,75),(548,179,53,76),
                     (601,202,62,91),(659,174,38,71),(-23,94,35,61)]:
         crag(x,y,w,h,0)
-    crag(556,68,47,55,14,1.06,True)
-    for x,y,w,h in [(472,189,8,23),(485,218,15,21),(459,238,17,13),(489,244,28,18),
+    crag(552,68,50,57,14,1.10,True)
+    for x,y,w,h in [(471,191,9,23),(485,218,15,21),(459,238,17,13),(489,244,28,18),
                     (429,260,20,13),(103,192,22,23),(122,215,28,18),(150,234,21,15),
                     (173,246,13,17),(641,218,40,52)]:
         crag(x,y,w,h,14,1.17)
@@ -494,11 +519,11 @@ def grove():
              scale((37,40,20),rand(.55,1.32)), 'grass',rough=.17,sides=9,rings=5)
     # Trunks at staggered depths and irregular buttress roots.
     for x, d, s, y, w in [(88,6,1,210,16),(686,5,-1,231,24),
-                          (86,3.3,1,233,26),(609,2.3,-1,255,21),(-25,1,1,238,36)]:
+                          (81,3.3,1,233,24),(609,2.3,-1,255,21),(-25,1,1,238,36)]:
         layer(d)
         def bark(p, n):
             band = .6+.61*max(0,n.x*s)+.16*n.z+.19*sin(p.y*.06)
-            return scale((62,55,35),band*(1.14 if s>0 else .51))
+            return scale((62,55,37),band*(1.03 if s>0 else .51))
         bends = [(0,y+22,1.68),(-4,y-9,1.31),(2,y-45,.94),(8,147,.69),
                  (3,113,.87),(-3,79,.86),(1,45,1.03),(7,3,.82),
                  (4,-44,1.2),(0,-150,.53)]
@@ -532,15 +557,17 @@ def grove():
             oval((px,py,w*cos(a)+3),(rand(2,6),rand(2,4),2),
                  scale((60,63,24),rand(.46,1.54)), 'grass',rand(-1,1),sides=6,rings=3)
     layer(2.0)
-    for x,y,w,h in [(48,133,36,35),(51,187,39,45),(75,214,46,32),(109,231,42,16),
+    for x,y,w,h in [(48,133,36,35),(51,187,39,45),(75,214,46,32),(111,236,48,21),
                     (505,170,15,48),(569,171,26,54),(501,217,16,24),(478,246,18,18),
                     (203,253,16,20),(339,261,18,16),(226,230,17,23)]:
         crag(x,y,w,h,0,1.26)
     crag(56,240,54,20,0,.81)
     # Broken projecting ledges on the left, and stone below the right arm.
-    crag(78,217,47,12,17,1.45)
-    crag(97,230,39,10,16,1.06)
-    crag(500,216,17,17,21,1.61)
+    sweep([(44,181,13,19),(66,205,18,20),(100,224,21,19),(132,240,22,16),
+           (158,258,21,7)],(44,43,36),'stone',16,.14)
+    crag(78,217,47,12,17,1.34)
+    crag(97,230,39,10,16,1.24)
+    crag(500,216,19,19,21,1.94)
     crag(481,241,23,13,26,1.11)
     for x,y in [(471,213),(490,239),(450,242),(122,230),(215,226),(345,253)]:
         for j in range(6):
@@ -548,6 +575,9 @@ def grove():
     for x,y,w,h in [(130,261,61,22),(184,271,32,14),(365,270,33,9),
                     (430,264,41,18),(545,250,52,21),(564,231,17,16)]:
         oval((x,y,0),(w,h,13),(35,38,15),'grass',rough=.11)
+    crag(147,246,19,17,24,.98)
+    crag(452,226,28,16,19,1.16)
+    crag(432,247,24,14,23,1.29)
 
 
 # V1 standing contour. Distances in metres from the centre of the active image.
@@ -573,13 +603,14 @@ def ground():
             back, front = max(0,-z-12), max(0,z-12)
             hollow = exp(-((x-272)/102)**4)
             y = floor_y(x)+back*(.344*hollow-.09-.064*waves)+front*(.21+.024*waves)
-            sun = .97+.083*waves+.16*exp(-((z-9)/31)**2)
-            sun += .34*exp(-((x-505)/46)**2-((z-15)/24)**2)
+            sun = .97+.047*waves+.12*exp(-((z-9)/31)**2)
+            sun *= 1-.22*exp(-((x-409)/90)**2)
+            sun += .76*exp(-((x-505)/37)**2-((z-15)/17)**2)
             sun += .57*exp(-((x-76)/66)**2-((z-10)/18)**2)
             sun *= .69+.31*exp(-((x-311)/255)**4)
-            sun *= 1-.46*min(1,back/52)-.34*min(1,front/62)
+            sun *= 1-.48*min(1,back/52)-.26*min(1,front/62)
             sun *= 1-.64*exp(-((x-274)/73)**2-((z+41)/34)**2)
-            row.append(((x,y,z),x/205,z/148,scale((64,66,34),sun)))
+            row.append(((x,y,z),x/205,z/148,scale((63,63,33),sun)))
         rows.append(row)
     grid('grass', rows[::-1])
     for i in range(610):
