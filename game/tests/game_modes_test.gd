@@ -102,7 +102,10 @@ func _deathmatch(rate: int) -> void:
 	var arena := _arena("Deathmatch", Vector3(1,.11,0), Vector3(-3.1,.21,0), 1)
 	arena.fighters[1].health = 0
 	await physics_frame
-	_check(arena.hud.scores[0] == 1 and arena.mode.winner == 1 and arena.hud.result == 1, "KO limit")
+	_check(arena.hud.scores[0] == 1 and arena.mode.winner == 1 and arena.hud.result == -1, "KO limit before reveal")
+	for tick in range(rate / 2):
+		await physics_frame
+	_check(arena.hud.result == 1, "winner reveal")
 	arena.free()
 	arena = _arena("Deathmatch", Vector3(1,.11,0), Vector3(-3.1,.21,0), 0, 1)
 	arena.mode.damage_scoring = true
@@ -120,7 +123,10 @@ func _deathmatch(rate: int) -> void:
 	for fighter in arena.fighters:
 		fighter.health = 0
 	await physics_frame
-	_check(arena.mode.winner == 0 and arena.hud.result == 0, "simultaneous KO tie")
+	_check(arena.mode.winner == 0 and arena.hud.result == -1, "simultaneous KO tie")
+	for tick in range(rate / 2):
+		await physics_frame
+	_check(arena.hud.result == 0, "tie reveal")
 	arena.free()
 
 

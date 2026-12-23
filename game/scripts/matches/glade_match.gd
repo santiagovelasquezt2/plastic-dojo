@@ -53,6 +53,7 @@ var _opening_center: Vector3
 var _bot_delay := 0.0
 var _kick := false
 var _reset_delay := 0.0
+var _winner_hold := 0.0
 
 
 ## Called before entering the tree so the stage gets its own camera, lens
@@ -99,7 +100,20 @@ func _ready() -> void:
 	camera.objectives = mode.focus
 	if mode_name == "Capture the Fish":
 		bot_enabled = false
+	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
+		_watch_prop(prop)
+	get_tree().node_added.connect(_watch_prop)
 	vfx.audio.play(&"gong_start")
+
+
+func _watch_prop(node: Node) -> void:
+	if node is WeaponProp and node.kind in [&"clay_pot", &"gold_pot"] and is_ancestor_of(node):
+		if not node.shattered.is_connected(_pot_break):
+			node.shattered.connect(_pot_break)
+
+
+func _pot_break(_point: Vector3, _impulse: float) -> void:
+	camera.shake_tier(&"pot")
 
 
 func _spawn_pair() -> void:
@@ -145,8 +159,13 @@ func _update_player(i: int, dt: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	if mode.winner >= 0:
+		if _winner_hold > 0:
+			_winner_hold -= dt
+			if _winner_hold < 0.000001:
+				_winner_hold = 0
+				_reveal_winner()
 		_reset_delay -= dt
-		if _reset_delay <= 0:
+		if _reset_delay < 0.000001:
 			_finish()
 		return
 	var ko := mode.tick(dt, _reset_delay > 0)
@@ -157,11 +176,13 @@ func _physics_process(dt: float) -> void:
 			camera.hold_opening = false
 		hud.set_score(i + 1, mode.scores[i])
 	if mode.winner >= 0:
-		hud.show_result(mode.winner)
+		# Hold the final picture locally. The match controller keeps
+		# ticking so it can release the winner without a global time change.
 		_reset_delay = 3.0
-		for fighter in fighters:
-			fighter.process_mode = Node.PROCESS_MODE_DISABLED
-		mode.process_mode = Node.PROCESS_MODE_DISABLED
+		_winner_hold = CAMERA.WINNER_HOLD
+		camera.hold_winner()
+		for child in get_children():
+			child.process_mode = Node.PROCESS_MODE_DISABLED
 		return
 	if _reset_delay > 0:
 		_reset_delay -= dt
@@ -198,6 +219,26 @@ func _physics_process(dt: float) -> void:
 				if i < pads.size():
 					fighters[i].swing_prop(Vector2(Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_X),
 							-Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_Y)))
+
+
+func _reveal_winner() -> void:
+	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
+		if is_ancestor_of(prop):
+			prop.drop()
+			prop.queue_free()
+	if &"prop" in mode:
+		mode.prop.hide()
+	stage.process_mode = Node.PROCESS_MODE_INHERIT
+	$Overlay.process_mode = Node.PROCESS_MODE_INHERIT
+	vfx.process_mode = Node.PROCESS_MODE_INHERIT
+	vfx.clear()
+	if mode.winner > 0:
+		var winner := fighters[mode.winner - 1]
+		winner.set_move(0)
+		winner.process_mode = Node.PROCESS_MODE_INHERIT
+		# Reuse the radial gold burst without playing another KO gong.
+		vfx._spawn(&"ko", winner.bodies.Torso.global_position)
+	hud.show_result(mode.winner)
 
 
 func _pose_input(i: int, axis: Vector2) -> void:

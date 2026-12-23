@@ -78,7 +78,7 @@ func _duel() -> void:
 				return
 	_check(a.grounded and b.grounded, "standing")
 	_check(a.bodies.size() == 11 and a.find_children("*", "Generic6DOFJoint3D", false, false).size() == 10, "articulation")
-	_check(absf(camera.position.z / Fighter.H - 5.24) < 0.2, "Glade spawn zoom")
+	_check(absf(camera.position.z / Fighter.H - 6.69) < 0.2, "padded duel spawn zoom")
 	_check(absf(camera.position.x - 2.05 * Fighter.H) < 0.08, "camera center")
 
 	var start := a.pelvis.global_position.x
@@ -88,7 +88,7 @@ func _duel() -> void:
 	var walk := a.pelvis.global_position.x - start
 	_check(walk > 2.7 and walk < 3.3, "walk")
 	await _frames(30)
-	_check(camera.position.z < 4.1 * Fighter.H, "camera closes on approach")
+	_check(camera.position.z / Fighter.H >= 5.6 and camera.position.z / Fighter.H < 5.9, "camera closes on approach")
 	var floor_y := a.pelvis.global_position.y
 	var peak := 0.0
 	var apex := 0
@@ -227,7 +227,10 @@ func _charged_ko() -> void:
 	await process_frame
 	var pivot := b.bodies.Head.to_global(Vector3.DOWN * 36 * Fighter.PX)
 	_check(head.global_position.distance_to(pivot) < 0.001, "nested visual attachment")
-	await _frames(60)
+	# Hold both fighters for the flash and bounce, then settle on the survivor.
+	await _frames(30)
+	_check(camera.global_position.x > a.pelvis.global_position.x + 0.5, "camera retains KO")
+	await _frames(75)
 	_check(b.knocked_down and absf(camera.global_position.x - a.pelvis.global_position.x) < 0.1,
 			"KO stays down and camera follows survivor")
 
