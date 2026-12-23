@@ -41,6 +41,13 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 		body.global_transform = pose * local
 		var radial := pose.basis * local.origin.normalized()
 		var kick := Vector3(radial.x * 3.6, .6 + index % 3, radial.z * .75)
+		if not crate:
+			# A thin clay shell sheds its energy at the rim. Keep the
+			# fragments close to the contact while the fine chips scatter.
+			kick *= .42
+			kick.y -= 2.4
+			body.gravity_scale = 2.2
+			body.angular_damp = 5
 		body.linear_velocity = kick - velocity.limit_length(12) * .14
 		body.angular_velocity = Vector3(index-2, 4-index, (1 if index%2 else -1)*9)
 		index += 1

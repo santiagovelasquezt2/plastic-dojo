@@ -65,6 +65,11 @@ var _belly_throw := false
 var _parts: Array[RigidBody3D] = []
 var _speeds: Dictionary[RigidBody3D, Vector3] = {}
 var _struck: Array[Node] = []
+## The short fish swing pops a fighter after two frames of hitstun.
+var short_swing := false
+## A hard clay delivery folds a staggered target into a short roll.
+var tumble_on_hit := false
+var _skimming := false
 var _swinging := false
 var _sweep_angle := 0.0
 var _life := 0.0
@@ -223,6 +228,7 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 	_exclude_source(true)
 	_grace = 0.0
 	_thrown = false
+	_skimming = false
 	_life = 0.0
 	_struck.clear()
 	_angle = PI if fighter.facing < 0 and kind in [&"nunchaku", &"fish"] else 0.0
@@ -484,6 +490,8 @@ func throw_prop(aim: Vector2, belly_throw := false) -> bool:
 	_detach(kind == &"staff" and holder.action != &"throw")
 	_thrown = true
 	_belly_throw = belly_throw
+	if kind == &"clay_pot":
+		physics_material_override.bounce = 0.0
 	_struck.clear()
 	if kind == &"shuriken":
 		collision_layer = PROJECTILE
@@ -517,6 +525,9 @@ func _physics_process(dt: float) -> void:
 			angular_velocity.z = signf(linear_velocity.x) * SPIN[kind]
 		_was_carried = freeze
 		return
+	if _skimming and not _struck.is_empty() and absf(linear_velocity.x) < .2:
+		collision_mask |= FIGHTER
+		_skimming = false
 	if _thrown and sleeping:
 		_thrown = false
 		if _deflected:
@@ -578,7 +589,8 @@ func _physics_process(dt: float) -> void:
 				# a single contact pass as the fish descends through the chest.
 				# A lateral flick can reverse into a second light strike.
 				# Loading from vertical commits to a single launch.
-				var active := holder._weapon_clock >= 13 and holder._weapon_clock < 24
+				var start := 23 if short_swing else 13
+				var active := holder._weapon_clock >= start and holder._weapon_clock < start + 11
 				if holder._whip_cross:
 					active = holder._weapon_clock >= 5 and holder._weapon_clock < 19
 				if whip:
@@ -637,6 +649,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var index := 0
 	for i in state.get_contact_count():
 		var normal := state.get_contact_local_normal(i)
+		if kind == &"staff" and _thrown and _struck.is_empty() and normal.y > .85 \
+				and state.get_contact_collider_object(i) is StaticBody3D:
+			_skimming = true
 		if not supported and normal.y > .95 and not holder and absf(state.linear_velocity.y) < .25:
 			# Contact friction stops sliding but a rounded rim can roll
 			# indefinitely without slipping. Bleed the remaining spin.
@@ -652,6 +667,18 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 				and _prefer_contact(state, i, index)):
 			strongest = normal_impulse
 			index = i
+	# A thrown clay rim fractures on first fighter contact, including a
+	# glancing brush that contributes little to the normal impulse.
+	if kind == &"clay_pot" and _thrown:
+		var victim := -1
+		for i in state.get_contact_count():
+			var limb := state.get_contact_collider_object(i) as Node3D
+			if limb and limb.get_parent() is ActiveRagdollFighter and limb.get_parent() != _source:
+				if victim == -1 or _prefer_contact(state, i, victim):
+					victim = i
+		if victim != -1:
+			index = victim
+			impulse = maxf(impulse, break_impulse)
 	if impulse < mass * .8:
 		return
 	var body := state.get_contact_collider_object(index) as Node3D
@@ -767,7 +794,11 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3)
 		# Launch away from the wielder even on the descending part of the arc.
 		side = signf(target.pelvis.global_position.x - holder.pelvis.global_position.x)
 		launch = Vector3(side * 5.6, 13.8, 0)
+		if short_swing:
+			return target.receive_pop(_source, 10, Vector3(side * 6.6, 13.35, 0))
 	elif kind == &"clay_pot" and _thrown and _belly_throw and target.grounded:
+		if tumble_on_hit:
+			return target.receive_pop(_source, 10, Vector3(side * 1.35, 2.1, 0), true)
 		# Only the belly-height push gives a short, planted recoil.
 		# Direct ceramic hits retain the knockdown and supine recovery.
 		ceramic = false
@@ -775,7 +806,11 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3)
 		slide = side * 1.1
 		launch = Vector3.RIGHT * slide
 	elif kind == &"staff":
-		if target.grounded and body.name.begins_with("Shin") and side != 0:
+		if _skimming and target.grounded:
+			tier = ActiveRagdollFighter.HitTier.LIGHT
+			slide = side * .22
+			launch = Vector3.RIGHT * slide
+		elif target.grounded and body.name.begins_with("Shin") and side != 0:
 			tier = ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN
 			launch = Vector3.RIGHT * side * 8.66
 		elif _thrown:
@@ -785,7 +820,13 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3)
 		# The cheek comes down over the far shoulder.
 		target.facing = holder.facing
 		target._tumble(holder.facing * 14.0)
-	if landed and kind == &"staff" and _thrown and not _deflected:
+	if landed and _skimming:
+		# The tip slides through to the feet. Its momentum has already
+		# been spent on the ground so it cannot trip the same fighter.
+		collision_mask &= ~FIGHTER
+		linear_velocity.x = side * 5.6
+		angular_velocity.z = side * .8
+	elif landed and kind == &"staff" and _thrown and not _deflected:
 		_deflected = true
 		collision_mask &= ~FIGHTER
 		# Use the contact snapshot, since Jolt has already arrested the tip.

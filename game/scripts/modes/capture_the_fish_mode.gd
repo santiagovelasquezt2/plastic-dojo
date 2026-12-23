@@ -12,7 +12,19 @@ const GOALS := {
 	&"Glade": Vector3(1.46, 3.04, 0),
 }
 const GOAL_POINTS := 10
+var goal_points := GOAL_POINTS
 var basket: Node3D
+## Timed free throw. Solve once when the hand actually opens, including
+## Jolt's semi-implicit gravity step. A miss after release remains a miss.
+var shot_time := 0.0
+
+
+func launch_velocity(aim: Vector3, facing: int) -> Vector3:
+	if shot_time <= 0:
+		return super(aim, facing)
+	var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity")) * prop.gravity_scale
+	return (basket.global_position - prop.global_position) / shot_time \
+			+ Vector3.UP * .5 * gravity * (shot_time + 1.0 / Engine.physics_ticks_per_second)
 
 
 func build() -> void:
@@ -54,7 +66,7 @@ func in_flight(_dt: float) -> void:
 	if a.y > 0 and b.y <= 0:
 		var entry := a.lerp(b, a.y / (a.y - b.y))
 		if absf(entry.x) < basket.radius:
-			scores[thrower] += GOAL_POINTS
+			scores[thrower] += goal_points
 			fighters[thrower].audio_cue.emit(&"fish_goal", basket.global_position)
 			basket.flash()
 			VoiceBank.cue(&"score.fish", {owner = self, priority = 2})
