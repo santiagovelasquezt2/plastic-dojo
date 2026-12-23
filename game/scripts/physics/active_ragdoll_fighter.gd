@@ -1963,8 +1963,12 @@ func _apply_mass_swaps(dt: float) -> void:
 	var target_ext := 1.0
 	var target_pelvis := 1.0
 	var target_hand := 1.0
-	if knocked_down:
+	var thrown := held_by != null or _throw_flight or _throw_roll or _wall_slammed or _sliding
+	if knocked_down and not thrown:
 		# Ragdoll/knockdown: relax extremities (prototype hand/foot 2.0 -> 0.5).
+		# Thrown victims keep base mass: the throw/slam/slide arcs are measured
+		# from reference footage, and light shins let the crown dip into the floor
+		# on the 120 Hz wall-slam slide.
 		target_ext = 0.25
 	# Restore on get-up / normal states: targets fall back to 1.0 as knocked_down clears.
 	var weapon_active := has_melee_weapon() or (holding_prop and action != &"")
