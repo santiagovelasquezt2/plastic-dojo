@@ -81,10 +81,14 @@ func _round(level: PackedScene, stage: int, game: int) -> PackedByteArray:
 		drop.free()
 	# Reuse the stage, mode and hazards. Give each tier the same encounter
 	# in the ground lane. Stay clear of the moving sail and pendulum.
-	var x: float = [-3.5, -4.3, 7.0, -3.5, -7.25, 3.35, -3.5, -3.5][stage]
+	var x: float = [-3.5, -4.3, 7.0, -3.5, -8.8, 3.35, -3.5, -3.5][stage]
 	var side := -signf(x)
 	arena.stage.get_node("SpawnP1").global_position = _floor(arena, x)
 	arena.stage.get_node("SpawnP2").global_position = _floor(arena, x + 3.5 * side)
+	# Start the objective outside the rotating sail and pendulum sweeps.
+	# An incoming ball must preempt a weapon throw (covered by _handoff).
+	if "prop" in arena.mode and arena.stage.name in [&"Windmill", &"LionTemple"]:
+		arena.mode.origin = _floor(arena, x + 3.1 * side) + Vector3.UP * .45
 	for tier in 5:
 		var kind: StringName = ITEMS[(stage + game + tier) % ITEMS.size()]
 		arena.bot_seed = SEEDS[tier]
@@ -107,6 +111,9 @@ func _round(level: PackedScene, stage: int, game: int) -> PackedByteArray:
 		var states := {}
 		for tick in 210:
 			await physics_frame
+			if not arena._brains.has(0) or arena._reset_delay > 0:
+				safe = false
+				break
 			var b: BotBrain = arena._brains[0]
 			states[b.state] = true
 			var hip := f.pelvis.global_position
@@ -186,13 +193,21 @@ func _controls() -> void:
 			and drop.sweep == Vector2.ZERO, "objective handoff")
 	var pass_ball := _first(nearby, {mode="Dodgeball", goal=ball}, 4, 120, {objective=true})
 	_check(pass_ball.state == &"Throw ball" and pass_ball.button == &"punch", "throw ball first")
+	var incoming := {pos=Vector2(3, .8), vel=Vector2(-8, 0), carrier=-1, armed=true}
+	var dodge := _first(nearby, {mode="Dodgeball", goal=incoming})
+	_check(dodge.state != &"Pick up", "no pickup in front of a live ball")
 	ball.basket = Vector2(0, 3)
 	ball.side = false
 	var score := _first(nearby, {mode="Capture the Fish", goal=ball}, 4, 120, {objective=true})
 	_check(score.state == &"Shoot fish" and score.button == &"punch", "shoot fish first")
+	ball.pos = Vector2(3, .8)
+	ball.vel = Vector2(0, 8)
+	var flight := _first(nearby, {mode="Capture the Fish", goal=ball})
+	var detour := _first(Vector2(-1.5, .2), {mode="Capture the Fish", goal=ball})
+	_check(flight.state == &"Pick up" and detour.state != &"Pick up", "stay on route during fish flight")
 	var hill := _first(Vector2(-1.5, .2), {mode="King of the Hill", goal={pos=Vector2.ZERO, width=2.4}})
 	_check(hill.state == &"Hold hill" and hill.pose, "stay on the hill")
-	cases += 10
+	cases += 12
 
 
 # A real fighter on level pavement covers the long and articulated grips
@@ -232,6 +247,10 @@ func _weapons() -> void:
 			if used:
 				break
 		_check(held and used, "physical pickup and use " + kind)
+		if kind == &"staff" and held and used:
+			f.receive_hit(arena.fighters[1], 8, Vector3(-3, 3, 0), false, false,
+					ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN)
+			_check(not f.held_prop and not item.holder, "knockdown frees the staff")
 		if is_instance_valid(item):
 			item.drop()
 			item.free()

@@ -401,8 +401,12 @@ func _objective(blocked: bool) -> bool:
 			_travel(goal.basket - _self.pos, .8)
 			return true
 		return false # pressure their carrier or screen for ours
-	if goal.armed or (goal.has("basket") and goal.vel.length() > 6):
+	if goal.armed:
 		return false
+	if goal.has("basket") and goal.vel.length() > 6:
+		# While the fish is in flight (including a sail deflection), a
+		# pickup on the approach can replace an otherwise unrelated fight.
+		return not blocked and _weapon == &"" and offset.length() > 2.6 and _seek_equipment(offset)
 	if role == &"defender" and goal.has("basket") and offset.length() > 3:
 		state = &"Defend basket"
 		_travel(goal.basket - _self.pos, .85)
@@ -537,7 +541,7 @@ func _seek_equipment(route := Vector2.INF) -> bool:
 		if prop.kind == &"chi_statue": # Village's fixed charm, collected on contact
 			continue
 		var offset: Vector2 = prop.pos - _self.pos
-		if prop.vel.length_squared() >= 16 or offset.length_squared() > 13 or offset.y < -3.9:
+		if prop.vel.length_squared() >= 16 or offset.length_squared() > 13:
 			continue
 		if offset.length_squared() >= nearest.length_squared() or not _safe_pickup(prop.pos):
 			continue
