@@ -605,7 +605,7 @@ func _drive_move(f: int, edge: bool) -> void:
 			arena.camera.position.y = 1.18 + .32 * smoothstep(38, 66, f)
 			arena.camera.position.z = 8.55 - .4 * smoothstep(4, 54, f)
 		"nunchaku":
-			p2.set_move(-.08 if f == 19 else 0.)
+			p2.set_move(-.08 if f == 26 else 0.)
 			if edge and f in [14, 55]:
 				p1.swing_prop(Vector2.UP, true)
 			if edge and f == 27:

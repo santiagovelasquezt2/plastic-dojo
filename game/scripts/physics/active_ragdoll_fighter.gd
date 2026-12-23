@@ -1856,15 +1856,15 @@ func _whip_pose(angles: Array[float]) -> Array[float]:
 			angles[7] += 23 * settle
 			angles[8] += 47 * settle
 	elif _whip_cross and _whip_turn:
-		var reach := smoothstep(3, 14, t) - smoothstep(24, 34, t)
+		var reach := smoothstep(0, 10, t) - smoothstep(25, 34, t)
 		var lift := smoothstep(21, 32, t)
-		angles[1] = 8 - 52 * reach
+		angles[1] = 8 - 47 * reach
 		angles[3] = -25 - 126 * reach - 114 * smoothstep(31, 39, t)
 		angles[4] = 72 - 236 * reach - 220 * smoothstep(31, 39, t)
 		angles[7] = 40 + 34 * reach + 95 * lift
 		angles[8] = 114 - 58 * reach + 61 * lift
 	else:
-		var raise := smoothstep(4, 12, t) - smoothstep(12, 21, t)
+		var raise := smoothstep(3, 11, t) - smoothstep(13, 22, t)
 		var low := smoothstep(21, 32, t) - smoothstep(34, 42, t)
 		angles[1] = -17 + 6 * raise + 12 * low
 		angles[3] = -4 - 16 * raise
@@ -2386,6 +2386,12 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	var sole := body.to_global(Vector3.DOWN * 53.5 * PX)
 	if not _plants.has(i):
 		_plants[i] = Vector3(sole.x, _ground_y, sole.z)
+	# A crossed wrist follows the turn, but the two soles stay on the
+	# same sides of the pelvis. Do not inherit a walk's outstretched toe.
+	if _motion.clip == Motion.WHIP and _whip_turn and _whip_cross and absf(_axis) < .05 \
+			and held_prop and held_prop.kind == &"nunchaku":
+		var foot := _whip_plant + (.12 if i == 10 else -.12)
+		_plants[i].x = move_toward(_plants[i].x, foot, 2.4 / Engine.physics_ticks_per_second)
 	var delta: Vector3 = _plants[i] - sole
 	delta.y = _ground_y - sole.y
 	var speed := body.linear_velocity + body.angular_velocity.cross(sole - body.global_position)

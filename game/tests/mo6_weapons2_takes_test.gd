@@ -55,6 +55,11 @@ func _take(id: String, frames: int, slots: Array) -> void:
 			_check(arena._custom_parts.has(i) and arena._custom_parts[i] != Arena.Parts.PRESETS[slots[i]],
 				"take wardrobe loaded")
 	var start := arena.camera.position
+	var left: Node3D
+	var right: Node3D
+	if id == "nunchaku":
+		left = p2.get_node("FighterP2").find_child("FootL", true, false)
+		right = p2.get_node("FighterP2").find_child("FootR", true, false)
 	for i in (frames * 4 + 8):
 		_drive()
 		await physics_frame
@@ -62,6 +67,11 @@ func _take(id: String, frames: int, slots: Array) -> void:
 		_check(arena.hud.player_count == (2 if id == "nunchaku" else 1), "player strips")
 		match id:
 			"nunchaku":
+				if i >= 68:
+					var stance := left.global_position - right.global_position
+					_check(absf(stance.x) < .46 and absf(stance.y) < .055, "close foot plant")
+				if i >= 86 and i <= 98:
+					_check(absf(p2.bodies.Torso.rotation_degrees.z - 43) < 6, "counter-lean")
 				_check(p1.held_prop == prop and p2.held_prop != null, "both armed")
 				_check(p1.health == 100 and p2.health == 100, "no collision")
 			"fish":
