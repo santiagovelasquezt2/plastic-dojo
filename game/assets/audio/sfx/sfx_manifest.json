@@ -60,7 +60,7 @@
       "punch_rise_4.wav"
     ],
     "lufs": -9.5,
-    "target_lufs": -20.5,
+    "target_lufs": -21.8,
     "onset_offset_ms": 28.0,
     "retrigger_ms": 75,
     "jitter_cents": 18.75,
@@ -68,24 +68,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -20.37,
-        "cents": -25.83,
-        "brightness": 1599
+        "lufs": -21.83,
+        "cents": -31.28,
+        "brightness": 2440
       },
       {
-        "lufs": -20.78,
-        "cents": 2.54,
-        "brightness": 1097
+        "lufs": -21.68,
+        "cents": 3.51,
+        "brightness": 2451
       },
       {
-        "lufs": -20.34,
-        "cents": -37.64,
-        "brightness": 1345
+        "lufs": -21.78,
+        "cents": -0.98,
+        "brightness": 2341
       },
       {
-        "lufs": -20.67,
-        "cents": -9.68,
-        "brightness": 1416
+        "lufs": -21.92,
+        "cents": 17.12,
+        "brightness": 2501
       }
     ]
   },
@@ -138,7 +138,7 @@
       "torso_contact_4.wav"
     ],
     "lufs": -10.9,
-    "target_lufs": -21.9,
+    "target_lufs": -23.9,
     "onset_offset_ms": -2.0,
     "retrigger_ms": 70,
     "jitter_cents": 18.75,
@@ -146,24 +146,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -22.18,
-        "cents": -32.6,
-        "brightness": 1667
+        "lufs": -24.11,
+        "cents": -28.97,
+        "brightness": 1566
       },
       {
-        "lufs": -21.99,
-        "cents": -7.03,
-        "brightness": 1628
+        "lufs": -23.98,
+        "cents": 44.24,
+        "brightness": 1759
       },
       {
-        "lufs": -21.95,
-        "cents": -9.21,
-        "brightness": 1409
+        "lufs": -24.15,
+        "cents": -3.48,
+        "brightness": 1609
       },
       {
-        "lufs": -21.71,
-        "cents": -11.2,
-        "brightness": 1606
+        "lufs": -23.94,
+        "cents": 43.07,
+        "brightness": 1639
       }
     ]
   },
@@ -217,7 +217,7 @@
       "combo_follow_5.wav"
     ],
     "lufs": -10.0,
-    "target_lufs": -21.0,
+    "target_lufs": -24.8,
     "onset_offset_ms": 28.0,
     "retrigger_ms": 55,
     "jitter_cents": 18.75,
@@ -225,29 +225,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -21.28,
-        "cents": 51.59,
-        "brightness": 2049
+        "lufs": -25.0,
+        "cents": 3.92,
+        "brightness": 1905
       },
       {
-        "lufs": -21.23,
-        "cents": 5.13,
-        "brightness": 2070
+        "lufs": -24.66,
+        "cents": 7.24,
+        "brightness": 2110
       },
       {
-        "lufs": -20.6,
-        "cents": 45.26,
-        "brightness": 1945
+        "lufs": -24.47,
+        "cents": -13.81,
+        "brightness": 1991
       },
       {
-        "lufs": -20.77,
-        "cents": -31.05,
-        "brightness": 1919
+        "lufs": -24.96,
+        "cents": -23.53,
+        "brightness": 1987
       },
       {
-        "lufs": -21.02,
-        "cents": -33.62,
-        "brightness": 1948
+        "lufs": -25.13,
+        "cents": 19.59,
+        "brightness": 2123
       }
     ]
   },
@@ -306,7 +306,7 @@
       "kick_launch_4.wav"
     ],
     "lufs": -12.95,
-    "target_lufs": -23.95,
+    "target_lufs": -23.9,
     "onset_offset_ms": -23.8,
     "retrigger_ms": 75,
     "jitter_cents": 18.75,
@@ -314,24 +314,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.68,
-        "cents": -2.45,
-        "brightness": 1387
+        "lufs": -24.08,
+        "cents": 18.15,
+        "brightness": 1679
       },
       {
         "lufs": -23.93,
-        "cents": -13.63,
-        "brightness": 1584
+        "cents": -18.57,
+        "brightness": 1742
       },
       {
-        "lufs": -24.11,
-        "cents": -10.71,
-        "brightness": 1392
+        "lufs": -23.64,
+        "cents": -4.48,
+        "brightness": 1700
       },
       {
-        "lufs": -24.0,
-        "cents": 25.84,
-        "brightness": 1486
+        "lufs": -23.83,
+        "cents": 33.53,
+        "brightness": 1686
       }
     ]
   },
@@ -438,7 +438,7 @@
       "juggle_hit_4.wav"
     ],
     "lufs": -7.25,
-    "target_lufs": -18.25,
+    "target_lufs": -22.4,
     "onset_offset_ms": 8.0,
     "retrigger_ms": 90,
     "jitter_cents": 18.75,
@@ -446,24 +446,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -18.44,
-        "cents": -55.76,
-        "brightness": 1150
+        "lufs": -22.06,
+        "cents": 21.11,
+        "brightness": 1644
       },
       {
-        "lufs": -18.37,
-        "cents": -14.51,
-        "brightness": 1234
+        "lufs": -22.06,
+        "cents": -24.68,
+        "brightness": 1617
       },
       {
-        "lufs": -18.04,
-        "cents": 49.96,
-        "brightness": 1537
+        "lufs": -22.01,
+        "cents": 33.64,
+        "brightness": 1695
       },
       {
-        "lufs": -18.01,
-        "cents": -43.84,
-        "brightness": 884
+        "lufs": -22.3,
+        "cents": -33.52,
+        "brightness": 1629
       }
     ]
   },
