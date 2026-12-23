@@ -1,0 +1,207 @@
+extends "res://scripts/ui/controller_panel.gd"
+## A child of CombatHUD, including the solo subclass. PadPause remains the
+## only owner of SceneTree.paused and the list of interrupted seats.
+
+const Settings := preload("res://scripts/ui/controller_settings.gd")
+const Pause := preload("res://scripts/input/pad_pause.gd")
+const Feedback := preload("res://scripts/input/pad_feedback.gd")
+const PAUSE_CHOICES := ["Resume", "Main Controls", "Controller Settings", "Quit to Menu"]
+var settings := Settings.new()
+var feedback := Feedback.new()
+var arena: Node
+var pause: Pause
+var missing := -1
+var solo := false
+var details := false
+
+
+func _ready() -> void:
+	super()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(settings)
+	add_child(feedback)
+	settings.closed.connect(queue_redraw)
+	settings.identify.connect(_identify)
+	hide()
+
+
+func bind(host: Node) -> void:
+	arena = host
+	pause = arena._pause
+	solo = arena.hud.player_count == 1
+	pause.changed.connect(_pause_changed)
+	pause.menu_input.connect(_paused_input)
+	pads.match_join_requested.connect(_join_pad)
+	feedback.bind(host, pads)
+	pause.check_reservations()
+
+
+func _exit_tree() -> void:
+	if pads.match_join_requested.is_connected(_join_pad):
+		pads.match_join_requested.disconnect(_join_pad)
+
+
+func _identify(seat: int, lit: bool) -> void:
+	arena.hud.identifying = seat if lit else -1
+	arena.hud.queue_redraw()
+
+
+func _pause_changed(manual: bool, lost: Array) -> void:
+	missing = -1 if lost.is_empty() else lost.front()
+	cursor = 0
+	settings.hide()
+	visible = manual or missing >= 0
+	queue_redraw()
+
+
+func _paused_input(event: InputEvent) -> void:
+	if settings.visible:
+		settings.handle(event)
+		return
+	var action := pads.ui_action(event)
+	if missing >= 0:
+		_disconnect_input(action, event)
+	elif _move(action, PAUSE_CHOICES.size()):
+		return
+	elif action == &"ui_cancel":
+		pause.quit_to_menu()
+	elif event.is_pressed() and (pads.event_action(event) == &"pause" or _pause_key(event)):
+		pause.resume()
+	elif action == &"ui_accept":
+		match cursor:
+			0: pause.resume()
+			1, 2:
+				settings.open(cursor == 1, solo)
+				queue_redraw()
+			3: pause.quit_to_menu()
+
+
+func _disconnect_input(action: StringName, event: InputEvent) -> void:
+	if _move(action, 2):
+		return
+	if event is InputEventKey and event.pressed and Router.Actions.key(event) == KEY_K and missing < 2:
+		_replace(false)
+	elif action == &"ui_accept":
+		if cursor == 0:
+			_replace(not solo)
+		else:
+			for seat in pause.players:
+				if pads.seat_device(seat) < 0 and pads.remembered_kind(seat) not in [&"", &"keyboard"]:
+					pads.leave(seat)
+			pause.quit_to_menu()
+
+
+func _replace(cpu: bool) -> void:
+	var seat := missing
+	pads.leave(seat)
+	if cpu:
+		if seat not in arena.bot_seats:
+			arena.bot_seats.append(seat)
+	else:
+		pads.join_keyboard(seat)
+		arena.bot_seats.erase(seat)
+	pause.replace_missing(seat)
+
+
+func _pause_key(event: InputEvent) -> bool:
+	return event is InputEventKey and Router.Actions.key(event) == KEY_F1
+
+
+func _join_pad(device: int) -> void:
+	if not solo and pause.players > 0:
+		_take_over(pads.join(device, -1, pause.players))
+
+
+func _take_over(seat: int) -> void:
+	if seat in arena.bot_seats and seat < arena.fighters.size():
+		arena.bot_seats.erase(seat)
+		arena.fighters[seat].release_action()
+		get_viewport().set_input_as_handled()
+		arena.hud.queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not pause or get_tree().paused or event.is_echo() or not event.is_pressed():
+		return
+	# SDL maps Create/Share to Back. Keep a stray press from changing the
+	# roster while retaining the sparring shortcut as a deliberate chord.
+	if not solo and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_BACK:
+		var owner := pads.event_seat(event)
+		if pads.device_kind(owner) == &"playstation" and not pads.is_pressed(owner, &"heavy"):
+			get_viewport().set_input_as_handled()
+			return
+	if not solo and arena.hud.result >= 0:
+		_result_input(event)
+	elif _pause_key(event) and pause.players > 0:
+		get_viewport().set_input_as_handled()
+		pause.pause()
+	elif can_join() and pads.ui_action(event) == &"ui_accept":
+		var seat := pads.event_seat(event)
+		if event is InputEventKey:
+			for candidate in arena.bot_seats:
+				if candidate in pads.keyboard_seats or pads.join_keyboard(candidate):
+					seat = candidate
+					break
+		_take_over(seat)
+
+
+func can_join() -> bool:
+	return pause and not solo and not arena.bot_seats.is_empty() and pause.players > 0
+
+
+func _result_input(event: InputEvent) -> void:
+	var action := pads.ui_action(event)
+	if action == &"ui_preset" or (details and action == &"ui_cancel"):
+		details = not details
+		# The existing automatic return clock waits while reading the scores.
+		arena.set_physics_process(not details)
+		visible = details
+		queue_redraw()
+	elif action in [&"ui_accept", &"ui_cancel"]:
+		pause.quit_to_menu()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _draw() -> void:
+	if settings.visible:
+		return
+	if details:
+		_draw_details()
+	elif missing >= 0:
+		_draw_disconnect()
+	else:
+		_panel(Rect2(280, 152, 720, 434))
+		_heading("Pause/Options", 218)
+		_choices(PAUSE_CHOICES, 294, 57)
+		Prompts.draw(self, pads, &"pause", Vector2(734, 547))
+
+
+func _draw_disconnect() -> void:
+	_panel(Rect2(182, 90, 916, 540))
+	_heading("Controller disconnected", 151)
+	_device(pads.remembered_kind(missing), Vector2(640, 247), .88)
+	_label("Reconnect Player %d’s controller to resume." % (missing + 1), Vector2(640, 334), 29)
+	var hint := "Press K to use Keyboard %d." % (missing + 1) if missing < 2 else "Use the arrow keys and Enter to choose."
+	_label(hint, Vector2(640, 374), 23, BERRY)
+	_choices(["Continue with Keyboard" if solo else "Continue with CPU", "Quit to Menu"], 444)
+	Prompts.draw(self, pads, &"disconnect", Vector2(724, 590))
+
+
+func _draw_details() -> void:
+	_panel(Rect2(268, 90, 744, 540))
+	_heading("Finished", 165)
+	_label("Player", Vector2(506, 236), 31, Color.WHITE, INK)
+	_label("Score", Vector2(812, 236), 31, Color.WHITE, INK)
+	var order := range(arena.hud.player_count)
+	var scores: PackedInt32Array = arena.hud.scores
+	order.sort_custom(func(a, b): return scores[a] > scores[b])
+	for i in order.size():
+		var seat: int = order[i]
+		var y := 300 + i * 60
+		draw_line(Vector2(372, y - 28), Vector2(908, y - 28), CREAM, 2)
+		_marker(seat, Vector2(410, y))
+		_label("Player %d" % (seat + 1), Vector2(506, y), 27)
+		_label(str(scores[seat]), Vector2(812, y), 27)
+	Prompts.draw(self, pads, &"ok", Vector2(734, 590))

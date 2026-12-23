@@ -10,16 +10,18 @@ const GRAIN := preload("res://assets/characters/textures/grain.png")
 @export var selector_finish := false
 @export var combat_stance := false
 @export_range(0.0, 1.0) var match_fill := 0.0
+var match_shader := PLASTIC
 var sun_direction := Vector3.ZERO
 
 
 func _ready() -> void:
 	var finishes := {}
 	for mesh_instance: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		var source := mesh_instance.mesh.surface_get_material(0) as StandardMaterial3D
+		# Editor parts can supply a tint or a procedural mesh via the override.
+		var source := mesh_instance.get_active_material(0) as StandardMaterial3D
 		if not finishes.has(source):
 			var material := ShaderMaterial.new()
-			material.shader = SELECTOR if selector_finish else PLASTIC
+			material.shader = SELECTOR if selector_finish else match_shader
 			material.set_shader_parameter("pigment", source.albedo_color)
 			material.set_shader_parameter("finish", source.roughness)
 			if not selector_finish:

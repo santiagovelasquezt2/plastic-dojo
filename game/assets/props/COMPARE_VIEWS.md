@@ -63,16 +63,38 @@ VIEWS
 
 The [showcase](../../scenes/props/closeup.tscn) uses the imported GLBs with a fixed orthographic camera. The [review](../../../research/review/weapons_props.md) records the source rectangles and the limits of pose matching. Each model has an independent uniform magnification. The three visible pieces in each fracture view are posed for inspection. Use the gameplay scenes to check scatter and contact.
 
-For v9 the five links span 342 mm between their outer edges. The two gameplay pins remain 300 mm apart. The showcase magnifies the chain by 314 px/m and the two grips by 284 and 280 px/m to match the visible span in P 2130. The carton is tipped toward the camera to expose its lining. The shared studio lights show the material response without the stage flash or pickup glow.
+In v10 three elongated links span 321 mm between their outer edges. The two gameplay pins remain 300 mm apart. The showcase magnifies the chain by 325 px/m and the two grips by 284 and 280 px/m to match the visible span in P 2130. The carton rests on its side as in T 7420. The studio sky supplies reflections for the imported materials. Stage occlusion, impact flash and pickup glow are absent.
 
 ```bash
 slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+base=/workspace/plastic-dojo-rebuild/compare/weapons_props
 out=/tmp/weapons-props
-"$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 \
-  --script res://tools/render_shot.gd -- --scene res://scenes/props/closeup.tscn \
-  --out "$out/godot.png" --width 1920 --height 1080
+shot=(--rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60
+  --script res://tools/render_shot.gd -- --scene res://scenes/props/closeup.tscn
+  --out "$out/godot.png" --width 1920 --height 1080)
+if ! "$slot" xvfb-run -a ./play.sh "${shot[@]}"; then
+  # The Wayland sink also reads Godot's own OpenGL3 viewport.
+  "$slot" python3 -B -c '
+import os, sys
+sys.path.insert(0, "game/tools")
+from offscreen_wayland import run
+sys.exit(run(sys.argv[2:], os.getcwd(), sys.stdout, sys.argv[1]))
+' "$out/data" ./play.sh --display-driver wayland "${shot[@]}"
+fi
 python3 game/tools/make_compare.py \
-  --ref /workspace/plastic-dojo-rebuild/compare/weapons_props/reference.png \
-  --ours "$out/godot.png" --out "$out/weapons_props_godot.png" \
-  --title "Weapons & breakables  /  Godot OpenGL"
+  --ref "$base/reference.png" --ours "$out/godot.png" \
+  --out "$base/v10/weapons_props_closeup_v10.png" \
+  --title "Weapons & breakables  /  v10    ·    Godot OpenGL3"
 ```
+
+## V10 color checks
+
+These are per-channel RGB medians from the comparison sheets. Rectangles use x, y, width and height relative to the top left of each 960 × 540 panel. They sample the same areas across versions. Lighting, motion and pose also affect the readings.
+
+| Sample | Rectangle | console | v9 | v10 |
+| --- | --- | --- | --- | --- |
+| Fish flank | 619, 62, 32, 19 | 73, 109, 56 | 32, 94, 49 | 70, 110, 54 |
+| Gold belly | 577, 246, 99, 39 | 117, 96, 27 | 171, 128, 25 | 117, 93, 32 |
+| Carton and stamp | 840, 426, 69, 42 | 225, 195, 180 | 244, 229, 230 | 212, 191, 178 |
+
+In the full 220 × 201 carton cell, the number of pixels with all three channels at or above 250 fell from 4,308 in v9 to one in v10. Check T 7392–7424 for the shape of the turning flaps and UI 14 for the two fish angles. The carton stamp, shuriken bevel and parts of the gold fracture obscured by the flash remain estimates.

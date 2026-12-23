@@ -38,8 +38,9 @@ void fragment() {
     vec3 world = (INV_VIEW_MATRIX * vec4(view_pos.xyz / view_pos.w, 1.0)).xyz;
     vec3 axis = MODEL_MATRIX[2].xyz;
     float back = dot(MODEL_MATRIX[3].xyz - world, axis) / dot(axis, axis);
-    float blur = 0.48 + 0.58 * smoothstep(0.6, 2.0, back) + 0.82 * smoothstep(2.0, 5.0, back)
-               + 0.96 * smoothstep(6.0, 11.0, back) + 0.61 * smoothstep(1.4, 2.0, -back)
+    float blur = 0.39 + 0.29 * smoothstep(0.6, 2.0, back) + 0.46 * smoothstep(2.0, 5.0, back)
+               + 1.15 * smoothstep(6.0, 11.0, back) + 0.95 * smoothstep(11.0, 17.0, back)
+               + 0.72 * smoothstep(1.4, 2.0, -back)
                + 1.61 * smoothstep(5.2, 7.0, -back);
     vec3 center = textureLod(opaque, uv, 0.0).rgb;
     vec3 col = center;
@@ -49,9 +50,7 @@ void fragment() {
         for (int i = 0; i < 12; i++) {
             dir = mat2(vec2(-0.73737, 0.67549), vec2(-0.67549, -0.73737)) * dir;
             vec3 sample_rgb = textureLod(opaque, uv + dir * radius * sqrt((float(i)+1.0)/12.0), 0.0).rgb;
-            // Preserve bright sky where the far blur kernel crosses a dark eave.
-            col += mix(sample_rgb, max(sample_rgb, center),
-                       smoothstep(15.0, 21.0, back));
+            col += sample_rgb;
         }
         col /= 13.0;
     }
@@ -71,16 +70,18 @@ size = Vector2(2, 2)
 code = "shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+varying float softness;
 void vertex() {
     float t = TIME * 0.38;
-    float origin = (329.0 - (1.0 - UV.y) * 360.0) / 46.25;
+    float origin = (329.0 - UV.y * 360.0) / 46.25;
     VERTEX.y += mod(origin - t + 0.45, 7.9) - 0.45 - origin;
     VERTEX.x += 0.29 * sin(3.2*t + VERTEX.z * 1.6 + VERTEX.x);
+    softness = smoothstep(0.7, 4.0, abs(VERTEX.z));
 }
 void fragment() {
-    vec3 pink = COLOR.rgb * (0.92 + 0.16 * texture(grain, UV).r);
+    vec3 pink = COLOR.rgb * (0.94 + 0.12 * texture(grain, UV).r);
     ALBEDO = OUTPUT_IS_SRGB ? pink : pow(pink, vec3(2.2));
-    ALPHA = 0.64 * smoothstep(0.44, 0.98, UV.x);
+    ALPHA = mix(0.62,0.34,softness) * smoothstep(0.0, 0.46+0.53*softness, UV.x);
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_blossom"]
@@ -109,18 +110,21 @@ void fragment() {
 	vec3 soft = textureLod(scene, uv, scale + 0.86).rgb;
 	vec3 light = textureLod(scene, uv, scale + 3.24).rgb;
 	vec3 veil = textureLod(scene, uv, scale + 4.46).rgb;
-	vec3 col = mix(detail, soft, 0.44 + 0.13*edge);
+	vec3 col = mix(detail, soft, 0.33 + 0.14*edge);
 	// Let the bright horizon spread across the temple roof and the mane.
 	float sunset = smoothstep(0.44, 0.76, light.g);
-	col = mix(col, soft, 0.44 * sunset);
+	col = mix(col, soft, 0.58 * sunset);
 	float haze = smoothstep(0.18, 0.59, veil.g);
 	// Scatter the sunset into dark edges, preserving the peach sky at the source.
 	vec3 wide = textureLod(scene, uv, scale + 5.12).rgb;
-	// Use a monotonic shoulder so a bright rim never exceeds its source.
-	float spill = 0.59 * max(0.0,light.g-0.30) + 0.73 * max(0.0,veil.g-0.23)
-			   + 0.39 * max(0.0,wide.g-0.25);
-	vec3 warm = vec3(1.0,0.84,0.61);
-	col += max(vec3(0.0), warm-col) * min(0.78,spill);
+	// Use the bright portion of the pyramid for wide-angle scatter and
+	// a finer radius to wrap the sunlight over the edge of a carving.
+	vec3 corona = textureLod(scene, uv, scale + 2.12).rgb;
+	float spill = 0.48 * max(0.0,light.g-0.30) + 0.74 * max(0.0,veil.g-0.23)
+			   + 0.64 * max(0.0,wide.g-0.22)
+			   + 0.55 * max(0.0,corona.g-col.g-0.058);
+	vec3 warm = vec3(1.0,0.78,0.56);
+	col += max(vec3(0.0), warm-col) * min(0.82,spill);
 	col += vec3(0.06,0.115,0.09) * smoothstep(0.62,0.97,col.r)
 		 * smoothstep(0.16,0.33,uv.y);
 	col *= 1.0 - 0.39*edge*(1.0-haze);

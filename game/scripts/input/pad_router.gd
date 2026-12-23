@@ -1,0 +1,576 @@
+extends Node
+## Pads autoload. Seats are zero based. P1/P2 always retain their keyboard
+## layouts, even with four gamepads. An empty or disconnected pad ID is -1.
+
+signal action_pressed(seat: int, action: StringName)
+signal action_released(seat: int, action: StringName)
+signal seat_joined(seat: int)
+signal seat_disconnected(seat: int)
+signal seat_reconnected(seat: int)
+signal match_join_requested(device: int)
+signal menu_convention_changed
+signal prompts_changed
+
+const Actions := preload("res://scripts/input/input_actions.gd")
+const Device := preload("res://scripts/input/pad_device.gd")
+const SETTINGS := "user://input.cfg"
+# Weak motor, strong motor, seconds.
+const RUMBLE := {
+	&"hit": Vector3(.42, .18, .08), &"big_hit": Vector3(.56, .66, .15),
+	&"knockdown": Vector3(.6, .9, .24),
+	&"grab": Vector3(.24, .14, .06), &"throw": Vector3(.45, .55, .13),
+	&"victory": Vector3(.65, .55, .45),
+}
+
+var swap_confirm_back := false:
+	set(value):
+		swap_confirm_back = value
+		Actions.configure_menu(value)
+		menu_convention_changed.emit()
+		prompts_changed.emit()
+var rumble_intensity := 1.0:
+	set(value): rumble_intensity = clampf(value, 0.0, 1.0)
+const DEADZONES := ["Default", "Loose", "Tight"]
+var deadzone := 0:
+	set(value):
+		deadzone = clampi(value, 0, DEADZONES.size() - 1)
+		for seat in Actions.SEATS:
+			_refresh(seat)
+var prompt_kind := &"keyboard"
+var _received_input := false
+var auto_join := true
+# Keyboard layouts work even when unreserved. Only explicit reservations
+# count as human seats and block a gamepad from claiming that slot.
+var keyboard_seats: Array[int] = []
+var seat_kinds: Array[StringName]:
+	get:
+		var kinds: Array[StringName] = []
+		for seat in Actions.SEATS:
+			kinds.append(device_kind(seat) if seat_device(seat) >= 0 or seat in keyboard_seats else &"")
+		return kinds
+var rumble_enabled := true:
+	set(value):
+		rumble_enabled = value
+		if not value:
+			for seat in Actions.SEATS:
+				stop_rumble(seat)
+# Live match preference for newly joined pads. Preserve existing ownership
+# and fall back to ordinary signup when all human seats are occupied.
+var preferred_seats: Array[int] = []
+var _seats: Array[Device] = [null, null, null, null]
+var _connected: Dictionary[int, Device] = {}
+var _keys := [{}, {}]
+var _strengths := [{}, {}, {}, {}]
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Actions.register()
+	load_settings()
+	Input.joy_connection_changed.connect(_connection_changed)
+	for id in Input.get_connected_joypads():
+		_connection_changed(id, true)
+
+
+static func classify(pad_name: String, guid := "", vendor = 0, product = 0) -> StringName:
+	# Input.get_joy_info supplies integers. Also accept USB IDs in hex notation.
+	var vid: int = vendor.hex_to_int() if vendor is String else vendor
+	var pid: int = product.hex_to_int() if product is String else product
+	return Device.classify(pad_name, guid, vid, pid)
+
+
+func _connection_changed(id: int, connected: bool) -> void:
+	if connected:
+		var info := Input.get_joy_info(id)
+		var pad := Device.new(id, Input.get_joy_name(id), Input.get_joy_guid(id), info)
+		print_verbose("[Pads] %s GUID=%s VID=%04x PID=%04x serial available=%s" % [
+			pad.label, pad.guid, info.get("vendor_id", 0), info.get("product_id", 0), not pad.serial.is_empty()])
+		_attach(pad)
+	else:
+		_detach(id)
+
+
+func _attach(pad: Device) -> void:
+	if _connected.has(pad.id):
+		_detach(pad.id)
+	# A backend may announce the new index before retiring the old one.
+	# A model name or GUID can be shared by multiple active pads.
+	for other in _connected.values():
+		if pad.identity_match(other) >= Device.Match.PATH:
+			_detach(other.id)
+			break
+	_connected[pad.id] = pad
+	if _connected.size() == 1:
+		if not _received_input:
+			_set_prompt(pad.kind)
+		menu_convention_changed.emit()
+	# An exact identity takes priority over a transport alias. Never guess
+	# between two possible owners of a renamed pad.
+	var best := Device.Match.NONE
+	var owner := -1
+	for seat in Actions.SEATS:
+		var old := _seats[seat]
+		if not old or old.id >= 0:
+			continue
+		var evidence := pad.identity_match(old)
+		if evidence > best:
+			best = evidence
+			owner = seat
+		elif evidence == best and best == Device.Match.ALIAS:
+			owner = -1
+	if owner >= 0:
+		if pad.serial.is_empty():
+			pad.serial = _seats[owner].serial
+		_assign(owner, pad)
+
+
+func _detach(id: int) -> void:
+	var pad := _connected.get(id) as Device
+	if not pad:
+		return
+	Input.stop_joy_vibration(id)
+	_connected.erase(id)
+	if _connected.is_empty():
+		_set_prompt(&"keyboard")
+		menu_convention_changed.emit()
+	var seat := _seats.find(pad)
+	pad.clear()
+	pad.id = -1
+	if seat >= 0:
+		_refresh(seat)
+		seat_disconnected.emit(seat)
+
+
+## Only leave() releases a reservation. A disconnected owner still occupies
+## the slot even though seat_device() returns -1.
+func join(id: int, requested := -1, limit := Actions.SEATS) -> int:
+	var pad := _connected.get(id) as Device
+	limit = clampi(limit, 0, Actions.SEATS)
+	if not pad or requested >= limit:
+		return -1
+	var seat := _seats.find(pad)
+	if seat >= 0:
+		return seat
+	if requested >= 0:
+		if _seats[requested] or requested in keyboard_seats:
+			return -1
+		seat = requested
+	else:
+		for i in preferred_seats:
+			if i >= 0 and i < limit and not _seats[i] and i not in keyboard_seats:
+				seat = i
+				break
+		if seat < 0:
+			for i in limit:
+				if not _seats[i] and i not in keyboard_seats:
+					seat = i
+					break
+	if seat >= 0:
+		_assign(seat, pad)
+	return seat
+
+
+func _assign(seat: int, pad: Device) -> void:
+	var reconnect := _seats[seat] != null
+	_seats[seat] = pad
+	_refresh(seat)
+	if is_inside_tree():
+		print("[Pads] P%d %s (%s, device %d)" % [seat + 1, pad.label, pad.kind, pad.id])
+	if reconnect:
+		seat_reconnected.emit(seat)
+	else:
+		seat_joined.emit(seat)
+
+
+func leave(seat: int) -> void:
+	if seat < 0 or seat >= Actions.SEATS:
+		return
+	stop_rumble(seat)
+	keyboard_seats.erase(seat)
+	if _seats[seat]:
+		# Cancel can still be down when the lobby releases this seat. Its
+		# eventual button-up will have no seat to send the release to.
+		_seats[seat].clear()
+	_seats[seat] = null
+	_refresh(seat)
+	prompts_changed.emit()
+
+
+func join_keyboard(seat: int) -> bool:
+	if seat not in [0, 1] or _seats[seat] or seat in keyboard_seats:
+		return false
+	keyboard_seats.append(seat)
+	seat_joined.emit(seat)
+	return true
+
+
+## SoloArena reads seat zero for actions, axes, hotplug and rumble. Lend it
+## the selecting pad until the challenge menu returns. Swapping device
+## objects (not instance IDs) also handles a reconnect under a new ID.
+func swap_pad_slots(seat: int) -> void:
+	if seat <= 0 or seat >= Actions.SEATS:
+		return
+	var first := _seats[0]
+	_seats[0] = _seats[seat]
+	_seats[seat] = first
+	_refresh(0)
+	_refresh(seat)
+	prompts_changed.emit()
+
+
+func seat_label(seat: int) -> String:
+	if seat in keyboard_seats:
+		return "Keyboard %d" % (seat + 1)
+	return _seats[seat].label if _seats[seat] else "Empty / CPU"
+
+
+func remembered_kind(seat: int) -> StringName:
+	if _seats[seat]:
+		return _seats[seat].kind
+	return &"keyboard" if seat in keyboard_seats else &""
+
+
+func disconnected(seat: int) -> bool:
+	return _seats[seat] != null and _seats[seat].id < 0
+
+
+func _set_prompt(kind: StringName) -> void:
+	if kind != prompt_kind:
+		prompt_kind = kind
+		prompts_changed.emit()
+
+
+func seat_device(seat: int) -> int:
+	if seat < 0 or seat >= Actions.SEATS or not _seats[seat]:
+		return -1
+	return _seats[seat].id
+
+
+func device_kind(seat: int) -> StringName:
+	if seat_device(seat) >= 0:
+		return _seats[seat].kind
+	return &"keyboard" if seat in [0, 1] else &""
+
+
+## Number of physically connected pads (including simulated ones in tests).
+func connected_count() -> int:
+	return _connected.size()
+
+
+func pad_count() -> int:
+	return connected_count()
+
+
+func has_pads() -> bool:
+	return not _connected.is_empty()
+
+
+func event_seat(event: InputEvent) -> int:
+	if event is InputEventKey:
+		var key := Actions.key(event)
+		for i in Actions.KEYS.size():
+			if Actions.KEYS[i].has(key):
+				return i
+	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if _connected.has(event.device):
+			return _seats.find(_connected[event.device])
+	return -1
+
+
+func event_action(event: InputEvent) -> StringName:
+	if event.is_echo():
+		return &""
+	if event is InputEventKey:
+		var seat := event_seat(event)
+		if seat >= 0:
+			return Actions.KEYS[seat][Actions.key(event)]
+	if event is InputEventJoypadButton:
+		return Actions.BUTTONS.get(event.button_index, &"")
+	return &""
+
+
+# Capture the pad modifier on the button edge, even for taps shorter than
+# a physics tick. R3 never changes a keyboard strike on the shared seat.
+func combat_action(event: InputEvent, action: StringName) -> StringName:
+	if event is InputEventJoypadButton and is_pressed(event_seat(event), &"heavy"):
+		return Actions.MODIFIED.get(action, action)
+	return action
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_echo():
+		return
+	if event is InputEventKey and event.pressed:
+		_received_input = true
+		_set_prompt(&"keyboard")
+	var seat := event_seat(event)
+	var held: Dictionary
+	if event is InputEventKey and seat >= 0:
+		# A viewport can forward shortcuts without changing the physical
+		# keyboard state. Only real key holds should steer subsequent scenes.
+		if event.pressed and not (Input.is_physical_key_pressed(Actions.key(event))
+				or (not event.physical_keycode and Input.is_key_pressed(event.keycode))):
+			return
+		held = _keys[seat]
+	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and _connected.has(event.device):
+		var pad := _connected[event.device]
+		if event is InputEventJoypadMotion:
+			if pad.motion(event) >= Actions.MENU_RELEASE:
+				_received_input = true
+				_set_prompt(pad.kind)
+			if seat >= 0:
+				_refresh(seat)
+			elif get_tree().paused:
+				get_viewport().set_input_as_handled()
+			return
+		if event.pressed and event.button_index in Actions.BUTTONS and event.button_index not in [
+				JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
+			_received_input = true
+			_set_prompt(pad.kind)
+		if seat < 0 and get_tree().paused:
+			# An unseated pad cannot accept the CPU/keyboard handoff on the
+			# disconnect card, resume a manual pause or navigate its options.
+			get_viewport().set_input_as_handled()
+			return
+		if seat < 0 and event.pressed and auto_join and (
+				event.button_index == JOY_BUTTON_START or ui_action(event) == &"ui_accept"):
+			if match_join_requested.has_connections():
+				match_join_requested.emit(event.device)
+				get_viewport().set_input_as_handled()
+				return
+			seat = join(event.device)
+		held = pad.held
+	if seat < 0:
+		return
+	var action := event_action(event)
+	if action == &"":
+		return
+	if event.is_pressed():
+		held[action] = 1.0
+	else:
+		held.erase(action)
+	# W and Up double as jump and vertical aim.
+	if event is InputEventKey and action == &"jump":
+		if event.pressed:
+			held[&"move_up"] = 1.0
+		else:
+			held.erase(&"move_up")
+	_refresh(seat)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		for keys in _keys:
+			keys.clear()
+		for pad in _connected.values():
+			pad.clear()
+		for seat in Actions.SEATS:
+			_refresh(seat)
+
+
+func keyboard_direction(seat: int) -> Vector2:
+	return Actions.direction(_keys[seat]) if seat in [0, 1] else Vector2.ZERO
+
+
+func get_move(seat: int) -> Vector2:
+	var axis := keyboard_direction(seat)
+	if seat_device(seat) >= 0:
+		var pad := _seats[seat]
+		axis += Actions.direction(pad.held) + Actions.curve(pad.left, pad.kind, Actions.MOVE_POWER, deadzone)
+	return axis.limit_length()
+
+
+func get_sweep(seat: int) -> Vector2:
+	if seat_device(seat) < 0:
+		return Vector2.ZERO
+	var pad := _seats[seat]
+	return Actions.curve(pad.right, pad.kind, Actions.AIM_POWER, deadzone)
+
+
+func get_aim(seat: int) -> Vector2:
+	var sweep := get_sweep(seat)
+	return get_move(seat) if sweep.is_zero_approx() else sweep
+
+
+func running(seat: int, movement: float) -> bool:
+	if absf(movement) <= .05:
+		return false
+	if is_pressed(seat, &"run"):
+		return true
+	if keyboard_direction(seat).x != 0:
+		return false
+	# Test the original physical threshold before response shaping.
+	if seat_device(seat) >= 0:
+		var pad := _seats[seat]
+		var raw := Actions.direction(pad.held)
+		if pad.left.length() > Actions.inner_radius(pad.kind, deadzone):
+			raw += pad.left
+		movement = raw.limit_length().x
+	return absf(movement) > Actions.THRESHOLDS.x
+
+
+func is_pressed(seat: int, action: StringName) -> bool:
+	return seat >= 0 and seat < Actions.SEATS and _strengths[seat].has(action)
+
+
+func _refresh(seat: int) -> void:
+	var next := {}
+	if seat in [0, 1]:
+		next.merge(_keys[seat])
+	if seat_device(seat) >= 0:
+		next.merge(_seats[seat].held)
+	var move := get_move(seat)
+	var aim := get_aim(seat)
+	_directions(next, "move_", move)
+	_directions(next, "aim_", aim)
+	var old: Dictionary = _strengths[seat]
+	_strengths[seat] = next
+	for action in old:
+		if not next.has(action):
+			Input.action_release(Actions.action_name(seat, action))
+			action_released.emit(seat, action)
+	for action in next:
+		if old.get(action, 0) != next[action]:
+			Input.action_press(Actions.action_name(seat, action), float(next[action]))
+			if not old.has(action):
+				action_pressed.emit(seat, action)
+
+
+func _directions(actions: Dictionary, prefix: String, axis: Vector2) -> void:
+	var values := [-axis.x, axis.x, -axis.y, axis.y]
+	for i in 4:
+		var action := StringName(prefix + Actions.DIRECTIONS[i])
+		if values[i] > 0:
+			actions[action] = values[i]
+		else:
+			actions.erase(action)
+
+
+func ui_action(event: InputEvent, circle_selects := swap_confirm_back, solo := false) -> StringName:
+	if event is InputEventJoypadMotion:
+		return event.get_meta(&"pads_ui", &"")
+	if not event.is_pressed() or event.is_echo():
+		return &""
+	if event is InputEventJoypadButton:
+		var button := event_action(event)
+		if button in [&"jump", &"guard"]:
+			return &"ui_accept" if (button == &"guard") == circle_selects else &"ui_cancel"
+		return Actions.UI_BUTTONS.get(button, &"")
+	if event is InputEventKey:
+		var key := Actions.key(event)
+		if solo and key in [KEY_W, KEY_S]:
+			return &"ui_up" if key == KEY_W else &"ui_down"
+		if Actions.UI_KEYS.has(key):
+			return Actions.UI_KEYS[key]
+	for action in [&"ui_accept", &"ui_cancel", &"ui_up", &"ui_down", &"ui_left", &"ui_right"]:
+		if event.is_action_pressed(action):
+			return action
+	return &""
+
+
+func preview_rotation() -> float:
+	var speed := float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
+	for pad in _connected.values():
+		speed += Actions.curve(pad.right, pad.kind, Actions.AIM_POWER, deadzone).x
+	return speed
+
+
+func solo_command(event: InputEvent, reviewing: bool) -> StringName:
+	if event.is_echo():
+		return &""
+	if event is InputEventKey:
+		var key := Actions.key(event)
+		if Actions.SOLO_KEYS.has(key):
+			return Actions.SOLO_KEYS[key]
+		if event_seat(event) != 0:
+			return &""
+	elif event_seat(event) != 0:
+		return &""
+	var action := event_action(event)
+	if event is InputEventJoypadButton:
+		if reviewing and swap_confirm_back and action in [&"jump", &"guard"]:
+			return &"jump" if action == &"guard" else &"guard"
+		if Actions.SOLO_PAD.has(action):
+			return Actions.SOLO_PAD[action]
+	return action if action in Actions.COMBAT else &""
+
+
+func load_settings(path := SETTINGS) -> void:
+	var config := ConfigFile.new()
+	var error := config.load(path)
+	swap_confirm_back = config.get_value("input", "swap_confirm_back", false)
+	rumble_enabled = config.get_value("input", "rumble", true)
+	rumble_intensity = float(config.get_value("input", "rumble_intensity", 1.0))
+	deadzone = DEADZONES.find(config.get_value("input", "deadzone", "Default"))
+	if error == ERR_FILE_NOT_FOUND:
+		save_settings(path)
+
+
+func save_settings(path := SETTINGS) -> Error:
+	var config := ConfigFile.new()
+	config.set_value("input", "swap_confirm_back", swap_confirm_back)
+	config.set_value("input", "rumble", rumble_enabled)
+	config.set_value("input", "rumble_intensity", rumble_intensity)
+	config.set_value("input", "deadzone", DEADZONES[deadzone])
+	return config.save(path)
+
+
+func rumble(seat: int, weak: float, strong: float, duration: float) -> void:
+	var id := seat_device(seat)
+	if rumble_enabled and rumble_intensity > 0 and id >= 0:
+		_start_joy_vibration(id, clampf(weak, 0, 1) * rumble_intensity,
+				clampf(strong, 0, 1) * rumble_intensity, maxf(duration, 0))
+
+
+func _start_joy_vibration(id: int, weak: float, strong: float, duration: float) -> void:
+	Input.start_joy_vibration(id, weak, strong, duration)
+
+
+func stop_rumble(seat: int) -> void:
+	var id := seat_device(seat)
+	if id >= 0:
+		Input.stop_joy_vibration(id)
+
+
+func rumble_preset(seat: int, preset: StringName) -> void:
+	if RUMBLE.has(preset):
+		var pulse: Vector3 = RUMBLE[preset]
+		rumble(seat, pulse.x, pulse.y, pulse.z)
+
+
+# Simulation only substitutes enumeration. Events take the normal viewport path.
+func simulate_connect(id: int, pad_name: String, guid := "", vendor := 0, product := 0,
+		serial := "", path := "", raw_name := "") -> void:
+	_attach(Device.new(id, pad_name, guid, {"vendor_id": vendor, "product_id": product,
+			"serial_number": serial, "path": path, "raw_name": raw_name}))
+
+
+func simulate_disconnect(id: int) -> void:
+	_detach(id)
+	# SDL normally clears Godot's raw device cache on removal. Synthetic pads
+	# bypass SDL, so neutralize that cache *after* testing the router's cleanup.
+	for button in Actions.BUTTONS:
+		if Input.is_joy_button_pressed(id, button):
+			simulate_button(id, button, false)
+	for axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y,
+			JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		if Input.get_joy_axis(id, axis) != 0:
+			simulate_motion(id, axis, 0.0)
+
+
+func simulate_button(id: int, button: JoyButton, pressed: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.device = id
+	event.button_index = button
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func simulate_motion(id: int, axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = id
+	event.axis = axis
+	event.axis_value = value
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
