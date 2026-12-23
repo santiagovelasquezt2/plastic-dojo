@@ -133,24 +133,23 @@ static func flight(t: float, loft: bool) -> Array[float]:
 
 
 static func rise(t: float, prone: bool) -> Array[float]:
-	# S 154.13 and T 63.92. The palm stays low while the near knee
-	# advances. Move the far foot under the belt only after the weight
-	# has crossed the leading knee.
+	# Absolute angles. In S the hips continue past the bracing arm,
+	# then the second shoe folds underneath just before the turn.
 	if prone:
-		var plant := smoothstep(2, 11, t)
-		var stand := smoothstep(10, 26, t)
-		var pitch := -84 + 34 * plant + 43 * stand
-		var push := smoothstep(15, 29, t)
-		# The forward hip starts below the belt. Keep that leg
-		# trailing so its shin never has to sweep through the deck.
-		return [pitch * .68, pitch, pitch + 23 * (1 - stand),
-			-12 - 19 * plant + 48 * stand, 8 + 20 * plant + 84 * stand,
-			-21 + 106 * plant - 35 * stand, -110 + 89 * plant + 14 * stand,
-			30 + 8 * stand, 6 + 107 * stand, -86 + 83 * push, -114 + 82 * push]
-	var roll := smoothstep(0, 10, t)
-	var plant := smoothstep(4, 20, t)
-	var recover := smoothstep(13, 23, t)
-	var pitch := 69 - 85 * roll + 13 * recover
-	return [pitch * .58, pitch, pitch - 16 * (1 - roll), 74 - 61 * plant, 144 - 28 * plant,
-		83 - 87 * plant, -7 - 24 * plant, 96 - 56 * plant, 160 - 37 * plant,
-		115 - 70 * plant, 18 - 28 * plant]
+		var plant := smoothstep(2, 10, t)
+		var stand := smoothstep(8, 21, t)
+		var pitch := -90 + 29 * plant + 59 * stand
+		var push := smoothstep(11, 23, t)
+		return [pitch * .75, pitch, pitch + 25 * (1 - stand),
+			-5 + 28 * stand, 24 + 89 * stand,
+			-39 + 133 * plant - 58 * stand, -119 + 98 * plant + 12 * stand,
+			42 - 12 * stand, 20 + 101 * stand, -69 + 85 * push, -143 + 116 * push]
+	# T 63.92. Keep the elbows open as the hips lift and plant the
+	# two feet at different depths before the hands return to guard.
+	var roll := smoothstep(1, 13, t)
+	var plant := smoothstep(2, 14, t)
+	var recover := smoothstep(12, 21, t)
+	var pitch := 84 - 99 * roll + 11 * recover
+	return [pitch * .74, pitch, pitch - 18 * (1 - roll), 78 - 63 * plant, 139 - 19 * plant,
+		115 - 112 * plant, 13 - 46 * plant, 106 - 66 * plant, 158 - 32 * plant,
+		141 - 92 * plant, 34 - 48 * plant]
