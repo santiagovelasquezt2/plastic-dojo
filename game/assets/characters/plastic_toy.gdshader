@@ -15,7 +15,9 @@ void fragment() {
 	if (between_strands(UV)) {
 		discard;
 	}
-	ALBEDO = pigment.rgb * texture(print_map, UV).rgb * mix(0.48, 1.0, COLOR.r);
+	bool straw = UV.x > 13.5 && UV.x < 15.5;
+	vec2 paint_uv = straw ? UV - vec2(14., 0.) : UV;
+	ALBEDO = pigment.rgb * texture(print_map, paint_uv).rgb * mix(0.48, 1.0, COLOR.r);
 	float grain = texture(surface_grain, UV).r - 0.5;
 	ROUGHNESS = clamp(finish + 0.28 * grain, 0.0, 1.0);
 	METALLIC = 0.0;
@@ -23,6 +25,11 @@ void fragment() {
 	float satin = 1.0 - smoothstep(0.43, 0.61, finish);
 	SPECULAR = mix(0.085, 0.36, satin) * (1.0 - smoothstep(0.68, 0.72, finish));
 	NORMAL = normalize(NORMAL + vec3(grain, texture(surface_grain, UV.yx).r - 0.5, 0.0) * 1.45);
+	if (straw) {
+		vec2 relief = reed_slope(print_map, paint_uv);
+		NORMAL = normalize(NORMAL + vec3(relief, 0.));
+		ROUGHNESS = clamp(finish + .71 * relief.y, .25, .68);
+	}
 	CLEARCOAT = 0.24 * satin;
 	CLEARCOAT_ROUGHNESS = 0.25;
 	// Project the backlight onto the viewing plane. At opposite ends of

@@ -7,27 +7,46 @@ float rounded_box(vec2 p, vec2 half_size, float radius) {
 	return min(max(q.x, q.y), 0.0) + length(max(q, vec2(0.0))) - radius;
 }
 
+// The shallow recess receives a very soft shadow behind each toy.
+// Approximate the head, shoulders and lower body with overlapping ellipses.
+float penumbra(vec2 offset, vec2 extent) {
+	vec2 q = offset / extent;
+	return exp(-dot(q, q));
+}
+
+float wall_shadow(vec2 p, int slot) {
+	float hair_width = slot == 1 ? 56.0 : (slot == 2 ? 48.0 : 42.0);
+	float head = penumbra(p - vec2(0., 103.), vec2(hair_width, 61.));
+	float body = penumbra(p - vec2(0., 218.), vec2(60., 88.));
+	float leg_width = slot == 2 ? 42. : 54.;
+	float legs = penumbra(p - vec2(0., 337.), vec2(leg_width, 93.));
+	float feet = penumbra(vec2(abs(p.x) - 32., p.y - 411.), vec2(30., 28.));
+	return (slot == 3 ? .027 : .057) * head + .093 * body + .057 * legs + .021 * feet;
+}
+
 void fragment() {
 	vec2 p = (SCREEN_UV - 0.5) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0) * 450.0;
 	p.y += 225.0;
 	p.x += 160.0 * float(slots);
 	int slot = int(floor(p.x / 320.0));
-	p.x = mod(p.x, 320.0) - 157.0;
-	float d = rounded_box(p - vec2(0.0, 247.0), vec2(114.5, 229.0), 18.0);
+	p.x = mod(p.x, 320.0) - 156.0;
+	float d = rounded_box(p - vec2(0.0, 247.0), vec2(114.5, 229.0), 17.0);
 	float depth = smoothstep(30.0, 403.0, p.y);
 	vec3 gold = vec3(.998, .983 - .197 * depth, .087 - .061 * depth);
 	gold.g -= (.092 - .076 * depth) * smoothstep(135.0, 149.0, -p.x);
 	gold.g += (.027 + .095 * depth) * exp(-pow(abs(p.x+136.0)/6.0, 2.0));
 	gold.g -= (0.207 * depth + 0.015) * exp(-abs(d)/8.0);
-	vec3 recess = vec3(1., .831 + .081 * smoothstep(42.0, 288.0, p.y), .037 + .018 * depth);
+	vec3 recess = vec3(.996, .833 + .063 * smoothstep(43.0, 276.0, p.y), .041 + .006 * depth);
 	recess.g -= 0.012 * exp(-abs(d + 12.0) / 31.0);
 	recess.g += 0.038 * exp(-abs(d)/18.0);
 	recess.gb += vec2(.009, .006) * exp(-abs(d + 14.0)/17.0);
+	float shade = wall_shadow(p - vec2(4., 0.), slot);
+	recess -= vec3(.011, 1., .143) * shade;
 	vec3 c = mix(recess, gold, smoothstep(-2.5, .45, d));
-	c -= vec3(.052, .081 + .112 * depth, .043) * exp(-abs(d + .25)/1.4);
-	c += vec3(0.0, 0.036, 0.075) * exp(-abs(d + 3.0) / 3.0);
-	c -= vec3(0.0, 0.043, 0.03) * exp(-abs(d - 18.0) / 6.8);
-	c += vec3(0.0, 0.008, 0.005) * sin(0.073*p.x+0.2*sin(p.y*0.04));
+	c -= vec3(.09, .167 + .038 * depth, .068) * exp(-abs(d + .03)/1.76) * (1.0 - .84 * smoothstep(0., 64., p.x));
+	c += vec3(0.0, 0.044, 0.056) * exp(-abs(d + 3.0) / 2.0);
+	c -= vec3(.012, 0.054, 0.03) * exp(-abs(d - 18.0) / 6.8);
+	c += vec3(0.0, 0.005, 0.004) * sin(0.073*p.x+0.2*sin(p.y*0.04));
 	// Recessed rocker and red arrows along the clipped lower edge of the slot.
 	vec2 q = p - vec2(0.0, 441.0);
 	float track = rounded_box(q, vec2(77.0, 11.0), 9.5);
