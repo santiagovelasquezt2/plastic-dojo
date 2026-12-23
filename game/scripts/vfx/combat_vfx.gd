@@ -10,11 +10,13 @@ const GOLD := Color("fef18e")
 const ICE := Color("a7e5fc")
 const BLUE := Color("527fe4")
 const LENGTH := {
+	&"recovery_ring": 24, &"parry": 9,
 	&"hit": 16, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
 }
 const SOUND := {
+	&"parry": &"block",
 	&"block": &"block", &"dust": &"plastic_clack", &"lightning_explosion": &"lightning_zap",
 	&"slam": &"slam_boom", &"ko": &"gong_ko", &"firefly": &"firefly_dash",
 	&"charge": &"chi_charge", &"lightning_ball": &"whoosh",
@@ -28,6 +30,7 @@ class Effect:
 	var frame := 0.0
 	var phase: float
 	var facing := -1.0
+	var angle := 0.0
 	var refreshed := true
 	var voice := 0
 	var last_sample := -1
@@ -116,6 +119,7 @@ func trigger(kind: StringName, point: Vector3) -> void:
 					nearest = source.origin.distance_squared_to(point)
 					effect.origin = source.origin
 					effect.facing = source.facing
+					effect.angle = source.angle
 
 
 func lightning_arc(start: Vector3, finish: Vector3) -> void:
@@ -149,7 +153,9 @@ func _release(effect: Effect) -> void:
 	if effect == null:
 		return
 	if effect.kind == &"guard":
-		_spawn(&"guard_fade", effect.origin).facing = effect.facing
+		var fade := _spawn(&"guard_fade", effect.origin)
+		fade.facing = effect.facing
+		fade.angle = effect.angle
 	elif effect.kind == &"charge":
 		audio.stop(effect.voice)
 
@@ -167,10 +173,12 @@ func _physics_process(delta: float) -> void:
 	# signal, so follow the same live hand as the gameplay grip.
 	for fighter in get_tree().get_nodes_in_group(&"ragdoll_fighters"):
 		if fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5:
-			var point: Vector3 = fighter.hand_position()
-			point.y = fighter.bodies.Torso.global_position.y
+			var direction: Vector3 = fighter._direction
+			var point: Vector3 = fighter.bodies.Torso.global_position + direction * 0.62
 			track(&"guard", point, fighter)
-			_tracked[fighter.get_instance_id()].facing = fighter.facing
+			var effect: Effect = _tracked[fighter.get_instance_id()]
+			effect.facing = fighter.facing
+			effect.angle = atan2(direction.y * fighter.facing, absf(direction.x))
 	if _tracked.is_empty() and _bursts.is_empty():
 		return
 	advance(delta)
@@ -262,7 +270,7 @@ func _draw_source(effect: Effect) -> void:
 	var phase := effect.phase + f * 0.13
 	match effect.kind:
 		&"guard":
-			_guard(effect.facing, smoothstep(-1, 4, f), 1.0)
+			_guard(effect.facing, effect.angle, smoothstep(-1, 4, f), 1.0)
 		&"chi_aura":
 			_stamp(GLOW, Vector2.ZERO, Vector2(1.37, 1.19), Color("829ae2"),
 					0.58 + 0.1 * sin(phase), 0, -0.13)
@@ -307,11 +315,19 @@ func _draw_burst(effect: Effect) -> void:
 	var t: float = f / LENGTH[effect.kind]
 	var fade := 1.0 - t
 	match effect.kind:
+		&"recovery_ring":
+			var diameter := lerpf(0.45, 1.18, t)
+			var glow := smoothstep(0, 0.15, t) * (1.0 - smoothstep(0.55, 1, t))
+			_stamp(RIM, Vector2.ZERO, Vector2.ONE * diameter, Color("76ff6b"), glow)
+			_glow(Vector2.ZERO, diameter, Color("46d85a"), 0.35 * glow)
+		&"parry":
+			_glow(Vector2.ZERO, 0.55, ICE, fade)
+			_stamp(RIM, Vector2.ZERO, Vector2.ONE * (0.25 + t * 0.6), Color.WHITE, fade)
 		&"block":
-			_guard(effect.facing, 1.0, fade * 0.66)
+			_guard(effect.facing, effect.angle, 1.0, fade * 0.66)
 			_glow(Vector2(effect.facing * 0.09, 0), 0.36, Color("99a7f5"), fade * fade)
 		&"guard_fade":
-			_guard(effect.facing, 1.0, fade)
+			_guard(effect.facing, effect.angle, 1.0, fade)
 		&"hit":
 			_contact(f, effect.phase)
 		&"chi_pulse":
@@ -358,9 +374,9 @@ func _landing(t: float) -> void:
 		_stamp(CLOUD, pos * 0.74, size * 0.82, Color("968779"), 0.29 * (1.0 - t), side)
 
 
-func _guard(side: float, growth: float, fade: float) -> void:
-	_stamp(GUARD, Vector2.ZERO, Vector2(-side * 0.52, 0.86) * growth, Color("869afa"), fade)
-	_glow(Vector2(side * 0.14, 0.19) * growth, 0.36 * growth, Color("584bad"), fade * 0.39)
+func _guard(side: float, angle: float, growth: float, fade: float) -> void:
+	_stamp(GUARD, Vector2.ZERO, Vector2(-side * 0.52, 0.86) * growth, Color("869afa"), fade, angle)
+	_glow(Vector2(side * 0.14, 0.19).rotated(angle) * growth, 0.36 * growth, Color("584bad"), fade * 0.39)
 
 
 func _contact(f: float, phase: float) -> void:

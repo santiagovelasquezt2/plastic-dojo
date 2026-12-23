@@ -109,7 +109,7 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 			or absf(_pelvis.position.x) > 0.45:
 		release()
 	if released:
-		_weight = move_toward(_weight, 0.0, dt * 12.0)
+		_weight = move_toward(_weight, 0.0, dt * 7.5)
 	var hip := _pelvis.position
 	for joint in _pose:
 		joint.transform = joint.transform.interpolate_with(_pose[joint], _weight)

@@ -179,7 +179,8 @@ func _physics_process(dt: float) -> void:
 			_pose_input(i, axis)
 			if absf(axis.x) > 0.05 or fighters[i].free_pose:
 				_stances[i].release()
-			fighters[i].set_move(0.0 if fighters[i].free_pose else axis.x)
+			fighters[i].set_move(0.0 if fighters[i].free_pose else axis.x, absf(axis.x) > 0.85)
+			fighters[i].set_aim(axis)
 			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
 				var pads := Input.get_connected_joypads()
 				if i < pads.size():
@@ -278,6 +279,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mode.handle_input(i, move, aim):
 				_stances[i].release()
 			else:
+				# A separate modifier also permits neutral heavies without
+				# pressing the keyboard jump key to aim up.
+				var heavy: bool = event is InputEventKey and event.shift_pressed
+				if event is InputEventJoypadButton:
+					heavy = Input.is_joy_button_pressed(event.device, JOY_BUTTON_RIGHT_STICK)
+				if (heavy or aim.y > 0.5) and move in [&"punch", &"kick"] and not fighters[i].held_prop and not fighters[i].carrying and not fighters[i].holding_prop:
+					move = &"heavy_punch" if move == &"punch" else &"heavy_kick"
 				fighters[i].press(move, aim, move == &"grab")
 		elif move in [&"guard", &"grab"]:
 			fighters[i].release_action()
