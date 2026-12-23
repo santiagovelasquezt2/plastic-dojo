@@ -316,7 +316,11 @@ func _hotplug() -> void:
 		pads.simulate_disconnect(id)
 	for id in 2:
 		pads.simulate_connect(id, "Generic", "same")
-		_check(pads.seat_device(id) == id, "indistinguishable pads use first matching vacancy")
+		_check(pads.disconnected(0) and pads.disconnected(1), "identical returns wait for a claim")
+	for id in 2:
+		_check(pads.claim_seat == id, "indistinguishable pads prompt for first matching vacancy")
+		_tap(id, JOY_BUTTON_A)
+		_check(pads.seat_device(id) == id, "indistinguishable pads claim first matching vacancy on press")
 	for id in 2:
 		pads.simulate_disconnect(id)
 		pads.leave(id)
