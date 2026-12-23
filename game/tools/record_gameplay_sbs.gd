@@ -13,7 +13,7 @@ const LESSON_SHOTS := [
 ]
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
 const TRACKED := ["city_park", "combo", "air_punch", "air_kick", "wall_jump", "double_jump",
-	"duel_firefly", "duel_slam", "duel_lightning"]
+	"duel_firefly", "duel_slam", "duel_lightning", "fish_launch", "staff", "clay_pot"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
 var previous_star: Vector3
@@ -144,8 +144,6 @@ func _start_take() -> void:
 		arena.camera.hold_opening = false
 	elif move_shot:
 		arena.camera.set_physics_process(false)
-	if shot in ["staff", "clay_pot", "recovery"]:
-		_equip("staff" if shot == "staff" else "clay_pot")
 	match shot:
 		"punch_heavy", "kick_heavy_flying":
 			targets = Targets.new()
@@ -157,6 +155,16 @@ func _start_take() -> void:
 				targets.radius = .54
 				targets.place(Vector3(.86, 2.78, 0) * p1.H, Color("254669"))
 				targets.place(Vector3(2, .97, 0) * p1.H, Color("254669"))
+		"staff":
+			_equip("staff")
+		"recovery":
+			# The gold pot still knocks a standing opponent off their feet.
+			_equip("gold_pot")
+		"clay_pot":
+			prop = _loose("clay_pot", p1.pelvis.global_position.x - 1.9, .5)
+			prop.picked_up.connect(func(_who): _mark("pickup"))
+			prop.released.connect(func(_v): _mark("throw"))
+			prop.shattered.connect(func(_at, _impulse): _mark("shatter"))
 		"pot_arc", "pot_pair", "staff_slide":
 			var staff := shot == "staff_slide"
 			var x := p1.pelvis.global_position.x
@@ -196,12 +204,12 @@ func _start_take() -> void:
 			_show_victory()
 		"park_taunt":
 			arena.mode.scores = PackedInt32Array([23, 32])
-		"nunchaku", "fish", "shuriken":
+		"nunchaku", "fish", "fish_launch", "shuriken":
 			if shot == "nunchaku":
 				# Both fighters face outwards during the first Windmill pass.
 				p1.facing = -1
 				p2.facing = 1
-			_equip(shot)
+			_equip("fish" if shot == "fish_launch" else shot)
 			prop = p1.held_prop
 			if shot == "nunchaku":
 				_loose("nunchaku", 0, 0).pickup(p2)
@@ -470,6 +478,8 @@ func _stage_move() -> bool:
 			a = Vector2(-5.74, .86)
 			b = Vector2(-6.43, .86)
 			lens = Vector3(-5.48, 1.16, 9.35)
+		"fish_launch":
+			b = Vector2(.12, .03)
 		"nunchaku":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
 			a = Vector2(-1.95, 3.52)
@@ -1080,7 +1090,7 @@ func _drive_move(f: int, edge: bool) -> void:
 						_once("target")
 						prop.queue_free()
 				previous_star = prop.global_position
-		"nunchaku", "fish":
+		"nunchaku", "fish", "fish_launch":
 			if shot == "fish":
 				if edge and f in [14, 37]:
 					p1.swing_prop(Vector2.UP, true)
@@ -1090,6 +1100,11 @@ func _drive_move(f: int, edge: bool) -> void:
 					_once("jump")
 				p1.set_move(-.72 if f >= 17 and f < 46 else 0.0)
 				arena.camera.position.z = 9.35 - .6 * smoothstep(4, 54, f)
+			elif shot == "fish_launch":
+				if edge and f == 22:
+					p1.swing_prop(Vector2.DOWN)
+				if edge and f == 34:
+					p1.swing_prop(Vector2(1, -.3))
 			else:
 				if edge and f in [1, 42]:
 					p1.swing_prop(Vector2.UP, true)
@@ -1199,20 +1214,28 @@ func _drive() -> void:
 			p1.set_move(1.0 if f > 80 and gap > 2.7 else 0.0)
 			p2.set_move(-1.0 if f > 90 and gap > 2.9 else 0.0)
 			if edge and f == 112:
-				_equip("clay_pot")
+				_equip("gold_pot")
 			if edge and f in [44, 148]:
 				p1.press(&"throw", Vector2(1, -.1))
 		"staff":
-			p1.set_move(1.0 if gap > 1.45 and f < 34 else 0.0)
+			# Step into the spin, then jump back to open a lane for the throw.
+			var retreat := -.86 if f >= 38 and f < 91 else 0.0
+			p1.set_move(1.0 if gap > 1.45 and f < 34 else retreat)
 			if edge and f == 12:
 				p1.swing_prop(Vector2.UP, true)
+			if edge and f == 38:
+				p1.press(&"jump")
 			if edge and f == 72:
 				p1.swing_prop(Vector2.RIGHT)
 			if edge and f == 102:
-				p1.press(&"throw", Vector2(1, -.08))
+				p1.press(&"throw", Vector2.RIGHT)
 		"clay_pot":
-			if edge and f == 66:
-				p1.press(&"throw", Vector2(1, -.15))
+			var carry := 1.0 if f >= 46 and f < 58 else 0.0
+			p1.set_move(-1.0 if f < 14 else carry, f < 14)
+			if edge and f == 23:
+				p1.press(&"grab", Vector2(-1, -.85))
+			if edge and f == 68:
+				p1.press(&"throw", Vector2(1, .08))
 		"whale_restaurant":
 			p1.set_move(-1.0)
 			p2.set_move(-1.0 if f < 87 else 0.0)

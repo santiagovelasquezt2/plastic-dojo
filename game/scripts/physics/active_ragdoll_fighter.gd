@@ -31,11 +31,14 @@ const WALL_SLIDE_SPEED := 2.0 * H
 const WALL_RISE := RISE * 0.38
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
+const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
 const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
+# At 20 m/s², v² / (2g) = 4 m and the apex falls at 19 frames (30 fps).
+const TOSS_SPEED := 12.65
 
 # 60 Hz frames: preparation, reach, recovery. See T 6592–6633, 6732–6765,
 # S 27949–27977. Heavy is a rising variant of the same directional attack.
@@ -82,10 +85,6 @@ var held_prop: WeaponProp:
 		held_prop = prop
 		_weapon_pause = 0
 		_weapon_clock = -1
-		if prop and prop.kind == &"staff" and not prop.struck.is_connected(_staff_contact):
-			prop.struck.connect(_staff_contact.bind(prop))
-
-var _swept_target: ActiveRagdollFighter
 
 # Parent-first arrays. All anchors and offsets are in the standing bind pose.
 var _parts: Array[RigidBody3D] = []
@@ -114,6 +113,7 @@ var _blend_ticks := 0.0
 var _prop_throw := false
 var _guard_age := 0.0
 var _guard_hp := 30.0
+var _diagonal_hold := false
 var _grab_clock := 0.0
 var _escape_meter := 0.0
 var _flail_time := 0.0
@@ -153,6 +153,7 @@ var _hit_state := -1
 var _hit_clock := 0.0
 var _launch_speed := 0.0
 var _caught_on_landing := false
+var _stagger_speed := 0.0
 var _rise_origin := 0.0
 var _roll_lead := 0.0
 var _wall_hit_pos: Vector3
@@ -163,11 +164,14 @@ var _caught_sole := false
 var _thrown_timer := 0.0
 var _throw_flight := false
 var _throw_roll := false
+var _throw_floor := 0.0
+var _up_toss := false
 var _throw_ring := false
 var _sliding := false
 var _wall_slammed := false
 var _high_rebound := false
 var _rebound_clock := 0.0
+var _rebound_vx := 0.0
 var _last_angles: Array[float] = []
 var _last_goals: Array[Vector3] = []
 var _angular: Array[float] = []
@@ -454,6 +458,10 @@ func _physics_process(dt: float) -> void:
 	if held_prop and held_prop.kind == &"staff" and held_prop._swinging:
 		_staff_sweep(held_prop)
 	_drop_time = maxf(0, _drop_time - dt)
+	# A tossed ragdoll passes back through high one-way platforms it
+	# crossed from below. Restore deck support within the landing probe.
+	if (_up_toss or _wall_slammed) and pelvis.global_position.y > _throw_floor + FLOOR_REACH:
+		_drop_time = maxf(_drop_time, dt)
 	var landing := not grounded and pelvis.linear_velocity.y < -1.0
 	_probe_floor()
 	if grounded:
@@ -576,11 +584,11 @@ func _cast_ray(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
 
 func _probe_floor() -> void:
 	var start := pelvis.global_position
-	var floor_hit := _cast_ray(start, start + Vector3.DOWN * 0.93, WORLD)
+	var floor_hit := _cast_ray(start, start + Vector3.DOWN * FLOOR_REACH, WORLD)
 	var was_on_deck := _on_deck
 	_on_deck = false
 	if _drop_time <= 0 and (knocked_down or _rise_time > 0 or pelvis.linear_velocity.y < 0.5 or (was_on_deck and not _jumping)) and not is_instance_valid(grip):
-		var deck := _cast_ray(start, start + Vector3.DOWN * 0.93, PLATFORM)
+		var deck := _cast_ray(start, start + Vector3.DOWN * FLOOR_REACH, PLATFORM)
 		if not deck.is_empty() and start.y - deck.position.y >= (0.0 if knocked_down or _rise_time > 0 else (0.15 if was_on_deck else 0.71)):
 			floor_hit = deck
 			_on_deck = true
@@ -938,6 +946,12 @@ func hand_position() -> Vector3:
 
 func _tip() -> Vector3:
 	var limb := _limb()
+	if held_prop and held_prop.kind == &"staff" and limb == held_prop._hand:
+		# Use the extended fingers in the shaft plane. The staff pin is
+		# under the palm, 19 bind pixels behind this contact point.
+		var fingers := hand_position()
+		fingers.z = held_prop.global_position.z
+		return fingers
 	var offset := 21
 	if limb.name.begins_with("Shin"):
 		offset = 40 if _jumping else 52
@@ -963,8 +977,15 @@ func _strike_impulse() -> void:
 				if prop.kind == &"staff":
 					if aim.y > -0.2 and aim.y < 0.12:
 						aim = Vector2(aim.x, 0.12).normalized()
+					# Slide to the balance point as the shaft leaves the palm.
+					prop.global_position = prop.grip.global_position + Vector3.UP * .18
 					prop.rotation.z = aim.angle()
-				prop.throw_prop(aim)
+				elif prop.kind == &"crate" and aim.y >= 0 and aim.y < .12:
+					# Clear the lower leading corner from the belt-height release.
+					aim.y = .12
+				prop.throw_prop(aim, _throw_take == 0)
+				if prop.kind == &"staff":
+					prop.angular_velocity.z = -facing * 2.5
 			elif holding_prop:
 				prop_thrown.emit(Vector3.ZERO if _default_throw else _direction)
 			elif is_instance_valid(carrying):
@@ -995,17 +1016,40 @@ func _take_throw(source: ActiveRagdollFighter, velocity: Vector3) -> void:
 	# Dissipate the relative velocity of the two driven grip points at
 	# release. Preserve total momentum before applying the launch impulse.
 	var mean := _velocity()
+	var pitch := velocity.normalized().y
+	var toss := pitch > .94
 	for part in _parts:
-		part.apply_central_impulse((mean - part.linear_velocity) * part.mass * .85)
-		part.angular_velocity.z *= .35
+		part.apply_central_impulse((mean - part.linear_velocity) * part.mass * (1.0 if toss else .85))
+		part.angular_velocity.z *= 0 if toss else .35
 	receive_hit(source, 14, velocity, false, false, HitTier.SWEEP_KNOCKDOWN)
 	_thrown_timer = 1.1
 	_throw_flight = true
-	bodies.Head.physics_material_override.bounce = 0.015
+	_throw_floor = source._ground_y
+	_up_toss = toss
+	# Let the crown bounce normally on the return from a high toss.
+	# Keep the low restitution for driven slams and their flat slide.
+	if not toss:
+		bodies.Head.physics_material_override.bounce = .015
 	# Fit only the vertical toss arc, keeping normal jump gravity untouched.
-	var vertical := smoothstep(0.71, 1.0, velocity.normalized().y)
+	var vertical := smoothstep(0.71, 1.0, pitch)
 	for part in _parts:
 		part.gravity_scale = lerpf(1, 12.46 / 20.0, vertical)
+	if toss:
+		# The hands separate in sequence. Keep the measured first release,
+		# then finish the push as the load clears the supporting hand.
+		get_tree().physics_frame.connect(_finish_toss.bind(source.facing), CONNECT_ONE_SHOT)
+
+
+func _finish_toss(side: int) -> void:
+	if not _up_toss or _wall_slammed:
+		return
+	_launch(Vector3(side * .35, 1, 0) * TOSS_SPEED)
+	# U11706–40. The last supporting hand rolls the head over the
+	# belt at about 108 degrees/s without changing the ballistic arc.
+	_tumble(side * deg_to_rad(108.0))
+	# One ballistic acceleration through both halves of the flight.
+	for part in _parts:
+		part.gravity_scale = 1
 
 
 func _end_throw() -> void:
@@ -1016,6 +1060,7 @@ func _end_throw() -> void:
 			if _sliding:
 				part.physics_material_override.friction = 0.36
 	_throw_flight = false
+	_up_toss = false
 	_sliding = false
 	_thrown_timer = 0
 	_wall_slammed = false
@@ -1093,6 +1138,7 @@ func _contact() -> void:
 			if not is_instance_valid(carrying):
 				other._interrupt()
 				carrying = other
+				_diagonal_hold = _aim == Vector3.ZERO
 				other.held_by = self
 				other._escape_meter = 0
 				other._flail_time = 0
@@ -1261,29 +1307,13 @@ func _staff_sweep(staff: WeaponProp) -> void:
 				return
 
 
-# WeaponProp emits struck immediately before resolving damage. Keep the
-# part identity for that call only, including the release pass of a staff.
-func _staff_contact(body: Node3D, _point: Vector3, speed: float, staff: WeaponProp) -> void:
-	if staff._source != self:
-		return
-	_swept_target = null
-	if speed >= 3 and (staff._swinging or staff._thrown) and body.name.begins_with("Shin"):
-		var target := body.get_parent() as ActiveRagdollFighter
-		if target and target != self and target.health > 0:
-			_swept_target = target
-
-
 func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
-		blockable := true, ceramic := false, tier := -1, incoming := Vector3.ZERO) -> bool:
+		blockable := true, ceramic := false, tier := -1, incoming := Vector3.ZERO,
+		stagger_speed := 0.0) -> bool:
 	if team >= 0 and source != self and source.team == team:
 		return false
 	if incoming == Vector3.ZERO:
 		incoming = (source.pelvis.global_position - pelvis.global_position).normalized()
-	if source._swept_target == self:
-		source._swept_target = null
-		if grounded and tier < 0 and velocity.x != 0:
-			tier = HitTier.SWEEP_KNOCKDOWN
-			velocity = Vector3(signf(velocity.x) * 8.66, 0, 0)
 	if blockable and _blocking(incoming):
 		if _guard_age <= 6:
 			_push(velocity * 0.03)
@@ -1322,6 +1352,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		facing = 1 if incoming.x > 0 else -1
 	_hit_state = tier
 	_caught_on_landing = landing_kick and tier == HitTier.LIGHT
+	_stagger_speed = stagger_speed if tier < HitTier.LAUNCH else 0.0
 	_hit_clock = [0, 50 if interrupted else 24, 73, 4][tier]
 	knocked_down = tier >= HitTier.LAUNCH
 	match tier:
@@ -1395,15 +1426,17 @@ func _wall_contact(dt: float) -> void:
 			var quick := 1.0 - smoothstep(.13, .24, flight)
 			_high_rebound = flight < .155 and v.y > .6
 			if _high_rebound:
-				# Keep the rising pass over the carrier within R's arc.
+				# The trunk kicks upward before the compressed limbs
+				# separate at the flash two ticks later.
 				speed = 4.6
-				v.y = clampf(v.y, 4.9, 5.5)
+				v.y = 8.35
+				_rebound_vx = -v.x * .39
 			else:
 				speed = maxf(speed, lerpf(2.64, 5.57, quick))
 				v.y = maxf(v.y, lerpf(2.0, 4.9, quick))
 			_tumble(signf(v.x) * lerpf(-3.0, 6.0, quick))
 			for link in _parts:
-				link.gravity_scale = 14.77 / _world_gravity
+				link.gravity_scale = .62 if _high_rebound else 14.77 / _world_gravity
 		_launch(Vector3(signf(hit.normal.x) * speed, v.y, 0))
 		return
 
@@ -1415,6 +1448,10 @@ func _flop(dt: float) -> void:
 	if _wall_slammed:
 		_motion = Motion.sample(Motion.THROW, minf(90, _rebound_clock))
 		if _rebound_clock >= 32 and _rebound_clock - dt * 60 < 32:
+			if _high_rebound:
+				# R5622–40. Finish the recoil into the rising roll over
+				# the thrower. H keeps its shallower deck trajectory.
+				_launch(Vector3(_rebound_vx, 4.7, 0))
 			combat_cue.emit(&"hit", _wall_hit_pos)
 			combat_cue.emit(&"smoke", _wall_hit_pos)
 		if _high_rebound and not grounded and _rebound_clock < 80:
@@ -1478,11 +1515,25 @@ func _flop(dt: float) -> void:
 
 func _settle_throw(dt: float) -> void:
 	# The ring is a visual cue. Getting up still needs actual support.
-	var ring_due := _rebound_clock >= 67 if _wall_slammed else _thrown_timer <= 0.1 + 1e-6
+	# H10359 shows the ring 37 ticks after the turn, still aloft.
+	var ring_due := _thrown_timer <= 0.1 + 1e-6
+	if _wall_slammed:
+		ring_due = not _high_rebound and _rebound_clock >= 67
 	if not _throw_ring and not grounded and ring_due:
 		combat_cue.emit(&"recovery_ring", bodies.Torso.global_position)
 		_throw_ring = true
 	if not grounded:
+		# Limit an up-toss to a short drift. On a wall rebound let the
+		# body clear the thrower before slowing down for the landing.
+		if _high_rebound or _up_toss:
+			var air_velocity := _velocity()
+			var drag := 2.2 if _up_toss else .65
+			if _high_rebound and air_velocity.y < 0 and pelvis.gravity_scale != 1:
+				# End the hang at the crest and fall at world gravity.
+				for part in _parts:
+					part.gravity_scale = 1
+			if _up_toss or air_velocity.y < 0:
+				_push(Vector3.LEFT * air_velocity.x * (1 - exp(-drag * dt)))
 		return
 	var velocity := _velocity()
 	var height := pelvis.global_position.y - _ground_y
@@ -1500,10 +1551,19 @@ func _settle_throw(dt: float) -> void:
 		# otherwise brake the slide a second time at every limb.
 		for part in _parts:
 			part.physics_material_override.friction = 0
-		if not _throw_ring and absf(vx) > 1:
+		if not _throw_ring and (_wall_slammed or absf(vx) > 1):
 			_throw_ring = true
 			combat_cue.emit(&"recovery_ring", bodies.Torso.global_position)
 	if _sliding:
+		if _up_toss:
+			# Absorb the tumble as the hips settle. Otherwise the legs
+			# can roll the head through the floor during the first push-up.
+			var retain := exp(-20 * dt)
+			for part in _parts:
+				if part == bodies.Head:
+					continue  # Leave the crown free to bounce.
+				part.angular_velocity.z *= retain
+				part.apply_central_impulse((velocity - part.linear_velocity) * (1 - retain) * part.mass)
 		_push(Vector3.RIGHT * (move_toward(vx, 0, SLIDE_DECEL * dt) - vx))
 
 
@@ -1630,7 +1690,14 @@ func _carry(dt: float) -> void:
 	elif _grab_clock >= 18:
 		var fold := smoothstep(17, 23, _grab_clock) * (1 - smoothstep(24, 34, _grab_clock))
 		offset += Vector2(.16, -.11) * fold
-		pitch += sin(_grab_clock * .35) * 5
+		# A neutral latch settles diagonally. A forward reach keeps
+		# the head and belt level over the two supporting hands.
+		if _diagonal_hold:
+			var settle := smoothstep(23, 38, _grab_clock)
+			pitch -= 40 * settle
+			offset.y += .15 * settle
+		else:
+			pitch += sin(_grab_clock * .35) * 5
 	var target := pelvis.global_position + Vector3(offset.x * facing, offset.y, 0)
 	var velocity := (head.linear_velocity + belt.linear_velocity) * .5
 	var accel := (target - center) * 680 + (pelvis.linear_velocity - velocity) * 40
@@ -1712,28 +1779,6 @@ func _release_grip() -> void:
 		grip.node_a = NodePath()
 		grip.queue_free()
 		grip = null
-
-
-# The pin and both bodies must agree on the grip plane. Rebind it once
-# after pickup, leaving free weapons and the rest of the chain in lane.
-func _seat_grip(prop: WeaponProp) -> void:
-	var hand := bodies.LowerArmL if facing > 0 else bodies.LowerArmR
-	var point := hand.to_global(Vector3.DOWN * (21 if prop.kind == &"staff" else 35) * PX)
-	if prop.kind == &"staff":
-		prop._set_grip_offset(0 if _staff_turn and _weapon_clock >= 0 else -.30 * facing)
-		point.z += 0.14
-		prop.released.connect(_return_staff.bind(prop, hand.global_position.z), CONNECT_ONE_SHOT)
-	var pin := prop.grip
-	var path := pin.node_a
-	pin.node_a = NodePath()
-	prop.global_position = point
-	pin.global_position = point
-	pin.node_a = path
-
-
-func _return_staff(_velocity_out: Vector3, prop: WeaponProp, lane: float) -> void:
-	if prop.is_inside_tree():
-		prop.global_position.z = lane
 
 
 # Solve the two planar links to a point relative to each shoulder. The
@@ -1892,16 +1937,11 @@ func _timeline(dt: float) -> Motion.Pose:
 			_standing_jump = false
 	else:
 		base = _locomotion(step)
-	if held_prop and held_prop.grip and held_prop.kind in [&"staff", &"clay_pot", &"gold_pot", &"crate"]:
-		if held_prop.kind != &"staff" and action in [&"", &"grab"]:
-			if _carry_clock == 0 and held_prop._rim_offset == Vector3.ZERO:
-				_seat_grip(held_prop)
-			# The hand can start high and dip during pickup. Keep the hull
-			# centred on the pin until the lift clears the floor.
-			if _carry_clock >= CARRY_LIFT_TICKS and held_prop.global_position.y > _ground_y + .84:
-				held_prop.seat_rim()
-		elif held_prop.kind == &"staff" and not held_prop.released.is_connected(_return_staff):
-			_seat_grip(held_prop)
+	if held_prop and held_prop.braced and action in [&"", &"grab"]:
+		# The hand can dip during pickup. Keep the hull centred on
+		# the pin until the lift clears the floor.
+		if _carry_clock >= CARRY_LIFT_TICKS and held_prop.global_position.y > _ground_y + .84:
+			held_prop.seat_rim()
 	if has_melee_weapon() and _weapon_pause > 0:
 		_weapon_pause = maxf(0, _weapon_pause - step)
 		if _weapon_clock >= 0 and _motion:
@@ -1983,7 +2023,13 @@ func _special_pose(step: float, base: Motion.Pose) -> Motion.Pose:
 		return null
 	if held_prop.kind in [&"nunchaku", &"fish"] and _weapon_clock >= 0:
 		var fish := held_prop.kind == &"fish"
-		var pose := Motion.sample(Motion.WHIP, _weapon_clock + (40 if fish else 0))
+		# The aimed launch has a longer windup than the rapid fish slap.
+		var tick := _weapon_clock
+		var duration := 40
+		if fish:
+			duration = 21 if _whip_turn else 33
+			tick = 40 + _weapon_clock if _whip_turn else remap(_weapon_clock, 0, 32, 40, 60)
+		var pose := Motion.sample(Motion.WHIP, tick)
 		if _whip_turn:
 			var keys := FISH_ARC if fish else BATON_ARC
 			var at := minf((_weapon_clock + 1.5) * 0.5, keys.size() - 1)
@@ -1991,7 +2037,7 @@ func _special_pose(step: float, base: Motion.Pose) -> Motion.Pose:
 			var axis := Vector2.from_angle(deg_to_rad(angle))
 			held_prop.swing(Vector2(axis.x * facing, axis.y))
 		_weapon_clock += step
-		if _weapon_clock >= (21 if fish else 40):
+		if _weapon_clock >= duration:
 			_weapon_clock = -1
 		return pose
 	if held_prop.kind in [&"clay_pot", &"gold_pot", &"crate"] and action in [&"", &"grab"]:
@@ -2018,6 +2064,9 @@ func _pose() -> Array[float]:
 		var roll := Motion.sample(Motion.SUPINE, _motion.tick + lead).targets()
 		lean = roll[1]
 		head = roll[2]
+	if _motion.clip == Motion.HIT and _motion.tick < 24 and _stagger_speed != 0:
+		# Catch a light projectile on the rear foot without folding at the waist.
+		lean = minf(lean, 25) * (1 - smoothstep(14, 23, _motion.tick))
 	if _motion.clip == Motion.IDLE and action == &"" and not holding_prop and not held_prop:
 		# Center the load over the soles at rest.
 		lean += 2.5
@@ -2081,6 +2130,8 @@ func _pose() -> Array[float]:
 			var gait := _carry_base.targets()
 			for i in [5, 6, 9, 10]:
 				pose_angles[i] = gait[i]
+			if not held_prop.braced:
+				return _oriented(pose_angles)
 			# T3965 pickup fold, T3977–3989 front-facing bracket. The
 			# two forearms turn in toward the rim as the feet pass.
 			var fold := 1 - smoothstep(0, CARRY_LIFT_TICKS, _carry_clock)
@@ -2101,7 +2152,14 @@ func _pose() -> Array[float]:
 				pose_angles[10] = lerpf(gait[10], -32, bend)
 			return _oriented(pose_angles)
 		Motion.PROP_THROW:
-			if _throw_take == 0:
+			if _throw_take == 0 and held_prop and not held_prop.braced:
+				# Push from the belly hold. Lead the physical wrist by a few ticks.
+				var extension := smoothstep(1, 6, _action_tick)
+				pose_angles[7] = lerpf(-22, 75, extension)
+				pose_angles[8] = lerpf(68, 89 + aim, extension)
+				pose_angles[3] = lerpf(12, 65, extension)
+				pose_angles[4] = lerpf(94, 92 + aim, extension)
+			elif _throw_take == 0:
 				# The eight-tick release stays on the calibrated window.
 				# Extend both arms and retain the lunge through the break.
 				var back := smoothstep(0, 3, frame)
@@ -2127,7 +2185,7 @@ func _pose() -> Array[float]:
 				pose_angles[8] = 94 + 106 * lift + (aim - 110) * snap - (aim + 50) * drop + 54 * settle
 			elif _throw_take == 2:
 				var load := smoothstep(84, 91, _motion.tick)
-				var cast := smoothstep(91, 99, _motion.tick)
+				var cast := smoothstep(94, 99, _motion.tick)
 				var recover := smoothstep(102, 110, _motion.tick)
 				pose_angles[1] = 15 * load - 42 * cast + 24 * recover
 				pose_angles[0] = pose_angles[1] * .4
@@ -2138,7 +2196,7 @@ func _pose() -> Array[float]:
 				pose_angles[4] = 54 + 30 * cast + 32 * recover
 				if held_prop:
 					var pitch := 24 * load + (aim - 24) * cast
-					held_prop.swing(Vector2(facing * cos(deg_to_rad(pitch)), sin(deg_to_rad(pitch))))
+					held_prop.swing(Vector2.from_angle(deg_to_rad(pitch * facing)))
 			return _oriented(pose_angles)
 		Motion.WHIP, Motion.TAUNT, Motion.LIGHTNING, Motion.MEDITATE:
 			if action == &"slam":
@@ -2157,7 +2215,7 @@ func _pose() -> Array[float]:
 				return _oriented([lean * 0.4, lean, lean * 0.5,
 					80 + pitch - relax * 28, 98 + pitch - relax * 15, 4, -18,
 					87 + pitch - relax * 24, 92 + pitch - relax * 12, 22, -4])
-			if _motion.clip == Motion.WHIP:
+			if _motion.clip == Motion.WHIP and _whip_turn:
 				# Lead the hand by two ticks to allow for the distal link's inertia.
 				var fish := _motion.tick >= 40
 				var next := Motion.sample(Motion.WHIP, minf(60 if fish else 39, _motion.tick + 2)).targets()
@@ -2400,8 +2458,10 @@ func _pose() -> Array[float]:
 	if is_instance_valid(held_prop) and action != &"throw":
 		if held_prop.kind == &"staff":
 			if _motion.clip != Motion.STAFF or not _staff_turn:
-				upper = 12 + 88 * absf(sin(held_prop.rotation.z))
-				lower = 79 + 64 * absf(sin(held_prop.rotation.z))
+				var tilt := absf(sin(held_prop.rotation.z))
+				var walking := _motion.clip == Motion.WALK
+				upper = lerpf(80 if walking else 12, 146, tilt)
+				lower = lerpf(112 if walking else 79, 167, tilt)
 				var support := _staff_support(upper, lower)
 				rear_upper = support.x
 				rear_lower = support.y
@@ -2411,7 +2471,9 @@ func _pose() -> Array[float]:
 				# Slide across centre at each hand-off so the pinned hand
 				# stays above the lower tip through both vertical passes.
 				var span := shaft * 0.33
-				var centre := Vector2(0.22, 0.09)
+				# The longer forward end needs extra floor clearance as
+				# the shaft rotates through the downward vertical.
+				var centre := Vector2(0.22, 0.09 + .04 * maxf(0, -shaft.y))
 				if shaft.y < 0:
 					span *= -1
 				if span.x < 0:
@@ -2424,7 +2486,10 @@ func _pose() -> Array[float]:
 				lower = front.y
 				rear_upper = back.x
 				rear_lower = back.y
-		elif held_prop.kind in [&"nunchaku", &"fish", &"shuriken"]:
+		elif held_prop.kind == &"fish":
+			upper = Motion.FISH_REST.x
+			lower = Motion.FISH_REST.y
+		elif held_prop.kind in [&"nunchaku", &"shuriken"]:
 			upper = 25
 			lower = 94
 		else:
@@ -2557,6 +2622,9 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 			Motion.COMBO:
 				speed += facing * clampf(_motion.velocity.x * _motion.direction(), 0, 3.5)
 		rate = 30
+	if _motion.clip == Motion.WHIP and _motion.tick >= 40 and grounded and not _whip_turn:
+		speed = 0
+		rate = 32
 	if _motion.clip == Motion.STAFF and not _staff_turn and _weapon_clock >= 30:
 		speed += facing * 2.6
 	if _motion.clip == Motion.HIT:
@@ -2564,11 +2632,16 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		# the victim forward to an earlier world-space position.
 		speed = 0
 		rate = 8.4
+		if _motion.tick < 24 and _stagger_speed != 0:
+			speed = _stagger_speed * (1 - smoothstep(10, 22, _motion.tick))
 		if _motion.tick >= 73:
 			rate = 70
 		elif _motion.tick >= 24:
 			speed = minf(0, _motion.velocity.x) * facing
 			rate = 35 if _motion.velocity.x < 0 else 14
+			if _stagger_speed != 0:
+				rate = 70
+				speed = lerpf(_stagger_speed, speed, smoothstep(34, 43, _motion.tick))
 	elif _motion.clip == Motion.GRAB:
 		speed = _axis * CARRY_SPEED
 		if _motion.tick < 40 and not _jumping:
@@ -2764,7 +2837,8 @@ func _balance(dt: float) -> void:
 	var lead := 3 if _right_arm_leads() else 7
 	var turning_staff := _motion.clip == Motion.STAFF and _staff_turn
 	var pressing := carrying != null or (action == &"throw" and not _prop_throw)
-	var loaded := (_motion.clip == Motion.CARRY or _motion.clip == Motion.PROP_THROW or turning_staff or _motion.clip == Motion.WHIP) and is_instance_valid(held_prop)
+	var loaded := is_instance_valid(held_prop) and (held_prop.kind in [&"nunchaku", &"fish"] or
+		_motion.clip == Motion.CARRY or _motion.clip == Motion.PROP_THROW or turning_staff)
 	var mean := Vector3.ZERO
 	for i in _parts.size():
 		var body := _parts[i]

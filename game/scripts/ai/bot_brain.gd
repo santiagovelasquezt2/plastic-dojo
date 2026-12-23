@@ -36,7 +36,7 @@ var pose := false
 var release := false
 
 var _rng := RandomNumberGenerator.new()
-var _phase := 0.0
+var _phase := 0
 var _queue: Array[Dictionary] = []
 var _seen: Dictionary
 var _self: Dictionary
@@ -49,11 +49,16 @@ var _buffered := false
 var _start_hp := 0
 var _attack_at := 0
 var _power_at := 0
-var _guard_until := 0
+var _guard_until := -10
 var _cover := false
 var _threat: StringName
 var _jump_at := 0
 var _strafe_until := 0
+var _pause_until := 0
+var _hop_at := 0
+var _reach_error := 0.0
+var _saw_down := false
+var _contest_at := 0
 var _prop_check := 0
 var _seek_prop := false
 var _held_since := 0
@@ -70,14 +75,15 @@ func _init(seed_value: int, level: int, index: int, team_id := -1, job: StringNa
 
 
 func due(dt: float) -> bool:
-	return _phase + dt * RATE >= 1.0 - 1e-7
+	return _phase + RATE >= roundi(1.0 / dt)
 
 
 func think(dt: float, me: Object, world: Dictionary) -> bool:
-	_phase += dt * RATE
-	if _phase < 1.0 - 1e-7:
+	var ticks_per_second := roundi(1.0 / dt)
+	_phase += RATE
+	if _phase < ticks_per_second:
 		return false # sticks and held buttons persist on the fighter
-	_phase -= 1.0
+	_phase -= ticks_per_second
 	decisions += 1
 	_self = world.fighters[seat]
 	var latency := roundi(profile.reaction * RATE * _rng.randf_range(.88, 1.12))
@@ -120,7 +126,12 @@ func _select_target() -> void:
 	for other in _seen.fighters:
 		if other.seat == seat or _ally(other) or other.health <= 0:
 			continue
-		var score: float = _self.pos.distance_to(other.pos) + .018 * other.health
+		# M 4260–4520. Prefer dropping to a rival below over running
+		# across the whole arena to join an exchange on the far deck.
+		var gap: Vector2 = other.pos - _self.pos
+		if gap.y < 0:
+			gap.y *= .70
+		var score: float = gap.length() + .018 * other.health
 		if other.seat == target:
 			score -= .65
 		if other.knocked_down or other.held:
@@ -136,6 +147,7 @@ func _select_target() -> void:
 			best = other.seat
 			cost = score
 	if best != target:
+		_saw_down = false
 		chain = ""
 		_threat = &""
 	target = best
@@ -173,6 +185,8 @@ func _decide() -> void:
 		return
 	if _self.knocked_down or _self.stunned:
 		state = &"Get up"
+		_pause_until = 0
+		_strafe_until = 0
 		chain = ""
 		_cover = false
 		return
@@ -191,7 +205,7 @@ func _decide() -> void:
 	aim = Vector2(_side, 0)
 	if _self.guarding:
 		state = &"Guard"
-		release = decisions >= _guard_until
+		release = decisions >= _guard_until or not _supported(_self.pos.x + _self.vel.x * .2)
 		return
 	if _self.action != &"":
 		if _self.action in [&"punch", &"kick"] and chain != "":
@@ -219,6 +233,13 @@ func _decide() -> void:
 		return
 	if _equipment():
 		return
+	# One reaction to a fall, never a fresh roll every tick of a knockdown.
+	var just_fell: bool = _enemy.knocked_down and not _saw_down
+	_saw_down = _enemy.knocked_down
+	if just_fell and not _self.airborne and _delta.length() < 3.6 and _rng.randf() < .23:
+		state = &"Taunt"
+		button = &"taunt"
+		return
 	_fight()
 
 
@@ -235,7 +256,8 @@ func _supported(x: float) -> bool:
 
 func _recover() -> bool:
 	var x: float = _self.pos.x
-	if x < _seen.bounds.x + .32 or x > _seen.bounds.y - .32 or not _supported(x):
+	var edge: float = clampf(x + _self.vel.x * .18, x - .95, x + .95)
+	if minf(edge, x) < _seen.bounds.x + .32 or maxf(edge, x) > _seen.bounds.y - .32 or not _supported(x):
 		state = &"Recover"
 		aim = _inward()
 		move = signf(aim.x)
@@ -254,6 +276,8 @@ func _recover() -> bool:
 		if absf(offset.x) < 1.4 and absf(offset.y) < 1.05 and not _self.airborne:
 			state = &"Evade hazard"
 			move = -signf(offset.x)
+			if not _supported(x + move * 1.2):
+				move = signf(_inward().x)
 			_jump()
 			return true
 	return false
@@ -290,6 +314,11 @@ func _defend() -> bool:
 	var threat: StringName = &""
 	if _enemy.action in THREATS and (_delta.length() < 2.25 or _enemy.action in [&"throw", &"lightning_ball", &"firefly"]):
 		threat = _enemy.action
+	elif _seen.mode == "Deathmatch" and not _self.airborne and not _enemy.knocked_down \
+			and _delta.length() < 2.8 and _enemy.vel.x * _side < -2.0:
+		# A visible rush sometimes draws an early shield. Waiting for a
+		# delayed strike alone misses nearly every live startup.
+		threat = &"rush"
 	if _seen.mode == "Dodgeball" and _seen.goal.armed:
 		var offset: Vector2 = _seen.goal.pos - _self.pos
 		if offset.dot(_seen.goal.vel) < 0 and offset.length() < 8:
@@ -301,10 +330,15 @@ func _defend() -> bool:
 		return false
 	var cover := _cover
 	_cover = false
-	if cover or _rng.randf() < profile.guard:
+	# Leave an opening even if another delayed attack arrives just as
+	# the shield drops. Otherwise short holds can chain indefinitely.
+	if decisions < _guard_until + 9:
+		return false
+	var chance: float = profile.guard * (.6 if threat == &"rush" else 1.0)
+	if cover or _rng.randf() < chance:
 		state = &"Guard"
 		button = &"guard"
-		_guard_until = decisions + _rng.randi_range(7, 13)
+		_guard_until = decisions + _rng.randi_range(5, 12)
 		return true
 	if threat in [&"throw", &"ball"] and _rng.randf() < profile.recovery:
 		state = &"Dodge"
@@ -319,6 +353,11 @@ func _objective() -> bool:
 		return false
 	var offset: Vector2 = goal.pos - _self.pos
 	if _seen.mode == "King of the Hill":
+		# Sometimes stop to trade a blow on the way up.
+		if _delta.length() < 1.15 and not _self.airborne and decisions >= maxi(_contest_at, _attack_at):
+			_contest_at = decisions + 45
+			if _rng.randf() < .30:
+				return false
 		offset.y += .79
 		if absf(offset.x) > goal.width * .42 or absf(offset.y) > .35 or _self.airborne:
 			state = &"Contest"
@@ -392,7 +431,7 @@ func _equipment() -> bool:
 		if melee and _delta.length() < 2.0:
 			state = &"Sweep"
 			_travel(_delta, 1.1 if _self.weapon == &"staff" else .65)
-			sweep = Vector2(_side, sin(decisions * .45)).normalized()
+			sweep = Vector2(_side, sin((decisions + seat * 5) * .45)).normalized()
 		elif (melee or _delta.length() > 6.5) and _self.weapon != &"shuriken":
 			state = &"Close armed"
 			_travel(_delta, .6)
@@ -412,7 +451,8 @@ func _equipment() -> bool:
 	var nearest := Vector2.INF
 	for prop in _seen.props:
 		var offset: Vector2 = prop.pos - _self.pos
-		if prop.vel.length() < 4 and absf(offset.y) < 1.1 and offset.length_squared() < nearest.length_squared():
+		if prop.vel.length() < 4 and absf(offset.y) < 1.1 and _supported(prop.pos.x) \
+				and offset.length_squared() < nearest.length_squared():
 			nearest = offset
 	if nearest.length_squared() > 12:
 		return false
@@ -434,18 +474,21 @@ func _scatter(direction: Vector2) -> Vector2:
 func _fight() -> void:
 	var dx := absf(_delta.x)
 	var distance := _delta.length()
+	if decisions >= _strafe_until and decisions < _pause_until and not _self.airborne:
+		state = &"Stance"
+		return
 	if decisions < _strafe_until:
 		state = &"Retreat"
 		if _supported(_self.pos.x - _side * .8):
 			move = -_side
 		return
 	if _self.chi > 0 and decisions >= _power_at:
-		_power_at = decisions + 32
+		_power_at = decisions + _rng.randi_range(76, 132)
 		if _self.health <= 35 and distance > 4 and not _self.airborne:
 			state = &"Meditate"
 			button = &"meditate"
 			return
-		if _self.chi >= 2 and _rng.randf() < profile.aggression:
+		if _self.chi >= 2 and _rng.randf() < .30:
 			if distance > 4.2:
 				state = &"Lightning"
 				aim = _scatter(_delta)
@@ -460,36 +503,59 @@ func _fight() -> void:
 				state = &"Slam"
 				button = &"slam"
 				return
-	var upper: float = profile.band.y
+	# Reconsider a jump only occasionally. Keep the stick engaged during
+	# ascent so a flat deck can also produce a descending attack.
+	if not _self.airborne and dx > 1.65 and dx < 4.8 and absf(_delta.y) < .9 and decisions >= _hop_at:
+		_hop_at = decisions + _rng.randi_range(47, 94)
+		if _supported(_self.pos.x + _side * 2.7) and _rng.randf() < .18:
+			state = &"Leap"
+			move = _side
+			_jump()
+			return
+	var upper: float = profile.band.y + _reach_error
 	# Intercept an approaching rival during startup instead of chasing
 	# their old position all the way through a cross-over.
 	var closing: float = clampf(-_enemy.vel.x * _side, 0, 5)
-	upper += closing * .11 * profile.accuracy
-	if dx > upper or absf(_delta.y) > 1.05:
+	upper += closing * .08 * profile.accuracy
+	var descending: bool = _self.airborne and _self.vel.y < 0 and _delta.y < 0
+	if dx > upper or absf(_delta.y) > (1.85 if descending else 1.05):
 		state = &"Approach"
-		_travel(_delta, profile.band.x)
+		var offset := _delta
+		if _enemy.airborne and not _self.airborne and _delta.y > 0 and decisions < _hop_at:
+			offset.y = 0
+		_travel(offset, profile.band.x)
 		return
 	if decisions < _attack_at:
 		state = &"Space"
 		if dx < profile.band.x and _supported(_self.pos.x - _side * .8):
 			move = -_side * .42
 		return
-	_attack_at = decisions + 11 + roundi(14 * (1.0 - profile.aggression))
-	if _rng.randf() < profile.mistake or (_self.health < 32 and _rng.randf() < .32):
-		_strafe_until = decisions + _rng.randi_range(4, 9)
+	# Hold one spacing judgement through this exchange. Re-rolling every
+	# frame would turn even a bad estimate into near-perfect tracking.
+	_reach_error = _rng.randf_range(-.23, .60) * (1.0 - profile.accuracy)
+	_attack_at = decisions + _rng.randi_range(profile.pace.x, profile.pace.y)
+	if not _self.airborne and (_rng.randf() < profile.hesitate or (_self.health < 32 and _rng.randf() < .28)):
+		# Don't spend a whole attack cooldown standing still. Step back,
+		# sometimes simply hesitate, then give the other player an opening.
+		if _rng.randf() < .58:
+			_strafe_until = decisions + _rng.randi_range(4, 9)
+		_pause_until = maxi(_strafe_until, decisions) + _rng.randi_range(5, 14)
+		_attack_at = _pause_until
 		state = &"Feint"
 		return
 	if _self.airborne or (_enemy.airborne and _delta.y > .3):
 		state = &"Aerial" if _self.airborne else &"Anti-air"
 		aim = _scatter(_delta)
-		button = &"kick" if _self.airborne else &"heavy_punch"
+		button = &"heavy_punch"
+		if _self.airborne:
+			button = &"kick" if _rng.randf() < .66 else &"punch"
 		return
 	if dx < .98 and _rng.randf() < profile.grab * (3 if _enemy.guarding else .55):
 		state = &"Grab"
 		button = &"grab"
 		return
 	aim = _scatter(Vector2(_side, clampf(_delta.y, -.26, .35)))
-	if _rng.randf() < .23 * profile.accuracy:
+	if _rng.randf() < .22:
 		state = &"Heavy"
 		button = &"heavy_kick" if _rng.randf() < .5 else &"heavy_punch"
 		return
