@@ -175,12 +175,12 @@ def sweep(parent,name,mat,keys,axis=(1,0,0),steps=4,n=12,flute=0):
 ink = material('Socket umber', '#69402b', .43)
 skin = material('Honey vinyl', '#c79661', .333)
 bronze = material('Foot patina', '#a05b22', .415)
-whisker = material('Whisker', '#dbc4b9', .428)
+whisker = material('Whisker', '#d6b9ab', .47)
 amber = material('Golden temple', '#bb884f', .46)
 ivory = material('Ivory hair', '#f7dfbf', .375)
-tooth = material('Enamel', '#c6a89f', .45)
+tooth = material('Enamel', '#cfb2a7', .46)
 gum = material('Gums', '#5c3028', .46)
-cream = material('Cream jacket', '#d7c1ae', .369)
+cream = material('Cream jacket', '#ddcaba', .403)
 pants = material('Ivory trousers', '#e1c8b1', .448)
 seam = material('Recesses', '#88664f', .44)
 band = material('Waist binding', '#90774a', .36)
@@ -209,7 +209,7 @@ profile = spline([(0,4,5,-4),(4,46,51,-54),(17,82,93,-102),
     (42,122,135,-145),(81,156,172,-177),(136,181,197,-193),
     (193,185,207,-194),(232,184,206,-187),(275,175,184,-173),
     (312,167,187,-153),(355,161,191,-115),(387,148,185,-74),
-    (424,132,184,-19),(455,106,173,27),(482,61,153,68),
+    (424,131,184,-19),(455,105,173,27),(482,61,153,68),
     (497,31,133,92),(500,3,114,107)],16)
 lat, wide, front, back = np.array(profile).T
 
@@ -230,10 +230,10 @@ def expression(y, angle, paint=False):
     upper = 134 + .0012*q*q - 13*np.exp(-((q-81)/43)**2)
     lower = 165 + .0015*q*q - 18*np.exp(-((q-74)/41)**2)
     knot = 203 + 7*np.sin(q/15) - .18*q + .25*wrinkle
-    brow = 244 + .0069*(q-75)**2 + 3*np.sin(x/33)
+    brow = 244 + .0069*(q-75)**2 + 3*np.sin(x/33)+.58*wrinkle
     lid = 289 + .006*(q-75)**2 + 2*np.sin(x/41)
     laugh = 319 + .008*(q-64)**2 + .00034*np.maximum(0,q-80)**3
-    opening = (q/66)**3.4 + np.abs((y-408+.0023*q*q+.054*x)/27)**2.45
+    opening = (q/66)**3.46 + np.abs((y-408+.0024*q*q+.052*x)/27.7)**2.53
     hollow = np.clip((1.22-opening)*2.5,0,1)
     hollow = hollow*hollow*(3-2*hollow)
     if paint:
@@ -243,12 +243,12 @@ def expression(y, angle, paint=False):
             rgb[:] += (col-rgb)*(a*mask)[:,:,None]
 
         glaze([194,146,94], .71*g(22,98,143,160))
-        glaze([77,30,14], .77*g(122,225,78,340)*np.clip(-x/93,0,1))
+        glaze([77,30,14], .8*g(122,225,78,340)*np.clip(-x/93,0,1))
         glaze([244,190,123], .47*g(50,214,75,36))
         glaze([128,70,35], .39*g(93,304,106,93))
         # The fill reaches the left brow while the right turns away
         # underneath the mass of the temple hair.
-        glaze([242,178,126], .28*g(95,198,65,81)*np.clip(-x/72,0,1))
+        glaze([237,171,112], .24*g(95,198,65,81)*np.clip(-x/72,0,1))
         glaze([126,73,38], .39*g(88,157,80,122)*np.clip(x/64,0,1))
         glaze([227,179,130], .44*g(18,298,22,31))
         glaze([149,82,48], .26*g(95,365,90,115))
@@ -258,10 +258,10 @@ def expression(y, angle, paint=False):
             glaze([235,192,140], .15*g(46,v-6+wrinkle,65,9))
         glaze([111,64,28], .19*g(13,216+.31*q,6,23))
         glaze([255,216,163], .51*g(6,221+.38*q,11,7))
-        glaze([251,213,171], .76*g(79,brow-6,66,10))
-        glaze([78,34,19], .19*g(0,255-.35*q,26,12))
+        glaze([251,213,171], .61*g(79,brow-6,66,11))
+        glaze([78,34,19], .61*g(0,260-.33*q,32,12))
         glaze([70,32,18], .17*g(0,246,4,18))
-        glaze([68,29,15], .37*g(80,brow+29,62,31))
+        glaze([68,29,15], .56*g(80,brow+25,64,26))
         glaze([52,21,10], .13*g(80,brow+19+.002*(q-76)**2+wrinkle,55,6))
         glaze([231,166,108], .56*g(78,lid+1,42,21))
         # Broken highlights pick out a pair of lids inside a recessed orbit.
@@ -269,8 +269,8 @@ def expression(y, angle, paint=False):
         # Puffy, bright wrinkled lids squeezed round a thin dark crease.
         glaze([248,200,143], .89*g(70,crease-8,26,8))
         glaze([120,66,40], .38*g(79,crease-2.6,38,2.2))
-        glaze([66,30,16], np.minimum(1,1.02*g(79,crease,26,3.6)))
-        glaze([247,215,173], .77*g(74,crease+7,25,7))
+        glaze([66,30,16], np.minimum(1,1.08*g(79,crease,27,4.32)))
+        glaze([247,215,173], .81*g(74,crease+8,28,7))
         for k in (-1,1):
             glaze([150,92,60], .22*g(80,crease-5+3*k+wrinkle,34,1.2))
         glaze([240,190,138], .43*g(83,lid+11,28,6))
@@ -279,13 +279,13 @@ def expression(y, angle, paint=False):
         glaze([255,229,194], .81*g(62,274,9,7))
         glaze([75,33,17], .22*g(85,lid+20+wrinkle,41,5))
         glaze([87,40,21], .12*g(106,lid+27-.14*(q-95),28,4))
-        glaze([235,177,119], .24*g(68,laugh,54,9))
+        glaze([235,177,119], .38*g(68,laugh,54,9))
         glaze([91,44,23], .15*g(72,laugh+19,49,13))
         glaze([60,27,14], .08*g(84,laugh+17+wrinkle,48,7))
         glaze([78,38,13], .76*g(24,361,21,7))
         glaze([157,97,69], .51*g(59,399,64,53))
         glaze([173,102,66], .73*g(16,447-.003*q*q,66,10))
-        glaze([132,73,63], np.clip((1.31-opening)*3.5,0,1))
+        glaze([133,79,62], np.clip((1.31-opening)*3.5,0,1))
         for i in range(3):
             glaze([75,32,17], .3*g(137,289+12*i+(.32*i-.32)*(q-128),22,3.6))
         glaze([87,38,20], .15*g(14,208+.56*q,8,21))
@@ -295,12 +295,12 @@ def expression(y, angle, paint=False):
         glaze([104,54,33], .4*g(111,384,14,50))
         glaze([209,157,120], .54*g(111,329,44,35)*np.clip(-x/78,0,1))
         glaze([230,171,124], .47*g(48,357,48,12))
-        glaze([248,203,173], .42*g(34,446,57,12))
+        glaze([231,171,124], .27*g(34,450,57,7))
         rng = np.random.default_rng(1885)
-        for resolution, contrast in ((24, 2.4), (63, 4), (156, 6), (319, 7)):
+        for resolution, contrast in ((24, 2.2), (63, 4.4), (156, 6), (319, 7)):
             noise = rng.normal(0,contrast,(resolution,resolution)).astype('float32')
             grain = Image.fromarray(noise).resize((512,512), Image.Resampling.BICUBIC)
-            rgb += np.asarray(grain)[:,:,None] * (.37+.64*g(71,306,146,126))[:,:,None]
+            rgb += np.asarray(grain)[:,:,None] * (.37+.82*g(71,306,146,135))[:,:,None]
         Image.fromarray(rgb.clip(0,255).astype('uint8')).save(TEX/'tang_face.png')
         return
 
@@ -309,26 +309,26 @@ def expression(y, angle, paint=False):
     # inside it. The lateral smile folds run all the way up to the socket.
     relief = sum(.97*g(66,v-6+wrinkle,64,12)-.54*g(62,v+5+wrinkle,63,8)
                  for v in (upper,lower))
-    relief += (1.57*g(17,knot-5,35,8) - 1.53*g(17,knot+2,38,8)
-        + 6.43*g(23,231,19,23) - 2.6*g(9,221+.21*q,6,21)
-        + 17.62*g(74,brow,73,19) + 10*g(35,brow-5,36,24)
-        - 12*g(77,269,58,28) - 3*g(0,244,9,24)
-        + 20*g(75,lid-8,39,20) + 7*g(73,lid-3,31,11)
+    relief += (2.8*g(17,knot-5,35,8) - 1.53*g(17,knot+2,38,8)
+        + 8.1*g(23,231,19,23) - 2.6*g(9,221+.21*q,6,21)
+        + 19.69*g(74,brow+1,73,20) + 13.81*g(35,brow-5,41,24)
+        - 12.91*g(77,269,58,28) - 1.29*g(0,244,9,24)
+        + 17*g(75,lid-8,39,20) + 7*g(73,lid-3,31,11)
         - 4*g(76,lid,32,3) + 12*g(76,lid+11,37,16)
         - 3*g(87,lid+19,48,5) + 13*g(123,324,43,37)
-        + 8*g(76,laugh,53,17) - 5*g(74,laugh+15,43,9)
-        + 13*g(109,380,19,42) - 7*g(91,372,13,24)
+        + 5*g(76,laugh,53,17) - 3*g(74,laugh+15,43,9)
+        + 9*g(109,380,22,42) - 4*g(91,372,13,24)
         + 33*g(0,296,31,56) + 16.8*g(0,336,24,32)
         + 17*g(0,345,43,21) + 14*g(33,344,18,12)
         - 8*g(31,358,11,6) + 9*g(0,375,72,24)
-        + 10*g(19,444-.003*q*q,73,13) + 17*g(0,471,53,27))
+        + 5.52*g(19,445-.003*q*q,68,9) + 14*g(0,471,53,25))
     for i in range(3):
         relief -= 2.4*g(136,296+i*10+(.12*i-.32)*(q-136),20,3.5)
-    relief += (.15*np.sin(.29*x+.07*y)*np.cos(.36*y-.18*x)
+    relief += (.09*np.sin(.29*x+.07*y)*np.cos(.36*y-.18*x)
                + .1*np.sin(.63*x-.23*y)*np.cos(.53*y+.18*x)
-               + .31*np.sin(.12*x+.14*y)*np.cos(.21*y-.08*x))
+               + .26*np.sin(.12*x+.14*y)*np.cos(.21*y-.08*x))
     z += relief*mask
-    z += (144-z)*hollow*mask
+    z += (151-z)*hollow*mask
     # The dome leans away from the forward chin in the selector pose.
     x -= 18*np.exp(-((y-47)/125)**2)
     return np.stack((x,np.broadcast_to(y,x.shape),z),axis=-1)
@@ -349,49 +349,49 @@ def sculpt():
     # Keep the occlusal edges tucked behind the arch of the moustache.
     lock('Gums',gum,[(-68,385,138,4),(-41,386,160,8),
          (0,390,169,8),(36,386,161,8),(67,382,138,3)],axis=(0,1,0))
-    # The U 18.9 turn shows four worn teeth to the left of a wide gap.
-    for left,right,drop,tilt in [(-60,-44,21,-.15),(-44,-25,25,.14),
-                                 (-25,-5,23,-.18),(-4,14,29,.18),(28,58,27,-.15)]:
+    for left,right in [(-58,13),(27,59)]:
         rows = []
         for t,d in [(0,-6),(.22,-1),(.48,0),(.87,0),(1,-3),(1,-9)]:
             row = []
             for x in np.linspace(left,right,1+(right-left)//2):
-                cut = ((2*x-left-right)/(right-left))**4
-                y = 389-.002*x*x-.085*x+t*(drop+tilt*(x-left)-3*cut)
-                row.append(local(x,y,172-.004*x*x+d-4.3*cut))
+                cut = sum(exp(-((x-c)/2.61)**2) for c in [-40,-21,-2,49])
+                y = 388-.002*x*x-.064*x+t*(24+2.12*sin(.31*x)+1.76*cos(.17*x)-4.88*cut)
+                row.append(local(x,y,172-.004*x*x+d-4.44*cut))
             rows.append(row)
         grid(head,'Grin',tooth,rows,closed=False)
-    lock('LowerGlint',tooth,[(-48,416,157,1),(-27,425,169,4),
-         (4,428,175,4),(26,426,165,4),(35,418,156,1)],axis=(0,1,0))
+    lock('LowerGlint',tooth,[(-47,415,157,1),(-27,425,169,3.6),
+         (4,428,175,3.6),(27,425,165,3.5),(35,418,156,1)],axis=(0,1,0))
 
     for s in [-1,1]:
         def mirror(name,mat,path,**options):
             lock(name,mat,[(s*x,*rest) for x,*rest in path],**options)
 
         mirror('Ear',amber,[(161,216,-3,10,18),(191,244,0,24,41),
-               (191,290,4,24,33),(179,333,10,19,18),(176,368,14,16,14),
-               (176,394,17,7,6)],n=24)
+               (191,290,4,24,33),(177,332,10,19,18),(174,370,14,15,14),
+               (174,398,17,9,8)],n=24)
         mirror('EarRim',amber,[(171,250,29,3),(192,237,24,12),
                (205,247,15,12),(202,279,12,10),(185,326,20,6),
                (172,347,19,1)],n=16)
         mirror('Sideburn',ivory,[(175,173,53,22,26),(185,208,72,27,31),
-               (176,249,78,24,29),(171,279,66,16,19),(171,303,56,5,6)],
+               (176,249,79,24,29),(171,279,73,18,19),(171,307,59,7,6)],
                n=24,flute=.058)
         # Each handlebar is a solid taper. Its section turns with the
         # centreline from a wide arch to an almost vertical hanging end.
-        mirror('Moustache',whisker,[(0,381,213,5.81,6),(23,376,216,7.74,9),
-               (58,368,206,9.37,10),(83,376,190,8.15,10),(94,401,179,7.47,7.2),
-               (90,445,181,6.76,6),(84-2*s,492,185,5.96,5.6),
-               (86+s,543,188,5.16,4.9),(93+5*s,590,194,4.05,4.3),
-               (98,623+9*s,198,.78,.75)],axis=(0,1,0),n=9,flute=.062)
-        mirror('WhiskerTip',whisker,[(92,403,183,2),(94,446,185,2.7),
-               (87,503,188,1.67),(89,546,190,1.23),(93,581,191,.22)])
+        mirror('Moustache',whisker,[(0,380,211,5.41,5),(23,377,215,6.1,7),
+               (57,370,204,7.51,9),(82,375,188,6.8,8),(95,398,179,6.07,6),
+               (94,447,181,5.2,5),(90-2*s,499,186,4.4,4.2),
+               (92+s,554,190,3.6,3.7),(96+5*s,604,195,3,3),
+               (100,638+9*s,198,.72,.7)],axis=(0,1,0),n=9,flute=.062)
+        mirror('WhiskerTip',whisker,[(94,396,182,1.2),(89,445,185,1.86),
+               (85,499,188,1.61),(86,549,190,1.1),(92,590,196,.16)])
+        mirror('WhiskerStrand',whisker,[(98,411,181,1.2),(98,448,183,1.58),
+               (95,509,189,1.36),(97,547,192,.83),(107,597,193,.21)])
 
 
 sculpt()
 # A slight turn toward the key carries the teeth and whiskers with the grin.
 for piece in head.children:
-    piece.data.transform(Matrix.Rotation(math.radians(3.22), 4, "Z"))
+    piece.data.transform(Matrix.Rotation(math.radians(2.93), 4, "Z"))
 
 
 def hair():
@@ -402,20 +402,23 @@ def hair():
 
     a = np.linspace(-pi,pi,256)[None,:]
     t = np.linspace(0,1,256)[:,None]
-    dye = 1 - .182*((1-ribs(a,t))*.5)**2 - .1*t**4 - .11*(1-t)**4
-    Image.fromarray((dye[:,:,None]*[209,199,210]).astype('uint8')).save(TEX/'tang_beard.png')
-    beard = material('Ivory ridges','tang_beard.png',.355)
-    keys = [(464,8,6,182),(477,27,15,184),(499,49,24,186),
-            (521,59,33,188),(555,69,41,189),(606,74,43,188),
-            (666,72,39,182),(707,61,33,176),(731,40,24,174),(740,11,9,174)]
+    # Narrow hair streaks follow the turns of the broader moulded locks.
+    phase = a+.057*np.sin(4*a+5*t)+.023*np.sin(10*t)
+    strands = .029*np.sin(61*phase) + .022*np.cos(103*phase+4*t)
+    dye = .994 + strands - .109*((1-ribs(a,t))*.5)**2 - .102*t**4 - .16*(1-t)**4
+    Image.fromarray((dye[:,:,None]*[209,199,204]).astype('uint8')).save(TEX/'tang_beard.png')
+    beard = material('Ivory ridges','tang_beard.png',.47)
+    keys = [(457,13,9,182),(473,29,16,184),(497,46,24,186),
+            (508,57,33,188),(555,72,39,189),(606,68,42,188),
+            (666,68,37,182),(709,62,31,176),(735,51,22,174),(744,23,11,174)]
     rows,vs = [],[]
     for y,rx,rz,z in spline(keys,2):
         t = (y-464)/281
         row = []
         for a in np.linspace(-pi,pi,48,endpoint=False):
             groove = ribs(a,t)
-            r = 1+.024*groove-.01*groove**2
-            row.append(local(.89*rx*r*sin(a)+7*sin(5*t)+.8, y+4-13*t+3.55*t*t*cos(9*a+1.2), z+rz*r*cos(a)))
+            r = 1+.012*groove-.006*groove**2
+            row.append(local(.914*rx*r*sin(a)+8.7*sin(5*t)-3.79, y+7-15*t+3.56*t*t*cos(9*a+1.2), z+rz*r*cos(a)))
         rows.append(row)
         vs.append(t)
     grid(head,'Beard',beard,rows,uv_y=vs)
@@ -446,14 +449,14 @@ def hair():
                 (213,153,71,50,57),(221,188,71,54,61),
                 (219,216,66,53,55),(213,235,57,38,42),
                 (204,240,45,15,20)]],3,36,scallop)
-        for j in range(6):
-            x = 178+9*j
-            end = 249+13*sin(7*j)-j*5
+        for j in range(7):
+            x = 178+8.61*j
+            end = 250+17*sin(7*j)-j*4
             lock('TempleLock',ivory,[(s*(x-19),132+4*j,81,3),
                  (s*x,178,100-3*j,13),(s*(x+5),205,102-4*j,9),
-                 (s*(x+10+9*cos(j)),end+9*sin(3*j),87-4*j,.53)],flute=.063)
+                 (s*(x+11+10*cos(j)),end+11*sin(3*j),87-4*j,.45)],flute=.063)
         lock('TempleFlick',ivory,[(s*183,141,51,4),(s*209,164,74,10),
-             (s*221,186,76,8),(s*234,241,76,.35)])
+             (s*221,186,76,8),(s*245,244,76,.35)])
         lock('RearTip',ivory,[(s*95,107,-130,4),(s*131,92,-156,18),
              (s*161,96,-167,6),(s*183,101,-189,.25)],axis=(0,1,0))
 
@@ -478,11 +481,13 @@ def jacket():
         5,64,folds)
 
     def opening(x,y,z,a):
-        return x,y+1.3+12.6*max(0,cos(a))**1.4+1.2*sin(a*5)+2.35*sin(a),z+5.3*max(0,cos(a))**1.4
+        drape = max(0,cos(a))**1.4
+        crease = .89*cos(13*a+.36*y) + .71*sin(22*a-.5*y)
+        return x,y+1.79+12.6*drape+1.2*sin(a*5)+2.35*sin(a)+crease,z+5.3*drape+.77*crease
 
     # A rolled shawl collar that stands up round the neck.
     loft(torso,'Collar',cream,[(165,23.5,16),(160,24.5,17),(159,27,18.5),
-        (159.5,28.5,19.5),(162,32,21.3),(163,32.5,21),(166,31,20)],2,56,opening)
+        (159.5,28.5,19.5),(162,32,21.3),(163,32.5,21),(166,31,20)],3,84,opening)
     loft(torso,'Belt',band,[(221,26,18),(221.5,31,23),(222,32,23.4),
          (224.4,32,23.5),(225,31,23),(225.2,26,18)],2,48)
     loft(torso,'Skirt',cream,[(225,26,18),(228,27,18),(236,29,19),
@@ -644,23 +649,25 @@ def bake_recesses():
             light = max(.33, 1-strength*shade/len(rays))
             if ob.active_material == cream:
                 # The deep left fold stays in the shadow of the raised collar.
-                light = (.48 + .52*light) * (.926 + .064*math.tanh(v.co.x/(16*SCALE))) * rng.uniform(.93,1)
+                light = (.48 + .52*light) * (.918 + .042*math.tanh(v.co.x/(16*SCALE))) * rng.uniform(.85,1)
                 if ob.parent == torso:
                     y = 232-v.co.z/SCALE
-                    light *= 1-.37*exp(-((y-165)/8.4)**2-(v.co.x/(24*SCALE))**2)
+                    light *= 1-.46*exp(-((y-164)/8.4)**2-(v.co.x/(24*SCALE))**2)
                 elif ob.parent.name.startswith('UpperArm'):
-                    light += .45*(1-light)
+                    light += .37*(1-light)
             elif ob.active_material in (pants, skin, bronze, green):
                 light *= rng.uniform(.81, 1.0)
             if ob.name == 'PaintedFace':
                 # Bounce within the sockets keeps the closed eyelids visible.
                 y = (155-83-v.co.z/SCALE)/H
                 light += (1-light)*.92*exp(-((y-288)/18)**2)
-                light *= 1-.035*exp(-((y-263)/12)**2)
+                light *= 1-.079*exp(-((y-263)/12)**2)
+            if ob.active_material == tooth:
+                light *= rng.uniform(.82,1)
             if ob.active_material in (whisker,ivory):
                 # The high forehead screens the left tuft from the key.
                 left = .5-.5*math.tanh(v.co.x/(8*SCALE))
-                light *= (1-(.07 if ob.active_material == ivory else .064)*left)*rng.uniform(.91,1.)
+                light *= (1-(.052 if ob.active_material == ivory else .056)*left)*rng.uniform(.91,1.)
             if ob.active_material == amber and ob.parent == torso:
                 light *= .64
             if ob.name.startswith('Turnback'):
