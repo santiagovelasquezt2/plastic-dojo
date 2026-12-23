@@ -63,10 +63,10 @@ func tick(dt: float, resetting: bool) -> bool:
 			var hp := fighters[i].health
 			if hp < _previous_health[i]:
 				damage(1 - i, _previous_health[i] - hp)
-			if hp == 0:
+			if hp == 0 and _previous_health[i] > 0:
 				knockout(1 - i)
 				ko = true
-			elif fighters[i].pelvis.global_position.y < -2 * H:
+			elif hp > 0 and fighters[i].pelvis.global_position.y < -2 * H:
 				# Falling off the dock costs a life. Do not turn the remaining
 				# health into damage points or award an unassisted fall.
 				if fighters[i].knocked_down:

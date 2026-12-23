@@ -291,8 +291,9 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 	if target and is_instance_valid(_source) and target != _source and active:
 		if speed >= 3 and target.health > 0:
 			_struck.append(target)
-			var launch := Vector3(signf(velocity.x)*2.4, 2.8, 0) * H
-			if target._receive(_source, 10, launch):
+			var ceramic := kind in [&"clay_pot", &"gold_pot"]
+			var launch := Vector3(signf(velocity.x)*2.4, 2.35 if ceramic else 2.8, 0) * H
+			if target.receive_hit(_source, 10, launch, true, ceramic):
 				_cue(&"hit", body.global_position)
 	if break_impulse > 0 and impulse >= break_impulse:
 		shatter(impulse, velocity)

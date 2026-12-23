@@ -101,7 +101,7 @@ class LightningBall:
 
 	func _init(origin: Vector3, direction: Vector3, charges: int) -> void:
 		position = origin
-		velocity = direction * 9.0 * H
+		velocity = direction * 15.7
 		damage = 12 + 4 * charges
 
 
@@ -381,12 +381,15 @@ func _start(move: StringName, dt: float) -> void:
 	_previous_tip = _tip()
 
 
+# T 10400–10422. The light briefly stalls halfway through travel.
+func _dash_speed() -> float:
+	return 9.6 + 3.5 * cos(TAU * (frame - 4) / 22)
+
+
 func _advance(dt: float) -> void:
 	if action == &"firefly" and _steer != Vector3.ZERO and frame < 26:
 		var turn := _direction.signed_angle_to(_steer, Vector3.BACK)
 		_direction = _direction.rotated(Vector3.BACK, clampf(turn, -6 * dt, 6 * dt))
-		if _phase_started:
-			_launch(_direction * H * 7.0)
 	var window: Vector3i = WINDOWS[action]
 	var reach := window.x
 	var end := reach + window.y
@@ -476,8 +479,6 @@ func _strike_impulse() -> void:
 	match action:
 		&"slam":
 			combat_cue.emit(&"slam", _floor_point())
-		&"firefly":
-			_launch(_direction * H * 7.0)
 		&"punch", &"heavy_punch", &"kick", &"heavy_kick":
 			var limb := _limb()
 			var speed := 7.0 if action.begins_with("heavy") else 4.5
@@ -490,7 +491,7 @@ func _strike_impulse() -> void:
 			elif is_instance_valid(carrying):
 				var victim := carrying
 				_drop()
-				var velocity := Vector3(6 * facing, 4, 0) if _default_throw else _direction * 7.2
+				var velocity := Vector3(6.6 * facing, 5.6, 0) if _default_throw else _direction * 7.2
 				victim.receive_hit(self, 14, velocity * H)
 		&"lightning_ball":
 			var ball := LightningBall.new(_tip(), _direction, _charges)
@@ -552,7 +553,7 @@ func _contact() -> void:
 		var heavy := action.begins_with("heavy")
 		var kick := action.ends_with("kick")
 		var damage := (12 if heavy else 6) + (2 if kick else 0)
-		var launch := Vector3(3 * facing, 5.8, 0) if heavy else Vector3(2.2 * facing, 2.4, 0)
+		var launch := Vector3(3 * facing, 6.2, 0) if heavy else Vector3(2.2 * facing, 2.4, 0)
 		if action == &"firefly":
 			damage = 16
 			launch = _direction * 5.0 + Vector3.UP * 2.0
@@ -581,7 +582,10 @@ func _update_balls(dt: float) -> void:
 	for i in range(_projectiles.size() - 1, -1, -1):
 		var ball := _projectiles[i]
 		var start := ball.position
-		var finish := start + ball.velocity * dt
+		# T 8916–8932. Integrate the apparent downward acceleration at mid-step.
+		var dv := Vector3.DOWN * 17.8 * dt
+		var finish := start + (ball.velocity + dv * 0.5) * dt
+		ball.velocity += dv
 		var ray := PhysicsRayQueryParameters3D.create(start, finish, WORLD)
 		var wall := get_world_3d().direct_space_state.intersect_ray(ray)
 		var blocked := not wall.is_empty()
@@ -601,7 +605,7 @@ func _receive(source: ActiveRagdollFighter, damage: int, velocity: Vector3, bloc
 	return receive_hit(source, damage, velocity, blockable)
 
 
-func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3, blockable := true) -> bool:
+func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3, blockable := true, ceramic := false) -> bool:
 	var side := source.pelvis.global_position.x - pelvis.global_position.x
 	if blockable and action == &"guard" and frame >= 3 and frame < 5 and side * facing >= 0:
 		_push(velocity * 0.09)
@@ -611,11 +615,12 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3, b
 	var was_alive := health > 0
 	health -= damage
 	knocked_down = true
-	_down_time = 0.45
+	# T 3801–3852. Pot impacts tip into a longer supine recovery.
+	_down_time = 0.65 if ceramic else 0.45
 	_launch(velocity)
 	# Give the torso a lead over the feet. The joints transmit the resulting
 	# couple while all muscle drives are off, including through ground contact.
-	var spin := -signf(velocity.x) * 5.7
+	var spin := -signf(velocity.x) * (3.4 if ceramic else 5.7)
 	for part in _parts:
 		var r := part.global_position - pelvis.global_position
 		part.apply_central_impulse(Vector3.BACK.cross(r) * spin * part.mass)
@@ -780,7 +785,7 @@ func _pose(dt: float) -> Array[float]:
 			rear_upper = -63
 			rear_lower = -125
 		&"slam":
-			upper = 172 - clampf(frame - 50, 0, 10) * 15
+			upper = 172 - clampf(frame - 48, 0, 10) * 15
 			lower = upper + 6
 			rear_upper = upper
 			rear_lower = lower
@@ -836,13 +841,15 @@ func _balance(dt: float) -> void:
 		speed = 0
 	var accel := Vector3.RIGHT * (speed - velocity.x) * (14 if grounded else 4)
 	if dash:
-		accel = Vector3.ZERO
+		accel = (_direction * _dash_speed() - velocity) / dt
 	elif grounded or (action == &"meditate" and _next_pulse != INF):
 		var target := 0.795
 		if action == &"meditate" and _next_pulse != INF:
 			target = 0.98
 		var error := target + _ground_y - pelvis.global_position.y
-		accel.y = clampf(gravity + error * 520 - velocity.y * 33, 0, 115)
+		# Brake the upward kip as the feet come back underneath the torso.
+		var braking := -100.0 if _rise_time > 0 and not _jumping else 0.0
+		accel.y = clampf(gravity + error * 520 - velocity.y * 33, braking, 115)
 
 	# Forward kinematics supplies targets only. Mass-centering the positional
 	# drives keeps the flight path independent of the arms and legs. Only
