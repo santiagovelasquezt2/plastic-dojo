@@ -38,7 +38,7 @@ func handle_input(i: int, move: StringName, _aim: Vector2) -> bool:
 		drop(i)
 		return true
 	if carrier >= 0 or fighter.health <= 0 or fighter.knocked_down or fighter.held_by \
-			or fighter.carrying or fighter.grip or fighter.action != &"" or is_armed():
+			or fighter.held_prop or fighter.carrying or fighter.grip or fighter.action != &"" or is_armed():
 		return false
 	if fighter.pelvis.global_position.distance_to(prop.global_position) > 1.25:
 		return false
