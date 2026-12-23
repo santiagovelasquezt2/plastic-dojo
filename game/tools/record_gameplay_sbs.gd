@@ -220,9 +220,9 @@ func _stage_move() -> bool:
 			lens = Vector3(-.25, .95, 4.6)
 		"fish":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
-			a = Vector2(-5.98, .86)
-			b = Vector2(-6.65, .86)
-			lens = Vector3(-5.82, 1.18, 8.55)
+			a = Vector2(-5.82, .86)
+			b = Vector2(-6.28, .86)
+			lens = Vector3(-5.06, 1.18, 8.55)
 		"fish_combo":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
 			a = Vector2(-5.74, .86)

@@ -285,10 +285,11 @@ func track(kind: StringName, point: Vector3, source: Object) -> void:
 			var link := source as Node3D
 			if kind == &"whip_trail" and link:
 				link = link.get_node_or_null("FreeHandle")
+			elif kind == &"staff_trail" and link is WeaponProp:
+				link = link.get_node("Collision")
 			if link:
 				var inward := link.global_position - point
 				smear.angle = atan2(inward.y, inward.x)
-			smear.facing = 60.0 / Engine.physics_ticks_per_second
 	if kind == &"firefly":
 		var delta_pos := point - effect.origin
 		var motion := Vector2(delta_pos.x, delta_pos.y)
@@ -566,7 +567,7 @@ func _draw_burst(effect: Effect) -> void:
 			var d := (effect.end - effect.origin) / H
 			var whip := effect.kind == &"whip_trail"
 			var tint := Color("daedff") if whip else Color("ffb5a8")
-			var alpha := fade * fade * effect.facing
+			var alpha := fade * fade * 60.0 / Engine.physics_ticks_per_second
 			var axis := Vector2.from_angle(effect.angle)
 			for i in 3:
 				var centre := Vector2(d.x, d.y) * (i / 3.0) + axis * .14

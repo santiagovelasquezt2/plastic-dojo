@@ -13,9 +13,11 @@ func _run() -> void:
 	seed(402)
 	await physics_frame
 	await _windmill()
-	await _shelf()
+	await _shelf(-5.98, -6.65)
+	await _shelf(-5.82, -6.28)
 	await _lever()
 	await _direct_cast()
+	_weapon_effects()
 	print("[MO6_WEAPONS2] %s %d Hz assertions=%d failures=%d" % [
 		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
 	quit(0 if failures == 0 else 1)
@@ -65,12 +67,12 @@ func _windmill() -> void:
 	arena.free()
 
 
-func _shelf() -> void:
+func _shelf(right: float, left: float) -> void:
 	for mirror in [false, true]:
 		var arena = MATCH.instantiate()
 		arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
-		arena.stage.get_node("SpawnP1").position = Vector3(-5.98, .86, 0)
-		arena.stage.get_node("SpawnP2").position = Vector3(-6.65, .86, 0)
+		arena.stage.get_node("SpawnP1").position = Vector3(right, .86, 0)
+		arena.stage.get_node("SpawnP2").position = Vector3(left, .86, 0)
 		root.add_child(arena)
 		var f: ActiveRagdollFighter = arena.fighters[0 if mirror else 1]
 		var target: ActiveRagdollFighter = arena.fighters[1 if mirror else 0]
@@ -92,7 +94,7 @@ func _shelf() -> void:
 			var palm := _palm(f, "R" if mirror else "L")
 			_check(item.holder == f and item.grip and f.held_prop == item, "fish retained", i)
 			_check(item.global_position.distance_to(palm) < .10, "tail inside fist", i)
-			_check(f.grounded and absf(f.pelvis.global_position.x - origin.x) < .24, "on rock", i)
+			_check(f.grounded and absf(f.pelvis.global_position.x - origin.x) < .24, "on rock", [i, mirror, right, f.pelvis.global_position.x, f.grounded])
 			var nose := item.to_global(Vector3.RIGHT * .72)
 			high = maxf(high, nose.y - f.bodies.Head.global_position.y)
 			lean = maxf(lean, f.facing * f.bodies.Torso.rotation_degrees.z)
@@ -195,3 +197,53 @@ func _direct_cast() -> void:
 		var vx: float = (shot[0].global_position.x - shot[1]) * 15
 		_check(absf(vx - shot[2]) < 1.5, "uninterrupted launch speed", vx)
 	arena.free()
+
+
+func _weapon_effects() -> void:
+	var fx: CombatVFX = preload("res://scenes/vfx/combat_vfx.tscn").instantiate()
+	root.add_child(fx)
+	fx.set_physics_process(false)
+	var at := Vector3(-1.2, 1.4, 0)
+	for cue in [&"weapon_hit", &"staff_break"]:
+		if cue == &"weapon_hit":
+			fx.trigger(&"hit", at)
+		fx.trigger(cue, at)
+		_check(fx._bursts.size() == 1 and fx._bursts[0].kind == cue, "single burst", cue)
+		for i in (6 if cue == &"weapon_hit" else 34) * step:
+			fx.advance(1.0 / hz)
+			_check(fx.mesh.get_surface_count() == 1, "visible weapon burst", [cue, i])
+			var bounds := fx.mesh.get_aabb()
+			_check(bounds.is_finite() and bounds.size.x > .01, "finite burst", bounds)
+			if cue == &"weapon_hit":
+				var flash_plane := at + Vector3.BACK * (.14 * CombatVFX.H)
+				_check(bounds.size.x < 1.5 and bounds.get_center().distance_to(flash_plane) < .01,
+					"flash stays on contact", bounds)
+		fx.advance(1.0 / hz)
+		_check(fx.mesh.get_surface_count() == 0, "burst ended", cue)
+	for kind in ["staff", "nunchaku"]:
+		var item: WeaponProp = load("res://scenes/props/%s.tscn" % kind).instantiate()
+		root.add_child(item)
+		item.global_position = at
+		var staff: bool = kind == "staff"
+		var link: Node3D = item.get_node("Collision" if staff else "FreeHandle")
+		# The physical pivot and the visual centre need not coincide.
+		link.global_position = at + Vector3(.18, .35, 0)
+		var cue := &"staff_trail" if staff else &"whip_trail"
+		for i in 16 * step:
+			var axis := Vector3.RIGHT.rotated(Vector3.BACK, i * .18 / step)
+			for end in ([1, -1] if staff else [1]):
+				var tip: Vector3 = link.global_position + axis * end * (1.32 if staff else .29)
+				var prev := fx._bursts.size()
+				fx.track(cue, tip, item if end == 1 else link)
+				_check(fx._bursts.size() == prev + int(i > 0), "one echo per moving cap")
+				if i > 0:
+					var echo = fx._bursts.back()
+					var inward := Vector2.from_angle(echo.angle)
+					_check(inward.dot(Vector2(axis.x, axis.y)) * end < -.999, "echo follows shaft")
+					_check(echo.end.distance_to(tip) < .001, "no detached streak")
+			fx.advance(1.0 / hz)
+		for i in 4 * step:
+			fx.advance(1.0 / hz)
+		_check(fx._tracked.is_empty() and fx.mesh.get_surface_count() == 0, "no stale trail", cue)
+		item.free()
+	fx.free()
