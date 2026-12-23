@@ -722,6 +722,27 @@ func _flow_multiplayer_all_modes() -> void:
 		_check(menu.team == want_team, "rules team=%s" % want_team)
 		_confirm(0)
 
+		# New flow: Settings confirm opens Select Character.
+		await process_frame
+		await process_frame
+		var selector = host.selector
+		_check(selector != null, "Select Character opened")
+		if selector:
+			# P1 and P2 are already joined humans. Add P3 Expert, P4 Master Bao via AI sheet.
+			_tap(0, NORTH) # open AI sheet
+			for _j in 4:
+				_tap(0, RIGHT) # P3 -> Expert (3)
+			_tap(0, DOWN)
+			for _j in 5:
+				_tap(0, RIGHT) # P4 -> Master Bao (4)
+			_confirm(0) # apply AI
+			# Lock P1 and P2, then start.
+			_confirm(0)
+			_confirm(1)
+			_tap(0, START)
+			for _j in 10:
+				await process_frame
+
 		# Verify match launched with exact mode, stage, 4 fighters, PS5 + Xbox + Expert + Master Bao!
 		var arena := host.get_node_or_null("GladeMatch") as Arena
 		_check(arena != null and not menu.visible, "match launched from Multiplayer")

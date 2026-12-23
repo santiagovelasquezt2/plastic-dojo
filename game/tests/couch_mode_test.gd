@@ -16,6 +16,7 @@ const LEFT := JOY_BUTTON_DPAD_LEFT
 const OKAY := JOY_BUTTON_A
 const BACK := JOY_BUTTON_B
 const START := JOY_BUTTON_START
+const QUICK := JOY_BUTTON_RIGHT_SHOULDER # R1 on the Multiplayer page
 var cases := 0
 var failures := 0
 var pads: Prompts.Router
@@ -125,9 +126,10 @@ func _run() -> void:
 		_check(title.cursor == 0 and pads.seat_device(1) == -1, "only host navigates")
 		if not family:
 			await _shot("main_menu")
-		# Quick Match is no longer a Main Menu line (Main Menu has only the 5 console
-		# items). The Quick Match popup is still programmatically available.
-		title.quick.open()
+		# The Main Menu is the 5 console lines; Quick Match is R1 on Multiplayer.
+		_tap(OKAY)
+		_check(host.menu.visible and not title.visible, "multiplayer page")
+		_tap(QUICK)
 		_check(title.quick.visible and title.quick.count == 1 and title.quick.stage == -1, "open quick")
 		if not family:
 			await _shot("quick_match")
@@ -137,17 +139,19 @@ func _run() -> void:
 		_check(title.quick.count == 2 and title.quick.difficulty == 2, "edit quick")
 		await _shot("quick_match_ps5" if not family else "quick_match_xbox")
 		_tap(BACK)
-		_check(not title.quick.visible, "cancel quick")
+		_check(not title.quick.visible and host.menu.visible and not title.visible, "cancel quick to Multiplayer")
+		_tap(BACK)
+		_check(title.visible and not host.menu.visible and title.cursor == 0, "Back to Main Menu")
 		if review:
 			if not family:
 				# Players/lobby lives inside Multiplayer now.
 				_tap(OKAY) # MULTIPLAYER
-				_check(menu.visible and not title.visible, "multiplayer menu")
+				_check(host.menu.visible and not title.visible, "multiplayer menu")
 				_tap(JOY_BUTTON_Y) # Players preset
 				await _shot("lobby_botfill")
 				_tap(JOY_BUTTON_Y)
-				_tap(UP)
-				_tap(UP)
+				_tap(BACK) # Done returns to Multiplayer; Back to the Main Menu
+				_tap(UP) # wraps to OPTIONS
 				_tap(OKAY)
 				for i in 4:
 					_tap(DOWN)
@@ -191,9 +195,10 @@ func _walk(guest: int) -> void:
 	_tap(BACK, guest)
 	_check(panel.players and panel.owner_seat == 0, "spectator cannot dismiss lobby")
 	_tap(JOY_BUTTON_Y)
-	_check(title.visible and not panel.visible, "Done")
-	_tap(OKAY)
-	_check(menu.visible and menu.page == menu.Page.LEVEL, "level")
+	# In the console flow, Players lobby is inside Multiplayer; Done returns to the
+	# Multiplayer (Level) page, not the title.
+	_check(menu.visible and not panel.visible and menu.page == menu.Page.LEVEL, "Done")
+
 	_tap(DOWN)
 	_tap(OKAY)
 	_check(menu.page == menu.Page.MODE, "mode")
@@ -301,19 +306,22 @@ func _walk(guest: int) -> void:
 	_tap(RIGHT)
 	_check(pads.match_hints, "enable match hints from title settings")
 	_tap(BACK)
-	# Quick Match is no longer a Main Menu line; use the preserved
-	# programmatic API, then confirm play.
-	title.quick.open()
+	_tap(DOWN) # OPTIONS wraps to MULTIPLAYER
+	_check(title.cursor == Front.Title.Item.MULTIPLAYER, "wrap to MULTIPLAYER")
+	_tap(OKAY)
+	_tap(QUICK)
+	_check(title.quick.visible, "Quick Match from Multiplayer")
 	_tap(OKAY)
 	var arena := host.get_node_or_null("GladeMatch")
-	_check(arena != null, "two presses to play")
+	_check(arena != null, "Quick Match plays on confirm")
 	if arena:
 		pads.match_hints = false
 		pads.load_settings(path)
 		_check(pads.match_hints, "Quick Match keeps controller preferences")
 		_tap(START)
 		_check(paused, "manual pause")
-		_tap(DOWN)
+		# Pause menu is 4 console items (Resume, Controls, Record, End Session).
+		# Controls (index 1) opens the controller settings panel.
 		_tap(DOWN)
 		_tap(OKAY)
 		_check(arena.hud.controller.settings.visible, "settings from pause")
