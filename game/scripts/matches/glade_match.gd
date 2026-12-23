@@ -3,6 +3,8 @@ extends Node3D
 
 signal finished
 
+const Brain := preload("res://scripts/ai/bot_brain.gd")
+const World := preload("res://scripts/ai/bot_world.gd")
 const Mode := preload("res://scripts/modes/mode_base.gd")
 const CAMERA := preload("res://scripts/camera/arena_camera.gd")
 const MODES := {
@@ -21,7 +23,17 @@ const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
 
 @export var outfits: Array[PackedScene]
 @export_range(0.0, 1.0) var fighter_fill := 0.0
-@export var bot_enabled := false
+@export var bot_seats: Array[int] = []
+@export var bot_difficulty: Array[int] = [1, 1]
+@export var bot_seed := 1
+@export var bot_enabled := false:
+	get: return 1 in bot_seats
+	set(value):
+		if value and 1 not in bot_seats:
+			bot_seats.append(1)
+		elif not value:
+			bot_seats.erase(1)
+			_brains.erase(1)
 @export var seconds := 180
 @export var score_limit := 0
 
@@ -38,7 +50,10 @@ var _stances: Array[ReadyStance] = []
 var _sun: DirectionalLight3D
 var _opening_center: Vector3
 var _bot_delay := 0.0
-var _kick := false
+var _bot_life := 0
+var _brains := {}
+var _bot_world: World
+var _bot_snapshot := {}
 var _reset_delay := 0.0
 var _winner_hold := 0.0
 @onready var _pause := Pause.new()
@@ -102,8 +117,6 @@ func _ready() -> void:
 	mode.damage_scoring = damage_scoring
 	mode.setup(stage, fighters, seconds, score_limit)
 	camera.objectives = mode.focus
-	if mode_name == "Capture the Fish":
-		bot_enabled = false
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
 		_watch_prop(prop)
 	get_tree().node_added.connect(_watch_prop)
@@ -152,6 +165,7 @@ func _spawn_pair() -> void:
 		fighter.reset_physics_interpolation()
 	camera.set_fighters(fighters)
 	_bot_delay = 0.0
+	_brains.clear()
 
 
 func _update_player(i: int, dt: float) -> void:
@@ -195,6 +209,7 @@ func _physics_process(dt: float) -> void:
 		_reset_delay -= dt
 		if _reset_delay <= 1e-6:
 			_reset_delay = 0.0
+			_bot_life += 1
 			_spawn_pair()
 			mode.respawn()
 		return
@@ -209,9 +224,10 @@ func _physics_process(dt: float) -> void:
 		elif mode_name == "Deathmatch" and stage.name == &"Windmill":
 			_reset_delay = 182.0 / 60
 		return
+	_bot_snapshot = {}
 	for i in 2:
-		if i == 1 and bot_enabled:
-			_spar(dt)
+		if i in bot_seats:
+			_spar(dt, i)
 		else:
 			var axis := _aim(i)
 			_pose_input(i, axis)
@@ -264,23 +280,25 @@ func _pose_input(i: int, axis: Vector2) -> void:
 		fighter.pose_sticks = Vector2(90 + rad_to_deg(axis.angle()), -90 - rad_to_deg(other.angle()))
 
 
-func _spar(dt: float) -> void:
-	_stances[1].release()
-	var bot := fighters[1]
-	var gap := fighters[0].pelvis.global_position - bot.pelvis.global_position
-	var direction := signf(gap.x)
-	_bot_delay = maxf(0, _bot_delay - dt)
-	bot.set_move(direction if absf(gap.x) > 0.56 else 0.0)
-	if _bot_delay > 0 or bot.knocked_down or bot.action != &"":
+func _spar(dt: float, i := 1) -> void:
+	_stances[i].release()
+	# SoloArena replaces the second fighter between Survival waves.
+	if not mode and _bot_delay > 0:
+		_bot_delay = maxf(0, _bot_delay - dt)
+		if _brains.erase(i):
+			_bot_life += 1
 		return
-	if absf(gap.y) > 1.0 and bot.grounded:
-		bot.press(&"jump", Vector2(0, signf(gap.y)))
-	elif absf(gap.x) < 0.8:
-		bot.press(&"kick" if _kick else &"punch", Vector2(direction, 0))
-		_kick = not _kick
-	else:
-		return
-	_bot_delay = 0.65
+	var level := bot_difficulty[i] if i < bot_difficulty.size() else 1
+	if not _brains.has(i) or _brains[i].difficulty != level:
+		_brains[i] = Brain.new(bot_seed + 65537 * _bot_life, level, i)
+		if mode:
+			_brains[i].mode_input = mode.handle_input
+	var brain: Brain = _brains[i]
+	if brain.due(dt) and (not mode or _bot_snapshot.is_empty()):
+		if not _bot_world:
+			_bot_world = World.new(stage)
+		_bot_snapshot = _bot_world.snapshot(self, [])
+	brain.think(dt, fighters[i], _bot_snapshot)
 
 
 func _aim(i: int) -> Vector2:
@@ -301,7 +319,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _reset_delay > 0:
 		return
-	if mode_name != "Capture the Fish" and event.is_pressed() and move == &"bot_toggle":
+	if event.is_pressed() and move == &"bot_toggle":
 		_queue_input(1, &"toggle_bot")
 		get_viewport().set_input_as_handled()
 		return
@@ -342,7 +360,7 @@ func _drain_input() -> void:
 				bot_enabled = not bot_enabled
 				fighter.free_pose = false
 				fighter.release_action()
-			elif i == 1 and bot_enabled:
+			elif i in bot_seats:
 				continue
 			elif move == &"release":
 				fighter.release_action()
