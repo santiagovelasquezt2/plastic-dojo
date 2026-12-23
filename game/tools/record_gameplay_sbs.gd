@@ -287,11 +287,13 @@ func _stage_move() -> bool:
 		"victory":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
 			arena.outfits = arena.outfits.duplicate()
-			arena.outfits[0] = preload("res://scenes/characters/master_bao.tscn")
+			arena.player_count = 4
+			arena.outfits[3] = preload("res://scenes/characters/master_bao.tscn")
 			arena.score_limit = 1
 			var mill := arena.stage
-			mill.get_node("SpawnP2").position = mill.get_node("SpawnP1").position
-			mill.get_node("SpawnP1").position = mill.get_node("SpawnP3").position
+			var deck: Vector3 = mill.get_node("SpawnP3").position
+			mill.get_node("SpawnP3").position = mill.get_node("SpawnP4").position
+			mill.get_node("SpawnP4").position = deck
 			return true
 		"taunt":
 			arena.mode_name = "King of the Hill"
@@ -492,9 +494,10 @@ func _drive_move(f: int, edge: bool) -> void:
 			if p1._extra_jump and p1.pelvis.linear_velocity.y > 0:
 				_once("double_jump")
 		"victory":
+			var winner := arena.fighters[3]
 			if edge and f == 2:
-				p2.health = 0
-			if arena.hud.result == 1 and p1.action == &"victory" and p1.frame >= 12:
+				p2.receive_hit(winner, 100, Vector3.RIGHT * 6, false)
+			if arena.hud.result == 4 and winner.action == &"victory" and winner.frame >= 12:
 				_once(shot)
 		"taunt":
 			arena.camera.position.x = -1.79 + .11 * smoothstep(8, 56, f)
