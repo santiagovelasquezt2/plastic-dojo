@@ -9,6 +9,8 @@ const LESSON_SHOTS := [
 	"punch_heavy", "kick_heavy_ground", "kick_heavy_flying", "block", "combo_drop_in", "combo_launch"
 ]
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
+const TRACKED := ["combo", "air_punch", "air_kick", "wall_jump", "double_jump",
+	"duel_firefly", "duel_slam", "duel_lightning"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
 const Targets := preload("res://scripts/challenges/solo_targets.gd")
@@ -79,7 +81,11 @@ func _start_take() -> void:
 		arena.get_node("Glade/SpawnP2").position = Vector3(.6, .07, 0)
 	elif shot == "match":
 		arena.mode_name = "Dodgeball"
-	elif shot != "combo":
+	elif shot == "combo":
+		arena.get_node("Glade/SpawnP1").position = Vector3(2.85, .19, 0)
+		arena.get_node("Glade/SpawnP2").position = Vector3(2.34, .18, 0)
+		arena.get_node("Glade/Camera3D").position = Vector3(2.6, .9, 3.9)
+	else:
 		move_shot = _stage_move()
 		if not move_shot:
 			printerr("Unknown shot ", shot)
@@ -103,7 +109,9 @@ func _start_take() -> void:
 		p2.facing = -1
 		arena.camera.position = Vector3(.96, 1.43, 8.1)
 		arena.camera.reset_physics_interpolation()
-	if move_shot:
+	if shot in TRACKED:
+		arena.camera.hold_opening = false
+	elif move_shot:
 		arena.camera.set_physics_process(false)
 	if shot in ["staff", "clay_pot", "recovery"]:
 		_equip("staff" if shot == "staff" else "clay_pot")
@@ -136,6 +144,10 @@ func _start_take() -> void:
 			for part: RigidBody3D in p2.bodies.values():
 				part.max_contacts_reported = 4
 				part.contact_monitor = true
+		"duel_lightning", "duel_firefly":
+			p1.chi = 2
+		"duel_slam":
+			p1.chi = 1
 		"taunt":
 			arena.mode.scores = PackedInt32Array([23, 32])
 		"nunchaku", "fish", "shuriken":
@@ -307,7 +319,7 @@ func _drive_chi() -> void:
 	tick += 1
 
 
-# Glade spawn coordinates are in fighter heights. Lock the lens before the
+# Glade spawn coordinates are in fighter heights. Set the lens before the
 # match initializes so short takes don't spend their first beat panning.
 func _stage_move() -> bool:
 	var a := Vector2(-.5, .02)
@@ -374,18 +386,26 @@ func _stage_move() -> bool:
 			a = Vector2(-2.5, .1)
 			b = Vector2(-1.98, .06)
 			lens = Vector3(-1, .88, 5.35)
-		"air_punch", "air_kick":
+		"air_punch":
 			a = Vector2(-.44, .02)
 			b = Vector2(.07, .01)
-			lens = Vector3(0, 1.8, 7.5)
+			lens = Vector3(0, .85, 4.5)
+		"air_kick":
+			a = Vector2(-1.5, .03)
+			b = Vector2(.85, 2.33)
+			lens = Vector3(0, 2.0, 7.8)
 		"wall_jump":
-			a = Vector2(1.8, .18)
+			a = Vector2(2.5, .18)
 			b = Vector2(.5, .055)
-			lens = Vector3(1.7, 1.92, 7.8)
+			lens = Vector3(1.5, 1.25, 6.2)
 		"double_jump":
-			a = Vector2(-.3, .01)
-			b = Vector2(-1.67, .03)
-			lens = Vector3(0, 1.95, 8.3)
+			a = Vector2(-2.75, .15)
+			b = Vector2(.3, .04)
+			lens = Vector3(-1.2, 1.15, 5.8)
+		"duel_lightning":
+			a = Vector2(-1.45, 1.52)
+			b = Vector2(.85, 2.33)
+			lens = Vector3(-.15, 2.5, 5.6)
 		"crate_carry":
 			a = Vector2(.16, .02)
 			b = Vector2(1.1, .12)
@@ -394,6 +414,15 @@ func _stage_move() -> bool:
 			a = Vector2(.95, .11)
 			b = Vector2(2.53, .18)
 			lens = Vector3(.12, 1.24, 6.36)
+		"duel_slam":
+			a = Vector2(-.4, .02)
+			b = Vector2(.43, .05)
+			lens = Vector3(0, 1.05, 5.2)
+		"duel_firefly":
+			# Put the contact near the end of the branch so the roll clears it.
+			a = Vector2(-2.2, 1.95)
+			b = Vector2(-.6, 1.49)
+			lens = Vector3(-1.4, 2.25, 5.4)
 		"fish":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
 			a = Vector2(-5.74, .86)
@@ -692,7 +721,9 @@ func _drive_string(f: int, edge: bool) -> void:
 	var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
 	var side := -1 if f < 106 else 1
 	var cross_under := f == 68 or (f >= 78 and f < 104)
-	var approach := gap * side > .92 and f >= 22 and (f < 72 or (f >= 109 and f < 194) or f >= 234)
+	# Step in for the short cross while the instructor is arched away.
+	var reach := .80 if p1._combo_extended and p1._combo_step == 1 else .92
+	var approach := gap * side > reach and f >= 22 and (f < 72 or (f >= 109 and f < 194) or f >= 234)
 	p1.set_move(side if cross_under or approach else 0.0, true)
 	if edge:
 		if f in [22, 40, 61]:
@@ -798,17 +829,17 @@ func _drive_move(f: int, edge: bool) -> void:
 		"grip_lift", "wall_rebound", "up_toss", "bank_slide":
 			_drive_fighter(f, edge)
 		"air_punch", "air_kick":
+			if shot == "air_kick":
+				p1.set_move(1.0 if f < 34 else 0.0, true)
 			if edge and f == 5:
 				p1.press(&"jump")
-				p2.press(&"jump")
+				if shot == "air_punch":
+					p2.press(&"jump")
 			if edge and f == 27:
 				p1.press(&"punch" if shot == "air_punch" else &"kick", Vector2.RIGHT)
 			if p1._air_take >= 0 and not p1.grounded:
 				_once("air_" + String(p1.action))
 		"wall_jump":
-			# Follow the turn up into the canopy without pulling back at the apex.
-			arena.camera.position.x = 1.7 + .65 * smoothstep(8, 32, f) - 1.8 * smoothstep(32, 76, f)
-			arena.camera.position.y = lerpf(1.92, 4.1, smoothstep(24, 56, f))
 			p1.set_move(1.0 if p1._jump_take < 0 else -1.0, true)
 			if edge and f == 8:
 				p1.press(&"jump")
@@ -817,12 +848,28 @@ func _drive_move(f: int, edge: bool) -> void:
 			if p1._jump_take == 0 and p1.pelvis.linear_velocity.x < 0:
 				_once("wall_jump")
 		"double_jump":
+			p1.set_move(1.0, true)
 			if edge and f == 18:
 				p1.press(&"jump")
-			if edge and f == 82:
+			if edge and f == 50:
 				p1.press(&"double_jump")
 			if p1._extra_jump and p1.pelvis.linear_velocity.y > 0:
 				_once("double_jump")
+		"duel_lightning":
+			if edge and f == 6:
+				p1.press(&"lightning_ball", Vector2(1, .6), true)
+			if edge and f == 53:
+				p1.release_action()
+			if not p1._projectiles.is_empty():
+				_once("lightning_ball")
+		"duel_slam":
+			if edge and f == 8:
+				p1.press(&"slam")
+		"duel_firefly":
+			if edge and f == 5:
+				p1.press(&"firefly", Vector2.RIGHT)
+			if p1.action == &"firefly" and not p1.grounded and p1.frame >= 12:
+				_once("firefly")
 		"victory":
 			var winner := arena.fighters[3]
 			if edge and f == 2:
@@ -949,14 +996,13 @@ func _drive() -> void:
 			p1.set_move(toward if f > 26 else 0.0)
 			p2.set_move(-toward if f > 22 else 0.0)
 			if edge and f in [82, 160, 238]:
-				p1.press(&"kick", Vector2(signf(gap), 0))
+				p1.press(&"heavy_kick" if f == 238 else &"kick", Vector2(signf(gap), 0))
 			if edge and f in [113, 193, 260]:
 				p2.press(&"punch", Vector2(-signf(gap), 0))
 		"combo":
-			p1.set_move(toward, true)
-			p2.set_move(-toward if f < 35 else 0.0)
-			if edge and f in [40, 59, 79, 147, 178, 197, 222]:
-				p1.press(&"kick" if f in [147, 222] else &"punch", Vector2(signf(gap), 0))
+			p1.set_move(toward if f < 177 else 0.0, true)
+			if edge and f in [8, 27, 112, 126, 145, 165]:
+				p1.press(&"kick" if f in [112, 165] else &"punch", Vector2(signf(gap), 0))
 		"recovery":
 			p1.set_move(1.0 if f > 80 and gap > 2.7 else 0.0)
 			p2.set_move(-1.0 if f > 90 and gap > 2.9 else 0.0)

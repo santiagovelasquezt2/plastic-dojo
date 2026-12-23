@@ -32,7 +32,7 @@ REELS = {
         Shot("match", "Glade 2P", "5bfIZyc1oE0", 362.65, 150, ("kick", "punch")),
     ],
     "02_combo_string": [
-        # T 6605 first flash, rebuild punch at 44.5/60.
+        # Clinch opening, reset, then the four-hit kick string.
         Shot("combo", "Punch and kick combo", TUTORIAL, 109.55, 120,
              ("punch", "punch", "kick", "punch", "punch", "kick")),
     ],
@@ -144,6 +144,16 @@ REELS = {
              ("punch", "punch", "punch", "down", "cross_under", "recovery_ring", "rise"), warmup=10),
         Shot("combo_launch", "Kick string and canopy launch", TUTORIAL, 111.377933, 72,
              ("cross_under", "rise", "kick", "punch", "punch", "kick", "down", "canopy"), warmup=65),
+    ],
+    # Keep the tracked, two-fighter takes distinct from the solo lesson
+    # discs and the guarded, two-charge slam in reel 08.
+    "15_chi_duels": [
+        Shot("duel_lightning", "Lightning ball duel", TUTORIAL, 157.724233, 38,
+             ("lightning_ball", "lightning_explosion")),
+        Shot("duel_slam", "One-charge slam", TUTORIAL_V2, 334.916667, 47,
+             ("chi_charge", "slam", "P2 hp 90")),
+        Shot("duel_firefly", "Firefly contact", TUTORIAL_V2, 318.8, 26,
+             ("firefly", "firefly_burst")),
     ],
 }
 
