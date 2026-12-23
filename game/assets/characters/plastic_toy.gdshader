@@ -10,7 +10,7 @@ uniform float match_fill : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 sun_direction = vec3(0.0);
 
 void fragment() {
-	ALBEDO = pigment.rgb * texture(print_map, UV).rgb;
+	ALBEDO = pigment.rgb * texture(print_map, UV).rgb * mix(0.48, 1.0, COLOR.r);
 	float grain = texture(surface_grain, UV).r - 0.5;
 	ROUGHNESS = clamp(finish + 0.06 * grain, 0.0, 1.0);
 	METALLIC = 0.0;
