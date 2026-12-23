@@ -143,7 +143,7 @@ func _attach(pad: Device) -> void:
 			owners.append(seat)
 	if owners.is_empty():
 		return
-	if owners.size() == 1 and best > _seats[owners[0]].claim_level:
+	if owners.size() == 1 and not _seats[owners[0]].needs_claim(pad, best):
 		_assign(owners[0], pad)
 		return
 	for seat in owners:
@@ -151,11 +151,9 @@ func _attach(pad: Device) -> void:
 		old.claimants.append(pad.id)
 		# Keep the final seat in a group explicit even when the last pad
 		# arrives late. A unique serial, path or distinct transport still wins.
-		if best > old.claim_level:
-			old.claim_level = best
 		for other in owners:
-			if other != seat and old.shares_transport(_seats[other]):
-				old.claim_level = Device.Match.EXACT
+			if other != seat:
+				old.mark_ambiguous(_seats[other])
 	_update_claim()
 
 
@@ -243,7 +241,11 @@ func _claim_input(event: InputEventJoypadButton) -> void:
 	if button not in Actions.BUTTONS or button in [JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
 		return
 	var action := ui_action(event)
-	if action == &"ui_cancel" or button == JOY_BUTTON_BACK:
+	if not claim_cancelled and action in [&"ui_left", &"ui_right"] and claim_seats().size() > 1:
+		_update_claim(1 if action == &"ui_right" else -1)
+	elif event.device not in _seats[claim_seat].claimants:
+		return
+	elif action == &"ui_cancel" or button == JOY_BUTTON_BACK:
 		cancel_claim()
 	elif claim_cancelled:
 		if action == &"ui_accept":
@@ -251,11 +253,10 @@ func _claim_input(event: InputEventJoypadButton) -> void:
 			_claim_remaining = CLAIM_TIMEOUT
 			set_process(true)
 			prompts_changed.emit()
-	elif action in [&"ui_left", &"ui_right"] and claim_seats().size() > 1:
-		_update_claim(1 if action == &"ui_right" else -1)
-	elif event.device in _seats[claim_seat].claimants:
+	else:
 		var pad := _connected[event.device]
 		pad.clear()
+		pad.claim_button = button
 		_assign(claim_seat, pad)
 
 
@@ -437,6 +438,12 @@ func _input(event: InputEvent) -> void:
 		held = _keys[seat]
 	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and _connected.has(event.device):
 		var pad := _connected[event.device]
+		if event is InputEventJoypadButton and pad.claim_button == event.button_index:
+			# Its release must not queue a guard or grab release after resume.
+			if not event.pressed:
+				pad.claim_button = JOY_BUTTON_INVALID
+			get_viewport().set_input_as_handled()
+			return
 		if seat < 0 and is_claimant(event.device):
 			# Consume the claim before it can double as Join, Start, a menu
 			# selection or a combat action on the first resumed tick.

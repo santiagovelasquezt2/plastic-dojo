@@ -20,7 +20,9 @@ var _paths: Dictionary[String, bool] = {}
 # Only disconnected reservations hold candidates. IDs are valid for one
 # connection and are removed on detach or assignment.
 var claimants: Array[int] = []
-var claim_level := Match.NONE
+var _ambiguous_alias := false
+var _shared_transports: Dictionary[String, bool] = {}
+var claim_button := JOY_BUTTON_INVALID
 var _signed_triggers := {}
 var held := {}
 var left := Vector2.ZERO
@@ -124,11 +126,17 @@ func remember(old: RefCounted) -> void:
 	_paths.merge(old._paths)
 
 
-func shares_transport(old: RefCounted) -> bool:
+func mark_ambiguous(other: RefCounted) -> void:
+	_ambiguous_alias = true
 	for key in _transports:
-		if not _transports[key] and old._transports.get(key) == false:
-			return true
-	return false
+		if not _transports[key] and other._transports.get(key) == false:
+			_shared_transports[key] = true
+
+
+func needs_claim(pad: RefCounted, evidence: Match) -> bool:
+	# A previous tie on Bluetooth does not override a unique USB identity.
+	return (evidence == Match.ALIAS and _ambiguous_alias) or (
+			evidence == Match.EXACT and _shared_transports.has(pad._transport))
 
 
 func identity_match(old: RefCounted) -> Match:
@@ -159,6 +167,7 @@ func identity_match(old: RefCounted) -> Match:
 
 
 func clear() -> void:
+	claim_button = JOY_BUTTON_INVALID
 	held.clear()
 	left = Vector2.ZERO
 	right = Vector2.ZERO
