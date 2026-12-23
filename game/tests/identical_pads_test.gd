@@ -305,6 +305,10 @@ func _interruptions() -> void:
 		pads.simulate_disconnect(id)
 	_connect(2, MODELS[1], 0)
 	_connect(3, MODELS[1], 1)
+	_connect(4, MODELS[1], 0)
+	_tap(4, JOY_BUTTON_A)
+	_check(not pads.is_claimant(4) and pads.claim_seats() == [0, 1], "surplus identical guest cannot steal")
+	pads.simulate_disconnect(4)
 	for guest in [MODELS[0], MODELS[1]]:
 		_connect(4, guest, 0, "stranger")
 		for button in [JOY_BUTTON_A, JOY_BUTTON_START, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN]:

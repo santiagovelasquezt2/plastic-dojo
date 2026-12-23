@@ -146,6 +146,8 @@ func _attach(pad: Device) -> void:
 	if owners.size() == 1 and not _seats[owners[0]].needs_claim(pad, best):
 		_assign(owners[0], pad)
 		return
+	if _claim_group_full(owners):
+		return
 	for seat in owners:
 		var old := _seats[seat]
 		old.claimants.append(pad.id)
@@ -198,6 +200,21 @@ func is_claimant(id: int) -> bool:
 		if old and id in old.claimants:
 			return true
 	return false
+
+
+func _claim_group_full(owners: Array[int]) -> bool:
+	# Once this group has a waiting pad per player, a spectator plugging
+	# in mid-prompt cannot displace one, even with the same model and GUID.
+	# An alias that could also belong to a different group is not counted.
+	var waiting := 0
+	for id in _seats[owners[0]].claimants:
+		var matches: Array[int] = []
+		for seat in Actions.SEATS:
+			if _seats[seat] and id in _seats[seat].claimants:
+				matches.append(seat)
+		if matches == owners:
+			waiting += 1
+	return waiting >= owners.size()
 
 
 func _remove_claimant(id: int) -> void:
