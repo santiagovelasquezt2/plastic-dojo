@@ -75,6 +75,12 @@ func _spawn(outfit: PackedScene, at: Vector3, direction: int) -> Fighter:
 	fighter.combat_cue.connect(vfx.trigger)
 	fighter.moving_cue.connect(vfx.track)
 	var rig := outfit.instantiate()
+	if outfit == BAO and stage.name == &"Glade":
+		# In the target and guard lessons the hands stay readable
+		# against the tree, including the instructor's unlit side.
+		var bounce := stage.get_node("Bounce") as DirectionalLight3D
+		bounce.light_energy = .94
+		bounce.light_color = Color(1, .89, .87)
 	if outfit != BAO:
 		rig.match_fill = fighter_fill
 		if _sun:

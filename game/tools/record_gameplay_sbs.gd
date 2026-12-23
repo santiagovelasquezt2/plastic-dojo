@@ -80,8 +80,8 @@ func _start_take() -> void:
 				targets.place(Vector3(1.58, .95, 0) * p1.H, Color("254669"))
 			else:
 				targets.radius = .54
-				targets.place(Vector3(.86, 2.78, 0) * p1.H)
-				targets.place(Vector3(2, .97, 0) * p1.H)
+				targets.place(Vector3(.86, 2.78, 0) * p1.H, Color("254669"))
+				targets.place(Vector3(2, .97, 0) * p1.H, Color("254669"))
 		"pot_arc", "pot_pair", "staff_slide":
 			var staff := shot == "staff_slide"
 			var x := p1.pelvis.global_position.x
@@ -156,8 +156,8 @@ func _stage_move() -> bool:
 			lens = Vector3(2, 1.25, 5)
 		"kick_heavy_ground":
 			a = Vector2(-.7, .02)
-			b = Vector2(-.15, .01)
-			lens = Vector3(-.61, .8, 4.6)
+			b = Vector2(-.01, .01)
+			lens = Vector3(-.35, .8, 4.6)
 		"kick_heavy_flying":
 			a = Vector2(-1.03, 1.51)
 			b = Vector2(1.18, .14)
@@ -496,12 +496,12 @@ func _drive_move(f: int, edge: bool) -> void:
 		"punch_heavy", "kick_heavy_flying":
 			_drive_target(f, edge)
 		"kick_heavy_ground":
-			if edge and f == 26:
+			if edge and f == 24:
 				p1.press(&"heavy_kick", Vector2.RIGHT)
 			if p1._strike == &"kick_heavy" and p1.grounded and not p1._flying:
 				_once(shot)
 			arena.camera.position.y = .8 + .87 * smoothstep(31, 60, f)
-			arena.camera.position.x = -.61 + .8 * smoothstep(31, 60, f)
+			arena.camera.position.x = -.35 + .8 * smoothstep(31, 60, f)
 			arena.camera.position.z = 4.6 + 1.95 * smoothstep(31, 60, f)
 		"block":
 			if edge and f == 20:

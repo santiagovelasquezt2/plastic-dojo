@@ -310,6 +310,10 @@ func _begin_take(id: String) -> void:
 	events.clear()
 	_start_take()
 	_check(move_shot and arena.fighters.size() == 2, "match ready", id)
+	if id in LESSON_SHOTS:
+		var bounce := arena.stage.get_node("Bounce") as DirectionalLight3D
+		_check(bounce.light_energy > .8 and p2.has_node("MasterBao"), "instructor fill", id)
+		_check(arena.hud.tutorial, "single-player HUD", id)
 	p1.combat_cue.connect(func(kind, _point): events.append(kind))
 	p2.combat_cue.connect(func(kind, _point): events.append(kind))
 
@@ -330,6 +334,8 @@ func _short_takes() -> void:
 			_check(arena.camera.position.is_finite(), "finite framing", id)
 			if id == "punch_heavy" and i == 40:
 				_check(not p1.grounded, "punch entry descends")
+			if id == "kick_heavy_ground" and i == 43:
+				_check(p2.pelvis.global_position.x - p1.pelvis.global_position.x > 1.0, "room for boot")
 		for event in takes[id].slice(1):
 			_check(observed.has(event), "missing take event", [id, event, observed])
 		match id:
