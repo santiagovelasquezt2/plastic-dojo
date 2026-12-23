@@ -13,15 +13,55 @@ reflected_light_source = 1
 tonemap_mode = 0
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.98, 0.895, 0.645, 1)
+fog_light_color = Color(0.985, 0.93, 0.735, 1)
 fog_light_energy = 0.99
-fog_density = 0.26
+fog_density = 0.21
 fog_depth_curve = 1.33
 fog_depth_begin = 13.5
 fog_depth_end = 37.0
 
 [sub_resource type="BoxShape3D" id="Box_wall"]
 size = Vector3(0.5, 20, 2)
+
+[sub_resource type="Shader" id="Shader_focus"]
+code = "shader_type spatial;
+render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never, depth_test_disabled;
+uniform sampler2D scene : hint_screen_texture, filter_linear, repeat_disable;
+uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
+void vertex() {
+    POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+void fragment() {
+    // Focus on the lane in stage units, including the match scale.
+    float z = mix(CLIP_SPACE_FAR, 1.0, textureLod(depth, SCREEN_UV, 0.0).r);
+    vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
+    vec4 world = INV_VIEW_MATRIX * (view / view.w);
+    float plane = (world.z - NODE_POSITION_WORLD.z) / length(MODEL_MATRIX[2].xyz);
+    float far_coast = smoothstep(2.4, 7.0, -plane);
+    float blur = max(far_coast, smoothstep(.52, 1.72, plane));
+    vec3 col = textureLod(scene, SCREEN_UV, 0.0).rgb;
+    if (blur > .01) {
+        // A small disc in study pixels keeps the coast soft at either resolution.
+        vec2 radius = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * (2.2/360.0) * blur;
+        vec2 dir = vec2(1.0, 0.0);
+        mat2 turn = mat2(vec2(-.73737, .67549), vec2(-.67549, -.73737));
+        for (int i = 1; i <= 12; i++) {
+            vec2 offset = radius * dir * sqrt(float(i)/12.0);
+            col += textureLod(scene, SCREEN_UV + offset, 0.0).rgb;
+            dir = turn * dir;
+        }
+        col /= 13.0;
+    }
+    ALBEDO = col;
+}"
+
+[sub_resource type="ShaderMaterial" id="Material_focus"]
+render_priority = -100
+shader = SubResource("Shader_focus")
+
+[sub_resource type="QuadMesh" id="Quad_focus"]
+material = SubResource("Material_focus")
+size = Vector2(2, 2)
 
 [sub_resource type="Shader" id="Shader_lens"]
 code = "shader_type canvas_item;
@@ -35,22 +75,22 @@ void fragment() {
     float corners = smoothstep(0.66, 0.96, d.x) * smoothstep(0.49, 0.79, uv.y);
     float scale = max(0.0, log2(1.0/(360.0*SCREEN_PIXEL_SIZE.y)));
     vec3 detail = textureLod(scene, uv, 0.0).rgb;
-    float defocus = max(corners, near_bank * 0.71);
+    float defocus = max(corners * 0.5, near_bank * 0.66);
     vec3 soft = textureLod(scene, uv, scale + 0.8 + 1.55*defocus).rgb;
     vec3 halo = textureLod(scene, uv, scale + 3.35).rgb;
     vec3 veil = textureLod(scene, uv, scale + 4.72).rgb;
     vec3 c = mix(detail, soft, 0.55 + 0.44*defocus);
     // Scatter the bright sky over the branch and cliff edges. Roll off the
     // source so the brightest part of the opening keeps its colour gradient.
-    vec3 scatter = max(halo - vec3(.32),vec3(0.0))*vec3(.75,.64,.4)
-                 + max(veil - vec3(.23),vec3(0.0))*vec3(.41,.36,.24);
+    vec3 scatter = max(halo.g - .275,0.0)*vec3(.68,.64,.32)
+                 + max(veil.g - .24,0.0)*vec3(.44,.41,.17);
     // Near bright openings, diffuse more of the distant cliff silhouette.
     float glare = smoothstep(.30,.82,veil.g);
     c = mix(c, soft, .44 * glare);
-    c += scatter * (1.0 - c) * vec3(1.18,.99,.76);
-    c += vec3(.06,.035,.0) * smoothstep(.52,.93,c.g);
+    c += scatter * (1.0 - c);
+    c += vec3(.042,.015,.0) * smoothstep(.52,.93,c.g);
     c = mix(c, halo, .065);
-    c += vec3(.023,.014,.025) * (1.0 - smoothstep(.02,.37,c.g));
+    c += vec3(.028,.022,.038) * (1.0 - smoothstep(.02,.37,c.g));
     c *= 1.0 - 0.27*edge;
     c += vec3(0.005,0.006,0.004)*(1.0-smoothstep(0.0,0.15,c.g));
     COLOR = vec4(c, 1.0);
@@ -79,7 +119,7 @@ directional_shadow_max_distance = 21.0
 [node name="Bounce" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-29, -24, 0)
 light_color = Color(1, 0.843, 0.667, 1)
-light_energy = 0.36
+light_energy = 0.31
 
 [node name="Camera3D" type="Camera3D" parent="."]
 position = Vector3(-0.96, 0.73, 5.24)
@@ -123,6 +163,11 @@ position = Vector3(-1.6, 0.029239, 0)
 
 [node name="SpawnP4" type="Marker3D" parent="."]
 position = Vector3(2.1, 2.47604, 0)
+
+[node name="Focus" type="MeshInstance3D" parent="."]
+mesh = SubResource("Quad_focus")
+cast_shadow = 0
+extra_cull_margin = 64.0
 
 [node name="Lens" type="CanvasLayer" parent="."]
 layer = -5
