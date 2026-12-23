@@ -64,7 +64,7 @@ Use these commands for repeatable four-CPU matches. The second plays the Windmil
 ./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,3,4 --stage=Windmill --seconds=4 --seed=29
 ```
 
-With `--seed` or a headless launch, the default is P1 human and CPU opponents in the remaining seats, independent of host pads. Specify every seat in `--bots` for hands-off playback. An explicit seed locks the lineup during play, including the P2 shortcut and mid-match takeovers. Omit `--seed` for ordinary couch play. Headless playback uses factory pad settings and built-in outfit presets.
+With `--seed` or a headless launch, the default is P1 human and CPU opponents in the remaining seats, independent of host pads. Specify every seat in `--bots` for hands-off playback. An explicit seed or an all-bot lineup locks the roster (`roster_locked`, also defaulted on direct all-bot launches of `glade_match.tscn`), ignoring the P2 shortcut, mid-match takeovers and controller pause/join input from CPU seats while leaving human seats and keyboard pause/exit intact. Omit `--seed` for ordinary couch play. Headless playback uses factory pad settings and built-in outfit presets.
 
 [Footage notes](research/spec/bot_ai_footage_evidence.md) · [Windmill comparison](compare/bot_ai/windmill.jpg) · [Equipment in all eight arenas](compare/bot_ai/equipment.jpg) · [Replays and measured behaviour](PROGRESS.md#bots)
 

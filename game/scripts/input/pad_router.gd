@@ -174,6 +174,7 @@ func _attach(pad: Device) -> void:
 			return
 		_detach(pad.id)
 	_devices[pad.id] = pad
+	_devices.sort()
 	if pad.usable and not pad.needs_button:
 		_activate(pad)
 
@@ -246,6 +247,7 @@ func _reroute(previous: Device, pad: Device) -> void:
 
 func _detach(id: int) -> void:
 	_devices.erase(id)
+	_devices.sort()
 	var pad := _connected.get(id) as Device
 	if not pad:
 		return

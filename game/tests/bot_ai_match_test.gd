@@ -131,6 +131,12 @@ func _locked_seats() -> void:
 	await physics_frame
 	_check(pads.seat_device(0) == -1 and arena.bot_seats == [1, 2, 3]
 			and pads.keyboard_seats.is_empty(), "late pad, keyboard or toggle changed seeded roster")
+	pads.join(2, 1)
+	pads.simulate_button(2, JOY_BUTTON_START, true)
+	pads.simulate_button(2, JOY_BUTTON_START, false)
+	await physics_frame
+	_check(not paused and arena.bot_seats == [1, 2, 3], "pad Start on bot seat must not pause locked match")
+	pads.leave(1)
 	host.free()
 	for id in [3, 1, 2]:
 		pads.simulate_disconnect(id)
