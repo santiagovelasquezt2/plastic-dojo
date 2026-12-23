@@ -26,21 +26,24 @@ void fragment() {
 	float z = textureLod(depth, SCREEN_UV, 0.0).r;
 	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, OUTPUT_IS_SRGB ? z * 2.0 - 1.0 : z);
 	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
-	float distance_behind_lane = -(INV_VIEW_MATRIX * (view / view.w)).z;
+	vec3 world = (INV_VIEW_MATRIX * (view / view.w)).xyz;
+	float distance_behind_lane = -world.z;
 	float distant = smoothstep(1.0, 6.8, distance_behind_lane);
 
-	// A small tent filter with bilinear taps works even when the
-	// compatibility back buffer only has the full-resolution level.
-	vec2 radius = vec2(0.68 + 0.54 * distant) / vec2(640.0, 360.0);
+	// Keep the central drum and sculpture in focus. The leaning houses
+	// sit closer than the lanterns, beyond the sides of the main arcade.
+	float flanks = smoothstep(2.5, 3.7, abs(world.x)) * smoothstep(1.1, 2.1, distance_behind_lane);
+	float defocus = max(flanks, smoothstep(3.2, 5.4, distance_behind_lane));
+	vec2 pixel_size = 1.0 / vec2(640.0, 360.0);
 	vec3 sharp = textureLod(scene, SCREEN_UV, 0.0).rgb;
 	vec3 soft = vec3(0.0);
-	for (int i = -1; i <= 1; i++) {
-		for (int j = -1; j <= 1; j++) {
-			float weight = float((2 - abs(i)) * (2 - abs(j)));
-			soft += textureLod(scene, SCREEN_UV + vec2(float(i), float(j)) * radius, 0.0).rgb * weight;
-		}
+	// A staggered disc keeps highlights soft on OpenGL without mipmaps.
+	for (int i = 0; i < 12; i++) {
+		float angle = float(i) * 2.399963;
+		vec2 offset = vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / 12.0);
+		soft += textureLod(scene, SCREEN_UV + pixel_size * offset * (1.03 + 1.02 * defocus), 0.0).rgb;
 	}
-	vec3 base = mix(sharp, soft / 16.0, 0.63 + 0.36 * distant);
+	vec3 base = mix(sharp, soft / 12.0, 0.68 + 0.26 * defocus);
 	// The two OpenGL color conversions (opaque and lens passes) lose
 	// shadow detail. Roll the correction off before the lit midtones.
 	if (OUTPUT_IS_SRGB) {
