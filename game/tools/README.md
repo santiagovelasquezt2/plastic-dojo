@@ -77,3 +77,56 @@ for rate in 60 120; do
   ./play.sh --headless --fixed-fps "$rate" --script res://tests/bootstrap_smoke_test.gd
 done
 ```
+
+## Gameplay video comparisons
+
+From the repository root, import the project once with Godot 4.8. Install
+FFmpeg with libx264, drawtext, DejaVu Sans and ffprobe. The Python driver
+uses the standard library. It reads the original MP4s directly from
+`/workspace/plastic-dojo-rebuild-ref/videos` or the directory passed to
+`--references`. All source footage stays outside the Godot project.
+
+```sh
+./play.sh --headless --import
+python3 game/tools/make_sbs_videos.py
+python3 game/tools/make_sbs_videos.py --verify
+```
+
+The default uses Xvfb, Compatibility OpenGL and the Godot AVI movie writer
+at 60 fps. Use `--display current` on a desktop. Linux builders that cannot
+open an X11 socket can use the private single-window Wayland sink with Mesa
+llvmpipe. It requires Godot's Wayland driver and Mesa EGL. The missing
+desktop decoration, activation, icon and FIFO warnings are expected there.
+The optional 30 fps capture rate reduces software rendering time. Both rates
+run the same 120 Hz Jolt simulation and produce silent 1280×360, 30 fps MP4s.
+
+```sh
+python3 game/tools/make_sbs_videos.py --display offscreen --capture-fps 30 \
+  --only 04_weapon_pot_hits --work /tmp/dojo-video
+python3 game/tools/make_sbs_videos.py --only 04_weapon_pot_hits \
+  --work /tmp/dojo-video --reuse
+```
+
+Use a dedicated work directory outside the repo. Without `--work`, temporary
+movies and logs are removed on exit. Reuse requires the AVI and its event
+log for each shot. Capture again after changing the game or input sequence.
+The driver checks ordered cues and verifies the final codec, format, size,
+rate and decoded frame count before replacing an MP4 in `compare/gameplay_sbs`.
+
+### Timing and interpretation
+
+`REELS` in `make_sbs_videos.py` lists the source ID, playback start in seconds
+and exact output frame count for each cut. The left panel uses the original
+presentation timestamps. The right panel skips two output frames for startup.
+Both play at normal speed. `record_gameplay_sbs.gd` drives fighter inputs in
+60 Hz frame units. Use the logged events and the frame citations in
+`research/spec/gameplay_physics_1to1.md` to retime a shot.
+
+- The Glade opening uses two-player Dodgeball. The tutorial comparisons align
+  the first punch, pot knockdown, staff contact and ceramic hit. The opponents,
+  subsequent actions and HUD can differ. Props start equipped in these takes.
+- The stage reel pairs the same locations and moving scenery. The console dock
+  view establishes the setting. The rebuild shows water entry and the match
+  KO. The footage does not establish an identical console water penalty.
+- Stage shots use fixed cameras to keep the scenery in frame. The showcase
+  compares five additional stages for 1.5 seconds each.
