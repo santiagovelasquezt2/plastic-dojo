@@ -2066,7 +2066,7 @@ func _pose() -> Array[float]:
 		lower = lerpf(lower, 156, curl)
 		rear_upper = lerpf(rear_upper, -110, curl)
 		rear_lower = lerpf(rear_lower, -162, curl)
-	if _motion.clip == Motion.JUMP and _jumping and absf(_axis) > .05 and _motion.tick < 22:
+	if _motion.clip == Motion.JUMP and _jumping and _run and absf(_axis) > .05 and _motion.tick < 22:
 		# The chin stays above the collar as the front knee comes up.
 		var drive := 1 - smoothstep(15, 22, _motion.tick)
 		lean = lerpf(lean, -15, drive)
@@ -2780,7 +2780,7 @@ func _balance(dt: float) -> void:
 			zeta = 0.72
 		if _motion.clip == Motion.SUPINE and i == 1 and _motion.tick >= 24:
 			zeta = 0.58
-		if _motion.clip == Motion.JUMP and _jumping and absf(_axis) > .05 and i == 2:
+		if _motion.clip == Motion.JUMP and _jumping and _run and absf(_axis) > .05 and i == 2:
 			k = 1.8
 			zeta = .86
 		if _motion.clip == Motion.SWING and _jump_take in [0, 1]:
