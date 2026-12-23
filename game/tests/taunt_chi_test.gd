@@ -111,6 +111,16 @@ func _bindings() -> void:
 				for f: Fighter in arena.fighters:
 					_check(not f._hold, "release", move)
 	arena._spawn_pair()
+	arena._unhandled_input(_key(KEY_Z))
+	await physics_frame
+	pads.simulate_button(0, JOY_BUTTON_LEFT_SHOULDER, true)
+	pads.simulate_button(0, JOY_BUTTON_LEFT_SHOULDER, false)
+	await physics_frame
+	_check(arena.fighters[0].action == &"lightning_ball" and arena.fighters[0]._hold, "ordinary L1 during keyboard charge")
+	arena._unhandled_input(_key(KEY_Z, false))
+	await physics_frame
+	_check(not arena.fighters[0]._hold, "keyboard charge release")
+	arena._spawn_pair()
 	arena.mode_name = "King of the Hill"
 	await physics_frame
 	for code in [KEY_E, KEY_U]:
