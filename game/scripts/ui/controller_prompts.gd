@@ -19,6 +19,7 @@ const ROWS := {
 	&"ok": [["confirm", "Ok"]],
 	&"lesson": [["confirm", "Ok"], ["cancel", "Back"]],
 	&"players": [["confirm", "Join"], ["cancel", "Leave"], ["done", "Done"]],
+	&"done": [["done", "Done"]],
 	&"slot": [["confirm", "Join"], ["cancel", "Leave"]],
 	&"combat": [["jump", "Jump"], ["guard", "Guard"]],
 	&"join": [["confirm", "to join"]],

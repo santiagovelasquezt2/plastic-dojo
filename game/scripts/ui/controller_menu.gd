@@ -82,6 +82,7 @@ func _draw_players() -> void:
 	draw_texture_rect_region(CHROME, Rect2(535, 25, 210, 68), Rect2(300, 25, 210, 68))
 	draw_texture_rect_region(CHROME, Rect2(60, 115, 1160, 490), Rect2(66, 115, 4, 490))
 	_heading("Players", 59)
+	var full := true
 	for i in 4:
 		var x := 185 + 303 * i
 		_well(Rect2(x - 125, 147, 250, 412))
@@ -96,9 +97,10 @@ func _draw_players() -> void:
 			else:
 				Prompts.draw(self, pads, &"slot", Vector2(x, 503), 32, 216, i)
 		else:
+			full = false
 			_label("Press", Vector2(x, 310), 26, BERRY)
 			Glyphs.draw(self, pads.prompt_kind, Prompts.button(pads, "confirm"), Vector2(x, 363), 46)
 		_label(pads.seat_label(i) if active else "Empty / CPU", Vector2(x, 433), 26,
 				BERRY if active else INK, Color.TRANSPARENT, 224)
 	_label("Use 1 or 2 to switch a keyboard player on or off.", Vector2(640, 595), 21)
-	Prompts.draw(self, pads, &"players", Vector2(780, 674))
+	Prompts.draw(self, pads, &"done" if full else &"players", Vector2(640 if full else 780, 674))

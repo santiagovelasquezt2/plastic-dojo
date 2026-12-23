@@ -10,6 +10,7 @@ var label: String
 var guid: String
 var serial: String
 var path: String
+var reports_unit_id: bool
 var kind: StringName
 var model: StringName
 var _signed_triggers := {}
@@ -26,6 +27,9 @@ func _init(device: int, pad_name: String, pad_guid: String, info: Dictionary) ->
 	guid = pad_guid.strip_edges().to_lower()
 	serial = str(info.get("serial_number", "")).strip_edges().to_lower()
 	path = str(info.get("path", info.get("device_path", ""))).strip_edges()
+	# The router may remember a serial from a previous transport even when
+	# the current one only provides the name and GUID.
+	reports_unit_id = not serial.is_empty() or not path.is_empty()
 	var raw := str(info.get("raw_name", "")).strip_edges()
 	if label.is_empty():
 		label = raw
@@ -114,6 +118,10 @@ func identity_match(old: RefCounted) -> Match:
 		return Match.PATH if path == old.path else Match.NONE
 	var same_name := _compact(label) == _compact(old.label)
 	if same_name and guid == old.guid:
+		# A pad with no unit identifier cannot impersonate a known unit on
+		# the same transport just by reporting its model name and GUID.
+		if old.reports_unit_id:
+			return Match.NONE
 		return Match.EXACT
 	if model.is_empty() or old.model.is_empty():
 		return Match.NONE

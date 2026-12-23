@@ -139,7 +139,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var seat := pads.event_seat(event)
 		if event is InputEventKey:
 			for candidate in arena.bot_seats:
-				if pads.join_keyboard(candidate):
+				if candidate in pads.keyboard_seats or pads.join_keyboard(candidate):
 					seat = candidate
 					break
 		_take_over(seat)

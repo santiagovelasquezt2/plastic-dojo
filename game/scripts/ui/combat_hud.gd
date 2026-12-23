@@ -292,7 +292,7 @@ func _draw_seat_prompts() -> void:
 	var shared := false
 	for seat in player_count:
 		var kind := pads.remembered_kind(seat)
-		var center := Vector2(POINTERS[seat] + 110, 612)
+		var center := Vector2(POINTERS[seat] + 110, 604 if can_join else 628)
 		if seat in controller.arena.bot_seats:
 			if can_join and kind.is_empty():
 				shared = true
@@ -316,7 +316,14 @@ func _footer(screen: StringName, center: Vector2, press := false, seat := -1) ->
 	var rect := Rect2(center.x - width / 2 - 20, center.y - 26, width + 40, 52)
 	if press:
 		rect = rect.grow_side(SIDE_LEFT, 84)
+	elif seat >= 0:
+		# Fighters can be anywhere on stage. Repeat the seat marker beside
+		# its own controls and keep the whole strip centred on its gauge.
+		rect = rect.grow_individual(14, 0, 14, 0)
+		center.x += 14
 	draw_style_box(box, rect)
 	if press:
 		draw_string(_bold, rect.position + Vector2(16, 34), "Press", 0, -1, 22, Color("210a03"))
+	elif seat >= 0:
+		_stamp(TRIM, Rect2(5 + 40 * seat, 53, 30, 24), rect.position + Vector2(24, 26), .86)
 	Prompts.draw(self, pads, screen, center, height, 1160, seat)

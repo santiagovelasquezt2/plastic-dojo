@@ -138,7 +138,9 @@ func _review() -> void:
 	await _capture("mixed_lobby_ps5_xbox")
 	_tap(1, JOY_BUTTON_START)
 	host._start_match("Glade", "Deathmatch", false, 180, 0, false)
-	await physics_frame
+	# Wait for the opening clock so the capture also checks its clearance.
+	for tick in Engine.physics_ticks_per_second + 3:
+		await physics_frame
 	await _capture("mixed_hud_prompts")
 	host.free()
 
@@ -290,6 +292,10 @@ func _identity() -> void:
 			_check(stub.join(id) == id, method + " distinct devices")
 		for id in 2:
 			stub.simulate_disconnect(id)
+		if method != "guid":
+			stub.simulate_connect(5, "Xbox Wireless Controller", "same")
+			_check(stub.disconnected(0) and stub.disconnected(1), "unknown unit cannot inherit " + method)
+			stub.simulate_disconnect(5)
 		for id in 2:
 			stub.simulate_connect(id, "Xbox Wireless Controller", str(1 - id) if method == "guid" else "same",
 					0, 0, "sn%d" % (1 - id) if method == "serial" else "", "/dev/pad%d" % (1 - id) if method == "path" else "")
@@ -328,6 +334,17 @@ func _identity() -> void:
 	stub.simulate_connect(1, MODELS[0][2], "050000004c050000e60c000000010000")
 	_verify_seat(stub, 0, 1, MODELS[0], "same name, new bus")
 	stub.simulate_disconnect(1)
+	stub.leave(0)
+	_connect(stub, 0, MODELS[2], 0, "known")
+	stub.join(0)
+	stub.simulate_disconnect(0)
+	for id in [2, 4]:
+		_connect(stub, id, MODELS[2], 1)
+		_check(stub.seat_device(0) == id, "USB alias with a Bluetooth-only serial")
+		stub.simulate_disconnect(id)
+	_connect(stub, 0, MODELS[2], 0, "other")
+	_check(stub.disconnected(0), "remember original serial across USB connections")
+	stub.simulate_disconnect(0)
 	stub.leave(0)
 	for id in 2:
 		stub.simulate_connect(id, "PS5 Controller", "BT%d" % id)
