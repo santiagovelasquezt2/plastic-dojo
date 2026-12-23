@@ -56,7 +56,7 @@ REELS = {
     ],
     "06_stage_showcase": [
         Shot("glade", "Glade", "4FBm7_KmQbI", 100.0, 45),
-        Shot("village", "Village", "XWpCd-M4ljI", 35.0, 45),
+        Shot("village", "Village", "XWpCd-M4ljI", 35.0, 45, warmup=24),
         Shot("staring_forest", "Staring Forest", "cOZJkHw1MEw", 322.0, 45),
         Shot("city_park", "City Park", "1ueveCIqD-Q", 42.0, 45),
         Shot("ninja_hideout", "Ninja Hideout", "A_m6GoQq-tA", 105.0, 45),
@@ -74,7 +74,7 @@ REELS = {
         Shot("lightning_ball", "Lightning ball", TUTORIAL, 157.724233, 38,
              ("lightning_ball", "lightning_explosion")),
         Shot("slam", "Chi slam", TUTORIAL_V2, 334.916667, 47, ("chi_charge", "slam", "P2 hp 80")),
-        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 50, ("meditate", "chi_pulse")),
+        Shot("tutorial_meditate", "Meditation", TUTORIAL, 137.470667, 50, ("meditate", "chi_pulse")),
         Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 38, ("firefly", "firefly_burst")),
     ],
     "09_grab_throw_taunt": [
@@ -85,8 +85,8 @@ REELS = {
         # The Survival prompt identifies the escape mechanic but not the input.
         Shot("grab_escape", "Struggle and escape", "Q6nyGszGClM", 69.6, 56,
              ("grab", "hold", "sweep", "struggle", "escape"), warmup=30),
-        Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",), warmup=4),
-        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=19),
+        Shot("park_taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",), warmup=4),
+        Shot("windmill_victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=19),
     ],
     "10_weapons_carry": [
         Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
@@ -154,6 +154,13 @@ REELS = {
              ("chi_charge", "slam", "P2 hp 90")),
         Shot("duel_firefly", "Firefly contact", TUTORIAL_V2, 318.8, 26,
              ("firefly", "firefly_burst")),
+    ],
+    # Keep the directed Glade poses separate from the solo tutorial,
+    # City Park hill and four-player Windmill match in reels 08 and 09.
+    "16_directed_poses": [
+        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 39, ("meditate", "chi_pulse"), warmup=15),
+        Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",)),
+        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=38),
     ],
 }
 

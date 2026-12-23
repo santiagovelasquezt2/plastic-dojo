@@ -202,6 +202,8 @@ func _gesture(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 # extension (a shortest-arc quaternion blend can go through the knee stop).
 func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	var angles: Array[float] = []
+	# Directed shots use the recorded hand timing and crossed ankles.
+	var directed := fighter.action != &"" and fighter.action == ActiveRagdollFighter.Motion.directed_take
 	var planted := front and (_throw_guard > 0 or fighter.action in [&"taunt", &"victory", &"lightning_ball"])
 	var shift := 0.0
 	if planted and _throw_guard == 0:
@@ -224,7 +226,7 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 		var side := 1 if leg.hip_socket.x > 0 else -1
 		if planted:
 			_plant_frontal(leg, side, fighter._ground_y, .31 if _throw_guard > 0 else .086 - side * shift)
-		elif front and fighter.action == &"meditate":
+		elif front and fighter.action == &"meditate" and not directed:
 			# T 8264. The two-link stack is only about 0.4 m high.
 			var tuck := smoothstep(12, 23, fighter._motion.tick)
 			leg.hip_angle = deg_to_rad(side * lerpf(48, 77, tuck))
@@ -235,7 +237,7 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 			var hip := 9 if side == fighter.facing else 5
 			leg.hip_angle = deg_to_rad(angles[hip] * fighter.facing)
 			leg.flexion = deg_to_rad((angles[hip + 1] - angles[hip]) * fighter.facing)
-		if front:
+		if front and not directed:
 			_gesture(leg, side, fighter)
 		leg.thigh.position = leg.thigh.position.lerp(leg.hip_socket, _frontal)
 		leg.shin.position = leg.shin.position.lerp(leg.knee_socket, _frontal)

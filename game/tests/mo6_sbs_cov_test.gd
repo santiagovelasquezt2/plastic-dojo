@@ -2,7 +2,6 @@ extends "res://tools/record_gameplay_sbs.gd"
 ## Check the recorded inputs in a real match and probe both signs of the
 ## separation and stagger motors. Fixed-fps selects the Jolt rate for the lab.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
-const Motion := preload("res://scripts/physics/motion_keypose_v2.gd")
 const FX := preload("res://scenes/vfx/combat_vfx.tscn")
 const TUTORIAL := preload("res://scenes/challenges/solo_tutorial.tscn")
 var checks := 0

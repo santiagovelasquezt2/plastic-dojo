@@ -2470,6 +2470,9 @@ func _ground_height() -> float:
 			return 0.76 if _motion.clip == Motion.SWING or not (_motion.left or _motion.right) else clampf(y, 0.34, 0.82)
 		Motion.MEDITATE:
 			if action == &"meditate":
+				if Motion.directed_take == &"meditate":
+					# The directed lotus keys already measure the belt from the floor.
+					return y
 				# Follow the measured rise and return, easing into the crest.
 				return minf(y + .09 * smoothstep(6, 16, frame), 1.77 + .045 * sin(frame * .071))
 			return clampf(y, 0.55, 0.78)

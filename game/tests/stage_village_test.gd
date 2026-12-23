@@ -30,6 +30,8 @@ func _surface(p: Vector3) -> void:
 func _scenery() -> void:
 	var source := FileAccess.open("res://assets/stages/village/village.glb", FileAccess.READ)
 	_check(source != null and source.get_length() <= 6_000_000, "Village GLB size")
+	if source != null:
+		_check(source.get_length() <= 5_800_000, "Village v12 decimal byte budget")
 	var lens := stage.get_node("Camera3D/Lens").material_override as ShaderMaterial
 	var diffusion := stage.get_node("Atmosphere/Diffusion").material as ShaderMaterial
 	_check(lens != null and lens.shader != null and lens.render_priority < 0, "Depth pass")
@@ -45,6 +47,26 @@ func _scenery() -> void:
 			"Focus follows scaled match")
 		stage.transform = original
 		stage.force_update_transform()
+
+
+func _raised_hand() -> void:
+	# Check the actual imported casting. The palm stands forward of the
+	# shoulder and the fingertips project above the collar in the V1 view.
+	var casting := stage.get_node("Scenery/bronze") as MeshInstance3D
+	var camera := stage.get_node("Camera3D") as Camera3D
+	var fingers := Rect2()
+	var found := false
+	for index in casting.mesh.get_surface_count():
+		var vertices: PackedVector3Array = casting.mesh.surface_get_arrays(index)[Mesh.ARRAY_VERTEX]
+		for v in vertices:
+			var p := casting.to_global(v)
+			if p.z < -1.05 or p.y < 3.6:
+				continue
+			var pixel := camera.unproject_position(p) / root.get_visible_rect().size * Vector2(640, 360)
+			fingers = fingers.expand(pixel) if found else Rect2(pixel, Vector2.ZERO)
+			found = true
+	_check(found and fingers.size.x > 10 and fingers.position.y < 136 and
+		absf(fingers.get_center().x - 241) < 4, "Raised fingers above the left shoulder")
 
 
 func _survey() -> void:
@@ -121,6 +143,7 @@ func _run() -> void:
 		_check(mesh.mesh.get_surface_count() > 0 and material != null and
 			material.get_shader_parameter("grain") is Texture2D, "Geometry and map for " + batch)
 	_survey()
+	_raised_hand()
 	await _drop(60)
 	await _drop(120)
 	stage.queue_free()

@@ -30,6 +30,37 @@ const PROP_THROW := &"weapon_pot_shuriken_throw"
 const CARRY := &"pot_crate_carry"
 const TAUNT := &"taunts_victory"
 const LOTUS_WINDOW := Vector2i(12, 192)
+# Performance keys use the 60 Hz action clock. The lotus take includes a
+# seated lead-in so the lens opens after the profile-to-front knee reversal.
+const LOTUS_SEATED := 26
+const VICTORY_PERIOD := 72
+# Tick, trunk roll, head roll, rear upper/lower, lead upper/lower (world degrees).
+const TAUNT_ARMS := [
+	[0, 4, 0, -22, 16, 22, -16],
+	[9, 7, -5, -38, -16, 24, -53],
+	[14, 7, 4, -90, -90, 38, -61],
+	[18, 0, -3, -86, -86, 86, 86],
+	[25, 0, -3, -86, -86, 86, 86],
+	[35, -4, 8, -32, -158, 32, 158],
+	[40, -4, 8, -32, -158, 32, 158],
+	[48, 2, 4, -50, -72, 50, 72],
+	[56, 4, 0, -22, 16, 22, -16],
+]
+# Two extra columns supply torso yaw and the right-hand staff direction.
+const VICTORY_ARMS := [
+	[0, 4, 0, -90, -90, 18, -64, 0, 180],
+	[12, 17, 6, -105, -112, -22, -96, -60, 159],
+	[18, 8, 2, -62, -153, 76, 162, -32, 125],
+	[24, -5, 0, 155, 168, 149, 171, 0, 88],
+	[32, -13, -6, 116, 93, 110, 93, 30, 10],
+	[38, -12, 3, 155, 57, 75, 38, 24, -18],
+	[42, -10, 6, 158, 36, 40, 32, 16, -27],
+	[46, -5, 3, 158, 30, 46, 48, 12, -31],
+	[54, -2, -8, 29, 64, 60, 42, 7, -32],
+	[62, 6, 2, -26, -52, 18, -48, -6, -144],
+	[68, 5, 0, -78, -86, 18, -62, -2, -180],
+	[72, 4, 0, -90, -90, 18, -64, 0, -180],
+]
 const PELVIS_HEM_OFFSET := 0.05
 # Inclusive takes: first, last, facing sign, lead side. Datum converts
 # recorded belt height (or displacement) to pelvis height above support.
@@ -76,6 +107,7 @@ const GAIN := {&"anticipation": 0.78, &"startup": 1.15, &"active": 1.30,
 const PARENT := [-1, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9]
 const MARGIN_LIMIT := [0, 37, 44, 170, 143, 122, 135, 170, 143, 122, 135]
 static var _clips := {}
+static var _directed_clips := {}
 
 
 class Pose:
@@ -150,7 +182,7 @@ class Pose:
 				out[i + 4] = tmp
 		return out
 
-	func _project(previous: Array) -> Array[float]:
+	func _project(previous: Array, directed: bool) -> Array[float]:
 		var spine := bearing("spine")
 		var head := bearing("head")
 		if space != &"abs_all" and clip != RUN:
@@ -168,7 +200,20 @@ class Pose:
 			var elbow := out[8] - out[7]
 			out[7] = out[1] + MARGIN_LIMIT[7]
 			out[8] = out[7] + elbow
-		if clip == TAUNT and take[0] == 57:
+		if directed and clip == TAUNT and take[0] < 140:
+			var victory: bool = take[0] == 57
+			var t := fposmod(tick - 57, VICTORY_PERIOD) if victory else tick
+			var key := performance_key(VICTORY_ARMS if victory else TAUNT_ARMS, t)
+			out[0] = key[0] * 0.4
+			const UPPER := [1, 2, 3, 4, 7, 8]
+			for i in UPPER.size():
+				out[UPPER[i]] = key[i]
+			var bend := 100.0 if victory else 82.0
+			out[5] = -55
+			out[6] = out[5] + bend
+			out[9] = 55
+			out[10] = out[9] - bend
+		elif clip == TAUNT and take[0] == 57:
 			# Spread the hips through both dips. Keep the raised arm on
 			# the same shoulder stop as the fist crosses the crown.
 			var knee := out[6] - out[5]
@@ -212,7 +257,32 @@ class Pose:
 				out[7] = lerpf(-93, 94, smoothstep(10, 17, tick))
 		if previous:
 			out[0] = previous[0] + wrapf(out[0] - previous[0], -180, 180)
-		if clip == MEDITATE and take[0] == 0:
+		if directed and clip == MEDITATE and tick < 206:
+			# Fold both shins inward, passing through extension only while
+			# changing knee polarity at the two profile transitions.
+			var fold := smoothstep(12, 18, tick) * clampf((192 - tick) / 6, 0, 1)
+			var recover := smoothstep(192, 206, tick)
+			var measured := out.duplicate()
+			var open := smoothstep(0, 12, tick)
+			out[0] = 0
+			out[1] = -4 * (1.0 - smoothstep(40, 62, tick))
+			out[2] = out[1] * 2
+			out[5] = -50 * open
+			out[6] = out[5] + 135 * fold
+			out[9] = 50 * open
+			out[10] = out[9] - 135 * fold
+			# The right palm leads by five video frames. Curl the forearms
+			# up while the elbows stay below the shoulder line.
+			var right_lift := smoothstep(40, 54, tick)
+			var left_lift := smoothstep(50, 64, tick)
+			out[3] = -lerpf(9, 48, right_lift)
+			out[4] = -lerpf(24, 132, right_lift)
+			out[7] = lerpf(9, 48, left_lift)
+			out[8] = lerpf(24, 132, left_lift)
+			if recover > 0:
+				for i in out.size():
+					out[i] = lerpf(out[i], measured[i], recover)
+		elif clip == MEDITATE and take[0] == 0:
 			# Pass through extension at the turn, so half-ticks on
 			# either side of the window retain the correct polarity.
 			var distance := minf(absf(tick - LOTUS_WINDOW.x), absf(tick - LOTUS_WINDOW.y))
@@ -241,29 +311,56 @@ class Pose:
 		return out
 
 
+	static func performance_key(keys: Array, tick: float) -> Array[float]:
+		var i := 0
+		while i < keys.size() - 2 and tick > keys[i + 1][0]:
+			i += 1
+		var a: Array = keys[i]
+		var b: Array = keys[i + 1]
+		var t := smoothstep(a[0], b[0], tick)
+		var values: Array[float] = []
+		for j in range(1, a.size()):
+			values.append(lerpf(a[j], b[j], t))
+		return values
+
+
+# In the directed takes the belt is measured from the floor. The longer
+# source clips retain their original belt samples for normal playback.
+static var directed_take := &""
+
+
+static func lotus_height(t: float) -> float:
+	return 0.43 + 0.54 * smoothstep(LOTUS_SEATED + 8, LOTUS_SEATED + 47, t)
+
+
 static func _vector(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
 
 
 static func data(id: StringName) -> Dictionary:
-	if not _clips.has(id):
+	# A recorder may play both versions in the same process. Never reuse
+	# the hinge projections of a directed take for the live match.
+	var directed := (id == MEDITATE and directed_take == &"meditate") \
+		or (id == TAUNT and directed_take in [&"taunt", &"victory"])
+	var cache := _directed_clips if directed else _clips
+	if not cache.has(id):
 		var path := ProjectSettings.globalize_path("res://").path_join("../research/motion/%s/keyposes.json" % id)
 		var clip: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 		assert(clip.move_id == id and not clip.keyframes.is_empty(), "Invalid motion study " + path)
-		_clips[id] = clip
-		clip.hinges = _bake(id)
-	return _clips[id]
+		cache[id] = clip
+		clip.hinges = _bake(id, directed)
+	return cache[id]
 
 
 # Project once at capture rate. Work in hinge space, where opposite sides
 # of a folded elbow are far apart. Keep cuts independent and spread abrupt
 # changes over adjacent frames without shifting the whole take in time.
-static func _bake(id: StringName) -> Array:
+static func _bake(id: StringName, directed: bool) -> Array:
 	var track := []
 	for take in CLIP_SPEC[id].takes:
 		var previous := []
 		for frame in range(take[0], take[1] + 1):
-			previous = sample(id, frame)._project(previous)
+			previous = sample(id, frame)._project(previous, directed)
 			track.append(previous)
 		# Parent-first so a child's remaining travel accounts for its
 		# parent's rotation. Each correction stays between the two keys.
@@ -335,6 +432,16 @@ static func sample(id: StringName, tick: float) -> Pose:
 
 	p.stiffness = GAIN.get(p.phase, 1.0)
 	p.damping = 0.74 - 0.10 * clampf(absf(p.overshoot) / 20, 0, 1)
+	if id == MEDITATE and p.tick < 188 and directed_take == &"meditate":
+		p.stiffness = 1.45
+		p.damping = 0.85
+		p.root.y = lotus_height(p.tick)
+	elif id == TAUNT and p.tick < 140 and directed_take in [&"taunt", &"victory"]:
+		p.stiffness = 1.35
+		p.damping = 0.8
+		if directed_take == &"victory" and p.tick >= 57:
+			var beat := fposmod(p.tick - 57, VICTORY_PERIOD)
+			p.root.y = -0.08 * smoothstep(32, 40, beat) * (1.0 - smoothstep(40, 52, beat))
 	return p
 
 
