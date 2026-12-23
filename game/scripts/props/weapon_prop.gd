@@ -205,6 +205,8 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 		var length: float = $Collision.shape.height
 		anchor.z += .14
 		global_position = anchor + Vector3.RIGHT * fighter.facing * (.5 - STAFF_GRIP) * length
+	elif kind == &"fish":
+		collision_mask &= ~FIGHTER
 	elif kind == &"nunchaku":
 		_align_links()
 	collision_layer = PICKUP if kind in [&"fish", &"noodles"] else PROP
@@ -278,7 +280,9 @@ func drop() -> void:
 
 
 func _detach() -> void:
-	if kind == &"staff" and is_instance_valid(_hand):
+	if kind == &"fish":
+		collision_mask |= FIGHTER
+	elif kind == &"staff" and is_instance_valid(_hand):
 		global_position.z = _hand.global_position.z
 	elif kind == &"nunchaku":
 		for part in _parts:
@@ -366,8 +370,20 @@ func _physics_process(dt: float) -> void:
 				var turn := angle_difference(rotation.z, _angle)
 				speed = clampf(turn * 22.0, -16.0, 16.0)
 				angular_velocity.z = move_toward(angular_velocity.z, speed, 450 * dt)
+			if kind == &"fish":
+				# Let the wrist clear nearby arms during the backswing. Enable
+				# a single contact pass as the fish descends through the chest.
+				var active := holder._weapon_clock >= 13 and holder._weapon_clock < 24
+				if active != _swinging:
+					_swinging = active
+					if active:
+						collision_mask |= FIGHTER
+						_struck.clear()
+						_cue(&"whoosh", global_position)
+					else:
+						collision_mask &= ~FIGHTER
 			# A fresh pass can land after reversal or half a continuous turn.
-			if absf(speed) > 5 and (not _swinging or speed * _sweep_angle < 0 or absf(_sweep_angle) >= PI):
+			elif absf(speed) > 5 and (not _swinging or speed * _sweep_angle < 0 or absf(_sweep_angle) >= PI):
 				# Keep the fractional step across consecutive half turns.
 				_sweep_angle = fmod(_sweep_angle, PI) if _swinging and speed * _sweep_angle > 0 else 0.0
 				_swinging = true
@@ -485,9 +501,7 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 	if target and is_instance_valid(_source) and target != _source and active:
 		if speed >= 3 and target.health > 0:
 			_struck.append(target)
-			var ceramic := kind in [&"clay_pot", &"gold_pot"]
-			var launch := Vector3(signf(velocity.x)*2.4, 2.33 if ceramic else 2.8, 0) * H
-			if target.receive_hit(_source, 10, launch, true, ceramic):
+			if _hit_fighter(target, body, velocity):
 				_cue(&"hit", body.global_position)
 	if break_impulse > 0 and impulse >= break_impulse:
 		shatter(impulse, velocity)
@@ -496,6 +510,36 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 		queue_free()
 	elif speed > 3:
 		_cue(&"plastic_clack", point)
+
+
+func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3) -> bool:
+	var side := signf(velocity.x)
+	var ceramic := kind in [&"clay_pot", &"gold_pot"]
+	var launch := Vector3(side * 2.4, 2.33 if ceramic else 2.8, 0) * H
+	var tier := -1
+	var slide := 0.0
+	if kind == &"fish" and holder:
+		# Launch away from the wielder even on the descending part of the arc.
+		side = signf(target.pelvis.global_position.x - holder.pelvis.global_position.x)
+		launch = Vector3(side * 5.6, 13.8, 0)
+	elif kind == &"clay_pot" and _thrown and target.grounded:
+		# The rim breaks on contact. Only the short, planted recoil remains.
+		ceramic = false
+		tier = ActiveRagdollFighter.HitTier.LIGHT
+		slide = side * 1.1
+		launch = Vector3.RIGHT * slide
+	elif kind == &"staff":
+		if target.grounded and body.name.begins_with("Shin") and side != 0:
+			tier = ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN
+			launch = Vector3.RIGHT * side * 8.66
+		elif _thrown:
+			slide = clampf(mass * velocity.x * .45, -3.5, 3.5)
+	var landed := target.receive_hit(_source, 10, launch, true, ceramic, tier, Vector3.ZERO, slide)
+	if landed and kind == &"staff" and _thrown:
+		# Use the contact snapshot, since Jolt has already arrested the tip.
+		linear_velocity.x = -.30 * velocity.x
+		angular_velocity.z = clampf(-velocity.x * .62, -12, 12)
+	return landed
 
 
 func shatter(impulse: float, incoming := Vector3.ZERO) -> bool:

@@ -30,6 +30,9 @@ func _run() -> void:
 		await _throw(side, true)
 		await _spin(side)
 		await _staff(side)
+		await _fish(side)
+		await _projectile(side, "staff")
+		await _projectile(side, "clay_pot")
 		for kind in ["crate", "clay_pot", "gold_pot"]:
 			await _carry(side, kind)
 	lab.free()
@@ -61,7 +64,7 @@ func _box(at: Vector3, size: Vector3, layer := Fighter.WORLD) -> void:
 	lab.add_child(body)
 
 
-func _setup(side: int, opponent := false) -> void:
+func _setup(side: int, opponent := false, gap := .86) -> void:
 	if lab:
 		lab.free()
 	lab = Node3D.new()
@@ -73,7 +76,7 @@ func _setup(side: int, opponent := false) -> void:
 	if opponent:
 		b = Fighter.new()
 		b.facing = -side
-		b.position.x = .86 * side
+		b.position.x = gap * side
 		lab.add_child(b)
 	await _wait(30)
 
@@ -203,6 +206,75 @@ func _staff(side: int) -> void:
 		_check(absf(grip - .42) < .025, "staff grip fraction", grip)
 		a.swing_prop(aim)
 		await _wait(18)
+
+
+func _fish(side: int) -> void:
+	await _setup(side, true, 1.02)
+	var fish := _equip("fish")
+	var hits: Array[int] = []
+	fish.combat_cue.connect(func(cue, _at):
+		if cue == &"hit":
+			hits.append(b.health))
+	await _wait(22)
+	var start := a.pelvis.position
+	a.swing_prop(Vector2.DOWN)
+	await _wait(12)
+	_check(a.bodies.Torso.rotation_degrees.z * side > 10 and b.health == 100,
+		"fish loaded before contact", a.bodies.Torso.rotation_degrees.z)
+	a.swing_prop(Vector2(side, -.3))
+	var elapsed := 0
+	while elapsed < 12 * step and b.health == 100:
+		await physics_frame
+		elapsed += 1
+	var tick := 34.0 + float(elapsed) / step
+	_check(tick >= 36 and tick <= 44 and hits == [90], "one confirmed fish hit", [tick, hits])
+	_check(absf(a.pelvis.position.x - start.x) < .2, "planted fish swing")
+	var contact := b.pelvis.position
+	await _wait(6)
+	_check(b._hit_state == Fighter.HitTier.LAUNCH and not b.grounded and b._motor_strength() <= .2,
+		"limp fish launch", b._hit_state)
+	await _wait(14)
+	var travel := b.pelvis.position - contact
+	_check(travel.x * side > 1 and travel.y >= 2 * Fighter.H and hits.size() == 1,
+		"fish up and away", travel)
+	fish.drop()
+	_check(fish.collision_mask & Fighter.FIGHTER != 0, "loose fish collision restored")
+
+
+func _projectile(side: int, kind: String) -> void:
+	var staff := kind == "staff"
+	await _setup(side, true, 4.8 if staff else 3.2)
+	var item := _equip(kind)
+	await _wait(32)
+	a.press(&"throw", Vector2(side, .08))
+	await _wait(8)
+	_check(a.held_prop == item, kind + " windup")
+	var elapsed := 0
+	while elapsed < 22 * step and b.health == 100:
+		await physics_frame
+		elapsed += 1
+	var flight := float(elapsed) / step
+	_check(absf(flight - (11.5 if staff else 7.5)) <= 1, kind + " flight ticks", flight)
+	_check(b.health == 90 and not b.knocked_down, kind + " standing hit", [b.health, b._hit_state])
+	var contact := b.pelvis.position
+	if staff:
+		_check(item.linear_velocity.x * side < -3 and -item.angular_velocity.z * side > 8,
+			"staff rebounds with spin", [item.linear_velocity, item.angular_velocity])
+		await _wait(20)
+		var shift := (b.pelvis.position.x - contact.x) * side
+		_check(shift >= .6 and b.health == 90, "staff stagger travel", shift)
+		return
+	_check(not is_instance_valid(item) or item.shattered_already, "clay shatters")
+	var planted := true
+	var lean := 0.0
+	for i in 28 * step:
+		planted = planted and b.grounded and not b.knocked_down and b.pelvis.position.y < contact.y + .15
+		lean = maxf(lean, absf(b.bodies.Torso.rotation_degrees.z))
+		await physics_frame
+	var travel := b.pelvis.position - contact
+	_check(planted and lean >= 15 and lean <= 30, "grounded clay recoil", lean)
+	_check(not b.in_hitstun() and travel.x * side > .1 and travel.x * side <= .6,
+		"short clay recovery", travel)
 
 
 func _carry(side: int, kind: String) -> void:

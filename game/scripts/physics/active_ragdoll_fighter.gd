@@ -78,13 +78,7 @@ var pose_sticks := Vector2.ZERO
 var carrying: ActiveRagdollFighter
 var held_by: ActiveRagdollFighter
 var grip: PinJoint3D
-var held_prop: WeaponProp:
-	set(prop):
-		held_prop = prop
-		if prop and prop.kind == &"staff" and not prop.struck.is_connected(_staff_contact):
-			prop.struck.connect(_staff_contact.bind(prop))
-
-var _swept_target: ActiveRagdollFighter
+var held_prop: WeaponProp
 
 # Parent-first arrays. All anchors and offsets are in the standing bind pose.
 var _parts: Array[RigidBody3D] = []
@@ -141,6 +135,7 @@ const STRING_B := [Vector4i(77,4,8,20), Vector4i(97,6,10,20), Vector4i(117,2,12,
 enum HitTier { LIGHT, HEAVY_STAGGER, LAUNCH, SWEEP_KNOCKDOWN }
 var _hit_state := -1
 var _hit_clock := 0.0
+var _stagger_speed := 0.0
 var _rise_origin := 0.0
 var _roll_lead := 0.0
 var _wall_hit_pos: Vector3
@@ -1194,29 +1189,13 @@ func _staff_sweep(staff: WeaponProp) -> void:
 				return
 
 
-# WeaponProp emits struck immediately before resolving damage. Keep the
-# part identity for that call only, including the release pass of a staff.
-func _staff_contact(body: Node3D, _point: Vector3, speed: float, staff: WeaponProp) -> void:
-	if staff._source != self:
-		return
-	_swept_target = null
-	if speed >= 3 and (staff._swinging or staff._thrown) and body.name.begins_with("Shin"):
-		var target := body.get_parent() as ActiveRagdollFighter
-		if target and target != self and target.health > 0:
-			_swept_target = target
-
-
 func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
-		blockable := true, ceramic := false, tier := -1, incoming := Vector3.ZERO) -> bool:
+		blockable := true, ceramic := false, tier := -1, incoming := Vector3.ZERO,
+		stagger_speed := 0.0) -> bool:
 	if team >= 0 and source != self and source.team == team:
 		return false
 	if incoming == Vector3.ZERO:
 		incoming = (source.pelvis.global_position - pelvis.global_position).normalized()
-	if source._swept_target == self:
-		source._swept_target = null
-		if grounded and tier < 0 and velocity.x != 0:
-			tier = HitTier.SWEEP_KNOCKDOWN
-			velocity = Vector3(signf(velocity.x) * 8.66, 0, 0)
 	if blockable and _blocking(incoming):
 		if _guard_age <= 6:
 			_push(velocity * 0.03)
@@ -1253,6 +1232,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	if absf(incoming.x) > 0.01:
 		facing = 1 if incoming.x > 0 else -1
 	_hit_state = tier
+	_stagger_speed = stagger_speed if tier < HitTier.LAUNCH else 0.0
 	_hit_clock = [0, 50 if interrupted else 24, 73, 4][tier]
 	knocked_down = tier >= HitTier.LAUNCH
 	match tier:
@@ -1813,9 +1793,11 @@ func _special_pose(step: float, base: Motion.Pose) -> Motion.Pose:
 		return null
 	if held_prop.kind in [&"nunchaku", &"fish"] and _weapon_clock >= 0:
 		var fish := held_prop.kind == &"fish"
-		var pose := Motion.sample(Motion.WHIP, _weapon_clock + (40 if fish else 0))
+		# Stretch the fish take over 32 ticks, leaving the chain at full speed.
+		var tick := remap(_weapon_clock, 0, 32, 40, 60) if fish else _weapon_clock
+		var pose := Motion.sample(Motion.WHIP, tick)
 		_weapon_clock += step
-		if _weapon_clock >= (21 if fish else 40):
+		if _weapon_clock >= (33 if fish else 40):
 			_weapon_clock = -1
 		return pose
 	if held_prop.kind in [&"clay_pot", &"gold_pot", &"crate"] and action in [&"", &"grab"]:
@@ -1842,6 +1824,9 @@ func _pose() -> Array[float]:
 		var roll := Motion.sample(Motion.SUPINE, _motion.tick + lead).targets()
 		lean = roll[1]
 		head = roll[2]
+	if _motion.clip == Motion.HIT and _motion.tick < 24 and _stagger_speed != 0:
+		# Catch a light projectile on the rear foot without folding at the waist.
+		lean = minf(lean, 25) * (1 - smoothstep(14, 23, _motion.tick))
 	if _motion.clip == Motion.IDLE and action == &"" and not holding_prop and not held_prop:
 		# Center the load over the soles at rest.
 		lean += 2.5
@@ -1897,6 +1882,13 @@ func _pose() -> Array[float]:
 				pose_angles[i] = gait[i]
 			return _oriented(pose_angles)
 		Motion.WHIP, Motion.PROP_THROW, Motion.TAUNT, Motion.LIGHTNING, Motion.MEDITATE:
+			if _motion.clip == Motion.PROP_THROW and _throw_take == 0 and held_prop and held_prop.kind == &"clay_pot":
+				# Push from the belly hold. Lead the physical wrist by a few ticks.
+				var extension := smoothstep(1, 6, _action_tick)
+				pose_angles[7] = lerpf(-22, 75, extension)
+				pose_angles[8] = lerpf(68, 89 + aim, extension)
+				pose_angles[3] = lerpf(12, 65, extension)
+				pose_angles[4] = lerpf(94, 92 + aim, extension)
 			if action == &"lightning_ball" and _action_tick >= 24:
 				# Push along the throw, easing out of the lean over six video frames.
 				var elapsed := _action_tick - 24
@@ -2045,8 +2037,10 @@ func _pose() -> Array[float]:
 	if is_instance_valid(held_prop) and action != &"throw":
 		if held_prop.kind == &"staff":
 			if _motion.clip != Motion.STAFF or not _staff_turn:
-				upper = 66 + 80 * absf(sin(held_prop.rotation.z))
-				lower = 97 + 70 * absf(sin(held_prop.rotation.z))
+				var tilt := absf(sin(held_prop.rotation.z))
+				var walking := _motion.clip == Motion.WALK
+				upper = lerpf(80 if walking else 66, 146, tilt)
+				lower = lerpf(112 if walking else 97, 167, tilt)
 				var support := _staff_support(upper, lower)
 				rear_upper = support.x
 				rear_lower = support.y
@@ -2071,6 +2065,9 @@ func _pose() -> Array[float]:
 				lower = front.y
 				rear_upper = back.x
 				rear_lower = back.y
+		elif held_prop.kind == &"fish":
+			upper = Motion.FISH_REST.x
+			lower = Motion.FISH_REST.y
 		else:
 			upper = 112
 			lower = 149
@@ -2167,6 +2164,9 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 			Motion.COMBO:
 				speed += facing * clampf(_motion.velocity.x * _motion.direction(), 0, 3.5)
 		rate = 30
+	if _motion.clip == Motion.WHIP and _motion.tick >= 40 and grounded:
+		speed = 0
+		rate = 32
 	if _motion.clip == Motion.STAFF and not _staff_turn and _weapon_clock >= 30:
 		speed += facing * 2.6
 	if _motion.clip == Motion.HIT:
@@ -2174,10 +2174,15 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		# the victim forward to an earlier world-space position.
 		speed = 0
 		rate = 8.4
+		if _motion.tick < 24 and _stagger_speed != 0:
+			speed = _stagger_speed * (1 - smoothstep(10, 22, _motion.tick))
 		if _motion.tick >= 24:
 			rate = 70
 			if _motion.tick < 73:
 				speed = minf(0, _motion.velocity.x) * facing
+				# Keep the initial slide until the planted foot catches the load.
+				if _stagger_speed != 0:
+					speed = lerpf(_stagger_speed, speed, smoothstep(34, 43, _motion.tick))
 	elif _motion.clip == Motion.GRAB:
 		speed = clampf(_motion.velocity.x * facing * 0.65, -4.5, 4.5) if _motion.tick < 48 else _axis * CARRY_SPEED
 	elif _motion.clip == Motion.SUPINE:
@@ -2362,7 +2367,7 @@ func _balance(dt: float) -> void:
 	var punching := (_strike == &"punch_light" or _strike == &"punch_heavy") and _motion.tick <= 15
 	var lead := 7 if facing > 0 else 3
 	var turning_staff := _motion.clip == Motion.STAFF and _staff_turn
-	var loaded := is_instance_valid(held_prop) and (held_prop.kind == &"nunchaku" or
+	var loaded := is_instance_valid(held_prop) and (held_prop.kind in [&"nunchaku", &"fish"] or
 		_motion.clip == Motion.CARRY or _motion.clip == Motion.PROP_THROW or turning_staff)
 	var mean := Vector3.ZERO
 	for i in _parts.size():
