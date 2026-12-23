@@ -12,6 +12,7 @@ const Router := preload("res://scripts/input/pad_router.gd")
 
 var players := 2
 var bot_seats: Array[int] = []
+var roster_locked := false
 var _missing := {}
 var _manual := false
 var _owns_pause := false
@@ -90,6 +91,7 @@ func _update() -> void:
 	elif _owns_pause:
 		_owns_pause = false
 		get_tree().paused = false
+	_missing.sort()
 	changed.emit(_manual, _missing.keys())
 
 

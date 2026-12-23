@@ -10,6 +10,7 @@ const EDGE := 6.0
 const FLOOR := .8
 const DAMAGE := {&"punch":6, &"kick":8, &"heavy_punch":12, &"heavy_kick":14,
 	&"slam":10, &"firefly":16, &"lightning_ball":16, &"sweep":10, &"throw":12}
+const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick"]
 var actors: Array[Pawn] = []
 var controllers: Array[Brain] = []
 var mode: String
@@ -55,6 +56,34 @@ class Pawn:
 	var idle := 0
 	var last_hit := -1000
 	var damage := 0
+	# Counts are in 30 Hz decisions, independent of input substeps.
+	var samples := 0
+	var idle_ticks := 0
+	var guard_ticks := 0
+	var longest_guard := 0
+	var guard_run := 0
+	var first_response := 0
+	var strikes := 0
+	var whiffs := 0
+	var actions := {}
+
+	func record(brain: Brain) -> void:
+		samples += 1
+		if not first_response and brain.state != &"Observe":
+			first_response = samples - 1
+		if idle > 0:
+			idle_ticks += 1
+		if action == &"guard":
+			guard_ticks += 1
+			guard_run += 1
+			longest_guard = maxi(longest_guard, guard_run)
+		else:
+			guard_run = 0
+		if frame == 0 and action != &"":
+			actions[action] = actions.get(action, 0) + 1
+		if brain.button == &"jump":
+			actions[&"jump"] = actions.get(&"jump", 0) + 1
+
 
 	func _init(i: int, side: int, x: float) -> void:
 		seat = i
@@ -78,7 +107,7 @@ class Pawn:
 			direction = value
 
 	func release_action() -> void:
-		if action == &"guard":
+		if action == &"guard" and frame < 5:
 			frame = 5
 
 	func swing_prop(value: Vector2, _turn: bool) -> void:
@@ -128,6 +157,11 @@ class Pawn:
 	func advance() -> void:
 		if action == &"" or (action == &"guard" and frame >= 3 and frame < 5):
 			return
+		# Count completed active windows. A blocked strike made contact.
+		if action in STRIKES and frame < window.x + window.y and frame + 2 >= window.x + window.y:
+			strikes += 1
+			if not hit:
+				whiffs += 1
 		frame += 2
 		var links: Array = Fighter.STRING_B if extended else Fighter.STRING_A
 		if hit and buffered != &"" and link + 1 < links.size() and frame >= links[link].w:
@@ -214,6 +248,7 @@ func run(frames: int, input_hz := 30, record := false) -> void:
 				a.idle += 1
 				if a.idle == 90:
 					stalls += 1
+			a.record(brain)
 		_step()
 		if actors.size() == 2 and (actors[0].hp <= 0 or actors[1].hp <= 0):
 			break
@@ -276,7 +311,7 @@ func _contact(a: Pawn) -> void:
 		a.hp = mini(100, a.hp + 20)
 		a.hit = true
 		return
-	if a.action == &"guard":
+	if a.action in [&"guard", &"taunt"]:
 		return
 	if a.action == &"throw":
 		a.hit = true

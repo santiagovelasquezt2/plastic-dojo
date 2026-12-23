@@ -4,6 +4,7 @@ extends Node3D
 signal finished
 
 const ArenaVoices := preload("res://scripts/audio/arena_voices.gd")
+const Pickups := preload("res://scripts/ai/bot_pickups.gd")
 const Brain := preload("res://scripts/ai/bot_brain.gd")
 const World := preload("res://scripts/ai/bot_world.gd")
 const Mode := preload("res://scripts/modes/mode_base.gd")
@@ -56,11 +57,13 @@ const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
 			bot_difficulty.append(clampi(value[i].get("difficulty", 1), 0, 4))
 			custom_slots.append(value[i].get("custom_slot", -1))
 @export var bot_seed := 1
+var roster_locked := false
 @export var bot_enabled := false:
 	get: return 1 in bot_seats
 	set(value):
 		if value and 1 not in bot_seats:
 			bot_seats.append(1)
+			bot_seats.sort()
 		elif not value:
 			bot_seats.erase(1)
 			_brains.erase(1)
@@ -80,13 +83,18 @@ var _custom_parts := {}
 var _stances: Array[ReadyStance] = []
 var _sun: DirectionalLight3D
 var _opening_center: Vector3
-var _bot_delay := 0.0
+var _bot_ticks := 0
+# SoloArena sets the inter-wave pause in seconds.
+var _bot_delay: float:
+	get: return float(_bot_ticks) / Engine.physics_ticks_per_second
+	set(value): _bot_ticks = roundi(value * Engine.physics_ticks_per_second)
 var _bot_life := 0
 var _brains := {}
+var _pickups: Pickups
 var _bot_world: World
 var _bot_snapshot := {}
-var _reset_delay := 0.0
-var _winner_hold := 0.0
+var _reset_delay := 0
+var _winner_hold := 0
 @onready var _pause := Pause.new()
 var _input_tick := -1
 var _pending_inputs: Array[Array] = []
@@ -145,6 +153,7 @@ func _ready() -> void:
 	_spawn_fighters(player_count)
 	_prefer_human_seats()
 	_pause.bot_seats = bot_seats
+	_pause.roster_locked = roster_locked
 	_pause.players = fighters.size()
 	_pause.exit_requested.connect(_finish)
 	_pause.interrupted.connect(_stop_input)
@@ -189,7 +198,8 @@ func _load_custom_parts() -> void:
 	if custom_slots.is_empty():
 		return
 	var save := ConfigFile.new()
-	if FileAccess.file_exists(editor_save_path):
+	if not (DisplayServer.get_name() == "headless" and editor_save_path.begins_with("user://")) \
+			and FileAccess.file_exists(editor_save_path):
 		save.load(editor_save_path)
 	for i in mini(custom_slots.size(), player_count):
 		var slot := custom_slots[i]
@@ -296,14 +306,16 @@ func _update_player(i: int, dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	var hz := Engine.physics_ticks_per_second
+	var ticks := roundi(dt * hz)
 	if mode.winner >= 0:
 		if _winner_hold > 0:
-			_winner_hold -= dt
-			if _winner_hold < 0.000001:
+			_winner_hold -= ticks
+			if _winner_hold <= 0:
 				_winner_hold = 0
 				_reveal_winner()
-		_reset_delay -= dt
-		if _reset_delay < 0.000001:
+		_reset_delay -= ticks
+		if _reset_delay <= 0:
 			_finish()
 		return
 	var ko := mode.tick(dt, _reset_delay > 0)
@@ -316,8 +328,8 @@ func _physics_process(dt: float) -> void:
 	if mode.winner >= 0:
 		# Hold the final picture locally. The match controller keeps
 		# ticking so it can release the winner without a global time change.
-		_reset_delay = 3.0
-		_winner_hold = CAMERA.WINNER_HOLD
+		_reset_delay = 3 * hz
+		_winner_hold = roundi(CAMERA.WINNER_HOLD * hz)
 		camera.hold_winner()
 		# Only winners resume after the hold. Sever grips while both bodies
 		# still have a Jolt space, including a throw queued at the buzzer.
@@ -332,9 +344,9 @@ func _physics_process(dt: float) -> void:
 			child.process_mode = Node.PROCESS_MODE_DISABLED
 		return
 	if _reset_delay > 0:
-		_reset_delay -= dt
-		if _reset_delay <= 1e-6:
-			_reset_delay = 0.0
+		_reset_delay -= ticks
+		if _reset_delay <= 0:
+			_reset_delay = 0
 			_bot_life += 1
 			_spawn_fighters(player_count)
 			mode.respawn()
@@ -345,12 +357,16 @@ func _physics_process(dt: float) -> void:
 		for fighter in fighters:
 			fighter.set_move(0.0)
 		# Observed KO to refill in B 17056–17140 and M 6282–6464.
-		_reset_delay = 1.2
+		_reset_delay = roundi(1.2 * hz)
 		if mode_name == "Dodgeball":
-			_reset_delay = 84.0 / 60
+			_reset_delay = roundi(84.0 * hz / 60)
 		elif mode_name == "Deathmatch" and stage.name == &"Windmill":
-			_reset_delay = 182.0 / 60
+			_reset_delay = roundi(182.0 * hz / 60)
 		return
+	if bot_seats and mode_name == "Deathmatch" and stage.name in [&"Glade", &"Windmill"]:
+		if not _pickups:
+			_pickups = Pickups.new(bot_seed)
+		_pickups.tick(self, ticks)
 	_bot_snapshot = {}
 	for i in fighters.size():
 		if i in bot_seats:
@@ -414,10 +430,9 @@ func _difficulty(i: int) -> int:
 
 
 func _spar(dt: float, i := 1) -> void:
-	_stances[i].release()
 	# SoloArena replaces the second fighter between Survival waves.
 	if not mode and _bot_delay > 0:
-		_bot_delay = maxf(0, _bot_delay - dt)
+		_bot_ticks = maxi(0, _bot_ticks - roundi(dt * Engine.physics_ticks_per_second))
 		if _brains.erase(i):
 			_bot_life += 1
 		return
@@ -431,7 +446,8 @@ func _spar(dt: float, i := 1) -> void:
 		if not _bot_world:
 			_bot_world = World.new(stage)
 		_bot_snapshot = _bot_world.snapshot(self, mode.teams if mode else [])
-	brain.think(dt, fighters[i], _bot_snapshot)
+	if brain.think(dt, fighters[i], _bot_snapshot) and brain.state != &"Observe":
+		_stances[i].release()
 
 
 func _aim(i: int) -> Vector2:
@@ -490,6 +506,8 @@ func _drain_input() -> void:
 			aim = _aim(i)
 		for move: StringName in queue:
 			if move == &"toggle_bot":
+				if roster_locked:
+					continue
 				bot_enabled = not bot_enabled
 				_prefer_human_seats()
 				fighter.free_pose = false

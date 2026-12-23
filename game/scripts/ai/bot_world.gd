@@ -45,6 +45,16 @@ static func observe(fighter: Fighter, seat: int, team: int) -> Dictionary:
 	}
 
 
+# Equal-cost pickups and simultaneous hazards must have stable priority
+# after a respawn or a scene reordering. Positions are already projected.
+static func _prop_before(a: Dictionary, b: Dictionary) -> bool:
+	if a.pos != b.pos:
+		return a.pos < b.pos
+	if a.kind != b.kind:
+		return String(a.kind) < String(b.kind)
+	return a.vel < b.vel
+
+
 func snapshot(arena: Node, teams: Array[int]) -> Dictionary:
 	var fighters := []
 	for i in arena.fighters.size():
@@ -53,10 +63,12 @@ func snapshot(arena: Node, teams: Array[int]) -> Dictionary:
 	for prop: WeaponProp in arena.get_tree().get_nodes_in_group(WeaponProp.GROUP):
 		if arena.is_ancestor_of(prop) and prop.available():
 			props.append({kind=prop.kind, pos=xy(prop.global_position), vel=xy(prop.linear_velocity)})
-	var hazards := []
+	props.sort_custom(_prop_before)
+	var hazards: Array[Vector2] = []
 	for shape in _hazards:
 		if is_instance_valid(shape) and not shape.disabled:
 			hazards.append(xy(shape.global_position))
+	hazards.sort() # All hazards share one avoidance rule.
 	# A support interval is (left, right, top). Reproject for moving decks.
 	var platforms := []
 	for i in _surfaces.size():
@@ -64,6 +76,7 @@ func snapshot(arena: Node, teams: Array[int]) -> Dictionary:
 		if is_instance_valid(shape) and not shape.disabled and shape.get_parent().collision_layer:
 			var box := shape.global_transform * _boxes[i]
 			platforms.append(Vector3(box.position.x, box.end.x, box.end.y))
+	platforms.sort()
 	var goal := {}
 	var mode = arena.mode
 	if mode and "zone" in mode:

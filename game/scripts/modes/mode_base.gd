@@ -12,7 +12,12 @@ var scores := PackedInt32Array()
 var ranks := PackedInt32Array()
 var winners: Array[int] = []
 var teams: Array[int] = []
-var remaining := 0.0
+# Keep seconds for HUD and callers that shorten a round. Counters advance
+# in whole simulation ticks, including when the winner hold is fast-forwarded.
+var _remaining_ticks := 0
+var remaining: float:
+	get: return float(_remaining_ticks) / Engine.physics_ticks_per_second
+	set(value): _remaining_ticks = maxi(0, ceili(value * Engine.physics_ticks_per_second - 1e-8))
 var limit := 0
 var winner := -1
 var focus: Array[Node3D] = []
@@ -21,7 +26,7 @@ var _resetting := false
 var _previous_health := PackedInt32Array()
 var _hit_damage := PackedInt32Array()
 var _last_attacker := PackedInt32Array()
-var _credit_left := PackedFloat32Array()
+var _credit_left := PackedInt32Array()
 
 
 func setup(level: Node3D, players: Array[Fighter], seconds: int, score_limit: int) -> void:
@@ -61,7 +66,7 @@ func _hit(source: Fighter, amount: int, victim: int) -> void:
 	var attacker := fighters.find(source)
 	if attacker >= 0 and attacker != victim:
 		_last_attacker[victim] = attacker
-		_credit_left[victim] = 2.0
+		_credit_left[victim] = 2 * Engine.physics_ticks_per_second
 		damage(attacker, amount)
 	_hit_damage[victim] += amount
 
@@ -119,6 +124,7 @@ func _resolve() -> void:
 func tick(dt: float, resetting: bool) -> bool:
 	if winner >= 0:
 		return false
+	var ticks := roundi(dt * Engine.physics_ticks_per_second)
 	var ko := false
 	if not resetting:
 		play(minf(dt, remaining))
@@ -141,12 +147,10 @@ func tick(dt: float, resetting: bool) -> bool:
 				ko = true
 			_previous_health[i] = fighters[i].health
 			if fighters.size() > 2:
-				_credit_left[i] -= dt
+				_credit_left[i] -= ticks
 				if _credit_left[i] <= 0:
 					_last_attacker[i] = -1
-	remaining = maxf(0, remaining - dt)
-	if remaining < 0.000001:
-		remaining = 0
+	_remaining_ticks = maxi(0, _remaining_ticks - ticks)
 	_resetting = ko or resetting
 	_resolve()
 	return ko
