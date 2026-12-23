@@ -664,8 +664,8 @@
     "id": "effort.ninja_launch",
     "loop": false,
     "lufs": [
-      -12.3,
-      -12.7
+      -19.8,
+      -20.3
     ],
     "onset_offset_ms": 43,
     "parts": [
@@ -694,8 +694,8 @@
     "id": "effort.ninja_short",
     "loop": false,
     "lufs": [
-      -18.4,
-      -19.0
+      -21.8,
+      -22.3
     ],
     "onset_offset_ms": 10,
     "parts": [
@@ -2082,7 +2082,7 @@
     "loop": false,
     "lufs": [
       -27.8,
-      -26.0
+      -27.4
     ],
     "onset_offset_ms": 2,
     "parts": [
@@ -2108,8 +2108,8 @@
     "id": "round.ko",
     "loop": false,
     "lufs": [
-      -17.9,
-      -18.3
+      -17.1,
+      -16.7
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -2208,8 +2208,8 @@
     "id": "score.bar",
     "loop": false,
     "lufs": [
-      -20.5,
-      -20.6
+      -22.5,
+      -22.6
     ],
     "onset_offset_ms": 39,
     "parts": [
@@ -2338,8 +2338,8 @@
     "id": "bao.oh",
     "loop": false,
     "lufs": [
-      -19.2,
-      -20.1
+      -22.1,
+      -22.6
     ],
     "onset_offset_ms": 142,
     "parts": [
@@ -2368,8 +2368,8 @@
     "id": "bao.pot_short",
     "loop": false,
     "lufs": [
-      -18.0,
-      -18.1
+      -21.9,
+      -22.4
     ],
     "onset_offset_ms": 88,
     "parts": [
@@ -2398,8 +2398,8 @@
     "id": "bao.slam",
     "loop": false,
     "lufs": [
-      -14.1,
-      -13.5
+      -16.3,
+      -16.8
     ],
     "onset_offset_ms": 232,
     "parts": [
@@ -2428,8 +2428,8 @@
     "id": "bao.strain",
     "loop": false,
     "lufs": [
-      -14.5,
-      -14.7
+      -18.6,
+      -19.0
     ],
     "onset_offset_ms": 70,
     "parts": [
@@ -2458,8 +2458,8 @@
     "id": "bao.throw_fall",
     "loop": false,
     "lufs": [
-      -14.5,
-      -14.6
+      -18.4,
+      -18.9
     ],
     "onset_offset_ms": 71,
     "parts": [
@@ -2488,8 +2488,8 @@
     "id": "bao.yow",
     "loop": false,
     "lufs": [
-      -14.9,
-      -15.1
+      -18.8,
+      -19.3
     ],
     "onset_offset_ms": 111,
     "parts": [
@@ -2535,17 +2535,17 @@
       "voice/voice.fall_3.ogg"
     ],
     "frames": [
-      34839,
-      34839,
-      34839
+      39690,
+      39690,
+      39690
     ],
     "group": "character",
     "id": "voice.fall",
     "loop": false,
     "lufs": [
-      -19.3,
-      -20.2,
-      -20.1
+      -18.2,
+      -18.6,
+      -17.9
     ],
     "onset_offset_ms": 76,
     "parts": [
@@ -2577,8 +2577,8 @@
     "id": "voice.ha_pair",
     "loop": false,
     "lufs": [
-      -16.5,
       -16.8,
+      -17.3,
       -16.5
     ],
     "onset_offset_ms": 14,
@@ -2611,9 +2611,9 @@
     "id": "voice.oof",
     "loop": false,
     "lufs": [
-      -12.0,
-      -12.7,
-      -12.2
+      -14.6,
+      -15.1,
+      -14.4
     ],
     "onset_offset_ms": 29,
     "parts": [
@@ -2645,9 +2645,9 @@
     "id": "voice.ouch",
     "loop": false,
     "lufs": [
-      -16.0,
-      -17.7,
-      -16.0
+      -19.4,
+      -19.9,
+      -19.2
     ],
     "onset_offset_ms": 33,
     "parts": [
@@ -2671,17 +2671,17 @@
       "voice/voice.ow_high_3.ogg"
     ],
     "frames": [
-      33736,
-      33736,
-      33736
+      38808,
+      38808,
+      38808
     ],
     "group": "character",
     "id": "voice.ow_high",
     "loop": false,
     "lufs": [
-      -11.5,
-      -11.7,
-      -11.5
+      -13.9,
+      -14.4,
+      -13.6
     ],
     "onset_offset_ms": 12,
     "parts": [
@@ -2709,7 +2709,7 @@
     "id": "voice.ready_giggle",
     "loop": false,
     "lufs": [
-      -13.7
+      -22.9
     ],
     "onset_offset_ms": 315,
     "parts": [
@@ -2735,7 +2735,7 @@
     "id": "voice.ready_laugh",
     "loop": false,
     "lufs": [
-      -21.5
+      -24.1
     ],
     "onset_offset_ms": 345,
     "parts": [
@@ -2761,7 +2761,7 @@
     "id": "voice.ready_roar",
     "loop": false,
     "lufs": [
-      -10.9
+      -23.4
     ],
     "onset_offset_ms": 237,
     "parts": [
@@ -2791,9 +2791,9 @@
     "id": "voice.squeal",
     "loop": false,
     "lufs": [
-      -16.2,
-      -16.4,
-      -16.0
+      -16.9,
+      -17.3,
+      -16.6
     ],
     "onset_offset_ms": 16,
     "parts": [
@@ -2825,9 +2825,9 @@
     "id": "voice.whee",
     "loop": false,
     "lufs": [
-      -18.2,
-      -18.6,
-      -18.8
+      -23.7,
+      -24.2,
+      -23.5
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -2859,9 +2859,9 @@
     "id": "voice.yeah",
     "loop": false,
     "lufs": [
-      -18.9,
-      -18.6,
-      -19.0
+      -22.5,
+      -23.0,
+      -22.2
     ],
     "onset_offset_ms": 99,
     "parts": [

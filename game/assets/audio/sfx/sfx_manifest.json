@@ -3519,7 +3519,7 @@
       "ko_hit_4.wav"
     ],
     "lufs": -11.2,
-    "target_lufs": -22.2,
+    "target_lufs": -22,
     "onset_offset_ms": -18.0,
     "retrigger_ms": 110,
     "jitter_cents": 18.75,
@@ -3527,26 +3527,27 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -21.87,
-        "cents": 19.17,
-        "brightness": 391
+        "lufs": -22.33,
+        "cents": 14.53,
+        "brightness": 592
       },
       {
-        "lufs": -22.38,
-        "cents": 16.54,
-        "brightness": 469
+        "lufs": -22.19,
+        "cents": -2.06,
+        "brightness": 568
       },
       {
-        "lufs": -21.9,
-        "cents": -11.6,
-        "brightness": 330
+        "lufs": -22.29,
+        "cents": -3.67,
+        "brightness": 605
       },
       {
-        "lufs": -21.86,
-        "cents": 34.49,
-        "brightness": 437
+        "lufs": -22.33,
+        "cents": 10.01,
+        "brightness": 570
       }
-    ]
+    ],
+    "lead_ms": 54
   },
   "ko_rays": {
     "id": "ko_rays",
