@@ -200,6 +200,7 @@ var _wall_slammed := false
 var _high_rebound := false
 var _rebound_clock := 0.0
 var _rebound_vx := 0.0
+var _limp_blend := 0.0
 var _last_angles: Array[float] = []
 var _last_goals: Array[Vector3] = []
 var _angular: Array[float] = []
@@ -498,6 +499,7 @@ func _physics_process(dt: float) -> void:
 		_drop_time = maxf(_drop_time, dt)
 	var landing := not grounded and pelvis.linear_velocity.y < -1.0
 	_probe_floor()
+	_apply_limp_damping(dt)
 	if grounded:
 		_extra_jump = false
 		_wall_jump_side = 0
@@ -1906,6 +1908,50 @@ func _settle_press(dt: float) -> void:
 	_push(Vector3.RIGHT * (move_toward(vx, 0, decel * dt) - vx))
 
 
+func _limp_target() -> float:
+	# Prototype <AttributeSets>: hitstun/knockdown/launch/flop drop angular damping 10x.
+	# 0 = fully active, 1 = fully limp.
+	if knocked_down or _throw_flight or _throw_roll:
+		return 1.0
+	if _hit_state == HitTier.HEAVY_STAGGER or _hit_state == HitTier.LAUNCH or _hit_state == HitTier.SWEEP_KNOCKDOWN:
+		return 0.85
+	if _hit_state == HitTier.LIGHT:
+		return 0.25
+	if _getup_clip != &"":
+		# Restore smoothly during get-up as the fighter regains support.
+		var t := 0.0
+		if _motion != null:
+			t = _motion.tick
+		return clampf(1.0 - smoothstep(6.0, 28.0, t), 0.0, 1.0)
+	return 0.0
+
+
+func _apply_limp_damping(dt: float) -> void:
+	var target := _limp_target()
+	var rate := 8.0 if target > _limp_blend else 3.0
+	_limp_blend = move_toward(_limp_blend, target, rate * dt)
+	for i in _parts.size():
+		var body: RigidBody3D = _parts[i]
+		var id: StringName = body.name
+		var active_damp := 1.35
+		var limp_damp := 0.45
+		if id in [&"Pelvis", &"Torso"]:
+			limp_damp = 0.50
+		elif id == &"Head":
+			limp_damp = 0.40
+		else:
+			# Distal limbs relax more so knockdowns can sprawl/fold instead of freezing.
+			limp_damp = 0.35
+		body.angular_damp = lerpf(active_damp, limp_damp, _limp_blend)
+		# During heavy limp, reduce base friction a touch so bodies can sprawl/slide naturally.
+		if body.physics_material_override != null and not _sliding:
+			var base_f := 0.36
+			var limp_f := 0.26
+			if id in [&"UpperArmL", &"UpperArmR", &"LowerArmL", &"LowerArmR", &"ThighL", &"ThighR", &"ShinL", &"ShinR"]:
+				limp_f = 0.22
+			body.physics_material_override.friction = lerpf(base_f, limp_f, _limp_blend)
+
+
 # Relative to the standing motor. Get-up restores active balance on support.
 func _motor_strength() -> float:
 	if knocked_down and direction_track:
@@ -1916,6 +1962,11 @@ func _motor_strength() -> float:
 		return .09
 	if knocked_down and (_hit_state == HitTier.LAUNCH or _low_tumble):
 		return 0.15
+	# Heavy stagger / light hitstun: soften motors but keep the fighter upright-ish.
+	if _hit_state == HitTier.HEAVY_STAGGER:
+		return lerpf(0.45, 1.0, smoothstep(10.0, 36.0, _hit_clock))
+	if _hit_state == HitTier.LIGHT:
+		return lerpf(0.82, 1.0, smoothstep(3.0, 12.0, _hit_clock))
 	return 1.0
 
 
@@ -3370,7 +3421,7 @@ func _balance(dt: float) -> void:
 		_passive(dt)
 		return
 	for body in [pelvis, bodies.Torso]:
-		if body.physics_material_override.friction < 0.3:
+		if body.physics_material_override.friction < 0.3 and _limp_blend < 0.5:
 			body.physics_material_override.friction = 0.36
 	var velocity := _velocity()
 	var angles := _pose()
@@ -3486,6 +3537,22 @@ func _balance(dt: float) -> void:
 			k *= 1.18
 		if _motion.clip == Motion.HIT:
 			k *= 0.55 if i == 2 else (0.72 if i == 1 else 1.0)
+		# Prototype per-state compliance swap: relax distal limbs in hitstun/knockdown/flop,
+		# but keep enough leg/torso support for heavy stagger to remain standing.
+		if _limp_blend > 0.0 and _hit_state != HitTier.LAUNCH:
+			var limb_limp := _limp_blend
+			if _hit_state == HitTier.HEAVY_STAGGER:
+				if i in [1, 5, 6, 9, 10]:
+					limb_limp *= 0.35
+				elif i == 0:
+					limb_limp *= 0.20
+				else:
+					limb_limp *= 0.90
+			elif _hit_state == HitTier.LIGHT:
+				limb_limp *= 0.70 if distal else 0.25
+			elif knocked_down:
+				limb_limp *= 1.0
+			k *= lerpf(1.0, 0.18 if distal else 0.35, clampf(limb_limp, 0.0, 1.0))
 		if holding_prop and action != &"throw" and arm:
 			k *= 1.18
 		if driving and (forearm or shin) and _motion.phase == &"recovery":

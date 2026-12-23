@@ -79,3 +79,8 @@ As Wave 2 lanes land and verify each parameter group at **60 Hz and 120 Hz** via
 
 ### Revision Log
 - **2026-12-23 (`lane/body-proto-docs`, Wave 1 Synthesis):** Initialized Hybrid Physics Extrapolation Log from all 4 prototype reports (`proto_physics.md`, `proto_poses.md`, `proto_items_breakage.md`, `proto_camera_controls.md`), reference biomechanics spec (`fullbody_physics_spec.md`), Current Main (`38457e3`), and Baseline Independent Neon Judge (`2.3/10`).
+- **2026-12-23 (`lane/body-hybrid-v1`, Pass 1 / Item 1 - per-state mass/damping swaps):** Added dynamic limp blend (`_limp_blend`) in `game/scripts/physics/active_ragdoll_fighter.gd`.
+  - **Angular damping (active -> limp):** `Pelvis/Torso 1.35 -> 0.50`, `Head 1.35 -> 0.40`, distal limbs `1.35 -> 0.35` (prototype dropped 10x; tuned milder for 60/120 Hz stability). Blend rate: 8.0/s into limp, 3.0/s restore.
+  - **State targets:** knockdown/thrown/flop = full limp (1.0), HEAVY_STAGGER/LAUNCH/SWEEP_KNOCKDOWN = 0.85, LIGHT = 0.25, getup restores smoothly over motion tick ~6..28.
+  - **Motor stiffness:** heavy stagger keeps leg/torso support (0.20-0.35 limb factor) while loosening upper/distal chain (0.90) so it stays standing but reads less rigid; light hit mildly softens distal. Knockdown passive strengths unchanged (0.15/0.09/0.25) but now paired with relaxed angular damp.
+  - **Verification:** `fullbody_physics_regression_test.gd` PASS (60+120, 60v120 hit_reactions_limp pelvis diff 0.3327m <= 0.65m) and `ragdoll_physics_test.gd` PASS (60/120). No rendering/check.sh run (orchestrator handles).
