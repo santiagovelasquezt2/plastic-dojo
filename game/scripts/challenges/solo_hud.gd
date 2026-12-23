@@ -27,6 +27,8 @@ var title := ""
 var lines: Array = []
 var speech := false
 var combo := 0
+var combo_marker := 1
+var combo_age := 0.0
 var enemy_health := -1.0
 var lip := PackedVector2Array()
 
@@ -61,6 +63,13 @@ func _restore_lobby(exiting := false) -> void:
 			pads.join_keyboard(0)
 
 
+func _physics_process(dt: float) -> void:
+	if combo_marker != 1 and combo > 0:
+		combo_age += dt
+		if combo_age >= .57:
+			combo = 0
+
+
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, size / BASE)
 	if menu:
@@ -68,8 +77,9 @@ func _draw() -> void:
 		return
 	if tutorial:
 		if not speech:
+			_layout_markers()
 			_draw_player(0, false)
-	else:
+	if not tutorial or not speech:
 		if not lip.is_empty():
 			var a := get_transform().affine_inverse() * lip[0] * BASE / size
 			var b := get_transform().affine_inverse() * lip[1] * BASE / size
@@ -79,6 +89,7 @@ func _draw() -> void:
 			for width in [18, 10, 5]:
 				draw_polyline(rim, Color(glow, .2), width, true)
 			draw_polyline(rim, glow.lightened(.5), 3, true)
+	if not tutorial:
 		_solo_strip()
 		_progress(380, 31, scores[0])
 		for i in str(scores[0]).length():
@@ -86,10 +97,17 @@ func _draw() -> void:
 		if seconds_left >= 8 or seconds_left <= 0 or fmod(seconds_left, 1.0) < 0.58:
 			for i in 5:
 				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
-	if combo > 0 and _markers.has(1):
-		var pos: Vector2 = Prompts.TV.projected(self, _markers[1]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
+	if combo > 0 and _markers.has(combo_marker):
+		var pos: Vector2 = Prompts.TV.projected(self, _markers[combo_marker]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
+		if tutorial:
+			pos.x -= 74
+			if combo_marker != 1:
+				pos += Vector2(47, 45 - 90 * combo_age)
+			pos.y = maxf(32, pos.y + 26)
+			for i in 5:
+				draw_circle(pos + Vector2(16, -10), 40 - 5 * i, Color(1, .55, .16, .11))
 		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, 25, 9, Color("ad35a0"))
-		draw_string(_bold, pos, "%dx" % combo, 0, -1, 25, Color("fddb8b"))
+		draw_string(_bold, pos, "%dx" % combo, 0, -1, 25, Color("ffa6e8") if combo_marker != 1 else Color("fddb8b"))
 	if results:
 		_results()
 	elif not title.is_empty():

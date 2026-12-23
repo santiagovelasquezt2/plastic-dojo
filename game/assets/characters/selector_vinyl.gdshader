@@ -33,7 +33,7 @@ void fragment() {
 	base *= 1.0 + (1.01 * fleck + .71 * rough) * (1. - .42 * COLOR.b);
 	vec3 n = normalize(NORMAL + vec3(ripple, 0.0) * mix(1.31, .54, COLOR.b));
 	if (straw) {
-		vec2 relief = reed_slope(print_map, paint_uv);
+		vec2 relief = .69 * reed_slope(print_map, paint_uv);
 		n = normalize(n + vec3(relief, 0.0));
 		rough += relief.y;
 	}
@@ -58,6 +58,10 @@ void fragment() {
 	// Separate the dim, wide reflection of the studio from the sharp
 	// white core of the clearcoat. Narrow highlights survive on dark dyes.
 	float shine = mix(.038, .41, satin) + .09 * lacquer;
+	// The dark dye shows the narrow side strip along smooth vertical folds.
+	float dark = 1. - smoothstep(.065, .16, base.r);
+	float side_strip = exp(-pow(abs(n.x - .339) / .044, 2.)) * exp(-pow(abs(n.y) / .104, 2.));
+	color += dark * vec3(.112, .091, .066) * side_strip;
 	vec2 strip = (n.xy - vec2(.15, .26)) / vec2(.073, .154);
 	vec2 side = (vec2(abs(n.x), n.y) - vec2(.49, .05)) / vec2(.052, .129);
 	float glint = .51 * exp(-dot(strip, strip));
@@ -73,28 +77,36 @@ void fragment() {
 	// Extra UV islands retain the parent hair and hat materials when
 	// swapped in the editor. The fringe reflects a strip across the comb,
 	// while the thin lacquered lip catches the centre of the softbox.
-	if (UV.x > 17.5) {
+	if (UV.x > 19.5) {
+		float edge = exp(-pow(abs(n.x - .12) / .46, 2.));
+		glint = .11 * glint + 1.38 * edge;
+	} else if (UV.x > 17.5) {
 		// The crown catches a fine rim on its way up from the part.
 		float rim = exp(-pow(abs(n.z - .216) / .106, 2.));
-		glint += .92 * rim * smoothstep(.21, .75, n.x + .48 * n.y);
+		glint += 1.16 * rim * smoothstep(.14, .63, n.x + .57 * n.y);
+		glint += .14 * pow(max(n.y, 0.), 7.) * smoothstep(-.46, .31, n.x);
 	} else if (UV.x > 15.5) {
 		// Polished top of the dark bun, with a warm bounce at the part.
 		float edge = exp(-pow(abs(UV.y - .257) / .092, 2.));
-		glint = .24 * glint + 1.13 * edge * max(n.y, 0.);
+		glint = .24 * glint + 1.11 * edge * max(n.y, 0.);
 		color += vec3(.093, .031, .009) * max(n.y, 0.);
 	} else if (straw) {
-		glint *= .54;
+		// The sloping straw catches one broad reflection above the rim.
+		float sweep = pow(max(dot(n, normalize(vec3(.24, .836, .491))), 0.), 36.);
+		glint = .34 * glint + .098 * sweep * (1. - smoothstep(.32, .51, UV.y));
 	} else if (UV.x > 11.5) {
 		// Grazing light along the high golden sweep and the curled lip.
-		float crown = exp(-pow(abs(UV.y - .135) / .091, 2.));
+		float crown = exp(-pow(abs(UV.y - .128) / .078, 2.));
 		float thread = .77 + .15 * cos(133. * UV.x + 21. * UV.y) + .08 * sin(266. * UV.x + 32. * UV.y);
-		glint *= .42;
-		float sweep = (UV.x - 12.5) + .239 * UV.y;
-		float ridge = exp(-pow(abs(sweep - .045) / .0058, 2.));
+		glint *= .31;
+		color *= vec3(1., .996, .982) * (1. + .033 * sin(198. * UV.x + 41. * UV.y));
+		float sweep = (UV.x - 12.5) + .25 * UV.y;
+		float ridge = exp(-pow(abs(sweep - .045) / .0051, 2.));
 		float lock = exp(-pow(abs(sweep - .13) / .006, 2.));
-		glint += (.27 * ridge + .47 * lock) * thread * max(n.z, 0.);
-		color *= 1. - .21 * exp(-pow(abs(UV.y - .789) / .09, 2.));
-		glint += .78 * crown * thread * max(n.y, 0.);
+		glint += (.67 * ridge + .72 * lock) * thread * max(n.z, 0.);
+		color *= 1. - .41 * exp(-pow(abs(UV.y - .821) / .082, 2.));
+		color += vec3(.066, .044, .017) * smoothstep(.17, .37, UV.y) * max(-n.x, 0.);
+		glint += .91 * crown * thread * max(n.y, 0.);
 		glint += .44 * thread * exp(-pow(abs(n.x + .51) / .073, 2.)) * max(n.y, 0.);
 	} else if (UV.x > 9.5) {
 		// A narrow ring of reflected light above the stepped cap.
@@ -105,15 +117,17 @@ void fragment() {
 		float turn = smoothstep(.28, .68, UV.y);
 		color *= 1. - .55 * turn;
 		color *= vec3(1.01, .91, .78);
-		glint = glint * .26 + .39 * smoothstep(.61, .95, n.y);
+		glint = glint * .22 + .42 * smoothstep(.68, .98, n.y);
+		glint += .16 * exp(-pow(abs(UV.y - .21) / .063, 2.)) * max(n.y, 0.);
 	} else if (UV.x > 5.5) {
 		// Short, broken highlights on the high roll, strongest in front.
 		float u = UV.x - 6.5;
-		float flute = pow(.5 + .5 * cos(196. * u + .8 * sin(83. * u) + .31 * sin(42. * UV.y)), 2.35);
-		float roll = exp(-pow(abs(n.y - .44) / .115, 2.)) * flute;
+		float flute = pow(.5 + .5 * cos(196. * u + .78 * sin(83. * u) + .28 * sin(42. * UV.y)), 2.35);
+		float roll = exp(-pow(abs(n.y - .49) / .098, 2.)) * flute;
+		roll *= .88 + .18 * sin(65. * u);
 		float arch = .247 + .018 * cos(28. * u);
-		glint = .25 * glint + 2.82 * roll * pow(max(n.z, 0.), 5.6);
-		glint += .92 * exp(-pow(abs(UV.y - arch) / .023, 2.)) * max(n.y, 0.);
+		glint = .22 * glint + 3.11 * roll * pow(max(n.z, 0.), 5.19);
+		glint += 1.04 * exp(-pow(abs(UV.y - arch) / .024, 2.)) * max(n.y, 0.);
 	} else if (UV.x > 3.5) {
 		float comb = UV.x - 4.0 - .22 * UV.y * UV.y;
 		float strand = .61 + .24 * cos(346.0 * comb) + .15 * sin(197.0 * comb);
@@ -121,12 +135,13 @@ void fragment() {
 		vec2 lower_band = vec2((n.x - .23) / .29, (n.y + .56 - .69 * n.x) / .09);
 		float anisotropy = exp(-dot(band, band)) * strand * max(n.z, 0.0);
 		// The overhead light breaks along the diagonal tips above the eyes.
-		vec2 part = (UV - vec2(4.43, .403)) / vec2(.039, .097);
+		vec2 part = (UV - vec2(4.424, .381)) / vec2(.039, .097);
 		glint = glint * .052 + .72 * anisotropy * exp(-pow(abs(UV.x - 4.475) / .074, 2.));
 		glint += 1.04 * exp(-dot(part, part)) * strand * max(0., n.z);
-		glint += .81 * exp(-pow(abs(UV.y - .069) / .014, 2.)) * max(n.y, 0.);
-		glint += 1.24 * exp(-dot(lower_band, lower_band)) * strand * strand;
-		glint += .41 * strand * exp(-pow(abs(UV.y - .699) / .041, 2.))
+		float seam = .042 + .017 * sin(7.7 * UV.x);
+		glint += 1.15 * exp(-pow(abs(UV.y - seam) / .014, 2.)) * max(n.y, 0.) * (.45 + strand);
+		glint += 1.26 * exp(-dot(lower_band, lower_band)) * strand * strand;
+		glint += .83 * strand * exp(-pow(abs(UV.y - .731) / .048, 2.))
 				* exp(-pow(abs(UV.x - 4.52) / .086, 2.));
 	} else if (UV.x > 1.5) {
 		float highlight = exp(-pow(abs(n.x - .114) / .227, 2.0));
@@ -140,10 +155,15 @@ void fragment() {
 	glint *= mix(.24, 1., visible);
 	// Soft shoulder on the porcelain finish prevents a clipped forehead.
 	// A short reflection on the brow plane and below each squint.
-	vec2 brow = (n.xy - vec2(.104, .207)) / vec2(.119, .145);
-	vec2 cheek = (n.xy - vec2(.368, .162)) / vec2(.108, .093);
-	float porcelain = .246 * (1.0 - exp(-1.91 * glint)) * (1.0 - .84 * eye);
-	porcelain += (.09 * exp(-dot(brow, brow)) + .086 * exp(-dot(cheek, cheek))) * (1. - eye);
+	vec2 brow = (n.xy - vec2(.136, .159)) / vec2(.107, .104);
+	vec2 cheek = (n.xy - vec2(.331, .143)) / vec2(.082, .078);
+	float porcelain = .181 * (1.0 - exp(-1.61 * glint)) * (1.0 - .92 * eye);
+	porcelain += (.161 * exp(-dot(brow, brow)) + .156 * exp(-dot(cheek, cheek))) * (1. - eye);
+	// The convex forehead faces the softbox. Its reflected edge stays
+	// distinct from the satin plane immediately above the eyes.
+	vec2 reflection = (UV - vec2(.516, .32)) / vec2(.024, .081);
+	porcelain += .118 * exp(-pow(dot(reflection, reflection), 1.65)) * max(n.z, 0.);
+	color.gb *= 1. - .016 * powder * (1. - eye);
 	color += vec3(1., .987, .971) * mix(shine * glint, porcelain, powder);
 	color += vec3(.079, .068, .052) * smoothstep(.18, .96, n.y);
 	color *= mix(vec3(.421, .236, .16), vec3(1.), mix(occlusion, 1., powder * .41));

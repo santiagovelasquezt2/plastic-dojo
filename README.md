@@ -37,7 +37,7 @@ To choose a lineup directly, put match arguments after `--`. The first three exa
 ./play.sh -- --players=4 --keyboard --bots=
 ```
 
-- **Seats use zero-based indices.** `--bots=1,3` puts CPUs in P2 and P4. An empty `--bots=` selects all humans. Omit the flag to fill open seats after counting connected pads and reserving at least one human.
+- **Seats use zero-based indices.** `--bots=1,3` puts CPUs in P2 and P4. An empty `--bots=` selects all humans. On a regular graphical launch, omit the flag to fill open seats after counting connected pads and reserving at least one human.
 - Use `--keyboard` to reserve P1 for the keyboard when joining with up to three pads. Without it, the two keyboard layouts share P1 and P2 with their pads. Up to four fighters play at a time.
 - `--difficulty=2` sets every CPU to Hard. A list such as `--difficulty=1,0,2,3` follows absolute seat order. Levels run from 0 Easy through 1 Normal, 2 Hard, 3 Expert and 4 Master Bao.
 - `--teams` with four seats pairs P1 and P3 in Red against P2 and P4 in Blue. Teammates share the score and cannot damage each other. Smaller matches use individual scores.
@@ -45,6 +45,22 @@ To choose a lineup directly, put match arguments after `--`. The first three exa
 - `--seconds=30` starts a short round. For automated playback, add `--headless --fixed-fps 120 --quit-after 4100` **before** the `--` separator. For a 30-second round this includes the result and menu return.
 
 See [match checks and review frames](PROGRESS.md#live-matches) for coverage and [Bots](PROGRESS.md#bots) for the CPU behaviour study. The archived lobby notes below describe an older build.
+
+## Bots
+
+Easy pauses often and swings wide. Normal will sometimes back off, jump in or grab a nearby item. Hard links more strikes. Expert and Master Bao close gaps sooner, but still drop their guard and miss. Each CPU reads a delayed view of the fight and uses the same movement, grab, throw and Chi controls as a player.
+
+Matches with a CPU can drop loose equipment in all eight arenas and all four party modes. Anyone can grab it. A CPU may stop for a pot or a crate, close in with a staff, nunchaku or fish, or throw a star. It can also eat noodles when hurt. On the hill, CPUs look for gear along the climb and stay on the scoring strip once they reach it. In Capture the Fish and Dodgeball, they free a hand when the objective comes within reach.
+
+For a repeatable four-CPU match, run
+
+```sh
+./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,1,2 --stage=Windmill --seed=29
+```
+
+With `--seed` or a headless launch, the default is P1 human and CPU opponents in the remaining seats, independent of host pads. Specify every seat in `--bots` for hands-off playback. An explicit seed locks the lineup during play, including the P2 shortcut and mid-match takeovers. Omit `--seed` for ordinary couch play. Headless playback uses factory pad settings and built-in outfit presets.
+
+[Footage notes](research/spec/bot_ai_footage_evidence.md) · [Windmill comparison](compare/bot_ai/windmill.jpg) · [Equipment in all eight arenas](compare/bot_ai/equipment.jpg) · [Replays and measured behaviour](PROGRESS.md#bots)
 
 ## Play on a Mac
 
@@ -105,7 +121,9 @@ W and Up also aim upward. Aim down and jump to drop through a raised platform. W
 
 **Disconnects and pause.** A missing pad keeps its seat in Players and pauses a live match. Reconnect all missing pads to resume. A manual pause survives reconnection. A guest pad must wait while paused. To release the missing seat, use the keyboard or a remaining player’s pad to choose Continue with CPU. The CPU keeps the existing difficulty. A guest can then join. For P1 or P2 press K on the disconnect card to use that player's keyboard layout. Solo offers a keyboard replacement. Quit to Menu ends the session.
 
-**Identical pads.** The router uses serials or device paths when supplied, then name and GUID. It recognises common Bluetooth and USB name changes when there is one matching owner. If two pads report identical information, reconnect them in player order. If a changed name could belong to either player, reconnect on the original transport or explicitly release the seat. Use Identify to check the lineup.
+**Identical pads.** Reconnect in any order. A recognized serial, device path or unique name and GUID restores the seat automatically, including known Bluetooth and USB variants. If several players match, the [reconnect card](compare/controllers/identical_pads_claim.png) highlights one player at a time. Check the number, colour and controller. Use D-pad left or right to change players, then press a button on that player's controller. Each returning player claims once, including the last one. The same prompts work in Players and the menus.
+
+Back or 30 seconds without a claim stops the prompt and keeps the seats reserved. Press the displayed confirm button to try again, then press to claim. Play waits for every missing player or an explicit handoff. A different model or conflicting serial cannot take a reserved seat. If an extra pad reports exactly the same identity, only the players can tell it apart, so leave that pad idle during claims.
 
 **Saved settings.** The router stores these defaults in `user://input.cfg`. On macOS use Finder's **Go > Go to Folder** with `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/`. Swapping confirm and back leaves combat actions unchanged.
 
@@ -145,10 +163,11 @@ Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a play
 
 ## Controller prompt review
 
-Compare the [mixed Players panel](compare/controllers/mixed_lobby_ps5_xbox.png) and [opening HUD with Match hints ON](compare/controllers/mixed_hud_prompts.png). Both show the keyboard, DualSense, Xbox and a generic pad in the same order. The review script enables hints in memory for the capture and leaves your saved preference alone. Run the following on a graphical Linux host to refresh the two frames.
+Compare the [mixed Players panel](compare/controllers/mixed_lobby_ps5_xbox.png) and [opening HUD with Match hints ON](compare/controllers/mixed_hud_prompts.png). Both show the keyboard, DualSense, Xbox and a generic pad in the same order. The review script enables hints in memory for the capture and leaves your saved preference alone. The [reconnect card](compare/controllers/identical_pads_claim.png) shows two identical Xbox pads with Player 2 selected first. Run the following on a graphical Linux host to refresh the three frames.
 
 ```sh
 /workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --script res://tests/mixed_pads_test.gd -- --review
+/workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --script res://tests/identical_pads_test.gd -- --review
 ```
 
 The [glyph sheets](compare/controllers/glyph_sheet_all.png) show the procedural legends at 24, 48 and 96 px. The keyboard sheet follows the rebuild's P1 bindings in `glade_match.gd` (W, F, G, R, H, T and E), with Enter and Esc in menus.

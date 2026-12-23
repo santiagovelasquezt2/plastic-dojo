@@ -32,6 +32,12 @@ uniform float relief = 0.0;
 void fragment() {
 	// Vertex alpha keeps the coarse moss tufts local to the floor.
 	vec3 detail = texture(grain, UV).rgb * (255.0 / 128.0);
+	if (diffuse_response > 0.0 && COLOR.a > 0.9) {
+		// The terrace recedes at a grazing angle. A second, longer patch
+		// of turf retains the small tufts when the fine layer mipmaps out.
+		vec3 clumps = texture(grain, UV * vec2(0.68, 0.41) + vec2(0.37, 0.81)).rgb;
+		detail = mix(detail, clumps * (255.0 / 128.0), 0.38);
+	}
 	vec3 rgb = clamp(COLOR.rgb * mix(vec3(1.0), detail, COLOR.a), vec3(0.), vec3(1.));
 	// Use the same height field for the cut edge and the stone exposure.
 	// Mip-filter before taking derivatives so the relief fades with distance.
@@ -44,7 +50,8 @@ void fragment() {
 	}
 	if (diffuse_response > 0.0 && COLOR.a > 0.9) {
 		vec2 slope = vec2(dFdx(detail.g), dFdy(detail.g));
-		NORMAL = normalize(NORMAL + vec3(slope, 0.0) * 0.47);
+		NORMAL = normalize(NORMAL + vec3(slope, 0.0) * 0.93);
+		rgb *= clamp(1.0 + dot(slope, vec2(-0.6, 0.95)), 0.77, 1.2);
 	}
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
 	vec3 paint = OUTPUT_IS_SRGB ? rgb : linear_rgb;

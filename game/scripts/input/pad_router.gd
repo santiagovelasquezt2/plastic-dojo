@@ -21,6 +21,7 @@ var overscan := 2:
 const Actions := preload("res://scripts/input/input_actions.gd")
 const Device := preload("res://scripts/input/pad_device.gd")
 const SETTINGS := "user://input.cfg"
+const CLAIM_TIMEOUT := 30.0
 # Weak motor, strong motor, seconds.
 const RUMBLE := {
 	&"hit": Vector3(.42, .18, .08), &"big_hit": Vector3(.56, .66, .15),
@@ -68,6 +69,10 @@ var rumble_enabled := true:
 # Live match preference for newly joined pads. Preserve existing ownership
 # and fall back to ordinary signup when all human seats are occupied.
 var preferred_seats: Array[int] = []
+var claim_seat := -1
+var claim_cancelled := false
+var _claim_remaining := 0.0
+var _claim_filter: Callable
 var _seats: Array[Device] = [null, null, null, null]
 var _connected: Dictionary[int, Device] = {}
 var _keys := [{}, {}]
@@ -76,7 +81,13 @@ var _strengths := [{}, {}, {}, {}]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process(false)
 	Actions.register()
+	# Headless runs start with an empty device list and factory defaults.
+	# Synthetic connections and explicit settings fixtures still use the
+	# normal routing path, independently of the host machine.
+	if DisplayServer.get_name() == "headless":
+		return
 	load_settings()
 	Input.joy_connection_changed.connect(_connection_changed)
 	for id in Input.get_connected_joypads():
@@ -111,14 +122,15 @@ func _attach(pad: Device) -> void:
 			_detach(other.id)
 			break
 	_connected[pad.id] = pad
+	_connected.sort()
 	if _connected.size() == 1:
 		if not _received_input:
 			_set_prompt(pad.kind)
 		menu_convention_changed.emit()
-	# An exact identity takes priority over a transport alias. Never guess
-	# between two possible owners of a renamed pad.
+	# Only newly attached devices can be candidates. Never sweep up a
+	# spectator who was connected before the owners went missing.
 	var best := Device.Match.NONE
-	var owner := -1
+	var owners: Array[int] = []
 	for seat in Actions.SEATS:
 		var old := _seats[seat]
 		if not old or old.id >= 0:
@@ -126,13 +138,25 @@ func _attach(pad: Device) -> void:
 		var evidence := pad.identity_match(old)
 		if evidence > best:
 			best = evidence
-			owner = seat
-		elif evidence == best and best == Device.Match.ALIAS:
-			owner = -1
-	if owner >= 0:
-		if pad.serial.is_empty():
-			pad.serial = _seats[owner].serial
-		_assign(owner, pad)
+			owners.clear()
+		if evidence == best and best != Device.Match.NONE:
+			owners.append(seat)
+	if owners.is_empty():
+		return
+	if owners.size() == 1 and not _seats[owners[0]].needs_claim(pad, best):
+		_assign(owners[0], pad)
+		return
+	if _claim_group_full(owners):
+		return
+	for seat in owners:
+		var old := _seats[seat]
+		old.claimants.append(pad.id)
+		# Keep the final seat in a group explicit even when the last pad
+		# arrives late. A unique serial, path or distinct transport still wins.
+		for other in owners:
+			if other != seat:
+				old.mark_ambiguous(_seats[other])
+	_update_claim()
 
 
 func _detach(id: int) -> void:
@@ -141,15 +165,116 @@ func _detach(id: int) -> void:
 		return
 	Input.stop_joy_vibration(id)
 	_connected.erase(id)
+	_connected.sort()
 	if _connected.is_empty():
 		_set_prompt(&"keyboard")
 		menu_convention_changed.emit()
 	var seat := _seats.find(pad)
+	_remove_claimant(id)
 	pad.clear()
 	pad.id = -1
 	if seat >= 0:
 		_refresh(seat)
 		seat_disconnected.emit(seat)
+	_update_claim()
+
+
+## In a match, only prompt for the live human seats held by PadPause.
+## In menus all reservations participate, including borrowed Solo slots.
+func set_claim_filter(filter: Callable) -> void:
+	_claim_filter = filter
+	_update_claim()
+
+
+func claim_seats() -> Array[int]:
+	var seats: Array[int] = []
+	for seat in Actions.SEATS:
+		if disconnected(seat) and not _seats[seat].claimants.is_empty():
+			if not _claim_filter.is_valid() or _claim_filter.call(seat):
+				seats.append(seat)
+	return seats
+
+
+func is_claimant(id: int) -> bool:
+	for old in _seats:
+		if old and id in old.claimants:
+			return true
+	return false
+
+
+func _claim_group_full(owners: Array[int]) -> bool:
+	# Once this group has a waiting pad per player, a spectator plugging
+	# in mid-prompt cannot displace one, even with the same model and GUID.
+	# An alias that could also belong to a different group is not counted.
+	var waiting := 0
+	for id in _seats[owners[0]].claimants:
+		var matches: Array[int] = []
+		for seat in Actions.SEATS:
+			if _seats[seat] and id in _seats[seat].claimants:
+				matches.append(seat)
+		if matches == owners:
+			waiting += 1
+	return waiting >= owners.size()
+
+
+func _remove_claimant(id: int) -> void:
+	for old in _seats:
+		if old:
+			old.claimants.erase(id)
+
+
+func _update_claim(step := 0) -> void:
+	var seats := claim_seats()
+	var next := -1
+	if not seats.is_empty():
+		next = seats[0]
+		if claim_seat in seats:
+			next = seats[posmod(seats.find(claim_seat) + step, seats.size())]
+	if next != claim_seat:
+		claim_seat = next
+		claim_cancelled = false
+		_claim_remaining = CLAIM_TIMEOUT
+		set_process(next >= 0)
+	prompts_changed.emit()
+
+
+func _process(delta: float) -> void:
+	_claim_remaining -= delta
+	if _claim_remaining <= 0:
+		cancel_claim()
+
+
+func cancel_claim() -> void:
+	# A cancellation never frees the reservation or resumes the match.
+	claim_cancelled = true
+	set_process(false)
+	prompts_changed.emit()
+
+
+func _claim_input(event: InputEventJoypadButton) -> void:
+	if claim_seat < 0 or not event.pressed:
+		return
+	var button := event.button_index
+	if button not in Actions.BUTTONS or button in [JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
+		return
+	var action := ui_action(event)
+	if not claim_cancelled and action in [&"ui_left", &"ui_right"] and claim_seats().size() > 1:
+		_update_claim(1 if action == &"ui_right" else -1)
+	elif event.device not in _seats[claim_seat].claimants:
+		return
+	elif action == &"ui_cancel" or button == JOY_BUTTON_BACK:
+		cancel_claim()
+	elif claim_cancelled:
+		if action == &"ui_accept":
+			claim_cancelled = false
+			_claim_remaining = CLAIM_TIMEOUT
+			set_process(true)
+			prompts_changed.emit()
+	else:
+		var pad := _connected[event.device]
+		pad.clear()
+		pad.claim_button = button
+		_assign(claim_seat, pad)
 
 
 ## Only leave() releases a reservation. A disconnected owner still occupies
@@ -157,7 +282,7 @@ func _detach(id: int) -> void:
 func join(id: int, requested := -1, limit := Actions.SEATS) -> int:
 	var pad := _connected.get(id) as Device
 	limit = clampi(limit, 0, Actions.SEATS)
-	if not pad or requested >= limit:
+	if not pad or requested >= limit or is_claimant(id):
 		return -1
 	var seat := _seats.find(pad)
 	if seat >= 0:
@@ -183,11 +308,15 @@ func join(id: int, requested := -1, limit := Actions.SEATS) -> int:
 
 func _assign(seat: int, pad: Device) -> void:
 	var reconnect := _seats[seat] != null
+	if reconnect:
+		pad.remember(_seats[seat])
+		_remove_claimant(pad.id)
 	_seats[seat] = pad
 	_refresh(seat)
 	if is_inside_tree():
 		print("[Pads] P%d %s (%s, device %d)" % [seat + 1, pad.label, pad.kind, pad.id])
 	if reconnect:
+		_update_claim()
 		seat_reconnected.emit(seat)
 	else:
 		seat_joined.emit(seat)
@@ -204,13 +333,14 @@ func leave(seat: int) -> void:
 		_seats[seat].clear()
 	_seats[seat] = null
 	_refresh(seat)
-	prompts_changed.emit()
+	_update_claim()
 
 
 func join_keyboard(seat: int) -> bool:
 	if seat not in [0, 1] or _seats[seat] or seat in keyboard_seats:
 		return false
 	keyboard_seats.append(seat)
+	keyboard_seats.sort()
 	seat_joined.emit(seat)
 	return true
 
@@ -226,7 +356,7 @@ func swap_pad_slots(seat: int) -> void:
 	_seats[seat] = first
 	_refresh(0)
 	_refresh(seat)
-	prompts_changed.emit()
+	_update_claim()
 
 
 func seat_label(seat: int) -> String:
@@ -325,6 +455,19 @@ func _input(event: InputEvent) -> void:
 		held = _keys[seat]
 	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and _connected.has(event.device):
 		var pad := _connected[event.device]
+		if event is InputEventJoypadButton and pad.claim_button == event.button_index:
+			# Its release must not queue a guard or grab release after resume.
+			if not event.pressed:
+				pad.claim_button = JOY_BUTTON_INVALID
+			get_viewport().set_input_as_handled()
+			return
+		if seat < 0 and is_claimant(event.device):
+			# Consume the claim before it can double as Join, Start, a menu
+			# selection or a combat action on the first resumed tick.
+			get_viewport().set_input_as_handled()
+			if event is InputEventJoypadButton:
+				_claim_input(event)
+			return
 		if event is InputEventJoypadMotion:
 			if pad.motion(event) >= Actions.MENU_RELEASE:
 				_received_input = true
@@ -434,6 +577,9 @@ func _refresh(seat: int) -> void:
 	var aim := get_aim(seat)
 	_directions(next, "move_", move)
 	_directions(next, "aim_", aim)
+	# Canonicalize after key releases and axis erases before emitting
+	# simultaneous action edges. Old was sorted on the preceding refresh.
+	next.sort()
 	var old: Dictionary = _strengths[seat]
 	_strengths[seat] = next
 	for action in old:

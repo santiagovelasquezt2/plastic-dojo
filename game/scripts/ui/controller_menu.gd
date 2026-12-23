@@ -19,6 +19,10 @@ var settings := Settings.new()
 
 func _ready() -> void:
 	super()
+	var claims := CanvasLayer.new()
+	claims.layer = 2 # Also above the rematch menu on the arena HUD.
+	add_child(claims)
+	claims.add_child(Lobby.ClaimBanner.new())
 	add_child(settings)
 	settings.closed.connect(queue_redraw)
 	hide()
@@ -180,7 +184,10 @@ func _draw_players() -> void:
 		if active:
 			_device(kind, Vector2(x, 342))
 			if pads.disconnected(i):
-				_label("Reconnect", Vector2(x, 503), 28, BERRY)
+				var hint := "Reconnect"
+				if i == pads.claim_seat:
+					hint = "Try again" if pads.claim_cancelled else "Press any button"
+				_label(hint, Vector2(x, 503), 28, BERRY, Color.TRANSPARENT, 222)
 			else:
 				var row := &"host" if couch and i == owner_seat else &"slot"
 				Prompts.draw(self, pads, row, Vector2(x, 503), Prompts.TV.PROMPT, 216, i)

@@ -128,6 +128,21 @@ func reset_tracking(center: Vector3) -> void:
 	reset_physics_interpolation()
 
 
+## A directed camera can frame a moving subject more tightly than the
+## match tracker. Keep a safety margin even for a fast reversal at a wall.
+func follow_action(focus: Vector3, depth: float, dt: float, response := 6.0, keep_group := true) -> void:
+	var goal := Vector3(focus.x, focus.y, depth)
+	var next := global_position.lerp(goal, 1 - exp(-response * dt))
+	var half_height := tan(deg_to_rad(fov * .5))
+	var half_width := half_height * get_viewport().get_visible_rect().size.aspect()
+	if keep_group:
+		for actor: ActiveRagdollFighter in _fighters:
+			var belt := actor.pelvis.global_position
+			next.z = maxf(next.z, (absf(next.x - belt.x) + .35) / (.84 * half_width))
+			next.z = maxf(next.z, (absf(next.y - belt.y) + 1) / (.92 * half_height))
+	global_position = next
+
+
 func shake(knockout := false) -> void:
 	shake_tier(&"ko" if knockout else &"heavy")
 
@@ -277,6 +292,8 @@ func _physics_process(dt: float) -> void:
 				launched = launched or fighter.knocked_down
 				_top_margin = .18
 				var head: Vector3 = fighter.bodies.Head.global_position
+				# A horizontal victim can lead with the head on either side.
+				bottom.x = minf(bottom.x, head.x)
 				bottom -= Vector2(.5, .86)
 				top = top.max(Vector2(head.x, head.y)) + Vector2(.5, .55)
 				if fighters.size() == 2:

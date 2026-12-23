@@ -4,6 +4,16 @@ const Sim = preload("res://scripts/ai/bot_sim.gd")
 const Profiles = preload("res://scripts/ai/bot_profiles.gd")
 const MODES := ["Deathmatch", "Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
 const PAIRS := 200
+# Broad regression envelopes for this model, not measured console probabilities.
+# Each row gives completed strikes/second, idle share, shield share, miss share.
+const BANDS := [
+	[Vector2(.34, .66), Vector2(.26, .46), Vector2(.01, .08), Vector2(.20, .45)],
+	[Vector2(.45, .80), Vector2(.19, .38), Vector2(.02, .10), Vector2(.14, .38)],
+	[Vector2(.58, .95), Vector2(.11, .29), Vector2(.03, .14), Vector2(.10, .32)],
+	[Vector2(.70, 1.1), Vector2(.08, .25), Vector2(.03, .14), Vector2(.08, .27)],
+	[Vector2(.84, 1.3), Vector2(.05, .20), Vector2(.03, .14), Vector2(.06, .25)],
+]
+var metrics := []
 var cases := 0
 var failures := 0
 var stalls := 0
@@ -28,6 +38,9 @@ func _check(ok: bool, label: String) -> void:
 func _run() -> void:
 	_controls()
 	_repeat()
+	for tier in 5:
+		metrics.append({samples=0, idle_ticks=0, strikes=0, whiffs=0, guard_ticks=0,
+			longest_guard=0, delays={}, actions={}})
 	for higher in range(1, 5):
 		for lower in higher:
 			_duels(lower, higher)
@@ -50,6 +63,8 @@ func _run() -> void:
 		_check(mean_damage >= 5 and mean_damage <= 100, "duel damage " + Profiles.NAMES[level])
 		if level > 0:
 			_check(wins[level] > wins[level - 1], "tier wins " + Profiles.NAMES[level])
+	_behaviour()
+	_check(suicides == 0, "unforced fall")
 	_check(stalls == 0, "3 seconds without input while able to act")
 	_check(suicides * 100 <= bot_count, "unforced fall rate above 1%")
 	_check(bad_targets == 0, "attacked a teammate")
@@ -77,6 +92,13 @@ func _duels(low: int, high: int) -> void:
 		_count(sim)
 		for a in sim.actors:
 			scores[levels[a.seat]] += a.damage
+			var m: Dictionary = metrics[levels[a.seat]]
+			for key in ["samples", "idle_ticks", "guard_ticks", "strikes", "whiffs"]:
+				m[key] += a.get(key)
+			m.longest_guard = maxi(m.longest_guard, a.longest_guard)
+			m.delays[a.first_response] = m.delays.get(a.first_response, 0) + 1
+			for key in a.actions:
+				m.actions[key] = m.actions.get(key, 0) + a.actions[key]
 		var result: int = sim.actors[seat].hp - sim.actors[1 - seat].hp
 		if result == 0:
 			ties += 1
@@ -89,6 +111,42 @@ func _duels(low: int, high: int) -> void:
 	print("[BOT] ", label, " wins=", won, "/", PAIRS, " ties=", ties)
 	var minimum := .8 if high == 3 and low == 0 else (.6 if high == 2 and low == 1 else .5)
 	_check(won >= ceili(PAIRS * minimum), label + " win rate")
+	_check(won + ties < PAIRS, label + " lower tier never won")
+
+
+func _behaviour() -> void:
+	# The same 800 six-second duels per tier feed the win-rate assertions.
+	# Measure completed windows, not button presses (which include buffers).
+	var last_rate := 0.0
+	for tier in 5:
+		var m: Dictionary = metrics[tier]
+		var label: String = Profiles.NAMES[tier]
+		var seconds: float = m.samples / 30.0
+		var rate: float = m.strikes / seconds
+		var idle: float = m.idle_ticks / float(m.samples)
+		var guard: float = m.guard_ticks / float(m.samples)
+		var whiff: float = m.whiffs / float(maxi(m.strikes, 1))
+		var powers := 0
+		for key in [&"firefly", &"slam", &"lightning_ball", &"meditate"]:
+			powers += m.actions.get(key, 0)
+		print("[BOT] %s strikes/s=%.3f idle=%.3f guard=%.3f miss=%.3f powers/s=%.3f" %
+				[label, rate, idle, guard, whiff, powers / seconds], " reaction ticks=", m.delays,
+				" actions=", m.actions, " max guard=", m.longest_guard)
+		var values := [rate, idle, guard, whiff]
+		for i in values.size():
+			var band: Vector2 = BANDS[tier][i]
+			_check(values[i] >= band.x and values[i] <= band.y,
+				label + " outside " + ["cadence", "idle", "guard", "miss"][i] + " band")
+		_check(rate > last_rate, label + " attack cadence")
+		last_rate = rate
+		_check(m.longest_guard <= 14, label + " did not release guard")
+		_check(powers > 0 and powers < seconds * .12, label + " Chi use")
+		for key in Sim.STRIKES + [&"grab", &"throw", &"taunt", &"jump"]:
+			_check(m.actions.get(key, 0) > 0, label + " missing " + key)
+		var latency: float = Profiles.LEVELS[tier].reaction * 30
+		_check(m.delays.size() > 1, label + " no reaction jitter")
+		for delay in m.delays:
+			_check(delay >= roundi(.88 * latency) and delay <= roundi(1.12 * latency), label + " reaction outlier")
 
 
 func _repeat() -> void:
@@ -122,9 +180,13 @@ func _sample(own: Dictionary, foe: Dictionary, gap := .7, extras := {}, seed_val
 
 func _controls() -> void:
 	var guarded := false
+	var early_blocks := 0
 	var jumped := false
 	var chains := {}
 	for seed_value in 100:
+		var rush := _sample({}, {vel=Vector2(-4, 0)}, 2.3, {}, seed_value)
+		if rush.button == &"guard":
+			early_blocks += 1
 		var guard := _sample({}, {action=&"kick"}, 1.3, {}, seed_value)
 		if guard.button == &"guard":
 			guarded = true
@@ -136,6 +198,7 @@ func _controls() -> void:
 		var fall := _sample({pos=Vector2(6.2, .5), vel=Vector2(1, -3), airborne=true}, {}, 1.0, {}, seed_value)
 		jumped = jumped or fall.button == &"jump"
 		_check(fall.move < 0, "steer away from drop")
+	_check(early_blocks in range(12, 55), "occasional anticipatory guard")
 	_check(guarded and jumped and chains.size() == 6, "coverage of guard, jump, six openers")
 	var recovering := _sample({knocked_down=true}, {})
 	_check(recovering.button == &"" and recovering.state == &"Get up", "respect knockdown")

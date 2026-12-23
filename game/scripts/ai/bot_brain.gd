@@ -36,7 +36,7 @@ var pose := false
 var release := false
 
 var _rng := RandomNumberGenerator.new()
-var _phase := 0.0
+var _phase := 0
 var _queue: Array[Dictionary] = []
 var _seen: Dictionary
 var _self: Dictionary
@@ -49,13 +49,20 @@ var _buffered := false
 var _start_hp := 0
 var _attack_at := 0
 var _power_at := 0
-var _guard_until := 0
+var _guard_until := -10
 var _cover := false
 var _threat: StringName
 var _jump_at := 0
 var _strafe_until := 0
+var _pause_until := 0
+var _hop_at := 0
+var _reach_error := 0.0
+var _saw_down := false
+var _contest_at := 0
 var _prop_check := 0
-var _seek_prop := false
+var _seek_until := 0
+var _armed_since := 0
+var _weapon: StringName
 var _held_since := 0
 var _previous_action: StringName
 
@@ -70,14 +77,15 @@ func _init(seed_value: int, level: int, index: int, team_id := -1, job: StringNa
 
 
 func due(dt: float) -> bool:
-	return _phase + dt * RATE >= 1.0 - 1e-7
+	return _phase + RATE >= roundi(1.0 / dt)
 
 
 func think(dt: float, me: Object, world: Dictionary) -> bool:
-	_phase += dt * RATE
-	if _phase < 1.0 - 1e-7:
+	var ticks_per_second := roundi(1.0 / dt)
+	_phase += RATE
+	if _phase < ticks_per_second:
 		return false # sticks and held buttons persist on the fighter
-	_phase -= 1.0
+	_phase -= ticks_per_second
 	decisions += 1
 	_self = world.fighters[seat]
 	var latency := roundi(profile.reaction * RATE * _rng.randf_range(.88, 1.12))
@@ -92,6 +100,15 @@ func think(dt: float, me: Object, world: Dictionary) -> bool:
 	button = &""
 	aim = Vector2.ZERO
 	sweep = Vector2.ZERO
+	if _weapon != _self.weapon:
+		_weapon = _self.weapon
+		_armed_since = decisions
+		if _weapon == &"":
+			# M 6118–6163. A throw frees the hand for another nearby
+			# pickup after recovery. Leave a fumbled item alone longer.
+			var retry := maxi(6, latency) if _self.action == &"throw" else RATE
+			_prop_check = decisions + retry
+			_seek_until = 0
 	_decide()
 	_last_frame = _self.frame
 	_previous_action = _self.action
@@ -104,7 +121,9 @@ func think(dt: float, me: Object, world: Dictionary) -> bool:
 		me.release_action()
 	if sweep != Vector2.ZERO:
 		me.swing_prop(sweep, true)
-	if button != &"":
+	if button == &"consume":
+		me.held_prop.consume()
+	elif button != &"":
 		if not mode_input.is_valid() or not mode_input.call(seat, button, aim):
 			me.press(button, aim, button == &"guard")
 	return true
@@ -120,7 +139,12 @@ func _select_target() -> void:
 	for other in _seen.fighters:
 		if other.seat == seat or _ally(other) or other.health <= 0:
 			continue
-		var score: float = _self.pos.distance_to(other.pos) + .018 * other.health
+		# M 4260–4520. Prefer dropping to a rival below over running
+		# across the whole arena to join an exchange on the far deck.
+		var gap: Vector2 = other.pos - _self.pos
+		if gap.y < 0:
+			gap.y *= .70
+		var score: float = gap.length() + .018 * other.health
 		if other.seat == target:
 			score -= .65
 		if other.knocked_down or other.held:
@@ -136,6 +160,7 @@ func _select_target() -> void:
 			best = other.seat
 			cost = score
 	if best != target:
+		_saw_down = false
 		chain = ""
 		_threat = &""
 	target = best
@@ -173,6 +198,8 @@ func _decide() -> void:
 		return
 	if _self.knocked_down or _self.stunned:
 		state = &"Get up"
+		_pause_until = 0
+		_strafe_until = 0
 		chain = ""
 		_cover = false
 		return
@@ -191,7 +218,7 @@ func _decide() -> void:
 	aim = Vector2(_side, 0)
 	if _self.guarding:
 		state = &"Guard"
-		release = decisions >= _guard_until
+		release = decisions >= _guard_until or not _supported(_self.pos.x + _self.vel.x * .2)
 		return
 	if _self.action != &"":
 		if _self.action in [&"punch", &"kick"] and chain != "":
@@ -210,14 +237,29 @@ func _decide() -> void:
 		return
 	if _defend():
 		return
-	if _objective():
+	if _objective(blocked):
 		return
 	if blocked:
 		state = &"Flank"
 		_travel(_delta, .3)
 		_jump()
 		return
-	if _equipment():
+	if _weapon != &"":
+		_use_equipment()
+		return
+	# The hill and loose objectives already considered on-route pickups.
+	# Limit a detour while pressuring an opposing carrier, too.
+	if _seen.goal.is_empty():
+		if _seek_equipment():
+			return
+	elif _seen.goal.get("carrier", -1) == target and _seek_equipment(_delta):
+		return
+	# One reaction to a fall, never a fresh roll every tick of a knockdown.
+	var just_fell: bool = _enemy.knocked_down and not _saw_down
+	_saw_down = _enemy.knocked_down
+	if just_fell and not _self.airborne and _delta.length() < 3.6 and _rng.randf() < .23:
+		state = &"Taunt"
+		button = &"taunt"
 		return
 	_fight()
 
@@ -235,7 +277,8 @@ func _supported(x: float) -> bool:
 
 func _recover() -> bool:
 	var x: float = _self.pos.x
-	if x < _seen.bounds.x + .32 or x > _seen.bounds.y - .32 or not _supported(x):
+	var edge: float = clampf(x + _self.vel.x * .18, x - .95, x + .95)
+	if minf(edge, x) < _seen.bounds.x + .32 or maxf(edge, x) > _seen.bounds.y - .32 or not _supported(x):
 		state = &"Recover"
 		aim = _inward()
 		move = signf(aim.x)
@@ -254,6 +297,8 @@ func _recover() -> bool:
 		if absf(offset.x) < 1.4 and absf(offset.y) < 1.05 and not _self.airborne:
 			state = &"Evade hazard"
 			move = -signf(offset.x)
+			if not _supported(x + move * 1.2):
+				move = signf(_inward().x)
 			_jump()
 			return true
 	return false
@@ -290,6 +335,11 @@ func _defend() -> bool:
 	var threat: StringName = &""
 	if _enemy.action in THREATS and (_delta.length() < 2.25 or _enemy.action in [&"throw", &"lightning_ball", &"firefly"]):
 		threat = _enemy.action
+	elif _seen.mode == "Deathmatch" and not _self.airborne and not _enemy.knocked_down \
+			and _delta.length() < 2.8 and _enemy.vel.x * _side < -2.0:
+		# A visible rush sometimes draws an early shield. Waiting for a
+		# delayed strike alone misses nearly every live startup.
+		threat = &"rush"
 	if _seen.mode == "Dodgeball" and _seen.goal.armed:
 		var offset: Vector2 = _seen.goal.pos - _self.pos
 		if offset.dot(_seen.goal.vel) < 0 and offset.length() < 8:
@@ -301,10 +351,15 @@ func _defend() -> bool:
 		return false
 	var cover := _cover
 	_cover = false
-	if cover or _rng.randf() < profile.guard:
+	# Leave an opening even if another delayed attack arrives just as
+	# the shield drops. Otherwise short holds can chain indefinitely.
+	if decisions < _guard_until + 9:
+		return false
+	var chance: float = profile.guard * (.6 if threat == &"rush" else 1.0)
+	if cover or _rng.randf() < chance:
 		state = &"Guard"
 		button = &"guard"
-		_guard_until = decisions + _rng.randi_range(7, 13)
+		_guard_until = decisions + _rng.randi_range(5, 12)
 		return true
 	if threat in [&"throw", &"ball"] and _rng.randf() < profile.recovery:
 		state = &"Dodge"
@@ -313,14 +368,26 @@ func _defend() -> bool:
 	return false
 
 
-func _objective() -> bool:
+func _objective(blocked: bool) -> bool:
 	var goal: Dictionary = _seen.goal
 	if goal.is_empty():
 		return false
 	var offset: Vector2 = goal.pos - _self.pos
 	if _seen.mode == "King of the Hill":
 		offset.y += .79
-		if absf(offset.x) > goal.width * .42 or absf(offset.y) > .35 or _self.airborne:
+		var on_hill: bool = absf(offset.x) <= goal.width * .42 and absf(offset.y) <= .35 and not _self.airborne
+		if not blocked:
+			if _weapon != &"":
+				_use_equipment(Vector2.ZERO if on_hill else offset)
+				return true
+			if _seek_equipment(offset):
+				return true
+		# Sometimes stop to trade a blow on the way up.
+		if _delta.length() < 1.15 and not _self.airborne and decisions >= maxi(_contest_at, _attack_at):
+			_contest_at = decisions + 45
+			if _rng.randf() < .30:
+				return false
+		if not on_hill:
 			state = &"Contest"
 			_travel(offset, .28)
 			return true
@@ -337,18 +404,27 @@ func _objective() -> bool:
 			_travel(goal.basket - _self.pos, .8)
 			return true
 		return false # pressure their carrier or screen for ours
-	if goal.armed or (goal.has("basket") and goal.vel.length() > 6):
+	if goal.armed:
 		return false
+	if goal.has("basket") and goal.vel.length() > 6:
+		# While the fish is in flight (including a sail deflection), a
+		# pickup on the approach can replace an otherwise unrelated fight.
+		return not blocked and _weapon == &"" and offset.length() > 2.6 and _seek_equipment(offset)
 	if role == &"defender" and goal.has("basket") and offset.length() > 3:
 		state = &"Defend basket"
 		_travel(goal.basket - _self.pos, .85)
 		return true
 	state = &"Chase fish" if goal.has("basket") else &"Chase ball"
-	if _self.weapon != &"":
-		button = &"grab" # drop the weapon before taking a mode object
+	if _weapon != &"":
+		if offset.length() <= 1.85 or blocked:
+			button = &"grab" # free the hand before trying the mode grab
+		else:
+			_use_equipment(offset)
 	elif offset.length() <= 1.18:
 		aim = offset.normalized()
 		button = &"grab"
+	elif not blocked and offset.length() > 2.6 and _seek_equipment(offset):
+		return true
 	else:
 		_travel(offset, .35)
 	return true
@@ -386,43 +462,111 @@ func _shoot(blocked: bool) -> void:
 	button = &"punch"
 
 
-func _equipment() -> bool:
-	if _self.weapon != &"":
-		var melee: bool = _self.weapon in [&"staff", &"nunchaku", &"fish"]
-		if melee and _delta.length() < 2.0:
-			state = &"Sweep"
-			_travel(_delta, 1.1 if _self.weapon == &"staff" else .65)
-			sweep = Vector2(_side, sin(decisions * .45)).normalized()
-		elif (melee or _delta.length() > 6.5) and _self.weapon != &"shuriken":
-			state = &"Close armed"
-			_travel(_delta, .6)
+# A finite route belongs to the objective. Keep moving that way while
+# carrying, and never chase a rival off a scoring strip for a sweep.
+func _use_equipment(route := Vector2.INF) -> void:
+	var age := decisions - _armed_since
+	if _weapon == &"noodles" and _self.health < 100:
+		state = &"Eat noodles"
+		button = &"consume"
+		return
+	var melee := _weapon in [&"staff", &"nunchaku", &"fish"]
+	var reach := 2.0 if _weapon == &"staff" else 1.45
+	var distance := _delta.length()
+	if melee and distance <= reach and age < 2 * RATE:
+		state = &"Sweep"
+		if route.is_finite():
+			_travel(route, .28)
 		else:
-			state = &"Throw prop"
-			aim = _scatter(_delta + Vector2(0, .036 * _delta.x * _delta.x))
-			button = &"punch"
-			_cover = _rng.randf() < profile.guard
-		return true
+			_travel(_delta, 1.1 if _weapon == &"staff" else .65)
+		sweep = Vector2(_side, sin((decisions + seat * 5) * .45)).normalized()
+		return
+	# Try to close for a swing before giving up on it. A long carry
+	# ends even if the rival stays out of reach on another level.
+	if (melee and age < 45) or (age < RATE and distance > 6.5 and _weapon != &"shuriken"):
+		state = &"Close armed"
+		if route.is_finite():
+			_travel(route, .28)
+		else:
+			_travel(_delta, .6)
+		return
+	if age >= RATE and _rng.randf() < profile.hesitate:
+		state = &"Drop prop"
+		button = &"grab"
+		return
+	state = &"Throw prop"
+	var arc := .036
+	match _weapon:
+		&"shuriken": arc = .009
+		&"crate": arc = .068
+		&"noodles", &"nunchaku", &"fish": arc = .05
+	aim = _scatter(_delta + Vector2(0, arc * _delta.x * _delta.x))
+	button = &"punch"
+	_cover = _rng.randf() < profile.guard
+
+
+func _safe_pickup(point: Vector2) -> bool:
+	var start: Vector2 = _self.pos
+	if point.x < _seen.bounds.x + .8 or point.x > _seen.bounds.y - .8:
+		return false
+	# A nearby XY position can be in the water, between decks, or on
+	# the far side of a hole. Require a landing and a supported approach.
+	var landing := false
+	for deck: Vector3 in _seen.platforms:
+		if point.x >= deck.x and point.x <= deck.y and point.y - deck.z > -.35 and point.y - deck.z < .85:
+			landing = true
+			break
+	if not landing:
+		return false
+	for step in range(1, 9):
+		if not _supported(lerpf(start.x, point.x, step / 8.0)):
+			return false
+	for hazard: Vector2 in _seen.hazards:
+		var closest := Geometry2D.get_closest_point_to_segment(hazard, start, point + Vector2.UP * .55)
+		if closest.distance_squared_to(hazard) < 2.25:
+			return false
+	return true
+
+
+func _seek_equipment(route := Vector2.INF) -> bool:
 	if _seen.props.is_empty() or _delta.length() < 1.05:
 		return false
 	if decisions >= _prop_check:
 		_prop_check = decisions + 24
-		_seek_prop = _rng.randf() < profile.props
-	if not _seek_prop:
+		if _rng.randf() < profile.props:
+			_seek_until = decisions + 36
+			_prop_check = _seek_until + 15
+	if decisions >= _seek_until:
 		return false
 	var nearest := Vector2.INF
+	# BotWorld sorts equal-distance candidates by position, kind, velocity.
 	for prop in _seen.props:
+		if prop.kind == &"chi_statue": # Village's fixed charm, collected on contact
+			continue
 		var offset: Vector2 = prop.pos - _self.pos
-		if prop.vel.length() < 4 and absf(offset.y) < 1.1 and offset.length_squared() < nearest.length_squared():
-			nearest = offset
-	if nearest.length_squared() > 12:
+		if prop.vel.length_squared() >= 16 or offset.length_squared() > 13:
+			continue
+		if offset.length_squared() >= nearest.length_squared() or not _safe_pickup(prop.pos):
+			continue
+		if route.is_finite():
+			# Only pick up in passing. No backtracking or extra climb.
+			if absf(offset.x) > 1.65 or absf(offset.y) > 1.05 or offset.x * signf(route.x) < -.35:
+				continue
+			if _seen.mode == "King of the Hill" and absf(route.x) <= _seen.goal.width * .42 \
+					and absf(prop.pos.x - _seen.goal.pos.x) > _seen.goal.width * .42:
+				continue
+		nearest = offset
+	if not nearest.is_finite():
 		return false
 	state = &"Pick up"
-	if absf(nearest.x) < .92:
+	if absf(nearest.x) < .92 and nearest.y > -1.0 and nearest.y < .6:
 		aim = nearest.normalized()
 		button = &"grab"
-		_seek_prop = false
+		_prop_check = decisions + 24
+		_seek_until = 0
 	else:
-		_travel(nearest, .5)
+		# Aim the hips above the object, including a jump to a higher deck.
+		_travel(nearest + Vector2.UP * .55, .45)
 	return true
 
 
@@ -434,18 +578,21 @@ func _scatter(direction: Vector2) -> Vector2:
 func _fight() -> void:
 	var dx := absf(_delta.x)
 	var distance := _delta.length()
+	if decisions >= _strafe_until and decisions < _pause_until and not _self.airborne:
+		state = &"Stance"
+		return
 	if decisions < _strafe_until:
 		state = &"Retreat"
 		if _supported(_self.pos.x - _side * .8):
 			move = -_side
 		return
 	if _self.chi > 0 and decisions >= _power_at:
-		_power_at = decisions + 32
+		_power_at = decisions + _rng.randi_range(76, 132)
 		if _self.health <= 35 and distance > 4 and not _self.airborne:
 			state = &"Meditate"
 			button = &"meditate"
 			return
-		if _self.chi >= 2 and _rng.randf() < profile.aggression:
+		if _self.chi >= 2 and _rng.randf() < .30:
 			if distance > 4.2:
 				state = &"Lightning"
 				aim = _scatter(_delta)
@@ -460,36 +607,59 @@ func _fight() -> void:
 				state = &"Slam"
 				button = &"slam"
 				return
-	var upper: float = profile.band.y
+	# Reconsider a jump only occasionally. Keep the stick engaged during
+	# ascent so a flat deck can also produce a descending attack.
+	if not _self.airborne and dx > 1.65 and dx < 4.8 and absf(_delta.y) < .9 and decisions >= _hop_at:
+		_hop_at = decisions + _rng.randi_range(47, 94)
+		if _supported(_self.pos.x + _side * 2.7) and _rng.randf() < .18:
+			state = &"Leap"
+			move = _side
+			_jump()
+			return
+	var upper: float = profile.band.y + _reach_error
 	# Intercept an approaching rival during startup instead of chasing
 	# their old position all the way through a cross-over.
 	var closing: float = clampf(-_enemy.vel.x * _side, 0, 5)
-	upper += closing * .11 * profile.accuracy
-	if dx > upper or absf(_delta.y) > 1.05:
+	upper += closing * .08 * profile.accuracy
+	var descending: bool = _self.airborne and _self.vel.y < 0 and _delta.y < 0
+	if dx > upper or absf(_delta.y) > (1.85 if descending else 1.05):
 		state = &"Approach"
-		_travel(_delta, profile.band.x)
+		var offset := _delta
+		if _enemy.airborne and not _self.airborne and _delta.y > 0 and decisions < _hop_at:
+			offset.y = 0
+		_travel(offset, profile.band.x)
 		return
 	if decisions < _attack_at:
 		state = &"Space"
 		if dx < profile.band.x and _supported(_self.pos.x - _side * .8):
 			move = -_side * .42
 		return
-	_attack_at = decisions + 11 + roundi(14 * (1.0 - profile.aggression))
-	if _rng.randf() < profile.mistake or (_self.health < 32 and _rng.randf() < .32):
-		_strafe_until = decisions + _rng.randi_range(4, 9)
+	# Hold one spacing judgement through this exchange. Re-rolling every
+	# frame would turn even a bad estimate into near-perfect tracking.
+	_reach_error = _rng.randf_range(-.23, .60) * (1.0 - profile.accuracy)
+	_attack_at = decisions + _rng.randi_range(profile.pace.x, profile.pace.y)
+	if not _self.airborne and (_rng.randf() < profile.hesitate or (_self.health < 32 and _rng.randf() < .28)):
+		# Don't spend a whole attack cooldown standing still. Step back,
+		# sometimes simply hesitate, then give the other player an opening.
+		if _rng.randf() < .58:
+			_strafe_until = decisions + _rng.randi_range(4, 9)
+		_pause_until = maxi(_strafe_until, decisions) + _rng.randi_range(5, 14)
+		_attack_at = _pause_until
 		state = &"Feint"
 		return
 	if _self.airborne or (_enemy.airborne and _delta.y > .3):
 		state = &"Aerial" if _self.airborne else &"Anti-air"
 		aim = _scatter(_delta)
-		button = &"kick" if _self.airborne else &"heavy_punch"
+		button = &"heavy_punch"
+		if _self.airborne:
+			button = &"kick" if _rng.randf() < .66 else &"punch"
 		return
 	if dx < .98 and _rng.randf() < profile.grab * (3 if _enemy.guarding else .55):
 		state = &"Grab"
 		button = &"grab"
 		return
 	aim = _scatter(Vector2(_side, clampf(_delta.y, -.26, .35)))
-	if _rng.randf() < .23 * profile.accuracy:
+	if _rng.randf() < .22:
 		state = &"Heavy"
 		button = &"heavy_kick" if _rng.randf() < .5 else &"heavy_punch"
 		return

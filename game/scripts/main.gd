@@ -2,6 +2,7 @@ extends Node
 
 const Front := preload("res://scripts/ui/title_screen_flow.gd")
 var front: Front
+var _seeded := false
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 # The menu owns the lineup across rounds. Keep the host API for callers
 # that configure a match directly before entering the tree.
@@ -20,10 +21,12 @@ var _music_round := 0
 
 
 func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	_seeded = Array(args).any(func(arg: String): return arg.get_slice("=", 0) == "--seed")
+	var connected: int = 0 if _seeded else menu.pads.pad_count()
 	music.name = "MusicDirector"
 	add_child(music)
 	music.set_context(&"menu")
-	var connected: int = menu.pads.pad_count()
 	if player_count == 2 and bot_seats.is_empty():
 		player_count = maxi(2, connected)
 		if connected < 2:
@@ -33,7 +36,6 @@ func _ready() -> void:
 	menu.pads.seat_joined.connect(_new_player)
 	menu.controllers.roster_changed.connect(_roster_changed)
 	menu.controllers.open_scene.connect(_open_scene)
-	var args := OS.get_cmdline_user_args()
 	if DisplayServer.get_name() != "headless" and get_tree().current_scene == self:
 		if Front.fullscreen(args, connected > 0):
 			get_window().mode = Window.MODE_FULLSCREEN
@@ -118,6 +120,7 @@ func _debug_launch(args: PackedStringArray) -> void:
 	if stage not in menu.STAGES or mode not in menu.MODES or options.players not in ["2", "3", "4"]:
 		push_warning("Use --players=2, 3 or 4 and a stage and mode from the multiplayer menu.")
 		return
+	_seeded = options.has("seed")
 	player_count = int(options.players)
 	menu.stage_index = menu.STAGES.find(stage)
 	menu.mode_index = menu.MODES.find(mode)
@@ -130,8 +133,9 @@ func _debug_launch(args: PackedStringArray) -> void:
 			var i := int(token)
 			if token.is_valid_int() and i >= 0 and i < player_count and i not in bot_seats:
 				bot_seats.append(i)
+		bot_seats.sort()
 	else:
-		var humans := maxi(1, menu.pads.pad_count() + int(menu.keyboard_p1))
+		var humans := 1 if _seeded else maxi(1, menu.pads.pad_count() + int(menu.keyboard_p1))
 		bot_seats.assign(range(humans, player_count))
 	var levels: PackedStringArray = options.get("difficulty", "1").split(",")
 	bot_difficulty.clear()
@@ -160,7 +164,13 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 		front.before_match(_start_match.bind(stage, mode, team, seconds, score_limit, damage_scoring))
 	if menu.keyboard_p1 and 0 not in bot_seats:
 		menu.pads.join_keyboard(0)
+	# The menu is 2D. Replace its viewport's space before any stage body
+	# enters so Jolt assigns the same body IDs on every rematch.
+	# Keep the previous scenario alive while RenderingServer detaches it.
+	var _old_world := get_viewport().world_3d
+	get_viewport().world_3d = World3D.new()
 	var arena := MATCH.instantiate()
+	arena.roster_locked = _seeded
 	if stage != "Glade":
 		arena.select_stage(load(path))
 	arena.player_count = player_count

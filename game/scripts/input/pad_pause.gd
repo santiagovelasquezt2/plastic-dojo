@@ -12,6 +12,7 @@ const Router := preload("res://scripts/input/pad_router.gd")
 
 var players := 2
 var bot_seats: Array[int] = []
+var roster_locked := false
 var _missing := {}
 var _manual := false
 var _owns_pause := false
@@ -25,6 +26,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(pads):
+		pads.set_claim_filter(Callable())
 	if _owns_pause:
 		get_tree().paused = false
 
@@ -32,9 +35,14 @@ func _exit_tree() -> void:
 ## Called after the HUD subscribes. A lobby owner may have lost their
 ## connection before the match and its pause node existed.
 func check_reservations() -> void:
+	pads.set_claim_filter(_human_seat)
 	for seat in players:
 		if pads.disconnected(seat) and not _missing.has(seat):
 			_disconnected(seat)
+
+
+func _human_seat(seat: int) -> bool:
+	return seat < players and seat not in bot_seats
 
 
 func pause() -> void:
@@ -62,7 +70,7 @@ func quit_to_menu() -> void:
 
 
 func _disconnected(seat: int) -> void:
-	if seat < players and seat not in bot_seats:
+	if _human_seat(seat):
 		print("[Pads] P%d disconnected" % (seat + 1))
 		_missing[seat] = true
 		interrupted.emit(seat)
@@ -77,7 +85,7 @@ func _reconnected(seat: int) -> void:
 func _released(seat: int, action: StringName) -> void:
 	# The match cannot consume releases while paused. Preserve the other
 	# players' grips and guards if they are still held when play resumes.
-	if _owns_pause and seat < players and seat not in bot_seats and action in [&"grab", &"guard", &"firefly", &"move_down"]:
+	if _owns_pause and seat < players and seat not in bot_seats and action in [&"grab", &"guard", &"firefly", &"move_down", &"taunt", &"lightning_ball", &"meditate"]:
 		interrupted.emit(seat)
 
 
@@ -90,6 +98,7 @@ func _update() -> void:
 	elif _owns_pause:
 		_owns_pause = false
 		get_tree().paused = false
+	_missing.sort()
 	changed.emit(_manual, _missing.keys())
 
 

@@ -28,6 +28,7 @@ var scores := PackedInt32Array([0, 0, 0, 0])
 var teams: Array[int] = []
 var external_clock := false
 var result := -1
+var _aperture: GradientTexture2D
 var banner := ""
 var _banner_age := 0.0
 var _pulse := 0.0
@@ -111,6 +112,17 @@ func _process(delta: float) -> void:
 
 func show_result(winner: int) -> void:
 	result = winner
+	if winner > 0:
+		# The spokes pass behind the player. The soft spotlight closes
+		# over the floor and shins, below the name and controller prompts.
+		_aperture = GradientTexture2D.new()
+		_aperture.fill = GradientTexture2D.FILL_RADIAL
+		_aperture.fill_from = Vector2(.5, .5)
+		_aperture.fill_to = Vector2(1, .5)
+		_aperture.gradient = Gradient.new()
+		_aperture.gradient.offsets = PackedFloat32Array([.21, .32, .5, .67, 1])
+		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .1),
+			Color(0, 0, 0, .64), Color(0, 0, 0, .93), Color(0, 0, 0, .97)])
 	if controller and controller.offer_rematch:
 		controller.show_choices()
 	banner = ""
@@ -270,10 +282,16 @@ func _draw_banner() -> void:
 
 # Winner text and name baselines from ui_hud [23].
 func _draw_result() -> void:
+	if result > 0 and _aperture:
+		draw_texture_rect(_aperture, Rect2(0, 324 - 640, 1280, 1280), false)
 	var heading := "TIE!" if result == 0 else "WINNER!"
-	var origin := Vector2(440, 504)
-	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 40, 9, Color("ffe3f4"))
-	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 40, Color("8a0038"))
+	var unit := size / BASE
+	draw_set_transform(Vector2(640, 506) * unit, 0, unit * Vector2(.49, 1.06))
+	var origin := Vector2(-200, 0)
+	draw_string_outline(_bold, origin + Vector2(4, 3), heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 9, Color.BLACK)
+	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 6, Color.WHITE)
+	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, Color("990027"))
+	draw_set_transform(Vector2.ZERO, 0, unit)
 	if result > 0:
 		var player := "Player %d" % result
 		if not teams.is_empty():

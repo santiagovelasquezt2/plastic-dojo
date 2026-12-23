@@ -918,7 +918,11 @@ func _props() -> void:
 						if walking:
 							_check(absf(f.bodies.Torso.rotation_degrees.z) < 22, kind + " carry brace", f.bodies.Torso.rotation_degrees.z)
 						var hand := f.bodies.LowerArmR.to_global(Vector3.DOWN * 40 * Fighter.PX)
-						_check(prop.position.y > f.pelvis.position.y + 0.6, kind + " raised")
+						var height := prop.global_position.y - f._ground_y
+						var front := (prop.global_position.x - f.pelvis.global_position.x) * f.facing
+						_check(height > .6 and height < .55 * Fighter.H and front > .2
+							and prop.global_position.y + .4 < f.bodies.Head.global_position.y,
+							kind + " belly carry", [height, front])
 						_check(hand.distance_to(prop.position) < 0.35, kind + " support hand")
 				_check(f._motion.clip == Motion.CARRY and f.pelvis.position.x > 0.5, kind + " walk")
 			f.press(&"throw", Vector2.RIGHT)
