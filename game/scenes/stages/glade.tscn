@@ -75,6 +75,7 @@ code = "shader_type canvas_item;
 render_mode unshaded, blend_disabled;
 uniform sampler2D scene : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform float bank_start = 0.718;
+uniform float sky_bloom = 1.0;
 void fragment() {
     vec2 uv = SCREEN_UV;
     vec2 d = abs(uv - 0.5) * 2.0;
@@ -89,20 +90,20 @@ void fragment() {
     vec3 veil = textureLod(scene, uv, scale + 5.45).rgb;
     vec3 c = mix(detail, soft, 0.33 + 0.68*defocus);
     // Scatter the bright golden sky bloom over the branch, trunk and cliff edges.
-    vec3 scatter = max(halo.g - .26,0.0)*vec3(.74,.64,.34)
-                 + max(veil.g - .162,0.0)*vec3(.59,.46,.20);
+    vec3 scatter = (max(halo.g - .26,0.0)*vec3(.74,.64,.34)
+                 + max(veil.g - .162,0.0)*vec3(.59,.46,.20)) * sky_bloom;
     // Near bright openings, diffuse more of the distant cliff silhouette.
     float glare = smoothstep(.29,.81,veil.g);
     c = mix(c, soft, .09 * glare);
     c += scatter * (1.0 - c);
-    c += vec3(.076,.064,.018) * smoothstep(.53,.90,c.g);
+    c += vec3(.076,.064,.018) * smoothstep(.53,.90,c.g) * sky_bloom;
     c = mix(c, halo, .045);
     c += vec3(.028,.021,.04) * (1.0 - smoothstep(.02,.37,c.g));
     c *= 1.0 - 0.27*edge;
     c += vec3(0.005,0.006,0.004)*(1.0-smoothstep(0.0,0.15,c.g));
     // Shallow warm bounce from the sky and the brightest satin highlights.
     vec3 local_glow = textureLod(scene, uv, scale + 2.18).rgb;
-    c += vec3(.33,.196,.089)*max(local_glow.r-.32,0.0)*(1.0-c);
+    c += vec3(.33,.196,.089)*max(local_glow.r-.32,0.0)*(1.0-c)*sky_bloom;
     COLOR = vec4(c, 1.0);
 }"
 
@@ -185,9 +186,3 @@ layer = -5
 
 [node name="Diffusion" type="ColorRect" parent="Lens"]
 material = SubResource("Material_lens")
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2

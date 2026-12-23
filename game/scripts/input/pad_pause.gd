@@ -125,6 +125,9 @@ func _update() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _owns_pause or event.is_echo():
 		return
+	if roster_locked and event is not InputEventKey and pads.event_seat(event) in bot_seats:
+		get_viewport().set_input_as_handled()
+		return
 	if menu_input.has_connections():
 		get_viewport().set_input_as_handled()
 		menu_input.emit(event)
