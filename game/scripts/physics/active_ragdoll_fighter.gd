@@ -30,6 +30,10 @@ const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
+const CARRY_GUIDE_HOLD := 0.05
+const CARRY_BIND_CLOCK := 40
+const CARRY_BIND_REACH := 0.45
+const CARRY_LEASH := Vector2(0.08, 0.30)
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
@@ -137,6 +141,8 @@ var _escape_meter := 0.0
 var _flail_time := 0.0
 var _buffered_throw := Vector3.INF
 var _held_swing := -1.0
+var _carry_pins: Array[PinJoint3D] = []
+var _pin_share := 1.0
 var _swing_hit := false
 var _action_tick := 0.0
 var _air_take := -1
@@ -2188,8 +2194,26 @@ func _carry(dt: float) -> void:
 			pitch += sin(_grab_clock * .35) * 5
 	var target := pelvis.global_position + Vector3(offset.x * facing, offset.y, 0)
 	var velocity := (head.linear_velocity + belt.linear_velocity) * .5
-	var accel := (target - center) * 680 + (pelvis.linear_velocity - velocity) * 40
-	var step := (accel + Vector3.UP * _world_gravity).limit_length(235) * dt
+	# Two solver pins (hand to crown, hand to belt) hold the load in place. The
+	# carrier's trunk still supplies the support and velocity match that the
+	# arms alone cannot (the captive outweighs a forearm 20 to 1), while the
+	# scripted positional pull only keeps its share when a throw or floor sweep
+	# is being timed.
+	var timed := swing or action == &"throw"
+	if timed:
+		_release_carry_pins()
+	elif _carry_pins.is_empty() and _grab_clock >= CARRY_BIND_CLOCK and (target - center).length() < CARRY_LEASH.x and _hands_on_load():
+		# The guide has seated the load on the hands: close the two pins on the
+		# present relative pose so nothing pops.
+		_bind_carry_pins()
+	# Soft leash: free sway inside the pins' tolerance, full pull-back beyond it.
+	var guide := 1.0 if (timed or _carry_pins.is_empty()) else \
+			lerpf(CARRY_GUIDE_HOLD, 1.0, smoothstep(CARRY_LEASH.x, CARRY_LEASH.y, (target - center).length()))
+	var accel := (target - center) * 680 * guide + (pelvis.linear_velocity - velocity) * 40
+	# Hanging from the pins, the load must fall with the carrier: in flight it
+	# follows the carrier's own (scaled) gravity instead of floating at 1 g.
+	var support := _world_gravity if (grounded or _carry_pins.is_empty()) else _world_gravity * (1.0 - pelvis.gravity_scale)
+	var step := (accel + Vector3.UP * support).limit_length(235) * dt
 	carrying._push(step)
 	var desired := Vector3.UP.rotated(Vector3.BACK, deg_to_rad(pitch * facing)) * .64
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
@@ -2222,8 +2246,61 @@ func _check_held_impact() -> void:
 			return
 
 
+func _hand_tip(hand: RigidBody3D) -> Vector3:
+	return hand.to_global(Vector3.DOWN * 37 * PX)
+
+
+# Pair each hand with the part it is nearest: returns [head hand, belt hand].
+func _carry_hands() -> Array[RigidBody3D]:
+	var left: RigidBody3D = bodies.LowerArmL
+	var right: RigidBody3D = bodies.LowerArmR
+	var head := carrying.bodies.Head.global_position
+	var belt := carrying.pelvis.global_position
+	var left_first := _hand_tip(left).distance_to(head) + _hand_tip(right).distance_to(belt)
+	var right_first := _hand_tip(right).distance_to(head) + _hand_tip(left).distance_to(belt)
+	var pair: Array[RigidBody3D] = []
+	pair.assign([left, right] if left_first <= right_first else [right, left])
+	return pair
+
+
+func _hands_on_load() -> bool:
+	var pair := _carry_hands()
+	return _hand_tip(pair[0]).distance_to(carrying.bodies.Head.global_position) < CARRY_BIND_REACH \
+			and _hand_tip(pair[1]).distance_to(carrying.pelvis.global_position) < CARRY_BIND_REACH
+
+
+# GR-1: hold the captive with two solver constraints, hand to crown and hand to
+# belt, anchored where the hands actually closed. The limbs stay free.
+func _bind_carry_pins() -> void:
+	_release_carry_pins()
+	if overhead_grab or not is_instance_valid(carrying):
+		return
+	var pair := _carry_hands()
+	_carry_pins.append(_make_pin(pair[0], carrying.bodies.Head))
+	_carry_pins.append(_make_pin(pair[1], carrying.pelvis))
+
+
+func _make_pin(hand: RigidBody3D, load_body: RigidBody3D) -> PinJoint3D:
+	var pin := PinJoint3D.new()
+	add_child(pin)
+	pin.global_position = _hand_tip(hand)
+	pin.node_a = pin.get_path_to(hand)
+	pin.node_b = pin.get_path_to(load_body)
+	return pin
+
+
+func _release_carry_pins() -> void:
+	for pin in _carry_pins:
+		if is_instance_valid(pin):
+			pin.node_a = NodePath()
+			pin.node_b = NodePath()
+			pin.queue_free()
+	_carry_pins.clear()
+
+
 func _drop() -> void:
 	_held_swing = -1
+	_release_carry_pins()
 	_buffered_throw = Vector3.INF
 	if is_instance_valid(held_prop):
 		held_prop.drop()
