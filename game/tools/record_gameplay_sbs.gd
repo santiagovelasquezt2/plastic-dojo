@@ -1186,8 +1186,8 @@ func _drive_target(f: int, edge: bool) -> void:
 	var tip := p1._tip()
 	if observed.has(shot) and p1._phase_started and p1.action != &"":
 		var win := p1._window()
-		if p1.frame <= win.x + win.y and targets.strike(last_tip, tip, .18):
-			arena.vfx.trigger(&"hit", tip)
+		if p1.frame <= win.x + win.y and targets.strike(last_tip, tip, .18, 0 if flying else p1.facing):
+			arena.vfx.trigger(&"hit" if flying else &"disc_break", tip)
 			_once("break")
 	last_tip = tip
 	if flying and observed.has("break") and p1.grounded and p1._on_deck and p1.pelvis.global_position.y > 2.3 * p1.H:

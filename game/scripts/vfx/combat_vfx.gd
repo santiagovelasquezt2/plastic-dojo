@@ -14,7 +14,7 @@ const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step"]
 const LENGTH := {
 	&"grab": 9, &"wall_slam": 24,
 	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
-	&"recovery_ring": 24, &"parry": 9,
+	&"disc_break": 39, &"recovery_ring": 24, &"parry": 9,
 	&"punch": 16, &"kick": 16, &"target_break": 7, &"chi_spark": 12,
 	&"hit": 16, &"weapon_hit": 6, &"staff_break": 34, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
@@ -53,6 +53,8 @@ class Effect:
 	var last_sample := -1
 	var guard_age := 0.0
 	var heavy := false
+	var grounded_strike := false
+	var delay := 0.0
 	var strength := 1.0
 	var bounce: OmniLight3D
 
@@ -233,7 +235,7 @@ func _guard_mask(image: Image, noise: FastNoiseLite) -> void:
 			var fold := exp(-pow((d + 0.055) / 0.014, 2))
 			var inner := exp(-pow((d - 0.038 - 0.037 * fan) / 0.017, 2))
 			var ribbons := (fold + inner) * fan
-			var light := Color("536ccb").lerp(Color("94acfc"), band)
+			var light := Color("629bd5").lerp(Color("8ad8ff"), band)
 			light = light.lerp(Color("637ac6"), lower * 0.76)
 			light += Color("182642") * (0.94 * ribbons + 0.42 * n)
 			# Cool violet transmission follows the upper fold. The stationary
@@ -245,7 +247,7 @@ func _guard_mask(image: Image, noise: FastNoiseLite) -> void:
 			image.set_pixel(x, (GUARD >> 1) * CELL + y, light)
 			var lip := exp(-pow((d + 0.071 + 0.013 * fan) / 0.014, 2))
 			var strength := ends * (0.31 + 0.54 * upper + 0.56 * fan)
-			image.set_pixel(x, (LIP >> 1) * CELL + y, Color(Color("abc2ff"), lip * strength))
+			image.set_pixel(x, (LIP >> 1) * CELL + y, Color(Color("ecfaff"), lip * strength))
 
 
 func watch(fighter: ActiveRagdollFighter, stage: Node3D) -> void:
@@ -285,6 +287,20 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 		var effect := _spawn(kind, point)
 		if kind in [&"punch", &"kick"] and fighter:
 			effect.heavy = fighter.action in [&"heavy_punch", &"heavy_kick"]
+			if fighter._air_take < 0 and not fighter._flying and fighter._strike != &"":
+				effect.grounded_strike = true
+				effect.strength = .48 if fighter._combo_step == 0 and not effect.heavy else 1.0
+				effect.delay = 3 if kind == &"kick" or fighter._combo_step == 1 else 1
+				if kind == &"kick" and (fighter._combo_step == 3 or effect.heavy):
+					# The pool under the extending shin stays behind as
+					# the target rises, even while the camera pans up.
+					effect.origin = fighter.pelvis.global_position + Vector3(.63 * fighter.facing, -.21, 0)
+				elif not fighter._hit.is_empty():
+					var victim := fighter._hit.back() as ActiveRagdollFighter
+					if victim:
+						var chest: Vector3 = victim.bodies.Torso.global_position
+						effect.origin = point.lerp(chest, .55)
+						effect.origin.y = maxf(effect.origin.y, victim.pelvis.global_position.y)
 		elif kind == &"firefly_burst":
 			# Trail rings recede along the incoming dash, including left
 			# and diagonal strikes. The detonation stays at the impact.
@@ -383,7 +399,12 @@ func _physics_process(delta: float) -> void:
 	for fighter in get_tree().get_nodes_in_group(&"ragdoll_fighters"):
 		if (fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5) or fighter.guarding_slam():
 			var direction: Vector3 = fighter._direction
-			var point: Vector3 = fighter.bodies.Torso.global_position + direction * .68
+			var chest: Vector3 = fighter.bodies.Torso.global_position
+			var point := chest + direction * .68
+			if not fighter.guarding_slam():
+				var rear: RigidBody3D = fighter.bodies.LowerArmR if fighter.facing > 0 else fighter.bodies.LowerArmL
+				var palms: Vector3 = fighter.hand_position().lerp(rear.to_global(Vector3.DOWN * 40 * fighter.PX), .5)
+				point = chest + (palms - chest + direction * .19).limit_length(.77)
 			track(&"guard", point, fighter)
 			var effect: Effect = _tracked[fighter.get_instance_id()]
 			effect.facing = fighter.facing
@@ -691,6 +712,15 @@ func _draw_burst(effect: Effect) -> void:
 		&"wall_slam":
 			if f >= 2:
 				_wall_flash(f - 2, effect.phase)
+		&"disc_break":
+			# Light paper flecks, separate from the five pieces of the disc.
+			_glow(Vector2.ZERO, .48, ICE, 1 - smoothstep(0, 6, f))
+			for i in 21:
+				var a := effect.phase + i * 2.4
+				var v := Vector2(.78 * cos(a), .74 + .67 * sin(a))
+				var offset := (v * t + Vector2.DOWN * 2.1 * t * t) * (1 + .23 * (i % 3))
+				var size := Vector2(.025 + absf(sin(a + f * .27)) * .05, .074)
+				_stamp(BEAD, offset, size, Color("a1d4ff") if i % 3 else Color.WHITE, 1 - t * t, a + t * 5)
 		&"recovery_ring":
 			_recovery(f, effect.phase)
 		&"parry":
@@ -849,28 +879,48 @@ func _landing(t: float) -> void:
 
 func _guard(side: float, angle: float, growth: float, fade: float, age: float) -> void:
 	fade *= 1.0 - 0.12 * smoothstep(6, 13, age)
-	var size := Vector2(-side * 0.61, 0.957) * growth
+	var size := Vector2(-side * .31, .59) * growth
 	var center := Vector2(side * 0.108, 0.03).rotated(angle) * growth
-	_stamp(GLOW, center, Vector2(1.1, 1.34) * growth, Color("3a53b8"), fade * 0.41, angle)
-	_stamp(GUARD, Vector2.ZERO, size, Color.WHITE, fade, angle)
+	_stamp(GLOW, center, Vector2(.5, .67) * growth, Color("5c99ff"), fade * .20, angle)
+	_stamp(GUARD, Vector2.ZERO, size, Color.WHITE, fade * .66, angle)
 	var spread := smoothstep(2, 14, age)
 	var offset := Vector2(side * (spread - 0.26) * 0.045, 0).rotated(angle) * growth
 	_stamp(LIP, offset, size, Color.WHITE, fade * smoothstep(0.0, 5.0, age), angle)
 
 
 func _recovery(f: float, phase: float) -> void:
-	var diameter := lerpf(.72, 1.46, 1 - exp(-f * .24))
-	var glow := smoothstep(-1, 3, f) * (1 - smoothstep(3, 15, f))
-	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("78ff42"), glow * .57)
-	_glow(Vector2.ZERO, diameter * 1.14, Color("35e66c"), glow * .64)
-	_stamp(CLOUD, Vector2(0, .04), Vector2(.65, .48), Color("a5ff69"), glow * .6)
-	for i in 7:
-		var travel := (f + i * .8) / 24
-		var offset := Vector2(.18 * sin(phase + i * 2.4 + travel), travel * .67 - .16)
-		var size := lerpf(.13, .052, travel)
-		var spark := smoothstep(.02, .24, travel) * (1 - smoothstep(.42, 1, travel))
-		_stamp(CLOUD, offset, Vector2(size, size * 2.3), Color("75ff63"), spark * .56, -.3)
-		_glow(offset, size, Color("e6ff9b"), spark * .67)
+	var diameter := lerpf(.87, 1.63, 1 - exp(-f * .26))
+	var glow := smoothstep(-1, 2, f) * (1 - smoothstep(2, 12, f))
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("7add4d"), glow * .49)
+	_glow(Vector2.ZERO, diameter * .94, Color("49cc6b"), glow * .28)
+	for i in 4:
+		var travel := f / 24
+		var offset := Vector2(.14 * sin(phase + i * 2.4 + travel), travel * .24 - .11 + .06 * i)
+		var size := lerpf(.36, .79, travel)
+		var mist := smoothstep(0, .20, travel) * (1 - smoothstep(.38, 1, travel))
+		_stamp(CLOUD, offset, Vector2.ONE * size, Color("49bd66"), mist * .18, phase + i)
+		_stamp(BEAD, offset * 1.8, Vector2(.025, .049), Color("86e67e"), mist * .55, phase + i)
+
+
+# T 6605 and 6739. A warm envelope expands around a much shorter
+# pale core. Keep sparks in world space as the struck limb withdraws.
+func _ground_contact(effect: Effect) -> void:
+	var age := effect.frame - effect.delay
+	if age < 0:
+		return
+	var full := effect.strength
+	var size := full * (.82 + .58 * smoothstep(0, 5, age))
+	var intensity := 1 - smoothstep(6, 12, age)
+	_glow(Vector2.ZERO, size * 1.16, Color("ff4316"), intensity)
+	_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * .77, Color("ff6314"), intensity, effect.phase)
+	_glow(Vector2.ZERO, size * .81, Color("ffb328"), intensity)
+	_glow(Vector2.ZERO, size * .6, Color("ffdc66"), intensity)
+	_glow(Vector2.ZERO, .42 * full, Color.WHITE, 1 - smoothstep(2, 9, age))
+	for i in 10:
+		var a := effect.phase + 2.4 * i
+		var offset := Vector2.from_angle(a) * (.12 + age * (.024 + .012 * (i % 3))) * full
+		offset.y -= age * age * .00074
+		_stamp(BEAD, offset, Vector2(.045, .03), Color("ffb153"), 1 - smoothstep(6, 15, age), a)
 
 
 # Two 30 fps frames of light at the striking limb. Only thin embers
@@ -933,6 +983,9 @@ func _contact_light(effect: Effect, gold: float, churn: float) -> void:
 
 
 func _contact(effect: Effect) -> void:
+	if effect.grounded_strike:
+		_ground_contact(effect)
+		return
 	var f := effect.frame
 	var phase := effect.phase
 	var gold := 1.0 - smoothstep(6, 10, f)

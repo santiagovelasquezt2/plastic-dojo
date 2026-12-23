@@ -66,7 +66,7 @@ func strike_ball(kind: StringName, point: Vector3, source: Object, player: Activ
 		player.combat_cue.emit(&"lightning_explosion", point)
 
 
-func strike(start: Vector3, end: Vector3, reach: float) -> bool:
+func strike(start: Vector3, end: Vector3, reach: float, drive := 0.0) -> bool:
 	var closest: Node3D
 	var distance := INF
 	for disc in discs:
@@ -80,11 +80,11 @@ func strike(start: Vector3, end: Vector3, reach: float) -> bool:
 		return false
 	hit_radius = closest.get_meta(&"radius")
 	discs.erase(closest)
-	_break(closest)
+	_break(closest, drive)
 	return true
 
 
-func _break(disc: Node3D) -> void:
+func _break(disc: Node3D, drive: float) -> void:
 	# Split the concentric face into sectors. Fragments are visual only.
 	for i in 5:
 		var shard := MeshInstance3D.new()
@@ -106,11 +106,13 @@ func _break(disc: Node3D) -> void:
 					mesh.surface_add_vertex(vertex + Vector3.BACK * front)
 			mesh.surface_end()
 		var velocity := outward * 4 + Vector3.UP * 3
+		if drive != 0:
+			velocity = Vector3(7 * drive, 6, 0) + outward * 1.45
 		var origin := shard.position
 		var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		tween.tween_method(func(t: float) -> void:
 			shard.position = origin + velocity * t + Vector3.DOWN * 10 * t * t
-			shard.rotation = Vector3(3, 4, 7) * t
+			shard.rotation = Vector3(3, 4, 7 + drive * i) * t
 			shard.scale = Vector3.ONE * minf(1, (1 - t) * 5), 0.0, 0.97, 0.97)
 		tween.tween_callback(shard.queue_free)
 	disc.queue_free()
