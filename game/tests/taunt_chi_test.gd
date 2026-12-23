@@ -173,6 +173,7 @@ func _gestures() -> void:
 			fighter.health = 48
 			fighter.chi = 5
 			fighter.press(move, Vector2.ZERO, true)
+		var previous := {}
 		var length := 55 if move == &"taunt" else (79 if move == &"slam" else 124)
 		for tick in length * step:
 			await physics_frame
@@ -180,6 +181,12 @@ func _gestures() -> void:
 			for seat in 2:
 				var f: Fighter = arena.fighters[seat]
 				var stance = arena._stances[seat]
+				if move == &"taunt" and frame < 8:
+					for leg in stance._legs:
+						var rotation: Quaternion = leg.shin.global_basis.get_rotation_quaternion()
+						if previous.has(leg):
+							_check(rad_to_deg(rotation.angle_to(previous[leg])) < 55, "planted turn", frame)
+						previous[leg] = rotation
 				if move == &"meditate":
 					var pulses := int(frame > 64) + int(frame > 122)
 					_check(f.health == 48 + pulses * 20 and f.chi == 5 - pulses, "pulse timing", frame)

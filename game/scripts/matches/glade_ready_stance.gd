@@ -117,6 +117,10 @@ func _plant(leg: Leg) -> void:
 	var lower := Basis(Quaternion(leg.foot.position.normalized(), (span - knee).normalized()))
 	# Retain the ankle constraint while the opening guard turns to camera.
 	var plant := _weight * (1.0 + _frontal * _weight)
+	if _frontal > 0:
+		# The Glade costume also plants at the end of this pass. Ease
+		# out the opening solve before the frontal knee pole takes over.
+		plant = smoothstep(0.0, 1.0, plant)
 	leg.thigh.global_basis = leg.thigh.global_basis.slerp(upper, plant)
 	leg.shin.global_basis = leg.shin.global_basis.slerp(lower, plant)
 	# Only the ankle has no Jolt driver. Always blend from its bind rotation.
