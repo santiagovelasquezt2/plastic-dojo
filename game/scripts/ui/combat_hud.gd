@@ -300,7 +300,8 @@ func footer_bounds(screen: StringName, center: Vector2, press := false, seat := 
 
 func _draw_seat_prompts() -> void:
 	var can_join := controller.can_join()
-	if not can_join and _hint_seconds <= 0:
+	var show_hints := pads.match_hints and _hint_seconds > 0
+	if not can_join and not show_hints:
 		return
 	var shared := false
 	for seat in player_count:
@@ -311,7 +312,7 @@ func _draw_seat_prompts() -> void:
 				shared = true
 			elif can_join and not pads.disconnected(seat):
 				_footer(&"join", center, false, seat)
-		elif _hint_seconds > 0 and not kind.is_empty() and not pads.disconnected(seat):
+		elif show_hints and not kind.is_empty() and not pads.disconnected(seat):
 			_footer(&"combat", center, false, seat)
 	if shared:
 		_footer(&"join", Vector2(252, 667), true)
