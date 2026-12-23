@@ -412,6 +412,11 @@ func _lesson_lens() -> void:
 						_check(lens.x > f.pelvis.global_position.x + 2 and lens.z > 9, "lead charge", lens)
 					&"slam":
 						_check(absf(lens.z - 7.13) < .01, "slam framing", lens)
+			if move == &"lightning_ball":
+				if i == 51 * step:
+					f.set_aim(Vector2.LEFT)
+				if i == 71 * step:
+					_check(lens.x < f.pelvis.global_position.x - 2, "reverse the lead", lens)
 			if move == &"slam" and i == 70 * step:
 				_check(lens.z > 7.50, "slam impact pullback", lens)
 			if i == 72 * step:
