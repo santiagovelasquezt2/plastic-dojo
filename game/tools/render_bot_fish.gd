@@ -33,9 +33,12 @@ func _capture(row: int) -> bool:
 	arena.player_count = 3 if row == 2 else 4
 	arena.team = row != 2
 	arena.mode_name = "Capture the Fish"
+	arena.roster_locked = true
 	arena.bot_seed = 991 if row == 2 else 29
 	arena.bot_seats.assign(range(arena.player_count))
 	arena.bot_difficulty.assign([4, 1, 2] if row == 2 else [1, 0, 1, 2])
+	# Keep the old scenario alive while the renderer detaches its viewport.
+	var _previous_world := root.world_3d
 	root.world_3d = World3D.new()
 	root.add_child(arena)
 	var column := 0
@@ -45,7 +48,13 @@ func _capture(row: int) -> bool:
 		if column == 0 and draw < [9, 16, 14][row]:
 			continue
 		if column == 1:
-			if mode.carrier < 0 or mode.prop.global_position.distance_to(mode.origin) < (.6 if row == 1 else 1.6):
+			if mode.carrier < 0:
+				continue
+			# At Windmill the pickup tick can still show the loose fish at
+			# the carrier's feet. Wait for the hand to lift above the belt.
+			if row == 1 and mode.prop.global_position.y < 1.35:
+				continue
+			if row == 0 and mode.prop.global_position.distance_to(mode.origin) < 1.6:
 				continue
 			if row == 2 and mode.prop.global_position.x > -.5:
 				continue
