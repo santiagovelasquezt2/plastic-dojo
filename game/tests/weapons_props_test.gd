@@ -132,7 +132,10 @@ func _exercise(item: String) -> void:
 		_check(breaks == 1 and not is_instance_valid(prop), item + " single break")
 		_check(arena.find_children("*", "RigidBody3D", true, false).size() == fighter.bodies.size()+6,
 				item + " six physical pieces")
-		await _wait(75)
+		await _wait(65)
+		_check(arena.find_children("*", "RigidBody3D", true, false).size() == fighter.bodies.size()+6,
+				item + " debris persists")
+		await _wait(45)
 		_check(arena.find_children("*", "RigidBody3D", true, false).size() == fighter.bodies.size(),
 				item + " debris retirement")
 	elif item == "shuriken":

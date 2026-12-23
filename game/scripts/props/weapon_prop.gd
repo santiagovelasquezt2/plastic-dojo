@@ -33,9 +33,11 @@ const RELEASE_SPEED := {
 	&"fish": 14.60, &"shuriken": 31.40, &"crate": 12.0, &"nunchaku": 14.0,
 }
 const SPIN := {
-	&"clay_pot": .58, &"gold_pot": .58, &"staff": -.84, &"fish": -8.0,
+	&"clay_pot": -6.8, &"gold_pot": -6.8, &"staff": -.84, &"fish": -8.0,
 	&"crate": -2.38, &"nunchaku": -14.49, &"shuriken": -43.0,
 }
+const POT_BOUNCE := .45
+const POT_FRICTION := .55
 const GRAVITY := {&"clay_pot": 21.56, &"gold_pot": 21.56, &"crate": 19.55, &"fish": 21.79}
 const SLIDE_DECEL := {&"crate": 5.43, &"fish": 16.25, &"staff": 13.97}
 
@@ -161,7 +163,8 @@ func _setup_part(part: RigidBody3D) -> void:
 		if SLIDE_DECEL.has(kind):
 			material.friction = SLIDE_DECEL[kind] / GRAVITY.get(kind, 20.0)
 		else:
-			material.bounce = .45
+			material.bounce = POT_BOUNCE
+			material.friction = POT_FRICTION
 		part.physics_material_override = material
 	if mode_managed:
 		part.collision_mask = WORLD
@@ -238,6 +241,8 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 	_exclude_source(true)
 	_grace = 0.0
 	_thrown = false
+	if kind == &"clay_pot" and physics_material_override:
+		physics_material_override.bounce = POT_BOUNCE
 	_skimming = false
 	_life = 0.0
 	_struck.clear()
@@ -681,9 +686,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			_skimming = true
 		if not supported and normal.y > .95 and not holder and absf(state.linear_velocity.y) < .25:
 			# Contact friction stops sliding but a rounded rim can roll
-			# indefinitely without slipping. Bleed the remaining spin.
+			# indefinitely without slipping. Bleed the remaining spin gently so
+			# loose pots roll a short distance before settling.
 			supported = true
-			state.angular_velocity = state.angular_velocity.move_toward(Vector3.ZERO, 12.0 * state.step)
+			var roll_bleed := 6.0 if kind in [&"clay_pot", &"gold_pot"] else 12.0
+			state.angular_velocity = state.angular_velocity.move_toward(Vector3.ZERO, roll_bleed * state.step)
 			if not fragments:
 				return
 		if not fragments:

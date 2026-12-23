@@ -174,7 +174,7 @@ func _flights() -> Dictionary:
 					aim.x *= side
 					var prop := _throw(item, source, Vector3(0, height, jobs.size() * 3), aim)
 					var velocity := Vector3(aim.x, aim.y, 0) * _speed(item)
-					var spin := -43.0 if item == "shuriken" else _metric(SPINS[item], "axis_radps")
+					var spin := -43.0 if item == "shuriken" else (-6.8 if item == "clay_pot" else _metric(SPINS[item], "axis_radps"))
 					_near(prop.linear_velocity.distance_to(velocity), 0, .04, id + " aimed velocity")
 					_near(prop.angular_velocity.z, spin * side, .006, id + " release spin")
 					_check(prop.continuous_cd and prop.axis_lock_linear_z, id + " planar CCD")
@@ -453,7 +453,9 @@ func _debris() -> Dictionary:
 						snapshot.append([piece.transform, piece.linear_velocity, piece.angular_velocity])
 				trace[Vector2i(i, tick)] = snapshot
 		await physics_frame
-	await _ticks(hz * 3 / 10)
 	for burst in bursts:
-		_check(not is_instance_valid(burst), "retire debris at 1.3 s")
+		_check(is_instance_valid(burst), "debris persists past 1.0 s")
+	await _ticks(hz * 9 / 10)
+	for burst in bursts:
+		_check(not is_instance_valid(burst), "retire debris at 1.85 s")
 	return trace
