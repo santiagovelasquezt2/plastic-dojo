@@ -1,7 +1,7 @@
 extends Node3D
 ## ui_hud [20]. Broad glowing edge, floating cyan emblem and four knuckles.
 const Parts := preload("res://scripts/modes/prop_mesh.gd")
-const TINTS := [Color("61eaff"), Color("09ff00"), Color("385aff")]
+const TINTS := [Color("61eaff"), Color("09ff00"), Color("385aff"), Color("fff807"), Color("e00000")]
 var width := 4.0
 var stripe: MeshInstance3D
 var halo: MeshInstance3D
