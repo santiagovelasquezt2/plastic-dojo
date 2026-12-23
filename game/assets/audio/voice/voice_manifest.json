@@ -524,7 +524,7 @@
     "id": "crowd.target",
     "loop": false,
     "lufs": [
-      -20.6
+      -24.7
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -639,7 +639,7 @@
     "id": "effort.hum",
     "loop": true,
     "lufs": [
-      -18.3
+      -18.7
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -664,8 +664,8 @@
     "id": "effort.ninja_launch",
     "loop": false,
     "lufs": [
-      -19.8,
-      -20.3
+      -20.0,
+      -20.5
     ],
     "onset_offset_ms": 43,
     "parts": [
@@ -694,8 +694,8 @@
     "id": "effort.ninja_short",
     "loop": false,
     "lufs": [
-      -21.8,
-      -22.3
+      -21.6,
+      -22.1
     ],
     "onset_offset_ms": 10,
     "parts": [
@@ -791,7 +791,7 @@
     "id": "intro.burble",
     "loop": false,
     "lufs": [
-      -24.1
+      -27.1
     ],
     "onset_offset_ms": 620,
     "parts": [
@@ -817,7 +817,7 @@
     "id": "intro.chatter",
     "loop": false,
     "lufs": [
-      -23.6
+      -23.4
     ],
     "onset_offset_ms": 595,
     "parts": [
@@ -843,7 +843,7 @@
     "id": "intro.falsetto",
     "loop": false,
     "lufs": [
-      -18.8
+      -22.3
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -869,7 +869,7 @@
     "id": "intro.hip",
     "loop": false,
     "lufs": [
-      -18.0
+      -23.2
     ],
     "onset_offset_ms": 530,
     "parts": [
@@ -895,7 +895,7 @@
     "id": "intro.mask_growl",
     "loop": false,
     "lufs": [
-      -19.0
+      -22.4
     ],
     "onset_offset_ms": 270,
     "parts": [
@@ -921,7 +921,7 @@
     "id": "intro.nasal",
     "loop": false,
     "lufs": [
-      -19.7
+      -24.6
     ],
     "onset_offset_ms": 630,
     "parts": [
@@ -973,7 +973,7 @@
     "id": "intro.rising_vowel",
     "loop": false,
     "lufs": [
-      -27.1
+      -23.7
     ],
     "onset_offset_ms": 162,
     "parts": [
@@ -1025,7 +1025,7 @@
     "id": "intro.trill",
     "loop": false,
     "lufs": [
-      -22.3
+      -22.2
     ],
     "onset_offset_ms": 315,
     "parts": [
@@ -2006,7 +2006,7 @@
     "id": "reward.plastic",
     "loop": false,
     "lufs": [
-      -29.2
+      -27.2
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -2398,8 +2398,8 @@
     "id": "bao.slam",
     "loop": false,
     "lufs": [
-      -17.0,
-      -17.5
+      -17.4,
+      -17.9
     ],
     "onset_offset_ms": 232,
     "parts": [
@@ -2458,8 +2458,8 @@
     "id": "bao.throw_fall",
     "loop": false,
     "lufs": [
-      -19.5,
-      -20.0
+      -22.2,
+      -22.7
     ],
     "onset_offset_ms": 71,
     "parts": [
@@ -2889,7 +2889,7 @@
     "id": "win.mask_babble",
     "loop": false,
     "lufs": [
-      -24.1
+      -24.8
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -2915,7 +2915,7 @@
     "id": "win.mask_high",
     "loop": false,
     "lufs": [
-      -25.3
+      -25.4
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -2941,7 +2941,7 @@
     "id": "win.mask_roar",
     "loop": false,
     "lufs": [
-      -16.1
+      -23.6
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -2967,7 +2967,7 @@
     "id": "win.tang_reply",
     "loop": false,
     "lufs": [
-      -24.0
+      -26.5
     ],
     "onset_offset_ms": 0,
     "parts": [
