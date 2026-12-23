@@ -5,7 +5,6 @@ signal finished
 
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const RAGDOLL := preload("res://scenes/combat/ragdoll_fighter.tscn")
-const VISUAL := preload("res://scenes/characters/fighter_p1.tscn")
 const DIRECTIONS := [[KEY_A, KEY_D, KEY_S, KEY_W], [KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP]]
 const KEYS := [
 	{KEY_W: &"jump", KEY_F: &"punch", KEY_G: &"kick", KEY_H: &"grab", KEY_R: &"guard"},
@@ -16,6 +15,8 @@ const BUTTONS := {
 	JOY_BUTTON_RIGHT_SHOULDER: &"grab", JOY_BUTTON_B: &"guard"
 }
 
+@export var outfits: Array[PackedScene]
+@export_range(0.0, 1.0) var fighter_fill := 0.0
 @export var bot_enabled := false
 @export var seconds := 180
 @export var score_limit := 0
@@ -23,6 +24,7 @@ const BUTTONS := {
 @onready var camera: Camera3D = $Glade/Camera3D
 @onready var hud := $Overlay/CombatHUD
 var fighters: Array[Fighter] = []
+var _torsos: Array[Node3D] = []
 var _opening_center: Vector3
 var _bot_delay := 0.0
 var _kick := false
@@ -50,13 +52,16 @@ func _spawn_pair() -> void:
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
+	_torsos.clear()
 	for i in 2:
 		var fighter: Fighter = RAGDOLL.instantiate()
 		fighter.name = "P%d" % (i + 1)
 		var spawn: Marker3D = $Glade.get_node("Spawn" + fighter.name)
 		fighter.position = to_local(spawn.global_position)
 		fighter.facing = -1 if i == 0 else 1
-		var rig := VISUAL.instantiate() as Node3D
+		var rig := outfits[i].instantiate()
+		rig.match_fill = fighter_fill
+		_torsos.append(rig.get_node("Pelvis/Torso"))
 		fighter.add_child(rig)
 		add_child(fighter)
 		fighter.bind_visual_rig(rig)
@@ -72,7 +77,7 @@ func _update_player(i: int) -> void:
 	# The planar driver rewrites the neutral segment transforms every tick.
 	# Turn the jacket and face in depth after that pass, keeping the original
 	# shoulder and neck sockets attached to the turned torso.
-	var torso: Node3D = fighter.get_node("FighterP1/Pelvis/Torso")
+	var torso := _torsos[i]
 	var head: Node3D = torso.get_node("Head")
 	torso.rotate_object_local(Vector3.UP, fighter.facing * deg_to_rad(32))
 	head.rotate_object_local(Vector3.UP, fighter.facing * deg_to_rad(30))

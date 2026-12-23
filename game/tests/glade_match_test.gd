@@ -62,7 +62,17 @@ func _check_standing(fighter: Fighter, floor_body: StaticBody3D, tick: int) -> v
 			and hip.y - hit.position.y > 0.70, label + "lost floor")
 	_check(fighter.bodies.Head.global_position.y > hip.y + 0.5
 			and fighter.bodies.Torso.global_basis.y.y > 0.9, label + "collapsed")
-	var head := fighter.get_node("FighterP1/Pelvis/Torso/Head") as Node3D
+	var rig := fighter.get_node("Fighter%s" % fighter.name) as Node3D
+	var head := rig.get_node("Pelvis/Torso/Head") as Node3D
+	if tick == 15:
+		var feature := "SplitCollar" if fighter.name == &"P1" else "ConicalHat"
+		var shell := rig.find_child(feature, true, false) as MeshInstance3D
+		_check(shell != null and shell.material_override.get_shader_parameter("match_fill") > 0.0,
+				label + "outfit and fighter lighting")
+		for side in ["L", "R"]:
+			var patch := rig.get_node("ContactShadow" + side) as MeshInstance3D
+			_check(patch.visible and patch.material_override.get_shader_parameter("strength") > 0.35,
+					label + "missing foot shadow " + side)
 	var toward := -1 if fighter.name == &"P1" else 1
 	_check(head.global_transform.is_finite() and head.global_basis.z.x * toward > 0.6
 			and head.global_position.distance_to(fighter.bodies.Head.global_position) < 0.23,

@@ -2,10 +2,12 @@ extends Node3D
 ## Rigid glTF segments face +Z. Drive the segment nodes directly from physics.
 ## Only the initial pose is applied here. No animation competes with the driver.
 
+const ContactShadow := preload("res://scenes/characters/contact_shadow.gd")
 const PLASTIC := preload("res://assets/characters/plastic_toy.gdshader")
 const GRAIN := preload("res://assets/characters/textures/grain.png")
 
 @export var combat_stance := false
+@export_range(0.0, 1.0) var match_fill := 0.0
 
 
 func _ready() -> void:
@@ -17,6 +19,7 @@ func _ready() -> void:
 			material.shader = PLASTIC
 			material.set_shader_parameter("pigment", source.albedo_color)
 			material.set_shader_parameter("finish", source.roughness)
+			material.set_shader_parameter("match_fill", match_fill)
 			material.set_shader_parameter("surface_grain", GRAIN)
 			if source.albedo_texture:
 				material.set_shader_parameter("print_map", source.albedo_texture)
@@ -24,6 +27,8 @@ func _ready() -> void:
 		mesh_instance.material_override = finishes[source]
 	if combat_stance:
 		_guard()
+	add_child(ContactShadow.new($Pelvis/ThighL/ShinL/FootL))
+	add_child(ContactShadow.new($Pelvis/ThighR/ShinR/FootR))
 
 
 # Express the intended segment directions in fighter space so the same pose
