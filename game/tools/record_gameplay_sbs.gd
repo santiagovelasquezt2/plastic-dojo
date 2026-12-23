@@ -49,6 +49,9 @@ var latch_position: Vector3
 var landing_x := 0.0
 var head_low := INF
 var last_tip: Vector3
+# feel_up_toss: the captive taps jump from the release, so the ring opens
+# the air recovery (docs/feel/throws_air_control.md).
+var feel_tech := false
 
 
 # SoloArena's owner normally updates its visual rigs after both Jolt drivers.
@@ -75,6 +78,9 @@ func _setup() -> void:
 
 
 func _start_shot(name: String) -> void:
+	feel_tech = name == "feel_up_toss"
+	if feel_tech:
+		name = "up_toss"
 	follow_throw = name in FOLLOW_THROWS
 	short_fish = name == "fish"
 	var take := name.trim_prefix("mo6_")
@@ -501,6 +507,10 @@ func _stage_move() -> bool:
 	var b := Vector2(.5, .055)
 	var lens := Vector3(0, .87, 4.25)
 	match shot:
+		"feel_air_steer":
+			a = Vector2(-2.6, .02)
+			b = Vector2(3.2, .1)
+			lens = Vector3(-1.0, 1.55, 6.6)
 		"pot_arc" when follow_throw:
 			a = Vector2(-.75, .02)
 			b = Vector2(1.55, .15)
@@ -1114,6 +1124,13 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			_once("rebound")
 	if shot == "up_toss" and v.y > 8:
 		_once("ascent")
+	if feel_tech:
+		if edge and p2.knocked_down and f % 6 == 0:
+			p2.press(&"jump")
+		if p2.air_control_state() == &"recovering":
+			_once("recover")
+		elif observed.has("recover") and not p2.knocked_down and p2.grounded:
+			_once("feet")
 	if v.y < -5:
 		_once("descent")
 	if observed.has("descent") and not observed.has("floor"):
@@ -1400,6 +1417,28 @@ func _drive_move(f: int, edge: bool) -> void:
 	if arena is Solo:
 		(arena as Solo).tick(1.0 / 120)
 	match shot:
+		"feel_air_steer":
+			# A running jump reversed at the crest, then a standing jump
+			# steered right after takeoff. The doll leans into each pull.
+			var axis := 0.0
+			if f >= 6 and f < 30:
+				axis = 1.0
+			elif f >= 30 and f < 58:
+				axis = -1.0
+			elif f >= 84 and f < 122:
+				axis = 1.0 if f >= 92 else 0.0
+			p1.set_move(axis, f < 58)
+			if edge and f in [18, 84]:
+				p1.press(&"jump")
+				_once("jump")
+			if absf(p1.air_lean_degrees()) > 8:
+				_once("lean")
+			if f == 30:
+				_once("reverse")
+			if p1.grounded and observed.has("reverse"):
+				_once("land")
+			var follow := p1.pelvis.global_position.x
+			arena.camera.position.x = move_toward(arena.camera.position.x, follow + .2, .05)
 		"punch_heavy", "kick_heavy_flying":
 			_drive_target(f, edge)
 		"kick_heavy_ground":
