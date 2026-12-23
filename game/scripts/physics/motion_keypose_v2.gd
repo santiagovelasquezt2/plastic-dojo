@@ -9,9 +9,44 @@ const IDLE := &"idle_stance"
 const WALK := &"walk_cycle"
 const RUN := &"run_cycle"
 const JUMP := &"jump_arc"
-const PERIOD := {IDLE: 49, WALK: 22, RUN: 20}
+const PERIOD := {IDLE: 49, WALK: 24, RUN: 20}
 const LOOP_START := {IDLE: 0, WALK: 1, RUN: 35}
 
+const HIT := &"hit_reactions"
+const FLOP := &"knockdown_flop"
+const SUPINE := &"getup_supine"
+const PRONE := &"getup_prone"
+const COMBO := &"combo_strings"
+const BLOCK := &"block_parry"
+const GRAB := &"grab_hold"
+const THROW := &"throw_wall_slam"
+const STAFF := &"weapon_staff_swing"
+const PELVIS_HEM_OFFSET := 0.08
+# Inclusive takes: first, last, facing sign, lead side. Datum converts
+# recorded belt height (or displacement) to pelvis height above support.
+const CLIP_SPEC := {
+	IDLE: {"axis": 2, "space": &"relative", "datum_y": PELVIS_HEM_OFFSET, "takes": [[0, 48, -1, "R"]]},
+	WALK: {"axis": 2, "space": &"relative", "datum_y": 0.07, "takes": [[0, 28, -1, "R"]]},
+	RUN: {"axis": 0, "space": &"abs_proximal", "datum_y": 0.04, "takes": [[0, 34, -1, "R"], [35, 55, -1, "R"]]},
+	JUMP: {"axis": 2, "space": &"abs_proximal", "datum_y": 0, "takes": [[0, 82, 1, "L"]]},
+	&"punch_light": {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 23, -1, "L"]]},
+	&"punch_heavy": {"axis": 2, "space": &"relative", "datum_y": 0.76, "takes": [[0, 49, -1, "L"]]},
+	&"kick_light": {"axis": 2, "space": &"abs_all", "datum_y": 0.77, "takes": [[0, 34, -1, "L"]]},
+	&"kick_heavy": {"axis": 2, "space": &"relative", "datum_y": 0.77, "takes": [[0, 52, 1, "R"]]},
+	HIT: {"axis": 2, "space": &"relative", "datum_y": 0.74, "takes": [[0, 23, 1, "L"], [24, 72, 1, "L"], [73, 138, -1, "R"]]},
+	FLOP: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 56, -1, "L"]]},
+	SUPINE: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 50, -1, "L"]]},
+	PRONE: {"axis": 2, "space": &"abs_all", "datum_y": 0, "takes": [[0, 29, 1, "L"]]},
+	COMBO: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 76, 1, "L"], [77, 169, -1, "R"]]},
+	BLOCK: {"axis": 2, "space": &"relative", "datum_y": 0.73, "takes": [[0, 63, 1, "L"]]},
+	GRAB: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 47, 1, "R"], [48, 83, 1, "R"]]},
+	THROW: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 126, -1, "L"]]},
+	STAFF: {"axis": 2, "space": &"abs_all", "datum_y": 0, "takes": [[0, 53, 1, "L"]]},
+}
+const GAIN := {&"anticipation": 0.78, &"startup": 1.15, &"active": 1.30,
+	&"overshoot": 0.65, &"recovery": 0.72}
+const PARENT := [-1, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9]
+const MARGIN_LIMIT := [0, 37, 44, 170, 143, 122, 135, 170, 143, 122, 135]
 static var _clips := {}
 
 
@@ -28,48 +63,83 @@ class Pose:
 	var stiffness: float
 	var damping: float
 
-	# The sprint data uses pitch about the into-screen axis. Light kick
-	# stores absolute bearings. Jump upper arms are already world relative.
+	var take: Array
+	var space: StringName
+	var mirror_legs := false
+
 	func bearing(joint: String) -> float:
 		var v := joints[joint]
-		return -v.x if clip == RUN else v.z
+		return -v.x if CLIP_SPEC[clip].axis == 0 else v.z
 
 	func chain(side: String) -> Array[float]:
 		var shoulder := bearing("shoulder_" + side)
 		var elbow := bearing("elbow_" + side)
 		var hip := bearing("hip_" + side)
 		var knee := bearing("knee_" + side)
-		if clip not in [RUN, JUMP, &"kick_light"]:
+		if space == &"relative":
 			shoulder += bearing("spine")
-		if clip != &"kick_light":
+		if clip == THROW:
+			hip += bearing("spine")
+		if space != &"abs_all":
 			elbow += shoulder
 			knee += hip
 		return [shoulder, elbow, hip, knee]
 
 	func lead_is_left() -> bool:
-		return clip in [&"punch_light", &"punch_heavy", &"kick_light", JUMP]
+		return take[3] == "L"
 
 	func lead_planted() -> bool:
-		return left if lead_is_left() else right
+		return left if lead_is_left() != mirror_legs else right
 
 	func rear_planted() -> bool:
-		return right if lead_is_left() else left
+		return right if lead_is_left() != mirror_legs else left
 
 	func direction() -> float:
-		return 1.0 if clip in [JUMP, &"kick_heavy"] else -1.0
+		if clip == RUN and tick < 13:
+			return 1.0
+		if clip == JUMP and tick >= 59:
+			return -1.0
+		return take[2]
 
-	# Absolute angles for a right-facing fighter, degrees. The pelvis has
-	# no measured roll. Share part of the trunk tilt with the hip bar.
 	func targets() -> Array[float]:
 		var spine := bearing("spine")
 		var head := bearing("head")
-		if clip not in [RUN, &"kick_light"]:
+		if space != &"abs_all" and clip != RUN:
 			head += spine
-		var out: Array[float] = [spine * 0.4, spine, head]
+		# Keep unwrapped trunk turns continuous, distributing only as
+		# much roll across the waist as the lumbar joint can supply.
+		var out: Array[float] = [spine - clampf(spine * 0.6, -37, 37), spine, head]
 		out.append_array(chain("R" if lead_is_left() else "L"))
 		out.append_array(chain("L" if lead_is_left() else "R"))
 		for i in out.size():
-			out[i] = wrapf(out[i] * direction(), -180, 180)
+			out[i] *= direction()
+		if mirror_legs:
+			for i in [5, 6]:
+				var tmp := out[i]
+				out[i] = out[i + 4]
+				out[i + 4] = tmp
+		if clip == JUMP and tick <= 18:
+			var flex := absf(out[6] - out[5])
+			out[5] = absf(out[5])
+			out[6] = out[5] - flex
+		if clip == &"punch_light" and tick >= 17:
+			out[6] = out[5] - absf(out[6] - out[5])
+		if clip == &"kick_light":
+			if tick > 11 and tick <= 25:
+				out[10] = out[9] - lerpf(10, 95, smoothstep(11, 17, tick)) + 60 * smoothstep(17, 22, tick)
+			if tick > 10 and tick < 17:
+				out[7] = lerpf(-93, 94, smoothstep(10, 17, tick))
+		return _clamp_anatomical(out)
+
+	# Walk from leaves to root to measure original local angles before
+	# reconstructing the chain against each corrected parent.
+	static func _clamp_anatomical(out: Array[float]) -> Array[float]:
+		for i in range(10, 0, -1):
+			var delta := wrapf(out[i] - out[PARENT[i]], -180, 180)
+			var limit: float = MARGIN_LIMIT[i]
+			out[i] = clampf(delta, -limit, 6 if i in [6, 10] else limit)
+		for i in range(1, 11):
+			out[i] += out[PARENT[i]]
 		return out
 
 
@@ -96,6 +166,10 @@ static func sample(id: StringName, tick: float) -> Pose:
 	var p := Pose.new()
 	p.clip = id
 	p.tick = clampf(tick, 0, clip.total_frames_60hz - 1)
+	p.space = CLIP_SPEC[id].space
+	for take in CLIP_SPEC[id].takes:
+		if p.tick >= take[0]:
+			p.take = take
 	for phase in clip.phases:
 		if p.tick >= phase.start_frame:
 			p.phase = phase.name
@@ -105,8 +179,8 @@ static func sample(id: StringName, tick: float) -> Pose:
 	var a: Dictionary = keys[i]
 	var b: Dictionary = keys[mini(i + 1, keys.size() - 1)]
 	var t := 0.0
-	# Two separate takes meet between run 34 and 35.
-	if a.source_video == b.source_video and a.frame_60hz != b.frame_60hz:
+	# A fractional tick after the last key still belongs to the old take.
+	if b.frame_60hz <= p.take[1] and a.frame_60hz != b.frame_60hz:
 		t = inverse_lerp(a.frame_60hz, b.frame_60hz, p.tick)
 	p.root = _vector(a.root_pos_m).lerp(_vector(b.root_pos_m), t)
 	p.velocity = _vector(a.root_vel_mps).lerp(_vector(b.root_vel_mps), t)
@@ -121,13 +195,13 @@ static func sample(id: StringName, tick: float) -> Pose:
 			delta[axis] = wrapf(delta[axis], -180, 180)
 		p.joints[joint] = start + delta * t
 
-	# The studies report straightness and tracking residuals, not physical
-	# constants. Map them to stiffness gain and damping ratio. The signed
-	# overshoot is already in the angles, so only soften the return here.
-	var sig: Dictionary = clip.plastic_toy_signature
-	var recoil := clampf(absf(p.overshoot) / maxf(0.01, sig.overshoot_deg), 0, 1)
-	var gain: float = {&"anticipation": 0.85, &"startup": 1.18, &"active": 1.32,
-		&"overshoot": 0.93, &"recovery": 0.81}.get(p.phase, 1.0)
-	p.stiffness = gain * float(sig.limb_stiffness) * (1.0 - 0.18 * recoil)
-	p.damping = 0.76 - 0.1 * recoil - minf(0.06, sig.joint_jitter_deg * 0.03)
+	p.stiffness = GAIN.get(p.phase, 1.0)
+	p.damping = 0.74 - 0.10 * clampf(absf(p.overshoot) / 20, 0, 1)
+	return p
+
+
+static func walk(elapsed: float) -> Pose:
+	var tick := loop_tick(WALK, elapsed)
+	var p := sample(WALK, tick - 12 if tick >= 13 else tick)
+	p.mirror_legs = tick >= 13
 	return p

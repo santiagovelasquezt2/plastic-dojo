@@ -214,6 +214,7 @@ func _physics_process(dt: float) -> void:
 			var running := absf(movement) > 0.05 and (Input.is_physical_key_pressed(RUN_KEYS[i])
 					or (absf(movement) > STICK_THRESHOLDS.x and _keyboard_x(i) == 0))
 			fighters[i].set_move(movement, running)
+			fighters[i].set_aim(axis)
 			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
 				var pads := Input.get_connected_joypads()
 				if i < pads.size():
@@ -334,8 +335,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_pressed():
 			var aim := _aim(i)
 			var fighter := fighters[i]
+			var heavy: bool = event is InputEventKey and event.shift_pressed
+			if event is InputEventJoypadButton:
+				heavy = Input.is_joy_button_pressed(event.device, JOY_BUTTON_RIGHT_STICK)
 			# Punch must still throw a held fighter, weapon or mode objective upward.
-			if aim.y > STICK_THRESHOLDS.y and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
+			if (heavy or aim.y > STICK_THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
 				move = RISING_ATTACKS.get(move, move)
 			if mode.handle_input(i, move, aim):
 				_stances[i].release()

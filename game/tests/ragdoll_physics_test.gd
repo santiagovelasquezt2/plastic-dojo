@@ -128,18 +128,20 @@ func _duel() -> void:
 	a.set_move(0)
 	await _frames(28)
 	var before := b.pelvis.global_position.x
+	var retreat := 0.0
 	var tipped := false
 	var hit_frame := -1.0
 	a.press(&"punch")
 	for tick in range(rate):
 		await physics_frame
-		if b.knocked_down and hit_frame < 0:
+		retreat = maxf(retreat, b.pelvis.global_position.x - before)
+		if b.in_hitstun() and hit_frame < 0:
 			hit_frame = 60.0 * tick / rate
 		if b.bodies.Head.global_position.y < b.pelvis.global_position.y:
 			tipped = true
-	_check(hit_frame >= 4 and hit_frame < 15 and b.health == 94, "single punch in active frames")
-	_check(b.pelvis.global_position.x > before + 1 and tipped, "physical knockback and tumble")
-	_check(b.grounded and not b.knocked_down and b.bodies.Head.global_position.y > 1.3, "kip-up")
+	_check(hit_frame >= 5 and hit_frame < 13 and b.health == 94, "single punch in active frames")
+	_check(retreat > 0.05 and retreat < 0.6 and not tipped, "standing jab recoil")
+	_check(b.grounded and not b.knocked_down and b.bodies.Head.global_position.y > 1.3, "return to guard")
 	_check(a.chi == 2, "Chi earned on hit")
 
 
@@ -161,7 +163,9 @@ func _combat() -> void:
 	await _frames(40)
 	_check(a.carrying == b and b.held_by == a and b.pelvis.global_position.y > 1.25, "lift")
 	a.press(&"throw")
-	await _frames(18)
+	await _frames(20)
+	_check(b.held_by == a, "swing before release")
+	await _frames(3)
 	_check(not a.carrying and not b.held_by and b.knocked_down and b.pelvis.linear_velocity.x > 6, "throw")
 
 	for move in [&"heavy_punch", &"kick", &"heavy_kick"]:
@@ -169,7 +173,7 @@ func _combat() -> void:
 		await _frames(24)
 		a.press(move)
 		await _frames(18)
-		_check(b.knocked_down and b.health < 100, move)
+		_check(b.knocked_down == (move != &"kick") and b.in_hitstun() and b.health < 100, move)
 	for move in [&"firefly", &"lightning_ball", &"slam"]:
 		_setup(2.0 if move == &"slam" else 3.7)
 		await _frames(24)

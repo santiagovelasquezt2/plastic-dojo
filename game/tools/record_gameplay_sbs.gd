@@ -113,8 +113,8 @@ func _drive() -> void:
 		"combo":
 			p1.set_move(toward, true)
 			p2.set_move(-toward if f < 35 else 0.0)
-			if edge and f in [40, 65, 92, 128, 155, 180, 207]:
-				p1.press(&"punch" if f in [40, 65, 128, 155] else &"kick", Vector2(signf(gap), 0))
+			if edge and f in [40, 59, 79, 147, 178, 197, 222]:
+				p1.press(&"kick" if f in [147, 222] else &"punch", Vector2(signf(gap), 0))
 		"recovery":
 			p1.set_move(1.0 if f > 80 and gap > 2.7 else 0.0)
 			p2.set_move(-1.0 if f > 90 and gap > 2.9 else 0.0)
@@ -123,9 +123,10 @@ func _drive() -> void:
 			if edge and f in [44, 148]:
 				p1.press(&"throw", Vector2(1, -.1))
 		"staff":
-			if edge and f in [12, 54]:
-				p1.swing_prop(Vector2.UP)
-			if edge and f in [36, 72]:
+			p1.set_move(1.0 if gap > 1.45 and f < 34 else 0.0)
+			if edge and f == 12:
+				p1.swing_prop(Vector2.UP, true)
+			if edge and f == 72:
 				p1.swing_prop(Vector2.RIGHT)
 			if edge and f == 102:
 				p1.press(&"throw", Vector2(1, -.08))

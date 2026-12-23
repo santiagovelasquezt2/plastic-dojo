@@ -81,7 +81,7 @@ func _release(velocity: Vector3, index: int) -> void:
 func play(dt: float) -> void:
 	if carrier >= 0:
 		var fighter := fighters[carrier]
-		if fighter.knocked_down or fighter.health <= 0 or fighter.held_by:
+		if fighter.in_hitstun() or fighter.knocked_down or fighter.health <= 0 or fighter.held_by:
 			_release(fighter.pelvis.linear_velocity, -1)
 		else:
 			prop.global_position = fighter.hand_position()

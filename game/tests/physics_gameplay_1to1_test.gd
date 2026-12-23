@@ -415,7 +415,8 @@ func _captures(score: bool) -> Dictionary:
 			var target := roundi((tr.ms[i]-tr.ms[0])*hz/1000.0) if tr.has("ms") else roundi(i*1001*hz/60000.0)
 			while elapsed < target:
 				if tr.id == "run":
-					if elapsed == roundi(21.5*step):
+					# Start braking before the observed belt reversal.
+					if elapsed == roundi(15.5*step):
 						a.set_move(-1,true)
 					if elapsed == 26*step:
 						a.press(&"grab", Vector2(-1,-0.65))
@@ -738,10 +739,10 @@ func _finite(a: Fighter) -> bool:
 # measured landmarks enter _event. Airborne variants use the same commands.
 func _combat() -> void:
 	var moves := {
-		"punch":[4,11,6,6], "heavy_punch":[7,8,12,12], "kick":[5,8,6,8],
-		"heavy_kick":[4,16,9,14], "grab":[9,6,8,0], "slam":[60,12,12,20],
+		"punch":[5,8,11,6], "heavy_punch":[6,6,16,12], "kick":[7,4,11,8],
+		"heavy_kick":[4,5,11,14], "grab":[12,6,5,0], "slam":[60,12,12,20],
 		"firefly":[4,22,12,16], "lightning_ball":[24,1,20,16],
-		"air_punch":[4,11,6,6], "flying_kick":[5,8,6,8],
+		"air_punch":[5,8,11,6], "flying_kick":[7,4,11,8],
 	}
 	# All combatants lock their Z axis. Run disjoint lanes concurrently,
 	# keeping the radial ground wave in the main arena at Z = 0.
@@ -804,8 +805,10 @@ func _combat() -> void:
 		for tick in (duration+8)*step:
 			if tick == (duration-2)*step:
 				hero.release_action()
-			var took := hero.receive_hit(foe,1,Vector3.ZERO)
+			# Probe the cone continuously without exhausting the guard meter.
+			var took := hero.receive_hit(foe,0,Vector3.ZERO)
 			if took:
+				hero.receive_hit(foe,1,Vector3.ZERO)
 				break
 			protected += 1
 			await physics_frame
@@ -835,11 +838,16 @@ func _duel(label: String, spec: Array, side: int, lane: int, complete: Array) ->
 	var chord := Vector3.ZERO
 	var reach := 0.0
 	var active_ticks := 0
+	var withdrawal := -1
+	var hand_x := 0.0
 	var window: Vector3i = Fighter.WINDOWS[move]
 	var finite := true
 	for tick in range(1,90*step+1):
 		await physics_frame
 		finite = finite and _finite(a) and _finite(b)
+		if label == "punch" and withdrawal < 0 and a._motion.phase == &"recovery":
+			withdrawal = tick - 1
+			hand_x = a.hand_position().x
 		if active < 0 and a._phase_started:
 			active = tick-1
 		if a._phase_started and a.frame <= window.x+window.y:
@@ -874,7 +882,9 @@ func _duel(label: String, spec: Array, side: int, lane: int, complete: Array) ->
 		match label:
 			"punch":
 				_event("punch.out",active)
-				_event("punch.retract",end-15*step)
+				# T6607 starts recovery. Require the fist to withdraw before reset.
+				var retract := end - withdrawal if withdrawal >= 0 and a.hand_position().x < hand_x else -1
+				_event("punch.retract",retract)
 			"heavy_punch": _event("rising.flash",hit)
 			"heavy_kick":
 				_event("kick.low",hit)
@@ -885,8 +895,15 @@ func _duel(label: String, spec: Array, side: int, lane: int, complete: Array) ->
 	if label == "grab":
 		a.press(&"throw")
 		var released := -1
-		for tick in range(1,20*step+1):
+		var pivot := -1
+		var back := 0.0
+		for tick in range(1,28*step+1):
 			await physics_frame
+			# The draw ends when the captive's chest reverses direction.
+			var offset := side * (b.bodies.Torso.position.x - a.pelvis.position.x)
+			if b.held_by and offset < back:
+				back = offset
+				pivot = tick
 			if not b.held_by and released < 0:
 				released = tick-1
 				chest = b.bodies.Torso.position
@@ -895,7 +912,7 @@ func _duel(label: String, spec: Array, side: int, lane: int, complete: Array) ->
 				break
 		_record(id+"throw",released>=0 and b.health==86 and side*chord.x>0,[released,b.health,chord],"free, 14 HP, forward")
 		if side==1:
-			_event("throw.release",released)
+			_event("throw.release",released - pivot if pivot >= 0 else -1)
 			_event("throw.speed",chord.length())
 			_event("throw.angle",rad_to_deg(atan2(chord.y,chord.x)))
 	a.free()
@@ -912,7 +929,7 @@ func _recovery() -> void:
 			var b := _actor(-6)
 			await _ticks(30*step)
 			var up := a.grounded and a.bodies.Torso.basis.y.y > 0.9
-			a.receive_hit(b,10,Vector3(speed,3,0))
+			a.receive_hit(b,10,Vector3(speed,3,0),true,false,Fighter.HitTier.SWEEP_KNOCKDOWN)
 			var first := -1
 			var flat := -1
 			var finite := true
@@ -934,7 +951,7 @@ func _recovery() -> void:
 		victim.receive_hit(attacker,6,Vector3.LEFT)
 		victim.press(&"punch")
 		await _ticks(18*step)
-	_record("stun/P/0/36/refresh",victim.health==88 and victim.knocked_down and victim.action==&"",[victim.health,victim.knocked_down],"second hit renews lock")
+	_record("stun/P/0/36/refresh",victim.health==88 and victim.in_hitstun() and not victim.knocked_down and victim.action==&"",[victim.health,victim.in_hitstun()],"second hit renews lock")
 
 
 # §7D. Free rotation would convert lateral motion to spin and make slip
@@ -1151,21 +1168,22 @@ func _landmarks() -> void:
 	# research/motion/punch_light/study.md, 6592–6596. Register the
 	# closing defender farther out for the belt advance during the jab.
 	# Keep the original draw-to-flash window and the same walk input.
-	victim = _actor(2.28,-1)
+	victim = _actor(2.55,-1)
 	await _ticks(30*step)
 	victim.set_move(-1)
 	actor.press(&"punch")
 	var contact := -1
 	for tick in range(1,22*step):
 		await physics_frame
-		if victim.knocked_down and contact < 0:
+		if victim.in_hitstun() and not victim.knocked_down and contact < 0:
 			contact = tick
 	_event("punch.flash",contact)
+	await _ticks(3*step) # finish the jab before the independent whiff
 	actor.press(&"kick", Vector2.LEFT)
 	var extended := 0
 	for tick in 20*step:
 		await physics_frame
-		if actor.action==&"kick" and actor._phase_started and actor._tip().x < actor.pelvis.position.x-0.72:
+		if actor.action==&"kick" and actor._tip().x < actor.pelvis.position.x-0.72:
 			extended += 1
 	_event("kick.miss",extended)
 
@@ -1224,7 +1242,7 @@ func _contact_edges() -> void:
 	a.press(&"grab")
 	await _ticks(25*step)
 	a.press(&"throw")
-	await _ticks(8*step)
+	await _ticks(20*step)
 	var wall := StaticBody3D.new()
 	var box := CollisionShape3D.new()
 	box.shape = BoxShape3D.new()
@@ -1240,7 +1258,7 @@ func _contact_edges() -> void:
 	for tick in range(1,12*step+1):
 		await physics_frame
 		for limb in b.bodies.values():
-			if wall in limb.get_colliding_bodies():
+			if wall in limb.get_colliding_bodies() or b._wall_slammed:
 				contact = tick
 				break
 		if contact >= 0:
