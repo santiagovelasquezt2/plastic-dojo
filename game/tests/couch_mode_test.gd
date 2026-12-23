@@ -238,6 +238,12 @@ func _walk(guest: int) -> void:
 		_check(not paused and solo.menu.visible, "exit tutorial")
 		for row in [1, 2, 4]:
 			_tap(DOWN)
+			if row == 4:
+				# Row 3 (Capture the Fish) is listed greyed; verify it does not launch.
+				_check(solo.menu.selection == 3, "cursor visits locked row 3")
+				_tap(OKAY)
+				_check(not solo.active and solo.menu.visible, "locked row 3 stays on menu")
+				_tap(DOWN)
 			_tap(OKAY)
 			_check(solo.active and solo.mode == row, "start challenge %d" % row)
 			solo.seconds_left = .001
