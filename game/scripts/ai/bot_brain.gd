@@ -244,7 +244,12 @@ func _decide() -> void:
 	if _weapon != &"":
 		_use_equipment()
 		return
-	if _seek_equipment():
+	# The hill and loose objectives already considered on-route pickups.
+	# Limit a detour while pressuring an opposing carrier, too.
+	if _seen.goal.is_empty():
+		if _seek_equipment():
+			return
+	elif _seen.goal.get("carrier", -1) == target and _seek_equipment(_delta):
 		return
 	# One reaction to a fall, never a fresh roll every tick of a knockdown.
 	var just_fell: bool = _enemy.knocked_down and not _saw_down
@@ -519,8 +524,6 @@ func _safe_pickup(point: Vector2) -> bool:
 func _seek_equipment(route := Vector2.INF) -> bool:
 	if _seen.props.is_empty() or _delta.length() < 1.05:
 		return false
-	if _seen.mode == "Dodgeball" and _seen.goal.armed:
-		return false
 	if decisions >= _prop_check:
 		_prop_check = decisions + 24
 		if _rng.randf() < profile.props:
@@ -549,7 +552,7 @@ func _seek_equipment(route := Vector2.INF) -> bool:
 	if not nearest.is_finite():
 		return false
 	state = &"Pick up"
-	if absf(nearest.x) < .92 and nearest.y > -1.0 and nearest.y < .25:
+	if absf(nearest.x) < .92 and nearest.y > -1.0 and nearest.y < .6:
 		aim = nearest.normalized()
 		button = &"grab"
 		_prop_check = decisions + 24
