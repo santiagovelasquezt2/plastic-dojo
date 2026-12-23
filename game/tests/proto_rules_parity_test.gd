@@ -157,10 +157,10 @@ func _drop_regrab_lockout() -> void:
 		# Another fighter can pick it up during the dropper lockout.
 		fighter_b.global_position = prop.global_position
 		await _wait(1)
-		# Move B close and try pickup (may fail if distance/pose; so test direct logic too).
+		# Move B close and confirm another fighter can grab during dropper lockout.
 		var other_can_grab := prop.pickup(fighter_b)
+		_check(other_can_grab and prop.holder == fighter_b, "other fighter can grab during dropper lockout")
 		if other_can_grab:
-			_check(prop.holder == fighter_b, "other fighter can grab during dropper lockout")
 			prop.drop()
 			await _wait(2)
 		# Wait out remaining lockout and ensure original dropper can grab again.
@@ -178,79 +178,106 @@ func _drop_regrab_lockout() -> void:
 
 
 func _dodgeball_pierce() -> void:
-	var arena := _arena("Dodgeball", Vector3(0.2, .02, 0), Vector3(2.0, .18, 0), 0, 30)
-	await _wait(2)
+	var arena := MATCH.instantiate()
+	arena.mode_name = "Dodgeball"
+	arena.player_count = 3
+	arena.score_limit = 0
+	arena.seconds = 30
+	arena.get_node("Glade/SpawnP1").position = Vector3(-1.5, .08, 0)
+	arena.get_node("Glade/SpawnP2").position = Vector3(0.5, .08, 0)
+	arena.get_node("Glade/SpawnP3").position = Vector3(2.2, .08, 0)
+	root.add_child(arena)
+	await _wait(4)
 	var mode = arena.mode
 
-	# Simulate two distinct victims hit by the same live throw.
-	# The key rule: first hit must NOT end the throw (no thrower = -1).
+	# Real in_flight() sweep across P2 and P3 in one throw from P1.
 	mode.reset_prop()
-	mode._hit_victims.clear()
 	mode.thrower = 0
-	mode._ball_victim = -1
-	mode._self_hit = false
 	mode.prop.freeze = false
-	mode.prop.global_position = Vector3(2.0, .8, 0)
-	mode.previous = Vector3(1.5, .8, 0)
-	mode.prop.linear_velocity = Vector3(8.0, 0.0, 0.0)
-	mode._outbound_x = 8.0
+	var y_mid: float = arena.fighters[1].bodies.Torso.global_position.y
+	var v1_x: float = arena.fighters[1].pelvis.global_position.x
+	var v2_x: float = arena.fighters[2].pelvis.global_position.x
+	mode.previous = Vector3(minf(v1_x, v2_x) - 0.5, y_mid, 0)
+	mode.prop.global_position = Vector3(maxf(v1_x, v2_x) + 0.5, y_mid, 0)
+	mode.prop.linear_velocity = Vector3(12.0, 0.0, 0.0)
+	mode._outbound_x = 12.0
+	mode.in_flight(1.0 / rate)
+	_check(mode.thrower == 0, "dodgeball throw stays armed after piercing victims")
+	_check(1 in mode._hit_victims and 2 in mode._hit_victims, "dodgeball in_flight pierces two distinct victims")
+	_check(arena.fighters[1].health == 0 and arena.fighters[2].health == 0, "both pierced victims take lethal hit")
 
-	var vid1 := 1
-	var vid2 := 0 # second distinct victim index (synthetic distinct victim)
-	# First victim hit.
-	if not (vid1 in mode._hit_victims):
-		mode._hit_victims.append(vid1)
-		mode._ball_victim = vid1
-		mode._self_hit = (vid1 == int(mode.thrower))
-	var thrower_after_first: int = int(mode.thrower)
-	# Second distinct victim can still be hit because thrower stayed active.
-	var can_hit_second: bool = int(mode.thrower) >= 0 and not (vid2 in mode._hit_victims)
-	if can_hit_second:
-		mode._hit_victims.append(vid2)
-		mode._ball_victim = vid2
-		mode._self_hit = (vid2 == mode.thrower)
+	# Dual self + rival pierce must not award rival point for self-hit.
+	mode.scores = PackedInt32Array([0, 0, 0])
+	mode._clear_hits()
+	arena.fighters[0].health = 100
+	arena.fighters[1].health = 100
+	arena.fighters[2].health = 100
+	mode.thrower = 0
+	var p1_x: float = arena.fighters[0].pelvis.global_position.x
+	var p2_x: float = arena.fighters[1].pelvis.global_position.x
+	mode.previous = Vector3(p2_x + 0.6, y_mid, 0)
+	mode.prop.global_position = Vector3(p1_x - 0.6, y_mid, 0)
+	mode.prop.linear_velocity = Vector3(-12.0, 0.0, 0.0)
+	mode._outbound_x = 12.0 # wall return enables self-hit check
+	mode.in_flight(1.0 / rate)
+	_check(0 in mode._self_hit_victims and 1 in mode._hit_victims, "wall return tracks self-hit alongside rival pierce")
+	mode.knockout(1, 0)
+	mode.knockout(0, 1)
+	_check(mode.scores[1] == 0 and mode.scores[0] == mode.BALL_POINTS, "dual pierce skips self-hit credit and awards rival KO")
 
-	_check(thrower_after_first == 0, "dodgeball throw remains active after first hit (pierce)")
-	_check(can_hit_second, "dodgeball can hit a second distinct victim in same throw")
-	_check(mode._hit_victims.has(vid1) and mode._hit_victims.has(vid2), "dodgeball tracks multiple distinct victims")
-	_check(mode.thrower == 0, "dodgeball thrower still active after piercing second victim")
+	# Guard redirect must clear prior hit/self-hit state so previous victims can be hit.
+	mode.thrower = 0
+	mode._hit_victims = [1] as Array[int]
+	mode._self_hit_victims = [0] as Array[int]
+	arena.fighters[2].health = 100
+	arena.fighters[2].action = &"guard"
+	arena.fighters[2].frame = 5
+	arena.fighters[2].facing = -1
+	var p3_x: float = arena.fighters[2].pelvis.global_position.x
+	mode.previous = Vector3(p3_x - 0.5, y_mid, 0)
+	mode.prop.global_position = Vector3(p3_x + 0.5, y_mid, 0)
+	mode.prop.linear_velocity = Vector3(12.0, 0.0, 0.0)
+	mode._outbound_x = 12.0
+	mode.in_flight(1.0 / rate)
+	_check(mode.thrower == 2 and mode._hit_victims.is_empty() and mode._self_hit_victims.is_empty(),
+		"dodgeball guard redirect reassigns thrower and clears hit/self-hit lists")
 
-	# Clearing behavior: ground stop clears (real in_flight path).
-	mode._hit_victims.clear()
-	mode._hit_victims.append(1)
-	mode._hit_victims.append(2)
+	# Clearing behavior: ground stop clears.
+	mode._hit_victims = [1, 2] as Array[int]
+	mode._self_hit_victims = [0] as Array[int]
 	mode.thrower = 0
 	mode.prop.linear_velocity = Vector3(1.0, 0.0, 0.0)
 	mode.in_flight(1.0 / rate)
-	_check(mode.thrower == -1 and mode._hit_victims.is_empty(), "dodgeball ground stop clears hit victims and thrower")
+	_check(mode.thrower == -1 and mode._hit_victims.is_empty() and mode._self_hit_victims.is_empty(),
+		"dodgeball ground stop clears hit victims, self-hit list, and thrower")
 
 	# Clearing behavior: release clears.
 	mode.reset_prop()
-	mode._hit_victims.clear()
-	mode._hit_victims.append(1)
-	mode._hit_victims.append(2)
+	mode._hit_victims = [1, 2] as Array[int]
+	mode._self_hit_victims = [0] as Array[int]
 	mode.carrier = 0
 	arena.fighters[0].holding_prop = true
 	mode._release(Vector3(5, 0, 0), 0)
-	_check(mode._hit_victims.is_empty(), "dodgeball release clears hit victims")
+	_check(mode._hit_victims.is_empty() and mode._self_hit_victims.is_empty(), "dodgeball release clears hit lists")
 
 	# Clearing behavior: reset clears.
-	mode._hit_victims.clear()
-	mode._hit_victims.append(1)
+	mode._hit_victims = [1] as Array[int]
+	mode._self_hit_victims = [0] as Array[int]
 	mode.reset_prop()
-	_check(mode._hit_victims.is_empty(), "dodgeball reset clears hit victims")
+	_check(mode._hit_victims.is_empty() and mode._self_hit_victims.is_empty(), "dodgeball reset clears hit lists")
 
 	# Clearing behavior: pickup clears.
 	mode.reset_prop()
-	mode._hit_victims.clear()
-	mode._hit_victims.append(1)
-	# simulate pickup state change as handle_input would
-	var was_carrier: int = int(mode.carrier)
-	mode.carrier = 0
-	mode.thrower = -1
-	if int(mode.carrier) == 0 and was_carrier != 0:
-		mode._hit_victims.clear()
-	_check(mode._hit_victims.is_empty(), "dodgeball pickup clears hit victims")
+	mode._hit_victims = [1] as Array[int]
+	mode._self_hit_victims = [0] as Array[int]
+	arena.fighters[0].health = 100
+	arena.fighters[0].knocked_down = false
+	arena.fighters[0].holding_prop = false
+	arena.fighters[0].action = &""
+	mode.prop.global_position = arena.fighters[0].pelvis.global_position
+	var picked: bool = mode.handle_input(0, &"grab", Vector2.ZERO)
+	_check(picked and mode._hit_victims.is_empty() and mode._self_hit_victims.is_empty(),
+		"dodgeball pickup clears hit lists")
 
 	arena.free()
 	await process_frame
