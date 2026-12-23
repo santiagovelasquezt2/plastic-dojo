@@ -153,12 +153,18 @@ func _winner() -> void:
 			_check(not f.can_process() and not arena._rays, "freeze", j)
 			await physics_frame
 		_check(arena.hud.result == i + 1 and arena._rays != null, "live reveal", i)
+		_check(arena.hud._aperture != null, "winner vignette")
+		var shift_range := Vector2(INF, -INF)
 		for j in 120 * step:
 			await physics_frame
+			var shift: float = arena._stances[i]._pelvis.global_position.x - f.pelvis.global_position.x
+			shift_range.x = minf(shift_range.x, shift)
+			shift_range.y = maxf(shift_range.y, shift)
 			_check(f.action == &"victory" and f._hold, "winner loop", [i, j])
 			var phase: float = arena._rays.get_shader_parameter("phase")
 			_check(absf(phase - deg_to_rad(78) * (j + 1) / (60 * step)) < .001, "ray phase", j)
 			_check(absf(arena.camera.unproject_position(f.pelvis.global_position).x - root.get_visible_rect().size.x * .5) < 24, "centred winner")
+		_check(shift_range.x < -.05 and shift_range.y > .05, "transfer weight", shift_range)
 		arena.free()
 
 

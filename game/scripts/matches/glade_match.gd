@@ -430,9 +430,9 @@ func _follow_winner(dt: float) -> void:
 	if dt > 0:
 		_update_player(i, dt)
 	var center := winner.pelvis.global_position
-	center.y = winner._ground_y + 1.34 if winner.grounded else center.y + .34
+	center.y = winner._ground_y + 1.23 if winner.grounded else center.y + .34
 	_spotlight.global_position = center + Vector3.FORWARD * .58
-	camera.global_position = center + Vector3(-camera.h_offset, -camera.v_offset, 4.08)
+	camera.global_position = center + Vector3(-camera.h_offset, -camera.v_offset, 4.28)
 	_rays.set_shader_parameter("phase", (2.5 - _reset_delay) * deg_to_rad(78))
 
 
