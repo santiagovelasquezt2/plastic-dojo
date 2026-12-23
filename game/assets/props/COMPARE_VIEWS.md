@@ -18,10 +18,13 @@ The [motion sheet](../../../research/spec/physics_vfx_audio.md#weapons-and-loose
 Blender 4.3 with Pillow builds the geometry and packs its generated maps into the GLBs. Godot import writes the adjacent PNGs. Run from the worktree root.
 
 ```sh
-blender -b -t 2 --python-exit-code 1 -P game/tools/blender/build_weapons_props.py
-./play.sh --headless --import
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+"$slot" blender -b -t 2 --python-exit-code 1 -P game/tools/blender/build_weapons_props.py
+"$slot" ./play.sh --headless --import
 for rate in 60 120; do
-  ./play.sh --headless --fixed-fps "$rate" --script res://tests/weapons_props_test.gd
+  for suite in weapons_props game_modes; do
+    "$slot" ./play.sh --headless --fixed-fps "$rate" --script "res://tests/${suite}_test.gd"
+  done
 done
 ```
 
@@ -38,9 +41,10 @@ The recordings do not establish exact masses, break thresholds, damage, healing,
 The QA scene fixes each model at a separate X coordinate under shared lights. The nunchaku use the P 2130 pose. Z sets the camera distance for an individual crop. These isolated views check proportions and finishes. Stage lighting and motion need additional in-context comparison.
 
 ```bash
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
 out=/tmp/weapons-props
 while read -r item x z; do
-  xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
+  "$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 \
     --script res://tools/render_shot.gd -- --scene res://tools/props_compare.tscn \
     --out "$out/$item.png" --camera-pos "$x,0,$z" --camera-target "$x,0,0" --fov 35
 done <<'VIEWS'
@@ -55,4 +59,18 @@ crate 35 1.9
 VIEWS
 ```
 
-For Forward+ use `./play.sh --rendering-method forward_plus` in place of the Xvfb and OpenGL prefix. Pair the result with the corresponding reference crop using [make_compare.py](../../tools/make_compare.py). Compare at equal projected object size. Keep comparison PNGs outside the game.
+## Close-up sheet
+
+The [showcase](../../scenes/props/closeup.tscn) uses the imported GLBs with a fixed orthographic camera. The [review](../../../research/review/weapons_props.md) records the source rectangles and the limits of pose matching. Each model has an independent uniform magnification. The three visible pieces in each fracture view are posed for inspection. Use the gameplay scenes to check scatter and contact.
+
+```bash
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+out=/tmp/weapons-props
+"$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 \
+  --script res://tools/render_shot.gd -- --scene res://scenes/props/closeup.tscn \
+  --out "$out/godot.png" --width 1920 --height 1080
+python3 game/tools/make_compare.py \
+  --ref /workspace/plastic-dojo-rebuild/compare/weapons_props/reference.png \
+  --ours "$out/godot.png" --out "$out/weapons_props_godot.png" \
+  --title "Weapons & breakables  /  Godot OpenGL"
+```
