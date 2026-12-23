@@ -67,7 +67,7 @@ var _center: Vector3
 func _ready() -> void:
 	global_transform = Transform3D.IDENTITY
 	mesh = _batch
-	var atlas := _make_atlas()
+	var atlas := ImageTexture.create_from_image(_make_atlas())
 	for mat in [_light, _alpha, _containment, _afterglow]:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -87,7 +87,7 @@ func _ready() -> void:
 
 
 # Analytical opacity masks, shared by every particle in both renderers.
-func _make_atlas() -> Texture2D:
+func _make_atlas() -> Image:
 	var image := Image.create_empty(CELL * 2, CELL * ATLAS_ROWS, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.057
@@ -121,11 +121,11 @@ func _make_atlas() -> Texture2D:
 		for x in 2 * CELL:
 			var r := (Vector2(x, y) + Vector2.ONE * 0.5).distance_to(Vector2.ONE * CELL) / (0.98 * CELL)
 			var rim := exp(-pow((r - .77) / .125, 2))
-			var density := (.22 + .78 * rim) * (1 - smoothstep(.83, .99, r))
+			var density := (.31 + .69 * rim) * (1 - smoothstep(.83, .99, r))
 			density *= smoothstep(CELL - 4, CELL + 1, y)
-			var blue := Color("194aff").lerp(Color("396bff"), rim)
+			var blue := Color("1442fa").lerp(Color("2964ff"), rim)
 			image.set_pixel(x, 4 * CELL + y, Color(blue, density))
-	return ImageTexture.create_from_image(image)
+	return image
 
 
 func _guard_mask(image: Image, noise: FastNoiseLite) -> void:
@@ -377,11 +377,11 @@ func _draw_source(effect: Effect) -> void:
 			var center := Vector2(0, .02)
 			# Layer the broad blue backlight behind the silhouette, leaving
 			# only reflected sky light over the belt and shoulders.
-			_stamp(GLOW, center, Vector2(1.47, 1.28), Color("164aff"), pulse, 0, -.19)
-			_stamp(BEAD, center, Vector2(1.06, .92), Color("4b9cff"), pulse, 0, -.18)
+			_stamp(GLOW, center, Vector2(1.47, 1.28), Color("003aff"), pulse, 0, -.19)
+			_stamp(BEAD, center, Vector2(1.06, .92), Color("2776ff"), pulse, 0, -.18)
 			_stamp(GLOW, center, Vector2(.98, .98), ICE, pulse, 0, -.17)
 			_stamp(BEAD, center, Vector2(.76, .62), Color.WHITE, pulse, 0, -.16)
-			_stamp(GLOW, center, Vector2(1.05, .85), Color("528aff"), .22 * pulse, 0, .22)
+			_stamp(GLOW, center, Vector2(1.36, 1.1), Color("2174ff"), .44 * pulse, 0, .22)
 			for side in [-1, 1]:
 				var p := Vector2(side * .215, -.14 + .05 * sin(phase))
 				_glow(p, .43, Color("568fff"), .41 * pulse)
@@ -408,9 +408,9 @@ func _charge(effect: Effect, phase: float) -> void:
 	# T 9459–9472. A broad soft flash contracts into a waist-level ball.
 	var shell := 1.0 - smoothstep(4, CHARGE_SETTLE, f)
 	var size := .65 + .82 * shell
-	_glow(Vector2.ZERO, size, Color("1a41ff"), .91)
-	_glow(Vector2.ZERO, size * .77, Color("437bff"), .76)
-	_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * .57, ICE, .74, phase)
+	_glow(Vector2.ZERO, size, Color("093eff"), .95)
+	_glow(Vector2.ZERO, size * .77, Color("126aff"), .85)
+	_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * .55, ICE, .56, phase)
 	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (.19 + .44 * shell), Color.WHITE, .93)
 	for i in 6:
 		var speck := Vector2.from_angle(i * 2.4 + phase) * (.12 + .26 * shell)
@@ -419,7 +419,7 @@ func _charge(effect: Effect, phase: float) -> void:
 
 func _firefly(angle: float, phase: float, f: float) -> void:
 	var drift := Vector2.from_angle(phase) * .06
-	var burn := smoothstep(0, 4, f)
+	var burn := smoothstep(0, 2.5, f)
 	var length := .61 * burn
 	var tail := -Vector2.from_angle(angle) * length * .5
 	_stamp(GLOW, tail, Vector2(1.7 * length, .47), Color("4daaff"), .6 * burn, angle)
@@ -427,18 +427,18 @@ func _firefly(angle: float, phase: float, f: float) -> void:
 	_glow(Vector2.ZERO, 1.20, Color("1259ff"), .92 * burn)
 	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * .79, Color("2584ff"), .84 * burn)
 	_stamp(CLOUD, drift, Vector2.ONE * .66, ICE, .71 * burn, phase)
-	_stamp(FLAME, -drift, Vector2.ONE * .53, Color("a2edff"), .76 * burn, -phase)
+	_stamp(FLAME, -drift, Vector2.ONE * .53, Color("a2edff"), .45 * burn, -phase)
 
 
 func _detonate(effect: Effect, t: float) -> void:
 	var dash := effect.kind == &"firefly_burst"
-	var grow := smoothstep(0, .22, t)
+	var grow := smoothstep(0, .16 if dash else .22, t)
 	var burn := 1 - smoothstep(.37 if dash else .12, .91, t)
-	var size := (.56 + .79 * grow) if dash else (.28 + .31 * grow)
-	_glow(Vector2.ZERO, size * 1.65, Color("173fff"), 1 - t * t)
+	var size := (.76 + .65 * grow) if dash else (.28 + .31 * grow)
+	_glow(Vector2.ZERO, size * 1.65, Color("034aff"), 1 - t * t)
 	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size, Color("287dff"), burn)
-	_glow(Vector2.ZERO, size, ICE, burn)
-	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.75 if dash else .43), Color.WHITE, burn)
+	_glow(Vector2.ZERO, size, Color("50aaff"), .92 * burn)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.69 if dash else .41), Color.WHITE, burn)
 	for i in (24 if dash else 9):
 		var dir := Vector2.from_angle(effect.phase + 2.4 * i)
 		var radius := (.26 + t * (.73 + .19 * sin(i * 5.1))) * size
@@ -498,12 +498,12 @@ func _draw_burst(effect: Effect) -> void:
 		&"slam":
 			# V2 20159–20176. A floor flash leads the cobalt shock front.
 			var size := .39 + .175 * f
-			var wave := smoothstep(1, 7, f) * (1 - smoothstep(11, 21, f))
+			var wave := smoothstep(1, 7, f) * (1 - smoothstep(11, 23, f))
 			_stamp(DOME, Vector2.ZERO, Vector2(size, size * .94), Color.WHITE, wave)
-			_stamp(GLOW, Vector2(0, .08), Vector2(1.75, 1.27), Color("165bff"), fade)
-			var core := 1 - smoothstep(9, 18, f)
-			_stamp(GLOW, Vector2(0, .08), Vector2(1.51, .84), ICE, core)
-			_stamp(BEAD, Vector2(0, .1), Vector2(.82, .49), Color.WHITE, core)
+			_stamp(GLOW, Vector2(0, .08), Vector2(1.64, 1.18), Color("165bff"), fade * .93)
+			var core := smoothstep(-1, 7, f) * (1 - smoothstep(9, 18, f))
+			_stamp(GLOW, Vector2(0, .08), Vector2(1.32, .78), ICE, .85 * core)
+			_stamp(BEAD, Vector2(0, .1), Vector2(.65, .41), Color.WHITE, .34 * fade + .66 * core)
 		&"winner":
 			_stamp(GLOW, Vector2.ZERO, Vector2(1.3, 1.7), Color("ffae42"), .45, 0, -.25)
 		&"ko":

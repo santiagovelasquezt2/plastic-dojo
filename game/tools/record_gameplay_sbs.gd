@@ -19,6 +19,7 @@ var quiet_ticks := 0
 var latch_position: Vector3
 var landing_x := 0.0
 var head_low := INF
+const Parts := preload("res://scripts/ui/editor_parts.gd")
 const Targets := preload("res://scripts/challenges/solo_targets.gd")
 var targets: Targets
 var last_tip: Vector3
@@ -125,8 +126,10 @@ func _setup_chi() -> void:
 		"meditate":
 			spawn.position = Vector3(-.79, .03, 0)
 		"firefly":
-			spawn.position = Vector3(-1.45, 3.47, 0)
-	solo.setup("glade", shot == "slam")
+			spawn.position = Vector3(-1.23, 3.47, 0)
+		"slam":
+			spawn.position = Vector3(.94, .11, 0)
+	solo.setup("glade")
 	solo.hud.tutorial = true
 	solo.camera.h_offset = 0
 	solo.camera.v_offset = 0
@@ -134,6 +137,27 @@ func _setup_chi() -> void:
 	update.process_physics_priority = 20
 	solo.add_child(update)
 	p1 = solo.player
+	if shot in ["meditate", "lightning_ball"]:
+		# Use the editor wardrobe for the wide-brim tutorial pupil.
+		var rig := p1.get_node("FighterP1")
+		Parts._paint(rig.get_node("Pelvis"), "3463cc", ["Trousers"])
+		Parts._paint(rig.get_node("Pelvis"), "bb8657", ["Jacket"])
+		var head := rig.get_node("Pelvis/Torso/Head")
+		for child in head.get_children():
+			if child.name in Parts.HAIR_MESHES:
+				child.hide()
+		var hat := Parts.piece(Parts.HAIR, 13)
+		head.add_child(hat)
+		for mesh in hat.get_children():
+			var cloth: StandardMaterial3D = mesh.material_override
+			cloth.emission_enabled = true
+			cloth.emission = Color("f637a1")
+			cloth.emission_energy_multiplier = .7
+	if shot != "meditate":
+		p2 = solo._spawn(solo.BAO, Vector3(4.33, .31, 0), -1)
+		if shot != "slam":
+			for body in p2.bodies.values():
+				body.collision_layer = 0
 	p1.health = 55 if shot == "meditate" else 100
 	p1.chi = 5
 	p1.combat_cue.connect(_cue)
@@ -142,20 +166,19 @@ func _setup_chi() -> void:
 	match shot:
 		"lightning_ball":
 			targets.radius = .74
-			targets.place(Vector3(2.84, 5.22, 0), Color("bc3a21"))
+			targets.place(Vector3(2.81, 5.55, 0), Color("bc3a21"))
 			p1.moving_cue.connect(targets.strike_ball.bind(p1))
-			solo.camera.global_position = Vector3(.1, 4.31, 9.4)
+			solo.camera.global_position = Vector3(.06, 4.49, 9.27)
 		"slam":
-			p2 = solo.fighters[1]
 			p2.impact.connect(_impact.bind(p2))
-			solo.camera.global_position = Vector3(-.22, 1.35, 7.13)
+			solo.camera.global_position = Vector3(2.66, 1.45, 7.13)
 		"meditate":
 			solo.camera.global_position = Vector3(-1.34, 1.08, 7.27)
 		"firefly":
 			targets.radius = .93
-			targets.place(Vector3(.52, 4.56, 0), Color("bc3a21"))
+			targets.place(Vector3(.52, 4.44, 0), Color("bc3a21"))
 			p1._launch(Vector3.DOWN * 4.3)
-			solo.camera.global_position = Vector3(-.77, 5.61, 10.72)
+			solo.camera.global_position = Vector3(-.86, 5.26, 10.15)
 	solo.camera.reset_physics_interpolation()
 	last_tip = p1._tip()
 	physics_frame.connect(_drive_chi)
@@ -167,7 +190,7 @@ func _drive_chi() -> void:
 	match shot:
 		"lightning_ball":
 			if f == 8:
-				p1.press(&"lightning_ball", Vector2(1, .58), true)
+				p1.press(&"lightning_ball", Vector2(1, .655), true)
 			if f == 52:
 				p1.release_action()
 			if not p1._projectiles.is_empty():
@@ -175,14 +198,16 @@ func _drive_chi() -> void:
 		"slam":
 			if f == 8:
 				p1.press(&"slam")
-			arena.camera.global_position.x = lerpf(-.24, .12, smoothstep(4, 34, f))
+			if f == 93:
+				p1.press(&"guard", Vector2.RIGHT, true)
+			arena.camera.global_position.x = lerpf(2.66, 3.02, smoothstep(4, 34, f))
 			arena.camera.global_position.z = lerpf(7.13, 7.53, smoothstep(65, 76, f))
 		"meditate":
 			if f == 5:
 				p1.press(&"meditate", Vector2.ZERO, true)
 			if p1.action == &"meditate" and p1.frame >= 12:
 				_once(shot)
-			arena.camera.global_position.y = 1.08 + maxf(0, hip.y - .88) * .58
+			arena.camera.global_position.y = 1.08 + maxf(0, hip.y - .88) * .87
 			arena.camera.global_position.z = lerpf(7.27, 6.97, smoothstep(13, 80, f))
 		"firefly":
 			if f == 14:
@@ -193,9 +218,9 @@ func _drive_chi() -> void:
 				if targets.strike(last_tip, tip, .32):
 					p1.firefly_contact(tip)
 			last_tip = tip
-			var follow := smoothstep(19, 53, f)
-			var lens := Vector3(hip.x - .76, maxf(1.54, hip.y + .86), 7.38)
-			arena.camera.global_position = Vector3(-.77, 5.61, 10.72).lerp(lens, follow)
+			var follow := smoothstep(21, 55, f)
+			var lens := Vector3(hip.x - .56, maxf(1.43, hip.y + .75), 7.25)
+			arena.camera.global_position = Vector3(-.86, 5.26, 10.15).lerp(lens, follow)
 	tick += 1
 
 
