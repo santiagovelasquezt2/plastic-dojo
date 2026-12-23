@@ -146,6 +146,13 @@ var _wall_slammed := false
 var _rebound_clock := 0.0
 var _last_angles: Array[float] = []
 var _last_goals: Array[Vector3] = []
+var _angular: Array[float] = []
+var _drives: Array[Vector3] = []
+var _world_gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+var _ray := PhysicsRayQueryParameters3D.new()
+var _sweep_shape := CapsuleShape3D.new()
+var _sweep_query := PhysicsShapeQueryParameters3D.new()
+var _staff_query := PhysicsShapeQueryParameters3D.new()
 var _plants := {}
 var _plant_facing := 0
 var _idle_x := INF
@@ -199,6 +206,17 @@ func _ready() -> void:
 		_part("LowerArm" + s, 55 * side, 264.5, 85, 16, 1.0, "UpperArm" + s, 222, 148, 50 * side)
 		_part("Thigh" + s, leg, 283, 64, 14, 1.65, "Pelvis", 253, 128, 16 * side)
 		_part("Shin" + s, 24 * side, 366.5, 107, 14, 1.3, "Thigh" + s, 313, 140, 21 * side)
+	_angular.resize(_parts.size())
+	_drives.resize(_parts.size())
+	_last_goals.resize(_parts.size())
+	var own_bodies: Array[RID] = []
+	for part in _parts:
+		own_bodies.append(part.get_rid())
+	_sweep_query.shape = _sweep_shape
+	_sweep_query.collision_mask = FIGHTER
+	_sweep_query.exclude = own_bodies
+	_staff_query.collision_mask = FIGHTER
+	_staff_query.exclude = own_bodies
 
 
 # Jolt's iterative stop can overshoot, particularly on a loaded distal
@@ -481,15 +499,21 @@ func _track_power() -> void:
 					moving_cue.emit(&"palm", hand.to_global(Vector3.DOWN * 21 * PX), hand)
 
 
+# Intersections are synchronous. Reset all variable ray fields on each cast.
+func _cast_ray(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
+	_ray.from = start
+	_ray.to = finish
+	_ray.collision_mask = mask
+	return get_world_3d().direct_space_state.intersect_ray(_ray)
+
+
 func _probe_floor() -> void:
 	var start := pelvis.global_position
-	var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * 0.93, WORLD)
-	var floor_hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var floor_hit := _cast_ray(start, start + Vector3.DOWN * 0.93, WORLD)
 	var was_on_deck := _on_deck
 	_on_deck = false
 	if _drop_time <= 0 and (knocked_down or _rise_time > 0 or pelvis.linear_velocity.y < 0.5 or (was_on_deck and not _jumping)) and not is_instance_valid(grip):
-		query.collision_mask = PLATFORM
-		var deck := get_world_3d().direct_space_state.intersect_ray(query)
+		var deck := _cast_ray(start, start + Vector3.DOWN * 0.93, PLATFORM)
 		if not deck.is_empty() and start.y - deck.position.y >= (0.0 if knocked_down or _rise_time > 0 else (0.15 if was_on_deck else 0.71)):
 			floor_hit = deck
 			_on_deck = true
@@ -500,8 +524,10 @@ func _probe_floor() -> void:
 			_jumping = false
 		else:
 			grounded = not _jumping
-	for foot in [bodies.ShinL, bodies.ShinR]:
-		foot.collision_mask = WORLD | PLATFORM if _on_deck else WORLD
+	if _on_deck != was_on_deck:
+		var mask := WORLD | PLATFORM if _on_deck else WORLD
+		bodies.ShinL.collision_mask = mask
+		bodies.ShinR.collision_mask = mask
 
 
 func _start(move: StringName, dt: float) -> void:
@@ -636,8 +662,7 @@ func _air_jump(move: StringName, dt: float) -> void:
 	var wall := 0
 	if move != &"double_jump":
 		for side in [facing, -facing]:
-			var ray := PhysicsRayQueryParameters3D.create(origin, origin + Vector3.RIGHT * side * 0.52, WORLD)
-			var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+			var hit := _cast_ray(origin, origin + Vector3.RIGHT * side * 0.52, WORLD)
 			if hit and absf(hit.normal.x) > 0.75:
 				wall = -side
 				break
@@ -896,23 +921,28 @@ func _end_throw() -> void:
 	_wall_slammed = false
 
 
+static func _fighter_precedes(a: Node, b: Node) -> bool:
+	return a.is_greater_than(b)
+
+
+static func _hit_precedes(a: Dictionary, b: Dictionary) -> bool:
+	return a.collider.is_greater_than(b.collider)
+
+
 # Swept sphere on the actual extremity. Resolve simultaneous overlaps in tree
 # order because Jolt does not guarantee an order for broad-phase candidates.
 func sweep_fighters(start: Vector3, finish: Vector3, radius: float) -> Array[Node]:
 	var line := finish - start
-	var shape := CapsuleShape3D.new()
-	shape.radius = radius
-	shape.height = line.length() + radius * 2.0
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.collision_mask = FIGHTER
-	query.transform = Transform3D(Basis(Vector3.BACK, atan2(-line.x, line.y)), (start + finish) / 2)
+	_sweep_shape.radius = radius
+	_sweep_shape.height = line.length() + radius * 2.0
+	_sweep_query.transform = Transform3D(Basis(Vector3.BACK, atan2(-line.x, line.y)), (start + finish) / 2)
 	var found: Array[Node] = []
-	for hit in get_world_3d().direct_space_state.intersect_shape(query, 64):
+	for hit in get_world_3d().direct_space_state.intersect_shape(_sweep_query, 64):
 		var other: Node = hit.collider.get_parent()
 		if other is ActiveRagdollFighter and other != self and other.health > 0 and not found.has(other):
 			found.append(other)
-	found.sort_custom(func(a, b): return a.is_greater_than(b))
+	if found.size() > 1:
+		found.sort_custom(_fighter_precedes)
 	return found
 
 
@@ -1012,8 +1042,7 @@ func _update_balls(dt: float) -> void:
 		var dv := Vector3.DOWN * 17.8 * dt
 		var finish := start + (ball.velocity + dv * 0.5) * dt
 		ball.velocity += dv
-		var ray := PhysicsRayQueryParameters3D.create(start, finish, WORLD)
-		var wall := get_world_3d().direct_space_state.intersect_ray(ray)
+		var wall := _cast_ray(start, finish, WORLD)
 		var blocked := not wall.is_empty()
 		var victims := sweep_fighters(start, finish, H * 0.11)
 		if not blocked and not victims.is_empty():
@@ -1053,14 +1082,13 @@ func _blocking(incoming: Vector3) -> bool:
 # the combat plane for low passes and keep WeaponProp's per-pass hit list.
 func _staff_sweep(staff: WeaponProp) -> void:
 	var collider: CollisionShape3D = staff.get_node("Collision")
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = collider.shape
-	query.collision_mask = FIGHTER
+	_staff_query.shape = collider.shape
 	var pose := collider.global_transform
 	pose.origin.z = pelvis.global_position.z
-	query.transform = pose
-	var hits := get_world_3d().direct_space_state.intersect_shape(query, 64)
-	hits.sort_custom(func(x, y): return x.collider.is_greater_than(y.collider))
+	_staff_query.transform = pose
+	var hits := get_world_3d().direct_space_state.intersect_shape(_staff_query, 64)
+	if hits.size() > 1:
+		hits.sort_custom(_hit_precedes)
 	for hit in hits:
 		var shin := hit.collider as RigidBody3D
 		if not shin or not shin.name.begins_with("Shin"):
@@ -1167,13 +1195,14 @@ func _tumble(spin: float) -> void:
 
 func _wall_contact(dt: float) -> void:
 	_thrown_timer -= dt
+	if _thrown_timer <= 1e-6:
+		_thrown_timer = 0.0
 	var v := _velocity()
 	if _wall_slammed or absf(v.x) <= 4.5:
 		return
 	for part in [pelvis, bodies.Torso, bodies.Head]:
 		var start: Vector3 = part.global_position
-		var ray := PhysicsRayQueryParameters3D.create(start, start + Vector3.RIGHT * (v.x * dt + signf(v.x) * (0.18 if part == bodies.Head else 0.19)), WORLD)
-		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		var hit := _cast_ray(start, start + Vector3.RIGHT * (v.x * dt + signf(v.x) * (0.18 if part == bodies.Head else 0.19)), WORLD)
 		if hit.is_empty() or absf(hit.normal.x) <= 0.65:
 			continue
 		_wall_slammed = true
@@ -1236,7 +1265,7 @@ func _flop(dt: float) -> void:
 
 func _settle_throw(dt: float) -> void:
 	# The ring is a visual cue. Getting up still needs actual support.
-	var ring_due := _rebound_clock >= 67 if _wall_slammed else _thrown_timer <= 0.1
+	var ring_due := _rebound_clock >= 67 if _wall_slammed else _thrown_timer <= 0.1 + 1e-6
 	if not _throw_ring and not grounded and ring_due:
 		combat_cue.emit(&"recovery_ring", bodies.Torso.global_position)
 		_throw_ring = true
@@ -1320,7 +1349,6 @@ func _clear_motion() -> void:
 	_stopping = false
 	_plants.clear()
 	_last_angles.clear()
-	_last_goals.clear()
 
 
 func _interrupt() -> void:
@@ -1383,8 +1411,7 @@ func _check_held_impact() -> void:
 		var axis := part.global_basis.y * (shape.height * .5 - shape.radius)
 		var start := part.global_position - axis * signf(axis.y)
 		var end := start + Vector3.DOWN * (shape.radius + .02)
-		var ray := PhysicsRayQueryParameters3D.create(start, end, WORLD | PLATFORM)
-		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		var hit := _cast_ray(start, end, WORLD | PLATFORM)
 		if not hit.is_empty() and hit.normal.y > .55:
 			_swing_hit = true
 			combat_cue.emit(&"hit", hit.position)
@@ -1413,8 +1440,7 @@ func _exit_tree() -> void:
 
 func _try_grip() -> void:
 	var hand := _tip()
-	var ray := PhysicsRayQueryParameters3D.create(hand + Vector3.UP * 0.26, hand - Vector3.UP * 0.15, PLATFORM)
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var hit := _cast_ray(hand + Vector3.UP * 0.26, hand - Vector3.UP * 0.15, PLATFORM)
 	if hit.is_empty():
 		return
 	# Shed the approach velocity along the hanging arm, retain the swing.
@@ -1506,7 +1532,7 @@ func _locomotion(step: float) -> Motion.Pose:
 		_mirror_stop = _motion.right
 		_blend_start()
 		_gait_clock = 15
-	if _stopping and (gait != Motion.IDLE or _gait_clock > 28):
+	if _stopping and (gait != Motion.IDLE or _gait_clock >= 29):
 		_stopping = false
 	if _turning and (gait != Motion.RUN or _gait_clock >= 35):
 		_turning = false
@@ -2132,8 +2158,7 @@ func _balance(dt: float) -> void:
 			body.physics_material_override.friction = 0.36
 	var velocity := _velocity()
 	var angles := _pose()
-	var world_gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity"))
-	var gravity := world_gravity
+	var gravity := _world_gravity
 	if _blend_ticks > 0:
 		# Interpolate local hinges inside their legal interval. Taking
 		# the shortest world arc can wrap an elbow through its stop.
@@ -2143,7 +2168,7 @@ func _balance(dt: float) -> void:
 			var start := angle_difference(_blend_from[parent], _blend_from[i])
 			var finish := angle_difference(angles[parent], angles[i])
 			angles[i] = lerpf(start, finish, weight)
-			if i in [6, 10]:
+			if i == 6 or i == 10:
 				angles[i] = -absf(angles[i]) * facing
 		angles[0] = lerp_angle(_blend_from[0], angles[0], weight)
 		for i in range(1, 11):
@@ -2188,56 +2213,61 @@ func _balance(dt: float) -> void:
 
 	# Compute target velocities in pelvis space. Subtract the total internal
 	# impulse so changing pose in flight cannot accelerate the centre of mass.
-	var angular: Array[float] = []
-	var goals: Array[Vector3] = []
-	var drives: Array[Vector3] = []
+	var punching := (_strike == &"punch_light" or _strike == &"punch_heavy") and _motion.tick <= 15
+	var lead := 7 if facing > 0 else 3
+	var turning_staff := _motion.clip == Motion.STAFF and _staff_turn
+	var loaded := (_motion.clip == Motion.CARRY or _motion.clip == Motion.PROP_THROW or turning_staff) and is_instance_valid(held_prop)
 	var mean := Vector3.ZERO
 	for i in _parts.size():
 		var body := _parts[i]
 		var p := _parents[i]
 		var goal := Vector3.ZERO
 		if p >= 0:
-			goal = goals[p] + (_anchors[i] - _rest[p]).rotated(Vector3.BACK, angles[p])
+			goal = _last_goals[p] + (_anchors[i] - _rest[p]).rotated(Vector3.BACK, angles[p])
 			goal += (_rest[i] - _anchors[i]).rotated(Vector3.BACK, angles[i])
-		goals.append(goal)
 		var relative := body.linear_velocity - velocity
-		var distal := i in [2, 4, 6, 8, 10]
+		var shin := i == 6 or i == 10
+		var forearm := i == 4 or i == 8
+		var distal := i == 2 or forearm or shin
+		var arm := i == 3 or i == 7 or forearm
+		var leading_arm := i == lead or i == lead + 1
 		var spin := body.angular_velocity.z
 		if follow:
 			relative -= ((goal - _last_goals[i]) / dt).limit_length(6) * 0.58
 			spin -= clampf(angle_difference(_last_angles[i], angles[i]) / dt, -22, 22) * (0.25 if distal else 0.58)
+		# Parent-first order lets children read this tick's goal after
+		# each part has consumed its own previous goal for feed-forward.
+		_last_goals[i] = goal
 		var k := stiffness
 		if distal and _motion.phase == &"overshoot":
 			k *= 0.55
-		if action == &"firefly" and i in [3, 4, 7, 8]:
+		if action == &"firefly" and arm:
 			k *= 1.35
-		if _motion.clip == Motion.STAFF and _staff_turn and i in [3, 4, 7, 8]:
+		if turning_staff and arm:
 			k *= 1.6
 		if _motion.clip == Motion.RUN and i == 1:
 			k *= 1.18
 		if _motion.clip == Motion.HIT:
 			k *= 0.55 if i == 2 else (0.72 if i == 1 else 1.0)
-		if holding_prop and action != &"throw" and i in [3, 4, 7, 8]:
+		if holding_prop and action != &"throw" and arm:
 			k *= 1.18
-		if driving and i in [4, 6, 8, 10] and _motion.phase == &"recovery":
+		if driving and (forearm or shin) and _motion.phase == &"recovery":
 			k *= 0.8
-		var punching := _strike in [&"punch_light", &"punch_heavy"] and _motion.tick <= 15
-		var arm := 7 if facing > 0 else 3
-		if punching and i in [arm, arm + 1]:
+		if punching and leading_arm:
 			k *= 1.05 if _strike == &"punch_heavy" else 0.85
-		if _strike == &"kick_light" and _motion.phase == &"active" and i == arm + 3:
+		if _strike == &"kick_light" and _motion.phase == &"active" and i == lead + 3:
 			k *= 1.5
 		var error := goal + pelvis.global_position - body.global_position
 		var drive := Vector3.ZERO
 		if not distal:
 			drive = error * (420 * k) - relative * (2 * damping * sqrt(420 * k))
-		if (_motion.clip in [Motion.CARRY, Motion.PROP_THROW] or (_motion.clip == Motion.STAFF and _staff_turn)) and is_instance_valid(held_prop) and i in [4, 8]:
+		if loaded and forearm:
 			# Drive the loaded forearm toward its goal. Keep the other
 			# hand under the rim without adding a second hard joint.
 			drive += (error * 680 - relative * 38).limit_length(120)
-		if i in [6, 10]:
+		if shin:
 			drive += _support(i, body)
-		drives.append(drive)
+		_drives[i] = drive
 		mean += drive * body.mass
 		var turn := angle_difference(body.rotation.z, angles[i])
 		if p >= 0:
@@ -2246,39 +2276,39 @@ func _balance(dt: float) -> void:
 			var hinge := angle_difference(_parts[p].rotation.z, body.rotation.z)
 			var target := angle_difference(angles[p], angles[i])
 			turn = clampf(target - hinge + angle_difference(_parts[p].rotation.z, angles[p]), -PI, PI)
-		if _flying and i == arm + 3 and _motion.tick >= 24 and _motion.tick <= 30:
+		if _flying and i == lead + 3 and _motion.tick >= 24 and _motion.tick <= 30:
 			turn += 2.3 * (angle_difference(angles[p], angles[i]) - angle_difference(_parts[p].rotation.z, body.rotation.z))
 		var zeta := (0.46 if i == 2 else 0.52) if distal else damping
-		if (action == &"slam" or _motion.clip == Motion.CARRY) and i in [3, 4, 7, 8]:
+		if (action == &"slam" or _motion.clip == Motion.CARRY) and arm:
 			zeta = 0.9
-		if (punching or action == &"firefly") and i in [arm, arm + 1]:
+		if (punching or action == &"firefly") and leading_arm:
 			zeta = 0.72
 		if _motion.clip == Motion.SUPINE and i == 1 and _motion.tick >= 24:
 			zeta = 0.58
 		var torque := turn * 1150 * k - spin * (2 * zeta * sqrt(1150 * k))
-		angular.append(torque)
+		_angular[i] = torque
 	# During a fast extension, include the forearm's reflected inertia
 	# about the shoulder. Both links still receive angular impulses only.
-	var lead := 7 if facing > 0 else 3
-	if holding_prop or action in [&"firefly", &"lightning_ball"] or (_strike in [&"punch_light", &"punch_heavy"] and _motion.tick <= 15):
+	if holding_prop or action == &"firefly" or action == &"lightning_ball" or punching:
 		var upper := _parts[lead]
 		var lower := _parts[lead + 1]
 		var coupling := cos(lower.rotation.z - upper.rotation.z)
-		var a := angular[lead]
-		var b := angular[lead + 1]
+		var a := _angular[lead]
+		var b := _angular[lead + 1]
 		if action == &"firefly" and frame <= 6:
 			# Chase a bounded angular rate through the draw.
 			a = (clampf((angles[lead] - upper.rotation.z) * 40, -45, 45) - upper.angular_velocity.z) * 68
 			b = (clampf((angles[lead + 1] - lower.rotation.z) * 40, -80, 80) - lower.angular_velocity.z) * 68
-		angular[lead] = (a * 0.046 + b * 0.039 * coupling) / upper.inertia.z
-		angular[lead + 1] = (b * 0.062 + a * 0.039 * coupling) / lower.inertia.z
+		_angular[lead] = (a * 0.046 + b * 0.039 * coupling) / upper.inertia.z
+		_angular[lead + 1] = (b * 0.062 + a * 0.039 * coupling) / lower.inertia.z
 	for i in _parts.size():
 		var body := _parts[i]
-		body.apply_torque_impulse(Vector3.BACK * body.inertia.z * angular[i] * tension * dt)
+		body.apply_torque_impulse(Vector3.BACK * body.inertia.z * _angular[i] * tension * dt)
 	mean /= _mass
+	var scale_factor := gravity / _world_gravity
 	for i in _parts.size():
 		var body := _parts[i]
-		body.gravity_scale = gravity / world_gravity
-		body.apply_central_impulse((accel + (drives[i] - mean) * tension) * body.mass * dt)
+		if body.gravity_scale != scale_factor:
+			body.gravity_scale = scale_factor
+		body.apply_central_impulse((accel + (_drives[i] - mean) * tension) * body.mass * dt)
 	_last_angles = angles
-	_last_goals = goals
