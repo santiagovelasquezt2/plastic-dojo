@@ -7,10 +7,11 @@ The [Lion Temple survey](../../../../research/spec/stages_all.md#lion-temple) su
 Run from the worktree root with Blender 4.3, NumPy, Pillow and Godot 4.8. The generator constructs the mesh, vertex lighting and four seeded textures without reading any image files. Keep the import settings alongside the generated files.
 
 ```bash
-blender -b -t 4 --python-exit-code 1 -P game/tools/blender/build_stage_lion.py
-./play.sh --headless --import
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+"$slot" blender -b -t 4 --python-exit-code 1 -P game/tools/blender/build_stage_lion.py
+"$slot" ./play.sh --headless --import
 for rate in 60 120; do
-  ./play.sh --headless --fixed-fps "$rate" --script res://tests/stage_lion_test.gd
+  "$slot" ./play.sh --headless --fixed-fps "$rate" --script res://tests/stage_lion_test.gd
 done
 ```
 
@@ -18,11 +19,11 @@ Each test run exercises Jolt at both physics rates. It checks the projected cont
 
 ## Capture
 
-Run the block once for each renderer. For Forward+ on a graphical desktop, substitute `renderer=forward_plus` and `run=(./play.sh --rendering-method forward_plus)` for the first two assignments. The frame counts below assume 60 fixed frames per second.
+Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. The hazard update changed the pendulum timing. The historical 15-frame L1 capture can now show the weight farther left than the surveyed opening pose.
 
 ```bash
 renderer=compatibility
-run=(xvfb-run -a ./play.sh --rendering-driver opengl3 --rendering-method gl_compatibility)
+run=(/workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --rendering-method gl_compatibility)
 out="/tmp/lion_temple/$renderer"
 mkdir -p "$out"
 capture_lion() {
@@ -62,8 +63,8 @@ One projected fighter height is one stage unit. At Z = 0 the L1 mapping is X = (
 
 The model uses symmetric spans. The survey measures visible edges at different depths. Floor and wall bodies use layer 1. The three elevated surfaces use layer 2 and the Glade one-way convention. The stairs, piers and statues sit behind the fighting lane. The camera focal length, shelf depth, walls at ±6.119, spawn contacts and one-way rules are estimates. No opening frame establishes the spawn order.
 
-The drum follows a 123 px arm with a 0.676 radian excursion derived from L1. Its period uses the project's gravity and an ideal pendulum approximation. The `Pendulum` area monitors fighter bodies. Damage, knockback and the actual swing period are unmeasured. The scene leaves damage handling to gameplay. Baskets, the illuminated hill strip, pickups, fighters and HUD belong to the respective modes.
+The drum follows a 123 px arm. The unscaled scene opens at 0.676 radians. The [stage script](../../../scripts/stages/lion_temple_stage.gd) controls the scaled swing, period, contact and damage. Baskets, the illuminated hill strip, pickups, fighters and HUD belong to the respective modes.
 
 ## Review status
 
-Wave 3 used Godot Compatibility captures of L1 and L4. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent L1 scores and measured color differences. For a versioned comparison, set `out=/workspace/plastic-dojo-rebuild/compare/lion_temple/v4` and use `--out "$out/lion_temple_${i}_v4.png"` on the comparison command. L2–L4 cameras remain estimates. Forward+ was outside the Wave 3 check.
+Wave 3 used Godot Compatibility captures of L1 and L4. The Wave 4 previews use offline OpenGL with the imported meshes. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
