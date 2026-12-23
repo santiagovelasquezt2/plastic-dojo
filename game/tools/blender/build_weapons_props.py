@@ -3,6 +3,7 @@
 Metres, Z up, front -Y. T/P/M are the supplied physics_vfx_audio takes.
 All geometry and embedded albedo maps are generated here. No reference I/O.
 """
+import sys
 from math import cos, sin, pi, tau
 from pathlib import Path
 from random import Random
@@ -17,13 +18,32 @@ OUT.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def patina(rng, width, height, scales):
+    """Tile the pigment around the circumference without a vertical seam."""
+    layers = []
+    for across, down, strength in scales:
+        grid = Image.new('L', (across, down))
+        grid.putdata([rng.randrange(256) for _ in range(across*down)])
+        padded = Image.new('L', (across*3, down))
+        for i in range(3):
+            padded.paste(grid, (across*i, 0))
+        field = padded.resize((3*width, height), Image.Resampling.BICUBIC)
+        layers.append((field.crop((width, 0, width*2, height)).load(), strength))
+    return lambda x,y: sum((pixels[x,y]-128)*strength/128 for pixels,strength in layers)
+
+
 def paint(name, colors, roughness=.28, metal=0):
     """One little strip atlas per finish. Pad bands for mip filtering."""
     rng = Random(name)
     w = 256
-    h = 128 if name == 'paper' else 64
+    h = 128 if name in ('paper','clay','gold','wood') else 64
     image = Image.new('RGB', (w, h * len(colors)))
     for i, color in enumerate(colors):
+        if name in ('clay','gold','wood'):
+            scales = [(11,5,14),(27,10,11),(65,20,9),(161,52,8)]
+            if name == 'wood':
+                scales = [(8,5,7),(44,3,7),(128,5,5),(165,32,4)]
+            pigment = patina(rng, w, h, scales)
         for x in range(w):
             grain = rng.uniform(-1, 1)
             for y in range(h):
@@ -31,7 +51,12 @@ def paint(name, colors, roughness=.28, metal=0):
                 if name == 'wood':
                     # Long, gently wandering fibres in the bevelled panels.
                     t = x + 5*sin(y/22 + x/29)
-                    noise = noise*.5 + (2*sin(t*.12) + 1.6*cos(t*.27) if i == 0 else 0)
+                    if i == 0:
+                        noise += pigment(x,y) + 3*sin(t*.19) + 2*cos(t*.49)
+                    elif i == 4:
+                        noise = 2*noise + 1.6*pigment(x,y)
+                    else:
+                        noise += .36*pigment(x,y)
                 if name == 'paper':
                     noise *= .22
                 if name == 'scales' and i == 0:
@@ -41,20 +66,48 @@ def paint(name, colors, roughness=.28, metal=0):
                 if name in ('enamel', 'lacquer', 'steel', 'blade'):
                     noise *= .45
                 if name in ('clay', 'gold'):
-                    noise += 1.2 * sin(y * 2.5) + 2 * cos(x * pi / 8 + y / 3)
+                    # Iron spots, pools of darker slip and rubbed highlights.
+                    tone = pigment(x,y) + 2*noise
+                    if rng.random() < .019:
+                        tone -= rng.uniform(12,37)
+                    tone += .55*min(0,tone+8)
+                    base = bytes.fromhex(color)
+                    tint = (1,.93,.83) if name == 'clay' else (.86,1,.43)
+                    image.putpixel((x,y+h*i), tuple(round(c+f*tone) for c,f in zip(base,tint)))
+                    continue
                 image.putpixel((x, y+h*i), tuple(round(c+noise) for c in bytes.fromhex(color)))
     if name == 'paper':
         # T 7420, small round ink stamp on the broad side.
-        seal = Image.new('RGB', (128, 128), '#' + colors[0])
+        seal = Image.new('RGB', (256, 256), '#' + colors[0])
         d = ImageDraw.Draw(seal)
-        d.ellipse((9, 9, 119, 119), outline='#af533b', width=6)
-        d.line([(10, 77), (24, 65), (36, 69), (44, 80), (55, 81),
-                (49, 68), (45, 62), (54, 64), (62, 75), (78, 81),
-                (86, 78), (70, 65), (64, 48), (71, 29), (79, 33),
-                (80, 50), (94, 47), (105, 55), (105, 75)],
-               fill='#4c2620', width=8, joint='curve')
-        d.arc((29, 56, 94, 96), 7, 167, fill='#903e30', width=5)
-        image.paste(seal.rotate(-90).resize((182, 78)), (37, 25))
+        red = '#bd3025'
+        d.ellipse((9,9,247,247), outline=red, width=12)
+        d.ellipse((28,28,228,228), outline=red, width=3)
+
+        # Two crests curling up towards a dragon head. Sample the ink
+        # curves above atlas resolution so the seal survives mip filtering.
+        def stroke(points, width):
+            line = []
+            for i in range(0,len(points)-2,2):
+                a,b,c = points[i:i+3]
+                for j in range(17):
+                    t = j/16
+                    line.append(tuple((1-t)**2*x + 2*t*(1-t)*y + t*t*z
+                                      for x,y,z in zip(a,b,c)))
+            d.line(line, fill=red, width=width, joint='curve')
+
+        stroke([(35,157),(57,115),(84,148),(100,166),(121,156),
+                (95,142),(92,118),(126,125),(139,141),(155,154),(178,144),
+                (119,112),(153,71)], 13)
+        d.polygon([(139,92),(138,53),(162,74),(181,61),(179,83),
+                   (207,93),(202,114),(161,100),(147,112)], fill=red)
+        d.ellipse((161,82,170,91),fill='#fff4eb')
+        stroke([(70,169),(124,210),(185,159)], 9)
+        image.paste(seal.rotate(-90).resize((170, 67), Image.Resampling.LANCZOS), (43, 30))
+        # The gusset returns along the short base of the printed faces.
+        ink = ImageDraw.Draw(image)
+        ink.rectangle((0,102,255,108), fill='#96736a')
+        ink.rectangle((0,101,255,102), fill='#c5aaa0')
     mat = bpy.data.materials.new(name)
     mat['bands'] = len(colors)
     mat.use_nodes = True
@@ -101,6 +154,16 @@ class Mesh:
         for j in range(n):
             k = (j+1) % len(a)
             self.face([a[j], a[k], b[k], b[j]], band, smooth, (j/n, (j+1)/n), v)
+
+    def glazed_strip(self, a, b, uv_a, uv_b, band, wrap):
+        # Repeat u=0 at u=1 on the closing face of a complete revolution.
+        if wrap:
+            a, b = a + a[:1], b + b[:1]
+            uv_a = uv_a + [(1,uv_a[0][1])]
+            uv_b = uv_b + [(1,uv_b[0][1])]
+        for j in range(len(a)-1):
+            self.face([a[j],a[j+1],b[j+1],b[j]],band,True,
+                      coords=[uv_a[j],uv_a[j+1],uv_b[j+1],uv_b[j]])
 
     def finish(self, name, center=False, finishes=None):
         pivot = Vector((0, 0, 0))
@@ -155,9 +218,10 @@ class Mesh:
 
 
 def export(name):
-    bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')), export_format='GLB',
-        export_animations=False, export_texcoords=True, export_tangents=False,
-        export_vertex_color="ACTIVE", export_yup=True, export_image_format='AUTO')
+    if '--props-only' not in sys.argv or name not in ('staff','chain','nunchaku','shuriken'):
+        bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')), export_format='GLB',
+            export_animations=False, export_texcoords=True, export_tangents=False,
+            export_vertex_color="ACTIVE", export_yup=True, export_image_format='AUTO')
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.object.delete()
 
@@ -240,10 +304,19 @@ profile = [
     (.296,-.015,0,1, .265,-.015), (.290,.045,0,1, .258,.041),
     (.273,.097,0,1, .244,.082), (.242,.142,0,1, .215,.121),
     (.205,.170,0,.86, .182,.143), (.171,.182,0,.65, .148,.155),
-    (.161,.191,2,.47, .132,.168), (.160,.212,2,.55, .122,.192),
-    (.171,.225,2,.71, .116,.202), (.207,.240,2,.85, .107,.212),
-    (.218,.249,1,.95, .103,.220), (.219,.258,1,1, .100,.231),
-    (.214,.268,1,1, .102,.241), (.204,.273,1,1, .108,.249)]
+    (.156,.190,2,.48, .120,.165), (.152,.209,2,.62, .091,.175),
+    (.165,.219,2,.74, .085,.187), (.193,.231,2,.81, .085,.201),
+    (.211,.243,2,.92, .095,.215), (.220,.255,1,.96, .115,.225),
+    (.219,.263,1,1, .146,.234), (.213,.267,1,1, .180,.248),
+    (.206,.265,1,1, .196,.259)]
+
+# A thinner, slightly darker stoneware saucer with a wider aperture.
+clay_profile = profile[:16] + [
+    (.153,.190,2,.52, .129,.174), (.148,.209,2,.57, .120,.184),
+    (.154,.220,2,.68, .120,.201), (.175,.229,2,.78, .125,.214),
+    (.201,.239,2,.87, .139,.225), (.218,.248,1,.95, .156,.234),
+    (.222,.256,1,1, .177,.243), (.219,.261,1,1, .197,.253),
+    (.213,.262,1,1, .206,.259)]
 
 
 def rounded(path, passes=2):
@@ -256,48 +329,69 @@ def rounded(path, passes=2):
 
 
 def ear(body, side):
-    path = [(.216,.129),(.266,.128),(.293,.076),(.340,.040),
-            (.399,.010),(.390,-.052),(.314,-.125),(.246,-.100)]
-    body.loop(rounded((side*x, 0, z) for x,z in path), .020, (0,1,0), 2, 12)
+    path = [(.208,.141),(.258,.130),(.279,.070),(.319,-.004),
+            (.387,-.052),(.389,-.112),(.355,-.162),(.297,-.184),(.221,-.142)]
+    body.loop(rounded((side*x, 0, z) for x,z in path), .015, (0,1,0), 2, 12)
 
 
 def pot(mat, broken):
-    # Three large belly fragments, three offset shoulder and lip pieces.
-    # Matching edges share a wavy fracture instead of straight radial cuts.
+    # Three offset shoulder pieces share the same indexed break as the base.
+    # Lines widen near the mouth so Shard3 carries almost half the saucer.
     count = 48
+    shape = profile if mat.name == 'gold' else clay_profile
+    rng = Random('fired clay')
+    cuts = [rng.uniform(-.036,.036) for _ in range(count)]
     for part in range(6 if broken else 1):
         body = Mesh(mat)
         top = part >= 3
-        start = (part%3)*16 + (7 if top else 0)
+        start = (part%3)*16 + (5 if top else 0)
         outer, inner = [], []
-        for i,(r,z,band,light,ri,zi) in enumerate(profile):
+        for i,(r,z,band,light,ri,zi) in enumerate(shape):
             if broken and ((top and i < 8) or (not top and i > 8)):
                 continue
-            shell, lining = [], []
+            shell, lining, uv, inside_uv = [], [], [], []
             for j in range(start, start+(17 if broken else count)):
                 a = tau*j/count
+                dz = shear = 0
                 if broken:
-                    a += .047*sin(25*z+7*(j%count)) * min(1, abs(i-8)/2)
-                dz = (.023*sin(5*a)+.009*cos(11*a)) * max(0,1-abs(i-8)/3) if broken else 0
-                shell.append((r*cos(a),r*sin(a),z+dz))
-                # The gold neck turns down inside the flared lip.
-                bore = ri * (.945 if mat.name == 'gold' and i >= 17 else 1.)
-                lining.append((bore*cos(a),bore*sin(a),zi+dz))
+                    # Deterministic shared vertices on both banks of each
+                    # crack, including across the wrap at the back.
+                    crack = Random(count*i+j%count)
+                    dz = cuts[j%count] * max(0,1-abs(i-8)/2)
+                    weight = min(1,abs(i-8)/2)
+                    a += weight*crack.uniform(-.046,.046)
+                    if top:
+                        a += .43*sin(a-13*tau/count)*min(1,(i-8)/9)
+                    shear = crack.uniform(-.012,.012)
+                # A slight thrown wobble survives around both broken lips.
+                warp = .0025*sin(3*a+.4) + .0016*cos(7*a+z*9)
+                dz += warp*max(0,(i-14)/10)
+                radius = r+warp*min(1,r/.14)
+                shell.append((radius*cos(a),radius*sin(a),z+dz))
+                lining.append((ri*cos(a+shear),ri*sin(a+shear),zi+dz))
+                uv.append((a/tau, (z+dz+.26)/.54))
+                # Spread the lip over its own band to avoid radial smears.
+                v = (i-20)/4 if i >= 20 else (zi+dz+.23)/.50
+                inside_uv.append(((a+shear)/tau, v))
             outer.append(body.row(shell,light))
-            visibility = .38 if i >= 16 else .75
-            inner.append(body.row(lining, .65 if i == len(profile)-1 else visibility))
+            visibility = .60 if broken else .18
+            if i >= 16:
+                visibility = (.27,.29,.34,.44,.55,.64,.86,.98,1)[i-16]
+            inner.append(body.row(lining,visibility))
             if len(outer)>1:
-                body.strip(outer[-2], outer[-1], band, not broken,
-                           v=((profile[i-1][1]+.26)/.54, (z+.26)/.54))
-                body.strip(inner[-1],inner[-2],3 if i >= 16 else 4,not broken)
-        body.strip(inner[0],outer[0],4 if top else 2,not broken,smooth=False)
-        body.strip(outer[-1],inner[-1],1 if top or not broken else 4,not broken,smooth=False)
+                lining_band = 1 if i >= 21 else 3 if i >= 16 else 4
+                body.glazed_strip(outer[-2],outer[-1],prev_uv,uv,band,not broken)
+                body.glazed_strip(inner[-1],inner[-2],inside_uv,prev_inside,lining_band,not broken)
+            prev_uv, prev_inside = uv, inside_uv
+        body.strip(inner[0],outer[0],5 if top else 2,not broken,smooth=False)
+        body.strip(outer[-1],inner[-1],1 if top or not broken else 5,not broken,
+                   smooth=top or not broken)
         if broken:
             for j in (0,-1):
                 outside = [row[j] for row in outer]
                 inside = [row[j] for row in inner]
                 a, b = (inside, outside) if j else (outside, inside)
-                body.strip(a, b, 4, wrap=False, smooth=False)
+                body.strip(a, b, 5, wrap=False, smooth=False)
         if not broken or part == 5:
             ear(body,1)
         if not broken or part == 4:
@@ -305,9 +399,9 @@ def pot(mat, broken):
         body.finish('Shard'+str(part) if broken else 'Pot',broken)
 
 
-for name, colors in [('clay', ['dbc4ad','eddbc4','8c6654','432b22','f5e7d3']),
-                     ('gold', ['ffda20','ffeb69','f4be31','844a18','fff18c'])]:
-    glaze = paint(name, colors, .26 if name == 'gold' else .49, .055 if name == 'gold' else 0)
+for name, colors in [('clay', ['ab9280','a48b79','745747','573e31','927763','ddc4a5']),
+                     ('gold', ['ebb729','ffde5b','d19a28','ca842a','d19729','ffcf57'])]:
+    glaze = paint(name, colors, .285 if name == 'gold' else .39, .08 if name == 'gold' else 0)
     pot(glaze, False)
     export(name+'_pot')
     pot(glaze, True)
@@ -317,39 +411,36 @@ for name, colors in [('clay', ['dbc4ad','eddbc4','8c6654','432b22','f5e7d3']),
 # UI 14, W1. Cross-sections run from the tail wrist to the lower lip.
 # The paired opercula overlap the body. Their rear edges curve back at
 # mid-height and soften into the crown and underside.
-fish = Mesh(paint('scales', ['28703c','19512d','0b261b','83a653','071415'], .205, .035))
+fish = Mesh(paint('scales', ['367838','255729'], .25, .035))
 sections = [
     # x, half-height, centre height, half-depth
-    (-.472,.061,.020,.008),(-.465,.072,.020,.014),(-.443,.074,.019,.017),
+    (-.475,.039,.020,.008),(-.472,.057,.020,.013),(-.464,.071,.020,.017),
+    (-.451,.077,.019,.019),(-.433,.074,.018,.020),
     (-.396,.053,.014,.020),(-.357,.031,.010,.024),(-.311,.028,.007,.030),
     (-.265,.041,.004,.040),(-.181,.069,.002,.057),(-.099,.092,.001,.071),
     (-.020,.106,0,.080),(.058,.110,0,.084),(.128,.103,0,.081),
     (.170,.094,-.001,.076),(.176,.092,-.002,.074),(.182,.097,-.002,.080),
-    (.194,.098,-.002,.082),(.239,.088,-.004,.075),(.293,.074,-.007,.064),
-    (.350,.061,-.010,.052),(.398,.048,-.012,.042),(.432,.035,-.011,.030),
-    (.447,.026,-.011,.021),(.454,.014,-.010,.012)]
+    (.194,.098,-.002,.082),(.239,.094,-.004,.079),(.293,.086,-.007,.073),
+    (.350,.077,-.010,.066),(.398,.066,-.011,.056),(.428,.053,-.009,.047),
+    (.447,.038,-.007,.035),(.456,.022,-.006,.023),(.460,.009,-.006,.009)]
 rows = []
 for i,(x,r,z,depth) in enumerate(sections):
     ring = []
     for j in range(32):
         a = tau*j/32
         cheek = max(0, 1-abs(x-.183)/.102)
-        # Recess the seam between upper and lower jaw on both sides.
-        gape = max(0, min(1, (x-.337)/.067))
-        y = (depth - (.004*gape if j%16 == 0 else 0))*cos(a)
-        jaw = max(0, min(1, (x-.293)/.057)) if j%16 in (1,15) else 0
-        ring.append((x+.055*cheek*sin(a)**2, y, z+r*sin(a)*(1-.54*jaw)))
-    row = fish.row(ring, .77 if i < 5 else .78 if i == 13 else 1)
+        ring.append((x+.055*cheek*sin(a)**2, depth*cos(a), z+r*sin(a)))
+    row = fish.row(ring, .79 if x < -.35 else .85 if x == .176 else 1)
     if rows:
         for j in range(32):
             k = (j+1)%32
-            band = 2 if i >= 19 and j%16 in (0,15) else 1 if i == 14 else 0
+            band = 1 if x == .182 else 0
             u = ((sections[i-1][0]+.475)/.93,(x+.475)/.93)
             fish.face([rows[-1][j],rows[-1][k],row[k],row[j]],band,True,
                       (j/32,(j+1)/32),u)
     rows.append(row)
 fish.face(rows[0][::-1],1)
-fish.face(rows[-1],1)
+fish.face(rows[-1],0)
 
 
 def fin(stations):
@@ -366,12 +457,12 @@ def fin(stations):
 
 
 for side in (-1,1):
-    fish.rod((.301,side*.045,.014),(.311,side*.070,.020),
-             [(0,.020,1),(.52,.021,1),(.66,.019,2),(.76,.016,3),
-              (.81,.013,3),(.94,.011,4),(1,.006,4)],24)
-    fin([(-.251,side*.073,-.082,.002,.003),(-.228,side*.080,-.081,.006,.012),
-         (-.178,side*.086,-.075,.010,.022),(-.117,side*.078,-.060,.014,.025),
-         (-.060,side*.064,-.039,.016,.017),(-.038,side*.052,-.035,.009,.011)])
+    # Low relief in the same moulded green, with no painted pupil.
+    fish.rod((.315,side*.057,.022),(.320,side*.071,.025),
+             [(0,.018,0),(.64,.017,0),(.91,.012,0),(1,.005,0)],24)
+    fin([(-.218,side*.068,-.076,.003,.011),(-.207,side*.076,-.075,.008,.022),
+         (-.180,side*.081,-.073,.012,.027),(-.131,side*.073,-.057,.016,.026),
+         (-.087,side*.057,-.044,.012,.018),(-.078,side*.045,-.037,.007,.008)])
 fin([(-.248,0,.043,.004,.006),(-.213,0,.063,.009,.021),
      (-.160,0,.077,.013,.026),(-.085,0,.087,.018,.020),(-.010,0,.097,.011,.008)])
 fish.finish('Fish')
@@ -398,7 +489,9 @@ for i,(r,z) in enumerate([(.12,-.15),(.129,-.147),(.134,-.140),(.167,.119),
         for j in range(len(row)):
             k = (j+1)%len(row)
             printed = j in (7,15)
-            box.face([prev[j],prev[k],row[k],row[j]],0 if printed else 1,j%4 != 3)
+            # Project the stamp at constant width across the tapered panel.
+            uv = [(.108,0),(.892,0),(1,1),(0,1)] if printed else None
+            box.face([prev[j],prev[k],row[k],row[j]],0 if printed else 1,j%4 != 3,coords=uv)
     else:
         box.strip(prev,row,1)
     prev = row
@@ -424,16 +517,16 @@ def fold(origin, across, reach, width, tip):
 
 
 for s in (-1,1):
-    reach = (.164,0,.071) if s > 0 else (-.025,0,.117)
-    fold((s*.162,0,.127),(0,1,0),reach,.154,.090)
-    fold((0,s*.16,.127),(1,0,0),(0,s*.047,.11),.148,.093)
+    reach = (.146,0,.091) if s > 0 else (-.008,0,.073)
+    fold((s*.162,0,.127),(0,1,0),reach,.154,.116)
+    fold((0,s*.16,.127),(1,0,0),(0,s*.057,.110),.148,.093)
 box.finish('Noodles')
 export('noodles')
 
 
 # P 1915, 1922. The strap bows clear of the right face, wraps the far
 # corner and turns back into the wood. The top rail carries the pale trim.
-wood = paint('wood', ['633c2f','3c231a','1a7432','754731','faf8e8'], .43)
+wood = paint('wood', ['573529','351f18','176b2b','593727','ece9d8'], .57)
 
 
 def band_path(panel, path, axis, offset, width, depth, band):
@@ -456,7 +549,7 @@ def band_path(panel, path, axis, offset, width, depth, band):
         if i == 0:
             panel.face(row[::-1],band)
         else:
-            panel.strip(prev,row,band)
+            panel.strip(prev,row,band,v=((i-1)/(len(points)-1),i/(len(points)-1)))
         prev = row
     panel.face(prev,band)
 
@@ -471,8 +564,8 @@ for side in (-1,1):
 
         prev = square(.304,.304,.016,.53)
         panel.face(prev[::-1],1)
-        for d,r,radius,band,shade in [(.332,.332,.020,1,.67),(.341,.333,.022,3,.93),
-                                       (.348,.327,.023,3,1),(.35,.317,.022,0,1),
+        for d,r,radius,band,shade in [(.335,.335,.014,1,.66),(.344,.337,.013,3,.90),
+                                       (.349,.333,.013,3,1),(.35,.326,.016,0,1),
                                        (.35,.305,.020,0,.97)]:
             face = square(d,r,radius,shade)
             panel.strip(prev,face,band)
@@ -483,12 +576,13 @@ for side in (-1,1):
             band_path(panel,[(-.31,.318),(-.305,.355),(-.296,.382),(-.250,.400),
                              (-.110,.433),(.080,.456),(.236,.457),(.315,.448),
                              (.357,.435),(.386,.410),(.398,.365),(.385,.306),
-                             (.363,.285),(.329,.268)],axis,.022,.052,.028,2)
+                             (.363,.285),(.329,.268)],axis,.016,.055,.020,2)
         if axis == 0 and side == 1:
             band_path(panel,[(-.34,.328),(-.315,.353),(-.250,.362),(0,.368),
                              (.290,.36),(.326,.352),(.34,.328)],axis,-.187,.040,.012,2)
-            band_path(panel,[(-.330,.103),(-.353,.119),(-.356,.249),(-.354,.319),
-                             (-.347,.342),(-.33,.356),(-.297,.36),(.25,.36),
-                             (.31,.354),(.33,.33)],axis,-.30,.040,.012,4)
+            band_path(panel,[(-.324,.122),(-.352,.135),(-.357,.246),(-.356,.319),
+                             (-.350,.349),(-.329,.363),(-.297,.367),(-.223,.365),
+                             (-.127,.372),(-.050,.370),(.02,.379),(.094,.373),
+                             (.14,.370),(.17,.353),(.177,.324)],axis,-.285,.057,.021,4)
         panel.finish('Panel'+str(axis)+('A' if side>0 else 'B'),True)
 export('crate')
