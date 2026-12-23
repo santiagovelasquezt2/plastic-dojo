@@ -6,7 +6,7 @@
 
 [sub_resource type="CapsuleShape3D" id="Link"]
 radius = 0.018
-height = 0.3
+height = 0.16
 
 [sub_resource type="CapsuleShape3D" id="Shape"]
 radius = 0.041
@@ -26,17 +26,18 @@ shape = SubResource("Shape")
 rotation_degrees = Vector3(0, 0, 90)
 
 [node name="Chain" type="RigidBody3D" parent="."]
-position = Vector3(0.445, 0, 0)
+position = Vector3(0.375, 0, 0)
 mass = 0.07
 
 [node name="Links" parent="Chain" instance=ExtResource("3")]
+scale = Vector3(0.533333, 1, 1)
 
 [node name="Collision" type="CollisionShape3D" parent="Chain"]
 rotation_degrees = Vector3(0, 0, 90)
 shape = SubResource("Link")
 
 [node name="FreeHandle" type="RigidBody3D" parent="."]
-position = Vector3(0.89, 0, 0)
+position = Vector3(0.75, 0, 0)
 rotation_degrees = Vector3(0, 0, 180)
 mass = 0.21
 

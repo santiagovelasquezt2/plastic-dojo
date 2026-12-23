@@ -42,11 +42,13 @@ REELS = {
              ("down", "rise", "down", "rise")),
     ],
     "04_weapon_pot_hits": [
-        Shot("staff", "Staff swing and throw", TUTORIAL, 79.18, 78, ("hit", "throw", "hit")),
+        Shot("staff", "Staff swing and throw", TUTORIAL, 79.18, 78,
+             ("ground_target", "jump", "deck", "target", "target", "throw", "target", "flat")),
         Shot("clay_pot", "Ceramic pot", TUTORIAL, 65.63, 72, ("throw", "hit", "shatter")),
         Shot("staff_turn", "Staff full turn", TUTORIAL, 78.3783, 28, ("turn", "hit", "recoil")),
         Shot("staff_deck", "Staff platform targets", TUTORIAL, 79.18, 78,
              ("jump", "deck", "target", "target")),
+        Shot("staff_duel", "Staff duel and rebound", TUTORIAL, 79.18, 78, ("hit", "throw", "hit")),
         Shot("shuriken", "Shuriken throw", "Q6nyGszGClM", 111.6, 36, ("throw", "flight", "target")),
     ],
     "05_stage_hazards": [
@@ -93,14 +95,18 @@ REELS = {
         Shot("windmill_victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=19),
     ],
     "10_weapons_carry": [
-        Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
-        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "hit", "jump")),
+        Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "lean", "planted")),
+        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "launch", "retained")),
         Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("grab", "clay_pot", "throw", "hit", "shatter")),
         # V2 5326 is the two-hand carry reference shared by pots and crates.
         Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck"), warmup=14),
         # 5bf 14072–14164 shows the actual crate, including a contested break.
         Shot("crate_break", "Crate pickup and break", "5bfIZyc1oE0", 234.767867, 53,
              ("grab", "crate", "descent", "throw", "hit", "shatter"), warmup=8),
+        # Keep the earlier contact regressions separate from the planted comparisons.
+        Shot("nunchaku_contact", "Nunchaku contact", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
+        Shot("fish_combo", "Two aimed fish swings", "n7a2gDxcmUo", 1406.071633, 30,
+             ("fish", "hit", "hit", "jump")),
     ],
     # object_grab_throw/measurements.json. Align the releases to run 4010,
     # right 3792, goal 646 and the flash before staff_floor 7289.
