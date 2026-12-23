@@ -220,6 +220,8 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 		center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 		center_of_mass = Vector3.ZERO
 		_deflected = false
+		$Collision.position = Vector3.ZERO
+		$Model.position = Vector3.ZERO
 	if kind == &"fish":
 		# Drive rotation about the narrow tail, leaving the palm pin neutral.
 		center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
@@ -323,7 +325,7 @@ func drop() -> void:
 	released.emit(linear_velocity)
 
 
-func _detach() -> void:
+func _detach(keep_pivot := false) -> void:
 	if is_instance_valid(grip):
 		grip.node_a = NodePath()
 		grip.queue_free()
@@ -333,11 +335,13 @@ func _detach() -> void:
 	for part in _parts:
 		part.collision_mask |= WORLD
 	if kind == &"staff":
-		var centre: Vector3 = $Collision.global_position
-		_set_grip_offset(0)
-		$Collision.position = Vector3.ZERO
-		$Model.position = Vector3.ZERO
-		global_position = centre
+		# A direct release has no time to recenter the grip. Keep the
+		# same body origin and let Jolt use the actual shaft centroid.
+		if not keep_pivot:
+			var centre: Vector3 = $Collision.global_position
+			$Collision.position = Vector3.ZERO
+			$Model.position = Vector3.ZERO
+			global_position = centre
 		center_of_mass_mode = CENTER_OF_MASS_MODE_AUTO
 		collision_mask |= FIGHTER
 	elif _grip_offset != 0.0:
@@ -358,7 +362,7 @@ func throw_prop(aim: Vector2) -> bool:
 	var direction := aim.normalized() if aim != Vector2.ZERO else Vector2(holder.facing, .14).normalized()
 	var sign_x := signf(direction.x) if direction.x != 0 else float(holder.facing)
 	var velocity := Vector3(direction.x, direction.y, 0) * throw_speed
-	_detach()
+	_detach(kind == &"staff" and holder.action != &"throw")
 	_thrown = true
 	_struck.clear()
 	if kind == &"shuriken":

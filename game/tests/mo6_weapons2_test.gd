@@ -1,0 +1,197 @@
+extends "res://tests/mo6_weapons_test.gd"
+## Exercise live Jolt joints, including the handoff from held to loose.
+
+func _run() -> void:
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	if hz not in [60, 120]:
+		printerr("[FAIL] expected --fixed-fps 60 or 120")
+		quit(1)
+		return
+	Engine.physics_ticks_per_second = hz
+	step = hz / 60
+	seed(402)
+	await physics_frame
+	await _windmill()
+	await _shelf()
+	await _lever()
+	await _direct_cast()
+	print("[MO6_WEAPONS2] %s %d Hz assertions=%d failures=%d" % [
+		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
+	quit(0 if failures == 0 else 1)
+
+
+func _windmill() -> void:
+	var arena = MATCH.instantiate()
+	arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+	arena.stage.get_node("SpawnP1").position = Vector3(-2.08, 3.52, 0)
+	arena.stage.get_node("SpawnP2").position = Vector3(.10, 3.48, 0)
+	root.add_child(arena)
+	var grips: Array[WeaponProp] = []
+	var origins := []
+	for f in arena.fighters:
+		f.facing = -1
+		grips.append(_equip(f, "nunchaku"))
+		origins.append(f.pelvis.global_position.x)
+	var crests := [0., 0.]
+	for i in 73 * step:
+		for j in 2:
+			var f: ActiveRagdollFighter = arena.fighters[j]
+			if j == 1 and i == 27 * step:
+				f.swing_prop(Vector2.LEFT, true)
+			if j == 0 and i in [14 * step, 55 * step]:
+				f.swing_prop(Vector2.UP, true)
+		await physics_frame
+		await process_frame
+		for j in 2:
+			var item := grips[j]
+			var f: ActiveRagdollFighter = arena.fighters[j]
+			var chain: RigidBody3D = item.get_node("Chain")
+			var free: RigidBody3D = item.get_node("FreeHandle")
+			var pin := item.to_global(Vector3.RIGHT * .295)
+			var eye := free.to_global(Vector3.RIGHT * .295)
+			var cap := free.to_global(Vector3.LEFT * .295)
+			var half: float = chain.get_node("Collision").shape.height * .5
+			_check(half < .10 and half > .06, "short chain", half)
+			_check(pin.distance_to(chain.to_global(Vector3.LEFT * half)) < .04, "first joint", i)
+			_check(eye.distance_to(chain.to_global(Vector3.RIGHT * half)) < .04, "second joint", i)
+			_check(cap.distance_to(item.global_position) < 1.10, "bounded extension", i)
+			_check(f.health == 100 and f.held_prop == item, "clean flourish", i)
+			_check(f.facing == -1 and f.grounded, "outward plant", i)
+			_check(absf(f.pelvis.global_position.x - origins[j]) < .2, "stays over soles", i)
+			crests[j] = maxf(crests[j], cap.y - f.pelvis.global_position.y)
+	for height in crests:
+		_check(height > 1.15, "cap clears hat", height)
+	arena.free()
+
+
+func _shelf() -> void:
+	for mirror in [false, true]:
+		var arena = MATCH.instantiate()
+		arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
+		arena.stage.get_node("SpawnP1").position = Vector3(-5.98, .86, 0)
+		arena.stage.get_node("SpawnP2").position = Vector3(-6.65, .86, 0)
+		root.add_child(arena)
+		var f: ActiveRagdollFighter = arena.fighters[0 if mirror else 1]
+		var target: ActiveRagdollFighter = arena.fighters[1 if mirror else 0]
+		var item := _equip(f, "fish")
+		var origin := f.pelvis.global_position
+		var hits := []
+		f.combat_cue.connect(func(kind, at):
+			if kind == &"hit":
+				hits.append(at.y - target.pelvis.global_position.y))
+		var high := 0.
+		var lean := 0.
+		var base := 0.
+		for i in range(-9 * step, 54 * step):
+			if i == 0:
+				base = target.pelvis.global_position.y
+				f.swing_prop(Vector2.UP, true)
+			await physics_frame
+			await process_frame
+			var palm := _palm(f, "R" if mirror else "L")
+			_check(item.holder == f and item.grip and f.held_prop == item, "fish retained", i)
+			_check(item.global_position.distance_to(palm) < .10, "tail inside fist", i)
+			_check(f.grounded and absf(f.pelvis.global_position.x - origin.x) < .24, "on rock", i)
+			var nose := item.to_global(Vector3.RIGHT * .72)
+			high = maxf(high, nose.y - f.bodies.Head.global_position.y)
+			lean = maxf(lean, f.facing * f.bodies.Torso.rotation_degrees.z)
+			if i < 34 * step:
+				_check(hits.is_empty() and target.health == 100, "no windup hit", i)
+			elif i > 40 * step:
+				_check(target.knocked_down and not target.grounded, "defender lifts", i)
+				_check(hits.size() == 1 and target.health == 90, "single contact", i)
+		_check(high > .45 and lean > 25, "overhead coil", [high, lean])
+		_check(hits.size() == 1 and hits[0] > .15 and hits[0] < .72, "chest flash", hits)
+		_check(target.pelvis.global_position.y > base + 3, "launch height", target.pelvis.position)
+		_check(item.global_basis.x.y < -.8, "low follow-through")
+		arena.free()
+
+
+func _lever() -> void:
+	for downward in [false, true]:
+		var arena = MATCH.instantiate()
+		arena.get_node("Glade/SpawnP1").position = Vector3(-1.1, .033, 0)
+		arena.get_node("Glade/SpawnP2").position = Vector3(.6, .07, 0)
+		root.add_child(arena)
+		var f: ActiveRagdollFighter = arena.fighters[0]
+		var other: ActiveRagdollFighter = arena.fighters[1]
+		var staff := _equip(f, "staff")
+		var contacts := []
+		f.combat_cue.connect(func(kind, point):
+			if kind == &"hit":
+				contacts.append(point))
+		var total_roll := 0.
+		var previous := 0.
+		var front := 0.
+		var back := 0.
+		for i in 162 * step:
+			f.set_move(1.0 if not downward and i < 30 * step and
+				other.pelvis.global_position.x - f.pelvis.global_position.x > 1.45 else 0.)
+			if not downward and i == 12 * step:
+				f.swing_prop(Vector2.UP, true)
+			if i == 102 * step:
+				f.press(&"throw", Vector2(0, -1) if downward else Vector2(1, -.08))
+			await physics_frame
+			await process_frame
+			var shape: CollisionShape3D = staff.get_node("Collision")
+			var centre := shape.global_position
+			_check(centre.distance_to(staff.get_node("Model").global_position) < .001, "shaft centre")
+			_check(not staff.freeze and centre.is_finite(), "free lever")
+			if i < 2 * step:
+				continue
+			if staff.holder:
+				var span := _palm(f, "L").distance_to(_palm(f, "R"))
+				_check(span > .34 and span < .86, "both fists spread", [i, span])
+				for side in ["L", "R"]:
+					var grip := shape.to_local(_palm(f, side))
+					_check(Vector2(grip.x, grip.z).length() < .15, "palm on shaft", [i, grip])
+				_check(centre.z - f.bodies.Head.global_position.z >= .24, "near-side clearance")
+				if i > 80 * step and i < 102 * step:
+					_check(span > .70 and span < .81, "middle third carry", span)
+					_check(absf(centre.y - f.bodies.Torso.global_position.y) < .09, "sternum height")
+				var delta := angle_difference(previous, staff.rotation.z)
+				previous = staff.rotation.z
+				total_roll += delta
+				front = maxf(front, total_roll)
+				if i > 102 * step:
+					back = maxf(back, staff.rotation.z)
+				_check(absf(delta) < .52, "continuous turn", delta)
+				_check(other.pelvis.global_position.x - f.pelvis.global_position.x > 1.0, "leg clearance", i)
+			else:
+				_check(not staff.grip and f.held_prop == null, "empty hands")
+				_check(absf(staff.global_position.z) < .001, "loose plane")
+		if downward:
+			_check(contacts.is_empty() and other.health == 100, "broadside drop misses distant fighter")
+		else:
+			_check(front > TAU + .65 and back > .14, "rotation and windup", [front, back])
+			_check(contacts.size() == 2 and other.health == 80, "one blow plus rebound", contacts)
+			_check(absf(staff.global_position.x - f.pelvis.global_position.x) > 1.38, "rear cap clears thrower")
+		_check(absf(sin(staff.rotation.z)) < .12 and not staff.holder, "flat rest", staff.rotation_degrees.z)
+		arena.free()
+
+
+func _direct_cast() -> void:
+	var arena = MATCH.instantiate()
+	root.add_child(arena)
+	for f: ActiveRagdollFighter in arena.fighters:
+		var item := _equip(f, "staff")
+		item.swing(Vector2.from_angle(.7))
+	for i in 24 * step:
+		await physics_frame
+	var shots := []
+	for f: ActiveRagdollFighter in arena.fighters:
+		var item := f.held_prop
+		var start := item.global_position
+		var centre: Vector3 = item.get_node("Collision").global_position
+		var aim := Vector2(f.facing, .25)
+		_check(item.throw_prop(aim), "direct cast")
+		_check(item.global_position.distance_to(start) < .16, "pivot continuity")
+		_check(item.get_node("Collision").global_position.distance_to(centre) < .32, "no shaft jump")
+		shots.append([item, start.x, aim.normalized().x * item.throw_speed])
+	for i in 4 * step:
+		await physics_frame
+	for shot in shots:
+		var vx: float = (shot[0].global_position.x - shot[1]) * 15
+		_check(absf(vx - shot[2]) < 1.5, "uninterrupted launch speed", vx)
+	arena.free()

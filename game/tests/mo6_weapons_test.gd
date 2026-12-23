@@ -122,6 +122,7 @@ func _bindings() -> void:
 				star.free()
 		arena.free()
 	for id in 2:
+		pads.leave(id)
 		pads.simulate_disconnect(id)
 
 
