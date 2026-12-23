@@ -139,8 +139,8 @@ func _stage_move() -> bool:
 			b = Vector2(1.95, .17)
 			lens = Vector3(1.4, .98, 4.8)
 		"up_toss":
-			a = Vector2(.35, .04)
-			b = Vector2(.87, .09)
+			a = Vector2(-1.28, .04)
+			b = Vector2(-.76, .04)
 			lens = Vector3(0, .94, 4.7)
 		"bank_slide":
 			a = Vector2(-2.5, .1)
@@ -352,12 +352,28 @@ func _drive_fighter(f: int, edge: bool) -> void:
 		var drop := smoothstep(90, 146, f)
 		arena.camera.position = Vector3(1.77 + .56 * pan, 3.15 - 1.55 * drop, 4.5 + 1.9 * drop)
 	elif shot == "up_toss":
-		# Widen for the apex, return to the floor for the head rebound.
-		var wide := smoothstep(132, 166, f) * (1.0 - smoothstep(206, 246, f))
-		arena.camera.position = Vector3(0, .94, 4.7).lerp(Vector3(0, 1.96, 8.6), wide)
+		# C/U opens mid-stride. Follow the loaded waist, then the rising
+		# target. The carrier jumps to the right of the landing point.
+		p1.set_move(1 if (f >= 59 and f < 107) or (f >= 224 and f < 244) else 0, true)
+		if edge and f == 235:
+			p1.press(&"jump")
+		var wide := smoothstep(211, 247, f) * (1.0 - smoothstep(269, 310, f))
+		var x := p1.pelvis.global_position.x / p1.H
+		if f >= 211:
+			x = lerpf(p2.pelvis.global_position.x / p1.H, x, .32)
+		arena.camera.position = Vector3(x - .38 * (1 - smoothstep(66, 100, f)),
+			.94 + 1.36 * wide, 4.7 + 3.35 * wide)
+	elif shot == "bank_slide":
+		if edge and f == 68:
+			p1.press(&"kick")
+		if p1.carrying and p1._swing_hit:
+			_once("sweep")
+		var pan := smoothstep(92, 143, f)
+		arena.camera.position = Vector3(-2.74 + 1.52 * pan, .98, 4.65 + 1.14 * pan)
 	if shot == "grip_lift":
 		return
-	if edge and f == (125 if shot == "up_toss" else 47):
+	var windup := 189 if shot == "up_toss" else (81 if shot == "bank_slide" else 47)
+	if edge and f == windup:
 		var aim := Vector2(1, .48)
 		if shot == "up_toss":
 			aim = Vector2(0, 1)

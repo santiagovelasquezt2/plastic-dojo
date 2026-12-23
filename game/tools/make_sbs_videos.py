@@ -115,9 +115,9 @@ REELS = {
         Shot("wall_rebound", "Lateral throw and wall rebound", TUTORIAL_V2, 170.725, 111,
              ("grab", "carry", "throw", "wall_slam", "rebound", "floor", "slide", "settle")),
         Shot("bank_slide", "Downward throw and slide", "bYCJoRnUvY8", 473.3, 90,
-             ("grab", "carry", "throw", "floor", "slide", "settle")),
+             ("grab", "carry", "sweep", "throw", "floor", "slide", "settle"), warmup=17),
         Shot("up_toss", "Upward toss and floor bounce", TUTORIAL_V2, 192.75, 138,
-             ("grab", "carry", "throw", "ascent", "descent", "floor", "floor_bounce", "rise")),
+             ("grab", "carry", "throw", "ascent", "descent", "floor", "floor_bounce", "rise"), warmup=34),
     ],
 }
 
