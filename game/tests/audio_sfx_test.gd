@@ -111,6 +111,29 @@ func _rotation(bank: Bank) -> Array:
 	return sequence
 
 
+func _timing(bank: Bank) -> void:
+	for event in [&"ceramic_break", &"lightning_zap"]:
+		bank.stop_all()
+		var edge := 26.0 if event == &"ceramic_break" else 4.0
+		var expected := 166.0 if event == &"ceramic_break" else 158.0
+		bank.play_event(event, {delay_ms = 200, offset_ms = edge})
+		var voice: Bank.Slot = bank._voices.back()
+		_check(voice.pending and is_equal_approx(voice.due - bank._clock, expected),
+				str(event) + " leading edge")
+		bank.stop_all()
+		bank.play_event(event)
+		_check(not bank._voices.back().pending, str(event) + " unexpected contact lag")
+	bank.stop_all()
+	var ctx := {source = 99, gain_db = -2}
+	bank.play_kick_swing(ctx, 117)
+	var air: Bank.Slot = bank._voices.back()
+	_check(air.event == &"whip_wuff" and is_equal_approx(air.due - bank._clock, 27),
+			"90 ms kick wind-up")
+	_check(air.volume_db == bank.volume_db - 13 and ctx.gain_db == -2 and not ctx.has("offset_ms"),
+			"quiet swing without changing contact")
+	bank.stop_all()
+
+
 func _playback(bank: Bank, hz: int) -> void:
 	var voices := root.get_node("Voices") as VoiceBank
 	var ticket := bank.play_event(&"voice.ouch")
@@ -128,6 +151,7 @@ func _playback(bank: Bank, hz: int) -> void:
 	_check(bank.play_event(&"menu.accept") == 78 and stub.last == &"menu.accept", "voice route")
 	_check(bank.play_event(&"voice.missing") == 0 and stub.last == &"menu.accept", "unknown route")
 	stub.free()
+	_timing(bank)
 	_check(_rotation(bank) == _rotation(bank), "RNG sequence differs")
 	bank.stop_all()
 	for step in range(1, 7):

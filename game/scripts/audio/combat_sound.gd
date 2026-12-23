@@ -89,7 +89,7 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 				bank.play_event(&"land_hard", ctx)
 		&"whoosh":
 			if not f or (not f.held_prop and f.action != &"throw"):
-				bank.play_event(&"whip_wuff" if f and f.action.ends_with("kick") else &"swing_pop", ctx)
+				_swing(f, ctx)
 		&"block", &"parry":
 			ctx.gain_db = 5
 			bank.play_event(&"ball_deflect", ctx)
@@ -142,6 +142,14 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 				bank.play_event(&"ko_rays", ctx)
 
 
+func _swing(f: Fighter, ctx: Dictionary) -> void:
+	if f and f.action.ends_with("kick"):
+		# Fighter startup is expressed in authored 60 Hz frames at both rates.
+		bank.play_kick_swing(ctx, f._window().x * 1000.0 / 60)
+	else:
+		bank.play_event(&"swing_pop", ctx)
+
+
 func _finishing_hit(point: Vector3) -> bool:
 	return _ko_tick == Engine.get_physics_frames() and point.distance_squared_to(_ko_point) < 4
 
@@ -190,7 +198,7 @@ func _motion(f: Fighter, state: Dictionary) -> void:
 	elif state.slam and f.frame >= 48 and f.frame < 48 + 60.0 / Engine.physics_ticks_per_second:
 		bank.play_event(&"slam_down", ctx)
 	if f._combo_step > state.combo and f.action in [&"punch", &"kick"]:
-		bank.play_event(&"swing_pop", ctx)
+		_swing(f, ctx)
 	state.combo = f._combo_step
 	var loaded := is_instance_valid(f.carrying) or is_instance_valid(f.held_prop)
 	if bank.audition_reserved and loaded and not state.load:

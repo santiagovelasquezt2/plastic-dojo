@@ -24,6 +24,7 @@ const MAX_VOICES := 16
 @export var audition_reserved := false
 const DIRECTORY := "res://assets/audio/sfx/"
 const SEED := 0xD0A0
+const KICK_LEAD_MS := 90.0
 const ROOM := &"Dojo SFX room"
 # Exact external keys from events_voice_ui.json. Avoid sending unrelated names
 # to optional nodes or making this bank depend on another lane's assets.
@@ -195,6 +196,14 @@ func _stream(row: Dictionary, take: int) -> AudioStreamWAV:
 	return _streams[file]
 
 
+## Start air at wind-up. A whiff still moves air, but never plays the hit.
+func play_kick_swing(ctx: Dictionary, startup_ms: float) -> int:
+	var air := ctx.duplicate()
+	air.offset_ms = maxf(0, startup_ms - KICK_LEAD_MS)
+	air.gain_db = float(ctx.get("gain_db", 0)) - 11
+	return play_event(&"whip_wuff", air)
+
+
 func play_event(event_id: StringName, ctx := {}) -> int:
 	if not manifest.has(event_id):
 		if event_id in VOICE_KEYS:
@@ -221,7 +230,10 @@ func play_event(event_id: StringName, ctx := {}) -> int:
 	var gain := stage.y + float(ctx.get("gain_db", 0)) + lerpf(-14, 0, sqrt(intensity))
 	# A predictable future picture may be supplied by the caller. Otherwise
 	# the earliest safe start for a negative offset is the contact itself.
-	var ms := maxf(0, float(ctx.get("delay_ms", 0)) + float(ctx.get("offset_ms", row.onset_offset_ms)))
+	var edge := float(ctx.get("offset_ms", row.onset_offset_ms))
+	# The fracture and arc files begin with the narrow snap before the
+	# measured broadband edge. Apply this once, including for timed replays.
+	var ms := maxf(0, float(ctx.get("delay_ms", 0)) + edge - float(row.get("lead_ms", 0)))
 	voice.take = take
 	return _schedule(voice, event_id, _stream(row, take), ms, gain, pitch, stage.x, _sfx_bus())
 
