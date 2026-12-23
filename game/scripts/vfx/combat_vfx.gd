@@ -921,13 +921,13 @@ func _recovery(f: float, effect: Effect) -> void:
 	for i in 4:
 		var travel := f / 24
 		var offset := Vector2(.14 * sin(phase + i * 2.4 + travel), travel * .24 - .11 + .06 * i)
-		var size := lerpf(.36, .62, travel)
+		var size := lerpf(.36, .49 if effect.floor_recovery else .62, travel)
 		var mist := smoothstep(0, .20, travel) * (1 - smoothstep(.38, 1, travel))
 		if effect.floor_recovery:
 			offset.y -= .26 * travel
 			mist *= 1.45
 		_stamp(CLOUD, offset, Vector2.ONE * size, Color("49bd66"), mist * .25, phase + i)
-		_stamp(BEAD, offset * 1.8, Vector2(.025, .049), Color("86e67e"), mist * .42, phase + i)
+		_stamp(BEAD, offset * 1.8, Vector2(.025, .049), Color("86e67e"), mist * (.3 if effect.floor_recovery else .42), phase + i)
 
 
 # T 6605 and 6739. A warm envelope expands around a much shorter
