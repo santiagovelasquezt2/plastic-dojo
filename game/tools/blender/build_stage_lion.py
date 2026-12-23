@@ -60,22 +60,21 @@ def textures():
     clouds = 3*noise(13, 6)+1.4*noise(38, 15)+noise(90, 60)
     glow = np.exp(-((u-325)/114)**2-((v-121)/76)**2)
     gradient = [np.interp(v, [-250, 0, 92, 205, 510], channel)
-                for channel in ((173,251,241,172,98), (93,201,167,114,69), (55,145,114,72,60))]
+                for channel in ((173,251,241,172,98), (87,183,150,110,68), (48,121,96,69,58))]
     # Scattered light on the open eastern horizon.
     amber = np.exp(-((u-520)/102)**2-((v-21)/96)**2)
     glow += .86*np.exp(-((u-352)/66)**2-((v-112)/36)**2)
     save('sky', np.stack([a+clouds+b*glow+c*amber
-                          for a,b,c in zip(gradient, (11,50,50), (0,30,28))], 2))
+                          for a,b,c in zip(gradient, (29,55,55), (0,21,23))], 2))
 
 
 def tint(c, k):
     return tuple(min(255, max(0, v*k)) for v in c)
 
 
-def layer(z, group='stone', reflect=False, shift=0, yaw=0):
+def layer(z, group='stone', reflect=False, shift=0):
     """Local drawing units are pixels on a plane projected at depth z."""
-    global base, unit, batch, mirror, offset, turn
-    turn = yaw
+    global base, unit, batch, mirror, offset
     base, unit, batch, mirror, offset = z, 1-z/FOCAL, group, reflect, shift
 
 
@@ -85,32 +84,7 @@ def grid(rows):
     for j, row in enumerate(rows):
         for i, (p, uv, c) in enumerate(row):
             x, y, z = p
-            if turn:
-                # Pitch the entire cranium around the cheek, then turn it
-                # toward the stairs. The projecting nose drops with the jaw.
-                pitch = .16 if mirror else .35
-                dy, dz = y-38, z-34
-                y = (46 if mirror else 55)+dy*cos(pitch)+dz*sin(pitch)
-                z = 34+dz*cos(pitch)-dy*sin(pitch)
-                yaw_x = (x-216)*cos(turn)+(z-15)*sin(turn)
-                if mirror:
-                    yaw_x -= 18*exp(-((y+22)/39)**2)
-                z = 15+(z-15)*cos(turn)-(x-216)*sin(turn)
-                roll = .06 if mirror else .31
-                x, y = 216+(.97 if mirror else .86)*yaw_x-(y-55)*roll, y+yaw_x*roll
             x = (640-x if mirror else x)+offset
-            if batch == 'lions':
-                # Broad light reflected by the sky along the crown and outer mane.
-                u = 320+(x-320)/(1-z/FOCAL)
-                v = 180+(y-180)/(1-z/FOCAL)
-                edge = 1.24*exp(-((u-151)/16)**2) + 1.28*exp(-((u-471)/21)**2)
-                edge *= exp(-((v-9)/54)**2)
-                edge += .66*exp(-((abs(u-320)-43)/17)**2-((v-74)/36)**2)
-                if mirror:
-                    # Tuck the rear ruff beneath the sunlit outer curls.
-                    x -= .94*max(0,x-469)*exp(-((v+6)/48)**2)
-                crown = exp(-((u-222)/36)**2-((v-3)/26)**2)
-                c = tuple(value+(edge+.44*crown)*light for value,light in zip(c,(53,40,31)))
             # Continuous weathering across the small intersecting carvings.
             if batch in ('guards','lions'):
                 uv = ((x-.38*z)/122, (y+.24*z)/122)
@@ -219,7 +193,7 @@ def block(x, y, z, w, h, d, color, bevel=1.4, tilt=0, wear=.18, contrast=1, spac
                         chip *= .44
                     if batch == 'floor' and n.y < -.1:
                         # The chamfer catches light on the broken edge facing the sun.
-                        k *= 1+.30*n.x-.47*abs(n.z)
+                        k *= 1+.22*n.x-.35*abs(n.z)
                     if n.z < 0:
                         k *= .65
                     if callable(color):
@@ -243,10 +217,10 @@ def vista():
     def haze(pos, n):
         t = max(0,min(1,(pos[1]-42)/118))
         edge = max(0, (abs(pos[0]-318)-13)/28)
-        return (79+35*t+10*edge,56+31*t+7*edge,42+26*t+5*edge)
-    block(318, 48, 0, 57, 200, 57, haze, contrast=.14)
+        return (72+35*t+10*edge,52+26*t+7*edge,36+22*t+5*edge)
+    block(318, 48, 0, 52, 200, 57, haze, contrast=.14)
     for j, y in enumerate((6,26,48,72,98)):
-        w = 30+4.2*j
+        w = 32+4.1*j
         rows = []
         for f,width,k in [(-17,.43,1.1),(-6,.64,1.08),(0,.99,1),(3,1,.91),(5,.58,.89)]:
             row = []
@@ -265,28 +239,28 @@ def vista():
         block(x,120,6,6,34,7,haze,contrast=.1)
     layer(-520, 'pagoda')
     def landing(p,n):
-        k = 1+.24*exp(-((p[0]-321)/26)**2-((p[1]-155)/23)**2)
-        return tint((103,76,62),k)
+        k = 1+.12*exp(-((p[0]-321)/26)**2-((p[1]-155)/23)**2)
+        return tint((102,70,55),k)
     block(319,177,0,215,91,65,landing,contrast=.08,spacing=11)
     for x in (282,355):
         block(x,139,4,20,25,15,(101,74,57))
     # Fade the nosings into the landing. Shallower spacing and reduced
     # contrast at the top leave the lower twelve treads legible.
     def step_y(i):
-        return 302-13.35*i+.177*i*i+.32*sin(i*1.5)
+        return 295-12.0*i+.117*i*i+.32*sin(i*1.5)
     for i in range(16):
         z = -85-i*21
         layer(z, 'pagoda' if i >= 9 else 'stone')
         top = step_y(i)
         width = 81-i*1.86
-        fog = (i/15)**1.84
-        shade = (28+110*fog, 20+89*fog, 19+74*fog)
+        fog = (min(i,12)/15)**1.95
+        shade = (27+140*fog, 19+117*fog, 18+96*fog)
         def riser(p,n):
             # Diffuse light from the landing washes over the last few steps.
-            haze = .29*fog*exp(-((p[0]-314)/29)**2)
+            haze = .48*fog*exp(-((p[0]-314)/25)**2)
             pool = exp(-((p[0]-315)/28)**2)
-            return tint(shade, (1.05+haze)*(.84+.16*pool+.07*cos(p[0]*.24+i)+.05*sin(i*1.87)))
-        visibility = min(1,((15-i)/6.4)**1.7)
+            return tint(shade, (1.07+haze)*(.84+.16*pool+.07*cos(p[0]*.24+i)+.05*sin(i*1.87)))
+        visibility = min(1,((15-i)/9.5)**2.5)
         block(315, top+7, 0, width+6, 14, 24/unit, riser, 1, contrast=.5*visibility,spacing=10)
         block(315, top, .8, width+6, 2.95, 22/unit,
               lambda p,n: tint(riser(p,n),1+(.77-.7*fog)*visibility),
@@ -302,10 +276,10 @@ def vista():
             depth = -i*21/unit
             factor = 1-depth/FOCAL
             path.append((320+(-5+side*(45-.93*i+4*sin(i*.32)))*factor,
-                         180+(step_y(i)-195)*factor,depth,5.3*factor))
+                         180+(step_y(i)-195)*factor,depth,5.9*factor))
         def rail(p,n):
             t = min(1,max(0,-p.z*unit/315))
-            return tint((38+102*t,26+78*t,24+64*t),.86-.29*n.y)
+            return tint((34+122*t,22+94*t,20+77*t),.86-.29*n.y)
         tube(path,rail,1,8)
     layer(-84)
     for x in [272,358]:
@@ -320,39 +294,43 @@ def architecture(side):
     # Recessed joints in staggered courses. A worn projecting sill casts
     # shade onto the blocks below, with light reflected from the paving.
     for row,(y,h,z,col) in enumerate([
-            (232,15,6,(103,74,50)),(216,16,7,(113,83,55)),
-            (201,13,5,(57,36,25)),(188,12,11,(110,81,51)),
-            (174,15,5,(55,35,26)),(162,8,8,(63,40,28)),
-            (153,8,13,(77,50,34))]):
-        x = 80 if row%2 else 105
+            (231,15,6,(89,63,41)),(217,14,8,(112,80,53)),
+            (202,15,5,(58,39,29)),(188,13,13,(111,85,53)),
+            (174,15,5,(75,55,37)),(163,7,10,(51,31,22)),
+            (154,11,14,(68,44,29))]):
+        x = 82 if row%2 else 102
         while x < 269:
-            w = min(270-x,rand(32,67))
+            w = min(270-x,rand(26,47) if row in (2,4) else rand(44,74))
             if 270-x-w < 12:
                 w = 270-x
             tone = rand(.84,1.06)
             def masonry(p,n):
-                wash = .61+.31*exp(-((p[0]-209)/54)**2)
+                wash = .46+.51*exp(-((p[0]-209)/54)**2)
                 shade = 1-.34*exp(-((p[1]-194)/6)**2)
                 return tint(col,tone*wash*shade)
-            block(x+w/2,y,z+rand(-.6,.6),w-.55,h-.36,26,
-                  masonry,1.65,rand(-.022,.022),.37,contrast=.55,spacing=8)
+            block(x+w/2,y,z+rand(-.55,.55),w-.48,h-.36,26,
+                  masonry,1.95,rand(-.024,.024),.34,contrast=.68,spacing=8)
+            if row in (2,4):
+                # Shallow lozenge carved across the broad recessed faces.
+                for sign in (-1,1):
+                    tube([(x+3,y,7,.4),(x+w*.31,y+sign*3,7,1.8),
+                          (x+w*.5,y+sign*4,7,2),(x+w*.69,y+sign*3,7,1.8),
+                          (x+w-3,y,7,.4)],masonry,.85,7)
             x += w
-    # Recessed corbels support the projecting course.
-    for x in [137,163,187,215,242]:
-        for y,h in [(174,15),(201,12)]:
-            tube([(x-1,y-h*.52,6,5),(x,y,6,4.4),(x,y+h*.51,6,5.1)],
-                 (78,57,40),.92,8)
+    block(180,148,15,169,5,31,(50,32,23),1.5,.006,.32)
     block(31, 182, 3, 59, 170, 44, (28,21,21))
     if side:
         block(39, 69, 15, 75, 162, 44, (40,29,26))
         block(39, 12, 16, 73, 28, 48, (50,35,30))
     # Leave daylight outside the helmets and over the two cornices.
     lift = 7 if side else 0
+    if not side:
+        layer(-181, shift=11)
     block(95, 133-lift, 17, 83, 184, 45, (40,25,24), 3)
-    block(97, 45-lift, 18, 85, 28, 55, (53,34,26), 3, -.05 if side else .05)
-    block(97, 51-lift, 21, 90, 7, 60, (45,28,22))
-    # The closer left jamb occludes the plinth in the oblique L4 view.
-    layer(16 if side else 270,'stone',side,1 if side else 4)
+    block(94, 45-lift, 18, 78, 28, 55, (53,34,26), 3, -.05 if side else .05)
+    block(94, 51-lift, 21, 82, 7, 60, (45,28,22))
+    # Set the upper left courses back to leave a strip of sky in L4.
+    layer(16 if side else 244,'stone',side,1 if side else 7)
     for i in range(10):
         col = (32,21,20) if i<3 else (53,32,26)
         if side:
@@ -360,42 +338,46 @@ def architecture(side):
         course = tint(col,rand(.76,1.02))
         def reflected(p,n):
             glow = exp(-((p[1]-208)/93)**2-((p[0]-16)/31)**2)
-            return tuple((t+glow*b)*(1 if side else .46+.34*max(0,n.x))
+            return tuple((t+glow*b)*(.85 if side else .47+.38*max(0,n.x))
                          for t,b in zip(course,(76,56,32)))
-        block(-23 if side else (-28 if i==0 else -33),-4+i*42,rand(0,4),78+rand(-3,3),41.8,34 if not side else 47,
+        block(-23 if side else (-36 if i<3 else -35),-4+i*42,rand(0,4),78+rand(-3,3),41.8,24 if not side and i<3 else 41,
               reflected, 2.8, rand(-.04,.04),.36,spacing=13)
 
 
 def pavement():
     layer(0,'floor')
     # Dark bedding is visible through the joints and below the projecting curb.
-    block(313,350,85,680,33,240,(32,19,15))
-    block(313,344,88,680,4,84,(63,40,28),1.1)
-    for near, depth in [(-31,104),(47,78),(89,42)]:
+    block(313,350,85,680,33,240,(62,41,27))
+    block(313,344,91,680,5,84,(104,71,45),1.1)
+    for near, depth in [(-18,117),(53,71),(90,37)]:
         x = -28+rand(-18,18)
         def sunlight(p,n):
             px, _, z = p
-            k = .99-.05*exp(-((px-320)/202)**4)
-            k *= 1-.075*exp(-((px-335)/72)**2-((z-83)/51)**2)
-            k *= 1-.21*exp(-((px-78)/99)**2-((z+13)/65)**2)
-            k *= 1+.11*exp(-((px-516)/92)**2-((z-31)/54)**2)
+            k = .97-.05*exp(-((px-320)/202)**4)
+            k *= 1-.025*exp(-((px-335)/122)**2-((z-83)/37)**2)
+            k *= 1-.40*exp(-((px-78)/91)**2-((z+13)/76)**2)
+            k *= 1-.32*exp(-((px-561)/86)**2-((z-7)/58)**2)
             k *= .49+.51*min(1,max(0,(z+84)/61))
             k *= 1-.44*exp(-((abs(px-313)-244)/71)**2-((z+35)/42)**2)
             # Ground the arch and its rubble against the stair threshold.
             k *= 1-.39*exp(-((px-313)/60)**2-((z+78)/24)**2)
             k *= .96+.04*sin(px*.039+z*.02)
-            k *= 1-.55*exp(-((abs(px-313)-77)/27)**2-((z+18)/36)**2)
+            k *= 1-.38*exp(-((abs(px-313)-77)/24)**2-((z+21)/27)**2)
             k *= 1-.26*exp(-((abs(px-313)-181)/96)**2-((z+32)/67)**2)
             k *= 1-.37*exp(-((abs(abs(px-313)-163)-32)/19)**2-((z+27)/26)**2)
-            if z>86 and n.z>.25:
-                return tint((52,33,26),k)
+            if z>80 and n.z>.25:
+                # Raking light across uneven courses of the front step.
+                wash = .86+.12*sin(px*.065)+.33*exp(-((p[1]-342)/2.8)**2)
+                return tint((82,52,36),k*wash*tone)
             # Broad reflection across the honed flat, broken at the tile bevels.
             sheen = exp(-((px-312+.54*z)/114)**2-((z-52)/52)**2)
-            return tint((117+8*sheen,89+9*sheen,52+5*sheen),k*tone)
+            return tint((117+6*sheen,88+7*sheen,50+4*sheen),k*tone)
         while x < 680:
-            w = rand(46,76)
+            w = rand(48,71)
             tone = rand(.95,1.05)
-            block(x+w/2,338,near,w-1.24,18,depth-2.55,sunlight,1.91,rand(-.011,.011),.29,spacing=7)
+            dz = rand(-1.6,1.6) if near>80 else 0
+            block(x+w/2,336+rand(-.5,.5),near+dz,w-.78,14,depth+dz-1.68,
+                  sunlight,1.73,rand(-.016,.016),.35,contrast=.89,spacing=6)
             x += w
     layer(0)
     # Narrow chips crossing the courses with a sunlit edge on one side.
@@ -411,10 +393,10 @@ def pavement():
     # Broken footings straddle the step from the piers to the fighting lane.
     for side in [-1,1]:
         px = 313+side*83
-        for i in range(37):
-            z = rand(-76,-12)
+        for i in range(11):
+            z = rand(-61,-21)
             x = px+rand(-32,32)
-            h = rand(2,8)*(.86-z/185)
+            h = rand(1.4,4.4)*(.82-z/185)
             chip = tint((83,63,44),rand(.65,1.04))
             width, tilt = h*rand(1.1,1.87), rand(-.44,.44)
             if i%3:
@@ -423,10 +405,10 @@ def pavement():
                      rubble_light,tilt,7,5,.18)
             else:
                 block(x,329-h*.33,z,width,h,h*1.65,rubble_light,1.1,tilt,.7)
-    for i in range(30):
+    for i in range(14):
         s = rng.choice([-1,1])
         x = 313+s*(77+rand(-24,24) if i < 19 else rand(123,265))
-        a = rand(1.6,5.4)
+        a = rand(1.1,3.6)
         z = rand(-48,22)
         chip = tint((97,78,55),rand(.48,.93))
         block(x,329-a*.41,z,a*1.7,a,a*1.63,rubble_light,.73,rand(-.52,.52))
@@ -434,38 +416,42 @@ def pavement():
 
 def pier(side):
     # The columns sit behind the lane and leave the whole sweep unobstructed.
-    layer(-91, 'stone', side, -19 if side else -2)
+    layer(-72, 'stone', side, -19 if side else -2)
     x = 237
-    block(x,252,-7,36,163,70,(26,17,16))
+    block(x,257,-7,36,156,70,(26,17,16))
     courses = [178,205,232,253,274,295,316,329]
     def under_bridge(p,n):
         # Continuous penumbra across courses, with a second shadow
         # along the inside return and bounce at the base.
-        u = min(1,max(0,(p[1]-213)/63))
+        u = min(1,max(0,(p[1]-219)/58))
         light = .31+.77*u*u*(3-2*u)
-        light *= 1-.36*min(1,max(0,(p[1]-284)/35))
+        light *= 1-.45*min(1,max(0,(p[1]-284)/35))
         light *= 1-.35*max(0,(p[0]-x)/17)
-        return tint((101,78,52),light*(.92 if side else 1))
+        return tint((111,80,53),light*(.92 if side else 1))
     for j, (a,b) in enumerate(zip(courses,courses[1:])):
         block(x, (a+b)/2, rand(-.4,.8), 35+rand(-1.5,1.6), b-a-.75, 50,
               under_bridge,3.1 if j>=2 else 2.2,rand(-.036,.036),.41,
               contrast=.44 if j<2 else .89,spacing=7)
     # A projecting plinth catches reflected light at the stair threshold.
     oval((x,313,1),(20,5,10),under_bridge,0,18,7,.04)
-    layer(-91, 'stone', side, -16 if side else -2)
+    layer(-111 if side else -78, 'stone', side, -17 if side else -2)
     lean = -.123 if side else -.018
-    courses = ([(166,13,48),(148,23,48),(130,13,53)] if side
-               else [(166,14,42),(145,27,42),(124,16,45)])
+    courses = ([(170,22,48),(148,23,48),(130,13,53)] if side
+               else [(169,21,42),(145,27,42),(124,16,45)])
     for y,h,w in courses:
-        block(241+(145-y)*lean,y,0,w,h,40,tint((110,83,54),.72 if side else .84),
+        block(241+(145-y)*lean,y,0,w,h,40,tint((118,85,53),.75 if side else .87),
               2.8,lean,.32,spacing=8)
+    top = 126 if side else 118
+    for y,h,w in [(top,5,50),(top+5,6,48),(top+12,4,46)]:
+        block(241+(145-y)*lean,y,3,w,h,45,tint((116,83,51),.68 if side else .87),
+              1.25,lean,.23,spacing=6)
     relief(241,148 if side else 145,1.55,.66 if side else .88)
 
 
 def relief(x,y,z,k):
     # Mirror two carved cloud scrolls around a pointed lotus bud.
     def carved(p,n):
-        return tint((112,87,55),k*(.88+.09*n[2]-.23*n[1]+.15*sin(p[0]*2+p[1])))
+        return tint((123,91,54),k*(.88+.09*n[2]-.23*n[1]+.15*sin(p[0]*2+p[1])))
     for sign in (-1,1):
         for path in [
             [(0,8,1),(6,5,2),(13,4,2),(16,0,1.1),(14,-4,1.7),
@@ -479,11 +465,11 @@ def relief(x,y,z,k):
 def platforms():
     layer(0, 'deck')
     # L4 standing lines mapped to L1, all intersecting the Z=0 lane.
-    block(313,181,30,175,5,90,(43,30,23))
+    block(313,181,22,175,5,90,(43,30,23))
     joints = [225,263,315,352,401]
     for x0,x1 in zip(joints, joints[1:]):
-        block((x0+x1)/2,180,rand(35,38),x1-x0-.32,rand(9.7,10.6),94,
-              tint((103,85,59),rand(.98,1.05)),1.38,rand(-.013,.013),.33,spacing=6)
+        block((x0+x1)/2,180.1,rand(27,30),x1-x0-.32,rand(9.7,10.6),94,
+              tint((101,80,54),rand(.98,1.05)),1.38,rand(-.013,.013),.33,spacing=6)
     for x in [230,394]:
         block(x,174.4,42,20,5,69,(108,83,53),1.0)
         block(x,170,33,14,5,50,(102,80,48),.7)
@@ -493,14 +479,14 @@ def platforms():
             block(313+s*dx,186.5+j*4,2-j*3,w,6,45,
                   (44-j*5,30-j*3,21-j*2),1.4,.04*s,.21)
     layer(-64, 'stone')
-    for a,b,h in [(268,291,15),(291,308,17),(308,337,16),(337,358,14)]:
-        block((a+b)/2,175-h/2,0,b-a-.7,h,14,tint((101,78,49),rand(.8,1.1)),2,rand(-.06,.06))
+    for a,b,h in [(265,291,17),(291,308,20),(308,337,19),(337,360,17)]:
+        block((a+b)/2,175-h/2,0,b-a-.7,h,14,tint((97,74,48),rand(.75,1.06)),2,rand(-.06,.06))
     # A fixed cast half-round socket hangs flush against the deck soffit.
     layer(0, 'stone')
     for r,z,t in [(10,7,(33,23,19)),(7,8,(38,27,21))]:
         grid([[((301+d*r*cos(a),185+d*r*sin(a)*.7,z),(cos(a)*.2,d*.2),t)
                for a in (pi*i/20 for i in range(21))] for d in (.01,1)])
-    ledge(False, [90,115,145,169,207], 57)
+    ledge(False, [93,129,164,210], 51)
     ledge(True, [413,449,477,513,541], 51)
 
 
@@ -511,7 +497,7 @@ def ledge(right, edges, front):
     fractures = []
     for edge in edges:
         lean = rand(-6,6)
-        fractures.append([edge+lean*(j/12-.5)+rand(-2.5,2.5) for j in range(13)])
+        fractures.append([edge+lean*(j/12-.5)+rand(-1.1,1.1) for j in range(13)])
     for i,(left,right_edge) in enumerate(zip(fractures, fractures[1:])):
         z0 = front+rand(-4,4)
         top = 245+rand(-.55,.55)
@@ -521,26 +507,26 @@ def ledge(right, edges, front):
             row = []
             for u,drop,lit in [(0,7,.2),(0,2,.44),(.04,.3,1.14),(.2,0,1),
                                (.42,0,1),(.63,0,1),(.8,0,1),(.94,.4,.99),(1,2,.52),(1,7,.2)]:
-                x = left[j]+.47+u*(right_edge[j]-left[j]-.94)
+                x = left[j]+.14+u*(right_edge[j]-left[j]-.28)
                 if right and i == len(edges)-2:
                     x -= 10*u*(j/12)**2
                 elif not right and i == 0:
                     x += 10*(1-u)*(j/12)**2
-                z = -58+(z0+58)*j/12+rand(-1.7,1.7)
+                z = -58+(z0+58)*j/12+rand(-1.1,1.1)
                 if not right:
                     # The broken inner corner recedes to the back of the shelf.
-                    x -= 32*max(0,(x-146)/61)**1.32*(j/12)**1.6
+                    x -= 29*max(0,(x-146)/64)**1.76*(j/12)**1.6
                 k = tone*lit*(1.07-.0036*abs(x-(415 if right else 204)))
-                y = top+drop+rand(-.56,.56)
+                y = top+drop+rand(-.33,.33)
                 if not right:
-                    y += .8+min(6.5,max(0,(179-x)*.093))
+                    y += 1.2+min(2.1,max(0,(179-x)*.035))
                     k *= .84+.14*exp(-((x-150)/27)**2)
                 else:
-                    y += 1.6*(j/12)**2
+                    y += .3*(j/12)**2
                     k *= .92
                 if (right and i==0) or (not right and i==len(edges)-2):
                     y += max(0, (j-6)*.56)*(1-u if right else u)**3
-                row.append(((x,y,z),(x/98,z/98),tint((94,76,52),k*rand(.87,1.11))))
+                row.append(((x,y,z),(x/98,z/98),tint((97,73,50),k*rand(.87,1.11))))
             rows.append(row)
         for drop,inset,lit in [(1.2,1,1.08),(3,1.5,.83),(6,1,.56),(7,-1,.29)]:
             lip = []
@@ -554,218 +540,212 @@ def ledge(right, edges, front):
     # Cantilever from a deep wall pocket. Keep the space below the lip open.
     center = 477 if right else 147
     if right:
-        block(center,255,front-6,109,4,102,(31,21,17))
-        for column in (443,506):
-            for j,(w,z) in enumerate([(38,29),(31,19),(24,11),(22,6),(24,7)]):
-                block(column,261+9*j,z,w,9,66,
-                      tint((48,33,24),.62+.07*j),1.55,rand(-.024,.024),.45)
+        block(center,254,front-7,111,4,99,(29,19,15))
+        for x in (442,508):
+            for y,w,h in [(259,28,6),(264,21,5),(272,18,11),(284,17,13),
+                          (295,18,9),(303,22,7),(310,26,7)]:
+                block(x,y,-13,w,h,24,tint((46,30,21),.51+(y-259)*.009),
+                      1.5,rand(-.026,.026),.28)
     else:
-        block(140,262,front-6,67,4,88,(31,21,17),1,-.09)
-    block(center,299,-113,103,62,32,(19,13,12))
-    for j in range(3):
-        x = center+34*(j-1)
-        block(x,291,-79,32,46,42,(21,15,14),2.7,.03*(j-1),.62)
-        block(x,310,-72,32,8,51,(32,22,18),2,-.025,.4)
-        block(x,301,-78,32,6,44,(32,22,18),1.6)
-    for i in range(3):
-        block(center-29+30*i,325,-45,28,7,19,(43,30,23),1.6,.05,.61)
-    for x in (center-34,center+36):
-        for y,w,depth in [(261,25,5),(268,20,-12),(274,13,-29)]:
-            block(x,y,depth,w,8,78,(30,20,18),1.4,rand(-.08,.08),.48)
-    for i in range(10):
-        h = rand(4,12)
-        block(center+rand(-43,43),321-.4*h,rand(-67,-31),rand(5,15),h,12,
-              tint((56,39,28),rand(.6,1.03)),1.2,rand(-.42,.42),.7)
+        block(140,259,front-6,78,4,88,(31,21,17),1,-.026)
+        for x in (111,173):
+            block(x,275,-38,18,42,38,(24,16,14),2)
+    # Deep shadow inside the arcade behind the freestanding columns.
+    block(center,293,-114,119,69,26,(23,15,14))
+    for i in range(4):
+        block(center-45+i*30,319,-93,30,11,35,(41,27,20),2,.025,.36)
+    for i in range(6):
+        h = rand(3,6)
+        block(center+rand(-41,41),324-.4*h,rand(-81,-63),rand(4,9),h,9,
+              tint((59,40,28),rand(.63,1)),1,rand(-.24,.24),.4)
 
 
 def lion(right):
-    # A three-quarter view on the left, a shorter, more oblique muzzle on
-    # the right. The mane and the far shoulder are in relief behind the jaw.
-    layer(-284, 'lions', right, 10 if right else 12)
-    stone = (54,44,37)
-    def patina(p, n):
-        x,y,z = n
-        rim = max(0, .88*x-.46*y-.06*z)**4 + max(0, -.92*x-.28*y)**6
-        warm = max(0,.43*x-.61*y+.664*z)**9
-        shade = .61+.28*max(0,z)-.18*y+.13*x
-        shade *= .88+.34*exp(-((p[1]-14)/67)**2)
-        shade += .42*exp(-((p[0]-211)/41)**2-((p[1]+5)/26)**2)
-        shade += .22*exp(-((p[0]-209)/15)**2-((p[1]-56)/18)**2)
-        # Deep shade under the chin, where the mane meets the foreleg.
-        if not right:
-            shade *= 1-.59*exp(-((p[0]-183)/55)**2-((p[1]-96)/34)**2)
-        highlight = max(0,.33*x-.54*y+.77*z)**29
-        shade *= .83+.17*cos(p[0]*.18+p[1]*.08)
-        light = 1.06*rim+.34*warm+.89*highlight
-        if p[1]>100:
-            light *= .73
-            shade *= 1.63 if right else 1.25
-        # Amber skylight along the inward-facing silhouettes.
-        bounce = .27*exp(-((p[0]-255)/26)**2-((p[1]-84)/57)**2)
-        color = tint(stone,(shade+light+bounce)*(1 if right else .83))
-        if right:
-            # Exposed scrolls on the back of the mane catch the sunset.
-            edge = exp(-((p[0]-162)/24)**2-((p[1]-34)/58)**2)
-            edge *= .39+1.11*max(0,-.78*x-.58*y+.23*z)**4
-            edge *= .72 if p[2]>29 else 1
-            color = tuple(v+edge*r for v,r in zip(color,(63,47,34)))
-            # Reflected sky on the inward-facing muzzle, above the lip.
-            bounce = exp(-((p[0]-239)/29)**2-((p[1]-48)/20)**2)
-            color = tuple(v+bounce*r for v,r in zip(color,(14,9,7)))
-            color = tint(color,1-.66*exp(-((p[0]-212)/31)**2-((p[1]-106)/21)**2))
-        return color
+    layer(-284, 'lions', right, 4 if right else 2)
+    # Ellipsoidal volumes in the head's local coordinates. Blend the cheek,
+    # jowls and chin into one continuous carving before cutting the features.
+    step = 1.65
+    origin = np.array([98,-104,-74])
+    shape = (131,164,108)
+    field = np.full(shape,100.,'f')
 
-    oval((167,121,-13),(91,68,27),tint(stone,.56 if right else .39),.44,22,12,.047)
-    tube([(138,79,2,39),(168,96,6,39),(200,114,8,28),
-          (216,128,9,25),(218,143,7,12)],patina,.86,16)
-    for i in range(4):
-        x,y = 174+11*i,121+i*3
-        depth = 42 if right else 24
-        tube([(x-12,y-20,depth-7,8),(x-4,y-9,depth-3,10),(x+4,y+3,depth,8),
-              (x+5,y+8,depth-2,6),(x+6,y+11,depth-4,2)],patina,.92,8)
-    # The rear ruff fades into the foreleg behind the near cheek.
-    if right:
-        oval((187,69,18),(36,52,21),patina,-.41,18,12,.04)
-        for i in range(4):
-            x = 162+i*8
-            tube([(x+11,26,24,1),(x,38+i*9,32,10),(x+4,54+i*9,33,11),
-                  (x+19,67+i*9,37,8),(x+28,69+i*9,32,1)],patina,.9,12)
-        # Rest the cheek on the near foreleg, in the shade of the mane.
-        tube([(166,98,31,18),(187,90,40,13),(206,81,45,10),
-              (217,74,43,3)],patina,1.15,18)
-        for i in range(3):
-            tube([(154,54+i*11,25,1),(163,68+i*9,38,6),
-                  (180,75+i*10,45,7),(207,70+i*9,46,2)],patina,1,12)
-        # The tilted jaw blends into the foreleg in bands of swept fur.
-        for j in range(3):
-            tube([(154,57+16*j,32,1),(172+7*j,71+17*j,38,7),
-                  (197+8*j,83+14*j,40,11-j),(229,95+10*j,44,14-j),
-                  (251,102+9*j,39,10),(269,110+8*j,30,6)],patina,.81,13)
-    layer(-284, 'lions', right, -2 if right else 13, 1.27 if right else .16)
-    oval((216,11,-8),(80,100,46),(38,30,25),-.07,24,14,.035)
+    def sculpt(center, radii, angle=0, blend=5, cut=False):
+        radius = np.array(radii)
+        reach = radius + abs(sin(angle))*np.array([radius[1],radius[0],0]) + blend*2+6
+        lo = np.maximum(0, ((center-origin-reach)/step).astype(int))
+        hi = np.minimum(shape, ((center-origin+reach)/step).astype(int))
+        box = tuple(slice(a,b) for a,b in zip(lo,hi))
+        x,y,z = [(g*step+o-c).astype('f') for g,o,c in zip(np.ogrid[box],origin,center)]
+        a,b = cos(angle),sin(angle)
+        distance = (np.sqrt(((x*a+y*b)/radius[0])**2+((y*a-x*b)/radius[1])**2
+                            +(z/radius[2])**2)-1)*min(radius)
+        old = -field[box] if cut else field[box]
+        new = np.minimum(old,distance)-np.maximum(0,blend-abs(old-distance))**2/(4*blend)
+        field[box] = -new if cut else new
 
-    def scroll(x,y,z,r,angle):
-        # The recessed bed shows through the channel between turns.
-        oval((x,y,z),(r,r*1.18,r*.77),(42,33,26),angle,16,9,.024)
-        path = []
-        for i in range(37):
-            f = i/36
-            a = angle+f*tau*1.43
-            radius = r*(.96-.91*f)
-            path.append((x+radius*cos(a),y+1.18*radius*sin(a),
-                         z+r*(.48+.51*f),r*(.27-.14*f) if i else .36))
-        tube(path,patina,1.26,9)
-
-    for i in range(16):
-        a = tau*i/16
-        x,y = 216+68*cos(a),1+84*sin(a)
-        if y<52 or (not right and x>224):
-            scroll(x,y,13,20,a)
-    # Forehead curls rise proud of the swept-back cheek and brow.
-    for x,y,z,r in [(159,-23,32,16),(182,-42,32,15),(207,-49,33,16),
-                    (233,-51,34,16),(260,-40,33,16),(275,-16,32,14),
-                    (149,14,30,17),(158,42,30,13)]:
-        scroll(x,y,z+4,r,.045*x)
-    # The rear curls wrap around the neck in a separate plane from the face.
-    head_offset, head_yaw = offset, turn
-    layer(-284, 'lions', right)
-    for x,y,z,r in [(172,34,27,18),(164,58,24,15),(174,78,25,13)]:
-        scroll(x,y,z if right else z-4,r,.06*y)
-    layer(-284, 'lions', right, head_offset, head_yaw)
-    # Cheek roll, lower jaw and dark gap between the lips.
+    sculpt((207,19,-1),(63,87,45),-.22,9)
+    sculpt((190,93,-15),(49,79,36),-.66,12)
+    sculpt((217,37,26),(51,60,30),-.26,10)
+    sculpt((190,52,36),(22,43,21),-.49,7)
     if right:
-        for x,y,r in [(156,0,14),(153,24,16),(162,47,14)]:
-            scroll(x,y,23,r,.062*y)
-    oval((217,17,19),(61,70,32),patina,-.18,20,12,.045)
-    gap = (29,20,18)
-    oval((224,62,48),(39,11,13),gap,-.29)
-    if right:
-        # The lower lip projects below the muzzle in profile. Sweep the
-        # beard into the neck so that the jaw overlaps the distant eaves.
-        oval((223,81,57),(33,13,19),patina,-.57,18,10,.052)
-        tube([(229,76,70,5),(224,83,67,8),(217,91,53,10),
-              (209,99,42,10),(191,105,39,5)],patina,1.18,14)
-        oval((211,103,37),(29,26,24),patina,-.31,19,11,.045)
-        tube([(202,39,52,2),(206,58,62,6),(214,71,68,6),
-              (226,78,70,5),(238,77,68,2)],patina,.86,12)
+        sculpt((240,45,25),(36,54,31),.31,10)
+        sculpt((248,87,34),(33,20,24),.17,6)
+        sculpt((230,72,40),(30,22,21),.59,7)
+        sculpt((249,63,51),(27,18,19),.53,6)
+        sculpt((271,66,34),(14,16,15),-.2,4)
+        sculpt((263,36,44),(15,32,18),-.51,6)
+        sculpt((276,56,52),(16,12,14),.26,3)
+        eyes = [(234,39,55,1)]
+        sculpt((259,83,55),(23,2.45,18),.13,1.6,True)
+        sculpt((272,57,65),(6,3,5),.24,1.6,True)
+        sculpt((285,58,60),(3,3,5),.5,1.2,True)
+        sculpt((215,20,51),(32,16,15),.37,7)
+        sculpt((240,26,54),(21,14,14),.53,6)
+        sculpt((246,-7,37),(22,37,18),-.23,7)
     else:
-        oval((228,74,42),(39,15,18),patina,-.42,18,8,.055)
-    for i in range(5):
-        oval((202+i*10,81-i*2,46),(7,9,8),patina,-.41,11,6,.055)
-    for i in range(5):
-        x = 202+9*i
-        oval((x,70-i,59),(3,5.5 if i in (0,4) else 3,3),(32,24,20),-.2,9,5)
-    # A continuous cheek supports the carved ridges in profile.
-    oval((183,44,34),(19,35,13),patina,-.63,18,10,.04)
-    def groove(p,n):
-        return tint(patina(p,n),.8)
-    # Striations sweep from the orbit to the jaw.
-    for i in range(3):
-        tube([(164+i*7,15+i*6,30,.4),(165+i*8,41,37,5.4),
-              (175+i*8,57-i*2,40+i*2,5),(189+i*7,68-i*3,42,3),
-              (204+i*6,72-i*4,38,1.8),(218,74-i*3,36,.4)],groove,.88,10)
-    shift = 6 if right else -1
-    # Undercut eye socket with a raised lid and a burnished stone iris.
-    oval((187,24,45),(16,9,10),groove,.17)
-    oval((190,25,55),(9,7,7),patina,.18)
-    oval((193,25,62),(3.6,4,1.7),(28,21,18))
-    oval((195,23,64),(1.5,1.3,.8),(129,99,76),sides=8,rings=4)
-    tube([(172,22,47,.4),(180,29,53,2.9),(189,32,56,3.1),
-          (198,30,54,2.5),(203,26,51,.5)],patina,.85)
-    tube([(163,29,38,1),(170,14,45,9),(183,8,51,15),
-          (196,14,54,13),(207,20,51,8),(216,8,43,.4)],patina,1,14)
-    tube([(166,24,44,.4),(179,15,58,3.3),(193,18,62,3.5),
-          (203,23,59,2.8),(210,22,51,.4)],patina,.81)
+        sculpt((245,41,28),(41,51,29),.28,8)
+        sculpt((243,87,42),(35,19,24),.01,6)
+        sculpt((219,68,46),(31,18,19),.28,6)
+        sculpt((260,66,45),(23,18,21),-.35,5)
+        sculpt((243,32,55),(21,39,18),-.10,7)
+        sculpt((247,53,69),(24,13,13),.08,4)
+        eyes = [(212,42,56,1),(271,42,46,-1)]
+        sculpt((244,84,60),(24,2.45,17),-.065,2,True)
+        for s in (-1,1):
+            sculpt((247+s*13,54,80),(6,3.7,6),-.32*s,1.7,True)
+        sculpt((206,22,52),(28,17,17),.44,6)
+        sculpt((268,23,44),(21,17,17),-.55,6)
+        sculpt((247,74,66),(2,11,4),0,1.6,True)
+    # Paired ridges flow from the nose into the brow. A softer crease
+    # follows the outer cheek down to the hinge of the jaw.
+    for s in (-1,1):
+        if right:
+            sculpt((261+7*s,29,60),(5,23,5),-.43,3)
+        else:
+            sculpt((244+9*s,24,71),(5,25,5),-.12,3)
+    for x,y,z,s in eyes:
+        sculpt((x-4*s,y-9,z+9),(19,5,5),s*.44,3)
+        sculpt((x-16*s,y+18,z),(6,18,6),-s*.74,3)
+        sculpt((x,y,z),(15,6,11),.19*s,2.8,True)
+        sculpt((x+2*s,y,z-4),(9,7,8),0,1)
+        sculpt((x-2*s,y+8,z-3),(15,4,5),.29*s,2)
+    # Low relief curls set into a common bed, behind the projecting brow.
+    curls = [(168,-2,28,20),(166,30,27,18),(172,59,26,16),
+             (186,82,23,14),(201,101,19,12),(196,-19,37,18),
+             (220,-31,31,18),(248,-37,29,17)]
+    if right:
+        curls += [(157,11,42,16),(156,36,43,16),(165,60,41,15),
+                  (181,79,42,14),(199,94,39,13)]
+    else:
+        curls += [(282,-10,22,19),(292,17,17,16),(288,43,14,15),
+                  (282,68,13,14),(266,89,12,14),(250,108,10,12)]
+    for i,(x,y,z,r) in enumerate(curls):
+        sculpt((x,y,z),(r*1.08,r*1.15,r*.91),0,7)
+        for j in range(32):
+            t = j/31
+            a = i*.73+t*tau*1.28
+            rr = (.97-.86*t)*r
+            w = r*(.31-.109*t)
+            sculpt((x+rr*cos(a),y+rr*sin(a),z+r*(.57+.58*t)),(w,w,w*1.18),0,1.8)
+
+    # Surface nets. Each cell straddling the stone surface gets one vertex
+    # at the mean of its interpolated crossings. Shared edges make quads.
+    inside = field<0
+    sums = np.zeros(shape+(4,),'f')
+    quads = []
+    for axis in range(3):
+        ids = np.array(np.nonzero(np.diff(inside,axis=axis))).T
+        ids = ids[np.all(ids>0,axis=1)]
+        a,b,c = np.roll(np.eye(3,dtype=int),-axis,axis=0)
+        cells = ids[:,None,:]-np.array([a*0,b,b+c,c])
+        v0,v1 = field[tuple(ids.T)],field[tuple((ids+a).T)]
+        crossing = ids+(v0/(v0-v1))[:,None]*a
+        for corners in cells.transpose(1,0,2):
+            sums[tuple(corners.T)] += np.column_stack((crossing,np.ones(len(ids))))
+        cells[v0>0] = cells[v0>0,::-1]
+        quads.append(cells)
+    mask = sums[...,3]>0
+    data = sums[mask]
+    coords = origin+step*data[:,:3]/data[:,3:]
+    verts,uvs,colors,faces = batches[batch]
+    indices = np.zeros(shape,int)
+    indices[mask] = np.arange(len(coords))+len(verts)
+    for corners in quads:
+        q = indices[tuple(corners.transpose(2,0,1))]
+        faces.extend((q if right else q[:,::-1]).tolist())
+
+    # Broad warm reflection on the polished crown and sharp glints on ridges.
+    normals = np.stack([g[mask] for g in np.gradient(field)],axis=1)
+    normals /= np.maximum(.001,np.linalg.norm(normals,axis=1,keepdims=True))
+    # Bow both heads toward the lane, pitching about the cheekbone.
+    pitch,roll = (.16,.084) if right else (.215,.23)
+    anchor = np.array([226,45,34])
+    rotation = np.array([[cos(roll),-sin(roll),0],
+                         [sin(roll),cos(roll),0],[0,0,1]]) @ np.array(
+                         [[1,0,0],[0,cos(pitch),sin(pitch)],[0,-sin(pitch),cos(pitch)]])
+    def bow(points):
+        return (points-anchor) @ rotation.T+anchor
+    normals = normals @ rotation.T
+    x,y,z = bow(coords).T
+    if right:
+        x = x+np.maximum(0,195-x)*.39
+    else:
+        x = x+np.maximum(0,180-x)*.20
+    nx,ny,nz = normals.T
+    def spec(direction, power):
+        return np.maximum(0,normals@direction)**power
+    diffuse = .62+.41*nz-.24*ny+.18*nx
+    diffuse *= .87+.37*np.exp(-((y-14)/41)**2)
+    diffuse *= 1-.21*np.exp(-((y-100)/27)**2)
+    glint = .46*spec([.36,-.56,.746],8)+.88*spec([.31,-.54,.782],48)
+    glint += .69*spec([-.64,-.26,.722],30)
+    rim = .88*spec([.91,-.24,.337],6)+.84*spec([-.91,-.38,.16],5)
+    rim += np.exp(-((x-173)/14)**2-((y-6)/40)**2)*.89
+    light = (rim+glint)*(.47+.41*np.exp(-((y-28)/55)**2))
+    color = diffuse[:,None]*[46,36,29]+light[:,None]*[65,51,38]
+    verts.extend(np.stack((7+(((320-x) if right else (x-320))+offset)*unit,
+                           -base-z*unit,149+(180-y)*unit),axis=1)/H)
+    uvs.extend(np.stack(((x-.38*z)/122,1-(y+.24*z)/122),axis=1))
+    colors.extend(np.column_stack((color.clip(0,255),np.full(len(x),255))))
+    # Incised iris beneath the overhanging stone lid.
+    for x,y,z,s in eyes:
+        oval(bow([x+4*s,y,z+3]),(4,4,2),(35,24,21))
+        oval(bow([x+5*s,y-2,z+5]),(1.3,1.3,1),(82,66,45))
+    # Swept carving on the shoulder below the mane.
     for j in range(3):
-        tube([(168,-8-j*9,39,.4),(183,-16-j*8,48,4.2),
-              (199,-10-j*8,51,4),(210,3-j*7,56,3),(216,5-j*7,54,.4)],patina)
-    # The far orbit is foreshortened behind the bridge of the nose.
-    if not right:
-        oval((258,24,44),(13,8,8),groove,-.23)
-        tube([(233,21,48,3),(246,12,53,10),(264,9,46,13),
-              (275,14,37,7),(280,26,30,1)],patina,1.18,14)
-        tube([(239,33,57,.6),(250,33,54,3.6),(263,28,49,4),
-              (273,18,35,.7)],patina,.97)
-    # Muzzle and nasal ridges. The lip turns up steeply in the side view.
-    oval((211,45,48),(26,18,18),patina,.38,20,11,.042)
-    oval((245+shift,45,45),(23,18,18),patina,-.41,18,10,.034)
-    oval((228+shift,21,55),(23,33,16),patina,-.34,19,11,.039)
-    for s in (-1,1):
-        tube([(224+s*8,0,61,.6),(224+s*9,16,68,3),
-              (229+s*10,31,69,2.7),(232+s*11,40,64,.4)],patina,.77)
-    oval((229+shift,39,67),(24,14,11),groove,-.17,18,9,.058)
-    for x in (205,247):
-        tube([(x,54,63,4),(x+1,61,65,3),(x+4,63,62,.4)],(42,32,26),.85,7)
-    for s in (-1,1):
-        x = 229+shift+12*s
-        oval((x,40,77),(6,4,1.6),gap,-.34*s,10,5)
-        tube([(x-5*s,42,78,.3),(x,36,78,2.6),(x+5*s,37,76,2.8),
-              (x+9*s,44,70,.4)],patina,.76)
-    tube([(184,36,42,.3),(193,46,56,4),(206,57,61,4),
-          (221,61,56,3),(232,56,53,.4)],groove)
-    tube([(232,55,55,.3),(245,56,60,4),(261,49,52,3),(269,36,36,.3)],patina)
+        tube([(149,86+10*j,6,1),(173,101+10*j,16,5),
+              (195,112+9*j,21,7),(214,119+9*j,21,6),
+              (241,121+8*j,14,1)],(40,31,24),.79,12)
+    # Rest the head on the sloped haunch, well clear of the lower jaw.
+    oval((162,128,-18),(83,55,23),(28,21,18),.38,24,14,.02)
+    if right:
+        oval((229,121,-8),(29,28,19),(37,28,22),.26,24,13,.03)
+    tube([(128,73,-6,35),(157,96,1,31),(187,117,3,24),
+          (207,128,2,17),(224,142,0,10)],(45,34,26),.91,20)
 
 
 def guardian(right):
-    layer(-103, 'guards', right, -8 if right else 17)
+    layer(-103, 'guards', right, -9 if right else 12)
     def bronze(p,n):
         x,y,z = n
         k = .55+.23*z-.32*y+.16*x
         k += .58*max(0,.47*x-.66*y+.58*z)**16
         k += .82*max(0,-x)**8+.52*max(0,x)**7
         k *= .63+.48*exp(-((p[0]-113)/23)**2)+.33*exp(-((p[1]-229)/19)**2)
-        k *= .91 if right else .71
-        k += (.89 if right else .7)*max(0,.86*x-.5*y)**7
+        k *= .84 if right else .66
+        k += (.73 if right else .55)*max(0,.86*x-.5*y)**7
         k *= .9+.1*sin(p[0]*.46+p[1]*.22)
         if p[1]<91:
-            k *= 1.04
+            k *= .63
         # Skylight rakes the outer helmet and both pauldron edges.
         upper = exp(-((p[1]-73)/44)**4)
         rim = max(0,.91*x-.41*y)**5 * exp(-((p[1]-141)/59)**4)
         rim += upper*(2.12*max(0,-.81*x-.56*y+.13*z)**6
                       + .66*max(0,.85*x-.44*y+.21*z)**6)
-        k += upper*(.31+1.3*max(0,-.23*x-.65*y+.72*z)**16)
-        k += .16*exp(-((p[0]-80)/23)**2-((p[1]-140)/29)**2)
+        k += upper*(.17+1.1*max(0,-.23*x-.65*y+.72*z)**16)
+        k += .51*exp(-((p[0]-80)/19)**2-((p[1]-137)/17)**2)
+        k += .33*exp(-((p[0]-85)/24)**2-((p[1]-217)/29)**2)
+        k += .86*exp(-((p[0]-79)/12)**2-((p[1]-56)/12)**2)
         return tuple(a+rim*b for a,b in zip(tint((48,35,28),
                      k+.69*max(0,.3*x-.56*y+.77*z)**36),(38,28,15)))
     edge = (47,34,26) if right else (43,31,25)
@@ -773,7 +753,7 @@ def guardian(right):
 
     def gilt(p,n):
         # Polished crests over the oxidized bronze.
-        return tint(bronze(p,n),1.01+.19*max(0,-n[1]))
+        return tint(bronze(p,n),1.11+.28*max(0,-n[1]))
 
     # Boots, bell-shaped skirt and overlapping apron mouldings.
     for s in (-1,1):
@@ -790,33 +770,39 @@ def guardian(right):
         block(84,y,z,w,h,78,(29,19,17),2,0,.43)
     tube([(84,136,0,31),(84,175,1,40),(84,220,1,44),
           (84,249,0,51),(84,254,0,46)],bronze,.58,24)
-    # Split hip armour. The two outer tassets fan out above the hem.
-    oval((84,216,26),(18,35,7),bronze)
+    # Overlapping tassets with bevelled rims and deep returns cut into
+    # the flared skirt. The centre plate hangs below its two neighbours.
     for s in (-1,1):
-        for i in range(2):
+        for tier in (0,1):
             rows = []
-            for j in range(8):
-                v = j/7
+            for v,fall in [(0,-2),(.05,0),(.21,0),(.48,0),(.75,0),(.93,0),(1,-1),(1.04,-6)]:
                 row = []
-                for k in range(10):
-                    u = k/9
-                    dx = 11+u*24+(v**2.4)*(31-21*u)
-                    p = (84+s*dx,178+14*i+v*(47-16*u),35-11*u-3*v+i*2)
-                    n = (s*u*.55,.1-.35*v,1-u*.29)
-                    c = tint(bronze(p,n),(.54 if k==0 else 1.04)+.15*sin(pi*u))
-                    row.append((p,(u,v),c))
+                for j in range(15):
+                    u = j/14
+                    dx = 12+u*28+v*v*(21-6*u)
+                    y = 176+15*tier+v*(59-24*u)+6*sin(u*pi)*v
+                    z = 39+3*tier-20*u**1.7+fall
+                    if j in (0,14):
+                        z -= 4
+                    p = (84+s*dx,y,z)
+                    c = bronze(p,(s*u*.55,.14-.47*v,1-u*.29))
+                    k = (.66 if j in (0,14) or fall<0 else 1.07)+.16*sin(pi*u)
+                    row.append((p,(u,v),tint(c,k)))
                 rows.append(row)
             grid(rows)
-            tube([(*row[0][0],1.45) for row in rows]+[(*rows[-1][5][0],1)],edge,.8)
-        for w in (13,18):
-            tube([(84+s*w,188,34,1),(84+s*w,226,34,1.6),
-                  (84+s*w*.8,237,33,2),(84+s*w*.45,241+w*.32,31,2),
-                  (84,243+w*.36,31,1.8)],gilt,.7)
-        tube([(84+s*47,239,13,1),(84+s*29,252,21,2),(84,256,26,2)],edge)
+    # A recessed field and broad raised border around the central pendant.
+    oval((84,216,37),(20,38,9),bronze,0,24,14)
+    for radius,z,w in [(18,40,4),(14,43,2.1)]:
+        tube([(84+radius*cos(a),215+33*sin(a),z,w)
+              for a in (tau*j/44 for j in range(45))],bronze,.87,12)
+    for y,w in [(201,3.3),(213,2.4),(224,2)]:
+        oval((84,y,46),(w,w,2.1),gilt)
     # Breastplate tapers into the belt, then flares in two shorter courses.
     tube([(84,85,0,17),(84,99,0,38),(84,114,1,37),
           (84,132,2,31),(84,152,1,29),(84,164,1,32)],bronze,.79,26)
     for y,r in [(194,39),(171,34)]:
+        # A bevel under the fauld catches the reflected light of the paving.
+        tube([(84+d,y-3,37-.011*d*d,1.6) for d in range(-30,31,5)],edge,.81)
         tube([(84,y-24,3,r-8),(84,y-9,4,r-3),(84,y,4,r),
               (84,y+2,4,r-4)],bronze,.81,24)
     for s in (-1,1):
@@ -832,10 +818,10 @@ def guardian(right):
                   (84+s*dx,189,37-.016*dx**2,1.05),
                   (84+s*dx,194,36-.016*dx**2,1)],edge,.69)
     for s in (-1,1):
-        x = 84+39*s
-        oval((x,136,0),(12,34,12),bronze,s*-.13)
-        tube([(x+s*3,154,3,11),(x+s*6,165,7,11.5),
-              (x+s*6,184,12,9),(x+s*5,189,13,8)],bronze)
+        x = 84+40*s
+        oval((x,136,0),(15,35,16),bronze,s*-.13)
+        tube([(x+s*3,154,3,13),(x+s*6,165,7,13.5),
+              (x+s*6,184,12,11),(x+s*5,189,13,8)],bronze)
         for y in (153,160,181):
             tube([(x+s*5,y-2,8,10),(x+s*5,y,8,11.8),(x+s*5,y+2,8,10)],gilt,1,10)
         oval((x+s*5,195,13),(9,14,10),bronze)
@@ -843,85 +829,105 @@ def guardian(right):
             oval((x+s*(i*3+1),201-i,19),(2.4,7,3),bronze,.12*s,7,5)
         oval((x-s*2,191,23),(4,9,4),edge,.57*s,9,6)
         for y in [95,101]:
-            tube([(84+s*14,y-7,16,6),(84+s*25,y+1,13,8),
-                  (84+s*39,y+4,10,7),(84+s*50,y+4,7,5),
-                  (84+s*54,y+2,6,2)],bronze,1.6,12)
+            tube([(84+s*14,y-7,16,7),(84+s*25,y+1,13,8),
+                  (84+s*41,y+4,10,9),(84+s*53,y+4,7,7),
+                  (84+s*60,y+2,6,2)],bronze,1.6,12)
             tube([(84+s*11,y-10,24,.4),(84+s*24,y-1,26,2.2),
                   (84+s*37,y+3,22,1.6),(84+s*48,y+3,16,1.3),
                   (84+s*53,y+2,8,.4)],gilt,.86,8)
         for i in range(3):
             oval((84+s*(28+8*i),103+i,26-i*3),(1.7,1.6,1.6),gilt,0,7,4)
-    # Domed medallion with concentric rolled edges on a braided cord.
-    tube([(84,87,26,1.9),(84,102,31,2.6),(84,122,34,2.4),
-          (84,145,35,3.5),(84,161,35,1)],edge,.73)
-    for y in (98,108,151):
-        oval((84,y,34),(2.8,2.4,2),gilt,0,8,6)
-    oval((84,137,36),(14,13,5),bronze,0,28,12)
-    for radius,depth,width in [(12,39,1.45),(8,40,.85)]:
-        tube([(84+radius*cos(i*pi/16),137+radius*sin(i*pi/16),depth,width)
-              for i in range(33)],gilt,.9,8)
-    oval((84,137,41),(7,7,2.3),gilt,0,18,8)
-    # Helmet, recessed face, brow, moustache and beard.
-    oval((84,76,5),(23,26,18),dark)
-    oval((84,72,19),(12,18,10),bronze)
+    # A cast guardian mask on the gorget. The raised brows, snout, fangs
+    # and cloud scrolls cast their own short-range occlusion onto the boss.
     for s in (-1,1):
-        oval((84+s*16,73,10),(6,20,8),bronze,-.14*s)
-        oval((84+s*6,69,29),(5,3,3),(9,7,9),-.21*s)
-        oval((84+s*6,65,29),(7,3,3),bronze,-.31*s)
-        tube([(84,77,30,3),(84+s*6,79,28,3),
-              (84+s*12,83,25,1)],bronze)
-    tube([(68,61,19,1),(74,58,25,1.5),(84,55,26,2.4),
-          (94,58,25,1.5),(100,61,19,1)],edge)
-    oval((84,72,31),(2.7,5.8,4),bronze)
-    oval((84,71,35),(1.55,2,.9),(128,98,77),0,8,4)
-    oval((84,87,25),(10,10,7),bronze)
-    for s in (-1,0,1):
-        tube([(84+s*5,80,30,3),(84+s*6,87,31,3.7),
-              (84+s*5,93-abs(s),30,3),(84+s*4,96-abs(s),28,.4)],bronze,.84)
-    # Low domed bell, rolled visor and cheek flaps.
-    tube([(84,42,5,.2),(84,42,5,7),(84,44,5,13),(84,48,5,17),
-          (84,55,5,20),(84,60,5,21),(84,62,5,24),(84,64,5,18)],bronze,1,28)
+        tube([(84+s*22,91,21,4),(84+s*16,105,29,3),
+              (84+s*8,116,34,2),(84,123,35,2)],bronze)
+    oval((84,136,34),(17,15,7),bronze,0,24,13)
+    for i in range(12):
+        a = tau*i/12
+        oval((84+14*cos(a),136+12*sin(a),38),(4.5,2.8,3.1),gilt,a,10,6)
+    oval((84,135,40),(11,10,4),gilt,0,18,9)
     for s in (-1,1):
-        tube([(84,42,12,.7),(84+s*7,47,20,1.6),(84+s*12,57,22,1.3),
-              (84+s*14,61,23,.6)],edge)
-        tube([(84,56,27,1.4),(84+s*12,60,25,2),
-              (84+s*21,65,14,2),(84+s*23,67,7,.5)],gilt)
+        oval((84+5*s,135,44),(4,2.6,1.4),dark)
+        oval((84+5*s,135,45),(1.7,1.6,1.4),gilt)
+        tube([(84+s*1,134,45,1),(84+s*4,131,45,2.6),
+              (84+s*9,130,43,2),(84+s*12,127,41,.5)],gilt)
+        tube([(84+s*2,139,46,2),(84+s*7,140,45,1.8),
+              (84+s*10,137,44,2),(84+s*9,135,44,.5)],gilt)
+        oval((84+s*5,142,45),(1.4,3,1.7),gilt,-.24*s)
+    oval((84,137,46),(4,3,3),gilt)
+    # Deep visor shadow with a narrow nose guard, swept cheek plates
+    # and a pointed, ridged helmet rising behind the brow.
+    oval((84,76,8),(21,25,18),dark)
+    oval((84,76,20),(14,18,10),(17,12,11))
+    tube([(84,69,29,1.7),(84,76,32,2),(84,78,33,1)],bronze)
+    for s in (-1,1):
+        tube([(84+s*4,76,29,1.1),(84+s*10,73,26,2.2),
+              (84+s*12,71,22,.6)],edge)
+    for s in (-1,1):
+        tube([(84+s*15,65,19,4),(84+s*16,73,20,5),
+              (84+s*16,85,16,6),(84+s*20,95,10,3)],bronze,1.45,12)
+        tube([(84+s*4,89,26,4),(84+s*10,83,26,5),
+              (84+s*13,76,24,2)],dark)
+    tube([(84,64,29,3),(84,72,30,2.5),(84,77,31,1)],edge)
+    tube([(84,39,7,.4),(84,43,7,5),(84,49,7,11),(84,56,7,16),
+          (84,64,7,19),(84,68,7,20),(84,70,7,17)],bronze,1.16,28)
+    tube([(84,39,8,.35),(84,49,20,1.4),(84,58,27,2.2),
+          (84,66,31,1.9)],bronze)
+    for s in (-1,1):
+        tube([(84,65,31,2.7),(84+s*9,67,28,2.5),
+              (84+s*17,69,19,2.5),(84+s*20,71,9,.7)],bronze)
+        tube([(84,45,13,.5),(84+s*9,54,21,1.5),
+              (84+s*13,62,23,1.1),(84+s*14,68,23,.6)],edge)
 
 
 def blossoms():
     layer(0,'flowers')
-    for u,v,size,aspect,z in [(179,313,11,1.03,-25),(265,304,9,.65,-55),
-                              (417,294,10,.94,-66),(422,315,6.5,.94,-29),
-                              (574,319,9,1,-11),(1,345,11,.95,98)]:
+    # Foreground flower head sits in front of the near jamb. The other
+    # clusters grow from the footings, partially enclosing the stem.
+    for u,v,size,aspect,z in [(179,311,9.2,1,63),(265,304,9.2,.65,-59),
+                              (416,290,10,.92,-74),(422,315,7.1,.99,-47),
+                              (574,319,9.3,1,-11),(2,346,2.68,1,337)]:
         x = 320+(u-320)*(1-z/FOCAL)
         y = 180+(v-180)*(1-z/FOCAL)
-        # Short stems inside broken footings, hidden by leaves at the base.
-        foot = max(330,y+size*.82)
-        for i in range(11):
-            lateral = rand(-1,1)
-            angle = rand(-.48,.48)
-            h = (foot-y-size*.39)*(1-.58*abs(lateral))
-            oval((x+lateral*size,foot-.45*h,z+rand(-6,0)),(6,h*.71,5),
-                 tint((61,44,29),rand(.69,1.22)),angle,8,5,.17)
-        for s in (-1,1):
-            for i in range(3):
-                oval((x+s*(3+i*2),y+size*.68+i,z+2),(5,1.8,1.2),
-                     (55,44,26),-s*(.28+i*.19),7,4)
-        for count,scale,depth in [(22,1,0),(17,.74,1.2),(11,.46,2.35)]:
+        if z < 100:
+            tube([(x,y,z-2,.52),(x+1,y+7,z-3,.55),(x-3,y+14,z-3,.64)],(72,52,30),1,6)
+            for s in (-1,1):
+                for i in range(3):
+                    oval((x+s*(3+i*2),y+size*.76+i,z-2),(5,1.8,1.2),
+                         (55,44,26),-s*(.28+i*.19),7,4)
+        for count,scale,depth in [(21,1,0),(16,.70,.068)]:
             for j in range(count):
-                a = (j+rand(-.18,.18))*tau/count+depth
-                r = size*scale*rand(.53,.67)
-                pos = (x+r*cos(a)*aspect,y+r*sin(a),z+depth+rand(0,.8))
-                oval(pos,(size*.43*scale*aspect,size*.137*scale,1.08),
-                     tint((150,95,114),rand(.83,1.24)),a,8,4)
-        oval((x,y,z+3.5),(size*.22*aspect,size*.22,1.3),(209,161,105))
+                a = (j+rand(-.16,.16))*tau/count+depth*25
+                length = scale*size*rand(.91,1.11)
+                tone = rand(.81,1.08)*(.74 if u>500 or u<10 else .94)
+                rows = []
+                for r,w,k in [(.09,.03,.68),(.38,.073,.78),(.76,.108,1),
+                              (.9,.087,1.03),(1,.025,.88)]:
+                    row = []
+                    for f in (-1,0,1):
+                        dx = length*(r*cos(a)-w*f*sin(a))
+                        dy = length*(r*sin(a)+w*f*cos(a))
+                        p = (x+dx*aspect,y+dy,z+size*(depth+.026*f*f+.055*sin(4*r)))
+                        c = tint((187,126,143),tone*k*(.89 if f else 1.13))
+                        row.append((p,(.5+.05*f,r*.2),c))
+                    rows.append(row)
+                grid(rows)
+        oval((x,y,z+.16*size),(size*.24*aspect,size*.24,size*.098),(214,162,95))
     layer(0,'petals')
-    for i in range(113):
-        x, y = rand(16,625),rand(-16,343)
-        z = rand(-108,77) if i<100 else rand(82,151)
-        size = rand(1.4,3.05) if z<80 else rand(2.6,4.1)
-        oval((x,y,z),(size,size*rand(.39,.65),size*.3),
-             tint((216,138,158),rand(.79,1.17)),rand(-pi,pi),9,5)
+    for i in range(223):
+        x,y = rand(-28,666),rand(-14,346)
+        z = rand(-118,76) if i%9 else rand(82,156)
+        if i<132:
+            size = rand(.69,1.68)
+            color = (248,201,167)
+            aspect = rand(.75,1)
+        else:
+            size = rand(1.37,3.1) if z<80 else rand(2.6,4.2)
+            color = (215,143,173)
+            aspect = rand(.43,.67)
+        oval((x,y,z),(size,size*aspect,size*.35),
+             tint(color,rand(.69,1.1)),rand(-pi,pi),9,5)
 
 
 def pendulum():
@@ -931,21 +937,21 @@ def pendulum():
     oval((301,188,11),(1.8,1.8,1),(31,21,17),0,8,5)
     block(301,244,2.6,6.8,111,5.2,(54,39,30),1.33)
     block(298.6,244,2.8,1.2,106,2,(86,63,47),.35)
-    block(301,289,6,12,12,13,(72,49,33),1.8)
+    block(301,289,5,9,11,10,(57,39,28),1.8)
     for y in (284,290):
-        block(301,y,7,13,3,14,(91,64,42),1)
+        block(301,y,6,10,2.5,11,(71,49,33),1)
     # Lathed drum, turned lip, dark studs and rounded cap.
     y = 311
     rows = []
     for radius,z,tone in [(0,-16,.48),(18,-16,.47),(21,-13,.66),(21,9,.73),
-                          (20.6,12,.9),(19.7,13,1.33),(18.5,13,1.1),
-                          (18,10,.46),(17,10,.38),(16.7,12,1.27),
+                          (20.6,12,.9),(19.7,13,1.16),(18.5,13,1.1),
+                          (18,10,.57),(17,10,.51),(16.7,12,1.08),
                           (16,12,.96),(14,13,.99),(12,14,.94),(10,14.5,.90),
                           (7,15,.92),(4,15.5,.91),(.01,16,.89)]:
         row = []
         for i in range(49):
             a = tau*i/48
-            dx,dy = 1.035*radius*cos(a),1.035*radius*sin(a)
+            dx,dy = radius*cos(a),radius*sin(a)
             shine = exp(-((dx-6)/3.6)**2-((dy+13)/2.3)**2)
             finish = tone
             if z>=12 and radius>1:
@@ -956,7 +962,7 @@ def pendulum():
                 z_face = z
             if 18 < radius <= 20.6:
                 finish *= 1.01+.28*cos(2*a+1)+.17*sin(4*a)
-            color = tint((80,57,45),finish*(.98-.12*sin(a)+shine*1.55))
+            color = tint((76,54,43),finish*(.98-.12*sin(a)+shine*1.55))
             row.append(((301+dx,y+dy,z_face-9), (i/48,radius/26),color))
         rows.append(row)
     grid(rows)
@@ -965,21 +971,22 @@ def pendulum():
         oval((301+16*cos(a),y+16*sin(a),4.4),(1.12,1.12,1.2),(63,39,28),0,8,5)
 
 
-def carve_light(points, faces, colors):
+def carve_light(points, faces, colors, batch_name):
     # Bake short-range occlusion under overlapping scales, brows and curls.
     tree = BVHTree.FromPolygons(points,faces)
     rays = [Vector((cos(i*2.4),-.2-.14*i,sin(i*2.4))).normalized() for i in range(12)]
+    weight = .031 if batch_name == "lions" else .05
     for i, point in enumerate(points):
         start = Vector(point)
         hits = sum(tree.ray_cast(start+.012*d,d,.31)[0] is not None for d in rays)
-        colors[i] = (*tint(colors[i][:3],1.14-.056*hits),255)
+        colors[i] = (*tint(colors[i][:3],1.12-weight*hits),255)
 
 
 def export():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, (points, uv, colors, faces) in batches.items():
         if name in ('guards','lions'):
-            carve_light(points,faces,colors)
+            carve_light(points,faces,colors,name)
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(points, [], faces)
         mesh.uv_layers.new().data.foreach_set('uv', np.asarray(uv,'f')[np.ravel(faces)].ravel())
@@ -994,7 +1001,7 @@ def export():
             obj.rotation_euler.y = -.676
         bpy.context.collection.objects.link(obj)
     bpy.ops.export_scene.gltf(filepath=str(OUT/'lion_temple.glb'),export_format='GLB',
-        export_normals=False,export_materials='NONE',export_vertex_color='ACTIVE',export_animations=False,
+        export_normals=True,export_materials='NONE',export_vertex_color='ACTIVE',export_animations=False,
         export_cameras=False,export_lights=False,export_yup=True)
 
 
