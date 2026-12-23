@@ -40,6 +40,7 @@ var number_markers := true
 
 
 func _ready() -> void:
+	Prompts.TV.fit(self)
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = .46
 	_bold.spacing_glyph = 2
@@ -123,6 +124,8 @@ func show_result(winner: int) -> void:
 		_aperture.gradient.offsets = PackedFloat32Array([.21, .32, .5, .67, 1])
 		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .1),
 			Color(0, 0, 0, .64), Color(0, 0, 0, .93), Color(0, 0, 0, .97)])
+	if controller and controller.offer_rematch:
+		controller.show_choices()
 	banner = ""
 	queue_redraw()
 
@@ -175,7 +178,7 @@ func _layout_markers() -> void:
 		var player := i + 1
 		if not _markers.has(player):
 			continue
-		var point: Vector2 = _markers[player] * BASE / size
+		var point: Vector2 = Prompts.TV.projected(self, _markers[player])
 		if number_markers and player_count > 1:
 			point = point.clamp(Vector2(40, 134), Vector2(1240, 664))
 			point.x = _free_column(point)
@@ -210,16 +213,17 @@ func _draw_player(i: int, leading: bool) -> void:
 	var x: int = POINTERS[i]
 	var name_pos := Vector2(x + 35, 36)
 	var label := "Player %d" % (i + 1)
-	draw_string(_bold, name_pos + Vector2(1, 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color(0.12, 0.06, 0.02, .47))
-	draw_string(_bold, name_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
+	var body := 23 if pads.overscan == 0 else Prompts.TV.BODY
+	draw_string(_bold, name_pos + Vector2(1, 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, body, Color(0.12, 0.06, 0.02, .47))
+	draw_string(_bold, name_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, body, Color.WHITE)
 	if not teams.is_empty():
 		var red := teams[i] == 0
 		var side := "Red" if red else "Blue"
 		var ink := Color("ff5148") if red else Color("5e9dff")
-		draw_string_outline(_bold, name_pos + Vector2(116, 0), side, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 4, Color.BLACK)
-		draw_string(_bold, name_pos + Vector2(116, 0), side, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ink)
+		draw_string_outline(_bold, name_pos + Vector2(116, 0), side, HORIZONTAL_ALIGNMENT_LEFT, -1, Prompts.TV.BODY, 4, Color.BLACK)
+		draw_string(_bold, name_pos + Vector2(116, 0), side, HORIZONTAL_ALIGNMENT_LEFT, -1, Prompts.TV.BODY, ink)
 	if leading:
-		_stamp(TRIM, Rect2(235, 23, 80, 80), Vector2(x + 14, 30))
+		_stamp(TRIM, Rect2(235, 23, 80, 80), Vector2(x + 14, 40))
 	var pointer := Rect2(5 + 40 * i, 53, 30, 24)
 	_stamp(TRIM, pointer, Vector2(x + 14, 55.5), 1.7 if identifying == i else 1.0)
 	if _marker_layout.has(i + 1):
@@ -227,8 +231,8 @@ func _draw_player(i: int, leading: bool) -> void:
 		_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
 		if number_markers and player_count > 1:
 			var origin := center - Vector2(14, 13)
-			draw_string_outline(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 17, 5, Color.BLACK)
-			draw_string(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 17, Color.WHITE)
+			draw_string_outline(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, Prompts.TV.BODY, 5, Color.BLACK)
+			draw_string(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, Prompts.TV.BODY, Color.WHITE)
 	_stamp(TRIM, Rect2(0, 0, 158, 27), Vector2(x + 111, 54), 1.0)
 	var color := _health_color(health[i])
 	if displayed_health[i] > health[i]:
@@ -297,10 +301,24 @@ func _draw_result() -> void:
 		var player := "Player %d" % result
 		if not teams.is_empty():
 			player = "Red Team" if teams[result - 1] == 0 else "Blue Team"
-		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, 5, Color.BLACK)
-		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, Color.WHITE)
+		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, 5, Color.BLACK)
+		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, Color.WHITE)
 
-	_footer(&"results", Vector2(717, 633))
+	if not controller or not controller.offer_rematch:
+		_footer(&"results", Vector2(717, 633))
+
+
+const SEAT_WIDTH := 222.0
+
+
+func footer_bounds(screen: StringName, center: Vector2, press := false, seat := -1) -> Rect2:
+	var kind := Prompts.kind_for(pads, seat)
+	var width := SEAT_WIDTH if seat >= 0 else 1160.0
+	var row := Prompts.TV.prompt_rect(kind, Prompts.row(pads, screen, seat), center, width)
+	var rect := Rect2(center.x - row.size.x / 2 - 20, center.y - 26, row.size.x + 40, 52)
+	if press:
+		return rect.grow_side(SIDE_LEFT, 104)
+	return rect.grow_individual(14, 0, 14, 0) if seat >= 0 else rect
 
 
 func _draw_seat_prompts() -> void:
@@ -319,29 +337,21 @@ func _draw_seat_prompts() -> void:
 		elif _hint_seconds > 0 and not kind.is_empty() and not pads.disconnected(seat):
 			_footer(&"combat", center, false, seat)
 	if shared:
-		_footer(&"join", Vector2(222, 667), true)
+		_footer(&"join", Vector2(252, 667), true)
 
 
 func _footer(screen: StringName, center: Vector2, press := false, seat := -1) -> void:
-	var kind := Prompts.kind_for(pads, seat)
-	var height := 28 if seat >= 0 else 32
-	var width := Glyphs.prompt_row(null, kind, Prompts.row(pads, screen, seat), Vector2.ZERO, height).size.x
+	var rect := footer_bounds(screen, center, press, seat)
 	var box := StyleBoxFlat.new()
 	box.set_corner_radius_all(18)
 	box.set_border_width_all(3)
 	box.border_color = Color("fffcad")
 	box.bg_color = Color("ffdc21ee")
-	var rect := Rect2(center.x - width / 2 - 20, center.y - 26, width + 40, 52)
-	if press:
-		rect = rect.grow_side(SIDE_LEFT, 84)
-	elif seat >= 0:
-		# Fighters can be anywhere on stage. Repeat the seat marker beside
-		# its own controls and keep the whole strip centred on its gauge.
-		rect = rect.grow_individual(14, 0, 14, 0)
+	if seat >= 0:
 		center.x += 14
 	draw_style_box(box, rect)
 	if press:
-		draw_string(_bold, rect.position + Vector2(16, 34), "Press", 0, -1, 22, Color("210a03"))
+		draw_string(_bold, rect.position + Vector2(16, 34), "Press", 0, -1, 27, Color("210a03"))
 	elif seat >= 0:
 		_stamp(TRIM, Rect2(5 + 40 * seat, 53, 30, 24), rect.position + Vector2(24, 26), .86)
-	Prompts.draw(self, pads, screen, center, height, 1160, seat)
+	Prompts.draw(self, pads, screen, center, Prompts.TV.PROMPT, SEAT_WIDTH if seat >= 0 else 1160, seat)
