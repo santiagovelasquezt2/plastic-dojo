@@ -57,7 +57,13 @@ const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
 			bot_difficulty.append(clampi(value[i].get("difficulty", 1), 0, 4))
 			custom_slots.append(value[i].get("custom_slot", -1))
 @export var bot_seed := 1
-var roster_locked := false
+@export var roster_locked := false:
+	set(value):
+		roster_locked = value
+		_roster_locked_set = true
+		if _pause:
+			_pause.roster_locked = value
+var _roster_locked_set := false
 @export var bot_enabled := false:
 	get: return 1 in bot_seats
 	set(value):
@@ -93,6 +99,7 @@ var _brains := {}
 var _pickups: Pickups
 var _bot_world: World
 var _bot_snapshot := {}
+var sim_tick := 0
 var _reset_delay := 0
 var _winner_hold := 0
 var _rays: ShaderMaterial
@@ -155,6 +162,8 @@ func _ready() -> void:
 	_load_custom_parts()
 	_spawn_fighters(player_count)
 	_prefer_human_seats()
+	if not _roster_locked_set and _all_bot_seats():
+		roster_locked = true
 	_pause.bot_seats = bot_seats
 	_pause.roster_locked = roster_locked
 	_pause.players = fighters.size()
@@ -173,6 +182,13 @@ func _ready() -> void:
 		_watch_prop(prop)
 	get_tree().node_added.connect(_watch_prop)
 	ArenaVoices.attach(self)
+
+
+func _all_bot_seats() -> bool:
+	for i in player_count:
+		if i not in bot_seats:
+			return false
+	return true
 
 
 func _prefer_human_seats() -> void:
@@ -327,6 +343,7 @@ func _physics_process(dt: float) -> void:
 		if _reset_delay <= 0:
 			_finish()
 		return
+	sim_tick += ticks
 	var ko := mode.tick(dt, _reset_delay > 0)
 	hud.set_timer(mode.remaining)
 	for i in fighters.size():
@@ -499,7 +516,7 @@ func _spar(dt: float, i := 1) -> void:
 	if brain.due(dt) and (not mode or _bot_snapshot.is_empty()):
 		if not _bot_world:
 			_bot_world = World.new(stage)
-		_bot_snapshot = _bot_world.snapshot(self, mode.teams if mode else [])
+		_bot_snapshot = _bot_world.snapshot(self, mode.teams if mode else [], sim_tick)
 	if brain.think(dt, fighters[i], _bot_snapshot) and brain.state != &"Observe":
 		_stances[i].release()
 
@@ -512,6 +529,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	var move := pads.event_action(event)
 	var i := pads.event_seat(event)
 	if i < 0 or i >= fighters.size() or move == &"":
+		return
+	if roster_locked and i in bot_seats and event is not InputEventKey:
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_pressed() and move == &"pause":
 		get_viewport().set_input_as_handled()

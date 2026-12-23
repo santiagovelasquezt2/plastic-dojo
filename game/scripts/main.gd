@@ -170,7 +170,12 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 	var _old_world := get_viewport().world_3d
 	get_viewport().world_3d = World3D.new()
 	var arena := MATCH.instantiate()
-	arena.roster_locked = _seeded
+	var all_bots := true
+	for i in player_count:
+		if i not in bot_seats:
+			all_bots = false
+			break
+	arena.roster_locked = _seeded or all_bots
 	if stage != "Glade":
 		arena.select_stage(load(path))
 	arena.player_count = player_count

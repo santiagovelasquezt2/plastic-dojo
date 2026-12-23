@@ -1232,14 +1232,30 @@ func sweep_fighters(start: Vector3, finish: Vector3, radius: float) -> Array[Nod
 	return found
 
 
+static func _prop_before(a: WeaponProp, b: WeaponProp) -> bool:
+	var pa := Vector2(a.global_position.x, a.global_position.y)
+	var pb := Vector2(b.global_position.x, b.global_position.y)
+	if pa != pb:
+		return pa < pb
+	if a.kind != b.kind:
+		return String(a.kind) < String(b.kind)
+	if a.linear_velocity != b.linear_velocity:
+		return a.linear_velocity < b.linear_velocity
+	return a.global_position.z < b.global_position.z
+
+
 func _nearest_prop(point: Vector3, distance: float) -> WeaponProp:
 	var nearest: WeaponProp
+	var best := distance
 	for prop: WeaponProp in get_tree().get_nodes_in_group(WeaponProp.GROUP):
 		if prop.get_world_3d() != get_world_3d() or not prop.available():
 			continue
 		var offset := prop.global_position - point
-		if offset.length() < distance and offset.x * facing > -.65:
-			distance = offset.length()
+		var length := offset.length()
+		if not (length < distance and offset.x * facing > -.65):
+			continue
+		if not nearest or length < best or (length == best and _prop_before(prop, nearest)):
+			best = length
 			nearest = prop
 	return nearest
 
