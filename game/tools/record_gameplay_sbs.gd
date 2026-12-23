@@ -143,7 +143,7 @@ func _setup_chi() -> void:
 		"lightning_ball":
 			targets.radius = .74
 			targets.place(Vector3(2.84, 5.22, 0), Color("bc3a21"))
-			p1.moving_cue.connect(_disc_contact)
+			p1.moving_cue.connect(targets.strike_ball.bind(p1))
 			solo.camera.global_position = Vector3(.1, 4.31, 9.4)
 		"slam":
 			p2 = solo.fighters[1]
@@ -159,12 +159,6 @@ func _setup_chi() -> void:
 	solo.camera.reset_physics_interpolation()
 	last_tip = p1._tip()
 	physics_frame.connect(_drive_chi)
-
-
-func _disc_contact(kind: StringName, point: Vector3, source: Object) -> void:
-	if kind == &"lightning_ball" and targets.strike(point, point, .2):
-		source.spent = true
-		p1.combat_cue.emit(&"lightning_explosion", point)
 
 
 func _drive_chi() -> void:

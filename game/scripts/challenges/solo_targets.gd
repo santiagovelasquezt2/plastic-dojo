@@ -58,6 +58,14 @@ func place(at: Vector3, ink := Color("8a4326")) -> void:
 		ring.position.z = radius * (0.23 + i * 0.022) if i else 0.0
 
 
+# The projectile may be born touching a disc. Consume it on the same
+# signal so one throw cannot keep drawing or break a second target.
+func strike_ball(kind: StringName, point: Vector3, source: Object, player: ActiveRagdollFighter) -> void:
+	if kind == &"lightning_ball" and not source.spent and strike(point, point, .2):
+		source.spent = true
+		player.combat_cue.emit(&"lightning_explosion", point)
+
+
 func strike(start: Vector3, end: Vector3, reach: float) -> bool:
 	var closest: Node3D
 	var distance := INF

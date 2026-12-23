@@ -333,11 +333,8 @@ func _place(points: Array, ink: Color) -> void:
 
 
 func _power(kind: StringName, point: Vector3, source: Object) -> void:
-	if arena.frozen or kind != &"lightning_ball" or lesson != kind or source.spent:
-		return
-	if targets.strike(point, point, .2):
-		source.spent = true
-		arena.vfx.trigger(&"lightning_explosion", point)
+	if not arena.frozen and lesson == &"lightning_ball":
+		targets.strike_ball(kind, point, source, player)
 
 
 func _impact(_ko: bool) -> void:
