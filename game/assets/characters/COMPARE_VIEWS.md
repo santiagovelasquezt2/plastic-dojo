@@ -132,3 +132,7 @@ done
 ## Face review v7
 
 The [v7 validation notes](../../../research/review/fighter_faces_v7.md) cover the preserved P2 panel, Master Mei’s pins and the preview lighting. To rebuild the three updated roster slots, append `-- --slots 1 3 4` to the Blender command above. The default still builds all four. Build Bao separately with `build_master_bao.py`. For an engine capture use the v6 commands with the output directory changed to `v7`.
+
+## Face review v9
+
+The [v9 record](../../../research/review/fighter_faces_v9.md) covers the targeted fixes from the v8 critique. Xvfb was available, so the v9 PNGs come from the v6 Godot capture commands (output directory `v9`). Use the same panel sizes, reference times and crop rectangles as v5. Rebuild one slot with `-- --slots N` while iterating. A slot takes about eight seconds.

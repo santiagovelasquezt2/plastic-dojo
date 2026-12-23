@@ -19,7 +19,8 @@ void fragment() {
 	}
 	vec2 ripple = vec2(texture(surface_grain, UV * 0.42).r,
 			texture(surface_grain, UV.yx * 0.42).r) - 0.5;
-	vec3 n = normalize(NORMAL + vec3(ripple, 0.0) * (2.92 - .65 * COLOR.b));
+	// Porcelain doll faces are cast smooth, so they keep only a trace of grain.
+	vec3 n = normalize(NORMAL + vec3(ripple, 0.0) * (1.9 - 1.55 * COLOR.b));
 	float occlusion = pow(COLOR.r, 1.22);
 	float key = dot(n, normalize(vec3(0.54, 0.42, 0.76)));
 	// Blender stores cavity, softbox visibility and makeup coverage in RGB.
@@ -51,7 +52,7 @@ void fragment() {
 	glint *= mix(0.18, 1.0, visible) * (1.0 - powder * (.19 + .75 * eye));
 	color += vec3(1.0, 0.936, 0.845) * shine * glint;
 	color += vec3(0.084, 0.072, 0.055) * smoothstep(0.18, 0.96, n.y);
-	color *= mix(vec3(0.38, 0.21, 0.15), vec3(1.0), mix(occlusion, 1.0, powder * .32));
+	color *= mix(vec3(0.38, 0.21, 0.15), vec3(1.0), mix(occlusion, 1.0, powder * .5));
 	vec3 shade = mix(vec3(.64, .48, .39), vec3(.81, .69, .63), powder);
 	color *= mix(shade, vec3(1.0), visible);
 	ALBEDO = OUTPUT_IS_SRGB ? color : pow((color + 0.055) / 1.055, vec3(2.4));
