@@ -508,7 +508,7 @@ func _landing(t: float) -> void:
 
 func _guard(side: float, angle: float, growth: float, fade: float, age: float) -> void:
 	_glow(Vector2(side * 0.1, 0.03).rotated(angle) * growth, 1.16 * growth, Color("334ebc"), fade * 0.24)
-	_stamp(GUARD, Vector2.ZERO, Vector2(-side * .52, .92) * growth, Color.WHITE, fade, angle)
+	_stamp(GUARD, Vector2.ZERO, Vector2(-side * .49, .81) * growth, Color.WHITE, fade, angle)
 	for i in 3:
 		var rise := fmod(age * 0.037 + i / 3.0, 1.0)
 		var pos := Vector2(side * (0.012 - 0.078 * rise), 0.035 + 0.47 * rise)
@@ -518,10 +518,10 @@ func _guard(side: float, angle: float, growth: float, fade: float, age: float) -
 
 func _recovery(f: float, phase: float) -> void:
 	var diameter := lerpf(.72, 1.46, 1 - exp(-f * .24))
-	var glow := smoothstep(-1, 3, f) * (1 - smoothstep(4, 17, f))
-	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("92ff3f"), glow * .81)
-	_glow(Vector2.ZERO, diameter * 1.14, Color("35e66c"), glow * .55)
-	_stamp(CLOUD, Vector2(0, .04), Vector2(.65, .41), Color("a5ff69"), glow * .65)
+	var glow := smoothstep(-1, 3, f) * (1 - smoothstep(3, 15, f))
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("78ff42"), glow * .57)
+	_glow(Vector2.ZERO, diameter * 1.14, Color("35e66c"), glow * .64)
+	_stamp(CLOUD, Vector2(0, .04), Vector2(.65, .48), Color("a5ff69"), glow * .6)
 	for i in 7:
 		var travel := (f + i * .8) / 24
 		var offset := Vector2(.18 * sin(phase + i * 2.4 + travel), travel * .67 - .16)
@@ -537,10 +537,10 @@ func _strike_flash(f: float, phase: float, kick: bool) -> void:
 	var flash := 1 - smoothstep(1, 7, f)
 	var heat := 1 - smoothstep(3, 10, f)
 	var angle := .61 if kick else .06
-	_stamp(GLOW, Vector2.ZERO, Vector2(.88, .41), Color("ff4921"), heat, angle)
-	_stamp(GLOW, Vector2.ZERO, Vector2(.73, .31), Color("ff9d2e"), heat, angle)
-	_stamp(BEAD, Vector2.ZERO, Vector2(.35, .126), Color("fffcb4"), flash, angle)
-	_stamp(GLOW, Vector2.ZERO, Vector2(.88, .075), Color("ffefad"), flash, angle)
+	_stamp(GLOW, Vector2.ZERO, Vector2(.93, .84), Color("ff4921"), heat)
+	_stamp(GLOW, Vector2.ZERO, Vector2(.73, .59), Color("ff9d2e"), heat)
+	_stamp(BEAD, Vector2.ZERO, Vector2(.31, .23), Color("fffcb4"), flash, angle)
+	_stamp(GLOW, Vector2.ZERO, Vector2(.8, .075), Color("ffefad"), flash, angle)
 	var sparks := 1 - smoothstep(3, 16, f)
 	for i in 9:
 		var dir := Vector2.from_angle(phase + i * 2.4 + .19 * sin(i * 4.2))

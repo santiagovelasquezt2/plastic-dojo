@@ -1610,9 +1610,10 @@ func _reaction(step: float) -> Motion.Pose:
 	if _hit_state == HitTier.LAUNCH and knocked_down:
 		# The high launch flashes at the canopy. A short pop flashes on
 		# descent, a few frames before the soles reach the floor.
-		if not _caught_sole and _launch_speed >= 4.2 * H:
-			var fall := -_velocity().y
-			if fall >= (0.0 if _launch_speed > 7 * H else .75 * _launch_speed):
+		if not _caught_sole and _launch_speed >= 4.2 * H and _hit_clock >= 76:
+			var at_canopy := _launch_speed > 7 * H
+			var threshold := (.24 if at_canopy else -.52) * _launch_speed
+			if _velocity().y <= threshold:
 				_recovery_halo()
 		if grounded and _velocity().y <= 0 and _hit_clock >= 76:
 			_blend_start()
@@ -1894,6 +1895,13 @@ func _pose() -> Array[float]:
 			if _strike == &"punch_heavy":
 				upper += 4
 				lower += 4 - 12 * smoothstep(5, 9, _motion.tick)
+				# T 2666–2670. The belt turns back under a still extended
+				# fist. Withdraw the elbow only after the rear boot lifts.
+				var follow := smoothstep(11, 14, _motion.tick) * (1 - smoothstep(17, 23, _motion.tick))
+				upper = lerpf(upper, 88, follow)
+				lower = lerpf(lower, 99, follow)
+				rear_upper = lerpf(rear_upper, -35, follow)
+				rear_lower = lerpf(rear_lower, -98, follow)
 			if _jumping:
 				lean -= 12
 			upper += aim
@@ -1906,12 +1914,28 @@ func _pose() -> Array[float]:
 				shin = Motion.sample(_strike, _motion.tick + 1.25).targets()[10]
 				# Lead the shin from the hip so the knee can stay inside its stop.
 				thigh += 32 * smoothstep(0, 6, _motion.tick)
-			var offset := aim - (22.0 if _strike == &"kick_heavy" else 0.0)
-			thigh += offset
-			shin += offset
+			thigh += aim
+			shin += aim
 			if _strike == &"kick_heavy" and grounded:
+				# T 6736–6742. From the low chamber drive the shoe up
+				# through horizontal. Only the support leg stays folded.
+				var drive := smoothstep(0, 3, frame) * (1 - smoothstep(10, 16, frame))
+				lean = lerpf(lean, 45, drive)
+				head = lerpf(head, 19, drive)
+				upper = lerpf(upper, 100, drive)
+				lower = lerpf(lower, 123, drive)
+				rear_upper = lerpf(rear_upper, -16, drive)
+				rear_lower = lerpf(rear_lower, -30, drive)
+				thigh = lerpf(thigh, 111 + aim, drive)
+				shin = lerpf(shin, 106 + aim, drive)
 				rear_thigh = 9
 				rear_shin = -18
+		elif _flying and _motion.tick >= 21:
+			# V2 3053–3063. Fold the trailing boot under the counter-
+			# leaning hip, then open it for the first landing contact.
+			var tuck := smoothstep(21, 25, _motion.tick) * (1 - smoothstep(29, 35, _motion.tick))
+			rear_thigh = lerpf(rear_thigh, 18, tuck)
+			rear_shin = lerpf(rear_shin, -66, tuck)
 	elif action != &"" and _motion.clip not in [Motion.BLOCK, Motion.GRAB]:
 		# Two-handed tools, powers and grips need a stable shoulder base.
 		lean = -12.0 * absf(_axis) * (1.0 if _run else WALK / RUN)
@@ -2069,7 +2093,9 @@ func _ground_height() -> float:
 		&"kick_light":
 			return datum + y
 		&"kick_heavy":
-			return datum if not _flying or _motion.tick < 35 else clampf(0.45 + y - 1.22, 0.45, 0.80)
+			if not _flying:
+				return datum - .18 * (1 - smoothstep(8, 18, frame))
+			return datum if _motion.tick < 35 else clampf(0.45 + y - 1.22, 0.45, 0.80)
 	return y
 
 

@@ -133,7 +133,7 @@ REELS = {
         Shot("combo_drop_in", "Launch and drop-in", TUTORIAL, 109.7096, 56,
              ("punch", "punch", "punch", "down", "cross_under", "recovery_ring", "rise"), warmup=10),
         Shot("combo_launch", "Kick string and canopy launch", TUTORIAL, 111.377933, 72,
-             ("cross_under", "rise", "kick", "punch", "punch", "kick", "down", "canopy"), warmup=60),
+             ("cross_under", "rise", "kick", "punch", "punch", "kick", "down", "canopy"), warmup=65),
     ],
 }
 

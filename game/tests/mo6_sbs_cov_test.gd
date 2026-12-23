@@ -42,6 +42,7 @@ func _run() -> void:
 	# The movie driver always steps Jolt at 120, including 30/60 fps output.
 	Engine.physics_ticks_per_second = 120
 	await physics_frame
+	await _short_takes()
 	await _two_strings()
 	print("[MO6_SBS_COV] %s %d Hz assertions=%d failures=%d" % [
 		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
@@ -206,6 +207,17 @@ func _heavy() -> void:
 				var win := p1._window()
 				if t >= win.x and t <= win.x + win.y:
 					reach = maxf(reach, (p1._tip().x - start.x) * side)
+				var tip := p1._tip() - p1.pelvis.global_position
+				if move == &"heavy_punch" and i + 1 == 16 * step:
+					_check(tip.x * side > .76 and tip.y > .19, "follow-through stays at chest", tip)
+				if move == &"heavy_kick" and i + 1 == 9 * step:
+					_check(tip.x * side > .8 and tip.y > .27, "boot above belt", tip)
+					_check(side * p1.bodies.Torso.rotation_degrees.z > 40, "support counterlean")
+				if flying and i + 1 == 28 * step:
+					var rear := 5 if side > 0 else 9
+					var knee := angle_difference(p1._parts[rear].rotation.z, p1._parts[rear + 1].rotation.z)
+					_check(rad_to_deg(knee) * side < -64, "trailing leg folded", knee)
+					_check(tip.x * side > .8 and absf(tip.y) < .22, "level flying impact", tip)
 			if flying:
 				_check(apex > 1.7 and apex < 2.2 and p1.grounded, "flight and return", apex)
 				_check(reach > 3, "flying reach", reach)
@@ -242,24 +254,61 @@ func _guard() -> void:
 		lab.free()
 
 
-func _two_strings() -> void:
-	shot = "combo_launch"
-	arena = MATCH.instantiate()
-	_check(_stage_move(), "combo stage")
-	root.add_child(arena)
-	p1 = arena.fighters[0]
-	p2 = arena.fighters[1]
-	arena.camera.set_physics_process(false)
+func _begin_take(id: String) -> void:
+	seed(42)
+	shot = id
+	tick = 0
+	down = false
+	last_tip = Vector3.ZERO
+	observed.clear()
 	events.clear()
+	_start_take()
+	_check(move_shot and arena.fighters.size() == 2, "match ready", id)
 	p1.combat_cue.connect(func(kind, _point): events.append(kind))
 	p2.combat_cue.connect(func(kind, _point): events.append(kind))
+
+
+func _short_takes() -> void:
+	var takes := {
+		"punch_heavy": [74, "punch_heavy", "break"],
+		"kick_heavy_ground": [60, "kick_heavy_ground"],
+		"kick_heavy_flying": [78, "kick_heavy_flying", "break", "upper_deck"],
+		"block": [92, "side_guard", "high_guard", "side_return"],
+		"getup_prone": [90, "getup_prone", "standing"]
+	}
+	for id in takes:
+		_begin_take(id)
+		for i in 2 * takes[id][0]:
+			_drive()
+			await physics_frame
+			_check(arena.camera.position.is_finite(), "finite framing", id)
+			if id == "punch_heavy" and i == 40:
+				_check(not p1.grounded, "punch entry descends")
+		for event in takes[id].slice(1):
+			_check(observed.has(event), "missing take event", [id, event, observed])
+		match id:
+			"kick_heavy_ground":
+				_check(p2.knocked_down and p2.health == 86, "grounded kick connects")
+			"block":
+				_check(p1.health == 100 and events.count(&"block") == 1, "live block")
+			"getup_prone":
+				_check(events.count(&"recovery_ring") == 1, "visible recovery")
+		arena.free()
+		await physics_frame
+
+
+func _two_strings() -> void:
+	_begin_take("combo_launch")
 	var peak := 0.0
 	var turn := 0.0
 	var tilt := 0.0
 	for i in 490:
-		tick = i
-		_drive_string(i >> 1, i % 2 == 0)
+		_drive()
 		await physics_frame
+		if i in [235, 456]:
+			_check(events.count(&"recovery_ring") == (1 if i == 235 else 2), "halo before landing", [i, events])
+		if i in [195, 422]:
+			_check(events.count(&"recovery_ring") == (0 if i == 195 else 1), "no halo on liftoff", [i, events])
 		var gap := p2.pelvis.global_position - p1.pelvis.global_position
 		if i >= 234 and i <= 380:
 			_check(gap.x >= .55, "drop-in clearance", [i, gap])
