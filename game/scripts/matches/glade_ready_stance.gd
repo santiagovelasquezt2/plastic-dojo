@@ -32,7 +32,18 @@ func _init(rig: Node3D, facing: int) -> void:
 	_head = _torso.get_node("Head")
 	# P1 sits into the knees. P2 leans back over a narrower base.
 	var low := facing < 0
-	_slope = 0.12 if low else -0.18
+	# Sample the actual spawn, including custom starts and upper decks.
+	var space := rig.get_world_3d().direct_space_state
+	var heights: Array[float] = []
+	for dx in [-0.2, 0.2]:
+		var at: Vector3 = _pelvis.global_position + Vector3.RIGHT * dx
+		var ray := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 1.3,
+			ActiveRagdollFighter.WORLD | ActiveRagdollFighter.PLATFORM)
+		var floor_hit := space.intersect_ray(ray)
+		if floor_hit and floor_hit.normal.y > 0.55:
+			heights.append(floor_hit.position.y)
+	if heights.size() == 2 and absf(heights[1] - heights[0]) < 0.2:
+		_slope = (heights[1] - heights[0]) / 0.4
 	_pelvis.rotation_degrees = Vector3(0, facing * (66 if low else 54), 0)
 	_torso.global_rotation_degrees = Vector3(0, facing * (61 if low else 76), 0)
 	_torso.global_rotate(Vector3.BACK, facing * deg_to_rad(-5 if low else 9))
@@ -108,6 +119,7 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 			or is_instance_valid(fighter.held_by) or (dt > 0.0 and not fighter.grounded) \
 			or absf(_pelvis.position.x) > 0.45:
 		release()
+	fighter.opening_guard = not released
 	if released:
 		_weight = move_toward(_weight, 0.0, dt * 7.5)
 	var hip := _pelvis.position

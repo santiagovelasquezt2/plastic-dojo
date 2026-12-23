@@ -86,7 +86,7 @@ func _duel() -> void:
 	await _frames(60)
 	a.set_move(0)
 	var walk := a.pelvis.global_position.x - start
-	_check(walk > 2.7 and walk < 3.3, "walk")
+	_check(walk > 3.5 and walk < 4.1, "walk")
 	await _frames(30)
 	_check(camera.position.z / Fighter.H >= 5.6 and camera.position.z / Fighter.H < 5.9, "camera closes on approach")
 	var floor_y := a.pelvis.global_position.y

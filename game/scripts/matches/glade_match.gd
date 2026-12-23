@@ -218,8 +218,9 @@ func _physics_process(dt: float) -> void:
 			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
 				var pads := Input.get_connected_joypads()
 				if i < pads.size():
-					fighters[i].swing_prop(Vector2(Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_X),
-							-Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_Y)))
+					var sweep := Vector2(Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_X),
+							-Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_Y))
+					fighters[i].swing_prop(sweep, sweep.length() > 0.75)
 
 
 func _reveal_winner() -> void:
@@ -335,9 +336,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_pressed():
 			var aim := _aim(i)
 			var fighter := fighters[i]
-			var heavy: bool = event is InputEventKey and event.shift_pressed
+			var heavy := false
 			if event is InputEventJoypadButton:
 				heavy = Input.is_joy_button_pressed(event.device, JOY_BUTTON_RIGHT_STICK)
+			# Light attacks turn the staff, heavy attacks throw it. Grab drops.
+			if fighter.held_prop and fighter.held_prop.kind == &"staff":
+				if move in [&"heavy_punch", &"heavy_kick"] or (heavy and move in RISING_ATTACKS):
+					move = &"throw"
+				elif move in RISING_ATTACKS:
+					_stances[i].release()
+					fighter.swing_prop(Vector2.UP, true)
+					get_viewport().set_input_as_handled()
+					return
 			# Punch must still throw a held fighter, weapon or mode objective upward.
 			if (heavy or aim.y > STICK_THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
 				move = RISING_ATTACKS.get(move, move)

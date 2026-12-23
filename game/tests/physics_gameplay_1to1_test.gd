@@ -380,7 +380,8 @@ func _captures(score: bool) -> Dictionary:
 		var obj: RigidBody3D
 		var release := Vector3.ZERO
 		match tr.id:
-			"jump": a.set_move(-0.7)
+			# Preserve the 2.20 m/s approach speed across walk cadence changes.
+			"jump": a.set_move(-2.20 / Fighter.WALK)
 			"approach": a.set_move(-0.8, true)
 			"run": a.set_move(0.78, true)
 		await _ticks(24*step if tr.id == "run" else 30*step)
@@ -1215,7 +1216,7 @@ func _locomotion() -> void:
 			a.set_move(axis,running)
 			await _ticks(hz)
 			var distance := a.pelvis.position.x-origin
-			var target := clampf(axis,-1,1)*(6.35 if running else 2.95)
+			var target := clampf(axis,-1,1)*(6.35 if running else 3.80)
 			_record("move/P/0/60/%s_%.1f" % [running,axis],absf(distance-target)<0.35 and _finite(a),distance,target)
 	_reset()
 	_floor()

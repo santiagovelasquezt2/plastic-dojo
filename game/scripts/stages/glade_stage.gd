@@ -152,16 +152,6 @@ class Contacts:
 			if not hit.is_empty():
 				var gap: float = start.y - hit.position.y
 				catch_deck = recovering or gap > 0.7
-				# A prone hip is below _probe_floor's standing threshold.
-				# Start the usual rise pose with enough lift to reach the
-				# standing probe (0.71–0.93 m) from the settled hip height.
-				var settled := gap < 0.71 and absf(hip.linear_velocity.y) < 1
-				if fighter.knocked_down and fighter._down_time <= 0 and settled:
-					fighter.knocked_down = false
-					fighter._rise_time = 0.38
-					var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity"))
-					var lift := sqrt(2.0 * gravity * (0.90 - gap))
-					fighter._push(Vector3.UP * (lift - fighter._velocity().y))
 		for part: RigidBody3D in fighter.bodies.values():
 			var mask := part.collision_mask
 			if moving:

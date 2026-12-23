@@ -12,6 +12,8 @@ const REACTIONS := [Motion.HIT, Motion.FLOP, Motion.SUPINE, Motion.PRONE,
 	Motion.COMBO, Motion.BLOCK, Motion.GRAB, Motion.THROW, Motion.STAFF]
 const SPECIAL := [Motion.AERIAL, Motion.SWING, Motion.LIGHTNING, Motion.MEDITATE,
 	Motion.WHIP, Motion.PROP_THROW, Motion.CARRY, Motion.TAUNT]
+var snaps := 0
+var duel: Array[Fighter] = []
 var knees := 0
 var stops := 0
 var samples := 0
@@ -55,7 +57,8 @@ func _run() -> void:
 	_check(studies.size() == 25 and Motion.CLIP_SPEC.size() == 25, "fighter clip coverage")
 	_check(knees == 0, "flamingo knees", knees)
 	_check(stops == 0, "joint stops", stops)
-	print("[MOTION] clips=", studies.size(), " keys=", keys, " poses=", samples, " knees=", knees, " stops=", stops)
+	print("[MOTION] clips=", studies.size(), " keys=", keys, " poses=", samples, " knees=", knees, " stops=", stops, " snaps=", snaps)
+	_check(snaps == 0, "single-tick snaps", snaps)
 	_seams()
 	var sampled := checks
 	await physics_frame
@@ -76,8 +79,25 @@ func _anatomy(id: StringName) -> void:
 	keys += study.keyframes.size()
 	var limits := [0, 38, 45, 172, 144, 124, 136, 172, 144, 124, 136]
 	var parents := [-1, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9]
+	var prev: Array[float] = []
+	var prior_take: Array = []
 	for i in int(study.total_frames_60hz) * step:
-		var angles := Motion.sample(id, float(i) / step).targets()
+		var pose := Motion.sample(id, float(i) / step)
+		var angles := pose.targets()
+		if prior_take == pose.take:
+			for j in angles.size():
+				var change := absf(wrapf(angles[j] - prev[j], -180, 180))
+				# World bearings wrap. A stopped hinge has to unwind through
+				# zero, so compare its local commands without modulo too.
+				if j > 0:
+					var parent: int = parents[j]
+					var bend := angles[j] - angles[parent]
+					var last := prev[j] - prev[parent]
+					_check(absf(bend - last) <= 55, "%s local %d" % [id, j], [pose.tick, last, bend])
+				snaps += int(change > 55)
+				_check(change <= 55, "%s target %d" % [id, j], [pose.tick, change])
+		prev = angles
+		prior_take = pose.take
 		samples += 1
 		for j in range(1, 11):
 			var angle := wrapf(angles[j] - angles[parents[j]], -180, 180)
@@ -85,6 +105,7 @@ func _anatomy(id: StringName) -> void:
 			stops += int(not safe)
 			_check(safe, "%s hinge %d" % [id, j], [i, angle])
 			if j in [6, 10]:
+				_check(angle <= 0.001, "%s reflected flexion %d" % [id, j], [pose.tick, angle])
 				knees += int(angle > 8)
 				_check(angle <= 8, "%s knee %d" % [id, j], [i, angle])
 	for take in Motion.CLIP_SPEC[id].takes:
@@ -152,6 +173,15 @@ func _between(id: String, a: Dictionary, b: Dictionary) -> void:
 
 
 func _seams() -> void:
+	var waist := Motion.sample(Motion.IDLE, 26)
+	var right := Motion.sample(Motion.IDLE, 27)
+	var left := Motion.sample(Motion.IDLE, 29)
+	_check(waist.root.y > right.root.y and right.root.y > left.root.y, "waist crest")
+	_check(right.bearing("wrist_R") > maxf(waist.bearing("wrist_R"), left.bearing("wrist_R")), "right fist trails waist")
+	var rear := left.targets()
+	_check(rear[4] - rear[3] > right.targets()[4] - right.targets()[3] and rear[4] - rear[3] < 140, "rear guard breath")
+	_check(Motion.sample(Motion.JUMP, 74).targets()[1] < -35, "forward landing compression")
+	_check(absf(Motion.sample(Motion.PRONE, 0).targets()[1] + 87) < 2, "face-down entry")
 	_check(Motion.loop_tick("idle_stance", 49) == 0, "idle seam")
 	_check(Motion.loop_tick("walk_cycle", 24) == 1, "walk excludes stop")
 	_check(Motion.loop_tick("run_cycle", 20) == 35, "run split")
@@ -242,6 +272,59 @@ func _live() -> void:
 	await _impact_lag()
 	await _special_actions()
 	floor_body.free()
+	await _deck_getup()
+	await _match_input()
+
+
+func _match_input() -> void:
+	var arena := preload("res://scenes/matches/glade_match.tscn").instantiate()
+	root.add_child(arena)
+	await _wait(12)
+	var f: Fighter = arena.fighters[0]
+	var press := InputEventKey.new()
+	press.pressed = true
+	press.physical_keycode = KEY_F
+	press.shift_pressed = true
+	arena._unhandled_input(press)
+	await physics_frame
+	_check(f.action == &"punch", "sprint modifier keeps jab light")
+	await _wait(28)
+	var staff: WeaponProp = preload("res://scenes/props/staff.tscn").instantiate()
+	arena.add_child(staff)
+	_check(staff.pickup(f), "P1 staff grip")
+	arena._unhandled_input(press)
+	await _wait(4)
+	_check(f._staff_turn and f._motion.clip == Motion.STAFF, "keyboard full turn")
+	press.physical_keycode = KEY_C
+	arena._unhandled_input(press)
+	await _wait(10)
+	_check(not f.held_prop and staff.linear_velocity.x * f.facing > 5, "keyboard staff throw")
+	arena.free()
+
+
+func _deck_getup() -> void:
+	var stage := preload("res://scenes/stages/glade.tscn").instantiate()
+	stage.scale = Vector3.ONE * Fighter.H
+	root.add_child(stage)
+	var fighter := Fighter.new()
+	fighter.position = stage.to_global(Vector3(-1.465, 2.02, 0))
+	root.add_child(fighter)
+	var cues := []
+	fighter.combat_cue.connect(func(kind, _point): cues.append(kind))
+	fighter.knocked_down = true
+	fighter._down_time = 0.4
+	for part in fighter.bodies.values():
+		part.linear_velocity = Vector3.DOWN * 12
+	var rolled := false
+	for i in 110 * step:
+		await physics_frame
+		if fighter._motion.clip in [Motion.SUPINE, Motion.PRONE]:
+			rolled = true
+			_check(fighter.pelvis.linear_velocity.y <= 2.6, "deck rise speed", fighter.pelvis.linear_velocity.y)
+	_check(rolled and cues.count(&"recovery_ring") == 1 and fighter._on_deck and fighter.grounded,
+		"LowerDeck recovery", [rolled, cues, fighter.pelvis.global_position])
+	fighter.free()
+	stage.free()
 
 
 func _reverse(f: Fighter) -> void:
@@ -362,8 +445,20 @@ func _fighter(x: float, side: int) -> Fighter:
 
 func _interactions() -> void:
 	var a := _fighter(0, 1)
-	var b := _fighter(0.86, -1)
+	var b := _fighter(4, -1)
 	await _wait(30)
+	a.set_move(1, true)
+	b.set_move(-1, true)
+	duel = [a, b]
+	await _wait(40)
+	duel.clear()
+	a.free()
+	b.free()
+
+	a = _fighter(0, 1)
+	b = _fighter(0.86, -1)
+	await _wait(30)
+	duel = [a, b]
 	a.press(&"punch")
 	await _wait(12)
 	_check(b.health == 94 and b._hit_state == Fighter.HitTier.LIGHT and not b.knocked_down, "standing flinch")
@@ -377,9 +472,12 @@ func _interactions() -> void:
 	await _wait(12)
 	_check(a._motion.clip == Motion.COMBO and a._limb() == a.bodies.LowerArmL, "uppercut")
 	_check(b.health == 76 and b._hit_state == Fighter.HitTier.LAUNCH and not b.grounded, "finisher", b.health)
+	duel.clear()
 	var cues: Array[StringName] = []
 	b.combat_cue.connect(func(kind, _at): cues.append(kind))
-	await _wait(100)
+	await _wait(32)
+	_check(b.knocked_down and b._hit_clock > 102, "continuous launch tumble", b._hit_clock)
+	await _wait(68)
 	_check(cues.count(&"recovery_ring") == 1 and not b.knocked_down, "launch toe catch", cues)
 	a.free()
 	b.free()
@@ -402,6 +500,37 @@ func _interactions() -> void:
 	a.free()
 	b.free()
 
+	a = _fighter(0, 1)
+	b = _fighter(0.86, -1)
+	await _wait(30)
+	a.press(&"punch")
+	await _wait(10)
+	a.press(&"kick")
+	await _wait(9)
+	_check(a.action == &"kick" and a._limb() == a.bodies.ShinR and a._motion.clip == Motion.COMBO, "buffered kick link")
+	a.free()
+	b.free()
+
+	a = _fighter(0, 1)
+	await _wait(30)
+	a.press(&"guard")
+	await _wait(4)
+	_check(a._motion.tick == 3 or a._motion.tick == 3.5, "guard catch")
+	await _wait(24)
+	var near_hand := a.hand_position()
+	var far_hand := a.bodies.LowerArmR.to_global(Vector3.DOWN * 40 * Fighter.PX)
+	_check(absf(near_hand.y - far_hand.y - 0.17) < 0.08 and a._plants.size() == 2, "guard wrists and soles", near_hand.y - far_hand.y)
+	a.set_aim(Vector2(-0.08, 1))
+	_check(a.facing == 1 and a._blocking(Vector3.UP), "overhead facing hysteresis")
+	a.release_action()
+	_check(not a._blocking(Vector3.UP), "immediate guard release")
+	await _wait(10)
+	a.press(&"heavy_kick", Vector2.RIGHT)
+	await _wait(6)
+	_check(a.grounded and not a._flying and a._motion.clip == &"kick_heavy" and a._plants.has(6)
+		and a._tip().x > a.pelvis.position.x + 0.5, "grounded heavy kick", a._tip())
+	a.free()
+
 	for escape in [true, false]:
 		a = _fighter(0, 1)
 		b = _fighter(0.86, -1)
@@ -414,7 +543,8 @@ func _interactions() -> void:
 		await _wait(2)
 		_check(a.carrying == b and b.held_by == a, "grip")
 		await _wait(11)
-		_check(a._motion.clip == Motion.GRAB and a._motion.bearing("spine") < -80, "loaded stumble")
+		_check(a._motion.clip == Motion.GRAB and a.bodies.Torso.rotation_degrees.z * a.facing < -55
+			and a.pelvis.position.x < -0.25, "loaded stumble", a.bodies.Torso.rotation_degrees.z)
 		await _wait(35)
 		_check(a._motion.tick >= 48 and a._plants.size() == 2 and b.pelvis.position.y > 1.1, "overhead hold", b.pelvis.position)
 		if escape:
@@ -437,7 +567,7 @@ func _interactions() -> void:
 			_check(not b.held_by and b.health == 86 and b._velocity().x > 5, "release")
 			await _wait(15)
 			_check(b._wall_slammed and b.health == 76 and b._velocity().x < 0, "wall rebound", b.health)
-			_check(cues.count(&"smoke") == 1 and cues.count(&"hit") == 1 and b._motion.clip == Motion.THROW, "single wall impact", cues)
+			_check(cues.count(&"wall_slam") == 1 and cues.count(&"smoke") == 1 and cues.count(&"hit") == 1 and b._motion.clip == Motion.THROW, "single wall impact", cues)
 			wall.free()
 		a.free()
 		b.free()
@@ -454,16 +584,21 @@ func _interactions() -> void:
 		var folded := false
 		var rise: StringName
 		var plant := -1.0
+		var prone_entry := 0.0
 		for tick in 106 * step:
 			await physics_frame
 			if a.knocked_down:
 				var knee := angle_difference(a.bodies.ThighL.rotation.z, a.bodies.ShinL.rotation.z)
+				prone_entry = a.bodies.Torso.rotation.z
 				folded = folded or rad_to_deg(knee) * a.facing < -90
 			elif a._motion.clip in [Motion.SUPINE, Motion.PRONE]:
 				rise = a._motion.clip
 				if a._plants and plant < 0:
 					plant = a._motion.tick
-				_check(a._velocity().y < 3.85, "no getup launch", a._velocity().y)
+				if rise == Motion.PRONE and a._motion.tick <= 3:
+					_check(absf(angle_difference(prone_entry, a.bodies.Torso.rotation.z)) < PI / 4, "prone continuity")
+				_check(a._velocity().y < 3.85, "no getup launch of centre of mass", a._velocity().y)
+				_check(a.pelvis.linear_velocity.y <= 2.6, "no getup launch", [rise, a._motion.tick, a.pelvis.linear_velocity.y])
 		_check(folded, "passive knee bend")
 		_check(rise == (Motion.PRONE if side < 0 else Motion.SUPINE), "down orientation", [side, rise])
 		_check(plant == (3 if rise == Motion.SUPINE else 9), "first sole", plant)
@@ -477,10 +612,28 @@ func _interactions() -> void:
 	root.add_child(staff)
 	_check(staff.pickup(a), "staff pickup")
 	a.swing_prop(Vector2.UP, true)
-	await _wait(24)
-	_check(a._motion.clip == Motion.STAFF and a._motion.phase == &"active", "shaft sweep")
-	await _wait(26)
+	var milestones := {0: 0, 13: 91, 23: 156, 37: 261, 49: 431}
+	for i in 50 * step:
+		await physics_frame
+		if i % step or not milestones.has(i / step):
+			continue
+		var tick := i / step
+		var delta := angle_difference(staff.rotation.z, deg_to_rad(milestones[tick]))
+		_check(absf(rad_to_deg(delta)) < 15 and staff.position.z > 0.13, "staff shaft F%d" % tick, staff.rotation_degrees)
+		if tick > 0:
+			var other := a.bodies.LowerArmR.to_global(Vector3.DOWN * 40 * Fighter.PX)
+			var span := a.hand_position().distance_to(other)
+			_check(span >= 0.55 and span <= 0.85, "staff hand spacing F%d" % tick, span)
+		if tick == 23:
+			_check(a._motion.clip == Motion.STAFF and a._motion.phase == &"active", "shaft sweep")
 	_check(a._motion.phase == &"overshoot", "shaft recoil")
+	await _wait(4)
+	a.press(&"throw", Vector2(1, -0.08))
+	await _wait(8)
+	var release := staff.position
+	await _wait(10)
+	_check(not a.held_prop and staff.position.x - release.x > 2.0 and absf(staff.position.z) < 0.001
+		and staff.position.y - absf(sin(staff.rotation.z)) * 1.36 > 0, "staff throw clears floor", staff.position)
 	a.free()
 	staff.free()
 
@@ -530,6 +683,9 @@ func _impact_lag() -> void:
 # Observe the actual bodies after the solver, including interactions and
 # passive falls. Check the final motor commands after aim, blends and IK too.
 func _observe() -> void:
+	if duel:
+		var gap := duel[1].pelvis.global_position.x - duel[0].pelvis.global_position.x
+		_check(gap >= 0.55, "duel spacing", gap)
 	for f: Fighter in get_nodes_in_group(Fighter.GROUP):
 		if not f._motion:
 			continue
@@ -661,6 +817,8 @@ func _props() -> void:
 					f.set_move(1 if walking else 0)
 					for i in 24 * step:
 						await physics_frame
+						if walking:
+							_check(absf(f.bodies.Torso.rotation_degrees.z) < 22, kind + " carry brace", f.bodies.Torso.rotation_degrees.z)
 						var hand := f.bodies.LowerArmR.to_global(Vector3.DOWN * 40 * Fighter.PX)
 						_check(prop.position.y > f.pelvis.position.y + 0.6, kind + " raised")
 						_check(hand.distance_to(prop.position) < 0.35, kind + " support hand")
