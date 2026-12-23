@@ -242,7 +242,15 @@ static func _symbol(canvas: CanvasItem, c: Vector2, s: float, button: StringName
 			d.x = -d.x
 			canvas.draw_line(c - d, c + d, blue, stroke, true)
 		&"east":
-			canvas.draw_circle(c, s * 0.321, Color("ff2141") * tint, false, stroke, true)
+			# Soft red halo like the original console "Press O" prompt.
+			var red := Color("ff2141") * tint
+			for i in 4:
+				var t := float(4 - i) / 4.0
+				var glow := Color(red.r, red.g, red.b, red.a * 0.10 * t)
+				canvas.draw_circle(c, s * (0.321 + t * 0.16), glow, true, -1, true)
+			var halo := Color(red.r, red.g * 0.6, red.b * 0.7, red.a * 0.22)
+			canvas.draw_circle(c, s * 0.38, halo, true, -1, true)
+			canvas.draw_circle(c, s * 0.321, red, false, stroke, true)
 		&"west":
 			var box := Rect2(c - Vector2.ONE * s * 0.242, Vector2.ONE * s * 0.484)
 			canvas.draw_rect(box, Color("ff62dc") * tint, false, stroke, true)

@@ -108,8 +108,8 @@ func _matrix(screen: String) -> void:
 		_connect(7, MODELS[0], 0)
 		_tap(7, JOY_BUTTON_START)
 		if screen == "lobby":
-			_tap(7, JOY_BUTTON_DPAD_DOWN)
-			_tap(7, JOY_BUTTON_A)
+			_tap(7, JOY_BUTTON_A) # Multiplayer
+			_tap(7, JOY_BUTTON_Y) # Players lobby
 		_clear()
 	for count in range(2, 5):
 		for order in _orders(range(count)):
