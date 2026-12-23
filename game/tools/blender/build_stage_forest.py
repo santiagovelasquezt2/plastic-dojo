@@ -76,7 +76,7 @@ def carving(lean):
     fine grooves in the baked map, sample the broad forms into the mesh.
     """
     name = "inclined" if lean else "upright"
-    ox,oy,depth,scale,angle = ((216,239,275,.763,-.176) if lean else (347,221,175,1,0))
+    ox,oy,depth,scale,angle = ((217,243,275,.77,-.177) if lean else (347,221,175,1,0))
     def point(u,v,d):
         x = ox + scale*(u*cos(angle)-v*sin(angle))
         y = oy + scale*(u*sin(angle)+v*cos(angle))
@@ -94,15 +94,16 @@ def carving(lean):
 
     # Broad round cheeks flanking the projecting nose and two-part lip.
     relief = 5 - .0016*x*x + 5*spot(0,4,55,38)
-    relief += 6*spot(40,9,23,15)+5*spot(-40,9,24,17)
+    relief += 8*spot(35,6,21,13)+5*spot(-40,9,24,17)
+    relief += 3*ridge(abs(x)-19,4)*ridge(y-16,16)
     relief += 12*spot(0,-5,10,30)+16*spot(0,19,13,12)
     relief += 4*spot(11,23,5,5)+4*spot(-11,23,5,5)
     # Nostrils cut into the flared base, pinched bridge, paired philtrum.
     relief += 4*spot(0,20,8,6)-5*spot(0,29,12,2.6)
     relief -= 6*spot(9,25,4,2.1)+6*spot(-9,25,4,2.1)
     relief += 2*ridge(abs(x)-3,2)*ridge(y-32,5)
-    lip = y-43+.001*x*x
-    relief += (8*ridge(lip+5,4)+9*ridge(lip-3,5))*ridge(x,22)
+    lip = y-43+.11*abs(x)-.6*ridge(x,5)
+    relief += (7*ridge(lip+4,3)+9*ridge(lip-4,4))*ridge(x,23)
     relief += 6*spot(0,59,30,10)
     relief -= 3*ridge(abs(x)-25+.28*(y-37),3)*ridge(y-44,22)
     # Brow ledge, paired concentric rings in the split forehead medallion.
@@ -146,26 +147,29 @@ def carving(lean):
     relief = np.where(abs(x)>62,ear_z-9,relief)
     # The jamb alternates carved buds, split leaves and tiny pearl borders.
     ax = abs(x)
-    petal = (y+12)%24-12
-    curl = ax-96+2*np.sin(.27*y)
-    jewel = np.hypot(curl,petal*.83)
-    band = 3*ridge(jewel-5,.95)+2.3*ridge(jewel-2.4,1.3)
-    band += 2*ridge(abs(curl)-6+.21*petal**2,.98)*ridge(petal,8)
-    band += 3*ridge(petal+9+.27*curl,1.3)*ridge(curl,10)
+    petal = (y+9+1.3*np.sin(y*.104))%18-9
+    curl = ax-96+1.35*np.sin(.35*y)
+    jewel = np.hypot(curl,petal*.94)
+    band = 3*ridge(jewel-3.3,.81)+2.3*ridge(jewel-1.4,1)
+    band += 2*ridge(abs(curl)-6+.15*petal**2,.98)*ridge(petal,7)
+    band += 3*ridge(petal+6.4+.34*curl,1.1)*ridge(curl,9)
     band += 2*ridge(ax-105,1)+2*ridge(ax-89,1)
     band += ridge(ax-103,1.65)*np.cos(y*1.54)+.42*wear
     relief = np.where(ax>87,band-13,relief)
     # Recessed lotus petals separated by raised strings of beads.
-    lotus = np.hypot(((x+5)%11-5.5)/4.5,(y+84)/12)
-    beads = np.hypot((x+4)%8-4,y+107)
-    crown = 4*ridge(lotus-1,.19)+2.5*ridge(beads-2.5,1)
-    crown += 4*ridge(y+113,1.65)+3*ridge(y+101,1.35)+2*ridge(y+119,1)
+    lotus = np.hypot(((x+5)%10-5)/4.3,(y+86)/10)
+    beads = np.hypot((x+3)%6-3,y+115)
+    crown = 4*ridge(lotus-1,.19)+2.5*ridge(beads-1.95,.84)
     crown += 3*ridge(lotus-.55,.26)+2*ridge((x+3)%7-3,1.6)*ridge(y+129,7)
-    crown += 2*ridge(np.hypot(((x+4)%9-4.5)*1.8,y+122)-6,1.5)
+    crown += 2*ridge(np.hypot(((x+4)%9-4.5)*1.8,y+105)-4,1.25)
+    for course in (-121,-111,-99):
+        crown += 4*ridge(y-course,1.55)-2*ridge(y-course-2.1,1)
     if not lean:
         arch = np.hypot((x+48)/21,(y+88)/42)
         frame = 4*ridge(arch-1,.11)+1.5*ridge(arch-.64,.08)+2*ridge(arch-.88,.071)*np.cos(y*.89)+.53*wear
         crown = np.where(x < -48,frame,crown)
+        lintel = (x >= -48) & (x < 2)
+        crown = np.where(lintel,1.6*ridge((x+2)%4-2,.93)*ridge(y+126,7),crown)
     relief = np.where(y < -85,crown-13,relief)
     ornament = (y < -85) | (ax > 87)
     relief += .21*wear+.055*grit+ornament*(.38*wear+.18*grit)
@@ -233,19 +237,56 @@ def carving(lean):
     if lean:
         power *= 1-.39*spot(9,9,19,14)-.28*spot(26,-45,49,9)
         power += 47*spot(16,49,15,6)+23*spot(-30,-27,19,6)+18*spot(19,4,8,29)
+        # High raking light catches the narrow bridge and the far eyelid.
+        power *= 1-.43*spot(12,-7,21,14)-.32*spot(37,-8,11,11)
+        power += 67*ridge(x+4,1.6)*ridge(y+14,17)+27*spot(31,-23,12,5)
+        power += 22*spot(29,-103,32,18)+12*spot(-41,-46,28,33)
+        power *= 1-.42*spot(0,-76,13,10)-.65*spot(4,-46,41,11)
+        power *= 1-.31*spot(14,26,19,23)-.35*spot(32,49,29,8)
+        power += 57*spot(9,-14,14,15)+37*spot(0,7,6,8)+22*spot(27,4,14,9)
+        power += 35*ridge(x-3,1.9)*ridge(y+9,19)
+        power += 61*spot(12,38,7,2)+44*spot(23,42,5,2)
     else:
         power *= 1-.23*spot(0,13,13,17)-.21*spot(31,-36,43,19)
-        power += 34*spot(10,47,7,3)+27*spot(-7,45,8,2)
-        power += 21*spot(74,5,12,53)+29*spot(23,5,16,12)
-        power += 61*spot(5,18,2.5,8)+24*spot(-7,46,5,2)
-        power += 74*spot(7,48,5,1.85)+22*spot(-5,48,6,1.5)
+        power += 12*spot(74,5,12,53)+23*spot(23,5,16,12)
+        power += 103*spot(7,48,5,1.85)+95*spot(-5,48,4,1.8)
         power += 35*spot(-8,21,3,1.4)+21*spot(11,23,2,2)
         power *= 1-.6*spot(-8,25,4,2.6)-.66*spot(9,25,4,2)
         power *= 1-.75*spot(0,46,1.25,13)
         power += 22*ridge((x+3)%7-3,1.5)*spot(30,-85,24,7)
-        power *= 1-.52*spot(35,-23,3.2,3.4)-.14*spot(35,-16,15,6)
-        power += 30*spot(33,-25,1.31,1.55)
-        power *= 1-.55*spot(-21,-124,27,17)
+        power *= 1-.57*spot(35,-23,3.1,3.4)-.13*spot(35,-16,15,6)
+        open_iris = np.hypot(x-35,(y+23+.145*(x-36))*1.05)
+        power += 87*spot(33,-25,1.15,1.4)+31*ridge(open_iris-4.4,.87)*ridge(y+23,6)
+        power *= 1-.56*spot(-38,-22,14,6)
+        power += 66*ridge(y+20-.16*(x+36)-.009*(x+36)**2,1.25)*ridge(x+32,9)
+        power *= 1-.47*spot(33,14,16,9)-.42*spot(12,50,13,7)
+        power += 48*spot(27,5,13,5)
+        power += 47*ridge(lip+5,1.05)*ridge(x-7,15)
+        power *= 1-.78*ridge(lip,1.6)*ridge(x,24)
+        power += 51*ridge(x-4.7,1.12)*ridge(y+13,15)
+        power += 53*ridge(x+2.7,1.12)*ridge(y+14,16)
+        power += 24*spot(74,14,10,39)+12*spot(69,-35,9,25)
+        power += 30*ridge(ear-.68,.085)*spot(71,-27,9,18)
+        power *= 1-.36*spot(96,-29,14,39)-.24*spot(97,44,13,39)
+        # Pick out the bevels of the nose block, the underside of the lip
+        # and the two worn ridges that run down to the chin.
+        power *= 1-.36*spot(3,4,15,9)-.68*spot(6,24,7,8)-.38*spot(-5,43,10,4)
+        power += 92*spot(2,14,1.85,8)+58*spot(-10,18,4,1.7)+49*spot(9,21,2.6,1.7)
+        power += 59*spot(1,9,2.3,1.4)+53*spot(15,4,3,1.3)+49*spot(3,19,2.4,3)
+        power *= 1-.35*spot(-3,30,13,6)
+        power += 33*spot(17,29,1.9,6)+31*spot(26,32,6,1.1)
+        power += 17*ridge(ax-26+.36*(y-39),3.6)*ridge(y-41,17)
+        power += 34*spot(6,37,7,1.2)+26*spot(3,49,4,1.75)
+        # Fine grooves on the underside are nearly lost in the cast shadow.
+        power = np.where(lintel & (y < -85),
+                         (12+4*wear+18*ridge((x+2)%4-2,1)*ridge(x,25))*ridge(y+130,12),power)
+    for course in (-121,-111,-99):
+        flutes = ridge(x-26,28)*(x>2) if not lean else ridge(x-29,51)
+        power *= 1-.81*ridge(y-course-1.6,1.35)*flutes
+        power += 61*ridge(y-course+.6,1.08)*flutes
+    if not lean:
+        power *= 1-.9*spot(56,-125,19,44)
+        power += 47*ridge((x+4)%10-5,1.4)*spot(27,-91,23,7)
     # Warm stone in half-light with pale, desaturated pinpoints.
     rgb = np.stack([power*.92+8,power*.98+5,power*.37+6],-1)
     rgb += spot(94,-18,18,89)[...,None]*[3,-3,0]
@@ -269,14 +310,16 @@ def carving(lean):
             for i,u in enumerate(xs):
                 s = min(i,len(xs)-1-i,j,len(ys)-1-j)
                 chip = max(0.,sin(u*1.54+v*2.5)*cos(v+u*.4)-.44)
-                edge = [3.6,.72,0][min(s,2)]+chip*(3 if s<2 else .09)
+                erosion = .55+.35*cos(v*.22+u*.17)+.22*sin(u*.39-v*.14)
+                edge = [3.3,.68,0][min(s,2)]+chip*(4 if s<2 else .09)
                 yy = v+.008*(abs(u)-20)+.43*sin(u*.1+v*.015)
                 yy += 3.45*exp(-(u/17)**2)*exp(-((v-35)/7)**2)
-                yy += 1.23*sin(.055*u)*cos(v*.08)+chip*.59
+                yy += 1.23*sin(.055*u)*cos(v*.08)+chip*.89
+                yy += (1 if j==0 else -1 if j==len(ys)-1 else 0)*(.84*erosion-.47)
                 xx = u+.021*(v-top)*sin(a*.12)+.28*cos(v*.23)+.48*sin(.09*v+u)+.43*chip
                 U,V = (xx+119)/234,min(.999,max(.001,(yy+146)/222))
                 z = relief[round(V*511),round(U*511)]
-                value = (.31+.21*sin(v+u) if not s else (.85-chip*.68 if s==1 else 1))
+                value = (.63-.49*erosion if not s else (.95-chip*.87 if s==1 else 1))
                 if j==1:
                     value *= 1.64
                 if s==1 and (j==1 or i==1):
@@ -302,15 +345,15 @@ def carving(lean):
             block(a,b,top,bottom)
     # Broken upper row. A rectangular gap is visible through the left half.
     if lean:
-        block(-94,0,-100,-85)
-        block(0,61,-100,-85)
+        block(-98,0,-101,-85)
+        block(0,61,-101,-85)
         return
-    for a,b,t,h in [(-79,-48,-142,-85),(-48,2,-142,-116),(2,57,-142,-85)]:
+    for a,b,t,h in [(-79,-48,-142,-85),(-48,2,-142,-114),(2,61,-142,-85)]:
         block(a,b,t,h)
         backing(a,t,b,h)
     # Return surfaces of the opening cast shade across the recessed lintel.
     quad([point(u,v,41) for u,v in [(-48,-116),(2,-116),(2,-85),(-48,-85)]],
-         [(37,36,24),(41,42,26),(57,62,43),(51,54,45)],
+         [(30,29,19),(33,34,19),(52,56,35),(47,48,36)],
          uv=((0,0),(.35,0),(.35,.32),(0,.32)))
     for u,offset in [(-48,5),(2,-7)]:
         quad([point(a,b,d) for a,b,d in [(u,-116,10),(u+offset,-116,39),
@@ -364,15 +407,19 @@ def tube(path, color, sides=12, depth_scale=1, light_angle=-1.2, bark=False):
 def timber():
     # Shallow sag of the long upper pole. Two hangers pass behind
     # the fighter. The walkable timber spans X 234..372 at the centreline.
-    tube([(-44,51,33,6,.41),(134,69,33,4,.69),(229,79,33,4,1),
-          (305,81,33,3.8,1.2),(388,80,33,3.4,.83),(511,74,33,3.5,.61),
-          (678,52,33,6,.75)],(27,25,20),10,1,-.7,True)
-    for x,w in [(267,7.3),(351,9.6)]:
-        tube([(x,79,24,w*.61,.86),(x,91,24,w*.55,1.22),
-              (x+.43,143,24,w*.52,1.04),(x-.36,202,24,w*.56,.77)],(25,23,14),10,1,-2.25,True)
+    tube([(x,81-.00019*(x-314)**2,33,4+.000012*(x-314)**2,
+           .52+.61*exp(-((x-292)/142)**2)) for x in range(-46,699,24)],
+         (25,23,21),12,1,-.7,True)
+    for x,w in [(268,7.7),(351,9.9)]:
+        tube([(x,78,24,w*.6,.83),(x,91,24,w*.52,.89),
+              (x+.43,143,24,w*.54,.87),(x-.36,195,24,w*.55,.94),
+              (x-.25,203,24,w*.8,.7)],(24,22,15),12,1,-2.25,True)
+        for y in (81,84,196,199):
+            tube([(x-w*.61,y+.6,23,1.3,.72),(x,y,16,1.45,.95),
+                  (x+w*.61,y-.8,23,1.4,.65)],(24,22,18),8)
     rows = []
     for i,x in enumerate([234,236,248,269,301,320,350,368,371,372]):
-        h = [12,13,12,12,12,14,12,16,16,15][i]
+        h = [13,14,13,12,12,13,14,16,17,15][i]
         k = .5 if i in (0,9) else 1
         row = []
         for j,(d,y,c) in enumerate([(19,198.4,(23,18,12)),(0,201,(20,15,11)),
@@ -381,7 +428,9 @@ def timber():
                 (19,198.4,(10,8,6))]):
             if j>=3:
                 y += .77*sin(.21*x+j*.5)+.38*cos(.39*x)
-            row.append(((x,y,d),tint(c,1.16*k*rand(.64,1.37)),(j*.083,.51+.47*(x-234)/138)))
+            # Ragged split ends stop at the surveyed top corners.
+            cut = [2,0,2,0,1,4,2,1,2][j] if i in (0,9) else 0
+            row.append(((x+cut*(1 if i==0 else -1),y,d),tint(c,1.04*k*rand(.64,1.37)),(j*.083,.51+.47*(x-234)/138)))
         rows.append(row)
     grid("grain",rows)
     for i in (0,-1):
@@ -391,14 +440,14 @@ def timber():
 
 def stairs():
     # Rear joints, front joints and forward edges of the fan of stone ribs.
-    rear = [185,208,239,282,334,384,423,448]
-    front = [140,173,227,246,321,403,468,493]
-    top = [279,280,280,282,282,281,277,272]
-    bottom = [291,296,300,306,313,314,309,298]
+    rear = [185,208,237,282,335,383,422,448]
+    front = [149,177,229,247,321,406,472,497]
+    top = [279,281,282,283,282,283,278,274]
+    bottom = [291,294,304,309,316,317,311,297]
     def place(i,t):
-        return (rear[i]+(front[i]-rear[i])*t,top[i]+(bottom[i]-top[i])*t,102-t*84)
+        return (rear[i]+(front[i]-rear[i])*t,top[i]+(bottom[i]-top[i])*t,102-t*65)
     def stone(i):
-        return tint((48,60,55),[.46,.51,.59,.71,.97,1.06,.88,.59][i])
+        return tint((52,60,51),[.44,.5,.56,.65,.89,.99,.86,.61][i])
     for i in range(len(rear)-1):
         for step in range(3):
             rows = []
@@ -407,25 +456,25 @@ def stairs():
                 t = (step+v)/3
                 a,b = place(i,t),place(i+1,t)
                 row = []
-                for u in (0,.06,.37,.74,.94,1):
+                for u in (0,.10,.37,.74,.9,1):
                     x,y,d = [l+(r-l)*u for l,r in zip(a,b)]
-                    y += dy+1.35*sin(pi*u)+rand(-.38,.38)
+                    y += dy+1.9*sin(pi*u)+rand(-.34,.34)
                     c = tint(stone(i),k*rand(.68,1.14)*(.68+.15*step))
                     if u==0 or u==1:
                         c = tint(c,.33)
                     row.append((cast(x,y,d),c,(x/44,.01+t*.47)))
                 rows.append(row)
             grid("grain",rows)
-    for i,w in enumerate([4.2,4.5,5,6,7,7,6,4.5]):
+    for i,w in enumerate([3.8,4.1,5.2,6.8,7.4,7.9,6.4,4]):
         rows = []
-        for t,dy,k in [(0,-3,1.22),(.05,-4,1),(.46,-6,.92),(.78,-8,.81),
-                       (.84,-11,.71),(.87,-8,.31),(.94,6,.12)]:
+        for t,dy,k in [(0,-4,1.12),(.05,-5,1),(.46,-6,1),(.78,-6,.93),
+                       (.83,-6,.88),(.85,-5,.31),(.94,6,.12)]:
             x,y,d = place(i,t)
             row = []
-            for j,(f,h,factor) in enumerate([(-1,12,.26),(-1,1,.52),(-.77,0,1.37),
-                                           (.67,0,1),(.94,1,.59),(1,13,.17)]):
-                c = tint(stone(i),k*factor*rand(.77,1.07))
-                row.append((cast(x+f*w*(.72+.46*t)+rand(-.63,.63),y+dy+h+rand(-.58,.58),d-2),c,(j*.08,.01+t*.47)))
+            for j,(f,h,factor) in enumerate([(-1,12,.26),(-1,1,.52),(-.84,0,1.22),
+                                           (.82,0,1.05),(.98,1,.59),(1,13,.17)]):
+                c = tint(stone(i),k*factor*rand(.87,1.08))
+                row.append((cast(x+f*w*(.72+.47*t)+rand(-.43,.43),y+dy+h+rand(-.28,.28),d-2),c,(j*.08,.01+t*.47)))
             rows.append(row)
         grid("grain",rows)
 
@@ -439,11 +488,11 @@ def basin():
     y,x = np.mgrid[0:1:512j,0:1:512j]
     x,d = x*780-70,y*370-175
     soil = .77+.095*noise(14,11)+.088*noise(48,32)+.15*noise(260,210)
-    pools = 1.08*bell(x,d,218,-6,96,52)+.99*bell(x,d,477,12,52,51)
-    pools += .72*bell(x,d,355,-15,97,42)
+    pools = 1.07*bell(x,d,218,-4,96,49)+1.68*bell(x,d,477,6,53,46)
+    pools += .68*bell(x,d,355,-14,97,39)
     shade = 1-.84*bell(x,d,330,28,118,27)-.69*bell(x,d,135,7,28,33)
     soil = soil*shade*pools*(.75+.25*bell(x,d,202,4,150,61))
-    save("moss",soil[...,None]*[56,60,18]+[6,6,6])
+    save("moss",soil[...,None]*[56,59,21]+[6,6,6])
     rows = []
     for d in [-175,-125,-86,-60,-32,0,18,48,80,132,195]:
         row = []
@@ -475,25 +524,56 @@ def basin():
         for x,i in [(x0,0),(x1,-1)]:
             grid("grain",[[(row[i][0],(11,9,10),row[i][2]),
                            ((x,416,row[i][0][2]),(6,4,8),row[i][2])] for row in rows[:7]])
+    # Broken lips of rock follow the risers. Vary the overhang along each
+    # fracture, leaving the crossing at the play plane unchanged.
+    for x,y,d,side,profile in [
+            (92,209,-14,-1,[(18,-1),(5,2),(1,6),(3,17),(-1,25),(0,54),(7,62)]),
+            (140,273,-9,-1,[(26,-2),(6,-2),(0,2),(2,9),(-1,13),(4,28)]),
+            (515,241,-14,1,[(34,-1),(9,-1),(4,3),(-1,12),(2,16),(0,28),(2,69)])]:
+        rows = []
+        for i,(u,v) in enumerate(profile):
+            row = []
+            for j,(dx,z,c) in enumerate([(6,7,(22,20,16)),(0,0,(45,43,39)),(3,-3,(20,19,21)),
+                                          (13,-4,(11,10,11)),(37,-5,(9,8,9))]):
+                f = .77+.23*cos(i*2.7+j)
+                if i<=1 and x==140:
+                    f *= 1.55
+                if i>3:
+                    f *= .56
+                row.append((cast(x+side*(u+dx),y+v,d+z),tint(c,f),(.12*j,.062*i)))
+            rows.append(row)
+        grid("grain",rows)
     # Exposed roots across the edge of the steps.
     for path in [[(125,272,6),(144,285,3),(154,295,-4),(155,300,-6),(153,306,-10),(158,311,-14),(171,317,-19)],
                  [(148,295,1),(156,300,1),(167,301,-2),(183,307,-3)],
                  [(179,293,9),(205,296,7),(218,300,6),(223,305,5),(239,309,4),(247,313,5),(269,317,3)],
-                 [(445,296,9),(449,303,3),(453,308,2),(454,314,1),(450,318,1),(429,324,0),(408,325,-3),(398,336,-12),(382,339,-20)],
-                 [(453,317,2),(432,324,1),(415,324,0),(400,321,-1),(382,325,-2)]]:
+                 [(444,298,10),(445,303,7),(450,307,3),(452,312,1),(455,323,0)],
+                 [(454,314,1),(448,317,0),(445,321,-1),(433,323,-2),(420,323,-2),(408,326,-5),
+                  (402,331,-7),(403,333,-9),(396,336,-12),(380,338,-18)],
+                 [(411,326,-6),(404,325,-6),(399,322,-4),(391,321,-2),(384,322,-2)],
+                 [(402,331,-9),(398,331,-9),(394,334,-10),(389,334,-12)],
+                 [(229,307,2),(236,310,1),(242,303,1),(248,302,1),(251,309,0),(262,313,-1)]]:
         for under in [True,False]:
-            tube([(x,y+under*2,d+under*2,(3.2-i*2.9/(len(path)-1))*(1+.28*under),1)
-                  for i,(x,y,d) in enumerate(path)], (9,8,7) if under else (34,34,28),
+            width = 1.7 if path[0][0] in (411,402,229) else 3.15
+            tube([(x,y+under*2,d+under*2,width*(1-.92*i/(len(path)-1))*(1+.28*under+.21*sin(i*2.3)),.94+.26*cos(i*2))
+                  for i,(x,y,d) in enumerate(path)], (9,8,7) if under else (40,39,33),
                  8,1,-.61 if path[0][0]<300 else -2.5,True)
 
 
 def boulder(x,y,d,w,h,col,rim=0):
     rows = []
-    for i,(v,k) in enumerate([(-1,.04),(-.92,.41),(-.66,.74),(-.2,1),(.4,1),(.91,.77),(1,.06)]):
+    fractured = d>270 or d<0
+    widths = [.16,.64,.85,1,.92,.83,.16] if fractured else [.04,.41,.74,1,1,.77,.06]
+    for i,(v,k) in enumerate(zip([-1,-.92,-.66,-.2,.4,.91,1],widths)):
         row = []
         for j in range(13):
             theta = tau*j/12
-            p = cast(x+w*cos(theta)*k*(1+.06*sin(4*theta+i)),y+v*h,d)
+            if fractured:
+                # Fractured rock with planar shoulders and broken ridgelines.
+                shear = .11*sin(3*theta+x)+.065*cos(i*3+theta*5)
+                p = cast(x+w*(cos(theta)*k*(1+shear)+v*.13),y+h*(v+shear*.57),d)
+            else:
+                p = cast(x+w*cos(theta)*k*(1+.06*sin(4*theta+i)),y+v*h,d)
             p.z += sin(theta)*w*k
             if rim:
                 # Broken angular shoulders and a cold, narrow sky reflection.
@@ -501,11 +581,17 @@ def boulder(x,y,d,w,h,col,rim=0):
                 p.x += w*rand(-.09,.09)
             c = tint(col,rand(.82,1.1)*(.21+.67*max(0,-v)**3*(1-.51*cos(theta))))
             if d==347:
-                c = tuple(a+b*exp(-((v+.2)/.31)**2) for a,b in zip(c,(24,29,33)))
+                c = tuple(a+b*exp(-((v+.2)/.27)**2) for a,b in zip(c,(30,33,35)))
+                c = tint(c,.95+.24*sin(theta*5+i*1.8))
+            if d==309:
+                # Haze behind the flowers separates the stems from the cliff.
+                c = tuple(a+b*exp(-((p.y-265)/73)**2) for a,b in zip(c,(23,20,16)))
             if rim:
                 glint = max(0,cos(theta)*rim)**4*(.6 if i==1 else 1 if i==2 else .28 if i==3 else .06)
-                c = tuple(a+b*glint*rand(.66,1.12) for a,b in zip(c,(39,37,42)))
-            row.append((p,c,(j/12,.01+i/14)))
+                c = tuple(a+b*glint*rand(.66,1.12) for a,b in zip(c,(34,34,34)))
+            if d < -80 and i==1:
+                c = tint(c,1.57)
+            row.append((p,c,(j/5 if d>270 else j/12,.01+i/14)))
         rows.append(row)
     grid("grain",rows)
 
@@ -516,26 +602,27 @@ def background():
     color = np.full((512,512,3),[10.,9.,10.])
     for a,b,w,h,col in [(280,36,91,83,[17,19,7]),(232,160,71,69,[69,62,45]),
                         (152,191,50,60,[46,47,27]),(492,209,56,70,[95,114,55]),
-                        (317,138,32,53,[34,44,18]),(65,166,60,40,[56,59,61]),
-                        (619,70,38,33,[39,41,13])]:
+                        (317,138,32,53,[34,44,18]),(65,166,60,40,[44,47,51]),
+                        (520,182,21,31,[24,25,17]),(619,70,38,33,[46,46,23])]:
         color += bell(u,v,a,b,w,h)[...,None]*col
-    for a,b,k in [(223,148,1.4),(237,146,.61),(514,191,.6),(491,206,.42)]:
+    for a,b,k in [(223,148,1.55),(237,146,.64),(514,191,.6),(491,206,.42)]:
         color += k*(bell(u,v,a,b,2.4,3.1)+.26*bell(u,v,a,b+5,4,25))[...,None]*[55,53,34]
     color *= (1-.65*bell(u,v,317,117,30,39)-.38*bell(u,v,233,137,21,32))[...,None]
+    color *= (1-.51*bell(u,v,526,238,17,27))[...,None]
     save("haze",color*haze[...,None])
     quad([cast(x,y,545) for x,y in [(-135,-90),(775,-90),(775,430),(-135,430)]],
          WHITE,"haze")
-    for b in [(55,199,347,55,93,(49,48,51),.7),(98,245,309,39,82,(57,56,59),1),
-              (570,257,295,49,101,(35,34,24)),(494,290,286,48,49,(50,53,30)),
+    for b in [(57,195,347,45,91,(34,32,37),.54),(106,245,309,36,82,(57,56,59),1),
+              (580,257,295,48,97,(35,34,24)),(494,294,286,48,49,(50,53,30)),
               (485,307,83,26,41,(66,73,71),1),(501,304,54,27,36,(37,41,27)),
               (168,293,113,32,17,(42,38,26)),(539,337,-86,30,16,(27,27,27),-.71),
               (501,345,-91,23,13,(29,28,27),-.75),(479,350,-97,15,12,(32,31,30),-.78)]:
         boulder(*b)
     for x,w,d,slant,c in [(18,10,155,-37,(14,12,16)),(78,11,119,-66,(16,13,15)),
-                         (161,9,119,-9,(58,62,36)),(262,11,104,8,(70,70,49)),
-                         (463,10,210,-4,(49,48,27)),(518,10,132,48,(17,17,11)),
-                         (587,15,195,76,(21,19,19))]:
-        tube([(x-slant*t+2*sin(6*t)+(2*sin(11*t) if x==520 else 0),294-349*t,d,w*width,k)
+                         (161,9,119,-9,(58,62,36)),(262,11,104,8,(69,71,46)),
+                         (463,10,210,-4,(49,48,27)),(513,10,132,44,(22,21,16)),
+                         (592,15,195,76,(21,19,19))]:
+        tube([(x-slant*t+2*sin(6*t)+(1.2*sin(11*t) if x==513 else 0),294-349*t,d,w*width,k)
               for t,width,k in [(0,1.93,.53),(.04,1.09,.72),(.11,.98,.81),(.17,.91,.78),
                                 (.24,1,.94),(.33,1,1),(.46,.92,1.13),(.56,.94,.91),
                                 (.62,1.05,.64),(.66,1.13,.26),(.7,1.22,.15),(.83,1.34,.19),(1,1.69,.46)]],c,18,1,-1.54,True)
@@ -543,13 +630,13 @@ def background():
                  [(106,151,6),(134,157,4),(153,156,3),(166,160,2),(187,167,.75)],
                  [(481,166,11),(459,122,16),(444,45,23),(431,-30,32)]]:
         tube([(x,y,74,w,1) for x,y,w in path],(12,10,12),9)
-    for x,y,d,w,h,rim in [(77,234,-19,21,23,1.11),(91,247,-8,10,20,1.),
-                          (117,296,-8,24,22,.68),(535,274,-15,23,32,-1.04),
-                          (559,274,-7,33,31,-.52),(497,288,28,14,24,-1)]:
+    for x,y,d,w,h,rim in [(67,240,-9,20,26,.75),(93,247,-8,8,22,1.),
+                          (114,298,-5,24,22,.53),(535,282,-6,23,32,-.8),
+                          (559,279,-7,33,31,-.52),(497,288,28,14,24,-1)]:
         boulder(x,y,d,w,h,(25,23,25),rim)
     # Two out-of-focus lights peeping through the right canopy.
-    for x,y,d,w,h,shade in [(630,99,36,8,6,(106,102,105)),
-                             (614,99,35,5,4,(59,60,64))]:
+    for x,y,d,w,h,shade in [(629,99,36,10,8,(121,113,99)),
+                             (614,99,35,7,6,(76,72,67))]:
         rows = []
         for i in range(9):
             row = []
@@ -592,9 +679,9 @@ def canopy():
         (160,81,77,88,83,11),(199,98,56,67,81,10),(134,22,115,113,52,10),
         (34,28,83,108,42,11),(74,-54,214,150,27,10),(163,46,83,88,31,10),
         (176,124,49,45,32,10),(243,11,58,65,49,17),(299,13,71,65,55,19),
-        (393,20,51,69,96,11),(432,66,39,49,89,10),(462,34,117,156,91,11),(467,122,60,65,95,10),
-        (522,74,108,119,71,11),(594,144,99,78,54,10),(638,123,85,142,82,11),
-        (482,1,167,89,43,10),(514,79,126,108,38,11),(576,95,143,117,66,10),
+        (393,20,51,69,96,11),(427,66,42,49,89,10),(481,34,98,145,91,11),(469,122,60,65,95,10),
+        (522,74,108,119,71,11),(594,144,99,78,54,10),(649,123,76,142,82,11),
+        (482,1,167,89,43,10),(519,79,115,108,38,11),(576,95,143,117,66,10),
         (444,82,42,73,59,10),(475,143,39,61,52,11),(587,-39,135,87,88,12)]:
         for i in range(3):
             a = rand(-.5,.5)
@@ -620,20 +707,28 @@ def canopy():
 
 
 def flowers():
-    for x,y,s in [(119,230,1.03),(131,248,.77),(581,209,1.12),(563,221,.86)]:
-        k = 1 if x<200 else .54
+    for x,y,s in [(119,231,1.23),(131,248,.92),(581,209,1.12),(563,221,.86)]:
+        k = 1 if x<200 else .32
         tube([(x-13*s,y+45*s,31,1.7,.72),(x-4*s,y+17*s,31,.84,1),(x,y,31,1,1)],
              (22,22,14),6)
-        for i in range(5):
-            a = i*tau/5+.34
-            path = []
-            for t,w,f in [(0,.6,.54),(.38,2.8,.69),(.79,3.25,.63),(1,.27,.19)]:
-                path.append((x+cos(a)*t*s*12,y+sin(a)*t*s*7+5*t*t*s,25-i,w*s,f*k))
-            tube(path,(82,70,88),9,1,-.48)
-            if x<200:
-                # A sliver of reflected sky across the upper petal rim.
-                tube([(u,v-1.9*s,d-3,.55*s,f) for u,v,d,w,f in path],
-                     (175,165,184),6,1,-1.2)
+        # Fold each petal around a raised midrib and curl its tip down.
+        # The rear lobes catch sky light, the forward lobes shade the throat.
+        for i,(a,length,droop) in enumerate([(-2.22,10,2),(-.76,11,3),(-3.12,9,5),(.13,10,6),(1.31,8,5)]):
+            rows = []
+            for t,w,rim in [(0,.3,.52),(.32,2.7,1),(.59,3.5,1.35),(.83,3,1),(1,.46,.38)]:
+                row = []
+                for j,u in enumerate([-1,-.7,0,.7,1]):
+                    edge = u*u
+                    r = t*length
+                    px = r*cos(a)-w*u*sin(a)
+                    py = r*sin(a)*.62+w*u*cos(a)+droop*t*t-2.4*sin(t*pi)-edge*1.25
+                    z = 27-i*3-2*sin(pi*t)+2.1*edge
+                    c = tint((42,31,52),k*rim*(.33+.31*edge+.15*sin(a)))
+                    if j==(0 if cos(a)>0 else 4):
+                        c = tint((169,158,184),k*rim*(.89 if i<2 else .51))
+                    row.append((cast(x+s*px,y+s*py,z),c,(j*.06,.45*t)))
+                rows.append(row)
+            grid("grain",rows)
 
 
 def export():
