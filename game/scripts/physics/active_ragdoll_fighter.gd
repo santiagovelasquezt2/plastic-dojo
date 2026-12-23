@@ -2009,7 +2009,7 @@ func _swing_pose() -> Array[float]:
 	# descent. A final curl brings both feet beneath the body.
 	var turn := smoothstep(0, 15, t) * (1 - smoothstep(22, 34, t))
 	var tucked: Array[float] = [-4, -9, 5, 9, 98, 48, -45, 46, 132, 87, -24]
-	return _blend_air(tucked, [91, 108, 100, 147, 186, 92, 60, 101, 124, 102, 83], turn)
+	return _blend_air(tucked, [81, 85, 79, 147, 186, 92, 60, 101, 124, 102, 83], turn)
 
 
 func _pose() -> Array[float]:
@@ -2686,7 +2686,9 @@ func _balance(dt: float) -> void:
 	if action == &"firefly" and frame > 4 and frame <= 26:
 		gravity = 0
 	if _jump_take in [0, 1] and _jumping and action == &"":
-		gravity = 33.0 if _jump_take == 0 or _bridge_jump else UP_G
+		# V2 3439–3467. About 28 ticks from the running push to the
+		# right planks, with a 1.2 m loss from the second launch.
+		gravity = 33.0 if _jump_take == 0 else (48.0 if _bridge_jump else UP_G)
 	if _air_strike() and not grounded:
 		gravity = 34.0 if _air_take == 0 else 43.0
 	var accel := _drive_root(dt, velocity, gravity)

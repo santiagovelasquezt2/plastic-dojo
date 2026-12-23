@@ -683,7 +683,7 @@ func _drive_air(f: int, edge: bool) -> void:
 			camera.position = Vector3(1.83 + 1.02 * pan, 1.97 - .91 * pan, 7.34 - 2.13 * pan)
 		"double_jump":
 			p1.set_move(1 if f >= 5 and f < 58 else 0, true)
-			if edge and f in [21, 40, 78]:
+			if edge and f in [21, 35, 78]:
 				p1.press(&"jump")
 			if p1._extra_jump and p1._velocity().y > 0:
 				_once("double_jump")

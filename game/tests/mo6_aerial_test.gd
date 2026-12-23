@@ -161,6 +161,31 @@ func _running_jump(side: int) -> void:
 	f.free()
 
 
+func _bridge(side: int) -> void:
+	# Step up by the Glade's plank height, with a running second press
+	# 14 ticks after leaving the lower deck. Measure contact, not the pose clock.
+	var ledge := _block(Vector3(side * 4.25, 1.44, 0), Vector3(3.2, .12, 1), Fighter.PLATFORM)
+	var f := _fighter(side, Vector3.LEFT * side * 1.4)
+	await _wait(24)
+	f.set_move(side, true)
+	await _wait(16)
+	f.press(&"jump")
+	await _wait(14)
+	f.press(&"jump")
+	var landed := -1
+	var layout := 0.0
+	for i in 38:
+		await _wait(1)
+		_check_links(f)
+		layout = maxf(layout, rad_to_deg(f.bodies.Torso.rotation.z) * side)
+		if f.grounded and f._on_deck and landed < 0:
+			landed = i + 1
+	_check(layout >= 74 and layout < 105, "horizontal crossing", layout)
+	_check(landed >= 24 and landed <= 33, "plant on right planks", landed)
+	f.free()
+	ledge.free()
+
+
 func _wall(side: int) -> void:
 	var wall := _block(Vector3(side * .47, 4, 0), Vector3(.1, 8, 1))
 	var f := _fighter(side, Vector3.UP * 3.7)
@@ -261,6 +286,21 @@ func _effects() -> void:
 	var fx: FX = preload("res://scenes/vfx/combat_vfx.tscn").instantiate()
 	root.add_child(fx)
 	fx.set_physics_process(false)
+	# A descending foot can be at floor height. In both cases, the
+	# second cue must replace the regular burst before it draws a frame.
+	for move in [&"punch", &"kick"]:
+		for height in [0.0, .1, .4, 2.4]:
+			var at := Vector3(-1.2, height, 0)
+			fx.trigger(move, at)
+			fx.trigger(&"air_hit", at)
+			for i in FX.LENGTH[&"air_hit"] * step:
+				fx.advance(1.0 / (step * 60))
+				var box := fx.mesh.get_aabb()
+				_check(fx._bursts.size() == 1 and fx.mesh.get_surface_count() == 1, "single chip spray", move)
+				_check(box.size.x > .01 and box.size.x < .5 * FX.H and box.size.y < .5 * FX.H, "clear contact", box)
+				_check((box.get_center() - at).slide(Vector3.BACK).length() < .12, "spray at tip", box)
+			fx.advance(1.0 / (step * 60))
+			_check(fx.mesh.get_surface_count() == 0, "no delayed shock", move)
 	for kind in [&"air_hit", &"wall_dust", &"air_step", &"dive_burst", &"dive_band"]:
 		var point := Vector3(1.8, 2.4, 0)
 		if kind == &"air_hit":
@@ -290,6 +330,7 @@ func _run() -> void:
 		await _strike(side, &"kick")
 		await _double(side)
 		await _running_jump(side)
+		await _bridge(side)
 		await _wall(side)
 		await _pin(side)
 		await _dive(side)
