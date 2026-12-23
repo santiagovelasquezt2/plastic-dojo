@@ -108,6 +108,8 @@ var _rest: Array[Vector3] = []
 var _parents: Array[int] = []
 var _anchors: Array[Vector3] = []
 var _mass := 0.0
+var _base_mass: Array[float] = []
+var _base_inertia: Array[Vector3] = []
 var _visuals: Dictionary[Node3D, Transform3D] = {}
 var _axis := 0.0
 var _run := false
@@ -356,6 +358,8 @@ func _part(id: StringName, x: int, y: float, length_px: float, radius: float, kg
 	add_child(body)
 	bodies[id] = body
 	_mass += kg
+	_base_mass.append(kg)
+	_base_inertia.append(body.inertia)
 	_rest.append(body.position)
 	_parts.append(body)
 	var anchor := Vector3(pivot_x, 420 - pivot_y, 0) * PX
@@ -500,6 +504,7 @@ func _physics_process(dt: float) -> void:
 	var landing := not grounded and pelvis.linear_velocity.y < -1.0
 	_probe_floor()
 	_apply_limp_damping(dt)
+	_apply_mass_swaps(dt)
 	if grounded:
 		_extra_jump = false
 		_wall_jump_side = 0
@@ -1950,6 +1955,47 @@ func _apply_limp_damping(dt: float) -> void:
 			if id in [&"UpperArmL", &"UpperArmR", &"LowerArmL", &"LowerArmR", &"ThighL", &"ThighR", &"ShinL", &"ShinR"]:
 				limp_f = 0.22
 			body.physics_material_override.friction = lerpf(base_f, limp_f, _limp_blend)
+
+
+func _apply_mass_swaps(dt: float) -> void:
+	# Prototype AttributeSet mass swaps, blended smoothly and restored on get-up.
+	# Keep conservative to preserve 60/120 Hz parity (hit_reactions_limp is sensitive).
+	var target_ext := 1.0
+	var target_pelvis := 1.0
+	var target_hand := 1.0
+	if knocked_down:
+		# Ragdoll/knockdown: relax extremities (prototype hand/foot 2.0 -> 0.5).
+		target_ext = 0.25
+	# Restore on get-up / normal states: targets fall back to 1.0 as knocked_down clears.
+	var weapon_active := has_melee_weapon() or (holding_prop and action != &"")
+	var throw_windup := action == &"throw" or (_motion != null and _motion.clip in [Motion.PROP_THROW, Motion.GRAB])
+	if not knocked_down and (weapon_active or throw_windup):
+		target_pelvis = 2.0
+	if not knocked_down and (has_melee_weapon() or holding_prop):
+		target_hand = 2.5
+	for i in _parts.size():
+		var body: RigidBody3D = _parts[i]
+		var id: StringName = body.name
+		var base: float = _base_mass[i]
+		var target_mul := 1.0
+		if id in [&"LowerArmL", &"LowerArmR", &"ShinL", &"ShinR"]:
+			target_mul = target_ext
+			if id.begins_with("LowerArm") and target_hand > 1.0:
+				target_mul = maxf(target_mul, target_hand)
+		elif id == &"Pelvis":
+			target_mul = target_pelvis
+		var target_mass := base * target_mul
+		var current := body.mass
+		if absf(current - target_mass) < 0.001:
+			continue
+		var rate := 6.0 if (target_mass < current or target_mul > 1.0) else 2.5
+		var new_mass: float = move_toward(current, target_mass, base * rate * dt)
+		if absf(new_mass - current) < 0.0001:
+			continue
+		var ratio := new_mass / base
+		body.mass = new_mass
+		body.inertia = _base_inertia[i] * ratio
+		_mass += new_mass - current
 
 
 # Relative to the standing motor. Get-up restores active balance on support.
