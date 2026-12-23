@@ -10,6 +10,8 @@ const MOVES := {
 }
 const REACTIONS := [Motion.HIT, Motion.FLOP, Motion.SUPINE, Motion.PRONE,
 	Motion.COMBO, Motion.BLOCK, Motion.GRAB, Motion.THROW, Motion.STAFF]
+const SPECIAL := [Motion.AERIAL, Motion.SWING, Motion.LIGHTNING, Motion.MEDITATE,
+	Motion.WHIP, Motion.PROP_THROW, Motion.CARRY, Motion.TAUNT]
 var knees := 0
 var stops := 0
 var samples := 0
@@ -19,6 +21,9 @@ var step: int
 var checks := 0
 var failures := 0
 var studies := {}
+var live_clips := {}
+var live_knees := 0
+var live_stops := 0
 
 
 func _initialize() -> void:
@@ -42,18 +47,25 @@ func _run() -> void:
 		return
 	Engine.physics_ticks_per_second = hz
 	step = hz / 60
-	for id in MOVES.keys() + REACTIONS:
+	for id in MOVES.keys() + REACTIONS + SPECIAL:
 		var path := ProjectSettings.globalize_path("res://").path_join("../research/motion/%s/keyposes.json" % id)
 		studies[id] = JSON.parse_string(FileAccess.get_file_as_string(path))
 		_source(id, studies[id])
 		_anatomy(id)
+	_check(studies.size() == 25 and Motion.CLIP_SPEC.size() == 25, "fighter clip coverage")
 	_check(knees == 0, "flamingo knees", knees)
 	_check(stops == 0, "joint stops", stops)
 	print("[MOTION] clips=", studies.size(), " keys=", keys, " poses=", samples, " knees=", knees, " stops=", stops)
 	_seams()
 	var sampled := checks
 	await physics_frame
+	physics_frame.connect(_observe)
 	await _live()
+	physics_frame.disconnect(_observe)
+	print("[MOTION] live clips=", live_clips.size(), " knees=", live_knees, " stops=", live_stops)
+	_check(live_knees == 0 and live_stops == 0, "live Jolt hinge limits")
+	for id in studies:
+		_check(live_clips.get(id, 0) >= 3 * step, id + " live coverage")
 	print("[MOTION] %s %d Hz total=%d source=%d live=%d failures=%d" % [
 		"PASS" if failures == 0 else "FAIL", hz, checks, sampled, checks - sampled, failures])
 	quit(int(failures > 0))
@@ -90,11 +102,14 @@ func _source(id: String, study: Dictionary) -> void:
 	var previous: Dictionary = {}
 	var start := 0
 	for key in study.keyframes:
-		if key.source_video != first.source_video:
+		# A camera cut can skip hundreds of frames in the same video.
+		if key.source_video != first.source_video or (previous and absf(
+				(key.pts_sec - previous.pts_sec) * 60 - (key.frame_60hz - previous.frame_60hz)) > 1):
 			first = key
 			start = int(key.frame_60hz)
-		# Derive the simulation index independently from presentation times.
-		var index := roundi((key.pts_sec - first.pts_sec) * hz) + start * step
+		# Quantize PTS once on the capture clock before upsampling.
+		# _between checks the intervening half ticks at 120 Hz.
+		var index := (roundi((key.pts_sec - first.pts_sec) * 60) + start) * step
 		var p := Motion.sample(id, float(index) / step)
 		var tag := "%s F%d " % [id, key.frame_60hz]
 		_check(absf(p.tick - key.frame_60hz) <= tol.timing_frames_60hz, tag + "PTS", p.tick)
@@ -109,7 +124,7 @@ func _source(id: String, study: Dictionary) -> void:
 			for axis in 3:
 				error = maxf(error, absf(wrapf(diff[axis], -180, 180)))
 			_check(error <= tol.joint_angle_deg, tag + joint, error)
-		if previous and previous.source_video == key.source_video:
+		if previous and key.frame_60hz != start:
 			_between(id, previous, key)
 		previous = key
 	for phase in study.phases:
@@ -225,6 +240,7 @@ func _live() -> void:
 		f.free()
 	await _interactions()
 	await _impact_lag()
+	await _special_actions()
 	floor_body.free()
 
 
@@ -509,3 +525,153 @@ func _impact_lag() -> void:
 	print("[MOTION] neck_lead=", lead, " hip_lead=", lag, " (60 Hz frames)")
 	f.free()
 	source.free()
+
+
+# Observe the actual bodies after the solver, including interactions and
+# passive falls. Check the final motor commands after aim, blends and IK too.
+func _observe() -> void:
+	for f: Fighter in get_nodes_in_group(Fighter.GROUP):
+		if not f._motion:
+			continue
+		var id := f._motion.clip
+		live_clips[id] = live_clips.get(id, 0) + 1
+		var finite := true
+		var safe := true
+		for i in f._parts.size():
+			var b := f._parts[i]
+			finite = finite and b.global_transform.is_finite() and b.linear_velocity.is_finite() and b.angular_velocity.is_finite()
+			if i == 0:
+				continue
+			var parent := f._parents[i]
+			var angle := rad_to_deg(angle_difference(f._parts[parent].rotation.z, b.rotation.z)) * f.facing
+			var joint: Generic6DOFJoint3D = f.get_node(str(f._parts[parent].name, "_", b.name))
+			var stop := rad_to_deg(joint.get("angular_limit_z/upper_angle"))
+			var crossed := not is_finite(angle) or absf(angle) > stop
+			live_stops += int(crossed)
+			_check(not crossed, id + " live " + b.name, [f._motion.tick, angle, stop])
+			if i in [6, 10]:
+				live_knees += int(angle > 8)
+				_check(angle <= 8, id + " live knee", [f._motion.tick, angle])
+			if f._last_angles:
+				var goal := rad_to_deg(angle_difference(f._last_angles[parent], f._last_angles[i])) * f.facing
+				safe = safe and absf(goal) <= Motion.MARGIN_LIMIT[i] + 0.001 and (i not in [6, 10] or goal <= 8)
+		_check(finite, id + " Jolt bodies")
+		_check(safe, id + " motor limits")
+
+
+func _special_actions() -> void:
+	# Input, clip, contact offset, expected source tick at that offset.
+	for row in [
+		[&"punch", Motion.AERIAL, 5, 12], [&"kick", Motion.AERIAL, 7, 39],
+		[&"dive", Motion.AERIAL, 38, 106], [&"lightning_ball", Motion.LIGHTNING, 24, 55],
+		[&"slam", Motion.LIGHTNING, 60, 105], [&"meditate", Motion.MEDITATE, 60, 60],
+		[&"firefly", Motion.MEDITATE, 4, 253], [&"taunt", Motion.TAUNT, 16, 16],
+		[&"victory", Motion.TAUNT, 18, 75]]:
+		var f := _fighter(0, 1)
+		var move: StringName = row[0]
+		await _wait(30)
+		if row[1] == Motion.AERIAL:
+			f.press(&"jump")
+			await _wait(17)
+		f.health = 40
+		f.chi = 3
+		if move == &"dive":
+			f.press(&"punch", Vector2(0, -1))
+		else:
+			f.press(move, Vector2.ZERO, move in [&"victory", &"meditate"])
+		await _wait(row[2])
+		await physics_frame
+		_check(f._motion.clip == row[1] and is_equal_approx(f._motion.tick, row[3]),
+			move + " event", [f._motion.clip, f._motion.tick])
+		match move:
+			&"lightning_ball":
+				_check(f._projectiles.size() == 1, "cast release")
+			&"meditate":
+				_check(f.pelvis.position.y > 1.2 and not f.grounded, "levitation")
+				await _wait(130)
+				_check(f.health == 100 and f._motion.tick >= 188, "meditation release")
+			&"victory":
+				await _wait(82)
+				_check(f._motion.tick == 75, "celebration repeat")
+				f.release_action()
+			&"firefly":
+				await _wait(16)
+				_check(f.pelvis.position.x > 1.5, "dash")
+			&"slam":
+				_check(f.grounded and f._phase_started, "ground wave")
+		await _wait(70)
+		_check(f.action == &"" and f._motion.clip != row[1], move + " exit")
+		f.free()
+	await _jumps()
+	await _props()
+
+
+func _jumps() -> void:
+	for move in [&"double_jump", &"wall_jump", &"grab"]:
+		var f := _fighter(0, 1)
+		var platform := StaticBody3D.new()
+		var collider := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		var ledge: bool = move == &"grab"
+		box.size = Vector3(3, 0.15, 1) if ledge else Vector3(0.1, 8, 1)
+		collider.shape = box
+		platform.add_child(collider)
+		platform.position = Vector3(0, 2.8, 0) if ledge else Vector3(0.48 if move == &"wall_jump" else 8, 4, 0)
+		platform.collision_layer = Fighter.PLATFORM if ledge else Fighter.WORLD
+		platform.collision_mask = 0
+		root.add_child(platform)
+		await _wait(30)
+		f.press(&"jump")
+		await _wait(3 if ledge else 22)
+		f.press(move, Vector2(0, 1), ledge)
+		await _wait(56 if ledge else 5)
+		_check(f._motion.clip == Motion.SWING, move + " motion", f._motion.clip)
+		if ledge:
+			_check(is_instance_valid(f.grip) and f._motion.tick >= 180, "ledge suspension")
+			f.press(&"jump")
+			await _wait(5)
+			_check(not f.grip and f._motion.tick >= 365 and f._velocity().y > 0, "swing release")
+		elif move == &"wall_jump":
+			_check(f._motion.tick < 52 and f._velocity().x < -2, "wall rebound")
+		else:
+			_check(f._motion.tick >= 163 and f._motion.tick <= 175 and f._velocity().y > 10, "second launch")
+		f.free()
+		platform.free()
+
+
+func _props() -> void:
+	for kind in ["nunchaku", "fish", "clay_pot", "crate", "shuriken"]:
+		var f := _fighter(0, 1)
+		await _wait(30)
+		var prop: WeaponProp = load("res://scenes/props/%s.tscn" % kind).instantiate()
+		root.add_child(prop)
+		_check(prop.pickup(f), kind + " pickup")
+		await _wait(30)
+		if kind in ["nunchaku", "fish"]:
+			f.swing_prop(Vector2(0, 1))
+			await _wait(13 if kind == "nunchaku" else 10)
+			_check(f._motion.clip == Motion.WHIP and f._motion.phase == &"active"
+				and (f._motion.tick >= 40) == (kind == "fish"), kind + " sweep")
+			await _wait(30)
+			_check(f._motion.clip != Motion.WHIP, kind + " recovery")
+		else:
+			if kind != "shuriken":
+				_check(f._motion.clip == Motion.CARRY and f._motion.tick >= 22, kind + " idle")
+				for walking in [false, true]:
+					f.set_move(1 if walking else 0)
+					for i in 24 * step:
+						await physics_frame
+						var hand := f.bodies.LowerArmR.to_global(Vector3.DOWN * 40 * Fighter.PX)
+						_check(prop.position.y > f.pelvis.position.y + 0.6, kind + " raised")
+						_check(hand.distance_to(prop.position) < 0.35, kind + " support hand")
+				_check(f._motion.clip == Motion.CARRY and f.pelvis.position.x > 0.5, kind + " walk")
+			f.press(&"throw", Vector2.RIGHT)
+			await _wait(8)
+			_check(f.held_prop == prop and f._motion.clip == Motion.PROP_THROW, kind + " windup")
+			await physics_frame
+			_check(not f.held_prop and f._motion.tick == (55 if kind == "shuriken" else 16), kind + " release")
+			await _wait(8)
+			_check(f._motion.clip == Motion.PROP_THROW and f._motion.phase == &"overshoot", kind + " follow-through")
+		f.free()
+		if is_instance_valid(prop):
+			prop.free()
