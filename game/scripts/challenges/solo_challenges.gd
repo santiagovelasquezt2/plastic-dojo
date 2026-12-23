@@ -1,0 +1,351 @@
+extends Node3D
+## Menu row numbers match ui_hud.md §6. Timers and cutoffs follow the later
+## capture audit research/09b §2.6 (Survival Plastic still guide-only).
+
+signal finished
+signal scored(points: int, medal: int)
+signal challenge_completed(mode: int, points: int, medal: int)
+
+enum Mode { TUTORIAL, SURVIVAL, SHARPSHOOTER, ACROBATICS = 4 }
+enum Medal { NONE, BRONZE, SILVER, GOLD, PLASTIC }
+const DURATIONS := {Mode.SURVIVAL: 600, Mode.SHARPSHOOTER: 180, Mode.ACROBATICS: 150}
+const CUTS := {
+	Mode.SURVIVAL: [1500, 5000, 12500, 20000],
+	Mode.SHARPSHOOTER: [5000, 15000, 30000, 40000],
+	Mode.ACROBATICS: [500, 3500, 15000, 35000]
+}
+const STAGES := {Mode.SURVIVAL: "city_park", Mode.SHARPSHOOTER: "staring_forest", Mode.ACROBATICS: "ninja_hideout"}
+const ARENA := preload("res://scenes/challenges/solo_arena.tscn")
+const TUTORIAL := preload("res://scenes/challenges/solo_tutorial.tscn")
+const Targets := preload("res://scripts/challenges/solo_targets.gd")
+const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
+# M 316–324 s, opening score 0 -> 100 -> 250 -> 450 -> 660 -> 890 ...
+const OPENING_POINTS := [100, 150, 200, 210, 230, 250, 270, 290, 320]
+const ARC := [Vector2(0, 10.2), Vector2(-2.05, 9.35), Vector2(2.05, 9.35),
+	Vector2(-4.1, 7.65), Vector2(4.1, 7.65)]
+
+@export_enum("Menu:-1", "Tutorial:0", "Survival:1", "Sharpshooter:2", "Acrobatics:4") var start_mode := -1
+@onready var menu := $Overlay/Menu
+var arena
+var tutorial
+var targets: Targets
+var mode := -1
+var active := false
+var score := 0
+var combo := 0
+var medal := Medal.NONE
+var seconds_left := 0.0
+var defeats := 0
+var longest_combo := 0
+var _enemy_health := 100
+var _respawn := 0.0
+var _last_platform: Node
+var _shot: Node3D
+var _velocity := Vector3.ZERO
+var _throwing := false
+var _hits := [0, 0, 0]
+var _lightning_hits := 0
+var _firefly_hits := 0
+var _first_wave := true
+var _combo_time := 0.0
+
+
+static func medal_for(row: int, points: int) -> Medal:
+	if CUTS.has(row):
+		for i in range(3, -1, -1):
+			if points >= CUTS[row][i]:
+				return (i + 1) as Medal
+	return Medal.NONE
+
+
+func _ready() -> void:
+	menu.menu = true
+	if start_mode >= 0:
+		start_challenge(start_mode)
+
+
+func show_menu() -> void:
+	active = false
+	mode = -1
+	for scene in [arena, tutorial]:
+		if is_instance_valid(scene):
+			remove_child(scene)
+			scene.queue_free()
+	arena = null
+	tutorial = null
+	menu.show()
+
+
+func start_challenge(row: int) -> void:
+	if row not in Mode.values():
+		return
+	show_menu()
+	mode = row
+	menu.selection = row
+	menu.hide()
+	score = 0
+	combo = 0
+	longest_combo = 0
+	defeats = 0
+	medal = Medal.NONE
+	_respawn = 0
+	_combo_time = 0
+	_last_platform = null
+	_throwing = false
+	_shot = null
+	_hits.fill(0)
+	_lightning_hits = 0
+	_firefly_hits = 0
+	_first_wave = true
+	seconds_left = DURATIONS.get(row, 0)
+	if row == Mode.TUTORIAL:
+		tutorial = TUTORIAL.instantiate()
+		tutorial.completed.connect(func() -> void: menu.awards[Mode.TUTORIAL] = Medal.PLASTIC)
+		tutorial.finished.connect(show_menu)
+		add_child(tutorial)
+		return
+	arena = ARENA.instantiate()
+	add_child(arena)
+	arena.setup(STAGES[row])
+	arena.hud.set_timer(seconds_left)
+	arena.hud.thresholds = CUTS[row]
+	arena.hud.previous_best = menu.records.get(row, 0)
+	match row:
+		Mode.SURVIVAL:
+			_spawn_enemy()
+			arena.player.combat_cue.connect(_count_power)
+		Mode.SHARPSHOOTER:
+			targets = Targets.new()
+			arena.add_child(targets)
+			targets.radius = .85
+			for point: Vector2 in ARC:
+				targets.place(Vector3(point.x, point.y, 0))
+		Mode.ACROBATICS:
+			if arena.stage.name == &"Glade":
+				arena.camera.global_position = Vector3(0, 3.4, 13.3)
+			_highlight_deck()
+	active = true
+
+
+func _award(points: int) -> void:
+	if not active:
+		return
+	score += points
+	medal = medal_for(mode, score)
+	longest_combo = maxi(longest_combo, combo)
+	_combo_time = .65
+	arena.hud.set_score(1, score)
+	arena.hud.medal = medal
+	scored.emit(score, medal)
+
+
+func _end() -> void:
+	active = false
+	if score >= menu.records.get(mode, 0):
+		menu.records[mode] = score
+		match mode:
+			Mode.SURVIVAL:
+				menu.statistics[mode] = {"Enemies Defeated": defeats,
+					"Lightning Ball Hits": _lightning_hits, "Firefly Hits": _firefly_hits}
+			Mode.SHARPSHOOTER:
+				menu.statistics[mode] = {"Large Targets": _hits[0], "Medium Targets": _hits[1],
+					"Small Targets": _hits[2], "Longest Combo": longest_combo}
+			Mode.ACROBATICS:
+				menu.statistics[mode] = {"Longest Combo": longest_combo}
+	menu.awards[mode] = maxi(medal, menu.awards.get(mode, 0))
+	arena.hud.results = true
+	arena.hud.combo = 0
+	arena.set_frozen(true)
+	challenge_completed.emit(mode, score, medal)
+
+
+func _physics_process(dt: float) -> void:
+	if not active:
+		return
+	seconds_left = maxf(0, seconds_left - dt)
+	if seconds_left < .000001:
+		seconds_left = 0
+	arena.hud.set_timer(seconds_left)
+	if seconds_left == 0 or arena.player.health <= 0:
+		_end()
+		return
+	arena.tick()
+	match mode:
+		Mode.SURVIVAL: _survival(dt)
+		Mode.SHARPSHOOTER: _sharpshooter(dt)
+		Mode.ACROBATICS: _acrobatics()
+	_combo_time = maxf(0, _combo_time - dt)
+	arena.hud.combo = combo if _combo_time > 0 else 0
+
+
+func _count_power(cue: StringName, _point: Vector3) -> void:
+	if arena.fighters[1].health >= _enemy_health:
+		return
+	if cue == &"firefly_burst":
+		_firefly_hits += 1
+	if cue == &"lightning_explosion":
+		_lightning_hits += 1
+
+
+func _spawn_enemy() -> void:
+	arena.replace_enemy()
+	_enemy_health = arena.fighters[1].health
+	arena.hud.enemy_health = 1.0
+
+
+func _survival(dt: float) -> void:
+	if _respawn > 0:
+		_respawn = maxf(0, _respawn - dt)
+		if _respawn == 0:
+			_spawn_enemy()
+		return
+	var enemy: Fighter = arena.fighters[1]
+	arena.hud.enemy_health = enemy.health * .01
+	if enemy.health < _enemy_health:
+		# S 457–459 s, 30 -> 184 on the first KO. Estimate scaling for
+		# later waves, whose individual KO bonuses are not isolated.
+		var points := _enemy_health - enemy.health
+		_enemy_health = enemy.health
+		if enemy.health == 0:
+			points += 150 + 50 * defeats
+			defeats += 1
+			_respawn = 1.5
+		_award(points)
+	if enemy.health > 0:
+		arena._spar(dt)
+
+
+func _sharpshooter(dt: float) -> void:
+	var player: Fighter = arena.player
+	if _throwing and player.action == &"punch" and player.frame >= 7:
+		_throwing = false
+		_shot = Targets.prop("shuriken")
+		arena.add_child(_shot)
+		_shot.global_position = player._tip()
+		_velocity = player._direction * 32
+	if _shot:
+		var start := _shot.global_position
+		_shot.global_position += _velocity * dt
+		_shot.rotate_z(22 * dt)
+		var hit := targets.strike(start, _shot.global_position, .15)
+		if hit or absf(_shot.position.x) > 12 or _shot.position.y < 0 or _shot.position.y > 13:
+			_shot.queue_free()
+			_shot = null
+			if hit:
+				combo += 1
+				arena.vfx.audio.play(&"plastic_clack")
+				var size_index := roundi((.85 - targets.hit_radius) / .17)
+				_hits[size_index] += 1
+				_award(OPENING_POINTS[mini(combo, OPENING_POINTS.size()) - 1] + size_index * 50)
+				if _first_wave and targets.discs.size() == 1:
+					_first_wave = false
+			else:
+				combo = 0
+	if not _first_wave and targets.discs.size() < 2:
+		# M 320–330 s switches to scattered targets. Later size changes
+		# and size bonuses are estimates, split over three minutes.
+		var size_index := clampi(floori((180 - seconds_left) / 60), 0, 2)
+		targets.radius = .85 - .17 * size_index
+		for attempt in 12:
+			var at := Vector3(randf_range(-7, 7), randf_range(2.1, 10.4), 0)
+			if at.distance_to(player.pelvis.global_position) > 2 and at.distance_to(targets.discs[0].position) > 2:
+				targets.place(at)
+				break
+
+
+# A 0–5.5 s. Project the next platform lip from the actual collision strip.
+func _highlight_deck() -> void:
+	var deck_name := "UpperRight"
+	if arena.stage.name == &"Glade":
+		deck_name = "LowerDeck" if _last_platform == arena.stage.get_node("UpperDeck") else "UpperDeck"
+	elif _last_platform and _last_platform.name in [&"UpperRight", &"LowerRight"]:
+		deck_name = "UpperLeft"
+	var deck: StaticBody3D = arena.stage.get_node(deck_name)
+	var shape: CollisionShape3D = deck.get_child(0)
+	var vertices: PackedVector3Array = shape.shape.get_faces()
+	var a := shape.to_global(vertices[0])
+	var b := shape.to_global(vertices[-1])
+	a.z = 0
+	b.z = 0
+	arena.hud.lip = PackedVector2Array([arena.camera.unproject_position(a), arena.camera.unproject_position(b)])
+
+
+func _acrobatics() -> void:
+	var player: Fighter = arena.player
+	if player.pelvis.global_position.y < -3:
+		_end()
+		return
+	if player.grounded:
+		combo = 0
+		_last_platform = null
+	if not is_instance_valid(player.grip):
+		return
+	var platform := player.grip.get_node_or_null(player.grip.node_b)
+	if platform and platform != _last_platform:
+		_last_platform = platform
+		_highlight_deck()
+		combo += 1
+		player.chi += 1
+		# A 1–4 s: 50, then 125. Late streaks advance by 1,000 (09b).
+		_award(mini(1000, 25 * (1 + combo)))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_echo() or tutorial:
+		return
+	if menu.visible:
+		_menu_input(event)
+		return
+	var move: StringName = arena.command(event)
+	if move.is_empty():
+		return
+	get_viewport().set_input_as_handled()
+	if move == &"back" or (not active and move in [&"jump", &"ok", &"guard"]):
+		if event.is_pressed():
+			show_menu()
+		return
+	if not active:
+		return
+	if mode == Mode.SHARPSHOOTER:
+		if move == &"punch" and event.is_pressed() and not _shot and arena.player.action == &"":
+			_throwing = true
+			arena.control(move, true)
+		elif move == &"jump":
+			arena.control(move, event.is_pressed())
+		return
+	if mode == Mode.ACROBATICS and arena.player.grip and move == &"kick" and event.is_pressed():
+		# T 200–215 s. Pump through the feet while the pinned hand stays put.
+		var axis: float = arena._aim(0).x
+		var side: float = signf(axis) if absf(axis) > .1 else arena.player.facing
+		for shin in [arena.player.bodies.ShinL, arena.player.bodies.ShinR]:
+			shin.apply_central_impulse(Vector3(side * 4, 1, 0) * shin.mass)
+		return
+	if move not in [&"ok", &"review"]:
+		arena.control(move, event.is_pressed())
+
+
+func _menu_input(event: InputEvent) -> void:
+	if not event.is_pressed():
+		return
+	var key := KEY_NONE
+	var button := JOY_BUTTON_INVALID
+	if event is InputEventKey:
+		key = event.physical_keycode if event.physical_keycode else event.keycode
+	elif event is InputEventJoypadButton:
+		button = event.button_index
+	else:
+		return
+	if key in [KEY_UP, KEY_DOWN, KEY_W, KEY_S] or button in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]:
+		var rows := Mode.values()
+		var delta := -1 if key in [KEY_UP, KEY_W] or button == JOY_BUTTON_DPAD_UP else 1
+		menu.selection = rows[posmod(rows.find(menu.selection) + delta, rows.size())]
+	elif key in [KEY_ENTER, KEY_SPACE] or button == JOY_BUTTON_A:
+		start_challenge(menu.selection)
+	elif key == KEY_ESCAPE or button == JOY_BUTTON_B:
+		if get_tree().current_scene == self:
+			get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
+		else:
+			finished.emit()
+	else:
+		return
+	get_viewport().set_input_as_handled()
