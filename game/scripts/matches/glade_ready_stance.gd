@@ -15,6 +15,7 @@ var _weight := 1.0
 var _age := 0.0
 var _facing: int
 var _frontal := 0.0
+var _throw_guard := 0.0
 
 
 class Leg:
@@ -138,13 +139,13 @@ func _plant_frontal(leg: Leg, side: int, ground: float, reach: float) -> void:
 # extension (a shortest-arc quaternion blend can go through the knee stop).
 func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	var angles: Array[float] = []
-	var planted := front and (fighter._motion.clip == ActiveRagdollFighter.Motion.TAUNT or fighter.action == &"throw")
+	var planted := front and (fighter._motion.clip == ActiveRagdollFighter.Motion.TAUNT or _throw_guard > 0)
 	if front and not planted:
 		angles = fighter._motion.targets()
 	for leg in _legs:
 		var side := 1 if leg.hip_socket.x > 0 else -1
 		if planted:
-			_plant_frontal(leg, side, fighter._ground_y, 0.16 if fighter.action == &"taunt" else 0.25)
+			_plant_frontal(leg, side, fighter._ground_y, 0.16 if fighter.action == &"taunt" else 0.31)
 		elif front:
 			var hip := 9 if side == fighter.facing else 5
 			leg.hip_angle = deg_to_rad(angles[hip] * fighter.facing)
@@ -195,15 +196,32 @@ func _brace(fighter: ActiveRagdollFighter) -> void:
 			var other := fighter.carrying
 			var load := other.pelvis if sign_x == fighter.facing else other.bodies.Head
 			var target := load.global_position + Vector3(0, -.13, .08)
-			_reach(side, target, Vector3(sign_x, 0, .6), smoothstep(12, 18, fighter._grab_clock))
+			_reach(side, target, Vector3(sign_x, 0, .6), 1.0)
+		elif fighter.action == &"grab" and fighter._direction.y >= -.3:
+			# G5386–5387. One hand seeks the face as the other goes
+			# straight to the belt. Preserve the crouching item reach.
+			var height := -.20 if sign_x == fighter.facing else .26
+			var target := _torso.global_position + fighter._direction * .84 + Vector3.UP * (.27 + height)
+			var weight := smoothstep(6, 11, fighter.frame) * (1 - smoothstep(15, 22, fighter.frame))
+			_reach(side, target, Vector3(sign_x, -1, .3), weight)
+		elif _throw_guard > 0:
+			var high := sign_x == fighter.facing
+			var offset := Vector3(sign_x * .23, .37 if high else .19, .27)
+			_reach(side, _torso.global_position + offset, Vector3(sign_x, -1, -.15), _frontal)
 
 
 func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	# Physics sync restores the planar +Z bind facing before each pass.
 	var front := fighter.action in [&"taunt", &"victory", &"meditate", &"slam"] \
 		and fighter._motion != null and fighter._motion.is_frontal_pose()
+	# Keep the planted guard through the apex, releasing on fresh input.
 	if fighter.action == &"throw" and not fighter._prop_throw and fighter.frame >= 20 and fighter.grounded:
-		front = true
+		_throw_guard = .42
+	elif fighter.action == &"" and fighter.grounded and not fighter.knocked_down and absf(fighter._axis) < .05:
+		_throw_guard = maxf(0, _throw_guard - dt)
+	else:
+		_throw_guard = 0
+	front = front or _throw_guard > 0
 	var turning := _frontal > 0.0
 	_frontal = move_toward(_frontal, 1.0 if front else 0.0, dt * 10.0)
 	var profile := fighter.facing * (1.0 - _frontal)
@@ -214,7 +232,8 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	_head.rotate_object_local(Vector3.UP, profile * deg_to_rad(30))
 	if front or turning:
 		_face_camera(fighter, front)
-	if fighter.carrying or bracket or (fighter.action == &"throw" and fighter._throw_take == 0):
+	if fighter.carrying or bracket or _throw_guard > 0 or fighter.action == &"grab" \
+			or (fighter.action == &"throw" and fighter._throw_take == 0):
 		_brace(fighter)
 	if _weight == 0.0:
 		return

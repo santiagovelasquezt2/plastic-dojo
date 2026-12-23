@@ -38,6 +38,7 @@ func _run() -> void:
 	_effects()
 	_fragments()
 	await _wardrobe()
+	await _reach_and_guard()
 	print("[MO6_GRAB_THROW] %s %d Hz assertions=%d failures=%d" % [
 		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
 	quit(0 if failures == 0 else 1)
@@ -264,4 +265,38 @@ func _wardrobe() -> void:
 				var offset := palm.global_position - center
 				_check(offset.x * (1 if side == "L" else -1) > .15 and absf(offset.y) < .18,
 					"opposing palms at shell", [index, side, offset])
+	arena.free()
+
+
+func _reach_and_guard() -> void:
+	var arena := MATCH.instantiate()
+	arena.get_node("Glade/SpawnP1").position = Vector3(-.5, .02, 0)
+	arena.get_node("Glade/SpawnP2").position = Vector3(.02, .005, 0)
+	root.add_child(arena)
+	await _wait(30)
+	var fighter: Fighter = arena.fighters[0]
+	var stance = arena._stances[0]
+	var torso: Node3D = stance._torso
+	var left: Node3D = torso.get_node("UpperArmL/LowerArmL/HandL")
+	var right: Node3D = torso.get_node("UpperArmR/LowerArmR/HandR")
+	fighter.press(&"grab", Vector2.RIGHT)
+	await _wait(12)
+	_check(right.global_position.y > left.global_position.y + .15, "separate face and belt contacts")
+	# The far shoulder starts behind the belt. Measure each reach
+	# from its own socket on the yawed torso.
+	for palm in [left, right]:
+		var shoulder: Node3D = palm.get_parent().get_parent()
+		_check(palm.global_position.x - shoulder.global_position.x > .33, "arm extends before latch")
+	await _wait(48)
+	_check(fighter.carrying == arena.fighters[1], "first reach latched")
+	fighter.press(&"throw", Vector2.RIGHT)
+	await _wait(40)
+	for i in 12 * step:
+		await physics_frame
+		var width: float = absf(stance._legs[0].foot.global_position.x - stance._legs[1].foot.global_position.x)
+		_check(stance._frontal > .95 and width > .5, "wide guard after release", width)
+		_check(left.global_position.y > torso.global_position.y + .25, "guard hand raised")
+	fighter.set_move(1)
+	await _wait(9)
+	_check(stance._frontal == 0 and stance._throw_guard == 0, "step out of guard")
 	arena.free()
