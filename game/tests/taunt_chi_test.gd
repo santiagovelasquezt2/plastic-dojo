@@ -4,6 +4,7 @@ const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const SOLO := preload("res://scenes/challenges/solo_arena.tscn")
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const Shadow := preload("res://scenes/characters/contact_shadow.gd")
+const Targets := preload("res://scripts/challenges/solo_targets.gd")
 const KEYS := {
 	&"lightning_ball": [KEY_Z, KEY_SEMICOLON], &"slam": [KEY_Y, KEY_SLASH], &"firefly": [KEY_T, KEY_O],
 	&"meditate": [KEY_X, KEY_COMMA], &"taunt": [KEY_Q, KEY_P],
@@ -36,6 +37,10 @@ func _run() -> void:
 		await physics_frame
 		await _bindings()
 		await _winner()
+		await _gestures()
+		await _lightning()
+		await _air_dash()
+		_effects()
 		print("[TAUNT_CHI] %d Hz %d assertions" % [hz, checks])
 	if failed == 0:
 		print("[TAUNT_CHI] PASS")
@@ -145,3 +150,177 @@ func _winner() -> void:
 			_check(absf(phase - deg_to_rad(78) * (j + 1) / (60 * step)) < .001, "ray phase", j)
 			_check(absf(arena.camera.unproject_position(f.pelvis.global_position).x - root.get_visible_rect().size.x * .5) < 24, "centred winner")
 		arena.free()
+
+
+func _gestures() -> void:
+	var arena := MATCH.instantiate()
+	root.add_child(arena)
+	for move in [&"taunt", &"meditate", &"slam"]:
+		arena._spawn_pair()
+		for i in 16 * step:
+			await physics_frame
+		for fighter: Fighter in arena.fighters:
+			fighter.health = 48
+			fighter.chi = 5
+			fighter.press(move, Vector2.ZERO, true)
+		var length := 55 if move == &"taunt" else (79 if move == &"slam" else 124)
+		for tick in length * step:
+			await physics_frame
+			var frame := (tick + 1.0) / step
+			for seat in 2:
+				var f: Fighter = arena.fighters[seat]
+				var stance = arena._stances[seat]
+				if move == &"meditate":
+					var pulses := int(frame > 64) + int(frame > 122)
+					_check(f.health == 48 + pulses * 20 and f.chi == 5 - pulses, "pulse timing", frame)
+					if frame >= 50:
+						var lift: float = f.pelvis.global_position.y - f._ground_y
+						_check(lift > 1.45 and lift < 1.95, "hover height", [frame, lift])
+				if frame < 10 or (move == &"slam" and frame > 60):
+					continue
+				_check(stance._torso.global_basis.z.z > .99, "frontal chest", [move, frame])
+				for leg in stance._legs:
+					var side := signf(leg.hip_socket.x)
+					var sole: Vector3 = leg.foot.to_global(Shadow.SOLE)
+					var elbow: Vector3 = (leg.lower.global_position - leg.upper.global_position).normalized()
+					if move == &"taunt":
+						_check(absf(sole.y - f._ground_y) < .07, "taunt sole", [frame, sole.y, f._ground_y])
+						if frame >= 17 and frame <= 24:
+							_check(side * elbow.x > .78, "taunt opens arms", frame)
+							if side > 0:
+								_check(elbow.y > .25, "taunt reach", frame)
+					elif move == &"meditate" and frame >= 25:
+						var knee: Vector3 = leg.shin.global_position - leg.thigh.global_position
+						_check(side * knee.x > .3 and absf(knee.y) < .13, "lotus thigh", [frame, knee])
+						_check(side * leg.shin.rotation_degrees.z < -120, "folded shin", frame)
+						_check(side * (sole.x - leg.shin.global_position.x) < -.18, "inward shoe", frame)
+					elif move == &"slam" and frame >= 51 and frame <= 54:
+						_check(elbow.y > .84, "overhead palms", [frame, elbow.y])
+						_check(arena.vfx._tracked.has(f.bodies[leg.lower.name].get_instance_id()), "palm glow", frame)
+		if move == &"meditate":
+			for f: Fighter in arena.fighters:
+				f.release_action()
+			for i in 42 * step:
+				await physics_frame
+			for f: Fighter in arena.fighters:
+				_check(f.action == &"" and f.grounded and f.chi == 3, "lotus landing")
+	arena.free()
+
+
+func _lightning() -> void:
+	var arena := MATCH.instantiate()
+	root.add_child(arena)
+	for instant in [false, true]:
+		arena._spawn_pair()
+		var targets := Targets.new()
+		arena.add_child(targets)
+		var f: Fighter = arena.fighters[0]
+		f.chi = 4
+		var path: Array[Vector3] = []
+		var flashes: Array[Vector3] = []
+		f.combat_cue.connect(func(kind, point):
+			if kind == &"lightning_explosion":
+				flashes.append(point))
+		f.moving_cue.connect(func(kind, point, source):
+			if kind == &"lightning_ball":
+				if path.is_empty():
+					var aim: Vector3 = source.velocity.normalized()
+					var at: Vector3 = point if instant else point + aim * 1.6
+					targets.place(at)
+					targets.place(at + aim * .1)
+					_check(absf(source.velocity.length() - 16.43) < .01, "lightning launch")
+				path.append(point))
+		f.moving_cue.connect(targets.strike_ball.bind(f))
+		f.press(&"lightning_ball", Vector2(1, .4), true)
+		for i in 40 * step:
+			await physics_frame
+			_check(path.is_empty(), "no early release", i)
+			if i > 20 * step:
+				_check(f.frame == 18 and arena.vfx._tracked.has(f.get_instance_id()), "held orb", i)
+		f.release_action()
+		for i in 22 * step:
+			await physics_frame
+		_check(path.size() == 1 if instant else path.size() > 3, "flight to disc", path)
+		for i in range(2, path.size()):
+			var dv := (path[i] - path[i - 1] * 2 + path[i - 2]) * (60 * step) ** 2
+			_check(dv.distance_to(Vector3.DOWN * 17.8) < .05, "orb arc", dv)
+		_check(flashes.size() == 1 and flashes[0] == path.back(), "single flash at impact")
+		_check(f._projectiles.is_empty() and targets.discs.size() == 1, "spent at first disc")
+		targets.free()
+	arena.free()
+
+
+func _air_dash() -> void:
+	var arena := MATCH.instantiate()
+	arena.get_node("Glade/SpawnP1").position = Vector3(-1.45, 3.47, 0)
+	arena.get_node("Glade/SpawnP2").position = Vector3(-2.8, .10, 0)
+	root.add_child(arena)
+	var f: Fighter = arena.fighters[0]
+	f._launch(Vector3.DOWN * 4.3)
+	for i in 14 * step:
+		await physics_frame
+	f.press(&"firefly", Vector2.RIGHT)
+	for i in 10 * step:
+		await physics_frame
+	var start := f.pelvis.global_position
+	var contact := f._tip()
+	f.firefly_contact(contact)
+	f.firefly_contact(contact)
+	_check(f._coast_tick == 0 and f._velocity().x > 8, "airborne momentum")
+	var bursts := 0
+	for effect in arena.vfx._bursts:
+		if effect.kind == &"firefly_burst":
+			bursts += 1
+			_check(effect.origin == contact, "burst at hand")
+	_check(bursts == 1, "single burst")
+	for i in 60 * step:
+		await physics_frame
+		if i > step and i < 23 * step:
+			var travel := f.pelvis.global_position - start
+			_check(travel.x > .065 * i / step and travel.y < 0, "through contact", [i, travel])
+			_check(f._coast_tick > 0, "coast survives recovery", i)
+	_check(f._coast_tick < 0 and f.grounded and f.pelvis.global_position.y < 1.3, "Firefly landing")
+	for direction in [Vector3.LEFT, Vector3.UP, Vector3(1, -1, 0)]:
+		arena.vfx.clear()
+		arena.vfx.track(&"firefly", Vector3.ZERO, f)
+		arena.vfx.track(&"firefly", direction, f)
+		arena.vfx.trigger(&"firefly_burst", direction)
+		var trail := Vector2.from_angle(arena.vfx._bursts.back().angle)
+		_check(trail.dot(Vector2(direction.x, direction.y).normalized()) > .999, "trailing rings")
+	arena.free()
+
+
+class DrawProbe extends CombatVFX:
+	var stamps := []
+
+	func _stamp(mask: int, offset: Vector2, size: Vector2, tint: Color, opacity: float,
+			_angle := 0.0, depth := .14) -> void:
+		stamps.append([mask, offset, size, tint, opacity, depth])
+
+
+func _effects() -> void:
+	var probe := DrawProbe.new()
+	var wave := probe._spawn(&"slam", Vector3.ZERO)
+	var charge := CombatVFX.Effect.new(&"charge", Vector3.ZERO, 1)
+	var last_width := 0.0
+	var last_orb := INF
+	for tick in 21 * step:
+		var frame := tick / float(step)
+		wave.frame = frame
+		probe.stamps.clear()
+		probe._draw_burst(wave)
+		var dome: Array = probe.stamps[0]
+		_check(dome[0] == CombatVFX.DOME and dome[2].x > last_width, "expanding hemisphere")
+		_check(dome[2].y > .9 * dome[2].x, "round shock front")
+		if frame >= 7 and frame <= 11:
+			_check(dome[4] > .95, "solid shock front")
+		last_width = dome[2].x
+		probe.stamps.clear()
+		charge.frame = frame
+		probe._draw_source(charge)
+		var diameter: float = probe.stamps[0][2].x
+		_check(diameter <= last_orb, "contracting charge")
+		if frame <= 4 or frame >= 15:
+			_check(diameter > 1.3 if frame <= 4 else diameter < .72, "charge scale")
+		last_orb = diameter
+	probe.free()

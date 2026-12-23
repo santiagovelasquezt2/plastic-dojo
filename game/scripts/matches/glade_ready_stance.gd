@@ -235,6 +235,9 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	# Physics sync restores the planar +Z bind facing before each pass.
 	var front := fighter.action in [&"taunt", &"victory", &"meditate", &"slam"] \
 		and fighter._motion != null and fighter._motion.is_frontal_pose()
+	# Turn while the feet are lifting, before the recorded shin crossing.
+	if fighter.action == &"meditate" and fighter._motion and fighter._motion.tick < 12:
+		front = fighter._motion.tick >= 4
 	if fighter.action == &"lightning_ball" and fighter.grounded:
 		front = fighter._action_tick <= 18
 	var turning := _frontal > 0.0
