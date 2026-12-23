@@ -52,16 +52,16 @@ def textures():
     chips = np.roll(cross, 2, 0) - cross
     plates = np.tanh(1.8*(grooves+.56*np.roll(grooves, 51, 0)))
     fissure = np.maximum(0, plates-np.roll(plates, 7, 1))
-    save("bark", 134 + .93*(bark-128) + 29*chips - 38*fissure
-         + 31*np.roll(fissure, 6, 1) + 19*plates)
+    save("bark", 129 + .7*(bark-128) + 13*chips - 22*fissure
+         + 15*np.roll(fissure, 6, 1) + 12*plates)
     dapple = noise(5) + .44*noise(17) + .15*noise(52)
-    moss = 128 + 11*dapple + 7*noise(39) + 4*noise(118) + 3*noise(400)
+    moss = 127 + 18*dapple + 11*noise(39) + 12*noise(118) + 9*noise(400)
     save("moss", np.stack([moss, moss+3*noise(19), moss-8*dapple], axis=2))
-    grit = 123 + 15*dapple + 9*noise(35) + 5*noise(180) + 3*noise(500)
+    grit = 124 + 17*dapple + 15*noise(35) + 10*noise(180) + 6*noise(500)
     save("dirt", grit - 23*np.maximum(0, noise(118)-1.4))
     lines = np.sin(tau*(x*48 + warp*14 + .3*noise(9, 3)))
-    wood = 128+9*lines+14*grain(61, 4)+6*noise(270, 28)+3*noise(503)
-    save("timber", wood-37*np.maximum(grain(146, 8)-.92, 0)-12*dapple)
+    wood = 128+4*lines+9*grain(61, 4)+4*noise(270, 28)+2*noise(503)
+    save("timber", wood-20*np.maximum(grain(146, 8)-.92, 0)-8*dapple)
     save("water", 128+3*noise(12, 92)+2*noise(31, 220)+noise(70, 472))
     # Break up the horizontal bands of the swept cliff faces.
     save("stone", 128+13*noise(9,4)+8*noise(27,11)+noise(79))
@@ -76,7 +76,7 @@ def textures():
     # Two glimpses of the same white-gold opening on either side of the deck.
     sun = np.exp(-((u-.35)/8.02)**2 - ((v-4.02)/3.48)**2)
     high = np.exp(-((u-3.27)/5.82)**2 - ((v-13.34)/4.67)**2)
-    sky += (sun+high)[:,:,None]*np.array([9,41,151])
+    sky += (sun+high)[:,:,None]*np.array([10,41,151])
     # Golden transmission through the left wall and above the water.
     amber = np.exp(-((u+11.3)/5.7)**2 - ((v-15)/5.7)**2)
     amber += .76*np.exp(-((u+8)/6.7)**2-((v-2.32)/2.6)**2)
@@ -84,9 +84,9 @@ def textures():
     # The high opening is amber except at the sunward edge. A lower
     # shelf of mist warms the waterline beneath the slats.
     crown = np.exp(-((u+8)/11)**2-((v-21)/6.76)**2)
-    inlet = np.exp(-((u+9.4)/5.26)**2-((v-2.49)/1.86)**2)
-    sky -= crown[:,:,None]*np.array([12,23,66])
-    sky -= inlet[:,:,None]*np.array([59,83,59])
+    inlet = np.exp(-((u+9.4)/5.77)**2-((v-2.49)/1.86)**2)
+    sky -= crown[:,:,None]*np.array([14,24,67])
+    sky -= inlet[:,:,None]*np.array([62,97,77])
     sky += haze[:,:,None]*(np.array([194,156,86])-sky)*.88
     save("sky", sky+(3*noise(13)+1.3*noise(48))[:,:,None])
     # Angular sprays on transparent cards. Keep the silhouettes broken at the tips.
@@ -125,7 +125,7 @@ def textures():
                 px = 80+.81*(start[0]*(1-t)+end[0]*t-80)+2*sin(f*6)
                 py = 240+.82*(start[1]*(1-t)+end[1]*t-240)
                 radius = (3+5*sin(pi*f**.68))*(1-.22*f)
-                ink = int(105+9*cos(step*1.3)+4*sin(f*9))
+                ink = int(94+18*cos(step*1.3)+11*sin(f*9))
                 draw.ellipse((px-radius,py-.71*radius,px+radius,py+.71*radius),
                              fill=(ink,ink-12,ink-19))
     for a in (24,136):
@@ -193,14 +193,13 @@ def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat
             n = prev*cos(a) + right*sin(a)
             rib = (sin(5*a+phase+v)+.6*sin(9*a+v*2)+.38*cos(13*a-phase+v*4))
             if mat == "bark":
-                # Erode the sweep in short, discontinuous facets along the grain.
-                rib = .52*rib + .54*sin(11*a+17*v+phase)*cos(7*a-9*v)
-                rib += .43*cos(17*a+6*sin(4*a+v)-10*v)
+                # Broad longitudinal growth flutes with a soft shoulder.
+                rib = .74*rib + .16*sin(6*a+3*v+phase)
             pt = p.xyz + n*p.w*(1+rib*rough)
             shade = .77 + .34*n.y+.17*n.x+.13*sin(3*a+v*2+phase)*min(rough*15,1)
             shade += .17*rib*min(rough*10,1) + .21*max(-n.z,0)
             if mat == "bark":
-                shade += .094*sin(17*a+v*23)*sin(29*v-6*a)
+                shade = .19 + .76*shade + .045*sin(8*a+3*v)
             color = col(pt,n,shade) if callable(col) else tint(col,shade)
             row.append((pt,(j/sides*repeat,v),color))
         rows.append(row)
@@ -211,6 +210,9 @@ def lump(center, radii, color, mat="moss", rough=.12, count=8, rings=4):
     cx,cy,cz = center
     w,h,d = radii
     phase = r(0,tau)
+    moss = mat == "moss" and w>.12 and h>.054 and cz<.51
+    if moss:
+        count, rings = max(count,16), max(rings,8)
     rows = []
     for j in range(rings+1):
         b = pi*(j/rings-.5)
@@ -219,11 +221,29 @@ def lump(center, radii, color, mat="moss", rough=.12, count=8, rings=4):
             a = tau*i/count
             dx,dy,dz = sin(a)*cos(b),sin(b),cos(a)*cos(b)
             k = 1+rough*(cos(3*a+b+phase)+.41*sin(6*a+3*b))*cos(b)
-            p = (cx+w*dx*k,cy+h*(dy+k-1),cz+d*dz*k)
             value = .65+.47*dy+.18*dx+.75*(k-1)
+            if moss:
+                # Broken planes, two eroded joints and a raised moss lip.
+                seam = cos(4*dx+2.1*dy+phase+sin(4*dz))
+                crack = exp(-23*seam*seam)
+                rock = sin(11*dx+phase)*sin(7*dz+4*dy)
+                k += .093*rock - .136*crack + .088*cos(5*dz+phase)*cos(b)
+                value *= .94+.18*rock-.37*crack+.07*sin(7*dy+phase)
+            p = (cx+w*dx*k,cy+h*(dy+k-1),cz+d*dz*k)
             row.append((p,(i/count*max(w*2,.5),j/rings*max(h,.5)),tint(color,value)))
         rows.append(row)
     grid(mat, rows)
+    if moss:
+        # Feather the edges and bases, following each deformed surface.
+        grass = random.Random(int(1e4*phase)).uniform
+        for ring in rows[rings//2:-1]:
+            for (x,y,z),_,tone in ring[:-1]:
+                if z < cz or grass(0,1) < .52:
+                    continue
+                for n in range(4):
+                    height = grass(.026,.078)
+                    blade(x+grass(-.026,.026), y-.014,z+.009,.006,
+                          height*grass(-.74,.74),height,tint(tone,grass(.8,1.23)))
     return rows
 
 
@@ -260,7 +280,7 @@ def floor(x):
 
 def saddle(x):
     # Low saddle between the left shoulder and the pair on the rear mound.
-    return .268*exp(-((x+2.08)/.489)**2)
+    return .293*exp(-((x+2.08)/.533)**2)
 
 
 def earth(x,z):
@@ -289,19 +309,19 @@ def basin():
             for a in [-12,-8,-6,*[i*.1 for i in range(-45,46)],6,8,12]:
                 b = z + .047*sin(6*a)+.024*sin(14*a)+.013*sin(37*a)
                 light = .95+.08*sin(a*5+z)+.04*sin(a*15+z*5)
-                light *= 1-.32*exp(-((a-.02)/1.44)**4-((b+.31)/.34)**2)
+                light *= 1-.29*exp(-((a-.02)/1.44)**4-((b+.31)/.34)**2)
                 light *= 1-.74*min(1,max(0,(abs(a)-3.18)/.86))
                 light *= 1-.36*exp(-((abs(a)-3.92)/.52)**2-((b-.1)/.75)**2)
                 if mat=="dirt":
                     edge = abs(2*j/13-1)
-                    wear = .93+.073*sin(a*8-b*4)+.033*cos(23*a+13*b)
-                    wear *= 1-.28*exp(-((a+2.32)/.34)**2)
+                    wear = .99+.063*sin(a*8-b*4)+.033*cos(23*a+13*b)
+                    wear *= 1-.23*exp(-((a+2.32)/.34)**2)
                     # Carry the ochre into the bank, matching the first moss row.
-                    c = tint((145,114,76),light*wear*(1-.54*edge**3)*(.965-.12*b))
+                    c = tint((139,105,67),light*wear*(1-.54*edge**3)*(.965-.12*b))
                 elif z>0:
                     shoulder = exp(-((z-.48)/.31)**2)
                     c = tint((30+19*shoulder,30+14*shoulder,21+8*shoulder),
-                             light*(.865+.14*cos(z*5)))
+                             light*(.842+.066*cos(z*5)))
                 else:
                     c = tint((51,51,23),light)
                 row.append(((a,earth(a,b),b),(a*.65,b*.65),c))
@@ -316,10 +336,7 @@ def basin():
         dx = h*r(-.61,.61)
         w = r(.005,.012)
         c = tint((47,41,25) if z>0 else (39,42,23),r(.76,1.31))
-        # Keep the fine grass along the path. The rear blades behind the
-        # boulders need less density. Preserve the seeded layout downstream.
-        if i < 2600 or i % 4 == 0:
-            blade(a,b,z,w,dx,h,c)
+        blade(a,b,z,w*.76,dx,h,c)
     bank_verts = batches["moss"][0]
     start = len(bank_verts)
     tufts = random.Random(608).uniform
@@ -343,16 +360,16 @@ def basin():
     for i in range(36):
         a = r(-6,6)
         z = r(1.1,3.35)
-        lump((a,earth(a,z)-.18,z),(r(.4,1.1),r(.12,.3),.57),(30,31,20),count=7,rings=3)
+        lump((a,earth(a,z)-.25,z),(r(.4,1.1),r(.1,.21),.57),(30,31,20),count=7,rings=3)
 
 
 def tree():
     def bole(p,n,s):
-        light = .89 + .15*sin(p.y*4+p.x*3)+.21*max(p.x,0)-.05*cos(p.x*17+p.y*3)
-        return tint((62,51,44), s*light)
-    tube([(-.08,-.09,-1,.74),(.024,.41,-.96,.64),(.006,.78,-.97,.587),
-          (-.043,1.14,-.96,.53),(-.031,1.49,-.95,.542),(.023,1.94,-.97,.499),
-          (.057,2.24,-1,.424),(-.034,2.61,-1,.44),
+        light = .85 + .09*sin(p.y*4+p.x*3)+.18*max(p.x,0)-.067*cos(p.x*15+p.y*2)
+        return tint((63,49,40), s*light)
+    tube([(-.08,-.09,-1,.74),(.024,.41,-.96,.59),(-.01,.78,-.97,.545),
+          (-.053,1.14,-.96,.508),(-.044,1.49,-.95,.526),(-.041,1.94,-.97,.495),
+          (.006,2.24,-1,.448),(-.034,2.61,-1,.44),
           (-.21,3.18,-1,.317),(-.18,3.73,-1.04,.33),(-.48,4.68,-1,.21),
           (-.66,5.28,-1,.095)],bole,sides=80,steps=8,rough=.046,repeat=2)
     # Roots in front of and behind the foot of the trunk.
@@ -364,8 +381,12 @@ def tree():
             a1 = a+.21*sin(7*t+a)+.06*cos(15*t-a)
             xx = sin(a1)*length*t
             rise = h*(.93+.19*sin(a*5+t*4))
+            if a < -.7:
+                xx += .115*exp(-((t-.54)/.34)**2)
+                rise *= .87
+                w *= .85
             path.append((xx,floor(xx)+rise-.055,-1+.79*cos(a1)*t - .32*max(0,sin(a1))*t,w*r(.83,1.25)))
-        tube(path,(59,47,36) if a>0 else (46,37,30),sides=24,rough=.119,steps=6)
+        tube(path,(59,47,36) if a>0 else (42,34,29),sides=24,rough=.119,steps=6)
     for a,b,z,w in [(-1,.05,-.57,.31),(-.67,.12,-.51,.27),(-.89,.048,-.31,.22),
                      (.06,.079,-.25,.181),(.44,.082,-.12,.16),(.85,.16,-.57,.25),
                      (1.09,.24,-.87,.32),(1.37,.26,-.95,.32),(1.99,.31,-.88,.35),
@@ -381,13 +402,13 @@ def tree():
          (1.39,3.68,-.8,.104),(2.05,4.11,-1.13,.053)],
         [(-.18,3.14,-.87,.21),(-.5,3.82,-.78,.176),(-1.35,4.27,-.93,.109),
          (-2,4.42,-1.17,.052)],
-        [(.12,.963,-.95,.265),(.583,1.357,-.85,.151),(.766,1.77,-.8,.115),
-         (.965,1.976,-.53,.107),(1.143,2.064,-.21,.108),(1.407,2.073,-.08,.088),
+        [(.12,.963,-.95,.265),(.583,1.357,-.85,.151),(.766,1.77,-.8,.139),
+         (.985,1.976,-.53,.134),(1.143,2.064,-.21,.145),(1.407,2.073,-.08,.106),
          (1.637,2.156,-.04,.067),(2.39,2.239,-.04,.046),(2.59,2.416,-.09,.031)],
         [(-.16,.94,-.75,.225),(-.38,1.14,-.55,.167),(-.54,1.301,-.28,.108),
-         (-.85,1.287,-.15,.09),(-1.15,1.268,-.13,.108),
-         (-1.49,1.342,-.11,.081),(-1.67,1.381,-.09,.074),
-         (-1.914,1.455,-.075,.078),(-1.996,1.432,-.07,.065)],
+         (-.85,1.292,-.15,.098),(-1.15,1.268,-.13,.097),
+         (-1.49,1.303,-.11,.071),(-1.67,1.358,-.09,.071),
+         (-1.921,1.431,-.075,.073),(-1.986,1.431,-.07,.067)],
         [(1.265,2.098,-.046,.052),(1.421,1.934,.03,.039),(1.63,1.942,.04,.026),
          (1.881,1.979,.075,.018),(2.108,1.888,.11,.002)],
         [(1.421,1.934,.037,.029),(1.577,1.915,.076,.017),(1.684,1.822,.089,.002)]]
@@ -397,22 +418,30 @@ def tree():
         if i==6:
             lower_projection("bark",first,rooted=True)
     # Cut branch ends and the worn pale scar next to the plaque.
-    for a,b,z,w in [(-.518,1.54,-.41,.073),(-.26,1.601,-.25,.062),
-                     (-.19,1.676,-.315,.043),(.602,1.208,-.61,.088),(-.54,2.85,-.92,.12)]:
+    for a,b,z,w in [(-.52,1.625,-.48,.052),(-.249,1.664,-.46,.057),(.60,1.18,-.6,.092),(-.54,2.85,-.92,.12)]:
         tube([(a*.58,b-.19,-.85,w*1.29),(a,b,z-.02,w),(a,b+.02,z+.036,w*.81)])
         lump((a,b+.027,z+.042),(w*.76,w*.79,.021),(94,74,52),"timber")
     rows = []
-    for b,mid,w in [(.87,.027,.013),(.95,.072,.087),(1.022,.118,.091),(1.16,.115,.078),
-                    (1.317,.093,.097),(1.395,.039,.081),(1.494,.01,.053),(1.515,.008,.009)]:
+    # Recessed sapwood inside a rolled lip. Keep the centre free of
+    # raised bark so the tan surface is visible from either deck.
+    for b,mid,w in [(.88,.065,.021),(.91,.082,.079),(.96,.11,.129),
+                    (1.024,.102,.124),(1.104,.089,.139),(1.18,.082,.148),
+                    (1.26,.067,.146),(1.34,.032,.126),(1.389,.013,.092),
+                    (1.462,.007,.076),(1.493,.004,.057),(1.519,.004,.018)]:
         row = []
-        for j in range(7):
-            a = mid+w*(j/3-1)
-            row.append(((a,b+.012*sin(19*a+4*b),-.171-.64*a*a),
-                       (a,b),tint((78,60,44),[.25,.81,1,1,.98,.65,.21][j])))
+        for j in range(15):
+            u = j/7-1
+            a = mid+w*u
+            depth = -.217 + .038*u*u - .4*a*a
+            tone = (.875+.085*sin(b*15+a*7))*(1-.79*abs(u)**5)
+            row.append(((a,b+.009*sin(19*a+4*b),depth),(a,b),tint((78,59,39),tone)))
         rows.append(row)
-    grid("bark",rows)
-    quad("plaque",[(-.256,1.297,-.153),(-.107,1.288,-.119),
-                   (-.097,.763,-.119),(-.244,.774,-.146)],white)
+    grid("timber",rows)
+    # Dark chamfered backing beneath the weathered sign.
+    quad("timber",[(-.284,1.326,-.176),(-.096,1.315,-.148),
+                   (-.087,.754,-.148),(-.273,.761,-.167)],(28,18,14))
+    quad("plaque",[(-.271,1.308,-.153),(-.112,1.30,-.119),
+                   (-.102,.764,-.119),(-.259,.775,-.146)],white)
     # Irregular crown, sparse lower lobes and two fork openings.
     clusters = [(-2.04,3.76,.63),(-1.47,3.94,.53),(-1.91,4.64,.84),
                 (-1.26,4.716,.81),(-.74,4.21,.52),(-.06,4.09,.99),
@@ -457,8 +486,8 @@ def lower_projection(material, first, rooted=False):
 
 
 def decks():
-    # [05] underside silhouette and [11] diagonal end boards. At 35 degrees
-    # the outermost front corner (-2.012, 1.60, .15) projects to u=202.
+    # [05] underside silhouette and [11] diagonal end boards. The
+    # outermost front corner projects near column 202 at spawn.
     lower = [-2.012,-1.85,-1.638,-1.42,-1.236,-1.024,-.807,-.608,-.39,-.209]
     upper = [.45,.652,.835,1.022,1.242,1.471,1.695,1.93,2.13,2.341,2.47]
     for high,marks in enumerate((lower,upper)):
@@ -481,20 +510,24 @@ def decks():
             elif high and i==9:
                 back,front = -.28,.27
             elif not high:
-                skew = [-.17,-.287,-.213,-.042,.012,.054,.096,.11,.20][i]
-                front = [.15,.205,.24,.197,.269,.124,.186,.208,.339][i]
-                # Set the middle boards deeper in the crook. Limit the rake
-                # at each lip to keep the three central sightlines open.
-                b -= [0,.051,.072,.063,.035,.016,.024,.089,.117][i]
-                w *= [.92,.82,.77,.76,.72,.72,.74,.94,1][i]
-                back = max(back, -.63)
-                front += [.0,.055,.015,.06,.035,.06,.063,.018,0][i]
-                tilt = max(.01,min(.036,tilt+.012))
-                if i==2:
-                    slope,tilt = -.16,.039
-                if i==0:
-                    back,w,a = -.58,.066,-1.9205
-                    b,slope,tilt = 1.581,-.23,-.012
+                # Independent stagger, roll and rake on each cross-board.
+                # The front four fan outward. The last two overlap the bole.
+                a,b,w,front,skew,slope,tilt = [
+                    (-1.908,1.551,.062,.27,-.061,-.24,.046),
+                    (-1.729,1.51,.061,.245,-.079,-.145,.038),
+                    (-1.534,1.476,.071,.227,-.112,-.208,.047),
+                    (-1.313,1.464,.069,.254,-.071,-.106,.045),
+                    (-1.126,1.44,.077,.256,-.012,-.098,.101),
+                    (-.919,1.458,.075,.214,.117,.065,.07),
+                    (-.722,1.457,.074,.236,.13,-.119,.079),
+                    (-.566,1.373,.084,.248,.104,-.049,.057),
+                    (-.356,1.394,.082,.174,.212,.091,.016)][i]
+                back = [-.52,-.509,-.535,-.588,-.62,-.568,-.49,-.56,-.57][i]
+            if high:
+                # Short rear ends nestled in the fork. The walking surface
+                # and leading lip remain continuous in the high camera.
+                back = max(back, -.34 + .09*sin(2.4*i))
+                front = max(front,.51+.09*cos(i*3))
             def board(x,z,dy=0):
                 return (a+x+skew*z,b+(x+skew*z)*slope+tilt*z+dy,z)
             # Clipped corners, uneven end grain and a splinter missing from the lip.
@@ -507,7 +540,7 @@ def decks():
             tone = tint((112,89,58) if high else (115,95,72),r(.79,1.12))
             # Planar n-gons retain the concave notch when Blender triangulates.
             verts, uvs, colors, faces = batches["timber"]
-            for dy,c in [(0,tone),(-depth,(37,29,23) if high else (36,27,19))]:
+            for dy,c in [(0,tone),(-depth,(22,15,12) if high else (36,27,19))]:
                 indices = list(range(len(verts),len(verts)+len(outline)))
                 faces.append(indices if dy==0 else indices[::-1])
                 for x,z in outline:
@@ -516,7 +549,7 @@ def decks():
                     colors.append((*c,255))
             for j,(x,z) in enumerate(outline):
                 nx,nz = outline[(j+1)%len(outline)]
-                cut = tint((111,86,54),.85+.24*sin(i*2+j)) if not high and 3 <= j <= 7 else (57,43,32)
+                cut = tint((131,105,74),.85+.24*sin(i*2+j)) if not high and 3 <= j <= 7 else ((35,25,19) if high else (88,71,49))
                 quad("timber",[board(x,z),board(nx,nz),board(nx,nz,-depth),
                                board(x,z,-depth)],cut,(.19,.035))
             for pos in (-.105,.137):
@@ -533,7 +566,7 @@ def decks():
 def dummy(a,b,z,lean):
     # A turned tapered cylinder, a flared lip, two tiers of dowels and a socket.
     def local(x,y,d):
-        return (a+.898*x+lean*y,b+y-lean*x+.11*d,z+d+.078*y)
+        return (a+.871*x+lean*y,b+.929*y-lean*x+.11*d,z+d+.078*y)
 
     def ring(levels,zaxis=False):
         rows = []
@@ -544,7 +577,7 @@ def dummy(a,b,z,lean):
                 radius = rad*(1+.022*sin(5*ang+t)+.018*cos(7*ang+2*t))
                 dx,dz = sin(ang)*radius,cos(ang)*radius
                 p = local(dx,.161+dz,t) if zaxis else local(dx,t,dz)
-                row.append((p,(i/18,t),tint((66,51,40),c*(.79+.26*sin(ang-.25)+.045*cos(7*ang)))))
+                row.append((p,(i/28,t),tint((70,53,40),c*(.81+.28*sin(ang-.25)+.012*cos(7*ang)))))
             rows.append(row)
         grid("timber",rows)
     ring([(-.531,0,.16),(-.53,.272,.21),(-.503,.295,1.03),(-.466,.283,.7),(-.41,.272,1),
@@ -565,15 +598,15 @@ def sides():
     for sign in (-1,1):
         def rim(p,n,s):
             shadow = .59+.41*min(1,max(0,p.y))
-            return tint((33,26,22), shadow*(.72+.17*s+.59*max(0,-sign*n.x)**6))
+            return tint((40,30,22), shadow*(.67+.19*s+1.74*max(0,-sign*n.x)**8))
         for i,(a,z,w,lean) in enumerate([(4.39,-.37,.512,.018),(5.87,.44,.49,-.025),
                          (6.4,.89,.77,.05),(7.55,1.22,.64,-.11),(8.65,-.72,.89,.16),
                          (9.72,.15,.63,.087),(10.42,1,.94,-.17)]):
             if sign==-1 and i==0:
-                a = 4.365
+                a,lean = 4.122,.087
             a *= sign
             path = [(a+sign*(lean*h+.069*sin(h*2+i)),h,z+.061*sin(h),
-                     w*(1+.51*exp(-h*2)+.06*sin(h*4))) for h in (-.22,.37,.68,1.2,1.6,2.8,4.1,6,8,11)]
+                     w*(1+.44*exp(-h*2)+.102*sin(h*4))) for h in (-.22,.37,.68,1.2,1.6,2.8,4.1,6,8,11)]
             tube(path,rim,sides=12,steps=2 if i<2 else 1,rough=.036,repeat=2)
             for j in range(4):
                 ang = r(-1.4,1.4)
@@ -581,11 +614,11 @@ def sides():
                       (a+sin(ang)*.85,.14,z+.97,.078)],rim,sides=7,steps=1)
             lump((a,.18,z+.39),(.76,.42,.72),(38,39,21))
         for i in range(2 if sign<0 else 1):
-            aa = sign*(3.84 if sign<0 else 3.76)
+            aa = sign*(3.749 if sign<0 else 3.76)
             h = .981+i*.231
             lump((aa,h-.063,.028),(.184,.047,.184),(33,25,22),"bark",.054,19,6)
             start = len(batches["timber"][0])
-            lump((aa+.018*i,h,.035),(.269,.082,.235),(78,60,48),"timber",.076,21,7)
+            lump((aa+.018*i,h,.035),(.216,.072,.176),(85,63,45),"timber",.076,21,7)
             verts = batches["timber"][0]
             for k in range(start,len(verts)):
                 x,y,z = verts[k]
@@ -621,20 +654,20 @@ def details():
         tube([(a,b,z,.021),(a+.014,b+s,z,.016)],(87,67,45),"timber")
         lump((a,b+s,z),(s,s*.57,s),(98,67,47),"bark",.08,15,5)
     # Small upright groups in the distance and a leaning figure on the right.
-    for i,(a,b,z) in enumerate([(-1.16,.496,-1.66),(-1.003,.481,-1.321),(-.728,.693,-.844),
-                               (.055,.309,-.021),(1.049,.43,-.52),(1.134,.348,-.49),
-                               (1.31,.438,-.57),(1.852,.429,-.619),(1.978,.428,-.597),
+    for i,(a,b,z) in enumerate([(-1.174,.55,-1.66),(-1.003,.538,-1.321),(-.728,.693,-.844),
+                               (.055,.321,-.021),(1.025,.363,-.52),(1.198,.365,-.49),
+                               (1.35,.404,-.57),(1.852,.456,-.619),(1.978,.452,-.597),
                                (2.38,.191,-.542),(.395,1.307,-.223),(-.535,2.372,-1.03)]):
         sign = -1 if a>0 else 1
-        scale = .73 if i in (0,1,2,7,8,9) else .75
+        scale = .65 if i in (0,1,2,7,8,9) else .674
         def part(x,y,z_offset,radii,color):
             lump((a+(x+.26*y)*sign*scale,b+y*scale,z+z_offset*scale),
                  tuple(v*scale for v in radii),color,"timber",.1,9,5)
-        part(0,.057,0,(.055,.099,.052),(57,36,33))
-        part(.012,.067,.046,(.03,.063,.018),(165,140,121))
+        part(0,.057,0,(.055,.099,.052),(74,39,31))
+        part(.012,.067,.046,(.03,.063,.018),(141,117,98))
         h = .044 if i==5 else .132
         part(.023,h,.047,(.044,.039,.04),(133,98,70) if i%3==0 else (99,79,58))
-        part(.07,h-.011,.078,(.026,.014,.023),(164,62,39))
+        part(.07,h-.011,.078,(.026,.014,.023),(125,62,42))
         part(.033,h+.009,.088,(.011,.011,.009),(17,14,13))
 
 
@@ -650,53 +683,54 @@ def coast():
             light = exp(-((a-.38)/(1.22-z*.127))**2)
             veil = min(1, max(0,(-z-3)/16))
             light = min(1,light*.61+veil*.64+.31*exp(-((a+2.36)/1.47)**2))
-            c = (36+143*light,54+122*light,51+91*light)
+            c = (45+115*light,61+100*light,62+76*light)
             row.append(((a,.039+.316*min(1,(-2-z)/7),z),(a*.18,z*.15),c))
         rows.append(row)
     grid("water",rows)
-    # Warm stratified cliffs and detached stack, foot to crest.
-    for sign in (-1,1):
-        for i in range(12):
-            start = len(batches["stone"][0])
-            z = r(-10.8,-7.4)
-            a = sign*((5.63 if sign < 0 else 4.33) + 1.38*i)
-            w = r(1.28,2.38) if i else 1.77
-            height = r(8.1,18)
-            def cliff(p,n,s):
-                edge = (.6 if sign<0 else 1.07)*max(0,-sign*n.x)**4
-                mist = .29*exp(-max(p.y,0)*.53)
-                reflected = .44*exp(-((p.y-.04)/.19)**2)
-                strata = .069*sin(p.y*2+p.x*1.7)+.083*cos(p.x*5+p.y*.8)
-                return tint((58,44,31) if sign<0 else (59,47,34),
-                            .61+s*.19+edge+mist+reflected+strata)
-            path = [(a+sign*(k+r(-.17,.17)),h*height,z+r(-.36,.36),w*scale)
-                    for k,h,scale in [(0,-.1,1.13),(0,.04,1.13),(.28,.17,1),
-                                      (.41,.25,1.07),(.64,.29,.99),(.88,.43,1.04),
-                                      (1.05,.58,.95),(1.68,.67,1.21),(1.56,.92,.82),(2,1,.23)]]
-            tube(path,cliff,"stone",10 if i<4 else 6,.057,1,2)
-            # Partly embedded buttresses break the faces into sloping planes.
-            for j in range(4):
-                px = a+sign*r(-.12,1.6)
-                ht, width, cap = r(.25,9), r(.86,1.67), r(1.83,3.67)
-                profile = [(px,-.8,z+.93,width), (px,.39,z+1.12,width),
-                           (px+sign*.23,ht+.8,z+1.29,width*.93),
-                           (px+sign*.4,ht+.87,z+1.18,width*1.12),
-                           (px+sign*.54,ht+cap,z+.86,width*.76),
-                           (px+sign*.74,ht+cap+.29,z+.79,.06)]
-                tube(profile, cliff, "stone", 8 if i<4 else 5, .084, 1)
-            if sign < 0:
-                verts = batches["stone"][0]
-                for k in range(start,len(verts)):
-                    x,y,d = verts[k]
-                    verts[k] = (x-.014+.47*max(0,1-max(0,y)/2.9)+.16*max(0,min(1,(y-1.2)/1.72)),y,d)
-    tube([(2.88,-.52,-19,1.1),(2.96,.29,-19,.76),(3.17,.49,-19,.36),
-          (3.21,1.53,-19,.42),(3.28,1.72,-19,.34),(3.39,1.84,-19,.17)],
-         (105,88,61),"stone",12,.099,2)
+    # Broad weathered faces on the two shores. Each step runs along
+    # the wall, with a narrow return plane picking up the amber skylight.
+    for side in (-1,1):
+        rows = []
+        for j in range(76):
+            h = j*.19-.66
+            row = []
+            for i in range(83):
+                u = i*.225
+                ledge = .055*sin(2.64*h+u) + .043*sin(4.43*h-1.3*u)
+                strata = .11*cos(1.7*u-1.19*h)+.045*sin(4.61*u+2.86*h)
+                if side < 0:
+                    edge = -3.218 - .298*h + .037*sin(2.45*h)
+                    roll = .21*sin(u*2.1-h*.29)
+                    light = .778+.50*strata+.88*exp(-((u-.12)/.14)**2)
+                    light += .076*sin(4.6*h + sin(u*1.2))+.079*cos(h*2.8+sin(u*2))
+                    light += .22*exp(-((h-2.6)/.11)**2) * exp(-u*.78)
+                    light += .14*exp(-((u-1.7)/1.36)**2)
+                    c = (61,46,35)
+                else:
+                    edge = 2.215+.143*h+.13*cos(2.15*h)
+                    roll = .26*cos(u*2.67-.85*h)
+                    sun = .36+.64*max(0,cos(u*4.45-1.44*h))**4
+                    light = .82+.53*strata+.36*sun*exp(-u/1.8)
+                    # Sun catches the rounded steps of the distant right face.
+                    for dx,dy,sx,sy in [(.493,1.001,.16,.283),(.717,1.566,.175,.288),
+                                        (1.09,2.506,.238,.161),(1.405,3.23,.223,.393),
+                                        (2.13,3.52,.25,.147),(2.00,2.82,.165,.185)]:
+                        light += .98*exp(-((u-dx-(h-dy)*.34)/sx)**2-((h-dy)/sy)**2)
+                    light += (.58+.68*exp(-u*u/.91))*exp(-((h-4.88)/1.67)**2)
+                    c = (62,50,34)
+                z = -7.87 + roll + ledge + min(1,u)*.64 - 1.13*exp(-u*11)
+                a = edge + side*u + ledge
+                light += .18*exp(-((h-.05)/.39)**2)
+                row.append(((a,h+strata*.48,z),(u*.24,h*.18),tint(c,light)))
+            rows.append(row)
+        grid("stone",rows)
+    # A single low, receding shoreline on the left of the lake.
     for i in range(5):
-        lump((-5.07-i*.74,.24,-23),(1.26,r(.53,1.21),1.27),(93,68,40),"stone")
+        lump((-5.43-i*.74,.24,-23),(1.42,r(.63,1.22),1.27),(93,68,40),"stone")
 
 
 def accents():
+    rng.seed(941)
     # Smaller bough behind the right cluster and twists on the central bole.
     tube([(.5,2.76,-1.32,.11),(.82,3.22,-1.44,.099),(1.51,3.36,-1.41,.062),
           (2.15,3.665,-1.19,.022)],(55,41,28))
@@ -711,7 +745,7 @@ def accents():
         tube([(x0*.65,2.44,z0-.24,.022),(x0+.04,1.89,z0-.22,width*.48),
               (x0-.043,1.36,z0-.151,width*.65),(x0+.053,.78,z0-.016,width*.76),
               (x0*1.47,.39,z0+.046,width*1.27),(x0*2.48,.14,z0+.138,width*.74),
-              (x0*2.75,.066,z0+.182,.014)],(52,41,33),sides=19,rough=.122,steps=5)
+              (x0*2.75,.066,z0+.182,.014)],(55,43,34),sides=19,rough=.122,steps=5)
     # Isolated leaf sprays between the lower right canopy and upper limb.
     for i in range(26):
         a,b,z = r(.96,2.28),r(3.13,3.67),r(-1.4,-.74)
@@ -719,7 +753,7 @@ def accents():
         c = tint((24,27,19),r(.77,1.43))
         quad("leaf",[(a-w,b+w,z),(a+w,b+w,z+.14),(a+w,b-w,z),(a-w,b-w,z-.14)],c)
     # Shoulder of the supporting mound just below the distant pair in [05].
-    lump((-1.19,.247,-1.76),(.47,.281,.43),(53,55,28),rough=.075,count=16)
+    lump((-1.19,.26,-1.76),(.453,.317,.43),(53,55,28),rough=.075,count=16)
     # Near-bank clumps and slivers interrupt the track edge.
     for i in range(68):
         a = r(-3.7,3.41)
@@ -730,23 +764,6 @@ def accents():
     for x,y,z,w in [(1.652,.289,-.338,.109),(1.756,.32,-.32,.121),
                     (1.82,.36,-.396,.109),(1.97,.331,-.351,.124),(2.156,.346,-.403,.147)]:
         lump((x,y,z),(w,w*.64,w*.74),(59,57,35),rough=.11,count=12)
-    # Broken planes protrude from the coast. Pale facets turn into the opening.
-    def rock(p,n,s):
-        sun = max(0,-n.x)**1.75 * (.59+.41*cos(p.y*6+p.x))
-        return tuple(c*(.7+.21*s)+sun*gain for c,gain in
-                     zip((66,52,34),(79,76,68)))
-    for x,y,z,w in [(2.53,.6,-6.79,.42),(2.79,1.53,-6.93,.364),
-                    (3.12,2.38,-7.07,.48),(3.43,3.61,-7.16,.547),
-                    (3.49,1.86,-6.36,.29),(3.77,2.69,-6.31,.32)]:
-        x += .12 if x<3.3 else .32
-        w *= 1.52
-        tube([(x-.1,y-.94,z-.46,w*1.16),(x,y-.46,z,w),
-              (x+.13,y,z+.02,w*.88),(x+.24,y+.15,z-.05,w*.64),
-              (x+.36,y+.28,z-.34,w*.03)],rock,"stone",13,.073,2)
-    # The low shoal runs out to the isolated rock at the waterline.
-    lump((-4.18,.056,-23),(.995,.582,.433),(143,111,61),"stone")
-    tube([(-3.24,-.1,-23,.42),(-3.24,.525,-23,.33),(-3.27,.825,-23,.204),
-          (-3.4,.916,-23,.036)],(117,104,54),"stone",9,.12,1)
     # Perch in the upper fork and a ledge on the sunward side of the trunk.
     tube([(-.725,2.41,-1.12,.056),(-.693,2.461,-1.042,.046),
           (-.568,2.505,-1.015,.014)],(41,31,27),"bark",8,.08,1)
@@ -775,7 +792,7 @@ def accents():
           (-.786,.042,.137,.022),(-.914,.05,.124,.012)],(63,50,35),sides=12,steps=3)
     tube([(.151,.91,-.49,.094),(.236,.66,-.338,.142),(.315,.354,-.154,.131),
           (.417,.204,-.086,.131),(.487,.128,-.047,.098),(.566,.071,.028,.026)],
-         (65,52,42),sides=24,rough=.146,steps=5)
+         (72,56,43),sides=24,rough=.146,steps=5)
     tube([(-.43,.788,-.69,.161),(-.65,.433,-.616,.117),(-.943,.256,-.49,.083),
           (-1.143,.097,-.236,.051),(-1.314,.041,-.131,.004)],
          (62,47,34),sides=12,steps=3)
@@ -783,8 +800,8 @@ def accents():
     # Low broken bank beneath the left fighter and the sunlit waterline.
     lump((-3.59,.145,.033),(.57,.159,.214),(57,51,29),rough=.062,count=12)
     lump((-2.594,.122,-.439),(.354,.107,.208),(59,56,26),rough=.078,count=12)
-    tube([(-3.24,.006,-10.3,.63),(-3.25,.377,-10.4,.54),
-          (-3.24,.651,-10.37,.442),(-3.49,.747,-10.5,.206)],(114,82,49),"stone",11,.065,2)
+    tube([(-3.146,.006,-10.3,.645),(-3.21,.377,-10.4,.591),
+          (-3.24,.687,-10.37,.496),(-3.49,.845,-10.5,.32)],(114,82,49),"stone",11,.065,2)
 
 
 def undergrowth():
@@ -803,9 +820,6 @@ def undergrowth():
             w = V((-d.y,d.x,.022))*r(.11,.19)
             quad("solid",[a,a+.39*d+w,a+d,a+.55*d-w],tint((22,19,14),r(.61,1.39)))
 
-    # Behind the upper fork the shoulder of the right cliff masks open sky.
-    tube([(3.45,.8,-8.2,.91),(3.37,2.1,-8.4,1.01),(3.25,3.35,-8.4,1.25),
-          (3.64,5.73,-8.5,1.48)],(153,129,102),"stone",15,.076,3)
     # Rounded stones on either bank catch a little rim light from the inlet.
     for a,b,z,w in [(-2.5,.255,-1.65,.54),(-2.74,.34,-1.91,.46),
                     (-2.26,.225,-1.36,.38),(-1.485,.214,-1.84,.307),
@@ -817,10 +831,6 @@ def undergrowth():
             for j in range(8):
                 blade(x+grass(-.054,.054),y-.021,d,.011,grass(-.053,.053),
                       grass(.017,.055),tint(tone,grass(.76,1.33)))
-    # Bark rolls over the dark rim of the scar, leaving a jagged hollow.
-    tube([(.025,.908,-.21,.021),(.059,1.09,-.213,.033),(-.012,1.28,-.212,.047),
-          (-.047,1.315,-.207,.031),(-.033,1.463,-.23,.034),(.012,1.534,-.238,.012)],
-         (23,15,13),sides=9,rough=.11)
     # Cluster blades at the crests of the moss cushions on the roots.
     for a,b,z,w in [(-1,.05,-.57,.31),(-.67,.12,-.51,.27),(.06,.079,-.25,.181),
                     (.44,.082,-.12,.16),(.85,.16,-.57,.25),(1.09,.24,-.87,.32),
@@ -851,7 +861,7 @@ def weathering():
         lump((x,y+.019,z+.033),(.021,.009,.02),(122,87,58),"solid")
     lump((.049,.197,-.1),(.149,.114,.103),(48,46,26),rough=.11,count=13)
     # At the fork the dark low roots disappear into the reflected light.
-    lump((-1.796,.092,-1.42),(.379,.211,.421),(43,44,27),rough=.092,count=13)
+    lump((-1.773,.092,-1.42),(.343,.19,.421),(43,44,27),rough=.092,count=13)
     lump((-2.188,.22,-1.35),(.398,.237,.417),(54,54,29),rough=.09,count=16)
     tube([(-.542,.752,-.599,.036),(-.652,.552,-.637,.024),
           (-.727,.449,-.667,.009)],(97,77,47),sides=9)
@@ -886,16 +896,49 @@ def weathering():
           (-.769,.128,.146,.024),(-.941,.097,.181,.008)],(64,48,36),
          sides=13,steps=5,rough=.161)
     # Interlocking hummocks beyond the near verge catch a narrow strip of sky.
-    for x,y,z,w,h in [(-1.51,-.388,1.68,.84,.273),(-1.16,-.273,1.692,.646,.307),
+    for x,y,z,w,h in [(-1.51,-.388,1.68,.84,.273),(-1.16,-.31,1.692,.646,.265),
                       (-.522,-.29,1.547,.731,.211),(.387,-.322,1.323,.789,.24)]:
-        lump((x,y,z),(w,h,.48),(33,33,21),rough=.087,count=19,rings=8)
+        lump((x,y,z),(w,h,.48),(32,31,21),rough=.086,count=19,rings=8)
+
+
+def fork():
+    # Three darker stones sit in the shadow beneath the bird perches.
+    for x,y,z,w in [(.872,.221,-.181,.188),(1.06,.313,-.329,.166),(1.24,.211,-.219,.16)]:
+        lump((x,y,z),(w,w*.68,w*.9),(47,43,29),rough=.118,count=15,rings=8)
+    # A sunlit fold down the inner side tree and a grassy ridge running
+    # beneath its root, behind the left spawn.
+    tube([(-3.784,.173,-.204,.096),(-3.874,.714,-.183,.057),
+          (-3.898,1.222,-.286,.041),(-3.945,1.74,-.345,.039),
+          (-3.947,2.34,-.365,.017)], (66,49,34),sides=12,steps=3)
+    lump((-3.12,.232,-.82),(.411,.261,.272),(58,52,31),count=16)
+    # The lower edge of the crown overlaps the timber in the low lens.
+    # Keep the twigs and leaf sprays below the playable upper surface.
+    rng.seed(127)
+    tube([(.83,1.952,-.56,.062),(1.135,2.08,.02,.102),
+          (1.38,2.161,.086,.111),(1.65,2.179,.12,.087),
+          (1.892,2.197,.124,.054),(2.173,2.31,.208,.011)],(26,17,12),sides=19,steps=4)
+    for x,y,dx,dy in [(1.18,2.138,-.183,.094),(1.47,2.13,-.32,.14),
+                      (1.5,2.13,.246,.12),(1.64,2.206,.34,.123),
+                      (1.42,2.116,.24,-.178),(1.84,2.189,.28,-.068)]:
+        tube([(x,y,.14,.035),(x+.36*dx,y+.44*dy,.179,.023),
+              (x+.76*dx,y+.67*dy,.165,.014),(x+dx,y+dy,.182,.003)],
+             (24,16,12),sides=9,steps=4)
+        for j in range(7):
+            t = r(.22,1.08)
+            a = x+dx*t
+            b = y+dy*t + r(-.025,.051)
+            z = r(.18,.277)
+            size = r(.062,.135) if dy>0 else r(.031,.047)
+            tone = tint((31,29,20),r(.6,1.45))
+            quad("leaf",[(a-size,b+size,z),(a+size,b+size,z+.026),
+                         (a+size,b-size,z),(a-size,b-size,z-.026)],tone)
 
 
 textures()
 basin()
 tree()
 decks()
-dummy(-2.611,2.562,-.58,.055)
+dummy(-2.609,2.522,-.58,.046)
 dummy(2.785,3.74,-.06,-.067)
 sides()
 details()
@@ -903,4 +946,5 @@ coast()
 accents()
 undergrowth()
 weathering()
+fork()
 export()

@@ -31,6 +31,7 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform bool mapped = true;
 uniform bool bark;
+uniform bool moss;
 varying vec3 grain_position;
 uniform float response = 0.16;
 void vertex() {
@@ -45,14 +46,15 @@ void fragment() {
 	vec4 sample_rgba = mapped ? texture(grain, UV) : vec4(0.502,0.502,0.502,1.0);
 	if (sample_rgba.a < 0.38) { discard; }
 	if (bark) {
-		// A second grain crosses the sweep at the forks. Sample in stage
-		// space so narrow roots and broad trunks share the same flake size.
-		vec2 p = grain_position.xy + grain_position.z * vec2(.61,-.43);
-		vec2 diagonal = vec2(p.x + .61*p.y,p.y-.35*p.x);
-		float flake = texture(grain, diagonal * vec2(.47,1.07), -.65).r;
-		float patina = texture(grain, p * vec2(.22, .53)).r;
-		sample_rgba.rgb = mix(sample_rgba.rgb, vec3(.5), .39)
-			* clamp(.29 + .88*flake + .48*patina,.5,1.64);
+		// Keep the growth lines running up each sweep. A broad, low
+		// contrast wash links the roots without crossing the grain.
+		vec2 p = grain_position.xy + grain_position.z * vec2(.46,-.22);
+		float patina = texture(grain, p * vec2(.47,.26), .21).r;
+		sample_rgba.rgb = mix(sample_rgba.rgb,vec3(.5),.177)
+			* clamp(.355+1.29*patina,.64,1.44) * vec3(1.0,1.02,1.03);
+	}
+	if (moss) {
+		sample_rgba.rgb = mix(sample_rgba.rgb, vec3(.5), .58*smoothstep(.52,.92,grain_position.z));
 	}
 	vec3 rgb = clamp(COLOR.rgb * sample_rgba.rgb * (255.0/128.0), vec3(0.0), vec3(1.0));
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055)/1.055, vec3(2.4)), step(vec3(0.04045), rgb));
@@ -98,10 +100,12 @@ func _paint_scenery() -> void:
 			mat.set_shader_parameter("grain", MAPS[mesh.name])
 		if mesh.name == &"bark":
 			mat.set_shader_parameter("bark", true)
+			mat.set_shader_parameter("response", .074)
 		if mesh.name in [&"sky", &"stone", &"water"]:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mat.set_shader_parameter("response", 0.0)
 		elif mesh.name == &"moss":
+			mat.set_shader_parameter("moss", true)
 			mat.set_shader_parameter("response", 0.055)
 		mesh.material_override = mat
 

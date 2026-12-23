@@ -3,18 +3,22 @@
 Run from the worktree root with Godot 4.8. The GLB and nine maps are already generated. To rebuild, use Blender 4.3 with NumPy and Pillow available to its Python interpreter.
 
 ```sh
-/usr/bin/blender --background --python-exit-code 1 --python game/tools/blender/build_stage_glade.py
-./play.sh --headless --import
-./play.sh --headless --fixed-fps 60 --script res://tests/stage_glade_test.gd
-./play.sh --headless --fixed-fps 120 --script res://tests/stage_glade_test.gd
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+"$slot" /usr/bin/blender --background --threads 2 --python-exit-code 1 --python game/tools/blender/build_stage_glade.py
+"$slot" ./play.sh --headless --import
+for hz in 60 120; do
+  for suite in stage_glade glade_match glade_bindings; do
+    "$slot" ./play.sh --headless --fixed-fps "$hz" --script "res://tests/${suite}_test.gd" || exit 1
+  done
+done
 ```
 
 ## Capture
 
-These Bash commands use Compatibility with an X display supplied by Xvfb. For Forward+ on a desktop, replace the first line with `run=(./play.sh --rendering-method forward_plus)` and the second with `renderer=forward_plus`. Run the rest unchanged. Use a graphical renderer for capture.
+These Bash commands use Compatibility with an X display supplied by Xvfb. For Forward+ on a desktop, replace the first line with `run=("$slot" ./play.sh --rendering-method forward_plus)` and the second with `renderer=forward_plus`. Run the rest unchanged. Use a graphical renderer for capture.
 
 ```bash
-run=(xvfb-run -a ./play.sh --rendering-driver opengl3 --rendering-method gl_compatibility)
+run=("$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --rendering-method gl_compatibility)
 renderer=compatibility
 out="/tmp/glade/$renderer"
 capture_glade() {
@@ -37,6 +41,20 @@ capture_glade 04-wide-right-trunks --camera-pos 1.52,2.29,13.72 --camera-target 
 capture_glade 08-ground-to-upper --camera-pos 0.89,2.03,7.82 --camera-target 0.89,2.03,0 --fov 35
 capture_glade 11-lower-deck --camera-pos -1.084,2.083,3.65 --camera-target -1.084,2.083,0 --fov 35
 capture_glade 12-upper-deck --camera-pos 1.571,2.88,3.67 --camera-target 1.571,2.88,0 --fov 35
+```
+
+## Live opening guard
+
+With the Compatibility command above, capture the match at frame 15 with the normal player controls, opening camera and HUD active. This view uses the roster meshes and face prints instantiated by the match. The Glade wardrobe fits the hats, hair, jacket and guard to these sockets. The trouser shader takes the bend from the moving thigh and shin throughout play. Both knee silhouettes turn right in the low opening, while the lead wrist and torso still satisfy the combat-facing constraints.
+
+```bash
+"${run[@]}" --audio-driver Dummy --fixed-fps 60 --script res://tools/render_shot.gd -- \
+  --scene res://scenes/matches/glade_match.tscn --out /tmp/glade-live.png \
+  --width 1280 --height 720 --frames 15
+python3 game/tools/make_compare.py --panel-width 640 \
+  --ref research/spec/frames/glade/05-two-player-spawn.jpg --ours /tmp/glade-live.png \
+  --out /workspace/plastic-dojo-rebuild/compare/glade_match/v11/glade_live_match_v11.png \
+  --title "Glade · Live two-player spawn · v11"
 ```
 
 ## Interpreting the comparisons

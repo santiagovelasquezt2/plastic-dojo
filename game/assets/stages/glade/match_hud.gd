@@ -10,12 +10,13 @@ func _ready() -> void:
 	if _glade:
 		_bezel = StyleBoxFlat.new()
 		_bezel.draw_center = false
-		_bezel.set_corner_radius_all(7)
+		_bezel.set_corner_radius_all(9)
 		_bezel.set_border_width_all(2)
-		_bezel.border_color = Color(.77, .69, .58, .44)
-		_bold.variation_embolden = .23
+		_bezel.border_color = Color(.83, .78, .74, .61)
+		_bold.variation_embolden = .36
+		_bold.spacing_glyph = 1
 		# Diffuse the atlas and glyph edges in texture pixels, keeping the
-		# pointer facets crisp. Reduce the label shadow against bright sky.
+		# pointer facets crisp. Keep the label shadow over the bright sky.
 		var filter := ShaderMaterial.new()
 		filter.shader = Shader.new()
 		filter.shader.code = """
@@ -25,13 +26,13 @@ void vertex() {
 	ink = COLOR;
 }
 void fragment() {
-	vec2 d = TEXTURE_PIXEL_SIZE * .64;
+	vec2 d = TEXTURE_PIXEL_SIZE * .56;
 	vec4 sample_color = texture(TEXTURE, UV) * .32;
 	sample_color += .17 * (texture(TEXTURE, UV+d) + texture(TEXTURE, UV-d)
 			+ texture(TEXTURE, UV+vec2(d.x,-d.y)) + texture(TEXTURE, UV+vec2(-d.x,d.y)));
 	COLOR = ink * sample_color;
 	if (ink.r < .15 && ink.a < .5) {
-		COLOR.a *= .46;
+		COLOR.a *= 1.14;
 	}
 }
 """
@@ -56,7 +57,7 @@ func _digit(ch: String, x: int, y: int) -> void:
 	if _glade and y != 84 and seconds_left > get_node("../..").seconds - 1.0:
 		return
 	if _glade and y == 84 and ch == "0":
-		draw_texture_rect_region(TYPE, Rect2(x - 8, y - 13, 16, 24), Rect2(0, 0, 17, 25))
+		draw_texture_rect_region(TYPE, Rect2(x - 9, y - 13, 17, 24), Rect2(0, 0, 17, 25))
 		return
 	super(ch, x, y - 1 if _glade and y == 84 else y)
 
@@ -71,7 +72,7 @@ func _stamp(texture: Texture2D, src: Rect2, center: Vector2, factor := 1.0, tint
 		var base := Color("00ca02") if green else Color("060cb5")
 		var rim := Color("28452a") if green else Color("232149")
 		var corners := PackedVector2Array([Vector2(-13, -9), Vector2(13, -9), Vector2(0, 10)])
-		var scale_factor := factor * (1.18 if factor < 1 else 1.09)
+		var scale_factor := factor * (1.05 if factor < 1 else 1.0)
 		var frame := Transform2D(0, Vector2.ONE * scale_factor, 0, center)
 		draw_polygon(frame * corners, PackedColorArray([rim.lightened(.25), rim.lightened(.16), rim]))
 		frame = frame.scaled_local(Vector2(.87, .86))
@@ -106,4 +107,4 @@ func _draw_orb(center: Vector2, charge: float) -> void:
 		center.y -= 1
 	super(center, charge)
 	if _glade and charge >= 1:
-		draw_arc(center, 9.1, 0, TAU, 32, Color(.8, .86, 1, .31), 1.35, true)
+		draw_arc(center, 9.1, 0, TAU, 32, Color(.89, .94, 1, .53), 1.65, true)
