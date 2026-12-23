@@ -19,10 +19,10 @@ void fragment() {
 	for(int i=0; i<12; i++) {
 		float a = float(i) * 0.523599;
 		vec2 d = vec2(cos(a),sin(a));
-		edge = max(edge, texture(TEXTURE,UV + d*4.0*TEXTURE_PIXEL_SIZE).a);
-		shadow += texture(TEXTURE,UV + (d*7.0+vec2(5.0,-8.0))*TEXTURE_PIXEL_SIZE).a;
+		edge = max(edge, texture(TEXTURE,UV + d*4.8*TEXTURE_PIXEL_SIZE).a);
+		shadow += texture(TEXTURE,UV + (d*6.0+vec2(8.0,-6.0))*TEXTURE_PIXEL_SIZE).a;
 	}
-	vec4 backing = mix(vec4(0.18,0.05,0.02,shadow*0.042), vec4(1.0), edge);
+	vec4 backing = mix(vec4(0.18,0.05,0.02,shadow*0.05), vec4(1.0), edge);
 	COLOR = mix(backing, vec4(face.rgb,1.0), face.a);
 }"
 

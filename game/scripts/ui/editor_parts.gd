@@ -75,6 +75,8 @@ static func assemble(parts: Array, base: int) -> Node3D:
 		for category in [HANDS, FEET]:
 			var limb := piece(category, parts[category], side, base)
 			_replace(pelvis.find_child(limb.name, true, false), limb)
+			if category == FEET and parts[FEET] == 0:
+				limb.rotate_y(.32 if side == "L" else -.32)
 	return fighter
 
 
@@ -143,9 +145,9 @@ static func _head(index: int) -> Node3D:
 		if child.name in HAIR_MESHES:
 			child.free()
 	if index in [6, 7]:
-		_paint(head, "368220" if index == 6 else "14204d", ["Jacket"])
+		_paint(head, "368220" if index == 6 else "0a1137", ["RedSilk", "Trousers"])
 	if index in [2, 8, 9]:
-		_paint(head, {2: "b59175", 8: "ceaa93", 9: "b6a0db"}[index], ["Expression", "Vinyl"])
+		_paint(head, {2: "a98778", 8: "ceaa93", 9: "b6a0db"}[index], ["Expression", "Vinyl"])
 	if index in [2, 9]:
 		for s in [-1, 1]:
 			_shape(head, "Moustache", "231718", Vector3(.035 * s, .091, .14),
@@ -239,7 +241,7 @@ static func _hand(index: int, side: String, base: int) -> Node3D:
 
 static func _foot(index: int, side: String) -> Node3D:
 	var foot := _segment([P1, P2, P4, P3, BAO, P4, P4, P4, P4, P1, P1, BAO, P4, BAO, P1, P1][index], "Foot" + side)
-	var tint := {4: "7a4d30", 5: "181416", 6: "181e45", 7: "d8cdd2", 8: "a56633", 9: "393539",
+	var tint := {0: "222333", 4: "7a4d30", 5: "181416", 6: "181e45", 7: "d8cdd2", 8: "a56633", 9: "393539",
 		10: "3b609b", 12: "191420", 13: "518124", 14: "171642", 15: "131419"}
 	if tint.has(index):
 		_paint(foot, tint[index], ["Honey vinyl", "Shoe"])

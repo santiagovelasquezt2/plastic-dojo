@@ -2,12 +2,12 @@ extends Control
 ## Draw over the match. Player numbers are 1..4. Health is a fraction, Chi is 0..5.
 
 const BASE := Vector2(1280, 720)
-const TYPE := preload("res://scenes/ui/lettering.png")
+const TYPE := preload("res://scenes/ui/start.png")
 const TRIM := preload("res://scenes/ui/details.png")
 const ORBS := [[121, 151, 180, 210, 239], [428, 458, 487, 517, 546],
 		[736, 765, 795, 824, 853], [1043, 1073, 1102, 1131, 1161]]
 const POINTERS := [69, 376, 683, 990]
-const BANNERS := {"Go!": Rect2(0, 640, 74, 70), "FIGHT!": Rect2(0, 720, 142, 70), "KO": Rect2(0, 800, 67, 70)}
+const BANNERS := {"Go!": Rect2(0, 40, 74, 70), "FIGHT!": Rect2(0, 120, 142, 70), "KO": Rect2(0, 200, 67, 70)}
 
 @export_range(1, 4) var player_count := 4
 @export var show_start := true
@@ -30,8 +30,8 @@ var _markers := {}
 
 func _ready() -> void:
 	_bold.base_font = ThemeDB.fallback_font
-	_bold.variation_embolden = .58
-	_bold.spacing_glyph = 1
+	_bold.variation_embolden = .46
+	_bold.spacing_glyph = 2
 	if show_start:
 		show_banner("Go!")
 
@@ -130,7 +130,7 @@ func _digit(ch: String, x: int, y: int) -> void:
 	var index := 10 if ch == ":" else ch.to_int()
 	var width := 10 if index == 10 else (13 if index == 1 else 17)
 	# Keep odd-sized digit cells aligned with pixels at the 720p design size.
-	var glyph := Rect2(24 * index, 600, width, 18 if index == 10 else 25)
+	var glyph := Rect2(24 * index, 0, width, 18 if index == 10 else 25)
 	var origin := (Vector2(x, y) - glyph.size * .5).round()
 	draw_texture_rect_region(TYPE, Rect2(origin, glyph.size), glyph)
 
@@ -139,15 +139,15 @@ func _draw_player(i: int, leading: bool) -> void:
 	var x: int = POINTERS[i]
 	var name_pos := Vector2(x + 35, 36)
 	var label := "Player %d" % (i + 1)
-	draw_string(_bold, name_pos + Vector2(1, 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color(0.12, 0.06, 0.02, .82))
+	draw_string(_bold, name_pos + Vector2(1, 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color(0.12, 0.06, 0.02, .47))
 	draw_string(_bold, name_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
 	if leading:
-		_stamp(TRIM, Rect2(235, 580, 80, 80), Vector2(x + 14, 30))
-	var pointer := Rect2(5 + 40 * i, 610, 30, 24)
+		_stamp(TRIM, Rect2(235, 23, 80, 80), Vector2(x + 14, 30))
+	var pointer := Rect2(5 + 40 * i, 53, 30, 24)
 	_stamp(TRIM, pointer, Vector2(x + 14, 55.5))
 	if _markers.has(i + 1):
 		_stamp(TRIM, pointer, _markers[i + 1] * BASE / size, .94, Color(1, 1, 1, .84))
-	_stamp(TRIM, Rect2(0, 557, 158, 27), Vector2(x + 111, 54), .98, Color("aaa4a1"))
+	_stamp(TRIM, Rect2(0, 0, 158, 27), Vector2(x + 111, 54), 1.0)
 	var color := _health_color(health[i])
 	if displayed_health[i] > health[i]:
 		_fill(x + 39, displayed_health[i], color.darkened(.28))
@@ -173,17 +173,17 @@ func _fill(x: float, amount: float, color: Color) -> void:
 	if amount <= 0:
 		return
 	var width := 144 * amount
-	draw_texture_rect_region(TRIM, Rect2(x, 46, width, 15), Rect2(3, 588, width, 15), color)
-	draw_line(Vector2(x, 48), Vector2(x + width, 48), Color(1, 1, 1, .4), 1)
+	draw_texture_rect_region(TRIM, Rect2(x, 46, width, 15), Rect2(3, 31, width, 15), color)
+	draw_line(Vector2(x, 48), Vector2(x + width, 48), Color(1, 1, 1, .22), 1)
 
 
 func _draw_orb(center: Vector2, charge: float) -> void:
 	if charge < 1:
-		_stamp(TRIM, Rect2(178, 615, 12, 12), center)
+		_stamp(TRIM, Rect2(178, 58, 12, 12), center)
 	if charge > 0:
 		var glow := (sin(_pulse) + 1) * .5
 		var radius := lerpf(.22, 1, charge) * (1 + .05 * glow)
-		_stamp(TRIM, Rect2(192, 600, 40, 40), center, radius, Color(1, 1, 1, .85 + .15 * glow))
+		_stamp(TRIM, Rect2(192, 43, 40, 40), center, radius, Color(1, 1, 1, .85 + .15 * glow))
 
 
 func _draw_banner() -> void:
@@ -192,11 +192,11 @@ func _draw_banner() -> void:
 	if scale_in <= 0:
 		return
 	draw_set_transform(Vector2(638, 357) * size / BASE, _banner_age * .27, size / BASE)
-	_stamp(TYPE, Rect2(430, 0, 288, 288), Vector2.ZERO, scale_in, Color(1, 1, 1, opacity))
+	_stamp(TYPE, Rect2(160, 40, 288, 288), Vector2.ZERO, scale_in, Color(1, 1, 1, opacity))
 	if _banner_age < .81:
 		draw_set_transform(Vector2.ZERO, 0, size / BASE)
 		_stamp(TYPE, BANNERS[banner], Vector2(633, 355), scale_in,
-				Color(1, 1, 1, 1 - smoothstep(.67, .81, _banner_age)))
+				Color(1, 1, 1, .9 * (1 - smoothstep(.67, .81, _banner_age))))
 
 
 # Winner text and name baselines from ui_hud [23].
