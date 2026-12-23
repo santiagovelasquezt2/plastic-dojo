@@ -15,7 +15,7 @@ const LENGTH := {
 	&"grab": 9, &"wall_slam": 24,
 	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"recovery_ring": 24, &"parry": 9,
-	&"punch": 16, &"kick": 16,
+	&"punch": 16, &"kick": 16, &"target_break": 7, &"chi_spark": 12,
 	&"hit": 16, &"weapon_hit": 6, &"staff_break": 34, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
@@ -75,6 +75,7 @@ class Effect:
 @onready var audio := $AudioBank
 @onready var sounds := Sound.new()
 static var _atlas: Texture2D
+var target_sparks := false
 var _bursts: Array[Effect] = []
 var _tracked: Dictionary[int, Effect] = {}
 var _batch := ImmediateMesh.new()
@@ -268,7 +269,8 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 		var contact := _bursts.back() as Effect
 		var replaces := contact.kind in [&"punch", &"kick"] if kind == &"air_hit" else contact.kind == &"hit"
 		if replaces and contact.frame == 0 and contact.origin == point:
-			contact.kind = kind
+			var short_swing := kind == &"weapon_hit" and fighter and fighter.held_prop and fighter.held_prop.short_swing
+			contact.kind = &"punch" if short_swing else kind
 			return
 	if kind == &"chi_pulse" and fighter and fighter.action == &"meditate":
 		# A sustained heal brightens the torso aura. Keep the travelling
@@ -277,6 +279,8 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 			return
 	if kind == &"ko":
 		VoiceBank.cue(&"round.ko", {priority = 3})
+	if kind == &"punch" and target_sparks:
+		kind = &"target_break"
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
 		if kind in [&"punch", &"kick"] and fighter:
@@ -764,6 +768,17 @@ func _draw_burst(effect: Effect) -> void:
 				_stamp(BEAD, axis * r, Vector2(.052, .024), Color("fff3e4"), fade * .55, axis.angle())
 		&"hit", &"punch", &"kick":
 			_contact(effect)
+		&"chi_spark":
+			var drift := Vector2.from_angle(effect.phase) * (.13 + .2 * t) - Vector2(0, .17 * t)
+			_glow(drift, .19, BLUE, fade)
+			_stamp(BEAD, drift, Vector2.ONE * .075, ICE, fade)
+		&"target_break":
+			_glow(Vector2.ZERO, .52, ICE, fade * fade)
+			for i in 8:
+				var angle := i * TAU / 8
+				var ray := Vector2.from_angle(angle) * (.09 + .28 * t)
+				var size := Vector2(.28 if i % 2 == 0 else .15, .055)
+				_stamp(RAY, ray, size, ICE if i % 2 else Color.WHITE, fade, angle)
 		&"chi_pulse":
 			var flare := sin(PI * t)
 			var offset := Vector2(.12 * flare, .25 - .32 * t)

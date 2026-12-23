@@ -27,6 +27,21 @@ const LIGHTNING := &"chi_lightning_slam"
 const MEDITATE := &"chi_meditate_firefly"
 const WHIP := &"weapon_nunchaku_fish"
 const FISH_REST := Vector2(-18, 48)
+# Hip, spine, head, rear arm and leg, lead arm and leg. Load over
+# the shoulder before driving the wrist through the contact plane.
+const SHORT_SWING := [
+	[0, 0, 3, 4, -22, 28, -5, -20, -18, 48, 26, -10],
+	[10, 9, 29, 10, 36, 113, 6, -37, 32, 151, 52, -7],
+	[16, 8, 26, 8, 54, 127, 15, -48, 138, 208, 49, -13],
+	[20, 1, 6, -2, 44, 93, 7, -32, 142, 169, 43, -8],
+	[25, -9, -23, -5, -18, 40, -8, -30, 93, 83, 45, -13],
+	[32, -6, -18, 5, -42, 32, 4, -38, 33, 56, 47, -25],
+]
+const PRESS := [
+	[0, -8, -26, -7, 55, 89, -30, -44, 80, 92, 62, 0],
+	[5, -12, -25, -5, 98, 132, 18, -59, 105, 124, 62, -16],
+	[12, 0, -1, 0, 123, 199, 8, -21, 123, 174, 26, -6],
+]
 const PROP_THROW := &"weapon_pot_shuriken_throw"
 const CARRY := &"pot_crate_carry"
 const TAUNT := &"taunts_victory"

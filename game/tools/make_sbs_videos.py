@@ -52,9 +52,9 @@ REELS = {
         Shot("shuriken", "Shuriken throw", "Q6nyGszGClM", 111.6, 36, ("throw", "flight", "target")),
     ],
     "05_stage_hazards": [
-        Shot("whale_restaurant", "Whale Restaurant", "0q06WJR4-4k", 214.2, 72, ("water",)),
-        Shot("lion_temple", "Lion Temple", "f7fM3VLyGVg", 2.15, 75),
-        Shot("windmill", "Windmill", "cOZJkHw1MEw", 107.0, 72),
+        Shot("whale_restaurant", "Whale Restaurant", "0q06WJR4-4k", 214.2, 72, ("punch", "punch", "punch")),
+        Shot("lion_temple", "Lion Temple", "f7fM3VLyGVg", 2.15, 75, ("dash", "kick", "P1 hp 0")),
+        Shot("windmill", "Windmill", "cOZJkHw1MEw", 107.0, 72, ("deck", "punch", "punch", "lightning_explosion")),
     ],
     "06_stage_showcase": [
         Shot("glade", "Glade", "4FBm7_KmQbI", 100.0, 45),
@@ -65,7 +65,8 @@ REELS = {
     ],
     "07_aerial_walljump": [
         # Align the aerial contacts to T 2496 and V2 3052.
-        Shot("air_punch", "Aerial punch", TUTORIAL, 41.175, 32, ("air_punch", "punch", "break", "upper_deck"), warmup=10),
+        Shot("air_punch", "Aerial punch", TUTORIAL, 41.175, 32, ("air_punch", "target", "punch")),
+        Shot("mo6_air_punch", "Aerial punch on the upper deck", TUTORIAL, 41.175, 32, ("air_punch", "punch", "break", "upper_deck"), warmup=10),
         Shot("air_kick", "Aerial kick", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick", "break", "upper_deck"), warmup=10),
         # The study uses the tree turn and the two plank launches as pose references.
         Shot("wall_jump", "Wall jump", TUTORIAL_V2, 51.8, 36, ("brace", "wall_dust", "wall_jump"), warmup=10),
@@ -96,7 +97,8 @@ REELS = {
     ],
     "10_weapons_carry": [
         Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "lean", "planted")),
-        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "launch", "retained")),
+        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "down")),
+        Shot("mo6_fish", "Full fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "launch", "retained")),
         Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("grab", "clay_pot", "throw", "hit", "shatter")),
         # V2 5326 is the two-hand carry reference shared by pots and crates.
         Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck"), warmup=14),
@@ -113,13 +115,13 @@ REELS = {
     "11_object_grab_throw": [
         Shot("pot_arc", "Ceramic pot grab and throw", TUTORIAL, 65.732633, 57,
              ("grab", "hold", "throw", "ascent", "descent", "hit", "shatter")),
-        # Preroll both vessels. The intact one on the left is rebound 3800.
-        Shot("pot_pair", "Pot rebound and shatter", TUTORIAL, 63.146422, 27,
-             ("fall", "throw", "contact", "bounce", "hit", "shatter", "catch"), warmup=26),
+        # Contact and fracture belong to the thrown vessel. Catch the intact pot next.
+        Shot("pot_pair", "Pot throw and shatter", TUTORIAL, 63.146422, 27,
+             ("throw", "contact", "hit", "shatter", "catch"), warmup=26),
         Shot("fish_arc", "Fish grab and arc", "f7fM3VLyGVg", 20.655, 48,
-             ("grab", "hold", "throw", "ascent", "descent", "goal")),
+             ("grab", "hold", "throw", "ascent", "descent", "score")),
         Shot("staff_slide", "Staff throw and settle", TUTORIAL_V2, 120.55, 75,
-             ("grab", "hold", "throw", "slide", "settle")),
+             ("grab", "hold", "throw", "slide", "hit", "settle")),
     ],
     # fighter_grab_throw/measurements.json. G latch 5387, H release 10307,
     # D bank contact 14232 and C/U carry into the upward release 11706.
@@ -127,9 +129,9 @@ REELS = {
         Shot("grip_lift", "Grab and carry", TUTORIAL, 89.556133, 39,
              ("grab", "latch", "hold", "carry")),
         Shot("wall_rebound", "Lateral throw and wall rebound", TUTORIAL_V2, 170.725, 111,
-             ("grab", "carry", "throw", "wall_slam", "rebound", "floor", "slide", "settle")),
+             ("grab", "carry", "throw", "wall_slam", "rebound", "ring", "floor", "slide", "settle")),
         Shot("bank_slide", "Downward throw and slide", "bYCJoRnUvY8", 473.3, 90,
-             ("grab", "carry", "sweep", "throw", "floor", "slide", "settle"), warmup=17),
+             ("grab", "carry", "throw", "floor", "slide", "settle", "rise")),
         Shot("up_toss", "Upward toss and floor bounce", TUTORIAL_V2, 192.75, 138,
              ("grab", "carry", "throw", "ascent", "descent", "floor", "floor_bounce", "rise"), warmup=34),
     ],
