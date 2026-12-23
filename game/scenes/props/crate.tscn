@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/weapon_prop.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/props/crate.glb" id="2"]
+
+[sub_resource type="BoxShape3D" id="Shape"]
+size = Vector3(0.7, 0.7, 0.7)
+
+[node name="Crate" type="RigidBody3D"]
+mass = 0.85
+script = ExtResource("1")
+kind = &"crate"
+throw_speed = 12.0
+break_impulse = 7.2
+fragments = ExtResource("2")
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape")

@@ -118,6 +118,11 @@ func _physics_process(dt: float) -> void:
 			_spar(dt)
 		else:
 			fighters[i].set_move(_aim(i).x)
+			if is_instance_valid(fighters[i].held_prop):
+				var pads := Input.get_connected_joypads()
+				if i < pads.size():
+					fighters[i].swing_prop(Vector2(Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_X),
+							-Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_Y)))
 
 
 func _spar(dt: float) -> void:
