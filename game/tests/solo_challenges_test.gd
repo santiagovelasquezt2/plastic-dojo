@@ -38,6 +38,7 @@ func _run() -> void:
 		await physics_frame
 		await physics_frame
 		_boundaries()
+		await _menu_nav()
 		await _challenges()
 		await _tutorial()
 		if failed:
@@ -55,6 +56,49 @@ func _boundaries() -> void:
 			var score: int = cuts[row][i]
 			_check(Game.medal_for(row, score - 1) == i and Game.medal_for(row, score) == i + 1
 				and Game.medal_for(row, score + 1) == i + 1, "threshold %d in row %d" % [score, row])
+
+
+## UI-1 / UI-2: the pink focus strip exists and the cursor walks all nine rows.
+func _menu_nav() -> void:
+	var solo := SOLO.instantiate()
+	root.add_child(solo)
+	var menu = solo.menu
+	var bar: Image = menu.BAR.get_image()
+	var region: Rect2i = Rect2i(menu.BAR_REGION)
+	_check(Rect2i(Vector2i.ZERO, bar.get_size()).encloses(region), "focus strip source rect inside its texture")
+	var opaque := 0
+	for y in range(region.position.y, region.end.y):
+		for x in range(region.position.x, region.end.x):
+			opaque += int(bar.get_pixel(x, y).a > .9)
+	_check(opaque > region.get_area() * .8, "focus strip source is solid pixels")
+	var pink := bar.get_pixel(region.position.x + region.size.x / 2, region.position.y + region.size.y / 2)
+	_check(pink.r > .9 and pink.g < .4 and pink.b > .5, "focus strip is hot pink")
+	_check(menu.selection == 0 and menu.ROWS.size() == 9, "focus starts on Tutorial, nine rows")
+	for want in range(1, 9):
+		_input_key(KEY_DOWN)
+		_check(menu.selection == want, "cursor lands on row %d" % want)
+	_input_key(KEY_DOWN)
+	_check(menu.selection == 0, "cursor wraps to Tutorial")
+	_input_key(KEY_UP)
+	_check(menu.selection == 8, "cursor wraps up to the last row")
+	_input_key(KEY_ENTER)
+	_check(solo.mode == -1 and menu.visible and solo.tutorial == null, "grey row does not launch")
+	await _ticks(.2)
+	_check(is_equal_approx(menu.bar_row, 8.0), "strip eases to the focused row")
+	# Hold Down on Tutorial: repeats after the delay, not before.
+	menu.selection = 0
+	menu.bar_row = 0.0
+	_input_key(KEY_DOWN)
+	await _ticks(solo.HOLD_DELAY * .5)
+	_check(menu.selection == 1, "no repeat before the hold delay")
+	await _ticks(solo.HOLD_DELAY + solo.HOLD_STEP * 2.5)
+	_check(menu.selection >= 3, "hold repeats after the delay (%d)" % menu.selection)
+	_input_key(KEY_DOWN, false)
+	var held: int = menu.selection
+	await _ticks(solo.HOLD_STEP * 3)
+	_check(menu.selection == held, "release stops repeat")
+	solo.queue_free()
+	await physics_frame
 
 
 func _challenges() -> void:

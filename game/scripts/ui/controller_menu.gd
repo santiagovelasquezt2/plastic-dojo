@@ -52,14 +52,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if players:
 		var joined := Lobby.human_seats()
+		var action := pads.ui_action(event)
 		if couch:
 			_party_input(event)
-		elif Lobby.handle(pads, event):
-			VoiceBank.cue(&"menu.back")
-			players = false
+		elif action == &"ui_preset" or Lobby.handle(pads, event):
 			pads.auto_join = true
 			roster_changed.emit(Lobby.human_seats())
-			hide()
+			_close_party(false)
+			return
 		if players:
 			var humans := Lobby.human_seats()
 			if humans.size() < joined.size():

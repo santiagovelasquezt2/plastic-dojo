@@ -722,6 +722,27 @@ func _flow_multiplayer_all_modes() -> void:
 		_check(menu.team == want_team, "rules team=%s" % want_team)
 		_confirm(0)
 
+		# New flow: Settings confirm opens Select Character.
+		await process_frame
+		await process_frame
+		var selector = host.selector
+		_check(selector != null, "Select Character opened")
+		if selector:
+			# P1 and P2 are already joined humans. Add P3 Expert, P4 Master Bao via AI sheet.
+			_tap(0, NORTH) # open AI sheet
+			for _j in 4:
+				_tap(0, RIGHT) # P3 -> Expert (3)
+			_tap(0, DOWN)
+			for _j in 5:
+				_tap(0, RIGHT) # P4 -> Master Bao (4)
+			_confirm(0) # apply AI
+			# Lock P1 and P2, then start.
+			_confirm(0)
+			_confirm(1)
+			_tap(0, START)
+			for _j in 10:
+				await process_frame
+
 		# Verify match launched with exact mode, stage, 4 fighters, PS5 + Xbox + Expert + Master Bao!
 		var arena := host.get_node_or_null("GladeMatch") as Arena
 		_check(arena != null and not menu.visible, "match launched from Multiplayer")
@@ -859,12 +880,15 @@ func _flow_seeded_quick_match_matrix() -> void:
 				_check(title.visible and not host.has_node("GladeMatch"), "returned to menu")
 				if joined_p2:
 					# Leave P2 via Players lobby so subsequent Quick Match trials start fresh with P1 only.
-					_tap(host_id, DOWN)
-					_confirm(host_id)
+					# Main Menu has only 5 console items; Players lobby is inside Multiplayer.
+					_confirm(host_id) # MULTIPLAYER
+					_tap(host_id, NORTH) # Players lobby
 					_cancel(guest_id)
-					_tap(host_id, NORTH)
+					_tap(host_id, NORTH) # Done
+					# Back out to title.
+					if menu.visible and not title.visible:
+						_tap(host_id, BACK) # back to title from Multiplayer level
 					_check(title.visible and pads.seat_device(1) == -1, "P2 left cleanly via lobby")
-					_tap(host_id, UP)
 			trial += 1
 
 	await _teardown_main()

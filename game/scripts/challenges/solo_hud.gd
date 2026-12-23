@@ -2,6 +2,12 @@ extends "res://scripts/ui/combat_hud.gd"
 ## Positions in the 1280 x 720 coordinate system of ui_hud.md, frames 13–16, 21 and 25.
 
 const CHROME := preload("res://scenes/ui/multiplayer.png")
+## Hot-pink focus strip. UI-1: the old rect (0, 540) read past the end of start.png.
+const BAR := preload("res://scenes/ui/options.png")
+const BAR_REGION := Rect2(0, 180, 283, 48)
+const EASE_TIME := .08
+## Rows with a playable challenge; the other rows are listed grey.
+const PLAYABLE := [0, 1, 2, 4]
 const INK := Color("210a03")
 const BERRY := Color("8e0034")
 const METALS := [Color("af6a46"), Color("beb9d0"), Color("ffbe39"), Color("ff88a8")]
@@ -12,6 +18,8 @@ const ROWS := ["Tutorial", "Survival", "Sharpshooter", "Capture the Fish", "Acro
 var tutorial := false
 var menu := false
 var selection := 0
+## Eased row position of the pink strip (UI-2: ~80 ms between rows).
+var bar_row := 0.0
 var records := {}
 var statistics := {}
 var awards := {}
@@ -65,6 +73,9 @@ func _restore_lobby(exiting := false) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if menu:
+		# One row per EASE_TIME; wraps and long jumps snap instead of sweeping the list.
+		bar_row = selection if absf(bar_row - selection) > 2 else move_toward(bar_row, selection, dt / EASE_TIME)
 	if combo_anchor.is_finite() and combo > 0:
 		combo_age += dt
 	elif combo_marker != 1 and combo > 0:
@@ -249,7 +260,7 @@ func _menu() -> void:
 	draw_texture_rect($Figures.get_texture(), Rect2(130, 127, 356, 290), false)
 	_heading("Challenges", Vector2(635, 60), 40)
 	draw_string(_bold, Vector2(548, 147), "Choose a challenge", 0, -1, Prompts.TV.BODY, INK)
-	draw_texture_rect_region(TYPE, Rect2(565, 167 + 44 * selection, 520, 47), Rect2(0, 540, 283, 48))
+	draw_texture_rect_region(BAR, Rect2(567, 167 + 44 * bar_row, 505, 47), BAR_REGION)
 	var inset := StyleBoxFlat.new()
 	inset.set_corner_radius_all(15)
 	inset.set_border_width_all(3)
@@ -264,7 +275,7 @@ func _menu() -> void:
 		line += 36
 	for i in ROWS.size():
 		var y := 189 + 44 * i
-		var tint := Color.WHITE if i in [0, 1, 2, 4] else Color("bba886")
+		var tint := Color.WHITE if i in PLAYABLE else Color("bba886")
 		var width := _bold.get_string_size(ROWS[i], 0, -1, 32).x * .66
 		_heading(ROWS[i], Vector2(580 + width / 2, y), 32, tint)
 		if i > 0:

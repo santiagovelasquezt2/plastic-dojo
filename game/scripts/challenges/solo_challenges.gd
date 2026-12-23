@@ -39,6 +39,10 @@ var medal := Medal.NONE
 var seconds_left := 0.0
 var defeats := 0
 var longest_combo := 0
+const HOLD_DELAY := .45
+const HOLD_STEP := .12
+var _hold: StringName = &""
+var _hold_wait := 0.0
 var _enemy_health := 100
 var _respawn := 0.0
 var _last_platform: Node
@@ -76,6 +80,30 @@ func show_menu() -> void:
 	arena = null
 	tutorial = null
 	menu.show()
+
+
+## UI-2: the cursor walks all nine reference rows; unbuilt ones are listed grey.
+func _step_menu(action: StringName) -> void:
+	VoiceBank.cue(&"menu.cursor")
+	menu.selection = posmod(menu.selection + (-1 if action == &"ui_up" else 1), menu.ROWS.size())
+
+
+## Press-and-hold repeat on game time: HOLD_DELAY, then every HOLD_STEP.
+func _process_hold(dt: float) -> void:
+	if _hold == &"" or not menu.visible:
+		_hold = &""
+		return
+	_hold_wait -= dt
+	if _hold_wait <= 0:
+		_hold_wait += HOLD_STEP
+		_step_menu(_hold)
+
+
+func _as_press(event: InputEvent) -> InputEvent:
+	var press := event.duplicate()
+	if press is InputEventJoypadButton or press is InputEventKey:
+		press.pressed = true
+	return press
 
 
 func start_challenge(row: int) -> void:
@@ -168,6 +196,7 @@ func _end() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_process_hold(dt)
 	if not active:
 		return
 	seconds_left = maxf(0, seconds_left - dt)
@@ -342,12 +371,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _menu_input(event: InputEvent) -> void:
 	var action := pads.ui_action(event, pads.swap_confirm_back, true)
+	if _hold != &"" and not event.is_pressed() and pads.ui_action(_as_press(event), pads.swap_confirm_back, true) == _hold:
+		_hold = &""
 	if action in [&"ui_up", &"ui_down"]:
-		VoiceBank.cue(&"menu.cursor")
-		var rows := Mode.values()
-		var delta := -1 if action == &"ui_up" else 1
-		menu.selection = rows[posmod(rows.find(menu.selection) + delta, rows.size())]
+		_hold = action if not event is InputEventJoypadMotion else &""
+		_hold_wait = HOLD_DELAY
+		_step_menu(action)
 	elif action == &"ui_accept":
+		if menu.selection not in Mode.values():
+			VoiceBank.cue(&"menu.cursor") # listed but not built yet
+			return
 		VoiceBank.cue(&"challenge.page")
 		start_challenge(menu.selection)
 	elif action == &"ui_cancel":
