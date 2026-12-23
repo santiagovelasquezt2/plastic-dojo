@@ -3,6 +3,8 @@ extends Node
 ## and an automatic pause lasts until every missing player is back.
 
 signal exit_requested
+signal changed(manual: bool, missing: Array)
+signal menu_input(event: InputEvent)
 signal interrupted(seat: int)
 
 const Router := preload("res://scripts/input/pad_router.gd")
@@ -29,6 +31,21 @@ func _exit_tree() -> void:
 func pause() -> void:
 	_manual = true
 	_update()
+
+
+func resume() -> void:
+	_manual = false
+	_update()
+
+
+func replace_missing(seat: int) -> void:
+	_reconnected(seat)
+
+
+func quit_to_menu() -> void:
+	_missing.clear()
+	resume()
+	exit_requested.emit()
 
 
 func _disconnected(seat: int) -> void:
@@ -60,19 +77,22 @@ func _update() -> void:
 	elif _owns_pause:
 		_owns_pause = false
 		get_tree().paused = false
+	changed.emit(_manual, _missing.keys())
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _owns_pause or not event.is_pressed() or event.is_echo():
+	if not _owns_pause or event.is_echo():
+		return
+	if menu_input.has_connections():
+		get_viewport().set_input_as_handled()
+		menu_input.emit(event)
+		return
+	if not event.is_pressed():
 		return
 	var action := pads.ui_action(event)
 	if action == &"ui_cancel":
 		get_viewport().set_input_as_handled()
-		_missing.clear()
-		_manual = false
-		_update()
-		exit_requested.emit()
+		quit_to_menu()
 	elif pads.event_action(event) == &"pause" or action == &"ui_accept":
 		get_viewport().set_input_as_handled()
-		_manual = false
-		_update()
+		resume()

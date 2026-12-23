@@ -35,18 +35,14 @@ const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
 
-# Unconnected standalone cards retain their captured convention. Connected
-# pads follow input.cfg unless the host explicitly overrides the card.
-var _override_confirm := false
-@export var circle_selects := true:
-	get:
-		if not _override_confirm and pads and pads.has_pads():
-			return pads.swap_confirm_back
-		return circle_selects
-	set(value):
-		_override_confirm = true
-		circle_selects = value
-		queue_redraw()
+const ControllerMenu := preload("res://scripts/ui/controller_menu.gd")
+var controllers := ControllerMenu.new()
+const Prompts := preload("res://scripts/ui/controller_prompts.gd")
+# Historical standalone cards also accept unregistered synthetic buttons.
+# Real devices and every displayed prompt use the router convention.
+var circle_selects := true:
+	get: return pads.swap_confirm_back if pads and pads.has_pads() else circle_selects
+
 ## Observed presets from research/09c §4.3 and the four-minute Dodgeball capture.
 @export var time_limits := PackedInt32Array([180, 240, 300, 900, 120])
 var stage_index := 0
@@ -66,6 +62,9 @@ var _bold := FontVariation.new()
 
 
 func _ready() -> void:
+	pads.prompts_changed.connect(queue_redraw)
+	add_child(controllers)
+	back_requested.connect(controllers.open)
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = 0.95
 	_bold.spacing_glyph = 2
@@ -156,8 +155,16 @@ func back() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	var action := pads.ui_action(event, circle_selects)
-	if action == &"ui_down":
+	var action := pads.ui_action(event)
+	if event is InputEventJoypadButton and not pads.has_pads():
+		action = pads.ui_action(event, circle_selects)
+	if page != Page.SETTINGS and action == &"ui_preset":
+		controllers.open(true)
+	elif page != Page.SETTINGS and event.is_pressed() and not event.is_echo() and (
+			(event is InputEventJoypadButton and pads.event_action(event) in [&"pause", &"punch"]) or
+			(event is InputEventKey and Router.Actions.key(event) == KEY_TAB)):
+		controllers.open()
+	elif action == &"ui_down":
 		move_cursor(1)
 	elif action == &"ui_up":
 		move_cursor(-1)
@@ -172,6 +179,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif page == Page.MODE:
 			back()
 	elif action == &"ui_accept":
+		if page == Page.SETTINGS and event is InputEventKey and pads.seat_kinds[0].is_empty():
+			pads.join_keyboard(0)
 		accept()
 	elif action == &"ui_cancel":
 		back()
@@ -219,17 +228,10 @@ func _draw() -> void:
 	for i in MODES.size():
 		var alpha := 1.0 if is_mode_available(stage_index, i) else 0.34
 		_stamp(TYPE, Rect2(210, i * 44, 180, 41), 932, ROW_Y[i], Color(1, 1, 1, alpha))
-	_prompts(792, 927, 674, "Back", "Select")
 	if page == Page.SETTINGS:
 		_draw_settings()
-
-
-func _prompts(x1: int, x2: int, y: int, cancel: String, select: String) -> void:
-	var start := 0 if circle_selects else 40
-	_stamp(BUTTONS, Rect2(start, 0, 40, 40), x1 - 20, y - 20)
-	_stamp(BUTTONS, Rect2(40 - start, 0, 40, 40), x2 - 20, y - 20)
-	draw_string(_bold, Vector2(x1 + 30, y + 8), cancel, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color("130100"))
-	draw_string(_bold, Vector2(x2 + 28, y + 8), select, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color("130100"))
+	elif not controllers.visible:
+		Prompts.draw(self, pads, &"main", Vector2(723, 674))
 
 
 func _draw_settings() -> void:
@@ -259,4 +261,4 @@ func _draw_settings() -> void:
 			var digits := str(score_limit)
 			for j in digits.length():
 				_stamp(OPTIONS, Rect2(digits[j].to_int() * 24, 240, 18, 25), 866 - 22 * (digits.length() - j - 1), y - 12)
-	_prompts(542, 701, 591, "Cancel", "Accept")
+	Prompts.draw(self, pads, &"rules", Vector2(640, 591))

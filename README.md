@@ -22,7 +22,16 @@ export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
 
 The launcher imports automatically on a fresh checkout. Refresh the import after an update. On Linux set GODOT_BIN to your Godot 4.8 executable. F11 toggles fullscreen.
 
-## Playing with PS5 / Xbox controllers on a Mac
+## Controllers
+
+From the level or mode card, open **Players** with Triangle, Y or Home. Open **Options** with Square, X or Tab. The pad's Options or Menu button also opens Options. Choose Challenges, Character Editor, Main Controls or Controller Settings there. You can still start a match directly by confirming the level, mode and rules.
+
+- **Players** shows four slots. Press the displayed confirm button to join and cancel to leave. Enter reserves the first free keyboard layout. Keys 1 and 2 toggle the matching layout in a free seat. Esc releases the last keyboard reservation. Use Options, Menu or Tab to finish. The current arena plays P1 and P2. The other slots keep their assignments for the four-fighter host.
+- **Prompts** follow the last key, pad button or deliberate stick or trigger input. Confirm defaults to Cross or A. Back defaults to Circle or B. Enter and Esc stay fixed. Generic pads show layout numbers. Main Controls also shows the combat bindings. Use the shoulders or Q and E to switch pages.
+- **During play**, confirm from the joining device to take an open CPU seat. Options, Menu or F1 opens Pause/Options. Select Main Controls or Controller Settings, or resume with the pause button. Esc remains the quick exit during play. On the winner screen use Triangle, Y or Home for Details. Confirm returns to selection.
+- **Controller Settings** saves immediately. Left and right change the selected value. Set rumble strength in 25% steps. Loose ignores more stick movement near center, Tight responds sooner, and Default uses the device profile. Select Identify, choose a player with left or right and confirm to flash its marker and pulse its pad if rumble is on.
+
+### Playing with PS5 / Xbox controllers on a Mac
 
 Open **System Settings > Bluetooth**, put the controller in pairing mode and select it under Nearby Devices.
 
@@ -48,22 +57,24 @@ Launch with `./play.sh`. Press a button on each pad in player order. The termina
 | Chi / Firefly | L1 | LB | T | O |
 | Free Pose in King of the Hill | Either trigger + stick | Either trigger + stick | E + direction | U + direction |
 | Taunt | L3 | LS click | Q | P |
-| Pause / resume | Options | Menu / Start | Esc exits | Esc exits |
+| Pause / resume | Options | Menu / Start | F1 | F1 |
 | Toggle P2 sparring bot outside Capture the Fish | Create / Share | View / Back | B | B |
 
 W and Up also aim upward. Aim down and jump to drop through a raised platform. With a staff, a light attack swings it and a heavy attack throws it. In solo challenges the tutorial uses L1/LB for Lightning Ball, L3/LS for Firefly, R3/RS for Slam and D-pad down for meditation. Use Create/View or Tab to review a lesson.
 
-**Disconnects and pause.** Play freezes when a participating pad disconnects. Reconnect every missing pad to resume. A replacement can take a missing seat with a button press. If two identical pads expose no serial numbers, reconnect them in player order. A manual pause stays paused after reconnecting. Press Options/Menu again to resume, or use the menu back button to exit.
+**Disconnects and pause.** Play freezes when a participating pad disconnects. Reconnect all missing pads to resume. A new pad can take a missing seat with a button press. Reconnect identical pads without serial numbers in player order. A manual pause survives reconnection. For P1 or P2 press K on the disconnect card to use that player's keyboard layout. Multiplayer also offers Continue with CPU at the existing difficulty. Solo offers a keyboard replacement. Quit to Menu ends the session.
 
-**Swap confirm/back and rumble.** After the first launch, close the game and open `user://input.cfg` in the Godot app data folder. In Finder use **Go > Go to Folder** and enter `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/`. Set `swap_confirm_back=true` for Circle/B to confirm and Cross/A to go back. Set `rumble=false` to disable vibration. Restart after editing. The defaults are
+**Saved settings.** The router stores these defaults in `user://input.cfg`. On macOS use Finder's **Go > Go to Folder** with `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/`. Swapping confirm and back leaves combat actions unchanged.
 
 ```ini
 [input]
 swap_confirm_back=false
 rumble=true
+rumble_intensity=1.0
+deadzone="Default"
 ```
 
-Generic pads use SDL face positions. On Nintendo-style labels, the south button may say B. The existing menu art shows PlayStation symbols. The [Godot input API](https://docs.godotengine.org/en/stable/classes/class_input.html) provides standard two-motor rumble. The router exposes presets for combat integration. This build does not use DualSense adaptive triggers, advanced haptics, gyro or touchpad gestures. Guide, touchpad click and capture buttons have no gameplay effect.
+Generic pads use SDL face positions. On Nintendo-style labels the south button may say B. Standard two-motor vibration follows each human fighter's hits, knockdowns, grabs, throws and wins. The build does not use adaptive triggers, advanced haptics, gyro or touchpad gestures.
 
 <details>
 <summary>Archived club and party menu notes from the previous build</summary>
@@ -89,14 +100,16 @@ Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a play
 
 ## Controller prompt review
 
-The [glyph sheets](compare/controllers/glyph_sheet_all.png) show the procedural legends at 24, 48 and 96 px. The keyboard sheet follows the rebuild's P1 bindings in `glade_match.gd` (W, F, G, R, H, T and E), with Enter and Esc in menus. The table above describes an earlier layout.
+The [glyph sheets](compare/controllers/glyph_sheet_all.png) show the procedural legends at 24, 48 and 96 px. The keyboard sheet follows the rebuild's P1 bindings in `glade_match.gd` (W, F, G, R, H, T and E), with Enter and Esc in menus.
 
 In a canvas draw callback, pass the seat's device kind to `PadGlyphs.action_button` and use the returned button in a `[button, text]` pair. `PadGlyphs.prompt_row` takes the top-left origin and glyph height, and returns the row bounds. Pass a null canvas to measure first. `PadGlyphs.controls_text(kind)` returns pairs for the controls screen.
 
-Regenerate all five PNGs on Linux with a graphical renderer.
+The [PlayStation](compare/controllers/ui_ps5.png), [Xbox](compare/controllers/ui_xbox.png), [Players](compare/controllers/ui_lobby.png), [disconnect](compare/controllers/ui_disconnect.png) and [settings](compare/controllers/ui_settings.png) previews are software replays of the UI drawing commands. The disconnect background uses the rebuild's offline Glade preview. Xvfb could not open a display socket in the build sandbox. To refresh all five from the actual OpenGL viewport, run the second command on a graphical Linux host.
 
 ```sh
-xvfb-run -a ./play.sh --rendering-driver opengl3 --script res://tools/render_pad_glyphs_sheet.gd
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+"$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --script res://tools/render_pad_glyphs_sheet.gd
+"$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --fixed-fps 60 --script res://tests/controller_ui_test.gd -- --review
 ```
 
 ## Verify a checkout

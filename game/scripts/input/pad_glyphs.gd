@@ -36,6 +36,9 @@ const _COMMON := {
 # allows arrows to aim. In the editor A/D rotates the figure. A held staff
 # swings with either strike key, as there is no independent keyboard sweep.
 const _KEYBOARD := {
+	&"previous": "Q", &"next": "E", &"rewards": "R", &"preset": "Home",
+	&"tab": "Tab", &"pause_key": "F1",
+	&"solo_slam": "C", &"meditate": "M",
 	&"south": "W", &"east": "R", &"west": "F", &"north": "G",
 	&"l1": "T", &"r1": "H", &"l2": "E", &"r2": "E", &"l3": "Shift", &"r3": "C/V",
 	&"start": "Esc", &"select": "B", &"enter": "Enter", &"esc": "Esc",

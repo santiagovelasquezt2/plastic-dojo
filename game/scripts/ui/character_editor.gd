@@ -19,7 +19,6 @@ const FACE_PRINTS := {
 }
 const VINYL := preload("res://scenes/ui/editor_vinyl.gdshader")
 const ART := preload("res://scenes/ui/editor.png")
-const BUTTONS := preload("res://scenes/ui/buttons.png")
 const CONTROLS := preload("res://scenes/ui/controls.png")
 const TABS := preload("res://scenes/ui/tabs.png")
 const WORDS := preload("res://scenes/ui/editor_words.png")
@@ -64,18 +63,12 @@ const TURN := [
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
 
-# Unconnected standalone cards retain their captured convention. Connected
-# pads follow input.cfg unless the host explicitly overrides the card.
-var _override_confirm := false
-@export var circle_selects := true:
-	get:
-		if not _override_confirm and pads and pads.has_pads():
-			return pads.swap_confirm_back
-		return circle_selects
-	set(value):
-		_override_confirm = true
-		circle_selects = value
-		queue_redraw()
+const Prompts := preload("res://scripts/ui/controller_prompts.gd")
+# Historical standalone cards also accept unregistered synthetic buttons.
+# Real devices and every displayed prompt use the router convention.
+var circle_selects := true:
+	get: return pads.swap_confirm_back if pads and pads.has_pads() else circle_selects
+
 @export var save_path := "user://character_editor.cfg"
 @export var start_in_slots := false
 ## Additional locks from the host save. The stand-alone browser exposes the full catalog.
@@ -104,7 +97,7 @@ var _inset := StyleBoxFlat.new()
 
 
 func _ready() -> void:
-	pads.menu_convention_changed.connect(queue_redraw)
+	pads.prompts_changed.connect(queue_redraw)
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = 0.88
 	_bold.spacing_glyph = 1
@@ -126,6 +119,7 @@ func _ready() -> void:
 	_inset.shadow_offset = Vector2(4, 5)
 	_inset.shadow_color = Color(.36, .14, 0, .46)
 	_dialog.draw.connect(_draw_dialog)
+	pads.prompts_changed.connect(_dialog.queue_redraw)
 	# The case is centered at x=1008. Place the axis at the study's x=1005.
 	_turntable.position.x = -3.0 * ($Preview/Camera as Camera3D).size / 486.0
 	for light in ["Key", "Fill", "Rim"]:
@@ -481,7 +475,9 @@ func _thumbnails() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	var action := pads.ui_action(event, circle_selects)
+	var action := pads.ui_action(event)
+	if event is InputEventJoypadButton and not pads.has_pads():
+		action = pads.ui_action(event, circle_selects)
 	if page == Page.SLOTS and action == &"ui_preset":
 		load_preset(slot, true)
 		_browse()
@@ -515,18 +511,6 @@ func _stamp(texture: Texture2D, source: Rect2, x: float, y: float) -> void:
 
 func _text(label: String, x: int, y: int, height := 23) -> void:
 	draw_string(_bold, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, height, Color("130100"))
-
-
-func _button(x: int, label: String, select: bool) -> void:
-	draw_texture_rect_region(BUTTONS, Rect2(x - 20, 654, 40, 40), Rect2(40 if select == circle_selects else 0, 0, 40, 40))
-	_text(label, x + 28, 683)
-
-
-func _shoulders(x: int) -> void:
-	_stamp(CONTROLS, Rect2(280, 0, 70, 50), x, 650)
-	_stamp(CONTROLS, Rect2(365, 0, 70, 50), x + 269, 650)
-	_text("Previous", x + 82, 683)
-	_text("Next", x + 350, 683)
 
 
 func _draw() -> void:
@@ -586,11 +570,8 @@ func _draw_parts() -> void:
 	draw_style_box(_rail, Rect2(756, 211, 22, 376))
 	var fraction: float = float(cursor) / (Parts.GRID[category].size() - 1)
 	_stamp(WORDS, Rect2(157, 0, 39, 70), 750, 202 + 320 * fraction)
-	_shoulders(47)
-	_button(619, "Select", true)
-	_button(824, "Back", false)
-	_stamp(CONTROLS, Rect2(453, 0, 44, 49), 1006, 646)
-	_text("Rewards", 1056, 683)
+	if page != Page.EXIT:
+		Prompts.draw(self, pads, &"editor", Vector2(640, 674))
 
 
 func _draw_slots() -> void:
@@ -607,8 +588,7 @@ func _draw_slots() -> void:
 	draw_colored_polygon(arrow, Color("af002c"))
 	draw_polyline(arrow, Color.WHITE, 2, true)
 	_draw_case(676, 248, .56)
-	_button(512, "Back", false)
-	_button(742, "Select", true)
+	Prompts.draw(self, pads, &"slots", Vector2(640, 674))
 
 
 func _draw_rewards() -> void:
@@ -627,8 +607,7 @@ func _draw_rewards() -> void:
 			var cell := Rect2(306 * (i % 4), 288 * _row(i), 306, 288)
 			draw_texture_rect_region(_tiles.get_texture(), Rect2(at + Vector2(14, 46), Vector2(124, 116)), cell)
 		_text(REWARDS[col][row], int(at.x) + 131, int(at.y) + 104, 20)
-	_shoulders(456)
-	_button(869, "Exit", false)
+	Prompts.draw(self, pads, &"rewards", Vector2(640, 674))
 
 
 func _draw_dialog() -> void:
@@ -640,3 +619,4 @@ func _draw_dialog() -> void:
 	for i in 3:
 		var src := Rect2(i % 2 * 244, 250 + (92 if i == 2 else 0) + (48 if _exit_choice == i else 0), 236, 44)
 		_dialog.draw_texture_rect_region(WORDS, Rect2(Vector2(517, 261 + 72 * i), src.size), src)
+	Prompts.draw(_dialog, pads, &"select", Vector2(640, 674))
