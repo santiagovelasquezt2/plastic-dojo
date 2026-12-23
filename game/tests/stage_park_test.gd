@@ -35,6 +35,10 @@ func _contact(u: float, v: float, node: String, layer: int) -> void:
 func _geometry() -> void:
 	for x in [73, 102, 320, 475, 504]:
 		_contact(x, 325, "Floor", 1)
+	# The roots hide the seat boards. Check both ends of each usable ledge.
+	for offset in [-14, 0, 14]:
+		_contact(87 + offset, 303, "LeftBench", 2)
+		_contact(490 + offset, 303, "RightBench", 2)
 	for x in [-87, 0, 90, 101.75]:
 		_contact(x, 157 + x*47.0/102, "LeftRoof", 2)
 	for x in [475.25, 487, 548, 640, 664]:
@@ -95,6 +99,13 @@ func _finishes() -> void:
 					"Texture binding " + batch)
 		if batch == "paving":
 			_check(finish.get_shader_parameter("ground") == true, "Moonlit paving")
+			# Keep relief below the fighters' feet within two P1 pixels
+			# of the level collision plane, including inside the joints.
+			var bounds := part.mesh.get_aabb()
+			_check(bounds.position.y < 0 and bounds.end.y > 0, "Relief crosses lane height")
+			_check(maxf(-bounds.position.y, bounds.end.y) <= 2.0 / 64.0, "Paving contact height")
+			_check(bounds.position.x <= _point(73, 325).x and bounds.end.x >= _point(504, 325).x
+					and bounds.position.z < 0 and bounds.end.z > 0, "Paving spans lane")
 	for seat in ["LeftBench", "RightBench"]:
 		var deck := stage.get_node(seat) as StaticBody3D
 		_check(deck.is_in_group("one_way_platform"), "Seat contacts " + seat)

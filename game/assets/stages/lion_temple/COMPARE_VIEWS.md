@@ -19,7 +19,7 @@ Each test run exercises Jolt at both physics rates. It checks the projected cont
 
 ## Capture
 
-Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. V10 samples L1 at frame 2 with the gong close to its opening angle. The L4 comparison uses a 38° vertical lens and 0.35° upward pitch. The wider lens brings the right arm into view while keeping the lane scale near 54 pixels per fighter. These settings apply to the capture tool only.
+Run on a host with X11 socket access. The frame counts below assume 60 fixed frames per second. V12 samples L1 at frame 2 with the gong close to its opening angle. The L4 comparison uses a 34.1° vertical lens. The camera pans slightly left and pitches down to keep the bridge near row 130 and bring the foreground pier across the left edge. These estimates apply to the capture tool only.
 
 ```bash
 renderer=compatibility
@@ -41,7 +41,7 @@ capture_lion() {
 capture_lion 1 2
 capture_lion 2 49 --camera-pos 0.162,3.12,13.20
 capture_lion 3 49 --camera-pos 3.333,2.875,11.89
-capture_lion 4 74 --camera-pos -1.03,2.31,9.73 --camera-target -1.03,2.37,0 --fov 38.0
+capture_lion 4 74 --camera-pos -0.80,2.98,11.06 --camera-target -1.00,2.415,0 --fov 34.1
 ```
 
 | View | Check in reference space |
@@ -57,9 +57,9 @@ One projected fighter height is one stage unit. At Z = 0 the L1 mapping is X = (
 
 | Surface | L1 model X @ Y | L4 model X @ Y | L4 survey X @ Y |
 | --- | --- | --- | --- |
-| Left shelf | 86–214 @ 245 | 112–260 @ 210 | 110–259 @ 211 |
-| Bridge | 225–401 @ 174 | 273–477 @ 127 | 273–480 @ 129 |
-| Right shelf | 412–540 @ 245 | 490–639 @ 210 | 484–634 @ 210 |
+| Left shelf | 86–214 @ 245 | 115–260 @ 211–212 | 110–259 @ 211 |
+| Bridge | 225–401 @ 174 | 272–475 @ 130 | 273–480 @ 129 |
+| Right shelf | 412–540 @ 245 | 487–635 @ 212 | 484–634 @ 210 |
 
 The table projects collision spans at Z = 0. The visible edges include the projecting stone lips and vary with depth. The cantilevered ledges have asymmetric stonework over symmetric collision spans. Floor and wall bodies use layer 1. The three elevated surfaces use layer 2 and the Glade one-way convention. The stairs, piers and statues sit behind the fighting lane. The camera focal length, shelf depth, walls at ±6.119, spawn contacts and one-way rules are estimates. No opening frame establishes the spawn order.
 
@@ -67,7 +67,7 @@ The drum follows a 123 px arm. The unscaled scene opens at 0.676 radians. The [s
 
 ## Native Compatibility capture without an X11 listener
 
-V10 uses the same two camera commands and frame counts with the repository's [private Wayland sink](../../../tools/offscreen_wayland.py). Godot opens a software OpenGL 3 context and saves its own viewport. Run this from the worktree root to reproduce the comparisons.
+V12 uses the same two camera commands and frame counts with the repository's [private Wayland sink](../../../tools/offscreen_wayland.py). Godot opens a software OpenGL 3 context and saves its own viewport. Run this from the worktree root to reproduce the comparisons.
 
 ```bash
 /workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a python3 -B - <<'CAPTURE'
@@ -77,12 +77,12 @@ sys.path.insert(0, "game/tools")
 from make_compare import compare
 from offscreen_wayland import run
 
-out = Path("../compare/lion_temple/v10")
+out = Path("../compare/lion_temple/v12")
 out.mkdir(parents=True, exist_ok=True)
-temp = Path("/tmp/lion_temple/v10")
+temp = Path("/tmp/lion_temple/v12")
 temp.mkdir(parents=True, exist_ok=True)
-close = ["--camera-pos", "-1.03,2.31,9.73",
-         "--camera-target", "-1.03,2.37,0", "--fov", "38.0"]
+close = ["--camera-pos", "-0.80,2.98,11.06",
+         "--camera-target", "-1.00,2.415,0", "--fov", "34.1"]
 for view, frames, camera in [(1, 2, []), (4, 74, close)]:
     shot = temp / f"lion_temple_{view}.png"
     log = shot.with_suffix(".log")
@@ -98,17 +98,23 @@ for view, frames, camera in [(1, 2, []), (4, 74, close)]:
     if code or "[SHOT] Saved" not in log.read_text() or "ERROR" in log.read_text():
         raise SystemExit(1)
     ref = Path(f"research/spec/frames/stages/lion_temple_{view}.jpg")
-    compare(ref, shot, f"Lion Temple L{view} · v10", 640).save(
-        out / f"lion_temple_{view}_v10.png")
+    compare(ref, shot, f"Lion Temple L{view} · v12", 640).save(
+        out / f"lion_temple_{view}_v12.png")
 CAPTURE
 ```
 
 In this sandbox Xvfb fails to bind its socket. The outer wrapper can return 1 after both Godot processes exit 0. Check the individual exit codes and save messages.
 
-## V10 geometry
+## V12 geometry
 
-The lions share one mesh, as do the warriors. The eastern instances reflect each mesh across the staircase. The generator bakes short-range occlusion on the dense carving before decimating it in Blender. It omits concealed paving undersides and reduces sampling on the deep tile returns. The GLB keeps normals for the polished surfaces. All four maps remain external, at 512 × 512.
+The consecutive trailer frames near 64.4 seconds in `UMZvqgxK3S8` show the bowed left head and the right profile against the sky. The hill footage in `Q6nyGszGClM` gives close views of the gong and stonework near 282.5 seconds, both heads near 286.5 and 298.5 seconds, and the helmet, chest and skirt near 306.5 and 314.5 seconds. The generator models two distinct continuous stone surfaces in a single mesh. It bakes short-range occlusion before simplifying the carvings. The two armored guardians share one instanced mesh. All four maps remain external at 512 × 512.
+
+## V12 footage checks
+
+At 640 × 360, trailer frame 1933 and hill frame 9434 (zero-based) match the survey cameras. The trailer cuts through both crowns. The broad forehead on the west side and the eastern profile have different brow, cheek and jaw shapes. The tips of the carved teeth are an estimate in the shadow. The hill close-up at 282.5 s shows the pale upper handrail interrupted by darker returns, two different floral patterns in the pier and a bright metal reflection near the top of the weight. Sampling the outer petals in a circle about the centre of the large bloom gives 18 peaks. The trailer centre at (179,313) averages RGB (176,135,72) over a 7 × 7 source-pixel patch.
+
+The L4 bridge and shelf contact spans above already agree within five pixels. Keep the L4 camera unchanged. The difference in the foreground column extent is sensitive to depth. The stage script controls the depth range by scaling the focus quad along its local Z axis.
 
 ## Review status
 
-Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 through V10 use native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
+Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 through V12 use native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.

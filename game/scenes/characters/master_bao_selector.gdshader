@@ -12,7 +12,12 @@ void fragment() {
     vec2 q = p - vec2(156.,253.);
     float card = rounded(q, vec2(114.,235.), 19.);
     vec3 gold = vec3(1., .923, .064);
-    vec3 fill = mix(vec3(1.,.825,.02), vec3(1.,.917,.035), smoothstep(30.,305.,p.y));
+    vec3 fill = mix(vec3(.997,.83,.019), vec3(.997,.906,.029), smoothstep(32.,267.,p.y));
+    // Diffuse shadow from the head and the raised shawl collar.
+    vec2 head = (p - vec2(160., 121.)) / vec2(45., 57.);
+    vec2 robe = (p - vec2(160., 217.)) / vec2(58., 83.);
+    float shade = .043 * exp(-dot(head, head)) + .078 * exp(-dot(robe, robe));
+    fill -= vec3(.011, 1., .143) * shade;
     vec3 c = mix(fill, gold, smoothstep(-8.,13.,card));
     c -= vec3(.005,.073,.045) * exp(-.17*card*card);
     c -= vec3(.01,.018,.04)*exp(-.035*pow(abs(card+5.),2.));

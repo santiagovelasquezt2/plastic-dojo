@@ -3,7 +3,8 @@ extends "res://scripts/ui/controller_panel.gd"
 signal closed
 signal identify(seat: int, lit: bool)
 
-const LABELS := ["Swap confirm/back", "Rumble", "Intensity", "Stick deadzone", "Identify"]
+const LABELS := ["Swap confirm/back", "Rumble", "Intensity", "Stick deadzone", "Adjust Screen", "Identify"]
+var pattern := false
 var settings_path := Router.SETTINGS
 var seat := 0
 var controls := false
@@ -21,6 +22,7 @@ func _ready() -> void:
 
 
 func open(help := false, in_solo := false) -> void:
+	pattern = false
 	controls = help
 	solo = in_solo
 	cursor = 0
@@ -31,13 +33,19 @@ func open(help := false, in_solo := false) -> void:
 
 func handle(event: InputEvent) -> void:
 	var action := pads.ui_action(event)
-	if action == &"ui_cancel":
+	if pattern and action in [&"ui_cancel", &"ui_accept"]:
+		VoiceBank.cue(&"menu.accept" if action == &"ui_accept" else &"menu.back")
+		pattern = false
+	elif action == &"ui_cancel":
+		VoiceBank.cue(&"menu.back")
 		hide()
 		closed.emit()
 	elif controls:
 		if action in [&"ui_previous", &"ui_next", &"ui_left", &"ui_right"]:
+			VoiceBank.cue(&"lesson.page")
 			_page = 1 - _page
-	elif not _move(action, LABELS.size()) and action in [&"ui_left", &"ui_right", &"ui_accept"]:
+	elif (pattern or not _move(action, LABELS.size())) and action in [&"ui_left", &"ui_right", &"ui_accept"]:
+		VoiceBank.cue(&"menu.accept" if action == &"ui_accept" else &"menu.cursor")
 		var step := -1 if action == &"ui_left" else 1
 		match cursor:
 			0: pads.swap_confirm_back = not pads.swap_confirm_back
@@ -46,12 +54,17 @@ func handle(event: InputEvent) -> void:
 				var level := roundi(pads.rumble_intensity * 4)
 				pads.rumble_intensity = (1 + posmod(level - 1 + step, 4)) * .25
 			3: pads.deadzone = posmod(pads.deadzone + step, Router.DEADZONES.size())
-			4:
+			5:
 				if action == &"ui_accept":
 					_identify()
 				else:
 					seat = posmod(seat + step, 4)
-		if cursor < 4:
+			4:
+				if action == &"ui_accept":
+					pattern = true
+				else:
+					pads.overscan = posmod(pads.overscan + step, Prompts.TV.MARGINS.size())
+		if cursor != 5:
 			_save_error = pads.save_settings(settings_path) != OK
 	queue_redraw()
 
@@ -75,16 +88,41 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _draw_pattern() -> void:
+	_base()
+	draw_rect(Rect2(-200, -100, 1680, 920), Color("180e18"))
+	draw_rect(Rect2(Vector2.ZERO, BASE).grow(-2), CREAM, false, 4, false)
+	for x in [0, 1280]:
+		for y in [0, 720]:
+			var corner := Vector2(x, y)
+			var direction := (BASE * .5 - corner).sign()
+			var along := Vector2(direction.x, 0)
+			var down := Vector2(0, direction.y)
+			draw_colored_polygon(PackedVector2Array([corner, corner + along * 70, corner + down * 70]), CREAM)
+			for i in range(1, 5):
+				var start := corner + direction * i * 24
+				draw_polyline(PackedVector2Array([start + down * 18, start, start + along * 18]), ORANGE, 3)
+	_label("Adjust Screen", Vector2(640, 207), 55, ORANGE, INK)
+	_label("Keep all four corners in view.", Vector2(640, 287), 32, CREAM)
+	_label("‹   " + Prompts.TV.LABELS[pads.overscan] + "   ›", Vector2(640, 375), 54, Color.WHITE)
+	_label("Use left and right to adjust the margin.", Vector2(640, 457), 29, CREAM)
+	_well(Rect2(505, 533, 270, 64), true)
+	Prompts.draw(self, pads, &"ok", Vector2(640, 565))
+
+
 func _draw() -> void:
+	if pattern:
+		_draw_pattern()
+		return
 	_panel(Rect2(112, 64, 1056, 592))
 	if controls:
 		_draw_controls()
 		return
 	_heading("Controller Settings", 126)
 	var values := ["On" if pads.swap_confirm_back else "Off", "On" if pads.rumble_enabled else "Off",
-			"%d%%" % roundi(pads.rumble_intensity * 100), Router.DEADZONES[pads.deadzone], "Player %d" % (seat + 1)]
+			"%d%%" % roundi(pads.rumble_intensity * 100), Router.DEADZONES[pads.deadzone], Prompts.TV.LABELS[pads.overscan], "Player %d" % (seat + 1)]
 	for i in LABELS.size():
-		var y := 201 + 52 * i
+		var y := 181 + 48 * i
 		_label(LABELS[i], Vector2(478, y), 29, ORANGE if cursor == i else Color.WHITE, INK, 340, .73)
 		_well(Rect2(719, y - 21, 180, 43), cursor == i)
 		_label(values[i], Vector2(809, y), 24, Color.WHITE if cursor == i else INK)
@@ -97,7 +135,7 @@ func _draw() -> void:
 		var x := 261 + 252 * i
 		var lit := i == _flashing and fmod(_remaining, .26) > .1
 		_marker(i, Vector2(x - 40, 482), 1.65 if lit else 1.0)
-		_label("P%d" % (i + 1), Vector2(x, 480), 26, ORANGE if cursor == 4 and i == seat else Color.WHITE, INK)
+		_label("P%d" % (i + 1), Vector2(x, 480), 26, ORANGE if cursor == 5 and i == seat else Color.WHITE, INK)
 		var kind := pads.remembered_kind(i)
 		if kind != &"":
 			_device(kind, Vector2(x + 57, 481), .36)
@@ -105,11 +143,11 @@ func _draw() -> void:
 		if pads.disconnected(i):
 			label = "Disconnected"
 		elif kind != &"":
-			Prompts.draw(self, pads, &"select", Vector2(x, 558), 25, 210, i)
+			Prompts.draw(self, pads, &"select", Vector2(x, 561), Prompts.TV.PROMPT, 210, i)
 		_label(label, Vector2(x, 521), 23, BERRY if lit else INK, Color.TRANSPARENT, 220)
 	if _save_error:
 		_label("Cannot save input.cfg", Vector2(356, 609), 20, BERRY)
-	Prompts.draw(self, pads, &"identify" if cursor == 4 else &"settings", Vector2(740, 610))
+	Prompts.draw(self, pads, &"identify" if cursor == 5 else &"settings", Vector2(740, 610))
 
 
 func _draw_controls() -> void:
@@ -121,8 +159,8 @@ func _draw_controls() -> void:
 	_device(kind, Vector2(350, 330), 1.7)
 	var spacing := mini(62, floori(390.0 / rows.size()))
 	for i in rows.size():
-		var origin := Vector2(589, 350 + (i - (rows.size() - 1) * .5) * spacing - 15)
-		Glyphs.prompt_row(self, kind, [rows[i]], origin, 30)
+		var w := Prompts.TV.prompt_rect(kind, [rows[i]], Vector2.ZERO, 558).size.x
+		Prompts.TV.prompt(self, kind, [rows[i]], Vector2(570 + w / 2, 350 + (i - (rows.size() - 1) * .5) * spacing), 558)
 	Prompts.draw(self, pads, &"controls", Vector2(640, 610))
 
 
