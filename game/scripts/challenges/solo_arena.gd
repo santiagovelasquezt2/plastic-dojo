@@ -154,6 +154,6 @@ func control(move: StringName, pressed: bool) -> void:
 	if move == &"grab":
 		grab_held = pressed
 	if pressed:
-		player.press(move, _aim(0), move in [&"grab", &"lightning_ball", &"meditate"])
-	elif move in [&"grab", &"guard", &"lightning_ball", &"meditate"] and player.action in [move, &""]:
+		player.press(move, _aim(0), move in Actions.HELD)
+	elif move in Actions.HELD and player.action in [move, &""]:
 		player.release_action()

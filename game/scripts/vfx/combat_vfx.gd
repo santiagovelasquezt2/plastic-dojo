@@ -14,7 +14,7 @@ const ALPHA_BURSTS := [&"dust", &"mist"]
 const LENGTH := {
 	&"recovery_ring": 24, &"parry": 9,
 	&"hit": 16, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
-	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54,
+	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
 }
 const SOUND := {
@@ -536,6 +536,8 @@ func _draw_burst(effect: Effect) -> void:
 			_stamp(RIM, Vector2.ZERO, Vector2.ONE * width, BLUE, 1.0 - smoothstep(0.33, 0.8, t))
 			_stamp(CLOUD, Vector2.ZERO, Vector2(width * 1.3, width), BLUE, fade)
 			_stamp(GLOW, Vector2.ZERO, Vector2(width, 0.84), Color("eeedf8"), fade)
+		&"winner":
+			_stamp(GLOW, Vector2.ZERO, Vector2(1.3, 1.7), Color("ffae42"), .45, 0, -.25)
 		&"ko":
 			_knockout(f, effect.phase)
 

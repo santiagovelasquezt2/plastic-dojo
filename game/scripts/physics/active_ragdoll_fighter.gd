@@ -386,6 +386,16 @@ func set_aim(aim: Vector2) -> void:
 		_steer = direction
 
 
+func celebrate() -> void:
+	_interrupt()
+	_projectiles.clear()
+	knocked_down = false
+	holding_prop = false
+	free_pose = false
+	set_move(0)
+	press(&"victory", Vector2.ZERO, true)
+
+
 func release_action() -> void:
 	_requested_hold = false
 	_hold = false
