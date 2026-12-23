@@ -157,3 +157,30 @@ Mean absolute RGB error on the same 640 × 360 panels, in 8-bit levels, is a reg
 All local regions use the same exclusions. The V3 camera check exposed a gap under the folded hem and too little parallax at the raised hand. The final model closes the underside of the robe and brings the wrist forward. The cast lotus still catches more regular glints than in the footage. The forehead peak has dropped but the face is a little dark, and the grass below the gate still has stronger local contrast.
 
 All 20 direct test scripts passed at each of 60 and 120 Hz in a temporary copy of the project with its research fixtures. These covered all eight stages, hazards batch 2, physics gameplay, bot matches, fighter model and roster, Master Bao, character editor, HUD, camera, four-player matches, modes and solo challenges. Jolt reported job capacity warnings in hazards and Whale at 60 Hz. The full `./check.sh` gate stopped on the sandbox's local socket restriction during editor import.
+
+## V12 footage review
+
+I checked the supplied gameplay sequences before editing. The review below separates visual differences in the wide view from details resolved by camera movement.
+
+* `XWpCd-M4ljI` at 33–39 s shows the blue trail passing over the chest. The exposed cuff has a fine bright return. V11 already has an open hand with four fingers and a thumb. In V1 the highlight merges into a spot centred around y145, about five pixels above the brightest part of the console palm. The closer `bYCJoRnUvY8` views at 307–311 s show separated fingertips and a bright thumb pad, plus a narrow fillet below the hair. I kept the fillet and reshaped the hand, cheek, lids and robes.
+* `VrqiVEV3JlU` at 37.8 and 39.04 s shows the angled face cut and an olive boulder under the large stone torso. There is no clear view through to a bright background there. The two ledges on the nearby trunk are real. The pan in `bYCJoRnUvY8` at 310 s also shows shelf growths on the left. I kept the rock and ledges, softened the brow shadow and broke up the regular ledge spacing.
+* `6sVX6rUR6i0` at 12–19 s shows a high ridge with flared corners, two wings, a banded approach and two pagodas. V11 already has curled tips. The footage supports deeper returns and shadow beneath them. A full second storey on the central building is uncertain.
+* The close shots show distinct daisy rays, warm centres, a dark right bloom and a ribbed lantern cap. The V1 right bloom is still visible. Mean luma in (340,268,17,15) is about 46 on console and 60 in V11, so reducing the whole bloom by 50–60% would overshoot. The new lens treats the low flower bed separately from the raised hand at a similar depth.
+* The sky already has procedural wisps. The directional glow and the softness vary by region. For example, at 640 × 360, the standard deviation of luma minus a 1.5 px Gaussian is 1.9 on console versus 3.7 in V11 at the rock lantern (473,157,23,32) and 3.0 versus 2.6 at the gate (344,149,70,60). Compression, transient highlights and different silhouettes all affect edge tests. I used the footage to choose separate blur falloffs for each depth range.
+
+### V12 native output
+
+[V1 comparison](/workspace/plastic-dojo-rebuild/compare/village/v12/village_1_v12.png). The capture follows the V10 Wayland command with V12 in the title and path. Godot 4.8 OpenGL3 Compatibility rendered frame 15 at 1280 × 720. Both 640 × 360 panels were verified against their sources. The left panel matches V11 exactly. The 5,051,492-byte GLB and all five texture maps match the import cache. The default camera, combat plane and collision survey are unchanged.
+
+| Measurement in 8-bit levels | console | V11 | V12 |
+| --- | ---: | ---: | ---: |
+| Palm mean luma (231,132,20,26) | 44.4 | 37.5 | 44.3 |
+| Chest mean luma (249,139,38,24) | 86.5 | 80.3 | 86.5 |
+| Lotus high-frequency deviation (220,236,103,26) | 5.2 | 7.2 | 5.0 |
+| Right flower mean luma (340,268,17,15) | 46.1 | 59.7 | 46.3 |
+| Horizon 95th percentile luma (319,131,53,18) | 248 | 239 | 248 |
+| Rock lantern high-frequency deviation (473,157,23,32) | 1.9 | 3.7 | 2.9 |
+
+The deviation rows use the same 1.5 px Gaussian as the gate check. Mean absolute RGB error fell from 9.83 to 9.12 over the whole panel, from 8.17 to 7.53 with the V10 scenery mask, and from 11.66 to 10.11 in the masked bronze region. The lotus still has more regular reflections and the lantern cap remains more distinct than in the wide shot. An independent V12 strict score is pending.
+
+The 22 direct scripts passed at both 60 and 120 Hz in a temporary project copy with the research fixtures. They covered all eight stages, both hazard batches, gameplay physics, bot matches, fighters, character editor, Master Bao, four-player and seat checks, camera, HUD, solo challenges and modes. Jolt reported job-capacity warnings during Village, Hideout and Lion at 60 Hz. The full `./check.sh` gate stopped at editor import when the sandbox blocked local sockets.
