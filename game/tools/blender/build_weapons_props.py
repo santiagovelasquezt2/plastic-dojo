@@ -606,7 +606,7 @@ def pot(mat, broken, finishes=None, *, gold=False):
             if gold and 14 <= i <= 18:
                 light *= (.86,.75,.60,.65,.84)[i-14]
             elif not gold and 15 <= i <= 20:
-                light *= (.92,.72,.50,.44,.54,.82)[i-15]
+                light *= (.88,.62,.38,.31,.42,.78)[i-15]
             if broken and not gold:
                 # Lighter speckled grey-tan ceramic shards (T 3811–3815).
                 light = min(1.0, light * 1.04)
@@ -657,10 +657,11 @@ def pot(mat, broken, finishes=None, *, gold=False):
         body.finish('Shard'+str(part) if broken else 'Pot',broken,finishes)
 
 
-for name, colors in [('clay', ['9d8c7b','a89887','4d4035','7e6f62','b8a998','b0a292']),
+# T 3788–3795: warmer taupe stoneware with a soft (not porcelain) belly glint.
+for name, colors in [('clay', ['a08a75','ab9683','4d3f33','7e6c5e','b8a794','b2a08d']),
                      ('gold', ['b99332','ceaa46','886123','a36c18','d1a444','dbc176'])]:
     gold = name == 'gold'
-    glaze = paint(name, colors, .46 if gold else .22, .54 if gold else 0)
+    glaze = paint(name, colors, .46 if gold else .40, .54 if gold else 0)
     # Light returned by the surrounding brass is only present in the
     # intact pot. Exposed interiors and cut edges are rough and unpolished.
     finishes = {}
@@ -675,12 +676,16 @@ for name, colors in [('clay', ['9d8c7b','a89887','4d4035','7e6f62','b8a998','b0a
     export(name+'_pot')
     # Keep the intact gold export independent. S 79965–80 shows clean glossy
     # bright canary/yellow-gold inside and out, with thin pale-gold edges.
+    for node in glaze.node_tree.nodes:
+        if node.type == 'TEX_IMAGE':
+            node.image.name = 'intact_' + node.image.name
     if gold:
-        for node in glaze.node_tree.nodes:
-            if node.type == 'TEX_IMAGE':
-                node.image.name = 'intact_' + node.image.name
-        glaze = paint(name, ['e6bc2c','f2cf4e','c4921e','d4a428','f5d246','edd05e'],
-                      .30,.24,shards=True)
+        glaze = paint(name, ['f0cf4c','f8de70','cfa22c','dcb33c','fae16a','f2dc80'],
+                      .30,.20,shards=True)
+    else:
+        # T 3810–3815: airborne shards read as lighter speckled grey-tan
+        # stoneware (pale exterior, darker brown inner wall).
+        glaze = paint(name, ['b6a590','c0b09c','56473a','806e60','c3b4a1','c6b8a5'], .32)
     biscuit = glaze.copy()
     biscuit.name = name + ' unglazed break'
     biscuit.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = .10 if gold else 0
@@ -844,7 +849,8 @@ def fold(origin, across, reach, tip, curl, skew=0, tab=False):
 
 
 fold((-.162,0,.127),(0,1,0),(-.062,0,.132),.116,-.002,-.006)
-fold((.162,0,.127),(0,1,0),(.118,0,.136),.082,-.002,.010)
+# T 7393, 7412, 7420: the raised top flap is a broad-based pointed gable.
+fold((.162,0,.127),(0,1,0),(.150,0,.104),.058,-.002,.010)
 fold((0,.162,.126),(1,0,0),(0,-.035,.122),.080,.005,.010)
 fold((0,-.162,.126),(1,0,0),(0,.026,.168),.114,.003,-.016,True)
 box.finish('Noodles')
@@ -894,7 +900,8 @@ def drape(panel):
         edge = []
         for j in range(25):
             u = j/24
-            x = -.350+(.095+.024*t+.008*cos(10*y+z*6))*u+.005*sin(12*y+z*6+u)
+            # P 1912–1919: the white cover reaches across to the green band.
+            x = -.350+(.124+.020*t+.008*cos(10*y+z*6))*u+.005*sin(12*y+z*6+u)
             puff = sin(u*pi)
             wave = .014+.010*t+.010*puff+.005*sin(9*u+y*6+z*6)+.003*cos(15*u+z*9)
             wave += .004*t*sin(21*y+11*z+u*4)

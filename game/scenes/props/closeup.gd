@@ -20,9 +20,9 @@ func _ready() -> void:
 	_pose("clay_shards", 336, 474, 174, 38, 66, -46, "Shard0")
 	_pose("clay_shards", 440, 496, 184, 20, -34, 184, "Shard2")
 	_pose("gold_shards", 562, 478, 128, 46, 56, -14, "Shard0")
-	_pose("gold_shards", 631, 448, 148, -18, -39, 4, "Shard2")
+	_pose("gold_shards", 631, 444, 148, -18, -39, 184, "Shard2")
 	_pose("gold_shards", 698, 470, 132, 44, -114, -18, "Shard1")
-	_pose("noodles", 874, 443, 250, 19, 4, 75)
+	_pose("noodles", 870, 446, 250, 30, 20, 75)
 
 
 func _pose(asset: String, x: float, y: float, pixels: float, pitch: float,
