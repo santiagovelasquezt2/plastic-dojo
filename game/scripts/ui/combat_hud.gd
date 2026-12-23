@@ -284,6 +284,9 @@ func _draw_banner() -> void:
 func _draw_result() -> void:
 	if result > 0 and _aperture:
 		draw_texture_rect(_aperture, Rect2(0, 324 - 640, 1280, 1280), false)
+		var bleed := Prompts.TV.BLEED
+		draw_rect(Rect2(bleed.position.x, bleed.position.y, -bleed.position.x, bleed.size.y), Color(0, 0, 0, .97))
+		draw_rect(Rect2(BASE.x, bleed.position.y, bleed.end.x - BASE.x, bleed.size.y), Color(0, 0, 0, .97))
 	var heading := "TIE!" if result == 0 else "WINNER!"
 	var unit := size / BASE
 	draw_set_transform(Vector2(640, 506) * unit, 0, unit * Vector2(.49, 1.06))
