@@ -147,6 +147,12 @@ func _sail_contact(body: Node3D, sail: AnimatableBody3D) -> void:
 		var velocity := Vector3.BACK.cross(radius) * _speed()
 		# A rider travelling with the rail should keep their footing.
 		if (velocity - body.linear_velocity).dot(velocity.normalized()) > 1.0:
+			# Multiple limbs may cross the sensor in the same Jolt step.
+			# Test each approach at the contact, then transfer the blow at
+			# the torso so callback order cannot change the launch vector.
+			if fighter:
+				var centre := fighter.bodies.Torso.global_position as Vector3
+				velocity = Vector3.BACK.cross(centre - sail.global_position) * _speed()
 			_contacts.strike(body, velocity, sail_impulse, sail_damage)
 
 

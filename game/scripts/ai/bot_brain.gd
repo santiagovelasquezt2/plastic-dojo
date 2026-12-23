@@ -4,6 +4,7 @@ extends RefCounted
 ## passed to think implements the ActiveRagdollFighter input methods (or a
 ## kinematic double). Mode grabs go through the human mode input hook first.
 const Profiles = preload("res://scripts/ai/bot_profiles.gd")
+const Fish = preload("res://scripts/ai/bot_fish.gd")
 const RATE := 30
 const CHAINS := {
 	"Plastic Fist": [&"kick", &"punch"],
@@ -37,6 +38,7 @@ var release := false
 
 var _rng := RandomNumberGenerator.new()
 var _phase := 0
+var _fish := Fish.new()
 var _queue: Array[Dictionary] = []
 var _seen: Dictionary
 var _self: Dictionary
@@ -60,7 +62,9 @@ var _reach_error := 0.0
 var _saw_down := false
 var _contest_at := 0
 var _prop_check := 0
-var _seek_prop := false
+var _seek_until := 0
+var _armed_since := 0
+var _weapon: StringName
 var _held_since := 0
 var _previous_action: StringName
 
@@ -98,7 +102,18 @@ func think(dt: float, me: Object, world: Dictionary) -> bool:
 	button = &""
 	aim = Vector2.ZERO
 	sweep = Vector2.ZERO
+	if _weapon != _self.weapon:
+		_weapon = _self.weapon
+		_armed_since = decisions
+		if _weapon == &"":
+			# M 6118–6163. A throw frees the hand for another nearby
+			# pickup after recovery. Leave a fumbled item alone longer.
+			var retry := maxi(6, latency) if _self.action == &"throw" else RATE
+			_prop_check = decisions + retry
+			_seek_until = 0
 	_decide()
+	if _seen.get("goal", {}).has("basket"):
+		_fish.check_route(self)
 	_last_frame = _self.frame
 	_previous_action = _self.action
 	me.set_move(move, running)
@@ -110,7 +125,9 @@ func think(dt: float, me: Object, world: Dictionary) -> bool:
 		me.release_action()
 	if sweep != Vector2.ZERO:
 		me.swing_prop(sweep, true)
-	if button != &"":
+	if button == &"consume":
+		me.held_prop.consume()
+	elif button != &"":
 		if not mode_input.is_valid() or not mode_input.call(seat, button, aim):
 			me.press(button, aim, button == &"guard")
 	return true
@@ -143,6 +160,12 @@ func _select_target() -> void:
 				if nearby.seat != seat and nearby.seat != other.seat and nearby.health > 0 \
 						and nearby.pos.distance_squared_to(other.pos) < 1.8:
 					score += 1.4
+		if _seen.goal.has("basket") and _seen.goal.carrier >= 0:
+			var carrier: Dictionary = _seen.fighters[_seen.goal.carrier]
+			if other.seat == carrier.seat:
+				score = -INF # keep chasing the carrier across a crowded floor
+			elif carrier.seat != seat and _ally(carrier):
+				score = other.pos.distance_squared_to(carrier.pos)
 		if score < cost:
 			best = other.seat
 			cost = score
@@ -219,19 +242,30 @@ func _decide() -> void:
 	if _recover():
 		return
 	var blocked := _friendly_in_way()
+	if _seen.goal.has("basket"):
+		_fish.play(self, blocked)
+		return
 	if _self.objective:
-		_shoot(blocked)
+		_throw_ball(blocked)
 		return
 	if _defend():
 		return
-	if _objective():
+	if _objective(blocked):
 		return
 	if blocked:
 		state = &"Flank"
 		_travel(_delta, .3)
 		_jump()
 		return
-	if _equipment():
+	if _weapon != &"":
+		_use_equipment()
+		return
+	# The hill and loose objectives already considered on-route pickups.
+	# Limit a detour while pressuring an opposing carrier, too.
+	if _seen.goal.is_empty():
+		if _seek_equipment():
+			return
+	elif _seen.goal.get("carrier", -1) == target and _seek_equipment(_delta):
 		return
 	# One reaction to a fall, never a fresh roll every tick of a knockdown.
 	var just_fell: bool = _enemy.knocked_down and not _saw_down
@@ -271,6 +305,8 @@ func _recover() -> bool:
 			else:
 				_jump_at = decisions + 5
 		return true
+	if _seen.goal.has("sweeps"):
+		return _fish.evade(self)
 	for point: Vector2 in _seen.hazards:
 		var offset: Vector2 = point - _self.pos
 		if absf(offset.x) < 1.4 and absf(offset.y) < 1.05 and not _self.airborne:
@@ -347,19 +383,26 @@ func _defend() -> bool:
 	return false
 
 
-func _objective() -> bool:
+func _objective(blocked: bool) -> bool:
 	var goal: Dictionary = _seen.goal
 	if goal.is_empty():
 		return false
 	var offset: Vector2 = goal.pos - _self.pos
 	if _seen.mode == "King of the Hill":
+		offset.y += .79
+		var on_hill: bool = absf(offset.x) <= goal.width * .42 and absf(offset.y) <= .35 and not _self.airborne
+		if not blocked:
+			if _weapon != &"":
+				_use_equipment(Vector2.ZERO if on_hill else offset)
+				return true
+			if _seek_equipment(offset):
+				return true
 		# Sometimes stop to trade a blow on the way up.
 		if _delta.length() < 1.15 and not _self.airborne and decisions >= maxi(_contest_at, _attack_at):
 			_contest_at = decisions + 45
 			if _rng.randf() < .30:
 				return false
-		offset.y += .79
-		if absf(offset.x) > goal.width * .42 or absf(offset.y) > .35 or _self.airborne:
+		if not on_hill:
 			state = &"Contest"
 			_travel(offset, .28)
 			return true
@@ -370,99 +413,140 @@ func _objective() -> bool:
 			pose = true
 			return true
 		return false
-	if goal.carrier >= 0:
-		if _ally(_seen.fighters[goal.carrier]) and goal.has("basket") and _delta.length() > 1.3:
-			state = &"Defend basket"
-			_travel(goal.basket - _self.pos, .8)
-			return true
-		return false # pressure their carrier or screen for ours
-	if goal.armed or (goal.has("basket") and goal.vel.length() > 6):
+	if goal.carrier >= 0 or goal.armed:
 		return false
-	if role == &"defender" and goal.has("basket") and offset.length() > 3:
-		state = &"Defend basket"
-		_travel(goal.basket - _self.pos, .85)
-		return true
-	state = &"Chase fish" if goal.has("basket") else &"Chase ball"
-	if _self.weapon != &"":
-		button = &"grab" # drop the weapon before taking a mode object
+	state = &"Chase ball"
+	if _weapon != &"":
+		if offset.length() <= 1.85 or blocked:
+			button = &"grab" # free the hand before trying the mode grab
+		else:
+			_use_equipment(offset)
 	elif offset.length() <= 1.18:
 		aim = offset.normalized()
 		button = &"grab"
+	elif not blocked and offset.length() > 2.6 and _seek_equipment(offset):
+		return true
 	else:
 		_travel(offset, .35)
 	return true
 
 
-func _shoot(blocked: bool) -> void:
-	var goal: Dictionary = _seen.goal
-	if goal.has("basket"):
-		state = &"Carry fish"
-		var gap: Vector2 = goal.basket - _self.pos
-		# The hand reaches about .9 m forward on release. Shoot through
-		# an upright rim on the descending leg or directly into a side rim.
-		if goal.side:
-			if gap.x > 4.0 or gap.y > 1.7 or gap.y < -1.6:
-				_travel(gap - Vector2(2.6, 0), .4)
-				return
-			aim = Vector2(maxf(.35, gap.x - .8), gap.y + .045 * gap.x * gap.x).normalized()
-		else:
-			if absf(gap.x) > 1.45 or gap.y > 4.65:
-				_travel(gap, .65)
-				return
-			# Turning the throw also changes the releasing hand. A slight
-			# tilt faces the rim without overshooting it on the way down.
-			var tilt := .016 * signf(gap.x) if gap.x * _self.facing < -.12 else 0.0
-			aim = Vector2(tilt, 1).normalized()
-		state = &"Shoot fish"
-	else:
-		state = &"Throw ball"
-		if blocked:
-			_jump()
-			return
-		var lead := _delta + Vector2(_enemy.vel.x, 0).limit_length(4) * .1
-		lead.y += .015 * lead.x * lead.x - .05 * absf(lead.x)
-		aim = _scatter(lead)
+func _throw_ball(blocked: bool) -> void:
+	state = &"Throw ball"
+	if blocked:
+		_jump()
+		return
+	var lead := _delta + Vector2(_enemy.vel.x, 0).limit_length(4) * .1
+	lead.y += .015 * lead.x * lead.x - .05 * absf(lead.x)
+	aim = _scatter(lead)
 	button = &"punch"
 
 
-func _equipment() -> bool:
-	if _self.weapon != &"":
-		var melee: bool = _self.weapon in [&"staff", &"nunchaku", &"fish"]
-		if melee and _delta.length() < 2.0:
-			state = &"Sweep"
-			_travel(_delta, 1.1 if _self.weapon == &"staff" else .65)
-			sweep = Vector2(_side, sin((decisions + seat * 5) * .45)).normalized()
-		elif (melee or _delta.length() > 6.5) and _self.weapon != &"shuriken":
-			state = &"Close armed"
-			_travel(_delta, .6)
+# A finite route belongs to the objective. Keep moving that way while
+# carrying, and never chase a rival off a scoring strip for a sweep.
+func _use_equipment(route := Vector2.INF) -> void:
+	var age := decisions - _armed_since
+	if _weapon == &"noodles" and _self.health < 100:
+		state = &"Eat noodles"
+		button = &"consume"
+		return
+	var melee := _weapon in [&"staff", &"nunchaku", &"fish"]
+	var reach := 2.0 if _weapon == &"staff" else 1.45
+	var distance := _delta.length()
+	if melee and distance <= reach and age < 2 * RATE:
+		state = &"Sweep"
+		if route.is_finite():
+			_travel(route, .28)
 		else:
-			state = &"Throw prop"
-			aim = _scatter(_delta + Vector2(0, .036 * _delta.x * _delta.x))
-			button = &"punch"
-			_cover = _rng.randf() < profile.guard
-		return true
+			_travel(_delta, 1.1 if _weapon == &"staff" else .65)
+		sweep = Vector2(_side, sin((decisions + seat * 5) * .45)).normalized()
+		return
+	# Try to close for a swing before giving up on it. A long carry
+	# ends even if the rival stays out of reach on another level.
+	if (melee and age < 45) or (age < RATE and distance > 6.5 and _weapon != &"shuriken"):
+		state = &"Close armed"
+		if route.is_finite():
+			_travel(route, .28)
+		else:
+			_travel(_delta, .6)
+		return
+	if age >= RATE and _rng.randf() < profile.hesitate:
+		state = &"Drop prop"
+		button = &"grab"
+		return
+	state = &"Throw prop"
+	var arc := .036
+	match _weapon:
+		&"shuriken": arc = .009
+		&"crate": arc = .068
+		&"noodles", &"nunchaku", &"fish": arc = .05
+	aim = _scatter(_delta + Vector2(0, arc * _delta.x * _delta.x))
+	button = &"punch"
+	_cover = _rng.randf() < profile.guard
+
+
+func _safe_pickup(point: Vector2) -> bool:
+	var start: Vector2 = _self.pos
+	if point.x < _seen.bounds.x + .8 or point.x > _seen.bounds.y - .8:
+		return false
+	# A nearby XY position can be in the water, between decks, or on
+	# the far side of a hole. Require a landing and a supported approach.
+	var landing := false
+	for deck: Vector3 in _seen.platforms:
+		if point.x >= deck.x and point.x <= deck.y and point.y - deck.z > -.35 and point.y - deck.z < .85:
+			landing = true
+			break
+	if not landing:
+		return false
+	for step in range(1, 9):
+		if not _supported(lerpf(start.x, point.x, step / 8.0)):
+			return false
+	for hazard: Vector2 in _seen.hazards:
+		var closest := Geometry2D.get_closest_point_to_segment(hazard, start, point + Vector2.UP * .55)
+		if closest.distance_squared_to(hazard) < 2.25:
+			return false
+	return true
+
+
+func _seek_equipment(route := Vector2.INF) -> bool:
 	if _seen.props.is_empty() or _delta.length() < 1.05:
 		return false
 	if decisions >= _prop_check:
 		_prop_check = decisions + 24
-		_seek_prop = _rng.randf() < profile.props
-	if not _seek_prop:
+		if _rng.randf() < profile.props:
+			_seek_until = decisions + 36
+			_prop_check = _seek_until + 15
+	if decisions >= _seek_until:
 		return false
 	var nearest := Vector2.INF
+	# BotWorld sorts equal-distance candidates by position, kind, velocity.
 	for prop in _seen.props:
+		if prop.kind == &"chi_statue": # Village's fixed charm, collected on contact
+			continue
 		var offset: Vector2 = prop.pos - _self.pos
-		if prop.vel.length() < 4 and absf(offset.y) < 1.1 and _supported(prop.pos.x) \
-				and offset.length_squared() < nearest.length_squared():
-			nearest = offset
-	if nearest.length_squared() > 12:
+		if prop.vel.length_squared() >= 16 or offset.length_squared() > 13:
+			continue
+		if offset.length_squared() >= nearest.length_squared() or not _safe_pickup(prop.pos):
+			continue
+		if route.is_finite():
+			# Only pick up in passing. No backtracking or extra climb.
+			if absf(offset.x) > 1.65 or absf(offset.y) > 1.05 or offset.x * signf(route.x) < -.35:
+				continue
+			if _seen.mode == "King of the Hill" and absf(route.x) <= _seen.goal.width * .42 \
+					and absf(prop.pos.x - _seen.goal.pos.x) > _seen.goal.width * .42:
+				continue
+		nearest = offset
+	if not nearest.is_finite():
 		return false
 	state = &"Pick up"
-	if absf(nearest.x) < .92:
+	if absf(nearest.x) < .92 and nearest.y > -1.0 and nearest.y < .6:
 		aim = nearest.normalized()
 		button = &"grab"
-		_seek_prop = false
+		_prop_check = decisions + 24
+		_seek_until = 0
 	else:
-		_travel(nearest, .5)
+		# Aim the hips above the object, including a jump to a higher deck.
+		_travel(nearest + Vector2.UP * .55, .45)
 	return true
 
 

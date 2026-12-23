@@ -57,6 +57,8 @@ func _assets() -> void:
 				_check(data.decode_s16(data.size()-2) == 0, file + " release ends away from zero")
 			var source := FileAccess.open(Bank.DIRECTORY + file, FileAccess.READ)
 			_check(source.get_length() == data.size() + 44, file + " stale import")
+			source.seek(44)
+			_check(source.get_buffer(data.size()) == data, file + " imported PCM differs from source")
 			var peak := 0
 			for i in range(0, data.size(), 2):
 				peak = maxi(peak, absi(data.decode_s16(i)))
@@ -136,6 +138,7 @@ func _timing(bank: Bank) -> void:
 	air = bank._voices.back()
 	_check(air.event == &"whip_wuff" and is_equal_approx(air.due - bank._clock, 80)
 			and air.pitch_scale < .85 and not ctx.has("air_rate"), "86 ms throw air")
+	_check(air.volume_db == bank.volume_db - 27 and ctx.gain_db == -2, "throw air leaves headroom for wall contact")
 	bank.stop_all()
 	bank.play_heavy_swing(ctx, 156)
 	air = bank._voices.back()
@@ -219,6 +222,47 @@ func _playback(bank: Bank, hz: int) -> void:
 	_check(not bank.is_physics_processing() and bank._cooldown.is_empty(), "idle reset")
 
 
+func _punch_and_ko(hz: int) -> void:
+	var fx := FX.instantiate()
+	root.add_child(fx)
+	var bank: Bank = fx.audio
+	var attacker: ActiveRagdollFighter = Fighter.instantiate()
+	attacker.action = &"punch"
+	var chain := [&"punch_light", &"combo_follow", &"punch_rise"]
+	for step in chain.size():
+		attacker._combo_step = step
+		fx.sounds.cue(&"punch", Vector3.LEFT, attacker)
+		_check(bank._voices.back().event == chain[step], "punch link %d" % step)
+		bank.stop_all()
+	attacker._combo_step = 0
+	attacker.action = &"heavy_punch"
+	fx.sounds.cue(&"punch", Vector3.LEFT, attacker)
+	_check(bank._voices.back().event == &"punch_rise", "heavy punch route")
+	attacker.free()
+	bank.stop_all()
+
+	# A known future flash can include the pressure lead. An unexpected
+	# elimination must sound immediately and suppress the redundant strike.
+	bank.play_event(&"ko_hit", {delay_ms = 200, offset_ms = -44})
+	_check(is_equal_approx(bank._voices.back().due - bank._clock, 102), "54 ms lead on timed KO")
+	bank.stop_all()
+	fx.sounds.cue(&"ko", Vector3.LEFT)
+	var hit: Bank.Slot = bank._voices[-2]
+	var rays: Bank.Slot = bank._voices.back()
+	_check(hit.event == &"ko_hit" and hit.token > 0 and not hit.pending, "live KO")
+	_check(rays.event == &"ko_rays" and rays.pending and rays.pan == hit.pan, "KO rays")
+	_check(is_equal_approx(rays.due - hit.due, 199.7), "KO ray timing")
+	var last := rays.token
+	fx.sounds.cue(&"punch", Vector3.LEFT)
+	_check(bank._voices.back().token == last, "duplicate final strike")
+	fx.sounds.cue(&"punch", Vector3.RIGHT * 5)
+	_check(bank._voices.back().event == &"punch_light", "simultaneous distant punch")
+	for tick in ceili(.21 * hz):
+		bank._physics_process(1.0 / hz)
+	_check(not rays.pending and hit.token > 0, "rays overlap the KO tail")
+	fx.free()
+
+
 func _arena() -> void:
 	var level := Node3D.new()
 	root.add_child(level)
@@ -264,6 +308,7 @@ func _run() -> void:
 			_assets()
 		_playback(bank, hz)
 		bank.free()
+		_punch_and_ko(hz)
 		_arena()
 		if failed:
 			quit(1)

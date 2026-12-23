@@ -4,14 +4,31 @@ extends Node3D
 var age := 0.0
 # Fragment scenes share immutable meshes. Identical names on different props
 # need not describe the same hull.
+const CHIP_SCALE := .54
 static var _hulls: Dictionary[Mesh, ConvexPolygonShape3D] = {}
 
 
-func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bool) -> void:
+# Support friction damps rolling without changing the airborne arc.
+class Fragment extends RigidBody3D:
+	func _init() -> void:
+		max_contacts_reported = 3
+		physics_material_override = PhysicsMaterial.new()
+		physics_material_override.friction = 1
+
+	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+		for i in state.get_contact_count():
+			if state.get_contact_local_normal(i).y > .7:
+				var retention := exp(-45. * state.step * gravity_scale)
+				state.linear_velocity *= retention
+				state.angular_velocity *= retention
+				break
+
+
+func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bool, forward := false) -> void:
 	var source := scene.instantiate()
 	var index := 0
 	for piece: MeshInstance3D in source.get_children():
-		var body := RigidBody3D.new()
+		var body := Fragment.new() if forward else RigidBody3D.new()
 		body.mass = .075
 		body.angular_damp = 2.5
 		body.linear_damp = .35
@@ -20,19 +37,43 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 		body.continuous_cd = true
 		var collider := CollisionShape3D.new()
 		if not _hulls.has(piece.mesh):
-			_hulls[piece.mesh] = piece.mesh.create_convex_shape(true, true)
+			var hull := piece.mesh.create_convex_shape(true, true)
+			if not crate:
+				var points := hull.points
+				for i in points.size():
+					points[i] *= CHIP_SCALE
+				hull.points = points
+			_hulls[piece.mesh] = hull
 		collider.shape = _hulls[piece.mesh]
 		body.add_child(collider)
 		var local := piece.transform
 		piece.owner = null
 		source.remove_child(piece)
 		piece.transform = Transform3D.IDENTITY
+		if not crate:
+			piece.scale = Vector3.ONE * CHIP_SCALE
 		body.add_child(piece)
 		add_child(body)
 		body.global_transform = pose * local
 		var radial := pose.basis * local.origin.normalized()
 		var kick := Vector3(radial.x * 3.6, .6 + index % 3, radial.z * .75)
+		if not crate:
+			# A thin clay shell sheds its energy at the rim. Keep the
+			# fragments close to the contact while the fine chips scatter.
+			kick *= .42
+			kick.y -= 2.4
+			body.gravity_scale = 2.2
+			body.angular_damp = 5
 		body.linear_velocity = kick - velocity.limit_length(12) * .14
+		if forward:
+			# A direct throw sheds the shell along the incoming line.
+			# Use a separate scaled hull to keep the cached shape immutable.
+			var scale_up := 1.52
+			piece.scale *= scale_up
+			collider.scale *= scale_up
+			body.linear_velocity = Vector3(velocity.x * (.19 + .036 * index), -1.7 + radial.y, radial.z * 1.35)
+			body.gravity_scale = 3.2
+			body.angular_damp = 7
 		body.angular_velocity = Vector3(index-2, 4-index, (1 if index%2 else -1)*9)
 		index += 1
 	source.free()
