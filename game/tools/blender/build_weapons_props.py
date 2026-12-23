@@ -21,7 +21,7 @@ def paint(name, colors, roughness=.28, metal=0):
     """One little strip atlas per finish. Pad bands for mip filtering."""
     rng = Random(name)
     w = 256
-    h = 128 if name in ('paper', 'wood') else 64
+    h = 128 if name == 'paper' else 64
     image = Image.new('RGB', (w, h * len(colors)))
     for i, color in enumerate(colors):
         for x in range(w):
@@ -30,8 +30,10 @@ def paint(name, colors, roughness=.28, metal=0):
                 noise = rng.uniform(-1.8, 1.8) + grain
                 if name == 'wood':
                     # Long, gently wandering fibres in the bevelled panels.
-                    t = x + 1.8*sin(y/36 + x/24) + .5*cos(y/9+x/13)
-                    noise += 3*grain + 4*sin(t*.31) + 2*cos(t*1.8)
+                    t = x + 5*sin(y/22 + x/29)
+                    noise = noise*.5 + (2*sin(t*.12) + 1.6*cos(t*.27) if i == 0 else 0)
+                if name == 'paper':
+                    noise *= .22
                 if name == 'scales' and i == 0:
                     u = (x + 5*(y//6)) % 10
                     noise += 4*cos((y + (u-5)**2*.09)*tau/6)
@@ -43,7 +45,7 @@ def paint(name, colors, roughness=.28, metal=0):
                 image.putpixel((x, y+h*i), tuple(round(c+noise) for c in bytes.fromhex(color)))
     if name == 'paper':
         # T 7420, small round ink stamp on the broad side.
-        seal = Image.new('RGB', (128, 128), '#ffede5')
+        seal = Image.new('RGB', (128, 128), '#' + colors[0])
         d = ImageDraw.Draw(seal)
         d.ellipse((9, 9, 119, 119), outline='#af533b', width=6)
         d.line([(10, 77), (24, 65), (36, 69), (44, 80), (55, 81),
@@ -82,10 +84,17 @@ class Mesh:
         self.shade.extend([light] * (len(self.vertices)-start))
         return list(range(start, len(self.vertices)))
 
-    def face(self, indices, band=0, smooth=False, u=(0, 1), v=(0, 1)):
+    def face(self, indices, band=0, smooth=False, u=(0, 1), v=(0, 1), coords=None):
+        if coords is None:
+            if len(indices) == 4:
+                coords = [(u[0], v[0]), (u[1], v[0]), (u[1], v[1]), (u[0], v[1])]
+            else:
+                # Give every cap loop UVs inside the assigned band. Unmapped
+                # corners would interpolate across the entire atlas.
+                coords = [(.5+.45*cos(tau*i/len(indices)), .5+.45*sin(tau*i/len(indices)))
+                          for i in range(len(indices))]
         self.faces.append(indices)
-        self.data.append((band, smooth, [(u[0], v[0]), (u[1], v[0]),
-                                         (u[1], v[1]), (u[0], v[1])]))
+        self.data.append((band, smooth, coords))
 
     def strip(self, a, b, band=0, wrap=True, smooth=True, v=(0, 1)):
         n = len(a) if wrap else len(a)-1
@@ -93,16 +102,21 @@ class Mesh:
             k = (j+1) % len(a)
             self.face([a[j], a[k], b[k], b[j]], band, smooth, (j/n, (j+1)/n), v)
 
-    def finish(self, name, center=False):
+    def finish(self, name, center=False, finishes=None):
         pivot = Vector((0, 0, 0))
         if center:
-            pivot = sum(map(Vector, self.vertices), pivot) / len(self.vertices)
+            # Detail-heavy handles must not shift the pivot towards one corner.
+            pivot = Vector([(min(axis)+max(axis))/2 for axis in zip(*self.vertices)])
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata([Vector(p)-pivot for p in self.vertices], [], self.faces)
         mesh.materials.append(self.mat)
+        for mat in dict.fromkeys((finishes or {}).values()):
+            mesh.materials.append(mat)
         uv = mesh.uv_layers.new()
         for polygon, (band, smooth, coords) in zip(mesh.polygons, self.data):
             polygon.use_smooth = smooth
+            if finishes and band in finishes:
+                polygon.material_index = mesh.materials.find(finishes[band].name)
             for loop, (u, v) in zip(polygon.loop_indices, coords):
                 uv.data[loop].uv = (u, 1-(band+.83-.66*v)/self.mat['bands'])
         if min(self.shade) < 1:
@@ -149,27 +163,32 @@ def export(name):
 
 
 # T 4820. Flush ivory tips with a narrow brass seat, no extra grip wrap.
-shaft = Mesh(paint('lacquer', ['ce0732', 'd7bc99', '885830'], .24, .08))
+shaft = Mesh(paint('lacquer', ['fc1225', 'edd6b7', 'a37048'], .26, .04))
 shaft.rod((-1.36, 0, 0), (1.36, 0, 0), [
-    (0, .034, 1), (.001, .038, 1), (.003, .040, 1), (.104, .04, 1),
+    (0, .013, 1), (.001, .024, 1), (.004, .032, 1), (.008, .036, 1), (.104, .04, 1),
     (.105, .041, 2), (.108, .041, 2), (.109, .039, 2), (.891, .039, 0),
-    (.892, .041, 2), (.895, .041, 2), (.896, .04, 2), (.997, .04, 1),
-    (.999, .038, 1), (1, .034, 1)])
+    (.892, .041, 2), (.895, .041, 2), (.896, .04, 2), (.992, .036, 1),
+    (.996, .032, 1), (.999, .024, 1), (1, .013, 1)])
 shaft.finish('Staff')
 export('staff')
 
 # P 2130. Caps taper into the pin. The grip is slightly wider at the butt.
-handle = Mesh(paint('enamel', ['227ede', 'c4e0ec', '5a7988'], .24, .30))
+handle = Mesh(paint('enamel', ['169ffa', 'f0faff', '7295a7'], .23, .04))
+chrome = handle.mat.copy()
+chrome.name = 'Chrome'
+metal = chrome.node_tree.nodes.get('Principled BSDF')
+metal.inputs['Roughness'].default_value = .145
+metal.inputs['Metallic'].default_value = .68
 handle.rod((-.295, 0, 0), (.295, 0, 0), [
     (0, .033, 1), (.003, .037, 1), (.009, .040, 1), (.168, .040, 1),
     (.174, .039, 1), (.177, .038, 2), (.826, .037, 0), (.829, .038, 1),
     (.834, .038, 1), (.84, .035, 1), (.845, .032, 2), (.962, .031, 1),
     (.97, .029, 1), (.975, .018, 2), (1, .017, 1)])
 handle.loop([(.291+.014*cos(a*pi/10),.015*sin(a*pi/10),0)
-             for a in range(20)],.006,(0,0,1),1,10)
-handle.finish('Handle')
+             for a in range(20)],.007,(0,0,1),1,10)
+handle.finish('Handle', finishes={1: chrome, 2: chrome})
 export('nunchaku')
-links = Mesh(paint('steel', ['d2e6f1'], .19, .65))
+links = Mesh(paint('steel', ['eefaff'], .16, .62))
 for i in range(3):
     path = []
     for k in range(20):
@@ -177,7 +196,7 @@ for i in range(3):
         # Racetrack links. The middle link turns through both end eyes.
         x = .091*(i-1) + .021*cos(a) + (.036 if cos(a) > 0 else -.036)
         path.append((x, .021*(i%2)*sin(a), .021*(1-i%2)*sin(a)))
-    links.loop(path, .007, (0, 0, 1) if i%2 else (0, 1, 0), 0, 10)
+    links.loop(path, .009, (0, 0, 1) if i%2 else (0, 1, 0), 0, 12)
 # Keep both socket centres fixed while giving the middle link some slack.
 for v in links.vertices:
     v.z += .023*cos(pi*v.x/.30)
@@ -186,7 +205,7 @@ export('chain')
 
 # M 19023–24. Concave shoulder behind each swept tip. The small aperture
 # has a separate bevel, so it stays legible when the blade turns.
-star = Mesh(paint('blade', ['cccfc7', 'fffae6', '5e605b'], .29, .36))
+star = Mesh(paint('blade', ['cad8e2', 'f2fcff', '52616e'], .27, .32))
 edge = [(.149,.022), (.119,-.008), (.085,-.022), (.061,-.029),
         (.044,-.025), (.037,-.041), (.046,-.083), (.04,-.113)]
 rings = []
@@ -227,11 +246,19 @@ profile = [
     (.214,.268,1,1, .102,.241), (.204,.273,1,1, .108,.249)]
 
 
+def rounded(path, passes=2):
+    """Cut corners of a closed control polygon while retaining straight spans."""
+    points = list(map(Vector, path))
+    for _ in range(passes):
+        points = [a.lerp(b, t) for a,b in zip(points, points[1:] + points[:1])
+                  for t in (.25, .75)]
+    return points
+
+
 def ear(body, side):
-    path = [(.227,.123),(.256,.122),(.281,.103),(.302,.069),
-            (.351,.035),(.382,.012),(.391,-.006),(.389,-.033),
-            (.363,-.084),(.316,-.132),(.267,-.151),(.234,-.142)]
-    body.loop([(side*x, 0, z) for x,z in path], .013, (0,1,0), 2, 10)
+    path = [(.216,.129),(.266,.128),(.293,.076),(.340,.040),
+            (.399,.010),(.390,-.052),(.314,-.125),(.246,-.100)]
+    body.loop(rounded((side*x, 0, z) for x,z in path), .020, (0,1,0), 2, 12)
 
 
 def pot(mat, broken):
@@ -253,10 +280,12 @@ def pot(mat, broken):
                     a += .047*sin(25*z+7*(j%count)) * min(1, abs(i-8)/2)
                 dz = (.023*sin(5*a)+.009*cos(11*a)) * max(0,1-abs(i-8)/3) if broken else 0
                 shell.append((r*cos(a),r*sin(a),z+dz))
-                bore = ri * (.82 if mat.name == 'gold' and i >= 17 else 1.)
+                # The gold neck turns down inside the flared lip.
+                bore = ri * (.945 if mat.name == 'gold' and i >= 17 else 1.)
                 lining.append((bore*cos(a),bore*sin(a),zi+dz))
             outer.append(body.row(shell,light))
-            inner.append(body.row(lining, .38 if i >= 16 else .75))
+            visibility = .38 if i >= 16 else .75
+            inner.append(body.row(lining, .65 if i == len(profile)-1 else visibility))
             if len(outer)>1:
                 body.strip(outer[-2], outer[-1], band, not broken,
                            v=((profile[i-1][1]+.26)/.54, (z+.26)/.54))
@@ -276,119 +305,190 @@ def pot(mat, broken):
         body.finish('Shard'+str(part) if broken else 'Pot',broken)
 
 
-for name, colors in [('clay', ['c6aa92','e1c7ae','795442','341f18','e7d2bd']),
-                     ('gold', ['efc536','ffdf6c','dba43c','995c22','ffe170'])]:
-    glaze = paint(name, colors, .34 if name == 'gold' else .235, .20 if name == 'gold' else .045)
+for name, colors in [('clay', ['dbc4ad','eddbc4','8c6654','432b22','f5e7d3']),
+                     ('gold', ['ffda20','ffeb69','f4be31','844a18','fff18c'])]:
+    glaze = paint(name, colors, .26 if name == 'gold' else .49, .055 if name == 'gold' else 0)
     pot(glaze, False)
     export(name+'_pot')
     pot(glaze, True)
     export(name+'_shards')
 
 
-# UI 14, W1. The toy is almost uniformly bottle green. Subtle scale arcs
-# follow the body instead of repeating on every quad.
-fish = Mesh(paint('scales', ['44863b','28532a','193720'], .23, .07))
-sections = [(-.475,.09,.027,.022),(-.46,.095,.029,.023),(-.415,.073,.021,.023),
-            (-.362,.038,.014,.026),(-.320,.034,.009,.034),(-.265,.048,.006,.047),
-            (-.185,.075,.003,.068),(-.105,.101,.001,.086),(-.020,.116,0,.099),
-            (.060,.120,0,.105),(.138,.111,.001,.101),(.21,.096,-.002,.087),
-            (.28,.093,-.009,.083),(.352,.081,-.018,.075),(.409,.062,-.02,.055),
-            (.433,.038,-.022,.034),(.446,.015,-.024,.009)]
+# UI 14, W1. Cross-sections run from the tail wrist to the lower lip.
+# The paired opercula overlap the body. Their rear edges curve back at
+# mid-height and soften into the crown and underside.
+fish = Mesh(paint('scales', ['28703c','19512d','0b261b','83a653','071415'], .205, .035))
+sections = [
+    # x, half-height, centre height, half-depth
+    (-.472,.061,.020,.008),(-.465,.072,.020,.014),(-.443,.074,.019,.017),
+    (-.396,.053,.014,.020),(-.357,.031,.010,.024),(-.311,.028,.007,.030),
+    (-.265,.041,.004,.040),(-.181,.069,.002,.057),(-.099,.092,.001,.071),
+    (-.020,.106,0,.080),(.058,.110,0,.084),(.128,.103,0,.081),
+    (.170,.094,-.001,.076),(.176,.092,-.002,.074),(.182,.097,-.002,.080),
+    (.194,.098,-.002,.082),(.239,.088,-.004,.075),(.293,.074,-.007,.064),
+    (.350,.061,-.010,.052),(.398,.048,-.012,.042),(.432,.035,-.011,.030),
+    (.447,.026,-.011,.021),(.454,.014,-.010,.012)]
 rows = []
 for i,(x,r,z,depth) in enumerate(sections):
-    row = fish.row(((x,depth*cos(tau*j/32),z+r*sin(tau*j/32)) for j in range(32)),
-                   .65 if i<4 else 1)
+    ring = []
+    for j in range(32):
+        a = tau*j/32
+        cheek = max(0, 1-abs(x-.183)/.102)
+        # Recess the seam between upper and lower jaw on both sides.
+        gape = max(0, min(1, (x-.337)/.067))
+        y = (depth - (.004*gape if j%16 == 0 else 0))*cos(a)
+        jaw = max(0, min(1, (x-.293)/.057)) if j%16 in (1,15) else 0
+        ring.append((x+.055*cheek*sin(a)**2, y, z+r*sin(a)*(1-.54*jaw)))
+    row = fish.row(ring, .77 if i < 5 else .78 if i == 13 else 1)
     if rows:
         for j in range(32):
             k = (j+1)%32
-            u = ((sections[i-1][0]+.475)/.916,(x+.475)/.916)
-            v = (j/32,(j+1)/32)
-            fish.face([rows[-1][j],rows[-1][k],row[k],row[j]],0,True,v,u)
+            band = 2 if i >= 19 and j%16 in (0,15) else 1 if i == 14 else 0
+            u = ((sections[i-1][0]+.475)/.93,(x+.475)/.93)
+            fish.face([rows[-1][j],rows[-1][k],row[k],row[j]],band,True,
+                      (j/32,(j+1)/32),u)
     rows.append(row)
 fish.face(rows[0][::-1],1)
 fish.face(rows[-1],1)
+
+
+def fin(stations):
+    # Lenticular sections, swept back and pinched into a trailing edge.
+    prev = None
+    for x,y,z,wide,high in stations:
+        row = fish.row((x,y+wide*cos(k*pi/8),z+high*sin(k*pi/8)) for k in range(16))
+        if prev is None:
+            fish.face(row[::-1],1)
+        else:
+            fish.strip(prev,row,1)
+        prev = row
+    fish.face(prev,1)
+
+
 for side in (-1,1):
-    fish.rod((.328,side*.042,.005),(.328,side*.079,.005),
-             [(0,.013,1),(.67,.011,1),(.88,.009,2),(1,.006,2)])
-    fish.rod((-.09,side*.052,-.04),(-.245,side*.11,-.111),
-             [(0,.018,1),(.45,.037,1),(.86,.026,1),(1,.006,1)])
-fish.rod((-.22,0,.069),(.035,0,.108),
-         [(0,.005,1),(.18,.045,1),(.48,.043,1),(.85,.019,1),(1,.006,1)])
+    fish.rod((.301,side*.045,.014),(.311,side*.070,.020),
+             [(0,.020,1),(.52,.021,1),(.66,.019,2),(.76,.016,3),
+              (.81,.013,3),(.94,.011,4),(1,.006,4)],24)
+    fin([(-.251,side*.073,-.082,.002,.003),(-.228,side*.080,-.081,.006,.012),
+         (-.178,side*.086,-.075,.010,.022),(-.117,side*.078,-.060,.014,.025),
+         (-.060,side*.064,-.039,.016,.017),(-.038,side*.052,-.035,.009,.011)])
+fin([(-.248,0,.043,.004,.006),(-.213,0,.063,.009,.021),
+     (-.160,0,.077,.013,.026),(-.085,0,.087,.018,.020),(-.010,0,.097,.011,.008)])
 fish.finish('Fish')
 export('fish')
 
 
-# T 7395–7420. On its side, the flaps splay above and below the printed
-# face and the two thin red chopsticks project beyond the open end.
-box = Mesh(paint('paper', ['ffede5','fff7ef','ecc395','8f2f23'], .47))
-for i,(r,z) in enumerate([(.126,-.15),(.132,-.145),(.167,.122),(.17,.132),
-                           (.165,.136),(.157,.135),(.156,.085)]):
-    row = box.row([(x*r,y*r,z) for x,y in [(-1,-1),(1,-1),(1,1),(-1,1)]],
-                  .58 if i == 6 else 1)
+def corners(extent, radius):
+    """A square with three segments on each quarter round."""
+    for i,(sx,sy) in enumerate([(1,-1),(1,1),(-1,1),(-1,-1)]):
+        for j in range(4):
+            a = (i-1)*pi/2 + pi*j/6
+            yield (sx*(extent-radius)+radius*cos(a), sy*(extent-radius)+radius*sin(a))
+
+
+# T 7420. White folded stock throughout, open to the bottom fold.
+box = Mesh(paint('paper', ['fff3ed','fffdf8'], .58))
+for i,(r,z) in enumerate([(.12,-.15),(.129,-.147),(.134,-.140),(.167,.119),
+                          (.169,.13),(.166,.135),(.160,.135),(.157,.130),
+                          (.123,-.128)]):
+    row = box.row([(x,y,z) for x,y in corners(r,.014)], .80 if i == 8 else 1)
     if i == 0:
         box.face(row[::-1],1)
-    elif i == 2:
-        for j in range(4):
-            k = (j+1)%4
-            box.face([prev[j],prev[k],row[k],row[j]],j%2)
+    elif i == 3:
+        for j in range(len(row)):
+            k = (j+1)%len(row)
+            printed = j in (7,15)
+            box.face([prev[j],prev[k],row[k],row[j]],0 if printed else 1,j%4 != 3)
     else:
-        box.strip(prev,row,1,smooth=False)
+        box.strip(prev,row,1)
     prev = row
-box.face(prev,2)
+box.face(prev,1)
+
+
+def fold(origin, across, reach, width, tip):
+    # Both skins of the flap have a shared rolled edge. This keeps the
+    # lit interior distinct from the outer face even at grazing angles.
+    a,b = Vector(across), Vector(reach)
+    normal = a.cross(b).normalized()
+    outline = rounded([(-width,0),(width,0),(width,.22),(tip,.95),
+                       (tip*.76,1),(-tip*.76,1),(-tip,.95),(-width,.22)],1)
+    for i,(scale,d) in enumerate([(.95,-.003),(1,0),(.95,.003)]):
+        row = box.row(Vector(origin)+a*u*scale+b*(.5+(v-.5)*scale)+normal*d
+                      for u,v in outline)
+        if i == 0:
+            box.face(row[::-1],1)
+        else:
+            box.strip(prev,row,1)
+        prev = row
+    box.face(prev,1)
+
+
 for s in (-1,1):
-    flap = box.row([(s*.166,-.156,.132),(s*.264,-.106,.226),
-                    (s*.264,.106,.226),(s*.166,.156,.132)])
-    box.face(flap,1)
-    box.face(box.row(box.vertices[k] for k in flap[::-1]),1)
-    box.rod((0,0,.09),(-.025+.037*s,.034*s,.365),[(0,.006,3),(1,.009,3)],12)
-    # Short folded tabs on the two printed sides.
-    tab = box.row([(-.135,s*.163,.131),(.135,s*.163,.131),
-                   (.092,s*.171,.205),(-.092,s*.171,.205)])
-    box.face(tab,1)
-    box.face(box.row(box.vertices[k] for k in tab[::-1]),1)
-for i in range(6):
-    box.loop([(.12*cos(a*pi/10),.040*(i-2.5)+.033*sin(a*pi/10),.115+.021*cos(a*pi/5+i))
-              for a in range(20)],.013,(0,0,1),2,8)
+    reach = (.164,0,.071) if s > 0 else (-.025,0,.117)
+    fold((s*.162,0,.127),(0,1,0),reach,.154,.090)
+    fold((0,s*.16,.127),(1,0,0),(0,s*.047,.11),.148,.093)
 box.finish('Noodles')
 export('noodles')
 
 
-# P 1915. The strap runs across the top and horizontally on the right
-# face. Each length stays on its own panel when the box opens.
-wood = paint('wood', ['673e2d','412519','248339','73452e'], .41)
+# P 1915, 1922. The strap bows clear of the right face, wraps the far
+# corner and turns back into the wood. The top rail carries the pale trim.
+wood = paint('wood', ['633c2f','3c231a','1a7432','754731','faf8e8'], .43)
+
+
+def band_path(panel, path, axis, offset, width, depth, band):
+    # Sweep a flattened, round-edged section along the Y/depth plane.
+    points = list(map(Vector, path))
+    for i,point in enumerate(points):
+        tangent = (points[min(i+1,len(points)-1)]-points[max(i-1,0)]).normalized()
+        normal = Vector((-tangent.y,tangent.x))
+        ring = []
+        for j in range(16):
+            a = j*pi/8
+            u = width*sin(a)
+            y,d = point + normal*depth*cos(a)
+            if axis == 2:
+                rise = .045*max(0, (point.x+.03)/.43)**3
+                ring.append((d,y,offset+rise+u))
+            else:
+                ring.append((offset-u,y,d))
+        row = panel.row(ring[::-1])
+        if i == 0:
+            panel.face(row[::-1],band)
+        else:
+            panel.strip(prev,row,band)
+        prev = row
+    panel.face(prev,band)
+
+
 for side in (-1,1):
     for axis in range(3):
         panel = Mesh(wood)
 
-        def square(dist, extent, half_width, shade=1, strap=False):
-            points = [(side*x*extent,y*half_width,side*dist)
-                      for x,y in [(-1,-1),(1,-1),(1,1),(-1,1)]]
-            if strap:
-                if axis == 0:
-                    points = [(-y-.18,x,z) for x,y,z in points]
-                else:
-                    points = [(x,y+.048,z) for x,y,z in points]
+        def square(dist, extent, radius, shade=1):
+            points = [(side*x,y,side*dist) for x,y in corners(extent,radius)]
             return panel.row([p[axis:]+p[:axis] for p in points],shade)
 
-        prev = square(.306,.305,.305,.53)
+        prev = square(.304,.304,.016,.53)
         panel.face(prev[::-1],1)
-        for d,r,band,shade in [(.337,.337,1,.65),(.346,.336,3,1),
-                              (.35,.330,3,1),(.35,.323,0,.89),
-                              (.348,.321,1,.76),(.348,.32,0,.86)]:
-            face = square(d,r,r,shade)
-            panel.strip(prev,face,band,smooth=False)
+        for d,r,radius,band,shade in [(.332,.332,.020,1,.67),(.341,.333,.022,3,.93),
+                                       (.348,.327,.023,3,1),(.35,.317,.022,0,1),
+                                       (.35,.305,.020,0,.97)]:
+            face = square(d,r,radius,shade)
+            panel.strip(prev,face,band)
             prev = face
-        panel.face(prev,0)
-        if axis != 1:
-            # P 1915 and 1922 show two parallel lengths. Recess the
-            # returns under the end panels instead of crossing their faces.
-            prev = square(.334,.324,.044,.42,True)
-            panel.face(prev[::-1],2)
-            for depth,length,width in [(.351,.319,.044),(.362,.309,.039),
-                                        (.366,.297,.032)]:
-                face = square(depth,length,width,strap=True)
-                panel.strip(prev,face,2)
-                prev = face
-            panel.face(prev,2)
+        # Preserve a single uninterrupted UV island over the broad face.
+        panel.face(prev,0,coords=[(.5+x/.61,.5+y/.61) for x,y in corners(.305,.020)])
+        if axis == 2 and side == 1:
+            band_path(panel,[(-.31,.318),(-.305,.355),(-.296,.382),(-.250,.400),
+                             (-.110,.433),(.080,.456),(.236,.457),(.315,.448),
+                             (.357,.435),(.386,.410),(.398,.365),(.385,.306),
+                             (.363,.285),(.329,.268)],axis,.022,.052,.028,2)
+        if axis == 0 and side == 1:
+            band_path(panel,[(-.34,.328),(-.315,.353),(-.250,.362),(0,.368),
+                             (.290,.36),(.326,.352),(.34,.328)],axis,-.187,.040,.012,2)
+            band_path(panel,[(-.330,.103),(-.353,.119),(-.356,.249),(-.354,.319),
+                             (-.347,.342),(-.33,.356),(-.297,.36),(.25,.36),
+                             (.31,.354),(.33,.33)],axis,-.30,.040,.012,4)
         panel.finish('Panel'+str(axis)+('A' if side>0 else 'B'),True)
 export('crate')
