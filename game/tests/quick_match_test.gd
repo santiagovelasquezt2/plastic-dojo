@@ -20,7 +20,9 @@ var title: Front.Title
 var cases := 0
 var failures := 0
 var rounds := 0
-var path := OS.get_temp_dir().path_join("quick-%d.cfg" % OS.get_process_id())
+# Build workers can reuse a PID after a timed-out run with a saved round.
+var scratch := DirAccess.create_temp("dojo-quick-")
+var path := scratch.get_current_dir().path_join("input.cfg")
 
 
 func _initialize() -> void:

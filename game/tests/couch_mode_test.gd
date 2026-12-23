@@ -22,7 +22,8 @@ var pads: Prompts.Router
 var host: Node
 var title: Front.Title
 var id := 0
-var path := OS.get_temp_dir().path_join("couch-%d.cfg" % OS.get_process_id())
+var scratch := DirAccess.create_temp("dojo-couch-")
+var path := scratch.get_current_dir().path_join("input.cfg")
 var review := false
 
 
