@@ -131,8 +131,8 @@ func _draw_player(i: int, leading: bool) -> void:
 		_stamp(TRIM, Rect2(235, 580, 80, 80), Vector2(x + 14, 30))
 	var pointer := Rect2(5 + 40 * i, 610, 30, 24)
 	_stamp(TRIM, pointer, Vector2(x + 14, 55.5))
-	if _markers.has(i):
-		_stamp(TRIM, pointer, _markers[i] * BASE / size)
+	if _markers.has(i + 1):
+		_stamp(TRIM, pointer, _markers[i + 1] * BASE / size)
 	_stamp(TRIM, Rect2(3, 560, 152, 21), Vector2(x + 111, 54))
 	var color := _health_color(health[i])
 	if displayed_health[i] > health[i]:

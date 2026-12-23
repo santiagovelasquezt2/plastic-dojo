@@ -31,6 +31,15 @@ func set_fighters(fighters: Array) -> void:
 	_fighters = fighters.duplicate()
 
 
+## Start a round without interpolating across the arena from the last KO.
+func reset_tracking(center: Vector3) -> void:
+	_center = center
+	_initialized = true
+	_shake = 0.0
+	global_position = center
+	reset_physics_interpolation()
+
+
 func shake(knockout := false) -> void:
 	_age = 0
 	_shake = shake_strength * (2.3 if knockout else 1.0)
