@@ -123,6 +123,7 @@ const GAIN := {&"anticipation": 0.78, &"startup": 1.15, &"active": 1.30,
 const PARENT := [-1, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9]
 const MARGIN_LIMIT := [0, 37, 44, 170, 143, 122, 135, 170, 143, 122, 135]
 static var _clips := {}
+static var _closures := {}
 static var _directed_clips := {}
 
 
@@ -143,6 +144,10 @@ class Pose:
 	var space: StringName
 	var mirror_legs := false
 	var track: Array
+	# Loop closure in cumulative hinge space, faded in across the cycle so
+	# the last key meets the (mirrored) first key without a target jump.
+	var closure: Array = []
+	var closure_w := 0.0
 
 	func bearing(joint: String) -> float:
 		var v := joints[joint]
@@ -191,6 +196,9 @@ class Pose:
 		for i in a.size():
 			var local := lerpf(a[i], b[i], tick - frame)
 			out.append(local if i == 0 else out[PARENT[i]] + local)
+		if closure_w > 0:
+			for i in closure.size():
+				out[i] += closure[i] * closure_w
 		if mirror_legs:
 			for i in [5, 6]:
 				var tmp := out[i]
@@ -495,7 +503,42 @@ static func sample(id: StringName, tick: float) -> Pose:
 		if directed_take == &"victory" and p.tick >= 57:
 			var beat := fposmod(p.tick - 57, VICTORY_PERIOD)
 			p.root.y = -0.08 * smoothstep(32, 40, beat) * (1.0 - smoothstep(40, 52, beat))
+	if id == RUN and p.tick >= LOOP_START[RUN]:
+		_close(p, (p.tick - LOOP_START[RUN]) / PERIOD[RUN])
 	return p
+
+
+# The sprint loop (run 35–55) and the mirrored walk half (walk 1–13) were
+# smoothed as open takes. Their last key sits 30° (walk knee) and 19°
+# (run knee) away from the key they wrap to. Spread that gap over the
+# cycle with zero added rate at both ends instead of jumping the target.
+static func _close(p: Pose, progress: float) -> void:
+	if p.track.is_empty():
+		return  # Still baking the hinge track.
+	if not _closures.has(p.clip):
+		var first: int = LOOP_START[p.clip]
+		var last: int = first + (PERIOD[WALK] / 2 if p.clip == WALK else PERIOD[RUN])
+		var a := _cumulative(p.track[first])
+		var b := _cumulative(p.track[last])
+		if p.clip == WALK:
+			# The second half replays the first with the legs swapped.
+			for i in [5, 6]:
+				var tmp: float = a[i]
+				a[i] = a[i + 4]
+				a[i + 4] = tmp
+		var gap := []
+		for i in a.size():
+			gap.append(a[i] - b[i])
+		_closures[p.clip] = gap
+	p.closure = _closures[p.clip]
+	p.closure_w = smoothstep(0.0, 1.0, clampf(progress, 0, 1))
+
+
+static func _cumulative(row: Array) -> Array:
+	var out := []
+	for i in row.size():
+		out.append(row[i] if i == 0 else out[PARENT[i]] + row[i])
+	return out
 
 
 # Preserve the observed contact beat when gameplay uses a shorter windup
@@ -512,4 +555,5 @@ static func walk(elapsed: float) -> Pose:
 	var tick := loop_tick(WALK, elapsed)
 	var p := sample(WALK, tick - 12 if tick >= 13 else tick)
 	p.mirror_legs = tick >= 13
+	_close(p, (p.tick - LOOP_START[WALK]) / (PERIOD[WALK] / 2.0))
 	return p

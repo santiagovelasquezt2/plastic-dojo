@@ -3378,6 +3378,12 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	delta.y = _ground_y - sole.y
 	var speed := body.linear_velocity + body.angular_velocity.cross(sole - body.global_position)
 	var support := (delta * 370 - speed * 10).limit_length(36)
+	if action == &"" and _motion.clip in [Motion.WALK, Motion.RUN] and not _turning and not _stopping:
+		# A walking shoe lands with the swing still carrying it forward.
+		# Brake the touchdown on the ground instead of skating the sole.
+		var brake := delta.x * 900 - speed.x * 60
+		brake = clampf(brake, -220, 220)
+		support = Vector3(brake, support.y, support.z)
 	if absf(_separating) > 8 and support.x * _separating < 0:
 		_plants[i].x = sole.x
 		support.x = 0
