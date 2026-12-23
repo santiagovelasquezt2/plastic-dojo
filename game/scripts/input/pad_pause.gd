@@ -14,6 +14,7 @@ var players := 2
 var bot_seats: Array[int] = []
 var roster_locked := false
 var _missing := {}
+var _reported_missing: Array = []
 var _manual := false
 var _owns_pause := false
 
@@ -22,6 +23,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	pads.seat_disconnected.connect(_disconnected)
 	pads.seat_reconnected.connect(_reconnected)
+	pads.seat_rerouted.connect(_rerouted)
+	pads.connections_settled.connect(_settled)
 	pads.action_released.connect(_released)
 
 
@@ -64,21 +67,37 @@ func replace_missing(seat: int) -> void:
 
 
 func quit_to_menu() -> void:
+	# This node can still receive signals until the queued scene exits.
+	players = 0
 	_missing.clear()
 	resume(true)
 	exit_requested.emit()
 
 
 func _disconnected(seat: int) -> void:
-	if _human_seat(seat):
+	if _human_seat(seat) and not _missing.has(seat):
 		print("[Pads] P%d disconnected" % (seat + 1))
 		_missing[seat] = true
 		interrupted.emit(seat)
-		_update()
+		if not pads.reconciling:
+			_update()
 
 
 func _reconnected(seat: int) -> void:
-	if _missing.erase(seat):
+	if _missing.erase(seat) and not pads.reconciling:
+		_update()
+
+
+func _rerouted(seat: int) -> void:
+	if _human_seat(seat):
+		interrupted.emit(seat)
+
+
+func _settled() -> void:
+	# A same-frame index swap clears stale controls without briefly opening
+	# a disconnect card or closing Controller Settings during manual pause.
+	_missing.sort()
+	if _reported_missing != _missing.keys():
 		_update()
 
 
@@ -99,7 +118,8 @@ func _update() -> void:
 		_owns_pause = false
 		get_tree().paused = false
 	_missing.sort()
-	changed.emit(_manual, _missing.keys())
+	_reported_missing = _missing.keys()
+	changed.emit(_manual, _reported_missing)
 
 
 func _unhandled_input(event: InputEvent) -> void:

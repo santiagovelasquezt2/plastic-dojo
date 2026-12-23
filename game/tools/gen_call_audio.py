@@ -579,6 +579,7 @@ PATCHES = {
     'round.reveal': (lambda s: liquid(s, 1), -31.5),
     'round.finish_cheer': (lambda s: babble(s, 'finish'), -20.5),
     'reward.bronze': (medal, -20.2),
+    'reward.silver': (medal, -20.2),
     'crowd.big_hit': (lambda s: babble(s, 'big'), -17.6),
     'crowd.target': (lambda s: babble(s, 'target'), -18.2),
     'results.rattle': (rattle, -28.7),
@@ -627,7 +628,10 @@ REVISION_THREE = {'menu.accept': (button, -31.2)}
 
 # Use the best reviewed take set for each event. Omitted events retain the
 # current game sounds. These IDs are also the inputs to the regression check.
-APPROVED = {'round.ko': 1, 'round.go': 2, 'score.bar': 1}
+APPROVED = {
+    'round.ko': 1, 'round.go': 2, 'score.bar': 1,
+    'menu.cursor': 1, 'menu.back': 1, 'crowd.big_hit': 1, 'reward.silver': 1,
+}
 
 
 def render(out, cues, variant=0, revision=None):
@@ -646,11 +650,16 @@ def render(out, cues, variant=0, revision=None):
         patch_name = routes[bank[key]['files'][0]]
         version = revision or APPROVED.get(patch_name, 1)
         patches = {2: REVISION_TWO, 3: REVISION_THREE}.get(version, {})
+        if version == 4:
+            from gen_ui_audio import PATCHES as patches
         unique[patch_name] = patches.get(patch_name, PATCHES[patch_name])
     for key, (patch, level) in unique.items():
         entry = bank[key]
         for take, name in enumerate(entry['files']):
-            voice = Object(key, take, entry['frames'][take], variant)
+            # Silver was judged with the same seed as the shared award.
+            # Its independent path keeps the other medal routes unchanged.
+            seed_key = 'reward.bronze' if key == 'reward.silver' else key
+            voice = Object(seed_key, take, entry['frames'][take], variant)
             patch(voice)
             y = voice.finish(level+voice.rng.uniform(-.4, .4))
             value = write(out/name, y)
@@ -665,7 +674,7 @@ def render(out, cues, variant=0, revision=None):
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--out', type=Path, required=True)
-    cli.add_argument('--revision', type=int, choices=(1, 2, 3), help='Audition a specific revision')
+    cli.add_argument('--revision', type=int, choices=(1, 2, 3, 4), help='Audition a specific revision')
     cli.add_argument('--approved', action='store_true', help='Regenerate the reviewed game selection')
     cli.add_argument('--variant', type=int, default=0, help='Independent performance seed for audition')
     cli.add_argument('ids', nargs='*')

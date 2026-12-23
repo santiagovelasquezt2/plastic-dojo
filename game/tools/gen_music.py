@@ -1465,8 +1465,15 @@ def master(mix, score):
     return out
 
 
+# Only the takes that beat main in a paired review use the new performance.
+V2_CUES = {"menu", "editor", "forest"}
+
+
 def render(score):
     name = score["id"]
+    if name in V2_CUES:
+        from gen_music_audio_v2 import synthesize
+        return synthesize(score, TARGETS[name])
     mix = master(perform(score), score)
     measured = pyln.Meter(RATE).integrated_loudness(mix)
     scale = min(10**((TARGETS.get(name, score["draft_lufs"])-measured)/20), .92/np.abs(mix).max())

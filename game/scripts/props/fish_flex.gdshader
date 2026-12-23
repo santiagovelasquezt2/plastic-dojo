@@ -5,6 +5,7 @@ uniform sampler2D scales : source_color, filter_linear_mipmap;
 uniform sampler2D finish : filter_linear_mipmap;
 uniform float bend;
 uniform bool held;
+uniform float fill = 0.0;
 
 // Bend around the narrow wrist. Both the fork and cheek lag the turn.
 // The arc preserves length along the spine, including on the return stroke.
@@ -28,6 +29,8 @@ void fragment() {
 		float green = smoothstep(0.0, .06, ALBEDO.g - ALBEDO.r);
 		ALBEDO = mix(ALBEDO, vec3(.08, .78, .105) * (.52 + ALBEDO.g), green);
 		EMISSION = ALBEDO * .36;
+	} else {
+		EMISSION = ALBEDO * fill;
 	}
 	ROUGHNESS = texture(finish, UV).g;
 }
