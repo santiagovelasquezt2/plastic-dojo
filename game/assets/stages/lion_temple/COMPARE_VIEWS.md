@@ -1,0 +1,69 @@
+# Lion Temple comparison views
+
+The [Lion Temple survey](../../../../research/spec/stages_all.md#lion-temple) supplies the four 640 × 360 views. Use the full image. L1 is the default camera. L4 supplies the clearest view of the platform endpoints.
+
+## Rebuild and verify
+
+Run from the worktree root with Blender 4.3, NumPy, Pillow and Godot 4.8. The generator constructs the mesh, vertex lighting and four seeded textures without reading any image files. Keep the import settings alongside the generated files.
+
+```bash
+blender -b -t 4 --python-exit-code 1 -P game/tools/blender/build_stage_lion.py
+./play.sh --headless --import
+for rate in 60 120; do
+  ./play.sh --headless --fixed-fps "$rate" --script res://tests/stage_lion_test.gd
+done
+```
+
+Each test run exercises Jolt at both physics rates. It checks the projected contacts and edges, single-sided traversal, drop-through, uninterrupted floor, side walls, four spawns, weight travel and overlap with a fighter-layer probe.
+
+## Capture
+
+Run the block once for each renderer. For Forward+ on a graphical desktop, substitute `renderer=forward_plus` and `run=(./play.sh --rendering-method forward_plus)` for the first two assignments. The frame counts below assume 60 fixed frames per second.
+
+```bash
+renderer=compatibility
+run=(xvfb-run -a ./play.sh --rendering-driver opengl3 --rendering-method gl_compatibility)
+out="/tmp/lion_temple/$renderer"
+mkdir -p "$out"
+capture_lion() {
+  local i="$1" frames="$2"
+  shift 2
+  "${run[@]}" --audio-driver Dummy --fixed-fps 60 --script res://tools/render_shot.gd -- \
+    --scene res://scenes/stages/lion_temple.tscn --out "$out/lion_temple_$i.png" \
+    --width 1280 --height 720 --frames "$frames" "$@" || return 1
+  python3 game/tools/make_compare.py --panel-width 640 \
+    --ref "research/spec/frames/stages/lion_temple_$i.jpg" \
+    --ours "$out/lion_temple_$i.png" \
+    --out "/workspace/plastic-dojo-rebuild/compare/lion_temple/$renderer/lion_temple_$i.png" \
+    --title "Lion Temple L$i · $renderer"
+}
+capture_lion 1 15
+capture_lion 2 49 --camera-pos 0.162,3.12,13.20
+capture_lion 3 49 --camera-pos 3.333,2.875,11.89
+capture_lion 4 74 --camera-pos -1.019,2.389,10.572
+```
+
+| View | Check in reference space |
+| --- | --- |
+| [L1](../../../../research/spec/frames/stages/lion_temple_1.jpg) | Large inward-facing lions, dark standing figures, amber gap behind pagoda, bridge top near row 174, pivot (301,188), weight (378,284), pink flower (179,313). |
+| [L2](../../../../research/spec/frames/stages/lion_temple_2.jpg) | Wider lane, low weight and right shelf near row 240. |
+| [L3](../../../../research/spec/frames/stages/lion_temple_3.jpg) | Camera tracks right, moving bridge centre to x160. |
+| [L4](../../../../research/spec/frames/stages/lion_temple_4.jpg) | Lane row 309, shelves near row 211, bridge near row 129 and weight at left. Check opening, stair foreshortening and pillar overlap. |
+
+## Measurements and integration
+
+One projected fighter height is one stage unit. At Z = 0 the L1 mapping is X = (u − 313) / 46.25 and Y = (329 − v) / 46.25. The camera uses a level 35° vertical lens. Projecting the same contact edges into the estimated L4 camera gives the following positions, rounded to pixels.
+
+| Surface | L1 model X @ Y | L4 model X @ Y | L4 survey X @ Y |
+| --- | --- | --- | --- |
+| Left shelf | 86–214 @ 245 | 110–259 @ 211 | 110–259 @ 211 |
+| Bridge | 225–401 @ 174 | 272–478 @ 128 | 273–480 @ 129 |
+| Right shelf | 412–540 @ 245 | 491–640 @ 211 | 484–634 @ 210 |
+
+The model uses symmetric spans. The survey measures visible edges at different depths. Floor and wall bodies use layer 1. The three elevated surfaces use layer 2 and the Glade one-way convention. The stairs, piers and statues sit behind the fighting lane. The camera focal length, shelf depth, walls at ±6.119, spawn contacts and one-way rules are estimates. No opening frame establishes the spawn order.
+
+The drum follows a 123 px arm with a 0.676 radian excursion derived from L1. Its period uses the project's gravity and an ideal pendulum approximation. The `Pendulum` area monitors fighter bodies. Damage, knockback and the actual swing period are unmeasured. The scene leaves damage handling to gameplay. Baskets, the illuminated hill strip, pickups, fighters and HUD belong to the respective modes.
+
+## Review status
+
+The offline GLB projections of L1 and L4 give a preliminary geometry check. The stone faces and roof edges look sharper than the footage, the stairs have more regular spacing and the warm opening differs in size. L2–L4 cameras are estimates. Rendering in Compatibility and Forward+, comparison PNGs from Godot and independent fidelity scoring remain with the orchestrator.

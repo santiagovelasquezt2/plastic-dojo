@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/vfx/combat_vfx_showcase.gd" id="1_preview"]
+[ext_resource type="PackedScene" path="res://scenes/stages/glade.tscn" id="2_stage"]
+[ext_resource type="PackedScene" path="res://scenes/vfx/combat_vfx.tscn" id="3_fx"]
+
+[node name="CombatVFXShowcase" type="Node3D"]
+script = ExtResource("1_preview")
+
+[node name="Glade" parent="." instance=ExtResource("2_stage")]
+scale = Vector3(1.7, 1.7, 1.7)
+
+[node name="CombatVFX" parent="." instance=ExtResource("3_fx")]

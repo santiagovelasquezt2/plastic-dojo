@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/vfx/combat_vfx.gd" id="1_vfx"]
+[ext_resource type="Script" path="res://scripts/audio/audio_bank.gd" id="2_audio"]
+
+[node name="CombatVFX" type="MeshInstance3D"]
+top_level = true
+cast_shadow = 0
+process_physics_priority = 5
+script = ExtResource("1_vfx")
+
+[node name="AudioBank" type="Node" parent="."]
+script = ExtResource("2_audio")

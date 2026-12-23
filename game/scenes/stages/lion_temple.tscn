@@ -1,0 +1,134 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/stages/lion_temple_stage.gd" id="1_stage"]
+[ext_resource type="PackedScene" path="res://assets/stages/lion_temple/lion_temple.glb" id="2_model"]
+
+[sub_resource type="Environment" id="Env_temple"]
+background_mode = 1
+background_color = Color(1, 0.78, 0.54, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.98, 0.81, 0.73, 1)
+ambient_light_energy = 0.32
+reflected_light_source = 1
+tonemap_mode = 0
+
+[sub_resource type="BoxShape3D" id="Box_wall"]
+size = Vector3(0.5, 20, 2)
+
+[sub_resource type="CylinderShape3D" id="Cylinder_weight"]
+radius = 0.454054
+height = 0.69
+
+[sub_resource type="Shader" id="Shader_lens"]
+code = "shader_type canvas_item;
+render_mode unshaded, blend_disabled;
+uniform sampler2D scene : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	float edge = smoothstep(0.54, 1.38, length(2.0 * uv - 1.0));
+	float scale = max(0.0, log2(1.0 / (360.0 * SCREEN_PIXEL_SIZE.y)));
+	vec3 detail = textureLod(scene, uv, 0.0).rgb;
+	vec3 soft = textureLod(scene, uv, scale + 1.14).rgb;
+	vec3 light = textureLod(scene, uv, scale + 3.28).rgb;
+	vec3 veil = textureLod(scene, uv, scale + 4.86).rgb;
+	vec3 col = mix(detail, soft, 0.65 + 0.30*edge);
+	float haze = smoothstep(0.25, 0.64, veil.g);
+	col = mix(col, light, haze * 0.37 + 0.075*edge);
+	col += max(light - vec3(0.26), vec3(0.0)) * 0.20;
+	col += max(veil - vec3(0.215), vec3(0.0)) * 0.16;
+	COLOR = vec4(col * (1.0 - 0.34*edge*(1.0-haze)), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="Material_lens"]
+shader = SubResource("Shader_lens")
+
+[node name="LionTemple" type="Node3D"]
+script = ExtResource("1_stage")
+
+[node name="Scenery" parent="." instance=ExtResource("2_model")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_temple")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-28, 171, 0)
+light_color = Color(1, 0.84, 0.57, 1)
+light_energy = 1.73
+shadow_enabled = true
+shadow_bias = 0.019
+shadow_normal_bias = 0.33
+directional_shadow_max_distance = 21.0
+
+[node name="Bounce" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-34, -31, 0)
+light_color = Color(1, 0.84, 0.71, 1)
+light_energy = 0.51
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0.15135135, 3.22162162, 12.3435041)
+current = true
+fov = 35.0
+near = 0.05
+far = 75.0
+
+[node name="Floor" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Walls" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Left" type="CollisionShape3D" parent="Walls"]
+position = Vector3(-6.368919, 9, 0)
+shape = SubResource("Box_wall")
+
+[node name="Right" type="CollisionShape3D" parent="Walls"]
+position = Vector3(6.368919, 9, 0)
+shape = SubResource("Box_wall")
+
+[node name="LeftShelf" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="RightShelf" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Bridge" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Pendulum" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="Weight" type="CollisionShape3D" parent="Pendulum"]
+position = Vector3(0, -2.6594595, 0)
+rotation_degrees = Vector3(90, 0, 0)
+shape = SubResource("Cylinder_weight")
+
+[node name="SpawnP1" type="Marker3D" parent="."]
+position = Vector3(-4.7, 0, 0)
+
+[node name="SpawnP2" type="Marker3D" parent="."]
+position = Vector3(4.7, 0, 0)
+
+[node name="SpawnP3" type="Marker3D" parent="."]
+position = Vector3(-2.6, 0, 0)
+
+[node name="SpawnP4" type="Marker3D" parent="."]
+position = Vector3(2.6, 0, 0)
+
+[node name="Lens" type="CanvasLayer" parent="."]
+layer = -5
+
+[node name="Diffusion" type="ColorRect" parent="Lens"]
+material = SubResource("Material_lens")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

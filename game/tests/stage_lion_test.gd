@@ -1,0 +1,155 @@
+extends SceneTree
+
+const STAGE := preload("res://scenes/stages/lion_temple.tscn")
+const H := 46.25
+var stage: Node3D
+var failed := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, reason: String) -> void:
+	if not ok:
+		failed = true
+		printerr("[STAGE_LION] FAIL ", reason)
+
+
+func _ray(a: Vector3, b: Vector3, mask: int) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(a, b, mask)
+	query.hit_back_faces = false
+	return root.world_3d.direct_space_state.intersect_ray(query)
+
+
+func _project(p: Vector3) -> Vector2:
+	return root.get_camera_3d().unproject_position(p) / root.get_visible_rect().size * Vector2(640, 360)
+
+
+func _survey() -> void:
+	var eye := stage.get_node("Camera3D") as Camera3D
+	_check(eye == root.get_camera_3d() and eye.fov == 35 and eye.rotation.is_zero_approx(), "Lens")
+	_check(_project(Vector3.ZERO).distance_to(Vector2(313,329)) < 0.1, "Lane projection")
+	var sun := stage.get_node("Sun") as DirectionalLight3D
+	_check(sun.shadow_enabled and sun.light_color.r > sun.light_color.b, "Amber key light")
+	for name in ["sky","stone","guards","lions","pagoda","pendulum","deck","floor","flowers","petals"]:
+		var piece := stage.get_node("Scenery/" + name) as MeshInstance3D
+		var mat := piece.material_override as ShaderMaterial
+		_check(piece.mesh.get_surface_count() > 0 and mat.get_shader_parameter("grain") is Texture2D,
+			"Mesh and material for " + name)
+	for i in range(-280, 281, 5):
+		var point := Vector3(i/H, 0, 0)
+		var ground := _ray(point + Vector3.UP*6, point + Vector3.DOWN, 1)
+		_check(ground.get("collider") == stage.get_node("Floor") and
+			ground.position.distance_to(point) < 0.002, "Unbroken floor at %d" % i)
+	for side in [-1,1]:
+		var wall := _ray(Vector3.UP, Vector3(side*7,1,0), 1)
+		_check(wall.get("collider") == stage.get_node("Walls") and
+			absf(wall.position.x - side*283/H) < 0.002, "Side wall")
+	for i in range(1,5):
+		var spawn: Vector3 = stage.get_node("SpawnP%d" % i).position
+		var floor_hit := _ray(spawn + Vector3.UP, spawn + Vector3.DOWN, 3)
+		_check(spawn.z == 0 and floor_hit.get("collider") == stage.get_node("Floor") and
+			spawn.distance_to(floor_hit.position) < 0.002, "Spawn %d" % i)
+		for j in range(1,i):
+			_check(spawn.distance_to(stage.get_node("SpawnP%d" % j).position) > 1, "Spawn spacing")
+
+
+func _deck(name: String, left: int, right: int, row: int) -> void:
+	var deck := stage.get_node(name) as StaticBody3D
+	_check(deck.is_in_group("one_way_platform"), name + " group")
+	for x in [left-1, left+1, (left+right)*0.5, right-1, right+1]:
+		var pos := Vector3((x-313)/H,(329-row)/H,0)
+		var hit := _ray(pos + Vector3.UP*0.25,pos - Vector3.UP*0.25,2)
+		if x < left or x > right:
+			_check(hit.is_empty(), name + " outer edge")
+			continue
+		_check(hit.get("collider") == deck and hit.normal.y > 0.999 and
+			_project(hit.position).distance_to(Vector2(x,row)) < 0.1, name + " surveyed contact")
+		_check(_ray(pos - Vector3.UP*0.25,pos + Vector3.UP*0.25,2).is_empty(), name + " back face")
+
+
+func _exercise(rate: int) -> void:
+	Engine.physics_ticks_per_second = rate
+	var probes: Array[CharacterBody3D] = []
+	var decks := [stage.get_node("LeftShelf"),stage.get_node("Bridge"),stage.get_node("RightShelf")]
+	for i in 3:
+		var probe := CharacterBody3D.new()
+		probe.collision_layer = 4
+		probe.collision_mask = 3
+		var shape := CollisionShape3D.new()
+		shape.shape = SphereShape3D.new()
+		shape.shape.radius = 0.09
+		probe.add_child(shape)
+		probe.position = Vector3((i-1)*163/H, (155 if i == 1 else 84)/H - 0.38, 0)
+		root.add_child(probe)
+		probes.append(probe)
+	await physics_frame
+	var step := Vector3.UP * (3.2/rate)
+	for tick in range(rate/4):
+		for body in probes:
+			_check(body.move_and_collide(step) == null, "Ascent through shelf")
+		await physics_frame
+	for tick in range(rate/4):
+		for body in probes:
+			body.move_and_collide(-step)
+		await physics_frame
+	for i in 3:
+		var hit := probes[i].move_and_collide(-step)
+		_check(hit != null and hit.get_collider() == decks[i], "Landing on " + decks[i].name)
+		stage.set_drop_through(probes[i], decks[i], true)
+	await physics_frame
+	for i in 3:
+		_check(probes[i].move_and_collide(Vector3.DOWN*0.55) == null, "Drop through deck")
+		stage.set_drop_through(probes[i], decks[i], false)
+		probes[i].queue_free()
+
+	var area := stage.get_node("Pendulum") as Area3D
+	var weight := area.get_node("Weight") as CollisionShape3D
+	var model := stage.get_node("Scenery/pendulum") as MeshInstance3D
+	var target := CharacterBody3D.new()
+	target.collision_layer = 4
+	target.collision_mask = 0
+	var collider := CollisionShape3D.new()
+	collider.shape = SphereShape3D.new()
+	collider.shape.radius = 0.1
+	target.add_child(collider)
+	target.position = Vector3(-12/H, 18/H, 0)
+	root.add_child(target)
+	var contacted := false
+	var low := INF
+	var high := -INF
+	var bottom := -INF
+	for tick in range(3*rate):
+		await physics_frame
+		contacted = contacted or area.overlaps_body(target)
+		var p := weight.global_position
+		_check(model.transform.is_equal_approx(area.transform) and
+			absf(p.distance_to(area.global_position) - 123/H) < 0.001, "Pendulum alignment")
+		var center := _project(p)
+		low = minf(low,center.x)
+		high = maxf(high,center.x)
+		bottom = maxf(bottom,center.y)
+	target.queue_free()
+	_check(contacted, "Weight reached the fighting plane at %d Hz" % rate)
+	_check(absf(high-378) < 1 and absf(low-224) < 1 and absf(bottom-311) < 1,
+		"Pendulum sweep at %d Hz" % rate)
+
+
+func _run() -> void:
+	stage = STAGE.instantiate()
+	root.add_child(stage)
+	await physics_frame
+	await physics_frame
+	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "Jolt")
+	_survey()
+	_deck("LeftShelf", 86, 214, 245)
+	_deck("Bridge", 225, 401, 174)
+	_deck("RightShelf", 412, 540, 245)
+	await _exercise(60)
+	await _exercise(120)
+	stage.queue_free()
+	await process_frame
+	if not failed:
+		print("[STAGE_LION] PASS")
+	quit(1 if failed else 0)

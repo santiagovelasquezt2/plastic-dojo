@@ -5,6 +5,8 @@ extends Node3D
 ## for an action. Simulation and move windows advance exclusively on physics ticks.
 
 signal impact(knockout: bool)
+signal combat_cue(kind: StringName, point: Vector3)
+signal moving_cue(kind: StringName, point: Vector3, source: Object)
 
 const H := 1.70
 const PX := H / 335.0
@@ -228,7 +230,10 @@ func _physics_process(dt: float) -> void:
 	_sync_visuals()
 	_update_balls(dt)
 	_drop_time = maxf(0, _drop_time - dt)
+	var landing := not grounded and pelvis.linear_velocity.y < -1.0
 	_probe_floor()
+	if landing and grounded:
+		combat_cue.emit(&"dust", _floor_point())
 	if health == 0 or is_instance_valid(held_by):
 		_request = &""
 		return
@@ -251,12 +256,36 @@ func _physics_process(dt: float) -> void:
 		facing = 1 if _axis > 0 else -1
 	if action != &"":
 		_advance(dt)
+		_track_power()
 	if is_instance_valid(grip):
 		return
 	if is_instance_valid(carrying):
 		_carry(dt)
 	_balance(dt)
 	_rise_time = maxf(0, _rise_time - dt)
+
+
+func _floor_point() -> Vector3:
+	var point := pelvis.global_position
+	point.y = _ground_y
+	return point
+
+
+func _track_power() -> void:
+	match action:
+		&"meditate":
+			if _next_pulse != INF:
+				moving_cue.emit(&"chi_aura", bodies.Torso.global_position, self)
+		&"lightning_ball":
+			if not _phase_started:
+				moving_cue.emit(&"charge", _tip(), self)
+		&"firefly":
+			if frame <= 26:
+				moving_cue.emit(&"firefly", _tip(), self)
+		&"slam":
+			if not _phase_started:
+				for hand in [bodies.LowerArmL, bodies.LowerArmR]:
+					moving_cue.emit(&"palm", hand.to_global(Vector3.DOWN * 21 * PX), hand)
 
 
 func _probe_floor() -> void:
@@ -319,6 +348,10 @@ func _start(move: StringName, dt: float) -> void:
 	_default_throw = _aim == Vector3.ZERO
 	_steer = Vector3.ZERO
 	action = move
+	if move in [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"throw"]:
+		combat_cue.emit(&"whoosh", pelvis.global_position)
+	elif move == &"slam":
+		combat_cue.emit(&"chi_charge", pelvis.global_position)
 	_hold = _requested_hold
 	_held_frames = 0
 	frame = 0
@@ -342,6 +375,7 @@ func _advance(dt: float) -> void:
 		if frame >= _next_pulse:
 			chi -= 1
 			health += 20
+			combat_cue.emit(&"chi_pulse", bodies.Torso.global_position)
 			if not _hold or chi == 0 or health == 100:
 				_stop_meditating()
 			else:
@@ -414,6 +448,8 @@ func _tip() -> Vector3:
 
 func _strike_impulse() -> void:
 	match action:
+		&"slam":
+			combat_cue.emit(&"slam", _floor_point())
 		&"firefly":
 			_launch(_direction * H * 7.0)
 		&"punch", &"heavy_punch", &"kick", &"heavy_kick":
@@ -427,7 +463,9 @@ func _strike_impulse() -> void:
 				var velocity := Vector3(6 * facing, 4, 0) if _default_throw else _direction * 7.2
 				victim._receive(self, 14, velocity * H)
 		&"lightning_ball":
-			_projectiles.append(LightningBall.new(_tip(), _direction, _charges))
+			var ball := LightningBall.new(_tip(), _direction, _charges)
+			_projectiles.append(ball)
+			moving_cue.emit(&"lightning_ball", ball.position, ball)
 
 
 # Swept sphere on the actual extremity. Resolve simultaneous overlaps in tree
@@ -461,6 +499,7 @@ func _contact() -> void:
 				other._interrupt()
 				carrying = other
 				other.held_by = self
+				combat_cue.emit(&"grab", _tip())
 			return
 		var heavy := action.begins_with("heavy")
 		var kick := action.ends_with("kick")
@@ -470,8 +509,12 @@ func _contact() -> void:
 			damage = 16
 			launch = _direction * 5.0 + Vector3.UP * 2.0
 			frame = 26
-		if other._receive(self, damage, launch * H) and action != &"firefly":
-			chi += 1
+		if other._receive(self, damage, launch * H):
+			if action == &"firefly":
+				combat_cue.emit(&"firefly_burst", _tip())
+			else:
+				combat_cue.emit(&"kick" if kick else &"punch", _tip())
+				chi += 1
 		if action == &"firefly":
 			return
 
@@ -492,22 +535,28 @@ func _update_balls(dt: float) -> void:
 		var start := ball.position
 		var finish := start + ball.velocity * dt
 		var ray := PhysicsRayQueryParameters3D.create(start, finish, WORLD)
-		var blocked := not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+		var wall := get_world_3d().direct_space_state.intersect_ray(ray)
+		var blocked := not wall.is_empty()
 		var victims := _sweep(start, finish, H * 0.11)
 		if not blocked and not victims.is_empty():
 			victims[0]._receive(self, ball.damage, ball.velocity * 0.5 + Vector3.UP * 4.0)
 		if blocked or not victims.is_empty() or finish.distance_to(pelvis.global_position) > 24 * H:
+			if blocked or not victims.is_empty():
+				combat_cue.emit(&"lightning_explosion", wall.position if blocked else finish)
 			_projectiles.remove_at(i)
 		else:
 			ball.position = finish
+			moving_cue.emit(&"lightning_ball", finish, ball)
 
 
 func _receive(source: ActiveRagdollFighter, damage: int, velocity: Vector3) -> bool:
 	var side := source.pelvis.global_position.x - pelvis.global_position.x
 	if action == &"guard" and frame >= 3 and frame < 5 and side * facing >= 0:
 		_push(velocity * 0.09)
+		combat_cue.emit(&"block", _tip())
 		return false
 	_interrupt()
+	var was_alive := health > 0
 	health -= damage
 	knocked_down = true
 	_down_time = 0.45
@@ -519,6 +568,8 @@ func _receive(source: ActiveRagdollFighter, damage: int, velocity: Vector3) -> b
 		var r := part.global_position - pelvis.global_position
 		part.apply_central_impulse(Vector3.BACK.cross(r) * spin * part.mass)
 	impact.emit(health == 0)
+	if health == 0 and was_alive:
+		combat_cue.emit(&"ko", bodies.Torso.global_position)
 	return true
 
 
