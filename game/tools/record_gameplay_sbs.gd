@@ -76,7 +76,8 @@ func _setup() -> void:
 		"pot_arc", "pot_pair", "staff_slide":
 			var staff := shot == "staff_slide"
 			var x := p1.pelvis.global_position.x
-			prop = _loose("staff", x + .8, .18) if staff else _loose("clay_pot", x + 1.04, .36)
+			var offset := -.79 if shot == "pot_arc" else 1.04
+			prop = _loose("staff", x + .8, .18) if staff else _loose("clay_pot", x + offset, .36)
 			prop.shattered.connect(func(_at, _impulse): _mark("shatter"))
 			prop.released.connect(func(_v):
 				if prop._thrown:
@@ -129,10 +130,10 @@ func _stage_move() -> bool:
 	var b := Vector2(.5, .055)
 	var lens := Vector3(0, .87, 4.25)
 	match shot:
-		"pot_arc", "pot_pair":
+		"pot_pair":
 			a = Vector2(-.75, .02)
 			b = Vector2(1.55, .15)
-			lens = Vector3(0, .86, 5.0)
+			lens = Vector3(-.55, .98, 5.72)
 		"fish_arc":
 			arena.mode_name = "Capture the Fish"
 			a = Vector2(-.46, .02)
@@ -186,7 +187,7 @@ func _stage_move() -> bool:
 			a = Vector2(-.95, 2.55)
 			b = Vector2(.95, 2.34)
 			lens = Vector3(.75, 2.65, 6.2)
-		"pot_carry":
+		"pot_carry", "pot_arc":
 			a = Vector2(.95, .11)
 			b = Vector2(2.53, .18)
 			lens = Vector3(.12, 1.24, 6.36)
@@ -288,13 +289,26 @@ func _loose(kind: String, x: float, y: float) -> WeaponProp:
 	return item
 
 
+func _pot_take(f: int, edge: bool) -> void:
+	if edge and f == 6:
+		p1.press(&"grab", Vector2(-1, -1))
+	p1.set_move(-.66 if f >= 0 and f < 38 else (1.0 if f >= 38 and f < 58 else 0.0))
+	if edge and f == 49:
+		p1.press(&"throw", Vector2(1, .10))
+	var close := smoothstep(40, 90, f)
+	arena.camera.position = Vector3(.12, 1.24, 6.36).lerp(Vector3(1.21, .84, 4.25), close)
+
+
 func _drive_prop(f: int, edge: bool) -> void:
-	if edge and f == 10:
+	if shot == "pot_arc":
+		# T3940 starts fifteen ticks before the close carry take.
+		_pot_take(f - 15, edge)
+	elif edge and f == 10:
 		if shot == "fish_arc":
 			arena.mode.handle_input(0, &"grab", Vector2.DOWN)
 		else:
 			p1.press(&"grab", Vector2(1, -1))
-	if edge and f == (66 if shot == "pot_arc" else 50):
+	if edge and f == 50 and shot != "pot_arc":
 		var aim := Vector2(1, .17)
 		if shot == "fish_arc":
 			aim = Vector2(1, .41)
@@ -309,6 +323,7 @@ func _drive_prop(f: int, edge: bool) -> void:
 		second_pot.angular_velocity.z = -24
 		second_pot.linear_velocity.x = 3.0
 	if is_instance_valid(second_pot):
+		p1.set_move(-1 if f >= 76 else 0, true)
 		if second_pot.linear_velocity.y < -2:
 			_once("fall")
 		if observed.has("fall") and second_pot.get_contact_count() > 0:
@@ -537,13 +552,7 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once(p1.held_prop.kind)
 		"pot_carry", "crate_carry", "crate_break":
 			if shot == "pot_carry":
-				if edge and f == 6:
-					p1.press(&"grab", Vector2(-1, -1))
-				p1.set_move(-.66 if f < 38 else (1.0 if f < 58 else 0.0))
-				if edge and f == 49:
-					p1.press(&"throw", Vector2(1, .10))
-				var close := smoothstep(40, 90, f)
-				arena.camera.position = Vector3(.12, 1.24, 6.36).lerp(Vector3(1.21, .84, 4.25), close)
+				_pot_take(f, edge)
 			elif shot == "crate_break":
 				if edge and f == 8:
 					p1.press(&"grab", Vector2(1, -1))
