@@ -1,7 +1,15 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/stages/staring_forest_stage.gd" id="1_stage"]
 [ext_resource type="PackedScene" path="res://assets/stages/staring_forest/staring_forest.glb" id="2_model"]
+
+[sub_resource type="GDScript" id="ForestStage"]
+script/source = "@tool
+extends \"res://scripts/stages/staring_forest_stage.gd\"
+
+# Keep the handholds and jump route, with no timber across the carvings.
+func _branch(label: String, start: Vector2, end: Vector2) -> void:
+	StageContacts.platform(StageContacts.new_deck(self, label), _point(start, 0), _point(end, 0), 0.42)
+"
 
 [sub_resource type="Environment" id="Environment_forest"]
 background_mode = 1
@@ -24,19 +32,21 @@ void fragment() {
 	float scale = max(0.0, log2(1.0 / (360.0 * SCREEN_PIXEL_SIZE.y)));
 	float edge = smoothstep(0.56, 1.18, length((uv - 0.5) * vec2(2.0, 1.5)));
 	vec3 sharp = textureLod(screen_map, uv, 0.0).rgb;
-	vec3 soft = textureLod(screen_map, uv, scale + 0.52 + 0.48 * edge).rgb;
+	vec3 soft = textureLod(screen_map, uv, scale + 0.59 + 0.4 * edge).rgb;
 	vec3 glow = textureLod(screen_map, uv, scale + 3.25).rgb;
 	// Keep the bright cores of wet stone and diffuse the light around them.
 	float sheen = smoothstep(0.13, 0.55, sharp.g);
-	vec3 col = mix(sharp, soft, 0.52 + edge * 0.25 - 0.21 * sheen);
+	vec3 col = mix(sharp, soft, 0.51 + edge * 0.29 - 0.13 * sheen);
 	vec3 halo = textureLod(screen_map, uv, scale + 1.85).rgb;
-	col += max(halo - vec3(0.23), vec3(0.0)) * vec3(0.085, 0.085, 0.06);
+	// Scatter light across occluding leaves and carved edges.
+	col += max(halo - sharp, vec3(0.0)) * (0.075 + 0.09 * edge);
+	col += max(halo - vec3(0.19), vec3(0.0)) * vec3(0.11, 0.12, 0.09);
 	float clearing = smoothstep(0.012, 0.053, glow.g - glow.r);
 	col += max(glow - vec3(0.13), vec3(0.0)) * (0.095 + 0.17 * clearing);
 	float red = smoothstep(0.025, 0.09, halo.r - halo.g);
 	col = mix(col, halo, red * 0.34 * (1.0 - smoothstep(0.2, 0.45, sharp.r)));
 	col *= 1.0 - 0.26 * edge;
-	col += vec3(0.031, 0.031, 0.030) * (1.0 - smoothstep(0.02, 0.28, col.g));
+	col += vec3(0.032, 0.032, 0.034) * (1.0 - smoothstep(0.02, 0.28, col.g));
 	COLOR = vec4(col, 1.0);
 }"
 
@@ -44,7 +54,7 @@ void fragment() {
 shader = SubResource("Shader_diffusion")
 
 [node name="StaringForest" type="Node3D"]
-script = ExtResource("1_stage")
+script = SubResource("ForestStage")
 
 [node name="Scenery" parent="." instance=ExtResource("2_model")]
 
