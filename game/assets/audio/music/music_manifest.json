@@ -8,9 +8,9 @@
       "bars": 40,
       "loop_seconds": 80.0,
       "frames": 3528000,
-      "lufs": -22.625,
-      "peak": 0.348731,
-      "seam_delta": 0.016224,
+      "lufs": -22.68,
+      "peak": 0.480603,
+      "seam_delta": 0.006992,
       "source_study_id": "menu"
     },
     {
@@ -20,9 +20,9 @@
       "bars": 66,
       "loop_seconds": 172.17392290249433,
       "frames": 7592870,
-      "lufs": -22.937,
-      "peak": 0.314459,
-      "seam_delta": 0.002373,
+      "lufs": -22.943,
+      "peak": 0.350396,
+      "seam_delta": 0.001025,
       "source_study_id": "editor"
     },
     {
@@ -56,9 +56,9 @@
       "bars": 44,
       "loop_seconds": 82.5,
       "frames": 3638250,
-      "lufs": -22.605,
-      "peak": 0.373748,
-      "seam_delta": 0.003389,
+      "lufs": -22.608,
+      "peak": 0.481671,
+      "seam_delta": 0.005876,
       "source_study_id": "forest"
     },
     {
