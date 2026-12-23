@@ -40,6 +40,7 @@ func _run() -> void:
 		await _gestures()
 		await _lightning()
 		await _air_dash()
+		await _lesson_lens()
 		_effects()
 		print("[TAUNT_CHI] %d Hz %d assertions" % [hz, checks])
 	if failed == 0:
@@ -369,3 +370,52 @@ func _effects() -> void:
 			_check(diameter > 1.3 if frame <= 4 else diameter < .72, "charge scale")
 		last_orb = diameter
 	probe.free()
+
+
+func _lesson_lens() -> void:
+	var overview := Vector3(-.23, 3.45, 13.3)
+	for move in [&"meditate", &"slam", &"firefly", &"lightning_ball"]:
+		var solo := SOLO.instantiate()
+		root.add_child(solo)
+		var air: bool = move == &"firefly"
+		if air:
+			solo.get_node("Glade/SpawnP1").position = Vector3(-1.23, 3.47, 0)
+		solo.setup("glade")
+		solo.hud.tutorial = true
+		solo.camera.global_position = overview
+		var f: Fighter = solo.player
+		f.health = 42
+		f.chi = 4
+		if air:
+			f._launch(Vector3.DOWN * 4.3)
+		for i in 14 * step:
+			await physics_frame
+			solo.tick()
+		f.press(move, Vector2.RIGHT, move in solo.Actions.HELD)
+		var previous := overview
+		for i in 160 * step:
+			await physics_frame
+			solo.tick()
+			var frame := i / float(step)
+			var lens: Vector3 = solo.camera.global_position
+			_check(lens.distance_to(previous) * step < .85, "smooth lesson camera", [move, frame, previous, lens])
+			_check(lens.z >= 6.96 and lens.z < 13.31, "lesson depth", [move, frame, lens])
+			if air and i == 8 * step:
+				f.firefly_contact(f._tip())
+			if i == 50 * step:
+				match move:
+					&"meditate":
+						_check(lens.y > f._ground_y + 1.54 and lens.z < 7.2, "lotus camera rise", lens)
+					&"firefly":
+						_check(lens.x > 1 and lens.y < 2.5, "track Firefly landing", lens)
+					&"lightning_ball":
+						_check(lens.x > f.pelvis.global_position.x + 2 and lens.z > 9, "lead charge", lens)
+					&"slam":
+						_check(absf(lens.z - 7.13) < .01, "slam framing", lens)
+			if move == &"slam" and i == 70 * step:
+				_check(lens.z > 7.50, "slam impact pullback", lens)
+			if i == 72 * step:
+				f.release_action()
+			previous = lens
+		_check(solo.camera.global_position.is_equal_approx(overview), "restore tutorial overview", move)
+		solo.free()
