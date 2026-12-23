@@ -131,6 +131,7 @@ var _weapon_clock := -1.0
 var _staff_turn := false
 var _whip_turn := false
 var _whip_cross := false
+var _whip_plant := 0.0
 var _weapon_pause := 0.0
 
 # Measured grip-to-chain and tail-to-nose chords, in degrees every 2/60 s.
@@ -138,7 +139,7 @@ var _weapon_pause := 0.0
 const BATON_ARC := [-62, -89, -109, -86, -76, -49, -13, 42, 81, 101, 110,
 	107, 82, 45, 12, -25, -64, -98, -120, -91, -62]
 const CROSS_ARC := [20, -10, -52, -85, -66, -25, 14, 45, 32, 6, -20,
-	-48, -15, 35, 84, 129, 173, 222, 266, 315, 380]
+	-48, -15, 35, 84, 129, 173, 222, 266, 315, 380, 427, 471, 504, 542]
 const FISH_ARC := [-12, 8, 31, 56, 75, 91, 103, 108, 102, 81, 53, 29, 13,
 	6, 13, 37, 62, 55, 19, -6, -20, -33, -49, -66, -79, -84, -70]
 var _combo_step := 0
@@ -376,6 +377,7 @@ func swing_prop(aim: Vector2, full_turn := false) -> void:
 				_weapon_clock = 0
 				_whip_turn = full_turn
 				_whip_cross = aim.x * facing > .55
+				_whip_plant = pelvis.global_position.x
 				held_prop._struck.clear()
 			elif not full_turn:
 				_whip_turn = false
@@ -1804,8 +1806,10 @@ func _special_pose(step: float, base: Motion.Pose) -> Motion.Pose:
 		return null
 	if held_prop.kind in [&"nunchaku", &"fish"] and _weapon_clock >= 0:
 		var fish := held_prop.kind == &"fish"
-		var duration := (52 if _whip_turn else 21) if fish else 40
-		var sample_tick := _weapon_clock * 21.0 / duration if fish else _weapon_clock
+		var duration := 48 if _whip_cross and _whip_turn else 40
+		if fish:
+			duration = 52 if _whip_turn else 21
+		var sample_tick := _weapon_clock * 21.0 / duration if fish else minf(_weapon_clock, 39)
 		var pose := Motion.sample(Motion.WHIP, sample_tick + (40 if fish else 0))
 		if _whip_turn:
 			var keys := FISH_ARC if fish else (CROSS_ARC if _whip_cross else BATON_ARC)
@@ -1855,8 +1859,8 @@ func _whip_pose(angles: Array[float]) -> Array[float]:
 		var reach := smoothstep(3, 14, t) - smoothstep(24, 34, t)
 		var lift := smoothstep(21, 32, t)
 		angles[1] = 8 - 52 * reach
-		angles[3] = -25 - 126 * reach
-		angles[4] = 72 - 236 * reach
+		angles[3] = -25 - 126 * reach - 114 * smoothstep(31, 39, t)
+		angles[4] = 72 - 236 * reach - 220 * smoothstep(31, 39, t)
 		angles[7] = 40 + 34 * reach + 95 * lift
 		angles[8] = 114 - 58 * reach + 61 * lift
 	else:
@@ -2285,6 +2289,12 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		speed = velocity.x * 0.65 if _motion.tick < 9 else clampf(_motion.velocity.x * facing, -3, 3)
 	elif _motion.clip == Motion.BLOCK:
 		speed = 0
+	elif _motion.clip == Motion.WHIP and grounded and _whip_cross and _whip_turn and absf(_axis) < .05 and _motion.tick < 40:
+		# Transfer the weight toward the sweeping hand as the torso
+		# folds. Resist the outward slide caused by the free cap.
+		var load := smoothstep(0, 9, _motion.tick) - smoothstep(23, 35, _motion.tick)
+		speed = clampf((_whip_plant + facing * .10 * load - pelvis.global_position.x) * 14, -1.3, 1.3)
+		rate = 28
 	elif _motion.clip == Motion.STAFF and _staff_turn:
 		# Step into the first pass, then rock back over the rear shoe.
 		speed += clampf(_motion.velocity.x, -1.9, 1.9) * facing

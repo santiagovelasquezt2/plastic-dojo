@@ -12,7 +12,8 @@ func _run() -> void:
 	step = hz / 60
 	seed(402)
 	await physics_frame
-	await _windmill()
+	await _windmill(false)
+	await _windmill(true)
 	await _shelf(-5.98, -6.65)
 	await _shelf(-5.82, -6.28)
 	await _lever()
@@ -24,7 +25,7 @@ func _run() -> void:
 	quit(0 if failures == 0 else 1)
 
 
-func _windmill() -> void:
+func _windmill(turn: bool) -> void:
 	var arena = MATCH.instantiate()
 	arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
 	arena.stage.get_node("SpawnP1").position = Vector3(-2.08, 3.52, 0)
@@ -33,13 +34,15 @@ func _windmill() -> void:
 	var grips: Array[WeaponProp] = []
 	var origins := []
 	for f in arena.fighters:
-		f.facing = -1
+		f.facing = 1 if turn and grips.size() == 1 else -1
 		grips.append(_equip(f, "nunchaku"))
 		origins.append(f.pelvis.global_position.x)
 	var crests := [0., 0.]
 	for i in 73 * step:
 		for j in 2:
 			var f: ActiveRagdollFighter = arena.fighters[j]
+			if j == 1 and turn:
+				f.set_move(-.08 if i / step == 19 else 0.)
 			if j == 1 and i == 27 * step:
 				f.swing_prop(Vector2.LEFT, true)
 			if j == 0 and i in [14 * step, 55 * step]:
@@ -60,8 +63,11 @@ func _windmill() -> void:
 			_check(eye.distance_to(chain.to_global(Vector3.RIGHT * half)) < .04, "second joint", i)
 			_check(cap.distance_to(item.global_position) < 1.10, "bounded extension", i)
 			_check(f.health == 100 and f.held_prop == item, "clean flourish", i)
-			_check(f.facing == -1 and f.grounded, "outward plant", i)
+			var side := 1 if turn and j == 1 and i < 19 * step else -1
+			_check(f.facing == side and f.grounded, "outward plant", i)
 			_check(absf(f.pelvis.global_position.x - origins[j]) < .2, "stays over soles", i)
+			if j == 1 and i >= 66 * step:
+				_check(item.global_position.y > f.pelvis.global_position.y + .5, "overhead return", i)
 			crests[j] = maxf(crests[j], cap.y - f.pelvis.global_position.y)
 	for height in crests:
 		_check(height > 1.15, "cap clears hat", height)
