@@ -3,23 +3,46 @@ extends "res://tools/record_replay_qa.gd"
 ## Repeat with 120. Append -- --all for full-length coverage of every cut.
 
 # Stop the short runs after the last expected *confirmed* cue.
-const SMOKE := {65: 74, 45: 65, 47: 94, 40: 48, 53: 75, 70: 66, 60: 80, 63: 80}
+const SMOKE := {65: 80, 45: 65, 47: 158, 40: 115, 53: 111, 70: 121, 60: 80, 63: 80}
 const EXPECT := {
-	38: ["punch"], 39: ["grab", "throw"], 40: ["jump", "air_kick", "kick"],
-	41: ["pickup", "swing", "weapon_hit"], 42: ["chi_charge", "slam", "down"],
-	43: ["heavy_kick", "down", "rise"], 44: ["grab", "throw", "wall_slam"],
-	45: ["punch", "kick"], 46: ["block"], 47: ["grab", "lift", "throw"],
-	48: ["jump", "double_jump", "air_dive"], 49: ["swing", "weapon_hit", "drop"],
-	50: ["lightning_ball", "jump"], 51: ["down", "rise"], 52: ["heavy_kick", "ko"],
-	53: ["pickup", "throw", "shatter"], 54: ["jump", "firefly_burst"], 55: ["punch", "kick"],
-	56: ["jump", "wall_jump", "ledge", "climb"], 57: ["grab", "throw"], 58: ["heavy_punch", "down"],
-	59: ["down", "rise"], 60: ["meditate", "chi_pulse"], 61: ["punch", "kick", "ko"],
-	62: ["hill", "kick"], 63: ["hill", "grab", "throw"], 64: ["jump", "double_jump"],
-	65: ["punch", "kick"], 66: ["throw", "rebound"], 67: ["punch", "kick", "down"],
-	68: ["ball_pickup", "ball_throw"], 69: ["jump", "ball_pickup", "ball_throw", "redirect"],
-	70: ["ball_pickup", "ball_throw", "wall_bounce", "ko"],
-	71: ["ball_throw", "ko"], 72: ["ball_throw", "redirect"],
-	73: ["jump", "ball_throw"], 74: ["ball_throw", "ko", "down"], 75: ["ball_throw", "wall_bounce"],
+	38: ["block", "punch", "heavy_punch", "hit"],
+	39: ["jump", "grab", "throw"],
+	40: ["grab", "jump", "throw", "shatter"],
+	41: ["pickup", "swing", "weapon_hit"],
+	42: ["punch", "heavy_punch", "down"],
+	43: ["kick", "heavy_kick", "down", "rise"],
+	44: ["ball_pickup", "jump", "ball_throw"],
+	45: ["punch", "kick"],
+	46: ["kick", "block"],
+	47: ["grab", "lift", "jump", "throw"],
+	48: ["jump", "air_dive"],
+	49: ["pickup", "drop"],
+	50: ["lightning_ball", "down", "rise", "jump"],
+	51: ["heavy_punch", "down", "rise"],
+	52: ["heavy_kick", "ko"],
+	53: ["pickup", "throw", "shatter"],
+	54: ["jump", "air_kick", "kick"],
+	55: ["punch", "kick"],
+	56: ["jump", "air_kick"],
+	57: ["grab", "lift", "throw"],
+	58: ["heavy_punch", "down"],
+	59: ["chi_charge", "slam", "down"],
+	60: ["meditate", "chi_pulse", "jump"],
+	61: ["punch", "kick", "ko"],
+	62: ["hill", "kick", "punch"],
+	63: ["hill", "grab", "throw"],
+	64: ["hill", "jump", "kick"],
+	65: ["punch", "kick"],
+	66: ["kick", "ko", "pickup"],
+	67: ["punch", "kick", "down"],
+	68: ["ball_pickup", "ball_throw"],
+	69: ["jump", "ball_pickup", "ball_throw", "redirect"],
+	70: ["ball_pickup", "ball_throw", "ko"],
+	71: ["ball_throw", "ko"],
+	72: ["ball_throw", "redirect"],
+	73: ["jump", "ball_throw"],
+	74: ["ball_throw", "ko", "down"],
+	75: ["ball_throw", "wall_bounce"],
 }
 var checks := 0
 var failures := 0
@@ -48,6 +71,7 @@ func _setup() -> void:
 		var key = catalog.find_key(id)
 		_check(key != null and key != "" and EXPECT.has(id), "missing qa_%03d" % id)
 		var setup: Array = SETUPS[id]
+		_check(references[id].events == EXPECT[id], "catalog cues qa_%03d" % id)
 		_check(ResourceLoader.exists("res://scenes/stages/%s.tscn" % setup[0]), "stage qa_%03d" % id)
 		_check(setup[1].size() in [2, 4], "roster qa_%03d" % id)
 	_check(not _start_shot("invalid_shot"), "accepted an unknown name")
