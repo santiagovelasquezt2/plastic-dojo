@@ -118,7 +118,10 @@ func _stamp(texture: Texture2D, src: Rect2, center: Vector2, factor := 1.0, tint
 func _digit(ch: String, x: int, y: int) -> void:
 	var index := 10 if ch == ":" else ch.to_int()
 	var width := 10 if index == 10 else (13 if index == 1 else 17)
-	_stamp(TYPE, Rect2(24 * index, 600, width, 18 if index == 10 else 25), Vector2(x, y))
+	# Keep odd-sized digit cells aligned with pixels at the 720p design size.
+	var glyph := Rect2(24 * index, 600, width, 18 if index == 10 else 25)
+	var origin := (Vector2(x, y) - glyph.size * .5).round()
+	draw_texture_rect_region(TYPE, Rect2(origin, glyph.size), glyph)
 
 
 func _draw_player(i: int, leading: bool) -> void:

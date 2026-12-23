@@ -113,7 +113,7 @@ FONT = {
 }
 
 
-def lettering(text, w, h, color='white', border='black', shadow=True):
+def lettering(text, w, h, color='white', border='black', shadow=True, stroke=4.55):
     start = 5
     mask = Image.new('L', ((len(text) * 22 + 10) * S, 46 * S))
     for ch in text:
@@ -121,7 +121,7 @@ def lettering(text, w, h, color='white', border='black', shadow=True):
         for path in paths.split('|') if paths else []:
             coords = [(round(start * S) + int(p.split(',')[0]) * S, (5 + int(p.split(',')[1])) * S)
                       for p in path.split()]
-            ImageDraw.Draw(mask).line(coords, fill=255, width=int(4.55 * S), joint='curve')
+            ImageDraw.Draw(mask).line(coords, fill=255, width=int(stroke * S), joint='curve')
         start += advance + 2.7
     mask = mask.crop((0, 0, round((start + 4) * S), 46 * S))
     mask = mask.resize((w * S, h * S))
@@ -211,6 +211,32 @@ def chrome():
     return Image.fromarray(np.clip(data, 0, 255).astype('uint8'))
 
 
+def sunburst():
+    # Clockwise from the right. Allow for the banner's rotation at 0.25 s.
+    angles = np.array([0, 14, 29, 44, 62, 76, 90, 104, 119, 135, 151, 166,
+                       180, 195, 208, 224, 239, 254, 270, 285, 297, 313, 330, 345])
+    lengths = [129, 139, 148, 138, 159, 142, 159, 152, 134, 149, 112, 106,
+               121, 114, 143, 155, 141, 154, 158, 143, 132, 145, 112, 101]
+    y, x = np.mgrid[-144:144, -144:144] + .5
+    radius = np.hypot(x, y)
+    angle = np.degrees(np.arctan2(y, x)) + 3.6
+    # Fade each spoke independently of the light between spokes. Interpolate
+    # across the gaps so the glow has no hard radial seams.
+    length = np.interp(angle, angles, lengths, period=360)
+    phase = np.interp(angle % 360, np.append(angles, 360), np.arange(len(angles) + 1))
+    distance = radius * np.abs(phase - np.round(phase)) * (2 * pi / len(angles))
+    width = .65 + radius * .028
+    ink = np.clip(.5 + (width - distance) / (1.4 + (radius / 46)**2), 0, 1)
+    glow = np.maximum(0, 1 - (radius / length)**1.45)**2
+    spoke = np.maximum(0, 1 - (radius / length)**2.6)**1.6
+    alpha = (1 - ink) * glow + ink * spoke
+    burst = np.empty((288, 288, 4), dtype='uint8')
+    burst[:, :, :3] = [255, 248, 113] - ink[:, :, None] * [249, 245, 112]
+    edge = np.clip((144 - np.maximum(abs(x), abs(y))) / 20, 0, 1)
+    burst[:, :, 3] = 242 * alpha * edge
+    return Image.fromarray(burst).filter(ImageFilter.GaussianBlur(.8))
+
+
 def labels():
     begin(1024, 1024)
     levels = [
@@ -230,8 +256,8 @@ def labels():
     gradient(0, 540, 283, 48, [(0, 'ff9bbf'), (4, 'ff54b3'), (10, 'ff33a6'), (36, 'ff33a6'),
                                (44, 'f9003f'), (47, 'b20000')], 9)
     for i, c in enumerate('0123456789:'):
-        word(c, 24 * i, 600, 10 if i == 10 else (13 if i == 1 else 17), 18 if i == 10 else 25, 'white',
-             '#210000', False)
+        word(c, 24 * i, 600, 10 if i == 10 else (13 if i == 1 else 17), 18 if i == 10 else 25,
+             'white', '#080808', False, 5.5)
     for i, (s, w) in enumerate([('Go!', 74), ('FIGHT!', 142), ('KO', 67)]):
         word(s, 0, 640 + 80 * i, w, 70, '#ffffd8', 'black', False)
     for x in (20, 60):
@@ -240,25 +266,19 @@ def labels():
         oval('#05071c', x, 921, 14, 14)
     for d in [-1, 1]:
         line('#5afae2', 3, 11, 920 + d * 9, 29, 920 - d * 9)
-    oval('#ee0029', 60, 920, 12, 12)
+    oval('#cc0029', 60, 920, 12, 12)
     oval('#08091e', 60, 920, 9, 9)
     for x, side in [(100, -1), (130, 1)]:
         for r, c in [(10, 'white'), (7, '#b20028')]:
             poly(c, x - side * r, 920 - r * 1.35, x + side * r, 920, x - side * r, 920 + r * 1.35)
     gradient(160, 900, 132, 45, [(0, 'ffa415'), (3, 'ffff1c'), (39, 'ffff1c'), (44, 'ff9a21')], 6)
-    # Golden light fades to transparent between dark spokes.
-    x, y = np.meshgrid(np.arange(-144, 144), np.arange(-144, 144))
-    r = np.hypot(x, y) / 144
-    ray = np.cos(np.arctan2(y, x) * 28)
-    burst = np.zeros((288, 288, 4), dtype='uint8')
-    burst[:, :, :3] = np.where((ray < -.64)[:, :, None], [23, 7, 0], [255, 251, 100])
-    burst[:, :, 3] = (np.maximum(0, 1 - r**1.25)**1.6 * 245).astype('uint8')
-    canvas.paste(
-        Image.fromarray(burst).filter(ImageFilter.GaussianBlur(1)).resize((288 * S, 288 * S)),
-        (430 * S, 0))
+    canvas.paste(sunburst().resize((288 * S, 288 * S)), (430 * S, 0))
     for i in range(4):
         icon(i, 600, 436 + i * 184)
-    return finish(.5)
+    result = finish(.5)
+    buttons = result.crop((0, 900, 80, 940))
+    result.paste(buttons.filter(ImageFilter.GaussianBlur(.67)), (0, 900))
+    return result
 
 
 def icon(mode, x, y):
@@ -323,84 +343,108 @@ def plank(x1, y1, x2, y2, width=10, c=WOOD):
     line('#a97438', width * .17, x1 - width * .24, y1, x2 - width * .24, y2)
 
 
-def wheel(x, y, r, angle=0):
-    oval(INK, x, y, r + 5, r + 5)
-    oval(WOOD, x, y, r, r)
-    oval('#190900', x, y, r - 6, r - 6)
+def wheel(x, y, r):
+    oval('#260e03', x, y, r + 3, r + 3)
+    oval('#854a1c', x, y, r, r)
+    oval('#190600', x, y, r - 8, r - 8)
     for i in range(10):
-        a = i * pi / 5 + angle
-        plank(x, y, x + r * .91 * cos(a), y + r * .91 * sin(a), 3)
-    oval(WOOD, x, y, 10, 10)
-    oval(INK, x, y, 5, 5)
+        a = i * pi / 5 - .06
+        line('#633311', 4, x, y, x + (r - 6) * cos(a), y + (r - 6) * sin(a))
+    oval('#77411c', x, y, 11, 10)
+    plank(x - 30, y + 10, x + 42, y - 7, 11, '#84491c')
+    line(INK, 5, x - 4, y + 1, x + 4, y - 1)
 
 
 def whale():
-    for x, y, dx in [(34, 75, 24), (489, 73, -26)]:
-        plank(x, y, x + dx, 285, 9, LIT)
-    for x, y in [(28, 145), (435, 128), (427, 219)]:
-        plank(x, y, x + 61, y + 1, 4)
-    line(INK, 1.5, 34, 136, 224, 84)
-    for i in range(3):
-        line(WOOD, 4, 31, 124 + i * 6, 48, 122 + i * 6)
-    for i in range(35):
-        x = rng.randint(54, 457)
-        box(rng.choice([WOOD, LIT, '#744519']), x, rng.randint(232, 263), rng.randint(14, 34), 27, 4)
-    box(INK, 143, 235, 291, 53)
-    plank(348, 165, 420, 254, 9)
-    box(INK, 160, 175, 194, 97)
-    for i in range(19):
-        x = 164 + i * 10
-        y = 182 if i < 8 else 114 - (i - 8) * 4
-        box(rng.choice([WOOD, '#462309', '#673a11']), x, y, 9, 255 - y)
-    wheel(302, 247, 49, .12)
-    plank(275, 263, 347, 242, 9)
-    box(INK, 229, 63, 112, 44)
-    # Whale silhouette, open jaw, eye, pectoral fin and tail.
-    poly('#492807', 150, 1, 168, -8, 253, 4, 295, 10, 338, 36, 355, 32, 377, 12, 407, 27, 370, 40, 348,
-         77, 216, 78, 158, 84, 205, 66, 155, 55)
-    oval('#694016', 228, 25, 80, 32)
-    box('#694016', 149, 0, 76, 51, 10)
-    poly('#694016', 200, 4, 274, 9, 306, 23, 333, 36, 350, 45, 271, 64, 219, 57, 210, 73, 193, 67)
-    line('#85592b', 5, 153, 45, 206, 59, 203, 72)
-    oval('#532e0d', 206, 39, 8, 6)
-    oval('#7c5227', 206, 38, 4, 3)
-    for x in [247, 354]:
-        plank(x, 86, x - 6, 275, 9)
-    box('#3b1c06', 283, 110, 41, 59)
-    for x in (286, 305):
-        for y in (113, 136):
-            box('#785027', x, y, 16, 21)
-    plank(279, 164, 331, 168, 5)
-    plank(243, 184, 362, 191, 5)
-    plank(272, 114, 264, 183, 16)
-    plank(341, 87, 341, 142, 14)
-    for i in range(87):
-        x = 208 + 2 * i
-        y = 94 - .0028 * (x - 228)**2
-        line('#351804', 3, x, y, x + 4, y + 18)
-        if i % 4 == 0:
-            oval('#6e4316', x + 4, y + 16, 3, 2)
-        line('#825627', 3, x, y, x + 4, y + 10)
-        line('#a27036', 3, x, y, x + 1, y + 3)
-    line(INK, 3, 359, 94, 376, 93, 376, 116)
+    # Mast, lashings and tension line against the bright moving sky.
+    for x, y, dx in [(32, 73, 25), (490, 74, -25)]:
+        plank(x, y, x + dx, 271, 9, '#865322')
+    for x, y in [(27, 145), (434, 128), (427, 218)]:
+        poly('#48220a', x, y, x + 20, y - 3, x + 63, y, x + 54, y + 3, x + 7, y + 2)
+        line(LIT, 1.5, x + 5, y - 1, x + 48, y)
+    for i in range(4):
+        line('#361800', 3.5, 31 + i, 125 + i * 6, 48 + i, 123 + i * 6)
+    line('#290d00', 2, 40, 136, 211, 92)
+    # Dock and support strut behind the mill.
+    box('#472407', 54, 248, 415, 40)
+    box('#3b1904', 137, 235, 302, 53)
+    plank(350, 181, 403, 246, 7, '#452005')
+    for x in [54, 72, 90, 108, *range(356, 458, 15)]:
+        y = rng.randint(230, 240) + (5 if x < 135 else 0)
+        w = rng.randint(14, 34)
+        for row in range(2):
+            tilt = rng.randint(-6, 6)
+            poly(rng.choice([WOOD, LIT, '#744519']), x, y, x + w, y + tilt,
+                 x + w - 2, y + tilt + 21, x + 2, y + 21)
+            line(INK, 2, x, y + 20, x, y, x + w, y + tilt)
+            y += 20
+    box(INK, 166, 175, 189, 97)
+    for i in range(8):
+        box(rng.choice([WOOD, '#462309', '#673a11']), 166 + i * 10, 182, 9, 73)
+    wheel(306, 246, 49)
+    for x in (255, 349):
+        plank(x, 186, x - 1, 274, 6, '#9c713a')
+    # Leave daylight between the jaw, the mounting rails and the roof.
+    plank(237, 70, 305, 73, 7, '#391701')
+    plank(241, 82, 297, 84, 4)
+    for x in (241, 298):
+        plank(x, 57, x - 2, 96, 11, '#3b1604')
+    # The snout clips the aperture. The back slopes down before the flukes turn up.
+    poly('#57310f', 337, 39, 364, 26, 355, 10, 356, -4, 368, -4, 375, 17, 386, 20,
+         400, 33, 383, 36, 371, 33, 351, 53)
+    poly('#351200', 157, 48, 205, 57, 222, 69, 190, 74, 160, 76, 158, 71, 194, 62, 161, 56)
+    line('#91602c', 3, 160, 71, 200, 61)
+    poly('#825327', 149, -9, 229, 5, 247, 9, 270, 15, 293, 15, 304, 25, 315, 26,
+         326, 35, 344, 36, 367, 26, 371, 39, 309, 66, 249, 65, 245, 72, 237, 71,
+         221, 63, 207, 69, 191, 70, 194, 61, 158, 54, 151, 49, 149, 41)
+    for x, y, r in [(285, 27, 17), (308, 35, 10), (327, 42, 9)]:
+        oval('#825327', x, y, r, r * .8)
+    poly('#482007', 164, 54, 195, 59, 211, 64, 192, 70, 195, 62)
+    poly('#4a2006', 222, 62, 245, 69, 248, 61, 304, 62, 290, 69, 251, 66, 247, 73, 237, 72)
+    oval('#754619', 206, 43, 9, 7)
+    oval('#865728', 205, 43, 5, 4)
+    oval('#310f01', 297, 58, 13, 8)
+    # Slanted upper storey and recessed window.
+    poly('#532809', 243, 107, 366, 49, 359, 191, 242, 182)
+    for x, y, w in [(249, 106, 8), (277, 95, 18), (335, 70, 14), (363, 49, 7)]:
+        plank(x, y, x - 6, 184 + (x - 249) * .07, w, '#754316')
+    box('#452008', 285, 100, 42, 62)
+    for x in (290, 306):
+        for y in (105, 129):
+            box('#815126', x, y, 14, 22)
+    plank(284, 157, 327, 160, 5)
+    plank(241, 182, 362, 193, 6, '#92602c')
+    # The eave dips above the left post, then climbs in a long, shallow sweep.
+    poly('#381603', 210, 98, 228, 132, 246, 136, 247, 107)
+    for x in range(206, 386, 2):
+        y = np.interp(x, [206, 222, 240, 258, 275, 312, 367, 384],
+                      [88, 91, 91, 89, 84, 66, 38, 27])
+        line('#381600', 3, x, y, x + 5, y + 23)
+        line('#ad7635', 3, x, y, x + 4, y + 9)
+        line('#b47d40', 3, x, y, x + 1, y + 2)
+        line('#744119', 3, x + 4, y + 15, x + 5, y + 21)
+        if x % 8 == 0:
+            oval('#240b00', x + 4, y + 13, 2.5, 2.5)
+    line(INK, 3, 362, 114, 376, 111, 376, 91)
     oval(INK, 376, 101, 7, 9)
     oval('#ffc735', 376, 101, 4, 6)
-    box('#321301', 158, 146, 81, 44)
-    box(WOOD, 158, 142, 76, 26)
-    oval(WOOD, 195, 144, 23, 15)
-    for x in range(166, 238, 7):
+    box('#321301', 158, 146, 86, 44)
+    box(WOOD, 158, 142, 78, 26)
+    oval(WOOD, 196, 144, 23, 16)
+    for x in range(166, 244, 7):
         line('#734216', 4, x, 169, x - 6, 187)
-    for x in (169, 211, 231):
+    plank(160, 186, 244, 191, 5)
+    for x in (169, 211, 241):
         plank(x, 193, x, 253, 6)
     for i in range(4):
-        plank(185, 254 + i * 4, 209, 254 + i * 4, 3)
-    for x in (142, 154):
-        plank(x, 198, x, 256, 4)
-    line(INK, 4, 137, 201, 146, 196, 165, 196)
-    for x in range(-40, 548, 86):
-        poly('#645336', x, 274, x + 41, 260, x + 86, 277, x + 86, 300, x, 300)
-        box('#645336', x, 274, 86, 26)
-        line('#91876b', 3, x, 274, x + 41, 260, x + 86, 277)
+        plank(185, 242 + i * 5, 209, 242 + i * 5, 4)
+    for x in (144, 155):
+        plank(x, 200, x, 256, 4)
+    line(INK, 4, 141, 201, 149, 197, 168, 196)
+    for x in range(0, 548, 86):
+        poly('#645336', x, 276, x + 26, 268, x + 42, 262, x + 64, 271, x + 86, 276,
+             x + 86, 300, x, 300)
+        line('#91876b', 3, x, 276, x + 26, 268, x + 42, 262, x + 64, 271, x + 86, 276)
 
 
 def mill():
