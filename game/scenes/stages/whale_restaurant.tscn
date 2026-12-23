@@ -27,10 +27,14 @@ void fragment() {
     vec2 uv = SCREEN_UV;
     float z = mix(CLIP_SPACE_FAR, 1.0, textureLod(depth, uv, 0.0).r);
     vec4 view = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, z, 1.0);
-    float distance_z = -(INV_VIEW_MATRIX * (view / view.w)).z;
+    vec3 world = (INV_VIEW_MATRIX * (view / view.w)).xyz;
+    float distance_z = -world.z;
     // Hold the carved whale, lamp and dock in focus. Rocks behind the stall,
     // the far water and the stones in front of the dock fall away separately.
     float focus_loss = max(smoothstep(4.1, 7.8, distance_z), smoothstep(0.45, 2.7, -distance_z));
+    // Keep short ripples readable under the dock while retaining the far mist.
+    float water = 1.0 - smoothstep(0.005, 0.04, abs(world.y + 24.0 / 38.0));
+    focus_loss *= 1.0 - 0.62 * water * (1.0 - smoothstep(0.0, 5.0, distance_z));
     vec2 pixel = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) / 360.0;
     float scale = max(0.0, log2(VIEWPORT_SIZE.y / 360.0));
     vec3 sharp = textureLod(scene, uv, 0.0).rgb;
@@ -41,7 +45,7 @@ void fragment() {
     vec3 halo = vec3(0.0);
     for (int i = 0; i < 16; i++) {
         vec2 tap = dir * pixel * sqrt((float(i)+0.5)/16.0);
-        disc += textureLod(scene, uv + tap * mix(1.2, 4.4, focus_loss), scale * focus_loss).rgb;
+        disc += textureLod(scene, uv + tap * mix(1.2, 3.4, focus_loss), scale * focus_loss).rgb;
         halo += textureLod(scene, uv + tap * 14.0, scale + 2.2).rgb;
         dir = turn * dir;
     }
@@ -58,7 +62,7 @@ void fragment() {
     color *= 1.0 - 0.16 * smoothstep(0.58, 1.42, length((uv - 0.5) * 2.0));
     // Lift the toe without washing out grain and seams in the midtones.
     float shadow = 1.0 - smoothstep(0.0, 0.23, max(color.r, color.g));
-    color = mix(color, vec3(0.053, 0.049, 0.044) + 0.69 * color, shadow);
+    color = mix(color, vec3(0.041, 0.040, 0.043) + 0.74 * color, shadow);
     ALBEDO = OUTPUT_IS_SRGB ? color : color * color;
 }"
 
