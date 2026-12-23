@@ -37,10 +37,13 @@ def textures():
         im.convert('RGB').save(TEX / (name + '.png'))
 
     y, x = np.mgrid[:size, :size]/size
-    grain = 129+34*noise(6, 20)+28*noise(7, 113)+14*noise(90, 256)
+    grain = 128+33*noise(6, 20)+32*noise(7, 113)+21*noise(90, 256)
     grain += 10*np.sin(tau*(y*29+noise(4, 7)*.37))
-    save('wood', grain)
-    save('stone', 128+17*noise(8, 9)+13*noise(19, 24)+10*noise(52, 49)+9*noise(214, 246))
+    save('wood', 128+(grain-128)*.58)
+    cleavage = noise(12, 8) + .42*noise(27, 29)
+    fissures = np.exp(-34*cleavage**2)
+    stone = 133+18*noise(8, 9)+13*noise(19, 24)+14*noise(52, 49)+14*noise(214, 246)
+    save('stone', 128+.73*(stone-128)-32*fissures+13*np.roll(fissures, 3, axis=0))
 
     # Sky and cloud bank. The distant plane is wider than the fall camera.
     size = 512
@@ -57,18 +60,18 @@ def textures():
         (214, (6, 7, 9)), (249, (24, 35, 42)), (310, (45, 59, 67)), (369, (74, 86, 87))])
 
     # Diagonal banks curling in from the edges, below a clear central valley.
-    bank = np.minimum(268+.42*x, 314+.40*abs(x-550))
-    drift = y-bank+cloud*.61+noise(38, 144)*1.4
-    mist = ramp(drift, [(-12,(0,0,0)), (-3,(9,10,10)), (7,(47,46,39)),
+    bank = np.minimum(275+.39*x, 317+.4*abs(x-550))
+    drift = y-bank+cloud*.46+noise(38, 144)*1.2
+    mist = ramp(drift, [(-7,(0,0,0)), (-2,(8,9,9)), (5,(48,48,41)),
                         (32,(36,30,23)), (88,(6,6,4))])
     left = np.clip((240-x)/100,0,1)[...,None]
-    sky += mist*np.clip(1+cloud[..., None]*.038,.55,1.32)*(1-left*[.14,.32,.41])
+    sky += mist*(.67+.33*left)*np.clip(1+cloud[..., None]*.038,.55,1.32)*(1-left*[.13,.31,.40])
     valley = np.exp(-((x-330)/60)**2)*np.clip((y-272)/79,0,1)
     wisp = np.exp(-((y-316-.36*(x-545)+cloud*.24)/10)**2)*np.clip((x-511)/42,0,1)
     # Lift the diagonal plume off the cooler, darker floor of the valley.
     sky -= np.clip((drift-16)/41,0,1)[...,None]*left*[35,32,27]
-    sky -= np.clip((x-535)/34,0,1)[...,None]*np.clip((y-278)/45,0,1)[...,None]*[6,5,5]
-    sky += valley[...,None]*[21,24,17]+wisp[...,None]*[18,16,11]
+    sky -= np.clip((x-535)/34,0,1)[...,None]*np.clip((y-278)/45,0,1)[...,None]*[2,3,6]
+    sky += valley[...,None]*[21,24,17]+wisp[...,None]*[10,10,7]
 
     # Break up the smooth bank with the thin horizontal streaks below it.
     streak = np.exp(-((y-338+.045*x+cloud*.8)/8)**2)
@@ -77,30 +80,41 @@ def textures():
     # The outer limb appears through a band of smoke on the amber side.
     radius = np.hypot(x-396, y-115)
     grain = noise(29, 26)*6+noise(74, 74)*3.1+noise(134, 99)*1.9
-    halo = ramp(radius+grain*.25, [(90,(139,136,120)), (103,(143,141,128)),
+    halo = ramp(radius+grain*.31, [(90,(139,136,120)), (103,(143,141,128)),
                 (110,(85,85,81)), (119,(30,31,28)), (130,(0,0,0))])
-    rim = np.exp(-((radius-100+grain*.13)/2.25)**2)
+    rim = np.exp(-((radius-100+grain*.18)/1.9)**2)
     smoke = np.exp(-((radius-85)/17)**2)
-    halo += (rim*36 + smoke*(grain*5.2-29))[...,None]
+    halo += (rim*34 + smoke*(grain*3.6-32))[...,None]
     # Waves of thin cloud scatter the warmer light above the cable.
     veil = np.exp(-((y-49)/20)**2-((x-334)/49)**2)
     halo += (veil*np.clip((124-radius)/21,0,1))[...,None]*[58,49,29]
-    inner = np.hypot(x-405, y-100)+grain*.78
+    inner = np.hypot(x-407, y-102)+grain*.69
     # Vapour crosses the lower left of the disk, where it meets the stairs.
-    inner += 4*np.exp(-((x-324)/18)**2-((y-159)/53)**2)
+    inner += 10*np.exp(-((x-316)/13)**2-((y-165)/37)**2)
     width = np.interp(x, [320,355,460], [23,22,21])
-    inner -= np.clip((y-132)/4,0,13)+2*np.cos(y*.11)
+    inner -= np.clip((y-132)/4,0,11)+2*np.cos(y*.11)
     alpha = np.clip(.5+(87-inner)/width, 0, 1)[..., None]
     gold = ramp(x+grain+np.minimum((y-91)*.32,11), [(312,(249,192,109)), (334,(255,249,155)),
                           (357,(255,254,182)), (465,(255,255,236))])
     alpha += (1-alpha)*np.clip((x-451)/17,0,1)[...,None]*np.clip((105-radius)/15,0,1)[...,None]*.65
     alpha += (1-alpha)*np.exp(-((x-482)/24)**2-((y-169)/23)**2)[...,None]*.42
-    gold -= np.clip((y-156)/32,0,1)[...,None]*[10,24,22]
+    gold -= (np.clip((y-156)/32,0,1)*np.clip((442-x)/56,0,1))[...,None]*[9,22,26]
+    # Cool reflected light at the white limb around the far colonnade.
+    gold += np.exp(-((x-479)/23)**2-((y-164)/39)**2)[...,None]*[8,9,7]
+    gold += np.exp(-((x-340)/32)**2-((y-105)/40)**2)[...,None]*[11,8,2]
     alpha *= np.clip((y-18)/27,0,1)[...,None]
     # Scatter through the thin cloud between the stair and lower cable.
-    haze = np.exp(-((x-318)/32)**2-((y-190)/21)**2)
-    halo += haze[...,None]*[60,55,44]
-    save('sky', sky+halo*(1-alpha)+gold*alpha)
+    haze = np.exp(-((x-344)/18)**2-((y-192)/28)**2)
+    halo += haze[...,None]*[81,71,37]
+    # Soft maria under finer drifting clouds, strongest at the amber limb.
+    cloudlet = noise(90, 76)*3.2+noise(185, 181)*2.7+noise(368, 306)*2
+    maria = np.clip(3+noise(32, 30)*5+cloudlet, -5, 23)
+    gold -= maria[...,None]*[.82,1,.88]
+    halo += (cloudlet*np.clip((125-radius)/27,0,1))[...,None]
+    sky += (np.clip((y-204)/90,0,1)*cloudlet*.38)[...,None]
+    amber = np.exp(-((x-343)/24)**2-((y-166)/29)**2)
+    sky += (np.exp(-((y-311-.39*(x-93))/19)**2)*left[:,:,0])[...,None]*[4,3,2]
+    save('sky', sky+halo*(1-alpha)+gold*alpha+amber[...,None]*[9,0,-14])
 
 
 def tint(c, factor):
@@ -111,7 +125,13 @@ def face(points, color, mat='wood', uv=None):
     verts, colors, coords, faces = batches[mat]
     n = len(verts)
     if uv is None:
-        uv = [(0, 0), (1, 0), (1, .33), (0, .33)]
+        # Maintain grain scale on narrow timbers as well as wide bays.
+        a, b, c = (V(p) for p in points[:3])
+        u, v = (b-a).length/56, (c-b).length/56
+        x, y = (a.x+a.z)/41, a.y/41
+        uv = [(x,y), (x+u,y), (x+u,y+v), (x,y+v)]
+        if mat == 'wood' and v > u:
+            uv = [(t,s) for s,t in uv]
     verts.extend(points)
     coords.extend(uv[:len(points)])
     colors.extend(color if isinstance(color, list) else [color]*len(points))
@@ -210,7 +230,10 @@ def slate(rows, tone=(1,.99,.96)):
             for i in range(len(points)-1):
                 quad = [previous[i],previous[i+1],points[i+1],points[i]]
                 for a,b,c in [(0,1,2),(0,2,3)]:
-                    facet = r(.85,1.15)
+                    facet = r(.77,1.23)
+                    # Exposed fractures pick up the grazing sky light.
+                    if i == 0 or i == len(points)-2:
+                        facet *= 1.16
                     tri = [quad[j] for j in (a,b,c)]
                     face([p[:3] for p in tri],[tint(tone,p[3]*facet) for p in tri],
                          'stone',[(x/44+z/78,(y+.2*x)/43) for x,y,z,_ in tri])
@@ -230,7 +253,7 @@ def shelf(left, right, y, back, front, light, rise=0, overlap=None):
         # The front half of the landing wraps over the cliff at the stair foot.
         rear = -10 if overlap and x<overlap else back
         row = [V((x+end*(1-2*t)*7,screen_y(y,back)+r(-.9,.9)-rise,rear)),
-               lip, lip+V((0,r(2,3.5),1)), lip+V((0,r(8,14),10))]
+               lip, lip+V((0,r(1.3,2.6),1)), lip+V((0,r(8,14),10))]
         if prev:
             for j,k in enumerate((1,.51,.18)):
                 points = [prev[j],row[j],row[j+1],prev[j+1]]
@@ -274,6 +297,16 @@ def cliffs():
         [(122,266,-16,24),(129,259,-22,12),(143,269,-24,61),(155,260,-23,27)],
         [(125,275,-12,15),(132,268,-18,32),(142,280,-22,24),(158,282,-21,11)],
         [(126,289,-8,29),(135,281,-11,24),(152,291,-15,14),(162,294,-17,10)]])
+    # Broad split faces under the overhang, with a broken silver arris.
+    slate([
+        [(119,283,-13,38),(131,273,-23,64),(154,260,-25,24),(172,251,-22,11)],
+        [(117,310,-11,58),(128,291,-25,54),(148,280,-26,15),(171,266,-23,12)],
+        [(115,317,-8,65),(126,315,-19,29),(139,305,-26,16),(167,316,-21,11)],
+        [(121,330,-10,24),(127,334,-17,18),(143,329,-19,11),(173,344,-18,12)]])
+    slate([
+        [(175,257,-21,12),(188,251,-25,41),(201,249,-25,63),(216,248,-18,13)],
+        [(174,266,-20,10),(190,260,-25,17),(205,254,-28,29),(217,259,-21,10)],
+        [(175,327,-19,12),(191,306,-23,12),(208,307,-24,15),(218,301,-17,11)]])
     # A spur behind the stair darkens the far edge of the crossing.
     slate([
         [(291,254,91,15),(298,251,103,31),(307,256,116,24)],
@@ -303,8 +336,8 @@ def cliffs():
     # Pale fractured shelf silhouettes the crossing lamp.
     slate([
         [(344,263,15,56),(353,262,10,73),(375,265,8,61),(406,270,8,24),(450,266,2,15)],
-        [(340,271,9,83),(350,268,2,92),(375,266,1,77),(398,272,-2,35),(452,269,-3,22)],
-        [(342,285,6,36),(356,276,-4,51),(374,277,-6,65),(394,281,-4,34),(454,277,-6,13)],
+        [(340,271,9,83),(350,268,2,99),(375,266,1,87),(398,272,-2,35),(452,269,-3,22)],
+        [(342,285,6,36),(356,276,-4,61),(374,277,-6,70),(394,281,-4,34),(454,277,-6,13)],
         [(346,292,3,29),(352,293,-4,22),(377,292,-7,42),(398,288,-7,17),(453,297,-8,17)],
         [(354,303,8,15),(359,305,-3,21),(381,305,-5,19),(406,310,-4,16),(453,310,-6,14)]])
     # Rolled shoulder catching the cool sky along the far edge.
@@ -316,13 +349,13 @@ def cliffs():
         if prev:
             for i in range(3):
                 points = [prev[i],prev[i+1],row[i+1],row[i]]
-                levels = [15,36,84,31]
+                levels = [15,42,93,38]
                 face(points,[tint((.99,1,1.02),strength*levels[k]) for k in (i,i+1,i+1,i)],
                      'stone',[(p.x/31,p.y/28) for p in points])
         prev = row
-    shelf(119,212,249,23,-20,87,5.2)
-    shelf(207,289,318,39,-24,89,12.8,overlap=247)
-    shelf(352,406,310,38,-21,97,9.2)
+    shelf(119,214,249,20,-16,95,4.2)
+    shelf(205,289,318,31,-18,88,9.6,overlap=247)
+    shelf(354,406,310,34,-19,106,8.5)
     shelf(375,523,224,52,-19,101,4.6)
 
 
@@ -332,20 +365,20 @@ def post(x, y, d, height=27):
         beam((x,y-h,d),(x,y-h-2,d),w,(31,26,23))
 
 
-def lamp(x, y, d, size=1, hanging=False, lean=0, stretch=1):
+def lamp(x, y, d, size=1, hanging=False, lean=0, stretch=1, iron=32):
     path = [(-1, 6, 0), (-3, 6, 1), (-4, 4, 1.5), (-5, 4, .88), (-7, 2, 1.3),
             (-11, 1.5, .74), (-16, 4, .65), (-17, 5, 1.6), (-19, 5, .68)]
     if hanging:
         path = [(-13, .2, 0), (-17, 4, 1), (-19, 5, .78)]
     path.extend([(-20, 4, 1.3), (-26, 4, .4), (-27, 7.8, .72), (-29, 4.4, 1.35),
                  (-30, 3, .75), (-32, 4, .8), (-34, 2.9, 1.68), (-35, .1, 2.2)])
-    turned(x, y, d, [(h*size*stretch,w*size*.94,k) for h,w,k in path], (36,34,34), lean=lean)
+    turned(x, y, d, [(h*size*stretch,w*size*.94,k) for h,w,k in path], (iron,iron*.94,iron*.94), lean=lean)
     for i in [-1,0,1]:
         a = i*.94
         u, z = x-23*size*stretch*lean+sin(a)*4.3*size, d-cos(a)*4.3*size
         face([(u+(cos(a)*s+t*lean)*size, y+(t-23)*size*stretch, z+sin(a)*s*size)
               for s,t in [(-1,-1.95),(1,-1.95),(1,1.95),(-1,1.95)]],
-             tint((253,232,225), (1-.47*abs(i))*(1.44 if hanging else .81)), 'plain')
+             tint((253,232,225), (1-.47*abs(i))*(1.45 if hanging else (.88 if iron<20 else 1.12))), 'plain')
 
 
 def line(a, b, sag, width):
@@ -358,81 +391,83 @@ def line(a, b, sag, width):
 
 
 def crossing():
-    def pt(x,d):
-        return (x, screen_y(314-(x-282)*5/77,d), d)
-    # The raised back rail reads against the mist. The front stringer
-    # overlaps the playable surface and extends into the two stone lips.
-    for d in [2,27]:
-        for i in range(8):
-            x = 284+i*9.3
-            a,b = V(pt(x,d)), V(pt(x+9.3,d))
-            sag = .45*sin(i*pi/8)
-            a.y += sag
-            b.y += .45*sin((i+1)*pi/8)
-            beam(a,b,5,(13,10,12),5)
-            lift = V((0,1.6,3))
-            beam(a-lift,a.lerp(b,.86)-lift,1.62,tint((159,161,173),r(.87,1.17)),1,'plain')
-            beam(a+V((0,2,-4)),a-V((0,3,4)),2.45,(12,9,12))
+    # Two continuous stringers and a middle bearer slope up to the far
+    # landing. Light shows through the gaps between the transverse slats.
+    def pt(x,d,h=0):
+        return V((x,screen_y(315.5-(x-282)*6.2/77,d)-h,d))
+    for d in (0,15,30):
+        beam(pt(281,d),pt(361,d),2.3,(12,8,12),2.4)
     for i in range(9):
-        x = 284+i*9.3
-        beam(pt(x,2),pt(x,27),7.5,(21,17,21),4.3)
-    # The terrace curves away from the camera more gradually at the right.
+        x = 282+i*9.45+.48*sin(2.1*i)
+        beam(pt(x,-1),pt(x+.62*cos(i),31),2.35,(16,13,17),2.6)
+        for d in (6,22):
+            beam(pt(x+1.1,d,1),pt(x+8.5,d,1),1.52,
+                 tint((181,167,193),r(.69,1.18)),1,'plain')
+    # Catch reflected light on the stone behind the dark fence.
     def fence(t,h):
-        return (399+78*t,307+5*sin(t*pi*.77)+2*t-h,-49-9*sin(t*pi*.86))
-    for i in range(17):
-        t = i/16
-        if i%8 == 0:
+        return V((399+75*t,308+5*sin(t*pi*.77)+2*t-h,-49-9*sin(t*pi*.86)))
+    n = 14
+    for i in range(n+1):
+        t = i/n
+        if i%7 == 0:
             post(*fence(t,0),19)
         else:
-            beam(fence(t,0),fence(t,15),3.4,(13,12,13))
-            rim = V((-1,0,-2.2))
-            beam(V(fence(t,3))+rim,V(fence(t,13))+rim,1.42,tint((66,64,63),r(.60,1.36)))
+            beam(fence(t,0),fence(t,15),2.9+.3*cos(15*t),(8,7,8))
         if i:
-            for h,w,c in [(2,3,(16,14,13)),(15,3.3,(19,18,17)),(16,1,(41,40,39))]:
-                beam(fence(t,h),fence(t-1/16,h),w,c)
-    lamp(143,244,18,1.17,lean=.04)
-    lamp(504,218,17,1.13)
-    lamp(358,303,-26,.99,lean=.09,stretch=1.17)
+            u = t-1/n
+            rear = V((0,0,7))
+            quad = [fence(u,14),fence(t,14),fence(t,3),fence(u,3)]
+            face([p+rear for p in quad],[tint((1,.98,.95),k*(1-.72*t**2))
+                 for k in (59,59,131,131)],'stone')
+            for h,w,c in [(2,3,(12,10,10)),(15,3.6,(12,11,10)),(16,1,(32,32,31))]:
+                beam(fence(t,h),fence(u,h),w,c)
+    lamp(143,244,18,1.29,lean=.04)
+    lamp(504,218,17,1.22)
+    lamp(358,304,-30,.94,lean=.08,stretch=1.16,iron=10)
     # Parabolic approximation of a shallow catenary in the grip plane.
-    line((289,99,0),(354,111,0),2.6,1.12)
-    line((309,201,104),(352,190,62),1.2,1.16)
+    line((289,99,0),(354,111,0),2.45,1.0)
+    line((309,201,104),(352,190,62),1.05,1.04)
 
 
 def steps():
     # The flight turns away behind the leaning tower. Draw the stone curbs
     # along both edges of the same curve as the risers.
     def edge(t, s, lift=0):
-        x = 274+23*(.5-.5*cos(pi*t))+10*t**4-42*t**13
+        x = 273+22*(.5-.5*cos(pi*t))+9*t**4-39*t**13
         d = 24+108*t+s*14*t**6
-        return V((x+s*(13-2*t**5), 300-134*t+lift+s*5*t**6, d))
+        return V((x+s*(16.5-4*t**5+1.3*sin(2*pi*t)), 303-135*t+lift+s*(5*t**6+.55*sin(17*t)), d))
 
     # A recessed masonry return follows the inside of the bend.
     # The scattered coping stones interrupt this plane near the tower.
     def backing(t):
         top = edge(t,-1,-3)-V((0,0,23))
-        span = 12+3*sin(16*t)
+        span = 10+2*sin(16*t)
         return [top,top+V((-span,4,0)),top+V((-span-3,23,5))]
 
+    # Unequal runs where the stair disappears around the tower.
+    runs = [i/26+.005*sin(2.25*i)*sin(pi*i/26) for i in range(27)]
     for i in range(26):
-        a, b = i/26, (i+1)/26
-        k = (.19+1.03*a**2)*r(.39,1.35)
+        a, b = runs[i:i+2]
+        k = (.21+1.07*a**2)*r(.45,1.47)
         p, q = edge(a,-1), edge(a,1)
-        u, v = edge(b,-1,3.98-.46*a+.24*sin(i)), edge(b,1,4.03-.48*a+.23*cos(i))
+        u, v = edge(b,-1,4.1-.66*a+.42*sin(i)), edge(b,1,4.19-.68*a+.39*cos(i))
         face([p,q,v,u],[tint((121,120,121),k*f) for f in (1.39,.85,.39,.91)],'stone')
         face([u,v,edge(b,1),edge(b,-1)],(9,7,10),'stone')
-        if i%3 == 0:
-            rock(p.x-12,p.y-6,p.z-23,7,8,30,r(17,29),-2)
+        # A worn nose catches a sliver of light even on the lower flight.
+        beam(p,p.lerp(q,r(.56,1)),r(.51,.96),tint((85,82,80),k),mat='stone')
+        if i in (2,7,9,13,14,18,22):
+            rock(p.x-r(9,14),p.y+r(-3,3),p.z-21,r(3,6),7,r(16,29),r(15,25),-2)
         back_a,back_b = backing(a), backing(b)
         for j in range(2):
             k = .86+.27*sin(31*a)+.22*a
             face([back_a[j],back_b[j],back_b[j+1],back_a[j+1]],
                  [tint((1,.96,.94),f*k) for f in
-                  ((57,45,39,35) if j==0 else (27,22,17,14))],'stone')
+                  ((81,69,59,49) if j==0 else (42,29,20,18))],'stone')
         for s in [-1,1]:
             inner = [edge(t,s,-2.5-4*t+sin(65*t+s)*.8) for t in [a,b]]
-            outer = [p+V((s*(5.1+2.2*t+1.1*cos(51*t)),r(-1.2,1.2),0))
+            outer = [p+V((s*(5.6+1.8*t+1.3*cos(51*t)),r(-1.2,1.2),0))
                      for p,t in zip(inner,(a,b))]
-            high = (.51+.35*sin(pi*a))*r(.61,1.45)
+            high = (.57+.5*sin(pi*a))*r(.61,1.45)
             face(inner+outer[::-1],tint((56,54,53),high),'stone')
             for row, c in [(inner,(28,27,26)),(outer,(25,24,24))]:
                 face(row+[p+V((0,37,0)) for p in reversed(row)],tint(c,high),'stone')
@@ -442,7 +477,7 @@ def steps():
     # Broad final tread where the stair turns onto the left landing.
     face([edge(0,-1),edge(0,1),(287,311,0),(246,311,0)],
          [(35,34,34),(43,42,41),(77,76,76),(64,62,59)],'stone')
-    for x in [255,294]:
+    for x in [253,294]:
         beam((x,310,12),(x,295,12),6,(20,18,19))
         post(x,297,12,7)
 
@@ -469,24 +504,29 @@ def tower(left):
     # Inclination is visible in both post and sill directions in N2.
     base = 175 if left else 214
     middle = 69 if left else 124
-    crown = -8 if left else 44
+    crown = -27 if left else 44
     tilt = .137 if left else -.033
     d = 88 if left else 82
     radius = 54 if left else 45.5
     phase = .11 if left else -.26
 
     def locate(y, dx, dz):
-        x = (211 if left else 422)+(base-y)*tilt
+        x = (215 if left else 422)+(base-y)*tilt
         if left:
-            x += 1.6*sin(y*.087)+.8*cos(dz*.17)
+            x += 1.6*sin(y*.087)+.8*cos(dz*.17)+3.2*sin(dx*.14+y*.061)
             y += 1.1*sin(dx*.18+y*.15)
+        elif y < middle and abs(dx) < 55:
+            x -= 1.6
         return V((x+dx, y+tilt*dx, d+dz))
 
     def corners(y, rad):
         return [locate(y, p.x, p.z) for p in ring(0,0,0,rad,8,1,phase)]
 
-    def band(y, rad, h, col, top=False):
+    def band(y, rad, h, col, top=False, slope=0):
         a, b = corners(y,rad), corners(y+h,rad)
+        if slope:
+            for v in a+b:
+                v.y += slope*(414-v.x)
         strip(a,b,col,factors=(1,1.18,.78,.68,.7,.8,1.3,1.12))
         if top:
             for i in range(8):
@@ -534,9 +574,9 @@ def tower(left):
                 l, u = .5-w, .5+w
                 return [lower[i].lerp(lower[j],x).lerp(upper[i].lerp(upper[j],x),t)+normal*depth
                         for x,t in [(l,.5+h),(u,.5+h),(u,.5-h),(l,.5-h)]]
-            value = (.88 if left else .73)*(.97 if floor==base else .84)
+            value = (.95 if left else .85)*(.97 if floor==base else .84)
             prev = frame(.5,.5,0)
-            opening = (floor==base and i in (0,7)) if left else i==0
+            opening = i==0 and (not left or floor==base)
             if not opening:
                 base_color = (29,30,31) if left else (20,18,16)
                 # Deep lintel shadow and uneven limewash between the stud posts.
@@ -552,6 +592,17 @@ def tower(left):
                 beam(lower[i],upper[i],r(6.4,9.8),(22,21,21))
                 for t in [.09,.87]:
                     beam(lower[i].lerp(upper[i],t),lower[j].lerp(upper[j],t),4,(28,27,25))
+                if left and i==7 and floor==base:
+                    # A shallow boarded recess breaks up the leaning facade.
+                    sill = frame(.31,.26,2)
+                    face(sill,[(16,17,17),(21,23,24),(31,31,31),(23,24,24)])
+                    for k in range(4):
+                        beam(sill[k-1],sill[k],3,(28,26,24))
+                    for t in (.28,.69):
+                        beam(sill[0].lerp(sill[1],t),sill[3].lerp(sill[2],t+.06),2,(15,15,15))
+                    for j in (0,4,9):
+                        lift = V((0,j,-.5))
+                        beam(sill[2]+lift,sill[3]+lift,3,(29-j,28-j,27-j))
                 if left and i in (1,2):
                     beam(lower[i]+V((4,0,-4)),upper[i]+V((4,0,-4)),2.1,(66,64,60))
                 continue
@@ -561,8 +612,12 @@ def tower(left):
                 row = frame(w,h,z)
                 strip(prev,row,tint(col,value),factors=(.54,.93,1.57,1.17))
                 prev = row
-            c = (42,40,36) if left else ((68,65,60) if floor==base else (38,37,32))
+            c = (42,40,36) if left else ((84,81,75) if floor==base else (48,47,42))
             face(prev,[tint(c,v) for v in [.32,.44,1.13,.91]], "stone")
+            if not left and floor==base:
+                # Side of the pillar nearest the red paper light.
+                beam((461,139,15),(461,171,15),4.6,(38,29,27))
+                beam((464,142,15),(464,181,15),1.8,(51,39,31))
             if left:
                 beam(prev[0].lerp(prev[1],.47),prev[3].lerp(prev[2],.47),1.5,(17,16,16))
             beam(lower[i],upper[i],9,(29,27,26) if left else (20,16,14))
@@ -570,8 +625,18 @@ def tower(left):
             for t in [.08,.93]:
                 beam(lower[i].lerp(upper[i],t),lower[i].lerp(upper[i],t+3/(floor-ceiling)),10,(25,22,21))
 
+    if left:
+        # Worn sill plates and staggered corbels underneath the high deck.
+        for j,x in enumerate((165,177,196,211,235,267,280)):
+            h = 62+(x-164)*.135
+            beam((x,h,28),(x-2,h+8+j%3*3,38),5,(24,22,21))
+            beam((x-4,h,25),(x+5,h+.8,25),3.3,(39,36,34))
+        for x in (174,199,243,268):
+            y = 171+(x-180)*.12
+            beam((x-8,y,18),(x+9,y+1,18),1.6,(52,49,44))
+
     for y in [base,middle]:
-        rad = 64 if left else 74
+        rad = (60 if y==middle else 64) if left else 75
         band(y-8,radius+5,9,(22,18,17))
         band(y,rad+2,10,(22,19,19),True)
         band(y,rad+2.5,2.1,(43,43,42))
@@ -584,31 +649,36 @@ def tower(left):
             continue
 
         def rail(t, h):
-            rise = h*((1.38+.075*sin(9*t)) if left else .92)
+            rise = h*((1.53+.04*sin(9*t)) if left else 1.02)
             if not left and t < -.8:
                 rise = h*(.9 if y==middle else 1.57)
             radius_rail = rad-6+(1.5*sin(13*t) if left else 0)
             if not left and t < -.7:
-                radius_rail -= 4 if y==middle else 0
-            return locate(y-rise, radius_rail*sin(t), -radius_rail*cos(t))
+                radius_rail -= 1 if y==middle else 0
+            pt = locate(y-rise, radius_rail*sin(t), -radius_rail*cos(t))
+            if not left and t < -.7:
+                pt.x += 1.2
+                if y == base:
+                    pt.y -= 4*h/23
+                else:
+                    pt.y += 3*h/23
+            return pt
 
         # N1 and N2 show the upper-right rail behind the projecting lip.
-        spans = [(-1.86,-.93),(.06,1.86)] if left else [(-1.65,-.76),(.02,1.86)]
+        spans = [(.035,1.78)] if left else [(-1.65,-.76),(-.07,1.40)]
         for start,end in spans:
-            n = round((end-start)*(7 if left else 8))
+            n = round((end-start)*(8 if left else 10))
             for i in range(n+1):
                 t = start+(end-start)*i/n
                 main = i%8==0 or i==n
                 if not left and start < -1:
                     main = i in (0,n)
-                    if y == middle and i == 0:
-                        continue
-                height = 28 if main else 23
+                height = (28 if main else 23)+.77*sin(11*t)
                 if not left and start < -1 and i==n-1:
                     height += 4
                 if not left and t<-.8:
                     height = min(height,25 if y==middle else 27)
-                beam(rail(t,0),rail(t,height),4.3 if main else (2.7 if left else 2.35),tint((36,34,33),r(.57,1.35)))
+                beam(rail(t,0),rail(t,height),4.3 if main else (2.55 if left else 2.05),tint((44,41,37),r(.51,1.41)))
                 if not left and start < -1 and i > n//2:
                     # The shadowed side return stops below the rail.
                     back = t-(end-start)/n
@@ -620,14 +690,14 @@ def tower(left):
                 if i:
                     beam(rail(t,21.5),rail(t-(end-start)/n,21.5),3.2,((54,53,50) if left else (38,37,36)))
                     if left or t>0:
-                        beam(rail(t,23),rail(t-(end-start)/n,23),1.44,((118,119,113) if left else (79,78,75)))
+                        beam(rail(t,23),rail(t-(end-start)/n,23),1.44,((126,130,128) if left else (122,121,114)))
                     if left:
                         beam(rail(t,4),rail(t-(end-start)/n,4),2,(54,52,49))
     if not left:
         # Recessed return wall and infill beneath the gallery, leaving
         # a shaft of light behind the freestanding corner column.
         for i in range(4):
-            x = 373+4*i
+            x = 374+4*i
             beam((x,217,68),(x,136,68),4.4,(28,23,17))
         for y,w in [(133,8),(137,3),(208,7)]:
             beam((352,y,64),(379,y,64),w,(21,18,15))
@@ -636,9 +706,9 @@ def tower(left):
             beam((x,216,60),(x,130,60),5.25,(34,27,21))
             for y,w in [(135,10),(137,7),(211,10)]:
                 beam((x,y,60),(x,y+4,60),w,(32,25,18))
-        for x,c,w in [(396,(142,138,135),2.45),(429,(39,39,48),3.6),(459,(145,86,82),3.65)]:
+        for x,c,w in [(396,(141,137,130),2.55),(459,(182,111,115),4.32)]:
             beam((x,136,14),(x,143,14),1.1,(16,12,10))
-            turned(x,142 if x==396 else 140,14,
+            turned(x,142 if x==396 else 138,14,
                    [(0,1,0),(1,w+1,.24),(2,w*.7,.73),(5,w,1.08),
                     (8,w,.93),(10,w*.81,.68),(11,w+1,.29),(12,.4,.22)],c,mat='plain')
     else:
@@ -654,14 +724,15 @@ def tower(left):
             for i in range(start,len(colors)):
                 x,y,_ = verts[i]
                 fade = min(1,max(0,(y+8)/95))
-                light = .26+.50*fade+.26*min(1,max(0,(x-227)/48))
+                light = .43+.29*fade+.28*min(1,max(0,(x-227)/48))
                 if y > base+8:
                     light = .74+max(0,1-abs(x-172)/29)*.61
                 if x > 246 and y < base:
-                    light *= .81
+                    light *= .85
                 if y < middle and x > 232:
                     light *= 1.13
-                colors[i] = tint(colors[i],light)
+                cool = min(1,max(0,(middle-y)/40))
+                colors[i] = tuple(v*light+k*cool for v,k in zip(colors[i],(-1,1,2.8)))
 
     if not left:
         # Indirect illumination under the eaves, including reflected light
@@ -670,10 +741,11 @@ def tower(left):
             verts, colors = batches[mat][:2]
             for i in range(start,len(colors)):
                 x,y,z = verts[i]
-                rim = max(0,1-min(abs(x-371),abs(x-462))/25)**2
-                red = max(0,1-((x-459)**2+(y-146)**2+(z-14)**2)/780)**2
-                colors[i] = tuple(.67*c+rim*w+red*v for c,w,v in
-                                  zip(colors[i],(29,26,10),(51,16,11)))
+                rim = max(0,1-min(abs(x-371),abs(x-462))/26)**2
+                red = max(0,1-((x-459)**2+(y-146)**2+.31*(z-14)**2)/475)**2
+                colors[i] = tuple(.65*c+rim*w+red*v for c,w,v in
+                                  zip(colors[i],(27,26,10),(74,22,22)))
+
 
     # Broken-pitch hip roof. Each panel runs between two swept corner
     # rafters. Only the lip of each matte tile catches the sky.
@@ -683,58 +755,69 @@ def tower(left):
     def tile(a, t, rad, h):
         v = V((sin(a),0,-cos(a))).lerp(V((sin(a+pi/4),0,-cos(a+pi/4))),t)
         # Sweep the hips, then scallop the heavy tile course between them.
-        corner = 8-2*v.x
-        scallop = 2.7*cos(4*pi*t)+.85*sin(6*pi*t)
+        corner = 6-1.5*v.x
+        scallop = 1.75*cos(4*pi*t)+.86*sin(6*pi*t)
         rise = (corner*abs(2*t-1)**2.4+scallop)*(rad/76)**4
         x = v.x*rad
         if not left:
             # The return sweeps down into the side brackets.
-            rise -= (x/74)**4*(rad/75)**2*(11+3*v.x)
+            rise -= (x/74)**4*(rad/75)**2*(7-2*v.x)
             # Leave a sliver of sky under the upturned ridge on the west hip.
             rise -= max(0,-v.x)**6*11*max(0,1-abs(rad-62)/14)
-        return V(((414 if not left else 237)+x,crown+h-.086*x-rise,d+v.z*rad))
+        if left:
+            return V((240+x,crown+h+.105*x-rise,d+v.z*rad))
+        return V((414+x,crown+h-.125*x-rise,d+v.z*rad))
 
-    profile = [(44,-37),(48,-26),(57,-15),(67,-10),(75,-8)]
+    profile = [(44,-33),(49,-30),(56,-21),(68,-14),(75,-11)]
     for i in range(8):
         a = i*pi/4+.045
         for j in range(12):
             t, u = j/12, (j+1)/12
-            col = tint((12,12,12),r(.49,1.17))
+            col = tint((10,10,10),r(.49,1.17))
             for (rad,h),(rad2,h2) in zip(profile,profile[1:]):
                 p,b = tile(a,t,rad,h),tile(a,u,rad,h)
                 q,w = tile(a,t,rad2,h2),tile(a,u,rad2,h2)
                 face([p,b,w,q],col,'stone')
-                beam(p,q,5.6 if j==0 else 2.9,tint(col,1.38),mat='stone')
-            apron = [tile(a,v,75,1.5) for v in (t,u)]
-            inner = [tile(a,v,68,8) for v in (t,u)]
+                beam(p,q,4.1 if j==0 else 2.5,tint(col,1.55),mat='stone')
+            apron = [tile(a,v,75,-2) for v in (t,u)]
+            inner = [tile(a,v,68,6) for v in (t,u)]
             face([q,w,*reversed(apron)],tint(col,1.19))
             face(apron+inner[::-1],(10,9,9))
             beam(*inner,4,(15,14,13))
-            beam(*apron,3,tint((35,34,33),r(.46,1.47)))
+            beam(*apron,3,tint((35,34,33),r(.58,1.69)))
             beam(q,w,3.5,(24,23,22))
             turned(q.x,q.y,q.z,[(-2,1,1),(0,2.7,1.21),(3,2.9,.81),(5,.7,.41)],
-                   tint((29,28,27),r(.63,1.82)),6)
+                   tint((32,31,30),r(.64,1.78)),6)
         tip = 77 if i in (6,7) else 73
-        path = [(56,-13,5),(67,-5,6),(73,-1,7),(tip-1,-6,6),(tip,-14,2)]
+        path = [(56,-17,3),(67,-10,3),(73,-6,3),(tip-1,-10,2),(tip,-15,1)]
+        if i==6:
+            # Split lip of the upturned corner, with daylight under the tip.
+            start = tile(a,0,56,-21)
+            bend = tile(a,0,68,-16)
+            beam(start,bend,1.7,(39,37,30))
+            beam(bend,tile(a,0,76,-18),1.5,(35,33,27))
         for (u,y,w),(v,h,_) in zip(path,path[1:]):
             beam(tile(a,0,u,y),tile(a,0,v,h),w,(33,31,29))
         if i in (1,2,6,7):
-            hook = tile(a,0,68 if i==6 else 72,9)
-            beam(hook,tile(a,0,49,17),4.3,(23,21,19))
-            beam(hook,hook+V((0,6,0)),1.6,(26,24,20))
-            turned(*hook,[(4,.5,1),(6,2,1.1),(10,3,.76),(11,4,1.36),
-                          (12,.9,.44),(15,.3,1)],(33,30,25))
-            for offset in (0,8):
+            hook = tile(a,0,62,8)
+            beam(hook,tile(a,0,49,17),2.2,(23,21,19))
+            # Pierced corner pendant, open to the sky between the stays.
+            stay = tile(a,0,57,14)
+            for sign in (-1,1):
+                elbow = stay+V((sign*2.6,3,0))
+                beam(stay,elbow,1.2,(32,30,25))
+                beam(elbow,stay+V((0,6,0)),1.3,(31,28,25))
+            for offset in (4,10):
                 last = tile(a,0,70-offset,8)
                 for t in np.linspace(0,5.6,13):
-                    q = tile(a,0,64-offset+(6-t*.79)*cos(t),11+offset*.3+(5-t*.6)*sin(t))
-                    beam(last,q,1.88,(29,28,25))
+                    q = tile(a,0,64-offset+(6-t*.79)*cos(t),10+offset*.25+(4-t*.5)*sin(t))
+                    beam(last,q,1.35,(29,28,25))
                     last = q
-    band(crown-38,46,6,(13,13,13),True)
-    band(crown-40,48,3,(16,15,15),True)
-    # Low ridge cap sits above the opening crop and remains visible in N4.
-    turned(237 if left else 414,crown-55,d,
-           [(0,.2,1),(3,17,.9),(5,18,1.3),(7,16,.7),(15,15,.62)],
+    band(crown-33,46,5,(13,13,13),True)
+    # Tilt the ridge board with the eaves.
+    band(crown-34,49,3,(19,18,17),True,slope=0 if left else .13)
+    turned(240 if left else 414,crown-39,d,
+           [(0,.2,1),(1,14,.9),(2,16,1.3),(4,16,.7),(7,15,.62)],
            (23,22,21),mat='wood')
 
 
@@ -761,7 +844,13 @@ def export():
             # A neutral ash stain ties the two galleries to the crossing.
             rgb = np.asarray(colors)
             gray = rgb.mean(axis=1)[:,None]
-            colors = .24*rgb+.76*gray
+            colors = .78*rgb+.22*gray
+        if name in ('wood','stone'):
+            # Cool sky fill reaches the shaded faces but falls away on
+            # already bright stone and gilded edges.
+            rgb = np.asarray(colors)
+            shade = np.clip((89-rgb.mean(axis=1)[:,None])/70,0,1)
+            colors = rgb+shade*([5.2,5.1,4.4] if name == 'wood' else [4.6,4.4,3.9])
         attr = mesh.color_attributes.new(name='Light',type='FLOAT_COLOR',domain='POINT')
         # Clamp before quantization so hot paper lanterns retain their hue.
         rgb = np.clip(np.asarray(colors,'f')/255,0,1)
