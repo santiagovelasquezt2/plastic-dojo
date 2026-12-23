@@ -23,10 +23,10 @@ Use the four equal 320 × 450 panels in this order. These are project slot assig
 
 | Slot | Selector reference | Triangles before import |
 | --- | --- | ---: |
-| P1 | [Black jacket, left](../../../research/spec/frames/characters/fighter_jackets.jpg) | 29,704 |
-| P2 | [Red mask and conical hat, left](../../../research/spec/frames/characters/fighter_masks.jpg) | 18,124 |
-| P3 | [Master Mei, right](../../../research/spec/frames/characters/fighter_jackets.jpg) | 20,984 |
-| P4 | [Kaito, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 20,072 |
+| P1 | [Black jacket, left](../../../research/spec/frames/characters/fighter_jackets.jpg) | 38,704 |
+| P2 | [Red mask and conical hat, left](../../../research/spec/frames/characters/fighter_masks.jpg) | 25,572 |
+| P3 | [Master Mei, right](../../../research/spec/frames/characters/fighter_jackets.jpg) | 37,636 |
+| P4 | [Kaito, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 33,848 |
 
 The lineup uses one orthographic camera with 7° of downward pitch and a 2.26656 m vertical span. This projects the upright 335-unit ruler onto 335 pixels. Each 320 px slot is 1.611776 m wide. The pitch is estimated from the visible shoe tops and brim. The showcase expands the viewport to fit the capture aspect. A shared selector shader calculates vinyl reflections in view space and a separate shader draws the yellow panel behind the figures. The live match adds a warm fill on the fighters only. Check contact patches there, where the floor and decks supply collision surfaces.
 
@@ -102,3 +102,9 @@ compare_fighter_panel guard fighter_guard null crop=640:720:320:0
 The standard comparison utility fits its inputs to a landscape cell. For the native P1 pair, pad each 320 × 450 input to 960 × 540 at (320,44) before pairing, then extract the two 320 × 450 rectangles at (320,140) and (1280,140) under the resized header. Only the header is resampled.
 
 Godot headless tests use the dummy renderer. Compare real captures from both rendering methods before approving the finish.
+
+## Face review v5
+
+The [five-face review](../../../research/review/fighter_faces_v5.md) includes the selector times, gameplay checks and scorecards. For the high-resolution comparison, use the roster command above at 3840 × 1350 and the [Bao front scene](master_bao/COMPARE_VIEWS.md) at 2400 × 1350. Allow eight frames for each capture.
+
+Each fighter occupies a 960 × 1350 panel. Extract the middle 960 × 1350 of Bao’s capture at x = 720. For the main grid, resample each panel to 320 × 450 with Lanczos. Crop 186 × 120 from x = 67 and y = 51 for P1–P4 or y = 77 for Bao. Use identical crop coordinates in the reference panels and enlarge both sides threefold with bicubic sampling. To inspect the underlying render detail, multiply the crop coordinates and dimensions by three and crop the original rendered panels directly.

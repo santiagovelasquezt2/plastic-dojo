@@ -36,18 +36,59 @@ def paint(slot, skin_rgb, filename):
     def spot(cx, cy, a, b):
         return np.exp(-((x-cx)/a)**2 - ((y-cy)/b)**2)
 
+    # At the jaw, a degree of longitude covers less surface than at the
+    # temples. Paint in UV space and let the shading follow the sculpt.
     if slot in (3, 4):
-        tint([152, 79, 65], .42*spot(18, 145, 12, 9))
-        tint([255, 230, 213], .6*spot(1, 112, 11, 11))
-        tint([155, 65, 59], .54*spot(7, 133, 2.6, 4))
-        tint([114, 36, 43], .47*spot(0, 145, 11, 4))
-        tint([119, 45, 51], .64*spot(13, 120, 12, 5))
-        tint([217, 98, 102], .57*spot(19, 133, 8, 5))
-        tint([255, 221, 206], .65*spot(2, 127, 4, 8))
-        tint([136, 64, 54], .38*spot(4, 133, 4, 2))
-        tint([145, 63, 61], .42*spot(0, 147, 7, 2))
+        ling = slot == 3
+        side = np.sign(angle)
+        tint([142, 70, 49], .47*spot(19, 145, 12, 10))
+        tint([255, 235, 220], .64*spot(2, 111, 12, 10))
+        tint([151, 68, 54], .48*spot(6, 133, 2.7, 4))
+        tint([112, 39, 35], .56*spot(0, 147, 10, 2))
+        tint([108, 38, 42], .6*spot(14, 120, 10, 4.25))
+        tint([214, 84, 97], (.4 if ling else .22)*spot(21, 133, 8, 5))
+        tint([255, 235, 221], .41*spot(15, 127, 8, 3.2))
+        tint([255, 226, 212], .65*spot(1, 127, 3, 7))
+        tint([171, 91, 71], .41*spot(5, 130, 2.6, 5.8))
+        tint([120, 48, 39], .73*spot(2, 134, 4.6, 1))
+        tint([82, 32, 26], .86*spot(4, 133.6, 1.55, .64))
+        tint([119, 53, 43], .43*spot(0, 155, 12, 3.8))
+        tint([255, 213, 191], .8*spot(1, 150, 4, 2))
+        brow = 114 + .047*(x-14)**2 + .22*side
+        tint([87, 39, 37] if ling else [129, 74, 48], (.84 if ling else .65)*spot(12,brow+1.9,7.6,.7))
+        if ling:
+            # The shut lid bows up most of the way to the outside corner.
+            lid = 121.8 + .045*(x-15)**2 - .28*side
+            tint([103, 41, 42], .76*spot(15,lid-.7,6.55,1.52))
+            tint([42, 10, 19], np.minimum(1,1.58*spot(15,lid,5.92,.79)))
+            tint([255, 217, 201], .52*spot(14,lid+1.55,7,.87))
+            # Short, rounded lower lip, a sliver of teeth and uneven dimples.
+            seam = 139.9 - .0028*x*x - .21*side*x/14
+            tint([140, 39, 56], .74*spot(13.4,139,1.55,1.8))
+            tint([194, 43, 74], np.minimum(1,2.6*spot(0,seam+1.25,9.65,3.49)))
+            tint([113, 26, 47], np.minimum(1,2.62*spot(0,seam+.6,8.71,2.05)))
+            tint([235, 206, 192], np.minimum(1,2.23*spot(0,seam-.24,8.14,.96)))
+            tint([156, 96, 95], .85*spot(3.5,seam, .7,1.04))
+            tint([250, 148, 160], .86*spot(2,seam+3.2,6,.75))
+        else:
+            lid = 122.5 + .028*(x-14)**2 - .149*(x-14) + .23*side
+            tint([65, 25, 19], 1.0*spot(14,lid,7.1,2.5))
+            tint([255, 225, 201], np.minimum(1,2.1*spot(14,lid+1.48,6.13,1.54)))
+            tint([138, 91, 59], np.minimum(1,1.7*spot(13.65,lid+1.72,2.07,1.8)))
+            tint([78, 50, 40], np.minimum(1,1.5*spot(13.65,lid+1.72,1.16,1.5)))
+            tint([48, 17, 17], np.minimum(1,1.47*spot(15,lid,6.7,.92)))
+            tint([255, 239, 214], spot(13.65-.7*side,123.7,.69,.65))
+            seam = 144.1-.004*x*x
+            tint([120, 40, 33], np.minimum(1,2.64*spot(0,seam+.4,8.6,3.0)))
+            tint([200, 98, 88], .98*spot(3,seam-1.69,4.4,1.24))
+            tint([234, 143, 130], np.minimum(1,1.61*spot(0,seam+1.74,6.2,1.53)))
+            tint([66, 19, 18], np.minimum(1,1.43*spot(0,seam,8,.57)))
+            tint([255, 214, 179], .83*spot(2,seam+1.55,2.7,.57))
     elif slot == 2:
-        tint([26, 10, 8], .82*spot(13, 120, 34, 16))
+        tint([61, 21, 9], .79*spot(13, 118, 36, 16))
+        tint([72, 27, 12], .62*spot(13, 122, 12, 4))
+        tint([194, 117, 70], .24*spot(14,126,6,1.3))
+        tint([14, 4, 3], np.minimum(1,1.92*spot(12,117-.285*(x-12),8.4,1.94)))
     else:
         tint([48, 23, 15], .62*spot(11, 118, 22, 8))
         tint([149, 71, 47], .38*spot(20, 130, 8, 6))
@@ -63,11 +104,25 @@ def paint(slot, skin_rgb, filename):
         tint([68, 32, 18], .63*spot(21, 147, 4.5, 6))
         tint([241, 168, 120], .34*spot(5, 143, 5, 1.5))
         tint([77, 35, 19], .46*spot(12, 141, 2, 2.2))
+        # The mouth pinches down at the corners. F 79 also resolves two
+        # small raised highlights in the centre of the compressed lip.
+        seam = 140.87 + .012*x*x + .018*x*np.sign(angle)
+        tint([78, 26, 13], np.minimum(1,1.0*spot(0,seam-1,11,1.1)))
+        tint([210, 130, 86], .97*spot(0,seam+1.62,9,1.49))
+        tint([53, 17, 11], np.minimum(1,1.29*spot(0,seam,12,.62)))
+        tint([68, 18, 12], .71*spot(13,143.2,1.76,1.85))
+        tint([250, 173, 116], .72*spot(2.1,seam-.83,2.35,.76))
+        tint([255, 188, 146], .86*spot(2.5,seam+1.12,2.16,.69))
+        tint([241, 160, 96], .66*spot(1.5,149,3,2.3))
+        tint([44, 14, 7], .86*spot(0,154.7,16,2.25))
+        tint([126, 48, 26], .55*spot(22,136,7,11))
+        tint([75, 23, 10], .71*spot(5,133.8,3,.89))
+        tint([208, 124, 82], .56*spot(6,131.6,4,1.5))
     rgb += rng.normal(0, 1.4, (h, w, 1))
     img = Image.fromarray(rgb.clip(0, 255).astype('uint8'))
     d = ImageDraw.Draw(img)
 
-    for side in (-1, 1):
+    for side in ((-1, 1) if slot <= 2 else ()):
         def uv(a, b):
             return (round(w*(.5 + side*math.asin(a/28)/(2*pi))), round((b-85)*h/72))
 
@@ -77,34 +132,15 @@ def paint(slot, skin_rgb, filename):
         def dot(cx, cy, rx, ry, color):
             patch(color, *((cx+rx*cos(i*pi/18), cy+ry*sin(i*pi/18)) for i in range(36)))
 
-        if slot in (3, 4):
-            patch('#88535a' if slot == 3 else '#7b432d', (5,116),(13,113),(19,114),(22,116),(16,114),(7,117))
-            dot(4,133,1.6,.68,'#7b433b')
-            if slot == 3:
-                # Closed crescent eyes and the broad upturned smile, G 34.
-                patch('#511e2b',(4,125),(9,121),(14,120),(21,122),(15,122),(10,123))
-                patch('#cc3e62',(0,139),(4,138),(10,138),(17,135),(12,143),(6,146),(0,147))
-                patch('#6c2133',(0,141),(8,140),(14,137),(8,143),(0,144))
-                patch('#ebc5be',(0,140),(7,140),(12,138),(7,142),(0,142.6))
-            else:
-                patch('#f4d6c0',(5,124),(11,121),(19,121),(14,124))
-                dot(11,122.5,2,1.7,'#401f17')
-                dot(10.5,122,.4,.4,'#fff6ec')
-                patch('#451b14',(5,124),(10,120),(17,119),(21,120),(16,121),(10,122))
-                patch('#b1504a',(0,141),(4,140),(12,142),(5,146),(0,146))
-                dot(2,144.5,3,.8,'#e7957f')
-                patch('#542021',(0,142),(5,141.5),(9,142),(3,143),(0,143))
-            continue
         if slot == 2:
-            patch('#1b0a07',(1,119),(8,115),(23,111),(17,115),(3,121))
-            patch('#834621',(6,124),(16,119),(19,119),(13,123))
-            dot(12,122,1.9,1.8,'#130904')
+            patch('#864e2e',(7,124),(14,122),(18,121),(14,123.6),(10,124.5))
+            dot(12,123,1.43,1.16,'#260c08')
             continue
         # One narrow visible strip under each heavy lid.
         patch('#462317', (5,122), (10,119), (16,118), (21,120), (15,124), (8,124))
-        patch('#d5a37b', (7.5,122), (11,120.8), (16,120.4), (15,121.9), (11,122.5))
-        dot(12,121.5,1.5,1.12,'#1d0e0b')
-        dot(11.6,121.5,.56,.48,'#f5d9b1')
+        patch('#d6a381', (7,122), (11,120.3), (17,120.4), (15.5,122.4), (11,122.8))
+        dot(12.65,121.7,1.63,1.22,'#1d0e0b')
+        dot(12.3,121.6,.56,.48,'#f5d9b1')
         patch('#210f0a', (6,122), (10,120.1), (16,119), (19.5,119.6),
               (16,120.6), (11,121.3))
         patch('#552918', (7,124), (14,123.6), (19,122), (15,124.1), (10,124.5))
@@ -114,14 +150,8 @@ def paint(slot, skin_rgb, filename):
             a = 3+i*1.85
             b = 117-(a-3)*.14
             patch('#23100a', (a,b+.48), (a-.45,b-.91), (a+2,b+.1))
-        dot(6,133.6,1.38,.51,'#35190e')
-        # Closed lips with a shallow crease and no pale oral highlight.
-        patch('#633020', (0,139.8), (4,139.4), (9,140), (13,142), (0,142.3))
-        patch('#bd7956', (0,141.7), (11,142), (6,144.1), (0,144.2))
-        patch('#3c180e', (0,141), (5,140.9), (10,141.3), (13,142.3),
-              (6,141.95), (0,142))
-        patch('#412216', (0,153.8), (13,152.8), (8,156), (0,157))
-    img.filter(ImageFilter.GaussianBlur(.83)).resize((512,512), Image.Resampling.LANCZOS).save(TEX / filename)
+        dot(5,133.6,1.32,.51,'#35190e')
+    img.filter(ImageFilter.GaussianBlur(2.9 if slot <= 2 else 1.45)).resize((512,512), Image.Resampling.LANCZOS).save(TEX / filename)
     if slot != 1:
         return
 
@@ -290,13 +320,17 @@ def sculpt_head():
                (111,28.6,27,-1),(120,28,26.5,0),(126,27,25.4,.8),
                (132,26.5,23,1),(140,22.8,20,3),(147,18.6,16,6),
                (153,14.3,10,10),(156,6,6,13),(157,1,1,14)]
+    if slot >= 3:
+        # The underside tucks back behind the chin into the neck. Close the
+        # final rings inside the stem, retaining the full 72 px cranial span.
+        profile[-3:] = [(151,14,12,9),(153,10,9,9),(155,8,7,4),(157,1,1,1)]
     rows,vs = [],[]
     # Concentrate rings around the eyes and lips. The red mask covers
     # the nose and jaw so it needs less underlying relief.
-    for y,rx,rz,cz in spline(profile,2 if slot==2 else 3):
+    for y,rx,rz,cz in spline(profile,2 if slot==2 else 5):
         row = []
-        for i in range(48):
-            a = (i/24-1)*pi
+        for i in range(72):
+            a = (i/36-1)*pi
             a -= .45*sin(a)
             x = rx*sin(a)
             z = cz + rz*cos(a)
@@ -307,24 +341,43 @@ def sculpt_head():
                     return exp(-((q-u)/b)**2-((y-v)/c)**2)
 
                 # Brow ridge, orbit, lower lid, cheek, bridge and alae.
-                z += (.82 if slot >= 3 else 1)*(cos(a)**.6)*(2.65*g(15,116-.18*(q-6),14,3.1)
-                      - 2.6*g(13,121,9,3.6) + .8*g(12,121.5,6,1.4)
-                      + 1.85*g(13,125-.12*(q-8),9,1.6) + 2.8*g(18,129,9,6)
+                z += (.92 if slot >= 3 else 1)*(cos(a)**.6)*(2.4*g(15,116-.1*(q-6),14,3.8)
+                      - (1.4 if slot>=3 else 2.6)*g(13,121,9,3.6) + .8*g(12,121.5,6,1.4)
+                      + (1.05 if slot>=3 else 1.85)*g(13,125-.12*(q-8),9,1.8) + 3.35*g(18,129,9,6)
                       + 4.9*g(0,125,4.5,8) + 5*g(0,131.5,6.2,3.3)
                       + 3.7*g(6.6,132,3.35,2.6) - 1.3*g(5.5,134,1.65,1)
                       + 2.5*g(0,140,15,5) - .58*g(10+.42*(y-137),138,1.7,4)
                       + .99*g(3,139.8,8,1.25) + 1.15*g(0,143.3,10,1.53)
                       - .46*g(2,141.4+.003*q*q,10,.61) + 2.75*g(0,150,12,4.2) - .59*g(0,149,2,2))
+                if slot == 3:
+                    z += 2.0*g(19,132,8,6) - 1.1*g(14,138,2,2)
+                    z -= 1.4*g(0,139-.005*q*q,11,1.16)
+                elif slot == 4:
+                    z -= 1.9*g(6,131,3,3)
+                    z += 1.13*g(0,144,7,2) - .84*g(0,142.8,7,.75)
+                elif slot == 1:
+                    z += 1.0*g(4,131,3,2.4) - 1.1*g(13,142,2,2)
+                    z += 1.3*g(0,148,8,2.8)
             # Tighten the head in plan while preserving the 72 px skull ruler.
-            width = .94 - max(0,y-129)*.005 if slot >= 3 else .95 + .115*max(0,min(1,(y-121)/19))
+            width = .97 + .043*max(0,min(1,(y-121)/19))
+            if slot >= 3:
+                width = (1.02 if slot == 3 else .985) - max(0,y-131)*.008
+                if slot == 3:
+                    width += .099*exp(-((y-143)/7)**2)
+            if slot == 1:
+                width -= .078*max(0,min(1,(y-140)/12))
             row.append((width*x,y,.95*z))
         rows.append(row)
         vs.append(min(1, (y-85 + 2.25*sin(pi*(y-85)/72))/72))
     grid(head,'PaintedFace',face,rows,uv_y=vs,uv_x=[
-        i/48-.45*sin((i/24-1)*pi)/(2*pi) for i in range(49)])
+        i/72-.45*sin((i/36-1)*pi)/(2*pi) for i in range(73)])
     for s in (-1,1):
+        if slot == 2:
+            sweep(head,'Ear',skin,[(26*s,132,0,1),(28*s,126,1,3),
+                  (30*s,119,1,2.5),(33*s,116,0,.5)])
+            continue
         ball(head,'Ear',skin,(26.6*s,126,0),(5.25,8,4))
-        ball(head,'Concha',skin_shadow,(27.6*s,125,2.35),(3.2,5.5,2))
+        ball(head,'Concha',skin if slot >= 3 else skin_shadow,(27.6*s,125,2.35),(3.2,5.5,2))
         sweep(head,'Helix',skin,[(28*s,122,4,1),(31*s,122,4,1.2),
               (31*s,126,4,1),(29*s,130,4,.55)])
     joint(head,'Neck',skin,(13,12,13),85,1.1,axis=(0,-1,0))
@@ -360,9 +413,14 @@ def hair():
         [(29,100,9,2),(34,111,3,4,5),(32,128,2,3,4),(23,161,2,.15)]]
     for i,points in enumerate(locks):
         if i in (2,3,6):
-            points = [(x+.36*max(0,y-96),y-max(0,y-100)*.21,z,*r) for x,y,z,*r in points]
+            points = [(x+.13*max(0,y-96),y-max(0,y-100)*.235,z,*r) for x,y,z,*r in points]
         sweep(head,'Fringe',lock if i in (0,2,4,8) else raven,points,
               axis=(0,1,0) if i<2 else (1,0,0),steps=2,n=9,flute=.014)
+    # A broad shell across the individual locks catches one continuous
+    # reflection above the irregular points cutting into the eyebrows.
+    sweep(head,'Forelock',raven,[(-16,88,17,2),(-8,88,25,9,5),
+          (3,98,30,14,7),(15,108,26,10,5),(25,114,18,.4)],
+          axis=(0,1,0),steps=4,n=24,flute=.015)
     # Fine descending tips break up the broader overlapping sweeps.
     for path in [
         [(-17,95,26,1),(-14,108,29,4),(-9,117,28,2.5),(-2,123,27,.1)],
@@ -377,7 +435,7 @@ def hair():
         [(12,90,23,1),(19,101,25,3.4),(23,111,23,2),(29,118,19,.14)],
         [(-25,96,16,1),(-29,109,18,2),(-30,121,14,1.4),(-24,142,13,.06)],
         [(31,109,12,1),(32,122,10,2),(28,139,8,1.5),(24,153,6,.1)]]:
-        sweep(head,'Flyaway',raven,[(x,y-3.3 if abs(x)<22 else y,z,r) for x,y,z,r in path])
+        sweep(head,'Flyaway',raven,[(x,y-2.4 if abs(x)<22 else y,z,r) for x,y,z,r in path])
     for i in range(5):
         sweep(head,'Tip',lock,[(-12,79,4,1),(2,72+i*.56,5+i,.85),
               (11+i,72+1.25*i,4+i,.58),(16+i*3,73+2*i,4,.08)],steps=3)
@@ -565,25 +623,29 @@ def leg(s,side):
 def masked():
     # G 41.25. The 163 px brim is tilted across the eye slit. The inner
     # return of the cone leaves a dark recess visible from below.
-    straw = material('Straw','#955525',.57)
-    binding = material('Brim','#683817',.49)
+    straw = material('Straw','#894818',.56)
+    binding = material('Brim','#623012',.47)
 
     def brim(x,y,z,a):
         rib = (.19*cos(39*a)+.095*sin(26*a))*min(1,abs(y-64)/19)
-        return x-2,y+.048*x-.109*z+rib,z
+        return .993*x-2,y+.048*x-.089*z+rib,z
 
+    # The last fifth of the canopy flattens out to a rolled lip.
     loft(head,'ConicalHat',straw,[(64,.7,.7),(68,6,6),(74,15,15),(76,18,18),
-         (82,28,28),(96,53,53),(105,73,73),(108,81,81),(110,81,81),
-         (109,75,75),(103,59,59),(92,35,35),(89,26,26)],1,128,brim)
-    loft(head,'BrimBinding',binding,[(107.7,80,80),(108.5,82,82),
-         (111,81,81),(111.5,78,78),(109,77,77)],1,128,brim)
+         (83,27,27),(95,49,49),(103,65,65),(106,74,74),(107.6,81,81),
+         (109,81,81),(109,75,75),(103,59,59),(92,35,35),(89,26,26)],1,128,brim)
+    loft(head,'BrimBinding',binding,[(107.25,79,79),(107.6,81.45,81.45),
+         (108.15,82.1,82.1),(110.45,82,82),(111.25,81,81),
+         (111.5,78,78),(109,77,77)],1,128,brim)
+    cap = material('StrawTip','#aa6628',.48)
+    loft(head,'Peak',cap,[(63.8,.55,.55),(68,6.2,6.2),(74,15.3,15.3)],1,48,brim)
     loft(head,'HatBand',binding,[(73.5,15,15),(74.6,16.7,16.7),(75,16.85,16.85)],1,48,brim)
-    mask = material('RedSilk','#ab1c0a',.40)
-    loft(head,'Mask',mask,[(126,26,27,0,2),(128,28,28,0,2),(136,26,26,0,3),
+    mask = material('RedSilk','#bf210d',.45)
+    loft(head,'Mask',mask,[(125,26,27,0,2),(128,27,28,0,2),(136,26.3,26.5,0,3),
          (147,20,21,0,4),(154,17,18,0,5),(157,15,16,0,6)],2,24,
-         lambda x,y,z,a:(x,y+min(1,abs(x)/23)*max(0,137-y)*.78,z+3.1*exp(-(x/8)**2-((y-130)/12)**2)))
-    sweep(head,'MaskEdge',cloth,[(x,126+abs(x)*.36,2+27*math.sqrt(1-(x/27)**2),.67)
-          for x in range(-26,27,2)],axis=(0,1,0),steps=1)
+         lambda x,y,z,a:(x,y+min(1,(math.hypot(x,4)-4)/19)*max(0,137-y)*.72,
+             z+3.7*exp(-(x/9)**2-((y-139)/21)**2)))
+
     loft(torso,'Vest',coat,[(154,15,14),(159,22,18),(171,40,23),(179,40,24),
          (195,37,26),(208,33,22),(222,32,21),(225,31,20)],2,24,
          lambda x,y,z,a:(x,y,z+1.25*sin(a*6+y*.058)+.65*cos(a*11-y*.046)))
@@ -597,38 +659,56 @@ def masked():
 def pinned_hair():
     # G 34. Two side lobes, high roll, exposed pins and short temple wisps.
     brass = material('Pins','#d9a04d',.38)
-    loft(head,'Roll',raven,[(60,4,5),(63,16,17),(71,24,22),(80,26,24),
+    loft(head,'Roll',raven,[(61,7,8),(64,17,18),(71,24,22),(80,26,24),
          (90,24,20)],2,32)
-    loft(head,'Coil',lock,[(71,20,18),(75,26,24),(86,31,29),(99,34,31),
-         (106,34,29)],3,64,lambda x,y,z,a:(x,y+max(0,y-86)*(.87-1.57*cos(a)+.57*abs(sin(a))),
-         z+.57*cos(19*a)))
+    # A short central part over the forehead, dropping behind each ear.
+    # Keep the front latitudes ordered even at the deepest point of the part.
+    def roll(x,y,z,a):
+        drop = min(1,max(0,(y-75)/31))
+        base = min(131, 88 + 56*(1-cos(a)) + 1.8*exp(-(x/4)**2))
+        return x,y+(base-106)*drop,z+.4*cos(24*a)*sin(pi*drop)
+
+    loft(head,'Coil',lock,[(71,20,18),(75,26,24),(86,30,29),(98,34,32),
+         (104,33,30),(106,31,26)],3,96,roll)
     for s in (-1,1):
-        sweep(head,'SideRoll',raven,[(s*9,92,13,11),(s*24,96,9,15),
-              (s*33,105,4,12.5),(s*31,116,3,10),(s*26,128,1,6),
+        sweep(head,'SideRoll',raven,[(s*10,88,10,10),(s*25,96,9,15),
+              (s*33,104,4,12.5),(s*31,113,3,8),(s*26,128,1,6),
               (s*23,134,1,2)],steps=3,n=14,flute=.036)
-        sweep(head,'Wisp',lock,[(s*29,106,15,3),(s*26,124,13,2),
-              (s*26,138,12,1.5),(s*22,153,13,.12)])
-    for x,y in [(-72,87),(-55,139),(64,77),(66,104)]:
-        sweep(head,'Hairpin',brass,[(0,100,-8,1),(x,y,-8,1.6)],axis=(0,0,1))
-        ball(head,'PinTip',brass,(x,y,-8),3,8)
+        sweep(head,'Wisp',lock,[(s*29,106,15,3),(s*26,124,10,1.4),
+              (s*26,138,10,.78),(s*24,151,11,.13)])
+    # Two skew pairs, measured at the outer ferrules in G 34. The shafts
+    # run behind the rolls. Only the exposed ends have the wider gold cap.
+    for x,y,dy in [(-71,89,-.06),(-55,140,.65),(62,79,-.425),(66,105,-.075)]:
+        step = 1 if x > 0 else -1
+        sweep(head,'Hairpin',brass,[(x-step*d,y-d*dy,-8,r) for d,r in
+              [(43,1.23),(8,1.56),(4,1.82),(0,1.91)]],axis=(0,0,1),n=10)
+        ball(head,'PinTip',brass,(x,y,-8),(3.62,2.65,2.7),12)
 
 
 def blonde_hair():
     # G 43. The bun loops up behind the high part and long swept fringe.
-    gold = material('Blonde','#b87f3a',.51)
-    light = material('BlondeHigh','#deb36b',.47)
-    sweep(head,'Bun',gold,[(-18,86,-13,6),(-16,74,-12,7),(-4,69,-12,6),
-          (9,71,-11,6),(16,84,-11,7)],axis=(0,0,1),n=14,steps=4,flute=.035)
-    loft(head,'Crown',gold,[(72,7,7),(75,20,22),(83,30,27),(98,35,32),
-         (110,33,30)],3,32,lambda x,y,z,a:(x,y+max(0,y-87)*(.64-1.14*cos(a)),z))
-    for i in range(2):
-        sweep(head,'Fringe',gold if i == 0 else light,[
-            (22-i*2,87-i*4,16,4),(7-i*4,89-i*4,24,11,7),
-            (-10-i*4,102-i*6,26-i*4,12,8),(-27-i*2,110-i*4,15,7,5),
-            (-35,111-i*3,5,.3)],steps=4,n=22,flute=.016)
-    for s in (-1,1):
-        sweep(head,'Temple',light,[(18*s,86,15,4),(28*s,99,13,6),
-              (30*s,119,9,4),(24*s,140,12,.3)],steps=3)
+    gold = material('Blonde','#c18942',.545)
+    light = material('BlondeHigh','#deb16b',.51)
+    sweep(head,'Bun',light,[(-22,86,-18,5),(-18,75,-18,5),(-6,70,-18,4.6),
+          (8,73,-18,5),(16,84,-11,6)],axis=(0,0,1),n=18,steps=4,flute=.035)
+
+    def parting(x,y,z,a):
+        drop = max(0,y-87)*(.36-1.35*cos(a)-.29*sin(a))
+        drop = min(drop, 133-y)
+        return x,y+drop,z
+
+    loft(head,'Crown',gold,[(73,7,7),(76,19,22),(84,30,27),(98,35,31),
+         (110,32,29),(113,29,26)],4,48,parting)
+    sweep(head,'Fringe',gold,[(19,84,16,4),(9,84,24,10,8),
+          (-6,91,28,12.5,8),(-20,104,24,12,7),(-31,110,14,6,4),
+          (-35,107,5,.35)],axis=(0,1,0),steps=5,n=28,flute=.008)
+    sweep(head,'FringeEdge',light,[(17,82,15,1),(7,80,26,3),
+          (-8,86,31,2.9),(-23,98,27,2.1),(-34,108,14,.3)],
+          axis=(0,1,0),steps=4,n=14)
+    sweep(head,'Temple',light,[(10,82,17,4),(21,87,21,7),
+          (30,102,14,6),(32,115,8,3),(31,133,6,.32)],steps=4,n=20)
+    sweep(head,'Temple',gold,[(-28,95,10,4),(-31,114,8,5),
+          (-28,124,6,3),(-25,140,7,.3)],steps=3,n=16)
 
 
 def wrap_outfit():
@@ -647,7 +727,7 @@ def wrap_outfit():
     rows = []
     for i in range(7):
         t = i/6
-        y = 160 + (bottom-160)*t
+        y = 157 + (bottom-157)*t
         w = 16*(1-.98*t)
         d = 18+(10 if not pink else 2)*t + 1.45*sin(pi*t)
         rows.append([(w*u,y,d-3*u*u*(1-t)**2) for u in (-1,-.5,0,.5,1)])
@@ -827,6 +907,9 @@ def bake_recesses():
                 if dist is not None:
                     shadow += weight*(1-dist/reach)
             light = max(0, 1-shadow/10)
+            # Deep folds either side of the central red mask ridge.
+            if ob.name == 'Mask':
+                light *= .43+.57*exp(-(v.co.x/(SCALE*10))**2)
             attribute.data[v.index].color = (light, light, light, 1)
 
 
@@ -859,14 +942,14 @@ for slot in range(1, 5):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     centers = {None: Vector()}
     filename = 'face.png' if slot == 1 else f'face_p{slot}.png'
-    tone = ('#c37d4f','#c68b58','#e5c2c1','#efc5a6')[slot-1]
+    tone = ('#c57545','#c07e46','#e2bebd','#f6bd90')[slot-1]
     paint(slot, [int(tone[i:i+2],16) for i in (1,3,5)], filename)
-    face = material('Expression', filename, .51)
+    face = material('Expression', filename, .6 if slot == 2 else .535)
     skin = material('Vinyl', tone, .48)
     skin_shadow = material('SkinShadow', '#512c20', .66)
     mitt = material('Mitt', ('#cc935e','#261710','#ebd6c6','#291b14')[slot-1], .46)
-    raven = material('Hair', '#190e09', .64 if slot == 1 else .51)
-    lock = material('HairHigh', '#221510', .61 if slot == 1 else .49)
+    raven = material('Hair', '#160c07', .57 if slot == 1 else .53)
+    lock = material('HairHigh', '#1b0d08', .59 if slot == 1 else .49)
     coat = material('Jacket', ('#120b09','#b31513','#a44759','#1b3d9f')[slot-1], .415)
     cloth = material('Trousers', ('#130d0b','#ae2118','#692d22','#1d3884')[slot-1], .425)
     hinge = material('Joint', '#110b09', .50)
