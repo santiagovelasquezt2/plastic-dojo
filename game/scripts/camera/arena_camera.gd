@@ -51,6 +51,9 @@ var winner_zoom := 1.0
 var _fighters: Array = []
 # Untyped keys allow pruning a fighter that has already been freed.
 var _subjects: Dictionary[Variant, Subject] = {}
+var _safe_low := Vector2.INF
+var _safe_high := -Vector2.INF
+var _top_margin := .06
 var _initialized := false
 var _center := Vector3.ZERO
 var _velocity := Vector3.ZERO
@@ -75,9 +78,19 @@ func set_fighters(fighters: Array) -> void:
 	_fighters = fighters.duplicate()
 
 
+# A three- or four-seat opening can span multiple decks. Cut directly to
+# their shared composition before the first draw, then use the usual springs.
+func frame_opening() -> void:
+	if _fighters.size() >= 3:
+		_initialized = false
+		_physics_process(0)
+		reset_physics_interpolation()
+
+
 ## Clear all history on a round cut. Preserve authored lens offsets.
 func reset_tracking(center: Vector3) -> void:
 	hold_opening = false
+	_safe_low = Vector2.INF
 	_center = center
 	_velocity = Vector3.ZERO
 	_focus = Vector2.INF
@@ -189,6 +202,8 @@ func hold_winner() -> void:
 	winner_zoom = 1.20
 	hold_opening = false
 	global_position = Vector3(_center.x, _center.y, _center.z / winner_zoom)
+	if _fighters.size() >= 3:
+		_keep_in_view()
 
 
 func _physics_process(dt: float) -> void:
@@ -204,6 +219,9 @@ func _physics_process(dt: float) -> void:
 	var rise := 0.0
 	var fall := 0.0
 	var live := 0
+	_safe_low = Vector2.INF
+	_safe_high = -Vector2.INF
+	_top_margin = .06
 	for fighter in fighters:
 		if not is_instance_valid(fighter) or not fighter.is_inside_tree():
 			continue
@@ -227,6 +245,18 @@ func _physics_process(dt: float) -> void:
 		fall = maxf(fall, subject.floor_y - belt.y)
 		low = low.min(belt)
 		high = high.max(belt)
+		if fighters.size() >= 3:
+			# Simple subjects supply only their belt. For a full rig, also
+			# protect the soles and the overhead marker below the HUD strip.
+			var bottom := Vector2(belt.x, belt.y)
+			var top := bottom
+			if &"bodies" in fighter:
+				_top_margin = .18
+				var head: Vector3 = fighter.bodies.Head.global_position
+				bottom -= Vector2(.5, .86)
+				top = top.max(Vector2(head.x, head.y)) + Vector2(.5, .55)
+			_safe_low = _safe_low.min(bottom)
+			_safe_high = _safe_high.max(top)
 
 	if live > 0:
 		for objective in objectives:
@@ -239,6 +269,32 @@ func _physics_process(dt: float) -> void:
 		_ko_elapsed = minf(KO_SECONDS, _ko_elapsed + dt)
 		var depth := minf(max_distance, _center.z / _ko_zoom())
 		global_position = Vector3(_center.x, _center.y, depth) + _shake_offset(dt, depth)
+		if fighters.size() >= 3:
+			_keep_in_view()
+
+
+# Limit spring lag and the transient KO punch-in to the available overscan.
+# Work in the optical plane so the Glade offsets count towards the margins.
+# The upper strip reserves 14% for the HUD and 4% for the marker number.
+func _keep_in_view() -> void:
+	if not _safe_low.is_finite():
+		return
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var aperture := 2.0 * tan(deg_to_rad(fov * .5))
+	var span := _safe_high - _safe_low
+	var vertical := 1.0 - _top_margin - .06
+	var required := maxf(span.x / (.88 * aspect), span.y / vertical) / aperture
+	var depth := clampf(maxf(required, global_position.z), min_distance, max_distance)
+	var height := depth * aperture
+	var half_width := height * aspect * .44
+	var mid := (_safe_low + _safe_high) * .5
+	var room_x := maxf(0, half_width - span.x * .5)
+	var room_y := maxf(0, (vertical * height - span.y) * .5)
+	mid.y += (_top_margin - .06) * height * .5
+	global_position = Vector3(
+		clampf(global_position.x + h_offset, mid.x - room_x, mid.x + room_x) - h_offset,
+		clampf(global_position.y + v_offset, mid.y - room_y, mid.y + room_y) - v_offset,
+		depth)
 
 
 func _framing_distance(span: Vector3, count: int, aperture: float, aspect: float) -> float:

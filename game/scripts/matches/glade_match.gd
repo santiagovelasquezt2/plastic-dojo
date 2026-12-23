@@ -251,6 +251,7 @@ func _spawn_fighters(count: int) -> void:
 	vfx.clear()
 	camera.reset_tracking(_opening_center)
 	camera.hold_opening = count == 2 and stage.name == &"Glade" and mode_name == "Deathmatch"
+	hud.number_markers = not camera.hold_opening
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
@@ -277,9 +278,11 @@ func _spawn_fighters(count: int) -> void:
 		fighter.bind_visual_rig(rig)
 		_stances.append(ReadyStance.new(rig, fighter.facing))
 		fighters.append(fighter)
-		_update_player(i, 0.0)
 		fighter.reset_physics_interpolation()
 	camera.set_fighters(fighters)
+	camera.frame_opening()
+	for i in count:
+		_update_player(i, 0.0)
 	_bot_delay = 0.0
 	_brains.clear()
 
@@ -310,6 +313,7 @@ func _physics_process(dt: float) -> void:
 		_update_player(i, dt)
 		if _stances[i].released:
 			camera.hold_opening = false
+			hud.number_markers = true
 		hud.set_score(i + 1, mode.score_for(i))
 	if mode.winner >= 0:
 		# Hold the final picture locally. The match controller keeps
