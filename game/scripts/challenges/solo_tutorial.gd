@@ -132,7 +132,6 @@ var slam_hits := 0
 var _start_x := 0.0
 var _kicked := false
 var _last_tip := Vector3.ZERO
-var _spent_balls := {}
 var _card := 0
 var _rig: Node3D
 var _joints: Dictionary[String, Node3D] = {}
@@ -289,10 +288,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_resume()
 	elif move == &"review" and event.is_pressed():
 		_show_card(step)
-	elif move in [&"jump", &"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"guard", &"firefly", &"lightning_ball", &"slam"]:
+	elif move in arena.Actions.COMBAT or move in [&"pad_punch", &"pad_kick"]:
 		# Reuse the match's rising attacks here. C and R3 still invoke
 		# Slam, and Sharpshooter keeps its own aimed throw input.
-		if player.grounded and move in arena.RISING_ATTACKS and arena._aim(0).y > arena.Actions.THRESHOLDS.y:
+		if player.grounded and move in arena.RISING_ATTACKS and not player.has_melee_weapon() \
+				and arena._aim(0).y > arena.Actions.THRESHOLDS.y:
 			move = arena.RISING_ATTACKS[move]
 		arena.control(move, event.is_pressed())
 
@@ -338,11 +338,8 @@ func _place(points: Array, ink: Color) -> void:
 
 
 func _power(kind: StringName, point: Vector3, source: Object) -> void:
-	if arena.frozen or kind != &"lightning_ball" or lesson != kind or _spent_balls.has(source):
-		return
-	if targets.strike(point, point, .2):
-		_spent_balls[source] = true
-		arena.vfx.trigger(&"lightning_explosion", point)
+	if not arena.frozen and lesson == &"lightning_ball":
+		targets.strike_ball(kind, point, source, player)
 
 
 func _impact(_ko: bool) -> void:
@@ -385,7 +382,10 @@ func _physics_process(dt: float) -> void:
 				var window := player._window()
 				if player.frame > window.x and player.frame <= window.x + window.y:
 					if targets.strike(_last_tip, tip, .32 if move == &"firefly" else .18):
-						arena.vfx.trigger(&"firefly_burst" if move == &"firefly" else &"hit", tip)
+						if move == &"firefly":
+							player.firefly_contact(tip)
+						else:
+							arena.vfx.trigger(&"hit", tip)
 						_kicked = _kicked or strike == &"kick"
 						if lesson == &"punch" or targets.discs.is_empty():
 							_next()
@@ -398,7 +398,6 @@ func _physics_process(dt: float) -> void:
 				_next()
 		&"lightning_ball":
 			if targets.discs.is_empty():
-				_spent_balls.clear()
 				_next()
 		&"slam":
 			if slam_hits >= 2:

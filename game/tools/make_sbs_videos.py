@@ -74,16 +74,16 @@ REELS = {
         Shot("lightning_ball", "Lightning ball", TUTORIAL, 157.724233, 38,
              ("lightning_ball", "lightning_explosion")),
         Shot("slam", "Chi slam", TUTORIAL_V2, 334.916667, 47, ("chi_charge", "slam", "P2 hp 80")),
-        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 39, ("meditate", "chi_pulse")),
-        Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 26, ("firefly", "firefly_burst")),
+        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 50, ("meditate", "chi_pulse")),
+        Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 38, ("firefly", "firefly_burst")),
     ],
     "09_grab_throw_taunt": [
         Shot("grab_hold", "Grab and hold", TUTORIAL, 89.539455, 34, ("grab", "hold")),
         # Include the grab windup before the second throw, tree flash at T 5622.
         Shot("wall_slam", "Throw and wall slam", TUTORIAL, 92.926167, 46,
              ("grab", "throw", "wall_slam")),
-        Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",)),
-        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",)),
+        Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",), warmup=4),
+        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=19),
     ],
     "10_weapons_carry": [
         Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),

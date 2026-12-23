@@ -14,7 +14,7 @@ const ALPHA_BURSTS := [&"dust", &"mist"]
 const LENGTH := {
 	&"recovery_ring": 24, &"parry": 9,
 	&"hit": 16, &"weapon_hit": 6, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
-	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54,
+	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
 }
 const SOUND := {
@@ -23,14 +23,13 @@ const SOUND := {
 	&"slam": &"slam_boom", &"ko": &"gong_ko", &"firefly": &"firefly_dash",
 	&"charge": &"chi_charge", &"lightning_ball": &"whoosh",
 }
-# GUARD spans two rows on the left. BUBBLE uses rows 4–5 for a
+# GUARD spans two rows on the left. DOME uses rows 4–5 for a
 # sharper silhouette on the largest shockwave. HALO has its own falloff.
 const ATLAS_ROWS := 7
 const CELL := 96
-enum { GLOW, BEAD, RIM, CLOUD, GUARD, FLAME, SHELL = 7, BUBBLE, HALO = 12 }
+enum { GLOW, BEAD, RIM, CLOUD, GUARD, FLAME, SHELL = 7, DOME, HALO = 12 }
 const SHOCK_FRAME := 8
 const CHARGE_SETTLE := 15
-const ARC_ANGLES := [0.17, 1.22, 2.54, 4.01]
 
 class Effect:
 	var kind: StringName
@@ -69,7 +68,7 @@ var _center: Vector3
 func _ready() -> void:
 	global_transform = Transform3D.IDENTITY
 	mesh = _batch
-	var atlas := _make_atlas()
+	var atlas := ImageTexture.create_from_image(_make_atlas())
 	for mat in [_light, _alpha, _containment, _afterglow]:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -89,7 +88,7 @@ func _ready() -> void:
 
 
 # Analytical opacity masks, shared by every particle in both renderers.
-func _make_atlas() -> Texture2D:
+func _make_atlas() -> Image:
 	var image := Image.create_empty(CELL * 2, CELL * ATLAS_ROWS, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.057
@@ -123,13 +122,17 @@ func _make_atlas() -> Texture2D:
 			shell.a = 0.975 * (1.0 - smoothstep(0.38, 0.97, radius))
 			image.set_pixel(x + CELL, y + 3 * CELL, shell)
 	_guard_mask(image, noise)
-	# Sharp outside boundary and a longer falloff into the bubble.
+	# Bottom half stays clear below the deck. The advancing front is
+	# one broad band of ionised air with a diffuse interior.
 	for y in 2 * CELL:
 		for x in 2 * CELL:
 			var r := (Vector2(x, y) + Vector2.ONE * 0.5).distance_to(Vector2.ONE * CELL) / (0.98 * CELL)
-			var rim := exp(-absf(r - 0.88) / 0.021) * (1.0 - smoothstep(0.878, 0.888, r))
-			image.set_pixel(x, 4 * CELL + y, Color(Color.WHITE, rim))
-	return ImageTexture.create_from_image(image)
+			var rim := exp(-pow((r - .77) / .125, 2))
+			var density := (.31 + .69 * rim) * (1 - smoothstep(.83, .99, r))
+			density *= smoothstep(CELL - 4, CELL + 1, y)
+			var blue := Color("1442fa").lerp(Color("2964ff"), rim)
+			image.set_pixel(x, 4 * CELL + y, Color(blue, density))
+	return image
 
 
 func _guard_mask(image: Image, noise: FastNoiseLite) -> void:
@@ -178,7 +181,15 @@ func trigger(kind: StringName, point: Vector3) -> void:
 		var effect := _spawn(kind, point)
 		if cue in [&"punch", &"kick"]:
 			effect.strike = cue
-		if kind == &"block":
+		elif kind == &"firefly_burst":
+			# Trail rings recede along the incoming dash, including left
+			# and diagonal strikes. The detonation stays at the impact.
+			var nearest := H * H
+			for source in _tracked.values():
+				if source.kind == &"firefly" and source.origin.distance_squared_to(point) < nearest:
+					nearest = source.origin.distance_squared_to(point)
+					effect.angle = source.angle
+		elif kind == &"block":
 			# The contact signal carries a world point but no fighter ID.
 			var nearest := H * H
 			for source in _tracked.values():
@@ -202,7 +213,7 @@ func _spawn(kind: StringName, point: Vector3) -> Effect:
 
 
 func track(kind: StringName, point: Vector3, source: Object) -> void:
-	if kind not in [&"staff_trail", &"whip_trail", &"guard", &"charge", &"palm", &"chi_aura", &"firefly", &"lightning_ball"]:
+	if kind not in [&"staff_trail", &"whip_trail", &"taunt", &"guard", &"charge", &"palm", &"chi_aura", &"firefly", &"lightning_ball"]:
 		return
 	var id := source.get_instance_id()
 	var effect: Effect = _tracked.get(id)
@@ -217,7 +228,7 @@ func track(kind: StringName, point: Vector3, source: Object) -> void:
 		var travel := effect.origin.distance_to(point)
 		if travel > .001 and travel < .85:
 			_spawn(kind, effect.origin).end = point
-	if kind == &"firefly":
+	elif kind in [&"firefly", &"lightning_ball"]:
 		var delta_pos := point - effect.origin
 		var motion := Vector2(delta_pos.x, delta_pos.y)
 		if not motion.is_zero_approx():
@@ -250,7 +261,7 @@ func _physics_process(delta: float) -> void:
 	# A successful block emits a one-shot. The held stance has no moving
 	# signal, so follow the fighter's current guard direction.
 	for fighter in get_tree().get_nodes_in_group(&"ragdoll_fighters"):
-		if fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5:
+		if (fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5) or fighter.guarding_slam():
 			var direction: Vector3 = fighter._direction
 			var point: Vector3 = fighter.bodies.Torso.global_position + direction * .68
 			track(&"guard", point, fighter)
@@ -310,11 +321,8 @@ func _begin_effect(effect: Effect) -> void:
 	match effect.kind:
 		&"guard", &"block", &"guard_fade":
 			mat = _alpha
-		&"recovery_ring":
+		&"recovery_ring", &"slam", &"lightning_ball", &"firefly_burst", &"lightning_explosion":
 			mat = _containment
-		&"charge":
-			if effect.frame < CHARGE_SETTLE:
-				mat = _containment
 		&"hit":
 			if effect.strike != &"":
 				mat = _containment
@@ -346,8 +354,8 @@ func _stamp(mask: int, offset: Vector2, size: Vector2, tint: Color, opacity: flo
 	var a := Vector3(axis.x, axis.y, 0) * size.x
 	var b := Vector3(-axis.y, axis.x, 0) * size.y
 	var uv := Vector2((mask % 2) * 0.5, float(mask >> 1) / ATLAS_ROWS)
-	var width := 1.0 if mask == BUBBLE else 0.5
-	var height := (2.0 if mask in [GUARD, BUBBLE] else 1.0) / ATLAS_ROWS
+	var width := 1.0 if mask == DOME else 0.5
+	var height := (2.0 if mask in [GUARD, DOME] else 1.0) / ATLAS_ROWS
 	_batch.surface_set_color(Color(tint, clampf(opacity, 0, 1)))
 	_vertex(mid - a - b, uv)
 	_vertex(mid + a - b, uv + Vector2(width, 0))
@@ -377,69 +385,103 @@ func _draw_source(effect: Effect) -> void:
 	match effect.kind:
 		&"guard":
 			_guard(effect.facing, effect.angle, smoothstep(-1, 4, f), 1.0, f)
+		&"taunt":
+			var pulse := pow(.5 + .5 * cos((f - 3) * TAU / 12), 3)
+			_glow(Vector2.ZERO, 1.04, Color("ffdc49"), .26 + .55 * pulse)
+			_stamp(CLOUD, Vector2.ZERO, Vector2(.48, .93), GOLD, pulse * .52, 0, .19)
+			for i in 8:
+				var age := fposmod(f / 34 + i / 8.0, 1)
+				var pos := Vector2(.18 * sin(i * 4.7 + age * 3), age * .85 - .08)
+				_stamp(BEAD, pos, Vector2(.032, .056), GOLD, sin(age * PI), i + age * 5)
 		&"chi_aura":
-			_stamp(GLOW, Vector2.ZERO, Vector2(1.37, 1.19), Color("829ae2"),
-					0.58 + 0.1 * sin(phase), 0, -0.13)
-			_stamp(CLOUD, Vector2.DOWN * 0.16, Vector2(1.12, 0.56),
-					Color("617bd4"), 0.38, 0, -0.12)
+			var rise := smoothstep(10, 30, f)
+			var pulse := rise * (.92 + .08 * sin(f * .089))
+			var center := Vector2(0, .02)
+			# Layer the broad blue backlight behind the silhouette, leaving
+			# only reflected sky light over the belt and shoulders.
+			_stamp(GLOW, center, Vector2(1.47, 1.28), Color("003aff"), pulse, 0, -.19)
+			_stamp(BEAD, center, Vector2(1.06, .92), Color("2776ff"), pulse, 0, -.18)
+			_stamp(GLOW, center, Vector2(.98, .98), ICE, pulse, 0, -.17)
+			_stamp(BEAD, center, Vector2(.76, .62), Color.WHITE, pulse, 0, -.16)
+			_stamp(GLOW, center, Vector2(1.36, 1.1), Color("2174ff"), .44 * pulse, 0, .22)
+			for side in [-1, 1]:
+				var p := Vector2(side * .215, -.14 + .05 * sin(phase))
+				_glow(p, .43, Color("568fff"), .41 * pulse)
 		&"charge", &"palm":
 			_charge(effect, phase)
 		&"firefly":
-			_firefly(effect.angle, phase)
+			_firefly(effect.angle, phase, f)
 		&"lightning_ball":
-			_glow(Vector2.ZERO, 0.68, Color("476dfa"), 0.88)
-			_glow(Vector2.ZERO, 0.38, ICE, 0.86)
-			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (0.23 + 0.02 * sin(phase * 3)), ICE, 0.75)
+			_glow(Vector2.ZERO, .54, Color("194aff"), .89)
+			_glow(Vector2.ZERO, .30, Color("679eff"), .90)
+			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (.126 + .01 * sin(phase * 3)), ICE, .94)
 
 
 func _charge(effect: Effect, phase: float) -> void:
 	var f := effect.frame
-	var shell := 1.0 - smoothstep(6, CHARGE_SETTLE, f) if effect.kind == &"charge" else 0.0
-	var width := 0.45 + 0.032 * sin(phase * 2) + shell * (0.58 - 0.36 * smoothstep(0, 7, f))
-	# T 8827. The diffuse core contracts inside a nearly stationary shell.
-	if shell > 0:
-		var diameter := 1.04 * (1.34 + 0.26 * smoothstep(0, 6, f))
-		_stamp(BUBBLE, Vector2.ZERO, Vector2.ONE * diameter, Color("8499ff"), shell * 0.61)
-		for i in 4:
-			var speck := Vector2.from_angle(i * 2.4 + effect.phase + 0.65) * (0.335 + i * 0.04 + f * 0.009)
-			var size := 0.031 + 0.003 * sin(phase + i)
-			_glow(speck, size * 2.5, ICE, 0.32 * shell)
-			_stamp(BEAD, speck, Vector2.ONE * size, Color("95f1ff"), 0.8 * shell)
-	# Unequal gaps between families of filaments. Some split near the limb.
-	for i in ARC_ANGLES.size():
-		if shell > 0 and i == 0:
-			continue
-		var reach := lerpf(width * 0.53, 0.67 + 0.08 * sin(i * 3.1 + phase), shell)
-		var angle: float = effect.phase + f * 0.024 + ARC_ANGLES[i]
-		var tip := Vector2.from_angle(angle) * reach
-		_arc(Vector2.ZERO, tip, i * 8.1 + floorf(f * 0.5), 0.49 + 0.11 * shell, shell)
-		if shell > 0 and i == 3:
-			_arc(tip * 0.32, tip.rotated(0.16), i + floorf(f * 0.5), 0.38 * shell, shell)
-	if shell > 0:
-		# Overlapping soft lobes drift around the hot centre at different radii.
-		for i in 7:
-			var dir := Vector2.from_angle(phase * 0.63 + i * 2.4)
-			var pos := dir * Vector2(1.21, 0.79) * width * (0.263 + 0.083 * sin(phase + i * 4.7))
-			var diameter := width * (0.42 + 0.062 * cos(phase + i))
-			_stamp(BEAD, pos, Vector2.ONE * diameter, Color("74faff"), shell * 0.45)
-			_glow(pos, width * 0.77, Color("1a61ff"), shell * 0.52)
-		_glow(Vector2.ZERO, 1.47, Color("1543ff"), 0.82 * shell)
-		_glow(Vector2(0.068, -0.05), 0.92, Color("2dc2ff"), 0.81 * shell)
-	_glow(Vector2.ZERO, width * 1.54, Color("416cff"), 0.93)
-	_glow(Vector2.ZERO, width * 1.19, ICE, 0.94)
-	_stamp(BEAD, Vector2.ZERO, Vector2(width * 0.8, width * 0.74), Color("f8fdff"), 0.94)
+	if effect.kind == &"palm":
+		var up := smoothstep(0, 14, f)
+		var amount := (.38 + .62 * up) * (.93 + .07 * sin(phase * 3))
+		_stamp(GLOW, Vector2.ZERO, Vector2.ONE * .97, Color("123aff"), amount, 0, -.17)
+		_stamp(BEAD, Vector2.ZERO, Vector2.ONE * .55, Color("428dff"), amount, 0, -.15)
+		_stamp(GLOW, Vector2.ZERO, Vector2.ONE * .45, ICE, amount, 0, -.14)
+		_glow(Vector2.ZERO, .31, Color("95d8ff"), amount * .43)
+		return
+	# T 9459–9472. A broad soft flash contracts into a waist-level ball.
+	var shell := 1.0 - smoothstep(4, CHARGE_SETTLE, f)
+	var size := .65 + .82 * shell
+	_glow(Vector2.ZERO, size, Color("093eff"), .95)
+	_glow(Vector2.ZERO, size * .77, Color("126aff"), .85)
+	_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * .55, ICE, .56, phase)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (.19 + .44 * shell), Color.WHITE, .93)
+	for i in 6:
+		var speck := Vector2.from_angle(i * 2.4 + phase) * (.12 + .26 * shell)
+		_glow(speck, .10, ICE, .49 * shell)
 
 
-func _firefly(angle: float, phase: float) -> void:
-	# Keep the atmospheric light round as the fist changes direction.
-	var drift := Vector2.from_angle(phase) * 0.06
-	_glow(Vector2.ZERO, 1.42, Color("012dff"), 0.99)
-	_glow(Vector2.ZERO, 1.32, Color("011dfb"), 0.53)
-	_glow(Vector2.ZERO, 1.04, Color("0230ff"), 0.43)
-	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * 0.638, Color("71b2ff"), 0.50)
-	_stamp(CLOUD, drift, Vector2.ONE * 0.59, Color("99eeff"), 0.26, phase)
-	_stamp(FLAME, -drift, Vector2.ONE * 0.62, Color("a2edff"), 0.21, -phase)
-	_glow(-Vector2.from_angle(angle) * 0.04, 0.42, Color("dfffff"), 0.09)
+func _firefly(angle: float, phase: float, f: float) -> void:
+	var drift := Vector2.from_angle(phase) * .06
+	var burn := smoothstep(0, 2.5, f)
+	var length := .61 * burn
+	var tail := -Vector2.from_angle(angle) * length * .5
+	_stamp(GLOW, tail, Vector2(1.7 * length, .47), Color("4daaff"), .6 * burn, angle)
+	_glow(Vector2.ZERO, 1.34, Color("0826ff"), burn)
+	_glow(Vector2.ZERO, 1.20, Color("1259ff"), .92 * burn)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * .79, Color("2584ff"), .84 * burn)
+	_stamp(CLOUD, drift, Vector2.ONE * .66, ICE, .71 * burn, phase)
+	_stamp(FLAME, -drift, Vector2.ONE * .53, Color("a2edff"), .45 * burn, -phase)
+
+
+func _detonate(effect: Effect, t: float) -> void:
+	var dash := effect.kind == &"firefly_burst"
+	var grow := smoothstep(0, .16 if dash else .22, t)
+	var burn := 1 - smoothstep(.57 if dash else .12, .95, t)
+	var size := (.76 + .65 * grow) if dash else (.28 + .31 * grow)
+	_glow(Vector2.ZERO, size * 1.65, Color("034aff"), 1 - t * t)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size, Color("148eff") if dash else Color("287dff"), burn)
+	_glow(Vector2.ZERO, size, Color("50aaff"), (.66 if dash else .92) * burn)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.53 if dash else .41), Color.WHITE, burn)
+	for i in (24 if dash else 9):
+		var dir := Vector2.from_angle(effect.phase + 2.4 * i)
+		var radius := (.26 + t * (.73 + .19 * sin(i * 5.1))) * size
+		var color := Color("ffae37") if i % 3 == 0 else Color("73baff")
+		var tip := dir * (radius + .065)
+		_line(dir * radius, tip, .026, color, burn)
+		if dash and i % 3 == 0:
+			_stamp(BEAD, tip, Vector2.ONE * .085, color, burn)
+	if dash:
+		# The two pale rings and flecks travel back along the incoming
+		# path. They continue separating after the white core contracts.
+		var wake := smoothstep(0, .16, t) * (1 - smoothstep(.72, 1, t))
+		for i in 2:
+			var offset := Vector2(-.08 - t * (1.81 + .38 * i), 0).rotated(effect.angle)
+			_stamp(RIM, offset, Vector2(.43, 1.4) * (.72 + .48 * t), ICE, .63 * wake, effect.angle - .18)
+		for i in 18:
+			var phase := effect.phase + 2.4 * i
+			var p := Vector2(-.31 - t * (.55 + .19 * i), (.12 + .23 * t) * sin(phase))
+			var scale := .065 + .031 * cos(phase)
+			_stamp(BEAD, p.rotated(effect.angle), Vector2.ONE * scale, Color("5d9aff"), .82 * wake)
+		_glow(Vector2(-.78, .02).rotated(effect.angle), .87, Color("ffb432"), burn)
 
 
 func _draw_burst(effect: Effect) -> void:
@@ -475,46 +517,40 @@ func _draw_burst(effect: Effect) -> void:
 			else:
 				_contact(f, effect.phase)
 		&"chi_pulse":
-			var offset := Vector2(0, 0.34 - t * 0.72)
-			_glow(offset, 0.64, ICE, fade * 0.69)
-			_stamp(GLOW, offset, Vector2(0.29, 0.53), Color("fffceb"), fade)
+			var flare := sin(PI * t)
+			var offset := Vector2(.12 * flare, .25 - .32 * t)
+			_glow(offset, .72, Color("ffaf3c"), .9 * flare)
+			_glow(offset, .44, GOLD, flare)
+			_stamp(BEAD, offset, Vector2(.27, .31), Color.WHITE, flare)
+			_glow(Vector2(0, -.19), .50, Color("fff8d0"), .92 * fade)
 		&"lightning_arc":
 			var d := (effect.end - effect.origin) / H
 			_arc(Vector2.ZERO, Vector2(d.x, d.y), effect.phase + floorf(f), fade)
 		&"lightning_explosion", &"firefly_burst":
-			var size := 0.46 + 0.64 * smoothstep(0, 0.34, t)
-			var burn := 1.0 - smoothstep(0.36, 0.93, t)
-			if effect.kind == &"lightning_explosion":
-				for i in 7:
-					var tip := Vector2.from_angle(effect.phase + i * 0.898) * size * 0.49
-					_arc(Vector2.ZERO, tip, i + floorf(f / 2), fade)
-			_glow(Vector2.ZERO, size * 1.38, BLUE, 1.0 - t * t)
-			_glow(Vector2.ZERO, size, ICE, burn)
-			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * 0.68, Color("f6fdff"), burn)
+			_detonate(effect, t)
 		&"dust":
 			_landing(t)
 		&"mist":
-			# Two billows per five samples. Keep their centres on the actual
-			# path, with a little buoyancy and lateral drift as they detach.
-			if effect.last_sample % 5 in [0, 3]:
-				var drift := Vector2.from_angle(effect.angle).orthogonal() * sin(effect.phase)
-				var pos := drift * 0.053 + Vector2(0, 0.173 * t)
-				pos += Vector2.from_angle(effect.angle) * 0.067 * sin(PI * t)
-				var size := 0.334 + 0.031 * sin(effect.phase)
-				var strength := smoothstep(0.0, 0.21, t) * (1.0 - smoothstep(0.84, 1.0, t))
-				var tint := Color("a0ccff").lerp(Color("697cb8"), smoothstep(0.07, 0.48, t))
-				_stamp(BEAD, pos, Vector2.ONE * size, tint, strength * 0.215, 0, -0.08)
-				_stamp(FLAME, pos, Vector2.ONE * size, tint, strength * 0.24, 0, -0.08)
-				_stamp(CLOUD, pos, Vector2.ONE * size * 1.34, ICE, strength * 0.19, 0, -0.08)
+			var path := Vector2.from_angle(effect.angle)
+			var drift := path.orthogonal() * sin(effect.phase)
+			var pos := drift * .085 + Vector2(0, .14 * t)
+			var size := .31 + .09 * sin(effect.phase)
+			var strength := smoothstep(0, .13, t) * (1 - smoothstep(.4, 1, t))
+			_stamp(CLOUD, pos, Vector2.ONE * size * 1.14, Color("92caff"), strength * .61, effect.phase, -.08)
+			_stamp(FLAME, pos, Vector2.ONE * size, Color("acd9ff"), strength * .34, 0, -.08)
 		&"smoke":
-			var pos := Vector2.from_angle(effect.phase) * t * 0.067
-			_stamp(CLOUD, pos, Vector2.ONE * (0.32 - t * 0.15), BLUE,
-					0.52 * (1.0 - t * t), effect.phase + t, -0.08)
+			_stamp(GLOW, Vector2.ZERO, Vector2(.68, .25), Color("4072ef"), .36 * fade, effect.angle)
 		&"slam":
-			var width := 0.5 + 2.63 * (1.0 - pow(fade, 3))
-			_stamp(RIM, Vector2.ZERO, Vector2.ONE * width, BLUE, 1.0 - smoothstep(0.33, 0.8, t))
-			_stamp(CLOUD, Vector2.ZERO, Vector2(width * 1.3, width), BLUE, fade)
-			_stamp(GLOW, Vector2.ZERO, Vector2(width, 0.84), Color("eeedf8"), fade)
+			# V2 20159–20176. A floor flash leads the cobalt shock front.
+			var size := .39 + .175 * f
+			var wave := smoothstep(1, 7, f) * (1 - smoothstep(11, 23, f))
+			_stamp(DOME, Vector2.ZERO, Vector2(size, size * .94), Color.WHITE, wave)
+			_stamp(GLOW, Vector2(0, .08), Vector2(1.64, 1.18), Color("165bff"), fade * .93)
+			var core := smoothstep(-1, 7, f) * (1 - smoothstep(9, 18, f))
+			_stamp(GLOW, Vector2(0, .08), Vector2(1.32, .78), ICE, .85 * core)
+			_stamp(BEAD, Vector2(0, .1), Vector2(.65, .41), Color.WHITE, .34 * fade + .66 * core)
+		&"winner":
+			_stamp(GLOW, Vector2.ZERO, Vector2(1.3, 1.7), Color("ffae42"), .45, 0, -.25)
 		&"ko":
 			_knockout(f, effect.phase)
 

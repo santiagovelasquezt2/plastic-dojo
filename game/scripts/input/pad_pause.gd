@@ -65,7 +65,7 @@ func _reconnected(seat: int) -> void:
 func _released(seat: int, action: StringName) -> void:
 	# The match cannot consume releases while paused. Preserve the other
 	# players' grips and guards if they are still held when play resumes.
-	if _owns_pause and seat < players and seat not in bot_seats and action in [&"grab", &"guard", &"firefly", &"move_down"]:
+	if _owns_pause and seat < players and seat not in bot_seats and action in [&"grab", &"guard", &"firefly", &"move_down", &"taunt", &"lightning_ball", &"meditate"]:
 		interrupted.emit(seat)
 
 

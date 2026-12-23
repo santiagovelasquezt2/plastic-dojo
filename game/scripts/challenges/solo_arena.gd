@@ -9,6 +9,14 @@ const BAO := preload("res://scenes/characters/master_bao.tscn")
 var player: Fighter
 var frozen := false
 var grab_held := false
+var _focus := &""
+var _focus_tick := 0.0
+var _return_tick := 0.0
+var _overview: Vector3
+var _start_lens: Vector3
+var _end_lens: Vector3
+var _start_hip: Vector3
+var _lead: Vector3
 
 
 func _ready() -> void:
@@ -112,6 +120,7 @@ func replace_enemy() -> void:
 func set_frozen(value: bool) -> void:
 	frozen = value
 	if value:
+		_focus = &""
 		grab_held = false
 		player.release_action()
 		player.set_move(0)
@@ -125,6 +134,8 @@ func tick(dt := 0.0) -> void:
 		dt = get_physics_process_delta_time()
 	for i in fighters.size():
 		_update_player(i, dt)
+	if hud.tutorial:
+		_follow_chi(dt)
 	var axis := _movement()
 	if not _stances.is_empty() and absf(axis.x) > 0.05:
 		_stances[0].release()
@@ -135,6 +146,64 @@ func tick(dt := 0.0) -> void:
 	player.set_aim(_aim(0))
 	if grab_held and player.action == &"" and not player.grip and not player.carrying:
 		player.press(&"grab", _aim(0), true)
+
+
+# Keep both the lesson and the comparison take on the same physics clock.
+# Track from the current lens, including a second move during the return.
+func _follow_chi(dt: float) -> void:
+	var move := player.action
+	var hip := player.pelvis.global_position
+	if move == &"" and player._coast_tick >= 0:
+		move = &"firefly"
+	if move not in [&"meditate", &"slam", &"lightning_ball", &"firefly"]:
+		if _focus != &"":
+			_return_tick += dt * 60
+			camera.global_position = _end_lens.lerp(_overview, smoothstep(12, 42, _return_tick))
+			if _return_tick >= 42:
+				_focus = &""
+		return
+	if _focus != move or _return_tick > 0:
+		if _focus == &"":
+			_overview = camera.global_position
+		_start_lens = camera.global_position
+		_start_hip = hip
+		_lead = player._direction
+		_focus = move
+		_focus_tick = 0
+		_return_tick = 0
+	var t := _focus_tick
+	var blend := smoothstep(0, 18, t)
+	var target := _start_lens
+	match move:
+		&"lightning_ball":
+			# Lead along the launch axis, allowing for the ballistic drop.
+			# A stick reversal would otherwise pan six metres in one tick.
+			_lead = _lead.move_toward(player._direction, dt * 6)
+			target = _start_hip + Vector3(3 * _lead.x, .12 + 1.9 * _lead.y, 9.27)
+		&"slam":
+			blend = smoothstep(0, 26, t)
+			target = Vector3(_start_hip.x + 1.44 * player.facing, player._ground_y + 1.26,
+					7.13 + .40 * smoothstep(57, 68, t))
+		&"meditate":
+			var rise := maxf(0, hip.y - player._ground_y - .85)
+			target = Vector3(_start_hip.x, player._ground_y + 1.05 + rise * .87,
+					7.27 - .3 * smoothstep(8, 75, t))
+		&"firefly":
+			# Keep the contact high in frame as the fist goes through it.
+			# Let the falling body reach the lower edge before catching up.
+			var settle := smoothstep(31, 51, t)
+			var shelf := clampf(_start_hip.y * .58, 1.37, 2.96)
+			var height := hip.y + .28 + .34 * sin(PI * smoothstep(8, 36, t))
+			# Leave the foreground blur below the fighter even in a steep dive.
+			height = clampf(lerpf(shelf, 1.37, settle), height, hip.y + 1.28)
+			var lag := lerpf(1.28, .15, smoothstep(41, 51, t))
+			target.x = lerpf(_start_lens.x, hip.x - lag * _lead.x, smoothstep(10, 41, t))
+			target.y = lerpf(_start_lens.y, height, smoothstep(0, 17, t))
+			target.z = lerpf(_start_lens.z, 7.12, smoothstep(7, 41, t))
+			blend = 1
+	_end_lens = _start_lens.lerp(target, blend)
+	camera.global_position = _end_lens
+	_focus_tick += dt * 60
 
 
 func _movement() -> Vector2:
@@ -169,6 +238,6 @@ func control(move: StringName, pressed: bool) -> void:
 			return
 		if move in [&"heavy_punch", &"heavy_kick", &"pad_punch", &"pad_kick"] and player.has_melee_weapon():
 			move = &"throw"
-		player.press(move, _aim(0), move in [&"grab", &"lightning_ball", &"meditate"])
-	elif move in [&"grab", &"guard", &"lightning_ball", &"meditate"] and player.action in [move, &""]:
+		player.press(move, _aim(0), move in Actions.HELD)
+	elif move in Actions.HELD and (player.action in [move, &""] or (move == &"guard" and player.guarding_slam())):
 		player.release_action()
