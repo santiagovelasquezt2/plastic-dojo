@@ -19,6 +19,78 @@ size = Vector3(0.5, 20, 2)
 radius = 0.454054
 height = 0.69
 
+[sub_resource type="Shader" id="Shader_focus"]
+code = "shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, fog_disabled;
+uniform sampler2D opaque : hint_screen_texture, filter_linear, repeat_disable;
+uniform sampler2D depths : hint_depth_texture, filter_nearest, repeat_disable;
+
+void vertex() {
+    POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+
+void fragment() {
+    // Reconstruct depth relative to the fighting lane, including stage scale.
+    vec2 uv = SCREEN_UV;
+    float d = textureLod(depths, uv, 0.0).r;
+    vec4 clip = vec4(uv * 2.0 - 1.0, mix(CLIP_SPACE_FAR, 1.0, d), 1.0);
+    vec4 view_pos = INV_PROJECTION_MATRIX * clip;
+    vec3 world = (INV_VIEW_MATRIX * vec4(view_pos.xyz / view_pos.w, 1.0)).xyz;
+    vec3 axis = MODEL_MATRIX[2].xyz;
+    float back = dot(MODEL_MATRIX[3].xyz - world, axis) / dot(axis, axis);
+    float blur = 1.16 * smoothstep(1.25, 4.0, back) + 1.03 * smoothstep(4.0, 7.5, back);
+    vec3 col = textureLod(opaque, uv, 0.0).rgb;
+    if (blur > 0.1) {
+        vec2 radius = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * blur / 360.0;
+        vec2 dir = vec2(1.0, 0.0);
+        for (int i = 0; i < 12; i++) {
+            dir = mat2(vec2(-0.73737, 0.67549), vec2(-0.67549, -0.73737)) * dir;
+            col += textureLod(opaque, uv + dir * radius * sqrt((float(i)+1.0)/12.0), 0.0).rgb;
+        }
+        col /= 13.0;
+    }
+    ALBEDO = col;
+    ALPHA = 1.0;
+}"
+
+[sub_resource type="ShaderMaterial" id="Material_focus"]
+render_priority = -120
+shader = SubResource("Shader_focus")
+
+[sub_resource type="QuadMesh" id="Mesh_focus"]
+material = SubResource("Material_focus")
+size = Vector2(2, 2)
+
+[sub_resource type="Shader" id="Shader_blossom"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+void vertex() {
+    float t = TIME * 0.38;
+    float origin = (329.0 - (1.0 - UV.y) * 360.0) / 46.25;
+    VERTEX.y += mod(origin - t + 0.45, 7.9) - 0.45 - origin;
+    VERTEX.x += 0.29 * sin(3.2*t + VERTEX.z * 1.6 + VERTEX.x);
+}
+void fragment() {
+    vec3 pink = COLOR.rgb * (0.92 + 0.16 * texture(grain, UV).r);
+    ALBEDO = OUTPUT_IS_SRGB ? pink : pow(pink, vec3(2.2));
+    ALPHA = 0.45 * smoothstep(0.48, 0.95, UV.x);
+}"
+
+[sub_resource type="ShaderMaterial" id="Material_blossom"]
+shader = SubResource("Shader_blossom")
+
+[sub_resource type="GDScript" id="Script_optics"]
+script/source = "extends MeshInstance3D
+
+@export var blossom: ShaderMaterial
+
+func apply_translucency() -> void:
+    var petals: MeshInstance3D = get_node(\"../Scenery/petals\")
+    blossom.set_shader_parameter(\"grain\", petals.material_override.get_shader_parameter(\"grain\"))
+    petals.material_override = blossom
+"
+
 [sub_resource type="Shader" id="Shader_lens"]
 code = "shader_type canvas_item;
 render_mode unshaded, blend_disabled;
@@ -28,16 +100,16 @@ void fragment() {
 	float edge = smoothstep(0.54, 1.38, length(2.0 * uv - 1.0));
 	float scale = max(0.0, log2(1.0 / (360.0 * SCREEN_PIXEL_SIZE.y)));
 	vec3 detail = textureLod(scene, uv, 0.0).rgb;
-	vec3 soft = textureLod(scene, uv, scale + 1.18).rgb;
-	vec3 light = textureLod(scene, uv, scale + 3.28).rgb;
-	vec3 veil = textureLod(scene, uv, scale + 4.86).rgb;
-	vec3 col = mix(detail, soft, 0.58 + 0.25*edge);
-	float haze = smoothstep(0.19, 0.63, veil.g);
-	col = mix(col, light, haze * 0.52 + 0.07*edge);
-	col += max(light - vec3(0.26), vec3(0.0)) * vec3(0.16,0.14,0.14);
-	col += max(veil - vec3(0.19), vec3(0.0)) * vec3(0.235,0.206,0.195);
-	col += vec3(0.003,0.003,0.008) * (1.0 - smoothstep(0.04,0.32,col.g));
-	COLOR = vec4(col * (1.0 - 0.31*edge*(1.0-haze)), 1.0);
+	vec3 soft = textureLod(scene, uv, scale + 0.86).rgb;
+	vec3 light = textureLod(scene, uv, scale + 3.24).rgb;
+	vec3 veil = textureLod(scene, uv, scale + 4.46).rgb;
+	vec3 col = mix(detail, soft, 0.37 + 0.2*edge);
+	float haze = smoothstep(0.18, 0.59, veil.g);
+	// Scatter the sunset into dark edges, preserving the peach sky at the source.
+	float spill = max(0.0, light.g-0.235)*0.57 + max(0.0, veil.g-0.19)*0.58;
+	col += vec3(1.0,0.73,0.39)*spill*(1.0-smoothstep(0.26,0.81,col.g));
+	col += vec3(0.004,0.002,0.008) * (1.0 - smoothstep(0.04,0.32,col.g));
+	COLOR = vec4(col * (1.0 - 0.44*edge*(1.0-haze)), 1.0);
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_lens"]
@@ -122,6 +194,13 @@ position = Vector3(-2.6, 0, 0)
 [node name="SpawnP4" type="Marker3D" parent="."]
 position = Vector3(2.6, 0, 0)
 
+[node name="Focus" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+extra_cull_margin = 16384.0
+mesh = SubResource("Mesh_focus")
+script = SubResource("Script_optics")
+blossom = SubResource("Material_blossom")
+
 [node name="Lens" type="CanvasLayer" parent="."]
 layer = -5
 
@@ -133,3 +212,5 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[connection signal="ready" from="." to="Focus" method="apply_translucency"]
