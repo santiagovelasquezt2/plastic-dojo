@@ -177,7 +177,7 @@ func _weapon_arm(side: String, prop: WeaponProp, support: bool) -> void:
 		var to_shoulder := upper.global_position - centre
 		var along := to_shoulder.dot(shaft)
 		var radius := sqrt(maxf(0, (a + b) ** 2 - to_shoulder.length_squared() + along * along))
-		var grip := .32 if side == "L" else -.32
+		var grip := .385 if side == "L" else -.385
 		target = centre + shaft * clampf(grip, along - radius, along + radius)
 	var span := target - upper.global_position
 	var d := clampf(span.length(), absf(b - a) + .001, a + b - .001)
@@ -201,7 +201,9 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	if armed:
 		yaw = -12.0
 		if fighter.held_prop.kind == &"staff":
-			yaw = 10 + 65 * absf(sin(fighter.held_prop.rotation.z))
+			# Rotate the shoulder line with the grip pair. The palms
+			# exchange screen sides without jumping across the shaft.
+			yaw = -12 + rad_to_deg(fighter.held_prop.rotation.z) * fighter.facing
 		if fighter.action == &"throw":
 			yaw += 42 * (1 - smoothstep(3, 8, fighter.frame))
 	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw))

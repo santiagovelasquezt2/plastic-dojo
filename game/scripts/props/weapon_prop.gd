@@ -59,6 +59,7 @@ var _struck: Array[Node] = []
 var _swinging := false
 var _sweep_angle := 0.0
 var _life := 0.0
+var _deflected := false
 var _grip_offset := 0.0
 var _bend := 0.0
 var _bend_rate := 0.0
@@ -212,6 +213,13 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 	_life = 0.0
 	_struck.clear()
 	_angle = PI if fighter.facing < 0 and kind in [&"nunchaku", &"fish"] else 0.0
+	if kind == &"staff":
+		# The two palms guide one rigid lever. Query the fighting plane
+		# for contacts instead of wedging the trailing cap in the deck.
+		collision_mask &= ~(WORLD | FIGHTER)
+		center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
+		center_of_mass = Vector3.ZERO
+		_deflected = false
 	if kind == &"fish":
 		# Drive rotation about the narrow tail, leaving the palm pin neutral.
 		center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
@@ -246,6 +254,33 @@ func _set_grip_offset(offset: float) -> void:
 	_grip_offset = offset
 	$Collision.position.x = offset
 	$Model.position.x = offset
+
+
+# The physical wrist is the motor pivot. Solve the two-hand centre in
+# chest space, then put the collider and the mesh on that same rigid axis.
+func _staff_socket() -> void:
+	var chest := holder.bodies.Torso
+	var side := holder.facing
+	var pitch := rotation.z * side
+	var steep := absf(sin(pitch))
+	var centre := chest.global_position
+	centre.x += side * (.07 + .16 * steep)
+	centre.y += .035 - .055 * steep
+	centre.z += .26
+	if holder.action == &"throw":
+		var pull := smoothstep(0, 4, holder.frame)
+		var cast := smoothstep(4, 9, holder.frame)
+		if holder._direction.y < -.95:
+			centre.y -= .31 * cast
+		else:
+			centre.x += side * (-.22 * pull + .43 * cast)
+			centre.y += .08 * (pull - cast)
+	elif holder._weapon_clock >= 0:
+		centre.x += side * .085 * sin(2 * pitch)
+		centre.y += .06 * sin(2 * pitch)
+	var offset := to_local(centre)
+	$Collision.position = offset
+	$Model.position = offset
 
 
 func _flex(dt: float) -> void:
@@ -297,7 +332,15 @@ func _detach() -> void:
 		holder.held_prop = null
 	for part in _parts:
 		part.collision_mask |= WORLD
-	if _grip_offset != 0.0:
+	if kind == &"staff":
+		var centre: Vector3 = $Collision.global_position
+		_set_grip_offset(0)
+		$Collision.position = Vector3.ZERO
+		$Model.position = Vector3.ZERO
+		global_position = centre
+		center_of_mass_mode = CENTER_OF_MASS_MODE_AUTO
+		collision_mask |= FIGHTER
+	elif _grip_offset != 0.0:
 		_set_grip_offset(0)
 	if kind == &"fish":
 		set_collision_mask_value(3, true)
@@ -352,6 +395,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if _thrown and sleeping:
 		_thrown = false
+		if _deflected:
+			_deflected = false
+			collision_mask |= FIGHTER
 	if _life > 0:
 		_life -= dt
 		if _life <= 1e-6:
@@ -370,15 +416,10 @@ func _physics_process(dt: float) -> void:
 				_close_chain()
 			if kind == &"fish":
 				set_collision_mask_value(3, not (holder._whip_turn and holder._weapon_clock >= 0))
-			if kind == &"staff" or kind == &"fish":
-				var socket := .285
-				if kind == &"staff":
-					var turning := holder._staff_turn and holder._weapon_clock >= 0
-					socket = 0.0 if turning else -.30 * holder.facing
-				if holder.action == &"throw":
-					socket = 0.0
-				if _grip_offset != socket:
-					_set_grip_offset(move_toward(_grip_offset, socket, 3.0 * dt))
+			if kind == &"staff":
+				_staff_socket()
+			elif kind == &"fish" and holder.action == &"throw":
+				_set_grip_offset(move_toward(_grip_offset, 0, 3.0 * dt))
 			# T 4810–4822, about 0.2 s to bring the shaft down to horizontal.
 			var turn := angle_difference(rotation.z, _angle)
 			var whip := kind in [&"fish", &"nunchaku"] and holder._whip_turn and holder._weapon_clock >= 0
@@ -409,7 +450,7 @@ func _physics_process(dt: float) -> void:
 				_sweep_angle = fmod(_sweep_angle, PI) if _swinging and speed * _sweep_angle > 0 else 0.0
 				_swinging = true
 				# The fish crosses PI and rebounds in one measured slap.
-				if not (whip and kind == &"fish"):
+				if not (whip and kind == &"fish") and not (kind == &"staff" and holder._staff_turn):
 					_struck.clear()
 				_cue(&"whoosh", global_position)
 			elif absf(speed) < 1 and holder._weapon_pause <= 0:
@@ -550,6 +591,13 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 			if kind == &"fish" and holder and holder._whip_turn and holder._weapon_clock >= 0:
 				launch = Vector3(holder.facing * .85, 14.6, 0)
 			if target.receive_hit(_source, 10, launch, true, ceramic):
+				if kind == &"staff" and _thrown and not _deflected:
+					# The first contact expends the throw. Let the staff
+					# fall past the fighters until it comes to rest.
+					_deflected = true
+					collision_mask &= ~FIGHTER
+					linear_velocity = Vector3(-signf(velocity.x) * 1.6, -2.8, 0)
+					angular_velocity.z = -signf(velocity.x) * 5.2
 				if kind in [&"staff", &"fish", &"nunchaku", &"shuriken"]:
 					if holder:
 						holder._weapon_pause = 2.0

@@ -383,6 +383,7 @@ func swing_prop(aim: Vector2, full_turn := false) -> void:
 			if _weapon_clock < 0 or (full_turn and not _staff_turn):
 				_weapon_clock = 0
 				_staff_turn = full_turn
+				held_prop._struck.clear()
 			elif not _staff_turn and absf(aim.x) > 0.7 and _weapon_clock < 22:
 				_weapon_clock = 22
 		held_prop.swing(aim)
@@ -921,7 +922,8 @@ func _strike_impulse() -> void:
 				if prop.kind == &"staff":
 					if aim.y > -0.2 and aim.y < 0.12:
 						aim = Vector2(aim.x, 0.12).normalized()
-					prop.rotation.z = aim.angle()
+					# The downward release lands broadside on the boards.
+					prop.rotation.z = -.065 * facing if aim.y < -.95 else aim.angle()
 				prop.throw_prop(aim)
 			elif holding_prop:
 				prop_thrown.emit(Vector3.ZERO if _default_throw else _direction)
@@ -1149,31 +1151,42 @@ func _blocking(incoming: Vector3) -> bool:
 	return action == &"guard" and _hold and frame >= 3 and incoming.dot(_direction) > 0.35
 
 
-# The support hand holds the shaft 14 cm out of plane. The two physical
-# radii (4.2 + 7.1 cm) cannot meet at that offset. Test the same shaft in
-# the combat plane for low passes and keep WeaponProp's per-pass hit list.
+# The shaft travels in front of the fighter. Sweep both ends in the
+# combat plane, including intermediate angles on the fast return.
 func _staff_sweep(staff: WeaponProp) -> void:
 	var collider: CollisionShape3D = staff.get_node("Collision")
 	_staff_query.shape = collider.shape
 	var pose := collider.global_transform
 	pose.origin.z = pelvis.global_position.z
-	_staff_query.transform = pose
-	var hits := get_world_3d().direct_space_state.intersect_shape(_staff_query, 64)
-	if hits.size() > 1:
-		hits.sort_custom(_hit_precedes)
-	for hit in hits:
-		var shin := hit.collider as RigidBody3D
-		if not shin or not shin.name.begins_with("Shin"):
-			continue
-		var target := shin.get_parent() as ActiveRagdollFighter
-		if not target or target == self or not target.grounded or target.health <= 0:
-			continue
-		var lever := (shin.global_position - pose.origin).limit_length(1.36)
-		var relative := staff.linear_velocity + staff.angular_velocity.cross(lever) - shin.linear_velocity
-		if relative.length() >= 3 and absf(relative.x) > 0.01:
-			staff._resolve(shin, shin.global_position, relative, 0)
-			if staff.holder != self:
-				return
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var samples := maxi(1, ceili(absf(staff.angular_velocity.z) * 1.36 * dt / .095))
+	for i in samples:
+		var elapsed := dt * (samples - i - 1) / samples
+		var axis := pose.basis.rotated(Vector3.BACK, -staff.angular_velocity.z * elapsed)
+		var centre := pose.origin - staff.linear_velocity * elapsed
+		_staff_query.transform = Transform3D(axis, centre)
+		var hits := get_world_3d().direct_space_state.intersect_shape(_staff_query, 64)
+		if hits.size() > 1:
+			hits.sort_custom(_hit_precedes)
+		for hit in hits:
+			var part := hit.collider as RigidBody3D
+			if not part:
+				continue
+			var target := part.get_parent() as ActiveRagdollFighter
+			if not target or target == self or target.health <= 0 or staff._struck.has(target):
+				continue
+			var distance := clampf(axis.y.dot(part.global_position - centre), -1.32, 1.32)
+			if absf(distance) < .49 and not part.name.begins_with("Shin"):
+				continue
+			var lever := axis.y * distance
+			var relative := staff.linear_velocity + staff.angular_velocity.cross(lever) - part.linear_velocity
+			if relative.length() >= 3:
+				# The forward cap pushes away even when its tangent is vertical.
+				var side := signf(target.pelvis.global_position.x - pelvis.global_position.x)
+				relative.x = side * maxf(.01, absf(relative.x))
+				staff._resolve(part, centre + lever, relative, 0)
+				if staff.holder != self or _weapon_pause > 0:
+					return
 
 
 # WeaponProp emits struck immediately before resolving damage. Keep the
@@ -1563,7 +1576,6 @@ func _seat_grip(prop: WeaponProp) -> void:
 	var hand := bodies.LowerArmL if facing > 0 else bodies.LowerArmR
 	var point := hand.to_global(Vector3.DOWN * (21 if prop.kind == &"staff" else 14) * PX)
 	if prop.kind == &"staff":
-		prop._set_grip_offset(0 if _staff_turn and _weapon_clock >= 0 else -.30 * facing)
 		point.z += 0.14
 		prop.released.connect(_return_staff.bind(prop, hand.global_position.z), CONNECT_ONE_SHOT)
 	var pin := prop.grip
@@ -1972,6 +1984,8 @@ func _pose() -> Array[float]:
 				pose_angles[4] = 54 + 30 * cast + 32 * recover
 				if held_prop:
 					var pitch := 24 * load + (aim - 24) * cast
+					if _direction.y < -.95:
+						pitch = -5 * cast
 					held_prop.swing(Vector2(facing * cos(deg_to_rad(pitch)), sin(deg_to_rad(pitch))))
 			if action == &"firefly" and frame <= _dash_end:
 				# Aim the fist along the dash even when the reference turns
@@ -2102,8 +2116,13 @@ func _pose() -> Array[float]:
 	if is_instance_valid(held_prop) and action != &"throw":
 		if held_prop.kind == &"staff":
 			if _motion.clip != Motion.STAFF or not _staff_turn:
-				upper = 12 + 88 * absf(sin(held_prop.rotation.z))
-				lower = 79 + 64 * absf(sin(held_prop.rotation.z))
+				if grounded:
+					var wind := clampf(held_prop.angular_velocity.z * facing / 10, -1, 1)
+					lean += 16 * wind
+					thigh += 22 * absf(wind)
+					shin -= 11 * absf(wind)
+				upper = 23 + 62 * absf(sin(held_prop.rotation.z))
+				lower = 125 + 35 * absf(sin(held_prop.rotation.z))
 				var support := _staff_support(upper, lower)
 				rear_upper = support.x
 				rear_lower = support.y
@@ -2119,6 +2138,10 @@ func _pose() -> Array[float]:
 				if span.x < 0:
 					span.x = -span.x
 					span.y *= 1 - 2 * smoothstep(0, 0.20, span.x)
+				var torque := smoothstep(6, 18, _motion.tick) - smoothstep(27, 39, _motion.tick)
+				lean = lerpf(lean, -24, torque * .65)
+				thigh = lerpf(thigh, 52, torque)
+				shin = lerpf(shin, -11, torque)
 				var shoulder := Vector2.RIGHT.rotated(deg_to_rad(lean)) * 44 * PX
 				var front := _staff_arm(centre + span - shoulder, true)
 				var back := _staff_arm(centre - span + shoulder, false)
@@ -2239,8 +2262,6 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 			Motion.COMBO:
 				speed += facing * clampf(_motion.velocity.x * _motion.direction(), 0, 3.5)
 		rate = 30
-	if _motion.clip == Motion.STAFF and not _staff_turn and _weapon_clock >= 30:
-		speed += facing * 2.6
 	if _motion.clip == Motion.HIT:
 		# Preserve the impulse. Stagger can add retreat but never pull
 		# the victim forward to an earlier world-space position.
@@ -2259,7 +2280,9 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	elif _motion.clip == Motion.BLOCK:
 		speed = 0
 	elif _motion.clip == Motion.STAFF and _staff_turn:
-		speed += clampf(_motion.velocity.x, -3, 3) * facing
+		# Step into the first pass, then rock back over the rear shoe.
+		speed += clampf(_motion.velocity.x, -1.9, 1.9) * facing
+		rate = 23
 	_separating = _separation()
 	if _separating * speed < 0:
 		speed = 0
@@ -2302,7 +2325,10 @@ func _separation() -> float:
 		if other == self or other == carrying or other.held_by or other.health <= 0 or other.get_world_3d() != get_world_3d():
 			continue
 		var d := pelvis.global_position - other.pelvis.global_position
-		if absf(d.y) >= 0.65 * H or absf(d.z) > 0.4 or absf(d.x) >= 0.75 * H:
+		var staff_pass := grounded and other.grounded and (
+			(_weapon_clock >= 0 and held_prop and held_prop.kind == &"staff") or
+			(other._weapon_clock >= 0 and other.held_prop and other.held_prop.kind == &"staff"))
+		if absf(d.y) >= 0.65 * H or absf(d.z) > 0.4 or absf(d.x) >= (1.85 if staff_pass else .75 * H):
 			continue
 		var side := signf(d.x) if d.x != 0 else (1.0 if is_greater_than(other) else -1.0)
 		var closing := maxf(0, -side * (pelvis.linear_velocity.x - other.pelvis.linear_velocity.x))
@@ -2311,9 +2337,13 @@ func _separation() -> float:
 		var braking := 0.0
 		if grounded and other.grounded and (_run or other._run):
 			braking = minf(0.45, closing * closing / 360)
-		if absf(d.x) >= 0.44 * H + braking:
+		var span := .42 * H
+		if staff_pass:
+			span = maxf(span, 1.33)
+			braking = maxf(braking, minf(.38, closing * .075))
+		if absf(d.x) >= (span + .02 * H if staff_pass else .44 * H) + braking:
 			continue
-		var pressure := maxf(0, 0.42 * H - absf(d.x)) * 135 + closing * 12
+		var pressure := maxf(0, span - absf(d.x)) * 135 + closing * 12
 		push += side * pressure * (1.0 if grounded and other.grounded else 0.35)
 	return clampf(push, -68, 68)
 
