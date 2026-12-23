@@ -122,12 +122,11 @@ def lettering(text, w, h, color='white', border='black', shadow=True, stroke=4.5
             coords = [(round(start * S) + int(p.split(',')[0]) * S, (5 + int(p.split(',')[1])) * S)
                       for p in path.split()]
             ImageDraw.Draw(mask).line(coords, fill=255, width=int(stroke * S), joint='curve')
-        start += advance + 2.7
+        start += advance + 2.65
     mask = mask.crop((0, 0, round((start + 4) * S), 46 * S))
     mask = mask.resize((w * S, h * S))
-    outer = mask.filter(ImageFilter.MaxFilter(4 * S + 1))
-    outer = outer.filter(ImageFilter.GaussianBlur(1.6 *
-                                                  S)).point(lambda p: max(0, min(255, (p - 90) * 5)))
+    outer = mask.filter(ImageFilter.MaxFilter(4 * S - 1))
+    outer = outer.filter(ImageFilter.GaussianBlur(1.05 * S)).point(lambda p: max(0, min(255, (p - 116) * 5)))
     im = Image.new('RGBA', (w * S + 3 * S, h * S + 3 * S))
     if shadow:
         im.paste('#140300', (2 * S, 2 * S), outer)
@@ -141,42 +140,78 @@ def word(text, x, y, w, h, *style):
 
 
 def logo():
-    # Curved brush lettering and arched black field.
-    for c, extra in [('white', 4), ('black', 0)]:
-        for i in range(13):
-            oval(c, 66 + i * 9.6, 56 + 0.0039 * (i * 9.6 - 57)**2, 7 + extra, 18 + extra)
-    for text, y, height, color in [('Plastic Dojo', 39, 23, '#f00428'),
-                                   ('Plastic Dojo', 65, 9, '#e9d129')]:
+    # Two arcs share a die-cut border. The baseline of the subtitle is flatter.
+    mask = Image.new('L', (150*S, 72*S))
+    draw = ImageDraw.Draw(mask)
+    for i in range(27):
+        x = 13 + i*4.7
+        y = 25 + .0039*(x-75)**2 + 1.6*sin(i*2.4)
+        draw.rounded_rectangle(points((x-5, y-15, x+5, y+24-abs(x-75)*.13)), 5*S, 255)
+    outline = mask.filter(ImageFilter.MaxFilter(6*S+1))
+    canvas.paste('#9c6907', (50*S, 32*S), outline.filter(ImageFilter.GaussianBlur(3*S)))
+    canvas.paste('white', (50*S, 28*S), outline)
+    canvas.paste('black', (50*S, 28*S), mask)
+    for text, y, height, color in [('Plastic Dojo', 38, 24, '#ff0323'),
+                                   ('Plastic Dojo', 64, 10, '#ffeb54')]:
         for i, ch in enumerate(text):
             if ch == ' ':
                 continue
             t = i - (len(text) - 1) / 2
-            stamp = lettering(ch, 10, height, color).rotate(-t * 3.5, expand=True)
-            x = 124 + t * (8 if height > 10 else 6)
-            canvas.alpha_composite(stamp, (round(x * S - stamp.width / 2), round((y + t * t * .21) * S)))
+            upper = height > 10
+            stamp = lettering(ch, 12 if upper else 9, height + (i%3 if upper else 0),
+                              color, 'black', False, 5.4 if upper else 7)
+            stamp = stamp.rotate((sin(i*3.6)*9 if upper else 0)-t * (3.6 if upper else 2.8), expand=True)
+            x = 124 + t * (7.8 if upper else 6)
+            canvas.alpha_composite(stamp, (round(x*S-stamp.width/2), round((y+t*t*(.245 if upper else .12))*S)))
+    line('#f00428', 1.6, 119, 44, 126, 51, 124, 54, 120, 52, 126, 45)
+
+
+def shell(editor=False):
+    # The lower lip is continuous. The corners turn back up into the side
+    # walls before the shadow reaches the edge of the yellow plastic.
+    begin(1280, 720)
+    box('white', 0, 0, 1280, 720)
+    if editor:
+        box('#fff8f3', 11, 9, 1262, 706, 20)
+    y, x = np.mgrid[:684, :1236]
+    edge = np.minimum(x, 1235-x)
+    stops = [(0,'fffc04'), (44,'fff606'), (72,'ffe200'), (79,'ffe204'),
+             (90,'fff404'), (110,'fffa0b'), (180,'ffef0a'), (300,'ffde08')]
+    if editor:
+        stops += [(380,'ffd30a'), (450,'ffc809'), (560,'ffba0a'), (596,'ffbf11')]
+    else:
+        stops += [(380,'ffbf00'), (440,'ffbf00'), (510,'ffcc05'), (590,'ffcc09')]
+    stops += [(605,'ffbf03'), (609,'ff9e05'), (615,'fe8406'), (619,'f07400'),
+              (625,'fd9400'), (633,'ffc000'), (647,'ffd100'), (683,'fff305')]
+    face = np.stack([np.interp(y, [p[0] for p in stops], channel)
+                     for channel in zip(*(bytes.fromhex(c) for _, c in stops))], axis=2)
+    green = face[:, :, 1]
+    blue = face[:, :, 2]
+    if not editor:
+        angle = np.arctan2(edge-34, y-75)
+        ray = np.clip(6*np.cos(angle*24)-3.0, 0, 1)
+        beam = ray * np.clip((535-y)/167, 0, 1)*np.clip((y-78)/120, 0, 1)
+        green += 19*beam + 12*np.exp(-((edge-20)/104)**2)
+        blue += 7*beam + 23*np.exp(-((x-618)/320)**2)
+    wall = np.interp(y, [0,55,100,320,580,605,635,684], [255,250,238,221,201,206,225,246])
+    wall += 14*np.exp(-edge/6) + 16*np.exp(-((edge-30)/5)**2)*np.clip((620-y)/14,0,1)
+    blend = np.clip((edge-18)/61, 0, 1)**.62
+    green[:] = wall + (green-wall)*blend
+    blue *= blend
+    glint = np.exp(-((y-73)/1.5)**2 - ((x-618)/266)**4)
+    green += glint*29
+    blue += glint*111
+    green += np.random.default_rng(3).normal(0, 1.4, x.shape)
+    mask = Image.new('L', (1236*S, 684*S))
+    ImageDraw.Draw(mask).rounded_rectangle((0,0,mask.width-1,mask.height-1), 16*S, 255)
+    canvas.paste(Image.fromarray(face.clip(0,255).astype('uint8')).resize(mask.size),
+                 ((24 if editor else 22)*S, (19 if editor else 20)*S), mask)
+    logo()
 
 
 def chrome():
-    begin(1280, 720)
-    box('white', 0, 0, 1280, 720)
-    gradient(22, 20, 1236, 684, [(0, 'fffe00'), (70, 'ffea00'), (86, 'ffdb00'), (110, 'fffc03'),
-                                 (320, 'ffe100'), (592, 'ffdc00'), (617, 'f07400'), (634, 'ffb600'),
-                                 (649, 'ffd401'), (684, 'fffa00')], 16)
-    # Curved bevel softens into the shell at the four corners.
-    for i in range(24):
-        box((255, 224 + int(13 * cos(i * .26)), 0), 25 + i, 86 + i / 2, 1230 - 2 * i, 555 - i * .8, 24)
-    gradient(48, 98, 1184, 534, [(0, 'ffde00'), (8, 'fffc03'), (223, 'ffe100'), (328, 'ffc500'),
-                                 (494, 'ffd00e'), (521, 'ffce00'), (534, 'ffae00')], 10)
-    # Raised shoulders and the faint rays across the two lists.
-    x, y = np.meshgrid(np.arange(1184), np.arange(534))
-    u = np.minimum(x, 1183 - x)
-    rays = (np.cos(np.arctan2(u, y + 1) * 32) > .35) * np.clip(1 - y / 500, 0, 1)
-    light = 32 * rays + 36 * np.exp(-((x - 592) / 330)**2) + 80 * np.exp(-u / 4)
-    a = Image.fromarray(light.astype('uint8')).resize((1184 * S, 534 * S))
-    canvas.paste('#ffffab', (48 * S, 98 * S), a)
-    line('#fffc80', 1.6, 300, 94, 980, 94)
-    logo()
-    word('Multiplayer', 551, 37, 167, 46, '#700015', '#fff4fe')
+    shell()
+    word('Multiplayer', 548, 34, 174, 54, '#740018', '#fff4fe', True, 4.75)
     for x in (72, 930):
         line('#442400', 2, x, 187, x + 278, 187)
     word('Level', 286, 140, 64, 36, '#f68e13')
@@ -198,17 +233,10 @@ def chrome():
     box(CLEAR, 387, 183, 506, 266, 21)
     poly(CLEAR, 387, 416, 893, 416, 893, 459, 890, 470, 883, 477, 873, 480, 739, 480, 705, 449, 570, 449,
          538, 480, 408, 480, 396, 477, 389, 470, 387, 460)
-    result = finish(.76)
-    data = np.asarray(result).astype(float)
-    y, x = np.indices(data.shape[:2])
-    edge = np.minimum(x - 22, 1257 - x)
-    inside = (edge > 0) & (y >= 20) & (y < 704)
-    bevel = np.exp(-(edge / 28)**2 - ((y - 638) / 18)**2) * 74
-    data[:, :, 1] += inside * (bevel + 13 * np.exp(-(edge / 10)**2))
-    seam = np.exp(-((y - 638) / 10)**2) * np.clip(edge / 62, 0, 1)
-    data[:, :, 1] += inside * seam * (140 - data[:, :, 1])
-    data[:, :, 1] += inside * np.random.default_rng(3).normal(0, 1.05, x.shape)
-    return Image.fromarray(np.clip(data, 0, 255).astype('uint8'))
+    result = finish(.65)
+    rim = (362, 159, 918, 511)
+    result.paste(result.crop(rim).filter(ImageFilter.GaussianBlur(1.14)), rim)
+    return result
 
 
 def sunburst():
@@ -225,13 +253,14 @@ def sunburst():
     length = np.interp(angle, angles, lengths, period=360)
     phase = np.interp(angle % 360, np.append(angles, 360), np.arange(len(angles) + 1))
     distance = radius * np.abs(phase - np.round(phase)) * (2 * pi / len(angles))
-    width = .65 + radius * .028
+    width = .54 + radius * .03
     ink = np.clip(.5 + (width - distance) / (1.4 + (radius / 46)**2), 0, 1)
     glow = np.maximum(0, 1 - (radius / length)**1.45)**2
     spoke = np.maximum(0, 1 - (radius / length)**2.6)**1.6
-    alpha = (1 - ink) * glow + ink * spoke
+    alpha = (1 - ink) * glow * .68 + ink * spoke
+    alpha *= np.random.default_rng(12).uniform(.87,1.05,radius.shape)
     burst = np.empty((288, 288, 4), dtype='uint8')
-    burst[:, :, :3] = [255, 248, 113] - ink[:, :, None] * [249, 245, 112]
+    burst[:, :, :3] = [255, 252, 128] - ink[:, :, None] * [249, 245, 112]
     edge = np.clip((144 - np.maximum(abs(x), abs(y))) / 20, 0, 1)
     burst[:, :, 3] = 242 * alpha * edge
     return Image.fromarray(burst).filter(ImageFilter.GaussianBlur(.8))
@@ -258,15 +287,21 @@ def labels():
     for i, c in enumerate('0123456789:'):
         word(c, 24 * i, 600, 10 if i == 10 else (13 if i == 1 else 17), 18 if i == 10 else 25,
              'white', '#080808', False, 5.5)
+    # Round the clock and score zeroes independently of the condensed display face.
+    box(CLEAR, 0, 600, 18, 25)
+    box('#10060a', .5, 601, 16, 23, 7)
+    box('white', 3, 603, 11, 19, 5)
+    box('#130b0a', 7, 606, 3, 13, 1.5)
     for i, (s, w) in enumerate([('Go!', 74), ('FIGHT!', 142), ('KO', 67)]):
-        word(s, 0, 640 + 80 * i, w, 70, '#ffffd8', 'black', False)
+        word(s, 2, 643 + 80 * i, w - 4, 65, '#fffbd6', '#150b00', False, 5.3)
     for x in (20, 60):
         oval('#201e12', x, 920, 17, 17)
         oval('#6c6449', x, 919, 15, 15)
         oval('#05071c', x, 921, 14, 14)
+        line('#aab4ab', 1.3, x-10, 909, x-4, 905, x+4, 905, x+9, 908)
     for d in [-1, 1]:
         line('#5afae2', 3, 11, 920 + d * 9, 29, 920 - d * 9)
-    oval('#cc0029', 60, 920, 12, 12)
+    oval('#ed0030', 60, 920, 12, 12)
     oval('#08091e', 60, 920, 9, 9)
     for x, side in [(100, -1), (130, 1)]:
         for r, c in [(10, 'white'), (7, '#b20028')]:
@@ -276,6 +311,8 @@ def labels():
     for i in range(4):
         icon(i, 600, 436 + i * 184)
     result = finish(.5)
+    for area, radius in [((0, 638, 158, 880), .95), ((0, 538, 288, 590), 1.3)]:
+        result.paste(result.crop(area).filter(ImageFilter.GaussianBlur(radius)), area)
     buttons = result.crop((0, 900, 80, 940))
     result.paste(buttons.filter(ImageFilter.GaussianBlur(.67)), (0, 900))
     return result
@@ -378,10 +415,14 @@ def whale():
                  x + w - 2, y + tilt + 21, x + 2, y + 21)
             line(INK, 2, x, y + 20, x, y, x + w, y + tilt)
             y += 20
+    # Narrow props, crates and irregular planking catch light at the waterline.
+    for x in range(103, 185, 7):
+        h = rng.randint(5, 32)
+        plank(x, 265, x+rng.randint(-4,5), 265-h, 4, '#5b2a0a')
     box(INK, 166, 175, 189, 97)
     for i in range(8):
         box(rng.choice([WOOD, '#462309', '#673a11']), 166 + i * 10, 182, 9, 73)
-    wheel(306, 246, 49)
+    wheel(306, 246, 51)
     for x in (255, 349):
         plank(x, 186, x - 1, 274, 6, '#9c713a')
     # Leave daylight between the jaw, the mounting rails and the roof.
@@ -408,10 +449,16 @@ def whale():
     poly('#532809', 243, 107, 366, 49, 359, 191, 242, 182)
     for x, y, w in [(249, 106, 8), (277, 95, 18), (335, 70, 14), (363, 49, 7)]:
         plank(x, y, x - 6, 184 + (x - 249) * .07, w, '#754316')
+    # Loose boards and the shadow under the pitched roof.
+    for x in range(245, 354, 6):
+        top = 109 - (x-245)*.46
+        line('#41200c', 1.1, x, top, x-6, 181)
+        line('#2c1002', 4, x, top, x+4, top+12)
     box('#452008', 285, 100, 42, 62)
     for x in (290, 306):
         for y in (105, 129):
-            box('#815126', x, y, 14, 22)
+            box('#75421c', x, y, 14, 22)
+            line('#916032', 1.8, x, y, x, y+21, x+13, y+21)
     plank(284, 157, 327, 160, 5)
     plank(241, 182, 362, 193, 6, '#92602c')
     # The eave dips above the left post, then climbs in a long, shallow sweep.
@@ -426,6 +473,8 @@ def whale():
         if x % 8 == 0:
             oval('#240b00', x + 4, y + 13, 2.5, 2.5)
     line(INK, 3, 362, 114, 376, 111, 376, 91)
+    line(INK, 2, 369, 99, 376, 92, 383, 99, 376, 117)
+    line('#341200', 2, 373, 101, 377, 116)
     oval(INK, 376, 101, 7, 9)
     oval('#ffc735', 376, 101, 4, 6)
     box('#321301', 158, 146, 86, 44)
@@ -441,10 +490,17 @@ def whale():
     for x in (144, 155):
         plank(x, 200, x, 256, 4)
     line(INK, 4, 141, 201, 149, 197, 168, 196)
+    for x in (151, 169, 222):
+        oval('#2d0d00', x, 245, 6, 11)
+        oval('#734117', x-2, 243, 4, 9)
+        line('#2b0f04', 2, x-5, 240, x+4, 240)
     for x in range(0, 548, 86):
-        poly('#645336', x, 276, x + 26, 268, x + 42, 262, x + 64, 271, x + 86, 276,
-             x + 86, 300, x, 300)
-        line('#91876b', 3, x, 276, x + 26, 268, x + 42, 262, x + 64, 271, x + 86, 276)
+        # The foreground water laps over the wharf in shallow alternating scallops.
+        height = rng.randint(10,17)
+        for i in range(86):
+            y = 275 - height * (abs(i-43)/43)**1.85
+            line('#685a3c', 1.2, x+i, y, x+i, 300)
+            line('#a28c62', 1.2, x+i, y, x+i, y+2)
 
 
 def mill():
@@ -643,7 +699,7 @@ def rooftops(city):
 
 def stages():
     global rng
-    sheet = Image.new('RGBA', (2032, 600))
+    # Each miniature stays in its own 508 x 300 texture.
     for i, draw in enumerate([
             whale, temple, lambda: forest(2), lambda: forest(3), lambda: forest(4),
             lambda: rooftops(True), mill, lambda: rooftops(False)
@@ -651,8 +707,8 @@ def stages():
         rng = Random(i)
         begin(508, 300)
         draw()
-        sheet.paste(relief(finish(1.12), i), (508 * (i % 4), 300 * (i // 4)))
-    return sheet
+        name = 'previews' if i == 0 else f'preview_{i}'
+        relief(finish(.88 if i == 0 else 1.12), i).save(OUT / f'{name}.png')
 
 
 def details():
@@ -663,18 +719,18 @@ def details():
                                 (433, 'fffa1b'), (455, 'ffcd00'), (466, 'fc7100'), (477, 'ffaa00'),
                                 (518, 'ffef15')], 14)
     # Health trough, rim and color-neutral fill for runtime tinting.
-    gradient(3, 560, 152, 21, [(0, '775744'), (2, 'fffeff'), (18, 'fffeff'), (21, '5a362a')], 4)
+    gradient(3, 560, 152, 21, [(0, '86695a'), (2, 'fffeff'), (16, 'fffeff'), (19, 'c4b6ac'), (21, '4e2d20')], 4)
     gradient(7, 563, 144, 15, [(0, '302b31'), (3, '544e54'), (6, '88868b'), (13, '8d8b8e'),
                                (15, '595357')], 2)
     gradient(3, 588, 144, 15, [(0, 'a6a6a6'), (3, 'ffffff'), (8, 'ffffff'), (13, 'ececec'),
                                (15, 'a5a5a5')], 1)
     for i, c in enumerate(['#09ff00', '#0018ff', '#fff807', '#e00000']):
         x = 20 + 40 * i
-        poly('#180c03', x - 15, 610, x + 15, 610, x + 1, 634, x - 1, 634)
+        poly('#160d14', x - 15, 612, x-13, 610, x+13, 610, x + 15, 612, x + 2, 633, x - 1, 633)
         poly(c, x - 12, 612, x + 12, 612, x, 630)
         line('#ffffec', 1.6, x - 11, 613, x + 10, 613)
-    oval('#d8d3c5', 184, 621, 5, 5)
-    oval('#221b20', 184, 621, 3.6, 3.6)
+    oval('#f2e6d6be', 184, 621, 4.7, 4.7)
+    oval('#150d12dc', 184, 621, 3.35, 3.35)
     for i in range(30):
         a = i * pi / 15
         line('#fff99880', 1, 275, 620, 275 + cos(a) * 39, 620 + sin(a) * 39)
@@ -686,12 +742,23 @@ def details():
             oval(c, x, 611 if x == 275 else 613, 2 + d, 2 + d)
     line('#f5a010', 2, 268, 625, 282, 625)
     # Precompute soft edges for the lens shading, rotating rays and Chi glow.
-    result = finish(.45)
+    result = finish(.68)
+    # Blur a little light into the shell at the top of the bevel.
+    trough = result.crop((0,557,158,584))
+    result.paste(trough.filter(ImageFilter.GaussianBlur(.53)), (0,557))
+    for j in range(4):
+        x = j*40 + 20
+        area = (x-15,610,x+15,634)
+        pointer = result.crop(area)
+        intensity = np.interp(np.arange(24), [0, 3, 8, 20, 24], [1, 1, .98, .61, .52])
+        pixels = np.array(pointer)
+        pixels[:,:,:3] = pixels[:,:,:3]*intensity[:,None,None]
+        result.paste(Image.fromarray(pixels), area)
     x, y = np.meshgrid(np.arange(508), np.arange(300))
     shade = np.zeros((300, 508, 4), dtype='uint8')
     shade[:, :, :3] = [15, 9, 2]
     shade[:, :, 3] = np.clip(
-        218 * np.exp(-np.minimum(x, 507 - x) / 16) + 225 * np.exp(-y / 19) +
+        192 * np.exp(-np.minimum(x, 507 - x) / 14) + 199 * np.exp(-y / 16) +
         247 * np.exp(-(299 - y) / 21), 0, 255).astype('uint8')
     result.paste(Image.fromarray(shade), (0, 700))
     horizon = np.zeros((106, 508, 4), dtype='uint8')
@@ -700,9 +767,9 @@ def details():
         horizon[j, :, 3] = min(255, j * 6)
     result.paste(Image.fromarray(horizon), (0, 1024))
     x, y = np.meshgrid(np.arange(-200, 200), np.arange(-200, 200))
-    rays = np.cos(np.arctan2(y, x) * 26) > .635
+    rays = np.cos(np.arctan2(y, x) * 24) > .50
     sky = np.zeros((400, 400, 4), dtype='uint8')
-    sky[:, :, :3] = np.where(rays[:, :, None], [255, 217, 34], [255, 255, 193])
+    sky[:, :, :3] = np.where(rays[:, :, None], [255, 221, 40], [255, 255, 193])
     sky[:, :, 3] = 255
     result.paste(Image.fromarray(sky).filter(ImageFilter.GaussianBlur(.72)), (540, 600))
     x, y = np.meshgrid(np.arange(-20, 20), np.arange(-20, 20))
@@ -713,8 +780,8 @@ def details():
         orb[:, :, i] = np.clip(
             np.interp(r, [1, 6, 9, 10.5, 12], colors) + np.exp(-((x - 1)**2 + (y + 6)**2) / 13) * 85, 0,
             255)
-    orb[:, :, 3] = np.interp(r, [0, 10, 12, 16, 20], [255, 255, 88, 33, 0])
-    result.paste(Image.fromarray(orb), (192, 600))
+    orb[:, :, 3] = np.interp(r, [0, 10, 12, 16, 20], [255, 240, 65, 16, 0])
+    result.paste(Image.fromarray(orb).filter(ImageFilter.GaussianBlur(1.0)), (192, 600))
     return result
 
 
@@ -729,13 +796,43 @@ def relief(im, i):
     for radius, strength in [(1, .004), (6, .003), (18, .002)]:
         z = np.asarray(gray.filter(ImageFilter.GaussianBlur(radius)), dtype=float)
         shade += (np.roll(z, -radius, axis=0) - np.roll(z, radius, axis=0)) * strength
-    shade += np.random.default_rng(i).normal(0, .022, x.shape)
+    noise = np.random.default_rng(i)
+    if i == 0:
+        # Dapple the hull, siding and wharf at three scales.
+        for scale, amount in [(5, .034), (16, .062), (36, .073)]:
+            grain = noise.normal(0, amount, (300//scale, 508//scale)).astype('float32')
+            shade += np.array(Image.fromarray(grain).resize(im.size, Image.Resampling.BICUBIC))
+        shade += .10*np.exp(-((x-60)/146)**2)
+        shade -= .15*np.exp(-((y-232)/56)**2)
+        shade -= .16*np.exp(-((x-252)/90)**2 - ((y-64)/18)**2)
+    shade += noise.normal(0, .025, x.shape)
     rgb = src[:, :, :3] * shade[:, :, None]
     return Image.fromarray(np.dstack((np.clip(rgb, 0, 255), src[:, :, 3])).astype('uint8'))
 
 
+def export_sheets():
+    # Group by draw pass. Keep single-pixel type, each preview and each HUD
+    # stamp whole, with no sampling across neighboring cells during rotation.
+    trim, words = details(), labels()
+    trim.crop((5, 6, 920, 546)).save(OUT / 'settings.png')
+    trim.crop((0, 557, 316, 662)).save(OUT / 'details.png')
+    trim.crop((0, 700, 508, 1130)).save(OUT / 'lens.png')
+    trim.crop((540, 600, 940, 1000)).save(OUT / 'sky.png')
+    words.crop((0, 0, 400, 352)).save(OUT / 'lettering.png')
+    words.crop((0, 360, 400, 632)).save(OUT / 'options.png')
+    words.crop((0, 900, 296, 948)).save(OUT / 'buttons.png')
+    burst = words.crop((430, 0, 718, 288))
+    hud = Image.new('RGBA', (448, 328))
+    hud.paste(burst, (160, 40))
+    hud.paste(words.crop((0, 600, 260, 628)))
+    hud.paste(words.crop((0, 640, 148, 872)), (0, 40))
+    hud.save(OUT / 'start.png')
+    for i in (0, 1):
+        y = 298 + 368*i
+        words.crop((450, y, 750, y+324)).save(OUT / f'modes_{i}.png')
+
+
 if __name__ == '__main__':
-    details().save(OUT / 'details.png')
+    export_sheets()
     chrome().save(OUT / 'multiplayer.png')
-    labels().save(OUT / 'lettering.png')
-    stages().save(OUT / 'previews.png')
+    stages()

@@ -1,6 +1,26 @@
-# Multiplayer and combat HUD comparisons
+# Multiplayer, editor and combat HUD comparisons
 
-Run from the worktree root with Godot 4.8. The PNGs are generated assets. To rebuild them after changing a path or gradient, run `python3 game/scripts/ui/draw_ui.py` with Pillow and NumPy installed. The generator reads no images. Run `./play.sh --headless --import` once in a fresh worktree or after regeneration.
+Run from the worktree root with Godot 4.8, Pillow and NumPy. Both generators draw from paths and gradients. Neither reads reference images.
+
+```sh
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+python3 -B game/scripts/ui/draw_ui.py
+python3 -B game/scripts/ui/draw_editor.py
+"$slot" ./play.sh --headless --import
+for rate in 60 120; do
+  for test in ui_hud character_editor; do
+    "$slot" ./play.sh --headless --fixed-fps "$rate" --script "res://tests/${test}_test.gd"
+  done
+done
+```
+
+## Wave 3 matched views
+
+Run `game/scenes/ui/capture_wave3.sh v5` to replace that version’s three previews with actual OpenGL captures. The script uses the slot wrapper, prints the temporary raw shot directory and pairs each shot with its original 1280 × 720 still. Choose an unused version to preserve existing files.
+
+- The Level view opens on Whale Restaurant, frame 03.
+- The transparent HUD in frame 17 needs four marker positions. The wrapper supplies local coordinates via `set_marker`. The clear color is outside the HUD comparison.
+- The editor in frame 11 opens on a clean Custom 1 with `locked_heads = PackedInt32Array([6, 8, 9])`. This represents the three additional locks in this save. By default the standalone editor exposes all known parts. The case camera is orthographic, centered at (0, 1.016, 5) with vertical size 2.38. No camera overrides apply.
 
 ## Level and round start
 
@@ -9,17 +29,17 @@ The first capture corresponds to [03](../../../research/spec/frames/ui/03-level.
 ```sh
 out=/tmp/dojo-ui
 mkdir -p "$out"
-xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
+"$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
   --fixed-fps 60 --script res://tools/render_shot.gd -- \
   --scene res://scenes/ui/mode_level_select.tscn --width 1280 --height 720 \
   --frames 15 --out "$out/03-level.png"
-xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
+"$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
   --fixed-fps 60 --script res://tools/render_shot.gd -- \
   --scene res://scenes/ui/combat_hud.tscn --width 1280 --height 720 \
   --frames 15 --out "$out/17-go.png"
 ```
 
-For Forward+ on a Mac desktop replace `xvfb-run -a ./play.sh --rendering-driver opengl3` with `./play.sh --rendering-method forward_plus`. Use a separate output directory. At 120 FPS double the frame counts to keep elapsed times the same.
+For Forward+ on a Mac desktop replace `"$slot" xvfb-run -a ./play.sh --rendering-driver opengl3` with `./play.sh --rendering-method forward_plus`. Use a separate output directory. At 120 FPS double the frame counts to keep elapsed times the same.
 
 ## Game Mode, Settings and live scores
 
@@ -59,7 +79,7 @@ anchor_bottom = 1.0
 script = SubResource("view")
 SCENE
 for shot in 04-mode 05-settings 18-deathmatch-hud; do
-  UI_FRAME="${shot%%-*}" xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
+  UI_FRAME="${shot%%-*}" "$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
     --fixed-fps 60 --script res://tools/render_shot.gd -- \
     --scene "$out/view.tscn" --width 1280 --height 720 \
     --frames 45 --out "$out/$shot.png"
@@ -81,6 +101,6 @@ Check the pink bar, inward alignment, preview step and button order in 03–05. 
 ## Integration notes
 
 - Use the D-pad or arrow keys to move, Circle or Enter to select, and Cross or Escape to back out. Set `circle_selects` to false for the reversed legend and gamepad bindings. The mode column follows the [stage compatibility table](../../../research/reference/stages.md#12-multiplayer-mode-compatibility). Settings uses Team = No for free-for-all. The host connects `confirmed` and `back_requested` for transitions.
-- The recorded settings establish 03:00 and scores up to 5. Only 03:00 is included in `time_limits` by default. The time arrows cycle if the host supplies more values. Team and Damage Scoring use Yes as the counterpart to the observed No.
+- The recorded settings establish 03:00 and scores up to 5. The time arrows cycle through `time_limits`. Team and Damage Scoring use Yes as the counterpart to the observed No.
 - Player IDs are 1–4. Pass health in [0,1] and fractional Chi in [0,5]. Use `set_marker` with local Control coordinates. Set `show_start` to false before adding the HUD if the host triggers `show_banner("Go!")` separately. Use `set_timer` with match seconds or set `countdown` to true for a local clock.
 - [Section 8](../../../research/spec/ui_hud.md#8-in-game-hud) shows a bottom timer and “Go!” lettering. The requested `timer_at_top`, `show_banner("KO")` and `show_banner("FIGHT!")` are optional and lack verified reference frames. The previews are procedural illustrations, the display glyphs are hand drawn, and the wider captions use Godot's synthesized bold fallback. Exact font identity, health color thresholds and blink timing remain unverified.

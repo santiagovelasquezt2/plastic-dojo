@@ -10,10 +10,22 @@ signal save_failed(error: Error)
 enum Page { PARTS, SLOTS, EXIT, REWARDS }
 
 const Parts := preload("res://scripts/ui/editor_parts.gd")
+const FACE_PRINTS := {
+	0: preload("res://scenes/ui/portrait_0.png"),
+	1: preload("res://scenes/ui/portrait_1.png"),
+	2: preload("res://scenes/ui/portrait_2.png"),
+	3: preload("res://scenes/ui/portrait_3.png"),
+	4: preload("res://scenes/ui/portrait_4.png"),
+}
+const VINYL := preload("res://scenes/ui/editor_vinyl.gdshader")
 const ART := preload("res://scenes/ui/editor.png")
-const TYPE := preload("res://scenes/ui/lettering.png")
+const BUTTONS := preload("res://scenes/ui/buttons.png")
+const CONTROLS := preload("res://scenes/ui/controls.png")
+const TABS := preload("res://scenes/ui/tabs.png")
+const WORDS := preload("res://scenes/ui/editor_words.png")
+const REWARD_ART := preload("res://scenes/ui/rewards.png")
 const SIZE := Vector2(1280, 720)
-const CASE := Rect2(904, 720, 376, 524)
+const CASE := preload("res://scenes/ui/case.png")
 const REWARDS := [
 	["Master Bao Action Figure", "Master Bao Fishing Garb", "Master Bao's Finery"],
 	["Blue Ninja Gear", "Master Kaito Black Outfit", "White Ninja Gear"],
@@ -23,6 +35,8 @@ const REWARD_PARTS := [[0, 5], [1, 8], [1, 9], [0, 7], [], []]
 @export var circle_selects := true
 @export var save_path := "user://character_editor.cfg"
 @export var start_in_slots := false
+## Additional locks from the host save. The stand-alone browser exposes the full catalog.
+@export var locked_heads := PackedInt32Array()
 var page := Page.PARTS
 var category := Parts.HEAD
 var cursor := 0
@@ -55,8 +69,11 @@ func _ready() -> void:
 		style.set_corner_radius_all(12)
 		style.set_border_width_all(3)
 		style.border_color = Color.WHITE
+	_rail.border_color = Color("ffffad")
 	_focus.set_border_width_all(8)
 	_focus.border_color = Color("e50e73")
+	_focus.shadow_color = Color("b8004060")
+	_focus.shadow_size = 3
 	_inset.set_corner_radius_all(24)
 	_inset.set_border_width_all(4)
 	_inset.border_color = Color.WHITE
@@ -121,10 +138,52 @@ func save_preset() -> Error:
 	return OK
 
 
+func _available(tab: int, index: int) -> bool:
+	return Parts.available(tab, index) and (tab != Parts.HEAD or index not in locked_heads)
+
+
+# Apply the studio only to instances in the editor. Respect custom fabric prints,
+# tinted variants and procedural attachments with their own material overrides.
+func _studio(model: Node3D, portrait := false, head_index := -1) -> void:
+	if head_index in [6, 7]:
+		head_index = 4 # The three mask colors share one face.
+	var finishes := {}
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var face_print := mesh.name == &"PaintedFace" and FACE_PRINTS.has(head_index)
+		if mesh.material_override and not face_print:
+			continue
+		var source := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+		if not source:
+			continue
+		if not finishes.has(source):
+			var finish := ShaderMaterial.new()
+			finish.shader = VINYL
+			var pigment := source.albedo_color
+			match source.resource_name:
+				"Hair", "HairHigh":
+					pigment = Color("0c0c16")
+				"Jacket", "Trousers", "Joint":
+					if pigment.v < .16:
+						pigment = Color("11111d")
+				"Mitt", "Vinyl", "Expression":
+					pigment = pigment.lerp(Color(pigment.v, pigment.v, pigment.v), .18)
+			finish.set_shader_parameter("pigment", pigment)
+			finish.set_shader_parameter("portrait", portrait)
+			finish.set_shader_parameter("gloss", clampf(1.55 - 2.45 * source.roughness, .12, .68))
+			if face_print:
+				finish.set_shader_parameter("artwork", FACE_PRINTS[head_index])
+				finish.set_shader_parameter("bare_head", portrait)
+			elif source.albedo_texture:
+				finish.set_shader_parameter("artwork", source.albedo_texture)
+			finishes[source] = finish
+		mesh.material_override = finishes[source]
+
+
 func _refresh_fighter(fade: bool) -> void:
 	if is_instance_valid(fighter):
 		fighter.free()
 	fighter = Parts.assemble(parts, slot)
+	_studio(fighter, false, parts[Parts.HEAD])
 	_turntable.add_child(fighter)
 	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_fade = .42 if fade else 0.0
@@ -132,7 +191,7 @@ func _refresh_fighter(fade: bool) -> void:
 
 
 func equip(index: int) -> bool:
-	if page != Page.PARTS or not Parts.available(category, index):
+	if page != Page.PARTS or not _available(category, index):
 		return false
 	parts[category] = index
 	_refresh_fighter(true)
@@ -271,24 +330,28 @@ func _thumbnails() -> void:
 				continue
 			tab = REWARD_PARTS[i][0]
 			index = REWARD_PARTS[i][1]
-		if not Parts.available(tab, index) or (index == 0 and tab >= Parts.EYES):
+		if (page == Page.PARTS and not _available(tab, index)) or (index == 0 and tab >= Parts.EYES):
 			continue
 		var item := Parts.piece(tab, index, "L", slot)
 		if tab == Parts.HEAD:
 			item.get_node("NeckBall").free()
 			if page == Page.REWARDS and index == 7:
 				item.add_child(Parts.piece(Parts.HAIR, 5))
+		_studio(item, true, index if tab == Parts.HEAD else -1)
 		_items.add_child(item)
 		item.position = Vector3.ZERO
-		item.rotation = [Vector3(0, -.28, 0), Vector3(.08, .28, 0), Vector3(.35, .35, -.68),
+		item.rotation = [Vector3(.07, -.36, 0), Vector3(.08, .28, 0), Vector3(.35, .35, -.68),
 			Vector3(.08, .28, 0), Vector3(.18, -1, 0), Vector3(.09, -.26, 0), Vector3(.21, -.36, .14)][tab]
 		var bounds := AABB()
 		for mesh: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
 			var box := mesh.global_transform * mesh.get_aabb()
 			bounds = bounds.merge(box) if bounds.has_volume() else box
 		var factor := minf(106.0 / bounds.size.x, 81.0 / bounds.size.y)
-		item.scale = Vector3.ONE * factor
-		item.position = Vector3((i % 4 - 1.5) * 153, (1 - _row(i)) * 144, 0) - bounds.get_center() * factor
+		var fit := Vector3.ONE * factor
+		if tab == Parts.HEAD:
+			fit.x = minf(factor, 68.0 / bounds.size.x)
+		item.transform = item.transform.scaled(fit)
+		item.position = Vector3((i % 4 - 1.5) * 153, (1 - _row(i)) * 144, 0) - bounds.get_center() * fit
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -333,8 +396,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-func _stamp(source: Rect2, x: float, y: float) -> void:
-	draw_texture_rect_region(ART, Rect2(Vector2(x, y), source.size), source)
+func _stamp(texture: Texture2D, source: Rect2, x: float, y: float) -> void:
+	draw_texture_rect_region(texture, Rect2(Vector2(x, y), source.size), source)
 
 
 func _text(label: String, x: int, y: int, height := 23) -> void:
@@ -342,20 +405,20 @@ func _text(label: String, x: int, y: int, height := 23) -> void:
 
 
 func _button(x: int, label: String, select: bool) -> void:
-	draw_texture_rect_region(TYPE, Rect2(x - 20, 654, 40, 40), Rect2(40 if select == circle_selects else 0, 900, 40, 40))
+	draw_texture_rect_region(BUTTONS, Rect2(x - 20, 654, 40, 40), Rect2(40 if select == circle_selects else 0, 0, 40, 40))
 	_text(label, x + 28, 683)
 
 
 func _shoulders(x: int) -> void:
-	_stamp(Rect2(280, 924, 70, 50), x, 650)
-	_stamp(Rect2(365, 924, 70, 50), x + 269, 650)
+	_stamp(CONTROLS, Rect2(280, 0, 70, 50), x, 650)
+	_stamp(CONTROLS, Rect2(365, 0, 70, 50), x + 269, 650)
 	_text("Previous", x + 82, 683)
-	_text("Next", x + 351, 683)
+	_text("Next", x + 350, 683)
 
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, size / SIZE)
-	_stamp(Rect2(Vector2.ZERO, SIZE), 0, 0)
+	draw_texture(ART, Vector2.ZERO)
 	match page:
 		Page.SLOTS:
 			_draw_slots()
@@ -367,7 +430,7 @@ func _draw() -> void:
 
 func _draw_case(x: float, y: float, factor: float) -> void:
 	var at := Vector2(x, y)
-	draw_texture_rect_region(ART, Rect2(at, CASE.size * factor), CASE)
+	draw_texture_rect(CASE, Rect2(at, CASE.get_size() * factor), false)
 	var interior := Rect2(at + Vector2(31, 20) * factor, Vector2(314, 486) * factor)
 	draw_texture_rect(_preview.get_texture(), interior, false, Color(1, 1, 1, 1 - _fade))
 	if _fade > 0:
@@ -376,25 +439,28 @@ func _draw_case(x: float, y: float, factor: float) -> void:
 
 func _draw_parts() -> void:
 	_draw_case(820, 102, 1)
-	draw_style_box(_rail, Rect2(97, 105, 630, 76))
+	draw_style_box(_rail, Rect2(96, 103, 631, 78))
+	draw_line(Vector2(106, 106), Vector2(718, 106), Color("fbb300"), 3)
 	for i in 7:
-		_stamp(Rect2(i * 110, 720 + (100 if category == i else 0), 110, 100), 87 + i * 91, 94)
+		var bank := 200 if i >= 4 else 0
+		_stamp(TABS, Rect2(i % 4 * 110, bank + (100 if category == i else 0), 110, 100), 87 + i * 91, 94)
 	var line := Color("bb7603", .66)
 	for i in 5:
-		var x := 98 if i == 0 else (728 if i == 4 else 110 + 153 * i)
+		var x := 100 if i == 0 else (726 if i == 4 else 110 + 153 * i)
 		draw_dashed_line(Vector2(x, 201), Vector2(x, 605), line, 1.5, 2.6)
-	for y in [193, 331, 475, 614]:
-		draw_dashed_line(Vector2(108, y), Vector2(718, y), line, 1.5, 2.6)
+	for y in [193, 330, 478, 613]:
+		var inset := 108 if y == 193 or y == 613 else 133
+		draw_dashed_line(Vector2(inset, y), Vector2(826 - inset, y), line, 1.5, 2.6)
 	for i in 12:
 		var x := 183 + 153 * (i % 4)
 		var y := 259 + 144 * _row(i)
 		var index := 4 * _scroll + i
 		if index >= Parts.GRID[category].size():
 			break
-		if not Parts.available(category, index):
-			_stamp(Rect2(0, 924, 134, 116), x - 67, y - 58)
+		if not _available(category, index):
+			_stamp(CONTROLS, Rect2(0, 0, 134, 116), x - 67, y - 58)
 		elif index == 0 and category >= Parts.EYES:
-			_stamp(Rect2(138, 924, 134, 116), x - 67, y - 58)
+			_stamp(CONTROLS, Rect2(138, 0, 134, 116), x - 67, y - 58)
 		if cursor == index:
 			draw_style_box(_focus, Rect2(x - 66, y - 55, 132, 111))
 	for s in [-1, 1]:
@@ -403,13 +469,14 @@ func _draw_parts() -> void:
 		draw_colored_polygon(triangle, Color("b8003f"))
 		triangle.append(triangle[0])
 		draw_polyline(triangle, Color.WHITE, 2, true)
-	draw_style_box(_rail, Rect2(756, 211, 23, 376))
+	draw_rect(Rect2(757, 219, 19, 358), Color("fffa12"))
+	draw_style_box(_rail, Rect2(756, 211, 22, 376))
 	var fraction: float = float(cursor) / (Parts.GRID[category].size() - 1)
-	_stamp(Rect2(655, 924, 39, 70), 748, 204 + 320 * fraction)
+	_stamp(WORDS, Rect2(157, 0, 39, 70), 750, 202 + 320 * fraction)
 	_shoulders(47)
 	_button(619, "Select", true)
-	_button(823, "Back", false)
-	_stamp(Rect2(453, 924, 44, 49), 1006, 646)
+	_button(824, "Back", false)
+	_stamp(CONTROLS, Rect2(453, 0, 44, 49), 1006, 646)
 	_text("Rewards", 1056, 683)
 
 
@@ -418,8 +485,10 @@ func _draw_slots() -> void:
 	_text("Select Character on HDD", 501, 187, 20)
 	draw_style_box(_inset, Rect2(268, 204, 726, 384))
 	for i in 5:
-		_stamp(Rect2(i * 134, 1044 + (48 if slot == i else 0), 126, 42), 383 if i == 0 else 391, 282 + 44 * i)
-	_stamp(Rect2(663, 1041, 222, 42), 335, 512)
+		var row := 70 + (90 if i >= 3 else 0)
+		var cell := Rect2(i % 3 * 134, row + (48 if slot == i else 0), 126, 42)
+		_stamp(WORDS, cell, 383 if i == 0 else 391, 282 + 44 * i)
+	_stamp(WORDS, Rect2(265, 0, 222, 42), 335, 512)
 	var arrow := PackedVector2Array([Vector2(608, 354), Vector2(630, 354), Vector2(657, 392),
 		Vector2(630, 431), Vector2(608, 431), Vector2(634, 392), Vector2(608, 354)])
 	draw_colored_polygon(arrow, Color("af002c"))
@@ -431,16 +500,16 @@ func _draw_slots() -> void:
 
 func _draw_rewards() -> void:
 	draw_rect(Rect2(495, 30, 286, 57), Color("fff500"))
-	_stamp(Rect2(498, 930, 151, 60), 567, 26)
+	_stamp(WORDS, Rect2(0, 6, 151, 60), 567, 26)
 	for i in 6:
 		var col := floori(i / 3.0)
 		var row := i % 3
 		var at := Vector2(90 + 564 * col, 112 + 170 * row)
-		draw_texture_rect_region(ART, Rect2(at, Vector2(546, 166)), Rect2(0, 1348, 540, 132))
+		draw_texture_rect_region(REWARD_ART, Rect2(at, Vector2(546, 166)), Rect2(0, 278, 280, 132))
 		draw_style_box(_rail, Rect2(at, Vector2(546, 166)))
-		_stamp(Rect2(282 * row, 1246 + 46 * col, 278, 44), at.x + 16, at.y + 9)
+		_stamp(REWARD_ART, Rect2(0, 92 * row + 46 * col, 278, 44), at.x + 16, at.y + 9)
 		if REWARD_PARTS[i].is_empty():
-			_stamp(Rect2(0, 924, 134, 116), at.x + 9, at.y + 44)
+			_stamp(CONTROLS, Rect2(0, 0, 134, 116), at.x + 9, at.y + 44)
 		else:
 			var cell := Rect2(306 * (i % 4), 288 * _row(i), 306, 288)
 			draw_texture_rect_region(_tiles.get_texture(), Rect2(at + Vector2(14, 46), Vector2(124, 116)), cell)
@@ -453,8 +522,8 @@ func _draw_dialog() -> void:
 	_dialog.draw_set_transform(Vector2.ZERO, 0, size / SIZE)
 	_dialog.draw_rect(Rect2(Vector2.ZERO, SIZE), Color(1, 1, 1, .50))
 	var box := Rect2(228, 196, 824, 330)
-	_dialog.draw_texture_rect_region(ART, box, Rect2(0, 1348, 540, 132))
+	_dialog.draw_texture_rect_region(REWARD_ART, box, Rect2(0, 278, 280, 132))
 	_dialog.draw_style_box(_rail, box.grow(-8))
 	for i in 3:
-		var src := Rect2(i * 244, 1140 + (48 if _exit_choice == i else 0), 236, 44)
-		_dialog.draw_texture_rect_region(ART, Rect2(Vector2(517, 261 + 72 * i), src.size), src)
+		var src := Rect2(i % 2 * 244, 250 + (92 if i == 2 else 0) + (48 if _exit_choice == i else 0), 236, 44)
+		_dialog.draw_texture_rect_region(WORDS, Rect2(Vector2(517, 261 + 72 * i), src.size), src)
