@@ -1113,7 +1113,10 @@ func _landmarks() -> void:
 	_reset()
 	_floor()
 	actor = _actor()
-	victim = _actor(3.15,-1)
+	# research/motion/idle_stance/study.md, 6090. The folded guard
+	# puts the held pot closer to the belt. Register the release range
+	# from the palm instead of assuming the v1 shoulder extension.
+	victim = _actor(2.92,-1)
 	await _ticks(30*step)
 	var pot: WeaponProp = load("res://scenes/props/clay_pot.tscn").instantiate()
 	lab.add_child(pot)
@@ -1145,7 +1148,10 @@ func _landmarks() -> void:
 	_reset()
 	_floor()
 	actor = _actor()
-	victim = _actor(2.0,-1)
+	# research/motion/punch_light/study.md, 6592–6596. Register the
+	# closing defender farther out for the belt advance during the jab.
+	# Keep the original draw-to-flash window and the same walk input.
+	victim = _actor(2.28,-1)
 	await _ticks(30*step)
 	victim.set_move(-1)
 	actor.press(&"punch")
