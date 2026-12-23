@@ -2,47 +2,66 @@
 
 [ext_resource type="PackedScene" path="res://scenes/characters/master_bao.tscn" id="1_tang"]
 
+[ext_resource type="Shader" path="res://scenes/characters/master_bao_selector.gdshader" id="2_card"]
+
+[sub_resource type="ShaderMaterial" id="Panel"]
+shader = ExtResource("2_card")
+
 [sub_resource type="Environment" id="Trailer"]
-background_mode = 1
+background_mode = 3
+background_canvas_max_layer = -1
 background_color = Color(0.102, 0.11, 0.145, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.85, 0.72, 0.67, 1)
-ambient_light_energy = 0.45
+ambient_light_color = Color(0.89, 0.75, 0.73, 1)
+ambient_light_energy = 0.154
 reflected_light_source = 1
 
 [node name="MasterBaoShowcase" type="Node3D"]
+
+[node name="Selector" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Panel" type="ColorRect" parent="Selector"]
+material = SubResource("Panel")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Trailer")
 
 [node name="Key" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-41, -16, 0)
-light_color = Color(1, 0.922, 0.793, 1)
-light_energy = 1.48
+rotation_degrees = Vector3(-28, 37, 0)
+light_color = Color(1, 0.974, 0.94, 1)
+light_energy = 0.655
+light_specular = 0.45
 light_angular_distance = 4.0
 shadow_enabled = true
-shadow_bias = 0.02
+shadow_bias = 0.07
 shadow_normal_bias = 0.45
 directional_shadow_max_distance = 6.0
 
 [node name="Fill" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-10, 54, 0)
+rotation_degrees = Vector3(-12, -46, 0)
 light_color = Color(0.89, 0.86, 1, 1)
-light_energy = 0.34
+light_energy = 0.041
 light_specular = 0.18
 
 [node name="Rim" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-28, -130, 0)
+rotation_degrees = Vector3(-28, 122, 0)
 light_color = Color(1, 0.895, 0.79, 1)
-light_energy = 2.1
+light_energy = 0.145
 light_angular_distance = 3.0
 
 [node name="MasterBao" parent="." instance=ExtResource("1_tang")]
 
 [node name="FrontCamera" type="Camera3D" parent="."]
-position = Vector3(0, 1.50, 6)
-rotation_degrees = Vector3(-5.10, 0, 0)
-fov = 22.10
+position = Vector3(0.008, 1.50, 6)
+rotation_degrees = Vector3(-4.97, 0, 0)
+fov = 21.83
 current = true
 
 [node name="FaceCamera" type="Camera3D" parent="."]
