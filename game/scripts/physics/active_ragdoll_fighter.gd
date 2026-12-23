@@ -134,6 +134,7 @@ enum HitTier { LIGHT, HEAVY_STAGGER, LAUNCH, SWEEP_KNOCKDOWN }
 var _hit_state := -1
 var _hit_clock := 0.0
 var _launch_speed := 0.0
+var _caught_on_landing := false
 var _rise_origin := 0.0
 var _roll_lead := 0.0
 var _wall_hit_pos: Vector3
@@ -1153,6 +1154,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		tier = HitTier.HEAVY_STAGGER
 		combat_cue.emit(&"guard_fade", _tip())
 	var interrupted := _hit_state == HitTier.HEAVY_STAGGER and _hit_clock < 50
+	var landing_kick := _hit_state == HitTier.LAUNCH and not knocked_down and source.action == &"kick"
 	_interrupt()
 	var before := health
 	health -= damage
@@ -1175,6 +1177,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	if absf(incoming.x) > 0.01:
 		facing = 1 if incoming.x > 0 else -1
 	_hit_state = tier
+	_caught_on_landing = landing_kick and tier == HitTier.LIGHT
 	_hit_clock = [0, 50 if interrupted else 24, 73, 4][tier]
 	knocked_down = tier >= HitTier.LAUNCH
 	match tier:
@@ -1372,6 +1375,7 @@ func _clear_motion() -> void:
 	_getup_clip = &""
 	_hit_state = -1
 	_rise_time = 0
+	_caught_on_landing = false
 	_caught_sole = false
 	_end_throw()
 	_throw_ring = false
@@ -1783,6 +1787,16 @@ func _pose() -> Array[float]:
 	var lower := pose_angles[8]
 	var thigh := pose_angles[9]
 	var shin := pose_angles[10]
+	if _motion.clip == Motion.HIT and _caught_on_landing:
+		# T 6694–6708. A kick interrupts the toe catch. Keep the head
+		# behind the hips until the second shoe comes down.
+		var arch := smoothstep(0, 7, _motion.tick) * (1 - smoothstep(17, 24, _motion.tick))
+		lean = lerpf(lean, 94, arch)
+		head = lerpf(head, 118, arch)
+		upper = lerpf(upper, 98, arch)
+		lower = lerpf(lower, 164, arch)
+		rear_upper = lerpf(rear_upper, 31, arch)
+		rear_lower = lerpf(rear_lower, 17, arch)
 	if _motion.clip == Motion.JUMP and _jumping:
 		# Advance the rapidly moving thighs to account for their inertia.
 		var next := Motion.sample(Motion.JUMP, minf(_motion.tick + 2.5, 65)).targets()
