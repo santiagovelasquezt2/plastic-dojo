@@ -10,9 +10,10 @@ const GOLD := Color("fef18e")
 const ICE := Color("a7e5fc")
 const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
-const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust"]
+const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step"]
 const LENGTH := {
-	&"grab": 9, &"wall_slam": 24, &"wall_dust": 42,
+	&"grab": 9, &"wall_slam": 24,
+	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"recovery_ring": 24, &"parry": 9,
 	&"punch": 16, &"kick": 16,
 	&"hit": 16, &"weapon_hit": 6, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
@@ -59,6 +60,10 @@ class Effect:
 		kind = id
 		origin = point
 		phase = fmod(index * 2.39996, TAU)
+
+	# A thrown fighter kicks up a longer cloud than a wall jump.
+	func duration() -> int:
+		return 42 if kind == &"wall_dust" and heavy else LENGTH[kind]
 
 	func stop_bounce() -> void:
 		if bounce:
@@ -257,11 +262,12 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 		for wall in _bursts:
 			if wall.kind == &"wall_slam" and wall.frame <= 3 and wall.origin == point:
 				if kind == &"smoke":
-					_spawn(&"wall_dust", point)
+					_spawn(&"wall_dust", point).heavy = true
 				return
-	if kind == &"weapon_hit" and not _bursts.is_empty():
+	if kind in [&"weapon_hit", &"air_hit"] and not _bursts.is_empty():
 		var contact := _bursts.back() as Effect
-		if contact.kind == &"hit" and contact.frame == 0 and contact.origin == point:
+		var replaces := contact.kind in [&"punch", &"kick"] if kind == &"air_hit" else contact.kind == &"hit"
+		if replaces and contact.frame == 0 and contact.origin == point:
 			contact.kind = kind
 			return
 	if kind == &"chi_pulse" and fighter and fighter.action == &"meditate":
@@ -396,7 +402,7 @@ func advance(delta: float) -> void:
 		effect.frame += step
 	for i in range(_bursts.size() - 1, -1, -1):
 		var effect := _bursts[i]
-		if effect.frame >= LENGTH[effect.kind]:
+		if effect.frame >= effect.duration():
 			effect.stop_bounce()
 			_bursts.remove_at(i)
 		elif effect.kind in ALPHA_BURSTS:
@@ -654,7 +660,7 @@ func _detonate(effect: Effect, t: float) -> void:
 
 func _draw_burst(effect: Effect) -> void:
 	var f := effect.frame
-	var t: float = f / LENGTH[effect.kind]
+	var t: float = f / effect.duration()
 	var fade := 1.0 - t
 	match effect.kind:
 		&"grab":
@@ -669,8 +675,6 @@ func _draw_burst(effect: Effect) -> void:
 		&"wall_slam":
 			if f >= 2:
 				_wall_flash(f - 2, effect.phase)
-		&"wall_dust":
-			_wall_dust(t, effect.phase)
 		&"recovery_ring":
 			_recovery(f, effect.phase)
 		&"parry":
@@ -685,6 +689,42 @@ func _draw_burst(effect: Effect) -> void:
 			var d := (effect.end - effect.origin) / H
 			var tint := Color("ff8177") if effect.kind == &"staff_trail" else Color("a2eaff")
 			_line(Vector2.ZERO, Vector2(d.x, d.y), .056 * (.5 + .5 * fade), tint, fade * .4)
+		&"air_hit":
+			for i in 9:
+				var axis := Vector2.from_angle(effect.phase + i * TAU / 9)
+				var extent := (.14 + .025 * (i % 3)) * (.78 + .38 * smoothstep(0, 2, f))
+				_line(axis * extent * (.28 + .48 * t), axis * extent, .024, ICE if i % 3 else Color.WHITE, .85 * fade)
+		&"disc_chips":
+			# Small blue chips outlive the flash. Keep the centre open.
+			for i in 24:
+				var dir := Vector2.from_angle(effect.phase + i * 2.4)
+				var at := dir * (.12 + t * (.52 + .14 * (i % 5)))
+				at.y += .37 * t - 1.18 * t * t
+				_glow(at, .13, BLUE, fade * .76)
+				_stamp(BEAD, at, Vector2(.066, .038), ICE if i % 3 else Color.WHITE, 1 - t * t, i + 6 * t)
+		&"swing_wake":
+			_glow(Vector2.ZERO, .34 + .14 * t, BLUE, fade * .43)
+			_glow(Vector2.ZERO, .18, FILAMENT, fade * .5)
+		&"dive_band":
+			_glow(Vector2.ZERO, .81, BLUE, fade * .61)
+			_stamp(GLOW, Vector2.ZERO, Vector2(.56, .34), FILAMENT, fade * .8, .2 * sin(effect.phase))
+		&"dive_burst":
+			var radius := .47 + 2.72 * smoothstep(0, 20, f)
+			var front := smoothstep(1, 7, f) * (1 - smoothstep(16, 25, f))
+			_stamp(DOME, Vector2.ZERO, Vector2(radius, radius * .89), Color.WHITE, front)
+			_glow(Vector2(0, .18), 1.6 + t, BLUE, fade)
+			_stamp(GLOW, Vector2(0, .09), Vector2(1.1 + t, .74), ICE, fade)
+		&"air_step", &"wall_dust":
+			var wall := effect.kind == &"wall_dust"
+			if wall and effect.heavy:
+				_wall_dust(t, effect.phase)
+				return
+			var count := 12 if wall else 8
+			for i in count:
+				var offset := Vector2.from_angle(effect.phase + i * TAU / count) * (.09 + .32 * t)
+				offset.y = offset.y * .55 + (.21 * t if wall else 0.0)
+				var size := (.18 + .25 * t) * (1 + .14 * (i % 3))
+				_stamp(CLOUD, offset, Vector2.ONE * size, Color("eeeae2"), .55 * fade, effect.phase + i)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .35 + .1 * t, Color("ffc8bc"), alpha * .68)
