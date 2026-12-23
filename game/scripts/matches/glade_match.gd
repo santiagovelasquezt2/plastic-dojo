@@ -91,6 +91,7 @@ var _spotlight: MeshInstance3D
 @onready var _pause := Pause.new()
 var _input_tick := -1
 var _pending_inputs: Array[Array] = []
+var _held_modifiers: Array[Dictionary] = []
 
 
 # Match scoring and HUD run after the fighters and the camera (priority 20).
@@ -257,12 +258,14 @@ func _spawn_fighters(count: int) -> void:
 		fighter.free()
 	fighters.clear()
 	_pending_inputs.clear()
+	_held_modifiers.clear()
 	_stances.clear()
 	var center: float = stage.global_position.x
 	if count == 2:
 		center = (_spawn_point(0).x + _spawn_point(1).x) * .5
 	for i in count:
 		_pending_inputs.append([])
+		_held_modifiers.append({})
 		var fighter: Fighter = RAGDOLL.instantiate()
 		fighter.combat_cue.connect(vfx.trigger)
 		fighter.moving_cue.connect(vfx.track)
@@ -373,6 +376,7 @@ func _physics_process(dt: float) -> void:
 func _stop_input(seat: int) -> void:
 	if seat < _pending_inputs.size(): # SoloArena uses immediate input.
 		_pending_inputs[seat].clear()
+		_held_modifiers[seat].clear()
 	var fighter := fighters[seat]
 	fighter.release_action()
 	fighter.free_pose = false
@@ -492,12 +496,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if move not in Actions.COMBAT:
 		return
+	# Resolve R3 chords on press. Releasing the modifier first must not
+	# change the hold, or let an ordinary L1 release cancel keyboard Z.
+	var buttons := _held_modifiers[i]
 	if event.is_pressed():
-		_queue_input(i, pads.combat_action(event, move))
-	elif not pads.is_pressed(i, move):
-		# Release the same action even when R3 came up before L1/L3.
-		var held: StringName = Actions.MODIFIED.get(move, move) if event is InputEventJoypadButton and move in [&"firefly", &"taunt"] else move
-		if held in Actions.HELD:
+		var resolved := pads.combat_action(event, move)
+		if resolved != move and resolved in Actions.HELD:
+			buttons[move] = resolved
+		_queue_input(i, resolved)
+	else:
+		var held := move
+		if event is InputEventJoypadButton and buttons.has(move):
+			held = buttons[move]
+			buttons.erase(move)
+		if held in Actions.HELD and not pads.is_pressed(i, held) and held not in buttons.values():
 			_queue_input(i, StringName("release_" + held))
 	get_viewport().set_input_as_handled()
 
