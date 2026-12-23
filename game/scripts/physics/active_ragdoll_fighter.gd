@@ -17,6 +17,7 @@ const H := 1.70
 const PX := H / 335.0
 const WORLD := 1
 const PLATFORM := 2
+const MOVING := 256  # Contacts.MOVING on stages with solid swinging hazards
 const FIGHTER := 4
 const GROUP := &"ragdoll_fighters"
 
@@ -179,6 +180,8 @@ var _recoil_start := -1.0
 var _caught_on_landing := false
 var _stagger_speed := 0.0
 var _rise_origin := 0.0
+var _slide_speed := 0.0
+var _sweep_rise := false
 var _roll_lead := 0.0
 var _wall_hit_pos: Vector3
 var _separating := 0.0
@@ -1557,7 +1560,12 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 			_launch(velocity)
 			_tumble(facing * 3.8 if velocity.y > 7 * H else -facing * 5.2)
 		HitTier.SWEEP_KNOCKDOWN:
-			_down_time = 0.13 if ceramic else 0.27
+			_down_time = .10 if ceramic else .27
+			# Reactions to power moves, moving hazards and throws have
+			# separate tumbles. Only a lifted sweep gets this plant.
+			_sweep_rise = ceramic or (velocity.y > .5 and source != self and source.action == &"")
+			if _sweep_rise and velocity.x * facing > 0:
+				_slide_speed = clampf(velocity.x, -6, 6)
 			var low_sweep := absf(velocity.y) < 0.5
 			var lift := 0.27 if ceramic else (1.5 if low_sweep else 0.0)
 			_launch(velocity + Vector3.UP * lift)
@@ -1666,10 +1674,16 @@ func _flop(dt: float) -> void:
 	if _throw_flight:
 		_settle_throw(dt)
 	# The normal standing probe extends well beyond a curled doll.
-	if not grounded or pelvis.global_position.y - _ground_y > 0.48 or _velocity().y > 1.2 or absf(_velocity().x) > 3.8:
+	var skim := _slide_speed != 0 and not _throw_flight
+	if not grounded or pelvis.global_position.y - _ground_y > .48 or _velocity().y > 1.2:
+		return
+	if not skim and absf(_velocity().x) > 3.8:
 		return
 	if _throw_flight and (not _sliding or _skip_time > 0):
 		return
+	# A face-down skid can plant the palms before it stops moving.
+	if skim:
+		_down_time = minf(_down_time, .09)
 	_down_time -= dt
 	# S 9254 and T 3830. The halo is already broad while the body is
 	# still down. Throws have their own airborne/slide trigger above.
@@ -1848,6 +1862,15 @@ func _passive(dt: float, struggle := 0.0) -> void:
 			if _wall_slammed and _rebound_clock < 41 and index == 8:
 				k = 0.18
 				target = 3
+		if _motion and _motion.clip == Motion.FLOP and _sweep_rise:
+			# Spread the elbows and stagger the shins through the fall.
+			# Use opposing impulses so the tumble remains free.
+			if knee:
+				target = -121 if i == 10 else -86
+				k = .26
+			elif i == 7 or i == 3:
+				target = 90 if i == 7 else -42
+				k = .11
 		if strength < 1:
 			k = strength
 		var delta := deg_to_rad(target * facing) - angle_difference(parent.rotation.z, b.rotation.z)
@@ -1861,6 +1884,8 @@ func _passive(dt: float, struggle := 0.0) -> void:
 func _clear_motion() -> void:
 	_flight = Combat.Flight.FREE
 	_recoil_start = -1
+	_slide_speed = 0
+	_sweep_rise = false
 	_coast_tick = -1
 	_air_dash = false
 	_dash_tumble = false
@@ -2458,9 +2483,17 @@ func _whip_pose(angles: Array[float]) -> Array[float]:
 	return _oriented(angles)
 
 
+# A moving solid can trap a low, rigid shin between itself and the
+# floor. Keep the yielding high stance while subject to those contacts.
+func _bow_guard() -> bool:
+	return action == &"guard" and not (pelvis.collision_mask & MOVING)
+
+
 func _pose() -> Array[float]:
 	if _motion.clip == Motion.SWING and (is_instance_valid(grip) or _jump_take in [0, 1]):
 		return _swing_pose()
+	if _sweep_rise and _motion.clip in [Motion.PRONE, Motion.SUPINE]:
+		return _oriented(Combat.rise(_motion.tick, _motion.clip == Motion.PRONE))
 	if _motion.clip == Motion.HIT:
 		if _recoil_start >= 0:
 			return _oriented(Combat.flinch(_motion.tick - _recoil_start))
@@ -2814,7 +2847,16 @@ func _pose() -> Array[float]:
 			upper = 89 + aim_angle
 			lower = 92 + aim_angle
 		&"guard":
-			return _oriented(Combat.guard(aim, _hold))
+			if _bow_guard():
+				return _oriented(Combat.guard(aim, _hold))
+			if _hold and _guard_age > 5:
+				var high := Motion.sample(Motion.BLOCK, 53 + fposmod(_guard_age, 7)).targets()
+				var mix := clampf(aim / 80, 0, 1)
+				var drop := minf(aim, 0) * 0.85
+				upper = lerpf(upper, high[7], mix) + drop
+				lower = lerpf(lower, high[8], mix) + drop
+				rear_upper = lerpf(rear_upper, high[3], mix) + drop
+				rear_lower = lerpf(rear_lower, high[4], mix) + drop
 		&"throw":
 			upper = 164 if frame <= 3 else 78
 			if holding_prop and frame > 3:
@@ -2954,6 +2996,12 @@ func _ground_height() -> float:
 			if action == &"lightning_ball" and _action_tick >= 24:
 				return lerpf(0.7, 0.79, smoothstep(24, 36, _action_tick))
 			return clampf(y + datum, 0.32, 0.86)
+		Motion.PRONE:
+			if _sweep_rise:
+				return .21 + .56 * smoothstep(5, 22, _motion.tick)
+		Motion.SUPINE:
+			if _sweep_rise:
+				return .29 + .48 * smoothstep(1, 13, _motion.tick)
 		Motion.HIT:
 			if _caught_on_landing:
 				return .57
@@ -2977,9 +3025,9 @@ func _ground_height() -> float:
 			return clampf(y, 0.55, 0.87)
 		Motion.IDLE:
 			return maxf(0.72, y + datum) if opening_guard else y + datum + 0.03 * (1 - smoothstep(9, 18, _gait_clock))
-		Motion.BLOCK:
-			return .56 if _hold else .44
-		Motion.WALK:
+		Motion.BLOCK, Motion.WALK:
+			if _bow_guard():
+				return .56 if _hold else .44
 			return y + datum + (0.06 if _stopping else 0.0)
 		Motion.RUN:
 			# Remove the downhill trend in take B.
@@ -3081,9 +3129,14 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		if _motion.tick < 40 and not _jumping:
 			speed = clampf(_motion.velocity.x * facing * .65, -4.5, 4.5) if carrying or _direction.y < -.3 else 0
 	elif _motion.clip == Motion.SUPINE:
-		speed = clampf((_rise_origin - facing * _motion.root.x - pelvis.global_position.x) * 12, -2, 2)
+		var offset := 0.0 if _sweep_rise else facing * _motion.root.x
+		speed = clampf((_rise_origin - offset - pelvis.global_position.x) * 12, -2, 2)
 	elif _motion.clip == Motion.PRONE:
-		speed = velocity.x * 0.65 if _motion.tick < 9 else clampf(_motion.velocity.x * facing, -3, 3)
+		if _slide_speed != 0 and not _throw_roll:
+			speed = lerpf(_slide_speed, _axis * RUN, smoothstep(17, 30, _motion.tick))
+			rate = 23
+		else:
+			speed = velocity.x * 0.65 if _motion.tick < 9 else clampf(_motion.velocity.x * facing, -3, 3)
 	elif _motion.clip == Motion.BLOCK:
 		speed = 0
 	elif _motion.clip == Motion.WHIP and grounded and _whip_cross and _whip_turn and absf(_axis) < .05 and _motion.tick < 40:
@@ -3139,6 +3192,9 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 				# Leave room for the planted leg to add lift to the hip.
 				var max_vy := 1.65 if _motion.clip == Motion.SUPINE else 2.0
 				accel.y = clampf(gravity + error * 180 - velocity.y * 24, -25, 26)
+				if _sweep_rise:
+					max_vy = 1.68
+					accel.y = clampf(gravity + error * 350 - velocity.y * 28, -30, 42)
 				var headroom := minf(max_vy - pelvis.linear_velocity.y, 2.35 - velocity.y)
 				accel.y = minf(accel.y, gravity + headroom / dt)
 	return accel
@@ -3178,7 +3234,7 @@ func _separation() -> float:
 			braking = maxf(braking, minf(.38, closing * .075))
 		elif grounded and other.grounded:
 			if action == &"guard" or other.action == &"guard":
-				span = .76 * H
+				span = .59 * H
 			elif _strike == Motion.COMBO or other._strike == Motion.COMBO:
 				span = (.50 if _caught_on_landing or other._caught_on_landing else .60) * H
 			elif _strike == &"punch_light" or other._strike == &"punch_light":
@@ -3204,7 +3260,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		planted = true
 	if _strike == Motion.COMBO or (_strike == &"kick_heavy" and not _flying):
 		planted = not action.ends_with("kick") or body != _limb()
-	if _recoil_start >= 0 or action == &"guard":
+	if _recoil_start >= 0 or _bow_guard():
 		planted = true
 	if carrying and _motion.clip == Motion.GRAB and _motion.tick >= 48 and absf(_axis) > 0.05:
 		planted = false
@@ -3237,7 +3293,13 @@ func _balance(dt: float) -> void:
 		# and pull the limbs into the standing pose during the somersault.
 		if _launch_follow != Vector3.ZERO:
 			var t := _motion.tick - 73
-			_push(_launch_follow * (smoothstep(0, 16, t) - smoothstep(0, 16, t - dt * 60)))
+			# The elbow clears the ribs before the uppercut travels
+			# outward. Decay the upward impulse from first contact.
+			var onset := 6 if _launch_speed > 6.3 * H else 0
+			var prev := t - dt * 60
+			var side := smoothstep(onset, 16, t) - smoothstep(onset, 16, prev)
+			var rise := smoothstep(0, 16, t) - smoothstep(0, 16, prev)
+			_push(_launch_follow * Vector3(side, rise, 0))
 			if t >= 16:
 				_launch_follow = Vector3.ZERO
 		_passive(dt)
@@ -3317,8 +3379,10 @@ func _balance(dt: float) -> void:
 	if _motion.clip in [Motion.SUPINE, Motion.PRONE]:
 		var plant := 3 if _motion.clip == Motion.SUPINE else 9
 		tension = lerpf(0.40, 1, smoothstep(plant, plant + 15, _motion.tick))
+		if _sweep_rise:
+			tension = lerpf(.38, 1, smoothstep(2, 12, _motion.tick))
 	var braced := _strike in [Motion.COMBO, &"punch_heavy"] or (_strike == &"kick_heavy" and not _flying) \
-		or action == &"guard" or _recoil_start >= 0 or _caught_on_landing or _landing_target != null and action == &"kick"
+		or _bow_guard() or _recoil_start >= 0 or _caught_on_landing or (_landing_target != null and action == &"kick")
 	if braced:
 		stiffness = 1.48
 		damping = .88

@@ -1325,10 +1325,13 @@ func _drive_move(f: int, edge: bool) -> void:
 		"getup_prone":
 			# A rearward sweep with travel to the right. Let the physical
 			# landing choose the get-up and fail the shot if it is supine.
-			if edge and f == 20:
-				p2.receive_hit(p1, 14, Vector3(3, 1.5, 0), false, false, p2.HitTier.SWEEP_KNOCKDOWN, Vector3.RIGHT)
+			if edge and f == 26:
+				p2.receive_hit(p1, 14, Vector3(5.55, 1.5, 0), false, false, p2.HitTier.SWEEP_KNOCKDOWN, Vector3.RIGHT)
 			if edge and f == 32:
 				arena.fighters[1].press(&"kick", Vector2.RIGHT)
+			if f >= 60:
+				p2.set_move(1, true)
+			arena.camera.position.x = .96 + .54 * smoothstep(42, 90, f)
 			if p2._motion and p2._motion.clip == &"getup_prone":
 				_once(shot)
 			if observed.has(shot) and p2.grounded and not p2.in_hitstun():
@@ -1736,11 +1739,13 @@ func _drive() -> void:
 			if edge and f == 60:
 				p2.release_action()
 		"recovery":
-			p1.set_move(1.0 if f > 80 and gap > 2.7 else 0.0)
-			p2.set_move(-1.0 if f > 90 and gap > 2.9 else 0.0)
+			var mid := (p1.pelvis.global_position.x + p2.pelvis.global_position.x) / (2 * p1.H)
+			arena.camera.position = Vector3(mid - .09, 1.33, 6.24)
+			p1.set_move(1.0 if f > 108 and gap > 3.5 else 0.0)
+			p2.set_move(-1.0 if f > 112 and gap > 3.8 else 0.0)
 			if edge and f == 112:
 				_equip("gold_pot")
-			if edge and f in [44, 148]:
+			if edge and f in [41, 142]:
 				p1.press(&"throw", Vector2(1, -.1))
 		"staff_duel":
 			# Step into the spin, then jump back to open a lane for the throw.

@@ -80,3 +80,27 @@ static func flight(t: float, loft: bool) -> Array[float]:
 	return [hip, pitch, pitch - 19 * curl, pitch + 22, pitch + 101,
 		hip + 18 + 32 * curl, hip - 18 - 16 * curl, pitch + 47, pitch + 132,
 		hip + 35 + 41 * curl, hip - 6 - 14 * curl]
+
+
+static func rise(t: float, prone: bool) -> Array[float]:
+	# S 154.13 and T 63.92. The palm stays low while the near knee
+	# advances. Move the far foot under the belt only after the weight
+	# has crossed the leading knee.
+	if prone:
+		var plant := smoothstep(2, 11, t)
+		var stand := smoothstep(10, 26, t)
+		var pitch := -84 + 34 * plant + 43 * stand
+		var push := smoothstep(15, 29, t)
+		# The forward hip starts below the belt. Keep that leg
+		# trailing so its shin never has to sweep through the deck.
+		return [pitch * .68, pitch, pitch + 23 * (1 - stand),
+			-12 - 19 * plant + 48 * stand, 8 + 20 * plant + 84 * stand,
+			-21 + 106 * plant - 35 * stand, -110 + 89 * plant + 14 * stand,
+			30 + 8 * stand, 6 + 107 * stand, -86 + 83 * push, -114 + 82 * push]
+	var roll := smoothstep(0, 10, t)
+	var plant := smoothstep(4, 20, t)
+	var recover := smoothstep(13, 23, t)
+	var pitch := 69 - 85 * roll + 13 * recover
+	return [pitch * .58, pitch, pitch - 16 * (1 - roll), 74 - 61 * plant, 144 - 28 * plant,
+		83 - 87 * plant, -7 - 24 * plant, 96 - 56 * plant, 160 - 37 * plant,
+		115 - 70 * plant, 18 - 28 * plant]
