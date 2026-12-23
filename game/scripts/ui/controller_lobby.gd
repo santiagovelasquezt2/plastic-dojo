@@ -8,10 +8,9 @@ const Router := preload("res://scripts/input/pad_router.gd")
 
 static func human_seats() -> Array[int]:
 	var pads: Router = Engine.get_main_loop().root.get_node("Pads")
-	var kinds := pads.seat_kinds
 	var humans: Array[int] = []
-	for seat in kinds.size():
-		if kinds[seat] != &"":
+	for seat in Router.Actions.SEATS:
+		if pads.remembered_kind(seat) != &"":
 			humans.append(seat)
 	return humans
 
@@ -49,6 +48,9 @@ static func handle(pads: Router, event: InputEvent) -> bool:
 	elif event is InputEventJoypadButton:
 		var seat := pads.event_seat(event)
 		if pads.event_action(event) == &"pause":
+			if seat < 0:
+				pads.join(event.device)
+				return false
 			return true
 		if action == &"ui_accept":
 			pads.join(event.device)

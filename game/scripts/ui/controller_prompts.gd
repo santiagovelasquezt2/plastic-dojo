@@ -19,6 +19,9 @@ const ROWS := {
 	&"ok": [["confirm", "Ok"]],
 	&"lesson": [["confirm", "Ok"], ["cancel", "Back"]],
 	&"players": [["confirm", "Join"], ["cancel", "Leave"], ["done", "Done"]],
+	&"done": [["done", "Done"]],
+	&"slot": [["confirm", "Join"], ["cancel", "Leave"]],
+	&"combat": [["jump", "Jump"], ["guard", "Guard"]],
 	&"join": [["confirm", "to join"]],
 	&"disconnect": [["confirm", "Select"]],
 }
@@ -35,8 +38,20 @@ const SHORTCUTS := {
 }
 
 
-static func button(pads: Router, action: StringName) -> StringName:
-	var keys := pads.prompt_kind == &"keyboard"
+## Only shared controls and genuinely vacant slots follow the last input.
+static func kind_for(pads: Router, seat := -1) -> StringName:
+	if seat >= 0:
+		var kind := pads.remembered_kind(seat)
+		if not kind.is_empty():
+			return kind
+	return pads.prompt_kind
+
+
+static func button(pads: Router, action: StringName, seat := -1) -> StringName:
+	var kind := kind_for(pads, seat)
+	var keys := kind == &"keyboard"
+	if keys and seat == 1 and action in [&"jump", &"guard"]:
+		return &"p2_jump" if action == &"jump" else &"p2_guard"
 	if SHORTCUTS.has(action):
 		return SHORTCUTS[action][int(keys)]
 	if pads.swap_confirm_back and not keys:
@@ -44,20 +59,20 @@ static func button(pads: Router, action: StringName) -> StringName:
 			return &"east"
 		if action == &"cancel":
 			return &"south"
-	return Glyphs.action_button(pads.prompt_kind, action)
+	return Glyphs.action_button(kind, action)
 
 
-static func row(pads: Router, screen: StringName) -> Array:
+static func row(pads: Router, screen: StringName, seat := -1) -> Array:
 	var items := []
 	for entry in ROWS[screen]:
-		items.append([button(pads, entry[0]), entry[1]])
+		items.append([button(pads, entry[0], seat), entry[1]])
 	return items
 
 
 static func draw(canvas: CanvasItem, pads: Router, screen: StringName, center: Vector2,
-		height := 35.0, max_width := 1160.0) -> void:
-	var items := row(pads, screen)
-	var kind := pads.prompt_kind
+		height := 35.0, max_width := 1160.0, seat := -1) -> void:
+	var items := row(pads, screen, seat)
+	var kind := kind_for(pads, seat)
 	var bounds := Glyphs.prompt_row(null, kind, items, Vector2.ZERO, height)
 	if bounds.size.x > max_width:
 		height = floorf(height * max_width / bounds.size.x)

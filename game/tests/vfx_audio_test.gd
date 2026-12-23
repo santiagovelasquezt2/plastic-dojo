@@ -35,6 +35,7 @@ func _run() -> void:
 		_check_audio(vfx.audio)
 		await _bursts(hz / 60)
 		await _sources(hz / 60)
+		_check_shock_and_guard(hz)
 		vfx.free()
 		if failed:
 			quit(1)
@@ -132,3 +133,33 @@ func _sources(ticks: int) -> void:
 	vfx.clear()
 	_check(vfx.mesh.get_surface_count() == 0 and vfx._tracked.is_empty() and vfx._bursts.is_empty(),
 			"round reset")
+
+
+func _check_shock_and_guard(hz: int) -> void:
+	var step := 1.0 / hz
+	var ticks := hz / 60
+	vfx.trigger(&"kick", Vector3.ZERO)
+	for i in range(10 * ticks + 1):
+		vfx.advance(step)
+	var shock := vfx.mesh.get_aabb()
+	_check(shock.position.x < -0.5 * FX.H and shock.end.x > 0.5 * FX.H,
+			"embers must clear both sides of the late ring")
+	vfx.clear()
+
+	var hand := RefCounted.new()
+	for side in [-1.0, 1.0]:
+		for i in range(6 * ticks):
+			vfx.track(&"guard", Vector3.ZERO, hand)
+			var held := vfx._tracked[hand.get_instance_id()]
+			held.angle = side * 0.58
+			held.facing = side
+			vfx.advance(step)
+		vfx.trigger(&"block", Vector3.ZERO)
+		vfx.advance(step)
+		_check(vfx._tracked.is_empty() and vfx._bursts.size() == 2, "block and release")
+		for burst in vfx._bursts:
+			_check(burst.facing == side and is_equal_approx(burst.angle, side * 0.58)
+					and is_equal_approx(burst.guard_age, 6.0), "guard rim continuity")
+		for i in range(9 * ticks):
+			vfx.advance(step)
+		_check(vfx.mesh.get_surface_count() == 0, "shield and block expiry")
