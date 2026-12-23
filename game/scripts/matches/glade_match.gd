@@ -63,6 +63,7 @@ var _stances: Array[ReadyStance] = []
 var _sun: DirectionalLight3D
 var _opening_center: Vector3
 var _bot_delay := 0.0
+var _bot_life := 0
 var _brains := {}
 var _bot_world: World
 var _bot_snapshot := {}
@@ -200,6 +201,7 @@ func _physics_process(dt: float) -> void:
 	if _reset_delay > 0:
 		_reset_delay -= dt
 		if _reset_delay <= 0:
+			_bot_life += 1
 			_spawn_pair()
 			mode.respawn()
 		return
@@ -279,11 +281,12 @@ func _spar(dt: float, i := 1) -> void:
 	# SoloArena replaces the second fighter between Survival waves.
 	if not mode and _bot_delay > 0:
 		_bot_delay = maxf(0, _bot_delay - dt)
-		_brains.erase(i)
+		if _brains.erase(i):
+			_bot_life += 1
 		return
 	var level := bot_difficulty[i] if i < bot_difficulty.size() else 1
 	if not _brains.has(i) or _brains[i].difficulty != level:
-		_brains[i] = Brain.new(bot_seed, level, i)
+		_brains[i] = Brain.new(bot_seed + 65537 * _bot_life, level, i)
 		if mode:
 			_brains[i].mode_input = mode.handle_input
 	var brain: Brain = _brains[i]

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Run Jolt at the requested cadence. Compare repeated outcomes within that
 ## cadence only. The simulation suite compares cross-rate controller logs.
+const MAIN = preload("res://scenes/main.tscn")
 const MATCH = preload("res://scenes/matches/glade_match.tscn")
 const STAGES := ["glade", "village", "city_park", "windmill", "lion_temple"]
 const MODES := ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
@@ -28,6 +29,9 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = hz
 	_check(hz in [60, 120] and root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "fixed FPS and Jolt")
 	await physics_frame
+	await _ownership()
+	await _weapon("gold_pot", &"Throw prop")
+	await _weapon("staff", &"Sweep")
 	var first := await _round(0, 0)
 	var replay := await _round(0, 0)
 	_check(first == replay, "repeated match outcome %d vs %d" % [first, replay])
@@ -43,6 +47,52 @@ func _run() -> void:
 	if not failures:
 		print("[BOT] PASS %d cases" % cases)
 	quit(1 if failures else 0)
+
+
+func _ownership() -> void:
+	var host := MAIN.instantiate()
+	root.add_child(host)
+	await process_frame
+	_check(host.bot_seats == [1], "headless party fills P2")
+	host.bot_difficulty[1] = 3
+	for launch in 2:
+		host._start_match("Glade", "Capture the Fish", false, 30, 0, false)
+		var arena := host.get_node("GladeMatch")
+		for frame in 8:
+			await physics_frame
+		_check(arena.bot_enabled and arena._brains.keys() == [1] and arena._brains[1].difficulty == 3,
+				"preserve human P1 and Expert P2 on launch %d" % launch)
+		arena._finish()
+		await process_frame
+		await process_frame
+	host.free()
+
+
+func _weapon(item: String, expected: StringName) -> void:
+	var arena := MATCH.instantiate()
+	# Seed zero elects to seek the nearby item. Other seeds can pass it.
+	arena.bot_seed = 0
+	arena.bot_seats.assign([1])
+	arena.bot_difficulty.assign([1, 4])
+	root.add_child(arena)
+	var prop: WeaponProp = load("res://scenes/props/%s.tscn" % item).instantiate()
+	prop.position = arena.fighters[1].position + Vector3(.56, .35, 0)
+	arena.add_child(prop)
+	var picked := false
+	var used := false
+	for frame in 4 * hz:
+		await physics_frame
+		if is_instance_valid(prop) and prop.holder == arena.fighters[1]:
+			picked = true
+		if arena._brains.has(1) and arena._brains[1].state == expected:
+			if expected == &"Sweep":
+				used = arena._brains[1].sweep != Vector2.ZERO
+			else:
+				used = arena.fighters[1].action == &"throw" and not arena.fighters[1].held_prop
+			if used:
+				break
+	_check(picked and used, "pick up and use " + item)
+	arena.free()
 
 
 func _round(game: int, seed_index: int) -> int:

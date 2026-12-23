@@ -26,6 +26,7 @@ func _check(ok: bool, label: String) -> void:
 
 
 func _run() -> void:
+	_controls()
 	_repeat()
 	for higher in range(1, 5):
 		for lower in higher:
@@ -99,3 +100,57 @@ func _repeat() -> void:
 			_count(sim)
 		_check(hashes[0] != 0 and hashes[0] == hashes[1] and hashes[0] == hashes[2],
 			"action digests differ %s %s" % [MODES[rules], hashes])
+
+
+# Controlled observations exercise inputs which can be rare in short rounds.
+func _sample(own: Dictionary, foe: Dictionary, gap := .7, extras := {}, seed_value := 0) -> Sim.Brain:
+	var pawn := Sim.Pawn.new(0, 0, 0)
+	var rows := [pawn.observe(), Sim.Pawn.new(1, 1, gap).observe()]
+	rows[0].merge(own, true)
+	rows[1].merge(foe, true)
+	var view := {fighters=rows, props=[], hazards=[], platforms=[Vector3(-6, 6, 0)],
+		bounds=Vector2(-6, 6), mode="Deathmatch", goal={}}
+	view.merge(extras, true)
+	var brain := Sim.Brain.new(seed_value, 4, 0, 0)
+	for frame in 8:
+		brain.think(1.0 / 30, pawn, view)
+		if brain.state != &"Observe":
+			break
+	return brain
+
+
+func _controls() -> void:
+	var guarded := false
+	var jumped := false
+	var chains := {}
+	for seed_value in 100:
+		var guard := _sample({}, {action=&"kick"}, 1.3, {}, seed_value)
+		if guard.button == &"guard":
+			guarded = true
+			_check(guard.decisions in [4, 5], "premature or late guard")
+		var hit := _sample({}, {}, .71, {}, seed_value)
+		if not hit.chain.is_empty():
+			chains[hit.chain] = true
+			_check(hit.button == Sim.Brain.CHAINS[hit.chain][0], "wrong chain opener")
+		var fall := _sample({pos=Vector2(6.2, .5), vel=Vector2(1, -3), airborne=true}, {}, 1.0, {}, seed_value)
+		jumped = jumped or fall.button == &"jump"
+		_check(fall.move < 0, "steer away from drop")
+	_check(guarded and jumped and chains.size() == 6, "coverage of guard, jump, six openers")
+	var recovering := _sample({knocked_down=true}, {})
+	_check(recovering.button == &"" and recovering.state == &"Get up", "respect knockdown")
+	var grapple := _sample({carrying=true, pos=Vector2(-2, .8)}, {})
+	_check(grapple.button == &"punch" and grapple.aim.x < 0, "throw toward nearest edge")
+	var ally := _sample({}, {team=0})
+	_check(ally.target == -1 and ally.button == &"", "ignore only ally")
+	var hazard := _sample({}, {}, 2.0, {hazards=[Vector2(.6, .8)]})
+	_check(hazard.button == &"jump" and hazard.move < 0, "dodge hazard")
+	for item in [&"staff", &"nunchaku", &"fish"]:
+		var armed := _sample({weapon=item}, {})
+		_check(armed.sweep.x > 0 and armed.button == &"", "swing " + item)
+	for item in [&"gold_pot", &"clay_pot", &"shuriken"]:
+		var armed := _sample({weapon=item}, {}, 3.5)
+		_check(armed.button == &"punch" and armed.aim.x > 0, "throw " + item)
+	var heal := _sample({health=20, chi=1}, {}, 5.0)
+	_check(heal.button == &"meditate", "heal at distance")
+	var dash := _sample({airborne=true, pos=Vector2(-6.4, -.6), vel=Vector2(0, -1)}, {})
+	_check(dash.button == &"firefly" and dash.aim.x > 0, "recover below deck")
