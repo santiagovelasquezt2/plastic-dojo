@@ -7,6 +7,8 @@ signal action_released(seat: int, action: StringName)
 signal seat_joined(seat: int)
 signal seat_disconnected(seat: int)
 signal seat_reconnected(seat: int)
+signal seat_rerouted(seat: int)
+signal connections_settled
 signal match_join_requested(device: int)
 signal menu_convention_changed
 signal prompts_changed
@@ -74,7 +76,14 @@ var claim_cancelled := false
 var _claim_remaining := 0.0
 var _claim_filter: Callable
 var _seats: Array[Device] = [null, null, null, null]
+# Retain every reported interface until its actual removal. Only one live
+# input/rumble endpoint per physical controller belongs in _connected.
+var _devices: Dictionary[int, Device] = {}
 var _connected: Dictionary[int, Device] = {}
+var _hardware_ids: Array[int] = []
+var _removed := {}
+var _scan_queued := false
+var reconciling := false
 var _keys := [{}, {}]
 var _strengths := [{}, {}, {}, {}]
 
@@ -90,8 +99,7 @@ func _ready() -> void:
 		return
 	load_settings()
 	Input.joy_connection_changed.connect(_connection_changed)
-	for id in Input.get_connected_joypads():
-		_connection_changed(id, true)
+	_scan()
 
 
 static func classify(pad_name: String, guid := "", vendor = 0, product = 0) -> StringName:
@@ -102,31 +110,86 @@ static func classify(pad_name: String, guid := "", vendor = 0, product = 0) -> S
 
 
 func _connection_changed(id: int, connected: bool) -> void:
-	if connected:
-		var info := Input.get_joy_info(id)
+	# Godot defers this signal. By delivery time both the index and its
+	# metadata may refer to a different connection. Coalesce a whole burst.
+	if not connected:
+		_removed[id] = true
+	if not _scan_queued:
+		_scan_queued = true
+		_scan.call_deferred()
+
+
+func _enumerate() -> Dictionary[int, Device]:
+	var devices: Dictionary[int, Device] = {}
+	for id in Input.get_connected_joypads():
+		var info := Input.get_joy_info(id).duplicate()
+		info.mapped = Input.is_joy_known(id)
 		var pad := Device.new(id, Input.get_joy_name(id), Input.get_joy_guid(id), info)
-		print_verbose("[Pads] %s GUID=%s VID=%04x PID=%04x serial available=%s" % [
-			pad.label, pad.guid, info.get("vendor_id", 0), info.get("product_id", 0), not pad.serial.is_empty()])
-		_attach(pad)
-	else:
-		_detach(id)
+		devices[id] = pad
+		if not _devices.has(id) or not pad.same_report(_devices[id]):
+			print_verbose("[Pads] %s GUID=%s VID=%04x PID=%04x serial available=%s" % [
+				pad.label, pad.guid, int(info.get("vendor_id", 0)), int(info.get("product_id", 0)),
+				not pad.serial.is_empty()])
+	return devices
+
+
+func _scan() -> void:
+	_scan_queued = false
+	_reconcile(_enumerate())
+
+
+func _reconcile(current: Dictionary[int, Device]) -> void:
+	var had_pads := has_pads()
+	reconciling = true
+	# Retire all lost/reused indices before matching any owners. A real
+	# disconnect resets held state even if the same unit kept the same ID.
+	for id in _hardware_ids:
+		if _removed.has(id) or not current.has(id) or not _devices.has(id) or (
+				not current[id].same_report(_devices[id])):
+			_detach(id)
+	_removed.clear()
+	_hardware_ids = current.keys()
+	_hardware_ids.sort()
+	for id in _hardware_ids:
+		_attach(current[id])
+	reconciling = false
+	if has_pads() != had_pads:
+		_presence_changed()
+	connections_settled.emit()
+
+
+func _presence_changed() -> void:
+	if not has_pads():
+		_set_prompt(&"keyboard")
+	elif not _received_input:
+		_set_prompt(_connected.values()[0].kind)
+	menu_convention_changed.emit()
 
 
 func _attach(pad: Device) -> void:
-	if _connected.has(pad.id):
+	if pad.id < 0:
+		return
+	if _devices.has(pad.id):
+		if pad.same_report(_devices[pad.id]):
+			return
 		_detach(pad.id)
-	# A backend may announce the new index before retiring the old one.
-	# A model name or GUID can be shared by multiple active pads.
+	_devices[pad.id] = pad
+	if pad.usable and not pad.needs_button:
+		_activate(pad)
+
+
+func _activate(pad: Device) -> void:
+	# Names and GUIDs can be shared by a whole group of identical pads.
+	# Only fold interfaces with unit evidence. Prefer wired while present.
 	for other in _connected.values():
 		if pad.identity_match(other) >= Device.Match.PATH:
-			_detach(other.id)
-			break
+			if pad.wired or not other.wired:
+				_reroute(other, pad)
+			return
 	_connected[pad.id] = pad
 	_connected.sort()
-	if _connected.size() == 1:
-		if not _received_input:
-			_set_prompt(pad.kind)
-		menu_convention_changed.emit()
+	if not reconciling and _connected.size() == 1:
+		_presence_changed()
 	# Only newly attached devices can be candidates. Never sweep up a
 	# spectator who was connected before the owners went missing.
 	var best := Device.Match.NONE
@@ -159,16 +222,43 @@ func _attach(pad: Device) -> void:
 	_update_claim()
 
 
+func _reroute(previous: Device, pad: Device) -> void:
+	Input.stop_joy_vibration(previous.id)
+	previous.clear()
+	pad.clear()
+	pad.remember(previous)
+	_connected.erase(previous.id)
+	_connected[pad.id] = pad
+	_connected.sort()
+	var seat := _seats.find(previous)
+	if seat >= 0:
+		_seats[seat] = pad
+		_refresh(seat)
+		seat_rerouted.emit(seat)
+	else:
+		# Preserve a pending claim without giving it another vote.
+		for owner in _seats:
+			if owner and previous.id in owner.claimants:
+				owner.claimants.erase(previous.id)
+				owner.claimants.append(pad.id)
+	prompts_changed.emit()
+
+
 func _detach(id: int) -> void:
+	_devices.erase(id)
 	var pad := _connected.get(id) as Device
 	if not pad:
 		return
+	for other in _devices.values():
+		if other.usable and not other.needs_button and not _connected.has(other.id) and (
+				other.identity_match(pad) >= Device.Match.PATH):
+			_reroute(pad, other)
+			return
 	Input.stop_joy_vibration(id)
 	_connected.erase(id)
 	_connected.sort()
-	if _connected.is_empty():
-		_set_prompt(&"keyboard")
-		menu_convention_changed.emit()
+	if not reconciling and _connected.is_empty():
+		_presence_changed()
 	var seat := _seats.find(pad)
 	_remove_claimant(id)
 	pad.clear()
@@ -438,8 +528,36 @@ func combat_action(event: InputEvent, action: StringName) -> StringName:
 	return action
 
 
+func _control_press(event: InputEvent) -> bool:
+	return event is InputEventJoypadButton and event.pressed and event.button_index in Actions.BUTTONS and (
+			event.button_index not in [JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1])
+
+
+func _accept_device(event: InputEvent) -> bool:
+	var id := event.device
+	if _connected.has(id):
+		return true
+	var pad := _devices.get(id) as Device
+	if not pad:
+		# Standalone headless menu tests also send unenumerated shortcuts.
+		return DisplayServer.get_name() == "headless" and not has_pads() and not get_tree().paused
+	# Unmapped raw joysticks have no button count in Input.get_joy_info.
+	# Motion alone cannot prove this is a controller or resume a match.
+	if not pad.usable or not pad.needs_button or not _control_press(event):
+		return false
+	pad.needs_button = false
+	_activate(pad)
+	if _seats.has(pad):
+		pad.claim_button = event.button_index
+		return false
+	return _connected.has(id)
+
+
 func _input(event: InputEvent) -> void:
 	if event.is_echo():
+		return
+	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not _accept_device(event):
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed:
 		_received_input = true
@@ -477,10 +595,15 @@ func _input(event: InputEvent) -> void:
 			elif get_tree().paused:
 				get_viewport().set_input_as_handled()
 			return
-		if event.pressed and event.button_index in Actions.BUTTONS and event.button_index not in [
-				JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
+		if _control_press(event):
+			pad.deliberate_press()
 			_received_input = true
 			_set_prompt(pad.kind)
+		if event.button_index not in Actions.BUTTONS or event.button_index in [
+				JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
+			# Preserve raw action edges for rebinding without forwarding
+			# system/capture buttons to menu or match shortcuts.
+			get_viewport().set_input_as_handled()
 		if seat < 0 and get_tree().paused:
 			# An unseated pad cannot accept the CPU/keyboard handoff on the
 			# disconnect card, resume a manual pause or navigate its options.
@@ -702,9 +825,10 @@ func rumble_preset(seat: int, preset: StringName) -> void:
 
 # Simulation only substitutes enumeration. Events take the normal viewport path.
 func simulate_connect(id: int, pad_name: String, guid := "", vendor := 0, product := 0,
-		serial := "", path := "", raw_name := "") -> void:
+		serial := "", path := "", raw_name := "", button_count := -1, mapped := true) -> void:
 	_attach(Device.new(id, pad_name, guid, {"vendor_id": vendor, "product_id": product,
-			"serial_number": serial, "path": path, "raw_name": raw_name}))
+			"serial_number": serial, "path": path, "raw_name": raw_name,
+			"button_count": button_count, "mapped": mapped}))
 
 
 func simulate_disconnect(id: int) -> void:
