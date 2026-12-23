@@ -47,21 +47,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		settings.handle(event)
 		return
 	if players:
+		var joined := Lobby.human_seats()
 		if couch:
 			_party_input(event)
 		elif Lobby.handle(pads, event):
+			VoiceBank.cue(&"menu.back")
 			players = false
 			pads.auto_join = true
 			roster_changed.emit(Lobby.human_seats())
 			hide()
+		if players:
+			var humans := Lobby.human_seats()
+			if humans.size() < joined.size():
+				VoiceBank.cue(&"menu.back")
+			for seat in humans:
+				if seat not in joined:
+					get_node("/root/Voices").ready_voice(seat)
 		queue_redraw()
 		return
 	var action := pads.ui_action(event)
 	if _move(action, CHOICES.size()):
 		return
 	if action == &"ui_cancel":
+		VoiceBank.cue(&"menu.back")
 		hide()
 	elif action == &"ui_accept":
+		VoiceBank.cue(&"menu.accept")
 		match cursor:
 			0: hide()
 			1: open(true)
@@ -108,8 +119,12 @@ func _party_input(event: InputEvent) -> void:
 			_close_party(false)
 			return
 		if action in [&"ui_up", &"ui_down"]:
+			var previous := cursor
 			_next_cpu(1 if action == &"ui_down" else -1)
+			if cursor != previous:
+				VoiceBank.cue(&"menu.cursor")
 		if action in [&"ui_left", &"ui_right"] and pads.remembered_kind(cursor).is_empty():
+			VoiceBank.cue(&"menu.cursor")
 			levels[cursor] = posmod(levels[cursor] + (1 if action == &"ui_right" else -1), Profiles.NAMES.size())
 	_refresh_party()
 
@@ -129,6 +144,7 @@ func _refresh_party() -> void:
 
 
 func _close_party(play: bool) -> void:
+	VoiceBank.cue(&"menu.launch" if play else &"menu.back")
 	players = false
 	hide()
 	lobby_closed.emit(play)

@@ -142,6 +142,7 @@ func tick(dt: float, resetting: bool) -> bool:
 			elif hp > 0 and fighters[i].pelvis.global_position.y < -2 * H:
 				if attacker >= 0 and fighters[i].knocked_down:
 					knockout(attacker, i)
+				fighters[i].audio_cue.emit(&"ring_out", fighters[i].pelvis.global_position)
 				fighters[i].health = 0
 				ko = true
 			_previous_health[i] = fighters[i].health
