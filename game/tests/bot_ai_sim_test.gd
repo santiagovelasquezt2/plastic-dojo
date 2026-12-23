@@ -1,0 +1,157 @@
+extends SceneTree
+
+const Sim = preload("res://scripts/ai/bot_sim.gd")
+const Profiles = preload("res://scripts/ai/bot_profiles.gd")
+const MODES := ["Deathmatch", "Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
+const PAIRS := 200
+var cases := 0
+var failures := 0
+var stalls := 0
+var suicides := 0
+var bot_count := 0
+var bad_targets := 0
+var scores := [0, 0, 0, 0, 0]
+var wins := [0, 0, 0, 0, 0]
+var points := [0, 0, 0, 0, 0]
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("[BOT] FAIL ", label)
+
+
+func _run() -> void:
+	_controls()
+	_repeat()
+	for higher in range(1, 5):
+		for lower in higher:
+			_duels(lower, higher)
+	for level in 5:
+		for rules in MODES.size():
+			for seed_index in 48:
+				var levels := [level, (seed_index + 1) % 5]
+				if rules < 2:
+					levels.append_array([(seed_index + 2) % 5, (seed_index + 3) % 5])
+				var sim := Sim.new(seed_index, levels, MODES[rules], rules == 1)
+				sim.run(135)
+				_count(sim)
+				for a in sim.actors:
+					points[rules] += a.damage if rules < 2 else sim.points[a.seat]
+	print("[BOT] wins=", wins, " damage=", scores, " mode totals=", points)
+	print("[BOT] stalls=", stalls, " unforced falls=", suicides, "/", bot_count, " ally targets=", bad_targets)
+	for level in 5:
+		_check(points[level] > 0, "no progress " + MODES[level])
+		var mean_damage: float = scores[level] / float(4 * PAIRS)
+		_check(mean_damage >= 5 and mean_damage <= 100, "duel damage " + Profiles.NAMES[level])
+		if level > 0:
+			_check(wins[level] > wins[level - 1], "tier wins " + Profiles.NAMES[level])
+	_check(stalls == 0, "3 seconds without input while able to act")
+	_check(suicides * 100 <= bot_count, "unforced fall rate above 1%")
+	_check(bad_targets == 0, "attacked a teammate")
+	if not failures:
+		print("[BOT] PASS %d cases" % cases)
+	quit(1 if failures else 0)
+
+
+func _count(sim: Sim) -> void:
+	cases += 1
+	stalls += sim.stalls
+	suicides += sim.suicides
+	bot_count += sim.actors.size()
+	bad_targets += sim.bad_targets
+
+
+func _duels(low: int, high: int) -> void:
+	var won := 0
+	var ties := 0
+	for seed_index in PAIRS:
+		var seat := seed_index % 2
+		var levels := [high, low] if seat == 0 else [low, high]
+		var sim := Sim.new(seed_index, levels)
+		sim.run(180)
+		_count(sim)
+		for a in sim.actors:
+			scores[levels[a.seat]] += a.damage
+		var result: int = sim.actors[seat].hp - sim.actors[1 - seat].hp
+		if result == 0:
+			ties += 1
+		elif result > 0:
+			won += 1
+			wins[high] += 1
+		else:
+			wins[low] += 1
+	var label := "%s vs %s" % [Profiles.NAMES[high], Profiles.NAMES[low]]
+	print("[BOT] ", label, " wins=", won, "/", PAIRS, " ties=", ties)
+	var minimum := .8 if high == 3 and low == 0 else (.6 if high == 2 and low == 1 else .5)
+	_check(won >= ceili(PAIRS * minimum), label + " win rate")
+
+
+func _repeat() -> void:
+	for rules in MODES.size():
+		var hashes := []
+		for hz in [60, 60, 120]:
+			var sim := Sim.new(81, [0, 1, 2, 3], MODES[rules], rules == 1)
+			sim.run(150, hz, true)
+			hashes.append(sim.digest)
+			_count(sim)
+		_check(hashes[0] != 0 and hashes[0] == hashes[1] and hashes[0] == hashes[2],
+			"action digests differ %s %s" % [MODES[rules], hashes])
+
+
+# Controlled observations exercise inputs which can be rare in short rounds.
+func _sample(own: Dictionary, foe: Dictionary, gap := .7, extras := {}, seed_value := 0) -> Sim.Brain:
+	var pawn := Sim.Pawn.new(0, 0, 0)
+	var rows := [pawn.observe(), Sim.Pawn.new(1, 1, gap).observe()]
+	rows[0].merge(own, true)
+	rows[1].merge(foe, true)
+	var view := {fighters=rows, props=[], hazards=[], platforms=[Vector3(-6, 6, 0)],
+		bounds=Vector2(-6, 6), mode="Deathmatch", goal={}}
+	view.merge(extras, true)
+	var brain := Sim.Brain.new(seed_value, 4, 0, 0)
+	for frame in 8:
+		brain.think(1.0 / 30, pawn, view)
+		if brain.state != &"Observe":
+			break
+	return brain
+
+
+func _controls() -> void:
+	var guarded := false
+	var jumped := false
+	var chains := {}
+	for seed_value in 100:
+		var guard := _sample({}, {action=&"kick"}, 1.3, {}, seed_value)
+		if guard.button == &"guard":
+			guarded = true
+			_check(guard.decisions in [4, 5], "premature or late guard")
+		var hit := _sample({}, {}, .71, {}, seed_value)
+		if not hit.chain.is_empty():
+			chains[hit.chain] = true
+			_check(hit.button == Sim.Brain.CHAINS[hit.chain][0], "wrong chain opener")
+		var fall := _sample({pos=Vector2(6.2, .5), vel=Vector2(1, -3), airborne=true}, {}, 1.0, {}, seed_value)
+		jumped = jumped or fall.button == &"jump"
+		_check(fall.move < 0, "steer away from drop")
+	_check(guarded and jumped and chains.size() == 6, "coverage of guard, jump, six openers")
+	var recovering := _sample({knocked_down=true}, {})
+	_check(recovering.button == &"" and recovering.state == &"Get up", "respect knockdown")
+	var grapple := _sample({carrying=true, pos=Vector2(-2, .8)}, {})
+	_check(grapple.button == &"punch" and grapple.aim.x < 0, "throw toward nearest edge")
+	var ally := _sample({}, {team=0})
+	_check(ally.target == -1 and ally.button == &"", "ignore only ally")
+	var hazard := _sample({}, {}, 2.0, {hazards=[Vector2(.6, .8)]})
+	_check(hazard.button == &"jump" and hazard.move < 0, "dodge hazard")
+	for item in [&"staff", &"nunchaku", &"fish"]:
+		var armed := _sample({weapon=item}, {})
+		_check(armed.sweep.x > 0 and armed.button == &"", "swing " + item)
+	for item in [&"gold_pot", &"clay_pot", &"shuriken"]:
+		var armed := _sample({weapon=item}, {}, 3.5)
+		_check(armed.button == &"punch" and armed.aim.x > 0, "throw " + item)
+	var heal := _sample({health=20, chi=1}, {}, 5.0)
+	_check(heal.button == &"meditate", "heal at distance")
+	var dash := _sample({airborne=true, pos=Vector2(-6.4, -.6), vel=Vector2(0, -1)}, {})
+	_check(dash.button == &"firefly" and dash.aim.x > 0, "recover below deck")

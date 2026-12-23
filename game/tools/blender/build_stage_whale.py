@@ -49,10 +49,11 @@ def textures():
     enamel = 128+2*noise(8)+2*noise(24)+2.2*noise(140)
     chips = noise(69,45)+.7*noise(168)
     save('enamel', enamel+9*np.maximum(0,chips-1.55)-8*np.maximum(0,-chips-1.54))
-    # Channels encode long swells, short wavelets and the broken light on crests.
-    chop = noise(19,67)
-    save('water', np.stack([128+51*noise(12,33), 128+57*chop,
-                            161*np.maximum(0, chop+.56*noise(57,115)-1.16)], 2))
+    # Broad swells and sparse short glints, with soft transitions on all
+    # three channels. The plane already foreshortens these toward the horizon.
+    chop = noise(15,24)
+    save('water', np.stack([128+50*noise(11,12), 128+48*chop,
+                            95*np.maximum(0, chop+.64*noise(37,52)-.92)], 2))
     u, v = x*1000-180, y*520-260
     haze = noise(12,7)*3+noise(27)*1.9+noise(180)*.6
     stops = [-260,-15,65,104,150,174,194,260]
@@ -94,7 +95,13 @@ def textures():
     sky -= np.exp(-((u-464)/27)**2-((v-136)/40)**2)[:,:,None]*[16,16,14]
     sky += np.exp(-((u-397)/49)**2-((v-100)/57)**2)[:,:,None]*[6,9,11]
     sky -= np.exp(-((u-139)/45)**2-((v-77)/32)**2)[:,:,None]*[6,9,6]
-    save('sky', sky+1.2*haze[:,:,None])
+    sky += np.exp(-((u-87)/111)**2-((v-142)/74)**2)[:,:,None]*[-1,4,2]
+    sky += np.exp(-((u-549)/135)**2-((v-32)/73)**2)[:,:,None]*[-6,-2,2]
+    sky += np.exp(-((u-567)/96)**2-((v-123)/38)**2)[:,:,None]*[6,8,1]
+    sky += np.exp(-((u-593)/128)**2-((v-9)/20)**2)[:,:,None]*[24,17,7]
+    sky -= np.exp(-((u-514)/49)**2-((v-76)/43)**2)[:,:,None]*[14,11,5]
+    sky -= np.exp(-((u-152)/61)**2-((v-71)/38)**2)[:,:,None]*[9,7,4]
+    save('sky', sky+1.05*haze[:,:,None])
 
 
 # Parametric grid primitives and vertex lighting follow build_stage_village.py.
@@ -216,51 +223,77 @@ def beam(a,b,width,thick,c,mat='timber',bevel=.65):
 
 def sea():
     layer(150)
-    grid('sky',[[((u,v,0),i,j,(128,128,128)) for i,u in enumerate((-180,820))]
+    # Continue the sunset around the oblique match camera at the dock edge.
+    sky = [(-1470,.13),(-180,0),(820,1),(2100,.85)]
+    grid('sky',[[((u,v,0),tex,j,(128,128,128)) for u,tex in sky]
                 for j,v in enumerate((-260,260))])
     # Horizontal surface from the horizon to well beyond the near pilings.
     layer(0)
     rows = []
     for j in range(79):
-        v = 195+j*3
-        k = 131/(v-180)
+        v = 194.46+j*3
         row = []
-        for i in range(121):
+        for i in range(-1,122):
             u = i*12-380
+            if i in (-1,121):
+                u = -1440 if i == -1 else 2080
+            shore = (.26*sin(.023*u)+.28*cos(.041*u))*exp(-j*.6)
+            k = 131/(v+shore-180)
             z = (1-k)*38*D
             x = (u-320)*k
             gleam = .96*exp(-((u-136)/82)**2-((v-219)/41)**2)
-            sun = .94*exp(-((u-476)/83)**2-((v-348)/28)**2)+.58*exp(-((u-240)/78)**2-((v-342)/23)**2)
+            sun = .98*exp(-((u-477)/83)**2-((v-348)/24)**2)+.59*exp(-((u-240)/81)**2-((v-342)/26)**2)
             sun += .38*exp(-((u-361)/62)**2-((v-336)/15)**2)
-            sun += .40*exp(-((u-536)/42)**2-((v-354)/33)**2)
+            sun += .52*exp(-((u-536)/42)**2-((v-354)/33)**2)
             sun += .23*exp(-((u-165)/39)**2-((v-327)/17)**2)
             sun += .36*exp(-((u-266)/48)**2-((v-331)/15)**2)
             shade = .68*exp(-((u-305)/233)**8-((v-307)/18)**2)
             fade = exp(-(v-195)/59)
             bounce = exp(-((u-49)/77)**2-((v-286)/33)**2)
             bounce += 1.62*exp(-((u-119)/35)**2-((v-252)/26)**2)
-            # Broken reflection of the vat and dark bank beyond the last post.
-            shade += .56*exp(-((u-84)/39)**2-((v-320)/14)**2)
-            shade += .53*exp(-((u-539)/43)**2-((v-317)/35)**2)
-            # Reeds of broken reflected shadow below the deck and pilings.
-            for post in (142,234,301,401,488):
-                shade += .21*exp(-((u-post-3*sin(v*1.3))/8)**2-((v-326)/18)**2)
-            shade += .32*exp(-((u-310)/204)**8-((v-323)/7)**2)
-            shade += .34*exp(-((u-80)/42)**2-((v-317)/12)**2)
+            # Cool occlusion under the dock, with the golden reflection
+            # growing wider toward the viewer. Posts and banks use live rays.
+            shade += .21*exp(-((u-314)/204)**8-((v-320)/9)**2)
             gold = exp(-((u-318)/149)**2-((v-346)/23)**2)
-            rgb = (36+38*fade+99*gleam+70*sun+19*bounce+9*gold,
-                   58+36*fade+97*gleam+68*sun+20*bounce+7*gold,
-                   49+6*fade+39*gleam+24*sun+6*bounce-1*gold)
-            row.append(((320+x,311,z),x/320,z/310,scale(rgb,1-.68*min(1.25,shade))))
+            rgb = (38+37*fade+103*gleam+68*sun+21*bounce+8*gold,
+                   59+36*fade+95*gleam+66*sun+23*bounce+5*gold,
+                   47+6*fade+38*gleam+21*sun+5*bounce-2*gold)
+            color = tuple(a*(1-k*shade) for a,k in zip(rgb,(.82,.78,.52)))
+            row.append(((320+x,311,z),x/320,z/310,color))
         rows.append(row)
     grid('water',rows)
 
 
-def flower(x,y,r,z,focus=1):
+def flower(x,y,r,z,brightness):
+    # Two interleaved whorls. Each spoon-shaped petal bends away from the
+    # disk before cupping forward, so the back row shows between the lobes.
     rod((x+2,y+r*2.7,z-2),(x,y+r*.54,z-3),r*.054,(41,45,20))
-    # The petal edges and defocus are evaluated in flower-local UVs.
-    grid('flowers', [[((x+(i-.5)*r*2.8,y+(j-.5)*r*2.8,z),i,j,(r*10*focus,0,0))
-                      for i in range(2)] for j in range(2)])
+    oval((x,y,z-1),(.72*r,.69*r,.16*r),(105,54,65),'enamel',rough=.08)
+    for i in range(15):
+        a = i*tau/15+.15+.029*sin(i*7.4)
+        front = i%2
+        reach = r*(1.03+.04*sin(i*4.4)+.029*cos(i*11)-.021*front)
+        width = r*(.147+.014*sin(i*8.4))
+        shade = brightness*(.94+.055*front+.075*cos(i*4.1))
+        curl = r*(.021*sin(i*5.7)+.015)
+        rows = []
+        for j in range(11):
+            t = .5-.5*cos(pi*j/10)
+            length = r*.12+(reach-r*.12)*t
+            half = width*(.49+.65*t)*sin(pi*t)**.48
+            row = []
+            for v in range(9):
+                q = v*.25-1
+                side = q*half+curl*t*t
+                lift = .082*front+.076*sin(pi*t)+.081*q*q+.11*t*t
+                p = (x+length*cos(a)-side*sin(a), y+.95*length*sin(a)+side*cos(a), z+r*lift)
+                light = (.66+.35*t+.20*sin(pi*t)-.14*q*q+.066*q)*shade
+                row.append((p,t,v/8,scale((141,80,98),light)))
+            rows.append(row)
+        grid('enamel',rows)
+    def pollen(p,n):
+        return scale((165,129,42),brightness*(.94-.17*n.y+.15*n.z+.09*sin(p.x*3+p.y*2)))
+    oval((x-.46,y+.25,z+.14*r),(.244*r,.239*r,.16*r),pollen,'enamel',rough=.055,sides=22,rings=9)
 
 
 def worn(c):
@@ -299,83 +332,83 @@ def bluff():
     grid('rock',rows)
 
 
-def cobble(center,radii,tilt,c):
-    # Hewn slate. Split the vertices at each fracture so adjacent planes
-    # keep separate baked normals along the broken edge of the block.
+def boulder(center,radii,tilt,c,erosion=.076,exponent=.63):
+    """Rounded courses of split stone with seams eroded along the bedding."""
     w,h,d = radii
-    outline = [(-.95,-.48),(-.63,-.96),(.37,-1),(.87,-.75),
-               (1,.38),(.61,.91),(-.57,1),(-.97,.64)]
-    rings = []
-    for reach,z in ((.77,-.86),(1,.39),(.81,.84),(.54,1)):
-        ring = []
-        for x,y in outline:
-            u = w*(x*reach+rand(-.085,.085))
-            v = h*(y*reach+rand(-.12,.12))
-            p = V(center)+V((u*cos(tilt)-v*sin(tilt),v*cos(tilt)+u*sin(tilt),d*(z+rand(-.10,.10))))
-            ring.append(p)
-        rings.append(ring)
-
-    def facet(a,b,e,f):
-        normal = (b-a).cross(e-a).normalized()
-        key = max(0,-.82*normal.y-.43*normal.x+.37*normal.z)
-        light = rand(.87,1.12)*(.36-.27*normal.y+.18*normal.z+.51*key**4)
-        def vertex(p):
-            tint = scale(c,light*(.91+.14*(p.z-center[2])/d))
-            return p,p.x/38+p.z/83,p.y/38,tint
-        grid('rock',[[vertex(a),vertex(b)],[vertex(e),vertex(f)]])
-
-    for rear,front in zip(rings,rings[1:]):
-        for i in range(len(front)):
-            facet(rear[i-1],rear[i],front[i-1],front[i])
-    for ring in (rings[0],rings[-1]):
-        for i in range(3):
-            facet(ring[i],ring[i+1],ring[7-i],ring[6-i])
+    phase = rand(0,tau)
+    rows = []
+    def rounded(t):
+        return (1 if t>0 else -1)*abs(t)**exponent
+    for j in range(13):
+        b = pi*(j/12-.5)
+        row = []
+        for i in range(25):
+            a = tau*i/24
+            x,y,z = sin(a)*cos(b),sin(b),cos(a)*cos(b)
+            chip = (sin(3*a+phase+2*b)+.79*cos(6*a+phase-4*b)+.47*sin(9*a+6*b))*cos(b)
+            ridge = sin(8*b+phase+1.6*x)
+            r = 1+erosion*(chip+.43*ridge)
+            u = w*(rounded(x)*r+.086*y)
+            v = h*(rounded(y)*r+.064*sin(4*x+phase)+.052*chip)
+            p = V(center)+V((u*cos(tilt)-v*sin(tilt),v*cos(tilt)+u*sin(tilt),d*rounded(z)*r))
+            # Occlusion toward the bed and neighbouring stones, interrupted
+            # by lichen along the damp lip and the occasional exposed shard.
+            edge = max(0,-y+.16*cos(a)-.22*x)
+            moss = max(0,cos(p.x*.28+p.y*.13)+.56*sin(p.z*.75))*edge
+            light = (.44+.18*z-.16*x-.28*y+.25*edge**3+.079*chip+.083*ridge)
+            light *= .61+.39*max(0,z)**.44
+            tint = tuple(vv+moss*k for vv,k in zip(c,(8,11,-4)))
+            row.append((p,p.x/34+p.z/87,p.y/28+p.z/74,scale(tint,light)))
+        rows.append(row)
+    grid('rock',rows)
 
 
 def retaining_wall():
     layer(1.85)
-    # Recess the backing into the bank. Interlock stones across the courses.
-    oval((454,273,-13),(82,40,15),(14,12,13),tilt=-.19,rough=.05)
-    for x,y,w,h,z,angle in [
-        (389,278,12,17,6,-.32),(417,277,19,8,5,.13),(445,276,16,9,9,-.07),
-        (477,274,13,11,7,-.17),(496,268,11,16,4,-.15),
-        (405,258,19,9,7,-.40),(426,256,16,9,11,-.19),(452,254,17,10,6,.35),
-        (488,249,14,10,6,-.21),(404,245,20,7,8,-.24),(430,236,10,7,6,.12),
-        (454,235,17,8,8,-.07),(481,231,15,9,6,-.08),(499,230,10,12,4,.18)]:
-        light = rand(.88,1.12)*(.48+.53*exp(-((x-422)/36)**2))
-        cobble((x,y,z),(w,h,rand(7,10)),angle,scale((88,81,73),light))
-    # Exposed lip and a fallen block at the foot of the bank.
-    cobble((438,274,17),(16,10,8),-.11,(86,79,69))
-    beam((428,242,18),(455,251,19),2.6,3,(98,91,82),'rock')
-    cobble((459,268,10),(15,12,10),-.32,(65,59,52))
-    cobble((432,252,13),(15,9,8),-.26,(85,78,69))
-    # Split timbers lean across the masonry below the landing.
-    for x,y,dx in [(390,241,13),(414,235,9),(463,240,6),(484,232,4)]:
-        beam((x,y,17),(x+dx,284,18),3,3,worn((27,23,21)))
+    oval((454,274,-13),(81,41,15),(13,11,11),tilt=-.19,rough=.05)
+    # Long stones bed into the slope. A broken cap slips over two courses.
+    for x,y,w,h,z,angle,light in [
+        (399,269,18,17,5,-.46,.91),(422,278,24,10,6,-.06,.60),
+        (448,275,18,12,9,.21,.74),(471,276,19,11,8,-.24,.63),
+        (494,270,13,19,6,-.18,.48),(414,257,20,14,6,-.33,1.05),
+        (450,253,22,12,6,.31,.81),(484,249,21,15,6,-.42,.59),
+        (402,247,19,8,9,-.52,1.07),(436,239,12,10,5,.24,.94),
+        (469,233,19,10,6,-.13,.62),(498,230,12,13,5,.19,.62),
+        (435,276,15,11,17,-.09,1.10),(427,249,15,10,14,-.31,1.16),
+        (454,246,19,5,15,.36,1.06)]:
+        boulder((x,y,z),(w,h,rand(8,11)),angle,scale((72,67,60),light),.079,.59)
+    for x,y,dx in [(390,246,14),(412,235,12),(459,245,13),(487,234,4)]:
+        beam((x,y,19),(x+dx,284,21),2.7,3,worn((24,21,19)))
 
 
 def guardian():
-    # Crouched stone lion. Set the snout and brows forward of the mane.
-    layer(-1.78)
-    stone = worn((89,81,65))
-    dark = worn((49,44,36))
-    cobble((92,318,0),(21,5,9),-.09,(84,75,56))
-    oval((90,306,1),(13,11,8),dark,rough=.064)
-    oval((94,295,3),(10.3,10,7),stone,rough=.055)
+    # The lion faces out to starboard. Keep both front paws on a projecting
+    # plinth clear of the rock, including from the oblique water-entry view.
+    layer(-1.82)
+    def stone(p,n):
+        lichen = .10*sin(.65*p.x+.26*p.y)+.063*cos(1.06*p.z-p.y*.71)
+        light = .72-.28*n.y+.21*n.z+.20*n.x+lichen
+        shade = .61+.39*exp(-((p.y-291)/11)**2)
+        return scale((86,77,60),light*shade)
+    dark = (27,24,21)
+    boulder((89,321,-3),(25,6.5,11),-.055,(67,59,45))
+    sweep([(89,322,1,20),(89,317,1,23),(90,314,1,23),(90,312,1,18)],
+          (94,84,68),sides=24,rough=.056,flatten=.46)
+    oval((87,305,0),(14,11,8),dark,rough=.096)
+    oval((94,296,3),(10.8,10.2,8),stone,rough=.062)
     for side in (-1,1):
         x = 94+side*8
-        oval((x,289,6),(3.25,4,3),stone,tilt=side*.51)
-        oval((x,291,8),(1.65,2,2),dark)
+        oval((x,290,5),(3.1,3.5,3),stone,tilt=side*.55)
         for i in range(3):
-            oval((x+side*(1+i%2),295+4*i,6),(3.3,3.4,3.5),stone,rough=.11)
+            oval((x+side*(1+i%2),295+4*i,5),(3.3,3.4,3.5),stone,rough=.11)
         oval((x,309,6),(3.5,6.5,4),stone,tilt=-side*.37)
-        oval((x+side,314,9),(5,2.6,4),stone,rough=.074)
-        oval((95+side*4.8,296,10),(2.9,2.6,1.5),(17,15,12))
-        rod((95+side,294,11),(95+side*7,292,10),1.69,worn((122,108,83)),'rock')
-        oval((95+side*3,300,11),(4.1,2.85,3),worn((108,99,83)),rough=.06)
-    oval((95,304,10),(6.5,2.3,2),(21,16,14))
-    oval((95,305.5,11),(5.8,1.5,2),stone)
-    oval((96,299,14),(2.63,1.74,1.43),(39,33,28))
+        oval((x+side,313,8),(5,2.6,4),stone,rough=.074)
+        oval((97+side*4.7,296,11),(2.73,1.89,1.4),dark)
+        rod((96+side,294,11),(96+side*7,292,10),1.95,stone,'rock')
+        oval((99+side*3,300,11),(4.8,3.1,3.6),worn((84,75,58)),rough=.08)
+    oval((99,304,11),(7,2.2,3),(19,16,14))
+    oval((98,306,11),(6.1,1.8,2),stone)
+    oval((101,299,14),(2.63,1.74,1.43),dark)
 
 
 def shores():
@@ -383,79 +416,85 @@ def shores():
     # Sun haze clings to the upper slope behind the lantern.
     def far_bank(p,n):
         edge = exp(-((p.y-162)/5.2)**2-((p.x-409)/68)**2)
-        return tuple(a+b*edge for a,b in zip(paint((58,52,39),p,n),(43,34,22)))
-    oval((465,211.5,-7),(182,49,26),far_bank,rough=.086,sides=48,rings=22)
-    sweep([(119,226,0,2),(128,225,0,8),(143,217,0,16),(174,215,0,22),
+        return tuple(a+b*edge for a,b in zip(paint((56,47,36),p,n),(43,34,22)))
+    oval((465,211.4,-7),(182,49,26),far_bank,rough=.086,sides=48,rings=22)
+    sweep([(120,224,0,.44),(131,220,0,9),(147,215,0,17),(174,215,0,22),
            (205,213,0,24),(250,217,0,22)],(72,67,36),rough=.19,sides=22)
-    # Fluted karst outcrop. Keep the sunny broken crown above the platform
-    # and let the shaded clefts run down behind the masonry.
-    oval((515,224,9),(64,110,38),(52,45,28),rough=.078,sides=32,rings=21)
-    for i in range(12):
-        x = 470+i*8.35
-        y = 107+(.008 if x<517 else .019)*(x-517)**2+rand(-1.4,1.4)
-        z = 25+rand(0,9)
-        c = scale((69,63,41),rand(.77,1.12))
-        def moss(p,n):
-            rim = .23*exp(-((p.y-y)/8)**2)
-            fade = 1.10+rim-.64*min(1,(p.y-y)/105)
-            tone = .87-.33*n.y-.28*n.x+.19*sin(p.x*.43)+.22*cos(.19*p.y+.04*p.x)
-            return scale(c,(.77 if x>537 else 1)*fade*tone)
-        sweep([(x,y,z,1),(x,y+6,z,7),(x-2,y+31,z,13),
-               (x-8,193,z,11),(x-16,251,z,19)],moss,rough=.083)
-    # Weathered crossbeams of the landing recede in the haze.
-    for y in (132,162,194):
-        beam((463,y,75),(510,y+1,75),5,5,(48,42,31))
-    for x in (481,493,507):
-        beam((x-12,132,75),(x-21,216,75),4,4,(39,34,26))
-    oval((537,106,14),(6,6,3),(125,79,61),'enamel')
+    # A continuous crest, mottled ledges and a recessed landing. Keep the
+    # timber inside the mountain silhouette as the camera moves along the lane.
+    rows = []
+    for j in range(27):
+        row = []
+        for i in range(64):
+            x = 443+i*2.39
+            top = 105+(.0115 if x<510 else .016)*(x-510)**2
+            top += 8.7*exp(-((x-451)/14)**2)
+            top += .83*sin(x*.156)+.46*cos(x*.41)
+            y = top+j*6
+            flute = sin(x*.35+y*.068)+.55*sin(x*.96-y*.02)+.36*sin(.61*y-.43*x)
+            relief = 4.1*flute+2*sin(y*.43)+2*sin(y*.15-x*.17)
+            z = 24+.24*j+min(1,j*.5)*relief
+            edge = (1-.41*min(j/14,1))*(1-.46*max(0,min(1,(x-520)/32)))
+            rim = .21*exp(-((y-top)/11)**2)
+            tone = 1.01+rim+.23*flute+.19*cos(.19*y+.04*x)+rand(-.25,.25)
+            tone *= 1-.15*exp(-((x-488)/16)**2-((y-171)/26)**2)
+            row.append(((x-1.7*sin(j*.28),y,z),i/26,j/9,scale((83,78,53),edge*tone)))
+        rows.append(row)
+    grid('rock',rows)
+    for y in (134,159,196):
+        beam((465,y,39),(510,y+2,39),5,4,(37,33,26))
+    for x in (469,484,500):
+        beam((x,142+.42*(500-x),38),(x-3,209,38),3.9,4,(29,26,22))
+    for x in (469,485):
+        sweep([(x-3,176,39,1.4),(x,162,39,1.9),(x+7,157,39,2.1),
+               (x+13,162,39,2),(x+14,181,39,1.6)],(43,35,27),'timber')
+    beam((463,154,42),(482,135,42),3,4,(53,46,31))
+    oval((537,106,14),(5.7,5.8,3),(101,62,59),'enamel')
     oval((515,102,11),(6,5,3),(126,73,56),'enamel')
     layer(6)
-    oval((178,265,3),(36,37,20),(44,44,25),rough=.1)
+    oval((173,261,3),(37,36,20),(44,44,25),rough=.1)
     # This distant bloom is largely eclipsed by the awning in W1.
     oval((176,195,4),(8,6,4),(118,68,72),'enamel')
     bluff()
-    layer(4.5)
-    flower(646,190,16,0,.31)
-    layer(4.8)
-    flower(450,198,14,0,.67)
+    layer(5.69)
+    flower(642,190,15,0,.63)
+    layer(5.45)
+    flower(450,198,13.5,0,.74)
     retaining_wall()
     layer(-.94)
-    # Broken olive strata behind the mooring, with a damp dark foot.
-    sweep([(86,252,0,.3),(86,254,0,22),(85,260,0,26),(85,280,0,29),
-           (84,298,0,31),(85,316,0,33)],(43,39,28),sides=10,rough=.06)
-    for x,y,w,h,z,a in [(87,264,22,10,15,-.14),(74,280,12,21,19,.28),
-                         (98,279,13,14,15,-.44),(70,301,15,13,15,.15),
-                         (97,306,21,14,14,.23),(91,285,11,12,20,-.15)]:
-        cobble((x,y,z),(w,h,10),a,scale((86,78,48),1-.009*(y-263)))
-    beam((60,255,12),(108,253,12),2,11,worn((94,80,51)),'rock')
-    beam((61,302,26),(71,257,23),5,4,(34,29,22))
-    beam((66,257,22),(109,253,21),2.4,4,worn((103,91,59)))
-    beam((106,260,22),(110,286,25),3,3,worn((56,46,34)))
+    # A weathered rock cap on the left. Broken strata continue down to the
+    # water instead of ending in a straight beam over the guardian.
+    boulder((81,287,-2),(24,29,21),.02,(66,59,39),.05)
+    for x,y,w,h,z,a in [(89,262,23,11,10,-.08),(73,279,12,22,17,.28),
+                         (100,278,11,16,13,-.26),(72,303,14,15,16,.15),
+                         (98,305,19,15,14,.22),(92,284,13,16,19,-.15)]:
+        boulder((x,y,z),(w,h,10),a,scale((98,84,56),1-.011*(y-263)))
+    sweep([(62,256,15,.5),(74,253,15,1.5),(89,252,15,1.7),
+           (101,251,14,1.4),(108,254,14,.43)],worn((102,87,57)),'rock',rough=.11)
+    beam((61,302,26),(71,257,23),4,4,(33,27,22))
+    beam((111,262,22),(121,287,25),3,4,worn((71,56,36)))
     guardian()
     layer(.15)
-    # Shadowed, overlapping spurs, stepping back from the right deck.
     oval((542,278,-31),(32,47,18),(25,24,21),rough=.12)
-    def bank(p,n):
-        moss = max(0,sin(.11*p.x+.06*p.y)+.5*sin(.31*p.z))
-        light = .61-.31*n.y-.17*n.x+.25*sin(.24*p.x+.11*p.y)+.13*cos(.35*p.z)
-        light += .14*cos(.63*p.x-.15*p.y)*sin(p.z*.54)
-        return scale((32+8*moss,30+7*moss,28-4*moss),light+.01)
-    for x,y,w,h,angle in [(548,302,35,32,.35),(581,306,35,42,-.27),
-                          (618,311,36,60,.42),(650,277,43,65,.41),
-                          (661,335,58,46,.31)]:
-        # The near bank bends toward the lens along the shoreline.
-        layer(-2.38-.017*(x-546))
-        oval((x,y,0),(w,h,21),bank,tilt=angle,rough=.056,sides=22,rings=12)
-    layer(-2.21)
-    # Overlapping petals carry soft reflected light under the translucent disc.
-    for i in range(19):
-        a = i*tau/19+.02*sin(i*11)
-        oval((562+15.1*cos(a),235+13.8*sin(a),-2),(rand(6.3,8.6),1.63,1.27),
-             scale((164,136,118),rand(.8,1.15)),'enamel',a,sides=8,rings=4)
-    flower(562,235,20.4,0,1.03)
+    # Flooded ledges and dark moving parallax on the front bank. Overlap
+    # the low skirts so the relief breaks up the crest, not the waterline.
+    for x,y,w,h,angle in [(553,299,38,31,.3),(586,306,36,40,-.28),
+                          (619,316,38,56,.37),(653,277,43,66,.41),
+                          (662,337,58,50,.25)]:
+        layer(-2.55-.014*(x-546))
+        boulder((x,y,0),(w,h,23),angle,(39,37,32),.114,.72)
+        boulder((x+1,y+13,-17),(w+1,h-6,17),.31,(31,29,26),.045)
+        for i in range(3):
+            boulder((x+rand(-w*.71,w*.63),y-h+rand(0,13),6),
+                    (rand(6,14),rand(9,18),12),angle,(43,42,34),.135)
+    layer(-2.09)
+    flower(561.5,235,21.94,0,1.0)
     layer(-4.55)
-    for x,y,w,h in [(108,357,23,16),(128,360,18,18),(152,367,25,14),(144,350,4,11)]:
-        oval((x,y,0),(w,h,14),worn((40,37,28)),rough=.16)
+    for x,y,w,h in [(107,359,21,15),(124,358,14,16),(147,368,26,15),(144,348,3,9)]:
+        boulder((x,y,0),(w,h,12),.17,(65,60,42),.16)
+    for i in range(8):
+        boulder((rand(94,137),rand(348,359),9),(rand(3,9),rand(3,9),6),
+                rand(-.54,.63),scale((94,82,55),rand(.54,1.3)),.15)
 
 
 def dock():
@@ -469,12 +508,12 @@ def dock():
             key = 1+.14*cos((p.x-169)/63)-.16*exp(-((p.x-495)/42)**2)
             seam = abs(p.x-x)/5.24
             edge = max(0,-.68*n.x-.73*n.y)**10
-            light = .40-.66*n.y-.14*n.z+.58*edge
-            return scale((107,83,61),key*t*light*(1-.20*seam))
+            light = .40-.66*n.y-.13*n.z+.48*edge
+            return scale((103,80,61),key*t*light*(1-.16*seam)*(.99+.114*sin(.46*p.x+.15*p.z)))
         t = rand(.86,1.11)
         end = V((x+rand(-.96,.96),289+rand(-.79,.79),rand(37,43)))
-        width = right-left-rand(.52,1.19)
-        beam((x,289,-25),end,width,4,board,bevel=rand(.70,1.44))
+        width = right-left-rand(.39,.92)
+        beam((x,289,-25),end,width,4,board,bevel=rand(.93,1.73))
         # Broken strips of raw wood on the leading bevel.
         for j in range(i%3):
             start = end+V((rand(-.43,.08)*width,-1.98,-.51))
@@ -488,63 +527,74 @@ def dock():
             t = j/7
             path.append((320+(x+(u-x)*t-320)*.94,y+(v-y)*t+bow*sin(pi*t)+rand(-.38,.38),
                          34+sin(5*t),rand(1.84,2.45)))
-        sweep(path,worn((52,45,38)),'timber',8,rough=.09)
-    for x,lean,top in [(142,-4,278),(234,-.8,280),(301,-1,278),(401,1.7,281),(488,1,281)]:
-        # Tuck posts against the lip to shorten their projected waterline.
+        sweep(path,worn((62,50,39)),'timber',8,rough=.09)
+    for x,lean,top in [(141,-3.5,277),(233,-1.2,280),(300,-1.6,278),(400,1.8,281),(488,1,281)]:
         u = 320+(x-320)*.937
-        # A dark wet foot narrows into its reflection.
-        beam((u+lean,308,36),(u+lean,315,36),7.8,8,(20,19,16))
-        beam((u,top,36),(u+lean,310,36),8.1,9,worn((39,33,26)))
-        beam((u-3,top+3,41),(u+lean-3,309,41),1.1,1,worn((70,57,42)))
-        beam((u-4.5,top+2,36),(u+4.5,top+2,36),3,10,worn((46,35,26)))
+        def pile(p,n):
+            # Wet timber darkens and picks up the water colour near the base.
+            fade = max(0,min(1,(p.y-300)/11))
+            light = 1.0-.26*n.x+.16*n.z+.08*sin(1.7*p.x+.38*p.y)
+            return tuple(a*light*(1-fade)+b*fade for a,b in zip((42,32,25),(22,30,23)))
+        sweep([(u-.4,top,36,4.3),(u,top+3,36,4.8),(u+.68*lean,294,36,4.45),
+               (u+lean,303,36,4.5),(u+lean,312,36,4.2)],pile,'timber',9,rough=.065)
+        oval((u-.4,top,36),(4.7,.9,4.6),worn((66,50,37)),'timber',.08,rough=.054)
+        sweep([(u-3,top+3,40,.76),(u+lean-3,302,40,.51),(u+lean-2,308,40,.1)],
+              worn((63,49,34)),'timber',6)
     # Suspended boards. Leave the exact standing plane through each centre.
     pole_depth = .78
-    right_pole = (528,49,502,293)
+    right_pole = (527,49,500,293)
     shelves = [(10,87,151,6,(162,126,69),.05),
-               (259,383,187,8,(110,91,61),.19),
+               (259,383,187,6,(113,93,59),.134),
                (463,532,215,6,(92,73,48),.22),
                (466,536,112,6,(83,60,41),.04)]
     for a,b,y,count,wood,tilt in shelves:
         right = a > 450
         lower = right and y == 215
-        slope = .05 if lower else (-.044 if y in (151,112) else 0)
+        balcony = y == 187
+        slope = .061 if lower else (.037 if balcony else -.044)
         if lower:
-            # Overhang the uphill edge and keep the midpoint at lane height.
-            a -= 1
-            b -= 2
+            # The lower board ends hang below the standing line.
+            a += 1
+            b -= 4
+            y += 1.34
             beam((b-12,y+3,-4),(b+5,y+4,-4),4,11,worn(wood))
-        if y == 151:
-            a += 7
-            b -= 5
+        left = y == 151
+        if left:
+            a += 6
+            b -= 6
+            y -= 1.1
         if y == 112:
             a += 3
             b -= 4
         w = (b-a)/count
-        under = (93,72,40) if y==151 else (40,32,24)
-        beam((a+8,y+4-26*slope,-6),(b-8,y+4+26*slope,-6),3 if right else 5,13,worn(under))
+        under = (93,72,40) if left else (40,32,24)
+        if balcony:
+            y += .93
+        if not balcony:
+            beam((a+8,y+4-26*slope,-6),(b-8,y+4+26*slope,-6),2.6 if right else 4,12,worn(under))
         if right:
             # Convert the post anchor from its projected layer to dock units.
             x0,y0,x1,y1 = right_pole
-            joint = y+(16 if lower else 11)
+            joint = y+(12 if lower else 10)
             post = x0+(x1-x0)*(joint-y0)/(y1-y0)
             k = 1+pole_depth/D
             anchor = (320+(post-320)*k,180+(joint-180)*k,-38*pole_depth)
             for tip in (a+11,b-7):
-                beam(anchor,(tip,y+4,-9),3 if lower else 2.1,4,worn((61,48,31)))
+                beam(anchor,(tip,y+4,-9),2.8 if lower else 2.1,4,worn((37,30,21)))
             beam((a+4,y+4-29*slope,1),(b-4,y+4+29*slope,1),3,4,worn((48,36,24)))
         for i in range(count):
             x = a+(i+.5)*w
-            t = rand(.81,1.12)
+            t = rand(.9,1.12)
             front = rand(9,16)
-            color = scale(wood,t*(.75 if lower else 1))
-            row = y+1.7+slope*(x-(a+b)/2) - (1.8 if y == 151 else 0)
-            gap = 2.38 if lower else 1.28
+            color = scale(wood,t*(.71 if lower else 1))
+            row = y+1.7+slope*(x-(a+b)/2) - (1.8 if left else 0)
+            gap = 2.2 if lower else (.76 if balcony else 1.28)
             beam((x,row-15*tilt,-15),(x+rand(-1.3,1.3),row+front*tilt+rand(-.39,.39),front),
-                 w-gap,2.39 if right else 3.4,worn(color) if right else color)
+                 w-gap,2.39 if right or left else 3.2,worn(color) if right else color)
     layer(pole_depth)
-    for x,y,u,v,c,r in [(16,73,63,295,(82,63,35),5.57),(*right_pole,(54,43,29),6.3)]:
+    for x,y,u,v,c,r in [(16,73,63,295,(74,60,33),6.02),(*right_pole,(54,43,29),5.87)]:
         def pole(p,n):
-            g = .92-.29*n.x+.17*n.z-.44*(p.y-y)/(v-y)
+            g = .91-.33*n.x+.15*n.z-.42*(p.y-y)/(v-y)+.085*sin(1.47*p.x-.21*p.y)
             if x>450:
                 g *= 1-.56*min(1,max(0,(p.y-90)/45))
                 g += .19*max(0,-.78*n.x+.62*n.z)**18
@@ -555,19 +605,20 @@ def dock():
     rod((521,115,0),(518,142,0),6.3,(14,13,15),end=6.5)
     for y in (128,145,162,255):
         x = 16+(y-73)*.212
-        rod((x-1,y-3,0),(x,y+2,0),10,worn((89,65,38)))
-    # Overlapping turns around the leaning mast and its taut guy line.
-    for i,y in enumerate((132,135,138,141,251,254,257)):
+        r = 10.6 if y<150 else 7.45
+        rod((x-1,y-3,0),(x,y+2,0),r,worn((84,63,35)))
+    # Two heavy, loose turns take the strain of the projecting guy.
+    for i,y in enumerate((133,140,255)):
         x = 16+(y-73)*.212
-        sweep([(x+8*cos(t),y-1.5*cos(t)+.6*sin(t+i),8*sin(t),1.23+.22*sin(2*t+4*i))
-               for t in (j*tau/20 for j in range(21))],
-              worn((140,119,78) if i<4 else (91,69,39)),'timber',8)
+        sweep([(x+8.4*cos(t),y-1.3*cos(t)+1.52*sin(t+i),8.3*sin(t),1.62+.18*sin(2*t+4*i))
+               for t in (j*tau/22 for j in range(23))],
+              worn((162,138,85) if i<2 else (72,56,32)),'timber',9)
     # Terminate the port line on the projecting tip of the roof.
     k = (1+2.8/D)/(1+pole_depth/D)
-    rod((31,143,7),(320-108*k,180-94*k,(pole_depth-2.8)/unit),1.36,lambda p,n: scale((247,209,121),.67-.84*n.y+.12*n.z))
+    rod((31,141.5,7),(320-108*k,180-94*k,(pole_depth-2.8)/unit),1.36,lambda p,n: scale((247,209,121),.67-.84*n.y+.12*n.z))
     layer(2.8)
     # Attach the far end to the leaning pole in its own depth plane.
-    post_x = 528-26*(171-49)/244
+    post_x = 527-27*(171-49)/244
     k = (1+pole_depth/D)/(1+depth/D)
     start = V((402,101,0))
     end = V((320+(post_x-320)*k,180-9*k,(depth-pole_depth)/unit))
@@ -582,56 +633,60 @@ def dock():
 
 
 def wheel():
-    layer(1.93)
-    cx,cy = 327,248
+    # Behind the balcony the upper rim recedes into the overhang. Use
+    # segmented cambers so the wet catchlight breaks at the timber joints.
+    layer(2.13)
+    cx,cy = 327,245
     def point(a,r,z):
         return (cx+r*cos(a),cy+r*sin(a),z)
     def wet_oak(p,n):
         glint = max(0,-.65*n.y+.74*n.x+.25*n.z)**19
         edge = max(0,-.56*n.x-.79*n.y+.25*n.z)**12
-        # Balcony occlusion tapers down the spokes. A second cast shadow
-        # follows the cracked strut crossing the wheel.
-        shade = min(1,max(0,(p.y-202+.1*(p.x-cx))/37))
-        ao = (.64+.37*shade)*(1-.40*exp(-((p.y-260+.31*(p.x-295))/10)**2))
-        return scale((57,49,43),ao*(.81-.26*n.y+.13*n.z+glint*1.52+edge*1.21))
-    for radius,thick,z in [(46,5.5,0),(12,2.6,6)]:
-        sweep([(*point(tau*i/64,radius,z),thick) for i in range(65)],
-              lambda p,n: scale(wet_oak(p,n),.78),'timber',10,rough=.025)
+        light = min(1,max(0,(p.y-202+.07*(p.x-cx))/34))
+        ao = (.41+.59*light)*(1-.40*exp(-((p.y-260+.31*(p.x-295))/11)**2))
+        grain = .10*sin(p.y*.62+p.x*.49)+.11*cos(p.x*2.1-.66*p.y)
+        return scale((48,43,39),ao*(.74-.23*n.y+.10*n.z+grain+glint*.78+edge*.66))
+    for radius,thick,z in [(53.4,6.2,0),(12.4,2.9,6)]:
+        sweep([(*point(tau*i/88,radius,z),thick) for i in range(89)],
+              lambda p,n: scale(wet_oak(p,n),.81),'timber',12,rough=.028)
     for i in range(10):
-        a = .30+i*tau/10
-        beam(point(a,8,0),point(a,45,0),7.1,7,wet_oak,bevel=1.65)
-        beam(point(a-.27,46,4),point(a+.27,46,4),8,3,lambda p,n: scale(wet_oak(p,n),.75),bevel=1.1)
-        oval(point(a,45,5.7),(1.25,1.25,1),wet_oak,'enamel')
-        oval(point(a,16,4),(1,1,1),worn(scale((79,74,61),.73+.26*sin(4*a))),'enamel')
+        a = .015+i*tau/10
+        sweep([(*point(a,r,0),w) for r,w in [(7,4.9),(18,3.9),(36,4.4),(52,5.1)]],
+              wet_oak,'timber',9,rough=.075)
+        beam(point(a-.28,54,4),point(a+.28,54,4),9.6,3,wet_oak,bevel=1.19)
+        oval(point(a,52,5.79),(1.48,1.46,1),wet_oak,'enamel')
+        oval(point(a,16,4),(1,1,1),worn(scale((86,81,67),.73+.26*sin(4*a))),'enamel')
+        for r in (26,37):
+            rod(point(a,r,4),point(a+.014,r+7,4),.47,wet_oak,'timber',end=.12)
     oval((cx,cy,4),(11,11,5),wet_oak,'timber')
-    # A thin wet catchlight on the exposed shoulder of the rim in W3.
-    sweep([(*point(-.92+i*.041,51,8),.51*sin(i*pi/13)+.04) for i in range(14)],
-          (87,79,66),'enamel',7)
+    sweep([(*point(-.89+i*.033,58,7),.43*sin(i*pi/13)+.04) for i in range(14)],
+          (119,110,89),'enamel',7)
+    layer(1.93)
     for i in range(9):
         oval((297+rand(0,64),rand(261,282),5),(12,9,6),(37,31,29),rough=.21)
-    # Angular scree spilling below the wheel between the frame legs.
+    # Fallen scree spilling below the wheel between the frame legs.
     for x,y,w,h in [(295,277,9,12),(305,269,10,13),(314,278,8,11),(329,274,9,10),(342,270,10,9),(354,266,7,10),
                     (345,283,12,6),(362,276,8,12),(328,284,8,7)]:
-        cobble((x,y,15),(w,h,7),.42*sin(x),(61,54,49))
+        boulder((x,y,15),(w,h,7),.42*sin(x),(61,54,49))
     # Splintered crossbar with a dark underside, split grain and iron dogs.
     for i in range(7):
         x,y = rand(304,359),rand(270,280)
-        cobble((x,y,10),(rand(6,12),8,6),rand(-.7,.7),(49,43,37))
-    beam((295,266,14),(371,241,15),19,12,worn((38,32,28)),bevel=1.8)
-    beam((297,258,18),(331,249,17),12,11,worn((54,47,42)),bevel=1.6)
-    beam((329,249,17),(368,236,18),13,11,worn((49,43,38)),bevel=1.9)
+        boulder((x,y,10),(rand(6,12),8,6),rand(-.7,.7),(49,43,37))
+    beam((296,263,14),(369,242,15),18,12,worn((36,29,26)),bevel=1.8)
+    beam((298,257,18),(331,248,17),12,11,worn((47,40,36)),bevel=1.6)
+    beam((329,248,17),(368,237,18),13,11,worn((43,37,33)),bevel=1.9)
     for i in range(14):
         x = rand(300,353)
         y = 262-.32*(x-300)+rand(-8,7)
         sweep([(x,y,22,.08),(x+6,y-2,22.7,rand(.22,.85)),
                (x+rand(9,16),y-4,22,.12)],(21,17,15) if i%3 else (85,68,49),'timber',5)
-    for x,y,dx in [(300,254,10),(367,228,12)]:
-        beam((x,y,23),(x+dx,290,23),9.7,8,worn((52,44,37)),bevel=1.5)
-        beam((x-3,y+5,26),(x+dx-2,284,27),2,2,worn((68,56,45)))
+    for x,y,dx in [(300,254,9),(366,228,11)]:
+        beam((x,y,23),(x+dx,290,23),8.2,8,worn((43,36,32)),bevel=1.5)
+        beam((x-3,y+5,26),(x+dx-2,284,27),1.6,2,worn((53,45,39)))
         beam((x-4,y+8,27),(x+6,y+5,27),3.6,2,(28,24,23),'enamel')
-        oval((x+1,y+7,28),(1.25,1.25,1),(121,106,84),'enamel')
+        oval((x+1,y+7,28),(1.25,1.25,1),(88,76,62),'enamel')
     layer(.55)
-    beam((259,189,0),(385,189,0),8,12,worn((42,34,22)))
+    beam((262,188,-3),(382,192,-3),2,9,worn((43,34,23)))
     for x in (267,375):
         beam((x,188,0),(x+rand(-3,3),288,0),4,5,(38,26,21))
 
@@ -662,29 +717,32 @@ def letters():
         'T':['0060','3038'], 'A':['083068','1555'],
         'U':['000628486660'],'N':['08006860']
     }
-    def emboss(p,n):
-        # Distress the gold without losing the stems on the shadow side.
-        flake = sin(1.81*p.x+1.3*p.y)*cos(3.8*p.y-.4*p.x)
-        west = exp(-((p.x-184)/20)**2)
-        return scale((147,122,89),.86+.23*west-.19*n.y+.32*flake)
+    # The two fine U-straps cross the wider spaces after R and before T.
+    # Give the cast face a broken rolled edge above a very shallow shadow.
+    starts = (180.8,189.0,195.6,202.1,208.4,215.1,221.8,228.5,235.0,243.0)
     for i,letter in enumerate('RESTAURANT'):
+        def emboss(p,n):
+            flake = sin(.99*p.x+.76*p.y)*cos(1.8*p.y-.37*p.x)
+            west = exp(-((p.x-184)/22)**2)
+            return scale((134,112,84),.84+.26*west-.42*n.y+.31*flake+.087*sin(i*8))
         for line in strokes[letter]:
             path = []
             for j in range(0,len(line),2):
-                u = 180+i*7.24+int(line[j])*.79
-                v = 151.4+int(line[j+1])*1.08-(u-178)*.054+.11*sin(u*2.4)
-                path.append(V((u,v,10,rand(.70,.85))))
-            # Abraded enamel and short patches of exposed base metal.
-            strokes_3d = []
+                u = starts[i]+int(line[j])*.72+.27*(.5-int(line[j+1])/8)
+                v = 152.3+int(line[j+1])*.84-(u-178)*.054+.24*sin(i*2.5)
+                path.append(V((u,v,9.24,rand(.55,.69))))
+            raised = []
             for a,b in zip(path,path[1:]):
-                steps = max(1,round((b.xyz-a.xyz).length))
+                steps = max(1,round((b.xyz-a.xyz).length/.8))
                 for k in range(steps):
                     point = a.lerp(b,k/steps)
-                    point.w *= rand(.76,1.14)
-                    strokes_3d.append(point)
-            strokes_3d.append(path[-1])
-            sweep([(x+.22,y+.70,9,r*1.37) for x,y,z,r in path],(42,29,20),'enamel',7)
-            sweep(strokes_3d,emboss,'enamel',7)
+                    point.w *= rand(.73,1.11)
+                    point.y += .17*sin(point.x*1.53+point.y*.8)
+                    raised.append(point)
+            raised.append(path[-1])
+            sweep([(x+.19,y+.51,8.5,r*1.19) for x,y,z,r in raised],
+                  (74,55,42),'enamel',7,flatten=.63)
+            sweep(raised,emboss,'enamel',8,flatten=.62)
 
 
 def store():
@@ -697,7 +755,7 @@ def store():
             shade = .27+.73*min(1,max(0,(p.y-190)/24))
             if p.x>239:
                 shade *= 1-.46*exp(-((p.y-225+(p.x-248)*1.4)/13)**2)
-            return scale(plank,shade*(.8+.24*n.z))
+            return scale(plank,shade*(.82+.25*n.z))
         lean = rand(-1,1)
         for a,b in [(186,192),(192,211),(211,236),(236,266)]:
             beam((x+lean*(a-186)/80,a,0),(x+lean*(b-186)/80,b,0),7.35,5,wall)
@@ -715,11 +773,14 @@ def store():
     for y in (242,250,278):
         beam((176,y,9),(265,y,9),6,6,(48,34,27))
     beam((137,263,-1),(193,263,-1),12,20,(117,92,56))
-    for x in (163,177,263):
+    for x in (177,263):
         beam((x,203,4),(x,275,4),3,3,(34,23,16))
-    beam((157,208,4),(183,205,4),3,13,(79,59,32))
-    for x in [197,241]:
-        beam((x-22,267,14),(x+21,266,14),18,8,worn((72,57,47)),'rock',2)
+    for x,y,grade in [(197,267,.91),(241,265,1)]:
+        def step(p,n):
+            t = .67-.22*n.y+.19*n.z+.14*cos(p.x*.12)-.27*max(0,(p.y-y)/10)
+            return scale((72,57,42),t*grade)
+        beam((x-22,y,14),(x+21,y-.6,14),18,9,step,'rock',2)
+        beam((x-22,y+7,20),(x+21,y+6,20),4,2,(38,28,22))
     # Low chest behind the step. Uneven bands wrap the curved lid.
     beam((204,253,22),(233,252,22),10,8,worn((64,42,31)))
     beam((202,249,22),(234,248,22),3.1,9,worn((89,63,44)))
@@ -755,146 +816,143 @@ def store():
     sweep([(247,243,16,4.6),(247,240,16,6.35),(247,235,16,6.75),
            (247,233.5,16,7.7),(247,233.5,16,6.1),(247,236,16,5.7)],ceramic,'enamel',16,.05)
     for x,a in [(242,-.68),(252,.81)]:
-        oval((x,234,20),(1.95,4.65,2.23),worn((143,130,109)),'enamel',a)
-    rod((242,236,22),(248,239,23),.58,(203,190,150),'enamel')
+        oval((x,234,20),(1.95,4.65,2.23),worn((101,94,74)),'enamel',a)
+    rod((242,236,22),(248,239,23),.58,(157,147,111),'enamel')
     sweep([(252,237,17,.87),(256,236,17,.96),(257,240,17,.93),
-           (251,242,17,.84)],(145,126,91),'enamel')
+           (251,242,17,.84)],(110,91,74),'enamel')
     rod((246,242,16),(246,244,16),8.2,worn((101,83,65)),'timber')
-    for x,y,w in [(155,245,7),(178,241,8)]:
+    for x,y,w in [(159,247,5),(178,245,6)]:
         sweep([(x,257,11,w-.5),(x+1,y+6,11,w+1),(x-2,y-4,11,w-.5)],
               worn((52,41,27)),'timber',13,rough=.11)
         oval((x-2,y-4,11),(w-.5,1.5,w),(36,27,18),'timber')
         for row in (y-3,y+2,253):
             rod((x-1,row,11),(x-1,row+1.34,11),w+.78,worn((49,42,35)),'enamel')
-    beam((161,253,18),(173,253,18),8,6,worn((88,67,44)))
+    beam((163,254,18),(175,254,18),6,6,worn((70,57,39)))
     beam((202,253,17),(237,253,17),2.5,6,worn((71,55,38)))
     beam((218,237,12),(219,245,12),4,4,worn((68,47,32)))
     # Closely spaced glazed tiles with hollow ends and a narrow drip edge.
-    beam((173,188,6),(263,188,6),2,15,(28,19,17))
-    for i in range(16):
-        x = 177+i*5.5
-        tip = 185+rand(-1.22,1.22)
-        rod((x+6,168,-4),(x,tip,14),3.42,scale((55,45,39),rand(.71,1.21)),end=2.84)
-        oval((x,tip,14.8),(2.42,1.69,1.58),(22,17,16),'timber')
+    beam((173,188,6),(263,188,6),3,15,(28,19,17))
+    for i in range(12):
+        x = 179+i*7.18+rand(-.48,.48)
+        tip = 185+rand(-1.18,1.18)
+        rod((x+7,170,-4),(x,tip,14),4.21,scale((56,46,38),rand(.68,1.12)),end=3.71)
+        oval((x,tip,14.8),(2.65,1.48,1.51),(22,17,16),'timber')
         rod((x+2,tip-2,15),(x+4,tip-7,10),.43,worn((60,48,39)))
     beam((174,188,17),(262,187,17),1.64,2,(62,44,34))
-    beam((173,175,-10),(260,175,-10),21,6,(30,20,13))
+    beam((173,172,-10),(260,172,-10),25,6,(30,20,13))
     layer(2.95)
-    # Layer the convex wooden arch behind the lip of the inset sign.
+    # An oxidised plate and worn relief, with a half-round crest above it.
     def dome(p,n):
         spec = max(0,.89*n.z-.39*n.x-.26*n.y)**42
         glare = exp(-((p.x-205)/10)**4)
-        return scale((105,86,62),.59-.49*n.x-.14*n.y+.39*spec+.52*glare)
+        return scale((109,88,62),.59-.49*n.x-.14*n.y+.36*spec+.47*glare)
     oval((215,144,0),(26,17.9,5),dome,'enamel',sides=48,rings=20)
-    for i in range(19):
-        a = (i+.5+.31*sin(i*19.7))*pi/19
-        rod((215-20*cos(a),144-14*sin(a),2),(215-24*cos(a),144-17.5*sin(a),4),
-            .44+.24*sin(i*2),dome,'enamel',end=.64+.35*cos(i*4))
-    for radius,z,c in [(1.8,4,(94,73,49)),(1.03,6.14,(158,134,98))]:
-        sweep([(215-24*cos(t),144-17.5*sin(t)+.25*sin(17*t),z,radius*(.91+.29*sin(21*t)))
+    for radius,z,c in [(1.8,4,(91,72,49)),(.95,6.14,(165,141,104))]:
+        sweep([(215-24*cos(t),144-17.5*sin(t)+.22*sin(17*t),z,radius*(.91+.22*sin(21*t)))
                for t in (j*pi/28 for j in range(29))],
-              lambda p,n: scale(c,.77-.48*(p.x-215)/24-.17*n.y+.28*cos(p.x*1.2)*sin(p.y*3)),'enamel',8)
-    # Continuous brushed face across the three supporting planks.
+              lambda p,n: scale(c,.77-.45*(p.x-215)/24-.17*n.y+.18*cos(p.x*1.2)*sin(p.y*3)),'enamel',8)
+    # Faded fish and curling waves in the arch above the lettering.
+    def crest(p,n):
+        return scale((148,123,87),.84-.23*(p.x-213)/23+.11*cos(p.x*1.5-p.y*.68))
+    for path in [[(207,139,.2),(211,135,.77),(215,134,.74),(221,136,.58),(225,133,.13)],
+                 [(207,139,.13),(211,140,.64),(217,139,.83),(221,136,.38),(225,138,.13)],
+                 [(212,135,.23),(214,131,.78),(219,134,.09)]]:
+        sweep([(x,y,5.4,r) for x,y,r in path],crest,'enamel',8,flatten=.47)
+    oval((211,137,5.7),(.9,.76,.37),(82,62,41),'enamel')
+    for x in (195,206,217,228,239,250):
+        sweep([(x-4,144-.05*(x-190),8.5,.41),(x,142-.05*(x-190),8.5,.63),
+               (x+4,144-.05*(x-190),8.5,.28)],crest,'enamel',7)
     def fascia(u,v):
-        wash = .80+.80*exp(-(u/.42)**2)-.15*v
-        glint = .39*exp(-((u-.58)/.24)**2-((v-.14)/.24)**2)
-        glint += .19*exp(-((v-.48+.27*(u-.51))/.094)**2-((u-.66)/.27)**2)
-        return scale((83,66,50),wash+glint+.023*sin(v*77))
+        wash = .83+.79*exp(-(u/.39)**2)-.12*v
+        glint = .27*exp(-((u-.52)/.24)**2-((v-.14)/.24)**2)
+        stain = .06*sin(17*u+4*v)*cos(7*v-4*u)+.061*cos(12*u+3*v)
+        return scale((86,69,51),wash+glint+stain+.018*sin(v*71))
     for y in (148,156,164):
-        beam((173,y,4),(256,y-5,4),8,7,(59,44,34))
-    stained_face((173,144.6,7.65),(83,-5,0),(0,23.4,0),62,44,fascia,.48)
-    for y in (145,168):
-        beam((174,y,8),(256,y-5,8),1.32,2,worn((167,143,104)))
+        beam((173,y,4),(256,y-4,4),8,7,(59,44,34))
+    stained_face((173,144,7.65),(83,-4,0),(0,24.8,0),48,27,fascia,.38)
+    for y in (144,168.5):
+        beam((174,y,8),(256,y-4,8),1.21,1.55,worn((148,124,89)))
     for x in (175,254):
-        y = 145-(x-174)*.060
-        beam((x,y,8),(x+.8,y+24,8),1.8,2,worn((115,93,66)))
-    # Flat iron straps wrap over the top and continue onto the roof tiles.
-    for x in (186.05,243.9):
-        y = 144-.06*(x-174)
-        steel = (126,100,67) if x<200 else (83,65,46)
-        beam((x-.6,y-6,12),(x+.5,175,12),2.18,2,worn(steel),'enamel')
-        beam((x-.6,y-6,12),(x-1,y-5,2),2.6,1.7,worn(steel),'enamel')
-        beam((x+.5,175,12),(x,180,-2),2.2,2,worn(steel),'enamel')
-        rod((x-1.35,y-5,13),(x-.4,174,13),.49,(205,174,119),'enamel')
-        for v in (y-3,y+2,y+22,173):
-            oval((x,v,13),(1.25,1.21,.92),worn((178,153,116)),'enamel')
+        y = 144-(x-174)*.048
+        beam((x,y,8),(x+.8,y+25,8),1.28,1.63,worn((112,90,61)))
+    beam((174,170,7),(255,166,7),1.8,2,(63,47,32),'enamel')
+    rod((177,168.4,9),(252,164.9,9),.71,(184,157,112),'enamel')
+    for x in (187.0,241.3):
+        y = 144-.048*(x-174)
+        steel = (187,155,108) if x<200 else (91,75,52)
+        sweep([(x-1,y-4,4,.79),(x-.5,y-5,10,.73),(x,y-3,11,.88),
+               (x+.33,y+27,11,.84),(x+1,y+31,8,.76),(x+1.25,y+33,4,.55)],
+              worn(steel),'enamel',9)
+        for v in (y-3,y+1,y+24):
+            oval((x,v,11),(.91,.87,.71),worn(steel),'enamel')
     sweep([(230,134,3,.61),(236,128,1,.6),(245,113,-1,.7)],(77,59,40),'enamel')
-    # Bright chips catch the sun across the crest and right mounting strap.
-    for i in range(46):
-        x = rand(191,238) if i<24 else rand(181,252)
-        y = rand(144-15*(max(0,1-((x-215)/24)**2)**.5),144) if i<24 else rand(142,166)
-        z = 8.1 if 146<y<161 and i%5 else 10.8
-        tint = (232,215,174) if i%4 else (37,26,20)
-        beam((x,y,z),(x+rand(.4,3),y+rand(-.8,.5),z),rand(.32,.87),.4,
-             scale(tint,rand(.51,1.34)*(.68 if x<225 else 1.04)),'enamel')
-    for i in range(18):
-        x = rand(192,249)
-        y = rand(140,148) if i%3 else rand(149,157)
-        rod((x,y,11),(x+rand(.6,2.65),y-.48,11),rand(.22,.55),
-            scale((221,198,157),rand(.70,1.10)),'enamel')
+    # Flaked patches follow the rim where the original paint has lifted.
+    for i in range(21):
+        x = rand(192,253)
+        y = (144 if i%3 else 166)-.048*(x-174)+rand(-1.2,2.1)
+        rod((x,y,9),(x+rand(.6,3.6),y-.28,9),rand(.23,.56),
+            scale((170,143,103),rand(.62,1.07)),'enamel')
     letters()
 
 
 def tower():
     layer(2.8)
-    # Warm reflected light behind the spokes underneath the balcony.
-    def wheel_recess(p,n):
-        return scale((26,23,21),.82+.30*max(0,(p.y-199)/85))
-    beam((260,190,-17),(388,190,-17),187,19,wheel_recess)
-    beam((321,83,-15),(384,58,-15),42,21,(24,16,13))
-    for i in range(13):
-        x = 265+9.55*i
+    beam((260,190,-17),(388,190,-17),187,19,(18,14,13))
+    beam((305,91,-15),(384,56,-15),42,21,(24,16,13))
+    # Diffuse amber reflected up the wall of the recess between the spokes.
+    def recess(u,v):
+        bounce = .44*exp(-((u-.31)/.27)**2-((v-.71)/.47)**2)
+        return scale((23,19,16),.69+.19*v+bounce+.085*cos(47*u+v))
+    stained_face((263,190,-6),(123,4,0),(0,90,0),32,23,recess,.24)
+    # Eight wide boards. The eave shadow runs across them as a single
+    # gradient, with a second softer pool of shade under the shutter.
+    joins = [269,282,293,305,321,341,354,366,379]
+    for i,(left,right) in enumerate(zip(joins,joins[1:])):
+        x = (left+right)/2
         y = 88-max(0,x-288)*.54
-        k = .93+.19*cos(1.8*i)-.25*exp(-((x-367)/17)**2)
-        def siding(p,n):
-            # Sweep the eave shadow across the siding and under the sill.
-            shadow_edge = 137-.36*(p.x-265)
-            glow = min(1,max(0,(p.y-shadow_edge+13)/58))
-            light = (.37+.73*glow)*(.50+.50*k)*(.74 if p.x<282 else 1.0)
-            light *= (1+.10*exp(-((p.x-293)/14)**2)*glow)*(.84+.15*n.z-.11*n.x)
-            if 303<p.x<350 and 146<p.y<181:
-                light *= .42 if p.y<169 else .73
-            light *= 1+.035*sin(.56*p.x+.04*p.y)-.11*exp(-((p.x-348)/7)**2)
-            return scale((57+57*glow,38+68*glow,26+35*glow),light)
-        def peeling(u,v):
-            p = V((x+(185-y-(186-y)*v)*.041+9*(u-.5),y+(186-y)*v,2.1))
-            sun = exp(-((p.y-174+.32*(p.x-295))/22)**2)
-            graze = exp(-((u-.88)/.12)**2)*(.45+.55*cos(34*v+2.1*x))
-            dirt = .30*exp(-((u-.12)/.27)**2)*(.54+.46*sin(13*v+x))
-            streak = .07*sin(16*u+sin(5*v)+x)+.06*cos(7*v+x)
-            base = scale(siding(p,V((0,0,1))),1+streak-dirt)
-            return tuple(a+b*sun*(.09+graze*.65) for a,b in zip(base,(69,48,22)))
-        stained_face((x-4.48+(185-y)*.041,y,2.1),(8.96,0,0),
-                     ((y-186)*.041,186-y,0),9,65,peeling,.32)
-        for a,b in [(y,112),(112,138),(138,153),(153,168),(168,186)]:
-            beam((x+(185-a)*.041,a,0),(x+(185-b)*.041,b,0),9.09,4,siding,'enamel',.45)
+        w = right-left-.81
+        lean = (185-y)*.038
+        tint = (.84,1.04,1.0,1.04,.93,.86,1.02,.92)[i]
+        def siding(u,v):
+            px = x+w*(u-.5)+lean*(1-v)
+            py = y+(185-y)*v
+            sun = min(1,max(0,(py-125+.39*(px-276))/51))
+            shade = exp(-((px-326)/23)**6-((py-154)/20)**2)
+            stain = .047*sin(10*u+2*v+x)+.031*cos(19*u+.7*sin(6*v)+x)
+            edge = .18*exp(-((u-.01)/.12)**2)*(.56+.44*sin(10*v+x))
+            patina = .81+.19*min(1,max(0,(py-139)/28))
+            if px<353:
+                patina = 1
+            light = (.43+.57*sun)*(1-.68*shade)*tint*(1+stain-edge)*patina
+            return scale((65+54*sun,42+68*sun-.11*max(0,px-309),29+31*sun),light)
+        beam((x+lean,y,-.5),(x,185,-.5),w,4,(48,35,21),'enamel',.58)
+        stained_face((x-w*.5+lean,y,1.61),(w,0,0),(-lean,185-y,0),12,43,siding,.31)
     # The timbers at the stall corner sit in the eaves' shadow.
     beam((257,135,1),(258,188,1),6,9,(39,24,18))
     beam((271,119,5),(272,155,5),12,6,worn((70,52,39)))
     for x in (265,383):
         beam((x+1,100 if x==265 else 40,3),(x,278,3),10,11,(54,37,26))
     beam((388,177,-1),(431,226,-1),6,7,(40,27,19))
-    beam((260,188,0),(386,188,0),11,20,(29,21,15))
-    beam((260,192,9),(386,192,9),22,13,(24,18,15))
-    # Four recessed lights with a timber sill and cantilevered slats.
-    beam((327,97,5),(327,147,5),39,6,(32,20,15))
-    # Smoky reflective glazing with the sunset reflected along the bevels.
-    for x in (315,328):
-        for y in (102,122):
-            rows = []
-            for j in range(9):
-                row = []
-                for i in range(6):
-                    px,py = x+i*2.6, y+j*2.5
-                    haze = exp(-((px-326+.42*(py-141))/7)**2)
-                    value = .45+.27*j/8+.85*haze+.08*sin(i+j*2)
-                    row.append(((px,py,12.2),i/7,j/10,scale((23,18,17),value)))
-                rows.append(row)
-            grid('enamel',rows)
-    for x in (315,328,341):
-        beam((x+1,102,13),(x,143,13),1.54,1.9,worn((89,75,57)))
-    for y in (102,122,142):
-        beam((314,y,13),(342,y+.7,13),1.55,1.9,worn((94,81,63)))
+    beam((260,183,4),(385,187,4),3.2,15,(29,21,15))
+    beam((260,191,9),(385,195,9),10,13,(22,16,14))
+    # Mortised frame set behind the glass bevel. Low reflected light picks
+    # out the bottom of the panes, leaving depth behind the upper sash.
+    beam((326,98,5),(325,147,5),38,6,(42,29,20))
+    for x in (314,327):
+        for y in (103,122):
+            def pane(u,v):
+                haze = exp(-((x+u*13-321+.55*(y+v*19-137))/8)**2)
+                glow = .72+.18*v+.55*haze+.77*max(0,(y+v*19-131)/10)
+                return scale((22,16,15),glow)
+            stained_face((x+.6,y,9.2),(13,.31,0),(-.57,19,0),6,8,pane,.15)
+    def frame(p,n):
+        return scale((97,82,59),(.60+.38*min(1,max(0,(p.y-105)/30)))*(.88-.13*n.y+.17*n.z))
+    for x in (314,327,340):
+        beam((x+1,102,10),(x-.35,142,10),1.93,1.88,frame)
+    for y in (103,122,141):
+        beam((314,y,10),(340,y+.48,10),1.7,1.9,frame)
+    for x in (311,343):
+        beam((x+1,99,8),(x-.8,145,8),3.55,3.8,worn((60,41,26)))
     # Inset shutter beneath the little awning, with a sun-bleached foot.
     def shutter(u,v):
         light = .35+.88*v+.08*sin(16*u+v)+.06*cos(8*v+u)
@@ -903,18 +961,16 @@ def tower():
     stained_face((315,155,5.65),(24,.5,0),(-.7,24,0),22,23,shutter,.34)
     beam((314,179,6),(339,180,6),1.95,2,worn((84,72,44)))
     beam((306,153,7),(349,153,7),7,6,(31,22,15))
-    for i in range(5):
-        x = 310+i*8.6
+    for i in range(4):
+        x = 311.5+i*10.45
         z = 24+1.8*sin(2*i)
-        beam((x,150.8,6),(x-2,157+.51*cos(i),z),8.06,2.7,(129,106,74))
-        beam((x-5.84,155.4,z),(x+1.9,155.5+.47*cos(i),z),.64,1,(103,84,59))
-    beam((314,144,13),(343,144.5,13),4.8,2,worn((94,78,55)))
-    for x in (310,344):
-        beam((x,156,17),(x,170,4),3,4,(42,29,19))
+        beam((x,150.8,6),(x-2,158+.51*cos(i),z),9.94,2.7,(129,106,74))
+        beam((x-6.84,157.4,z),(x+2.9,157.5+.47*cos(i),z),.64,1,(103,84,59))
+    beam((312,144,11),(341,144.5,11),4.4,2,worn((83,64,44)))
     # Gouged timber board reading 功夫 beside the window.
     beam((369,74,7),(366,136,7),21.7,5,worn((74,55,39)))
     def plaque(u,v):
-        shade = .34+.74*min(1,1.8*v)+.15*cos(7*u+2*v)+.06*sin(21*u-v)
+        shade = .38+.68*min(1,1.7*v)+.14*cos(7*u+2*v)+.07*sin(21*u-v)+.27*exp(-((v-.19)/.067)**2)
         return scale((89,70,45),shade)
     stained_face((359,74,9.6),(20,.7,0),(-3,61,0),18,56,plaque,.37)
     for x in (359,379):
@@ -940,7 +996,7 @@ def tower():
             for j in range(steps):
                 x,y,r = V(a).lerp(V(b),j/steps)
                 ink.append((369-.05*(y-74)+.92*(x-366.5)+.31*sin(y*1.8),
-                            y+1,10.2,r*(.83+.32*sin(3*x+y))))
+                            y+1,10.2,r*(1.06+.31*sin(3*x+y))))
         x,y,r = stroke[-1]
         ink.append((369-.05*(y-74)+.92*(x-366.5),y+1,10.2,r))
         def pigment(p,n):
@@ -949,41 +1005,44 @@ def tower():
         sweep(ink,pigment,
               'enamel',9,rough=.025,flatten=.46)
     # Bracket and tapered glass street lamp.
-    sweep([(386,104,0,1.8),(394,100,0,1.5),(401,101,0,1.5),(403,105,0,1)],(55,39,22))
+    sweep([(386,104,0,1.45),(394,100,0,1.2),(401,101,0,1.12),(403,105,0,1)],(55,39,22))
     sweep([(402,76,0,.3),(402,81,0,7.3),(402,85,0,7)],(69,51,30),'enamel')
-    sweep([(402,95,0,5.6),(402,97,0,4.4),(402,101,0,1.6)],(69,51,30),'enamel')
-    rod((402,85,0),(402,95,0),6.55,(149,126,79),'glass',end=5.4,sides=6)
+    sweep([(402,93,0,5),(402,97,0,3.9),(402,101,0,1.6)],(69,51,30),'enamel')
+    rod((402,85,0),(402,93,0),6.21,(155,131,85),'glass',end=4.52,sides=6)
     for i in range(6):
         a = tau*i/6
-        rod((402+7*cos(a),83,7*sin(a)),(402+6*cos(a),96,6*sin(a)),.60,(49,36,25))
+        rod((402+7*cos(a),83,7*sin(a)),(402+4.55*cos(a),94,4.55*sin(a)),.52,(49,36,25))
     # Tilting mug on the near balcony, open end facing out.
     layer(0)
     sweep([(370,177,2,3),(371,179,5,5.1),(374,183,11,4.3),
            (374.4,183.5,12,3.6),(373,182,10,2.9)],worn((98,79,52)),'enamel')
-    oval((374,183,11),(3,2.6,1.1),(40,29,19),'enamel')
+    oval((374,183,11),(3.1,2.56,1.1),(76,57,35),'enamel')
     sweep([(376,179,7,.8),(379,179,7,.94),(379,182,8,.8),
            (377,183,9,.64)],(122,104,75),'enamel')
     # Rolled tin lip and the short sharp reflection above the handle.
     sweep([(374.4+3.95*cos(t),183.3+3.73*sin(t),13-.64*sin(t),.61)
            for t in (i*tau/28 for i in range(29))],
-          lambda p,n: scale((195,173,131),.87-.36*n.y+.26*cos(1.8*p.x)),'enamel',8)
-    rod((368.6,176.4,5),(373,179,11),.62,(222,202,152),'enamel')
+          lambda p,n: scale((156,136,101),.87-.36*n.y+.26*cos(1.8*p.x)),'enamel',8)
+    rod((368.6,176.4,5),(373,179,11),.62,(182,156,116),'enamel')
     layer(2.8)
-    rod((279,105,11),(279,119,11),3.34,(129,91,60),'enamel')
+    rod((279,105,11),(279,119,11),3.7,(124,101,73),'enamel')
     for y in (105,117):
         rod((279,y,11),(279,y+1.8,11),3.7,(61,44,36),'enamel')
-    oval((278,111,14),(.7,2,.8),(229,183,108),'enamel')
+    oval((278,111,14),(.94,2.5,.8),(210,177,119),'enamel')
     for i in range(6):
         beam((223+5.8*i,102+5.6*i,1),(275,102+5.6*i,1),11,12,(41,30,21))
     # Sweep the deep curved roof and fascia along the W1 eave.
+    fall = [87.6,89.1,89.4,87.2,82.6,75.7,67.6,59.3,51.2,42.4,33.3,24.1,14.1]
     def roof_point(i):
-        return 217+184*i,86+20*i-88*i*i+3*sin(5*i),12
+        u = i*(len(fall)-1)
+        j = min(int(u),len(fall)-2)
+        return 217+184*i,fall[j]+(u-j)*(fall[j+1]-fall[j]),12
     for i in range(27):
         x,y,z = roof_point(i/27)
         u,v,_ = roof_point((i+1)/27)
         inset = 6*max(0,1-i/4)
         beam((x+inset,y+10,0),(u+.4+inset,v+10,0),22,22,(21,18,17))
-        beam((x+inset,y+5,11),(x+3+inset,y+15,11),2.4,3,(37,33,28))
+        beam((x+inset,y+5,11),(x+3+inset,y+15,11),2.4,3,(42,37,32))
         beam((x+inset,y+20,10),(u+.6+inset,v+20,10),6,7,(34,30,26))
         beam((x,y-1,-16),(x,y+1,14),8.2,4,(68,50,32))
     beam((211,80,0),(213,87,0),2.4,4,(117,93,52))
@@ -991,9 +1050,10 @@ def tower():
         x = 224+i*6
         beam((x+4,105+6*i,4),(x+8,115+6*i,4),5.7,14,(45,35,28))
     # Set the lower rail back to follow the inset end of the fascia.
-    for start,delta,r,c in [(0,2,4,(38,34,31)),(0,-1.9,2.2,(164,150,124)),(2,15,1.2,(46,38,29))]:
+    for start,delta,r,c in [(0,2,4,(43,39,32)),(0,-1.9,2.1,(158,146,120)),(2,15,1.2,(54,44,32))]:
         rail = [roof_point(i/40) for i in range(start,41)]
-        sweep([(x,y+delta,15,r) for x,y,z in rail],c,'timber')
+        sweep([(x,y+delta,15,r*(1+.088*sin(x*.19))) for x,y,z in rail],
+              lambda p,n: scale(paint(c,p,n),.98+.09*sin(p.x*.14)),'timber')
 
 
 def whale():
@@ -1002,43 +1062,46 @@ def whale():
     for x in (253,320):
         beam((x,40,0),(x,92,0),9,10,(44,32,20))
     beam((248,54,0),(338,54,0),14,19,(46,38,24))
-    for y in (57,67,74):
-        beam((249,y,0),(335,y-.6,0),5,7,worn((109,90,58) if y==67 else (43,35,23)))
+    beam((256,71,-5),(326,71,-5),18,4,(26,20,16))
+    for y in (57,68,76):
+        beam((249,y,0),(335,y-.6,0),5,7,worn((116,95,65) if y==68 else (43,35,23)))
     def glaze(p,n):
         # Broken skylight across the lacquered olive shoulder. Retain the
         # reflected sunset on the throat and a dark contact band on the belly.
         light = .74-.16*n.y+.23*n.z-.36*max(0,n.y)
+        light *= 1-.25*exp(-((p.y-8)/13)**2-((p.x-220)/85)**4)
         # The painted lip follows the upturned snout into the hinge.
         lip = 36+.15*(p.x-150)
         if p.x < 226 and p.y > lip:
-            light *= .37+.63*exp(-((p.y-lip)/2.0)**2)
+            light *= .51+.49*exp(-((p.y-lip)/2.15)**2)
         socket = exp(-((p.x-218)/12)**2-((p.y-41)/8.5)**2)
-        light *= 1-.48*socket
-        light *= 1-.24*exp(-((p.x-217)/36)**2-((p.y-31)/6)**2)
+        light *= 1-.50*socket
+        light *= 1-.30*exp(-((p.x-217)/36)**2-((p.y-31)/6)**2)
         light += .24*exp(-((p.x-208)/25)**2-((p.y-49)/6)**2)
-        glow = .78*exp(-((p.x-252)/43)**2-((p.y-43)/15)**2)
+        glow = .74*exp(-((p.x-252)/43)**2-((p.y-43)/15)**2)
         # Warm bounce just above the darker saddle.
         glow += .68*exp(-((p.x-267)/36)**2-((p.y-52)/5.4)**2)
-        # A broken reflection of the sky follows the convex shoulder.
-        u = p.x-293-.22*(p.y-33)
-        v = p.y-35+.08*u
-        # Distort the reflected band over small pits in the glaze.
+        # A broken pale catchlight on the shoulder, with a separate
+        # diffuse amber reflection following the bend into the tail.
+        u = p.x-293-.22*(p.y-34)
+        v = p.y-36+.08*u
         pit = sin(2.13*p.x+p.y)*cos(1.56*p.y-.48*p.x)
-        sheen = .53*exp(-((u+pit*2)/12.5)**4-((v+pit*2)/12)**4)
-        sheen += .26*exp(-(u/31)**2-(v/19)**2)
-        sheen += .83*exp(-((p.x-348)/23)**2-((p.y-39)/9)**2)
-        sheen += .95*exp(-((p.x-401)/16)**2-((p.y+2)/11)**2)
-        sheen *= .98+.08*sin(p.x*.84+p.y*.42)+.18*pit
-        sheen *= 1-.44*exp(-((v-.64*u-4)/1.48)**2-(u/11)**2)
-        rim = max(0,-n.y)**18 + .66*exp(-((p.x-369)/42)**2-((p.y-32)/5)**2)
+        sheen = .58*exp(-((u+pit*2)/12.7)**4-((v+pit*2)/11.8)**4)
+        sheen += .21*exp(-(u/29)**2-(v/18)**2)
+        sheen *= 1+.042*sin(p.x*.84+p.y*.42)+.31*pit
+        sheen *= 1-.35*exp(-((v-.64*u-4)/1.68)**2-(u/11)**2)
+        wax = .78*exp(-((p.x-348)/22)**2-((p.y-36+.18*(p.x-348))/7.6)**2)
+        wax += .92*exp(-((p.x-400)/16)**2-((p.y+2)/11)**2)
+        wax *= 1+.097*pit+.058*sin(.43*p.x+.28*p.y)
+        rim = max(0,-n.y)**18 + .56*exp(-((p.x-369)/42)**2-((p.y-32)/5)**2)
         ridge = exp(-((v-.64*u-6.1+pit)/1.25)**2-(u/11)**2)
-        return tuple(min(255, a*light+b*glow+c*sheen+d*rim+ridge*34) for a,b,c,d in
-                     [(116,76,65,69),(106,72,106,66),(66,28,162,56)])
+        return tuple(min(255,a*light+b*glow+c*sheen+d*rim+e*wax+ridge*29) for a,b,c,d,e in
+                     [(121,71,60,66,75),(109,69,102,65,94),(68,27,158,51,111)])
     # Keep the belly in the saddle and the fluke at the eave.
     path = [(153,16,.2),(153,16,17),(155,17,24),(159,18,28),(174,21,30),
             (203,23,32),(232,24,34),(259,24,35),(273,24,35),(283,24,34),
-            (291,24,33),(302,25,31),(322,28,24),(344,29,20),(363,24,14),
-            (380,15,10),(394,3,8),(401,-6,2)]
+            (291,24,33),(302,25,31),(322,29,24),(340,30,21),(353,30,19),(363,27,15),
+            (375,21,12),(384,13,10),(394,4,8),(401,-6,2)]
     rows = []
     # Extra samples along the shoulder break up the painted reflection.
     profile = []
@@ -1062,19 +1125,19 @@ def whale():
     sweep([(403,6,8,.38),(409,4,9,1.02),(415,6,9,1.25),(421,10,9,.41)],
           (159,158,132),'enamel',9)
     # Eye set into the flank, lower jaw and small teeth along its edge.
+    # A shallow lid almost disappears into the head on the shadow side.
+    # Both catchlights sit below the brow instead of on an outlined ring.
     def lid(p,n):
-        return scale((83,72,40),.73+.18*n.z-.43*n.y+.11*n.x)
-    # Sink the eyeball inside a recessed orbital ring. A thin inner lid
-    # catches bounced amber light under the projecting brow.
-    oval((218,42,21),(7.6,4.6,2.4),(47,36,22),'enamel',-.13)
-    oval((218,42,22),(4.6,3.45,1.9),(88,76,52),'enamel',-.15)
-    oval((218,42,23.5),(2.6,2.6,1.5),(25,20,16),'enamel')
-    oval((218.6,41.5,25),(.88,1,.55),(238,234,210),'enamel')
-    oval((221.6,41.8,23.6),(1.37,.88,.8),(153,139,100),'enamel')
-    sweep([(208,44,24,.28),(212,38,25,1.53),(218,36.6,26,2.14),
-           (224,38,26,2.07),(227,42,24,.46)],lid,'enamel')
-    sweep([(210,43,24,.24),(214,45,24,.98),(218,46,23,.91),(224,44,24,.18)],
-          (114,103,64),'enamel',9)
+        return scale((92,83,49),.85+.14*n.z-.23*n.y+.06*n.x)
+    oval((218,41.2,21),(6.3,3.02,2.1),(57,47,31),'enamel',-.12)
+    oval((218,41.2,22),(3.66,2.55,1.96),(89,81,58),'enamel',-.14)
+    oval((218.2,41.2,23.4),(2.04,2.13,1.4),(30,24,20),'enamel')
+    oval((218.6,40.7,24.8),(.73,1.0,.55),(229,221,196),'enamel')
+    oval((221.2,41,23.6),(1.19,.89,.84),(174,160,129),'enamel')
+    sweep([(210,42,24,.17),(214,39.2,25,1.02),(218,38,26,1.28),
+           (222,38.5,26,1.19),(226,41,24,.29)],lid,'enamel')
+    sweep([(211,42,24,.18),(215,43.5,24,.66),(218,44,23,.54),(224,42,24,.1)],
+          (115,101,62),'enamel',9)
     def jaw(p,n):
         glint = exp(-((p.x-198)/19)**2)*max(0,-n.y+.34*n.z)**6
         ridge = exp(-((p.y-64+.22*(p.x-184))/2.5)**2-((p.x-190)/24)**2)
@@ -1083,28 +1146,30 @@ def whale():
            (249,51,0,8)],jaw,'enamel',24,flatten=1.65)
     sweep([(166,68,2,.15),(175,66,6,.59),(201,61.8,6,.57),
            (217,56,8,1.55),(236,54,8,.67)],(61,39,22),'enamel',9)
-    sweep([(166,68,1,.1),(178,65.9,6,.55),(191,63.6,7,.84),
-           (205,60.4,9,.93),(216,57.7,10,.13)],(184,151,97),'enamel',8)
+    sweep([(166,68,1,.1),(178,65.9,6,.86),(191,63.6,7,1.10),
+           (205,60.4,9,.93),(216,57.7,10,.13)],(176,143,87),'enamel',8)
     for i in range(10):
         x = 175+3.85*i+.31*sin(i)
-        y = 65.1-.17*(x-175)-.095*max(0,x-200)
-        sweep([(x,y+.52,4,1.26),(x+.12,y-1,4,.90),(x+.63,y-2.43+.34*cos(i),4,.19)],
-              lambda p,n: scale((245,228,186),.68+.20*n.z-.24*n.x-.12*n.y),'enamel',9)
-    # The pectoral fin curls down at the tip over a charcoal contact edge.
+        y = 64.5-.20*(x-175)-.095*max(0,x-200)
+        sweep([(x,y+.65,3,1.13),(x+.12,y-.55,3,.78),(x+.56,y-2.21+.34*cos(i),3,.19)],
+              lambda p,n: scale((121,95,57),.67+.20*n.z-.20*n.x-.13*n.y),'enamel',9)
+    # The flipper folds down over the lit belly. The trailing corner falls
+    # into the shadow of the cradle just below the jaw hinge.
     def fin(p,n):
-        shadow = max(0,n.y+.31*n.x)
-        light = .92-.27*n.x-.23*n.y-.73*shadow+.06*sin(.44*p.x+.81*p.y)
-        return scale((132,119,65),light)
-    sweep([(235,54,24,.25),(237,54,25,3.3),(243,54,27,5.9),(251,55,27,7.9),
-           (257,55,27,9.6),(260,54,26,9.4),(262,51,25,5),(264,49,24,1)],
-          fin,'enamel',20,flatten=.79)
-    sweep([(236,55,26,.18),(243,60,29,1.07),(255,65,28,1.28),
-           (260,63,27,1.04),(263,52,26,.1)],(44,33,18),'enamel',8)
+        shadow = max(0,n.y+.24*n.x)
+        light = .926-.12*n.x-.16*n.y-.39*shadow+.035*sin(.44*p.x+.81*p.y)
+        return scale((135,120,63),light)
+    sweep([(235,53,24,.43),(237,53,25,3.2),(243,53.5,26,5.35),
+           (249,54.4,26,7.5),(254,55.7,26,9.06),(258,56.4,26,10),
+           (261,52.8,25,7.4),(262,47.8,24,3.1),(263,46,24,.38)],
+          fin,'enamel',24,flatten=.83)
+    sweep([(236,54,27,.13),(244,60,29,.61),(254,65,28,1.09),
+           (258,66,27,.86),(261,50,26,.64)],(55,43,24),'enamel',8)
 
     # Arched saddle opening with a recessed back, inner reveal and brass grille.
     rows = []
-    for z,rx,ry,tint in [(20,0,0,(28,23,17)),(21,15,14,(32,28,20)),
-                         (26,15.5,14.8,(47,39,25)),(26,16.7,16,(80,67,39)),
+    for z,rx,ry,tint in [(20,0,0,(39,34,23)),(21,15,14,(39,34,25)),
+                         (26,15.5,14.8,(56,47,35)),(26,16.7,16,(85,72,43)),
                          (20,17,16.4,(39,31,17))]:
         row = []
         for i in range(33):
@@ -1112,7 +1177,7 @@ def whale():
             row.append(((316-rx*cos(a),55-ry*sin(a),z),i/32,z/10,scale(tint,.73+.35*cos(a))))
         rows.append(row)
     grid('timber',rows)
-    for y,w in [(52,15.2),(59,15.6)]:
+    for y,w in [(53,15.2),(60,15.6)]:
         beam((316-w,y,26),(316+w,y-.42,26),1.3,1.8,worn((166,155,120)),'enamel',.25)
         beam((316-w,y+.83,25),(316+w,y+.41,25),.84,1,(48,38,24))
     beam((316,55,27),(314,69,27),4,4,(73,64,44))
@@ -1132,13 +1197,13 @@ def basket():
         patina += .12*max(0,.94*n.z-.34*n.x)**24-.15*max(0,n.x)**2
         # Crazed glaze catches a narrow reflection just below the lip.
         fleck = max(0,sin(2*p.x+.4*p.z)*cos(3*p.y))**5
-        return scale((179,141,88),ao*(.66+.40*spot+.53*rim-.12*n.x+patina+.12*fleck))
+        return scale((188,148,90),ao*(.72+.31*spot+.43*rim-.12*n.x+patina+.12*fleck))
     rows = []
     # A slightly skewed body keeps the lip centered over the foot in W1.
     def bowl_point(y,r,a):
-        return V((138+r*(cos(a)+.32*sin(a)),y,1.37*r*sin(a)))
-    outer = [(287,0),(287,15),(284,20),(278,24.8),(274,26.2),(270,27),(267,27.5),(264,27.7)]
-    inner = [(264,25),(269,24),(276,21),(283,14),(283,0)]
+        return V((138+r*(cos(a)+.32*sin(a)),y+.042*r*cos(a),1.37*r*sin(a)))
+    outer = [(287,0),(287,15),(284,19.5),(278,23.6),(274,25.1),(270,26.3),(267,27.2),(265,28.8)]
+    inner = [(265,26.5),(269,24),(276,21),(283,14),(283,0)]
     for y,r in outer+inner:
         row = []
         for i in range(49):
@@ -1146,12 +1211,15 @@ def basket():
             p = bowl_point(y,r,a)
             shade = glaze(p,V((cos(a),.2,sin(a))))
             if len(rows) >= len(outer):
-                shade = scale(shade,.73+.44*min(1,(y-265)/7))
+                shade = scale(shade,.58+.48*min(1,(y-265)/7))
             row.append((p,i/48,(y-266)/24,shade))
         rows.append(row)
     grid('basket',rows)
-    for y,radius,rim in [(264,27.7,1.25),(267,27.5,.54),(285,17,1.35)]:
-        sweep([(*bowl_point(y,radius,i*tau/48),rim) for i in range(49)],glaze,'basket',12)
+    def lip(p,n):
+        dirt = max(0,sin(.81*p.x+.32*p.z)+.32*cos(1.7*p.x))
+        return scale(glaze(p,n),1.10-.22*dirt-.05*n.z)
+    for y,radius,rim in [(265,28.8,1.27),(267,27.2,.58),(285,17,1.35)]:
+        sweep([(*bowl_point(y,radius,i*tau/48),rim) for i in range(49)],lip,'basket',12)
     # Contact darkening lives in the removable goal mesh.
     oval((137,286.6,1),(20,.48,15),(49,32,18),'basket',sides=28)
 
@@ -1166,7 +1234,7 @@ def finishing_details():
     # Reflected sky above the lamp and the weathered lower edge of its hood.
     rod((402,81,0),(402,82,0),7.5,worn((95,76,44)),'enamel')
     oval((402,102,0),(2,2.9,2),(68,48,28),'enamel')
-    for x in (270,281,291,301,310,321,330,339,349,359,369,378):
+    for x in (274,289,301,315,337,351,363,376):
         oval((x,177+rand(-1,1),2.2),(.57,.64,.53),worn((72,58,35)),'enamel',sides=7,rings=4)
     layer(3.35)
     for x in (156,178,196,245):
@@ -1180,27 +1248,48 @@ def finishing_details():
         rod((x,y,z-2),(x-4,141,z-1),.87,(74,66,32))
     # Loose timber and a broken paling beside the two weathered tubs.
     layer(3.35)
-    beam((147,258,15),(180,258,17),5.6,12,worn((144,113,68)))
+    beam((147,258,15),(180,258,17),5.6,12,worn((105,82,53)))
     beam((169,227,16),(169,259,16),4.5,4,worn((70,59,48)))
     for x,y in [(157,238),(170,245),(179,235)]:
         beam((x-1,y,19),(x+3,y+3,19),1.25,1,worn((138,135,109)),'enamel')
     # Set the blocks back from the posts. Small fractures catch grazing light.
     layer(1.85)
-    cobble((480,273,8),(14,11,10),-.19,(43,40,39))
-    cobble((414,264,11),(14,7,9),-.28,(62,56,51))
+    boulder((480,273,8),(14,11,10),-.19,(43,40,39))
+    boulder((414,264,11),(14,7,9),-.28,(62,56,51))
     for x,y,w in [(416,248,6),(432,233,4),(453,272,6),(471,262,7),(483,242,4)]:
         rod((x,y,19),(x+w,y-1,19),.58,(117,108,88),'rock',end=.12)
-    layer(1.93)
-    for i in range(5,10):
-        a = .30+i*tau/10
-        for radius in (24,35):
-            rod((327+radius*cos(a),248+radius*sin(a),4),
-                (327+(radius+6)*cos(a),248+(radius+6)*sin(a),4),
-                .51,worn((78,71,63)),'enamel',end=.13)
     # Close the underside between the projecting balcony and the siding.
     # The low W3 sightline otherwise sees sunlit boards above the wheel.
     layer(2.8)
-    beam((268,185,42),(378,185,42),6,62,(23,17,15))
+    beam((265,185,42),(380,189,42),4,62,(23,17,15))
+    # Anchor the left mooring behind the removable bowl, and bridge the
+    # waterline between the lion and the boulder with a curved stone lip.
+    layer(.16)
+    beam((102,284,1),(143,285,2),9,8,(72,55,35))
+    beam((106,264,0),(116,290,0),8,13,worn((62,52,34)))
+    layer(-.92)
+    boulder((104,288,4),(13,24,9),-.15,(72,68,44),.065)
+    beam((109,260,18),(121,292,22),2.8,3,worn((80,64,39)))
+    layer(-1.82)
+    sweep([(73,315,6,.8),(81,317,10,2.1),(96,316,11,2.4),(108,312,8,1.4)],
+          worn((87,76,57)),'rock',rough=.08)
+    # A narrow, worn light on the jaw above its darker lower edge.
+    layer(4.0)
+    sweep([(167,67,4,.14),(178,65.6,6,.62),(193,62.9,7,1.12),
+           (205,60.3,8,1.41),(213,58.2,10,.41)],(162,133,85),'enamel',9)
+    # Weathered bevels on the plate and a few short highlights where the
+    # raised paint remains. Chips follow the strokes and the curled straps.
+    layer(2.95)
+    for x,y,w in [(181,152,2),(189,152,3),(196,151,2),(203,151,2),(211,150,1.3),
+                  (222,150,2),(229,150,1.8),(235,150,1),(243,149,2)]:
+        rod((x,y,10),(x+w,y-.32,10),.46,scale((179,154,119),rand(.64,1.17)),'enamel',end=.28)
+    rod((186.6,139,11.6),(187,171,11.6),.34,(200,168,123),'enamel')
+    rod((240.9,138,11.6),(241.3,169,11.6),.38,(147,130,96),'enamel')
+    # Thin, interrupted bands of glaze across the porch tiles.
+    layer(3.35)
+    for i in range(12):
+        x = 179+7.18*i
+        rod((x+2,184,15),(x+4,180,12),.86,scale((81,65,50),rand(.57,1.09)),end=.31)
 
 
 def contact_shadows():
