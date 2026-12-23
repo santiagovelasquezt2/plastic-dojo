@@ -37,13 +37,16 @@ vec3 moon_reflection(vec2 uv, vec3 view) {
 	vec2 step_uv = vec2(1.0/512.0, 0.0);
 	float dx = textureLod(grain, uv+step_uv.xy, 0.0).a - textureLod(grain, uv-step_uv.xy, 0.0).a;
 	float dz = textureLod(grain, uv+step_uv.yx, 0.0).a - textureLod(grain, uv-step_uv.yx, 0.0).a;
-	vec3 n = normalize(vec3(-dx, 1.0, dz*1.55));
+	vec3 n = normalize(vec3(-dx*1.18, 1.0, dz*1.86));
 	vec3 half_dir = normalize(view+normalize(vec3(-0.11, 0.31, -1.0)));
-	float reflection = pow(max(0.0, dot(half_dir,n)), 88.0);
-	vec2 offset = (uv-vec2(0.41,0.73))*vec2(4.2,5.35);
+	// Broad wet stone and a broken, narrower glint on the worn faces.
+	float gloss = max(0.0, dot(half_dir,n));
+	vec2 offset = (uv-vec2(0.43,0.72))*vec2(4.35,4.85);
 	float pool = exp(-dot(offset,offset));
-	float crown = smoothstep(0.12,0.64,texture(grain,uv).a);
-	return vec3(0.055,0.06,0.062)*reflection*pool*crown;
+	float height = textureLod(grain,uv,0.0).a;
+	float crown = smoothstep(0.14,0.62,height);
+	float spec = pow(gloss,37.0) + 1.75*pow(gloss,mix(88.0,185.0,height));
+	return vec3(0.033,0.038,0.042)*spec*pool*crown;
 }
 void fragment() {
 	vec3 texel = mapped ? texture(grain, UV).rgb * (255.0 / 128.0) : vec3(1.0);
