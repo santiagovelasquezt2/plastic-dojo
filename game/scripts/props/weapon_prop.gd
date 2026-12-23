@@ -22,6 +22,7 @@ const LINK := .16
 const CHAIN_HALF := LINK * .5
 const LINK_SPACING := HANDLE_HALF + CHAIN_HALF
 const LOOSE_DAMP := .35
+const DROP_REGRAB_LOCKOUT := 0.30
 const Debris = preload("res://scripts/props/prop_debris.gd")
 
 # Rounded from object_grab_throw/measurements.json. Rightward spin is
@@ -84,6 +85,8 @@ var _scales: ShaderMaterial
 var _was_carried := false
 var _rim_offset := Vector3.ZERO
 var _contacts: Array[Contact] = []
+var _drop_lockout := 0.0
+var _dropper: ActiveRagdollFighter = null
 
 
 class Contact:
@@ -225,6 +228,8 @@ func _exclude_source(exclude: bool) -> void:
 ## Direct attachment for a lesson or for the fighter's range-checked grab.
 func pickup(fighter: ActiveRagdollFighter) -> bool:
 	if not available() or not is_instance_valid(fighter) or not fighter.is_inside_tree():
+		return false
+	if is_instance_valid(_dropper) and fighter == _dropper and _drop_lockout > 0.0:
 		return false
 	if fighter.health <= 0 or fighter.knocked_down or is_instance_valid(fighter.held_prop) \
 			or is_instance_valid(fighter.grip) or is_instance_valid(fighter.carrying) \
@@ -476,8 +481,12 @@ func _detach(keep_pivot := false) -> void:
 			child.rotation.x = 0
 		global_position += global_basis * Vector3(_rim_offset.x, _rim_offset.y, 0)
 		_rim_offset = Vector3.ZERO
+	var was_holder := holder
 	if is_instance_valid(holder) and holder.held_prop == self:
 		holder.held_prop = null
+	if is_instance_valid(was_holder):
+		_dropper = was_holder
+		_drop_lockout = DROP_REGRAB_LOCKOUT
 	for part in _parts:
 		part.collision_mask |= WORLD
 	if kind == &"staff":
@@ -538,6 +547,10 @@ func consume() -> bool:
 
 
 func _physics_process(dt: float) -> void:
+	if _drop_lockout > 0.0:
+		_drop_lockout = maxf(0.0, _drop_lockout - dt)
+		if _drop_lockout <= 0.0:
+			_dropper = null
 	if _scales:
 		_flex(dt)
 	if mode_managed:

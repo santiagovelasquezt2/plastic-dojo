@@ -6,6 +6,7 @@ const BALL_POINTS := 5
 var _ball_victim := -1
 var _outbound_x := 0.0
 var _self_hit := false
+var _hit_victims: Array[int] = []
 
 
 func build() -> void:
@@ -18,7 +19,16 @@ func respawn() -> void:
 	super()
 	_ball_victim = -1
 	_self_hit = false
+	_hit_victims.clear()
 	prop.armed = false
+
+
+func handle_input(i: int, move: StringName, aim: Vector2) -> bool:
+	var was_carrier := carrier
+	var handled := super.handle_input(i, move, aim)
+	if handled and carrier == i and was_carrier != i:
+		_hit_victims.clear()
+	return handled
 
 
 func is_armed() -> bool:
@@ -32,6 +42,7 @@ func launch_velocity(aim: Vector3, facing: int) -> Vector3:
 
 
 func _release(velocity: Vector3, index: int) -> void:
+	_hit_victims.clear()
 	_outbound_x = velocity.x
 	super(velocity, index)
 
@@ -45,6 +56,7 @@ func in_flight(_dt: float) -> void:
 	var velocity := prop.linear_velocity
 	if velocity.length() < 3.0:
 		thrower = -1
+		_hit_victims.clear()
 		return
 	var attacker := fighters[thrower]
 	var targets := attacker.sweep_fighters(previous, prop.global_position, 0.21)
@@ -61,14 +73,16 @@ func in_flight(_dt: float) -> void:
 			_outbound_x = -velocity.x
 			target.combat_cue.emit(&"block", prop.global_position)
 			return
+		var vid := fighters.find(target)
+		if vid in _hit_victims:
+			continue
 		if target.receive_hit(attacker, target.health, velocity * 0.5 + Vector3.UP * 3, false):
-			_ball_victim = fighters.find(target)
-			_self_hit = _ball_victim == thrower
-			thrower = -1
-			return
+			_hit_victims.append(vid)
+			_ball_victim = vid
+			_self_hit = vid == thrower
 
 
 func knockout(attacker: int, victim: int) -> void:
 	if _self_hit and _ball_victim == victim:
 		return
-	scores[attacker] += BALL_POINTS if _ball_victim == victim else 1
+	scores[attacker] += BALL_POINTS if victim in _hit_victims else 1
