@@ -186,7 +186,7 @@ func _lesson() -> void:
 
 
 func _results() -> void:
-	draw_rect(Rect2(Vector2.ZERO, BASE), Color(0, 0, 0, .35))
+	draw_rect(Prompts.TV.BLEED, Color(0, 0, 0, .35))
 	_panel(Rect2(268, 90, 744, 540))
 	_heading("Results", Vector2(640, 146), 43)
 	if not tutorial:
@@ -206,6 +206,7 @@ func _results() -> void:
 func _menu() -> void:
 	# Keep the common shell and logo. Extend a clean strip of the molded
 	# inset over the multiplayer lists, title and center preview opening.
+	draw_rect(Prompts.TV.BLEED, Color.WHITE)
 	draw_texture(CHROME, Vector2.ZERO)
 	draw_texture_rect_region(CHROME, Rect2(535, 25, 210, 68), Rect2(300, 25, 210, 68))
 	draw_texture_rect_region(CHROME, Rect2(60, 115, 1160, 490), Rect2(66, 115, 4, 490))

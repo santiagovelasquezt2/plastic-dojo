@@ -516,6 +516,7 @@ func _text(label: String, x: int, y: int, height := 23) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, size / SIZE)
+	draw_rect(Prompts.TV.BLEED, Color.WHITE)
 	draw_texture(ART, Vector2.ZERO)
 	match page:
 		Page.SLOTS:
@@ -613,7 +614,7 @@ func _draw_rewards() -> void:
 
 func _draw_dialog() -> void:
 	_dialog.draw_set_transform(Vector2.ZERO, 0, size / SIZE)
-	_dialog.draw_rect(Rect2(Vector2.ZERO, SIZE), Color(1, 1, 1, .50))
+	_dialog.draw_rect(Prompts.TV.BLEED, Color(1, 1, 1, .50))
 	var box := Rect2(228, 196, 824, 330)
 	_dialog.draw_texture_rect_region(REWARD_ART, box, Rect2(0, 278, 280, 132))
 	_dialog.draw_style_box(_rail, box.grow(-8))

@@ -68,6 +68,10 @@ func _parity() -> void:
 	observed.convert(Image.FORMAT_RGB8)
 	expected.convert(Image.FORMAT_RGB8)
 	_check(observed.get_data() == expected.get_data(), "Glade opening at zero overscan")
+	if failures:
+		var observed_path := OS.get_temp_dir().path_join("couch-glade-observed.png")
+		observed.save_png(observed_path)
+		print("[COUCH] Mismatch frame ", observed_path, " camera ", arena.camera.global_position)
 	arena.free()
 	if not failures:
 		print("[COUCH] PASS 1 cases")

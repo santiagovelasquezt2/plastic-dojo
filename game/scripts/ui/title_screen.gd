@@ -40,7 +40,7 @@ func _studio() -> void:
 	figures.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 1.5
+	camera.size = 1.875
 	camera.position = Vector3(0, 1.15, 6)
 	figures.add_child(camera)
 	for light in [Vector3(-34, -30, 1.22), Vector3(-14, 47, .48), Vector3(-22, -146, 1.47)]:
@@ -54,12 +54,28 @@ func _studio() -> void:
 		if i != 1:
 			model.combat_stance = true
 			model.match_fill = .8
-		model.position = [Vector3(-.89, .03, 0), Vector3(0, .27, -.9), Vector3(.89, .03, 0)][i]
+		model.position = [Vector3(-1.03, -.10, 0), Vector3(0, -.28, -.9), Vector3(1.02, -.10, 0)][i]
 		model.rotation_degrees = [Vector3(0, 29, -5), Vector3(0, 0, 0), Vector3(0, -32, 5)][i]
 		if i == 1:
-			model.scale = Vector3.ONE * .62
+			model.scale = Vector3.ONE * 1.04
+			_salute(model)
 		figures.add_child(model)
 	add_child(figures)
+
+
+func _salute(model: Node3D) -> void:
+	# Turn the existing shoulder, elbow and wrist pivots in model space.
+	for side in ["L", "R"]:
+		var direction := 1.0 if side == "L" else -1.0
+		var upper: Node3D = model.find_child("UpperArm" + side)
+		var lower: Node3D = upper.get_node("LowerArm" + side)
+		var hand: Node3D = lower.get_node("Hand" + side)
+		var elbow := Vector3(.062 * direction, -.085, .051).normalized()
+		var wrist := Vector3(-.10 * direction, -.01, .254).normalized()
+		upper.basis = Basis(Quaternion(lower.position.normalized(), elbow))
+		var forearm := Basis(Quaternion(hand.position.normalized(), wrist))
+		lower.basis = upper.basis.inverse() * forearm
+		hand.basis = forearm.inverse() * Basis(Vector3.FORWARD, direction * 1.50)
 
 
 func _process(delta: float) -> void:
@@ -108,7 +124,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _cover() -> void:
 	_base()
 	var center := Vector2(640, 400)
-	draw_rect(Rect2(-200, -120, 1680, 960), Color("ffbb16"))
+	draw_rect(Prompts.TV.BLEED, Color("ffbb16"))
 	for i in 64:
 		var angle := i * TAU / 64.0 + phase * .05
 		var ray := Vector2.from_angle(angle) * 1060
@@ -117,12 +133,12 @@ func _cover() -> void:
 		draw_polygon(PackedVector2Array([center, center + ray, center + ray.rotated(TAU / 64.0 + .001)]),
 				PackedColorArray([inner, outer, outer]))
 	if figures:
-		draw_texture_rect(figures.get_texture(), Rect2(Vector2.ZERO, BASE), false)
+		draw_texture_rect(figures.get_texture(), Prompts.TV.BLEED, false)
 	# Molded bevel and stepped hanger at the top of the package.
-	var edge := PackedVector2Array([Vector2(0, 142), Vector2(355, 18), Vector2(525, 18),
-			Vector2(548, 2), Vector2(732, 2), Vector2(755, 18), Vector2(925, 18), Vector2(1280, 142)])
+	var edge := PackedVector2Array([Vector2(-170, 201), Vector2(355, 18), Vector2(525, 18),
+			Vector2(548, 2), Vector2(732, 2), Vector2(755, 18), Vector2(925, 18), Vector2(1450, 201)])
 	var cap := edge.duplicate()
-	cap.append_array(PackedVector2Array([Vector2(1500, 142), Vector2(1500, -120), Vector2(-200, -120), Vector2(-200, 142)]))
+	cap.append_array(PackedVector2Array([Vector2(1450, -100), Vector2(-170, -100)]))
 	draw_colored_polygon(cap, Color("fffef9"))
 	draw_polyline(edge, Color("50270355"), 25, true)
 	draw_polyline(edge, Color("dfdeda"), 17, true)
@@ -130,23 +146,33 @@ func _cover() -> void:
 
 
 func _wordmark() -> void:
-	var word := "PLASTIC DOJO"
-	for layer in 4:
-		for i in word.length():
-			if word[i] == " ":
-				continue
-			var x := (i - 5.5) * 58
-			var y := 102 + x * x * .00056
-			var h := 117 + (i * 19) % 21
-			var width := logo.get_string_size(word[i], 0, -1, h).x
-			var point := Vector2(640 + x, y + (8 if layer == 0 else 0))
-			draw_set_transform(point * size / BASE, x * .00104, size / BASE * Vector2(55.0 / width, 1))
-			var origin := Vector2(-width * .5, h * .35)
-			if layer < 3:
-				draw_string_outline(logo, origin, word[i], 0, -1, h, [34, 31, 21][layer],
-						[Color("6b230465"), Color.WHITE, Color("14080b")][layer])
-			else:
-				draw_string(logo, origin, word[i], 0, -1, h, Color("f5062e"))
+	# Two bent edges form the die-cut ink backing. Give narrow letters
+	# their own advances so the I doesn't turn into a solid block.
+	var backing := PackedVector2Array()
+	for sign_y in [-1, 1]:
+		for i in 43:
+			var x: int = (21 - i) * 16 * sign_y
+			var p := Vector2(640 + x, 102 + x * x * .00056)
+			backing.append(p + Vector2(0, sign_y * 66).rotated(x * .00104))
+	backing.append(backing[0])
+	var shadow := Transform2D(0, Vector2(0, 9)) * backing
+	draw_polyline(shadow, Color("692f0066"), 24, true)
+	draw_polyline(backing, Color.WHITE, 24, true)
+	draw_polyline(backing, Color("14080b"), 10, true)
+	draw_colored_polygon(backing.slice(0, -1), Color("14080b"))
+	var word := "PLASTICDOJO"
+	var advances := [-309, -251, -193, -136, -77, -34, 10, 103, 161, 221, 279]
+	for i in word.length():
+		var x: int = advances[i]
+		var y := 102 + x * x * .00056
+		var h := 117 + (i * 19) % 21
+		var width := logo.get_string_size(word[i], 0, -1, h).x
+		var point := Vector2(651 + x, y)
+		var stretch := (24.0 if word[i] == "I" else 56.0) / width
+		draw_set_transform(point * size / BASE, x * .00104, size / BASE * Vector2(stretch, 1))
+		var origin := Vector2(-width * .5, h * .35)
+		draw_string(logo, origin + Vector2(0, 5), word[i], 0, -1, h, Color("840321"))
+		draw_string(logo, origin, word[i], 0, -1, h, Color("f5062e"))
 	_base()
 
 
@@ -155,12 +181,20 @@ func _draw() -> void:
 	_wordmark()
 	if waiting:
 		var pulse := sin(phase * 3)
-		_label("PRESS START", Vector2(640, 530 + 3 * pulse), 49, CREAM, INK)
+		_label("PRESS START", Vector2(640, 543 + 3 * pulse), 51, CREAM, INK, 500, .8, 15)
 		var items := [[Prompts.button(pads, "confirm"), "Play"]]
-		_well(Rect2(539, 582, 202, 63))
+		var box := StyleBoxFlat.new()
+		box.set_corner_radius_all(32)
+		box.set_border_width_all(4)
+		box.border_color = CREAM
+		box.bg_color = Color("ffce22")
+		box.shadow_size = 6
+		box.shadow_offset = Vector2(0, 4)
+		draw_style_box(box, Rect2(532, 582, 216, 63))
 		Prompts.TV.prompt(self, pads.prompt_kind, items, Vector2(640, 613), 190)
 	else:
 		for i in CHOICES.size():
-			var selected_item := i == cursor
-			_label(CHOICES[i], Vector2(640, 410 + 46 * i), 44 if selected_item else 36,
-					ORANGE if selected_item else CREAM, INK, 482, .74)
+			var active := i == cursor
+			var y := 416 + 46 * i
+			_label(CHOICES[i], Vector2(640, y), 44 if active else 36,
+					ORANGE if active else CREAM, INK, 482, .74, 13)

@@ -162,7 +162,7 @@ func _draw_players() -> void:
 		else:
 			_label("Press", Vector2(x, 310), 26, BERRY)
 			Glyphs.draw(self, pads.prompt_kind, Prompts.button(pads, "confirm"), Vector2(x, 363), 46)
-		var caption := pads.seat_label(i) if active else "CPU (%s)" % Profiles.NAMES[levels[i]]
+		var caption := pads.seat_label(i).trim_suffix(" Wireless Controller") if active else "CPU (%s)" % Profiles.NAMES[levels[i]]
 		_label(caption, Vector2(x, 438), 29, Color.WHITE if chosen else INK, BERRY if chosen else Color.TRANSPARENT, 226)
 		if chosen:
 			_label("‹   Difficulty   ›", Vector2(x, 502), 27, CREAM, BERRY)

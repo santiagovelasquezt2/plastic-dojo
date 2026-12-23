@@ -38,19 +38,19 @@ func _base() -> void:
 
 func _panel(rect: Rect2) -> void:
 	_base()
-	draw_rect(Rect2(Vector2.ZERO, BASE), Color(0.06, .02, 0, .59))
+	draw_rect(Prompts.TV.BLEED, Color(0.06, .02, 0, .59))
 	draw_texture_rect(PANEL, rect, false)
 
 
 func _label(text: String, center: Vector2, height: int, ink := INK, edge := Color.TRANSPARENT,
-		max_width := 900.0, aspect := .8) -> void:
+		max_width := 900.0, aspect := .8, outline := 7) -> void:
 	height = maxi(height, Prompts.TV.BODY)
 	var width := face.get_string_size(text, 0, -1, height).x
 	var scale_x := minf(aspect, max_width / maxf(width, 1))
 	draw_set_transform(center * size / BASE, 0, size / BASE * Vector2(scale_x, 1))
 	var pos := Vector2(-width / 2, height * .34)
 	if edge.a > 0:
-		draw_string_outline(face, pos + Vector2(1, 1), text, 0, -1, height, 5, edge)
+		draw_string_outline(face, pos + Vector2(1, 1), text, 0, -1, height, outline, edge)
 	draw_string(face, pos, text, 0, -1, height, ink)
 	_base()
 

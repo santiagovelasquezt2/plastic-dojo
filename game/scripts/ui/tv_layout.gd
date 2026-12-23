@@ -3,6 +3,8 @@ extends RefCounted
 ## thumbnail viewport, dialogs and pause panel) inherit the same safe frame.
 ## Godot's canvas_items/keep stretch letterboxes this entire 16:9 canvas.
 const BASE := Vector2(1280, 720)
+# Decorative backgrounds cover the display even at the maximum margin.
+const BLEED := Rect2(-160, -90, 1600, 900)
 const MARGINS := [0.0, .025, .05, .075, .1]
 const LABELS := ["0%", "2.5%", "5%", "7.5%", "10%"]
 # At the tightest fit 1 design pixel = 1080/720 * .8 = 1.2 TV pixels.

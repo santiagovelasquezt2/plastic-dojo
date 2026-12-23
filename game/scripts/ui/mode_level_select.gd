@@ -215,6 +215,8 @@ func _stamp(texture: Texture2D, src: Rect2, x: float, y: float, tint := Color.WH
 
 
 func _draw() -> void:
+	_pose()
+	draw_rect(Prompts.TV.BLEED, Color.WHITE)
 	# Overdraw is hidden by the opaque card around its stepped opening.
 	_pose(Vector2(640, 361), _rays - .037)
 	draw_texture_rect(SKY, Rect2(-330, -330, 660, 660), false)
@@ -244,7 +246,7 @@ func _draw() -> void:
 
 
 func _draw_settings() -> void:
-	draw_rect(Rect2(Vector2.ZERO, BASE), Color(1, 1, 1, .48))
+	draw_rect(Prompts.TV.BLEED, Color(1, 1, 1, .48))
 	_pose(Vector2(0, -640 * _slide * _slide))
 	draw_rect(Rect2(182, 94, 916, 540), Color(.25, .11, 0, .22))
 	draw_texture(SETTINGS, Vector2(182, 90))

@@ -91,4 +91,4 @@ func _draw() -> void:
 				var point := Vector2(1003 + 144 * side, y)
 				draw_colored_polygon(PackedVector2Array([point + Vector2(-10 * side, -15),
 						point + Vector2(10 * side, 0), point + Vector2(-10 * side, 15)]), BERRY)
-	Prompts.draw(self, pads, &"quick", Vector2(640, 584))
+	Prompts.draw(self, pads, &"quick", Vector2(640, 618))
