@@ -38,11 +38,13 @@ void fragment() {
     vec4 world = INV_VIEW_MATRIX * (view / view.w);
     float plane = (world.z - NODE_POSITION_WORLD.z) / length(MODEL_MATRIX[2].xyz);
     float far_coast = smoothstep(2.4, 7.0, -plane);
-    float blur = max(far_coast, smoothstep(.52, 1.72, plane));
+    // A subpixel filter on the lane softens the silhouettes of moving parts.
+    float lane = .31 * (1.0 - smoothstep(.15, .37, abs(plane)));
+    float blur = max(lane, max(far_coast, smoothstep(.21, 1.05, plane)));
     vec3 col = textureLod(scene, SCREEN_UV, 0.0).rgb;
     if (blur > .01) {
         // A small disc in study pixels keeps the coast soft at either resolution.
-        vec2 radius = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * (2.2/360.0) * blur;
+        vec2 radius = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * (1.84/360.0) * blur;
         vec2 dir = vec2(1.0, 0.0);
         mat2 turn = mat2(vec2(-.73737, .67549), vec2(-.67549, -.73737));
         for (int i = 1; i <= 12; i++) {
@@ -77,20 +79,20 @@ void fragment() {
     vec3 detail = textureLod(scene, uv, 0.0).rgb;
     float defocus = max(corners * 0.5, near_bank * 0.66);
     vec3 soft = textureLod(scene, uv, scale + 0.8 + 1.55*defocus).rgb;
-    vec3 halo = textureLod(scene, uv, scale + 3.35).rgb;
-    vec3 veil = textureLod(scene, uv, scale + 4.72).rgb;
-    vec3 c = mix(detail, soft, 0.55 + 0.44*defocus);
+    vec3 halo = textureLod(scene, uv, scale + 3.47).rgb;
+    vec3 veil = textureLod(scene, uv, scale + 4.91).rgb;
+    vec3 c = mix(detail, soft, 0.48 + 0.49*defocus);
     // Scatter the bright sky over the branch and cliff edges. Roll off the
     // source so the brightest part of the opening keeps its colour gradient.
-    vec3 scatter = max(halo.g - .275,0.0)*vec3(.68,.64,.32)
-                 + max(veil.g - .24,0.0)*vec3(.44,.41,.17);
+    vec3 scatter = max(halo.g - .28,0.0)*vec3(.693,.61,.292)
+                 + max(veil.g - .233,0.0)*vec3(.47,.404,.169);
     // Near bright openings, diffuse more of the distant cliff silhouette.
     float glare = smoothstep(.30,.82,veil.g);
-    c = mix(c, soft, .44 * glare);
+    c = mix(c, soft, .22 * glare);
     c += scatter * (1.0 - c);
     c += vec3(.042,.015,.0) * smoothstep(.52,.93,c.g);
     c = mix(c, halo, .065);
-    c += vec3(.028,.022,.038) * (1.0 - smoothstep(.02,.37,c.g));
+    c += vec3(.028,.021,.04) * (1.0 - smoothstep(.02,.37,c.g));
     c *= 1.0 - 0.27*edge;
     c += vec3(0.005,0.006,0.004)*(1.0-smoothstep(0.0,0.15,c.g));
     COLOR = vec4(c, 1.0);
