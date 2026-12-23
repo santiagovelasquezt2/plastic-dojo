@@ -15,16 +15,19 @@ void fragment() {
 	p.x = mod(p.x, 320.0) - 157.0;
 	float d = rounded_box(p - vec2(0.0, 247.0), vec2(115.0, 229.0), 18.0);
 	float depth = smoothstep(30.0, 403.0, p.y);
-	vec3 gold = vec3(1.0, 0.968 - 0.216 * depth, 0.064);
-	gold.g += 0.155 * exp(-pow(abs(abs(p.x)-140.0)/9.0, 2.0));
-	gold.g -= (0.17 * depth + 0.04) * exp(-abs(d)/12.0);
-	vec3 recess = vec3(1.0, 0.82 + 0.064 * smoothstep(30.0, 290.0, p.y), 0.024);
+	vec3 gold = vec3(.997, .966 - .184 * depth, .068 - .063 * depth);
+	gold.g -= (.08 - .07 * depth) * smoothstep(138.0, 155.0, abs(p.x));
+	gold.g += (.056 + .074 * depth) * exp(-pow(abs(abs(p.x)-138.0)/7.0, 2.0));
+	gold.g -= (0.26 * depth + 0.02) * exp(-abs(d)/8.0);
+	vec3 recess = vec3(.997, .827 + .07 * smoothstep(30.0, 290.0, p.y), .018 + .014 * depth);
+	recess.g -= 0.019 * exp(-abs(d + 12.0) / 31.0);
 	recess.g += 0.045 * exp(-abs(d)/22.0);
-	vec3 c = mix(recess, gold, smoothstep(-2.0, 2.0, d));
-	c -= vec3(0.05, 0.14, 0.05) * exp(-abs(d + 0.5)/1.65);
-	c += vec3(0.0, 0.065, 0.104) * exp(-abs(d + 3.0) / 3.0);
+	recess.gb += vec2(.018, .01) * exp(-abs(d + 14.0)/17.0);
+	vec3 c = mix(recess, gold, smoothstep(-2.5, .45, d));
+	c -= vec3(.052, .081 + .112 * depth, .043) * exp(-abs(d + .25)/1.4);
+	c += vec3(0.0, 0.06, 0.072) * exp(-abs(d + 3.0) / 3.0);
 	c -= vec3(0.0, 0.043, 0.03) * exp(-abs(d - 18.0) / 6.8);
-	c += vec3(0.0, 0.017, 0.013) * sin(0.073*p.x+0.2*sin(p.y*0.04));
+	c += vec3(0.0, 0.008, 0.005) * sin(0.073*p.x+0.2*sin(p.y*0.04));
 	// Recessed rocker and red arrows along the clipped lower edge of the slot.
 	vec2 q = p - vec2(0.0, 441.0);
 	float track = rounded_box(q, vec2(77.0, 11.0), 9.5);

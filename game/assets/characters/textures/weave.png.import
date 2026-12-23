@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bnqwhqqodtjfv"
-path="res://.godot/imported/tang_face.png-cf19b57c8d036852b0a24194c5f367ea.ctex"
+uid="uid://c4okj000e1led"
+path="res://.godot/imported/weave.png-0d8f4a0b4d810c680e6153288b9b7475.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/textures/tang_face.png"
-dest_files=["res://.godot/imported/tang_face.png-cf19b57c8d036852b0a24194c5f367ea.ctex"]
+source_file="res://assets/characters/textures/weave.png"
+dest_files=["res://.godot/imported/weave.png-0d8f4a0b4d810c680e6153288b9b7475.ctex"]
 
 [params]
 
