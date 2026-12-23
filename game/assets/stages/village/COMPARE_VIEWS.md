@@ -62,4 +62,4 @@ Jolt uses a continuous single-sided floor and layer 1 walls at ±7.2 m. The oute
 
 ## Review status
 
-The preliminary pairs in `compare/village/mesh-preview/` use an offline projection of the GLB. Check the brighter sky in V3, the overlap of the left trunks in V2, the statue highlights and the sharper distant roofs in Godot. The offline projection cannot validate shader output or dynamic shadows. Compatibility and Forward+ captures and independent Phase C scoring remain pending.
+The Wave 3 wide pairs use Godot OpenGL Compatibility and the V1 active picture above. They are in `/workspace/plastic-dojo-rebuild/compare/village/v2/`, `v3/` and `v4/` with filenames `village_1_v2.png` through `village_1_v4.png`. These suffixes identify revisions of V1. For the independent scores and remaining differences see the [Village review](../../../../research/review/stage_village.md). Forward+ was outside this pass.
