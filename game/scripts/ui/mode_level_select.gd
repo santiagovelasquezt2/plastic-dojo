@@ -32,7 +32,21 @@ const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
 
 ## The standalone card retains the captured availability matrix.
 @export var all_modes_on_merged_stages := false
-@export var circle_selects := true
+const Router := preload("res://scripts/input/pad_router.gd")
+@onready var pads: Router = get_node("/root/Pads")
+
+# Unconnected standalone cards retain their captured convention. Connected
+# pads follow input.cfg unless the host explicitly overrides the card.
+var _override_confirm := false
+@export var circle_selects := true:
+	get:
+		if not _override_confirm and pads and pads.has_pads():
+			return pads.swap_confirm_back
+		return circle_selects
+	set(value):
+		_override_confirm = true
+		circle_selects = value
+		queue_redraw()
 ## Observed presets from research/09c §4.3 and the four-minute Dodgeball capture.
 @export var time_limits := PackedInt32Array([180, 240, 300, 900, 120])
 var stage_index := 0
@@ -140,30 +154,26 @@ func back() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or not event.is_pressed() or event.is_echo():
+	if not is_visible_in_tree():
 		return
-	if event.is_action_pressed("ui_down"):
+	var action := pads.ui_action(event, circle_selects)
+	if action == &"ui_down":
 		move_cursor(1)
-	elif event.is_action_pressed("ui_up"):
+	elif action == &"ui_up":
 		move_cursor(-1)
-	elif event.is_action_pressed("ui_right"):
+	elif action == &"ui_right":
 		if page == Page.SETTINGS:
 			change_setting(1)
 		elif page == Page.LEVEL:
 			accept()
-	elif event.is_action_pressed("ui_left"):
+	elif action == &"ui_left":
 		if page == Page.SETTINGS:
 			change_setting(-1)
 		elif page == Page.MODE:
 			back()
-	elif event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_B]:
-		if (event.button_index == JOY_BUTTON_B) == circle_selects:
-			accept()
-		else:
-			back()
-	elif event.is_action_pressed("ui_accept"):
+	elif action == &"ui_accept":
 		accept()
-	elif event.is_action_pressed("ui_cancel"):
+	elif action == &"ui_cancel":
 		back()
 	else:
 		return

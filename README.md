@@ -16,6 +16,52 @@ export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
 
 The launcher imports automatically on a fresh checkout. Refresh the import after an update. On Linux set GODOT_BIN to your Godot 4.8 executable. F11 toggles fullscreen.
 
+## Playing with PS5 / Xbox controllers on a Mac
+
+Open **System Settings > Bluetooth**, put the controller in pairing mode and select it under Nearby Devices.
+
+- On a powered-off DualSense or DualSense Edge, hold **Create + PS** until the light bar flashes. On DualShock 4 use **Share + PS**. A USB-C data cable also works with DualSense. See [Apple’s PlayStation instructions](https://support.apple.com/en-us/111100).
+- On an Xbox Series or Bluetooth-capable Xbox One controller, turn it on and hold the **pairing button** until the Xbox button flashes. See [Apple’s Xbox instructions](https://support.apple.com/en-us/111101). For wired play, use a data cable appropriate to the controller, such as USB-C on Series. Xbox 360 and older non-Bluetooth One controllers need a compatible wired connection or receiver that macOS and SDL recognize.
+
+Launch with `./play.sh`. Press a button on each pad in player order. The terminal prints the player number, controller name, family and device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. Match the player number to the marker over the fighter. The router holds four seats across rematches and menu visits. The current match scene uses P1 and P2. Both keyboard layouts stay active alongside the pads.
+
+| Action | PlayStation | Xbox | P1 keyboard | P2 keyboard |
+|---|---|---|---|---|
+| Navigate | D-pad or left stick | D-pad or left stick | Arrows | Arrows |
+| Confirm / back | Cross / Circle | A / B | Enter / Esc | Enter / Esc |
+| Move and aim | Left stick or D-pad | Left stick or D-pad | WASD | Arrows |
+| Run | Push past 85% horizontally | Push past 85% horizontally | Hold Shift | Hold period |
+| Sweep a held object or override aim | Right stick | Right stick | — | — |
+| Jump | Cross | A | W | Up |
+| Punch or throw | Square | X | F | J |
+| Kick | Triangle | Y | G | K |
+| Heavy punch / kick | Hold R3 + Square / Triangle | Hold RS + X / Y | C / V | N / M |
+| Guard | Circle | B | R | I |
+| Ground Slam with Chi | Hold R3 + Circle | Hold RS + B | — | — |
+| Grab or drop | R1 | RB | H | L |
+| Chi / Firefly | L1 | LB | T | O |
+| Free Pose in King of the Hill | Either trigger + stick | Either trigger + stick | E + direction | U + direction |
+| Taunt | L3 | LS click | Q | P |
+| Pause / resume | Options | Menu / Start | Esc exits | Esc exits |
+| Toggle P2 sparring bot outside Capture the Fish | Create / Share | View / Back | B | B |
+
+W and Up also aim upward. Aim down and jump to drop through a raised platform. With a staff, a light attack swings it and a heavy attack throws it. In solo challenges the tutorial uses L1/LB for Lightning Ball, L3/LS for Firefly, R3/RS for Slam and D-pad down for meditation. Use Create/View or Tab to review a lesson.
+
+**Disconnects and pause.** Play freezes when a participating pad disconnects. Reconnect every missing pad to resume. A replacement can take a missing seat with a button press. If two identical pads expose no serial numbers, reconnect them in player order. A manual pause stays paused after reconnecting. Press Options/Menu again to resume, or use the menu back button to exit.
+
+**Swap confirm/back and rumble.** After the first launch, close the game and open `user://input.cfg` in the Godot app data folder. In Finder use **Go > Go to Folder** and enter `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/`. Set `swap_confirm_back=true` for Circle/B to confirm and Cross/A to go back. Set `rumble=false` to disable vibration. Restart after editing. The defaults are
+
+```ini
+[input]
+swap_confirm_back=false
+rumble=true
+```
+
+Generic pads use SDL face positions. On Nintendo-style labels, the south button may say B. The existing menu art shows PlayStation symbols. The [Godot input API](https://docs.godotengine.org/en/stable/classes/class_input.html) provides standard two-motor rumble. The router exposes presets for combat integration. This build does not use DualSense adaptive triggers, advanced haptics, gyro or touchpad gestures. Guide, touchpad click and capture buttons have no gameplay effect.
+
+<details>
+<summary>Archived club and party menu notes from the previous build</summary>
+
 **Deathmatch** fills open seats with bots. On one pad press D-pad down three times from Play Match and confirm with Cross or A. The selecting pad takes P1. To include a keyboard with one to three pads, accept with Enter. Four pads use all four seats.
 
 **Local Multiplayer** starts a smaller match. Confirm with a pad for two or more pad players, or use the keyboard alongside a single pad. **Play Match** starts a bot duel. **Sandbox Practice** lets you try props with 1–4, cycle the opponent with 5 and reset with R. Play Match and Sandbox prefer a connected controller.
@@ -33,26 +79,7 @@ The launcher imports automatically on a fresh checkout. Refresh the import after
 
 Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a player, edit one of five shared designs and select Wear this design. The numbers beside a design identify other players wearing it. Changes affect everyone wearing that design, including CPUs. Stage, music, best scores and outfits are stored locally in Godot's user://dojo_club.cfg.
 
-| Move | Keyboard | DualSense | Xbox |
-|---|---|---|---|
-| Move and aim | WASD | Left stick | Left stick |
-| Swing a held object | Arrows | Right stick | Right stick |
-| Jump | Space | Cross | A |
-| Punch or throw | J | Square | X |
-| Kick | K | Triangle | Y |
-| Guard | L | Circle | B |
-| Grab | U | R1 | RB |
-| Chi | I | L1 | LB |
-| Meditate | Hold O | Hold R3 | Hold RS |
-| Air tilt | Q or E | L2 or R2 | LT or RT |
-| Free pose | Hold F | Both triggers | Both triggers |
-| Pause and controls | Esc | Options | Menu |
-
-Aim at a grip and press Grab. Hold to catch a beam in flight. Release Grab before selecting another target. To drop through a raised platform, aim down and jump.
-
-- Hold Chi, then punch to launch a Lightning Ball.
-- Hold punch or kick, then tap Chi for Firefly. Aim toward the deck to recover.
-- Hold guard, then press and release Chi for a Slam.
+</details>
 
 ## Verify a checkout
 

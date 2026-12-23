@@ -142,6 +142,7 @@ var _teaching_tick := 0.0
 
 func _ready() -> void:
 	arena.setup("glade", true)
+	arena.pause_exit.connect(_exit)
 	player = arena.player
 	bao = arena.fighters[1]
 	_rig = bao.get_node("MasterBao")
