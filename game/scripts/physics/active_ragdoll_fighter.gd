@@ -27,6 +27,7 @@ const DOWN_G := 2.0 * HEIGHT / (FALL * FALL)
 const RUN := 4.0 * H
 const WALK := 2.25 * H
 const CARRY_SPEED := 3.84
+const CARRY_LIFT_TICKS := 13
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
 const SLAM_TRAVEL_TICKS := 4.0
@@ -1826,8 +1827,9 @@ func _timeline(dt: float) -> Motion.Pose:
 		if held_prop.kind != &"staff" and action in [&"", &"grab"]:
 			if _carry_clock == 0 and held_prop._rim_offset == Vector3.ZERO:
 				_seat_grip(held_prop)
-			# Let a low grab clear the floor before rotating the rim up.
-			if held_prop.global_position.y > _ground_y + .84:
+			# The hand can start high and dip during pickup. Keep the hull
+			# centred on the pin until the lift clears the floor.
+			if _carry_clock >= CARRY_LIFT_TICKS and held_prop.global_position.y > _ground_y + .84:
 				held_prop.seat_rim()
 		elif held_prop.kind == &"staff" and not held_prop.released.is_connected(_return_staff):
 			_seat_grip(held_prop)
@@ -2012,7 +2014,7 @@ func _pose() -> Array[float]:
 				pose_angles[i] = gait[i]
 			# T3965 pickup fold, T3977–3989 front-facing bracket. The
 			# two forearms turn in toward the rim as the feet pass.
-			var fold := 1 - smoothstep(0, 13, _carry_clock)
+			var fold := 1 - smoothstep(0, CARRY_LIFT_TICKS, _carry_clock)
 			var land := _carry_landing()
 			lean = -5 - 29 * fold - 23 * land
 			pose_angles[0] = lean * .4
@@ -2403,7 +2405,7 @@ func _ground_height() -> float:
 		Motion.TAUNT:
 			return .835 + .016 * sin(frame * .25) if action == &"taunt" else clampf(y + datum, .71, .86)
 		Motion.CARRY:
-			var crouch := maxf(1 - smoothstep(0, 13, _carry_clock), _carry_landing())
+			var crouch := maxf(1 - smoothstep(0, CARRY_LIFT_TICKS, _carry_clock), _carry_landing())
 			return .75 - .26 * crouch
 		Motion.LIGHTNING, Motion.PROP_THROW, Motion.WHIP:
 			return clampf(y + datum, 0.32, 0.86)
