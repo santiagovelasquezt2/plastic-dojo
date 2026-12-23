@@ -70,8 +70,8 @@ REELS = {
         Shot("lightning_ball", "Lightning ball", TUTORIAL, 157.724233, 38,
              ("lightning_ball", "lightning_explosion")),
         Shot("slam", "Chi slam", TUTORIAL_V2, 334.916667, 47, ("chi_charge", "slam", "P2 hp 80")),
-        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 39, ("meditate", "chi_pulse")),
-        Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 26, ("firefly", "firefly_burst")),
+        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 50, ("meditate", "chi_pulse")),
+        Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 38, ("firefly", "firefly_burst")),
     ],
     "09_grab_throw_taunt": [
         Shot("grab_hold", "Grab and hold", TUTORIAL, 89.539455, 34, ("grab", "hold")),
