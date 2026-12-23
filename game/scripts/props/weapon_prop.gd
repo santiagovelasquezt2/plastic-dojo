@@ -306,7 +306,7 @@ func swing(aim: Vector2) -> void:
 # During a full swing the fish can pass over the opponent twice. Test
 # the cheek only on the power stroke. Its bend follows the shader chord.
 func _slap() -> void:
-	if holder._weapon_clock < 35 or holder._weapon_clock > 40 or holder._weapon_pause > 0:
+	if holder._weapon_clock < 36 or holder._weapon_clock > 40 or holder._weapon_pause > 0:
 		return
 	var axis := global_basis.x.rotated(Vector3.BACK, _bend * .37)
 	var start := global_position + axis * .28

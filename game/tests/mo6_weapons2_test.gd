@@ -231,6 +231,8 @@ func _weapon_effects() -> void:
 			var bounds := fx.mesh.get_aabb()
 			_check(bounds.is_finite() and bounds.size.x > .01, "finite burst", bounds)
 			if cue == &"weapon_hit":
+				var mat := fx.mesh.surface_get_material(0) as StandardMaterial3D
+				_check(mat.no_depth_test, "flash clears overlapping hands")
 				var flash_plane := at + Vector3.BACK * (.14 * CombatVFX.H)
 				_check(bounds.size.x < 1.5 and bounds.get_center().distance_to(flash_plane) < .01,
 					"flash stays on contact", bounds)

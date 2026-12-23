@@ -384,6 +384,8 @@ func _begin_effect(effect: Effect) -> void:
 	_center = effect.origin
 	var mat := _light
 	match effect.kind:
+		&"weapon_hit":
+			mat = _containment
 		&"guard", &"block", &"guard_fade":
 			mat = _alpha
 		&"charge":
