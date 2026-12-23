@@ -770,6 +770,9 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 					# second cue changes only the just-created flash.
 					_cue(&"hit", point)
 					_source.combat_cue.emit(&"weapon_hit", point)
+				elif tumble_on_hit:
+					_cue(&"hit", point)
+					_source.combat_cue.emit(&"pot_hit", point)
 				else:
 					_cue(&"hit", body.global_position)
 	if break_impulse > 0 and impulse >= break_impulse:
@@ -795,10 +798,10 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3)
 		side = signf(target.pelvis.global_position.x - holder.pelvis.global_position.x)
 		launch = Vector3(side * 5.6, 13.8, 0)
 		if short_swing:
-			return target.receive_pop(_source, 10, Vector3(side * 6.6, 13.35, 0))
+			return target.receive_pop(_source, 10, Vector3(side * 4.75, 15.25, 0))
 	elif kind == &"clay_pot" and _thrown and _belly_throw and target.grounded:
 		if tumble_on_hit:
-			return target.receive_pop(_source, 10, Vector3(side * 1.35, 2.1, 0), true)
+			return target.receive_pop(_source, 10, Vector3(side * 1.5, 2.45, 0), true)
 		# Only the belly-height push gives a short, planted recoil.
 		# Direct ceramic hits retain the knockdown and supine recovery.
 		ceramic = false

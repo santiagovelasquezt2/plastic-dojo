@@ -45,12 +45,13 @@ static func _rod(parent: Node3D, length: float, thickness: float, color: Color) 
 	return piece
 
 
-func place(at: Vector3, ink := Color("8a4326")) -> void:
+func place(at: Vector3, ink := Color("8a4326"), hits := 1) -> void:
 	var disc := Node3D.new()
 	add_child(disc)
 	disc.global_position = at
 	discs.append(disc)
 	disc.set_meta(&"radius", radius)
+	disc.set_meta(&"hits", hits)
 	var rings := [Color("64372a"), ink, Color("ffe1a1"), ink, Color("ffe1a1"), ink, Color("ffe1a1")]
 	for i in rings.size():
 		var ring := _rod(disc, radius * (0.48 if i == 0 else 0.035), radius * (1 - i * 0.15), rings[i])
@@ -66,7 +67,7 @@ func strike_ball(kind: StringName, point: Vector3, source: Object, player: Activ
 		player.combat_cue.emit(&"lightning_explosion", point)
 
 
-func strike(start: Vector3, end: Vector3, reach: float) -> bool:
+func strike(start: Vector3, end: Vector3, reach: float, recoil := Vector3.UP * 3) -> bool:
 	var closest: Node3D
 	var distance := INF
 	for disc in discs:
@@ -79,12 +80,20 @@ func strike(start: Vector3, end: Vector3, reach: float) -> bool:
 	if closest == null:
 		return false
 	hit_radius = closest.get_meta(&"radius")
+	var left := int(closest.get_meta(&"hits")) - 1
+	if left > 0:
+		closest.set_meta(&"hits", left)
+		closest.position += recoil * .012
+		closest.rotation.z -= .17
+		closest.scale.x = .82
+		create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).tween_property(closest, "scale:x", 1.0, .085)
+		return true
 	discs.erase(closest)
-	_break(closest)
+	_break(closest, recoil)
 	return true
 
 
-func _break(disc: Node3D) -> void:
+func _break(disc: Node3D, recoil: Vector3) -> void:
 	# Split the concentric face into sectors. Fragments are visual only.
 	for i in 5:
 		var shard := MeshInstance3D.new()
@@ -105,7 +114,7 @@ func _break(disc: Node3D) -> void:
 					mesh.surface_set_normal(Vector3.BACK)
 					mesh.surface_add_vertex(vertex + Vector3.BACK * front)
 			mesh.surface_end()
-		var velocity := outward * 4 + Vector3.UP * 3
+		var velocity := outward * 4 + recoil
 		var origin := shard.position
 		var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		tween.tween_method(func(t: float) -> void:

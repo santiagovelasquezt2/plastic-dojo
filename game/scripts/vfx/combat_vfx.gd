@@ -16,6 +16,7 @@ const LENGTH := {
 	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"recovery_ring": 24, &"parry": 9,
 	&"punch": 16, &"kick": 16, &"target_break": 7, &"chi_spark": 12,
+	&"pot_hit": 6, &"throw_trail": 9, &"return_arc": 12,
 	&"hit": 16, &"weapon_hit": 6, &"staff_break": 34, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
@@ -265,7 +266,7 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 				if kind == &"smoke":
 					_spawn(&"wall_dust", point).heavy = true
 				return
-	if kind in [&"weapon_hit", &"air_hit"] and not _bursts.is_empty():
+	if kind in [&"weapon_hit", &"air_hit", &"pot_hit"] and not _bursts.is_empty():
 		var contact := _bursts.back() as Effect
 		var replaces := contact.kind in [&"punch", &"kick"] if kind == &"air_hit" else contact.kind == &"hit"
 		if replaces and contact.frame == 0 and contact.origin == point:
@@ -303,6 +304,11 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 					effect.facing = source.facing
 					effect.angle = source.angle
 					effect.guard_age = source.frame
+
+
+func throw_trail(start: Vector3, finish: Vector3) -> void:
+	if start.distance_squared_to(finish) > .00001:
+		_spawn(&"throw_trail", start).end = finish
 
 
 func lightning_arc(start: Vector3, finish: Vector3) -> void:
@@ -757,6 +763,31 @@ func _draw_burst(effect: Effect) -> void:
 				offset.y = offset.y * .55 + (.21 * t if wall else 0.0)
 				var size := (.18 + .25 * t) * (1 + .14 * (i % 3))
 				_stamp(CLOUD, offset, Vector2.ONE * size, Color("eeeae2"), .55 * fade, effect.phase + i)
+		&"return_arc":
+			# A crescent sweeps down along the returning forearm.
+			var previous := Vector2.ZERO
+			for i in 19:
+				var u := i / 18.0
+				var arc := Vector2.from_angle(PI - 1.14 + u * 2.18 + .36 * t)
+				var point := arc * Vector2(.38, .58)
+				if i:
+					var w := sin(PI * u)
+					_line(previous, point, .075 * w, BLUE, fade)
+					_line(previous, point, .024 * w, ICE, fade)
+				previous = point
+		&"throw_trail":
+			var d := (effect.end - effect.origin) / H
+			var segment := Vector2(d.x, d.y)
+			_line(Vector2.ZERO, segment, .13 * fade, Color("e23093"), .58 * fade)
+			_line(Vector2.ZERO, segment, .041 * fade, Color("ff98cf"), .94 * fade)
+		&"pot_hit":
+			var hot := 1 - smoothstep(1, 6, f)
+			_glow(Vector2.ZERO, .61, Color("ff721e"), hot)
+			_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * (.24 + .14 * t), Color("ff902b"), hot, effect.phase)
+			_glow(Vector2.ZERO, .22, Color("fff2a4"), hot)
+			for i in 9:
+				var axis := Vector2.from_angle(effect.phase + i * 2.4)
+				_line(axis * .06, axis * (.12 + .18 * t), .02, GOLD, fade)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .65 + .15 * t, Color("ffe0bf"), alpha * .89)

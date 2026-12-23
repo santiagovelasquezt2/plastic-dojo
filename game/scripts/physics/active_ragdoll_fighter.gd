@@ -76,8 +76,9 @@ var holding_prop := false
 var free_pose := false
 var opening_guard := false
 var pose_sticks := Vector2.ZERO
-## Close-range uppercut with two additional hand sweeps.
+## Close-range uppercut with follow-up hand sweeps at 60 Hz frame offsets.
 var juggle := false
+var juggle_links := PackedInt32Array([13, 21])
 ## Two-hand overhead press. The normal shoulder hold leaves the victim
 ## free to struggle or be swung into the floor.
 var overhead_grab := false
@@ -218,6 +219,8 @@ var _hit: Array[Node] = []
 var _previous_tip := Vector3.ZERO
 var _dash_tip := Vector3.ZERO
 var _coast_tick := -1.0
+var _dash_pause := 0.0
+var _dash_chain := false
 var _air_dash := false
 var _dash_end := float(DASH_END)
 var _dash_tumble := false
@@ -525,13 +528,23 @@ func _physics_process(dt: float) -> void:
 		knocked_down = true
 		grounded = false
 		_launch(_pending_pop)
-		_curl = not _low_tumble
-		if _curl:
+		_curl = true
+		if not _low_tumble:
+			# The rising hip can graze the left deck from below.
+			_drop_time = .4
 			# The short swing peaks seven video frames after launch. Use
 			# a steeper arc until the next grounded pose.
 			for part in _parts:
-				part.gravity_scale = 56.0 / _world_gravity
+				part.gravity_scale = 65.0 / _world_gravity
 		_tumble(-facing * (7 if _low_tumble else 13))
+		# Tuck at the knees before angular momentum straightens the legs.
+		# Opposed impulses keep the launch and whole-body spin intact.
+		for i in [6, 10]:
+			var shin := _parts[i]
+			var thigh := _parts[_parents[i]]
+			var tuck := Vector3.BACK * facing * shin.inertia.z * (14 if _low_tumble else 37)
+			thigh.apply_torque_impulse(tuck)
+			shin.apply_torque_impulse(-tuck)
 		_pending_pop = Vector3.ZERO
 		if _low_tumble:
 			_flop(dt)
@@ -609,7 +622,7 @@ func _track_power() -> void:
 				hand = hand.lerp(_tip(), smoothstep(21, 24, frame))
 				moving_cue.emit(&"charge", hand, self)
 		&"firefly":
-			if frame <= _dash_end:
+			if frame <= _dash_end and (Motion.directed_take != &"firefly" or frame >= 4):
 				moving_cue.emit(&"firefly", _tip(), self)
 		&"slam":
 			if frame >= 31 and not _phase_started:
@@ -645,7 +658,7 @@ func _probe_floor() -> void:
 		if pelvis.linear_velocity.y <= 0.5:
 			_jumping = false
 		else:
-			grounded = not _jumping and not (knocked_down and _hit_state == HitTier.LAUNCH)
+			grounded = not _jumping and not (knocked_down and (_hit_state == HitTier.LAUNCH or _low_tumble))
 	if _on_deck != was_on_deck:
 		var mask := WORLD | PLATFORM if _on_deck else WORLD
 		bodies.ShinL.collision_mask = mask
@@ -746,6 +759,8 @@ func _start(move: StringName, dt: float) -> void:
 	_steer = Vector3.ZERO
 	_air_dash = move == &"firefly" and not grounded and absf(_direction.y) < .45
 	_coast_tick = -1
+	_dash_chain = false
+	_dash_pause = 0
 	_dash_end = DASH_END
 	action = move
 	_strike = Motion.STRIKES.get(action, &"")
@@ -877,6 +892,8 @@ func _air_jump(move: StringName, dt: float) -> void:
 
 # T 10400–10422. The light briefly stalls halfway through travel.
 func _dash_speed() -> float:
+	if Motion.directed_take == &"firefly":
+		return 6.2 if _dash_chain else 21.5
 	return 9.54 + 3.65 * cos(TAU * (frame - 4) / 22)
 
 
@@ -972,8 +989,8 @@ func _advance(dt: float) -> void:
 	# Short uppercut string. Each follow-through needs a new hand
 	# sweep, and the target must still be within reach.
 	if juggle and action == &"heavy_punch":
-		end = reach + 18
-		if (frame >= 13 and frame - dt * 60 < 13) or (frame >= 21 and frame - dt * 60 < 21):
+		end = juggle_links[-1] + 3
+		if frame == floorf(frame) and int(frame) in juggle_links:
 			_hit.clear()
 			_strike_impulse()
 	if frame >= reach and frame < end:
@@ -1303,7 +1320,9 @@ func _contact() -> void:
 		var uppercut := juggle and action == &"heavy_punch"
 		if uppercut:
 			damage = 4
-			launch = Vector3(.9 * facing, 4.9 if frame < 13 else (1.3 if frame < 21 else -1.9), 0) / H
+			tier = HitTier.LIGHT
+			var last := frame >= juggle_links[-1]
+			launch = Vector3(1.2 * facing, -1.9 if last else 1.35, 0) / H
 		if action == &"firefly":
 			damage = 16
 			tier = HitTier.SWEEP_KNOCKDOWN
@@ -1351,10 +1370,14 @@ func _dive_impact(point: Vector3) -> void:
 
 # A fighter hit leads into the dash tumble. On a breakable disc,
 # carry the airborne pose beyond recovery until a plant or new input.
-func firefly_contact(point: Vector3) -> void:
+func firefly_contact(point: Vector3, chaining := false) -> void:
 	if action != &"firefly" or _coast_tick >= 0:
 		return
 	combat_cue.emit(&"firefly_burst", point)
+	if chaining:
+		_dash_chain = true
+		_dash_pause = 4
+		return
 	if _hit or not _air_dash:
 		return
 	frame = DASH_END
@@ -1362,6 +1385,9 @@ func firefly_contact(point: Vector3) -> void:
 	_jumping = false
 	_jump_clock = -1
 	_drop_time = .46
+	if _dash_chain:
+		_dash_pause = 2
+		return
 	var flight := _velocity()
 	_launch(Vector3(facing * maxf(8.8, absf(flight.x) * .82), minf(-2.8, flight.y), 0))
 
@@ -1513,6 +1539,10 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	var hazard := not blockable and tier < 0 and (source == self or damage > 8 or velocity.length() > 4.5)
 	if ceramic or health == 0 or hazard:
 		tier = HitTier.SWEEP_KNOCKDOWN
+	elif source.juggle and source.action == &"heavy_punch":
+		# Short successive uppercuts lift a standing guard without
+		# imparting a full somersault on each successive contact.
+		tier = HitTier.LIGHT
 	elif tier != HitTier.SWEEP_KNOCKDOWN and (not grounded or velocity.y >= 4.2 * H):
 		tier = HitTier.LAUNCH
 	elif tier < 0:
@@ -1531,8 +1561,11 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	knocked_down = tier >= HitTier.LAUNCH
 	match tier:
 		HitTier.LIGHT, HitTier.HEAVY_STAGGER:
-			var lift := velocity.y if source.action in [&"punch", &"kick", &"slam"] else 0.0
-			_push(Vector3(clampf(velocity.x, -3.5, 3.5), clampf(lift, 0, 1.28 * H), 0))
+			if source.juggle and source.action == &"heavy_punch":
+				_launch(velocity)
+			else:
+				var lift := velocity.y if source.action in [&"punch", &"kick", &"slam"] else 0.0
+				_push(Vector3(clampf(velocity.x, -3.5, 3.5), clampf(lift, 0, 1.28 * H), 0))
 		HitTier.LAUNCH:
 			grounded = false
 			_launch_speed = velocity.y
@@ -1794,6 +1827,8 @@ func _settle_press(dt: float) -> void:
 func _motor_strength() -> float:
 	if _dash_tumble:
 		return 0.25
+	if knocked_down and _curl and not _low_tumble:
+		return .09
 	if knocked_down and (_hit_state == HitTier.LAUNCH or _low_tumble):
 		return 0.15
 	return 1.0
@@ -1841,6 +1876,8 @@ func _passive(dt: float, struggle := 0.0) -> void:
 
 
 func _clear_motion() -> void:
+	_dash_pause = 0
+	_dash_chain = false
 	_coast_tick = -1
 	_air_dash = false
 	_dash_tumble = false
@@ -3104,10 +3141,19 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		rate = 2.0 if _air_take == 1 and frame < 8 else 8.0
 		if _hit:
 			speed *= .38
+	if juggle and action == &"heavy_punch":
+		speed = _axis * RUN
+		rate = 23
 	_separating = _separation()
 	if _separating * speed < 0:
 		speed = 0
 	var accel := Vector3.RIGHT * ((speed - velocity.x) * rate + _separating)
+	if _dash_pause > 0:
+		_dash_pause = maxf(0, _dash_pause - dt * 60)
+		# Local hit-stop leaves the rest of the arena on the Jolt clock.
+		if _coast_tick >= 0 and _dash_pause == 0:
+			return (Vector3(6.4 * facing, -15, 0) - velocity) / dt
+		return -velocity / dt
 	if _coast_tick >= 0 and not grounded:
 		return Vector3(-.42 * velocity.x, 0, 0)
 	if action == &"firefly" and frame <= 4:
