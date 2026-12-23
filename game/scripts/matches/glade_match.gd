@@ -22,6 +22,7 @@ const BUTTONS := {
 
 @onready var camera: Camera3D = $Glade/Camera3D
 @onready var hud := $Overlay/CombatHUD
+@onready var vfx := $CombatVFX
 var fighters: Array[Fighter] = []
 var _opening_center: Vector3
 var _bot_delay := 0.0
@@ -43,15 +44,19 @@ func _ready() -> void:
 	_opening_center = camera.global_position - Vector3(camera.h_offset, camera.v_offset, 0)
 	hud.set_timer(seconds)
 	_spawn_pair()
+	vfx.audio.play(&"gong_start")
 
 
 func _spawn_pair() -> void:
+	vfx.clear()
 	camera.reset_tracking(_opening_center)
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
 	for i in 2:
 		var fighter: Fighter = RAGDOLL.instantiate()
+		fighter.combat_cue.connect(vfx.trigger)
+		fighter.moving_cue.connect(vfx.track)
 		fighter.name = "P%d" % (i + 1)
 		var spawn: Marker3D = $Glade.get_node("Spawn" + fighter.name)
 		fighter.position = to_local(spawn.global_position)
