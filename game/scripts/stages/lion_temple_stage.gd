@@ -50,7 +50,7 @@ void vertex() {
 		if (east_guard) {
 			// The returning light is strongest below the elbow.
 			float lower = 1.0 - smoothstep(2.4, 4.5, VERTEX.y);
-			bounce *= mix(0.68, 1.41 + 0.27 * lower, inward);
+			bounce *= mix(0.63, 1.34 + 0.24 * lower, inward);
 		}
 	}
 	if (steps) {
@@ -77,7 +77,7 @@ void fragment() {
 		rgb = mix(rgb, vec3(1.0,0.87,0.79), haze * (0.035 + 0.74 * smoothstep(0.60,0.89,rgb.r)));
 	}
 	if (steps) {
-		rgb = mix(rgb, vec3(0.73,0.56,0.48), mist * 0.37);
+		rgb = mix(rgb, vec3(0.78,0.59,0.52), mist * 0.42);
 	}
 	if (steps && horizon) {
 		// The landing and upper flight pick up more glare as the
@@ -90,9 +90,9 @@ void fragment() {
 		float edge = 1.0 - smoothstep(0.18, 0.81, abs(radius-20.1));
 		edge += 0.57 * (1.0 - smoothstep(0.1, 0.68, abs(radius-18.5)));
 		float lit = max(0.0, dot(disc, vec2(-0.8, 0.6)) / max(radius, 0.01));
-		vec2 glint = (disc - vec2(-4.0, 11.1)) / vec2(5.5, 2.65);
-		rgb += vec3(0.41,0.29,0.20) * edge * (0.17+pow(lit, 4.0))
-		     + vec3(0.59,0.56,0.52) * exp(-dot(glint,glint)) * pow(pattern.r, 4.0);
+		vec2 glint = (disc - vec2(-4.0, 11.1)) / vec2(4.7, 2.25);
+		rgb += vec3(0.52,0.36,0.25) * edge * (0.18+pow(lit, 6.0))
+		     + vec3(0.51,0.49,0.45) * exp(-dot(glint,glint)) * pow(pattern.r, 3.2);
 	}
 	if (petals) {
 		// Thin, cupped petals pick up the sky along their outer edges.
@@ -113,14 +113,15 @@ void fragment() {
 			vec3 v = a*dFdx(UV.y) + b*dFdy(UV.y);
 			float inv_scale = inversesqrt(max(1e-16, max(dot(t,t), dot(v,v))));
 			vec2 slope = pattern.rg - vec2(1.0);
-			n = normalize(n + (t*slope.x + v*slope.y) * inv_scale * (bronze ? 0.37 : 0.44));
+			n = normalize(n + (t*slope.x + v*slope.y) * inv_scale * (bronze ? 0.39 : 0.35));
 			float wear = smoothstep(0.66, 1.35, pattern.b);
-			roughness = mix(0.88, bronze ? 0.35 : 0.53, wear);
+			roughness = mix(0.80, bronze ? 0.32 : 0.49, wear);
 			if (bronze) {
 				rgb *= bounce * mix(vec3(0.92,0.96,1.0), vec3(1.06,1.02,0.99), wear);
-				if (east_guard) {
-					rgb *= vec3(1.045,1.07,0.94);
-				}
+			} else {
+				// Break the edge light across the worn chisel marks.
+				float cut = max(0.0, dot(slope, vec2(0.73,-0.68)));
+				rgb += vec3(0.15,0.105,0.054) * cut * wear;
 			}
 		}
 		vec3 reflection = reflect(-VIEW, n);
@@ -128,12 +129,12 @@ void fragment() {
 		float sun = pow(max(0.0, dot(reflection, normalize(vec3(0.52,0.79,-0.32)))), power);
 		float rim = pow(max(0.0, dot(reflection, normalize(vec3(-0.72,0.43,-0.54)))), power*0.8);
 		float fresnel = pow(clamp(1.0 - dot(VIEW,n), 0.0, 1.0), 3.0);
-		float strength = rock ? 0.12 : (bronze ? 0.60 : 0.53) * (1.36-roughness);
+		float strength = rock ? 0.11 : (bronze ? 0.74 : 0.72) * (1.36-roughness);
 		float mask = smoothstep(0.035,0.21,rgb.r);
-		rgb += vec3(0.48,0.36,0.24) * (sun + 0.76*rim + 0.39*fresnel) * mask * strength;
+		rgb += vec3(0.51,0.36,0.21) * (sun + 0.76*rim + 0.39*fresnel) * mask * strength;
 	}
 	// Dusty bounce below the ledges and inside the carved recesses.
-	rgb += vec3(0.017,0.015,0.015) * (1.0 - smoothstep(0.015,0.13,rgb.g));
+	rgb += vec3(0.020,0.018,0.022) * (1.0 - smoothstep(0.015,0.13,rgb.g));
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
 	vec3 base = OUTPUT_IS_SRGB ? rgb : linear_rgb;
 	EMISSION = base;
@@ -170,10 +171,10 @@ func is_out_of_bounds(world_position: Vector3) -> bool:
 
 
 func _ready() -> void:
-	# The focus shader measures distance in the quad's local Z units.
-	# Delay the strong blur until beyond the carved heads. This also
-	# keeps the projecting jambs legible in the moving hill camera.
-	$Focus.scale.z = 2.08
+	# Bias the focal plane just behind the lane. The projecting jambs
+	# soften before the far side of the opening, keeping the brow cuts.
+	$Focus.position.z = -0.95
+	$Focus.scale.z = 1.13
 	var shader := Shader.new()
 	shader.code = SURFACE
 	for mesh: MeshInstance3D in $Scenery.get_children():
@@ -188,7 +189,7 @@ func _ready() -> void:
 				grain = CARVING
 				mat.set_shader_parameter("polished", mesh.name == &"lions")
 				mat.set_shader_parameter("bronze", mesh.name != &"lions")
-				mat.set_shader_parameter("texture_amount", 0.55)
+				mat.set_shader_parameter("texture_amount", 0.43 if mesh.name == &"lions" else 0.5)
 				if mesh.name == &"guards_east":
 					mat.set_shader_parameter("east_guard", true)
 					mat.set_shader_parameter("exposure", 1.11)

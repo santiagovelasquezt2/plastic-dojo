@@ -84,6 +84,42 @@ func _carvings() -> void:
 		_check(toes, name + " boots in L1")
 
 
+func _masonry() -> void:
+	var wall := stage.get_node("Scenery/stone") as MeshInstance3D
+	var vertices: PackedVector3Array = wall.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var cap := Vector3(0, 0, -INF)
+	var post := Vector3(0, 0, -INF)
+	var jamb := -INF
+	var gate := INF
+	var hill := Camera3D.new()
+	hill.fov = 34.1
+	stage.add_child(hill)
+	hill.look_at_from_position(Vector3(-0.80, 2.98, 11.06), Vector3(-1, 2.415, 0))
+	for point in vertices:
+		var world := wall.to_global(point)
+		# Compare the nearest corner of the east cap to the stone
+		# supporting it. Both courses turn around the same upright.
+		var uv := _project(world)
+		if uv.x > 354 and uv.x < 413 and world.z < -1.8:
+			if uv.y > 118 and uv.y < 132 and world.z > cap.z:
+				cap = world
+			if uv.y > 152 and uv.y < 165 and world.z > post.z:
+				post = world
+		# The strip of sky in the hill view depends on parallax between
+		# the foreground column and the more distant gate.
+		var close := hill.unproject_position(world) / root.get_visible_rect().size * Vector2(640, 360)
+		if close.x < 110 and close.y > 0 and close.y < 39:
+			if world.z > 2:
+				jamb = maxf(jamb, close.x)
+			elif world.z < -2:
+				gate = minf(gate, close.x)
+	hill.queue_free()
+	_check(cap.is_finite() and post.is_finite() and absf(cap.x - post.x) < 0.10
+		and absf(cap.z - post.z) < 0.12, "East cap rests on the pier")
+	_check(absf(jamb - 62) < 5 and absf(gate - 77) < 5 and gate - jamb > 10,
+		"L4 daylight between jamb and gateway")
+
+
 func _survey() -> void:
 	var eye := stage.get_node("Camera3D") as Camera3D
 	_check(eye == root.get_camera_3d() and eye.fov == 35 and eye.rotation.is_zero_approx(), "Lens")
@@ -202,6 +238,7 @@ func _run() -> void:
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "Jolt")
 	_survey()
 	_carvings()
+	_masonry()
 	_deck("LeftShelf", 86, 214, 245)
 	_deck("Bridge", 225, 401, 174)
 	_deck("RightShelf", 412, 540, 245)

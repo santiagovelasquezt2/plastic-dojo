@@ -148,6 +148,35 @@ The GLB contains 175,210 triangles across ten unique meshes and occupies 5,689,5
 
 Display luma uses RGB weights 0.2126, 0.7152 and 0.0722 on each complete panel. The upper east sky count uses G > 138 at x 460–579 and y 0–44. The central sky count includes glare and is sensitive to roof shape. L1 still has extra light under the lower eaves. L4 still has a darker stair opening than the hill footage, which also contains the glowing objective strip. Both original panels match the decoded survey images pixel for pixel.
 
+## V21 footage checks
+
+Use the same L1 and L4 cameras, frame counts, 1280 × 720 viewport and 640 × 360 comparison panels as V14. In the native capture command above change the output directory, title and suffix from `v14` to `v21`. The footage supplied the visual measurements only. The generator still builds all geometry and maps procedurally.
+
+### Corrections to the V14 critique
+
+- Three consecutive frames from `UMZvqgxK3S8` at 64.40 s and two frames from `Q6nyGszGClM` at 286.43 s show warm brown carved planes and large overlapping mane lobes. The west forehead rolls forward. The east profile has a break between the brow and the lip. There is a rising stone return behind the jaw. The heavy, bright collar in V14 overstated it.
+- The east brow already reached about x355 in L1. Above row 45 the central opening had **less** glare in V14 than in the footage, 598 pixels against 839. Rows 84–131 had 2,271 against 1,671. The excess was concentrated under the eaves. Enlarging both heads would have narrowed the top further.
+- In L4 at row 9, the bright strip at the left edge occupied x62–77 on console and x52–57 in V14, counting G > 102. The gateway and jamb both contribute to the gap. The foreground was already filtered by the depth shader on `Focus`. Its previous Z scale kept the near blur weak. The piers use baked lighting, so changing SSAO would miss their main shadow.
+- The close views at 282.40–282.60 s show worn diagonal and paired marks on some courses. V14 cut those into the geometry. V21 leaves plain faces and horizontal trim as directed. The east cap shows the two faces of a corner in the hill footage near 314.33 s. V21 carries both faces down to the slab.
+- Two bridge blossoms are visible in the trailer and in the hill pan through 314.33 s. The main floor flower spans about 21 pixels on the central L1 scanline against 23 in V14. A 25–35% reduction would undersize it. The projecting western shelf also has a short raised curb.
+- At 52 s in the trailer and 312.22 s in the hill footage the guard has a short crest, central strap and a raised clasp. V14 already had a small buckle. The large fracture and moving glint on the drum are visible in trailer frame `f_00043.jpg`. A pattern of face rivets could not be verified.
+
+The additional stage checks measure the near corners of the east post and cap and the L4 gap between the foreground jamb and rear gateway. Gameplay contacts and camera parameters are unchanged.
+
+### Native comparison measurements
+
+The export occupies 5,696,920 bytes across ten meshes with 173,362 triangles. Each of the 104,052 edges in the two lion carvings has two adjacent triangles. The left panels match the decoded survey frames. The right panels match the 1280 × 720 Godot OpenGL3 captures downsampled with the repo comparison tool.
+
+| Region in the 640 × 360 panels | console | V14 | V21 |
+| --- | ---: | ---: | ---: |
+| L1 central sky and glare using the V13 threshold | 2,702 | 3,081 | 2,664 |
+| L1 sky and glare in rows 84–131 | 1,671 | 2,271 | 1,682 |
+| L1 upper west pier mean RGB (220,190,35,45) | 33.7, 25.1, 18.7 | 30.0, 20.6, 14.9 | 34.3, 25.1, 18.7 |
+| L1 bridge mean RGB (225,176,168,10) | 105.1, 87.9, 61.0 | 110.8, 92.6, 62.5 | 104.9, 88.3, 60.0 |
+| L4 west sky at row 9, G > 102 | x62–77 | x52–57 | x62–74 |
+
+The east carving still has a more distinct cheek fold. The L4 opening lacks the bright hill objective and its light spill. The captures exclude mode elements, actors and HUD. The measurements do not establish a strict review score.
+
 ## Review status
 
 Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 through V14 use native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
