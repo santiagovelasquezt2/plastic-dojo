@@ -626,9 +626,11 @@ func _prepare_air() -> void:
 	if shot == "air_punch":
 		targets.place(Vector3(-.41, 6.45, 0), Color("254669"))
 	if shot == "double_jump":
-		targets.radius = .83
+		# In the crossing the fighter passes in front of the two red
+		# targets. Keep their faces behind the wrist and the raised knee.
+		targets.radius = .91
 		for x in [-1.96, -.01]:
-			targets.place(Vector3(x, 7.45, 0), Color("b83b21"))
+			targets.place(Vector3(x, 7.62, -.73), Color("b83b21"))
 	var pink := shot in ["air_punch", "ledge_swing"]
 	var rig := p1.get_node("FighterP1")
 	var head := rig.get_node("Pelvis/Torso/Head")
@@ -692,9 +694,16 @@ func _drive_air(f: int, edge: bool) -> void:
 				_once("double_jump")
 			if p1._extra_jump and p1.bodies.Torso.rotation.z > 1.4:
 				_once("layout")
-			var pan := smoothstep(16, 93, f)
-			var lift := smoothstep(21, 54, f) * (1 - smoothstep(58, 80, f))
-			camera.position = Vector3(-.96 + 1.5 * pan, 3.4 + .56 * pan + .46 * lift - .28 * sin(pan * TAU), 7.48 - 1.67 * pan)
+			var pan := smoothstep(23, 96, f)
+			var lift := smoothstep(16, 43, f) * (1 - smoothstep(51, 66, f))
+			var plant := smoothstep(53, 67, f) * (1 - smoothstep(74, 92, f))
+			var height := 3.4 + .48 * pan + .51 * lift - .32 * plant - .16 * sin(pan * TAU)
+			camera.position = Vector3(-.96 + 1.5 * pan, height, 7.48 - 1.67 * pan)
+			# Check the planted pose after the moving camera has caught up.
+			if edge and f == 68 and p1.grounded and p1._on_deck:
+				var deck := camera.unproject_position(hip + Vector3.DOWN * .8)
+				if deck.y < root.get_visible_rect().size.y * .91:
+					_once("deck_visible")
 		"ledge_swing":
 			if edge and f == -9:
 				p1.press(&"jump", Vector2(0, -1))

@@ -67,7 +67,8 @@ REELS = {
         Shot("air_kick", "Aerial kick", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick", "break", "upper_deck"), warmup=10),
         # The study uses the tree turn and the two plank launches as pose references.
         Shot("wall_jump", "Wall jump", TUTORIAL_V2, 51.8, 36, ("brace", "wall_dust", "wall_jump"), warmup=10),
-        Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49, ("double_jump", "layout", "upper_deck"), warmup=10),
+        Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49,
+             ("double_jump", "layout", "upper_deck", "deck_visible"), warmup=10),
         Shot("ledge_swing", "Ledge catch and release", TUTORIAL, 215.1149, 129,
              ("pin", "inversion", "return", "release"), warmup=10),
         Shot("air_dive", "Diving strike", "gZvqGoZZ3Ys", 233.8, 41, ("dive", "dive_burst"), warmup=10),
