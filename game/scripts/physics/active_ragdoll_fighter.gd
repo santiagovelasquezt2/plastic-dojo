@@ -57,6 +57,9 @@ const WINDOWS := {
 	&"victory": Vector3i(0, 82, 0),
 	&"dive": Vector3i(38, 18, 25),
 }
+# A grounded reversal straightens both knees before the planar hinges
+# change sides (Link stops). The console turn gathers the shoes the same way.
+const PIVOT_TICKS := 3.0
 const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 
 @export_enum("Left:-1", "Right:1") var facing := 1
@@ -109,6 +112,8 @@ var _motion: Motion.Pose
 var _gait: StringName = Motion.IDLE
 var _gait_clock := 0.0
 var _turning := false
+# Ticks spent gathering the legs before a grounded walk reversal.
+var _pivot := 0.0
 var _stopping := false
 var _strike: StringName
 var _strike_clock := 0.0
@@ -583,7 +588,20 @@ func _physics_process(dt: float) -> void:
 				_blend_start()
 				facing = -_turn_from_facing
 		else:
-			facing = 1 if _axis > 0 else -1
+			var want := 1 if _axis > 0 else -1
+			if want == facing:
+				_pivot = 0.0
+			elif not grounded or _jump_clock >= 0 or _motion == null or _pivot >= PIVOT_TICKS:
+				# A planar knee can only change sides through extension.
+				# On the ground, gather the legs first, then swap facing.
+				if _pivot > 0:
+					_blend_start()
+				_pivot = 0.0
+				facing = want
+			else:
+				_pivot += dt * 60
+	else:
+		_pivot = 0.0
 	if action != &"":
 		_action_tick = frame
 		_advance(dt)
@@ -1911,6 +1929,7 @@ func _clear_motion() -> void:
 	_standing_jump = false
 	_turning = false
 	_stopping = false
+	_pivot = 0.0
 	_plants.clear()
 	_last_angles.clear()
 
@@ -2150,6 +2169,14 @@ func _locomotion(step: float) -> Motion.Pose:
 	var p := Motion.sample(_gait, tick)
 	p.mirror_legs = _stopping and _mirror_stop
 	return p
+
+
+func _gather() -> float:
+	if _pivot > 0:
+		return smoothstep(0, PIVOT_TICKS - 1, _pivot)
+	if _turning and facing == _turn_from_facing and action == &"":
+		return smoothstep(14, 18.5, _gait_clock)
+	return 0.0
 
 
 func _recovery_halo() -> void:
@@ -3283,6 +3310,15 @@ func _balance(dt: float) -> void:
 	var velocity := _velocity()
 	var angles := _pose()
 	var gravity := _world_gravity
+	var gather := _gather()
+	if gather > 0:
+		# Bring the shoes under the belt and open both knees so the
+		# facing swap needs no projection through the knee stop.
+		for i in [6, 10]:
+			var p := _parents[i]
+			var knee := angle_difference(angles[p], angles[i])
+			angles[p] = lerp_angle(angles[p], angles[0], gather * .45)
+			angles[i] = angles[p] + knee * (1 - gather * .9)
 	if _blend_ticks > 0:
 		# Interpolate local hinges inside their legal interval. Taking
 		# the shortest world arc can wrap an elbow through its stop.
