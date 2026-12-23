@@ -64,6 +64,7 @@ func _run() -> void:
 		_tap(0, JOY_BUTTON_A) # Glade -> Deathmatch -> Rules -> Select Character
 	if host.selector == null:
 		push_error("Select Character did not open")
+		host.free()
 		quit(1)
 		return
 	_tap(0, JOY_BUTTON_A) # P1 ready, P2 still browsing

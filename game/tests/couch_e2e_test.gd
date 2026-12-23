@@ -259,8 +259,8 @@ func _wait_for_rematch(old_arena: Arena) -> Arena:
 
 ## Reference puts the 4-well Select Character card between the Rules card and the
 ## match (BACKLOG GAP-050; I1-dojo-menus-014..019). Each joined human confirms
-## into a fighting stance, then PRESS START launches. CPUs chosen in the
-## Players lobby must still fill their wells (I1-dojo-menus-020: lineup remains).
+## into a fighting stance, then PRESS START launches. When the Players lobby
+## already chose CPUs for P2-P4, Select Character carries those wells over.
 func _select_characters(device_by_seat: Dictionary, expected_ai: Array[int], tag: String) -> void:
 	var selector = host.selector
 	_check(selector != null and selector.is_visible_in_tree() and not menu.visible,
@@ -315,6 +315,7 @@ func _run() -> void:
 	else:
 		await _flow_quick_match_and_settings()
 		await _flow_lobby_ps5_xbox_and_claim()
+		await _flow_select_character_defaults()
 		await _flow_multiplayer_all_modes()
 		await _flow_seeded_quick_match_matrix()
 		await _flow_host_handoff_and_title_reset()
@@ -663,6 +664,76 @@ func _flow_lobby_ps5_xbox_and_claim() -> void:
 		await _teardown_main()
 
 
+## Flow 2b: Without visiting the Players lobby, Select Character starts AI Setup
+## at None (I1-dojo-menus-019), keeps PRESS START hidden with one locked human,
+## and Back returns cleanly to the Rules sheet.
+func _flow_select_character_defaults() -> void:
+	context = "select_character_defaults"
+	await _boot_main()
+	_connect(0, PS5, 0, "sel_ps5")
+	_tap(0, START)
+	for _i in posmod(Front.Title.Item.MULTIPLAYER - title.cursor, Front.Title.CHOICES.size()):
+		_tap(0, DOWN)
+	_confirm(0) # Main Menu -> Multiplayer (no Players lobby -> front.party == false)
+	_check(not host.front.party, "Multiplayer without lobby keeps party=false")
+	_confirm(0) # Stage -> Mode
+	_confirm(0) # Mode -> Rules
+	_confirm(0) # Rules -> Select Character
+	var selector = host.selector
+	_check(selector != null and selector.is_visible_in_tree() and not menu.visible,
+			"Select Character open without lobby")
+	if selector != null:
+		_check(selector.ai == [-1, -1, -1, -1], "AI Setup defaults to None without lobby")
+		_check(not selector.can_start(), "PRESS START hidden while sole human browses")
+		_confirm(0)
+		_check(selector.locked[0] and not selector.can_start(), "PRESS START hidden with only 1 combatant")
+		_tap(0, NORTH)
+		_check(selector.ai_open and selector._rows == [1, 2, 3] and selector._draft == [-1, -1, -1, -1],
+				"Dummy AI modal lists P2-P4 as None")
+		_cancel(0)
+		_check(not selector.ai_open, "Dummy AI modal closed on Cancel")
+		# Verify swap_confirm_back (Circle/B confirms, Cross/A cancels) on Select Character.
+		pads.swap_confirm_back = true
+		_cancel(0) # Cross/A unlocks P1
+		_check(not selector.locked[0], "swapped Back unlocks confirmed player")
+		_confirm(0) # Circle/B re-locks P1
+		_check(selector.locked[0], "swapped Confirm locks player")
+		pads.swap_confirm_back = false
+		# Joining P2 + adding two CPUs then disconnecting must block PRESS START
+		# (neither a disconnected human nor 0 connected humans may launch).
+		_connect(1, XBOX, 1, "sel_xbox")
+		_confirm(1) # joins P2
+		_check(selector.human(1) and not selector.locked[1] and not selector.can_start(),
+				"P2 joining blocks PRESS START while browsing")
+		_tap(0, NORTH) # _rows == [2, 3], cursor starts on P3
+		_tap(0, RIGHT) # P3 -> Easy
+		_tap(0, DOWN) # row P4
+		_tap(0, RIGHT) # P4 -> Easy
+		_confirm(0)
+		_check(selector.ai == [-1, -1, 0, 0] and not selector.can_start(),
+				"carried/added CPUs do not override browsing P2")
+		_confirm(1)
+		_check(selector.locked[1] and selector.can_start(), "all connected humans locked enables PRESS START")
+		_disconnect(1)
+		_check(not selector.locked[1] and not selector.can_start(),
+				"disconnected P2 blocks PRESS START even with CPUs")
+		_disconnect(0)
+		_check(not selector.can_start(), "0 connected humans blocks PRESS START even with 2 CPUs")
+		_connect(0, PS5, 0, "sel_ps5")
+		_connect(1, XBOX, 1, "sel_xbox")
+		_check(not selector.locked[0] and not selector.locked[1] and not selector.can_start(),
+				"reconnected humans must re-confirm")
+		_cancel(1) # P2 leaves well
+		_cancel(0)
+		for _frame in Engine.physics_ticks_per_second:
+			await process_frame
+			if host.selector == null:
+				break
+		_check(host.selector == null and menu.visible and menu.page == Menu.Page.SETTINGS,
+				"Back from Select Character returns to Rules sheet")
+	await _teardown_main()
+
+
 ## Flow 3: Multiplayer menu flow across ALL FOUR MODES (Deathmatch, King of the Hill,
 ## Capture the Fish, Dodgeball), opening Players lobby from Multiplayer, toggling
 ## rules (Teams, Time, Score Limit, Damage Scoring), running matches + mid-match
@@ -740,6 +811,14 @@ func _flow_multiplayer_all_modes() -> void:
 		var expected_damage := (mode_idx == 0 and menu.damage_scoring)
 		_check(menu.team == want_team, "rules team=%s" % want_team)
 		_confirm(0)
+		if mode_idx == 0 and host.selector != null:
+			var sel = host.selector
+			_tap(0, NORTH)
+			_check(sel.ai_open and sel._rows == [2, 3]
+					and sel._draft == [-1, -1, Profiles.Tier.EXPERT, Profiles.Tier.MASTER_BAO],
+					"Dummy AI modal shows carried lobby tiers")
+			_cancel(0)
+			_check(not sel.ai_open, "Dummy AI modal closed on Cancel")
 		await _select_characters({0: 0, 1: 1},
 				[-1, -1, Profiles.Tier.EXPERT, Profiles.Tier.MASTER_BAO], "mp")
 
