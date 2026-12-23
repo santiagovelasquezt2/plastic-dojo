@@ -27,10 +27,15 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform bool textured = true;
 uniform float diffuse = 0.12;
+uniform bool timber = false;
 void fragment() {
 	vec4 paint = textured ? texture(grain, UV) : vec4(128.0/255.0);
 	if (paint.a < 0.38) { discard; }
 	vec3 rgb = clamp(COLOR.rgb * paint.rgb * (255.0/128.0), vec3(0.0), vec3(1.0));
+	// Ground bounce reaches into occluded wood even where the key is blocked.
+	if (timber) {
+		rgb += vec3(0.042, 0.025, 0.013) * (1.0 - smoothstep(0.04, 0.32, rgb.r));
+	}
 	vec3 linear_rgb = mix(rgb/12.92, pow((rgb+0.055)/1.055, vec3(2.4)), step(vec3(0.04045),rgb));
 	vec3 base = OUTPUT_IS_SRGB ? rgb : linear_rgb;
 	EMISSION = base;
@@ -52,6 +57,8 @@ func _ready() -> void:
 			mat.set_shader_parameter("grain", MAPS[piece.name])
 		else:
 			mat.set_shader_parameter("textured", false)
+		if piece.name in [&"timber", &"sailwood", &"sign"]:
+			mat.set_shader_parameter("timber", true)
 		if piece.name in [&"sky", &"wheat", &"petal", &"canvas"]:
 			mat.set_shader_parameter("diffuse", 0.0)
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
