@@ -42,24 +42,26 @@ def textures():
     warp = noise(4, 9)
     grain = 128 + 17*noise(7, 78) + 14*noise(13, 300) + 8*noise(300, 440)
     grain += 11*np.sin(2*tau*(y*42 + .4*warp)) + 11*noise(4, 16)
+    # Split fibres and pale exposed ridges follow the long axis of each board.
+    cracks = noise(6, 112) - .4*warp
+    grain -= 38*np.clip(cracks-1.14,0,1.7)
+    grain += 31*np.clip(-cracks-1.1,0,1)
     save('timber', grain)
     # Warm paper between the spars. Soiling near the seams, worn spots,
     # silhouettes of narrow internal ribs and an illuminated belly.
     edge = (np.sin(tau*x/2)*np.sin(tau*y/2))**.53
-    light = .36 + .64*edge**1.17 + .028*noise(5, 6) + .017*noise(32, 9) + .014*noise(384, 480)
+    light = .29 + .68*edge**1.32 + .058*noise(5, 6) + .017*noise(32, 9) + .014*noise(384, 480)
     # Backlit transverse reeds and a softer shadow where cloth wraps each batten.
-    light -= .105*np.exp(-np.square(np.sin(3*tau*x)*11))
+    light -= .065*np.exp(-np.square(np.sin(3*tau*x)*9))
     light -= .045*np.exp(-np.square(np.sin(tau*x)*6))
     for a, b in [(.06,.17),(.09,.26),(.76,.96),(.86,.06),(.46,.87)]:
         light -= .47*np.exp(-((x-a)**2*9000+(y-b)**2*750))
-    save('canvas', light[..., None]*[205, 162, 88] + (1-edge[..., None])*[8, 3, 1])
+    save('canvas', light[..., None]*[204, 161, 88] + (1-edge[..., None])*[8, 3, 1])
     # M2 shows the upper plume running up and right from the horizon.
-    size = 1024
-    y, x = np.mgrid[:size, :size] / size
     u, v = x*1240-300, y*620-320
-    keys = [(-320,(166,218,255)),(22,(192,228,255)),(87,(199,229,254)),
-            (102,(205,226,248)),(129,(230,232,211)),(147,(248,233,158)),
-            (172,(228,183,83)),(300,(183,121,42))]
+    keys = [(-320,(166,218,255)),(22,(188,228,255)),(87,(199,229,254)),
+            (102,(205,226,248)),(129,(230,232,211)),(147,(235,224,159)),
+            (172,(219,178,76)),(300,(183,121,42))]
     sky = np.stack([np.interp(v, [k for k,c in keys], [c[i] for k,c in keys])
                     for i in range(3)], -1)
     plume = np.zeros_like(u)
@@ -70,23 +72,24 @@ def textures():
                                    (v-136+39*t+r(-5,5))**2)/width**2)
     sky += np.minimum(plume[...,None]*.32, 1)*[59,38,46]
     sky += np.exp(-((v-151)/19)**2)[...,None]*[5, 2, 4]
+    sky += np.exp(-((u-410)/56)**2-((v-143)/29)**2)[...,None]*[12,15,21]
     save('sky', sky)
     # Patchy cereal fields. The path map covers X -120..760, depth -340..340.
     grain = noise(27, 42)*.055 + noise(75, 98)*.047 + noise(200, 255)*.031
     field = noise(9, 12)*.055 + grain + .017*noise(710, 660)
-    save('wheat', (1+.63*field)*128)
+    save('wheat', (1+.92*field)*128)
     u, d = x*880-120, y*680-340
     def pool(a, b, w, h):
         return np.exp(-((u-a)/w)**2-((d-b)/h)**2)
-    field += (.08*np.sin(.021*u-.073*d) + .085*noise(21,35)) * np.minimum(1, abs(d)/142)
-    soil = (1+field[...,None])*[124, 64, 4]
+    field += (.066*np.sin(.021*u-.073*d) + .096*noise(21,35)) * np.minimum(1, abs(d)/142)
+    soil = (1+field[...,None])*[128, 66, 3]
     wear = np.clip((1-((u-322)/290)**6-((d-11*np.sin(u*.014))/89)**4)*2.8+grain*2, 0, 1)
     track = np.array([92, 52, 8]) + grain[...,None]*[49,39,16]
     track += (pool(150,6,77,56)+pool(347,-34,123,43))[...,None]*[89,71,24]
     soil += (track-soil)*wear[...,None]
-    shadow = .88*pool(299,46,105,45)+.91*pool(507,-25,113,77)+.52*pool(45,1,35,44)
-    shadow += .35*pool(470,-103,96,60)+.63*pool(364,48,118,34)
-    soil *= np.clip(1-shadow, .15, 1)[...,None]
+    shadow = .88*pool(299,46,109,55)+.91*pool(507,-25,110,96)+.52*pool(45,1,35,44)
+    shadow += .35*pool(470,-103,96,60)+.63*pool(364,48,141,50)
+    soil *= np.clip(1-shadow, .11, 1)[...,None]
     soil += pool(519,-88,110,62)[...,None]*[14,2,0]
     # Contact shadows under the guardian and curved run of pickets.
     soil *= (1-.47*pool(263,8,24,20)-.64*pool(207,-55,76,16))[...,None]
@@ -199,10 +202,10 @@ HUB = p(296,65,23)
 
 
 def sails():
-    wood = (80,52,30)
-    line = (154,116,72)
+    wood = (69,45,26)
+    line = (125,92,54)
     for blade in range(4):
-        angle = radians(154+90*blade)
+        angle = radians(154.7+90*blade)
         axis = V((cos(angle),sin(angle),0))
         side = V((-sin(angle),cos(angle),0))
         def q(a,b=0,z=0):
@@ -217,7 +220,7 @@ def sails():
         for i,((a,s,h),(b,t,j)) in enumerate(zip(stations,stations[1:])):
             u = i%2*.5
             face([q(a,s-h,1),q(b,t-j,1),q(b,t+j,1),q(a,s+h,1)],
-                 tint(WHITE,r(.91,1.03)), 'canvas',[(u,0),(u+.5,0),(u+.5,1),(u,1)])
+                 tint(WHITE,r(.9,1.04) * (.84 if blade == 3 and i < 2 else 1)), 'canvas',[(u,0),(u+.5,0),(u+.5,1),(u,1)])
             for sign in (-1,1):
                 spar((a,s+h*sign),(b,t+j*sign),4.8 if sign<0 else 3.7,tint(wood,r(.87,1.12)))
         spar((110,-17,-1),(110,20,-1),3.2)
@@ -244,7 +247,7 @@ def sails():
                 if lo==8 and 1<=j<=4:
                     continue
                 pts = [polar(t,lo,-6),polar(t,hi,-6),polar(u,hi,-6),polar(u,lo,-6)]
-                face(pts,tint((120,73,33),1-.24*sin(t)),'sailwood')
+                face(pts,tint((107,62,28),1-.24*sin(t)),'sailwood')
                 # Faces inside the brass rim and the holes only.
                 walls = [1] if hi == 16 else []
                 if lo == 8:
@@ -256,7 +259,7 @@ def sails():
                     depth = V((0,0,5))
                     face([pts[l],pts[k],pts[k]+depth,pts[l]+depth],
                          tint((77,43,22),1-.48*sin(t)),'sailwood')
-        rod(polar(a,15,-6),polar(a+tau/8,15,-6),.73,(166,111,56),mat='sailwood')
+        rod(polar(a,15,-6),polar(a+tau/8,15,-6),.73,(142,94,44),mat='sailwood')
     for z,radius,c in [(-7,7,(62,33,14)),(-9,5.8,(101,57,24)),(-11,4.5,(96,50,17))]:
         rod(HUB,HUB+V((0,0,z)),radius,c,16,mat="sailwood")
 
@@ -272,11 +275,11 @@ def tower():
         c = tint((73,43,23),r(.68,1.14))
         offset = r(-2,2)
         plank(a,y,b,y+offset,d+6,10,11,(18,10,5))
-        shade = .42+.58*min(1,abs(y-174)/35)
-        light = [1,.91,.65,.39,.33,.49,.72]
+        shade = .14+.76*min(1,max(0,abs(y-175)-18)/21)
+        light = [1.14,.87,.53,.22,.13,.21,.45]
         if y > 234:
             light[3:] = [k*.76 for k in light[3:]]
-        course = [tint(c,max(.26,shade*k)) for k in light]
+        course = [tint(c,max(.04,shade*k)) for k in light]
         for j in range(6):
             x1,x2 = a+(b-a)*j/6, a+(b-a)*(j+1)/6
             plank(x1-.2,y+offset*j/6,x2+.2,y+offset*(j+1)/6,d,6.3,7,
@@ -285,8 +288,8 @@ def tower():
             plank(a-2,y-2.2,a+r(12,58),y-2+r(-1,1),d-4,.8,1,
                   tint((94,68,42),r(.32,1)*(.5 if 145<y<201 else 1)))
     for y in (208,213,216):
-        plank(226,y-3,349,y+2,43,3,8,(45,28,18))
-        plank(229,y-4,318,y,38,.85,2,(94,68,48))
+        plank(226,y-3,349,y+2,43,3,8,(37,22,15))
+        plank(229,y-4,307,y,38,.85,2,(98,76,59))
     for x,y,u,v in [(231,226,271,228),(224,239,258,241),(225,254,200,273),
                     (206,267,264,275),(347,250,365,275),(327,264,353,280)]:
         plank(x,y,u,v,35,r(3,7),9,(46,26,15),roll=.23)
@@ -306,13 +309,13 @@ def tower():
              tint((50,31,16),r(.3,1.36)))
     # Hanging sign on the shadowed wall.
     face([p(316,155,35),p(334,157,35),p(328,204,35),p(309,202,35)],
-         (65,62,58),'sign')
+         (40,39,34),'sign')
     # Timber framed upper storey and swept gable.
-    face([p(245,113,70),p(301,-14,70),p(357,111,70),p(343,140,70)],(65,37,19),'timber')
+    face([p(245,113,70),p(301,-14,70),p(357,111,70),p(343,140,70)],(51,28,14),'timber')
     for x,y,u,v,w in [(245,90,252,130,7),(344,128,349,72,7),(249,111,346,117,8),
                        (254,119,328,27,5),(340,119,273,26,5),(244,81,265,114,3),
                        (327,109,352,69,3),(276,58,326,54,5),(277,117,324,114,6)]:
-        plank(x,y,u,v,61,w,8,(78,46,23) if w==5 else (45,26,14))
+        plank(x,y,u,v,61,w,8,(59,32,16) if w==5 else (32,17,11))
     panel(284,87,315,115,56,(15,7,3))
     for x in (281,318):
         plank(x,87,x-1,118,51,5,7,(44,24,12))
@@ -373,21 +376,34 @@ def shelves():
     # Crooked box duct, with raised lip and ferrules at each joint.
     path = [(343,112),(385,117),(431,123),(468,122),(531,124)]
     for (a,y),(b,v) in zip(path,path[1:]):
-        plank(a-1,y,b+1,v,92,24,28,(70,54,37))
+        plank(a-1,y,b+1,v,92,24,28,(59,46,30))
         plank(a,y-7,b,v-7,76,6,6,(96,80,59))
         plank(a,y-11,b,v-11,75,1.1,5,(155,133,94))
         plank(a,y-11,a-2,y+11,72,1.6,3,(49,34,20))
-    # One continuous squared pier, with a worn arris and bound joints.
-    # The rear stringer seats the staggered deck against the bridge elbow.
-    plank(525,116,524,279,88,38,36,(47,29,17),roll=.08)
-    plank(514,121,513,267,68,3.2,4,(65,42,24))
-    for y in (147,185,232,257):
-        plank(508,y,543,y+1,64,3,12,(32,19,11))
-    plank(469,140,543,140,68,9,24,(43,28,16))
-    plank(472,136,542,136,53,1.6,7,(75,49,26))
-    plank(470,143,553,143,41,5,33,(40,25,15))
-    plank(470,147,550,147,24,4,8,(66,43,24))
-    plank(504,183,531,184,57,5,7,(32,19,10))
+    # M1/M3: two battered uprights under the elbow. The diagonal ties
+    # sit behind their faces, visible in the narrow mortise between them.
+    for x,foot,base in [(523,519,(46,28,13)),(535,532,(37,23,13))]:
+        for top,bottom,k,l in [(118,151,.89,.23),(151,198,.15,.43),
+                               (198,247,.84,1.15),(247,274,.63,.34)]:
+            def axis(y):
+                return x+(foot-x)*(y-118)/156
+            plank(axis(top),top,axis(bottom),bottom,82,12.6,13,
+                  tint(base,k),end_color=tint(base,l),roll=.06)
+    for y,h in [(153,45),(199,49)]:
+        offset = (y-150)*.025
+        for a,b in [(523,535),(535,523)]:
+            plank(a-offset,y,b-offset-1,y+h,92,4.8,5,(17,9,5))
+    # Recessed side knee, projecting tenon, bands and sunlit edge.
+    plank(510,154,510,183,94,6,7,(15,8,4))
+    plank(516,151,512,247,67,2.1,3,(12,6,3))
+    plank(517,185,514,247,69,1.25,2,(144,110,74))
+    plank(514,186,511,243,69,1.1,2,(130,96,59))
+    for a,b,y in [(502,527,183),(518,541,199),(513,541,248)]:
+        plank(a,y,b,y+1,62,4.6,9,(15,8,4))
+        rod(p(522,y,57),p(522,y,55),1.25,(63,42,22))
+    plank(515,126,541,127,67,22,14,(48,34,21))
+    plank(480,149,545,148,41,7,24,(24,14,8))
+    plank(485,151,545,151,24,3,8,(29,18,10))
     for a,b,y,slope in [(227,336,143,2),(468,557,145,0)]:
         for i in range(6):
             # World centres share the collision plane. Break up the edge
@@ -397,15 +413,15 @@ def shelves():
             right = b-r(0,8) if i!=2 else b
             if a == 468:
                 # Keep the measured span at z=0 and fill the full front lip.
-                left = a if i in (2,3) else a+(left-a)*.35
-                right = b if i in (2,3) else b-(b-right)*.55
+                left = a if i == 2 else left+8
+                right = b if i == 2 else right-7
                 right += min(0,d+3)*(b-320)/FOCAL
             beam((left,y+1.6,d),(right,y+slope+1.6,d),3.2,7.6,
-                 tint((62,41,22),r(.75,1.19)),roll=r(-.15,.16))
+                 tint((40,26,15),r(.75,1.19)),roll=r(-.15,.16))
         plank(a,y+.1,b,y+slope+.1,-19,1,1,(106,77,46))
-    for x,y,u,v in [(468,153,550,153),(471,147,557,148),(478,150,552,151),
+    for x,y,u,v in [(468,153,541,153),(471,147,550,148),(478,150,546,151),
                     (501,155,543,154),(235,146,329,149)]:
-        plank(x,y,u,v,3,r(2.3,3.2),12,(44,27,14))
+        plank(x,y,u,v,3,r(1.9,2.8),12,(29,17,9))
 
 
 def shed():
@@ -413,28 +429,28 @@ def shed():
     for i in range(15):
         x = 432+6*i
         plank(x,247,x+r(-1,1),r(286,290),10,6,10,
-              tint((47,28,16),r(.68,1.12) if 5<i<10 else r(.34,.68)))
+              tint((22,14,8),r(.5,1.12) if 5<i<10 else r(.13,.36)))
     for i in range(6):
-        plank(432+i*4,254,433+i*4,287,1,1.6,3,(31,21,12))
+        plank(432+i*4,254,433+i*4,287,1,1.6,3,(14,10,7))
     for x in (432,459,497,516):
-        plank(x,248,x+1,290,2,4,9,(41,25,14))
+        plank(x,248,x+1,290,2,4,9,(15,10,7))
     for x in (430,464,494):
-        plank(x,288,x+27,287,1,2,5,(25,16,8))
+        plank(x,288,x+27,287,1,2,5,(13,9,6))
     # Red-brown pantiles run in courses down both pitches to deep eaves.
     for direction in (-1,1):
         def tile(t, z, lift=0):
-            return p(462+direction*44*t+12*z,232+11*t+9*z+lift,43-58*z)
+            return p(462+direction*44*t+7*z,232+10*t+12*z+lift,43-58*z)
         for j in range(12):
             z = j/12
             for i in range(4):
                 a,b = i/4,(i+1)/4
-                c = tint((63,27,14),r(.74,1.42))
+                c = tint((40,20,13),r(.61,1.35))
                 beam(tile(a,z,1),tile(b+.02,z,1),2.4,6,c)
-                rod(tile(a,z),tile(b+.02,z),1.29,c,7)
-                rod(tile(a,z,-1.3),tile(b,z,-1.3),.38,tint(c,1.6),5)
+                rod(tile(a,z),tile(b+.02,z),1.19,c,5)
+                rod(tile(a,z,-1.3),tile(b,z,-1.3),.37,tint(c,2.3),4)
         beam(tile(1,0),tile(1,1),3,3,(29,13,7))
         beam(tile(0,1),tile(1,1),4,5,(33,12,7))
-    rod(p(462,231,43),p(474,240,-15),2,(52,23,12))
+    rod(p(462,231,43),p(469,244,-15),2,(52,23,12))
     plank(513,245,544,256,1,4,14,(43,21,10))
 
 
@@ -456,7 +472,7 @@ def fence(a,b,n):
 
 def boundaries():
     for x,y,sign,w in [(43,126,-1,9),(610,54,1,14)]:
-        plank(x,y,x+sign*2,286,0,w,13,(53,31,15),roll=sign*.28)
+        plank(x,y,x+sign,286,0,w,13,(58,50,47),roll=sign*.18,end_color=(23,11,4))
         for i in (6,9):
             plank(x-w/2-1,y+i+1,x+w/2+1,y+i-1,-8,1.25,1.5,(196,167,115))
         beam(p(x+sign*w/2,y+6,-4),p(x+sign*122,y+228,9),1.15,1,(187,142,74))
@@ -465,16 +481,16 @@ def boundaries():
     fence(p(155,287,-47),p(275,297,-63),24)
     fence(p(575,279,50),p(622,300,-38),10)
     for i in range(12):
-        x = 117+i*29
-        y = 254+4*cos(i*.83)+i*.49
-        plank(x,y,x+30,y+r(-3,3),127,22,21,tint((49,31,12),r(.55,1.21)),roll=r(-.36,.36))
+        x = 138+i*27
+        y = 254+5*cos(i*.83)+i*.49
+        plank(x,y,x+30,y+r(-3,3),127,18,21,tint((49,31,12),r(.55,1.21)),roll=r(-.36,.36))
 
 
 def flower(x,y,d,size,pink=False,visibility=1):
     k = 1+d/FOCAL
     rod(p(x,y,d+1),p(x+size*.3,y+size*2.1,d+1),k*size*.064,
         tint((81,62,10),visibility),5)
-    c = (109,67,81) if pink else (124,86,27)
+    c = (99,59,70) if pink else (150,106,32)
     panel(x-size,y-size,x+size,y+size,d,tint(c,visibility),'petal')
 
 
@@ -497,22 +513,22 @@ def distant_mill(x,y,d,s,angle,c):
 def landscape():
     panel(-300,-320,940,300,1950,WHITE,'sky')
     # Two independently receding horizons behind the near grass.
-    for d,y,phase in [(1450,163,.2),(730,208,1.3)]:
+    for d,y,phase in [(1450,164,.2),(730,208,1.3)]:
         def hill(u):
             return y-5*cos(u/51+phase)-4*cos(u/112+phase)-1.3*sin(u/19)
         for u in range(-200,840,10):
             a,b = hill(u),hill(u+10)
-            for h,j,c1,c2 in [(0,22,(139,83,10),(112,59,3)),
-                              (22,53,(112,59,3),(84,38,1)),
-                              (53,180,(84,38,1),(149,81,6))]:
+            for h,j,c1,c2 in [(0,22,(135,78,3),(104,52,0)),
+                              (22,53,(104,52,0),(85,39,0)),
+                              (53,180,(85,39,0),(149,81,6))]:
                 if d == 730:
                     c1,c2 = {0:((85,35,2),(108,55,3)),22:((108,55,3),(89,42,1)),
                              53:((89,42,1),(133,72,4))}[h]
                 face([p(u,a+h,d),p(u+10,b+h,d),p(u+10,b+j,d),p(u,a+j,d)],
                      [c1,c1,c2,c2],'wheat',
                      [(u/204,h/160),((u+10)/204,h/160),((u+10)/204,j/160),(u/204,j/160)])
-    distant_mill(202,165,1180,.34,34,(79,53,20))
-    distant_mill(434,163,512,.96,23,(56,34,13))
+    distant_mill(202,165,1180,.34,34,(42,28,6))
+    distant_mill(434,163,512,.96,23,(12,6,0))
     for x,y in [(406,201),(449,213),(497,211),(573,215),(160,182)]:
         flower(x,y,436,6,visibility=.76)
     for i in range(21):
@@ -541,13 +557,13 @@ def meadow():
             coords = [(x,d+20),(u,d+20),(u,d),(x,d)]
             face([(a,ground(a,b),b) for a,b in coords], WHITE, 'field',
                  [((a+120)/880,(b+340)/680) for a,b in coords])
-    for i in range(7200):
+    for i in range(1900):
         x = r(-122,770)
         d = r(-302,-107+14*sin(x*.051)) if i%2 else r(132,305)
         y = ground(x,d)
         k = min(1,(abs(d)-57)/86)
-        h = r(1.2,5.3)*k
-        w = r(.55,1.6)
+        h = r(1.1,3.2)*k
+        w = r(.7,2.0)
         light = 1-.88*exp(-((x-466)/111)**2-((d+42)/99)**2)
         light += .056*cos(.15*x+.09*d) + .057*sin(.09*x-.11*d)
         c = tint((123,63,4),r(.86,1.11)*light)
