@@ -183,8 +183,18 @@ func _follow_chi(dt: float) -> void:
 			target = Vector3(_start_hip.x, player._ground_y + 1.05 + rise * .87,
 					7.27 - .3 * smoothstep(8, 75, t))
 		&"firefly":
-			blend = smoothstep(7, 41, t)
-			target = Vector3(hip.x - .56 * player.facing, maxf(1.43, hip.y + .75), 7.25)
+			# Keep the contact high in frame as the fist goes through it.
+			# Let the falling body reach the lower edge before catching up.
+			var settle := smoothstep(31, 51, t)
+			var shelf := clampf(_start_hip.y * .58, 1.37, 2.96)
+			var height := hip.y + .28 + .34 * sin(PI * smoothstep(8, 36, t))
+			# Leave the foreground blur below the fighter even in a steep dive.
+			height = clampf(lerpf(shelf, 1.37, settle), height, hip.y + 1.28)
+			var lag := lerpf(1.28, .15, smoothstep(41, 51, t))
+			target.x = lerpf(_start_lens.x, hip.x - lag * _lead.x, smoothstep(10, 41, t))
+			target.y = lerpf(_start_lens.y, height, smoothstep(0, 17, t))
+			target.z = lerpf(_start_lens.z, 7.12, smoothstep(7, 41, t))
+			blend = 1
 	_end_lens = _start_lens.lerp(target, blend)
 	camera.global_position = _end_lens
 	_focus_tick += dt * 60
