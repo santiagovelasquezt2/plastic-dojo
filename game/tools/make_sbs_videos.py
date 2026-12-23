@@ -43,7 +43,7 @@ REELS = {
     ],
     "04_weapon_pot_hits": [
         Shot("staff", "Staff swing and throw", TUTORIAL, 79.18, 78,
-             ("jump", "deck", "target", "target", "throw", "target", "flat")),
+             ("ground_target", "jump", "deck", "target", "target", "throw", "target", "flat")),
         Shot("clay_pot", "Ceramic pot", TUTORIAL, 65.63, 72, ("throw", "hit", "shatter")),
         Shot("staff_turn", "Staff full turn", TUTORIAL, 78.3783, 28, ("turn", "hit", "recoil")),
         Shot("staff_deck", "Staff platform targets", TUTORIAL, 79.18, 78,

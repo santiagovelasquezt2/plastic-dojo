@@ -119,7 +119,12 @@ func _setup() -> void:
 			targets = Targets.new()
 			arena.add_child(targets)
 			targets.radius = .32
-			for x in [-2.14, -1.50, -.86]:
+			var marks := [-1.77, -1.36, -.95] if shot == "staff" else [-2.14, -1.50, -.86]
+			if shot == "staff":
+				# The first two frames precede the visible cut. Let the
+				# rising cap break the last ground disc during that run-in.
+				targets.place(Vector3(1.44, .80, 0))
+			for x in marks:
 				targets.place(Vector3(x, 1.72 - .08 * (x + 1.5), 0) * p1.H)
 		"staff_turn":
 			_equip("staff")
@@ -635,7 +640,7 @@ func _drive_move(f: int, edge: bool) -> void:
 const STAFF_AIM := [
 	Vector2(0, 88), Vector2(5, 77), Vector2(16, -53), Vector2(21, -45),
 	Vector2(32, 36), Vector2(44, -14), Vector2(50, -21), Vector2(65, 51),
-	Vector2(72, 26), Vector2(78, -28), Vector2(86, 22), Vector2(96, -24),
+	Vector2(72, 26), Vector2(78, -31), Vector2(86, 22), Vector2(96, -24),
 	Vector2(111, 28), Vector2(124, -8), Vector2(136, 6), Vector2(144, 0),
 ]
 
@@ -665,8 +670,9 @@ func _drive_staff(f: int, edge: bool) -> void:
 	var tip := prop.global_basis.x * 1.36
 	# These one-way deck targets take a strike from above the boards.
 	var before := targets.discs.duplicate()
-	if observed.has("deck") and targets.strike(centre - tip, centre + tip, .05):
-		_mark("target")
+	var low := not observed.has("jump") and absf(prop.angular_velocity.z) > 6
+	if (low or observed.has("deck")) and targets.strike(centre - tip, centre + tip, .05):
+		_mark("ground_target" if low else "target")
 		for disc in before:
 			if disc not in targets.discs:
 				arena.vfx.trigger(&"staff_break", disc.global_position)
