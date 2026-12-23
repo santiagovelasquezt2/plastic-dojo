@@ -31,20 +31,26 @@ uniform sampler2D scene : hint_screen_texture, filter_linear_mipmap, repeat_disa
 void fragment() {
     float scale = max(0.0, log2(1.0 / (360.0 * SCREEN_PIXEL_SIZE.y)));
     vec3 direct = textureLod(scene, SCREEN_UV, 0.0).rgb;
-    vec3 soft = textureLod(scene, SCREEN_UV, scale + 0.26).rgb;
+    // Sample between mip texels to roll off narrow highlights without
+    // doubling edges or erasing the cable against the bright disc.
+    vec2 d = SCREEN_PIXEL_SIZE * exp2(scale) * 0.4;
+    vec3 soft = 0.25 * (textureLod(scene, SCREEN_UV + d, scale).rgb
+                      + textureLod(scene, SCREEN_UV - d, scale).rgb
+                      + textureLod(scene, SCREEN_UV + vec2(d.x, -d.y), scale).rgb
+                      + textureLod(scene, SCREEN_UV + vec2(-d.x, d.y), scale).rgb);
     vec3 near_glow = textureLod(scene, SCREEN_UV, scale + 2.1).rgb;
     vec3 wide_glow = textureLod(scene, SCREEN_UV, scale + 4.35).rgb;
     // Scatter light along the moon-facing walls. A thin dark wire with
     // bright sky on both sides should retain its charcoal core.
     float wrap = 1.0 - 0.47 * smoothstep(0.38, 0.78, soft.r - direct.r);
-    vec3 light = mix(direct, soft, 0.56);
-    light += wrap * max(near_glow - direct, vec3(0.0)) * vec3(0.21, 0.18, 0.095);
+    vec3 light = mix(direct, soft, 0.67);
+    light += wrap * max(near_glow - direct, vec3(0.0)) * vec3(0.23, 0.19, 0.092);
     light += wrap * max(wide_glow - direct, vec3(0.0)) * vec3(0.18, 0.15, 0.075);
     float lunar = smoothstep(0.13, 0.62, wide_glow.r);
-    light += lunar * wide_glow * (1.0 - light) * vec3(0.42, 0.37, 0.115) * wrap;
+    light += lunar * wide_glow * (1.0 - light) * vec3(0.48, 0.41, 0.12) * wrap;
     // Keep the paper light local to the pendant and adjacent joinery.
     float red = smoothstep(0.015, 0.08, near_glow.r - max(near_glow.g, near_glow.b) * 1.28);
-    light += red * near_glow.r * vec3(0.35, 0.1, 0.082);
+    light += red * near_glow.r * vec3(0.24, 0.115, 0.08);
     // Keep the unlit silhouettes in the same haze as the night sky.
     light = max(light, vec3(6.0, 7.0, 9.0) / 255.0);
     COLOR = vec4(light, 1.0);
