@@ -62,8 +62,12 @@ const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 @export_enum("Left:-1", "Right:1") var facing := 1
 @export_range(0, 100) var health := 100:
 	set(value): health = clampi(value, 0, 100)
+var taunt_charge := 0.0
 @export_range(0, 5) var chi := 1:
-	set(value): chi = clampi(value, 0, 5)
+	set(value):
+		chi = clampi(value, 0, 5)
+		if chi == 5:
+			taunt_charge = 0
 
 var bodies: Dictionary[StringName, RigidBody3D] = {}
 var pelvis: RigidBody3D
@@ -239,6 +243,7 @@ var _next_pulse := 0.0
 
 class LightningBall:
 	var spent := false
+	var release_offset := Vector3.ZERO
 	var position: Vector3
 	var velocity: Vector3
 	var damage: int
@@ -604,34 +609,57 @@ func _floor_point() -> Vector3:
 	return point
 
 
+# Visual offsets in the same 60 Hz clock as the held action. The health
+# event stays on the debit tick even when the gesture loops past tick 188.
+func heal_pulse() -> float:
+	if frame < 64:
+		return 0
+	var age := fposmod(frame - 64, 58)
+	return smoothstep(6, 13, age) * (1 - smoothstep(13, 23, age))
+
+
+func hover_offset() -> float:
+	var lift := smoothstep(15, 55, frame) * (1 - smoothstep(64, 75, frame) if _next_pulse == INF else 1.0)
+	return lift * (.28 + .053 * sin(TAU * frame / 80 + 2.8) - .185 * heal_pulse())
+
+
+# Bridge the overhand release to the ballistic path without moving
+# the swept contact point or altering aim, damage or projectile speed.
+func _charge_origin(t: float) -> Vector3:
+	if not grounded:
+		return _tip()
+	var wind := smoothstep(18, 21.5, t)
+	var whip := smoothstep(21.5, 24.5, t)
+	var at := Vector3(0, 1.015, .21)
+	var arc := Vector3(lerpf(-.16, .58, whip) * facing, 1.34 + .2 * sin(PI * whip) + .14 * whip, .16)
+	return _floor_point() + at.lerp(arc, wind)
+
+
 func _track_power() -> void:
 	match action:
 		&"dive":
 			if not grounded and not _dive_burst and floori(frame) != floori(_action_tick):
 				combat_cue.emit(&"dive_band", _tip())
 		&"taunt":
-			moving_cue.emit(&"taunt", bodies.Torso.global_position, self)
+			moving_cue.emit(&"taunt", pelvis.global_position + Vector3.UP * .14, self)
 		&"meditate":
 			if _next_pulse != INF:
-				moving_cue.emit(&"chi_aura", bodies.Torso.global_position, self)
+				moving_cue.emit(&"chi_aura", pelvis.global_position + Vector3.UP * (.18 + hover_offset()), self)
 		&"lightning_ball":
 			if not _phase_started:
-				# Keep the charge between the cupped wrists until the pivot.
-				var hand := pelvis.global_position + Vector3(-.12 * facing, .16, .08)
-				hand.x -= .43 * facing * smoothstep(18, 21, frame)
-				hand = hand.lerp(_tip(), smoothstep(21, 24, frame))
-				moving_cue.emit(&"charge", hand, self)
+				moving_cue.emit(&"charge", _charge_origin(_action_tick), self)
 		&"firefly":
-			if frame <= _dash_end and (Motion.directed_take != &"firefly" or frame >= 4):
-				moving_cue.emit(&"firefly", _tip(), self)
+			if frame >= 4 and frame <= _dash_end and _coast_tick < 0:
+				var fist := pelvis.global_position + _direction * .82 + Vector3.UP * .14
+				moving_cue.emit(&"firefly", fist, self)
 		&"slam":
-			if frame >= 31 and not _phase_started:
-				var lift := smoothstep(31, 50, frame)
+			if frame >= SLAM_GATHER + 8 and not _phase_started:
+				var lift := smoothstep(41, 50, frame)
 				var drop := smoothstep(54, 60, frame)
 				for side in [-1, 1]:
 					var hand := bodies.LowerArmL if side == 1 else bodies.LowerArmR
-					var offset := Vector3(side * (.26 + .16 * lift - .27 * drop), .12 + .83 * lift - 1.15 * drop, 0)
-					moving_cue.emit(&"palm", pelvis.global_position + offset, hand)
+					var offset := Vector3(side * (.21 + .16 * lift - .22 * drop), 1.22 + .47 * lift - 1.52 * drop, .15)
+					moving_cue.emit(&"palm", _floor_point() + offset, hand)
 
 
 # Intersections are synchronous. Reset all variable ray fields on each cast.
@@ -893,7 +921,7 @@ func _air_jump(move: StringName, dt: float) -> void:
 # T 10400–10422. The light briefly stalls halfway through travel.
 func _dash_speed() -> float:
 	if Motion.directed_take == &"firefly":
-		return 6.2 if _dash_chain else 21.5
+		return 10.2 if _dash_chain else 21.5
 	return 9.54 + 3.65 * cos(TAU * (frame - 4) / 22)
 
 
@@ -927,6 +955,12 @@ func _next_link() -> void:
 
 
 func _advance(dt: float) -> void:
+	if action == &"taunt" and chi < 5:
+		# Retain partial orbs across gestures. Only whole orbs are spendable.
+		taunt_charge += dt * 60 * .003
+		if taunt_charge >= 1:
+			taunt_charge -= 1
+			chi += 1
 	if action == &"victory" and _hold:
 		frame = fposmod(frame + dt * 60, 82)
 		return
@@ -1120,6 +1154,7 @@ func _strike_impulse() -> void:
 				audio_cue.emit(&"throw_release", victim.pelvis.global_position)
 		&"lightning_ball":
 			var ball := LightningBall.new(_tip(), _direction, _charges)
+			ball.release_offset = _charge_origin(24.5) - ball.position
 			_projectiles.append(ball)
 			moving_cue.emit(&"lightning_ball", ball.position, ball)
 			if ball.spent:
@@ -1375,8 +1410,8 @@ func firefly_contact(point: Vector3, chaining := false) -> void:
 		return
 	combat_cue.emit(&"firefly_burst", point)
 	if chaining:
+		_dash_pause = 1 if _dash_chain else 4
 		_dash_chain = true
-		_dash_pause = 4
 		return
 	if _hit or not _air_dash:
 		return
@@ -3152,7 +3187,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		_dash_pause = maxf(0, _dash_pause - dt * 60)
 		# Local hit-stop leaves the rest of the arena on the Jolt clock.
 		if _coast_tick >= 0 and _dash_pause == 0:
-			return (Vector3(6.4 * facing, -15, 0) - velocity) / dt
+			return (Vector3(14.1 * facing, -11.8, 0) - velocity) / dt
 		return -velocity / dt
 	if _coast_tick >= 0 and not grounded:
 		return Vector3(-.42 * velocity.x, 0, 0)

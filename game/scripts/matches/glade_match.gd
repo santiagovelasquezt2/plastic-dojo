@@ -307,7 +307,8 @@ func _update_player(i: int, dt: float) -> void:
 	var fighter := fighters[i]
 	_stances[i].apply(dt, fighter)
 	hud.set_health(i + 1, fighter.health / 100.0)
-	hud.set_chi(i + 1, fighter.chi)
+	hud.set_chi(i + 1, fighter.chi + fighter.taunt_charge)
+	hud.track_taunt(i + 1, fighter.action, fighter.frame, dt)
 	var above := fighter.bodies.Head.global_position + Vector3.UP * 0.55
 	hud.set_marker(i + 1, camera.unproject_position(above))
 
@@ -433,7 +434,7 @@ func _reveal_winner() -> void:
 		add_child(_spotlight)
 		var key := OmniLight3D.new()
 		key.light_color = Color("ffdeae")
-		key.light_energy = 4.8
+		key.light_energy = 2.35
 		key.omni_range = 3.4
 		_spotlight.add_child(key)
 		key.position = Vector3(.55, .48, 1.8)
@@ -453,16 +454,22 @@ func _follow_winner(dt: float) -> void:
 		if dt > 0:
 			_update_player(i, dt)
 		var focus := winner.pelvis.global_position
-		focus.y = winner._ground_y + 1.23 if winner.grounded else focus.y + .34
+		focus.y = winner._ground_y + 1.085 if winner.grounded else focus.y + .34
 		bounds = AABB(focus, Vector3.ZERO) if player == mode.winner else bounds.expand(focus)
 	var center := bounds.get_center()
-	var distance := 4.28
+	var distance := 5.94
 	if mode.winners.size() > 1:
 		# Leave room for both outstretched arms, even across decks.
 		var aperture := 2 * tan(deg_to_rad(camera.fov * .5))
 		var aspect := get_viewport().get_visible_rect().size.aspect()
 		distance = maxf(distance, (bounds.size.x + 2.1) / (aperture * aspect * .76))
 		distance = maxf(distance, (bounds.size.y + 2.4) / (aperture * .86))
+	# Hold the horizon through the weight transfers. Track only movement
+	# outside the small central dead band, including an airborne finish.
+	if dt > 0:
+		var previous := camera.global_position.x + camera.h_offset
+		center.x = clampf(previous, center.x - .065, center.x + .065)
+	camera.global_rotation = Vector3.ZERO
 	_spotlight.global_position = center + Vector3.FORWARD * .58
 	camera.global_position = center + Vector3(-camera.h_offset, -camera.v_offset, distance)
 	_rays.set_shader_parameter("phase", (2.5 - float(_reset_delay) / Engine.physics_ticks_per_second) * deg_to_rad(78))

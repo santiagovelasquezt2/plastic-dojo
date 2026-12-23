@@ -43,6 +43,7 @@ const _COMMON := {
 # allows arrows to aim. In the editor A/D rotates the figure. A held staff
 # swings with either strike key, as there is no independent keyboard sweep.
 const _KEYBOARD := {
+	&"taunt": "Q", &"p2_taunt": "P", &"solo_taunt": "Z",
 	&"p2_jump": "Up", &"p2_guard": "I",
 	&"previous": "Q", &"next": "E", &"rewards": "R", &"preset": "Home",
 	&"tab": "Tab", &"pause_key": "F1",

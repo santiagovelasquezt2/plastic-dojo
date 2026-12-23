@@ -213,7 +213,7 @@ func _follow_chi(dt: float) -> void:
 			# Lead along the launch axis, allowing for the ballistic drop.
 			# A stick reversal would otherwise pan six metres in one tick.
 			_lead = _lead.move_toward(player._direction, dt * 6)
-			target = _start_hip + Vector3(3 * _lead.x, .12 + 1.9 * _lead.y, 9.27)
+			target = _start_hip + Vector3(3.42 * _lead.x, .17 + 1.82 * _lead.y, 12.35)
 		&"slam":
 			blend = smoothstep(0, 26, t)
 			target = Vector3(_start_hip.x + 1.44 * player.facing, player._ground_y + 1.26,
@@ -233,11 +233,11 @@ func _follow_chi(dt: float) -> void:
 			var lag := lerpf(1.28, .15, smoothstep(41, 51, t))
 			target.x = lerpf(_start_lens.x, hip.x - lag * _lead.x, smoothstep(10, 41, t))
 			target.y = lerpf(_start_lens.y, height, smoothstep(0, 17, t))
-			target.z = lerpf(_start_lens.z, 7.12, smoothstep(7, 41, t))
+			target.z = lerpf(_start_lens.z, 6.98, smoothstep(6, 36, t))
 			if Fighter.Motion.directed_take == &"firefly":
 				# Hold on the disc, then lead the dive past the branch.
 				var drop := smoothstep(0, 10, player._coast_tick)
-				target = _start_lens.lerp(Vector3(hip.x + .48, 1.66, 8.15), drop)
+				target = _start_lens.lerp(Vector3(hip.x - .83 + .9 * smoothstep(11, 21, player._coast_tick), 1.65, 6.99), drop)
 			blend = 1
 	_end_lens = _start_lens.lerp(target, blend)
 	camera.global_position = _end_lens
