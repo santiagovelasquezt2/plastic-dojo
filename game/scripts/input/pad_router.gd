@@ -438,6 +438,22 @@ func join_keyboard(seat: int) -> bool:
 	return true
 
 
+## Close a gap between selected fighters without disconnecting a controller
+## or losing its identity, held buttons and reconnection reservation.
+func move_reservation(source: int, target: int) -> void:
+	assert(source > target and remembered_kind(target).is_empty())
+	if source in keyboard_seats:
+		keyboard_seats.erase(source)
+		keyboard_seats.append(target)
+		keyboard_seats.sort()
+	else:
+		_seats[target] = _seats[source]
+		_seats[source] = null
+	_refresh(source)
+	_refresh(target)
+	_update_claim()
+
+
 ## SoloArena reads seat zero for actions, axes, hotplug and rumble. Lend it
 ## the selecting pad until the challenge menu returns. Swapping device
 ## objects (not instance IDs) also handles a reconnect under a new ID.

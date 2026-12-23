@@ -5,6 +5,8 @@ extends RefCounted
 enum { HEAD, TOP, HANDS, LEGS, FEET, EYES, HAIR }
 enum { P1, P2, P3, P4, BAO }
 
+const SAVE_PATH := "user://character_editor.cfg"
+const Rig := preload("res://scenes/characters/fighter_p1.gd")
 const MODELS := [
 	preload("res://scenes/characters/fighter_p1.tscn"),
 	preload("res://scenes/characters/fighter_p2.tscn"),
@@ -47,6 +49,38 @@ const LEG_TINT := {0: "211d20", 1: "231e24", 5: "aba5ac", 8: "d4aa52", 9: "221b1
 static func available(category: int, index: int) -> bool:
 	return category >= 0 and category < GRID.size() and index >= 0 and index < GRID[category].size() \
 			and GRID[category][index] != ""
+
+
+static func valid(parts: Variant) -> bool:
+	if not parts is Array or parts.size() != GRID.size():
+		return false
+	for tab in GRID.size():
+		if not parts[tab] is int or not available(tab, parts[tab]):
+			return false
+	return true
+
+
+# Missing slots have factory outfits. Keep invalid data distinct so legacy
+# matches can fall back to their stage's default costume for that seat.
+static func read_slots(path := SAVE_PATH) -> Array[Array]:
+	var file := ConfigFile.new()
+	if FileAccess.file_exists(path) and file.load(path) != OK:
+		file.clear()
+	var slots: Array[Array] = []
+	for slot in PRESETS.size():
+		var parts: Variant = file.get_value("custom", str(slot), PRESETS[slot])
+		slots.append(parts.duplicate() if valid(parts) else [])
+	return slots
+
+
+# Build before entering the tree. The rig shader sees all seven choices,
+# including printed material overrides, before physics binds the joints.
+static func visual_rig(base: int, parts: Array = [], selector := false) -> Node3D:
+	var model: Node3D = assemble(parts, base) if valid(parts) else MODELS[base].instantiate()
+	if not model.get_script():
+		model.set_script(Rig)
+	model.selector_finish = selector
+	return model
 
 
 # Use the donor's actual socket positions. Bao's wrists and ankles are at

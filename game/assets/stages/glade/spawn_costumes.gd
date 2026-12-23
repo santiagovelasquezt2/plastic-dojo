@@ -35,7 +35,7 @@ func _outfit(i: int) -> Node3D:
 func _update_player(i: int, dt: float) -> void:
 	super(i, dt)
 	# The two fitted costumes and their joint corrections belong to shot [05].
-	if stage.name != &"Glade" or player_count != 2 or i in _custom_parts:
+	if stage.name != &"Glade" or player_count != 2 or i in _custom_parts or not selection.is_empty():
 		return
 	var rig := fighters[i].get_node_or_null("FighterP%d" % (i + 1)) as Node3D
 	if not rig: # Tutorial outfits already have their own materials.

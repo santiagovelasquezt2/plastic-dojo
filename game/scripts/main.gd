@@ -1,7 +1,11 @@
 extends Node
 
 const Front := preload("res://scripts/ui/title_screen_flow.gd")
+const SELECT := preload("res://scenes/ui/select_character.tscn")
+const Selector := preload("res://scripts/ui/select_character.gd")
 var front: Front
+var selector: Selector
+var editor_save_path := Selector.Parts.SAVE_PATH
 var _seeded := false
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 # The menu owns the lineup across rounds. Keep the host API for callers
@@ -32,7 +36,7 @@ func _ready() -> void:
 		if connected < 2:
 			bot_seats.append(1)
 	menu.stage_index = menu.STAGES.find("Glade")
-	menu.confirmed.connect(_start_match)
+	menu.confirmed.connect(_confirm_settings)
 	menu.pads.seat_joined.connect(_new_player)
 	menu.controllers.roster_changed.connect(_roster_changed)
 	menu.controllers.open_scene.connect(_open_scene)
@@ -80,6 +84,7 @@ func _open_scene(path: String) -> void:
 	music.set_context(path.get_file().get_basename())
 	if screen.has_signal("back_requested"):
 		screen.start_in_slots = true
+		screen.save_path = editor_save_path
 		screen.back_requested.connect(_close_scene.bind(screen), CONNECT_ONE_SHOT)
 	else:
 		screen.finished.connect(_close_scene.bind(screen), CONNECT_ONE_SHOT)
@@ -148,8 +153,58 @@ func _debug_launch(args: PackedStringArray) -> void:
 	_start_match(stage, mode, menu.team, duration, 0, false)
 
 
-func _start_match(stage: String, mode: String, team: bool, seconds: int,
+func _confirm_settings(stage: String, mode: String, team: bool, seconds: int,
 		score_limit: int, damage_scoring: bool) -> void:
+	# Embedded hosts supply their own lineup and retain the six-argument API.
+	if not front:
+		_start_match(stage, mode, team, seconds, score_limit, damage_scoring)
+		return
+	menu.hide()
+	selector = SELECT.instantiate()
+	selector.owner_seat = front.menu_owner
+	selector.stage_index = menu.stage_index
+	selector.mode_index = menu.mode_index
+	selector.save_path = editor_save_path
+	selector.back_requested.connect(_cancel_selection)
+	selector.launch.connect(_play_selection.bind(stage, mode, team, seconds, score_limit, damage_scoring))
+	music.set_context(&"select_character")
+	add_child(selector)
+
+
+func _cancel_selection() -> void:
+	selector.queue_free()
+	selector = null
+	music.set_context(&"menu")
+	menu.show()
+	menu.accept() # The confirmed card is on Mode. Reopen the same settings.
+
+
+func _play_selection(lineup: Array[Dictionary], stage: String, mode: String, team: bool,
+		seconds: int, score_limit: int, damage_scoring: bool) -> void:
+	front.menu_owner = selector.owner_seat
+	selector.queue_free()
+	selector = null
+	player_count = lineup.size()
+	bot_seats.clear()
+	menu.custom_slots.clear()
+	# The arena has contiguous spawn indices. Compact empty wells only, never
+	# insert an extra CPU or separate a controller from its chosen costume.
+	for i in player_count:
+		var entry := lineup[i]
+		if entry.bot:
+			bot_seats.append(i)
+		elif entry.seat != i:
+			menu.pads.move_reservation(entry.seat, i)
+			if front.menu_owner == entry.seat:
+				front.menu_owner = i
+		bot_difficulty[i] = entry.difficulty
+		menu.custom_slots.append(entry.custom_slot)
+	menu.keyboard_p1 = 0 in menu.pads.keyboard_seats
+	_start_match(stage, mode, team, seconds, score_limit, damage_scoring, lineup)
+
+
+func _start_match(stage: String, mode: String, team: bool, seconds: int,
+		score_limit: int, damage_scoring: bool, lineup: Array[Dictionary] = []) -> void:
 	var path: String = menu.stage_path(stage)
 	if not ResourceLoader.exists(path):
 		menu.back()
@@ -161,7 +216,8 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 	menu.hide()
 	menu.process_mode = Node.PROCESS_MODE_DISABLED
 	if front:
-		front.before_match(_start_match.bind(stage, mode, team, seconds, score_limit, damage_scoring))
+		front.before_match(_start_match.bind(stage, mode, team, seconds, score_limit, damage_scoring, lineup),
+				not lineup.is_empty())
 	if menu.keyboard_p1 and 0 not in bot_seats:
 		menu.pads.join_keyboard(0)
 	# The menu is 2D. Replace its viewport's space before any stage body
@@ -185,6 +241,7 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 	arena.bot_seats.assign(bot_seats)
 	arena.bot_difficulty.assign(bot_difficulty)
 	arena.custom_slots.assign(menu.custom_slots)
+	arena.selection = lineup
 	arena.mode_name = mode
 	arena.seconds = seconds
 	arena.score_limit = score_limit
@@ -205,7 +262,10 @@ func _return_to_menu(arena: Node) -> void:
 	bot_seats.assign(arena.bot_seats)
 	bot_difficulty.assign(arena.bot_difficulty)
 	menu.bot_seed = arena.bot_seed
-	menu.custom_slots.assign(arena.custom_slots)
+	if arena.selection.is_empty() or arena.hud.controller.rematch:
+		menu.custom_slots.assign(arena.custom_slots)
+	else:
+		menu.custom_slots.clear()
 	menu.keyboard_p1 = arena.keyboard_p1
 	menu.team = arena.team
 	arena.queue_free()

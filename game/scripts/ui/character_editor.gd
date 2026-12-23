@@ -69,7 +69,7 @@ const Prompts := preload("res://scripts/ui/controller_prompts.gd")
 var circle_selects := true:
 	get: return pads.swap_confirm_back if pads and pads.has_pads() else circle_selects
 
-@export var save_path := "user://character_editor.cfg"
+@export var save_path := Parts.SAVE_PATH
 @export var start_in_slots := false
 ## Additional locks from the host save. The stand-alone browser exposes the full catalog.
 @export var locked_heads := PackedInt32Array()
@@ -142,21 +142,12 @@ func _ready() -> void:
 		show_slots()
 
 
-func _valid(value: Variant) -> bool:
-	if not value is Array or value.size() != Parts.GRID.size():
-		return false
-	for i in Parts.GRID.size():
-		if not value[i] is int or not Parts.available(i, value[i]):
-			return false
-	return true
-
-
 func load_preset(index: int, factory := false) -> void:
 	if index < 0 or index >= Parts.PRESETS.size():
 		return
 	slot = index
 	var saved: Variant = _file.get_value("custom", str(slot), [])
-	parts = saved.duplicate() if not factory and _valid(saved) else Parts.PRESETS[slot].duplicate()
+	parts = saved.duplicate() if not factory and Parts.valid(saved) else Parts.PRESETS[slot].duplicate()
 	_preview_tick = 0.0
 	_turntable.rotation.y = 0
 	_refresh_fighter(false)
@@ -165,15 +156,23 @@ func load_preset(index: int, factory := false) -> void:
 
 
 func save_preset() -> Error:
-	if not _valid(parts):
+	if not Parts.valid(parts):
 		return ERR_INVALID_DATA
 	var next := ConfigFile.new()
 	for i in Parts.PRESETS.size():
 		var data: Variant = _file.get_value("custom", str(i), [])
-		if i == slot or _valid(data):
+		if i == slot or Parts.valid(data):
 			next.set_value("custom", str(i), parts.duplicate() if i == slot else data)
 	next.set_value("editor", "slot", slot)
-	var error := next.save(save_path)
+	# Replace only after a successful write, preserving the other slots
+	# and the last complete file if a save fails.
+	var target := ProjectSettings.globalize_path(save_path)
+	var pending := target + ".tmp"
+	var error := next.save(pending)
+	if error == OK:
+		error = DirAccess.rename_absolute(pending, target)
+	if error != OK and FileAccess.file_exists(pending):
+		DirAccess.remove_absolute(pending)
 	if error != OK:
 		save_failed.emit(error)
 		return error
