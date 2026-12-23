@@ -67,7 +67,8 @@ func strike_ball(kind: StringName, point: Vector3, source: Object, player: Activ
 		player.combat_cue.emit(&"lightning_explosion", point)
 
 
-func strike(start: Vector3, end: Vector3, reach: float, recoil := Vector3.UP * 3) -> bool:
+# A heavy punch supplies its facing. A dash supplies the full recoil vector.
+func strike(start: Vector3, end: Vector3, reach: float, impact: Variant = 0.0) -> bool:
 	var closest: Node3D
 	var distance := INF
 	for disc in discs:
@@ -79,6 +80,13 @@ func strike(start: Vector3, end: Vector3, reach: float, recoil := Vector3.UP * 3
 			closest = disc
 	if closest == null:
 		return false
+	var drive := 0.0
+	var recoil := Vector3.UP * 3
+	if impact is Vector3:
+		recoil = impact
+	elif impact != 0:
+		drive = impact
+		recoil = Vector3(5.6 * drive, 8.5, 0)
 	hit_radius = closest.get_meta(&"radius")
 	var left := int(closest.get_meta(&"hits")) - 1
 	if left > 0:
@@ -89,11 +97,11 @@ func strike(start: Vector3, end: Vector3, reach: float, recoil := Vector3.UP * 3
 		create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).tween_property(closest, "scale:x", 1.0, .085)
 		return true
 	discs.erase(closest)
-	_break(closest, recoil)
+	_break(closest, drive, recoil)
 	return true
 
 
-func _break(disc: Node3D, recoil: Vector3) -> void:
+func _break(disc: Node3D, drive: float, recoil: Vector3) -> void:
 	# Split the concentric face into sectors. Fragments are visual only.
 	for i in 5:
 		var shard := MeshInstance3D.new()
@@ -114,12 +122,13 @@ func _break(disc: Node3D, recoil: Vector3) -> void:
 					mesh.surface_set_normal(Vector3.BACK)
 					mesh.surface_add_vertex(vertex + Vector3.BACK * front)
 			mesh.surface_end()
-		var velocity := outward * 4 + recoil
+		var velocity := recoil + outward * (2.3 if drive != 0 else 4.0)
 		var origin := shard.position
+		var fall := 14.0 if drive != 0 else 10.0
 		var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		tween.tween_method(func(t: float) -> void:
-			shard.position = origin + velocity * t + Vector3.DOWN * 10 * t * t
-			shard.rotation = Vector3(3, 4, 7) * t
+			shard.position = origin + velocity * t + Vector3.DOWN * fall * t * t
+			shard.rotation = Vector3(3, 4, 7 + drive * i * 4) * t
 			shard.scale = Vector3.ONE * minf(1, (1 - t) * 5), 0.0, 0.97, 0.97)
 		tween.tween_callback(shard.queue_free)
 	disc.queue_free()
