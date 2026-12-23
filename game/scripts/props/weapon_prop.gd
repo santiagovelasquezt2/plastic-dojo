@@ -320,8 +320,15 @@ func _physics_process(dt: float) -> void:
 		if holder.knocked_down or holder.health == 0 or not is_instance_valid(_hand):
 			drop()
 		else:
-			if holder.action == &"throw" and _grip_offset != 0:
-				_set_grip_offset(move_toward(_grip_offset, 0, 2.6 * dt))
+			if kind == &"staff" or kind == &"fish":
+				var socket := .285
+				if kind == &"staff":
+					var turning := holder._staff_turn and holder._weapon_clock >= 0
+					socket = 0.0 if turning else -.30 * holder.facing
+				if holder.action == &"throw":
+					socket = 0.0
+				if _grip_offset != socket:
+					_set_grip_offset(move_toward(_grip_offset, socket, 3.0 * dt))
 			# T 4810–4822, about 0.2 s to bring the shaft down to horizontal.
 			var turn := angle_difference(rotation.z, _angle)
 			var whip := kind in [&"fish", &"nunchaku"] and holder._whip_turn and holder._weapon_clock >= 0

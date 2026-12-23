@@ -178,8 +178,6 @@ func _weapon_arm(side: String, prop: WeaponProp, support: bool) -> void:
 		var along := to_shoulder.dot(shaft)
 		var radius := sqrt(maxf(0, (a + b) ** 2 - to_shoulder.length_squared() + along * along))
 		var grip := .32 if side == "L" else -.32
-		if prop._grip_offset != 0:
-			grip = -prop._grip_offset * (-1 if support else 1)
 		target = centre + shaft * clampf(grip, along - radius, along + radius)
 	var span := target - upper.global_position
 	var d := clampf(span.length(), absf(b - a) + .001, a + b - .001)

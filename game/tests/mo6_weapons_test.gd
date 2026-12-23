@@ -146,6 +146,8 @@ func _grips() -> void:
 		var gap := [0., 0.]
 		var guard := [0., 0.]
 		var flex := 0.0
+		var last_socket := [0., 0.]
+		var trails := 0
 		for tick in range(-30 * step, length * step):
 			if tick == 0 and kind != "shuriken":
 				for f in arena.fighters:
@@ -156,6 +158,10 @@ func _grips() -> void:
 			await process_frame
 			if tick < -12 * step:
 				continue
+			for burst in arena.vfx._bursts:
+				if burst.kind in [&"staff_trail", &"whip_trail"]:
+					_check(burst.origin.distance_to(burst.end) < .85, "short trail segment")
+					trails += 1
 			for i in 2:
 				var item := items[i]
 				var f: ActiveRagdollFighter = arena.fighters[i]
@@ -173,6 +179,9 @@ func _grips() -> void:
 					high[i] = maxf(high[i], height)
 					low[i] = minf(low[i], height)
 				if kind == "staff":
+					if tick >= 0:
+						_check(absf(item._grip_offset - last_socket[i]) < .051 / step, "smooth grip change")
+					last_socket[i] = item._grip_offset
 					for hand in [palm, _palm(f, "R" if front == "L" else "L")]:
 						var local: Vector3 = pose.affine_inverse() * hand
 						var distance := Vector2(local.x, local.z).length()
@@ -188,7 +197,9 @@ func _grips() -> void:
 				if kind == "fish":
 					_check(absf(item._grip_offset - .285) < .001, "grip at tail")
 					flex = maxf(flex, absf(item._bend))
-		print(kind, " guard=", guard, " high=", high, " low=", low, " gap=", gap, " peak=", peak, " bend=", flex)
+		print(kind, " palm gaps (m) ", gap)
+		if kind in ["staff", "nunchaku"]:
+			_check(trails > 0, kind + " moving tips leave trails")
 		for i in 2:
 			_check(guard[i] < .42, kind + " guard below chin", guard[i])
 			_check(gap[i] < .16, kind + " visible fist", gap[i])

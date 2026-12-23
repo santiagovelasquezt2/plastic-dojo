@@ -370,7 +370,6 @@ func swing_prop(aim: Vector2, full_turn := false) -> void:
 			if _weapon_clock < 0 or (full_turn and not _staff_turn):
 				_weapon_clock = 0
 				_staff_turn = full_turn
-				held_prop._set_grip_offset(0 if full_turn else -.30 * facing)
 			elif not _staff_turn and absf(aim.x) > 0.7 and _weapon_clock < 22:
 				_weapon_clock = 22
 		held_prop.swing(aim)
@@ -1648,7 +1647,7 @@ func _timeline(dt: float) -> Motion.Pose:
 			_seat_grip(held_prop)
 	if has_melee_weapon() and _weapon_pause > 0:
 		_weapon_pause = maxf(0, _weapon_pause - step)
-		if _weapon_clock >= 0:
+		if _weapon_clock >= 0 and _motion:
 			return _motion
 	var special := _special_pose(step, base)
 	if special:
@@ -1677,7 +1676,6 @@ func _timeline(dt: float) -> Motion.Pose:
 		_weapon_clock += step
 		if _weapon_clock >= 54:
 			_weapon_clock = -1
-			held_prop._set_grip_offset(-.30 * facing)
 			if _staff_turn:
 				held_prop.swing(Vector2.RIGHT)
 		return pose
