@@ -21,6 +21,8 @@ Graphical launches open **Press Start**. Either `--couch` or a controller detect
 
 **Character Editor** uses five numbered slots. Choose a slot, confirm the preview, change categories with the shoulders and equip with confirm. Back opens the save dialog. Select Save and Exit to keep the design without entering a name. **Challenges** opens the tutorial and the available timed challenges.
 
+Preview the [title](compare/controllers/couch_title.png), [main menu](compare/controllers/couch_main_menu.png), [Quick Match defaults](compare/controllers/couch_quick_match.png), [PlayStation](compare/controllers/couch_quick_match_ps5.png) and [Xbox](compare/controllers/couch_quick_match_xbox.png) prompts, [CPU lobby](compare/controllers/couch_lobby_botfill.png) and [TV pattern](compare/controllers/couch_safe_area_pattern.png).
+
 ## Play with two to four fighters
 
 **B on the keyboard**, **R3 + Create** on PlayStation or **View** on Xbox switches P2 between human and CPU.
@@ -56,7 +58,7 @@ export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
 ./play.sh
 ```
 
-The launcher imports automatically on a fresh checkout. Refresh the import after an update. On Linux set GODOT_BIN to your Godot 4.8 executable. Use `./play.sh --couch` to force fullscreen.
+Run the import on a fresh checkout and after updates. On Linux set GODOT_BIN to your Godot 4.8 executable. Use `./play.sh --couch` to force fullscreen.
 
 ## Controllers
 

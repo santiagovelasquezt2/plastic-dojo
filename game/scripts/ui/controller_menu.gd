@@ -96,7 +96,10 @@ func _party_input(event: InputEvent) -> void:
 			return
 	elif action == &"ui_cancel":
 		if seat < 0 or (not joy and seat not in pads.keyboard_seats):
-			_close_party(false)
+			# After the final player leaves, Back can return to Press Start.
+			# A spectator cannot close another player's lobby.
+			if owner_seat < 0:
+				_close_party(false)
 			return
 		pads.leave(seat)
 		cursor = seat

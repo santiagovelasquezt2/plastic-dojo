@@ -14,6 +14,7 @@ var direct_lobby := false
 var party := false
 var quick_play := false
 var borrowed := -1
+var restore_keyboard := false
 var replay: Callable
 var replaying := false
 var menu_owner: int:
@@ -131,6 +132,11 @@ func _quick_match() -> void:
 	quick_play = true
 	borrowed = menu_owner
 	if borrowed > 0:
+		# Keyboard reservations live outside the pad slots. As in Solo,
+		# temporarily clear P1 so only the selecting pad controls it.
+		restore_keyboard = 0 in pads.keyboard_seats
+		if restore_keyboard:
+			pads.leave(0)
 		pads.swap_pad_slots(borrowed)
 		menu_owner = 0
 	menu.keyboard_p1 = 0 in pads.keyboard_seats
@@ -158,7 +164,12 @@ func after_match(arena: Node) -> void:
 		arena.tree_exited.connect(replay.call_deferred, CONNECT_ONE_SHOT)
 		return
 	if borrowed > 0:
+		if 0 in pads.keyboard_seats:
+			pads.leave(0)
 		pads.swap_pad_slots(borrowed)
+		if restore_keyboard:
+			pads.join_keyboard(0)
+			restore_keyboard = false
 		menu_owner = borrowed
 	borrowed = -1
 	quick_play = false

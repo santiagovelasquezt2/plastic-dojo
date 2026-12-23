@@ -64,7 +64,7 @@ func _parity() -> void:
 	for frame in 12:
 		await RenderingServer.frame_post_draw
 	var observed := root.get_texture().get_image()
-	var expected := Image.load_from_file("res://../compare/matches_4p/glade_2p_main.png")
+	var expected := Image.load_from_file("res://../compare/controllers/couch_glade_2p_main.png")
 	observed.convert(Image.FORMAT_RGB8)
 	expected.convert(Image.FORMAT_RGB8)
 	_check(observed.get_data() == expected.get_data(), "Glade opening at zero overscan")
@@ -176,6 +176,8 @@ func _walk(guest: int) -> void:
 	_check(pads.seat_device(1) == guest and panel.players, "Start replaces CPU")
 	_tap(BACK, guest)
 	_check(pads.seat_device(1) < 0, "leave to CPU")
+	_tap(BACK, guest)
+	_check(panel.players and panel.owner_seat == 0, "spectator cannot dismiss lobby")
 	_tap(JOY_BUTTON_Y)
 	_check(title.visible and not panel.visible, "Done")
 	_tap(DOWN)
@@ -347,12 +349,32 @@ func _geometry(step: int) -> void:
 	var rects := [hud.footer_bounds(&"join", Vector2(252, 667), true),
 			hud.footer_bounds(&"results", Vector2(717, 633)),
 			Rect2(584, 658, 112, 32), Rect2(584, 14, 112, 32),
-			Rect2(0, 0, 1280, 720), Rect2(50, 59, 1180, 602), Rect2(241, 652, 798, 57)]
+			Rect2(0, 0, 1280, 720), Rect2(50, 59, 1180, 602), Rect2(241, 652, 798, 57),
+			Rect2(532, 582, 216, 63), Rect2(182, 90, 916, 540), Rect2(112, 64, 1056, 592),
+			Rect2(280, 152, 720, 434), Rect2(374, 42, 532, 632), Rect2(268, 90, 744, 540)]
 	for i in 4:
 		rects.append(Rect2(hud.POINTERS[i] - 30, 0, 250, 106))
 		rects.append(Rect2(hud._marker_layout[i + 1] - Vector2(16, 44), Vector2(32, 58)))
+		var column: int = hud.POINTERS[i] + 110
+		rects.append(hud.footer_bounds(&"combat", Vector2(column, 628), false, i))
+		rects.append(hud.footer_bounds(&"join", Vector2(column, 604), false, i))
+		var lobby := Vector2(185 + 303 * i, 503)
+		rects.append(Rect2(lobby.x - 125, 147, 250, 412))
+		rects.append(TV.prompt_rect(pads.prompt_kind, Prompts.row(pads, &"slot", i), lobby, 216))
+		rects.append(TV.prompt_rect(pads.prompt_kind, Prompts.row(pads, &"select", i),
+				Vector2(261 + 252 * i, 561), 210))
+	# Check the off-centre anchors as well as the editor and lobby's
+	# centred footer. Test each row with the active pad family's glyphs.
+	var anchors := {&"select": Vector2(886, 674), &"main": Vector2(723, 674),
+			&"controls": Vector2(640, 610), &"settings": Vector2(740, 610),
+			&"identify": Vector2(740, 610), &"pause": Vector2(734, 547),
+			&"disconnect": Vector2(724, 590), &"ok": Vector2(816, 591),
+			&"players": Vector2(780, 674), &"again": Vector2(640, 680),
+			&"lesson": Vector2(626, 630), &"quick": Vector2(640, 618)}
 	for screen in Prompts.ROWS:
-		var rect := TV.prompt_rect(pads.prompt_kind, Prompts.row(pads, screen), Vector2(640, 674), 1160)
+		var anchor: Vector2 = anchors.get(screen, Vector2(640, 674))
+		var rect := TV.prompt_rect(pads.prompt_kind, Prompts.row(pads, screen), anchor, 1160)
+		_check(roundi(rect.size.y * .66) * 1.5 * scale >= 32, "prompt size " + screen)
 		rects.append(rect)
 	for screen in SCREENS:
 		var fit := minf(screen.x / TV.BASE.x, screen.y / TV.BASE.y)
