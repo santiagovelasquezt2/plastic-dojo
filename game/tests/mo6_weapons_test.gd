@@ -193,6 +193,9 @@ func _grips() -> void:
 				if kind == "nunchaku":
 					var tip: RigidBody3D = item.get_node("FreeHandle")
 					var cap := tip.to_global(Vector3.LEFT * .295)
+					var join := tip.to_global(Vector3.RIGHT * .295)
+					var pin := item.to_global(Vector3.RIGHT * .295)
+					_check(absf(join.distance_to(pin) - .16) < .005, "constant link length", tick)
 					peak[i] = maxf(peak[i], cap.y - f.pelvis.global_position.y)
 					_check(cap.is_finite() and cap.distance_to(item.global_position) < 1.48, "free baton reach", tick)
 				if kind == "fish":

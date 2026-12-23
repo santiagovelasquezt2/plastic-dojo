@@ -86,11 +86,15 @@ REELS = {
         Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",)),
     ],
     "10_weapons_carry": [
-        Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
-        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "hit", "jump")),
+        Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "lean", "planted")),
+        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "launch", "retained")),
         Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("clay_pot", "throw", "hit")),
         # V2 5326 is the two-hand carry reference shared by pots and crates.
         Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck")),
+        # Keep the earlier contact regressions separate from the planted comparisons.
+        Shot("nunchaku_contact", "Nunchaku contact", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
+        Shot("fish_combo", "Two aimed fish swings", "n7a2gDxcmUo", 1406.071633, 30,
+             ("fish", "hit", "hit", "jump")),
     ],
     # object_grab_throw/measurements.json. Align the releases to run 4010,
     # right 3792, goal 646 and the flash before staff_floor 7289.

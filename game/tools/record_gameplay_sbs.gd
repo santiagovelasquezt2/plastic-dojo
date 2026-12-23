@@ -93,14 +93,18 @@ func _setup() -> void:
 			p1.health = 80
 		"victory":
 			_show_victory()
-		"nunchaku", "fish", "shuriken":
-			if shot == "nunchaku":
+		"fish":
+			# The left fighter keeps the tail after the right jacket lifts.
+			prop = _loose("fish", 0, 0)
+			prop.pickup(p2)
+		"nunchaku", "fish_combo", "nunchaku_contact", "shuriken":
+			if shot.begins_with("nunchaku"):
 				# Both fighters face outwards during the first Windmill pass.
 				p1.facing = -1
-				p2.facing = 1
-			_equip(shot)
+				p2.facing = -1 if shot == "nunchaku" else 1
+			_equip(shot.get_slice("_", 0))
 			prop = p1.held_prop
-			if shot == "nunchaku":
+			if shot.begins_with("nunchaku"):
 				_loose("nunchaku", 0, 0).pickup(p2)
 			elif shot == "shuriken":
 				targets = Targets.new()
@@ -214,10 +218,20 @@ func _stage_move() -> bool:
 			lens = Vector3(-.25, .95, 4.6)
 		"fish":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
+			a = Vector2(-5.98, .86)
+			b = Vector2(-6.65, .86)
+			lens = Vector3(-5.82, 1.18, 8.55)
+		"fish_combo":
+			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
 			a = Vector2(-5.74, .86)
 			b = Vector2(-6.43, .86)
 			lens = Vector3(-5.48, 1.16, 9.35)
 		"nunchaku":
+			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+			a = Vector2(-2.08, 3.52)
+			b = Vector2(.10, 3.48)
+			lens = Vector3(-.99, 4.07, 3.97)
+		"nunchaku_contact":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
 			a = Vector2(-1.95, 3.52)
 			b = Vector2(-.08, 3.48)
@@ -552,15 +566,38 @@ func _drive_move(f: int, edge: bool) -> void:
 						_once("target")
 						prop.queue_free()
 				previous_star = prop.global_position
-		"nunchaku", "fish":
-			if shot == "fish":
-				if edge and f in [14, 37]:
-					p1.swing_prop(Vector2.UP, true)
-				if edge and f == 43:
+		"fish":
+			if edge and f == 9:
+				p2.swing_prop(Vector2.UP, true)
+			if p2.held_prop == prop and p2._weapon_clock > 0 and absf(prop.angular_velocity.z) > 5:
+				_once("fish")
+			if p1.knocked_down and p1.pelvis.linear_velocity.y > 6:
+				_once("launch")
+			if f >= 62 and p2.grounded and prop.holder == p2 and p1.health == 90:
+				_once("retained")
+			arena.camera.position.y = 1.18 + .32 * smoothstep(38, 66, f)
+			arena.camera.position.z = 8.55 - .4 * smoothstep(4, 54, f)
+		"nunchaku":
+			if edge and f in [14, 55]:
+				p1.swing_prop(Vector2.UP, true)
+			if edge and f == 27:
+				p2.swing_prop(Vector2.LEFT, true)
+			if p1.held_prop and p1._weapon_clock > 0 and absf(prop.angular_velocity.z) > 5:
+				_once("nunchaku")
+			if p2.bodies.Torso.rotation_degrees.z > 28:
+				_once("lean")
+			if f >= 72 and p1.grounded and p2.grounded and p1.health == 100 and p2.health == 100 \
+					and p2.pelvis.global_position.x - p1.pelvis.global_position.x > 3.3:
+				_once("planted")
+		"nunchaku_contact", "fish_combo":
+			if shot == "fish_combo":
+				if edge and f in [7, 30]:
+					p1.swing_prop(Vector2(-1, .65 if f == 7 else -.45))
+				if edge and f == 51:
 					p1.press(&"jump")
 				if observed.has("fish") and not p1.grounded and p1.pelvis.linear_velocity.y > 4:
 					_once("jump")
-				p1.set_move(-.72 if f >= 17 and f < 46 else 0.0)
+				p1.set_move(-.68 if f >= 9 and f < 39 else 0.0)
 				arena.camera.position.z = 9.35 - .6 * smoothstep(4, 54, f)
 			else:
 				if edge and f in [1, 42]:
