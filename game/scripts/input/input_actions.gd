@@ -52,10 +52,14 @@ static func key(event: InputEventKey) -> Key:
 	return event.physical_keycode if event.physical_keycode else event.keycode
 
 
+static func inner_radius(kind: StringName) -> float:
+	return INNER_BY_KIND.get(kind, INNER)
+
+
 static func curve(stick: Vector2, kind: StringName, power: float) -> Vector2:
-	var inner: float = INNER_BY_KIND.get(kind, INNER)
+	var inner := inner_radius(kind)
 	var radius := stick.length()
-	if radius <= inner:
+	if radius <= inner or is_equal_approx(radius, inner):
 		return Vector2.ZERO
 	return stick / radius * pow(minf(1, (radius - inner) / (OUTER - inner)), power)
 

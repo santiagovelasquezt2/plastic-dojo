@@ -54,7 +54,11 @@ static func classify(pad_name: String, guid := "", vendor = 0, product = 0) -> S
 
 func _connection_changed(id: int, connected: bool) -> void:
 	if connected:
-		_attach(Device.new(id, Input.get_joy_name(id), Input.get_joy_guid(id), Input.get_joy_info(id)))
+		var info := Input.get_joy_info(id)
+		var pad := Device.new(id, Input.get_joy_name(id), Input.get_joy_guid(id), info)
+		print_verbose("[Pads] %s GUID=%s VID=%04x PID=%04x serial available=%s" % [
+			pad.label, pad.guid, info.get("vendor_id", 0), info.get("product_id", 0), not pad.serial.is_empty()])
+		_attach(pad)
 	else:
 		_detach(id)
 
@@ -211,7 +215,7 @@ func _input(event: InputEvent) -> void:
 			var was_paused := get_tree().paused
 			seat = join(event.device)
 			# A replacement pad's join press must not also attack or pause again.
-			if was_paused and not get_tree().paused:
+			if was_paused and seat >= 0:
 				get_viewport().set_input_as_handled()
 				return
 		held = pad.held
@@ -277,7 +281,10 @@ func running(seat: int, movement: float) -> bool:
 	# Test the original physical threshold before response shaping.
 	if seat_device(seat) >= 0:
 		var pad := _seats[seat]
-		movement = (pad.left + Actions.direction(pad.held)).limit_length().x
+		var raw := Actions.direction(pad.held)
+		if pad.left.length() > Actions.inner_radius(pad.kind):
+			raw += pad.left
+		movement = raw.limit_length().x
 	return absf(movement) > Actions.THRESHOLDS.x
 
 
