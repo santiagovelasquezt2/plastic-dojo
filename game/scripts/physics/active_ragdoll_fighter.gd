@@ -120,6 +120,9 @@ var _air_take := -1
 var _dive_burst := false
 var _extra_jump := false
 var _jump_take := -1
+var _wall_brace := 0.0
+var _wall_x := 0.0
+var _bridge_jump := false
 var _swing_tick := 0.0
 var _throw_take := -1
 var _carry_clock := 0.0
@@ -385,7 +388,7 @@ func swing_prop(aim: Vector2, full_turn := false) -> void:
 ## World XY, positive Y up. Guard latches until release_action(). For a
 ## platform grab, sustained meditation or a charged ball, pass hold=true.
 ## Punch with a captive throws. Kick swings the captive into the floor. Down + jump drops through a platform.
-## Jump again near a wall to rebound, or while falling for a second launch.
+## Jump again near a wall to rebound, or after the initial rise for a second launch.
 ## Aim a strike down in flight to dive. Taunt plays once. Victory loops on hold.
 func press(move: StringName, aim := Vector2.ZERO, hold := false) -> void:
 	if is_instance_valid(held_by):
@@ -487,15 +490,23 @@ func _physics_process(dt: float) -> void:
 			_start(_request, dt)
 		_request = &""
 	if is_instance_valid(grip):
-		# Let the pin carry the weight. Only internal couples drive the pump.
-		_motion = Motion.sample(Motion.SWING, _swing_tick)
-		_swing_tick += dt * 60
-		if _swing_tick >= 364:
-			_swing_tick -= 49
-		_passive(dt)
-		pelvis.apply_central_force(Vector3.RIGHT * _axis * _mass * 7.0)
+		_balance(dt)
 		return
-	if action == &"" and absf(_axis) > 0.05 and not carrying:
+	if _wall_brace > 0:
+		_wall_brace = maxf(0, _wall_brace - dt * 60)
+		if _wall_brace == 0 or grounded:
+			_wall_brace = 0
+			_jump_clock = 6
+			grounded = false
+			_jumping = true
+			_flight_time = 0
+			_launch(Vector3(facing * 8.3, 6.4, 0))
+			var contact := pelvis.global_position
+			contact.x = _wall_x
+			contact.y -= .46
+			combat_cue.emit(&"wall_dust", contact)
+	var rebounding := _jump_take == 0 and _jump_clock >= 0 and _jump_clock < 17
+	if action == &"" and absf(_axis) > 0.05 and not carrying and not rebounding:
 		if not _turning and _gait == Motion.RUN and _run and grounded and facing * _axis < 0:
 			_turn_from_facing = facing
 			_turning = true
@@ -585,6 +596,8 @@ func _probe_floor() -> void:
 
 
 func _start(move: StringName, dt: float) -> void:
+	if _wall_brace > 0:
+		return
 	if move in [&"jump", &"double_jump", &"wall_jump"]:
 		if move != &"jump" and (grounded or is_instance_valid(grip)):
 			return
@@ -617,6 +630,8 @@ func _start(move: StringName, dt: float) -> void:
 			# Hanging dolls can start much lower than the normal takeoff.
 			var lift := UP_G * (RISE + dt * 0.5)
 			if from_grip:
+				if absf(_axis) > .05:
+					horizontal = clampf(horizontal, -6, 6)
 				lift += clampf((grip_y - pelvis.global_position.y - 1.6) * 2, 0, 2.5)
 			_launch(Vector3(horizontal, lift, 0))
 		return
@@ -724,29 +739,43 @@ func _start(move: StringName, dt: float) -> void:
 	_previous_tip = _tip()
 
 
-# The tree turn and second plank push are silhouette references only.
-# Keep the normal jump's rising edge immune to repeated button presses.
+# The trunk pass drops into the turn. A button press near bark gets
+# priority over the extra jump, even if the latter was already spent.
 func _air_jump(move: StringName, dt: float) -> void:
 	var origin := pelvis.global_position
-	var wall := 0
+	var v := _velocity()
 	if move != &"double_jump":
 		for side in [facing, -facing]:
-			var hit := _cast_ray(origin, origin + Vector3.RIGHT * side * 0.52, WORLD)
-			if hit and absf(hit.normal.x) > 0.75:
-				wall = -side
-				break
-	if not wall and (move == &"wall_jump" or _extra_jump or (move == &"jump" and _velocity().y > 0)):
+			var hit := _cast_ray(origin, origin + Vector3.RIGHT * side * .52, WORLD)
+			if hit and absf(hit.normal.x) > .75:
+				_clear_motion()
+				_jump_take = 0
+				_wall_x = hit.position.x
+				_wall_brace = 3.0 if v.y > 0 else 30.0
+				facing = -side
+				_jump_clock = 6
+				_jumping = true
+				return
+	if move == &"wall_jump" or _extra_jump:
+		return
+	if move == &"jump" and v.y > 0 and _flight_time < 12.0 / 60:
 		return
 	_clear_motion()
-	_jump_take = 0 if wall else 1
-	if wall:
-		facing = wall
-	else:
-		_extra_jump = true
+	_jump_take = 1
+	_extra_jump = true
 	_jump_clock = 6
 	_jumping = true
 	_flight_time = 0
-	_launch(Vector3(wall * RUN if wall else _velocity().x, UP_G * (RISE + dt * 0.5), 0))
+	# A running second push goes across the gap. From rest, spend
+	# the impulse on height. Do not add a second full jump to the arc.
+	_bridge_jump = absf(v.x) > WALK and _axis * v.x > 0
+	if absf(_axis) > .05:
+		v.x = _axis * RUN
+		facing = 1 if _axis > 0 else -1
+	var lift := maxf(5.5, v.y + 1.1) if _bridge_jump else 13.8
+	v.y = lift + UP_G * dt * .5
+	_launch(v)
+	combat_cue.emit(&"air_step", origin + Vector3.DOWN * .7)
 
 
 # T 10400–10422. The light briefly stalls halfway through travel.
@@ -1500,6 +1529,8 @@ func _clear_motion() -> void:
 	_coast_tick = -1
 	_air_dash = false
 	_jump_take = -1
+	_wall_brace = 0
+	_bridge_jump = false
 	_air_take = -1
 	_carry_clock = 0
 	_carry_base = null
@@ -1777,6 +1808,12 @@ func _reaction(step: float) -> Motion.Pose:
 
 func _timeline(dt: float) -> Motion.Pose:
 	var step := dt * 60
+	if is_instance_valid(grip):
+		var swing := Motion.sample(Motion.SWING, _swing_tick)
+		_swing_tick += step
+		if _swing_tick >= 364:
+			_swing_tick -= 49
+		return swing
 	if in_hitstun():
 		return _reaction(step)
 	if _coast_tick >= 0:
@@ -1795,7 +1832,7 @@ func _timeline(dt: float) -> Motion.Pose:
 		if not grounded and _jump_clock >= 65 and _jump_clock < 69:
 			_jump_clock = 65
 		base = Motion.sample(Motion.JUMP, _jump_clock)
-		if _jump_take >= 0 and _jump_clock < 24:
+		if _jump_take >= 0 and _jump_clock < (54 if _jump_take == 1 else 24):
 			var tick := _jump_clock - 6
 			match _jump_take:
 				0: tick = minf(51, 28 + tick)
@@ -1807,9 +1844,12 @@ func _timeline(dt: float) -> Motion.Pose:
 			grounded = false
 			_flight_time = 0
 			_launch(Vector3(_velocity().x, UP_G * (RISE + dt * 0.5), 0))
-		_jump_clock += step
+		if _wall_brace == 0:
+			_jump_clock += step
 		if _jump_clock >= 83:
 			_jump_clock = -1
+			_jump_take = -1
+			_bridge_jump = false
 			_standing_jump = false
 	else:
 		base = _locomotion(step)
@@ -1949,7 +1989,32 @@ func _aerial_pose(aim: float) -> Array[float]:
 		arm, arm + 7, 46, -22], maxf(first, second))
 
 
+func _swing_pose() -> Array[float]:
+	if is_instance_valid(grip):
+		# Measure the actual radius instead of playing a rotation on a
+		# timer. The wrist pin stays put when a pump reverses direction.
+		var r := pelvis.global_position - grip.global_position
+		var roll := rad_to_deg(atan2(r.x, -r.y)) * facing
+		var bend := lerpf(72, 9, smoothstep(210, 243, _swing_tick))
+		var chains: Array[float] = [0, 0, 7, 157, 169, bend * .5, -bend * .5, -164, -178, bend * .65, -bend * .35]
+		for i in chains.size():
+			chains[i] += roll
+		return _oriented(chains)
+	if _jump_take == 0:
+		if _wall_brace > 0:
+			return _oriented([-3, -7, 4, 14, 119, -16, -29, 36, 135, 76, -14])
+		return _oriented([-12, -26, -10, -50, 34, -33, -76, 55, 129, 69, -20])
+	var t := _jump_clock - 6
+	# The back stays visible above the right planks through most of
+	# descent. A final curl brings both feet beneath the body.
+	var turn := smoothstep(0, 15, t) * (1 - smoothstep(22, 34, t))
+	var tucked: Array[float] = [-4, -9, 5, 9, 98, 48, -45, 46, 132, 87, -24]
+	return _blend_air(tucked, [91, 108, 100, 147, 186, 92, 60, 101, 124, 102, 83], turn)
+
+
 func _pose() -> Array[float]:
+	if _motion.clip == Motion.SWING and (is_instance_valid(grip) or _jump_take in [0, 1]):
+		return _swing_pose()
 	var pose_angles := _motion.targets()
 	var lean := pose_angles[1]
 	var head := pose_angles[2]
@@ -2001,6 +2066,19 @@ func _pose() -> Array[float]:
 		lower = lerpf(lower, 156, curl)
 		rear_upper = lerpf(rear_upper, -110, curl)
 		rear_lower = lerpf(rear_lower, -162, curl)
+	if _motion.clip == Motion.JUMP and _jumping and absf(_axis) > .05 and _motion.tick < 22:
+		# The chin stays above the collar as the front knee comes up.
+		var drive := 1 - smoothstep(15, 22, _motion.tick)
+		lean = lerpf(lean, -15, drive)
+		head = lerpf(head, -7, drive)
+		thigh = lerpf(thigh, 72, drive)
+		shin = lerpf(shin, -15, drive)
+		rear_thigh = lerpf(rear_thigh, 9, drive)
+		rear_shin = lerpf(rear_shin, -29, drive)
+		upper = lerpf(upper, 32, drive)
+		lower = lerpf(lower, 119, drive)
+		rear_upper = lerpf(rear_upper, -32, drive)
+		rear_lower = lerpf(rear_lower, 55, drive)
 	if _motion.clip == Motion.RUN and _turning:
 		var turn_weight := smoothstep(0, 8, _motion.tick)
 		lean *= turn_weight
@@ -2375,6 +2453,17 @@ func _ground_height() -> float:
 
 
 func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
+	if is_instance_valid(grip):
+		var radius := pelvis.global_position - grip.global_position
+		var tangent := Vector3.BACK.cross(radius).normalized()
+		var pump := smoothstep(201, 245, _swing_tick)
+		var desired := _axis * lerpf(2, 9.4, pump)
+		var acceleration := clampf((desired - velocity.dot(tangent)) * 8, -30, 30)
+		return tangent * acceleration
+	if _wall_brace > 0:
+		var x := _wall_x + facing * .23
+		var slide := clampf(velocity.y - gravity * dt, -7.6, -.45)
+		return Vector3((x - pelvis.global_position.x) * 220 - velocity.x * 26, gravity + (slide - velocity.y) / dt, 0)
 	var speed := _axis * (RUN if _run else WALK)
 	var rate := 14.0 if grounded else 3.6
 	if not grounded or _motion.clip != Motion.IDLE or action != &"" or _rise_time > 0:
@@ -2437,6 +2526,9 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		speed = 0
 	elif _motion.clip == Motion.STAFF and _staff_turn:
 		speed += clampf(_motion.velocity.x, -3, 3) * facing
+	if _jump_take == 0 and not grounded and _jump_clock < 17 and action == &"":
+		speed = facing * 8.3
+		rate = 10
 	if _air_strike() and not grounded:
 		# A running kick crosses the bridge gap. On release the feet draw
 		# back under the hips instead of hanging at the jump apex.
@@ -2593,6 +2685,8 @@ func _balance(dt: float) -> void:
 		_flight_time += dt
 	if action == &"firefly" and frame > 4 and frame <= 26:
 		gravity = 0
+	if _jump_take in [0, 1] and _jumping and action == &"":
+		gravity = 33.0 if _jump_take == 0 or _bridge_jump else UP_G
 	if _air_strike() and not grounded:
 		gravity = 34.0 if _air_take == 0 else 43.0
 	var accel := _drive_root(dt, velocity, gravity)
@@ -2686,6 +2780,12 @@ func _balance(dt: float) -> void:
 			zeta = 0.72
 		if _motion.clip == Motion.SUPINE and i == 1 and _motion.tick >= 24:
 			zeta = 0.58
+		if _motion.clip == Motion.JUMP and _jumping and absf(_axis) > .05 and i == 2:
+			k = 1.8
+			zeta = .86
+		if _motion.clip == Motion.SWING and _jump_take in [0, 1]:
+			k = 1.95
+			zeta = .82
 		if _air_strike():
 			k = 2.15 if i < 3 or leading_arm else 1.65
 			zeta = .81
