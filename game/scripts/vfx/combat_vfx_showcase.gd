@@ -24,7 +24,31 @@ func _ready() -> void:
 	if cue == &"ko":
 		camera.position = Vector3(0, 1.25, 8.7)
 		point = Vector3.UP * FX.H * 1.25
-	var moving := cue in [&"charge", &"palm", &"lightning_ball", &"chi_aura", &"firefly"]
+	# Match the contact-plane scale of the 720p takes without rotating the
+	# camera or altering the world-space effect geometry.
+	var pixels_per_height := 0.0
+	match cue:
+		&"hit", &"kick", &"punch":
+			pixels_per_height = 245.0 - minf(age, 15) * 3.0
+			point = Vector3(0.38, 0.43, 0)
+		&"charge":
+			pixels_per_height = 243.0
+			point = Vector3(-0.68, 1.09, 0)
+		&"firefly":
+			pixels_per_height = 103.0
+			point = Vector3(0.33, 4.89, 0)
+		&"guard", &"block":
+			$Glade.free()
+			var stage := preload("res://scenes/stages/ninja_hideout.tscn").instantiate()
+			add_child(stage)
+			camera = stage.get_node("Camera3D")
+			camera.make_current()
+			point = Vector3(3.1, 2.16, 2.5)
+			pixels_per_height = 275.0
+	if pixels_per_height > 0:
+		var focal := 360.0 / tan(deg_to_rad(camera.fov * 0.5))
+		camera.global_position = point + Vector3.BACK * FX.H * (focal / pixels_per_height + 0.14)
+	var moving := cue in [&"guard", &"charge", &"palm", &"lightning_ball", &"chi_aura", &"firefly"]
 	if cue == &"lightning_arc":
 		vfx.lightning_arc(point - Vector3.RIGHT, point + Vector3.RIGHT)
 	elif not moving:
@@ -33,7 +57,8 @@ func _ready() -> void:
 		if moving:
 			var offset := Vector3.ZERO
 			if cue == &"firefly":
-				offset = Vector3(0.6, 0.28, 0) + Vector3(0.91, 0.41, 0) * (i - age) * 7.0 / 60
+				var lag := float(age - i)
+				offset = Vector3(-0.058 * lag + 0.0014 * lag * lag, -0.094 * lag, 0)
 			elif cue == &"lightning_ball":
 				offset.x = 0.6 + (i - age) * 9.0 / 60
 			vfx.track(cue, point + offset * FX.H, self)
