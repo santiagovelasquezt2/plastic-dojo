@@ -16,30 +16,61 @@ tonemap_mode = 0
 size = Vector3(0.5, 20, 2)
 
 [sub_resource type="Shader" id="Shader_lens"]
-code = "shader_type canvas_item;
-render_mode unshaded, blend_disabled;
+code = "shader_type spatial;
+render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never, depth_test_disabled;
 uniform sampler2D scene : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
+
+void vertex() {
+    POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+
 void fragment() {
     vec2 uv = SCREEN_UV;
-    float r = length((uv - vec2(0.5)) * 2.0);
-    float edge = smoothstep(0.52, 1.38, r);
-    float scale = max(0.0, log2(1.0 / (360.0 * SCREEN_PIXEL_SIZE.y)));
+    float z = mix(CLIP_SPACE_FAR, 1.0, textureLod(depth, uv, 0.0).r);
+    vec4 view = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, z, 1.0);
+    vec3 world = (INV_VIEW_MATRIX * (view / view.w)).xyz;
+
+    // Focus follows the combat plane. Increase diffusion off axis for the
+    // enclosing trees and rocks while keeping the central bronze in focus.
+    float off_axis = smoothstep(1.1, 4.6, abs(world.x));
+    float near_blur = smoothstep(0.45, 2.35, world.z);
+    float far_blur = smoothstep(2.5, 12.0, -world.z);
+    float framing = off_axis * smoothstep(0.35, 1.1, -world.z);
+    float blur = max(near_blur, max(far_blur, framing * 0.85));
+    float scale = max(0.0, log2(VIEWPORT_SIZE.y / 360.0));
+    vec2 pixel = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) / 360.0;
+    // Integrate a soft disk explicitly so Compatibility also diffuses
+    // silhouettes on devices without screen mip levels.
+    vec2 radius = pixel * mix(1.7, 4.25, blur);
+    vec2 dir = vec2(1.0, 0.0);
+    mat2 turn = mat2(vec2(-0.737369, 0.675490), vec2(-0.675490, -0.737369));
+    vec3 disk = vec3(0.0);
+    for (int i = 0; i < 16; i++) {
+        float r = (float(i) + 0.5) / 16.0;
+        disk += textureLod(scene, uv + radius * dir * sqrt(r), scale + blur).rgb * (1.5 - r);
+        dir = turn * dir;
+    }
     vec3 sharp = textureLod(scene, uv, 0.0).rgb;
-    vec3 soft = textureLod(scene, uv, scale + 1.39 + 0.48 * edge).rgb;
+    vec3 soft = mix(sharp, disk / 16.0, mix(0.87, 1.0, smoothstep(0.0, 0.48, blur)));
     vec3 bloom = textureLod(scene, uv, scale + 3.25).rgb;
     vec3 halo = textureLod(scene, uv, scale + 4.7).rgb;
-    // The backlit skyline diffuses more broadly than the dark foreground.
+    float edge = smoothstep(0.52, 1.38, length((uv - vec2(0.5)) * 2.0));
     float light = smoothstep(0.23, 0.62, halo.b);
-    vec3 color = mix(sharp, soft, 0.63 + edge * 0.18 + light * 0.17);
-    color = mix(color, bloom, 0.08 + 0.19 * light + 0.08 * edge);
-    color += max(bloom - soft, vec3(0.0)) * 0.15;
+    vec3 color = mix(soft, bloom, 0.08 + 0.16 * light + 0.07 * edge);
+    color += max(bloom - soft, vec3(0.0)) * 0.14;
     color += max(halo - vec3(0.33), vec3(0.0)) * 0.14 * (1.0 - soft);
     color += max(bloom - vec3(0.54), vec3(0.0)) * 0.06;
-    COLOR = vec4(color * (1.0 - edge * mix(0.32, 0.09, light)), 1.0);
+    ALBEDO = color * (1.0 - edge * mix(0.32, 0.09, light));
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_lens"]
 shader = SubResource("Shader_lens")
+render_priority = -100
+
+[sub_resource type="QuadMesh" id="Quad_lens"]
+material = SubResource("Material_lens")
+size = Vector2(2, 2)
 
 [node name="Village" type="Node3D"]
 script = ExtResource("1_stage")
@@ -98,14 +129,8 @@ position = Vector3(-1.5, 0.05196078, 0)
 [node name="SpawnP4" type="Marker3D" parent="."]
 position = Vector3(1.8, 0.13305556, 0)
 
-[node name="Lens" type="CanvasLayer" parent="."]
-layer = -5
-
-[node name="Diffusion" type="ColorRect" parent="Lens"]
-material = SubResource("Material_lens")
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
+[node name="Lens" type="MeshInstance3D" parent="Camera3D"]
+position = Vector3(0, 0, -0.2)
+cast_shadow = 0
+extra_cull_margin = 64.0
+mesh = SubResource("Quad_lens")
