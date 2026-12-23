@@ -2,12 +2,13 @@
 
 [ext_resource type="Script" path="res://scripts/stages/city_park_stage.gd" id="1_stage"]
 [ext_resource type="PackedScene" path="res://assets/stages/city_park/city_park.glb" id="2_model"]
+[ext_resource type="Script" path="res://assets/stages/city_park/finishes.gd" id="3_finishes"]
 
 [sub_resource type="Environment" id="Environment_park"]
 background_mode = 1
 background_color = Color(0.051, 0.063, 0.082, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.45, 0.49, 0.72, 1)
+ambient_light_color = Color(0.32, 0.37, 0.66, 1)
 ambient_light_energy = 0.38
 reflected_light_source = 1
 tonemap_mode = 0
@@ -15,6 +16,7 @@ tonemap_mode = 0
 [sub_resource type="Shader" id="Shader_lens"]
 code = "shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled;
+uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform sampler2D scene : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -22,18 +24,24 @@ void vertex() {
 void fragment() {
 	float scale = max(0.0, log2(VIEWPORT_SIZE.y / 360.0));
 	vec3 sharp = textureLod(scene, SCREEN_UV, 0.0).rgb;
-	vec3 soft = textureLod(scene, SCREEN_UV, scale + 1.18).rgb;
-	vec3 near_light = textureLod(scene, SCREEN_UV, scale + 2.8).rgb;
-	vec3 far_light = textureLod(scene, SCREEN_UV, scale + 4.25).rgb;
-	vec3 base = mix(sharp, soft, 0.69);
-	vec3 bloom = max(near_light - (OUTPUT_IS_SRGB ? 0.12 : 0.035), vec3(0.0));
-	bloom += max(far_light - (OUTPUT_IS_SRGB ? 0.086 : 0.015), vec3(0.0));
-	// Preserve blue-grey separation at the toe of the Compatibility curve.
-	vec3 fill = OUTPUT_IS_SRGB ? vec3(0.033, 0.034, 0.037) : vec3(0.0016, 0.0017, 0.0022);
-	float shadow = 1.0 - smoothstep(0.0, OUTPUT_IS_SRGB ? 0.32 : 0.08, base.g);
-	vec3 color = base + fill * shadow + bloom * (OUTPUT_IS_SRGB ? 0.235 : 0.15);
-    float gray = dot(color, vec3(0.28, 0.55, 0.17));
-    ALBEDO = mix(color, vec3(gray), 0.11 * shadow);
+	// World-space depth keeps the tower in focus while the camera tracks.
+	float z = textureLod(depth, SCREEN_UV, 0.0).r;
+	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, OUTPUT_IS_SRGB ? z * 2.0 - 1.0 : z);
+	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
+	float distance_behind_lane = -(INV_VIEW_MATRIX * (view / view.w)).z;
+	float distant = smoothstep(3.0, 6.8, distance_behind_lane);
+	vec3 soft = textureLod(scene, SCREEN_UV, scale + 0.72 + distant * 0.78).rgb;
+	vec3 base = mix(sharp, soft, 0.40 + 0.48 * distant);
+	vec3 near_light = textureLod(scene, SCREEN_UV, scale + 2.4).rgb;
+	vec3 far_light = textureLod(scene, SCREEN_UV, scale + 3.8).rgb;
+	vec3 bloom = max(near_light - (OUTPUT_IS_SRGB ? 0.16 : 0.045), vec3(0.0));
+	bloom += max(far_light - (OUTPUT_IS_SRGB ? 0.12 : 0.025), vec3(0.0));
+	vec2 edge = abs(SCREEN_UV - 0.5) * 2.0;
+	float falloff = smoothstep(0.68, 1.45, length(edge));
+	float shade = 1.0 - smoothstep(0.0, OUTPUT_IS_SRGB ? 0.34 : 0.09, base.g);
+	vec3 fill = OUTPUT_IS_SRGB ? vec3(0.006, 0.006, 0.011) : vec3(0.0005, 0.0005, 0.001);
+	ALBEDO = base * (1.0 - 0.26 * falloff * shade) + fill * shade + bloom * 0.18;
+	ALPHA = 1.0;
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_lens"]
@@ -60,6 +68,7 @@ size = Vector3(0.5, 18, 2)
 script = ExtResource("1_stage")
 
 [node name="Scenery" parent="." instance=ExtResource("2_model")]
+script = ExtResource("3_finishes")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_park")
@@ -75,8 +84,8 @@ directional_shadow_max_distance = 24.0
 
 [node name="Fill" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-18, 35, 0)
-light_color = Color(0.98, 0.83, 0.74, 1)
-light_energy = 0.42
+light_color = Color(0.73, 0.76, 0.91, 1)
+light_energy = 0.29
 
 [node name="LeftLanterns" type="OmniLight3D" parent="."]
 position = Vector3(-2, 1.5, -1.2)
@@ -154,3 +163,5 @@ position = Vector3(-5, 2.625, 0)
 
 [node name="SpawnP4" type="Marker3D" parent="."]
 position = Vector3(3.5625, 2.2585227, 0)
+
+[connection signal="ready" from="." to="Scenery" method="apply_finishes"]
