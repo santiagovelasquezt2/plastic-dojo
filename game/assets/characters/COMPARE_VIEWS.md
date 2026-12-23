@@ -136,3 +136,7 @@ The [v7 validation notes](../../../research/review/fighter_faces_v7.md) cover th
 ## Face review v9
 
 The [v9 record](../../../research/review/fighter_faces_v9.md) covers the targeted fixes from the v8 critique. Xvfb was available, so the v9 PNGs come from the v6 Godot capture commands (output directory `v9`). Use the same panel sizes, reference times and crop rectangles as v5. Rebuild one slot with `-- --slots N` while iterating. A slot takes about eight seconds.
+
+## Face review v10
+
+The [v10 record](../../../research/review/fighter_faces_v10.md) covers the targeted fixes from the strict v9 critique. The v10 PNGs come from the v6 Godot capture commands (output directory `v10`), with the same panel sizes, reference times and crop rectangles as v5. The Bao showcase key light casts a hard brow shadow in the Compatibility renderer. Changing `shadow_opacity` or `shadow_normal_bias` has no visible effect there, so judge the eye area with that in mind.

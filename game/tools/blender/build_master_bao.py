@@ -173,11 +173,11 @@ def sweep(parent,name,mat,keys,axis=(1,0,0),steps=4,n=12,flute=0):
 
 
 ink = material('Socket umber', '#69402b', .43)
-skin = material('Honey vinyl', '#d18c42', .335)
+skin = material('Honey vinyl', '#c99a68', .45)
 bronze = material('Foot patina', '#a05b22', .415)
-whisker = material('Whisker', '#ddc4b5', .43)
-amber = material('Golden temple', '#c38758', .385)
-ivory = material('Ivory hair', '#f1d4a7', .411)
+whisker = material('Whisker', '#cdbab0', .48)
+amber = material('Golden temple', '#bf9271', .46)
+ivory = material('Ivory hair', '#e6cfae', .48)
 tooth = material('Enamel', '#c7aca0', .329)
 gum = material('Gums', '#713a32', .46)
 cream = material('Cream jacket', '#e5cbb4', .396)
@@ -234,12 +234,12 @@ def expression(y, angle, paint=False):
     hollow = hollow*hollow*(3-2*hollow)
     wrinkle = 1.6*np.sin(x/8) + 2.4*np.cos(x/21)
     if paint:
-        rgb = np.full((*x.shape,3), [182,123,80], np.float32)
+        rgb = np.full((*x.shape,3), [186,138,104], np.float32)
 
         def glaze(col, a):
             rgb[:] += (col-rgb)*(a*mask)[:,:,None]
 
-        glaze([216,162,113], .51*g(22,98,143,160))
+        glaze([212,168,132], .51*g(22,98,143,160))
         glaze([104,46,24], .52*g(123,225,75,340)*np.clip(-x/93,0,1))
         glaze([244,190,123], .48*g(50,214,75,36))
         glaze([149,82,48], .46*g(95,365,90,115))
@@ -247,17 +247,21 @@ def expression(y, angle, paint=False):
         for v in [upper,lower]:
             glaze([91,45,27], .17*g(63,v+4+wrinkle,58,7))
             glaze([235,192,140], .25*g(46,v-6+wrinkle,65,9))
-        glaze([255,196,141], .81*g(70,brow-4,76,11))
+        glaze([246,200,158], .7*g(70,brow-4,76,11))
         glaze([78,34,19], .36*g(0,255-.35*q,26,12))
-        glaze([68,29,15], .42*g(80,brow+26,52,17))
-        glaze([52,21,10], .3*g(80,brow+20+.002*(q-76)**2+wrinkle,55,10))
+        glaze([70,32,18], .42*g(0,246,4,18))
+        glaze([68,29,15], .2*g(80,brow+26,52,17))
+        glaze([52,21,10], .2*g(80,brow+19+.002*(q-76)**2+wrinkle,55,6))
         glaze([231,166,108], .83*g(78,lid+1,47,23))
         # Warm closed crescents: the shut lids arch up over one dark crease.
         crease = lid - 4.2*np.maximum(0,1-((q-78)/41)**2)
-        glaze([214,152,98], .55*g(78,crease-9,40,6))
-        glaze([96,46,24], .5*g(79,crease-3.5,40,3.2))
-        glaze([54,24,12], np.minimum(1,1.25*g(79,crease,38,2.4)))
-        glaze([128,68,38], .32*g(80,crease+5,36,3.5))
+        # Puffy, bright wrinkled lids squeezed round a thin dark crease.
+        glaze([244,202,160], .72*g(78,crease-8,38,6))
+        glaze([120,66,40], .38*g(79,crease-2.6,38,2.2))
+        glaze([66,30,16], np.minimum(1,.95*g(79,crease,36,1.4)))
+        glaze([238,192,148], .55*g(80,crease+5,34,3.5))
+        for k in (-1,1):
+            glaze([150,92,60], .22*g(80,crease-5+3*k+wrinkle,34,1.2))
         glaze([240,190,138], .42*g(83,lid+11,35,5))
         glaze([75,33,17], .2*g(85,lid+18+wrinkle,40,6))
         glaze([87,40,21], .24*g(106,lid+27-.14*(q-95),28,4))
@@ -276,7 +280,7 @@ def expression(y, angle, paint=False):
         glaze([236,171,122], .48*g(14,349,27,11))
         glaze([104,54,33], .39*g(111,384,14,50))
         rng = np.random.default_rng(1885)
-        for resolution, contrast in ((48, 2.6), (126, 2.4), (236, 1.2)):
+        for resolution, contrast in ((18, 5.5), (48, 5.0), (126, 3.4), (236, 1.4)):
             noise = rng.normal(0,contrast,(resolution,resolution)).astype('float32')
             grain = Image.fromarray(noise).resize((512,512), Image.Resampling.BICUBIC)
             rgb += np.asarray(grain)[:,:,None] * (.58+.75*g(71,306,146,126))[:,:,None]
@@ -288,10 +292,11 @@ def expression(y, angle, paint=False):
     relief = sum(2.21*g(56,v-6+wrinkle,78,12)-1.35*g(57,v+4+wrinkle,66,8) for v in [upper,lower])
     relief += 1.9*g(0,185,25,9)-1.42*g(0,195+.18*q,47,7)-1.3*g(13,205,9,18)
     # One continuous mould from the brow ridge down through the smile.
-    relief += (31*g(70,brow+3,80,22)+16*g(25,231,24,38)-17*g(79,266,62,31)
-        + 9*g(78,lid-13,43,14) - 1.2*g(82,lid-7,49,4)
+    relief += (22*g(70,brow+1,80,20)+8*g(25,231,24,38)-9*g(79,266,62,31)
+        + 11*g(50,brow-8,26,15) - 7*g(0,240,7,26)
+        + 9*g(78,lid-13,43,14) + 17*g(78,lid-4,36,8) - 1.2*g(82,lid-7,49,4)
         - 2.6*g(79,lid-4.2*np.maximum(0,1-((q-78)/41)**2),40,3)
-        + 6*g(78,lid+12,41,12) - 3*g(83,lid+18,50,4)
+        + 10*g(78,lid+11,40,11) - 3*g(83,lid+18,50,4)
         + 16*g(126,323,39,34) + 12*g(65,laugh,49,20)
         - 6*g(74,laugh+20,42,13) + 12*g(103,389,12,46)
         + 39*g(0,296,28,63) + 17*g(0,337,22,33)
@@ -309,7 +314,7 @@ def expression(y, angle, paint=False):
 
 def sculpt():
     expression(np.linspace(0,500,512)[:,None], np.linspace(-pi,pi,512), True)
-    face = material('Golden face', 'tang_face.png', .329)
+    face = material('Golden face', 'tang_face.png', .44)
     y = np.r_[lat[0:64:6], np.arange(82,218,6.), np.arange(218,465,4.5), np.linspace(465,500,8)]
     # Finer latitude spacing through the expression. UVs track true height.
     a = np.r_[np.linspace(-pi,-1.25,10,endpoint=False),
@@ -346,10 +351,10 @@ def sculpt():
         mirror('Sideburn',ivory,[(178,177,52,14,19),(186,212,61,19,23),
                (176,244,66,15,19),(172,281,52,10,10),(169,303,46,.3,.3)],
                n=36,flute=.085)
-        mirror('Moustache',whisker,[(2,380,209,4,3),(35,375,209,7,10),
-               (62,373,196,8,10),(83,382,181,7,9),(91,404,177,6,7),
-               (94+s,443,178,5,6),(94-3*s,490,183,4,6),(91+s,552,188,3,4),
-               (97+5*s,612,190,4,6),(102,644+7*s,193,.5,1)],
+        mirror('Moustache',whisker,[(2,380,209,3,2.4),(35,375,209,5.4,7.6),
+               (62,373,196,6,7.6),(83,382,181,5.3,6.8),(91,404,177,4.5,5.3),
+               (94+s,443,178,3.8,4.5),(94-3*s,490,183,3,4.5),(91+s,552,188,2.3,3),
+               (97+5*s,612,190,3,4.5),(102,644+7*s,193,.4,.8)],
                axis=(0,1,0),n=36,flute=.21)
         for k in (-1,1):
             mirror('WhiskerTip',ivory,[(49,375,197,3),(84+6*k,378,182,4),
@@ -371,8 +376,8 @@ def hair():
 
     a = np.linspace(-pi,pi,256)[None,:]
     t = np.linspace(0,1,256)[:,None]
-    dye = 1 - .21*((1-ribs(a,t))*.5)**2 - .10*t**4
-    Image.fromarray((dye[:,:,None]*[202,189,197]).astype('uint8')).save(TEX/'tang_beard.png')
+    dye = 1 - .16*((1-ribs(a,t))*.5)**2 - .10*t**4
+    Image.fromarray((dye[:,:,None]*[192,181,189]).astype('uint8')).save(TEX/'tang_beard.png')
     beard = material('Ivory ridges','tang_beard.png',.39)
     keys = [(453,6,3,182),(462,22,14,184),(490,46,24,186),
             (508,57,33,188),(555,72,39,189),(606,78,42,188),
@@ -383,7 +388,7 @@ def hair():
         row = []
         for a in np.linspace(-pi,pi,48,endpoint=False):
             groove = ribs(a,t)
-            r = 1+.024*groove-.013*groove**2
+            r = 1+.016*groove-.009*groove**2
             row.append(local(.79*rx*r*sin(a)+5*sin(5*t), y+4*t*t*cos(9*a+1.2), z+rz*r*cos(a)))
         rows.append(row)
         vs.append(t)
@@ -442,10 +447,11 @@ def jacket():
         5,64,folds)
 
     def opening(x,y,z,a):
-        return x,y+15*max(0,cos(a))**1.7+1.5*sin(a*5),z+5*max(0,cos(a))**1.7
+        return x,y+9*max(0,cos(a))**1.4+1.1*sin(a*5),z+3.4*max(0,cos(a))**1.4
 
-    loft(torso,'Collar',cream,[(164,24,16),(159,25,17),(158.7,26,18),
-        (159,27,19),(166,33.5,22),(167,33.5,22),(168,31,20)],2,56,opening)
+    # A rolled shawl collar that stands up round the neck.
+    loft(torso,'Collar',cream,[(164,23.5,16),(158.5,24.5,17),(157.8,26,18.5),
+        (158.2,27.5,19.5),(164.5,33.3,22.3),(166.5,33.5,22),(168,31,20)],2,56,opening)
     loft(torso,'Belt',band,[(221,26,18),(221.5,31,23),(222,32,23.4),
          (224.4,32,23.5),(225,31,23),(225.2,26,18)],2,48)
     loft(torso,'Skirt',cream,[(225,26,18),(228,27,18),(236,29,19),
@@ -610,8 +616,8 @@ def bake_recesses():
             if ob.name == 'PaintedFace':
                 # Bounce within the sockets keeps the closed eyelids visible.
                 y = (155-83-v.co.z/SCALE)/H
-                light += (1-light)*.71*exp(-((y-284)/16)**2)
-                light *= 1-.22*exp(-((y-263)/12)**2)
+                light += (1-light)*.85*exp(-((y-284)/18)**2)
+                light *= 1-.08*exp(-((y-263)/12)**2)
             if ob.name.startswith('Turnback'):
                 light *= .82
             ao.data[v.index].color = (light, light**1.14, light**1.2, 1)
