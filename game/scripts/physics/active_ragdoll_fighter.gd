@@ -223,6 +223,10 @@ var _default_throw := false
 var _aim := Vector3.ZERO
 var _hold := false
 var _requested_hold := false
+var _wakeup_request: StringName = &""
+var _wakeup_aim := Vector3.ZERO
+var _wakeup_hold := false
+var _wakeup_ticks := 0.0
 var _held_frames := 0.0
 var _phase_started := false
 var _hit: Array[Node] = []
@@ -565,13 +569,30 @@ func _physics_process(dt: float) -> void:
 			_flop(dt)
 			return
 	if in_hitstun():
+		if _getup_clip != &"":
+			if _request != &"":
+				_wakeup_request = _request
+				_wakeup_aim = _aim
+				_wakeup_hold = _requested_hold
+				_wakeup_ticks = 6.0
+			elif _wakeup_ticks > 0:
+				_wakeup_ticks = maxf(0, _wakeup_ticks - dt * 60)
+				if _wakeup_ticks == 0:
+					_wakeup_request = &""
 		_request = &""
 		_balance(dt)
 		# Keep the landing side through the very last motor sample.
-		if _sweep_rise and not in_hitstun():
-			if _roll_return:
-				facing = _roll_return
-			_clear_sweep()
+		if not in_hitstun():
+			if _sweep_rise:
+				if _roll_return:
+					facing = _roll_return
+				_clear_sweep()
+			if _wakeup_request != &"":
+				_request = _wakeup_request
+				_aim = _wakeup_aim
+				_requested_hold = _wakeup_hold
+				_wakeup_request = &""
+				_wakeup_ticks = 0
 		return
 	# A quick rethrow overlaps the pickup after four ticks of two-hand grip.
 	if _buffered_throw.is_finite() and carrying and _grab_clock >= 16:
@@ -1753,6 +1774,11 @@ func _flop(dt: float) -> void:
 	var catch_height := lerpf(.29, .46, _step_into_hit) if _roll_return else .48
 	if not grounded or pelvis.global_position.y - _ground_y > catch_height or _velocity().y > 1.2:
 		return
+	if not skim and not _throw_flight and pelvis.global_position.y - _ground_y < .24 and absf(_velocity().x) > 3.8:
+		# Bleed excess flat-floor skid speed on low sweeps (e.g. staff) so
+		# recovery settles around console timing (~31-36 ticks) instead of dragging.
+		var vx := _velocity().x
+		_push(Vector3.RIGHT * (move_toward(vx, 0, 12.5 * dt) - vx))
 	if not skim and absf(_velocity().x) > 3.8:
 		return
 	if _throw_flight and (not _sliding or _skip_time > 0):
@@ -1760,6 +1786,8 @@ func _flop(dt: float) -> void:
 	# A face-down skid can plant the palms before it stops moving.
 	if skim:
 		_down_time = minf(_down_time, .06)
+	elif not _throw_flight and not _roll_return:
+		_down_time = minf(_down_time, .16)
 	if _step_into_hit > 0:
 		# Spread the load over the planted foot. The second landing
 		# in T stays seated instead of bottoming out on the hips.
@@ -1768,18 +1796,18 @@ func _flop(dt: float) -> void:
 	_down_time -= dt
 	# S 9254 and T 3830. The halo is already broad while the body is
 	# still down. Throws have their own airborne/slide trigger above.
-	var cue_window := .011 if _roll_return else .11
+	var cue_window := .011 if _roll_return else (.11 if skim else .09)
 	if not _throw_flight and not _caught_sole and _down_time <= cue_window:
 		_recovery_halo()
 	if _down_time > 0 or (_sliding and absf(_velocity().x) > 0.25 and _down_time > -0.15):
 		return
 	_getup_clip = Motion.SUPINE if sin(bodies.Torso.rotation.z) * facing >= 0 else Motion.PRONE
-	# A bouncing head can already be partway through the roll. Match
-	# that torso angle instead of pulling the shoulders back to the floor.
+	# A bouncing head can already be partway through the roll. Limit lead
+	# so supine torso stays synchronized with pelvis crest and forward lean.
 	_roll_lead = 0
 	if _getup_clip == Motion.SUPINE:
 		var lean := bodies.Torso.rotation_degrees.z * facing
-		while _roll_lead < 16 and Motion.sample(Motion.SUPINE, _roll_lead).targets()[1] > lean:
+		while _roll_lead < 6 and Motion.sample(Motion.SUPINE, _roll_lead).targets()[1] > lean:
 			_roll_lead += 1
 	else:
 		# The passive fall has no driven pose. Enter the mirrored clip
@@ -1923,10 +1951,12 @@ func _passive(dt: float, struggle := 0.0) -> void:
 	var targets: Array = _motion.targets() if _motion != null and struggle == 0 else []
 	var strength := _motor_strength()
 	var curl := _motion and _motion.clip == Motion.FLOP and (_roll_return or absf(_slide_speed) > FAST_SWEEP)
+	var flop_tuck := _motion and _motion.clip == Motion.FLOP and not curl and not _throw_flight and not _wall_slammed
+	var launch_tuck := knocked_down and _hit_state == HitTier.LAUNCH and _flight == Combat.Flight.FREE
 	for i in range(1, _parts.size()):
 		if i == 1 and not (curl and _step_into_hit > 0):
 			continue
-		if i in [5, 9] and not curl:
+		if i in [5, 9] and not curl and not flop_tuck:
 			continue
 		var b := _parts[i]
 		var p := _parents[i]
@@ -1956,27 +1986,41 @@ func _passive(dt: float, struggle := 0.0) -> void:
 			if i == 1:
 				target = 0
 				k = .84 * _step_into_hit
+			elif i == 2:
+				# Pitch chest-down on prone dive; curl chin on supine floor settle
+				# (only after landing so T 3801->3828 flat-back timing stays exact).
+				if not _roll_return:
+					target = 16.0
+					k = .28
+				elif pelvis.global_position.y - _ground_y < .30:
+					target = -18.0
+					k = .28
 			elif knee:
-				target = (-132 if lead else -108) if _roll_return else (-102 if lead else -76)
-				k = .68
+				target = (-132 if lead else -108) if _roll_return else (-118 if lead else -110)
+				k = .68 if _roll_return else .90
 			elif i in [5, 9]:
-				target = (65 if lead else 44) if _roll_return else (25 if lead else -6)
-				k = .84
+				target = (65 if lead else 44) if _roll_return else (34 if lead else 22)
+				k = .84 if _roll_return else .88
 			elif i in [3, 7]:
-				target = (63 if lead else 32) if _roll_return else (56 if lead else 109)
-				k = .36 if _roll_return else .24
+				target = (63 if lead else 32) if _roll_return else (58 if lead else 96)
+				k = .36 if _roll_return else .26
 			elif i in [4, 8]:
-				target = 82 if lead else 38
-				k = .14
-		elif _motion and _motion.clip == Motion.FLOP and _sweep_rise:
-			# Spread the elbows and stagger the shins through the fall.
-			# Use opposing impulses so the tumble remains free.
+				target = (82 if lead else 38) if _roll_return else (88 if lead else 56)
+				k = .14 if _roll_return else .16
+		elif flop_tuck:
+			var lead := (i >= 7) == (facing > 0)
 			if knee:
-				target = -121 if i == 10 else -86
-				k = .26
-			elif i == 7 or i == 3:
-				target = 90 if i == 7 else -42
-				k = .11
+				target = -124 if lead else -112
+				k = .44 if _sweep_rise else .40
+			elif i in [5, 9]:
+				target = 42 if lead else 22
+				k = .22
+			elif i in [3, 7] and _sweep_rise:
+				target = 86 if lead else -38
+				k = .12
+		elif launch_tuck and knee:
+			var lead := (i >= 7) == (facing > 0)
+			target = -112 if lead else -96
 		if strength < 1:
 			k = strength
 		var delta := deg_to_rad(target * facing) - angle_difference(parent.rotation.z, b.rotation.z)
@@ -2022,6 +2066,8 @@ func _clear_motion() -> void:
 	_blend_ticks = 0
 	_throw_roll = false
 	_getup_clip = &""
+	_wakeup_request = &""
+	_wakeup_ticks = 0
 	_hit_state = -1
 	_rise_time = 0
 	_caught_on_landing = false
@@ -2286,7 +2332,15 @@ func _recovery_halo() -> void:
 func _rise_duration() -> int:
 	if _getup_clip == Motion.PRONE:
 		return 30
-	return 28 if _sweep_rise else 51
+	return 28 if _sweep_rise else 42
+
+
+func _can_cancel_getup() -> bool:
+	if not grounded or pelvis.global_position.y - _ground_y < .60 or absf(bodies.Torso.rotation_degrees.z) > 22.0:
+		return false
+	if _getup_clip == Motion.SUPINE:
+		return _getup_clock >= (23 if _sweep_rise else 32)
+	return _getup_clock >= (25 if _wakeup_request != &"" else 28)
 
 
 func _reaction(step: float) -> Motion.Pose:
@@ -2306,7 +2360,8 @@ func _reaction(step: float) -> Motion.Pose:
 			_recovery_halo()
 		_getup_clock += step
 		_rise_time = maxf(0, _rise_time - step / 60)
-		if _getup_clock >= _rise_duration() or (absf(_axis) > 0.05 and _getup_clock >= 35):
+		var cancel_input := _wakeup_request != &"" or (absf(_axis) > 0.05 and (supine or not _sweep_rise))
+		if _getup_clock >= _rise_duration() or (cancel_input and _can_cancel_getup()):
 			_throw_roll = false
 			_getup_clip = &""
 			_rise_time = 0
@@ -2624,8 +2679,10 @@ func _pose() -> Array[float]:
 	if _pop_follow >= 7:
 		return _oriented(Combat.pass_under(_pop_follow))
 	if _sweep_rise and _motion.clip in [Motion.PRONE, Motion.SUPINE]:
-		var lead := _step_into_hit * 7 if _motion.clip == Motion.SUPINE else 0.0
-		return _oriented(Combat.rise(_motion.tick + lead, _motion.clip == Motion.PRONE))
+		var prone := _motion.clip == Motion.PRONE
+		var lead := _step_into_hit * 7 if not prone else 0.0
+		var turned := (_motion.tick >= 23 and facing * _slide_speed > 0) if prone else (_roll_return != 0 and facing == _roll_return)
+		return _oriented(Combat.rise(_motion.tick + lead, prone, turned))
 	if _motion.clip == Motion.HIT:
 		if _recoil_start >= 0:
 			return _oriented(Combat.flinch(_motion.tick - _recoil_start))
@@ -2659,8 +2716,8 @@ func _pose() -> Array[float]:
 		return _oriented([-5, -16, 4, -50, 28, 45, -72, 106, 115, 91, -34])
 	var lean := pose_angles[1]
 	var head := pose_angles[2]
-	if _motion.clip == Motion.SUPINE and _motion.tick < 23:
-		var lead := maxf(_roll_lead * (1 - smoothstep(10, 23, _motion.tick)), 1.5 * smoothstep(3, 6, _motion.tick))
+	if _motion.clip == Motion.SUPINE and _motion.tick < 12:
+		var lead := _roll_lead * (1.0 - smoothstep(4, 12, _motion.tick))
 		var roll := Motion.sample(Motion.SUPINE, _motion.tick + lead).targets()
 		lean = roll[1]
 		head = roll[2]
@@ -3135,10 +3192,12 @@ func _ground_height() -> float:
 			return clampf(y + datum, 0.32, 0.86)
 		Motion.PRONE:
 			if _sweep_rise:
-				return .24 + .53 * smoothstep(3, 18, _motion.tick)
+				return .26 + .50 * smoothstep(2, 19, _motion.tick)
+			return maxf(y, .24 + .48 * smoothstep(2, 20, _motion.tick))
 		Motion.SUPINE:
 			if _sweep_rise:
-				return .37 + .40 * smoothstep(0, 9, _motion.tick + 6 * _step_into_hit)
+				var t := _motion.tick + 6 * _step_into_hit
+				return .36 + .46 * smoothstep(0, 11, t) - .06 * smoothstep(13, 23, t)
 		Motion.HIT:
 			if _caught_on_landing:
 				return .57
@@ -3273,7 +3332,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 			speed = lerpf(_slide_speed, _axis * RUN, smoothstep(17, 30, _motion.tick))
 			rate = 23
 		else:
-			speed = velocity.x * 0.65 if _motion.tick < 9 else clampf(_motion.velocity.x * facing, -3, 3)
+			speed = velocity.x * 0.78 if _motion.tick < 9 else clampf(_motion.velocity.x * facing, -3, 3)
 	elif _motion.clip == Motion.BLOCK:
 		speed = 0
 	elif _motion.clip == Motion.WHIP and grounded and _whip_cross and _whip_turn and absf(_axis) < .05 and _motion.tick < 40:
@@ -3332,20 +3391,23 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		var damping := 25 if _motion.clip == Motion.JUMP and velocity.y < 0 else 33
 		accel.y = clampf(gravity + error * 520 - velocity.y * damping, braking, 115)
 		if _motion.clip in [Motion.SUPINE, Motion.PRONE]:
-			if not _motion.left and not _motion.right and not _roll_return:
+			var hand_push := _motion.clip == Motion.PRONE and _motion.tick >= 2
+			if not _motion.left and not _motion.right and not _roll_return and not hand_push:
 				accel.y = 0
 			else:
-				# Leave room for the planted leg to add lift to the hip.
-				var max_vy := 1.65 if _motion.clip == Motion.SUPINE else 2.0
-				accel.y = clampf(gravity + error * 180 - velocity.y * 24, -25, 26)
+				# Lift hips cleanly so pelvis crest leads forward torso lean (~7 ticks)
+				# and prone quadruped push-up clears the planks before first sole plant.
+				var max_vy := 1.85 if _motion.clip == Motion.SUPINE else (1.55 if not _motion.left and not _motion.right else 1.90)
+				accel.y = clampf(gravity + error * 310 - velocity.y * 28, -25, 40)
 				if _sweep_rise:
-					max_vy = 2.9 if _roll_return or absf(_slide_speed) > FAST_SWEEP else 1.5
-					accel.y = clampf(gravity + error * 440 - velocity.y * 32, -30, 54)
+					var fast := _roll_return != 0 or absf(_slide_speed) > FAST_SWEEP
+					max_vy = 2.85 if fast else (1.55 if hand_push and not _motion.left and not _motion.right else 1.85)
+					accel.y = clampf(gravity + error * (440 if fast else 310) - velocity.y * 32, -30, 56 if fast else 40)
 				if _roll_return:
 					# The hand catches the body first. Brake the downward
 					# momentum while the knees are tucked, before sole support.
 					accel.y = clampf(gravity + error * 530 - velocity.y * 34, -30, 91)
-				var com_limit := 3.1 if _roll_return else 2.35
+				var com_limit := 3.1 if _roll_return else (2.55 if absf(_slide_speed) > FAST_SWEEP else 2.18)
 				var headroom := minf(max_vy - pelvis.linear_velocity.y, com_limit - velocity.y)
 				accel.y = minf(accel.y, gravity + headroom / dt)
 	return accel
@@ -3534,10 +3596,9 @@ func _balance(dt: float) -> void:
 	var damping := _motion.damping if driving else 0.72
 	var tension := 1.0
 	if _motion.clip in [Motion.SUPINE, Motion.PRONE]:
-		var plant := 3 if _motion.clip == Motion.SUPINE else 9
-		tension = lerpf(0.40, 1, smoothstep(plant, plant + 15, _motion.tick))
+		tension = lerpf(0.56, 1.0, smoothstep(2, 11, _motion.tick))
 		if _sweep_rise:
-			tension = lerpf(.56, 1, smoothstep(1, 9, _motion.tick))
+			tension = lerpf(.62, 1.0, smoothstep(1, 8, _motion.tick))
 	var braced := _strike in [Motion.COMBO, &"punch_heavy"] or (_strike == &"kick_heavy" and not _flying) \
 		or _bow_guard() or _recoil_start >= 0 or _caught_on_landing or _pop_follow >= 7 \
 		or (_landing_target != null and action == &"kick")

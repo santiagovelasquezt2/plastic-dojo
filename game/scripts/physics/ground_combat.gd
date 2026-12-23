@@ -132,24 +132,50 @@ static func flight(t: float, loft: bool) -> Array[float]:
 		hip + 35 + 41 * curl, hip - 6 - 14 * curl]
 
 
-static func rise(t: float, prone: bool) -> Array[float]:
-	# Absolute angles. In S the hips continue past the bracing arm,
-	# then the second shoe folds underneath just before the turn.
+static func rise(t: float, prone: bool, turned := false) -> Array[float]:
+	# Absolute angles. In S the hips lift fast in a quadruped push-up through
+	# a split-foot crouch, then unfold into the grounded forward lunge/run.
 	if prone:
-		var plant := smoothstep(2, 10, t)
-		var stand := smoothstep(8, 21, t)
-		var pitch := -90 + 29 * plant + 59 * stand
-		var push := smoothstep(8, 20, t)
-		return [pitch * .75, pitch, pitch + 25 * (1 - stand),
-			-5 + 28 * stand, 24 + 89 * stand,
-			-39 + 133 * plant - 58 * stand, -119 + 98 * plant + 12 * stand,
-			42 - 12 * stand, 20 + 101 * stand, -69 + 85 * push, -143 + 116 * push]
-	# T 63.92. Keep the elbows open as the hips lift and plant the
-	# two feet at different depths before the hands return to guard.
-	var roll := smoothstep(1, 13, t)
-	var plant := smoothstep(2, 14, t)
-	var recover := smoothstep(12, 21, t)
-	var pitch := 84 - 99 * roll + 11 * recover
-	return [pitch * .74, pitch, pitch - 18 * (1 - roll), 78 - 63 * plant, 139 - 19 * plant,
-		115 - 112 * plant, 13 - 46 * plant, 106 - 66 * plant, 158 - 32 * plant,
-		141 - 92 * plant, 34 - 48 * plant]
+		if turned:
+			var stride := smoothstep(23, 29, t)
+			var pitch := lerpf(-4.0, -13.0, stride)
+			return [pitch * .45, pitch, pitch * .35,
+				lerpf(6.0, -24.0, stride), lerpf(104.0, 28.0, stride),
+				lerpf(-6.0, -22.0, stride), lerpf(-42.0, -56.0, stride),
+				lerpf(36.0, 68.0, stride), lerpf(126.0, 114.0, stride),
+				lerpf(22.0, 44.0, stride), lerpf(-18.0, -6.0, stride)]
+		var push_up := smoothstep(1, 10, t)
+		var crouch := smoothstep(8, 21, t)
+		var tuck := smoothstep(7, 19, t)
+		var pitch := -88.0 + 25.0 * push_up + 59.0 * crouch
+		var head := pitch + 24.0 * (1.0 - crouch)
+		var rear_u := lerpf(24.0, 6.0, crouch) - 10.0 * push_up * (1.0 - crouch)
+		var rear_l := lerpf(6.0, 104.0, crouch) + 22.0 * push_up * (1.0 - crouch)
+		var lead_u := lerpf(58.0, 36.0, crouch) + 12.0 * push_up * (1.0 - crouch)
+		var lead_l := lerpf(32.0, 126.0, crouch) + 14.0 * push_up * (1.0 - crouch)
+		var rear_hip := -32.0 + 112.0 * push_up - 58.0 * crouch
+		var rear_shin := rear_hip - lerpf(96.0, 42.0, crouch)
+		var lead_hip := -56.0 + 48.0 * tuck + 14.0 * crouch
+		var lead_shin := lead_hip - lerpf(90.0, 38.0, crouch)
+		return [pitch * .72, pitch, head, rear_u, rear_l,
+			rear_hip, rear_shin, lead_u, lead_l, lead_hip, lead_shin]
+	# T 63.92. Keep elbows open as hips lift to crest near t=12-13, turn over
+	# near-vertical staggered feet, and carry forward lean ~7 ticks after crest.
+	if turned:
+		var lean_in := smoothstep(13, 21, t) * (1.0 - smoothstep(22, 28, t))
+		var guard_settle := smoothstep(13, 22, t)
+		var pitch := -2.0 - 15.0 * lean_in
+		var head := pitch * .45 + 3.0 * (1.0 - guard_settle)
+		return [pitch * .5, pitch, head,
+			lerpf(12.0, -4.0, guard_settle), lerpf(118.0, 124.0, guard_settle),
+			lerpf(-8.0, -4.0, guard_settle), lerpf(-28.0, -20.0, guard_settle),
+			lerpf(36.0, 32.0, guard_settle), lerpf(132.0, 134.0, guard_settle),
+			lerpf(16.0, 18.0, guard_settle), lerpf(-10.0, -4.0, guard_settle)]
+	var roll := smoothstep(1, 10, t)
+	var plant := smoothstep(2, 10, t)
+	var pitch := 82.0 - 80.0 * roll
+	return [pitch * .72, pitch, pitch - 18.0 * (1.0 - roll),
+		72.0 - 60.0 * plant, 138.0 - 20.0 * plant,
+		106.0 - 114.0 * plant, 20.0 - 48.0 * plant,
+		100.0 - 64.0 * plant, 156.0 - 24.0 * plant,
+		128.0 - 112.0 * plant, 34.0 - 44.0 * plant]

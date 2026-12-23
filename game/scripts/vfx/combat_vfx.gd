@@ -131,12 +131,14 @@ func _make_atlas() -> Image:
 			image.set_pixel(x, y, Color(Color.WHITE, soft * soft))
 			image.set_pixel(x + CELL, y, Color(Color.WHITE, 1.0 - smoothstep(0.39, 1.0, r)))
 			image.set_pixel(x, y + CELL, Color(Color.WHITE, 1.0 - smoothstep(0.0, 0.031, absf(r - 0.88))))
-			# T 3832. A narrow lime crest, green scattering on both sides
-			# and a softer opening where the ring meets the floor.
-			var gap := r - .77 + .005 * n
-			var halo := .69 * exp(-pow(gap / .044, 2)) + .31 * exp(-pow(gap / .15, 2))
-			var bottom := smoothstep(.10, .24, float(y) / CELL)
-			image.set_pixel(x, y + (HALO >> 1) * CELL, Color(Color.WHITE, halo * (.25 + .75 * bottom)))
+			# T 3832 & S 9254. Soft feathered emerald crest with translucent mist
+			# interior and clean floor fade (no razor hollow rim or ground clipping).
+			var gap := r - .74 + .012 * n
+			var rim := .62 * exp(-pow(gap / .115, 2)) + .24 * exp(-pow(gap / .22, 2))
+			var mist := .46 * (1.0 - smoothstep(.10, .82, r + .05 * n)) * (.86 + .14 * n)
+			var halo := clampf(rim + mist, 0.0, 1.0) * (1.0 - smoothstep(.86, 1.0, r))
+			var bottom := smoothstep(.16, .38, float(y) / CELL)
+			image.set_pixel(x, y + (HALO >> 1) * CELL, Color(Color.WHITE, halo * bottom))
 			var cloud := soft * (0.72 + n * 0.28) * (1.0 - smoothstep(0.5, 1.0, r + n * 0.3))
 			image.set_pixel(x + CELL, y + CELL, Color(Color.WHITE, cloud))
 			# Shared, seeded noise at the scale of a billow and of its frayed edge.
@@ -937,30 +939,37 @@ func _guard(side: float, angle: float, growth: float, fade: float, age: float) -
 
 func _recovery(f: float, effect: Effect) -> void:
 	var phase := effect.phase
-	var diameter := lerpf(.87, 1.63, 1 - exp(-f * .26))
-	var glow := smoothstep(-1, 2, f) * (1 - smoothstep(2, 12, f))
+	var travel := clampf(f / 24.0, 0.0, 1.0)
+	var diameter := lerpf(.86, 1.46, 1.0 - exp(-f * .24))
+	var glow := smoothstep(-1.0, 1.5, f) * (1.0 - smoothstep(3.0, 13.0, f))
+	var emerald := Color("38c858")
+	var rim_tint := Color("58db6b")
 	if effect.floor_recovery:
-		# S 9254. The hand clears a compact disc and leaves mist at
-		# the point of contact. The crest fades before it meets the deck.
-		diameter = lerpf(.89, 1.19, 1 - exp(-f * .26))
-		glow = 1 - smoothstep(3, 12, f)
-		# The lit hand is off centre. Leave the torso visible through
-		# the mist even when the deck and the costume are both bright.
-		_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * .82, Color("49d64a"), glow * .34, phase)
-		_glow(Vector2(.21 * effect.facing, -.05), .36, Color("b6ff72"), glow * .26)
-		_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("79f733"), glow * .34)
-	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("7add4d"), glow * .49)
-	_glow(Vector2.ZERO, diameter * .94, Color("49cc6b"), glow * .28)
-	for i in 4:
-		var travel := f / 24
-		var offset := Vector2(.14 * sin(phase + i * 2.4 + travel), travel * .24 - .11 + .06 * i)
-		var size := lerpf(.36, .49 if effect.floor_recovery else .62, travel)
-		var mist := smoothstep(0, .20, travel) * (1 - smoothstep(.38, 1, travel))
+		# S 9254 & T 3832. Compact mist-filled emerald orb anchored in world
+		# space. Single soft feathered halo with rich inner haze and clear floor fade.
+		diameter = lerpf(.72, 1.08, 1.0 - exp(-f * .28))
+		glow = 1.0 - smoothstep(3.0, 13.0, f)
+		_stamp(CLOUD, Vector2(0.0, .03), Vector2.ONE * diameter * .78, emerald, glow * .46, phase)
+		_glow(Vector2(.10 * effect.facing, .02), diameter * .62, Color("6ae67b"), glow * .30)
+	else:
+		_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * diameter * .72, emerald, glow * .38, phase)
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, rim_tint, glow * .44)
+	_glow(Vector2.ZERO, diameter * .84, emerald, glow * .34)
+	# Lingering diffuse emerald haze (ticks 6..23) + upward-drifting energy wisps.
+	var haze := smoothstep(0.0, .14, travel) * (1.0 - smoothstep(.58, 1.0, travel))
+	var wisp_fade := smoothstep(0.0, .12, travel) * (1.0 - smoothstep(.45, .95, travel))
+	for i in 5:
+		var angle := phase + i * 2.39996
+		var spread := .13 * sin(angle + travel * 1.4)
+		var rise := travel * (.26 if effect.floor_recovery else .34) - .04 + .045 * i
+		var offset := Vector2(spread, rise)
+		var size := lerpf(.34, .46 if effect.floor_recovery else .56, travel)
 		if effect.floor_recovery:
-			offset.y -= .26 * travel
-			mist *= 1.45
-		_stamp(CLOUD, offset, Vector2.ONE * size, Color("49bd66"), mist * .25, phase + i)
-		_stamp(BEAD, offset * 1.8, Vector2(.025, .049), Color("86e67e"), mist * (.3 if effect.floor_recovery else .42), phase + i)
+			offset.y = maxf(-.06, offset.y - .08 * travel)
+		_stamp(CLOUD, offset, Vector2.ONE * size, emerald, haze * .34, angle)
+		var wisp_pos := Vector2(.12 * cos(angle * 1.3), .04 + travel * .46 + .05 * (i % 3))
+		_stamp(CLOUD, wisp_pos, Vector2(.14, .26), Color("64df74"), wisp_fade * .32, .12 * sin(angle))
+		_stamp(BEAD, wisp_pos + Vector2(0, .05), Vector2(.024, .058), Color("9ef5a2"), wisp_fade * .36, .08 * cos(angle))
 
 
 # T 6605 and 6739. A warm envelope expands around a much shorter
