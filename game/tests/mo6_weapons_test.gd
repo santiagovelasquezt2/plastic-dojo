@@ -37,6 +37,7 @@ func _run() -> void:
 	await physics_frame
 	await _bindings()
 	await _grips()
+	await _turnaround()
 	await _contact()
 	await _slide()
 	print("[MO6_WEAPONS] %s %d Hz assertions=%d failures=%d" % [
@@ -229,6 +230,31 @@ func _grips() -> void:
 					_check(item.linear_velocity.y > 30, "upward release")
 				else:
 					_check(absf(item.rotation.z - roundf(item.rotation.z / PI) * PI) < .16, "shallow shaft pitch")
+		arena.free()
+
+
+func _turnaround() -> void:
+	for kind in MELEE:
+		var arena = MATCH.instantiate()
+		root.add_child(arena)
+		var initial := []
+		for f in arena.fighters:
+			initial.append(f.facing)
+			_equip(f, kind)
+		for tick in 65 * step:
+			for i in 2:
+				var f: ActiveRagdollFighter = arena.fighters[i]
+				if tick == 20 * step:
+					f.set_move(-f.facing)
+				if tick == 37 * step:
+					f.set_move(0)
+				if tick == 45 * step:
+					f.swing_prop(Vector2.UP, true)
+				if tick > 39 * step:
+					_check(f.facing == -initial[i], "reversed stride")
+					_check(f.held_prop and f.held_prop.grip and f._right_arm_leads() == (initial[i] < 0),
+						kind + " strike stays on pickup arm")
+			await physics_frame
 		arena.free()
 
 

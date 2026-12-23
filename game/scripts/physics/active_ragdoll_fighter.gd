@@ -2033,10 +2033,17 @@ func _pose() -> Array[float]:
 	return _oriented([hip, lean, head, rear_upper, rear_lower, rear_thigh, rear_shin, upper, lower, thigh, shin])
 
 
+func _right_arm_leads() -> bool:
+	# The pin stays on the pickup arm when the holder turns around.
+	return held_prop._hand == bodies.LowerArmR if has_melee_weapon() else facing < 0
+
+
 func _oriented(angles: Array[float]) -> Array[float]:
 	Motion.Pose._clamp_anatomical(angles)
-	if facing < 0:
-		for i in range(3, 7):
+	var lead_right := _right_arm_leads()
+	for i in range(3, 7):
+		var mirror := lead_right if i < 5 else facing < 0
+		if mirror:
 			var tmp := angles[i]
 			angles[i] = angles[i + 4]
 			angles[i + 4] = tmp
@@ -2292,7 +2299,7 @@ func _balance(dt: float) -> void:
 	# Compute target velocities in pelvis space. Subtract the total internal
 	# impulse so changing pose in flight cannot accelerate the centre of mass.
 	var punching := (_strike == &"punch_light" or _strike == &"punch_heavy") and _motion.tick <= 15
-	var lead := 7 if facing > 0 else 3
+	var lead := 3 if _right_arm_leads() else 7
 	var turning_staff := _motion.clip == Motion.STAFF and _staff_turn
 	var loaded := (_motion.clip == Motion.CARRY or _motion.clip == Motion.PROP_THROW or turning_staff or _motion.clip == Motion.WHIP) and is_instance_valid(held_prop)
 	var mean := Vector3.ZERO
