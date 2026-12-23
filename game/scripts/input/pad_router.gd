@@ -135,12 +135,15 @@ func _enumerate() -> Dictionary[int, Device]:
 
 func _scan() -> void:
 	_scan_queued = false
-	var current := _enumerate()
+	_reconcile(_enumerate())
+
+
+func _reconcile(current: Dictionary[int, Device]) -> void:
 	reconciling = true
 	# Retire all lost/reused indices before matching any owners. A real
 	# disconnect resets held state even if the same unit kept the same ID.
 	for id in _hardware_ids:
-		if _removed.has(id) or not current.has(id) or not current[id].same_report(_devices[id]):
+		if _removed.has(id) or not current.has(id) or not _devices.has(id) or not current[id].same_report(_devices[id]):
 			_detach(id)
 	_removed.clear()
 	_hardware_ids = current.keys()
