@@ -16,6 +16,7 @@ var _overview: Vector3
 var _start_lens: Vector3
 var _end_lens: Vector3
 var _start_hip: Vector3
+var _lead: Vector3
 
 
 func _ready() -> void:
@@ -160,6 +161,7 @@ func _follow_chi(dt: float) -> void:
 			_overview = camera.global_position
 		_start_lens = camera.global_position
 		_start_hip = hip
+		_lead = player._direction
 		_focus = move
 		_focus_tick = 0
 		_return_tick = 0
@@ -169,8 +171,9 @@ func _follow_chi(dt: float) -> void:
 	match move:
 		&"lightning_ball":
 			# Lead along the launch axis, allowing for the ballistic drop.
-			var aim := player._direction
-			target = _start_hip + Vector3(3 * aim.x, .12 + 1.9 * aim.y, 9.27)
+			# A stick reversal would otherwise pan six metres in one tick.
+			_lead = _lead.move_toward(player._direction, dt * 6)
+			target = _start_hip + Vector3(3 * _lead.x, .12 + 1.9 * _lead.y, 9.27)
 		&"slam":
 			blend = smoothstep(0, 26, t)
 			target = Vector3(_start_hip.x + 1.44 * player.facing, player._ground_y + 1.26,
