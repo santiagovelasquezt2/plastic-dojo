@@ -156,6 +156,9 @@ func _chase(b: BotBrain, goal: Dictionary, blocked: bool) -> void:
 			var point: Vector2 = Vector2(sweep.x, sweep.y) + velocity * (b.profile.reaction + .35)
 			if point.y < b._self.pos.y and point.y > goal.pos.y and absf(point.x - goal.pos.x) < 2:
 				b.state = &"Wait for gap"
+				# Line up over the fish while the blade passes below.
+				# Keep a little space to brake on the edge of the deck.
+				b._travel(Vector2(offset.x, 0), .5)
 				return
 	if goal.vel.y > 5 and not incoming:
 		offset.y = 0 # stay under a rising shot instead of jumping after it
