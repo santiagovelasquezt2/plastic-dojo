@@ -24,6 +24,7 @@ const LIFT_SLOP := 0.003
 @export var shake_strength := 0.009 * H
 
 var objectives: Array[Node3D] = []
+var hold_opening := false
 var _fighters: Array = []
 var _ground_heights := {}
 var _initialized := false
@@ -49,6 +50,7 @@ func set_fighters(fighters: Array) -> void:
 
 ## Clear all history on a round cut. Preserve authored lens offsets.
 func reset_tracking(center: Vector3) -> void:
+	hold_opening = false
 	_center = center
 	_velocity = Vector3.ZERO
 	_focus = Vector2.INF
@@ -148,6 +150,10 @@ func _track(low: Vector3, high: Vector3, rise: float, group: bool, dt: float) ->
 		_center = Vector3(aim.x, aim.y, distance)
 		_takeoff_distance = distance
 		_initialized = true
+		return
+	# Keep tracking the belts during the ready pose so the springs can
+	# start from the authored shot with current targets and zero velocity.
+	if hold_opening and group and objectives.is_empty():
 		return
 
 	var pan_speed := HALF_STEP / maxf(pan_half_life, 0.0001)

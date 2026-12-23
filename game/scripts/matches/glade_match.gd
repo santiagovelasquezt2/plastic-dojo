@@ -96,6 +96,8 @@ func _ready() -> void:
 func _spawn_pair() -> void:
 	vfx.clear()
 	camera.reset_tracking(_opening_center)
+	# Glade [05] frames the spawn marks while both fighters hold their guard.
+	camera.hold_opening = stage.name == &"Glade" and mode_name == "Deathmatch"
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
@@ -142,6 +144,8 @@ func _physics_process(dt: float) -> void:
 	hud.set_timer(mode.remaining)
 	for i in 2:
 		_update_player(i, dt)
+		if _stances[i].released:
+			camera.hold_opening = false
 		hud.set_score(i + 1, mode.scores[i])
 	if mode.winner >= 0:
 		hud.show_result(mode.winner)
