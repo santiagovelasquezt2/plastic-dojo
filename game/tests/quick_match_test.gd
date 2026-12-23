@@ -90,6 +90,11 @@ func _rematch(arena: Arena, device: int) -> void:
 	var devices := []
 	for seat in arena.player_count:
 		devices.append(pads.seat_device(seat))
+	var guest: int = devices[1]
+	if guest >= 0:
+		pads.simulate_button(guest, RIGHT, true)
+		pads.simulate_motion(guest, JOY_AXIS_LEFT_Y, .8)
+		_check(not pads.get_move(1).is_zero_approx(), "guest holds input")
 	arena.mode.remaining = 1.1
 	var acted := {}
 	for tick in 3 * Engine.physics_ticks_per_second:
@@ -103,6 +108,12 @@ func _rematch(arena: Arena, device: int) -> void:
 	_check(arena.hud.result >= 0 and not arena.is_physics_processing(), "result waits for selection")
 	for seat in arena.bot_seats:
 		_check(acted.has(seat), "live bot acted %d" % seat)
+	if guest >= 0:
+		pads.simulate_button(guest, RIGHT, false)
+		pads.simulate_motion(guest, JOY_AXIS_LEFT_Y, 0)
+		_tap(DOWN, guest)
+		_check(pads.get_move(1).is_zero_approx() and arena.hud.controller.cursor == 0,
+				"guest releases clear without taking over results")
 	_tap(PLAY, device)
 	for frame in 3:
 		await process_frame

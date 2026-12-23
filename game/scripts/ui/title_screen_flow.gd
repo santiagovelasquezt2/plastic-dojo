@@ -63,6 +63,12 @@ func _input(event: InputEvent) -> void:
 		return
 	if title.waiting or panel.players:
 		return
+	# Guests may still be holding a direction when the round ends. Let
+	# releases reach Pads so no combat state latches into the next round.
+	if event is InputEventJoypadButton and not event.pressed:
+		return
+	if event is InputEventJoypadMotion and absf(event.axis_value) < Router.Actions.MENU_RELEASE:
+		return
 	if host.has_node("GladeMatch"):
 		var arena := host.get_node("GladeMatch")
 		if arena.hud.result < 0:
