@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://scenes/characters/fighter_p4.tscn" id="4_bun"]
 
 [node name="FighterRosterShowcase" instance=ExtResource("1_studio")]
+slots = 4
 
 [node name="Wall" parent="Selector" index="0"]
 position = Vector3(0, 1, -0.8)
@@ -14,21 +15,22 @@ position = Vector3(0, 1, -0.8)
 visible = false
 
 [node name="Standing" parent="." index="6"]
-position = Vector3(3.56418, 0, 0)
+position = Vector3(3.582335, 0, 0)
 
 [node name="GuardCamera" parent="." index="7"]
 current = false
 
 [node name="FrontCamera" parent="." index="8"]
-projection = 1
-size = 2.28358
 current = true
 
 [node name="FighterP2" parent="." instance=ExtResource("2_mask")]
-position = Vector3(5.18806, 0, 0)
+position = Vector3(5.194112, 0, 0)
+selector_finish = true
 
 [node name="FighterP3" parent="." instance=ExtResource("3_pins")]
-position = Vector3(6.81194, 0, 0)
+position = Vector3(6.805888, 0, 0)
+selector_finish = true
 
 [node name="FighterP4" parent="." instance=ExtResource("4_bun")]
-position = Vector3(8.43582, 0, 0)
+position = Vector3(8.417665, 0, 0)
+selector_finish = true
