@@ -571,13 +571,17 @@ PATCHES = {
     'voice.ouch': (13001, ouch, -19.4),
     'voice.yeah': (16141, yeah, -22.4),
 }
-# The third round's grunt missed the original onset. Keep it available for
-# scratch reviews, leaving both existing game takes in place.
+# Keep this early grunt scratch-only. The reviewed grunt lives in gen_call_audio_v4.
 APPROVED = tuple(key for key in PATCHES if key != 'bao.grunt')
 
 
-def render(key, frames, take):
-    seed, perform, level = PATCHES[key]
+def render(key, frames, take, patch=None):
+    if patch is None and key in APPROVED:
+        # This bank shares some cues with later reviews. Keep those performances
+        # even when rebuilding with the original CLI.
+        from gen_call_audio_v4 import APPROVED_VOICES
+        patch = APPROVED_VOICES.get(key)
+    seed, perform, level = PATCHES[key] if patch is None else patch
     v = Performance(frames, seed, take)
     perform(v)
     x = v.finish(level + (0., -.5, .25)[take])

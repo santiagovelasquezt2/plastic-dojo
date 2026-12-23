@@ -29,7 +29,8 @@ var speech := false
 var combo := 0
 var combo_marker := 1
 var combo_age := 0.0
-var enemy_health := -1.0
+var combo_anchor := Vector2.INF
+var sparring_clock := false
 var lip := PackedVector2Array()
 
 
@@ -64,9 +65,11 @@ func _restore_lobby(exiting := false) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if combo_marker != 1 and combo > 0:
+	if combo_anchor.is_finite() and combo > 0:
 		combo_age += dt
-		if combo_age >= .57:
+	elif combo_marker != 1 and combo > 0:
+		combo_age += dt
+		if combo_age >= .68:
 			combo = 0
 
 
@@ -94,24 +97,42 @@ func _draw() -> void:
 		_progress(380, 31, scores[0])
 		for i in str(scores[0]).length():
 			_digit(str(scores[0])[i], 929 + 17 * i, 40)
+	if not tutorial or sparring_clock:
+		_enemy_bar()
 		if seconds_left >= 8 or seconds_left <= 0 or fmod(seconds_left, 1.0) < 0.58:
 			for i in 5:
 				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
 	if combo > 0 and _markers.has(combo_marker):
 		var pos: Vector2 = Prompts.TV.projected(self, _markers[combo_marker]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
+		var target_popup := combo_marker != 1
 		if tutorial:
 			pos.x -= 74
-			if combo_marker != 1:
-				pos += Vector2(47, 45 - 90 * combo_age)
-			pos.y = maxf(32, pos.y + 26)
+			if combo_anchor.is_finite():
+				pos = Prompts.TV.projected(self, combo_anchor) - Vector2(0, 26 + 30 * minf(1, combo_age * 1.5))
+			elif target_popup:
+				pos += Vector2(40, 12 - 110 * minf(combo_age, .45))
+			pos.y = maxf(46, pos.y + 26)
 			for i in 5:
-				draw_circle(pos + Vector2(16, -10), 40 - 5 * i, Color(1, .55, .16, .11))
-		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, 25, 9, Color("ad35a0"))
-		draw_string(_bold, pos, "%dx" % combo, 0, -1, 25, Color("ffa6e8") if combo_marker != 1 else Color("fddb8b"))
+				var aura := Color("ff3ec8", .15) if target_popup else Color(1, .55, .16, .11)
+				draw_circle(pos + Vector2(22 if target_popup else 16, -14 if target_popup else -10),
+						(48 if target_popup else 40) - 6 * i, aura)
+		var font_size := 38 if target_popup else 25
+		var outline_width := 12 if target_popup else 9
+		var outline_ink := Color("c61fb0") if target_popup else Color("ad35a0")
+		var fill_ink := Color("ffd6f6") if target_popup else Color("fddb8b")
+		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, font_size, outline_width, outline_ink)
+		draw_string(_bold, pos, "%dx" % combo, 0, -1, font_size, fill_ink)
 	if results:
 		_results()
 	elif not title.is_empty():
 		_lesson()
+
+
+func _enemy_bar() -> void:
+	if _markers.has(2) and enemy_health > 0:
+		var pos: Vector2 = Prompts.TV.projected(self, _markers[2]) - Vector2(30, 0)
+		draw_rect(Rect2(pos, Vector2(60, 11)), Color("230f12"))
+		draw_rect(Rect2(pos + Vector2(3, 3), Vector2(54 * enemy_health, 5)), Color("e31730"))
 
 
 func _solo_strip() -> void:
@@ -119,10 +140,6 @@ func _solo_strip() -> void:
 	_stamp(TRIM, pointer, Vector2(115, 41), 1.7 if identifying == 0 else 1.0)
 	if _markers.has(1):
 		_stamp(TRIM, pointer, Prompts.TV.projected(self, _markers[1]))
-	if _markers.has(2) and enemy_health > 0:
-		var pos: Vector2 = Prompts.TV.projected(self, _markers[2]) - Vector2(30, 0)
-		draw_rect(Rect2(pos, Vector2(60, 11)), Color("230f12"))
-		draw_rect(Rect2(pos + Vector2(3, 3), Vector2(54 * enemy_health, 5)), Color("e31730"))
 	_stamp(TRIM, Rect2(3, 560, 152, 21), Vector2(210, 39))
 	draw_set_transform(Vector2(0, -15) * size / BASE, 0, size / BASE)
 	_fill(138, displayed_health[0], _health_color(health[0]).darkened(0.28))

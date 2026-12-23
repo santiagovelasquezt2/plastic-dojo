@@ -16,12 +16,12 @@ func _ready() -> void:
 	_pose("crate", 842, 243, 154, 12, -44, 4)
 
 	# Only the three large, separated wall sections visible in each crop.
-	_pose("clay_shards", 409, 401, 210, -12, -95, 55, "Shard5")
-	_pose("clay_shards", 338, 475, 172, 35, 69, -49, "Shard0")
-	_pose("clay_shards", 438, 494, 167, 24, -37, 186, "Shard2")
-	_pose("gold_shards", 571, 480, 130, 60, 69, -24, "Shard0")
-	_pose("gold_shards", 632, 447, 132, 17, 206, -6, "Shard3")
-	_pose("gold_shards", 693, 471, 128, 56, -120, -42, "Shard1")
+	_pose("clay_shards", 412, 400, 206, -18, -56, 40, "Shard5")
+	_pose("clay_shards", 336, 474, 174, 38, 66, -46, "Shard0")
+	_pose("clay_shards", 440, 496, 184, 20, -34, 184, "Shard2")
+	_pose("gold_shards", 562, 478, 128, 46, 56, -14, "Shard0")
+	_pose("gold_shards", 631, 448, 148, -18, -39, 4, "Shard2")
+	_pose("gold_shards", 698, 470, 132, 44, -114, -18, "Shard1")
 	_pose("noodles", 874, 443, 250, 19, 4, 75)
 
 
