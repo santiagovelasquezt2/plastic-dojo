@@ -30,6 +30,7 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform bool mapped = true;
 uniform bool ground = false;
+uniform float boost = 1.0;
 
 // The height in the paving alpha channel describes the same bevels as the mesh.
 // Sample across the joints at a fixed scale to keep the glint stable on zoom.
@@ -50,7 +51,7 @@ vec3 moon_reflection(vec2 uv, vec3 view) {
 }
 void fragment() {
 	vec3 texel = mapped ? texture(grain, UV).rgb * (255.0 / 128.0) : vec3(1.0);
-	vec3 rgb = clamp(COLOR.rgb * texel, vec3(0.0), vec3(1.0));
+	vec3 rgb = clamp(COLOR.rgb * texel * boost, vec3(0.0), vec3(1.0));
 	if (ground) {
 		rgb += moon_reflection(UV, (INV_VIEW_MATRIX * vec4(VIEW,0.0)).xyz);
 	}

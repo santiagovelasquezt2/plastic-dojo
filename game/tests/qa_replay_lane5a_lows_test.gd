@@ -140,6 +140,8 @@ func _replay(scenario: String) -> void:
 								"left plank and right flowers", [f, plank, flowers])
 					if f == hit + 2:
 						_check(_burst(&"pot_hit") and not _burst(&"hit") and contact_height < .22, "compact chest flash", contact_height)
+					if pair and f == hit + 4:
+						_check(_burst(&"pot_hit"), "orange-gold shatter flash persists across frames")
 					if f == hit + 6:
 						_check(_knee_flex() > 70 and not p2.grounded, "airborne tuck", _knee_flex())
 					if f == hit + 9:
@@ -147,7 +149,14 @@ func _replay(scenario: String) -> void:
 						_check(p2.knocked_down and p2._curl and b[f].x > b[hit].x + .13 and b[f].y > b[hit].y,
 								"lifted curl", b[f] - b[hit])
 						_check(lens[f].z > 8.9 if pair else lens[f].z < lens[32].z * .86, "impact framing", lens[f])
+					if pair and f == hit + 13:
+						_check(arena.hud.combo == 2 and arena.hud.combo_marker == 2, "2x popup stays visible")
+					if pair and f == 23:
+						_check(_burst(&"recovery_ring"), "recovery orb glow visible")
 				"fish_arc":
+					if f == 0:
+						_check(arena.stage.scene_file_path == "res://scenes/stages/lion_temple.tscn",
+								"Lion Temple stage", arena.stage.scene_file_path)
 					if f == 3:
 						_check(p1._on_deck and p2._on_deck and maxf(a[f].x, b[f].x) < 0 and minf(a[f].y, b[f].y) > 3,
 								"left deck start")
@@ -161,6 +170,11 @@ func _replay(scenario: String) -> void:
 						_check(is_equal_approx(hoop.rotation.z, PI / 2) and arena.mode.scores[1] == 17, "side hoop scored")
 						_check(hoop._label.visible and hoop._label.font_size * hoop._label.pixel_size < .4 and hoop._glow.visible
 								and hoop._glow.material_override.albedo_color.a < .6, "compact score flash")
+						var label_uv := arena.camera.unproject_position(hoop._label.global_position) / root.get_visible_rect().size
+						_check(hoop._label.text == "Score!" and hoop._label.no_depth_test
+								and hoop._label.modulate.r > .9 and hoop._label.modulate.g > .85 and hoop._label.modulate.b < .6
+								and label_uv.x > .1 and label_uv.x < .95 and label_uv.y > .08 and label_uv.y < .92,
+								"yellow Score! callout clearly visible", label_uv)
 				"fish":
 					if f == 14:
 						_check(prop.global_position.y > a[f].y + .72 and lens[f].z > 10, "high backswing in wide shot")
