@@ -12,6 +12,7 @@ signal combat_cue(kind: StringName, point: Vector3)
 signal moving_cue(kind: StringName, point: Vector3, source: Object)
 
 const Motion = preload("res://scripts/physics/motion_keypose_v2.gd")
+const Combat := preload("res://scripts/physics/ground_combat.gd")
 const H := 1.70
 const PX := H / 335.0
 const WORLD := 1
@@ -173,6 +174,8 @@ var _low_tumble := false
 var _curl := false
 var _hit_clock := 0.0
 var _launch_speed := 0.0
+var _flight := Combat.Flight.FREE
+var _recoil_start := -1.0
 var _caught_on_landing := false
 var _stagger_speed := 0.0
 var _rise_origin := 0.0
@@ -486,6 +489,11 @@ func _physics_process(dt: float) -> void:
 	# crossed from below. Restore deck support within the landing probe.
 	if (_up_toss or _wall_slammed) and pelvis.global_position.y > _throw_floor + FLOOR_REACH:
 		_drop_time = maxf(_drop_time, dt)
+	# A rising shin must clear the one-way surface before the deck
+	# probe can accept it. A short pop returns through the same gap.
+	if knocked_down and _flight != Combat.Flight.FREE:
+		if _flight == Combat.Flight.POP or _velocity().y > 0:
+			_drop_time = maxf(_drop_time, dt)
 	var landing := not grounded and pelvis.linear_velocity.y < -1.0
 	_probe_floor()
 	if grounded:
@@ -1290,11 +1298,16 @@ func _contact() -> void:
 			# T 6622: drive under the rising uppercut. Catching the
 			# landing with a kick sets up the T 6739 canopy launch.
 			if _combo_extended and kick and other == _landing_target:
-				launch = Vector3(2.55 * away, 7.95, 0)
+				launch = Vector3(3.05 * away, 9.85, 0)
 				vertical = true
 			elif _run and _axis * facing > .05 and not kick:
-				launch = Vector3(.4 * away, 6.15, 0)
+				launch = Vector3(.38 * away, 6.8, 0)
 				vertical = true
+		elif action == &"heavy_kick" and not _flying and _air_take < 0 and _direction.y > .1:
+			# A shallow upward aim keeps the support foot down. Above
+			# the existing .5 threshold the flying kick still takes over.
+			launch = Vector3(2.35 * away, 9.85, 0)
+			vertical = true
 		elif _combo_step > 0:
 			tier = HitTier.HEAVY_STAGGER
 		elif _air_take == 1:
@@ -1313,6 +1326,8 @@ func _contact() -> void:
 		if action == &"":
 			return
 		if landed:
+			if vertical and other._hit_state == HitTier.LAUNCH:
+				other._flight = Combat.Flight.LOFT if kick else Combat.Flight.POP
 			if other._caught_on_landing and _combo_step == 0:
 				_landing_target = other
 			if other._hit_state == HitTier.LAUNCH and not vertical and not uppercut and launch.y > absf(launch.x):
@@ -1532,6 +1547,9 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	match tier:
 		HitTier.LIGHT, HitTier.HEAVY_STAGGER:
 			var lift := velocity.y if source.action in [&"punch", &"kick", &"slam"] else 0.0
+			if grounded and not landing_kick and damage > 0 and source._air_take < 0 and source.action in [&"punch", &"kick"]:
+				_recoil_start = _hit_clock
+				lift = 0
 			_push(Vector3(clampf(velocity.x, -3.5, 3.5), clampf(lift, 0, 1.28 * H), 0))
 		HitTier.LAUNCH:
 			grounded = false
@@ -1841,6 +1859,8 @@ func _passive(dt: float, struggle := 0.0) -> void:
 
 
 func _clear_motion() -> void:
+	_flight = Combat.Flight.FREE
+	_recoil_start = -1
 	_coast_tick = -1
 	_air_dash = false
 	_dash_tumble = false
@@ -2143,6 +2163,10 @@ func _reaction(step: float) -> Motion.Pose:
 		if not _caught_sole and _launch_speed >= 4.2 * H and _hit_clock >= 76:
 			var at_canopy := _launch_speed > 7 * H
 			var threshold := (.24 if at_canopy else -.52) * _launch_speed
+			if _flight == Combat.Flight.POP:
+				threshold = -.83 * _launch_speed
+			elif _flight == Combat.Flight.LOFT:
+				threshold = .11 * _launch_speed
 			if _velocity().y <= threshold:
 				_recovery_halo()
 		if grounded and _velocity().y <= 0 and _hit_clock >= 76:
@@ -2161,6 +2185,8 @@ func _reaction(step: float) -> Motion.Pose:
 	_hit_clock += step
 	if _hit_clock >= [24, 73, 139][_hit_state]:
 		_hit_state = -1
+		_recoil_start = -1
+		_flight = Combat.Flight.FREE
 	return pose
 
 
@@ -2435,6 +2461,13 @@ func _whip_pose(angles: Array[float]) -> Array[float]:
 func _pose() -> Array[float]:
 	if _motion.clip == Motion.SWING and (is_instance_valid(grip) or _jump_take in [0, 1]):
 		return _swing_pose()
+	if _motion.clip == Motion.HIT:
+		if _recoil_start >= 0:
+			return _oriented(Combat.flinch(_motion.tick - _recoil_start))
+		if _flight != Combat.Flight.FREE:
+			if knocked_down:
+				return _oriented(Combat.flight(_hit_clock - 73, _flight == Combat.Flight.LOFT))
+			return _oriented(Combat.flinch(0))
 	var pose_angles := _motion.targets()
 	if juggle and action == &"heavy_punch":
 		var sweep := sin((frame - 5) * PI / 4)
@@ -2484,11 +2517,13 @@ func _pose() -> Array[float]:
 	if _motion.clip == Motion.HIT and _caught_on_landing:
 		# T 6694–6708. A kick interrupts the toe catch. Keep the head
 		# behind the hips until the second shoe comes down.
-		var arch := smoothstep(0, 7, _motion.tick) * (1 - smoothstep(17, 24, _motion.tick))
-		lean = lerpf(lean, 94, arch)
-		head = lerpf(head, 118, arch)
-		upper = lerpf(upper, 98, arch)
-		lower = lerpf(lower, 164, arch)
+		var arch := smoothstep(0, 7, _motion.tick) * (1 - smoothstep(19, 24, _motion.tick))
+		lean = lerpf(lean, 84, arch)
+		head = lerpf(head, 96, arch)
+		upper = lerpf(upper, 89, arch)
+		lower = lerpf(lower, 93, arch)
+		thigh = lerpf(thigh, 79, arch)
+		shin = lerpf(shin, -8, arch)
 		rear_upper = lerpf(rear_upper, 31, arch)
 		rear_lower = lerpf(rear_lower, 17, arch)
 	if _motion.clip == Motion.JUMP and _jumping:
@@ -2665,56 +2700,23 @@ func _pose() -> Array[float]:
 			return _oriented(pose_angles)
 	if _strike != &"":
 		if _strike == Motion.COMBO:
-			# In the four-hit string the near foot is still coming
-			# down when the opposite shoulder drives across the belt.
-			if _combo_extended and _combo_step == 1 and action == &"punch":
-				var cross := smoothstep(0, 4, frame) * (1 - smoothstep(12, 18, frame))
-				lean = lerpf(lean, -36, cross)
-				rear_upper = lerpf(rear_upper, 91, cross)
-				rear_lower = lerpf(rear_lower, 94, cross)
-			# The string carries the weight shift. Overlay the boot on the
-			# actual attacking side, including alternate-side kick links.
 			if action == &"kick":
-				var win := _window()
-				var kick := Motion.sample(&"kick_light", clampf(6 + frame - win.x, 3, 11)).targets()
-				var mix := smoothstep(0, 3, frame) * (1 - smoothstep(win.x + win.y, win.x + win.y + 5, frame))
-				var hip_target := kick[9] + 22 + aim
-				if _combo_step % 2:
-					rear_thigh = lerpf(rear_thigh, hip_target, mix)
-					rear_shin = lerpf(rear_shin, kick[10] + aim, mix)
-				else:
-					thigh = lerpf(thigh, hip_target, mix)
-					shin = lerpf(shin, kick[10] + aim, mix)
-				if _combo_extended and _combo_step == STRING_B.size() - 1:
-					# T 6737–6747. Roll back over the planted front shoe
-					# while the rear knee opens through the rising contact.
-					var extend := smoothstep(0, 5, frame) * (1 - smoothstep(12, 19, frame))
-					lean = lerpf(lean, 52, extend)
-					head = lerpf(head, 28, extend)
-					rear_thigh = lerpf(rear_thigh, 123 + aim, extend)
-					rear_shin = lerpf(rear_shin, 117 + aim, extend)
-					thigh = lerpf(thigh, 12, extend)
-					shin = lerpf(shin, -19, extend)
-					rear_upper = lerpf(rear_upper, 3, extend)
-					rear_lower = lerpf(rear_lower, -18, extend)
-					upper = lerpf(upper, 98, extend)
-					lower = lerpf(lower, 118, extend)
+				return _oriented(Combat.kick(frame, aim, _combo_step % 2 == 1))
+			if _combo_step == STRING_A.size() - 1 and not _combo_extended:
+				return _oriented(Combat.uppercut(frame, aim))
+			# Reach down toward the knee that interrupted the toe catch.
+			var low := _combo_step == 1 and _landing_target != null
+			return _oriented(Combat.punch(frame - (6 if low else 0), aim - (27 if low else 0), _combo_step % 2 == 1))
 		elif _strike.begins_with("punch"):
 			if _strike == &"punch_heavy":
-				upper += 4
-				lower += 4 - 12 * smoothstep(5, 9, _motion.tick)
-				# T 2666–2670. The belt turns back under a still extended
-				# fist. Withdraw the elbow only after the rear boot lifts.
-				var follow := smoothstep(11, 14, _motion.tick) * (1 - smoothstep(17, 23, _motion.tick))
-				upper = lerpf(upper, 88, follow)
-				lower = lerpf(lower, 99, follow)
-				rear_upper = lerpf(rear_upper, -35, follow)
-				rear_lower = lerpf(rear_lower, -98, follow)
+				return _oriented(Combat.punch(frame, aim, false))
 			if _jumping:
 				lean -= 12
 			upper += aim
 			lower += aim
 		elif not _flying:
+			if _strike == &"kick_light" and _landing_target and frame > 10:
+				return _oriented(Combat.kick(frame - 3, aim, false))
 			if _strike == &"kick_light" and _motion.tick >= 12:
 				thigh -= 75 * smoothstep(10, 14, _motion.tick)
 				shin = thigh - lerpf(25, 95, smoothstep(12, 16, _motion.tick))
@@ -2724,20 +2726,8 @@ func _pose() -> Array[float]:
 				thigh += 32 * smoothstep(0, 6, _motion.tick)
 			thigh += aim
 			shin += aim
-			if _strike == &"kick_heavy" and grounded:
-				# T 6736–6742. From the low chamber drive the shoe up
-				# through horizontal. Only the support leg stays folded.
-				var drive := smoothstep(0, 3, frame) * (1 - smoothstep(10, 16, frame))
-				lean = lerpf(lean, 45, drive)
-				head = lerpf(head, 19, drive)
-				upper = lerpf(upper, 100, drive)
-				lower = lerpf(lower, 123, drive)
-				rear_upper = lerpf(rear_upper, -16, drive)
-				rear_lower = lerpf(rear_lower, -30, drive)
-				thigh = lerpf(thigh, 111 + aim, drive)
-				shin = lerpf(shin, 106 + aim, drive)
-				rear_thigh = 9
-				rear_shin = -18
+			if _strike == &"kick_heavy":
+				return _oriented(Combat.kick(frame, aim * .28, false))
 		elif _flying and _motion.tick >= 21:
 			# V2 3053–3063. Fold the trailing boot under the counter-
 			# leaning hip, then open it for the first landing contact.
@@ -2824,14 +2814,7 @@ func _pose() -> Array[float]:
 			upper = 89 + aim_angle
 			lower = 92 + aim_angle
 		&"guard":
-			if _hold and _guard_age > 5:
-				var high := Motion.sample(Motion.BLOCK, 53 + fposmod(_guard_age, 7)).targets()
-				var mix := clampf(aim / 80, 0, 1)
-				var drop := minf(aim, 0) * 0.85
-				upper = lerpf(upper, high[7], mix) + drop
-				lower = lerpf(lower, high[8], mix) + drop
-				rear_upper = lerpf(rear_upper, high[3], mix) + drop
-				rear_lower = lerpf(rear_lower, high[4], mix) + drop
+			return _oriented(Combat.guard(aim, _hold))
 		&"throw":
 			upper = 164 if frame <= 3 else 78
 			if holding_prop and frame > 3:
@@ -2972,7 +2955,17 @@ func _ground_height() -> float:
 				return lerpf(0.7, 0.79, smoothstep(24, 36, _action_tick))
 			return clampf(y + datum, 0.32, 0.86)
 		Motion.HIT:
+			if _caught_on_landing:
+				return .57
+			if _recoil_start >= 0 or _flight != Combat.Flight.FREE:
+				return .77
 			return clampf(y + datum, 0.44, 0.81)
+		Motion.COMBO:
+			if action == &"kick":
+				return .56 + .2 * smoothstep(13, 20, frame)
+			if not _combo_extended and _combo_step == 2:
+				return .57 + .26 * smoothstep(1, 7, frame) - .06 * smoothstep(10, 20, frame)
+			return .69 + .08 * smoothstep(12, 19, frame)
 		Motion.GRAB:
 			if _direction.y < -.3 and not carrying:
 				return clampf(y, .55, .87)
@@ -2984,7 +2977,9 @@ func _ground_height() -> float:
 			return clampf(y, 0.55, 0.87)
 		Motion.IDLE:
 			return maxf(0.72, y + datum) if opening_guard else y + datum + 0.03 * (1 - smoothstep(9, 18, _gait_clock))
-		Motion.BLOCK, Motion.WALK:
+		Motion.BLOCK:
+			return .56 if _hold else .44
+		Motion.WALK:
 			return y + datum + (0.06 if _stopping else 0.0)
 		Motion.RUN:
 			# Remove the downhill trend in take B.
@@ -2999,7 +2994,7 @@ func _ground_height() -> float:
 			return datum + y
 		&"kick_heavy":
 			if not _flying:
-				return datum - .18 * (1 - smoothstep(8, 18, frame))
+				return .56 + .2 * smoothstep(13, 20, frame)
 			return datum if _motion.tick < 35 else clampf(0.45 + y - 1.22, 0.45, 0.80)
 	return y
 
@@ -3062,9 +3057,16 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		# the victim forward to an earlier world-space position.
 		speed = 0
 		rate = 8.4
-		if _motion.tick < 24 and _stagger_speed != 0:
+		if _flight == Combat.Flight.LOFT:
+			# Preserve the skid across the lip. Once clear of the
+			# deck, ease out the carry as the victim rights itself.
+			speed = -facing * 4.9 * (1 - smoothstep(111, 135, _motion.tick))
+			rate = 24
+		elif _recoil_start >= 0:
+			rate = 13
+		elif _motion.tick < 24 and _stagger_speed != 0:
 			speed = _stagger_speed * (1 - smoothstep(10, 22, _motion.tick))
-		if _motion.tick >= 73:
+		elif _motion.tick >= 73:
 			rate = 70
 		elif _motion.tick >= 24:
 			speed = minf(0, _motion.velocity.x) * facing
@@ -3174,6 +3176,13 @@ func _separation() -> float:
 		if staff_pass:
 			span = maxf(span, 1.33)
 			braking = maxf(braking, minf(.38, closing * .075))
+		elif grounded and other.grounded:
+			if action == &"guard" or other.action == &"guard":
+				span = .76 * H
+			elif _strike == Motion.COMBO or other._strike == Motion.COMBO:
+				span = (.50 if _caught_on_landing or other._caught_on_landing else .60) * H
+			elif _strike == &"punch_light" or other._strike == &"punch_light":
+				span = .61 * H
 		if absf(d.x) >= span + .02 * H + braking:
 			continue
 		var pressure := maxf(0, span - absf(d.x)) * (220 if landing or trading else 135) + closing * 12
@@ -3193,8 +3202,10 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		planted = true
 	if not lead and (_strike == &"kick_heavy" and not _flying or _strike == &"punch_heavy" and _motion.tick <= 11 or (action == &"throw" and _throw_take < 0)):
 		planted = true
-	if _strike == Motion.COMBO and action == &"kick" and frame <= _window().x + _window().y:
-		planted = body != _limb()
+	if _strike == Motion.COMBO or (_strike == &"kick_heavy" and not _flying):
+		planted = not action.ends_with("kick") or body != _limb()
+	if _recoil_start >= 0 or action == &"guard":
+		planted = true
 	if carrying and _motion.clip == Motion.GRAB and _motion.tick >= 48 and absf(_axis) > 0.05:
 		planted = false
 	if not planted:
@@ -3221,7 +3232,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 
 func _balance(dt: float) -> void:
 	_motion = _timeline(dt)
-	if knocked_down and _hit_state == HitTier.LAUNCH:
+	if knocked_down and _hit_state == HitTier.LAUNCH and _flight == Combat.Flight.FREE:
 		# Use hinge couples only. World-space goals would right the torso
 		# and pull the limbs into the standing pose during the somersault.
 		if _launch_follow != Vector3.ZERO:
@@ -3260,6 +3271,8 @@ func _balance(dt: float) -> void:
 			var old := angle_difference(_last_angles[p], _last_angles[i])
 			var next := angle_difference(angles[p], angles[i])
 			angles[i] = angles[p] + move_toward(old, next, deg_to_rad(52) * dt * 60)
+	if _flight == Combat.Flight.LOFT and not grounded:
+		gravity = 31.0
 	if _flying and _jumping:
 		gravity = 36.8 if _flight_time < 0.33 else DOWN_G
 		_flight_time += dt
@@ -3278,7 +3291,10 @@ func _balance(dt: float) -> void:
 		gravity = 33.0 if _jump_take == 0 else (48.0 if _bridge_jump else UP_G)
 	if _air_strike() and not grounded:
 		gravity = 34.0 if _air_take == 0 else 43.0
-	var accel := _drive_root(dt, velocity, gravity)
+	var launched := knocked_down and _flight != Combat.Flight.FREE
+	if launched:
+		gravity = 31.0 if _flight == Combat.Flight.LOFT else 27.0
+	var accel := Vector3.ZERO if launched else _drive_root(dt, velocity, gravity)
 	if not grounded and action == &"" and not in_hitstun() and _wall_brace == 0 and not grip:
 		# Probe ahead while running in. A neutral vertical jump needs
 		# actual shoulder contact, even within reach of a wall kick.
@@ -3301,6 +3317,14 @@ func _balance(dt: float) -> void:
 	if _motion.clip in [Motion.SUPINE, Motion.PRONE]:
 		var plant := 3 if _motion.clip == Motion.SUPINE else 9
 		tension = lerpf(0.40, 1, smoothstep(plant, plant + 15, _motion.tick))
+	var braced := _strike in [Motion.COMBO, &"punch_heavy"] or (_strike == &"kick_heavy" and not _flying) \
+		or action == &"guard" or _recoil_start >= 0 or _caught_on_landing or _landing_target != null and action == &"kick"
+	if braced:
+		stiffness = 1.48
+		damping = .88
+	elif launched:
+		stiffness = .6
+		damping = .82
 	var follow := driving and _last_angles.size() == angles.size() and facing == _plant_facing
 	if facing != _plant_facing:
 		_plants.clear()
@@ -3389,6 +3413,13 @@ func _balance(dt: float) -> void:
 			zeta = .93
 		if (punching or action == &"firefly") and leading_arm:
 			zeta = 0.72
+		if braced:
+			zeta = .88
+			if distal:
+				# Supply the missing translational damping at the boot
+				# and wrist. The mean is subtracted below as for the hip.
+				_drives[i] += (error * 620 - relative * 38).limit_length(170)
+				mean += (_drives[i] - drive) * body.mass
 		if _motion.clip == Motion.SUPINE and i == 1 and _motion.tick >= 24:
 			zeta = 0.58
 		if _motion.clip == Motion.JUMP and _jumping and _run and absf(_axis) > .05 and i == 2:

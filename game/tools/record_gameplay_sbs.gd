@@ -12,12 +12,12 @@ const Solo := preload("res://scripts/challenges/solo_arena.gd")
 const CHI_LESSONS := ["lightning_ball", "tutorial_meditate", "firefly", "slam"]
 const AIR_LESSONS := ["air_punch", "air_kick", "wall_jump", "double_jump", "ledge_swing"]
 const LESSON_SHOTS := AIR_LESSONS + [
-	"punch_heavy", "kick_heavy_ground", "kick_heavy_flying", "block", "combo_drop_in", "combo_launch"
+	"punch_heavy", "kick_heavy_ground", "kick_heavy_flying", "block", "combo", "combo_drop_in", "combo_launch"
 ]
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
 const HAZARDS := ["windmill", "lion_temple", "whale_restaurant"]
 const FOLLOW_THROWS := ["grip_lift", "wall_rebound", "bank_slide", "fish_arc", "pot_arc", "pot_pair", "staff_slide"]
-const TRACKED := ["city_park", "combo", "duel_air_punch", "duel_air_kick", "duel_wall_jump", "duel_double_jump",
+const TRACKED := ["city_park", "duel_air_punch", "duel_air_kick", "duel_wall_jump", "duel_double_jump",
 	"duel_firefly", "duel_slam", "duel_lightning", "fish_launch", "staff_duel", "clay_pot"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
@@ -128,10 +128,6 @@ func _start_take() -> void:
 		arena.get_node("Glade/SpawnP2").position = Vector3(.6, .07, 0)
 	elif shot == "match":
 		arena.mode_name = "Dodgeball"
-	elif shot == "combo":
-		arena.get_node("Glade/SpawnP1").position = Vector3(-2.3, .08, 0)
-		arena.get_node("Glade/SpawnP2").position = Vector3(-1.45, .03, 0)
-		arena.get_node("Glade/Camera3D").position = Vector3(-1.84, .82, 3.9)
 	else:
 		move_shot = _stage_move()
 		if not move_shot:
@@ -188,7 +184,7 @@ func _start_take() -> void:
 			arena.add_child(targets)
 			if shot == "punch_heavy":
 				targets.radius = .49
-				targets.place(Vector3(1.58, .95, 0) * p1.H, Color("254669"))
+				targets.place(Vector3(1.68, .90, 0) * p1.H, Color("254669"))
 			else:
 				targets.radius = .54
 				targets.place(Vector3(.86, 2.78, 0) * p1.H, Color("254669"))
@@ -488,11 +484,11 @@ func _stage_move() -> bool:
 			lens = Vector3(.42, 2.22, 7.35)
 		"block":
 			a = Vector2(2.5, .18)
-			b = Vector2(3.21, .21)
-			lens = Vector3(2.45, .91, 4.35)
-		"combo_drop_in", "combo_launch":
-			a = Vector2(1.03, .12)
-			b = Vector2(.45, .05)
+			b = Vector2(3.37, .21)
+			lens = Vector3(2.70, .94, 3.78)
+		"combo", "combo_drop_in", "combo_launch":
+			a = Vector2(1.29, .15)
+			b = Vector2(.39, .05)
 			lens = Vector3(.65, .98, 4.55)
 		"pot_pair":
 			a = Vector2(-.75, .02)
@@ -1180,9 +1176,9 @@ func _drive_target(f: int, edge: bool) -> void:
 		arena.camera.position = Vector3(.42, 2.22, 7.35).lerp(Vector3(1.02, 2.25, 7.85), pan)
 	else:
 		var pan := smoothstep(23, 70, f)
-		arena.camera.position = Vector3(2, 1.25, 5).lerp(Vector3(1.25, .99, 4.25), pan)
-		p1.set_move(-1.0 if f >= 49 else 0.0, true)
-	if edge and f == (22 if flying else 24):
+		arena.camera.position = Vector3(2, 1.17, 4.3).lerp(Vector3(1.25, .98, 3.94), pan)
+		p1.set_move(-1.0 if f >= 59 else 0.0, true)
+	if edge and f == (22 if flying else 23):
 		p1.press(&"heavy_kick" if flying else &"heavy_punch", Vector2(0, 1) if flying else Vector2.LEFT)
 	if (p1._flying and not p1.grounded) or p1._strike == &"punch_heavy":
 		_once(shot)
@@ -1202,23 +1198,23 @@ func _drive_string(f: int, edge: bool) -> void:
 	# Both cuts play the same uninterrupted match. Cross beneath the first
 	# launch and turn for the kick opener as the opponent returns to earth.
 	var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
-	var side := -1 if f < 106 else 1
-	var cross_under := f == 68 or (f >= 78 and f < 104)
+	var side := -1 if f < 103 else 1
+	var cross_under := (f >= 60 and f < 65) or (f >= 72 and f < 103)
 	# Step in for the short cross while the instructor is arched away.
-	var reach := .80 if p1._combo_extended and p1._combo_step == 1 else .92
-	var approach := gap * side > reach and f >= 22 and (f < 72 or (f >= 109 and f < 194) or f >= 234)
+	var reach := .83 if p1._combo_extended and p1._combo_step == 1 else 1.09
+	var approach := gap * side > reach and f >= 16 and (f < 65 or (f >= 113 and f < 191) or f >= 206)
 	p1.set_move(side if cross_under or approach else 0.0, true)
 	if edge:
-		if f in [22, 40, 61]:
+		if f in [16, 36, 55]:
 			p1.press(&"punch", Vector2.LEFT)
-		elif f in [123, 140, 158, 180]:
+		elif f in [123, 134, 158, 180]:
 			p1.press(&"kick" if f in [123, 180] else &"punch", Vector2.RIGHT)
 	if p2.knocked_down and gap > .65:
 		_once("cross_under")
 	var elevation := maxf(0, p2.pelvis.global_position.y / p2.H - .5)
 	var center := (p1.pelvis.global_position.x + p2.pelvis.global_position.x) / (2 * p1.H)
-	var distance := 4.55 + maxf(elevation * 1.3, absf(gap) / p1.H - 1)
-	arena.camera.position = Vector3(center - .09, .87 + elevation * .46, distance)
+	var distance := 3.89 + maxf(elevation * .79, absf(gap) / p1.H - 1)
+	arena.camera.position = Vector3(center - .09, .80 + elevation * .56, distance)
 	if p2.knocked_down and elevation > 2.0:
 		_once("canopy")
 
@@ -1306,24 +1302,26 @@ func _drive_move(f: int, edge: bool) -> void:
 			_drive_target(f, edge)
 		"kick_heavy_ground":
 			if edge and f == 24:
-				p1.press(&"heavy_kick", Vector2.RIGHT)
+				p1.press(&"heavy_kick", Vector2(1, .21))
 			if p1._strike == &"kick_heavy" and p1.grounded and not p1._flying:
 				_once(shot)
-			arena.camera.position.y = .8 + .87 * smoothstep(31, 60, f)
-			arena.camera.position.x = -.35 + .8 * smoothstep(31, 60, f)
-			arena.camera.position.z = 4.6 + 1.95 * smoothstep(31, 60, f)
+			arena.camera.position.y = .8 + 1.35 * smoothstep(30, 56, f)
+			arena.camera.position.x = -.35 + .76 * smoothstep(31, 60, f)
+			arena.camera.position.z = 3.94 + 1.95 * smoothstep(30, 56, f)
 		"block":
 			if edge and f == 20:
 				p1.press(&"guard", Vector2.RIGHT)
 			if edge and f == 36:
 				p2.press(&"punch", Vector2.LEFT)
-			if f >= 69:
-				p1.set_aim(Vector2.from_angle(PI * .5 * smoothstep(69, 73, f) * (1 - smoothstep(81, 83, f))))
+			if edge and f == 86:
+				p1.release_action()
+			if f >= 67:
+				p1.set_aim(Vector2.from_angle(PI * .5 * smoothstep(67, 72, f) * (1 - smoothstep(80, 85, f))))
 			if p1._blocking(Vector3.UP) and p1._direction.y > .9:
 				_once("high_guard")
 			elif p1._blocking(Vector3.RIGHT) and p1._direction.x > .9:
 				_once("side_return" if observed.has("high_guard") else "side_guard")
-			arena.camera.position.x = 2.45 + .24 * smoothstep(20, 47, f)
+			arena.camera.position.x = 2.70 + .19 * smoothstep(20, 47, f)
 		"getup_prone":
 			# A rearward sweep with travel to the right. Let the physical
 			# landing choose the get-up and fail the shot if it is supine.
@@ -1335,7 +1333,7 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once(shot)
 			if observed.has(shot) and p2.grounded and not p2.in_hitstun():
 				_once("standing")
-		"combo_drop_in", "combo_launch":
+		"combo", "combo_drop_in", "combo_launch":
 			_drive_string(f, edge)
 		"pot_arc", "pot_pair", "staff_slide", "fish_arc":
 			_drive_prop(f, edge)
@@ -1713,12 +1711,6 @@ func _drive() -> void:
 				p1.press(&"heavy_kick" if f == 238 else &"kick", Vector2(signf(gap), 0))
 			if edge and f in [113, 193, 260]:
 				p2.press(&"punch", Vector2(-signf(gap), 0))
-		"combo":
-			# Close on the left, reset after two jabs, then buffer the complete
-			# kick string. Leave the right side of the stage clear for launch.
-			p1.set_move(toward if f >= 12 and f < 151 else 0.0, true)
-			if edge and f in [30, 49, 88, 102, 121, 141]:
-				p1.press(&"kick" if f in [88, 141] else &"punch", Vector2.RIGHT)
 		"village":
 			# Start the first cast and the opponent's jump before the cut.
 			var pan := smoothstep(48, 130, f)
