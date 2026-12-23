@@ -40,19 +40,24 @@ void fragment() {
     float far_coast = .34*smoothstep(.36, 1.52, -plane) + .66*smoothstep(2.4, 7.0, -plane);
     // A subpixel filter on the lane softens the silhouettes of moving parts.
     float lane = .443 * (1.0 - smoothstep(.15, .37, abs(plane)));
-    float blur = max(lane, max(far_coast, smoothstep(.3, .69, plane)));
+    // Shallow foreground DoF softens the near foreground purple daisies (z > 0.9)
+    // into creamy out-of-focus bokeh while keeping the fighting lane crisp.
+    float near_fg = smoothstep(.3, .72, plane) + 2.65 * smoothstep(.85, 1.72, plane);
+    float blur = max(lane, max(far_coast, near_fg));
     vec3 col = textureLod(scene, SCREEN_UV, 0.0).rgb;
     if (blur > .01) {
-        // A small disc in study pixels keeps the coast soft at either resolution.
-        vec2 radius = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * (1.84/360.0) * blur;
+        // Disc blur scales up cleanly for out-of-focus foreground blossoms.
+        vec2 radius = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * (1.92/360.0) * blur;
         vec2 dir = vec2(1.0, 0.0);
         mat2 turn = mat2(vec2(-.73737, .67549), vec2(-.67549, -.73737));
-        for (int i = 1; i <= 12; i++) {
-            vec2 offset = radius * dir * sqrt(float(i)/12.0);
+        int taps = blur > 1.25 ? 18 : 12;
+        for (int i = 1; i <= 18; i++) {
+            if (i > taps) { break; }
+            vec2 offset = radius * dir * sqrt(float(i)/float(taps));
             col += textureLod(scene, SCREEN_UV + offset, 0.0).rgb;
             dir = turn * dir;
         }
-        col /= 13.0;
+        col /= float(taps + 1);
     }
     ALBEDO = col;
 }"
@@ -83,16 +88,15 @@ void fragment() {
     vec3 halo = textureLod(scene, uv, scale + 3.47).rgb;
     vec3 veil = textureLod(scene, uv, scale + 5.45).rgb;
     vec3 c = mix(detail, soft, 0.33 + 0.68*defocus);
-    // Scatter the bright sky over the branch and cliff edges. Roll off the
-    // source so the brightest part of the opening keeps its colour gradient.
-    vec3 scatter = max(halo.g - .28,0.0)*vec3(.67,.58,.31)
-                 + max(veil.g - .171,0.0)*vec3(.536,.416,.18);
+    // Scatter the bright golden sky bloom over the branch, trunk and cliff edges.
+    vec3 scatter = max(halo.g - .26,0.0)*vec3(.74,.64,.34)
+                 + max(veil.g - .162,0.0)*vec3(.59,.46,.20);
     // Near bright openings, diffuse more of the distant cliff silhouette.
-    float glare = smoothstep(.30,.82,veil.g);
+    float glare = smoothstep(.29,.81,veil.g);
     c = mix(c, soft, .09 * glare);
     c += scatter * (1.0 - c);
-    c += vec3(.066,.056,.013) * smoothstep(.55,.91,c.g);
-    c = mix(c, halo, .043);
+    c += vec3(.076,.064,.018) * smoothstep(.53,.90,c.g);
+    c = mix(c, halo, .045);
     c += vec3(.028,.021,.04) * (1.0 - smoothstep(.02,.37,c.g));
     c *= 1.0 - 0.27*edge;
     c += vec3(0.005,0.006,0.004)*(1.0-smoothstep(0.0,0.15,c.g));
