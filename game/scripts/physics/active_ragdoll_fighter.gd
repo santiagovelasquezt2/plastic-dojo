@@ -1208,9 +1208,14 @@ func _wall_contact(dt: float) -> void:
 	var v := _velocity()
 	if _wall_slammed or absf(v.x) <= 4.5:
 		return
+	# Both hands can brake the trunk below the gate in a single step.
+	# Keep one 120 Hz step of H's approach (10.92 m/s) in the sweep.
+	var airborne := _throw_flight and not grounded
+	var travel := maxf(absf(v.x) * dt, 10.92 / 120.0 if airborne else 0.0)
 	for part in [pelvis, bodies.Torso, bodies.Head]:
 		var start: Vector3 = part.global_position
-		var hit := _cast_ray(start, start + Vector3.RIGHT * (v.x * dt + signf(v.x) * (0.18 if part == bodies.Head else 0.19)), WORLD)
+		var reach := travel + (0.18 if part == bodies.Head else 0.19)
+		var hit := _cast_ray(start, start + Vector3.RIGHT * signf(v.x) * reach, WORLD)
 		if hit.is_empty() or absf(hit.normal.x) <= 0.65:
 			continue
 		_wall_slammed = true
@@ -1221,9 +1226,19 @@ func _wall_contact(dt: float) -> void:
 		combat_cue.emit(&"wall_slam", hit.position)
 		if health == 0:
 			combat_cue.emit(&"ko", hit.position)
-		# H is nearly level at the turn. R is still rising sharply.
 		var restitution := lerpf(0.24, 0.57, smoothstep(0.1, 0.55, v.y / absf(v.x)))
-		_launch(Vector3(signf(hit.normal.x) * absf(v.x) * restitution, v.y, 0))
+		var speed := absf(v.x) * restitution
+		if airborne:
+			# A limb can already have braked the throw before the torso ray
+			# hits. Blend the long lateral return (H) into the quick roll (R)
+			# by flight time. Preserve any faster rise through contact.
+			var quick := 1.0 - smoothstep(0.24, 0.35, 1.1 - _thrown_timer)
+			speed = maxf(speed, lerpf(2.64, 5.57, quick))
+			v.y = maxf(v.y, lerpf(2.0, 4.9, quick))
+			_tumble(signf(v.x) * lerpf(-3.0, 6.0, quick))
+			for link in _parts:
+				link.gravity_scale = 14.77 / _world_gravity
+		_launch(Vector3(signf(hit.normal.x) * speed, v.y, 0))
 		return
 
 
