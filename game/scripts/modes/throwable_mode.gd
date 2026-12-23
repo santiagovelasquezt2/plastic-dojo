@@ -61,6 +61,7 @@ func is_armed() -> bool:
 func _throw(aim: Vector3, i: int) -> void:
 	if carrier == i:
 		prop.global_position = fighters[i].hand_position()
+		fighters[i].audio_cue.emit(&"throw_release", prop.global_position)
 		_release(launch_velocity(aim, fighters[i].facing), i)
 
 
