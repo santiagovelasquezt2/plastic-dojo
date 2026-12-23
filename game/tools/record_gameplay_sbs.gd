@@ -348,9 +348,13 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			if travel.y > .4 and absf(travel.x) > .4:
 				_once("carry")
 	if shot == "wall_rebound":
+		# Follow the captive off the deck after the rebound.
+		p1.set_move(1 if f >= 109 and f < 157 else (-.6 if f >= 179 and f < 205 else 0), true)
 		var pan := smoothstep(50, 92, f)
 		var drop := smoothstep(90, 146, f)
-		arena.camera.position = Vector3(1.77 + .56 * pan, 3.15 - 1.55 * drop, 4.5 + 1.9 * drop)
+		var settle := smoothstep(157, 207, f)
+		arena.camera.position = Vector3(1.77 + .22 * pan, 3.15 + .54 * pan - 2 * drop - .69 * settle,
+			4.5 + 1.9 * drop - 1.84 * settle)
 	elif shot == "up_toss":
 		# C/U opens mid-stride. Follow the loaded waist, then the rising
 		# target. The carrier jumps to the right of the landing point.

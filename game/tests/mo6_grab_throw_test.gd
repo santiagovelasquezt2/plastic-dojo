@@ -36,6 +36,7 @@ func _run() -> void:
 			await _bracket(side, kind)
 	lab.free()
 	_effects()
+	_fragments()
 	await _wardrobe()
 	print("[MO6_GRAB_THROW] %s %d Hz assertions=%d failures=%d" % [
 		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
@@ -149,7 +150,7 @@ func _cast(side: int) -> void:
 	# The slower supine recovery takes 51 ticks after the slide.
 	for i in 160 * step:
 		await physics_frame
-		if not b._wall_slammed:
+		if not b._wall_slammed and not landed:
 			continue
 		var center := (b.pelvis.global_position + b.bodies.Head.global_position) * .5
 		apex = maxf(apex, center.y)
@@ -216,6 +217,31 @@ func _effects() -> void:
 		fx.advance(1.0 / hz)
 	_check(fx._bursts.is_empty(), "dust clears")
 	fx.free()
+
+
+func _fragments() -> void:
+	for kind in ["crate", "clay_pot", "gold_pot"]:
+		var prop: WeaponProp = load("res://scenes/props/%s.tscn" % kind).instantiate()
+		var debris := preload("res://scripts/props/prop_debris.gd").new()
+		root.add_child(debris)
+		debris.scatter(prop.fragments, Transform3D.IDENTITY, Vector3.RIGHT * 9, kind == "crate")
+		var count := 0
+		for part in debris.get_children():
+			if part is RigidBody3D:
+				var mesh := part.get_child(1) as MeshInstance3D
+				var shape := part.get_child(0).shape as ConvexPolygonShape3D
+				var size := 1.0 if kind == "crate" else .54
+				_check(mesh.scale.is_equal_approx(Vector3.ONE * size), "chip dimensions", kind)
+				# The simplified convex envelope extends past some curved
+				# faces. Compare to the same envelope in mesh coordinates.
+				var envelope := mesh.mesh.create_convex_shape(true, true)
+				_check(envelope.points.size() == shape.points.size(), "chip vertices", kind)
+				for i in mini(envelope.points.size(), shape.points.size()):
+					_check(shape.points[i].is_equal_approx(envelope.points[i] * size), "chip hull scale", kind)
+				count += 1
+		_check(count > 0, "physical fragments", kind)
+		debris.free()
+		prop.free()
 
 
 func _wardrobe() -> void:
