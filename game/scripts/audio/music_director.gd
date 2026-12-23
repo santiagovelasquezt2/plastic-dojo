@@ -37,8 +37,8 @@ const MENUS := [
 		bus = value
 		for player in _players:
 			player.bus = bus
-## Reference default mix (PLAYBOOK AU-3): VolumeMusic 0.7 (~-3.1 dB), VolumeFX 1.0.
-@export_range(-60, 0) var volume_db := -3.1:
+## Reference default mix (PLAYBOOK AU-3): VolumeMusic 0.7 (~-3.1 dB below AudioBank -5.5 dB).
+@export_range(-60, 0) var volume_db := -8.6:
 	set(value):
 		volume_db = value
 		if _active >= 0:

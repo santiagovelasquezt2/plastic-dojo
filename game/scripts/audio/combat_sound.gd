@@ -258,7 +258,7 @@ func _motion(f: Fighter, state: Dictionary) -> void:
 	if f.grounded and f.action == &"" and not state.down and absf(f.pelvis.linear_velocity.x) > 1:
 		step = floori(f._gait_clock / 11)
 		var now_ms := Engine.get_physics_frames() * 1000 / Engine.physics_ticks_per_second
-		if state.step >= 0 and step != state.step and now_ms - int(state.step_at) >= 260:
+		if state.step >= 0 and step != state.step and now_ms - int(state.step_at) >= 480:
 			state.step_at = now_ms
 			var surface := &"step_stone"
 			if stage == &"Glade":
@@ -274,7 +274,7 @@ func _motion(f: Fighter, state: Dictionary) -> void:
 			elif surface == &"step_stone":
 				proxy = &"staff_lift"
 			_detail(surface, proxy,
-					ctx, -22 if surface == &"step_grass" else -18)
+					ctx, -25 if surface == &"step_grass" else -22)
 	state.step = step
 
 

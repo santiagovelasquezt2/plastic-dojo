@@ -13,9 +13,9 @@ const FADE := 0.55
 const HUM_BEGIN := 7938
 const MEDALS := ["no_medal", "bronze", "silver", "gold", "plastic"]
 
-@export var volume_db := -2.5
+@export var volume_db := -6.5
 ## Keep stage ambience beds quiet and delicate under loud screams/hits.
-const BED_TRIM_DB := -5.5
+const BED_TRIM_DB := -1.5
 @export var bus: StringName = &"Master"
 # The footage has no confirmed spoken countdown, in-match MC or medal names.
 @export var spoken_calls := false

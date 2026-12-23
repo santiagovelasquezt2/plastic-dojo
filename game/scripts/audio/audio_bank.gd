@@ -19,7 +19,7 @@ const CUES := {
 	&"menu_click": preload("res://assets/audio/menu_click.wav"),
 }
 const MAX_VOICES := 16
-@export_range(-60.0, 0.0) var volume_db := -1.5
+@export_range(-60.0, 0.0) var volume_db := -5.5
 @export var bus: StringName = &"Master"
 @export var audition_reserved := false
 const DIRECTORY := "res://assets/audio/sfx/"
