@@ -19,7 +19,9 @@ Set `combat_stance` before adding an instance to the scene tree. The stance is a
 
 ## Capture
 
-The showcase uses the same lighting for both poses. The guard stands at the origin and the upright figure stands at X = 6. The dark background isolates highlights and outlines. The yellow selector and blue editor provide shape references under different light. Camera settings are estimates.
+The guard stands at the origin against dark brown. The upright figure at X = 6 has a yellow wall, warm overhead light and local bounce. Use the front and turn overrides below to aim the current camera at the upright figure. Without overrides the scene opens on the guard. Camera settings are estimates.
+
+For matching scale use the left 320 × 450 panel of the selector and the central 320 × 450 pixels of the 800 × 450 front capture. Keep both crops the same size before pairing. Fitting the entire two-slot reference beside a single full-width render changes the figure scale.
 
 Run this Bash block on Linux with Xvfb, xauth and OpenGL 3. For Forward+ on a desktop change the first line to `renderer=(./play.sh --rendering-method forward_plus)` and choose a separate output directory.
 
@@ -33,8 +35,8 @@ capture_fighter_view() {
     --out "$out/$1.png" --width "$2" --height "$3" \
     --camera-pos "$4" --camera-target "$5" --fov "$6"
 }
-capture_fighter_view front 800 450 6,1.55,6 6,0.98,0 21.8
-capture_fighter_view turn 800 450 2.44,1.55,4.83 6,0.98,0 21.8
+capture_fighter_view front 800 450 6,1.28,6 6,0.99,0 21.8
+capture_fighter_view turn 800 450 2.44,1.28,4.83 6,0.99,0 21.8
 capture_fighter_view close 1280 720 0.048,1.26,2.55 0.048,1.26,0 35
 capture_fighter_view guard 1280 720 0,1.12,3.65 0,0.81,0 29
 ```
