@@ -97,6 +97,8 @@ func _shelf(right: float, left: float) -> void:
 			_check(f.grounded and absf(f.pelvis.global_position.x - origin.x) < .24, "on rock", [i, mirror, right, f.pelvis.global_position.x, f.grounded])
 			var nose := item.to_global(Vector3.RIGHT * .72)
 			high = maxf(high, nose.y - f.bodies.Head.global_position.y)
+			if i >= 44 * step:
+				_check(target.bodies.Torso.rotation_degrees.z * f.facing > 25, "roll over far shoulder", i)
 			if i >= 46 * step:
 				var cheek := item.to_global(Vector3.RIGHT * .87)
 				_check(cheek.y > f.pelvis.global_position.y - .70, "cheek clears shelf",
@@ -111,6 +113,9 @@ func _shelf(right: float, left: float) -> void:
 		_check(hits.size() == 1 and hits[0] > .15 and hits[0] < .72, "chest flash", hits)
 		_check(target.pelvis.global_position.y > base + 3, "launch height", target.pelvis.position)
 		_check(item.global_basis.x.y < -.8, "low follow-through")
+		for i in 104 * step:
+			await physics_frame
+			_check(hits.size() == 1, "landing cannot retrigger spent stroke", i)
 		arena.free()
 
 

@@ -454,7 +454,7 @@ func _physics_process(dt: float) -> void:
 				_sweep_angle = fmod(_sweep_angle, PI) if _swinging and speed * _sweep_angle > 0 else 0.0
 				_swinging = true
 				# The fish crosses PI and rebounds in one measured slap.
-				if not (whip and kind == &"fish") and not (kind == &"staff" and holder._staff_turn):
+				if not (kind == &"fish" and holder._whip_turn) and not (kind == &"staff" and holder._staff_turn):
 					_struck.clear()
 				_cue(&"whoosh", global_position)
 			elif absf(speed) < 1 and holder._weapon_pause <= 0:
@@ -592,9 +592,15 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 			_struck.append(target)
 			var ceramic := kind in [&"clay_pot", &"gold_pot"]
 			var launch := Vector3(signf(velocity.x)*2.4, 2.33 if ceramic else 2.8, 0) * H
-			if kind == &"fish" and holder and holder._whip_turn and holder._weapon_clock >= 0:
-				launch = Vector3(holder.facing * .85, 14.6, 0)
+			var slap := kind == &"fish" and holder and holder._whip_turn and holder._weapon_clock >= 0
+			if slap:
+				launch = Vector3(holder.facing * -.45, 14.6, 0)
 			if target.receive_hit(_source, 10, launch, true, ceramic):
+				if slap and target.health > 0:
+					# The cheek comes down on the far shoulder. Counter the
+					# usual backward roll with a couple about the mass centre.
+					target.facing = holder.facing
+					target._tumble(holder.facing * 14.0)
 				if kind == &"staff" and _thrown and not _deflected:
 					# The first contact expends the throw. Let the staff
 					# fall past the fighters until it comes to rest.
