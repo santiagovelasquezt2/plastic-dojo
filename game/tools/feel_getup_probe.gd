@@ -48,7 +48,7 @@ func _scenario(name: String, side: int) -> void:
 	var floor_body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = BoxShape3D.new()
-	shape.shape.size = Vector3(40, 1, 3)
+	shape.shape.size = Vector3(60, 1, 4)
 	floor_body.position.y = -.5
 	floor_body.add_child(shape)
 	lab.add_child(floor_body)

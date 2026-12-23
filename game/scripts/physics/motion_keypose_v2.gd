@@ -267,16 +267,16 @@ class Pose:
 			# without collapsing both hips through straight-leg plank extension.
 			for i in [0, 1, 2, 3, 4, 7, 8]:
 				out[i] *= -1
-			var tuck := smoothstep(2, 10, tick)
-			var crouch := smoothstep(11, 18, tick)
+			var tuck := smoothstep(3, 12, tick)
+			var crouch := smoothstep(13, 20, tick)
 			var raw_rear_hip := out[5]
 			var raw_lead_hip := out[9]
 			var raw_rear_bend := absf(wrapf(out[6] - out[5], -180, 180))
 			var raw_lead_bend := absf(wrapf(out[10] - out[9], -180, 180))
-			out[9] = lerpf(lerpf(-34.0, 86.0, tuck), raw_lead_hip, crouch)
-			out[5] = lerpf(lerpf(-58.0, -14.0, tuck), raw_rear_hip, crouch)
-			var min_lead_bend := lerpf(94.0, 0.0, smoothstep(13, 21, tick))
-			var min_rear_bend := lerpf(84.0, 0.0, smoothstep(14, 22, tick))
+			out[9] = lerpf(lerpf(-12.0, 74.0, tuck), raw_lead_hip, crouch)
+			out[5] = lerpf(lerpf(-62.0, -32.0, tuck), raw_rear_hip, crouch)
+			var min_lead_bend := lerpf(104.0, 0.0, smoothstep(13, 21, tick))
+			var min_rear_bend := lerpf(92.0, 0.0, smoothstep(14, 22, tick))
 			out[10] = out[9] - maxf(raw_lead_bend, min_lead_bend)
 			out[6] = out[5] - maxf(raw_rear_bend, min_rear_bend)
 		if clip == JUMP:

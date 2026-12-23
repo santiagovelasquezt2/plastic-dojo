@@ -39,10 +39,10 @@ const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
 const FAST_SWEEP := 4.5
-var GETUP_DWELL := .05
+var GETUP_DWELL := .16
 var GETUP_CUE := -1.0
-var GETUP_SLIDE_HOLD := .02
-var GETUP_BLEED := 22.0
+var GETUP_SLIDE_HOLD := .15
+var GETUP_BLEED := 12.5
 var GETUP_ZETA := 1.0
 var GETUP_TRIM := 9.0
 var GETUP_CHEST := 1.0
@@ -332,8 +332,11 @@ class Link extends RigidBody3D:
 			# too. Re-enabling translation on a loaded neck at handoff
 			# can project the head through the floor after contact.
 			var fighter := get_parent() as ActiveRagdollFighter
-			if not fighter._throw_flight and not (fighter._throw_roll and fighter._getup_clock < 10):
-				pose.origin += offset - pose.basis * pivot
+			var delta := offset - pose.basis * pivot
+			var near_floor := fighter.grounded and delta.y < 0.0 and pose.origin.y + delta.y < fighter._ground_y
+			var spine_down := (fighter.knocked_down or (fighter._getup_clip != &"" and fighter._getup_clock < 10)) and near_floor and name in [&"Head", &"Torso"]
+			if not fighter._throw_flight and not spine_down and not (fighter._throw_roll and fighter._getup_clock < 10):
+				pose.origin += delta
 			state.transform = pose
 
 
@@ -1634,7 +1637,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 						part.apply_central_impulse((com_velocity - part.linear_velocity) * part.mass * _step_into_hit)
 						part.apply_torque_impulse(-part.angular_velocity * part.inertia.z * _step_into_hit)
 				velocity *= Vector3(.68 - .24 * _step_into_hit, .94 - .19 * _step_into_hit, 1)
-			elif _sweep_rise and (velocity.x * facing > 0 or absf(velocity.x) > FAST_SWEEP):
+			elif _sweep_rise and absf(velocity.x) < 9.0 and (velocity.x * facing > 0 or absf(velocity.x) > FAST_SWEEP):
 				_slide_speed = clampf(velocity.x, -6, 6)
 			var low_sweep := absf(velocity.y) < 0.5
 			var lift := 1.5 if low_sweep and not ceramic else 0.0
@@ -1645,7 +1648,9 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 			if source.action == &"slam":
 				spin *= clampf(absf(velocity.x) / (2 * H), .16, 1)
 			if _roll_return:
-				_tumble(facing * lerpf(3.7, .75, _step_into_hit))
+				# With the supine leg tuck, 3.7 rad/s crosses 53 deg at y~0.79 m
+				# (2 ticks ahead of T 3801->3828); 3.0 lands flat around +30..32 F60.
+				_tumble(facing * lerpf(3.0, .75, _step_into_hit))
 			elif absf(_slide_speed) > FAST_SWEEP:
 				_tumble(-facing * 7.2)
 			else:
@@ -1768,7 +1773,7 @@ func _flop(dt: float) -> void:
 		# recovery settles around console timing (~31-36 ticks) instead of dragging.
 		var vx := _velocity().x
 		_push(Vector3.RIGHT * (move_toward(vx, 0, GETUP_BLEED * dt) - vx))
-	if not skim and absf(_velocity().x) > 3.8:
+	if absf(_velocity().x) > (6.8 if skim else 3.8):
 		return
 	if _throw_flight and (not _sliding or _skip_time > 0):
 		return
@@ -2711,7 +2716,7 @@ func _pose() -> Array[float]:
 	if _motion.clip == Motion.SUPINE and not _sweep_rise:
 		# The chest swings past the keyed lean on the pelvis' momentum. Aim
 		# behind the keys through the crest so the measured peak is ~+12 deg.
-		lean += GETUP_TRIM * smoothstep(18, 27, _motion.tick) * (1.0 - smoothstep(34, 46, _motion.tick))
+		lean += GETUP_TRIM * smoothstep(18, 27, _motion.tick) * (1.0 - smoothstep(30, 42, _motion.tick))
 	if _motion.clip == Motion.HIT and _motion.tick < 24 and _stagger_speed != 0:
 		# Catch a light projectile on the rear foot without folding at the waist.
 		lean = minf(lean, 25) * (1 - smoothstep(14, 23, _motion.tick))
@@ -3188,7 +3193,7 @@ func _ground_height() -> float:
 		Motion.SUPINE:
 			if _sweep_rise:
 				var t := _motion.tick + 6 * _step_into_hit
-				return .36 + .46 * smoothstep(0, 11, t) - .06 * smoothstep(13, 23, t)
+				return .36 + .46 * smoothstep(0, 11, t) - .025 * smoothstep(13, 23, t)
 		Motion.HIT:
 			if _caught_on_landing:
 				return .57
@@ -3318,12 +3323,14 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	elif _motion.clip == Motion.SUPINE:
 		var offset := 0.0 if _sweep_rise else facing * _motion.root.x
 		speed = clampf((_rise_origin - offset - pelvis.global_position.x) * 12, -2, 2)
-	elif _motion.clip == Motion.PRONE:
+	elif _motion.clip == Motion.PRONE and grounded:
 		if _slide_speed != 0 and not _throw_roll:
 			speed = lerpf(_slide_speed, _axis * RUN, smoothstep(17, 30, _motion.tick))
 			rate = 23
 		else:
-			speed = velocity.x * 0.78 if _motion.tick < 9 else clampf(_motion.velocity.x * facing, -3, 3)
+			# Non-sweep prone rises in place; preserve pre-existing throw-roll carry speed.
+			var cap := 3.0 if _throw_roll else 0.8
+			speed = velocity.x * 0.65 if _motion.tick < 9 else clampf(_motion.velocity.x * facing, -cap, cap)
 	elif _motion.clip == Motion.BLOCK:
 		speed = 0
 	elif _motion.clip == Motion.WHIP and grounded and _whip_cross and _whip_turn and absf(_axis) < .05 and _motion.tick < 40:
@@ -3694,6 +3701,16 @@ func _balance(dt: float) -> void:
 				# and wrist. The mean is subtracted below as for the hip.
 				_drives[i] += (error * 620 - relative * 38).limit_length(170)
 				mean += (_drives[i] - drive) * body.mass
+		if _motion.clip == Motion.PRONE and shin and _motion.tick <= 14:
+			# Damp the shin through the prone tuck so the thigh swing does not
+			# whip the knee straight without inflating reaction torque on the thigh.
+			zeta = maxf(zeta, 0.95)
+		if _motion.clip == Motion.PRONE and arm and _motion.tick >= 16:
+			# The forearm has ~5x the upper arm's inertia; soften its snap
+			# across the standing turn so it cannot whip the shoulder past 140 deg.
+			if forearm:
+				k *= 0.35
+			zeta = maxf(zeta, 0.95)
 		if _motion.clip == Motion.SUPINE and i == 1 and _motion.tick >= 14:
 			zeta = lerpf(0.58, GETUP_ZETA, smoothstep(14, 22, _motion.tick))
 		if _motion.clip == Motion.JUMP and _jumping and _run and absf(_axis) > .05 and i == 2:
