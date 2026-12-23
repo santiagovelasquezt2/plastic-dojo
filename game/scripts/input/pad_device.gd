@@ -62,7 +62,7 @@ func _init(device: int, pad_name: String, pad_guid: String, info: Dictionary) ->
 	wired = guid.begins_with("0300") or guid == "usb"
 	# Check both names even when SDL maps a sensor interface to a pad name.
 	# Button counts are optional adapter metadata, absent from stock Godot.
-	usable = id >= 0 and int(info.get("button_count", -1)) != 0 and not (
+	usable = id >= 0 and int(info.get("button_count", info.get("num_buttons", -1))) != 0 and not (
 			_auxiliary(label) or _auxiliary(raw))
 	needs_button = not info.get("mapped", true)
 	if label.is_empty():
@@ -80,11 +80,11 @@ func _init(device: int, pad_name: String, pad_guid: String, info: Dictionary) ->
 
 static func _auxiliary(value: String) -> bool:
 	var name := _compact(value)
-	for token in ["sensor", "gyro", "accel", "touchpad", "trackpad", "motioncontrol",
+	for token in ["sensor", "gyro", "accel", "touchpad", "trackpad", "motion",
 			"battery", "charging", "chargeonly", "charger"]:
 		if token in name:
 			return true
-	return name.ends_with("imu") or name.ends_with("motion")
+	return name.ends_with("imu") or " imu " in (" " + value.to_lower() + " ")
 
 
 func same_report(other: RefCounted) -> bool:
@@ -161,6 +161,11 @@ enum Match { NONE, ALIAS, EXACT, PATH, SERIAL }
 
 
 func remember(old: RefCounted) -> void:
+	if kind == &"generic" and old.kind != &"generic":
+		kind = old.kind
+		label = old.label
+	if model.is_empty():
+		model = old.model
 	if serial.is_empty():
 		serial = old.serial
 	_transports.merge(old._transports)
@@ -186,6 +191,10 @@ func needs_claim(pad: RefCounted, evidence: Match) -> bool:
 
 func identity_match(old: RefCounted) -> Match:
 	if kind != old.kind:
+		# A wake report may omit the name and USB IDs. Only a unit serial
+		# can bridge that gap, never a conflicting pair of known families.
+		if &"generic" in [kind, old.kind] and not serial.is_empty() and serial == old.serial:
+			return Match.SERIAL
 		return Match.NONE
 	if model != old.model and not model.is_empty() and not old.model.is_empty() and not (
 			kind == &"xbox" and &"wireless" in [model, old.model]
@@ -237,7 +246,8 @@ func _settling(axis: JoyAxis, value: float) -> bool:
 		return false
 	if Engine.get_process_frames() >= _settle_until or _active_axes.has(axis):
 		return false
-	if absf(value) >= (Actions.MENU_RELEASE if _returning else Actions.OUTER):
+	var threshold := Actions.TRIGGER_PRESS if axis >= JOY_AXIS_TRIGGER_LEFT else Actions.OUTER
+	if absf(value) >= (Actions.MENU_RELEASE if _returning else threshold):
 		_blocked_axes[axis] = true
 		return true
 	if absf(value) >= Actions.MENU_RELEASE:

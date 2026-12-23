@@ -85,6 +85,8 @@ func _deferred_notifications() -> void:
 	backend._scan()
 	for id in 2:
 		_check(backend.join(id) == id, "original seats")
+	backend._received_input = true
+	backend._set_prompt(&"xbox")
 	# By the first callback both indices already refer to the opposite pad.
 	for id in 2:
 		backend.reports[id] = Device.new(id, NAMES[1 - id][1], _guid(1 - id, true), {})
@@ -93,6 +95,7 @@ func _deferred_notifications() -> void:
 	await process_frame
 	_check(backend.scans == 2 and backend.seat_device(0) == 1 and backend.seat_device(1) == 0,
 			"one scan for reversed pairs, anonymous owners follow models")
+	_check(backend.prompt_kind == &"xbox", "no transient keyboard prompt on swap")
 	var old := backend._connected[0]
 	old.held[&"guard"] = 1.0
 	backend._connection_changed(0, true)
@@ -132,6 +135,9 @@ func _interfaces() -> void:
 	pads.simulate_connect(2, "", guid, 0, 0, "sony")
 	_check(pads.join(2) == 0 and not pads.seat_label(0).is_empty() and pads.device_kind(0) == &"playstation",
 			"nameless pad classified by GUID")
+	pads.simulate_motion(2, JOY_AXIS_TRIGGER_RIGHT, -1)
+	pads.simulate_motion(2, JOY_AXIS_TRIGGER_RIGHT, 0)
+	_check(not pads.is_pressed(0, &"pose"), "synthetic zero after signed rest")
 	for axis in [JOY_AXIS_LEFT_X, JOY_AXIS_RIGHT_Y, JOY_AXIS_TRIGGER_LEFT]:
 		pads.simulate_motion(2, axis, 0)
 		pads.simulate_motion(2, axis, 1)
@@ -158,6 +164,16 @@ func _interfaces() -> void:
 		pads.simulate_motion(3, index, .99)
 	_check(pads.get_move(0) == Vector2.ZERO and pads.get_sweep(0) == Vector2.ZERO
 			and not pads.is_pressed(0, &"pose"), "no stale or auxiliary axes after reconnection")
+	pads.simulate_disconnect(3)
+	pads.simulate_connect(4, "", "", 0, 0, "sony")
+	_check(pads.seat_device(0) == 4 and pads.device_kind(0) == &"playstation"
+			and pads.seat_label(0) == "DualSense", "serial-only wake keeps player and glyphs")
+	pads.simulate_motion(4, JOY_AXIS_RIGHT_X, -.8)
+	pads.simulate_motion(4, JOY_AXIS_TRIGGER_RIGHT, .6)
+	_check(pads.get_sweep(0).is_zero_approx() and not pads.is_pressed(0, &"pose"), "wake noise")
+	pads.simulate_disconnect(4)
+	pads.simulate_connect(4, "DualShock 4", "", 0, 0, "sony")
+	_check(pads.disconnected(0), "incompatible model cannot reuse a serial")
 	_clear()
 
 
@@ -213,7 +229,7 @@ func _snapshot(live: Dictionary) -> Dictionary[int, Device]:
 	return reports
 
 
-func _verify(live: Dictionary, pause: Pause) -> void:
+func _verify(live: Dictionary, pause: Pause, manual: bool) -> void:
 	var missing := []
 	var physical := int(4 in live.values()) + int(5 in live.values())
 	for seat in 2:
@@ -235,7 +251,7 @@ func _verify(live: Dictionary, pause: Pause) -> void:
 		pads.stop_rumble(seat)
 	_check(pads.pad_count() == physical and pads._devices.size() == live.size()
 			and pads.remembered_kind(2) == &"" and pads.remembered_kind(3) == &"", "no duplicate or leaked seats")
-	_check(paused == (pause._manual or not missing.is_empty()) and pause._missing.keys() == missing
+	_check(pause._manual == manual and paused == (manual or not missing.is_empty()) and pause._missing.keys() == missing
 			and pads.claim_seat == -1, "pause matches missing humans")
 	for id in live:
 		if live[id] >= 4:
@@ -251,7 +267,8 @@ func _random_storms() -> void:
 		var live := {0: 0, 1: 3}
 		pads._reconcile(_snapshot(live))
 		_check(pads.join(0) == 0 and pads.join(1) == 1, "reserve both humans")
-		if sequence % 128 == 0:
+		var manual := sequence % 128 == 0
+		if manual:
 			pause.pause()
 		for step in 16:
 			var id := rng.randi_range(0, 7)
@@ -274,12 +291,12 @@ func _random_storms() -> void:
 					live[id] = endpoint
 			context = "sequence %d step %d %s" % [sequence, step, live]
 			pads._reconcile(_snapshot(live))
-			_verify(live, pause)
+			_verify(live, pause, manual)
 		# Both owners always wake on new indices, with the buses reversed.
 		live = {6: 1, 2: 2}
 		pads._reconcile(_snapshot(live))
-		_verify(live, pause)
-		if pause._manual:
+		_verify(live, pause, manual)
+		if manual:
 			pause.resume()
 		for seat in 2:
 			pads.leave(seat)

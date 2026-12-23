@@ -139,11 +139,13 @@ func _scan() -> void:
 
 
 func _reconcile(current: Dictionary[int, Device]) -> void:
+	var had_pads := has_pads()
 	reconciling = true
 	# Retire all lost/reused indices before matching any owners. A real
 	# disconnect resets held state even if the same unit kept the same ID.
 	for id in _hardware_ids:
-		if _removed.has(id) or not current.has(id) or not _devices.has(id) or not current[id].same_report(_devices[id]):
+		if _removed.has(id) or not current.has(id) or not _devices.has(id) or (
+				not current[id].same_report(_devices[id])):
 			_detach(id)
 	_removed.clear()
 	_hardware_ids = current.keys()
@@ -151,7 +153,17 @@ func _reconcile(current: Dictionary[int, Device]) -> void:
 	for id in _hardware_ids:
 		_attach(current[id])
 	reconciling = false
+	if has_pads() != had_pads:
+		_presence_changed()
 	connections_settled.emit()
+
+
+func _presence_changed() -> void:
+	if not has_pads():
+		_set_prompt(&"keyboard")
+	elif not _received_input:
+		_set_prompt(_connected.values()[0].kind)
+	menu_convention_changed.emit()
 
 
 func _attach(pad: Device) -> void:
@@ -176,10 +188,8 @@ func _activate(pad: Device) -> void:
 			return
 	_connected[pad.id] = pad
 	_connected.sort()
-	if _connected.size() == 1:
-		if not _received_input:
-			_set_prompt(pad.kind)
-		menu_convention_changed.emit()
+	if not reconciling and _connected.size() == 1:
+		_presence_changed()
 	# Only newly attached devices can be candidates. Never sweep up a
 	# spectator who was connected before the owners went missing.
 	var best := Device.Match.NONE
@@ -247,9 +257,8 @@ func _detach(id: int) -> void:
 	Input.stop_joy_vibration(id)
 	_connected.erase(id)
 	_connected.sort()
-	if _connected.is_empty():
-		_set_prompt(&"keyboard")
-		menu_convention_changed.emit()
+	if not reconciling and _connected.is_empty():
+		_presence_changed()
 	var seat := _seats.find(pad)
 	_remove_claimant(id)
 	pad.clear()
@@ -531,7 +540,7 @@ func _accept_device(event: InputEvent) -> bool:
 	var pad := _devices.get(id) as Device
 	if not pad:
 		# Standalone headless menu tests also send unenumerated shortcuts.
-		return DisplayServer.get_name() == "headless" and not get_tree().paused
+		return DisplayServer.get_name() == "headless" and not has_pads() and not get_tree().paused
 	# Unmapped raw joysticks have no button count in Input.get_joy_info.
 	# Motion alone cannot prove this is a controller or resume a match.
 	if not pad.usable or not pad.needs_button or not _control_press(event):
