@@ -384,6 +384,8 @@ func _physics_process(dt: float) -> void:
 					if targets.strike(_last_tip, tip, .32 if move == &"firefly" else .18):
 						if move == &"firefly":
 							player.firefly_contact(tip)
+						elif player._air_strike():
+							player.air_contact(tip)
 						else:
 							arena.vfx.trigger(&"hit", tip)
 						_kicked = _kicked or strike == &"kick"

@@ -117,6 +117,7 @@ var _held_swing := -1.0
 var _swing_hit := false
 var _action_tick := 0.0
 var _air_take := -1
+var _dive_burst := false
 var _extra_jump := false
 var _jump_take := -1
 var _swing_tick := 0.0
@@ -443,7 +444,10 @@ func _physics_process(dt: float) -> void:
 	if grounded:
 		_extra_jump = false
 	if landing and grounded:
-		combat_cue.emit(&"dust", _floor_point())
+		if action == &"dive" and not _dive_burst:
+			_dive_impact(_floor_point())
+		else:
+			combat_cue.emit(&"dust", _floor_point())
 	if action != &"guard" and not guarding_slam():
 		_guard_hp = minf(30, _guard_hp + dt * 9)
 	_combo_window = maxf(0, _combo_window - dt * 60)
@@ -521,6 +525,9 @@ func _floor_point() -> Vector3:
 
 func _track_power() -> void:
 	match action:
+		&"dive":
+			if not grounded and not _dive_burst and floori(frame) != floori(_action_tick):
+				combat_cue.emit(&"dive_band", _tip())
 		&"taunt":
 			moving_cue.emit(&"taunt", bodies.Torso.global_position, self)
 		&"meditate":
@@ -670,11 +677,18 @@ func _start(move: StringName, dt: float) -> void:
 	_air_take = -1
 	if move == &"dive":
 		_air_take = 2
+		_dive_burst = false
 		_direction = Vector3.DOWN
 	elif not grounded and _strike != &"":
 		_air_take = 1 if move.ends_with("kick") else 0
 	if _air_take >= 0:
 		_strike = Motion.AERIAL
+		if _air_strike():
+			# Redirect the rising impulse. Preserve a running approach.
+			var v := _velocity()
+			v.x = facing * maxf(v.x * facing, 3.6 if move == &"punch" else 3.4)
+			v.y = minf(v.y, 4.8 if move == &"punch" else 8.0 + minf(_direction.y, 0) * 24)
+			_launch(v)
 	_strike_clock = 0
 	_strike_origin = pelvis.global_position.x
 	_flying = action == &"heavy_kick" and grounded and _aim.y > 0.5
@@ -1085,10 +1099,31 @@ func _contact() -> void:
 			if action == &"firefly":
 				firefly_contact(_tip())
 			else:
-				combat_cue.emit(&"kick" if kick else &"punch", _tip())
+				if _air_strike():
+					air_contact(_tip())
+				elif action == &"dive":
+					_dive_impact(_tip())
+				else:
+					combat_cue.emit(&"kick" if kick else &"punch", _tip())
 				chi += 1
 		if action == &"firefly":
 			return
+
+
+func _air_strike() -> bool:
+	return (_air_take == 0 or _air_take == 1) and action in [&"punch", &"kick"]
+
+
+func air_contact(point: Vector3) -> void:
+	# Retain the audio and gameplay cue. Replace only this strike's flash.
+	combat_cue.emit(action, point)
+	combat_cue.emit(&"air_hit", point)
+
+
+func _dive_impact(point: Vector3) -> void:
+	if not _dive_burst:
+		_dive_burst = true
+		combat_cue.emit(&"dive_burst", point)
 
 
 # The disc and fighter share one contact response. Keep the recovery
@@ -1890,6 +1925,30 @@ func _special_pose(step: float, base: Motion.Pose) -> Motion.Pose:
 	return null
 
 
+# Absolute bearings from the vertical, positive counterclockwise. Send these
+# through the same hinge limits and impulse controller as the measured poses.
+func _blend_air(start: Array[float], finish: Array[float], weight: float) -> Array[float]:
+	for i in start.size():
+		start[i] = lerpf(start[i], finish[i], weight)
+	return _oriented(start)
+
+
+func _aerial_pose(aim: float) -> Array[float]:
+	var t := _action_tick
+	var gather: Array[float] = [-5, -14, -5, -25, 81, 39, -42, 32, 127, 73, -28]
+	if _air_take == 1:
+		# qDT 3052–3066. Heel leads, rear knee folds under the belt.
+		var drive := smoothstep(0, 4, t) * (1 - smoothstep(9, 15, t))
+		return _blend_air(gather, [14, 43, 23, -24, 74, 41, -56, 32, 129, 81 + aim, 74 + aim], drive)
+	# rAC 2496–2500, 2513–2518. Return to the ribs between reaches.
+	var first := 1 - smoothstep(6, 10, t)
+	var second := smoothstep(12, 15, t) * (1 - smoothstep(19, 23, t))
+	var pitch := lerpf(-56, -76, second)
+	var arm := clampf(105 + aim - second * 16, 20, 169 + pitch)
+	return _blend_air(gather, [pitch + 29, pitch, pitch + 19, -65, -34, -42, -60,
+		arm, arm + 7, 46, -22], maxf(first, second))
+
+
 func _pose() -> Array[float]:
 	var pose_angles := _motion.targets()
 	var lean := pose_angles[1]
@@ -1949,6 +2008,11 @@ func _pose() -> Array[float]:
 	var aim := rad_to_deg(atan2(_direction.y, absf(_direction.x)))
 	match _motion.clip:
 		Motion.AERIAL:
+			if _air_strike():
+				return _aerial_pose(aim)
+			if _air_take == 2 and _action_tick >= 34 and _action_tick < 55:
+				var fold := smoothstep(34, 37, _action_tick) * (1 - smoothstep(50, 55, _action_tick))
+				return _blend_air(pose_angles, [-56, -83, -70, 148, 153, -52, -88, -20, -24, -44, -77], fold)
 			if _air_take == 1:
 				if _motion.tick < 43:
 					pose_angles[10] = Motion.sample(Motion.AERIAL, _motion.tick + 0.35).targets()[10]
@@ -2373,6 +2437,13 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		speed = 0
 	elif _motion.clip == Motion.STAFF and _staff_turn:
 		speed += clampf(_motion.velocity.x, -3, 3) * facing
+	if _air_strike() and not grounded:
+		# A running kick crosses the bridge gap. On release the feet draw
+		# back under the hips instead of hanging at the jump apex.
+		speed = facing * maxf(speed * facing, 4.5 if _air_take == 0 else 6.4)
+		rate = 2.0 if _air_take == 1 and frame < 8 else 8.0
+		if _hit:
+			speed *= .38
 	_separating = _separation()
 	if _separating * speed < 0:
 		speed = 0
@@ -2429,6 +2500,11 @@ func _separation() -> float:
 		var landing := (not grounded and pelvis.linear_velocity.y < -1 and d.y > 0) \
 			or (not other.grounded and other.pelvis.linear_velocity.y < -1 and d.y < 0)
 		var trading := (_strike == Motion.COMBO and _combo_extended) or (other._strike == Motion.COMBO and other._combo_extended)
+		if _air_strike() or other._air_strike():
+			var gap := .56 * H - absf(d.x)
+			if gap > -minf(.28, closing * .06):
+				push += side * (maxf(0, gap) * 260 + closing * 17)
+			continue
 		var span := H * (.50 if landing or trading else .42)
 		if absf(d.x) >= span + .02 * H + braking:
 			continue
@@ -2517,6 +2593,8 @@ func _balance(dt: float) -> void:
 		_flight_time += dt
 	if action == &"firefly" and frame > 4 and frame <= 26:
 		gravity = 0
+	if _air_strike() and not grounded:
+		gravity = 34.0 if _air_take == 0 else 43.0
 	var accel := _drive_root(dt, velocity, gravity)
 	var driven_clip := _motion.clip in [Motion.GRAB, Motion.BLOCK, Motion.CARRY,
 		Motion.PROP_THROW, Motion.LIGHTNING, Motion.MEDITATE, Motion.TAUNT]
@@ -2608,6 +2686,9 @@ func _balance(dt: float) -> void:
 			zeta = 0.72
 		if _motion.clip == Motion.SUPINE and i == 1 and _motion.tick >= 24:
 			zeta = 0.58
+		if _air_strike():
+			k = 2.15 if i < 3 or leading_arm else 1.65
+			zeta = .81
 		var torque := turn * 1150 * k - spin * (2 * zeta * sqrt(1150 * k))
 		_angular[i] = torque
 	# During a fast extension, include the forearm's reflected inertia

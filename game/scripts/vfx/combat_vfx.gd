@@ -10,8 +10,9 @@ const GOLD := Color("fef18e")
 const ICE := Color("a7e5fc")
 const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
-const ALPHA_BURSTS := [&"dust", &"mist"]
+const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step"]
 const LENGTH := {
+	&"air_hit": 5, &"air_step": 10, &"wall_dust": 16, &"dive_band": 5, &"dive_burst": 13,
 	&"recovery_ring": 24, &"parry": 9,
 	&"hit": 16, &"weapon_hit": 6, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
@@ -210,7 +211,7 @@ func _guard_mask(image: Image, noise: FastNoiseLite) -> void:
 
 
 func trigger(kind: StringName, point: Vector3) -> void:
-	if kind == &"weapon_hit" and not _bursts.is_empty():
+	if kind in [&"weapon_hit", &"air_hit"] and not _bursts.is_empty():
 		var contact := _bursts.back() as Effect
 		if contact.kind == &"hit" and contact.frame == 0 and contact.origin == point:
 			contact.kind = kind
@@ -610,6 +611,25 @@ func _draw_burst(effect: Effect) -> void:
 			var d := (effect.end - effect.origin) / H
 			var tint := Color("ff8177") if effect.kind == &"staff_trail" else Color("a2eaff")
 			_line(Vector2.ZERO, Vector2(d.x, d.y), .056 * (.5 + .5 * fade), tint, fade * .4)
+		&"air_hit":
+			for i in 9:
+				var axis := Vector2.from_angle(effect.phase + i * TAU / 9)
+				var extent := (.14 + .025 * (i % 3)) * (.78 + .38 * smoothstep(0, 2, f))
+				_line(axis * extent * (.28 + .48 * t), axis * extent, .024, ICE if i % 3 else Color.WHITE, .85 * fade)
+		&"dive_band":
+			_glow(Vector2.ZERO, .52, BLUE, fade * .44)
+			_stamp(GLOW, Vector2.ZERO, Vector2(.36, .21), FILAMENT, fade * .6, .2 * sin(effect.phase))
+		&"dive_burst":
+			_glow(Vector2(0, .18), 1.4 + t, BLUE, fade)
+			_stamp(GLOW, Vector2(0, .09), Vector2(1.1 + t, .74), ICE, fade)
+		&"air_step", &"wall_dust":
+			var wall := effect.kind == &"wall_dust"
+			var count := 12 if wall else 8
+			for i in count:
+				var offset := Vector2.from_angle(effect.phase + i * TAU / count) * (.09 + .32 * t)
+				offset.y = offset.y * .55 + (.21 * t if wall else 0.0)
+				var size := (.18 + .25 * t) * (1 + .14 * (i % 3))
+				_stamp(CLOUD, offset, Vector2.ONE * size, Color("eeeae2"), .55 * fade, effect.phase + i)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .35 + .1 * t, Color("ffc8bc"), alpha * .68)
