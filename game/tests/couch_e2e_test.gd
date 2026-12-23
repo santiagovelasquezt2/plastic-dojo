@@ -257,6 +257,31 @@ func _wait_for_rematch(old_arena: Arena) -> Arena:
 	return host.get_node_or_null("GladeMatch") as Arena
 
 
+## Reference puts the 4-well Select Character card between the Rules card and the
+## match (BACKLOG GAP-050; I1-dojo-menus-014..019). Each joined human confirms
+## into a fighting stance, then PRESS START launches. CPUs chosen in the
+## Players lobby must still fill their wells (I1-dojo-menus-020: lineup remains).
+func _select_characters(device_by_seat: Dictionary, expected_ai: Array[int], tag: String) -> void:
+	var selector = host.selector
+	_check(selector != null and selector.is_visible_in_tree() and not menu.visible,
+			tag + " Select Character open after Rules")
+	if selector == null:
+		return
+	_check(selector.ai == expected_ai, tag + " Select Character keeps lobby CPUs %s" % [expected_ai])
+	for seat in device_by_seat:
+		_check(selector.human(seat) and not selector.locked[seat], tag + " P%d well joined" % (seat + 1))
+		_check(not selector.can_start(), tag + " PRESS START hidden while P%d browses" % (seat + 1))
+		_confirm(device_by_seat[seat])
+		_check(selector.locked[seat], tag + " P%d locked in" % (seat + 1))
+	_check(selector.can_start(), tag + " PRESS START shown")
+	_tap(device_by_seat[0], START)
+	for _frame in Engine.physics_ticks_per_second:
+		await process_frame
+		if host.selector == null:
+			break
+	_check(host.selector == null, tag + " Select Character closed on Start")
+
+
 func _wait_for_menu() -> void:
 	for _frame in 4:
 		await process_frame
@@ -715,6 +740,8 @@ func _flow_multiplayer_all_modes() -> void:
 		var expected_damage := (mode_idx == 0 and menu.damage_scoring)
 		_check(menu.team == want_team, "rules team=%s" % want_team)
 		_confirm(0)
+		await _select_characters({0: 0, 1: 1},
+				[-1, -1, Profiles.Tier.EXPERT, Profiles.Tier.MASTER_BAO], "mp")
 
 		# Verify match launched with exact mode, stage, 4 fighters, PS5 + Xbox + Expert + Master Bao!
 		var arena := host.get_node_or_null("GladeMatch") as Arena
@@ -745,7 +772,8 @@ func _flow_multiplayer_all_modes() -> void:
 			_check(not paused and pads.seat_device(drop_seat) == drop_seat, "reconnect resumes " + mode_name)
 
 			# Finish -> Results -> Rematch (verify mode/rules/seats kept!) -> Back to menu.
-			await _finish_to_results(arena, true)
+			var acted := await _finish_to_results(arena, true)
+			_check(acted.has(2) and acted.has(3), "carried CPUs act in " + mode_name)
 			_check(arena.hud.result >= 0 and arena.hud.controller.visible, "results in " + mode_name)
 			_confirm(0)
 			var again := await _wait_for_rematch(arena)
@@ -1057,6 +1085,7 @@ func _flow_seeded_couch_sessions() -> void:
 				_tap(p1_id, DOWN)
 			_confirm(p1_id)
 			_confirm(p1_id)
+			await _select_characters({0: p1_id, 1: p2_id}, [-1, -1, panel.levels[2], panel.levels[3]], "s_mp")
 
 		var arena := host.get_node_or_null("GladeMatch") as Arena
 		_check(arena != null and not title.visible, "session match started")

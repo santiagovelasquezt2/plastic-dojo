@@ -165,6 +165,10 @@ func _confirm_settings(stage: String, mode: String, team: bool, seconds: int,
 	selector.stage_index = menu.stage_index
 	selector.mode_index = menu.mode_index
 	selector.save_path = editor_save_path
+	if front.party:
+		# The Players lobby already chose who fills P2-P4. Keep its CPUs and
+		# tiers; without the lobby AI Setup starts at None as in reference.
+		selector.carry_ai(bot_seats, bot_difficulty, player_count)
 	selector.back_requested.connect(_cancel_selection)
 	selector.launch.connect(_play_selection.bind(stage, mode, team, seconds, score_limit, damage_scoring))
 	music.set_context(&"select_character")

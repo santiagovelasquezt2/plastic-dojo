@@ -54,6 +54,8 @@ func _ready() -> void:
 	for seat in 4:
 		if human(seat):
 			_joined(seat)
+		elif ai[seat] >= 0:
+			_refresh(seat) # A CPU carried over from the Players lobby.
 	pads.seat_joined.connect(_joined)
 	pads.seat_disconnected.connect(_disconnected)
 
@@ -63,14 +65,30 @@ func _exit_tree() -> void:
 		pads.auto_join = _auto_join
 
 
+## Carry the host's CPU wells into the screen before it enters the tree.
+## Reference keeps the lineup while moving between menu cards (I1-dojo-menus-020),
+## so CPUs set up in the Players lobby must not vanish here. Seat 0 is never
+## an AI row (AI Setup lists Player 2-4 only).
+func carry_ai(bot_seats: Array[int], difficulty: Array[int], count: int) -> void:
+	for seat in range(1, mini(count, 4)):
+		ai[seat] = difficulty[seat] if seat in bot_seats else -1
+
+
 func human(seat: int) -> bool:
 	return not pads.remembered_kind(seat).is_empty()
 
 
+## Reference shows PRESS START only once every joined player is ready
+## (I1-dojo-menus-018). A browsing player must never be launched on
+## whatever fighter happens to be under their slider.
 func can_start() -> bool:
 	var count := 0
 	for seat in 4:
-		if ai[seat] >= 0 or (locked[seat] and human(seat) and not pads.disconnected(seat)):
+		if ai[seat] >= 0:
+			count += 1
+		elif human(seat) and not pads.disconnected(seat):
+			if not locked[seat]:
+				return false
 			count += 1
 	return count >= 2
 
