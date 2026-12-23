@@ -1,10 +1,10 @@
-# P1 fighter comparison views
+# Fighter comparison views
 
 Use the repository root as the working directory. The black jacket in [the selector](../../../research/spec/frames/characters/fighter_jackets.jpg) and the left fighter in [the tutorial](../../../research/spec/frames/characters/fighter_play.jpg) establish this combination. The selector does not identify a factory default by name. The sculpt follows its upright split collar, fastenings, dark waist band, flared legs and shoes. No hanging knot or headband is visible on this outfit.
 
 ## Rebuild and test
 
-Blender 4.3 needs NumPy and Pillow in its Python environment. The script starts with an empty scene and writes the GLB and both PNGs. The GLB embeds the painted face. Godot reads the grain separately for roughness.
+Blender 4.3 needs NumPy and Pillow in its Python environment. The script builds each outfit in an empty scene. Each GLB embeds its own 512 × 512 painted face. Godot reads the grain separately for roughness.
 
 ```sh
 /usr/bin/blender --background --python-exit-code 1 --python game/tools/blender/build_fighter.py
@@ -17,7 +17,27 @@ The upright model faces +Z with soles at Y = 0. The scale is 1.70 m over 335 sel
 
 Set `combat_stance` before adding an instance to the scene tree. The stance is applied once at startup. For ragdoll control leave it off and set global transforms from parent to child.
 
-## Capture
+## Roster capture
+
+Use the four equal 320 × 450 panels in this order. These are project slot assignments. Glade [05](../../../research/spec/frames/glade/05-two-player-spawn.jpg) shows the conical hat with mixed gear. The red set also appears in [07](../../../research/spec/frames/glade/07-four-player-go.jpg).
+
+| Slot | Selector reference | Triangles before import |
+| --- | --- | ---: |
+| P1 | [Black jacket, left](../../../research/spec/frames/characters/fighter_jackets.jpg) | 29,704 |
+| P2 | [Red mask and conical hat, left](../../../research/spec/frames/characters/fighter_masks.jpg) | 18,124 |
+| P3 | [Master Mei, right](../../../research/spec/frames/characters/fighter_jackets.jpg) | 20,984 |
+| P4 | [Kaito, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 20,072 |
+
+The lineup shares the selector lights and uses an orthographic camera to keep all four slots on the same ruler. The live match adds a warm fill on the fighters only. Check contact patches there, where the floor and decks supply collision surfaces.
+
+```sh
+./play.sh --headless --script res://tests/fighter_roster_test.gd
+xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 \
+  --script res://tools/render_shot.gd -- --width 1280 --height 450 --frames 15 \
+  --scene res://scenes/characters/fighter_roster_showcase.tscn --out /tmp/fighter-roster.png
+```
+
+## P1 capture
 
 The guard stands at the origin against dark brown. The upright figure at X = 6 has a yellow wall, warm overhead light and local bounce. Use the front and turn overrides below to aim the current camera at the upright figure. Without overrides the scene opens on the guard. Camera settings are estimates.
 

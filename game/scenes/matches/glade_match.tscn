@@ -4,11 +4,15 @@
 [ext_resource type="PackedScene" path="res://scenes/stages/glade.tscn" id="2_glade"]
 [ext_resource type="Script" path="res://scripts/camera/arena_camera.gd" id="3_camera"]
 [ext_resource type="PackedScene" path="res://scenes/ui/combat_hud.tscn" id="4_hud"]
-[ext_resource type="PackedScene" path="res://scenes/vfx/combat_vfx.tscn" id="5_vfx"]
+[ext_resource type="PackedScene" path="res://scenes/characters/fighter_p1.tscn" id="5_jacket"]
+[ext_resource type="PackedScene" path="res://scenes/characters/fighter_p2.tscn" id="6_mask"]
+[ext_resource type="PackedScene" path="res://scenes/vfx/combat_vfx.tscn" id="7_vfx"]
 
 [node name="GladeMatch" type="Node3D"]
 process_physics_priority = 20
 script = ExtResource("1_match")
+outfits = Array[PackedScene]([ExtResource("5_jacket"), ExtResource("6_mask")])
+fighter_fill = 0.8
 
 [node name="Glade" parent="." instance=ExtResource("2_glade")]
 scale = Vector3(1.7, 1.7, 1.7)
@@ -18,7 +22,7 @@ script = ExtResource("3_camera")
 h_offset = 0.153
 v_offset = -0.221
 
-[node name="CombatVFX" parent="." instance=ExtResource("5_vfx")]
+[node name="CombatVFX" parent="." instance=ExtResource("7_vfx")]
 
 [node name="Overlay" type="CanvasLayer" parent="."]
 layer = 1
