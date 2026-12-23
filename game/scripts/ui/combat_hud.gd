@@ -1,0 +1,185 @@
+extends Control
+## Draw over the match. Player numbers are 1..4. Health is a fraction, Chi is 0..5.
+
+const BASE := Vector2(1280, 720)
+const TYPE := preload("res://scenes/ui/lettering.png")
+const TRIM := preload("res://scenes/ui/details.png")
+const ORBS := [[121, 151, 180, 210, 239], [428, 458, 487, 517, 546],
+		[736, 765, 795, 824, 853], [1043, 1073, 1102, 1131, 1161]]
+const POINTERS := [69, 376, 683, 990]
+const BANNERS := {"Go!": Rect2(0, 640, 74, 70), "FIGHT!": Rect2(0, 720, 142, 70), "KO": Rect2(0, 800, 67, 70)}
+
+@export_range(1, 4) var player_count := 4
+@export var show_start := true
+@export var timer_at_top := false
+@export var countdown := false
+@export var seconds_left := 179.0
+
+var health := PackedFloat32Array([1, 1, 1, 1])
+var displayed_health := health.duplicate()
+var chi := PackedFloat32Array([1, 1, 1, 1])
+var scores := PackedInt32Array([0, 0, 0, 0])
+var banner := ""
+var _banner_age := 0.0
+var _pulse := 0.0
+var _bold := FontVariation.new()
+var _markers := {}
+
+
+func _ready() -> void:
+	_bold.base_font = ThemeDB.fallback_font
+	_bold.variation_embolden = .58
+	_bold.spacing_glyph = 1
+	if show_start:
+		show_banner("Go!")
+
+
+func set_health(player: int, fraction: float) -> void:
+	if player in range(1, 5) and is_finite(fraction):
+		health[player - 1] = clampf(fraction, 0, 1)
+		# Healing and respawns refill immediately. Damage leaves a darker trailing edge.
+		displayed_health[player - 1] = maxf(health[player - 1], displayed_health[player - 1])
+
+
+func set_chi(player: int, orbs: float) -> void:
+	if player in range(1, 5) and is_finite(orbs):
+		chi[player - 1] = clampf(orbs, 0, 5)
+
+
+func set_score(player: int, score: int) -> void:
+	if player in range(1, 5):
+		scores[player - 1] = maxi(score, 0)
+
+
+func set_timer(seconds: float) -> void:
+	if is_finite(seconds):
+		seconds_left = clampf(seconds, 0, 5999)
+
+
+func timer_text() -> String:
+	var total := floori(seconds_left)
+	return "%02d:%02d" % [floori(total / 60.0), total % 60]
+
+
+func show_banner(text: String = "Go!") -> void:
+	if text == "GO!":
+		text = "Go!"
+	if BANNERS.has(text):
+		banner = text
+		_banner_age = 0
+
+
+## Pass the pointer center in local Control coordinates or null to hide it.
+func set_marker(player: int, center: Variant) -> void:
+	if center == null:
+		_markers.erase(player)
+	elif player in range(1, 5) and center is Vector2 and center.is_finite():
+		_markers[player] = center
+
+
+func _process(delta: float) -> void:
+	_pulse = fmod(_pulse + delta * 6, TAU)
+	if countdown:
+		set_timer(seconds_left - delta)
+	for i in 4:
+		displayed_health[i] = move_toward(displayed_health[i], health[i], delta * 1.75)
+	if not banner.is_empty():
+		_banner_age += delta
+		if _banner_age >= 1.0:
+			banner = ""
+	queue_redraw()
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0, size / BASE)
+	var best := 0
+	var leader := -1
+	for i in player_count:
+		if scores[i] > best:
+			best = scores[i]
+			leader = i
+		elif scores[i] == best:
+			leader = -1
+	for i in player_count:
+		_draw_player(i, leader == i)
+	if seconds_left >= 8 or seconds_left <= 0 or not countdown or fmod(seconds_left, 1.0) < .58:
+		var digits := timer_text()
+		for i in 5:
+			_digit(digits[i], [599, 622, 641, 663, 686][i], 30 if timer_at_top else 674)
+	if not banner.is_empty():
+		_draw_banner()
+
+
+func _stamp(texture: Texture2D, src: Rect2, center: Vector2, factor := 1.0, tint := Color.WHITE) -> void:
+	var extent := src.size * factor
+	draw_texture_rect_region(texture, Rect2(center - extent * .5, extent), src, tint)
+
+
+func _digit(ch: String, x: int, y: int) -> void:
+	var index := 10 if ch == ":" else ch.to_int()
+	var width := 10 if index == 10 else (13 if index == 1 else 17)
+	_stamp(TYPE, Rect2(24 * index, 600, width, 18 if index == 10 else 25), Vector2(x, y))
+
+
+func _draw_player(i: int, leading: bool) -> void:
+	var x: int = POINTERS[i]
+	var name_pos := Vector2(x + 35, 36)
+	var label := "Player %d" % (i + 1)
+	draw_string(_bold, name_pos + Vector2(1, 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color(0, 0, 0, .5))
+	draw_string(_bold, name_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
+	if leading:
+		_stamp(TRIM, Rect2(235, 580, 80, 80), Vector2(x + 14, 30))
+	var pointer := Rect2(5 + 40 * i, 610, 30, 24)
+	_stamp(TRIM, pointer, Vector2(x + 14, 55.5))
+	if _markers.has(i):
+		_stamp(TRIM, pointer, _markers[i] * BASE / size)
+	_stamp(TRIM, Rect2(3, 560, 152, 21), Vector2(x + 111, 54))
+	var color := _health_color(health[i])
+	if displayed_health[i] > health[i]:
+		_fill(x + 39, displayed_health[i], color.darkened(.28))
+	_fill(x + 39, health[i], color)
+	var digits := str(scores[i])
+	for j in digits.length():
+		_digit(digits[j], x + 22 - 17 * (digits.length() - 1 - j), 84)
+	for j in 5:
+		_draw_orb(Vector2(ORBS[i][j], 83), clampf(chi[i] - j, 0, 1))
+
+
+func _health_color(amount: float) -> Color:
+	# Interpolate the capture samples. The actual game thresholds are unknown.
+	var stops := [0.0, .15, .514, .72, .85, 1.0]
+	var colors := ["ed1506", "ed1506", "ffa01f", "ffc01a", "ffd711", "fff90c"]
+	for i in range(1, stops.size()):
+		if amount <= stops[i]:
+			return Color(colors[i - 1]).lerp(Color(colors[i]), inverse_lerp(stops[i - 1], stops[i], amount))
+	return Color("fff90c")
+
+
+func _fill(x: float, amount: float, color: Color) -> void:
+	if amount <= 0:
+		return
+	var width := 144 * amount
+	draw_texture_rect_region(TRIM, Rect2(x, 46, width, 15), Rect2(3, 588, width, 15), color)
+	draw_line(Vector2(x, 48), Vector2(x + width, 48), Color(1, 1, 1, .4), 1)
+
+
+func _draw_orb(center: Vector2, charge: float) -> void:
+	if charge < 1:
+		_stamp(TRIM, Rect2(178, 615, 12, 12), center)
+	if charge > 0:
+		var glow := (sin(_pulse) + 1) * .5
+		var radius := lerpf(.22, 1, charge) * (1 + .05 * glow)
+		_stamp(TRIM, Rect2(192, 600, 40, 40), center, radius, Color(1, 1, 1, .85 + .15 * glow))
+
+
+func _draw_banner() -> void:
+	var opacity := 1.0 - smoothstep(.66, .99, _banner_age)
+	var scale_in := smoothstep(0, .16, _banner_age)
+	if scale_in <= 0:
+		return
+	draw_set_transform(Vector2(638, 357) * size / BASE, _banner_age * .27, size / BASE)
+	_stamp(TYPE, Rect2(430, 0, 288, 288), Vector2.ZERO, scale_in, Color(1, 1, 1, opacity))
+	if _banner_age < .81:
+		draw_set_transform(Vector2.ZERO, 0, size / BASE)
+		_stamp(TYPE, BANNERS[banner], Vector2(633, 355), scale_in,
+				Color(1, 1, 1, 1 - smoothstep(.67, .81, _banner_age)))

@@ -1,0 +1,225 @@
+extends Control
+## Multiplayer card. The host owns scene changes after confirmation or Back.
+
+signal back_requested
+signal confirmed(stage: String, mode: String, team: bool, seconds: int, score_limit: int, damage_scoring: bool)
+
+enum Page { LEVEL, MODE, SETTINGS }
+
+const STAGES := ["Whale Restaurant", "Lion Temple", "Glade", "Staring Forest",
+		"Village", "City Park", "Windmill", "Ninja Hideout"]
+const MODES := ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
+# Bits in menu order, from research/reference/stages.md section 1.2.
+const AVAILABLE := [15, 15, 11, 15, 13, 3, 15, 7]
+const CARD := preload("res://scenes/ui/multiplayer.png")
+const ART := preload("res://scenes/ui/previews.png")
+const TYPE := preload("res://scenes/ui/lettering.png")
+const TRIM := preload("res://scenes/ui/details.png")
+const BASE := Vector2(1280, 720)
+const MODE_WIDTHS := [130, 161, 179, 105]
+const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
+
+@export var circle_selects := true
+## Other ranges are not established by the supplied recordings.
+@export var time_limits := PackedInt32Array([180])
+var stage_index := 0
+var mode_index := 0
+var page := Page.LEVEL
+var team := false
+var score_limit := 0
+var damage_scoring := false
+var time_index := 0
+var setting := 0
+var _saved: Array
+var _rays := 0.0
+var _tilt := 0.0
+var _turn := 0.0
+var _slide := 0.0
+var _bold := FontVariation.new()
+
+
+func _ready() -> void:
+	_bold.base_font = ThemeDB.fallback_font
+	_bold.variation_embolden = 0.85
+	_bold.spacing_glyph = 1
+	if time_limits.is_empty():
+		time_limits.append(180)
+
+
+func is_mode_available(stage: int, mode: int) -> bool:
+	return stage >= 0 and stage < STAGES.size() and mode >= 0 and mode < MODES.size() \
+			and (AVAILABLE[stage] & (1 << mode)) != 0
+
+
+func move_cursor(step: int) -> void:
+	match page:
+		Page.LEVEL:
+			stage_index = posmod(stage_index + step, STAGES.size())
+			if not is_mode_available(stage_index, mode_index):
+				mode_index = 0
+			_tilt = signi(step) * 1.25
+		Page.MODE:
+			for i in MODES.size():
+				mode_index = posmod(mode_index + signi(step), MODES.size())
+				if is_mode_available(stage_index, mode_index):
+					break
+			_turn = signi(step) * PI
+		Page.SETTINGS:
+			setting = posmod(setting + step, 4)
+	queue_redraw()
+
+
+func change_setting(step: int) -> void:
+	if page != Page.SETTINGS:
+		return
+	match setting:
+		0: team = not team
+		1: time_index = posmod(time_index + step, time_limits.size())
+		2: score_limit = clampi(score_limit + step, 0, 5)
+		3: damage_scoring = not damage_scoring
+	queue_redraw()
+
+
+func accept() -> void:
+	match page:
+		Page.LEVEL:
+			page = Page.MODE
+			_turn = PI
+		Page.MODE:
+			page = Page.SETTINGS
+			setting = 0
+			_saved = [team, time_index, score_limit, damage_scoring]
+			_slide = 1.0
+		Page.SETTINGS:
+			_saved.clear()
+			page = Page.MODE
+			confirmed.emit(STAGES[stage_index], MODES[mode_index], team,
+					time_limits[time_index], score_limit, damage_scoring)
+	queue_redraw()
+
+
+func back() -> void:
+	match page:
+		Page.SETTINGS:
+			team = _saved[0]
+			time_index = _saved[1]
+			score_limit = _saved[2]
+			damage_scoring = _saved[3]
+			page = Page.MODE
+		Page.MODE:
+			page = Page.LEVEL
+		Page.LEVEL:
+			back_requested.emit()
+	queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not event.is_pressed() or event.is_echo():
+		return
+	if event.is_action_pressed("ui_down"):
+		move_cursor(1)
+	elif event.is_action_pressed("ui_up"):
+		move_cursor(-1)
+	elif event.is_action_pressed("ui_right"):
+		if page == Page.SETTINGS:
+			change_setting(1)
+		elif page == Page.LEVEL:
+			accept()
+	elif event.is_action_pressed("ui_left"):
+		if page == Page.SETTINGS:
+			change_setting(-1)
+		elif page == Page.MODE:
+			back()
+	elif event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_B]:
+		if (event.button_index == JOY_BUTTON_B) == circle_selects:
+			accept()
+		else:
+			back()
+	elif event.is_action_pressed("ui_accept"):
+		accept()
+	elif event.is_action_pressed("ui_cancel"):
+		back()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	_rays = fmod(_rays + delta * 0.045, TAU)
+	_tilt = move_toward(_tilt, 0, delta * 2.6)
+	_turn = move_toward(_turn, 0, delta * 11.0)
+	_slide = move_toward(_slide, 0, delta * 5.0)
+	queue_redraw()
+
+
+func _pose(origin := Vector2.ZERO, angle := 0.0) -> void:
+	draw_set_transform(origin * size / BASE, angle, size / BASE)
+
+
+func _stamp(texture: Texture2D, src: Rect2, x: float, y: float, tint := Color.WHITE) -> void:
+	draw_texture_rect_region(texture, Rect2(Vector2(x, y), src.size), src, tint)
+
+
+func _draw() -> void:
+	# Overdraw is hidden by the opaque card around its stepped opening.
+	_pose(Vector2(640, 361), _rays)
+	draw_texture_rect_region(TRIM, Rect2(-330, -330, 660, 660), Rect2(540, 600, 400, 400))
+	_pose()
+	_stamp(TRIM, Rect2(0, 1024, 508, 106), 386, 376)
+	_pose(Vector2(640, 482), _tilt)
+	var cell := Vector2(stage_index % 4, floori(stage_index / 4.0)) * Vector2(508, 300)
+	_stamp(ART, Rect2(cell, Vector2(508, 300)), -254, -300)
+	_pose()
+	_stamp(TRIM, Rect2(0, 700, 508, 300), 386, 182)
+	if page != Page.LEVEL:
+		_pose(Vector2(640, 449), _turn)
+		_stamp(TYPE, Rect2(450, 298 + 184 * mode_index, 300, 140), -150, -138)
+	_pose()
+	draw_texture(CARD, Vector2.ZERO)
+	var level := page == Page.LEVEL
+	var selected := stage_index if level else mode_index
+	_stamp(TYPE, Rect2(0, 540, 283, 48), 69 if level else 928, ROW_Y[selected] - 5)
+	for i in STAGES.size():
+		_stamp(TYPE, Rect2(0, i * 44, 200, 41), 148, ROW_Y[i])
+	for i in MODES.size():
+		var alpha := 1.0 if is_mode_available(stage_index, i) else 0.34
+		_stamp(TYPE, Rect2(210, i * 44, 180, 41), 932, ROW_Y[i], Color(1, 1, 1, alpha))
+	_prompts(792, 927, 674, "Back", "Select")
+	if page == Page.SETTINGS:
+		_draw_settings()
+
+
+func _prompts(x1: int, x2: int, y: int, cancel: String, select: String) -> void:
+	var start := 0 if circle_selects else 40
+	_stamp(TYPE, Rect2(start, 900, 40, 40), x1 - 20, y - 20)
+	_stamp(TYPE, Rect2(40 - start, 900, 40, 40), x2 - 20, y - 20)
+	draw_string(_bold, Vector2(x1 + 30, y + 8), cancel, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color("130100"))
+	draw_string(_bold, Vector2(x2 + 28, y + 8), select, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color("130100"))
+
+
+func _draw_settings() -> void:
+	draw_rect(Rect2(Vector2.ZERO, BASE), Color(1, 1, 1, .48))
+	_pose(Vector2(0, -640 * _slide * _slide))
+	draw_rect(Rect2(182, 94, 916, 540), Color(.25, .11, 0, .22))
+	_stamp(TRIM, Rect2(5, 6, 915, 540), 182, 90)
+	draw_string(_bold, Vector2(232, 136), "Settings", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("700015"))
+	_stamp(TYPE, Rect2(210, mode_index * 44, 180, 41), 648 - MODE_WIDTHS[mode_index] * .5, 159)
+	for i in 4:
+		var y := 258 + i * 58
+		_stamp(TYPE, Rect2(200 if setting == i else 0, 360 + i * 44, 200, 41), 507, y - 21)
+		_stamp(TYPE, Rect2(160, 900, 132, 45), 765, y - 23)
+		_stamp(TYPE, Rect2(89, 905, 22, 30), 740, y - 15)
+		_stamp(TYPE, Rect2(119, 905, 22, 30), 900, y - 15)
+		if i == 0 or i == 3:
+			var active := team if i == 0 else damage_scoring
+			draw_string(_bold, Vector2(765, y + 8), "Yes" if active else "No",
+					HORIZONTAL_ALIGNMENT_CENTER, 132, 23, Color.BLACK)
+		elif i == 1:
+			var seconds := time_limits[time_index]
+			var digits := "%02d:%02d" % [floori(seconds / 60.0), seconds % 60]
+			for j in 5:
+				var n := 10 if j == 2 else digits[j].to_int()
+				_stamp(TYPE, Rect2(n * 24, 600, 18, 25), [778, 803, 826, 842, 867][j], y - 12)
+		else:
+			_stamp(TYPE, Rect2(score_limit * 24, 600, 18, 25), 866, y - 12)
+	_prompts(542, 701, 591, "Cancel", "Accept")
