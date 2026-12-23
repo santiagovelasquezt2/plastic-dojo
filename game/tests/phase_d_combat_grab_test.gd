@@ -24,6 +24,7 @@ const ATTACKS := {
 	"firefly": [&"firefly", 0, false, 16, 1.06, .22],
 	"lightning_ball": [&"lightning_ball", 0, false, 16, .89, .187],
 	"chi_slam": [&"slam", 0, false, 10, 2.79, .25],
+	"charged_slam": [&"slam", 0, false, 20, 2.79, .25],
 	"swing_staff": [&"staff", 0, false, 10, 1.21, .042],
 	"swing_nunchaku": [&"nunchaku", 0, false, 10, .83, .041],
 	"swing_fish": [&"fish", 0, false, 10, .45, .14],
@@ -237,7 +238,7 @@ func _contacts() -> void:
 							if prop:
 								var length: float = prop.get_node("Collision").shape.height
 								start = end - forward * (length - 2 * spec[5])
-							elif label == "chi_slam":
+							elif spec[0] == &"slam":
 								start = Vector3(origin.x, .17, depth)
 								end = start + forward * 2.79
 							elif label == "lightning_ball":
@@ -277,7 +278,7 @@ func _case(label: String, profile: String, origin: Vector3, side: int, start: Ve
 	a._combo_extended = spec[2]
 	a._jumping = label.begins_with("aerial")
 	a.grounded = not a._jumping and label != "dive"
-	a._charges = 1
+	a._charges = 2 if label == "charged_slam" else 1
 	b._interrupt()
 	b._projectiles.clear()
 	b.facing = -side
@@ -304,7 +305,7 @@ func _case(label: String, profile: String, origin: Vector3, side: int, start: Ve
 	elif label == "lightning_ball":
 		a._projectiles.append(Fighter.LightningBall.new(start, forward, 1))
 		a._update_balls(dt)
-	elif label == "chi_slam":
+	elif spec[0] == &"slam":
 		a._ground_y = 0
 		a._wave(1)
 		a._wave(1)
@@ -327,7 +328,7 @@ func _case(label: String, profile: String, origin: Vector3, side: int, start: Ve
 	_check(b._guard_hp == (30 - spec[3] if touched and defense == "block" else 30), label + " guard", detail)
 	if damage and not prop:
 		var expected := Tier.LIGHT
-		if label in ["firefly", "chi_slam"] or (label == "lightning_ball" and profile != "airborne"):
+		if label in ["firefly", "charged_slam"] or (label == "lightning_ball" and profile != "airborne"):
 			expected = Tier.SWEEP_KNOCKDOWN
 		elif profile == "airborne" or spec[3] >= 12:
 			expected = Tier.LAUNCH

@@ -105,13 +105,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			seat = 0
 		if seat < 0:
 			return
+		get_node("/root/Voices").ready_voice(seat)
 		waiting = false
 		cursor = 0
 		claimed.emit(seat)
 	elif action == &"ui_cancel":
+		VoiceBank.cue(&"menu.back")
 		waiting = true
 		reset.emit()
 	elif action == &"ui_accept" or start:
+		VoiceBank.cue(&"menu.accept")
 		match cursor:
 			Item.QUICK: quick.open()
 			Item.SETTINGS: settings.open()

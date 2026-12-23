@@ -17,12 +17,7 @@ const LENGTH := {
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
 }
-const SOUND := {
-	&"parry": &"block",
-	&"block": &"block", &"dust": &"plastic_clack", &"lightning_explosion": &"lightning_zap",
-	&"slam": &"slam_boom", &"ko": &"gong_ko", &"firefly": &"firefly_dash",
-	&"charge": &"chi_charge", &"lightning_ball": &"whoosh",
-}
+const Sound := preload("res://scripts/audio/combat_sound.gd")
 # GUARD and LIP span two rows on the left. BUBBLE uses two full rows
 # for a sharper silhouette on the largest shockwave.
 const ATLAS_ROWS := 10
@@ -57,6 +52,7 @@ class Effect:
 
 
 @onready var audio := $AudioBank
+@onready var sounds := Sound.new()
 static var _atlas: Texture2D
 var _bursts: Array[Effect] = []
 var _tracked: Dictionary[int, Effect] = {}
@@ -72,6 +68,7 @@ var _center: Vector3
 
 
 func _ready() -> void:
+	add_child(sounds)
 	global_transform = Transform3D.IDENTITY
 	mesh = _batch
 	if _atlas == null:
@@ -192,15 +189,18 @@ func _guard_mask(image: Image, noise: FastNoiseLite) -> void:
 			image.set_pixel(x, 8 * CELL + y, Color(Color("a4bcff"), lip * strength))
 
 
-func trigger(kind: StringName, point: Vector3) -> void:
+func watch(fighter: ActiveRagdollFighter, stage: Node3D) -> void:
+	sounds.watch(fighter, stage)
+	fighter.combat_cue.connect(trigger.bind(fighter))
+	fighter.moving_cue.connect(track)
+
+
+func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = null) -> void:
+	sounds.cue(kind, point, fighter)
 	if kind in [&"punch", &"kick"]:
-		audio.play(kind)
 		kind = &"hit"
-	elif SOUND.has(kind):
-		audio.play(SOUND[kind])
-	elif not LENGTH.has(kind):
-		audio.play(kind)
-		return
+	elif kind == &"ko":
+		VoiceBank.cue(&"round.ko", {priority = 3})
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
 		if kind == &"block":
@@ -236,8 +236,7 @@ func track(kind: StringName, point: Vector3, source: Object) -> void:
 		_serial += 1
 		effect = Effect.new(kind, point, _serial)
 		_tracked[id] = effect
-		if SOUND.has(kind):
-			effect.voice = audio.play(SOUND[kind])
+		effect.voice = sounds.track(kind, point, source)
 	if kind == &"firefly":
 		var delta_pos := point - effect.origin
 		var motion := Vector2(delta_pos.x, delta_pos.y)
@@ -255,7 +254,7 @@ func _release(effect: Effect) -> void:
 		fade.facing = effect.facing
 		fade.angle = effect.angle
 		fade.guard_age = effect.frame
-	elif effect.kind == &"charge":
+	elif effect.kind in [&"charge", &"chi_aura", &"firefly"]:
 		audio.stop(effect.voice)
 
 
