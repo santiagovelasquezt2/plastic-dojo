@@ -28,10 +28,20 @@ shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform float diffuse_response = 0.0;
+uniform float relief = 0.0;
 void fragment() {
 	// Vertex alpha keeps the coarse moss tufts local to the floor.
 	vec3 detail = texture(grain, UV).rgb * (255.0 / 128.0);
 	vec3 rgb = clamp(COLOR.rgb * mix(vec3(1.0), detail, COLOR.a), vec3(0.), vec3(1.));
+	// Use the same height field for the cut edge and the stone exposure.
+	// Mip-filter before taking derivatives so the relief fades with distance.
+	if (relief > 0.0) {
+		float height = dot(detail, vec3(0.25, 0.5, 0.25));
+		vec2 slope = vec2(dFdx(height), dFdy(height));
+		vec3 normal = normalize(vec3(-slope * relief, 1.0));
+		float light = dot(normal, normalize(vec3(-0.51, 0.8, 0.42)));
+		rgb *= 0.82 + 0.54 * light;
+	}
 	if (diffuse_response > 0.0 && COLOR.a > 0.9) {
 		vec2 slope = vec2(dFdx(detail.g), dFdy(detail.g));
 		NORMAL = normalize(NORMAL + vec3(slope, 0.0) * 0.47);
@@ -53,12 +63,34 @@ func _ready() -> void:
 		material.set_shader_parameter("grain", MAPS[mesh.name])
 		if mesh.name == &"grass":
 			material.set_shader_parameter("diffuse_response", 0.18)
+		elif mesh.name == &"stone" or mesh.name == &"bark":
+			material.set_shader_parameter("relief", 2.4)
 		mesh.material_override = material
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The packed scene owns the full-screen geometry and canvas ordering.
+	# Use per-instance materials so scaled matches don't share lens uniforms.
+	var lens := ShaderMaterial.new()
+	lens.shader = preload("res://assets/stages/village/aperture.gdshader")
+	lens.render_priority = -100
+	$Camera3D/Lens.material_override = lens
+	var diffusion := ShaderMaterial.new()
+	diffusion.shader = preload("res://assets/stages/village/diffusion.gdshader")
+	$Atmosphere/Diffusion.material = diffusion
+	set_notify_transform(true)
+	_update_optics()
 	if not Engine.is_editor_hint():
 		StageContacts.floor_slabs($Floor, PackedVector2Array(FLOOR_TRACE), 1.0)
 		add_child(StageContacts.new())
 		_hang_statue()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED and is_node_ready():
+		_update_optics()
+
+
+func _update_optics() -> void:
+	$Camera3D/Lens.material_override.set_shader_parameter("world_to_stage", global_transform.affine_inverse())
 
 
 # The plinth in V 9395 is background. This separate hanging charm is a

@@ -113,3 +113,47 @@ The [native V1 pair](/workspace/plastic-dojo-rebuild/compare/village/v10/village
 The scenery calculation excludes rectangles (x, y, width, height) covering the HUD, fighters and transient effects at (26,8,122,48), (43,319,71,41), (305,316,71,30), (132,215,40,92), (213,148,165,71) and (489,86,34,57). These coarse exclusions also hide part of the robe. The values measure image differences only. No independent V10 Neon score was available. The lotus reflections remain more regular and the right clearing is a little brighter than in V1.
 
 The Village, hazards batch 2, physics gameplay 1:1, fighter model, fighter roster, character editor and HUD scripts passed directly at fixed 60 and 120 fps. The repository gate stopped in the editor import because local sockets were blocked. Godot itself returned zero for import and capture. The GLB and all five maps matched the import cache checksums.
+
+## V11 footage checks
+
+I decoded the local gameplay videos before changing the model. The closest frame to V1 in `XWpCd-M4ljI` was at 35.469 s. The camera tracks the fighters from 34 to 38 s. The blue streak crosses the statue and leaves, revealing a thin highlight along the rolled cuff. The comparisons below use the exact V10 left panel. Luma uses the OpenCV 8-bit grayscale conversion. Rectangles give x, y, width and height. Coordinates start at the top left of its 640 × 360 active picture.
+
+| Measurement | console | V10 | V11 |
+| --- | ---: | ---: | ---: |
+| Torii post troughs, rows 172–199 | x355, 399 | x353, 398 | x355, 398 |
+| Torii top and lower beam, right half | y154, 165 | y153, 165 | y153, 165 |
+| Pagoda span below luma 142, row 79 | x433–457 | x431–458 | x433–460 |
+| Trunk left edge at half contrast, rows 3–7 | x34 | x29 | x31 |
+| Guardian head edge, 75% to 25% intensity, rows 43–62 | x524–527 | x524–527 | x524–528 |
+| Guardian neck mean RGB (557,92,50,44) | 14,14,12 | 11,11,9 | 15,16,14 |
+| Guardian rocks 99th percentile luma (475,193,64,49) | 57 | 51 | 60 |
+| Forehead peak luma (256,105,26,21) | 164 | 192 | 169 |
+| Ground luma deviation (328,299,200,20) | 9.2 | 10.7 | 12.5 |
+| Right clearing peak luma (500,279,86,37) | 77 | 89 | 87 |
+
+The wider light falloff around the guardian and the variation across the rocks were more useful than the width of the steepest part of the edge. The sky already had faint variation in V10. The ground figures depend on whether the timer is included. The local strip above excludes it.
+
+- `bYCJoRnUvY8` at 267.16, 307.38 and 308–317 s shows a ribbed, capped lantern between two pink daisies, a rolled robe edge, separated fingers, overlapping hems and curved decoration at the foot. The close view has a different exposure.
+- `VrqiVEV3JlU` at 37.54, 37.94 and 39.04 s shows the second lantern on a tilted outcrop, an angled cut in the guardian's face, and a mossy rock below its torso. The lower edge of the torso is partly obscured.
+- `6sVX6rUR6i0` from 11–18 s shows two distant towers. Three projecting roof tiers and a finial are visible on the larger one. The path to the temple shows broken horizontal bands. The precise number of risers, recessed timber and hidden sides of the carvings are estimates.
+
+The scene retains its existing camera and canvas order. The stage installs the depth pass from `aperture.gdshader` and the light scatter pass from `diffusion.gdshader` on each instance. The material parameters follow the stage transform in a scaled match. The GLB and surface maps are generated entirely in Blender from geometry, vertex lighting and procedural fields. No footage is read during the build.
+
+### V11 native output
+
+[console and Godot OpenGL3 comparison](/workspace/plastic-dojo-rebuild/compare/village/v11/village_1_v11.png). V11 uses the V10 capture command above with the version changed in the output path and title. Godot 4.8 captured the default camera at 1280 × 720 on frame 15. The console panel matches the V10 reference pixel for pixel. The model is 4,996,572 bytes. The import cache checksums match the GLB and five maps.
+
+Mean absolute RGB error on the same 640 × 360 panels, in 8-bit levels, is a registration check. Strict Neon scores the visible result separately.
+
+| Region | V10 | V11 |
+| --- | ---: | ---: |
+| Full panel | 10.66 | 9.83 |
+| Scenery using the V10 exclusions | 8.96 | 8.17 |
+| Bronze (220,90,100,207) | 11.36 | 11.66 |
+| Guardian (511,2,103,187) | 7.81 | 6.19 |
+| Flowers (169,244,55,47) | 13.94 | 11.58 |
+| Temple (91,42,170,77) | 12.96 | 10.09 |
+
+All local regions use the same exclusions. The V3 camera check exposed a gap under the folded hem and too little parallax at the raised hand. The final model closes the underside of the robe and brings the wrist forward. The cast lotus still catches more regular glints than in the footage. The forehead peak has dropped but the face is a little dark, and the grass below the gate still has stronger local contrast.
+
+All 20 direct test scripts passed at each of 60 and 120 Hz in a temporary copy of the project with its research fixtures. These covered all eight stages, hazards batch 2, physics gameplay, bot matches, fighter model and roster, Master Bao, character editor, HUD, camera, four-player matches, modes and solo challenges. Jolt reported job capacity warnings in hazards and Whale at 60 Hz. The full `./check.sh` gate stopped on the sandbox's local socket restriction during editor import.
