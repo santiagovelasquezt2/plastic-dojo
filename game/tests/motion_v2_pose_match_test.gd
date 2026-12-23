@@ -3,6 +3,7 @@ extends SceneTree
 ## hidden channels. A second pass samples physical bodies after Jolt steps.
 const Motion = preload("res://scripts/physics/motion_keypose_v2.gd")
 const Fighter = preload("res://scripts/physics/active_ragdoll_fighter.gd")
+const Shadow := preload("res://scenes/characters/contact_shadow.gd")
 const MOVES := {
 	"idle_stance": "", "walk_cycle": "walk", "run_cycle": "run", "jump_arc": "jump",
 	"punch_light": "punch", "punch_heavy": "heavy_punch",
@@ -84,6 +85,11 @@ func _anatomy(id: StringName) -> void:
 	for i in int(study.total_frames_60hz) * step:
 		var pose := Motion.sample(id, float(i) / step)
 		var angles := pose.targets()
+		var frontal := (id == Motion.MEDITATE and pose.tick >= 12 and pose.tick <= 192) \
+			or (id == Motion.TAUNT and pose.tick < 140) or (id == Motion.LIGHTNING and pose.tick >= 73)
+		_check(pose.is_frontal_pose() == frontal, id + " frontal window", pose.tick)
+		if frontal:
+			_frontal_targets(pose, angles)
 		if prior_take == pose.take:
 			for j in angles.size():
 				var change := absf(wrapf(angles[j] - prev[j], -180, 180))
@@ -93,6 +99,9 @@ func _anatomy(id: StringName) -> void:
 					var parent: int = parents[j]
 					var bend := angles[j] - angles[parent]
 					var last := prev[j] - prev[parent]
+					snaps += int(absf(bend - last) > 55)
+					if id == Motion.PRONE and pose.tick <= 15 and j in [3, 4, 7, 8]:
+						_check(change < 45 and absf(bend - last) < 45, "prone arm continuity", [pose.tick, j, last, bend])
 					_check(absf(bend - last) <= 55, "%s local %d" % [id, j], [pose.tick, last, bend])
 				snaps += int(change > 55)
 				_check(change <= 55, "%s target %d" % [id, j], [pose.tick, change])
@@ -105,12 +114,34 @@ func _anatomy(id: StringName) -> void:
 			stops += int(not safe)
 			_check(safe, "%s hinge %d" % [id, j], [i, angle])
 			if j in [6, 10]:
+				if frontal and j == 6:
+					angle = -angle
 				_check(angle <= 0.001, "%s reflected flexion %d" % [id, j], [pose.tick, angle])
 				knees += int(angle > 8)
 				_check(angle <= 8, "%s knee %d" % [id, j], [i, angle])
 	for take in Motion.CLIP_SPEC[id].takes:
 		var end := Motion.sample(id, take[1])
 		_check(Motion.sample(id, take[1] + 0.5).velocity == end.velocity, id + " take boundary")
+
+
+func _frontal_targets(pose: Motion.Pose, angles: Array[float]) -> void:
+	var rear := angles[6] - angles[5]
+	var lead := angles[10] - angles[9]
+	var clamped := Motion.Pose._clamp_anatomical(angles.duplicate(), true)
+	_check(is_equal_approx(clamped[6], angles[6]), "frontal clamp", pose.tick)
+	if pose.clip == Motion.MEDITATE and pose.tick >= 24 and pose.tick <= 186:
+		_check(rear > 85 and lead < -85 and absf(rear + lead) < 8, "lotus inward", [pose.tick, rear, lead])
+		_check(angles[5] < -45 and angles[9] > 45 and angles[6] > 35 and angles[10] < -35,
+			"lotus crossed", [pose.tick, angles])
+	elif pose.clip == Motion.TAUNT:
+		if pose.tick < 57:
+			_check(angles[5] < -40 and rear > 70 and lead < 0, "taunt base", pose.tick)
+		elif pose.tick == 75 or pose.tick == 117:
+			_check(pose.root.y < -0.38 and angles[5] < 0 and rear > 60 and lead < -90, "victory dip", pose.tick)
+		elif pose.tick >= 95 and pose.tick <= 103:
+			_check(angles[3] - angles[1] > 160, "victory overhead sweep", pose.tick)
+	elif pose.clip == Motion.LIGHTNING and pose.tick >= 85 and pose.tick <= 108:
+		_check(angles[5] < -25 and angles[9] > 25 and rear > 8 and lead < -5, "slam stance", pose.tick)
 
 
 func _point(a: Array) -> Vector3:
@@ -173,6 +204,17 @@ func _between(id: String, a: Dictionary, b: Dictionary) -> void:
 
 
 func _seams() -> void:
+	for key in [[104, -18.4], [105, -49.85], [106, -81.3]]:
+		var spine := Motion.sample(Motion.AERIAL, key[0]).targets()[1]
+		_check(absf(spine - key[1]) < 0.1, "two-tick dive", [key[0], spine])
+	for tick in [0, 2, 3, 11, 15]:
+		var prone := Motion.sample(Motion.PRONE, tick)
+		var arms := prone.targets()
+		_check(absf(arms[7] + prone.bearing("shoulder_L")) < 1, "mirrored lead arm", tick)
+		_check(absf(arms[8] + prone.bearing("elbow_L")) < 6, "mirrored lead forearm", tick)
+		if tick <= 3:
+			_check(absf(wrapf(arms[3] + prone.bearing("shoulder_R"), -180, 180)) < 1,
+				"mirrored rear arm", tick)
 	var waist := Motion.sample(Motion.IDLE, 26)
 	var right := Motion.sample(Motion.IDLE, 27)
 	var left := Motion.sample(Motion.IDLE, 29)
@@ -274,6 +316,62 @@ func _live() -> void:
 	floor_body.free()
 	await _deck_getup()
 	await _match_input()
+	await _glade_frontal()
+
+
+func _glade_frontal() -> void:
+	# Check both fighters from opening guard through the return to combat.
+	# The action clock advances before sampling on the last update.
+	for row in [[&"taunt", 56, 64], [&"victory", 80, 92], [&"meditate", 180, 220], [&"slam", 80, 96]]:
+		var arena := preload("res://scenes/matches/glade_match.tscn").instantiate()
+		root.add_child(arena)
+		await _wait(30)
+		var move: StringName = row[0]
+		var previous: Dictionary[Node3D, Quaternion] = {}
+		for f: Fighter in arena.fighters:
+			f.chi = 3
+			f.health = 40
+			f.press(move, Vector2.ZERO, move == &"meditate")
+		for i in range(row[2] * step):
+			await physics_frame
+			for f: Fighter in arena.fighters:
+				var hips := f.get_node("Fighter%s/Pelvis" % f.name) as Node3D
+				for side in ["L", "R"]:
+					var shin := hips.get_node("Thigh%s/Shin%s" % [side, side]) as Node3D
+					for part: Node3D in [shin, shin.get_parent()]:
+						var rotation := part.global_basis.get_rotation_quaternion()
+						if previous.has(part):
+							var change := rad_to_deg(previous[part].angle_to(rotation))
+							_check(change <= 55, move + " visual snap", [i, part.name, change])
+						previous[part] = rotation
+				if i <= row[1] * step:
+					_check_frontal_rig(f, hips, move, float(i) / step)
+				elif i == row[2] * step - 1:
+					var torso := hips.get_node("Torso") as Node3D
+					_check(torso.global_basis.z.x * f.facing > 0.35, move + " combat yaw restored")
+		arena.free()
+
+
+func _check_frontal_rig(f: Fighter, hips: Node3D, move: StringName, tick: float) -> void:
+	var pose := f._motion
+	var ending := move == &"taunt" and tick + 1.0 / step >= 57
+	var frontal := not ending and (move != &"meditate" or tick >= 12)
+	_check(pose.is_frontal_pose() == frontal, move + " playback", [tick, pose.tick])
+	var settled := frontal and tick >= (18 if move == &"meditate" else 6)
+	if settled:
+		for part: Node3D in [hips, hips.get_node("Torso"), hips.get_node("Torso/Head")]:
+			_check(part.global_basis.z.dot(Vector3.BACK) > 0.999, move + " faces +Z", [tick, part.name])
+	for side in ["L", "R"]:
+		var shin := hips.get_node("Thigh%s/Shin%s" % [side, side]) as Node3D
+		if move == &"taunt":
+			var foot := shin.get_node("Foot" + side) as Node3D
+			var height := foot.to_global(Shadow.SOLE).y - f._ground_y
+			_check(absf(height) < 0.12, "taunt sole", [f.name, side, tick, height])
+		if settled:
+			var fold := rad_to_deg(shin.rotation.z) * (1 if side == "R" else -1)
+			_check(fold >= -0.001 and fold <= 135.001, move + " visual knee", [tick, side, fold])
+			if move == &"meditate" and tick >= 24:
+				_check(fold > 85, "visible lotus", [tick, side, fold])
 
 
 func _match_input() -> void:

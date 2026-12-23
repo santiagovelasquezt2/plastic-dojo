@@ -76,6 +76,8 @@ func _setup() -> void:
 			p1.chi = 2
 		"meditate":
 			p1.health = 80
+		"victory":
+			_show_victory()
 		"nunchaku", "fish":
 			_equip(shot)
 		"crate_carry":
@@ -143,7 +145,7 @@ func _stage_move() -> bool:
 		"wall_jump":
 			a = Vector2(1.8, .18)
 			b = Vector2(.5, .055)
-			lens = Vector3(2, 2.95, 11.75)
+			lens = Vector3(1.7, 1.92, 7.8)
 		"double_jump":
 			a = Vector2(-.3, .01)
 			b = Vector2(-1.67, .03)
@@ -178,7 +180,11 @@ func _stage_move() -> bool:
 			a = Vector2(2.4, .18)
 			b = Vector2(2.92, .19)
 			lens = Vector3(2.25, 1.23, 5.25)
-		"meditate", "taunt", "victory":
+		"victory":
+			a = Vector2(-.2, .01)
+			b = Vector2(2.8, .19)
+			lens = Vector3(-.2, .64, 4.32)
+		"meditate", "taunt":
 			a = Vector2(-.2, .01)
 			b = Vector2(1.5, .17)
 			lens = Vector3(.1, .83, 3.8)
@@ -189,6 +195,42 @@ func _stage_move() -> bool:
 	var camera := arena.get_node("Glade/Camera3D") as Camera3D
 	camera.position = lens
 	return true
+
+
+func _show_victory() -> void:
+	# Cut straight to the winner hold, keeping the fighter live for the pose.
+	arena.camera.hold_winner()
+	arena.camera.reset_physics_interpolation()
+	# Skip Glade's health-bar blur on the small result lettering.
+	arena.hud.material = null
+	arena.hud.show_result(1)
+	# Keep the gold banner from CombatHUD._draw_banner for the whole pose.
+	# Mask out the winner and fade the arena at the edges, below the result text.
+	var rays := TextureRect.new()
+	rays.texture = arena.hud.TYPE
+	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var overlay := arena.hud.get_parent()
+	overlay.add_child(rays)
+	overlay.move_child(rays, 0)
+	var material := ShaderMaterial.new()
+	material.shader = Shader.new()
+	material.shader.code = """
+shader_type canvas_item;
+render_mode blend_premul_alpha;
+void fragment() {
+	vec2 p = (UV - vec2(0.5, 0.49)) * vec2(16.0 / 9.0, 1.0);
+	float r = length(p);
+	float a = TIME * 0.27;
+	vec2 ray = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * p;
+	// Stay inside the 288 px banner at (160, 40) on the HUD atlas.
+	vec2 atlas = vec2(304.0, 184.0) + clamp(ray * 230.0, vec2(-143.0), vec2(143.0));
+	float mask = texture(TEXTURE, atlas * TEXTURE_PIXEL_SIZE).a;
+	float gold = smoothstep(0.12, 0.22, r) * smoothstep(0.03, 0.53, mask) * 0.72;
+	float shade = smoothstep(0.14, 0.65, r) * 0.96;
+	COLOR = vec4(vec3(1.0, 0.91, 0.16) * gold, mix(shade, 1.0, gold));
+}
+"""
+	rays.material = material
 
 
 func _equip(kind: String) -> void:
@@ -352,6 +394,9 @@ func _drive_move(f: int, edge: bool) -> void:
 			if p1._air_take >= 0 and not p1.grounded:
 				_once("air_" + String(p1.action))
 		"wall_jump":
+			# Follow the turn up into the canopy without pulling back at the apex.
+			arena.camera.position.x = 1.7 + .65 * smoothstep(8, 32, f) - 1.8 * smoothstep(32, 76, f)
+			arena.camera.position.y = lerpf(1.92, 4.1, smoothstep(24, 56, f))
 			p1.set_move(1.0 if p1._jump_take < 0 else -1.0, true)
 			if edge and f == 8:
 				p1.press(&"jump")

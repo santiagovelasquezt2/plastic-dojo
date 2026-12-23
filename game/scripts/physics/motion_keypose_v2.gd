@@ -29,6 +29,7 @@ const WHIP := &"weapon_nunchaku_fish"
 const PROP_THROW := &"weapon_pot_shuriken_throw"
 const CARRY := &"pot_crate_carry"
 const TAUNT := &"taunts_victory"
+const LOTUS_WINDOW := Vector2i(12, 192)
 const PELVIS_HEM_OFFSET := 0.05
 # Inclusive takes: first, last, facing sign, lead side. Datum converts
 # recorded belt height (or displacement) to pelvis height above support.
@@ -55,8 +56,10 @@ const CLIP_SPEC := {
 	SWING: {"axis": 2, "space": &"relative", "hip_parent": "spine", "datum_y": 0.76,
 		"takes": [[0, 80, -1, "R"], [81, 175, 1, "L"], [176, 432, 1, "R"]]},
 	LIGHTNING: {"axis": 2, "space": &"relative", "datum_y": 0,
+		"frontal_takes": [Vector2i(73, 140)],
 		"takes": [[0, 72, 1, "L"], [73, 140, 1, "L"]]},
 	MEDITATE: {"axis": 2, "space": &"relative", "hip_parent": "spine", "datum_y": 0,
+		"frontal_takes": [LOTUS_WINDOW],
 		"takes": [[0, 238, 1, "L"], [239, 321, 1, "R"]]},
 	WHIP: {"axis": 2, "space": &"relative", "datum_y": 0,
 		"takes": [[0, 39, -1, "R"], [40, 60, -1, "R"]]},
@@ -65,6 +68,7 @@ const CLIP_SPEC := {
 			[111, 143, 1, "L"], [144, 157, -1, "R"], [158, 298, -1, "R"]]},
 	CARRY: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 88, 1, "L"]]},
 	TAUNT: {"axis": 2, "space": &"relative", "hip_parent": "spine", "datum_y": 0.77,
+		"frontal_takes": [Vector2i(0, 56), Vector2i(57, 139)],
 		"takes": [[0, 56, 1, "L"], [57, 139, 1, "L"], [140, 192, 1, "L"]]},
 }
 const GAIN := {&"anticipation": 0.78, &"startup": 1.15, &"active": 1.30,
@@ -109,6 +113,13 @@ class Pose:
 			elbow += shoulder
 			knee += hip
 		return [shoulder, elbow, hip, knee]
+
+	# A take can turn to camera for only part of its duration.
+	func is_frontal_pose() -> bool:
+		for span: Vector2i in CLIP_SPEC[clip].get("frontal_takes", []):
+			if tick >= span.x and minf(tick, take[1]) <= span.y:
+				return true
+		return false
 
 	func lead_is_left() -> bool:
 		return take[3] == "L"
@@ -157,9 +168,19 @@ class Pose:
 			var elbow := out[8] - out[7]
 			out[7] = out[1] + MARGIN_LIMIT[7]
 			out[8] = out[7] + elbow
+		if clip == TAUNT and take[0] == 57:
+			# Spread the hips through both dips. Keep the raised arm on
+			# the same shoulder stop as the fist crosses the crown.
+			var knee := out[6] - out[5]
+			out[5] = -absf(out[5])
+			out[6] = out[5] + knee
+			if wrapf(out[3] - spine, -180, 180) < -MARGIN_LIMIT[3]:
+				var elbow := out[4] - out[3]
+				out[3] = spine + MARGIN_LIMIT[3]
+				out[4] = out[3] + elbow
 		if clip == PRONE:
 			# Face down, then step the legs under the rolling chest.
-			for i in 5:
+			for i in [0, 1, 2, 3, 4, 7, 8]:
 				out[i] *= -1
 			var side := lerpf(-1, 1, smoothstep(4, 11, tick))
 			for i in [5, 9]:
@@ -191,25 +212,30 @@ class Pose:
 				out[7] = lerpf(-93, 94, smoothstep(10, 17, tick))
 		if previous:
 			out[0] = previous[0] + wrapf(out[0] - previous[0], -180, 180)
-		return _local_hinges(out, previous)
+		if clip == MEDITATE and take[0] == 0:
+			# Pass through extension at the turn, so half-ticks on
+			# either side of the window retain the correct polarity.
+			var distance := minf(absf(tick - LOTUS_WINDOW.x), absf(tick - LOTUS_WINDOW.y))
+			out[6] = out[5] + minf(absf(out[6] - out[5]), distance * 48)
+		return _local_hinges(out, previous, is_frontal_pose())
 
 	# Walk from leaves to root to measure original local angles before
 	# reconstructing the chain against each corrected parent.
-	static func _local_hinges(out: Array[float], previous: Array) -> Array[float]:
+	static func _local_hinges(out: Array[float], previous: Array, frontal: bool) -> Array[float]:
 		for i in range(10, 0, -1):
 			var delta := wrapf(out[i] - out[PARENT[i]], -180, 180)
 			var limit: float = MARGIN_LIMIT[i]
 			# A projected far knee can change sign under occlusion. Preserve
 			# its flexion magnitude rather than driving it into extension.
 			if i in [6, 10]:
-				delta = -absf(delta)
+				delta = absf(delta) if frontal and i == 6 else -absf(delta)
 			elif i in [4, 8] and previous and absf(delta) > limit:
 				delta = absf(delta) * signf(previous[i]) if previous[i] != 0 else delta
 			out[i] = clampf(delta, -limit, limit)
 		return out
 
-	static func _clamp_anatomical(out: Array[float]) -> Array[float]:
-		_local_hinges(out, [])
+	static func _clamp_anatomical(out: Array[float], frontal := false) -> Array[float]:
+		_local_hinges(out, [], frontal)
 		for i in range(1, 11):
 			out[i] += out[PARENT[i]]
 		return out
@@ -243,6 +269,9 @@ static func _bake(id: StringName) -> Array:
 		# parent's rotation. Each correction stays between the two keys.
 		for joint in PARENT.size():
 			var parent: int = PARENT[joint]
+			# The prone push-off unwinds across a shoulder stop. Reserve
+			# extra travel time for both arms as the chest rolls up.
+			var budget := 40.0 if id == PRONE and joint in [3, 4, 7, 8] else 52.0
 			for pass_index in 32:
 				var changed := false
 				for frame in range(take[0] + 1, take[1] + 1):
@@ -254,7 +283,7 @@ static func _bake(id: StringName) -> Array:
 						inherited += b[p] - a[p]
 						p = PARENT[p]
 					var delta: float = b[joint] - a[joint]
-					var allowed := clampf(delta, -52 - minf(0, inherited), 52 - maxf(0, inherited))
+					var allowed := clampf(delta, -budget - minf(0, inherited), budget - maxf(0, inherited))
 					if absf(delta - allowed) > 0.01:
 						a[joint] += (delta - allowed) * 0.5
 						b[joint] -= (delta - allowed) * 0.5

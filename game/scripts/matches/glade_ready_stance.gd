@@ -14,6 +14,7 @@ var _head: Node3D
 var _weight := 1.0
 var _age := 0.0
 var _facing: int
+var _frontal := 0.0
 
 
 class Leg:
@@ -23,6 +24,10 @@ class Leg:
 	var lead: bool
 	var ankle: Vector3
 	var toe: Basis
+	var hip_socket: Vector3
+	var knee_socket: Vector3
+	var hip_angle: float
+	var flexion: float
 
 
 func _init(rig: Node3D, facing: int) -> void:
@@ -55,6 +60,8 @@ func _init(rig: Node3D, facing: int) -> void:
 		leg.thigh = _pelvis.get_node("Thigh" + side)
 		leg.shin = leg.thigh.get_node("Shin" + side)
 		leg.foot = leg.shin.get_node("Foot" + side)
+		leg.hip_socket = leg.thigh.position
+		leg.knee_socket = leg.shin.position
 		var upper: Node3D = _torso.get_node("UpperArm" + side)
 		var lower: Node3D = upper.get_node("LowerArm" + side)
 		var hand: Node3D = lower.get_node("Hand" + side)
@@ -99,20 +106,67 @@ func _plant(leg: Leg) -> void:
 	var knee := axis * along + bend * sqrt(maxf(0.0, a * a - along * along))
 	var upper := Basis(Quaternion(leg.shin.position.normalized(), knee.normalized()))
 	var lower := Basis(Quaternion(leg.foot.position.normalized(), (span - knee).normalized()))
-	leg.thigh.global_basis = leg.thigh.global_basis.slerp(upper, _weight)
-	leg.shin.global_basis = leg.shin.global_basis.slerp(lower, _weight)
+	# Retain the ankle constraint while the opening guard turns to camera.
+	var plant := _weight * (1.0 + _frontal * _weight)
+	leg.thigh.global_basis = leg.thigh.global_basis.slerp(upper, plant)
+	leg.shin.global_basis = leg.shin.global_basis.slerp(lower, plant)
 	# Only the ankle has no Jolt driver. Always blend from its bind rotation.
-	leg.foot.basis = Basis.IDENTITY.slerp(leg.shin.global_basis.inverse() * leg.toe, _weight)
+	leg.foot.basis = Basis.IDENTITY.slerp(leg.shin.global_basis.inverse() * leg.toe, plant)
 
 
 func release() -> void:
 	released = true
 
 
+# Two-link planar solve for the planted sweep and celebration dips. Measure
+# the angle between the actual bind segments, including the shin offset.
+func _plant_frontal(leg: Leg, side: int, ground: float, reach: float) -> void:
+	var socket := _pelvis.to_global(leg.hip_socket)
+	var drop := socket.y - ground + ContactShadow.SOLE.y - side * reach * _slope
+	var span := Vector2(side * reach, -drop)
+	var upper := Vector2(leg.knee_socket.x, leg.knee_socket.y)
+	var lower := Vector2(leg.foot.position.x, leg.foot.position.y)
+	var cosine := (span.length_squared() - upper.length_squared() - lower.length_squared()) \
+		/ (2 * upper.length() * lower.length())
+	var fold := acos(clampf(cosine, -1, 1)) + side * upper.angle_to(lower)
+	leg.flexion = -side * clampf(fold, 0, deg_to_rad(135))
+	leg.hip_angle = (upper + lower.rotated(leg.flexion)).angle_to(span)
+
+
+# The planar body stops can still be in profile during the turn. Rebuild
+# the visible chain at its bind sockets, blending signed hinge angles through
+# extension (a shortest-arc quaternion blend can go through the knee stop).
+func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
+	var angles: Array[float] = []
+	var planted := front and fighter._motion.clip == ActiveRagdollFighter.Motion.TAUNT
+	if front and not planted:
+		angles = fighter._motion.targets()
+	for leg in _legs:
+		var side := 1 if leg.hip_socket.x > 0 else -1
+		if planted:
+			_plant_frontal(leg, side, fighter._ground_y, 0.16 if fighter.action == &"taunt" else 0.25)
+		elif front:
+			var hip := 9 if side == fighter.facing else 5
+			leg.hip_angle = deg_to_rad(angles[hip] * fighter.facing)
+			leg.flexion = deg_to_rad((angles[hip + 1] - angles[hip]) * fighter.facing)
+		leg.thigh.position = leg.thigh.position.lerp(leg.hip_socket, _frontal)
+		leg.shin.position = leg.shin.position.lerp(leg.knee_socket, _frontal)
+		leg.thigh.global_basis = leg.thigh.global_basis.slerp(Basis(Vector3.BACK, leg.hip_angle), _frontal)
+		leg.shin.rotation.z = lerpf(leg.shin.rotation.z, leg.flexion, _frontal)
+		leg.foot.basis = Basis.IDENTITY.slerp(leg.shin.global_basis.inverse(), _frontal)
+
+
 func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
-	# Preserve the live combat facing after each planar physics sync.
-	_torso.rotate_object_local(Vector3.UP, fighter.facing * deg_to_rad(32))
-	_head.rotate_object_local(Vector3.UP, fighter.facing * deg_to_rad(30))
+	# Physics sync restores the planar +Z bind facing before each pass.
+	var front := fighter.action in [&"taunt", &"victory", &"meditate", &"slam"] \
+		and fighter._motion != null and fighter._motion.is_frontal_pose()
+	var turning := _frontal > 0.0
+	_frontal = move_toward(_frontal, 1.0 if front else 0.0, dt * 10.0)
+	var profile := fighter.facing * (1.0 - _frontal)
+	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(32))
+	_head.rotate_object_local(Vector3.UP, profile * deg_to_rad(30))
+	if front or turning:
+		_face_camera(fighter, front)
 	if _weight == 0.0:
 		return
 	if fighter.action != &"" or fighter.health < 100 or fighter.knocked_down \
@@ -121,7 +175,7 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 		release()
 	fighter.opening_guard = not released
 	if released:
-		_weight = move_toward(_weight, 0.0, dt * 7.5)
+		_weight = move_toward(_weight, 0.0, dt * (10.0 if front else 7.5))
 	var hip := _pelvis.position
 	for joint in _pose:
 		joint.transform = joint.transform.interpolate_with(_pose[joint], _weight)
