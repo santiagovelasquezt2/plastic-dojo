@@ -6,6 +6,8 @@ const Fighter = preload("res://scripts/physics/active_ragdoll_fighter.gd")
 var _surfaces: Array[CollisionShape3D] = []
 var _hazards: Array[CollisionShape3D] = []
 var _boxes: Array[AABB] = []
+var _hazard_positions := {}
+var _hazard_tick := 0
 var _bounds := Vector2(INF, -INF)
 
 
@@ -57,6 +59,27 @@ static func _prop_before(a: Dictionary, b: Dictionary) -> bool:
 	return a.vel < b.vel
 
 
+# Sample the same visible moving points as hazards. This stays behind the
+# reaction queue, including when a sail changes direction relative to a bot.
+func _sweeps() -> Array[Vector4]:
+	var result: Array[Vector4] = []
+	var tick := Engine.get_physics_frames()
+	var hz := Engine.physics_ticks_per_second
+	var dt := float(tick - _hazard_tick) / hz
+	for shape in _hazards:
+		if not is_instance_valid(shape) or shape.disabled:
+			continue
+		var pos := xy(shape.global_position)
+		var speed := Vector2.ZERO
+		if dt > 0 and dt < .1 and _hazard_positions.has(shape):
+			speed = (pos - _hazard_positions[shape]) / dt
+		result.append(Vector4(pos.x, pos.y, speed.x, speed.y))
+		_hazard_positions[shape] = pos
+	_hazard_tick = tick
+	result.sort()
+	return result
+
+
 func snapshot(arena: Node, teams: Array[int]) -> Dictionary:
 	var fighters := []
 	for i in arena.fighters.size():
@@ -89,7 +112,10 @@ func snapshot(arena: Node, teams: Array[int]) -> Dictionary:
 		if "basket" in mode:
 			goal.basket = xy(mode.basket.global_position)
 			goal.side = absf(mode.basket.rotation.z) > 1
+			goal.radius = mode.basket.radius
 			goal.thrower = mode.thrower
+			if not hazards.is_empty():
+				goal.sweeps = _sweeps()
 			goal.speed = mode.launch_velocity(Vector3.RIGHT, 1).length()
 			goal.gravity = mode.prop.gravity_scale * ProjectSettings.get_setting("physics/3d/default_gravity")
 	return {fighters=fighters, props=props, hazards=hazards, platforms=platforms,

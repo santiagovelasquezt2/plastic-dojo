@@ -305,6 +305,8 @@ func _recover() -> bool:
 			else:
 				_jump_at = decisions + 5
 		return true
+	if _seen.goal.has("sweeps"):
+		return _fish.evade(self)
 	for point: Vector2 in _seen.hazards:
 		var offset: Vector2 = point - _self.pos
 		if absf(offset.x) < 1.4 and absf(offset.y) < 1.05 and not _self.airborne:

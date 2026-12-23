@@ -8,16 +8,61 @@ var _carry := 0
 var _pass_at := 0
 
 
+# Extrapolate over the observation delay and a short takeoff. A fast sail
+# can have travelled several metres since Easy first saw it. Stay on the
+# floor if it is already moving clear. No reads of the stage clock.
+func evade(b: BotBrain) -> bool:
+	var latency: float = b.profile.reaction
+	for sweep: Vector4 in b._seen.goal.sweeps:
+		var velocity := Vector2(sweep.z, sweep.w)
+		var pos := Vector2(sweep.x, sweep.y) + velocity * latency
+		var offset: Vector2 = pos - b._self.pos
+		var closing: Vector2 = velocity - b._self.vel
+		var time := clampf(-offset.dot(closing) / maxf(.01, closing.length_squared()), 0, .23)
+		if (offset + closing * time).length_squared() > 1.7:
+			continue
+		# Duck under a high blade. Otherwise brake or jump back from
+		# its path. A fighter already rising can clear a low obstacle.
+		if offset.y > 1.8 and velocity.y >= 0:
+			continue
+		if b._self.airborne and offset.y < 0 and b._self.vel.y > 0:
+			continue
+		b.state = &"Evade hazard"
+		b.move = -signf(offset.x)
+		if not b._supported(b._self.pos.x + b.move * 1.4):
+			b.move = signf(b._inward().x)
+		if offset.y < 1.1 and not b._self.airborne:
+			b._jump()
+		return true
+	return false
+
+
 func play(b: BotBrain, blocked: bool) -> void:
 	var goal: Dictionary = b._seen.goal
 	if b._self.objective:
 		_carry_fish(b, goal)
 		return
 	if goal.carrier < 0 or goal.carrier == b.seat:
+		if b.role == &"defender" and goal.pos.distance_to(b._self.pos) > 3 and b.decisions % 90 < 40:
+			b.state = &"Defend basket"
+			b._travel(goal.basket - b._self.pos, .85)
+			return
 		_chase(b, goal, blocked)
 		return
 	var carrier: Dictionary = b._seen.fighters[goal.carrier]
 	var support := b._ally(carrier)
+	# Be ready during the throwing animation. A short pass can already
+	# be past us by the time we notice the loose fish.
+	if support and carrier.action == &"throw" and b._weapon == &"" and carrier.pos.distance_to(goal.basket) > 7.3:
+		var incoming: Vector2 = b._self.pos - carrier.pos
+		var along: Vector2 = goal.basket - carrier.pos
+		var travel: float = (incoming.length() - .65) / goal.get("speed", 15.0)
+		var eta: float = travel + WINDUP - carrier.frame / 60.0 - b.profile.reaction
+		if incoming.dot(along) > 0 and incoming.length() > 2.8 and eta < .08 and eta > -.085:
+			b.state = &"Receive"
+			b.aim = -incoming.normalized()
+			b.button = &"grab"
+			return
 	if b._defend():
 		return
 	if support and (blocked or b._delta.length() > 1.35):
@@ -69,7 +114,15 @@ func _chase(b: BotBrain, goal: Dictionary, blocked: bool) -> void:
 	# Leave our own shot alone, including a teammate's scoring lob.
 	var last: int = goal.get("thrower", -1)
 	var friendly := last >= 0 and (last == b.seat or b._ally(b._seen.fighters[last]))
-	var catchable: bool = not friendly or goal.vel.length() < 3 or (last != b.seat and absf(goal.vel.x) > 6)
+	var catchable: bool = not friendly or goal.vel.length() < 3
+	if friendly and last != b.seat and absf(goal.vel.x) > 6:
+		# A flat pass and a side shot can both be heading toward us.
+		# Let a likely goal through, even when standing in its path.
+		catchable = true
+		if goal.side and goal.vel.x > 0 and goal.pos.x < goal.basket.x:
+			var t: float = (goal.basket.x - goal.pos.x) / goal.vel.x
+			var height: float = goal.pos.y + t * (goal.vel.y - .5 * goal.get("gravity", 21.79) * t)
+			catchable = absf(height - goal.basket.y) > goal.get("radius", 1.1)
 	if incoming and goal.vel.length() > 5:
 		# Lead a moving pass for at most one reaction interval. Floor
 		# bounces and sail deflections can still fool a late receiver.
@@ -84,9 +137,31 @@ func _chase(b: BotBrain, goal: Dictionary, blocked: bool) -> void:
 		return
 	if not blocked and offset.length() > 2.6 and b._seek_equipment(offset):
 		return
+	# On a long run, the nearer teammate can scoop it up. Stay
+	# ahead as an outlet. Break off if nobody collects the fish.
+	if b.team >= 0 and goal.vel.length() < 2 and offset.length() > 3 and b.decisions % 90 < 33:
+		var route: Vector2 = goal.basket - goal.pos
+		if absf(route.x) > 7 and offset.x * route.x < 0:
+			for mate in b._seen.fighters:
+				if b._ally(mate) and mate.seat != b.seat and mate.health > 0 and not mate.knocked_down \
+						and mate.pos.distance_to(goal.pos) < offset.length() - 1:
+					b.state = &"Receive"
+					b._travel(offset + Vector2(signf(route.x) * 5, 0), .45)
+					return
+	# Wait briefly on an upper deck if the drop would intersect
+	# a moving blade. Step off just behind it.
+	if not b._self.airborne and offset.y < -3 and absf(offset.x) < 2.2:
+		for sweep: Vector4 in goal.get("sweeps", []):
+			var velocity := Vector2(sweep.z, sweep.w)
+			var point: Vector2 = Vector2(sweep.x, sweep.y) + velocity * (b.profile.reaction + .35)
+			if point.y < b._self.pos.y and point.y > goal.pos.y and absf(point.x - goal.pos.x) < 2:
+				b.state = &"Wait for gap"
+				return
 	if goal.vel.y > 5 and not incoming:
 		offset.y = 0 # stay under a rising shot instead of jumping after it
 	b._travel(offset, .28)
+	if goal.has("sweeps") and absf(offset.x) > 1 and b._supported(b._self.pos.x + b.move * 1.3):
+		b.running = true
 
 
 # Solve flight time for a given speed. Use the long arc to come down
@@ -116,7 +191,11 @@ func _pass(b: BotBrain, goal: Dictionary, distance: float) -> bool:
 			continue
 		var ahead: float = mate.pos.distance_to(goal.basket)
 		var gap: Vector2 = mate.pos - b._self.pos
-		if ahead >= best or absf(gap.x) < 3 or gap.length() > 8:
+		if ahead >= best or absf(gap.x) < 3.6 or gap.length() > 8 or absf(gap.y) > 2.5:
+			continue
+		if mate.action != &"" or absf(mate.vel.y) > 3 or mate.vel.x * signf(gap.x) < -2:
+			continue
+		if mate.pos.x < b._seen.bounds.x + 1 or mate.pos.x > b._seen.bounds.y - 1:
 			continue
 		var open := true
 		for rival in b._seen.fighters:
@@ -148,7 +227,7 @@ func _carry_fish(b: BotBrain, goal: Dictionary) -> void:
 	# Estimate the forward hand at the fighter's release tick.
 	var shot := gap - drift - Vector2(.68 * side, .76)
 	var low := shot.y < -.45 and dx < 3.6
-	var ready: bool = gap.x > 1.65 and gap.x < 7.3 if goal.side else dx < 2.65
+	var ready: bool = gap.x > 1.65 and gap.x < 7.3 if goal.side else dx < 3.2
 	# A shelf above a bowl (Forest) catches descending lobs. Jump to
 	# finish below the shelf, or drop through it after a rebound.
 	var ceiling := INF
@@ -194,6 +273,12 @@ func _carry_fish(b: BotBrain, goal: Dictionary) -> void:
 
 
 func check_route(b: BotBrain) -> void:
+	# Never accelerate toward an unsupported lip, even during a pass,
+	# a scramble around a rebound or an attempt to take the carrier.
+	var edge: float = b._self.pos.x + b.move * .72
+	if b.move != 0 and (edge < b._seen.bounds.x or edge > b._seen.bounds.y) and b.move * b._inward().x < 0:
+		b.move = 0
+		b.running = false
 	_carry = _carry + 1 if b._self.objective else 0
 	if b._self.pos.distance_to(_anchor) > .38 or b._self.action != &"" or b._self.stunned or b._self.knocked_down:
 		_anchor = b._self.pos
