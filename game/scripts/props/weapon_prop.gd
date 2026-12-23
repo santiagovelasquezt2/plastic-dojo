@@ -26,6 +26,8 @@ const Debris = preload("res://scripts/props/prop_debris.gd")
 @export var contents: PackedScene
 @export var healing := 20
 
+## Set before entering the tree when the mode owns grabs, releases and hits.
+var mode_managed := false
 var holder: ActiveRagdollFighter
 var grip: PinJoint3D
 var shattered_already := false
@@ -43,8 +45,11 @@ var _life := 0.0
 
 
 func _ready() -> void:
-	add_to_group(GROUP)
 	_setup_part(self)
+	if mode_managed:
+		set_physics_process(false)
+		return
+	add_to_group(GROUP)
 	if kind == &"nunchaku":
 		var chain: RigidBody3D = $Chain
 		var tip: RigidBody3D = $FreeHandle
@@ -58,13 +63,16 @@ func _ready() -> void:
 
 
 func _setup_part(part: RigidBody3D) -> void:
-	_parts.append(part)
 	part.collision_layer = PICKUP if kind in [&"fish", &"noodles"] else PROP
-	part.collision_mask = WORLD | FIGHTER | PROP | PICKUP
 	part.axis_lock_linear_z = true
 	part.axis_lock_angular_x = true
 	part.axis_lock_angular_y = true
 	part.continuous_cd = true
+	if mode_managed:
+		part.collision_mask = WORLD
+		return
+	_parts.append(part)
+	part.collision_mask = WORLD | FIGHTER | PROP | PICKUP
 	part.max_contacts_reported = 8
 	if not fragments:
 		part.contact_monitor = true
@@ -89,7 +97,7 @@ func _pin(a: RigidBody3D, b: RigidBody3D, point: Vector3) -> PinJoint3D:
 
 
 func available() -> bool:
-	return not is_instance_valid(holder) and not shattered_already and not is_queued_for_deletion()
+	return not mode_managed and not is_instance_valid(holder) and not shattered_already and not is_queued_for_deletion()
 
 
 func _exclude_source(exclude: bool) -> void:

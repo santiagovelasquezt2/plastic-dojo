@@ -91,6 +91,12 @@ func _spawn(item: String, at: Vector3) -> WeaponProp:
 func _exercise(item: String) -> void:
 	await _setup()
 	var prop := _spawn(item, Vector3(.78, .59, 0))
+	if item == "fish":
+		var material := prop.physics_material_override
+		_check(prop.get_node("Model").scene_file_path == "res://assets/props/fish.glb",
+				"authored fish model")
+		_check(material != null and is_equal_approx(material.friction, .08)
+				and is_equal_approx(material.bounce, .32), "slippery fish material")
 	await _wait(23)
 	_check(is_instance_valid(prop) and breaks == 0, item + " low drop")
 	if not is_instance_valid(prop):

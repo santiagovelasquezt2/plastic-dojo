@@ -152,7 +152,15 @@ func _fish(rate: int) -> void:
 	# Face right under the elevated rim. A vertical throw must go up through
 	# the mouth, then score only on the descending crossing.
 	var arena := _arena("Capture the Fish", Vector3(.55,.059,0), Vector3(3,.195,0))
+	var fish := arena.mode.prop as WeaponProp
+	_check(fish != null and fish.scene_file_path == "res://scenes/props/fish.tscn"
+			and fish.kind == &"fish", "mode uses the shared Fish prop")
+	_check(fish != null and fish.collision_mask == WeaponProp.WORLD
+			and not fish.is_in_group(WeaponProp.GROUP) and not fish.available(),
+			"only the mode can grab the objective")
 	await _pickup(arena, rate)
+	_check(arena.fighters[0].held_prop == null and arena.fighters[0].holding_prop,
+			"mode carry has no weapon grip")
 	arena.fighters[0].press(&"punch", Vector2(0, 1))
 	var above := false
 	for tick in rate * 2:
@@ -169,9 +177,15 @@ func _fish(rate: int) -> void:
 			and arena.mode.prop.global_position.distance_to(arena.mode.origin) < 1.2, "fish available after goal")
 	_tap(KEY_H)
 	_check(arena.mode.carrier == 0, "reclaim fish")
+	_tap(KEY_H)
+	_check(arena.mode.carrier == -1 and arena.mode.thrower == 0 and not arena.mode.prop.freeze,
+			"deliberate drop retains scoring credit")
+	_tap(KEY_H)
+	_check(arena.mode.carrier == 0, "reclaim dropped fish")
 	arena.fighters[0].receive_hit(arena.fighters[1], 10, Vector3.UP)
 	await physics_frame
-	_check(arena.mode.carrier == -1 and not arena.mode.prop.freeze, "hit knocks fish loose")
+	_check(arena.mode.carrier == -1 and arena.mode.thrower == -1 and not arena.mode.prop.freeze,
+			"hit knocks fish loose without scoring credit")
 	arena.free()
 
 
