@@ -136,7 +136,7 @@ func _exercise(item: String) -> void:
 		await _wait(65)
 		_check(arena.find_children("*", "RigidBody3D", true, false).size() == fighter.bodies.size()+6,
 				item + " debris persists")
-		await _wait(45)
+		await _wait(65)
 		_check(arena.find_children("*", "RigidBody3D", true, false).size() == fighter.bodies.size(),
 				item + " debris retirement")
 	elif item == "shuriken":

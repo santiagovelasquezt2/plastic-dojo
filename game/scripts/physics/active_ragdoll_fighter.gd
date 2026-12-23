@@ -17,6 +17,7 @@ const PX := H / 335.0
 const WORLD := 1
 const PLATFORM := 2
 const FIGHTER := 4
+const ONE_WAY_SOLID := 512
 const GROUP := &"ragdoll_fighters"
 
 # Common ballistic arc. A stationary jump adds six anticipation ticks.
@@ -238,6 +239,10 @@ var _flight_time := 0.0
 var _drop_time := 0.0
 var _ground_y := 0.0
 var _on_deck := false
+var _prev_pelvis_y := INF
+var _deck_grace_t := 0.0
+var _solid_deck: StaticBody3D
+var _last_safe_pos := Vector3.INF
 var _projectiles: Array[LightningBall] = []
 var _charges := 0
 var _next_pulse := 0.0
@@ -320,8 +325,57 @@ class Link extends RigidBody3D:
 			# can project the head through the floor after contact.
 			var fighter := get_parent() as ActiveRagdollFighter
 			if not fighter._throw_flight and not (fighter._throw_roll and fighter._getup_clock < 10):
-				pose.origin += offset - pose.basis * pivot
+				var shift := offset - pose.basis * pivot
+				# FT-1: a clamp against a limb resting on a floor or deck used
+				# to slide or rotate it straight through the slab (e.g. knee
+				# stop on a floor landing). Leave the gap to the joint solver
+				# when either the shift or rotated limb end enters geometry.
+				if not _pose_hits_support(state, pose, shift):
+					pose.origin += shift
+					state.transform = pose
+				return
 			state.transform = pose
+
+	func _pose_hits_support(state: PhysicsDirectBodyState3D, next_pose: Transform3D, shift: Vector3) -> bool:
+		var space := state.get_space_state()
+		if space == null:
+			return false
+		var mask := collision_mask & (WORLD | PLATFORM | ONE_WAY_SOLID)
+		if mask == 0:
+			return false
+		var at := state.transform.origin
+		var excl: Array[RID] = [get_rid()]
+		for exc in get_collision_exceptions():
+			if exc is CollisionObject3D:
+				excl.append(exc.get_rid())
+		var query := PhysicsRayQueryParameters3D.new()
+		query.collision_mask = mask
+		query.exclude = excl
+		query.hit_back_faces = false
+		if shift.length_squared() >= 1e-8:
+			query.from = at
+			query.to = at + shift.normalized() * (shift.length() + 0.14)
+			if not space.intersect_ray(query).is_empty():
+				return true
+		var col := get_child(0) as CollisionShape3D
+		if col and col.shape is CapsuleShape3D:
+			var cap := col.shape as CapsuleShape3D
+			var reach := cap.height * 0.5 + 0.02
+			var next_origin := at + shift
+			for sign_y: float in [-1.0, 1.0]:
+				var tip_now: Vector3 = at + state.transform.basis.y * (reach * sign_y)
+				var tip_next: Vector3 = next_origin + next_pose.basis.y * (reach * sign_y)
+				if tip_now.distance_squared_to(tip_next) >= 1e-8:
+					query.from = tip_now
+					query.to = tip_next
+					if not space.intersect_ray(query).is_empty():
+						return true
+				if sign_y * next_pose.basis.y.y < -0.15 and tip_next.y < tip_now.y - 0.002:
+					query.from = next_origin
+					query.to = tip_next
+					if not space.intersect_ray(query).is_empty():
+						return true
+		return false
 
 
 func _part(id: StringName, x: int, y: float, length_px: float, radius: float, kg: float,
@@ -677,30 +731,84 @@ func _cast_ray(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
 	_ray.from = start
 	_ray.to = finish
 	_ray.collision_mask = mask
+	_ray.hit_back_faces = false
 	return get_world_3d().direct_space_state.intersect_ray(_ray)
+
+
+# FT-2: twin off-axis rays prevent a triangle seam on a one-way quad grid
+# from slipping past the pelvis probe and clearing deck collision for a tick.
+func _cast_support(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
+	var best := {}
+	var best_y := -INF
+	for offset in [Vector3.ZERO, Vector3(-0.025, 0, 0.001), Vector3(0.025, 0, -0.001)]:
+		var hit := _cast_ray(start + offset, finish + offset, mask)
+		if not hit.is_empty() and hit.normal.y > 0.5 and hit.position.y > best_y:
+			best = hit
+			best_y = hit.position.y
+	return best
+
+
+# Keep only the active one-way deck's solid downward slab un-excepted so a
+# fighter standing on a lower deck can jump under an upper deck unimpeded.
+func set_solid_deck(deck: StaticBody3D, decks: Array) -> void:
+	if _solid_deck == deck:
+		return
+	_solid_deck = deck
+	if deck == null:
+		return
+	for candidate in decks:
+		if not is_instance_valid(candidate):
+			continue
+		var slab := candidate.get_node_or_null("SolidSlab") as PhysicsBody3D
+		if slab == null:
+			continue
+		var allow: bool = candidate == deck
+		for part: RigidBody3D in bodies.values():
+			if allow:
+				part.remove_collision_exception_with(slab)
+			else:
+				part.add_collision_exception_with(slab)
 
 
 func _probe_floor() -> void:
 	var start := pelvis.global_position
-	var floor_hit := _cast_ray(start, start + Vector3.DOWN * FLOOR_REACH, WORLD)
+	var dt := get_physics_process_delta_time()
+	if is_inf(_prev_pelvis_y):
+		_prev_pelvis_y = start.y
+	var floor_hit := _cast_support(start, start + Vector3.DOWN * FLOOR_REACH, WORLD)
 	var was_on_deck := _on_deck
 	_on_deck = false
 	if _drop_time <= 0 and (knocked_down or _rise_time > 0 or pelvis.linear_velocity.y < 0.5 or (was_on_deck and not _jumping)) and not is_instance_valid(grip):
-		var deck := _cast_ray(start, start + Vector3.DOWN * FLOOR_REACH, PLATFORM)
-		if not deck.is_empty() and start.y - deck.position.y >= (0.0 if knocked_down or _rise_time > 0 else (0.15 if was_on_deck else 0.71)):
-			floor_hit = deck
-			_on_deck = true
+		var top_y := maxf(start.y, _prev_pelvis_y) + 0.05
+		var deck := _cast_support(Vector3(start.x, top_y, start.z), start + Vector3.DOWN * FLOOR_REACH, PLATFORM)
+		if not deck.is_empty():
+			var prev_gap: float = _prev_pelvis_y - deck.position.y
+			var cur_gap: float = start.y - deck.position.y
+			var min_gap := 0.0 if knocked_down or _rise_time > 0 else (0.15 if was_on_deck else 0.71)
+			if cur_gap >= min_gap or (prev_gap >= 0.0 and pelvis.linear_velocity.y <= 0.5):
+				floor_hit = deck
+				_on_deck = true
+	if _on_deck:
+		_deck_grace_t = 0.04
+	elif was_on_deck and _deck_grace_t > 0.0 and _drop_time <= 0 and not _jumping and not is_instance_valid(grip):
+		_deck_grace_t = maxf(0.0, _deck_grace_t - dt)
+		_on_deck = true
+	else:
+		_deck_grace_t = 0.0
 	grounded = not floor_hit.is_empty() and floor_hit.normal.y > 0.55
 	if grounded:
 		_ground_y = floor_hit.position.y
 		if pelvis.linear_velocity.y <= 0.5:
 			_jumping = false
+			if start.y > -1.0:
+				_last_safe_pos = start
 		else:
 			grounded = not _jumping and not (knocked_down and (_hit_state == HitTier.LAUNCH or _low_tumble))
 	if _on_deck != was_on_deck:
-		var mask := WORLD | PLATFORM if _on_deck else WORLD
+		var mask := WORLD | PLATFORM | ONE_WAY_SOLID if _on_deck else WORLD
 		bodies.ShinL.collision_mask = mask
 		bodies.ShinR.collision_mask = mask
+	_prev_pelvis_y = start.y
 
 
 func _start(move: StringName, dt: float) -> void:
@@ -720,7 +828,7 @@ func _start(move: StringName, dt: float) -> void:
 			_air_jump(move, dt)
 			return
 		elif _aim.y < -0.5 and _on_deck:
-			_drop_time = 0.24
+			_drop_time = 0.38
 			grounded = false
 			return
 		_clear_motion()

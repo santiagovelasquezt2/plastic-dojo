@@ -8,13 +8,13 @@ var _base_scales: Array[Vector3] = []
 # Fragment scenes share immutable meshes. Identical names on different props
 # need not describe the same hull.
 const CHIP_SCALE := .94
-const LIFETIME := 1.85
-const FADE_DURATION := .20
-const CERAMIC_BOUNCE := .42
-const CERAMIC_FRICTION := .56
-const WOOD_BOUNCE := .32
-const WOOD_FRICTION := .66
-const FAN_X := [-1.75, -.85, 1.45, -2.05, .45, 2.25]
+const LIFETIME := 2.0
+const FADE_DURATION := .25
+const CERAMIC_BOUNCE := .50
+const CERAMIC_FRICTION := .67
+const WOOD_BOUNCE := .40
+const WOOD_FRICTION := .50
+const FAN_X := [-1.85, -.95, 1.55, -2.20, .55, 2.35]
 static var _hulls: Dictionary[Mesh, ConvexPolygonShape3D] = {}
 static var _dust_tex: GradientTexture2D
 
@@ -33,7 +33,7 @@ class Fragment extends RigidBody3D:
 
 	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		for i in state.get_contact_count():
-			if state.get_contact_local_normal(i).y > .7 and absf(state.linear_velocity.y) < .45:
+			if state.get_contact_local_normal(i).y > .7 and absf(state.linear_velocity.y) < .35:
 				var retention := exp(-settle_drag * state.step)
 				state.linear_velocity.x *= retention
 				state.linear_velocity.z *= retention
@@ -48,12 +48,12 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 	var gold := not crate and scene.resource_path.contains("gold")
 	var index := 0
 	for piece: MeshInstance3D in source.get_children():
-		var body := Fragment.new(WOOD_BOUNCE, WOOD_FRICTION, 7.5) if crate \
-				else Fragment.new(CERAMIC_BOUNCE, CERAMIC_FRICTION, 6.0)
+		var body := Fragment.new(WOOD_BOUNCE, WOOD_FRICTION, 7.0) if crate \
+				else Fragment.new(CERAMIC_BOUNCE, CERAMIC_FRICTION, 5.0)
 		body.mass = .12 if crate else .085
 		body.gravity_scale = 1.0
-		body.angular_damp = .85 if crate else .55
-		body.linear_damp = .14 if crate else .10
+		body.angular_damp = .25 if crate else .20
+		body.linear_damp = .05
 		body.collision_layer = 0
 		body.collision_mask = 3
 		body.continuous_cd = true
@@ -105,8 +105,8 @@ static func _dust_texture() -> GradientTexture2D:
 	if _dust_tex == null:
 		var grad := Gradient.new()
 		grad.set_color(0, Color(1, 1, 1, 1))
-		grad.add_point(.45, Color(1, 1, 1, .55))
 		grad.set_color(1, Color(1, 1, 1, 0))
+		grad.add_point(.45, Color(1, 1, 1, .48))
 		_dust_tex = GradientTexture2D.new()
 		_dust_tex.gradient = grad
 		_dust_tex.width = 32
@@ -147,17 +147,17 @@ func _flecks(point: Vector3, incoming: Vector3, crate: bool, gold: bool) -> void
 	chips.use_fixed_seed = true
 	chips.seed = 3801
 	chips.mesh = chip
-	chips.amount = 22 if crate else 28
+	chips.amount = 24 if crate else 33
 	chips.one_shot = true
 	chips.explosiveness = .96
-	chips.lifetime = .55 if crate else .62
+	chips.lifetime = .85 if crate else 1.05
 	chips.direction = Vector3(-dir_x * .35, .75, 0).normalized()
 	chips.spread = 125.0
-	chips.initial_velocity_min = 2.2
-	chips.initial_velocity_max = 6.8
-	chips.gravity = Vector3.DOWN * 15.0
-	chips.damping_min = 1.4
-	chips.damping_max = 2.8
+	chips.initial_velocity_min = 2.4
+	chips.initial_velocity_max = 7.2
+	chips.gravity = Vector3.DOWN * 12.0
+	chips.damping_min = 1.1
+	chips.damping_max = 2.2
 	chips.angular_velocity_min = -640.0
 	chips.angular_velocity_max = 640.0
 	chips.scale_amount_min = .55
@@ -169,7 +169,7 @@ func _flecks(point: Vector3, incoming: Vector3, crate: bool, gold: bool) -> void
 
 	var dust := CPUParticles3D.new()
 	var puff := QuadMesh.new()
-	puff.size = Vector2(.46, .46)
+	puff.size = Vector2(.30, .30)
 	var puff_mat := StandardMaterial3D.new()
 	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -180,19 +180,19 @@ func _flecks(point: Vector3, incoming: Vector3, crate: bool, gold: bool) -> void
 	puff.material = puff_mat
 	var tint := Color(.80, .68, .50) if crate else (Color(.98, .88, .55) if gold else Color(.93, .87, .76))
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(tint.r, tint.g, tint.b, .34))
-	ramp.add_point(.45, Color(tint.r, tint.g, tint.b, .16))
+	ramp.set_color(0, Color(tint.r, tint.g, tint.b, .22))
 	ramp.set_color(1, Color(tint.r, tint.g, tint.b, 0))
+	ramp.add_point(.45, Color(tint.r, tint.g, tint.b, .10))
 	var puff_scale := Curve.new()
 	puff_scale.add_point(Vector2(0, .65))
-	puff_scale.add_point(Vector2(1, 1.55))
+	puff_scale.add_point(Vector2(1, 1.45))
 	dust.use_fixed_seed = true
 	dust.seed = 3802
 	dust.mesh = puff
-	dust.amount = 8 if crate else 10
+	dust.amount = 12 if crate else 16
 	dust.one_shot = true
 	dust.explosiveness = .92
-	dust.lifetime = .48
+	dust.lifetime = .52
 	dust.direction = Vector3(-dir_x * .25, .45, 0).normalized()
 	dust.spread = 150.0
 	dust.initial_velocity_min = .7

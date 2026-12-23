@@ -455,7 +455,7 @@ func _debris() -> Dictionary:
 		await physics_frame
 	for burst in bursts:
 		_check(is_instance_valid(burst), "debris persists past 1.0 s")
-	await _ticks(hz * 9 / 10)
+	await _ticks(hz * 11 / 10)
 	for burst in bursts:
-		_check(not is_instance_valid(burst), "retire debris at 1.85 s")
+		_check(not is_instance_valid(burst), "retire debris at 2.0 s")
 	return trace

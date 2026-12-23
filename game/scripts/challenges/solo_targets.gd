@@ -133,13 +133,13 @@ func _break(disc: Node3D, recoil: Vector3) -> void:
 	var size := float(disc.get_meta(&"radius"))
 	for i in SPLITS.size():
 		var site: Vector2 = SPLITS[i]
-		var body := Debris.Fragment.new(Debris.WOOD_BOUNCE, Debris.WOOD_FRICTION, 9.5)
+		var body := Debris.Fragment.new(Debris.WOOD_BOUNCE, Debris.WOOD_FRICTION, 7.0)
 		body.mass = .09
 		body.continuous_cd = true
 		body.collision_layer = 0
 		body.collision_mask = 1
-		body.linear_damp = .10
-		body.angular_damp = .65
+		body.linear_damp = .05
+		body.angular_damp = .25
 		var shard := MeshInstance3D.new()
 		var mesh := ImmediateMesh.new()
 		shard.mesh = mesh
