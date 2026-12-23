@@ -36,6 +36,7 @@ var _hint_seconds := 4.0
 var _bold := FontVariation.new()
 var _markers := {}
 var _marker_layout := {}
+var _taunt_ticks := {}
 
 
 func _ready() -> void:
@@ -96,6 +97,37 @@ func set_marker(player: int, center: Variant) -> void:
 		_markers[player] = center
 
 
+func track_taunt(player: int, move: StringName, tick: float, dt: float) -> void:
+	if move == &"taunt":
+		_taunt_ticks[player] = tick
+	elif move == &"" and dt > 0 and _taunt_ticks.get(player, 0) >= 55 and _taunt_ticks[player] < 70:
+		_taunt_ticks[player] += dt * 60
+	else:
+		_taunt_ticks.erase(player)
+
+
+func _taunt_notes(player: int, center: Vector2) -> void:
+	var tick: float = _taunt_ticks[player]
+	var fade := smoothstep(0, 5, tick) * (1 - smoothstep(59, 70, tick))
+	var kind := Prompts.kind_for(pads, player - 1)
+	var key := &"dpad_up" if player_count == 1 else &"l3"
+	if kind == &"keyboard":
+		key = &"solo_taunt" if player_count == 1 else (&"p2_taunt" if player == 2 else &"taunt")
+	Glyphs.draw(self, kind, key, center + Vector2(0, -29), 25, Color(1, .94, .48, fade))
+	for i in 3:
+		var age := fposmod(tick / 30 + i / 3.0, 1.0)
+		var side := -1 if i % 2 else 1
+		var at := center + Vector2(side * (23 + 12 * age), 11 - 40 * age)
+		var alpha := fade * sin(PI * age)
+		for outline in [true, false]:
+			var color := Color("593210") if outline else Color("ffeb55")
+			color.a = alpha
+			var top := at + Vector2(5, -17)
+			draw_circle(at, 7 if outline else 5, color, true, -1, true)
+			draw_polyline(PackedVector2Array([at + Vector2(3, 0), top, top + Vector2(7, 5)]),
+					color, 7 if outline else 3.5, true)
+
+
 func _process(delta: float) -> void:
 	_hint_seconds = maxf(0, _hint_seconds - delta)
 	_pulse = fmod(_pulse + delta * 6, TAU)
@@ -113,16 +145,15 @@ func _process(delta: float) -> void:
 func show_result(winner: int) -> void:
 	result = winner
 	if winner > 0:
-		# The spokes pass behind the player. The soft spotlight closes
-		# over the floor and shins, below the name and controller prompts.
+		# Keep the feet and the sky clear. Only the outer corners dim.
 		_aperture = GradientTexture2D.new()
 		_aperture.fill = GradientTexture2D.FILL_RADIAL
 		_aperture.fill_from = Vector2(.5, .5)
 		_aperture.fill_to = Vector2(1, .5)
 		_aperture.gradient = Gradient.new()
-		_aperture.gradient.offsets = PackedFloat32Array([.21, .32, .5, .67, 1])
-		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .1),
-			Color(0, 0, 0, .64), Color(0, 0, 0, .93), Color(0, 0, 0, .97)])
+		_aperture.gradient.offsets = PackedFloat32Array([.28, .48, .67, .86, 1])
+		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .03),
+			Color(0, 0, 0, .14), Color(0, 0, 0, .38), Color(0, 0, 0, .65)])
 	if controller and controller.offer_rematch:
 		controller.show_choices()
 	banner = ""
@@ -228,6 +259,8 @@ func _draw_player(i: int, leading: bool) -> void:
 	if _marker_layout.has(i + 1):
 		var center: Vector2 = _marker_layout[i + 1]
 		_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
+		if _taunt_ticks.has(i + 1):
+			_taunt_notes(i + 1, center)
 	_stamp(TRIM, Rect2(0, 0, 158, 27), Vector2(x + 111, 54), 1.0)
 	var color := _health_color(health[i])
 	if displayed_health[i] > health[i]:

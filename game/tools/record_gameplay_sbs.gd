@@ -482,7 +482,7 @@ func _setup_chi() -> void:
 			targets.radius = .74
 			targets.place(Vector3(2.81, 5.55, 0), Color("bc3a21"))
 			p1.moving_cue.connect(targets.strike_ball.bind(p1))
-			solo.camera.global_position = Vector3(.06, 4.49, 9.27)
+			solo.camera.global_position = Vector3(.39, 4.49, 12.35)
 		"slam":
 			p2.impact.connect(_impact.bind(p2))
 			solo.camera.global_position = Vector3(3.41, 1.53, 7.13)
@@ -494,7 +494,7 @@ func _setup_chi() -> void:
 			targets.radius = .82
 			targets.place(Vector3(2.3, 4.77, 0), Color("bc3a21"), 3)
 			p1._launch(Vector3.DOWN * 5.6)
-			solo.camera.global_position = Vector3(-.1, 5.26, 9.05)
+			solo.camera.global_position = Vector3(-.1, 5.66, 8.61)
 	solo.camera.reset_physics_interpolation()
 	last_tip = p1._tip()
 
@@ -1530,7 +1530,10 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once("victory")
 		"park_taunt":
 			arena.camera.position.x = -1.79 + .11 * smoothstep(8, 56, f)
-			if edge and f == 4:
+			if edge and f == 1:
+				p1.press(&"jump", Vector2.DOWN)
+			p1.set_move(-.82 if f < 48 else 0.0, true)
+			if edge and f == 8:
 				arena._press(1, &"taunt", Vector2.ZERO)
 			if p2.action == &"taunt" and p2.frame >= 12:
 				_once("taunt")
