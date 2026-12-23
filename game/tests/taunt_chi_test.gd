@@ -371,6 +371,29 @@ func _effects() -> void:
 		if frame <= 4 or frame >= 15:
 			_check(diameter > 1.3 if frame <= 4 else diameter < .72, "charge scale")
 		last_orb = diameter
+	var flash := CombatVFX.Effect.new(&"firefly_burst", Vector3.ZERO, 1)
+	for axis in [Vector2.LEFT, Vector2.RIGHT, Vector2(.6, .8), Vector2.DOWN]:
+		flash.angle = axis.angle()
+		var last_dist := 0.0
+		for tick in range(5 * step, 21 * step):
+			flash.frame = tick / float(step)
+			probe.stamps.clear()
+			probe._draw_burst(flash)
+			var rings := 0
+			var farthest := 0.0
+			var flecks := 0
+			for stamp in probe.stamps:
+				var dist: float = -stamp[1].dot(axis)
+				if stamp[0] == CombatVFX.RIM and stamp[4] > 0:
+					rings += 1
+					farthest = maxf(farthest, dist)
+					_check(absf(axis.cross(stamp[1])) < .001, "ring on incoming line")
+				if stamp[0] == CombatVFX.BEAD and stamp[3].b > stamp[3].r and dist > 1.5 and stamp[4] > .1:
+					flecks += 1
+			_check(rings == 2 and farthest > last_dist, "two receding Firefly rings")
+			if flash.frame >= 15:
+				_check(flecks >= 9 and farthest > 1.45, "spark trail beyond fading core")
+			last_dist = farthest
 	probe.free()
 
 
@@ -404,6 +427,13 @@ func _lesson_lens() -> void:
 			_check(lens.z >= 6.96 and lens.z < 13.31, "lesson depth", [move, frame, lens])
 			if air and i == 8 * step:
 				f.firefly_contact(f._tip())
+			if air and frame >= 34 and frame <= 39:
+				var offset := f.pelvis.global_position - lens
+				_check(offset.x > 1.1 and offset.x < 1.85, "fighter crosses right before lens catches up", offset)
+				_check(offset.y < -1.1 and offset.y >= -1.29, "glide above the foreground blur", offset)
+			if air and frame >= 52 and frame <= 60:
+				_check(absf(lens.x - f.pelvis.global_position.x) < .32, "center after landing")
+				_check(lens.y < 1.6, "hold low recovery view")
 			if i == 50 * step:
 				match move:
 					&"meditate":

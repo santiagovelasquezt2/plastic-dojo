@@ -433,12 +433,12 @@ func _firefly(angle: float, phase: float, f: float) -> void:
 func _detonate(effect: Effect, t: float) -> void:
 	var dash := effect.kind == &"firefly_burst"
 	var grow := smoothstep(0, .16 if dash else .22, t)
-	var burn := 1 - smoothstep(.46 if dash else .12, .95, t)
+	var burn := 1 - smoothstep(.57 if dash else .12, .95, t)
 	var size := (.76 + .65 * grow) if dash else (.28 + .31 * grow)
 	_glow(Vector2.ZERO, size * 1.65, Color("034aff"), 1 - t * t)
-	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size, Color("287dff"), burn)
-	_glow(Vector2.ZERO, size, Color("50aaff"), .92 * burn)
-	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.64 if dash else .41), Color.WHITE, burn)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size, Color("148eff") if dash else Color("287dff"), burn)
+	_glow(Vector2.ZERO, size, Color("50aaff"), (.66 if dash else .92) * burn)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.53 if dash else .41), Color.WHITE, burn)
 	for i in (24 if dash else 9):
 		var dir := Vector2.from_angle(effect.phase + 2.4 * i)
 		var radius := (.26 + t * (.73 + .19 * sin(i * 5.1))) * size
@@ -448,10 +448,18 @@ func _detonate(effect: Effect, t: float) -> void:
 		if dash and i % 3 == 0:
 			_stamp(BEAD, tip, Vector2.ONE * .085, color, burn)
 	if dash:
+		# The two pale rings and flecks travel back along the incoming
+		# path. They continue separating after the white core contracts.
+		var wake := smoothstep(0, .16, t) * (1 - smoothstep(.72, 1, t))
 		for i in 2:
-			var offset := Vector2(-.1 - t * (.36 + .19 * i), 0).rotated(effect.angle)
-			_stamp(RIM, offset, Vector2(.44, 1.46) * (.5 + t), ICE, .48 * burn, effect.angle)
-		_glow(Vector2(-.39, .02).rotated(effect.angle), .56, Color("ff9e26"), burn)
+			var offset := Vector2(-.08 - t * (1.81 + .38 * i), 0).rotated(effect.angle)
+			_stamp(RIM, offset, Vector2(.43, 1.4) * (.72 + .48 * t), ICE, .63 * wake, effect.angle - .18)
+		for i in 18:
+			var phase := effect.phase + 2.4 * i
+			var p := Vector2(-.31 - t * (.55 + .19 * i), (.12 + .23 * t) * sin(phase))
+			var scale := .065 + .031 * cos(phase)
+			_stamp(BEAD, p.rotated(effect.angle), Vector2.ONE * scale, Color("5d9aff"), .82 * wake)
+		_glow(Vector2(-.78, .02).rotated(effect.angle), .87, Color("ffb432"), burn)
 
 
 func _draw_burst(effect: Effect) -> void:
