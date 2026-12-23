@@ -7,10 +7,11 @@ Use the repository root as the working directory. The black jacket in [the selec
 Blender 4.3 needs NumPy and Pillow in its Python environment. The script builds each outfit in an empty scene. Each GLB embeds its own 512 × 512 painted face. The exporter samples nearby surfaces in 48 directions to store local visibility in vertex colors. Godot reads the grain separately for roughness and selector reflections.
 
 ```sh
-/usr/bin/blender --background --python-exit-code 1 --python game/tools/blender/build_fighter.py
-./play.sh --headless --import
-./play.sh --headless --fixed-fps 60 --script res://tests/fighter_model_test.gd
-./play.sh --headless --fixed-fps 120 --script res://tests/fighter_model_test.gd
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+"$slot" /usr/bin/blender --background --threads 2 --python-exit-code 1 --python game/tools/blender/build_fighter.py
+/workspace/plastic-dojo-rebuild/with_render_slot.sh ./play.sh --headless --import
+/workspace/plastic-dojo-rebuild/with_render_slot.sh ./play.sh --headless --fixed-fps 60 --script res://tests/fighter_model_test.gd
+/workspace/plastic-dojo-rebuild/with_render_slot.sh ./play.sh --headless --fixed-fps 120 --script res://tests/fighter_model_test.gd
 ```
 
 The upright model faces +Z with soles at Y = 0. The scale is 1.70 m over 335 selector pixels and the hair extends above the 72 px head. The 15 named segments form a rigid hierarchy rooted at Pelvis. L and R follow the fighter's anatomy. Each ball belongs to the moving segment and its cup belongs to the parent. Depth, cup clearance and material parameters are estimates from [the fighter study](../../../research/spec/characters_fighters.md).
@@ -25,16 +26,16 @@ Use the four equal 320 × 450 panels in this order. These are project slot assig
 | --- | --- | ---: |
 | P1 | [Black jacket, left](../../../research/spec/frames/characters/fighter_jackets.jpg) | 38,704 |
 | P2 | [Red mask and conical hat, left](../../../research/spec/frames/characters/fighter_masks.jpg) | 25,572 |
-| P3 | [Master Mei, right](../../../research/spec/frames/characters/fighter_jackets.jpg) | 37,636 |
-| P4 | [Kaito, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 33,848 |
+| P3 | [Master Mei, right](../../../research/spec/frames/characters/fighter_jackets.jpg) | 40,052 |
+| P4 | [Kaito, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 35,814 |
 
 The lineup uses one orthographic camera with 7° of downward pitch and a 2.26656 m vertical span. This projects the upright 335-unit ruler onto 335 pixels. Each 320 px slot is 1.611776 m wide. The pitch is estimated from the visible shoe tops and brim. The showcase expands the viewport to fit the capture aspect. A shared selector shader calculates vinyl reflections in view space and a separate shader draws the yellow panel behind the figures. The live match adds a warm fill on the fighters only. Check contact patches there, where the floor and decks supply collision surfaces.
 
 ```sh
 for fps in 60 120; do
-  ./play.sh --headless --fixed-fps "$fps" --script res://tests/fighter_roster_test.gd
+  /workspace/plastic-dojo-rebuild/with_render_slot.sh ./play.sh --headless --fixed-fps "$fps" --script res://tests/fighter_roster_test.gd
 done
-xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 \
+/workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 \
   --script res://tools/render_shot.gd -- --width 1280 --height 450 --frames 15 \
   --scene res://scenes/characters/fighter_roster_showcase.tscn --out /tmp/fighter-roster.png
 ```
@@ -57,10 +58,10 @@ python3 game/tools/make_compare.py --ref "$out/roster-ref.png" --ours /tmp/fight
 
 The individual showcase opens on a guard at the origin against dark brown. Its upright figure at X = 6 uses the selector finish. Use the turn override for the latter and the close and guard overrides for the former.
 
-Run this Bash block on Linux with Xvfb, xauth and OpenGL 3. For Forward+ on a desktop change the first line to `renderer=(./play.sh --rendering-method forward_plus)` and choose a separate output directory.
+Run this Bash block on Linux with Xvfb, xauth and OpenGL 3.
 
 ```bash
-renderer=(xvfb-run -a ./play.sh --rendering-driver opengl3)
+renderer=(/workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3)
 out=/tmp/fighter-compat
 mkdir -p "$out"
 capture_fighter_view() {
@@ -108,3 +109,22 @@ Godot headless tests use the dummy renderer. Compare real captures from both ren
 The [five-face review](../../../research/review/fighter_faces_v5.md) includes the selector times, gameplay checks and scorecards. For the high-resolution comparison, use the roster command above at 3840 × 1350 and the [Bao front scene](master_bao/COMPARE_VIEWS.md) at 2400 × 1350. Allow eight frames for each capture.
 
 Each fighter occupies a 960 × 1350 panel. Extract the middle 960 × 1350 of Bao’s capture at x = 720. For the main grid, resample each panel to 320 × 450 with Lanczos. Crop 186 × 120 from x = 67 and y = 51 for P1–P4 or y = 77 for Bao. Use identical crop coordinates in the reference panels and enlarge both sides threefold with bicubic sampling. To inspect the underlying render detail, multiply the crop coordinates and dimensions by three and crop the original rendered panels directly.
+
+
+## Face review v6
+
+The [v6 record](../../../research/review/fighter_faces_v6.md) identifies the preview renderer, the limits on independent review and the rig checks. Use the same panel sizes, reference times and crop rectangles as v5. On the shared box, capture both scenes with the slot wrapper and OpenGL 3.
+
+```bash
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+out=/workspace/plastic-dojo-rebuild/compare/fighter/v6
+mkdir -p "$out"
+for shot in fighter_roster master_bao; do
+  width=3840
+  if [ "$shot" = master_bao ]; then width=2400; fi
+  "$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
+    --fixed-fps 60 --script res://tools/render_shot.gd -- --frames 8 \
+    --width "$width" --height 1350 --out "$out/$shot.png" \
+    --scene "res://scenes/characters/${shot}_showcase.tscn"
+done
+```
