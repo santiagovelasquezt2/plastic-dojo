@@ -42,11 +42,13 @@ REELS = {
              ("down", "rise", "down", "rise")),
     ],
     "04_weapon_pot_hits": [
-        Shot("staff", "Staff swing and throw", TUTORIAL, 79.18, 78, ("hit", "throw", "hit")),
+        Shot("staff", "Staff swing and throw", TUTORIAL, 79.18, 78,
+             ("jump", "deck", "target", "target", "throw", "target", "flat")),
         Shot("clay_pot", "Ceramic pot", TUTORIAL, 65.63, 72, ("throw", "hit", "shatter")),
         Shot("staff_turn", "Staff full turn", TUTORIAL, 78.3783, 28, ("turn", "hit", "recoil")),
         Shot("staff_deck", "Staff platform targets", TUTORIAL, 79.18, 78,
              ("jump", "deck", "target", "target")),
+        Shot("staff_duel", "Staff duel and rebound", TUTORIAL, 79.18, 78, ("hit", "throw", "hit")),
         Shot("shuriken", "Shuriken throw", "Q6nyGszGClM", 111.6, 36, ("throw", "flight", "target")),
     ],
     "05_stage_hazards": [

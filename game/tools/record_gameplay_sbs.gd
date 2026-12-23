@@ -42,7 +42,7 @@ func _setup() -> void:
 	arena = MATCH.instantiate()
 	if shot in SHOWCASE or shot in ["windmill", "lion_temple", "whale_restaurant"]:
 		arena.select_stage(load("res://scenes/stages/%s.tscn" % shot))
-	elif shot in ["staff", "clay_pot", "recovery"]:
+	elif shot in ["staff_duel", "clay_pot", "recovery"]:
 		arena.get_node("Glade/SpawnP1").position = Vector3(-1.1, .033, 0)
 		arena.get_node("Glade/SpawnP2").position = Vector3(.6, .07, 0)
 	elif shot == "match":
@@ -65,8 +65,10 @@ func _setup() -> void:
 		arena.camera.hold_opening = false
 	elif move_shot:
 		arena.camera.set_physics_process(false)
-	if shot in ["staff", "clay_pot", "recovery"]:
-		_equip("staff" if shot == "staff" else "clay_pot")
+	if shot in ["staff_duel", "clay_pot", "recovery"]:
+		_equip("staff" if shot == "staff_duel" else "clay_pot")
+		if shot == "staff_duel":
+			prop = p1.held_prop
 	match shot:
 		"pot_arc", "pot_pair", "staff_slide":
 			var staff := shot == "staff_slide"
@@ -111,14 +113,14 @@ func _setup() -> void:
 				arena.add_child(targets)
 				targets.radius = .85
 				targets.place(p1.pelvis.global_position + Vector3(.32, 3.85, 0))
-		"staff_deck":
+		"staff", "staff_deck":
 			_equip("staff")
 			prop = p1.held_prop
 			targets = Targets.new()
 			arena.add_child(targets)
 			targets.radius = .32
 			for x in [-2.14, -1.50, -.86]:
-				targets.place(Vector3(x, 1.67 - .08 * (x + 1.5), 0) * p1.H)
+				targets.place(Vector3(x, 1.72 - .08 * (x + 1.5), 0) * p1.H)
 		"staff_turn":
 			_equip("staff")
 		"crate_carry":
@@ -243,9 +245,9 @@ func _stage_move() -> bool:
 			lens = Vector3(-3.55, 3.02, 9.5)
 		"staff_turn":
 			a = Vector2(1.55, .18)
-			b = Vector2(3.35, .21)
+			b = Vector2(2.78, .21)
 			lens = Vector3(-.16, 1.5, 6.05)
-		"staff_deck":
+		"staff", "staff_deck":
 			a = Vector2(1.44, .17)
 			b = Vector2(-3.77, .32)
 			lens = Vector3(-.25, 1.34, 5.75)
@@ -529,6 +531,8 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once("throw")
 			if p2._wall_slammed:
 				_once("wall_slam")
+		"staff":
+			_drive_staff(f, edge)
 		"staff_deck":
 			p1.set_move(-1.0 if f < 66 else (.8 if f > 93 and f < 134 else 0.0))
 			if edge and f == 24:
@@ -624,6 +628,55 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once(p1.held_prop.kind)
 
 
+# World-space stick direction at the reversals of the platform take.
+# The weapon motor supplies the response, with no edits to the shaft,
+# fighter transforms, hit results or fall after release.
+const STAFF_AIM := [
+	Vector2(0, 76), Vector2(5, 68), Vector2(16, -53), Vector2(21, -45),
+	Vector2(32, 36), Vector2(44, -14), Vector2(50, -21), Vector2(65, 51),
+	Vector2(72, 26), Vector2(78, -28), Vector2(86, 22), Vector2(96, -24),
+	Vector2(111, 28), Vector2(124, -8), Vector2(136, 6), Vector2(144, 0),
+]
+
+
+func _drive_staff(f: int, edge: bool) -> void:
+	if f < 69:
+		p1.set_move(-1, f < 23)
+	else:
+		p1.set_move(.92 if f >= 93 and f < 118 else 0.)
+	if edge and f == 26:
+		p1.press(&"jump")
+	if edge and f == 142:
+		p1.press(&"throw", Vector2(0, -1))
+	if edge and f < 142:
+		for i in range(1, STAFF_AIM.size()):
+			var b: Vector2 = STAFF_AIM[i]
+			if f <= b.x:
+				var a: Vector2 = STAFF_AIM[i - 1]
+				var pitch := remap(f, a.x, b.x, a.y, b.y)
+				prop.swing(Vector2.from_angle(deg_to_rad(pitch)))
+				break
+	if not p1.grounded and p1.pelvis.linear_velocity.y > 4:
+		_once("jump")
+	if p1.grounded and p1.pelvis.global_position.y > 2.7:
+		_once("deck")
+	var centre: Vector3 = prop.get_node("Collision").global_position
+	var tip := prop.global_basis.x * 1.36
+	# These one-way deck targets take a strike from above the boards.
+	var before := targets.discs.duplicate()
+	if observed.has("deck") and targets.strike(centre - tip, centre + tip, .05):
+		_mark("target")
+		for disc in before:
+			if disc not in targets.discs:
+				arena.vfx.trigger(&"staff_break", disc.global_position)
+	if prop._thrown and absf(sin(prop.rotation.z)) < .16 and prop.get_contact_count() > 0:
+		_once("flat")
+	var pan := smoothstep(8, 83, f)
+	var travel := smoothstep(92, 129, f)
+	arena.camera.position = Vector3(-.35, 1.51, 6.36).lerp(Vector3(-1.92, 2.20, 5.14), pan)
+	arena.camera.position.x += travel * .78
+
+
 func _impact(_ko: bool, fighter: ActiveRagdollFighter) -> void:
 	_mark("%s hp %d" % [fighter.name, fighter.health])
 
@@ -666,7 +719,7 @@ func _drive() -> void:
 				_equip("clay_pot")
 			if edge and f in [44, 148]:
 				p1.press(&"throw", Vector2(1, -.1))
-		"staff":
+		"staff_duel":
 			p1.set_move(1.0 if gap > 1.45 and f < 34 else 0.0)
 			if edge and f == 12:
 				p1.swing_prop(Vector2.UP, true)

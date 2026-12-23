@@ -13,7 +13,7 @@ const FILAMENT := Color("bde6ff")
 const ALPHA_BURSTS := [&"dust", &"mist"]
 const LENGTH := {
 	&"recovery_ring": 24, &"parry": 9,
-	&"hit": 16, &"weapon_hit": 6, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
+	&"hit": 16, &"weapon_hit": 6, &"staff_break": 34, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
 }
@@ -572,6 +572,16 @@ func _draw_burst(effect: Effect) -> void:
 				var centre := Vector2(d.x, d.y) * (i / 3.0) + axis * .14
 				_stamp(GLOW, centre, Vector2(.61, .16), tint, alpha * .19, effect.angle)
 			_stamp(BEAD, axis * .11, Vector2(.27, .028), Color.WHITE, alpha * .3, effect.angle)
+		&"staff_break":
+			_glow(Vector2.ZERO, .58, Color("fff4b1"), maxf(0, 1 - f / 5))
+			for i in 19:
+				var axis := Vector2.from_angle(effect.phase + i * 2.4)
+				var point := axis * (.14 + (.56 + .09 * (i % 5)) * t)
+				point.y += .61 * t - 1.72 * t * t
+				var size := .042 + .012 * (i % 3)
+				var tint := Color("88ffac") if i % 3 else Color("ffffde")
+				_glow(point, size * 3, tint, fade * .5)
+				_stamp(BEAD, point, Vector2.ONE * size, tint, sqrt(fade), f * .11 + i)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .65 + .15 * t, Color("ffe0bf"), alpha * .89)
