@@ -911,7 +911,10 @@ func _ground_contact(effect: Effect) -> void:
 	var full := effect.strength
 	var size := full * (.82 + .58 * smoothstep(0, 5, age))
 	var intensity := 1 - smoothstep(6, 12, age)
-	_glow(Vector2.ZERO, size * 1.16, Color("ff4316"), intensity)
+	var pool := effect.kind == &"kick" and effect.heavy
+	_glow(Vector2.ZERO, size * 1.16, Color("ff4316"), intensity * (.42 if pool else 1.0))
+	if pool:
+		size *= .71
 	_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * .77, Color("ff6314"), intensity, effect.phase)
 	_glow(Vector2.ZERO, size * .81, Color("ffb328"), intensity)
 	_glow(Vector2.ZERO, size * .6, Color("ffdc66"), intensity)

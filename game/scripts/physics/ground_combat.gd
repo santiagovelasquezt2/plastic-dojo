@@ -31,6 +31,25 @@ static func punch(t: float, aim: float, cross: bool) -> Array[float]:
 		42 + 32 * drive, -18 + 17 * drive]
 
 
+static func heavy_punch(t: float, aim: float) -> Array[float]:
+	var goals := punch(t, aim, false)
+	# T 2672–2682. The far arm passes the withdrawing hand as the
+	# back foot steps in. Only the first fist carries the hit window.
+	var transfer := smoothstep(15, 21, t)
+	var reach := smoothstep(13, 19, t) * (1 - smoothstep(24, 29, t))
+	goals[1] += 8 * reach
+	goals[3] = lerpf(goals[3], 93, reach)
+	goals[4] = lerpf(goals[4], 101, reach)
+	goals[5] = lerpf(goals[5], 45, transfer)
+	goals[6] = lerpf(goals[6], -51, transfer)
+	var withdraw := smoothstep(15, 20, t)
+	goals[7] = lerpf(goals[7], -66, withdraw)
+	goals[8] = lerpf(goals[8], -18, withdraw)
+	goals[9] = lerpf(goals[9], 10, transfer)
+	goals[10] = lerpf(goals[10], -14, transfer)
+	return goals
+
+
 static func uppercut(t: float, aim: float) -> Array[float]:
 	# Reach through the ribs before straightening the elbow above the brim.
 	var lift := smoothstep(2, 8, t)

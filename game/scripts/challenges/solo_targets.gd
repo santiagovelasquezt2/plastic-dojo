@@ -107,12 +107,13 @@ func _break(disc: Node3D, drive: float) -> void:
 			mesh.surface_end()
 		var velocity := outward * 4 + Vector3.UP * 3
 		if drive != 0:
-			velocity = Vector3(7 * drive, 6, 0) + outward * 1.45
+			velocity = Vector3(5.6 * drive, 8.5, 0) + outward * 2.3
 		var origin := shard.position
+		var fall := 14.0 if drive != 0 else 10.0
 		var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		tween.tween_method(func(t: float) -> void:
-			shard.position = origin + velocity * t + Vector3.DOWN * 10 * t * t
-			shard.rotation = Vector3(3, 4, 7 + drive * i) * t
+			shard.position = origin + velocity * t + Vector3.DOWN * fall * t * t
+			shard.rotation = Vector3(3, 4, 7 + drive * i * 4) * t
 			shard.scale = Vector3.ONE * minf(1, (1 - t) * 5), 0.0, 0.97, 0.97)
 		tween.tween_callback(shard.queue_free)
 	disc.queue_free()

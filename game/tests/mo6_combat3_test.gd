@@ -12,6 +12,7 @@ var rings: Array[float] = []
 
 
 func _initialize() -> void:
+	root.size = Vector2i(640, 360)
 	_run.call_deferred()
 
 
@@ -42,6 +43,8 @@ func _run() -> void:
 	_effects()
 	Engine.physics_ticks_per_second = 120
 	await physics_frame
+	await _guard_take()
+	await _kick_take()
 	await _chain()
 	await _dock()
 	await _recovery()
@@ -75,10 +78,34 @@ func _pair(side: int, gap: float) -> Node3D:
 func _braced(side: int) -> void:
 	for kick in [false, true]:
 		var lab := await _pair(side, .99)
+		var fx: CombatVFX = FX.instantiate()
+		lab.add_child(fx)
+		fx.set_physics_process(false)
+		p1.combat_cue.connect(fx.trigger.bind(p1))
 		p1.press(&"heavy_kick" if kick else &"heavy_punch", Vector2(side, .21 if kick else 0))
 		var peak := 0.0
+		var burst: CombatVFX.Effect
 		for i in 52 * step:
 			await physics_frame
+			if not fx._bursts.is_empty():
+				var effect: CombatVFX.Effect = fx._bursts.back()
+				if not burst:
+					burst = effect
+					_check(effect.heavy and effect.grounded_strike, "grounded flash", [side, kick])
+					var center := effect.origin - p1.pelvis.global_position
+					_check(center.x * side > .48, "contact ahead of attacker", center)
+					if kick:
+						_check(center.y < -.1 and center.y > -.4, "pool below shin", center)
+					else:
+						_check(center.y > .1, "above waist", center)
+				var age := effect.frame - effect.delay
+				fx.advance(1.0 / hz)
+				if age < 0:
+					_check(fx.mesh.get_surface_count() == 0, "delay until extension", age)
+				elif age >= 4 and age <= 6:
+					var bounds := fx.mesh.get_aabb()
+					_check(bounds.size.x > 2.5 and bounds.size.y > 2.5, "full glow", bounds.size)
+					_check(fx.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() >= 15 * 6, "core and embers")
 			var t := (i + 1.0) / step
 			var pitch := side * p1.bodies.Torso.rotation_degrees.z
 			peak = maxf(peak, p2.pelvis.global_position.y)
@@ -92,9 +119,16 @@ func _braced(side: int) -> void:
 				var rear: RigidBody3D = p1.bodies.LowerArmR if side > 0 else p1.bodies.LowerArmL
 				if kick:
 					_check(rear.global_position.y < p1.pelvis.global_position.y, "hand below belt", [side, t])
+			elif kick and t >= 15 and t <= 17:
+				_check(pitch > 33 and p1._tip().y > p1.pelvis.global_position.y, "held through flash", [side, t, pitch])
+			elif not kick and t >= 22 and t < 25:
+				var arm := p1.bodies.LowerArmR if side > 0 else p1.bodies.LowerArmL
+				var hand := arm.to_global(Vector3.DOWN * 40 * Fighter.PX)
+				_check((hand.x - p1.hand_position().x) * side > 0, "rear hand passes fist", [side, t, hand, p1.hand_position()])
 			elif t > 34:
 				_check(absf(pitch) < 24, "upright follow-through", [side, t, pitch])
 		_check(p2.health == (86 if kick else 88), "one heavy contact", [kick, side, p2.health])
+		_check(burst != null and fx._bursts.is_empty(), "one contact burst runs to completion")
 		if kick:
 			_check(peak > 4.8 and peak < 5.7, "steep grounded arc", peak)
 		lab.free()
@@ -214,6 +248,42 @@ func _take(id: String) -> void:
 			rings.append(tick * .5))
 
 
+func _guard_take() -> void:
+	_take("block")
+	for i in 184:
+		_drive()
+		await physics_frame
+		var t := tick * .5
+		if (t >= 75 and t < 79) or (t >= 86 and t < 87):
+			_check(p1._blocking(Vector3.UP), "overhead coverage", t)
+			_check(p1.hand_position().y > p1.bodies.Head.global_position.y, "lift above hat", t)
+		if t >= 81.5 and t < 82.5:
+			_check(p1._blocking(Vector3.RIGHT), "brief dip to side", t)
+		if t > 89:
+			_check(not p1._blocking(Vector3.UP), "released after second lift", t)
+	_check(p1.health == 100 and observed.has("side_return"), "guard survives")
+	arena.free()
+	await physics_frame
+
+
+func _kick_take() -> void:
+	_take("kick_heavy_ground")
+	for i in 120:
+		_drive()
+		await physics_frame
+		if tick < 58:
+			continue
+		var camera: Camera3D = arena.camera
+		var support := camera.unproject_position(p1.pelvis.global_position)
+		var airborne := camera.unproject_position(p2.pelvis.global_position)
+		var height := camera.get_viewport().get_visible_rect().size.y
+		_check(support.y < height * .89, "launcher stays in frame", [tick, support, height])
+		_check(airborne.y > height * .04, "canopy stays in frame", [tick, airborne, height])
+	_check(hits.size() == 1 and rings.size() == 1, "contact and canopy cue")
+	arena.free()
+	await physics_frame
+
+
 func _chain() -> void:
 	_take("combo_string")
 	var low := INF
@@ -256,6 +326,10 @@ func _chain() -> void:
 				righted = true
 				_check(absf(p2.bodies.Torso.rotation_degrees.z) < 30, "feet-first descent", t)
 		_check(arena.camera.position.z < 6.4, "camera scale", [t, arena.camera.position])
+		var lens: Camera3D = arena.camera
+		var height := lens.get_viewport().get_visible_rect().size.y
+		_check(lens.unproject_position(p1.pelvis.global_position).y < .89 * height, "pursuer in shot", t)
+		_check(lens.unproject_position(p2.pelvis.global_position).y > .05 * height, "launch in shot", t)
 	_check(low > .75, "first string spacing", low)
 	_check(peak > 2.8 and peak < 3.6, "short pop", peak)
 	_check(apex > 4.9 and apex < 5.7, "canopy crest", apex)

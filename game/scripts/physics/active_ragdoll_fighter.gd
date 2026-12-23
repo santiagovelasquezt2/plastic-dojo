@@ -2742,7 +2742,7 @@ func _pose() -> Array[float]:
 			return _oriented(Combat.punch(frame, aim, _combo_step % 2 == 1))
 		elif _strike.begins_with("punch"):
 			if _strike == &"punch_heavy":
-				return _oriented(Combat.punch(frame, aim, false))
+				return _oriented(Combat.heavy_punch(frame, aim))
 			if _jumping:
 				lean -= 12
 			upper += aim
@@ -2760,7 +2760,10 @@ func _pose() -> Array[float]:
 			thigh += aim
 			shin += aim
 			if _strike == &"kick_heavy":
-				return _oriented(Combat.kick(frame, aim * .28, false))
+				# Hold through the orb, then pull the knee back before
+				# returning control at the end of the existing window.
+				var hold := minf(frame, 11) + maxf(0, frame - 16) * 1.75
+				return _oriented(Combat.kick(hold, aim * .28, false))
 		elif _flying and _motion.tick >= 21:
 			# V2 3053–3063. Fold the trailing boot under the counter-
 			# leaning hip, then open it for the first landing contact.
@@ -3042,7 +3045,7 @@ func _ground_height() -> float:
 			return datum + y
 		&"kick_heavy":
 			if not _flying:
-				return .56 + .2 * smoothstep(13, 20, frame)
+				return .56 + .2 * smoothstep(16, 20, frame)
 			return datum if _motion.tick < 35 else clampf(0.45 + y - 1.22, 0.45, 0.80)
 	return y
 

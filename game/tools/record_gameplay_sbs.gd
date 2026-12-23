@@ -1180,8 +1180,8 @@ func _drive_target(f: int, edge: bool) -> void:
 		arena.camera.position = Vector3(.42, 2.22, 7.35).lerp(Vector3(1.02, 2.25, 7.85), pan)
 	else:
 		var pan := smoothstep(23, 70, f)
-		arena.camera.position = Vector3(2, 1.17, 4.3).lerp(Vector3(1.25, .98, 3.94), pan)
-		p1.set_move(-1.0 if f >= 59 else 0.0, true)
+		arena.camera.position = Vector3(2, 1.22, 4.3).lerp(Vector3(1.54, .98, 3.94), pan)
+		p1.set_move(-1.0 if f >= 49 else 0.0, true)
 	if edge and f == (22 if flying else 23):
 		p1.press(&"heavy_kick" if flying else &"heavy_punch", Vector2(0, 1) if flying else Vector2.LEFT)
 	if (p1._flying and not p1.grounded) or p1._strike == &"punch_heavy":
@@ -1217,8 +1217,10 @@ func _drive_string(f: int, edge: bool) -> void:
 		_once("cross_under")
 	var elevation := maxf(0, p2.pelvis.global_position.y / p2.H - .5)
 	var center := (p1.pelvis.global_position.x + p2.pelvis.global_position.x) / (2 * p1.H)
-	var distance := 3.89 + maxf(elevation * .79, absf(gap) / p1.H - 1)
-	arena.camera.position = Vector3(center - .09, .80 + elevation * .56, distance)
+	# Tilt the framing toward the grounded fighter. At the apex the
+	# camera must still leave room below the attacker's support foot.
+	var distance := 3.89 + maxf(elevation * .95, absf(gap) / p1.H - 1)
+	arena.camera.position = Vector3(center - .09, .75 + elevation * .33, distance)
 	if p2.knocked_down and elevation > 2.0:
 		_once("canopy")
 
@@ -1309,23 +1311,27 @@ func _drive_move(f: int, edge: bool) -> void:
 				p1.press(&"heavy_kick", Vector2(1, .21))
 			if p1._strike == &"kick_heavy" and p1.grounded and not p1._flying:
 				_once(shot)
-			arena.camera.position.y = .8 + 1.35 * smoothstep(30, 56, f)
-			arena.camera.position.x = -.35 + .76 * smoothstep(31, 60, f)
-			arena.camera.position.z = 3.94 + 1.95 * smoothstep(30, 56, f)
+			# Keep the support foot clear of the lower edge even at
+			# the crest. Start widening as soon as the shin extends.
+			arena.camera.position.y = .68 + .97 * smoothstep(30, 54, f)
+			arena.camera.position.x = -.35 + .43 * smoothstep(31, 60, f)
+			arena.camera.position.z = 3.94 + 3.28 * smoothstep(28, 52, f)
 		"block":
-			if edge and f == 20:
+			if edge and f == 16:
 				p1.press(&"guard", Vector2.RIGHT)
 			if edge and f == 36:
 				p2.press(&"punch", Vector2.LEFT)
-			if edge and f == 86:
+			if edge and f == 87:
 				p1.release_action()
 			if f >= 67:
-				p1.set_aim(Vector2.from_angle(PI * .5 * smoothstep(67, 72, f) * (1 - smoothstep(80, 85, f))))
+				# T 191.94. A short dip at the brow precedes a second lift.
+				var lift := smoothstep(67, 71, f) - smoothstep(79, 81, f) + smoothstep(81, 83, f)
+				p1.set_aim(Vector2.from_angle(PI * .5 * lift))
 			if p1._blocking(Vector3.UP) and p1._direction.y > .9:
 				_once("high_guard")
 			elif p1._blocking(Vector3.RIGHT) and p1._direction.x > .9:
 				_once("side_return" if observed.has("high_guard") else "side_guard")
-			arena.camera.position.x = 2.70 + .19 * smoothstep(20, 47, f)
+			arena.camera.position.x = 2.61 + .19 * smoothstep(20, 47, f)
 		"getup_prone":
 			# A rearward sweep with travel to the right. Let the physical
 			# landing choose the get-up and fail the shot if it is supine.
