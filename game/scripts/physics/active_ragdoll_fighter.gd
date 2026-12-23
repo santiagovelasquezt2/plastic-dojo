@@ -326,23 +326,19 @@ class Link extends RigidBody3D:
 			var fighter := get_parent() as ActiveRagdollFighter
 			if not fighter._throw_flight and not (fighter._throw_roll and fighter._getup_clock < 10):
 				var shift := offset - pose.basis * pivot
-				# FT-1: a clamp against a limb resting on a floor or deck used
-				# to slide or rotate it straight through the slab (e.g. knee
-				# stop on a floor landing). Leave the gap to the joint solver
-				# when either the shift or rotated limb end enters geometry.
-				if not _pose_hits_support(state, pose, shift):
-					pose.origin += shift
-					state.transform = pose
-				return
+				# FT-1: always enforce the angular stop/knee clamp, then guard
+				# the origin shift and rotated capsule bottom tip against
+				# entering a solid floor or active one-way deck.
+				pose.origin += _safe_shift(state, pose, shift)
 			state.transform = pose
 
-	func _pose_hits_support(state: PhysicsDirectBodyState3D, next_pose: Transform3D, shift: Vector3) -> bool:
+	func _safe_shift(state: PhysicsDirectBodyState3D, next_pose: Transform3D, shift: Vector3) -> Vector3:
 		var space := state.get_space_state()
 		if space == null:
-			return false
+			return shift
 		var mask := collision_mask & (WORLD | PLATFORM | ONE_WAY_SOLID)
 		if mask == 0:
-			return false
+			return shift
 		var at := state.transform.origin
 		var excl: Array[RID] = [get_rid()]
 		for exc in get_collision_exceptions():
@@ -352,30 +348,28 @@ class Link extends RigidBody3D:
 		query.collision_mask = mask
 		query.exclude = excl
 		query.hit_back_faces = false
+		var applied := shift
 		if shift.length_squared() >= 1e-8:
 			query.from = at
 			query.to = at + shift.normalized() * (shift.length() + 0.14)
 			if not space.intersect_ray(query).is_empty():
-				return true
+				applied = Vector3.ZERO
 		var col := get_child(0) as CollisionShape3D
 		if col and col.shape is CapsuleShape3D:
 			var cap := col.shape as CapsuleShape3D
-			var reach := cap.height * 0.5 + 0.02
-			var next_origin := at + shift
-			for sign_y: float in [-1.0, 1.0]:
-				var tip_now: Vector3 = at + state.transform.basis.y * (reach * sign_y)
-				var tip_next: Vector3 = next_origin + next_pose.basis.y * (reach * sign_y)
-				if tip_now.distance_squared_to(tip_next) >= 1e-8:
-					query.from = tip_now
-					query.to = tip_next
-					if not space.intersect_ray(query).is_empty():
-						return true
-				if sign_y * next_pose.basis.y.y < -0.15 and tip_next.y < tip_now.y - 0.002:
-					query.from = next_origin
-					query.to = tip_next
-					if not space.intersect_ray(query).is_empty():
-						return true
-		return false
+			var half := cap.height * 0.5
+			var low_now: Vector3 = at + state.transform.basis.y * (-half if state.transform.basis.y.y >= 0.0 else half)
+			var next_origin := at + applied
+			var low_next: Vector3 = next_origin + next_pose.basis.y * (-half if next_pose.basis.y.y >= 0.0 else half)
+			var top_y := maxf(at.y, low_now.y) + 0.12
+			query.from = Vector3(low_next.x, top_y, low_next.z)
+			query.to = Vector3(low_next.x, low_next.y - 0.05, low_next.z)
+			var hit := space.intersect_ray(query)
+			if not hit.is_empty() and hit.normal.y > 0.55 and hit.position.y <= top_y:
+				var min_y: float = hit.position.y + cap.radius * 0.25
+				if low_next.y < min_y and hit.position.y <= maxf(at.y, low_now.y) + 0.08:
+					applied.y += min_y - low_next.y
+		return applied
 
 
 func _part(id: StringName, x: int, y: float, length_px: float, radius: float, kg: float,
