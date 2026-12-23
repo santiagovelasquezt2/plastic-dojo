@@ -9,7 +9,9 @@ const MODES := ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball
 # Select first-sighting attempts. The negative controls below also exercise
 # seeds that walk past the very same pickup.
 const SEEDS := [0, 5, 2, 3, 4]
-const ITEMS := [&"noodles", &"shuriken"]
+# Use throwable items from the stage's supply. The separate physical
+# weapon cases below also cover grips that are normally swung or eaten.
+const THROWS := [&"noodles", &"shuriken", &"clay_pot", &"gold_pot", &"crate"]
 var failures := 0
 var cases := 0
 
@@ -73,11 +75,17 @@ func _round(level: PackedScene, stage: int, game: int) -> PackedByteArray:
 			func(p): return p is WeaponProp and p.available() and p.get_parent() == arena)
 	var label := "%s %s" % [STAGES[stage], MODES[game]]
 	_check(drops.size() == 1, label + " shared drop")
+	var pool: Array = Gear.POOLS[arena.stage.name]
+	var throws := pool.filter(func(kind): return kind in THROWS)
 	var digest := HashingContext.new()
 	digest.start(HashingContext.HASH_SHA256)
 	for drop in drops:
 		digest.update(var_to_bytes([drop.kind, drop.global_transform]))
+		_check(drop.kind in pool, label + " arena drop")
 		_check(game != 2 or drop.kind != &"fish", label + " duplicate fish")
+		var contents := {&"clay_pot": &"noodles", &"gold_pot": &"shuriken", &"crate": &"nunchaku"}
+		if drop.kind in contents:
+			_check(drop.contents == Gear.ITEMS[contents[drop.kind]], label + " container contents")
 		drop.free()
 	# Reuse the stage, mode and hazards. Give each tier the same encounter
 	# in the ground lane. Stay clear of the moving sail and pendulum.
@@ -90,7 +98,7 @@ func _round(level: PackedScene, stage: int, game: int) -> PackedByteArray:
 	if "prop" in arena.mode and arena.stage.name in [&"Windmill", &"LionTemple"]:
 		arena.mode.origin = _floor(arena, x + 3.1 * side) + Vector3.UP * .45
 	for tier in 5:
-		var kind: StringName = ITEMS[(stage + game + tier) % ITEMS.size()]
+		var kind: StringName = throws[(game + tier) % throws.size()]
 		arena.bot_seed = SEEDS[tier]
 		arena.bot_difficulty[0] = tier
 		arena._spawn_pair()
@@ -101,7 +109,7 @@ func _round(level: PackedScene, stage: int, game: int) -> PackedByteArray:
 		arena.bot_seats.assign([0])
 		var f: ActiveRagdollFighter = arena.fighters[0]
 		var item: WeaponProp = Gear.ITEMS[kind].instantiate()
-		item.position = _floor(arena, x + .48 * side) + Vector3.UP * .16
+		item.position = _floor(arena, x + .68 * side) + Vector3.UP * .37
 		var launches: Array[Vector3] = []
 		item.released.connect(func(velocity): launches.append(velocity))
 		arena.add_child(item)
@@ -208,6 +216,31 @@ func _controls() -> void:
 	var hill := _first(Vector2(-1.5, .2), {mode="King of the Hill", goal={pos=Vector2.ZERO, width=2.4}})
 	_check(hill.state == &"Hold hill" and hill.pose, "stay on the hill")
 	cases += 12
+	var switches := 0
+	for n in 8:
+		if _switch_after_release(n, &"throw"):
+			switches += 1
+		_check(not _switch_after_release(n, &""), "leave fumbled equipment behind")
+		cases += 1
+	_check(switches > 0, "notice a second weapon after throwing")
+
+
+# M 6118–6163. The pot and star are distinct loose items. Allow a new
+# attempt within three quarters of a second when the first was thrown.
+func _switch_after_release(seed_value: int, action: StringName) -> bool:
+	var brain := BotBrain.new(seed_value, 2, 0)
+	var pawn := BotSim.Pawn.new(0, -1, 0)
+	var enemy := BotSim.Pawn.new(1, -1, 4)
+	for tick in 23:
+		pawn.weapon = &"clay_pot" if tick == 0 else &""
+		pawn.action = action if tick < 9 else &""
+		var world := {fighters=[pawn.observe(), enemy.observe()], mode="Deathmatch", goal={},
+			bounds=Vector2(-5, 5), platforms=[Vector3(-5, 5, 0)], hazards=[],
+			props=[{pos=Vector2(.65, .15), vel=Vector2.ZERO, kind=&"shuriken"}]}
+		brain.think(1.0 / BotBrain.RATE, pawn, world)
+		if brain.state == &"Pick up" and brain.button == &"grab":
+			return true
+	return false
 
 
 # A real fighter on level pavement covers the long and articulated grips

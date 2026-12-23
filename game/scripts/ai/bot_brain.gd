@@ -104,7 +104,10 @@ func think(dt: float, me: Object, world: Dictionary) -> bool:
 		_weapon = _self.weapon
 		_armed_since = decisions
 		if _weapon == &"":
-			_prop_check = decisions + RATE # leave the dropped object behind
+			# M 6118–6163. A throw frees the hand for another nearby
+			# pickup after recovery. Leave a fumbled item alone longer.
+			var retry := maxi(6, latency) if _self.action == &"throw" else RATE
+			_prop_check = decisions + retry
 			_seek_until = 0
 	_decide()
 	_last_frame = _self.frame
