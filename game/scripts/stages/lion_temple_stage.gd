@@ -44,11 +44,13 @@ void vertex() {
 	if (bronze) {
 		// Light falls across the inside of each figure from the stairwell.
 		// Both instances share the west mesh in local coordinates.
-		float inward = smoothstep(-6.9, -4.7, VERTEX.x);
+		float inward = smoothstep(-6.8, -4.7, VERTEX.x);
 		float floor_light = smoothstep(0.1, 1.9, VERTEX.y);
-		bounce = mix(0.83, 0.93, inward) * mix(0.91, 1.0, floor_light);
+		bounce = mix(0.90, 1.02, inward) * mix(0.82, 1.0, floor_light);
 		if (east_guard) {
-			bounce *= mix(0.79, 1.37, inward);
+			// The returning light is strongest below the elbow.
+			float lower = 1.0 - smoothstep(2.4, 4.5, VERTEX.y);
+			bounce *= mix(0.68, 1.41 + 0.27 * lower, inward);
 		}
 	}
 	if (steps) {
@@ -69,44 +71,69 @@ void vertex() {
 }
 void fragment() {
 	vec3 pattern = texture(grain, UV).rgb * (255.0 / 128.0);
-	vec3 rgb = clamp(COLOR.rgb * exposure * mix(vec3(1.0), pattern, texture_amount), vec3(0.0), vec3(1.0));
+	vec3 grain_color = (polished || bronze) ? pattern.bbb : pattern;
+	vec3 rgb = clamp(COLOR.rgb * exposure * mix(vec3(1.0), grain_color, texture_amount), vec3(0.0), vec3(1.0));
 	if (horizon) {
-		rgb = mix(rgb, vec3(1.0,0.87,0.79), haze * (0.037 + 0.62 * smoothstep(0.65,0.89,rgb.r)));
+		rgb = mix(rgb, vec3(1.0,0.87,0.79), haze * (0.035 + 0.74 * smoothstep(0.60,0.89,rgb.r)));
 	}
 	if (steps) {
-		rgb = mix(rgb, vec3(0.69,0.54,0.46), mist * 0.47);
+		rgb = mix(rgb, vec3(0.73,0.56,0.48), mist * 0.37);
+	}
+	if (steps && horizon) {
+		// The landing and upper flight pick up more glare as the
+		// camera approaches the sunlit opening above the bridge.
+		rgb = mix(rgb, vec3(1.0, 0.87, 0.69), haze * smoothstep(0.34, 0.65, rgb.r) * 0.30);
 	}
 	if (gong) {
 		// Keep the reflection upstage as the turned lip rotates past it.
 		float radius = length(disc);
-		float edge = 1.0 - smoothstep(0.1, 0.71, abs(radius-19.85));
+		float edge = 1.0 - smoothstep(0.18, 0.81, abs(radius-20.1));
+		edge += 0.57 * (1.0 - smoothstep(0.1, 0.68, abs(radius-18.5)));
 		float lit = max(0.0, dot(disc, vec2(-0.8, 0.6)) / max(radius, 0.01));
-		vec2 glint = (disc - vec2(-4.0, 11.1)) / vec2(5.2, 3.8);
+		vec2 glint = (disc - vec2(-4.0, 11.1)) / vec2(5.5, 2.65);
 		rgb += vec3(0.41,0.29,0.20) * edge * (0.17+pow(lit, 4.0))
-		     + vec3(0.34,0.32,0.30) * exp(-dot(glint,glint)) * pow(pattern.r, 4.0);
+		     + vec3(0.59,0.56,0.52) * exp(-dot(glint,glint)) * pow(pattern.r, 4.0);
 	}
 	if (petals) {
 		// Thin, cupped petals pick up the sky along their outer edges.
 		float warm = abs(dot(NORMAL, normalize(vec3(-0.4, 0.8, 0.42))));
-		rgb *= 0.88 + 0.24 * warm;
+		rgb *= 0.85 + 0.22 * warm;
 	}
 	if (polished || bronze || rock) {
-		// Vary the reflection with the grain and preserve the baked colour
-		// inside deep joints. Two sky openings light the edges of the relief.
 		vec3 n = faceforward(NORMAL, -VIEW, NORMAL);
-		vec2 slope = vec2(dFdx(pattern.g), dFdy(pattern.g));
-		n = normalize(n + vec3(slope * (rock ? 0.35 : 0.24), 0.0));
-		vec3 reflection = reflect(-VIEW, n);
-		float sun = pow(max(0.0, dot(reflection, normalize(vec3(0.52,0.79,-0.32)))), 31.0);
-		float rim = pow(max(0.0, dot(reflection, normalize(vec3(-0.72,0.43,-0.54)))), 24.0);
-		float fresnel = pow(clamp(1.0 - dot(VIEW,n), 0.0, 1.0), 3.0);
-		float strength = rock ? 0.12 : (bronze ? 0.42 : 0.45);
-		float mask = smoothstep(0.04,0.23,rgb.r);
-		if (bronze) {
-			rgb *= bounce;
+		float roughness = 0.78;
+		if (rock) {
+			n = normalize(n + 0.35 * vec3(dFdx(pattern.g), dFdy(pattern.g), 0.0));
+		} else {
+			// Resolve the carved slopes against the actual UV frame. The
+			// mirrored sentinel reverses the direction of the first axis.
+			vec3 a = cross(dFdy(VERTEX), n);
+			vec3 b = cross(n, dFdx(VERTEX));
+			vec3 t = a*dFdx(UV.x) + b*dFdy(UV.x);
+			vec3 v = a*dFdx(UV.y) + b*dFdy(UV.y);
+			float inv_scale = inversesqrt(max(1e-16, max(dot(t,t), dot(v,v))));
+			vec2 slope = pattern.rg - vec2(1.0);
+			n = normalize(n + (t*slope.x + v*slope.y) * inv_scale * (bronze ? 0.37 : 0.44));
+			float wear = smoothstep(0.66, 1.35, pattern.b);
+			roughness = mix(0.88, bronze ? 0.35 : 0.53, wear);
+			if (bronze) {
+				rgb *= bounce * mix(vec3(0.92,0.96,1.0), vec3(1.06,1.02,0.99), wear);
+				if (east_guard) {
+					rgb *= vec3(1.045,1.07,0.94);
+				}
+			}
 		}
-		rgb += vec3(0.43,0.31,0.21) * (sun + 0.74*rim + 0.42*fresnel) * mask * strength;
+		vec3 reflection = reflect(-VIEW, n);
+		float power = mix(76.0, 15.0, roughness);
+		float sun = pow(max(0.0, dot(reflection, normalize(vec3(0.52,0.79,-0.32)))), power);
+		float rim = pow(max(0.0, dot(reflection, normalize(vec3(-0.72,0.43,-0.54)))), power*0.8);
+		float fresnel = pow(clamp(1.0 - dot(VIEW,n), 0.0, 1.0), 3.0);
+		float strength = rock ? 0.12 : (bronze ? 0.60 : 0.53) * (1.36-roughness);
+		float mask = smoothstep(0.035,0.21,rgb.r);
+		rgb += vec3(0.48,0.36,0.24) * (sun + 0.76*rim + 0.39*fresnel) * mask * strength;
 	}
+	// Dusty bounce below the ledges and inside the carved recesses.
+	rgb += vec3(0.017,0.015,0.015) * (1.0 - smoothstep(0.015,0.13,rgb.g));
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
 	vec3 base = OUTPUT_IS_SRGB ? rgb : linear_rgb;
 	EMISSION = base;
@@ -144,9 +171,9 @@ func is_out_of_bounds(world_position: Vector3) -> bool:
 
 func _ready() -> void:
 	# The focus shader measures distance in the quad's local Z units.
-	# Keep the bridge and lane in focus while the rear flight and foreground
-	# jambs pick up the deeper blur seen in the moving hill camera.
-	$Focus.scale.z = 1.13
+	# Delay the strong blur until beyond the carved heads. This also
+	# keeps the projecting jambs legible in the moving hill camera.
+	$Focus.scale.z = 2.08
 	var shader := Shader.new()
 	shader.code = SURFACE
 	for mesh: MeshInstance3D in $Scenery.get_children():
@@ -161,10 +188,10 @@ func _ready() -> void:
 				grain = CARVING
 				mat.set_shader_parameter("polished", mesh.name == &"lions")
 				mat.set_shader_parameter("bronze", mesh.name != &"lions")
-				mat.set_shader_parameter("texture_amount", 0.54)
+				mat.set_shader_parameter("texture_amount", 0.55)
 				if mesh.name == &"guards_east":
 					mat.set_shader_parameter("east_guard", true)
-					mat.set_shader_parameter("exposure", 1.19)
+					mat.set_shader_parameter("exposure", 1.11)
 			&"stone":
 				mat.set_shader_parameter("rock", true)
 				mat.set_shader_parameter("steps", true)

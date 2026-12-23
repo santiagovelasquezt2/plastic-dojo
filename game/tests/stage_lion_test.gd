@@ -36,6 +36,9 @@ func _carvings() -> void:
 	var stone: PackedVector3Array = lions.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var west := -INF
 	var east := INF
+	var mane := -INF
+	var lip := INF
+	var chin := INF
 	for point in stone:
 		var uv := _project(lions.to_global(point))
 		if uv.y >= 35 and uv.y <= 55:
@@ -43,23 +46,41 @@ func _carvings() -> void:
 				west = maxf(west, uv.x)
 			else:
 				east = minf(east, uv.x)
+		# The right-hand silhouette steps back between the upper lip
+		# and the chin. The outer locks leave sky over the rear pier.
+		if uv.x > 320:
+			if uv.y >= 0 and uv.y <= 15:
+				mane = maxf(mane, uv.x)
+			if uv.y >= 72 and uv.y <= 82:
+				lip = minf(lip, uv.x)
+			if uv.y >= 96 and uv.y <= 105:
+				chin = minf(chin, uv.x)
 	_check(absf(west - 303) < 9 and absf(east - 356) < 9, "L1 brow silhouettes")
+	_check(absf(mane - 486) < 9, "L1 sky over the east pier")
+	_check(absf(lip - 364) < 6 and absf(chin - 382) < 7 and chin - lip > 10,
+		"L1 east lip and receding chin")
 	for name in ["guards", "guards_east"]:
 		var figure := stage.get_node("Scenery/" + name) as MeshInstance3D
 		var vertices: PackedVector3Array = figure.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var crest := Vector2(0, INF)
 		var toes := false
+		var shoulder_min := INF
+		var shoulder_max := -INF
 		for point in vertices:
 			var world := figure.to_global(point)
 			var uv := _project(world)
 			if uv.y < crest.y:
 				crest = uv
+			if uv.y >= 99 and uv.y < 114:
+				shoulder_min = minf(shoulder_min, uv.x)
+				shoulder_max = maxf(shoulder_max, uv.x)
 			# The forward part of the boot must project beyond the wall
 			# beneath the skirt and behind the fighting lane.
 			if uv.y > 282 and uv.y < 295 and world.z > -2.7 and world.z < -1.0:
 				toes = true
 		var center := 85.0 if name == "guards" else 560.0
 		_check(absf(crest.x - center) < 10 and absf(crest.y - 34) < 7, name + " helmet in L1")
+		_check(absf(shoulder_max - shoulder_min - 123) < 10, name + " shoulder span in L1")
 		_check(toes, name + " boots in L1")
 
 

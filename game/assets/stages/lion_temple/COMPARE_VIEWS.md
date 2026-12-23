@@ -67,7 +67,7 @@ The drum follows a 123 px arm. The unscaled scene opens at 0.676 radians. The [s
 
 ## Native Compatibility capture without an X11 listener
 
-V13 uses the same two camera commands and frame counts with the repository's [private Wayland sink](../../../tools/offscreen_wayland.py). Godot opens a software OpenGL 3 context and saves its own viewport. Run this from the worktree root to reproduce the comparisons.
+V14 uses the V13 camera commands and frame counts with the repository's [private Wayland sink](../../../tools/offscreen_wayland.py). Godot opens a software OpenGL 3 context and saves its own viewport. Run this from the worktree root to reproduce the comparisons.
 
 ```bash
 /workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a python3 -B - <<'CAPTURE'
@@ -77,9 +77,9 @@ sys.path.insert(0, "game/tools")
 from make_compare import compare
 from offscreen_wayland import run
 
-out = Path("../compare/lion_temple/v13")
+out = Path("../compare/lion_temple/v14")
 out.mkdir(parents=True, exist_ok=True)
-temp = Path("/tmp/lion_temple/v13")
+temp = Path("/tmp/lion_temple/v14")
 temp.mkdir(parents=True, exist_ok=True)
 close = ["--camera-pos", "-0.80,2.98,11.06",
          "--camera-target", "-1.00,2.415,0", "--fov", "34.1"]
@@ -98,8 +98,8 @@ for view, frames, camera in [(1, 2, []), (4, 74, close)]:
     if code or "[SHOT] Saved" not in log.read_text() or "ERROR" in log.read_text():
         raise SystemExit(1)
     ref = Path(f"research/spec/frames/stages/lion_temple_{view}.jpg")
-    compare(ref, shot, f"Lion Temple L{view} · v13", 640).save(
-        out / f"lion_temple_{view}_v13.png")
+    compare(ref, shot, f"Lion Temple L{view} · v14", 640).save(
+        out / f"lion_temple_{view}_v14.png")
 CAPTURE
 ```
 
@@ -124,6 +124,30 @@ The L4 bridge and shelf contact spans above already agree within five pixels. Ke
 
 The V13 export is 5,691,456 bytes with 173,424 triangles across ten meshes. The lion mesh has two closed components with 30,256 and 22,924 triangles. The L1 and L4 captures retain the V12 layout of two 640 × 360 panels under a 64-pixel header.
 
+## V14 footage checks
+
+The three new sculpts are the bowed west lion, the east lion in profile and the armor casting shared by the two guardians. The heads use independent solid fields with swept chisels for brows, lip returns, teeth and coiled locks. The casting uses fluted cross sections, overlapping plate edges and curved finger joints. The red and green channels of `carving.png` encode relief slopes. Blue controls cavity darkening, patina and roughness. All three channels come from procedural noise and cuts.
+
+### Corrections to the V13 critique
+
+- `UMZvqgxK3S8` at 52 and 64.3–64.7 s and `Q6nyGszGClM` at 286.5, 298.5 and 311.5 s show shadowed eye openings and teeth. They do not resolve a row of bright teeth or fully exposed round eyes. The west forehead rolls toward the viewer. The east brow overhangs a short muzzle, with a separate chin behind the lip. The V13 inner brow was already near x 356. Moving the entire head left would close the opening too far. V14 changes the profile and removes excess bulk above the east pier.
+- The close view of the west warrior at 312.5 s shows a short crest on a tapered helmet, a broad breastplate, a central strap and a narrow edge across the chest. The footage gives little support for a much taller finial or dense horizontal ribs across the entire torso. The molded apron has long, curved borders.
+- Both bridge blossoms are visible at 311–313 s, with partial occlusion as the camera moves. V13 already had the flower by the east footing near (416,290). Its prominence changes with the gong's position. The white L4 bridge stripe changes with hill ownership around 312–315 s. It belongs to the mode.
+- The west pier close-up at 282.5 s shows alternating diagonal and paired motifs. V13 already alternated them. V14 changes their wear and the lower branch geometry. The wall has real dark recesses. The bright patch in V13 came from the generator's baked falloff. The scene uses a depth-sampling focus quad for blur. There is no local wall light or practical camera blur resource to tune.
+
+### Native comparisons
+
+The GLB contains 175,210 triangles across ten unique meshes and occupies 5,689,532 bytes. The lion mesh has two connected shells with 20,018 and 14,806 vertices. All 104,580 edges have two adjacent triangles. The stage test checks the east mane, upper lip and chin positions and both shoulder spans in addition to the previous tests.
+
+| Measurement at 640 × 360 | console | V13 | V14 |
+| --- | ---: | ---: | ---: |
+| L1 fifth percentile of display luma | 12.78 | 8.13 | 10.92 |
+| L4 fifth percentile of display luma | 10.50 | 7.92 | 10.27 |
+| L1 upper east sky pixels | 1,638 | 976 | 1,764 |
+| L1 central sky and glare, V13 measurement above | 2,702 | 2,535 | 3,081 |
+
+Display luma uses RGB weights 0.2126, 0.7152 and 0.0722 on each complete panel. The upper east sky count uses G > 138 at x 460–579 and y 0–44. The central sky count includes glare and is sensitive to roof shape. L1 still has extra light under the lower eaves. L4 still has a darker stair opening than the hill footage, which also contains the glowing objective strip. Both original panels match the decoded survey images pixel for pixel.
+
 ## Review status
 
-Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 through V13 use native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
+Wave 3 used Godot Compatibility captures of L1 and L4. The V7 comparisons use offline OpenGL with the imported meshes. V8 through V14 use native Godot Compatibility frames from the Wayland sink. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent scores, differences between renderers and measured colors. L2–L4 cameras remain estimates.
