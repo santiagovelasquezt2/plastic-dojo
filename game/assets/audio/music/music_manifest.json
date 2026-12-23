@@ -8,9 +8,9 @@
       "bars": 40,
       "loop_seconds": 80.0,
       "frames": 3528000,
-      "lufs": -22.594,
-      "peak": 0.311909,
-      "seam_delta": 0.039112,
+      "lufs": -22.631,
+      "peak": 0.339917,
+      "seam_delta": 0.013389,
       "source_study_id": "menu"
     },
     {
@@ -20,9 +20,9 @@
       "bars": 66,
       "loop_seconds": 172.17392290249433,
       "frames": 7592870,
-      "lufs": -22.909,
-      "peak": 0.291723,
-      "seam_delta": 0.002789,
+      "lufs": -22.958,
+      "peak": 0.403458,
+      "seam_delta": 0.006918,
       "source_study_id": "editor"
     },
     {
@@ -32,9 +32,9 @@
       "bars": 48,
       "loop_seconds": 120.0,
       "frames": 5292000,
-      "lufs": -21.956,
-      "peak": 0.646111,
-      "seam_delta": 0.002606,
+      "lufs": -21.547,
+      "peak": 0.577233,
+      "seam_delta": 0.001564,
       "source_study_id": "tutorial"
     },
     {
@@ -44,9 +44,9 @@
       "bars": 56,
       "loop_seconds": 134.4,
       "frames": 5927040,
-      "lufs": -22.808,
-      "peak": 0.447832,
-      "seam_delta": 0.007116,
+      "lufs": -22.842,
+      "peak": 0.461688,
+      "seam_delta": 0.003611,
       "source_study_id": "reeds"
     },
     {
@@ -56,9 +56,9 @@
       "bars": 44,
       "loop_seconds": 82.5,
       "frames": 3638250,
-      "lufs": -22.575,
-      "peak": 0.35914,
-      "seam_delta": 0.005754,
+      "lufs": -22.628,
+      "peak": 0.410803,
+      "seam_delta": 0.007516,
       "source_study_id": "forest"
     },
     {
@@ -68,9 +68,9 @@
       "bars": 32,
       "loop_seconds": 64.0,
       "frames": 2822400,
-      "lufs": -22.58,
-      "peak": 0.513886,
-      "seam_delta": 0.002948,
+      "lufs": -22.491,
+      "peak": 0.48191,
+      "seam_delta": 0.009746,
       "source_study_id": "twang"
     },
     {
@@ -80,9 +80,9 @@
       "bars": 98,
       "loop_seconds": 196.0,
       "frames": 8643600,
-      "lufs": -20.713,
-      "peak": 0.883112,
-      "seam_delta": 0.003434,
+      "lufs": -20.266,
+      "peak": 0.789641,
+      "seam_delta": 0.003188,
       "source_study_id": "plucks"
     },
     {
@@ -92,9 +92,9 @@
       "bars": 100,
       "loop_seconds": 208.6956462585034,
       "frames": 9203478,
-      "lufs": -21.987,
-      "peak": 0.637827,
-      "seam_delta": 0.001342,
+      "lufs": -22.038,
+      "peak": 0.573239,
+      "seam_delta": 0.010751,
       "source_study_id": "groove"
     }
   ]
