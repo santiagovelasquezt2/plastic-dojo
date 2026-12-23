@@ -3,6 +3,11 @@ extends SceneTree
 ## make_sbs_videos.py supplies the scenario and owns the recording duration.
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
+const LESSON := preload("res://scenes/challenges/solo_arena.tscn")
+const Solo := preload("res://scripts/challenges/solo_arena.gd")
+const LESSON_SHOTS := [
+	"punch_heavy", "kick_heavy_ground", "kick_heavy_flying", "block", "combo_drop_in", "combo_launch"
+]
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
 var arena: Arena
@@ -37,7 +42,12 @@ func _setup() -> void:
 		quit(1)
 		return
 	shot = args[0]
-	arena = MATCH.instantiate()
+	_start_take()
+	physics_frame.connect(_drive)
+
+
+func _start_take() -> void:
+	arena = LESSON.instantiate() if shot in LESSON_SHOTS else MATCH.instantiate()
 	if shot in SHOWCASE or shot in ["windmill", "lion_temple", "whale_restaurant"]:
 		arena.select_stage(load("res://scenes/stages/%s.tscn" % shot))
 	elif shot in ["staff", "clay_pot", "recovery"]:
@@ -53,6 +63,8 @@ func _setup() -> void:
 			return
 	root.add_child(arena)
 	current_scene = arena
+	if arena is Solo:
+		_start_lesson(arena)
 	p1 = arena.fighters[0]
 	p2 = arena.fighters[1]
 	if move_shot:
@@ -64,9 +76,12 @@ func _setup() -> void:
 			targets = preload("res://scripts/challenges/solo_targets.gd").new()
 			arena.add_child(targets)
 			if shot == "punch_heavy":
-				targets.place(Vector3(1.47, .98, 0) * p1.H, Color("254669"))
+				targets.radius = .49
+				targets.place(Vector3(1.58, .95, 0) * p1.H, Color("254669"))
 			else:
+				targets.radius = .54
 				targets.place(Vector3(.86, 2.78, 0) * p1.H)
+				targets.place(Vector3(2, .97, 0) * p1.H)
 		"pot_arc", "pot_pair", "staff_slide":
 			var staff := shot == "staff_slide"
 			var x := p1.pelvis.global_position.x
@@ -109,7 +124,16 @@ func _setup() -> void:
 	for fighter in [p1, p2]:
 		fighter.combat_cue.connect(_cue)
 		fighter.impact.connect(_impact.bind(fighter))
-	physics_frame.connect(_drive)
+
+
+func _start_lesson(lesson: Solo) -> void:
+	lesson.setup("glade")
+	var marker := lesson.stage.get_node("SpawnP2") as Marker3D
+	var side := -1 if marker.global_position.x < lesson.player.position.x else 1
+	lesson.player.facing = side
+	lesson._spawn(Solo.BAO, marker.global_position, -side)
+	lesson.hud.tutorial = true
+	lesson._stances[0].release()
 
 
 # Glade spawn coordinates are in fighter heights. Lock the lens before the
@@ -127,21 +151,21 @@ func _stage_move() -> bool:
 			arena.stage.get_node("Camera3D").position = Vector3(0, 1.52, 8.35)
 			return true
 		"punch_heavy":
-			a = Vector2(2.54, .18)
+			a = Vector2(2.54, .99)
 			b = Vector2(.42, .05)
 			lens = Vector3(2, 1.25, 5)
 		"kick_heavy_ground":
 			a = Vector2(-.7, .02)
 			b = Vector2(-.15, .01)
-			lens = Vector3(-.61, .92, 4.6)
+			lens = Vector3(-.61, .8, 4.6)
 		"kick_heavy_flying":
 			a = Vector2(-1.03, 1.51)
 			b = Vector2(1.18, .14)
-			lens = Vector3(.42, 2, 7.35)
+			lens = Vector3(.42, 2.22, 7.35)
 		"block":
 			a = Vector2(2.5, .18)
 			b = Vector2(3.21, .21)
-			lens = Vector3(2.45, 1.06, 4.35)
+			lens = Vector3(2.45, .91, 4.35)
 		"combo_drop_in", "combo_launch":
 			a = Vector2(1.03, .12)
 			b = Vector2(.45, .05)
@@ -421,11 +445,11 @@ func _drive_target(f: int, edge: bool) -> void:
 	var flying := shot == "kick_heavy_flying"
 	if flying:
 		var pan := smoothstep(23, 68, f)
-		arena.camera.position = Vector3(.42, 2, 7.35).lerp(Vector3(1.02, 2.25, 7.85), pan)
+		arena.camera.position = Vector3(.42, 2.22, 7.35).lerp(Vector3(1.02, 2.25, 7.85), pan)
 	else:
 		var pan := smoothstep(23, 70, f)
 		arena.camera.position = Vector3(2, 1.25, 5).lerp(Vector3(1.25, .99, 4.25), pan)
-		p1.set_move(-.65 if f >= 50 else 0.0)
+		p1.set_move(-1.0 if f >= 49 else 0.0, true)
 	if edge and f == (22 if flying else 24):
 		p1.press(&"heavy_kick" if flying else &"heavy_punch", Vector2(0, 1) if flying else Vector2.LEFT)
 	if (p1._flying and not p1.grounded) or p1._strike == &"punch_heavy":
@@ -435,6 +459,7 @@ func _drive_target(f: int, edge: bool) -> void:
 	if observed.has(shot) and p1._phase_started and p1.action != &"":
 		var win := p1._window()
 		if p1.frame <= win.x + win.y and targets.strike(last_tip, tip, .18):
+			arena.vfx.trigger(&"hit", tip)
 			_once("break")
 	last_tip = tip
 	if flying and observed.has("break") and p1.grounded and p1._on_deck and p1.pelvis.global_position.y > 2.3 * p1.H:
@@ -446,8 +471,8 @@ func _drive_string(f: int, edge: bool) -> void:
 	# launch and turn for the kick opener as the opponent returns to earth.
 	var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
 	var side := -1 if f < 106 else 1
-	var cross_under := (f >= 68 and f < 69) or (f >= 78 and f < 104)
-	var approach := gap * side > .92 and f >= 22 and (f < 72 or f >= 109)
+	var cross_under := f == 68 or (f >= 78 and f < 104)
+	var approach := gap * side > .92 and f >= 22 and (f < 72 or (f >= 109 and f < 194) or f >= 234)
 	p1.set_move(side if cross_under or approach else 0.0, true)
 	if edge:
 		if f in [22, 40, 61]:
@@ -465,6 +490,8 @@ func _drive_string(f: int, edge: bool) -> void:
 
 
 func _drive_move(f: int, edge: bool) -> void:
+	if arena is Solo:
+		(arena as Solo).tick(1.0 / 120)
 	match shot:
 		"punch_heavy", "kick_heavy_flying":
 			_drive_target(f, edge)
@@ -473,7 +500,8 @@ func _drive_move(f: int, edge: bool) -> void:
 				p1.press(&"heavy_kick", Vector2.RIGHT)
 			if p1._strike == &"kick_heavy" and p1.grounded and not p1._flying:
 				_once(shot)
-			arena.camera.position.y = .92 + .75 * smoothstep(31, 60, f)
+			arena.camera.position.y = .8 + .87 * smoothstep(31, 60, f)
+			arena.camera.position.x = -.61 + .8 * smoothstep(31, 60, f)
 			arena.camera.position.z = 4.6 + 1.95 * smoothstep(31, 60, f)
 		"block":
 			if edge and f == 20:
