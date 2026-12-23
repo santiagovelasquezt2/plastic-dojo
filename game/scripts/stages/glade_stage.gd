@@ -1,6 +1,7 @@
 @tool
 extends Node3D
 
+
 # The common front plane is z = 0. Fighters constrain their own Z motion.
 const PATH := [
 	Vector2(-4.0, 0.35), Vector2(-3.33, 0.25), Vector2(-2.5, 0.1),
@@ -48,19 +49,28 @@ void fragment() {
 }
 """
 
+# Safety limits in metres from the stage origin. No paired crossing/KO in the captures.
+@export var kill_x := 8.0
+@export var kill_y := -3.0
 @export var four_player_opening := false
+
+
+func is_out_of_bounds(world_position: Vector3) -> bool:
+	var offset := world_position - global_position
+	return absf(offset.x) > kill_x or offset.y < kill_y
 
 
 func _ready() -> void:
 	_paint_scenery()
 	if Engine.is_editor_hint():
 		return
+	process_physics_priority = 1
 	if four_player_opening:
 		$SpawnP1.position = Vector3(3.55, 0.2152, 0)
 		$SpawnP2.position = Vector3(-3.62, 0.293284, 0)
-	_strip($Floor, PATH, 1.0)
-	_strip($LowerDeck, LOWER, 0.63)
-	_strip($UpperDeck, UPPER, 0.63)
+	Contacts.strip($Floor, PATH, 1.0)
+	Contacts.strip($LowerDeck, LOWER, 0.63)
+	Contacts.strip($UpperDeck, UPPER, 0.63)
 
 
 func _paint_scenery() -> void:
@@ -81,22 +91,120 @@ func _paint_scenery() -> void:
 		mesh.material_override = mat
 
 
-# Clockwise triangles face up. Single-sided concave surfaces allow rising
-# through the treads. For a deliberate drop, ignore the supporting body until
-# the fighter clears the surface, preserving collisions with the other deck.
-func _strip(body: StaticBody3D, trace: Array, half_depth: float) -> void:
-	var triangles := PackedVector3Array()
-	for i in range(1, trace.size()):
-		var a := Vector3(trace[i-1].x, trace[i-1].y, -half_depth)
-		var b := Vector3(trace[i].x, trace[i].y, -half_depth)
-		var depth := Vector3.BACK * (2.0 * half_depth)
-		triangles.append_array([a, b, b + depth, a, b + depth, a + depth])
-	var surface := ConcavePolygonShape3D.new()
-	surface.backface_collision = false
-	surface.set_faces(triangles)
-	var collision := CollisionShape3D.new()
-	collision.shape = surface
-	body.add_child(collision)
+# Shared lane geometry and contact rules for the four arenas. Keep the surveyed
+# top edge exact even where slopes change. Only pass-through decks have open backs.
+class Contacts:
+	const MOVING := 256
+	const TARGETS := 4 | 16 | 32 | 64 # ragdoll, prop, pickup, projectile
+
+	static func attach(body: CollisionObject3D, shape: Shape3D, at := Vector3.ZERO) -> CollisionShape3D:
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		collider.position = at
+		body.add_child(collider)
+		return collider
+
+	static func strip(body: StaticBody3D, trace: Array, half_depth: float) -> void:
+		var faces := PackedVector3Array()
+		var span := Vector3.BACK * (2.0 * half_depth)
+		for i in range(1, trace.size()):
+			var a := Vector3(trace[i-1].x, trace[i-1].y, -half_depth)
+			var b := Vector3(trace[i].x, trace[i].y, -half_depth)
+			if body.is_in_group(&"one_way_platform"):
+				faces.append_array([a, b, b + span, a, b + span, a + span])
+				continue
+			var down := Vector3.DOWN * 0.4
+			var slab := ConvexPolygonShape3D.new()
+			slab.margin = 0.001
+			slab.points = [a, b, b + span, a + span, a + down, b + down,
+				b + span + down, a + span + down]
+			attach(body, slab)
+		if not faces.is_empty():
+			var deck := ConcavePolygonShape3D.new()
+			deck.set_faces(faces)
+			attach(body, deck)
+
+	static func update_actors(stage: Node3D, moving := false) -> void:
+		if moving:
+			for prop: WeaponProp in stage.get_tree().get_nodes_in_group(WeaponProp.GROUP):
+				if prop.get_world_3d() == stage.get_world_3d() and (prop.collision_mask & MOVING) == 0:
+					prop.collision_mask |= MOVING
+		for fighter: ActiveRagdollFighter in stage.get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
+			if fighter.get_world_3d() != stage.get_world_3d() or fighter.health <= 0:
+				continue
+			if stage.is_out_of_bounds(fighter.pelvis.global_position):
+				fighter.receive_hit(fighter, fighter.health, fighter.pelvis.linear_velocity, false)
+				continue
+			_support_fall(fighter, moving)
+
+	# Run after the fighter's standing probe. At 25 m/s the hips can skip
+	# its entire 22 cm acceptance window. Let CCD catch the leading limbs
+	# on a descending or crumpled rig, respecting jump and hang releases.
+	static func _support_fall(fighter: ActiveRagdollFighter, moving: bool) -> void:
+		var hip := fighter.pelvis
+		var recovering := fighter.knocked_down or fighter._rise_time > 0.0
+		var falling := hip.linear_velocity.y < -5.0 or recovering
+		var catch_deck := false
+		if falling and fighter._drop_time <= 0 and not is_instance_valid(fighter.grip):
+			var start := hip.global_position
+			var ray := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * 1.5, 2)
+			var hit := fighter.get_world_3d().direct_space_state.intersect_ray(ray)
+			if not hit.is_empty():
+				var gap: float = start.y - hit.position.y
+				catch_deck = recovering or gap > 0.7
+				# A prone hip is below _probe_floor's standing threshold.
+				# Start the usual rise pose with enough lift to reach the
+				# standing probe (0.71–0.93 m) from the settled hip height.
+				var settled := gap < 0.71 and absf(hip.linear_velocity.y) < 1
+				if fighter.knocked_down and fighter._down_time <= 0 and settled:
+					fighter.knocked_down = false
+					fighter._rise_time = 0.38
+					var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+					var lift := sqrt(2.0 * gravity * (0.90 - gap))
+					fighter._push(Vector3.UP * (lift - fighter._velocity().y))
+		for part: RigidBody3D in fighter.bodies.values():
+			var mask := part.collision_mask
+			if moving:
+				mask |= MOVING
+			if catch_deck:
+				mask |= ActiveRagdollFighter.PLATFORM
+			elif part != fighter.bodies.ShinL and part != fighter.bodies.ShinR:
+				mask &= ~ActiveRagdollFighter.PLATFORM
+			if part.collision_mask != mask:
+				part.collision_mask = mask
+
+	# Each limb enters separately. Resolve one blow per actor, allowing Jolt to
+	# supply any part of the outgoing speed already transferred by the solid.
+	var cooldown := {}
+
+	func tick(dt: float) -> void:
+		for id in cooldown.keys():
+			cooldown[id] -= dt
+			if cooldown[id] <= 0:
+				cooldown.erase(id)
+
+	func strike(body: RigidBody3D, surface_velocity: Vector3, gain: float, damage: int) -> void:
+		var fighter := body.get_parent() as ActiveRagdollFighter
+		var id := fighter.get_instance_id() if fighter else body.get_instance_id()
+		if cooldown.has(id) or body.freeze or surface_velocity.length() < 1.0:
+			return
+		var velocity := fighter._velocity() if fighter else body.linear_velocity
+		var direction := surface_velocity.normalized()
+		var speed := surface_velocity.length() * gain - velocity.dot(direction)
+		if speed <= 0.0:
+			return
+		cooldown[id] = 0.45
+		if fighter:
+			if fighter.health > 0:
+				# receive_hit requires a valid source even for unblockable hits.
+				fighter.receive_hit(fighter, damage, velocity + direction * speed, false)
+		else:
+			body.apply_central_impulse(direction * speed * body.mass)
+
+
+func _physics_process(_dt: float) -> void:
+	if not Engine.is_editor_hint():
+		Contacts.update_actors(self)
 
 
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:

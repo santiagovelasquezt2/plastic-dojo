@@ -1,6 +1,8 @@
 @tool
 extends Node3D
 
+const Contacts := preload("res://scripts/stages/glade_stage.gd").Contacts
+
 # Coordinates on the L1 fighting plane. The lens is level with row 180.
 const H := 46.25
 const SIDE_Y := 84.0 / H
@@ -8,7 +10,10 @@ const BRIDGE_Y := 155.0 / H
 const LIMIT := 283.0 / H
 const PIVOT := Vector3(-12, 141, 0) / H
 const ARM := 123.0 / H
-const ANGLE := 0.676
+# F 169–254 (f7fM3VLyGVg), 53 ±8° and 2.836 ±0.17 s.
+const SWING := deg_to_rad(53.0)
+const PERIOD := 2.836
+const OPENING := 0.676 # L1 unscaled survey pose
 const STONE := preload("res://assets/stages/lion_temple/textures/stone.png")
 const CARVING := preload("res://assets/stages/lion_temple/textures/carving.png")
 const METAL := preload("res://assets/stages/lion_temple/textures/metal.png")
@@ -41,10 +46,32 @@ void fragment() {
 }
 """
 
+# Safety limits in metres from the stage origin. No paired crossing/KO in the captures.
+@export var kill_x := 11.5
+@export var kill_y := -2.5
 @export var swing_enabled := true
-# At 60 fps the 15-frame reference capture catches the rightmost deflection.
-var _elapsed := -0.25
-var _frequency := sqrt(float(ProjectSettings.get_setting("physics/3d/default_gravity")) / ARM)
+@export var pendulum_impulse := 1.1
+@export var pendulum_damage := 12
+var _contacts := Contacts.new()
+var _elapsed := 0.0
+var _angular_speed := 0.0
+var _bob: AnimatableBody3D
+
+
+func _amplitude() -> float:
+	return OPENING if is_equal_approx(scale.x, 1.0) else SWING
+
+
+func _frequency() -> float:
+	# Calibrate the small-angle frequency to the observed driven swing
+	# at the reference arm length (4.52 m), then scale with world length.
+	var arm_world := ARM * global_basis.y.length()
+	return TAU / PERIOD * sqrt(ARM * ActiveRagdollFighter.H / arm_world)
+
+
+func is_out_of_bounds(world_position: Vector3) -> bool:
+	var offset := world_position - global_position
+	return absf(offset.x) > kill_x or offset.y < kill_y
 
 
 func _ready() -> void:
@@ -70,22 +97,64 @@ func _ready() -> void:
 		mat.set_shader_parameter("grain", grain)
 		mesh.material_override = mat
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_pose(ANGLE)
+	_pose(_amplitude())
 	if Engine.is_editor_hint():
 		return
+	process_physics_priority = 1
 	_surface($Floor, -LIMIT, LIMIT, 0.0, 1.0)
 	_surface($LeftShelf, -227.0/H, -99.0/H, SIDE_Y, 0.65)
 	_surface($RightShelf, 99.0/H, 227.0/H, SIDE_Y, 0.65)
 	_surface($Bridge, -88.0/H, 88.0/H, BRIDGE_Y, 0.65)
+	# L4 arch has a 2.1 H opening. The upper returns are solid under
+	# the outer bridge ends, leaving the continuous lower lane to the bob.
+	var arch := StaticBody3D.new()
+	arch.name = "Arch"
+	arch.collision_layer = Contacts.MOVING
+	arch.collision_mask = Contacts.TARGETS
+	add_child(arch)
+	for side in [-1, 1]:
+		var stone := BoxShape3D.new()
+		stone.size = Vector3(0.8, 0.45, 0.85)
+		Contacts.attach(arch, stone, Vector3(side * 1.45, BRIDGE_Y - 0.225, 0))
+	$Pendulum.collision_mask = Contacts.TARGETS
+	$Pendulum.body_entered.connect(_hit_weight)
+	_bob = AnimatableBody3D.new()
+	_bob.name = "Bob"
+	_bob.transform = $Pendulum.transform
+	# The weight sits just above the tiles at bottom dead centre.
+	# Use a separate layer to keep floor and grip rays on the architecture.
+	_bob.collision_layer = Contacts.MOVING
+	_bob.collision_mask = Contacts.TARGETS
+	add_child(_bob)
+	var weight := CylinderShape3D.new()
+	weight.radius = 0.36
+	weight.height = 0.65
+	Contacts.attach(_bob, weight, Vector3.DOWN * ARM).rotation.x = PI / 2
 	$Scenery/pendulum.reset_physics_interpolation()
 	$Pendulum.reset_physics_interpolation()
 
 
 func _physics_process(delta: float) -> void:
-	if Engine.is_editor_hint() or not swing_enabled:
+	if Engine.is_editor_hint():
+		return
+	Contacts.update_actors(self, true)
+	_contacts.tick(delta)
+	if not swing_enabled:
+		_angular_speed = 0.0
 		return
 	_elapsed += delta
-	_pose(ANGLE * cos(_elapsed * _frequency))
+	var frequency := _frequency()
+	_angular_speed = -_amplitude() * frequency * sin(_elapsed * frequency)
+	_pose(_amplitude() * cos(_elapsed * frequency))
+	_bob.transform = $Pendulum.transform
+
+
+func _hit_weight(body: Node3D) -> void:
+	if swing_enabled and body is RigidBody3D:
+		body.collision_mask |= Contacts.MOVING
+		var radius: Vector3 = $Pendulum/Weight.global_position - $Pendulum.global_position
+		_contacts.strike(body, Vector3.BACK.cross(radius) * _angular_speed,
+			pendulum_impulse, pendulum_damage)
 
 
 func _pose(angle: float) -> void:
@@ -95,15 +164,7 @@ func _pose(angle: float) -> void:
 
 
 func _surface(body: StaticBody3D, left: float, right: float, y: float, depth: float) -> void:
-	var a := Vector3(left, y, -depth)
-	var b := Vector3(right, y, -depth)
-	var across := Vector3.BACK * (2.0 * depth)
-	var surface := ConcavePolygonShape3D.new()
-	surface.backface_collision = false
-	surface.set_faces([a, b, b + across, a, b + across, a + across])
-	var collision := CollisionShape3D.new()
-	collision.shape = surface
-	body.add_child(collision)
+	Contacts.strip(body, [Vector2(left, y), Vector2(right, y)], depth)
 
 
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
