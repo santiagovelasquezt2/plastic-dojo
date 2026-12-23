@@ -59,6 +59,25 @@ var _sweep_angle := 0.0
 var _life := 0.0
 var _staff_spin := 0.0
 var _was_carried := false
+var _contacts: Array[Contact] = []
+
+
+class Contact:
+	var body: Node3D
+	var part: RigidBody3D
+	var point: Vector3
+	var velocity: Vector3
+
+	func _init(other: Node3D, link: RigidBody3D, relative: Vector3) -> void:
+		body = other
+		part = link
+		point = link.global_position
+		velocity = relative
+
+	static func precedes(a: Contact, b: Contact) -> bool:
+		if a.body == b.body:
+			return a.part.is_greater_than(b.part)
+		return a.body.is_greater_than(b.body)
 
 
 func _ready() -> void:
@@ -262,10 +281,12 @@ func _physics_process(dt: float) -> void:
 	if _life > 0:
 		_life -= dt
 		if _life <= 1e-6:
+			_life = 0.0
 			queue_free()
 	if _grace > 0:
 		_grace -= dt
 		if _grace <= 1e-6:
+			_grace = 0.0
 			_exclude_source(false)
 	if is_instance_valid(holder):
 		if holder.knocked_down or holder.health == 0 or not is_instance_valid(_hand):
@@ -277,8 +298,9 @@ func _physics_process(dt: float) -> void:
 			angular_velocity.z = move_toward(angular_velocity.z, speed, 450 * dt)
 			# A fresh pass can land after reversal or half a continuous turn.
 			if absf(speed) > 5 and (not _swinging or speed * _sweep_angle < 0 or absf(_sweep_angle) >= PI):
+				# Keep the fractional step across consecutive half turns.
+				_sweep_angle = fmod(_sweep_angle, PI) if _swinging and speed * _sweep_angle > 0 else 0.0
 				_swinging = true
-				_sweep_angle = 0
 				_struck.clear()
 				_cue(&"whoosh", global_position)
 			elif absf(speed) < 1:
@@ -317,7 +339,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			continue
 		var normal_impulse := absf(state.get_contact_impulse(i).dot(normal))
 		impulse += normal_impulse
-		if normal_impulse > strongest:
+		if normal_impulse > strongest or (normal_impulse == strongest and strongest > 0 \
+				and _prefer_contact(state, i, index)):
 			strongest = normal_impulse
 			index = i
 	if impulse < mass * .8:
@@ -336,6 +359,19 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_resolve.call_deferred(body, point, velocity, impulse)
 
 
+# Break equal-impulse ties independently of Jolt's manifold order.
+static func _prefer_contact(state: PhysicsDirectBodyState3D, a: int, b: int) -> bool:
+	var first := state.get_contact_collider_object(a) as Node3D
+	var second := state.get_contact_collider_object(b) as Node3D
+	if first != second:
+		return first != null and (second == null or first.is_greater_than(second))
+	var point := state.get_contact_local_position(a)
+	var other := state.get_contact_local_position(b)
+	if point != other:
+		return point < other
+	return state.get_contact_local_normal(a) < state.get_contact_local_normal(b)
+
+
 func _contact(body: Node3D, part: RigidBody3D) -> void:
 	if shattered_already or (body is RigidBody3D and _parts.has(body)):
 		return
@@ -347,8 +383,24 @@ func _contact(body: Node3D, part: RigidBody3D) -> void:
 	var speed := velocity.length()
 	if speed < 1.5:
 		return
-	# Contact monitoring runs while Jolt is flushing. Defer tree and grip changes.
-	_resolve.call_deferred(body, part.global_position, velocity, 0.0)
+	# Snapshot while Jolt is flushing. Resolve simultaneous hits in the same
+	# tree order as fighter sweeps before a single-use projectile can retire.
+	if _contacts.is_empty():
+		_flush_contacts.call_deferred()
+	_contacts.append(Contact.new(body, part, velocity))
+
+
+func _flush_contacts() -> void:
+	for i in range(_contacts.size() - 1, -1, -1):
+		var hit := _contacts[i]
+		if not is_instance_valid(hit.body) or not hit.body.is_inside_tree() \
+				or not is_instance_valid(hit.part) or not hit.part.is_inside_tree():
+			_contacts.remove_at(i)
+	if _contacts.size() > 1:
+		_contacts.sort_custom(Contact.precedes)
+	for hit in _contacts:
+		_resolve(hit.body, hit.point, hit.velocity, 0.0)
+	_contacts.clear()
 
 
 func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -> void:

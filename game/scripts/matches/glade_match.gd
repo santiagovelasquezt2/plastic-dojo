@@ -42,6 +42,15 @@ var _kick := false
 var _reset_delay := 0.0
 var _winner_hold := 0.0
 @onready var _pause := Pause.new()
+var _input_tick := -1
+var _pending_inputs: Array[Array] = [[], []]
+
+
+# Match scoring and HUD run after both fighters and the camera (priority 20).
+# Dispatch input before either fighter advances, including on respawn.
+class InputStep extends Node:
+	func _physics_process(_dt: float) -> void:
+		get_parent()._begin_input_step()
 
 
 ## Called before entering the tree so the stage gets its own camera, lens
@@ -80,6 +89,9 @@ func _ready() -> void:
 	_opening_center = camera.global_position - Vector3(camera.h_offset, camera.v_offset, 0)
 	hud.external_clock = true
 	hud.set_timer(seconds)
+	var input_step := InputStep.new()
+	input_step.process_physics_priority = -1
+	add_child(input_step)
 	_spawn_pair()
 	_pause.players = fighters.size()
 	_pause.exit_requested.connect(_finish)
@@ -116,6 +128,8 @@ func _spawn_pair() -> void:
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
+	for queue in _pending_inputs:
+		queue.clear()
 	_stances.clear()
 	for i in 2:
 		var fighter: Fighter = RAGDOLL.instantiate()
@@ -178,7 +192,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if _reset_delay > 0:
 		_reset_delay -= dt
-		if _reset_delay <= 0:
+		if _reset_delay <= 1e-6:
+			_reset_delay = 0.0
 			_spawn_pair()
 			mode.respawn()
 		return
@@ -210,6 +225,8 @@ func _physics_process(dt: float) -> void:
 
 
 func _stop_input() -> void:
+	for queue in _pending_inputs:
+		queue.clear()
 	for fighter in fighters:
 		fighter.release_action()
 		fighter.free_pose = false
@@ -285,38 +302,72 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _reset_delay > 0:
 		return
 	if mode_name != "Capture the Fish" and event.is_pressed() and move == &"bot_toggle":
-		bot_enabled = not bot_enabled
-		fighters[1].free_pose = false
-		fighters[1].release_action()
+		_queue_input(1, &"toggle_bot")
 		get_viewport().set_input_as_handled()
 		return
-	if move not in Actions.COMBAT or (i == 1 and bot_enabled):
+	if move not in Actions.COMBAT:
 		return
 	if event.is_pressed():
+		_queue_input(i, pads.combat_action(event, move))
+	elif move in [&"guard", &"grab"] and not pads.is_pressed(i, move):
+		_queue_input(i, &"release")
+	get_viewport().set_input_as_handled()
+
+
+func _queue_input(i: int, move: StringName) -> void:
+	_pending_inputs[i].append(move)
+	# Input pushed from SceneTree.physics_frame is already at the fixed-step
+	# boundary. Let synchronous callers observe mode ownership immediately.
+	# Once the input pass has run, even physics callbacks wait for next tick.
+	if Engine.is_in_physics_frame() and Engine.get_physics_frames() != _input_tick:
+		_drain_input()
+
+
+func _begin_input_step() -> void:
+	_input_tick = Engine.get_physics_frames()
+	_drain_input()
+
+
+func _drain_input() -> void:
+	for i in fighters.size():
+		var fighter := fighters[i]
+		var queue := _pending_inputs[i]
+		if queue.is_empty():
+			continue
 		var aim := pads.get_sweep(i)
 		if aim.is_zero_approx():
 			aim = _aim(i)
-		var fighter := fighters[i]
-		var heavy := pads.is_pressed(i, &"heavy")
-		# Light attacks turn the staff, heavy attacks throw it. Grab drops.
-		if fighter.held_prop and fighter.held_prop.kind == &"staff":
-			if move in [&"heavy_punch", &"heavy_kick"] or (heavy and move in RISING_ATTACKS):
-				move = &"throw"
-			elif move in RISING_ATTACKS:
-				_stances[i].release()
-				fighter.swing_prop(Vector2.UP, true)
-				get_viewport().set_input_as_handled()
-				return
-		# Punch must still throw a held fighter, weapon or mode objective upward.
-		if (heavy or aim.y > Actions.THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
-			move = RISING_ATTACKS.get(move, move)
-		if mode.handle_input(i, move, aim):
+		for move: StringName in queue:
+			if move == &"toggle_bot":
+				bot_enabled = not bot_enabled
+				fighter.free_pose = false
+				fighter.release_action()
+			elif i == 1 and bot_enabled:
+				continue
+			elif move == &"release":
+				fighter.release_action()
+			else:
+				_press(i, move, aim)
+		queue.clear()
+
+
+func _press(i: int, move: StringName, aim: Vector2) -> void:
+	var fighter := fighters[i]
+	# Light attacks turn the staff, heavy attacks throw it. Grab drops.
+	if fighter.held_prop and fighter.held_prop.kind == &"staff":
+		if move in [&"heavy_punch", &"heavy_kick"]:
+			move = &"throw"
+		elif move in RISING_ATTACKS:
 			_stances[i].release()
-		else:
-			fighter.press(move, aim, move == &"grab")
-	elif move in [&"guard", &"grab"] and not pads.is_pressed(i, move):
-		fighters[i].release_action()
-	get_viewport().set_input_as_handled()
+			fighter.swing_prop(Vector2.UP, true)
+			return
+	# Punch must still throw a held fighter, weapon or mode objective upward.
+	if aim.y > Actions.THRESHOLDS.y and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
+		move = RISING_ATTACKS.get(move, move)
+	if mode.handle_input(i, move, aim):
+		_stances[i].release()
+	else:
+		fighter.press(move, aim, move == &"grab")
 
 
 func _finish() -> void:

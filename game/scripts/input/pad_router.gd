@@ -173,6 +173,14 @@ func event_action(event: InputEvent) -> StringName:
 	return &""
 
 
+# Capture the pad modifier on the button edge, even for taps shorter than
+# a physics tick. R3 never changes a keyboard strike on the shared seat.
+func combat_action(event: InputEvent, action: StringName) -> StringName:
+	if event is InputEventJoypadButton and is_pressed(event_seat(event), &"heavy"):
+		return Actions.MODIFIED.get(action, action)
+	return action
+
+
 func _input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
