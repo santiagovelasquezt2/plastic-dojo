@@ -2,6 +2,9 @@ extends Node3D
 ## T 3801–3834. The curved sections keep their own pivots and tumble behind
 ## the contact. A single owner retires the whole burst after it settles.
 var age := 0.0
+# Fragment scenes share immutable meshes. Identical names on different props
+# need not describe the same hull.
+static var _hulls: Dictionary[Mesh, ConvexPolygonShape3D] = {}
 
 
 func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bool) -> void:
@@ -16,7 +19,9 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 		body.collision_mask = 3
 		body.continuous_cd = true
 		var collider := CollisionShape3D.new()
-		collider.shape = piece.mesh.create_convex_shape(true, true)
+		if not _hulls.has(piece.mesh):
+			_hulls[piece.mesh] = piece.mesh.create_convex_shape(true, true)
+		collider.shape = _hulls[piece.mesh]
 		body.add_child(collider)
 		var local := piece.transform
 		piece.owner = null
