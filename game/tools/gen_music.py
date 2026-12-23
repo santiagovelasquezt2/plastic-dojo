@@ -34,7 +34,10 @@ class Performance:
         sigma = min(6., self.data.get("bar_lag_ms", (0., 0.))[1]*.55)
         self.drift = clock.normal(0, sigma, bars+1)
         self.drift[0] = self.drift[-1] = 0.
-        self.dynamics = clock.normal(0, .46, bars)
+        # A four-bar breath with a different emphasis on the answering four.
+        arc = np.resize([-.9, -.3, .35, .75, -.48, .22, .76, -.32], bars)
+        self.dynamics = arc + clock.normal(0, .51, bars)
+        self.pocket = clock.uniform(7, 14, bars)
         self.chords = {}
 
     def note(self, kind, number, onset, duration):
@@ -68,6 +71,12 @@ class Performance:
         if kind == "hat" and self.name in ("menu", "editor", "plucks"):
             amount = .74
         delta = offset + drift + .63*lag + rng.normal(0, amount*spread)
+        if kind == "snare" or (kind == "hat" and onset % .5 > .19):
+            # Share the late backbeat with the light strokes. Leave the
+            # measured eighth-note swing intact (~51% in the two funk cues).
+            delta += self.pocket[bar] - 6.
+        elif kind == "kick" and onset % 1:
+            delta += rng.uniform(-9., 9.)
         if kind in ("guitar", "pad"):
             group = (kind, round(onset*16))
             delta = self.chords.setdefault(group, delta)+rng.normal(0, 1.7)
@@ -78,6 +87,9 @@ class Performance:
         accent = row.get("accent_db", [0]*4)[int(onset%4)] or 0.
         dynamics = min(1.65, row.get("level_db", (0., 4.))[1]*.22)
         level = self.dynamics[bar] + np.clip(accent*.38, -1.8, 1.8) + rng.normal(0, dynamics)
+        if kind in ("hat", "kick", "snare", "guitar"):
+            level += rng.uniform(-2., 2.)
+            level = np.clip(level, -5., 4.)
         gate, variation = row.get("length_ratio") or (.8, .28)
         length = np.clip(rng.normal(.91+.10*gate, .24*variation), .74, 1.13)
         if duration > 1:
@@ -116,6 +128,11 @@ def noise(rng, t, lo, hi):
     return y / (np.std(y) + 1e-9)
 
 
+def ramp(x):
+    u = np.clip(x, 0, 1)
+    return u*u*(3-2*u)
+
+
 def envelope(t, attack, decay, sustain, hold, release):
     peak = np.sin(np.clip(t/attack, 0, 1)*np.pi/2)**2
     body = sustain + (1-sustain)*np.exp(-np.maximum(t-attack, 0)/decay)
@@ -138,7 +155,9 @@ def delay_string(x, hz, loss):
 def pluck(kind, hz, note, name):
     rng, hold = note.rng, note.hold
     guitar = kind == "guitar"
-    t = timeline(hold+.32)
+    ringing = guitar and name in ("menu", "twang") and hold > .29
+    release = .111 if ringing else .064
+    t = timeline(hold+7*release)
     period = int(RATE/hz)
     # Excite at a point along the string. Cancel partials near the bridge.
     pull = max(2, round(period * rng.uniform(.13, .26)))
@@ -147,40 +166,43 @@ def pluck(kind, hz, note, name):
     burst -= np.roll(burst, pull)
     body = delay_string(burst, hz, np.exp(-1/(hz*(.36 if guitar else .62))))
     body = unit(band(body, 130, 5300))
-    # Reinforce the first string modes even for a weak random excitation.
-    phase = TAU*hz*(t-.00032*note.bend*np.exp(-t/.018))
-    phase += .000017*hz*note.depth*np.sin(TAU*note.rate*t)*np.minimum(t/.28, 1)
-    body += (.71*np.sin(phase) + .61*np.sin(phase*2.002)
-             + .25*np.sin(phase*3.005))*np.exp(-t/(.78 if guitar else .42))
-    body += .12*note.edge*noise(rng, t, 1600, 7600)*np.exp(-t/.012)
+    # Pull sharp then settle as the tension drops. Slightly inharmonic
+    # second/third modes lose energy first as the palm comes down.
+    phase = TAU*hz*(t-.00053*note.bend*np.exp(-t/.021))
+    body += (.71*np.sin(phase)*np.exp(-t/.64)
+             + .61*np.sin(phase*2.002)*np.exp(-t/.36)
+             + .36*np.sin(phase*3.005)*np.exp(-t/.19))
+    body += .10*note.edge*noise(rng, t, 1070, 3150)*np.exp(-t/.012)
     if guitar:
-        # Slightly driven, moving resonant pickup and muted tail.
         wah = .5+.5*np.cos(rng.uniform(11., 15.)*t)
-        # Pickup resonance moves across the played spectrum. Bass strings
-        # are attenuated here to leave space for the electric bass voice.
-        body = np.tanh(2.1*(body + wah*band(body, 750, 1800)))
-        body = .27*body + .92*band(body, 590, 4300)
-        body += (.19+.30*wah)*band(body, 1500, 4100)
-        # Pick scrape and a short filter sweep on each muted upstroke.
-        scrape = note.edge*noise(rng, t, rng.uniform(710, 1200), rng.uniform(3450, 4600))
-        body += .22*scrape*np.exp(-t/.029)
-        if name in ("menu", "twang") and hold > .3:
-            # The ringing chords retain a rough pick edge between attacks.
-            body += .47*band(body, 3900, 6300)
-            body += .10*band(scrape, 3900, 6200)*np.exp(-t/.42)
-        body += .12*np.sin(TAU*(480*t-.94*np.exp(-t/.04)))*np.exp(-t/.059)
+        body = np.tanh(1.75*(body + wah*band(body, 710, 1730)))
+        body = .43*body + .79*band(body, 360, 3950)
+        body += (.16+.33*wah)*band(body, 1330, 3510)
+        scrape = note.edge*noise(rng, t, rng.uniform(620, 1050), rng.uniform(2900, 3500))
+        body += .15*scrape*np.exp(-t/.031)
+        if ringing:
+            body += .11*scrape*np.exp(-t/.31)
+        body += .14*np.sin(TAU*(480*t-.94*np.exp(-t/.04)))*np.exp(-t/.059)
     elif name == "plucks":
         body += .15*np.sin(phase*2.005)*np.exp(-t/.16)
         body += .098*np.sin(phase*4.009)*np.exp(-t/.24)
-    return body * envelope(t, .002, .32, .66 if guitar else .28, hold, .047)
+    # The pitch of the delay line follows the fretting hand too. Interpolate
+    # the whole bridge output, including pick and damped string resonances.
+    cents = rng.uniform(12, 23)*np.sin(TAU*rng.uniform(4.8, 5.8)*t)*ramp((t-.08)/.15)
+    cents += rng.uniform(-10, 10)*ramp(t/.28)
+    body = np.interp(np.cumsum(2**(cents/1200))/RATE, t, body)
+    dull = signal.lfilter(*signal.butter(2, 1050, fs=RATE), body)
+    body = dull + (body-dull)*(.23+.77*np.exp(-t/.23))
+    attack = rng.uniform(.006, .011) if guitar else rng.uniform(.004, .008)
+    return body * envelope(t, attack, .32, .71 if guitar else .33, hold, release)
 
 
 def reed(kind, hz, note, name):
     rng, hold = note.rng, note.hold
     flute = kind == "flute"
-    t = timeline(hold+.38)
+    t = timeline(hold+.48)
     vib = note.rate
-    depth = note.depth*np.log(2)/1200
+    depth = np.clip(note.depth, 12, 24)*np.log(2)/1200
     scoop = note.bend*(.033 if flute else .069)
     pulse = TAU*vib*t + rng.uniform(0, TAU) + .29*np.sin(TAU*1.3*t)
     knots = np.arange(0, t[-1]+.08, .08)
@@ -230,7 +252,7 @@ def pitched(kind, hz, note, name):
     if kind == "wah":
         # A fifth partial sweeping between 1.36 and 1.43 kHz over a
         # moving second partial. The fundamental is an octave below the guide.
-        t = timeline(hold+.38)
+        t = timeline(hold+.48)
         drift = (.026*np.sin(TAU*.47*t+.46)+.009*np.sin(TAU*5.1*t)
                  - .068*np.exp(-t/.024) - .058*np.clip((t-hold+.06)/.08, 0, 1))
         phase = TAU*hz*.5/RATE*np.cumsum(1+drift)
@@ -240,61 +262,107 @@ def pitched(kind, hz, note, name):
         y += .2*noise(rng, t, 900, 6100)*(.55+np.exp(-t/.044))
         return np.tanh(y)*envelope(t, .013, .16, .76, hold, .055)
     if kind == "bass":
-        t = timeline(hold+.18)
-        p = TAU*hz*(t-.00058*note.bend*np.exp(-t/.009))
-        attack = np.exp(-t/.068)
-        y = np.sin(p) + (.30+.22*attack)*np.sin(2*p)
-        y += .13*attack*(np.sin(3*p)+.81*np.sin(4*p))
-        if name in ("menu", "twang"):
-            y += .23*np.sin(2*p) + .072*np.sin(4*p+.48) + .056*np.sin(5*p)
-        y += .079*note.edge*noise(rng, t, 430, 2500)*np.exp(-t/.013)
-        return np.tanh(.94*y)*envelope(t, .004, .15, .59, hold, .029)
+        # Finger, fret and body. A short pitch drop gives way to slight
+        # left-hand movement, with sympathetic modes blooming after contact.
+        release = rng.uniform(.068, .091)
+        t = timeline(hold+7*release)
+        finger = .052*note.bend*np.exp(-t/.026)
+        drift = .0045*np.sin(TAU*note.rate*t)*ramp(t/.19)
+        p = TAU*hz/RATE*np.cumsum(1+finger+drift-.008*ramp((t-hold+.04)/.11))
+        bloom = ramp(t/.025)*np.exp(-t/.16)
+        fundamental = np.interp(hz, [50, 90, 126], [.60, .79, .95])
+        second = .31 if name in ("menu", "twang") else .25
+        y = fundamental*np.sin(p) + (second+.24*bloom)*np.sin(2.001*p+.46)
+        y += (.086+.21*bloom)*np.sin(3.002*p+.17)
+        y += (.066+.1*bloom)*np.sin(4.005*p+.48) + .046*np.sin(5.009*p)*np.exp(-t/.24)
+        y += .13*note.edge*noise(rng, t, 225, 1870)*np.exp(-t/.024)
+        # Asymmetric pickup drive produces a softer second harmonic.
+        y = np.tanh(.98*y+.17)-np.tanh(.17)
+        return y*envelope(t, rng.uniform(.008, .015), rng.uniform(.15, .24), .43, hold, release)
     if kind == "pad":
-        t = timeline(hold+.82)
-        p = TAU*hz*t
-        y = sum(np.sin(h*p*detune+rng.uniform(0, TAU))/h**1.5
-                for detune in [rng.uniform(.994, .998), 1, rng.uniform(1.002, 1.006)] for h in range(1, 7))
-        return y*envelope(t, .18, .35, .71, hold, .139)
+        t = timeline(hold+1.02)
+        # Loose bowed divisi. Independent slow motion across each desk,
+        # with a faster decay for the high modes and audible bow air.
+        y = np.zeros_like(t)
+        for detune in (-.004, 0., .004):
+            vibrato = np.sin(TAU*rng.uniform(4.7, 5.8)*t+rng.uniform(0, TAU))
+            drift = .006*np.sin(TAU*rng.uniform(.6, 1.4)*t+rng.uniform(0, TAU))
+            p = TAU*hz/RATE*np.cumsum(1+detune+drift+.008*vibrato*ramp(t/.18))
+            for h in range(1, 6):
+                y += np.sin(h*p+rng.uniform(0, TAU))*np.exp(-t*(h-1)*.61)/h**1.35
+        y += .17*note.edge*noise(rng, t, 370, 2450)
+        return y*envelope(t, .115, .35, .49, hold, .139)
+    if kind == "slide":
+        # Short bent reply approaching E5 from B5 in the second bar.
+        t = timeline(hold+.44)
+        contour = np.interp(t/hold, [0, .28, .46, .82, 1.05], [0, 9, -470, -502, -709])
+        p = TAU*hz/RATE*np.cumsum(2**((contour+15*np.sin(32*t))/1200))
+        y = np.sin(p)+.5*np.sin(2*p)*np.exp(-t/.26)+.15*noise(rng, t, 440, 2800)
+        return y*envelope(t, .018, .13, .72, hold, .057)
     if kind == "bell":
-        t = timeline(1.94)
-        return sum(g*np.sin(TAU*hz*m*t)*np.exp(-t/d) for m, g, d in
+        t = timeline(3.)
+        p = TAU*hz*(t-.00009*np.exp(-t/.013))
+        return ramp(t/.003)*sum(g*np.sin(m*p)*np.exp(-t/d) for m, g, d in
                    [(1, 1, .41), (2.02, .51, .25), (2.68, .24, .18),
                     (4.19, .13, .20), (5.44, .07, .085)])
     raise ValueError(kind)
 
 
-def drum(kind, pitch, note, name):
+def drum(kind, pitch, note, name, velocity, onset):
     rng = note.rng
+    force = np.clip(velocity*note.gain/91, .34, 1.42)
+    brightness = 1400*(force-.92)+rng.uniform(-460, 460)
     if kind in ("hat", "crash"):
-        decay = .31 if kind == "crash" else .092 if pitch == 46 else .024
-        decay *= rng.uniform(.78, 1.23)
-        t = timeline(decay*7)
-        metal = sum(np.sin(TAU*k*t) for k in [5831, 6294, 7729, 8731, 12124])
-        return np.tanh(.09*metal+note.edge*noise(rng, t, 4600, rng.uniform(8700, 10800)))*np.exp(-t/decay)
+        decay = .32 if kind == "crash" else .085 if pitch == 46 else .031
+        decay *= rng.uniform(.81, 1.18)*(.76+.24*force)
+        t = timeline(decay*7.5)
+        # Thin brass has a spread of inharmonic modes and a noisy stick
+        # contact. The highest modes die first as the plates close.
+        metal = np.zeros_like(t)
+        for k in (3383, 4172, 5391, 5894, 6730, 7565):
+            p = TAU*k*rng.uniform(.992, 1.008)*(t-.00024*np.exp(-t/.017))
+            metal += np.sin(p)*np.exp(-t*k/(decay*6700))
+        wash = noise(rng, t, 2890, 7580+brightness)
+        contact = noise(rng, t, 1210, 3530)*np.exp(-t/.017)
+        edge = .14*metal + .62*note.edge*wash + .48*contact
+        return np.tanh(edge)*ramp(t/rng.uniform(.003, .007))*np.exp(-t/decay)
     if kind == "snare":
-        t = timeline(.44)
+        t = timeline(.56)
         freq = {"forest": 181, "menu": 205, "tutorial": 204, "reeds": 197,
                 "groove": 151, "editor": 150}.get(name, 177)
-        freq *= rng.uniform(.984, 1.016)
-        head = np.sin(TAU*(freq*t-.51*note.bend*np.exp(-t/.011)))*np.exp(-t/.061)
-        head += .41*np.sin(TAU*freq*1.81*t)*np.exp(-t/.042)
-        snap = .78*note.edge*noise(rng, t, 780, 6150)*np.exp(-t/.062)
-        if name == "forest":
-            head = head*2.17 + .24*np.sin(2*TAU*freq*t)*np.exp(-t/.05)
-            snap *= .71
-        if name in ("tutorial", "editor", "groove"):
-            # Two looser claps against the drumhead.
-            clap = noise(rng, t, 830, 3100)
+        freq *= rng.uniform(.98, 1.02)
+        # cOZ 306.445 has a prominent drumhead. The same resonance
+        # recedes under the F and Bb bass line at 499.3.
+        exposed = name == "forest" and onset < 8
+        body, decay = {"editor": (.55, .034), "forest": (1.65, .055) if exposed else (.72, .033),
+                       "groove": (.91, .039)}.get(name, (1., .046))
+        head = np.zeros_like(t)
+        for ratio, amplitude, duration in [(1, body, decay), (1.81, .36, .032),
+                                            (2.16, .32, .027), (2.68, .18, .019)]:
+            p = TAU*freq*ratio*(t-.003*note.bend*np.exp(-t/.015))
+            strength = 1.58 if name == "groove" and ratio > 1 else 1.
+            head += strength*amplitude*np.sin(p)*np.exp(-t/duration)
+        # Wire T40 depends on the strike. The editor has a longer
+        # brush contact followed by a soft, short wash.
+        brush = name == "editor"
+        contact = rng.uniform(.019, .031) if brush else rng.uniform(.004, .008)
+        length = (.136 if name == "forest" else .159)+.057*(force-1)+rng.uniform(-.019, .019)
+        cutoff = 4760 if name == "forest" else 5160 if brush else 5550
+        wire = noise(rng, t, 1390 if brush else 790, cutoff+.66*brightness)
+        snap = wire*note.edge*ramp(t/contact)*np.exp(-np.maximum(t-contact, 0)*4.6/length)
+        snap *= .43 if exposed else .49 if brush else .65
+        shell = noise(rng, t, 245, 1060+brightness*.21)
+        if name in ("tutorial", "groove", "editor"):
             for offset in (.009, .023):
-                offset += rng.uniform(-.003, .003)
-                snap += .48*clap*(t>offset)*np.exp(-(t-offset)/.028)
-        return np.tanh(1.6*(1.08*head + snap
-                            + .25*noise(rng, t, 250, 1180)*np.exp(-t/.079)))
+                dt = t-offset-rng.uniform(-.003, .003)
+                snap += .23*noise(rng, t, 730, 3100)*ramp(dt/.004)*np.exp(-dt/.022)
+        y = ramp(t/.004)*(head+.31*shell*np.exp(-t/.049)) + snap
+        return np.tanh(1.15*y)
     if kind == "wood":
-        t = timeline(.144)
-        p = TAU*t*(785 if pitch == 76 else 538)
-        return (np.sin(p)+.45*np.sin(2.73*p)+.4*noise(rng, t, 810, 4100)
-                * np.exp(-t/.008))*np.exp(-t/.019)
+        t = timeline(.16)
+        p = TAU*(t-.00044*np.exp(-t/.011))*(785 if pitch == 76 else 538)
+        return ramp(t/.002)*(np.sin(p)+.45*np.sin(2.73*p)+.4*noise(rng, t, 810, 4100)
+                              * np.exp(-t/.008))*np.exp(-t/.019)
     hz, decay, bend, sweep = {
         "kick": (85, .070, 64, .012), "taiko": (54, .24, 44, .036),
         "tom": (115*2**((pitch-45)/12), .12, 59, .021)
@@ -306,7 +374,9 @@ def drum(kind, pitch, note, name):
             "editor": (59, .106, 66, .010),
             "twang": (83, .083, 75, .014),
         }.get(name, (hz, decay, bend, sweep))
-    t = timeline(decay*7)
+    decay *= rng.uniform(.85, 1.13)*(.81+.19*force)
+    hz *= rng.uniform(.984, 1.016)
+    t = timeline(decay*7.5)
     p = TAU*(hz*t-bend*note.bend*sweep*np.exp(-t/sweep))
     modes = .08 if kind == "kick" else .48
     y = (np.sin(p) + modes*(np.sin(1.59*p)+.48*np.sin(2.18*p))
@@ -315,8 +385,10 @@ def drum(kind, pitch, note, name):
         y += .57*np.sin(2*p)*np.exp(-t/.09)
     if kind == "kick" and name == "groove":
         y += .31*np.sin(2*p)*np.exp(-t/.23) - .079*np.sin(3*p)
-    stick = .29*note.edge*noise(rng, t, 520, 4900)*np.exp(-t/.008)
-    return np.tanh(1.34*y)*np.exp(-t/decay) + stick
+    stick = .23*note.edge*noise(rng, t, 420, 3650+brightness)*np.exp(-t/.011)
+    if kind == "kick":
+        y += .23*np.sin(2.12*p)*np.exp(-t/.061)
+    return ramp(t/rng.uniform(.0025, .005))*(np.tanh(1.2*y)*np.exp(-t/decay) + stick)
 
 
 def wrap_add(track, start, x):
@@ -330,16 +402,38 @@ def wrap_add(track, start, x):
 
 
 def room(mix, send, rng):
-    # Decorrelated early reflections and a filtered diffuse tail, RT60 ~0.85s.
-    t = timeline(.90)
+    # Stereo room. Each source has its own pair of paths to the ears.
+    # Low-mid reflections survive longer than the wire and pick noise.
+    t = timeline(1.1)
+    for source in range(2):
+        for channel in range(2):
+            same = source == channel
+            impulse = band(rng.normal(size=len(t)), 195, 3850 if same else 3160)
+            impulse *= np.exp(-7.5*t)*ramp((t-.029)/.032)
+            impulse *= (.204 if same else .137)/np.linalg.norm(impulse)
+            for ms, gain in [(20, .105), (31, -.083), (48, .065), (74, .043)]:
+                delay = ms+rng.uniform(-2, 2)+(0 if same else 5)
+                impulse[round(RATE*delay*.001)] += gain*(1 if same else .62)
+            wet = signal.oaconvolve(send[:, source], impulse.astype(np.float32))
+            wrap_add(mix[:, channel], 0, wet)
+
+
+def brush_bed(mix, rng, name, beat):
+    # Quiet room air and moving brushes. Derive intensity from a slow
+    # envelope of the performed music. Keep filter history at beat zero.
+    from scipy.ndimage import uniform_filter1d
+    count = len(mix)
+    level = np.sqrt(uniform_filter1d(np.mean(mix*mix, axis=1), RATE//3, mode="wrap"))
+    level = .56*level+.44*level.mean()
+    gain = {"forest": .077, "editor": .063, "groove": .054, "menu": .041}.get(name, .048)
     for channel in range(2):
-        impulse = band(rng.normal(size=len(t)), 260, 4700)
-        impulse *= np.exp(-8.3*t)*(t>.039)
-        impulse *= .31 / np.linalg.norm(impulse)
-        for ms, gain in [(16, .08), (29, -.061), (47, .044), (65, .033)]:
-            impulse[round(RATE*(ms+rng.uniform(-3, 3))*.001)] += gain
-        wet = signal.oaconvolve(send, impulse.astype(np.float32))
-        wrap_add(mix[:, channel], 0, wet)
+        air = rng.standard_normal(count, dtype=np.float32)
+        y = band(np.r_[air[-1024:], air], 530, 4150)[1024:].astype(np.float32)
+        y *= gain/np.std(y)
+        for start in range(0, count, RATE):
+            ix = np.arange(start, min(start+RATE, count))
+            pulse = 1+.19*np.sin(TAU*2*ix/(RATE*beat)+.6*channel)
+            mix[ix, channel] += y[ix]*pulse*level[ix]
 
 
 # Attack consonant, open vowel and optional closing vowel. These are
@@ -349,19 +443,35 @@ HOOK = ("ra do ka ne fu ui ha ya  fi te ki ne sa ai yu ha "
 VERSE = "ni ya ho we ai he ne ya ki yo ai ne wa hi yo".split()
 RHYTHM = "ka te fu ma yo ti se ho ki ha yu ke ra da".split()
 FORMANTS = {
-    "a": (835, 1350, 2780, 3630), "o": (580, 1030, 2610, 3400),
-    "u": (420, 950, 2380, 3410), "e": (635, 1690, 2680, 3650),
+    "a": (735, 1310, 2780, 3630), "o": (580, 1440, 2610, 3400),
+    "u": (445, 970, 2440, 3410), "e": (635, 1690, 2680, 3650),
     "i": (415, 2120, 3080, 3890), "n": (275, 1170, 2200, 2860),
 }
 
 
-def throat(source, vowel, scale):
-    out = .14*source
-    for f, width, gain in zip(FORMANTS[vowel], (125, 154, 208, 260), (1.64, 1.85, .60, .29)):
-        center = f*scale
-        b, a = signal.iirpeak(center, center/width, fs=RATE)
-        out = out + gain*signal.lfilter(b, a, source)
-    return out
+def throat(source, path):
+    # Four moving parallel resonators. Translate to complex baseband,
+    # integrate with a one-pole lowpass and rotate back. A continuous
+    # phase accumulator moves the poles without resetting filter state.
+    voice = .066*source
+    for center, width, gain in zip(path, (91, 164, 266, 330), (1.54, 2.02, .84, .41)):
+        carrier = np.exp(1j*TAU/RATE*np.cumsum(center))
+        radius = np.exp(-np.pi*width/RATE)
+        state = signal.lfilter([1-radius], [1., -radius], source*carrier.conj())
+        voice += 2*gain*(carrier*state).real
+    return voice
+
+
+def glottis(phase, opening, closure):
+    # Rosenberg flow pulse with the differentiated lip radiation term.
+    # A narrow closing phase drives the upper resonances. The folds stay
+    # closed for the rest of each cycle.
+    u = phase % 1
+    rise = .5-.5*np.cos(np.pi*np.minimum(u/opening, 1))
+    fall = np.cos(np.pi*.5*np.clip((u-opening)/closure, 0, 1))
+    flow = rise*fall
+    source = np.diff(flow, prepend=flow[0])
+    return source/(np.std(source)+1e-8)
 
 
 # Entry, nucleus, sustained centre, exit (cents). UX at 20.046 s:
@@ -377,83 +487,96 @@ VERSE_PATHS = (
 )
 
 
-def sing(kind, hz, hold, gesture, note, path, double=False):
-    # Glottal pulse train, fractional event times, additive
-    # aspiration, moving parallel oral/nasal resonances and unvoiced attacks.
-    opera = kind == "nasal"
-    shout = kind == "cry"
+def sing(kind, hz, hold, gesture, note, path, glide, index, double=False):
+    opera, shout = kind == "nasal", kind == "cry"
     consonant, vowel = gesture
-    t = timeline(hold+.12)
-    u = t/hold
     rng = note.rng
-    attack = min(rng.uniform(.052, .095) if consonant in "sfh" else rng.uniform(.018, .05), hold*.26)
-    knots = np.arange(0, t[-1]+.05, .032)
-    jitter = np.interp(t, knots, rng.normal(0, .0027, len(knots)))
-    # Start with a straight tone. Vibrato grows after the vowel opens.
-    vibrato = note.depth*np.log(2)/1200 * (1.7 if opera else 1.)
-    phase_v = TAU*note.rate*t + rng.uniform(-.65, .65) + .35*np.sin(TAU*1.7*t)
-    onset = rng.uniform(.09, .21) if opera else rng.uniform(.17, .32)
-    bloom = np.clip((t-onset)/.18, 0, 1)
-    contour = np.interp(u, [0., .17, .73, 1.03], path)
-    scoop = note.bend*(.14 if shout else .081 if opera else .031)
-    pitch = (2**(contour/1200) - scoop*np.exp(-t/.038) + jitter
-             + vibrato*bloom*np.sin(phase_v))
+    t = timeline(hold+.29)
+    u = t/hold
+    breath = consonant in "sfh"
+    attack = min(rng.uniform(.046, .069) if breath else rng.uniform(.02, .043), hold*.29)
+    knots = np.arange(0, t[-1]+.05, .029)
+    jitter = np.interp(t, knots, rng.normal(0, 3.2, len(knots)))
+    # Carry the previous pitch through the new consonant. UX at 20 s
+    # has an almost straight E4, then D4. Leave those long nuclei steady
+    # until their release and let the answering voice vibrate earlier.
+    rate = rng.uniform(5.2, 5.8)
+    pulse = TAU*rate*t+rng.uniform(-.8, .8)+.28*np.sin(TAU*1.73*t)
+    steady = index in (0, 1, 4, 5) and not double
+    depth = rng.uniform(9, 15) if steady else rng.uniform(26, 43)
+    bloom = ramp((t-(hold*.53 if steady else .084))/.18)
+    contour = np.interp(u, [0., .16, .73, 1.03], path)
+    portamento = ramp(t/rng.uniform(.054, .091))
+    cents = glide*(1-portamento)+portamento*contour+jitter+depth*bloom*np.sin(pulse)
+    if index == 8:
+        # D4 preparation, then the observed return to ~1316 Hz at 5.6 s.
+        cents -= 175*(1-ramp((t-.19)/.13))
+    if index == 3:
+        cents -= 160*(1-ramp((t-.025)/.135))
+    pitch = 2**(cents/1200)
     if shout:
         pitch *= 1 + ((.62*u-.37) if hold > 1 else .095*np.sin(u*np.pi))
-    phase = np.cumsum(hz*pitch/RATE) + rng.random()
-    cycles = np.flatnonzero(np.diff(phase % 1) < 0)
-    frac = (1-phase[cycles] % 1)/np.diff(phase)[cycles]
-    impulses = np.zeros_like(t)
-    impulses[cycles] = 1-frac
-    impulses[cycles+1] = frac
-    # A broad voiced source with a gentle rolloff above the singer's formant.
-    buzz = band(impulses, 100, 3900)
-    # Source tilt. A train of raw impulses exaggerates upper harmonics.
-    buzz = signal.lfilter([.47], [1., -.53], buzz)
-    buzz /= np.std(buzz)+1e-8
-    air = noise(rng, t, 650, 7300)
-    # Extra air on the consonant and the open glottis at release.
-    air *= note.edge
-    source = buzz + air*((.14 if shout else .046)+.14*np.exp(-t/.044)
-                         + .11*np.clip((u-.81)*5, 0, 1))
-    scale = rng.uniform(.98, 1.02)*(.86 if shout else 1.08 if opera else 1.)
+    phase = np.cumsum(hz*pitch/RATE)+rng.random()
+    opening = rng.uniform(.39, .47)+.036*np.sin(pulse-.34)
+    closure = rng.uniform(.084, .117)+.049*ramp((u-.69)/.36)
+    buzz = glottis(phase, opening, closure)
+    air = note.edge*noise(rng, t, 670, 6900)
+    source = buzz+air*((.15 if shout else .065)+.22*np.exp(-t/.053)+.21*ramp((u-.8)/.2))
+    scale = rng.uniform(.986, 1.014)*(.88 if shout else 1.06 if opera else 1.)
     if double:
-        scale *= 1.045
-    # Smooth mouth opening and vowel travel. Interpolate resonator
-    # outputs so there is no discontinuity in filter state.
-    opening = "i" if consonant in "yts" else "u" if consonant in "wfr" else "e"
-    mouth = np.clip((t-attack*.45)/min(.13, hold*.38), 0, 1)
-    mouth *= mouth*(3-2*mouth)
-    voice = ((1-mouth)*throat(source, opening, scale*.96)
-             + mouth*throat(source, vowel, scale))
-    if kind == "lead":
-        # Keep the hook open and clear above the octave doubles.
-        voice -= .34*band(voice, hz*2.68, hz*3.29)
-        voice -= .37*band(voice, hz*4.54, hz*5.33)
-    if consonant in "nmr" or opera:
-        nasality = .78*np.exp(-t/.07) + (.26 if opera else .03)
-        voice += nasality*(throat(source, "n", scale)-voice)
-    if consonant in "au" or hold > .46:
-        closing = "i" if vowel in "aeu" else "u"
-        morph = np.clip((u-rng.uniform(.51, .7))*3, 0, 1)
-        morph *= morph*(3-2*morph)
-        voice += morph*(throat(source, closing, scale)-voice)*(.86 if consonant in "au" else .37)
-    voice *= envelope(t, attack+.019, .17, .84, hold*.94, .027)
-    voice *= 1+.085*bloom*np.sin(phase_v+.33)+.06*np.cos(TAU*2.3*t)
+        scale *= 1.036
+    # Move the resonances through the consonant, nucleus and closing
+    # vowel. Tongue and lip motion continue partway through long holds.
+    initial = ("n" if consonant in "nmr" else "i" if consonant in "yts"
+               else "u" if consonant in "wfr" else "e")
+    closing = "i" if vowel in "aeu" else "u"
+    mouth = ramp((t-attack*.49)/min(.127, hold*.42))
+    close = ramp((u-rng.uniform(.57, .78))/.23)*(.86 if consonant in "au" else .56)
+    target = np.array(FORMANTS[vowel], dtype=float)
+    if index in (4, 5):
+        target[:2] = (443, 935) if index == 4 else (498, 990)
+    if index == 1:
+        target[:2] = (586, 1464)
+    if index == 0:
+        target[:2] = (778, 1316)
+    if opera:
+        target = .75*target+.25*np.array(FORMANTS["n"])
+    trajectory = []
+    for start, mid, end in zip(FORMANTS[initial], target, FORMANTS[closing]):
+        moving = start+(mid-start)*mouth
+        moving += (end-moving)*close
+        trajectory.append(scale*moving*(1+.021*np.sin(TAU*rng.uniform(1.4, 2.8)*t)))
+    voice = throat(source, trajectory)
+    if index in (0, 1, 4, 5):
+        # The opening E carries a strong third and a dominant fourth
+        # partial. In the A–B response the second partial leads instead.
+        # Keep a little noisy nasal radiation around the third on E and D.
+        if index in (0, 1):
+            center = 3*hz
+            voice += .72*signal.lfilter(*signal.iirpeak(center, 8., fs=RATE), source)
+        if index == 0:
+            voice -= .52*signal.lfilter(*signal.iirpeak(2*hz, 6., fs=RATE), voice)
+        voice -= .56*signal.lfilter(*signal.iirpeak(5*hz, 8., fs=RATE), voice)
+        voice += .13*air
+
+    voice *= envelope(t, attack+.022, .17, .82, hold*.94, .037)
+    voice *= 1+.092*bloom*np.sin(pulse+.33)+.077*np.cos(TAU*2.3*t)
     if consonant in "ktd":
-        # Closure and release burst before the nucleus.
-        voice *= np.clip((t-attack*.58)/.021, 0, 1)
-        burst = noise(rng, t, {"k": 1560, "t": 3750, "d": 740}[consonant], 8700)
-        voice += .34*note.edge*burst*envelope(t, .004, .008, .23, .017, .009)
-    elif consonant in "sfh":
-        burst = noise(rng, t, {"s": 4150, "f": 2200, "h": 610}[consonant], 9700)
-        voice += .22*note.edge*burst*envelope(t, .012, .025, .64, attack*.83, .026)
-    return np.tanh(.68*voice)
+        voice *= ramp((t-attack*.57)/.025)
+        burst = noise(rng, t, {"k": 1690, "t": 3480, "d": 870}[consonant], 6590)
+        voice += .27*note.edge*burst*envelope(t, .005, .013, .23, .023, .011)
+    elif breath:
+        burst = noise(rng, t, {"s": 3510, "f": 2520, "h": 830}[consonant], 6580)
+        voice += .21*note.edge*burst*envelope(t, .012, .03, .68, attack*.83, .018)
+    else:
+        voice += .084*air*envelope(t, .008, .022, .52, .038, .014)
+    voice[-441:] *= ramp(np.linspace(1, 0, 441))
+    return np.tanh(.67*voice)
 
 
 def scratch(hold, rng):
     # Moving groove under a virtual stylus, excited solely by filtered noise.
-    t = timeline(hold+.05)
+    t = timeline(hold+.10)
     path = np.sin(np.pi*(t/hold-.15))
     table = noise(rng, t, 340, 3900)
     y = np.interp(path, np.linspace(-1, 1, len(table)), table)
@@ -463,7 +586,9 @@ def scratch(hold, rng):
 def vocals(mix, send, part, playing):
     kind = part["voice"]
     level = 10**(part["gain_db"]/20)
+    previous, end = None, -1
     for i, (pitch, onset, duration, velocity) in enumerate(part["notes"]):
+        idx = -1
         fast = kind == "lead" and 136 <= onset < 200
         if kind == "lead" and not fast:
             first = max(b for b in (32, 104, 200, 232) if b <= onset)
@@ -491,39 +616,46 @@ def vocals(mix, send, part, playing):
             hz = 440*2**((pitch-69+note.cents/100)/12)
             if fast:
                 path = VERSE_PATHS[(i+j)%8]
-            x = sing(kind, hz, hold, gesture, note, path)
+            glide = -89*note.bend
+            if previous is not None and at-end < .15 and kind != "cry":
+                glide = np.clip(1200*np.log2(previous/hz), -260, 240)
+            previous, end = hz, at+duration/beats
+            if idx == 5:
+                hold *= .68  # UX 3.5–4.1 s then a breath before the cries.
+            x = sing(kind, hz, hold, gesture, note, path, glide, idx)
             gain = level*velocity/100*note.gain
             if kind == "lead" and not fast:
-                gain *= (1.04, .94, .82, .89, 1.02, 1., .84, .73)[idx%8]
+                gain *= (1.07, .84, .82, .89, .83, .76, .84, .73)[idx%8]
             if fast and j:
                 gain *= rng.uniform(.61, .93)
             pan = part["pan"]
             wrap_add(mix[:, 0], start, x*(gain*np.sqrt(1-pan)))
             wrap_add(mix[:, 1], start, x*(gain*np.sqrt(1+pan)))
-            wrap_add(send, start, x*gain)
+            for channel in range(2):
+                wrap_add(send[:, channel], start, x*gain)
             if kind == "lead" and not fast:
                 # Loose double plus a quieter sung response on longer holds.
                 for channel, detune in enumerate((.994, 1.008)):
-                    high = channel == 1 and idx in (4, 5, 12, 14, 20, 21, 24, 27)
+                    high = channel == 1 and idx in (12, 14, 20, 21, 24, 27)
                     ratio = 1.5 if high else 1.
-                    y = sing(kind, hz*detune*ratio, hold*.98, gesture, note, path, True)
-                    wrap_add(mix[:, channel], start+int(rng.integers(383, 813))+channel*531, y*gain*(.36 if high else .45))
+                    y = sing(kind, hz*detune*ratio, hold*.98, gesture, note, path, glide, idx, True)
+                    wrap_add(mix[:, channel], start+int(rng.integers(383, 813))+channel*531, y*gain*(.26 if high else .31))
 
 
 # Audition targets leave headroom for combat. Offsets below are trims on
 # the study faders. Extra parts and articulation changes live here so that
 # the published transcriptions and their paired MIDI stay reproducible.
-TARGETS = {"menu": -22.55, "editor": -22.87, "tutorial": -21.95, "reeds": -22.78,
-           "forest": -22.55, "twang": -22.52, "plucks": -20.65, "groove": -21.93}
+TARGETS = {"menu": -22.55, "editor": -22.87, "tutorial": -21.51, "reeds": -22.78,
+           "forest": -22.55, "twang": -22.40, "plucks": -20.18, "groove": -21.93}
 TRIM = {
     "menu": {"crash": -4, "hat": 1, "snare": -.5},
-    "editor": {"bass": 1, "hat": 4, "kick": -1, "snare": 2},
+    "editor": {"bass": -1, "hat": 1, "kick": -5, "snare": -1},
     "tutorial": {"kick": -4, "bass": -3, "koto": 6, "flute": 1, "hat": 7, "crash": -7},
     "reeds": {"snare": 1, "hat": 2, "bass": -1, "pad": -2, "guitar": 1},
-    "forest": {"hat": 1, "kick": -2, "bass": -1, "koto": 2, "snare": 3},
+    "forest": {"hat": 0, "kick": -4, "bass": -2, "koto": 4, "snare": 0},
     "twang": {"kick": -4, "bass": -2, "hat": 6, "guitar": 2, "erhu": 3, "koto": 2},
     "plucks": {"kick": -2, "bass": -2, "hat": 5, "koto": 4, "flute": 2, "erhu": 3},
-    "groove": {"kick": 2, "bass": -4, "hat": 6, "snare": 3, "koto": 2},
+    "groove": {"kick": 1, "bass": -4, "hat": 4, "snare": 3, "koto": 1},
 }
 
 
@@ -550,7 +682,14 @@ def arrange(score, study=False):
         # a second short attack, then a roll with a descending slide.
         drop("bass", 0, 12)
         for i, key in enumerate((49, 42, 47, 40, 45, 39)):
-            add("bass", 0, 0, [(key, i*2, 1.14, 46), (key, i*2+1.47, .46, 41)])
+            if study:
+                add("bass", 0, 0, [(key, i*2, 1.14, 46), (key, i*2+1.47, .46, 41)])
+            else:
+                # sD5 16.355 gives 138, 92, 123, 82, 109, 78 Hz. Keep
+                # the lower roots, easing their sub level at the pickup.
+                add("bass", 0, 0, [(key, i*2, 1.17, 50 if i%2 else 47),
+                                   (key, i*2+1.47, .43, 36+i)])
+                chord(i*2+.018, (key+12, key+19), 1.39 if i%2 else 1.64, 47+i*3)
         add("snare", 0, 0, [(38, 12+i, .18, 60) for i in (0, .75, 1.25, 1.75, 2.25, 2.75, 3.25)])
         if name == "twang":
             # Village 12–18 s. High answer down to the long, bent C#.
@@ -609,16 +748,38 @@ def arrange(score, study=False):
             add("hat", 0, 0, [(42, b+2.75, .12, 42) for b in range(56, 72, 4)])
         for b in range(0, 176, 4):
             add("kick", 0, 0, [(36, b+t, .2, v) for t, v in ((0, 99), (1.5, 112), (3.5, 107))])
-            chord(b+.39, (53, 60), .46 if b < 8 else .16, 55)
-            chord(b+2.43, (53, 58), .15, 42)
+            if study:
+                chord(b+.39, (53, 60), .46 if b < 8 else .16, 55)
+                chord(b+2.43, (53, 58), .15, 42)
+            else:
+                chord(b+.39, (53, 60), .46 if b < 8 else .24, 55)
+                chord(b+2.43, (53, 58) if b%16 < 8 else (58, 65), .22, 44)
+                if b%16 in (4, 12):
+                    add("hat", 0, 0, [(42, b+1.75, .12, 39), (42, b+3.25, .1, 32)])
+                if b%16 == 12:
+                    add("snare", 0, 0, [(38, b+2.75, .1, 35)])
             if b >= 8:
                 chord(b+.04, (53, 60, 65), 3.8, 42, "pad")
         for start in (56, 120):
             drop("bass", start, start+16)
             for i, root in enumerate((34, 41, 34, 41)):
                 b = start+4*i
-                add("bass", 0, 0, [(root, b, 1.25, 85), (root, b+1.5, .78, 76),
-                                   (36, b+2.5, .78, 83), (36, b+3.5, .38, 77)])
+                if study:
+                    add("bass", 0, 0, [(root, b, 1.25, 85), (root, b+1.5, .78, 76),
+                                       (36, b+2.5, .78, 83), (36, b+3.5, .38, 77)])
+                else:
+                    add("bass", 0, 0, [(root, b, 1.03, 85), (root, b+1.5, .67, 76),
+                                       (36, b+2.21, 1.02, 75), (36, b+3.5, .38, 69)])
+                    # The upper octave near 116 Hz leads the low Bb.
+                    if root == 34:
+                        add("bass", 0, 0, [(46, b+.008, .36, 65)])
+                    add("bass", 0, 0, [(root, b+1, .32, 45+i*5), (36, b+3.25, .17, 38)])
+                    add("flute", -20, -.14, [(p, b+t, d, 42+i*3) for p, t, d in
+                                             [(72, .19, 1.85), (70 if i%2 else 68, 2.18, .89)]])
+        if not study:
+            parts["snare"]["notes"] = [
+                (p, b, d, v*(.54 if b%64 in (61, 63) else .81 if b%64 in (59, 1, 3) else 1))
+                for p, b, d, v in parts["snare"]["notes"]]
     elif name == "plucks":
         # A_m at 91.13. The first 16 seconds have an exposed high line
         # with ringing fifths and very little kit. Drums enter in stages.
@@ -690,19 +851,52 @@ def arrange(score, study=False):
             keys = (54, 59, 62, 66) if section_a else (
                 (55, 59, 62), (54, 59, 62), (55, 59, 62), (54, 59, 62),
                 (54, 57, 62), (54, 57, 62), (54, 57, 61), (54, 58, 61))[((b-112)//4) % 8]
-            for t, v in ((.76, 82), (1.56, 47), (2.76, 73), (3.42, 51)):
-                chord(b+t, keys, .24 if v > 60 else .12, v)
+            if study:
+                for t, v in ((.76, 82), (1.56, 47), (2.76, 73), (3.42, 51)):
+                    chord(b+t, keys, .24 if v > 60 else .12, v)
+            else:
+                for j, (t, v) in enumerate(((.76, 86), (1.56, 47), (2.76, 77), (3.42, 51))):
+                    # Alternate inversions and clip the answering upstrokes.
+                    voicing = keys[1:]+(keys[0]+12,) if (b//4+j)%3 == 1 else keys
+                    chord(b+t, voicing, .27 if v > 60 else .16, v)
+                if section_a and b%16 == 12:
+                    add("snare", 0, 0, [(38, b+2.75, .15, 34), (38, b+3.5, .13, 29)])
             if section_a:
                 add("hat", 0, 0, [(42, b+t, .1, 54) for t in (.75, 1.75, 2.75, 3.75)])
                 if not study:
                     add("hat", 0, 0, [(42, b+t, .1, 40) for t in (.25, 1.25, 2.25, 3.25) if b%8 == 0])
             if 64 <= b < 112 or 192 <= b < 256:
-                chord(b, (71, 78, 83), 3.9, 85, "pad")
-                add("flute", -22, .32, [(83, b+.17, 2.85, 74), (78, b+3, .82, 65)])
+                if study:
+                    chord(b, (71, 78, 83), 3.9, 85, "pad")
+                    add("flute", -22, .32, [(83, b+.17, 2.85, 74), (78, b+3, .82, 65)])
+                else:
+                    # LNP 3.2–4.2 s has distinct 982, 738 and 657 Hz
+                    # plateaux. Bend the answer between the stepped calls.
+                    call = (83, 81, 78, 76)[(b//4)%4]
+                    chord(b+.16, (71, call), 1.38, 54, "pad")
+                    add("flute", -22, .32, [(call, b+.17, 1.14, 61), (78, b+3, .72, 65)])
+                    if b%16 == 4:
+                        add("slide", -24, -.22, [(83, b+2.37, 1.49, 74)])
     elif name == "editor":
         # Replace guide patches with the two sung lines. Guitar continues
         # through the build and is sparser beneath the voices.
         parts["flute"].update(voice="lead", pan=.015, gain_db=-13.5)
+        if not study:
+            # The bass is still moving between the kicks. UX 20.046 has
+            # 82 Hz, a B1 pickup, then 55/110 resolving to 62/124 Hz.
+            parts["bass"]["notes"] = [(p, b, min(.82, d*1.62), v)
+                                      for p, b, d, v in parts["bass"]["notes"]]
+            for first in (32, 104, 200, 232):
+                drop("bass", first, first+32)
+                for j in range(4):
+                    b = first+j*8
+                    root = 40 if j%2 == 0 else 35
+                    add("bass", 0, 0, [(p, b+t, d, v) for p, t, d, v in [
+                        (40, 0, 1.18, 78), (35, 1.3, .83, 60), (40, 2.17, .61, 61),
+                        (35, 2.79, 1.11, 76), (33, 4, 1.24, 86), (35, 5.21, .93, 62),
+                        (35, 6.24, .91, 79), (root, 7.44, .42, 56)]])
+                    add("hat", 0, 0, [(42, b+3.25, .12, 37), (46, b+6.75, .15, 30+j*3)])
+                    add("snare", 0, 0, [(38, b+5.72, .18, 28+j*3)])
         parts["erhu"].update(voice="nasal", pan=-.05, gain_db=-14.5)
         for b in range(16, 264, 4):
             if 64 <= b < 72:
@@ -746,10 +940,14 @@ def arrange(score, study=False):
         parts["hat"]["notes"] = [(p, b, d, v*.27 if b in (3.5, 5.5, 7.5, 9.5, 11.5) else v)
                                  for p, b, d, v in parts["hat"]["notes"]]
     if not study and name == "groove":
-        # Stereo string answer doubles the longer flute calls.
+        # Release the high pedal between calls. The string pair answers
+        # on the offbeat instead of doubling every sustained note.
+        parts["koto"]["notes"] = [(p, b, min(d, .79), v*.74)
+                                  if 64 <= b < 112 or 192 <= b < 256 else (p, b, d, v)
+                                  for p, b, d, v in parts["koto"]["notes"]]
         for b in (64, 80, 96, 192, 208, 224, 240):
             for i, p in enumerate((78, 76, 74, 71)):
-                chord(b+i*4, (p-12, p), 3.42, 81, "pad")
+                chord(b+i*4+1.43, (p-12, p), .97, 58, "pad")
         # B turnaround. The subdivisions lean into the gaps left by the
         # snare. Keep the last call above the nominal C# (~559 Hz).
         def answer(b):
@@ -784,9 +982,9 @@ def articulation(name, kind, onset):
         return (-2.4 if 128 <= onset < 160 else 0), .91
     if name == "forest":
         if onset < 8:
-            return (-2 if kind in ("kick", "snare") else -5), 1.68
+            return (1 if kind in ("kick", "snare") else -4), 1.68
         if 56 <= onset < 72 or 120 <= onset < 136:
-            return (0 if kind in ("hat", "guitar", "snare") else -2), 1.74
+            return (-3 if kind == "snare" else 0 if kind in ("hat", "guitar", "bass") else -2), 1.74
         return 0, 1.76
     if name == "tutorial":
         high = 16 <= onset < 32 or 88 <= onset < 104
@@ -821,7 +1019,7 @@ def perform(score):
     frames = round(score["bars"]*score["beats_per_bar"]*beat*RATE)
     rng = np.random.default_rng(score["seed"])
     mix = np.zeros((frames, 2), np.float32)
-    send = np.zeros(frames, np.float32)
+    send = np.zeros_like(mix)
     playing = Performance(score)
     name = score["id"]
     for part in arrange(score):
@@ -831,41 +1029,42 @@ def perform(score):
             continue
         pan = part["pan"]
         gain = 10**(part["gain_db"]/20)
-        wet = {"kick": .09, "bass": .08, "snare": .74, "hat": .31,
+        wet = {"kick": .16, "bass": .25, "snare": .94, "hat": .55,
                "guitar": 1.16, "pad": 1.35}.get(kind, 1.)
         for i, (pitch, onset, duration, velocity) in enumerate(part["notes"]):
             note = playing.note(kind, i, onset, duration)
             if kind == "scratch":
                 y = scratch(note.hold, note.rng)
             elif kind in ONE_SHOTS and kind != "bell":
-                y = drum(kind, pitch, note, name)
+                y = drum(kind, pitch, note, name, velocity, onset)
             else:
                 hz = 440 * 2**((pitch-69+note.cents/100)/12)
                 y = pitched(kind, hz, note, name)
-            y[:32] *= np.linspace(0, 1, 32)
-            y[-96:] *= np.linspace(1, 0, 96)
+            # Only the last fraction of the exponential release remains.
+            y[-441:] *= ramp(np.linspace(1, 0, 441))
             start = note.start
             level, stereo = articulation(name, kind, onset)
             x = unit(y).astype(np.float32)*(gain*velocity/100*note.gain*10**(level/20))
-            position = np.clip(pan*stereo, -.86, .86)
-            wrap_add(send, start, x*(wet*stereo))
-            wrap_add(mix[:, 0], start, x*np.sqrt(1-position))
-            wrap_add(mix[:, 1], start, x*np.sqrt(1+position))
-    # Two short modulated reflection paths in the sides. Circular indices
-    # give the same starting room on the first and subsequent repetitions.
+            position = np.clip(pan*stereo+note.rng.normal(0, .045 if pan else .01), -.78, .78)
+            for channel, power in enumerate((1-position, 1+position)):
+                dry = x*np.sqrt(power)
+                wrap_add(mix[:, channel], start, dry)
+                wrap_add(send[:, channel], start, dry*(wet*stereo))
+    # Modulated early side reflections bridge the strum and the room.
     for channel, cycles in enumerate([47, 53]):
         for start in range(0, frames, RATE):
             ix = np.arange(start, min(start+RATE, frames))
-            delayed = ix - 811 + 46*np.sin(TAU*cycles*ix/frames)
+            delayed = ix - 911 + 46*np.sin(TAU*cycles*ix/frames)
             whole = np.floor(delayed).astype(int)
-            mix[ix, channel] += .208*((whole+1-delayed)*send[whole % frames]
-                                      + (delayed-whole)*send[(whole+1) % frames])
+            mix[ix, channel] += .153*((whole+1-delayed)*send[whole % frames, 1-channel]
+                                      + (delayed-whole)*send[(whole+1) % frames, 1-channel])
     room(mix, send, rng)
+    del send
+    brush_bed(mix, rng, name, beat)
     # Static saturation, with the same transfer function across the seam.
     np.tanh((1.85 if name in ("editor", "menu", "twang") else 1.26)*mix, out=mix)
     # Roll off cymbal and wire fizz. Prime the filter from the previous bar.
-    cutoff = {"tutorial": 11700, "editor": 11300, "plucks": 11900, "twang": 11400,
-              "reeds": 9450, "menu": 9700, "groove": 10800}.get(name, 9900)
+    cutoff = 7600 if name in ("editor", "forest", "menu", "groove") else 8600
     cabinet = signal.butter(2, cutoff, fs=RATE, output="sos")
     for channel in range(2):
         primed = np.r_[mix[-512:, channel], mix[:, channel]]
@@ -878,44 +1077,44 @@ def perform(score):
 # The same snapshot applies each time an arrangement section returns.
 MIX = {
     "menu": {
-        "open": (0.4, -1.7, -0.23, 0.09, [1.5, -0.5, -1, 1, 1, -2, 2, 3.5, -12]),
-        "bass": (-0.3, 4, 0.33, 0.15, [5, 0, 1, -0.5, 0, 0.5, -1, -3.5, 5]),
-        "reply": (-1, -3, 0.19, 0.44, [-2, 0, 1, 0, -1, 0.5, -1, -1.5, 5]),
+        "open": (.54, -1.4, -.4, .18, [.5, -.5, -.5, -2.5, 1, 0, 4.5, 5.5, -13]),
+        "bass": (-.47, 2.8, .32, .20, [6, 0, 1, -3, -1, 1, 0, -1, 5]),
+        "reply": (-1.31, -3.9, .24, .42, [-1, 0, 1, -1, -2.5, 0, 0, .5, 5]),
     },
     "editor": {
-        "open": (-1.4, -0.3, 0.18, -0.09, [0.5, -5.5, -3, 6.5, 1, -2.5, -1, -1.5, -1]),
-        "hook": (-2.2, -1.3, -0.16, 0.18, [0, 0.5, 0, 2.5, 0, -1.5, -5.5, -0.5, 5]),
-        "verse": (-1.8, -4.8, -0.22, -0.04, [6, -6, 0.5, 5, 4.5, -4.5, -2, -1, 5.5]),
-        "rhythm": (-1.85, -4, -0.31, -0.34, [4, -4.5, -0.5, 5, 4, -7, -3, 1.5, 4]),
+        "open": (-2.28, 0, .22, -.09, [3, -2.5, 0, 3, 2, -2, 2, 2, 1]),
+        "hook": (-4.18, -.2, -.27, .16, [2, 3, 4, -1.5, -2, .5, 0, 4.5, 7]),
+        "verse": (-3.77, -3.5, -.32, -.04, [10, -2, 2, 1, 2.5, -3, 0, 3, 7]),
+        "rhythm": (-2.83, -3.1, -.42, -.21, [7, -2, .5, 2, 1, -7, 1, 6, 6]),
     },
     "tutorial": {
-        "pipe": (-1.05, -2, 0.18, 0.25, [10, -6, 7, 1, 0, 6, 0.5, 2, 0]),
-        "pluck": (-0.9, 0.2, 0.54, 0.19, [9, -2, 0, -1, 5, -5, 3, 7, 5]),
-        "reply": (-0.9, -0.75, -0.3, 0.34, [11, -3.5, 3, -0.5, 6, -4.5, -1, 4, 5]),
+        "pipe": (-.65, 0, .28, .25, [11, -5, 7, 1, 0, 7, 2.5, 3, 0]),
+        "pluck": (-.32, 0, .78, .14, [10, -1, -2, -3, 4, -4, 3, 8, 5]),
+        "reply": (-.3, -.9, -.4, .34, [12, -3, 0, -2, 5, -2, .5, 6, 6]),
     },
     "reeds": {
-        "open": (-2, -5.3, 0.16, 0.16, [-1.5, -2, -9, 6, 1, -1, 1.5, 0, -10]),
-        "bass": (-0.65, 1.6, 0.44, -0.41, [-0.5, 0, 1, 1, 2, -2, -3, -3, 3.5]),
-        "bow": (-1.9, -3, -0.11, -0.13, [2.5, -1, 2.5, 2.5, 7.5, -3, -6.5, 0.5, 4.5]),
+        "open": (-1.9, -4, .23, .16, [-3, -3, -7, 7, 1, -1, 1, 0, -10]),
+        "bass": (.35, 1, .36, -.31, [.5, 0, 0, -1, 2, -2.5, -3, -2, 3]),
+        "bow": (-2.2, -3, -.2, -.12, [4, -1, 2.5, 1, 7, -3, -5.5, 2.5, 4]),
     },
     "forest": {
-        "open": (-0.35, 1.6, 0.52, 0.23, [-1, 5, -3.5, 1, 3, 2, -3, -4, 6]),
-        "bass": (-2.68, -0.5, -0.29, -0.31, [-3.5, 2, -1.5, 2, -1, 3, -0.5, -4.5, 5]),
+        "open": (-1.55, .18, .52, .25, [-3, 2, -1, 4, 5, 3, 0, -1, 7]),
+        "bass": (-2.21, .3, -.47, -.10, [-3, .5, 4.5, -.5, -8, 4, 2, -.75, 7]),
     },
     "twang": {
-        "open": (-0.15, -2.7, 0.44, 0, [8, -4, 2, 3, 0.5, -2, 2.5, 4, 4]),
-        "wah": (0, -2.6, -0.15, 0.15, [2, -1.5, 0.5, 1, 1.5, -1, 1.5, 0.5, 4]),
-        "reply": (-1.75, 0.2, -0.08, 0.01, [1, 0, 1, -1, 5, -6, 2, 0, 2]),
+        "open": (-.2, -3, .61, 0, [10, -3, 2, -.5, .5, -.5, 4.5, 6, 4]),
+        "wah": (-.4, -2.8, -.25, .15, [4, -.5, 2, -.5, 0, -1.5, 2.5, 1, 4]),
+        "reply": (-1.3, -.5, -.18, .1, [3, .5, 0, -2, 4, -7, 3, .5, 2]),
     },
     "plucks": {
-        "open": (-2.35, 7.5, 0.61, 0.17, [0, 2, 9, -2.5, -7, -2, 0.5, 1, -4]),
-        "pickup": (3, -1.2, 0.4, 0.26, [-11, 3, 4, -8, 2, 2.5, 4.5, -1, -3.5]),
-        "pluck": (2.15, 0.65, 0.5, -0.05, [5, -3, -1, 0, 3, -2, 3.5, 3.5, 2]),
+        "open": (-2.02, 6.3, .91, .17, [0, 5, 9, -4, -7, 0, .5, 1, -4]),
+        "pickup": (2.38, 1.8, .60, .26, [-11, 5, 2, -10, 2, 4, 4.5, -1, -3]),
+        "pluck": (3.3, .15, .38, 0, [5, -4, -2, -1, 3, 0, 4, 4, 2]),
     },
     "groove": {
-        "kick": (1.25, 3.9, 0.55, 0.43, [-4, 3, -2.5, -1, -2, -2.5, -2.5, -0.5, 3.5]),
-        "riff": (0.95, 4.5, 0.44, -0.08, [-5, 2.5, -1.5, 3, -0.5, 0, -7, -2, 2.5]),
-        "reply": (-1.85, 9, 0.15, -0.08, [6.5, 0.5, 3, -5, -6.5, -0.5, 3.5, -6, -1.5]),
+        "kick": (2.32, 2.55, .32, .41, [-1.5, 1.6, -2, .5, -.5, 1, -1, 1, 5]),
+        "riff": (1.82, 4.15, .44, .18, [-2, 1, -2, 1, 1, 1, -5, -.5, 3]),
+        "reply": (-3.46, 9.5, .02, -.06, [9, 1, 1, -7.5, -9, 0, 3.5, -6, 0]),
     },
 }
 # Zero-based bar numbers. A blank preset is the unaccented verse bed.
@@ -946,8 +1145,8 @@ def finish_section(x, preset):
     power = np.maximum(np.mean(x*x, axis=1), 1e-10)
     mean = uniform_filter1d(power, 6615)
     fast = uniform_filter1d(power, 441)
-    # Use a sub-millisecond envelope rather than distorting each cycle.
-    crest = uniform_filter1d(power, 17)
+    # Follow transients without reshaping individual waveform cycles.
+    crest = uniform_filter1d(power, 133)
     shape = np.clip(crest/(fast+1e-7), .12, 24)**(.5*punch)
     shape *= np.clip(mean/(fast+1e-7), .1, 12)**(.5*sustain)
     y = x*shape[:, None]
@@ -970,20 +1169,79 @@ def finish_section(x, preset):
     return y
 
 
+def room_return(out, name, rng):
+    # A low, diffuse room mode under the changing bass. Keep some air
+    # above the drum low-pass, favouring late shimmer over the attack.
+    # Both envelopes follow the performance, including the wrapped join.
+    from scipy.ndimage import uniform_filter1d
+    n = len(out)
+    power = np.mean(out*out, axis=1)
+    level = np.sqrt(uniform_filter1d(power, RATE//2, mode="wrap"))
+    low = {"menu": .047, "reeds": .098, "forest": .075, "groove": .061,
+           "plucks": .047, "editor": .056, "tutorial": .093}.get(name, .052)
+    # Studio rumble below the pluck, steered to centre. Warm reflections
+    # outlast the bass strings even when the fretting hand mutes them.
+    dry = out.mean(axis=1)
+    rumble = rng.standard_normal(n, dtype=np.float32)
+    room_tone = band(np.r_[rumble[-4096:], rumble], 44, 172)[4096:].astype(np.float32)
+    room_tone *= low*level/np.std(room_tone)
+    out += room_tone[:, None]
+    del rumble, room_tone, power
+    t = timeline(.76)
+    pressure = band(np.r_[dry[-4096:], dry], 70, 235)[4096:].astype(np.float32)
+    ir = rng.normal(size=len(t))*ramp((t-.028)/.025)*np.exp(-9*t)
+    ir *= .19/np.linalg.norm(ir)
+    return_signal = signal.oaconvolve(pressure, ir.astype(np.float32))
+    for ch in range(2):
+        wrap_add(out[:, ch], 0, return_signal)
+    del pressure, return_signal
+    # Scatter a little of the warm body to either side of the partials.
+    # Multiplication by slow, filtered noise broadens just the reflection
+    # around a note, with the original articulation and decay intact.
+    spread = {"menu": .32, "editor": .39, "groove": .24, "plucks": .34}.get(name, .29)
+    for channel in range(2):
+        early = np.roll(dry, round(RATE*(.027 if channel else .041)))
+        body = band(np.r_[early[-1024:], early], 235, 2120)[1024:].astype(np.float32)
+        wobble = rng.standard_normal(n, dtype=np.float32)
+        motion = band(np.r_[wobble[-4096:], wobble], 18, 138)[4096:].astype(np.float32)
+        out[:, channel] += spread*body*np.tanh(motion/np.std(motion))
+        del early, body, wobble, motion
+    del dry
+    # The high plate is fed by the kit. Use a broad, level-dependent
+    # return with less gain on bright hits, rolling off above 9 kHz.
+    air = {"editor": .035, "forest": .030, "menu": .008, "groove": .032}.get(name, .018)
+    taps = signal.firwin2(257, [0, 3100, 5100, 8500, 10700, 14500, RATE/2],
+                         [0, 0, .11, .81, 1.4, .35, 0], fs=RATE).astype(np.float32)
+    for channel in range(2):
+        x = np.pad(out[:, channel], (128, 128), mode="wrap")
+        high = signal.oaconvolve(x, taps, mode="valid")
+        energy = np.sqrt(uniform_filter1d(high*high, 1765, mode="wrap"))
+        haze = rng.standard_normal(n, dtype=np.float32)
+        shimmer = band(np.r_[haze[-512:], haze], 5100, 10100)[512:].astype(np.float32)
+        shimmer *= air*level/np.std(shimmer)
+        gain = np.clip((.078*level/(energy+1e-7))**.32, .39, 1.65)
+        if name == "menu":
+            gain[:8*RATE] *= .68+.32*ramp((np.arange(8*RATE)/RATE-7.7)/.3)
+            gain[:4410] *= 1+.47*ramp(np.linspace(1, 0, 4410))
+        out[:, channel] += shimmer + gain*high
+        del x, high, energy, haze, shimmer, gain
+
+
 def master(mix, score):
     name = score["id"]
     if name not in SECTIONS:
         return mix
-    # A second, longer high-frequency room carries cymbal wash and bow
+    # A second, softer plate return carries cymbal wash and bow
     # noise between strikes. Filter the send to keep the kick centred.
     rng = np.random.default_rng([score["seed"], 385])
     t = timeline(1.16)
     dry = mix.mean(axis=1)
-    bright = band(np.r_[dry[-512:], dry], 1040, 11500)[512:].astype(np.float32)
+    bright = band(np.r_[dry[-512:], dry], 690, 5680)[512:].astype(np.float32)
     for channel in range(2):
         ir = rng.normal(size=len(t))*np.exp(-6.1*t)*(t > .026)
-        ir *= .51/np.linalg.norm(ir)
+        ir *= .36/np.linalg.norm(ir)
         wrap_add(mix[:, channel], 0, signal.oaconvolve(bright, ir.astype(np.float32)))
+    del dry, bright
     # Overlap adjacent settings across a 120 ms transition. Pad from
     # neighbouring bars, including across the seam, for filter history.
     edge, pad = 2646, 4410
@@ -998,20 +1256,30 @@ def master(mix, score):
         y[:2*edge] *= fade
         y[-2*edge:] *= fade[::-1]
         wrap_add(out, a-edge, y)
+    del x, y, padded, mix
     # Long exposed pipe and pluck notes can stack for a whole bar.
     # Ride those swells slowly without flattening the individual strokes.
-    if name in ("tutorial", "plucks"):
+    if name in ("tutorial", "plucks", "editor"):
         bars = np.rint(np.linspace(0, len(out), score["bars"]+1)).astype(int)
         levels = np.array([10*np.log10(np.mean(out[a:b]**2)+1e-10)
                            for a, b in zip(bars, bars[1:])])
         correction = np.clip(.45*(np.median(levels)-levels), -1.25, 1.25)
         if name == "plucks":
             correction[8:] = 0
+        if name == "editor":
+            # Let the repeated choruses build. Ease the opening of the
+            # rapid verse before the second half answers it.
+            correction[:] = 0
+            correction[8:16] = -.94
+            correction[34:42] = -1.04
+            correction[42:50] = .46
+            correction[50:] = .34
         for i, (a, b) in enumerate(zip(bars, bars[1:])):
             ride = np.interp(np.arange(b-a), [0, edge*3, b-a-edge*3, b-a],
                              [(correction[i-1]+correction[i])*.5, correction[i],
                               correction[i], (correction[i]+correction[(i+1)%len(levels)])*.5])
             out[a:b] *= 10**(ride[:, None]/20)
+    room_return(out, name, rng)
     return out
 
 
@@ -1030,7 +1298,7 @@ def encode(pcm, path):
     # Fixed stream serial and no date, title or build-path tags.
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE),
                     "-ac", "2", "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact",
-                    "-flags:a", "+bitexact", "-c:a", "libvorbis", "-q:a", "5",
+                    "-flags:a", "+bitexact", "-c:a", "libvorbis", "-q:a", "2",
                     "-threads", "1", str(path)], input=pcm.tobytes(), check=True)
 
 
