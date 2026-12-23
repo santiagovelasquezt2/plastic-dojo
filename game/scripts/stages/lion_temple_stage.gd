@@ -44,17 +44,19 @@ void vertex() {
 	if (bronze) {
 		// Light falls across the inside of each figure from the stairwell.
 		// Both instances share the west mesh in local coordinates.
-		float inward = smoothstep(-6.9, -4.7, VERTEX.x);
+		float inward = smoothstep(-6.8, -4.7, VERTEX.x);
 		float floor_light = smoothstep(0.1, 1.9, VERTEX.y);
-		bounce = mix(0.83, 0.93, inward) * mix(0.91, 1.0, floor_light);
+		bounce = mix(0.90, 1.02, inward) * mix(0.82, 1.0, floor_light);
 		if (east_guard) {
-			bounce *= mix(0.79, 1.37, inward);
+			// The returning light is strongest below the elbow.
+			float lower = 1.0 - smoothstep(2.4, 4.5, VERTEX.y);
+			bounce *= mix(0.63, 1.34 + 0.24 * lower, inward);
 		}
 	}
 	if (steps) {
 		// The staircase climbs backwards into the sunlit landing.
-		mist = smoothstep(1.35, 3.24, VERTEX.y) * smoothstep(3.2, 5.8, -VERTEX.z)
-			* (1.0 - smoothstep(6.3, 10.45, -VERTEX.z))
+		mist = smoothstep(1.2, 3.3, VERTEX.y) * smoothstep(3.4, 6.1, -VERTEX.z)
+			* (1.0 - smoothstep(6.9, 11.4, -VERTEX.z))
 			* (1.0 - smoothstep(1.14, 1.75, abs(VERTEX.x)));
 	}
 	if (horizon) {
@@ -69,46 +71,70 @@ void vertex() {
 }
 void fragment() {
 	vec3 pattern = texture(grain, UV).rgb * (255.0 / 128.0);
-	vec3 rgb = clamp(COLOR.rgb * exposure * mix(vec3(1.0), pattern, texture_amount), vec3(0.0), vec3(1.0));
+	vec3 grain_color = (polished || bronze) ? pattern.bbb : pattern;
+	vec3 rgb = clamp(COLOR.rgb * exposure * mix(vec3(1.0), grain_color, texture_amount), vec3(0.0), vec3(1.0));
 	if (horizon) {
-		rgb = mix(rgb, vec3(1.0,0.81,0.60), haze * (0.046 + 0.19 * smoothstep(0.65,0.89,rgb.r)));
+		rgb = mix(rgb, vec3(1.0,0.87,0.79), haze * (0.035 + 0.74 * smoothstep(0.60,0.89,rgb.r)));
 	}
 	if (steps) {
-		rgb = mix(rgb, vec3(0.76,0.53,0.32), mist * 0.29);
+		rgb = mix(rgb, vec3(0.78,0.59,0.52), mist * 0.42);
+	}
+	if (steps && horizon) {
+		// The landing and upper flight pick up more glare as the
+		// camera approaches the sunlit opening above the bridge.
+		rgb = mix(rgb, vec3(1.0, 0.87, 0.69), haze * smoothstep(0.34, 0.65, rgb.r) * 0.30);
 	}
 	if (gong) {
 		// Keep the reflection upstage as the turned lip rotates past it.
 		float radius = length(disc);
-		float edge = 1.0 - smoothstep(0.1, 0.71, abs(radius-19.85));
+		float edge = 1.0 - smoothstep(0.18, 0.81, abs(radius-20.1));
+		edge += 0.57 * (1.0 - smoothstep(0.1, 0.68, abs(radius-18.5)));
 		float lit = max(0.0, dot(disc, vec2(-0.8, 0.6)) / max(radius, 0.01));
-		vec2 glint = (disc - vec2(-3.8, 11.6)) / vec2(3.4, 2.4);
-		rgb += vec3(0.41,0.29,0.20) * edge * (0.17+pow(lit, 4.0))
-		     + vec3(0.40,0.38,0.35) * exp(-dot(glint,glint)) * pow(pattern.r, 3.1);
-		vec2 pin = glint + vec2(0.7, -0.42);
-		rgb += vec3(0.44,0.41,0.39)*exp(-dot(pin,pin)*4.7);
+		vec2 glint = (disc - vec2(-4.0, 11.1)) / vec2(4.7, 2.25);
+		rgb += vec3(0.52,0.36,0.25) * edge * (0.18+pow(lit, 6.0))
+		     + vec3(0.51,0.49,0.45) * exp(-dot(glint,glint)) * pow(pattern.r, 3.2);
 	}
 	if (petals) {
 		// Thin, cupped petals pick up the sky along their outer edges.
 		float warm = abs(dot(NORMAL, normalize(vec3(-0.4, 0.8, 0.42))));
-		rgb *= 0.88 + 0.24 * warm;
+		rgb *= 0.85 + 0.22 * warm;
 	}
 	if (polished || bronze || rock) {
-		// Vary the reflection with the grain and preserve the baked colour
-		// inside deep joints. Two sky openings light the edges of the relief.
 		vec3 n = faceforward(NORMAL, -VIEW, NORMAL);
-		vec2 slope = vec2(dFdx(pattern.g), dFdy(pattern.g));
-		n = normalize(n + vec3(slope * (rock ? 0.35 : 0.64), 0.0));
-		vec3 reflection = reflect(-VIEW, n);
-		float sun = pow(max(0.0, dot(reflection, normalize(vec3(0.52,0.79,-0.32)))), 31.0);
-		float rim = pow(max(0.0, dot(reflection, normalize(vec3(-0.72,0.43,-0.54)))), 24.0);
-		float fresnel = pow(clamp(1.0 - dot(VIEW,n), 0.0, 1.0), 3.0);
-		float strength = rock ? 0.15 : (bronze ? 0.59 : 0.84);
-		float mask = smoothstep(0.04,0.23,rgb.r);
-		if (bronze) {
-			rgb *= bounce;
+		float roughness = 0.78;
+		if (rock) {
+			n = normalize(n + 0.35 * vec3(dFdx(pattern.g), dFdy(pattern.g), 0.0));
+		} else {
+			// Resolve the carved slopes against the actual UV frame. The
+			// mirrored sentinel reverses the direction of the first axis.
+			vec3 a = cross(dFdy(VERTEX), n);
+			vec3 b = cross(n, dFdx(VERTEX));
+			vec3 t = a*dFdx(UV.x) + b*dFdy(UV.x);
+			vec3 v = a*dFdx(UV.y) + b*dFdy(UV.y);
+			float inv_scale = inversesqrt(max(1e-16, max(dot(t,t), dot(v,v))));
+			vec2 slope = pattern.rg - vec2(1.0);
+			n = normalize(n + (t*slope.x + v*slope.y) * inv_scale * (bronze ? 0.39 : 0.35));
+			float wear = smoothstep(0.66, 1.35, pattern.b);
+			roughness = mix(0.80, bronze ? 0.32 : 0.49, wear);
+			if (bronze) {
+				rgb *= bounce * mix(vec3(0.92,0.96,1.0), vec3(1.06,1.02,0.99), wear);
+			} else {
+				// Break the edge light across the worn chisel marks.
+				float cut = max(0.0, dot(slope, vec2(0.73,-0.68)));
+				rgb += vec3(0.15,0.105,0.054) * cut * wear;
+			}
 		}
-		rgb += vec3(0.43,0.31,0.21) * (sun + 0.74*rim + 0.42*fresnel) * mask * strength;
+		vec3 reflection = reflect(-VIEW, n);
+		float power = mix(76.0, 15.0, roughness);
+		float sun = pow(max(0.0, dot(reflection, normalize(vec3(0.52,0.79,-0.32)))), power);
+		float rim = pow(max(0.0, dot(reflection, normalize(vec3(-0.72,0.43,-0.54)))), power*0.8);
+		float fresnel = pow(clamp(1.0 - dot(VIEW,n), 0.0, 1.0), 3.0);
+		float strength = rock ? 0.11 : (bronze ? 0.74 : 0.72) * (1.36-roughness);
+		float mask = smoothstep(0.035,0.21,rgb.r);
+		rgb += vec3(0.51,0.36,0.21) * (sun + 0.76*rim + 0.39*fresnel) * mask * strength;
 	}
+	// Dusty bounce below the ledges and inside the carved recesses.
+	rgb += vec3(0.020,0.018,0.022) * (1.0 - smoothstep(0.015,0.13,rgb.g));
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
 	vec3 base = OUTPUT_IS_SRGB ? rgb : linear_rgb;
 	EMISSION = base;
@@ -145,9 +171,10 @@ func is_out_of_bounds(world_position: Vector3) -> bool:
 
 
 func _ready() -> void:
-	# The focus shader measures distance in the quad's local Z units.
-	# Widen the focal range without changing the camera or the combat plane.
-	$Focus.scale.z = 2.04
+	# Bias the focal plane just behind the lane. The projecting jambs
+	# soften before the far side of the opening, keeping the brow cuts.
+	$Focus.position.z = -0.95
+	$Focus.scale.z = 1.13
 	var shader := Shader.new()
 	shader.code = SURFACE
 	for mesh: MeshInstance3D in $Scenery.get_children():
@@ -162,17 +189,17 @@ func _ready() -> void:
 				grain = CARVING
 				mat.set_shader_parameter("polished", mesh.name == &"lions")
 				mat.set_shader_parameter("bronze", mesh.name != &"lions")
-				mat.set_shader_parameter("texture_amount", 0.79)
+				mat.set_shader_parameter("texture_amount", 0.43 if mesh.name == &"lions" else 0.5)
 				if mesh.name == &"guards_east":
 					mat.set_shader_parameter("east_guard", true)
-					mat.set_shader_parameter("exposure", 1.24)
+					mat.set_shader_parameter("exposure", 1.11)
 			&"stone":
 				mat.set_shader_parameter("rock", true)
 				mat.set_shader_parameter("steps", true)
 			&"flowers":
 				mat.set_shader_parameter("texture_amount", 0.32)
 				mat.set_shader_parameter("petals", true)
-				mat.set_shader_parameter("response", 0.13)
+				mat.set_shader_parameter("response", 0.06)
 			&"pendulum":
 				grain = METAL
 				mat.set_shader_parameter("gong", true)

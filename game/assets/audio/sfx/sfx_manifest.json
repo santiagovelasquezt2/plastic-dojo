@@ -13,7 +13,7 @@
       "punch_light_5.wav"
     ],
     "lufs": -10.6,
-    "target_lufs": -34.6,
+    "target_lufs": -30.2,
     "onset_offset_ms": 25.0,
     "retrigger_ms": 60,
     "jitter_cents": 18.75,
@@ -21,29 +21,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -34.32,
-        "cents": -40.2,
-        "brightness": 1577
+        "lufs": -30.16,
+        "cents": 34.62,
+        "brightness": 1853
       },
       {
-        "lufs": -34.92,
-        "cents": -32.82,
-        "brightness": 1695
+        "lufs": -30.23,
+        "cents": 44.48,
+        "brightness": 1955
       },
       {
-        "lufs": -34.2,
-        "cents": -43.3,
-        "brightness": 1699
+        "lufs": -30.14,
+        "cents": 24.25,
+        "brightness": 1874
       },
       {
-        "lufs": -34.53,
-        "cents": 41.65,
-        "brightness": 1876
+        "lufs": -30.24,
+        "cents": -43.47,
+        "brightness": 1869
       },
       {
-        "lufs": -34.21,
-        "cents": 52.5,
-        "brightness": 1547
+        "lufs": -29.91,
+        "cents": 39.55,
+        "brightness": 1793
       }
     ]
   },
@@ -60,7 +60,7 @@
       "punch_rise_4.wav"
     ],
     "lufs": -9.5,
-    "target_lufs": -21.8,
+    "target_lufs": -22.2,
     "onset_offset_ms": 28.0,
     "retrigger_ms": 75,
     "jitter_cents": 18.75,
@@ -68,24 +68,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -21.83,
-        "cents": -31.28,
-        "brightness": 2440
+        "lufs": -22.13,
+        "cents": 28.8,
+        "brightness": 2788
       },
       {
-        "lufs": -21.68,
-        "cents": 3.51,
-        "brightness": 2451
+        "lufs": -22.38,
+        "cents": 22.73,
+        "brightness": 2675
       },
       {
-        "lufs": -21.78,
-        "cents": -0.98,
-        "brightness": 2341
+        "lufs": -21.93,
+        "cents": 15.0,
+        "brightness": 3030
       },
       {
-        "lufs": -21.92,
-        "cents": 17.12,
-        "brightness": 2501
+        "lufs": -22.0,
+        "cents": -7.1,
+        "brightness": 2683
       }
     ]
   },
@@ -264,7 +264,7 @@
       "kick_body_4.wav"
     ],
     "lufs": -12.25,
-    "target_lufs": -23.25,
+    "target_lufs": -24.0,
     "onset_offset_ms": -22.0,
     "retrigger_ms": 75,
     "jitter_cents": 18.75,
@@ -272,24 +272,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.58,
-        "cents": -11.31,
-        "brightness": 2152
+        "lufs": -23.97,
+        "cents": -13.02,
+        "brightness": 2226
       },
       {
-        "lufs": -23.32,
-        "cents": -33.95,
-        "brightness": 2116
+        "lufs": -23.93,
+        "cents": 3.68,
+        "brightness": 2240
       },
       {
-        "lufs": -23.65,
-        "cents": -46.04,
-        "brightness": 2086
+        "lufs": -24.31,
+        "cents": 38.11,
+        "brightness": 2237
       },
       {
-        "lufs": -23.27,
-        "cents": 43.81,
-        "brightness": 1971
+        "lufs": -24.16,
+        "cents": -0.86,
+        "brightness": 2272
       }
     ]
   },
@@ -306,7 +306,7 @@
       "kick_launch_4.wav"
     ],
     "lufs": -12.95,
-    "target_lufs": -23.9,
+    "target_lufs": -23.6,
     "onset_offset_ms": -23.8,
     "retrigger_ms": 75,
     "jitter_cents": 18.75,
@@ -314,24 +314,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -24.08,
-        "cents": 18.15,
-        "brightness": 1679
+        "lufs": -23.59,
+        "cents": -1.27,
+        "brightness": 1895
       },
       {
-        "lufs": -23.93,
-        "cents": -18.57,
-        "brightness": 1742
+        "lufs": -23.74,
+        "cents": -3.99,
+        "brightness": 1905
       },
       {
-        "lufs": -23.64,
-        "cents": -4.48,
-        "brightness": 1700
+        "lufs": -23.76,
+        "cents": -22.67,
+        "brightness": 1841
       },
       {
-        "lufs": -23.83,
-        "cents": 33.53,
-        "brightness": 1686
+        "lufs": -23.85,
+        "cents": -26.86,
+        "brightness": 1873
       }
     ]
   },
@@ -438,7 +438,7 @@
       "juggle_hit_4.wav"
     ],
     "lufs": -7.25,
-    "target_lufs": -22.4,
+    "target_lufs": -23.5,
     "onset_offset_ms": 8.0,
     "retrigger_ms": 90,
     "jitter_cents": 18.75,
@@ -446,24 +446,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -22.06,
-        "cents": 21.11,
-        "brightness": 1644
+        "lufs": -23.62,
+        "cents": -32.4,
+        "brightness": 1713
       },
       {
-        "lufs": -22.06,
-        "cents": -24.68,
-        "brightness": 1617
+        "lufs": -23.23,
+        "cents": 17.93,
+        "brightness": 1611
       },
       {
-        "lufs": -22.01,
-        "cents": 33.64,
-        "brightness": 1695
+        "lufs": -23.69,
+        "cents": 31.38,
+        "brightness": 1654
       },
       {
-        "lufs": -22.3,
-        "cents": -33.52,
-        "brightness": 1629
+        "lufs": -23.3,
+        "cents": -14.19,
+        "brightness": 1690
       }
     ]
   },
@@ -593,7 +593,7 @@
       "fighter_grab_3.wav"
     ],
     "lufs": -18.2,
-    "target_lufs": -29.2,
+    "target_lufs": -33.2,
     "onset_offset_ms": -18.0,
     "retrigger_ms": 100,
     "jitter_cents": 18.75,
@@ -601,19 +601,19 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -28.82,
-        "cents": -48.36,
-        "brightness": 634
+        "lufs": -33.29,
+        "cents": -18.95,
+        "brightness": 2335
       },
       {
-        "lufs": -28.84,
-        "cents": 44.18,
-        "brightness": 720
+        "lufs": -33.03,
+        "cents": 28.7,
+        "brightness": 2127
       },
       {
-        "lufs": -29.41,
-        "cents": 16.96,
-        "brightness": 714
+        "lufs": -33.09,
+        "cents": -17.16,
+        "brightness": 2178
       }
     ]
   },
@@ -660,7 +660,7 @@
       "throw_release_4.wav"
     ],
     "lufs": -12.35,
-    "target_lufs": -23.35,
+    "target_lufs": -24.0,
     "onset_offset_ms": -29.15,
     "retrigger_ms": 90,
     "jitter_cents": 18.75,
@@ -668,24 +668,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.31,
-        "cents": -47.31,
-        "brightness": 874
+        "lufs": -23.92,
+        "cents": 21.08,
+        "brightness": 3790
       },
       {
-        "lufs": -23.44,
-        "cents": -18.19,
-        "brightness": 892
+        "lufs": -24.21,
+        "cents": 19.79,
+        "brightness": 3805
       },
       {
-        "lufs": -23.24,
-        "cents": 0.26,
-        "brightness": 844
+        "lufs": -24.13,
+        "cents": 39.2,
+        "brightness": 3904
       },
       {
-        "lufs": -23.29,
-        "cents": 20.05,
-        "brightness": 920
+        "lufs": -24.19,
+        "cents": -28.92,
+        "brightness": 3793
       }
     ]
   },
@@ -702,7 +702,7 @@
       "wall_slam_4.wav"
     ],
     "lufs": -8.9,
-    "target_lufs": -23.9,
+    "target_lufs": -21.5,
     "onset_offset_ms": -28.1,
     "retrigger_ms": 100,
     "jitter_cents": 18.75,
@@ -710,24 +710,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.8,
-        "cents": -27.54,
-        "brightness": 1595
+        "lufs": -21.67,
+        "cents": -9.74,
+        "brightness": 2294
       },
       {
-        "lufs": -23.7,
-        "cents": 41.48,
-        "brightness": 1529
+        "lufs": -21.35,
+        "cents": 0.92,
+        "brightness": 2296
       },
       {
-        "lufs": -23.81,
-        "cents": -44.97,
-        "brightness": 1578
+        "lufs": -21.32,
+        "cents": 7.06,
+        "brightness": 2306
       },
       {
-        "lufs": -23.58,
-        "cents": 12.46,
-        "brightness": 1607
+        "lufs": -21.64,
+        "cents": -26.94,
+        "brightness": 2251
       }
     ]
   },
@@ -1182,7 +1182,7 @@
       "land_plank_4.wav"
     ],
     "lufs": -4.2,
-    "target_lufs": -29.2,
+    "target_lufs": -28.5,
     "onset_offset_ms": -17.0,
     "retrigger_ms": 100,
     "jitter_cents": 18.75,
@@ -1190,24 +1190,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -29.14,
-        "cents": -49.42,
-        "brightness": 807
+        "lufs": -28.78,
+        "cents": 39.74,
+        "brightness": 495
       },
       {
-        "lufs": -28.91,
-        "cents": -3.99,
-        "brightness": 821
+        "lufs": -28.74,
+        "cents": 20.93,
+        "brightness": 594
       },
       {
-        "lufs": -29.25,
-        "cents": -53.71,
-        "brightness": 890
+        "lufs": -28.76,
+        "cents": -30.81,
+        "brightness": 647
       },
       {
-        "lufs": -29.58,
-        "cents": 44.94,
-        "brightness": 876
+        "lufs": -28.53,
+        "cents": 23.86,
+        "brightness": 514
       }
     ]
   },
@@ -1224,7 +1224,7 @@
       "jump_4.wav"
     ],
     "lufs": -18.55,
-    "target_lufs": -29.55,
+    "target_lufs": -31.8,
     "onset_offset_ms": 43.35,
     "retrigger_ms": 110,
     "jitter_cents": 18.75,
@@ -1232,24 +1232,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -29.89,
-        "cents": 8.59,
-        "brightness": 474
+        "lufs": -31.96,
+        "cents": 15.34,
+        "brightness": 1674
       },
       {
-        "lufs": -29.95,
-        "cents": -34.0,
-        "brightness": 493
+        "lufs": -31.89,
+        "cents": -11.51,
+        "brightness": 1683
       },
       {
-        "lufs": -29.92,
-        "cents": -51.78,
-        "brightness": 502
+        "lufs": -31.65,
+        "cents": 11.5,
+        "brightness": 1735
       },
       {
-        "lufs": -29.61,
-        "cents": -32.4,
-        "brightness": 474
+        "lufs": -31.65,
+        "cents": 33.77,
+        "brightness": 1703
       }
     ]
   },
@@ -1339,7 +1339,7 @@
       "land_soft_5.wav"
     ],
     "lufs": -19.15,
-    "target_lufs": -30.15,
+    "target_lufs": -34.0,
     "onset_offset_ms": -25.65,
     "retrigger_ms": 95,
     "jitter_cents": 18.75,
@@ -1347,29 +1347,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -30.24,
-        "cents": -15.64,
-        "brightness": 755
+        "lufs": -33.94,
+        "cents": -36.11,
+        "brightness": 698
       },
       {
-        "lufs": -30.0,
-        "cents": 28.43,
-        "brightness": 736
+        "lufs": -33.7,
+        "cents": -33.45,
+        "brightness": 925
       },
       {
-        "lufs": -30.14,
-        "cents": 3.42,
-        "brightness": 681
+        "lufs": -34.18,
+        "cents": -10.65,
+        "brightness": 727
       },
       {
-        "lufs": -30.15,
-        "cents": -4.27,
-        "brightness": 697
+        "lufs": -34.24,
+        "cents": 9.18,
+        "brightness": 802
       },
       {
-        "lufs": -30.54,
-        "cents": -6.67,
-        "brightness": 812
+        "lufs": -33.87,
+        "cents": 40.36,
+        "brightness": 732
       }
     ]
   },
@@ -1386,7 +1386,7 @@
       "land_hard_4.wav"
     ],
     "lufs": -2.6,
-    "target_lufs": -24.6,
+    "target_lufs": -24.2,
     "onset_offset_ms": -45.7,
     "retrigger_ms": 110,
     "jitter_cents": 18.75,
@@ -1394,24 +1394,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -24.77,
-        "cents": -53.97,
-        "brightness": 731
+        "lufs": -24.29,
+        "cents": 0.47,
+        "brightness": 461
       },
       {
-        "lufs": -24.84,
-        "cents": 5.69,
-        "brightness": 779
+        "lufs": -23.98,
+        "cents": 27.85,
+        "brightness": 518
       },
       {
-        "lufs": -24.66,
-        "cents": 21.08,
-        "brightness": 705
+        "lufs": -24.01,
+        "cents": 1.53,
+        "brightness": 457
       },
       {
-        "lufs": -24.88,
-        "cents": 8.82,
-        "brightness": 602
+        "lufs": -24.29,
+        "cents": -7.18,
+        "brightness": 472
       }
     ]
   },
@@ -1692,7 +1692,7 @@
       "pot_body_4.wav"
     ],
     "lufs": -8.2,
-    "target_lufs": -22.2,
+    "target_lufs": -22.6,
     "onset_offset_ms": -5.95,
     "retrigger_ms": 85,
     "jitter_cents": 18.75,
@@ -1700,24 +1700,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -22.58,
-        "cents": 35.05,
-        "brightness": 2056
+        "lufs": -22.85,
+        "cents": 22.86,
+        "brightness": 2164
       },
       {
-        "lufs": -21.82,
-        "cents": -0.15,
-        "brightness": 1865
+        "lufs": -22.31,
+        "cents": -32.53,
+        "brightness": 2343
       },
       {
-        "lufs": -22.59,
-        "cents": -15.37,
-        "brightness": 2025
+        "lufs": -22.47,
+        "cents": -18.24,
+        "brightness": 2305
       },
       {
-        "lufs": -22.26,
-        "cents": -11.79,
-        "brightness": 2033
+        "lufs": -22.69,
+        "cents": -35.75,
+        "brightness": 2374
       }
     ]
   },
@@ -1735,7 +1735,7 @@
       "ceramic_break_5.wav"
     ],
     "lufs": -9.05,
-    "target_lufs": -23.05,
+    "target_lufs": -21.2,
     "onset_offset_ms": 30.15,
     "retrigger_ms": 95,
     "jitter_cents": 18.75,
@@ -1744,29 +1744,29 @@
     "lead_ms": 60,
     "variants": [
       {
-        "lufs": -23.07,
-        "cents": 48.34,
-        "brightness": 4777
+        "lufs": -21.12,
+        "cents": 7.42,
+        "brightness": 3739
       },
       {
-        "lufs": -23.15,
-        "cents": -33.68,
-        "brightness": 4943
+        "lufs": -21.4,
+        "cents": -13.16,
+        "brightness": 3786
       },
       {
-        "lufs": -23.02,
-        "cents": 46.12,
-        "brightness": 5180
+        "lufs": -21.28,
+        "cents": 17.29,
+        "brightness": 3550
       },
       {
-        "lufs": -23.32,
-        "cents": -7.86,
-        "brightness": 4820
+        "lufs": -21.0,
+        "cents": -17.52,
+        "brightness": 3517
       },
       {
-        "lufs": -22.66,
-        "cents": 49.78,
-        "brightness": 4969
+        "lufs": -20.88,
+        "cents": -20.37,
+        "brightness": 3549
       }
     ]
   },
@@ -1909,7 +1909,7 @@
       "gold_break_4.wav"
     ],
     "lufs": -12.15,
-    "target_lufs": -23.15,
+    "target_lufs": -23.2,
     "onset_offset_ms": 12.0,
     "retrigger_ms": 110,
     "jitter_cents": 18.75,
@@ -1917,24 +1917,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.17,
-        "cents": -34.54,
-        "brightness": 1929
+        "lufs": -23.37,
+        "cents": 8.94,
+        "brightness": 3822
       },
       {
-        "lufs": -22.82,
-        "cents": -25.42,
-        "brightness": 2071
+        "lufs": -23.44,
+        "cents": 5.23,
+        "brightness": 3715
       },
       {
-        "lufs": -23.1,
-        "cents": 50.45,
-        "brightness": 1997
+        "lufs": -23.28,
+        "cents": -23.63,
+        "brightness": 3845
       },
       {
-        "lufs": -22.81,
-        "cents": -31.57,
-        "brightness": 1963
+        "lufs": -23.01,
+        "cents": -8.91,
+        "brightness": 3562
       }
     ]
   },
@@ -1992,7 +1992,7 @@
       "staff_lift_3.wav"
     ],
     "lufs": -12.9,
-    "target_lufs": -23.9,
+    "target_lufs": -31.0,
     "onset_offset_ms": -67.05,
     "retrigger_ms": 95,
     "jitter_cents": 18.75,
@@ -2000,19 +2000,19 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.97,
-        "cents": 21.64,
-        "brightness": 1171
+        "lufs": -30.72,
+        "cents": 19.93,
+        "brightness": 2635
       },
       {
-        "lufs": -23.56,
-        "cents": -40.0,
-        "brightness": 933
+        "lufs": -30.74,
+        "cents": -10.03,
+        "brightness": 2598
       },
       {
-        "lufs": -23.78,
-        "cents": 23.3,
-        "brightness": 948
+        "lufs": -30.96,
+        "cents": 9.05,
+        "brightness": 2599
       }
     ]
   },
@@ -2078,7 +2078,7 @@
       "staff_body_5.wav"
     ],
     "lufs": -9.5,
-    "target_lufs": -20.5,
+    "target_lufs": -25.6,
     "onset_offset_ms": -68.0,
     "retrigger_ms": 75,
     "jitter_cents": 18.75,
@@ -2086,29 +2086,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -20.59,
-        "cents": 25.46,
-        "brightness": 2487
+        "lufs": -25.73,
+        "cents": -34.64,
+        "brightness": 2560
       },
       {
-        "lufs": -20.46,
-        "cents": 22.91,
-        "brightness": 2339
+        "lufs": -25.49,
+        "cents": -32.33,
+        "brightness": 2730
       },
       {
-        "lufs": -20.43,
-        "cents": -37.22,
-        "brightness": 2356
+        "lufs": -25.3,
+        "cents": 26.47,
+        "brightness": 2583
       },
       {
-        "lufs": -20.41,
-        "cents": 37.17,
-        "brightness": 2760
+        "lufs": -25.85,
+        "cents": 0.33,
+        "brightness": 2681
       },
       {
-        "lufs": -20.18,
-        "cents": -45.22,
-        "brightness": 2592
+        "lufs": -25.68,
+        "cents": -37.88,
+        "brightness": 2667
       }
     ]
   },
@@ -2204,7 +2204,7 @@
       "nunchaku_swing_5.wav"
     ],
     "lufs": -14.4,
-    "target_lufs": -25.4,
+    "target_lufs": -29.8,
     "onset_offset_ms": -16.0,
     "retrigger_ms": 65,
     "jitter_cents": 18.75,
@@ -2212,29 +2212,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -25.3,
-        "cents": 27.43,
-        "brightness": 1665
+        "lufs": -29.56,
+        "cents": 13.41,
+        "brightness": 3300
       },
       {
-        "lufs": -25.5,
-        "cents": 31.85,
-        "brightness": 1797
+        "lufs": -30.1,
+        "cents": 9.75,
+        "brightness": 3253
       },
       {
-        "lufs": -25.79,
-        "cents": 52.35,
-        "brightness": 1765
+        "lufs": -30.09,
+        "cents": -31.03,
+        "brightness": 3269
       },
       {
-        "lufs": -25.6,
-        "cents": 18.5,
-        "brightness": 1626
+        "lufs": -29.95,
+        "cents": 16.15,
+        "brightness": 3226
       },
       {
-        "lufs": -25.67,
-        "cents": -17.11,
-        "brightness": 1461
+        "lufs": -30.02,
+        "cents": 17.97,
+        "brightness": 3284
       }
     ]
   },
@@ -2335,7 +2335,7 @@
       "star_hit_4.wav"
     ],
     "lufs": -13.35,
-    "target_lufs": -26.35,
+    "target_lufs": -22.7,
     "onset_offset_ms": 14.15,
     "retrigger_ms": 65,
     "jitter_cents": 0.0,
@@ -2343,24 +2343,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -25.98,
-        "cents": -0.0,
-        "brightness": 1873
-      },
-      {
-        "lufs": -26.13,
-        "cents": -0.0,
-        "brightness": 2085
-      },
-      {
-        "lufs": -26.18,
+        "lufs": -22.73,
         "cents": 0.0,
-        "brightness": 2218
+        "brightness": 3261
       },
       {
-        "lufs": -26.33,
+        "lufs": -22.43,
         "cents": 0.0,
-        "brightness": 2084
+        "brightness": 3071
+      },
+      {
+        "lufs": -22.56,
+        "cents": 0.0,
+        "brightness": 2825
+      },
+      {
+        "lufs": -22.84,
+        "cents": 0.0,
+        "brightness": 2981
       }
     ]
   },
@@ -2468,7 +2468,7 @@
       "target_debris_5.wav"
     ],
     "lufs": -15.0,
-    "target_lufs": -30.0,
+    "target_lufs": -27.3,
     "onset_offset_ms": -15.7,
     "retrigger_ms": 105,
     "jitter_cents": 18.75,
@@ -2476,29 +2476,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -30.36,
-        "cents": -2.32,
-        "brightness": 2115
+        "lufs": -27.0,
+        "cents": 12.0,
+        "brightness": 1674
       },
       {
-        "lufs": -30.06,
-        "cents": -54.12,
-        "brightness": 2745
+        "lufs": -27.48,
+        "cents": 45.21,
+        "brightness": 1879
       },
       {
-        "lufs": -30.26,
-        "cents": -15.71,
-        "brightness": 1783
+        "lufs": -27.56,
+        "cents": 26.69,
+        "brightness": 2166
       },
       {
-        "lufs": -29.7,
-        "cents": -36.7,
-        "brightness": 2426
+        "lufs": -27.25,
+        "cents": 37.72,
+        "brightness": 1934
       },
       {
-        "lufs": -30.06,
-        "cents": -41.8,
-        "brightness": 1869
+        "lufs": -27.24,
+        "cents": 31.43,
+        "brightness": 1804
       }
     ]
   },
@@ -2781,7 +2781,7 @@
       "lightning_zap_4.wav"
     ],
     "lufs": -8.4,
-    "target_lufs": -21.4,
+    "target_lufs": -21.5,
     "onset_offset_ms": 3.7,
     "retrigger_ms": 100,
     "jitter_cents": 11.25,
@@ -2790,24 +2790,24 @@
     "lead_ms": 46,
     "variants": [
       {
-        "lufs": -21.79,
-        "cents": 8.58,
-        "brightness": 731
-      },
-      {
-        "lufs": -21.68,
-        "cents": -26.64,
-        "brightness": 637
+        "lufs": -21.51,
+        "cents": 8.41,
+        "brightness": 784
       },
       {
         "lufs": -21.44,
-        "cents": -12.99,
-        "brightness": 636
+        "cents": -5.61,
+        "brightness": 806
       },
       {
-        "lufs": -21.71,
-        "cents": -15.03,
-        "brightness": 720
+        "lufs": -21.69,
+        "cents": 4.57,
+        "brightness": 785
+      },
+      {
+        "lufs": -21.31,
+        "cents": 0.18,
+        "brightness": 745
       }
     ]
   },
@@ -3446,7 +3446,7 @@
       "ball_deflect_3.wav"
     ],
     "lufs": -19.4,
-    "target_lufs": -30.4,
+    "target_lufs": -35.8,
     "onset_offset_ms": -12.1,
     "retrigger_ms": 100,
     "jitter_cents": 18.75,
@@ -3454,19 +3454,19 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -30.03,
-        "cents": 48.18,
-        "brightness": 261
+        "lufs": -36.0,
+        "cents": 8.96,
+        "brightness": 1655
       },
       {
-        "lufs": -30.21,
-        "cents": 35.8,
-        "brightness": 355
+        "lufs": -36.02,
+        "cents": 34.04,
+        "brightness": 1309
       },
       {
-        "lufs": -30.44,
-        "cents": -35.18,
-        "brightness": 457
+        "lufs": -35.8,
+        "cents": -22.42,
+        "brightness": 1180
       }
     ]
   },
@@ -3519,7 +3519,7 @@
       "ko_hit_4.wav"
     ],
     "lufs": -11.2,
-    "target_lufs": -22,
+    "target_lufs": -21.8,
     "onset_offset_ms": -18.0,
     "retrigger_ms": 110,
     "jitter_cents": 18.75,
@@ -3527,24 +3527,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -22.33,
-        "cents": 14.53,
-        "brightness": 592
+        "lufs": -22.06,
+        "cents": 1.5,
+        "brightness": 638
       },
       {
-        "lufs": -22.19,
-        "cents": -2.06,
-        "brightness": 568
+        "lufs": -21.54,
+        "cents": -8.62,
+        "brightness": 620
       },
       {
-        "lufs": -22.29,
-        "cents": -3.67,
-        "brightness": 605
+        "lufs": -21.87,
+        "cents": 0.6,
+        "brightness": 608
       },
       {
-        "lufs": -22.33,
-        "cents": 10.01,
-        "brightness": 570
+        "lufs": -22.01,
+        "cents": -15.61,
+        "brightness": 631
       }
     ],
     "lead_ms": 54
@@ -3590,7 +3590,7 @@
       "ring_out_2.wav"
     ],
     "lufs": -21.1,
-    "target_lufs": -32.1,
+    "target_lufs": -28.5,
     "onset_offset_ms": 14.5,
     "retrigger_ms": 300,
     "jitter_cents": 0.0,
@@ -3598,14 +3598,14 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -31.7,
-        "cents": -0.0,
-        "brightness": 230
+        "lufs": -28.75,
+        "cents": 0.9,
+        "brightness": 894
       },
       {
-        "lufs": -32.14,
-        "cents": -0.0,
-        "brightness": 218
+        "lufs": -28.69,
+        "cents": -15.75,
+        "brightness": 851
       }
     ]
   },
@@ -3908,7 +3908,7 @@
       "swing_pop_4.wav"
     ],
     "lufs": -23.2,
-    "target_lufs": -34.2,
+    "target_lufs": -35.5,
     "onset_offset_ms": 12.0,
     "retrigger_ms": 55,
     "jitter_cents": 0.0,
@@ -3916,24 +3916,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -34.26,
-        "cents": 0.0,
-        "brightness": 867
+        "lufs": -35.26,
+        "cents": 1.23,
+        "brightness": 1569
       },
       {
-        "lufs": -34.26,
-        "cents": 0.0,
-        "brightness": 905
+        "lufs": -35.3,
+        "cents": 16.46,
+        "brightness": 1558
       },
       {
-        "lufs": -34.54,
-        "cents": 0.0,
-        "brightness": 780
+        "lufs": -35.68,
+        "cents": -3.42,
+        "brightness": 1638
       },
       {
-        "lufs": -34.2,
-        "cents": 0.0,
-        "brightness": 933
+        "lufs": -35.48,
+        "cents": 8.64,
+        "brightness": 1728
       }
     ]
   },
@@ -3992,7 +3992,7 @@
       "whip_wuff_4.wav"
     ],
     "lufs": -16.4,
-    "target_lufs": -20.4,
+    "target_lufs": -28.2,
     "onset_offset_ms": 26.0,
     "retrigger_ms": 84,
     "jitter_cents": 0.0,
@@ -4000,24 +4000,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -20.24,
-        "cents": 0.0,
-        "brightness": 3616
+        "lufs": -28.38,
+        "cents": -39.94,
+        "brightness": 2350
       },
       {
-        "lufs": -20.2,
-        "cents": -0.0,
-        "brightness": 3707
+        "lufs": -28.03,
+        "cents": -23.46,
+        "brightness": 2291
       },
       {
-        "lufs": -20.57,
-        "cents": 0.0,
-        "brightness": 3684
+        "lufs": -28.14,
+        "cents": 21.39,
+        "brightness": 2324
       },
       {
-        "lufs": -20.56,
-        "cents": 0.0,
-        "brightness": 3489
+        "lufs": -28.28,
+        "cents": 8.4,
+        "brightness": 2319
       }
     ]
   },

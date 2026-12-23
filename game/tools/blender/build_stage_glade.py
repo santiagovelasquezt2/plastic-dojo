@@ -61,17 +61,17 @@ def textures():
     save("stone", 128+13*noise(9,4)+8*noise(27,11)+noise(79))
     # Sky plane spans x +/-60, y +36 to -24, behind the two rock walls.
     u, v = 120*x-60, 36-60*y
-    # Diffuse opening, with the brightest cream just above the horizon.
-    aperture = np.exp(-((u-1)/16)**2 - ((v-10)/21)**2)
+    # Luminous golden-cream backlit opening preserving console's warm golden sunset gradient.
+    aperture = np.exp(-((u-2.0)/20.5)**2 - ((v-10.2)/22.5)**2)
     glow = 1 - (1-aperture)**2
-    glow *= 1-.19*np.exp(-((u+12)/5)**2-((v-16)/7)**2)
-    haze = np.exp(-((v-.3)/2.33)**2)
-    sky = np.array([118,101,78]) + glow[:,:,None]*np.array([165,146,30])
-    # Two glimpses of the same white-gold opening on either side of the deck.
-    sun = np.exp(-((u-.35)/8.5)**2 - ((v-4.32)/3.0)**2)
-    high = np.exp(-((u-3)/6.35)**2 - ((v-15)/5.35)**2)
-    sky += (sun+high)[:,:,None]*np.array([9,41,153])
-    sky += haze[:,:,None]*(np.array([194,156,86])-sky)*.88
+    glow *= 1-.16*np.exp(-((u+13)/5.5)**2-((v-16.5)/7.5)**2)
+    haze = np.exp(-((v-.4)/2.8)**2)
+    sky = np.array([130,111,81]) + glow[:,:,None]*np.array([162,145,35])
+    # Broad white-gold bloom core above the waterline and up through the canopy gap.
+    sun = np.exp(-((u-.8)/11.5)**2 - ((v-4.5)/3.8)**2)
+    high = np.exp(-((u-3.2)/9.2)**2 - ((v-15.0)/6.6)**2)
+    sky += (sun+high)[:,:,None]*np.array([18,48,148])
+    sky += haze[:,:,None]*(np.array([218,180,108])-sky)*.85
     save("sky", sky+(3*noise(13)+1.3*noise(48))[:,:,None])
     # Angular sprays on transparent cards. Keep the silhouettes broken at the tips.
     im = Image.new("RGBA", (N, N), (100,100,100,0))
@@ -547,8 +547,8 @@ def sides():
                 tube([(a,r(.7,1.31),z,.29),(a+sin(ang)*.53,.43,z+.34,.222),
                       (a+sin(ang)*.85,.14,z+.97,.078)],rim,sides=7,steps=1)
             lump((a,.18,z+.39),(.76,.42,.72),(38,39,21))
-        for i in range(2 if sign<0 else 1):
-            aa = sign*(3.899 if sign<0 else 3.76)
+        for i in range(2 if sign<0 else 0):
+            aa = sign*3.899
             h = .979+i*.236
             lump((aa,h-.039,.035),(.347,.079,.251),(26,21,19),"bark",.067)
             lump((aa+.018*i,h,.035),(.37,.113,.264),(71,58,47),"bark",.063)
@@ -559,21 +559,36 @@ def sides():
             for j in range(4):
                 lump((a+r(-.23,.12),.61+j*.237+r(-.086,.091),z),
                      (r(.18,.29),.049,.167),(28,34,18),rough=.186)
-        for a,b,z,size in [(4.3,.398,1.415,.365),(4.24,.82,1.04,.217),(4.997,.591,1.493,.37)]:
-            if sign<0:
-                a += .63
+        # Foreground purple daisy blossoms:
+        # On the right (sign > 0), place large soft-focus dusty-purple blossoms directly in front of
+        # the dark foreground tree trunk (matching console across right-panned duels & wide basin views).
+        if sign > 0:
+            daisy_specs = [
+                (3.62, 0.34, 1.58, 0.42),
+                (4.06, 0.72, 1.66, 0.48),
+                (3.48, 0.68, 1.15, 0.21),
+                (4.72, 0.54, 1.56, 0.40),
+            ]
+        else:
+            daisy_specs = [
+                (4.93, 0.398, 1.415, 0.36),
+                (4.87, 0.82, 1.04, 0.21),
+                (5.63, 0.591, 1.493, 0.37),
+            ]
+        for a,b,z,size in daisy_specs:
             center = V((a*sign,b,z))
-            for j in range(19):
-                ang = (j+r(-.19,.19))*tau/19
-                u = V((sin(ang),cos(ang),r(-.26,.23)))*size
-                v = V((cos(ang),-sin(ang),0))*size*r(.086,.148)
-                c = tint((153,86,152),r(.83,1.13))
+            for j in range(21):
+                ang = (j+r(-.16,.16))*tau/21
+                u = V((sin(ang),cos(ang),r(-.22,.20)))*size
+                v = V((cos(ang),-sin(ang),0))*size*r(.095,.150)
+                c = tint((104,56,108),r(.85,1.12))
                 rows = []
-                for rad,w in ((.1,.1),(.48,.93),(.84,.77),(r(.86,1.13),.06)):
-                    rows.append([(center+u*rad+v*w*k,(k,rad),tint(c,.41+.48*rad-.18*abs(k)))
+                for rad,w in ((.14,.16),(.48,.96),(.84,.76),(r(.90,1.10),.08)):
+                    rows.append([(center+u*rad+v*w*k,(k,rad),tint(c,.34+.50*rad-.20*abs(k)))
                                  for k in (-1,0,1)])
                 grid("solid",rows)
-            lump(center+V((0,0,.066)),(size*.29,size*.29,size*.22),(148,113,45),"moss",.04)
+            lump(center+V((0,0,.055)),(size*.25,size*.25,size*.16),(104,76,38),"moss",.04)
+            lump(center+V((0,0,.080)),(size*.14,size*.14,size*.10),(56,34,26),"moss",.03)
 
 
 def details():
@@ -607,11 +622,11 @@ def coast():
         row = []
         for i in range(45):
             a = (i-22)*(.314-z*.047)
-            # The broad reflection fades into cooler water under the cliff faces.
-            light = exp(-((a-.38)/(1.22-z*.127))**2)
-            veil = min(1, max(0,(-z-3)/16))
-            light = min(1,light*.61+veil*.64+.31*exp(-((a+2.36)/1.47)**2))
-            c = (36+143*light,54+122*light,51+91*light)
+            # Broad luminous golden-cream reflection merging into the backlit horizon.
+            light = exp(-((a-.55)/(1.52-z*.148))**2)
+            veil = min(1, max(0,(-z-2.5)/14))
+            light = min(1,light*.68+veil*.72+.36*exp(-((a+2.25)/1.65)**2))
+            c = (46+168*light,64+148*light,56+104*light)
             row.append(((a,.039,z),(a*.18,z*.15),c))
         rows.append(row)
     grid("water",rows)

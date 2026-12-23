@@ -34,12 +34,13 @@ func _ready() -> void:
 
 # A side goal receives the same swept ball in its local +Y half-space.
 # The label stays upright and clear of the mouth on the close platform shot.
-func mount_side_goal(at: Vector3) -> void:
+func mount_side_goal(at: Vector3, stone_texture: Texture2D = null) -> void:
 	position = at
 	rotation.z = PI / 2
 	var pillar := Node3D.new()
 	get_parent().add_child(pillar)
 	pillar.position = at + Vector3(1.15, -3.15, -.48)
+	var stone_map: Texture2D = stone_texture if stone_texture else preload("res://assets/stages/glade/textures/stone.png")
 	for i in 7:
 		var block := CylinderMesh.new()
 		block.radial_segments = 8
@@ -48,15 +49,19 @@ func mount_side_goal(at: Vector3) -> void:
 		var stone := Parts.part(pillar, block, Vector3.UP * .61 * i, Vector3(width, .3, width),
 				Color("c5b8a3") if rim else Color("a79c89"))
 		stone.material_override.roughness = .95
-		stone.material_override.albedo_texture = preload("res://assets/stages/glade/textures/stone.png")
+		stone.material_override.albedo_texture = stone_map
 		stone.rotation.y = .12 * (i % 2)
-	_glow.scale = Vector3(.48, .52, 1)
-	_glow.material_override.albedo_color = Color("da9e42", .46)
+	_glow.scale = Vector3(.54, .58, 1)
+	_glow.material_override.albedo_color = Color("ffd859", .54)
 	_label.rotation.z = -rotation.z
-	_label.position = Vector3(1.02, .55, 1)
-	_label.font_size = 45
-	_label.outline_size = 8
+	_label.position = Vector3(.95, .62, 1)
+	_label.font_size = 54
+	_label.outline_size = 11
+	_label.outline_modulate = Color("261100")
+	_label.modulate = Color("fff078")
 	_label.pixel_size = .007
+	_label.no_depth_test = true
+	_label.render_priority = 5
 
 
 func flash() -> void:

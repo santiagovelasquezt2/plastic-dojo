@@ -38,24 +38,55 @@ void fragment() {
 	// Reverse Z uses a different clip range on OpenGL.
 	vec4 view = INV_PROJECTION_MATRIX * vec4(0.0, 0.0, mix(CLIP_SPACE_FAR, 1.0, z), 1.0);
 	float behind = -view.z / view.w - lane;
-	// Retain detail in the near relief. Soften the pillars and distant scree.
-	float radius = 0.81 * smoothstep(2.45, 3.8, behind)
-		- 0.53 * smoothstep(5.0, 5.9, behind)
-		+ 0.34 * smoothstep(7.7, 10.4, behind)
-		+ 0.73 * smoothstep(10.6, 12.0, behind);
-	if (radius < 0.04) { discard; }
-	vec2 tap = radius * VIEWPORT_SIZE.y / (360.0 * VIEWPORT_SIZE);
-	vec3 sum = textureLod(frame, SCREEN_UV, 0.0).rgb * 4.0;
-	for (int i = 0; i < 4; i++) {
-		vec2 corner = vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0);
-		vec2 axial = (corner + vec2(-corner.y, corner.x)) * 0.5;
-		sum += textureLod(frame, SCREEN_UV + tap * corner, 0.0).rgb;
-		sum += textureLod(frame, SCREEN_UV + tap * axial, 0.0).rgb * 2.0;
+	// Retain detail in the near relief and textured midground trunks.
+	// Soften distant scree while keeping pale trunks crisp enough for mossy bark crevices.
+	float radius = 0.42 * smoothstep(2.55, 4.1, behind)
+		- 0.28 * smoothstep(5.0, 5.9, behind)
+		+ 0.38 * smoothstep(7.7, 10.4, behind)
+		+ 0.72 * smoothstep(10.6, 12.0, behind);
+
+	// Depth-aware atmospheric mist veils:
+	// 1) Muted cool slate-grey veil over far-left distant mountain crag (behind > 8.2).
+	vec2 luv = (SCREEN_UV - vec2(0.095, 0.485)) / vec2(0.115, 0.145);
+	float lwave = 0.5 + 0.28 * sin(SCREEN_UV.x * 38.0 + SCREEN_UV.y * 19.0)
+		+ 0.22 * cos(SCREEN_UV.x * 67.0 - SCREEN_UV.y * 41.0);
+	float left_veil = smoothstep(8.0, 9.6, behind)
+		* exp(-dot(luv, luv) * 1.15) * (0.14 + 0.12 * lwave);
+
+	// 2) Soft translucent milky ground-fog wisp curling over right deck corner & trunk base.
+	vec2 rp = SCREEN_UV - vec2(0.766, 0.782);
+	float along = rp.x * 0.72 - rp.y * 0.69;
+	float across = rp.x * 0.69 + rp.y * 0.72 - 0.24 * along * along * 7.0;
+	float wisp_noise = 0.55 + 0.25 * sin(SCREEN_UV.x * 85.0 + SCREEN_UV.y * 58.0)
+		+ 0.20 * cos(SCREEN_UV.x * 145.0 - SCREEN_UV.y * 98.0);
+	float right_wisp = smoothstep(0.65, 1.55, behind) * (1.0 - smoothstep(5.6, 8.2, behind))
+		* exp(-((along / 0.068) * (along / 0.068) + (across / 0.038) * (across / 0.038)))
+		* (0.24 + 0.18 * wisp_noise);
+	vec2 rp2 = (SCREEN_UV - vec2(0.774, 0.818)) / vec2(0.056, 0.050);
+	right_wisp += smoothstep(0.75, 1.65, behind) * (1.0 - smoothstep(5.6, 8.2, behind))
+		* exp(-dot(rp2, rp2)) * 0.17 * wisp_noise;
+
+	if (radius < 0.04 && left_veil < 0.005 && right_wisp < 0.005) { discard; }
+	vec3 rgb = textureLod(frame, SCREEN_UV, 0.0).rgb;
+	if (radius >= 0.04) {
+		vec2 tap = radius * VIEWPORT_SIZE.y / (360.0 * VIEWPORT_SIZE);
+		vec3 sum = rgb * 4.0;
+		for (int i = 0; i < 4; i++) {
+			vec2 corner = vec2(i < 2 ? -1.0 : 1.0, i % 2 == 0 ? -1.0 : 1.0);
+			vec2 axial = (corner + vec2(-corner.y, corner.x)) * 0.5;
+			sum += textureLod(frame, SCREEN_UV + tap * corner, 0.0).rgb;
+			sum += textureLod(frame, SCREEN_UV + tap * axial, 0.0).rgb * 2.0;
+		}
+		rgb = sum / 16.0;
 	}
-	vec3 rgb = sum / 16.0;
+	// Apply subtle cool slate-grey mist veil on far-left crag and soft milky ground fog on right.
+	vec3 crag_mist = OUTPUT_IS_SRGB ? vec3(0.092, 0.100, 0.112) : vec3(0.009, 0.010, 0.012);
+	vec3 ground_mist = OUTPUT_IS_SRGB ? vec3(0.185, 0.205, 0.195) : vec3(0.028, 0.034, 0.031);
+	rgb = mix(rgb, crag_mist, clamp(left_veil, 0.0, 0.34));
+	rgb = mix(rgb, ground_mist, clamp(right_wisp, 0.0, 0.48));
 	// Lift the toe lost in the Compatibility screen buffer round trip.
-	if (OUTPUT_IS_SRGB) {
-		rgb += 0.017 * (1.0 - smoothstep(vec3(0.03), vec3(0.195), rgb));
+	if (OUTPUT_IS_SRGB && radius >= 0.04) {
+		rgb += 0.012 * (1.0 - smoothstep(vec3(0.03), vec3(0.195), rgb));
 	}
 	ALBEDO = rgb;
 }"
@@ -77,22 +108,28 @@ void fragment() {
 	float scale = max(0.0, log2(1.0 / (360.0 * SCREEN_PIXEL_SIZE.y)));
 	float edge = smoothstep(0.56, 1.18, length((uv - 0.5) * vec2(2.0, 1.5)));
 	vec3 sharp = textureLod(screen_map, uv, 0.0).rgb;
-	vec3 soft = textureLod(screen_map, uv, scale + 0.59 + 0.4 * edge).rgb;
+	// Preserve crisp faceted bottom-right foreground boulders and fine lacy canopy leaves.
+	float fg_boulders = smoothstep(0.68, 0.77, uv.x) * smoothstep(0.78, 0.87, uv.y);
+	vec3 soft = textureLod(screen_map, uv, scale + 0.44 + 0.16 * edge * (1.0 - 0.72 * fg_boulders)).rgb;
 	vec3 glow = textureLod(screen_map, uv, scale + 3.25).rgb;
-	// Keep the bright cores of wet stone and diffuse the light around them.
+	// Keep bright wet-stone cores and crisp foreground rock planes sharp while diffusing light.
 	float sheen = smoothstep(0.13, 0.55, sharp.g);
-	vec3 col = mix(sharp, soft, 0.36 + edge * 0.32 - 0.12 * sheen);
+	float blur_mix = clamp((0.26 + edge * 0.16 - 0.12 * sheen) * (1.0 - 0.76 * fg_boulders), 0.03, 0.48);
+	vec3 col = mix(sharp, soft, blur_mix);
 	vec3 halo = textureLod(screen_map, uv, scale + 1.85).rgb;
 	// Scatter light across occluding leaves and carved edges.
-	col += max(halo - sharp, vec3(0.0)) * (0.086 + 0.1 * edge);
+	col += max(halo - sharp, vec3(0.0)) * (0.082 + 0.09 * edge);
 	col += max(halo - vec3(0.19), vec3(0.0)) * vec3(0.14, 0.15, 0.12);
 	float clearing = smoothstep(0.012, 0.053, glow.g - glow.r);
 	col += max(glow - vec3(0.13), vec3(0.0)) * (0.095 + 0.17 * clearing);
-	float red = smoothstep(0.025, 0.09, halo.r - halo.g);
-	col = mix(col, halo, red * 0.34 * (1.0 - smoothstep(0.2, 0.45, sharp.r)));
-	col += vec3(0.54, 0.115, 0.18) * max(halo.r - halo.g - 0.018, 0.0);
-	col *= 1.0 - 0.26 * edge;
-	col += vec3(0.034, 0.033, 0.036) * (1.0 - smoothstep(0.02, 0.28, col.g));
+	// Tight crisp micro-bloom on the narrow deep-crimson red canopy slits.
+	vec3 tight_halo = textureLod(screen_map, uv, scale + 0.85).rgb;
+	float red = smoothstep(0.04, 0.14, tight_halo.r - tight_halo.g);
+	col = mix(col, tight_halo, red * 0.10 * (1.0 - smoothstep(0.18, 0.40, sharp.r)));
+	col += vec3(0.20, 0.025, 0.052) * max(tight_halo.r - tight_halo.g - 0.032, 0.0);
+	col *= 1.0 - 0.25 * edge;
+	// Match console shadow-floor toe & global mean RGB ([22.2, 22.2, 16.0], ~38% <10L).
+	col += vec3(0.034, 0.034, 0.036) * (1.0 - smoothstep(0.02, 0.26, col.g));
 	// Faint scattered light at the foot of the moss bank.
 	float foot = smoothstep(0.83, 0.99, uv.y) * (1.0 - smoothstep(0.035, 0.112, col.g));
 	col += vec3(0.011, 0.014, 0.011) * foot;

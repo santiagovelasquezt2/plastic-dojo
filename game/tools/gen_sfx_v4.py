@@ -39,8 +39,10 @@ def unit(x):
 
 
 class Contact:
+    recipes = RECIPES
+
     def __init__(self, key, index):
-        duration, self.level, spread = RECIPES[key]
+        duration, self.level, spread = self.recipes[key]
         self.key = key
         self.rng = np.random.default_rng([0xD0A04, crc32(key.encode()), index])
         self.t = np.arange(samples(duration)) * 1000 / RATE
@@ -271,20 +273,21 @@ class Contact:
         return np.rint(self.y*32767).astype("<i2")
 
 
-def generate(folder, keys):
+def write_bank(folder, keys, engine, approved):
+    """Render selected recipes and preserve all other manifest entries."""
     folder = Path(folder)
     keys = tuple(keys)
-    if folder.resolve() == OUT.resolve() and set(keys).difference(INSTALLED):
+    if folder.resolve() == OUT.resolve() and set(keys).difference(approved):
         raise ValueError("Use an external audition directory for unapproved takes")
     folder.mkdir(parents=True, exist_ok=True)
     manifest = folder / "sfx_manifest.json"
     rows = json.loads((manifest if manifest.exists() else OUT / manifest.name).read_text())
     for key in keys:
         row = rows[key]
-        row["target_lufs"] = RECIPES[key][1]
+        row["target_lufs"] = engine.recipes[key][1]
         row["variants"] = []
         for i, filename in enumerate(row["files"]):
-            sound = Contact(key, i)
+            sound = engine(key, i)
             pcm = sound.render()
             wavfile.write(folder / filename, RATE, pcm)
             x = pcm.astype(float) / 32768
@@ -293,6 +296,10 @@ def generate(folder, keys):
                                         brightness=round(float(f @ p / p.sum()))))
     manifest.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n")
     return {key: rows[key]["takes"] for key in keys}
+
+
+def generate(folder, keys):
+    return write_bank(folder, keys, Contact, INSTALLED)
 
 
 if __name__ == "__main__":

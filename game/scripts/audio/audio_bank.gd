@@ -211,7 +211,7 @@ func play_kick_swing(ctx: Dictionary, startup_ms: float) -> int:
 func play_throw_air(ctx: Dictionary, flight_ms := 0.0) -> int:
 	var air := ctx.duplicate()
 	air.offset_ms = maxf(0, flight_ms - THROW_LEAD_MS)
-	air.gain_db = float(ctx.get("gain_db", 0)) - 16
+	air.gain_db = float(ctx.get("gain_db", 0)) - 25
 	air.air_rate = .77
 	return play_event(&"whip_wuff", air)
 
