@@ -105,10 +105,12 @@ func _duel() -> void:
 			break
 	var t_peak := float(apex) / rate
 	var t_land := float(landed) / rate
-	# T 2877–2941. Test the measured trace independently of controller constants.
-	_check(absf(peak / 1.7 - 1.8) < 0.06, "jump height")
-	_check(t_peak * 60 >= 22 and t_peak * 60 <= 26, "jump apex")
-	_check(t_land * 60 >= 61 and t_land * 60 <= 64, "jump duration")
+	# research/motion/jump_arc/study.md, qDT 2685–2754. Standing input
+	# includes six load ticks. Compare floor-relative belt Y since the take
+	# enters from a step. The T 2877 moving launch stays in the 1:1 suite.
+	_check(absf(floor_y + peak - 4.25) <= 0.15, "jump height")
+	_check(t_peak * 60 >= 33 and t_peak * 60 <= 38, "jump apex")
+	_check(absf(t_land * 60 - 69) <= 2, "jump duration")
 	print("[RAGDOLL_PHYSICS] %d Hz walk=%.3f m rise=%.3f m apex=%.3f s land=%.3f s" % [
 		rate, walk, peak, t_peak, t_land])
 	await _frames(30)
