@@ -13,6 +13,8 @@ var title := Title.new()
 @onready var panel: Control = menu.controllers
 var party := false
 var quick_play := false
+## Quick Match was opened from the Multiplayer page, so Back returns there.
+var quick_from_menu := false
 var borrowed := -1
 var restore_keyboard := false
 var replay: Callable
@@ -37,6 +39,8 @@ func _ready() -> void:
 	title.reset.connect(_reset)
 	title.selected.connect(_select)
 	title.quick.play.connect(_quick_match)
+	title.quick.cancelled.connect(_quick_cancelled)
+	menu.quick_requested.connect(_quick_from_menu)
 	add_child(title)
 
 
@@ -131,9 +135,26 @@ func _lobby_closed(play: bool) -> void:
 		home()
 
 
+func _quick_from_menu() -> void:
+	# Quick Match is not one of the 5 console Main Menu lines; the couch front end
+	# offers it from the Multiplayer page (R1). The card draws over the cover.
+	menu.hide()
+	title.show()
+	title.quick.open()
+	quick_from_menu = true
+
+
+func _quick_cancelled() -> void:
+	if quick_from_menu:
+		quick_from_menu = false
+		title.hide()
+		menu.show()
+
+
 func _quick_match() -> void:
 	var quick := title.quick
 	quick_play = true
+	quick_from_menu = false
 	borrowed = menu_owner
 	if borrowed > 0:
 		# Keyboard reservations live outside the pad slots. As in Solo,
