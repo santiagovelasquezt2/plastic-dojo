@@ -61,9 +61,8 @@ static func _prop_before(a: Dictionary, b: Dictionary) -> bool:
 
 # Sample the same visible moving points as hazards. This stays behind the
 # reaction queue, including when a sail changes direction relative to a bot.
-func _sweeps() -> Array[Vector4]:
+func _sweeps(tick: int) -> Array[Vector4]:
 	var result: Array[Vector4] = []
-	var tick := Engine.get_physics_frames()
 	var hz := Engine.physics_ticks_per_second
 	var dt := float(tick - _hazard_tick) / hz
 	for shape in _hazards:
@@ -80,7 +79,7 @@ func _sweeps() -> Array[Vector4]:
 	return result
 
 
-func snapshot(arena: Node, teams: Array[int]) -> Dictionary:
+func snapshot(arena: Node, teams: Array[int], sim_tick := -1) -> Dictionary:
 	var fighters := []
 	for i in arena.fighters.size():
 		fighters.append(observe(arena.fighters[i], i, teams[i] if i < teams.size() else -1))
@@ -115,7 +114,8 @@ func snapshot(arena: Node, teams: Array[int]) -> Dictionary:
 			goal.radius = mode.basket.radius
 			goal.thrower = mode.thrower
 			if not hazards.is_empty():
-				goal.sweeps = _sweeps()
+				var tick := sim_tick if sim_tick >= 0 else (int(arena.sim_tick) if "sim_tick" in arena else 0)
+				goal.sweeps = _sweeps(tick)
 			goal.speed = mode.launch_velocity(Vector3.RIGHT, 1).length()
 			goal.gravity = mode.prop.gravity_scale * ProjectSettings.get_setting("physics/3d/default_gravity")
 	return {fighters=fighters, props=props, hazards=hazards, platforms=platforms,

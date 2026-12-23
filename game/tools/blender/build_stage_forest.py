@@ -95,20 +95,22 @@ def carving(lean):
     def ridge(q,w):
         return np.exp(-(q/w)**2)
 
-    # Broad round cheeks flanking the projecting nose and two-part lip.
+    # Broad round cheeks flanking the projecting nose and heavy solemn Khmer lips.
     relief = 5 - .0016*x*x + 5*spot(0,4,55,38)
     relief += 8*spot(35,6,21,13)+5*spot(-40,9,24,17)
     relief += 3*ridge(abs(x)-19,4)*ridge(y-16,16)
-    relief += 12*spot(0,-5,10,30)+16*spot(0,19,13,12)
-    relief += 4*spot(11,23,5,5)+4*spot(-11,23,5,5)
-    # Nostrils cut into the flared base, pinched bridge, paired philtrum.
-    relief += 5*spot(0,20,8,6)-7*spot(0,29,12,2.6)
-    relief -= 8*spot(9,25,4,2.1)+8*spot(-9,25,4,2.1)
-    relief += 2*ridge(abs(x)-3,2)*ridge(y-32,5)
-    lip = y-43+.11*abs(x)-.6*ridge(x,5)
-    relief += (8*ridge(lip+4,3)+10*ridge(lip-4,3.5)-4*ridge(lip,1.5))*ridge(x,23)
-    relief += 6*spot(0,59,30,10)
-    relief -= 3*ridge(abs(x)-25+.28*(y-37),3)*ridge(y-44,22)
+    relief += 13*spot(0,-5,10.5,30)+19*spot(0,19.5,14,11.5)
+    relief += 6*spot(11.5,23.5,5.5,5)+6*spot(-11.5,23.5,5.5,5)
+    # Deeply undercut nostrils, broad tip, sculpted philtrum.
+    relief += 7*spot(0,20.5,9,6.5)-10*spot(0,29.5,13,2.9)
+    relief -= 11*spot(9.5,25.5,4.4,2.4)+11*spot(-9.5,25.5,4.4,2.4)
+    relief += 2.5*ridge(abs(x)-3.2,2.2)*ridge(y-32.5,5)
+    # Thick solemn horizontal Khmer lips (avoid upward smile curve) + bold chin boss.
+    lip = y-44.2+(.032 if not lean else .055)*abs(x)-1.0*ridge(x,6)
+    relief += (11*ridge(lip+5.2,3.6)+14*ridge(lip-5.0,4.2)-7*ridge(lip,2.1))*ridge(x,25)
+    relief -= 5*ridge(lip-11.5,3.2)*ridge(x,20)
+    relief += 11*spot(0,60.5,26,10.5)
+    relief -= 4*ridge(abs(x)-27+.22*(y-38),3.4)*ridge(y-45,22)
     # Brow ledge, paired concentric rings in the split forehead medallion.
     relief += 13*ridge(y+46-.002*(65-abs(x))**2,6)
     relief -= 8*ridge(y+32+.002*x*x,5)*ridge(x,48)
@@ -144,23 +146,27 @@ def carving(lean):
             shadow *= 1-.52*ridge(iris-6.6,1.1)
             shadow *= 1-.67*ridge(v+5-.014*u*u,1.32)*ridge(u,20)
             shadow *= 1-.67*ridge(v-5+.009*u*u,1.26)*ridge(u,20)
-    # Arch around the ear, pierced band at its side, lotus-shaped crown courses.
-    ear = np.hypot((abs(x)-76+.04*y)/10,(y+9)/31)
-    ear_z = 5*ridge(ear-1,.18)+6*ridge(ear-.68,.17)-5*ridge(ear,.6)
+    # Tall Khmer double-ring ear with a deeply shadowed inner recess.
+    ear = np.hypot((abs(x)-74.5+.035*y)/8.8,(y+9)/30.5)
+    ear_z = 6.5*ridge(ear-1,.16)+5.5*ridge(ear-.66,.15)-9*ridge(ear,.56)
     relief = np.where(abs(x)>62,ear_z-9,relief)
-    # The jamb alternates carved buds, split leaves and tiny pearl borders.
+    # Dense baroque/Khmer temple scrollwork along the vertical jamb:
+    # interlocking gilded S-volutes, foliate curls and twin beaded borders.
     ax = abs(x)
-    petal = (y+13+1.3*np.sin(y*.104))%18-9
-    curl = ax-96+1.35*np.sin(.35*y)
-    jewel = np.hypot(curl,petal*.94)
-    band = 3*ridge(jewel-3.3,.81)+2.3*ridge(jewel-1.4,1)
-    band += 2*ridge(abs(curl)-6+.15*petal**2,.98)*ridge(petal,7)
-    band += 3*ridge(petal+6.4+.34*curl,1.1)*ridge(curl,9)
-    band += 2*ridge(ax-105,1)+2*ridge(ax-89,1)
-    band += ridge(ax-103,1.65)*np.cos(y*1.54)+.42*wear
-    band += 1.7*ridge(abs(curl)-5.1,.67)*np.cos(y*1.27)
-    band += 2*ridge(np.hypot(curl-3,petal+4)-1.6,.65)
-    relief = np.where(ax>87,band-13,relief)
+    sc_u = ax - 97.5
+    vine = sc_u - 4.4*np.sin(y*.36)
+    vine2 = sc_u + 4.4*np.sin(y*.36 + 1.55)
+    scroll_y = (y + 6) % 13.0 - 6.5
+    spiral_a = np.hypot(sc_u - 2.8*np.sign(np.sin(y*.24 + .3)), scroll_y)
+    spiral_b = np.hypot(sc_u + 3.2*np.cos(y*.48), ((y + 12.5) % 13.0) - 6.5)
+    band = 4.6*ridge(vine, 1.55) + 3.8*ridge(vine2, 1.45)
+    band += 4.2*ridge(spiral_a - 2.6, .85) + 3.4*ridge(spiral_a - .9, .75)
+    band += 3.5*ridge(spiral_b - 2.3, .82)
+    band += 2.6*ridge(np.sin(y*.72 + sc_u*.38), .35)*ridge(sc_u, 6.8)
+    band += 3.0*ridge(ax - 88.5, 1.0) + 3.2*ridge(ax - 106.5, 1.05)
+    band += 1.9*ridge(ax - 90.2, 1.1)*np.cos(y*1.45) + 2.0*ridge(ax - 104.8, 1.1)*np.cos(y*1.45)
+    band += .55*wear
+    relief = np.where(ax>87,band-12,relief)
     # Recessed lotus petals separated by raised strings of beads.
     lotus = np.hypot(((x+5)%10-5)/4.3,(y+86)/10)
     beads = np.hypot((x+3)%6-3,y+115)
@@ -169,12 +175,25 @@ def carving(lean):
     crown += 2*ridge(np.hypot(((x+4)%9-4.5)*1.8,y+105)-4,1.25)
     for course in (-119,-111,-100):
         crown += 4*ridge(y-course,1.55)-2*ridge(y-course-2.1,1)
+    if lean:
+        # Compact two-row carved frieze fitting inside console's exact height (-104..-85):
+        # lower vertical lotus-dentil row (-94..-85) + upper carved glyph cartouche row (-104..-94.5).
+        dentil = 4.2*ridge(((x+3)%5.8)-2.9, 1.05)*ridge(y+89.5, 3.6)
+        dentil += 3.0*ridge(y+85.8, 1.1) + 3.4*ridge(y+94.2, 1.15)
+        cart_x = ((x+6)%11.5) - 5.75
+        cart_y = y + 99.0
+        cart_box = np.maximum(abs(cart_x)/4.1, abs(cart_y)/3.6)
+        glyph = 3.8*ridge(cart_box - 1.0, .18) + 3.4*ridge(np.hypot(cart_x, cart_y) - 1.8, .85)
+        glyph += 2.4*ridge(cart_x, 0.95)*ridge(cart_y, 2.5)
+        glyph += 3.6*ridge(y+103.5, 1.2)
+        crown = np.where(y < -94.2, glyph, dentil) + .45*wear
     if not lean:
         arch = np.hypot((x+48)/21,(y+88)/42)
         scroll = np.arctan2((y+88)/42,(x+48)/21)
-        frame = 4*ridge(arch-1,.07)+2*ridge(arch-.62,.05)+.46*wear
-        frame += (2+2*np.cos(33*scroll))*ridge(arch-.83,.09)
-        frame += 2.6*ridge(arch-1.17,.05)*np.sin(48*scroll)
+        frame = 3.2*ridge(arch-1,.075)+1.8*ridge(arch-.64,.055)+.65*wear
+        frame += (1.8+1.8*np.cos(44*scroll))*ridge(arch-.83,.095)
+        frame += 2.2*ridge(arch-1.15,.055)*np.sin(56*scroll)
+        frame += 1.6*ridge(arch-.74,.05)*np.cos(28*scroll)
         crown = np.where(x < -48,frame,crown)
         lintel = (x >= -48) & (x < 2)
         crown = np.where(lintel,1.6*ridge((x+2)%4-2,.93)*ridge(y+126,7),crown)
@@ -376,22 +395,43 @@ def carving(lean):
     filtered = smooth_band(np.minimum(power,180),1)
     grooves = filtered-smooth_band(filtered,3)
     power = np.where(ornament,.21*power+.79*filtered+.65*grooves,power)
-    # Deepen the scrolls and catch the opposite edge with a continuous rim.
+    # Deepen the dense baroque scrolls and match console's warm bronze luminance (p95 ~78).
     jamb = (ax>87) & (y>-85)
-    power *= 1-jamb*(.61*ridge(jewel,2.1)+.49*ridge(ax-88,1.05))
-    power += jamb*(29*ridge(jewel-4,.9)*ridge(petal+2,4)+24*ridge(ax-104,.85))
+    power *= 1-jamb*(.58*ridge(np.abs(sc_u)-2.5,1.8)*ridge(np.sin(y*.36),0.32)+.55*ridge(ax-88,1.2))
+    jamb_scroll = (31*ridge(vine,1.35) + 25*ridge(vine2,1.25)
+                   + 30*ridge(spiral_a-2.5,.85) + 23*ridge(spiral_b-2.2,.85)
+                   + 19*ridge(ax-105.5,1.0) + 15*ridge(ax-89.5,1.0))
+    power = np.where(jamb, power*0.86 + jamb_scroll*(.78+.22*patina), power)
     if not lean:
-        power += 49*ridge(lotus-.72,.19)*spot(29,-90,24,8)
-        power += 37*ridge(beads-1.9,.72)*spot(26,-115,22,5)
+        # Deepen the shadowed inner ear recess while preserving the weathered outer lobe rim.
+        ear_in = (x > 62) & (x < 87) & (ear < 0.78)
+        power = np.where(ear_in, power*(0.40 + 0.34*ridge(ear-.66,.12)), power)
+        # Weather & darken the left archway scroll to match console's dimmer warmer bronze.
+        left_arch = (x < -48) & (y < -85)
+        power = np.where(left_arch, power*0.74*(0.88 + 0.18*patina), power)
+        # Sculpted thick lower lip & protruding chin boss catchlights (balanced, not white-hot).
+        power += 22*ridge(lip-5.0, 2.4)*ridge(x, 22)*(.85+.18*wear)
+        power += 19*ridge(lip+5.2, 2.1)*ridge(x, 20)*(.85+.18*wear)
+        power *= 1 - 0.45*ridge(lip-11.2, 2.4)*ridge(x, 19)
+        power += 18*spot(0, 61, 18, 6.5)*(.85+.18*patina)
+        power += 44*ridge(lotus-.72,.19)*spot(29,-90,24,8)
+        power += 33*ridge(beads-1.9,.72)*spot(26,-115,22,5)
         for course in (-119,-111,-100):
-            power += 40*ridge(y-course+.6,.94)*ridge(x-27,26)*(x>2)
-        power += 34*ridge(arch-1,.034)*spot(-65,-108,16,32)
-        power *= 1-.48*ridge(arch-.68,.048)*spot(-60,-104,16,31)
+            power += 36*ridge(y-course+.6,.94)*ridge(x-27,26)*(x>2)
+        power += 18*ridge(arch-1,.034)*spot(-65,-108,16,32)
+        power *= 1-.52*ridge(arch-.68,.048)*spot(-60,-104,16,31)
     else:
         power *= 1-.29*spot(2,12,7,6)-.21*spot(15,38,26,10)
         power += 39*spot(2,16,8,1.5)+38*spot(31,-16,6,2)
         power += 28*ridge(x+5,1.4)*ridge(y+9,13)
         power += 14*spot(-38,17,32,24)+16*spot(18,-5,6,6)
+        # Light both compact rows of the tilted statue's upper frieze (-104..-85).
+        upper_row = (y < -94.2) & (y > -105.0)
+        power = np.where(upper_row,
+                         power*1.02 + 24*ridge(cart_box-1.0,.20) + 20*ridge(np.hypot(cart_x, cart_y)-1.8,0.9),
+                         power)
+        power *= 1 - .48*ridge(y+94.2, 1.15)
+        power += 18*ridge(y+103.4, 1.1)*spot(15,-103,70,4)
     for joint in (-85,-50,0,35):
         line = y-joint-1.5-1.23*np.sin(.055*x)*cos(joint*.08)
         if joint==35:
@@ -413,18 +453,33 @@ def carving(lean):
         power += wet*(76*spot(4,17,1.5,4)+40*spot(-11,21,3,1.3)+34*spot(12,21,2.3,1))
         power += wet*(51*spot(-5,50,3,1.1)+54*spot(7,48,3,1.25))
         power += wet*(55*spot(26,37,4,1.3)+34*spot(-23,37,3,1.2))
-        power += wet*ridge(abs(curl)-5,.85)*ridge(petal,7)*ridge(y,61)*25
+        power += wet*(ridge(vine,1.15)+.8*ridge(spiral_a-2.5,.8))*ridge(y,65)*24
         power += wet*ridge((x+2)%7-3,1.1)*spot(30,-95,27,13)*28
         power *= 1-.13*spot(-29,9,26,23)-.11*spot(8,34,18,12)
-    # A chipped upper bevel borders the deep contact shadow between courses.
-    # Recover the shoulder of each specular lobe at the carving scale.
+    # Eroded beveled masonry grooves replace razor-thin drawn grid lines.
+    # Use a dedicated local RNG for stone grunge so downstream noise_rng seeds stay unchanged.
     power += np.where(ornament,.10,.25)*(power-smooth_band(power,4))
+    local_rng = np.random.default_rng(771 if not lean else 772)
+    def lnoise(w, h):
+        a = local_rng.normal(size=(h,w)).astype('f')
+        im = Image.fromarray(np.tile(a, (3,3)))
+        return np.asarray(im.resize((512,512),Image.Resampling.BICUBIC,box=(w,h,2*w,2*h)))
+    grunge = lnoise(28,28)*0.09 + lnoise(84,84)*0.06 + patina*0.07
+    power *= np.clip(1.03 + grunge, 0.78, 1.26)
     for joint in (-85,-50,0,35):
-        seam = y-joint-1.23*np.sin(.055*x)*cos(joint*.08)
+        seam = y-joint-1.23*np.sin(.055*x)*cos(joint*.08) + 0.45*wear
         if joint == 35:
             seam -= 3.45*ridge(x,17)
-        power *= 1-(.34+.09*np.tanh(wear))*ridge(seam,1.35)
-        power += wet*ridge(seam-1.75,.64)*(.16*power+8)
+        # Wider, softer beveled groove instead of razor-thin black pencil line.
+        power *= 1-(.37+.09*np.tanh(wear))*ridge(seam,2.25)
+        power += wet*ridge(seam-2.3,1.05)*(.17*power+7)
+        power += wet*ridge(seam+2.5,1.05)*(.08*power+3)
+    # Soft eroded vertical masonry grooves (matching block joints without darkening the brow).
+    for vx, vy0, vy1 in [(-62,-85,75),(62,-85,75),(0,-85,-50),(0,35,75),(-18,0,35),(18,0,35)]:
+        vseam = x - vx + 0.40*wear
+        vmask = ((y >= vy0) & (y <= vy1)).astype('f')
+        power *= 1 - vmask*(.30+.08*np.tanh(patina))*ridge(vseam, 2.05)
+        power += vmask*wet*ridge(vseam-2.0, 0.95)*(.10*power+3)
     if lean:
         # A narrow stripe of skylight across the inclined brow and lotus tier.
         power += 6*spot(25,-92,29,8)+26*spot(46,-50,22,3)
@@ -558,43 +613,44 @@ def carving(lean):
     save(name,rgb)
 
     def block(a,b,top,bottom):
-        # Independently bevel each course. Gaps reveal the stone core.
+        # Independently bevel each course with broader eroded stone chamfers
+        # so seams read as weathered mortar grooves instead of razor-thin ink lines.
         def divisions(x0,x1):
-            return [x0,x0+.75,*np.linspace(x0+1.8,x1-1.8,ceil((x1-x0)/(2.28 if lean else 1.80))),x1-.75,x1]
-        xs,ys = divisions(a+.22,b-.22),divisions(top+.32,bottom-.32)
+            return [x0,x0+1.45,*np.linspace(x0+3.0,x1-3.0,max(3,ceil((x1-x0)/(2.4 if lean else 1.9)))),x1-1.45,x1]
+        xs,ys = divisions(a+.15,b-.15),divisions(top+.22,bottom-.22)
         rows = []
         for j,v in enumerate(ys):
             row = []
             for i,u in enumerate(xs):
                 s = min(i,len(xs)-1-i,j,len(ys)-1-j)
-                chip = max(0.,sin(u*1.54+v*2.5)*cos(v+u*.4)-.44)
+                chip = max(0.,sin(u*1.54+v*2.5)*cos(v+u*.4)-.38)
                 erosion = .55+.35*cos(v*.22+u*.17)+.22*sin(u*.39-v*.14)
-                edge = [3.3,.68,0][min(s,2)]+chip*(4 if s<2 else .09)
+                edge = [3.9,1.15,0][min(s,2)]+chip*(3.6 if s<2 else .14)
                 yy = v+.008*(abs(u)-20)+.43*sin(u*.1+v*.015)
                 yy += 3.45*exp(-(u/17)**2)*exp(-((v-35)/7)**2)
-                yy += 1.23*sin(.055*u)*cos(v*.08)+chip*.89
+                yy += 1.23*sin(.055*u)*cos(v*.08)+chip*.95
                 yy += (1 if j==0 else -1 if j==len(ys)-1 else 0)*(.84*erosion-.47)
-                xx = u+.021*(v-top)*sin(a*.12)+.28*cos(v*.23)+.48*sin(.09*v+u)+.43*chip
+                xx = u+.021*(v-top)*sin(a*.12)+.28*cos(v*.23)+.48*sin(.09*v+u)+.45*chip
                 U,V = (xx+119)/234,min(.999,max(.001,(yy+146)/222))
                 z = relief[round(V*511),round(U*511)]
-                value = .96-chip*.63 if s==1 else 1
+                value = .94-chip*.42 if s==1 else 1
                 if s==0:
-                    value = (.57 if lean else .71)-.32*erosion
+                    value = (.64 if lean else .74)-.24*erosion
                 # Vertex tint cannot exceed white. Lift the painted stone
                 # itself at the broken upper arris instead of clipping it.
                 if s==1 and (j==1 or i==1):
-                    value *= 1+.32*cos(v*.67+u*.58)
+                    value *= 1+.26*cos(v*.67+u*.58)
                 row.append((point(xx,yy,edge-z),tint(WHITE,value),(U,V)))
             rows.append(row)
         grid(name,rows)
         edges = [rows[0],rows[-1],[q[0] for q in rows],[q[-1] for q in rows]]
         for border in edges:
-            # Continue the adjacent block colour into the recessed joint.
-            far = [(Vector((p.x,p.y,depth+40)),(55,53,50),uv) for p,_,uv in border]
+            # Continue warm mossy olive-stone tone into the recessed mortar joint.
+            far = [(Vector((p.x,p.y,depth+36)),(44,46,32),uv) for p,_,uv in border]
             grid(name,[border,far])
 
     def backing(l,t,r,b):
-        quad([point(u,v,39) for u,v in [(l,t),(r,t),(r,b),(l,b)]],(22,21,13))
+        quad([point(u,v,39) for u,v in [(l,t),(r,t),(r,b),(l,b)]],(26,27,16))
     left = -98 if lean else -79
     backing(left,-85,109,76)
     for top,bottom,cuts in [
@@ -604,18 +660,20 @@ def carving(lean):
         (35,75,[left,-62,0,62,109])]:
         for a,b in zip(cuts,cuts[1:]):
             block(a,b,top,bottom)
-    # Broken upper row. A rectangular gap is visible through the left half.
+    # Broken upper row. On the tilted head, keep console's exact top silhouette (-104)
+    # with both compact frieze rows (lower dentils + upper glyph cartouches) inside -104..-85.
     if lean:
-        block(-98,0,-101,-85)
-        block(0,61,-101,-85)
+        block(-98,0,-104,-85)
+        block(0,61,-104,-85)
         return
     for a,b,t,h in [(-79,-48,-142,-85),(-48,2,-142,-120),(2,61,-142,-85)]:
         block(a,b,t,h)
         backing(a,t,b,h)
     # Return surfaces of the opening cast shade across the recessed lintel.
+    # Sample stone half (v < 0.45) of grain.png so the cutout interior stays smooth stone.
     quad([point(u,v,41) for u,v in [(-48,-116),(2,-116),(2,-85),(-48,-85)]],
          [(40,38,30),(44,43,31),(65,68,46),(51,52,40)],
-         uv=((0,.82),(.35,.82),(.35,.98),(0,.98)))
+         uv=((0,.04),(.35,.04),(.35,.38),(0,.38)))
     for u,offset in [(-48,5),(2,-14)]:
         quad([point(a,b,d) for a,b,d in [(u,-119,10),(u+offset,-113,39),
              (u+offset,-85,39),(u,-85,10)]],[(13,12,10),(21,20,16),(30,28,18),(16,15,9)])
@@ -625,19 +683,28 @@ def carving(lean):
 
 
 def grain():
-    # Tile the stone grain in U. Reserve the lower half for fibrous bark,
-    # with long fissures that wander along the length of a trunk.
+    # Tile weathered stone grunge in U (top half). Reserve lower half for
+    # rich vertical-fissure bark + mottled mossy bark for midground trunks.
     y,x = np.mgrid[0:1:512j,0:1:512j]
     fleck = noise(332,301)
     pores = noise(124,97)
-    stone = 128+14*noise(17,16)+17*pores+18*fleck-37*np.maximum(0,pores-1)
-    warp = .005*noise(17,7)+.002*noise(52,17)
+    mottle = noise(17,16)
+    stone = 127+15*mottle+18*pores+19*fleck-39*np.maximum(0,pores-.95)
+    warp = .0055*noise(17,7)+.0022*noise(52,17)
     line = np.sin(tau*37*(x+warp))
-    wood = 126+13*noise(54,19)+14*noise(158,68)+14*fleck
-    wood += 19*line-31*np.maximum(0,line-.67)**.5
-    wood += 16*np.sin(tau*13*(x+warp*2)+pores*.22)+15*pores
-    # Reserve a strip of low-contrast bark for the mist-veiled trees.
-    wood = np.where(y>.81,128+.28*(wood-128),wood)
+    wood = 125+14*noise(54,19)+15*noise(158,68)+14*fleck
+    wood += 21*line-34*np.maximum(0,line-.64)**.5
+    wood += 17*np.sin(tau*14*(x+warp*2)+pores*.24)+15*pores
+    # Midground pale trunks keep organic vertical bark crevices + dark mossy blotches
+    # using a local RNG so downstream noise_rng sequences stay deterministic.
+    moss_rng = np.random.default_rng(881)
+    def mnoise(w, h):
+        a = moss_rng.normal(size=(h,w)).astype('f')
+        im = Image.fromarray(np.tile(a, (3,3)))
+        return np.asarray(im.resize((512,512),Image.Resampling.BICUBIC,box=(w,h,2*w,2*h)))
+    moss_blotch = np.clip(mnoise(14,10)*0.65 + mnoise(34,26)*0.35, -1.6, 1.6)
+    misty_bark = 127 + .54*(wood - 126) - 15*np.maximum(0, moss_blotch - .12)
+    wood = np.where(y>.81, misty_bark, wood)
     save("grain", np.where(y<.5,stone,wood))
 
 
@@ -651,61 +718,68 @@ def tube(path, color, sides=12, depth_scale=1, light_angle=-1.2, bark=False, mis
         row = []
         for j in range(sides+1):
             theta = tau*j/sides
-            radius = w*(1+.027*sin(j*3.1+i))
+            radius = w*(1+.032*sin(j*3.1+i))
             if bark:
-                radius *= 1+.09*sin(5*theta+i*.72)+.043*sin(theta*7-i)
+                radius *= 1+.095*sin(5*theta+i*.78)+.048*sin(theta*7-i*1.1)+.03*cos(3*theta+i*.45)
             c = cos(theta)*radius
             pos = cast(x+c*nx,y+c*ny,d)
             pos.z += sin(theta)*radius*depth_scale
             h = max(0,cos(theta-light_angle))
-            col = tint(color,k*(.29+.5*h+.31*h**5))
+            col = tint(color,k*(.29+.5*h+(.14 if bark else .31)*h**5))
             if bark:
-                col = tint(col,.92+.046*cos(theta*7+.3*i)+.058*sin(theta*4-i))
+                col = tint(col,.91+.055*cos(theta*7+.35*i)+.065*sin(theta*4-i*.9))
                 if w>7:
-                    # Streaks of light through the canopy on uneven bark.
-                    col = tint(col,1+.09*sin(i*2.6+theta*3)+.08*cos(i+theta*6))
+                    # Organic mossy bark mottling & dappled canopy streaks along trunk.
+                    mottle = .90+.11*sin(i*1.7+theta*2.5)+.09*cos(i*2.9-theta*5)
+                    col = tint(col, mottle)
                     if misty:
-                        col = tuple(.55*a+.45*b*k*(.48+.49*h) for a,b in zip(col,color))
+                        # Subtle mossy olive blotches on pale midground trunks.
+                        patch = max(0.0, sin(i*1.35+theta*2.1)*cos(i*.65-theta*1.4) - .10)
+                        col = (col[0]*(1-.24*patch), col[1]*(1-.12*patch), col[2]*(1-.28*patch))
+                        col = tuple(.68*a+.32*b*k*(.48+.46*h) for a,b in zip(col,color))
                 v = (.82+.17*i/(len(path)-1)) if misty else (.51+.29*i/(len(path)-1))
-                uv = (j/sides+.021*sin(i*1.3+theta),v)
+                uv = (j/sides+.022*sin(i*1.3+theta),v)
             else:
                 uv = (j/sides,.01+.48*i/(len(path)-1))
             if matte:
                 # Broad, low-contrast fibres instead of a polished rim.
-                col = tint(color,k*(.87+.08*h+.06*cos(4*theta+i*2)))
+                col = tint(color,k*(.84+.10*h+.08*cos(4*theta+i*2)))
             row.append((pos,col,uv))
         rows.append(row)
     grid("grain",rows)
 
 
 def timber():
-    # Shallow sag of the long upper pole. Two hangers pass behind
+    # Shallow sag of the long upper pole. Two thinner shadowed hangers pass behind
     # the fighter. The walkable timber spans X 234..372 at the centreline.
     tube([(x,80.6-.000218*(x-319)**2+.56*sin(x*.033),33,4.4+.000013*(x-314)**2,
            .31+.67*exp(-((x-305)/145)**2)) for x in range(-46,699,24)],
-         (24,22,21),12,1,-.7,True)
-    for x,w in [(269,7.3),(350.5,9.0)]:
-        tube([(x+.26*sin(t*8),81+121*t,24,w*(.57+.014*sin(34*t)),.94+.07*t)
-              for t in np.linspace(0,1,35)],(19,19,11),12,1,-2.25,True,True,matte=True)
+         (21,20,18),12,1,-.7,True)
+    for x,w in [(269,5.8),(350.5,7.0)]:
+        tube([(x+.26*sin(t*8),81+121*t,24,w*(.55+.015*sin(34*t)),.90+.07*t)
+              for t in np.linspace(0,1,35)],(15,16,10),12,1,-2.25,True,True,matte=True)
     rows = []
     timber_rng = random.Random(91)
     for x in [234,*range(237,369,3),372]:
-        h = 12.7+.94*sin(x*.087)+3*exp(-((x-364)/11)**2)+timber_rng.uniform(-.96,.96)
-        k = .52 if x in (234,372) else 1
+        h = 12.6+.65*sin(x*.087)+2.6*exp(-((x-364)/11)**2)+timber_rng.uniform(-.58,.58)
+        k = .48 if x in (234,372) else 1
         row = []
-        for j,(d,y,c) in enumerate([(19,197.8,(22,19,14)),(0,201,(20,15,11)),
-                (-16,201,(17,13,11)),(-18,202,(15,12,10)),(-18,204,(13,10,8)),
-                (-18,200.5+h,(11,9,7)),(-16,201.5+h,(7,5,5)),(19,201+h,(6,4,3)),
-                (19,197.8,(10,8,6))]):
+        # Darker, desaturated weathered olive-charcoal timber (less warm red-brown).
+        for j,(d,y,c) in enumerate([(19,197.8,(16,16,12)),(0,201,(15,14,10)),
+                (-16,201,(13,13,10)),(-18,202,(11,11,9)),(-18,204,(9,9,7)),
+                (-18,200.5+h,(8,8,6)),(-16,201.5+h,(5,5,4)),(19,201+h,(4,4,3)),
+                (19,197.8,(8,8,6))]):
             if j>=3:
-                y += 1.06*sin(.21*x+j*.5)+.49*cos(.39*x)+.42*sin(x*1.7+j)
-            # Ragged split ends stop at the surveyed top corners.
-            cut = [2,0,2,0,1,2,1,1,2][j] if x in (234,372) else 0
+                y += .62*sin(.21*x+j*.5)+.34*cos(.39*x)+.28*sin(x*1.7+j)
+            # Ragged chipped ends stop cleanly at the surveyed top corners (j=1: 234 & 372, y=201, d=0).
+            cut = [3,0,2,1,2,3.2,2.2,2,3][j] if x in (234,372) else 0
+            if x<=242 and j in (4,5,6,7):
+                cut += (243-x)*.32*max(0,sin(x*.9+j))
             if x>=363 and j in (5,6,7):
-                cut += (x-362)*.41
+                cut += (x-362)*.42
             if j>=3:
-                c = tint((c[0],c[1]*1.26,c[2]),.85+.52*abs(x-293)/79)
-            light = (1.02 if j<3 else 1.06)*k*timber_rng.uniform(.71,1.18)
+                c = tint((c[0]*.92,c[1]*1.14,c[2]*.96),.84+.42*abs(x-293)/79)
+            light = (0.94 if j<3 else 0.96)*k*timber_rng.uniform(.74,1.12)
             # Keep the front and back sections in order around the chipped end.
             u = x+cut*(1 if x==234 else -1)
             if d<0:
@@ -715,15 +789,15 @@ def timber():
     grid("grain",rows)
     for i in (0,-1):
         cap = rows[i]
-        quad([cap[j][0] for j in (0,2,5,7)],(12,10,7))
+        quad([cap[j][0] for j in (0,2,5,7)],(9,9,7))
     # Split fibres on the front of the plank.
     for x,y,length in [(236,206,39),(305,208,32),(365,212,-41),(369,205,-28)]:
         tube([(x+length*t,y+sin(7*t+x),-20,.85-.65*t,1)
-              for t in (0,.23,.5,.75,1)],(11,10,7),7)
+              for t in (0,.23,.5,.75,1)],(9,9,6),7)
 
 
 def stairs():
-    # Rear joints, front joints and forward edges of the fan of stone ribs.
+    # Rear joints, front joints and forward edges of the fan of weathered slate ribs.
     rear = [185,208,238,288,334,384,422,448]
     front = [149,177,229,247,319,409,477,495]
     top = [279,281,282,282,284,285,278,274]
@@ -731,58 +805,62 @@ def stairs():
     def place(i,t):
         return (rear[i]+(front[i]-rear[i])*t,top[i]+(bottom[i]-top[i])*t,76-t*39)
     def stone(i):
-        return tint((51,59,52),[.44,.5,.56,.65,.89,.99,.86,.61][i])
+        # Grungy, weathered desaturated greenish-slate matching console's luminance (p95 ~56).
+        return tint((53,61,51),[.46,.52,.59,.68,.92,1.02,.88,.63][i])
     for i in range(len(rear)-1):
         for step in range(3):
             rows = []
-            for v,dy,k in [(0,0,.29),(.43,-1,.61),(.74,-1,1.03),(.91,-1,1.43),
-                            (1,1,.34),(1,5,.17)]:
+            for v,dy,k in [(0,0,.29),(.43,-1,.65),(.74,-1,1.05),(.91,-1,1.38),
+                            (1,1,.34),(1,5,.16)]:
                 t = (step+v)/3
                 a,b = place(i,t),place(i+1,t)
                 row = []
                 for u in (0,.10,.37,.74,.9,1):
                     x,y,d = [l+(r-l)*u for l,r in zip(a,b)]
-                    y += dy+1.56*sin(pi*u)+rand(-.52,.52)+.34*cos(13*u+step*4+i)-.9*t
+                    y += dy+1.56*sin(pi*u)+rand(-.68,.68)+.42*cos(13*u+step*4+i)-.9*t
                     if i == 4:
                         y += 1.8*sin(pi*t)*sin(pi*u)
-                    c = tint(stone(i),k*rand(.68,1.14)*(.88-.013*step))
-                    # Moss mottles the troughs. The exposed lower arris stays wet.
-                    algae = .5+.24*sin(x*.23+step)+.26*cos(x*.07-3*t)
-                    c = (c[0]*(1.06-.15*algae),c[1],c[2]*(.99-.14*algae))
+                    grunge = rand(.68,1.16)*(.93+.14*sin(x*.17+step*2.1)*cos(t*9+i))
+                    c = tint(stone(i),k*grunge*(.89-.016*step))
+                    # Mossy grime mottles the troughs and front edge where slats sink into moss.
+                    algae = .5+.26*sin(x*.23+step)+.26*cos(x*.07-3*t)
+                    c = (c[0]*(1.04-.17*algae),c[1]*(1.02-.05*algae),c[2]*(.96-.16*algae))
                     if i == 3:
-                        c = tint(c,1.15-.14*t)
+                        c = tint(c,1.13-.14*t)
                     if i in (3,4,5):
-                        bounce = (.58+.42*sin(pi*u))*(1-.85*v)
-                        c = tuple(a+b*bounce for a,b in zip(c,(8,8,9)))
+                        bounce = (.56+.42*sin(pi*u))*(1-.85*v)
+                        c = tuple(a+b*bounce for a,b in zip(c,(7,8,6)))
                     if v==1:
-                        c = (c[0]*.88,c[1],c[2]*1.04)
+                        c = (c[0]*.90,c[1]*.98,c[2]*.97)
                     if v==.91:
-                        c = tint(c,1.05+.20*cos(17*u+i+step*2))
-                        if i==4:
-                            c = (c[0]*.95,c[1]*1.02,c[2]*1.12)
-                    # The final tier turns down into the moss, away from
-                    # the skylight. Catch a warmer glint midway down the left.
+                        c = tint(c,1.04+.18*cos(17*u+i+step*2))
+                    # Final tier sinks into patchy olive moss crevices.
+                    if step==2 and v>=.74:
+                        c = (c[0]*.88,c[1]*.95,c[2]*.80)
                     if i in (4,5):
-                        c = tint(c, (.84,1.02,.79)[step])
+                        c = tint(c, (.86,1.02,.81)[step])
                     if i==3 and step==1:
-                        c = tint(c,1.16)
+                        c = tint(c,1.15)
                     if u==0 or u==1:
-                        c = tint(c,.33)
-                    row.append((cast(x,y,d),c,(x/92,.06+t*.28+.047*sin(x*.31))))
+                        c = tint(c,.32)
+                    row.append((cast(x,y,d),c,(x/84,.06+t*.28+.058*sin(x*.31))))
                 rows.append(row)
             grid("grain",rows)
-    for i,w in enumerate([3.8,4.1,5.2,6.8,6.8,7.2,6.4,4]):
+    for i,w in enumerate([3.8,4.1,5.2,6.7,6.7,7.0,6.3,4]):
         rows = []
-        for t,dy,k in [(0,-4,1.12),(.05,-5,1),(.46,-6,1),(.72,-6,.93),
-                       (.78,-7,1.03),(.82,-6,.23),(.98,5,.15)]:
+        for t,dy,k in [(0,-4,1.06),(.05,-5,.98),(.46,-6,.96),(.72,-6,.90),
+                       (.78,-7,.98),(.82,-6,.23),(.98,5,.15)]:
             x,y,d = place(i,t)
             row = []
-            for j,(f,h,factor) in enumerate([(-1,12,.19),(-1,1,.41),(-.84,0,1.32),
-                                           (.82,0,.94),(.98,1,.48),(1,13,.11)]):
-                c = tint(stone(i),k*factor*rand(.79,1.08)*(.93+.09*sin(14*t+i)))
+            for j,(f,h,factor) in enumerate([(-1,12,.18),(-1,1,.43),(-.84,.15,1.16),
+                                           (.82,.15,.92),(.98,1,.46),(1,13,.11)]):
+                wear_rib = .90+.14*sin(17*t+i*2.3)+.08*cos(9*t-j)
+                c = tint(stone(i),k*factor*rand(.78,1.08)*wear_rib)
                 if i in (2,3,4,5,6) and j in (2,3):
-                    c = tint(c,1.08+.13*cos(8*t+i))
-                row.append((cast(x+f*w*(.72+.47*t)+rand(-.71,.71),y+dy+h+rand(-.58,.58),d-2),c,(j*.08,.01+t*.47)))
+                    c = tint(c,1.05+.12*cos(8*t+i))
+                if t > 0.75:
+                    c = (c[0]*.86, c[1]*.93, c[2]*.78)
+                row.append((cast(x+f*w*(.72+.47*t)+rand(-.85,.85),y+dy+h+rand(-.68,.68),d-2),c,(j*.09,.01+t*.47)))
             rows.append(row)
         grid("grain",rows)
 
@@ -792,21 +870,35 @@ PROFILE = [(140,297),(160,301),(220,317),(264,328),(304,330),(409,330),
 
 
 def basin():
-    # Undergrowth extends beyond the foot line into the dark foreground.
+    # Undergrowth with patchy mottled moss clumps and fine grass micro-texture.
     y,x = np.mgrid[0:1:512j,0:1:512j]
     x,d = x*780-70,y*370-175
     soil = .77+.095*noise(14,11)+.088*noise(48,32)+.15*noise(260,210)
-    pools = 1.04*bell(x,d,220,-6,101,49)+1.67*bell(x,d,479,12,57,39)
+    # Local RNG for patchy organic moss clumps & earthy breaks (preserves global noise_rng).
+    m_rng = np.random.default_rng(912)
+    def mn(w, h):
+        a = m_rng.normal(size=(h,w)).astype('f')
+        im = Image.fromarray(np.tile(a, (3,3)))
+        return np.asarray(im.resize((512,512),Image.Resampling.BICUBIC,box=(w,h,2*w,2*h)))
+    soil += .12*mn(24,18) + .11*mn(86,64) + .12*mn(240,180)
+    pools = 1.04*bell(x,d,220,-6,101,49)+1.64*bell(x,d,479,12,57,39)
     pools += .59*bell(x,d,343,9,99,44)
     pools *= 1-.46*bell(x,d,162,-58,86,30)
     shade = 1-.48*bell(x,d,340,38,97,20)-.12*bell(x,d,135,7,28,33)
-    soil = (.82*soil+.14)*shade*pools*(.75+.25*bell(x,d,202,4,150,61))
+    earth_gaps = 1 - .32*np.maximum(0, mn(18,14) - .35)
+    soil = (.84*soil+.12)*shade*pools*earth_gaps*(.75+.25*bell(x,d,202,4,150,61))
     soil *= 1-.47*bell(x,d,130,-36,66,42)-.22*bell(x,d,268,24,78,26)
     soil += .20*bell(x,d,260,6,41,12)+.48*bell(x,d,149,-9,17,23)+.12*bell(x,d,397,-17,54,26)
     soil += .095*bell(x,d,207,-23,69,29)+.085*bell(x,d,318,8,68,14)
     soil *= 1-.21*bell(x,d,263,19,54,26)-.17*bell(x,d,184,43,54,12)
     soil += .29*bell(x,d,189,33,46,15)+.31*bell(x,d,294,33,34,11)
-    save("moss",soil[...,None]*[55,58,23]+[7,7,6])
+    moss_hue = np.clip(mn(32,24), -1.5, 1.5)
+    moss_rgb = np.stack([
+        soil*(55 + 5*moss_hue) + 7,
+        soil*(59 + 4*moss_hue) + 7,
+        soil*(23 - 2*moss_hue) + 6,
+    ], axis=-1)
+    save("moss", moss_rgb)
     rows = []
     for d in [-175,-125,-86,-60,-32,0,18,48,80,132,195]:
         row = []
@@ -899,43 +991,78 @@ def basin():
                 row.append((p,tint((21,20,14),tuft*(.91-.71*v)),(.3*u,.24*v)))
             rows.append(row)
         grid("grain",rows)
-    # Broken end grain under the root at the right end of the fan.
-    quad([cast(x,y,d) for x,y,d in [(435,322,23),(449,307,22),(456,316,18),(456,324,16)]],
-         [(24,22,19),(40,39,33),(16,14,11),(11,10,9)])
-    # Exposed roots across the edge of the steps.
-    for path in [[(133,276,6),(145,280,-5),(151,287,-11),(156,290,-16),(158,296,-20),
-                  (155,302,-23),(152,304,-30),(155,309,-33),(164,313,-38),(167,318,-42)],
-                 [(157,291,-15),(159,295,-16),(164,298,-21),(175,301,-24),(181,305,-25)],
-                 [(149,283,9),(159,288,8),(177,289,8),(190,292,7),(209,292,6),(217,295,6),
-                  (224,302,5),(231,305,4),(237,308,4),(247,309,5),(257,312,3),(263,312,3)],
-                 [(156,287,7),(162,285,6),(175,278,4),(182,276,3),(190,277,2),(197,280,1)],
-                 [(194,295,6),(201,298,3),(211,301,2),(222,302,1),(230,306,0),(243,307,0)],
-                 [(437,294,10),(445,299,7),(448,302,3),(450,309,1),(453,314,0),(455,323,0)],
-                 [(451,309,-5),(446,318,-7),(438,322,-9),(415,323,-10),(408,325,-15),
-                  (403,329,-18),(402,332,-23),(399,335,-27),(380,337,-29)],
-                 [(412,325,-15),(403,324,-13),(396,322,-13),(387,320,-13),(380,321,-12)],
-                 [(402,331,-18),(398,331,-18),(394,334,-21),(389,334,-23)],
-                 [(228,305,2),(236,305,1),(239,301,1),(243,300,1),(247,307,0),(261,310,-1)]]:
-        width = 1.62 if path[0][0]<300 else 2.08
-        if path[0][0]==133:
-            width = 2.0
-        if len(path)<=6 and path[0][0]!=438:
-            width = 1.46
-        # Short forks wind between the slats. Vary the girth at each bend.
+    # Broken end grain under the thick stubby root at the right end of the fan.
+    quad([cast(x,y,d) for x,y,d in [(432,324,23),(449,304,22),(460,315,17),(458,327,15)]],
+         [(18,17,13),(32,31,25),(12,11,8),(8,8,6)])
+    # Thick, heavily shadowed gnarled roots hugging the deck and moss bank.
+    # Includes console's broad stubby dark root curling onto the right edge of the deck.
+    root_specs = [
+        (3.4, [(131,277,6),(144,282,-5),(151,289,-11),(157,294,-16),(158,300,-21),
+               (155,305,-25),(154,310,-31),(160,315,-36),(168,320,-42)]),
+        (2.4, [(155,292,-15),(160,297,-17),(168,301,-22),(178,305,-25),(186,309,-26)]),
+        (2.9, [(147,284,9),(161,289,8),(179,291,8),(194,295,7),(211,297,6),
+               (223,303,5),(234,307,4),(247,310,4),(260,313,3)]),
+        (2.2, [(156,287,7),(165,284,6),(177,278,4),(187,277,3),(198,280,1)]),
+        (2.3, [(194,296,6),(204,300,3),(216,303,2),(228,306,1),(244,308,0)]),
+        # Prominent broad stubby dark root curling leftward across the right deck & moss.
+        (6.4, [(468,303,10),(459,309,5),(451,316,-2),(442,322,-8),(431,326,-13),
+               (418,328,-17),(406,331,-21),(395,335,-25),(382,337,-28)]),
+        (4.2, [(446,317,-5),(437,320,-8),(424,321,-11),(411,322,-13),(396,321,-13),(384,322,-12)]),
+        (3.1, [(436,295,10),(445,301,7),(449,307,3),(452,314,0),(455,323,0)]),
+        (2.4, [(409,329,-17),(401,331,-19),(394,334,-21),(388,335,-23)]),
+        (2.2, [(228,305,2),(236,305,1),(242,302,1),(249,308,0),(263,311,-1)]),
+    ]
+    for width, path in root_specs:
         smooth = [path[0]]
         for a,b in zip(path,path[1:]):
-            smooth.extend(tuple(u+t*(v-u) for u,v in zip(a,b)) for t in (.12,.84))
+            smooth.extend(tuple(u+t*(v-u) for u,v in zip(a,b)) for t in (.15,.82))
         smooth.append(path[-1])
         for under in [True,False]:
-            tube([(x+.39*sin(i*4),y+under*2+.42*cos(i*2),d+under*2,
-                   width*(1-.79*i/(len(smooth)-1))*(1+.31*under+.29*sin(i*1.3)),.88+.33*cos(i))
-                  for i,(x,y,d) in enumerate(smooth)], (7,6,4) if under else (41,40,31),
-                 8,1,-.61 if path[0][0]<300 else -2.5,True)
+            tube([(x+.45*sin(i*3.4),y+under*2.6+.48*cos(i*2.1),d+under*2.5,
+                   width*(1-.72*i/(len(smooth)-1))*(1+.42*under+.24*sin(i*1.4)),.85+.30*cos(i))
+                  for i,(x,y,d) in enumerate(smooth)], (4,4,3) if under else (23,23,16),
+                 10,1,-.65 if path[0][0]<300 else -2.35,True)
 
 
 def boulder(x,y,d,w,h,col,rim=0):
     rows = []
     fractured = d>270 or d<0
+    if d < -80:
+        # Crisp angular planar faceted dark-grey foreground boulders (bottom-right corner).
+        # Build as tilted faceted rock slabs (no pinched dome pole on top).
+        ring_pts = [
+            (-1.05, .30, .18), (-.82, -.55, .34), (-.18, -.92, .42),
+            (.52, -.78, .28), (1.02, -.15, .14), (.88, .62, .10),
+            (.10, .92, .08), (-.78, .76, .10), (-1.05, .30, .18),
+        ]
+        # Four faceted vertical bands: flat slanted upper plane -> bevel ridge -> steep dark face -> base
+        rows = []
+        for i, (sc, y_off, z_off, shade) in enumerate([
+            (.02, -.74, .10, 1.05),
+            (.58, -.68, .12, 1.18),
+            (.96, -.20, .02, .48),
+            (1.04, .48, -.08, .16),
+            (.82, .96, -.12, .08),
+        ]):
+            row = []
+            for j, (rx, rz, lift) in enumerate(ring_pts):
+                # Tilt the upper ridge down-right like console's faceted bottom-right slabs.
+                px = x + w * rx * sc + h * (0.14 if i >= 2 else -0.08)
+                py = y + h * (y_off + 0.14 * rx - 0.18 * lift * (1.0 - i / 4.0))
+                p = cast(px, py, d)
+                p.z += w * rz * sc * 0.75 + z_off * w
+                # Sharp cool-grey upper-left facet catchlight vs dark charcoal side faces.
+                facing = max(0.0, -0.72 * rx - 0.55 * rz + 0.25)
+                if i <= 1:
+                    c = tint(col, shade * (0.72 + 0.55 * facing))
+                elif i == 2:
+                    c = tint(col, shade * (0.45 + 0.65 * facing))
+                else:
+                    c = tint(col, shade * (0.65 + 0.35 * facing))
+                row.append((p, c, (j / 4.0, .03 + i / 10.0)))
+            rows.append(row)
+        grid("grain", rows)
+        return
     widths = [.16,.64,.85,1,.92,.83,.16] if fractured else [.04,.41,.74,1,1,.77,.06]
     for i,(v,k) in enumerate(zip([-1,-.92,-.66,-.2,.4,.91,1],widths)):
         row = []
@@ -954,22 +1081,14 @@ def boulder(x,y,d,w,h,col,rim=0):
                 p.x += w*rand(-.09,.09)
             c = tint(col,rand(.82,1.1)*(.21+.67*max(0,-v)**3*(1-.51*cos(theta))))
             if d==347:
-                c = tuple(a+b*exp(-((v+.2)/.29)**2) for a,b in zip(c,(24,25,26)))
-                c = tint(c,.83+.32*sin(theta*5+i*1.8))
+                c = tuple(a+b*exp(-((v+.2)/.29)**2) for a,b in zip(c,(22,25,29)))
+                c = tint(c,.86+.20*sin(theta*5+i*1.8))
             if d==309:
                 # Haze behind the flowers separates the stems from the cliff.
-                c = tuple(.53*a+b*exp(-((p.y-265)/79)**2) for a,b in zip(c,(24,22,20)))
+                c = tuple(.53*a+b*exp(-((p.y-265)/79)**2) for a,b in zip(c,(22,22,22)))
             if rim:
                 glint = max(0,cos(theta)*rim)**4*(.6 if i==1 else 1 if i==2 else .28 if i==3 else .06)
                 c = tuple(a+b*glint*rand(.66,1.12) for a,b in zip(c,(34,34,34)))
-            if d < -80:
-                # A fractured, matte face beneath the thin upward-facing edge.
-                lip = max(0,-v)**12
-                c = tint(col,(.25+.1*max(0,-v)+.69*lip)*(.88+.18*cos(theta*4+i)))
-                if i == 1:
-                    c = tint(c,1+.34*max(0,-cos(theta*2+x)))
-                if i==0:
-                    c = tint(c,1.61)
             if d==295:
                 # Green airlight along the broken, receding rock edge.
                 veil = max(0,-cos(theta))**4*exp(-((v+.57)/.44)**2)
@@ -977,9 +1096,9 @@ def boulder(x,y,d,w,h,col,rim=0):
             if d==32:
                 c = tuple(a+b*exp(-((v+.5)/.51)**2) for a,b in zip(c,(6,8,7)))
             if d in (309,347):
-                c = tint(c,.94+.26*sin(theta*3+i*2.5))
+                c = tint(c,.94+.20*sin(theta*3+i*2.5))
                 if d==309:
-                    c = tuple(a+b*exp(-((v-.14)/.54)**2) for a,b in zip(c,(14,13,10)))
+                    c = tuple(a+b*exp(-((v-.14)/.54)**2) for a,b in zip(c,(14,14,13)))
                 uv = (p.x/104,.02+.45*i/6)
             else:
                 uv = (j/5 if d>270 else j/12,.01+i/14)
@@ -992,25 +1111,27 @@ def background():
     v,u = np.mgrid[-90:430:512j,-135:775:512j]
     eddies,bank,detail = noise(27,17),noise(7,6),noise(55,61)
     haze = 1+.13*eddies+.08*bank+.071*detail
-    color = np.full((512,512,3),[10.,9.,10.])
-    for a,b,w,h,col in [(280,36,91,83,[12,13,5]),(232,160,71,69,[71,63,48]),
-                        (152,191,50,60,[36,38,21]),(484,214,59,73,[93,108,53]),
-                        (317,138,32,53,[34,44,18]),(65,166,60,40,[38,44,44]),
-                        (521,182,21,31,[32,35,18]),(618,65,38,32,[57,56,38])]:
+    color = np.full((512,512,3),[10.,10.,10.])
+    # Keep nocturnal dark sky backdrop; neutral olive-taupe valley & muted cool grey-blue left crag.
+    for a,b,w,h,col in [(280,36,88,78,[11,12,5]),(232,160,71,69,[63,60,44]),
+                        (152,191,50,60,[35,38,22]),(484,214,59,73,[93,108,53]),
+                        (317,138,32,53,[34,44,18]),(58,166,64,44,[32,37,40]),
+                        (521,182,21,31,[32,35,18]),(618,65,42,34,[62,63,43])]:
         color += bell(u,v,a,b,w,h)[...,None]*col
-    for a,b,k in [(223,148,1.16),(237,146,.36),(514,191,.39),(491,206,.42),
-                  (239,124,.67),(211,139,.64),(227,130,.72)]:
-        color += k*(bell(u,v,a,b,2.9,4.1)+.25*bell(u,v,a,b+5,5,19))[...,None]*[55,53,34]
+    # Tighter warm bokeh glows behind the left statue (broken up by lacy canopy).
+    for a,b,k in [(223,148,1.15),(237,146,.42),(514,191,.39),(491,206,.42),
+                  (239,124,.64),(211,139,.62),(227,130,.70)]:
+        color += k*(bell(u,v,a,b,2.1,3.0)+.22*bell(u,v,a,b+4,3.8,13))[...,None]*[54,53,33]
     color *= (1-.65*bell(u,v,317,117,30,39)-.46*bell(u,v,233,137,21,32))[...,None]
     color *= (1-.47*bell(u,v,526,238,17,27))[...,None]
     color += bell(u,v,505,232,31,33)[...,None]*[6,7,8]
     for x,y in [(223,147),(238,143),(225,131),(212,140)]:
-        color += (bell(u,v,x,y,1.65,2.6)+.2*bell(u,v,x,y+2,4,12))[...,None]*[39,37,25]
+        color += (bell(u,v,x,y,1.3,2.0)+.16*bell(u,v,x,y+2,3.0,9))[...,None]*[42,40,26]
     color *= (1-.21*bell(u,v,520,180,24,29)-.16*bell(u,v,488,230,14,16))[...,None]
     color += bell(u,v,478,215,12,32)[...,None]*[5,5,4]
-    color += bell(u,v,315,69,69,18)[...,None]*[12,13,7]
+    color += bell(u,v,315,69,69,18)[...,None]*[10,11,6]
     color *= (1-.16*bell(u,v,225,140,28,18))[...,None]
-    color += bell(u,v,278,28,79,41)[...,None]*[12,13,5]
+    color += bell(u,v,278,28,79,41)[...,None]*[10,11,5]
     # Two sheared layers of rolling mist catch the green light. Use the
     # broad bank to warp the fine wisps so their outlines coil together.
     clearing = bell(u,v,498,209,57,51)
@@ -1019,16 +1140,21 @@ def background():
     haze += clearing*(.071*curls+.044*plume+.036*np.sin(.38*v+.18*u+detail+2*eddies)-.043)
     color += (bell(u,v,521,215,16,32)-.26*clearing)[...,None]*[18,20,12]
     color += (bell(u,v,483,215,17,18)-.9*bell(u,v,518,191,24,14))[...,None]*[14,16,9]
+    # Subtle pale milky ground-fog glow at right deck corner/trunk base in backing.
+    color += bell(u,v,488,284,26,22)[...,None]*[18,20,19]
     save("haze",color*haze[...,None])
     quad([cast(x,y,545) for x,y in [(-135,-90),(775,-90),(775,430),(-135,430)]],
          WHITE,"haze")
-    for b in [(58,195,347,41,91,(34,32,37),.54),(106,245,309,36,82,(57,56,59),1),
+    for b in [(58,195,347,41,91,(28,30,34),.36),(106,245,309,36,82,(50,52,55),.85),
               (581,265,295,54,94,(36,36,33)),(494,294,286,48,49,(50,53,30)),
-              (485,307,83,26,41,(66,73,71),1),(501,304,54,27,36,(37,41,27)),
-              (168,293,113,32,17,(42,38,26)),(544,334,-86,33,18,(29,29,28),-.85),
-              (506,345,-91,22,13,(31,31,30),-.85),(479,350,-97,15,14,(31,31,30),-.85)]:
+              (485,307,83,26,41,(66,73,71),.8),(501,304,54,27,36,(37,41,27)),
+              (168,293,113,32,17,(42,38,26)),
+              # Crisp faceted dark-grey bottom-right foreground boulder slabs.
+              (544,338,-86,32,17,(30,31,29),-.85),
+              (505,346,-91,22,12,(33,34,32),-.85),
+              (479,352,-97,15,12,(32,33,31),-.85)]:
         boulder(*b)
-    # Overlapping scree breaks up the cool mist behind the left trunks.
+    # Softened cool slate-grey mist-veiled far-left mountain crag (no harsh vertical striations).
     for x,y,d,w,h in [(51,151,302,17,43),(61,164,294,17,33),(42,186,270,25,19),
                       (79,180,286,19,28),(115,199,249,14,31),(125,222,243,13,30)]:
         rows = []
@@ -1037,36 +1163,47 @@ def background():
             row = []
             for j in range(9):
                 u = (j-4)/4
-                v = y+h*(2*t-1+.09*cos(j*7.4+x)+.05*sin(i*2-j*3))
-                a = x+w*(u*(.24+.85*sin(pi*t*.77))+.16*sin(i*1.3+j*3))
-                p = cast(a,v,d+w*(abs(u)+.23*sin(j*8+i)))
-                rough = .86+.38*cos(j*3.7+x)+.32*sin(i*2.3-j*4.5)
-                fog = exp(-((v-169+2*sin(a*.11))/10)**2-((a-59)/28)**2)
-                c = tint((28+22*fog,27+30*fog,27+26*fog),(.36+.64*rough)*(1-.33*t))
+                v = y+h*(2*t-1+.07*cos(j*6.4+x)+.04*sin(i*2-j*3))
+                a = x+w*(u*(.24+.85*sin(pi*t*.77))+.13*sin(i*1.3+j*3))
+                p = cast(a,v,d+w*(abs(u)+.18*sin(j*7+i)))
+                # Mute vertical contrast and blend a subtle cool slate-grey mist veil.
+                rough = .92+.14*cos(j*3.7+x)+.12*sin(i*2.3-j*4.5)
+                fog = exp(-((v-169+2*sin(a*.11))/16)**2-((a-59)/36)**2)
+                c = tint((23+16*fog,25+20*fog,27+22*fog),(.64+.36*rough)*(1-.26*t))
+                if x < 95:
+                    veil_k = 0.28 + 0.18*fog
+                    c = tuple((1-veil_k)*ch + veil_k*m for ch, m in zip(c, (24, 27, 30)))
                 if x>100:
-                    c = tuple(.88*a+b*t for a,b in zip(c,(22,19,14)))
+                    c = tuple(.88*a+b*t for a,b in zip(c,(21,19,16)))
                 row.append((p,c,(a/51,.02+.47*t)))
             rows.append(row)
         grid("grain",rows)
     for x,w,d,slant,c in [(9,10,155,-35,(7,6,7)),(78,8,119,-59,(8,7,7)),
-                         (162,9.6,119,-7,(55,56,35)),(261,10.6,104,10,(74,75,50)),
+                         (162,9.6,119,-7,(61,63,39)),(261,10.6,104,10,(86,88,60)),
                          (461,10,210,-2,(51,51,29)),
                          (592,15,195,76,(21,19,19))]:
-        tube([(x-slant*t+2*sin(6*t),294-349*t,d,w*width,k*(.23 if d==104 and t>.64 else 1))
-              for t,width,k in [(0,1.93,.53),(.04,1.09,.72),(.11,.98,.81),(.17,.91,.78),
-                                (.24,1,.94),(.33,1,1),(.46,.92,1.13),(.56,.94,1.04),
+        tube([(x-slant*t+2.0*sin(6*t)+(.55*cos(13*t) if d in (104,119) else 0),
+               294-349*t,d,w*width,k*(.23 if d==104 and t>.64 else 1))
+              for t,width,k in [(0,1.82,.48),(.04,1.12,.70),(.11,.99,.82),(.17,.92,.79),
+                                (.24,1.02,.94),(.33,.98,1),(.46,.93,1.12),(.56,.96,1.02),
                                 (.62,1.05,.64),(.66,1.13,.26),(.7,1.22,.15),(.83,1.34,.19),(1,1.69,.46)]],c,18,1,-2.04 if d==104 else -1.54,True,misty=True)
-    # Offset boles twist toward the clearing. The knuckle and two buttress
-    # roots interrupt the vertical grain where the trunk meets the mist.
-    tube([(511,294,130,16,.46),(511,269,130,11,.52),(510,255,132,9,.57),
-          (509,241,132,9,.71),(505,220,133,8.6,1.14),(503,205,132,9.4,1.16),
-          (500,193,130,9,1.03),(498,182,129,10,.89),(487,159,129,10,.77),
-          (480,145,129,13,.67),(464,94,131,13,.5),(445,7,132,18,.24)],
-         (22,25,13),21,1,-1.52,True,misty=True,matte=True)
-    for path in [[(477,287,2),(493,269,3),(504,257,6),(508,240,4),(505,221,1)],
-                 [(512,268,3),(510,238,2),(506,215,1.5),(503,196,2),(486,164,2)],
-                 [(497,209,1),(497,191,4),(498,177,4),(502,155,2)]]:
-        tube([(x,y,117,w,.86) for x,y,w in path],(22,24,13),9,1,-1.21,True,True,matte=True)
+    # Gnarled mossy buttress roots grounding the two pale vertical midground trunks.
+    for bx, bd, bc in [(162, 114, (43, 45, 27)), (261, 99, (56, 58, 37))]:
+        for side, reach in [(-1, 13), (0.35, 10), (1, 14)]:
+            tube([(bx + side*reach*t, 270 + 29*t + 2.2*sin(t*4), bd - 5*t,
+                   3.5*(1 - .62*t), .82 - .32*t) for t in (0, .25, .55, .8, 1.0)],
+                 bc, 9, 1, -1.6, True, misty=True)
+    # Right mist-gap trunk: exact console X alignment (center x=505 at y=215, gentle leftward lean)
+    # with textured dark mossy bark (no harsh specular highlight shifting its silhouette).
+    tube([(512,294,130,15.5,.44),(512,269,130,11.0,.50),(511,255,131,9.5,.56),
+          (510,240,131,9.4,.68),(507,220,131,9.3,.92),(505,205,131,9.6,.94),
+          (502,191,130,9.5,.86),(498,176,130,10.0,.76),(489,156,130,10.8,.66),
+          (480,141,130,12.8,.58),(464,94,131,13.2,.46),(445,7,132,18,.24)],
+         (18,21,11),21,1,-1.52,True,misty=False,matte=True)
+    for path in [[(478,287,2.2),(494,270,3.4),(505,257,5.5),(509,240,3.8),(506,221,1.3)],
+                 [(512,268,2.8),(511,238,2.2),(508,215,1.8),(504,195,2.0),(488,164,2.0)],
+                 [(498,209,1.2),(499,191,3.5),(499,177,3.4),(502,155,2.0)]]:
+        tube([(x,y,117,w,.80) for x,y,w in path],(17,20,11),9,1,-1.25,True,False,matte=True)
     for path in [[(88,227,10),(91,201,10),(95,184,10),(101,167,10),(108,157,12),
                   (113,147,10),(127,126,11),(154,66,19),(176,-43,32)],
                  [(105,150,5),(121,153,5),(132,155,4),(140,157,5),(152,156,3),
@@ -1074,156 +1211,204 @@ def background():
                  [(110,146,7),(118,155,5),(126,158,4),(132,156,2)],
                  [(91,191,2),(100,171,4),(114,161,3),(121,154,1)],
                  [(481,166,11),(459,122,16),(444,45,23),(431,-30,32)]]:
-        tube([(x,y,74,w,1) for x,y,w in path],(8,7,8),11)
+        tube([(x,y,74,w,1) for x,y,w in path],(9,9,8),11,1,-1.2,True)
     tube([(101,237,45,1.3,.45),(101,219,45,2.3,.86),(102,207,45,1.4,.47),
           (106,193,78,.2,.2)],(106,77,50),8)
-    # Moss and a cool rim climbing out of the hollow on the right.
-    for x,y,w,h in [(498,290,20,21),(506,278,10,18),(484,294,14,15)]:
-        boulder(x,y,32,w,h,(27,33,26),-.98)
-    tube([(478,278,20,.4,.3),(486,272,21,2.6,.53),(492,266,21,1.8,1),
-          (494,259,21,.45,.39)],(104,109,99),8)
-    # Two out-of-focus lights peeping through the right canopy.
-    for x,y,d,w,h,shade in [(629,99,36,10,8,(94,94,97)),
-                             (614,99,35,7,6,(60,60,64))]:
+    # Recessed dark rock base behind the translucent right ground-fog wisp
+    # (removed the bulky foreground dark blobs that hid console's pale milky fog curl).
+    boulder(512,288,48,14,14,(22,26,20),-.6)
+    # Two glowing white eyes peeping through the right canopy (crisper & brighter)
+    # beneath a dimly lit diagonal branch ridge.
+    for x,y,d,w,h,shade in [(629,99,36,8.5,6.8,(116,116,120)),
+                             (614,99,35,6.5,5.5,(78,78,84))]:
         rows = []
         for i in range(9):
             row = []
             for j in range(9):
                 u,v = (j-4)/4,(i-4)/4
-                k = exp(-3*(u*u+v*v))
-                c = tuple(10+(a-10)*k for a in shade)
+                k = exp(-3.4*(u*u+v*v))
+                c = tuple(12+(a-12)*k for a in shade)
                 row.append((cast(x+u*w,y+v*h,d),c,(j*.035,i*.035)))
             rows.append(row)
         grid("grain",rows)
 
 
 def canopy():
-    # Sprays overlap in several planes. Individual oval leaves break the
-    # outline of each mass against the illuminated gaps.
-    im = Image.new("RGBA",(256,256),(128,128,128,0))
+    # 512x512 2x2 atlas of crisp lacy alpha-masked leaf clusters & fine protruding twigs:
+    # Tiles 0,1,2: airy lacy clusters (~40% open sky perforations) for canopy margins & overhangs.
+    # Tile 3: semi-dense interior leaf cluster (~18% tiny sky pinholes, NO solid oval core)
+    # so the deep canopy stays authentically dark (~38% <10L globally) with lacy edges & pinholes.
+    im = Image.new("RGBA",(512,512),(128,128,128,0))
     pen = ImageDraw.Draw(im)
-    for _ in range(25):
-        a = rand(0,tau)
-        s = rand(50,109)
-        x,y = 128+s*cos(a),128+s*sin(a)
-        pen.line((128,128,x,y),(92,92,92,255),3)
-        for j in range(9):
-            b = rand(0,tau)
-            l = rand(0,18)
-            u,v = x+cos(b)*l,y+sin(b)*l
-            r = rand(5.5,11.5)
-            k = int(rand(95,174))
-            pen.polygon([(u+r*(cos(b)*cos(t)-.61*sin(b)*sin(t)),
-                          v+r*(sin(b)*cos(t)+.61*cos(b)*sin(t))) for t in np.arange(0,tau,.7)],
-                        (k,k,k,255))
-        if s>91:
-            b = a+.52*sin(a*4)
-            pen.polygon([(x,y),(x+7*cos(b)-2*sin(b),y+7*sin(b)+2*cos(b)),
-                         (x+23*cos(b),y+23*sin(b))],(170,170,170,255))
-    # Clustered inner leaves close most gaps without an opaque oval core.
-    leaves = random.Random(625)
-    for _ in range(111):
-        a = leaves.uniform(0,tau)
-        r = leaves.uniform(0,66)
-        x,y = 128+r*cos(a),128+r*sin(a)
-        k = leaves.randint(80,148)
-        pen.polygon([(x+11*cos(t)*cos(a)-5*sin(t)*sin(a),
-                      y+11*cos(t)*sin(a)+5*sin(t)*cos(a)) for t in np.arange(0,tau,.7)],
-                    (k,k,k,255))
+    leaf_rng = random.Random(1107)
+    for ty in range(2):
+        for tx in range(2):
+            cx, cy = tx*256 + 128, ty*256 + 128
+            dense_tile = (tx == 1 and ty == 1)
+            n_twigs = 28 if dense_tile else (18 if (tx + ty) % 2 == 0 else 15)
+            for _ in range(n_twigs):
+                a = leaf_rng.uniform(0, tau)
+                s = leaf_rng.uniform(42, 114)
+                x1, y1 = cx + s*cos(a), cy + s*sin(a)
+                mx, my = cx + s*.52*cos(a + leaf_rng.uniform(-.22,.22)), cy + s*.52*sin(a + leaf_rng.uniform(-.22,.22))
+                pen.line((cx, cy, mx, my, x1, y1), (78, 80, 74, 255), 2)
+                for t_pos in (0.30, 0.56, 0.80, 1.0):
+                    bx = cx + (x1 - cx)*t_pos + leaf_rng.uniform(-7, 7)
+                    by = cy + (y1 - cy)*t_pos + leaf_rng.uniform(-7, 7)
+                    n_leaves = 6 if dense_tile else (4 if t_pos < 0.9 else 5)
+                    for _ in range(n_leaves):
+                        la = a + leaf_rng.uniform(-1.35, 1.35)
+                        ll = leaf_rng.uniform(8.5, 16.5) if dense_tile else leaf_rng.uniform(7.5, 15.0)
+                        lw = ll * leaf_rng.uniform(0.30, 0.46)
+                        lx = bx + cos(la)*leaf_rng.uniform(2, 10)
+                        ly = by + sin(la)*leaf_rng.uniform(2, 10)
+                        tone = int(leaf_rng.uniform(82, 178))
+                        pts = []
+                        for s_u, s_v in [(0,0),(.28,.85),(.52,1.0),(.76,.72),(1.0,0),(.76,-.72),(.52,-1.0),(.28,-.85)]:
+                            px = lx + ll*s_u*cos(la) - lw*s_v*sin(la)
+                            py = ly + ll*s_u*sin(la) + lw*s_v*cos(la)
+                            pts.append((max(tx*256+1, min(tx*256+254, px)),
+                                        max(ty*256+1, min(ty*256+254, py))))
+                        pen.polygon(pts, (tone, int(min(255, tone*1.04)), int(tone*0.92), 255))
+                if s > 84:
+                    b = a + leaf_rng.uniform(-.42, .42)
+                    tx2, ty2 = x1 + 16*cos(b), y1 + 16*sin(b)
+                    pen.line((x1, y1,
+                              max(tx*256+1, min(tx*256+254, tx2)),
+                              max(ty*256+1, min(ty*256+254, ty2))), (96, 100, 88, 255), 1)
+            n_inner = 135 if dense_tile else 42
+            for _ in range(n_inner):
+                a = leaf_rng.uniform(0, tau)
+                r = leaf_rng.uniform(4, 78 if dense_tile else 62)
+                lx, ly = cx + r*cos(a), cy + r*sin(a)
+                la = leaf_rng.uniform(0, tau)
+                ll = leaf_rng.uniform(9.5, 17.5) if dense_tile else leaf_rng.uniform(8.0, 14.5)
+                lw = ll * 0.40
+                tone = int(leaf_rng.uniform(74, 152))
+                pts = []
+                for s_u, s_v in [(0,0),(.32,.95),(.72,.80),(1.0,0),(.72,-.80),(.32,-.95)]:
+                    px = lx + ll*s_u*cos(la) - lw*s_v*sin(la)
+                    py = ly + ll*s_u*sin(la) + lw*s_v*cos(la)
+                    pts.append((max(tx*256+1, min(tx*256+254, px)),
+                                max(ty*256+1, min(ty*256+254, py))))
+                pen.polygon(pts, (tone, int(min(255, tone*1.03)), int(tone*0.92), 255))
     im.save(TEX/"foliage.png")
-    for x,y,w,h,d,c in [
-        (0,29,152,97,92,10),(103,13,133,112,90,11),(91,65,57,78,81,10),
-        (154,75,73,69,83,11),(199,89,51,56,81,10),(134,22,115,113,52,10),
-        (29,26,83,89,42,11),(74,-54,214,150,27,10),(163,46,83,88,31,10),
-        (181,114,36,40,32,10),(249,7,43,46,49,26),(297,4,68,64,55,26),
-        (390,20,47,58,96,11),(427,66,42,49,89,10),(481,34,98,145,91,11),(469,122,60,59,95,10),
-        (510,73,70,92,71,11),(594,145,71,69,54,10),(660,149,60,96,82,11),
-        (479,-3,146,73,43,10),(505,80,87,102,38,11),(568,104,62,89,66,10),
-        (441,85,48,75,59,10),(474,142,31,53,52,11),(595,-34,124,89,88,12)]:
-        for i in range(2 if x in (154,199,178,594,475,390) else 3):
-            a = rand(-.5,.5)
-            k = rand(.75,1.04)
-            ox,oy = rand(-.11,.11)*w,rand(-.1,.1)*h
+
+    tile_idx = 0
+    def tile_uv(dense=False):
+        nonlocal tile_idx
+        if dense:
+            return ((0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0))
+        t = tile_idx % 3
+        tile_idx += 1
+        u0, v0 = (t % 2) * 0.5, (t // 2) * 0.5
+        return ((u0, v0), (u0+0.5, v0), (u0+0.5, v0+0.5), (u0, v0+0.5))
+
+    # Main canopy masses:
+    # - Semi-dense dark interior cores matching console's ~38% <10L pixel floor + subtle olive interior depth.
+    # - Airy lacy alpha-masked leaf clusters strictly along outer margins/overhangs (left valley, crown, right clearing).
+    for x,y,w,h,d,c,layers,dense in [
+        # Left canopy interior core (dense dark with subtle olive depth) + lacy outer edge over misty valley
+        (0,28,150,96,92,6,2,True),(102,14,132,108,90,6,2,True),(88,65,58,76,81,6,2,True),
+        (150,74,68,66,83,6,2,True),(188,84,44,48,81,7,1,False),(132,22,112,108,52,6,2,True),
+        (28,26,84,88,42,6,2,True),(74,-54,212,148,27,5,2,True),(160,46,78,82,31,6,2,True),
+        (182,110,34,36,34,6,1,False),
+        # Upper-center continuous lacy backlit dark-olive canopy framing top edge
+        (238,10,46,44,49,14,1,False),(288,8,52,46,53,15,1,False),(342,12,50,46,54,14,1,False),
+        (396,18,46,52,86,9,1,False),
+        # Right canopy: uncovers gilded crown (x=356..412) while framing right red eyes & right clearing edge
+        (434,64,42,48,89,6,1,False),(490,32,96,138,91,6,2,True),(474,124,58,58,95,6,2,True),
+        (518,74,72,92,71,6,2,True),(596,144,72,68,54,6,2,True),(660,149,60,96,82,6,2,True),
+        (486,-3,146,72,43,5,2,True),(512,80,86,100,38,6,2,True),(572,104,62,88,66,6,2,True),
+        (456,90,46,68,59,6,2,True),(476,146,36,52,52,6,2,True),(598,-32,124,86,88,7,2,True),
+        # Dense overhanging shelf just above right green clearing (lacy fringe hangs below)
+        (524,158,36,24,44,6,2,True),(558,166,34,24,44,6,2,True),
+    ]:
+        for i in range(layers):
+            a = rand(-.65,.65)
+            k = rand(.78,1.02)
+            ox,oy = rand(-.09,.09)*w,rand(-.08,.08)*h
             pts = [cast(x+ox+w*k*(u*cos(a)-v*sin(a)),y+oy+h*k*(u*sin(a)+v*cos(a)),d+i*3)
                    for u,v in [(-1,-1),(1,-1),(1,1),(-1,1)]]
-            if c<15:
-                # Olive scattered light on the rear sprays, cool on the front.
-                shade = [(5,5,5),(8,8,7),(16,17,12)][i]
-                quad(pts,[tint(shade,rand(.84,1.13)*(.56 if i and j<2 else 1))
-                          for j in range(4)],"foliage")
+            if c < 10:
+                shade = [(5.2,5.6,4.5),(10.5,11.8,7.4)][min(i, 1)]
+                quad(pts,[tint(shade,rand(.86,1.15)*(.74 if i and j<2 else 1))
+                          for j in range(4)],"foliage",uv=tile_uv(dense=(dense and i==0)))
             else:
-                quad(pts,(c,c+1,14),"foliage")
-    # Backlit sprays between the pole and the crown. Small bright gaps
-    # between two layers of leaves keep the pale bole in canopy shadow.
+                quad(pts,[tint((c, c+1.5, int(c*.52)), rand(.82, 1.15)) for _ in range(4)],"foliage",uv=tile_uv(False))
+
+    # Delicate lacy leaf-card clusters along canopy openings + subtle dark-olive interior depth.
     for x,y,w,h,d,c in [
-            (249,47,36,26,48,(15,16,10)),(272,54,30,20,44,(17,18,10)),
-            (307,41,28,22,43,(20,21,12)),(330,65,24,17,44,(21,22,13)),
-            (297,68,10,9,39,(30,32,18)),(262,68,16,11,41,(7,7,5)),
-            (278,49,10,15,42,(21,20,10)),(368,59,17,23,42,(40,42,25)),
-            (316,38,38,30,47,(22,23,12)),(345,38,21,23,44,(20,22,9)),
-            (357,49,26,32,45,(6,6,5)),(374,41,19,37,40,(9,9,6)),
-            (385,60,11,14,41,(30,33,16)),(361,51,14,19,39,(7,7,5)),
-            (220,102,27,29,43,(5,5,4)),(190,131,16,14,39,(5,5,4)),
-            (42,86,26,19,47,(6,6,6)),(84,111,20,29,41,(6,6,6)),
-            (458,167,30,28,37,(7,7,6)),(481,177,14,18,41,(7,7,6)),
-            (529,167,23,22,39,(7,7,6)),(188,144,21,14,40,(7,6,6)),
-            (407,101,14,18,50,(7,6,6))]:
+            # Organic backlit dark-olive framing across top edge.
+            (204,34,30,24,46,(9,10,5.5)),(250,42,32,22,48,(11,12,6.5)),
+            (288,46,30,20,44,(12,13,7)),(326,38,32,22,43,(13,15,7.5)),
+            (366,46,30,24,42,(15,17,8.5)),(404,44,24,26,44,(11,12,6.5)),
+            (436,36,28,26,45,(9,10,5.5)),(480,28,34,26,46,(9,10,5.5)),
+            (536,34,38,28,46,(10,11,6.5)),(586,42,36,26,47,(11,12,6.5)),
+            # Airy lacy sprays strictly edging the misty valley & bokeh behind left statue.
+            (172,138,22,20,38,(5.5,6,4.5)),(202,126,24,20,39,(5.5,6,4.5)),
+            (228,104,22,22,41,(6,6.5,4.8)),(238,84,20,20,42,(7.5,8.5,5.2)),
+            (150,124,22,18,40,(5,5.5,4.2)),(42,86,28,22,47,(6,6.5,5.2)),
+            (84,111,22,28,41,(5.5,6,4.8)),
+            # Lacy right canopy perimeter: crisp leaves edge crown, red eyes, and right green clearing.
+            (418,92,18,22,42,(6,6.5,4.8)),(436,122,20,24,41,(5.5,6,4.5)),
+            (450,156,26,24,36,(4.8,5.2,4.2)),(474,174,24,22,40,(5.5,6,4.5)),
+            (516,170,26,22,39,(5.5,6,4.5)),(556,178,28,22,42,(5.5,6,4.5)),
+            (592,186,28,22,44,(5.5,6,4.5)),(600,58,24,18,47,(10,11,6.5)),
+            # Subtle dark-olive interior leaf highlights (right canopy p95 ~17-20).
+            (490,82,36,32,42,(10.5,12,7)),(544,74,38,32,42,(11,12.5,7.5)),
+            (524,126,36,30,42,(9,10,6)),(104,68,34,28,42,(8.5,9,6.5)),
+            (54,48,34,28,42,(8,8.5,6))]:
         pts = [cast(x+w*u,y+h*v,d) for u,v in [(-1,-1),(1,-1),(1,1),(-1,1)]]
-        quad(pts,[tint(c,k) for k in (.69,.78,1.37,.95)],"foliage")
-    # Smaller pendant sprays break up the bright margins of the crowns.
-    for x,y,w,h,d in [(168,145,15,14,33),(201,132,15,19,36),(237,98,18,23,34),
-                      (470,175,21,22,41),(495,163,11,22,43),(550,177,27,24,44),
-                      (585,190,29,21,45),(598,45,19,10,49),(378,51,22,22,44)]:
-        pts = [cast(x+w*u,y+h*v,d) for u,v in [(-1,-1),(1,-1),(1,1),(-1,1)]]
-        quad(pts,[(6,6,6),(8,7,7),(15,16,11),(8,9,7)],"foliage")
-    # Detached leaves along the edge of the openings, seen edge-on.
+        quad(pts,[tint(c,k) for k in (.76,.86,1.22,.96)],"foliage",uv=tile_uv(False))
+
+    # Fine detached protruding leaves & twig silhouettes edging every mist/crown opening.
     edge_rng = random.Random(62)
-    for a,b,w,h,count in [(199,146,15,15,19),(225,122,16,11,13),(242,97,9,14,11),
-                          (375,58,18,14,20),(481,188,15,11,12),(543,181,11,10,9)]:
+    for a,b,w,h,count in [(186,144,24,18,26),(224,120,22,16,20),(248,92,16,18,16),
+                          (386,62,24,18,24),(414,104,16,22,18),(444,148,18,18,18),
+                          (484,184,20,16,16),(548,180,18,14,14),(594,74,24,18,14)]:
         for _ in range(count):
             x,y = a+edge_rng.uniform(-w,w),b+edge_rng.uniform(-h,h)
-            r = edge_rng.uniform(1.7,3.8)
+            r = edge_rng.uniform(1.5,3.2)
             angle = edge_rng.uniform(0,pi)
             rows = []
             for v in (-1,-.45,.36,1):
                 row = []
-                for u in (-.65,0,.65):
+                for u in (-.55,0,.55):
                     s = u*(1-v*v)
                     p = cast(x+r*(s*cos(angle)-v*sin(angle)),y+r*(s*sin(angle)+v*cos(angle)),39)
-                    row.append((p,tint((13,14,8),1+.6*u+.4*v),(.1*u,.06*v)))
+                    row.append((p,tint((9,10,6),1+.50*u+.30*v),(.1*u,.06*v)))
                 rows.append(row)
             grid("grain",rows)
-    for x,y,w,h in [(140,135,9,9),(153,138,9,11),(520,180,13,9)]:
-        pts = [cast(x+w*u,y+h*v,46) for u,v in [(-1,-1),(1,-1),(1,1),(-1,1)]]
-        quad(pts,(9,9,7),"foliage")
-    # Recessed shade behind the leaves by the red glints.
-    for x,y,w,h in [(151,105,53,26),(451,128,38,35),(580,123,65,34)]:
-        pts = [cast(x+w*u,y+h*v,35) for u,v in [(-1,-1),(1,-1),(1,1),(-1,1)]]
-        quad(pts,(5,5,5),"foliage")
-    # Diagonal branch against the far opening, behind the suspension pole.
-    tube([(568,122,63,19,.53),(601,100,63,13,.67),(621,90,63,11,1),
-          (650,60,63,15,.82),(677,12,63,28,.74)],(12,12,10),12,1,-1.6,True)
-    tube([(589,89,66,4,.52),(610,80,66,2.5,.67),(631,64,66,1,.89)],(72,79,26),9)
-    for x,y,slope in [(150,123,.32),(451,164,-.24)]:
-        tube([(x+i,y+slope*i,27,3.5,k) for i,k in [(-9,.77),(-4,1),(9,.39)]],(48,7,16),8)
-        for offset,strength in [(-6,1),(-2,.77),(4,.78)]:
-            if slope < 0:
-                strength *= 1.17 if offset < 0 else .38
-            a,b = x+offset,y+slope*offset
-            tube([(a+.6,b-3,21,1.38,strength),(a,b,21,1.88,strength),
-                  (a-.84,b+3.8,21,1.25,strength*.38)],(85,13,29),9)
+
+    # Diagonal branch against the far-right opening, with a clearer dimly-lit upper rim.
+    tube([(568,122,63,18,.58),(601,98,63,12,.76),(621,87,63,10,1.08),
+          (650,58,63,14,.88),(677,12,63,26,.76)],(12,13,10),12,1,-1.6,True)
+    tube([(586,88,65,3.8,.62),(609,77,65,2.6,.82),(633,61,65,1.4,1.05)],(72,78,30),9)
+
+    # Crisp narrow deep-crimson vertical slit eyes (no thick blurred horizontal backing).
+    # Verified exact console F1 positions: left (149, 122), right (446, 164).
+    for x,y,slope,slits in [
+        (149, 122, .25, [(-6.5, .95), (-3.2, 1.05), (0.2, .92), (3.5, .88), (6.5, .72)]),
+        (446, 163.5, -.18, [(-4.2, 1.08), (-1.4, 1.15), (1.6, .85), (4.4, .58)]),
+    ]:
+        for offset, strength in slits:
+            a, b = x + offset, y + slope * offset
+            tube([(a + .35, b - 2.9, 21, .72, strength * .55),
+                  (a, b, 21, 1.02, strength),
+                  (a - .45, b + 3.1, 21, .68, strength * .45)],
+                 (118, 12, 26), 8)
 
 
 def flowers():
-    # The caps under the right ledge have longer stems and catch only
-    # diffuse violet light. Leave gaps between their hanging lobes.
-    for x,y,s,k,stem in [(116,234,.92,1.21,-11),(131,249,.64,1.10,-8),
-                         (575,207,.86,.60,14),(565,224,.87,.57,6)]:
+    # Matte, dusty-violet woodland blossom clusters (no glossy white specular dots).
+    for x,y,s,k,stem in [(116,234,.94,0.95,-11),(131,249,.66,0.90,-8),
+                         (574,206,.94,.68,14),(564,224,.94,.64,6)]:
         base = 273 if x<200 else 241
-        tube([(x+stem*t,y+(base-y)*t,32,1.13-.49*sin(pi*t),.94)
-              for t in (0,.21,.46,.83,1)],(34,32,24),7)
-        for i,(cx,cy,w,h) in enumerate([(-5,-6,5,5),(5,-4,6,5),(-9,2,5,5),
-                                        (10,6,5,6),(-2,2,5,5),(1,8,4,5)]):
+        tube([(x+stem*t,y+(base-y)*t,32,1.13-.49*sin(pi*t),.88)
+              for t in (0,.21,.46,.83,1)],(29,28,21),7)
+        for i,(cx,cy,w,h) in enumerate([(-5,-6,5.3,5.2),(5,-4,6.2,5.2),(-9,2,5.2,5.2),
+                                        (10,6,5.2,6.0),(-2,2,5.2,5.2),(1,8,4.4,5.2)]):
             if x<200:
                 if i == 5:
                     continue
@@ -1233,14 +1418,14 @@ def flowers():
                     cx *= 1.13
                 if i>=2:
                     tube([(x+s*cx,y+s*cy,31,.55,1),(x+stem*.32,y+13,33,.4,1)],
-                         (29,26,19),6)
+                         (24,22,17),6)
             else:
-                if i in (2,4) or (s<.87 and i==5):
+                if i in (2,4) or (s<.90 and i==5):
                     continue
                 cx,cy = [(-3,-7),(4,-3),(0,0),(10,6),(0,0),(1,9)][i]
-                w,h = .9*w,1.19*h
+                w,h = .95*w,1.18*h
                 tube([(x+s*cx,y+s*cy,31,.8,1),(x+stem*.47,y+15,33,.53,1)],
-                     (23,22,23),6)
+                     (20,19,21),6)
             rows = []
             for j in range(10):
                 v = -cos(pi*j/9)
@@ -1249,22 +1434,21 @@ def flowers():
                     px = cx+u*w*sin(pi*j/9)+v*sin(i*2+x)*1.4
                     py = cy+v*h+.12*cx+.13*u*w
                     if x<200:
-                        # Flared lower cap, angled underside and a narrow
-                        # highlight along the rolled lip.
-                        px += .15*v*h+.24*u*w*v
-                        py -= (.045+.24*v)*u*w+.19*h*u*u
+                        px += .14*v*h+.22*u*w*v
+                        py -= (.045+.22*v)*u*w+.17*h*u*u
                     z = 29-i*2.5+2*u*u+2*v*v
-                    sky = max(0,.46*u-.87*v)
-                    rim = sky**2*(.51+.49*u*u)
+                    sky = max(0,.35*u-.75*v)
                     if x<200:
-                        side = u*sin(pi*j/9)
-                        rim = .68*exp(-((v+.78-.78*side**2)/.31)**2)*(.6+.4*side)
-                        rim += .29*max(0,side-.35*v)**2
-                        base_color,light = (11,7,13),(115,111,136)
+                        # Rich dark plum core with subtle matte dusty-violet top sheen.
+                        matte_wrap = 0.14 + 0.56*max(0, -v*0.70 + 0.25) + 0.25*sky
+                        base_color,light = (11,9,14),(44,36,48)
+                        c = tuple(k*(a*(1-.30*v)+b*matte_wrap)*(1.06 if i<2 else .92)
+                                  for a,b in zip(base_color,light))
                     else:
-                        base_color,light = (14,13,18),(54,50,58)
-                    c = tuple(k*(a*(1-.42*v)+b*rim)*(1.12 if i<2 else 1)
-                              for a,b in zip(base_color,light))
+                        matte_wrap = 0.14 + 0.50*max(0, -v*0.65 + 0.25) + 0.22*sky
+                        base_color,light = (11,11,15),(34,31,39)
+                        c = tuple(k*(a*(1-.30*v)+b*matte_wrap)*(1.06 if i<2 else .92)
+                                  for a,b in zip(base_color,light))
                     row.append((cast(x+s*px,y+s*py,z),c,((1+u)*.1,.03*j)))
                 rows.append(row)
             grid("grain",rows)

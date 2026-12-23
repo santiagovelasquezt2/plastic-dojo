@@ -98,6 +98,66 @@ func _check_slat_gaps(camera: Camera3D) -> void:
 	_check(gaps >= 3, "Lower deck needs three visible sky gaps in [05]")
 
 
+func _check_v11_steering(camera: Camera3D) -> void:
+	var model := FileAccess.open("res://assets/stages/glade/glade.glb", FileAccess.READ)
+	_check(model != null and model.get_length() > 0 and model.get_length() <= 6_000_000,
+		"Glade GLB size budget")
+	# (1) Large right-foreground purple daisy blossoms in front of dark right tree trunk.
+	var solid := stage.get_node("Scenery/solid") as MeshInstance3D
+	var arrays := solid.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var daisy_count := 0
+	var min_x := INF
+	var max_x := -INF
+	var max_z := -INF
+	for i in verts.size():
+		var v := verts[i]
+		var c := cols[i]
+		if v.x >= 2.8 and v.x <= 5.4 and v.z >= 0.9 and c.r > c.g * 1.15 and c.b > c.g * 1.15:
+			daisy_count += 1
+			min_x = minf(min_x, v.x)
+			max_x = maxf(max_x, v.x)
+			max_z = maxf(max_z, v.z)
+	_check(daisy_count >= 200 and (max_x - min_x) >= 1.1 and max_z >= 1.45,
+		"Right foreground purple daisies count=%d span=%.2f max_z=%.2f" % [daisy_count, max_x - min_x, max_z])
+	# (2) Bright golden backlit sky bloom in sky texture.
+	var sky_mesh := stage.get_node("Scenery/sky") as MeshInstance3D
+	var sky_mat := sky_mesh.material_override as ShaderMaterial
+	var sky_tex := sky_mat.get_shader_parameter("grain") as Texture2D
+	_check(sky_tex != null, "Sky bloom texture")
+	if sky_tex != null:
+		var img := sky_tex.get_image()
+		var bright := 0
+		var samples := 0
+		var peak_luma := 0.0
+		for py in range(int(img.get_height() * 0.25), int(img.get_height() * 0.65), 4):
+			for px in range(int(img.get_width() * 0.35), int(img.get_width() * 0.68), 4):
+				var p := img.get_pixel(px, py)
+				var l := 0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b
+				peak_luma = maxf(peak_luma, l)
+				samples += 1
+				if l >= 0.86 and p.r >= p.g * 0.96 and p.g > p.b:
+					bright += 1
+		_check(peak_luma >= 0.96 and float(bright) / float(maxi(1, samples)) >= 0.20,
+			"Golden sky bloom peak=%.2f bright_frac=%.2f" % [peak_luma, float(bright) / float(maxi(1, samples))])
+	# (3) Upper-left wooden tree platform and hanging left wooden dummy/bell remain visible.
+	var timber := stage.get_node("Scenery/timber") as MeshInstance3D
+	var tverts: PackedVector3Array = timber.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var left_dummy_verts := 0
+	var left_deck_verts := 0
+	for v in tverts:
+		if v.x >= -3.6 and v.x <= -1.8 and v.y >= 1.95 and v.y <= 3.2 and v.z >= -1.1 and v.z <= 0.0:
+			left_dummy_verts += 1
+		if v.x >= -2.5 and v.x <= -0.2 and v.y >= 1.35 and v.y <= 1.75:
+			left_deck_verts += 1
+	_check(left_dummy_verts >= 100 and left_deck_verts >= 50,
+		"Left hanging bell (%d) and wooden platform (%d) visible" % [left_dummy_verts, left_deck_verts])
+	var dummy_uv := camera.unproject_position(Vector3(-2.663, 2.02, -0.58)) / root.get_visible_rect().size
+	_check(dummy_uv.x > 0.05 and dummy_uv.x < 0.45 and dummy_uv.y > 0.0 and dummy_uv.y < 0.35,
+		"Left hanging bell framed in opening view %s" % dummy_uv)
+
+
 func _run() -> void:
 	stage = STAGE.instantiate()
 	root.add_child(stage)
@@ -109,6 +169,7 @@ func _run() -> void:
 		camera.keep_aspect == Camera3D.KEEP_HEIGHT and camera.rotation.is_zero_approx() and
 		camera.position.is_equal_approx(Vector3(-0.96, 0.73, 5.24)), "Spawn lens")
 	_check_slat_gaps(camera)
+	_check_v11_steering(camera)
 	var floor_line := camera.unproject_position(Vector3.ZERO).y / root.get_visible_rect().size.y
 	_check(absf(floor_line - 260.0/360.0) < 0.004, "Floor line")
 	var env: Environment = stage.get_node("WorldEnvironment").environment
