@@ -13,6 +13,8 @@ var pause: Pause
 var missing := -1
 var solo := false
 var details := false
+var offer_rematch := false
+var rematch := false
 
 
 func _ready() -> void:
@@ -121,7 +123,7 @@ func _take_over(seat: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not pause or get_tree().paused or event.is_echo() or not event.is_pressed():
+	if not pause or get_tree().paused or event.is_echo():
 		return
 	# SDL maps Create/Share to Back. Keep a stray press from changing the
 	# roster while retaining the sparring shortcut as a deliberate chord.
@@ -132,6 +134,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if not solo and arena.hud.result >= 0:
 		_result_input(event)
+	elif not event.is_pressed():
+		return
 	elif _pause_key(event) and pause.players > 0:
 		get_viewport().set_input_as_handled()
 		pause.pause()
@@ -149,15 +153,26 @@ func can_join() -> bool:
 	return pause and not solo and not arena.bot_seats.is_empty() and pause.players > 0
 
 
+func show_choices() -> void:
+	arena.set_physics_process(false)
+	cursor = 0
+	show()
+	queue_redraw()
+
+
 func _result_input(event: InputEvent) -> void:
 	var action := pads.ui_action(event)
-	if action == &"ui_preset" or (details and action == &"ui_cancel"):
+	if offer_rematch and not details and _move(action, 2):
+		get_viewport().set_input_as_handled()
+		return
+	if action == &"ui_preset" or (details and (action == &"ui_cancel" or (offer_rematch and action == &"ui_accept"))):
 		details = not details
 		# The existing automatic return clock waits while reading the scores.
-		arena.set_physics_process(not details)
-		visible = details
+		arena.set_physics_process(not details and not offer_rematch)
+		visible = details or offer_rematch
 		queue_redraw()
 	elif action in [&"ui_accept", &"ui_cancel"]:
+		rematch = offer_rematch and cursor == 0 and action == &"ui_accept"
 		pause.quit_to_menu()
 	else:
 		return
@@ -169,6 +184,11 @@ func _draw() -> void:
 		return
 	if details:
 		_draw_details()
+	elif offer_rematch and arena.hud.result >= 0:
+		_base()
+		_choices(["Rematch", "Back to menu"], 587, 43)
+		_well(Rect2(241, 652, 798, 57))
+		Prompts.draw(self, pads, &"again", Vector2(640, 680), Prompts.TV.PROMPT, 772)
 	elif missing >= 0:
 		_draw_disconnect()
 	else:
@@ -183,8 +203,10 @@ func _draw_disconnect() -> void:
 	_heading("Controller disconnected", 151)
 	_device(pads.remembered_kind(missing), Vector2(640, 247), .88)
 	_label("Reconnect Player %d’s controller to resume." % (missing + 1), Vector2(640, 334), 29)
-	var hint := "Press K to use Keyboard %d." % (missing + 1) if missing < 2 else "Use the arrow keys and Enter to choose."
-	_label(hint, Vector2(640, 374), 23, BERRY)
+	var hint := "A joined player can choose an option below."
+	if pads.prompt_kind == &"keyboard" and missing < 2:
+		hint = "Press K to use Keyboard %d." % (missing + 1)
+	_label(hint, Vector2(640, 374), Prompts.TV.PROMPT_TEXT, BERRY)
 	_choices(["Continue with Keyboard" if solo else "Continue with CPU", "Quit to Menu"], 444)
 	Prompts.draw(self, pads, &"disconnect", Vector2(724, 590))
 

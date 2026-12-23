@@ -71,8 +71,8 @@ func _draw() -> void:
 			_draw_player(0, false)
 	else:
 		if not lip.is_empty():
-			var a := lip[0] * BASE / size
-			var b := lip[1] * BASE / size
+			var a := get_transform().affine_inverse() * lip[0] * BASE / size
+			var b := get_transform().affine_inverse() * lip[1] * BASE / size
 			var d := Vector2(0, 21)
 			var rim := PackedVector2Array([a, b, b + d, a + d, a])
 			var glow := Color("9954ff").lerp(Color("66e8fd"), (sin(_pulse) + 1) * .5)
@@ -87,7 +87,7 @@ func _draw() -> void:
 			for i in 5:
 				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
 	if combo > 0 and _markers.has(1):
-		var pos: Vector2 = _markers[1] * BASE / size - Vector2(0, 38)
+		var pos: Vector2 = Prompts.TV.projected(self, _markers[1]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
 		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, 25, 9, Color("ad35a0"))
 		draw_string(_bold, pos, "%dx" % combo, 0, -1, 25, Color("fddb8b"))
 	if results:
@@ -100,9 +100,9 @@ func _solo_strip() -> void:
 	var pointer := Rect2(5, 610, 30, 24)
 	_stamp(TRIM, pointer, Vector2(115, 41), 1.7 if identifying == 0 else 1.0)
 	if _markers.has(1):
-		_stamp(TRIM, pointer, _markers[1] * BASE / size)
+		_stamp(TRIM, pointer, Prompts.TV.projected(self, _markers[1]))
 	if _markers.has(2) and enemy_health > 0:
-		var pos: Vector2 = _markers[2] * BASE / size - Vector2(30, 0)
+		var pos: Vector2 = Prompts.TV.projected(self, _markers[2]) - Vector2(30, 0)
 		draw_rect(Rect2(pos, Vector2(60, 11)), Color("230f12"))
 		draw_rect(Rect2(pos + Vector2(3, 3), Vector2(54 * enemy_health, 5)), Color("e31730"))
 	_stamp(TRIM, Rect2(3, 560, 152, 21), Vector2(210, 39))
@@ -178,14 +178,15 @@ func _lesson() -> void:
 		if lines[i] is Array:
 			var entry: Array = lines[i]
 			var item := [Prompts.button(pads, entry[0]), entry[1]]
-			Glyphs.prompt_row(self, pads.prompt_kind, [item], origin, 29)
+			var w := Prompts.TV.prompt_rect(pads.prompt_kind, [item], Vector2.ZERO, 442).size.x
+			Prompts.TV.prompt(self, pads.prompt_kind, [item], origin + Vector2(w * .5, 14), 442)
 		else:
-			draw_string(_bold, origin + Vector2(0, 22), lines[i], 0, -1, 21, INK)
-	Prompts.draw(self, pads, &"lesson", Vector2(center, 630), 32, 411)
+			draw_string(_bold, origin + Vector2(0, 22), lines[i], 0, -1, Prompts.TV.BODY, INK)
+	Prompts.draw(self, pads, &"lesson", Vector2(center, 630), Prompts.TV.PROMPT, 411)
 
 
 func _results() -> void:
-	draw_rect(Rect2(Vector2.ZERO, BASE), Color(0, 0, 0, .35))
+	draw_rect(Prompts.TV.BLEED, Color(0, 0, 0, .35))
 	_panel(Rect2(268, 90, 744, 540))
 	_heading("Results", Vector2(640, 146), 43)
 	if not tutorial:
@@ -197,7 +198,7 @@ func _results() -> void:
 				_digit(digits[j], 772 + j * 18, 210 + i * 56)
 		_progress(380, 532, scores[0])
 	if medal:
-		draw_string(_bold, Vector2(270, 332), "You've earned the Fists of %s!" % NAMES[medal], 1, 740, 23, INK)
+		draw_string(_bold, Vector2(270, 332), "You've earned the Fists of %s!" % NAMES[medal], 1, 740, Prompts.TV.BODY, INK)
 		_fist(Vector2(640, 403), medal, 3)
 	Prompts.draw(self, pads, &"ok", Vector2(816, 591))
 
@@ -205,13 +206,14 @@ func _results() -> void:
 func _menu() -> void:
 	# Keep the common shell and logo. Extend a clean strip of the molded
 	# inset over the multiplayer lists, title and center preview opening.
+	draw_rect(Prompts.TV.BLEED, Color.WHITE)
 	draw_texture(CHROME, Vector2.ZERO)
 	draw_texture_rect_region(CHROME, Rect2(535, 25, 210, 68), Rect2(300, 25, 210, 68))
 	draw_texture_rect_region(CHROME, Rect2(60, 115, 1160, 490), Rect2(66, 115, 4, 490))
 	_stamp(TRIM, Rect2(540, 600, 400, 400), Vector2(311, 265), 1.15)
 	draw_texture_rect($Figures.get_texture(), Rect2(130, 127, 356, 290), false)
 	_heading("Challenges", Vector2(635, 60), 40)
-	draw_string(_bold, Vector2(548, 147), "Start any available Challenge of your choice:", 0, -1, 22, INK)
+	draw_string(_bold, Vector2(548, 147), "Choose a challenge", 0, -1, Prompts.TV.BODY, INK)
 	draw_texture_rect_region(TYPE, Rect2(565, 167 + 44 * selection, 520, 47), Rect2(0, 540, 283, 48))
 	var inset := StyleBoxFlat.new()
 	inset.set_corner_radius_all(15)
@@ -222,8 +224,8 @@ func _menu() -> void:
 	var stats: Dictionary = statistics.get(selection, {})
 	var line := 458
 	for label in stats:
-		draw_string(_bold, Vector2(98, line), label, 0, -1, 21, INK)
-		draw_string(_bold, Vector2(408, line), str(stats[label]), 2, 115, 21, INK)
+		draw_string(_bold, Vector2(98, line), label, 0, -1, Prompts.TV.BODY, INK)
+		draw_string(_bold, Vector2(408, line), str(stats[label]), 2, 115, Prompts.TV.BODY, INK)
 		line += 36
 	for i in ROWS.size():
 		var y := 189 + 44 * i
