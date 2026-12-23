@@ -1,0 +1,41 @@
+extends Node3D
+## Local origin is the centre of the open rim. Positive Y faces the shooter.
+const Parts := preload("res://scripts/modes/prop_mesh.gd")
+var use_stage_mesh := false
+var radius := 1.1
+var _glow: MeshInstance3D
+var _label := Label3D.new()
+
+
+func _ready() -> void:
+	if not use_stage_mesh:
+		# Stacked wicker coils leave a hollow interior even at grazing angles.
+		for i in 14:
+			var ring := TorusMesh.new()
+			ring.outer_radius = radius * sqrt(1.0 - .065 * i)
+			ring.inner_radius = ring.outer_radius - (.16 if i == 0 else .105)
+			ring.rings = 40
+			ring.ring_segments = 8
+			Parts.part(self, ring, Vector3.DOWN * i * .072, Vector3(1,1,.84),
+					Color("e8c07f") if i % 2 == 0 else Color("bd8f55"))
+		Parts.part(self, SphereMesh.new(), Vector3.DOWN * .95, Vector3(.88,.18,.73), Color("98683b"))
+	_glow = Parts.glow(self, Vector3.BACK, Vector2(3.3,2.6), Color("ffd66b"))
+	_glow.hide()
+	_label.text = "Score!"
+	_label.font_size = 80
+	_label.pixel_size = .009
+	_label.modulate = Color("ffe88d")
+	_label.outline_size = 13
+	_label.position = Vector3.BACK + Vector3.UP.rotated(Vector3.BACK, -rotation.z) * .8
+	_label.rotation.z = -rotation.z
+	add_child(_label)
+	_label.hide()
+
+
+func flash() -> void:
+	_glow.show()
+	_label.show()
+	var tween := create_tween()
+	tween.tween_interval(.75)
+	tween.tween_callback(_glow.hide)
+	tween.tween_callback(_label.hide)

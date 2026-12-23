@@ -12,6 +12,7 @@ const H := 1.70
 @export var pan_half_life := 0.105
 @export var shake_strength := 0.009 * H
 
+var objectives: Array[Node3D] = []
 var _fighters: Array = []
 var _tracked: Array = []
 var _initialized := false
@@ -64,6 +65,10 @@ func _physics_process(dt: float) -> void:
 			high = high.max(fighter.pelvis.global_position)
 	if _tracked.is_empty():
 		return
+	for objective in objectives:
+		if is_instance_valid(objective):
+			low = low.min(objective.global_position)
+			high = high.max(objective.global_position)
 	if low.is_finite():
 		var aspect := get_viewport().get_visible_rect().size.aspect()
 		var span := high - low

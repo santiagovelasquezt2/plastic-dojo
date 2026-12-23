@@ -16,12 +16,15 @@ const ART := preload("res://scenes/ui/previews.png")
 const TYPE := preload("res://scenes/ui/lettering.png")
 const TRIM := preload("res://scenes/ui/details.png")
 const BASE := Vector2(1280, 720)
+const SCORE_LIMITS := [0, 1, 2, 3, 4, 5, 10]
 const MODE_WIDTHS := [130, 161, 179, 105]
 const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
 
+## The standalone card retains the captured availability matrix.
+@export var all_modes_on_merged_stages := false
 @export var circle_selects := true
-## Other ranges are not established by the supplied recordings.
-@export var time_limits := PackedInt32Array([180])
+## Observed presets from research/09c §4.3 and the four-minute Dodgeball capture.
+@export var time_limits := PackedInt32Array([180, 240, 300, 900, 120])
 var stage_index := 0
 var mode_index := 0
 var page := Page.LEVEL
@@ -46,9 +49,14 @@ func _ready() -> void:
 		time_limits.append(180)
 
 
+static func stage_path(stage: String) -> String:
+	return "res://scenes/stages/%s.tscn" % stage.to_lower().replace(" ", "_")
+
+
 func is_mode_available(stage: int, mode: int) -> bool:
 	return stage >= 0 and stage < STAGES.size() and mode >= 0 and mode < MODES.size() \
-			and (AVAILABLE[stage] & (1 << mode)) != 0
+			and ((AVAILABLE[stage] & (1 << mode)) != 0 or
+				(all_modes_on_merged_stages and ResourceLoader.exists(stage_path(STAGES[stage]))))
 
 
 func move_cursor(step: int) -> void:
@@ -66,8 +74,12 @@ func move_cursor(step: int) -> void:
 					break
 			_turn = signi(step) * PI
 		Page.SETTINGS:
-			setting = posmod(setting + step, 4)
+			setting = posmod(setting + step, _settings_count())
 	queue_redraw()
+
+
+func _settings_count() -> int:
+	return 4 if MODES[mode_index] == "Deathmatch" else 3
 
 
 func change_setting(step: int) -> void:
@@ -77,7 +89,9 @@ func change_setting(step: int) -> void:
 	match setting:
 		0: team = not team
 		1: time_index = posmod(time_index + step, time_limits.size())
-		2: score_limit = clampi(score_limit + step, 0, 5)
+		2:
+			var index := SCORE_LIMITS.find(score_limit) + step
+			score_limit = SCORE_LIMITS[clampi(index, 0, SCORE_LIMITS.size() - 1)]
 		3: damage_scoring = not damage_scoring
 	queue_redraw()
 
@@ -96,7 +110,7 @@ func accept() -> void:
 			_saved.clear()
 			page = Page.MODE
 			confirmed.emit(STAGES[stage_index], MODES[mode_index], team,
-					time_limits[time_index], score_limit, damage_scoring)
+					time_limits[time_index], score_limit, damage_scoring and mode_index == 0)
 	queue_redraw()
 
 
@@ -206,7 +220,7 @@ func _draw_settings() -> void:
 	_stamp(TRIM, Rect2(5, 6, 915, 540), 182, 90)
 	draw_string(_bold, Vector2(232, 136), "Settings", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("700015"))
 	_stamp(TYPE, Rect2(210, mode_index * 44, 180, 41), 648 - MODE_WIDTHS[mode_index] * .5, 159)
-	for i in 4:
+	for i in _settings_count():
 		var y := 258 + i * 58
 		_stamp(TYPE, Rect2(200 if setting == i else 0, 360 + i * 44, 200, 41), 507, y - 21)
 		_stamp(TYPE, Rect2(160, 900, 132, 45), 765, y - 23)
@@ -223,5 +237,7 @@ func _draw_settings() -> void:
 				var n := 10 if j == 2 else digits[j].to_int()
 				_stamp(TYPE, Rect2(n * 24, 600, 18, 25), [778, 803, 826, 842, 867][j], y - 12)
 		else:
-			_stamp(TYPE, Rect2(score_limit * 24, 600, 18, 25), 866, y - 12)
+			var digits := str(score_limit)
+			for j in digits.length():
+				_stamp(TYPE, Rect2(digits[j].to_int() * 24, 600, 18, 25), 866 - 22 * (digits.length() - j - 1), y - 12)
 	_prompts(542, 701, 591, "Cancel", "Accept")
