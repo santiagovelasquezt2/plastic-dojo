@@ -60,13 +60,15 @@ func _traverse(deck: StaticBody3D, x: float, y: float, rate: int) -> void:
 
 
 func _survey() -> void:
+	var model := FileAccess.open("res://assets/stages/whale_restaurant/whale_restaurant.glb", FileAccess.READ)
+	_check(model != null and model.get_length() <= 5_800_000, "Whale Restaurant GLB exceeds 5,800,000 bytes")
 	var camera := stage.get_node("Camera3D") as Camera3D
 	_check(camera == root.get_camera_3d() and camera.fov == 35.0 and
 		camera.keep_aspect == Camera3D.KEEP_HEIGHT and camera.rotation.is_zero_approx(), "Lens")
 	var sun := stage.get_node("Sun") as DirectionalLight3D
 	_check(sun.shadow_enabled and sun.light_color.r > sun.light_color.b and
 		-sun.basis.z.z > 0.8, "Amber backlight")
-	for batch in ["timber", "rock", "sky", "water", "enamel", "basket"]:
+	for batch in ["timber", "rock", "sky", "water", "enamel", "basket", "lacquer"]:
 		var mesh := stage.get_node("Scenery/" + batch) as MeshInstance3D
 		var mat := mesh.material_override as ShaderMaterial
 		_check(mesh.mesh.get_surface_count() > 0 and mat != null and
