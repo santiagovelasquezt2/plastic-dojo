@@ -21,6 +21,14 @@ const BLOCK := &"block_parry"
 const GRAB := &"grab_hold"
 const THROW := &"throw_wall_slam"
 const STAFF := &"weapon_staff_swing"
+const AERIAL := &"aerial_attacks"
+const SWING := &"double_wall_jump_swing"
+const LIGHTNING := &"chi_lightning_slam"
+const MEDITATE := &"chi_meditate_firefly"
+const WHIP := &"weapon_nunchaku_fish"
+const PROP_THROW := &"weapon_pot_shuriken_throw"
+const CARRY := &"pot_crate_carry"
+const TAUNT := &"taunts_victory"
 const PELVIS_HEM_OFFSET := 0.08
 # Inclusive takes: first, last, facing sign, lead side. Datum converts
 # recorded belt height (or displacement) to pelvis height above support.
@@ -40,8 +48,24 @@ const CLIP_SPEC := {
 	COMBO: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 76, 1, "L"], [77, 169, -1, "R"]]},
 	BLOCK: {"axis": 2, "space": &"relative", "datum_y": 0.73, "takes": [[0, 63, 1, "L"]]},
 	GRAB: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 47, 1, "R"], [48, 83, 1, "R"]]},
-	THROW: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 126, -1, "L"]]},
+	THROW: {"axis": 2, "space": &"relative", "hip_parent": "spine", "datum_y": 0, "takes": [[0, 126, -1, "L"]]},
 	STAFF: {"axis": 2, "space": &"abs_all", "datum_y": 0, "takes": [[0, 53, 1, "L"]]},
+	AERIAL: {"axis": 2, "space": &"relative", "hip_parent": "spine", "datum_y": 0,
+		"takes": [[0, 24, 1, "R"], [25, 67, 1, "L"], [68, 148, 1, "R"]]},
+	SWING: {"axis": 2, "space": &"relative", "hip_parent": "spine", "datum_y": 0.76,
+		"takes": [[0, 80, -1, "R"], [81, 175, 1, "L"], [176, 432, 1, "R"]]},
+	LIGHTNING: {"axis": 2, "space": &"relative", "datum_y": 0,
+		"takes": [[0, 72, 1, "L"], [73, 140, 1, "L"]]},
+	MEDITATE: {"axis": 2, "space": &"relative", "hip_parent": "spine", "datum_y": 0,
+		"takes": [[0, 238, 1, "L"], [239, 321, 1, "R"]]},
+	WHIP: {"axis": 2, "space": &"relative", "datum_y": 0,
+		"takes": [[0, 39, -1, "R"], [40, 60, -1, "R"]]},
+	PROP_THROW: {"axis": 2, "space": &"relative", "datum_y": 0.76,
+		"takes": [[0, 36, -1, "R"], [37, 83, 1, "R"], [84, 110, 1, "L"],
+			[111, 143, 1, "L"], [144, 157, -1, "R"], [158, 298, -1, "R"]]},
+	CARRY: {"axis": 2, "space": &"relative", "datum_y": 0, "takes": [[0, 88, 1, "L"]]},
+	TAUNT: {"axis": 2, "space": &"relative", "hip_parent": "spine", "datum_y": 0.77,
+		"takes": [[0, 56, 1, "L"], [57, 139, 1, "L"], [140, 192, 1, "L"]]},
 }
 const GAIN := {&"anticipation": 0.78, &"startup": 1.15, &"active": 1.30,
 	&"overshoot": 0.65, &"recovery": 0.72}
@@ -78,8 +102,8 @@ class Pose:
 		var knee := bearing("knee_" + side)
 		if space == &"relative":
 			shoulder += bearing("spine")
-		if clip == THROW:
-			hip += bearing("spine")
+		if CLIP_SPEC[clip].has("hip_parent"):
+			hip += bearing(CLIP_SPEC[clip].hip_parent)
 		if space != &"abs_all":
 			elbow += shoulder
 			knee += hip
@@ -118,6 +142,12 @@ class Pose:
 				var tmp := out[i]
 				out[i] = out[i + 4]
 				out[i + 4] = tmp
+		# Keep the nunchaku hand on the same side of the shoulder
+		# stop as its projected roll crosses the brim at tick 12.
+		if clip == WHIP and tick < 14 and out[7] < 0:
+			var elbow := out[8] - out[7]
+			out[7] = out[1] + MARGIN_LIMIT[7]
+			out[8] = out[7] + elbow
 		if clip == JUMP and tick <= 18:
 			var flex := absf(out[6] - out[5])
 			out[5] = absf(out[5])
@@ -198,6 +228,16 @@ static func sample(id: StringName, tick: float) -> Pose:
 	p.stiffness = GAIN.get(p.phase, 1.0)
 	p.damping = 0.74 - 0.10 * clampf(absf(p.overshoot) / 20, 0, 1)
 	return p
+
+
+# Preserve the observed contact beat when gameplay uses a shorter windup
+# or recovery. Each side of the event stays inside its own inclusive take.
+static func timed(id: StringName, take_index: int, elapsed: float, window: Vector3i, contact: int) -> Pose:
+	var take: Array = CLIP_SPEC[id].takes[take_index]
+	var tick := remap(elapsed, 0, window.x, take[0], contact)
+	if elapsed >= window.x:
+		tick = remap(elapsed - window.x, 0, window.y + window.z - 1, contact, take[1])
+	return sample(id, clampf(tick, take[0], take[1]))
 
 
 static func walk(elapsed: float) -> Pose:
