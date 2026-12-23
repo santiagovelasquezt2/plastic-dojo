@@ -31,7 +31,6 @@ var combo_marker := 1
 var combo_age := 0.0
 var combo_anchor := Vector2.INF
 var sparring_clock := false
-var enemy_health := -1.0
 var lip := PackedVector2Array()
 
 
@@ -70,7 +69,7 @@ func _physics_process(dt: float) -> void:
 		combo_age += dt
 	elif combo_marker != 1 and combo > 0:
 		combo_age += dt
-		if combo_age >= .57:
+		if combo_age >= .68:
 			combo = 0
 
 
@@ -105,17 +104,24 @@ func _draw() -> void:
 				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
 	if combo > 0 and _markers.has(combo_marker):
 		var pos: Vector2 = Prompts.TV.projected(self, _markers[combo_marker]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
+		var target_popup := combo_marker != 1
 		if tutorial:
 			pos.x -= 74
 			if combo_anchor.is_finite():
 				pos = Prompts.TV.projected(self, combo_anchor) - Vector2(0, 26 + 30 * minf(1, combo_age * 1.5))
-			elif combo_marker != 1:
-				pos += Vector2(47, 45 - 90 * combo_age)
-			pos.y = maxf(32, pos.y + 26)
+			elif target_popup:
+				pos += Vector2(40, 12 - 110 * minf(combo_age, .45))
+			pos.y = maxf(46, pos.y + 26)
 			for i in 5:
-				draw_circle(pos + Vector2(16, -10), 40 - 5 * i, Color(1, .55, .16, .11))
-		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, 25, 9, Color("ad35a0"))
-		draw_string(_bold, pos, "%dx" % combo, 0, -1, 25, Color("ffa6e8") if combo_marker != 1 else Color("fddb8b"))
+				var aura := Color("ff3ec8", .15) if target_popup else Color(1, .55, .16, .11)
+				draw_circle(pos + Vector2(22 if target_popup else 16, -14 if target_popup else -10),
+						(48 if target_popup else 40) - 6 * i, aura)
+		var font_size := 38 if target_popup else 25
+		var outline_width := 12 if target_popup else 9
+		var outline_ink := Color("c61fb0") if target_popup else Color("ad35a0")
+		var fill_ink := Color("ffd6f6") if target_popup else Color("fddb8b")
+		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, font_size, outline_width, outline_ink)
+		draw_string(_bold, pos, "%dx" % combo, 0, -1, font_size, fill_ink)
 	if results:
 		_results()
 	elif not title.is_empty():
