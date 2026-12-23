@@ -42,6 +42,7 @@ static func observe(fighter: Fighter, seat: int, team: int) -> Dictionary:
 		vel=xy(fighter.pelvis.linear_velocity), facing=fighter.facing,
 		health=fighter.health, chi=fighter.chi, action=fighter.action,
 		frame=fighter.frame, guarding=fighter.action == &"guard",
+		guard_dir=xy(fighter._direction) if fighter.action == &"guard" else Vector2.ZERO,
 		knocked_down=fighter.knocked_down, airborne=not fighter.grounded,
 		stunned=fighter.in_hitstun(), held=is_instance_valid(fighter.held_by),
 		carrying=is_instance_valid(fighter.carrying), objective=fighter.holding_prop,

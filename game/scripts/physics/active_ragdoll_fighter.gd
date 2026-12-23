@@ -64,7 +64,7 @@ const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 # bound. It ends early once the fighter attacks. Down and get-up protection
 # is unmeasured and deliberately not modelled (PLAYBOOK UNKNOWN-MEASURE).
 const SPAWN_SHIELD := 1.5
-const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"throw",
+const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"throw",
 	&"firefly", &"lightning_ball", &"slam", &"dive"]
 var spawn_shield := 0.0
 
@@ -425,6 +425,7 @@ func has_melee_weapon() -> bool:
 
 func swing_prop(aim: Vector2, full_turn := false) -> void:
 	if is_instance_valid(held_prop) and aim.length_squared() > 0.04:
+		spawn_shield = 0.0
 		if held_prop.kind in [&"nunchaku", &"fish"]:
 			if _weapon_clock < 0:
 				_weapon_clock = 0
@@ -781,6 +782,7 @@ func _start(move: StringName, dt: float) -> void:
 	elif is_instance_valid(carrying) or holding_prop:
 		# A kick while carrying sweeps the captive down without releasing.
 		if carrying and move == &"kick" and grounded and _grab_clock >= 48 and _held_swing < 0:
+			spawn_shield = 0.0
 			_held_swing = 0
 			_swing_hit = false
 			return
@@ -819,6 +821,8 @@ func _start(move: StringName, dt: float) -> void:
 	_dash_pause = 0
 	_dash_end = DASH_END
 	action = move
+	if action in STRIKES:
+		spawn_shield = 0.0
 	_strike = Motion.STRIKES.get(action, &"")
 	_air_take = -1
 	if move == &"dive":

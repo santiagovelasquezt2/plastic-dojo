@@ -389,6 +389,9 @@ func _incoming(other: Dictionary) -> bool:
 # keep it pointed at the nearest live strike every decision (prototype
 # timeBetweenBlockUpdates 0.0). Drop it as soon as nothing is incoming.
 func _block() -> bool:
+	if not _supported(_self.pos.x) or not _supported(_self.pos.x + _self.vel.x * .2) \
+			or _self.pos.x < _seen.bounds.x + .32 or _self.pos.x > _seen.bounds.y - .32:
+		return false
 	var threat := -1
 	var nearest := INF
 	for other in _live.fighters:
@@ -410,12 +413,24 @@ func _block() -> bool:
 			return false # a reaction waits out the bot's own commitment
 		button = &"guard"
 		_reactions.assign(_reactions.filter(func(r: Vector2i) -> bool: return r.x > decisions))
-	_guard_until = decisions + 1
+	_guard_until = decisions
 	state = &"Guard"
 	aim = (_live.fighters[threat].pos - _self.pos).normalized()
 	if aim.is_zero_approx():
 		aim = Vector2(_self.facing, 0)
 	return true
+
+
+# Prototype aiSharedSettings / aiNPCSettings guard-bypass aim: steer high or
+# low around the opponent's blocking direction (head factor 1.1, torso 1.2).
+func _guard_bypass_aim() -> Vector2:
+	var guard_dir: Vector2 = _enemy.get("guard_dir", Vector2.ZERO)
+	var vertical := 0.52
+	if guard_dir.y > .15:
+		vertical = -0.52
+	elif guard_dir.y >= -.15:
+		vertical = -0.52 if _rng.randf() < (1.2 / 2.3) else 0.52
+	return Vector2(_side, vertical).normalized()
 
 
 func _defend() -> bool:
@@ -704,7 +719,10 @@ func _fight() -> void:
 		state = &"Grab"
 		button = &"grab"
 		return
-	aim = _scatter(Vector2(_side, clampf(_delta.y, -.26, .35)))
+	var strike_aim := Vector2(_side, clampf(_delta.y, -.26, .35))
+	if _enemy.guarding and _enemy.has("guard_dir"):
+		strike_aim = _guard_bypass_aim()
+	aim = _scatter(strike_aim)
 	if _rng.randf() < .22:
 		state = &"Heavy"
 		button = &"heavy_kick" if _rng.randf() < .5 else &"heavy_punch"
