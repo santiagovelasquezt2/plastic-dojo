@@ -7,7 +7,7 @@
 background_mode = 1
 background_color = Color(1, 0.78, 0.54, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.98, 0.81, 0.73, 1)
+ambient_light_color = Color(1, 0.79, 0.59, 1)
 ambient_light_energy = 0.32
 reflected_light_source = 1
 tonemap_mode = 0
@@ -38,9 +38,10 @@ void fragment() {
     vec3 world = (INV_VIEW_MATRIX * vec4(view_pos.xyz / view_pos.w, 1.0)).xyz;
     vec3 axis = MODEL_MATRIX[2].xyz;
     float back = dot(MODEL_MATRIX[3].xyz - world, axis) / dot(axis, axis);
-    float blur = 0.48 + 0.58 * smoothstep(0.6, 2.0, back) + 0.82 * smoothstep(2.0, 5.0, back)
-               + 0.96 * smoothstep(6.0, 11.0, back) + 0.61 * smoothstep(1.4, 2.0, -back)
-               + 1.61 * smoothstep(5.2, 7.0, -back);
+    float blur = 0.39 + 0.34 * smoothstep(0.5, 1.7, back) + 0.41 * smoothstep(1.9, 4.8, back)
+               + 1.02 * smoothstep(4.9, 9.0, back) + 0.87 * smoothstep(11.0, 17.0, back)
+               + 0.56 * smoothstep(1.4, 2.0, -back)
+               + 1.93 * smoothstep(2.1, 6.4, -back);
     vec3 center = textureLod(opaque, uv, 0.0).rgb;
     vec3 col = center;
     if (blur > 0.1) {
@@ -49,9 +50,7 @@ void fragment() {
         for (int i = 0; i < 12; i++) {
             dir = mat2(vec2(-0.73737, 0.67549), vec2(-0.67549, -0.73737)) * dir;
             vec3 sample_rgb = textureLod(opaque, uv + dir * radius * sqrt((float(i)+1.0)/12.0), 0.0).rgb;
-            // Preserve bright sky where the far blur kernel crosses a dark eave.
-            col += mix(sample_rgb, max(sample_rgb, center),
-                       smoothstep(15.0, 21.0, back));
+            col += sample_rgb;
         }
         col /= 13.0;
     }
@@ -71,16 +70,24 @@ size = Vector2(2, 2)
 code = "shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
+varying float softness;
+varying float dust;
+varying float sparkle;
 void vertex() {
-    float t = TIME * 0.38;
-    float origin = (329.0 - (1.0 - UV.y) * 360.0) / 46.25;
+    dust = step(1.5, UV.x);
+    float t = TIME * mix(0.38, 0.095, dust);
+    sparkle = 0.55 + 0.45 * sin(TIME*2.6 + VERTEX.z*91.0);
+    float origin = (329.0 - UV.y * 360.0) / 46.25;
     VERTEX.y += mod(origin - t + 0.45, 7.9) - 0.45 - origin;
     VERTEX.x += 0.29 * sin(3.2*t + VERTEX.z * 1.6 + VERTEX.x);
+    softness = smoothstep(0.8, 5.6, abs(VERTEX.z));
 }
 void fragment() {
-    vec3 pink = COLOR.rgb * (0.92 + 0.16 * texture(grain, UV).r);
+    vec3 pink = COLOR.rgb * (0.94 + 0.12 * texture(grain, UV).r);
     ALBEDO = OUTPUT_IS_SRGB ? pink : pow(pink, vec3(2.2));
-    ALPHA = 0.64 * smoothstep(0.44, 0.98, UV.x);
+    float radial = UV.x - 2.0*dust;
+    float coverage = smoothstep(0.0, 0.57+0.49*softness, radial);
+    ALPHA = mix(mix(0.69,0.38,softness),0.53*sparkle,dust) * coverage;
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_blossom"]
@@ -109,28 +116,32 @@ void fragment() {
 	vec3 soft = textureLod(scene, uv, scale + 0.86).rgb;
 	vec3 light = textureLod(scene, uv, scale + 3.24).rgb;
 	vec3 veil = textureLod(scene, uv, scale + 4.46).rgb;
-	vec3 col = mix(detail, soft, 0.44 + 0.13*edge);
+	vec3 col = mix(detail, soft, 0.40 + 0.19*edge);
 	// Let the bright horizon spread across the temple roof and the mane.
 	float sunset = smoothstep(0.44, 0.76, light.g);
-	col = mix(col, soft, 0.44 * sunset);
-	float haze = smoothstep(0.18, 0.59, veil.g);
+	col = mix(col, soft, 0.58 * sunset);
+	float haze = smoothstep(0.16, 0.58, veil.g);
 	// Scatter the sunset into dark edges, preserving the peach sky at the source.
 	vec3 wide = textureLod(scene, uv, scale + 5.12).rgb;
-	// Use a monotonic shoulder so a bright rim never exceeds its source.
-	float spill = 0.59 * max(0.0,light.g-0.30) + 0.73 * max(0.0,veil.g-0.23)
-			   + 0.39 * max(0.0,wide.g-0.25);
-	vec3 warm = vec3(1.0,0.84,0.61);
-	col += max(vec3(0.0), warm-col) * min(0.78,spill);
-	col += vec3(0.06,0.115,0.09) * smoothstep(0.62,0.97,col.r)
+	// Use the bright portion of the pyramid for wide-angle scatter and
+	// a finer radius to wrap the sunlight over the edge of a carving.
+	vec3 corona = textureLod(scene, uv, scale + 2.12).rgb;
+	float spill = 0.54 * max(0.0,light.g-0.304) + 0.67 * max(0.0,veil.g-0.245)
+			   + 0.67 * max(0.0,wide.g-0.22)
+			   + 0.74 * max(0.0,corona.g-col.g-0.062);
+	vec3 warm = vec3(1.0,0.78,0.56);
+	col += max(vec3(0.0), warm-col) * min(0.82,spill);
+	col += vec3(0.029,0.068,0.048) * smoothstep(0.62,0.97,col.r)
 		 * smoothstep(0.16,0.33,uv.y);
-	col *= 1.0 - 0.39*edge*(1.0-haze);
-	// Cool interreflection in the shadows and a soft toe below the bronze midtones.
-	col += vec3(0.003,0.003,0.013) * (1.0 - smoothstep(0.04,0.29,col.g));
-	// Lift bronze and amber midtones while holding the sunlit sky.
-	col += vec3(0.052,0.069,0.075) * col * (1.0 - smoothstep(0.51,0.94,col.g));
-	col += vec3(0.009,0.014,0.014) * smoothstep(0.02,0.1,col.r);
-	vec3 black = vec3(0.062,0.053,0.066);
-	col = mix(col, sqrt(col*col+black*black), 1.0-smoothstep(0.005,0.061,col.g));
+	col *= 1.0 - 0.36*edge*(1.0-haze);
+	// Preserve bounced light on the boots, shadowed cuirass and piers.
+	// A gentle toe keeps variations in dark stone above display black.
+	col += vec3(0.057,0.072,0.078) * col * (1.0 - smoothstep(0.51,0.94,col.g));
+	col += vec3(0.008,0.013,0.012) * smoothstep(0.02,0.1,col.r);
+	col += vec3(0.026,0.024,0.022) * (1.0 - smoothstep(0.0,0.1,col.g));
+	float shadow = 1.0 - smoothstep(0.07,0.39,col.g);
+	col.g += 0.005 * shadow;
+	col.b += min(max(0.0, col.g-col.b-0.009),0.021) * shadow;
 	COLOR = vec4(col, 1.0);
 }"
 

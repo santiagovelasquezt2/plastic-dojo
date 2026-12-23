@@ -10,16 +10,18 @@ const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const STEPS := [&"move", &"jump", &"punch", &"kick", &"staff", &"lightning_ball", &"firefly", &"slam"]
 const TITLES := ["Kung Fu Lessons", "Kung Fu Lessons", "Kung Fu Lessons", "Kung Fu Lessons",
 	"Staff", "Lightning Ball", "Firefly", "Slam"]
-# In lieu of SIXAXIS, show the bindings actually accepted by the local build.
+# Action rows resolve to the current device at draw time, even while frozen.
 const INSTRUCTIONS := [
-	["Move with the left stick", "or A and D.", "", "Press SELECT or Tab to review", "the last instruction screen."],
-	["Press Cross or Space to JUMP.", "", "Go through a platform by aiming", "down before you jump."],
-	["You can attack in any direction.", "Aim with the stick or arrows.", "", "Press Square or F to PUNCH.", "Break a target."],
-	["Press Triangle or G to KICK.", "", "KICK a target, then PUNCH or", "KICK the remaining targets."],
-	["Move next to the staff.", "", "Press R1 or H to pick it up."],
-	["Lightning Balls can be summoned", "and thrown at other players.", "", "Hold L1 or Q to summon a ball.", "Aim with the stick or arrows,", "then release to throw.", "", "Destroy 5 targets using", "Lightning Balls."],
-	["Turn any punch into a Firefly", "attack!", "", "Aim with the stick or arrows.", "Press L3 or E to fly in the", "aimed direction.", "", "Destroy 3 targets with Firefly."],
-	["The Slam attack can be used to", "clear the area around you.", "", "Stand near Master Bao.", "Press R3 or C on the ground.", "", "Hit Master Bao with the Slam", "2 times."]
+	[[&"move", "Move left or right."], "", [&"review", "Review the last lesson."]],
+	[[&"jump", "Jump."], "", "Aim down before jumping", "to drop through a platform."],
+	["You can attack in any direction.", [&"move", "Aim."], [&"punch", "Punch a target."]],
+	[[&"kick", "Kick a target."], "", "Punch or kick the rest."],
+	["Move next to the staff.", [&"grab", "Pick it up."]],
+	["Summon a Lightning Ball.", "", [&"lightning", "Hold to charge."], [&"move", "Aim, then release to throw."],
+		"", "Destroy 5 targets with", "Lightning Balls."],
+	["Fly through your targets.", "", [&"move", "Aim."], [&"fly", "Launch a Firefly attack."],
+		"", "Destroy 3 targets with Firefly."],
+	["Stand near Master Bao.", [&"solo_slam", "Slam while on the ground."], "", "Hit Master Bao twice."]
 ]
 const BASIC := [Vector2(-2.7, 0.93), Vector2(-1.7, 2.44), Vector2(-0.2, 3.5),
 	Vector2(1.2, 3.13), Vector2(2.7, 1.88), Vector2(2.65, 0.8), Vector2(-0.25, 0.67)]
@@ -142,6 +144,7 @@ var _teaching_tick := 0.0
 
 func _ready() -> void:
 	arena.setup("glade", true)
+	arena.pause_exit.connect(_exit)
 	player = arena.player
 	bao = arena.fighters[1]
 	_rig = bao.get_node("MasterBao")
@@ -264,8 +267,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if move.is_empty():
 		return
 	get_viewport().set_input_as_handled()
+	if event.is_pressed() and (move in [&"back", &"review"] or
+			(arena.frozen and move in [&"guard", &"ok", &"jump"])):
+		VoiceBank.cue(&"post.stats" if lesson == &"complete" else &"lesson.page")
 	if move == &"back" and event.is_pressed():
-		_exit()
+		if arena.frozen and _card > 0 and lesson != &"complete":
+			_show_card(_card - 1)
+		else:
+			_exit()
 	elif arena.frozen:
 		if not event.is_pressed():
 			return
@@ -314,6 +323,7 @@ func _next() -> void:
 			arena.hud.medal = 4
 			arena.hud.results = true
 			arena.set_frozen(true)
+			get_node("/root/Voices").results(4)
 			completed.emit()
 			return
 	if lesson in [&"lightning_ball", &"firefly", &"slam"]:
@@ -323,6 +333,7 @@ func _next() -> void:
 
 
 func _place(points: Array, ink: Color) -> void:
+	arena.vfx.audio.play_event(&"target_spawn")
 	for point: Vector2 in points:
 		targets.place(Vector3(point.x, point.y, 0) * Fighter.H, ink)
 
@@ -332,6 +343,7 @@ func _power(kind: StringName, point: Vector3, source: Object) -> void:
 		return
 	if targets.strike(point, point, .2):
 		_spent_balls[source] = true
+		arena.vfx.audio.play_event(&"combo_ping", {position = point, step = _spent_balls.size()})
 		arena.vfx.trigger(&"lightning_explosion", point)
 
 
@@ -375,6 +387,10 @@ func _physics_process(dt: float) -> void:
 				if player.frame > window.x and player.frame <= window.x + window.y:
 					if targets.strike(_last_tip, tip, .32 if move == &"firefly" else .18):
 						arena.vfx.trigger(&"firefly_burst" if move == &"firefly" else &"hit", tip)
+						if move != &"firefly":
+							arena.vfx.audio.play_event(&"target_bare", {position = tip})
+						var count := FIREFLY.size() if move == &"firefly" else BASIC.size()
+						arena.vfx.audio.play_event(&"combo_ping", {position = tip, step = count - targets.discs.size()})
 						_kicked = _kicked or move == &"kick"
 						if lesson == &"punch" or targets.discs.is_empty():
 							_next()
@@ -383,7 +399,7 @@ func _physics_process(dt: float) -> void:
 			if player.action == &"grab" and player.frame >= 9 and player.grounded and near_staff:
 				staff_held = true
 				staff.global_position = tip
-				arena.vfx.audio.play(&"grab")
+				arena.vfx.audio.play_event(&"staff_lift", {position = tip})
 				_next()
 		&"lightning_ball":
 			if targets.discs.is_empty():

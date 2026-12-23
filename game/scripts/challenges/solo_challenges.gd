@@ -25,6 +25,8 @@ const ARC := [Vector2(0, 10.2), Vector2(-2.05, 9.35), Vector2(2.05, 9.35),
 	Vector2(-4.1, 7.65), Vector2(4.1, 7.65)]
 
 @export_enum("Menu:-1", "Tutorial:0", "Survival:1", "Sharpshooter:2", "Acrobatics:4") var start_mode := -1
+const Router := preload("res://scripts/input/pad_router.gd")
+@onready var pads: Router = get_node("/root/Pads")
 @onready var menu := $Overlay/Menu
 var arena
 var tutorial
@@ -107,6 +109,7 @@ func start_challenge(row: int) -> void:
 	arena = ARENA.instantiate()
 	add_child(arena)
 	arena.setup(STAGES[row])
+	arena.pause_exit.connect(show_menu)
 	arena.hud.set_timer(seconds_left)
 	arena.hud.thresholds = CUTS[row]
 	arena.hud.previous_best = menu.records.get(row, 0)
@@ -118,6 +121,7 @@ func start_challenge(row: int) -> void:
 			targets = Targets.new()
 			arena.add_child(targets)
 			targets.radius = .85
+			arena.vfx.audio.play_event(&"target_spawn")
 			for point: Vector2 in ARC:
 				targets.place(Vector3(point.x, point.y, 0))
 		Mode.ACROBATICS:
@@ -131,7 +135,10 @@ func _award(points: int) -> void:
 	if not active:
 		return
 	score += points
+	var previous_medal := medal
 	medal = medal_for(mode, score)
+	if medal > previous_medal:
+		get_node("/root/Voices").award(medal)
 	longest_combo = maxi(longest_combo, combo)
 	_combo_time = .65
 	arena.hud.set_score(1, score)
@@ -156,6 +163,7 @@ func _end() -> void:
 	arena.hud.results = true
 	arena.hud.combo = 0
 	arena.set_frozen(true)
+	get_node("/root/Voices").results(medal)
 	challenge_completed.emit(mode, score, medal)
 
 
@@ -223,6 +231,7 @@ func _sharpshooter(dt: float) -> void:
 		arena.add_child(_shot)
 		_shot.global_position = player._tip()
 		_velocity = player._direction * 32
+		arena.vfx.audio.play_event(&"star_throw", {position = _shot.global_position})
 	if _shot:
 		var start := _shot.global_position
 		_shot.global_position += _velocity * dt
@@ -233,13 +242,17 @@ func _sharpshooter(dt: float) -> void:
 			_shot = null
 			if hit:
 				combo += 1
-				arena.vfx.audio.play(&"plastic_clack")
+				arena.vfx.audio.play_event(&"star_hit", {position = start})
+				arena.vfx.audio.play_event(&"combo_ping", {position = start, step = combo})
+				if combo % 4 == 0:
+					VoiceBank.cue(&"crowd.target", {owner = arena, gain_db = -6})
 				var size_index := roundi((.85 - targets.hit_radius) / .17)
 				_hits[size_index] += 1
 				_award(OPENING_POINTS[mini(combo, OPENING_POINTS.size()) - 1] + size_index * 50)
 				if _first_wave and targets.discs.size() == 1:
 					_first_wave = false
 			else:
+				VoiceBank.cue(&"score.return", {owner = arena, gain_db = -6})
 				combo = 0
 	if not _first_wave and targets.discs.size() < 2:
 		# M 320–330 s switches to scattered targets. Later size changes
@@ -250,6 +263,7 @@ func _sharpshooter(dt: float) -> void:
 			var at := Vector3(randf_range(-7, 7), randf_range(2.1, 10.4), 0)
 			if at.distance_to(player.pelvis.global_position) > 2 and at.distance_to(targets.discs[0].position) > 2:
 				targets.place(at)
+				arena.vfx.audio.play_event(&"target_spawn", {position = at})
 				break
 
 
@@ -286,6 +300,7 @@ func _acrobatics() -> void:
 		_highlight_deck()
 		combo += 1
 		player.chi += 1
+		arena.vfx.audio.play_event(&"acrobatics_pad", {position = player.pelvis.global_position})
 		# A 1–4 s: 50, then 125. Late streaks advance by 1,000 (09b).
 		_award(mini(1000, 25 * (1 + combo)))
 
@@ -302,6 +317,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if move == &"back" or (not active and move in [&"jump", &"ok", &"guard"]):
 		if event.is_pressed():
+			VoiceBank.cue(&"menu.back" if active else &"post.stats")
 			show_menu()
 		return
 	if not active:
@@ -325,23 +341,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _menu_input(event: InputEvent) -> void:
-	if not event.is_pressed():
-		return
-	var key := KEY_NONE
-	var button := JOY_BUTTON_INVALID
-	if event is InputEventKey:
-		key = event.physical_keycode if event.physical_keycode else event.keycode
-	elif event is InputEventJoypadButton:
-		button = event.button_index
-	else:
-		return
-	if key in [KEY_UP, KEY_DOWN, KEY_W, KEY_S] or button in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]:
+	var action := pads.ui_action(event, pads.swap_confirm_back, true)
+	if action in [&"ui_up", &"ui_down"]:
+		VoiceBank.cue(&"menu.cursor")
 		var rows := Mode.values()
-		var delta := -1 if key in [KEY_UP, KEY_W] or button == JOY_BUTTON_DPAD_UP else 1
+		var delta := -1 if action == &"ui_up" else 1
 		menu.selection = rows[posmod(rows.find(menu.selection) + delta, rows.size())]
-	elif key in [KEY_ENTER, KEY_SPACE] or button == JOY_BUTTON_A:
+	elif action == &"ui_accept":
+		VoiceBank.cue(&"challenge.page")
 		start_challenge(menu.selection)
-	elif key == KEY_ESCAPE or button == JOY_BUTTON_B:
+	elif action == &"ui_cancel":
+		VoiceBank.cue(&"menu.back")
 		if get_tree().current_scene == self:
 			get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
 		else:

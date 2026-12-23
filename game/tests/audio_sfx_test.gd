@@ -1,0 +1,272 @@
+extends SceneTree
+
+const Bank := preload("res://scripts/audio/audio_bank.gd")
+const FX := preload("res://scenes/vfx/combat_vfx.tscn")
+const POT := preload("res://scenes/props/clay_pot.tscn")
+const Fighter := preload("res://scenes/combat/ragdoll_fighter.tscn")
+const IMPACTS := ["punch_light", "kick_body", "wall_slam", "ko_hit", "ceramic_break", "lightning_zap"]
+var failed := false
+var count := 0
+
+
+class VoiceStub extends Node:
+	var last: StringName
+	func play_event(event: StringName, _ctx: Dictionary) -> int:
+		last = event
+		return 78
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failed = true
+		printerr("[AUDIO_SFX] FAIL ", message)
+
+
+func _assets() -> void:
+	var path := ProjectSettings.globalize_path("res://").path_join("../research/audio/events_sfx.json")
+	var study: Array = JSON.parse_string(FileAccess.get_file_as_string(path.simplify_path()))
+	_check(study.size() == 113 and Bank.manifest.size() == study.size(), "manifest length")
+	var total := 0
+	var forwarded := 0
+	var unique := {}
+	for e in study:
+		_check(Bank.manifest.has(e.id), e.id)
+		var row: Dictionary = Bank.manifest[e.id]
+		_check(row.id == e.id and row.confidence == e.confidence and row.layers == e.layers, e.id)
+		_check(row.lufs == e.median.lufs_400 and row.onset_offset_ms == e.median.offset_ms, e.id)
+		_check(row.retrigger_ms == e.proposal.retrigger_ms and row.muted == (e.confidence == "C"), e.id)
+		if row.has("voice_id"):
+			forwarded += 1
+			_check(row.files.is_empty(), e.id + " duplicated voice")
+			continue
+		_check(row.takes == e.proposal.takes and row.files.size() == row.takes, e.id)
+		for file: String in row.files:
+			var wav := load(Bank.DIRECTORY + file) as AudioStreamWAV
+			_check(wav != null, file)
+			if not wav:
+				continue
+			_check(wav.mix_rate == 44100 and wav.format == AudioStreamWAV.FORMAT_16_BITS
+					and not wav.stereo, file + " format")
+			var data := wav.data
+			_check(data.decode_s16(0) == 0, file + " attack starts away from zero")
+			if not row.has("loop_begin"):
+				_check(data.decode_s16(data.size()-2) == 0, file + " release ends away from zero")
+			var source := FileAccess.open(Bank.DIRECTORY + file, FileAccess.READ)
+			_check(source.get_length() == data.size() + 44, file + " stale import")
+			var peak := 0
+			for i in range(0, data.size(), 2):
+				peak = maxi(peak, absi(data.decode_s16(i)))
+			_check(peak > 0 and peak < 32767, file + " silent or clipped")
+			if e.id in IMPACTS:
+				var direct := 0
+				for i in range(0, 2 * floori(.004 * wav.mix_rate), 2):
+					direct = maxi(direct, absi(data.decode_s16(i)))
+				_check(direct == peak, file + " peak later than 4 ms")
+			_check(data.size() + 44 < 300000, file + " size")
+			var digest := hash(data)
+			_check(not unique.has(digest), file + " identical take")
+			unique[digest] = true
+			total += data.size() + 44
+			count += 1
+	_check(count == 353 and total < 15000000 and forwarded == 12, "bank totals")
+
+
+func _reflections() -> void:
+	var initial := AudioServer.bus_count
+	var first := Bank.new()
+	var second := Bank.new()
+	root.add_child(first)
+	root.add_child(second)
+	first.play_event(&"wall_slam")
+	second.play_event(&"kick_body")
+	var index := AudioServer.get_bus_index(Bank.ROOM)
+	_check(index == initial and AudioServer.bus_count == initial+1, "shared room bus")
+	_check(first._voices.back().bus == Bank.ROOM and second._voices.back().bus == Bank.ROOM,
+			"impact routing")
+	if index >= 0:
+		var delay := AudioServer.get_bus_effect(index, 0) as AudioEffectDelay
+		_check(delay and delay.tap1_pan < 0 and delay.tap2_pan > 0 and not delay.feedback_active,
+				"opposed, non-repeating reflections")
+	first.free()
+	_check(AudioServer.get_bus_index(Bank.ROOM) == index, "room released too early")
+	second.free()
+	_check(AudioServer.bus_count == initial and AudioServer.get_bus_index(Bank.ROOM) < 0, "room leaked")
+
+
+func _rotation(bank: Bank) -> Array:
+	var sequence := []
+	var previous := -1
+	bank.stop_all()
+	for i in 50:
+		var id := bank.play_event(&"punch_light", {intensity = .8, source = i})
+		var voice: Bank.Slot = bank._voices.back()
+		_check(id > 0 and voice.take != previous, "consecutive repeats")
+		previous = voice.take
+		sequence.append([voice.take, voice.pitch_scale])
+		bank.stop(id)
+	return sequence
+
+
+func _timing(bank: Bank) -> void:
+	for event in [&"ceramic_break", &"lightning_zap"]:
+		bank.stop_all()
+		var edge := 26.0 if event == &"ceramic_break" else 4.0
+		var expected := 166.0 if event == &"ceramic_break" else 158.0
+		bank.play_event(event, {delay_ms = 200, offset_ms = edge})
+		var voice: Bank.Slot = bank._voices.back()
+		_check(voice.pending and is_equal_approx(voice.due - bank._clock, expected),
+				str(event) + " leading edge")
+		bank.stop_all()
+		bank.play_event(event)
+		_check(not bank._voices.back().pending, str(event) + " unexpected contact lag")
+	bank.stop_all()
+	var ctx := {source = 99, gain_db = -2}
+	bank.play_kick_swing(ctx, 117)
+	var air: Bank.Slot = bank._voices.back()
+	_check(air.event == &"whip_wuff" and is_equal_approx(air.due - bank._clock, 27),
+			"90 ms kick wind-up")
+	_check(air.volume_db == bank.volume_db - 13 and ctx.gain_db == -2 and not ctx.has("offset_ms"),
+			"quiet swing without changing contact")
+	bank.stop_all()
+	bank.play_throw_air(ctx, 166)
+	air = bank._voices.back()
+	_check(air.event == &"whip_wuff" and is_equal_approx(air.due - bank._clock, 80)
+			and air.pitch_scale < .85 and not ctx.has("air_rate"), "86 ms throw air")
+	bank.stop_all()
+	bank.play_heavy_swing(ctx, 156)
+	air = bank._voices.back()
+	_check(air.event == &"swing_pop" and is_equal_approx(air.due - bank._clock, 90)
+			and ctx.gain_db == -2, "66 ms heavy wind-up")
+	bank.stop_all()
+	for event in [&"wall_slam", &"ko_hit"]:
+		bank.play_event(event)
+		_check(not bank._voices.back().pending, str(event) + " delayed by wind-up")
+	bank.stop_all()
+
+
+func _playback(bank: Bank, hz: int) -> void:
+	var voices := root.get_node("Voices") as VoiceBank
+	var ticket := bank.play_event(&"voice.ouch")
+	_check(voices.has_ticket(ticket) and bank._voices.is_empty(), "autoload voice route")
+	voices.stop_all()
+	# Exercise the optional-bank fallback with the autoload out of the lookup group.
+	voices.remove_from_group(&"voice_bank")
+	_check(bank.play_event(&"missing") == 0 and bank.play_event(&"voice.ouch") == 0, "missing voice")
+	voices.add_to_group(&"voice_bank")
+	_check(bank.play_event(&"limb_clack") == 0 and bank._voices.is_empty(), "reserved")
+	var stub := VoiceStub.new()
+	stub.name = "VoiceBank"
+	bank.add_child(stub)
+	_check(bank.play_event(&"hurt_ah") == 78 and stub.last == &"voice.ouch", "voice alias")
+	_check(bank.play_event(&"menu.accept") == 78 and stub.last == &"menu.accept", "voice route")
+	_check(bank.play_event(&"voice.missing") == 0 and stub.last == &"menu.accept", "unknown route")
+	stub.free()
+	_timing(bank)
+	_check(_rotation(bank) == _rotation(bank), "RNG sequence differs")
+	bank.stop_all()
+	for step in range(1, 7):
+		var id := bank.play_event(&"combo_ping", {step = step, source = step})
+		var v: Bank.Slot = bank._voices.back()
+		_check(id > 0 and v.take == step - 1 and v.pitch_scale == 1 and v.pending, "award step")
+	bank.stop_all()
+	var id := bank.play_event(&"punch_light", {source = 7, intensity = 0})
+	var delayed: Bank.Slot = bank._voices.back()
+	var quiet := delayed.volume_db
+	_check(delayed.pending and delayed.due - bank._clock == 25, "lag")
+	_check(bank.play_event(&"punch_light", {source = 7}) == 0, "cooldown")
+	_check(bank.play_event(&"punch_light", {source = 8, intensity = 1}) > 0, "second attacker")
+	_check(bank._voices.back().volume_db > quiet + 10, "intensity")
+	for i in ceili(hz * .04):
+		bank._physics_process(1.0 / hz)
+	_check(not delayed.pending and delayed.token == id, "scheduled attack")
+	_check(bank.play_event(&"punch_light", {source = 7}) == 0, "premature rearm")
+	for i in ceili(hz * .03):
+		bank._physics_process(1.0 / hz)
+	_check(bank.play_event(&"punch_light", {source = 7}) > 0, "rearmed")
+	bank.stop_all()
+	bank.play_event(&"kick_body", {delay_ms = 100})
+	var anticipated: Bank.Slot = bank._voices.back()
+	_check(is_equal_approx(anticipated.due - bank._clock, 78.0), "anticipated contact")
+	bank.stop_all()
+	var left := bank.spatial(Vector3.LEFT * 9)
+	var right := bank.spatial(Vector3.RIGHT * 9)
+	_check(left.x < 0 and left.x == -right.x and left.y == right.y and left.y < 0, "spatial symmetry")
+	_check(bank.spatial(Vector3.ZERO) == Vector2.ZERO and bank.spatial(Vector3.RIGHT*200).y == -3, "rolloff")
+	bank.play_event(&"kick_body", {position = Vector3.RIGHT*9})
+	_check(not bank._voices.back().pending and bank._voices.back().pan == right.x, "contact & pan")
+	bank.stop_all()
+	var held := bank.play_event(&"lightning_hold")
+	var loop: Bank.Slot = bank._voices.back()
+	_check(loop.stream.loop_begin > 0 and is_inf(loop.until), "held loop")
+	var first := bank.play_event(&"land_soft", {priority = 1})
+	var stolen: Bank.Slot = bank._voices.back()
+	for i in Bank.MAX_VOICES-2:
+		_check(bank.play_event(&"kick_body", {source = i}) > 0, "cap fill")
+	_check(bank.play_event(&"ko_hit") > 0 and stolen.event == &"ko_hit", "priority steal")
+	var replacement := stolen.token
+	bank.stop(first)
+	_check(stolen.token == replacement and bank.play_event(&"jump", {priority = 1}) == 0, "stale stop")
+	_check(loop.token == held and bank._voices.size() == Bank.MAX_VOICES, "cap or loop lost")
+	bank.stop(held)
+	bank._physics_process(4.0)
+	for voice in bank._voices:
+		_check(voice.token == 0 and not voice.playing, "expired player")
+	bank.stop_all()
+	_check(not bank.is_physics_processing() and bank._cooldown.is_empty(), "idle reset")
+
+
+func _arena() -> void:
+	var level := Node3D.new()
+	root.add_child(level)
+	var fx := FX.instantiate()
+	level.add_child(fx)
+	var f: ActiveRagdollFighter = Fighter.instantiate()
+	fx.watch(f, level)
+	level.add_child(f)
+	var bank: Bank = fx.audio
+	f.combat_cue.emit(&"whoosh", Vector3.ZERO)
+	_check(bank._voices.back().event == &"swing_pop", "air")
+	f.combat_cue.emit(&"punch", Vector3.ZERO)
+	_check(bank._voices.back().event == &"punch_light", "contact")
+	f.combat_cue.emit(&"block", Vector3.ZERO)
+	_check(bank._voices.back().event == &"ball_deflect", "block")
+	f.moving_cue.emit(&"charge", Vector3.ZERO, f)
+	var hold: Bank.Slot = bank._voices.back()
+	_check(hold.event == &"lightning_hold" and hold.pending, "charge")
+	fx.advance(1.0/60)
+	fx.advance(1.0/60)
+	_check(hold.token == 0 and not hold.pending, "cancel delayed hold")
+	var pot: WeaponProp = POT.instantiate()
+	level.add_child(pot)
+	_check(pot.pickup(f) and bank._voices.back().event == &"pot_lift", "pickup")
+	_check(pot.throw_prop(Vector2.RIGHT) and bank._voices.back().event == &"pot_throw", "throw")
+	_check(pot.shatter(8) and bank._voices.back().event == &"ceramic_scatter", "break")
+	fx.clear()
+	for v in bank._voices:
+		_check(v.token == 0, "arena reset")
+	var ref: WeakRef = weakref(bank._voices.back())
+	level.free()
+	_check(ref.get_ref() == null, "player outlived arena")
+
+
+func _run() -> void:
+	_reflections()
+	for hz in [60, 120]:
+		Engine.physics_ticks_per_second = hz
+		await physics_frame
+		var bank := Bank.new()
+		root.add_child(bank)
+		if not count:
+			_assets()
+		_playback(bank, hz)
+		bank.free()
+		_arena()
+		if failed:
+			quit(1)
+			return
+	print("[AUDIO_SFX] PASS %d WAVs, 60 and 120 Hz" % count)
+	quit()

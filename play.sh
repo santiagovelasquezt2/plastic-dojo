@@ -14,4 +14,21 @@ if [ -z "$GODOT_BIN" ]; then
     exit 1
   fi
 fi
-exec "$GODOT_BIN" --path game "$@"
+# Godot consumes --windowed before scripts can see it. Forward both couch
+# switches as user arguments and keep engine options before the separator.
+engine=()
+game=()
+separator=false
+for option in "$@"; do
+  if $separator; then
+    game+=("$option")
+  else
+    case "$option" in
+      --) separator=true ;;
+      --couch|--windowed) game+=("$option") ;;
+      *) engine+=("$option") ;;
+    esac
+  fi
+done
+# Empty-array expansion also works on the Bash 3.2 shipped with macOS.
+exec "$GODOT_BIN" --path game ${engine[@]+"${engine[@]}"} -- ${game[@]+"${game[@]}"}

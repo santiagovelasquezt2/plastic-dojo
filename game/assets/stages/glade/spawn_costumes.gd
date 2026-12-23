@@ -6,9 +6,36 @@ const CONTACT := preload("res://scenes/characters/contact_shadow.gd")
 const SKIN := "844638"
 
 
+# Glade [07]. The two outer markers intersect the shelf fungi. Bias only
+# the roster finish along the view ray, preserving the projected silhouette,
+# collision plane, directional shadows and the original duel shader.
+const EDGE_CLEARANCE := """
+void vertex() {
+	if (PROJECTION_MATRIX[3][3] == 0.0) {
+		float edge = smoothstep(5.0, 5.6, abs(MODEL_MATRIX[3].x));
+		float distance_to_eye = max(1.0, -MODELVIEW_MATRIX[3].z);
+		vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+		VERTEX = mix(VERTEX, eye, edge * 0.72 / distance_to_eye);
+	}
+}
+"""
+var _edge_shader: Shader
+
+
+func _outfit(i: int) -> Node3D:
+	var rig := super(i)
+	if stage.name == &"Glade" and player_count >= 3:
+		if not _edge_shader:
+			_edge_shader = Shader.new()
+			_edge_shader.code = Rig.PLASTIC.code + EDGE_CLEARANCE
+		rig.match_shader = _edge_shader
+	return rig
+
+
 func _update_player(i: int, dt: float) -> void:
 	super(i, dt)
-	if stage.name != &"Glade":
+	# The two fitted costumes and their joint corrections belong to shot [05].
+	if stage.name != &"Glade" or player_count != 2 or i in _custom_parts:
 		return
 	var rig := fighters[i].get_node("FighterP%d" % (i + 1)) as Node3D
 	var stance := _stances[i]

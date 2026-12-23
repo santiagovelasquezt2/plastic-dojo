@@ -27,6 +27,80 @@ func _surface(p: Vector3) -> void:
 		hit.position.distance_to(p) < 0.002, "Floor at %s" % p)
 
 
+func _scenery() -> void:
+	var source := FileAccess.open("res://assets/stages/village/village.glb", FileAccess.READ)
+	_check(source != null and source.get_length() <= 6_000_000, "Village GLB size")
+	if source != null:
+		_check(source.get_length() <= 5_800_000, "Village v12 decimal byte budget")
+	var lens := stage.get_node("Camera3D/Lens").material_override as ShaderMaterial
+	var diffusion := stage.get_node("Atmosphere/Diffusion").material as ShaderMaterial
+	_check(lens != null and lens.shader != null and lens.render_priority < 0, "Depth pass")
+	_check(diffusion != null and diffusion.shader != null and
+		stage.get_node("Atmosphere").layer < 0, "Light diffusion below HUD")
+	if lens != null:
+		# Matches transform the stage and the camera together.
+		var original := stage.transform
+		stage.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 2.0), Vector3(3, 0, 1))
+		stage.force_update_transform()
+		var to_stage: Transform3D = lens.get_shader_parameter("world_to_stage")
+		_check((to_stage * stage.global_transform).is_equal_approx(Transform3D.IDENTITY),
+			"Focus follows scaled match")
+		stage.transform = original
+		stage.force_update_transform()
+
+
+func _raised_hand() -> void:
+	# Check the actual imported casting. The palm stands forward of the
+	# shoulder and the fingertips project above the collar in the V1 view.
+	var casting := stage.get_node("Scenery/bronze") as MeshInstance3D
+	var camera := stage.get_node("Camera3D") as Camera3D
+	var fingers := Rect2()
+	var found := false
+	for index in casting.mesh.get_surface_count():
+		var vertices: PackedVector3Array = casting.mesh.surface_get_arrays(index)[Mesh.ARRAY_VERTEX]
+		for v in vertices:
+			var p := casting.to_global(v)
+			if p.z < -1.05 or p.y < 3.6:
+				continue
+			var pixel := camera.unproject_position(p) / root.get_visible_rect().size * Vector2(640, 360)
+			fingers = fingers.expand(pixel) if found else Rect2(pixel, Vector2.ZERO)
+			found = true
+	_check(found and fingers.size.x > 10 and fingers.position.y < 136 and
+		absf(fingers.get_center().x - 241) < 4, "Raised fingers above the left shoulder")
+
+
+func _pagoda_footings() -> void:
+	# V2 looks over the nearer bank. In this view the hill moves farther
+	# down the frame than the towers, which can expose sky below them.
+	var camera := stage.get_node("Camera3D") as Camera3D
+	var travel := Vector3(-0.46, 4.86, 14.5) - camera.global_position
+	var panel := Vector2(640, 360) / root.get_visible_rect().size
+	for center in [394.0, 446.0]:
+		var crest := INF
+		var timber := -INF
+		var foot := Rect2()
+		var found := false
+		for batch in ["stone", "bark", "grass"]:
+			var mesh := stage.get_node("Scenery/" + batch) as MeshInstance3D
+			var vertices: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for v in vertices:
+				var p := mesh.to_global(v)
+				if p.z > -12.0:
+					continue
+				var pixel := camera.unproject_position(p - travel) * panel
+				if absf(pixel.x - center) > 6.0:
+					continue
+				if batch == "grass" and p.z > -16.0:
+					crest = minf(crest, pixel.y)
+				elif batch == "bark" and p.z < -17.0:
+					timber = maxf(timber, pixel.y)
+				elif batch == "stone" and p.z < -17.0:
+					foot = foot.expand(pixel) if found else Rect2(pixel, Vector2.ZERO)
+					found = true
+		_check(found and foot.position.y <= timber and foot.end.y > crest,
+			"Pagoda meets ridge in V2 at x=%s" % center)
+
+
 func _survey() -> void:
 	var camera := stage.get_node("Camera3D") as Camera3D
 	_check(camera == root.get_camera_3d() and camera.fov == 35.0 and
@@ -94,12 +168,15 @@ func _run() -> void:
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "Backend")
 	var sun := stage.get_node("Sun") as DirectionalLight3D
 	_check(sun.shadow_enabled and sun.light_color.r > sun.light_color.b, "Daylight key")
+	_scenery()
 	for batch in ["stone", "grass", "bronze", "bark", "sky"]:
 		var mesh := stage.get_node("Scenery/" + batch) as MeshInstance3D
 		var material := mesh.material_override as ShaderMaterial
 		_check(mesh.mesh.get_surface_count() > 0 and material != null and
 			material.get_shader_parameter("grain") is Texture2D, "Geometry and map for " + batch)
 	_survey()
+	_raised_hand()
+	_pagoda_footings()
 	await _drop(60)
 	await _drop(120)
 	stage.queue_free()

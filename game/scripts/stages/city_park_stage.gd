@@ -14,6 +14,7 @@ const SCALE_PX := 64.0
 const LEFT := [Vector2(-88, 204 - 190 * 47.0 / 102), Vector2(102, 204)]
 const RIGHT := [Vector2(475, 207), Vector2(665, 207 - 190 * 60.0 / 165)]
 const MAPS := {
+	&"bark": preload("res://assets/stages/city_park/textures/bark.png"),
 	&"wood": preload("res://assets/stages/city_park/textures/wood.png"),
 	&"stone": preload("res://assets/stages/city_park/textures/stone.png"),
 	&"night": preload("res://assets/stages/city_park/textures/night.png"),
@@ -29,9 +30,30 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform bool mapped = true;
 uniform bool ground = false;
+
+// The height in the paving alpha channel describes the same bevels as the mesh.
+// Sample across the joints at a fixed scale to keep the glint stable on zoom.
+vec3 moon_reflection(vec2 uv, vec3 view) {
+	vec2 step_uv = vec2(1.0/512.0, 0.0);
+	float dx = textureLod(grain, uv+step_uv.xy, 0.0).a - textureLod(grain, uv-step_uv.xy, 0.0).a;
+	float dz = textureLod(grain, uv+step_uv.yx, 0.0).a - textureLod(grain, uv-step_uv.yx, 0.0).a;
+	vec3 n = normalize(vec3(-dx*1.18, 1.0, dz*1.86));
+	vec3 half_dir = normalize(view+normalize(vec3(-0.11, 0.31, -1.0)));
+	// Broad wet stone and a broken, narrower glint on the worn faces.
+	float gloss = max(0.0, dot(half_dir,n));
+	vec2 offset = (uv-vec2(0.43,0.72))*vec2(4.35,4.85);
+	float pool = exp(-dot(offset,offset));
+	float height = textureLod(grain,uv,0.0).a;
+	float crown = smoothstep(0.14,0.62,height);
+	float spec = pow(gloss,37.0) + 1.75*pow(gloss,mix(88.0,185.0,height));
+	return vec3(0.033,0.038,0.042)*spec*pool*crown;
+}
 void fragment() {
 	vec3 texel = mapped ? texture(grain, UV).rgb * (255.0 / 128.0) : vec3(1.0);
 	vec3 rgb = clamp(COLOR.rgb * texel, vec3(0.0), vec3(1.0));
+	if (ground) {
+		rgb += moon_reflection(UV, (INV_VIEW_MATRIX * vec4(VIEW,0.0)).xyz);
+	}
 	vec3 linear_rgb = mix(rgb/12.92, pow((rgb+0.055)/1.055, vec3(2.4)), step(vec3(0.04045),rgb));
 	vec3 base = OUTPUT_IS_SRGB ? rgb : linear_rgb;
 	EMISSION = base;

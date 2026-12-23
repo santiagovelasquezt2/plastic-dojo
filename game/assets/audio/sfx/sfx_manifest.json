@@ -1,0 +1,4135 @@
+{
+  "punch_light": {
+    "id": "punch_light",
+    "group": "Strikes",
+    "layers": "Dry papery slap over a tiny hollow pop, often preceded by a bark. The later examples are combo entries.",
+    "confidence": "B",
+    "takes": 5,
+    "files": [
+      "punch_light_1.wav",
+      "punch_light_2.wav",
+      "punch_light_3.wav",
+      "punch_light_4.wav",
+      "punch_light_5.wav"
+    ],
+    "lufs": -10.6,
+    "target_lufs": -34.6,
+    "onset_offset_ms": 25.0,
+    "retrigger_ms": 60,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -34.32,
+        "cents": -40.2,
+        "brightness": 1577
+      },
+      {
+        "lufs": -34.92,
+        "cents": -32.82,
+        "brightness": 1695
+      },
+      {
+        "lufs": -34.2,
+        "cents": -43.3,
+        "brightness": 1699
+      },
+      {
+        "lufs": -34.53,
+        "cents": 41.65,
+        "brightness": 1876
+      },
+      {
+        "lufs": -34.21,
+        "cents": 52.5,
+        "brightness": 1547
+      }
+    ]
+  },
+  "punch_rise": {
+    "id": "punch_rise",
+    "group": "Strikes",
+    "layers": "Harder crunch with rising effort and a low delayed punch. Weight is inferred from trajectory.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "punch_rise_1.wav",
+      "punch_rise_2.wav",
+      "punch_rise_3.wav",
+      "punch_rise_4.wav"
+    ],
+    "lufs": -9.5,
+    "target_lufs": -20.5,
+    "onset_offset_ms": 28.0,
+    "retrigger_ms": 75,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -20.37,
+        "cents": -25.83,
+        "brightness": 1599
+      },
+      {
+        "lufs": -20.78,
+        "cents": 2.54,
+        "brightness": 1097
+      },
+      {
+        "lufs": -20.34,
+        "cents": -37.64,
+        "brightness": 1345
+      },
+      {
+        "lufs": -20.67,
+        "cents": -9.68,
+        "brightness": 1416
+      }
+    ]
+  },
+  "head_contact": {
+    "id": "head_contact",
+    "group": "Strikes",
+    "layers": "Brittle edge over the slap and vocal. No evidence for a separate skull sample.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "head_contact_1.wav",
+      "head_contact_2.wav",
+      "head_contact_3.wav"
+    ],
+    "lufs": -12.4,
+    "target_lufs": -23.4,
+    "onset_offset_ms": 68.0,
+    "retrigger_ms": 65,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -23.42,
+        "cents": 6.57,
+        "brightness": 1290
+      },
+      {
+        "lufs": -23.08,
+        "cents": -17.46,
+        "brightness": 1334
+      },
+      {
+        "lufs": -23.29,
+        "cents": 2.01,
+        "brightness": 1160
+      }
+    ]
+  },
+  "torso_contact": {
+    "id": "torso_contact",
+    "group": "Strikes",
+    "layers": "Compact midrange smack with short resonant bottom. Layer shares the strike transient.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "torso_contact_1.wav",
+      "torso_contact_2.wav",
+      "torso_contact_3.wav",
+      "torso_contact_4.wav"
+    ],
+    "lufs": -10.9,
+    "target_lufs": -21.9,
+    "onset_offset_ms": -2.0,
+    "retrigger_ms": 70,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -22.18,
+        "cents": -32.6,
+        "brightness": 1667
+      },
+      {
+        "lufs": -21.99,
+        "cents": -7.03,
+        "brightness": 1628
+      },
+      {
+        "lufs": -21.95,
+        "cents": -9.21,
+        "brightness": 1409
+      },
+      {
+        "lufs": -21.71,
+        "cents": -11.2,
+        "brightness": 1606
+      }
+    ]
+  },
+  "low_contact": {
+    "id": "low_contact",
+    "group": "Strikes",
+    "layers": "Low thwack and flung-body cry. Last two use staff and pot, so limb identity is weak.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "low_contact_1.wav",
+      "low_contact_2.wav",
+      "low_contact_3.wav"
+    ],
+    "lufs": -7.2,
+    "target_lufs": -18.2,
+    "onset_offset_ms": -52.0,
+    "retrigger_ms": 70,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -17.86,
+        "cents": 53.67,
+        "brightness": 1279
+      },
+      {
+        "lufs": -18.18,
+        "cents": 39.7,
+        "brightness": 1223
+      },
+      {
+        "lufs": -17.92,
+        "cents": -9.72,
+        "brightness": 1264
+      }
+    ]
+  },
+  "combo_follow": {
+    "id": "combo_follow",
+    "group": "Strikes",
+    "layers": "Short distinct cracks, alternating vowel bursts and an emphatic last thud. Let preceding tails overlap.",
+    "confidence": "A",
+    "takes": 5,
+    "files": [
+      "combo_follow_1.wav",
+      "combo_follow_2.wav",
+      "combo_follow_3.wav",
+      "combo_follow_4.wav",
+      "combo_follow_5.wav"
+    ],
+    "lufs": -10.0,
+    "target_lufs": -21.0,
+    "onset_offset_ms": 28.0,
+    "retrigger_ms": 55,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -21.28,
+        "cents": 51.59,
+        "brightness": 2049
+      },
+      {
+        "lufs": -21.23,
+        "cents": 5.13,
+        "brightness": 2070
+      },
+      {
+        "lufs": -20.6,
+        "cents": 45.26,
+        "brightness": 1945
+      },
+      {
+        "lufs": -20.77,
+        "cents": -31.05,
+        "brightness": 1919
+      },
+      {
+        "lufs": -21.02,
+        "cents": -33.62,
+        "brightness": 1948
+      }
+    ]
+  },
+  "kick_body": {
+    "id": "kick_body",
+    "group": "Strikes",
+    "layers": "A dry rap with rounded hollow tail, alternating short effort and pain. Little silence in the wall string.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "kick_body_1.wav",
+      "kick_body_2.wav",
+      "kick_body_3.wav",
+      "kick_body_4.wav"
+    ],
+    "lufs": -12.25,
+    "target_lufs": -23.25,
+    "onset_offset_ms": -22.0,
+    "retrigger_ms": 75,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -23.58,
+        "cents": -11.31,
+        "brightness": 2152
+      },
+      {
+        "lufs": -23.32,
+        "cents": -33.95,
+        "brightness": 2116
+      },
+      {
+        "lufs": -23.65,
+        "cents": -46.04,
+        "brightness": 2086
+      },
+      {
+        "lufs": -23.27,
+        "cents": 43.81,
+        "brightness": 1971
+      }
+    ]
+  },
+  "kick_launch": {
+    "id": "kick_launch",
+    "group": "Strikes",
+    "layers": "Full low slap under an upward yelp. The first sweep strikes low. The dock kick strikes higher.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "kick_launch_1.wav",
+      "kick_launch_2.wav",
+      "kick_launch_3.wav",
+      "kick_launch_4.wav"
+    ],
+    "lufs": -12.95,
+    "target_lufs": -23.95,
+    "onset_offset_ms": -23.8,
+    "retrigger_ms": 75,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -23.68,
+        "cents": -2.45,
+        "brightness": 1387
+      },
+      {
+        "lufs": -23.93,
+        "cents": -13.63,
+        "brightness": 1584
+      },
+      {
+        "lufs": -24.11,
+        "cents": -10.71,
+        "brightness": 1392
+      },
+      {
+        "lufs": -24.0,
+        "cents": 25.84,
+        "brightness": 1486
+      }
+    ]
+  },
+  "aerial_strike": {
+    "id": "aerial_strike",
+    "group": "Strikes",
+    "layers": "Short windy leading edge and a high ding. Disc masks the strike, Third example is a fist.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "aerial_strike_1.wav",
+      "aerial_strike_2.wav",
+      "aerial_strike_3.wav",
+      "aerial_strike_4.wav"
+    ],
+    "lufs": -8.7,
+    "target_lufs": -19.7,
+    "onset_offset_ms": -31.6,
+    "retrigger_ms": 75,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -19.39,
+        "cents": 53.86,
+        "brightness": 1163
+      },
+      {
+        "lufs": -19.91,
+        "cents": -42.41,
+        "brightness": 1199
+      },
+      {
+        "lufs": -19.67,
+        "cents": 46.09,
+        "brightness": 950
+      },
+      {
+        "lufs": -19.41,
+        "cents": 51.64,
+        "brightness": 1282
+      }
+    ]
+  },
+  "swing_empty": {
+    "id": "swing_empty",
+    "group": "Strikes",
+    "layers": "Puffed hollow cut, contaminated by player speech in the first two and the coming strike in the third. Test separately from impact.",
+    "confidence": "C",
+    "takes": 5,
+    "files": [
+      "swing_empty_1.wav",
+      "swing_empty_2.wav",
+      "swing_empty_3.wav",
+      "swing_empty_4.wav",
+      "swing_empty_5.wav"
+    ],
+    "lufs": -8.7,
+    "target_lufs": -26.7,
+    "onset_offset_ms": -53.7,
+    "retrigger_ms": 90,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -26.58,
+        "cents": -47.32,
+        "brightness": 1042
+      },
+      {
+        "lufs": -26.43,
+        "cents": 0.17,
+        "brightness": 1046
+      },
+      {
+        "lufs": -26.78,
+        "cents": -26.38,
+        "brightness": 1257
+      },
+      {
+        "lufs": -26.83,
+        "cents": 50.07,
+        "brightness": 1125
+      },
+      {
+        "lufs": -26.94,
+        "cents": 10.22,
+        "brightness": 1323
+      }
+    ]
+  },
+  "juggle_hit": {
+    "id": "juggle_hit",
+    "group": "Strikes",
+    "layers": "Swishing attack, sharp low-mid crack, victim grunt and a rising score sequence. Turn off the score layer when comparing body weights.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "juggle_hit_1.wav",
+      "juggle_hit_2.wav",
+      "juggle_hit_3.wav",
+      "juggle_hit_4.wav"
+    ],
+    "lufs": -7.25,
+    "target_lufs": -18.25,
+    "onset_offset_ms": 8.0,
+    "retrigger_ms": 90,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -18.44,
+        "cents": -55.76,
+        "brightness": 1150
+      },
+      {
+        "lufs": -18.37,
+        "cents": -14.51,
+        "brightness": 1234
+      },
+      {
+        "lufs": -18.04,
+        "cents": 49.96,
+        "brightness": 1537
+      },
+      {
+        "lufs": -18.01,
+        "cents": -43.84,
+        "brightness": 884
+      }
+    ]
+  },
+  "impact_bark": {
+    "id": "impact_bark",
+    "group": "Strikes",
+    "layers": "Short shared midrange rasp at the flash. Strike and pain voice are fused in this mix. Commentary is a confound.",
+    "confidence": "B",
+    "takes": 6,
+    "files": [
+      "impact_bark_1.wav",
+      "impact_bark_2.wav",
+      "impact_bark_3.wav",
+      "impact_bark_4.wav",
+      "impact_bark_5.wav",
+      "impact_bark_6.wav"
+    ],
+    "lufs": -27.5,
+    "target_lufs": -38.5,
+    "onset_offset_ms": 59.7,
+    "retrigger_ms": 105,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -38.9,
+        "cents": -11.64,
+        "brightness": 1634
+      },
+      {
+        "lufs": -38.54,
+        "cents": -13.06,
+        "brightness": 1669
+      },
+      {
+        "lufs": -38.8,
+        "cents": 25.55,
+        "brightness": 1710
+      },
+      {
+        "lufs": -38.4,
+        "cents": -50.51,
+        "brightness": 1639
+      },
+      {
+        "lufs": -38.5,
+        "cents": 38.11,
+        "brightness": 1689
+      },
+      {
+        "lufs": -38.39,
+        "cents": -25.12,
+        "brightness": 1626
+      }
+    ]
+  },
+  "guard_open": {
+    "id": "guard_open",
+    "group": "Strikes",
+    "layers": "Subtle wash against the music. No clean shield sound isolated.",
+    "confidence": "C",
+    "takes": 2,
+    "files": [
+      "guard_open_1.wav",
+      "guard_open_2.wav"
+    ],
+    "lufs": -14.1,
+    "target_lufs": -32.1,
+    "onset_offset_ms": 34.8,
+    "retrigger_ms": 100,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -32.49,
+        "cents": -4.45,
+        "brightness": 2327
+      },
+      {
+        "lufs": -31.75,
+        "cents": -11.8,
+        "brightness": 2160
+      }
+    ]
+  },
+  "guard_close": {
+    "id": "guard_close",
+    "group": "Strikes",
+    "layers": "Soft movement beneath charge or speech. Separate release cue unproven.",
+    "confidence": "C",
+    "takes": 2,
+    "files": [
+      "guard_close_1.wav",
+      "guard_close_2.wav"
+    ],
+    "lufs": -10.1,
+    "target_lufs": -28.1,
+    "onset_offset_ms": -36.0,
+    "retrigger_ms": 100,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -28.52,
+        "cents": 1.55,
+        "brightness": 1637
+      },
+      {
+        "lufs": -27.86,
+        "cents": 4.09,
+        "brightness": 1551
+      }
+    ]
+  },
+  "fighter_grab": {
+    "id": "fighter_grab",
+    "group": "Holds",
+    "layers": "Small click and springy pitched bup. Grip moment partly obscured by both torsos.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "fighter_grab_1.wav",
+      "fighter_grab_2.wav",
+      "fighter_grab_3.wav"
+    ],
+    "lufs": -18.2,
+    "target_lufs": -29.2,
+    "onset_offset_ms": -18.0,
+    "retrigger_ms": 100,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -28.82,
+        "cents": -48.36,
+        "brightness": 634
+      },
+      {
+        "lufs": -28.84,
+        "cents": 44.18,
+        "brightness": 720
+      },
+      {
+        "lufs": -29.41,
+        "cents": 16.96,
+        "brightness": 714
+      }
+    ]
+  },
+  "fighter_carry": {
+    "id": "fighter_carry",
+    "group": "Holds",
+    "layers": "Occasional exertion and movement. No sustainable carry loop separates from the bed.",
+    "confidence": "C",
+    "takes": 2,
+    "files": [
+      "fighter_carry_1.wav",
+      "fighter_carry_2.wav"
+    ],
+    "lufs": -12.1,
+    "target_lufs": -30.1,
+    "onset_offset_ms": -6.5,
+    "retrigger_ms": 180,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -30.22,
+        "cents": 17.22,
+        "brightness": 755
+      },
+      {
+        "lufs": -30.17,
+        "cents": 31.0,
+        "brightness": 686
+      }
+    ]
+  },
+  "throw_release": {
+    "id": "throw_release",
+    "group": "Holds",
+    "layers": "Rounded low rush, quick snap, then pain and wall crack. Short flights confound release. Last four also contain a recurring throw call.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "throw_release_1.wav",
+      "throw_release_2.wav",
+      "throw_release_3.wav",
+      "throw_release_4.wav"
+    ],
+    "lufs": -12.35,
+    "target_lufs": -23.35,
+    "onset_offset_ms": -29.15,
+    "retrigger_ms": 90,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -23.31,
+        "cents": -47.31,
+        "brightness": 874
+      },
+      {
+        "lufs": -23.44,
+        "cents": -18.19,
+        "brightness": 892
+      },
+      {
+        "lufs": -23.24,
+        "cents": 0.26,
+        "brightness": 844
+      },
+      {
+        "lufs": -23.29,
+        "cents": 20.05,
+        "brightness": 920
+      }
+    ]
+  },
+  "wall_slam": {
+    "id": "wall_slam",
+    "group": "Holds",
+    "layers": "Wide tearing smack and distinctly pitched downward voice. Dust outlasts the sharp edge.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "wall_slam_1.wav",
+      "wall_slam_2.wav",
+      "wall_slam_3.wav",
+      "wall_slam_4.wav"
+    ],
+    "lufs": -8.9,
+    "target_lufs": -23.9,
+    "onset_offset_ms": -28.1,
+    "retrigger_ms": 100,
+    "jitter_cents": 18.75,
+    "priority": 4,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -23.8,
+        "cents": -27.54,
+        "brightness": 1595
+      },
+      {
+        "lufs": -23.7,
+        "cents": 41.48,
+        "brightness": 1529
+      },
+      {
+        "lufs": -23.81,
+        "cents": -44.97,
+        "brightness": 1578
+      },
+      {
+        "lufs": -23.58,
+        "cents": 12.46,
+        "brightness": 1607
+      }
+    ]
+  },
+  "floor_head": {
+    "id": "floor_head",
+    "group": "Holds",
+    "layers": "Small floor knock at most. Crown contacts are much less conspicuous than the blows that launched them.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "floor_head_1.wav",
+      "floor_head_2.wav",
+      "floor_head_3.wav"
+    ],
+    "lufs": -15.9,
+    "target_lufs": -33.9,
+    "onset_offset_ms": 16.4,
+    "retrigger_ms": 110,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -33.74,
+        "cents": 41.28,
+        "brightness": 369
+      },
+      {
+        "lufs": -34.06,
+        "cents": 1.17,
+        "brightness": 393
+      },
+      {
+        "lufs": -33.98,
+        "cents": 10.97,
+        "brightness": 497
+      }
+    ]
+  },
+  "floor_back": {
+    "id": "floor_back",
+    "group": "Holds",
+    "layers": "Low padded knock under music, grunt and debris. Spine versus hip audio unresolved.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "floor_back_1.wav",
+      "floor_back_2.wav",
+      "floor_back_3.wav",
+      "floor_back_4.wav"
+    ],
+    "lufs": -18.0,
+    "target_lufs": -36.0,
+    "onset_offset_ms": 37.7,
+    "retrigger_ms": 110,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -36.01,
+        "cents": 35.15,
+        "brightness": 239
+      },
+      {
+        "lufs": -36.13,
+        "cents": 28.41,
+        "brightness": 275
+      },
+      {
+        "lufs": -36.11,
+        "cents": 30.55,
+        "brightness": 267
+      },
+      {
+        "lufs": -36.15,
+        "cents": 9.88,
+        "brightness": 251
+      }
+    ]
+  },
+  "flop_feet": {
+    "id": "flop_feet",
+    "group": "Holds",
+    "layers": "Possible second, lighter tap. Can coincide with the recovery pulse.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "flop_feet_1.wav",
+      "flop_feet_2.wav",
+      "flop_feet_3.wav"
+    ],
+    "lufs": -14.2,
+    "target_lufs": -32.2,
+    "onset_offset_ms": 3.7,
+    "retrigger_ms": 90,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -31.79,
+        "cents": -10.46,
+        "brightness": 971
+      },
+      {
+        "lufs": -32.47,
+        "cents": -29.58,
+        "brightness": 867
+      },
+      {
+        "lufs": -32.53,
+        "cents": -23.75,
+        "brightness": 812
+      }
+    ]
+  },
+  "limb_clack": {
+    "id": "limb_clack",
+    "group": "Holds",
+    "layers": "Faint tick candidates only. No continuous plastic joint rattle evident.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "limb_clack_1.wav",
+      "limb_clack_2.wav",
+      "limb_clack_3.wav",
+      "limb_clack_4.wav"
+    ],
+    "lufs": -10.5,
+    "target_lufs": -28.5,
+    "onset_offset_ms": -41.8,
+    "retrigger_ms": 65,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -28.72,
+        "cents": -47.83,
+        "brightness": 1123
+      },
+      {
+        "lufs": -28.89,
+        "cents": 12.28,
+        "brightness": 1139
+      },
+      {
+        "lufs": -28.38,
+        "cents": 49.98,
+        "brightness": 1211
+      },
+      {
+        "lufs": -28.34,
+        "cents": 37.41,
+        "brightness": 1391
+      }
+    ]
+  },
+  "recovery_ring": {
+    "id": "recovery_ring",
+    "group": "Holds",
+    "layers": "Air puff and short high movement noise sit under the return. The visual does not prove a dedicated chime.",
+    "confidence": "C",
+    "takes": 2,
+    "files": [
+      "recovery_ring_1.wav",
+      "recovery_ring_2.wav"
+    ],
+    "lufs": -16.85,
+    "target_lufs": -34.85,
+    "onset_offset_ms": -5.95,
+    "retrigger_ms": 160,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -35.08,
+        "cents": -23.87,
+        "brightness": 1344
+      },
+      {
+        "lufs": -34.7,
+        "cents": -41.95,
+        "brightness": 1293
+      }
+    ]
+  },
+  "getup": {
+    "id": "getup",
+    "group": "Holds",
+    "layers": "Quiet shoe contact at most, often covered by the next action. Test with ordinary step layer first.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "getup_1.wav",
+      "getup_2.wav",
+      "getup_3.wav"
+    ],
+    "lufs": -12.85,
+    "target_lufs": -30.85,
+    "onset_offset_ms": -3.9,
+    "retrigger_ms": 130,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -30.91,
+        "cents": 39.9,
+        "brightness": 909
+      },
+      {
+        "lufs": -30.94,
+        "cents": 27.48,
+        "brightness": 984
+      },
+      {
+        "lufs": -30.7,
+        "cents": -23.93,
+        "brightness": 1060
+      }
+    ]
+  },
+  "walk_glade": {
+    "id": "walk_glade",
+    "group": "Movement",
+    "layers": "Very soft tick candidates among high bird whistles. The visible cadence is about 184 ms per plant.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "walk_glade_1.wav",
+      "walk_glade_2.wav",
+      "walk_glade_3.wav",
+      "walk_glade_4.wav"
+    ],
+    "lufs": -12.4,
+    "target_lufs": -30.4,
+    "onset_offset_ms": 2.3,
+    "retrigger_ms": 100,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -30.31,
+        "cents": 11.03,
+        "brightness": 1166
+      },
+      {
+        "lufs": -30.3,
+        "cents": -13.9,
+        "brightness": 1036
+      },
+      {
+        "lufs": -30.55,
+        "cents": 11.19,
+        "brightness": 1052
+      },
+      {
+        "lufs": -30.74,
+        "cents": 3.6,
+        "brightness": 749
+      }
+    ]
+  },
+  "run_glade": {
+    "id": "run_glade",
+    "group": "Movement",
+    "layers": "Short ticks between rhythmic musical accents. Level is poorly constrained.",
+    "confidence": "C",
+    "takes": 5,
+    "files": [
+      "run_glade_1.wav",
+      "run_glade_2.wav",
+      "run_glade_3.wav",
+      "run_glade_4.wav",
+      "run_glade_5.wav"
+    ],
+    "lufs": -19.8,
+    "target_lufs": -37.8,
+    "onset_offset_ms": -11.7,
+    "retrigger_ms": 90,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -37.79,
+        "cents": -32.18,
+        "brightness": 1229
+      },
+      {
+        "lufs": -37.66,
+        "cents": -18.0,
+        "brightness": 1314
+      },
+      {
+        "lufs": -37.74,
+        "cents": 38.69,
+        "brightness": 1354
+      },
+      {
+        "lufs": -37.7,
+        "cents": -48.63,
+        "brightness": 1266
+      },
+      {
+        "lufs": -37.4,
+        "cents": -44.67,
+        "brightness": 1114
+      }
+    ]
+  },
+  "step_grass": {
+    "id": "step_grass",
+    "group": "Movement",
+    "layers": "Speech and music dominate. No repeatable grass-specific snap identified.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "step_grass_1.wav",
+      "step_grass_2.wav",
+      "step_grass_3.wav",
+      "step_grass_4.wav"
+    ],
+    "lufs": -41.4,
+    "target_lufs": -59.4,
+    "onset_offset_ms": 26.3,
+    "retrigger_ms": 100,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -59.67,
+        "cents": 50.83,
+        "brightness": 1057
+      },
+      {
+        "lufs": -59.62,
+        "cents": 19.33,
+        "brightness": 1236
+      },
+      {
+        "lufs": -59.58,
+        "cents": -34.52,
+        "brightness": 1074
+      },
+      {
+        "lufs": -59.35,
+        "cents": 24.41,
+        "brightness": 1007
+      }
+    ]
+  },
+  "step_stone": {
+    "id": "step_stone",
+    "group": "Movement",
+    "layers": "Soft dry taps masked by nearby shuriken and movement. Stone is a visual classification.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "step_stone_1.wav",
+      "step_stone_2.wav",
+      "step_stone_3.wav",
+      "step_stone_4.wav"
+    ],
+    "lufs": -15.1,
+    "target_lufs": -33.1,
+    "onset_offset_ms": 0.0,
+    "retrigger_ms": 95,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -33.5,
+        "cents": 37.15,
+        "brightness": 1132
+      },
+      {
+        "lufs": -32.92,
+        "cents": -12.3,
+        "brightness": 1274
+      },
+      {
+        "lufs": -32.94,
+        "cents": 3.56,
+        "brightness": 1140
+      },
+      {
+        "lufs": -32.93,
+        "cents": 15.08,
+        "brightness": 1354
+      }
+    ]
+  },
+  "step_dock": {
+    "id": "step_dock",
+    "group": "Movement",
+    "layers": "Brief hollow knocks compete with the beat, with especially low confidence at the rock edge.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "step_dock_1.wav",
+      "step_dock_2.wav",
+      "step_dock_3.wav",
+      "step_dock_4.wav"
+    ],
+    "lufs": -18.7,
+    "target_lufs": -36.7,
+    "onset_offset_ms": -32.0,
+    "retrigger_ms": 105,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -36.97,
+        "cents": 36.51,
+        "brightness": 916
+      },
+      {
+        "lufs": -36.6,
+        "cents": -26.57,
+        "brightness": 847
+      },
+      {
+        "lufs": -36.98,
+        "cents": 17.1,
+        "brightness": 823
+      },
+      {
+        "lufs": -36.74,
+        "cents": -38.5,
+        "brightness": 755
+      }
+    ]
+  },
+  "land_plank": {
+    "id": "land_plank",
+    "group": "Movement",
+    "layers": "Hollow short knock and faint compressing scrape. Often under target debris.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "land_plank_1.wav",
+      "land_plank_2.wav",
+      "land_plank_3.wav",
+      "land_plank_4.wav"
+    ],
+    "lufs": -4.2,
+    "target_lufs": -29.2,
+    "onset_offset_ms": -17.0,
+    "retrigger_ms": 100,
+    "jitter_cents": 18.75,
+    "priority": 2,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -29.14,
+        "cents": -49.42,
+        "brightness": 807
+      },
+      {
+        "lufs": -28.91,
+        "cents": -3.99,
+        "brightness": 821
+      },
+      {
+        "lufs": -29.25,
+        "cents": -53.71,
+        "brightness": 890
+      },
+      {
+        "lufs": -29.58,
+        "cents": 44.94,
+        "brightness": 876
+      }
+    ]
+  },
+  "jump": {
+    "id": "jump",
+    "group": "Movement",
+    "layers": "Breathy rising swish with a round low start. The vocal is intermittent.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "jump_1.wav",
+      "jump_2.wav",
+      "jump_3.wav",
+      "jump_4.wav"
+    ],
+    "lufs": -18.55,
+    "target_lufs": -29.55,
+    "onset_offset_ms": 43.35,
+    "retrigger_ms": 110,
+    "jitter_cents": 18.75,
+    "priority": 2,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -29.89,
+        "cents": 8.59,
+        "brightness": 474
+      },
+      {
+        "lufs": -29.95,
+        "cents": -34.0,
+        "brightness": 493
+      },
+      {
+        "lufs": -29.92,
+        "cents": -51.78,
+        "brightness": 502
+      },
+      {
+        "lufs": -29.61,
+        "cents": -32.4,
+        "brightness": 474
+      }
+    ]
+  },
+  "jump_loaded": {
+    "id": "jump_loaded",
+    "group": "Movement",
+    "layers": "Light rush competes with item noise. Weight-dependent pitch not established.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "jump_loaded_1.wav",
+      "jump_loaded_2.wav",
+      "jump_loaded_3.wav"
+    ],
+    "lufs": -18.1,
+    "target_lufs": -36.1,
+    "onset_offset_ms": 8.2,
+    "retrigger_ms": 110,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -36.05,
+        "cents": -20.29,
+        "brightness": 480
+      },
+      {
+        "lufs": -35.71,
+        "cents": 37.23,
+        "brightness": 584
+      },
+      {
+        "lufs": -36.34,
+        "cents": -38.56,
+        "brightness": 452
+      }
+    ]
+  },
+  "drop_through": {
+    "id": "drop_through",
+    "group": "Movement",
+    "layers": "Soft rush, possible grip noise in the middle clip. Last example is an edge departure.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "drop_through_1.wav",
+      "drop_through_2.wav",
+      "drop_through_3.wav"
+    ],
+    "lufs": -19.2,
+    "target_lufs": -37.2,
+    "onset_offset_ms": 16.1,
+    "retrigger_ms": 130,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -36.82,
+        "cents": -6.46,
+        "brightness": 834
+      },
+      {
+        "lufs": -37.07,
+        "cents": -51.81,
+        "brightness": 707
+      },
+      {
+        "lufs": -36.88,
+        "cents": -43.11,
+        "brightness": 617
+      }
+    ]
+  },
+  "land_soft": {
+    "id": "land_soft",
+    "group": "Movement",
+    "layers": "Rounded tuck with a tiny dry top, much quieter than an attack. Music can supply the perceived thump.",
+    "confidence": "B",
+    "takes": 5,
+    "files": [
+      "land_soft_1.wav",
+      "land_soft_2.wav",
+      "land_soft_3.wav",
+      "land_soft_4.wav",
+      "land_soft_5.wav"
+    ],
+    "lufs": -19.15,
+    "target_lufs": -30.15,
+    "onset_offset_ms": -25.65,
+    "retrigger_ms": 95,
+    "jitter_cents": 18.75,
+    "priority": 2,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -30.24,
+        "cents": -15.64,
+        "brightness": 755
+      },
+      {
+        "lufs": -30.0,
+        "cents": 28.43,
+        "brightness": 736
+      },
+      {
+        "lufs": -30.14,
+        "cents": 3.42,
+        "brightness": 681
+      },
+      {
+        "lufs": -30.15,
+        "cents": -4.27,
+        "brightness": 697
+      },
+      {
+        "lufs": -30.54,
+        "cents": -6.67,
+        "brightness": 812
+      }
+    ]
+  },
+  "land_hard": {
+    "id": "land_hard",
+    "group": "Movement",
+    "layers": "Harder thud with fast upper click. Last window also contains Firefly residue.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "land_hard_1.wav",
+      "land_hard_2.wav",
+      "land_hard_3.wav",
+      "land_hard_4.wav"
+    ],
+    "lufs": -2.6,
+    "target_lufs": -24.6,
+    "onset_offset_ms": -45.7,
+    "retrigger_ms": 110,
+    "jitter_cents": 18.75,
+    "priority": 2,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -24.77,
+        "cents": -53.97,
+        "brightness": 731
+      },
+      {
+        "lufs": -24.84,
+        "cents": 5.69,
+        "brightness": 779
+      },
+      {
+        "lufs": -24.66,
+        "cents": 21.08,
+        "brightness": 705
+      },
+      {
+        "lufs": -24.88,
+        "cents": 8.82,
+        "brightness": 602
+      }
+    ]
+  },
+  "ledge_catch": {
+    "id": "ledge_catch",
+    "group": "Movement",
+    "layers": "Rounded pop followed by a quieter elastic scrape. Music dominates the last example.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "ledge_catch_1.wav",
+      "ledge_catch_2.wav",
+      "ledge_catch_3.wav"
+    ],
+    "lufs": -19.2,
+    "target_lufs": -30.2,
+    "onset_offset_ms": -53.6,
+    "retrigger_ms": 85,
+    "jitter_cents": 18.75,
+    "priority": 2,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -30.48,
+        "cents": -28.68,
+        "brightness": 991
+      },
+      {
+        "lufs": -29.89,
+        "cents": -35.89,
+        "brightness": 1037
+      },
+      {
+        "lufs": -30.28,
+        "cents": 10.82,
+        "brightness": 983
+      }
+    ]
+  },
+  "swing_pass": {
+    "id": "swing_pass",
+    "group": "Movement",
+    "layers": "Two quick effort puffs stand out more than rope noise. First stretch is quieter.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "swing_pass_1.wav",
+      "swing_pass_2.wav",
+      "swing_pass_3.wav",
+      "swing_pass_4.wav"
+    ],
+    "lufs": -19.7,
+    "target_lufs": -30.7,
+    "onset_offset_ms": 32.4,
+    "retrigger_ms": 145,
+    "jitter_cents": 18.75,
+    "priority": 2,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -31.01,
+        "cents": 52.38,
+        "brightness": 671
+      },
+      {
+        "lufs": -30.93,
+        "cents": -19.16,
+        "brightness": 763
+      },
+      {
+        "lufs": -30.58,
+        "cents": -4.53,
+        "brightness": 881
+      },
+      {
+        "lufs": -30.53,
+        "cents": 53.82,
+        "brightness": 729
+      }
+    ]
+  },
+  "swing_launch": {
+    "id": "swing_launch",
+    "group": "Movement",
+    "layers": "A short rising rush against music, no distinct wall-jump confirmation.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "swing_launch_1.wav",
+      "swing_launch_2.wav",
+      "swing_launch_3.wav"
+    ],
+    "lufs": -20.2,
+    "target_lufs": -38.2,
+    "onset_offset_ms": 0.0,
+    "retrigger_ms": 130,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -38.13,
+        "cents": 48.48,
+        "brightness": 1075
+      },
+      {
+        "lufs": -38.47,
+        "cents": 16.89,
+        "brightness": 980
+      },
+      {
+        "lufs": -38.52,
+        "cents": 35.78,
+        "brightness": 956
+      }
+    ]
+  },
+  "acrobatics_pad": {
+    "id": "acrobatics_pad",
+    "group": "Movement",
+    "layers": "Shiny bell-like reward and sweep, shares the mix with a strong melody.",
+    "confidence": "B",
+    "takes": 2,
+    "files": [
+      "acrobatics_pad_1.wav",
+      "acrobatics_pad_2.wav"
+    ],
+    "lufs": -16.8,
+    "target_lufs": -27.8,
+    "onset_offset_ms": -10.0,
+    "retrigger_ms": 180,
+    "jitter_cents": 0.0,
+    "priority": 2,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -27.4,
+        "cents": 0.0,
+        "brightness": 882
+      },
+      {
+        "lufs": -27.96,
+        "cents": -0.0,
+        "brightness": 874
+      }
+    ]
+  },
+  "pot_lift": {
+    "id": "pot_lift",
+    "group": "Containers",
+    "layers": "Short woody tick with hollow elastic plop. Airborne catch overlaps debris.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "pot_lift_1.wav",
+      "pot_lift_2.wav",
+      "pot_lift_3.wav",
+      "pot_lift_4.wav"
+    ],
+    "lufs": -18.95,
+    "target_lufs": -29.95,
+    "onset_offset_ms": -11.95,
+    "retrigger_ms": 100,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -30.04,
+        "cents": -17.48,
+        "brightness": 1109
+      },
+      {
+        "lufs": -30.11,
+        "cents": -26.53,
+        "brightness": 816
+      },
+      {
+        "lufs": -29.53,
+        "cents": -0.02,
+        "brightness": 1265
+      },
+      {
+        "lufs": -30.15,
+        "cents": 25.55,
+        "brightness": 962
+      }
+    ]
+  },
+  "pot_carry": {
+    "id": "pot_carry",
+    "group": "Containers",
+    "layers": "Mostly ordinary movement and groove. No isolated rattle while held.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "pot_carry_1.wav",
+      "pot_carry_2.wav",
+      "pot_carry_3.wav"
+    ],
+    "lufs": -19.75,
+    "target_lufs": -37.75,
+    "onset_offset_ms": 12.25,
+    "retrigger_ms": 140,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -37.47,
+        "cents": 41.23,
+        "brightness": 794
+      },
+      {
+        "lufs": -37.5,
+        "cents": -13.64,
+        "brightness": 634
+      },
+      {
+        "lufs": -37.43,
+        "cents": -2.97,
+        "brightness": 715
+      }
+    ]
+  },
+  "pot_throw": {
+    "id": "pot_throw",
+    "group": "Containers",
+    "layers": "Dark fast whoom ahead of shatter. End sharply at short range to avoid doubling the crack.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "pot_throw_1.wav",
+      "pot_throw_2.wav",
+      "pot_throw_3.wav",
+      "pot_throw_4.wav"
+    ],
+    "lufs": -8.05,
+    "target_lufs": -25.05,
+    "onset_offset_ms": -24.95,
+    "retrigger_ms": 90,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -25.22,
+        "cents": 33.21,
+        "brightness": 1581
+      },
+      {
+        "lufs": -25.03,
+        "cents": -19.22,
+        "brightness": 1379
+      },
+      {
+        "lufs": -24.87,
+        "cents": 24.08,
+        "brightness": 1601
+      },
+      {
+        "lufs": -24.87,
+        "cents": 40.84,
+        "brightness": 1694
+      }
+    ]
+  },
+  "pot_body": {
+    "id": "pot_body",
+    "group": "Containers",
+    "layers": "Weighty slap with grunt beneath the brittle smash. Coincident layers, no clean body stem.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "pot_body_1.wav",
+      "pot_body_2.wav",
+      "pot_body_3.wav",
+      "pot_body_4.wav"
+    ],
+    "lufs": -8.2,
+    "target_lufs": -22.2,
+    "onset_offset_ms": -5.95,
+    "retrigger_ms": 85,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -22.58,
+        "cents": 35.05,
+        "brightness": 2056
+      },
+      {
+        "lufs": -21.82,
+        "cents": -0.15,
+        "brightness": 1865
+      },
+      {
+        "lufs": -22.59,
+        "cents": -15.37,
+        "brightness": 2025
+      },
+      {
+        "lufs": -22.26,
+        "cents": -11.79,
+        "brightness": 2033
+      }
+    ]
+  },
+  "ceramic_break": {
+    "id": "ceramic_break",
+    "group": "Containers",
+    "layers": "Hard bright spray over a low crunch, slight separation from the flash. Distinct from the late tinkles.",
+    "confidence": "A",
+    "takes": 5,
+    "files": [
+      "ceramic_break_1.wav",
+      "ceramic_break_2.wav",
+      "ceramic_break_3.wav",
+      "ceramic_break_4.wav",
+      "ceramic_break_5.wav"
+    ],
+    "lufs": -9.05,
+    "target_lufs": -23.05,
+    "onset_offset_ms": 30.15,
+    "retrigger_ms": 95,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "lead_ms": 60,
+    "variants": [
+      {
+        "lufs": -23.07,
+        "cents": 48.34,
+        "brightness": 4777
+      },
+      {
+        "lufs": -23.15,
+        "cents": -33.68,
+        "brightness": 4943
+      },
+      {
+        "lufs": -23.02,
+        "cents": 46.12,
+        "brightness": 5180
+      },
+      {
+        "lufs": -23.32,
+        "cents": -7.86,
+        "brightness": 4820
+      },
+      {
+        "lufs": -22.66,
+        "cents": 49.78,
+        "brightness": 4969
+      }
+    ]
+  },
+  "ceramic_scatter": {
+    "id": "ceramic_scatter",
+    "group": "Containers",
+    "layers": "Irregular thin trailing tings become audible as the pain cry fades.",
+    "confidence": "B",
+    "takes": 5,
+    "files": [
+      "ceramic_scatter_1.wav",
+      "ceramic_scatter_2.wav",
+      "ceramic_scatter_3.wav",
+      "ceramic_scatter_4.wav",
+      "ceramic_scatter_5.wav"
+    ],
+    "lufs": -15.55,
+    "target_lufs": -31.55,
+    "onset_offset_ms": -33.9,
+    "retrigger_ms": 155,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -31.47,
+        "cents": 6.59,
+        "brightness": 2247
+      },
+      {
+        "lufs": -31.54,
+        "cents": 37.77,
+        "brightness": 2448
+      },
+      {
+        "lufs": -31.6,
+        "cents": -39.97,
+        "brightness": 1726
+      },
+      {
+        "lufs": -31.67,
+        "cents": -19.46,
+        "brightness": 1970
+      },
+      {
+        "lufs": -31.85,
+        "cents": 39.41,
+        "brightness": 1893
+      }
+    ]
+  },
+  "pot_bounce": {
+    "id": "pot_bounce",
+    "group": "Containers",
+    "layers": "Small clop candidate. Second example coincides with another pot breaking on the right.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "pot_bounce_1.wav",
+      "pot_bounce_2.wav",
+      "pot_bounce_3.wav",
+      "pot_bounce_4.wav"
+    ],
+    "lufs": -8.9,
+    "target_lufs": -26.9,
+    "onset_offset_ms": 0.0,
+    "retrigger_ms": 90,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -26.72,
+        "cents": 29.77,
+        "brightness": 535
+      },
+      {
+        "lufs": -27.17,
+        "cents": -30.9,
+        "brightness": 456
+      },
+      {
+        "lufs": -26.95,
+        "cents": 38.53,
+        "brightness": 509
+      },
+      {
+        "lufs": -26.6,
+        "cents": -15.65,
+        "brightness": 646
+      }
+    ]
+  },
+  "gold_pickup": {
+    "id": "gold_pickup",
+    "group": "Containers",
+    "layers": "Short low pickup bobble and dry tap. Gold versus clay remains uncertain.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "gold_pickup_1.wav",
+      "gold_pickup_2.wav",
+      "gold_pickup_3.wav"
+    ],
+    "lufs": -18.4,
+    "target_lufs": -29.4,
+    "onset_offset_ms": -28.3,
+    "retrigger_ms": 120,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -29.32,
+        "cents": 8.93,
+        "brightness": 1186
+      },
+      {
+        "lufs": -29.08,
+        "cents": -48.76,
+        "brightness": 1528
+      },
+      {
+        "lufs": -29.11,
+        "cents": 1.41,
+        "brightness": 1138
+      }
+    ]
+  },
+  "gold_break": {
+    "id": "gold_break",
+    "group": "Containers",
+    "layers": "Dense smash with small pieces raining down. Staff, double vessel and KO are confounds.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "gold_break_1.wav",
+      "gold_break_2.wav",
+      "gold_break_3.wav",
+      "gold_break_4.wav"
+    ],
+    "lufs": -12.15,
+    "target_lufs": -23.15,
+    "onset_offset_ms": 12.0,
+    "retrigger_ms": 110,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -23.17,
+        "cents": -34.54,
+        "brightness": 1929
+      },
+      {
+        "lufs": -22.82,
+        "cents": -25.42,
+        "brightness": 2071
+      },
+      {
+        "lufs": -23.1,
+        "cents": 50.45,
+        "brightness": 1997
+      },
+      {
+        "lufs": -22.81,
+        "cents": -31.57,
+        "brightness": 1963
+      }
+    ]
+  },
+  "gold_spill": {
+    "id": "gold_spill",
+    "group": "Containers",
+    "layers": "Hanging bright rattle under combat and a possible short pickup. No independent drop cue proven.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "gold_spill_1.wav",
+      "gold_spill_2.wav",
+      "gold_spill_3.wav",
+      "gold_spill_4.wav"
+    ],
+    "lufs": -12.5,
+    "target_lufs": -30.5,
+    "onset_offset_ms": -40.0,
+    "retrigger_ms": 115,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -30.51,
+        "cents": -55.81,
+        "brightness": 1970
+      },
+      {
+        "lufs": -30.65,
+        "cents": 5.01,
+        "brightness": 3313
+      },
+      {
+        "lufs": -30.53,
+        "cents": -39.4,
+        "brightness": 4965
+      },
+      {
+        "lufs": -30.19,
+        "cents": 16.37,
+        "brightness": 3408
+      }
+    ]
+  },
+  "staff_lift": {
+    "id": "staff_lift",
+    "group": "Weapons",
+    "layers": "Clipped click, hollow pitched pickup and rolling movement. Strong flute in the middle two.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "staff_lift_1.wav",
+      "staff_lift_2.wav",
+      "staff_lift_3.wav"
+    ],
+    "lufs": -12.9,
+    "target_lufs": -23.9,
+    "onset_offset_ms": -67.05,
+    "retrigger_ms": 95,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -23.97,
+        "cents": 21.64,
+        "brightness": 1171
+      },
+      {
+        "lufs": -23.56,
+        "cents": -40.0,
+        "brightness": 933
+      },
+      {
+        "lufs": -23.78,
+        "cents": 23.3,
+        "brightness": 948
+      }
+    ]
+  },
+  "staff_sweep": {
+    "id": "staff_sweep",
+    "group": "Weapons",
+    "layers": "Low air cut with harder upper edge. Keep tip-speed modulation independent from contact ping.",
+    "confidence": "B",
+    "takes": 5,
+    "files": [
+      "staff_sweep_1.wav",
+      "staff_sweep_2.wav",
+      "staff_sweep_3.wav",
+      "staff_sweep_4.wav",
+      "staff_sweep_5.wav"
+    ],
+    "lufs": -9.15,
+    "target_lufs": -26.15,
+    "onset_offset_ms": -65.15,
+    "retrigger_ms": 80,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -25.76,
+        "cents": 39.02,
+        "brightness": 1991
+      },
+      {
+        "lufs": -25.81,
+        "cents": 13.49,
+        "brightness": 2021
+      },
+      {
+        "lufs": -25.82,
+        "cents": -46.58,
+        "brightness": 1554
+      },
+      {
+        "lufs": -26.26,
+        "cents": -31.91,
+        "brightness": 1855
+      },
+      {
+        "lufs": -26.08,
+        "cents": 34.89,
+        "brightness": 1881
+      }
+    ]
+  },
+  "staff_body": {
+    "id": "staff_body",
+    "group": "Weapons",
+    "layers": "Close ticks and ringing clang over low hit. The first five flashes should not produce five identical full hits.",
+    "confidence": "A",
+    "takes": 5,
+    "files": [
+      "staff_body_1.wav",
+      "staff_body_2.wav",
+      "staff_body_3.wav",
+      "staff_body_4.wav",
+      "staff_body_5.wav"
+    ],
+    "lufs": -9.5,
+    "target_lufs": -20.5,
+    "onset_offset_ms": -68.0,
+    "retrigger_ms": 75,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -20.59,
+        "cents": 25.46,
+        "brightness": 2487
+      },
+      {
+        "lufs": -20.46,
+        "cents": 22.91,
+        "brightness": 2339
+      },
+      {
+        "lufs": -20.43,
+        "cents": -37.22,
+        "brightness": 2356
+      },
+      {
+        "lufs": -20.41,
+        "cents": 37.17,
+        "brightness": 2760
+      },
+      {
+        "lufs": -20.18,
+        "cents": -45.22,
+        "brightness": 2592
+      }
+    ]
+  },
+  "staff_throw": {
+    "id": "staff_throw",
+    "group": "Weapons",
+    "layers": "Brief whip into a hard hit. Very short separation intervals, last two target or plank overlaps.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "staff_throw_1.wav",
+      "staff_throw_2.wav",
+      "staff_throw_3.wav"
+    ],
+    "lufs": -10.2,
+    "target_lufs": -26.2,
+    "onset_offset_ms": -22.0,
+    "retrigger_ms": 95,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -26.22,
+        "cents": -8.27,
+        "brightness": 1065
+      },
+      {
+        "lufs": -25.95,
+        "cents": -8.7,
+        "brightness": 1049
+      },
+      {
+        "lufs": -25.87,
+        "cents": 4.24,
+        "brightness": 1274
+      }
+    ]
+  },
+  "staff_target": {
+    "id": "staff_target",
+    "group": "Weapons",
+    "layers": "High bell and wood-like crack. Same bell occurs on unarmed and star breaks.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "staff_target_1.wav",
+      "staff_target_2.wav",
+      "staff_target_3.wav",
+      "staff_target_4.wav"
+    ],
+    "lufs": -8.5,
+    "target_lufs": -19.5,
+    "onset_offset_ms": -19.35,
+    "retrigger_ms": 85,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -19.73,
+        "cents": 51.23,
+        "brightness": 1821
+      },
+      {
+        "lufs": -19.3,
+        "cents": -32.92,
+        "brightness": 1448
+      },
+      {
+        "lufs": -19.52,
+        "cents": -1.98,
+        "brightness": 1671
+      },
+      {
+        "lufs": -19.85,
+        "cents": -23.22,
+        "brightness": 1746
+      }
+    ]
+  },
+  "nunchaku_swing": {
+    "id": "nunchaku_swing",
+    "group": "Weapons",
+    "layers": "Fast alternating throaty wuff and cutting swish. Both fighters are spinning. The lower air pulse is rhythmically distinct.",
+    "confidence": "A",
+    "takes": 5,
+    "files": [
+      "nunchaku_swing_1.wav",
+      "nunchaku_swing_2.wav",
+      "nunchaku_swing_3.wav",
+      "nunchaku_swing_4.wav",
+      "nunchaku_swing_5.wav"
+    ],
+    "lufs": -14.4,
+    "target_lufs": -25.4,
+    "onset_offset_ms": -16.0,
+    "retrigger_ms": 65,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -25.3,
+        "cents": 27.43,
+        "brightness": 1665
+      },
+      {
+        "lufs": -25.5,
+        "cents": 31.85,
+        "brightness": 1797
+      },
+      {
+        "lufs": -25.79,
+        "cents": 52.35,
+        "brightness": 1765
+      },
+      {
+        "lufs": -25.6,
+        "cents": 18.5,
+        "brightness": 1626
+      },
+      {
+        "lufs": -25.67,
+        "cents": -17.11,
+        "brightness": 1461
+      }
+    ]
+  },
+  "nunchaku_fold": {
+    "id": "nunchaku_fold",
+    "group": "Weapons",
+    "layers": "Light sharp ka-chik over the rush. Cannot identify a separate metal chain stem or a damage sound here.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "nunchaku_fold_1.wav",
+      "nunchaku_fold_2.wav",
+      "nunchaku_fold_3.wav",
+      "nunchaku_fold_4.wav"
+    ],
+    "lufs": -12.85,
+    "target_lufs": -23.85,
+    "onset_offset_ms": 11.0,
+    "retrigger_ms": 55,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -23.98,
+        "cents": 18.22,
+        "brightness": 1624
+      },
+      {
+        "lufs": -23.87,
+        "cents": 4.4,
+        "brightness": 1743
+      },
+      {
+        "lufs": -24.04,
+        "cents": 26.18,
+        "brightness": 1952
+      },
+      {
+        "lufs": -23.96,
+        "cents": -9.87,
+        "brightness": 1608
+      }
+    ]
+  },
+  "star_throw": {
+    "id": "star_throw",
+    "group": "Weapons",
+    "layers": "Short slicing zip into a much louder ping. Fourth clip has commentary. A star may remain visible in the throwing hand.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "star_throw_1.wav",
+      "star_throw_2.wav",
+      "star_throw_3.wav",
+      "star_throw_4.wav"
+    ],
+    "lufs": -13.1,
+    "target_lufs": -24.1,
+    "onset_offset_ms": 19.7,
+    "retrigger_ms": 65,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -24.29,
+        "cents": 8.36,
+        "brightness": 1502
+      },
+      {
+        "lufs": -24.49,
+        "cents": -7.62,
+        "brightness": 1774
+      },
+      {
+        "lufs": -23.77,
+        "cents": -41.22,
+        "brightness": 1386
+      },
+      {
+        "lufs": -24.35,
+        "cents": 23.33,
+        "brightness": 1722
+      }
+    ]
+  },
+  "star_hit": {
+    "id": "star_hit",
+    "group": "Weapons",
+    "layers": "Very bright attack, metallic tick and lower burst followed by cascading debris. Fourth clip shares this mix at lower gain.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "star_hit_1.wav",
+      "star_hit_2.wav",
+      "star_hit_3.wav",
+      "star_hit_4.wav"
+    ],
+    "lufs": -13.35,
+    "target_lufs": -26.35,
+    "onset_offset_ms": 14.15,
+    "retrigger_ms": 65,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -25.98,
+        "cents": -0.0,
+        "brightness": 1873
+      },
+      {
+        "lufs": -26.13,
+        "cents": -0.0,
+        "brightness": 2085
+      },
+      {
+        "lufs": -26.18,
+        "cents": 0.0,
+        "brightness": 2218
+      },
+      {
+        "lufs": -26.33,
+        "cents": 0.0,
+        "brightness": 2084
+      }
+    ]
+  },
+  "target_bare": {
+    "id": "target_bare",
+    "group": "Weapons",
+    "layers": "Pitched bell in front of a hollow breaking pop and effort syllable. The bright onset survives weapon changes.",
+    "confidence": "A",
+    "takes": 3,
+    "files": [
+      "target_bare_1.wav",
+      "target_bare_2.wav",
+      "target_bare_3.wav"
+    ],
+    "lufs": -9.55,
+    "target_lufs": -20.55,
+    "onset_offset_ms": -25.0,
+    "retrigger_ms": 80,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -20.67,
+        "cents": -0.0,
+        "brightness": 1389
+      },
+      {
+        "lufs": -20.87,
+        "cents": -0.0,
+        "brightness": 2042
+      },
+      {
+        "lufs": -20.76,
+        "cents": -0.0,
+        "brightness": 1637
+      }
+    ]
+  },
+  "combo_ping": {
+    "id": "combo_ping",
+    "group": "Weapons",
+    "layers": "Bell steps up on successive awards. Later steps repeat with a slight upward shift. See step table for variants. Share across weapons and powers.",
+    "confidence": "A",
+    "takes": 6,
+    "files": [
+      "combo_ping_1.wav",
+      "combo_ping_2.wav",
+      "combo_ping_3.wav",
+      "combo_ping_4.wav",
+      "combo_ping_5.wav",
+      "combo_ping_6.wav"
+    ],
+    "lufs": -12.8,
+    "target_lufs": -31.8,
+    "onset_offset_ms": 87.0,
+    "retrigger_ms": 60,
+    "jitter_cents": 0.0,
+    "priority": 4,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -31.68,
+        "cents": 0.0,
+        "brightness": 6308
+      },
+      {
+        "lufs": -32.05,
+        "cents": -0.0,
+        "brightness": 6817
+      },
+      {
+        "lufs": -32.0,
+        "cents": -0.0,
+        "brightness": 7367
+      },
+      {
+        "lufs": -31.65,
+        "cents": 0.0,
+        "brightness": 8158
+      },
+      {
+        "lufs": -31.9,
+        "cents": 0.0,
+        "brightness": 8255
+      },
+      {
+        "lufs": -32.01,
+        "cents": 0.0,
+        "brightness": 8581
+      }
+    ]
+  },
+  "target_debris": {
+    "id": "target_debris",
+    "group": "Weapons",
+    "layers": "Hollow crunch followed by a shower of descending ticks. Useful wood-crack proxy, no confirmed crate.",
+    "confidence": "B",
+    "takes": 5,
+    "files": [
+      "target_debris_1.wav",
+      "target_debris_2.wav",
+      "target_debris_3.wav",
+      "target_debris_4.wav",
+      "target_debris_5.wav"
+    ],
+    "lufs": -15.0,
+    "target_lufs": -30.0,
+    "onset_offset_ms": -15.7,
+    "retrigger_ms": 105,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -30.36,
+        "cents": -2.32,
+        "brightness": 2115
+      },
+      {
+        "lufs": -30.06,
+        "cents": -54.12,
+        "brightness": 2745
+      },
+      {
+        "lufs": -30.26,
+        "cents": -15.71,
+        "brightness": 1783
+      },
+      {
+        "lufs": -29.7,
+        "cents": -36.7,
+        "brightness": 2426
+      },
+      {
+        "lufs": -30.06,
+        "cents": -41.8,
+        "brightness": 1869
+      }
+    ]
+  },
+  "meditate_start": {
+    "id": "meditate_start",
+    "group": "Powers",
+    "layers": "Rounded closed-mouth hum with a soft upward wash. Hold continuously until cancelled.",
+    "confidence": "A",
+    "takes": 2,
+    "files": [
+      "meditate_start_1.wav",
+      "meditate_start_2.wav"
+    ],
+    "lufs": -30.2,
+    "target_lufs": -41.2,
+    "onset_offset_ms": 5.8,
+    "retrigger_ms": 300,
+    "jitter_cents": 0.0,
+    "priority": 4,
+    "muted": false,
+    "loop_begin": 19051,
+    "variants": [
+      {
+        "lufs": -41.4,
+        "cents": -0.0,
+        "brightness": 317
+      },
+      {
+        "lufs": -41.55,
+        "cents": -0.0,
+        "brightness": 304
+      }
+    ]
+  },
+  "meditate_pulse": {
+    "id": "meditate_pulse",
+    "group": "Powers",
+    "layers": "Short airy high exhale over steady low hum, roughly once a second. Scan delayed brightness after the HUD edge.",
+    "confidence": "A",
+    "takes": 2,
+    "files": [
+      "meditate_pulse_1.wav",
+      "meditate_pulse_2.wav"
+    ],
+    "lufs": -14.5,
+    "target_lufs": -31.5,
+    "onset_offset_ms": 124.0,
+    "retrigger_ms": 450,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -31.75,
+        "cents": 0.0,
+        "brightness": 531
+      },
+      {
+        "lufs": -31.7,
+        "cents": 0.0,
+        "brightness": 451
+      }
+    ]
+  },
+  "meditate_end": {
+    "id": "meditate_end",
+    "group": "Powers",
+    "layers": "Residual hiss merges with final tick, then music and landing return. No abrupt stop sample verified.",
+    "confidence": "C",
+    "takes": 2,
+    "files": [
+      "meditate_end_1.wav",
+      "meditate_end_2.wav"
+    ],
+    "lufs": -22.7,
+    "target_lufs": -40.7,
+    "onset_offset_ms": -13.6,
+    "retrigger_ms": 180,
+    "jitter_cents": 11.25,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -40.71,
+        "cents": 4.09,
+        "brightness": 707
+      },
+      {
+        "lufs": -40.29,
+        "cents": -22.91,
+        "brightness": 1105
+      }
+    ]
+  },
+  "statue_pickup": {
+    "id": "statue_pickup",
+    "group": "Powers",
+    "layers": "Very distinct rounded rising double tone with a breathy second part. A short tick precedes the swell.",
+    "confidence": "A",
+    "takes": 2,
+    "files": [
+      "statue_pickup_1.wav",
+      "statue_pickup_2.wav"
+    ],
+    "lufs": -11.7,
+    "target_lufs": -22.7,
+    "onset_offset_ms": -20.0,
+    "retrigger_ms": 250,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -22.85,
+        "cents": 0.0,
+        "brightness": 677
+      },
+      {
+        "lufs": -22.5,
+        "cents": 0.0,
+        "brightness": 671
+      }
+    ]
+  },
+  "noodles": {
+    "id": "noodles",
+    "group": "Powers",
+    "layers": "Hollow descending slurp followed by a gritty rising tail and brief metallic finish. No spoken line required.",
+    "confidence": "A",
+    "takes": 3,
+    "files": [
+      "noodles_1.wav",
+      "noodles_2.wav",
+      "noodles_3.wav"
+    ],
+    "lufs": -14.6,
+    "target_lufs": -25.6,
+    "onset_offset_ms": -12.05,
+    "retrigger_ms": 240,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -25.54,
+        "cents": -0.0,
+        "brightness": 567
+      },
+      {
+        "lufs": -25.61,
+        "cents": -0.0,
+        "brightness": 715
+      },
+      {
+        "lufs": -25.44,
+        "cents": -0.0,
+        "brightness": 609
+      }
+    ]
+  },
+  "lightning_summon": {
+    "id": "lightning_summon",
+    "group": "Powers",
+    "layers": "Rolling raspy growl above low impulse. Keep irregular grain as the glow shrinks.",
+    "confidence": "A",
+    "takes": 3,
+    "files": [
+      "lightning_summon_1.wav",
+      "lightning_summon_2.wav",
+      "lightning_summon_3.wav"
+    ],
+    "lufs": -13.7,
+    "target_lufs": -24.7,
+    "onset_offset_ms": 20.8,
+    "retrigger_ms": 130,
+    "jitter_cents": 11.25,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -25.08,
+        "cents": 20.56,
+        "brightness": 661
+      },
+      {
+        "lufs": -25.04,
+        "cents": 25.29,
+        "brightness": 680
+      },
+      {
+        "lufs": -25.08,
+        "cents": -14.48,
+        "brightness": 479
+      }
+    ]
+  },
+  "lightning_hold": {
+    "id": "lightning_hold",
+    "group": "Powers",
+    "layers": "Sustained uneven buzzy roll, punctuated by lower pulses. Mix onset here measures texture within a hold.",
+    "confidence": "B",
+    "takes": 2,
+    "files": [
+      "lightning_hold_1.wav",
+      "lightning_hold_2.wav"
+    ],
+    "lufs": -12.9,
+    "target_lufs": -30.9,
+    "onset_offset_ms": 6.2,
+    "retrigger_ms": 350,
+    "jitter_cents": 0.0,
+    "priority": 4,
+    "muted": false,
+    "loop_begin": 17552,
+    "variants": [
+      {
+        "lufs": -31.09,
+        "cents": 0.0,
+        "brightness": 342
+      },
+      {
+        "lufs": -30.97,
+        "cents": -0.0,
+        "brightness": 369
+      }
+    ]
+  },
+  "lightning_throw": {
+    "id": "lightning_throw",
+    "group": "Powers",
+    "layers": "Compact hollow whup. In melee it is almost swallowed by the impact.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "lightning_throw_1.wav",
+      "lightning_throw_2.wav",
+      "lightning_throw_3.wav",
+      "lightning_throw_4.wav"
+    ],
+    "lufs": -9.8,
+    "target_lufs": -20.8,
+    "onset_offset_ms": -4.5,
+    "retrigger_ms": 100,
+    "jitter_cents": 11.25,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -20.65,
+        "cents": 20.3,
+        "brightness": 670
+      },
+      {
+        "lufs": -20.94,
+        "cents": -28.8,
+        "brightness": 621
+      },
+      {
+        "lufs": -20.47,
+        "cents": -19.28,
+        "brightness": 687
+      },
+      {
+        "lufs": -20.79,
+        "cents": 11.42,
+        "brightness": 653
+      }
+    ]
+  },
+  "lightning_zap": {
+    "id": "lightning_zap",
+    "group": "Powers",
+    "layers": "Ripping high edge, ragged mid crackle and immediate noisy bass crash. Discs contribute a bell.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "lightning_zap_1.wav",
+      "lightning_zap_2.wav",
+      "lightning_zap_3.wav",
+      "lightning_zap_4.wav"
+    ],
+    "lufs": -8.4,
+    "target_lufs": -21.4,
+    "onset_offset_ms": 3.7,
+    "retrigger_ms": 100,
+    "jitter_cents": 11.25,
+    "priority": 4,
+    "muted": false,
+    "lead_ms": 46,
+    "variants": [
+      {
+        "lufs": -21.79,
+        "cents": 8.58,
+        "brightness": 731
+      },
+      {
+        "lufs": -21.68,
+        "cents": -26.64,
+        "brightness": 637
+      },
+      {
+        "lufs": -21.44,
+        "cents": -12.99,
+        "brightness": 636
+      },
+      {
+        "lufs": -21.71,
+        "cents": -15.03,
+        "brightness": 720
+      }
+    ]
+  },
+  "lightning_bass": {
+    "id": "lightning_bass",
+    "group": "Powers",
+    "layers": "Bass wave follows or coincides with the cut, then rolls again beneath fragments. Keep in one managed voice with zap.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "lightning_bass_1.wav",
+      "lightning_bass_2.wav",
+      "lightning_bass_3.wav"
+    ],
+    "lufs": -7.65,
+    "target_lufs": -22.65,
+    "onset_offset_ms": 26.9,
+    "retrigger_ms": 135,
+    "jitter_cents": 11.25,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -22.8,
+        "cents": -2.99,
+        "brightness": 193
+      },
+      {
+        "lufs": -22.87,
+        "cents": 15.11,
+        "brightness": 163
+      },
+      {
+        "lufs": -22.45,
+        "cents": 25.97,
+        "brightness": 142
+      }
+    ]
+  },
+  "firefly_launch": {
+    "id": "firefly_launch",
+    "group": "Powers",
+    "layers": "Pitched air surge into accelerated sweep. Short paths hit before any fixed long swell would finish.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "firefly_launch_1.wav",
+      "firefly_launch_2.wav",
+      "firefly_launch_3.wav",
+      "firefly_launch_4.wav"
+    ],
+    "lufs": -8.4,
+    "target_lufs": -19.4,
+    "onset_offset_ms": 38.0,
+    "retrigger_ms": 80,
+    "jitter_cents": 11.25,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -19.45,
+        "cents": 18.17,
+        "brightness": 745
+      },
+      {
+        "lufs": -19.2,
+        "cents": -3.03,
+        "brightness": 722
+      },
+      {
+        "lufs": -19.14,
+        "cents": -5.83,
+        "brightness": 697
+      },
+      {
+        "lufs": -19.0,
+        "cents": -31.44,
+        "brightness": 727
+      }
+    ]
+  },
+  "firefly_contact": {
+    "id": "firefly_contact",
+    "group": "Powers",
+    "layers": "Sharp high slice, deep blow and often a bright trailing tear under cheer. Travel times vary widely.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "firefly_contact_1.wav",
+      "firefly_contact_2.wav",
+      "firefly_contact_3.wav",
+      "firefly_contact_4.wav"
+    ],
+    "lufs": -7.6,
+    "target_lufs": -18.6,
+    "onset_offset_ms": 13.8,
+    "retrigger_ms": 75,
+    "jitter_cents": 0.0,
+    "priority": 4,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -18.64,
+        "cents": -0.0,
+        "brightness": 885
+      },
+      {
+        "lufs": -18.65,
+        "cents": 0.0,
+        "brightness": 943
+      },
+      {
+        "lufs": -18.65,
+        "cents": 0.0,
+        "brightness": 1222
+      },
+      {
+        "lufs": -18.68,
+        "cents": -0.0,
+        "brightness": 756
+      }
+    ]
+  },
+  "firefly_chain": {
+    "id": "firefly_chain",
+    "group": "Powers",
+    "layers": "Repeated rushing thwacks overlap. Score chime cuts through the next flight.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "firefly_chain_1.wav",
+      "firefly_chain_2.wav",
+      "firefly_chain_3.wav"
+    ],
+    "lufs": -23.9,
+    "target_lufs": -34.9,
+    "onset_offset_ms": 78.0,
+    "retrigger_ms": 80,
+    "jitter_cents": 11.25,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -35.27,
+        "cents": -7.05,
+        "brightness": 1573
+      },
+      {
+        "lufs": -35.14,
+        "cents": 3.74,
+        "brightness": 1642
+      },
+      {
+        "lufs": -34.73,
+        "cents": 26.2,
+        "brightness": 1531
+      }
+    ]
+  },
+  "slam_charge": {
+    "id": "slam_charge",
+    "group": "Powers",
+    "layers": "Breathy hiss with metallic high shimmer, held briefly on ground and very short when airborne.",
+    "confidence": "A",
+    "takes": 3,
+    "files": [
+      "slam_charge_1.wav",
+      "slam_charge_2.wav",
+      "slam_charge_3.wav"
+    ],
+    "lufs": -11.85,
+    "target_lufs": -22.85,
+    "onset_offset_ms": -2.0,
+    "retrigger_ms": 120,
+    "jitter_cents": 0.0,
+    "priority": 4,
+    "muted": false,
+    "loop_begin": 11025,
+    "variants": [
+      {
+        "lufs": -22.49,
+        "cents": 0.0,
+        "brightness": 1130
+      },
+      {
+        "lufs": -22.96,
+        "cents": 0.0,
+        "brightness": 704
+      },
+      {
+        "lufs": -22.85,
+        "cents": -0.0,
+        "brightness": 743
+      }
+    ]
+  },
+  "slam_down": {
+    "id": "slam_down",
+    "group": "Powers",
+    "layers": "Short whip out of the charged hiss. Separation from impact vanishes on air cast.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "slam_down_1.wav",
+      "slam_down_2.wav",
+      "slam_down_3.wav"
+    ],
+    "lufs": -9.15,
+    "target_lufs": -20.15,
+    "onset_offset_ms": 10.8,
+    "retrigger_ms": 90,
+    "jitter_cents": 11.25,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -19.85,
+        "cents": 32.74,
+        "brightness": 1329
+      },
+      {
+        "lufs": -20.21,
+        "cents": -0.47,
+        "brightness": 1350
+      },
+      {
+        "lufs": -20.36,
+        "cents": 4.66,
+        "brightness": 1040
+      }
+    ]
+  },
+  "slam_crack": {
+    "id": "slam_crack",
+    "group": "Powers",
+    "layers": "Fast bright tearing attack, a lower explosion and a very long character response. Air version also contains a hit.",
+    "confidence": "A",
+    "takes": 3,
+    "files": [
+      "slam_crack_1.wav",
+      "slam_crack_2.wav",
+      "slam_crack_3.wav"
+    ],
+    "lufs": -8.7,
+    "target_lufs": -21.7,
+    "onset_offset_ms": -24.0,
+    "retrigger_ms": 115,
+    "jitter_cents": 11.25,
+    "priority": 4,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -21.58,
+        "cents": 33.12,
+        "brightness": 3382
+      },
+      {
+        "lufs": -22.01,
+        "cents": 2.96,
+        "brightness": 3349
+      },
+      {
+        "lufs": -21.93,
+        "cents": -13.5,
+        "brightness": 3393
+      }
+    ]
+  },
+  "slam_boom": {
+    "id": "slam_boom",
+    "group": "Powers",
+    "layers": "Low delayed maximum and broad rolling noise behind the brittle top. Allow the tail to continue after control returns.",
+    "confidence": "A",
+    "takes": 3,
+    "files": [
+      "slam_boom_1.wav",
+      "slam_boom_2.wav",
+      "slam_boom_3.wav"
+    ],
+    "lufs": -9.45,
+    "target_lufs": -23.45,
+    "onset_offset_ms": 31.15,
+    "retrigger_ms": 160,
+    "jitter_cents": 0.0,
+    "priority": 4,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -23.87,
+        "cents": 0.0,
+        "brightness": 193
+      },
+      {
+        "lufs": -23.1,
+        "cents": -0.0,
+        "brightness": 284
+      },
+      {
+        "lufs": -23.78,
+        "cents": 0.0,
+        "brightness": 252
+      }
+    ]
+  },
+  "fish_pickup": {
+    "id": "fish_pickup",
+    "group": "Objectives",
+    "layers": "Soft wet plap and a round upward blip. Last window includes a defender.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "fish_pickup_1.wav",
+      "fish_pickup_2.wav",
+      "fish_pickup_3.wav",
+      "fish_pickup_4.wav"
+    ],
+    "lufs": -16.8,
+    "target_lufs": -27.8,
+    "onset_offset_ms": 38.0,
+    "retrigger_ms": 110,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -27.53,
+        "cents": 47.85,
+        "brightness": 1115
+      },
+      {
+        "lufs": -28.21,
+        "cents": 10.56,
+        "brightness": 1123
+      },
+      {
+        "lufs": -27.78,
+        "cents": -10.44,
+        "brightness": 1200
+      },
+      {
+        "lufs": -27.71,
+        "cents": -5.25,
+        "brightness": 1161
+      }
+    ]
+  },
+  "fish_slap": {
+    "id": "fish_slap",
+    "group": "Objectives",
+    "layers": "Low flexible smack with splashy top. Only the first is a clear face-level sweep. No isolated damage slap.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "fish_slap_1.wav",
+      "fish_slap_2.wav",
+      "fish_slap_3.wav",
+      "fish_slap_4.wav"
+    ],
+    "lufs": -33.0,
+    "target_lufs": -51.0,
+    "onset_offset_ms": -54.5,
+    "retrigger_ms": 85,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -51.08,
+        "cents": -33.81,
+        "brightness": 800
+      },
+      {
+        "lufs": -50.69,
+        "cents": 39.36,
+        "brightness": 592
+      },
+      {
+        "lufs": -50.6,
+        "cents": 22.75,
+        "brightness": 713
+      },
+      {
+        "lufs": -50.89,
+        "cents": 30.38,
+        "brightness": 537
+      }
+    ]
+  },
+  "fish_throw": {
+    "id": "fish_throw",
+    "group": "Objectives",
+    "layers": "Short airy hollow toss with wet tap. Last two are basket approaches with uncertain release frame.",
+    "confidence": "C",
+    "takes": 4,
+    "files": [
+      "fish_throw_1.wav",
+      "fish_throw_2.wav",
+      "fish_throw_3.wav",
+      "fish_throw_4.wav"
+    ],
+    "lufs": -22.2,
+    "target_lufs": -40.2,
+    "onset_offset_ms": 18.0,
+    "retrigger_ms": 95,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -40.61,
+        "cents": -3.55,
+        "brightness": 441
+      },
+      {
+        "lufs": -39.93,
+        "cents": -49.51,
+        "brightness": 416
+      },
+      {
+        "lufs": -40.45,
+        "cents": -37.81,
+        "brightness": 433
+      },
+      {
+        "lufs": -40.47,
+        "cents": -49.5,
+        "brightness": 406
+      }
+    ]
+  },
+  "fish_land": {
+    "id": "fish_land",
+    "group": "Objectives",
+    "layers": "Rubbery slap and a damp dragging tail. Little audible rebound compared with ceramic.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "fish_land_1.wav",
+      "fish_land_2.wav",
+      "fish_land_3.wav",
+      "fish_land_4.wav"
+    ],
+    "lufs": -21.1,
+    "target_lufs": -32.1,
+    "onset_offset_ms": 14.0,
+    "retrigger_ms": 85,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -31.96,
+        "cents": 48.66,
+        "brightness": 1302
+      },
+      {
+        "lufs": -32.5,
+        "cents": 7.79,
+        "brightness": 1151
+      },
+      {
+        "lufs": -32.04,
+        "cents": 39.74,
+        "brightness": 1085
+      },
+      {
+        "lufs": -32.06,
+        "cents": 24.89,
+        "brightness": 1344
+      }
+    ]
+  },
+  "fish_goal": {
+    "id": "fish_goal",
+    "group": "Objectives",
+    "layers": "Low explosive reward, short whistling rise, group cheer that runs well beyond the impact. Similar finish in solo.",
+    "confidence": "A",
+    "takes": 2,
+    "files": [
+      "fish_goal_1.wav",
+      "fish_goal_2.wav"
+    ],
+    "lufs": -16.0,
+    "target_lufs": -27.0,
+    "onset_offset_ms": 0.0,
+    "retrigger_ms": 380,
+    "jitter_cents": 18.75,
+    "priority": 4,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -27.24,
+        "cents": -6.0,
+        "brightness": 600
+      },
+      {
+        "lufs": -27.13,
+        "cents": -53.95,
+        "brightness": 589
+      }
+    ]
+  },
+  "goal_cheer": {
+    "id": "goal_cheer",
+    "group": "Objectives",
+    "layers": "Vowel-like swell after boom with one or two very high whoops. Decays into music over roughly two seconds.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -15.85,
+    "target_lufs": -26.85,
+    "onset_offset_ms": 190.0,
+    "retrigger_ms": 650,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "round.finish_cheer"
+  },
+  "ball_grip": {
+    "id": "ball_grip",
+    "group": "Objectives",
+    "layers": "Possible soft rounded catch. Feet and hands overlap the ball and speech masks the contact.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "ball_grip_1.wav",
+      "ball_grip_2.wav",
+      "ball_grip_3.wav"
+    ],
+    "lufs": -17.5,
+    "target_lufs": -35.5,
+    "onset_offset_ms": 0.4,
+    "retrigger_ms": 115,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -35.81,
+        "cents": 55.97,
+        "brightness": 436
+      },
+      {
+        "lufs": -35.28,
+        "cents": 18.9,
+        "brightness": 421
+      },
+      {
+        "lufs": -35.32,
+        "cents": -6.59,
+        "brightness": 425
+      }
+    ]
+  },
+  "ball_release": {
+    "id": "ball_release",
+    "group": "Objectives",
+    "layers": "Dull explosive pulse with narrow rushing edge underneath commentary. No clear isolated whistle.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "ball_release_1.wav",
+      "ball_release_2.wav",
+      "ball_release_3.wav"
+    ],
+    "lufs": -15.2,
+    "target_lufs": -33.2,
+    "onset_offset_ms": 16.05,
+    "retrigger_ms": 105,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -33.16,
+        "cents": -56.03,
+        "brightness": 818
+      },
+      {
+        "lufs": -33.35,
+        "cents": -52.03,
+        "brightness": 824
+      },
+      {
+        "lufs": -33.2,
+        "cents": -44.12,
+        "brightness": 725
+      }
+    ]
+  },
+  "ball_rebound": {
+    "id": "ball_rebound",
+    "group": "Objectives",
+    "layers": "Weak rounded pop candidates in speech. Third event is the floor control.",
+    "confidence": "C",
+    "takes": 3,
+    "files": [
+      "ball_rebound_1.wav",
+      "ball_rebound_2.wav",
+      "ball_rebound_3.wav"
+    ],
+    "lufs": -14.6,
+    "target_lufs": -32.6,
+    "onset_offset_ms": 1.7,
+    "retrigger_ms": 70,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -32.76,
+        "cents": 3.14,
+        "brightness": 312
+      },
+      {
+        "lufs": -32.99,
+        "cents": 8.34,
+        "brightness": 309
+      },
+      {
+        "lufs": -32.61,
+        "cents": 25.98,
+        "brightness": 347
+      }
+    ]
+  },
+  "ball_deflect": {
+    "id": "ball_deflect",
+    "group": "Objectives",
+    "layers": "Muted clunk behind speech with a brighter tick at the last collision. No isolated perfect-parry sound.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "ball_deflect_1.wav",
+      "ball_deflect_2.wav",
+      "ball_deflect_3.wav"
+    ],
+    "lufs": -19.4,
+    "target_lufs": -30.4,
+    "onset_offset_ms": -12.1,
+    "retrigger_ms": 100,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -30.03,
+        "cents": 48.18,
+        "brightness": 261
+      },
+      {
+        "lufs": -30.21,
+        "cents": 35.8,
+        "brightness": 355
+      },
+      {
+        "lufs": -30.44,
+        "cents": -35.18,
+        "brightness": 457
+      }
+    ]
+  },
+  "ball_ko": {
+    "id": "ball_ko",
+    "group": "Objectives",
+    "layers": "Low explosive sound behind speech and a flash. Treat return to thrower the same until cleaner evidence.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "ball_ko_1.wav",
+      "ball_ko_2.wav",
+      "ball_ko_3.wav"
+    ],
+    "lufs": -13.6,
+    "target_lufs": -24.6,
+    "onset_offset_ms": 4.1,
+    "retrigger_ms": 95,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -24.35,
+        "cents": 0.7,
+        "brightness": 585
+      },
+      {
+        "lufs": -24.82,
+        "cents": 50.45,
+        "brightness": 652
+      },
+      {
+        "lufs": -24.74,
+        "cents": 9.26,
+        "brightness": 504
+      }
+    ]
+  },
+  "ko_hit": {
+    "id": "ko_hit",
+    "group": "Arena",
+    "layers": "Last hit fused with a weighty crack and falling tonal wash. Avoid stacking full strike, boom and gong.",
+    "confidence": "A",
+    "takes": 4,
+    "files": [
+      "ko_hit_1.wav",
+      "ko_hit_2.wav",
+      "ko_hit_3.wav",
+      "ko_hit_4.wav"
+    ],
+    "lufs": -11.2,
+    "target_lufs": -22.2,
+    "onset_offset_ms": -18.0,
+    "retrigger_ms": 110,
+    "jitter_cents": 18.75,
+    "priority": 4,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -21.87,
+        "cents": 19.17,
+        "brightness": 391
+      },
+      {
+        "lufs": -22.38,
+        "cents": 16.54,
+        "brightness": 469
+      },
+      {
+        "lufs": -21.9,
+        "cents": -11.6,
+        "brightness": 330
+      },
+      {
+        "lufs": -21.86,
+        "cents": 34.49,
+        "brightness": 437
+      }
+    ]
+  },
+  "ko_rays": {
+    "id": "ko_rays",
+    "group": "Arena",
+    "layers": "Downward shimmer and further short accent, often over a long cry. Continuation of KO.",
+    "confidence": "B",
+    "takes": 2,
+    "files": [
+      "ko_rays_1.wav",
+      "ko_rays_2.wav"
+    ],
+    "lufs": -14.2,
+    "target_lufs": -30.2,
+    "onset_offset_ms": -10.3,
+    "retrigger_ms": 180,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -30.03,
+        "cents": -34.36,
+        "brightness": 790
+      },
+      {
+        "lufs": -30.45,
+        "cents": 38.17,
+        "brightness": 1048
+      }
+    ]
+  },
+  "ring_out": {
+    "id": "ring_out",
+    "group": "Arena",
+    "layers": "Short dry knock with low descending rumble. More exposed in solo than in the commentator mix. Offscreen crossing time unknown.",
+    "confidence": "A",
+    "takes": 2,
+    "files": [
+      "ring_out_1.wav",
+      "ring_out_2.wav"
+    ],
+    "lufs": -21.1,
+    "target_lufs": -32.1,
+    "onset_offset_ms": 14.5,
+    "retrigger_ms": 300,
+    "jitter_cents": 0.0,
+    "priority": 4,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -31.7,
+        "cents": -0.0,
+        "brightness": 230
+      },
+      {
+        "lufs": -32.14,
+        "cents": -0.0,
+        "brightness": 218
+      }
+    ]
+  },
+  "respawn": {
+    "id": "respawn",
+    "group": "Arena",
+    "layers": "Brief airy swell and small pop candidates. Several are under speech, a discrete cue remains uncertain.",
+    "confidence": "B",
+    "takes": 3,
+    "files": [
+      "respawn_1.wav",
+      "respawn_2.wav",
+      "respawn_3.wav"
+    ],
+    "lufs": -17.55,
+    "target_lufs": -28.55,
+    "onset_offset_ms": -30.0,
+    "retrigger_ms": 150,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -28.78,
+        "cents": -23.75,
+        "brightness": 730
+      },
+      {
+        "lufs": -28.53,
+        "cents": 38.03,
+        "brightness": 783
+      },
+      {
+        "lufs": -28.75,
+        "cents": -43.8,
+        "brightness": 788
+      }
+    ]
+  },
+  "windmill_pass": {
+    "id": "windmill_pass",
+    "group": "Arena",
+    "layers": "Wind-like mid-low movement under match. Visual period about 1.74 s per blade. No clear phase-locked motor.",
+    "confidence": "C",
+    "takes": 2,
+    "files": [
+      "windmill_pass_1.wav",
+      "windmill_pass_2.wav"
+    ],
+    "lufs": -19.0,
+    "target_lufs": -37.0,
+    "onset_offset_ms": -38.0,
+    "retrigger_ms": 700,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -36.91,
+        "cents": -33.35,
+        "brightness": 417
+      },
+      {
+        "lufs": -36.71,
+        "cents": 40.49,
+        "brightness": 502
+      }
+    ]
+  },
+  "windmill_overlap": {
+    "id": "windmill_overlap",
+    "group": "Arena",
+    "layers": "Staff and landing mask any independent blade noise. No separate damage sound established.",
+    "confidence": "C",
+    "takes": 2,
+    "files": [
+      "windmill_overlap_1.wav",
+      "windmill_overlap_2.wav"
+    ],
+    "lufs": -17.1,
+    "target_lufs": -35.1,
+    "onset_offset_ms": 10.0,
+    "retrigger_ms": 160,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -34.98,
+        "cents": -31.32,
+        "brightness": 958
+      },
+      {
+        "lufs": -34.83,
+        "cents": 37.46,
+        "brightness": 903
+      }
+    ]
+  },
+  "lion_pendulum": {
+    "id": "lion_pendulum",
+    "group": "Arena",
+    "layers": "Possible soft rush, no reliably recurring heavy contact at each crossing. Statue animation alone unverified.",
+    "confidence": "C",
+    "takes": 2,
+    "files": [
+      "lion_pendulum_1.wav",
+      "lion_pendulum_2.wav"
+    ],
+    "lufs": -20.7,
+    "target_lufs": -38.7,
+    "onset_offset_ms": 4.0,
+    "retrigger_ms": 540,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -38.81,
+        "cents": -45.84,
+        "brightness": 558
+      },
+      {
+        "lufs": -38.53,
+        "cents": 11.32,
+        "brightness": 498
+      }
+    ]
+  },
+  "whale_wheel": {
+    "id": "whale_wheel",
+    "group": "Arena",
+    "layers": "Electrical roll and fight dominate. No isolated wheel creak, spout or splash.",
+    "confidence": "C",
+    "takes": 2,
+    "files": [
+      "whale_wheel_1.wav",
+      "whale_wheel_2.wav"
+    ],
+    "lufs": -13.25,
+    "target_lufs": -31.25,
+    "onset_offset_ms": 6.0,
+    "retrigger_ms": 360,
+    "jitter_cents": 18.75,
+    "priority": 1,
+    "muted": true,
+    "variants": [
+      {
+        "lufs": -31.13,
+        "cents": 18.1,
+        "brightness": 980
+      },
+      {
+        "lufs": -31.62,
+        "cents": 54.15,
+        "brightness": 912
+      }
+    ]
+  },
+  "go_gong": {
+    "id": "go_gong",
+    "group": "Round",
+    "layers": "Single brassy nasal clang hanging over a continuing beat. Character cries precede it by different amounts.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -21.9,
+    "target_lufs": -32.9,
+    "onset_offset_ms": 21.5,
+    "retrigger_ms": 900,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "round.go"
+  },
+  "winner_boom": {
+    "id": "winner_boom",
+    "group": "Round",
+    "layers": "Hard slap into a descending roar. Matches the opening of several ring-outs. In the first two clips the knock leads the graphic during a freeze.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -8.2,
+    "target_lufs": -19.2,
+    "onset_offset_ms": -392.0,
+    "retrigger_ms": 1200,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "round.winner_hit"
+  },
+  "target_spawn": {
+    "id": "target_spawn",
+    "group": "Round",
+    "layers": "Hollow wooden click and a short puff as the face grows. Even a full fan produces a single strong attack.",
+    "confidence": "A",
+    "takes": 2,
+    "files": [
+      "target_spawn_1.wav",
+      "target_spawn_2.wav"
+    ],
+    "lufs": -14.7,
+    "target_lufs": -25.7,
+    "onset_offset_ms": 25.85,
+    "retrigger_ms": 180,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -25.95,
+        "cents": -0.0,
+        "brightness": 228
+      },
+      {
+        "lufs": -25.69,
+        "cents": 0.0,
+        "brightness": 213
+      }
+    ]
+  },
+  "star_zip": {
+    "id": "star_zip",
+    "group": "Round",
+    "layers": "A thin metallic streak near 9.5 kHz sits across the break. The rising score bell comes afterwards. Combine with the star contact.",
+    "confidence": "A",
+    "takes": 3,
+    "files": [
+      "star_zip_1.wav",
+      "star_zip_2.wav",
+      "star_zip_3.wav"
+    ],
+    "lufs": -12.1,
+    "target_lufs": -33.1,
+    "onset_offset_ms": -18.0,
+    "retrigger_ms": 60,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -32.86,
+        "cents": 0.0,
+        "brightness": 3290
+      },
+      {
+        "lufs": -32.96,
+        "cents": 0.0,
+        "brightness": 3400
+      },
+      {
+        "lufs": -33.26,
+        "cents": 0.0,
+        "brightness": 3762
+      }
+    ]
+  },
+  "power_cheer": {
+    "id": "power_cheer",
+    "group": "Round",
+    "layers": "Crowd vowel swells above the tail. Similar response during a tutorial Slam and aerial strikes. Offset follows the audible swell. Its leading edge is masked.",
+    "confidence": "B",
+    "takes": 0,
+    "files": [],
+    "lufs": -12.25,
+    "target_lufs": -23.25,
+    "onset_offset_ms": 396.75,
+    "retrigger_ms": 490,
+    "jitter_cents": 18.75,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "crowd.big_hit"
+  },
+  "effort_ha": {
+    "id": "effort_ha",
+    "group": "Round",
+    "layers": "Distinct dry aspirated hah, a brief open vowel then air. Same sound recurs at varying delays. The speaker and exact state are uncertain.",
+    "confidence": "B",
+    "takes": 0,
+    "files": [],
+    "lufs": -20.25,
+    "target_lufs": -31.25,
+    "onset_offset_ms": 255.95,
+    "retrigger_ms": 145,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "effort.ninja_short"
+  },
+  "swing_pop": {
+    "id": "swing_pop",
+    "group": "Reactions",
+    "layers": "Hollow pitched pok. The same short sound recurs during widely spaced airborne movement. Possible joint or strike accent, separate from damage.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "swing_pop_1.wav",
+      "swing_pop_2.wav",
+      "swing_pop_3.wav",
+      "swing_pop_4.wav"
+    ],
+    "lufs": -23.2,
+    "target_lufs": -34.2,
+    "onset_offset_ms": 12.0,
+    "retrigger_ms": 55,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -34.26,
+        "cents": 0.0,
+        "brightness": 867
+      },
+      {
+        "lufs": -34.26,
+        "cents": 0.0,
+        "brightness": 905
+      },
+      {
+        "lufs": -34.54,
+        "cents": 0.0,
+        "brightness": 780
+      },
+      {
+        "lufs": -34.2,
+        "cents": 0.0,
+        "brightness": 933
+      }
+    ]
+  },
+  "whip_snap": {
+    "id": "whip_snap",
+    "group": "Reactions",
+    "layers": "Thin chack spanning roughly a tenth of a second. Repeats across spins and an exchange near a guard. Weapon ownership uncertain in wide shots.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "whip_snap_1.wav",
+      "whip_snap_2.wav",
+      "whip_snap_3.wav",
+      "whip_snap_4.wav"
+    ],
+    "lufs": -16.55,
+    "target_lufs": -27.55,
+    "onset_offset_ms": -12.0,
+    "retrigger_ms": 65,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -27.94,
+        "cents": 0.0,
+        "brightness": 2234
+      },
+      {
+        "lufs": -27.83,
+        "cents": -0.0,
+        "brightness": 2310
+      },
+      {
+        "lufs": -27.82,
+        "cents": -0.0,
+        "brightness": 2291
+      },
+      {
+        "lufs": -27.32,
+        "cents": -0.0,
+        "brightness": 2205
+      }
+    ]
+  },
+  "whip_wuff": {
+    "id": "whip_wuff",
+    "group": "Reactions",
+    "layers": "Low throaty wuff with strong 720 to 860 Hz colour. Different from the short chack. The last window includes a close hit.",
+    "confidence": "B",
+    "takes": 4,
+    "files": [
+      "whip_wuff_1.wav",
+      "whip_wuff_2.wav",
+      "whip_wuff_3.wav",
+      "whip_wuff_4.wav"
+    ],
+    "lufs": -16.4,
+    "target_lufs": -20.4,
+    "onset_offset_ms": 26.0,
+    "retrigger_ms": 84,
+    "jitter_cents": 0.0,
+    "priority": 1,
+    "muted": false,
+    "variants": [
+      {
+        "lufs": -20.24,
+        "cents": 0.0,
+        "brightness": 3616
+      },
+      {
+        "lufs": -20.2,
+        "cents": -0.0,
+        "brightness": 3707
+      },
+      {
+        "lufs": -20.57,
+        "cents": 0.0,
+        "brightness": 3684
+      },
+      {
+        "lufs": -20.56,
+        "cents": 0.0,
+        "brightness": 3489
+      }
+    ]
+  },
+  "hurt_ah": {
+    "id": "hurt_ah",
+    "group": "Reactions",
+    "layers": "Brief open ah after a tearing crack. Mid-high resonance with an abrupt choke. Other fighters may be speaking simultaneously.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -14.4,
+    "target_lufs": -25.4,
+    "onset_offset_ms": 156.0,
+    "retrigger_ms": 140,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "voice.ouch"
+  },
+  "hurt_oh": {
+    "id": "hurt_oh",
+    "group": "Reactions",
+    "layers": "Short nasal oh, rises from roughly 315 toward 340 Hz before falling. A brittle crack can sit in front of it.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -14.5,
+    "target_lufs": -25.5,
+    "onset_offset_ms": 100.3,
+    "retrigger_ms": 155,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "bao.oh"
+  },
+  "hurt_ow": {
+    "id": "hurt_ow",
+    "group": "Reactions",
+    "layers": "Bright ow, sustained around 375 Hz then upwards over 400 Hz. Repeated across blunt and metallic impacts.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -11.2,
+    "target_lufs": -22.2,
+    "onset_offset_ms": 113.15,
+    "retrigger_ms": 155,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "voice.ow_high"
+  },
+  "strike_rasp": {
+    "id": "strike_rasp",
+    "group": "Reactions",
+    "layers": "Very raspy ha coincident with the strike. Midrange teeth persist after the low edge. Attacker versus victim uncertain.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -12.3,
+    "target_lufs": -23.3,
+    "onset_offset_ms": 19.0,
+    "retrigger_ms": 110,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "effort.ninja_launch"
+  },
+  "strike_bark": {
+    "id": "strike_bark",
+    "group": "Reactions",
+    "layers": "Shorter clipped bark. Similar spectral shape to strike_rasp, different onset contour. Can start as the fighter extends.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -11.35,
+    "target_lufs": -22.35,
+    "onset_offset_ms": -3.8,
+    "retrigger_ms": 110,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "voice.ha_pair"
+  },
+  "throw_call": {
+    "id": "throw_call",
+    "group": "Reactions",
+    "layers": "Rounded whoop then a much higher, stretched open vowel. The last throw preserves the first syllable with a different tail. Thrower and victim attribution remains open.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -21.85,
+    "target_lufs": -32.85,
+    "onset_offset_ms": 19.8,
+    "retrigger_ms": 225,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "voice.whee"
+  },
+  "hurt_ng": {
+    "id": "hurt_ng",
+    "group": "Reactions",
+    "layers": "A short pinched grunt with descending nasal tone. It can be followed by another high attack cry. Other fighters share the scene.",
+    "confidence": "A",
+    "takes": 0,
+    "files": [],
+    "lufs": -9.4,
+    "target_lufs": -20.4,
+    "onset_offset_ms": 100.0,
+    "retrigger_ms": 140,
+    "jitter_cents": 0.0,
+    "priority": 3,
+    "muted": false,
+    "voice_id": "voice.oof"
+  }
+}

@@ -63,7 +63,7 @@ func _digit(ch: String, x: int, y: int) -> void:
 
 
 func _stamp(texture: Texture2D, src: Rect2, center: Vector2, factor := 1.0, tint := Color.WHITE) -> void:
-	if _glade and texture == TRIM and src.size == Vector2(30, 24):
+	if _glade and player_count == 2 and texture == TRIM and src.size == Vector2(30, 24):
 		# Use the same centre and tracking as the shared atlas pointers.
 		if factor < 1:
 			center.y -= 2

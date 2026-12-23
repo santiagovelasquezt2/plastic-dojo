@@ -35,6 +35,10 @@ func _contact(u: float, v: float, node: String, layer: int) -> void:
 func _geometry() -> void:
 	for x in [73, 102, 320, 475, 504]:
 		_contact(x, 325, "Floor", 1)
+	# The roots hide the seat boards. Check both ends of each usable ledge.
+	for offset in [-14, 0, 14]:
+		_contact(87 + offset, 303, "LeftBench", 2)
+		_contact(490 + offset, 303, "RightBench", 2)
 	for x in [-87, 0, 90, 101.75]:
 		_contact(x, 157 + x*47.0/102, "LeftRoof", 2)
 	for x in [475.25, 487, 548, 640, 664]:
@@ -71,6 +75,43 @@ func _view() -> void:
 			var texture: Texture2D = piece.material_override.get_shader_parameter("grain")
 			_check(texture != null and texture.get_width() <= 512 and texture.get_height() <= 512,
 				"Map " + batch)
+
+
+func _finishes() -> void:
+	var path := "res://assets/stages/city_park/city_park.glb"
+	var model := FileAccess.open(path, FileAccess.READ)
+	_check(model != null and model.get_length() <= 6_000_000, "GLB size budget")
+	for batch in ["bronze", "slate", "valleys", "ink", "bark", "paving"]:
+		var part := stage.get_node_or_null("Scenery/" + batch) as MeshInstance3D
+		_check(part != null and part.mesh != null and part.visible, "Scenery " + batch)
+		if part == null:
+			continue
+		var finish := part.material_override as ShaderMaterial
+		_check(finish != null and finish.shader != null, "Finish " + batch)
+		if finish == null:
+			continue
+		if batch in ["bronze", "slate", "valleys"]:
+			_check(finish.get_shader_parameter("valleys") == (batch == "valleys"), "Tiles " + batch)
+			_check(finish.get_shader_parameter("bronze") == (batch == "bronze"), "Glaze " + batch)
+		if batch in ["bark", "paving"]:
+			var texture := finish.get_shader_parameter("grain") as Texture2D
+			_check(texture != null and texture.resource_path.ends_with("/" + batch + ".png"),
+					"Texture binding " + batch)
+		if batch == "paving":
+			_check(finish.get_shader_parameter("ground") == true, "Moonlit paving")
+			# Keep relief below the fighters' feet within two P1 pixels
+			# of the level collision plane, including inside the joints.
+			var bounds := part.mesh.get_aabb()
+			_check(bounds.position.y < 0 and bounds.end.y > 0, "Relief crosses lane height")
+			_check(maxf(-bounds.position.y, bounds.end.y) <= 2.0 / 64.0, "Paving contact height")
+			_check(bounds.position.x <= _point(73, 325).x and bounds.end.x >= _point(504, 325).x
+					and bounds.position.z < 0 and bounds.end.z > 0, "Paving spans lane")
+	for seat in ["LeftBench", "RightBench"]:
+		var deck := stage.get_node(seat) as StaticBody3D
+		_check(deck.is_in_group("one_way_platform"), "Seat contacts " + seat)
+		for part in deck.get_children():
+			if part is MeshInstance3D:
+				_check(not part.visible, "Hidden seat boards " + seat)
 
 
 func _traverse(name: String, pos: Vector3, slope: float, rate: int) -> void:
@@ -152,6 +193,7 @@ func _run() -> void:
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "Jolt")
 	_view()
 	_geometry()
+	_finishes()
 	# --fixed-fps controls display cadence. Exercise both physics rates independently.
 	for rate in [60, 120]:
 		Engine.physics_ticks_per_second = rate

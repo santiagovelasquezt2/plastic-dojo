@@ -26,10 +26,42 @@ const SWING := &"double_wall_jump_swing"
 const LIGHTNING := &"chi_lightning_slam"
 const MEDITATE := &"chi_meditate_firefly"
 const WHIP := &"weapon_nunchaku_fish"
+const FISH_REST := Vector2(-18, 48)
 const PROP_THROW := &"weapon_pot_shuriken_throw"
 const CARRY := &"pot_crate_carry"
 const TAUNT := &"taunts_victory"
 const LOTUS_WINDOW := Vector2i(12, 192)
+# Performance keys use the 60 Hz action clock. The lotus take includes a
+# seated lead-in so the lens opens after the profile-to-front knee reversal.
+const LOTUS_SEATED := 26
+const VICTORY_PERIOD := 72
+# Tick, trunk roll, head roll, rear upper/lower, lead upper/lower (world degrees).
+const TAUNT_ARMS := [
+	[0, 4, 0, -22, 16, 22, -16],
+	[9, 7, -5, -38, -16, 24, -53],
+	[14, 7, 4, -90, -90, 38, -61],
+	[18, 0, -3, -86, -86, 86, 86],
+	[25, 0, -3, -86, -86, 86, 86],
+	[35, -4, 8, -32, -158, 32, 158],
+	[40, -4, 8, -32, -158, 32, 158],
+	[48, 2, 4, -50, -72, 50, 72],
+	[56, 4, 0, -22, 16, 22, -16],
+]
+# Two extra columns supply torso yaw and the right-hand staff direction.
+const VICTORY_ARMS := [
+	[0, 4, 0, -90, -90, 18, -64, 0, 180],
+	[12, 17, 6, -105, -112, -22, -96, -60, 159],
+	[18, 8, 2, -62, -153, 76, 162, -32, 125],
+	[24, -5, 0, 155, 168, 149, 171, 0, 88],
+	[32, -13, -6, 116, 93, 110, 93, 30, 10],
+	[38, -12, 3, 155, 57, 75, 38, 24, -18],
+	[42, -10, 6, 158, 36, 40, 32, 16, -27],
+	[46, -5, 3, 158, 30, 46, 48, 12, -31],
+	[54, -2, -8, 29, 64, 60, 42, 7, -32],
+	[62, 6, 2, -26, -52, 18, -48, -6, -144],
+	[68, 5, 0, -78, -86, 18, -62, -2, -180],
+	[72, 4, 0, -90, -90, 18, -64, 0, -180],
+]
 const PELVIS_HEM_OFFSET := 0.05
 # Inclusive takes: first, last, facing sign, lead side. Datum converts
 # recorded belt height (or displacement) to pelvis height above support.
@@ -162,22 +194,48 @@ class Pose:
 		out.append_array(chain("L" if lead_is_left() else "R"))
 		for i in out.size():
 			out[i] *= direction()
-		# Keep the nunchaku hand on the same side of the shoulder
-		# stop as its projected roll crosses the brim at tick 12.
-		if clip == WHIP and tick < 14 and out[7] < 0:
-			var elbow := out[8] - out[7]
-			out[7] = out[1] + MARGIN_LIMIT[7]
-			out[8] = out[7] + elbow
-		if clip == TAUNT and take[0] == 57:
-			# Spread the hips through both dips. Keep the raised arm on
-			# the same shoulder stop as the fist crosses the crown.
-			var knee := out[6] - out[5]
-			out[5] = -absf(out[5])
-			out[6] = out[5] + knee
-			if wrapf(out[3] - spine, -180, 180) < -MARGIN_LIMIT[3]:
-				var elbow := out[4] - out[3]
-				out[3] = spine + MARGIN_LIMIT[3]
-				out[4] = out[3] + elbow
+		if clip == WHIP and take[0] == 0:
+			# Unwrap the roll across the brim into a forward, raised arc.
+			# Keep the wrist up through the second revolution (ticks 8–30).
+			var lift := smoothstep(0, 8, tick) * (1 - smoothstep(30, 39, tick))
+			var arc := smoothstep(6, 12, tick) * (1 - smoothstep(12, 30, tick))
+			out[7] = 94 + 16 * lift + 28 * arc
+			out[8] = 117 + 25 * lift + 18 * arc
+		elif clip == WHIP:
+			# Fish: brace the hips against the high windup and unwind through
+			# chest height. Carry the wrist past contact before lowering it.
+			var load := smoothstep(40, 45, tick)
+			var strike := smoothstep(46, 51, tick)
+			var lower := smoothstep(52, 60, tick)
+			out[0] = -7 * load + 10 * strike
+			out[1] = 23 * load - 40 * strike + 14 * lower
+			out[2] = out[1] * .4
+			var wrist := FISH_REST.lerp(Vector2(123, 170), load)
+			wrist = wrist.lerp(Vector2(75, 84), strike).lerp(FISH_REST, lower)
+			out[7] = wrist.x
+			out[8] = wrist.y
+		if clip == CARRY and tick >= 9 and tick <= 34:
+			# Wrap both forearms around the load at belt height. A single
+			# pin on the lead palm leaves the support arm free to follow.
+			out[1] = clampf(out[1], -4, 4)
+			out[0] = out[1] * .4
+			out[7] = -22
+			out[8] = 68
+			out[3] = 12
+			out[4] = 94
+		if clip == TAUNT and take[0] < 140:
+			var victory: bool = take[0] == 57
+			var t := fposmod(tick - 57, VICTORY_PERIOD) if victory else tick
+			var key := performance_key(VICTORY_ARMS if victory else TAUNT_ARMS, t)
+			out[0] = key[0] * 0.4
+			const UPPER := [1, 2, 3, 4, 7, 8]
+			for i in UPPER.size():
+				out[UPPER[i]] = key[i]
+			var bend := 100.0 if victory else 82.0
+			out[5] = -55
+			out[6] = out[5] + bend
+			out[9] = 55
+			out[10] = out[9] - bend
 		if clip == PRONE:
 			# Face down, then step the legs under the rolling chest.
 			for i in [0, 1, 2, 3, 4, 7, 8]:
@@ -212,11 +270,31 @@ class Pose:
 				out[7] = lerpf(-93, 94, smoothstep(10, 17, tick))
 		if previous:
 			out[0] = previous[0] + wrapf(out[0] - previous[0], -180, 180)
-		if clip == MEDITATE and take[0] == 0:
-			# Pass through extension at the turn, so half-ticks on
-			# either side of the window retain the correct polarity.
-			var distance := minf(absf(tick - LOTUS_WINDOW.x), absf(tick - LOTUS_WINDOW.y))
-			out[6] = out[5] + minf(absf(out[6] - out[5]), distance * 48)
+		if clip == MEDITATE and tick < 206:
+			# Fold both shins inward, passing through extension only while
+			# changing knee polarity at the two profile transitions.
+			var fold := smoothstep(12, 18, tick) * clampf((192 - tick) / 6, 0, 1)
+			var recover := smoothstep(192, 206, tick)
+			var measured := out.duplicate()
+			var open := smoothstep(0, 12, tick)
+			out[0] = 0
+			out[1] = -4 * (1.0 - smoothstep(40, 62, tick))
+			out[2] = out[1] * 2
+			out[5] = -50 * open
+			out[6] = out[5] + 135 * fold
+			out[9] = 50 * open
+			out[10] = out[9] - 135 * fold
+			# The right palm leads by five video frames. Curl the forearms
+			# up while the elbows stay below the shoulder line.
+			var right_lift := smoothstep(40, 54, tick)
+			var left_lift := smoothstep(50, 64, tick)
+			out[3] = -lerpf(9, 48, right_lift)
+			out[4] = -lerpf(24, 132, right_lift)
+			out[7] = lerpf(9, 48, left_lift)
+			out[8] = lerpf(24, 132, left_lift)
+			if recover > 0:
+				for i in out.size():
+					out[i] = lerpf(out[i], measured[i], recover)
 		return _local_hinges(out, previous, is_frontal_pose())
 
 	# Walk from leaves to root to measure original local angles before
@@ -239,6 +317,28 @@ class Pose:
 		for i in range(1, 11):
 			out[i] += out[PARENT[i]]
 		return out
+
+
+	static func performance_key(keys: Array, tick: float) -> Array[float]:
+		var i := 0
+		while i < keys.size() - 2 and tick > keys[i + 1][0]:
+			i += 1
+		var a: Array = keys[i]
+		var b: Array = keys[i + 1]
+		var t := smoothstep(a[0], b[0], tick)
+		var values: Array[float] = []
+		for j in range(1, a.size()):
+			values.append(lerpf(a[j], b[j], t))
+		return values
+
+
+# In the directed takes the belt is measured from the floor. The longer
+# source clips retain their original belt samples for normal playback.
+static var directed_take := &""
+
+
+static func lotus_height(t: float) -> float:
+	return 0.43 + 0.54 * smoothstep(LOTUS_SEATED + 8, LOTUS_SEATED + 47, t)
 
 
 static func _vector(a: Array) -> Vector3:
@@ -335,6 +435,17 @@ static func sample(id: StringName, tick: float) -> Pose:
 
 	p.stiffness = GAIN.get(p.phase, 1.0)
 	p.damping = 0.74 - 0.10 * clampf(absf(p.overshoot) / 20, 0, 1)
+	if id == MEDITATE and p.tick < 188:
+		p.stiffness = 1.45
+		p.damping = 0.85
+		if directed_take == &"meditate":
+			p.root.y = lotus_height(p.tick)
+	elif id == TAUNT and p.tick < 140:
+		p.stiffness = 1.35
+		p.damping = 0.8
+		if directed_take == &"victory" and p.tick >= 57:
+			var beat := fposmod(p.tick - 57, VICTORY_PERIOD)
+			p.root.y = -0.08 * smoothstep(32, 40, beat) * (1.0 - smoothstep(40, 52, beat))
 	return p
 
 

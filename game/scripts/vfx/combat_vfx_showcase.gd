@@ -30,20 +30,23 @@ func _ready() -> void:
 	match cue:
 		&"hit", &"kick", &"punch":
 			pixels_per_height = 245.0 - minf(age, 15) * 3.0
-			point = Vector3(0.38, 0.43, 0)
+			# Center the impact over the flat part of the lane so the
+			# foreground catches the flare. Clear the birds beside the tree.
+			point = Vector3(-0.63, 0.412, 0)
 		&"charge":
 			pixels_per_height = 243.0
-			point = Vector3(-0.68, 1.09, 0)
+			point = Vector3(-0.56, 1.09, 0)
 		&"firefly":
 			pixels_per_height = 103.0
-			point = Vector3(0.33, 4.89, 0)
+			# Keep the trail on the trunk, clear of the sky between branches.
+			point = Vector3(0.14, 3.92, 0)
 		&"guard", &"block":
 			$Glade.free()
 			var stage := preload("res://scenes/stages/ninja_hideout.tscn").instantiate()
 			add_child(stage)
 			camera = stage.get_node("Camera3D")
 			camera.make_current()
-			point = Vector3(3.1, 2.16, 2.5)
+			point = Vector3(3.1, 1.92, 2.5)
 			pixels_per_height = 275.0
 	if pixels_per_height > 0:
 		var focal := 360.0 / tan(deg_to_rad(camera.fov * 0.5))
