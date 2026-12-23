@@ -39,8 +39,9 @@ void fragment() {
     float rim = max(0.0, dot(ray, normalize(vec3(-0.83, 0.5, -0.23))));
     float sky = max(0.0, ray.y);
     vec3 patina = texture(grain, UV).rgb * (255.0 / 128.0);
-    float gloss = COLOR.a * clamp(patina.r, 0.5, 1.2);
-    float shine = 0.95 * pow(sun, 25.0) + 0.48 * pow(rim, 19.0) + 0.32 * pow(sky, 27.0);
+    float wear = smoothstep(0.68, 1.12, patina.r);
+    float gloss = COLOR.a * mix(0.42, 1.0, wear);
+    float shine = 0.76 * pow(sun, 10.0 + 12.0 * wear) + 0.43 * pow(rim, 15.0) + 0.34 * pow(sky, 18.0);
     vec3 rgb = clamp(COLOR.rgb * patina + gloss * shine * vec3(1.0, 0.93, 0.71), vec3(0.), vec3(1.));
     vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
     ALBEDO = OUTPUT_IS_SRGB ? rgb : linear_rgb;
@@ -83,29 +84,38 @@ void fragment() {
     vec2 uv = SCREEN_UV;
     float z = mix(CLIP_SPACE_FAR, 1.0, textureLod(depth, uv, 0.0).r);
     vec4 view = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, z, 1.0);
-    // The gameplay scene scales the entire stage by one fighter height.
-    vec3 world = (INV_VIEW_MATRIX * (view / view.w)).xyz / length(MODEL_MATRIX[0].xyz);
-
-    // Keep the fighting lane sharp. Tilt the focal plane toward the crown
-    // and diffuse both the near bank and the receding valley.
-    float height = smoothstep(1.1, 4.2, world.y);
-    float near_blur = smoothstep(0.25, 2.4, world.z);
-    float far_blur = smoothstep(1.7, 9.5, -world.z - height * 0.8);
-    float framing = smoothstep(1.25, 4.4, abs(world.x)) * smoothstep(0.3, 1.4, -world.z);
-    float blur = max(near_blur, max(far_blur, framing * 0.55));
-    // Preserve the tiny spaces between the distant pavilion roofs.
-    blur *= 1.0 - 0.31 * smoothstep(16.5, 18.0, -world.z) * (1.0 - smoothstep(20.0, 22.0, -world.z));
-    vec2 pixel = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) / 360.0;
-    vec2 radius = pixel * (0.73 + 2.23 * blur + 0.65 * smoothstep(0.5, 1.3, -world.z));
+    // Use the depth buffer in Compatibility, where CameraAttributes bokeh
+    // is unavailable. Distances stay in local fighter heights in a match.
+    float stage_scale = length(MODEL_MATRIX[0].xyz);
+    vec3 world = (INV_VIEW_MATRIX * (view / view.w)).xyz / stage_scale;
+    float distance_m = -world.z;
+    float border = smoothstep(1.9, 4.9, abs(world.x));
+    float frame = border * smoothstep(0.4, 1.9, distance_m);
+    float near_coc = smoothstep(0.5, 4.3, world.z);
+    float far_coc = smoothstep(2.57, 10.0, distance_m);
+    float blur = max(frame * 0.74, max(far_coc, near_coc));
+    float size = 1.1 + 2.5 * blur + 1.94 * near_coc;
+    // A slightly softer band for flowers between the lane and the dais.
+    size += 0.55 * smoothstep(0.35, 0.98, distance_m) * (1.0 - smoothstep(1.35, 1.74, distance_m));
+    vec2 radius = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * size / 360.0;
     vec2 dir = vec2(1.0, 0.0);
     mat2 turn = mat2(vec2(-0.737369, 0.675490), vec2(-0.675490, -0.737369));
     vec3 disk = vec3(0.0);
-    for (int i = 0; i < 16; i++) {
-        float r = (float(i) + 0.5) / 16.0;
-        disk += textureLod(scene, uv + radius * dir * sqrt(r), 0.0).rgb * (1.7 - 1.4 * r);
+    float total = 0.0;
+    for (int i = 0; i < 28; i++) {
+        float r = (float(i) + 0.5) / 28.0;
+        vec2 tap = uv + radius * dir * sqrt(r);
+        float tap_z = mix(CLIP_SPACE_FAR, 1.0, textureLod(depth, tap, 0.0).r);
+        float tap_w = INV_PROJECTION_MATRIX[2].w * tap_z + INV_PROJECTION_MATRIX[3].w;
+        // An out-of-focus background must not drag a sharp foreground
+        // silhouette across the aperture. Retain a small edge transition.
+        float occluder = smoothstep(0.48, 2.3, (1.0 / view.w - 1.0 / tap_w) / stage_scale);
+        float weight = (1.0 - 0.48 * r * r) * (1.0 - 0.17 * occluder);
+        disk += textureLod(scene, tap, 0.0).rgb * weight;
+        total += weight;
         dir = turn * dir;
     }
-    ALBEDO = disk / 16.0;
+    ALBEDO = disk / total;
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_lens"]
@@ -122,24 +132,40 @@ render_mode unshaded, blend_disabled;
 uniform sampler2D scene : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 
 void fragment() {
-    // Canvas screen mipmaps supply the wide diffusion in Compatibility.
+    // Smooth the broad lobes across mip boundaries. Take the narrow
+    // highlight from the focused image so the casting retains its profile.
     vec2 uv = SCREEN_UV;
     float lod = max(0.0, log2(1.0 / (360.0 * SCREEN_PIXEL_SIZE.y)));
-    float edge = smoothstep(0.48, 1.38, length(uv * 2.0 - 1.0));
+    vec2 pixel = exp2(lod) * SCREEN_PIXEL_SIZE;
+    vec2 p = uv * 2.0 - 1.0;
+    float edge = smoothstep(0.54, 1.36, length(p));
     vec3 focused = textureLod(scene, uv, 0.0).rgb;
-    vec3 diffused = textureLod(scene, uv, lod + 1.35 + edge * 0.52).rgb;
-    vec3 bloom = textureLod(scene, uv, lod + 3.15).rgb;
-    vec3 halo = textureLod(scene, uv, lod + 4.55).rgb;
-    float skylight = smoothstep(0.19, 0.65, halo.b);
-    vec3 color = mix(focused, diffused, 0.34 + 0.21 * edge + 0.18 * skylight);
-    color = mix(color, bloom, 0.041 + 0.12 * skylight + 0.072 * edge);
-    color += max(bloom - color, vec3(0.0)) * (0.12 + skylight * 0.10);
-    color += max(halo - vec3(0.28), vec3(0.0)) * 0.19 * (1.0 - color);
-    // Broad skylight scattered onto the darker side of silhouettes.
-    vec3 spill = max(halo - focused, vec3(0.0));
-    color += spill * smoothstep(0.23, 0.69, halo.b) * 0.31;
-    color += vec3(0.037, 0.036, 0.028) * (1.0 - smoothstep(0.0, 0.22, color.g));
-    COLOR = vec4(color * (1.0 - edge * mix(0.31, 0.09, skylight)), 1.0);
+    vec3 scatter = textureLod(scene, uv, lod + 1.25).rgb;
+    vec3 bloom = vec3(0.0);
+    vec3 halo = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec2 d = vec2(float(i % 2) - 0.5, float(i / 2) - 0.5);
+        bloom += 0.25 * textureLod(scene, uv + 4.0 * pixel * d, lod + 2.16).rgb;
+        halo += 0.25 * textureLod(scene, uv + 13.0 * pixel * d, lod + 4.18).rgb;
+    }
+    float sky = smoothstep(0.19, 0.78, halo.b);
+    vec3 color = mix(focused, scatter, 0.31 + 0.21 * edge + 0.11 * sky);
+    color = mix(color, bloom, 0.064 + 0.092 * edge);
+    color += max(bloom - color, vec3(0.0)) * 0.14;
+    vec3 spill = max(halo - vec3(0.135), vec3(0.0));
+    color += spill * (0.097 + 0.14 * sky) * (1.0 - color);
+    color += max(halo - focused, vec3(0.0)) * 0.13 * sky;
+    color += vec3(0.040, 0.039, 0.036) * (1.0 - smoothstep(0.0, 0.24, color.g));
+    color *= 1.0 - edge * mix(0.21, 0.055, sky);
+    color *= 1.0 - (0.13 + 0.24 * p.x * p.x) * smoothstep(0.87, 1.02, uv.y);
+    // Fine luminance variation at the scale of the soft source picture.
+    // Keep it spatially stable and let it fall away in deep shadow.
+    vec2 cell = floor(uv / pixel);
+    vec3 seed = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
+    seed += dot(seed, seed.yzx + 33.33);
+    float grain = fract((seed.x + seed.y) * seed.z);
+    color += (grain - 0.5) * 0.011 * smoothstep(0.05, 0.25, color.g);
+    COLOR = vec4(color, 1.0);
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_diffusion"]
