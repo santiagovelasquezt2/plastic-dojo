@@ -6,6 +6,7 @@ extends Node3D
 
 signal prop_thrown(aim: Vector3)
 signal impact(knockout: bool)
+signal damaged_by(source: ActiveRagdollFighter, amount: int)
 signal combat_cue(kind: StringName, point: Vector3)
 signal moving_cue(kind: StringName, point: Vector3, source: Object)
 
@@ -59,6 +60,7 @@ const WINDOWS := {
 var bodies: Dictionary[StringName, RigidBody3D] = {}
 var pelvis: RigidBody3D
 var grounded := false
+var team := -1
 var action: StringName = &""
 var frame := 0.0
 var knocked_down := false
@@ -940,6 +942,8 @@ func sweep_fighters(start: Vector3, finish: Vector3, radius: float) -> Array[Nod
 	for hit in get_world_3d().direct_space_state.intersect_shape(_sweep_query, 64):
 		var other: Node = hit.collider.get_parent()
 		if other is ActiveRagdollFighter and other != self and other.health > 0 and not found.has(other):
+			if team >= 0 and other.team == team:
+				continue
 			found.append(other)
 	if found.size() > 1:
 		found.sort_custom(_fighter_precedes)
@@ -1118,6 +1122,8 @@ func _staff_contact(body: Node3D, _point: Vector3, speed: float, staff: WeaponPr
 
 func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		blockable := true, ceramic := false, tier := -1, incoming := Vector3.ZERO) -> bool:
+	if team >= 0 and source != self and source.team == team:
+		return false
 	if incoming == Vector3.ZERO:
 		incoming = (source.pelvis.global_position - pelvis.global_position).normalized()
 	if source._swept_target == self:
@@ -1140,8 +1146,10 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		combat_cue.emit(&"guard_fade", _tip())
 	var interrupted := _hit_state == HitTier.HEAVY_STAGGER and _hit_clock < 50
 	_interrupt()
-	var was_alive := health > 0
+	var before := health
 	health -= damage
+	if health < before:
+		damaged_by.emit(source, before - health)
 	# Legacy hazard calls carry no tier. A light strike can still
 	# bypass guard without sweeping a standing fighter off their feet.
 	var hazard := not blockable and tier < 0 and (source == self or damage > 8 or velocity.length() > 4.5)
@@ -1178,7 +1186,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 			var spin := 2.2 if low_sweep else 4.55
 			_tumble(-signf(velocity.x) * (3.7 if ceramic else spin))
 	impact.emit(health == 0)
-	if health == 0 and was_alive:
+	if health == 0 and before > 0:
 		combat_cue.emit(&"ko", bodies.Torso.global_position)
 	return true
 

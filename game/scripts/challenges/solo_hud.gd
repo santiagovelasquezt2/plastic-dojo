@@ -17,7 +17,11 @@ var statistics := {}
 var awards := {}
 var thresholds: Array = []
 var medal := 0
-var results := false
+var results := false:
+	set(value):
+		if value and not results and medal > 0 and controller:
+			controller.feedback.victory(1)
+		results = value
 var previous_best := 0
 var title := ""
 var lines: Array = []
@@ -25,6 +29,36 @@ var speech := false
 var combo := 0
 var enemy_health := -1.0
 var lip := PackedVector2Array()
+
+
+var _borrowed := -1
+var _keyboard_owner := false
+
+
+func _ready() -> void:
+	super()
+	visibility_changed.connect(_restore_lobby)
+	tree_exiting.connect(_restore_lobby.bind(true))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if menu and is_visible_in_tree() and event is InputEventJoypadButton and pads.ui_action(event) == &"ui_accept":
+		_borrowed = pads.event_seat(event)
+		if _borrowed > 0:
+			_keyboard_owner = 0 in pads.keyboard_seats
+			if _keyboard_owner:
+				pads.leave(0)
+			pads.swap_pad_slots(_borrowed)
+
+
+func _restore_lobby(exiting := false) -> void:
+	if _borrowed > 0 and (visible or exiting):
+		if 0 in pads.keyboard_seats:
+			pads.leave(0)
+		pads.swap_pad_slots(_borrowed)
+		_borrowed = -1
+		if _keyboard_owner:
+			pads.join_keyboard(0)
 
 
 func _draw() -> void:
@@ -64,7 +98,7 @@ func _draw() -> void:
 
 func _solo_strip() -> void:
 	var pointer := Rect2(5, 610, 30, 24)
-	_stamp(TRIM, pointer, Vector2(115, 41))
+	_stamp(TRIM, pointer, Vector2(115, 41), 1.7 if identifying == 0 else 1.0)
 	if _markers.has(1):
 		_stamp(TRIM, pointer, _markers[1] * BASE / size)
 	if _markers.has(2) and enemy_health > 0:
@@ -135,20 +169,19 @@ func _heading(text: String, center: Vector2, height := 36, color := BERRY) -> vo
 	draw_set_transform(Vector2.ZERO, 0, size / BASE)
 
 
-func _button(x: int, y: int, label: String, back := false) -> void:
-	_stamp(TYPE, Rect2(0 if back else 40, 900, 40, 40), Vector2(x, y))
-	draw_string(_bold, Vector2(x + 26, y + 8), label, 0, -1, 23, INK)
-
-
 func _lesson() -> void:
 	var center := 626 if speech else 640
 	_panel(Rect2(374, 42, 504 if speech else 532, 632), speech)
 	_heading(title, Vector2(center, 103))
 	for i in lines.size():
-		draw_string(_bold, Vector2(416, 165 + 33 * i), lines[i], 0, -1, 21, INK)
-	if speech:
-		_button(635, 633, "Back", true)
-	_button(771, 633, "Ok")
+		var origin := Vector2(416, 151 + 43 * i)
+		if lines[i] is Array:
+			var entry: Array = lines[i]
+			var item := [Prompts.button(pads, entry[0]), entry[1]]
+			Glyphs.prompt_row(self, pads.prompt_kind, [item], origin, 29)
+		else:
+			draw_string(_bold, origin + Vector2(0, 22), lines[i], 0, -1, 21, INK)
+	Prompts.draw(self, pads, &"lesson", Vector2(center, 630), 32, 411)
 
 
 func _results() -> void:
@@ -166,7 +199,7 @@ func _results() -> void:
 	if medal:
 		draw_string(_bold, Vector2(270, 332), "You've earned the Fists of %s!" % NAMES[medal], 1, 740, 23, INK)
 		_fist(Vector2(640, 403), medal, 3)
-	_button(822, 591, "Ok")
+	Prompts.draw(self, pads, &"ok", Vector2(816, 591))
 
 
 func _menu() -> void:
@@ -203,5 +236,4 @@ func _menu() -> void:
 				_digit(digits[j], 1063 - 18 * (digits.length() - j - 1), y)
 		for j in awards.get(i, 0):
 			_fist(Vector2(1106 + 32 * j, y), j + 1)
-	_button(792, 674, "Back", true)
-	_button(927, 674, "Select")
+	Prompts.draw(self, pads, &"select", Vector2(886, 674))

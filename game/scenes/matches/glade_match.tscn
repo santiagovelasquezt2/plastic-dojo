@@ -8,11 +8,13 @@
 [ext_resource type="PackedScene" path="res://scenes/characters/fighter_p2.tscn" id="6_mask"]
 [ext_resource type="PackedScene" path="res://scenes/vfx/combat_vfx.tscn" id="7_vfx"]
 [ext_resource type="Script" path="res://assets/stages/glade/match_hud.gd" id="8_clock"]
+[ext_resource type="PackedScene" path="res://scenes/characters/fighter_p3.tscn" id="9_pink"]
+[ext_resource type="PackedScene" path="res://scenes/characters/fighter_p4.tscn" id="10_blue"]
 
 [node name="GladeMatch" type="Node3D"]
 process_physics_priority = 20
 script = ExtResource("1_match")
-outfits = Array[PackedScene]([ExtResource("5_jacket"), ExtResource("6_mask")])
+outfits = Array[PackedScene]([ExtResource("5_jacket"), ExtResource("6_mask"), ExtResource("9_pink"), ExtResource("10_blue")])
 fighter_fill = 1.0
 
 [node name="Glade" parent="." instance=ExtResource("2_glade")]

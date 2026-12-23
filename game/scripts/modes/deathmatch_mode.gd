@@ -1,7 +1,11 @@
 extends "res://scripts/modes/mode_base.gd"
 
 # research/02, Mode 1. Carry partial tens across hits and respawns.
-var _remainder := [0, 0]
+var _remainder := PackedInt32Array()
+
+
+func build() -> void:
+	_remainder.resize(fighters.size())
 
 
 func damage(attacker: int, amount: int) -> void:
@@ -12,5 +16,5 @@ func damage(attacker: int, amount: int) -> void:
 			scores[attacker] += 1
 
 
-func knockout(attacker: int) -> void:
+func knockout(attacker: int, _victim: int) -> void:
 	scores[attacker] += 3 if damage_scoring else 1

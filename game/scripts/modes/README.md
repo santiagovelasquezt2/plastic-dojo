@@ -1,6 +1,6 @@
 # Local multiplayer
 
-Run the main scene and confirm the stage, mode and settings. The live card enables all four modes on each installed stage. The standalone card keeps the combinations recorded in the menu footage. The match still spawns two opponents, so the Team switch does not change scoring.
+Run the main scene and confirm the stage, mode and settings. The live card enables all four modes on each installed stage. The standalone card keeps the combinations recorded in the menu footage. [Direct launches](../../../README.md#play-with-two-to-four-fighters) support two to four fighters. At four seats the Team switch pairs P1 and P3 against P2 and P4 in every mode. Their HUD totals are shared. Friendly grabs, damage and Dodgeball KOs are disabled. Two teammates on the hill earn one stream of points, doubled if either poses.
 
 | Action | Player 1 | Player 2 | Controller |
 |---|---|---|---|

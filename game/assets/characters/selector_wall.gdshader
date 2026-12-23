@@ -19,10 +19,10 @@ void fragment() {
 	gold.g -= (.092 - .076 * depth) * smoothstep(135.0, 149.0, -p.x);
 	gold.g += (.027 + .095 * depth) * exp(-pow(abs(p.x+136.0)/6.0, 2.0));
 	gold.g -= (0.207 * depth + 0.015) * exp(-abs(d)/8.0);
-	vec3 recess = vec3(.997, .823 + .067 * smoothstep(65.0, 330.0, p.y), .035 + .01 * depth);
-	recess.g -= 0.019 * exp(-abs(d + 12.0) / 31.0);
+	vec3 recess = vec3(1., .831 + .081 * smoothstep(42.0, 288.0, p.y), .037 + .018 * depth);
+	recess.g -= 0.012 * exp(-abs(d + 12.0) / 31.0);
 	recess.g += 0.038 * exp(-abs(d)/18.0);
-	recess.gb += vec2(.018, .01) * exp(-abs(d + 14.0)/17.0);
+	recess.gb += vec2(.009, .006) * exp(-abs(d + 14.0)/17.0);
 	vec3 c = mix(recess, gold, smoothstep(-2.5, .45, d));
 	c -= vec3(.052, .081 + .112 * depth, .043) * exp(-abs(d + .25)/1.4);
 	c += vec3(0.0, 0.036, 0.075) * exp(-abs(d + 3.0) / 3.0);

@@ -55,15 +55,17 @@ void fragment() {
 	vec2 uv = UV * vec2(1.0, 2.25);
 	float pit = texture(grain, uv).r - 0.5;
 	float ripple = texture(grain, uv * 2.16 + 0.32).r - 0.5;
-	float gloss = smoothstep(0.26, 0.62, COLOR.b);
-	float glint = smoothstep(0.08, 0.19, pit + ripple);
-	vec3 color = COLOR.rgb * (1.0 + 0.29 * pit);
-	color += gloss * (0.45 * pit + 0.79 * ripple + 0.067 * glint) * vec3(0.77, 0.9, 1.0);
-	// A small moving reflection follows the viewing angle at the shoulder.
-	vec3 N = normalize(NORMAL + vec3(pit, ripple, 0.0) * 0.67);
+	float gloss = smoothstep(0.31, 0.65, COLOR.g);
+	float grain_light = pit + 0.56 * ripple;
+	vec3 color = COLOR.rgb * (1.0 + 0.16 * grain_light);
+	// The small pale reflection over the ribs breaks up over pitted enamel.
+	// Keep the grazing highlight broad and amber on the taper into the tail.
+	vec3 N = normalize(NORMAL + vec3(pit, ripple, 0.0) * 0.44);
 	vec3 key = normalize((VIEW_MATRIX * vec4(-0.29, -0.70, 0.65, 0.0)).xyz);
-	float shine = pow(max(0.0, dot(reflect(-VIEW, N), key)), 32.0);
-	EMISSION = display_color(color + gloss * shine * vec3(0.11, 0.14, 0.16));
+	float shine = pow(max(0.0, dot(reflect(-VIEW, N), key)), 14.0);
+	float flecks = smoothstep(0.11, 0.23, grain_light);
+	color += gloss * (0.34 * grain_light + 0.053 * flecks + 0.095 * shine) * vec3(1.0, 0.96, 0.74);
+	EMISSION = display_color(color);
 	ALBEDO = vec3(0.0);
 }
 """
@@ -75,57 +77,49 @@ void fragment() {
 	ALBEDO = vec3(0.0);
 	float facing = min(1.0, abs(dot(NORMAL, VIEW)));
 	// The fine cable fades into the haze at its edges.
-	ALPHA = cable ? 0.068 * facing : 0.19 + 0.32 * pow(1.0 - facing, 3.0);
+	ALPHA = cable ? 0.104 * facing : 0.19 + 0.32 * pow(1.0 - facing, 3.0);
 }
 """
 
 const WATER := DISPLAY + """
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform mat4 world_to_stage;
 void fragment() {
-	// Recover the builder's dock coordinates from the water plane.
+	// UVs map to the water plane in dock units. Low, broad swells break up
+	// the sky reflection without turning the sea into horizontal stripes.
 	vec2 p = UV * vec2(320.0, 310.0);
 	vec3 waves = texture(grain, UV).rgb;
-	vec3 detail = texture(grain, UV * vec2(2.3, 1.7) + 0.37).rgb;
 	float swell = waves.r - 0.5;
-	float ripple = waves.g + 0.45 * detail.g - 0.725;
-	float crest = waves.b * (0.38 + waves.r) + 0.34 * detail.b;
-	vec3 water = COLOR.rgb * (1.0 + 0.25 * swell + 0.19 * ripple);
-	// The long wind streaks remain visible between the near posts.
-	float streak = texture(grain, UV * vec2(0.79, 1.73) + vec2(0.0, swell * 0.017)).g;
-	water += vec3(0.105, 0.105, 0.069) * crest;
-	water += vec3(0.13, 0.13, 0.09) * (streak - 0.5) * smoothstep(-120.0, 44.0, p.y);
-
-	// Intersect the reflected sightline with the five pilings at z = 36.
-	vec2 eye = CAMERA_POSITION_WORLD.xz * 38.0;
-	float x = p.x + (eye.x - p.x) * (36.0 - p.y) / max(1.0, eye.y - p.y);
-	x = x / 0.937 + 320.0 + (swell + ripple) * 11.0;
-	float dx = min(min(abs(x-142.0), abs(x-234.0)), abs(x-301.0));
-	dx = min(dx, min(abs(x-401.0), abs(x-488.0)));
-	float shadow = (1.0 - smoothstep(2.0, 12.0, dx)) * smoothstep(24.0, 36.0, p.y);
-	water *= 1.0 - shadow * (1.0 - smoothstep(38.0, 96.0, p.y)) * 0.66;
-
-	float fog = smoothstep(2500.0, 4880.0, -p.y);
-	EMISSION = display_color(mix(water, vec3(0.83, 0.78, 0.49), fog * 0.87));
+	float ripple = waves.g - 0.5;
+	float depth = smoothstep(42.0, 440.0, -p.y);
+	vec2 eye = (world_to_stage * vec4(CAMERA_POSITION_WORLD, 1.0)).xz * 38.0;
+	float close_up = 1.0 - smoothstep(270.0, 570.0, eye.y);
+	vec3 water = COLOR.rgb * (1.0 + 0.126 * swell + 0.072 * ripple);
+	water += vec3(0.040, 0.043, 0.032) * waves.b;
+	// Sparse glints on ripples in the shallows.
+	float broken = texture(grain, UV * vec2(1.9, 2.5) + vec2(swell*0.07, ripple*0.09)).b;
+	float glints = 1.0 + 1.58 * close_up + 1.21 * smoothstep(50.0, 225.0, -p.y);
+	water += vec3(0.074, 0.075, 0.058) * broken * glints;
+	// Intersect a reflected ray with the post line, spreading the footprint
+	// with distance from each wet foot. Do the same for both rock banks.
+	float run = max(0.0, p.y - 36.0);
+	float slope = (p.x - eye.x) / max(1.0, eye.y - p.y);
+	float drift = (swell + 0.6 * ripple) * (3.0 + 0.23 * run);
+	float x = (p.x + slope * run) / 0.937 + 320.0 + drift;
+	float dx = min(min(abs(x-138.0), abs(x-232.0)), abs(x-299.0));
+	dx = min(dx, min(abs(x-401.0), abs(x-489.0)));
+	float width = 6.2 + 0.29 * run;
+	float post = exp(-pow(dx / width, 2.0)) * smoothstep(26.0, 39.0, p.y);
+	post *= exp(-run / 39.0);
+	vec2 bank_x = (p.x + slope * (p.y - vec2(60.0, 110.0))) / vec2(0.895, 0.807) + 320.0 + drift;
+	vec2 delta = (bank_x - vec2(82.0, 556.0)) / vec2(43.0, 59.0);
+	vec2 rock = exp(-delta * delta) * smoothstep(vec2(26.0, 46.0), vec2(61.0, 107.0), vec2(p.y));
+	float reflectance = min(1.0, 0.59 * post + dot(rock, vec2(0.44, 0.54)));
+	water = mix(water, vec3(0.072, 0.091, 0.076), reflectance);
+	water = mix(water, vec3(0.22, 0.36, 0.30), 0.088 * (1.0 - depth));
+	float fog = smoothstep(2680.0, 5190.0, -p.y + 230.0 * swell);
+	EMISSION = display_color(mix(water, vec3(0.84, 0.78, 0.49), fog * 0.72));
 	ALBEDO = vec3(0.0);
-}
-"""
-
-# Local falloff keeps each flower soft as the camera moves across the stage.
-const FLOWERS := DISPLAY + """
-void fragment() {
-	vec2 p = (UV - 0.5) * 2.8;
-	float radius = length(p);
-	float angle = atan(p.y, p.x + 0.00001);
-	float petals = cos(19.0 * angle + 0.45 * sin(5.0 * angle));
-	petals = smoothstep(-1.0, 0.88, petals) * 2.0 - 1.0;
-	float focus = smoothstep(0.37, 0.86, COLOR.r);
-	float edge = 0.89 + focus * (0.102 * petals + 0.04 * sin(7.0 * angle));
-	float blur = mix(0.50, 0.44, focus);
-	vec3 pink = vec3(0.51, 0.235, 0.33) * (1.0 + petals * focus * 0.085 * smoothstep(0.25, 0.75, radius));
-	float center = 1.0 - smoothstep(0.13, 0.44, radius);
-	EMISSION = display_color(mix(pink, vec3(0.72, 0.56, 0.18), center));
-	ALBEDO = vec3(0.0);
-	ALPHA = (0.70 + focus * 0.05) * (1.0 - smoothstep(edge-blur, edge+blur, radius));
 }
 """
 
@@ -150,13 +144,9 @@ func _ready() -> void:
 	lacquer.code = LACQUER
 	var glass := Shader.new()
 	glass.code = GLASS
-	var flowers := Shader.new()
-	flowers.code = FLOWERS
 	for mesh: MeshInstance3D in $Scenery.get_children():
 		var material := ShaderMaterial.new()
-		if mesh.name == &"flowers":
-			material.shader = flowers
-		elif mesh.name == &"lacquer":
+		if mesh.name == &"lacquer":
 			material.shader = lacquer
 			material.set_shader_parameter("grain", MAPS[&"rock"])
 		elif mesh.name == &"glass" or mesh.name == &"wire":
@@ -171,6 +161,8 @@ func _ready() -> void:
 		mesh.material_override = material
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	$Scenery/basket.visible = show_basket
+	set_notify_transform(true)
+	_update_optics()
 	if Engine.is_editor_hint():
 		return
 	process_physics_priority = 1
@@ -190,6 +182,19 @@ func _ready() -> void:
 	volume.position.y = water_level / ActiveRagdollFighter.H - volume.shape.size.y * 0.5
 	water_entered.connect(_on_water_entered)
 	$WaterHazard.body_entered.connect(water_entered.emit)
+
+
+# Matches scale the scenery and its camera together by the fighter height.
+# Keep focus distances, sea level and reflections in the authored space.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED and is_node_ready():
+		_update_optics()
+
+
+func _update_optics() -> void:
+	var to_stage := global_transform.affine_inverse()
+	$Scenery/water.material_override.set_shader_parameter("world_to_stage", to_stage)
+	$Camera3D/Lens.mesh.material.set_shader_parameter("world_to_stage", to_stage)
 
 
 func _ledge(label: String, pixels: Array) -> void:
