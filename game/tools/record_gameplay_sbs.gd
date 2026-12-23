@@ -249,7 +249,7 @@ func _stage_move() -> bool:
 			lens = Vector3(-.16, 1.5, 6.05)
 		"staff", "staff_deck":
 			a = Vector2(1.44, .17)
-			b = Vector2(-3.77, .32)
+			b = Vector2(3.82 if shot == "staff" else -3.77, .32)
 			lens = Vector3(-.25, 1.34, 5.75)
 		"grab_hold":
 			b = Vector2(.02, .005)
@@ -632,7 +632,7 @@ func _drive_move(f: int, edge: bool) -> void:
 # The weapon motor supplies the response, with no edits to the shaft,
 # fighter transforms, hit results or fall after release.
 const STAFF_AIM := [
-	Vector2(0, 76), Vector2(5, 68), Vector2(16, -53), Vector2(21, -45),
+	Vector2(0, 88), Vector2(5, 77), Vector2(16, -53), Vector2(21, -45),
 	Vector2(32, 36), Vector2(44, -14), Vector2(50, -21), Vector2(65, 51),
 	Vector2(72, 26), Vector2(78, -28), Vector2(86, 22), Vector2(96, -24),
 	Vector2(111, 28), Vector2(124, -8), Vector2(136, 6), Vector2(144, 0),
@@ -654,7 +654,7 @@ func _drive_staff(f: int, edge: bool) -> void:
 			if f <= b.x:
 				var a: Vector2 = STAFF_AIM[i - 1]
 				var pitch := remap(f, a.x, b.x, a.y, b.y)
-				prop.swing(Vector2.from_angle(deg_to_rad(pitch)))
+				p1.swing_prop(Vector2.from_angle(deg_to_rad(pitch)) * .65)
 				break
 	if not p1.grounded and p1.pelvis.linear_velocity.y > 4:
 		_once("jump")
@@ -673,7 +673,7 @@ func _drive_staff(f: int, edge: bool) -> void:
 		_once("flat")
 	var pan := smoothstep(8, 83, f)
 	var travel := smoothstep(92, 129, f)
-	arena.camera.position = Vector3(-.35, 1.51, 6.36).lerp(Vector3(-1.92, 2.20, 5.14), pan)
+	arena.camera.position = Vector3(-.78, 1.69, 6.45).lerp(Vector3(-1.92, 2.20, 5.14), pan)
 	arena.camera.position.x += travel * .78
 
 

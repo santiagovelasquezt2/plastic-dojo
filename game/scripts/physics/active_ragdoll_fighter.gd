@@ -1744,7 +1744,8 @@ func _timeline(dt: float) -> Motion.Pose:
 			_grab_clock = 48
 		return pose
 	if _weapon_clock >= 0 and is_instance_valid(held_prop) and held_prop.kind == &"staff":
-		var pose := Motion.sample(Motion.STAFF, _weapon_clock)
+		# A light stick sweep leaves the walking and jumping legs in control.
+		var pose := Motion.sample(Motion.STAFF, _weapon_clock) if _staff_turn else base
 		if _staff_turn:
 			# Compensate for the shaft motor's ~45 ms response time.
 			var next := Motion.sample(Motion.STAFF, _weapon_clock + 2.5)

@@ -269,6 +269,10 @@ func _staff_socket() -> void:
 	centre.x += side * (.07 + .16 * steep)
 	centre.y += .035 - .055 * steep
 	centre.z += .26
+	if (not holder._staff_turn or holder._weapon_clock < 0) and holder.action == &"":
+		# On a rising diagonal, lead with the high cap clear of the brim.
+		centre.x += .17 * sin(2 * rotation.z) - side * .11 * steep
+		centre.z += .065 * steep
 	if holder.action == &"throw":
 		var pull := smoothstep(0, 4, holder.frame)
 		var cast := smoothstep(4, 9, holder.frame)
@@ -428,6 +432,8 @@ func _physics_process(dt: float) -> void:
 			var turn := angle_difference(rotation.z, _angle)
 			var whip := kind in [&"fish", &"nunchaku"] and holder._whip_turn and holder._weapon_clock >= 0
 			var speed := clampf(turn * 44, -29, 29) if whip else clampf(turn * 22, -16, 16)
+			if kind == &"staff" and (not holder._staff_turn or holder._weapon_clock < 0) and holder.action == &"":
+				speed = clampf(turn * 36, -23, 23)
 			if whip and kind == &"nunchaku":
 				# Drive the two hinges toward extension with a lagging
 				# angle. The pins set the reach even during reversals.

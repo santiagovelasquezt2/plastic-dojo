@@ -204,6 +204,8 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 			# Rotate the shoulder line with the grip pair. The palms
 			# exchange screen sides without jumping across the shaft.
 			yaw = -12 + rad_to_deg(fighter.held_prop.rotation.z) * fighter.facing
+			if (not fighter._staff_turn or fighter._weapon_clock < 0) and fighter.action == &"":
+				yaw *= .4
 		if fighter.action == &"throw":
 			yaw += 42 * (1 - smoothstep(3, 8, fighter.frame))
 	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw))

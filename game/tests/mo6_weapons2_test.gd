@@ -17,6 +17,7 @@ func _run() -> void:
 	await _shelf(-5.82, -6.28)
 	await _lever()
 	await _direct_cast()
+	await _aimed_staff()
 	_weapon_effects()
 	print("[MO6_WEAPONS2] %s %d Hz assertions=%d failures=%d" % [
 		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
@@ -256,3 +257,41 @@ func _weapon_effects() -> void:
 		_check(fx._tracked.is_empty() and fx.mesh.get_surface_count() == 0, "no stale trail", cue)
 		item.free()
 	fx.free()
+
+
+func _aimed_staff() -> void:
+	var arena = MATCH.instantiate()
+	root.add_child(arena)
+	for f: ActiveRagdollFighter in arena.fighters:
+		_equip(f, "staff")
+	var raised := [false, false]
+	var lowered := [false, false]
+	for i in 36 * step:
+		for f: ActiveRagdollFighter in arena.fighters:
+			var pitch := lerpf(76, -45, smoothstep(5, 18, float(i) / step))
+			f.swing_prop(Vector2.from_angle(deg_to_rad(pitch)) * .65)
+			f.set_move(-f.facing * .25 if i == 0 else .25 * f.facing)
+		await physics_frame
+		await process_frame
+		for j in 2:
+			var f: ActiveRagdollFighter = arena.fighters[j]
+			var staff: WeaponProp = f.held_prop
+			_check(not f._staff_turn and f._motion.clip != Motion.STAFF, "walk while aiming")
+			_check(staff != null and staff.holder == f, "steering grip", i)
+			var pitch := staff.rotation_degrees.z
+			if i >= 6 * step and i < 10 * step:
+				raised[j] = raised[j] or pitch > 60
+			if i > 19 * step:
+				lowered[j] = lowered[j] or pitch < -40
+			if i >= 6 * step:
+				var shape: CollisionShape3D = staff.get_node("Collision")
+				var span := _palm(f, "L").distance_to(_palm(f, "R"))
+				_check(span > .34 and span < .87, "steering hand span", [i, span])
+				for side in ["L", "R"]:
+					var local := shape.to_local(_palm(f, side))
+					_check(Vector2(local.x, local.z).length() < .15, "steering wrist", [i, local])
+				if absf(pitch) > 50:
+					_check(shape.global_position.z - f.bodies.Head.global_position.z > .30, "brim clearance")
+	for j in 2:
+		_check(raised[j] and lowered[j], "lever reverses while walking", j)
+	arena.free()
