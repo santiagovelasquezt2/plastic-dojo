@@ -27,6 +27,7 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform float texture_amount = 1.0;
 uniform float response = 0.0;
+uniform bool polished = false;
 uniform bool falling = false;
 void vertex() {
 	if (falling) {
@@ -39,6 +40,13 @@ void vertex() {
 void fragment() {
 	vec3 pattern = texture(grain, UV).rgb * (255.0 / 128.0);
 	vec3 rgb = clamp(COLOR.rgb * mix(vec3(1.0), pattern, texture_amount), vec3(0.0), vec3(1.0));
+	if (polished) {
+		// The two bright openings in the sky reflect across the carved ridges.
+		vec3 reflection = reflect(-VIEW, NORMAL);
+		float sun = pow(max(0.0, dot(reflection, normalize(vec3(0.52,0.79,-0.32)))), 24.0);
+		float rim = pow(max(0.0, dot(reflection, normalize(vec3(-0.72,0.43,-0.54)))), 12.0);
+		rgb += vec3(0.43,0.31,0.17) * (sun + 0.67*rim) * smoothstep(0.055,0.23,rgb.r);
+	}
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
 	vec3 base = OUTPUT_IS_SRGB ? rgb : linear_rgb;
 	EMISSION = base;
@@ -86,6 +94,7 @@ func _ready() -> void:
 				grain = SKY
 			&"lions", &"guards":
 				grain = CARVING
+				mat.set_shader_parameter("polished", mesh.name == &"lions")
 			&"pendulum":
 				grain = METAL
 			&"pagoda":
