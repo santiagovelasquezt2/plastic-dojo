@@ -13,7 +13,7 @@ const FILAMENT := Color("bde6ff")
 const ALPHA_BURSTS := [&"dust", &"mist"]
 const LENGTH := {
 	&"recovery_ring": 24, &"parry": 9,
-	&"hit": 16, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
+	&"hit": 16, &"weapon_hit": 6, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
 }
@@ -152,6 +152,11 @@ func _guard_mask(image: Image, noise: FastNoiseLite) -> void:
 
 
 func trigger(kind: StringName, point: Vector3) -> void:
+	if kind == &"weapon_hit" and not _bursts.is_empty():
+		var contact := _bursts.back() as Effect
+		if contact.kind == &"hit" and contact.frame == 0 and contact.origin == point:
+			contact.kind = kind
+			return
 	if kind in [&"punch", &"kick"]:
 		audio.play(kind)
 		kind = &"hit"
@@ -186,7 +191,7 @@ func _spawn(kind: StringName, point: Vector3) -> Effect:
 
 
 func track(kind: StringName, point: Vector3, source: Object) -> void:
-	if kind not in [&"guard", &"charge", &"palm", &"chi_aura", &"firefly", &"lightning_ball"]:
+	if kind not in [&"staff_trail", &"whip_trail", &"guard", &"charge", &"palm", &"chi_aura", &"firefly", &"lightning_ball"]:
 		return
 	var id := source.get_instance_id()
 	var effect: Effect = _tracked.get(id)
@@ -197,6 +202,10 @@ func track(kind: StringName, point: Vector3, source: Object) -> void:
 		_tracked[id] = effect
 		if SOUND.has(kind):
 			effect.voice = audio.play(SOUND[kind])
+	if kind in [&"staff_trail", &"whip_trail"]:
+		var travel := effect.origin.distance_to(point)
+		if travel > .001 and travel < .85:
+			_spawn(kind, effect.origin).end = point
 	if kind == &"firefly":
 		var delta_pos := point - effect.origin
 		var motion := Vector2(delta_pos.x, delta_pos.y)
@@ -436,6 +445,18 @@ func _draw_burst(effect: Effect) -> void:
 			_glow(Vector2(effect.facing * 0.09, 0).rotated(effect.angle), 0.36, Color("99a7f5"), fade * fade)
 		&"guard_fade":
 			_guard(effect.facing, effect.angle, 1.0, fade, effect.guard_age + f)
+		&"staff_trail", &"whip_trail":
+			var d := (effect.end - effect.origin) / H
+			var tint := Color("ff8177") if effect.kind == &"staff_trail" else Color("a2eaff")
+			_line(Vector2.ZERO, Vector2(d.x, d.y), .056 * (.5 + .5 * fade), tint, fade * .4)
+		&"weapon_hit":
+			var alpha := fade * fade
+			_glow(Vector2.ZERO, .35 + .1 * t, Color("ffc8bc"), alpha * .68)
+			_glow(Vector2.ZERO, .16, Color("fffdfa"), alpha * .88)
+			for i in 12:
+				var axis := Vector2.from_angle(effect.phase + i * TAU / 12)
+				var r := (.11 + .025 * (i % 3)) * (1 + t)
+				_line(axis * r * (.3 + .5 * t), axis * r, .018, Color("fff0d0"), fade * .84)
 		&"hit":
 			_contact(f, effect.phase)
 		&"chi_pulse":
