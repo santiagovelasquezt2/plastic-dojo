@@ -531,6 +531,8 @@ func _seek_equipment(route := Vector2.INF) -> bool:
 	var nearest := Vector2.INF
 	# BotWorld sorts equal-distance candidates by position, kind, velocity.
 	for prop in _seen.props:
+		if prop.kind == &"chi_statue": # Village's fixed charm, collected on contact
+			continue
 		var offset: Vector2 = prop.pos - _self.pos
 		if prop.vel.length_squared() >= 16 or offset.length_squared() > 13 or offset.y < -3.9:
 			continue

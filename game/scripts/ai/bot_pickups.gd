@@ -38,7 +38,7 @@ func tick(arena: Node3D, ticks: int) -> void:
 	_ticks = _rng.randi_range(12, 18) * Engine.physics_ticks_per_second
 	var occupied: Array[Vector3] = []
 	for prop: WeaponProp in arena.get_tree().get_nodes_in_group(WeaponProp.GROUP):
-		if not arena.is_ancestor_of(prop) or prop.is_queued_for_deletion():
+		if not arena.is_ancestor_of(prop) or prop.is_queued_for_deletion() or prop.kind == &"chi_statue":
 			continue
 		# Loose bodies can float in the water or fall through a cliff lane.
 		# Neither should consume a slot for the rest of the round.
