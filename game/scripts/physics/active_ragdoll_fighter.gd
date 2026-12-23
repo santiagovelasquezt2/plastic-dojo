@@ -343,6 +343,10 @@ func set_move(axis: float, running := false) -> void:
 	_run = running
 
 
+func has_melee_weapon() -> bool:
+	return is_instance_valid(held_prop) and held_prop.kind in [&"staff", &"nunchaku", &"fish"]
+
+
 func swing_prop(aim: Vector2, full_turn := false) -> void:
 	if is_instance_valid(held_prop) and aim.length_squared() > 0.04:
 		if held_prop.kind in [&"nunchaku", &"fish"] and _weapon_clock < 0:

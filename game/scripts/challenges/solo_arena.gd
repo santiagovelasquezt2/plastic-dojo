@@ -147,6 +147,8 @@ func command(event: InputEvent) -> StringName:
 		_pause.pause()
 		get_viewport().set_input_as_handled()
 		return &""
+	if player and player.has_melee_weapon() and action in RISING_ATTACKS:
+		action = pads.combat_action(event, action)
 	return action
 
 
@@ -154,6 +156,13 @@ func control(move: StringName, pressed: bool) -> void:
 	if move == &"grab":
 		grab_held = pressed
 	if pressed:
+		if move in RISING_ATTACKS and player.has_melee_weapon():
+			var aim := _aim(0)
+			_stances[0].release()
+			player.swing_prop(aim if aim != Vector2.ZERO else Vector2.UP, true)
+			return
+		if move in [&"heavy_punch", &"heavy_kick", &"pad_punch", &"pad_kick"] and player.has_melee_weapon():
+			move = &"throw"
 		player.press(move, _aim(0), move in [&"grab", &"lightning_ball", &"meditate"])
 	elif move in [&"grab", &"guard", &"lightning_ball", &"meditate"] and player.action in [move, &""]:
 		player.release_action()
