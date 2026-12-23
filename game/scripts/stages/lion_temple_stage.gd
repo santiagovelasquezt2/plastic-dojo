@@ -28,16 +28,25 @@ uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform float texture_amount = 1.0;
 uniform float response = 0.0;
 uniform bool polished = false;
+uniform bool bronze = false;
+uniform bool steps = false;
 uniform float exposure = 1.0;
 uniform bool gong = false;
 uniform bool horizon = false;
 varying vec2 disc;
 varying float haze;
+varying float mist;
 void vertex() {
+	if (steps) {
+		// The staircase climbs backwards into the sunlit landing.
+		mist = smoothstep(1.35, 3.24, VERTEX.y) * smoothstep(3.2, 5.8, -VERTEX.z)
+			* (1.0 - smoothstep(6.3, 10.45, -VERTEX.z))
+			* (1.0 - smoothstep(1.14, 1.75, abs(VERTEX.x)));
+	}
 	if (horizon) {
 		// The closer camera looks into the sun over the stair landing.
 		float distance_to_lane = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).z;
-		haze = 1.0 - smoothstep(9.5, 12.4, distance_to_lane);
+		haze = 1.0 - smoothstep(10.5, 12.4, distance_to_lane);
 	}
 	if (gong) {
 		vec2 delta = VERTEX.xy * 46.25 + vec2(0.0, 123.0);
@@ -48,23 +57,27 @@ void fragment() {
 	vec3 pattern = texture(grain, UV).rgb * (255.0 / 128.0);
 	vec3 rgb = clamp(COLOR.rgb * exposure * mix(vec3(1.0), pattern, texture_amount), vec3(0.0), vec3(1.0));
 	if (horizon) {
-		rgb = mix(rgb, vec3(1.0,0.87,0.71), haze * (0.065 + 0.38 * smoothstep(0.65,0.89,rgb.r)));
+		rgb = mix(rgb, vec3(1.0,0.87,0.71), haze * (0.048 + 0.29 * smoothstep(0.65,0.89,rgb.r)));
+	}
+	if (steps) {
+		rgb = mix(rgb, vec3(0.74,0.55,0.40), mist * 0.45);
 	}
 	if (gong) {
 		// Keep the reflection upstage as the turned lip rotates past it.
 		float radius = length(disc);
-		float edge = 1.0 - smoothstep(0.24, 0.98, abs(radius-19.8));
+		float edge = 1.0 - smoothstep(0.1, 0.71, abs(radius-19.85));
 		float lit = max(0.0, dot(disc, vec2(-0.8, 0.6)) / max(radius, 0.01));
-		vec2 glint = (disc - vec2(-4.2, 12.5)) / vec2(4.0, 2.3);
-		rgb += vec3(0.46,0.39,0.31) * edge * (0.12+pow(lit, 3.0))
-		     + vec3(0.39,0.36,0.33) * exp(-dot(glint,glint)) * pattern.r;
+		vec2 glint = (disc - vec2(-4.8, 12.1)) / vec2(2.8, 2.2);
+		rgb += vec3(0.29,0.19,0.12) * edge * (0.17+pow(lit, 4.0))
+		     + vec3(0.45,0.40,0.32) * exp(-dot(glint,glint)) * pow(pattern.r, 3.5);
 	}
-	if (polished) {
+	if (polished || bronze) {
 		// The two bright openings in the sky reflect across the carved ridges.
 		vec3 reflection = reflect(-VIEW, NORMAL);
 		float sun = pow(max(0.0, dot(reflection, normalize(vec3(0.52,0.79,-0.32)))), 24.0);
 		float rim = pow(max(0.0, dot(reflection, normalize(vec3(-0.72,0.43,-0.54)))), 12.0);
-		rgb += vec3(0.34,0.25,0.15) * (sun + 0.67*rim) * smoothstep(0.055,0.23,rgb.r);
+		float strength = bronze ? 0.48 : 0.92;
+		rgb += vec3(0.34,0.25,0.15) * (sun + 0.67*rim) * smoothstep(0.041,0.18,rgb.r) * strength;
 	}
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
 	vec3 base = OUTPUT_IS_SRGB ? rgb : linear_rgb;
@@ -112,17 +125,24 @@ func _ready() -> void:
 			&"sky":
 				grain = SKY
 				mat.set_shader_parameter("horizon", true)
-			&"lions", &"lions_east", &"guards", &"guards_east":
+			&"lions", &"guards", &"guards_east":
 				grain = CARVING
-				mat.set_shader_parameter("polished", mesh.name in [&"lions", &"lions_east"])
+				mat.set_shader_parameter("polished", mesh.name == &"lions")
+				mat.set_shader_parameter("bronze", mesh.name != &"lions")
+				mat.set_shader_parameter("texture_amount", 0.76)
 				if mesh.name == &"guards_east":
-					mat.set_shader_parameter("exposure", 1.19)
+					mat.set_shader_parameter("exposure", 1.22)
+			&"stone":
+				mat.set_shader_parameter("steps", true)
+			&"flowers":
+				mat.set_shader_parameter("texture_amount", 0.32)
 			&"pendulum":
 				grain = METAL
 				mat.set_shader_parameter("gong", true)
 			&"pagoda":
 				mat.set_shader_parameter("horizon", true)
 				mat.set_shader_parameter("texture_amount", 0.0)
+				mat.set_shader_parameter("steps", true)
 			&"deck", &"floor":
 				mat.set_shader_parameter("response", 0.12)
 		mat.set_shader_parameter("grain", grain)
