@@ -2,11 +2,28 @@
 
 An original local party brawler with articulated toy fighters. Godot 4.8 runs Jolt at 120 Hz. The target display is a 60 Hz TV.
 
-## CPU opponents in the current rebuild
+## Play with two to four fighters
 
-The live match has two seats. With fewer than two pads at startup, P2 starts as a Normal CPU in all four modes. Press **B on the keyboard** or **Back on a pad** to give P2 to a player or switch it back to CPU control. Returning to selection keeps the seats and difficulty for the next match.
+Run `./play.sh` for stage and mode selection. At startup, one player gets a Normal CPU opponent. Two to four connected pads start with that many human seats. Press a button on each pad in player order. **B on the keyboard** or **Create / View on a pad** switches P2 between human and CPU. After the result, confirm the same selections to play again with the same seats, outfits and difficulty.
 
-For the seat settings, footage observations and headless test commands see [Bots](PROGRESS.md#bots). The older four-player lobby instructions below describe the archived build.
+To choose a lineup directly, put match arguments after `--`. The first three examples put you against one, two and three bots.
+
+```sh
+./play.sh -- --players=2 --bots=1 --mode=Dodgeball --stage=Windmill
+./play.sh -- --players=3 --bots=1,2 --mode="Capture the Fish" --stage=Village
+./play.sh -- --players=4 --bots=1,2,3 --difficulty=2 --mode=Deathmatch --stage=Glade --seed=7
+./play.sh -- --players=4 --bots= --teams --mode="King of the Hill" --stage="City Park"
+./play.sh -- --players=4 --keyboard --bots=
+```
+
+- **Seats use zero-based indices.** `--bots=1,3` puts CPUs in P2 and P4. An empty `--bots=` selects all humans. Omit the flag to fill open seats after counting connected pads and reserving at least one human.
+- Use `--keyboard` to reserve P1 for the keyboard when joining with up to three pads. Without it, the two keyboard layouts share P1 and P2 with their pads. Up to four fighters play at a time.
+- `--difficulty=2` sets every CPU to Hard. A list such as `--difficulty=1,0,2,3` follows absolute seat order. Levels run from 0 Easy through 1 Normal, 2 Hard, 3 Expert and 4 Master Bao.
+- `--teams` with four seats pairs P1 and P3 in Red against P2 and P4 in Blue. Teammates share the score and cannot damage each other. Smaller matches use individual scores.
+- `--custom=-1,2,-1,4` equips P2 and P4 from editor slots 2 and 4. Slots run from 0 to 4. Use `-1` for a seat's usual outfit. Unsaved slots use editor presets.
+- `--seconds=30` starts a short round. For automated playback, add `--headless --fixed-fps 120 --quit-after 4100` **before** the `--` separator. For a 30-second round this includes the result and menu return.
+
+See [match checks and review frames](PROGRESS.md#live-matches) for coverage and [Bots](PROGRESS.md#bots) for the CPU behaviour study. The archived lobby notes below describe an older build.
 
 ## Play on a Mac
 
@@ -29,7 +46,7 @@ Open **System Settings > Bluetooth**, put the controller in pairing mode and sel
 - On a powered-off DualSense or DualSense Edge, hold **Create + PS** until the light bar flashes. On DualShock 4 use **Share + PS**. A USB-C data cable also works with DualSense. See [Apple’s PlayStation instructions](https://support.apple.com/en-us/111100).
 - On an Xbox Series or Bluetooth-capable Xbox One controller, turn it on and hold the **pairing button** until the Xbox button flashes. See [Apple’s Xbox instructions](https://support.apple.com/en-us/111101). For wired play, use a data cable appropriate to the controller, such as USB-C on Series. Xbox 360 and older non-Bluetooth One controllers need a compatible wired connection or receiver that macOS and SDL recognize.
 
-Launch with `./play.sh`. Press a button on each pad in player order. The terminal prints the player number, controller name, family and device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. Match the player number to the marker over the fighter. The router holds four seats across rematches and menu visits. The current match scene uses P1 and P2. Both keyboard layouts stay active alongside the pads.
+Launch with `./play.sh`. Press a button on each pad in player order. The terminal prints the player number, controller name, family and device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. Match the player number to the marker over the fighter. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
 
 | Action | PlayStation | Xbox | P1 keyboard | P2 keyboard |
 |---|---|---|---|---|
@@ -49,7 +66,7 @@ Launch with `./play.sh`. Press a button on each pad in player order. The termina
 | Free Pose in King of the Hill | Either trigger + stick | Either trigger + stick | E + direction | U + direction |
 | Taunt | L3 | LS click | Q | P |
 | Pause / resume | Options | Menu / Start | Esc exits | Esc exits |
-| Toggle P2 sparring bot outside Capture the Fish | Create / Share | View / Back | B | B |
+| Toggle P2 sparring bot | Create / Share | View / Back | B | B |
 
 W and Up also aim upward. Aim down and jump to drop through a raised platform. With a staff, a light attack swings it and a heavy attack throws it. In solo challenges the tutorial uses L1/LB for Lightning Ball, L3/LS for Firefly, R3/RS for Slam and D-pad down for meditation. Use Create/View or Tab to review a lesson.
 
