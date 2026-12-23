@@ -2,6 +2,12 @@
 
 An original local party brawler with articulated toy fighters. Godot 4.8 runs Jolt at 120 Hz. The target display is a 60 Hz TV.
 
+## CPU opponents in the current rebuild
+
+The live match has two seats. With fewer than two pads at startup, P2 starts as a Normal CPU in all four modes. Press **B on the keyboard** or **Back on a pad** to give P2 to a player or switch it back to CPU control. Returning to selection keeps the seats and difficulty for the next match.
+
+For the seat settings, footage observations and headless test commands see [Bots](PROGRESS.md#bots). The older four-player lobby instructions below describe the archived build.
+
 ## Play on a Mac
 
 From your existing checkout with Godot 4.8 in Applications, run
