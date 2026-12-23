@@ -32,10 +32,16 @@ shader_type spatial;
 render_mode cull_disabled, unshaded, fog_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform bool textured = true;
+uniform bool interior = false;
 void fragment() {
 	vec3 rgb = COLOR.rgb;
 	if (textured) {
 		rgb *= texture(grain, UV).rgb * (255.0 / 128.0);
+	}
+	if (interior) {
+		float moon = smoothstep(0.68, 0.95, min(rgb.r, rgb.g));
+		rgb *= 1.0 - moon * 0.34;
+		rgb += vec3(0.095, 0.084, 0.023) * (1.0 - moon) * (1.0 - smoothstep(0.4, 0.85, SCREEN_UV.x));
 	}
 	rgb = clamp(rgb, vec3(0.0), vec3(1.0));
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
