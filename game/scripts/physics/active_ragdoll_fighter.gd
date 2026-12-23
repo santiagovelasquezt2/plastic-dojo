@@ -500,7 +500,7 @@ func _physics_process(dt: float) -> void:
 			grounded = false
 			_jumping = true
 			_flight_time = 0
-			_launch(Vector3(facing * 8.3, 6.4, 0))
+			_launch(Vector3(facing * 8.3, 5.7, 0))
 			var contact := pelvis.global_position
 			contact.x = _wall_x
 			contact.y -= .46
@@ -751,7 +751,7 @@ func _air_jump(move: StringName, dt: float) -> void:
 				_clear_motion()
 				_jump_take = 0
 				_wall_x = hit.position.x
-				_wall_brace = 3.0 if v.y > 0 else 30.0
+				_wall_brace = 3.0 if v.y > 0 else 33.0
 				facing = -side
 				_jump_clock = 6
 				_jumping = true
@@ -2005,7 +2005,13 @@ func _swing_pose() -> Array[float]:
 		return _oriented(chains)
 	if _jump_take == 0:
 		if _wall_brace > 0:
-			return _oriented([-3, -7, 4, 14, 119, -16, -29, 36, 135, 76, -14])
+			# V2 3160–3166. Fold the trailing shoe on the last drop
+			# and roll the shoulders back before springing away.
+			var press := 0.0
+			if _wall_brace < 11 and _velocity().y < -3:
+				press = 1.0 - smoothstep(1, 11, _wall_brace)
+			var slide: Array[float] = [-3, -7, 4, 14, 119, -16, -29, 36, 135, 76, -14]
+			return _blend_air(slide, [14, 43, 17, 46, 137, 50, -33, 57, 151, 84, 16], press)
 		return _oriented([-12, -26, -10, -50, 34, -33, -76, 55, 129, 69, -20])
 	var t := _jump_clock - 6
 	# The back stays visible above the right planks through most of
@@ -2465,7 +2471,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		return tangent * acceleration
 	if _wall_brace > 0:
 		var x := _wall_x + facing * .23
-		var slide := clampf(velocity.y - gravity * dt, -7.6, -.45)
+		var slide := clampf(velocity.y - gravity * dt, -6.2, -.45)
 		return Vector3((x - pelvis.global_position.x) * 220 - velocity.x * 26, gravity + (slide - velocity.y) / dt, 0)
 	var speed := _axis * (RUN if _run else WALK)
 	var rate := 14.0 if grounded else 3.6

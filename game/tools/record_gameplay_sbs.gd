@@ -685,7 +685,8 @@ func _drive_air(f: int, edge: bool) -> void:
 			if p1._jump_take == 0 and p1._wall_brace == 0 and p1._velocity().x < -2:
 				_once("wall_jump")
 			var pan := smoothstep(15, 69, f)
-			camera.position = Vector3(1.83 + .54 * pan, 1.97 - .91 * pan, 7.34 - 2.13 * pan)
+			var lead := smoothstep(4, 28, f) * (1 - smoothstep(38, 65, f))
+			camera.position = Vector3(1.83 + .54 * pan + .51 * lead, 1.97 - .91 * pan, 7.34 - 2.13 * pan)
 		"double_jump":
 			p1.set_move(1 if f >= 5 and f < 58 else 0, true)
 			if edge and f in [21, 35, 78]:

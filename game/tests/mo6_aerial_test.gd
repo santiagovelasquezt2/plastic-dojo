@@ -204,10 +204,16 @@ func _wall(side: int) -> void:
 		_check(absf(f.pelvis.global_position.x - .42 * side) < .37, "wall gap", f.pelvis.global_position)
 	_check(f.pelvis.position.y < start.y - .7, "slide downward")
 	_check(absf(f.bodies.Torso.rotation.z) < .33, "guard upright", f.bodies.Torso.rotation.z)
+	var compression := 0.0
+	var pressed := 0
 	for i in 14:
 		await _wait(1)
+		compression = maxf(compression, -side * rad_to_deg(f.bodies.Torso.rotation.z))
+		pressed += 1
 		if cues.has(&"wall_dust"):
 			break
+	_check(pressed >= 9, "stay through the lower trunk", pressed)
+	_check(compression > 10, "shoulders roll before release", compression)
 	_check(cues.get(&"wall_dust", []).size() == 1, "dust on push", cues)
 	if cues.has(&"wall_dust"):
 		_check(absf(cues.wall_dust[0].x - side * .42) < .02, "dust on bark", cues.wall_dust)
