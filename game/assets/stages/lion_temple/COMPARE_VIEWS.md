@@ -66,4 +66,4 @@ The drum follows a 123 px arm with a 0.676 radian excursion derived from L1. Its
 
 ## Review status
 
-The offline GLB projections of L1 and L4 give a preliminary geometry check. The stone faces and roof edges look sharper than the footage, the stairs have more regular spacing and the warm opening differs in size. L2–L4 cameras are estimates. Rendering in Compatibility and Forward+, comparison PNGs from Godot and independent fidelity scoring remain with the orchestrator.
+Wave 3 used Godot Compatibility captures of L1 and L4. The [stage review](../../../../research/review/stage_lion_temple.md) records the independent L1 scores and measured color differences. For a versioned comparison, set `out=/workspace/plastic-dojo-rebuild/compare/lion_temple/v4` and use `--out "$out/lion_temple_${i}_v4.png"` on the comparison command. L2–L4 cameras remain estimates. Forward+ was outside the Wave 3 check.
