@@ -164,8 +164,8 @@ func _gesture(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 	if fighter.action == &"victory":
 		# One straight arm leads each sweep. The other forearm crosses
 		# the chest, with the hand reaching the cheek before the reversal.
-		var right := smoothstep(17, 34, t) * (1 - smoothstep(46, 57, t))
-		var left := 1 - smoothstep(5, 15, t) + smoothstep(59, 76, t)
+		var right := smoothstep(20, 36, t) * (1 - smoothstep(48, 60, t))
+		var left := 1 - smoothstep(9, 18, t) + smoothstep(61, 77, t)
 		var reach := right if side > 0 else left
 		var cross := left if side > 0 else right
 		var angle := side * (9 + 96 * reach - 102 * cross)
@@ -202,11 +202,16 @@ func _gesture(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	var angles: Array[float] = []
 	var planted := front and fighter.action in [&"taunt", &"victory", &"lightning_ball"]
+	var shift := 0.0
 	if planted:
 		var settle := fighter.action == &"victory"
 		var height := .842 + .016 * sin(fighter.frame * .25)
 		if settle:
-			height = .852 - .165 * (1 - smoothstep(0, 12, minf(absf(fighter.frame - 18), absf(fighter.frame - 59))))
+			height = .852 - .165 * (1 - smoothstep(0, 12, minf(absf(fighter.frame - 21), absf(fighter.frame - 62))))
+			# Transfer the weight toward the extended arm while both
+			# ankles keep the same horizontal targets.
+			shift = -.075 * cos(fighter.frame * TAU / 82) * _frontal
+			_pelvis.global_position.x += shift
 		if fighter.grounded:
 			_pelvis.global_position.y = lerpf(_pelvis.global_position.y, fighter._ground_y + height, _frontal)
 		var tilt := clampf(fighter._motion.targets()[1], -15, 15)
@@ -217,7 +222,7 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	for leg in _legs:
 		var side := 1 if leg.hip_socket.x > 0 else -1
 		if planted:
-			_plant_frontal(leg, side, fighter._ground_y, .086)
+			_plant_frontal(leg, side, fighter._ground_y, .086 - side * shift)
 		elif front and fighter.action == &"meditate":
 			# T 8264. The two-link stack is only about 0.4 m high.
 			var tuck := smoothstep(12, 23, fighter._motion.tick)

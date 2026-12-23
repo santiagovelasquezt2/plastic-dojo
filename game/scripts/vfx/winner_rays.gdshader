@@ -13,12 +13,8 @@ void fragment() {
 	vec2 p = SCREEN_UV - vec2(.5, .45);
 	p.x *= VIEWPORT_SIZE.x / VIEWPORT_SIZE.y;
 	float r = length(p);
-	float edge = smoothstep(.21, .65, r);
 	float spokes = cos(24. * (atan(p.y, p.x) - phase));
 	float ray = smoothstep(-.28, .28, spokes) * smoothstep(.09, .21, r);
-	float gold = ray * .57 + .085;
-	float shade = .94 * edge;
-	ALPHA = mix(gold, 1., shade);
-	ALBEDO = mix(vec3(1., .46, .08), vec3(1., .88, .19), ray) *
-		gold * (1. - shade) / ALPHA;
+	ALPHA = ray * .54 + .08;
+	ALBEDO = mix(vec3(1., .46, .08), vec3(1., .88, .19), ray);
 }
