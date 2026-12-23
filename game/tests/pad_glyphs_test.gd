@@ -27,6 +27,8 @@ const HELP := ["Kick", "Punch/Throw", "Block/Slam", "Jump", "Swing weapon or obj
 	"Move/Aim", "Pick Up/Grab/Drop", "Free Pose", "Firefly/Chi", "Pause/Options"]
 const SIZES := [24, 33, 48, 72, 96]
 const CENTERS := [52, 150, 290, 489, 743]
+# Approximate hue angles for south, east, west and north, in degrees.
+const FACE_HUES := {&"playstation": [190, 352, 314, 141], &"xbox": [99, 4, 204, 49]}
 var cases := 0
 var failures := 0
 var drawn := 0
@@ -167,3 +169,22 @@ func _check_pixels(img: Image, kind: StringName) -> void:
 		ink.position += Vector2(region.position)
 		_check(rect.grow(2).encloses(ink) and ink.size.x >= 0.9 * rect.size.x
 				and ink.size.y >= 0.9 * rect.size.y, "%s ink %s outside %s" % [kind, ink, rect])
+	# Distinct names should also give distinct rendered gameplay prompts.
+	var seen := []
+	for button in GAMEPLAY.values():
+		var index := BUTTONS.find(button) * SIZES.size() + SIZES.size() - 1
+		var pixels := img.get_region(Rect2i(bounds[index])).get_data()
+		_check(not seen.has(pixels), "%s duplicate pixels for %s" % [kind, button])
+		seen.append(pixels)
+	if FACE_HUES.has(kind):
+		for face in 4:
+			for j in [0, SIZES.size() - 1]:
+				var region := Rect2i(bounds[face * SIZES.size() + j])
+				var hue := deg_to_rad(FACE_HUES[kind][face])
+				var colored := 0
+				for y in range(region.position.y, region.end.y):
+					for x in range(region.position.x, region.end.x):
+						var c := img.get_pixel(x, y)
+						if c.s > 0.45 and c.v > 0.7 and absf(angle_difference(c.h * TAU, hue)) < 0.25:
+							colored += 1
+				_check(colored > region.get_area() * 0.05, "%s %s color at %d" % [kind, BUTTONS[face], SIZES[j]])
