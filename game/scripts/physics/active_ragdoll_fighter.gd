@@ -3102,7 +3102,14 @@ func _ground_height() -> float:
 	if overhead_grab and carrying:
 		return .79 - .22 * smoothstep(0, 5, _lift_time) * (1 - smoothstep(6, 13, _lift_time))
 	if _turning:
-		return 0.80 if action != &"grab" else 0.99
+		if action == &"grab":
+			return 0.99
+		# console run_cycle/study.md (A 7342-7376): belt dips subtly into the catch,
+		# rises ~0.18 m through the gathered turn (t=10..26), then drops ~0.20 m
+		# back into the sprint base by t=34.
+		var t := _motion.tick if _motion else _gait_clock
+		return 0.80 - 0.04 * smoothstep(7, 10, t) * (1.0 - smoothstep(10, 15, t)) \
+			+ 0.18 * smoothstep(10, 26, t) - 0.20 * smoothstep(26, 34, t)
 	var y := _motion.root.y
 	var datum: float = Motion.CLIP_SPEC[_motion.clip].datum_y
 	match _motion.clip:
@@ -3378,12 +3385,6 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	delta.y = _ground_y - sole.y
 	var speed := body.linear_velocity + body.angular_velocity.cross(sole - body.global_position)
 	var support := (delta * 370 - speed * 10).limit_length(36)
-	if action == &"" and _motion.clip in [Motion.WALK, Motion.RUN] and not _turning and not _stopping:
-		# A walking shoe lands with the swing still carrying it forward.
-		# Brake the touchdown on the ground instead of skating the sole.
-		var brake := delta.x * 900 - speed.x * 60
-		brake = clampf(brake, -220, 220)
-		support = Vector3(brake, support.y, support.z)
 	if absf(_separating) > 8 and support.x * _separating < 0:
 		_plants[i].x = sole.x
 		support.x = 0

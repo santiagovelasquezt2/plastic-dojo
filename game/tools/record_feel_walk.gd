@@ -51,13 +51,19 @@ func _setup() -> void:
 	shot = SHOTS[args[0]]
 	arena = MATCH.instantiate()
 	arena.get_node("Glade/SpawnP1").position = Vector3(shot.x / 1.7, .03, 0)
-	arena.get_node("Glade/SpawnP2").position = Vector3(9, .1, 0)
+	arena.get_node("Glade/SpawnP2").position = Vector3(3.5, .03, 0)
 	root.add_child(arena)
 	current_scene = arena
 	p1 = arena.fighters[0]
 	p1.facing = shot.face
 	var p2: ActiveRagdollFighter = arena.fighters[1]
 	p2.hide()
+	p2.set_physics_process(false)
+	for part in p2._parts:
+		part.freeze = true
+		part.collision_layer = 0
+		part.collision_mask = 0
+	p2.global_position = Vector3(0, 0, -40)
 	arena.hud.player_count = 1
 	for stance in arena._stances:
 		stance.release()

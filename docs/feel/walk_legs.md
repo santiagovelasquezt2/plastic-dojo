@@ -1,0 +1,25 @@
+# Walk, Run, Brake & Turn-Around Feel Specification
+
+Reference: `research/motion/walk_cycle/study.md` (`rACwTMDssIE` 2261–2289, `qDTqTf1FLE8` 16168–16196), `research/motion/run_cycle/study.md` (`rACwTMDssIE` 7342–7376, `qDTqTf1FLE8` 11404–11424), and `logs/feel/baseline_astra.last.md` Section 1.
+
+## Root Causes Found
+1. **Mirrored walk/run loop knee discontinuity** (`motion_keypose_v2.gd`): smoothing ran on open takes before mirroring the walk half-cycle (`1..13`) and wrapping the sprint loop (`35..55`), leaving **64.0°** walk / **32.7°** run target knee jumps at the loop seam (60 Hz).
+2. **Over-aggressive WIP touchdown brake** (`b48a361` in `active_ragdoll_fighter.gd`): clamping horizontal sole brake to `±220` pinned the stance foot behind the advancing hip, ripping the trailing leg horizontally off the ground (`y = 0.745 m`, `thigh = -89°`).
+3. **Flattened run-turn belt rise** (`active_ragdoll_fighter.gd`): `_ground_height()` fixed `_turning` at `0.80 m`, flattening the console turn's **+0.18 m** weight transfer arch (`run_cycle/study.md` ticks 10–26–34).
+4. **Planar knee reversals** (`active_ragdoll_fighter.gd`): grounded walk reversals swapped `facing` immediately without gathering the shoes first.
+
+## Changes Applied
+- **Loop closure (`motion_keypose_v2.gd`, `b48a361`):** `_close()` computes the cumulative hinge gap between the first and (mirrored for walk) last key of the loop and fades it in via `smoothstep(0, 1, progress)`. Seam delta is **0.0°** on every joint for both walk (`12.0`, `24.0`) and run (`20.0`).
+- **Pre-stall walk reversal gather (`active_ragdoll_fighter.gd`, `d1d29ee`):** `PIVOT_TICKS = 3.0` opens both knees toward extension before swapping `facing` on grounded walk reversals so planar stops never snap.
+- **Restored sole support spring (`active_ragdoll_fighter.gd`):** removed the `±220` brake override so planted soles track `y = 0.006–0.020 m` and swing forward naturally past the hip before toe-off.
+- **Run-turn belt rise (`active_ragdoll_fighter.gd`):** `_ground_height()` during `_turning` now dips `-0.04 m` into the catch, rises `+0.18 m` through ticks `10..26`, and drops back `-0.20 m` by tick `34` (measured live `dpy = 0.174 m`).
+- **Verification & SBS recorder (`game/tests/feel_walk_legs_test.gd`, `game/tools/record_feel_walk.gd`, `game/tools/make_feel_walk_sbs.py`):** completed all quantitative test checks (seams, cadence, bob, braking, turn belt rise, footsies, continuity, deterministic replay, 60/120 Hz parity) and fixed `record_feel_walk.gd` so the off-camera dummy P2 no longer falls off Glade and triggers match respawn freeing P1.
+
+## Measured Live Results (60 Hz)
+| Metric | Result | Target |
+|---|---:|---|
+| Walk seam (12 / 24) & run seam (20) | **0.0°** | `< 0.5°` |
+| Walk steady stride cadence (L / R) | **24–25 ticks** (12t half-step) | 22–26 ticks |
+| Run steady stride cadence (L) | **20 ticks** | 17–23 ticks |
+| Run turn belt rise (`py` range) | **0.174 m** (0.775 → 0.950 m) | ~0.18 m |
+| Walk brake final `vx` / distance | **-0.034 m/s** / 0.82 m | `< 0.65 m/s` |
