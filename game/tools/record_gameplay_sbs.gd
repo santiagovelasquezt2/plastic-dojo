@@ -5,6 +5,9 @@ extends SceneTree
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
+const Targets := preload("res://scripts/challenges/solo_targets.gd")
+var targets: Targets
+var previous_star: Vector3
 var arena: Arena
 var shot: String
 var p1: ActiveRagdollFighter
@@ -68,6 +71,7 @@ func _setup() -> void:
 					_once("throw"))
 		"fish_arc":
 			prop = arena.mode.prop
+			p2.chi = 2
 			arena.mode.origin = Vector3(.55, 4.02, 0) * p1.H
 			arena.mode.reset_prop()
 		"wall_rebound", "up_toss", "bank_slide":
@@ -86,7 +90,18 @@ func _setup() -> void:
 			if shot == "nunchaku":
 				_loose("nunchaku", 0, 0).pickup(p2)
 			elif shot == "shuriken":
-				_loose("clay_pot", p1.pelvis.global_position.x + .32, p1.pelvis.global_position.y + 11.8)
+				targets = Targets.new()
+				arena.add_child(targets)
+				targets.radius = .85
+				targets.place(p1.pelvis.global_position + Vector3(.32, 3.85, 0))
+		"staff_deck":
+			_equip("staff")
+			prop = p1.held_prop
+			targets = Targets.new()
+			arena.add_child(targets)
+			targets.radius = .32
+			for x in [-2.14, -1.50, -.86]:
+				targets.place(Vector3(x, 1.67 - .08 * (x + 1.5), 0) * p1.H)
 		"staff_turn":
 			_equip("staff")
 		"crate_carry":
@@ -127,7 +142,7 @@ func _stage_move() -> bool:
 			arena.mode_name = "Capture the Fish"
 			arena.select_stage(preload("res://scenes/stages/lion_temple.tscn"))
 			a = Vector2(.26, 3.37)
-			b = Vector2(-1.46, 3.37)
+			b = Vector2(2.12, 4.12)
 			lens = Vector3(2.2, 4.5, 8.1)
 		"staff_slide":
 			a = Vector2(-2.5, .1)
@@ -198,6 +213,10 @@ func _stage_move() -> bool:
 			a = Vector2(1.55, .18)
 			b = Vector2(3.35, .21)
 			lens = Vector3(-.16, 1.5, 6.05)
+		"staff_deck":
+			a = Vector2(1.44, .17)
+			b = Vector2(-3.77, .32)
+			lens = Vector3(-.25, 1.34, 5.75)
 		"grab_hold":
 			b = Vector2(.02, .005)
 		"wall_slam":
@@ -297,6 +316,8 @@ func _loose(kind: String, x: float, y: float) -> WeaponProp:
 
 
 func _drive_prop(f: int, edge: bool) -> void:
+	if shot == "fish_arc" and edge and f == 1:
+		p2.press(&"firefly", Vector2(-1, .8))
 	if edge and f == 10:
 		if shot == "fish_arc":
 			arena.mode.handle_input(0, &"grab", Vector2.DOWN)
@@ -338,6 +359,8 @@ func _drive_prop(f: int, edge: bool) -> void:
 		return
 	var v := prop.linear_velocity
 	if shot == "staff_slide":
+		p1.set_move(1.0 if f >= 96 and f < 134 else 0.0, true)
+		arena.camera.position.x = .06 + .32 * smoothstep(90, 140, f)
 		if prop.get_contact_count() > 0 and v.x > 1:
 			_once("slide")
 		# Require a quarter second with negligible translation and rotation.
@@ -474,6 +497,24 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once("throw")
 			if p2._wall_slammed:
 				_once("wall_slam")
+		"staff_deck":
+			p1.set_move(-1.0 if f < 66 else (.8 if f > 93 and f < 134 else 0.0))
+			if edge and f == 24:
+				p1.press(&"jump")
+			if edge and f == 69:
+				p1.swing_prop(Vector2.UP, true)
+			elif edge and f < 68:
+				prop.swing(Vector2.from_angle(deg_to_rad(24 * sin(f * .13))))
+			if not p1.grounded and p1.pelvis.linear_velocity.y > 4:
+				_once("jump")
+			if p1.grounded and p1.pelvis.global_position.y > 2.7:
+				_once("deck")
+			var centre: Vector3 = prop.get_node("Collision").global_position
+			var tip := prop.global_basis.x * 1.36
+			if targets.strike(centre - tip, centre + tip, .05):
+				_mark("target")
+			var pan := smoothstep(21, 78, f)
+			arena.camera.position = Vector3(-.25, 1.34, 5.75).lerp(Vector3(-1.25, 2.17, 4.68), pan)
 		"staff_turn":
 			if edge and f == 4:
 				p1.swing_prop(Vector2.UP, true)
@@ -486,8 +527,13 @@ func _drive_move(f: int, edge: bool) -> void:
 		"shuriken":
 			if edge and f == 38:
 				p1.press(&"throw", Vector2(0, 1))
-			if is_instance_valid(prop) and prop._thrown and prop.linear_velocity.y > 25:
-				_once("flight")
+			if is_instance_valid(prop):
+				if prop._thrown and prop.linear_velocity.y > 25:
+					_once("flight")
+					if targets.strike(previous_star, prop.global_position, .15):
+						_once("target")
+						prop.queue_free()
+				previous_star = prop.global_position
 		"nunchaku", "fish":
 			if shot == "fish":
 				if edge and f in [14, 37]:
