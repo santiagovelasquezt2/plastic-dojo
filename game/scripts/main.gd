@@ -15,9 +15,14 @@ var bot_difficulty: Array[int]:
 	get: return $ModeLevelSelect.bot_difficulty
 	set(value): $ModeLevelSelect.bot_difficulty = value
 @onready var menu := $ModeLevelSelect
+var music := preload("res://scripts/audio/music_director.gd").new()
+var _music_round := 0
 
 
 func _ready() -> void:
+	music.name = "MusicDirector"
+	add_child(music)
+	music.set_context(&"menu")
 	var connected: int = menu.pads.pad_count()
 	if player_count == 2 and bot_seats.is_empty():
 		player_count = maxi(2, connected)
@@ -70,6 +75,7 @@ func _open_scene(path: String) -> void:
 	if front:
 		menu.pads.auto_join = path.contains("solo_challenges")
 	var screen: Node = load(path).instantiate()
+	music.set_context(path.get_file().get_basename())
 	if screen.has_signal("back_requested"):
 		screen.start_in_slots = true
 		screen.back_requested.connect(_close_scene.bind(screen), CONNECT_ONE_SHOT)
@@ -78,9 +84,20 @@ func _open_scene(path: String) -> void:
 	menu.hide()
 	menu.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(screen)
+	if screen.has_signal(&"challenge_completed"):
+		screen.menu.visibility_changed.connect(_solo_music.bind(screen))
+		screen.challenge_completed.connect(music.set_context.bind(&"results").unbind(3))
+
+
+func _solo_music(screen: Node) -> void:
+	if screen.menu.visible:
+		music.set_context(&"challenges")
+	else:
+		music.play_challenge(screen.mode)
 
 
 func _close_scene(screen: Node) -> void:
+	music.set_context(&"menu")
 	screen.queue_free()
 	if front:
 		front.home()
@@ -133,6 +150,10 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 	if not ResourceLoader.exists(path):
 		menu.back()
 		return
+	# A rematch goes straight from results to the same stage and keeps its music.
+	var replaying := front != null and front.replaying
+	if not replaying:
+		music.set_context(&"loading")
 	menu.hide()
 	menu.process_mode = Node.PROCESS_MODE_DISABLED
 	if front:
@@ -156,9 +177,15 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 	arena.finished.connect(_return_to_menu.bind(arena), CONNECT_ONE_SHOT)
 	add_child(arena)
 	arena.hud.controller.offer_rematch = front != null
+	if not replaying:
+		music.play_match(stage, _music_round)
+		_music_round += 1
+	arena.mode.round_ended.connect(music.set_context.bind(&"results").unbind(1))
 
 
 func _return_to_menu(arena: Node) -> void:
+	if not front or not arena.hud.controller.rematch:
+		music.set_context(&"menu")
 	player_count = arena.player_count
 	bot_seats.assign(arena.bot_seats)
 	bot_difficulty.assign(arena.bot_difficulty)

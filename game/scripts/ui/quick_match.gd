@@ -50,13 +50,16 @@ func _remember() -> void:
 func handle(event: InputEvent) -> void:
 	var action := pads.ui_action(event)
 	if action == &"ui_cancel":
+		VoiceBank.cue(&"menu.back")
 		hide()
 	elif action == &"ui_accept":
+		VoiceBank.cue(&"menu.launch")
 		_remember()
 		hide()
 		play.emit()
 		seed_value += 1
 	elif action in [&"ui_left", &"ui_right"]:
+		VoiceBank.cue([&"menu.cursor", &"menu.cursor", &"menu.arena", &"menu.mode_cycle"][cursor])
 		var step := -1 if action == &"ui_left" else 1
 		match cursor:
 			0: count = 1 + posmod(count - 1 + step, 3)

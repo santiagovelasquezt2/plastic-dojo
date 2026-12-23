@@ -355,7 +355,7 @@ func _geometry(step: int) -> void:
 			Rect2(280, 152, 720, 434), Rect2(374, 42, 532, 632), Rect2(268, 90, 744, 540)]
 	for i in 4:
 		rects.append(Rect2(hud.POINTERS[i] - 30, 0, 250, 106))
-		rects.append(Rect2(hud._marker_layout[i + 1] - Vector2(16, 44), Vector2(32, 58)))
+		rects.append(Rect2(hud._marker_layout[i + 1] - Vector2(15, 12), Vector2(30, 24)))
 		var column: int = hud.POINTERS[i] + 110
 		rects.append(hud.footer_bounds(&"combat", Vector2(column, 628), false, i))
 		rects.append(hud.footer_bounds(&"join", Vector2(column, 604), false, i))
