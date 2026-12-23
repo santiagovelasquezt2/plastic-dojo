@@ -1,0 +1,109 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/stages/ninja_hideout_stage.gd" id="1_hideout"]
+[ext_resource type="PackedScene" path="res://assets/stages/ninja_hideout/ninja_hideout.glb" id="2_model"]
+
+[sub_resource type="Environment" id="Environment_night"]
+background_mode = 1
+background_color = Color(0.024, 0.027, 0.039, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.52, 0.55, 0.7, 1)
+ambient_light_energy = 0.35
+reflected_light_source = 1
+tonemap_mode = 0
+
+[sub_resource type="Shader" id="Shader_halo"]
+code = "shader_type canvas_item;
+render_mode unshaded, blend_disabled;
+uniform sampler2D scene : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+void fragment() {
+    float scale = max(0.0, log2(1.0 / (360.0 * SCREEN_PIXEL_SIZE.y)));
+    vec3 direct = textureLod(scene, SCREEN_UV, 0.0).rgb;
+    vec3 soft = textureLod(scene, SCREEN_UV, scale + 0.78).rgb;
+    vec3 near_glow = textureLod(scene, SCREEN_UV, scale + 2.35).rgb;
+    vec3 wide_glow = textureLod(scene, SCREEN_UV, scale + 4.1).rgb;
+    vec3 light = mix(direct, soft, 0.61);
+    light += max(near_glow - direct, vec3(0.0)) * vec3(0.18, 0.15, 0.08);
+    light += max(wide_glow - direct, vec3(0.0)) * vec3(0.23, 0.20, 0.12);
+    COLOR = vec4(light, 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="Material_halo"]
+shader = SubResource("Shader_halo")
+
+[node name="NinjaHideout" type="Node3D"]
+script = ExtResource("1_hideout")
+
+[node name="Scenery" parent="." instance=ExtResource("2_model")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_night")
+
+[node name="Moonlight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-21, 165, 0)
+light_color = Color(1, 0.95, 0.72, 1)
+light_energy = 1.9
+shadow_enabled = true
+shadow_bias = 0.025
+shadow_normal_bias = 0.32
+directional_shadow_max_distance = 26.0
+
+[node name="Fill" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-31, -29, 0)
+light_color = Color(0.91, 0.83, 0.88, 1)
+light_energy = 0.48
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 3.9411765, 16.790796)
+fov = 35.0
+near = 0.05
+far = 110.0
+current = true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="LeftCliff" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="LowerLeft" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="UpperLeft" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="LowerRight" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="UpperRight" type="StaticBody3D" parent="." groups=["one_way_platform"]]
+collision_layer = 2
+collision_mask = 0
+
+[node name="SpawnP1" type="Marker3D" parent="."]
+position = Vector3(-3.5588235, 1.9117647, 0)
+
+[node name="SpawnP2" type="Marker3D" parent="."]
+position = Vector3(-1.9411765, 3.8976819, 0)
+
+[node name="SpawnP3" type="Marker3D" parent="."]
+position = Vector3(3.8235294, 2.6470588, 0)
+
+[node name="SpawnP4" type="Marker3D" parent="."]
+position = Vector3(2.0588235, 5.2941176, 0)
+
+[node name="Lens" type="CanvasLayer" parent="."]
+layer = -5
+
+[node name="Diffusion" type="ColorRect" parent="Lens"]
+material = SubResource("Material_halo")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
