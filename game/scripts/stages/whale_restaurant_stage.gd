@@ -1,9 +1,19 @@
 @tool
 extends Node3D
 
-## Fires once per entering physics body. The match owns the outcome for a
-## fighter (potentially several limb bodies), weapon or pickup.
+## One notification per physics body, damage once for the whole rig.
 signal water_entered(body: Node3D)
+
+const Contacts := preload("res://scripts/stages/glade_stage.gd").Contacts
+
+# Safety limits in metres from the stage origin. No paired crossing/KO in the captures.
+@export var kill_x := 16.0
+@export var kill_y := -3.2
+
+# W 6840, 1.28–1.49 m below deck. Damage is tuning.
+@export var water_level := -1.38
+@export var water_damage := 100
+var _wet := {}
 
 const MAPS := {
 	&"sky": preload("res://assets/stages/whale_restaurant/textures/sky.png"),
@@ -89,6 +99,11 @@ void fragment() {
 			$Scenery/basket.visible = value
 
 
+func is_out_of_bounds(world_position: Vector3) -> bool:
+	var offset := world_position - global_position
+	return absf(offset.x) > kill_x or offset.y < kill_y
+
+
 func _ready() -> void:
 	var surface := Shader.new()
 	surface.code = SURFACE
@@ -111,26 +126,101 @@ func _ready() -> void:
 	$Scenery/basket.visible = show_basket
 	if Engine.is_editor_hint():
 		return
+	process_physics_priority = 1
 	_surface($Floor, 111, 506, 287, 0.65)
 	_surface($LeftShelf, 10, 87, 151)
 	_surface($Balcony, 259, 383, 187)
 	_surface($RightLower, 463, 532, 215)
 	_surface($RightUpper, 466, 536, 112)
+	# G 11025 rock cap, W 6185 eave and build_stage_whale.py silhouette.
+	_ledge("RockCap", [Vector2(55, 255), Vector2(105, 255)])
+	_ledge("WhaleRoof", [Vector2(212, 84), Vector2(260, 89), Vector2(308, 75),
+		Vector2(355, 45), Vector2(403, 6)])
+	_ledge("WhaleBack", [Vector2(149, -9), Vector2(259, -11), Vector2(324, 6),
+		Vector2(364, 11), Vector2(401, -8)])
+	$WaterHazard.collision_mask = Contacts.TARGETS
+	var volume: CollisionShape3D = $WaterHazard/WaterVolume
+	volume.position.y = water_level / ActiveRagdollFighter.H - volume.shape.size.y * 0.5
+	water_entered.connect(_on_water_entered)
 	$WaterHazard.body_entered.connect(water_entered.emit)
 
 
-# W1 projection at the Z = 0 lane, in fighter heights. Upward winding lets
-# the fighter ascend through the shelves and land on their top faces.
+func _ledge(label: String, pixels: Array) -> void:
+	var ledge := StaticBody3D.new()
+	ledge.name = label
+	ledge.collision_layer = 2
+	ledge.collision_mask = 0
+	ledge.add_to_group(&"one_way_platform")
+	add_child(ledge)
+	var trace := []
+	for pixel in pixels:
+		trace.append(Vector2(pixel.x - 320, 287 - pixel.y) / 38.0)
+	Contacts.strip(ledge, trace, 0.36)
+
+
+func _water_y() -> float:
+	return global_position.y + water_level * scale.y / ActiveRagdollFighter.H
+
+
+func _on_water_entered(body: Node3D) -> void:
+	if not body is RigidBody3D:
+		return
+	var fighter := body.get_parent() as ActiveRagdollFighter
+	var id := fighter.get_instance_id() if fighter else body.get_instance_id()
+	if _wet.has(id):
+		return
+	_wet[id] = true
+	var point := body.global_position
+	point.y = _water_y()
+	_splash(point)
+	if fighter and fighter.health > 0:
+		fighter.receive_hit(fighter, water_damage, fighter._velocity() * 0.35, false)
+
+
+func _splash(point: Vector3) -> void:
+	var spray := CPUParticles3D.new()
+	spray.name = "Splash"
+	spray.one_shot = true
+	spray.amount = 24
+	spray.lifetime = 0.45
+	spray.explosiveness = 0.94
+	spray.direction = Vector3.UP
+	spray.spread = 55
+	spray.initial_velocity_min = 2
+	spray.initial_velocity_max = 4.5
+	spray.gravity = Vector3.DOWN * 16
+	spray.color = Color(0.7, 0.95, 1)
+	var drop := SphereMesh.new()
+	drop.radius = 0.025
+	drop.height = 0.08
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	drop.material = material
+	spray.mesh = drop
+	spray.position = to_local(point)
+	add_child(spray)
+	get_tree().create_timer(0.55, false, true).timeout.connect(spray.queue_free)
+
+
+func _physics_process(_dt: float) -> void:
+	if Engine.is_editor_hint():
+		return
+	Contacts.update_actors(self)
+	var submerged := {}
+	for body: Node3D in $WaterHazard.get_overlapping_bodies():
+		if not body is RigidBody3D:
+			continue
+		var fighter := body.get_parent() as ActiveRagdollFighter
+		submerged[fighter.get_instance_id() if fighter else body.get_instance_id()] = true
+		var depth := maxf(_water_y() - body.global_position.y, 0.0)
+		var lift := Vector3.UP * minf(36.0, 95.0 * depth)
+		body.apply_central_force((lift - body.linear_velocity * 6.0) * body.mass)
+	_wet = submerged
+
+
 func _surface(body: StaticBody3D, left: float, right: float, row: float, half_depth := 0.36) -> void:
-	var a := Vector3((left - 320) / 38, (287 - row) / 38, -half_depth)
-	var b := Vector3((right - 320) / 38, a.y, -half_depth)
-	var across := Vector3.BACK * (2 * half_depth)
-	var surface := ConcavePolygonShape3D.new()
-	surface.backface_collision = false
-	surface.set_faces([a, b, b + across, a, b + across, a + across])
-	var collision := CollisionShape3D.new()
-	collision.shape = surface
-	body.add_child(collision)
+	var y := (287 - row) / 38
+	Contacts.strip(body, [Vector2((left - 320) / 38, y), Vector2((right - 320) / 38, y)], half_depth)
 
 
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:

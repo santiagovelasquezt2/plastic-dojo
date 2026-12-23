@@ -1,6 +1,8 @@
 @tool
 extends Node3D
 
+const Contacts := preload("res://scripts/stages/glade_stage.gd").Contacts
+
 # Measurements in the 640 x 360 opening view, in the Z = 0 fighting plane.
 const PIXELS_PER_METRE := 39.0
 const TRACK := [Vector2(43, 280), Vector2(104, 277), Vector2(236, 282),
@@ -43,8 +45,26 @@ void fragment() {
 }
 """
 
-@export var degrees_per_second := 50.0
+# Safety limits in metres from the stage origin. No paired crossing/KO in the captures.
+@export var kill_x := 14.0
+@export var kill_y := -3.2
+
+# M 6390–6720 (cOZJkHw1MEw), fitted CCW slope 51.77 ±2°/s.
+# Retain the original 50°/s opening plate at unit scale.
+@export var degrees_per_second := 51.77
+@export var sail_damage := 8
+@export var sail_impulse := 1.18
+const RADIUS := 194.0 / PIXELS_PER_METRE
+const START := deg_to_rad(154.0) # build_stage_windmill.py, sails()
+var _contacts := Contacts.new()
+var _sails: Array[AnimatableBody3D] = []
+var _hub := Vector3.ZERO
 var _angle := 0.0
+
+
+func is_out_of_bounds(world_position: Vector3) -> bool:
+	var offset := world_position - global_position
+	return absf(offset.x) > kill_x or offset.y < kill_y
 
 
 func _ready() -> void:
@@ -66,14 +86,103 @@ func _ready() -> void:
 	set_physics_process(not Engine.is_editor_hint())
 	if Engine.is_editor_hint():
 		return
+	process_physics_priority = 1
 	_surface($Floor, TRACK, 1.0)
 	_surface($MillDeck, MILL, 0.52)
 	_surface($RightDeck, RIGHT, 0.52)
 	_surface($ShedRoof, ROOF, 0.52)
+	_hub = _point(Vector2(296, 65), 0.0)
+	for i in 4:
+		_add_sail(i)
+
+
+func _add_sail(index: int) -> void:
+	var sail := AnimatableBody3D.new()
+	sail.name = "Sail%d" % (index + 1)
+	sail.transform = Transform3D(Basis(Vector3.BACK, START + index * PI / 2), _hub)
+	# The rotor crosses the stationary decks. Keep its solid contacts
+	# separate from architecture-only floor and wall queries.
+	sail.collision_layer = Contacts.MOVING
+	sail.collision_mask = Contacts.TARGETS
+	sail.sync_to_physics = true
+	add_child(sail)
+	_sails.append(sail)
+	var sensor := Area3D.new()
+	sensor.collision_layer = 0
+	sensor.collision_mask = Contacts.TARGETS
+	sensor.body_entered.connect(_sail_contact.bind(sail))
+	sail.add_child(sensor)
+	# Outer timber rail and transverse end ledge. Leave the hub and
+	# fabric clear. The slightly wider sensor sees incoming speed before contact.
+	_rail(sail, sensor, Vector3(0.75 * RADIUS, 0, 0), Vector3(0.5 * RADIUS, 0.13, 0.7))
+	_rail(sail, sensor, Vector3(RADIUS, -3.0/39, 0), Vector3(0.14, 52.0/39, 0.7))
+
+
+func _rail(sail: AnimatableBody3D, sensor: Area3D, at: Vector3, size: Vector3) -> void:
+	var wood := BoxShape3D.new()
+	wood.size = size
+	Contacts.attach(sail, wood, at)
+	var reach := BoxShape3D.new()
+	reach.size = size + Vector3(0.14, 0.14, 0)
+	Contacts.attach(sensor, reach, at)
+
+
+func _speed() -> float:
+	var preview_ratio := 50.0 / 51.77 if is_equal_approx(scale.x, 1.0) else 1.0
+	return deg_to_rad(degrees_per_second * preview_ratio)
+
+
+func _sail_contact(body: Node3D, sail: AnimatableBody3D) -> void:
+	if body is RigidBody3D:
+		body.collision_mask |= Contacts.MOVING
+		var fighter := body.get_parent() as ActiveRagdollFighter
+		if fighter:
+			# A feet-first landing above a shallow rail is support. Let the
+			# moving Jolt contact carry the rider until it tips or they jump.
+			var hip := sail.to_local(fighter.pelvis.global_position)
+			var up := sail.global_basis.y.normalized().y
+			if absf(up) > 0.8 and hip.y * signf(up) > 0.3 and hip.x < RADIUS - 0.2:
+				return
+		var radius := body.global_position - sail.global_position
+		var velocity := Vector3.BACK.cross(radius) * _speed()
+		# A rider travelling with the rail should keep their footing.
+		if (velocity - body.linear_velocity).dot(velocity.normalized()) > 1.0:
+			_contacts.strike(body, velocity, sail_impulse, sail_damage)
+
+
+# The fighter's floor probe only sees static terrain. Supply the normal
+# acceleration needed to keep pace with a rotating support at the feet.
+func _carry_riders(delta: float) -> void:
+	for fighter: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
+		if fighter.get_world_3d() != get_world_3d() or fighter.knocked_down or fighter.health <= 0:
+			continue
+		var start := fighter.pelvis.global_position
+		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN, Contacts.MOVING)
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty() or hit.normal.y < 0.8 or hit.collider not in _sails:
+			continue
+		var support: Vector3 = hit.position
+		var gap := start.y - support.y
+		if gap < 0.5:
+			continue
+		var velocity := Vector3.BACK.cross(support - hit.collider.global_position) * _speed()
+		var closing := (velocity - fighter._velocity()).dot(hit.normal)
+		if closing < -1.0:
+			continue # free departure
+		var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity"))
+		var accel := clampf(gravity + (0.795 - gap) * 360.0 + closing * 32.0, 0, 140)
+		fighter._push(hit.normal * accel * delta)
 
 
 func _physics_process(delta: float) -> void:
-	_angle = wrapf(_angle + deg_to_rad(degrees_per_second) * delta, 0.0, TAU)
+	if Engine.is_editor_hint():
+		return
+	Contacts.update_actors(self, true)
+	_carry_riders(delta)
+	_contacts.tick(delta)
+	_angle = wrapf(_angle + _speed() * delta, 0.0, TAU)
+	for i in _sails.size():
+		_sails[i].rotation.z = START + i * PI / 2 + _angle
 	$Scenery/sailwood.rotation.z = _angle
 	$Scenery/canvas.rotation.z = _angle
 
@@ -83,18 +192,11 @@ func _point(pixel: Vector2, z: float) -> Vector3:
 
 
 func _surface(body: StaticBody3D, profile: Array, half_depth: float) -> void:
-	var faces := PackedVector3Array()
-	for i in range(1, profile.size()):
-		var a := _point(profile[i - 1], -half_depth)
-		var b := _point(profile[i], -half_depth)
-		var span := Vector3.BACK * (2.0 * half_depth)
-		faces.append_array([a, b, b + span, a, b + span, a + span])
-	var surface := ConcavePolygonShape3D.new()
-	surface.set_faces(faces)
-	surface.backface_collision = false
-	var collision := CollisionShape3D.new()
-	collision.shape = surface
-	body.add_child(collision)
+	var trace := []
+	for pixel in profile:
+		var p := _point(pixel, 0.0)
+		trace.append(Vector2(p.x, p.y))
+	Contacts.strip(body, trace, half_depth)
 
 
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
