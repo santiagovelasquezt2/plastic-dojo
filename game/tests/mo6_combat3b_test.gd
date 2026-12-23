@@ -164,6 +164,10 @@ func _sweep(side: int, prone: bool) -> PackedByteArray:
 				origin = x
 				_check(pitch > 43, "head trails travel", [prone, side, pitch])
 			var t := p2._motion.tick
+			if t >= (23 if prone else 13):
+				_check(p2.facing == (side if prone else -side), "turn over planted feet", [prone, side, t])
+			elif t < 9:
+				_check(p2.facing == (-side if prone else side), "keep the turn out of the tuck", [prone, side, t])
 			if t >= 9 and t <= 19:
 				var a := p2.bodies.ThighL.rotation.z
 				var b := p2.bodies.ThighR.rotation.z
@@ -240,6 +244,8 @@ func _dock_take() -> void:
 			_check(pitch > 58 and p2.bodies.Head.global_position.x < x, "backward landing", [elapsed, pitch])
 		if elapsed >= 70:
 			_check(absf(pitch) < 27, "upright before stride", [elapsed, pitch])
+		if elapsed >= 75.5:
+			_check(p2.facing == 1, "face down the dock before entering the run", elapsed)
 		_check(x > last - .01, "no pause or reversal", [elapsed, x - last])
 		last = x
 	_check(last - start > 4.1 and last - start < 5.7, "dock distance", last - start)
@@ -277,6 +283,8 @@ func _glade_take() -> void:
 				"guard restored", [elapsed, pitch])
 		if p2._motion and p2._motion.clip == Motion.SUPINE:
 			_check(p2._motion.tick < 28, "short roll")
+			if p2._motion.tick >= 13:
+				_check(p2.facing == -1, "face attacker before the hands settle", elapsed)
 		var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
 		_check(gap > 1.3 and gap < 8.8, "both in clearing", [elapsed, gap])
 	_check(pickups == 3 and breaks == 2, "ground pickups and shatters", [pickups, breaks])

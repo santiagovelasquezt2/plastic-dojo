@@ -2255,6 +2255,14 @@ func _rise_duration() -> int:
 func _reaction(step: float) -> Motion.Pose:
 	if _getup_clip != &"":
 		var supine := _getup_clip == Motion.SUPINE
+		# At the top of the roll the hands fold back toward the
+		# attacker. Turn over the planted foot before returning control.
+		if supine and _roll_return and facing != _roll_return and _getup_clock >= 13 - 4 * _step_into_hit:
+			_blend_start()
+			facing = _roll_return
+		elif not supine and _slide_speed * facing < -FAST_SWEEP and _getup_clock >= 23 and _axis * facing < -.5:
+			_blend_start()
+			facing = -facing
 		var catch_tick := 3 if supine else 9
 		var pose := Motion.sample(_getup_clip, _getup_clock)
 		if not _caught_sole and _getup_clock >= catch_tick:

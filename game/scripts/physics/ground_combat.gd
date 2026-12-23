@@ -139,7 +139,7 @@ static func rise(t: float, prone: bool) -> Array[float]:
 		var plant := smoothstep(2, 10, t)
 		var stand := smoothstep(8, 21, t)
 		var pitch := -90 + 29 * plant + 59 * stand
-		var push := smoothstep(11, 23, t)
+		var push := smoothstep(8, 20, t)
 		return [pitch * .75, pitch, pitch + 25 * (1 - stand),
 			-5 + 28 * stand, 24 + 89 * stand,
 			-39 + 133 * plant - 58 * stand, -119 + 98 * plant + 12 * stand,
