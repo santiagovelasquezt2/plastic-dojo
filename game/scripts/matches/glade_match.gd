@@ -15,6 +15,15 @@ const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const ReadyStance := preload("res://scripts/matches/glade_ready_stance.gd")
 const RAGDOLL := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const DIRECTIONS := [[KEY_A, KEY_D, KEY_S, KEY_W], [KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP]]
+const RUN_KEYS := [KEY_SHIFT, KEY_PERIOD]
+# Match Vector2 precision so equality stays walk (X) or light (Y).
+const STICK_THRESHOLDS := Vector2(0.85, 0.55)
+# W and Up also jump. Keep grounded heavies separate from SoloArena's C/M commands.
+const HEAVY_KEYS := [
+	{KEY_C: &"heavy_punch", KEY_V: &"heavy_kick"},
+	{KEY_N: &"heavy_punch", KEY_M: &"heavy_kick"}
+]
+const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
 const KEYS := [
 	{KEY_W: &"jump", KEY_F: &"punch", KEY_G: &"kick", KEY_H: &"grab", KEY_R: &"guard", KEY_T: &"firefly"},
 	{KEY_UP: &"jump", KEY_J: &"punch", KEY_K: &"kick", KEY_L: &"grab", KEY_I: &"guard", KEY_O: &"firefly"}
@@ -179,7 +188,11 @@ func _physics_process(dt: float) -> void:
 			_pose_input(i, axis)
 			if absf(axis.x) > 0.05 or fighters[i].free_pose:
 				_stances[i].release()
-			fighters[i].set_move(0.0 if fighters[i].free_pose else axis.x)
+			# Keyboard directions produce full deflection even when walking.
+			var movement := 0.0 if fighters[i].free_pose else axis.x
+			var running := absf(movement) > 0.05 and (Input.is_physical_key_pressed(RUN_KEYS[i])
+					or (absf(movement) > STICK_THRESHOLDS.x and _keyboard_x(i) == 0))
+			fighters[i].set_move(movement, running)
 			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
 				var pads := Input.get_connected_joypads()
 				if i < pads.size():
@@ -223,10 +236,14 @@ func _spar(dt: float) -> void:
 	_bot_delay = 0.65
 
 
+func _keyboard_x(i: int) -> int:
+	var keys: Array = DIRECTIONS[i]
+	return int(Input.is_physical_key_pressed(keys[1])) - int(Input.is_physical_key_pressed(keys[0]))
+
+
 func _aim(i: int) -> Vector2:
 	var keys: Array = DIRECTIONS[i]
-	var axis := Vector2(
-		int(Input.is_physical_key_pressed(keys[1])) - int(Input.is_physical_key_pressed(keys[0])),
+	var axis := Vector2(_keyboard_x(i),
 		int(Input.is_physical_key_pressed(keys[3])) - int(Input.is_physical_key_pressed(keys[2])))
 	var pads := Input.get_connected_joypads()
 	if i < pads.size():
@@ -268,17 +285,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	for i in 2:
 		if i == 1 and bot_enabled:
 			continue
-		var move: StringName = KEYS[i].get(key, &"")
+		var move: StringName = KEYS[i].get(key, HEAVY_KEYS[i].get(key, &""))
 		if button != JOY_BUTTON_INVALID and pads.find(event.device) == i:
 			move = BUTTONS.get(button, &"")
 		if move == &"":
 			continue
 		if event.is_pressed():
 			var aim := _aim(i)
+			var fighter := fighters[i]
+			# Punch must still throw a held fighter, weapon or mode objective upward.
+			if aim.y > STICK_THRESHOLDS.y and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
+				move = RISING_ATTACKS.get(move, move)
 			if mode.handle_input(i, move, aim):
 				_stances[i].release()
 			else:
-				fighters[i].press(move, aim, move == &"grab")
+				fighter.press(move, aim, move == &"grab")
 		elif move in [&"guard", &"grab"]:
 			fighters[i].release_action()
 		get_viewport().set_input_as_handled()
