@@ -4,13 +4,13 @@ extends Node
 const Title := preload("res://scripts/ui/title_screen.gd")
 const Lobby := preload("res://scripts/ui/controller_lobby.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
+const SoloChallenges := preload("res://scripts/challenges/solo_challenges.gd")
 
 var title := Title.new()
 @onready var host := get_parent()
 @onready var menu: Control = host.menu
 @onready var pads: Router = menu.pads
 @onready var panel: Control = menu.controllers
-var direct_lobby := false
 var party := false
 var quick_play := false
 var borrowed := -1
@@ -102,13 +102,12 @@ func home() -> void:
 
 func _select(item: int) -> void:
 	title.hide()
-	direct_lobby = item == Title.Item.PLAYERS
 	match item:
-		Title.Item.PLAYERS, Title.Item.MULTIPLAYER:
+		Title.Item.MULTIPLAYER:
 			menu.show()
-			if direct_lobby:
-				panel.open(true)
 		Title.Item.CHALLENGES: host._open_scene("res://scenes/challenges/solo_challenges.tscn")
+		Title.Item.TUTORIAL: host._open_scene("res://scenes/challenges/solo_challenges.tscn",
+				SoloChallenges.Mode.TUTORIAL)
 		Title.Item.EDITOR: host._open_scene("res://scenes/ui/character_editor.tscn")
 
 
@@ -128,7 +127,7 @@ func _lobby_closed(play: bool) -> void:
 	if play:
 		host._start_match(menu.STAGES[menu.stage_index], menu.MODES[menu.mode_index],
 				menu.team, menu.time_limits[menu.time_index], menu.score_limit, menu.damage_scoring and menu.mode_index == 0)
-	elif direct_lobby or menu_owner < 0:
+	elif menu_owner < 0:
 		home()
 
 

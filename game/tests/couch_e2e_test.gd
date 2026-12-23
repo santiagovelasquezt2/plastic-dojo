@@ -349,10 +349,12 @@ func _flow_quick_match_and_settings() -> void:
 				"guest blocked on main menu")
 
 		# Open Quick Match -> configure 3 bots (4 fighters) + Master Bao / Expert.
+		# Quick Match is no longer a Main Menu line; it stays available as the
+		# programmatic quick.open() API inside the Multiplayer flow.
 		var target_bots := 3 if lead_idx == 0 else 2
 		var target_diff := Profiles.Tier.MASTER_BAO if lead_idx == 0 else Profiles.Tier.EXPERT
 		var target_mode := lead_idx # Deathmatch / King of the Hill
-		_confirm(lead_id)
+		title.quick.open()
 		_check(title.quick.visible and title.quick.cursor == 0, "Quick Match opened")
 		_assert_shared_glyphs(lead_model, &"quick", "quick_open")
 		for _i in posmod(target_bots - title.quick.count, 3):
@@ -465,8 +467,10 @@ func _flow_quick_match_and_settings() -> void:
 						"returned to main menu")
 
 			# Settings -> Adjust Screen (overscan 0%..10%) -> back to Main menu.
-			_tap(lead_re_id, UP) # wraps from 0 -> 5 (SETTINGS)
-			_check(title.cursor == Front.Title.Item.SETTINGS, "cursor on SETTINGS")
+			# The Main Menu has 5 console lines; from cursor 0 UP wraps to the last
+			# line, OPTIONS, which opens the settings panel.
+			_tap(lead_re_id, UP) # wraps from 0 -> 4 (OPTIONS)
+			_check(title.cursor == Front.Title.Item.OPTIONS, "cursor on OPTIONS")
 			_confirm(lead_re_id)
 			_check(title.settings.visible and not title.settings.pattern, "settings opened")
 			_assert_shared_glyphs(lead_model, &"settings", "settings_footer")
@@ -511,10 +515,12 @@ func _flow_lobby_ps5_xbox_and_claim() -> void:
 		_check(title.visible and not title.waiting and host.front.menu_owner == 0, "host joined title")
 		_assert_seat_glyphs(0, dup_model, 1, "lobby_title")
 
-		# Navigate to Players lobby.
-		_tap(1, DOWN)
-		_check(title.cursor == Front.Title.Item.PLAYERS, "highlight Players")
+		# The Main Menu has only the 5 console lines; the Players lobby is opened
+		# from the Multiplayer flow (MULTIPLAYER -> preset button).
+		_check(title.cursor == Front.Title.Item.MULTIPLAYER, "MULTIPLAYER highlighted")
 		_confirm(1)
+		_check(menu.visible and not title.visible, "Multiplayer menu open")
+		_tap(1, NORTH) # Y -> Players (preset)
 		_check(panel.visible and panel.players and panel.owner_seat == 0 and not pads.auto_join, "Players lobby open")
 		_check(panel.cursor == 1, "cursor highlights first CPU slot")
 		_assert_shared_glyphs(dup_model, &"party", "lobby_open")
@@ -786,7 +792,7 @@ func _flow_seeded_quick_match_matrix() -> void:
 
 			# Toggle swap_confirm_back via Settings when needed (pure pad navigation!).
 			if pads.swap_confirm_back != swap:
-				for _i in posmod(Front.Title.Item.SETTINGS - title.cursor, Front.Title.CHOICES.size()):
+				for _i in posmod(Front.Title.Item.OPTIONS - title.cursor, Front.Title.CHOICES.size()):
 					_tap(host_id, DOWN)
 				_confirm(host_id)
 				_check(title.settings.visible and title.settings.cursor == 0, "open settings for swap")
@@ -795,10 +801,9 @@ func _flow_seeded_quick_match_matrix() -> void:
 				_cancel(host_id)
 				_check(not title.settings.visible and title.visible, "closed settings")
 
-			# Return cursor to QUICK MATCH (0) and open it.
-			for _i in posmod(Front.Title.Item.QUICK - title.cursor, Front.Title.CHOICES.size()):
-				_tap(host_id, DOWN)
-			_confirm(host_id)
+			# Quick Match is no longer a Main Menu line; open it through the
+			# preserved programmatic quick.open() API.
+			title.quick.open()
 			_check(title.quick.visible, "opened Quick Match")
 			_assert_seat_glyphs(0, PS5, host_id, "qm_open")
 			_assert_shared_glyphs(PS5, &"quick", "qm_open")
@@ -905,7 +910,7 @@ func _flow_host_handoff_and_title_reset() -> void:
 		_check(title.visible and not title.waiting and host.front.menu_owner == 1,
 				"remaining human P2 owns Main Menu after handoff")
 		_tap(1, DOWN)
-		_check(title.cursor == 2, "P2 navigates Main Menu immediately (Players -> Multiplayer)")
+		_check(title.cursor == 1, "P2 navigates Main Menu immediately (MULTIPLAYER -> CHALLENGES)")
 		_assert_shared_glyphs(XBOX, &"select", "xbox_took_over_menu")
 
 		# Also verify Pause -> Disconnect -> Quit to Menu hands host cleanly to remaining human!
@@ -926,7 +931,7 @@ func _flow_host_handoff_and_title_reset() -> void:
 			await _wait_for_menu()
 			_check(title.visible and not title.waiting and not paused and host.front.menu_owner == 0,
 					"PS5 seamlessly owns Main Menu after host quit while disconnected")
-			_tap(0, UP)
+			_tap(0, DOWN)
 			_check(title.cursor == 1, "PS5 navigates Main Menu immediately after quit handoff")
 
 		# Back from Main Menu releases seats and returns to Press Start.
