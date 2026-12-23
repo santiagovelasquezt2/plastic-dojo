@@ -234,42 +234,50 @@ def expression(y, angle, paint=False):
     hollow = np.clip((1.24-opening)*2.2,0,1)
     hollow = hollow*hollow*(3-2*hollow)
     if paint:
-        rgb = np.full((*x.shape,3), [175,119,78], np.float32)
+        rgb = np.full((*x.shape,3), [170,115,78], np.float32)
 
         def glaze(col, a):
             rgb[:] += (col-rgb)*(a*mask)[:,:,None]
 
-        glaze([209,153,97], .48*g(22,98,143,160))
+        glaze([216,162,113], .51*g(22,98,143,160))
         glaze([149,82,48], .46*g(95,365,90,115))
+        # Broken umber creases sit on the shadow side of each raised fold.
+        wrinkle = 1.6*np.sin(x/8) + 2.4*np.cos(x/21)
         for v in [upper,lower]:
-            glaze([116,65,31], .26*g(53,v+4,75,5))
-            glaze([233,188,129], .28*g(46,v-6,65,7))
-        glaze([85,41,20], .43*g(78,254,71,29))
-        glaze([229,174,125], .91*g(78,lid+1,49,24))
+            glaze([91,45,27], .37*g(63,v+4+wrinkle,58,5))
+            glaze([235,192,140], .39*g(46,v-6,65,7))
+        glaze([78,34,19], .7*g(0,255-.35*q,30,13))
+        glaze([68,29,15], .63*g(78,brow+24,83,24))
+        glaze([52,21,10], .93*g(79,brow+18+.002*(q-76)**2+wrinkle,83,10))
+        glaze([221,164,119], .72*g(78,lid+1,47,23))
         # A sliver of pale eye between the smiling lids.
         gap = np.maximum(0,1-((q-77)/42)**2)*(6.95+.88*np.sign(x))
         opening_mask = np.clip((gap-np.abs(y-lid))*.64,0,1)
-        glaze([80,39,20], .94*g(79,lid-gap,43,6.5))
+        glaze([58,26,14], np.minimum(1,1.2*g(79,lid-gap,44,7.5)))
         glaze([226,181,137], opening_mask)
         glaze([111,68,31], opening_mask*g(74,lid-3,8,9))
         glaze([246,197,145], .68*g(83,lid+11,35,5))
-        glaze([102,52,23], .67*g(84,lid+18,42,4))
-        glaze([217,155,99], .37*g(68,laugh,54,9))
-        glaze([108,54,26], .61*g(72,laugh+19,49,13))
-        glaze([78,38,13], .91*g(21,361,29,8))
+        glaze([75,33,17], .76*g(85,lid+18+wrinkle,40,5))
+        glaze([87,40,21], .42*g(106,lid+27-.14*(q-95),28,4))
+        glaze([235,177,119], .52*g(68,laugh,54,9))
+        glaze([91,44,23], .62*g(72,laugh+19,49,13))
+        glaze([60,27,14], .65*g(84,laugh+17+wrinkle,48,5.2))
+        glaze([78,38,13], .76*g(24,361,21,7))
         glaze([105,52,29], .75*g(59,399,64,53))
         glaze([215,149,84], .86*g(16,447-.003*q*q,66,10))
         glaze([146,95,84], np.clip((1.31-opening)*3.5,0,1))
         for i in range(3):
-            glaze([86,37,15], .55*g(143,302+9*i-.16*(q-146),24,3))
-        glaze([87,38,20], .24*g(16,203,7,19))
-        glaze([238,183,118], .42*g(12,322,26,38))
+            glaze([75,32,17], .65*g(137,289+12*i+(.32*i-.32)*(q-128),22,3.6))
+        glaze([87,38,20], .48*g(14,208+.56*q,6,21))
+        glaze([104,48,23], .45*g(7,195+.16*q,29,5))
+        glaze([238,183,118], .54*g(12,322,26,38))
+        glaze([236,171,122], .48*g(14,349,27,11))
         glaze([104,54,33], .39*g(111,384,14,50))
         rng = np.random.default_rng(1885)
-        for resolution, contrast in ((48, 2.8), (126, 1.9)):
+        for resolution, contrast in ((48, 4.2), (126, 6.4), (236, 4.6)):
             noise = rng.normal(0,contrast,(resolution,resolution)).astype('float32')
             grain = Image.fromarray(noise).resize((512,512), Image.Resampling.BICUBIC)
-            rgb += np.asarray(grain)[:,:,None]
+            rgb += np.asarray(grain)[:,:,None] * (.47+.68*g(71,306,146,126))[:,:,None]
         Image.fromarray(rgb.clip(0,255).astype('uint8')).save(TEX/'tang_face.png')
         return
 
