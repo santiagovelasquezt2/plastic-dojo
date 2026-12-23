@@ -1,13 +1,19 @@
 extends "res://scripts/ui/combat_hud.gd"
 
 var _glade := false
+var _bezel: StyleBoxFlat
 
 
 func _ready() -> void:
 	super()
 	_glade = get_node_or_null("../../Glade") != null
 	if _glade:
-		_bold.variation_embolden = .52
+		_bezel = StyleBoxFlat.new()
+		_bezel.draw_center = false
+		_bezel.set_corner_radius_all(7)
+		_bezel.set_border_width_all(2)
+		_bezel.border_color = Color(.77, .69, .58, .44)
+		_bold.variation_embolden = .23
 		# Diffuse the atlas and glyph edges in texture pixels, keeping the
 		# pointer facets crisp. Reduce the label shadow against bright sky.
 		var filter := ShaderMaterial.new()
@@ -49,6 +55,9 @@ func _draw_player(i: int, leading: bool) -> void:
 func _digit(ch: String, x: int, y: int) -> void:
 	if _glade and y != 84 and seconds_left > get_node("../..").seconds - 1.0:
 		return
+	if _glade and y == 84 and ch == "0":
+		draw_texture_rect_region(TYPE, Rect2(x - 8, y - 13, 16, 24), Rect2(0, 0, 17, 25))
+		return
 	super(ch, x, y - 1 if _glade and y == 84 else y)
 
 
@@ -73,7 +82,10 @@ func _stamp(texture: Texture2D, src: Rect2, center: Vector2, factor := 1.0, tint
 		draw_line(face[0], face[2], rim.lightened(.24), 1.1, true)
 		return
 	if _glade and texture == TRIM and src.size == Vector2(158, 27):
-		tint = Color(.94, .87, .77, .87)
+		tint = Color(.99, .95, .89, .95)
+		draw_style_box(_bezel, Rect2(center - Vector2(77, 12), Vector2(154, 24)))
+	if _glade and texture == TRIM and src.size == Vector2(40, 40):
+		tint *= Color(.91, .92, .99, .9)
 	super(texture, src, center, factor, tint)
 
 
@@ -94,4 +106,4 @@ func _draw_orb(center: Vector2, charge: float) -> void:
 		center.y -= 1
 	super(center, charge)
 	if _glade and charge >= 1:
-		draw_arc(center, 9.1, 0, TAU, 32, Color(.87, .92, 1, .58), 1.65, true)
+		draw_arc(center, 9.1, 0, TAU, 32, Color(.8, .86, 1, .31), 1.35, true)

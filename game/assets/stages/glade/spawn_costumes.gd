@@ -3,7 +3,7 @@ extends "res://scripts/matches/glade_match.gd"
 const SATIN := preload("res://assets/stages/glade/satin.gdshader")
 const SHADOW := preload("res://assets/stages/glade/footprint.gdshader")
 const CONTACT := preload("res://scenes/characters/contact_shadow.gd")
-const SKIN := "8a463f"
+const SKIN := "914743"
 
 
 func _update_player(i: int, dt: float) -> void:
@@ -17,9 +17,9 @@ func _update_player(i: int, dt: float) -> void:
 		_dress(rig, bronze)
 		# Fit the opening guard to the new soles, in the visual rig only.
 		for leg in stance._legs:
-			var x := (-.032 if leg.lead else -.035) if bronze else (.082 if leg.lead else .188)
-			var z := (.15 if bronze else .108) * (-1 if leg.lead else 1)
-			var yaw := (70 if leg.lead else 47) if bronze else (84 if leg.lead else 57)
+			var x := (.092 if leg.lead else .035) if bronze else (.056 if leg.lead else .165)
+			var z := (.103 if bronze else .108) * (-1 if leg.lead else 1)
+			var yaw := (-79 if leg.lead else -51) if bronze else (84 if leg.lead else 57)
 			leg.toe = Basis(Vector3.BACK, atan(stance._slope)) * Basis(Vector3.UP, deg_to_rad(yaw))
 			leg.ankle = Vector3(x, x * stance._slope, z) - leg.toe * CONTACT.SOLE
 	var guard := stance._weight
@@ -33,27 +33,29 @@ func _update_player(i: int, dt: float) -> void:
 	var hips := rig.get_node("Pelvis") as Node3D
 	var torso := hips.get_node("Torso") as Node3D
 	var head := torso.get_node("Head") as Node3D
-	hips.position.y += (-.159 if bronze else .047) * guard
+	hips.position.y += (-.159 if bronze else .04) * guard
 	if bronze:
+		# The shoulders follow the turn into the leading knee.
+		torso.global_basis = torso.global_basis.slerp(Basis(Vector3.UP, -1.36), guard)
 		head.global_position.y += .16 * guard
 	for leg in stance._legs:
 		stance._plant(leg)
 		# Turn the knee around the hip-to-ankle axis without moving
 		# either endpoint or twisting the planted slipper.
-		var angle := (30 if leg.lead else -65) if bronze else (-22 if leg.lead else 0)
+		var angle := (41 if leg.lead else -16) if bronze else (-20 if leg.lead else -3)
 		var axis := leg.thigh.global_position.direction_to(leg.foot.global_position)
 		var toe := leg.foot.global_basis
 		leg.thigh.global_rotate(axis, deg_to_rad(angle) * guard)
 		leg.foot.global_basis = toe
 	if bronze:
-		_guard_arm(torso, "L", Vector3(-.049, -.034, .177), Vector3(.173, .009, .067), guard)
-		_guard_arm(torso, "R", Vector3(.057, -.046, .167), Vector3(-.19, .028, .064), guard)
+		_guard_arm(torso, "L", Vector3(-.169, -.012, .085), Vector3(.185, .023, .046), guard)
+		_guard_arm(torso, "R", Vector3(-.112, -.047, .153), Vector3(-.116, .086, .128), guard)
 	else:
-		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .144) * Basis(Vector3.UP, 1.13), guard)
-		_guard_arm(torso, "R", Vector3(.063, .109, .154), Vector3(.185, -.026, -.067), guard)
-		_guard_arm(torso, "L", Vector3(.143, .068, .115), Vector3(.099, -.032, -.147), guard)
+		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .144) * Basis(Vector3.UP, .904), guard)
+		_guard_arm(torso, "R", Vector3(.083, .105, .126), Vector3(.179, -.029, -.048), guard)
+		_guard_arm(torso, "L", Vector3(.124, .066, .124), Vector3(.094, .019, .153), guard)
 	var above: Vector3 = fighters[i].bodies.Head.global_position
-	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
+	above.x = lerpf(above.x, hips.global_position.x, .87 * guard)
 	above.y += .55 + guard * (-.111 if bronze else .214)
 	hud.set_marker(i + 1, camera.unproject_position(above))
 
@@ -66,6 +68,12 @@ func _guard_arm(torso: Node3D, side: String, reach: Vector3, curl: Vector3, weig
 	var elbow := Basis(Quaternion(hand.position.normalized(), curl.normalized()))
 	upper.global_basis = upper.global_basis.slerp(shoulder, weight)
 	lower.global_basis = lower.global_basis.slerp(elbow, weight)
+	# Turn the rows of knuckles toward the camera over the curled wrists.
+	var roll := -1.04 if curl.x < 0 else 1.04
+	# The wrists have no physics driver. Blend from their local rest pose
+	# each frame so they follow the forearms again when play begins.
+	var wrist := lower.global_basis.inverse() * Basis(Vector3.BACK, roll)
+	hand.basis = Basis.IDENTITY.slerp(wrist, smoothstep(.15, 1.0, weight))
 
 
 func _dress(rig: Node3D, bronze: bool) -> void:
@@ -80,16 +88,17 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 			part.mesh.size = Vector2(1.24, 1.58)
 		elif key == "PaintedFace":
 			# Preserve the roster's painted features beneath the brim.
-			part.scale = Vector3(.9, .68, .94) if bronze else Vector3(.87, .66, .96)
-			part.position.y = -.019 if bronze else .095
+			part.scale = Vector3(.9, .68, .94) if bronze else Vector3(.91, .71, .99)
+			part.position.y = -.046 if bronze else .059
 			var face := mat.duplicate() as ShaderMaterial
-			face.set_shader_parameter("match_fill", .88 if bronze else .87)
-			face.set_shader_parameter("pigment", Color("ffbdbf") if bronze else Color("ffadbe"))
+			face.set_shader_parameter("match_fill", .67 if bronze else .71)
+			face.set_shader_parameter("pigment", Color("ffbdbf") if bronze else Color("e48a88"))
 			part.material_override = face
 		elif key in ["ConicalHat", "BrimBinding", "Lip"]:
-			part.rotation = Vector3(.051, 0, .172)
-			part.position = Vector3(.024, .08, .024)
-			_surface(part, "e99976" if key == "ConicalHat" else "6b3026")
+			part.rotation = Vector3(.071, 0, .139)
+			part.position = Vector3(.028, .086, .049)
+			_surface(part, "c98769" if key == "ConicalHat" else "63322a")
+			part.material_override.set_shader_parameter("straw", true)
 		elif key == "SplitCollar":
 			# Replace the jacket shell with a bare, tapered toy torso.
 			part.mesh = _profile([Vector2(.113, -.02), Vector2(.128, .11),
@@ -97,14 +106,15 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 			part.scale.z = .76
 			_surface(part, SKIN)
 		elif key == "Vest":
-			part.mesh = _profile([Vector2(.128, .024), Vector2(.169, .042),
+			part.mesh = _profile([Vector2(.141, -.041), Vector2(.164, -.018),
 					Vector2(.148, .091), Vector2(.146, .154), Vector2(.19, .245),
 					Vector2(.175, .271), Vector2(.124, .313), Vector2(.087, .346)])
-			_surface(part, "a8603c")
+			part.rotation.y = -.44
+			_surface(part, "b77851")
 			part.material_override.set_shader_parameter("lapels", true)
 			part.scale = Vector3(.98, .99, .77)
 		elif key in ["Belt", "WaistRoll", "Waistband"]:
-			_surface(part, "745156" if bronze else "733730")
+			_surface(part, "733a45" if bronze else "3b2329")
 		elif key in ["Seat", "Yoke", "WaistBall"] or key.begins_with("HipBall"):
 			part.scale *= Vector3(.92, .96, .88)
 			_surface(part, cloth, true)
@@ -116,10 +126,13 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 			part.hide()
 
 	var hips := rig.get_node("Pelvis") as Node3D
-	if not bronze:
-		_oval(hips, Vector3(0, .066, 0), Vector3(.173, .047, .136), "fae3e4")
-		_oval(hips, Vector3(0, .136, 0), Vector3(.166, .018, .131), "58302a")
-		_oval(hips, Vector3(-.089, .135, -.103), Vector3(.072, .169, .028), "ad633d")
+	if bronze:
+		var sash := _oval(hips, Vector3(0, .021, 0), Vector3(.174, .021, .147), "6a3342")
+		sash.rotation.z = -.17
+		_oval(hips, Vector3(.121, .015, -.107), Vector3(.055, .034, .071), "943442")
+	else:
+		_oval(hips, Vector3(0, .059, 0), Vector3(.174, .022, .148), "361a1b")
+		_oval(hips, Vector3(0, .089, 0), Vector3(.17, .009, .141), "704338")
 	for side in ["L", "R"]:
 		var thigh := hips.get_node("Thigh" + side) as Node3D
 		var shin := thigh.get_node("Shin" + side) as Node3D
@@ -127,19 +140,19 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 		var upper := hips.get_node("Torso/UpperArm" + side) as Node3D
 		var lower := upper.get_node("LowerArm" + side) as Node3D
 		var hand := lower.get_node("Hand" + side) as Node3D
-		_segment(upper, lower, .058, .043, SKIN if bronze else "985435")
-		var paint := "efb292" if bronze else "201920"
+		_segment(upper, lower, .058, .043, SKIN if bronze else "9e634c")
+		var paint := "efb19c" if bronze else "1b1320"
 		if side == "L":
-			paint = "a46148" if bronze else "a16439"
+			paint = "ffd1b2" if bronze else "b8784c"
 		_segment(lower, hand, .052, .035, paint)
 		if not bronze:
-			_oval(upper, Vector3.ZERO, Vector3(.068, .074, .066), "985031")
+			_oval(upper, Vector3.ZERO, Vector3(.063, .067, .059), "5a2824")
 		_glove(hand, bronze)
 		# The outer seam bows out above the bent knee and gathers at the cuff.
 		var width := .106 if bronze else .079
-		var silk := "cf9dad" if not bronze and side == "L" else cloth
+		var silk := "c18c9f" if not bronze and side == "L" else cloth
 		_segment(thigh, shin, width, width * .96, silk, true)
-		var cuff := silk if bronze else ("c997a6" if side == "L" else "e0b5bc")
+		var cuff := silk if bronze else ("c997a6" if side == "L" else "edbeca")
 		_segment(shin, foot, width, .087 if bronze else .057, cuff, true)
 		if bronze:
 			_oval(thigh, Vector3(-.094 if side == "L" else .094, -.052, .026),
@@ -157,46 +170,48 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 		_oval(fit, Vector3(0, .045, 0), Vector3(.086, .116, .082), SKIN)
 		_bell(fit)
 	else:
-		_oval(head, Vector3(0, .165, .05), Vector3(.105, .07, .083), "b06a60")
-		_oval(head, Vector3(0, .176, .138), Vector3(.019, .018, .021), "924946")
-		_oval(head, Vector3(-.102, .202, .05), Vector3(.044, .068, .078), "49171b")
-		# Painted eye and the short lock at each temple remain visible
-		# at the shallow angle below the cone.
+		# Leave the printed eyes and brow exposed below the woven brim.
 		for side in [-1, 1]:
-			_oval(head, Vector3(side * .057, .195, .12), Vector3(.017, .023, .011), "321820")
-			_oval(head, Vector3(side * .124, .279, .063), Vector3(.037, .073, .03), "58201b")
-		for i in 4:
-			var lock := _oval(head, Vector3((i - 1.5) * .072, .077, -.151),
-					Vector3(.078, .157, .073), "813528" if i % 2 else "63241c")
-			lock.rotation.x = .47 + .12 * i
+			var lock := _oval(head, Vector3(side * .115, .205, .034),
+					Vector3(.024, .055, .036), "481c1c")
+			lock.rotation.x = .36
+			var brow := _oval(head, Vector3(side * .056, .202, .129),
+					Vector3(.044, .011, .015), "321421")
+			brow.rotation.z = side * .36
+		_oval(head, Vector3(0, .159, .142), Vector3(.022, .024, .027), "b86b62")
+		for i in 5:
+			var lock := _oval(head, Vector3((i - 2) * .047, .158, -.111),
+					Vector3(.043, .092 + .014 * (i % 2), .044), "5b2420" if i % 2 else "35151a")
+			lock.rotation.x = .21 + .11 * i
+
 
 
 func _glove(wrist: Node3D, bronze: bool) -> void:
 	var hand := Node3D.new()
 	wrist.add_child(hand)
-	hand.rotation = Vector3(-.22, .39, -.27) if bronze else Vector3(.26, .18, -.34)
-	var skin := "814234" if bronze else "17131e"
-	var knuckle := "efbc94" if bronze else "322637"
+	hand.rotation = Vector3(-.28, .22, -.16) if bronze else Vector3(.26, .18, -.34)
+	var skin := "8e493e" if bronze else "17131e"
+	var knuckle := "ffdab6" if bronze else "322637"
 	_oval(hand, Vector3.ZERO, Vector3(.048, .031, .046), "713f34" if bronze else "ad724d")
-	_oval(hand, Vector3(0, -.056, .007), Vector3(.066, .054, .047), skin)
+	_oval(hand, Vector3(0, -.056, .007), Vector3(.072, .058, .053), skin)
 	for j in 4:
-		var x := (j - 1.5) * .032
+		var x := (j - 1.5) * .035
 		var finger := _oval(hand, Vector3(x, -.066 + .006 * j, .041),
-				Vector3(.015, .044 - .002 * j, .023), knuckle)
+				Vector3(.013, .054 - .002 * j, .023), knuckle)
 		finger.rotation.z = -.32
-		_oval(hand, Vector3(x - .007, -.089 + .005 * j, .025), Vector3(.016, .019, .024), skin)
+		_oval(hand, Vector3(x - .007, -.089 + .005 * j, .025), Vector3(.015, .019, .025), skin)
 	var thumb := _oval(hand, Vector3(-.049, -.034, .038), Vector3(.023, .047, .021), knuckle)
 	thumb.rotation.z = .95
 
 
 func _slipper(foot: Node3D, bronze: bool) -> void:
 	# The heel nestles into the sock. The vamp narrows into a turned-up toe.
-	_oval(foot, Vector3(0, -.051, 0), Vector3(.056, .078, .063), "8d5f68" if bronze else "835959")
-	var shoe := _oval(foot, Vector3(0, -.123, .036), Vector3(.061, .052, .151),
-			"542b45" if bronze else "49444c")
-	shoe.rotation.x = .17
+	_oval(foot, Vector3(0, -.051, 0), Vector3(.055, .072, .063), "683b4f" if bronze else "835959")
+	var shoe := _oval(foot, Vector3(0, -.123, .036), Vector3(.064, .059, .151),
+			"412436" if bronze else "49444c")
+	shoe.rotation.x = .096 if bronze else .22
 	_oval(foot, Vector3(0, -.164, .045), Vector3(.066, .024, .149), "1e1721")
-	_oval(foot, Vector3(0, -.122, .143), Vector3(.055, .024, .055), "bc8298" if bronze else "49444c")
+	_oval(foot, Vector3(0, -.122, .143), Vector3(.055, .024, .055), "7d5062" if bronze else "49444c")
 	_oval(foot, Vector3(0, -.089, .058), Vector3(.057, .018, .03), "b87a91" if bronze else "af9490")
 
 
@@ -252,17 +267,17 @@ func _bell(head: Node3D) -> void:
 	# then step the crown inwards at the dark seam and the flared finial.
 	var profile := [Vector2(.0, .124), Vector2(.536, .074), Vector2(.555, .092),
 		Vector2(.545, .121), Vector2(.38, .177), Vector2(.265, .222),
-		Vector2(.218, .277), Vector2(.218, .297), Vector2(.198, .303),
-		Vector2(.137, .444), Vector2(.092, .463), Vector2(.067, .47),
-		Vector2(.099, .55), Vector2(.0, .55)]
+		Vector2(.216, .242), Vector2(.215, .278), Vector2(.198, .303),
+		Vector2(.137, .423), Vector2(.092, .442), Vector2(.069, .454),
+		Vector2(.104, .566), Vector2(.0, .566)]
 	var hat := MeshInstance3D.new()
 	hat.name = "BellHat"
 	hat.mesh = _profile(profile, true)
-	hat.position.y = -.018
-	hat.rotation = Vector3(-.082, 0, .015)
-	hat.position.z = -.034
+	hat.position.y = -.064
+	hat.rotation = Vector3(.026, 0, .046)
+	hat.position.z = -.018
 	head.add_child(hat)
-	_surface(hat, "603723")
+	_surface(hat, "71402b")
 	hat.material_override.set_shader_parameter("bronze", true)
 
 
