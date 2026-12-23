@@ -8,6 +8,7 @@ const Sim = preload("res://scripts/ai/bot_sim.gd")
 const MATCH = preload("res://scenes/matches/glade_match.tscn")
 const Fighter = preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const STAFF = preload("res://scenes/props/staff.tscn")
+const CLAY_POT = preload("res://scenes/props/clay_pot.tscn")
 
 var cases := 0
 var failures := 0
@@ -35,6 +36,9 @@ func _run() -> void:
 	_test_guard_direction_tracks_side_switch()
 	_test_guard_bypass_aim()
 	_test_edge_safety_over_guard()
+	_test_hazard_and_objective_priority_over_block()
+	_test_stale_reactions_pruned_on_threat_end()
+	_test_facing_away_not_incoming()
 	_test_no_habit_memory_ramp()
 	_test_mash_bot_sim_per_tier()
 	await _test_live_mash_bot_blocks()
@@ -188,15 +192,18 @@ func _test_guard_direction_tracks_side_switch() -> void:
 
 
 # Prototype guard-bypass aim steers opposite opponent's high/low guard angle.
+# Test at non-grab spacing (1.05 m) so every grounded decision is a strike.
 func _test_guard_bypass_aim() -> void:
-	var low_when_high := 0
-	var high_when_low := 0
+	var low_ok := 0
+	var low_total := 0
+	var high_ok := 0
+	var high_total := 0
 	var neutral_high := 0
 	var neutral_low := 0
 	for seed_i in 120:
 		for guard_y in [0.7, -0.7, 0.0]:
 			var pawn := Sim.Pawn.new(0, 0, 0.0)
-			var foe := Sim.Pawn.new(1, 1, 0.72)
+			var foe := Sim.Pawn.new(1, 1, 1.05)
 			foe.action = &"guard"
 			foe.frame = 4
 			foe.direction = Vector2(-1.0, guard_y).normalized()
@@ -205,20 +212,28 @@ func _test_guard_bypass_aim() -> void:
 			for tick in 10:
 				brain.think(Sim.DT, pawn, _world(pawn, foe))
 				if brain.button in [&"punch", &"kick", &"heavy_punch", &"heavy_kick"]:
-					if guard_y > 0 and brain.aim.y < 0:
-						low_when_high += 1
-					elif guard_y < 0 and brain.aim.y > 0:
-						high_when_low += 1
-					elif guard_y == 0:
+					if guard_y > 0:
+						low_total += 1
+						if brain.aim.y < -0.15:
+							low_ok += 1
+					elif guard_y < 0:
+						high_total += 1
+						if brain.aim.y > 0.15:
+							high_ok += 1
+					else:
 						if brain.aim.y > 0:
 							neutral_high += 1
 						else:
 							neutral_low += 1
 					break
-	_check(low_when_high >= 20, "must aim low against high guard", low_when_high)
-	_check(high_when_low >= 20, "must aim high against low guard", high_when_low)
-	_check(neutral_high > 0 and neutral_low > 0, "must mix high/low bypass against flat guard",
-		[neutral_high, neutral_low])
+	_check(low_total >= 40 and low_ok == low_total,
+		"must aim low against high guard", [low_ok, low_total])
+	_check(high_total >= 40 and high_ok == high_total,
+		"must aim high against low guard", [high_ok, high_total])
+	var neutral_total := neutral_high + neutral_low
+	var low_share := float(neutral_low) / maxf(1, neutral_total)
+	_check(neutral_total >= 40 and low_share > 0.25 and low_share < 0.80,
+		"must mix high/low bypass near 1.2/2.3 torso/head ratio", [neutral_high, neutral_low])
 
 
 func _test_edge_safety_over_guard() -> void:
@@ -237,6 +252,85 @@ func _test_edge_safety_over_guard() -> void:
 		if brain.state == &"Recover" and brain.move < 0:
 			recovered = true
 	_check(not guarded and recovered, "must prioritize edge recovery over blocking")
+
+
+func _test_hazard_and_objective_priority_over_block() -> void:
+	# Unblockable hazard near feet must trigger evasion instead of guard.
+	var pawn := Sim.Pawn.new(0, 0, 0.0)
+	var foe := Sim.Pawn.new(1, 1, 2.0)
+	foe.action = &"heavy_punch"
+	var view := _world(pawn, foe)
+	view.hazards = [Vector2(0.5, 0.8)]
+	var brain := Brain.new(0, Profiles.Tier.MASTER_BAO, 0, 0)
+	var evaded := false
+	var guarded := false
+	for tick in 8:
+		brain.think(Sim.DT, pawn, view)
+		if brain.button == &"guard":
+			guarded = true
+		if brain.state == &"Evade hazard":
+			evaded = true
+	_check(evaded and not guarded, "hazard evasion must win over blocking", [evaded, guarded])
+	# Objective carrier ignores guard (fighter silently drops guard while holding_prop).
+	var carrier := Sim.Pawn.new(0, 0, 0.0)
+	carrier.objective = true
+	var foe2 := Sim.Pawn.new(1, 1, 2.0)
+	foe2.action = &"heavy_punch"
+	var cview := _world(carrier, foe2)
+	cview.mode = "Dodgeball"
+	cview.goal = {pos=carrier.pos, vel=Vector2.ZERO, carrier=0, armed=false}
+	var cbrain := Brain.new(0, Profiles.Tier.MASTER_BAO, 0, 0)
+	var carrier_guarded := false
+	var carrier_threw := false
+	for tick in 8:
+		cbrain.think(Sim.DT, carrier, cview)
+		if cbrain.button == &"guard":
+			carrier_guarded = true
+		if cbrain.state == &"Throw ball":
+			carrier_threw = true
+	_check(carrier_threw and not carrier_guarded,
+		"objective carrier must throw instead of paralyzed guard", [carrier_threw, carrier_guarded])
+
+
+# Easy bot knocked down during strike 1 must NOT keep a stale due reaction
+# and phantom-block strike 2 at 0 ms after standing up.
+func _test_stale_reactions_pruned_on_threat_end() -> void:
+	for seed_i in 60:
+		var pawn := Sim.Pawn.new(0, 0, 0.0)
+		var foe := Sim.Pawn.new(1, 1, 1.0)
+		var brain := Brain.new(seed_i, Profiles.Tier.EASY, 0, 0)
+		# Strike 1 while bot is knocked down (reaction queued, cannot guard yet).
+		pawn.stun = 10
+		foe.action = &"heavy_punch"
+		for t in 14:
+			foe.frame = t * 2
+			brain.think(Sim.DT, pawn, _world(pawn, foe))
+		# Quiet frame ends strike 1: _strikes AND _reactions must both be purged.
+		foe.action = &""
+		foe.frame = 0
+		brain.think(Sim.DT, pawn, _world(pawn, foe))
+		_check(brain._reactions.is_empty() and brain._strikes.is_empty(),
+			"expired strike must purge stale reactions", [brain._reactions, brain._strikes])
+		# Bot recovers just as strike 2 begins -> must respect Easy >= 3 tick floor.
+		pawn.stun = 0
+		foe.action = &"heavy_punch"
+		foe.frame = 0
+		brain.think(Sim.DT, pawn, _world(pawn, foe))
+		_check(brain.button != &"guard", "Easy must not phantom-block strike 2 on tick 0")
+
+
+func _test_facing_away_not_incoming() -> void:
+	var pawn := Sim.Pawn.new(0, 0, 0.0)
+	var foe := Sim.Pawn.new(1, 1, 1.2)
+	foe.facing = 1 # facing away from pawn (to the right)
+	foe.action = &"heavy_punch"
+	var brain := Brain.new(0, Profiles.Tier.MASTER_BAO, 0, 0)
+	var guarded := false
+	for tick in 12:
+		brain.think(Sim.DT, pawn, _world(pawn, foe))
+		if brain.button == &"guard":
+			guarded = true
+	_check(not guarded, "opponent facing away must not trigger guard")
 
 
 # Ensure no BOT-1 habit memory / resentment probability ramp exists:
@@ -374,9 +468,9 @@ func _test_live_mash_bot_blocks() -> void:
 		print("[SP23] live masher vs %s (3 seeds): blocks=%d parries=%d guard_ticks=%d" %
 			[Profiles.NAMES[tier], total_blocks, total_parries, total_guard_ticks])
 		if tier >= Profiles.Tier.HARD:
-			_check(total_guard_ticks > 15,
+			_check(total_guard_ticks > roundi(0.25 * hz),
 				"live %s bot did not raise guard against heavy punch spam" % Profiles.NAMES[tier],
-				total_guard_ticks)
+				[total_guard_ticks, hz])
 			_check(total_def >= 1,
 				"live %s bot did not block/parry any heavy punch spam across 3 seeds" % Profiles.NAMES[tier],
 				[total_blocks, total_parries, total_guard_ticks])
@@ -405,8 +499,8 @@ func _test_live_mash_bot_blocks() -> void:
 			masher.press(&"heavy_punch", Vector2(signf(dx), 0), false)
 		await physics_frame
 	print("[SP23] live spaced threat vs Easy: guard_ticks=%d" % easy_guard_ticks)
-	_check(easy_guard_ticks > 0, "live Easy bot must raise guard against spaced threat inside 5 m",
-		easy_guard_ticks)
+	_check(easy_guard_ticks >= roundi(0.15 * hz), "live Easy bot must hold guard against spaced threat inside 5 m",
+		[easy_guard_ticks, hz])
 	arena.free()
 	await process_frame
 
@@ -432,10 +526,41 @@ func _test_spawn_protection_live(hz: int) -> void:
 	var b: Fighter = arena.fighters[1]
 	_check(b.spawn_shield > 0.0 and a.spawn_shield > 0.0, "respawn grants spawn shield",
 		[a.spawn_shield, b.spawn_shield])
-	# Hit during shield must return false and deal 0 damage.
+	# Hit during shield from another fighter must return false and deal 0 damage.
 	var hp_before := b.health
 	var landed := b.receive_hit(a, 20, Vector3.RIGHT * 5.0, true, false, Fighter.HitTier.LIGHT)
 	_check(not landed and b.health == hp_before, "spawn shield must block damage and knockback")
+	# Unblockable enemy hit (e.g. dodgeball/throw) must also be blocked.
+	landed = b.receive_hit(a, 20, Vector3.RIGHT * 5.0, false, false, Fighter.HitTier.LIGHT)
+	_check(not landed and b.health == hp_before, "spawn shield must block unblockable enemy hit")
+	# Shielded fighter cannot be grabbed by an opponent (move rigid bodies flush).
+	var shift: Vector3 = (b.pelvis.global_position + Vector3(-0.62, 0, 0)) - a.pelvis.global_position
+	for part: RigidBody3D in a._parts:
+		part.global_position += shift
+		part.linear_velocity = Vector3.ZERO
+	a.reset_physics_interpolation()
+	a._interrupt()
+	b._interrupt()
+	var grab_dir := Vector2.RIGHT
+	a.press(&"grab", grab_dir, false)
+	for tick in maxi(6, hz / 4):
+		await physics_frame
+	_check(not is_instance_valid(b.held_by) and not is_instance_valid(a.carrying),
+		"spawn shield must prevent enemy grab latch")
+	# Confirm the same grab fixture WOULD latch once spawn shield expires/clears.
+	b.spawn_shield = 0.0
+	a._interrupt()
+	a.press(&"grab", grab_dir, false)
+	for tick in maxi(6, hz / 4):
+		await physics_frame
+		if is_instance_valid(a.carrying):
+			break
+	_check(a.carrying == b and b.held_by == a, "unshielded grab fixture must latch",
+		[a.carrying, b.held_by, a.pelvis.global_position.distance_to(b.pelvis.global_position)])
+	a._drop()
+	a._interrupt()
+	b._interrupt()
+	b.grant_spawn_shield()
 	# Non-attack actions (guard, move) keep spawn shield active.
 	b.set_move(1.0, false)
 	b.press(&"guard", Vector2.LEFT, true)
@@ -469,9 +594,17 @@ func _test_spawn_protection_live(hz: int) -> void:
 	b.press(&"grab", Vector2.LEFT, false)
 	await physics_frame
 	_check(b.spawn_shield == 0.0, "grab must immediately end spawn shield")
-	# Early cancel on weapon swing.
+	# Early cancel on melee weapon swing; non-melee prop right-stick input keeps shield.
 	b.grant_spawn_shield()
 	b._interrupt()
+	var pot: WeaponProp = CLAY_POT.instantiate()
+	pot.position = b.pelvis.global_position
+	arena.add_child(pot)
+	await physics_frame
+	pot.pickup(b)
+	b.swing_prop(Vector2.RIGHT, true)
+	_check(b.spawn_shield > 0.0, "right-stick input on non-melee pot must preserve spawn shield")
+	pot.drop()
 	var staff: WeaponProp = STAFF.instantiate()
 	staff.position = b.pelvis.global_position
 	arena.add_child(staff)
@@ -479,7 +612,12 @@ func _test_spawn_protection_live(hz: int) -> void:
 	staff.pickup(b)
 	_check(b.spawn_shield > 0.0, "picking up a prop alone keeps shield")
 	b.swing_prop(Vector2.RIGHT, true)
-	_check(b.spawn_shield == 0.0, "swinging a weapon must immediately end spawn shield")
+	_check(b.spawn_shield == 0.0, "swinging a melee weapon must immediately end spawn shield")
+	# Stage kill-plane/hazard self-hits (source == self) still bypass spawn shield.
+	b.grant_spawn_shield()
+	var hp_hazard := b.health
+	landed = b.receive_hit(b, hp_hazard, Vector3.ZERO, false)
+	_check(landed and b.health == 0, "stage kill plane/hazard (source == self) must bypass spawn shield")
 	arena.free()
 	await process_frame
 

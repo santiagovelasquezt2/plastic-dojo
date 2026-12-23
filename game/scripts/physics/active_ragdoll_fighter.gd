@@ -425,7 +425,8 @@ func has_melee_weapon() -> bool:
 
 func swing_prop(aim: Vector2, full_turn := false) -> void:
 	if is_instance_valid(held_prop) and aim.length_squared() > 0.04:
-		spawn_shield = 0.0
+		if held_prop.kind in [&"nunchaku", &"fish", &"staff"]:
+			spawn_shield = 0.0
 		if held_prop.kind in [&"nunchaku", &"fish"]:
 			if _weapon_clock < 0:
 				_weapon_clock = 0
@@ -1364,7 +1365,7 @@ func _contact() -> void:
 			continue
 		_hit.append(other)
 		if action == &"grab":
-			if not is_instance_valid(carrying):
+			if not is_instance_valid(carrying) and other.spawn_shield <= 0.0:
 				other._interrupt()
 				carrying = other
 				_diagonal_hold = _aim == Vector3.ZERO
@@ -1615,7 +1616,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		stagger_speed := 0.0) -> bool:
 	if team >= 0 and source != self and source.team == team:
 		return false
-	if spawn_shield > 0.0:
+	if spawn_shield > 0.0 and source != self:
 		return false
 	if incoming == Vector3.ZERO:
 		incoming = (source.pelvis.global_position - pelvis.global_position).normalized()

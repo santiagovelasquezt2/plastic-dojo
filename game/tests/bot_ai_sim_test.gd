@@ -157,11 +157,14 @@ func _behaviour() -> void:
 				label + " outside " + ["cadence", "idle", "guard", "miss"][i] + " band")
 		_check(rate > last_rate, label + " attack cadence")
 		last_rate = rate
-		_check(m.longest_guard <= 120, label + " held guard unreasonably long")
+		# BotSim omits _guard_hp, so guarding through a 41-decision slam plus
+		# chained strikes can reach ~75 decisions before the threat ends.
+		_check(m.longest_guard <= 90, label + " held guard unreasonably long")
 		_check(powers > 0 and powers < seconds * .12, label + " Chi use")
 		if tier in TOP_TIERS:
 			# The short duels start at one orb. Higher guard frequency also
-			# draws more Slam checks against guarded opponents.
+			# draws more Slam checks against guarded opponents, leaving fewer
+			# idle openings for Firefly in 6 s duels.
 			_check(powers / seconds >= .002 and powers / seconds <= .025, label + " Chi cadence")
 			_check(m.actions.get(&"slam", 0) >= 4, label + " too few slam")
 			_check(m.actions.get(&"firefly", 0) >= 1, label + " too few firefly")

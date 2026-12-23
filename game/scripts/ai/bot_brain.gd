@@ -206,6 +206,8 @@ func _friendly_in_way() -> bool:
 func _decide() -> void:
 	if _self.health <= 0 or _seen.is_empty():
 		state = &"Observe"
+		_strikes.clear()
+		_reactions.clear()
 		return
 	if _self.held:
 		if state != &"Escape":
@@ -230,7 +232,11 @@ func _decide() -> void:
 			aim = Vector2(edge, .48).normalized()
 			button = &"punch"
 		return
-	if _block():
+	if _recover():
+		if _self.guarding:
+			release = true
+		return
+	if not _self.objective and _block():
 		return
 	_select_target()
 	if target < 0:
@@ -251,8 +257,6 @@ func _decide() -> void:
 			release = true
 		return
 	chain = ""
-	if _recover():
-		return
 	var blocked := _friendly_in_way()
 	if _seen.goal.has("basket"):
 		_fish.play(self, blocked)
@@ -293,11 +297,13 @@ func _inward() -> Vector2:
 	return Vector2(1 if _self.pos.x < (_seen.bounds.x + _seen.bounds.y) * .5 else -1, .65).normalized()
 
 
-func _supported(x: float) -> bool:
-	for deck: Vector3 in _seen.platforms:
+func _supported(x: float, platforms := []) -> bool:
+	var decks: Array = _seen.platforms if platforms.is_empty() else platforms
+	for deck: Vector3 in decks:
 		if x >= deck.x and x <= deck.y and deck.z <= _self.pos.y + .1:
 			return true
-	return _seen.platforms.is_empty() and x >= _seen.bounds.x and x <= _seen.bounds.y
+	var bounds: Vector2 = _seen.bounds if platforms.is_empty() else _live.bounds
+	return decks.is_empty() and x >= bounds.x and x <= bounds.y
 
 
 func _recover() -> bool:
@@ -365,9 +371,15 @@ func _travel(offset: Vector2, stop: float) -> void:
 # strikes, no prediction and no probability roll.
 func _sense(world: Dictionary) -> void:
 	_live = world
+	if _self.health <= 0:
+		_strikes.clear()
+		_reactions.clear()
+		return
 	for other in world.fighters:
 		if other.seat == seat or _ally(other) or other.health <= 0 or not _incoming(other):
-			_strikes.erase(other.seat)
+			if _strikes.erase(other.seat):
+				var dropped_seat: int = other.seat
+				_reactions.assign(_reactions.filter(func(r: Vector2i) -> bool: return r.y != dropped_seat))
 			continue
 		var last: Array = _strikes.get(other.seat, [])
 		if last.is_empty() or last[0] != other.action or other.frame < last[1]:
@@ -389,8 +401,10 @@ func _incoming(other: Dictionary) -> bool:
 # keep it pointed at the nearest live strike every decision (prototype
 # timeBetweenBlockUpdates 0.0). Drop it as soon as nothing is incoming.
 func _block() -> bool:
-	if not _supported(_self.pos.x) or not _supported(_self.pos.x + _self.vel.x * .2) \
-			or _self.pos.x < _seen.bounds.x + .32 or _self.pos.x > _seen.bounds.y - .32:
+	var live_decks: Array = _live.platforms
+	var live_bounds: Vector2 = _live.bounds
+	if not _supported(_self.pos.x, live_decks) or not _supported(_self.pos.x + _self.vel.x * .2, live_decks) \
+			or _self.pos.x < live_bounds.x + .32 or _self.pos.x > live_bounds.y - .32:
 		return false
 	var threat := -1
 	var nearest := INF
@@ -457,7 +471,7 @@ func _defend() -> bool:
 		button = &"guard"
 		_guard_until = decisions + _rng.randi_range(5, 12)
 		return true
-	if threat in [&"throw", &"ball"] and _rng.randf() < profile.recovery:
+	if threat == &"ball" and _rng.randf() < profile.recovery:
 		state = &"Dodge"
 		_jump()
 		return true

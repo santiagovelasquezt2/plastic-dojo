@@ -47,7 +47,6 @@ func _capture_sp2_defence(out: String) -> void:
 	await physics_frame
 	var masher: Fighter = arena.fighters[0]
 	var bot: Fighter = arena.fighters[1]
-	var guard_frames := []
 	var cues := []
 	bot.combat_cue.connect(func(cue: StringName, _pos: Vector3) -> void:
 		if cue in [&"block", &"parry"]:
