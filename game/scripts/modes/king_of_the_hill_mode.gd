@@ -19,6 +19,9 @@ var _fraction := 0.0
 
 
 func build() -> void:
+	# City Park K 1110–1170, ten points in two uncontested seconds.
+	if stage.name == &"CityPark":
+		points_per_second = 5.0
 	var deck: Vector3 = DECKS.get(stage.name, Vector3(0, 0, 3))
 	zone = HILL.instantiate()
 	zone.width = deck.z * H

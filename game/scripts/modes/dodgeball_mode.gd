@@ -4,6 +4,8 @@ const BALL := preload("res://scenes/modes/dodgeball.tscn")
 # research/02 Mode 4 and 09b §3.6. Attribution of +5 / +1 is inferred.
 const BALL_POINTS := 5
 var _ball_victim := -1
+var _outbound_x := 0.0
+var _self_hit := false
 
 
 func build() -> void:
@@ -15,6 +17,7 @@ func build() -> void:
 func respawn() -> void:
 	super()
 	_ball_victim = -1
+	_self_hit = false
 	prop.armed = false
 
 
@@ -25,7 +28,12 @@ func is_armed() -> bool:
 func launch_velocity(aim: Vector3, facing: int) -> Vector3:
 	if aim == Vector3.ZERO:
 		aim = Vector3.RIGHT * facing
-	return aim * 18 + Vector3.UP * 1.25
+	return aim * 23.5 + Vector3.UP * 1.25
+
+
+func _release(velocity: Vector3, index: int) -> void:
+	_outbound_x = velocity.x
+	super(velocity, index)
 
 
 func play(dt: float) -> void:
@@ -39,17 +47,28 @@ func in_flight(_dt: float) -> void:
 		thrower = -1
 		return
 	var attacker := fighters[thrower]
-	for target in attacker.sweep_fighters(previous, prop.global_position, 0.21):
+	var targets := attacker.sweep_fighters(previous, prop.global_position, 0.21)
+	# B 17640–17755. A wall return can hit the thrower without
+	# crediting the opponent. A guarded redirect changes possession.
+	if velocity.x * _outbound_x < 0:
+		var other := fighters[1 - thrower]
+		if attacker in other.sweep_fighters(previous, prop.global_position, 0.21):
+			targets.append(attacker)
+	for target in targets:
 		if target.action == &"guard" and target.frame >= 3 and velocity.x * target.facing < 0:
 			thrower = fighters.find(target)
 			prop.linear_velocity = Vector3(-velocity.x, absf(velocity.y), 0)
+			_outbound_x = -velocity.x
 			target.combat_cue.emit(&"block", prop.global_position)
 			return
 		if target.receive_hit(attacker, target.health, velocity * 0.5 + Vector3.UP * 3, false):
 			_ball_victim = fighters.find(target)
+			_self_hit = _ball_victim == thrower
 			thrower = -1
 			return
 
 
 func knockout(attacker: int) -> void:
+	if _self_hit and _ball_victim == 1 - attacker:
+		return
 	scores[attacker] += BALL_POINTS if _ball_victim == 1 - attacker else 1

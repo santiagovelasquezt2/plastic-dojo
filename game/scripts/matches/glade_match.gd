@@ -160,7 +160,12 @@ func _physics_process(dt: float) -> void:
 		hud.show_banner("KO")
 		for fighter in fighters:
 			fighter.set_move(0.0)
+		# Observed KO to refill in B 17056–17140 and M 6282–6464.
 		_reset_delay = 1.2
+		if mode_name == "Dodgeball":
+			_reset_delay = 84.0 / 60
+		elif mode_name == "Deathmatch" and stage.name == &"Windmill":
+			_reset_delay = 182.0 / 60
 		return
 	for i in 2:
 		if i == 1 and bot_enabled:

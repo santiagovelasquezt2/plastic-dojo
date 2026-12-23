@@ -65,7 +65,7 @@ func _throw(aim: Vector3, i: int) -> void:
 
 
 func launch_velocity(aim: Vector3, facing: int) -> Vector3:
-	return (Vector3(facing, 0.65, 0).normalized() if aim == Vector3.ZERO else aim) * 14.0
+	return (Vector3(facing, 0.65, 0).normalized() if aim == Vector3.ZERO else aim) * 15.0
 
 
 func _release(velocity: Vector3, index: int) -> void:
