@@ -37,6 +37,7 @@ func _run() -> void:
 		await physics_frame
 		await _bindings()
 		await _winner()
+		await _teams()
 		await _gestures()
 		await _lightning()
 		await _air_dash()
@@ -424,3 +425,42 @@ func _lesson_lens() -> void:
 			previous = lens
 		_check(solo.camera.global_position.is_equal_approx(overview), "restore tutorial overview", move)
 		solo.free()
+
+
+func _teams() -> void:
+	for side in 2:
+		var arena := MATCH.instantiate()
+		arena.player_count = 4
+		arena.team = true
+		arena.score_limit = 1
+		root.add_child(arena)
+		var pads = arena.pads
+		for i in [2, 3]:
+			pads.simulate_connect(i, "Xbox")
+			pads.join(i, i)
+			pads.simulate_button(i, JOY_BUTTON_RIGHT_STICK, true)
+			pads.simulate_button(i, JOY_BUTTON_LEFT_SHOULDER, true)
+			pads.simulate_button(i, JOY_BUTTON_RIGHT_STICK, false)
+		await physics_frame
+		for i in [2, 3]:
+			_check(arena.fighters[i].action == &"lightning_ball" and arena.fighters[i]._hold, "four-seat charge", i)
+			pads.simulate_button(i, JOY_BUTTON_LEFT_SHOULDER, false)
+		await physics_frame
+		for i in [2, 3]:
+			_check(not arena.fighters[i]._hold, "four-seat release", i)
+		arena.mode.scores[side + 2] = 1
+		for tick in 45 * step:
+			await physics_frame
+		_check(arena.mode.winners == [side + 1, side + 3] and arena.hud.result == side + 1, "team result")
+		for tick in 35 * step:
+			await physics_frame
+			for i in [side, side + 2]:
+				var f: Fighter = arena.fighters[i]
+				_check(f.action == &"victory" and f._hold, "both teammates celebrate", i)
+				_check(arena._stances[i]._frontal > .99, "both teammates face forward", i)
+				var at: Vector2 = arena.camera.unproject_position(f.pelvis.global_position)
+				_check(root.get_visible_rect().has_point(at), "teammate in frame", [i, at])
+		arena.free()
+		for i in [2, 3]:
+			pads.leave(i)
+			pads.simulate_disconnect(i)

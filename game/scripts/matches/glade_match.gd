@@ -422,17 +422,28 @@ func _reveal_winner() -> void:
 
 
 func _follow_winner(dt: float) -> void:
-	var i := mode.winner - 1
-	var winner := fighters[i]
-	# A round can end mid-jump. Let the winner land before planting both feet.
-	if winner.action == &"" and winner.grounded:
-		winner.press(&"victory", Vector2.ZERO, true)
-	if dt > 0:
-		_update_player(i, dt)
-	var center := winner.pelvis.global_position
-	center.y = winner._ground_y + 1.23 if winner.grounded else center.y + .34
+	var bounds := AABB()
+	for player in mode.winners:
+		var i := player - 1
+		var winner := fighters[i]
+		# A round can end mid-jump. Let each teammate land independently.
+		if winner.action == &"" and winner.grounded:
+			winner.press(&"victory", Vector2.ZERO, true)
+		if dt > 0:
+			_update_player(i, dt)
+		var focus := winner.pelvis.global_position
+		focus.y = winner._ground_y + 1.23 if winner.grounded else focus.y + .34
+		bounds = AABB(focus, Vector3.ZERO) if player == mode.winner else bounds.expand(focus)
+	var center := bounds.get_center()
+	var distance := 4.28
+	if mode.winners.size() > 1:
+		# Leave room for both outstretched arms, even across decks.
+		var aperture := 2 * tan(deg_to_rad(camera.fov * .5))
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		distance = maxf(distance, (bounds.size.x + 2.1) / (aperture * aspect * .76))
+		distance = maxf(distance, (bounds.size.y + 2.4) / (aperture * .86))
 	_spotlight.global_position = center + Vector3.FORWARD * .58
-	camera.global_position = center + Vector3(-camera.h_offset, -camera.v_offset, 4.28)
+	camera.global_position = center + Vector3(-camera.h_offset, -camera.v_offset, distance)
 	_rays.set_shader_parameter("phase", (2.5 - _reset_delay) * deg_to_rad(78))
 
 
