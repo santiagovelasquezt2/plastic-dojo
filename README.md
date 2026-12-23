@@ -55,7 +55,9 @@ Open **System Settings > Bluetooth**, put the controller in pairing mode and sel
 - On a powered-off DualSense or DualSense Edge, hold **Create + PS** until the light bar flashes. On DualShock 4 use **Share + PS**. A USB-C data cable also works with DualSense. See [Apple’s PlayStation instructions](https://support.apple.com/en-us/111100).
 - On an Xbox Series or Bluetooth-capable Xbox One controller, turn it on and hold the **pairing button** until the Xbox button flashes. See [Apple’s Xbox instructions](https://support.apple.com/en-us/111101). For wired play, use a data cable appropriate to the controller, such as USB-C on Series. Xbox 360 and older non-Bluetooth One controllers need a compatible wired connection or receiver that macOS and SDL recognize.
 
-Launch with `./play.sh`. Open Players to mix Bluetooth and USB pads. Join in player order with Start or confirm. The terminal prints the player number, controller name, family and current device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. Match the player number to the marker over the fighter. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
+Launch with `./play.sh`. Open Players to mix Bluetooth and USB pads. Join in player order with Start or confirm. The terminal prints the player number, controller name, family and current device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
+
+Find your player label at the top of the screen and follow the matching triangle above your fighter. P1 is green, P2 blue, P3 yellow and P4 red. The overhead triangles have no numbers, even in team matches.
 
 | Action | PlayStation | Xbox | P1 keyboard | P2 keyboard |
 |---|---|---|---|---|
