@@ -97,6 +97,7 @@ var _inset := StyleBoxFlat.new()
 
 
 func _ready() -> void:
+	Prompts.TV.fit(self)
 	pads.prompts_changed.connect(queue_redraw)
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = 0.88
@@ -119,6 +120,8 @@ func _ready() -> void:
 	_inset.shadow_offset = Vector2(4, 5)
 	_inset.shadow_color = Color(.36, .14, 0, .46)
 	_dialog.draw.connect(_draw_dialog)
+	# Hide the parts footer while the save dialog owns the prompt row.
+	_dialog.visibility_changed.connect(queue_redraw)
 	pads.prompts_changed.connect(_dialog.queue_redraw)
 	# The case is centered at x=1008. Place the axis at the study's x=1005.
 	_turntable.position.x = -3.0 * ($Preview/Camera as Camera3D).size / 486.0
@@ -236,6 +239,7 @@ func equip(index: int) -> bool:
 		return false
 	parts[category] = index
 	_refresh_fighter(true)
+	VoiceBank.cue(&"editor.apply")
 	return true
 
 
@@ -371,6 +375,7 @@ func accept() -> void:
 		Page.PARTS:
 			equip(cursor)
 		Page.SLOTS:
+			VoiceBank.cue(&"menu.accept")
 			if _preview_tick >= 64.0:
 				_browse()
 			else:
@@ -383,12 +388,14 @@ func accept() -> void:
 					back()
 				1:
 					if save_preset() == OK:
+						VoiceBank.cue(&"editor.save")
 						show_slots()
 				2:
 					show_slots()
 
 
 func back() -> void:
+	VoiceBank.cue(&"menu.back")
 	match page:
 		Page.PARTS:
 			page = Page.EXIT
@@ -501,7 +508,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		back()
 	else:
 		return
-	$AudioBank.play(&"menu_click")
+	if action not in [&"ui_accept", &"ui_cancel"]:
+		VoiceBank.cue(&"editor.slot" if page == Page.SLOTS else &"editor.move")
 	get_viewport().set_input_as_handled()
 
 
@@ -515,6 +523,7 @@ func _text(label: String, x: int, y: int, height := 23) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, size / SIZE)
+	draw_rect(Prompts.TV.BLEED, Color.WHITE)
 	draw_texture(ART, Vector2.ZERO)
 	match page:
 		Page.SLOTS:
@@ -576,7 +585,7 @@ func _draw_parts() -> void:
 
 func _draw_slots() -> void:
 	draw_texture_rect(_tiles.get_texture(), Rect2(61, 114, 1148, 506), false)
-	_text("Select Character on HDD", 501, 187, 20)
+	_text("Select Character on HDD", 501, 187, Prompts.TV.BODY)
 	draw_style_box(_inset, Rect2(268, 204, 726, 384))
 	for i in 5:
 		var row := 70 + (90 if i >= 3 else 0)
@@ -606,13 +615,13 @@ func _draw_rewards() -> void:
 		else:
 			var cell := Rect2(306 * (i % 4), 288 * _row(i), 306, 288)
 			draw_texture_rect_region(_tiles.get_texture(), Rect2(at + Vector2(14, 46), Vector2(124, 116)), cell)
-		_text(REWARDS[col][row], int(at.x) + 131, int(at.y) + 104, 20)
+		_text(REWARDS[col][row], int(at.x) + 131, int(at.y) + 104, Prompts.TV.BODY)
 	Prompts.draw(self, pads, &"rewards", Vector2(640, 674))
 
 
 func _draw_dialog() -> void:
 	_dialog.draw_set_transform(Vector2.ZERO, 0, size / SIZE)
-	_dialog.draw_rect(Rect2(Vector2.ZERO, SIZE), Color(1, 1, 1, .50))
+	_dialog.draw_rect(Prompts.TV.BLEED, Color(1, 1, 1, .50))
 	var box := Rect2(228, 196, 824, 330)
 	_dialog.draw_texture_rect_region(REWARD_ART, box, Rect2(0, 278, 280, 132))
 	_dialog.draw_style_box(_rail, box.grow(-8))

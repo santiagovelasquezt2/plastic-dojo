@@ -15,6 +15,8 @@ const PAN_WEIGHT := 0.477
 const LIFT_WEIGHT := 0.41013
 const PAN_SLOP := 0.012
 const LIFT_SLOP := 0.003
+const BODY_WIDTH := 0.35 * H
+const CLOSE_HEIGHT := 0.43
 
 # camera_impact_shake, 720p. Peak vector displacement, relative axis
 # amplitudes, frequency and decay. Wall contacts share the slam response.
@@ -54,6 +56,8 @@ var _subjects: Dictionary[Variant, Subject] = {}
 var _safe_low := Vector2.INF
 var _safe_high := -Vector2.INF
 var _top_margin := .06
+var _duel := false
+var _fighter_span := Vector3.ZERO
 var _initialized := false
 var _center := Vector3.ZERO
 var _velocity := Vector3.ZERO
@@ -72,6 +76,12 @@ func _ready() -> void:
 	fov = 35
 	global_basis = Basis.IDENTITY
 	process_physics_priority = 10
+	# A diagonal launch can separate the outer fighters across the full
+	# width of a large arena. Allow enough dolly travel for both edges.
+	var stage := get_parent() as Node3D
+	if stage and &"kill_x" in stage:
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		max_distance = maxf(max_distance, stage.kill_x / (.88 * aspect * tan(deg_to_rad(fov * .5))))
 
 
 func set_fighters(fighters: Array) -> void:
@@ -229,6 +239,8 @@ func _physics_process(dt: float) -> void:
 	var rise := 0.0
 	var fall := 0.0
 	var live := 0
+	var rigs := 0
+	var launched := false
 	_safe_low = Vector2.INF
 	_safe_high = -Vector2.INF
 	_top_margin = .06
@@ -255,37 +267,55 @@ func _physics_process(dt: float) -> void:
 		fall = maxf(fall, subject.floor_y - belt.y)
 		low = low.min(belt)
 		high = high.max(belt)
-		if fighters.size() >= 3:
+		if fighters.size() >= 3 or &"bodies" in fighter:
 			# Simple subjects supply only their belt. For a full rig, also
 			# protect the soles and the overhead marker below the HUD strip.
 			var bottom := Vector2(belt.x, belt.y)
 			var top := bottom
 			if &"bodies" in fighter:
+				rigs += 1
+				launched = launched or fighter.knocked_down
 				_top_margin = .18
 				var head: Vector3 = fighter.bodies.Head.global_position
 				bottom -= Vector2(.5, .86)
 				top = top.max(Vector2(head.x, head.y)) + Vector2(.5, .55)
+				if fighters.size() == 2:
+					# In a tumble either boot can become the highest point.
+					for part: RigidBody3D in fighter.bodies.values():
+						var p := Vector2(part.global_position.x, part.global_position.y)
+						bottom = bottom.min(p - Vector2(.27, .27))
+						top = top.max(p + Vector2(.27, .27))
 			_safe_low = _safe_low.min(bottom)
 			_safe_high = _safe_high.max(top)
 
+	# Keep the wide opening on its calibrated spring. Protect the pair
+	# throughout a launch even if it carries beyond normal duel spacing.
+	_fighter_span = high - low
+	_duel = fighters.size() == 2 and rigs == 2 and not hold_opening and (launched or _fighter_span.x < 4.1 * H)
 	if live > 0:
 		for objective in objectives:
 			if is_instance_valid(objective) and objective.is_inside_tree():
 				low = low.min(objective.global_position)
 				high = high.max(objective.global_position)
+				if _duel:
+					# Keep a loose ball in view without counting its distance
+					# from the floor as a difference in fighter elevation.
+					var point := Vector2(objective.global_position.x, objective.global_position.y)
+					_safe_low = _safe_low.min(point - Vector2(.25, .25))
+					_safe_high = _safe_high.max(point + Vector2(.25, .25))
 		_track(low, high, rise, fall, live, dt)
 	if _initialized:
 		# Presentation never feeds back into the spring or takeoff reference.
 		_ko_elapsed = minf(KO_SECONDS, _ko_elapsed + dt)
 		var depth := minf(max_distance, _center.z / _ko_zoom())
 		global_position = Vector3(_center.x, _center.y, depth) + _shake_offset(dt, depth)
-		if fighters.size() >= 3:
+		if fighters.size() >= 3 or _duel:
 			_keep_in_view()
 
 
 # Limit spring lag and the transient KO punch-in to the available overscan.
 # Work in the optical plane so the Glade offsets count towards the margins.
-# The upper strip reserves 14% for the HUD and 4% for the marker number.
+# The upper strip reserves 14% for the HUD and 4% for overhead triangle clearance.
 func _keep_in_view() -> void:
 	if not _safe_low.is_finite():
 		return
@@ -294,7 +324,7 @@ func _keep_in_view() -> void:
 	var span := _safe_high - _safe_low
 	var vertical := 1.0 - _top_margin - .06
 	var required := maxf(span.x / (.88 * aspect), span.y / vertical) / aperture
-	var depth := clampf(maxf(required, global_position.z), min_distance, max_distance)
+	var depth := clampf(maxf(required, global_position.z), 0.0 if _duel else min_distance, max_distance)
 	var height := depth * aperture
 	var half_width := height * aspect * .44
 	var mid := (_safe_low + _safe_high) * .5
@@ -332,6 +362,11 @@ func _framing_distance(span: Vector3, count: int, aperture: float, aspect: float
 		var wide := maxf(5 * H / (1 - 2 * side_margin), span.x / 0.76)
 		width = lerpf(minf(width, wide), width, _padding)
 	var height := (span.y + pad_y) / (1.0 - 2.0 * vertical_margin)
+	if _duel:
+		# Only tighten when we have the full silhouettes to constrain spring lag.
+		var close := 1.0 - smoothstep(3 * BODY_WIDTH, 3.75 * BODY_WIDTH, _fighter_span.x)
+		var tight := H / CLOSE_HEIGHT + _fighter_span.y / (1.0 - 2.0 * vertical_margin)
+		height = lerpf(height, tight, close)
 	return maxf(width / aspect, height) / aperture
 
 
@@ -344,17 +379,21 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 	var aperture := 2.0 * tan(deg_to_rad(fov * 0.5))
 	var span := high - low
 	var distance := _framing_distance(span, count, aperture, aspect)
+	var nearest := minf(min_distance, H / (CLOSE_HEIGHT * aperture)) if _duel else min_distance
 	# Open from the last grounded composition. During a jump from below a
 	# platform the vertical span initially shrinks even as the belt climbs.
 	if maxf(rise, fall) <= 0.0:
 		_deepest_drop = 0.0
-		_takeoff_distance = clampf(minf(distance, _center.z), min_distance, max_distance)
+		_takeoff_distance = clampf(minf(distance, _center.z), nearest, max_distance)
 	else:
 		# Recover the extra drop clearance as the low belt rebounds.
 		_deepest_drop = maxf(_deepest_drop, fall)
 		var clearance := minf(0.8 * _deepest_drop, H) - 1.4 * (_deepest_drop - fall)
-		distance = maxf(distance, _takeoff_distance + maxf(1.4 * rise, clearance))
-	distance = clampf(distance, min_distance, max_distance)
+		# A jump toward a higher deck can actually shrink the pair's
+		# bounds. With both rigs present, fit that change directly.
+		if not _duel:
+			distance = maxf(distance, _takeoff_distance + maxf(1.4 * rise, clearance))
+	distance = clampf(distance, nearest, max_distance)
 
 	var mid := (low + high) * 0.5
 	if not _focus.is_finite() and _initialized:
@@ -398,8 +437,8 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 	_spring(Vector3.AXIS_X, _focus.x, pan_speed, dt)
 	_spring(Vector3.AXIS_Y, _focus.y, pan_speed * LIFT_OMEGA / PAN_OMEGA, dt)
 	_spring(Vector3.AXIS_Z, distance, zoom_speed, dt)
-	if (_center.z < min_distance and _velocity.z <= 0) or _center.z > max_distance:
-		_center.z = clampf(_center.z, min_distance, max_distance)
+	if (_center.z < nearest and _velocity.z <= 0) or _center.z > max_distance:
+		_center.z = clampf(_center.z, nearest, max_distance)
 		_velocity.z = 0.0
 
 

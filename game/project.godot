@@ -10,6 +10,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 [autoload]
 
 Pads="*res://scripts/input/pad_router.gd"
+Voices="*res://scripts/audio/voice_bank.gd"
 
 [debug]
 

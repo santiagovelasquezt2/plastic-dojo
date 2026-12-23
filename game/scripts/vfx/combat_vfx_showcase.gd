@@ -30,7 +30,9 @@ func _ready() -> void:
 	match cue:
 		&"hit", &"kick", &"punch":
 			pixels_per_height = 245.0 - minf(age, 15) * 3.0
-			point = Vector3(0.38, 0.43, 0)
+			# Center the impact over the flat part of the lane so the
+			# foreground catches the flare. Clear the birds beside the tree.
+			point = Vector3(-0.63, 0.412, 0)
 		&"charge":
 			pixels_per_height = 243.0
 			point = Vector3(-0.56, 1.09, 0)

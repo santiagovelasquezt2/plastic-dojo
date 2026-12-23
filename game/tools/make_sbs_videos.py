@@ -32,7 +32,7 @@ REELS = {
         Shot("match", "Glade 2P", "5bfIZyc1oE0", 362.65, 150, ("kick", "punch")),
     ],
     "02_combo_string": [
-        # T 6605 first flash, rebuild punch at 44.5/60.
+        # Clinch opening, reset, then the four-hit kick string.
         Shot("combo", "Punch and kick combo", TUTORIAL, 109.55, 120,
              ("punch", "punch", "kick", "punch", "punch", "kick")),
     ],
@@ -69,7 +69,7 @@ REELS = {
         # T 9509 release and V2 20159 ground contact.
         Shot("lightning_ball", "Lightning ball", TUTORIAL, 157.724233, 38,
              ("lightning_ball", "lightning_explosion")),
-        Shot("slam", "Chi slam", TUTORIAL_V2, 334.916667, 47, ("chi_charge", "slam", "P2 hp 80")),
+        Shot("slam", "Chi slam", TUTORIAL_V2, 334.916667, 47, ("chi_charge", "slam", "P2 hp 90")),
         Shot("meditate", "Meditation", TUTORIAL, 137.470667, 39, ("meditate", "chi_pulse")),
         Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 26, ("firefly", "firefly_burst")),
     ],

@@ -3,6 +3,7 @@ extends Node3D
 
 signal finished
 
+const ArenaVoices := preload("res://scripts/audio/arena_voices.gd")
 const Brain := preload("res://scripts/ai/bot_brain.gd")
 const World := preload("res://scripts/ai/bot_world.gd")
 const Mode := preload("res://scripts/modes/mode_base.gd")
@@ -159,7 +160,7 @@ func _ready() -> void:
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
 		_watch_prop(prop)
 	get_tree().node_added.connect(_watch_prop)
-	vfx.audio.play(&"gong_start")
+	ArenaVoices.attach(self)
 
 
 func _prefer_human_seats() -> void:
@@ -251,7 +252,6 @@ func _spawn_fighters(count: int) -> void:
 	vfx.clear()
 	camera.reset_tracking(_opening_center)
 	camera.hold_opening = count == 2 and stage.name == &"Glade" and mode_name == "Deathmatch"
-	hud.number_markers = not camera.hold_opening
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
@@ -263,8 +263,7 @@ func _spawn_fighters(count: int) -> void:
 	for i in count:
 		_pending_inputs.append([])
 		var fighter: Fighter = RAGDOLL.instantiate()
-		fighter.combat_cue.connect(vfx.trigger)
-		fighter.moving_cue.connect(vfx.track)
+		vfx.watch(fighter, stage)
 		fighter.name = "P%d" % (i + 1)
 		var spawn := _spawn_point(i)
 		fighter.position = to_local(spawn)
@@ -313,7 +312,6 @@ func _physics_process(dt: float) -> void:
 		_update_player(i, dt)
 		if _stances[i].released:
 			camera.hold_opening = false
-			hud.number_markers = true
 		hud.set_score(i + 1, mode.score_for(i))
 	if mode.winner >= 0:
 		# Hold the final picture locally. The match controller keeps
@@ -328,6 +326,8 @@ func _physics_process(dt: float) -> void:
 				fighter._drop()
 			fighter.holding_prop = false
 		_pause.players = 0
+		# Keep the last contact audible during the local picture freeze.
+		vfx.audio.process_mode = Node.PROCESS_MODE_PAUSABLE
 		for child in get_children():
 			child.process_mode = Node.PROCESS_MODE_DISABLED
 		return
@@ -338,6 +338,7 @@ func _physics_process(dt: float) -> void:
 			_bot_life += 1
 			_spawn_fighters(player_count)
 			mode.respawn()
+			vfx.audio.play_event(&"respawn")
 		return
 	if ko:
 		hud.show_banner("KO")
@@ -386,6 +387,7 @@ func _reveal_winner() -> void:
 	stage.process_mode = Node.PROCESS_MODE_INHERIT
 	$Overlay.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.process_mode = Node.PROCESS_MODE_INHERIT
+	vfx.audio.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.clear()
 	for player in mode.winners:
 		var winner := fighters[player - 1]
