@@ -269,8 +269,8 @@ func _draw_claim() -> void:
 		_choices(["Quit to Menu"], 495)
 	else:
 		_choices(["Continue with Keyboard" if solo else "Continue with CPU", "Quit to Menu"], 468, 49)
-	var hint := "A joined player or the keyboard can select an option."
-	if not pause.roster_locked and missing < 2:
+	var hint := "A joined player can select an option."
+	if not pause.roster_locked and missing < 2 and pads.prompt_kind == &"keyboard":
 		hint = "Press K for Keyboard %d.   Enter selects an option." % (missing + 1)
 	_label(hint, Vector2(640, 588), Prompts.TV.PROMPT_TEXT)
 

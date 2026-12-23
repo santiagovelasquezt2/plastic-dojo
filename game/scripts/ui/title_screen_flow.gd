@@ -78,6 +78,9 @@ func _input(event: InputEvent) -> void:
 			return
 	elif host.has_node("SoloChallenges") and not host.get_node("SoloChallenges").menu.visible:
 		return
+	if menu_owner >= 0 and pads.remembered_kind(menu_owner).is_empty():
+		var humans := Lobby.human_seats()
+		menu_owner = humans.front() if humans else -1
 	if menu_owner >= 0 and pads.seat_device(menu_owner) == event.device:
 		return
 	if menu_owner < 0 or pads.remembered_kind(menu_owner).is_empty():
@@ -175,5 +178,8 @@ func after_match(arena: Node) -> void:
 		menu_owner = borrowed
 	borrowed = -1
 	quick_play = false
-	roster(Lobby.human_seats())
+	var humans := Lobby.human_seats()
+	if menu_owner not in humans:
+		menu_owner = humans.front() if humans else -1
+	roster(humans)
 	home()

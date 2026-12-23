@@ -160,6 +160,7 @@ func _reconcile(current: Dictionary[int, Device]) -> void:
 
 func _presence_changed() -> void:
 	if not has_pads():
+		_received_input = false
 		_set_prompt(&"keyboard")
 	elif not _received_input:
 		_set_prompt(_connected.values()[0].kind)
