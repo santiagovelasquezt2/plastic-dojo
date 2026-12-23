@@ -11,6 +11,23 @@ var _selection: Array = []
 var _went_back := false
 
 
+# Record the real draw calls even on the headless renderer.
+class PromptHud extends Hud:
+	var footers := []
+
+	func _draw() -> void:
+		footers.clear()
+		super()
+
+	func _footer(screen: StringName, center: Vector2, press := false, seat := -1) -> void:
+		footers.append([screen, seat, press])
+		super(screen, center, press, seat)
+
+
+class Seats extends Node:
+	var bot_seats := []
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -26,6 +43,7 @@ func _run() -> void:
 	await _test_menu()
 	await _test_hud()
 	await _test_overhead_markers()
+	await _test_seat_prompts()
 	await process_frame
 	if _failures == 0:
 		print("[UI_HUD] PASS %d checks" % _checks)
@@ -170,4 +188,75 @@ func _test_overhead_markers() -> void:
 			var ink := crop.get_used_rect()
 			_expect(ink.has_area() and Rect2i(17, 36, 30, 24).encloses(ink),
 					"P%d marker stays within the triangle bounds" % player)
+	viewport.free()
+
+
+func _test_seat_prompts() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(Hud.BASE)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var hud := PromptHud.new()
+	hud.size = Hud.BASE
+	hud.show_start = false
+	hud.player_count = 2
+	viewport.add_child(hud)
+	hud.set_process(false) # Advance the four-second window explicitly.
+	var pads := hud.pads
+	var saved := pads.match_hints
+	pads.match_hints = false
+	pads.join_keyboard(0)
+	pads.join_keyboard(1)
+	await process_frame
+	await process_frame
+	var graphical := DisplayServer.get_name() != "headless"
+	var baseline := viewport.get_texture().get_image() if graphical else null
+
+	var seats := Seats.new()
+	hud.add_child(seats)
+	hud.controller = Hud.Overlay.new()
+	hud.add_child(hud.controller)
+	hud.controller.arena = seats
+	hud.controller.pause = Hud.Overlay.Pause.new()
+	hud.controller.add_child(hud.controller.pause)
+	hud.queue_redraw()
+	await process_frame
+	_expect(hud.footers.is_empty(), "no opening footers for two reserved seats by default")
+	if graphical:
+		_expect(viewport.get_texture().get_image().get_data() == baseline.get_data(), "default pixels match the HUD without prompts")
+
+	seats.bot_seats = [1]
+	hud.queue_redraw()
+	await process_frame
+	_expect(hud.footers == [[&"join", 1, false]], "opening invite does not enable P1 hints")
+	pads.match_hints = true
+	await process_frame
+	_expect(hud.footers == [[&"combat", 0, false], [&"join", 1, false]], "P1 hints coexist with P2 invite")
+	seats.bot_seats.clear()
+	hud.queue_redraw()
+	await process_frame
+	var hints := [[&"combat", 0, false], [&"combat", 1, false]]
+	_expect(hud.footers == hints, "opt-in draws Jump and Guard for both players")
+	if graphical:
+		var frame := viewport.get_texture().get_image()
+		for seat in 2:
+			var center := hud.get_transform() * Vector2(Hud.POINTERS[seat] + 110, 628)
+			_expect(frame.get_pixelv(Vector2i(center)).a > .5, "P%d hint painted" % (seat + 1))
+	hud._process(3.99)
+	await process_frame
+	_expect(hud.footers == hints, "hints last through the opening")
+	hud._process(.01)
+	await process_frame
+	_expect(hud.footers.is_empty(), "hints expire at four seconds")
+
+	seats.bot_seats = [1]
+	pads.match_hints = false
+	await process_frame
+	_expect(hud.footers == [[&"join", 1, false]], "seat invite survives the hint timeout")
+	pads.leave(1)
+	await process_frame
+	_expect(hud.footers == [[&"join", -1, true]], "vacant seat keeps the shared Press to join prompt")
+	pads.leave(0)
+	pads.match_hints = saved
 	viewport.free()
