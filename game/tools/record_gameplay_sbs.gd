@@ -60,7 +60,19 @@ func _setup() -> void:
 
 func _start_take() -> void:
 	arena = LESSON.instantiate() if shot in LESSON_SHOTS else MATCH.instantiate()
-	if shot in SHOWCASE or shot in ["windmill", "lion_temple", "whale_restaurant"]:
+	if shot == "grab_escape":
+		arena.select_stage(preload("res://scenes/stages/ninja_hideout.tscn"))
+		arena.stage.get_node("SpawnP1").position = Vector3(-.5, -.025, 0)
+		arena.stage.get_node("SpawnP2").position = Vector3(.02, .01, 0)
+		arena.stage.get_node("Camera3D").position = Vector3(-.72, .93, 4.65)
+		move_shot = true
+	elif shot == "crate_break":
+		arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
+		arena.stage.get_node("SpawnP1").position = Vector3(.8, 2.65, 0)
+		arena.stage.get_node("SpawnP2").position = Vector3(3.75, .02, 0)
+		arena.stage.get_node("Camera3D").position = Vector3(.78, 1.93, 9.2)
+		move_shot = true
+	elif shot in SHOWCASE or shot in ["windmill", "lion_temple", "whale_restaurant"]:
 		arena.select_stage(load("res://scenes/stages/%s.tscn" % shot))
 	elif shot in ["staff", "clay_pot", "recovery"]:
 		arena.get_node("Glade/SpawnP1").position = Vector3(-1.1, .033, 0)
@@ -73,6 +85,10 @@ func _start_take() -> void:
 			printerr("Unknown shot ", shot)
 			quit(1)
 			return
+	if shot in ["grab_hold", "wall_slam", "grip_lift", "wall_rebound", "up_toss",
+			"pot_carry", "crate_carry", "pot_pair", "pot_arc", "clay_pot"]:
+		arena.outfits = arena.outfits.duplicate()
+		arena.outfits[1] = preload("res://scenes/characters/master_bao.tscn")
 	root.add_child(arena)
 	current_scene = arena
 	if arena is Solo:
@@ -105,7 +121,8 @@ func _start_take() -> void:
 		"pot_arc", "pot_pair", "staff_slide":
 			var staff := shot == "staff_slide"
 			var x := p1.pelvis.global_position.x
-			prop = _loose("staff", x + .8, .18) if staff else _loose("clay_pot", x + 1.04, .36)
+			var offset := -.79 if shot == "pot_arc" else 1.04
+			prop = _loose("staff", x + .8, .18) if staff else _loose("clay_pot", x + offset, .36)
 			prop.shattered.connect(func(_at, _impulse): _mark("shatter"))
 			prop.released.connect(func(_v):
 				if prop._thrown:
@@ -147,8 +164,12 @@ func _start_take() -> void:
 			_equip("staff")
 		"crate_carry":
 			_equip("crate")
-		"pot_carry":
-			_equip("clay_pot")
+		"pot_carry", "crate_break":
+			var crate := shot == "crate_break"
+			var x := p1.pelvis.global_position.x + (1.10 if crate else -.79)
+			prop = _loose("crate" if crate else "clay_pot", x, 2.632 * p1.H + .38 if crate else .42)
+			prop.released.connect(func(_v): _mark("throw"))
+			prop.shattered.connect(func(_at, _impulse): _mark("shatter"))
 	if shot == "whale_restaurant":
 		arena.stage.water_entered.connect(_water)
 		# Stay with the dock edge when the match camera drops the falling fighter.
@@ -321,10 +342,10 @@ func _stage_move() -> bool:
 			a = Vector2(1.03, .12)
 			b = Vector2(.45, .05)
 			lens = Vector3(.65, .98, 4.55)
-		"pot_arc", "pot_pair":
+		"pot_pair":
 			a = Vector2(-.75, .02)
 			b = Vector2(1.55, .15)
-			lens = Vector3(0, .86, 5.0)
+			lens = Vector3(-.55, .98, 5.72)
 		"fish_arc":
 			arena.mode_name = "Capture the Fish"
 			arena.select_stage(preload("res://scenes/stages/lion_temple.tscn"))
@@ -336,15 +357,18 @@ func _stage_move() -> bool:
 			b = Vector2(2.9, .19)
 			lens = Vector3(.06, 1.25, 8.1)
 		"wall_rebound":
-			a = Vector2(1.2, .14)
-			b = Vector2(1.72, .17)
-			lens = Vector3(1.45, 1.23, 6.45)
-		"grip_lift":
-			b = Vector2(.02, .005)
-			lens = Vector3(-.72, .89, 3.95)
+			# Keep the lateral run-up on the upper deck. The belt must
+			# clear the outer lip on the return to the arena floor.
+			a = Vector2(1.2, 2.37)
+			b = Vector2(1.72, 2.43)
+			lens = Vector3(1.37, 3.10, 4.5)
+		"grip_lift", "grab_hold":
+			a = Vector2(1.25, .14)
+			b = Vector2(1.95, .17)
+			lens = Vector3(1.4, .98, 4.8)
 		"up_toss":
-			a = Vector2(.35, .04)
-			b = Vector2(.87, .09)
+			a = Vector2(-1.28, .04)
+			b = Vector2(-.76, .04)
 			lens = Vector3(0, .94, 4.7)
 		"bank_slide":
 			a = Vector2(-2.5, .1)
@@ -363,12 +387,13 @@ func _stage_move() -> bool:
 			b = Vector2(-1.67, .03)
 			lens = Vector3(0, 1.95, 8.3)
 		"crate_carry":
-			a = Vector2(.7, .08)
-			b = Vector2(-1.9, .05)
-			lens = Vector3(0, 1.8, 7.6)
-		"pot_carry":
-			b = Vector2(.85, .09)
-			lens = Vector3(-.25, .95, 4.6)
+			a = Vector2(.16, .02)
+			b = Vector2(1.1, .12)
+			lens = Vector3(.79, .74, 4.56)
+		"pot_carry", "pot_arc":
+			a = Vector2(.95, .11)
+			b = Vector2(2.53, .18)
+			lens = Vector3(.12, 1.24, 6.36)
 		"fish":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
 			a = Vector2(-5.74, .86)
@@ -392,12 +417,10 @@ func _stage_move() -> bool:
 			a = Vector2(1.44, .17)
 			b = Vector2(-3.77, .32)
 			lens = Vector3(-.25, 1.34, 5.75)
-		"grab_hold":
-			b = Vector2(.02, .005)
 		"wall_slam":
-			a = Vector2(2.4, .18)
-			b = Vector2(2.92, .19)
-			lens = Vector3(2.25, 1.23, 5.25)
+			a = Vector2(2.38, .18)
+			b = Vector2(2.9, .19)
+			lens = Vector3(2.78, 1.78, 8.35)
 		"victory":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
 			arena.outfits = arena.outfits.duplicate()
@@ -473,16 +496,29 @@ func _loose(kind: String, x: float, y: float) -> WeaponProp:
 	return item
 
 
+func _pot_take(f: int, edge: bool) -> void:
+	if edge and f == 6:
+		p1.press(&"grab", Vector2(-1, -1))
+	p1.set_move(-.66 if f >= 0 and f < 38 else (1.0 if f >= 38 and f < 58 else 0.0))
+	if edge and f == 49:
+		p1.press(&"throw", Vector2(1, .10))
+	var close := smoothstep(40, 90, f)
+	arena.camera.position = Vector3(.12, 1.24, 6.36).lerp(Vector3(1.21, .84, 4.25), close)
+
+
 func _drive_prop(f: int, edge: bool) -> void:
 	if shot == "fish_arc" and edge and f == 1:
 		p2.press(&"firefly", Vector2(-1, .8))
-	if edge and f == 10:
+	if shot == "pot_arc":
+		# T3940 starts fifteen ticks before the close carry take.
+		_pot_take(f - 15, edge)
+	elif edge and f == 10:
 		if shot == "fish_arc":
 			arena.mode.handle_input(0, &"grab", Vector2.DOWN)
 		else:
-			p1.press(&"grab", Vector2(1, -1) if shot == "staff_slide" else Vector2.ZERO)
-	var cast := {"pot_arc": 66, "fish_arc": 43, "staff_slide": 49}
-	if edge and f == cast.get(shot, 50):
+			p1.press(&"grab", Vector2(1, -1))
+	var cast := {"fish_arc": 43, "staff_slide": 49, "pot_pair": 50}
+	if edge and f == cast.get(shot):
 		var aim := Vector2(1, .17)
 		if shot == "fish_arc":
 			aim = Vector2(1, .56)
@@ -492,11 +528,18 @@ func _drive_prop(f: int, edge: bool) -> void:
 	# T 3794–3824 tracks the *other* vessel. Start it tumbling during
 	# preroll, then let Jolt resolve both impacts independently.
 	if shot == "pot_pair" and edge and f == 50:
-		second_pot = _loose("clay_pot", -2.65, .8)
+		second_pot = _loose("clay_pot", -3.2, 2.35)
 		second_pot.rotation.z = .25
-		second_pot.angular_velocity.z = -24
-		second_pot.linear_velocity.x = 3.0
+		second_pot.angular_velocity.z = -4
+		second_pot.linear_velocity = Vector3(.4, -3.6, 0)
 	if is_instance_valid(second_pot):
+		# T3822–3824. Reach for the intact pot on the way back.
+		p1.set_move(-1 if f >= 76 else 0, true)
+		if edge and f == 85:
+			p1.press(&"grab", Vector2(-1, -1))
+		if second_pot.holder == p1 and p1.held_prop == second_pot:
+			_once("catch")
+		arena.camera.position.x = -.55 - .19 * smoothstep(80, 104, f)
 		if second_pot.linear_velocity.y < -2:
 			_once("fall")
 		if observed.has("fall") and second_pot.get_contact_count() > 0:
@@ -533,7 +576,9 @@ func _drive_prop(f: int, edge: bool) -> void:
 
 
 func _drive_fighter(f: int, edge: bool) -> void:
-	if edge and f == 10:
+	if shot == "grip_lift":
+		_grab_take(f, edge)
+	elif edge and f == 10:
 		p1.press(&"grab", Vector2.RIGHT)
 	if p1.carrying == p2 and p2.held_by == p1:
 		if not observed.has("latch"):
@@ -544,13 +589,37 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			var travel := p2.pelvis.global_position - latch_position
 			if travel.y > .4 and absf(travel.x) > .4:
 				_once("carry")
-	if shot == "up_toss":
-		# Widen for the apex, return to the floor for the head rebound.
-		var wide := smoothstep(132, 166, f) * (1.0 - smoothstep(206, 246, f))
-		arena.camera.position = Vector3(0, .94, 4.7).lerp(Vector3(0, 1.96, 8.6), wide)
+	if shot == "wall_rebound":
+		# Follow the captive off the deck after the rebound.
+		p1.set_move(1 if f >= 109 and f < 157 else (-.6 if f >= 179 and f < 205 else 0), true)
+		var pan := smoothstep(50, 92, f)
+		var drop := smoothstep(90, 146, f)
+		var settle := smoothstep(157, 207, f)
+		arena.camera.position = Vector3(1.37 + .62 * pan, 3.10 + .59 * pan - 2 * drop - .69 * settle,
+			4.5 + 1.9 * drop - 1.84 * settle)
+	elif shot == "up_toss":
+		# C/U opens mid-stride. Follow the loaded waist, then the rising
+		# target. The carrier jumps to the right of the landing point.
+		p1.set_move(1 if (f >= 59 and f < 107) or (f >= 224 and f < 244) else 0, true)
+		if edge and f == 235:
+			p1.press(&"jump")
+		var wide := smoothstep(211, 247, f) * (1.0 - smoothstep(269, 310, f))
+		var x := p1.pelvis.global_position.x / p1.H
+		if f >= 211:
+			x = lerpf(p2.pelvis.global_position.x / p1.H, x, .32)
+		arena.camera.position = Vector3(x - .38 * (1 - smoothstep(66, 100, f)),
+			.94 + 1.36 * wide, 4.7 + 3.35 * wide)
+	elif shot == "bank_slide":
+		if edge and f == 68:
+			p1.press(&"kick")
+		if p1.carrying and p1._swing_hit:
+			_once("sweep")
+		var pan := smoothstep(92, 143, f)
+		arena.camera.position = Vector3(-2.74 + 1.52 * pan, .98, 4.65 + 1.14 * pan)
 	if shot == "grip_lift":
 		return
-	if edge and f == (125 if shot == "up_toss" else 47):
+	var windup := 189 if shot == "up_toss" else (81 if shot == "bank_slide" else 47)
+	if edge and f == windup:
 		var aim := Vector2(1, .38)
 		if shot == "up_toss":
 			aim = Vector2(0, 1)
@@ -640,6 +709,51 @@ func _drive_string(f: int, edge: bool) -> void:
 		_once("canopy")
 
 
+func _grab_take(f: int, edge: bool) -> void:
+	var held := p1.carrying == p2 and p2.held_by == p1
+	if held and p1.action == &"":
+		_once("hold")
+	if shot == "grab_escape":
+		if edge and f == 4:
+			p1.press(&"grab", Vector2.RIGHT)
+		if edge and f in [68, 116]:
+			p1.press(&"kick")
+		if held and p1._swing_hit:
+			_once("sweep")
+		if edge and f in [132, 138, 146, 152]:
+			p2.press(&"punch")
+		if held and p2._escape_meter > 0:
+			_once("struggle")
+		if observed.has("struggle") and not p2.held_by and not p1.carrying and p2._velocity().y > 3:
+			_once("escape")
+		arena.camera.position.y = .93 + .34 * smoothstep(149, 166, f)
+	elif shot == "wall_slam":
+		# Complete the two-hand hold before winding up, keeping the
+		# separation near T5617 and the tree flash near T5622.
+		if edge and f == 8:
+			p1.press(&"grab", Vector2.RIGHT)
+		if edge and f == 32:
+			p1.press(&"throw", Vector2.RIGHT)
+		if p2._thrown_timer > 0:
+			_once("throw")
+		if p2._wall_slammed:
+			_once("wall_slam")
+		var zoom := smoothstep(3, 49, f)
+		arena.camera.position = Vector3(2.78, 1.78, 8.35).lerp(Vector3(2.28, .89, 4.72), zoom)
+		arena.camera.position.x -= .24 * smoothstep(63, 94, f)
+	else:
+		p1.set_move(1 if f < 12 or f >= 51 else 0)
+		if edge and f == 12:
+			p1.press(&"grab", Vector2.RIGHT)
+		if edge and f == (66 if shot == "grab_hold" else 64):
+			p1.press(&"jump")
+		if held and p1._jumping and not p1.grounded:
+			_once("carry_jump")
+		var center := (p1.pelvis.global_position + p2.pelvis.global_position) * .5 / p1.H
+		arena.camera.position.x = lerpf(arena.camera.position.x, center.x + .08, .075)
+		arena.camera.position.y = .98 + .16 * smoothstep(20, 45, f) + .94 * smoothstep(62, 84, f)
+
+
 func _drive_move(f: int, edge: bool) -> void:
 	if arena is Solo:
 		(arena as Solo).tick(1.0 / 120)
@@ -721,17 +835,8 @@ func _drive_move(f: int, edge: bool) -> void:
 				arena._press(1, &"taunt", Vector2.ZERO)
 			if p2.action == &"taunt" and p2.frame >= 12:
 				_once(shot)
-		"grab_hold", "wall_slam":
-			if edge and f == (12 if shot == "grab_hold" else 6):
-				p1.press(&"grab", Vector2.RIGHT)
-			if p1.carrying == p2 and p2.held_by == p1 and p1.action == &"":
-				_once("hold")
-			if shot == "wall_slam" and edge and f == 30:
-				p1.press(&"throw", Vector2.RIGHT)
-			if p2._thrown_timer > 0:
-				_once("throw")
-			if p2._wall_slammed:
-				_once("wall_slam")
+		"grab_hold", "wall_slam", "grab_escape":
+			_grab_take(f, edge)
 		"staff_deck":
 			p1.set_move(-1.0 if f < 66 else (.8 if f > 93 and f < 134 else 0.0))
 			if edge and f == 24:
@@ -789,18 +894,30 @@ func _drive_move(f: int, edge: bool) -> void:
 				arena.camera.position.x = -1.03 + .19 * smoothstep(32, 60, f)
 			if p1.held_prop and p1._weapon_clock > 0 and absf(p1.held_prop.angular_velocity.z) > 5:
 				_once(p1.held_prop.kind)
-		"pot_carry", "crate_carry":
+		"pot_carry", "crate_carry", "crate_break":
 			if shot == "pot_carry":
-				p1.set_move(-.6 if f < 36 else (1.0 if f < 56 else 0.0))
-				if edge and f == 48:
-					p1.press(&"throw", Vector2(1, .2))
+				_pot_take(f, edge)
+			elif shot == "crate_break":
+				if edge and f == 8:
+					p1.press(&"grab", Vector2(1, -1))
+				p1.set_move(1.0 if f >= 19 and f < 51 else 0, true)
+				var follow := smoothstep(19, 83, f)
+				arena.camera.position = Vector3(.78, 1.93, 9.2).lerp(Vector3(2.39, 1.16, 6.45), follow)
+				if p1.held_prop and not p1.grounded and p1.pelvis.global_position.y < 4:
+					_once("descent")
+				if edge and f == 87:
+					p1.press(&"throw", Vector2(1, .22))
 			else:
-				p1.set_move(-1.0 if f < 58 else 0.0)
-				if edge and f == 6:
+				p1.set_move(-1.0 if f >= 27 and f < 85 else 0.0)
+				if edge and f == 32:
 					p1.press(&"jump")
+				# Track the ascent immediately so the box stays below
+				# the upper edge through the first half of the jump.
+				var airborne := 1.0 - pow(1.0 - clampf((f - 30) / 28.0, 0, 1), 2)
+				arena.camera.position = Vector3(.79, .74, 4.56).lerp(Vector3(.03, 1.93, 6.64), airborne)
 				if p1.held_prop and p1.grounded and p1.pelvis.global_position.y > 2.5:
 					_once("deck")
-			if p1.held_prop and p1._carry_clock >= 20 and absf(p1.pelvis.linear_velocity.x) > .5:
+			if p1.held_prop and p1._carry_clock >= 20 and (shot == "crate_break" or absf(p1.pelvis.linear_velocity.x) > .5):
 				_once(p1.held_prop.kind)
 
 

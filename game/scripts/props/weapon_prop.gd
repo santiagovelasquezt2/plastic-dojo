@@ -61,6 +61,7 @@ var _grip_offset := 0.0
 var _bend := 0.0
 var _scales: ShaderMaterial
 var _was_carried := false
+var _rim_offset := Vector3.ZERO
 var _contacts: Array[Contact] = []
 
 
@@ -139,7 +140,10 @@ func _setup_part(part: RigidBody3D) -> void:
 		return
 	_parts.append(part)
 	part.collision_mask = WORLD | FIGHTER | PROP | PICKUP
-	part.max_contacts_reported = 8
+	# A crate wedged between two fighters can touch several limbs and
+	# the floor at once. Truncating that set makes the fracture impulse
+	# depend on the order in which Jolt reports the contacts.
+	part.max_contacts_reported = 32 if kind == &"crate" else 8
 	if not fragments:
 		part.contact_monitor = true
 		part.body_entered.connect(_contact.bind(part))
@@ -247,11 +251,32 @@ func drop() -> void:
 	released.emit(linear_velocity)
 
 
+# While held, the pin is on the upper back rim. Keep the physical hull
+# and shell together in front of the chest, with the opening under the
+# hand. Return to the centre pivot and combat plane for free flight.
+func seat_rim() -> void:
+	if _rim_offset != Vector3.ZERO:
+		return
+	var height := .35 if kind == &"crate" else .27
+	_rim_offset = Vector3(0, -height - .11, height + .12)
+	# Turn the mouth or the strapped lid towards camera as the two
+	# palms close. The solver keeps its planar pin and spin axis.
+	for child: Node3D in [$Model, $Collision]:
+		child.position += _rim_offset
+		child.rotation.x = PI * .5
+
+
 func _detach() -> void:
 	if is_instance_valid(grip):
 		grip.node_a = NodePath()
 		grip.queue_free()
 		grip = null
+	if _rim_offset != Vector3.ZERO:
+		for child: Node3D in [$Model, $Collision]:
+			child.position -= _rim_offset
+			child.rotation.x = 0
+		global_position += global_basis * Vector3.UP * _rim_offset.y
+		_rim_offset = Vector3.ZERO
 	if is_instance_valid(holder) and holder.held_prop == self:
 		holder.held_prop = null
 	if _grip_offset != 0.0:

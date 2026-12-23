@@ -263,6 +263,8 @@ func _physics_process(dt: float) -> void:
 			if &"bodies" in fighter:
 				_top_margin = .18
 				var head: Vector3 = fighter.bodies.Head.global_position
+				# A horizontal victim can lead with the head on either side.
+				bottom.x = minf(bottom.x, head.x)
 				bottom -= Vector2(.5, .86)
 				top = top.max(Vector2(head.x, head.y)) + Vector2(.5, .55)
 			_safe_low = _safe_low.min(bottom)

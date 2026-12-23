@@ -15,6 +15,7 @@ var _weight := 1.0
 var _age := 0.0
 var _facing: int
 var _frontal := 0.0
+var _throw_guard := 0.0
 
 
 class Leg:
@@ -201,9 +202,9 @@ func _gesture(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 # extension (a shortest-arc quaternion blend can go through the knee stop).
 func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	var angles: Array[float] = []
-	var planted := front and fighter.action in [&"taunt", &"victory", &"lightning_ball"]
+	var planted := front and (_throw_guard > 0 or fighter.action in [&"taunt", &"victory", &"lightning_ball"])
 	var shift := 0.0
-	if planted:
+	if planted and _throw_guard == 0:
 		var settle := fighter.action == &"victory"
 		var height := .842 + .016 * sin(fighter.frame * .25)
 		if settle:
@@ -222,7 +223,7 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	for leg in _legs:
 		var side := 1 if leg.hip_socket.x > 0 else -1
 		if planted:
-			_plant_frontal(leg, side, fighter._ground_y, .086 - side * shift)
+			_plant_frontal(leg, side, fighter._ground_y, .31 if _throw_guard > 0 else .086 - side * shift)
 		elif front and fighter.action == &"meditate":
 			# T 8264. The two-link stack is only about 0.4 m high.
 			var tuck := smoothstep(12, 23, fighter._motion.tick)
@@ -276,6 +277,59 @@ func _weapon_arm(side: String, prop: WeaponProp, support: bool) -> void:
 	lower.global_basis = Basis(Quaternion(palm.normalized(), (span - elbow).normalized()))
 
 
+# Close the visible hands around the two sides of the load. The Jolt
+# arms lie on the arena plane, so the forward depth of a round vessel
+# must be solved here, after yaw, using each costume's actual sockets.
+func _reach(side: String, point: Vector3, pole: Vector3, weight: float) -> void:
+	var upper := _torso.get_node("UpperArm" + side) as Node3D
+	var lower := upper.get_node("LowerArm" + side) as Node3D
+	var hand := lower.get_node("Hand" + side) as Node3D
+	var span := point - upper.global_position
+	var axis := span.normalized()
+	var a := lower.position.length()
+	var b := hand.position.length()
+	var distance := clampf(span.length(), absf(a - b) + .001, a + b - .001)
+	var along := (distance * distance + a * a - b * b) / (2 * distance)
+	var elbow := axis * along + pole.slide(axis).normalized() * sqrt(maxf(0, a * a - along * along))
+	var u := Basis(Quaternion(lower.position.normalized(), elbow.normalized()))
+	var l := Basis(Quaternion(hand.position.normalized(), (axis * distance - elbow).normalized()))
+	var forearm := lower.global_basis
+	upper.global_basis = upper.global_basis.slerp(u, weight)
+	lower.global_basis = forearm.slerp(l, weight)
+
+
+func _brace(fighter: ActiveRagdollFighter) -> void:
+	var prop := fighter.held_prop
+	var cast := fighter.action == &"throw" and fighter._throw_take == 0
+	for side in ["L", "R"]:
+		var sign_x := 1.0 if side == "L" else -1.0
+		if prop and prop.kind in [&"clay_pot", &"gold_pot", &"crate"]:
+			var radius := .35 if prop.kind == &"crate" else .27
+			var center: Vector3 = prop.get_node("Model").global_position
+			var rim := center + Vector3(sign_x * radius, .015, -.06)
+			_reach(side, rim, Vector3(sign_x, -1, -.2), 1.0)
+		elif cast and fighter.frame >= 8:
+			var aim := fighter._direction
+			var target := _torso.global_position + aim * .84 + Vector3.UP * .1
+			_reach(side, target, Vector3(sign_x, -1, .25), 1 - smoothstep(14, 22, fighter.frame))
+		elif fighter.carrying:
+			var other := fighter.carrying
+			var load := other.pelvis if sign_x == fighter.facing else other.bodies.Head
+			var target := load.global_position + Vector3(0, -.13, .08)
+			_reach(side, target, Vector3(sign_x, 0, .6), 1.0)
+		elif fighter.action == &"grab" and fighter._direction.y >= -.3:
+			# G5386–5387. One hand seeks the face as the other goes
+			# straight to the belt. Preserve the crouching item reach.
+			var height := -.20 if sign_x == fighter.facing else .26
+			var target := _torso.global_position + fighter._direction * .84 + Vector3.UP * (.27 + height)
+			var weight := smoothstep(6, 11, fighter.frame) * (1 - smoothstep(15, 22, fighter.frame))
+			_reach(side, target, Vector3(sign_x, -1, .3), weight)
+		elif _throw_guard > 0:
+			var high := sign_x == fighter.facing
+			var offset := Vector3(sign_x * .23, .37 if high else .19, .27)
+			_reach(side, _torso.global_position + offset, Vector3(sign_x, -1, -.15), _frontal)
+
+
 func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	# Physics sync restores the planar +Z bind facing before each pass.
 	var front := fighter.action in [&"taunt", &"victory", &"meditate", &"slam"] \
@@ -285,9 +339,20 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 		front = fighter._motion.tick >= 4
 	if fighter.action == &"lightning_ball" and fighter.grounded:
 		front = fighter._action_tick <= 18
+	# Keep the planted guard through the apex, releasing on fresh input.
+	if fighter.action == &"throw" and not fighter._prop_throw and fighter.frame >= 20 and fighter.grounded:
+		_throw_guard = .42
+	elif fighter.action == &"" and fighter.grounded and not fighter.knocked_down and absf(fighter._axis) < .05:
+		_throw_guard = maxf(0, _throw_guard - dt)
+	else:
+		_throw_guard = 0
+	front = front or _throw_guard > 0
 	var turning := _frontal > 0.0
 	_frontal = move_toward(_frontal, 1.0 if front else 0.0, dt * 10.0)
 	var profile := fighter.facing * (1.0 - _frontal)
+	var bracket := fighter._motion != null and fighter._motion.clip == ActiveRagdollFighter.Motion.CARRY
+	if bracket or fighter.carrying:
+		profile *= .24
 	var armed := fighter.has_melee_weapon() or (fighter.held_prop and fighter.held_prop.kind == &"shuriken")
 	var yaw := 32.0
 	if armed:
@@ -308,9 +373,12 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 		_weapon_arm("L" if left else "R", fighter.held_prop, false)
 		if fighter.held_prop.kind == &"staff":
 			_weapon_arm("R" if left else "L", fighter.held_prop, true)
+	elif fighter.carrying or bracket or _throw_guard > 0 or fighter.action == &"grab" \
+			or (fighter.action == &"throw" and fighter._throw_take == 0):
+		_brace(fighter)
 	if _weight == 0.0:
 		return
-	if fighter.action != &"" or fighter.health < 100 or fighter.knocked_down \
+	if fighter.action != &"" or fighter.held_prop or fighter.health < 100 or fighter.knocked_down \
 			or is_instance_valid(fighter.held_by) or (dt > 0.0 and not fighter.grounded) \
 			or absf(_pelvis.position.x) > 0.45:
 		release()

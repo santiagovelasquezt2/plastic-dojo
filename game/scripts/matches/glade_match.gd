@@ -275,6 +275,7 @@ func _spawn_fighters(count: int) -> void:
 		fighter.position = to_local(spawn)
 		fighter.facing = 1 if spawn.x < center else -1
 		var rig := _outfit(i)
+		# The tutorial opponent uses its own finish, as in SoloArena.
 		if "match_fill" in rig:
 			rig.match_fill = fighter_fill
 			if _sun:

@@ -78,19 +78,25 @@ REELS = {
         Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 38, ("firefly", "firefly_burst")),
     ],
     "09_grab_throw_taunt": [
-        Shot("grab_hold", "Grab and hold", TUTORIAL, 89.539455, 34, ("grab", "hold")),
+        Shot("grab_hold", "Grab and hold", TUTORIAL, 89.539455, 34, ("grab", "hold", "carry_jump")),
         # Include the grab windup before the second throw, tree flash at T 5622.
         Shot("wall_slam", "Throw and wall slam", TUTORIAL, 92.926167, 46,
              ("grab", "throw", "wall_slam")),
+        # The Survival prompt identifies the escape mechanic but not the input.
+        Shot("grab_escape", "Struggle and escape", "Q6nyGszGClM", 69.6, 56,
+             ("grab", "hold", "sweep", "struggle", "escape"), warmup=30),
         Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",), warmup=4),
         Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=19),
     ],
     "10_weapons_carry": [
         Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
         Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "hit", "jump")),
-        Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("clay_pot", "throw", "hit")),
+        Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("grab", "clay_pot", "throw", "hit", "shatter")),
         # V2 5326 is the two-hand carry reference shared by pots and crates.
-        Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck")),
+        Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck"), warmup=14),
+        # 5bf 14072–14164 shows the actual crate, including a contested break.
+        Shot("crate_break", "Crate pickup and break", "5bfIZyc1oE0", 234.767867, 53,
+             ("grab", "crate", "descent", "throw", "hit", "shatter"), warmup=8),
     ],
     # object_grab_throw/measurements.json. Align the releases to run 4010,
     # right 3792, goal 646 and the flash before staff_floor 7289.
@@ -99,7 +105,7 @@ REELS = {
              ("grab", "hold", "throw", "ascent", "descent", "hit", "shatter")),
         # Preroll both vessels. The intact one on the left is rebound 3800.
         Shot("pot_pair", "Pot rebound and shatter", TUTORIAL, 63.146422, 27,
-             ("fall", "throw", "contact", "bounce", "hit", "shatter"), warmup=26),
+             ("fall", "throw", "contact", "bounce", "hit", "shatter", "catch"), warmup=26),
         Shot("fish_arc", "Fish grab and arc", "f7fM3VLyGVg", 20.655, 48,
              ("grab", "hold", "throw", "ascent", "descent", "goal")),
         Shot("staff_slide", "Staff throw and settle", TUTORIAL_V2, 120.55, 75,
@@ -113,9 +119,9 @@ REELS = {
         Shot("wall_rebound", "Lateral throw and wall rebound", TUTORIAL_V2, 170.725, 111,
              ("grab", "carry", "throw", "wall_slam", "rebound", "floor", "slide", "settle")),
         Shot("bank_slide", "Downward throw and slide", "bYCJoRnUvY8", 473.3, 90,
-             ("grab", "carry", "throw", "floor", "slide", "settle")),
+             ("grab", "carry", "sweep", "throw", "floor", "slide", "settle"), warmup=17),
         Shot("up_toss", "Upward toss and floor bounce", TUTORIAL_V2, 192.75, 138,
-             ("grab", "carry", "throw", "ascent", "descent", "floor", "floor_bounce", "rise")),
+             ("grab", "carry", "throw", "ascent", "descent", "floor", "floor_bounce", "rise"), warmup=34),
     ],
     "13_heavy_strikes_block": [
         # T 2659 and V2 3052 are the first missing target frames. T 6739
