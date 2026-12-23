@@ -81,6 +81,15 @@ func _identify() -> void:
 	set_process(true)
 
 
+func cancel_identify() -> void:
+	if _flashing >= 0:
+		var prev := _flashing
+		_flashing = -1
+		_remaining = 0.0
+		set_process(false)
+		identify.emit(prev, false)
+
+
 func _process(delta: float) -> void:
 	_remaining -= delta
 	if _remaining <= 0:

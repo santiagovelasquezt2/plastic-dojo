@@ -172,7 +172,8 @@ func remember(old: RefCounted) -> void:
 		model = old.model
 	if serial.is_empty():
 		serial = old.serial
-	_transports.merge(old._transports)
+	for transport in old._transports:
+		_transports[transport] = _transports.get(transport, false) or old._transports[transport]
 	_paths.merge(old._paths)
 	_returning = true
 	_active_axes.clear()
