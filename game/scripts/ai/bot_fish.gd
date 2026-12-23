@@ -131,7 +131,7 @@ func _chase(b: BotBrain, goal: Dictionary, blocked: bool) -> void:
 		prediction.y -= .5 * goal.get("gravity", 21.79) * dt * dt
 		if prediction.length() < offset.length():
 			offset = prediction
-	if catchable and offset.length() <= 1.18:
+	if catchable and offset.length() <= (.88 if incoming else 1.18):
 		b.aim = offset.normalized()
 		b.button = &"grab"
 		return
