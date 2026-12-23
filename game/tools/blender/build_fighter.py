@@ -48,33 +48,37 @@ def paint(slot, skin_rgb, filename):
         # F 79. Most of the eye is in the shade of the shelf. A short warm
         # catchlight on the iris sits inside the narrow opening.
         brow = 117.8-.37*(x-7)+.018*(x-13)**2
-        lid = 120.85-.16*(x-12)
+        lid = 121.18-.16*(x-12)
         tint([108,47,25], .6*spot(12,118,22,6))
         tint([38,13,9], (.94+.1*fleck)*spot(12,brow,10,1.65))
         tint([67,25,13], .8*spot(13,lid,9,2.8))
-        tint([223,156,113], 1.14*spot(13,lid+.34,5.7,1.18))
+        tint([223,156,113], 1.13*spot(13,lid+.38,5.64,1.2))
         tint([35,13,8], 1.3*spot(12.4,lid,1.9,1.45))
-        tint([220,166,116], .81*spot(12.4-.5*side,lid-.12,.63,.52))
+        tint([235,190,143], .97*spot(12.4-.51*side,lid-.09,.71,.58))
         tint([66,24,13], .7*spot(13,lid+1.92,5.5,.85))
-        tint([255,188,133], .39*spot(15,126.4,9,3.2))
+        tint([255,188,133], .34*spot(15,126.7,9,3.2))
+        # A narrow, warm bridge remains visible between the two sockets.
+        tint([241,170,112], .41*spot(1,122.7,2.17,3.57))
+        tint([80,29,14], .21*spot(11,123.7,9.56,2.64)*np.maximum(side,0))
         tint([196,122,82], .5*spot(1,130,4.4,5))
         tint([111,42,16], .58*spot(2,132.41,5.48,.91))
         tint([38,15,8], .93*spot(5.1,131.7,1.73,.8))
         tint([113,39,19], .57*spot(22,138,6,11))
-        tint([119,43,22], .37*(1-side)*spot(17,137,9,11))
+        tint([119,43,22], .32*(1-side)*spot(17,137,9,11))
+        tint([226,138,79], .23*spot(11,133,6,5.4)*np.maximum(-side,0))
         tint([72,32,18], (.26+.12*fleck)*spot(19,147,9,9))
         # The moustache leaves a clean arc of bare upper lip and then turns
         # down at the corners. The goatee follows the underside of the chin.
         arch = 136.51+.023*x*x+.24*np.cos(x*.69)
         tint([55,20,11], (.97+.18*fleck)*spot(6.5,arch,6.8,.88))
-        tint([65,21,10], .83*spot(12.71+.27*(y-140),140,1.44,2.83))
+        tint([65,21,10], (.75+.11*fleck)*spot(12.71+.27*(y-140),140,1.37,2.82))
         seam = 138.71+.011*x*x+.018*x*side
         tint([219,128,85], .71*spot(0,seam,9,2.28))
         tint([73,25,15], 1.32*spot(0,seam,10.67,.66))
         tint([234,172,125], .72*spot(2.3,seam-1.14,2.27,.75))
         tint([254,193,154], .88*spot(2,seam+1.34,2.84,.86))
         tint([87,33,17], .54*spot(2,144,9,1.12))
-        tint([255,221,181], 1.29*spot(.54,147.35,2.41,1.86))
+        tint([255,221,181], 1.37*spot(.54,147.45,2.53,1.89))
         tint([83,31,14], (.41+.19*fleck)*spot(11,145,10,2.91))
         tint([123,55,29], .56*spot(6,130.8,2.29,3.1)*(1-side)*.5)
         tint([96,33,14], (.14+.15*fleck)*spot(9,143,16,10))
@@ -85,10 +89,10 @@ def paint(slot, skin_rgb, filename):
         tint([118,49,25], .54*spot(13,118,36,16))
         tint([80,22,11], .62*spot(13,122,12,4))
         tint([228,150,102], .52*spot(16,126,8,1.63))
-        tint([68,20,10], .59*spot(1.5,115,1.2,5.2))
+        tint([68,20,10], .43*spot(1.5,115,1.31,4.81))
         tint([252,184,125], .76*spot(0,116,2.9,4.92))
-        brow = 115.9-.239*(x-12)+.006*(x-12)**2
-        tint([36,11,7], (1.24+.25*fleck)*spot(12,brow,9.64,2.41))
+        brow = 115.8-.225*(x-12)+.012*(x-12)**2
+        tint([36,11,7], (1.24+.25*fleck)*spot(12.2,brow,9.63,2.56))
         lid = 120.72-.15*(x-12)
         tint([160,91,63], .86*spot(14,lid,5,.87))
         tint([58,19,9], 1.1*spot(12,lid,1.43,1.1))
@@ -97,18 +101,19 @@ def paint(slot, skin_rgb, filename):
         # Powder stops at the jaw. A fine line near the outer corner is
         # compressed between the two fleshy pads of each closed eyelid.
         lid = 120.5+.038*(x-14)**2+.3*side
-        tint([240,216,223], .79*spot(5,108,10,10))
+        tint([237,215,224], .86*spot(5,108,11,11))
         tint([137,51,49], .72*spot(23.6,125,6,28))
         tint([91,44,39], .76*spot(12,113.9+.059*(x-15)**2,6.9,.98))
-        tint([134,59,68], .66*spot(14,118.4,8.69,4.89))
+        tint([136,53,63], .66*spot(14,118.4,8.41,4.79))
         tint([104,44,45], (.39-.12*side)*spot(6,118.31,7,6.1))
         tint([232,129,147], .32*spot(21,122,5.1,4.24))
         tint([249,186,193], .71*spot(14,lid-1.55,6,1.08))
-        tint([69,23,27], (1.64+.21*fleck)*spot(14,lid,5.96,1.14))
+        tint([63,18,25], (1.7+.21*fleck)*spot(14,lid,5.73,1.14))
         tint([255,225,230], .59*spot(14,lid+1.45,6,.97))
         tint([250,226,231], .81*spot(12,127.2,10,4.24))
         tint([255,238,233], .81*spot(12,125.1,4.5,1.36))
-        tint([142,55,57], .39*spot(18,121.21,3,1.1))
+        tint([120,38,47], .55*spot(19,121.31,3.6,1.1))
+        tint([255,246,242], .49*spot(10.4,126.4,4.03,2.94))
         tint([255,171,187], .24*spot(22,131,6,5))
         tint([118,50,51], .81*spot(3.8,131.45,2.15,.82))
         tint([135,66,65], .46*spot(1,132.4,4.87,1.04))
@@ -117,64 +122,69 @@ def paint(slot, skin_rgb, filename):
         tint([255,231,237], .57*spot(fold+2.76,133,1.91,4.08))
         tint([120,39,44], .83*spot(13,136.4,1.65,1.72))
         seam = 139.08-.011*x*x+.01*side*x
-        span = np.clip(1-(x/12.1)**2,0,1)**.62
+        span = np.clip(1-(x/11.91)**2,0,1)**.62
         def smile(offset,width):
             return np.clip((width*span-np.abs(y-seam-offset*span)+.4)*1.28,0,1)*np.clip(12.35-x,0,1)
-        tint([172,48,69], smile(.46,4.03))
+        tint([181,49,75], smile(.51,4.14))
         tint([126,36,56], smile(.03,2.1))
-        tint([236,198,196], smile(-.43,1.41))
+        tint([235,189,192], smile(-.33,1.46))
         # The upper edge reflects as one strip. Enamel darkens under it.
-        tint([145,62,67], (.6+.21*fleck)*spot(2.26,seam+.11,.99,1.19))
-        tint([150,63,69], (.47+.16*fleck)*spot(6.34,seam-.19,1.24,.97))
-        tint([255,87,115], .81*spot(2,seam-3.12,6,.67))
+        tint([145,62,67], (.75+.21*fleck)*spot(2.25-.24*side,seam+.14,.98,1.3))
+        tint([150,63,69], (.58+.16*fleck)*spot(6.16+.31*side,seam-.19,1.13,1.19))
+        tint([255,128,156], .85*spot(2,seam-3.11,6,.72))
         tint([255,145,157], .77*spot(1.4,seam+3.13,5.21,.94))
         tint([131,53,59], .36*spot(1,144,8.4,1.12))
-        tint([255,234,233], 1.09*spot(0,146.54,10.6,3.21))
-        tint([97,39,41], .86*spot(8,152,12,3.48))
+        tint([255,237,239], 1.1*spot(0,146.91,10.6,3.49))
+        tint([254,215,211], .6*spot(15,140,3.65,4.84))
+        tint([185,100,91], .43*spot(5,130.8,2.87,1.96)*np.maximum(-side,0))
+        tint([97,39,41], .86*spot(8,152.43,12,3.24))
     else:
         # The G 42.9 turn reveals very little white below the raised outer
         # corner. The warm pearl paint comes right up against the upper lash.
-        tint([255,238,213], .89*spot(4,109,13,9))
-        tint([215,118,78], .54*spot(23,128,8,19))
-        tint([137,51,37], .53*spot(12,115.4+.052*(x-14)**2,8,.92))
-        tint([167,71,53], .65*spot(14,120.4,10,4.7))
-        tint([129,52,29], .51*spot(6,119.4,5.43,4.45))
-        u = (x-13.8)/5.3
-        axis = 121.44-.63*u+.21*side
+        tint([255,212,180], .81*spot(6,108,15,11))
+        tint([255,240,217], .72*spot(4,110,6.8,6.2))
+        tint([228,133,96], .48*spot(23,128,8,19))
+        tint([151,69,55], .54*spot(12,115.7+.046*(x-14)**2,8,.83))
+        tint([174,84,65], .6*spot(14,120.4,10,4.51))
+        tint([146,68,49], .42*spot(6,119.4,5.43,4.45))
+        u = (x-13.58)/5.08
+        axis = 121.38-.54*u+.73*side
         arc = np.clip(1-u*u,0,1)**.77
-        lid = axis-1.58*arc
-        aperture = np.clip((1.49*arc-abs(y-axis)+.23)*1.73,0,1)*arc**.22
-        tint([78,28,14], 1.2*spot(18.55,lid+1.45,3.21,2.12))
-        tint([62,19,11], 1.48*spot(14.9,lid,5.48,1.23))
-        tint([216,151,118], aperture)
-        tint([184,119,71], aperture*spot(14,axis,2.23,1.8))
-        tint([255,248,230], aperture*1.24*spot(14,axis+.28,2.03,1.28))
-        tint([175,111,60], aperture*.7*spot(14,axis-.18,.81,1.04))
-        tint([255,254,244], aperture*1.58*spot(14-1.09*side,axis,.89,.7))
-        tint([255,218,177], .76*spot(12,127.7,8.1,4.22))
+        lid = axis-1.59*arc
+        aperture = np.clip((1.64*arc-abs(y-axis)+.23)*1.73,0,1)*arc**.22
+        tint([78,28,14], 1.31*spot(18.75,lid+1.77,2.76,2.28))
+        tint([62,19,11], 1.57*spot(14.9,lid,5.12,1.24))
+        tint([217,153,118], aperture)
+        tint([146,87,48], aperture*1.21*spot(13.8,axis,2.36,2))
+        tint([255,225,177], aperture*spot(13.8,axis+.42,1.84,1.58))
+        tint([115,65,42], aperture*.91*spot(13.8,axis-.22,.88,1.26))
+        tint([255,255,242], aperture*1.97*spot(13.8-.98*side,axis,.86,.85))
+        tint([255,222,186], .78*spot(11.96,126.04,7.45,3.45))
         tint([158,59,31], (.48-.24*side)*spot(4,130,2.39,4.82))
-        tint([255,218,185], (.53+.38*side)*spot(12,135,11,9))
+        tint([255,219,193], (.51+.34*side)*spot(12,135,11,9))
         tint([137,54,30], .72*spot(1,133.88,4.92,.88))
         tint([103,35,18], .69*spot(4,133.45,1.37,.68))
         tint([255,204,165], .53*spot(3,136,8,3.52))
-        tint([203,84,65], .35*spot(18,142,9,11))
+        tint([210,93,73], .32*spot(18,142,9,11))
+        tint([255,221,203], .62*spot(11,131,5.23,2.27)*np.maximum(0,side))
+        tint([250,181,142], .31*spot(13,132,6,4)*np.maximum(0,-side))
         # Bow above the seam, small teardrop below. Both taper into dimples.
-        seam = 141.82-.23*np.exp(-((x-3)/2.6)**2)+.003*x*x
-        width = np.clip(1-(x/10.27)**2,0,1)
+        seam = 141.61-.39*np.exp(-((x-3)/2.6)**2)+.009*x*x-.028*side*x
+        width = np.clip(1-(x/9.83)**2,0,1)
         bow = seam-(2.31+.89*np.exp(-((x-3)/2.2)**2))*width
-        low = seam+4.39*width**1.23
-        tint([194,77,76], np.clip(np.minimum(y-bow,low-y)+.63,0,1)*width**.23)
-        tint([255,150,144], .9*spot(3,seam-1.75,3.22,.98))
-        tint([249,141,126], 1.38*spot(0,seam+1.96,5.39,1.59))
-        tint([96,29,22], 1.17*spot(0,seam,8.61,.72))
-        tint([103,29,16], .76*spot(9.11,seam+.55,1.97,1.51))
-        tint([255,223,188], .86*spot(1,seam+1.76,3.44,.98))
-        tint([112,37,23], .87*spot(2,low,6.5,1.03))
-        tint([255,213,175], .58*spot(1,149,7,3.32))
+        low = seam+4.09*width**1.16
+        tint([205,89,91], np.clip((np.minimum(y-bow,low-y)+1.45)*.52,0,1)*width**.22)
+        tint([254,147,135], .79*spot(3,seam-1.75,3.22,.98))
+        tint([240,135,133], 1.4*spot(0,seam+1.96,5.39,1.59))
+        tint([97,28,21], 1.21*spot(0,seam,8.44,.73))
+        tint([137,42,31], .66*spot(8.88,seam+.55,1.9,1.55))
+        tint([255,226,202], .96*spot(1,seam+1.76,3.51,1.07))
+        tint([134,43,38], .66*spot(2,low,6.4,1.07))
+        tint([255,217,184], .62*spot(1,150,7,3.12))
         tint([156,55,26], .77*spot(0,155,18,3.5))
 
     # Two scales of pigment noise remain visible in the selector mip.
-    rgb += (front*(1.02,.98,.66,.61)[slot-1]*(3.4*mottling(82,34)+7.9*fleck+7.7*mottling(458,198)))[:,:,None]
+    rgb += (front*(1.02,.98,.69,.72)[slot-1]*(3.4*mottling(82,34)+7.9*fleck+7.7*mottling(458,198)))[:,:,None]
     img = Image.fromarray(rgb.clip(0,255).astype('uint8'))
     img.filter(ImageFilter.GaussianBlur(1.87)).resize((512,512),Image.Resampling.LANCZOS).save(TEX/filename)
     if slot == 1:
@@ -353,7 +363,7 @@ def sculpt_head():
             (143,18.69,17,5),(147,14.37,13.9,7),(150,10.18,10,7),(153,5,6,3),(157,1,1,0)],
         4: [(85,1,1,0),(89,16,15,0),(99,25.8,24,-1),(110,28.6,27,-1),
             (119,28.1,26,0),(126,27.5,25,1),(132,25.4,23.7,2),
-            (137,23.6,21.1,3.4),(142,20.68,18.8,5.1),(147,16.4,15.8,6.7),
+            (137,23.9,21.1,3.4),(142,21.14,18.8,5.1),(147,16.77,15.8,6.7),
             (151,11.6,12.5,10),(154,8.1,9.5,12),(156,5,6,12.5),(157,1,1,11)]
     }
     rows,vs = [],[]
@@ -373,7 +383,7 @@ def sculpt_head():
                 if slot == 1:
                     # Under the overhang the upper orbital plane goes back
                     # sharply. The cheekbone falls away below the outer lid.
-                    lid = 120.85-.16*(q-12)
+                    lid = 121.18-.16*(q-12)
                     relief = (3.6*g(12,116.8-.34*(q-8),12,3)
                         - 3.27*g(13,lid,9,3.32) + 1.3*g(13,lid+.36,5.8,1.45)
                         - .55*g(13,lid+2.25,7,1.07) - 1.22*g(1,116,2,5)
@@ -385,9 +395,9 @@ def sculpt_head():
                         + 1.08*g(2,137.83,8,1.24) + 1.01*g(1,140.19,8,1.28)
                         + 3.66*g(0,147,12,4.13) - .39*g(0,147,2,2))
                 elif slot == 2:
-                    relief = (2.96*g(13,115.7-.24*(q-12),11,2.91)
+                    relief = (3.14*g(13,115.65-.23*(q-12)+.009*(q-12)**2,11,3.08)
                         - 3.2*g(14,120.1,10,3.52) + 1.3*g(13,121,6,1.54)
-                        - .64*g(1.55,114.5,1.1,4.33) + .54*g(4,115,1.75,4.21)
+                        - .41*g(1.55,114.5,1.27,4.33) + .39*g(4,115,1.81,4.21)
                         + 1.36*g(13,124-.16*(q-8),9,2.11) + 3.75*g(18,129,9,6)
                         + 5.55*g(0,125,4.65,8) + 4.1*g(0,131.5,6.2,3.3))
                 elif slot == 3:
@@ -406,19 +416,22 @@ def sculpt_head():
                     # Round zygoma blending into a long oblique cheek plane.
                     # Carry the chin forward as the back of the jaw recedes.
                     lid = 121.5-.16*(q-13.8)
-                    relief = (.82*g(4,108,17,10.5) + 1.34*g(15,115.3,10,4.1)
-                        - 1.46*g(13,120,9.6,3.8) + 1.33*g(14,lid,6.07,2.27)
-                        + .55*g(14,124.4,7.4,1.7) + 3.29*g(17,128,9.4,5.83)
+                    relief = (.82*g(4,108,17,10.5) + 1.2*g(15,115.3,10,4.35)
+                        - 1.31*g(13,120,9.6,3.8) + 1.42*g(14,lid,5.87,2.14)
+                        + .55*g(14,124.4,7.4,1.7) + 3.27*g(17,127.4,9.4,5.91)
                         + 4.63*g(0,125,4.31,8.18) + 5.16*g(0,132.41,4.51,3.25)
                         + 1.66*g(5,132.85,3.11,2.36) - .71*g(4,133.4,2,1.16)
                         + 2.15*g(17,136,10,7.8) + 3.21*g(0,140,15,6.6)
-                        + .68*g(2.64,140.1,5.21,1.27) + .99*g(0,143.56,5.1,1.85)
-                        - .67*g(9,141.8,2.16,1.69) + 3.16*g(0,150.6,8.4,4.89))
+                        + .59*g(2.64,139.85,5.21,1.59) + .85*g(0,143.24,5.1,2.23)
+                        - .52*g(9,141.8,2.16,1.69) + 3.36*g(0,151.7,8.4,5.15))
                 grain = .035*sin(.82*x+.62*y)*cos(1.27*y-.63*x) + .025*sin(1.63*x-.82*y)
                 z += (relief+grain*(1.12 if slot < 3 else .29))*cos(a)**.6
-            turn = (1.10, 1.33, 1.36, .85)[slot-1]*max(0,cos(a))
+            turn = (1.10, 1.37, 1.44, .83)[slot-1]*max(0,cos(a))
+            if slot == 3:
+                # The upturned chin leans slightly to the right under the grin.
+                turn += 1.17*max(0,min(1,(y-131)/14))
             if slot == 4:
-                y_offset = 1.55*max(0,min(1,(y-132)/24))
+                y_offset = 1.88*max(0,min(1,(y-138)/18))
             else:
                 y_offset = 0
             row.append((x+turn,y+y_offset,.95*z))
@@ -429,7 +442,7 @@ def sculpt_head():
     for s in (-1,1):
         if slot == 2:
             sweep(head,'Ear',skin,[(26*s,132,0,1),(28*s,126,1,3),
-                  (30*s,119,1,2.85),(31.3*s,116.6,0,1.62),(32*s,116,0,.5)])
+                  (29.96*s,119.7,1,2.52),(31.47*s,117.6,0,1.32),(32.61*s,116.42,0,.52)])
             continue
         ball(head,'Ear',skin,(26.6*s,126,0),(5.25,8,4))
         ball(head,'Concha',skin if slot >= 3 else skin_shadow,(27.6*s,125,2.35),(3.2,5.5,2))
@@ -438,7 +451,7 @@ def sculpt_head():
     neck = (10,11,11) if slot >= 3 else (13,12,13)
     joint(head,'Neck',skin,neck,85,1.1,axis=(0,-1,0))
     if slot == 3:
-        loft(torso,'NeckRing',ink,[(158.88,10.5,15),(159.2,11.05,17.24),(159.92,11.05,17.24),(160.3,10.31,16)],2,32,
+        loft(torso,'NeckRing',ink,[(159.13,10.5,15),(159.38,10.93,17.16),(159.86,10.93,17.16),(160.14,10.31,16)],2,32,
              lambda x,y,z,a:(x,y-.66*sin(a)**2,z))
         loft(torso,'PorcelainNeck',skin,[(150,9,12),(153,10,14),(156,10.27,16),(158.65,10.35,16.7)],3,32)
     stem = 10 if slot >= 3 else 13
@@ -528,6 +541,11 @@ def hair():
             x = s*(25+3*i)
             sweep(head,'SideLock',raven,[(x,107,14,3),(x+2*s,126,12,3),
                   (x-s,138+i*3,11,1.36),(x-s*(6-i),151-i*4+3*s,9,.08)])
+    # A long lock rolls toward the kicker alongside the right cheek.
+    edge_lock = sweep(head,'TempleEdge',lock,[(31.6,115,16,.3),(31.93,124,17,.89),
+                      (31.28,133,16,1.04),(28.48,143,15,.86),(26.7,150,14,.17)],steps=3,n=9)
+    for loop in edge_lock.data.uv_layers.active.data:
+        loop.uv.x += 20
     sweep(head,'Tail',raven,[(0,118,-26,12,8),(0,142,-25,11,9),
           (5,159,-24,8,7),(22,166,-28,4,5),(30,172,-29,.22)],n=10,flute=.015)
 
@@ -564,9 +582,9 @@ def jacket():
     shell = grid(torso,'SplitCollar',coat,rows,False)
     solid = shell.modifiers.new('Turned lining','SOLIDIFY')
     solid.thickness = SCALE*1.25
-    binding = material('Lapel','#aa998d',.54)
+    binding = material('Lapel','#9c8e88',.56)
     for i in (0,-1):
-        path = [(*r[i],.93+.12*sin(r[i][1]*.61)) for r in rows]
+        path = [(*r[i],.84+.15*sin(r[i][1]*.61)) for r in rows]
         sweep(torso,'LapelBinding',binding,path,steps=1,n=6)
         for y in (205,219):
             x,_,z = min(path,key=lambda p:abs(p[1]-y))[:3]
@@ -616,8 +634,8 @@ def make_fist(hand,s,x,y):
         sweep(hand,label,finger,[(*at(u,v,z),r) for u,v,z,r in points])
 
     palm = [(y+2,6,6,x),(y+9,8.6,8,x),(y+18,14.4,12,x+s),
-            (y+27,17.6,15,x+s),(y+39,18,15.7,x+s),
-            (y+45,15,13,x+s),(y+46,9,9,x+s)]
+            (y+27,17.25,15,x+s),(y+39,17.62,15.7,x+s),
+            (y+44.5,14.52,13,x+s),(y+46.2,8.6,9,x+s)]
     if slot == 4:
         # Kaito's fingerless glove runs diagonally down the outside of the fist.
         loft(hand,'Palm',skin,palm,3)
@@ -645,18 +663,18 @@ def make_fist(hand,s,x,y):
         h = 41.5-.58*(j-1)**2
         curve('Finger',[(11,31,z,4.2),(11,h-3,z,5),(6,h,z,5.3),
               (-5,h,z,5.2),(-10,h-3,z,4.8),(-9,h-8,z,4),(-5,h-8,z,2.5)])
-    ball(hand,'GripShadow',skin_shadow,at(-7,36,13.7),(5.4,3.24,2.2))
-    curve('Knuckle',[(-1,41,11,3.5),(-4,39,14,3.9),
-          (-7,38,16,3.7),(-9,36,16,3.1),(-8,35,12,1.8)])
-    curve('Thumb',[(1,20,4,4),(-4,27,9,7.86),(-10,30,11,6.71),
-          (-14,33,12,5),(-14,36,13,3.3),(-10,37,12,1.7)])
+    ball(hand,'GripShadow',skin_shadow,at(-7,36,13.3),(4.65,2.54,1.78))
+    curve('Knuckle',[(-1,41,11,3.56),(-4,39,13.1,4.15),
+          (-7,38,14.3,3.91),(-9,36,14.62,3.24),(-8,35,12,1.9)])
+    curve('Thumb',[(1,20,4,4),(-4,27,9,7.91),(-10,30,10.3,6.73),
+          (-14,33,11.5,5.35),(-14,36,12.12,3.67),(-10,37,11.76,2.13)])
     if slot == 4:
         ball(hand,'GlovePalm',skin,at(-4,34,10),(10,11,5),14)
     for piece in hand.children:
         if not piece.name.startswith('WristBall'):
-            rotation = Matrix.Rotation((.35,.29,.31,.31)[slot-1]*s, 4, 'Z')
+            rotation = Matrix.Rotation((.52,.295,.44,.5)[slot-1]*s, 4, 'Z')
             scale = (1.043, 1.033, 1.026, 1.03)[slot-1]
-            piece.data.transform(rotation @ Matrix.Diagonal((scale,1,(.991,1.02,.998,1.016)[slot-1],1)))
+            piece.data.transform(rotation @ Matrix.Diagonal((scale,1,(1.016,1.016,.992,1.001)[slot-1],1)))
 
 
 def arm(s,side):
@@ -705,7 +723,7 @@ def leg(s,side):
         # Carry a shallow off-axis fold from knee to the bias-cut hem.
         t = max(0,min(1,(y-KNEE)/52))
         f += t*(1.1*sin(4*a+.042*y+s)+.55*cos(3*a-.04*y))
-        return x*1.086-1.22+.39*f*sin(a),y-t*(1.3*s-.051*s*x+.32*sin(a*3)),z+.52*f*cos(a)
+        return x*(1.086-.022*t)-1.19+.39*f*sin(a),y-t*(1.3*s-.051*s*x+.32*sin(a*3)),z+.52*f*cos(a)
 
     loft(thigh,'Breeches',cloth,[(HIP-4,11,14,16*s),(HIP+5,14.5,19,16*s),
          (265,16.5,19,17*s,1),(278,15.8,18,18*s,2),(294,15,16,19*s,3),
@@ -721,13 +739,13 @@ def leg(s,side):
 
     def turnout(x,y,z,a):
         # A broad, slightly squared toe projects out from a narrow heel.
-        return (x*(1+.21*cos(a))+(.32*s-.08)*z-1.95*min(1,(y-386)/20),
+        return (x*(1+.19*cos(a))+(.32*s-.08)*z-1.72*min(1,(y-386)/20),
                 y+5*max(0,cos(a))**2*exp(-((y-393)/4)**2),z*(1+.29*sin(a)**2))
 
     loft(foot,'Instep',skin,[(386,6,7,26*s),(391,7.7,9,26*s),
          (395,8,10,26*s),(401,9,12,27*s,2)],1,16,turnout)
     loft(foot,'Slipper',shoe,[(391,8.2,10,26*s),(395,10.2,12,26*s),
-         (400,10,15,27*s,3),(405,12.5,20,30*s-1,8),(412,15,24,31*s-2,11),
+         (400,10.44,15,27*s,3),(405,13.64,20,30*s-1,8),(412,15.3,24,31*s-2,11),
          (415,15,24,31*s-2,11),(417,14.7,24,31*s-2,11)],1,16,turnout)
     loft(foot,'Outsole',sole,[(416,14.8,24,31*s-2,11),(417,15.4,24.5,31*s-2,11),
          (419,15.1,24,31*s-2,11),(420,14,23,31*s-2,11)],1,16,turnout)
@@ -746,20 +764,21 @@ def masked():
     weft = (v + .64*np.sin(.23*u) - .34*u)/5
     cross = np.cos(pi*warp)*np.cos(pi*weft)
     high = np.where(cross > 0,np.sin(pi*warp)**2,np.sin(pi*weft)**2)
-    weave = 9.65*(high-.5) + 2.87*cross + rng.normal(0,3.9,u.shape)
+    weave = 4.67*(high-.5) + 1.41*cross + rng.normal(0,2.82,u.shape)
     weave += np.asarray(Image.fromarray(rng.normal(0,2.65,(84,63)).astype('float32')).resize((512,256)))
     # Dyed bands follow the loft rings, from sun-bleached straw near
     # the tip to the darker woven return over the binding.
     grade = np.interp(v,[0,42,48,66,86,108,128,151,180,255],
-                         [35,35,26,19,-4,-15,-19,-22,-19,-9])
-    grade -= 5*np.exp(-((v-47)/2.3)**2) + 8*np.exp(-((v-126)/2)**2)
-    dye = [105,49,13] + weave[:,:,None] + grade[:,:,None]*[1,.96,.55]
+                         [35,35,26,19,-2,-12,-19,-22,-19,-9])
+    grade -= 2.1*np.exp(-((v-47)/2.3)**2) + 8*np.exp(-((v-126)/2)**2)
+    dye = [101,45,10] + weave[:,:,None] + grade[:,:,None]*[1,.96,.55]
     Image.fromarray(dye.clip(0,255).astype('uint8')).save(TEX/'weave.png')
-    straw = material('Straw','weave.png',.452)
+    straw = material('Straw','weave.png',.406)
 
     def brim(x,y,z,a):
         ripple = .09*sin(17*a+.09*y)+.07*cos(29*a-.06*y)+.09*sin(5*a+.61)
-        return .99*x-.74,y+.053*x-.094*z+.99+ripple*1.7+.14*sin(47*a)*min(1,abs(x)/48),z
+        return (.99*x-.74+.52*exp(-((y-77)/19)**2),
+                y+.053*x-.094*z+.993+ripple*1.35+.09*sin(47*a)*min(1,abs(x)/48),z)
 
     cone = loft(head,'ConicalHat',straw,[(63.4,.22,.22),(68,5.61,5.61),(75,15.1,15.1),
          (83,28,28),(94,49,49),(101.4,65,65),(105.4,74,74),(107.6,81,81),
@@ -768,7 +787,7 @@ def masked():
         loop.uv.x += 14
     # The soft cap and the flattened rolled rim have separate finishes.
     finial = loft(head,'Finial',binding,[(63.1,.43,.43),(65.1,2.81,2.81),(69.8,8.42,8.42),
-         (72.45,12.34,12.34),(73.36,13.56,13.56),(74.12,13.72,13.72),(74.46,11.8,11.8)],2,64,brim)
+         (72.45,12.04,12.04),(73.36,13.39,13.39),(74.12,13.53,13.53),(74.46,11.8,11.8)],2,64,brim)
     for loop in finial.data.uv_layers.active.data:
         loop.uv.x += 10
     loft(head,'BrimBinding',binding,[(106.4,78,78),(106.96,81.6,81.6),
@@ -785,8 +804,8 @@ def masked():
         edge = (1-exp(-(x/14)**2))*max(0,138-y)*.57
         ridge = 4.11*exp(-(x/9.3)**2-((y-133)/16)**2) + .84*exp(-(x/3.4)**2-((y-127)/4.7)**2)
         gather = sin(7*a+.11*y)*.61+.51*cos(4*a-.24*y)
-        return (x*(.99-.041*exp(-((y-151)/7.5)**2))+.74,
-                y+edge+.39*sin(3*a)+.44*exp(-((y-124)/5)**2),z+(ridge+.35*gather)*cos(a))
+        return (x*(.99-.038*exp(-((y-151)/7.5)**2))+.7,
+                y+edge+.39*sin(3*a)+.31*exp(-((y-124)/5)**2),z+(ridge+.35*gather)*cos(a))
     loft(head,'Mask',mask,[(124.48,24.6,24.8,0,2),(125.6,26.9,27.4,0,2),(132,27.5,27.8,0,3),
          (140,25,25,0,4),(148,20.3,21,0,5),(153,16,18,0,5),(155,14.46,16,0,6)],3,36,drape)
 
@@ -795,14 +814,14 @@ def masked():
         tuck = 1.87*exp(-(crease/3.7)**2)-1.72*exp(-((crease+4)/2.7)**2)
         billow = 1.6*sin(a*6+y*.058)+1.11*cos(a*11-y*.046)
         chest = 2.7*exp(-((abs(x)-16)/12)**2-((y-188)/11)**2)
-        notch = 2.35*max(0,cos(a))**6*max(0,1-abs(x)/3.62)*exp(-((y-161)/6.4)**2)
+        notch = 1.5*max(0,cos(a))**6*max(0,1-abs(x)/3.62)*exp(-((y-161)/6.4)**2)
         pucker = (.9*sin(12*a+.18*y)+.5*sin(19*a+.28*y))*exp(-((y-186)/17)**2)
-        return x,y+notch,z+cos(a)*(.41*billow+chest+tuck+.48*pucker)-notch*.56
-    loft(torso,'Vest',coat,[(157.34,18.31,16),(160,22.81,18),(167,34,22),(174,37,24),(182,38,25),
+        return x,y+notch,z+cos(a)*(.24*billow+.68*chest+.48*tuck+.22*pucker)-notch*.28
+    loft(torso,'Vest',coat,[(157.18,18.31,16),(160.45,22.81,18),(167,33.4,22),(174,36,24),(182,37,25),
          (195,37,26),(208,33,22),(222,32,21),(224.5,32,21.4),(225,31,20)],5,66,vest)
     # A shallow triangle of the peg remains above the V of the vest.
     grid(torso,'Throat',skin,[[(-w,y,z),(0,y,z+.38),(w,y,z)]
-         for y,w,z in [(155,5,14),(158,2.6,15),(159.8,1.41,16),(160.91,.26,17.5)]],False)
+         for y,w,z in [(155,5,14),(158,2.72,15),(159.8,1.41,16),(160.91,.26,17.5)]],False)
     joint(torso,'Waist',sash,(26,12,18),81,1.25,axis=(0,-1,0))
     loft(torso,'Belt',sash,[(223,29,19),(225,30,20),(229,29,21),(231,27,20)])
     loft(pelvis,'WaistRoll',coat,[(230,26,19),(235,31,21),(243,33,23),
@@ -823,11 +842,11 @@ def pinned_hair():
         billow = .4*sin(9*a+.11*y) + .26*sin(16*a-.07*y)
         # Combed vertical strand ridges catch the strip light down the dome.
         billow += .13*cos(31*a+.44*sin(y*.12)+.2*sin(a*4)) + .07*cos(47*a+.08*y)
-        return (x, y+(base-108)*t*t,
+        return (x+.64, y+(base-108)*t*t-.39*t,
                 z+billow*sin(pi*t)+.71*exp(-((y-84)/4.42)**2)+1.09*exp(-((y-74)/2.1)**2))
     # The tall front dome tapers up into a second, narrower crown dome.
     coil = loft(head,'Coil',lock,[(68,4,4),(70,14,12),(74,22,21),(81,30.3,28),
-         (92,36.87,32),(101,37.63,33),(106,34.2,29),(108,32,25),(106,28,19)],3,88,roll)
+         (92,35.87,32),(101,37.18,33),(106,34.2,29),(108,32,25),(106,28,19)],3,88,roll)
     for loop in coil.data.uv_layers.active.data:
         loop.uv.x += 6
     def knot(x,y,z,a):
@@ -840,11 +859,12 @@ def pinned_hair():
         # Wide side puffs flare out horizontally beneath the front roll.
         # Tucked high and tight against the temples, no droop below the ear.
         sweep(head,'Roll',raven,[(s*10,88,10,10),(s*25,98+s,9,11.6),
-              (s*34.99,102+1.35*s,4,10.28),(s*35.71,110+1.64*s,3,9.38),(s*33.5,117+s,2,7.62),
-              (s*33.33,127,1,4.96),(s*27.41,136.93,1,2.38)],steps=3,n=30,flute=.029)
+              (s*34.85+.35,101.6+1.56*s,4,10.18),(s*35.34+.13,108.61+1.51*s,3,9.69),
+              (s*34.16+.07,114.54+1.14*s,2,7.27),(s*33.22+.39,125,1,4.09),
+              (s*28.73+.68,135.41,1,2.63)],steps=3,n=30,flute=.053)
         sweep(head,'Twist',lock,[(s*22,91,17,3),(s*34,99,12,3),
               (s*37,106,9,3),(s*33,112,11,1.8),(s*28,117,12,.3)],n=10)
-        sweep(head,'Wisp',lock,[(s*30,106,15,3),(s*28,120,14,1.83),
+        sweep(head,'Wisp',lock,[(s*30,106,15,3),(s*27.7,120,14,1.58),
               (s*26,136,11,.95),(s*24,149+s,11,.33)],n=9)
         sweep(head,'Curl',raven,[(s*35,113,10,1.9),(s*32,125,11,1.55),
               (s*29,132,12,1.14),(s*25,136,12,.1)],n=8)
@@ -858,41 +878,46 @@ def pinned_hair():
           (-34.7,89.2,18,1.18),(-33.7,88,17,.45)],n=10)
     # Two skew pairs, measured at the outer ferrules in G 34. The shafts
     # run behind the rolls. Only the exposed ends have the wider gold cap.
-    for x,y,dy in [(-70.6,89.24,-.068),(-54.48,140.44,.63),(62,79,-.425),(65,105.6,-.075)]:
+    for x,y,dy in [(-70.45,89.23,-.063),(-54.94,140.82,.63),(61.43,79.36,-.435),(64.65,105.75,-.074)]:
         step = 1 if x > 0 else -1
         sweep(head,'Hairpin',brass,[(x-step*d,y-d*dy,-8,r) for d,r in
               [(43,1.33),(14,1.61),(10,1.52),(6,1.81),(0,1.81)]],axis=(0,0,1),n=10)
-        # Flattened paddle and an inset ivory facet with a short bevel.
-        sweep(head,'PinTip',bevel,[(x-step*d,y-d*dy,-8,w,1.02*h) for d,w,h in
-              [(7,1.6,2),(5,2,2.91),(1,2.1,3.56),(-2,2,3.36),(-3.4,1.84,2.85)]],axis=(0,0,1),steps=1,n=6)
-        sweep(head,'Inlay',bone,[(x-step*d,y-d*dy,-6,.62,.85*r) for d,r in
-              [(4.6,.72),(2.4,1.27),(-.7,1.63),(-1.94,.76)]],axis=(0,0,1),steps=1,n=6)
+        # A solid ferrule widens briefly at the end. A narrow stripe of
+        # polished metal catches on the upper facet, leaving no slot.
+        sweep(head,'PinTip',bevel,[(x-step*d,y-d*dy,-8,w,h) for d,w,h in
+              [(7,1.52,1.71),(4,1.96,2.23),(1.5,2.43,3.22),
+               (-.6,2.39,3.27),(-2.28,2.01,2.76),(-3.12,.92,1.75)]],
+              axis=(0,0,1),steps=1,n=9)
+        if dy < 0:
+            sweep(head,'Inlay',bone,[(x-step*d,y-d*dy-.36,-5.94,.54,h) for d,h in
+                  [(3.61,.84),(.64,1.32),(-1.46,1.63),(-2.33,.68)]],
+                  axis=(0,0,1),steps=1,n=7)
 
 
 def blonde_hair():
     # Raised loop with a scalloped outer edge. Leave daylight between
     # the ridge of the crown and the underside of the rolled knot.
-    gold = material('Blonde','#e0aa57',.387)
+    gold = material('Blonde','#dfaa5a',.368)
     def ruffle(x,y,z,a):
         flute = .52*sin(12*a+.12*y)+.29*sin(21*a-.28*y)
-        arch = 4.66*max(0,cos(a))**2*min(1,max(0,(y-66)/8))
-        return x+flute*sin(a)+.46,y+.38*sin(3*a)+.16*flute-arch,z+flute*cos(a)
-    bun = loft(head,'Bun',gold,[(65.21,2,2,-6,-10),(66.24,9.43,7,-6,-10),
-         (70.5,15.25,12,-6,-10),(74.15,18.28,15,-6,-10),(78.1,19.94,15,-5,-10),
+        arch = 5.04*max(0,cos(a))**2*min(1,max(0,(y-66)/8))
+        return x+flute*sin(a)+.6,y+.44*sin(3*a)+.24*flute-arch,z+flute*cos(a)
+    bun = loft(head,'Bun',gold,[(64.55,2,2,-6,-10),(65.91,8.87,7,-6,-10),
+         (70.5,15.34,12,-6,-10),(74.15,18.62,15,-6,-10),(78.1,20.2,15,-6,-10),
          (81.6,15,10,-5,-10)],4,76,ruffle)
     for loop in bun.data.uv_layers.active.data:
         loop.uv.x += 8
     def parting(x,y,z,a):
         t = y/100
         # Shape the exposed forehead independently of the crown radius.
-        hem = 117.23-26.83*exp(-((a-.406)/.612)**2)-3*exp(-((a+1.45)/.51)**2)
-        hem += 1.25*sin(3*a)+.27*sin(13*a)
+        hem = 116.91-26.81*exp(-((a-.403)/.619)**2)-3*exp(-((a+1.45)/.51)**2)
+        hem += 1.21*sin(3*a)+.35*sin(13*a)
         flow = a+1.41*t
-        comb = (.24*sin(27*flow)+.19*cos(17*flow+.31)+.16*cos(41*flow))*sin(pi*t)
-        comb += sin(pi*t)*(4.31*exp(-((flow-.27)/.36)**2)-3.63*exp(-((flow+.159)/.11)**2))
+        comb = (.37*sin(27*flow)+.23*cos(17*flow+.31)+.21*cos(41*flow))*sin(pi*t)
+        comb += sin(pi*t)*(4.29*exp(-((flow-.27)/.36)**2)-4.1*exp(-((flow+.159)/.104)**2))
         comb -= 2.85*exp(-((a-.46)/.089)**2)*sin(pi*t)
-        comb += 1.72*exp(-((flow-.83)/.112)**2)*sin(pi*t)
-        return (x-1.68+comb*sin(a),73.4+31.6*t-1.94*exp(-((a+.82)/.48)**2)*sin(pi*t)+(hem-105)*t**2,
+        comb += 2.19*exp(-((flow-.83)/.109)**2)*sin(pi*t)
+        return (x-1.68+comb*sin(a),72.51+32.49*t-1.94*exp(-((a+.82)/.48)**2)*sin(pi*t)+(hem-105)*t**2,
                 z+comb*cos(a)+5.26*exp(-((a+.45)/.68)**2)*sin(pi*t))
     fringe = loft(head,'Fringe',gold,[(0,2,2),(6,12,11),(21,23,21),(46,33,29),
          (73,36,32),(88,36,31),(97,34,28),(100,31,25),(98,26,20)],
@@ -900,14 +925,15 @@ def blonde_hair():
     for loop in fringe.data.uv_layers.active.data:
         loop.uv.x += 12
     for s in (-1,1):
-        sweep(head,'Temple',gold,[(s*31,104,8,4.12),(s*32,116,4,3.14),
-              (s*31,124,-1,2.28),(s*29,131-2*s,-2,1.63),(s*28,136-2*s,-2,.13)],
+        # The front wisp curls behind the ear instead of hanging straight.
+        sweep(head,'Temple',gold,[(s*31,104,8,4.12),(s*32,116,4,3.61),
+              (s*30.8+1.42,124,2,3.28),(s*28.75+1.43,132-2*s,3,2.98),(s*25.5+.5,140-2*s,4,.61)],
               steps=4,n=20,flute=.064)
-        sweep(head,'Wisp',gold,[(s*32,110,6,1.6),(s*32,121,5,1.1),
-              (s*31,129,5,.66),(s*30,136-2*s,4,.15)],steps=3,n=8)
+        sweep(head,'Wisp',gold,[(s*33,110,6,1.6),(s*32.4+.6,121,5,1.42),
+              (s*32.33+1.46,130,4,.79),(s*30.2+.69,139-2*s,6,.19)],steps=3,n=8)
         for k in range(3):
-            sweep(head,'EarWisp',gold,[(s*32,114,4+k,1),(s*(31.5-k),123,7+k,.68),
-                  (s*(30-k),129-s+k,7,.46),(s*(29-k),135-2*s+sin(4*k),6,.07)])
+            sweep(head,'EarWisp',gold,[(s*32,114,4+k,1),(s*(31.6-k)+1.31,123,7+k,1.2),
+                  (s*(29-k)+1.5,131-s+k,7,1.11),(s*(25-k),139-2*s+sin(4*k),6,.17)])
 
 
 def wrap_outfit():
@@ -928,7 +954,7 @@ def wrap_outfit():
             along = x+.7*(y-180)
             flap = 3.13*exp(-((along-3)/4.7)**2)-3.22*exp(-((along+1)/1.68)**2)
             folds += flap*exp(-((y-189)/24)**4)
-        return x,y,z+cos(a)*(.53 if pink else .81)*folds
+        return x,y,z+cos(a)*(.39 if pink else .94)*folds
     loft(torso,'Wrap',coat,[(161,13,13),(167,22,18),(177,35.3,21),(187,35.9,24,0,2),
          (194,32,22,0,2),(202,25 if pink else 28,19),(214,23 if pink else 26,17),(223,22,16)],6,84,jacket_fold)
     # Inset follows the rounded front of the wrap. The pink neck is shallow.
@@ -953,17 +979,17 @@ def wrap_outfit():
         for i in (0,-1):
             sweep(torso,'CrossBinding',binding,[(*r[i],.92) for r in rows],steps=1)
     else:
-        lining = material('Inner collar','#b6b3cb',.56)
+        lining = material('Inner collar','#9494be',.58)
         for side in (-1,1):
             # Rounded lapels turn in at the throat and cross at the sternum.
             rows = []
             for i in range(17):
                 t = i/16
-                y = 160.44+20.56*t
-                x = side*(16-17*t+.4*sin(pi*t))
+                y = 159.75+21.25*t
+                x = side*(16.7-17.7*t+.72*sin(pi*t))
                 z = depth(y) - 3*(1-t)**2 + side*.62 + 1.86
-                rows.append([(x+side*u, y+.57*u, z+.78*sin(pi*u/4)-.26*u)
-                             for u in (-.71,0,.48,.93,1.22)])
+                rows.append([(x+side*u, y+.57*u, z+.53*sin(pi*u/4)-.48*u)
+                             for u in (-.72,0,.63,1.52,2.25)])
             grid(torso,'Lapels',lining,rows,False,side<0)
     joint(torso,'Waist',sash,(20,10,15),80,1,axis=(0,-1,0))
     if pink:
@@ -998,7 +1024,7 @@ def wrap_outfit():
             fold += 3*exp(-((crease-.21)/.22)**2)
             # Keep the underlap behind the returning outside hem.
             tucked = 2.6*exp(-((a-.51)/.74)**4)
-            return x,y+t*(1.72*sin(4*a)-2.7*cos(a)**8),z+(.7*fold-tucked)*cos(a)
+            return x,y+t*(1.72*sin(4*a)-2.7*cos(a)**8),z+(.59*fold-tucked)*cos(a)
         loft(pelvis,'Pleats',coat,[(236,23,20),(241,26,23),(264,34,27),
              (281,37,28),(288,36,28),(292,34,25),(293,29,23)],5,56,pleats)
         # The overlapping skirt hangs from the obi and turns under toward
@@ -1007,12 +1033,12 @@ def wrap_outfit():
         for t in np.linspace(0,1,26):
             row = []
             for u in np.linspace(0,1,31):
-                a = -.34+.53*t**2+u*(1.62-.35*t*t)
+                a = -.39+.64*t**2+u*(1.62-.35*t*t)
                 radius = 24+13*sin(1.45*t)
-                fold = 2.34*sin(14*a-3*t)*exp(-2.8*t)+1.76*sin(8*t+2*a)+.79*cos(7*a+22*t)
+                fold = 2.07*sin(14*a-3*t)*exp(-2.8*t)+1.44*sin(8*t+2*a)+.36*cos(7*a+22*t)
                 fold += 2.8*exp(-((t+.26*u-.8)/.18)**2)
                 z = (25.91+8.7*sin(1.6*t)+fold)*cos(a) + 2.62*sin(t*pi)
-                row.append((radius*sin(a),236+53*t+3.5*sin(pi*u)*t,z))
+                row.append((radius*sin(a)+1,236+54*t+3.5*sin(pi*u)*t,z))
             rows.append(row)
         overlap = grid(pelvis,'WrapFold',coat,rows,False)
         overlap.modifiers.new('Rolled hem','SOLIDIFY').thickness = SCALE*1.37
@@ -1030,19 +1056,19 @@ def wrap_outfit():
                     # The two skirt tails part beneath the wrap knot.
                     overlap = .21 if s > 0 else .07
                     a = angle-overlap*(1-t)+.108*t*t
-                    r = 24+12.67*t
-                    hem = 31+4.2*s-15*cos(a+.12)**4+1.3*sin(4*a+s)
+                    r = 24+14.15*t-2.11*t**9
+                    hem = 31.47+4.36*s-16*cos(a+.12)**4+1.85*sin(4*a+s)
                     depth = (25+11*t+2.52*sin(3*a+8*t)+1.41*sin(7*a+11*t)
                              + 1.1*t*t*sin(6*a+2*s))*cos(a)
                     # Two soft overlapping flaps hang lower at the front.
                     hem += 3.5*exp(-((a-.25*s)/.5)**2) + 1.12*sin(9*a+3*s)
-                    depth += 1.91*cos(13*a-5*t)*exp(-((a-.18)/.45)**2)
-                    hem -= 2.91*sin(a)**2
+                    depth += 1.39*cos(13*a-5*t)*exp(-((a-.18)/.45)**2)
+                    hem -= 3.94*sin(a)**2
                     # The shorter left flap ends sooner, where the outer panel
                     # is still near the waist. Tuck its leading edge under.
                     if s < 0:
                         depth -= (1+2*t)*exp(-(a/.52)**2)
-                    row.append((s*r*sin(a),230+t*hem+2.34,depth+2+1.1*s))
+                    row.append((s*r*sin(a)+1.32,230+t*hem+2.12,depth+2+1.1*s))
             rows.append(row)
         panel = grid(pelvis,'SkirtPanel',coat if pink else sash,rows,False,s<0)
         panel.modifiers.new('Fabric','SOLIDIFY').thickness = SCALE
@@ -1055,12 +1081,12 @@ def alternate_arm(s,side):
     shell = skin if bare else coat
     upper = part('UpperArm'+side,torso,(44*s,185,0))
     lower = part('LowerArm'+side,upper,(51*s,222,0))
-    x,y = (56.35,54.76,55.74)[slot-2]*s-1.27,(259.5,256.8,260.1)[slot-2]-1.6*s
+    x,y = (56.61,55.31,56.73)[slot-2]*s-1.67,(259.5,256.8,260.1)[slot-2]-1.6*s
     hand = part('Hand'+side,lower,(x,y,0))
-    joint(upper,'Shoulder',shell,8.7,67,1.25,side,(s,0,0))
-    loft(upper,'ShoulderCap',shell,[(175,2,2,42*s),(177,6,6,43*s),(183,9,9,43*s),(190,8,8,44*s),
+    joint(upper,'Shoulder',shell,8.11,67,1.09,side,(s,0,0))
+    loft(upper,'ShoulderCap',shell,[(175.76,2,2,42*s),(177.81,6,6,43*s),(183,8.63,8.74,43*s),(190,8,8,44*s),
          (201,9,9,46*s),(203,10,10,46*s),(204,7,7,46*s)],2,
-         warp=lambda x,y,z,a:(x*(1.09 if bare else 1)-1.9*s,y+.19*s*x,z))
+         warp=lambda x,y,z,a:(x*(1.07 if bare else .98)-1.7*s,y+.13*s*x,z))
     radius = 8.95 if bare else 8
     loft(upper,'Biceps',shell,[(198,6,6,46*s),(207,radius,radius,46*s),
          (218,radius,radius,48*s),(221,6,6,51*s)])
@@ -1070,7 +1096,7 @@ def alternate_arm(s,side):
              (245,7.8,7.8,x-2*s),(251,7.6,7.6,x-2*s),(252,5,5,x-s)])
     else:
         def bias(u,v,z,a):
-            scale = 1 if slot == 3 else 1-.075*max(0,(v-222)/30)
+            scale = .94 if slot == 3 else 1+.046*max(0,(v-222)/30)
             return u*scale-2.06*s,v-.29*s*u+.57*sin(a*4),z*scale+cos(a)*1.48*sin(5*a+.134*v*s)
         loft(lower,'Bell',coat,[(218,8,8,50*s),(222,10,10,51*s),
              (233,11,11,54*s),(246,15,15,x),(249,15,15,x),
@@ -1095,10 +1121,10 @@ def alternate_leg(s,side):
 
     def folds(x,y,z,a):
         if slot == 2:
-            ripple = 1.84*sin(.52*y+.19*s*x+.51*sin(3*a))*exp(-((y-274)/24)**2)
-            ridge = .93*sin(a*6+.086*y*s)+ripple*max(0,cos(a))
-            ridge += .33*sin(9*a-.38*y*s) + .21*sin(12*a+.55*y*s)
-            ridge -= 1.3*exp(-((y-264+.41*x*s)/2.08)**2)
+            ripple = 1.03*sin(.518*y+.188*s*x+.51*sin(3*a))*exp(-((y-274)/24)**2)
+            ridge = .51*sin(a*6+.086*y*s)+ripple*max(0,cos(a))
+            ridge += .17*sin(9*a-.38*y*s) + .11*sin(12*a+.55*y*s)
+            ridge -= .73*exp(-((y-264+.41*x*s)/2.55)**2)
         else:
             ridge = 1.31*sin(a*6+.104*y*s)+.75*cos(a*4-.081*y*s)
             ridge += 1.39*sin(.36*y+.14*s*x)*exp(-((y-290)/19)**2)
@@ -1112,10 +1138,10 @@ def alternate_leg(s,side):
         return x+ridge*sin(a),y,z+ridge*cos(a)
 
     if slot == 2:
-        loft(thigh,'PuffedLeg',cloth,[(242,15,18,15*s),(260,19,22,16*s),
-             (273,18,19,18*s),(284,16,17,19*s,2),(291,18,18,20*s,3),
+        loft(thigh,'PuffedLeg',cloth,[(242,15,18,15*s),(260,19.45,22,17*s-1),
+             (273,18.41,19,18*s-1),(284,17.8,17,19*s-1,2),(291,18,18,20*s-1,3),
              (302,18,18,21*s,4),(307,15,15,21*s,4)],6,36,folds)
-        loft(shin,'KneeCuff',cloth,[(305,14,14,21*s-1,4),(313,17,18,23*s-2,3),
+        loft(shin,'KneeCuff',cloth,[(305,14,14,21*s-1,4),(313,17.55,18,22*s-1,3),
              (326,18,18,25*s-3,3),(334,15,15,25*s-3,2),(336,12,12,25*s-3,2)],3,24,folds)
         for i,(y,r,end,r2) in enumerate([(333,14,348,12),(348,11,355,10),
                                          (355,11,367,10),(367,8,377,7)]):
@@ -1125,22 +1151,24 @@ def alternate_leg(s,side):
     elif pink:
         loft(thigh,'Shorts',coat,[(247,13,15,14*s),(264,14,17,16*s),
              (284,16,18,18*s),(290,16,17,18*s),(292,14,16,18*s)],4,24,folds)
-        loft(thigh,'Tights',cloth,[(284,13,14,18*s),(305,11,12,19*s,4)])
-        loft(shin,'Leggings',cloth,[(305,10.5,11,19*s,4),(320,11,12,19.9*s,3),
-             (348,9.4,10,21.5*s),(357,9.4,10,22.6*s),(359,7,8,24*s)])
-        loft(shin,'Calf',material('Ankle bronze','#d8a464',.43),[(354,6,6,24*s),(362,5,5,25*s),(378,4,4,26*s)])
+        # Match the tangent and diameter across the articulated knee.
+        loft(thigh,'Tights',cloth,[(284,13,14,18*s),(301,11.67,12.45,17.76*s,3.55),
+             (KNEE,11.62,12.38,17.76*s,4)])
+        loft(shin,'Leggings',cloth,[(KNEE-.51,11.62,12.38,17.76*s,4),(320,11.49,12,18.81*s,3),
+             (348,9.94,10,21.35*s),(357,9.63,10,21.94*s),(359,7.9,8,23*s)])
+        loft(shin,'Calf',material('Ankle bronze','#d8a464',.43),[(354,6.5,6,23.61*s),(362,5.32,5,24.1*s),(378,4.52,4,25.6*s)])
     else:
-        k = 1.8*s
+        k = 1.82*s
         loft(thigh,'Breeches',cloth,[(245,14,18,14*s),(257,17,22,15*s,2),(265,16.8,19,17*s-k,2),
-             (286,15.5,18,20*s-k,3),(307,14,14,20*s-k,4)],6,44,folds)
-        loft(shin,'Gather',cloth,[(307,14,14,20*s-k,4),(332,11.9,13,23*s-k,2),
-             (357,12.6,14,23.46*s-1.06),(369,11.9,11,24.47*s-1.11),(375,9.5,9,26*s)],5,36,folds)
+             (286,16.02,18,20*s-k,3),(307,14.26,14,20*s-k,4)],6,44,folds)
+        loft(shin,'Gather',cloth,[(307,14.26,14,20*s-k,4),(332,12.2,13,23*s-k,2),
+             (357,13.1,14,23.46*s-1.06),(369,11.9,11,24.47*s-1.11),(375,9.5,9,26*s)],5,36,folds)
         loft(shin,'AnkleTrim',edge,[(373,8,8,26*s),(377,6,6,26*s),(380,5,5,26*s)])
 
     def turnout(x,y,z,a):
-        return x+(.32*s-.09)*z-(3.57 if slot == 2 else 2.34)*min(1,(y-383)/21),y,z
+        return x+(.32*s-.09)*z-(3.57 if slot == 2 else 3.49)*min(1,(y-383)/21),y,z
 
-    top = material('Tabi','#d19e78',.55) if slot == 2 else (
+    top = material('Tabi','#d5a784',.51) if slot == 2 else (
         material('BareFeet','#e6b689',.5) if pink else shoe)
     if pink:
         # Compact sandal around the ankle, with exposed stem and toe joints.
@@ -1160,15 +1188,16 @@ def alternate_leg(s,side):
         loft(foot,'Sole',sole,[(415,15.7,22.4,29*s,10),(418,15.6,22.5,29*s,10),
              (420,13.7,22,29*s,10)],1,24,turnout)
         return
-    loft(foot,'Instep',top,[(383,6,6,26*s),(391,7,7,26*s),
-         (400,10,14,27*s,3),(410,14,18,29*s,7),(415,15.7,18,29*s,7),
-         (419,15.86,17,29*s,7),(420,14.55,16,29*s,7)],3,32,turnout)
-    # The forefoot fans out from the instep. Sink the roots into the foot
-    # and keep each tip just above the sole plane as the toes shorten.
-    for offset,radius,depth in [(-10.6,4.56,26.1),(-3.1,3.41,26.15),
-                                (2.85,3.06,25.42),(8.12,2.87,23.42),(12.78,2.48,20.6)]:
+    # The pale foot in G 41.25 has one deep split next to the big toe.
+    # Sink the smaller toes into a continuous rounded forefoot.
+    loft(foot,'Instep',top,[(383,6,6,26*s),(391,7.62,8,26*s),
+         (400,10.68,14,27*s,3),(410,15.14,19,29*s,7),
+         (415,16.38,20.11,29*s,8),(419,16.41,18.6,29*s,8),
+         (420,15,16,29*s,7)],3,32,turnout)
+    for offset,radius,depth in [(-10.9,5.16,26.18),(-2.8,3.95,24.2),
+                                (2.57,3.6,23.91),(7.89,3.21,22.77),(12,2.88,20.6)]:
         x = 29*s-3.57+s*offset+(.32*s-.09)*(depth-7)
-        ball(foot,'Toe',top,(x,419.86-radius,depth),(radius,radius,1.67*radius),12)
+        ball(foot,'Toe',top,(x,419.86-radius,depth),(radius,radius,1.41*radius),12)
 
 
 def bake_recesses():
@@ -1223,7 +1252,9 @@ def bake_recesses():
                     light *= .53
             # Deep folds either side of the central red mask ridge.
             if ob.name == 'Mask':
-                light *= .15+.85*exp(-((v.co.x/SCALE-1)/11.53)**2)
+                x = v.co.x/SCALE
+                light *= .14+.86*exp(-((x-1)/11.6)**2)
+                light *= 1-.16*exp(-((x+12)/6.5)**2)
             visible = sum(tree.ray_cast(origin, ray, 106*SCALE)[3] is None for ray in samples)
             if ob.active_material == face and slot <= 2:
                 # Soft return along the recessed eyelid beneath the bangs.
@@ -1243,11 +1274,11 @@ def bake_recesses():
             if slot == 2 and ob.name == 'Vest':
                 light *= .78+.22*min(1,abs(v.co.z/SCALE-70)/18)
             if ob.parent.name.startswith('Hand'):
-                light = .076+.92*light**1.35
+                light = .1+.9*light**1.28 if slot == 2 else .24+.76*light**1.19
                 if slot == 4 and ob.active_material == skin:
-                    light *= .72
+                    light *= .73
             if ob.parent.name.startswith('Foot') and slot in (2,3):
-                light = .13+.86*light**1.64
+                light = .35+.65*light if slot == 2 else .13+.86*light**1.64
             if slot == 2 and ob.active_material == skin and ob.parent != head:
                 light += .45*(1-light)
                 if ob.name.startswith(('Neck','Throat')):
@@ -1261,20 +1292,41 @@ def bake_recesses():
                 visible = (.21+.46*reveal)*len(samples)+.12*visible
             if slot == 1 and ob.active_material == skin and ob.name.startswith('Neck'):
                 # Soft contact shadow from the jaw on the neck peg.
-                light *= .67
-                visible *= .47
+                light *= .64
+                visible *= .46
+            if slot == 1 and ob.active_material == face:
+                # A little reflected light reaches the brow through the part.
+                x, y = v.co.x/SCALE, 157-v.co.z/SCALE
+                part = exp(-((x-7)/5.6)**2-((y-114.8)/5.3)**2)
+                light += .39*(1-light)*part
+                visible += .22*(len(samples)-visible)*part
+                light += .21*(1-light)*exp(-((x+11)/6)**2-((y-133)/7)**2)
+                light *= 1-.17*exp(-((x+6)/6)**2-((y-118)/3.7)**2)
+                light += (1-light)*.53*exp(-(x/4)**2-((y-147)/2.7)**2)
             if slot == 1 and ob.active_material in (raven,lock):
                 light += .42*(1-light)
                 visible += .1*(len(samples)-visible)
             if slot >= 3 and ob.active_material == face:
                 light += .31*(1-light)
+                if slot == 3:
+                    x = v.co.x/SCALE
+                    y = 157-v.co.z/SCALE
+                    light *= 1-.12*exp(-((x+19)/6.55)**2-((y-119)/8)**2)
+                    light *= 1-.17*exp(-((x-10)/9)**2-((y-110)/8)**2)
+                    light *= 1-.13*exp(-((x+18)/6)**2-((y-137)/7)**2)
+                    visible += .44*(len(samples)-visible)*exp(-((y-137)/6)**2)
+                    light += (1-light)*.41*exp(-((x+12)/5)**2-((y-138)/7)**2)
                 visible += .14*(len(samples)-visible)
                 if slot == 4:
                     # Warm return under the left sweep and under the jaw.
                     x = v.co.x/SCALE
                     y = 157-v.co.z/SCALE
-                    light *= 1-.32*exp(-((x+23)/8)**2)-.56*exp(-((y-157)/4.8)**2)
-                    visible *= 1-.36*exp(-((x+23)/8)**2)
+                    light *= 1-.29*exp(-((x+23)/8)**2)-.63*exp(-((y-157)/4.6)**2)
+                    light *= 1-.26*exp(-((x+11)/7)**2-((y-150)/7)**2)
+                    light *= 1-.31*exp(-((x-17)/6)**2-((y-121)/3.6)**2)
+                    light *= 1-.115*exp(-((x+13)/8)**2-((y-131)/5.5)**2)
+                    light *= 1-.14*exp(-((x-4)/10)**2-((y-114)/3.2)**2)
+                    visible *= 1-.3*exp(-((x+23)/8)**2)
             if slot == 4 and ob.name.startswith('Inset'):
                 y = 230-v.co.z/SCALE
                 lift = .5+.5*math.tanh((y-162)/3)
@@ -1288,15 +1340,18 @@ def bake_recesses():
                 y = 157-v.co.z/SCALE
                 x = v.co.x/SCALE
                 light *= 1-.25*exp(-((y-72.1)/1.96)**2)-.68*exp(-((x+27)/15)**2-((y-110)/12)**2)
-                light *= 1-.37*exp(-((x+25)/11)**2-((y-90)/13)**2)
+                light *= 1-.27*exp(-((x+25)/11)**2-((y-90)/13)**2)
                 # The underturn at the hairline picks up less studio light.
-                light *= 1-.53*exp(-((y-100+.81*x)/3)**2-((x+8)/19)**2)
+                light *= 1-.69*exp(-((y-101+.81*x)/2.65)**2-((x+8)/19)**2)
                 if y < 70 or 73.2 < y < 81:
                     visible = len(samples)
                     light += .86*(1-light)
                 light *= 1-.47*exp(-((x-13)/3.03)**2-((y-90)/7)**2)
-                light *= 1-.19*exp(-((x-1)/12)**2-((y-88)/8)**2)
+                light *= 1-.26*exp(-((x-1)/14)**2-((y-88)/8)**2)
                 visible *= 1-.58*exp(-((x+27)/13)**2-((y-96)/15)**2)
+                if y > 117 and x < 0:
+                    light *= .51
+                    visible *= .47
                 if y > 78:
                     light += .23*(1-light)*exp(-((x+21)/9)**2)
             porcelain = float(slot >= 3 and ob.active_material == face)
@@ -1342,21 +1397,21 @@ for slot in args.slots:
     filename = 'face.png' if slot == 1 else f'face_p{slot}.png'
     tone = ('#c98155','#cd955f','#ddc9c8','#ffc5a1')[slot-1]
     paint(slot, [int(tone[i:i+2],16) for i in (1,3,5)], filename)
-    face = material('Expression', filename, (.467, .462, .385, .377)[slot-1])
+    face = material('Expression', filename, (.467, .462, .388, .365)[slot-1])
     skin = material('Vinyl', tone, .454)
     skin_shadow = material('SkinShadow', '#512c20', .66)
     mitt = material('Mitt', ('#c08854','#261a16','#efd2b6','#362119')[slot-1], .341 if slot == 2 else .427)
     raven = material('Hair', '#1c1009' if slot == 1 else '#200e08', .49 if slot == 1 else .501)
     lock = material('HairHigh', '#1a100b' if slot == 1 else '#1d0c07', .398 if slot == 1 else .452)
-    coat = material('Jacket', ('#100a09','#b21111','#a3475e','#193dba')[slot-1], (.391,.381,.433,.36)[slot-1])
-    cloth = material('Trousers', ('#0e0808','#a51916','#6c3026','#1e41a4')[slot-1], (.418,.308,.421,.369)[slot-1])
+    coat = material('Jacket', ('#100a09','#b21211','#a3465e','#193ec4')[slot-1], (.391,.386,.468,.356)[slot-1])
+    cloth = material('Trousers', ('#0c0707','#a01614','#713229','#1d40a6')[slot-1], (.416,.302,.421,.365)[slot-1])
     hinge = material('Joint', '#110b09', .50)
     edge = material('Piping', '#fde1bf', .48)
     ink = material('Recess', '#0d0808', .65)
-    cream = material('Linen', '#d7cbbd', .52)
+    cream = material('Linen', '#d7d0c4', .5)
     trim = material('Fold', '#95837c', .585)
-    sash = material('Band', ('#3b302b','#710906','#9f8776','#827eae')[slot-1], (.42,.39,.376,.431)[slot-1])
-    shoe = material('Shoe', '#331f19' if slot == 4 else '#422e16', .386 if slot == 4 else .596)
+    sash = material('Band', ('#3b302b','#710906','#9f8776','#8382be')[slot-1], (.42,.39,.376,.431)[slot-1])
+    shoe = material('Shoe', '#35231b' if slot == 4 else '#4a3419', .386 if slot == 4 else .596)
     sole = material('Sole', '#745863' if slot == 4 else '#432e13', .56)
 
     pelvis = part('Pelvis',None,(0,HIP,0))
