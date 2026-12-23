@@ -75,7 +75,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _next_cpu(step: int) -> void:
 	for _i in 4:
 		cursor = posmod(cursor + step, 4)
-		if pads.seat_kinds[cursor].is_empty():
+		if pads.remembered_kind(cursor).is_empty():
 			return
 
 
@@ -106,7 +106,7 @@ func _party_input(event: InputEvent) -> void:
 			return
 		if action in [&"ui_up", &"ui_down"]:
 			_next_cpu(1 if action == &"ui_down" else -1)
-		if action in [&"ui_left", &"ui_right"] and pads.seat_kinds[cursor].is_empty():
+		if action in [&"ui_left", &"ui_right"] and pads.remembered_kind(cursor).is_empty():
 			levels[cursor] = posmod(levels[cursor] + (1 if action == &"ui_right" else -1), Profiles.NAMES.size())
 	_refresh_party()
 
@@ -118,7 +118,7 @@ func _seat_changed(seat: int) -> void:
 
 
 func _refresh_party() -> void:
-	if not pads.seat_kinds[cursor].is_empty():
+	if not pads.remembered_kind(cursor).is_empty():
 		_next_cpu(1)
 	var humans := Lobby.human_seats()
 	if owner_seat not in humans:
@@ -149,17 +149,24 @@ func _draw_players() -> void:
 	draw_texture_rect_region(CHROME, Rect2(535, 25, 210, 68), Rect2(300, 25, 210, 68))
 	draw_texture_rect_region(CHROME, Rect2(60, 115, 1160, 490), Rect2(66, 115, 4, 490))
 	_heading("Players", 59)
-	var kinds := pads.seat_kinds
+	var full := true
 	for i in 4:
 		var x := 185 + 303 * i
-		var chosen := couch and cursor == i and kinds[i].is_empty()
+		var chosen := couch and cursor == i and pads.remembered_kind(i).is_empty()
 		_well(Rect2(x - 125, 147, 250, 412), chosen)
 		_marker(i, Vector2(x, 190), 1.35)
 		_label("Player %d" % (i + 1), Vector2(x, 234), 35, Color.WHITE, INK)
-		var active := kinds[i] != &""
+		var kind := pads.remembered_kind(i)
+		var active := kind != &""
 		if active:
-			_device(kinds[i], Vector2(x, 342))
+			_device(kind, Vector2(x, 342))
+			if pads.disconnected(i):
+				_label("Reconnect", Vector2(x, 503), 28, BERRY)
+			else:
+				var row := &"host" if couch and i == owner_seat else &"slot"
+				Prompts.draw(self, pads, row, Vector2(x, 503), Prompts.TV.PROMPT, 216, i)
 		else:
+			full = false
 			_label("Press", Vector2(x, 310), 26, BERRY)
 			Glyphs.draw(self, pads.prompt_kind, Prompts.button(pads, "confirm"), Vector2(x, 363), 46)
 		var caption := pads.seat_label(i).trim_suffix(" Wireless Controller") if active else "CPU (%s)" % Profiles.NAMES[levels[i]]
@@ -167,10 +174,10 @@ func _draw_players() -> void:
 		if chosen:
 			_label("‹   Difficulty   ›", Vector2(x, 502), 27, CREAM, BERRY)
 		elif couch and i == owner_seat:
-			_label("Host", Vector2(x, 502), 27, BERRY)
+			_label("Host", Vector2(x, 269), 24, BERRY)
 	if couch:
 		_label("Up / Down    Choose CPU       Left / Right    Difficulty", Vector2(640, 593), 25)
 		Prompts.draw(self, pads, &"party", Vector2(640, 674))
 	else:
 		_label("Use 1 or 2 to switch a keyboard player on or off.", Vector2(640, 595), 24)
-		Prompts.draw(self, pads, &"players", Vector2(780, 674))
+		Prompts.draw(self, pads, &"done" if full else &"players", Vector2(640 if full else 780, 674))

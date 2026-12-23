@@ -33,7 +33,14 @@ func bind(host: Node) -> void:
 	solo = arena.hud.player_count == 1
 	pause.changed.connect(_pause_changed)
 	pause.menu_input.connect(_paused_input)
+	pads.match_join_requested.connect(_join_pad)
 	feedback.bind(host, pads)
+	pause.check_reservations()
+
+
+func _exit_tree() -> void:
+	if pads.match_join_requested.is_connected(_join_pad):
+		pads.match_join_requested.disconnect(_join_pad)
 
 
 func _identify(seat: int, lit: bool) -> void:
@@ -102,9 +109,29 @@ func _pause_key(event: InputEvent) -> bool:
 	return event is InputEventKey and Router.Actions.key(event) == KEY_F1
 
 
+func _join_pad(device: int) -> void:
+	if not solo and pause.players > 0:
+		_take_over(pads.join(device, -1, pause.players))
+
+
+func _take_over(seat: int) -> void:
+	if seat in arena.bot_seats and seat < arena.fighters.size():
+		arena.bot_seats.erase(seat)
+		arena.fighters[seat].release_action()
+		get_viewport().set_input_as_handled()
+		arena.hud.queue_redraw()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not pause or get_tree().paused or event.is_echo():
 		return
+	# SDL maps Create/Share to Back. Keep a stray press from changing the
+	# roster while retaining the sparring shortcut as a deliberate chord.
+	if not solo and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_BACK:
+		var owner := pads.event_seat(event)
+		if pads.device_kind(owner) == &"playstation" and not pads.is_pressed(owner, &"heavy"):
+			get_viewport().set_input_as_handled()
+			return
 	if not solo and arena.hud.result >= 0:
 		_result_input(event)
 	elif not event.is_pressed():
@@ -116,15 +143,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var seat := pads.event_seat(event)
 		if event is InputEventKey:
 			for candidate in arena.bot_seats:
-				if candidate < 2 and pads.seat_device(candidate) < 0:
+				if candidate in pads.keyboard_seats or pads.join_keyboard(candidate):
 					seat = candidate
-					pads.join_keyboard(seat)
 					break
-		if seat in arena.bot_seats and seat < arena.fighters.size():
-			arena.bot_seats.erase(seat)
-			arena.fighters[seat].release_action()
-			get_viewport().set_input_as_handled()
-			arena.hud.queue_redraw()
+		_take_over(seat)
 
 
 func can_join() -> bool:
@@ -181,7 +203,7 @@ func _draw_disconnect() -> void:
 	_heading("Controller disconnected", 151)
 	_device(pads.remembered_kind(missing), Vector2(640, 247), .88)
 	_label("Reconnect Player %d’s controller to resume." % (missing + 1), Vector2(640, 334), 29)
-	var hint := "Press a button on a replacement controller to join."
+	var hint := "A joined player can choose an option below."
 	if pads.prompt_kind == &"keyboard" and missing < 2:
 		hint = "Press K to use Keyboard %d." % (missing + 1)
 	_label(hint, Vector2(640, 374), 23, BERRY)

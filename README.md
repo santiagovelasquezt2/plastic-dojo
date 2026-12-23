@@ -23,7 +23,7 @@ Graphical launches open **Press Start**. Either `--couch` or a controller detect
 
 ## Play with two to four fighters
 
-**B on the keyboard** or **Create / View on a pad** switches P2 between human and CPU.
+**B on the keyboard**, **R3 + Create** on PlayStation or **View** on Xbox switches P2 between human and CPU.
 
 To choose a lineup directly, put match arguments after `--`. The first three examples put you against one, two and three bots.
 
@@ -62,9 +62,9 @@ The launcher imports automatically on a fresh checkout. Refresh the import after
 
 From the level or mode card, open **Players** with Triangle, Y or Home. Open **Options** with Square, X or Tab. The pad's Options or Menu button also opens Options. Choose Challenges, Character Editor, Main Controls or Controller Settings there. You can still start a match directly by confirming the level, mode and rules.
 
-- **Players** shows four slots. In couch mode the host can also use 1 and 2 to toggle keyboard reservations and Tab to close the lobby. See [Couch mode](#couch-mode) for pad controls.
-- **Prompts** follow the last key, pad button or deliberate stick or trigger input. Confirm defaults to Cross or A. Back defaults to Circle or B. Enter and Esc stay fixed. Generic pads show layout numbers. Main Controls also shows the combat bindings. Use the shoulders or Q and E to switch pages.
-- **During play**, confirm from the joining device to take an open CPU seat. Options, Menu or F1 opens Pause/Options. Select Main Controls or Controller Settings, or resume with the pause button. Esc remains the quick exit during play. On the winner screen use Triangle, Y or Home for Details. Choose Rematch or Back to menu. Direct scripted matches retain the timed return.
+- **Players** shows four slots. Press confirm or Start on a new pad to join and cancel to leave. A disconnected pad keeps its reservation. Use 1 and 2 to toggle keyboard reservations. The host can use Triangle / Y or Tab to finish without starting, or Start or confirm to play immediately.
+- **Prompts** in Players, Controller Settings and the opening HUD use each seat's layout. Shared prompts follow the last key, pad button or deliberate stick or trigger input. By default, confirm and back are Cross and Circle on PlayStation, A and B on Xbox, B and A on Switch Pro, and 1 and 2 on a generic pad. Enter and Esc stay fixed. Main Controls also shows the combat bindings. Use the shoulders or Q and E to switch pages.
+- **During play**, press Start or confirm on the joining device to take an open seat. The first press only joins. Options or Menu on a joined pad, or F1, opens Pause/Options. Select Main Controls or Controller Settings, or resume with the pause button. Esc remains the quick exit during play. On the winner screen use Triangle, Y or Home for Details. Choose Rematch or Back to menu. Direct scripted matches retain the timed return.
 - **Controller Settings** saves immediately. Left and right change the selected value. Set rumble strength in 25% steps. Loose ignores more stick movement near center, Tight responds sooner, and Default uses the device profile. Select Identify, choose a player with left or right and confirm to flash its marker and pulse its pad if rumble is on.
 
 ### Playing with PS5 / Xbox controllers on a Mac
@@ -74,7 +74,7 @@ Open **System Settings > Bluetooth**, put the controller in pairing mode and sel
 - On a powered-off DualSense or DualSense Edge, hold **Create + PS** until the light bar flashes. On DualShock 4 use **Share + PS**. A USB-C data cable also works with DualSense. See [Apple’s PlayStation instructions](https://support.apple.com/en-us/111100).
 - On an Xbox Series or Bluetooth-capable Xbox One controller, turn it on and hold the **pairing button** until the Xbox button flashes. See [Apple’s Xbox instructions](https://support.apple.com/en-us/111101). For wired play, use a data cable appropriate to the controller, such as USB-C on Series. Xbox 360 and older non-Bluetooth One controllers need a compatible wired connection or receiver that macOS and SDL recognize.
 
-Launch with `./play.sh`. The first player presses Start, then other players join in Players. The terminal prints the player number, controller name, family and device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. Match the player number to the marker over the fighter. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
+Launch with `./play.sh`. Open Players to mix Bluetooth and USB pads. Join in player order with Start or confirm. The terminal prints the player number, controller name, family and current device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. Match the player number to the marker over the fighter. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
 
 | Action | PlayStation | Xbox | P1 keyboard | P2 keyboard |
 |---|---|---|---|---|
@@ -94,11 +94,13 @@ Launch with `./play.sh`. The first player presses Start, then other players join
 | Free Pose in King of the Hill | Either trigger + stick | Either trigger + stick | E + direction | U + direction |
 | Taunt | L3 | LS click | Q | P |
 | Pause / resume | Options | Menu / Start | F1 | F1 |
-| Toggle P2 sparring bot | Create / Share | View / Back | B | B |
+| Toggle P2 sparring bot | Hold R3 + Create / Share | View / Back | B | B |
 
 W and Up also aim upward. Aim down and jump to drop through a raised platform. With a staff, a light attack swings it and a heavy attack throws it. In solo challenges the tutorial uses L1/LB for Lightning Ball, L3/LS for Firefly, R3/RS for Slam and D-pad down for meditation. Use Create/View or Tab to review a lesson.
 
-**Disconnects and pause.** Play freezes when a participating pad disconnects. Reconnect all missing pads to resume. A new pad can take a missing seat with a button press. Reconnect identical pads without serial numbers in player order. A manual pause survives reconnection. For P1 or P2 press K on the disconnect card to use that player's keyboard layout. Multiplayer also offers Continue with CPU at the existing difficulty. Solo offers a keyboard replacement. Quit to Menu ends the session.
+**Disconnects and pause.** A missing pad keeps its seat in Players and pauses a live match. Reconnect all missing pads to resume. A manual pause survives reconnection. A guest pad must wait while paused. To release the missing seat, use the keyboard or a remaining player’s pad to choose Continue with CPU. The CPU keeps the existing difficulty. A guest can then join. For P1 or P2 press K on the disconnect card to use that player's keyboard layout. Solo offers a keyboard replacement. Quit to Menu ends the session.
+
+**Identical pads.** The router uses serials or device paths when supplied, then name and GUID. It recognises common Bluetooth and USB name changes when there is one matching owner. If two pads report identical information, reconnect them in player order. If a changed name could belong to either player, reconnect on the original transport or explicitly release the seat. Use Identify to check the lineup.
 
 **Saved settings.** The router stores these defaults in `user://input.cfg`. On macOS use Finder's **Go > Go to Folder** with `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/`. Swapping confirm and back leaves combat actions unchanged.
 
@@ -136,6 +138,12 @@ Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a play
 </details>
 
 ## Controller prompt review
+
+Compare the [mixed Players panel](compare/controllers/mixed_lobby_ps5_xbox.png) and [opening HUD](compare/controllers/mixed_hud_prompts.png). Both show the keyboard, DualSense, Xbox and a generic pad in the same order. Run the following on a graphical Linux host to refresh the two frames.
+
+```sh
+/workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --script res://tests/mixed_pads_test.gd -- --review
+```
 
 The [glyph sheets](compare/controllers/glyph_sheet_all.png) show the procedural legends at 24, 48 and 96 px. The keyboard sheet follows the rebuild's P1 bindings in `glade_match.gd` (W, F, G, R, H, T and E), with Enter and Esc in menus.
 
