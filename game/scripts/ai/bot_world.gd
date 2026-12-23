@@ -19,7 +19,9 @@ func _init(stage: Node3D) -> void:
 		elif body.collision_layer & (Fighter.WORLD | Fighter.PLATFORM):
 			var local := shape.shape.get_debug_mesh().get_aabb()
 			var box := shape.global_transform * local
-			if box.size.x < box.size.y: # vertical walls
+			# Narrow convex floor slabs in Forest and Hideout still provide
+			# footing. Only the tall box barriers are vertical walls.
+			if shape.shape is BoxShape3D and box.size.x < box.size.y:
 				continue
 			_surfaces.append(shape)
 			_boxes.append(local)
@@ -87,6 +89,9 @@ func snapshot(arena: Node, teams: Array[int]) -> Dictionary:
 		if "basket" in mode:
 			goal.basket = xy(mode.basket.global_position)
 			goal.side = absf(mode.basket.rotation.z) > 1
+			goal.thrower = mode.thrower
+			goal.speed = mode.launch_velocity(Vector3.RIGHT, 1).length()
+			goal.gravity = mode.prop.gravity_scale * ProjectSettings.get_setting("physics/3d/default_gravity")
 	return {fighters=fighters, props=props, hazards=hazards, platforms=platforms,
 		bounds=_bounds if _bounds.x < _bounds.y else Vector2(-8, 8),
 		mode=arena.mode_name, goal=goal}
