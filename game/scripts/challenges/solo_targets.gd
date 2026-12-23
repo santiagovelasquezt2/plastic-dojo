@@ -58,6 +58,14 @@ func place(at: Vector3, ink := Color("8a4326")) -> void:
 		ring.position.z = radius * (0.23 + i * 0.022) if i else 0.0
 
 
+# The projectile may be born touching a disc. Consume it on the same
+# signal so one throw cannot keep drawing or break a second target.
+func strike_ball(kind: StringName, point: Vector3, source: Object, player: ActiveRagdollFighter) -> void:
+	if kind == &"lightning_ball" and not source.spent and strike(point, point, .2):
+		source.spent = true
+		player.combat_cue.emit(&"lightning_explosion", point)
+
+
 func strike(start: Vector3, end: Vector3, reach: float) -> bool:
 	var closest: Node3D
 	var distance := INF
@@ -99,7 +107,7 @@ func _break(disc: Node3D) -> void:
 			mesh.surface_end()
 		var velocity := outward * 4 + Vector3.UP * 3
 		var origin := shard.position
-		var tween := create_tween()
+		var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		tween.tween_method(func(t: float) -> void:
 			shard.position = origin + velocity * t + Vector3.DOWN * 10 * t * t
 			shard.rotation = Vector3(3, 4, 7) * t

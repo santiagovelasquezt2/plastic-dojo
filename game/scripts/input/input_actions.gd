@@ -29,18 +29,23 @@ const KEYS := [
 	{KEY_A: &"move_left", KEY_D: &"move_right", KEY_S: &"move_down", KEY_W: &"jump",
 		KEY_F: &"punch", KEY_G: &"kick", KEY_H: &"grab", KEY_R: &"guard", KEY_T: &"firefly",
 		KEY_C: &"heavy_punch", KEY_V: &"heavy_kick", KEY_E: &"pose", KEY_SHIFT: &"run",
-		KEY_Q: &"taunt", KEY_ESCAPE: &"pause", KEY_B: &"bot_toggle"},
+		KEY_Q: &"taunt", KEY_Z: &"lightning_ball", KEY_Y: &"slam", KEY_X: &"meditate",
+		KEY_ESCAPE: &"pause", KEY_B: &"bot_toggle"},
 	{KEY_LEFT: &"move_left", KEY_RIGHT: &"move_right", KEY_DOWN: &"move_down", KEY_UP: &"jump",
 		KEY_J: &"punch", KEY_K: &"kick", KEY_L: &"grab", KEY_I: &"guard", KEY_O: &"firefly",
-		KEY_N: &"heavy_punch", KEY_M: &"heavy_kick", KEY_U: &"pose", KEY_PERIOD: &"run", KEY_P: &"taunt"},
+		KEY_N: &"heavy_punch", KEY_M: &"heavy_kick", KEY_U: &"pose", KEY_PERIOD: &"run", KEY_P: &"taunt",
+		KEY_SEMICOLON: &"lightning_ball", KEY_SLASH: &"slam", KEY_COMMA: &"meditate"},
 ]
-const MODIFIED := {&"punch": &"pad_punch", &"kick": &"pad_kick", &"guard": &"slam"}
-const COMBAT := [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"heavy_punch", &"heavy_kick", &"taunt"]
+const MODIFIED := {&"punch": &"pad_punch", &"kick": &"pad_kick", &"guard": &"slam",
+	&"firefly": &"lightning_ball", &"taunt": &"meditate"}
+const HELD := [&"guard", &"grab", &"lightning_ball", &"meditate"]
+const COMBAT := [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"heavy_punch", &"heavy_kick", &"taunt",
+	&"lightning_ball", &"slam", &"meditate"]
 const SOLO_KEYS := {KEY_ENTER: &"ok", KEY_SPACE: &"jump", KEY_ESCAPE: &"back", KEY_TAB: &"review",
-	KEY_Q: &"lightning_ball", KEY_E: &"firefly", KEY_C: &"slam", KEY_M: &"meditate"}
+	KEY_Z: &"taunt", KEY_Q: &"lightning_ball", KEY_E: &"firefly", KEY_C: &"slam", KEY_M: &"meditate"}
 # The tutorial explicitly teaches L1 Lightning Ball, L3 Firefly and R3 Slam.
 const SOLO_PAD := {&"pause": &"back", &"bot_toggle": &"review", &"firefly": &"lightning_ball",
-	&"taunt": &"firefly", &"heavy": &"slam", &"move_down": &"meditate"}
+	&"taunt": &"firefly", &"heavy": &"slam", &"move_down": &"meditate", &"move_up": &"taunt"}
 const UI_BUTTONS := {&"move_up": &"ui_up", &"move_down": &"ui_down", &"move_left": &"ui_left",
 	&"move_right": &"ui_right", &"kick": &"ui_preset", &"punch": &"ui_rewards",
 	&"firefly": &"ui_previous", &"grab": &"ui_next"}

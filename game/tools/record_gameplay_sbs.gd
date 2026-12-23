@@ -10,6 +10,7 @@ const LESSON_SHOTS := [
 ]
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
+const Parts := preload("res://scripts/ui/editor_parts.gd")
 const Targets := preload("res://scripts/challenges/solo_targets.gd")
 var targets: Targets
 var previous_star: Vector3
@@ -27,8 +28,13 @@ var quiet_ticks := 0
 var latch_position: Vector3
 var landing_x := 0.0
 var head_low := INF
-var targets: Node3D
 var last_tip: Vector3
+
+
+# SoloArena's owner normally updates its visual rigs after both Jolt drivers.
+class LessonStep extends Node:
+	func _physics_process(dt: float) -> void:
+		get_parent().tick(dt)
 
 
 func _initialize() -> void:
@@ -45,6 +51,9 @@ func _setup() -> void:
 		quit(1)
 		return
 	shot = args[0]
+	if shot in ["lightning_ball", "meditate", "firefly", "slam"]:
+		_setup_chi()
+		return
 	_start_take()
 	physics_frame.connect(_drive)
 
@@ -84,7 +93,7 @@ func _start_take() -> void:
 		_equip("staff" if shot == "staff" else "clay_pot")
 	match shot:
 		"punch_heavy", "kick_heavy_flying":
-			targets = preload("res://scripts/challenges/solo_targets.gd").new()
+			targets = Targets.new()
 			arena.add_child(targets)
 			if shot == "punch_heavy":
 				targets.radius = .49
@@ -110,12 +119,8 @@ func _start_take() -> void:
 			for part: RigidBody3D in p2.bodies.values():
 				part.max_contacts_reported = 4
 				part.contact_monitor = true
-		"lightning_ball", "slam", "firefly":
-			p1.chi = 2
-		"meditate":
-			p1.health = 80
-		"victory":
-			_show_victory()
+		"taunt":
+			arena.mode.scores = PackedInt32Array([23, 32])
 		"nunchaku", "fish", "shuriken":
 			if shot == "nunchaku":
 				# Both fighters face outwards during the first Windmill pass.
@@ -170,6 +175,115 @@ func _start_lesson(lesson: Solo) -> void:
 	lesson._spawn(Solo.BAO, marker.global_position, -side)
 	lesson.hud.tutorial = true
 	lesson._stances[0].release()
+
+
+# These four sources are solo lessons. Use the tutorial roster, damage
+# receiver and breakable discs, without a second player on the same deck.
+func _setup_chi() -> void:
+	var solo := LESSON.instantiate()
+	arena = solo
+	root.add_child(solo)
+	current_scene = solo
+	var spawn := solo.get_node("Glade/SpawnP1") as Marker3D
+	match shot:
+		"lightning_ball":
+			spawn.position = Vector3(-1.45, 1.52, 0)
+		"meditate":
+			spawn.position = Vector3(-.79, .03, 0)
+		"firefly":
+			spawn.position = Vector3(-1.23, 3.47, 0)
+		"slam":
+			spawn.position = Vector3(1.38, .16, 0)
+	solo.setup("glade")
+	solo.hud.tutorial = true
+	solo.camera.h_offset = 0
+	solo.camera.v_offset = 0
+	var update := LessonStep.new()
+	update.process_physics_priority = 20
+	solo.add_child(update)
+	p1 = solo.player
+	if shot in ["meditate", "lightning_ball"]:
+		# Use the editor wardrobe for the wide-brim tutorial pupil.
+		var rig := p1.get_node("FighterP1")
+		var palette := {"Trousers": Color("2656e2"), "Jacket": Color("d69572")}
+		for mesh: MeshInstance3D in rig.get_node("Pelvis").find_children("*", "MeshInstance3D", true, false):
+			var part := mesh.mesh.surface_get_material(0).resource_name
+			if part in palette:
+				mesh.material_override.set_shader_parameter("pigment", palette[part])
+		var head := rig.get_node("Pelvis/Torso/Head")
+		for child in head.get_children():
+			if child.name in Parts.HAIR_MESHES:
+				child.hide()
+		var hat := Parts.piece(Parts.HAIR, 13)
+		head.add_child(hat)
+		for mesh in hat.get_children():
+			var cloth: StandardMaterial3D = mesh.material_override
+			cloth.emission_enabled = true
+			cloth.emission = Color("f637a1")
+			cloth.emission_energy_multiplier = .7
+	if shot != "meditate":
+		p2 = solo._spawn(solo.BAO, Vector3(5.08, .33, 0), -1)
+		if shot != "slam":
+			for body in p2.bodies.values():
+				body.collision_layer = 0
+	p1.health = 55 if shot == "meditate" else 100
+	p1.chi = 5
+	p1.combat_cue.connect(_cue)
+	targets = Targets.new()
+	solo.add_child(targets)
+	match shot:
+		"lightning_ball":
+			targets.radius = .74
+			targets.place(Vector3(2.81, 5.55, 0), Color("bc3a21"))
+			p1.moving_cue.connect(targets.strike_ball.bind(p1))
+			solo.camera.global_position = Vector3(.06, 4.49, 9.27)
+		"slam":
+			p2.impact.connect(_impact.bind(p2))
+			solo.camera.global_position = Vector3(3.41, 1.53, 7.13)
+		"meditate":
+			solo.camera.global_position = Vector3(-1.34, 1.08, 7.27)
+		"firefly":
+			targets.radius = .93
+			targets.place(Vector3(.52, 4.44, 0), Color("bc3a21"))
+			p1._launch(Vector3.DOWN * 4.3)
+			solo.camera.global_position = Vector3(-.86, 5.26, 10.15)
+	solo.camera.reset_physics_interpolation()
+	last_tip = p1._tip()
+	physics_frame.connect(_drive_chi)
+
+
+func _drive_chi() -> void:
+	var f := tick * .5
+	match shot:
+		"lightning_ball":
+			if f == 8:
+				p1.press(&"lightning_ball", Vector2(1, .655), true)
+			if f == 52:
+				p1.release_action()
+			if not p1._projectiles.is_empty():
+				_once("lightning_ball")
+		"slam":
+			if f == 0:
+				p1.press(&"guard", Vector2.RIGHT, true)
+			if f == 8:
+				p1.press(&"slam")
+			if f == 93:
+				p1.press(&"guard", Vector2.RIGHT, true)
+		"meditate":
+			if f == 5:
+				p1.press(&"meditate", Vector2.ZERO, true)
+			if p1.action == &"meditate" and p1.frame >= 12:
+				_once(shot)
+		"firefly":
+			if f == 14:
+				p1.press(&"firefly", Vector2.RIGHT)
+			var tip := p1._tip()
+			if p1.action == &"firefly" and p1.frame > 4 and p1.frame <= 26:
+				_once(shot)
+				if targets.strike(last_tip, tip, .32):
+					p1.firefly_contact(tip)
+			last_tip = tip
+	tick += 1
 
 
 # Glade spawn coordinates are in fighter heights. Lock the lens before the
@@ -248,22 +362,10 @@ func _stage_move() -> bool:
 			a = Vector2(-.3, .01)
 			b = Vector2(-1.67, .03)
 			lens = Vector3(0, 1.95, 8.3)
-		"lightning_ball":
-			a = Vector2(-1.45, 1.52)
-			b = Vector2(.85, 2.33)
-			lens = Vector3(-.15, 2.5, 5.6)
 		"crate_carry":
 			a = Vector2(.7, .08)
 			b = Vector2(-1.9, .05)
 			lens = Vector3(0, 1.8, 7.6)
-		"slam":
-			a = Vector2(-.4, .02)
-			b = Vector2(.43, .05)
-			lens = Vector3(0, 1.05, 5.2)
-		"firefly":
-			a = Vector2(-.95, 2.55)
-			b = Vector2(.95, 2.34)
-			lens = Vector3(.75, 2.65, 6.2)
 		"pot_carry":
 			b = Vector2(.85, .09)
 			lens = Vector3(-.25, .95, 4.6)
@@ -297,13 +399,27 @@ func _stage_move() -> bool:
 			b = Vector2(2.92, .19)
 			lens = Vector3(2.25, 1.23, 5.25)
 		"victory":
-			a = Vector2(-.2, .01)
-			b = Vector2(2.8, .19)
-			lens = Vector3(-.2, .64, 4.32)
-		"meditate", "taunt":
-			a = Vector2(-.2, .01)
-			b = Vector2(1.5, .17)
-			lens = Vector3(.1, .83, 3.8)
+			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+			arena.outfits = arena.outfits.duplicate()
+			arena.player_count = 4
+			arena.outfits[3] = preload("res://scenes/characters/master_bao.tscn")
+			arena.score_limit = 1
+			var mill := arena.stage
+			var deck: Vector3 = mill.get_node("SpawnP3").position
+			mill.get_node("SpawnP3").position = mill.get_node("SpawnP4").position
+			mill.get_node("SpawnP4").position = deck
+			return true
+		"taunt":
+			arena.mode_name = "King of the Hill"
+			arena.seconds = 37
+			arena.select_stage(preload("res://scenes/stages/city_park.tscn"))
+			arena.outfits = arena.outfits.duplicate()
+			arena.outfits[1] = preload("res://scenes/characters/fighter_p1.tscn")
+			var park := arena.stage
+			park.get_node("SpawnP1").position = park.get_node("SpawnP4").position
+			park.get_node("SpawnP2").position = Vector3(.55, 0, 0)
+			park.get_node("Camera3D").position = Vector3(-1.79, 2.62, 9.75)
+			return true
 		_:
 			return false
 	var stage := arena.stage if arena.stage else arena.get_node("Glade")
@@ -312,42 +428,6 @@ func _stage_move() -> bool:
 	var camera := stage.get_node("Camera3D") as Camera3D
 	camera.position = lens
 	return true
-
-
-func _show_victory() -> void:
-	# Cut straight to the winner hold, keeping the fighter live for the pose.
-	arena.camera.hold_winner()
-	arena.camera.reset_physics_interpolation()
-	# Skip Glade's health-bar blur on the small result lettering.
-	arena.hud.material = null
-	arena.hud.show_result(1)
-	# Keep the gold banner from CombatHUD._draw_banner for the whole pose.
-	# Mask out the winner and fade the arena at the edges, below the result text.
-	var rays := TextureRect.new()
-	rays.texture = arena.hud.TYPE
-	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var overlay := arena.hud.get_parent()
-	overlay.add_child(rays)
-	overlay.move_child(rays, 0)
-	var material := ShaderMaterial.new()
-	material.shader = Shader.new()
-	material.shader.code = """
-shader_type canvas_item;
-render_mode blend_premul_alpha;
-void fragment() {
-	vec2 p = (UV - vec2(0.5, 0.49)) * vec2(16.0 / 9.0, 1.0);
-	float r = length(p);
-	float a = TIME * 0.27;
-	vec2 ray = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * p;
-	// Stay inside the 288 px banner at (160, 40) on the HUD atlas.
-	vec2 atlas = vec2(304.0, 184.0) + clamp(ray * 230.0, vec2(-143.0), vec2(143.0));
-	float mask = texture(TEXTURE, atlas * TEXTURE_PIXEL_SIZE).a;
-	float gold = smoothstep(0.12, 0.22, r) * smoothstep(0.03, 0.53, mask) * 0.72;
-	float shade = smoothstep(0.14, 0.65, r) * 0.96;
-	COLOR = vec4(vec3(1.0, 0.91, 0.16) * gold, mix(shade, 1.0, gold));
-}
-"""
-	rays.material = material
 
 
 func _equip(kind: String) -> void:
@@ -366,6 +446,10 @@ func _mark(event: String) -> void:
 
 
 func _cue(kind: StringName, _point: Vector3) -> void:
+	# Wall takes trace the throw through impact and settling. The airborne
+	# halo is cosmetic and can fire on either side of floor contact.
+	if kind == &"recovery_ring" and shot in ["wall_slam", "wall_rebound"]:
+		return
 	if kind in [&"parry", &"block", &"recovery_ring"]:
 		_mark(kind)
 	if kind in [&"punch", &"kick", &"grab", &"hit"]:
@@ -625,25 +709,17 @@ func _drive_move(f: int, edge: bool) -> void:
 				p1.press(&"double_jump")
 			if p1._extra_jump and p1.pelvis.linear_velocity.y > 0:
 				_once("double_jump")
-		"lightning_ball":
-			if edge and f == 6:
-				p1.press(&"lightning_ball", Vector2(1, .6), true)
-			if edge and f == 53:
-				p1.release_action()
-			if not p1._projectiles.is_empty():
-				_once("lightning_ball")
-		"slam":
-			if edge and f == 8:
-				p1.press(&"slam")
-		"firefly":
-			if edge and f == 5:
-				p1.press(&"firefly", Vector2.RIGHT)
-			if p1.action == &"firefly" and not p1.grounded and p1.frame >= 12:
-				_once("firefly")
-		"meditate", "taunt", "victory":
-			if edge and f == 5:
-				p1.press(shot, Vector2.ZERO, shot == "victory")
-			if p1.action == shot and p1.frame >= 12:
+		"victory":
+			var winner := arena.fighters[3]
+			if edge and f == 2:
+				p2.receive_hit(winner, 100, Vector3.RIGHT * 6, false)
+			if arena.hud.result == 4 and winner.action == &"victory" and winner.frame >= 12:
+				_once(shot)
+		"taunt":
+			arena.camera.position.x = -1.79 + .11 * smoothstep(8, 56, f)
+			if edge and f == 4:
+				arena._press(1, &"taunt", Vector2.ZERO)
+			if p2.action == &"taunt" and p2.frame >= 12:
 				_once(shot)
 		"grab_hold", "wall_slam":
 			if edge and f == (12 if shot == "grab_hold" else 6):
