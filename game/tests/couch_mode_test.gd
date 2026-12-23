@@ -56,7 +56,28 @@ func _shot(label: String) -> void:
 	_check(root.get_texture().get_image().save_png(OUT + label + ".png") == OK, label)
 
 
+func _parity() -> void:
+	# Same draw and render settings as tools/render_match_4p.gd.
+	root.get_node("Pads").overscan = 0
+	var arena := preload("res://scenes/matches/glade_match.tscn").instantiate()
+	root.add_child(arena)
+	for frame in 12:
+		await RenderingServer.frame_post_draw
+	var observed := root.get_texture().get_image()
+	var expected := Image.load_from_file("res://../compare/matches_4p/glade_2p_main.png")
+	observed.convert(Image.FORMAT_RGB8)
+	expected.convert(Image.FORMAT_RGB8)
+	_check(observed.get_data() == expected.get_data(), "Glade opening at zero overscan")
+	arena.free()
+	if not failures:
+		print("[COUCH] PASS 1 cases")
+	quit(int(failures > 0))
+
+
 func _run() -> void:
+	if "--parity" in OS.get_cmdline_user_args():
+		await _parity()
+		return
 	await process_frame
 	Engine.physics_ticks_per_second = roundi(1.0 / root.get_process_delta_time())
 	pads = root.get_node("Pads")
@@ -73,9 +94,15 @@ func _run() -> void:
 		var guest := 0
 		pads.simulate_connect(guest, MODELS[1 - family])
 		pads.simulate_connect(id, MODELS[family])
-		host = MAIN.instantiate()
-		root.add_child(host)
-		host.begin_title()
+		if review:
+			change_scene_to_packed(MAIN)
+			await scene_changed
+			host = current_scene
+			_check(host.front != null, "graphical launch")
+		else:
+			host = MAIN.instantiate()
+			root.add_child(host)
+			host.begin_title()
 		title = host.front.title
 		title.settings.settings_path = path
 		title.quick.settings_path = path
@@ -103,7 +130,21 @@ func _run() -> void:
 		await _shot("quick_match_ps5" if not family else "quick_match_xbox")
 		_tap(BACK)
 		_check(not title.quick.visible, "cancel quick")
-		await _walk(guest)
+		if review:
+			if not family:
+				_tap(DOWN)
+				_tap(OKAY)
+				await _shot("lobby_botfill")
+				_tap(JOY_BUTTON_Y)
+				_tap(UP)
+				_tap(UP)
+				_tap(OKAY)
+				for i in 4:
+					_tap(DOWN)
+				_tap(OKAY)
+				await _shot("safe_area_pattern")
+		else:
+			await _walk(guest)
 		host.free()
 		for seat in 4:
 			pads.leave(seat)
@@ -127,8 +168,6 @@ func _walk(guest: int) -> void:
 	_check(title.cursor == 1, "stick to Players")
 	_tap(OKAY)
 	_check(panel.players and panel.cursor == 1 and not pads.auto_join, "CPU lobby")
-	if id == 3:
-		await _shot("lobby_botfill")
 	_tap(START, guest)
 	_check(pads.seat_device(1) == guest and panel.players, "Start replaces CPU")
 	_tap(BACK, guest)
@@ -165,8 +204,10 @@ func _walk(guest: int) -> void:
 	var solo := host.get_node_or_null("SoloChallenges")
 	_check(solo != null and solo.menu.visible, "challenge list")
 	if solo:
+		_safe_root(solo.menu)
 		_tap(OKAY)
 		_check(solo.tutorial != null and solo.tutorial.arena.frozen, "lesson")
+		_safe_root(solo.tutorial.arena.hud)
 		_tap(OKAY)
 		_check(not solo.tutorial.arena.frozen, "dismiss lesson")
 		_tap(START)
@@ -181,6 +222,7 @@ func _walk(guest: int) -> void:
 			await physics_frame
 			await physics_frame
 			_check(solo.arena.hud.results, "timed results")
+			_safe_root(solo.arena.hud)
 			_tap(OKAY)
 			_check(solo.menu.visible, "challenge results exit")
 		_tap(BACK)
@@ -191,6 +233,8 @@ func _walk(guest: int) -> void:
 	var editor := host.get_node_or_null("CharacterEditor")
 	_check(editor != null and editor.page == editor.Page.SLOTS, "slots")
 	if editor:
+		_safe_root(editor)
+		_safe_root(editor.get_node("Dialog"))
 		editor.save_path = path + ".editor"
 		for slot in 5:
 			_tap(DOWN)
@@ -225,8 +269,6 @@ func _walk(guest: int) -> void:
 		_tap(DOWN)
 	_tap(OKAY)
 	_check(title.settings.pattern, "adjust screen")
-	if id == 3:
-		await _shot("safe_area_pattern")
 	for step in 5:
 		_stick(JOY_AXIS_LEFT_X, .85)
 		var value := (3 + step) % 5
@@ -249,15 +291,22 @@ func _walk(guest: int) -> void:
 		_tap(DOWN)
 		_tap(OKAY)
 		_check(arena.hud.controller.settings.visible, "settings from pause")
+		_safe_root(arena.hud.controller)
+		_safe_root(arena.hud.controller.settings)
 		_tap(BACK)
 		_tap(START)
 		_check(not paused, "resume")
+		pads.simulate_disconnect(id)
+		_check(paused and arena.hud.controller.missing == 0, "disconnect card")
+		pads.simulate_connect(id, MODELS[0 if id == 3 else 1])
+		_check(not paused and pads.seat_device(0) == id, "automatic pad return")
 		arena.mode.remaining = .001
 		for tick in Engine.physics_ticks_per_second * 2:
 			await physics_frame
 			if arena.hud.result >= 0:
 				break
 		_check(arena.hud.result >= 0 and arena.hud.controller.visible, "result options")
+		_safe_root(arena.hud.controller)
 		_tap(JOY_BUTTON_Y)
 		_check(arena.hud.controller.details, "score details")
 		_tap(BACK)
@@ -271,6 +320,17 @@ func _walk(guest: int) -> void:
 	_check(title.waiting and pads.seat_device(0) < 0, "release title ownership")
 
 
+func _safe_root(control: Control) -> void:
+	var original := pads.overscan
+	for step in TV.MARGINS.size():
+		pads.overscan = step
+		var actual := control.get_global_transform() * Rect2(Vector2.ZERO, control.size)
+		var viewport := root.get_visible_rect().size
+		_check(actual.position.is_equal_approx(viewport * TV.MARGINS[step]) and
+				actual.size.is_equal_approx(viewport * TV.factor(step)), "live safe area " + str(control.get_path()))
+	pads.overscan = original
+
+
 func _geometry(step: int) -> void:
 	var hud: Control = load("res://scenes/ui/combat_hud.tscn").instantiate()
 	root.add_child(hud)
@@ -280,7 +340,9 @@ func _geometry(step: int) -> void:
 	var scale := TV.factor(step).x
 	_check(TV.BODY * 1.5 * scale >= 28, "body at 1080p")
 	_check(roundi(TV.PROMPT * .66) * 1.5 * scale >= 32, "prompts at 1080p")
-	var rects := [Rect2(584, 658, 112, 32), Rect2(584, 14, 112, 32),
+	var rects := [hud.footer_bounds(&"join", Vector2(252, 667), true),
+			hud.footer_bounds(&"results", Vector2(717, 633)),
+			Rect2(584, 658, 112, 32), Rect2(584, 14, 112, 32),
 			Rect2(0, 0, 1280, 720), Rect2(50, 59, 1180, 602), Rect2(241, 652, 798, 57)]
 	for i in 4:
 		rects.append(Rect2(hud.POINTERS[i] - 30, 0, 250, 106))

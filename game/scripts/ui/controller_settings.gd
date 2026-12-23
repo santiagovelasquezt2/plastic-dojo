@@ -87,7 +87,7 @@ func _process(delta: float) -> void:
 func _draw_pattern() -> void:
 	_base()
 	draw_rect(Rect2(-200, -100, 1680, 920), Color("180e18"))
-	draw_rect(Rect2(Vector2.ZERO, BASE), CREAM, false, 4, false)
+	draw_rect(Rect2(Vector2.ZERO, BASE).grow(-2), CREAM, false, 4, false)
 	for x in [0, 1280]:
 		for y in [0, 720]:
 			var corner := Vector2(x, y)

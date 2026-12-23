@@ -137,7 +137,7 @@ func _draw() -> void:
 		for i in 5:
 			_digit(digits[i], [599, 622, 641, 663, 686][i], 30 if timer_at_top else 674)
 	if controller and controller.can_join():
-		_footer(&"join", Vector2(222, 667), true)
+		_footer(&"join", Vector2(252, 667), true)
 	if not banner.is_empty():
 		_draw_banner()
 
@@ -281,23 +281,26 @@ func _draw_result() -> void:
 		var player := "Player %d" % result
 		if not teams.is_empty():
 			player = "Red Team" if teams[result - 1] == 0 else "Blue Team"
-		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, 5, Color.BLACK)
-		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, Color.WHITE)
+		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, 5, Color.BLACK)
+		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, Color.WHITE)
 
 	if not controller or not controller.offer_rematch:
 		_footer(&"results", Vector2(717, 633))
 
 
-func _footer(screen: StringName, center: Vector2, press := false) -> void:
+func footer_bounds(screen: StringName, center: Vector2, press := false) -> Rect2:
 	var width := Glyphs.prompt_row(null, pads.prompt_kind, Prompts.row(pads, screen), Vector2.ZERO, Prompts.TV.PROMPT).size.x
+	var rect := Rect2(center.x - width / 2 - 20, center.y - 26, width + 40, 52)
+	return rect.grow_side(SIDE_LEFT, 104) if press else rect
+
+
+func _footer(screen: StringName, center: Vector2, press := false) -> void:
+	var rect := footer_bounds(screen, center, press)
 	var box := StyleBoxFlat.new()
 	box.set_corner_radius_all(18)
 	box.set_border_width_all(3)
 	box.border_color = Color("fffcad")
 	box.bg_color = Color("ffdc21ee")
-	var rect := Rect2(center.x - width / 2 - 20, center.y - 26, width + 40, 52)
-	if press:
-		rect = rect.grow_side(SIDE_LEFT, 104)
 	draw_style_box(box, rect)
 	if press:
 		draw_string(_bold, rect.position + Vector2(16, 34), "Press", 0, -1, 27, Color("210a03"))
