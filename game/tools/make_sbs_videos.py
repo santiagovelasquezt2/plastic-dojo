@@ -44,6 +44,10 @@ REELS = {
     "04_weapon_pot_hits": [
         Shot("staff", "Staff swing and throw", TUTORIAL, 79.18, 78, ("hit", "throw", "hit")),
         Shot("clay_pot", "Ceramic pot", TUTORIAL, 65.63, 72, ("throw", "hit", "shatter")),
+        Shot("staff_turn", "Staff full turn", TUTORIAL, 78.3783, 28, ("turn", "hit", "recoil")),
+        Shot("staff_deck", "Staff platform targets", TUTORIAL, 79.18, 78,
+             ("jump", "deck", "target", "target")),
+        Shot("shuriken", "Shuriken throw", "Q6nyGszGClM", 111.6, 36, ("throw", "flight", "target")),
     ],
     "05_stage_hazards": [
         Shot("whale_restaurant", "Whale Restaurant", "0q06WJR4-4k", 214.2, 72, ("water",)),
@@ -83,7 +87,7 @@ REELS = {
     ],
     "10_weapons_carry": [
         Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
-        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit")),
+        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "hit", "jump")),
         Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("clay_pot", "throw", "hit")),
         # V2 5326 is the two-hand carry reference shared by pots and crates.
         Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck")),
@@ -97,7 +101,7 @@ REELS = {
         Shot("pot_pair", "Pot rebound and shatter", TUTORIAL, 63.146422, 27,
              ("fall", "throw", "contact", "bounce", "hit", "shatter"), warmup=26),
         Shot("fish_arc", "Fish grab and arc", "f7fM3VLyGVg", 20.655, 48,
-             ("grab", "hold", "throw", "ascent", "descent")),
+             ("grab", "hold", "throw", "ascent", "descent", "goal")),
         Shot("staff_slide", "Staff throw and settle", TUTORIAL_V2, 120.55, 75,
              ("grab", "hold", "throw", "slide", "settle")),
     ],
