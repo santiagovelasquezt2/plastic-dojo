@@ -15,14 +15,14 @@ void fragment() {
 	if (bronze) {
 		float rim = pow(1.0 - clamp(dot(VIEW, n), 0.0, 1.0), 3.0);
 		paint *= smoothstep(0.0, 0.065, max(paint.g, 0.035));
-		paint += vec3(0.24, 0.26, 0.22) * rim * max(0.0, dot(n, edge));
-		paint += vec3(0.53, 0.57, 0.51) * pow(right, 49.0);
-		paint += vec3(0.31, 0.28, 0.19) * pow(left, 64.0);
+		paint += vec3(0.19, 0.21, 0.17) * rim * max(0.0, dot(n, edge));
+		paint += vec3(0.41, 0.44, 0.36) * pow(right, 49.0);
+		paint += vec3(0.23, 0.22, 0.15) * pow(left, 64.0);
 	} else {
-		float variation = 0.73 + 0.27 * sin(47.0 * UV.y + 3.0 * sin(22.0 * UV.x));
+		float variation = 0.78 + 0.15 * sin(15.0 * UV.y + 3.0 * sin(22.0 * UV.x));
 		float reflection = max(left, right);
 		paint *= variation;
-		paint += vec3(0.43, 0.47, 0.53) * pow(reflection, 56.0) * variation * variation;
+		paint += vec3(0.17, 0.19, 0.23) * pow(reflection, 27.0) * variation * variation;
 	}
 	vec3 linear_paint = mix(paint / 12.92, pow((paint + 0.055) / 1.055, vec3(2.4)),
 			step(vec3(0.04045), paint));
