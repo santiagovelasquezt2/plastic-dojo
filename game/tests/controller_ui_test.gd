@@ -69,6 +69,7 @@ func _clear() -> void:
 		pads.leave(i)
 		pads.simulate_disconnect(i)
 	pads.swap_confirm_back = false
+	pads.match_hints = false
 	pads.rumble_enabled = true
 	pads.rumble_intensity = 1.0
 	pads.deadzone = 0
@@ -201,6 +202,15 @@ func _lobby() -> void:
 
 
 func _options() -> void:
+	pads.match_hints = true
+	pads.load_settings(path)
+	_check(not pads.match_hints, "new settings default to no match hints")
+	var legacy := ConfigFile.new()
+	legacy.set_value("input", "rumble", true)
+	_check(legacy.save(path) == OK, "write settings without match_hints")
+	pads.match_hints = true
+	pads.load_settings(path)
+	_check(not pads.match_hints, "existing settings default to no match hints")
 	var host := MAIN.instantiate()
 	root.add_child(host)
 	pads.simulate_connect(0, MODELS[0])
@@ -220,6 +230,11 @@ func _options() -> void:
 	_key(KEY_DOWN)
 	_key(KEY_RIGHT)
 	_check(is_equal_approx(pads.rumble_intensity, .75) and pads.deadzone == 1, "intensity and deadzone")
+	_key(KEY_DOWN)
+	_key(KEY_DOWN)
+	_check(Settings.LABELS[settings.cursor] == "Match hints", "match hints below Adjust Screen")
+	_tap(0, JOY_BUTTON_B)
+	_check(pads.match_hints, "swapped confirm enables match hints")
 	pads.simulate_motion(0, JOY_AXIS_LEFT_X, .27)
 	_check(pads.get_move(0).is_zero_approx(), "loose ignores drift")
 	pads.deadzone = 2
@@ -227,8 +242,15 @@ func _options() -> void:
 	pads.swap_confirm_back = false
 	pads.rumble_enabled = true
 	pads.rumble_intensity = .5
+	pads.match_hints = false
 	pads.load_settings(path)
 	_check(pads.swap_confirm_back and not pads.rumble_enabled and pads.rumble_intensity == .75 and pads.deadzone == 1, "round trip")
+	_check(pads.match_hints, "match hints saved on")
+	_key(KEY_LEFT)
+	_check(not pads.match_hints, "left disables match hints")
+	pads.match_hints = true
+	pads.load_settings(path)
+	_check(not pads.match_hints, "match hints saved off")
 	for level in range(1, 5):
 		for preset in 3:
 			pads.deadzone = preset
@@ -461,6 +483,8 @@ func _review() -> void:
 	_tap(0, JOY_BUTTON_START)
 	_tap(0, JOY_BUTTON_DPAD_UP)
 	_tap(0, JOY_BUTTON_A)
+	_tap(0, JOY_BUTTON_DPAD_UP)
+	_tap(0, JOY_BUTTON_DPAD_UP)
 	await _capture("settings")
 	_tap(0, JOY_BUTTON_B)
 	_tap(0, JOY_BUTTON_B)

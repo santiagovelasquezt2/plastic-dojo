@@ -36,6 +36,8 @@ func _run() -> void:
 		await _bursts(hz / 60)
 		await _sources(hz / 60)
 		_check_shock_and_guard(hz)
+		_check_contact_light(hz)
+		_check_guard_opening(hz)
 		vfx.free()
 		if failed:
 			quit(1)
@@ -163,3 +165,46 @@ func _check_shock_and_guard(hz: int) -> void:
 		for i in range(9 * ticks):
 			vfx.advance(step)
 		_check(vfx.mesh.get_surface_count() == 0, "shield and block expiry")
+
+
+func _check_contact_light(hz: int) -> void:
+	var step := 1.0 / hz
+	var point := Vector3(0.6, 0.24 * FX.H, 0.0)
+	vfx.trigger(&"kick", point)
+	vfx.trigger(&"punch", point + Vector3.UP * FX.H)
+	vfx.advance(step)
+	var kick := vfx._bursts[0]
+	var light := kick.bounce
+	_check(light != null and light.is_visible_in_tree() and light.light_energy > 0.0
+			and light.light_color.r > light.light_color.b, "warm low contact")
+	_check(vfx._bursts[1].bounce == null, "air hit cast a ground light")
+	for i in range(1, 8 * (hz / 60)):
+		vfx.advance(step)
+		_check(kick.bounce == light, "contact light must persist through expansion")
+	vfx.advance(step)
+	_check(kick.bounce == null and light != null and not light.visible, "shock must extinguish the ground light")
+	vfx.trigger(&"punch", point)
+	vfx.advance(step)
+	var next := vfx._bursts.back() as FX.Effect
+	var second := next.bounce
+	vfx.clear()
+	_check(second != null and not second.visible and second.is_queued_for_deletion(),
+			"round reset must clear contact lighting")
+
+
+func _check_guard_opening(hz: int) -> void:
+	var hand := RefCounted.new()
+	var opening := 0.0
+	var full := 0.0
+	for i in range(6 * (hz / 60) + 1):
+		vfx.track(&"guard", Vector3.ZERO, hand)
+		vfx.advance(1.0 / hz)
+		var height := vfx.mesh.get_aabb().size.y
+		if i == 0:
+			opening = height
+		if i == 4 * (hz / 60):
+			full = height
+		if i > 4 * (hz / 60):
+			_check(is_equal_approx(height, full), "guard keeps its span while held")
+	_check(opening > 0.5 * full and opening < 0.9 * full, "guard starts partly extended")
+	vfx.clear()
