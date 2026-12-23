@@ -24,10 +24,10 @@ void fragment() {
 	}
 	vec2 ripple = vec2(texture(surface_grain, UV * 0.42).r,
 			texture(surface_grain, UV.yx * 0.42).r) - 0.5;
-	// Use coarser grain in the pigment so it survives at selector scale.
+	// Low relief keeps the reflections continuous on polished vinyl.
 	float fleck = texture(surface_grain, UV * vec2(.205, .136)).r - .5;
-	base *= 1.0 + 1.14 * fleck;
-	vec3 n = normalize(NORMAL + vec3(ripple, 0.0) * (2.42 - 1.32 * COLOR.b));
+	base *= 1.0 + 0.17 * fleck;
+	vec3 n = normalize(NORMAL + vec3(ripple, 0.0) * (.52 - .32 * COLOR.b));
 	float occlusion = pow(COLOR.r, 1.04);
 	float key = dot(n, normalize(vec3(0.54, 0.42, 0.76)));
 	// Blender stores cavity, softbox visibility and makeup coverage in RGB.
@@ -43,7 +43,8 @@ void fragment() {
 	float kicker = smoothstep(0.73, 1.04, n.x + n.y * 0.16);
 	color += vec3(0.78, 0.71, 0.69) * kicker * kicker;
 	float satin = 1.0 - smoothstep(0.42, 0.66, finish);
-	float shine = mix(0.032, 0.65, satin);
+	float lacquer = 1.0 - smoothstep(.35, .46, finish);
+	float shine = mix(0.032, 0.58, satin) + .19 * lacquer;
 	// Narrow vertical strip lights break into shorter glints on convex folds.
 	vec2 strip = (n.xy - vec2(0.204, 0.235)) / vec2(0.105, 0.133);
 	float glint = exp(-dot(strip, strip)) * 0.56;
@@ -53,10 +54,13 @@ void fragment() {
 	// A small hard reflection sits within the broader vinyl sheen.
 	glint += 0.72 * pow(max(dot(n, normalize(vec3(.32,.17,.94))),0.0), 235.0);
 	vec2 vertical = (n.xy - vec2(.38, -.05)) / vec2(.074, .11);
-	glint += .56 * exp(-dot(vertical, vertical)) * (1.0 - smoothstep(.39,.47,finish));
+	glint += .66 * exp(-dot(vertical, vertical)) * lacquer;
+	// Long reflections on vertical folds, split across both sides of a pleat.
+	vec2 side = (vec2(abs(n.x), n.y) - vec2(.52, .038)) / vec2(.065, .16);
+	glint += .57 * exp(-dot(side, side)) * lacquer;
 	// Preserve the iris paint in the latitude band around the lids.
 	float eye = exp(-pow(abs(UV.y - .564) / .066, 2.0));
-	glint *= mix(0.18, 1.0, visible) * (1.0 - powder * (.23 + .73 * eye));
+	glint *= mix(0.18, 1.0, visible) * (1.0 - powder * (.36 + .61 * eye));
 	color += vec3(1.0, 0.94, 0.87) * shine * glint;
 	color += vec3(0.084, 0.072, 0.055) * smoothstep(0.18, 0.96, n.y);
 	color *= mix(vec3(0.38, 0.21, 0.15), vec3(1.0), mix(occlusion, 1.0, powder * .5));
