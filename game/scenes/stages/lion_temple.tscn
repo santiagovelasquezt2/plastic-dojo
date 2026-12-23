@@ -38,7 +38,8 @@ void fragment() {
     vec3 world = (INV_VIEW_MATRIX * vec4(view_pos.xyz / view_pos.w, 1.0)).xyz;
     vec3 axis = MODEL_MATRIX[2].xyz;
     float back = dot(MODEL_MATRIX[3].xyz - world, axis) / dot(axis, axis);
-    float blur = 1.16 * smoothstep(1.25, 4.0, back) + 1.03 * smoothstep(4.0, 7.5, back);
+    float blur = 0.65 * smoothstep(0.6, 2.0, back) + 0.48 * smoothstep(2.0, 5.0, back)
+               + 1.82 * smoothstep(6.0, 11.0, back) + 3.6 * smoothstep(1.2, 2.0, -back);
     vec3 col = textureLod(opaque, uv, 0.0).rgb;
     if (blur > 0.1) {
         vec2 radius = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * blur / 360.0;
@@ -74,7 +75,7 @@ void vertex() {
 void fragment() {
     vec3 pink = COLOR.rgb * (0.92 + 0.16 * texture(grain, UV).r);
     ALBEDO = OUTPUT_IS_SRGB ? pink : pow(pink, vec3(2.2));
-    ALPHA = 0.45 * smoothstep(0.48, 0.95, UV.x);
+    ALPHA = 0.53 * smoothstep(0.44, 0.98, UV.x);
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_blossom"]
@@ -103,13 +104,17 @@ void fragment() {
 	vec3 soft = textureLod(scene, uv, scale + 0.86).rgb;
 	vec3 light = textureLod(scene, uv, scale + 3.24).rgb;
 	vec3 veil = textureLod(scene, uv, scale + 4.46).rgb;
-	vec3 col = mix(detail, soft, 0.37 + 0.2*edge);
+	vec3 col = mix(detail, soft, 0.48 + 0.19*edge);
 	float haze = smoothstep(0.18, 0.59, veil.g);
 	// Scatter the sunset into dark edges, preserving the peach sky at the source.
-	float spill = max(0.0, light.g-0.235)*0.57 + max(0.0, veil.g-0.19)*0.58;
-	col += vec3(1.0,0.73,0.39)*spill*(1.0-smoothstep(0.26,0.81,col.g));
-	col += vec3(0.004,0.002,0.008) * (1.0 - smoothstep(0.04,0.32,col.g));
-	COLOR = vec4(col * (1.0 - 0.44*edge*(1.0-haze)), 1.0);
+	float spill = max(0.0, light.g-0.27)*0.82 + max(0.0, veil.g-0.205)*0.79;
+	col += vec3(1.0,0.76,0.5)*spill*(1.0-smoothstep(0.26,0.81,col.g));
+	col *= 1.0 - 0.43*edge*(1.0-haze);
+	// Cool interreflection in the shadows and a soft toe below the bronze midtones.
+	col += vec3(0.003,0.003,0.013) * (1.0 - smoothstep(0.04,0.29,col.g));
+	vec3 black = vec3(0.052,0.044,0.058);
+	col = mix(col, sqrt(col*col+black*black), 1.0-smoothstep(0.005,0.061,col.g));
+	COLOR = vec4(col, 1.0);
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_lens"]
