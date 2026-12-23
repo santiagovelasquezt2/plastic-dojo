@@ -10,7 +10,7 @@ The [motion sheet](../../../research/spec/physics_vfx_audio.md#weapons-and-loose
 | clay_pot | [Glade 17](../../../research/spec/frames/glade/17-staff-pot.jpg), T 3794, 3803, 3813 | Pale belly, dark opening and foot, small side loops, pale fracture edges |
 | gold_pot | [Glade 22](../../../research/spec/frames/glade/22-gold-pot.jpg), P 1951 | Wide bright lip, dark throat, gold body on the right deck |
 | fish | [Whale W1](../../../research/spec/frames/stages/whale_restaurant_1.jpg), [UI 19](../../../research/spec/frames/ui/19-fish.jpg) | Low green silhouette and narrow tail wrist. [UI 14](../../../research/spec/frames/ui/14-tutorial.jpg) gives a larger secondary view |
-| noodles | T 7200, 7420 | Open folding carton with chopsticks in the lesson, white flaps and a small round mark at floor level |
+| noodles | T 7200, 7420 | White folded flaps and a small round seal. The v5 pickup follows the floor view and omits the sticks seen earlier in the lesson. |
 | crate | [Glade 21](../../../research/spec/frames/glade/21-pendulum-box.jpg) | Brown panels and narrow green strap |
 
 ## Build and exercise
