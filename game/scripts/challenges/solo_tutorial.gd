@@ -289,7 +289,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_resume()
 	elif move == &"review" and event.is_pressed():
 		_show_card(step)
-	elif move in [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"lightning_ball", &"slam"]:
+	elif move in [&"jump", &"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"guard", &"firefly", &"lightning_ball", &"slam"]:
+		# Reuse the match's rising attacks here. C and R3 still invoke
+		# Slam, and Sharpshooter keeps its own aimed throw input.
+		if player.grounded and move in arena.RISING_ATTACKS and arena._aim(0).y > arena.Actions.THRESHOLDS.y:
+			move = arena.RISING_ATTACKS[move]
 		arena.control(move, event.is_pressed())
 
 
@@ -376,12 +380,13 @@ func _physics_process(dt: float) -> void:
 				_next()
 		&"punch", &"kick", &"firefly":
 			var move := player.action
-			if move == lesson or (lesson == &"kick" and _kicked and move == &"punch"):
-				var window: Vector3i = Fighter.WINDOWS[move]
+			var strike := StringName(move.trim_prefix("heavy_"))
+			if strike == lesson or (lesson == &"kick" and _kicked and strike == &"punch"):
+				var window := player._window()
 				if player.frame > window.x and player.frame <= window.x + window.y:
 					if targets.strike(_last_tip, tip, .32 if move == &"firefly" else .18):
 						arena.vfx.trigger(&"firefly_burst" if move == &"firefly" else &"hit", tip)
-						_kicked = _kicked or move == &"kick"
+						_kicked = _kicked or strike == &"kick"
 						if lesson == &"punch" or targets.discs.is_empty():
 							_next()
 		&"staff":
