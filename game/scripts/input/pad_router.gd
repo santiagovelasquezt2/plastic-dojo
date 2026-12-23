@@ -213,7 +213,7 @@ func _update_claim(step := 0) -> void:
 	var next := -1
 	if not seats.is_empty():
 		next = seats[0]
-		if step and claim_seat in seats:
+		if claim_seat in seats:
 			next = seats[posmod(seats.find(claim_seat) + step, seats.size())]
 	if next != claim_seat:
 		claim_seat = next
@@ -226,10 +226,10 @@ func _update_claim(step := 0) -> void:
 func _process(delta: float) -> void:
 	_claim_remaining -= delta
 	if _claim_remaining <= 0:
-		_cancel_claim()
+		cancel_claim()
 
 
-func _cancel_claim() -> void:
+func cancel_claim() -> void:
 	# A cancellation never frees the reservation or resumes the match.
 	claim_cancelled = true
 	set_process(false)
@@ -244,7 +244,7 @@ func _claim_input(event: InputEventJoypadButton) -> void:
 		return
 	var action := ui_action(event)
 	if action == &"ui_cancel" or button == JOY_BUTTON_BACK:
-		_cancel_claim()
+		cancel_claim()
 	elif claim_cancelled:
 		if action == &"ui_accept":
 			claim_cancelled = false

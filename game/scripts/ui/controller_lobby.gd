@@ -6,6 +6,26 @@ extends RefCounted
 const Router := preload("res://scripts/input/pad_router.gd")
 
 
+# The front end keeps its Players panel alive across cards. A separate
+# canvas keeps this prompt visible even when that panel's parent is hidden.
+class ClaimBanner extends "res://scripts/ui/controller_panel.gd":
+	func _ready() -> void:
+		super()
+		Prompts.TV.fit(self)
+
+	func _draw() -> void:
+		var seat := pads.claim_seat
+		if seat < 0 or pads.match_join_requested.has_connections():
+			return
+		_base()
+		var kind := Prompts.kind_for(pads, seat)
+		draw_texture_rect(PANEL, Rect2(200, 12, 880, 126), false)
+		_device(kind, Vector2(300, 73), .67)
+		_marker(seat, Vector2(408, 50), 1.1)
+		_label(Prompts.claim_text(pads), Vector2(735, 49), 28, INK, Color.TRANSPARENT, 594)
+		Prompts.TV.prompt(self, kind, Prompts.claim_controls(pads), Vector2(723, 98), 594)
+
+
 static func human_seats() -> Array[int]:
 	var pads: Router = Engine.get_main_loop().root.get_node("Pads")
 	var humans: Array[int] = []

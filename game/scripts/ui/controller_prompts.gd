@@ -74,6 +74,24 @@ static func row(pads: Router, screen: StringName, seat := -1) -> Array:
 	return items
 
 
+static func claim_text(pads: Router) -> String:
+	if pads.claim_cancelled:
+		return "Player %d’s seat is still reserved." % (pads.claim_seat + 1)
+	return "Player %d, press any button on your controller." % (pads.claim_seat + 1)
+
+
+static func claim_controls(pads: Router) -> Array:
+	var seat := pads.claim_seat
+	if pads.claim_cancelled:
+		return [[button(pads, &"confirm", seat), "Try again"]]
+	var items := []
+	if pads.claim_seats().size() > 1:
+		items.append([&"dpad_left", ""])
+		items.append([&"dpad_right", "Change player"])
+	items.append([button(pads, &"cancel", seat), "Cancel"])
+	return items
+
+
 static func draw(canvas: Control, pads: Router, screen: StringName, center: Vector2,
 		height := float(TV.PROMPT), max_width := 1160.0, seat := -1) -> void:
 	TV.prompt(canvas, kind_for(pads, seat), row(pads, screen, seat), center, max_width, maxf(height, TV.PROMPT))
