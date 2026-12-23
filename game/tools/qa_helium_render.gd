@@ -14,6 +14,8 @@ const MATCH_SCENE := preload("res://scenes/matches/glade_match.tscn")
 const GLADE_SCENE := preload("res://scenes/stages/glade.tscn")
 
 var out_dir := "/tmp/qa_helium_ours"
+var dry_run := false
+var skip_existing := false
 
 
 func _initialize() -> void:
@@ -24,14 +26,27 @@ func _parse_args() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out_dir = arg.substr(6)
+		elif arg == "--dry-run":
+			dry_run = true
+		elif arg == "--skip-existing":
+			skip_existing = true
+
+
+func _should_skip(filename: String) -> bool:
+	return skip_existing and FileAccess.file_exists(out_dir.path_join(filename))
 
 
 func _wait_draw(frames := 4) -> void:
+	if dry_run:
+		return
 	for _i in frames:
 		await RenderingServer.frame_post_draw
 
 
 func _snap(filename: String) -> void:
+	if dry_run:
+		print("[QA_HELIUM_RENDER] DRY-RUN OK ", filename)
+		return
 	await _wait_draw(4)
 	var img := root.get_texture().get_image()
 	var path := out_dir.path_join(filename)
@@ -56,7 +71,6 @@ func _place_fighter(f: ActiveRagdollFighter, target_x: float, target_y := 0.0) -
 func _setup_glade_duel(p1_x := -0.50, p2_x := 0.45) -> Node:
 	var arena := MATCH_SCENE.instantiate()
 	arena.bot_enabled = false
-	arena.two_player_keys = true
 	arena.set_physics_process(false)
 	root.add_child(arena)
 	for _i in 6:
@@ -85,28 +99,30 @@ func _run() -> void:
 	_parse_args()
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	root.size = Vector2i(1280, 720)
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" and not dry_run:
 		printerr("[QA_HELIUM_RENDER] Headless has no renderer! Use xvfb-run -a ... --rendering-driver opengl3")
 		quit(1)
 		return
 	Engine.physics_ticks_per_second = 120
 
 	# 01: UI-1 — Challenges menu invisible selector highlight (start.png OOB rect).
-	var solo := SOLO_SCENE.instantiate()
-	root.add_child(solo)
-	solo.menu.selection = 0
-	solo.menu.queue_redraw()
-	await _snap("01_ui1_challenges.png")
-	await _clean()
+	if not _should_skip("01_ui1_challenges.png"):
+		var solo := SOLO_SCENE.instantiate()
+		root.add_child(solo)
+		solo.menu.selection = 0
+		solo.menu.queue_redraw()
+		await _snap("01_ui1_challenges.png")
+		await _clean()
 
 	# 02: BUG-SURV — Survival Challenge enemy bot freezes/crashes (glade_match.gd:523).
-	var surv := SOLO_SCENE.instantiate()
-	root.add_child(surv)
-	surv.start_challenge(SoloGame.Mode.SURVIVAL)
-	for _t in 140:
-		await physics_frame
-	await _snap("02_bug_survival_bot.png")
-	await _clean()
+	if not _should_skip("02_bug_survival_bot.png"):
+		var surv := SOLO_SCENE.instantiate()
+		root.add_child(surv)
+		surv.start_challenge(SoloGame.Mode.SURVIVAL)
+		for _t in 140:
+			await physics_frame
+		await _snap("02_bug_survival_bot.png")
+		await _clean()
 
 	# 03: CB-1 — Combo string non-branching (P-P-P / K-K-P opener-only STRING_A/B).
 	var a3 := await _setup_glade_duel(-0.50, 0.45)
@@ -125,7 +141,6 @@ func _run() -> void:
 	# 04: CB-3 — Buffer discipline (punch mash every 3 F60 chains 3 hits).
 	var a4 := await _setup_glade_duel()
 	var p4a: ActiveRagdollFighter = a4.fighters[0]
-	var p4b: ActiveRagdollFighter = a4.fighters[1]
 	for t in 106:
 		if t % 6 == 0:
 			p4a.press(&"punch", Vector2.RIGHT)
@@ -158,7 +173,7 @@ func _run() -> void:
 		a6.fighters[1].facing = -1
 	for t in 180:
 		if t % 6 == 0 and a6.fighters.size() >= 2:
-			var dx := a6.fighters[1].pelvis.global_position.x - a6.fighters[0].pelvis.global_position.x
+			var dx: float = a6.fighters[1].pelvis.global_position.x - a6.fighters[0].pelvis.global_position.x
 			a6.fighters[0].set_move(signf(dx) if absf(dx) > 0.9 else 0.0, true)
 			a6.fighters[0].press(&"punch", Vector2(signf(dx), 0.0))
 		await physics_frame
