@@ -36,6 +36,9 @@ func _run() -> void:
 	seed(402)
 	await physics_frame
 	await _bindings()
+	await _grips()
+	await _contact()
+	await _slide()
 	print("[MO6_WEAPONS] %s %d Hz assertions=%d failures=%d" % [
 		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
 	quit(0 if failures == 0 else 1)
@@ -119,3 +122,152 @@ func _bindings() -> void:
 		arena.free()
 	for id in 2:
 		pads.simulate_disconnect(id)
+
+
+func _palm(f: ActiveRagdollFighter, side: String) -> Vector3:
+	var path := "Fighter%s/Pelvis/Torso/UpperArm%s/LowerArm%s" % [f.name, side, side]
+	var arm := f.get_node(path) as Node3D
+	return arm.to_global(arm.get_node("Hand" + side).position + Vector3.DOWN * .125)
+
+
+func _grips() -> void:
+	for kind in ["staff", "nunchaku", "fish", "shuriken"]:
+		var arena = MATCH.instantiate()
+		root.add_child(arena)
+		for frame in 24 * step:
+			await physics_frame
+		var items: Array[WeaponProp] = []
+		for f in arena.fighters:
+			items.append(_equip(f, kind))
+		var length := 54 if kind == "staff" else (40 if kind == "nunchaku" else 21)
+		var high := [-INF, -INF]
+		var low := [INF, INF]
+		var peak := [-INF, -INF]
+		var gap := [0., 0.]
+		var guard := [0., 0.]
+		var flex := 0.0
+		for tick in range(-30 * step, length * step):
+			if tick == 0 and kind != "shuriken":
+				for f in arena.fighters:
+					f.swing_prop(Vector2(0, 1), true)
+			await physics_frame
+			if tick < -12 * step:
+				continue
+			for i in 2:
+				var item := items[i]
+				var f: ActiveRagdollFighter = arena.fighters[i]
+				var front := "L" if f.facing > 0 else "R"
+				var palm := _palm(f, front)
+				var pose: Transform3D = item.get_node("Collision").global_transform
+				var height := item.global_position.y - f.pelvis.global_position.y
+				_check(item.holder == f and item.grip and f.held_prop == item, kind + " pinned", tick)
+				_check(not f.opening_guard and arena._stances[i]._weight == 0, kind + " live rig")
+				_check(pose.origin.distance_to(item.get_node("Model").global_position) < .001,
+					kind + " collider follows mesh")
+				if tick < 0:
+					guard[i] = height
+				else:
+					high[i] = maxf(high[i], height)
+					low[i] = minf(low[i], height)
+				if kind == "staff":
+					for hand in [palm, _palm(f, "R" if front == "L" else "L")]:
+						var local: Vector3 = pose.affine_inverse() * hand
+						var distance := Vector2(local.x, local.z).length()
+						gap[i] = maxf(gap[i], distance)
+						_check(absf(local.y) < 1.36, "staff palm inside caps")
+				else:
+					gap[i] = maxf(gap[i], palm.distance_to(item.global_position))
+				if kind == "nunchaku":
+					var tip: RigidBody3D = item.get_node("FreeHandle")
+					var cap := tip.to_global(Vector3.LEFT * .295)
+					peak[i] = maxf(peak[i], cap.y - f.pelvis.global_position.y)
+					_check(cap.is_finite() and cap.distance_to(item.global_position) < 1.48, "free baton reach", tick)
+				if kind == "fish":
+					_check(absf(item._grip_offset - .285) < .001, "grip at tail")
+					flex = maxf(flex, absf(item._bend))
+		print(kind, " guard=", guard, " high=", high, " low=", low, " gap=", gap, " peak=", peak, " bend=", flex)
+		for i in 2:
+			_check(guard[i] < .42, kind + " guard below chin", guard[i])
+			_check(gap[i] < .16, kind + " visible fist", gap[i])
+			if kind in ["nunchaku", "fish"]:
+				_check(high[i] - low[i] > .45, kind + " vertical travel", high[i] - low[i])
+			if kind == "nunchaku":
+				_check(peak[i] > .95, "cap clears crown", peak[i])
+			if kind == "fish":
+				_check(flex > .2 and flex < .86, "fish flex bounded", flex)
+		if kind in ["staff", "shuriken"]:
+			for f in arena.fighters:
+				f.press(&"throw", Vector2(0, 1) if kind == "shuriken" else Vector2(f.facing, 0))
+			for tick in 9 * step:
+				await physics_frame
+				for i in 2:
+					var f: ActiveRagdollFighter = arena.fighters[i]
+					_check(f._motion.clip == Motion.PROP_THROW, kind + " throw pose")
+					_check(f._throw_take == (2 if kind == "staff" else 1), kind + " dedicated take")
+					if tick < 8 * step:
+						_check(f.held_prop == items[i], kind + " windup")
+					else:
+						_check(not f.held_prop and items[i]._thrown, kind + " release")
+			for item in items:
+				_check(item._grip_offset == 0 and not item.grip, kind + " restored loose pivot")
+				if kind == "shuriken":
+					_check(item.linear_velocity.y > 30, "upward release")
+				else:
+					_check(absf(item.rotation.z - roundf(item.rotation.z / PI) * PI) < .16, "shallow shaft pitch")
+		arena.free()
+
+
+func _contact() -> void:
+	var arena = MATCH.instantiate()
+	root.add_child(arena)
+	var f: ActiveRagdollFighter = arena.fighters[0]
+	var target: ActiveRagdollFighter = arena.fighters[1]
+	var pole := _equip(f, "staff")
+	f.swing_prop(Vector2(0, 1), true)
+	for tick in 9 * step:
+		await physics_frame
+	var at := target.bodies.Torso.global_position + Vector3.UP * .075
+	var elapsed := f._weapon_clock
+	for part in [target.bodies.Torso, target.bodies.Head]:
+		pole._resolve(part, at, Vector3.LEFT * 7, 0)
+	_check(f._weapon_pause == 2 and target.health == 90, "one hit starts pause")
+	var flashes := 0
+	for burst in arena.vfx._bursts:
+		if burst.kind == &"weapon_hit":
+			flashes += 1
+			_check(burst.origin == at, "flash follows contact")
+		_check(burst.kind != &"hit", "no full-body fireball")
+	_check(flashes == 1, "single flash")
+	for tick in 2 * step:
+		await physics_frame
+		_check(f._weapon_clock == elapsed, "contact hold", tick)
+	for tick in 6 * step:
+		await physics_frame
+	_check(f._weapon_clock > elapsed, "sweep resumes")
+	for burst in arena.vfx._bursts:
+		_check(burst.kind != &"weapon_hit", "puff retired")
+	arena.free()
+
+
+func _slide() -> void:
+	var lab := Node3D.new()
+	root.add_child(lab)
+	var floor_body := StaticBody3D.new()
+	var floor_shape := CollisionShape3D.new()
+	floor_shape.shape = BoxShape3D.new()
+	floor_shape.shape.size = Vector3(50, .5, 4)
+	floor_body.add_child(floor_shape)
+	floor_body.position.y = -.25
+	lab.add_child(floor_body)
+	var pole: WeaponProp = preload("res://scenes/props/staff.tscn").instantiate()
+	lab.add_child(pole)
+	pole.position.y = 1.0
+	pole.rotation.z = deg_to_rad(-18)
+	pole.angular_velocity.z = -.84
+	pole.linear_velocity = Vector3(13.47, -4.86, 0)
+	for tick in 90 * step:
+		await physics_frame
+		_check(not pole.freeze and pole.position.y > 0, "unconstrained staff", tick)
+	_check(absf(sin(pole.rotation.z)) < .08, "level settle", pole.rotation_degrees)
+	_check(pole.position.x > 3 and pole.linear_velocity.length() < .1, "slide then rest", pole.position)
+	lab.free()

@@ -156,6 +156,41 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 		leg.foot.basis = Basis.IDENTITY.slerp(leg.shin.global_basis.inverse(), _frontal)
 
 
+# Match the palms after torso yaw. A planar physics pin alone leaves the
+# rendered fist behind the pole, particularly during the opening guard.
+func _weapon_arm(side: String, prop: WeaponProp, support: bool) -> void:
+	var upper := _torso.get_node("UpperArm" + side) as Node3D
+	var lower := upper.get_node("LowerArm" + side) as Node3D
+	var wrist := lower.get_node("Hand" + side) as Node3D
+	var elbow_socket := _pose[lower].origin
+	var palm := wrist.position + Vector3.DOWN * .125
+	upper.position = _pose[upper].origin
+	lower.position = elbow_socket
+	var a := elbow_socket.length()
+	var b := palm.length()
+	var target := prop.global_position
+	if prop.kind == &"staff":
+		# Each hand may slide along the shaft, never across it. Intersect
+		# the arm's reach sphere with the shaft before bending the elbow.
+		var shaft := prop.global_basis.x
+		var centre := prop.get_node("Collision").global_position as Vector3
+		var to_shoulder := upper.global_position - centre
+		var along := to_shoulder.dot(shaft)
+		var radius := sqrt(maxf(0, (a + b) ** 2 - to_shoulder.length_squared() + along * along))
+		var grip := .32 if side == "L" else -.32
+		if prop._grip_offset != 0:
+			grip = -prop._grip_offset * (-1 if support else 1)
+		target = centre + shaft * clampf(grip, along - radius, along + radius)
+	var span := target - upper.global_position
+	var d := clampf(span.length(), absf(b - a) + .001, a + b - .001)
+	var axis := span.normalized()
+	var reach := (a * a + d * d - b * b) / (2 * d)
+	var bend := Vector3(-.45 if side == "L" else .45, -1, .48 if support else -.32)
+	var elbow := axis * reach + bend.slide(axis).normalized() * sqrt(maxf(0, a * a - reach * reach))
+	upper.global_basis = Basis(Quaternion(elbow_socket.normalized(), elbow.normalized()))
+	lower.global_basis = Basis(Quaternion(palm.normalized(), (span - elbow).normalized()))
+
+
 func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	# Physics sync restores the planar +Z bind facing before each pass.
 	var front := fighter.action in [&"taunt", &"victory", &"meditate", &"slam"] \
@@ -163,10 +198,26 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	var turning := _frontal > 0.0
 	_frontal = move_toward(_frontal, 1.0 if front else 0.0, dt * 10.0)
 	var profile := fighter.facing * (1.0 - _frontal)
-	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(32))
+	var armed := fighter.has_melee_weapon() or (fighter.held_prop and fighter.held_prop.kind == &"shuriken")
+	var yaw := 32.0
+	if armed:
+		yaw = -12.0
+		if fighter.held_prop.kind == &"staff":
+			yaw += 27 * sin(fighter.held_prop.rotation.z)
+		if fighter.action == &"throw":
+			yaw += 42 * (1 - smoothstep(3, 8, fighter.frame))
+	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw))
 	_head.rotate_object_local(Vector3.UP, profile * deg_to_rad(30))
 	if front or turning:
 		_face_camera(fighter, front)
+	if armed:
+		release()
+		fighter.opening_guard = false
+		_weight = 0.0
+		var left := fighter.held_prop._hand == fighter.bodies.LowerArmL
+		_weapon_arm("L" if left else "R", fighter.held_prop, false)
+		if fighter.held_prop.kind == &"staff":
+			_weapon_arm("R" if left else "L", fighter.held_prop, true)
 	if _weight == 0.0:
 		return
 	if fighter.action != &"" or fighter.health < 100 or fighter.knocked_down \
