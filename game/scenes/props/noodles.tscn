@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/weapon_prop.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/props/noodles.glb" id="2"]
+
+[sub_resource type="BoxShape3D" id="Shape"]
+size = Vector3(0.315, 0.3, 0.315)
+
+[node name="Noodles" type="RigidBody3D"]
+mass = 0.16
+script = ExtResource("1")
+kind = &"noodles"
+throw_speed = 14.0
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape")

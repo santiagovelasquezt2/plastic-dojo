@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/weapon_prop.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/props/staff.glb" id="2"]
+
+[sub_resource type="CapsuleShape3D" id="Shape"]
+radius = 0.042
+height = 2.72
+
+[node name="Staff" type="RigidBody3D"]
+mass = 0.48
+script = ExtResource("1")
+kind = &"staff"
+throw_speed = 15.0
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape")
+rotation_degrees = Vector3(0, 0, 90)

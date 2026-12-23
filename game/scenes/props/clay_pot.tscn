@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/weapon_prop.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/props/clay_pot.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/props/clay_shards.glb" id="3"]
+
+[sub_resource type="CylinderShape3D" id="Shape"]
+radius = 0.279
+height = 0.535
+
+[node name="ClayPot" type="RigidBody3D"]
+mass = 0.65
+script = ExtResource("1")
+kind = &"clay_pot"
+throw_speed = 14.0
+break_impulse = 3.6
+fragments = ExtResource("3")
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape")
