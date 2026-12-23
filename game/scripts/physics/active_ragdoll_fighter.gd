@@ -1239,7 +1239,7 @@ func _wall_contact(dt: float) -> void:
 			var rise := clampf(v.y, 4.9, 5.5)
 			for link in _parts:
 				link.gravity_scale = 14.77 / _world_gravity
-			_launch(Vector3(signf(hit.normal.x) * minf(5.6, absf(v.x) * .57), rise, 0))
+			_launch(Vector3(signf(hit.normal.x) * minf(4.6, absf(v.x) * .57), rise, 0))
 		else:
 			_launch(Vector3(signf(hit.normal.x) * absf(v.x) * restitution, v.y, 0))
 		return

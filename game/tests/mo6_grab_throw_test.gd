@@ -39,6 +39,7 @@ func _run() -> void:
 	_fragments()
 	await _wardrobe()
 	await _reach_and_guard()
+	_group_throw_framing()
 	print("[MO6_GRAB_THROW] %s %d Hz assertions=%d failures=%d" % [
 		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
 	quit(0 if failures == 0 else 1)
@@ -153,6 +154,9 @@ func _cast(side: int) -> void:
 		await physics_frame
 		if not b._wall_slammed and not landed:
 			continue
+		if b._high_rebound and b._rebound_clock >= 34 and b._rebound_clock < 42:
+			var speed := -b._velocity().x * side
+			_check(speed > 4.2 and speed < 4.95, "rising return before crossover", speed)
 		var center := (b.pelvis.global_position + b.bodies.Head.global_position) * .5
 		apex = maxf(apex, center.y)
 		if center.y > 2.25 and (center.x - a.pelvis.global_position.x) * side < 0:
@@ -304,4 +308,29 @@ func _reach_and_guard() -> void:
 	fighter.set_move(1)
 	await _wait(9)
 	_check(stance._frontal == 0 and stance._throw_guard == 0, "step out of guard")
+	arena.free()
+
+
+# When the other pair is grappling on the opposite side, the head of a
+# horizontal victim can cross the safe edge a tick before the belt.
+func _group_throw_framing() -> void:
+	var arena := MATCH.instantiate()
+	arena.player_count = 4
+	root.add_child(arena)
+	var camera: Camera3D = arena.camera
+	for side in [-1, 1]:
+		camera.reset_tracking(Vector3(-side * 3, 1.6, 12))
+		for i in 4:
+			var fighter: Fighter = arena.fighters[i]
+			var x := float(side) * (8.0 if i == 3 else i - 2.0)
+			fighter.pelvis.global_position = Vector3(x, 1, 0)
+			fighter.bodies.Head.global_position = Vector3(x, 1.65, 0)
+		var head: Node3D = arena.fighters[3].bodies.Head
+		for tick in 12:
+			head.global_position = Vector3(side * (8.54 + .01 * tick), 1.1, 0)
+			camera._physics_process(1.0 / hz)
+			# Allow another 20 cm for the next physics step before tracking.
+			var next: Vector3 = head.global_position + Vector3.RIGHT * side * .2
+			var u := camera.unproject_position(next).x / root.get_visible_rect().size.x
+			_check(u >= .05 and u <= .95, "horizontal throw in group frame", [side, tick, u])
 	arena.free()

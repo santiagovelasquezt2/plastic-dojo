@@ -510,7 +510,7 @@ func _draw_burst(effect: Effect) -> void:
 
 func _wall_flash(age: float, phase: float) -> void:
 	var fire := 1.0 - smoothstep(4, 10, age)
-	_stamp(GLOW, Vector2.ZERO, Vector2(.82, 1.14), Color("ff742b"), fire)
+	_stamp(GLOW, Vector2.ZERO, Vector2(1.06, 1.16), Color("ff5619"), fire)
 	_stamp(FLAME, Vector2.ZERO, Vector2(.43, .67), Color("ff912d"), fire, .09)
 	_stamp(BEAD, Vector2.ZERO, Vector2(.21, .31), GOLD, fire)
 	for i in 12:

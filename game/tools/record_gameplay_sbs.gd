@@ -318,12 +318,18 @@ func _drive_prop(f: int, edge: bool) -> void:
 	# T 3794–3824 tracks the *other* vessel. Start it tumbling during
 	# preroll, then let Jolt resolve both impacts independently.
 	if shot == "pot_pair" and edge and f == 50:
-		second_pot = _loose("clay_pot", -2.65, .8)
+		second_pot = _loose("clay_pot", -3.2, 2.35)
 		second_pot.rotation.z = .25
-		second_pot.angular_velocity.z = -24
-		second_pot.linear_velocity.x = 3.0
+		second_pot.angular_velocity.z = -4
+		second_pot.linear_velocity = Vector3(.4, -3.6, 0)
 	if is_instance_valid(second_pot):
+		# T3822–3824. Reach for the intact pot on the way back.
 		p1.set_move(-1 if f >= 76 else 0, true)
+		if edge and f == 85:
+			p1.press(&"grab", Vector2(-1, -1))
+		if second_pot.holder == p1 and p1.held_prop == second_pot:
+			_once("catch")
+		arena.camera.position.x = -.55 - .19 * smoothstep(80, 104, f)
 		if second_pot.linear_velocity.y < -2:
 			_once("fall")
 		if observed.has("fall") and second_pot.get_contact_count() > 0:
@@ -474,7 +480,7 @@ func _grab_take(f: int, edge: bool) -> void:
 		p1.set_move(1 if f < 12 or f >= 51 else 0)
 		if edge and f == 12:
 			p1.press(&"grab", Vector2.RIGHT)
-		if edge and f == 64:
+		if edge and f == (66 if shot == "grab_hold" else 64):
 			p1.press(&"jump")
 		if held and p1._jumping and not p1.grounded:
 			_once("carry_jump")

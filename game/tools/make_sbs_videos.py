@@ -101,7 +101,7 @@ REELS = {
              ("grab", "hold", "throw", "ascent", "descent", "hit", "shatter")),
         # Preroll both vessels. The intact one on the left is rebound 3800.
         Shot("pot_pair", "Pot rebound and shatter", TUTORIAL, 63.146422, 27,
-             ("fall", "throw", "contact", "bounce", "hit", "shatter"), warmup=26),
+             ("fall", "throw", "contact", "bounce", "hit", "shatter", "catch"), warmup=26),
         Shot("fish_arc", "Fish grab and arc", "f7fM3VLyGVg", 20.655, 48,
              ("grab", "hold", "throw", "ascent", "descent")),
         Shot("staff_slide", "Staff throw and settle", TUTORIAL_V2, 120.55, 75,
