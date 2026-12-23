@@ -263,8 +263,7 @@ func _spawn_fighters(count: int) -> void:
 	for i in count:
 		_pending_inputs.append([])
 		var fighter: Fighter = RAGDOLL.instantiate()
-		fighter.combat_cue.connect(vfx.trigger)
-		fighter.moving_cue.connect(vfx.track)
+		vfx.watch(fighter, stage)
 		fighter.name = "P%d" % (i + 1)
 		var spawn := _spawn_point(i)
 		fighter.position = to_local(spawn)
@@ -328,6 +327,8 @@ func _physics_process(dt: float) -> void:
 				fighter._drop()
 			fighter.holding_prop = false
 		_pause.players = 0
+		# Keep the last contact audible during the local picture freeze.
+		vfx.audio.process_mode = Node.PROCESS_MODE_PAUSABLE
 		for child in get_children():
 			child.process_mode = Node.PROCESS_MODE_DISABLED
 		return
@@ -338,6 +339,7 @@ func _physics_process(dt: float) -> void:
 			_bot_life += 1
 			_spawn_fighters(player_count)
 			mode.respawn()
+			vfx.audio.play_event(&"respawn")
 		return
 	if ko:
 		hud.show_banner("KO")
@@ -386,6 +388,7 @@ func _reveal_winner() -> void:
 	stage.process_mode = Node.PROCESS_MODE_INHERIT
 	$Overlay.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.process_mode = Node.PROCESS_MODE_INHERIT
+	vfx.audio.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.clear()
 	for player in mode.winners:
 		var winner := fighters[player - 1]

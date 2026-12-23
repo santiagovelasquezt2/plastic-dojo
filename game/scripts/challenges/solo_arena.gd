@@ -72,8 +72,7 @@ func _spawn(outfit: PackedScene, at: Vector3, direction: int) -> Fighter:
 	fighter.name = "P%d" % (fighters.size() + 1)
 	fighter.position = to_local(at)
 	fighter.facing = direction
-	fighter.combat_cue.connect(vfx.trigger)
-	fighter.moving_cue.connect(vfx.track)
+	vfx.watch(fighter, stage)
 	var rig := outfit.instantiate()
 	if outfit != BAO:
 		rig.match_fill = fighter_fill

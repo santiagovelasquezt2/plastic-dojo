@@ -121,6 +121,7 @@ func start_challenge(row: int) -> void:
 			targets = Targets.new()
 			arena.add_child(targets)
 			targets.radius = .85
+			arena.vfx.audio.play_event(&"target_spawn")
 			for point: Vector2 in ARC:
 				targets.place(Vector3(point.x, point.y, 0))
 		Mode.ACROBATICS:
@@ -226,6 +227,7 @@ func _sharpshooter(dt: float) -> void:
 		arena.add_child(_shot)
 		_shot.global_position = player._tip()
 		_velocity = player._direction * 32
+		arena.vfx.audio.play_event(&"star_throw", {position = _shot.global_position})
 	if _shot:
 		var start := _shot.global_position
 		_shot.global_position += _velocity * dt
@@ -236,7 +238,8 @@ func _sharpshooter(dt: float) -> void:
 			_shot = null
 			if hit:
 				combo += 1
-				arena.vfx.audio.play(&"plastic_clack")
+				arena.vfx.audio.play_event(&"star_hit", {position = start})
+				arena.vfx.audio.play_event(&"combo_ping", {position = start, step = combo})
 				var size_index := roundi((.85 - targets.hit_radius) / .17)
 				_hits[size_index] += 1
 				_award(OPENING_POINTS[mini(combo, OPENING_POINTS.size()) - 1] + size_index * 50)
@@ -253,6 +256,7 @@ func _sharpshooter(dt: float) -> void:
 			var at := Vector3(randf_range(-7, 7), randf_range(2.1, 10.4), 0)
 			if at.distance_to(player.pelvis.global_position) > 2 and at.distance_to(targets.discs[0].position) > 2:
 				targets.place(at)
+				arena.vfx.audio.play_event(&"target_spawn", {position = at})
 				break
 
 
@@ -289,6 +293,7 @@ func _acrobatics() -> void:
 		_highlight_deck()
 		combo += 1
 		player.chi += 1
+		arena.vfx.audio.play_event(&"acrobatics_pad", {position = player.pelvis.global_position})
 		# A 1–4 s: 50, then 125. Late streaks advance by 1,000 (09b).
 		_award(mini(1000, 25 * (1 + combo)))
 

@@ -329,6 +329,7 @@ func _next() -> void:
 
 
 func _place(points: Array, ink: Color) -> void:
+	arena.vfx.audio.play_event(&"target_spawn")
 	for point: Vector2 in points:
 		targets.place(Vector3(point.x, point.y, 0) * Fighter.H, ink)
 
@@ -338,6 +339,7 @@ func _power(kind: StringName, point: Vector3, source: Object) -> void:
 		return
 	if targets.strike(point, point, .2):
 		_spent_balls[source] = true
+		arena.vfx.audio.play_event(&"combo_ping", {position = point, step = _spent_balls.size()})
 		arena.vfx.trigger(&"lightning_explosion", point)
 
 
@@ -381,6 +383,10 @@ func _physics_process(dt: float) -> void:
 				if player.frame > window.x and player.frame <= window.x + window.y:
 					if targets.strike(_last_tip, tip, .32 if move == &"firefly" else .18):
 						arena.vfx.trigger(&"firefly_burst" if move == &"firefly" else &"hit", tip)
+						if move != &"firefly":
+							arena.vfx.audio.play_event(&"target_bare", {position = tip})
+						var count := FIREFLY.size() if move == &"firefly" else BASIC.size()
+						arena.vfx.audio.play_event(&"combo_ping", {position = tip, step = count - targets.discs.size()})
 						_kicked = _kicked or move == &"kick"
 						if lesson == &"punch" or targets.discs.is_empty():
 							_next()
@@ -389,7 +395,7 @@ func _physics_process(dt: float) -> void:
 			if player.action == &"grab" and player.frame >= 9 and player.grounded and near_staff:
 				staff_held = true
 				staff.global_position = tip
-				arena.vfx.audio.play(&"grab")
+				arena.vfx.audio.play_event(&"staff_lift", {position = tip})
 				_next()
 		&"lightning_ball":
 			if targets.discs.is_empty():
