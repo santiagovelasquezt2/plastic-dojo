@@ -1,6 +1,11 @@
 @tool
 extends Node3D
 
+const StageContacts := preload("res://scripts/stages/staring_forest_stage.gd").StageContacts
+# Local fighter heights. No exact boundary is visible in the capture.
+@export var kill_x := 7.6
+@export var kill_y := -2.0
+
 # N1 projected endpoints in the Z = 0 lane. The bridge shares a single mesh
 # with both landings. Short bevels join the 1–2 pixel height differences
 # without presenting a vertical edge to a moving foot.
@@ -53,28 +58,51 @@ func _ready() -> void:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if Engine.is_editor_hint():
 		return
-	_surface($Floor, FLOOR, 0.32)
+	var path := PackedVector2Array()
+	for pixel in FLOOR:
+		var p := _point(pixel, 0)
+		path.append(Vector2(p.x, p.y))
+	StageContacts.floor_slabs($Floor, path, 0.32)
+	add_child(StageContacts.new())
+	# Leave the exterior fall lanes open beyond both cliff edges.
+	var walls := StaticBody3D.new()
+	walls.name = "Walls"
+	walls.collision_mask = 0
+	add_child(walls)
+	for side in [-1, 1]:
+		var shape := CollisionShape3D.new()
+		var wall := BoxShape3D.new()
+		wall.size = Vector3(0.4, 16, 2)
+		shape.shape = wall
+		shape.position = Vector3(side * 7.2, 6, 0)
+		walls.add_child(shape)
 	for key in SHELVES:
-		_surface(get_node(NodePath(key)), SHELVES[key], 0.45)
+		var ends: Array = SHELVES[key]
+		StageContacts.platform(get_node(NodePath(key)), _point(ends[0], 0), _point(ends[1], 0), 0.45)
+	# Short sections of the diagonal line at A 3210, either side of the
+	# clear centre drop. The fighter pins its hand directly to layer 2.
+	_bar("LeftBar", Vector2(295, 106), Vector2(309, 109))
+	_bar("RightBar", Vector2(325, 112), Vector2(348, 117))
 
 
 func _point(pixel: Vector2, depth: float) -> Vector3:
 	return Vector3((pixel.x - 320) / PIXELS_PER_METRE, (314 - pixel.y) / PIXELS_PER_METRE, depth)
 
 
-func _surface(body: StaticBody3D, profile: Array, half_depth: float) -> void:
-	var faces := PackedVector3Array()
-	var across := Vector3.BACK * (2 * half_depth)
-	for i in range(1, profile.size()):
-		var a := _point(profile[i - 1], -half_depth)
-		var b := _point(profile[i], -half_depth)
-		faces.append_array([a, b, b + across, a, b + across, a + across])
-	var surface := ConcavePolygonShape3D.new()
-	surface.backface_collision = false
-	surface.set_faces(faces)
-	var collision := CollisionShape3D.new()
-	collision.shape = surface
-	body.add_child(collision)
+func _bar(label: String, start: Vector2, end: Vector2) -> void:
+	var bar := StageContacts.new_deck(self, label)
+	var a := _point(start, 0)
+	var b := _point(end, 0)
+	StageContacts.platform(bar, a, b, 0.09)
+	var rail := MeshInstance3D.new()
+	rail.mesh = BoxMesh.new()
+	rail.position = (a + b) * 0.5 + Vector3.DOWN * 0.025
+	rail.rotation.z = atan2(b.y - a.y, b.x - a.x)
+	rail.scale = Vector3(a.distance_to(b), 0.05, 0.18)
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color("dbab55")
+	rail.material_override = brass
+	bar.add_child(rail)
 
 
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:

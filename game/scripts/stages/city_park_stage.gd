@@ -1,7 +1,15 @@
 @tool
 extends Node3D
 
+const StageContacts := preload("res://scripts/stages/staring_forest_stage.gd").StageContacts
+# Local fighter heights. No exact boundary is visible in the capture.
+@export var kill_x := 7.0
+@export var kill_y := -2.0
+
 # Units on the 640 x 360 P1 plate. One metre spans a fighter at Z = 0.
+# The observed hill is a flat scoring zone. A configurable crown permits
+# sloped play while retaining the measured P1 stripe and spawn heights.
+@export_range(0, 0.4, 0.01) var hill_rise := 0.0
 const SCALE_PX := 64.0
 const LEFT := [Vector2(-88, 204 - 190 * 47.0 / 102), Vector2(102, 204)]
 const RIGHT := [Vector2(475, 207), Vector2(665, 207 - 190 * 60.0 / 165)]
@@ -70,24 +78,65 @@ func _ready() -> void:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if Engine.is_editor_hint():
 		return
+	add_child(StageContacts.new())
+	$Floor.physics_material_override = PhysicsMaterial.new()
+	$Floor.physics_material_override.friction = 0.78
+	if hill_rise > 0:
+		$Floor/Lane.disabled = true
+		var path := PackedVector2Array([Vector2(-248, 0) / SCALE_PX, Vector2(-62, 0) / SCALE_PX,
+				Vector2(0, hill_rise), Vector2(54, 0) / SCALE_PX, Vector2(185, 0) / SCALE_PX])
+		StageContacts.floor_slabs($Floor, path, 1.0)
+		for i in [1, 2]:
+			var ramp := MeshInstance3D.new()
+			var a := path[i]
+			var b := path[i + 1]
+			ramp.mesh = BoxMesh.new()
+			ramp.rotation.z = (b - a).angle()
+			ramp.scale = Vector3(a.distance_to(b), 0.05, 1.25)
+			ramp.position = Vector3((a.x + b.x) / 2, hill_rise / 2 - 0.025, 0)
+			var stone := StandardMaterial3D.new()
+			stone.albedo_color = Color("7c7981")
+			ramp.material_override = stone
+			add_child(ramp)
 	_roof($LeftRoof, LEFT)
 	_roof($RightRoof, RIGHT)
+	# Low seats occupy only the recesses outside the open 102–475 lane.
+	_bench("LeftBench", 87)
+	_bench("RightBench", 490)
+
+
+func _bench(label: String, pixel: float) -> void:
+	var seat := StageContacts.new_deck(self, label)
+	seat.position = Vector3(pixel - 320, 22, 0) / SCALE_PX
+	var half := Vector3.RIGHT * 15 / SCALE_PX
+	StageContacts.platform(seat, -half, half, 0.22)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("623e38")
+	for x in [-0.16, 0.0, 0.16]:
+		var board := MeshInstance3D.new()
+		board.mesh = BoxMesh.new()
+		board.material_override = wood
+		if x == 0:
+			board.scale = Vector3(30 / SCALE_PX, 0.06, 0.44)
+			board.position.y = -0.03
+		else:
+			board.scale = Vector3(0.06, 0.29, 0.34)
+			board.position = Vector3(x, -0.2, 0)
+		seat.add_child(board)
 
 
 func _roof(body: StaticBody3D, profile: Array) -> void:
-	var a := Vector3(profile[0].x - 320, 325 - profile[0].y, -36) / SCALE_PX
-	var b := Vector3(profile[1].x - 320, 325 - profile[1].y, -36) / SCALE_PX
-	var across := Vector3.BACK * 72.0 / SCALE_PX
-	var surface := ConcavePolygonShape3D.new()
-	surface.backface_collision = false
-	surface.set_faces([a, b, b + across, a, b + across, a + across])
-	var collision := CollisionShape3D.new()
-	collision.shape = surface
-	body.add_child(collision)
+	# K 719: the scoring strip is level, the tile pitches carry
+	# downhill momentum. Coefficients are gameplay tuning.
+	body.physics_material_override = PhysicsMaterial.new()
+	body.physics_material_override.friction = 0.30
+	var a := Vector3(profile[0].x - 320, 325 - profile[0].y, 0) / SCALE_PX
+	var b := Vector3(profile[1].x - 320, 325 - profile[1].y, 0) / SCALE_PX
+	StageContacts.platform(body, a, b, 36 / SCALE_PX)
 
 
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
-	if deck != $LeftRoof and deck != $RightRoof:
+	if deck.get_parent() != self or not deck.is_in_group(&"one_way_platform"):
 		return
 	if dropping:
 		fighter.add_collision_exception_with(deck)
