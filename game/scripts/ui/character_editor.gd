@@ -120,6 +120,8 @@ func _ready() -> void:
 	_inset.shadow_offset = Vector2(4, 5)
 	_inset.shadow_color = Color(.36, .14, 0, .46)
 	_dialog.draw.connect(_draw_dialog)
+	# Hide the parts footer while the save dialog owns the prompt row.
+	_dialog.visibility_changed.connect(queue_redraw)
 	pads.prompts_changed.connect(_dialog.queue_redraw)
 	# The case is centered at x=1008. Place the axis at the study's x=1005.
 	_turntable.position.x = -3.0 * ($Preview/Camera as Camera3D).size / 486.0
