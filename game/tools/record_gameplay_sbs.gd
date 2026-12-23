@@ -272,19 +272,23 @@ func _stage_move() -> bool:
 			lens = Vector3(2.25, 1.23, 5.25)
 		"victory":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+			arena.outfits = arena.outfits.duplicate()
 			arena.outfits[0] = preload("res://scenes/characters/master_bao.tscn")
 			arena.score_limit = 1
 			var mill := arena.stage
-			mill.get_node("SpawnP1").position = mill.get_node("SpawnP4").position
+			mill.get_node("SpawnP2").position = mill.get_node("SpawnP1").position
+			mill.get_node("SpawnP1").position = mill.get_node("SpawnP3").position
 			return true
 		"taunt":
 			arena.mode_name = "King of the Hill"
 			arena.seconds = 37
 			arena.select_stage(preload("res://scenes/stages/city_park.tscn"))
+			arena.outfits = arena.outfits.duplicate()
+			arena.outfits[1] = preload("res://scenes/characters/fighter_p1.tscn")
 			var park := arena.stage
 			park.get_node("SpawnP1").position = park.get_node("SpawnP4").position
 			park.get_node("SpawnP2").position = Vector3(.55, 0, 0)
-			park.get_node("Camera3D").position = Vector3(-1.86, 2.72, 9.75)
+			park.get_node("Camera3D").position = Vector3(-1.79, 2.62, 9.75)
 			return true
 		_:
 			return false
@@ -479,6 +483,7 @@ func _drive_move(f: int, edge: bool) -> void:
 			if arena.hud.result == 1 and p1.action == &"victory" and p1.frame >= 12:
 				_once(shot)
 		"taunt":
+			arena.camera.position.x = -1.79 + .11 * smoothstep(8, 56, f)
 			if edge and f == 4:
 				arena._press(1, &"taunt", Vector2.ZERO)
 			if p2.action == &"taunt" and p2.frame >= 12:

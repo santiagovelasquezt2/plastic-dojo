@@ -272,7 +272,7 @@ func _draw_banner() -> void:
 func _draw_result() -> void:
 	var heading := "TIE!" if result == 0 else "WINNER!"
 	var unit := size / BASE
-	draw_set_transform(Vector2(640, 506) * unit, 0, unit * Vector2(.42, 1.06))
+	draw_set_transform(Vector2(640, 506) * unit, 0, unit * Vector2(.49, 1.06))
 	var origin := Vector2(-200, 0)
 	draw_string_outline(_bold, origin + Vector2(4, 3), heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 9, Color.BLACK)
 	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 6, Color.WHITE)

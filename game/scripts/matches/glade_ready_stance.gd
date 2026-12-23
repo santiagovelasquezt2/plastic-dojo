@@ -164,8 +164,8 @@ func _gesture(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 		var left := 1 - smoothstep(5, 15, t) + smoothstep(59, 76, t)
 		var reach := right if side > 0 else left
 		var cross := left if side > 0 else right
-		var angle := side * (9 + 96 * reach - 44 * cross)
-		_arms(leg, angle, side * (8 + 105 * reach - 143 * cross), _frontal, cross * .8)
+		var angle := side * (9 + 96 * reach - 102 * cross)
+		_arms(leg, angle, side * (8 + 105 * reach - 143 * cross), _frontal, cross * .55)
 	elif fighter.action == &"taunt":
 		var rise := smoothstep(0, 16, t) * (1 - smoothstep(23, 43, t))
 		var counter := smoothstep(28, 36, t) * (1 - smoothstep(36, 53, t))
@@ -199,7 +199,7 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 		var settle := fighter.action == &"victory"
 		var height := .842 + .016 * sin(fighter.frame * .25)
 		if settle:
-			height = .852 - .11 * (1 - smoothstep(0, 12, minf(absf(fighter.frame - 18), absf(fighter.frame - 59))))
+			height = .852 - .165 * (1 - smoothstep(0, 12, minf(absf(fighter.frame - 18), absf(fighter.frame - 59))))
 		if fighter.grounded:
 			_pelvis.global_position.y = lerpf(_pelvis.global_position.y, fighter._ground_y + height, _frontal)
 		var tilt := clampf(fighter._motion.targets()[1], -15, 15)

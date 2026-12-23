@@ -15,8 +15,8 @@ void fragment() {
 	float r = length(p);
 	float edge = smoothstep(.21, .65, r);
 	float spokes = cos(24. * (atan(p.y, p.x) - phase));
-	float ray = smoothstep(-.12, .12, spokes) * smoothstep(.055, .15, r);
-	float gold = ray * .66 + .10;
+	float ray = smoothstep(-.28, .28, spokes) * smoothstep(.09, .21, r);
+	float gold = ray * .57 + .085;
 	float shade = .94 * edge;
 	ALPHA = mix(gold, 1., shade);
 	ALBEDO = mix(vec3(1., .46, .08), vec3(1., .88, .19), ray) *
