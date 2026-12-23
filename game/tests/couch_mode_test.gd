@@ -120,12 +120,14 @@ func _run() -> void:
 			await _shot("title")
 		_tap(START if family == 0 else OKAY)
 		_check(host.front.menu_owner == 0 and pads.seat_device(0) == id, "first Start or confirm")
-		_check(not title.waiting and title.cursor == 0, "default Quick Match")
+		_check(not title.waiting and title.cursor == 0, "default MULTIPLAYER")
 		_tap(DOWN, guest)
 		_check(title.cursor == 0 and pads.seat_device(1) == -1, "only host navigates")
 		if not family:
 			await _shot("main_menu")
-		_tap(OKAY)
+		# Quick Match is no longer a Main Menu line (Main Menu has only the 5 console
+		# items). The Quick Match popup is still programmatically available.
+		title.quick.open()
 		_check(title.quick.visible and title.quick.count == 1 and title.quick.stage == -1, "open quick")
 		if not family:
 			await _shot("quick_match")
@@ -138,8 +140,10 @@ func _run() -> void:
 		_check(not title.quick.visible, "cancel quick")
 		if review:
 			if not family:
-				_tap(DOWN)
-				_tap(OKAY)
+				# Players/lobby lives inside Multiplayer now.
+				_tap(OKAY) # MULTIPLAYER
+				_check(menu.visible and not title.visible, "multiplayer menu")
+				_tap(JOY_BUTTON_Y) # Players preset
 				await _shot("lobby_botfill")
 				_tap(JOY_BUTTON_Y)
 				_tap(UP)
@@ -170,9 +174,15 @@ func _run() -> void:
 func _walk(guest: int) -> void:
 	var menu = host.menu
 	var panel = menu.controllers
+	# Main Menu has only the 5 console items. Players lobby lives inside
+	# Multiplayer (MULTIPLAYER -> Y/preset).
 	_stick(JOY_AXIS_LEFT_Y, .9)
-	_check(title.cursor == 1, "stick to Players")
+	_check(title.cursor == 1, "stick to CHALLENGES")
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	_check(title.cursor == 0, "stick back to MULTIPLAYER")
 	_tap(OKAY)
+	_check(menu.visible and not title.visible, "multiplayer menu open")
+	_tap(JOY_BUTTON_Y)
 	_check(panel.players and panel.cursor == 1 and not pads.auto_join, "CPU lobby")
 	_tap(START, guest)
 	_check(pads.seat_device(1) == guest and panel.players, "Start replaces CPU")
@@ -182,7 +192,6 @@ func _walk(guest: int) -> void:
 	_check(panel.players and panel.owner_seat == 0, "spectator cannot dismiss lobby")
 	_tap(JOY_BUTTON_Y)
 	_check(title.visible and not panel.visible, "Done")
-	_tap(DOWN)
 	_tap(OKAY)
 	_check(menu.visible and menu.page == menu.Page.LEVEL, "level")
 	_tap(DOWN)
@@ -236,6 +245,8 @@ func _walk(guest: int) -> void:
 		_tap(BACK)
 		await process_frame
 	_check(title.visible, "return from solo")
+	# CHALLENGES (1) -> TUTORIAL (2) -> CHARACTER EDITOR (3)
+	_tap(DOWN)
 	_tap(DOWN)
 	_tap(OKAY)
 	var editor := host.get_node_or_null("CharacterEditor")
@@ -290,8 +301,9 @@ func _walk(guest: int) -> void:
 	_tap(RIGHT)
 	_check(pads.match_hints, "enable match hints from title settings")
 	_tap(BACK)
-	_tap(DOWN)
-	_tap(OKAY)
+	# Quick Match is no longer a Main Menu line; use the preserved
+	# programmatic API, then confirm play.
+	title.quick.open()
 	_tap(OKAY)
 	var arena := host.get_node_or_null("GladeMatch")
 	_check(arena != null, "two presses to play")
