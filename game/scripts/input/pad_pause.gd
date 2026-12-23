@@ -29,6 +29,14 @@ func _exit_tree() -> void:
 		get_tree().paused = false
 
 
+## Called after the HUD subscribes. A lobby owner may have lost their
+## connection before the match and its pause node existed.
+func check_reservations() -> void:
+	for seat in players:
+		if pads.disconnected(seat) and not _missing.has(seat):
+			_disconnected(seat)
+
+
 func pause() -> void:
 	_manual = true
 	_update()

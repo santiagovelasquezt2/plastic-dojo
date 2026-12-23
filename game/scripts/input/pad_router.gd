@@ -7,6 +7,7 @@ signal action_released(seat: int, action: StringName)
 signal seat_joined(seat: int)
 signal seat_disconnected(seat: int)
 signal seat_reconnected(seat: int)
+signal match_join_requested(device: int)
 signal menu_convention_changed
 signal prompts_changed
 
@@ -97,20 +98,24 @@ func _attach(pad: Device) -> void:
 		if not _received_input:
 			_set_prompt(pad.kind)
 		menu_convention_changed.emit()
-	# Match serial first, then GUID + name. With indistinguishable pads, the
-	# lowest matching vacant seat wins. Other replacements must press to join.
-	var fallback := -1
+	# An exact identity takes priority over a transport alias. Never guess
+	# between two possible owners of a renamed pad.
+	var best := Device.Match.NONE
+	var owner := -1
 	for seat in Actions.SEATS:
 		var old := _seats[seat]
-		if not old or old.id >= 0 or not pad.matches(old):
+		if not old or old.id >= 0:
 			continue
-		if not pad.serial.is_empty() and pad.serial == old.serial:
-			_assign(seat, pad)
-			return
-		if fallback < 0:
-			fallback = seat
-	if fallback >= 0:
-		_assign(fallback, pad)
+		var evidence := pad.identity_match(old)
+		if evidence > best:
+			best = evidence
+			owner = seat
+		elif evidence == best and best == Device.Match.ALIAS:
+			owner = -1
+	if owner >= 0:
+		if pad.serial.is_empty():
+			pad.serial = _seats[owner].serial
+		_assign(owner, pad)
 
 
 func _detach(id: int) -> void:
@@ -130,30 +135,27 @@ func _detach(id: int) -> void:
 		seat_disconnected.emit(seat)
 
 
-## Lobby can request an explicit seat. A first button press calls join(id).
-func join(id: int, requested := -1) -> int:
+## Only leave() releases a reservation. A disconnected owner still occupies
+## the slot even though seat_device() returns -1.
+func join(id: int, requested := -1, limit := Actions.SEATS) -> int:
 	var pad := _connected.get(id) as Device
-	if not pad or requested >= Actions.SEATS:
+	limit = clampi(limit, 0, Actions.SEATS)
+	if not pad or requested >= limit:
 		return -1
 	var seat := _seats.find(pad)
 	if seat >= 0:
 		return seat
 	if requested >= 0:
-		if seat_device(requested) >= 0 or requested in keyboard_seats:
+		if _seats[requested] or requested in keyboard_seats:
 			return -1
 		seat = requested
 	else:
-		for i in Actions.SEATS:
-			if _seats[i] and _seats[i].id < 0 and i not in keyboard_seats:
+		for i in preferred_seats:
+			if i >= 0 and i < limit and not _seats[i] and i not in keyboard_seats:
 				seat = i
 				break
 		if seat < 0:
-			for i in preferred_seats:
-				if not _seats[i] and i not in keyboard_seats:
-					seat = i
-					break
-		if seat < 0:
-			for i in Actions.SEATS:
+			for i in limit:
 				if not _seats[i] and i not in keyboard_seats:
 					seat = i
 					break
@@ -212,7 +214,13 @@ func seat_label(seat: int) -> String:
 
 
 func remembered_kind(seat: int) -> StringName:
-	return _seats[seat].kind if _seats[seat] else seat_kinds[seat]
+	if _seats[seat]:
+		return _seats[seat].kind
+	return &"keyboard" if seat in keyboard_seats else &""
+
+
+func disconnected(seat: int) -> bool:
+	return _seats[seat] != null and _seats[seat].id < 0
 
 
 func _set_prompt(kind: StringName) -> void:
@@ -296,23 +304,30 @@ func _input(event: InputEvent) -> void:
 	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and _connected.has(event.device):
 		var pad := _connected[event.device]
 		if event is InputEventJoypadMotion:
-			pad.motion(event)
-			if absf(event.axis_value) >= Actions.MENU_RELEASE:
+			if pad.motion(event) >= Actions.MENU_RELEASE:
 				_received_input = true
 				_set_prompt(pad.kind)
 			if seat >= 0:
 				_refresh(seat)
+			elif get_tree().paused:
+				get_viewport().set_input_as_handled()
 			return
-		if event.pressed:
+		if event.pressed and event.button_index in Actions.BUTTONS and event.button_index not in [
+				JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
 			_received_input = true
 			_set_prompt(pad.kind)
-		if seat < 0 and event.pressed and auto_join:
-			var was_paused := get_tree().paused
-			seat = join(event.device)
-			# A replacement pad's join press must not also attack or pause again.
-			if was_paused and seat >= 0:
+		if seat < 0 and get_tree().paused:
+			# An unseated pad cannot accept the CPU/keyboard handoff on the
+			# disconnect card, resume a manual pause or navigate its options.
+			get_viewport().set_input_as_handled()
+			return
+		if seat < 0 and event.pressed and auto_join and (
+				event.button_index == JOY_BUTTON_START or ui_action(event) == &"ui_accept"):
+			if match_join_requested.has_connections():
+				match_join_requested.emit(event.device)
 				get_viewport().set_input_as_handled()
 				return
+			seat = join(event.device)
 		held = pad.held
 	if seat < 0:
 		return
@@ -513,8 +528,10 @@ func rumble_preset(seat: int, preset: StringName) -> void:
 
 
 # Simulation only substitutes enumeration. Events take the normal viewport path.
-func simulate_connect(id: int, pad_name: String, guid := "", vendor := 0, product := 0, serial := "") -> void:
-	_attach(Device.new(id, pad_name, guid, {"vendor_id": vendor, "product_id": product, "serial_number": serial}))
+func simulate_connect(id: int, pad_name: String, guid := "", vendor := 0, product := 0,
+		serial := "", path := "", raw_name := "") -> void:
+	_attach(Device.new(id, pad_name, guid, {"vendor_id": vendor, "product_id": product,
+			"serial_number": serial, "path": path, "raw_name": raw_name}))
 
 
 func simulate_disconnect(id: int) -> void:

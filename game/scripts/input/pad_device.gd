@@ -9,7 +9,10 @@ var id: int
 var label: String
 var guid: String
 var serial: String
+var path: String
 var kind: StringName
+var model: StringName
+var _signed_triggers := {}
 var held := {}
 var left := Vector2.ZERO
 var right := Vector2.ZERO
@@ -19,14 +22,24 @@ var _navigation := {}
 
 func _init(device: int, pad_name: String, pad_guid: String, info: Dictionary) -> void:
 	id = device
-	label = pad_name
-	guid = pad_guid.to_lower()
-	serial = info.get("serial_number", "")
-	kind = classify(label + " " + str(info.get("raw_name", "")), guid,
-		info.get("vendor_id", 0), info.get("product_id", 0))
+	label = pad_name.strip_edges()
+	guid = pad_guid.strip_edges().to_lower()
+	serial = str(info.get("serial_number", "")).strip_edges().to_lower()
+	path = str(info.get("path", info.get("device_path", ""))).strip_edges()
+	var raw := str(info.get("raw_name", "")).strip_edges()
+	if label.is_empty():
+		label = raw
+	var names := _compact(label + " " + raw)
+	var ids := _usb_ids(guid, info.get("vendor_id", 0), info.get("product_id", 0))
+	kind = _family(names, guid, ids)
+	model = _model(names, ids)
 
 
-static func classify(pad_name: String, pad_guid: String, vendor: int, product: int) -> StringName:
+static func _compact(value: String) -> String:
+	return value.to_lower().replace(" ", "").replace("-", "").replace("_", "")
+
+
+static func _usb_ids(pad_guid: String, vendor: int, product: int) -> Vector2i:
 	# SDL GUIDs store USB VID and PID in little endian at bytes 4 and 8.
 	var hex := pad_guid.replace("-", "").strip_edges()
 	if hex.length() == 32 and hex.is_valid_hex_number():
@@ -34,11 +47,20 @@ static func classify(pad_name: String, pad_guid: String, vendor: int, product: i
 			vendor = (hex.substr(10, 2) + hex.substr(8, 2)).hex_to_int()
 		if product <= 0:
 			product = (hex.substr(18, 2) + hex.substr(16, 2)).hex_to_int()
-	if vendor == 0x054c and product in SONY_PRODUCTS:
+	return Vector2i(vendor, product)
+
+
+static func classify(pad_name: String, pad_guid: String, vendor: int, product: int) -> StringName:
+	return _family(_compact(pad_name), pad_guid.to_lower(), _usb_ids(pad_guid, vendor, product))
+
+
+static func _family(compact: String, pad_guid: String, ids: Vector2i) -> StringName:
+	if ids.x == 0x054c and ids.y in SONY_PRODUCTS:
 		return &"playstation"
-	if vendor == 0x045e or pad_guid.to_lower().begins_with("__xinput"):
+	if ids.x == 0x045e or pad_guid.begins_with("__xinput"):
 		return &"xbox"
-	var compact := pad_name.to_lower().replace(" ", "").replace("-", "").replace("_", "")
+	if ids.x == 0x057e:
+		return &"switch"
 	for token in ["dualsense", "dualshock", "playstation", "ps5controller", "ps4controller", "ps3controller"]:
 		if token in compact:
 			return &"playstation"
@@ -46,15 +68,64 @@ static func classify(pad_name: String, pad_guid: String, vendor: int, product: i
 		return &"playstation"
 	if "xbox" in compact or "xinput" in compact or "x360" in compact or "microsoftwirelesscontroller" in compact:
 		return &"xbox"
-	if vendor == 0x057e or "nintendo" in compact or "switchpro" in compact or "joycon" in compact:
+	if "nintendo" in compact or "switchpro" in compact or "joycon" in compact:
 		return &"switch"
 	return &"generic"
 
 
-func matches(other: RefCounted) -> bool:
-	if not serial.is_empty() and not other.serial.is_empty():
-		return serial == other.serial
-	return label == other.label and guid == other.guid
+# Restrict transport aliases to compatible models. A DS4 is not a PS5
+# controller, even though both display the same face glyphs.
+func _model(names: String, ids: Vector2i) -> StringName:
+	match kind:
+		&"playstation":
+			if "dualsenseedge" in names or ids.y == 0x0df2:
+				return &"edge"
+			if "ps5" in names or "dualsense" in names or ids.y == 0x0ce6:
+				return &"ps5"
+			if "ps4" in names or "dualshock4" in names or ids.y in [0x05c4, 0x09cc, 0x0ba0]:
+				return &"ps4"
+		&"xbox":
+			if "360" in names or ids.y == 0x028e:
+				return &"360"
+			if "elite" in names:
+				return &"elite"
+			if "series" in names or ids.y in [0x0b12, 0x0b13]:
+				return &"series"
+			if "xboxone" in names or ids.y in [0x02d1, 0x02dd, 0x02e0, 0x02fd]:
+				return &"one"
+			if "xboxwirelesscontroller" in names:
+				return &"wireless"
+		&"switch":
+			if "procontroller" in names or ids.y == 0x2009:
+				return &"pro"
+	return &""
+
+
+enum Match { NONE, ALIAS, EXACT, PATH, SERIAL }
+
+
+func identity_match(old: RefCounted) -> Match:
+	if kind != old.kind:
+		return Match.NONE
+	# A conflicting hardware identifier vetoes even an exact model match.
+	if not serial.is_empty() and not old.serial.is_empty():
+		return Match.SERIAL if serial == old.serial else Match.NONE
+	if not path.is_empty() and not old.path.is_empty():
+		return Match.PATH if path == old.path else Match.NONE
+	var same_name := _compact(label) == _compact(old.label)
+	if same_name and guid == old.guid:
+		return Match.EXACT
+	if model.is_empty() or old.model.is_empty():
+		return Match.NONE
+	if model != old.model and not (kind == &"xbox" and &"wireless" in [model, old.model]
+			and (model in [&"one", &"series"] or old.model in [&"one", &"series"])):
+		return Match.NONE
+	# A new GUID alone might belong to a second pad. Require a known name
+	# variant or the SDL bus changing between Bluetooth (05) and USB (03).
+	if not same_name or (guid.left(4) in ["0300", "0500"] and old.guid.left(4) in ["0300", "0500"]
+			and guid.left(4) != old.guid.left(4)):
+		return Match.ALIAS
+	return Match.NONE
 
 
 func clear() -> void:
@@ -65,7 +136,10 @@ func clear() -> void:
 	_navigation.clear()
 
 
-func motion(event: InputEventJoypadMotion) -> void:
+# SDL maps the raw HID axes to Godot's right stick and trigger constants.
+# Mapped triggers already rest at zero. Only rescale an axis if this
+# connection has actually reported a signed rest value.
+func motion(event: InputEventJoypadMotion) -> float:
 	var value := event.axis_value
 	match event.axis:
 		JOY_AXIS_LEFT_X:
@@ -77,6 +151,10 @@ func motion(event: InputEventJoypadMotion) -> void:
 		JOY_AXIS_RIGHT_Y:
 			right.y = -value
 		JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
+			if value < -.5:
+				_signed_triggers[event.axis] = true
+			if _signed_triggers.has(event.axis):
+				value = (value + 1.0) * .5
 			if value >= Actions.TRIGGER_PRESS:
 				_triggers[event.axis] = true
 			elif value <= Actions.TRIGGER_RELEASE:
@@ -85,6 +163,8 @@ func motion(event: InputEventJoypadMotion) -> void:
 				held.erase(&"pose")
 			else:
 				held[&"pose"] = 1.0
+		_:
+			return 0.0
 	# Only navigate once per deflection. Re-arm at centre or on reversal.
 	if event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
 		if absf(value) <= Actions.MENU_RELEASE:
@@ -95,3 +175,4 @@ func motion(event: InputEventJoypadMotion) -> void:
 				event.set_meta(&"pads_ui", &"ui_left" if value < 0 else &"ui_right")
 			else:
 				event.set_meta(&"pads_ui", &"ui_up" if value < 0 else &"ui_down")
+	return absf(value)
