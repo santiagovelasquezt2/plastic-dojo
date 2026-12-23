@@ -23,18 +23,18 @@ void fragment() {
 	float low = 1.0 - smoothstep(1.05, 2.7, local.y);
 	float flowers = smoothstep(0.38, 0.86, far_side) * (1.0 - smoothstep(1.24, 1.62, far_side));
 	float casting = smoothstep(0.41, 1.74, far_side);
-	float r = 1.01 + 0.25 * casting + 1.25 * low * flowers;
+	float r = 1.02 + 0.19 * casting + 1.39 * low * flowers;
 	float banks = smoothstep(2.65, 6.6, far_side);
 	// The outcrop and its lantern project in front of the more distant
 	// trunk and carving. Keep the cap as soft as the underlying stone.
 	float outcrop = 1.0 - smoothstep(1.95, 2.48, far_side);
-	float edge_blur = frame * (2.1 + 1.38 * max(outcrop, 0.7 * low)) * (1.0 - banks);
-	r += edge_blur + 2.12 * banks;
+	float edge_blur = frame * (1.48 + 2.62 * max(outcrop, 0.62 * low)) * (1.0 - banks);
+	r += edge_blur + 2.02 * banks;
 	r += 4.65 * foreground;
 	// Keep the returning roof corners visible while the risers dissolve.
 	float roof = smoothstep(7.2, 9.2, far_side) * (1.0 - smoothstep(11.5, 14.0, far_side));
 	r -= 0.98 * roof * smoothstep(4.3, 6.2, local.y);
-	r += 0.53 * smoothstep(13.0, 17.5, far_side);
+	r += 0.72 * smoothstep(13.0, 17.5, far_side);
 
 	vec2 radius = vec2(1.018 * VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * r / 360.0;
 	vec2 dir = vec2(1.0, 0.0);

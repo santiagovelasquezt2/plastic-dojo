@@ -21,17 +21,21 @@ void fragment() {
 		halo += 0.25 * textureLod(scene, uv + 17.0 * pixel * d, lod + 4.28).rgb;
 	}
 	float sky = smoothstep(0.145, 0.73, halo.b);
-	vec3 color = mix(focused, scatter, 0.298 + 0.145 * edge + 0.019 * sky);
+	vec3 color = mix(focused, scatter, 0.253 + 0.135 * edge + 0.018 * sky);
 	color = mix(color, bloom, 0.054 + 0.047 * edge);
 	color += max(bloom - color, vec3(0.0)) * 0.124;
 	// Preserve the broad penumbra on the sky side of the contour, too.
 	vec3 spill = max(halo - vec3(0.135), vec3(0.0));
 	color += spill * (0.092 + 0.16 * sky) * (1.0 - color);
 	color += (halo - focused) * 0.25 * sky;
+	// The bright sky spills just over the skyline. Weight the soft ring
+	// by its daylight content so dark stone and brass keep their relief.
+	float skylight = smoothstep(0.33, 0.8, bloom.b) * smoothstep(0.21, 0.68, bloom.g);
+	color += skylight * max(bloom - focused, vec3(0.0)) * vec3(0.075, 0.089, 0.117);
 	// The warm opening between the hills blooms more strongly than blue
 	// skylight. Derive the flare from the scene as the camera pans.
 	float hot = smoothstep(0.78, 0.991, bloom.g) * smoothstep(0.58, 0.91, bloom.r);
-	color += hot * vec3(0.03, 0.039, 0.012);
+	color += hot * vec3(0.039, 0.04, 0.008);
 	color += vec3(0.041, 0.041, 0.038) * (1.0 - smoothstep(0.0, 0.24, color.g));
 	color *= 1.0 - edge * mix(0.18, 0.055, sky);
 	color *= 1.0 - (0.12 + 0.18 * p.x * p.x) * smoothstep(0.87, 1.02, uv.y);
@@ -40,6 +44,6 @@ void fragment() {
 	vec3 seed = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
 	seed += dot(seed, seed.yzx + 33.33);
 	float grain = fract((seed.x + seed.y) * seed.z) - 0.5;
-	color += grain * (0.004 + 0.003 * smoothstep(0.04, 0.17, color.g));
+	color += grain * (0.005 + 0.005 * smoothstep(0.04, 0.17, color.g));
 	COLOR = vec4(color, 1.0);
 }
