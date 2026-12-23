@@ -4,24 +4,26 @@ The [City Park survey](../../../../research/spec/stages_all.md#city-park) identi
 
 ## Build and test
 
-Run from the worktree root with Blender 4.3, NumPy, Pillow and Godot 4.8. The generator reads no footage or reference images. The GLB carries geometry, UVs and painted vertex colors. Load the stage scene to apply the five procedural maps, lighting and lens shader.
+Run from the worktree root with Blender 4.3, NumPy, Pillow and Godot 4.8. The generator reads no footage or reference images. The GLB carries geometry, UVs and painted vertex colors. Load the stage scene to apply the six procedural maps, lighting and lens shader.
 
 ```bash
-blender --background --factory-startup --python-exit-code 1 --python game/tools/blender/build_stage_park.py
-./play.sh --headless --import
-./play.sh --headless --fixed-fps 60 --script res://tests/stage_park_test.gd
-./play.sh --headless --fixed-fps 120 --script res://tests/stage_park_test.gd
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+"$slot" blender --background --factory-startup --python-exit-code 1 --python game/tools/blender/build_stage_park.py
+"$slot" ./play.sh --headless --import
+"$slot" ./play.sh --headless --fixed-fps 60 --script res://tests/stage_park_test.gd
+"$slot" ./play.sh --headless --fixed-fps 120 --script res://tests/stage_park_test.gd
 ```
 
 Each invocation should print `[STAGE_PARK] PASS`. The test explicitly switches Jolt between 60 and 120 physics ticks per second. It checks the projection, material assignments, spawns, lane, roof ends and wall limits. A character body passes upward, lands, drops through and walks both ways on each pitch.
 
 ## Orchestrator captures
 
-Run this Bash block from the worktree root. For a Forward+ comparison on a graphics workstation, replace the first two lines with `renderer=forward_plus` and `run=(./play.sh --rendering-method forward_plus)`. This keeps the two sets of images separate.
+Run this Bash block from the worktree root. For a Forward+ comparison on a graphics workstation, set `renderer=forward_plus` and `run=("$slot" ./play.sh --rendering-method forward_plus)`. This keeps the two sets of images separate.
 
 ```bash
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
 renderer=compatibility
-run=(xvfb-run -a ./play.sh --rendering-method gl_compatibility --rendering-driver opengl3)
+run=("$slot" xvfb-run -a ./play.sh --rendering-method gl_compatibility --rendering-driver opengl3)
 capture_city_park() {
   local plate="$1" ref="$2"
   local shot="/tmp/city_park/$renderer/$plate.png"
@@ -50,6 +52,12 @@ capture_city_park wide /workspace/plastic-dojo-rebuild-ref/frames/4FBm7_KmQbI/f_
 | P2 | Check moon against the curled ornament, tower axis near x398 and left roof against the tilted side building. |
 | P3 | Check the stone lamps, shallow steps and cool light on the irregular paving. Ignore the crown and glowing hill boundary. |
 | Wide | Check the end railings, canopy and full silhouette against the moon. The capture uses the same source recording as P1 and P2. |
+
+## Surface checks
+
+In the right-roof view, the brightest part of the dragon's outer rim passes through (367, 52) and (379, 69). The right trunk reaches about x511 at y89. The corner post of the far rail starts near (588, 90). These coordinates refer to the 640 × 360 panel, excluding the comparison header.
+
+The paving texture stores the bevel height in alpha. The mesh uses the same height field at a lower resolution. Check the reflection and the thin slate chips from both P1 and P3. The loaded scene hides the seat boards but preserves the one-way platforms.
 
 ## Interpretation and integration
 
