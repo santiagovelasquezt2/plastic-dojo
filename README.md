@@ -121,7 +121,9 @@ W and Up also aim upward. Aim down and jump to drop through a raised platform. W
 
 **Disconnects and pause.** A missing pad keeps its seat in Players and pauses a live match. Reconnect all missing pads to resume. A manual pause survives reconnection. A guest pad must wait while paused. To release the missing seat, use the keyboard or a remaining player’s pad to choose Continue with CPU. The CPU keeps the existing difficulty. A guest can then join. For P1 or P2 press K on the disconnect card to use that player's keyboard layout. Solo offers a keyboard replacement. Quit to Menu ends the session.
 
-**Identical pads.** The router uses serials or device paths when supplied, then name and GUID. It recognises common Bluetooth and USB name changes when there is one matching owner. If two pads report identical information, reconnect them in player order. If a changed name could belong to either player, reconnect on the original transport or explicitly release the seat. Use Identify to check the lineup.
+**Identical pads.** Reconnect in any order. A recognized serial, device path or unique name and GUID restores the seat automatically, including known Bluetooth and USB variants. If several players match, the [reconnect card](compare/controllers/identical_pads_claim.png) highlights one player at a time. Check the number, colour and controller. Use D-pad left or right to change players, then press a button on that player's controller. Each returning player claims once, including the last one. The same prompts work in Players and the menus.
+
+Back or 30 seconds without a claim stops the prompt and keeps the seats reserved. Press the displayed confirm button to try again, then press to claim. Play waits for every missing player or an explicit handoff. A different model or conflicting serial cannot take a reserved seat. If an extra pad reports exactly the same identity, only the players can tell it apart, so leave that pad idle during claims.
 
 **Saved settings.** The router stores these defaults in `user://input.cfg`. On macOS use Finder's **Go > Go to Folder** with `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/`. Swapping confirm and back leaves combat actions unchanged.
 
@@ -161,10 +163,11 @@ Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a play
 
 ## Controller prompt review
 
-Compare the [mixed Players panel](compare/controllers/mixed_lobby_ps5_xbox.png) and [opening HUD with Match hints ON](compare/controllers/mixed_hud_prompts.png). Both show the keyboard, DualSense, Xbox and a generic pad in the same order. The review script enables hints in memory for the capture and leaves your saved preference alone. Run the following on a graphical Linux host to refresh the two frames.
+Compare the [mixed Players panel](compare/controllers/mixed_lobby_ps5_xbox.png) and [opening HUD with Match hints ON](compare/controllers/mixed_hud_prompts.png). Both show the keyboard, DualSense, Xbox and a generic pad in the same order. The review script enables hints in memory for the capture and leaves your saved preference alone. The [reconnect card](compare/controllers/identical_pads_claim.png) shows two identical Xbox pads with Player 2 selected first. Run the following on a graphical Linux host to refresh the three frames.
 
 ```sh
 /workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --script res://tests/mixed_pads_test.gd -- --review
+/workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --script res://tests/identical_pads_test.gd -- --review
 ```
 
 The [glyph sheets](compare/controllers/glyph_sheet_all.png) show the procedural legends at 24, 48 and 96 px. The keyboard sheet follows the rebuild's P1 bindings in `glade_match.gd` (W, F, G, R, H, T and E), with Enter and Esc in menus.

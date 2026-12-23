@@ -26,6 +26,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(pads):
+		pads.set_claim_filter(Callable())
 	if _owns_pause:
 		get_tree().paused = false
 
@@ -33,9 +35,14 @@ func _exit_tree() -> void:
 ## Called after the HUD subscribes. A lobby owner may have lost their
 ## connection before the match and its pause node existed.
 func check_reservations() -> void:
+	pads.set_claim_filter(_human_seat)
 	for seat in players:
 		if pads.disconnected(seat) and not _missing.has(seat):
 			_disconnected(seat)
+
+
+func _human_seat(seat: int) -> bool:
+	return seat < players and seat not in bot_seats
 
 
 func pause() -> void:
@@ -63,7 +70,7 @@ func quit_to_menu() -> void:
 
 
 func _disconnected(seat: int) -> void:
-	if seat < players and seat not in bot_seats:
+	if _human_seat(seat):
 		print("[Pads] P%d disconnected" % (seat + 1))
 		_missing[seat] = true
 		interrupted.emit(seat)
