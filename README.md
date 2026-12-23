@@ -87,6 +87,18 @@ Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a play
 
 </details>
 
+## Controller prompt review
+
+The [glyph sheets](compare/controllers/glyph_sheet_all.png) show the procedural legends at 24, 48 and 96 px. The keyboard sheet follows the rebuild's P1 bindings in `glade_match.gd` (W, F, G, R, H, T and E), with Enter and Esc in menus. The table above describes an earlier layout.
+
+In a canvas draw callback, pass the seat's device kind to `PadGlyphs.action_button` and use the returned button in a `[button, text]` pair. `PadGlyphs.prompt_row` takes the top-left origin and glyph height, and returns the row bounds. Pass a null canvas to measure first. `PadGlyphs.controls_text(kind)` returns pairs for the controls screen.
+
+Regenerate all five PNGs on Linux with a graphical renderer.
+
+```sh
+xvfb-run -a ./play.sh --rendering-driver opengl3 --script res://tools/render_pad_glyphs_sheet.gd
+```
+
 ## Verify a checkout
 
 ```sh
