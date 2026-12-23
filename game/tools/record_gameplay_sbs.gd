@@ -68,6 +68,8 @@ func _setup() -> void:
 					_once("throw"))
 		"fish_arc":
 			prop = arena.mode.prop
+			arena.mode.origin = Vector3(.55, 4.02, 0) * p1.H
+			arena.mode.reset_prop()
 		"wall_rebound", "up_toss", "bank_slide":
 			for part: RigidBody3D in p2.bodies.values():
 				part.max_contacts_reported = 4
@@ -78,8 +80,15 @@ func _setup() -> void:
 			p1.health = 80
 		"victory":
 			_show_victory()
-		"nunchaku", "fish":
+		"nunchaku", "fish", "shuriken":
 			_equip(shot)
+			prop = p1.held_prop
+			if shot == "nunchaku":
+				_loose("nunchaku", 0, 0).pickup(p2)
+			elif shot == "shuriken":
+				_loose("clay_pot", p1.pelvis.global_position.x + .32, p1.pelvis.global_position.y + 11.8)
+		"staff_turn":
+			_equip("staff")
 		"crate_carry":
 			_equip("crate")
 		"pot_carry":
@@ -116,13 +125,14 @@ func _stage_move() -> bool:
 			lens = Vector3(0, .86, 5.0)
 		"fish_arc":
 			arena.mode_name = "Capture the Fish"
-			a = Vector2(-.46, .02)
-			b = Vector2(2.9, .19)
-			lens = Vector3(1.4, 1.08, 5.6)
+			arena.select_stage(preload("res://scenes/stages/lion_temple.tscn"))
+			a = Vector2(.26, 3.37)
+			b = Vector2(-1.46, 3.37)
+			lens = Vector3(2.2, 4.5, 8.1)
 		"staff_slide":
-			a = Vector2(-1.67, .03)
-			b = Vector2(2.35, .18)
-			lens = Vector3(.35, .92, 6.25)
+			a = Vector2(-2.5, .1)
+			b = Vector2(2.9, .19)
+			lens = Vector3(.06, 1.25, 8.1)
 		"wall_rebound":
 			a = Vector2(1.2, .14)
 			b = Vector2(1.72, .17)
@@ -170,10 +180,24 @@ func _stage_move() -> bool:
 			b = Vector2(.85, .09)
 			lens = Vector3(-.25, .95, 4.6)
 		"fish":
-			b = Vector2(.65, .07)
+			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
+			a = Vector2(-5.74, .86)
+			b = Vector2(-6.66, .86)
+			lens = Vector3(-5.48, 1.16, 9.35)
 		"nunchaku":
-			a = Vector2(-1, .03)
-			b = Vector2(.72, .08)
+			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+			a = Vector2(-1.95, 3.52)
+			b = Vector2(-.08, 3.48)
+			lens = Vector3(-1.03, 4.17, 4.08)
+		"shuriken":
+			arena.select_stage(preload("res://scenes/stages/ninja_hideout.tscn"))
+			a = Vector2(-3.56, 1.93)
+			b = Vector2(2.06, 5.30)
+			lens = Vector3(-3.55, 3.02, 9.5)
+		"staff_turn":
+			a = Vector2(1.55, .18)
+			b = Vector2(3.35, .21)
+			lens = Vector3(-.16, 1.5, 6.05)
 		"grab_hold":
 			b = Vector2(.02, .005)
 		"wall_slam":
@@ -190,9 +214,10 @@ func _stage_move() -> bool:
 			lens = Vector3(.1, .83, 3.8)
 		_:
 			return false
-	arena.get_node("Glade/SpawnP1").position = Vector3(a.x, a.y, 0)
-	arena.get_node("Glade/SpawnP2").position = Vector3(b.x, b.y, 0)
-	var camera := arena.get_node("Glade/Camera3D") as Camera3D
+	var stage := arena.stage if arena.stage else arena.get_node("Glade")
+	stage.get_node("SpawnP1").position = Vector3(a.x, a.y, 0)
+	stage.get_node("SpawnP2").position = Vector3(b.x, b.y, 0)
+	var camera := stage.get_node("Camera3D") as Camera3D
 	camera.position = lens
 	return true
 
@@ -248,7 +273,9 @@ func _mark(event: String) -> void:
 
 
 func _cue(kind: StringName, _point: Vector3) -> void:
-	if kind in [&"punch", &"kick", &"grab", &"hit"]:
+	if kind == &"weapon_hit":
+		_mark("hit")
+	elif kind in [&"punch", &"kick", &"grab", &"hit"]:
 		_mark(kind)
 	elif kind in [&"chi_charge", &"slam", &"chi_pulse", &"lightning_explosion", &"firefly_burst"]:
 		_mark(kind)
@@ -275,10 +302,11 @@ func _drive_prop(f: int, edge: bool) -> void:
 			arena.mode.handle_input(0, &"grab", Vector2.DOWN)
 		else:
 			p1.press(&"grab", Vector2(1, -1) if shot == "staff_slide" else Vector2.ZERO)
-	if edge and f == (66 if shot == "pot_arc" else 50):
+	var cast := {"pot_arc": 66, "fish_arc": 43, "staff_slide": 49}
+	if edge and f == cast.get(shot, 50):
 		var aim := Vector2(1, .17)
 		if shot == "fish_arc":
-			aim = Vector2(1, .41)
+			aim = Vector2(1, .56)
 		elif shot == "staff_slide":
 			aim = Vector2(1, -.28)
 		p1.press(&"throw", aim)
@@ -300,8 +328,12 @@ func _drive_prop(f: int, edge: bool) -> void:
 		return
 	if p1.held_prop == prop or p1.holding_prop:
 		_once("hold")
-	if shot == "fish_arc" and arena.mode.thrower == 0:
-		_once("throw")
+	if shot == "fish_arc":
+		if arena.mode.thrower == 0:
+			_once("throw")
+		if arena.mode.scores[0] > 0:
+			_once("goal")
+		arena.camera.position.x = 2.2 + .62 * smoothstep(45, 84, f)
 	if not observed.has("throw"):
 		return
 	var v := prop.linear_velocity
@@ -442,17 +474,34 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once("throw")
 			if p2._wall_slammed:
 				_once("wall_slam")
+		"staff_turn":
+			if edge and f == 4:
+				p1.swing_prop(Vector2.UP, true)
+			if p1.held_prop and p1._motion and p1._motion.clip == p1.Motion.STAFF:
+				if p1._motion.tick >= 10 and absf(p1.held_prop.angular_velocity.z) > 5:
+					_once("turn")
+				if p1._motion.tick >= 49 and p1.held_prop.angular_velocity.z < 0:
+					_once("recoil")
+			arena.camera.position.x = -.16 + .19 * sin(PI * f / 54.0)
+		"shuriken":
+			if edge and f == 38:
+				p1.press(&"throw", Vector2(0, 1))
+			if is_instance_valid(prop) and prop._thrown and prop.linear_velocity.y > 25:
+				_once("flight")
 		"nunchaku", "fish":
 			if shot == "fish":
-				p1.set_move(1.0 if f >= 18 and f < 33 else 0.0, true)
-				if edge and f == 22:
-					p1.swing_prop(Vector2.DOWN)
-				if edge and f == 30:
-					p1.swing_prop(Vector2(1, -.6))
+				if edge and f in [14, 37]:
+					p1.swing_prop(Vector2.UP, true)
+				p1.set_move(-.72 if f >= 17 and f < 46 else 0.0)
+				arena.camera.position.z = 9.35 - .6 * smoothstep(4, 54, f)
 			else:
-				p1.set_move(1.0 if f >= 40 and f < 53 else 0.0, true)
-				if edge and f >= 16 and f < 56:
-					p1.swing_prop(Vector2.RIGHT.rotated(PI - (f - 16) * .22))
+				if edge and f in [1, 42]:
+					p1.swing_prop(Vector2.UP, true)
+				if edge and f in [11, 52]:
+					p2.swing_prop(Vector2.UP, true)
+				p1.set_move(.85 if f >= 25 and f < 55 else 0.0)
+				p2.set_move(-.55 if f >= 32 and f < 44 else 0.0)
+				arena.camera.position.x = -1.03 + .19 * smoothstep(32, 60, f)
 			if p1.held_prop and p1._weapon_clock > 0 and absf(p1.held_prop.angular_velocity.z) > 5:
 				_once(p1.held_prop.kind)
 		"pot_carry", "crate_carry":

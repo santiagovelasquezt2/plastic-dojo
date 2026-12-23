@@ -44,6 +44,8 @@ REELS = {
     "04_weapon_pot_hits": [
         Shot("staff", "Staff swing and throw", TUTORIAL, 79.18, 78, ("hit", "throw", "hit")),
         Shot("clay_pot", "Ceramic pot", TUTORIAL, 65.63, 72, ("throw", "hit", "shatter")),
+        Shot("staff_turn", "Staff full turn", TUTORIAL, 78.3783, 28, ("turn", "recoil")),
+        Shot("shuriken", "Shuriken throw", "Q6nyGszGClM", 111.6, 36, ("throw", "flight")),
     ],
     "05_stage_hazards": [
         Shot("whale_restaurant", "Whale Restaurant", "0q06WJR4-4k", 214.2, 72, ("water",)),
