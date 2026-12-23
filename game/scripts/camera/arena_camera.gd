@@ -84,7 +84,17 @@ func frame_opening() -> void:
 	if _fighters.size() >= 3:
 		_initialized = false
 		_physics_process(0)
+		# Outside a physics tick, unproject_position otherwise sees the
+		# interpolated stage camera for one draw after the opening cut.
+		if not Engine.is_in_physics_frame() and is_physics_interpolated_and_enabled():
+			get_tree().physics_frame.connect(_resume_tracking.bind(physics_interpolation_mode), CONNECT_ONE_SHOT)
+			physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		reset_physics_interpolation()
+
+
+func _resume_tracking(previous: Node.PhysicsInterpolationMode) -> void:
+	physics_interpolation_mode = previous
+	reset_physics_interpolation()
 
 
 ## Clear all history on a round cut. Preserve authored lens offsets.
