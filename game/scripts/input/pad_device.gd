@@ -10,9 +10,17 @@ var label: String
 var guid: String
 var serial: String
 var path: String
-var reports_unit_id: bool
 var kind: StringName
 var model: StringName
+# Keep transport history with the reservation, including when Solo borrows it.
+# A true entry requires a unit identifier on that name/GUID combination.
+var _transport: String
+var _transports: Dictionary[String, bool] = {}
+var _paths: Dictionary[String, bool] = {}
+# Only disconnected reservations hold candidates. IDs are valid for one
+# connection and are removed on detach or assignment.
+var claimants: Array[int] = []
+var claim_level := Match.NONE
 var _signed_triggers := {}
 var held := {}
 var left := Vector2.ZERO
@@ -27,12 +35,13 @@ func _init(device: int, pad_name: String, pad_guid: String, info: Dictionary) ->
 	guid = pad_guid.strip_edges().to_lower()
 	serial = str(info.get("serial_number", "")).strip_edges().to_lower()
 	path = str(info.get("path", info.get("device_path", ""))).strip_edges()
-	# The router may remember a serial from a previous transport even when
-	# the current one only provides the name and GUID.
-	reports_unit_id = not serial.is_empty() or not path.is_empty()
 	var raw := str(info.get("raw_name", "")).strip_edges()
 	if label.is_empty():
 		label = raw
+	_transport = _compact(label) + "|" + guid
+	_transports[_transport] = not serial.is_empty() or not path.is_empty()
+	if not path.is_empty():
+		_paths[path] = true
 	var names := _compact(label + " " + raw)
 	var ids := _usb_ids(guid, info.get("vendor_id", 0), info.get("product_id", 0))
 	kind = _family(names, guid, ids)
@@ -108,19 +117,32 @@ func _model(names: String, ids: Vector2i) -> StringName:
 enum Match { NONE, ALIAS, EXACT, PATH, SERIAL }
 
 
+func remember(old: RefCounted) -> void:
+	if serial.is_empty():
+		serial = old.serial
+	_transports.merge(old._transports)
+	_paths.merge(old._paths)
+
+
+func shares_transport(old: RefCounted) -> bool:
+	for key in _transports:
+		if not _transports[key] and old._transports.get(key) == false:
+			return true
+	return false
+
+
 func identity_match(old: RefCounted) -> Match:
 	if kind != old.kind:
 		return Match.NONE
 	# A conflicting hardware identifier vetoes even an exact model match.
 	if not serial.is_empty() and not old.serial.is_empty():
 		return Match.SERIAL if serial == old.serial else Match.NONE
-	if not path.is_empty() and not old.path.is_empty():
-		return Match.PATH if path == old.path else Match.NONE
-	var same_name := _compact(label) == _compact(old.label)
-	if same_name and guid == old.guid:
-		# A pad with no unit identifier cannot impersonate a known unit on
-		# the same transport just by reporting its model name and GUID.
-		if old.reports_unit_id:
+	if not path.is_empty() and not old._paths.is_empty():
+		return Match.PATH if old._paths.has(path) else Match.NONE
+	if old._transports.has(_transport):
+		# A different or missing unit ID on an otherwise identical transport
+		# is not evidence that this is the same controller.
+		if old._transports[_transport] or _transports[_transport]:
 			return Match.NONE
 		return Match.EXACT
 	if model.is_empty() or old.model.is_empty():
@@ -130,7 +152,7 @@ func identity_match(old: RefCounted) -> Match:
 		return Match.NONE
 	# A new GUID alone might belong to a second pad. Require a known name
 	# variant or the SDL bus changing between Bluetooth (05) and USB (03).
-	if not same_name or (guid.left(4) in ["0300", "0500"] and old.guid.left(4) in ["0300", "0500"]
+	if _compact(label) != _compact(old.label) or (guid.left(4) in ["0300", "0500"] and old.guid.left(4) in ["0300", "0500"]
 			and guid.left(4) != old.guid.left(4)):
 		return Match.ALIAS
 	return Match.NONE
