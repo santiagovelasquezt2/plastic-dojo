@@ -4,6 +4,7 @@ const Bank := preload("res://scripts/audio/audio_bank.gd")
 const FX := preload("res://scenes/vfx/combat_vfx.tscn")
 const POT := preload("res://scenes/props/clay_pot.tscn")
 const Fighter := preload("res://scenes/combat/ragdoll_fighter.tscn")
+const IMPACTS := ["punch_light", "kick_body", "wall_slam", "ko_hit", "ceramic_break", "lightning_zap"]
 var failed := false
 var count := 0
 
@@ -51,12 +52,20 @@ func _assets() -> void:
 			_check(wav.mix_rate == 44100 and wav.format == AudioStreamWAV.FORMAT_16_BITS
 					and not wav.stereo, file + " format")
 			var data := wav.data
+			_check(data.decode_s16(0) == 0, file + " attack starts away from zero")
+			if not row.has("loop_begin"):
+				_check(data.decode_s16(data.size()-2) == 0, file + " release ends away from zero")
 			var source := FileAccess.open(Bank.DIRECTORY + file, FileAccess.READ)
 			_check(source.get_length() == data.size() + 44, file + " stale import")
 			var peak := 0
 			for i in range(0, data.size(), 2):
 				peak = maxi(peak, absi(data.decode_s16(i)))
 			_check(peak > 0 and peak < 32767, file + " silent or clipped")
+			if e.id in IMPACTS:
+				var direct := 0
+				for i in range(0, 2 * floori(.004 * wav.mix_rate), 2):
+					direct = maxi(direct, absi(data.decode_s16(i)))
+				_check(direct == peak, file + " peak later than 4 ms")
 			_check(data.size() + 44 < 300000, file + " size")
 			var digest := hash(data)
 			_check(not unique.has(digest), file + " identical take")
@@ -64,6 +73,28 @@ func _assets() -> void:
 			total += data.size() + 44
 			count += 1
 	_check(count == 353 and total < 15000000 and forwarded == 12, "bank totals")
+
+
+func _reflections() -> void:
+	var initial := AudioServer.bus_count
+	var first := Bank.new()
+	var second := Bank.new()
+	root.add_child(first)
+	root.add_child(second)
+	first.play_event(&"wall_slam")
+	second.play_event(&"kick_body")
+	var index := AudioServer.get_bus_index(Bank.ROOM)
+	_check(index == initial and AudioServer.bus_count == initial+1, "shared room bus")
+	_check(first._voices.back().bus == Bank.ROOM and second._voices.back().bus == Bank.ROOM,
+			"impact routing")
+	if index >= 0:
+		var delay := AudioServer.get_bus_effect(index, 0) as AudioEffectDelay
+		_check(delay and delay.tap1_pan < 0 and delay.tap2_pan > 0 and not delay.feedback_active,
+				"opposed, non-repeating reflections")
+	first.free()
+	_check(AudioServer.get_bus_index(Bank.ROOM) == index, "room released too early")
+	second.free()
+	_check(AudioServer.bus_count == initial and AudioServer.get_bus_index(Bank.ROOM) < 0, "room leaked")
 
 
 func _rotation(bank: Bank) -> Array:
@@ -185,6 +216,7 @@ func _arena() -> void:
 
 
 func _run() -> void:
+	_reflections()
 	for hz in [60, 120]:
 		Engine.physics_ticks_per_second = hz
 		await physics_frame

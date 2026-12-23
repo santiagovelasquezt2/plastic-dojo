@@ -24,6 +24,7 @@ const MAX_VOICES := 16
 @export var audition_reserved := false
 const DIRECTORY := "res://assets/audio/sfx/"
 const SEED := 0xD0A0
+const ROOM := &"Dojo SFX room"
 # Exact external keys from events_voice_ui.json. Avoid sending unrelated names
 # to optional nodes or making this bank depend on another lane's assets.
 const VOICE_KEYS := [
@@ -63,6 +64,9 @@ class Slot extends AudioStreamPlayer2D:
 
 
 static var manifest: Dictionary = {}
+static var _room_users := 0
+static var _room_effect: AudioEffectDelay
+var _using_room := false
 var _voices: Array[Slot] = []
 var _last_id := 0
 var _clock := 0.0
@@ -79,6 +83,44 @@ func _ready() -> void:
 	set_physics_process(false)
 
 
+# The dry mono sound is already panned by its player. Two quiet reflections
+# after panning give it width without using up more of the 16 voice slots.
+func _sfx_bus() -> StringName:
+	if bus != &"Master":
+		return bus
+	if not _using_room:
+		if AudioServer.get_bus_index(ROOM) < 0:
+			var index := AudioServer.bus_count
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(index, ROOM)
+			AudioServer.set_bus_send(index, &"Master")
+			_room_effect = AudioEffectDelay.new()
+			_room_effect.tap1_delay_ms = 10.5
+			_room_effect.tap1_level_db = -25
+			_room_effect.tap1_pan = -.8
+			_room_effect.tap2_delay_ms = 18.5
+			_room_effect.tap2_level_db = -27
+			_room_effect.tap2_pan = .8
+			_room_effect.feedback_active = false
+			AudioServer.add_bus_effect(index, _room_effect)
+		_room_users += 1
+		_using_room = true
+	return ROOM
+
+
+func _exit_tree() -> void:
+	if not _using_room:
+		return
+	_using_room = false
+	_room_users -= 1
+	if _room_users == 0 and _room_effect:
+		var index := AudioServer.get_bus_index(ROOM)
+		if index > 0 and AudioServer.get_bus_effect_count(index) == 1 \
+				and AudioServer.get_bus_effect(index, 0) == _room_effect:
+			AudioServer.remove_bus(index)
+		_room_effect = null
+
+
 # Legacy callers get the exact preloaded resource, including its original rate.
 func play(cue: StringName, gain_db := 0.0) -> int:
 	if not CUES.has(cue):
@@ -86,7 +128,7 @@ func play(cue: StringName, gain_db := 0.0) -> int:
 	var voice := _allocate(3)
 	if not voice:
 		return 0
-	return _schedule(voice, cue, CUES[cue], 0, gain_db, 1, 0)
+	return _schedule(voice, cue, CUES[cue], 0, gain_db, 1, 0, bus)
 
 
 func _voice_event(event: StringName, ctx: Dictionary) -> int:
@@ -181,7 +223,7 @@ func play_event(event_id: StringName, ctx := {}) -> int:
 	# the earliest safe start for a negative offset is the contact itself.
 	var ms := maxf(0, float(ctx.get("delay_ms", 0)) + float(ctx.get("offset_ms", row.onset_offset_ms)))
 	voice.take = take
-	return _schedule(voice, event_id, _stream(row, take), ms, gain, pitch, stage.x)
+	return _schedule(voice, event_id, _stream(row, take), ms, gain, pitch, stage.x, _sfx_bus())
 
 
 func _allocate(priority: int) -> Slot:
@@ -211,10 +253,10 @@ func _allocate(priority: int) -> Slot:
 
 
 func _schedule(voice: Slot, event: StringName, stream: AudioStreamWAV,
-		ms: float, gain: float, pitch: float, pan: float) -> int:
+		ms: float, gain: float, pitch: float, pan: float, destination: StringName) -> int:
 	voice.event = event
 	voice.stream = stream
-	voice.bus = bus
+	voice.bus = destination
 	voice.pan = pan
 	voice.pitch_scale = pitch
 	voice.volume_db = minf(0, volume_db + gain)
