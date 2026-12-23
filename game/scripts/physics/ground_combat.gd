@@ -42,6 +42,22 @@ static func uppercut(t: float, aim: float) -> Array[float]:
 		82 + 92 * lift - 48 * guard_return + aim, 90 - 70 * lift + 24 * guard_return, -12]
 
 
+static func intercept(t: float, aim: float, cross: bool) -> Array[float]:
+	# T 6709–6726. Bring the lead boot up under the low cross. As the
+	# opposite hand takes over, fold that knee back under the belt.
+	var goals := punch(t - 6 if cross else t, aim - 27 if cross else aim, cross)
+	var through := t if cross else t + 20
+	var reach := smoothstep(11, 14, through) * (1 - smoothstep(18, 23, through))
+	goals[0] = lerpf(goals[0], 12, reach)
+	goals[1] = lerpf(goals[1], 28, reach)
+	goals[2] = lerpf(goals[2], 9, reach)
+	goals[5] = lerpf(goals[5], -22, reach)
+	goals[6] = lerpf(goals[6], -55, reach)
+	goals[9] = lerpf(goals[9], 134, reach)
+	goals[10] = lerpf(goals[10], 130, reach)
+	return goals
+
+
 static func kick(t: float, aim: float, rear: bool) -> Array[float]:
 	# T 112.36. The shoe passes horizontal first. Keep the hand behind
 	# the hip through the hold, then draw in the knee before standing.

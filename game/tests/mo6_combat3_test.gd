@@ -215,7 +215,7 @@ func _take(id: String) -> void:
 
 
 func _chain() -> void:
-	_take("combo")
+	_take("combo_string")
 	var low := INF
 	var peak := 0.0
 	var apex := 0.0
@@ -242,6 +242,11 @@ func _chain() -> void:
 			peak = maxf(peak, belt)
 		if t >= 110 and t < 127:
 			_check(gap > .94, "landing room", [t, gap])
+		if t >= 160 and t < 164:
+			var shin := p1.bodies.ShinL.rotation_degrees.z
+			var thigh := p1.bodies.ThighL.rotation_degrees.z
+			_check(shin > 105 and shin < 140 and absf(thigh - shin) < 15, "diagonal boot", [t, thigh, shin])
+			_check(p1.grounded and p1._plants.size() == 1, "weight on far foot", t)
 		if t >= 193 and t < 198:
 			_check(pitch > 29 and pitch < 49, "launcher brace", [t, pitch])
 		if t >= 200:

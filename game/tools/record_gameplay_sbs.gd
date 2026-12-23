@@ -12,12 +12,12 @@ const Solo := preload("res://scripts/challenges/solo_arena.gd")
 const CHI_LESSONS := ["lightning_ball", "tutorial_meditate", "firefly", "slam"]
 const AIR_LESSONS := ["air_punch", "air_kick", "wall_jump", "double_jump", "ledge_swing"]
 const LESSON_SHOTS := AIR_LESSONS + [
-	"punch_heavy", "kick_heavy_ground", "kick_heavy_flying", "block", "combo", "combo_drop_in", "combo_launch"
+	"punch_heavy", "kick_heavy_ground", "kick_heavy_flying", "block", "combo_string", "combo_drop_in", "combo_launch"
 ]
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
 const HAZARDS := ["windmill", "lion_temple", "whale_restaurant"]
 const FOLLOW_THROWS := ["grip_lift", "wall_rebound", "bank_slide", "fish_arc", "pot_arc", "pot_pair", "staff_slide"]
-const TRACKED := ["city_park", "duel_air_punch", "duel_air_kick", "duel_wall_jump", "duel_double_jump",
+const TRACKED := ["city_park", "combo", "duel_air_punch", "duel_air_kick", "duel_wall_jump", "duel_double_jump",
 	"duel_firefly", "duel_slam", "duel_lightning", "fish_launch", "staff_duel", "clay_pot"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
@@ -128,6 +128,10 @@ func _start_take() -> void:
 		arena.get_node("Glade/SpawnP2").position = Vector3(.6, .07, 0)
 	elif shot == "match":
 		arena.mode_name = "Dodgeball"
+	elif shot == "combo":
+		arena.get_node("Glade/SpawnP1").position = Vector3(-2.3, .08, 0)
+		arena.get_node("Glade/SpawnP2").position = Vector3(-1.45, .03, 0)
+		arena.get_node("Glade/Camera3D").position = Vector3(-1.84, .82, 3.9)
 	else:
 		move_shot = _stage_move()
 		if not move_shot:
@@ -486,7 +490,7 @@ func _stage_move() -> bool:
 			a = Vector2(2.5, .18)
 			b = Vector2(3.37, .21)
 			lens = Vector3(2.70, .94, 3.78)
-		"combo", "combo_drop_in", "combo_launch":
+		"combo_string", "combo_drop_in", "combo_launch":
 			a = Vector2(1.29, .15)
 			b = Vector2(.39, .05)
 			lens = Vector3(.65, .98, 4.55)
@@ -1336,7 +1340,7 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once(shot)
 			if observed.has(shot) and p2.grounded and not p2.in_hitstun():
 				_once("standing")
-		"combo", "combo_drop_in", "combo_launch":
+		"combo_string", "combo_drop_in", "combo_launch":
 			_drive_string(f, edge)
 		"pot_arc", "pot_pair", "staff_slide", "fish_arc":
 			_drive_prop(f, edge)
@@ -1714,6 +1718,12 @@ func _drive() -> void:
 				p1.press(&"heavy_kick" if f == 238 else &"kick", Vector2(signf(gap), 0))
 			if edge and f in [113, 193, 260]:
 				p2.press(&"punch", Vector2(-signf(gap), 0))
+		"combo":
+			# Close on the left, reset after two jabs, then buffer the complete
+			# kick string. Leave the right side of the stage clear for launch.
+			p1.set_move(toward if f >= 12 and f < 151 else 0.0, true)
+			if edge and f in [30, 49, 92, 106, 125, 145]:
+				p1.press(&"kick" if f in [92, 145] else &"punch", Vector2.RIGHT)
 		"village":
 			# Start the first cast and the opponent's jump before the cut.
 			var pan := smoothstep(48, 130, f)

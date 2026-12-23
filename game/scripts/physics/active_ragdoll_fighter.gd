@@ -2737,9 +2737,9 @@ func _pose() -> Array[float]:
 				return _oriented(Combat.kick(frame, aim, _combo_step % 2 == 1))
 			if _combo_step == STRING_A.size() - 1 and not _combo_extended:
 				return _oriented(Combat.uppercut(frame, aim))
-			# Reach down toward the knee that interrupted the toe catch.
-			var low := _combo_step == 1 and _landing_target != null
-			return _oriented(Combat.punch(frame - (6 if low else 0), aim - (27 if low else 0), _combo_step % 2 == 1))
+			if _landing_target and _combo_extended and _combo_step in [1, 2]:
+				return _oriented(Combat.intercept(frame, aim, _combo_step == 1))
+			return _oriented(Combat.punch(frame, aim, _combo_step % 2 == 1))
 		elif _strike.begins_with("punch"):
 			if _strike == &"punch_heavy":
 				return _oriented(Combat.punch(frame, aim, false))
@@ -3260,6 +3260,8 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		planted = true
 	if _strike == Motion.COMBO or (_strike == &"kick_heavy" and not _flying):
 		planted = not action.ends_with("kick") or body != _limb()
+		if lead and _landing_target and _combo_extended and action == &"punch":
+			planted = frame < 11 if _combo_step == 1 else frame > 3
 	if _recoil_start >= 0 or _bow_guard():
 		planted = true
 	if carrying and _motion.clip == Motion.GRAB and _motion.tick >= 48 and absf(_axis) > 0.05:

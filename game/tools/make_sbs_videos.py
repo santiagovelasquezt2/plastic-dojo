@@ -33,7 +33,7 @@ REELS = {
     ],
     "02_combo_string": [
         # Uncut version of the two tutorial strings in reel 14.
-        Shot("combo", "Punch and kick combo", TUTORIAL, 109.55, 120,
+        Shot("combo_string", "Punch and kick combo", TUTORIAL, 109.55, 120,
              ("punch", "punch", "punch", "down", "cross_under", "rise",
               "kick", "punch", "punch", "kick", "down", "canopy"), warmup=5),
     ],
