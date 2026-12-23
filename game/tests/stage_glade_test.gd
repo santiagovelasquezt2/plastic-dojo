@@ -59,6 +59,45 @@ func _traverse(deck: StaticBody3D, x: float, y: float, rate: int) -> void:
 	await physics_frame
 
 
+# The continuous one-way collider cannot tell us whether the slats are
+# visibly separated. Sample the actual underside silhouette in plate [05].
+func _check_slat_gaps(camera: Camera3D) -> void:
+	var scale := Vector2(640, 360) / root.get_visible_rect().size
+	var covered := PackedByteArray()
+	covered.resize(80)
+	for batch in ["timber", "bark"]:
+		var piece := stage.get_node("Scenery/" + batch) as MeshInstance3D
+		var arrays := piece.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var points := PackedVector2Array()
+		points.resize(vertices.size())
+		for i in vertices.size():
+			if colors[i].a < 1.0:
+				var vertex := vertices[i] + Vector3.RIGHT * (1.0 - colors[i].a)
+				points[i] = camera.unproject_position(piece.to_global(vertex)) * scale
+		for i in range(0, indices.size(), 3):
+			if colors[indices[i]].a == 1.0:
+				continue
+			var a := points[indices[i]]
+			var b := points[indices[i+1]]
+			var c := points[indices[i+2]]
+			for x in covered.size():
+				if Geometry2D.point_is_inside_triangle(Vector2(270 + x, 96), a, b, c):
+					covered[x] = 1
+	var gaps := 0
+	var run := 0
+	for pixel in covered:
+		if pixel == 0:
+			run += 1
+		else:
+			if run >= 3:
+				gaps += 1
+			run = 0
+	_check(gaps >= 3, "Lower deck needs three visible sky gaps in [05]")
+
+
 func _run() -> void:
 	stage = STAGE.instantiate()
 	root.add_child(stage)
@@ -69,6 +108,7 @@ func _run() -> void:
 	_check(camera == root.get_camera_3d() and camera.fov == 35.0 and
 		camera.keep_aspect == Camera3D.KEEP_HEIGHT and camera.rotation.is_zero_approx() and
 		camera.position.is_equal_approx(Vector3(-0.96, 0.73, 5.24)), "Spawn lens")
+	_check_slat_gaps(camera)
 	var floor_line := camera.unproject_position(Vector3.ZERO).y / root.get_visible_rect().size.y
 	_check(absf(floor_line - 260.0/360.0) < 0.004, "Floor line")
 	var env: Environment = stage.get_node("WorldEnvironment").environment

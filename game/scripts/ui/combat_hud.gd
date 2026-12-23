@@ -139,15 +139,15 @@ func _draw_player(i: int, leading: bool) -> void:
 	var x: int = POINTERS[i]
 	var name_pos := Vector2(x + 35, 36)
 	var label := "Player %d" % (i + 1)
-	draw_string(_bold, name_pos + Vector2(1, 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color(0, 0, 0, .5))
+	draw_string(_bold, name_pos + Vector2(1, 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color(0.12, 0.06, 0.02, .82))
 	draw_string(_bold, name_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
 	if leading:
 		_stamp(TRIM, Rect2(235, 580, 80, 80), Vector2(x + 14, 30))
 	var pointer := Rect2(5 + 40 * i, 610, 30, 24)
 	_stamp(TRIM, pointer, Vector2(x + 14, 55.5))
 	if _markers.has(i + 1):
-		_stamp(TRIM, pointer, _markers[i + 1] * BASE / size)
-	_stamp(TRIM, Rect2(3, 560, 152, 21), Vector2(x + 111, 54))
+		_stamp(TRIM, pointer, _markers[i + 1] * BASE / size, .94, Color(1, 1, 1, .84))
+	_stamp(TRIM, Rect2(0, 557, 158, 27), Vector2(x + 111, 54), .98, Color("aaa4a1"))
 	var color := _health_color(health[i])
 	if displayed_health[i] > health[i]:
 		_fill(x + 39, displayed_health[i], color.darkened(.28))

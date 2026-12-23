@@ -12,7 +12,7 @@
 process_physics_priority = 20
 script = ExtResource("1_match")
 outfits = Array[PackedScene]([ExtResource("5_jacket"), ExtResource("6_mask")])
-fighter_fill = 0.8
+fighter_fill = 1.0
 
 [node name="Glade" parent="." instance=ExtResource("2_glade")]
 scale = Vector3(1.7, 1.7, 1.7)

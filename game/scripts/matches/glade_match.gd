@@ -12,6 +12,7 @@ const MODES := {
 	"Dodgeball": preload("res://scripts/modes/dodgeball_mode.gd"),
 }
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
+const ReadyStance := preload("res://scripts/matches/glade_ready_stance.gd")
 const RAGDOLL := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const DIRECTIONS := [[KEY_A, KEY_D, KEY_S, KEY_W], [KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP]]
 const KEYS := [
@@ -37,7 +38,8 @@ var stage: Node3D
 @onready var hud := $Overlay/CombatHUD
 @onready var vfx := $CombatVFX
 var fighters: Array[Fighter] = []
-var _torsos: Array[Node3D] = []
+var _stances: Array[ReadyStance] = []
+var _sun: DirectionalLight3D
 var _opening_center: Vector3
 var _bot_delay := 0.0
 var _kick := false
@@ -72,6 +74,8 @@ func _ready() -> void:
 	for child in stage.get_children():
 		if child is DirectionalLight3D:
 			child.directional_shadow_max_distance *= Fighter.H
+			if not _sun or (child.shadow_enabled and not _sun.shadow_enabled):
+				_sun = child
 	camera.far *= Fighter.H
 	# The [05] optical axis is 0.09 H right and 0.13 H below the tracker
 	# target. The stage already includes that offset before tracking starts.
@@ -95,7 +99,7 @@ func _spawn_pair() -> void:
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
-	_torsos.clear()
+	_stances.clear()
 	for i in 2:
 		var fighter: Fighter = RAGDOLL.instantiate()
 		fighter.combat_cue.connect(vfx.trigger)
@@ -106,26 +110,22 @@ func _spawn_pair() -> void:
 		fighter.facing = 1 if spawn.position.x < stage.get_node("SpawnP%d" % (2 - i)).position.x else -1
 		var rig := outfits[i].instantiate()
 		rig.match_fill = fighter_fill
-		_torsos.append(rig.get_node("Pelvis/Torso"))
+		if _sun:
+			rig.sun_direction = _sun.global_basis.z.normalized()
 		fighter.add_child(rig)
 		add_child(fighter)
 		fighter.bind_visual_rig(rig)
+		_stances.append(ReadyStance.new(rig, fighter.facing))
 		fighters.append(fighter)
-		_update_player(i)
+		_update_player(i, 0.0)
 		fighter.reset_physics_interpolation()
 	camera.set_fighters(fighters)
 	_bot_delay = 0.0
 
 
-func _update_player(i: int) -> void:
+func _update_player(i: int, dt: float) -> void:
 	var fighter := fighters[i]
-	# The planar driver rewrites the neutral segment transforms every tick.
-	# Turn the jacket and face in depth after that pass, keeping the original
-	# shoulder and neck sockets attached to the turned torso.
-	var torso := _torsos[i]
-	var head: Node3D = torso.get_node("Head")
-	torso.rotate_object_local(Vector3.UP, fighter.facing * deg_to_rad(32))
-	head.rotate_object_local(Vector3.UP, fighter.facing * deg_to_rad(30))
+	_stances[i].apply(dt, fighter)
 	hud.set_health(i + 1, fighter.health / 100.0)
 	hud.set_chi(i + 1, fighter.chi)
 	var above := fighter.bodies.Head.global_position + Vector3.UP * 0.55
@@ -141,7 +141,7 @@ func _physics_process(dt: float) -> void:
 	var ko := mode.tick(dt, _reset_delay > 0)
 	hud.set_timer(mode.remaining)
 	for i in 2:
-		_update_player(i)
+		_update_player(i, dt)
 		hud.set_score(i + 1, mode.scores[i])
 	if mode.winner >= 0:
 		hud.show_result(mode.winner)
@@ -168,6 +168,8 @@ func _physics_process(dt: float) -> void:
 		else:
 			var axis := _aim(i)
 			_pose_input(i, axis)
+			if absf(axis.x) > 0.05 or fighters[i].free_pose:
+				_stances[i].release()
 			fighters[i].set_move(0.0 if fighters[i].free_pose else axis.x)
 			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
 				var pads := Input.get_connected_joypads()
@@ -194,6 +196,7 @@ func _pose_input(i: int, axis: Vector2) -> void:
 
 
 func _spar(dt: float) -> void:
+	_stances[1].release()
 	var bot := fighters[1]
 	var gap := fighters[0].pelvis.global_position - bot.pelvis.global_position
 	var direction := signf(gap.x)
@@ -263,7 +266,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			continue
 		if event.is_pressed():
 			var aim := _aim(i)
-			if not mode.handle_input(i, move, aim):
+			if mode.handle_input(i, move, aim):
+				_stances[i].release()
+			else:
 				fighters[i].press(move, aim, move == &"grab")
 		elif move in [&"guard", &"grab"]:
 			fighters[i].release_action()
