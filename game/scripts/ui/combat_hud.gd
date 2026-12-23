@@ -25,6 +25,7 @@ var health := PackedFloat32Array([1, 1, 1, 1])
 var displayed_health := health.duplicate()
 var chi := PackedFloat32Array([1, 1, 1, 1])
 var scores := PackedInt32Array([0, 0, 0, 0])
+var teams: Array[int] = []
 var external_clock := false
 var result := -1
 var banner := ""
@@ -32,6 +33,8 @@ var _banner_age := 0.0
 var _pulse := 0.0
 var _bold := FontVariation.new()
 var _markers := {}
+var _marker_layout := {}
+var number_markers := true
 
 
 func _ready() -> void:
@@ -115,16 +118,17 @@ func _draw() -> void:
 	if result >= 0:
 		_draw_result()
 		return
+	_layout_markers()
 	var best := 0
 	var leader := -1
 	for i in player_count:
 		if scores[i] > best:
 			best = scores[i]
 			leader = i
-		elif scores[i] == best:
+		elif scores[i] == best and (teams.is_empty() or leader < 0 or teams[i] != teams[leader]):
 			leader = -1
 	for i in player_count:
-		_draw_player(i, leader == i)
+		_draw_player(i, leader == i or (leader >= 0 and not teams.is_empty() and teams[i] == teams[leader]))
 	if seconds_left >= 8 or seconds_left <= 0 or not countdown or fmod(seconds_left, 1.0) < .58:
 		var digits := timer_text()
 		for i in 5:
@@ -149,18 +153,68 @@ func _digit(ch: String, x: int, y: int) -> void:
 	draw_texture_rect_region(TYPE, Rect2(origin, glyph.size), glyph)
 
 
+# Place the closest free column beside a crowded head. Work in 720p design
+# units so changing the window scale does not change the seat ordering.
+func _layout_markers() -> void:
+	_marker_layout.clear()
+	for i in player_count:
+		var player := i + 1
+		if not _markers.has(player):
+			continue
+		var point: Vector2 = _markers[player] * BASE / size
+		if number_markers and player_count > 1:
+			point = point.clamp(Vector2(40, 134), Vector2(1240, 664))
+			point.x = _free_column(point)
+		_marker_layout[player] = point
+
+
+func _free_column(point: Vector2) -> float:
+	# A nearest free position is either the requested one or one marker
+	# width from an occupied centre, including stacks at either edge.
+	var occupied: Array[float] = []
+	var candidates: Array[float] = [point.x]
+	for placed: Vector2 in _marker_layout.values():
+		if absf(placed.y - point.y) < 46:
+			occupied.append(placed.x)
+			candidates.append(placed.x - 34)
+			candidates.append(placed.x + 34)
+	var best := INF
+	for x in candidates:
+		if x < 40 or x > 1240 or absf(x - point.x) >= absf(best - point.x):
+			continue
+		var free := true
+		for other in occupied:
+			if absf(other - x) < 32:
+				free = false
+				break
+		if free:
+			best = x
+	return best
+
+
 func _draw_player(i: int, leading: bool) -> void:
 	var x: int = POINTERS[i]
 	var name_pos := Vector2(x + 35, 36)
 	var label := "Player %d" % (i + 1)
 	draw_string(_bold, name_pos + Vector2(1, 2), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color(0.12, 0.06, 0.02, .47))
 	draw_string(_bold, name_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color.WHITE)
+	if not teams.is_empty():
+		var red := teams[i] == 0
+		var side := "Red" if red else "Blue"
+		var ink := Color("ff5148") if red else Color("5e9dff")
+		draw_string_outline(_bold, name_pos + Vector2(116, 0), side, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 4, Color.BLACK)
+		draw_string(_bold, name_pos + Vector2(116, 0), side, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ink)
 	if leading:
 		_stamp(TRIM, Rect2(235, 23, 80, 80), Vector2(x + 14, 30))
 	var pointer := Rect2(5 + 40 * i, 53, 30, 24)
 	_stamp(TRIM, pointer, Vector2(x + 14, 55.5), 1.7 if identifying == i else 1.0)
-	if _markers.has(i + 1):
-		_stamp(TRIM, pointer, _markers[i + 1] * BASE / size, .94, Color(1, 1, 1, .84))
+	if _marker_layout.has(i + 1):
+		var center: Vector2 = _marker_layout[i + 1]
+		_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
+		if number_markers and player_count > 1:
+			var origin := center - Vector2(14, 13)
+			draw_string_outline(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 17, 5, Color.BLACK)
+			draw_string(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 17, Color.WHITE)
 	_stamp(TRIM, Rect2(0, 0, 158, 27), Vector2(x + 111, 54), 1.0)
 	var color := _health_color(health[i])
 	if displayed_health[i] > health[i]:
@@ -221,6 +275,8 @@ func _draw_result() -> void:
 	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 40, Color("8a0038"))
 	if result > 0:
 		var player := "Player %d" % result
+		if not teams.is_empty():
+			player = "Red Team" if teams[result - 1] == 0 else "Blue Team"
 		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, 5, Color.BLACK)
 		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, Color.WHITE)
 

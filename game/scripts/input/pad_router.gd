@@ -53,6 +53,9 @@ var rumble_enabled := true:
 		if not value:
 			for seat in Actions.SEATS:
 				stop_rumble(seat)
+# Live match preference for newly joined pads. Preserve existing ownership
+# and fall back to ordinary signup when all human seats are occupied.
+var preferred_seats: Array[int] = []
 var _seats: Array[Device] = [null, null, null, null]
 var _connected: Dictionary[int, Device] = {}
 var _keys := [{}, {}]
@@ -141,9 +144,14 @@ func join(id: int, requested := -1) -> int:
 		seat = requested
 	else:
 		for i in Actions.SEATS:
-			if _seats[i] and _seats[i].id < 0:
+			if _seats[i] and _seats[i].id < 0 and i not in keyboard_seats:
 				seat = i
 				break
+		if seat < 0:
+			for i in preferred_seats:
+				if not _seats[i] and i not in keyboard_seats:
+					seat = i
+					break
 		if seat < 0:
 			for i in Actions.SEATS:
 				if not _seats[i] and i not in keyboard_seats:

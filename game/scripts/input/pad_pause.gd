@@ -11,6 +11,7 @@ const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
 
 var players := 2
+var bot_seats: Array[int] = []
 var _missing := {}
 var _manual := false
 var _owns_pause := false
@@ -49,7 +50,7 @@ func quit_to_menu() -> void:
 
 
 func _disconnected(seat: int) -> void:
-	if seat < players:
+	if seat < players and seat not in bot_seats:
 		print("[Pads] P%d disconnected" % (seat + 1))
 		_missing[seat] = true
 		interrupted.emit(seat)
@@ -64,7 +65,7 @@ func _reconnected(seat: int) -> void:
 func _released(seat: int, action: StringName) -> void:
 	# The match cannot consume releases while paused. Preserve the other
 	# players' grips and guards if they are still held when play resumes.
-	if _owns_pause and seat < players and action in [&"grab", &"guard", &"firefly", &"move_down"]:
+	if _owns_pause and seat < players and seat not in bot_seats and action in [&"grab", &"guard", &"firefly", &"move_down"]:
 		interrupted.emit(seat)
 
 
