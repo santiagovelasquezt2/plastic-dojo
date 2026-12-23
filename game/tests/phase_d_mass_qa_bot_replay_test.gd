@@ -160,6 +160,9 @@ func _setup(gap: float, seconds: int, bot_seed: int) -> void:
 			_box(Vector3(side * (wall + .25), 5, 0), Vector3(.5, 12, 6))
 	a = _actor(x, 1)
 	b = _actor(x + gap, -1)
+	if scenario == "slam":
+		# This opener measures full wave launch velocity and floor get-up.
+		a.chi = 2
 	if scenario in ITEMS:
 		prop = load("res://scenes/props/%s.tscn" % scenario).instantiate()
 		prop.position = Vector3(.65, .38, 0)
