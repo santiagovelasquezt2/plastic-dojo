@@ -30,6 +30,8 @@ func _run() -> void:
 	await physics_frame
 	_controls()
 	await _weapons()
+	for game in ["Capture the Fish", "Dodgeball"]:
+		await _handoff(game)
 	var digest := HashingContext.new()
 	digest.start(HashingContext.HASH_SHA256)
 	for stage in STAGES.size():
@@ -71,11 +73,12 @@ func _round(level: PackedScene, stage: int, game: int) -> PackedByteArray:
 			func(p): return p is WeaponProp and p.available() and p.get_parent() == arena)
 	var label := "%s %s" % [STAGES[stage], MODES[game]]
 	_check(drops.size() == 1, label + " shared drop")
-	for drop in drops:
-		_check(game != 2 or drop.kind != &"fish", label + " duplicate fish")
-		drop.free()
 	var digest := HashingContext.new()
 	digest.start(HashingContext.HASH_SHA256)
+	for drop in drops:
+		digest.update(var_to_bytes([drop.kind, drop.global_transform]))
+		_check(game != 2 or drop.kind != &"fish", label + " duplicate fish")
+		drop.free()
 	# Reuse the stage, mode and hazards. Give each tier the same encounter
 	# in the ground lane. Stay clear of the moving sail and pendulum.
 	var x: float = [-3.5, -4.3, 7.0, -3.5, -7.25, 3.35, -3.5, -3.5][stage]
@@ -114,10 +117,17 @@ func _round(level: PackedScene, stage: int, game: int) -> PackedByteArray:
 			# launch. Count only an actual aimed release from this grip.
 			used = picked and f.action == &"throw" and not f.held_prop and not launches.is_empty() \
 					and launches.back().length() > 10 and launches.back().x * side > 0
-			digest.update(var_to_bytes([b.state, b.move, b.running, b.button, b.aim, b.sweep,
-				b.release, b.pose, launches, f.action, f.frame, hip, f.pelvis.linear_velocity, f.health, f.holding_prop,
-				item.global_transform if is_instance_valid(item) else null,
-				item.linear_velocity if is_instance_valid(item) else null]))
+			var sample := [b.state, b.move, b.running, b.button, b.aim, b.sweep,
+				b.release, b.pose, launches, arena.mode.remaining, arena.mode.scores]
+			for fighter in arena.fighters:
+				sample.append([fighter.action, fighter.frame, fighter.health, fighter.holding_prop])
+				for limb: RigidBody3D in fighter.bodies.values():
+					sample.append([limb.global_transform, limb.linear_velocity, limb.angular_velocity])
+			if is_instance_valid(item):
+				sample.append([item.kind, item.global_transform, item.linear_velocity, item.angular_velocity])
+			if "prop" in arena.mode:
+				sample.append([arena.mode.carrier, arena.mode.prop.global_transform, arena.mode.prop.linear_velocity])
+			digest.update(var_to_bytes(sample))
 			if used:
 				break
 		_check(safe and picked and used, "%s tier %d %s safe=%s pickup=%s use=%s states=%s" %
@@ -227,3 +237,26 @@ func _weapons() -> void:
 			item.free()
 		cases += 1
 	arena.free()
+
+
+# Isolate the input hook. A held weapon and a loose objective can be
+# simultaneously within reach, but the fighter only has one free hand.
+func _handoff(game: String) -> void:
+	var arena := MATCH.instantiate()
+	arena.mode_name = game
+	root.add_child(arena)
+	var f: ActiveRagdollFighter = arena.fighters[0]
+	var item: WeaponProp = Gear.ITEMS[&"staff"].instantiate()
+	arena.add_child(item)
+	_check(item.pickup(f), game + " handoff setup")
+	arena.mode.prop.global_position = f.pelvis.global_position
+	arena._press(0, &"grab", Vector2.DOWN)
+	_check(not f.holding_prop and arena.mode.carrier == -1, game + " no dual grip")
+	await physics_frame
+	await physics_frame
+	_check(not f.held_prop, game + " weapon released")
+	arena.mode.prop.global_position = f.pelvis.global_position
+	arena._press(0, &"grab", Vector2.DOWN)
+	_check(f.holding_prop and arena.mode.carrier == 0, game + " free hand takes objective")
+	arena.free()
+	cases += 1
