@@ -3,12 +3,17 @@
 [ext_resource type="Script" path="res://scripts/props/weapon_prop.gd" id="1"]
 [ext_resource type="PackedScene" path="res://assets/props/fish.glb" id="2"]
 
+[sub_resource type="PhysicsMaterial" id="Plastic"]
+friction = 0.08
+bounce = 0.32
+
 [sub_resource type="CapsuleShape3D" id="Shape"]
 radius = 0.14
 height = 0.88
 
 [node name="Fish" type="RigidBody3D"]
 mass = 0.48
+physics_material_override = SubResource("Plastic")
 script = ExtResource("1")
 kind = &"fish"
 throw_speed = 13.0

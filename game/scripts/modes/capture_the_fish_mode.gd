@@ -1,6 +1,6 @@
 extends "res://scripts/modes/throwable_mode.gd"
 
-const FISH := preload("res://scenes/modes/fish.tscn")
+const FISH := preload("res://scenes/props/fish.tscn")
 const BASKET := preload("res://scenes/modes/goal_basket.tscn")
 # Rim centre in stage heights and angle from upright. See stages_all W1,
 # L2, M4 and 09c Village. Glade placement uses the existing upper deck.
@@ -25,7 +25,9 @@ func build() -> void:
 		basket.use_stage_mesh = true
 		origin = Vector3(4.6, 4.95, 0) * H
 	add_child(basket)
-	prop = FISH.instantiate()
+	var fish := FISH.instantiate() as WeaponProp
+	fish.mode_managed = true
+	prop = fish
 	add_child(prop)
 	focus.append(basket)
 	focus.append(prop)
