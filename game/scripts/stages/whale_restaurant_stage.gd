@@ -52,19 +52,25 @@ void fragment() {
 const LACQUER := DISPLAY + """
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 void fragment() {
-	vec2 uv = UV * vec2(1.0, 2.25);
+	vec2 uv = vec2(UV.x + UV.y * 0.44, UV.y * 2.25);
 	float pit = texture(grain, uv).r - 0.5;
 	float ripple = texture(grain, uv * 2.16 + 0.32).r - 0.5;
 	float gloss = smoothstep(0.31, 0.65, COLOR.g);
-	float grain_light = pit + 0.56 * ripple;
-	vec3 color = COLOR.rgb * (1.0 + 0.16 * grain_light);
+	float grain_light = pit + 0.64 * ripple;
+	float chip = texture(grain, uv * 0.67 + ripple * 0.038).r - 0.5;
+	float pits = texture(grain, vec2(uv.x + uv.y * 0.29, uv.y) * 1.54).r - 0.5;
+	vec3 color = COLOR.rgb * (1.0 + 0.32 * grain_light + 0.34 * chip);
 	// The small pale reflection over the ribs breaks up over pitted enamel.
 	// Keep the grazing highlight broad and amber on the taper into the tail.
-	vec3 N = normalize(NORMAL + vec3(pit, ripple, 0.0) * 0.44);
+	vec3 N = normalize(NORMAL + vec3(pit, ripple, 0.0) * 0.67);
 	vec3 key = normalize((VIEW_MATRIX * vec4(-0.29, -0.70, 0.65, 0.0)).xyz);
-	float shine = pow(max(0.0, dot(reflect(-VIEW, N), key)), 14.0);
+	float shine = pow(max(0.0, dot(reflect(-VIEW, N), key)), 32.0);
+	// Pitted varnish interrupts the cool sky reflection above the ribs.
+	float sky = smoothstep(0.38, 0.68, COLOR.b);
+	float glint = smoothstep(0.035, 0.14, chip - 0.55 * ripple);
+	color += sky * (glint * 0.14 + 0.33 * grain_light + 0.77 * pits) * vec3(1.0, 0.97, 0.83);
 	float flecks = smoothstep(0.11, 0.23, grain_light);
-	color += gloss * (0.34 * grain_light + 0.053 * flecks + 0.095 * shine) * vec3(1.0, 0.96, 0.74);
+	color += gloss * (0.28 * grain_light + 0.071 * flecks + 0.13 * shine) * vec3(1.0, 0.96, 0.74);
 	EMISSION = display_color(color);
 	ALBEDO = vec3(0.0);
 }
@@ -77,7 +83,7 @@ void fragment() {
 	ALBEDO = vec3(0.0);
 	float facing = min(1.0, abs(dot(NORMAL, VIEW)));
 	// The fine cable fades into the haze at its edges.
-	ALPHA = cable ? 0.104 * facing : 0.19 + 0.32 * pow(1.0 - facing, 3.0);
+	ALPHA = cable ? 0.135 * facing : 0.26 + 0.32 * pow(1.0 - facing, 3.0);
 }
 """
 
@@ -100,21 +106,26 @@ void fragment() {
 	float broken = texture(grain, UV * vec2(1.9, 2.5) + vec2(swell*0.07, ripple*0.09)).b;
 	float glints = 1.0 + 1.58 * close_up + 1.21 * smoothstep(50.0, 225.0, -p.y);
 	water += vec3(0.074, 0.075, 0.058) * broken * glints;
+	// Narrow wind ripples viewed across the water. Fade them into the mist.
+	vec3 chop = texture(grain, UV * vec2(0.88, 4.8) + vec2(ripple, swell) * 0.018).rgb;
+	float rough = 1.0 - smoothstep(260.0, 930.0, -p.y);
+	water += (chop.r - 0.5) * rough * vec3(0.041, 0.048, 0.038);
+	water += chop.b * rough * vec3(0.057, 0.064, 0.048);
 	// Intersect a reflected ray with the post line, spreading the footprint
 	// with distance from each wet foot. Do the same for both rock banks.
 	float run = max(0.0, p.y - 36.0);
 	float slope = (p.x - eye.x) / max(1.0, eye.y - p.y);
 	float drift = (swell + 0.6 * ripple) * (3.0 + 0.23 * run);
 	float x = (p.x + slope * run) / 0.937 + 320.0 + drift;
-	float dx = min(min(abs(x-138.0), abs(x-232.0)), abs(x-299.0));
-	dx = min(dx, min(abs(x-401.0), abs(x-489.0)));
+	float dx = min(min(abs(x-139.0), abs(x-234.0)), abs(x-301.0));
+	dx = min(dx, min(abs(x-403.0), abs(x-491.0)));
 	float width = 6.2 + 0.29 * run;
 	float post = exp(-pow(dx / width, 2.0)) * smoothstep(26.0, 39.0, p.y);
 	post *= exp(-run / 39.0);
 	vec2 bank_x = (p.x + slope * (p.y - vec2(60.0, 110.0))) / vec2(0.895, 0.807) + 320.0 + drift;
 	vec2 delta = (bank_x - vec2(82.0, 556.0)) / vec2(43.0, 59.0);
 	vec2 rock = exp(-delta * delta) * smoothstep(vec2(26.0, 46.0), vec2(61.0, 107.0), vec2(p.y));
-	float reflectance = min(1.0, 0.59 * post + dot(rock, vec2(0.44, 0.54)));
+	float reflectance = min(1.0, 0.67 * post + dot(rock, vec2(0.51, 0.61)));
 	water = mix(water, vec3(0.072, 0.091, 0.076), reflectance);
 	water = mix(water, vec3(0.22, 0.36, 0.30), 0.088 * (1.0 - depth));
 	float fog = smoothstep(2680.0, 5190.0, -p.y + 230.0 * swell);
