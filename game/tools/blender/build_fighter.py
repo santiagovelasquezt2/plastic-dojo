@@ -1125,13 +1125,18 @@ def export(slot):
             if (obj.type == 'MESH' and not obj.modifiers and
                     not any(k in obj.name for k in ('Ball', 'Socket', 'PaintedFace'))):
                 groups.setdefault(obj.active_material, []).append(obj)
-        for group in groups.values():
+        for mat, group in groups.items():
             if len(group) > 1:
                 bpy.ops.object.select_all(action='DESELECT')
                 for obj in group:
                     obj.select_set(True)
-                bpy.context.view_layer.objects.active = max(group,key=lambda ob:len(ob.data.vertices))
+                active = max(group,key=lambda ob:len(ob.data.vertices))
+                bpy.context.view_layer.objects.active = active
                 bpy.ops.object.join()
+                # The editor mounts P1 hair by name, regardless of which lock is largest.
+                if slot == 1 and node == head and mat in (raven, lock):
+                    active.name = 'Crown' if mat == raven else 'Fringe'
+                    active.data.rename(active.name, mode='ALWAYS')
 
     bake_recesses()
     bpy.ops.export_scene.gltf(export_vertex_color="ACTIVE", filepath=str(OUT/f'fighter_p{slot}.glb'), export_format='GLB',

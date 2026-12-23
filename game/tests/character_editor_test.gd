@@ -55,6 +55,12 @@ func _run() -> void:
 		_check_framing(editor)
 		_press(JOY_BUTTON_LEFT_SHOULDER)
 		_check(editor.category == Parts.HAIR, "first to last")
+		_check(editor.equip(0), "remove P1 hair")
+		var bare_head := editor.fighter.get_node("Pelvis/Torso/Head")
+		for mesh: MeshInstance3D in bare_head.find_children("*", "MeshInstance3D", true, false):
+			_check(mesh.mesh.surface_get_material(0).resource_name not in ["Hair", "HairHigh"],
+				"stray P1 hair on bare head: " + mesh.name)
+		_check(editor.equip(1), "restore P1 hair")
 		_press(JOY_BUTTON_RIGHT_SHOULDER)
 		_check(editor.category == Parts.HEAD, "last to first")
 		editor.move_cursor(1, 1)
@@ -62,6 +68,7 @@ func _run() -> void:
 		_press(JOY_BUTTON_B)
 		_check(editor.fighter.has_node("Pelvis/Torso/Head/Beard"), "Bao head mounted")
 		_check(editor.fighter.has_node("Pelvis/Torso/Head/Headwear/Crown"), "independent hair")
+		_check(editor.fighter.has_node("Pelvis/Torso/Head/Headwear/Fringe"), "independent fringe")
 		var before := editor.fighter
 		_check(not editor.equip(10) and editor.fighter == before, "lock")
 		_check(not editor.equip(-1) and not editor.equip(12), "outside grid")
