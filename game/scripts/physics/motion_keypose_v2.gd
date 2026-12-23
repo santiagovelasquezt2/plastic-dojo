@@ -26,6 +26,7 @@ const SWING := &"double_wall_jump_swing"
 const LIGHTNING := &"chi_lightning_slam"
 const MEDITATE := &"chi_meditate_firefly"
 const WHIP := &"weapon_nunchaku_fish"
+const FISH_REST := Vector2(-18, 48)
 const PROP_THROW := &"weapon_pot_shuriken_throw"
 const CARRY := &"pot_crate_carry"
 const TAUNT := &"taunts_victory"
@@ -193,12 +194,35 @@ class Pose:
 		out.append_array(chain("L" if lead_is_left() else "R"))
 		for i in out.size():
 			out[i] *= direction()
-		# Keep the nunchaku hand on the same side of the shoulder
-		# stop as its projected roll crosses the brim at tick 12.
-		if clip == WHIP and tick < 14 and out[7] < 0:
-			var elbow := out[8] - out[7]
-			out[7] = out[1] + MARGIN_LIMIT[7]
-			out[8] = out[7] + elbow
+		if clip == WHIP and take[0] == 0:
+			# Unwrap the roll across the brim into a forward, raised arc.
+			# Keep the wrist up through the second revolution (ticks 8–30).
+			var lift := smoothstep(0, 8, tick) * (1 - smoothstep(30, 39, tick))
+			var arc := smoothstep(6, 12, tick) * (1 - smoothstep(12, 30, tick))
+			out[7] = 94 + 16 * lift + 28 * arc
+			out[8] = 117 + 25 * lift + 18 * arc
+		elif clip == WHIP:
+			# Fish: brace the hips against the high windup and unwind through
+			# chest height. Carry the wrist past contact before lowering it.
+			var load := smoothstep(40, 45, tick)
+			var strike := smoothstep(46, 51, tick)
+			var lower := smoothstep(52, 60, tick)
+			out[0] = -7 * load + 10 * strike
+			out[1] = 23 * load - 40 * strike + 14 * lower
+			out[2] = out[1] * .4
+			var wrist := FISH_REST.lerp(Vector2(123, 170), load)
+			wrist = wrist.lerp(Vector2(75, 84), strike).lerp(FISH_REST, lower)
+			out[7] = wrist.x
+			out[8] = wrist.y
+		if clip == CARRY and tick >= 9 and tick <= 34:
+			# Wrap both forearms around the load at belt height. A single
+			# pin on the lead palm leaves the support arm free to follow.
+			out[1] = clampf(out[1], -4, 4)
+			out[0] = out[1] * .4
+			out[7] = -22
+			out[8] = 68
+			out[3] = 12
+			out[4] = 94
 		if clip == TAUNT and take[0] < 140:
 			var victory: bool = take[0] == 57
 			var t := fposmod(tick - 57, VICTORY_PERIOD) if victory else tick

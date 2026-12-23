@@ -7,7 +7,8 @@ const Targets := preload("res://scripts/challenges/solo_targets.gd")
 const SOLO := preload("res://scenes/challenges/solo_arena.tscn")
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
-const TRACKED := ["city_park", "combo", "air_punch", "air_kick", "wall_jump", "double_jump", "firefly", "slam", "lightning_ball"]
+const TRACKED := ["combo", "air_punch", "air_kick", "wall_jump", "double_jump", "firefly", "slam",
+	"lightning_ball", "fish", "staff", "clay_pot"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
 var arena: Arena
 var shot: String
@@ -92,13 +93,21 @@ func _start_shot(name: String) -> void:
 	current_scene = arena
 	p1 = arena.fighters[0]
 	p2 = arena.fighters[1]
-	if shot in TRACKED:
+	if shot in TRACKED or shot == "city_park":
 		arena.camera.hold_opening = false
 	elif move_shot:
 		arena.camera.set_physics_process(false)
-	if shot in ["staff", "clay_pot", "recovery"]:
-		_equip("staff" if shot == "staff" else "clay_pot")
 	match shot:
+		"staff":
+			_equip("staff")
+		"recovery":
+			# The gold pot still knocks a standing opponent off their feet.
+			_equip("gold_pot")
+		"clay_pot":
+			prop = _loose("clay_pot", p1.pelvis.global_position.x - 1.9, .5)
+			prop.picked_up.connect(func(_who): _mark("pickup"))
+			prop.released.connect(func(_v): _mark("throw"))
+			prop.shattered.connect(func(_at, _impulse): _mark("shatter"))
 		"pot_arc", "pot_pair", "staff_slide":
 			var staff := shot == "staff_slide"
 			var x := p1.pelvis.global_position.x
@@ -225,7 +234,7 @@ func _stage_move() -> bool:
 			b = Vector2(.85, .09)
 			lens = Vector3(-.25, .95, 4.6)
 		"fish":
-			b = Vector2(.65, .07)
+			b = Vector2(.12, .03)
 		"nunchaku":
 			a = Vector2(-1, .03)
 			b = Vector2(.72, .08)
@@ -570,11 +579,10 @@ func _drive_move(f: int, edge: bool) -> void:
 				_once("wall_slam")
 		"nunchaku", "fish":
 			if shot == "fish":
-				p1.set_move(1.0 if f >= 18 and f < 33 else 0.0, true)
 				if edge and f == 22:
 					p1.swing_prop(Vector2.DOWN)
-				if edge and f == 30:
-					p1.swing_prop(Vector2(1, -.6))
+				if edge and f == 34:
+					p1.swing_prop(Vector2(1, -.3))
 			else:
 				p1.set_move(1.0 if f >= 40 and f < 53 else 0.0, true)
 				if edge and f >= 16 and f < 56:
@@ -665,20 +673,28 @@ func _drive() -> void:
 			p1.set_move(1.0 if f > 80 and gap > 2.7 else 0.0)
 			p2.set_move(-1.0 if f > 90 and gap > 2.9 else 0.0)
 			if edge and f == 112:
-				_equip("clay_pot")
+				_equip("gold_pot")
 			if edge and f in [44, 148]:
 				p1.press(&"throw", Vector2(1, -.1))
 		"staff":
-			p1.set_move(1.0 if gap > 1.45 and f < 34 else 0.0)
+			# Step into the spin, then jump back to open a lane for the throw.
+			var retreat := -.86 if f >= 38 and f < 91 else 0.0
+			p1.set_move(1.0 if gap > 1.45 and f < 34 else retreat)
 			if edge and f == 12:
 				p1.swing_prop(Vector2.UP, true)
+			if edge and f == 38:
+				p1.press(&"jump")
 			if edge and f == 72:
 				p1.swing_prop(Vector2.RIGHT)
 			if edge and f == 102:
-				p1.press(&"throw", Vector2(1, -.08))
+				p1.press(&"throw", Vector2.RIGHT)
 		"clay_pot":
-			if edge and f == 66:
-				p1.press(&"throw", Vector2(1, -.15))
+			var carry := 1.0 if f >= 46 and f < 58 else 0.0
+			p1.set_move(-1.0 if f < 14 else carry, f < 14)
+			if edge and f == 23:
+				p1.press(&"grab", Vector2(-1, -.85))
+			if edge and f == 68:
+				p1.press(&"throw", Vector2(1, .08))
 		"whale_restaurant":
 			p1.set_move(-1.0)
 			p2.set_move(-1.0 if f < 87 else 0.0)
