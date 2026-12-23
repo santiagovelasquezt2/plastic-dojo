@@ -19,6 +19,15 @@ var quiet_ticks := 0
 var latch_position: Vector3
 var landing_x := 0.0
 var head_low := INF
+const Targets := preload("res://scripts/challenges/solo_targets.gd")
+var targets: Targets
+var last_tip: Vector3
+
+
+# SoloArena's owner normally updates its visual rigs after both Jolt drivers.
+class LessonStep extends Node:
+	func _physics_process(dt: float) -> void:
+		get_parent().tick(dt)
 
 
 func _initialize() -> void:
@@ -35,6 +44,9 @@ func _setup() -> void:
 		quit(1)
 		return
 	shot = args[0]
+	if shot in ["lightning_ball", "meditate", "firefly", "slam"]:
+		_setup_chi()
+		return
 	arena = MATCH.instantiate()
 	if shot in SHOWCASE or shot in ["windmill", "lion_temple", "whale_restaurant"]:
 		arena.select_stage(load("res://scenes/stages/%s.tscn" % shot))
@@ -72,10 +84,6 @@ func _setup() -> void:
 			for part: RigidBody3D in p2.bodies.values():
 				part.max_contacts_reported = 4
 				part.contact_monitor = true
-		"lightning_ball", "slam", "firefly":
-			p1.chi = 2
-		"meditate":
-			p1.health = 80
 		"taunt":
 			arena.mode.scores = PackedInt32Array([23, 32])
 		"nunchaku", "fish":
@@ -101,6 +109,100 @@ func _setup() -> void:
 		fighter.combat_cue.connect(_cue)
 		fighter.impact.connect(_impact.bind(fighter))
 	physics_frame.connect(_drive)
+
+
+# These four sources are solo lessons. Use the tutorial roster, damage
+# receiver and breakable discs, without a second player on the same deck.
+func _setup_chi() -> void:
+	var solo := preload("res://scenes/challenges/solo_arena.tscn").instantiate()
+	arena = solo
+	root.add_child(solo)
+	current_scene = solo
+	var spawn := solo.get_node("Glade/SpawnP1") as Marker3D
+	match shot:
+		"lightning_ball":
+			spawn.position = Vector3(-1.45, 1.52, 0)
+		"meditate":
+			spawn.position = Vector3(-.79, .03, 0)
+		"firefly":
+			spawn.position = Vector3(-1.45, 3.47, 0)
+	solo.setup("glade", shot == "slam")
+	solo.hud.tutorial = true
+	solo.camera.h_offset = 0
+	solo.camera.v_offset = 0
+	var update := LessonStep.new()
+	update.process_physics_priority = 20
+	solo.add_child(update)
+	p1 = solo.player
+	p1.health = 55 if shot == "meditate" else 100
+	p1.chi = 5
+	p1.combat_cue.connect(_cue)
+	targets = Targets.new()
+	solo.add_child(targets)
+	match shot:
+		"lightning_ball":
+			targets.radius = .74
+			targets.place(Vector3(2.84, 5.22, 0), Color("bc3a21"))
+			p1.moving_cue.connect(_disc_contact)
+			solo.camera.global_position = Vector3(.1, 4.31, 9.4)
+		"slam":
+			p2 = solo.fighters[1]
+			p2.impact.connect(_impact.bind(p2))
+			solo.camera.global_position = Vector3(-.22, 1.35, 7.13)
+		"meditate":
+			solo.camera.global_position = Vector3(-1.34, 1.08, 7.27)
+		"firefly":
+			targets.radius = .93
+			targets.place(Vector3(.52, 4.56, 0), Color("bc3a21"))
+			p1._launch(Vector3.DOWN * 4.3)
+			solo.camera.global_position = Vector3(-.77, 5.61, 10.72)
+	solo.camera.reset_physics_interpolation()
+	last_tip = p1._tip()
+	physics_frame.connect(_drive_chi)
+
+
+func _disc_contact(kind: StringName, point: Vector3, source: Object) -> void:
+	if kind == &"lightning_ball" and targets.strike(point, point, .2):
+		source.spent = true
+		p1.combat_cue.emit(&"lightning_explosion", point)
+
+
+func _drive_chi() -> void:
+	var f := tick * .5
+	var hip := p1.pelvis.global_position
+	match shot:
+		"lightning_ball":
+			if f == 8:
+				p1.press(&"lightning_ball", Vector2(1, .58), true)
+			if f == 52:
+				p1.release_action()
+			if not p1._projectiles.is_empty():
+				_once("lightning_ball")
+		"slam":
+			if f == 8:
+				p1.press(&"slam")
+			arena.camera.global_position.x = lerpf(-.24, .12, smoothstep(4, 34, f))
+			arena.camera.global_position.z = lerpf(7.13, 7.53, smoothstep(65, 76, f))
+		"meditate":
+			if f == 5:
+				p1.press(&"meditate", Vector2.ZERO, true)
+			if p1.action == &"meditate" and p1.frame >= 12:
+				_once(shot)
+			arena.camera.global_position.y = 1.08 + maxf(0, hip.y - .88) * .58
+			arena.camera.global_position.z = lerpf(7.27, 6.97, smoothstep(13, 80, f))
+		"firefly":
+			if f == 14:
+				p1.press(&"firefly", Vector2.RIGHT)
+			var tip := p1._tip()
+			if p1.action == &"firefly" and p1.frame > 4 and p1.frame <= 26:
+				_once(shot)
+				if targets.strike(last_tip, tip, .32):
+					p1.firefly_contact(tip)
+			last_tip = tip
+			var follow := smoothstep(19, 53, f)
+			var lens := Vector3(hip.x - .76, maxf(1.54, hip.y + .86), 7.38)
+			arena.camera.global_position = Vector3(-.77, 5.61, 10.72).lerp(lens, follow)
+	tick += 1
 
 
 # Glade spawn coordinates are in fighter heights. Lock the lens before the
@@ -150,22 +252,10 @@ func _stage_move() -> bool:
 			a = Vector2(-.3, .01)
 			b = Vector2(-1.67, .03)
 			lens = Vector3(0, 1.95, 8.3)
-		"lightning_ball":
-			a = Vector2(-1.45, 1.52)
-			b = Vector2(.85, 2.33)
-			lens = Vector3(-.15, 2.5, 5.6)
 		"crate_carry":
 			a = Vector2(.7, .08)
 			b = Vector2(-1.9, .05)
 			lens = Vector3(0, 1.8, 7.6)
-		"slam":
-			a = Vector2(-.4, .02)
-			b = Vector2(.43, .05)
-			lens = Vector3(0, 1.05, 5.2)
-		"firefly":
-			a = Vector2(-.95, 2.55)
-			b = Vector2(.95, 2.34)
-			lens = Vector3(.75, 2.65, 6.2)
 		"pot_carry":
 			b = Vector2(.85, .09)
 			lens = Vector3(-.25, .95, 4.6)
@@ -196,10 +286,6 @@ func _stage_move() -> bool:
 			park.get_node("SpawnP2").position = Vector3(.55, 0, 0)
 			park.get_node("Camera3D").position = Vector3(-1.86, 2.72, 9.75)
 			return true
-		"meditate":
-			a = Vector2(-.2, .01)
-			b = Vector2(1.5, .17)
-			lens = Vector3(.1, .83, 3.8)
 		_:
 			return false
 	arena.get_node("Glade/SpawnP1").position = Vector3(a.x, a.y, 0)
@@ -387,21 +473,6 @@ func _drive_move(f: int, edge: bool) -> void:
 				p1.press(&"double_jump")
 			if p1._extra_jump and p1.pelvis.linear_velocity.y > 0:
 				_once("double_jump")
-		"lightning_ball":
-			if edge and f == 6:
-				p1.press(&"lightning_ball", Vector2(1, .6), true)
-			if edge and f == 53:
-				p1.release_action()
-			if not p1._projectiles.is_empty():
-				_once("lightning_ball")
-		"slam":
-			if edge and f == 8:
-				p1.press(&"slam")
-		"firefly":
-			if edge and f == 5:
-				p1.press(&"firefly", Vector2.RIGHT)
-			if p1.action == &"firefly" and not p1.grounded and p1.frame >= 12:
-				_once("firefly")
 		"victory":
 			if edge and f == 2:
 				p2.health = 0
@@ -411,11 +482,6 @@ func _drive_move(f: int, edge: bool) -> void:
 			if edge and f == 4:
 				arena._press(1, &"taunt", Vector2.ZERO)
 			if p2.action == &"taunt" and p2.frame >= 12:
-				_once(shot)
-		"meditate":
-			if edge and f == 5:
-				p1.press(&"meditate", Vector2.ZERO, true)
-			if p1.action == &"meditate" and p1.frame >= 12:
 				_once(shot)
 		"grab_hold", "wall_slam":
 			if edge and f == (12 if shot == "grab_hold" else 6):

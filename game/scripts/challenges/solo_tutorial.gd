@@ -132,7 +132,6 @@ var slam_hits := 0
 var _start_x := 0.0
 var _kicked := false
 var _last_tip := Vector3.ZERO
-var _spent_balls := {}
 var _card := 0
 var _rig: Node3D
 var _joints: Dictionary[String, Node3D] = {}
@@ -289,7 +288,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_resume()
 	elif move == &"review" and event.is_pressed():
 		_show_card(step)
-	elif move in [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"lightning_ball", &"slam"]:
+	elif move in [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"lightning_ball", &"slam", &"taunt", &"meditate"]:
 		arena.control(move, event.is_pressed())
 
 
@@ -334,10 +333,10 @@ func _place(points: Array, ink: Color) -> void:
 
 
 func _power(kind: StringName, point: Vector3, source: Object) -> void:
-	if arena.frozen or kind != &"lightning_ball" or lesson != kind or _spent_balls.has(source):
+	if arena.frozen or kind != &"lightning_ball" or lesson != kind or source.spent:
 		return
 	if targets.strike(point, point, .2):
-		_spent_balls[source] = true
+		source.spent = true
 		arena.vfx.trigger(&"lightning_explosion", point)
 
 
@@ -380,7 +379,10 @@ func _physics_process(dt: float) -> void:
 				var window: Vector3i = Fighter.WINDOWS[move]
 				if player.frame > window.x and player.frame <= window.x + window.y:
 					if targets.strike(_last_tip, tip, .32 if move == &"firefly" else .18):
-						arena.vfx.trigger(&"firefly_burst" if move == &"firefly" else &"hit", tip)
+						if move == &"firefly":
+							player.firefly_contact(tip)
+						else:
+							arena.vfx.trigger(&"hit", tip)
 						_kicked = _kicked or move == &"kick"
 						if lesson == &"punch" or targets.discs.is_empty():
 							_next()
@@ -393,7 +395,6 @@ func _physics_process(dt: float) -> void:
 				_next()
 		&"lightning_ball":
 			if targets.discs.is_empty():
-				_spent_balls.clear()
 				_next()
 		&"slam":
 			if slam_hits >= 2:

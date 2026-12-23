@@ -185,6 +185,7 @@ var _next_pulse := 0.0
 
 
 class LightningBall:
+	var spent := false
 	var position: Vector3
 	var velocity: Vector3
 	var damage: int
@@ -904,6 +905,8 @@ func _strike_impulse() -> void:
 			var ball := LightningBall.new(_tip(), _direction, _charges)
 			_projectiles.append(ball)
 			moving_cue.emit(&"lightning_ball", ball.position, ball)
+			if ball.spent:
+				_projectiles.pop_back()
 
 
 func _throw_velocity() -> Vector3:
@@ -1111,6 +1114,8 @@ func _update_balls(dt: float) -> void:
 		else:
 			ball.position = finish
 			moving_cue.emit(&"lightning_ball", finish, ball)
+			if ball.spent:
+				_projectiles.remove_at(i)
 
 
 func _receive(source: ActiveRagdollFighter, damage: int, velocity: Vector3, blockable := true) -> bool:
