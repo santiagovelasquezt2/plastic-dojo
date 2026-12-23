@@ -38,6 +38,7 @@ func _run() -> void:
 		await _bindings()
 		await _winner()
 		await _teams()
+		await _guard_to_slam()
 		await _gestures()
 		await _lightning()
 		await _air_dash()
@@ -464,3 +465,33 @@ func _teams() -> void:
 		for i in [2, 3]:
 			pads.leave(i)
 			pads.simulate_disconnect(i)
+
+
+func _guard_to_slam() -> void:
+	var arena := MATCH.instantiate()
+	root.add_child(arena)
+	for release in [false, true]:
+		arena._spawn_pair()
+		var f: Fighter = arena.fighters[0]
+		f.chi = 3
+		arena._unhandled_input(_key(KEY_R))
+		for i in 10 * step:
+			await physics_frame
+		var direction := f._direction
+		_check(f._blocking(direction), "initial guard")
+		arena._unhandled_input(_key(KEY_Y))
+		for i in 64 * step:
+			await physics_frame
+			var frame := (i + 1.0) / step
+			if release and i == 9 * step:
+				arena._unhandled_input(_key(KEY_R, false))
+				continue
+			var defended: bool = frame < 27 and (not release or i < 9 * step)
+			_check(f.action == &"slam", "guard to slam", frame)
+			_check(f._blocking(direction) == defended and not f._blocking(-direction), "shield cone", frame)
+			_check(f._guard_age > 6, "no second parry", frame)
+			_check(f._phase_started == (frame > 60), "guarded impact clock", frame)
+			_check(f.chi == (2 if frame <= 48 else 1), "guarded charge cost", frame)
+			if frame > 35:
+				_check(arena._stances[0]._frontal > .999, "turn into the gather", frame)
+	arena.free()

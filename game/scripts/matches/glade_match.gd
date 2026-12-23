@@ -560,7 +560,8 @@ func _drain_input() -> void:
 				continue
 			elif move.begins_with("release_"):
 				var held := move.trim_prefix("release_")
-				if fighter.action == held or fighter._request == held or (held == "grab" and fighter.grip):
+				if fighter.action == held or fighter._request == held or (held == "grab" and fighter.grip) \
+						or (held == "guard" and fighter.guarding_slam()):
 					fighter.release_action()
 			else:
 				_press(i, move, aim)
