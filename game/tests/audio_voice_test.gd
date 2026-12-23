@@ -57,6 +57,8 @@ func _assets(bank: Bank) -> void:
 	var unique := {}
 	for key in bank.manifest:
 		var entry: Dictionary = bank.manifest[key]
+		var stage_bed: bool = String(key).begins_with("bed.") and key not in ["bed.chirps", "bed.shared_trill"]
+		_check(entry.loop == (stage_bed or key == "effort.hum"), key + " loop policy")
 		_check(entry.id == key and entry.takes > 0 and entry.files.size() == entry.takes, key)
 		for i in int(entry.takes):
 			var clip := bank.stream_for(key, i)
@@ -66,6 +68,8 @@ func _assets(bank: Bank) -> void:
 				continue
 			unique[clip] = true
 			var peak := 0.0
+			var expected_frames := int(entry.frames[i])
+			_check(absf(44100 * clip.get_length() - expected_frames) < 2, key + " duration")
 			if clip is AudioStreamWAV:
 				_check(clip.mix_rate == 44100 and not clip.stereo and
 						clip.format == AudioStreamWAV.FORMAT_16_BITS, key + " format")
@@ -77,6 +81,31 @@ func _assets(bank: Bank) -> void:
 							clip.loop_begin == 7938 and clip.loop_end * 2 == data.size(), "hum range")
 					_check(absi(data.decode_s16((clip.loop_end-1)*2) -
 							data.decode_s16(clip.loop_begin*2)) < 1024, "hum seam")
+				else:
+					_check(data.decode_s16(0) == 0 and data.decode_s16(data.size()-2) == 0,
+							key + " PCM edges")
+			elif clip is AudioStreamOggVorbis and not entry.loop:
+				# The longer one-shots use mono Vorbis. Decode to completion
+				# and verify the channel count, sample rate and stop point.
+				_check(not clip.loop and entry.files[i].ends_with(".ogg"), key + " one-shot")
+				_check(clip.packet_sequence.sampling_rate == 44100 and expected_frames > 22491,
+						key + " Vorbis format")
+				var decoder := clip.instantiate_playback()
+				decoder.start()
+				var mono := true
+				var actual := 0
+				var expected := roundi(clip.get_length() * AudioServer.get_mix_rate())
+				for block in ceili((expected + 2048) / 1024.0):
+					var mix := decoder.mix_audio(1, 1024)
+					actual += mix.size()
+					for sample in mix:
+						mono = mono and is_equal_approx(sample.x, sample.y)
+						peak = maxf(peak, maxf(absf(sample.x), absf(sample.y)))
+					if not decoder.is_playing():
+						break
+				_check(mono and not decoder.is_playing() and absi(actual-expected) < 2048,
+						key + " mono Vorbis end")
+				decoder.stop()
 			else:
 				_check(clip is AudioStreamOggVorbis and clip.loop, key + " Vorbis loop")
 				var decoder := clip.instantiate_playback()
