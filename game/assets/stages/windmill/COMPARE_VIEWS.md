@@ -18,11 +18,11 @@ Both runs should print `[STAGE_WINDMILL] PASS`. The test switches the Jolt tick 
 
 ## Orchestrator captures
 
-Run this Bash block for the Wave 4 Compatibility plates. Use the first draw for M1. Keep the fixed frame rate and counts together for the other sail angles.
+Run this Bash block on a display-enabled host. It writes the v5 Compatibility plates in a separate directory to preserve the offline previews. Use the first draw for M1. Keep the fixed frame rate and counts together for the other sail angles.
 
 ```bash
 slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
-renderer=v4
+renderer=v5-compatibility
 run=("$slot" xvfb-run -a ./play.sh --rendering-method gl_compatibility --rendering-driver opengl3)
 capture_windmill() {
   local plate="windmill_$1" frames="$2"
@@ -33,8 +33,8 @@ capture_windmill() {
     --width 1280 --height 720 --frames "$frames" "$@" || return 1
   python3 game/tools/make_compare.py --panel-width 640 \
     --ref "research/spec/frames/stages/$plate.jpg" --ours "$shot" \
-    --out "/workspace/plastic-dojo-rebuild/compare/windmill/$renderer/${plate}_v4.png" \
-    --title "Windmill M${plate#windmill_} (v4)"
+    --out "/workspace/plastic-dojo-rebuild/compare/windmill/$renderer/${plate}_v5.png" \
+    --title "Windmill M${plate#windmill_} (v5 Compatibility)"
 }
 capture_windmill 1 1
 capture_windmill 2 60 --camera-pos 0.32,4.29,18.9 --camera-target 0.32,4.29,0
@@ -55,4 +55,4 @@ The camera is level with a 35° vertical field of view. One metre projects to 39
 
 The pole limits, depth, floor between visible contacts, shed collision profile and one-way rules are estimates. The P2 close-up shows support at the right lip. The rest of that roof is inferred. Use collision layers 1 and 2 and call `set_drop_through` for the supporting deck until clear. Sails and the bent connection have no confirmed collision or damage response. The rotor runs counterclockwise at the observed 50°/s. It shares a pivot across the frame and cloth meshes. No fighters, HUD, loose vessels, transient effects or mode objectives are baked into the stage.
 
-The shader combines painted occlusion with directional lighting. Compare the sky, amber cloth and dark doorway to the survey swatches in both renderers. Check that the depth pass softens the distant mills and near grass without obscuring the shelf edges. Offline geometry previews are preliminary. See the [Phase C review](../../../../research/review/stage_windmill.md) for the critique, pass history and v4 verification status.
+The shader combines painted occlusion with directional lighting. Compare the sky, amber cloth and dark doorway to the survey swatches in both renderers. Check that the depth pass softens the distant mills and near grass without obscuring the shelf edges. Offline geometry previews are preliminary. See the [Phase C review](../../../../research/review/stage_windmill.md) for the critique, pass history and v5 verification status.
