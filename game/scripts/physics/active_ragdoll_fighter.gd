@@ -130,13 +130,17 @@ var _carry_base: Motion.Pose
 var _weapon_clock := -1.0
 var _staff_turn := false
 var _whip_turn := false
+var _whip_cross := false
 var _weapon_pause := 0.0
 
 # Measured grip-to-chain and tail-to-nose chords, in degrees every 2/60 s.
 # Canonical facing is right. Keep the shaft unwrapped across the low return.
-const BATON_ARC := [-94, -128, -109, -86, -76, -49, -13, 87, 111, 101, 101,
-	107, 105, 85, 32, -25, -40, -5, -82, -126, -94]
-const FISH_ARC := [-16, -36, -38, -61, -86, -103, -136, -149, -165, -175, -195]
+const BATON_ARC := [-62, -89, -109, -86, -76, -49, -13, 42, 81, 101, 110,
+	107, 82, 45, 12, -25, -64, -98, -120, -91, -62]
+const CROSS_ARC := [20, -10, -52, -85, -66, -25, 14, 45, 32, 6, -20,
+	-48, -15, 35, 84, 129, 173, 222, 266, 315, 380]
+const FISH_ARC := [-12, 8, 31, 56, 75, 91, 103, 108, 102, 81, 53, 29, 13,
+	6, 13, 37, 62, 55, 19, -6, -20, -33, -49, -66, -79, -84, -70]
 var _combo_step := 0
 var _combo_buffer: StringName
 var _combo_extended := false
@@ -371,6 +375,7 @@ func swing_prop(aim: Vector2, full_turn := false) -> void:
 			if _weapon_clock < 0:
 				_weapon_clock = 0
 				_whip_turn = full_turn
+				_whip_cross = aim.x * facing > .55
 				held_prop._struck.clear()
 			elif not full_turn:
 				_whip_turn = false
@@ -1786,15 +1791,17 @@ func _special_pose(step: float, base: Motion.Pose) -> Motion.Pose:
 		return null
 	if held_prop.kind in [&"nunchaku", &"fish"] and _weapon_clock >= 0:
 		var fish := held_prop.kind == &"fish"
-		var pose := Motion.sample(Motion.WHIP, _weapon_clock + (40 if fish else 0))
+		var duration := (52 if _whip_turn else 21) if fish else 40
+		var sample_tick := _weapon_clock * 21.0 / duration if fish else _weapon_clock
+		var pose := Motion.sample(Motion.WHIP, sample_tick + (40 if fish else 0))
 		if _whip_turn:
-			var keys := FISH_ARC if fish else BATON_ARC
+			var keys := FISH_ARC if fish else (CROSS_ARC if _whip_cross else BATON_ARC)
 			var at := minf((_weapon_clock + 1.5) * 0.5, keys.size() - 1)
 			var angle := lerpf(keys[floori(at)], keys[ceili(at)], fmod(at, 1))
 			var axis := Vector2.from_angle(deg_to_rad(angle))
 			held_prop.swing(Vector2(axis.x * facing, axis.y))
 		_weapon_clock += step
-		if _weapon_clock >= (21 if fish else 40):
+		if _weapon_clock >= duration:
 			_weapon_clock = -1
 		return pose
 	if held_prop.kind in [&"clay_pot", &"gold_pot", &"crate"] and action in [&"", &"grab"]:
@@ -1810,6 +1817,47 @@ func _special_pose(step: float, base: Motion.Pose) -> Motion.Pose:
 		pose.right = base.rear_planted()
 		return pose
 	return null
+
+
+# The grip and the outer cap peak at different times. Lead the arm
+# motors by two ticks and allow the hanging link to follow the wrist.
+func _whip_pose(angles: Array[float]) -> Array[float]:
+	var t := _motion.tick + 2
+	if _motion.tick >= 40:
+		t = (_motion.tick - 40) * 52.0 / 21.0 + 2
+		var hoist := smoothstep(0, 11, t)
+		var coil := smoothstep(14, 24, t)
+		var slap := smoothstep(29, 37, t)
+		var settle := smoothstep(40, 52, t)
+		angles[1] = 34 * hoist - 14 * coil - 45 * slap + 17 * settle
+		angles[3] = -22 - 47 * hoist + 37 * slap
+		angles[4] = 68 - 92 * hoist + 83 * slap
+		angles[7] = 34 + 80 * hoist - 61 * coil + 24 * slap - 53 * settle
+		angles[8] = 102 + 46 * hoist - 22 * coil - 27 * slap - 31 * settle
+	elif _whip_cross and _whip_turn:
+		var reach := smoothstep(3, 14, t) - smoothstep(24, 34, t)
+		var lift := smoothstep(21, 32, t)
+		angles[1] = 8 - 52 * reach
+		angles[3] = -25 - 126 * reach
+		angles[4] = 72 - 236 * reach
+		angles[7] = 40 + 34 * reach + 95 * lift
+		angles[8] = 114 - 58 * reach + 61 * lift
+	else:
+		var raise := smoothstep(4, 12, t) - smoothstep(12, 21, t)
+		var low := smoothstep(21, 32, t) - smoothstep(34, 42, t)
+		angles[1] = -17 + 6 * raise + 12 * low
+		angles[3] = -4 - 16 * raise
+		angles[4] = 110 + 14 * raise
+		angles[7] = 78 + 63 * raise - 84 * low
+		angles[8] = 91 + 66 * raise - 68 * low
+	angles[0] = angles[1] * .29
+	angles[2] = angles[1] * .82
+	if grounded and absf(_axis) < .05:
+		angles[5] = 6
+		angles[6] = -12
+		angles[9] = 23
+		angles[10] = -3
+	return _oriented(angles)
 
 
 func _pose() -> Array[float]:
@@ -1901,22 +1949,7 @@ func _pose() -> Array[float]:
 				pose_angles[8] = minf(lower, lean + 149)
 				pose_angles[4] = maxf(rear_lower, lean - 149)
 			if _motion.clip == Motion.WHIP:
-				# Lead the hand by two ticks to allow for the distal link's inertia.
-				var fish := _motion.tick >= 40
-				var next := Motion.sample(Motion.WHIP, minf(60 if fish else 39, _motion.tick + 2)).targets()
-				pose_angles[7] = next[7]
-				pose_angles[8] = next[8]
-				if fish:
-					var t := _motion.tick - 40
-					var chop := smoothstep(3, 11, t)
-					var recover := smoothstep(13, 20, t)
-					pose_angles[1] = 26 - 48 * chop + 18 * recover
-					pose_angles[0] = pose_angles[1] * .4
-					pose_angles[2] = pose_angles[1] * .75
-					pose_angles[3] = -40 - 32 * chop
-					pose_angles[4] = 30 - 58 * chop
-					pose_angles[7] = 115 - 68 * chop + 27 * recover
-					pose_angles[8] = 159 - 107 * chop + 76 * recover
+				return _whip_pose(pose_angles)
 			if _motion.clip == Motion.PROP_THROW and _throw_take == 1:
 				# Q6 3367–72. Draw behind the near shoulder, extend past
 				# the brim, then let the hand fall before returning to guard.
@@ -2093,7 +2126,12 @@ func _pose() -> Array[float]:
 				lower = front.y
 				rear_upper = back.x
 				rear_lower = back.y
-		elif held_prop.kind in [&"nunchaku", &"fish", &"shuriken"]:
+		elif held_prop.kind in [&"nunchaku", &"fish"]:
+			upper = 32
+			lower = 119
+			rear_upper = -14
+			rear_lower = 93
+		elif held_prop.kind == &"shuriken":
 			upper = 25
 			lower = 94
 		else:
@@ -2132,7 +2170,9 @@ func _ground_height() -> float:
 			return 0.76 if _motion.clip == Motion.SWING or not (_motion.left or _motion.right) else clampf(y, 0.34, 0.82)
 		Motion.MEDITATE:
 			return y if action == &"meditate" else clampf(y, 0.55, 0.78)
-		Motion.LIGHTNING, Motion.TAUNT, Motion.PROP_THROW, Motion.WHIP, Motion.CARRY:
+		Motion.WHIP:
+			return .77 if absf(_axis) < .05 else clampf(y + datum, .55, .83)
+		Motion.LIGHTNING, Motion.TAUNT, Motion.PROP_THROW, Motion.CARRY:
 			if action == &"lightning_ball" and _action_tick >= 24:
 				return lerpf(0.7, 0.79, smoothstep(24, 36, _action_tick))
 			return clampf(y + datum, 0.32, 0.86)
@@ -2286,6 +2326,8 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		return Vector3.ZERO
 	var lead := (i == 10) == (facing > 0)
 	var planted := _motion.lead_planted() if lead else _motion.rear_planted()
+	if _motion.clip == Motion.WHIP and absf(_axis) < .05:
+		planted = true
 	if not lead and (_strike == &"kick_heavy" and not _flying or _strike == &"punch_heavy" and _motion.tick <= 11 or (action == &"throw" and _throw_take < 0)):
 		planted = true
 	if _strike == Motion.COMBO and action == &"kick" and frame <= _window().x + _window().y:

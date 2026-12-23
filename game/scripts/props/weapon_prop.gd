@@ -15,6 +15,8 @@ const PROP := 16
 const PICKUP := 32
 const PROJECTILE := 64
 const H := 1.70
+const LINK := .16
+const HANDLE := .59
 const Debris = preload("res://scripts/props/prop_debris.gd")
 
 # Rounded from object_grab_throw/measurements.json. Rightward spin is
@@ -59,6 +61,7 @@ var _sweep_angle := 0.0
 var _life := 0.0
 var _grip_offset := 0.0
 var _bend := 0.0
+var _bend_rate := 0.0
 var _scales: ShaderMaterial
 var _was_carried := false
 var _contacts: Array[Contact] = []
@@ -108,7 +111,7 @@ func _ready() -> void:
 			_setup_part(part)
 		_align_links()
 		_pin(self, chain, to_global(Vector3.RIGHT * .295))
-		_pin(chain, tip, to_global(Vector3.RIGHT * .595))
+		_pin(chain, tip, to_global(Vector3.RIGHT * (HANDLE * .5 + LINK)))
 		add_collision_exception_with(tip)
 
 
@@ -149,9 +152,20 @@ func _setup_part(part: RigidBody3D) -> void:
 
 
 func _align_links() -> void:
-	$Chain.global_transform = global_transform.translated_local(Vector3.RIGHT * .445)
-	$FreeHandle.global_transform = global_transform.translated_local(Vector3.RIGHT * .89)
+	$Chain.global_transform = global_transform.translated_local(Vector3.RIGHT * (.5 * (HANDLE + LINK)))
+	$FreeHandle.global_transform = global_transform.translated_local(Vector3.RIGHT * (HANDLE + LINK))
 	$FreeHandle.rotate_object_local(Vector3.BACK, PI)
+
+
+# Project residual Jolt pin stretch before visual sync. Keep both hinge
+# angles, including the independent free handle on the return stroke.
+func _close_chain() -> void:
+	var chain: RigidBody3D = $Chain
+	var free: RigidBody3D = $FreeHandle
+	var pin := to_global(Vector3.RIGHT * (HANDLE * .5))
+	var link := chain.global_basis.x * LINK
+	chain.global_position = pin + link * .5
+	free.global_position = pin + link - free.global_basis.x * (HANDLE * .5)
 
 
 func _pin(a: RigidBody3D, b: RigidBody3D, point: Vector3) -> PinJoint3D:
@@ -203,10 +217,16 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 		center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 		center_of_mass = Vector3.ZERO
 		_set_grip_offset(.285)
+		_scales.set_shader_parameter("held", true)
 	var anchor := _hand.to_global(Vector3.DOWN * 21.0 * fighter.PX)
 	global_transform = Transform3D(Basis(Vector3.BACK, _angle), anchor)
 	if kind == &"nunchaku":
 		_align_links()
+	if kind in [&"fish", &"nunchaku"]:
+		# A whip crossing the near side of a platform must not hook
+		# the deck and drag the fist out of the shoulder socket.
+		for part in _parts:
+			part.collision_mask &= ~WORLD
 	collision_layer = PICKUP if kind in [&"fish", &"noodles"] else PROP
 	for part in _parts:
 		part.sleeping = false
@@ -229,8 +249,10 @@ func _set_grip_offset(offset: float) -> void:
 
 
 func _flex(dt: float) -> void:
-	var target := clampf(-angular_velocity.z * .035, -.85, .85)
-	_bend = lerpf(_bend, target, 1 - exp(-24 * dt))
+	var target := clampf(-angular_velocity.z * .058, -.77, .77)
+	# Critically bounded wrist spring, with a small overshoot at reversal.
+	_bend_rate += ((target - _bend) * 1100 - 38 * _bend_rate) * dt
+	_bend = clampf(_bend + _bend_rate * dt, -.84, .84)
 	_scales.set_shader_parameter("bend", _bend)
 
 
@@ -238,6 +260,25 @@ func _flex(dt: float) -> void:
 func swing(aim: Vector2) -> void:
 	if is_instance_valid(holder) and aim.length_squared() > .04:
 		_angle = aim.angle()
+
+
+# During a full swing the fish can pass over the opponent twice. Test
+# the cheek only on the power stroke. Its bend follows the shader chord.
+func _slap() -> void:
+	if holder._weapon_clock < 35 or holder._weapon_clock > 40 or holder._weapon_pause > 0:
+		return
+	var axis := global_basis.x.rotated(Vector3.BACK, _bend * .37)
+	var start := global_position + axis * .28
+	var end := global_position + axis * .73
+	for target: ActiveRagdollFighter in holder.sweep_fighters(start, end, .18):
+		var chest := target.bodies.Torso
+		var point := Geometry3D.get_closest_point_to_segment(chest.global_position, start, end)
+		if point.distance_to(chest.global_position) > .43:
+			continue
+		var velocity := linear_velocity + angular_velocity.cross(point - global_position)
+		_resolve(chest, point, velocity - chest.linear_velocity, 0)
+		if not holder:
+			return
 
 
 func drop() -> void:
@@ -254,10 +295,14 @@ func _detach() -> void:
 		grip = null
 	if is_instance_valid(holder) and holder.held_prop == self:
 		holder.held_prop = null
+	for part in _parts:
+		part.collision_mask |= WORLD
 	if _grip_offset != 0.0:
 		_set_grip_offset(0)
 	if kind == &"fish":
+		set_collision_mask_value(3, true)
 		center_of_mass_mode = CENTER_OF_MASS_MODE_AUTO
+		_scales.set_shader_parameter("held", false)
 	holder = null
 	_hand = null
 	_grace = .18
@@ -321,6 +366,10 @@ func _physics_process(dt: float) -> void:
 		if holder.knocked_down or holder.health == 0 or not is_instance_valid(_hand):
 			drop()
 		else:
+			if kind == &"nunchaku":
+				_close_chain()
+			if kind == &"fish":
+				set_collision_mask_value(3, not (holder._whip_turn and holder._weapon_clock >= 0))
 			if kind == &"staff" or kind == &"fish":
 				var socket := .285
 				if kind == &"staff":
@@ -335,15 +384,21 @@ func _physics_process(dt: float) -> void:
 			var whip := kind in [&"fish", &"nunchaku"] and holder._whip_turn and holder._weapon_clock >= 0
 			var speed := clampf(turn * 44, -29, 29) if whip else clampf(turn * 22, -16, 16)
 			if whip and kind == &"nunchaku":
-				# Pull the links taut only on the rising stroke. The second
-				# baton is free to overtake the hand on reversal (I7P 456–459).
-				var taut := smoothstep(5, 12, holder._weapon_clock) * (1 - smoothstep(18, 24, holder._weapon_clock))
+				# Drive the two hinges toward extension with a lagging
+				# angle. The pins set the reach even during reversals.
 				var chain: RigidBody3D = $Chain
 				var free: RigidBody3D = $FreeHandle
-				var out := global_basis.x
-				var tension := out * (taut * 26 * dt)
-				free.apply_central_impulse(tension)
-				chain.apply_central_impulse(-tension)
+				var out := rotation.z - speed * .018
+				var bend := angle_difference(chain.rotation.z, out)
+				var lag := angle_difference(free.rotation.z + PI, out - speed * .027)
+				chain.angular_velocity.z = clampf(bend * 32, -28, 28)
+				free.angular_velocity.z = clampf(lag * 28, -26, 26)
+				# Match the linear speed at each pin. A spin-only motor
+				# fights the constraint and leaves the cap hanging low.
+				var hinge := linear_velocity + Vector3.BACK.cross(global_basis.x * (.5 * HANDLE)) * speed
+				var link := chain.angular_velocity.cross(chain.global_basis.x * LINK)
+				chain.linear_velocity = hinge + link * .5
+				free.linear_velocity = hinge + link - free.angular_velocity.cross(free.global_basis.x * (.5 * HANDLE))
 			if holder._weapon_pause > 0:
 				speed = 0
 				angular_velocity.z = 0
@@ -361,6 +416,8 @@ func _physics_process(dt: float) -> void:
 				_swinging = false
 			if _swinging:
 				_sweep_angle += angular_velocity.z * dt
+	if holder and kind == &"fish" and holder._whip_turn and holder._weapon_clock >= 0:
+		_slap()
 	if is_instance_valid(_source) and (holder or _thrown):
 		if kind == &"staff" and (absf(angular_velocity.z) > 6 or linear_velocity.length() > 10):
 			var shape: CollisionShape3D = $Collision
@@ -437,6 +494,8 @@ static func _prefer_contact(state: PhysicsDirectBodyState3D, a: int, b: int) -> 
 func _contact(body: Node3D, part: RigidBody3D) -> void:
 	if shattered_already or (body is RigidBody3D and _parts.has(body)):
 		return
+	if holder and kind == &"fish" and holder._whip_turn and holder._weapon_clock >= 0:
+		return
 	var velocity := _speeds[part]
 	var offset := body.global_position - part.global_position
 	if body is RigidBody3D:
@@ -488,6 +547,8 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 			_struck.append(target)
 			var ceramic := kind in [&"clay_pot", &"gold_pot"]
 			var launch := Vector3(signf(velocity.x)*2.4, 2.33 if ceramic else 2.8, 0) * H
+			if kind == &"fish" and holder and holder._whip_turn and holder._weapon_clock >= 0:
+				launch = Vector3(holder.facing * .85, 14.6, 0)
 			if target.receive_hit(_source, 10, launch, true, ceramic):
 				if kind in [&"staff", &"fish", &"nunchaku", &"shuriken"]:
 					if holder:
