@@ -69,6 +69,9 @@ var _struck: Array[Node] = []
 var short_swing := false
 ## A hard clay delivery folds a staggered target into a short roll.
 var tumble_on_hit := false
+var chest_carry := false
+var sweep_drop := 0.0
+var stop_on_contact := false
 var _skimming := false
 var _swinging := false
 var _sweep_angle := 0.0
@@ -107,6 +110,13 @@ func _ready() -> void:
 	if RELEASE_SPEED.has(kind):
 		throw_speed = RELEASE_SPEED[kind]
 	_setup_part(self)
+	if kind == &"staff":
+		$Model.scale = Vector3(1, .86, .86)
+		for mesh: MeshInstance3D in $Model.find_children("*", "MeshInstance3D", true, false):
+			var lacquer := mesh.get_active_material(0).duplicate() as StandardMaterial3D
+			lacquer.albedo_color *= Color("d9b09b")
+			lacquer.roughness = .57
+			mesh.material_override = lacquer
 	if kind == &"fish":
 		var mesh := $Model.get_node("Fish") as MeshInstance3D
 		var paint := mesh.get_active_material(0) as StandardMaterial3D
@@ -308,7 +318,7 @@ func _staff_socket() -> void:
 	var steep := absf(sin(pitch))
 	var centre := chest.global_position
 	centre.x += side * (.07 + .16 * steep)
-	centre.y += .035 - .055 * steep
+	centre.y += .035 - .055 * steep - sweep_drop
 	centre.z += .26
 	if (not holder._staff_turn or holder._weapon_clock < 0) and holder.action == &"":
 		# On a rising diagonal, lead with the high cap clear of the brim.
@@ -371,6 +381,19 @@ func _spin_whip(dt: float) -> float:
 
 
 func _carry_hand() -> void:
+	if chest_carry and braced and holder.action != &"throw":
+		var left := holder.bodies.LowerArmL.to_global(Vector3.DOWN * 37 * holder.PX)
+		var right := holder.bodies.LowerArmR.to_global(Vector3.DOWN * 37 * holder.PX)
+		var middle := (left + right) * .5
+		var lift := smoothstep(0, 12, holder._carry_clock)
+		var chest := holder.bodies.Torso.global_position
+		middle.x = chest.x + holder.facing * maxf(.47, (middle.x - chest.x) * holder.facing)
+		middle.y = minf(middle.y, chest.y + .12)
+		_rim_offset = to_local(middle) * lift
+		_rim_offset.z = .38
+		$Model.position = _rim_offset
+		$Collision.position = _rim_offset
+		return
 	if braced:
 		if _rim_offset != Vector3.ZERO and holder.action == &"throw" and holder._throw_take == 0:
 			# Roll the palm from the upper rim to the back of the load
@@ -528,7 +551,7 @@ func _physics_process(dt: float) -> void:
 	if _skimming and not _struck.is_empty() and absf(linear_velocity.x) < .2:
 		collision_mask |= FIGHTER
 		_skimming = false
-	if _thrown and sleeping:
+	if (_thrown or _deflected) and sleeping:
 		_thrown = false
 		if _deflected:
 			_deflected = false
@@ -649,6 +672,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var index := 0
 	for i in state.get_contact_count():
 		var normal := state.get_contact_local_normal(i)
+		if stop_on_contact and _thrown and state.get_contact_collider_object(i) is StaticBody3D:
+			_thrown = false
+			state.linear_velocity *= .3
+			state.angular_velocity.z *= .25
 		if kind == &"staff" and _thrown and _struck.is_empty() and normal.y > .85 \
 				and state.get_contact_collider_object(i) is StaticBody3D:
 			_skimming = true
@@ -770,7 +797,7 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 					# second cue changes only the just-created flash.
 					_cue(&"hit", point)
 					_source.combat_cue.emit(&"weapon_hit", point)
-				elif tumble_on_hit:
+				elif tumble_on_hit or chest_carry:
 					_cue(&"hit", point)
 					_source.combat_cue.emit(&"pot_hit", point)
 				else:
@@ -800,6 +827,10 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3)
 		if short_swing:
 			return target.receive_pop(_source, 10, Vector3(side * 4.75, 15.25, 0))
 	elif kind == &"clay_pot" and _thrown and _belly_throw and target.grounded:
+		if chest_carry:
+			var transfer := clampf(absf(velocity.x) * mass * 1.8 / target._mass, .5, 3.5)
+			return target.receive_hit(_source, 10, Vector3.RIGHT * side * transfer, true, false,
+					ActiveRagdollFighter.HitTier.LIGHT, Vector3.ZERO, side * 4.25)
 		if tumble_on_hit:
 			return target.receive_pop(_source, 10, Vector3(side * 1.5, 2.45, 0), true)
 		# Only the belly-height push gives a short, planted recoil.
@@ -831,6 +862,8 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3)
 		angular_velocity.z = side * .8
 	elif landed and kind == &"staff" and _thrown and not _deflected:
 		_deflected = true
+		if stop_on_contact:
+			_thrown = false
 		collision_mask &= ~FIGHTER
 		# Use the contact snapshot, since Jolt has already arrested the tip.
 		linear_velocity = Vector3(-.30 * velocity.x, -2.8, 0)
@@ -845,7 +878,7 @@ func shatter(impulse: float, incoming := Vector3.ZERO) -> bool:
 	_detach()
 	var debris := Debris.new()
 	get_parent().add_child(debris)
-	debris.scatter(fragments, global_transform, incoming, kind == &"crate")
+	debris.scatter(fragments, global_transform, incoming, kind == &"crate", chest_carry)
 	if contents:
 		var item := contents.instantiate() as Node3D
 		item.transform = transform
