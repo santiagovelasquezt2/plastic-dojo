@@ -63,11 +63,14 @@ REELS = {
     ],
     "07_aerial_walljump": [
         # Align the aerial contacts to T 2496 and V2 3052.
-        Shot("air_punch", "Aerial punch", TUTORIAL, 41.175, 32, ("air_punch", "punch")),
-        Shot("air_kick", "Aerial kick", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick")),
+        Shot("air_punch", "Aerial punch", TUTORIAL, 41.175, 32, ("air_punch", "punch", "break", "upper_deck"), warmup=10),
+        Shot("air_kick", "Aerial kick", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick", "break", "upper_deck"), warmup=10),
         # The study uses the tree turn and the two plank launches as pose references.
-        Shot("wall_jump", "Wall jump", TUTORIAL_V2, 51.8, 36, ("wall_jump",)),
-        Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49, ("double_jump",)),
+        Shot("wall_jump", "Wall jump", TUTORIAL_V2, 51.8, 36, ("brace", "wall_dust", "wall_jump"), warmup=10),
+        Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49, ("double_jump", "layout", "upper_deck"), warmup=10),
+        Shot("ledge_swing", "Ledge catch and release", TUTORIAL, 215.1149, 129,
+             ("pin", "inversion", "return", "release"), warmup=10),
+        Shot("air_dive", "Diving strike", "gZvqGoZZ3Ys", 233.8, 41, ("dive", "dive_burst"), warmup=10),
     ],
     "08_chi_moves": [
         # T 9509 release and V2 20159 ground contact.
