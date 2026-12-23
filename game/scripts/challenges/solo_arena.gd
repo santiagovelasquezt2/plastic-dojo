@@ -214,5 +214,5 @@ func control(move: StringName, pressed: bool) -> void:
 		grab_held = pressed
 	if pressed:
 		player.press(move, _aim(0), move in Actions.HELD)
-	elif move in Actions.HELD and player.action in [move, &""]:
+	elif move in Actions.HELD and (player.action in [move, &""] or (move == &"guard" and player.guarding_slam())):
 		player.release_action()

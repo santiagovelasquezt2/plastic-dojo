@@ -289,7 +289,7 @@ func _physics_process(delta: float) -> void:
 	# A successful block emits a one-shot. The held stance has no moving
 	# signal, so follow the fighter's current guard direction.
 	for fighter in get_tree().get_nodes_in_group(&"ragdoll_fighters"):
-		if fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5:
+		if (fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5) or fighter.guarding_slam():
 			var direction: Vector3 = fighter._direction
 			var point: Vector3 = fighter.bodies.Torso.global_position + direction * 0.62
 			track(&"guard", point, fighter)
@@ -534,17 +534,20 @@ func _mist(effect: Effect, t: float) -> void:
 func _detonate(effect: Effect, t: float) -> void:
 	var dash := effect.kind == &"firefly_burst"
 	var grow := smoothstep(0, .16 if dash else .22, t)
-	var burn := 1 - smoothstep(.37 if dash else .12, .91, t)
+	var burn := 1 - smoothstep(.46 if dash else .12, .95, t)
 	var size := (.76 + .65 * grow) if dash else (.28 + .31 * grow)
 	_glow(Vector2.ZERO, size * 1.65, Color("034aff"), 1 - t * t)
 	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size, Color("287dff"), burn)
 	_glow(Vector2.ZERO, size, Color("50aaff"), .92 * burn)
-	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.69 if dash else .41), Color.WHITE, burn)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.64 if dash else .41), Color.WHITE, burn)
 	for i in (24 if dash else 9):
 		var dir := Vector2.from_angle(effect.phase + 2.4 * i)
 		var radius := (.26 + t * (.73 + .19 * sin(i * 5.1))) * size
 		var color := Color("ffae37") if i % 3 == 0 else Color("73baff")
-		_line(dir * radius, dir * (radius + .065), .026, color, burn)
+		var tip := dir * (radius + .065)
+		_line(dir * radius, tip, .026, color, burn)
+		if dash and i % 3 == 0:
+			_stamp(BEAD, tip, Vector2.ONE * .085, color, burn)
 	if dash:
 		for i in 2:
 			var offset := Vector2(-.1 - t * (.36 + .19 * i), 0).rotated(effect.angle)

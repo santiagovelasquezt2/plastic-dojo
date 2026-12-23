@@ -28,6 +28,7 @@ const RUN := 4.0 * H
 const WALK := 2.25 * H
 const CARRY_SPEED := 3.84
 const SLAM_REACH := 2.79
+const SLAM_GATHER := 27
 const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
@@ -422,7 +423,7 @@ func _physics_process(dt: float) -> void:
 		_extra_jump = false
 	if landing and grounded:
 		combat_cue.emit(&"dust", _floor_point())
-	if action != &"guard":
+	if action != &"guard" and not guarding_slam():
 		_guard_hp = minf(30, _guard_hp + dt * 9)
 	_combo_window = maxf(0, _combo_window - dt * 60)
 	if is_instance_valid(held_by):
@@ -595,7 +596,10 @@ func _start(move: StringName, dt: float) -> void:
 		return
 	if move == &"dive" and grounded:
 		return
-	if not WINDOWS.has(move) or action != &"" or is_instance_valid(grip):
+	# V2 20103–20139. The shield stays up during the initial wind-up
+	# only when entering slam from a sustained guard.
+	var from_guard := move == &"slam" and action == &"guard" and _hold and frame >= 3
+	if not WINDOWS.has(move) or (action != &"" and not from_guard) or is_instance_valid(grip):
 		return
 	if is_instance_valid(held_prop):
 		if move == &"grab":
@@ -661,7 +665,8 @@ func _start(move: StringName, dt: float) -> void:
 				_throw_take = 3 if _aim.y > 0.7 else 0
 			&"shuriken":
 				_throw_take = 1
-	_guard_age = 0
+	if not from_guard:
+		_guard_age = 0
 	_grab_clock = 0 if action == &"grab" else _grab_clock
 	_weapon_clock = -1
 	if _air_take < 0 and _combo_window > 0 and move in [&"punch", &"kick"]:
@@ -674,7 +679,7 @@ func _start(move: StringName, dt: float) -> void:
 		combat_cue.emit(&"whoosh", pelvis.global_position)
 	elif move == &"slam":
 		combat_cue.emit(&"chi_charge", pelvis.global_position)
-	_hold = _requested_hold
+	_hold = from_guard if move == &"slam" else _requested_hold
 	_held_frames = 0
 	frame = 0
 	_phase_started = false
@@ -751,6 +756,8 @@ func _advance(dt: float) -> void:
 	var window := _window()
 	var reach := window.x
 	var end := reach + window.y
+	if guarding_slam():
+		_guard_age += dt * 60
 	if action == &"guard":
 		_guard_age += dt * 60
 		if _hold and frame >= reach:
@@ -809,6 +816,8 @@ func _advance(dt: float) -> void:
 			_contact()
 	_previous_tip = _tip()
 	frame += dt * 60.0
+	if action == &"slam" and frame >= SLAM_GATHER:
+		_hold = false
 	# Follow the link boundaries in the combo track. Mixed jab-to-kick
 	# cancels retain their shorter transition outside the sampled strings.
 	if _combo_buffer != &"" and _hit and _combo_step < _links().size() - 1:
@@ -1127,8 +1136,13 @@ func in_hitstun() -> bool:
 	return _hit_state >= 0 or _getup_clip != &""
 
 
+func guarding_slam() -> bool:
+	return action == &"slam" and _hold and frame < SLAM_GATHER
+
+
 func _blocking(incoming: Vector3) -> bool:
-	return action == &"guard" and _hold and frame >= 3 and incoming.dot(_direction) > 0.35
+	var guarding := (action == &"guard" and _hold and frame >= 3) or guarding_slam()
+	return guarding and incoming.dot(_direction) > 0.35
 
 
 # The support hand holds the shaft 14 cm out of plane. The two physical
@@ -1690,9 +1704,9 @@ func _timeline(dt: float) -> Motion.Pose:
 		elif held_prop.kind == &"staff" and not held_prop.released.is_connected(_return_staff):
 			_seat_grip(held_prop)
 	var special := _special_pose(step, base)
-	if special:
+	if special and not guarding_slam():
 		return special
-	if action == &"guard":
+	if action == &"guard" or guarding_slam():
 		var tick := _guard_age - step
 		if not _hold:
 			tick = 62 + maxf(0, frame - 3 - step)
@@ -1741,7 +1755,7 @@ func _special_pose(step: float, base: Motion.Pose) -> Motion.Pose:
 		&"slam":
 			# V2 20127–20159. Hold the low gather, then a single
 			# continuous rise, a short apex and a rapid downstroke.
-			var tick := 73 + clampf(t - 27, 0, 24)
+			var tick := 73 + clampf(t - SLAM_GATHER, 0, 24)
 			if t >= 51:
 				tick = remap(t, 51, 60, 97, 105) if t < 60 else remap(t, 60, 83, 105, 140)
 			return Motion.sample(Motion.LIGHTNING, minf(140, tick))
@@ -1884,8 +1898,8 @@ func _pose() -> Array[float]:
 				return _oriented([pitch + 8, pitch, pitch + 5, pitch + 31, pitch + 7,
 					boot, boot - 28, pitch + 105 - 71 * dive, pitch + 129 - 104 * dive, boot + 8, boot - 27])
 			if action == &"firefly" and frame <= 26:
-				if _air_dash and frame > 4:
-					var fly := smoothstep(4, 10, frame)
+				if _air_dash and frame > 1:
+					var fly := smoothstep(1, 7, frame)
 					var pitch := lerpf(-16, -85, fly) + aim
 					var boot := pitch - 6
 					return _oriented([pitch + 8, pitch, pitch + 10, pitch - 6, pitch - 13,
@@ -1969,7 +1983,7 @@ func _pose() -> Array[float]:
 		shin = legs[10]
 
 	var aim_angle := aim
-	var pose := action
+	var pose := &"guard" if guarding_slam() else action
 	if action != &"":
 		var window := _window()
 		if frame > window.x + window.y and not (action == &"meditate" and _next_pulse != INF):

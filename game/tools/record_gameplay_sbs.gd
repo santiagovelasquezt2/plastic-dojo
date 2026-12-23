@@ -198,6 +198,8 @@ func _drive_chi() -> void:
 			if not p1._projectiles.is_empty():
 				_once("lightning_ball")
 		"slam":
+			if f == 0:
+				p1.press(&"guard", Vector2.RIGHT, true)
 			if f == 8:
 				p1.press(&"slam")
 			if f == 93:
