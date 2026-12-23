@@ -34,6 +34,7 @@ var survival_fill := 0.0
 var survival_counter := 0
 var enemy_health := -1.0
 var result := -1
+var _result_age := 0.0
 var _aperture: GradientTexture2D
 var banner := ""
 var _banner_age := 0.0
@@ -137,6 +138,8 @@ func _taunt_notes(player: int, center: Vector2) -> void:
 func _process(delta: float) -> void:
 	_hint_seconds = maxf(0, _hint_seconds - delta)
 	_pulse = fmod(_pulse + delta * 6, TAU)
+	if result >= 0:
+		_result_age += delta
 	if countdown and not external_clock:
 		set_timer(seconds_left - delta)
 	for i in 4:
@@ -150,16 +153,18 @@ func _process(delta: float) -> void:
 
 func show_result(winner: int) -> void:
 	result = winner
+	_result_age = 0.0
 	if winner > 0:
-		# Keep the feet and the sky clear. Only the outer corners dim.
+		# Tight dark iris matching console 23-winner.jpg so the yellow-and-black
+		# starburst reads cleanly without distracting edge scenery.
 		_aperture = GradientTexture2D.new()
 		_aperture.fill = GradientTexture2D.FILL_RADIAL
-		_aperture.fill_from = Vector2(.5, .5)
-		_aperture.fill_to = Vector2(1, .5)
+		_aperture.fill_from = Vector2(.5, .49)
+		_aperture.fill_to = Vector2(1, .49)
 		_aperture.gradient = Gradient.new()
-		_aperture.gradient.offsets = PackedFloat32Array([.28, .48, .67, .86, 1])
-		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .03),
-			Color(0, 0, 0, .14), Color(0, 0, 0, .38), Color(0, 0, 0, .65)])
+		_aperture.gradient.offsets = PackedFloat32Array([.24, .44, .62, .80, 1])
+		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .18),
+			Color(0, 0, 0, .52), Color(0, 0, 0, .86), Color(0, 0, 0, .97)])
 	if controller and controller.offer_rematch:
 		controller.show_choices()
 	banner = ""
@@ -369,26 +374,33 @@ func _draw_banner() -> void:
 # Winner text and name baselines from ui_hud [23].
 func _draw_result() -> void:
 	if result > 0 and _aperture:
-		draw_texture_rect(_aperture, Rect2(0, 324 - 640, 1280, 1280), false)
+		# Cover the whole 16:9 frame even when the HUD is inset for TV
+		# overscan. Undo the safe-area scale so no raw sky shows at the left
+		# and right edges, and stretch the radial aperture over the frame so
+		# every edge receives the vignette instead of only the middle band.
+		var inverse := Vector2.ONE / scale
+		draw_set_transform(size * .5 * (Vector2.ONE - inverse), 0, size / BASE * inverse)
+		draw_texture_rect(_aperture, Rect2(Vector2.ZERO, BASE), false)
 		var bleed := Prompts.TV.BLEED
 		draw_rect(Rect2(bleed.position.x, bleed.position.y, -bleed.position.x, bleed.size.y), Color(0, 0, 0, .97))
 		draw_rect(Rect2(BASE.x, bleed.position.y, bleed.end.x - BASE.x, bleed.size.y), Color(0, 0, 0, .97))
+		draw_set_transform(Vector2.ZERO, 0, size / BASE)
 	var heading := "TIE!" if result == 0 else "WINNER!"
 	var unit := size / BASE
 	draw_set_transform(Vector2(640, 506) * unit, 0, unit * Vector2(.49, 1.06))
 	var origin := Vector2(-200, 0)
-	draw_string_outline(_bold, origin + Vector2(4, 3), heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 9, Color.BLACK)
-	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 6, Color.WHITE)
-	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, Color("990027"))
+	draw_string_outline(_bold, origin + Vector2(5, 4), heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 15, Color.BLACK)
+	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 11, Color.WHITE)
+	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, Color("d81856"))
 	draw_set_transform(Vector2.ZERO, 0, unit)
 	if result > 0:
 		var player := "Player %d" % result
 		if not teams.is_empty():
 			player = "Red Team" if teams[result - 1] == 0 else "Blue Team"
-		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, 5, Color.BLACK)
+		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, 6, Color.BLACK)
 		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, Color.WHITE)
 
-	if not controller or not controller.offer_rematch:
+	if (not controller or not controller.offer_rematch) and _result_age >= 1.5:
 		_footer(&"results", Vector2(717, 633))
 
 
