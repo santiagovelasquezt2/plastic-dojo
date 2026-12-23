@@ -1323,8 +1323,8 @@ func _drive_string(f: int, edge: bool) -> void:
 	if edge:
 		if f in [22, 40, 61]:
 			p1.press(&"punch", Vector2.LEFT)
-		elif f in [123, 140, 158, 180]:
-			p1.press(&"kick" if f in [123, 180] else &"punch", Vector2.RIGHT)
+		elif f in [123, 140, 160]:
+			p1.press(&"kick", Vector2.RIGHT)
 	if p2.knocked_down and gap > .65:
 		_once("cross_under")
 	var elevation := maxf(0, p2.pelvis.global_position.y / p2.H - .5)
@@ -1885,11 +1885,11 @@ func _drive() -> void:
 		"match":
 			_drive_opening(f, edge, gap)
 		"combo":
-			# Close on the left, reset after two jabs, then buffer the complete
-			# kick string. Leave the right side of the stage clear for launch.
-			p1.set_move(toward if f >= 12 and f < 151 else 0.0, true)
-			if edge and f in [30, 49, 88, 102, 121, 141]:
-				p1.press(&"kick" if f in [88, 141] else &"punch", Vector2.RIGHT)
+			# Close on the left, reset after two jabs, then buffer the reference
+			# Side Kick string (P-P-K). Leave the right side clear for launch.
+			p1.set_move(toward if f >= 12 and f < 130 else 0.0, true)
+			if edge and f in [30, 49, 88, 105, 125]:
+				p1.press(&"kick" if f == 125 else &"punch", Vector2.RIGHT)
 		"village":
 			# Start the first cast and the opponent's jump before the cut.
 			var pan := smoothstep(48, 130, f)

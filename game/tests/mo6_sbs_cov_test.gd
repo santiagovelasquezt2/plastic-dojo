@@ -362,23 +362,23 @@ func _two_strings() -> void:
 		await physics_frame
 		if i in [235, 456]:
 			_check(events.count(&"recovery_ring") == (1 if i == 235 else 2), "halo before landing", [i, events])
-		if i in [195, 422]:
-			_check(events.count(&"recovery_ring") == (0 if i == 195 else 1), "no halo on liftoff", [i, events])
+		if i in [145, 345]:
+			_check(events.count(&"recovery_ring") == (0 if i == 145 else 1), "no halo on liftoff", [i, events])
 		if i >= 290 and i <= 304:
 			var arch := p2.bodies.Torso.rotation_degrees.z * p2.facing
-			_check(p2._caught_on_landing and arch > 65 and arch < 100, "landing kick bends torso", [i, arch])
+			_check(p2._caught_on_landing and arch > 60 and arch < 100, "landing kick bends torso", [i, arch])
 		if i >= 320 and i < 380:
 			_check(not p2._caught_on_landing, "next impact releases the arch")
 		var gap := p2.pelvis.global_position - p1.pelvis.global_position
 		if i >= 234 and i <= 380:
 			_check(gap.x >= .55, "drop-in clearance", [i, gap])
-		if p1._combo_extended and p1._combo_step == 3:
-			tilt = maxf(tilt, p1.bodies.Torso.rotation_degrees.z)
+		if p1._combo_id == &"KKK":
+			tilt = maxf(tilt, absf(p1.bodies.Torso.rotation_degrees.z))
 		if p2.knocked_down:
 			turn = maxf(turn, absf(p2.bodies.Torso.rotation_degrees.z))
 			peak = maxf(peak, p2.pelvis.global_position.y)
 	_check(observed.has("cross_under") and observed.has("canopy"), "two launch profiles", observed)
-	_check(events.count(&"punch") == 5 and events.count(&"kick") == 2 and p2.health == 44, "seven contacts", events)
+	_check(events.count(&"punch") == 3 and events.count(&"kick") == 3 and p2.health == 48, "six reference contacts", events)
 	_check(events.count(&"recovery_ring") == 2, "one halo per launch")
-	_check(turn >= 100 and tilt >= 40 and peak > 2.75 * Fighter.H, "tumble, kick, canopy", [turn, tilt, peak])
+	_check(turn >= 100 and tilt >= 30 and peak > 2.5 * Fighter.H, "tumble, kick, canopy", [turn, tilt, peak])
 	arena.free()

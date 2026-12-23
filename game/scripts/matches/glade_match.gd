@@ -305,6 +305,7 @@ func _spawn_fighters(count: int) -> void:
 		fighter.add_child(rig)
 		add_child(fighter)
 		fighter.bind_visual_rig(rig)
+		fighter.combo_named.connect(_on_combo_named)
 		_stances.append(ReadyStance.new(rig, fighter.facing))
 		fighters.append(fighter)
 		fighter.reset_physics_interpolation()
@@ -606,7 +607,7 @@ func _drain_input() -> void:
 			elif move.begins_with("release_"):
 				var held := move.trim_prefix("release_")
 				if fighter.action == held or fighter._request == held or (held == "grab" and fighter.grip) \
-						or (held == "guard" and fighter.guarding_slam()):
+						or (held == "guard" and (fighter.guarding_slam() or fighter._guard_buffer)):
 					fighter.release_action()
 			else:
 				_press(i, move, aim)
@@ -633,6 +634,11 @@ func _press(i: int, move: StringName, aim: Vector2) -> void:
 		_stances[i].release()
 	else:
 		fighter.press(move, aim, move in Actions.HELD)
+
+
+func _on_combo_named(combo_name: String, point: Vector3) -> void:
+	if hud and hud.has_method(&"show_combo_name"):
+		hud.show_combo_name(combo_name, camera.unproject_position(point))
 
 
 func _finish() -> void:

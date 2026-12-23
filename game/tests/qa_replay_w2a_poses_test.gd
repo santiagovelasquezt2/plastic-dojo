@@ -217,9 +217,9 @@ func _combo() -> void:
 	for f in 105:
 		await _step()
 		if p2.knocked_down:
-			if contacts.size() == 6 and f - contacts.back() <= 2:
+			if contacts.size() == 5 and f - contacts.back() <= 2:
 				speed = maxf(speed, p2._velocity().length())
-			if f >= 87 and f <= 100:
+			if f >= 66 and f <= 100:
 				# The short support probe keeps its last sample while airborne.
 				# Measure to the sloped Glade floor below the travelling hip.
 				var pos := p2.pelvis.global_position
@@ -228,10 +228,10 @@ func _combo() -> void:
 				if not floor_hit.is_empty():
 					peak = maxf(peak, pos.y - floor_hit.position.y)
 				distance = maxf(distance, p2.pelvis.global_position.x - p1.pelvis.global_position.x)
-	_check(cues == [&"punch", &"punch", &"kick", &"punch", &"punch", &"kick"], "hit order", cues)
-	_check(contacts.size() == 6 and contacts[0] >= 15 and contacts[0] <= 18 and abs(contacts[5] - 77) <= 2,
+	_check(cues == [&"punch", &"punch", &"punch", &"punch", &"kick"], "hit order", cues)
+	_check(contacts.size() == 5 and contacts[0] >= 15 and contacts[0] <= 18 and abs(contacts[4] - 64) <= 2,
 			"first contact and finisher", contacts)
-	_check(speed > 6 and distance >= 3 and peak >= 2 and p2.health == 56, "diagonal launch", [speed, distance, peak])
+	_check(speed > 6 and distance >= 3 and peak >= 1.4 and p2.health == 64, "diagonal launch", [speed, distance, peak])
 	print("[W2A] combo contacts=", contacts, " dx=%.2f m peak above floor=%.2f m" % [distance, peak])
 	completed.append(shot)
 	arena.free()

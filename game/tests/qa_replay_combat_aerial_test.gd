@@ -100,15 +100,15 @@ func _finisher() -> void:
 		var tick := i / step
 		var gap := b.pelvis.global_position.x - a.pelvis.global_position.x
 		a.set_move(1.0 if gap > .65 else 0.0, true)
-		if i % step == 0 and tick in [0, 14, 33, 53]:
-			a.press(&"kick" if tick in [0, 53] else &"punch", Vector2.RIGHT)
+		if i % step == 0 and tick in [0, 18, 38]:
+			a.press(&"kick" if tick == 38 else &"punch", Vector2.RIGHT)
 		start = b.pelvis.global_position
 		await physics_frame
 		if b.knocked_down:
 			break
 	a.set_move(0)
-	_check(a.action == &"kick" and a._combo_step == 3 and b.health == 68 and b.knocked_down,
-			"four-hit kick finisher", [a.action, a._combo_step, b.health])
+	_check(a.action == &"kick" and a._combo_id == &"PPK" and a._combo_step == 2 and b.health == 76 and b.knocked_down,
+			"reference Side Kick (P-P-K) finisher", [a.action, a._combo_id, a._combo_step, b.health])
 	if not b.knocked_down:
 		return
 	var peak := 0.0

@@ -68,7 +68,7 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 			var event := &"punch_light" if kind == &"punch" else &"kick_body"
 			if f:
 				var victim := f._hit.back() as Fighter if not f._hit.is_empty() else null
-				if f.action.begins_with("heavy") or f._combo_step == f._links().size()-1:
+				if f.action.begins_with("heavy") or f._is_combo_finisher() or (f._combo_id == &"" and f._combo_step >= 2):
 					event = &"kick_launch" if kind == &"kick" else &"punch_rise"
 				elif f._combo_step > 0:
 					event = &"combo_follow"

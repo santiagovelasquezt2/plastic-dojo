@@ -34,7 +34,7 @@ def capture(name, frames, work):
            "--quit-after", str(quit_after), "--script", "res://tools/record_feel_walk.gd", "--", name]
     log = work / f"{name}.log"
     with log.open("w") as out:
-        subprocess.run(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, check=True)
+        subprocess.run(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, check=True, timeout=180)
     text = log.read_text()
     if "SCRIPT ERROR" in text or not movie.exists():
         raise RuntimeError(text[-3000:])
@@ -73,7 +73,7 @@ def main():
         sbs = args.out / "sbs.mp4"
         subprocess.run(cmd + ["-filter_complex", ";".join(filters), "-map", "[out]", "-an", "-c:v", "libx264",
                               "-crf", "24", "-preset", "slow", "-pix_fmt", "yuv420p", "-r", str(FPS),
-                              "-movflags", "+faststart", str(sbs)], check=True)
+                              "-movflags", "+faststart", str(sbs)], check=True, timeout=120)
         # 4x4 sheet: 16 evenly spaced moments, each cell ORIGINAL above OURS.
         total = sum(s[4] for s in SHOTS)
         frames_dir = work / "sheet"
@@ -81,7 +81,7 @@ def main():
         picks = [round((k + .5) * total / 16) for k in range(16)]
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(sbs), "-vf",
                         "select='" + "+".join(f"eq(n,{p})" for p in picks) + "'", "-vsync", "0",
-                        str(frames_dir / "f%02d.png")], check=True)
+                        str(frames_dir / "f%02d.png")], check=True, timeout=60)
         font = ImageFont.truetype(FONT, 15)
         cw, ch = 400, 225
         sheet = Image.new("RGB", (4 * cw, 4 * (2 * ch + 22)), (16, 16, 16))

@@ -10,8 +10,14 @@ signal impact(knockout: bool)
 signal damaged_by(source: ActiveRagdollFighter, amount: int)
 signal combat_cue(kind: StringName, point: Vector3)
 signal moving_cue(kind: StringName, point: Vector3, source: Object)
+signal combo_named(combo_name: String, point: Vector3)
 
 const Motion = preload("res://scripts/physics/motion_keypose_v2.gd")
+const ComboTree = preload("res://scripts/physics/combo_tree.gd")
+const MAX_HIT_SPEED := Vector2(16.0, 15.5)
+const IMPACT_LIGHT := 0.1
+const IMPACT_HARD := 0.3
+const IMPACT_INSANE := 2.6
 const H := 1.70
 const PX := H / 335.0
 const WORLD := 1
@@ -131,6 +137,7 @@ var _turn_from_facing := 1
 var _mirror_stop := false
 var _blend_from: Array[float] = []
 var _blend_ticks := 0.0
+var _blend_duration := 4.0
 var _prop_throw := false
 var _guard_age := 0.0
 var _guard_hp := 30.0
@@ -169,14 +176,24 @@ const CROSS_ARC := [20, -10, -52, -85, -66, -25, 14, 45, 32, 6, -20,
 	-48, -15, 35, 84, 129, 173, 222, 266, 315, 380, 427, 471, 504, 542]
 const FISH_ARC := [-12, 8, 31, 56, 75, 91, 103, 108, 102, 81, 53, 29, 13,
 	6, 13, 37, 62, 55, 19, -6, -20, -33, -49, -66, -79, -84, -70]
+var _combo_id: StringName = &""
+var _combo_name := ""
+var _combo_pending_id: StringName = &""
 var _combo_step := 0
-var _combo_buffer: StringName
 var _combo_extended := false
+var _combo_broken := false
+var _link_gen := 0
+var _link_press_count := 0
+var _link_expired_count := 0
+var _combat_tick := 0.0
+var _input_history: Array[Dictionary] = []
+var _buffer_events: Array[Dictionary] = []
+var _landed_hit := false
+var _guard_buffer := false
+var _guard_buffer_aim := Vector3.ZERO
+var _guard_buffer_hold := false
 var _landing_target: ActiveRagdollFighter
 var _combo_window := 0.0
-# Start, startup, active, duration. Take B begins with a kick input.
-const STRING_A := [Vector4i(0,8,8,22), Vector4i(24,2,8,20), Vector4i(42,4,8,35)]
-const STRING_B := [Vector4i(77,4,8,20), Vector4i(97,6,10,20), Vector4i(117,2,12,20), Vector4i(137,2,10,33)]
 
 enum HitTier { LIGHT, HEAVY_STAGGER, LAUNCH, SWEEP_KNOCKDOWN }
 var _hit_state := -1
@@ -449,8 +466,20 @@ func press(move: StringName, aim := Vector2.ZERO, hold := false) -> void:
 	if is_instance_valid(held_by):
 		_escape_meter += 0.25
 		return
-	if _air_take < 0 and move in [&"punch", &"kick"] and action in [&"punch", &"kick"] and frame >= _window().x:
-		_combo_buffer = move
+	# SP-1: buffer guard pressed during standing hitstun (never across knockdown
+	# or get-up rise, which are UNKNOWN-MEASURE).
+	if in_hitstun():
+		if move == &"guard" and not knocked_down and _getup_clip == &"" \
+				and _hit_state in [HitTier.LIGHT, HitTier.HEAVY_STAGGER]:
+			_guard_buffer = true
+			_guard_buffer_aim = Vector3(aim.x, aim.y, 0).normalized()
+			_guard_buffer_hold = true
+		return
+	# CB-3: record attack presses from frame 0 into the bounded history ring so
+	# startup inputs are never dropped. Mashing breaks the string.
+	if _air_take < 0 and move in [&"punch", &"kick"] and action in [&"punch", &"kick"] \
+			and not is_instance_valid(carrying) and not is_instance_valid(held_prop) and not holding_prop:
+		_record_combo_press(move, aim)
 		return
 	_request = move
 	_aim = Vector3(aim.x, aim.y, 0).normalized()
@@ -462,6 +491,8 @@ func set_aim(aim: Vector2) -> void:
 	if aim.is_zero_approx():
 		return
 	var direction := Vector3(aim.x, aim.y, 0).normalized()
+	if _guard_buffer and in_hitstun():
+		_guard_buffer_aim = direction
 	if action in [&"lightning_ball", &"guard"] and _hold:
 		_direction = direction
 		if absf(direction.x) > (0.25 if action == &"guard" else 0.01):
@@ -483,6 +514,9 @@ func celebrate() -> void:
 func release_action() -> void:
 	_requested_hold = false
 	_hold = false
+	if _guard_buffer:
+		_guard_buffer = false
+		_guard_buffer_hold = false
 	if action == &"guard":
 		frame = maxf(frame, 5)
 	if action == &"meditate":
@@ -492,6 +526,7 @@ func release_action() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_combat_tick += dt * 60.0
 	_sync_visuals()
 	_update_balls(dt)
 	if held_prop and held_prop.kind == &"staff" and held_prop._swinging:
@@ -514,6 +549,10 @@ func _physics_process(dt: float) -> void:
 	if action != &"guard" and not guarding_slam():
 		_guard_hp = minf(30, _guard_hp + dt * 9)
 	_combo_window = maxf(0, _combo_window - dt * 60)
+	if _combo_window == 0.0:
+		_combo_pending_id = &""
+	elif not grounded and _air_take < 0:
+		_clear_combo_buffer()
 	if is_instance_valid(held_by):
 		_flail_time += dt
 		if _escape_meter >= 0.99999:
@@ -565,6 +604,16 @@ func _physics_process(dt: float) -> void:
 		_request = &""
 		_balance(dt)
 		return
+	# SP-1: raise buffered guard on the first actionable tick after standing hitstun.
+	if _guard_buffer and not knocked_down and _getup_clip == &"" and action == &"" and _request == &"":
+		_request = &"guard"
+		_aim = _guard_buffer_aim
+		_requested_hold = _guard_buffer_hold
+		_guard_buffer = false
+		_guard_buffer_hold = false
+	elif _guard_buffer and (knocked_down or _getup_clip != &""):
+		_guard_buffer = false
+		_guard_buffer_hold = false
 	# A quick rethrow overlaps the pickup after four ticks of two-hand grip.
 	if _buffered_throw.is_finite() and carrying and _grab_clock >= 16:
 		action = &""
@@ -602,7 +651,7 @@ func _physics_process(dt: float) -> void:
 			var want := 1 if _axis > 0 else -1
 			if want == facing:
 				_pivot = 0.0
-			elif not grounded or _jump_clock >= 0 or _motion == null or _pivot >= PIVOT_TICKS:
+			elif not grounded or _jump_clock >= 0 or _motion == null or (_gait == Motion.IDLE and not _stopping) or _pivot >= PIVOT_TICKS:
 				# A planar knee can only change sides through extension.
 				# On the ground, gather the legs first, then swap facing.
 				if _pivot > 0:
@@ -854,13 +903,19 @@ func _start(move: StringName, dt: float) -> void:
 		_guard_age = 0
 	_grab_clock = 0 if action == &"grab" else _grab_clock
 	_weapon_clock = -1
-	if _air_take < 0 and _combo_window > 0 and move in [&"punch", &"kick"]:
-		_next_link()
+	if _air_take < 0 and _combo_window > 0 and _combo_pending_id != &"" and move in [&"punch", &"kick"]:
+		var parent := ComboTree.get_move(_combo_pending_id)
+		var edge := parent.edge_for(move) if parent else null
+		if edge:
+			_next_link(edge.target_id)
+		else:
+			_begin_combo(move)
+	elif _air_take < 0 and move in [&"punch", &"kick"]:
+		_begin_combo(move)
 	else:
-		_combo_step = 0
-		_combo_extended = action == &"kick"
-		_landing_target = null
+		_reset_combo()
 	_combo_window = 0
+	_combo_pending_id = &""
 	if move in [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"throw"]:
 		combat_cue.emit(&"whoosh", pelvis.global_position)
 	elif move == &"slam":
@@ -958,8 +1013,92 @@ func _dash_speed() -> float:
 	return 9.54 + 3.65 * cos(TAU * (frame - 4) / 22)
 
 
-func _links() -> Array:
-	return STRING_B if _combo_extended else STRING_A
+func _log_buffer(kind: StringName, button: StringName, aim: Vector2, tick: float, age := 0.0) -> void:
+	_buffer_events.append({kind = kind, button = button, aim = aim, tick = tick, age = age})
+	if _buffer_events.size() > 120:
+		_buffer_events.pop_front()
+
+
+func _record_combo_press(button: StringName, aim: Vector2) -> void:
+	_input_history.append({
+		button = button,
+		aim = aim,
+		tick = _combat_tick,
+		consumed = false,
+		expired = false,
+		link_gen = _link_gen,
+	})
+	if _input_history.size() > ComboTree.BUFFER_CAPACITY:
+		_input_history.pop_front()
+	_link_press_count += 1
+	_log_buffer(&"record", button, aim, _combat_tick, frame)
+	if _link_press_count >= ComboTree.MASH_MAX_PRESSES_PER_LINK and not _combo_broken:
+		_combo_broken = true
+		_expire_link_entries(_link_gen)
+		_log_buffer(&"mash_break", button, aim, _combat_tick, frame)
+
+
+func _expire_link_entries(gen: int) -> void:
+	for entry in _input_history:
+		if entry.link_gen == gen and not entry.consumed and not entry.expired:
+			entry.expired = true
+			_log_buffer(&"expire", entry.button, entry.aim, _combat_tick, _combat_tick - entry.tick)
+
+
+func _clear_combo_buffer() -> void:
+	_expire_link_entries(_link_gen)
+	_combo_window = 0.0
+	_combo_pending_id = &""
+	_combo_broken = false
+
+
+func _reset_combo() -> void:
+	_combo_id = &""
+	_combo_name = ""
+	_combo_pending_id = &""
+	_combo_step = 0
+	_combo_extended = false
+	_combo_broken = false
+	_link_press_count = 0
+	_link_expired_count = 0
+	_landed_hit = false
+	_landing_target = null
+	_combo_window = 0.0
+
+
+func _begin_combo(button: StringName) -> void:
+	var node := ComboTree.opener(button)
+	_combo_id = node.id
+	_combo_name = ""
+	_combo_pending_id = &""
+	_combo_step = 0
+	_combo_extended = button == &"kick"
+	_combo_broken = false
+	_link_press_count = 0
+	_link_expired_count = 0
+	_link_gen += 1
+	_landed_hit = false
+	_landing_target = null
+
+
+func _combo_node() -> ComboTree.MoveData:
+	return ComboTree.get_move(_combo_id)
+
+
+func _is_combo_finisher() -> bool:
+	var node := _combo_node()
+	return node != null and node.is_finisher
+
+
+func _live_angles() -> Array[float]:
+	var deg: Array[float] = []
+	deg.resize(_parts.size())
+	for i in _parts.size():
+		deg[i] = _parts[i].rotation_degrees.z * facing
+	Motion.Pose._clamp_anatomical(deg)
+	for i in deg.size():
+		deg[i] = deg_to_rad(deg[i]) * facing
+	return deg
 
 
 func _window() -> Vector3i:
@@ -968,19 +1107,33 @@ func _window() -> Vector3i:
 	if _prop_throw and action == &"throw":
 		return Vector3i(8, 1, 24)
 	if _combo_step > 0:
-		var link: Vector4i = _links()[_combo_step]
-		return Vector3i(link.y, link.z, link.w - link.y - link.z)
+		var node := _combo_node()
+		if node:
+			return node.window()
 	return WINDOWS[action]
 
 
-func _next_link() -> void:
-	_combo_step += 1
-	if _combo_buffer != &"":
-		action = _combo_buffer
-	_combo_buffer = &""
+func _next_link(target_id: StringName) -> void:
+	var node := ComboTree.get_move(target_id)
+	if node == null:
+		return
+	_combo_id = node.id
+	_combo_step = node.step
+	_combo_name = node.display_name
+	_combo_broken = false
+	_link_press_count = 0
+	_link_expired_count = 0
+	_link_gen += 1
+	_landed_hit = false
+	action = node.button
 	_strike = Motion.COMBO
-	_strike_clock = _links()[_combo_step].x
+	_strike_clock = node.clip_tick
 	_strike_origin = pelvis.global_position.x
+	# CB-2: start the next link from the live physical joint angles, never from
+	# a snapped canned clip pose.
+	_blend_from = _live_angles()
+	_blend_duration = 2.0
+	_blend_ticks = 2.0
 	_hit.clear()
 	_phase_started = false
 	frame = 0
@@ -1083,21 +1236,51 @@ func _advance(dt: float) -> void:
 		_down_time = 0.12
 		_tumble(-signf(_direction.x) * 5.5)
 		return
-	# Follow the link boundaries in the combo track. Mixed jab-to-kick
-	# cancels retain their shorter transition outside the sampled strings.
-	if _combo_buffer != &"" and _hit and _combo_step < _links().size() - 1:
-		var link_end: int = _links()[_combo_step].w
-		if _combo_step == 0 and not _combo_extended and _combo_buffer == &"kick":
-			link_end = 16
-		if frame >= link_end:
-			_next_link()
-			return
+	# CB-3: expire premature attack presses outside the footage-measured
+	# pre-link acceptance window, and consume the latest valid press at the link.
+	var cur_node := _combo_node() if _air_take < 0 and action in [&"punch", &"kick"] else null
+	if cur_node != null:
+		for entry in _input_history:
+			if entry.link_gen != _link_gen or entry.consumed or entry.expired:
+				continue
+			var edge := cur_node.edge_for(entry.button)
+			var entry_tick: float = entry.tick
+			var press_frame: float = frame - (_combat_tick - entry_tick)
+			if edge == null or press_frame < edge.link_end - edge.pre_window - 0.01:
+				entry.expired = true
+				_log_buffer(&"expire", entry.button, entry.aim, _combat_tick, _combat_tick - entry_tick)
+				if edge != null:
+					_link_expired_count += 1
+					if _link_expired_count >= ComboTree.MASH_MAX_EXPIRED_EARLY and not _combo_broken:
+						_combo_broken = true
+						_expire_link_entries(_link_gen)
+						_log_buffer(&"mash_break", entry.button, entry.aim, _combat_tick, frame)
+		if not cur_node.edges.is_empty() and not _combo_broken and _landed_hit:
+			for idx in range(_input_history.size() - 1, -1, -1):
+				var entry := _input_history[idx]
+				if entry.link_gen != _link_gen or entry.consumed or entry.expired:
+					continue
+				var edge := cur_node.edge_for(entry.button)
+				if edge != null and frame >= edge.link_end:
+					entry.consumed = true
+					_log_buffer(&"consume", entry.button, entry.aim, _combat_tick, _combat_tick - entry.tick)
+					# CB-6: preserve the buffered 360-degree aim on link transition.
+					var buffered_aim: Vector2 = entry.aim
+					if buffered_aim.length_squared() > 0.04:
+						_aim = Vector3(buffered_aim.x, buffered_aim.y, 0).normalized()
+						_direction = _aim
+						if absf(_aim.x) > 0.01:
+							facing = 1 if _aim.x > 0 else -1
+					_next_link(edge.target_id)
+					return
 	if frame >= end + window.z:
-		if _air_take < 0 and action in [&"punch", &"kick"] and _hit and _combo_step < _links().size() - 1:
-			_combo_window = 11
+		_expire_link_entries(_link_gen)
+		if _air_take < 0 and cur_node != null and not cur_node.edges.is_empty() \
+				and not _combo_broken and _landed_hit:
+			_combo_window = ComboTree.POST_WINDOW_F60
+			_combo_pending_id = cur_node.id
 		else:
-			_combo_step = 0
-		_combo_buffer = &""
+			_reset_combo()
 		action = &""
 		_strike = &""
 		_flying = false
@@ -1128,7 +1311,8 @@ func _launch(velocity: Vector3) -> void:
 
 func _limb() -> RigidBody3D:
 	var prefix := "Shin" if action in [&"kick", &"heavy_kick"] else "LowerArm"
-	var rear := _combo_step % 2 == 1
+	var node := _combo_node()
+	var rear := node.rear if (node != null and _air_take < 0 and action in [&"punch", &"kick"]) else (_combo_step % 2 == 1)
 	return bodies[prefix + ("L" if (facing > 0) != rear else "R")]
 
 
@@ -1161,8 +1345,13 @@ func _strike_impulse() -> void:
 			combat_cue.emit(&"slam", _floor_point())
 		&"punch", &"heavy_punch", &"kick", &"heavy_kick":
 			var limb := _limb()
-			var speed := 7.0 if action.begins_with("heavy") else 4.5
+			var node := _combo_node() if _air_take < 0 and action in [&"punch", &"kick"] else null
+			var speed := 7.0 if action.begins_with("heavy") else (6.5 if node and node.is_finisher else 4.5)
 			limb.apply_impulse(_direction * speed * limb.mass, _tip() - limb.global_position)
+			if node and node.is_finisher and grounded:
+				# CB-2: momentum-carrying lunge pulse on reference finishers.
+				var lunge := 2.4 if node.finisher_style == &"plastic_ram" else (1.5 if node.finisher_style in [&"plastic_fist", &"side_kick"] else 0.9)
+				_push(Vector3(facing * lunge, 0.35 if node.finisher_style in [&"uppercut", &"lob_kick"] else 0.0, 0) * 0.45)
 		&"throw":
 			if is_instance_valid(held_prop):
 				var prop := held_prop
@@ -1337,6 +1526,36 @@ func _grab_contacts() -> Array[Node]:
 	return sweep_fighters(lower, upper, 0.22)
 
 
+func _closest_part(target: ActiveRagdollFighter, a: Vector3, b: Vector3) -> Dictionary:
+	var best_body: RigidBody3D = target.bodies.Torso
+	var best_point: Vector3 = best_body.global_position
+	var best_dist := INF
+	var seg := b - a
+	var seg_len_sq := seg.length_squared()
+	for part in target._parts:
+		var t := 0.5 if seg_len_sq < 1e-6 else clampf((part.global_position - a).dot(seg) / seg_len_sq, 0.0, 1.0)
+		var closest := a + seg * t
+		var d := closest.distance_squared_to(part.global_position)
+		if d < best_dist:
+			best_dist = d
+			best_body = part
+			best_point = closest.lerp(part.global_position, 0.5)
+	return {body = best_body, point = best_point}
+
+
+func _apply_hit_impulse(dv: Vector3, struck: RigidBody3D, contact: Vector3) -> void:
+	var old_v := _velocity()
+	var target_v := old_v + dv
+	target_v.x = clampf(target_v.x, -MAX_HIT_SPEED.x, MAX_HIT_SPEED.x)
+	target_v.y = clampf(target_v.y, -MAX_HIT_SPEED.y, MAX_HIT_SPEED.y)
+	var applied := target_v - old_v
+	# CB-2: 65% COM + 35% struck limb at the contact point (exact momentum sum).
+	for body in _parts:
+		body.apply_central_impulse(applied * 0.65 * body.mass)
+	var offset := (contact - struck.global_position).limit_length(0.28)
+	struck.apply_impulse(applied * 0.35 * _mass, offset)
+
+
 func _contact() -> void:
 	if action == &"firefly" and _hit:
 		return
@@ -1387,20 +1606,27 @@ func _contact() -> void:
 		var launch := Vector3(3 * away, 6.2, 0) if heavy else Vector3(1.6 * away, 1.28, 0)
 		var tier := HitTier.LAUNCH if heavy else HitTier.LIGHT
 		var vertical := false
-		if _combo_step == _links().size() - 1:
-			damage = 12
-			tier = HitTier.LAUNCH
-			launch = Vector3(5.8 * away, 4.9, 0) if kick else Vector3(2.4 * away, 6.4, 0)
+		var combo_node := _combo_node() if _air_take < 0 and action in [&"punch", &"kick"] else null
+		if combo_node != null:
+			damage = combo_node.damage
+			tier = combo_node.tier
+			launch = Vector3(combo_node.launch.x * away, combo_node.launch.y, 0)
+			# CB-6: allow aimed vertical steering within each finisher's identity.
+			if absf(_direction.y) > 0.25 and _aim != Vector3.ZERO:
+				var aim_bias := clampf(_direction.y, -0.5, 0.85)
+				if combo_node.is_finisher:
+					if combo_node.id in [&"PPP", &"PPK", &"PK"]:
+						launch.y = maxf(launch.y + aim_bias * 1.1, 3.8)
+					else:
+						launch.y = maxf(launch.y + aim_bias * 0.8, 1.2)
 			# T 6622: drive under the rising uppercut. Catching the
 			# landing with a kick sets up the T 6739 canopy launch.
-			if _combo_extended and kick and other == _landing_target:
-				launch = Vector3(2.55 * away, 7.95, 0)
-				vertical = true
-			elif _run and _axis * facing > .05 and not kick:
+			if combo_node.id == &"PPP" and _run and _axis * facing > .05:
 				launch = Vector3(.4 * away, 6.15, 0)
 				vertical = true
-		elif _combo_step > 0:
-			tier = HitTier.HEAVY_STAGGER
+			elif combo_node.is_finisher and kick and other == _landing_target:
+				launch = Vector3(2.55 * away, 7.95, 0)
+				vertical = true
 		elif _air_take == 1:
 			tier = HitTier.LAUNCH
 			launch = Vector3(4.7 * away, 3.9, 0)
@@ -1426,16 +1652,26 @@ func _contact() -> void:
 			tier = HitTier.SWEEP_KNOCKDOWN
 			launch = _direction * 5.0 + Vector3.UP * 2.0
 			_dash_end = frame + WINDOWS[&"firefly"].z
-		var landed := other.receive_hit(self, damage, launch * H, true, false, tier)
+		var contact_info := _closest_part(other, _previous_tip, _tip())
+		var struck: RigidBody3D = contact_info.body if combo_node != null else null
+		var hit_point: Vector3 = contact_info.point if combo_node != null else Vector3.INF
+		var rel_speed := -1.0
+		if struck != null:
+			var tip_vel := (_tip() - _previous_tip) * float(Engine.physics_ticks_per_second)
+			rel_speed = (tip_vel - struck.linear_velocity).length()
+		var landed := other.receive_hit(self, damage, launch * H, true, false, tier, Vector3.ZERO, 0.0, struck, hit_point, rel_speed)
 		if action == &"":
 			return
 		if landed:
+			_landed_hit = true
 			if other._caught_on_landing and _combo_step == 0:
 				_landing_target = other
 			if other._hit_state == HitTier.LAUNCH and not vertical and not uppercut and launch.y > absf(launch.x):
 				# Rising blows lift first. Carry the target outward as the
 				# striking arm extends, leaving gravity to finish the arc.
 				other._launch_follow = Vector3(5.6 * away, 4.9, 0) * H - launch * H
+			if combo_node != null and combo_node.is_finisher:
+				combo_named.emit(combo_node.display_name, hit_point if hit_point.is_finite() else other.bodies.Torso.global_position)
 			if action == &"firefly":
 				firefly_contact(_tip())
 			else:
@@ -1610,7 +1846,8 @@ func receive_pop(source: ActiveRagdollFighter, damage: int, velocity: Vector3, l
 
 func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		blockable := true, ceramic := false, tier := -1, incoming := Vector3.ZERO,
-		stagger_speed := 0.0) -> bool:
+		stagger_speed := 0.0, struck_body: RigidBody3D = null,
+		contact_point := Vector3.INF, impact_speed := -1.0) -> bool:
 	if team >= 0 and source != self and source.team == team:
 		return false
 	if incoming == Vector3.ZERO:
@@ -1630,6 +1867,9 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		combat_cue.emit(&"guard_fade", _tip())
 	var interrupted := _hit_state == HitTier.HEAVY_STAGGER and _hit_clock < 50
 	var landing_kick := _hit_state == HitTier.LAUNCH and not knocked_down and source.action == &"kick"
+	var keep_guard_buf := _guard_buffer
+	var saved_guard_aim := _guard_buffer_aim
+	var saved_guard_hold := _guard_buffer_hold
 	_interrupt(tier == HitTier.LIGHT and direction_track and held_prop and held_prop.kind == &"nunchaku")
 	var before := health
 	health -= damage
@@ -1647,12 +1887,25 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	elif tier != HitTier.SWEEP_KNOCKDOWN and (not grounded or velocity.y >= 4.2 * H):
 		tier = HitTier.LAUNCH
 	elif tier < 0:
-		if damage <= 8 and velocity.y < 3 * H:
+		if impact_speed >= 0.0:
+			if impact_speed >= IMPACT_INSANE:
+				tier = HitTier.LAUNCH
+			elif impact_speed >= IMPACT_HARD:
+				tier = HitTier.HEAVY_STAGGER
+			else:
+				tier = HitTier.LIGHT
+		elif damage <= 8 and velocity.y < 3 * H:
 			tier = HitTier.LIGHT
 		elif damage <= 12:
 			tier = HitTier.HEAVY_STAGGER
 		else:
 			tier = HitTier.SWEEP_KNOCKDOWN
+	# SP-1: preserve buffered guard across standing hitstun only; clear on
+	# knockdown/launch so we never buffer across get-up rise (UNKNOWN-MEASURE).
+	if keep_guard_buf and health > 0 and tier in [HitTier.LIGHT, HitTier.HEAVY_STAGGER]:
+		_guard_buffer = true
+		_guard_buffer_aim = saved_guard_aim
+		_guard_buffer_hold = saved_guard_hold
 	if absf(incoming.x) > 0.01:
 		facing = 1 if incoming.x > 0 else -1
 	_hit_state = tier
@@ -1660,17 +1913,23 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	_stagger_speed = stagger_speed if tier < HitTier.LAUNCH else 0.0
 	_hit_clock = [0, 50 if interrupted else 24, 73, 4][tier]
 	knocked_down = tier >= HitTier.LAUNCH
+	var additive := struck_body != null and contact_point.is_finite()
 	match tier:
 		HitTier.LIGHT, HitTier.HEAVY_STAGGER:
 			if source.juggle and source.action == &"heavy_punch":
 				_launch(velocity)
+			elif additive:
+				_apply_hit_impulse(velocity, struck_body, contact_point)
 			else:
 				var lift := velocity.y if source.action in [&"punch", &"kick", &"slam"] else 0.0
 				_push(Vector3(clampf(velocity.x, -3.5, 3.5), clampf(lift, 0, 1.28 * H), 0))
 		HitTier.LAUNCH:
 			grounded = false
 			_launch_speed = velocity.y
-			_launch(velocity)
+			if additive:
+				_apply_hit_impulse(velocity, struck_body, contact_point)
+			else:
+				_launch(velocity)
 			_tumble(facing * 3.8 if velocity.y > 7 * H else -facing * 5.2)
 		HitTier.SWEEP_KNOCKDOWN:
 			_down_time = 0.13 if ceramic else 0.27
@@ -1996,12 +2255,13 @@ func _clear_motion() -> void:
 	_air_take = -1
 	_carry_clock = 0
 	_carry_base = null
-	_combo_step = 0
-	_landing_target = null
-	_combo_buffer = &""
-	_combo_window = 0
+	_clear_combo_buffer()
+	_reset_combo()
+	_guard_buffer = false
+	_guard_buffer_hold = false
 	_weapon_clock = -1
 	_blend_ticks = 0
+	_blend_duration = 4.0
 	_throw_roll = false
 	_getup_clip = &""
 	_hit_state = -1
@@ -2229,6 +2489,7 @@ func _staff_support(upper: float, lower: float) -> Vector2:
 # 0–34 is a reversal filmed separately from the 35–55 sprint.
 func _blend_start() -> void:
 	_blend_from = _last_angles.duplicate()
+	_blend_duration = 4.0
 	_blend_ticks = 4.0 if _blend_from else 0.0
 
 
@@ -2819,36 +3080,69 @@ func _pose() -> Array[float]:
 			return _oriented(pose_angles)
 	if _strike != &"":
 		if _strike == Motion.COMBO:
+			var combo_node := _combo_node()
+			var style := combo_node.finisher_style if combo_node else &""
+			var win := _window()
+			var wind := 1.0 - smoothstep(0, maxf(1.0, win.x), frame)
+			var drive := smoothstep(maxf(0.0, win.x - 1.0), win.x + 2.0, frame) * (1.0 - smoothstep(win.x + win.y, win.x + win.y + 8.0, frame))
 			# In the four-hit string the near foot is still coming
 			# down when the opposite shoulder drives across the belt.
-			if _combo_extended and _combo_step == 1 and action == &"punch":
+			if _combo_extended and _combo_step == 1 and action == &"punch" and style == &"":
 				var cross := smoothstep(0, 4, frame) * (1 - smoothstep(12, 18, frame))
 				lean = lerpf(lean, -36, cross)
 				rear_upper = lerpf(rear_upper, 91, cross)
 				rear_lower = lerpf(rear_lower, 94, cross)
+			# Distinct procedural counter-motion wind-up & snap per reference finisher (CB-1 / CB-2).
+			match style:
+				&"plastic_fist":
+					lean = lerpf(lean, 20, wind * 0.5)
+					lean = lerpf(lean, -30, drive)
+					rear_upper = lerpf(rear_upper, -35, wind * 0.6)
+					rear_upper = lerpf(rear_upper, 90 + aim, drive)
+					rear_lower = lerpf(rear_lower, 95 + aim, drive)
+				&"plastic_ram":
+					lean = lerpf(lean, 26, wind * 0.6)
+					lean = lerpf(lean, -42, drive)
+					upper = lerpf(upper, 96 + aim, drive)
+					lower = lerpf(lower, 102 + aim, drive)
+					rear_upper = lerpf(rear_upper, 78 + aim, drive * 0.7)
+					rear_lower = lerpf(rear_lower, 118 + aim, drive * 0.7)
+				&"uppercut":
+					lean = lerpf(lean, -22, wind * 0.55)
+					lean = lerpf(lean, 18, drive)
+					upper = lerpf(upper, -12, wind * 0.4)
+					upper = lerpf(upper, 146 + aim, drive)
+					lower = lerpf(lower, 158 + aim, drive)
 			# The string carries the weight shift. Overlay the boot on the
 			# actual attacking side, including alternate-side kick links.
 			if action == &"kick":
-				var win := _window()
 				var kick := Motion.sample(&"kick_light", clampf(6 + frame - win.x, 3, 11)).targets()
 				var mix := smoothstep(0, 3, frame) * (1 - smoothstep(win.x + win.y, win.x + win.y + 5, frame))
 				var hip_target := kick[9] + 22 + aim
-				if _combo_step % 2:
+				var rear_leg := combo_node.rear if combo_node else (_combo_step % 2 == 1)
+				if rear_leg:
 					rear_thigh = lerpf(rear_thigh, hip_target, mix)
 					rear_shin = lerpf(rear_shin, kick[10] + aim, mix)
 				else:
 					thigh = lerpf(thigh, hip_target, mix)
 					shin = lerpf(shin, kick[10] + aim, mix)
-				if _combo_extended and _combo_step == STRING_B.size() - 1:
-					# T 6737–6747. Roll back over the planted front shoe
-					# while the rear knee opens through the rising contact.
+				if style in [&"lob_kick", &"side_kick", &"back_kick"]:
+					var kick_lean := 48.0 if style == &"lob_kick" else (46.0 if style == &"side_kick" else -26.0)
+					var k_thigh := 124.0 if style == &"lob_kick" else (102.0 if style == &"side_kick" else 108.0)
+					var k_shin := 130.0 if style == &"lob_kick" else (98.0 if style == &"side_kick" else 104.0)
 					var extend := smoothstep(0, 5, frame) * (1 - smoothstep(12, 19, frame))
-					lean = lerpf(lean, 52, extend)
-					head = lerpf(head, 28, extend)
-					rear_thigh = lerpf(rear_thigh, 123 + aim, extend)
-					rear_shin = lerpf(rear_shin, 117 + aim, extend)
-					thigh = lerpf(thigh, 12, extend)
-					shin = lerpf(shin, -19, extend)
+					lean = lerpf(lean, kick_lean, extend)
+					head = lerpf(head, kick_lean * 0.52, extend)
+					if rear_leg:
+						rear_thigh = lerpf(rear_thigh, k_thigh + aim, extend)
+						rear_shin = lerpf(rear_shin, k_shin + aim, extend)
+						thigh = lerpf(thigh, 12, extend)
+						shin = lerpf(shin, -19, extend)
+					else:
+						thigh = lerpf(thigh, k_thigh + aim, extend)
+						shin = lerpf(shin, k_shin + aim, extend)
+						rear_thigh = lerpf(rear_thigh, 12, extend)
+						rear_shin = lerpf(rear_shin, -19, extend)
 					rear_upper = lerpf(rear_upper, 3, extend)
 					rear_lower = lerpf(rear_lower, -18, extend)
 					upper = lerpf(upper, 98, extend)
@@ -3104,12 +3398,11 @@ func _ground_height() -> float:
 	if _turning:
 		if action == &"grab":
 			return 0.99
-		# console run_cycle/study.md (A 7342-7376): belt dips subtly into the catch,
-		# rises ~0.18 m through the gathered turn (t=10..26), then drops ~0.20 m
-		# back into the sprint base by t=34.
+		# console run_cycle/study.md (A 7342-7376): belt rises ~0.18 m through the
+		# gathered turn (t=10..26), then drops ~0.20 m back into the sprint
+		# base by t=34 (the t=7..10 dip already lives in the knee bend).
 		var t := _motion.tick if _motion else _gait_clock
-		return 0.80 - 0.04 * smoothstep(7, 10, t) * (1.0 - smoothstep(10, 15, t)) \
-			+ 0.18 * smoothstep(10, 26, t) - 0.20 * smoothstep(26, 34, t)
+		return 0.80 + 0.18 * smoothstep(10, 26, t) - 0.20 * smoothstep(26, 34, t)
 	var y := _motion.root.y
 	var datum: float = Motion.CLIP_SPEC[_motion.clip].datum_y
 	match _motion.clip:
@@ -3421,7 +3714,7 @@ func _balance(dt: float) -> void:
 	if _blend_ticks > 0:
 		# Interpolate local hinges inside their legal interval. Taking
 		# the shortest world arc can wrap an elbow through its stop.
-		var weight := 1.0 - _blend_ticks / 4
+		var weight := clampf(1.0 - _blend_ticks / maxf(1.0, _blend_duration), 0.0, 1.0)
 		for i in range(10, 0, -1):
 			var parent := _parents[i]
 			var start := angle_difference(_blend_from[parent], _blend_from[i])

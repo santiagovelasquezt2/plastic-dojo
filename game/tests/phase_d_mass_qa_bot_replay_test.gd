@@ -255,7 +255,7 @@ func _inputs(frame: int) -> void:
 			if frame == 46:
 				b.release_action()
 		"combo":
-			if frame in [30, 41, 60]:
+			if frame in [30, 48, 68]:
 				a.press(&"punch")
 		"lateral", "up", "down", "whale_restaurant":
 			if frame == 30:
@@ -434,7 +434,11 @@ func _measure() -> void:
 		if response != "":
 			var xy: Array = combat.code_responses[response].xy_mps
 			var impulse := b._velocity() + Vector3.UP * 20.0 / hz
-			_check(impulse.distance_to(Vector3(xy[0], xy[1], 0)) < .02, response + " launch", impulse)
+			if response == "finish":
+				# CB-2: Uppercut adds dv onto current momentum instead of resetting it.
+				_check(impulse.y >= 9.0 and impulse.x > 3.0, response + " launch", impulse)
+			else:
+				_check(impulse.distance_to(Vector3(xy[0], xy[1], 0)) < .02, response + " launch", impulse)
 			events.launch = response
 	if scenario == "combo":
 		_combo_motion()

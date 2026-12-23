@@ -14,10 +14,13 @@ const ATTACKS := {
 	"combo_jab": [&"punch", 0, false, 6, .83, .145],
 	"combo_cross": [&"punch", 1, false, 6, 1.00, .145],
 	"combo_launcher": [&"punch", 2, false, 12, .73, .145],
+	"combo_lob_kick": [&"kick", 1, false, 12, .81, .145],
+	"combo_side_kick": [&"kick", 2, false, 12, .81, .145],
 	"combo_B1": [&"kick", 0, true, 8, .88, .145],
-	"combo_B2": [&"punch", 1, true, 6, 1.05, .145],
-	"combo_B3": [&"punch", 2, true, 6, .83, .145],
-	"combo_kick_finisher": [&"kick", 3, true, 12, .81, .145],
+	"combo_plastic_fist": [&"punch", 1, true, 12, 1.00, .145],
+	"combo_KK": [&"kick", 1, true, 8, .88, .145],
+	"combo_plastic_ram": [&"punch", 2, true, 14, .83, .145],
+	"combo_back_kick": [&"kick", 2, true, 12, .81, .145],
 	"aerial_punch": [&"punch", 0, false, 6, .63, .145],
 	"aerial_kick": [&"kick", 0, true, 8, .76, .145],
 	"dive": [&"dive", 0, false, 12, .45, .145],
@@ -276,6 +279,19 @@ func _case(label: String, profile: String, origin: Vector3, side: int, start: Ve
 	a.action = spec[0]
 	a._combo_step = spec[1]
 	a._combo_extended = spec[2]
+	var combo_ids := {
+		"combo_jab": &"P",
+		"combo_cross": &"PP",
+		"combo_launcher": &"PPP",
+		"combo_lob_kick": &"PK",
+		"combo_side_kick": &"PPK",
+		"combo_B1": &"K",
+		"combo_plastic_fist": &"KP",
+		"combo_KK": &"KK",
+		"combo_plastic_ram": &"KKP",
+		"combo_back_kick": &"KKK",
+	}
+	a._combo_id = combo_ids.get(label, &"")
 	a._jumping = label.begins_with("aerial")
 	a.grounded = not a._jumping and label != "dive"
 	a._charges = 2 if label == "charged_slam" else 1
@@ -378,19 +394,33 @@ func _windows() -> void:
 
 func _combos() -> void:
 	# Keep both fighters stationary and the tips in contact for every substep
-	# so misses cannot hide a cancel or an extra active frame.
+	# so misses cannot hide a cancel or an extra active frame. Test all 6 reference
+	# CB-1 strings with one timed press inside each link's pre-window (CB-3).
+	var strings := [
+		{chain = [&"punch", &"punch", &"punch"], onsets = [5, 24, 46], durations = [8, 8, 8], finisher_id = &"PPP", dmg = 12},
+		{chain = [&"punch", &"punch", &"kick"], onsets = [5, 24, 45], durations = [8, 8, 10], finisher_id = &"PPK", dmg = 12},
+		{chain = [&"punch", &"kick"], onsets = [5, 20], durations = [8, 8], finisher_id = &"PK", dmg = 12},
+		{chain = [&"kick", &"punch"], onsets = [7, 24], durations = [4, 8], finisher_id = &"KP", dmg = 12},
+		{chain = [&"kick", &"kick", &"punch"], onsets = [7, 25, 45], durations = [4, 10, 9], finisher_id = &"KKP", dmg = 14},
+		{chain = [&"kick", &"kick", &"kick"], onsets = [7, 25, 43], durations = [4, 10, 10], finisher_id = &"KKK", dmg = 12},
+	]
 	for side in [-1, 1]:
-		for extended in [false, true]:
+		for s in strings:
 			_pair(side)
-			var chain := [&"kick", &"punch", &"punch", &"kick"] if extended else [&"punch", &"punch", &"punch"]
-			var onsets := [7, 26, 42, 62] if extended else [5, 24, 46]
-			var durations := [4, 10, 12, 10] if extended else [8, 8, 8]
+			var chain: Array = s.chain
+			var onsets: Array = s.onsets
+			var durations: Array = s.durations
 			a._start(chain[0], dt)
 			var hits := []
+			var sent_for := -1
 			for tick in (onsets.back() + durations.back() + 1) * step:
 				var link := a._combo_step
-				if link + 1 < chain.size():
-					a.press(chain[link + 1])
+				if link + 1 < chain.size() and sent_for != link:
+					var node := a._combo_node()
+					var edge := node.edge_for(chain[link + 1]) if node else null
+					if edge != null and a.frame >= edge.link_end - 3.0:
+						a.press(chain[link + 1])
+						sent_for = link
 				a._limb().global_position += b.pelvis.global_position - a._tip()
 				a._previous_tip = a._tip()
 				var hp := b.health
@@ -398,14 +428,15 @@ func _combos() -> void:
 				if hp != b.health:
 					hits.append(tick)
 				if link == chain.size() - 1:
+					_check(a._combo_id == s.finisher_id, "finisher id " + str(s.finisher_id), a._combo_id)
 					_check(a._phase_started == (tick >= onsets.back() * step), "finisher startup", tick)
 					# Remove the per-target lock for a fresh collision at each boundary.
 					if tick >= onsets.back() * step - 1:
 						a._hit.clear()
 						var active: bool = tick >= onsets.back() * step and tick < (onsets.back() + durations.back()) * step
-						_check((hp - b.health) == (12 if active else 0), "finisher active interval", tick)
+						_check((hp - b.health) == (s.dmg if active else 0), "finisher active interval", tick)
 						b.health = 100
-			_check(hits.slice(0, chain.size()) == onsets.map(func(t): return t * step), "buffered onsets", hits)
+			_check(hits.slice(0, chain.size()) == onsets.map(func(t): return t * step), "buffered onsets " + str(s.finisher_id), hits)
 
 
 func _staff() -> void:

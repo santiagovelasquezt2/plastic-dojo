@@ -196,9 +196,17 @@ class Pose:
 		for i in a.size():
 			var local := lerpf(a[i], b[i], tick - frame)
 			out.append(local if i == 0 else out[PARENT[i]] + local)
-		if closure_w > 0:
+		if closure_w != 0.0:
 			for i in closure.size():
 				out[i] += closure[i] * closure_w
+			var frontal := is_frontal_pose()
+			for i in [6, 10]:
+				var local := out[i] - out[PARENT[i]]
+				if frontal and i == 6:
+					if local < 0.0:
+						out[i] = out[PARENT[i]]
+				elif local > 0.0:
+					out[i] = out[PARENT[i]]
 		if mirror_legs:
 			for i in [5, 6]:
 				var tmp := out[i]
@@ -531,7 +539,13 @@ static func _close(p: Pose, progress: float) -> void:
 			gap.append(a[i] - b[i])
 		_closures[p.clip] = gap
 	p.closure = _closures[p.clip]
-	p.closure_w = smoothstep(0.0, 1.0, clampf(progress, 0, 1))
+	var t := clampf(progress, 0.0, 1.0)
+	if p.clip == RUN:
+		# Ease the RUN loop seam into t=35 over the first 40% (t=35..43) so the
+		# captured sprint/turn-entry posture (t=43..55, rAC 5370-5378) stays exact.
+		p.closure_w = -smoothstep(0.4, 0.0, t)
+	else:
+		p.closure_w = smoothstep(0.0, 1.0, t)
 
 
 static func _cumulative(row: Array) -> Array:

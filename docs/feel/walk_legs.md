@@ -10,9 +10,10 @@ Reference: `research/motion/walk_cycle/study.md` (`rACwTMDssIE` 2261–2289, `qD
 
 ## Changes Applied
 - **Loop closure (`motion_keypose_v2.gd`, `b48a361`):** `_close()` computes the cumulative hinge gap between the first and (mirrored for walk) last key of the loop and fades it in via `smoothstep(0, 1, progress)`. Seam delta is **0.0°** on every joint for both walk (`12.0`, `24.0`) and run (`20.0`).
-- **Pre-stall walk reversal gather (`active_ragdoll_fighter.gd`, `d1d29ee`):** `PIVOT_TICKS = 3.0` opens both knees toward extension before swapping `facing` on grounded walk reversals so planar stops never snap.
+- **Pre-stall walk reversal gather (`active_ragdoll_fighter.gd`, `d1d29ee`):** `PIVOT_TICKS = 3.0` opens both knees toward extension before swapping `facing` on grounded walk reversals (skipped when starting from `Motion.IDLE` and not `_stopping`, so idle turns stay instant).
 - **Restored sole support spring (`active_ragdoll_fighter.gd`):** removed the `±220` brake override so planted soles track `y = 0.006–0.020 m` and swing forward naturally past the hip before toe-off.
-- **Run-turn belt rise (`active_ragdoll_fighter.gd`):** `_ground_height()` during `_turning` now dips `-0.04 m` into the catch, rises `+0.18 m` through ticks `10..26`, and drops back `-0.20 m` by tick `34` (measured live `dpy = 0.174 m`).
+- **Run-turn belt rise (`active_ragdoll_fighter.gd`):** `_ground_height()` during `_turning` rises `+0.18 m` through ticks `10..26` and drops back `-0.20 m` by tick `34` (measured live `dpy = 0.174 m`); the redundant `-0.04 m` dip is omitted because the knee bend already provides it.
+- **Run loop-closure window (`motion_keypose_v2.gd`):** eased into `t=35` over the first 40% (`-smoothstep(0.4, 0.0, t)`) so the `0.0°` loop seam stays exact while `t=43..55` matches `rAC 5370–5378` (`physics_gameplay_1to1_test` 3,085/3,085).
 - **Verification & SBS recorder (`game/tests/feel_walk_legs_test.gd`, `game/tools/record_feel_walk.gd`, `game/tools/make_feel_walk_sbs.py`):** completed all quantitative test checks (seams, cadence, bob, braking, turn belt rise, footsies, continuity, deterministic replay, 60/120 Hz parity) and fixed `record_feel_walk.gd` so the off-camera dummy P2 no longer falls off Glade and triggers match respawn freeing P1.
 
 ## Measured Live Results (60 Hz)

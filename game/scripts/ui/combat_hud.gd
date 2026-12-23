@@ -43,6 +43,7 @@ var _bold := FontVariation.new()
 var _markers := {}
 var _marker_layout := {}
 var _taunt_ticks := {}
+var _combo_popups: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -103,6 +104,16 @@ func set_marker(player: int, center: Variant) -> void:
 		_markers[player] = center
 
 
+func show_combo_name(label: String, screen_pos: Vector2) -> void:
+	if label.is_empty() or not screen_pos.is_finite():
+		return
+	var design := (screen_pos / size * BASE).clamp(Vector2(140, 120), Vector2(1140, 620))
+	_combo_popups.append({text = label + "!", pos = design, age = 0.0})
+	if _combo_popups.size() > 6:
+		_combo_popups.pop_front()
+	queue_redraw()
+
+
 func track_taunt(player: int, move: StringName, tick: float, dt: float) -> void:
 	if move == &"taunt":
 		_taunt_ticks[player] = tick
@@ -145,6 +156,10 @@ func _process(delta: float) -> void:
 		_banner_age += delta
 		if _banner_age >= 1.0:
 			banner = ""
+	for i in range(_combo_popups.size() - 1, -1, -1):
+		_combo_popups[i].age += delta
+		if _combo_popups[i].age >= 0.85:
+			_combo_popups.remove_at(i)
 	queue_redraw()
 
 
@@ -194,6 +209,12 @@ func _draw() -> void:
 		_draw_seat_prompts()
 	if not banner.is_empty():
 		_draw_banner()
+	for pop in _combo_popups:
+		var t: float = pop.age / 0.85
+		var alpha := 1.0 - smoothstep(0.55, 1.0, t)
+		var pos: Vector2 = pop.pos + Vector2(0, -48.0 * smoothstep(0.0, 1.0, t))
+		draw_string_outline(_bold, pos - Vector2(140, 0), pop.text, HORIZONTAL_ALIGNMENT_CENTER, 280, 26, 6, Color(0.14, 0.05, 0.02, alpha))
+		draw_string(_bold, pos - Vector2(140, 0), pop.text, HORIZONTAL_ALIGNMENT_CENTER, 280, 26, Color(1.0, 0.9, 0.25, alpha))
 
 
 func _stamp(texture: Texture2D, src: Rect2, center: Vector2, factor := 1.0, tint := Color.WHITE) -> void:
