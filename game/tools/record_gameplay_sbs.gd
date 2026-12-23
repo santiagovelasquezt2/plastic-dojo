@@ -128,7 +128,7 @@ func _setup_chi() -> void:
 		"firefly":
 			spawn.position = Vector3(-1.23, 3.47, 0)
 		"slam":
-			spawn.position = Vector3(.94, .11, 0)
+			spawn.position = Vector3(1.38, .16, 0)
 	solo.setup("glade")
 	solo.hud.tutorial = true
 	solo.camera.h_offset = 0
@@ -140,8 +140,11 @@ func _setup_chi() -> void:
 	if shot in ["meditate", "lightning_ball"]:
 		# Use the editor wardrobe for the wide-brim tutorial pupil.
 		var rig := p1.get_node("FighterP1")
-		Parts._paint(rig.get_node("Pelvis"), "3463cc", ["Trousers"])
-		Parts._paint(rig.get_node("Pelvis"), "bb8657", ["Jacket"])
+		var palette := {"Trousers": Color("2656e2"), "Jacket": Color("d69572")}
+		for mesh: MeshInstance3D in rig.get_node("Pelvis").find_children("*", "MeshInstance3D", true, false):
+			var part := mesh.mesh.surface_get_material(0).resource_name
+			if part in palette:
+				mesh.material_override.set_shader_parameter("pigment", palette[part])
 		var head := rig.get_node("Pelvis/Torso/Head")
 		for child in head.get_children():
 			if child.name in Parts.HAIR_MESHES:
@@ -154,7 +157,7 @@ func _setup_chi() -> void:
 			cloth.emission = Color("f637a1")
 			cloth.emission_energy_multiplier = .7
 	if shot != "meditate":
-		p2 = solo._spawn(solo.BAO, Vector3(4.33, .31, 0), -1)
+		p2 = solo._spawn(solo.BAO, Vector3(5.08, .33, 0), -1)
 		if shot != "slam":
 			for body in p2.bodies.values():
 				body.collision_layer = 0
@@ -171,7 +174,7 @@ func _setup_chi() -> void:
 			solo.camera.global_position = Vector3(.06, 4.49, 9.27)
 		"slam":
 			p2.impact.connect(_impact.bind(p2))
-			solo.camera.global_position = Vector3(2.66, 1.45, 7.13)
+			solo.camera.global_position = Vector3(3.41, 1.53, 7.13)
 		"meditate":
 			solo.camera.global_position = Vector3(-1.34, 1.08, 7.27)
 		"firefly":
@@ -186,7 +189,6 @@ func _setup_chi() -> void:
 
 func _drive_chi() -> void:
 	var f := tick * .5
-	var hip := p1.pelvis.global_position
 	match shot:
 		"lightning_ball":
 			if f == 8:
@@ -200,15 +202,11 @@ func _drive_chi() -> void:
 				p1.press(&"slam")
 			if f == 93:
 				p1.press(&"guard", Vector2.RIGHT, true)
-			arena.camera.global_position.x = lerpf(2.66, 3.02, smoothstep(4, 34, f))
-			arena.camera.global_position.z = lerpf(7.13, 7.53, smoothstep(65, 76, f))
 		"meditate":
 			if f == 5:
 				p1.press(&"meditate", Vector2.ZERO, true)
 			if p1.action == &"meditate" and p1.frame >= 12:
 				_once(shot)
-			arena.camera.global_position.y = 1.08 + maxf(0, hip.y - .88) * .87
-			arena.camera.global_position.z = lerpf(7.27, 6.97, smoothstep(13, 80, f))
 		"firefly":
 			if f == 14:
 				p1.press(&"firefly", Vector2.RIGHT)
@@ -218,9 +216,6 @@ func _drive_chi() -> void:
 				if targets.strike(last_tip, tip, .32):
 					p1.firefly_contact(tip)
 			last_tip = tip
-			var follow := smoothstep(21, 55, f)
-			var lens := Vector3(hip.x - .56, maxf(1.43, hip.y + .75), 7.25)
-			arena.camera.global_position = Vector3(-.86, 5.26, 10.15).lerp(lens, follow)
 	tick += 1
 
 
