@@ -79,9 +79,10 @@ Run the import on a fresh checkout and after updates. On Linux set GODOT_BIN to 
 From the level or mode card, open **Players** with Triangle, Y or Home. Open **Options** with Square, X or Tab. The pad's Options or Menu button also opens Options. Choose Challenges, Character Editor, Main Controls or Controller Settings there. You can still start a match directly by confirming the level, mode and rules.
 
 - **Players** shows four slots. Press confirm or Start on a new pad to join and cancel to leave. A disconnected pad keeps its reservation. Use 1 and 2 to toggle keyboard reservations. The host can use Triangle / Y or Tab to finish without starting, or Start or confirm to play immediately.
-- **Prompts** in Players, Controller Settings and the opening HUD use each seat's layout. Shared prompts follow the last key, pad button or deliberate stick or trigger input. By default, confirm and back are Cross and Circle on PlayStation, A and B on Xbox, B and A on Switch Pro, and 1 and 2 on a generic pad. Enter and Esc stay fixed. Main Controls also shows the combat bindings. Use the shoulders or Q and E to switch pages.
+- **Prompts** in Players, Controller Settings and the HUD use each seat's layout. Shared prompts follow the last key, pad button or deliberate stick or trigger input. By default, confirm and back are Cross and Circle on PlayStation, A and B on Xbox, B and A on Switch Pro, and 1 and 2 on a generic pad. Enter and Esc stay fixed. Main Controls also shows the combat bindings. Use the shoulders or Q and E to switch pages.
 - **During play**, press Start or confirm on the joining device to take an open seat. The first press only joins. Options or Menu on a joined pad, or F1, opens Pause/Options. Select Main Controls or Controller Settings, or resume with the pause button. Esc remains the quick exit during play. On the winner screen use Triangle, Y or Home for Details. Choose Rematch or Back to menu. Direct scripted matches retain the timed return.
 - **Controller Settings** saves immediately. Left and right change the selected value. Set rumble strength in 25% steps. Loose ignores more stick movement near center, Tight responds sooner, and Default uses the device profile. Select Identify, choose a player with left or right and confirm to flash its marker and pulse its pad if rumble is on.
+- **Match hints** are off by default. Turn them on in [Controller Settings](compare/controllers/ui_settings.png) to show Jump and Guard for each connected human player during the first four seconds of a multiplayer match. Join and reconnect prompts work with either setting.
 
 ### Playing with PS5 / Xbox controllers on a Mac
 
@@ -125,6 +126,7 @@ W and Up also aim upward. Aim down and jump to drop through a raised platform. W
 ```ini
 [input]
 swap_confirm_back=false
+match_hints=false
 rumble=true
 rumble_intensity=1.0
 deadzone="Default"
@@ -157,7 +159,7 @@ Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a play
 
 ## Controller prompt review
 
-Compare the [mixed Players panel](compare/controllers/mixed_lobby_ps5_xbox.png) and [opening HUD](compare/controllers/mixed_hud_prompts.png). Both show the keyboard, DualSense, Xbox and a generic pad in the same order. Run the following on a graphical Linux host to refresh the two frames.
+Compare the [mixed Players panel](compare/controllers/mixed_lobby_ps5_xbox.png) and [opening HUD with Match hints ON](compare/controllers/mixed_hud_prompts.png). Both show the keyboard, DualSense, Xbox and a generic pad in the same order. The review script enables hints in memory for the capture and leaves your saved preference alone. Run the following on a graphical Linux host to refresh the two frames.
 
 ```sh
 /workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --script res://tests/mixed_pads_test.gd -- --review
@@ -167,7 +169,7 @@ The [glyph sheets](compare/controllers/glyph_sheet_all.png) show the procedural 
 
 In a canvas draw callback, pass the seat's device kind to `PadGlyphs.action_button` and use the returned button in a `[button, text]` pair. `PadGlyphs.prompt_row` takes the top-left origin and glyph height, and returns the row bounds. Pass a null canvas to measure first. `PadGlyphs.controls_text(kind)` returns pairs for the controls screen.
 
-The [PlayStation](compare/controllers/ui_ps5.png), [Xbox](compare/controllers/ui_xbox.png), [Players](compare/controllers/ui_lobby.png), [disconnect](compare/controllers/ui_disconnect.png) and [settings](compare/controllers/ui_settings.png) previews are software replays of the UI drawing commands. The disconnect background uses the rebuild's offline Glade preview. Xvfb could not open a display socket in the build sandbox. To refresh all five from the actual OpenGL viewport, run the second command on a graphical Linux host.
+The [PlayStation](compare/controllers/ui_ps5.png), [Xbox](compare/controllers/ui_xbox.png), [Players](compare/controllers/ui_lobby.png) and [disconnect](compare/controllers/ui_disconnect.png) previews are software replays of the UI drawing commands. The disconnect background uses the rebuild's offline Glade preview. The [settings preview with Match hints OFF](compare/controllers/ui_settings.png) comes from the OpenGL viewport. To refresh all five from the viewport, run the second command on a graphical Linux host.
 
 ```sh
 slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh

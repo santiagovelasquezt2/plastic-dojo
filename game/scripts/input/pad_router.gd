@@ -35,6 +35,10 @@ var swap_confirm_back := false:
 		Actions.configure_menu(value)
 		menu_convention_changed.emit()
 		prompts_changed.emit()
+var match_hints := false:
+	set(value):
+		match_hints = value
+		prompts_changed.emit()
 var rumble_intensity := 1.0:
 	set(value): rumble_intensity = clampf(value, 0.0, 1.0)
 const DEADZONES := ["Default", "Loose", "Tight"]
@@ -518,6 +522,7 @@ func load_settings(path := SETTINGS) -> void:
 	var error := config.load(path)
 	overscan = int(config.get_value("input", "overscan_step", 2))
 	swap_confirm_back = config.get_value("input", "swap_confirm_back", false)
+	match_hints = config.get_value("input", "match_hints", false)
 	rumble_enabled = config.get_value("input", "rumble", true)
 	rumble_intensity = float(config.get_value("input", "rumble_intensity", 1.0))
 	deadzone = DEADZONES.find(config.get_value("input", "deadzone", "Default"))
@@ -530,6 +535,7 @@ func save_settings(path := SETTINGS) -> Error:
 	config.load(path) # Preserve Quick Match and other sections.
 	config.set_value("input", "overscan_step", overscan)
 	config.set_value("input", "swap_confirm_back", swap_confirm_back)
+	config.set_value("input", "match_hints", match_hints)
 	config.set_value("input", "rumble", rumble_enabled)
 	config.set_value("input", "rumble_intensity", rumble_intensity)
 	config.set_value("input", "deadzone", DEADZONES[deadzone])

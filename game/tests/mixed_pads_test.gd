@@ -78,6 +78,7 @@ func _clear() -> void:
 		pads.simulate_disconnect(id)
 	pads.deadzone = 0
 	pads.swap_confirm_back = false
+	pads.match_hints = false
 
 
 func _tap(id: int, button: JoyButton) -> void:
@@ -137,6 +138,8 @@ func _review() -> void:
 	_check(pads.seat_kinds == [&"keyboard", &"playstation", &"xbox", &"generic"], "review lobby")
 	await _capture("mixed_lobby_ps5_xbox")
 	_tap(1, JOY_BUTTON_START)
+	# Opt in for this review frame only. Leave the user's input.cfg untouched.
+	pads.match_hints = true
 	host._start_match("Glade", "Deathmatch", false, 180, 0, false)
 	# Wait for the opening clock so the capture also checks its clearance.
 	for tick in Engine.physics_ticks_per_second + 3:
@@ -405,6 +408,7 @@ func _mixed_match() -> void:
 	_check(paused and overlay.missing == 1 and pads.remembered_kind(1) == &"xbox", "missing at match start")
 	_connect(pads, 1, MODELS[2], 0, "second")
 	_check(not paused and pads.seat_device(1) == 1, "owner resumes on new bus")
+	_check(not pads.match_hints and overlay.can_join(), "P4 join stays available after P2 reconnects with hints off")
 	for extra in [JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1, JOY_BUTTON_MISC2, JOY_BUTTON_BACK]:
 		_tap(3, extra)
 	await physics_frame
@@ -437,6 +441,7 @@ func _mixed_match() -> void:
 			_check(pads.seat_device(3) == -1 and arena.bot_seats == [3], "guest waits for join")
 	_tap(3, JOY_BUTTON_B)
 	_check(not paused and pads.seat_device(3) == 3 and arena.bot_seats.is_empty(), "swapped HUD join")
+	_check(not pads.match_hints and not overlay.can_join(), "hot-join clears the final invite without enabling hints")
 	_check(not pads.is_pressed(3, &"guard") and not pads.is_pressed(3, &"jump"), "no attack on join")
 	_connect(pads, 4, MODELS[5], 1, "fifth")
 	_tap(4, JOY_BUTTON_START)
@@ -444,10 +449,13 @@ func _mixed_match() -> void:
 	arena._finish()
 	await process_frame
 	await process_frame
+	pads.match_hints = true
 	host._start_match("Glade", "Deathmatch", false, 180, 0, false)
 	arena = host.get_node("GladeMatch")
 	_check(arena.bot_seats.is_empty() and arena.bot_difficulty == [1, 2, 3, 4], "rematch keeps tiers")
 	for seat in 4:
 		_check(pads.seat_device(seat) == [1, 0, 2, 3][seat], "rematch P%d" % (seat + 1))
+		_check(Prompts.row(pads, &"combat", seat) == [[&"south", "Jump"], [&"east", "Guard"]],
+				"opt-in hints keep combat bindings on rematch P%d" % (seat + 1))
 	host.free()
 	_clear()
