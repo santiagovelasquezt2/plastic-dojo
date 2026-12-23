@@ -316,10 +316,17 @@ func _draw_banner() -> void:
 # Winner text and name baselines from ui_hud [23].
 func _draw_result() -> void:
 	if result > 0 and _aperture:
-		draw_texture_rect(_aperture, Rect2(0, 324 - 640, 1280, 1280), false)
+		# Cover the whole 16:9 frame even when the HUD is inset for TV
+		# overscan. Undo the safe-area scale so no raw sky shows at the left
+		# and right edges, and stretch the radial aperture over the frame so
+		# every edge receives the vignette instead of only the middle band.
+		var inverse := Vector2.ONE / scale
+		draw_set_transform(size * .5 * (Vector2.ONE - inverse), 0, size / BASE * inverse)
+		draw_texture_rect(_aperture, Rect2(Vector2.ZERO, BASE), false)
 		var bleed := Prompts.TV.BLEED
 		draw_rect(Rect2(bleed.position.x, bleed.position.y, -bleed.position.x, bleed.size.y), Color(0, 0, 0, .97))
 		draw_rect(Rect2(BASE.x, bleed.position.y, bleed.end.x - BASE.x, bleed.size.y), Color(0, 0, 0, .97))
+		draw_set_transform(Vector2.ZERO, 0, size / BASE)
 	var heading := "TIE!" if result == 0 else "WINNER!"
 	var unit := size / BASE
 	draw_set_transform(Vector2(640, 506) * unit, 0, unit * Vector2(.49, 1.06))

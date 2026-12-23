@@ -531,32 +531,37 @@ func _draw_source(effect: Effect) -> void:
 		&"guard":
 			_guard(effect.facing, effect.angle, 0.68 + 0.32 * smoothstep(0, 3, f), 1.0, f)
 		&"taunt":
-			var size := 0.85 + 0.56 * effect.strength + 0.08 * sin(phase)
-			_stamp(GLOW, Vector2.ZERO, Vector2.ONE * size, Color("beff44"), effect.strength, 0, -0.12)
-			_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * 0.74, GOLD, effect.strength * 0.52, phase)
+			var size := 1.0 + 0.2 * effect.strength + 0.05 * sin(phase)
+			var breathe := .5 + .5 * sin(phase * .8)
+			# A translucent lime rim wraps the whole silhouette. The torso
+			# stays clear instead of flashing solid yellow-white.
+			_stamp(RIM, Vector2.ZERO, Vector2(.82, 1.08) * size, Color("9dff54"), .17 + .05 * breathe, 0, -0.16)
+			_stamp(GLOW, Vector2.ZERO, Vector2(1.16, 1.34) * size, Color("6dff35"), .06 + .02 * breathe, 0, -0.18)
+			_stamp(HALO, Vector2.DOWN * .12, Vector2(.78, .92) * size, Color("c8ff76"), .09 * effect.strength)
 			var pulse := pow(.5 + .5 * cos((f - 3) * TAU / 12), 3)
-			_glow(Vector2.ZERO, 1.04, Color("ffdc49"), .26 + .55 * pulse)
-			_stamp(CLOUD, Vector2.ZERO, Vector2(.48, .93), GOLD, pulse * .52, 0, .19)
+			# The chi gather stays at the sternum but only as a faint spark.
+			_stamp(CLOUD, Vector2.ZERO, Vector2(.3, .56), GOLD, pulse * .14, phase, .19)
 			for i in 8:
 				var age := fposmod(f / 34 + i / 8.0, 1)
-				var pos := Vector2(.18 * sin(i * 4.7 + age * 3), age * .85 - .08)
-				_stamp(BEAD, pos, Vector2(.032, .056), GOLD, sin(age * PI), i + age * 5)
+				var pos := Vector2(.26 * sin(i * 4.7 + age * 3), age * .95 - .1)
+				_stamp(BEAD, pos, Vector2(.028, .05), Color("d5ff8c"), sin(age * PI) * .6, i + age * 5)
 		&"chi_aura":
 			_stamp(GLOW, Vector2.ZERO, Vector2(1.37, 1.19), Color("829ae2"),
 					effect.strength * (0.93 + 0.06 * sin(phase)), 0, -0.13)
 			_stamp(CLOUD, Vector2.DOWN * 0.16, Vector2(1.12, 0.56),
 					Color("617bd4"), 0.65 * effect.strength, 0, -0.12)
-			_glow(Vector2.ZERO, 0.97, ICE, effect.strength * 0.48)
+			_glow(Vector2.ZERO, 0.97, ICE, effect.strength * 0.26)
 			var rise := smoothstep(10, 30, f)
 			var pulse := rise * (.92 + .08 * sin(f * .089))
 			var center := Vector2(0, .02)
-			# Layer the broad blue backlight behind the silhouette, leaving
-			# only reflected sky light over the belt and shoulders.
-			_stamp(GLOW, center, Vector2(1.47, 1.28), Color("003aff"), pulse, 0, -.19)
-			_stamp(BEAD, center, Vector2(1.06, .92), Color("2776ff"), pulse, 0, -.18)
-			_stamp(GLOW, center, Vector2(.98, .98), ICE, pulse, 0, -.17)
-			_stamp(BEAD, center, Vector2(.76, .62), Color.WHITE, pulse, 0, -.16)
-			_stamp(GLOW, center, Vector2(1.36, 1.1), Color("2174ff"), .44 * pulse, 0, .22)
+			# The tall cobalt halo carries the aura. The white core is only
+			# a quiet highlight over the belt, never a torso bleach.
+			_stamp(GLOW, center, Vector2(1.24, 1.72), Color("1638ff"), pulse, 0, -.19)
+			_stamp(HALO, center, Vector2(1.06, 1.56), Color("2b4dff"), .55 * pulse)
+			_stamp(BEAD, center, Vector2(.92, .8), Color("2776ff"), pulse, 0, -.18)
+			_stamp(GLOW, center, Vector2(.86, .86), ICE, .45 * pulse, 0, -.17)
+			_stamp(BEAD, center, Vector2(.6, .5), Color.WHITE, .4 * pulse, 0, -.16)
+			_stamp(GLOW, center, Vector2(1.3, 1.62), Color("2174ff"), .35 * pulse, 0, .22)
 			for side in [-1, 1]:
 				var p := Vector2(side * .215, -.14 + .05 * sin(phase))
 				_glow(p, .43, Color("568fff"), .41 * pulse)
@@ -565,9 +570,12 @@ func _draw_source(effect: Effect) -> void:
 		&"firefly":
 			_firefly(effect.angle, phase)
 		&"lightning_ball":
-			_glow(Vector2.ZERO, .54, Color("194aff"), .89)
-			_glow(Vector2.ZERO, .30, Color("679eff"), .90)
-			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (.126 + .01 * sin(phase * 3)), ICE, .94)
+			# Keep the hot core tight and let the blue-violet corona carry
+			# the read of the held ball.
+			_glow(Vector2.ZERO, .74, Color("3a1bff"), .74)
+			_glow(Vector2.ZERO, .5, Color("164dff"), .88)
+			_glow(Vector2.ZERO, .22, Color("6d9fff"), .72)
+			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (.057 + .008 * sin(phase * 3)), ICE, .92)
 
 
 func _charge(effect: Effect, phase: float) -> void:
@@ -624,9 +632,9 @@ func _charge(effect: Effect, phase: float) -> void:
 				0.147 * shell, phase * 0.39)
 		_glow(Vector2.ZERO, 1.52, Color("1c48ff"), 0.82 * shell)
 		_glow(Vector2(0.09, -0.071), 0.92, Color("10b4ff"), 0.79 * shell)
-	_glow(Vector2.ZERO, width * 1.19, ICE, 0.94)
+	_glow(Vector2.ZERO, width * 1.05, Color("79b8ff"), 0.8)
 	var shape := Vector2(0.8, 0.74).lerp(Vector2(0.823, 0.835), shell)
-	_stamp(CINDER, Vector2.ZERO, shape * width, Color("f8fdff"), 0.94 + 0.06 * shell, phase * 0.17)
+	_stamp(CINDER, Vector2.ZERO, shape * width * .82, Color("f8fdff"), 0.52 + 0.08 * shell, phase * 0.17)
 
 
 func _firefly(angle: float, phase: float) -> void:
@@ -666,10 +674,11 @@ func _detonate(effect: Effect, t: float) -> void:
 	var grow := smoothstep(0, .16 if dash else .22, t)
 	var burn := 1 - smoothstep(.57 if dash else .12, .95, t)
 	var size := (.76 + .65 * grow) if dash else (.28 + .31 * grow)
-	_glow(Vector2.ZERO, size * 1.65, Color("034aff"), 1 - t * t)
+	_glow(Vector2.ZERO, size * (1.42 if dash else 1.65), Color("034aff"), 1 - t * t)
 	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size, Color("148eff") if dash else Color("287dff"), burn)
-	_glow(Vector2.ZERO, size, Color("50aaff"), (.66 if dash else .92) * burn)
-	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.53 if dash else .41), Color.WHITE, burn)
+	_glow(Vector2.ZERO, size, Color("50aaff"), (.5 if dash else .92) * burn)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.38 if dash else .41), Color.WHITE,
+			burn * (.72 if dash else 1.0))
 	for i in (24 if dash else 9):
 		var dir := Vector2.from_angle(effect.phase + 2.4 * i)
 		var radius := (.26 + t * (.73 + .19 * sin(i * 5.1))) * size
@@ -679,18 +688,31 @@ func _detonate(effect: Effect, t: float) -> void:
 		if dash and i % 3 == 0:
 			_stamp(BEAD, tip, Vector2.ONE * .085, color, burn)
 	if dash:
+		# Cherry-blossom petals flutter out on the impact wind.
+		var petal_fade := smoothstep(0, .1, t) * (1 - smoothstep(.6, .98, t))
+		for i in 42:
+			var seed := effect.phase + i * 2.39996
+			var spread := Vector2.from_angle(seed)
+			var speed := .35 + .6 * fmod(i * .618, 1.0)
+			var radius := .16 + speed * t * 1.45
+			var sway := .06 * sin(t * 5.2 + seed * 1.7)
+			var lift := .46 * t * (.35 + .65 * sin(seed * 2.3)) - .32 * t * t
+			var pos := spread * radius + Vector2(sway, lift)
+			var pink := Color("ffd9e8").lerp(Color("ff9fc6"), fmod(i * .37, 1.0))
+			var petal := Vector2(.074, .033) * (1 - .22 * t)
+			_stamp(BEAD, pos, petal, pink, petal_fade * .9, seed + t * 2.6)
 		# The two pale rings and flecks travel back along the incoming
 		# path. They continue separating after the white core contracts.
 		var wake := smoothstep(0, .16, t) * (1 - smoothstep(.72, 1, t))
 		for i in 2:
 			var offset := Vector2(-.08 - t * (1.81 + .38 * i), 0).rotated(effect.angle)
-			_stamp(RIM, offset, Vector2(.43, 1.4) * (.72 + .48 * t), ICE, .63 * wake, effect.angle - .18)
+			_stamp(RIM, offset, Vector2(.36, 1.18) * (.72 + .48 * t), ICE, .3 * wake, effect.angle - .18)
 		for i in 18:
 			var phase := effect.phase + 2.4 * i
 			var p := Vector2(-.31 - t * (.55 + .19 * i), (.12 + .23 * t) * sin(phase))
 			var scale := .065 + .031 * cos(phase)
 			_stamp(BEAD, p.rotated(effect.angle), Vector2.ONE * scale, Color("5d9aff"), .82 * wake)
-		_glow(Vector2(-.78, .02).rotated(effect.angle), .87, Color("ffb432"), burn)
+		_glow(Vector2(-.78, .02).rotated(effect.angle), .6, Color("ffb432"), burn * .7)
 
 
 func _draw_burst(effect: Effect) -> void:
@@ -867,11 +889,14 @@ func _draw_burst(effect: Effect) -> void:
 				_stamp(RAY, ray, size, ICE if i % 2 else Color.WHITE, fade, angle)
 		&"chi_pulse":
 			var flare := sin(PI * t)
-			var offset := Vector2(.12 * flare, .25 - .32 * t)
-			_glow(offset, .72, Color("ffaf3c"), .9 * flare)
-			_glow(offset, .44, GOLD, flare)
-			_stamp(BEAD, offset, Vector2(.27, .31), Color.WHITE, flare)
-			_glow(Vector2(0, -.19), .50, Color("fff8d0"), .92 * fade)
+			# Dual node: warm golden-orange at the shoulder, white at the pelvis.
+			var shoulder := Vector2(.15, .16 - .12 * t)
+			_glow(shoulder, .66, Color("ff9a2e"), .85 * flare)
+			_glow(shoulder, .36, Color("ffd27a"), flare)
+			_stamp(BEAD, shoulder, Vector2(.24, .3), Color("fff1c8"), .9 * flare)
+			var pelvis := Vector2(0, -.24 + .06 * t)
+			_glow(pelvis, .46, Color("fff8d0"), .92 * fade)
+			_stamp(BEAD, pelvis, Vector2(.18, .2), Color.WHITE, .85 * fade)
 		&"lightning_arc":
 			var d := (effect.end - effect.origin) / H
 			_arc(Vector2.ZERO, Vector2(d.x, d.y), effect.phase + floorf(f), fade)
@@ -886,12 +911,16 @@ func _draw_burst(effect: Effect) -> void:
 		&"slam":
 			# V2 20159–20176. A floor flash leads the cobalt shock front.
 			var size := .39 + .175 * f
+			var wobble := 1.0 + .012 * sin(f * .7 + effect.phase)
 			var wave := smoothstep(1, 7, f) * (1 - smoothstep(11, 23, f))
-			_stamp(DOME, Vector2.ZERO, Vector2(size, size * .94), Color.WHITE, wave)
-			_stamp(GLOW, Vector2(0, .08), Vector2(1.64, 1.18), Color("165bff"), fade * .93)
+			# Wider than tall, breathing gently, so the cap reads as an
+			# organic ground-hugging blast instead of a neat semicircle.
+			_stamp(DOME, Vector2.ZERO, Vector2(size * 1.07 * wobble, size * .98), Color.WHITE,
+					wave * (.98 + .02 * sin(f * 1.3)))
+			_stamp(GLOW, Vector2(0, .08), Vector2(1.78, 1.12), Color("0f4dff"), fade * .97)
 			var core := smoothstep(-1, 7, f) * (1 - smoothstep(9, 18, f))
-			_stamp(GLOW, Vector2(0, .08), Vector2(1.32, .78), ICE, .85 * core)
-			_stamp(BEAD, Vector2(0, .1), Vector2(.65, .41), Color.WHITE, .34 * fade + .66 * core)
+			_stamp(GLOW, Vector2(0, .08), Vector2(1.24, .72), ICE, .68 * core)
+			_stamp(BEAD, Vector2(0, .1), Vector2(.6, .38), Color.WHITE, .28 * fade + .58 * core)
 		&"winner":
 			_stamp(GLOW, Vector2.ZERO, Vector2(1.3, 1.7), Color("ffae42"), .45, 0, -.25)
 		&"ko":

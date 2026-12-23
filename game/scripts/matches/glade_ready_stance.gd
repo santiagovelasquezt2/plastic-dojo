@@ -169,13 +169,16 @@ func _turn_shell(pivot: Node3D, turn: Basis) -> void:
 			part.transform = Transform3D(turn, Vector3.ZERO) * part.transform
 
 
-func _body(roll: float, yaw: float, look: float, pitch := 0.0) -> void:
+func _body(roll: float, yaw: float, look: float, pitch := 0.0, chest := 0.0, head_turn := 0.0,
+		lean := 0.0) -> void:
 	var tilt := Basis(Vector3.BACK, deg_to_rad(roll))
 	var twist := Basis(Vector3.UP, deg_to_rad(yaw)) * Basis(Vector3.RIGHT, deg_to_rad(pitch))
 	_torso.position = _torso.position.lerp(_pose[_torso].origin, _frontal)
-	_torso.global_basis = _torso.global_basis.slerp(tilt, _frontal)
+	var trunk := Basis(Vector3.UP, deg_to_rad(chest)) * Basis(Vector3.RIGHT, deg_to_rad(lean)) * tilt
+	_torso.global_basis = _torso.global_basis.slerp(trunk, _frontal)
 	_head.position = _head.position.lerp(twist * _pose[_head].origin, _frontal)
-	_head.global_basis = _head.global_basis.slerp(Basis(Vector3.BACK, deg_to_rad(roll * .63)), _frontal)
+	_head.global_basis = _head.global_basis.slerp(
+			Basis(Vector3.UP, deg_to_rad(head_turn)) * Basis(Vector3.BACK, deg_to_rad(roll * .63)), _frontal)
 	_turn_shell(_torso, Basis.IDENTITY.slerp(twist, _frontal))
 	var gaze := Basis(Vector3.UP, deg_to_rad(look)) * Basis(Vector3.RIGHT, deg_to_rad(pitch * .62))
 	_turn_shell(_head, Basis.IDENTITY.slerp(gaze, _frontal))
@@ -194,10 +197,13 @@ func _point_arm(leg: Leg, upper: Vector3, lower: Vector3, weight: float) -> void
 	leg.lower.global_basis = forearm.slerp(l, weight)
 
 
-func _flourish(leg: Leg, side: int, sweep: float, open: float) -> void:
+func _flourish(leg: Leg, side: int, sweep: float, open: float, drop := 0.0) -> void:
 	var reach := clampf(side * sweep, 0, 1)
 	var cross := clampf(-side * sweep, 0, 1)
-	var pitch := deg_to_rad((22 if side > 0 else 10) * maxf(open if side > 0 else 0.0, smoothstep(.4, .99, reach)))
+	# The extended arm lifts 15–22 degrees above horizontal, then lowers
+	# smoothly through the release instead of snapping between poses.
+	var lift := 22.0 if side > 0 else 15.0
+	var pitch := deg_to_rad(lift * maxf(open, smoothstep(.4, .99, reach)) - 34.0 * drop)
 	var line := Vector3(side * cos(pitch), sin(pitch), .19)
 	# Fold the near arm up in front of the jaw. The far shoulder is
 	# already behind the chest, so let the reaching arm travel forward.
@@ -217,11 +223,14 @@ func _cast(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 	var guard := _pelvis.global_position + Vector3(sign_x * .28, .3, .12 * side)
 	var target := cup
 	if side == sign_x:
-		var behind := Vector3(-sign_x * .15, .55, .19)
-		var release := Vector3(sign_x * .53, .59, .09)
-		var arc := behind.lerp(release, whip) + Vector3.UP * sin(PI * whip) * .17
+		# The throwing hand pulls the orb behind the hip, rises over the
+		# crown, releases high and then follows through across the body.
+		var behind := Vector3(-sign_x * .18, .42, .18)
+		var crown := Vector3(sign_x * .16, 1.02, .16)
+		var release := Vector3(sign_x * .55, .66, .07)
+		var arc := behind.lerp(crown, smoothstep(0, .5, whip)).lerp(release, smoothstep(.5, 1, whip))
 		target = cup.lerp(_pelvis.global_position + arc, wind)
-		target = target.lerp(guard, recover)
+		target = target.lerp(_pelvis.global_position + Vector3(-sign_x * .2, .16, .3), recover)
 	else:
 		target += Vector3(.09 * sign_x, .1, .04) * wind
 		target = target.lerp(_pelvis.global_position + Vector3(-sign_x * .16, .19, .27), whip)
@@ -251,18 +260,22 @@ func _slam_arms(leg: Leg, side: int, t: float, facing: int) -> void:
 func _lotus(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 	var t := fighter._motion.tick
 	var fold := smoothstep(10, 19, t) * (1 - smoothstep(185, 196, t))
-	leg.hip_angle = deg_to_rad(side * lerpf(13, 70, fold))
-	leg.flexion = deg_to_rad(-side * lerpf(28, 134, fold))
+	# Fold the thighs wider and the shins deeper so the crossed ankles
+	# tuck under the pelvis instead of dangling below an open diamond.
+	leg.hip_angle = deg_to_rad(side * lerpf(13, 78, fold))
+	leg.flexion = deg_to_rad(-side * lerpf(28, 146, fold))
 	# Offset the shins in depth so one instep lies over the other.
-	leg.pole = Basis(Vector3.RIGHT, -.31 * (1 - fold)) * Basis(Vector3.UP, -.22 * fold)
+	leg.pole = Basis(Vector3.RIGHT, -.31 * (1 - fold)) * Basis(Vector3.UP, -.3 * fold)
 	var lift := smoothstep(13, 28, t) if side < 0 else smoothstep(19, 38, t)
 	var open := smoothstep(37, 58, t)
 	var pulse := fighter.heal_pulse()
 	var draw := pulse * (1.0 if side < 0 else .44)
 	var palm := Vector3(side * .34, .04, .15)
 	var float_y := .021 * sin(t * .11 + side)
-	palm = palm.lerp(Vector3(side * (.23 + .21 * open), .36 - .12 * open + float_y, .2), lift)
-	palm = palm.lerp(Vector3(side * .106, .37, .218), draw)
+	# Open the mudra wide: horizontal on the entry sweep, then splayed
+	# palms as the levitation settles.
+	palm = palm.lerp(Vector3(side * (.28 + .26 * open), .31 - .1 * open + float_y, .19), lift)
+	palm = palm.lerp(Vector3(side * .14, .33, .24), draw)
 	_reach(leg.label, _pelvis.global_position + palm, Vector3(side, -1, .22), _frontal)
 
 
@@ -274,12 +287,16 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	var reach := .086
 	var sweep := 0.0
 	var open := 0.0
+	var drop := 0.0
 	var lotus := front and fighter.action == &"meditate" and not directed
 	if planted and _throw_guard == 0 and not directed:
 		var roll := 0.0
 		var yaw := 0.0
 		var look := 0.0
 		var pitch := 0.0
+		var chest := 0.0
+		var head_turn := 0.0
+		var lean := 0.0
 		var bend := 20.0
 		match fighter.action:
 			&"victory":
@@ -287,30 +304,44 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 				sweep = -cos(t * TAU / 82)
 				var dip := 1 - smoothstep(0, .46, absf(sweep))
 				shift = .076 * sweep
-				bend = 19 + 28 * dip
+				bend = 24 + 10 * dip
 				roll = -5 * sweep
-				yaw = 39 * clampf(sweep * 1.45, -1, 1)
-				look = 27 * clampf(sweep * 1.7, -1, 1)
-				pitch = 22 * dip
+				yaw = 34 * clampf(sweep * 1.45, -1, 1)
+				pitch = 18 * dip
+				# Twist the whole trunk into each flourish and let the head
+				# lead the turn instead of staying pinned square. The bow
+				# stance gathers on the two transitions between beats.
+				chest = yaw
+				head_turn = yaw * .74
+				lean = pitch
 			&"taunt":
 				var bounce := sin(TAU * t / 22)
 				sweep = -cos(TAU * t / 45)
 				open = smoothstep(6, 15, t) * (1 - smoothstep(24, 33, t))
+				# Carry the horizontal flex into a downward sweep on the
+				# way out instead of snapping back to the T-pose.
+				drop = smoothstep(26, 36, t)
 				yaw = 37 * sweep
 				look = 26 * sweep
 				roll = -4 * sweep
-				bend = 23 + 7 * bounce
-				shift = .035 * sweep
+				bend = 22.5 + 2.5 * bounce
+				shift = .035 * sweep + .012 * bounce
 				reach = .047
 			&"lightning_ball":
 				var wind := smoothstep(18, 21.5, t) * (1 - smoothstep(21.5, 24, t))
 				var whip := smoothstep(21.5, 24.5, t)
 				var cast := whip * (1 - smoothstep(25, 33, t))
 				roll = fighter.facing * (25 * wind - 13 * cast)
-				bend = 31 + 19 * wind - 9 * cast
+				bend = 30 + 15 * wind - 10 * cast
 				yaw = fighter.facing * (32 * whip - 24 * wind)
-				look = fighter.facing * (16 + 36 * whip)
+				look = fighter.facing * (16 + 36 * whip) * .4
 				shift = fighter.facing * (.056 * cast - .037 * wind)
+				chest = yaw
+				head_turn = yaw * .7
+				# Draw the orb back into a 45 degree crouch, then whip the
+				# trunk over the top and follow through forward.
+				lean = -22 * wind + 14 * cast
+				pitch = lean
 			&"slam":
 				var guard := 1 - smoothstep(34, 41, t) + smoothstep(63, 71, t)
 				var fold := smoothstep(54, 60, t) * (1 - smoothstep(62, 70, t))
@@ -328,8 +359,9 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 			var length := (leg.knee_socket.length() + leg.foot.position.length()) * cos(deg_to_rad(bend * .5))
 			var height := sqrt(maxf(0, length * length - reach * reach)) - ContactShadow.SOLE.y
 			_pelvis.global_position.y = lerpf(_pelvis.global_position.y, fighter._ground_y + height, _frontal)
-		_pelvis.global_basis = _pelvis.global_basis.slerp(Basis.IDENTITY, _frontal)
-		_body(roll, yaw, look, pitch)
+		_pelvis.global_basis = _pelvis.global_basis.slerp(
+				Basis(Vector3.UP, deg_to_rad(chest * .5)), _frontal)
+		_body(roll, yaw, look, pitch, chest, head_turn, lean)
 	elif planted:
 		reach = .31 if _throw_guard > 0 else reach
 		var tilt := clampf(fighter._motion.targets()[1], -15, 15)
@@ -349,7 +381,7 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 			if not directed and _throw_guard == 0:
 				match fighter.action:
 					&"victory", &"taunt":
-						_flourish(leg, side, sweep, open)
+						_flourish(leg, side, sweep, open, drop)
 					&"lightning_ball":
 						_cast(leg, side, fighter)
 					&"slam":
