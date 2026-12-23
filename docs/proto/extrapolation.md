@@ -91,3 +91,8 @@ As Wave 2 lanes land and verify each parameter group at **60 Hz and 120 Hz** via
   - **Upper arms (i==3,7):** zeta capped to `0.44` on overshoot.
   - **Linear FK spring (420*k) dial-down attempt:** Tried reducing to 80/45/12 (torso/thigh/arm) and then 220/220/160; both broke mo6_grab_throw_test (71-103 failures) and/or fullbody 60/120 parity (active anchor gap / core RMS). Reverted to original 420*k for now. Needs a staged retune with grab/carry pose compensation before landing.
   - **Verification:** `ragdoll_physics_test.gd` PASS (60/120), `fullbody_physics_regression_test.gd` PASS (60/120, 60v120 max_pelvis 0.389m), `mo6_grab_throw_test.gd` PASS (60Hz, 4319 assertions). No rendering/check.sh.
+- **2026-12-23 (`lane/body-hybrid-v1`, Pass 1 / Item 4 - prop chest-cradle):** Changed prop carry/throw pose in `active_ragdoll_fighter.gd`.
+  - **Holding prop (normal carry):** from overhead press (`lean=0, head=0, upper=164, lower=181`) to console chest-cradle (`lean=4, head=-2, upper=58, lower=112, rear 42/108`).
+  - **Prop throw start:** from overhead `164` to chest-level `62` (then cast to `78`), preserving throw follow-through logic.
+  - **Overhead grab flag:** preserved for explicit overhead_grab fighter mode (no change).
+  - **Verification:** `mo6_grab_throw_test.gd` PASS (60Hz), `ragdoll_physics_test.gd` PASS (60/120). No rendering/check.sh.

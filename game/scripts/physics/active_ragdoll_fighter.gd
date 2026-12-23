@@ -3011,10 +3011,15 @@ func _pose() -> Array[float]:
 				rear_upper = lerpf(rear_upper, high[3], mix) + drop
 				rear_lower = lerpf(rear_lower, high[4], mix) + drop
 		&"throw":
-			upper = 164 if frame <= 3 else 78
+			if holding_prop:
+				# Chest-cradle cast (not overhead press).
+				upper = 62 if frame <= 3 else 78
+				lower = upper + 18
+			else:
+				upper = 164 if frame <= 3 else 78
+				lower = upper + 14
 			if holding_prop and frame > 3:
 				upper += aim * 0.5 * smoothstep(45, 90, aim)
-			lower = upper + 14
 	if action == &"throw" and not _prop_throw:
 		var draw := smoothstep(0, 7, frame)
 		var cast := smoothstep(9, 19, frame)
@@ -3036,10 +3041,14 @@ func _pose() -> Array[float]:
 		rear_thigh = -13 * cast
 		rear_shin = -26 - 15 * cast
 	if holding_prop and action != &"throw":
-		lean = 0
-		head = 0
-		upper = 164
-		lower = 181
+		# console chest-cradle carry (holdPot_short): arms cradle prop at chest/torso level
+		# with slight counterbalance lean. (Do not affect overhead_grab fighter mode.)
+		lean = 4
+		head = -2
+		upper = 58
+		lower = 112
+		rear_upper = 42
+		rear_lower = 108
 	if is_instance_valid(held_prop) and action != &"throw":
 		if held_prop.kind == &"staff":
 			if _motion.clip != Motion.STAFF or not _staff_turn:
