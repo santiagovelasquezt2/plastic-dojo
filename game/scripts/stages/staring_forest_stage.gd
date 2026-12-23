@@ -4,6 +4,9 @@ extends Node3D
 # 45 px per 1.70 m fighter at Z = 0. The stone fan is upstage of the
 # moss track. Vertical pairs define the solid risers at each end.
 const PIXELS_PER_METRE := 45.0 / 1.7
+# Bounds are tuning values in stage-local units, beyond the stone walls.
+@export var kill_x := 13.0
+@export var kill_y := -3.4
 const TRACK := [
 	Vector2(0, 209), Vector2(92, 209), Vector2(92, 273), Vector2(140, 273),
 	Vector2(140, 297), Vector2(160, 301), Vector2(220, 317), Vector2(264, 328),
@@ -55,33 +58,137 @@ func _ready() -> void:
 		piece.material_override = mat
 		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not Engine.is_editor_hint():
-		_build_surface($Floor, TRACK, 1.0)
-		_build_surface($Beam, BEAM, 0.62)
+		# Forest alone is already authored in metres. The multiplayer stage
+		# selector applies the fighter-height conversion to every scene.
+		scale = Vector3.ONE
+		var path := PackedVector2Array()
+		for pixel in TRACK:
+			var point := _point(pixel, 0)
+			path.append(Vector2(point.x, point.y))
+		StageContacts.floor_slabs($Floor, path, 1.0)
+		add_child(StageContacts.new())
+		StageContacts.platform($Beam, _point(BEAM[0], 0), _point(BEAM[1], 0), 0.62)
+		# Stepping branches put the beam within one more ordinary jump.
+		_branch("LeftBranch", Vector2(168, 259), Vector2(222, 256))
+		_branch("RightBranch", Vector2(391, 257), Vector2(436, 259))
 
 
 func _point(pixel: Vector2, z: float) -> Vector3:
 	return Vector3((pixel.x - 320.0) / PIXELS_PER_METRE, (330.0 - pixel.y) / PIXELS_PER_METRE, z)
 
 
-func _build_surface(body: StaticBody3D, profile: Array, half_depth: float) -> void:
-	var triangles := PackedVector3Array()
-	var depth := Vector3.BACK * (2.0 * half_depth)
-	for i in range(1, profile.size()):
-		var a := _point(profile[i - 1], -half_depth)
-		var b := _point(profile[i], -half_depth)
-		triangles.append_array([a, b, b + depth, a, b + depth, a + depth])
-	var surface := ConcavePolygonShape3D.new()
-	surface.set_faces(triangles)
-	surface.backface_collision = false
-	var collision := CollisionShape3D.new()
-	collision.shape = surface
-	body.add_child(collision)
+func _branch(label: String, start: Vector2, end: Vector2) -> void:
+	var a := _point(start, 0)
+	var b := _point(end, 0)
+	var branch := StageContacts.new_deck(self, label)
+	StageContacts.platform(branch, a, b, 0.42)
+	var limb := MeshInstance3D.new()
+	var timber := CylinderMesh.new()
+	timber.top_radius = 0.10
+	timber.bottom_radius = 0.14
+	timber.height = a.distance_to(b)
+	limb.mesh = timber
+	var bark := StandardMaterial3D.new()
+	bark.albedo_color = Color("725033")
+	limb.material_override = bark
+	limb.rotation.z = atan2(b.y - a.y, b.x - a.x) - PI / 2
+	limb.position = (a + b) / 2 + Vector3.DOWN * 0.12
+	branch.add_child(limb)
 
 
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
-	if deck != $Beam:
+	if deck.get_parent() != self or not deck.is_in_group(&"one_way_platform"):
 		return
 	if dropping:
 		fighter.add_collision_exception_with(deck)
 	else:
 		fighter.remove_collision_exception_with(deck)
+
+
+# Shared by the four arenas. Keep thin, upward-only triangles on layer 2
+# for the fighter's hand rays. Layer 1 ground has a solid interior instead.
+class StageContacts extends Node:
+	static func new_deck(stage: Node3D, label: String) -> StaticBody3D:
+		var deck := StaticBody3D.new()
+		deck.name = label
+		deck.collision_layer = 2
+		deck.collision_mask = 0
+		deck.add_to_group(&"one_way_platform")
+		stage.add_child(deck)
+		return deck
+
+	static func platform(deck: StaticBody3D, start: Vector3, end: Vector3, depth: float) -> void:
+		var a := start + Vector3.FORWARD * depth
+		var b := end + Vector3.FORWARD * depth
+		var across := Vector3.BACK * (2 * depth)
+		var top := ConcavePolygonShape3D.new()
+		# Acrobatics reads the first and last vertices as the grip endpoints.
+		top.set_faces([a, b, b + across, a + across, a, b + across])
+		top.backface_collision = false
+		var collision := CollisionShape3D.new()
+		collision.shape = top
+		deck.add_child(collision)
+
+	static func floor_slabs(body: StaticBody3D, path: PackedVector2Array, depth: float) -> void:
+		for i in range(1, path.size()):
+			var a := path[i - 1]
+			var b := path[i]
+			if a.x == b.x:
+				# The taller adjacent slab supplies the vertical riser.
+				continue
+			# Continue adjoining slopes below concave seams. A large prop
+			# straddling a joint must not see an interior vertical wall.
+			var slope := (b - a) / (b.x - a.x)
+			if i > 1 and (a - path[i - 2]).cross(slope) > 0:
+				a -= slope * minf(0.45, a.x - path[i - 2].x)
+			if i + 1 < path.size() and slope.cross(path[i + 1] - b) > 0:
+				b += slope * minf(0.45, path[i + 1].x - b.x)
+			var vertices := PackedVector3Array()
+			for end in [a, b]:
+				for z in [-depth, depth]:
+					vertices.append(Vector3(end.x, end.y, z))
+					vertices.append(Vector3(end.x, -1.25, z))
+			var slab := ConvexPolygonShape3D.new()
+			slab.margin = 0.001
+			slab.points = vertices
+			var shape := CollisionShape3D.new()
+			shape.shape = slab
+			body.add_child(shape)
+
+	func _ready() -> void:
+		# Run after the fighter's narrow standing probe and mode scoring.
+		process_physics_priority = 30
+
+	func _physics_process(dt: float) -> void:
+		var stage := get_parent() as Node3D
+		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
+			if f.get_world_3d() != stage.get_world_3d() or not f.can_process() or f.health <= 0:
+				continue
+			var p := f.pelvis.global_position
+			var local := stage.to_local(p)
+			if local.y < stage.kill_y or absf(local.x) > stage.kill_x:
+				f._interrupt()
+				f.health = 0
+				f.impact.emit(true)
+				f.combat_cue.emit(&"ko", p)
+				continue
+
+			# A fast descent can skip the pelvis probe's 22 cm window.
+			# Keep prone limbs and compressed landings on the upper face,
+			# without catching a rising jumper, a hanging arm or a drop.
+			var support := false
+			if f._drop_time <= 0 and not is_instance_valid(f.grip):
+				var ray := PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * 1.65, 2)
+				var hit := stage.get_world_3d().direct_space_state.intersect_ray(ray)
+				if not hit.is_empty() and hit.collider.get_parent() == stage:
+					var clearance: float = p.y - hit.position.y
+					var retained := f.pelvis.get_collision_mask_value(2) and clearance < 0.93
+					support = retained or (clearance >= 0.71 and f.pelvis.linear_velocity.y < 0.5)
+					# Extend standing recovery below the fighter's probe cutoff
+					# only for an existing contact, never while passing through.
+					if retained and clearance < 0.71 and (not f.knocked_down or f._down_time <= 0):
+						var lift := clampf(20 + (0.795 - clearance) * 180 - f._velocity().y * 20, 0, 90)
+						f._push(Vector3.UP * lift * dt)
+			for part: RigidBody3D in f.bodies.values():
+				if part.get_collision_mask_value(2) != support:
+					part.set_collision_mask_value(2, support)
