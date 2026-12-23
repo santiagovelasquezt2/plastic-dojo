@@ -15,6 +15,7 @@ var party := false
 var quick_play := false
 var borrowed := -1
 var replay: Callable
+var replaying := false
 var menu_owner: int:
 	get: return panel.owner_seat
 	set(value): panel.owner_seat = value
@@ -138,13 +139,17 @@ func before_match(restart: Callable) -> void:
 	replay = restart
 	title.hide()
 	pads.auto_join = true
-	if not quick_play:
+	if not quick_play and not replaying:
 		roster(Lobby.human_seats())
+	replaying = false
 
 
 func after_match(arena: Node) -> void:
 	if arena.hud.controller.rematch:
-		arena.tree_exited.connect(_replay, CONNECT_ONE_SHOT)
+		# main.gd has copied the live roster, including any CPU takeovers.
+		# Wait for the old controller's seat preferences to be released.
+		replaying = true
+		arena.tree_exited.connect(replay.call_deferred, CONNECT_ONE_SHOT)
 		return
 	if borrowed > 0:
 		pads.swap_pad_slots(borrowed)
@@ -153,8 +158,3 @@ func after_match(arena: Node) -> void:
 	quick_play = false
 	roster(Lobby.human_seats())
 	home()
-
-
-
-func _replay() -> void:
-	replay.call_deferred()

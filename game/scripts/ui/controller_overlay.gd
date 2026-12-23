@@ -181,7 +181,9 @@ func _draw_disconnect() -> void:
 	_heading("Controller disconnected", 151)
 	_device(pads.remembered_kind(missing), Vector2(640, 247), .88)
 	_label("Reconnect Player %d’s controller to resume." % (missing + 1), Vector2(640, 334), 29)
-	var hint := "Press K to use Keyboard %d." % (missing + 1) if missing < 2 else "Use the arrow keys and Enter to choose."
+	var hint := "Press a button on a replacement controller to join."
+	if pads.prompt_kind == &"keyboard" and missing < 2:
+		hint = "Press K to use Keyboard %d." % (missing + 1)
 	_label(hint, Vector2(640, 374), 23, BERRY)
 	_choices(["Continue with Keyboard" if solo else "Continue with CPU", "Quit to Menu"], 444)
 	Prompts.draw(self, pads, &"disconnect", Vector2(724, 590))

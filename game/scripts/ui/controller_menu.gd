@@ -34,7 +34,6 @@ func open(roster := false) -> void:
 	players = roster
 	pads.auto_join = not roster and not couch
 	if roster and couch:
-		cursor = 0
 		_next_cpu(1)
 	show()
 	queue_redraw()
@@ -109,6 +108,16 @@ func _party_input(event: InputEvent) -> void:
 			_next_cpu(1 if action == &"ui_down" else -1)
 		if action in [&"ui_left", &"ui_right"] and pads.seat_kinds[cursor].is_empty():
 			levels[cursor] = posmod(levels[cursor] + (1 if action == &"ui_right" else -1), Profiles.NAMES.size())
+	_refresh_party()
+
+
+func _seat_changed(seat: int) -> void:
+	super(seat)
+	if couch and players:
+		_refresh_party()
+
+
+func _refresh_party() -> void:
 	if not pads.seat_kinds[cursor].is_empty():
 		_next_cpu(1)
 	var humans := Lobby.human_seats()
@@ -119,7 +128,6 @@ func _party_input(event: InputEvent) -> void:
 func _close_party(play: bool) -> void:
 	players = false
 	hide()
-	roster_changed.emit(Lobby.human_seats())
 	lobby_closed.emit(play)
 
 
