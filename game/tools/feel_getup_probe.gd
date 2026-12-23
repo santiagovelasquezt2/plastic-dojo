@@ -25,6 +25,11 @@ func _hip(f: Fighter, side: String) -> float:
 	return rad_to_deg(angle_difference(f.pelvis.rotation.z, thigh.rotation.z)) * f.facing
 
 
+func _arm(f: Fighter, side_name: String) -> float:
+	var arm: RigidBody3D = f.bodies["UpperArm" + side_name]
+	return rad_to_deg(angle_difference(f.bodies.Torso.rotation.z, arm.rotation.z)) * f.facing
+
+
 func _run() -> void:
 	await process_frame
 	var hz := roundi(1.0 / root.get_process_delta_time())
@@ -83,9 +88,11 @@ func _scenario(name: String, side: int) -> void:
 		var clip: StringName = p2._motion.clip if p2._motion else &""
 		var pitch := p2.bodies.Torso.rotation_degrees.z * side
 		var y := p2.pelvis.global_position.y - p2._ground_y
-		print("%5.1f %-15s %5.1f kd=%d hs=%d g=%d y=%.2f pitch=%6.1f kneeL=%5.1f kneeR=%5.1f hipL=%6.1f hipR=%6.1f x=%.2f vx=%.2f" % [
+		print("%5.1f %-15s %5.1f kd=%d hs=%d g=%d y=%.2f pitch=%6.1f kneeL=%5.1f kneeR=%5.1f hipL=%6.1f hipR=%6.1f x=%.2f vx=%.2f tgt=%6.1f uaL=%6.1f uaR=%6.1f" % [
 			_t, clip, p2._motion.tick if p2._motion else -1, int(p2.knocked_down), int(p2.in_hitstun()), int(p2.grounded), y, pitch,
-			_knee(p2, "L"), _knee(p2, "R"), _hip(p2, "L"), _hip(p2, "R"), p2.pelvis.global_position.x, p2._velocity().x])
+			_knee(p2, "L"), _knee(p2, "R"), _hip(p2, "L"), _hip(p2, "R"), p2.pelvis.global_position.x, p2._velocity().x,
+			rad_to_deg(p2._last_angles[1]) * side if p2._last_angles.size() > 1 else 0.0,
+			_arm(p2, "L"), _arm(p2, "R")])
 		if free_at < 0 and not p2.in_hitstun() and i > 2:
 			free_at = _t
 	print("rings=", rings, " control=", free_at)

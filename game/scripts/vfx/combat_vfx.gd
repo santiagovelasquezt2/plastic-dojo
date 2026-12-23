@@ -135,7 +135,7 @@ func _make_atlas() -> Image:
 			# interior and clean floor fade (no razor hollow rim or ground clipping).
 			var gap := r - .74 + .012 * n
 			var rim := .62 * exp(-pow(gap / .115, 2)) + .24 * exp(-pow(gap / .22, 2))
-			var mist := .46 * (1.0 - smoothstep(.10, .82, r + .05 * n)) * (.86 + .14 * n)
+			var mist := .52 * (1.0 - smoothstep(.10, .82, r + .05 * n)) * (.86 + .14 * n)
 			var halo := clampf(rim + mist, 0.0, 1.0) * (1.0 - smoothstep(.86, 1.0, r))
 			var bottom := smoothstep(.16, .38, float(y) / CELL)
 			image.set_pixel(x, y + (HALO >> 1) * CELL, Color(Color.WHITE, halo * bottom))
