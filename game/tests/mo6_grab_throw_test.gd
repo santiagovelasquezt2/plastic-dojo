@@ -185,12 +185,17 @@ func _bracket(side: int, kind: String) -> void:
 		var rim := prop.global_position - a.pelvis.global_position
 		_check(prop.holder == a and prop.grip != null, "retained bracket", [kind, i])
 		_check(shell.global_position.is_equal_approx(hull.global_position), "shell and hull together", kind)
+		_check(shell.basis.y.is_equal_approx(Vector3.BACK) and shell.basis.is_equal_approx(hull.basis),
+			"mouth or lid faces camera", kind)
+		_check(rim.y - center.y > (.41 if kind == "crate" else .33), "brim clearance", kind)
 		_check(center.y > .12 and center.y < .59 and center.z > .34, "sternum height", [kind, i, center])
 		_check(rim.y > .48 and rim.y < .88 and absf(rim.x) < .37, "rim below brim", [kind, i, rim])
 	a.press(&"throw", Vector2(side, .12))
 	await _wait(10)
 	_check(prop._thrown and not prop.holder and not a.held_prop, "release", kind)
 	_check(shell.position.is_zero_approx() and hull.position.is_zero_approx(), "free body pivot", kind)
+	_check(shell.basis.is_equal_approx(Basis.IDENTITY) and hull.basis.is_equal_approx(Basis.IDENTITY),
+		"release restores free spin axes", kind)
 	_check(absf(prop.global_position.z) < .01 and prop.linear_velocity.x * side > 6, "combat plane", kind)
 
 

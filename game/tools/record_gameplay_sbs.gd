@@ -177,7 +177,7 @@ func _stage_move() -> bool:
 		"crate_carry":
 			a = Vector2(.16, .02)
 			b = Vector2(1.1, .12)
-			lens = Vector3(.92, .64, 3.55)
+			lens = Vector3(.79, .74, 4.56)
 		"slam":
 			a = Vector2(-.4, .02)
 			b = Vector2(.43, .05)
@@ -543,7 +543,7 @@ func _drive_move(f: int, edge: bool) -> void:
 				if edge and f == 49:
 					p1.press(&"throw", Vector2(1, .10))
 				var close := smoothstep(40, 90, f)
-				arena.camera.position = Vector3(.12, 1.24, 6.36).lerp(Vector3(1.57, .84, 4.25), close)
+				arena.camera.position = Vector3(.12, 1.24, 6.36).lerp(Vector3(1.21, .84, 4.25), close)
 			elif shot == "crate_break":
 				if edge and f == 8:
 					p1.press(&"grab", Vector2(1, -1))
@@ -558,8 +558,10 @@ func _drive_move(f: int, edge: bool) -> void:
 				p1.set_move(-1.0 if f >= 27 and f < 85 else 0.0)
 				if edge and f == 32:
 					p1.press(&"jump")
-				var airborne := smoothstep(32, 65, f)
-				arena.camera.position = Vector3(.92, .64, 3.55).lerp(Vector3(.03, 1.85, 6.64), airborne)
+				# Track the ascent immediately so the box stays below
+				# the upper edge through the first half of the jump.
+				var airborne := 1.0 - pow(1.0 - clampf((f - 30) / 28.0, 0, 1), 2)
+				arena.camera.position = Vector3(.79, .74, 4.56).lerp(Vector3(.03, 1.93, 6.64), airborne)
 				if p1.held_prop and p1.grounded and p1.pelvis.global_position.y > 2.5:
 					_once("deck")
 			if p1.held_prop and p1._carry_clock >= 20 and (shot == "crate_break" or absf(p1.pelvis.linear_velocity.x) > .5):

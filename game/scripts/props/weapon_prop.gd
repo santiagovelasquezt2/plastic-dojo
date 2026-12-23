@@ -227,9 +227,12 @@ func seat_rim() -> void:
 	if _rim_offset != Vector3.ZERO:
 		return
 	var height := .35 if kind == &"crate" else .27
-	_rim_offset = Vector3(0, -height, height + .12)
-	$Model.position += _rim_offset
-	$Collision.position += _rim_offset
+	_rim_offset = Vector3(0, -height - .11, height + .12)
+	# Turn the mouth or the strapped lid towards camera as the two
+	# palms close. The solver keeps its planar pin and spin axis.
+	for child: Node3D in [$Model, $Collision]:
+		child.position += _rim_offset
+		child.rotation.x = PI * .5
 
 
 func _detach() -> void:
@@ -238,8 +241,9 @@ func _detach() -> void:
 		grip.queue_free()
 		grip = null
 	if _rim_offset != Vector3.ZERO:
-		$Model.position -= _rim_offset
-		$Collision.position -= _rim_offset
+		for child: Node3D in [$Model, $Collision]:
+			child.position -= _rim_offset
+			child.rotation.x = 0
 		global_position += global_basis * Vector3.UP * _rim_offset.y
 		_rim_offset = Vector3.ZERO
 	if is_instance_valid(holder) and holder.held_prop == self:
