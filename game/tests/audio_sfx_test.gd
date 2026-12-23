@@ -57,6 +57,8 @@ func _assets() -> void:
 				_check(data.decode_s16(data.size()-2) == 0, file + " release ends away from zero")
 			var source := FileAccess.open(Bank.DIRECTORY + file, FileAccess.READ)
 			_check(source.get_length() == data.size() + 44, file + " stale import")
+			source.seek(44)
+			_check(source.get_buffer(data.size()) == data, file + " imported PCM differs from source")
 			var peak := 0
 			for i in range(0, data.size(), 2):
 				peak = maxi(peak, absi(data.decode_s16(i)))
@@ -136,6 +138,7 @@ func _timing(bank: Bank) -> void:
 	air = bank._voices.back()
 	_check(air.event == &"whip_wuff" and is_equal_approx(air.due - bank._clock, 80)
 			and air.pitch_scale < .85 and not ctx.has("air_rate"), "86 ms throw air")
+	_check(air.volume_db == bank.volume_db - 27 and ctx.gain_db == -2, "throw air leaves headroom for wall contact")
 	bank.stop_all()
 	bank.play_heavy_swing(ctx, 156)
 	air = bank._voices.back()

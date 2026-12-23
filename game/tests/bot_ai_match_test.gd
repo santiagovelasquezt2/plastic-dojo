@@ -16,6 +16,10 @@ var live_ticks := 0
 var guard_ticks := 0
 var idle_ticks := 0
 var strikes := 0
+var live_top := {
+	BotProfiles.Tier.EXPERT: {ticks=0, strikes=0, guard=0, spends=0},
+	BotProfiles.Tier.MASTER_BAO: {ticks=0, strikes=0, guard=0, spends=0},
+}
 
 
 func _initialize() -> void:
@@ -37,7 +41,8 @@ func _run() -> void:
 	await _ownership()
 	await _locked_seats()
 	_observation_order()
-	await _rematch()
+	await _rematch([1, 0, 1, 2])
+	await _rematch([1, 0, 3, 4])
 	await _weapon("gold_pot", &"Throw prop")
 	await _weapon("crate", &"Throw prop")
 	await _weapon("staff", &"Sweep")
@@ -62,6 +67,20 @@ func _run() -> void:
 	for state in [&"Chase fish", &"Carry fish", &"Shoot fish", &"Throw ball", &"Contest", &"Aerial"]:
 		_check(states.has(state), "missing live decision " + state)
 	_check(winners[1] > 0 and winners[2] > 0, "both seats must win")
+	# In the matrix above all tier 4 Deathmatches are Lion Temple mirrors.
+	# Add a flat approach with two orbs apiece and swap sides each round.
+	for seed_index in 8:
+		await _round(0, seed_index, [3, 4] if seed_index % 2 == 0 else [4, 3])
+	for tier in live_top:
+		var m: Dictionary = live_top[tier]
+		var label: String = BotProfiles.NAMES[tier]
+		var starts := float(m.strikes * hz) / maxi(1, m.ticks)
+		var covered := float(m.guard) / maxi(1, m.ticks)
+		print("[BOT] %s live strikes/s=%.3f guard=%.3f ticks=%d opening Chi=%d/8" %
+				[label, starts, covered, m.ticks, m.spends])
+		_check(m.ticks > 10 * hz and starts > .1 and starts < 1.8, label + " live cadence")
+		_check(covered > 0 and covered < .18, label + " live guard")
+		_check(m.spends in range(1, 7), label + " live opening Chi choices")
 	if not failures:
 		print("[BOT] PASS %d cases" % cases)
 	quit(1 if failures else 0)
@@ -170,8 +189,9 @@ func _sample(arena: Node) -> PackedByteArray:
 	return var_to_bytes(state)
 
 
-func _rematch() -> void:
+func _rematch(levels: Array) -> void:
 	Engine.physics_ticks_per_second = 120
+	var extended := levels.has(BotProfiles.Tier.MASTER_BAO)
 	var host := MAIN.instantiate()
 	root.add_child(host)
 	var first: Array[PackedByteArray] = []
@@ -181,11 +201,12 @@ func _rematch() -> void:
 		await physics_frame
 		if launch == 0:
 			host._debug_launch(PackedStringArray(["--players=4", "--bots=3,1,0,2", "--stage=Windmill",
-				"--seconds=4", "--difficulty=1,0,1,2", "--seed=29"]))
+				"--seconds=4", "--difficulty=%d,%d,%d,%d" % levels, "--seed=29"]))
 		else:
 			host._start_match("Windmill", "Deathmatch", false, 4, 0, false)
 		var arena := host.get_node("GladeMatch")
-		_check(arena.bot_seats == [0, 1, 2, 3] and arena.bot_difficulty == [1, 0, 1, 2], "replay lineup")
+		_check(arena.bot_seats == [0, 1, 2, 3] and arena.bot_difficulty == levels, "replay lineup")
+		var delays := {}
 		var mismatch := -1
 		var saw_pot := false
 		for tick in 481:
@@ -194,6 +215,18 @@ func _rematch() -> void:
 					if arena.is_ancestor_of(prop) and prop.kind == &"gold_pot":
 						saw_pot = true
 			var sample := _sample(arena)
+			if extended:
+				# Include unconsumed inputs too, in seat order. A dropped
+				# command need not change any limb in the current tick.
+				for seat in arena.bot_seats:
+					if not arena._brains.has(seat):
+						continue
+					var brain: BotBrain = arena._brains[seat]
+					if brain.state != &"Observe" and not delays.has(seat):
+						delays[seat] = brain.decisions - 1
+					sample.append_array(var_to_bytes([seat, brain.difficulty, brain.decisions, brain.state,
+						brain.target, brain.move, brain.running, brain.aim, brain.button, brain.sweep,
+						brain.pose, brain.release]))
 			if launch == 0:
 				first.append(sample)
 				digest.update(sample)
@@ -202,13 +235,15 @@ func _rematch() -> void:
 			if tick < 480:
 				await physics_frame
 		_check(saw_pot, "Windmill equipment missing from live replay")
+		if extended:
+			_check(delays.get(2) in [4, 5] and delays.get(3) in [3, 4], "live delays %s" % delays)
 		_check(mismatch == -1, "rematch differs at physics tick %d" % mismatch)
 		_check(arena.mode.winner >= 0, "replay reaches timer")
 		arena._finish()
 		await process_frame
 		await process_frame
 		cases += 1
-	print("[BOT] replay 120Hz Jolt ", digest.finish().hex_encode())
+	print("[BOT] ", "Expert/Bao " if extended else "", "replay 120Hz Jolt ", digest.finish().hex_encode())
 	host.free()
 	Engine.physics_ticks_per_second = hz
 	await physics_frame
@@ -241,12 +276,12 @@ func _weapon(item: String, expected: StringName) -> void:
 	arena.free()
 
 
-func _round(game: int, seed_index: int) -> String:
+func _round(game: int, seed_index: int, duel := []) -> String:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
 	root.add_child(viewport)
 	var arena := MATCH.instantiate()
-	var stage: String = STAGES[seed_index % STAGES.size()]
+	var stage: String = STAGES[seed_index % STAGES.size()] if duel.is_empty() else "glade"
 	if stage != "glade":
 		arena.select_stage(load("res://scenes/stages/%s.tscn" % stage))
 	arena.mode_name = MODES[game]
@@ -254,9 +289,13 @@ func _round(game: int, seed_index: int) -> String:
 	arena.damage_scoring = game == 0
 	arena.bot_seed = seed_index
 	arena.bot_seats.assign([0, 1])
-	arena.bot_difficulty.assign([seed_index % 5, (seed_index * 3 + 2) % 5])
+	arena.bot_difficulty.assign([seed_index % 5, (seed_index * 3 + 2) % 5] if duel.is_empty() else duel)
 	viewport.add_child(arena)
 	var label := "%s %s seed %d" % [stage, MODES[game], seed_index]
+	if not duel.is_empty():
+		label += " %s" % [duel]
+		for fighter in arena.fighters:
+			fighter.chi = 2
 	var idle := [0, 0]
 	var positions := [arena.fighters[0].pelvis.global_position, arena.fighters[1].pelvis.global_position]
 	var hp := [100, 100]
@@ -274,14 +313,23 @@ func _round(game: int, seed_index: int) -> String:
 			var pos := fighter.pelvis.global_position
 			if game == 0 and arena._reset_delay == 0:
 				live_ticks += 1
+				var tier: int = arena.bot_difficulty[i]
+				if tier in live_top:
+					live_top[tier].ticks += 1
+					if not duel.is_empty() and frame == hz / 2 and fighter.chi < 2:
+						live_top[tier].spends += 1
 				if fighter.action == &"guard":
 					guard_ticks += 1
+					if tier in live_top:
+						live_top[tier].guard += 1
 				if fighter.action == &"" and not fighter.knocked_down and not fighter.in_hitstun() \
 						and absf(fighter.pelvis.linear_velocity.x) < .35:
 					idle_ticks += 1
 				if fighter.action in [&"kick", &"punch", &"heavy_kick", &"heavy_punch"]:
 					if fighter.frame < last_frames[i]:
 						strikes += 1
+						if tier in live_top:
+							live_top[tier].strikes += 1
 					last_frames[i] = fighter.frame
 				else:
 					last_frames[i] = INF

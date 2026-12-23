@@ -74,10 +74,12 @@ var frame := 0.0
 var knocked_down := false
 var holding_prop := false
 var free_pose := false
+var direction_track: Motion.Direction
 var opening_guard := false
 var pose_sticks := Vector2.ZERO
 ## Close-range uppercut with follow-up hand sweeps at 60 Hz frame offsets.
 var juggle := false
+var juggle_launch := -1
 var juggle_links := PackedInt32Array([13, 21])
 ## Two-hand overhead press. The normal shoulder hold leaves the victim
 ## free to struggle or be swung into the floor.
@@ -571,7 +573,11 @@ func _physics_process(dt: float) -> void:
 	if _wall_brace > 0:
 		_wall_brace = maxf(0, _wall_brace - dt * 60)
 		if _wall_brace == 0 or grounded:
+			var planted := grounded and direction_track != null
 			_push_off_wall()
+			if planted:
+				_jumping = false
+				grounded = true
 	var rebounding := _jump_take == 0 and _jump_clock >= 0 and _jump_clock < 17
 	if action == &"" and absf(_axis) > 0.05 and not carrying and not rebounding:
 		if not _turning and _gait == Motion.RUN and _run and grounded and facing * _axis < 0:
@@ -584,6 +590,10 @@ func _physics_process(dt: float) -> void:
 				facing = -_turn_from_facing
 		else:
 			facing = 1 if _axis > 0 else -1
+	if direction_track and direction_track.stop_ticks > 0:
+		direction_track.stop_ticks = maxf(0, direction_track.stop_ticks - dt * 60)
+		_balance(dt)
+		return
 	if action != &"":
 		_action_tick = frame
 		_advance(dt)
@@ -699,6 +709,8 @@ func _start(move: StringName, dt: float) -> void:
 				horizontal = clampf((grip_x - pelvis.global_position.x) * 2, -3, 3)
 			# Hanging dolls can start much lower than the normal takeoff.
 			var lift := UP_G * (RISE + dt * 0.5)
+			if direction_track and direction_track.lift > 0:
+				lift = direction_track.lift
 			if from_grip:
 				if absf(_axis) > .05:
 					horizontal = clampf(horizontal, -6, 6)
@@ -821,7 +833,8 @@ func _push_off_wall() -> void:
 	grounded = false
 	_jumping = true
 	_flight_time = 0
-	_launch(Vector3(facing * 8.3, 5.7, 0))
+	var kick := direction_track.wall_kick if direction_track else Vector2(8.3, 5.7)
+	_launch(Vector3(facing * kick.x, kick.y, 0))
 	var contact := pelvis.global_position
 	contact.x = _wall_x
 	contact.y -= .46
@@ -885,6 +898,8 @@ func _air_jump(move: StringName, dt: float) -> void:
 		facing = 1 if _axis > 0 else -1
 	if _bridge_jump:
 		lift = maxf(5.5, v.y + 1.1)
+	if direction_track and direction_track.air_lift > 0:
+		lift = direction_track.air_lift
 	v.y = lift + UP_G * dt * .5
 	_launch(v)
 	combat_cue.emit(&"air_step", origin + Vector3.DOWN * .7)
@@ -1284,6 +1299,9 @@ func _contact() -> void:
 	if juggle and action == &"heavy_punch":
 		radius = .28
 	var contacts := sweep_fighters(_previous_tip, _tip(), radius)
+	# Sweep up from the fist on the rising links of the dock juggle.
+	if juggle and juggle_launch >= 0 and frame > juggle_launch and contacts.is_empty():
+		contacts = sweep_fighters(_tip(), _tip() + Vector3.UP * .83, radius)
 	if action == &"grab" and contacts.is_empty():
 		contacts = _grab_contacts()
 	for other: ActiveRagdollFighter in contacts:
@@ -1339,6 +1357,17 @@ func _contact() -> void:
 			tier = HitTier.LIGHT
 			var last := frame >= juggle_links[-1]
 			launch = Vector3(1.2 * facing, -1.9 if last else 1.35, 0) / H
+			if juggle_launch >= 0 and frame >= juggle_launch:
+				# The guard break lifts. The following three taps keep the
+				# existing ballistic velocity instead of resetting the fall.
+				if frame == juggle_launch:
+					damage = 0
+					launch = Vector3(facing * 2.4, 12.4, 0) / H
+				else:
+					launch = Vector3(facing * .82, other._velocity().y, 0) / H
+		if direction_track and direction_track.knockdown != Vector3.ZERO and action == &"punch":
+			tier = HitTier.SWEEP_KNOCKDOWN
+			launch = direction_track.knockdown / H
 		if action == &"firefly":
 			damage = 16
 			tier = HitTier.SWEEP_KNOCKDOWN
@@ -1362,7 +1391,10 @@ func _contact() -> void:
 				elif action == &"dive":
 					_dive_impact(_tip())
 				else:
-					combat_cue.emit(&"kick" if kick else &"punch", _tip())
+					if uppercut and frame == juggle_launch:
+						combat_cue.emit(&"hit", other.bodies.Torso.global_position)
+					else:
+						combat_cue.emit(&"kick" if kick else &"punch", _tip())
 				chi += 1
 		if action == &"firefly":
 			return
@@ -1545,7 +1577,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		combat_cue.emit(&"guard_fade", _tip())
 	var interrupted := _hit_state == HitTier.HEAVY_STAGGER and _hit_clock < 50
 	var landing_kick := _hit_state == HitTier.LAUNCH and not knocked_down and source.action == &"kick"
-	_interrupt()
+	_interrupt(tier == HitTier.LIGHT and direction_track and held_prop and held_prop.kind == &"nunchaku")
 	var before := health
 	health -= damage
 	if health < before:
@@ -1841,6 +1873,8 @@ func _settle_press(dt: float) -> void:
 
 # Relative to the standing motor. Get-up restores active balance on support.
 func _motor_strength() -> float:
+	if knocked_down and direction_track:
+		return direction_track.spine
 	if _dash_tumble:
 		return 0.25
 	if knocked_down and _curl and not _low_tumble:
@@ -1856,6 +1890,8 @@ func _passive(dt: float, struggle := 0.0) -> void:
 	for body in [pelvis, bodies.Torso]:
 		body.physics_material_override.friction = 0 if _sliding else 0.24
 	var targets: Array = _motion.targets() if _motion != null and struggle == 0 else []
+	if knocked_down and direction_track and direction_track.pose:
+		targets = direction_track.pose
 	var strength := _motor_strength()
 	for i in [2, 3, 4, 6, 7, 8, 10]:
 		var b := _parts[i]
@@ -1931,7 +1967,7 @@ func _clear_motion() -> void:
 	_last_angles.clear()
 
 
-func _interrupt() -> void:
+func _interrupt(keep_weapon := false) -> void:
 	_clear_motion()
 	for part in _parts:
 		part.gravity_scale = 1
@@ -1939,7 +1975,8 @@ func _interrupt() -> void:
 	_request = &""
 	_jumping = false
 	_release_grip()
-	_drop()
+	if not keep_weapon:
+		_drop()
 	if is_instance_valid(held_by):
 		held_by._drop()
 
@@ -1948,7 +1985,7 @@ func _interrupt() -> void:
 # video frames. Local offsets preserve the length of every limb.
 func _press_overhead(dt: float) -> void:
 	_lift_time += dt * 60
-	var lift := smoothstep(0, 14, _lift_time)
+	var lift := smoothstep(0, 6 if direction_track else 14, _lift_time)
 	var release := smoothstep(12, 20, frame) if action == &"throw" else 0.0
 	var anchor := pelvis.global_position + Vector3(facing * (.04 + .78 * release), 1.06 + .12 * release, 0)
 	# Frozen links skip the next integration step. Carry them with the
@@ -2486,6 +2523,8 @@ func _whip_pose(angles: Array[float]) -> Array[float]:
 
 
 func _pose() -> Array[float]:
+	if direction_track and direction_track.pose:
+		return _oriented(direction_track.pose.duplicate())
 	if _motion.clip == Motion.SWING and (is_instance_valid(grip) or _jump_take in [0, 1]):
 		return _swing_pose()
 	var pose_angles := _motion.targets()
@@ -2996,6 +3035,8 @@ func _carry_landing() -> float:
 
 
 func _ground_height() -> float:
+	if direction_track and direction_track.height >= 0:
+		return direction_track.height
 	if overhead_grab and carrying:
 		return .79 - .22 * smoothstep(0, 5, _lift_time) * (1 - smoothstep(6, 13, _lift_time))
 	if _turning:
@@ -3136,7 +3177,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	elif _motion.clip == Motion.PRONE:
 		speed = velocity.x * 0.65 if _motion.tick < 9 else clampf(_motion.velocity.x * facing, -3, 3)
 	elif _motion.clip == Motion.BLOCK:
-		speed = 0
+		speed = _axis * RUN if direction_track else 0.0
 	elif _motion.clip == Motion.WHIP and grounded and _whip_cross and _whip_turn and absf(_axis) < .05 and _motion.tick < 40:
 		# Transfer the weight toward the sweeping hand as the torso
 		# folds. Resist the outward slide caused by the free cap.
@@ -3282,7 +3323,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 
 
 func _balance(dt: float) -> void:
-	_motion = _timeline(dt)
+	_motion = _timeline(0 if direction_track and direction_track.stop_ticks > 0 else dt)
 	if knocked_down and _hit_state == HitTier.LAUNCH:
 		# Use hinge couples only. World-space goals would right the torso
 		# and pull the limbs into the standing pose during the somersault.
@@ -3340,6 +3381,8 @@ func _balance(dt: float) -> void:
 		gravity = 33.0 if _jump_take == 0 else (48.0 if _bridge_jump else UP_G)
 	if _air_strike() and not grounded:
 		gravity = 34.0 if _air_take == 0 else 43.0
+	if direction_track and direction_track.gravity > 0 and not grounded:
+		gravity = direction_track.gravity
 	var accel := _drive_root(dt, velocity, gravity)
 	if not grounded and action == &"" and not in_hitstun() and _wall_brace == 0 and not grip:
 		# Probe ahead while running in. A neutral vertical jump needs
@@ -3462,6 +3505,8 @@ func _balance(dt: float) -> void:
 		if _air_strike():
 			k = 2.15 if i < 3 or leading_arm else 1.65
 			zeta = .81
+		if direction_track and i in [1, 2]:
+			k *= direction_track.spine
 		var torque := turn * 1150 * k - spin * (2 * zeta * sqrt(1150 * k))
 		_angular[i] = torque
 	# During a fast extension, include the forearm's reflected inertia
