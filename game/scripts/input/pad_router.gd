@@ -93,6 +93,12 @@ func _connection_changed(id: int, connected: bool) -> void:
 func _attach(pad: Device) -> void:
 	if _connected.has(pad.id):
 		_detach(pad.id)
+	# A backend may announce the new index before retiring the old one.
+	# A model name or GUID can be shared by multiple active pads.
+	for other in _connected.values():
+		if pad.identity_match(other) >= Device.Match.PATH:
+			_detach(other.id)
+			break
 	_connected[pad.id] = pad
 	if _connected.size() == 1:
 		if not _received_input:
@@ -168,7 +174,8 @@ func _assign(seat: int, pad: Device) -> void:
 	var reconnect := _seats[seat] != null
 	_seats[seat] = pad
 	_refresh(seat)
-	print("[Pads] P%d %s (%s, device %d)" % [seat + 1, pad.label, pad.kind, pad.id])
+	if is_inside_tree():
+		print("[Pads] P%d %s (%s, device %d)" % [seat + 1, pad.label, pad.kind, pad.id])
 	if reconnect:
 		seat_reconnected.emit(seat)
 	else:
@@ -180,6 +187,10 @@ func leave(seat: int) -> void:
 		return
 	stop_rumble(seat)
 	keyboard_seats.erase(seat)
+	if _seats[seat]:
+		# Cancel can still be down when the lobby releases this seat. Its
+		# eventual button-up will have no seat to send the release to.
+		_seats[seat].clear()
 	_seats[seat] = null
 	_refresh(seat)
 	prompts_changed.emit()

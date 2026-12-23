@@ -31,6 +31,7 @@ var result := -1
 var banner := ""
 var _banner_age := 0.0
 var _pulse := 0.0
+var _hint_seconds := 4.0
 var _bold := FontVariation.new()
 var _markers := {}
 var _marker_layout := {}
@@ -95,6 +96,7 @@ func set_marker(player: int, center: Variant) -> void:
 
 
 func _process(delta: float) -> void:
+	_hint_seconds = maxf(0, _hint_seconds - delta)
 	_pulse = fmod(_pulse + delta * 6, TAU)
 	if countdown and not external_clock:
 		set_timer(seconds_left - delta)
@@ -133,8 +135,8 @@ func _draw() -> void:
 		var digits := timer_text()
 		for i in 5:
 			_digit(digits[i], [599, 622, 641, 663, 686][i], 30 if timer_at_top else 674)
-	if controller and controller.can_join():
-		_footer(&"join", Vector2(222, 667), true)
+	if controller and controller.pause and not controller.solo:
+		_draw_seat_prompts()
 	if not banner.is_empty():
 		_draw_banner()
 
@@ -283,8 +285,29 @@ func _draw_result() -> void:
 	_footer(&"results", Vector2(717, 633))
 
 
-func _footer(screen: StringName, center: Vector2, press := false) -> void:
-	var width := Glyphs.prompt_row(null, pads.prompt_kind, Prompts.row(pads, screen), Vector2.ZERO, 32).size.x
+func _draw_seat_prompts() -> void:
+	var can_join := controller.can_join()
+	if not can_join and _hint_seconds <= 0:
+		return
+	var shared := false
+	for seat in player_count:
+		var kind := pads.remembered_kind(seat)
+		var center := Vector2(POINTERS[seat] + 110, 612)
+		if seat in controller.arena.bot_seats:
+			if can_join and kind.is_empty():
+				shared = true
+			elif can_join and not pads.disconnected(seat):
+				_footer(&"join", center, false, seat)
+		elif _hint_seconds > 0 and not kind.is_empty() and not pads.disconnected(seat):
+			_footer(&"combat", center, false, seat)
+	if shared:
+		_footer(&"join", Vector2(222, 667), true)
+
+
+func _footer(screen: StringName, center: Vector2, press := false, seat := -1) -> void:
+	var kind := Prompts.kind_for(pads, seat)
+	var height := 28 if seat >= 0 else 32
+	var width := Glyphs.prompt_row(null, kind, Prompts.row(pads, screen, seat), Vector2.ZERO, height).size.x
 	var box := StyleBoxFlat.new()
 	box.set_corner_radius_all(18)
 	box.set_border_width_all(3)
@@ -296,4 +319,4 @@ func _footer(screen: StringName, center: Vector2, press := false) -> void:
 	draw_style_box(box, rect)
 	if press:
 		draw_string(_bold, rect.position + Vector2(16, 34), "Press", 0, -1, 22, Color("210a03"))
-	Prompts.draw(self, pads, screen, center, 32)
+	Prompts.draw(self, pads, screen, center, height, 1160, seat)
