@@ -1,0 +1,67 @@
+# P1 fighter comparison views
+
+Use the repository root as the working directory. The black jacket in [the selector](../../../research/spec/frames/characters/fighter_jackets.jpg) and the left fighter in [the tutorial](../../../research/spec/frames/characters/fighter_play.jpg) establish this combination. The selector does not identify a factory default by name. The sculpt follows its upright split collar, fastenings, dark waist band, flared legs and shoes. No hanging knot or headband is visible on this outfit.
+
+## Rebuild and test
+
+Blender 4.3 needs NumPy and Pillow in its Python environment. The script starts with an empty scene and writes the GLB and both PNGs. The GLB embeds the painted face. Godot reads the grain separately for roughness.
+
+```sh
+/usr/bin/blender --background --python-exit-code 1 --python game/tools/blender/build_fighter.py
+./play.sh --headless --import
+./play.sh --headless --fixed-fps 60 --script res://tests/fighter_model_test.gd
+./play.sh --headless --fixed-fps 120 --script res://tests/fighter_model_test.gd
+```
+
+The upright model faces +Z with soles at Y = 0. The scale is 1.70 m over 335 selector pixels and the hair extends above the 72 px head. The 15 named segments form a rigid hierarchy rooted at Pelvis. L and R follow the fighter's anatomy. Each ball belongs to the moving segment and its cup belongs to the parent. Depth, cup clearance and material parameters are estimates from [the fighter study](../../../research/spec/characters_fighters.md).
+
+Set `combat_stance` before adding an instance to the scene tree. The stance is applied once at startup. For ragdoll control leave it off and set global transforms from parent to child.
+
+## Capture
+
+The showcase uses the same lighting for both poses. The guard stands at the origin and the upright figure stands at X = 6. The dark background isolates highlights and outlines. The yellow selector and blue editor provide shape references under different light. Camera settings are estimates.
+
+Run this Bash block on Linux with Xvfb, xauth and OpenGL 3. For Forward+ on a desktop change the first line to `renderer=(./play.sh --rendering-method forward_plus)` and choose a separate output directory.
+
+```bash
+renderer=(xvfb-run -a ./play.sh --rendering-driver opengl3)
+out=/tmp/fighter-compat
+mkdir -p "$out"
+capture_fighter_view() {
+  "${renderer[@]}" --audio-driver Dummy --fixed-fps 60 --script res://tools/render_shot.gd -- \
+    --scene res://scenes/characters/fighter_showcase.tscn --frames 15 \
+    --out "$out/$1.png" --width "$2" --height "$3" \
+    --camera-pos "$4" --camera-target "$5" --fov "$6"
+}
+capture_fighter_view front 800 450 6,1.55,6 6,0.98,0 21.8
+capture_fighter_view turn 800 450 2.44,1.55,4.83 6,0.98,0 21.8
+capture_fighter_view close 1280 720 0.048,1.26,2.55 0.048,1.26,0 35
+capture_fighter_view guard 1280 720 0,1.12,3.65 0,0.81,0 29
+```
+
+| Shot | Panel in research/spec/frames/characters | Inspect |
+| --- | --- | --- |
+| front | [fighter_jackets.jpg](../../../research/spec/frames/characters/fighter_jackets.jpg), left, G 36 | Hair tip near row 70, pale cuffs near 252, coat tails near 243, shoes down to 424. Check the split collar, lapel mark and fist pockets. |
+| turn | [editor_turns.jpg](../../../research/spec/frames/characters/editor_turns.jpg), left, C 563.8 | Compare shoulder foreshortening, hand overlap and heel-to-toe projection. This is a custom outfit. Use it for angle and body proportions only. |
+| close | [fighter_play.jpg](../../../research/spec/frames/characters/fighter_play.jpg), upper left, F 79 | Compare fringe, compressed lips, cheek shadow, near fist and cream cuff. The tutorial panel is half resolution. |
+| guard | [fighter_guard.jpg](../../../research/spec/frames/characters/fighter_guard.jpg), U 24.9 | Inspect articulation at the shoulders, wrists and knees. The trailer has an open hand and bare feet. The showcase retains the selector shoes and tutorial fists. |
+
+## Make paired PNGs
+
+Run in the same shell. The following crops are for review only and stay outside the game. Each PNG puts the console panel on the left.
+
+```bash
+refs=research/spec/frames/characters
+compare_fighter_panel() {
+  ffmpeg -loglevel error -y -i "$refs/$2.jpg" -vf "$3" -frames:v 1 "$out/$1-ref.png"
+  ffmpeg -loglevel error -y -i "$out/$1.png" -vf "$4" -frames:v 1 "$out/$1-crop.png"
+  python3 game/tools/make_compare.py --ref "$out/$1-ref.png" --ours "$out/$1-crop.png" \
+    --title "P1 fighter / $1" --out "$out/$1-pair.png"
+}
+compare_fighter_panel front fighter_jackets crop=320:450:0:0 crop=320:450:240:0
+compare_fighter_panel turn editor_turns crop=320:440:0:0 crop=320:440:240:10
+compare_fighter_panel close fighter_play crop=190:300:0:60 crop=380:600:426:120
+compare_fighter_panel guard fighter_guard null crop=640:720:320:0
+```
+
+Godot headless tests use the dummy renderer. Compare real captures from both rendering methods before approving the finish.

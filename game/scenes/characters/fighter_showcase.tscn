@@ -1,0 +1,64 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/fighter_p1.tscn" id="1_fighter"]
+
+[sub_resource type="Environment" id="Environment_glade"]
+background_mode = 1
+background_color = Color(0.135, 0.105, 0.085, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.73, 0.6, 0.56, 1)
+ambient_light_energy = 0.48
+reflected_light_source = 1
+
+[node name="FighterShowcase" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_glade")
+
+[node name="Key" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-32, -34, 0)
+light_color = Color(1, 0.865, 0.695, 1)
+light_energy = 1.48
+light_angular_distance = 4.0
+shadow_enabled = true
+shadow_bias = 0.025
+shadow_normal_bias = 0.6
+directional_shadow_max_distance = 12.0
+
+[node name="Fill" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-8, 42, 0)
+light_color = Color(0.85, 0.85, 1, 1)
+light_energy = 0.38
+light_specular = 0.35
+
+[node name="SunRim" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-27, -142, 0)
+light_color = Color(1, 0.895, 0.74, 1)
+light_energy = 2.55
+light_angular_distance = 3.0
+
+[node name="Guard" parent="." instance=ExtResource("1_fighter")]
+combat_stance = true
+
+[node name="Standing" parent="." instance=ExtResource("1_fighter")]
+position = Vector3(6, 0, 0)
+
+[node name="GuardCamera" type="Camera3D" parent="."]
+position = Vector3(0, 1.12, 3.65)
+rotation_degrees = Vector3(-4.86, 0, 0)
+fov = 29.0
+current = true
+
+[node name="FrontCamera" type="Camera3D" parent="."]
+position = Vector3(6, 1.55, 6)
+rotation_degrees = Vector3(-5.42, 0, 0)
+fov = 21.8
+
+[node name="TurnCamera" type="Camera3D" parent="."]
+position = Vector3(2.44, 1.55, 4.83)
+rotation_degrees = Vector3(-5.42, -36.39, 0)
+fov = 21.8
+
+[node name="CloseCamera" type="Camera3D" parent="."]
+position = Vector3(0.048, 1.26, 2.55)
+fov = 35.0
