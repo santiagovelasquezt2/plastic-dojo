@@ -59,6 +59,15 @@ const WINDOWS := {
 }
 const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 
+# Reference refill protection (low confidence): a refilled fighter took its first
+# damage no sooner than 2.30 s after the refill, so 1.5 s sits inside that
+# bound. It ends early once the fighter attacks. Down and get-up protection
+# is unmeasured and deliberately not modelled (PLAYBOOK UNKNOWN-MEASURE).
+const SPAWN_SHIELD := 1.5
+const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"throw",
+	&"firefly", &"lightning_ball", &"slam", &"dive"]
+var spawn_shield := 0.0
+
 @export_enum("Left:-1", "Right:1") var facing := 1
 @export_range(0, 100) var health := 100:
 	set(value): health = clampi(value, 0, 100)
@@ -486,8 +495,15 @@ func release_action() -> void:
 		_release_grip()
 
 
+func grant_spawn_shield() -> void:
+	spawn_shield = SPAWN_SHIELD
+	combat_cue.emit(&"recovery_ring", pelvis.global_position)
+
+
 func _physics_process(dt: float) -> void:
 	_sync_visuals()
+	if spawn_shield > 0.0:
+		spawn_shield = 0.0 if action in STRIKES else maxf(0.0, spawn_shield - dt)
 	_update_balls(dt)
 	if held_prop and held_prop.kind == &"staff" and held_prop._swinging:
 		_staff_sweep(held_prop)
@@ -1594,6 +1610,8 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		blockable := true, ceramic := false, tier := -1, incoming := Vector3.ZERO,
 		stagger_speed := 0.0) -> bool:
 	if team >= 0 and source != self and source.team == team:
+		return false
+	if spawn_shield > 0.0:
 		return false
 	if incoming == Vector3.ZERO:
 		incoming = (source.pelvis.global_position - pelvis.global_position).normalized()

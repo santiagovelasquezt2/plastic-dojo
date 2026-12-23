@@ -374,6 +374,8 @@ func _physics_process(dt: float) -> void:
 			_bot_life += 1
 			_spawn_fighters(player_count)
 			mode.respawn()
+			for fighter in fighters:
+				fighter.grant_spawn_shield()
 			vfx.audio.play_event(&"respawn")
 		return
 	if ko:
