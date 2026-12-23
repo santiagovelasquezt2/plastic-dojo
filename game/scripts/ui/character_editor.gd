@@ -32,6 +32,35 @@ const REWARDS := [
 ]
 const REWARD_PARTS := [[0, 5], [1, 8], [1, 9], [0, 7], [], []]
 
+# research/motion/menu_editor_poses/keyposes.json, ticks 0, 65 and 101.
+# Root XY (m), head/spine roll, then anatomical R/L in degrees. Each side
+# stores pitch/roll for upper arm, forearm (also wrist), thigh and shin,
+# then toe pitch/yaw. All omitted axes are zero. See menu_editor_poses_test.
+const STANDING := [Vector2(0.0, 0.8093), 0.0, -1.4,
+	[Vector2(0.0, -15.3), Vector2(0.0, -7.1), Vector2(0.0, -4.9), Vector2(0.0, -2.3), Vector2(0.0, -15.0)],
+	[Vector2(0.0, 13.6), Vector2(0.0, 5.6), Vector2(0.0, 5.7), Vector2(0.0, 0.8), Vector2(0.0, 15.0)],
+]
+const CONFIRMED := [Vector2(-0.0326, 0.7907), -18.7, -11.1,
+	[Vector2(-68.0, -119.7), Vector2(-66.0, -129.5), Vector2(-55.0, -131.7), Vector2(15.0, 17.1), Vector2(12.0, 58.0)],
+	[Vector2(-50.0, 49.9), Vector2(-47.0, 123.7), Vector2(-14.0, -4.9), Vector2(8.0, -6.9), Vector2(0.0, 68.0)],
+]
+const INSPECT := [Vector2(0.0, 0.7982), 0.9, 0.0,
+	[Vector2(0.0, -15.9), Vector2(0.0, -7.7), Vector2(0.0, -3.4), Vector2(0.0, -6.2), Vector2(0.0, -10.0)],
+	[Vector2(0.0, 15.9), Vector2(0.0, 13.1), Vector2(0.0, 4.2), Vector2(0.0, 4.5), Vector2(0.0, 10.0)],
+]
+# Camera orbit as (study tick, equivalent model yaw in degrees).
+const TURN := [
+	Vector2(101, 0), Vector2(107, 0.14112), Vector2(108, 1.35664), Vector2(111, 11.21553),
+	Vector2(115, 22.9521), Vector2(121, 34.44255), Vector2(129, 42.91332), Vector2(141, 48.36374),
+	Vector2(157, 51.38324), Vector2(178, 52.00566), Vector2(179, 51.65814), Vector2(180, 46.55965),
+	Vector2(183, 27.67274), Vector2(186, 9.44524), Vector2(188, 0.24614), Vector2(191, -14.11213),
+	Vector2(195, -27.54455), Vector2(201, -40.17437), Vector2(211, -51.73844), Vector2(221, -55.77775),
+	Vector2(229, -57.23901), Vector2(230, -57.00475), Vector2(232, -51.877), Vector2(234, -43.23838),
+	Vector2(237, -33.5238), Vector2(241, -24.5813), Vector2(245, -16.33429), Vector2(247, -13.17763),
+	Vector2(251, -8.11463), Vector2(253, -6.12793), Vector2(257, -4.35482), Vector2(273, -1.20126),
+	Vector2(301, -0.14221),
+]
+
 @export var circle_selects := true
 @export var save_path := "user://character_editor.cfg"
 @export var start_in_slots := false
@@ -47,6 +76,7 @@ var _scroll := 0
 var _exit_choice := 1
 var _fade := 0.0
 var _stick := 0.0
+var _preview_tick := 0.0
 var _bold := FontVariation.new()
 var _file := ConfigFile.new()
 var _focus := StyleBoxFlat.new()
@@ -82,6 +112,8 @@ func _ready() -> void:
 	_inset.shadow_offset = Vector2(4, 5)
 	_inset.shadow_color = Color(.36, .14, 0, .46)
 	_dialog.draw.connect(_draw_dialog)
+	# The case is centered at x=1008. Place the axis at the study's x=1005.
+	_turntable.position.x = -3.0 * ($Preview/Camera as Camera3D).size / 486.0
 	for light in ["Key", "Fill", "Rim"]:
 		_tiles.add_child(_preview.get_node(light).duplicate())
 	var camera := $Preview / Camera.duplicate() as Camera3D
@@ -114,6 +146,7 @@ func load_preset(index: int, factory := false) -> void:
 	slot = index
 	var saved: Variant = _file.get_value("custom", str(slot), [])
 	parts = saved.duplicate() if not factory and _valid(saved) else Parts.PRESETS[slot].duplicate()
+	_preview_tick = 0.0
 	_turntable.rotation.y = 0
 	_refresh_fighter(false)
 	if page != Page.SLOTS:
@@ -185,7 +218,7 @@ func _refresh_fighter(fade: bool) -> void:
 	fighter = Parts.assemble(parts, slot)
 	_studio(fighter, false, parts[Parts.HEAD])
 	_turntable.add_child(fighter)
-	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_pose(STANDING if page == Page.SLOTS else INSPECT)
 	_fade = .42 if fade else 0.0
 	queue_redraw()
 
@@ -198,23 +231,95 @@ func equip(index: int) -> bool:
 	return true
 
 
+# Align the actual socket vector with the measured link. The donor rigs
+# have different offsets even when their joint rotations are all zero.
+func _link(joint: Node3D, tip: Node3D, angles: Vector2) -> void:
+	var frame := fighter.global_basis * Basis(Vector3.BACK, deg_to_rad(angles.y)) \
+			* Basis(Vector3.RIGHT, deg_to_rad(angles.x))
+	joint.global_basis = frame * Basis(Quaternion(tip.position.normalized(), Vector3.DOWN))
+
+
+func _pose(pose: Array) -> void:
+	var pelvis := fighter.get_node("Pelvis") as Node3D
+	var torso := pelvis.get_node("Torso") as Node3D
+	var head := torso.get_node("Head") as Node3D
+	var root: Vector2 = pose[0]
+	pelvis.position = Vector3(root.x, root.y, 0)
+	torso.basis = Basis(Vector3.BACK, deg_to_rad(pose[2]))
+	head.global_basis = fighter.global_basis * Basis(Vector3.BACK, deg_to_rad(pose[1]))
+	for side in ["R", "L"]:
+		var angles: Array = pose[3 if side == "R" else 4]
+		var arm := torso.get_node("UpperArm" + side) as Node3D
+		var forearm := arm.get_node("LowerArm" + side) as Node3D
+		var hand := forearm.get_node("Hand" + side) as Node3D
+		_link(arm, forearm, angles[0])
+		_link(forearm, hand, angles[1])
+		hand.basis = Basis.IDENTITY # Wrist follows the forearm, including its socket offset.
+		var thigh := pelvis.get_node("Thigh" + side) as Node3D
+		var shin := thigh.get_node("Shin" + side) as Node3D
+		var foot := shin.get_node("Foot" + side) as Node3D
+		_link(thigh, shin, angles[2])
+		_link(shin, foot, angles[3])
+		foot.global_basis = fighter.global_basis * Basis(Vector3.UP, deg_to_rad(angles[4].y)) \
+				* Basis(Vector3.RIGHT, deg_to_rad(angles[4].x))
+	# The left foot supports all three poses. Register its sole to the case
+	# floor, including when the player mixes legs and shoes from different rigs.
+	var sole := INF
+	var support := pelvis.get_node("ThighL/ShinL/FootL")
+	for mesh: MeshInstance3D in support.find_children("*", "MeshInstance3D", true, false):
+		sole = minf(sole, (mesh.global_transform * mesh.get_aabb()).position.y)
+	fighter.position.y -= sole
+	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _turn(tick: float) -> void:
+	for i in range(1, TURN.size()):
+		var b: Vector2 = TURN[i]
+		if tick <= b.x:
+			var a: Vector2 = TURN[i - 1]
+			_turntable.rotation.y = deg_to_rad(lerpf(a.y, b.y, inverse_lerp(a.x, b.x, tick)))
+			_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+			return
+
+
 func rotate_preview(radians: float) -> void:
+	if page != Page.PARTS:
+		return
+	_preview_tick = TURN[-1].x
 	_turntable.rotate_y(radians)
 	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _process(delta: float) -> void:
 	if _fade > 0:
-		_fade = maxf(0, _fade - delta * 1.45)
+		_fade = maxf(0, _fade - delta * (4.0 if page == Page.SLOTS else 1.45))
 		queue_redraw()
-	if page != Page.PARTS or not is_visible_in_tree():
+	if not is_visible_in_tree():
+		return
+	if page == Page.SLOTS and _preview_tick >= 64.0:
+		# Select starts the flash. Keep the old pose for one whole source tick.
+		var previous := _preview_tick
+		_preview_tick += delta * 60.0
+		if previous < 65.0 and _preview_tick >= 65.0:
+			_pose(CONFIRMED)
+		if _preview_tick >= 101.0:
+			_browse()
+		return
+	if page != Page.PARTS:
 		return
 	var speed := float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)) + _stick
 	if not is_zero_approx(speed):
 		rotate_preview(speed * delta * 2.6)
+	elif _preview_tick < TURN[-1].x:
+		_preview_tick = minf(TURN[-1].x, _preview_tick + delta * 60.0)
+		_turn(_preview_tick)
 
 
 func _browse() -> void:
+	if page == Page.SLOTS:
+		_fade = 0.0
+		_pose(INSPECT)
+	_preview_tick = TURN[0].x
 	page = Page.PARTS
 	_dialog.hide()
 	$Grid.show()
@@ -258,7 +363,12 @@ func accept() -> void:
 		Page.PARTS:
 			equip(cursor)
 		Page.SLOTS:
-			_browse()
+			if _preview_tick >= 64.0:
+				_browse()
+			else:
+				_preview_tick = 64.0
+				_fade = 1.0
+				queue_redraw()
 		Page.EXIT:
 			match _exit_choice:
 				0:
