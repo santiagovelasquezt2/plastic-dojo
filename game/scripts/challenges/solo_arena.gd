@@ -7,7 +7,6 @@ const EXTRA_KEYS := {KEY_Q: &"lightning_ball", KEY_E: &"firefly", KEY_C: &"slam"
 const EXTRA_BUTTONS := {JOY_BUTTON_LEFT_SHOULDER: &"lightning_ball", JOY_BUTTON_LEFT_STICK: &"firefly",
 	JOY_BUTTON_RIGHT_STICK: &"slam", JOY_BUTTON_DPAD_DOWN: &"meditate"}
 
-var stage: Node3D
 var player: Fighter
 var frozen := false
 var grab_held := false
