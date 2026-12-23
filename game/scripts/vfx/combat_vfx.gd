@@ -213,7 +213,15 @@ func trigger(kind: StringName, point: Vector3) -> void:
 		return
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
-		if kind == &"block":
+		if kind == &"firefly_burst":
+			# Trail rings recede along the incoming dash, including left
+			# and diagonal strikes. The detonation stays at the impact.
+			var nearest := H * H
+			for source in _tracked.values():
+				if source.kind == &"firefly" and source.origin.distance_squared_to(point) < nearest:
+					nearest = source.origin.distance_squared_to(point)
+					effect.angle = source.angle
+		elif kind == &"block":
 			# The contact signal carries a world point but no fighter ID.
 			var nearest := H * H
 			for source in _tracked.values():

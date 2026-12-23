@@ -1080,7 +1080,8 @@ func _wave(progress: float) -> void:
 			if not _hit.has(other):
 				_hit.append(other)
 				var distance := absf(other.pelvis.global_position.x - center.x)
-				var edge := smoothstep(.7, SLAM_REACH, distance)
+				# Keep the measured launch through the body of the wave.
+				var edge := smoothstep(2.1, SLAM_REACH, distance)
 				var launch := Vector3(side * lerpf(2, .55, edge), lerpf(5, 2.48, edge), 0)
 				other.receive_hit(self, 10 * _charges, launch * H, true, false, HitTier.SWEEP_KNOCKDOWN)
 
