@@ -70,6 +70,7 @@ var _bold := FontVariation.new()
 
 
 func _ready() -> void:
+	Prompts.TV.fit(self)
 	pads.prompts_changed.connect(queue_redraw)
 	add_child(controllers)
 	back_requested.connect(controllers.open)
@@ -170,10 +171,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and not pads.has_pads():
 		action = pads.ui_action(event, circle_selects)
 	if page != Page.SETTINGS and action == &"ui_preset":
+		VoiceBank.cue(&"menu.accept")
 		controllers.open(true)
 	elif page != Page.SETTINGS and event.is_pressed() and not event.is_echo() and (
 			(event is InputEventJoypadButton and pads.event_action(event) in [&"pause", &"punch"]) or
 			(event is InputEventKey and Router.Actions.key(event) == KEY_TAB)):
+		VoiceBank.cue(&"menu.accept")
 		controllers.open()
 	elif action == &"ui_down":
 		move_cursor(1)
@@ -217,6 +220,8 @@ func _stamp(texture: Texture2D, src: Rect2, x: float, y: float, tint := Color.WH
 
 
 func _draw() -> void:
+	_pose()
+	draw_rect(Prompts.TV.BLEED, Color.WHITE)
 	# Overdraw is hidden by the opaque card around its stepped opening.
 	_pose(Vector2(640, 361), _rays - .037)
 	draw_texture_rect(SKY, Rect2(-330, -330, 660, 660), false)
@@ -246,11 +251,11 @@ func _draw() -> void:
 
 
 func _draw_settings() -> void:
-	draw_rect(Rect2(Vector2.ZERO, BASE), Color(1, 1, 1, .48))
+	draw_rect(Prompts.TV.BLEED, Color(1, 1, 1, .48))
 	_pose(Vector2(0, -640 * _slide * _slide))
 	draw_rect(Rect2(182, 94, 916, 540), Color(.25, .11, 0, .22))
 	draw_texture(SETTINGS, Vector2(182, 90))
-	draw_string(_bold, Vector2(232, 136), "Settings", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("700015"))
+	draw_string(_bold, Vector2(232, 136), "Settings", HORIZONTAL_ALIGNMENT_LEFT, -1, Prompts.TV.BODY, Color("700015"))
 	_stamp(TYPE, Rect2(210, mode_index * 44, 180, 41), 648 - MODE_WIDTHS[mode_index] * .5, 159)
 	for i in _settings_count():
 		var y := 258 + i * 58
@@ -261,7 +266,7 @@ func _draw_settings() -> void:
 		if i == 0 or i == 3:
 			var active := team if i == 0 else damage_scoring
 			draw_string(_bold, Vector2(765, y + 8), "Yes" if active else "No",
-					HORIZONTAL_ALIGNMENT_CENTER, 132, 23, Color.BLACK)
+					HORIZONTAL_ALIGNMENT_CENTER, 132, Prompts.TV.BODY, Color.BLACK)
 		elif i == 1:
 			var seconds := time_limits[time_index]
 			var digits := "%02d:%02d" % [floori(seconds / 60.0), seconds % 60]

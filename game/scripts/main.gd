@@ -1,5 +1,7 @@
 extends Node
 
+const Front := preload("res://scripts/ui/title_screen_flow.gd")
+var front: Front
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 # The menu owns the lineup across rounds. Keep the host API for callers
 # that configure a match directly before entering the tree.
@@ -31,7 +33,22 @@ func _ready() -> void:
 	menu.pads.seat_joined.connect(_new_player)
 	menu.controllers.roster_changed.connect(_roster_changed)
 	menu.controllers.open_scene.connect(_open_scene)
-	_debug_launch(OS.get_cmdline_user_args())
+	var args := OS.get_cmdline_user_args()
+	if DisplayServer.get_name() != "headless" and get_tree().current_scene == self:
+		if Front.fullscreen(args, connected > 0):
+			get_window().mode = Window.MODE_FULLSCREEN
+		elif "--windowed" in args:
+			get_window().mode = Window.MODE_WINDOWED
+		if "--couch" in args or connected > 0:
+			Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	_debug_launch(args)
+	if not has_node("GladeMatch") and DisplayServer.get_name() != "headless" and get_tree().current_scene == self:
+		begin_title()
+
+
+func begin_title() -> void:
+	front = Front.new()
+	add_child(front)
 
 
 func _new_player(seat: int) -> void:
@@ -41,6 +58,9 @@ func _new_player(seat: int) -> void:
 
 
 func _roster_changed(humans: Array[int]) -> void:
+	if front:
+		front.roster(humans)
+		return
 	# Clearing the lobby restores the default duel. Otherwise keep CPU slots
 	# and include the highest occupied seat, even if earlier seats are empty.
 	player_count = 2 if humans.is_empty() else maxi(player_count, humans.max() + 1)
@@ -52,6 +72,8 @@ func _roster_changed(humans: Array[int]) -> void:
 
 
 func _open_scene(path: String) -> void:
+	if front:
+		menu.pads.auto_join = path.contains("solo_challenges")
 	var screen: Node = load(path).instantiate()
 	music.set_context(path.get_file().get_basename())
 	if screen.has_signal("back_requested"):
@@ -77,6 +99,9 @@ func _solo_music(screen: Node) -> void:
 func _close_scene(screen: Node) -> void:
 	music.set_context(&"menu")
 	screen.queue_free()
+	if front:
+		front.home()
+		return
 	menu.process_mode = Node.PROCESS_MODE_INHERIT
 	menu.show()
 
@@ -125,9 +150,14 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 	if not ResourceLoader.exists(path):
 		menu.back()
 		return
-	music.set_context(&"loading")
+	# A rematch goes straight from results to the same stage and keeps its music.
+	var replaying := front != null and front.replaying
+	if not replaying:
+		music.set_context(&"loading")
 	menu.hide()
 	menu.process_mode = Node.PROCESS_MODE_DISABLED
+	if front:
+		front.before_match(_start_match.bind(stage, mode, team, seconds, score_limit, damage_scoring))
 	if menu.keyboard_p1 and 0 not in bot_seats:
 		menu.pads.join_keyboard(0)
 	var arena := MATCH.instantiate()
@@ -146,13 +176,16 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 	arena.damage_scoring = damage_scoring
 	arena.finished.connect(_return_to_menu.bind(arena), CONNECT_ONE_SHOT)
 	add_child(arena)
-	music.play_match(stage, _music_round)
-	_music_round += 1
+	arena.hud.controller.offer_rematch = front != null
+	if not replaying:
+		music.play_match(stage, _music_round)
+		_music_round += 1
 	arena.mode.round_ended.connect(music.set_context.bind(&"results").unbind(1))
 
 
 func _return_to_menu(arena: Node) -> void:
-	music.set_context(&"menu")
+	if not front or not arena.hud.controller.rematch:
+		music.set_context(&"menu")
 	player_count = arena.player_count
 	bot_seats.assign(arena.bot_seats)
 	bot_difficulty.assign(arena.bot_difficulty)
@@ -163,5 +196,8 @@ func _return_to_menu(arena: Node) -> void:
 	arena.queue_free()
 	if menu.page != menu.Page.LEVEL:
 		menu.back()
+	if front:
+		front.after_match(arena)
+		return
 	menu.process_mode = Node.PROCESS_MODE_INHERIT
 	menu.show()

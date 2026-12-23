@@ -2,9 +2,14 @@ extends RefCounted
 ## Footer vocabulary shared by the browser, arena and lesson cards.
 ## Layout coordinates are in the same 1280 x 720 space as the HUD.
 
+const TV := preload("res://scripts/ui/tv_layout.gd")
 const Glyphs := preload("res://scripts/input/pad_glyphs.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
 const ROWS := {
+	&"quick": [["confirm", "Start Match"], ["cancel", "Back"]],
+	&"host": [["confirm", "Play"], ["cancel", "Leave"]],
+	&"party": [["confirm", "Join / Play"], ["cancel", "Leave"], ["players", "Done"]],
+	&"again": [["details", "Details"], ["confirm", "Select"], ["cancel", "Back to menu"]],
 	&"select": [["confirm", "Select"], ["cancel", "Back"]],
 	&"main": [["players", "Players"], ["options", "Options"], ["confirm", "Select"], ["cancel", "Back"]],
 	&"rules": [["confirm", "Accept"], ["cancel", "Cancel"]],
@@ -69,15 +74,9 @@ static func row(pads: Router, screen: StringName, seat := -1) -> Array:
 	return items
 
 
-static func draw(canvas: CanvasItem, pads: Router, screen: StringName, center: Vector2,
-		height := 35.0, max_width := 1160.0, seat := -1) -> void:
-	var items := row(pads, screen, seat)
-	var kind := kind_for(pads, seat)
-	var bounds := Glyphs.prompt_row(null, kind, items, Vector2.ZERO, height)
-	if bounds.size.x > max_width:
-		height = floorf(height * max_width / bounds.size.x)
-		bounds = Glyphs.prompt_row(null, kind, items, Vector2.ZERO, height)
-	Glyphs.prompt_row(canvas, kind, items, (center - bounds.size * .5).round(), height)
+static func draw(canvas: Control, pads: Router, screen: StringName, center: Vector2,
+		height := float(TV.PROMPT), max_width := 1160.0, seat := -1) -> void:
+	TV.prompt(canvas, kind_for(pads, seat), row(pads, screen, seat), center, max_width, maxf(height, TV.PROMPT))
 
 
 static func controls(pads: Router, solo: bool) -> Array:
