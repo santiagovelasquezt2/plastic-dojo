@@ -18,7 +18,7 @@ done
 
 ## Capture
 
-These commands use the active picture for each comparison. Only temporary reference copies have recording bars removed. The default V1 camera renders the full viewport. Leave the scene camera untouched for that shot. The OpenGL capture needs a host where Xvfb can open a local display.
+These commands use the active picture for each comparison. Only temporary reference copies have recording bars removed. The default V1 camera renders the full viewport. Leave the scene camera untouched for that shot. The X11 commands below require a local display socket. On a restricted host the repository's Wayland helper can present the same Godot OpenGL3 framebuffer.
 
 ```bash
 renderer=compatibility
@@ -63,17 +63,53 @@ The Glade convention assigns one metre to a projected fighter height. At Z = 0, 
 
 Jolt uses a continuous single-sided floor and layer 1 walls at ±7.2 m. The outer bank extensions and walls use the visible picture limits. No frame establishes exact offscreen bounds. P1 and P2 use the horizontal positions of the two V1 actors projected onto the floor. P3 and P4 are spaced along the interior lane. All four markers are estimated ground contacts at Z = 0, not verified opening positions. The lens, depth, lighting, hidden geometry and alternate cameras are estimates.
 
-## Review status
+## V10 registration and native capture
 
-The [Wave 5 V1 comparison](/workspace/plastic-dojo-rebuild/compare/village/v6/village_1_v6.png) is a Mesa EGL preview using the imported stage and pickup meshes plus the depth and canvas passes. The [Wave 5 review](../../../../research/review/stage_village.md#v6--wave-5-astra-validation) records the test results, sample measurements and capture limits. The supplied v5 pair includes recording bars. Use the active V1 crop above to check placement.
+The new scenery uses landmarks in the 640 × 360 active V1 panel. The generator back-projects vertices at the depth of each surface, including the relief of the bronze and guardian. This keeps the floor survey and the gameplay camera unchanged. The gate posts pass through x 355 and 398, the roof ridge spans roughly x 153–201 and the pagoda is centered at x 444. The trees frame the picture at x 25–90 and x 617–640. Moving the camera to shift all the scenery left would break those correspondences.
 
-To repeat v6 on a display-enabled host, run the V1 capture above and pair the native output with the same reference.
+The neighboring frames in `XWpCd-M4ljI` around 35.4–35.7 s show the terrain behind the effects. The closer match frames `bYCJoRnUvY8/f_00310.jpg`, `f_00312.jpg` and `f_00316.jpg` resolve the raised palm, draped hems, three rows of petals, brass foot and dark recesses between the eaves. The footage is used only for measurement and review.
+
+The OpenGL3 lens uses a 28-tap depth-weighted disk on the native scene, then a canvas layer adds wide diffusion below the HUD. The following fallback uses a private Wayland connection when the X11 socket is unavailable. Run from the worktree root after import. Check Godot's exit status in the output, since Xvfb cleanup can fail when the display socket is blocked.
 
 ```bash
+slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
+out=/tmp/village/compatibility
+mkdir -p "$out"
+"$slot" xvfb-run -a python3 - "$out" <<'PYTHON'
+import os, sys
+from pathlib import Path
+from PIL import Image
+from game.tools.offscreen_wayland import run
+out = Path(sys.argv[1])
+with Image.open("research/spec/frames/stages/village_1.jpg") as source:
+    source.crop((32, 22, 608, 346)).save(out / "ref_1.png")
+cmd = ["./play.sh", "--display-driver", "wayland", "--rendering-driver", "opengl3",
+       "--rendering-method", "gl_compatibility", "--audio-driver", "Dummy",
+       "--fixed-fps", "60", "--script", "res://tools/render_shot.gd", "--",
+       "--scene", "res://scenes/stages/village.tscn", "--out", str(out / "village_1.png"),
+       "--width", "1280", "--height", "720", "--frames", "15"]
+status = run(cmd, os.getcwd(), sys.stdout, out / "data")
+print("Godot exit", status)
+sys.exit(status)
+PYTHON
 python3 game/tools/make_compare.py --panel-width 640 \
   --ref "$out/ref_1.png" --ours "$out/village_1.png" \
-  --out "/workspace/plastic-dojo-rebuild/compare/village/v6/village_1_v6_native.png" \
-  --title "Village V1 · v6 · Godot Compatibility"
+  --out /workspace/plastic-dojo-rebuild/compare/village/v10/village_1_v10.png \
+  --title "Village V1 · v10 · Godot OpenGL3"
 ```
 
-The Wave 3 wide pairs use Godot OpenGL Compatibility and the V1 active picture above. They are in `/workspace/plastic-dojo-rebuild/compare/village/v2/`, `v3/` and `v4/` with filenames `village_1_v2.png` through `village_1_v4.png`. These suffixes identify revisions of V1. For the independent scores and remaining differences see the [Village review](../../../../research/review/stage_village.md). Forward+ was outside this pass.
+Earlier comparisons and independent scores are recorded in the [Village review](../../../../research/review/stage_village.md).
+
+### V10 checks
+
+The [native V1 pair](/workspace/plastic-dojo-rebuild/compare/village/v10/village_1_v10.png) uses the same console panel as v9, verified pixel for pixel. Both native controls used the default camera, 1280 × 720, 15 frames at fixed 60 fps, and Godot 4.8 OpenGL3 Compatibility through the Wayland helper. The table gives mean absolute RGB error in 8-bit levels at 640 × 360. The whole panel includes the HUD, fighters and effects.
+
+| Region | Supplied v9 preview | Native v9 | Native v10 |
+|---|---:|---:|---:|
+| Whole panel | 13.26 | 12.90 | 10.66 |
+| Scenery outside exclusion rectangles | 11.64 | 11.10 | 8.96 |
+| Bronze region (220,90,100,207) outside exclusions | 20.19 | 18.82 | 11.36 |
+
+The scenery calculation excludes rectangles (x, y, width, height) covering the HUD, fighters and transient effects at (26,8,122,48), (43,319,71,41), (305,316,71,30), (132,215,40,92), (213,148,165,71) and (489,86,34,57). These coarse exclusions also hide part of the robe. The values measure image differences only. No independent V10 Neon score was available. The lotus reflections remain more regular and the right clearing is a little brighter than in V1.
+
+The Village, hazards batch 2, physics gameplay 1:1, fighter model, fighter roster, character editor and HUD scripts passed directly at fixed 60 and 120 fps. The repository gate stopped in the editor import because local sockets were blocked. Godot itself returned zero for import and capture. The GLB and all five maps matched the import cache checksums.

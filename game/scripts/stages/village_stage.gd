@@ -29,7 +29,13 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform float diffuse_response = 0.0;
 void fragment() {
-	vec3 rgb = clamp(COLOR.rgb * texture(grain, UV).rgb * (255.0 / 128.0), vec3(0.), vec3(1.));
+	// Vertex alpha keeps the coarse moss tufts local to the floor.
+	vec3 detail = texture(grain, UV).rgb * (255.0 / 128.0);
+	vec3 rgb = clamp(COLOR.rgb * mix(vec3(1.0), detail, COLOR.a), vec3(0.), vec3(1.));
+	if (diffuse_response > 0.0 && COLOR.a > 0.9) {
+		vec2 slope = vec2(dFdx(detail.g), dFdy(detail.g));
+		NORMAL = normalize(NORMAL + vec3(slope, 0.0) * 0.47);
+	}
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
 	vec3 paint = OUTPUT_IS_SRGB ? rgb : linear_rgb;
 	EMISSION = paint;
