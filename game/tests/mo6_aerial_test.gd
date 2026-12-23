@@ -306,7 +306,7 @@ func _effects() -> void:
 				_check((box.get_center() - at).slide(Vector3.BACK).length() < .12, "spray at tip", box)
 			fx.advance(1.0 / (step * 60))
 			_check(fx.mesh.get_surface_count() == 0, "no delayed shock", move)
-	for kind in [&"air_hit", &"wall_dust", &"air_step", &"dive_burst", &"dive_band", &"swing_wake"]:
+	for kind in [&"air_hit", &"wall_dust", &"air_step", &"dive_burst", &"dive_band", &"swing_wake", &"disc_chips"]:
 		var point := Vector3(1.8, 2.4, 0)
 		if kind == &"air_hit":
 			fx.trigger(&"kick", point)
@@ -315,6 +315,10 @@ func _effects() -> void:
 		for i in FX.LENGTH[kind] * step:
 			fx.advance(1.0 / (step * 60))
 			_check(fx._bursts.size() == 1 and fx._bursts[0].kind == kind and fx._bursts[0].origin == point, "burst location", kind)
+			if kind == &"dive_burst" and i == 16 * step:
+				_check(fx.mesh.get_aabb().size.x > 2.5 * FX.H, "blue wave spreads beyond the glove")
+			if kind == &"disc_chips" and i > 8 * step:
+				_check(fx.mesh.get_aabb().size.x > .45 * FX.H, "sectors shed blue chips")
 		fx.advance(1.0 / (step * 60))
 		_check(fx._bursts.is_empty(), "burst ends", kind)
 	fx.free()
@@ -350,6 +354,14 @@ func _deck_view() -> void:
 	await _wait(2)
 	solo.tick(1.0 / (step * 60))
 	_check(solo.hud.lip.is_empty(), "release clears the deck")
+	f.press(&"punch", Vector2.RIGHT)
+	await _wait(6)
+	_check(f._air_strike(), "airborne strike after release")
+	solo.break_air_target(f._tip(), 3)
+	for i in 39 * step:
+		_check(solo.hud.combo == 3, "count stays with the target break")
+		solo.tick(1.0 / (step * 60))
+	_check(solo.hud.combo == 0, "count expires")
 	solo.free()
 
 

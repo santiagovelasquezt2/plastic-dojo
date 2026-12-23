@@ -70,8 +70,8 @@ REELS = {
         Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49,
              ("double_jump", "layout", "upper_deck", "deck_visible"), warmup=10),
         Shot("ledge_swing", "Ledge catch and release", TUTORIAL, 215.1149, 129,
-             ("pin", "inversion", "return", "release"), warmup=10),
-        Shot("air_dive", "Diving strike", "gZvqGoZZ3Ys", 233.8, 41, ("dive", "dive_burst"), warmup=10),
+             ("pin", "inversion", "return", "release", "crossed"), warmup=10),
+        Shot("air_dive", "Diving strike", "gZvqGoZZ3Ys", 233.8, 41, ("dive", "dive_burst"), warmup=25),
     ],
     "08_chi_moves": [
         # T 9509 release and V2 20159 ground contact.

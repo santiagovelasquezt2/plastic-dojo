@@ -9,6 +9,7 @@ const BAO := preload("res://scenes/characters/master_bao.tscn")
 var player: Fighter
 var frozen := false
 var grab_held := false
+var _disc_time := 0.0
 var _focus := &""
 var _focus_tick := 0.0
 var _return_tick := 0.0
@@ -129,12 +130,23 @@ func set_frozen(value: bool) -> void:
 	hud.queue_redraw()
 
 
+func break_air_target(point: Vector3, count: int) -> void:
+	player.air_contact(point)
+	vfx.trigger(&"disc_chips", point)
+	hud.combo = count if count > 1 else 0
+	_disc_time = 39
+
+
 func tick(dt := 0.0) -> void:
 	if dt <= 0.0:
 		dt = get_physics_process_delta_time()
 	for i in fighters.size():
 		_update_player(i, dt)
 	if hud.tutorial:
+		if _disc_time > 0:
+			_disc_time = maxf(0, _disc_time - 60 * dt)
+			if _disc_time == 0:
+				hud.combo = 0
 		_follow_chi(dt)
 		if stage.name == &"Glade" and _focus == &"":
 			_frame_decks()

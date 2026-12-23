@@ -12,7 +12,7 @@ const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
 const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step"]
 const LENGTH := {
-	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"dive_band": 5, &"dive_burst": 13,
+	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"recovery_ring": 24, &"parry": 9,
 	&"hit": 16, &"weapon_hit": 6, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
@@ -616,14 +616,25 @@ func _draw_burst(effect: Effect) -> void:
 				var axis := Vector2.from_angle(effect.phase + i * TAU / 9)
 				var extent := (.14 + .025 * (i % 3)) * (.78 + .38 * smoothstep(0, 2, f))
 				_line(axis * extent * (.28 + .48 * t), axis * extent, .024, ICE if i % 3 else Color.WHITE, .85 * fade)
+		&"disc_chips":
+			# Small blue chips outlive the flash. Keep the centre open.
+			for i in 24:
+				var dir := Vector2.from_angle(effect.phase + i * 2.4)
+				var at := dir * (.12 + t * (.52 + .14 * (i % 5)))
+				at.y += .37 * t - 1.18 * t * t
+				_glow(at, .13, BLUE, fade * .76)
+				_stamp(BEAD, at, Vector2(.066, .038), ICE if i % 3 else Color.WHITE, 1 - t * t, i + 6 * t)
 		&"swing_wake":
 			_glow(Vector2.ZERO, .34 + .14 * t, BLUE, fade * .43)
 			_glow(Vector2.ZERO, .18, FILAMENT, fade * .5)
 		&"dive_band":
-			_glow(Vector2.ZERO, .52, BLUE, fade * .44)
-			_stamp(GLOW, Vector2.ZERO, Vector2(.36, .21), FILAMENT, fade * .6, .2 * sin(effect.phase))
+			_glow(Vector2.ZERO, .81, BLUE, fade * .61)
+			_stamp(GLOW, Vector2.ZERO, Vector2(.56, .34), FILAMENT, fade * .8, .2 * sin(effect.phase))
 		&"dive_burst":
-			_glow(Vector2(0, .18), 1.4 + t, BLUE, fade)
+			var radius := .47 + 2.72 * smoothstep(0, 20, f)
+			var front := smoothstep(1, 7, f) * (1 - smoothstep(16, 25, f))
+			_stamp(DOME, Vector2.ZERO, Vector2(radius, radius * .89), Color.WHITE, front)
+			_glow(Vector2(0, .18), 1.6 + t, BLUE, fade)
 			_stamp(GLOW, Vector2(0, .09), Vector2(1.1 + t, .74), ICE, fade)
 		&"air_step", &"wall_dust":
 			var wall := effect.kind == &"wall_dust"

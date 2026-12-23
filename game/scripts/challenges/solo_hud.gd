@@ -90,6 +90,11 @@ func _draw() -> void:
 				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
 	if combo > 0 and _markers.has(1):
 		var pos: Vector2 = Prompts.TV.projected(self, _markers[1]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
+		if tutorial:
+			pos.x -= 74
+			pos.y = maxf(32, pos.y + 26)
+			for i in 5:
+				draw_circle(pos + Vector2(16, -10), 40 - 5 * i, Color(1, .55, .16, .11))
 		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, 25, 9, Color("ad35a0"))
 		draw_string(_bold, pos, "%dx" % combo, 0, -1, 25, Color("fddb8b"))
 	if results:

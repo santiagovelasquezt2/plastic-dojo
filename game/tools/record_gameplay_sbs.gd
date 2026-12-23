@@ -85,7 +85,7 @@ func _start_take() -> void:
 	elif shot == "air_dive":
 		p1 = arena.fighters[3]
 		p1.facing = 1
-		arena.camera.position = Vector3(0, 2.7, 11.5)
+		arena.camera.position = Vector3(-.83, 2.81, 10.5)
 		arena.camera.reset_physics_interpolation()
 	if shot == "getup_prone":
 		# Red pointer on the dock is P4. Follow the attacking pair in
@@ -371,8 +371,8 @@ func _stage_move() -> bool:
 					a = Vector2(-2.22, 1.64)
 					lens = Vector3(-.96, 3.4, 7.48)
 				"ledge_swing":
-					a = Vector2(-1.92, 1.59)
-					b = Vector2(2.9, .2)
+					a = Vector2(-2.12, 1.59)
+					b = Vector2(3.16, .2)
 					lens = Vector3(.24, 1.5, 7.35)
 		"air_dive":
 			arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
@@ -622,7 +622,7 @@ func _prepare_air() -> void:
 	if shot in ["air_punch", "air_kick", "wall_jump"]:
 		targets.place(Vector3(2.35, 2.03, 0), Color("254669"))
 	if shot in ["air_punch", "air_kick"]:
-		targets.place(Vector3(1.68, 4.93 if shot == "air_kick" else 4.61, 0), Color("254669"))
+		targets.place(Vector3(1.68, 4.93, 0) if shot == "air_kick" else Vector3(2.02, 4.61, -.41), Color("254669"))
 	if shot == "air_punch":
 		targets.place(Vector3(-.41, 6.45, 0), Color("254669"))
 	if shot == "double_jump":
@@ -659,17 +659,17 @@ func _drive_air(f: int, edge: bool) -> void:
 	match shot:
 		"air_punch", "air_kick":
 			var boot := shot == "air_kick"
-			p1.set_move(1 if f >= (0 if boot else 7) and f < (36 if boot else 54) else 0, true)
+			p1.set_move(1 if f >= (0 if boot else 7) and f < (42 if boot else 38) else 0, true)
 			if edge and f == (6 if boot else 2):
 				p1.press(&"jump")
-			if edge and f == 23:
+			if edge and f == (21 if boot else 23):
 				p1.press(&"kick" if boot else &"punch", Vector2(1, -.39) if boot else Vector2.RIGHT)
 			if p1._air_strike() and not p1.grounded:
 				_once("air_" + String(p1.action))
 			var tip := p1._tip()
 			if p1._air_strike() and p1._phase_started and p1.frame <= p1._window().x + p1._window().y:
 				if targets.strike(last_tip, tip, .18):
-					p1.air_contact(tip)
+					(arena as Solo).break_air_target(tip, 4 if boot else 3)
 					_once("break")
 			last_tip = tip
 			var pan := smoothstep(9, 60, f)
@@ -721,10 +721,13 @@ func _drive_air(f: int, edge: bool) -> void:
 					p1.press(&"jump")
 			elif p1._jump_take == 2:
 				_once("release")
+				p1.set_move(.68 if f < 244 else 0, true)
+				if p1._on_deck and p1.grounded and hip.x > 0:
+					_once("crossed")
 			var pan := smoothstep(183, 237, f)
-			camera.position = Vector3(.24, 1.5 + .92 * pan, 7.35 + 2.4 * pan)
+			camera.position = Vector3(.49, 1.10 + 1.31 * pan, 6.46 + 2.64 * pan)
 		"air_dive":
-			if edge and f == -12:
+			if edge and f in [-37, -9]:
 				p1.press(&"jump")
 			if edge and f == 0:
 				p1.press(&"punch", Vector2(0, -1))
@@ -826,7 +829,7 @@ func _drive_move(f: int, edge: bool) -> void:
 		"grip_lift", "wall_rebound", "up_toss", "bank_slide":
 			_drive_fighter(f, edge)
 		"air_punch", "air_kick", "wall_jump", "double_jump", "ledge_swing", "air_dive":
-			_drive_air(f - 20, edge)
+			_drive_air(f - (50 if shot == "air_dive" else 20), edge)
 		"victory":
 			var winner := arena.fighters[3]
 			if edge and f == 2:

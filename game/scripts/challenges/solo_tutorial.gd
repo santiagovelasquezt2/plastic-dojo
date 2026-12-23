@@ -385,7 +385,7 @@ func _physics_process(dt: float) -> void:
 						if move == &"firefly":
 							player.firefly_contact(tip)
 						elif player._air_strike():
-							player.air_contact(tip)
+							arena.break_air_target(tip, BASIC.size() - targets.discs.size())
 						else:
 							arena.vfx.trigger(&"hit", tip)
 						_kicked = _kicked or strike == &"kick"
