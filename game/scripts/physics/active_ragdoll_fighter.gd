@@ -38,6 +38,7 @@ const SLAM_GATHER := 27
 const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
+const FAST_SWEEP := 4.5
 # At 20 m/s², v² / (2g) = 4 m and the apex falls at 19 frames (30 fps).
 const TOSS_SPEED := 12.65
 
@@ -553,6 +554,11 @@ func _physics_process(dt: float) -> void:
 	if in_hitstun():
 		_request = &""
 		_balance(dt)
+		# Keep the landing side through the very last motor sample.
+		if _sweep_rise and not in_hitstun():
+			if _roll_return:
+				facing = _roll_return
+			_clear_sweep()
 		return
 	# A quick rethrow overlaps the pickup after four ticks of two-hand grip.
 	if _buffered_throw.is_finite() and carrying and _grab_clock >= 16:
@@ -1575,9 +1581,17 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 				_roll_return = facing
 				facing = 1 if velocity.x > 0 else -1
 				# A step into the blow leaves a foot under the belt.
-				_step_into_hit = smoothstep(.6, 2.4, -facing * _velocity().x)
+				var com_velocity := _velocity()
+				_step_into_hit = smoothstep(.6, 2.4, -facing * com_velocity.x)
+				_down_time -= .024 * _step_into_hit
+				# Stop the stepping leg pulling the hip through an extra
+				# half turn. Opposing impulses preserve linear momentum.
+				if _step_into_hit > 0:
+					for part in _parts:
+						part.apply_central_impulse((com_velocity - part.linear_velocity) * part.mass * _step_into_hit)
+						part.apply_torque_impulse(-part.angular_velocity * part.inertia.z * _step_into_hit)
 				velocity *= Vector3(.68 - .24 * _step_into_hit, .94 - .19 * _step_into_hit, 1)
-			elif _sweep_rise and (velocity.x * facing > 0 or absf(velocity.x) > 4.5):
+			elif _sweep_rise and (velocity.x * facing > 0 or absf(velocity.x) > FAST_SWEEP):
 				_slide_speed = clampf(velocity.x, -6, 6)
 			var low_sweep := absf(velocity.y) < 0.5
 			var lift := 1.5 if low_sweep and not ceramic else 0.0
@@ -1589,7 +1603,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 				spin *= clampf(absf(velocity.x) / (2 * H), .16, 1)
 			if _roll_return:
 				_tumble(facing * lerpf(3.7, 1.1, _step_into_hit))
-			elif absf(_slide_speed) > 4.5:
+			elif absf(_slide_speed) > FAST_SWEEP:
 				_tumble(-facing * 7.2)
 			else:
 				_tumble(-signf(velocity.x) * spin)
@@ -1691,10 +1705,10 @@ func _flop(dt: float) -> void:
 		# Turn about the centre of mass. Bleed off spin before the hand
 		# catches so a backward slide cannot somersault over the head.
 		if _roll_return and _hit_clock > 18:
-			var pitch := deg_to_rad(lerpf(92, 34, _step_into_hit) * facing)
+			var pitch := deg_to_rad(lerpf(92, 26, _step_into_hit) * facing)
 			var spin := clampf(angle_difference(bodies.Torso.rotation.z, pitch) * 10, -4, 4)
 			_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 16))
-		elif absf(_slide_speed) > 4.5 and _hit_clock > 14:
+		elif absf(_slide_speed) > FAST_SWEEP and _hit_clock > 14:
 			var pitch := deg_to_rad(-91 * facing)
 			var spin := clampf(angle_difference(bodies.Torso.rotation.z, pitch) * 13, -6, 6)
 			_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 22))
@@ -1703,9 +1717,8 @@ func _flop(dt: float) -> void:
 		_settle_throw(dt)
 	# The normal standing probe extends well beyond a curled doll.
 	var skim := _slide_speed != 0 and not _throw_flight
-	if not grounded or pelvis.global_position.y - _ground_y > .48 or _velocity().y > 1.2:
-		return
-	if _roll_return and pelvis.global_position.y - _ground_y > lerpf(.29, .46, _step_into_hit):
+	var catch_height := lerpf(.29, .46, _step_into_hit) if _roll_return else .48
+	if not grounded or pelvis.global_position.y - _ground_y > catch_height or _velocity().y > 1.2:
 		return
 	if not skim and absf(_velocity().x) > 3.8:
 		return
@@ -1868,8 +1881,10 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		body.physics_material_override.friction = 0 if _sliding else 0.24
 	var targets: Array = _motion.targets() if _motion != null and struggle == 0 else []
 	var strength := _motor_strength()
-	var curl := _motion and _motion.clip == Motion.FLOP and (_roll_return or absf(_slide_speed) > 4.5)
-	for i in [2, 3, 4, 5, 6, 7, 8, 9, 10]:
+	var curl := _motion and _motion.clip == Motion.FLOP and (_roll_return or absf(_slide_speed) > FAST_SWEEP)
+	for i in range(1, _parts.size()):
+		if i == 1 and not (curl and _step_into_hit > 0):
+			continue
 		if i in [5, 9] and not curl:
 			continue
 		var b := _parts[i]
@@ -1896,8 +1911,11 @@ func _passive(dt: float, struggle := 0.0) -> void:
 				k = 0.18
 				target = 3
 		if curl:
-			var lead: bool = (i >= 7) == (facing > 0)
-			if knee:
+			var lead := (i >= 7) == (facing > 0)
+			if i == 1:
+				target = 0
+				k = .84 * _step_into_hit
+			elif knee:
 				target = (-132 if lead else -108) if _roll_return else (-102 if lead else -76)
 				k = .68
 			elif i in [5, 9]:
@@ -1928,14 +1946,18 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		parent.apply_torque_impulse(-impulse)
 
 
-func _clear_motion() -> void:
-	_flight = Combat.Flight.FREE
-	_pop_follow = -1
-	_recoil_start = -1
+func _clear_sweep() -> void:
 	_slide_speed = 0
 	_sweep_rise = false
 	_roll_return = 0
 	_step_into_hit = 0
+
+
+func _clear_motion() -> void:
+	_flight = Combat.Flight.FREE
+	_pop_follow = -1
+	_recoil_start = -1
+	_clear_sweep()
 	_coast_tick = -1
 	_air_dash = false
 	_dash_tumble = false
@@ -2234,9 +2256,6 @@ func _reaction(step: float) -> Motion.Pose:
 		_getup_clock += step
 		_rise_time = maxf(0, _rise_time - step / 60)
 		if _getup_clock >= _rise_duration() or (absf(_axis) > 0.05 and _getup_clock >= 35):
-			if _roll_return:
-				facing = _roll_return
-				_roll_return = 0
 			_throw_roll = false
 			_getup_clip = &""
 			_rise_time = 0
@@ -3253,14 +3272,14 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		var damping := 25 if _motion.clip == Motion.JUMP and velocity.y < 0 else 33
 		accel.y = clampf(gravity + error * 520 - velocity.y * damping, braking, 115)
 		if _motion.clip in [Motion.SUPINE, Motion.PRONE]:
-			if not _motion.left and not _motion.right:
+			if not _motion.left and not _motion.right and _step_into_hit < .5:
 				accel.y = 0
 			else:
 				# Leave room for the planted leg to add lift to the hip.
 				var max_vy := 1.65 if _motion.clip == Motion.SUPINE else 2.0
 				accel.y = clampf(gravity + error * 180 - velocity.y * 24, -25, 26)
 				if _sweep_rise:
-					max_vy = 2.9 if _roll_return or absf(_slide_speed) > 4.5 else 1.5
+					max_vy = 2.9 if _roll_return or absf(_slide_speed) > FAST_SWEEP else 1.5
 					accel.y = clampf(gravity + error * 440 - velocity.y * 32, -30, 54)
 				var headroom := minf(max_vy - pelvis.linear_velocity.y, 2.35 - velocity.y)
 				accel.y = minf(accel.y, gravity + headroom / dt)

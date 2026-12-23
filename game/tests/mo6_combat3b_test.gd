@@ -38,6 +38,8 @@ func _run() -> void:
 	step = hz / 60
 	await physics_frame
 	for side in [-1, 1]:
+		for stride in [12, 18, 24, 30]:
+			await _stepping(side, stride)
 		for prone in [false, true]:
 			var first := await _sweep(side, prone)
 			var again := await _sweep(side, prone)
@@ -80,6 +82,34 @@ func _ring(kind: StringName, at: Vector3) -> void:
 	_check(p2.grounded and p2.knocked_down, "cue at support", [elapsed, at])
 	_check(at.y - p2._ground_y >= .4 * Fighter.H, "lower rim clears floor", at)
 	_check(absf(at.x - p2.pelvis.global_position.x) < .29, "cue over body", at)
+
+
+func _stepping(side: int, stride: int) -> void:
+	var lab := await _pair(side)
+	p2.set_move(-side * .78)
+	for i in stride * step:
+		await physics_frame
+	p2.receive_hit(p1, 10, Vector3(4.08 * side, 3.96, 0), false, true)
+	p2.set_move(0)
+	var brace := p2._step_into_hit
+	_check(brace > .5, "step absorbed part of impact", [stride, side, brace])
+	var rise := false
+	for i in 65 * step:
+		await physics_frame
+		if i == 10 * step and stride == 12:
+			# An interruption must release the temporary landing facing.
+			p2.receive_hit(p1, 3, Vector3.RIGHT * side, false, false, Fighter.HitTier.LIGHT)
+		if i > 10 * step and stride == 12:
+			_check(not p2._sweep_rise and p2._roll_return == 0, "new hit cancels roll")
+		if p2._motion.clip == Motion.SUPINE:
+			rise = true
+			if p2._motion.tick < 4:
+				_check(absf(p2.bodies.Torso.rotation_degrees.z) < 65, "higher catch", [stride, side])
+	_check(rise == (stride != 12), "stand from the catch unless interrupted", [stride, side])
+	_check(not p2._sweep_rise and p2._step_into_hit == 0 and p2._roll_return == 0,
+		"clear the swept state on exit")
+	_check(not p2.in_hitstun() and p2.facing == -side, "return to attacker", [stride, side])
+	lab.free()
 
 
 func _sweep(side: int, prone: bool) -> PackedByteArray:
@@ -165,6 +195,7 @@ func _sweep(side: int, prone: bool) -> PackedByteArray:
 	_check(rings.size() == 1 and enter > rings[0] and enter - rings[0] <= 6, "one cue before push", [rings, enter])
 	_check(exit > enter and exit - enter <= 31, "stand within half a second", [enter, exit])
 	_check(p2.grounded and not p2.in_hitstun() and p2.facing == (side if prone else -side), "resume facing")
+	_check(not p2._sweep_rise and p2._slide_speed == 0 and p2._roll_return == 0, "release sweep after final sample")
 	if prone:
 		_check(split > 48, "knees pass each other", split)
 	lab.free()
