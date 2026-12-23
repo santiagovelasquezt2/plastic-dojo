@@ -419,7 +419,6 @@ func _difficulty(i: int) -> int:
 
 
 func _spar(dt: float, i := 1) -> void:
-	_stances[i].release()
 	# SoloArena replaces the second fighter between Survival waves.
 	if not mode and _bot_delay > 0:
 		_bot_ticks = maxi(0, _bot_ticks - roundi(dt * Engine.physics_ticks_per_second))
@@ -436,7 +435,8 @@ func _spar(dt: float, i := 1) -> void:
 		if not _bot_world:
 			_bot_world = World.new(stage)
 		_bot_snapshot = _bot_world.snapshot(self, mode.teams if mode else [])
-	brain.think(dt, fighters[i], _bot_snapshot)
+	if brain.think(dt, fighters[i], _bot_snapshot) and brain.state != &"Observe":
+		_stances[i].release()
 
 
 func _aim(i: int) -> Vector2:

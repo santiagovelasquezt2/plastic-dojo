@@ -3,18 +3,20 @@ extends RefCounted
 ## Index by seat value. Medium in the reference setup corresponds to Normal.
 enum Tier { EASY, NORMAL, HARD, EXPERT, MASTER_BAO }
 const NAMES := ["Easy", "Normal", "Hard", "Expert", "Master Bao"]
-# Delays in seconds, belt spacing in metres. Probabilities are per opportunity.
+# Reaction in seconds, band in metres. Pace is the time between new
+# commitments in 30 Hz decisions. Linked attacks share one commitment.
+# Even Master Bao can hesitate, miss, drop guard or fumble a link.
 const LEVELS := [
-	{reaction=.55, accuracy=.48, confirm=.22, aggression=.42, guard=.12,
-		grab=.07, combo=2, props=.22, mistake=.28, recovery=.42, band=Vector2(.56, .97)},
-	{reaction=.36, accuracy=.68, confirm=.47, aggression=.63, guard=.28,
-		grab=.13, combo=2, props=.42, mistake=.16, recovery=.64, band=Vector2(.54, .87)},
-	{reaction=.20, accuracy=.86, confirm=.76, aggression=.83, guard=.53,
-		grab=.21, combo=3, props=.67, mistake=.08, recovery=.81, band=Vector2(.52, .84)},
-	{reaction=.15, accuracy=.94, confirm=.90, aggression=.91, guard=.69,
-		grab=.27, combo=3, props=.85, mistake=.035, recovery=.93, band=Vector2(.50, .78)},
-	{reaction=.12, accuracy=.985, confirm=.98, aggression=.99, guard=.84,
-		grab=.32, combo=3, props=.96, mistake=.01, recovery=.99, band=Vector2(.48, .76)},
+	{reaction=.55, accuracy=.48, confirm=.24, pace=Vector2i(24, 39), guard=.15,
+		grab=.09, combo=2, props=.28, hesitate=.32, recovery=.52, band=Vector2(.61, 1.14)},
+	{reaction=.36, accuracy=.67, confirm=.44, pace=Vector2i(19, 32), guard=.26,
+		grab=.13, combo=2, props=.42, hesitate=.23, recovery=.66, band=Vector2(.58, 1.02)},
+	{reaction=.20, accuracy=.81, confirm=.65, pace=Vector2i(16, 27), guard=.38,
+		grab=.18, combo=3, props=.58, hesitate=.16, recovery=.79, band=Vector2(.55, .91)},
+	{reaction=.15, accuracy=.88, confirm=.75, pace=Vector2i(14, 24), guard=.46,
+		grab=.22, combo=3, props=.69, hesitate=.11, recovery=.86, band=Vector2(.52, .85)},
+	{reaction=.12, accuracy=.93, confirm=.84, pace=Vector2i(12, 21), guard=.55,
+		grab=.25, combo=3, props=.78, hesitate=.07, recovery=.92, band=Vector2(.49, .81)},
 ]
 
 
