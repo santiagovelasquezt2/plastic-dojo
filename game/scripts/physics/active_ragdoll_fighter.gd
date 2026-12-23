@@ -630,7 +630,7 @@ func heal_pulse() -> float:
 
 func hover_offset() -> float:
 	var lift := smoothstep(15, 55, frame) * (1 - smoothstep(64, 75, frame) if _next_pulse == INF else 1.0)
-	return lift * (.28 + .053 * sin(TAU * frame / 80 + 2.8) - .185 * heal_pulse())
+	return lift * (.14 + .03 * sin(TAU * frame / 80 + 2.8) - .09 * heal_pulse())
 
 
 # Bridge the overhand release to the ballistic path without moving
