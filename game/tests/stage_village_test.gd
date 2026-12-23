@@ -69,6 +69,38 @@ func _raised_hand() -> void:
 		absf(fingers.get_center().x - 241) < 4, "Raised fingers above the left shoulder")
 
 
+func _pagoda_footings() -> void:
+	# V2 looks over the nearer bank. In this view the hill moves farther
+	# down the frame than the towers, which can expose sky below them.
+	var camera := stage.get_node("Camera3D") as Camera3D
+	var travel := Vector3(-0.46, 4.86, 14.5) - camera.global_position
+	var panel := Vector2(640, 360) / root.get_visible_rect().size
+	for center in [394.0, 446.0]:
+		var crest := INF
+		var timber := -INF
+		var foot := Rect2()
+		var found := false
+		for batch in ["stone", "bark", "grass"]:
+			var mesh := stage.get_node("Scenery/" + batch) as MeshInstance3D
+			var vertices: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for v in vertices:
+				var p := mesh.to_global(v)
+				if p.z > -12.0:
+					continue
+				var pixel := camera.unproject_position(p - travel) * panel
+				if absf(pixel.x - center) > 6.0:
+					continue
+				if batch == "grass" and p.z > -16.0:
+					crest = minf(crest, pixel.y)
+				elif batch == "bark" and p.z < -17.0:
+					timber = maxf(timber, pixel.y)
+				elif batch == "stone" and p.z < -17.0:
+					foot = foot.expand(pixel) if found else Rect2(pixel, Vector2.ZERO)
+					found = true
+		_check(found and foot.position.y <= timber and foot.end.y > crest,
+			"Pagoda meets ridge in V2 at x=%s" % center)
+
+
 func _survey() -> void:
 	var camera := stage.get_node("Camera3D") as Camera3D
 	_check(camera == root.get_camera_3d() and camera.fov == 35.0 and
@@ -144,6 +176,7 @@ func _run() -> void:
 			material.get_shader_parameter("grain") is Texture2D, "Geometry and map for " + batch)
 	_survey()
 	_raised_hand()
+	_pagoda_footings()
 	await _drop(60)
 	await _drop(120)
 	stage.queue_free()

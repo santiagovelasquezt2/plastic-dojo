@@ -184,3 +184,36 @@ I checked the supplied gameplay sequences before editing. The review below separ
 The deviation rows use the same 1.5 px Gaussian as the gate check. Mean absolute RGB error fell from 9.83 to 9.12 over the whole panel, from 8.17 to 7.53 with the V10 scenery mask, and from 11.66 to 10.11 in the masked bronze region. The lotus still has more regular reflections and the lantern cap remains more distinct than in the wide shot. An independent V12 strict score is pending.
 
 The 22 direct scripts passed at both 60 and 120 Hz in a temporary project copy with the research fixtures. They covered all eight stages, both hazard batches, gameplay physics, bot matches, fighters, character editor, Master Bao, four-player and seat checks, camera, HUD, solo challenges and modes. Jolt reported job-capacity warnings during Village, Hideout and Lion at 60 Hz. The full `./check.sh` gate stopped at editor import when the sandbox blocked local sockets.
+
+## V13 footage validation
+
+I reviewed moving sequences from the supplied recordings before editing. Positions below are measured in the 640 × 360 active V1 picture. I used the comparison crop for registration and the moving views to distinguish scenery from gameplay.
+
+| Claim about V12 | What the footage shows |
+| --- | --- |
+| The raised fingers form a closed thumb–index loop | `VrqiVEV3JlU` at 37.6 s and `bYCJoRnUvY8` at 307.4 and 310.5 s show an open palm, a separate thumb and several distinct fingertips. I kept them separate and brought the tips closer together. |
+| A circular mouth and an open gap between legs are missing | `VrqiVEV3JlU` around 38.9–39.1 s shows an oblique chisel cut and a rounded mossy stone under the torso. V12 already had both. I deepened the cut and relit its lower lip. The carving behind the stone is obscured. |
+| The gate and both pagodas are 6–10 px too far right | At 35.2–35.9 s in `XWpCd-M4ljI`, the camera pans rapidly. At V1 the two post shadows average x355 and x399 on console versus x355 and x398 in V12 over rows 172–199. At y79 the large tower spans x433–457 versus x430–460 below luma 142. At y122 the small one spans x383–398 versus x384–397 below luma 168. Their centres already agree. |
+| The guardian and trunk need large translations | At y48 the guardian begins at x526 versus x525 in V12. At y9 the trunk spans x35–82 versus x34–86, both at luma 100. The shelf growths are visible during the pan. I kept them and broke up their highlights. |
+| The floor has half the detail and the sky lacks any bloom or wisps | The timer affects the ground statistic. In a clear patch at (173,303) of size 131 × 52, the average absolute luma change between neighbours along both axes is 0.54 on console and 0.79 in V12. The large bands of light still differ. V12 already had procedural clouds and two bloom scales. I adjusted their intensity and the amount of daylight reaching dark edges. |
+
+`6sVX6rUR6i0` from 11–19 s shows the separate roof wings and the hill behind the gate. The higher view exposed sky below the large tower in the rebuild. V13 extends both foundations behind the moving crest. The new test projects the imported stage from the V2 camera position. The V3 recording has a darker exposure. All three checks use the same stage materials, lighting and optics.
+
+### V13 native capture
+
+The [V1 comparison](/workspace/plastic-dojo-rebuild/compare/village/v13/village_1_v13.png) uses the V10 Wayland command with the new filename and title. Godot 4.8 OpenGL3 Compatibility rendered 15 frames at fixed 60 fps, 1280 × 720. The left panel matches the V12 reference exactly. The right panel matches the native frame scaled to 640 × 360. No reference imagery enters the model or shaders.
+
+The GLB contains 108,693 vertices and 172,266 triangles in five meshes. It occupies 5,386,296 of 5,800,000 bytes. The import cache matches the model and all five maps. The default lens angle, spawns, floor profile and gameplay remain unchanged.
+
+| Mean absolute RGB error, 8-bit levels | V12 | V13 |
+| --- | ---: | ---: |
+| Whole panel including gameplay | 9.12 | 8.80 |
+| Scenery with the V10 exclusions | 7.53 | 7.27 |
+| Bronze with exclusions (220,90,100,207) | 10.11 | 10.05 |
+| Guardian with exclusions (511,2,103,187) | 5.88 | 5.38 |
+| Gate with exclusions (344,149,70,60) | 7.48 | 6.68 |
+| Temple with exclusions (91,42,170,77) | 9.38 | 10.06 |
+
+These values check registration. The temple wings now have shorter inboard corners and more clearance under the upper eaves. Their precise overlap and the returns of the carved stone remain estimates. The lotus highlights still repeat more evenly than the moving reference. No independent V13 score was available.
+
+All 24 affected scripts passed directly at 60 and 120 Hz, including all eight stages, both hazard batches, gameplay physics, bot matches, character checks, multiplayer, camera, HUD, solo challenges, game modes, audio music and quick match. Lion logged a Jolt job capacity warning at 60 Hz. The temporary validation copy used the one-line fighter fix from `a5810bc`, now on main, because this checkout has an undeclared `origin` in `_air_jump`. No fighter files in the worktree changed. The full `./check.sh` gate stopped at editor import on blocked local sockets. Automatic approval rejected the outside-sandbox retry.
