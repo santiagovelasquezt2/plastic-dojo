@@ -2082,7 +2082,7 @@
     "loop": false,
     "lufs": [
       -27.8,
-      -26.0
+      -27.4
     ],
     "onset_offset_ms": 2,
     "parts": [
@@ -2108,8 +2108,8 @@
     "id": "round.ko",
     "loop": false,
     "lufs": [
-      -17.9,
-      -18.3
+      -17.1,
+      -16.7
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -2208,8 +2208,8 @@
     "id": "score.bar",
     "loop": false,
     "lufs": [
-      -20.5,
-      -20.6
+      -22.5,
+      -22.6
     ],
     "onset_offset_ms": 39,
     "parts": [
