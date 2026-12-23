@@ -817,7 +817,7 @@
     "id": "intro.chatter",
     "loop": false,
     "lufs": [
-      -24.9
+      -23.6
     ],
     "onset_offset_ms": 595,
     "parts": [
@@ -999,7 +999,7 @@
     "id": "intro.bao",
     "loop": false,
     "lufs": [
-      -25.1
+      -24.2
     ],
     "onset_offset_ms": 410,
     "parts": [
@@ -2006,7 +2006,7 @@
     "id": "reward.plastic",
     "loop": false,
     "lufs": [
-      -20.8
+      -29.2
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -2915,7 +2915,7 @@
     "id": "win.mask_high",
     "loop": false,
     "lufs": [
-      -25.4
+      -25.3
     ],
     "onset_offset_ms": 0,
     "parts": [
@@ -2993,7 +2993,7 @@
     "id": "win.tang_rise",
     "loop": false,
     "lufs": [
-      -23.1
+      -23.7
     ],
     "onset_offset_ms": 0,
     "parts": [

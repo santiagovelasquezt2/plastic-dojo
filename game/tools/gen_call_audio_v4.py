@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from gen_call_audio import BASE, FS, ROUTING, Object, attack, gain, write
+from gen_call_audio_v5 import VOICES as SELECTED_V5
 from gen_cry_audio import arcs, encode, render
 from gen_cry_audio_v3 import PATCHES as PREVIOUS
 from gen_ui_audio import _resonance
@@ -282,6 +283,9 @@ APPROVED_VOICES = {key: VOICES[key] for key in (
     'win.tang_rise', 'win.mask_high', 'win.mask_babble', 'effort.hum',
     'bao.grunt', 'bao.strain', 'bao.slam', 'bao.throw_fall',
 )}
+# Keep the original audition patches available, and rebuild the current
+# bank from the latest individually reviewed performance for each event.
+APPROVED_VOICES.update(SELECTED_V5)
 
 
 def build(out, keys, voices=VOICES):
@@ -318,7 +322,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.approved and not args.keys:
         build(args.out, APPROVED_VOICES, APPROVED_VOICES)
-    elif args.keys and not args.approved and set(args.keys) <= GROUP.keys() | VOICES.keys():
-        build(args.out, args.keys)
+    elif args.keys and not args.approved and set(args.keys) <= GROUP.keys() | VOICES.keys() | SELECTED_V5.keys():
+        build(args.out, args.keys, VOICES | SELECTED_V5)
     else:
         parser.error('Use --approved or supply audition IDs from GROUP and VOICES')
