@@ -234,6 +234,10 @@ func _follow_chi(dt: float) -> void:
 			target.x = lerpf(_start_lens.x, hip.x - lag * _lead.x, smoothstep(10, 41, t))
 			target.y = lerpf(_start_lens.y, height, smoothstep(0, 17, t))
 			target.z = lerpf(_start_lens.z, 7.12, smoothstep(7, 41, t))
+			if Fighter.Motion.directed_take == &"firefly":
+				# Hold on the disc, then lead the dive past the branch.
+				var drop := smoothstep(0, 10, player._coast_tick)
+				target = _start_lens.lerp(Vector3(hip.x + .48, 1.66, 8.15), drop)
 			blend = 1
 	_end_lens = _start_lens.lerp(target, blend)
 	camera.global_position = _end_lens
