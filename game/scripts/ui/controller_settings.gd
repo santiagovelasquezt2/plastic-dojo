@@ -32,12 +32,15 @@ func open(help := false, in_solo := false) -> void:
 func handle(event: InputEvent) -> void:
 	var action := pads.ui_action(event)
 	if action == &"ui_cancel":
+		VoiceBank.cue(&"menu.back")
 		hide()
 		closed.emit()
 	elif controls:
 		if action in [&"ui_previous", &"ui_next", &"ui_left", &"ui_right"]:
+			VoiceBank.cue(&"lesson.page")
 			_page = 1 - _page
 	elif not _move(action, LABELS.size()) and action in [&"ui_left", &"ui_right", &"ui_accept"]:
+		VoiceBank.cue(&"menu.accept" if action == &"ui_accept" else &"menu.cursor")
 		var step := -1 if action == &"ui_left" else 1
 		match cursor:
 			0: pads.swap_confirm_back = not pads.swap_confirm_back

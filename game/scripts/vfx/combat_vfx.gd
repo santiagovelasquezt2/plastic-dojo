@@ -20,7 +20,7 @@ const LENGTH := {
 const SOUND := {
 	&"parry": &"block",
 	&"block": &"block", &"dust": &"plastic_clack", &"lightning_explosion": &"lightning_zap",
-	&"slam": &"slam_boom", &"ko": &"gong_ko", &"firefly": &"firefly_dash",
+	&"slam": &"slam_boom", &"firefly": &"firefly_dash",
 	&"charge": &"chi_charge", &"lightning_ball": &"whoosh",
 }
 # GUARD spans two rows on the left. BUBBLE uses the last two full rows
@@ -155,6 +155,8 @@ func trigger(kind: StringName, point: Vector3) -> void:
 	if kind in [&"punch", &"kick"]:
 		audio.play(kind)
 		kind = &"hit"
+	elif kind == &"ko":
+		VoiceBank.cue(&"round.ko", {priority = 3})
 	elif SOUND.has(kind):
 		audio.play(SOUND[kind])
 	elif not LENGTH.has(kind):

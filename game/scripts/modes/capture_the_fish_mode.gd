@@ -48,4 +48,5 @@ func in_flight(_dt: float) -> void:
 		if absf(entry.x) < basket.radius:
 			scores[thrower] += GOAL_POINTS
 			basket.flash()
+			VoiceBank.cue(&"score.fish", {owner = self, priority = 2})
 			reset_prop()

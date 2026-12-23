@@ -117,6 +117,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					pads.join_keyboard(seat)
 					break
 		if seat in arena.bot_seats and seat < arena.fighters.size():
+			get_node("/root/Voices").ready_voice(seat)
 			arena.bot_seats.erase(seat)
 			arena.fighters[seat].release_action()
 			get_viewport().set_input_as_handled()
@@ -131,11 +132,13 @@ func _result_input(event: InputEvent) -> void:
 	var action := pads.ui_action(event)
 	if action == &"ui_preset" or (details and action == &"ui_cancel"):
 		details = not details
+		VoiceBank.cue(&"post.stats" if details else &"menu.back")
 		# The existing automatic return clock waits while reading the scores.
 		arena.set_physics_process(not details)
 		visible = details
 		queue_redraw()
 	elif action in [&"ui_accept", &"ui_cancel"]:
+		VoiceBank.cue(&"post.retry_menu" if action == &"ui_accept" else &"menu.back")
 		pause.quit_to_menu()
 	else:
 		return

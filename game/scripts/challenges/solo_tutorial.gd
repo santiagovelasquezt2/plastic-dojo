@@ -267,6 +267,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if move.is_empty():
 		return
 	get_viewport().set_input_as_handled()
+	if event.is_pressed() and (move in [&"back", &"review"] or
+			(arena.frozen and move in [&"guard", &"ok", &"jump"])):
+		VoiceBank.cue(&"post.stats" if lesson == &"complete" else &"lesson.page")
 	if move == &"back" and event.is_pressed():
 		if arena.frozen and _card > 0 and lesson != &"complete":
 			_show_card(_card - 1)
@@ -320,6 +323,7 @@ func _next() -> void:
 			arena.hud.medal = 4
 			arena.hud.results = true
 			arena.set_frozen(true)
+			get_node("/root/Voices").results(4)
 			completed.emit()
 			return
 	if lesson in [&"lightning_ball", &"firefly", &"slam"]:

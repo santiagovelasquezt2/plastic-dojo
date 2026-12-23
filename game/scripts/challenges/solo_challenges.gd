@@ -134,7 +134,10 @@ func _award(points: int) -> void:
 	if not active:
 		return
 	score += points
+	var previous_medal := medal
 	medal = medal_for(mode, score)
+	if medal > previous_medal:
+		get_node("/root/Voices").award(medal)
 	longest_combo = maxi(longest_combo, combo)
 	_combo_time = .65
 	arena.hud.set_score(1, score)
@@ -159,6 +162,7 @@ func _end() -> void:
 	arena.hud.results = true
 	arena.hud.combo = 0
 	arena.set_frozen(true)
+	get_node("/root/Voices").results(medal)
 	challenge_completed.emit(mode, score, medal)
 
 
@@ -236,13 +240,15 @@ func _sharpshooter(dt: float) -> void:
 			_shot = null
 			if hit:
 				combo += 1
-				arena.vfx.audio.play(&"plastic_clack")
+				if combo % 4 == 0:
+					VoiceBank.cue(&"crowd.target", {owner = arena, gain_db = -6})
 				var size_index := roundi((.85 - targets.hit_radius) / .17)
 				_hits[size_index] += 1
 				_award(OPENING_POINTS[mini(combo, OPENING_POINTS.size()) - 1] + size_index * 50)
 				if _first_wave and targets.discs.size() == 1:
 					_first_wave = false
 			else:
+				VoiceBank.cue(&"score.return", {owner = arena, gain_db = -6})
 				combo = 0
 	if not _first_wave and targets.discs.size() < 2:
 		# M 320–330 s switches to scattered targets. Later size changes
@@ -305,6 +311,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if move == &"back" or (not active and move in [&"jump", &"ok", &"guard"]):
 		if event.is_pressed():
+			VoiceBank.cue(&"menu.back" if active else &"post.stats")
 			show_menu()
 		return
 	if not active:
@@ -330,12 +337,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _menu_input(event: InputEvent) -> void:
 	var action := pads.ui_action(event, pads.swap_confirm_back, true)
 	if action in [&"ui_up", &"ui_down"]:
+		VoiceBank.cue(&"menu.cursor")
 		var rows := Mode.values()
 		var delta := -1 if action == &"ui_up" else 1
 		menu.selection = rows[posmod(rows.find(menu.selection) + delta, rows.size())]
 	elif action == &"ui_accept":
+		VoiceBank.cue(&"challenge.page")
 		start_challenge(menu.selection)
 	elif action == &"ui_cancel":
+		VoiceBank.cue(&"menu.back")
 		if get_tree().current_scene == self:
 			get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
 		else:

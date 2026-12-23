@@ -30,11 +30,15 @@ func _exit_tree() -> void:
 
 
 func pause() -> void:
+	if not _manual:
+		VoiceBank.cue(&"pause.open")
 	_manual = true
 	_update()
 
 
-func resume() -> void:
+func resume(ending := false) -> void:
+	if _manual or (_owns_pause and ending):
+		VoiceBank.cue(&"pause.end" if ending else &"pause.resume")
 	_manual = false
 	_update()
 
@@ -45,7 +49,7 @@ func replace_missing(seat: int) -> void:
 
 func quit_to_menu() -> void:
 	_missing.clear()
-	resume()
+	resume(true)
 	exit_requested.emit()
 
 

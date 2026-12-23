@@ -77,6 +77,7 @@ func strike(start: Vector3, end: Vector3, reach: float) -> bool:
 
 
 func _break(disc: Node3D) -> void:
+	VoiceBank.cue(&"score.target")
 	# Split the concentric face into sectors. Fragments are visual only.
 	for i in 5:
 		var shard := MeshInstance3D.new()

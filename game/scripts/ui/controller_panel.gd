@@ -67,6 +67,7 @@ func _choices(choices: Array, y: int, gap := 56) -> void:
 func _move(action: StringName, count: int) -> bool:
 	if action not in [&"ui_up", &"ui_down"]:
 		return false
+	VoiceBank.cue(&"menu.cursor")
 	cursor = posmod(cursor + (1 if action == &"ui_down" else -1), count)
 	queue_redraw()
 	return true
