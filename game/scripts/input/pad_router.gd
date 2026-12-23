@@ -164,7 +164,8 @@ func device_kind(seat: int) -> StringName:
 	return &"keyboard" if seat in [0, 1] else &""
 
 
-func connected_count() -> int:
+## Number of physically connected pads (including simulated ones in tests).
+func pad_count() -> int:
 	return _connected.size()
 
 

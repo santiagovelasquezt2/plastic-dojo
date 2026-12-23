@@ -196,6 +196,8 @@ func _play_round(arena: Arena, label: String) -> void:
 	var active := true
 	var framed := true
 	var decisions := [0, 0, 0, 0]
+	var idle := [0, 0, 0, 0]
+	var worst_idle := 0
 	var start := Time.get_ticks_usec()
 	for tick in (ROUND + 1) * hz:
 		await physics_frame
@@ -210,12 +212,19 @@ func _play_round(arena: Arena, label: String) -> void:
 				var brain: BotBrain = arena._brains[i]
 				decisions[i] = maxi(decisions[i], brain.decisions)
 				active = active and brain.seat == i and brain.difficulty == i + 1
+				if arena._reset_delay > 0 or absf(brain.move) > .01 or brain.pose or brain.button != &"" \
+						or fighter.action != &"" or fighter.knocked_down or fighter.in_hitstun():
+					idle[i] = 0
+				else:
+					idle[i] += 1
+					worst_idle = maxi(worst_idle, idle[i])
 		if count == 4:
 			live_ticks += 1
 	if count == 4:
 		live_usec += Time.get_ticks_usec() - start
 	_check(active and 0 not in arena._brains, label + " finite simulation, P1 human and correct AI seats")
 	_check(framed, label + " active camera bounds")
+	_check(worst_idle < hz * 1.5, label + " longest CPU idle %d ticks" % worst_idle)
 	_check(arena.mode.remaining == 0 and arena.mode.winner in range(count + 1), label + " timer")
 	for i in count:
 		var score := arena.mode.scores[i]

@@ -4,6 +4,7 @@ const MAIN := preload("res://scenes/main.tscn")
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const Arena := preload("res://scripts/matches/glade_match.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
+const Menu := preload("res://scripts/ui/mode_level_select.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
 var pads: Router
 var cases := 0
@@ -30,9 +31,11 @@ func _run() -> void:
 	await physics_frame
 	await _controllers()
 	await _keyboard()
+	await _keyboard_and_three_pads()
 	_custom()
 	_missing_markers()
 	await _scores()
+	await _buzzer()
 	if failures == 0:
 		print("[SEATS] PASS %d cases" % cases)
 	quit(int(failures > 0))
@@ -112,6 +115,32 @@ func _keyboard() -> void:
 		pads.leave(i)
 
 
+func _keyboard_and_three_pads() -> void:
+	for i in 3:
+		pads.simulate_connect(i, "Xbox", "pad%d" % i)
+	var host := MAIN.instantiate()
+	root.add_child(host)
+	host._debug_launch(PackedStringArray(["--players=4", "--keyboard"]))
+	var arena: Arena = host.get_node("GladeMatch")
+	var punch := InputEventKey.new()
+	punch.physical_keycode = KEY_F
+	punch.pressed = true
+	root.push_input(punch)
+	punch.pressed = false
+	root.push_input(punch)
+	for i in 3:
+		_tap(i, JOY_BUTTON_Y)
+	await physics_frame
+	await physics_frame
+	_check(arena.fighters[0].action == &"punch" and arena._brains.is_empty(), "keyboard and three human pads")
+	for i in 3:
+		_check(arena.fighters[i + 1].action == &"kick" and pads.seat_device(i + 1) == i, "independent pad %d" % i)
+	host.free()
+	for i in 3:
+		pads.simulate_disconnect(i)
+		pads.leave(i + 1)
+
+
 func _custom() -> void:
 	var arena: Arena = MATCH.instantiate()
 	var config := ConfigFile.new()
@@ -139,24 +168,31 @@ func _custom() -> void:
 
 
 func _missing_markers() -> void:
-	var arena: Arena = MATCH.instantiate()
-	arena.player_count = 4
-	for mark in ["SpawnP3", "SpawnP4"]:
-		arena.get_node("Glade/" + mark).free()
-	root.add_child(arena)
-	var starts := []
-	for fighter in arena.fighters:
-		var point := fighter.global_position
-		var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.DOWN, 1)
-		var hit := root.world_3d.direct_space_state.intersect_ray(ray)
-		_check(hit and point.distance_to(hit.position) < .03, "fallback on floor")
-		for other in starts:
-			_check(point.distance_to(other) > 1.2, "fallback distinct")
-		starts.append(point)
-	arena._spawn_pair()
-	for i in 4:
-		_check(starts[i].is_equal_approx(arena.fighters[i].global_position), "repeat spawn")
-	arena.free()
+	for stage in Menu.STAGES:
+		for missing in [[3], [4], [3, 4]]:
+			var arena: Arena = MATCH.instantiate()
+			arena.player_count = 4
+			if stage != "Glade":
+				arena.select_stage(load(Menu.stage_path(stage)))
+			var level := arena.get_node(stage.replace(" ", ""))
+			for i in missing:
+				level.get_node("SpawnP%d" % i).free()
+			root.add_child(arena)
+			var starts := []
+			var label := "%s missing %s " % [stage, missing]
+			for fighter in arena.fighters:
+				var point := fighter.global_position
+				if fighter.name.trim_prefix("P").to_int() in missing:
+					var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.DOWN, 1)
+					var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+					_check(hit and point.distance_to(hit.position) < .03, label + "fallback on floor %s" % point)
+				for other in starts:
+					_check(point.distance_to(other) > 1.2, label + "fallback distinct")
+				starts.append(point)
+			arena._spawn_pair()
+			for i in 4:
+				_check(starts[i].is_equal_approx(arena.fighters[i].global_position), label + "repeat spawn")
+			arena.free()
 
 
 func _scores() -> void:
@@ -250,3 +286,27 @@ func _scores() -> void:
 	await physics_frame
 	_check(arena.mode.scores[3] == 3, "P4 damage remainder survives respawn")
 	arena.free()
+
+# A throw can be pending when the timer expires. The loser no longer has
+# a Jolt space during the reveal, so the grip must end before that cut.
+func _buzzer() -> void:
+	for teams in [false, true]:
+		var arena: Arena = MATCH.instantiate()
+		arena.player_count = 4
+		arena.team = teams
+		root.add_child(arena)
+		await physics_frame
+		var winner := arena.fighters[3]
+		var loser := arena.fighters[2]
+		winner.carrying = loser
+		loser.held_by = winner
+		winner.press(&"throw", Vector2.RIGHT)
+		arena.mode.scores[3] = 1
+		arena.mode.remaining = 1.0 / hz
+		await physics_frame
+		_check(winner.carrying == null and loser.held_by == null, "release at buzzer")
+		for tick in hz:
+			await physics_frame
+		_check(winner.can_process() and not loser.can_process() and loser.health == 100, "safe winner reveal")
+		_check(arena.fighters[1].can_process() == teams, "partner reveal")
+		arena.free()

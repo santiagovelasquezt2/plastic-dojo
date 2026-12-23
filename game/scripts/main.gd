@@ -16,7 +16,7 @@ var bot_difficulty: Array[int]:
 
 
 func _ready() -> void:
-	var connected: int = menu.pads.connected_count()
+	var connected: int = menu.pads.pad_count()
 	if player_count == 2 and bot_seats.is_empty():
 		player_count = maxi(2, connected)
 		if connected < 2:
@@ -51,7 +51,7 @@ func _debug_launch(args: PackedStringArray) -> void:
 			if token.is_valid_int() and i >= 0 and i < player_count and i not in bot_seats:
 				bot_seats.append(i)
 	else:
-		var humans := maxi(1, menu.pads.connected_count() + int(menu.keyboard_p1))
+		var humans := maxi(1, menu.pads.pad_count() + int(menu.keyboard_p1))
 		bot_seats.assign(range(humans, player_count))
 	var levels: PackedStringArray = options.get("difficulty", "1").split(",")
 	bot_difficulty.clear()

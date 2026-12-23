@@ -321,6 +321,12 @@ func _physics_process(dt: float) -> void:
 		_reset_delay = 3.0
 		_winner_hold = CAMERA.WINNER_HOLD
 		camera.hold_winner()
+		# Only winners resume after the hold. Sever grips while both bodies
+		# still have a Jolt space, including a throw queued at the buzzer.
+		for fighter in fighters:
+			if fighter.carrying:
+				fighter._drop()
+			fighter.holding_prop = false
 		_pause.players = 0
 		for child in get_children():
 			child.process_mode = Node.PROCESS_MODE_DISABLED
