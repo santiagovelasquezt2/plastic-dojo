@@ -260,10 +260,10 @@ func _slam_arms(leg: Leg, side: int, t: float, facing: int) -> void:
 func _lotus(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 	var t := fighter._motion.tick
 	var fold := smoothstep(10, 19, t) * (1 - smoothstep(185, 196, t))
-	# Fold the thighs wider and the shins deeper so the crossed ankles
+	# Fold the thighs wider (shin fold stays within the 135 degree visual-knee cap) so the crossed ankles
 	# tuck under the pelvis instead of dangling below an open diamond.
 	leg.hip_angle = deg_to_rad(side * lerpf(13, 78, fold))
-	leg.flexion = deg_to_rad(-side * lerpf(28, 146, fold))
+	leg.flexion = deg_to_rad(-side * lerpf(28, 134, fold))
 	# Offset the shins in depth so one instep lies over the other.
 	leg.pole = Basis(Vector3.RIGHT, -.31 * (1 - fold)) * Basis(Vector3.UP, -.3 * fold)
 	var lift := smoothstep(13, 28, t) if side < 0 else smoothstep(19, 38, t)
@@ -308,12 +308,10 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 				roll = -5 * sweep
 				yaw = 34 * clampf(sweep * 1.45, -1, 1)
 				pitch = 18 * dip
-				# Twist the whole trunk into each flourish and let the head
-				# lead the turn instead of staying pinned square. The bow
-				# stance gathers on the two transitions between beats.
-				chest = yaw
-				head_turn = yaw * .74
-				lean = pitch
+				# The yaw, look and pitch below turn the visible shell only. The rig
+				# (pelvis, torso, head) must keep facing +Z so physics and the
+				# pose-match test stay valid; do not twist or lean the bones here.
+				look = 27 * clampf(sweep * 1.7, -1, 1)
 			&"taunt":
 				var bounce := sin(TAU * t / 22)
 				sweep = -cos(TAU * t / 45)
