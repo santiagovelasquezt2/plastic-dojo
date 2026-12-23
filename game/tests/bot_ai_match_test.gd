@@ -12,6 +12,10 @@ var failures := 0
 var totals := [0, 0, 0, 0]
 var winners := [0, 0, 0]
 var states := {}
+var live_ticks := 0
+var guard_ticks := 0
+var idle_ticks := 0
+var strikes := 0
 
 
 func _initialize() -> void:
@@ -32,6 +36,7 @@ func _run() -> void:
 	await physics_frame
 	await _ownership()
 	await _locked_seats()
+	_observation_order()
 	await _rematch()
 	await _weapon("gold_pot", &"Throw prop")
 	await _weapon("crate", &"Throw prop")
@@ -47,6 +52,15 @@ func _run() -> void:
 	print("[BOT] %d Hz points=%s winners (tie/P1/P2)=%s states=%s" % [hz, totals, winners, states.keys()])
 	for game in MODES.size():
 		_check(totals[game] > 0, "no score in " + MODES[game])
+	var cadence := float(strikes * hz) / live_ticks
+	var guard := float(guard_ticks) / live_ticks
+	var idle := float(idle_ticks) / live_ticks
+	print("[BOT] live Deathmatch strikes/s=%.3f guard=%.3f idle=%.3f" % [cadence, guard, idle])
+	_check(cadence > .10 and cadence < 2.5, "live attack cadence")
+	_check(guard > 0 and guard < .25, "live brief cover")
+	_check(idle > .02 and idle < .60, "live stance share")
+	for state in [&"Chase fish", &"Carry fish", &"Shoot fish", &"Throw ball", &"Contest", &"Aerial"]:
+		_check(states.has(state), "missing live decision " + state)
 	_check(winners[1] > 0 and winners[2] > 0, "both seats must win")
 	if not failures:
 		print("[BOT] PASS %d cases" % cases)
@@ -104,6 +118,39 @@ func _locked_seats() -> void:
 	cases += 1
 
 
+func _observation_order() -> void:
+	var arena := MATCH.instantiate()
+	root.add_child(arena)
+	var items := []
+	for kind in ["gold_pot", "crate", "staff"]:
+		var prop: WeaponProp = load("res://scenes/props/%s.tscn" % kind).instantiate()
+		prop.position = Vector3(-1 if kind == "staff" else 1, .5, 0)
+		arena.add_child(prop)
+		items.append(prop)
+	var hazards := []
+	for x in [1, -1]:
+		var body := AnimatableBody3D.new()
+		body.collision_layer = 256
+		var shape := CollisionShape3D.new()
+		shape.position.x = x
+		shape.shape = BoxShape3D.new()
+		body.add_child(shape)
+		arena.stage.add_child(body)
+		hazards.append(body)
+	var before := BotWorld.new(arena.stage).snapshot(arena, [])
+	for item in items:
+		arena.move_child(item, 0)
+	for hazard in hazards:
+		arena.stage.move_child(hazard, 0)
+	var after := BotWorld.new(arena.stage).snapshot(arena, [])
+	_check(before.props == after.props and before.props.size() == 3 and before.props[0].kind == &"staff"
+			and before.props[1].kind == &"crate", "canonical item order, including equal positions")
+	_check(before.hazards == after.hazards and before.hazards.size() >= 2
+			and before.hazards.front().x <= before.hazards.back().x, "canonical hazard order")
+	arena.free()
+	cases += 1
+
+
 func _sample(arena: Node) -> PackedByteArray:
 	var state := [arena.mode.remaining, arena.mode.scores, arena.mode.winner, arena._reset_delay]
 	for f: ActiveRagdollFighter in arena.fighters:
@@ -134,7 +181,12 @@ func _rematch() -> void:
 		var arena := host.get_node("GladeMatch")
 		_check(arena.bot_seats == [0, 1, 2, 3] and arena.bot_difficulty == [1, 0, 1, 2], "replay lineup")
 		var mismatch := -1
+		var saw_pot := false
 		for tick in 481:
+			if not saw_pot:
+				for prop in get_nodes_in_group(WeaponProp.GROUP):
+					if arena.is_ancestor_of(prop) and prop.kind == &"gold_pot":
+						saw_pot = true
 			var sample := _sample(arena)
 			if launch == 0:
 				first.append(sample)
@@ -143,6 +195,7 @@ func _rematch() -> void:
 				mismatch = tick
 			if tick < 480:
 				await physics_frame
+		_check(saw_pot, "Windmill equipment missing from live replay")
 		_check(mismatch == -1, "rematch differs at physics tick %d" % mismatch)
 		_check(arena.mode.winner >= 0, "replay reaches timer")
 		arena._finish()
@@ -201,6 +254,7 @@ func _round(game: int, seed_index: int) -> String:
 	var idle := [0, 0]
 	var positions := [arena.fighters[0].pelvis.global_position, arena.fighters[1].pelvis.global_position]
 	var hp := [100, 100]
+	var last_frames := [INF, INF]
 	var digest := HashingContext.new()
 	digest.start(HashingContext.HASH_SHA256)
 	var worst := 0
@@ -212,6 +266,19 @@ func _round(game: int, seed_index: int) -> String:
 		for i in 2:
 			var fighter: ActiveRagdollFighter = arena.fighters[i]
 			var pos := fighter.pelvis.global_position
+			if game == 0 and arena._reset_delay == 0:
+				live_ticks += 1
+				if fighter.action == &"guard":
+					guard_ticks += 1
+				if fighter.action == &"" and not fighter.knocked_down and not fighter.in_hitstun() \
+						and absf(fighter.pelvis.linear_velocity.x) < .35:
+					idle_ticks += 1
+				if fighter.action in [&"kick", &"punch", &"heavy_kick", &"heavy_punch"]:
+					if fighter.frame < last_frames[i]:
+						strikes += 1
+					last_frames[i] = fighter.frame
+				else:
+					last_frames[i] = INF
 			if arena._reset_delay > 0 or pos.distance_to(positions[i]) >= .28 or fighter.health != hp[i] or fighter.free_pose:
 				positions[i] = pos
 				hp[i] = fighter.health

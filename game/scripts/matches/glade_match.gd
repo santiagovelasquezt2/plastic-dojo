@@ -3,6 +3,7 @@ extends Node3D
 
 signal finished
 
+const Pickups := preload("res://scripts/ai/bot_pickups.gd")
 const Brain := preload("res://scripts/ai/bot_brain.gd")
 const World := preload("res://scripts/ai/bot_world.gd")
 const Mode := preload("res://scripts/modes/mode_base.gd")
@@ -88,6 +89,7 @@ var _bot_delay: float:
 	set(value): _bot_ticks = roundi(value * Engine.physics_ticks_per_second)
 var _bot_life := 0
 var _brains := {}
+var _pickups: Pickups
 var _bot_world: World
 var _bot_snapshot := {}
 var _reset_delay := 0
@@ -357,6 +359,10 @@ func _physics_process(dt: float) -> void:
 		elif mode_name == "Deathmatch" and stage.name == &"Windmill":
 			_reset_delay = roundi(182.0 * hz / 60)
 		return
+	if bot_seats and mode_name == "Deathmatch" and stage.name in [&"Glade", &"Windmill"]:
+		if not _pickups:
+			_pickups = Pickups.new(bot_seed)
+		_pickups.tick(self, ticks)
 	_bot_snapshot = {}
 	for i in fighters.size():
 		if i in bot_seats:
