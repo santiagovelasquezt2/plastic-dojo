@@ -8,13 +8,15 @@ signal seat_joined(seat: int)
 signal seat_disconnected(seat: int)
 signal seat_reconnected(seat: int)
 signal menu_convention_changed
+signal prompts_changed
 
 const Actions := preload("res://scripts/input/input_actions.gd")
 const Device := preload("res://scripts/input/pad_device.gd")
 const SETTINGS := "user://input.cfg"
 # Weak motor, strong motor, seconds.
 const RUMBLE := {
-	&"hit": Vector3(.42, .18, .08), &"knockdown": Vector3(.6, .9, .24),
+	&"hit": Vector3(.42, .18, .08), &"big_hit": Vector3(.56, .66, .15),
+	&"knockdown": Vector3(.6, .9, .24),
 	&"grab": Vector3(.24, .14, .06), &"throw": Vector3(.45, .55, .13),
 	&"victory": Vector3(.65, .55, .45),
 }
@@ -24,6 +26,27 @@ var swap_confirm_back := false:
 		swap_confirm_back = value
 		Actions.configure_menu(value)
 		menu_convention_changed.emit()
+		prompts_changed.emit()
+var rumble_intensity := 1.0:
+	set(value): rumble_intensity = clampf(value, 0.0, 1.0)
+const DEADZONES := ["Default", "Loose", "Tight"]
+var deadzone := 0:
+	set(value):
+		deadzone = clampi(value, 0, DEADZONES.size() - 1)
+		for seat in Actions.SEATS:
+			_refresh(seat)
+var prompt_kind := &"keyboard"
+var _received_input := false
+var auto_join := true
+# Keyboard layouts work even when unreserved. Only explicit reservations
+# count as human seats and block a gamepad from claiming that slot.
+var keyboard_seats: Array[int] = []
+var seat_kinds: Array[StringName]:
+	get:
+		var kinds: Array[StringName] = []
+		for seat in Actions.SEATS:
+			kinds.append(device_kind(seat) if seat_device(seat) >= 0 or seat in keyboard_seats else &"")
+		return kinds
 var rumble_enabled := true:
 	set(value):
 		rumble_enabled = value
@@ -68,6 +91,8 @@ func _attach(pad: Device) -> void:
 		_detach(pad.id)
 	_connected[pad.id] = pad
 	if _connected.size() == 1:
+		if not _received_input:
+			_set_prompt(pad.kind)
 		menu_convention_changed.emit()
 	# Match serial first, then GUID + name. With indistinguishable pads, the
 	# lowest matching vacant seat wins. Other replacements must press to join.
@@ -92,6 +117,7 @@ func _detach(id: int) -> void:
 	Input.stop_joy_vibration(id)
 	_connected.erase(id)
 	if _connected.is_empty():
+		_set_prompt(&"keyboard")
 		menu_convention_changed.emit()
 	var seat := _seats.find(pad)
 	pad.clear()
@@ -110,7 +136,7 @@ func join(id: int, requested := -1) -> int:
 	if seat >= 0:
 		return seat
 	if requested >= 0:
-		if seat_device(requested) >= 0:
+		if seat_device(requested) >= 0 or requested in keyboard_seats:
 			return -1
 		seat = requested
 	else:
@@ -119,7 +145,10 @@ func join(id: int, requested := -1) -> int:
 				seat = i
 				break
 		if seat < 0:
-			seat = _seats.find(null)
+			for i in Actions.SEATS:
+				if not _seats[i] and i not in keyboard_seats:
+					seat = i
+					break
 	if seat >= 0:
 		_assign(seat, pad)
 	return seat
@@ -140,8 +169,48 @@ func leave(seat: int) -> void:
 	if seat < 0 or seat >= Actions.SEATS:
 		return
 	stop_rumble(seat)
+	keyboard_seats.erase(seat)
 	_seats[seat] = null
 	_refresh(seat)
+	prompts_changed.emit()
+
+
+func join_keyboard(seat: int) -> bool:
+	if seat not in [0, 1] or _seats[seat] or seat in keyboard_seats:
+		return false
+	keyboard_seats.append(seat)
+	seat_joined.emit(seat)
+	return true
+
+
+## SoloArena reads seat zero for actions, axes, hotplug and rumble. Lend it
+## the selecting pad until the challenge menu returns. Swapping device
+## objects (not instance IDs) also handles a reconnect under a new ID.
+func swap_pad_slots(seat: int) -> void:
+	if seat <= 0 or seat >= Actions.SEATS:
+		return
+	var first := _seats[0]
+	_seats[0] = _seats[seat]
+	_seats[seat] = first
+	_refresh(0)
+	_refresh(seat)
+	prompts_changed.emit()
+
+
+func seat_label(seat: int) -> String:
+	if seat in keyboard_seats:
+		return "Keyboard %d" % (seat + 1)
+	return _seats[seat].label if _seats[seat] else "Empty / CPU"
+
+
+func remembered_kind(seat: int) -> StringName:
+	return _seats[seat].kind if _seats[seat] else seat_kinds[seat]
+
+
+func _set_prompt(kind: StringName) -> void:
+	if kind != prompt_kind:
+		prompt_kind = kind
+		prompts_changed.emit()
 
 
 func seat_device(seat: int) -> int:
@@ -154,6 +223,10 @@ func device_kind(seat: int) -> StringName:
 	if seat_device(seat) >= 0:
 		return _seats[seat].kind
 	return &"keyboard" if seat in [0, 1] else &""
+
+
+func connected_count() -> int:
+	return _connected.size()
 
 
 func has_pads() -> bool:
@@ -195,6 +268,9 @@ func combat_action(event: InputEvent, action: StringName) -> StringName:
 func _input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
+	if event is InputEventKey and event.pressed:
+		_received_input = true
+		_set_prompt(&"keyboard")
 	var seat := event_seat(event)
 	var held: Dictionary
 	if event is InputEventKey and seat >= 0:
@@ -208,10 +284,16 @@ func _input(event: InputEvent) -> void:
 		var pad := _connected[event.device]
 		if event is InputEventJoypadMotion:
 			pad.motion(event)
+			if absf(event.axis_value) >= Actions.MENU_RELEASE:
+				_received_input = true
+				_set_prompt(pad.kind)
 			if seat >= 0:
 				_refresh(seat)
 			return
-		if seat < 0 and event.pressed:
+		if event.pressed:
+			_received_input = true
+			_set_prompt(pad.kind)
+		if seat < 0 and event.pressed and auto_join:
 			var was_paused := get_tree().paused
 			seat = join(event.device)
 			# A replacement pad's join press must not also attack or pause again.
@@ -255,7 +337,7 @@ func get_move(seat: int) -> Vector2:
 	var axis := keyboard_direction(seat)
 	if seat_device(seat) >= 0:
 		var pad := _seats[seat]
-		axis += Actions.direction(pad.held) + Actions.curve(pad.left, pad.kind, Actions.MOVE_POWER)
+		axis += Actions.direction(pad.held) + Actions.curve(pad.left, pad.kind, Actions.MOVE_POWER, deadzone)
 	return axis.limit_length()
 
 
@@ -263,7 +345,7 @@ func get_sweep(seat: int) -> Vector2:
 	if seat_device(seat) < 0:
 		return Vector2.ZERO
 	var pad := _seats[seat]
-	return Actions.curve(pad.right, pad.kind, Actions.AIM_POWER)
+	return Actions.curve(pad.right, pad.kind, Actions.AIM_POWER, deadzone)
 
 
 func get_aim(seat: int) -> Vector2:
@@ -282,7 +364,7 @@ func running(seat: int, movement: float) -> bool:
 	if seat_device(seat) >= 0:
 		var pad := _seats[seat]
 		var raw := Actions.direction(pad.held)
-		if pad.left.length() > Actions.inner_radius(pad.kind):
+		if pad.left.length() > Actions.inner_radius(pad.kind, deadzone):
 			raw += pad.left
 		movement = raw.limit_length().x
 	return absf(movement) > Actions.THRESHOLDS.x
@@ -350,7 +432,7 @@ func ui_action(event: InputEvent, circle_selects := swap_confirm_back, solo := f
 func preview_rotation() -> float:
 	var speed := float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
 	for pad in _connected.values():
-		speed += Actions.curve(pad.right, pad.kind, Actions.AIM_POWER).x
+		speed += Actions.curve(pad.right, pad.kind, Actions.AIM_POWER, deadzone).x
 	return speed
 
 
@@ -379,6 +461,8 @@ func load_settings(path := SETTINGS) -> void:
 	var error := config.load(path)
 	swap_confirm_back = config.get_value("input", "swap_confirm_back", false)
 	rumble_enabled = config.get_value("input", "rumble", true)
+	rumble_intensity = float(config.get_value("input", "rumble_intensity", 1.0))
+	deadzone = DEADZONES.find(config.get_value("input", "deadzone", "Default"))
 	if error == ERR_FILE_NOT_FOUND:
 		save_settings(path)
 
@@ -387,13 +471,20 @@ func save_settings(path := SETTINGS) -> Error:
 	var config := ConfigFile.new()
 	config.set_value("input", "swap_confirm_back", swap_confirm_back)
 	config.set_value("input", "rumble", rumble_enabled)
+	config.set_value("input", "rumble_intensity", rumble_intensity)
+	config.set_value("input", "deadzone", DEADZONES[deadzone])
 	return config.save(path)
 
 
 func rumble(seat: int, weak: float, strong: float, duration: float) -> void:
 	var id := seat_device(seat)
-	if rumble_enabled and id >= 0:
-		Input.start_joy_vibration(id, clampf(weak, 0, 1), clampf(strong, 0, 1), maxf(duration, 0))
+	if rumble_enabled and rumble_intensity > 0 and id >= 0:
+		_start_joy_vibration(id, clampf(weak, 0, 1) * rumble_intensity,
+				clampf(strong, 0, 1) * rumble_intensity, maxf(duration, 0))
+
+
+func _start_joy_vibration(id: int, weak: float, strong: float, duration: float) -> void:
+	Input.start_joy_vibration(id, weak, strong, duration)
 
 
 func stop_rumble(seat: int) -> void:

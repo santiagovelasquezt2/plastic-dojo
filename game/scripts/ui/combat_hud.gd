@@ -1,6 +1,12 @@
 extends Control
 ## Draw over the match. Player numbers are 1..4. Health is a fraction, Chi is 0..5.
 
+const Overlay := preload("res://scripts/ui/controller_overlay.gd")
+const Prompts := preload("res://scripts/ui/controller_prompts.gd")
+const Glyphs := Prompts.Glyphs
+@onready var pads: Prompts.Router = get_node("/root/Pads")
+var controller: Overlay
+var identifying := -1
 const BASE := Vector2(1280, 720)
 const TYPE := preload("res://scenes/ui/start.png")
 const TRIM := preload("res://scenes/ui/details.png")
@@ -32,6 +38,12 @@ func _ready() -> void:
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = .46
 	_bold.spacing_glyph = 2
+	pads.prompts_changed.connect(queue_redraw)
+	var host := get_node_or_null("../..")
+	if host and "_pause" in host:
+		controller = Overlay.new()
+		add_child(controller)
+		host.ready.connect(controller.bind.bind(host), CONNECT_ONE_SHOT)
 	if show_start:
 		show_banner("Go!")
 
@@ -117,6 +129,8 @@ func _draw() -> void:
 		var digits := timer_text()
 		for i in 5:
 			_digit(digits[i], [599, 622, 641, 663, 686][i], 30 if timer_at_top else 674)
+	if controller and controller.can_join():
+		_footer(&"join", Vector2(222, 667), true)
 	if not banner.is_empty():
 		_draw_banner()
 
@@ -144,7 +158,7 @@ func _draw_player(i: int, leading: bool) -> void:
 	if leading:
 		_stamp(TRIM, Rect2(235, 23, 80, 80), Vector2(x + 14, 30))
 	var pointer := Rect2(5 + 40 * i, 53, 30, 24)
-	_stamp(TRIM, pointer, Vector2(x + 14, 55.5))
+	_stamp(TRIM, pointer, Vector2(x + 14, 55.5), 1.7 if identifying == i else 1.0)
 	if _markers.has(i + 1):
 		_stamp(TRIM, pointer, _markers[i + 1] * BASE / size, .94, Color(1, 1, 1, .84))
 	_stamp(TRIM, Rect2(0, 0, 158, 27), Vector2(x + 111, 54), 1.0)
@@ -209,3 +223,21 @@ func _draw_result() -> void:
 		var player := "Player %d" % result
 		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, 5, Color.BLACK)
 		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, 23, Color.WHITE)
+
+	_footer(&"results", Vector2(717, 633))
+
+
+func _footer(screen: StringName, center: Vector2, press := false) -> void:
+	var width := Glyphs.prompt_row(null, pads.prompt_kind, Prompts.row(pads, screen), Vector2.ZERO, 32).size.x
+	var box := StyleBoxFlat.new()
+	box.set_corner_radius_all(18)
+	box.set_border_width_all(3)
+	box.border_color = Color("fffcad")
+	box.bg_color = Color("ffdc21ee")
+	var rect := Rect2(center.x - width / 2 - 20, center.y - 26, width + 40, 52)
+	if press:
+		rect = rect.grow_side(SIDE_LEFT, 84)
+	draw_style_box(box, rect)
+	if press:
+		draw_string(_bold, rect.position + Vector2(16, 34), "Press", 0, -1, 22, Color("210a03"))
+	Prompts.draw(self, pads, screen, center, 32)

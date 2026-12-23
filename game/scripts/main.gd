@@ -8,10 +8,43 @@ var bot_difficulty: Array[int] = [1, 1]
 
 
 func _ready() -> void:
-	if Input.get_connected_joypads().size() < 2:
+	if get_node("/root/Pads").connected_count() < 2:
 		bot_seats.append(1)
 	menu.stage_index = menu.STAGES.find("Glade")
 	menu.confirmed.connect(_start_match)
+	get_node("/root/Pads").seat_joined.connect(_new_player)
+	menu.controllers.roster_changed.connect(_roster_changed)
+	menu.controllers.open_scene.connect(_open_scene)
+
+
+func _new_player(seat: int) -> void:
+	if menu.visible:
+		bot_seats.erase(seat)
+
+
+func _roster_changed(humans: Array[int]) -> void:
+	for seat in bot_difficulty.size():
+		bot_seats.erase(seat)
+		if seat not in humans and (seat > 0 or not humans.is_empty()):
+			bot_seats.append(seat)
+
+
+func _open_scene(path: String) -> void:
+	var screen: Node = load(path).instantiate()
+	if screen.has_signal("back_requested"):
+		screen.start_in_slots = true
+		screen.back_requested.connect(_close_scene.bind(screen), CONNECT_ONE_SHOT)
+	else:
+		screen.finished.connect(_close_scene.bind(screen), CONNECT_ONE_SHOT)
+	menu.hide()
+	menu.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(screen)
+
+
+func _close_scene(screen: Node) -> void:
+	screen.queue_free()
+	menu.process_mode = Node.PROCESS_MODE_INHERIT
+	menu.show()
 
 
 func _start_match(stage: String, mode: String, _team: bool, seconds: int,
