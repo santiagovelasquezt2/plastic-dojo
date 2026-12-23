@@ -92,7 +92,7 @@ REELS = {
         Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck"), warmup=14),
         # 5bf 14072–14164 shows the actual crate, including a contested break.
         Shot("crate_break", "Crate pickup and break", "5bfIZyc1oE0", 234.767867, 53,
-             ("grab", "crate", "throw", "hit", "shatter")),
+             ("grab", "crate", "descent", "throw", "hit", "shatter"), warmup=8),
     ],
     # object_grab_throw/measurements.json. Align the releases to run 4010,
     # right 3792, goal 646 and the flash before staff_floor 7289.

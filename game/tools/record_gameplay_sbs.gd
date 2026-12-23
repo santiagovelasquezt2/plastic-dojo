@@ -36,7 +36,19 @@ func _setup() -> void:
 		return
 	shot = args[0]
 	arena = MATCH.instantiate()
-	if shot in SHOWCASE or shot in ["windmill", "lion_temple", "whale_restaurant"]:
+	if shot == "grab_escape":
+		arena.select_stage(preload("res://scenes/stages/ninja_hideout.tscn"))
+		arena.stage.get_node("SpawnP1").position = Vector3(-.5, -.025, 0)
+		arena.stage.get_node("SpawnP2").position = Vector3(.02, .01, 0)
+		arena.stage.get_node("Camera3D").position = Vector3(-.72, .93, 4.65)
+		move_shot = true
+	elif shot == "crate_break":
+		arena.select_stage(preload("res://scenes/stages/whale_restaurant.tscn"))
+		arena.stage.get_node("SpawnP1").position = Vector3(.8, 2.65, 0)
+		arena.stage.get_node("SpawnP2").position = Vector3(3.75, .02, 0)
+		arena.stage.get_node("Camera3D").position = Vector3(.78, 1.93, 9.2)
+		move_shot = true
+	elif shot in SHOWCASE or shot in ["windmill", "lion_temple", "whale_restaurant"]:
 		arena.select_stage(load("res://scenes/stages/%s.tscn" % shot))
 	elif shot in ["staff", "clay_pot", "recovery"]:
 		arena.get_node("Glade/SpawnP1").position = Vector3(-1.1, .033, 0)
@@ -87,8 +99,8 @@ func _setup() -> void:
 			_equip("crate")
 		"pot_carry", "crate_break":
 			var crate := shot == "crate_break"
-			var x := p1.pelvis.global_position.x + (1.04 if crate else -.79)
-			prop = _loose("crate" if crate else "clay_pot", x, .42)
+			var x := p1.pelvis.global_position.x + (1.10 if crate else -.79)
+			prop = _loose("crate" if crate else "clay_pot", x, 2.632 * p1.H + .38 if crate else .42)
 			prop.released.connect(func(_v): _mark("throw"))
 			prop.shattered.connect(func(_at, _impulse): _mark("shatter"))
 	if shot == "whale_restaurant":
@@ -166,10 +178,6 @@ func _stage_move() -> bool:
 			a = Vector2(.16, .02)
 			b = Vector2(1.1, .12)
 			lens = Vector3(.92, .64, 3.55)
-		"crate_break":
-			a = Vector2(-.61, .02)
-			b = Vector2(1.2, .14)
-			lens = Vector3(.11, .89, 4.65)
 		"slam":
 			a = Vector2(-.4, .02)
 			b = Vector2(.43, .05)
@@ -187,9 +195,6 @@ func _stage_move() -> bool:
 		"nunchaku":
 			a = Vector2(-1, .03)
 			b = Vector2(.72, .08)
-		"grab_escape":
-			b = Vector2(.02, .005)
-			lens = Vector3(-.72, .93, 4.65)
 		"wall_slam":
 			a = Vector2(2.38, .18)
 			b = Vector2(2.9, .19)
@@ -426,7 +431,7 @@ func _grab_take(f: int, edge: bool) -> void:
 	if shot == "grab_escape":
 		if edge and f == 4:
 			p1.press(&"grab", Vector2.RIGHT)
-		if edge and f in [60, 106]:
+		if edge and f in [68, 116]:
 			p1.press(&"kick")
 		if held and p1._swing_hit:
 			_once("sweep")
@@ -540,9 +545,14 @@ func _drive_move(f: int, edge: bool) -> void:
 				var close := smoothstep(40, 90, f)
 				arena.camera.position = Vector3(.12, 1.24, 6.36).lerp(Vector3(1.57, .84, 4.25), close)
 			elif shot == "crate_break":
-				if edge and f == 5:
+				if edge and f == 8:
 					p1.press(&"grab", Vector2(1, -1))
-				if edge and f == 60:
+				p1.set_move(1.0 if f >= 19 and f < 51 else 0, true)
+				var follow := smoothstep(19, 83, f)
+				arena.camera.position = Vector3(.78, 1.93, 9.2).lerp(Vector3(2.39, 1.16, 6.45), follow)
+				if p1.held_prop and not p1.grounded and p1.pelvis.global_position.y < 4:
+					_once("descent")
+				if edge and f == 87:
 					p1.press(&"throw", Vector2(1, .22))
 			else:
 				p1.set_move(-1.0 if f >= 27 and f < 85 else 0.0)
