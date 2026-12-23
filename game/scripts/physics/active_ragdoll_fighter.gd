@@ -4,6 +4,7 @@ extends Node3D
 ## Read pelvis for live position. Call set_move for continuous input, press once
 ## for an action. Simulation and move windows advance exclusively on physics ticks.
 
+signal prop_thrown(aim: Vector3)
 signal impact(knockout: bool)
 signal combat_cue(kind: StringName, point: Vector3)
 signal moving_cue(kind: StringName, point: Vector3, source: Object)
@@ -52,6 +53,9 @@ var grounded := false
 var action: StringName = &""
 var frame := 0.0
 var knocked_down := false
+var holding_prop := false
+var free_pose := false
+var pose_sticks := Vector2.ZERO
 var carrying: ActiveRagdollFighter
 var held_by: ActiveRagdollFighter
 var grip: PinJoint3D
@@ -339,7 +343,7 @@ func _start(move: StringName, dt: float) -> void:
 			return
 		if move == &"punch":
 			move = &"throw"
-	elif is_instance_valid(carrying):
+	elif is_instance_valid(carrying) or holding_prop:
 		if move != &"throw" and move != &"punch":
 			return
 		move = &"throw"
@@ -411,7 +415,7 @@ func _advance(dt: float) -> void:
 		chi -= 1
 		_charges += 1
 		_next_pulse = INF
-	if action == &"grab" and _hold and not grounded and not carrying and not is_instance_valid(held_prop):
+	if action == &"grab" and _hold and not grounded and not carrying and not is_instance_valid(held_prop) and not holding_prop:
 		# The hand can catch the underside before the close-grab transfer.
 		_try_grip()
 		if is_instance_valid(grip):
@@ -457,6 +461,11 @@ func _limb() -> RigidBody3D:
 	return bodies[prefix + ("L" if facing > 0 else "R")]
 
 
+func hand_position() -> Vector3:
+	var arm := bodies[&"LowerArmL" if facing > 0 else &"LowerArmR"]
+	return arm.to_global(Vector3.DOWN * 40 * PX)
+
+
 func _tip() -> Vector3:
 	var limb := _limb()
 	var offset := 40 if limb.name.begins_with("Shin") else 21
@@ -476,11 +485,13 @@ func _strike_impulse() -> void:
 		&"throw":
 			if is_instance_valid(held_prop):
 				held_prop.throw_prop(Vector2(_direction.x, _direction.y))
+			elif holding_prop:
+				prop_thrown.emit(Vector3.ZERO if _default_throw else _direction)
 			elif is_instance_valid(carrying):
 				var victim := carrying
 				_drop()
 				var velocity := Vector3(6 * facing, 4, 0) if _default_throw else _direction * 7.2
-				victim._receive(self, 14, velocity * H)
+				victim.receive_hit(self, 14, velocity * H)
 		&"lightning_ball":
 			var ball := LightningBall.new(_tip(), _direction, _charges)
 			_projectiles.append(ball)
@@ -489,7 +500,7 @@ func _strike_impulse() -> void:
 
 # Swept sphere on the actual extremity. Resolve simultaneous overlaps in tree
 # order because Jolt does not guarantee an order for broad-phase candidates.
-func _sweep(start: Vector3, finish: Vector3, radius: float) -> Array[Node]:
+func sweep_fighters(start: Vector3, finish: Vector3, radius: float) -> Array[Node]:
 	var line := finish - start
 	var shape := CapsuleShape3D.new()
 	shape.radius = radius
@@ -521,13 +532,13 @@ func _nearest_prop(point: Vector3, distance: float) -> WeaponProp:
 
 func _contact() -> void:
 	if action == &"grab":
-		if is_instance_valid(held_prop) or is_instance_valid(carrying):
+		if is_instance_valid(held_prop) or is_instance_valid(carrying) or holding_prop:
 			return
 		var prop := _nearest_prop(_tip(), H * .59)
 		if prop and prop.pickup(self):
 			return
 	var radius := 0.22 if action in [&"grab", &"firefly"] else 0.145
-	for other: ActiveRagdollFighter in _sweep(_previous_tip, _tip(), radius):
+	for other: ActiveRagdollFighter in sweep_fighters(_previous_tip, _tip(), radius):
 		if _hit.has(other) or is_instance_valid(other.held_by):
 			continue
 		_hit.append(other)
@@ -546,7 +557,7 @@ func _contact() -> void:
 			damage = 16
 			launch = _direction * 5.0 + Vector3.UP * 2.0
 			frame = 26
-		if other._receive(self, damage, launch * H):
+		if other.receive_hit(self, damage, launch * H):
 			if action == &"firefly":
 				combat_cue.emit(&"firefly_burst", _tip())
 			else:
@@ -560,10 +571,10 @@ func _wave(progress: float) -> void:
 	var center := Vector3(pelvis.global_position.x, _ground_y + 0.17, 0)
 	for side in [-1, 1]:
 		var front: Vector3 = center + Vector3.RIGHT * side * progress * 1.45 * H
-		for other: ActiveRagdollFighter in _sweep(center, front, 0.25):
+		for other: ActiveRagdollFighter in sweep_fighters(center, front, 0.25):
 			if not _hit.has(other):
 				_hit.append(other)
-				other._receive(self, 10 * _charges, Vector3(2 * side, 5, 0) * H)
+				other.receive_hit(self, 10 * _charges, Vector3(2 * side, 5, 0) * H)
 
 
 func _update_balls(dt: float) -> void:
@@ -574,9 +585,9 @@ func _update_balls(dt: float) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(start, finish, WORLD)
 		var wall := get_world_3d().direct_space_state.intersect_ray(ray)
 		var blocked := not wall.is_empty()
-		var victims := _sweep(start, finish, H * 0.11)
+		var victims := sweep_fighters(start, finish, H * 0.11)
 		if not blocked and not victims.is_empty():
-			victims[0]._receive(self, ball.damage, ball.velocity * 0.5 + Vector3.UP * 4.0)
+			victims[0].receive_hit(self, ball.damage, ball.velocity * 0.5 + Vector3.UP * 4.0)
 		if blocked or not victims.is_empty() or finish.distance_to(pelvis.global_position) > 24 * H:
 			if blocked or not victims.is_empty():
 				combat_cue.emit(&"lightning_explosion", wall.position if blocked else finish)
@@ -586,9 +597,13 @@ func _update_balls(dt: float) -> void:
 			moving_cue.emit(&"lightning_ball", finish, ball)
 
 
-func _receive(source: ActiveRagdollFighter, damage: int, velocity: Vector3) -> bool:
+func _receive(source: ActiveRagdollFighter, damage: int, velocity: Vector3, blockable := true) -> bool:
+	return receive_hit(source, damage, velocity, blockable)
+
+
+func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3, blockable := true) -> bool:
 	var side := source.pelvis.global_position.x - pelvis.global_position.x
-	if action == &"guard" and frame >= 3 and frame < 5 and side * facing >= 0:
+	if blockable and action == &"guard" and frame >= 3 and frame < 5 and side * facing >= 0:
 		_push(velocity * 0.09)
 		combat_cue.emit(&"block", _tip())
 		return false
@@ -721,6 +736,12 @@ func _pose(dt: float) -> Array[float]:
 		upper -= spread
 		rear_upper += spread
 
+	if free_pose and action == &"":
+		upper = pose_sticks.x
+		lower = upper + 12
+		rear_upper = pose_sticks.y
+		rear_lower = rear_upper - 12
+
 	var aim_angle := rad_to_deg(atan2(_direction.y, absf(_direction.x)))
 	var pose := action
 	if action != &"":
@@ -766,7 +787,7 @@ func _pose(dt: float) -> Array[float]:
 		&"lightning_ball", &"throw":
 			upper = 164 if frame <= (18 if action == &"lightning_ball" else 3) else 78
 			lower = upper + 14
-	if is_instance_valid(carrying) and action != &"throw":
+	if (is_instance_valid(carrying) or holding_prop) and action != &"throw":
 		upper = 164
 		lower = 181
 	if is_instance_valid(held_prop) and action != &"throw":

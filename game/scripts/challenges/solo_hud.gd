@@ -1,0 +1,207 @@
+extends "res://scripts/ui/combat_hud.gd"
+## Positions in the 1280 x 720 coordinate system of ui_hud.md, frames 13–16, 21 and 25.
+
+const CHROME := preload("res://scenes/ui/multiplayer.png")
+const INK := Color("210a03")
+const BERRY := Color("8e0034")
+const METALS := [Color("af6a46"), Color("beb9d0"), Color("ffbe39"), Color("ff88a8")]
+const NAMES := ["", "Bronze", "Silver", "Gold", "Plastic"]
+const ROWS := ["Tutorial", "Survival", "Sharpshooter", "Capture the Fish", "Acrobatics",
+	"King of the Hill", "Way of the Firefly", "Cleaning Up", "Kung Fu Juggling"]
+
+var tutorial := false
+var menu := false
+var selection := 0
+var records := {}
+var statistics := {}
+var awards := {}
+var thresholds: Array = []
+var medal := 0
+var results := false
+var previous_best := 0
+var title := ""
+var lines: Array = []
+var speech := false
+var combo := 0
+var enemy_health := -1.0
+var lip := PackedVector2Array()
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0, size / BASE)
+	if menu:
+		_menu()
+		return
+	if tutorial:
+		if not speech:
+			_draw_player(0, false)
+	else:
+		if not lip.is_empty():
+			var a := lip[0] * BASE / size
+			var b := lip[1] * BASE / size
+			var d := Vector2(0, 21)
+			var rim := PackedVector2Array([a, b, b + d, a + d, a])
+			var glow := Color("9954ff").lerp(Color("66e8fd"), (sin(_pulse) + 1) * .5)
+			for width in [18, 10, 5]:
+				draw_polyline(rim, Color(glow, .2), width, true)
+			draw_polyline(rim, glow.lightened(.5), 3, true)
+		_solo_strip()
+		_progress(380, 31, scores[0])
+		for i in str(scores[0]).length():
+			_digit(str(scores[0])[i], 929 + 17 * i, 40)
+		if seconds_left >= 8 or seconds_left <= 0 or fmod(seconds_left, 1.0) < 0.58:
+			for i in 5:
+				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
+	if combo > 0 and _markers.has(1):
+		var pos: Vector2 = _markers[1] * BASE / size - Vector2(0, 38)
+		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, 25, 9, Color("ad35a0"))
+		draw_string(_bold, pos, "%dx" % combo, 0, -1, 25, Color("fddb8b"))
+	if results:
+		_results()
+	elif not title.is_empty():
+		_lesson()
+
+
+func _solo_strip() -> void:
+	var pointer := Rect2(5, 610, 30, 24)
+	_stamp(TRIM, pointer, Vector2(115, 41))
+	if _markers.has(1):
+		_stamp(TRIM, pointer, _markers[1] * BASE / size)
+	if _markers.has(2) and enemy_health > 0:
+		var pos: Vector2 = _markers[2] * BASE / size - Vector2(30, 0)
+		draw_rect(Rect2(pos, Vector2(60, 11)), Color("230f12"))
+		draw_rect(Rect2(pos + Vector2(3, 3), Vector2(54 * enemy_health, 5)), Color("e31730"))
+	_stamp(TRIM, Rect2(3, 560, 152, 21), Vector2(210, 39))
+	draw_set_transform(Vector2(0, -15) * size / BASE, 0, size / BASE)
+	_fill(138, displayed_health[0], _health_color(health[0]).darkened(0.28))
+	_fill(138, health[0], _health_color(health[0]))
+	for j in 5:
+		_draw_orb(Vector2(ORBS[0][j] + 32, 83), clampf(chi[0] - j, 0, 1))
+	draw_set_transform(Vector2.ZERO, 0, size / BASE)
+
+
+func _fist(center: Vector2, tier: int, scale_factor := 1.0) -> void:
+	var metal: Color = METALS[tier - 1]
+	for i in 5:
+		var knuckle := center + Vector2(-9 + i * 6, -5 + i) * scale_factor
+		if i == 4:
+			knuckle = center + Vector2(-4, 6) * scale_factor
+		var r := (8.0 if i == 4 else 6.5 - i * 0.4) * scale_factor
+		draw_circle(knuckle, r + scale_factor, Color.WHITE, true, -1, true)
+		draw_circle(knuckle, r, metal.darkened(.66), true, -1, true)
+		draw_circle(knuckle - Vector2(0, r * .25), r * .73, metal, true, -1, true)
+		draw_circle(knuckle - Vector2(r * .2, r * .54), r * .33, metal.lightened(.76))
+
+
+func _progress(x: int, y: int, points: int) -> void:
+	if thresholds.is_empty():
+		return
+	var last := mini(medal, 3)
+	var limit: int = thresholds[last]
+	draw_rect(Rect2(x, y, 518, 17), Color("fffbd1"))
+	draw_rect(Rect2(x + 2, y + 2, 514, 13), Color("fb941a"))
+	draw_rect(Rect2(x + 2, y + 2, 514 * minf(1, float(points) / limit), 13), Color("3065d0"))
+	draw_rect(Rect2(x + 2, y + 2, 514, 4), Color(1, 1, 1, .38))
+	for i in last + 1:
+		_fist(Vector2(x + 2 + 514.0 * thresholds[i] / limit, y + 8), i + 1)
+
+
+func _panel(rect: Rect2, tail := false) -> void:
+	for i in 3:
+		var box := StyleBoxFlat.new()
+		box.set_corner_radius_all(19 - i * 4)
+		box.bg_color = [Color("a4803cac"), Color("fff9b1e0"), Color("f9bd1ff0")][i]
+		if i == 2:
+			box.bg_color = Color("eba21b82")
+		draw_style_box(box, rect.grow(-6 * i))
+		if tail:
+			var x := rect.end.x - i * 6
+			draw_colored_polygon(PackedVector2Array([Vector2(x, 151 + i * 4),
+				Vector2(947 - 11 * i, 192), Vector2(x, 233 - i * 4)]), box.bg_color)
+	var face := rect.grow(-13)
+	for i in 96:
+		var tint := Color("fff737").lerp(Color("c47c11"), pow(i / 96.0, 1.8))
+		tint.a = 0.94 - i * 0.005
+		draw_rect(Rect2(face.position + Vector2(0, i * face.size.y / 96), Vector2(face.size.x, face.size.y / 96 + .25)), tint)
+
+
+func _heading(text: String, center: Vector2, height := 36, color := BERRY) -> void:
+	var width := _bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x
+	draw_set_transform(center * size / BASE, 0, size / BASE * Vector2(.66, 1))
+	var origin := Vector2(-width * .5, height * .34)
+	var edge := Color.WHITE if color == BERRY else INK
+	draw_string_outline(_bold, origin + Vector2(2, 2), text, 0, -1, height, 5, edge)
+	draw_string(_bold, origin, text, 0, -1, height, color)
+	draw_set_transform(Vector2.ZERO, 0, size / BASE)
+
+
+func _button(x: int, y: int, label: String, back := false) -> void:
+	_stamp(TYPE, Rect2(0 if back else 40, 900, 40, 40), Vector2(x, y))
+	draw_string(_bold, Vector2(x + 26, y + 8), label, 0, -1, 23, INK)
+
+
+func _lesson() -> void:
+	var center := 626 if speech else 640
+	_panel(Rect2(374, 42, 504 if speech else 532, 632), speech)
+	_heading(title, Vector2(center, 103))
+	for i in lines.size():
+		draw_string(_bold, Vector2(416, 165 + 33 * i), lines[i], 0, -1, 21, INK)
+	if speech:
+		_button(635, 633, "Back", true)
+	_button(771, 633, "Ok")
+
+
+func _results() -> void:
+	draw_rect(Rect2(Vector2.ZERO, BASE), Color(0, 0, 0, .35))
+	_panel(Rect2(268, 90, 744, 540))
+	_heading("Results", Vector2(640, 146), 43)
+	if not tutorial:
+		_heading("Score", Vector2(504, 205), 32, Color.WHITE)
+		_heading("Highscore", Vector2(527, 265), 32, Color.WHITE)
+		for i in 2:
+			var digits := str(scores[0] if i == 0 else maxi(scores[0], previous_best))
+			for j in digits.length():
+				_digit(digits[j], 772 + j * 18, 210 + i * 56)
+		_progress(380, 532, scores[0])
+	if medal:
+		draw_string(_bold, Vector2(270, 332), "You've earned the Fists of %s!" % NAMES[medal], 1, 740, 23, INK)
+		_fist(Vector2(640, 403), medal, 3)
+	_button(822, 591, "Ok")
+
+
+func _menu() -> void:
+	# Keep the common shell and logo. Extend a clean strip of the molded
+	# inset over the multiplayer lists, title and center preview opening.
+	draw_texture(CHROME, Vector2.ZERO)
+	draw_texture_rect_region(CHROME, Rect2(535, 25, 210, 68), Rect2(300, 25, 210, 68))
+	draw_texture_rect_region(CHROME, Rect2(60, 115, 1160, 490), Rect2(66, 115, 4, 490))
+	_stamp(TRIM, Rect2(540, 600, 400, 400), Vector2(311, 265), 1.15)
+	draw_texture_rect($Figures.get_texture(), Rect2(130, 127, 356, 290), false)
+	_heading("Challenges", Vector2(635, 60), 40)
+	draw_string(_bold, Vector2(548, 147), "Start any available Challenge of your choice:", 0, -1, 22, INK)
+	draw_texture_rect_region(TYPE, Rect2(565, 167 + 44 * selection, 520, 47), Rect2(0, 540, 283, 48))
+	var inset := StyleBoxFlat.new()
+	inset.set_corner_radius_all(15)
+	inset.set_border_width_all(3)
+	inset.border_color = Color(1, 1, .7, .4)
+	inset.bg_color = Color(.7, .35, 0, .09)
+	draw_style_box(inset, Rect2(76, 424, 474, 166))
+	var stats: Dictionary = statistics.get(selection, {})
+	var line := 458
+	for label in stats:
+		draw_string(_bold, Vector2(98, line), label, 0, -1, 21, INK)
+		draw_string(_bold, Vector2(408, line), str(stats[label]), 2, 115, 21, INK)
+		line += 36
+	for i in ROWS.size():
+		var y := 189 + 44 * i
+		var tint := Color.WHITE if i in [0, 1, 2, 4] else Color("bba886")
+		var width := _bold.get_string_size(ROWS[i], 0, -1, 32).x * .66
+		_heading(ROWS[i], Vector2(580 + width / 2, y), 32, tint)
+		if i > 0:
+			var digits := str(records.get(i, 0))
+			for j in digits.length():
+				_digit(digits[j], 1063 - 18 * (digits.length() - j - 1), y)
+		for j in awards.get(i, 0):
+			_fist(Vector2(1106 + 32 * j, y), j + 1)
+	_button(792, 674, "Back", true)
+	_button(927, 674, "Select")

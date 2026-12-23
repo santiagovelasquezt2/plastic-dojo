@@ -1,0 +1,61 @@
+extends "res://scripts/modes/mode_base.gd"
+
+const HILL := preload("res://scenes/modes/hill_zone.tscn")
+# Deck centre and width in stage heights, measured from the collision strips.
+# Village has no recorded hill. Use the central part of its ground lane.
+const DECKS := {
+	&"Glade": Vector3(1.46, 2.40, 2.02),
+	&"LionTemple": Vector3(0, 155.0 / 46.25, 176.0 / 46.25),
+	&"WhaleRestaurant": Vector3(1.0 / 38, 100.0 / 38, 124.0 / 38),
+	&"Windmill": Vector3(-38.5 / 39, 138.0 / 39, 109.0 / 39),
+	&"Village": Vector3(0, 0.08, 3.0),
+}
+# The multiplier and multiplayer tick rate are estimates (09b §3.7).
+@export var points_per_second := 2.0
+@export var pose_multiplier := 2.0
+var zone: Node3D
+var holder := -1
+var _fraction := 0.0
+
+
+func build() -> void:
+	var deck: Vector3 = DECKS.get(stage.name, Vector3(0, 0, 3))
+	zone = HILL.instantiate()
+	zone.width = deck.z * H
+	zone.position = Vector3(deck.x, deck.y, 0) * H
+	if stage.name == &"Glade":
+		zone.rotation.z = atan2(0.24, 2.02)
+	add_child(zone)
+	focus.append(zone)
+
+
+func respawn() -> void:
+	super()
+	_set_holder(-1)
+
+
+func _set_holder(index: int) -> void:
+	if holder != index:
+		holder = index
+		_fraction = 0
+		zone.set_holder(index)
+
+
+func play(dt: float) -> void:
+	var occupant := -1
+	for i in fighters.size():
+		var fighter := fighters[i]
+		if fighter.health <= 0 or not fighter.grounded or fighter.knocked_down or fighter.held_by:
+			continue
+		var hip := zone.to_local(fighter.pelvis.global_position)
+		if absf(hip.x) <= zone.width * 0.5 and absf(hip.y - 0.795) < 0.25:
+			if occupant != -1:
+				_set_holder(-1)
+				return
+			occupant = i
+	_set_holder(occupant)
+	if holder != -1:
+		_fraction += dt * points_per_second * (pose_multiplier if fighters[holder].free_pose else 1.0)
+		var whole := floori(_fraction + 0.000001)
+		scores[holder] += whole
+		_fraction -= whole

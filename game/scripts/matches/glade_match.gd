@@ -1,19 +1,27 @@
 extends Node3D
-## Glade [05]. P1 (green) starts on the right, P2 (blue) on the left.
+## Local two-player match. Defaults to Glade [05] for standalone play.
 
 signal finished
 
+const Mode := preload("res://scripts/modes/mode_base.gd")
+const CAMERA := preload("res://scripts/camera/arena_camera.gd")
+const MODES := {
+	"Deathmatch": preload("res://scripts/modes/deathmatch_mode.gd"),
+	"King of the Hill": preload("res://scripts/modes/king_of_the_hill_mode.gd"),
+	"Capture the Fish": preload("res://scripts/modes/capture_the_fish_mode.gd"),
+	"Dodgeball": preload("res://scripts/modes/dodgeball_mode.gd"),
+}
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const ReadyStance := preload("res://scripts/matches/glade_ready_stance.gd")
 const RAGDOLL := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const DIRECTIONS := [[KEY_A, KEY_D, KEY_S, KEY_W], [KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP]]
 const KEYS := [
-	{KEY_W: &"jump", KEY_F: &"punch", KEY_G: &"kick", KEY_H: &"grab", KEY_R: &"guard"},
-	{KEY_UP: &"jump", KEY_J: &"punch", KEY_K: &"kick", KEY_L: &"grab", KEY_I: &"guard"}
+	{KEY_W: &"jump", KEY_F: &"punch", KEY_G: &"kick", KEY_H: &"grab", KEY_R: &"guard", KEY_T: &"firefly"},
+	{KEY_UP: &"jump", KEY_J: &"punch", KEY_K: &"kick", KEY_L: &"grab", KEY_I: &"guard", KEY_O: &"firefly"}
 ]
 const BUTTONS := {
 	JOY_BUTTON_A: &"jump", JOY_BUTTON_X: &"punch", JOY_BUTTON_Y: &"kick",
-	JOY_BUTTON_RIGHT_SHOULDER: &"grab", JOY_BUTTON_B: &"guard"
+	JOY_BUTTON_RIGHT_SHOULDER: &"grab", JOY_BUTTON_B: &"guard", JOY_BUTTON_LEFT_SHOULDER: &"firefly"
 }
 
 @export var outfits: Array[PackedScene]
@@ -22,31 +30,66 @@ const BUTTONS := {
 @export var seconds := 180
 @export var score_limit := 0
 
-@onready var camera: Camera3D = $Glade/Camera3D
+@export var mode_name := "Deathmatch"
+@export var damage_scoring := false
+var mode: Mode
+var stage: Node3D
+@onready var camera: Camera3D = stage.get_node("Camera3D")
 @onready var hud := $Overlay/CombatHUD
 @onready var vfx := $CombatVFX
 var fighters: Array[Fighter] = []
 var _stances: Array[ReadyStance] = []
+var _sun: DirectionalLight3D
 var _opening_center: Vector3
 var _bot_delay := 0.0
 var _kick := false
 var _reset_delay := 0.0
 
 
+## Called before entering the tree so the stage gets its own camera, lens
+## and world environment without ever activating the default ones.
+func select_stage(scene: PackedScene) -> void:
+	$Glade.free()
+	stage = scene.instantiate()
+	stage.scale = Vector3.ONE * Fighter.H
+	stage.get_node("Camera3D").set_script(CAMERA)
+	add_child(stage)
+	move_child(stage, 0)
+
+
+func _enter_tree() -> void:
+	if not stage:
+		stage = $Glade
+	if "show_basket" in stage:
+		stage.show_basket = mode_name == "Capture the Fish"
+
+
 func _ready() -> void:
-	# Glade is authored in fighter heights. Keep distance-based lighting in
+	# Stages are authored in fighter heights. Keep distance-based lighting in
 	# the same units as the scaled collision surfaces, camera and scenery.
-	var world: WorldEnvironment = $Glade/WorldEnvironment
+	var world: WorldEnvironment = stage.get_node("WorldEnvironment")
 	world.environment = world.environment.duplicate()
 	world.environment.fog_depth_begin *= Fighter.H
 	world.environment.fog_depth_end *= Fighter.H
-	$Glade/Sun.directional_shadow_max_distance *= Fighter.H
+	for child in stage.get_children():
+		if child is DirectionalLight3D:
+			child.directional_shadow_max_distance *= Fighter.H
+			if not _sun or (child.shadow_enabled and not _sun.shadow_enabled):
+				_sun = child
 	camera.far *= Fighter.H
 	# The [05] optical axis is 0.09 H right and 0.13 H below the tracker
 	# target. The stage already includes that offset before tracking starts.
 	_opening_center = camera.global_position - Vector3(camera.h_offset, camera.v_offset, 0)
+	hud.external_clock = true
 	hud.set_timer(seconds)
 	_spawn_pair()
+	mode = MODES[mode_name].new()
+	add_child(mode)
+	mode.damage_scoring = damage_scoring
+	mode.setup(stage, fighters, seconds, score_limit)
+	camera.objectives = mode.focus
+	if mode_name == "Capture the Fish":
+		bot_enabled = false
 	vfx.audio.play(&"gong_start")
 
 
@@ -62,12 +105,13 @@ func _spawn_pair() -> void:
 		fighter.combat_cue.connect(vfx.trigger)
 		fighter.moving_cue.connect(vfx.track)
 		fighter.name = "P%d" % (i + 1)
-		var spawn: Marker3D = $Glade.get_node("Spawn" + fighter.name)
+		var spawn: Marker3D = stage.get_node("Spawn" + fighter.name)
 		fighter.position = to_local(spawn.global_position)
-		fighter.facing = -1 if i == 0 else 1
+		fighter.facing = 1 if spawn.position.x < stage.get_node("SpawnP%d" % (2 - i)).position.x else -1
 		var rig := outfits[i].instantiate()
 		rig.match_fill = fighter_fill
-		rig.sun_direction = $Glade/Sun.global_basis.z.normalized()
+		if _sun:
+			rig.sun_direction = _sun.global_basis.z.normalized()
 		fighter.add_child(rig)
 		add_child(fighter)
 		fighter.bind_visual_rig(rig)
@@ -89,39 +133,66 @@ func _update_player(i: int, dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if hud.seconds_left <= 0:
-		_finish()
+	if mode.winner >= 0:
+		_reset_delay -= dt
+		if _reset_delay <= 0:
+			_finish()
 		return
+	var ko := mode.tick(dt, _reset_delay > 0)
+	hud.set_timer(mode.remaining)
 	for i in 2:
 		_update_player(i, dt)
+		hud.set_score(i + 1, mode.scores[i])
+	if mode.winner >= 0:
+		hud.show_result(mode.winner)
+		_reset_delay = 3.0
+		for fighter in fighters:
+			fighter.process_mode = Node.PROCESS_MODE_DISABLED
+		mode.process_mode = Node.PROCESS_MODE_DISABLED
+		return
 	if _reset_delay > 0:
 		_reset_delay -= dt
 		if _reset_delay <= 0:
-			if score_limit > 0 and maxi(hud.scores[0], hud.scores[1]) >= score_limit:
-				_finish()
-			else:
-				_spawn_pair()
+			_spawn_pair()
+			mode.respawn()
+		return
+	if ko:
+		hud.show_banner("KO")
+		for fighter in fighters:
+			fighter.set_move(0.0)
+		_reset_delay = 1.2
 		return
 	for i in 2:
-		if fighters[i].health == 0:
-			hud.set_score(2 - i, hud.scores[1 - i] + 1)
-			hud.show_banner("KO")
-			for fighter in fighters:
-				fighter.set_move(0.0)
-			_reset_delay = 1.2
-			return
 		if i == 1 and bot_enabled:
 			_spar(dt)
 		else:
-			var axis := _aim(i).x
-			if absf(axis) > 0.05:
+			var axis := _aim(i)
+			_pose_input(i, axis)
+			if absf(axis.x) > 0.05 or fighters[i].free_pose:
 				_stances[i].release()
-			fighters[i].set_move(axis)
-			if is_instance_valid(fighters[i].held_prop):
+			fighters[i].set_move(0.0 if fighters[i].free_pose else axis.x)
+			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
 				var pads := Input.get_connected_joypads()
 				if i < pads.size():
 					fighters[i].swing_prop(Vector2(Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_X),
 							-Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_Y)))
+
+
+func _pose_input(i: int, axis: Vector2) -> void:
+	if mode_name != "King of the Hill":
+		return
+	var fighter := fighters[i]
+	var pads := Input.get_connected_joypads()
+	var pose := Input.is_physical_key_pressed(KEY_E if i == 0 else KEY_U)
+	var other := Vector2.ZERO
+	if i < pads.size():
+		var pad := pads[i]
+		pose = pose or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) > .5 \
+				or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > .5
+		other = Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), -Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
+	fighter.free_pose = pose and fighter.action == &"" and (axis.length() > .2 or other.length() > .2)
+	if fighter.free_pose:
+		fighter.pose_sticks = Vector2(90 + rad_to_deg(axis.angle()), -90 - rad_to_deg(other.angle()))
 
 
 func _spar(dt: float) -> void:
@@ -134,7 +205,7 @@ func _spar(dt: float) -> void:
 	if _bot_delay > 0 or bot.knocked_down or bot.action != &"":
 		return
 	if absf(gap.y) > 1.0 and bot.grounded:
-		bot.press(&"jump", Vector2.DOWN if gap.y < 0 else Vector2.UP)
+		bot.press(&"jump", Vector2(0, signf(gap.y)))
 	elif absf(gap.x) < 0.8:
 		bot.press(&"kick" if _kick else &"punch", Vector2(direction, 0))
 		_kick = not _kick
@@ -176,8 +247,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_finish()
 		return
-	if event.is_pressed() and (key == KEY_B or button == JOY_BUTTON_BACK):
+	if _reset_delay > 0:
+		return
+	if mode_name != "Capture the Fish" and event.is_pressed() and (key == KEY_B or button == JOY_BUTTON_BACK):
 		bot_enabled = not bot_enabled
+		fighters[1].free_pose = false
 		fighters[1].release_action()
 		get_viewport().set_input_as_handled()
 		return
@@ -191,7 +265,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if move == &"":
 			continue
 		if event.is_pressed():
-			fighters[i].press(move, _aim(i), move == &"grab")
+			var aim := _aim(i)
+			if mode.handle_input(i, move, aim):
+				_stances[i].release()
+			else:
+				fighters[i].press(move, aim, move == &"grab")
 		elif move in [&"guard", &"grab"]:
 			fighters[i].release_action()
 		get_viewport().set_input_as_handled()

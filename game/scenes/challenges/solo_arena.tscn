@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/matches/glade_match.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/challenges/solo_arena.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/challenges/solo_hud.gd" id="3"]
+
+[node name="SoloArena" instance=ExtResource("1")]
+script = ExtResource("2")
+
+[node name="CombatHUD" parent="Overlay" index="0"]
+script = ExtResource("3")
+player_count = 1
+countdown = false

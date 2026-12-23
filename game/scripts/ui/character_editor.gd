@@ -1,0 +1,460 @@
+extends Control
+## Standalone browser. The host can open the HDD list with show_slots().
+## Q/E or L1/R1 change tabs. A/D and the right stick rotate the figure.
+## On the slot screen, Home or Triangle recalls the original outfit for editing.
+
+signal back_requested
+signal preset_saved(slot: int, parts: Array)
+signal save_failed(error: Error)
+
+enum Page { PARTS, SLOTS, EXIT, REWARDS }
+
+const Parts := preload("res://scripts/ui/editor_parts.gd")
+const ART := preload("res://scenes/ui/editor.png")
+const TYPE := preload("res://scenes/ui/lettering.png")
+const SIZE := Vector2(1280, 720)
+const CASE := Rect2(904, 720, 376, 524)
+const REWARDS := [
+	["Master Bao Action Figure", "Master Bao Fishing Garb", "Master Bao's Finery"],
+	["Blue Ninja Gear", "Master Kaito Black Outfit", "White Ninja Gear"],
+]
+const REWARD_PARTS := [[0, 5], [1, 8], [1, 9], [0, 7], [], []]
+
+@export var circle_selects := true
+@export var save_path := "user://character_editor.cfg"
+@export var start_in_slots := false
+var page := Page.PARTS
+var category := Parts.HEAD
+var cursor := 0
+var slot := 0
+var parts: Array
+var fighter: Node3D
+var _scroll := 0
+var _exit_choice := 1
+var _fade := 0.0
+var _stick := 0.0
+var _bold := FontVariation.new()
+var _file := ConfigFile.new()
+var _focus := StyleBoxFlat.new()
+var _rail := StyleBoxFlat.new()
+var _inset := StyleBoxFlat.new()
+
+@onready var _preview: SubViewport = $Preview
+@onready var _tiles: SubViewport = $Tiles
+@onready var _turntable: Node3D = $Preview / Turntable
+@onready var _items: Node3D = $Tiles / Items
+@onready var _dialog: Control = $Dialog
+
+
+func _ready() -> void:
+	_bold.base_font = ThemeDB.fallback_font
+	_bold.variation_embolden = 0.88
+	_bold.spacing_glyph = 1
+	for style in [_focus, _rail]:
+		style.draw_center = false
+		style.set_corner_radius_all(12)
+		style.set_border_width_all(3)
+		style.border_color = Color.WHITE
+	_focus.set_border_width_all(8)
+	_focus.border_color = Color("e50e73")
+	_inset.set_corner_radius_all(24)
+	_inset.set_border_width_all(4)
+	_inset.border_color = Color.WHITE
+	_inset.bg_color = Color("fff800")
+	_inset.shadow_size = 7
+	_inset.shadow_offset = Vector2(4, 5)
+	_inset.shadow_color = Color(.36, .14, 0, .46)
+	_dialog.draw.connect(_draw_dialog)
+	for light in ["Key", "Fill", "Rim"]:
+		_tiles.add_child(_preview.get_node(light).duplicate())
+	var camera := $Preview / Camera.duplicate() as Camera3D
+	camera.size = 432
+	camera.position = Vector3(0, 0, 500)
+	camera.far = 1000
+	_tiles.add_child(camera)
+	$Grid.texture = _tiles.get_texture()
+	if FileAccess.file_exists(save_path) and _file.load(save_path) == OK:
+		var last: Variant = _file.get_value("editor", "slot", 0)
+		if last is int and last >= 0 and last < Parts.PRESETS.size():
+			slot = last
+	load_preset(slot)
+	if start_in_slots:
+		show_slots()
+
+
+func _valid(value: Variant) -> bool:
+	if not value is Array or value.size() != Parts.GRID.size():
+		return false
+	for i in Parts.GRID.size():
+		if not value[i] is int or not Parts.available(i, value[i]):
+			return false
+	return true
+
+
+func load_preset(index: int, factory := false) -> void:
+	if index < 0 or index >= Parts.PRESETS.size():
+		return
+	slot = index
+	var saved: Variant = _file.get_value("custom", str(slot), [])
+	parts = saved.duplicate() if not factory and _valid(saved) else Parts.PRESETS[slot].duplicate()
+	_turntable.rotation.y = 0
+	_refresh_fighter(false)
+	if page != Page.SLOTS:
+		_browse()
+
+
+func save_preset() -> Error:
+	if not _valid(parts):
+		return ERR_INVALID_DATA
+	var next := ConfigFile.new()
+	for i in Parts.PRESETS.size():
+		var data: Variant = _file.get_value("custom", str(i), [])
+		if i == slot or _valid(data):
+			next.set_value("custom", str(i), parts.duplicate() if i == slot else data)
+	next.set_value("editor", "slot", slot)
+	var error := next.save(save_path)
+	if error != OK:
+		save_failed.emit(error)
+		return error
+	_file = next
+	preset_saved.emit(slot, parts.duplicate())
+	return OK
+
+
+func _refresh_fighter(fade: bool) -> void:
+	if is_instance_valid(fighter):
+		fighter.free()
+	fighter = Parts.assemble(parts, slot)
+	_turntable.add_child(fighter)
+	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_fade = .42 if fade else 0.0
+	queue_redraw()
+
+
+func equip(index: int) -> bool:
+	if page != Page.PARTS or not Parts.available(category, index):
+		return false
+	parts[category] = index
+	_refresh_fighter(true)
+	return true
+
+
+func rotate_preview(radians: float) -> void:
+	_turntable.rotate_y(radians)
+	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _process(delta: float) -> void:
+	if _fade > 0:
+		_fade = maxf(0, _fade - delta * 1.45)
+		queue_redraw()
+	if page != Page.PARTS or not is_visible_in_tree():
+		return
+	var speed := float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)) + _stick
+	if not is_zero_approx(speed):
+		rotate_preview(speed * delta * 2.6)
+
+
+func _browse() -> void:
+	page = Page.PARTS
+	_dialog.hide()
+	$Grid.show()
+	category = Parts.HEAD
+	change_category(0)
+
+
+func change_category(step: int) -> void:
+	if page != Page.PARTS:
+		return
+	category = posmod(category + step, Parts.GRID.size())
+	cursor = 0
+	_scroll = 0
+	_thumbnails()
+
+
+func _row(index: int) -> int:
+	return floori(index / 4.0)
+
+
+func move_cursor(dx: int, dy: int) -> void:
+	match page:
+		Page.SLOTS:
+			load_preset(posmod(slot + dy, Parts.PRESETS.size()))
+		Page.EXIT:
+			_exit_choice = posmod(_exit_choice + dy, 3)
+			_dialog.queue_redraw()
+		Page.PARTS:
+			var count: int = Parts.GRID[category].size()
+			var row := posmod(_row(cursor) + dy, _row(count - 1) + 1)
+			cursor = row * 4 + posmod(cursor % 4 + dx, mini(4, count - row * 4))
+			var first := clampi(_scroll, row - 2, row)
+			if first != _scroll:
+				_scroll = first
+				_thumbnails()
+	queue_redraw()
+
+
+func accept() -> void:
+	match page:
+		Page.PARTS:
+			equip(cursor)
+		Page.SLOTS:
+			_browse()
+		Page.EXIT:
+			match _exit_choice:
+				0:
+					back()
+				1:
+					if save_preset() == OK:
+						show_slots()
+				2:
+					show_slots()
+
+
+func back() -> void:
+	match page:
+		Page.PARTS:
+			page = Page.EXIT
+			_exit_choice = 1
+			_dialog.show()
+			_dialog.queue_redraw()
+		Page.EXIT:
+			_dialog.hide()
+			page = Page.PARTS
+		Page.SLOTS:
+			back_requested.emit()
+		Page.REWARDS:
+			page = Page.PARTS
+			$Grid.show()
+			_thumbnails()
+
+
+func _clear_tiles() -> void:
+	for node in _items.get_children():
+		node.free()
+	_tiles.render_target_update_mode = SubViewport.UPDATE_ONCE
+	queue_redraw()
+
+
+func show_slots() -> void:
+	page = Page.SLOTS
+	_dialog.hide()
+	$Grid.hide()
+	load_preset(slot)
+	_clear_tiles()
+	# Cropped busts on either side of the inset in 10-slots.
+	for i in 2:
+		var portrait := Parts.assemble(Parts.PRESETS[0] if i == 0 else [2, 13, 2, 3, 0, 0, 3], 0)
+		portrait.rotation.y = .26 if i == 0 else -.26
+		# Compensate for the wider destination of the two portraits.
+		portrait.scale = Vector3(202, 324, 202)
+		portrait.position = Vector3(-248 if i == 0 else 269, -346, 0)
+		_items.add_child(portrait)
+
+
+func show_rewards() -> void:
+	if page != Page.PARTS:
+		return
+	page = Page.REWARDS
+	$Grid.hide()
+	_thumbnails()
+
+
+# Frame a single part in a cell of one shared, on-demand 3D viewport.
+func _thumbnails() -> void:
+	_clear_tiles()
+	for i in 12:
+		var tab := category
+		var index := i + 4 * _scroll
+		if page == Page.REWARDS:
+			if i >= REWARD_PARTS.size() or REWARD_PARTS[i].is_empty():
+				continue
+			tab = REWARD_PARTS[i][0]
+			index = REWARD_PARTS[i][1]
+		if not Parts.available(tab, index) or (index == 0 and tab >= Parts.EYES):
+			continue
+		var item := Parts.piece(tab, index, "L", slot)
+		if tab == Parts.HEAD:
+			item.get_node("NeckBall").free()
+			if page == Page.REWARDS and index == 7:
+				item.add_child(Parts.piece(Parts.HAIR, 5))
+		_items.add_child(item)
+		item.position = Vector3.ZERO
+		item.rotation = [Vector3(0, -.28, 0), Vector3(.08, .28, 0), Vector3(.35, .35, -.68),
+			Vector3(.08, .28, 0), Vector3(.18, -1, 0), Vector3(.09, -.26, 0), Vector3(.21, -.36, .14)][tab]
+		var bounds := AABB()
+		for mesh: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
+			var box := mesh.global_transform * mesh.get_aabb()
+			bounds = bounds.merge(box) if bounds.has_volume() else box
+		var factor := minf(106.0 / bounds.size.x, 81.0 / bounds.size.y)
+		item.scale = Vector3.ONE * factor
+		item.position = Vector3((i % 4 - 1.5) * 153, (1 - _row(i)) * 144, 0) - bounds.get_center() * factor
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_RIGHT_X:
+		_stick = event.axis_value if absf(event.axis_value) > .18 else 0.0
+		return
+	if not event.is_pressed() or event.is_echo():
+		return
+	var key: int = event.keycode if event is InputEventKey else KEY_NONE
+	var button: int = event.button_index if event is InputEventJoypadButton else JOY_BUTTON_INVALID
+	if page == Page.SLOTS and (key == KEY_HOME or button == JOY_BUTTON_Y):
+		load_preset(slot, true)
+		_browse()
+	elif key == KEY_Q or button == JOY_BUTTON_LEFT_SHOULDER:
+		change_category(-1)
+	elif key == KEY_E or button == JOY_BUTTON_RIGHT_SHOULDER:
+		change_category(1)
+	elif key == KEY_R or button == JOY_BUTTON_X:
+		show_rewards()
+	elif event.is_action_pressed("ui_up"):
+		move_cursor(0, -1)
+	elif event.is_action_pressed("ui_down"):
+		move_cursor(0, 1)
+	elif event.is_action_pressed("ui_left"):
+		move_cursor(-1, 0)
+	elif event.is_action_pressed("ui_right"):
+		move_cursor(1, 0)
+	elif button in [JOY_BUTTON_A, JOY_BUTTON_B]:
+		if (button == JOY_BUTTON_B) == circle_selects:
+			accept()
+		else:
+			back()
+	elif event.is_action_pressed("ui_accept"):
+		accept()
+	elif event.is_action_pressed("ui_cancel"):
+		back()
+	else:
+		return
+	$AudioBank.play(&"menu_click")
+	get_viewport().set_input_as_handled()
+
+
+func _stamp(source: Rect2, x: float, y: float) -> void:
+	draw_texture_rect_region(ART, Rect2(Vector2(x, y), source.size), source)
+
+
+func _text(label: String, x: int, y: int, height := 23) -> void:
+	draw_string(_bold, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, height, Color("130100"))
+
+
+func _button(x: int, label: String, select: bool) -> void:
+	draw_texture_rect_region(TYPE, Rect2(x - 20, 654, 40, 40), Rect2(40 if select == circle_selects else 0, 900, 40, 40))
+	_text(label, x + 28, 683)
+
+
+func _shoulders(x: int) -> void:
+	_stamp(Rect2(280, 924, 70, 50), x, 650)
+	_stamp(Rect2(365, 924, 70, 50), x + 269, 650)
+	_text("Previous", x + 82, 683)
+	_text("Next", x + 351, 683)
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0, size / SIZE)
+	_stamp(Rect2(Vector2.ZERO, SIZE), 0, 0)
+	match page:
+		Page.SLOTS:
+			_draw_slots()
+		Page.REWARDS:
+			_draw_rewards()
+		_:
+			_draw_parts()
+
+
+func _draw_case(x: float, y: float, factor: float) -> void:
+	var at := Vector2(x, y)
+	draw_texture_rect_region(ART, Rect2(at, CASE.size * factor), CASE)
+	var interior := Rect2(at + Vector2(31, 20) * factor, Vector2(314, 486) * factor)
+	draw_texture_rect(_preview.get_texture(), interior, false, Color(1, 1, 1, 1 - _fade))
+	if _fade > 0:
+		draw_rect(interior, Color(.75, .9, 1, _fade))
+
+
+func _draw_parts() -> void:
+	_draw_case(820, 102, 1)
+	draw_style_box(_rail, Rect2(97, 105, 630, 76))
+	for i in 7:
+		_stamp(Rect2(i * 110, 720 + (100 if category == i else 0), 110, 100), 87 + i * 91, 94)
+	var line := Color("bb7603", .66)
+	for i in 5:
+		var x := 98 if i == 0 else (728 if i == 4 else 110 + 153 * i)
+		draw_dashed_line(Vector2(x, 201), Vector2(x, 605), line, 1.5, 2.6)
+	for y in [193, 331, 475, 614]:
+		draw_dashed_line(Vector2(108, y), Vector2(718, y), line, 1.5, 2.6)
+	for i in 12:
+		var x := 183 + 153 * (i % 4)
+		var y := 259 + 144 * _row(i)
+		var index := 4 * _scroll + i
+		if index >= Parts.GRID[category].size():
+			break
+		if not Parts.available(category, index):
+			_stamp(Rect2(0, 924, 134, 116), x - 67, y - 58)
+		elif index == 0 and category >= Parts.EYES:
+			_stamp(Rect2(138, 924, 134, 116), x - 67, y - 58)
+		if cursor == index:
+			draw_style_box(_focus, Rect2(x - 66, y - 55, 132, 111))
+	for s in [-1, 1]:
+		var y: int = 400 + 210 * s
+		var triangle := PackedVector2Array([Vector2(768, y + 13 * s), Vector2(753, y - 10 * s), Vector2(783, y - 10 * s)])
+		draw_colored_polygon(triangle, Color("b8003f"))
+		triangle.append(triangle[0])
+		draw_polyline(triangle, Color.WHITE, 2, true)
+	draw_style_box(_rail, Rect2(756, 211, 23, 376))
+	var fraction: float = float(cursor) / (Parts.GRID[category].size() - 1)
+	_stamp(Rect2(655, 924, 39, 70), 748, 204 + 320 * fraction)
+	_shoulders(47)
+	_button(619, "Select", true)
+	_button(823, "Back", false)
+	_stamp(Rect2(453, 924, 44, 49), 1006, 646)
+	_text("Rewards", 1056, 683)
+
+
+func _draw_slots() -> void:
+	draw_texture_rect(_tiles.get_texture(), Rect2(61, 114, 1148, 506), false)
+	_text("Select Character on HDD", 501, 187, 20)
+	draw_style_box(_inset, Rect2(268, 204, 726, 384))
+	for i in 5:
+		_stamp(Rect2(i * 134, 1044 + (48 if slot == i else 0), 126, 42), 383 if i == 0 else 391, 282 + 44 * i)
+	_stamp(Rect2(663, 1041, 222, 42), 335, 512)
+	var arrow := PackedVector2Array([Vector2(608, 354), Vector2(630, 354), Vector2(657, 392),
+		Vector2(630, 431), Vector2(608, 431), Vector2(634, 392), Vector2(608, 354)])
+	draw_colored_polygon(arrow, Color("af002c"))
+	draw_polyline(arrow, Color.WHITE, 2, true)
+	_draw_case(676, 248, .56)
+	_button(512, "Back", false)
+	_button(742, "Select", true)
+
+
+func _draw_rewards() -> void:
+	draw_rect(Rect2(495, 30, 286, 57), Color("fff500"))
+	_stamp(Rect2(498, 930, 151, 60), 567, 26)
+	for i in 6:
+		var col := floori(i / 3.0)
+		var row := i % 3
+		var at := Vector2(90 + 564 * col, 112 + 170 * row)
+		draw_texture_rect_region(ART, Rect2(at, Vector2(546, 166)), Rect2(0, 1348, 540, 132))
+		draw_style_box(_rail, Rect2(at, Vector2(546, 166)))
+		_stamp(Rect2(282 * row, 1246 + 46 * col, 278, 44), at.x + 16, at.y + 9)
+		if REWARD_PARTS[i].is_empty():
+			_stamp(Rect2(0, 924, 134, 116), at.x + 9, at.y + 44)
+		else:
+			var cell := Rect2(306 * (i % 4), 288 * _row(i), 306, 288)
+			draw_texture_rect_region(_tiles.get_texture(), Rect2(at + Vector2(14, 46), Vector2(124, 116)), cell)
+		_text(REWARDS[col][row], int(at.x) + 131, int(at.y) + 104, 20)
+	_shoulders(456)
+	_button(869, "Exit", false)
+
+
+func _draw_dialog() -> void:
+	_dialog.draw_set_transform(Vector2.ZERO, 0, size / SIZE)
+	_dialog.draw_rect(Rect2(Vector2.ZERO, SIZE), Color(1, 1, 1, .50))
+	var box := Rect2(228, 196, 824, 330)
+	_dialog.draw_texture_rect_region(ART, box, Rect2(0, 1348, 540, 132))
+	_dialog.draw_style_box(_rail, box.grow(-8))
+	for i in 3:
+		var src := Rect2(i * 244, 1140 + (48 if _exit_choice == i else 0), 236, 44)
+		_dialog.draw_texture_rect_region(ART, Rect2(Vector2(517, 261 + 72 * i), src.size), src)
