@@ -39,8 +39,9 @@ func respawn() -> void:
 
 func _set_holder(index: int) -> void:
 	if holder != index:
+		if teams.is_empty() or holder < 0 or index < 0 or teams[holder] != teams[index]:
+			_fraction = 0
 		holder = index
-		_fraction = 0
 		zone.set_holder(index)
 
 
@@ -53,6 +54,10 @@ func play(dt: float) -> void:
 		var hip := zone.to_local(fighter.pelvis.global_position)
 		if absf(hip.x) <= zone.width * 0.5 and absf(hip.y - 0.795) < 0.25:
 			if occupant != -1:
+				if not teams.is_empty() and teams[occupant] == teams[i]:
+					if fighter.free_pose:
+						occupant = i
+					continue
 				_set_holder(-1)
 				return
 			occupant = i
