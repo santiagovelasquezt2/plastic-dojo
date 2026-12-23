@@ -6,7 +6,7 @@ The [motion sheet](../../../research/spec/physics_vfx_audio.md#weapons-and-loose
 | --- | --- | --- |
 | staff | T 4820, [Glade 17](../../../research/spec/frames/glade/17-staff-pot.jpg) | Slim red shaft, pale end sleeves, horizontal span around 1.6 fighter heights |
 | nunchaku | P 2130, 2136, 2144 | Blue handles with silver collars and short links. Check the free handle through the turn and disarm |
-| shuriken | M 19024 | Four swept tips, hole, bright bevels. The detached star is left of the fighter |
+| shuriken | M 19024 | Four straight ground points, countersunk bore and bright bevels. The detached star is left of the fighter |
 | clay_pot | [Glade 17](../../../research/spec/frames/glade/17-staff-pot.jpg), T 3794, 3803, 3813 | Pale belly, dark opening and foot, small side loops, pale fracture edges |
 | gold_pot | [Glade 22](../../../research/spec/frames/glade/22-gold-pot.jpg), P 1951 | Wide bright lip, dark throat, gold body on the right deck |
 | fish | [Whale W1](../../../research/spec/frames/stages/whale_restaurant_1.jpg), [UI 19](../../../research/spec/frames/ui/19-fish.jpg) | Low green silhouette and narrow tail wrist. [UI 14](../../../research/spec/frames/ui/14-tutorial.jpg) gives a larger secondary view |
@@ -22,7 +22,7 @@ slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
 "$slot" blender -b -t 2 --python-exit-code 1 -P game/tools/blender/build_weapons_props.py
 "$slot" ./play.sh --headless --rendering-driver opengl3 --import
 for rate in 60 120; do
-  for suite in weapons_props game_modes; do
+  for suite in weapons_props phase_d_props_physics game_modes; do
     "$slot" ./play.sh --headless --rendering-driver opengl3 --fixed-fps "$rate" --script "res://tests/${suite}_test.gd"
   done
 done
@@ -62,6 +62,8 @@ VIEWS
 ## Close-up sheet
 
 The [showcase](../../scenes/props/closeup.tscn) uses the imported GLBs with a fixed orthographic camera. The [review](../../../research/review/weapons_props.md) records the source rectangles and the limits of pose matching. Each model has an independent uniform magnification. The three visible pieces in each fracture view are posed for inspection. Use the gameplay scenes to check scatter and contact.
+
+For v9 the five links span 342 mm between their outer edges. The two gameplay pins remain 300 mm apart. The showcase magnifies the chain by 314 px/m and the two grips by 284 and 280 px/m to match the visible span in P 2130. The carton is tipped toward the camera to expose its lining. The shared studio lights show the material response without the stage flash or pickup glow.
 
 ```bash
 slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
