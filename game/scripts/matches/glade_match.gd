@@ -32,7 +32,10 @@ const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
 @export var team := false
 @export var keyboard_p1 := false
 @export var custom_slots: Array[int] = []
-@export var editor_save_path := "user://character_editor.cfg"
+@export var editor_save_path := Parts.SAVE_PATH
+# Explicit menu choices persist across KOs and rematches, even if a slot
+# is edited on disk after selection. Empty for direct and legacy launches.
+var selection: Array[Dictionary] = []
 @export var bot_seats: Array[int] = []
 @export var bot_difficulty: Array[int] = [1, 1, 1, 1]
 ## Assign a full array before entering the tree, or use the legacy seat arrays.
@@ -200,32 +203,26 @@ func _pot_break(_point: Vector3, _impulse: float) -> void:
 func _load_custom_parts() -> void:
 	if custom_slots.is_empty():
 		return
-	var save := ConfigFile.new()
-	if not (DisplayServer.get_name() == "headless" and editor_save_path.begins_with("user://")) \
-			and FileAccess.file_exists(editor_save_path):
-		save.load(editor_save_path)
+	var slots: Array[Array] = []
+	if selection.is_empty():
+		# Command-line replays must not inherit the local user's wardrobe.
+		var isolated := DisplayServer.get_name() == "headless" and editor_save_path == Parts.SAVE_PATH
+		slots = Parts.read_slots("" if isolated else editor_save_path)
 	for i in mini(custom_slots.size(), player_count):
 		var slot := custom_slots[i]
 		if slot < 0 or slot >= Parts.PRESETS.size():
 			continue
-		var parts = save.get_value("custom", str(slot), Parts.PRESETS[slot])
-		if not parts is Array or parts.size() != Parts.GRID.size():
-			continue
-		var valid := true
-		for category in parts.size():
-			if not parts[category] is int or not Parts.available(category, parts[category]):
-				valid = false
-				break
-		if valid:
-			_custom_parts[i] = parts
+		var parts: Array = selection[i].parts if not selection.is_empty() else slots[slot]
+		if Parts.valid(parts):
+			_custom_parts[i] = parts.duplicate()
 
 
 func _outfit(i: int) -> Node3D:
-	if not _custom_parts.has(i):
+	if not _custom_parts.has(i) and selection.is_empty():
 		return outfits[i].instantiate()
-	var rig := Parts.assemble(_custom_parts[i], custom_slots[i])
+	var base: int = custom_slots[i] if i in _custom_parts else selection[i].preset
+	var rig := Parts.visual_rig(base, _custom_parts.get(i, []))
 	rig.name = "FighterP%d" % (i + 1)
-	rig.set_script(Rig)
 	return rig
 
 

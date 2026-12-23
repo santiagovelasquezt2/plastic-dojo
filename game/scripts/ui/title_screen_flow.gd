@@ -64,7 +64,7 @@ func _input(event: InputEvent) -> void:
 		return
 	# Let Pads consume returning controllers' claims before a menu press
 	# can transfer host ownership or launch an item.
-	if title.waiting or panel.players or pads.is_claimant(event.device):
+	if title.waiting or panel.players or host.selector or pads.is_claimant(event.device):
 		return
 	# Guests may still be holding a direction when the round ends. Let
 	# releases reach Pads so no combat state latches into the next round.
@@ -149,11 +149,11 @@ func _quick_match() -> void:
 	host._start_match(menu.STAGES[quick.resolve_stage()], menu.MODES[quick.mode], false, 180, 0, false)
 
 
-func before_match(restart: Callable) -> void:
+func before_match(restart: Callable, selected := false) -> void:
 	replay = restart
 	title.hide()
 	pads.auto_join = true
-	if not quick_play and not replaying:
+	if not quick_play and not replaying and not selected:
 		roster(Lobby.human_seats())
 	replaying = false
 
