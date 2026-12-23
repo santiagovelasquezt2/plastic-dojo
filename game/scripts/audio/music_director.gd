@@ -37,7 +37,8 @@ const MENUS := [
 		bus = value
 		for player in _players:
 			player.bus = bus
-@export_range(-60, 0) var volume_db := 0.0:
+## Reference default mix (PLAYBOOK AU-3): VolumeMusic 0.7 (~-3.1 dB), VolumeFX 1.0.
+@export_range(-60, 0) var volume_db := -3.1:
 	set(value):
 		volume_db = value
 		if _active >= 0:
@@ -84,17 +85,11 @@ func _on_voice_duck(amount_db: float, attack: float, release: float) -> void:
 
 func _on_node_added(node: Node) -> void:
 	# Includes respawned solo opponents. Ignore signals in unrelated scenes.
+	# No combat-hit ducking: PLAYBOOK AU-3 / I5-10 confirm reference does not duck
+	# music on normal combat impacts (only announcer / KO / winner cues duck).
 	if node.name == &"VoiceBank" or node.name == &"Voices":
 		if node.get_parent() == get_tree().root or get_parent().is_ancestor_of(node):
 			_connect_voice(node)
-	if node.has_signal(&"combat_cue") and get_parent().is_ancestor_of(node):
-		if not node.is_connected(&"combat_cue", _on_impact):
-			node.connect(&"combat_cue", _on_impact)
-
-
-func _on_impact(kind: StringName, _point: Vector3) -> void:
-	if kind in [&"hit", &"punch", &"kick", &"slam", &"ko", &"wall_slam", &"lightning_explosion", &"firefly_burst"]:
-		duck(-2.0, 0.01, 0.10)
 
 
 static func _key(value: StringName) -> String:
@@ -165,7 +160,7 @@ func _transition(cue: StringName, seconds: float) -> StringName:
 		player.bus = bus
 		player.volume_db = -80.0
 		# Dummy's queue may not drain in fixed-FPS headless runs.
-		if AudioServer.get_driver_name() != "Dummy":
+		if AudioServer.get_driver_name() != "Dummy" or not Engine.get_write_movie_path().is_empty():
 			player.play()
 	current_cue = cue
 	_begin_fade(index, seconds if _power != Vector2.ZERO else 0.0)

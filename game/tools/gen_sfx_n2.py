@@ -42,9 +42,11 @@ RECIPES = {
 }
 
 # Only strict Neon winners (>= +0.3 over paired installed control) belong here.
+# Promoted in snd/int6: R2A/R2B de-brickwalled combat strikes + wood-clack land_plank.
 INSTALLED = (
     "land_hard", "juggle_hit", "throw_release", "nunchaku_swing",
     "fighter_grab", "swing_pop", "punch_rise",
+    "kick_body", "kick_launch", "ko_hit", "whip_wuff", "land_plank",
 )
 
 # Cues requiring direct compression peak within < 4 ms (audio_sfx_test.gd IMPACTS).
@@ -546,22 +548,24 @@ class SynthN2:
 
     def land_plank(self):
         """Hollow wooden deck plank landing (schedule 533 ms -> c=16 ms).
-        ZERO pure horizontal sine-pipe lines (481/772 Hz)! Warm damped wood-board flex + boot tap."""
+        Short low-Q wood-board resonators (220/540/1180/2700 Hz), tighter deck thump,
+        and crisp 4-14 kHz wood-contact clack (Neon R2B Fix #2)."""
         c = 16.0
-        self.sweep_tone([c - 2, c + 4, c + 22, c + 60, c + 115, c + 165],
-                        [165, 142, 98, 76, 66, 58],
-                        [-96, -20, -16, -22, -35, -86], harmonic2_db=-14)
-        # Wide, quickly damped wooden plank modes (tau <= 26 ms — NO ringing tuning-fork lines!)
-        self.knock([(165, -18, 26), (285, -17, 22), (460, -18, 18),
-                    (740, -20, 14), (1240, -22, 10), (2150, -24, 7)],
-                   [(c, 1.0), (c + 11.0, -0.62), (c + 28.0, 0.35)])
-        t = [0, c - 4, c + 2, c + 14, c + 42, c + 84, c + 135, c + 185, 236]
-        self.noise_band(70, 320, t, [-96, -52, -21, -18, -21, -28, -40, -60, -94], order=2, grain_db=1.5)
-        self.noise_band(280, 1150, t, [-96, -50, -19, -18, -22, -29, -42, -62, -94], order=2, grain_db=1.6)
-        self.noise_band(1100, 4400, t, [-96, -54, -24, -23, -29, -39, -54, -74, -96], order=2, grain_db=1.7)
-        self.damped_room(rt60_mid=135, rt60_hi=50, rt60_lo=85, wet_db=-17.5)
-        self.y = lp(self.y, 5800, order=3)
-        self.y = hp(self.y, 48, order=2)
+        self.sweep_tone([c - 2, c + 4, c + 18, c + 48, c + 92, c + 135],
+                        [158, 134, 96, 76, 66, 58],
+                        [-96, -21, -17, -25, -40, -88], harmonic2_db=-15)
+        # Four low-Q wood-board resonators (Q=5-7, short 55-110 ms decay — no marimba ring!)
+        self.knock([(220, -18, 28), (540, -19, 20), (1180, -21, 14), (2700, -23, 9)],
+                   [(c, 1.0), (c + 10.0, -0.58), (c + 24.0, 0.32)])
+        t = [0, c - 4, c + 2, c + 12, c + 36, c + 72, c + 115, c + 165, 224]
+        self.noise_band(70, 220, t, [-96, -52, -20, -17, -22, -31, -45, -66, -94], order=2, grain_db=1.5)
+        self.noise_band(240, 1150, t, [-96, -50, -20, -19, -24, -33, -47, -68, -94], order=2, grain_db=1.6)
+        self.noise_band(1100, 4400, t, [-96, -54, -24, -23, -30, -42, -58, -78, -96], order=2, grain_db=1.7)
+        # Crisp 15 ms wood-contact clack (4-14 kHz, lifts the 7 kHz ceiling!).
+        self.snap(-26, 9, lo=4200, hi=14200, start_ms=c - 0.5, attack_ms=0.8)
+        self.damped_room(rt60_mid=115, rt60_hi=45, rt60_lo=75, wet_db=-18.5)
+        self.y = lp(self.y, 13800, order=2)
+        self.y = hp(self.y, 52, order=2)
 
     def jump(self):
         """Light athletic spring-off cloth/air push. ZERO cartoon upward sine chirp (179->522 Hz)!"""

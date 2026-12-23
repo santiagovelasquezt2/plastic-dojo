@@ -19,7 +19,7 @@ const CUES := {
 	&"menu_click": preload("res://assets/audio/menu_click.wav"),
 }
 const MAX_VOICES := 16
-@export_range(-60.0, 0.0) var volume_db := -8.0
+@export_range(-60.0, 0.0) var volume_db := -1.5
 @export var bus: StringName = &"Master"
 @export var audition_reserved := false
 const DIRECTORY := "res://assets/audio/sfx/"
@@ -250,9 +250,11 @@ func play_event(event_id: StringName, ctx := {}) -> int:
 	var pitch := pow(2, _rng.randf_range(-jitter, jitter) / 1200.0)
 	if event_id == &"whip_wuff":
 		pitch *= float(ctx.get("air_rate", 1))
+	var vol_jitter := float(row.get("vol_jitter_db", 0.0))
+	var db_jitter := _rng.randf_range(-vol_jitter, vol_jitter) if vol_jitter > 0.0 else 0.0
 	var stage := spatial(ctx.position) if ctx.has("position") else Vector2.ZERO
 	var intensity := clampf(ctx.get("intensity", 1.0), 0.0, 1.0)
-	var gain := stage.y + float(ctx.get("gain_db", 0)) + lerpf(-14, 0, sqrt(intensity))
+	var gain := stage.y + float(ctx.get("gain_db", 0)) + lerpf(-14, 0, sqrt(intensity)) + db_jitter
 	# A predictable future picture may be supplied by the caller. Otherwise
 	# the earliest safe start for a negative offset is the contact itself.
 	var edge := float(ctx.get("offset_ms", row.onset_offset_ms))
@@ -314,7 +316,7 @@ func _start(voice: Slot) -> void:
 	voice.position = get_viewport().get_canvas_transform().affine_inverse() * Vector2(
 			center.x * (1.0 + voice.pan), center.y)
 	# Keep the same virtual lifetimes and stealing under the Dummy driver.
-	if AudioServer.get_driver_name() != "Dummy":
+	if AudioServer.get_driver_name() != "Dummy" or not Engine.get_write_movie_path().is_empty():
 		voice.play()
 
 

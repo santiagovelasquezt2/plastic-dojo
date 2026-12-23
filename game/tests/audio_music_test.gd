@@ -253,7 +253,7 @@ func _check_host() -> void:
 			solo.arena.replace_enemy()
 			solo.arena.fighters[1].combat_cue.emit(&"kick", Vector3.ZERO)
 			music._process(.01)
-			_check(is_equal_approx(music._duck_db, -2), "replacement opponent")
+			_check(is_zero_approx(music._duck_db), "replacement opponent hit does not duck music (AU-3)")
 			music._process(.2)
 		if row != 0:
 			solo._end()
@@ -270,15 +270,17 @@ func _check_host() -> void:
 		_check(music.current_cue == cue, "match draw %d" % round_id)
 		music._process(1.0)
 		var channel := music.get_child(music._active) as AudioStreamPlayer
+		# Reference AU-3: no ducking on regular combat hits; announcer/KO/winner voice cues still duck.
 		arena.fighters[0].combat_cue.emit(&"hit", Vector3.ZERO)
 		music._process(.01)
-		_check(is_equal_approx(channel.volume_db, -2), "fighter duck")
+		_check(is_equal_approx(channel.volume_db, music.volume_db) and is_zero_approx(music._duck_db),
+				"fighter hit does not duck music (AU-3)")
 		var bank := VoiceProbe.new()
 		bank.name = "VoiceBank"
 		arena.add_child(bank)
 		bank.duck_requested.emit(-9, .025, .55)
 		music._process(.025)
-		_check(is_equal_approx(channel.volume_db, -9), "late VoiceBank")
+		_check(is_equal_approx(channel.volume_db, music.volume_db - 9), "late VoiceBank")
 		arena.mode.round_ended.emit(1)
 		_check(music.current_cue == cue and channel.stream != null, "winner keeps music")
 		arena.finished.emit()
