@@ -148,21 +148,34 @@ func _layout_markers() -> void:
 		if not _markers.has(player):
 			continue
 		var point: Vector2 = _markers[player] * BASE / size
-		if number_markers:
+		if number_markers and player_count > 1:
 			point = point.clamp(Vector2(40, 134), Vector2(1240, 664))
-			for offset in [0, -34, 34, -68, 68, -102, 102]:
-				var candidate := point + Vector2(offset, 0)
-				if candidate.x < 40 or candidate.x > 1240:
-					continue
-				var busy := false
-				for placed: Vector2 in _marker_layout.values():
-					if absf(placed.x - candidate.x) < 32 and absf(placed.y - candidate.y) < 46:
-						busy = true
-						break
-				if not busy:
-					point = candidate
-					break
+			point.x = _free_column(point)
 		_marker_layout[player] = point
+
+
+func _free_column(point: Vector2) -> float:
+	# A nearest free position is either the requested one or one marker
+	# width from an occupied centre, including stacks at either edge.
+	var occupied: Array[float] = []
+	var candidates: Array[float] = [point.x]
+	for placed: Vector2 in _marker_layout.values():
+		if absf(placed.y - point.y) < 46:
+			occupied.append(placed.x)
+			candidates.append(placed.x - 34)
+			candidates.append(placed.x + 34)
+	var best := INF
+	for x in candidates:
+		if x < 40 or x > 1240 or absf(x - point.x) >= absf(best - point.x):
+			continue
+		var free := true
+		for other in occupied:
+			if absf(other - x) < 32:
+				free = false
+				break
+		if free:
+			best = x
+	return best
 
 
 func _draw_player(i: int, leading: bool) -> void:
@@ -184,7 +197,7 @@ func _draw_player(i: int, leading: bool) -> void:
 	if _marker_layout.has(i + 1):
 		var center: Vector2 = _marker_layout[i + 1]
 		_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
-		if number_markers:
+		if number_markers and player_count > 1:
 			var origin := center - Vector2(14, 13)
 			draw_string_outline(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 17, 5, Color.BLACK)
 			draw_string(_bold, origin, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 17, Color.WHITE)

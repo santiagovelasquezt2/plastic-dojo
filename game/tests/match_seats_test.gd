@@ -33,6 +33,7 @@ func _run() -> void:
 	await _keyboard()
 	await _keyboard_and_three_pads()
 	_custom()
+	_crowd()
 	_missing_markers()
 	await _scores()
 	await _buzzer()
@@ -165,6 +166,24 @@ func _custom() -> void:
 	_check(not arena.seat_config[1].bot and arena.seat_config[1].difficulty == 4, "takeover keeps tier")
 	arena.free()
 	DirAccess.remove_absolute(path)
+
+
+func _crowd() -> void:
+	var hud := preload("res://scenes/ui/combat_hud.tscn").instantiate()
+	root.add_child(hud)
+	for edge in [0, 1]:
+		for gap in [0, 12, 17, 30]:
+			for i in 4:
+				var x: int = [0, 2, 4, 1][i] * gap + 40
+				var pos := Vector2(x if edge == 0 else 1280 - x, 128)
+				hud.set_marker(i + 1, pos * hud.size / hud.BASE)
+			hud._layout_markers()
+			for i in 4:
+				var p: Vector2 = hud._marker_layout[i + 1]
+				_check(p.x >= 40 and p.x <= 1240 and p.y >= 134, "edge pointer bounds")
+				for j in i:
+					_check(absf(hud._marker_layout[j + 1].x - p.x) >= 32, "crowded edge pointers")
+	hud.free()
 
 
 func _missing_markers() -> void:
