@@ -64,7 +64,7 @@ func setup(stage_id: String, guide := false) -> void:
 	player = _spawn(outfits[0], spawn, 1)
 	if guide:
 		_spawn(BAO, Vector3(1.42, .16, 0), -1)
-	vfx.audio.play(&"gong_start")
+	ArenaVoices.attach(self, guide)
 
 
 func _spawn(outfit: PackedScene, at: Vector3, direction: int) -> Fighter:
@@ -105,6 +105,7 @@ func replace_enemy() -> void:
 func set_frozen(value: bool) -> void:
 	frozen = value
 	if value:
+		get_node("/root/Voices").freeze_hums()
 		grab_held = false
 		player.release_action()
 		player.set_move(0)

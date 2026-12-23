@@ -81,7 +81,14 @@ func _rotation(bank: Bank) -> Array:
 
 
 func _playback(bank: Bank, hz: int) -> void:
+	var voices := root.get_node("Voices") as VoiceBank
+	var ticket := bank.play_event(&"voice.ouch")
+	_check(voices.has_ticket(ticket) and bank._voices.is_empty(), "autoload voice route")
+	voices.stop_all()
+	# Exercise the optional-bank fallback with the autoload out of the lookup group.
+	voices.remove_from_group(&"voice_bank")
 	_check(bank.play_event(&"missing") == 0 and bank.play_event(&"voice.ouch") == 0, "missing voice")
+	voices.add_to_group(&"voice_bank")
 	_check(bank.play_event(&"limb_clack") == 0 and bank._voices.is_empty(), "reserved")
 	var stub := VoiceStub.new()
 	stub.name = "VoiceBank"

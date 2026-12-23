@@ -66,20 +66,27 @@ func _ready() -> void:
 		_players.append(player)
 	stop()
 	# A bank can be an autoload, a sibling or part of a later arena.
+	_connect_voice(get_node_or_null("/root/Voices"))
 	_connect_voice(get_node_or_null("/root/VoiceBank"))
 	_connect_voice(get_node_or_null("../VoiceBank"))
 	get_tree().node_added.connect(_on_node_added)
 
 
 func _connect_voice(bank: Node) -> void:
-	if bank and bank.has_signal(&"duck_requested") and not bank.is_connected(&"duck_requested", duck):
-		bank.connect(&"duck_requested", duck)
+	if bank and bank.has_signal(&"duck_requested") and not bank.is_connected(&"duck_requested", _on_voice_duck):
+		bank.connect(&"duck_requested", _on_voice_duck)
+
+
+func _on_voice_duck(amount_db: float, attack: float, release: float) -> void:
+	# Voices sends a positive depth. Older banks send a signed gain.
+	duck(-absf(amount_db), attack, release)
 
 
 func _on_node_added(node: Node) -> void:
 	# Includes respawned solo opponents. Ignore signals in unrelated scenes.
-	if node.name == &"VoiceBank" and (node.get_parent() == get_tree().root or get_parent().is_ancestor_of(node)):
-		_connect_voice(node)
+	if node.name == &"VoiceBank" or node.name == &"Voices":
+		if node.get_parent() == get_tree().root or get_parent().is_ancestor_of(node):
+			_connect_voice(node)
 	if node.has_signal(&"combat_cue") and get_parent().is_ancestor_of(node):
 		if not node.is_connected(&"combat_cue", _on_impact):
 			node.connect(&"combat_cue", _on_impact)

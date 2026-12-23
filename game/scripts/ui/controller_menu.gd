@@ -41,19 +41,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		settings.handle(event)
 		return
 	if players:
+		var joined := Lobby.human_seats()
 		if Lobby.handle(pads, event):
+			VoiceBank.cue(&"menu.back")
 			players = false
 			pads.auto_join = true
 			roster_changed.emit(Lobby.human_seats())
 			hide()
+		for seat in Lobby.human_seats():
+			if seat not in joined:
+				get_node("/root/Voices").ready_voice(seat)
 		queue_redraw()
 		return
 	var action := pads.ui_action(event)
 	if _move(action, CHOICES.size()):
 		return
 	if action == &"ui_cancel":
+		VoiceBank.cue(&"menu.back")
 		hide()
 	elif action == &"ui_accept":
+		VoiceBank.cue(&"menu.accept")
 		match cursor:
 			0: hide()
 			1: open(true)

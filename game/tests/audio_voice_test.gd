@@ -1,0 +1,284 @@
+extends SceneTree
+
+const Bank := preload("res://scripts/audio/voice_bank.gd")
+const MATCH := preload("res://scenes/matches/glade_match.tscn")
+
+var failed := false
+var checks := 0
+var events := []
+var ducks := []
+var hz := 120
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		printerr("[AUDIO_VOICE] FAIL ", what)
+		failed = true
+
+
+func _new_bank() -> Bank:
+	var bank := Bank.new()
+	root.add_child(bank)
+	bank.set_physics_process(false)
+	return bank
+
+
+func _run() -> void:
+	var bank := _new_bank()
+	_assets(bank)
+	_rotation(bank)
+	_limits(bank)
+	_loops(bank)
+	bank.free()
+	for rate in [60, 120]:
+		hz = rate
+		Engine.physics_ticks_per_second = hz
+		events.clear()
+		_arena()
+	_menus_and_solo()
+	if failed:
+		quit(1)
+	else:
+		print("[AUDIO_VOICE] 60 + 120 Hz, %d checks PASS" % checks)
+		quit()
+
+
+func _assets(bank: Bank) -> void:
+	var file := ProjectSettings.globalize_path("res://") + "../research/audio/events_voice_ui.json"
+	var catalog = JSON.parse_string(FileAccess.get_file_as_string(file))
+	_check(catalog is Array and catalog.size() == 110, "study count")
+	for entry in catalog:
+		_check(bank.manifest.has(entry.id), entry.id)
+	var unique := {}
+	for key in bank.manifest:
+		var entry: Dictionary = bank.manifest[key]
+		_check(entry.id == key and entry.takes > 0 and entry.files.size() == entry.takes, key)
+		for i in int(entry.takes):
+			var clip := bank.stream_for(key, i)
+			_check(clip != null and clip.get_length() > .04, key + " stream")
+			_check(entry.lufs[i] > -75 and entry.lufs[i] < 0, key + " LUFS")
+			if not clip or unique.has(clip):
+				continue
+			unique[clip] = true
+			var peak := 0.0
+			if clip is AudioStreamWAV:
+				_check(clip.mix_rate == 44100 and not clip.stereo and
+						clip.format == AudioStreamWAV.FORMAT_16_BITS, key + " format")
+				var data: PackedByteArray = clip.data
+				for j in range(0, data.size(), 2):
+					peak = maxf(peak, absi(data.decode_s16(j)) / 32768.0)
+				if entry.loop:
+					_check(clip.loop_mode == AudioStreamWAV.LOOP_FORWARD and
+							clip.loop_begin == 7938 and clip.loop_end * 2 == data.size(), "hum range")
+					_check(absi(data.decode_s16((clip.loop_end-1)*2) -
+							data.decode_s16(clip.loop_begin*2)) < 1024, "hum seam")
+			else:
+				_check(clip is AudioStreamOggVorbis and clip.loop, key + " Vorbis loop")
+				var decoder := clip.instantiate_playback()
+				decoder.start()
+				for block in ceili((clip.get_length() + .1) * AudioServer.get_mix_rate() / 1024):
+					var mix := decoder.mix_audio(1, 1024)
+					for sample in mix:
+						peak = maxf(peak, maxf(absf(sample.x), absf(sample.y)))
+				_check(decoder.is_playing(), key + " wrapped")
+				decoder.stop()
+			_check(peak > .001 and peak < .999, key + " silence/clipping")
+	_check(bank.stream_for("promo.credit").get_length() > 3.3, "long phrase joined")
+	_check(bank.stream_for("missing") == null and bank.play_event("missing") == 0, "unknown")
+	_check(bank.stream_for("voice.ouch", -1) == null, "invalid take")
+	_check(bank.play_event(null) == 0 and bank.play_event("round.go", null) == 0, "null-safe")
+	_check(bank.play_event("menu.cursor", {owner = 32}) == 0, "invalid owner")
+	var ticket := bank.play_event("voice.ready_roar", {colour = "green", delay_ms = 0})
+	_check(is_equal_approx(bank._active[ticket].player.pitch_scale, 1.11), "colour pitch")
+	bank.stop_all()
+	print("[AUDIO_VOICE] ", bank.manifest.size(), " entries, ", unique.size(), " unique takes")
+
+
+func _rotation(bank: Bank) -> void:
+	var second := _new_bank()
+	var seen := {}
+	var last := -1
+	for i in 32:
+		var options := {fighter = 1, delay_ms = 0}
+		var ticket := bank.play_event(&"voice.ouch", options)
+		second.play_event(&"voice.ouch", options)
+		var take: int = bank._last["voice.ouch"]
+		_check(ticket > 0 and take != last, "immediate repeat")
+		_check(take == second._last["voice.ouch"], "seeded sequence")
+		_check(is_equal_approx(bank._active[ticket].player.pitch_scale, .89), "fighter pitch")
+		_check(bank.play_event(&"voice.ouch", options) == 0, "retrigger")
+		seen[take] = true
+		last = take
+		bank._physics_process(.25)
+		second._physics_process(.25)
+	_check(seen.size() == 3, "take coverage")
+	second.free()
+	bank.stop_all()
+
+
+func _limits(bank: Bank) -> void:
+	bank.duck_requested.connect(func(db, attack, release): ducks.append([db, attack, release]))
+	var first := bank.play_event(&"call.round", {priority = 3})
+	_check(bank.play_event(&"call.fight") == 0, "lower priority")
+	var second := bank.play_event(&"call.winner", {priority = 4})
+	_check(second > first and bank._active.size() == 1 and bank._active.has(second), "MC steal")
+	_check(ducks.size() == 2 and ducks[0] == [2.0, .01, .18], "duck shape")
+	bank.stop_all()
+	for i in 5:
+		bank.play_event(&"voice.oof", {fighter = i, delay_ms = 0})
+	_check(bank._active.size() == 4, "character cap")
+	var last := bank.play_event(&"voice.fall", {fighter = 2, delay_ms = 0, priority = 5})
+	_check(bank._active.has(last) and bank._active.size() == 4, "character steal")
+	_check(bank.play_event(&"voice.yeah", {fighter = 2, delay_ms = 0}) == 0, "KO protected")
+	bank.stop_all()
+	var ticket := bank.play_event(&"voice.ouch")
+	bank._physics_process(.032)
+	_check(not bank._active.has(ticket), "before hurt offset")
+	bank._physics_process(.002)
+	_check(bank._active.has(ticket), "after hurt offset")
+	var host := Node.new()
+	root.add_child(host)
+	bank.play_event(&"round.winner_hit", {delay_ms = 200, owner = host})
+	host.free()
+	bank._physics_process(.25)
+	_check(bank._active.size() == 1 and bank._pending.is_empty(), "stale callback")
+	bank.stop_all()
+
+
+func _loops(bank: Bank) -> void:
+	var hum := bank.play_event(&"effort.hum")
+	bank._physics_process(5)
+	_check(bank._active.has(hum), "sustained meditation")
+	bank.stop(hum)
+	bank._physics_process(.085)
+	_check(bank._active.is_empty(), "meditation release")
+	var size_before := bank._players.size()
+	for i in 10:
+		bank.start_ambience("WhaleRestaurant")
+		bank._physics_process(.6)
+		bank.start_ambience("Whale Restaurant")
+		_check(bank._beds.size() == 1, "restart")
+		bank.start_ambience("NinjaHideout")
+		bank._physics_process(.275)
+		_check(bank._beds.size() == 2, "crossfade")
+		for bed in bank._beds.values():
+			_check(absf(bed.level - .5) < .001, "mid fade")
+		bank._physics_process(.30)
+		_check(bank._beds.size() == 1, "retire previous bed")
+		bank.stop_ambience()
+		bank._physics_process(.6)
+		_check(bank._beds.is_empty(), "retire final bed")
+	_check(bank._players.size() <= maxi(2, size_before), "bounded pool")
+	for player in bank._players:
+		_check(not player.playing and player.stream == null, "no assigned player")
+
+
+func _arena() -> void:
+	var bank := root.get_node("Voices") as Bank
+	bank.stop_all()
+	bank.spoken_calls = true
+	var logger := func(key, _ticket, _take): events.append([key, bank._clock])
+	bank.event_started.connect(logger)
+	var scene := MATCH.instantiate()
+	scene.bot_enabled = true
+	root.add_child(scene)
+	_check(bank._stage == "bed.glade", "stage binding")
+	scene.hud.controller._take_over(1)
+	for i in ceili(hz * .5):
+		bank._physics_process(1.0/hz)
+	scene.hud.controller._take_over(1) # Already human, even after the cue cooldown.
+	var victim = scene.fighters[1]
+	victim.impact.emit(false)
+	for i in hz:
+		bank._physics_process(1.0/hz)
+	victim.impact.emit(true)
+	victim.combat_cue.emit(&"ko", Vector3.ZERO)
+	var sfx: AudioBank = scene.vfx.audio
+	var effects := sfx._voices.map(func(slot): return slot.event)
+	_check(effects == [&"ko_hit", &"ko_rays"], "KO effects")
+	scene.mode.round_ended.emit(1)
+	for i in 3*hz:
+		bank._physics_process(1.0/hz)
+	var when := {}
+	for event in events:
+		_check(not when.has(event[0]), "duplicate " + event[0])
+		when[event[0]] = event[1]
+	for key in ["round.go", "call.round", "call.fight", "menu.ready", "voice.ready_roar",
+			"voice.ouch", "voice.fall",
+			"round.ko", "call.ko", "round.finish_cheer", "call.finish", "call.winner",
+			"round.winner_hit", "voice.yeah"]:
+		_check(when.has(key), "match " + key)
+	_check(absf(when.get("round.winner_hit", 0) - when.get("round.finish_cheer", 0) - 1400)
+			< 1000.0/hz + .01, "finish spacing")
+	_check(when.get("call.finish", 0) - when.get("call.ko", 0) >= 970, "complete final KO line")
+	bank.event_started.disconnect(logger)
+	scene.free()
+	bank._physics_process(.65)
+	_check(bank._beds.is_empty() and bank._active.is_empty(), "match cleanup")
+
+
+func _menus_and_solo() -> void:
+	var bank := root.get_node("Voices") as Bank
+	bank.stop_all()
+	bank.spoken_calls = false
+	var played := []
+	var logger := func(key, _ticket, _take): played.append(String(key))
+	bank.event_started.connect(logger)
+	var menu: Node = load("res://scenes/ui/mode_level_select.tscn").instantiate()
+	root.add_child(menu)
+	menu.move_cursor(1)
+	bank._physics_process(.1)
+	menu.accept()
+	bank._physics_process(.1)
+	menu.back()
+	menu.free()
+	_check(played == ["menu.arena", "menu.accept", "menu.back"], "navigation and accept")
+	var editor: Node = load("res://scenes/ui/character_editor.tscn").instantiate()
+	root.add_child(editor)
+	editor.equip(editor.cursor)
+	_check(played.count("editor.apply") == 1, "editor apply")
+	editor.free()
+	var solo: Node = load("res://scenes/challenges/solo_challenges.tscn").instantiate()
+	root.add_child(solo)
+	solo.start_challenge(solo.Mode.SHARPSHOOTER)
+	bank._physics_process(.14)
+	_check(bank._stage == "bed.staring_forest", "solo stage")
+	_check(played.has("challenge.release") and not played.has("round.go"), "solo opening")
+	var sfx: AudioBank = solo.arena.vfx.audio
+	for step in [1, 4]:
+		sfx.stop_all()
+		solo.combo = step - 1
+		solo._shot = Node3D.new()
+		solo.arena.add_child(solo._shot)
+		solo._shot.global_position = solo.targets.discs.front().global_position
+		solo._velocity = Vector3.RIGHT
+		solo._sharpshooter(1.0 / hz)
+		var hits := sfx._voices.filter(func(slot): return slot.token > 0)
+		_check(hits.map(func(slot): return slot.event) == [&"star_hit", &"combo_ping"]
+				and hits.back().take == step - 1, "target hit and one score step")
+		_check(not played.has("score.target") and played.count("crowd.target") == int(step == 4),
+				"fourth target cheer without a second ping")
+	solo.arena._pause.pause()
+	bank._physics_process(.1)
+	solo.arena._pause.resume()
+	bank._physics_process(.1)
+	_check(played.has("pause.open") and played.has("pause.resume"), "pause cues")
+	solo._award(5000)
+	solo._award(200)
+	solo._end()
+	bank._physics_process(.3)
+	_check(played.count("reward.bronze") == 1 and not played.has("call.bronze"), "one threshold")
+	_check(played.has("results.rattle") and played.has("results.bronze"), "result accents")
+	solo.start_challenge(solo.Mode.TUTORIAL)
+	solo.tutorial.bao.impact.emit(false)
+	bank._physics_process(.18)
+	_check(bank._stage == "bed.glade" and played.has("bao.oh"), "tutorial and Bao")
+	solo.free()
+	bank.event_started.disconnect(logger)
+	bank._physics_process(2)
+	_check(bank._beds.is_empty() and bank._active.is_empty(), "solo cleanup")

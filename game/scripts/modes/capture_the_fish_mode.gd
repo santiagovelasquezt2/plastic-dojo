@@ -49,4 +49,5 @@ func in_flight(_dt: float) -> void:
 			scores[thrower] += GOAL_POINTS
 			fighters[thrower].audio_cue.emit(&"fish_goal", basket.global_position)
 			basket.flash()
+			VoiceBank.cue(&"score.fish", {owner = self, priority = 2})
 			reset_prop()

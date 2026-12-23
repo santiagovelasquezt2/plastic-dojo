@@ -236,6 +236,7 @@ func equip(index: int) -> bool:
 		return false
 	parts[category] = index
 	_refresh_fighter(true)
+	VoiceBank.cue(&"editor.apply")
 	return true
 
 
@@ -371,6 +372,7 @@ func accept() -> void:
 		Page.PARTS:
 			equip(cursor)
 		Page.SLOTS:
+			VoiceBank.cue(&"menu.accept")
 			if _preview_tick >= 64.0:
 				_browse()
 			else:
@@ -383,12 +385,14 @@ func accept() -> void:
 					back()
 				1:
 					if save_preset() == OK:
+						VoiceBank.cue(&"editor.save")
 						show_slots()
 				2:
 					show_slots()
 
 
 func back() -> void:
+	VoiceBank.cue(&"menu.back")
 	match page:
 		Page.PARTS:
 			page = Page.EXIT
@@ -501,7 +505,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		back()
 	else:
 		return
-	$AudioBank.play(&"menu_click")
+	if action not in [&"ui_accept", &"ui_cancel"]:
+		VoiceBank.cue(&"editor.slot" if page == Page.SLOTS else &"editor.move")
 	get_viewport().set_input_as_handled()
 
 

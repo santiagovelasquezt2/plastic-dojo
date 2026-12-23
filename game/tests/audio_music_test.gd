@@ -227,6 +227,13 @@ func _check_host() -> void:
 	var a: WeakRef = weakref(music.get_child(0))
 	var b: WeakRef = weakref(music.get_child(1))
 	_check(music.current_cue == &"menu", "boot to multiplayer menu")
+	var voices := root.get_node("Voices") as VoiceBank
+	var ticket := voices.play_event(&"voice.fall", {delay_ms = 0})
+	music._process(.01)
+	_check(ticket > 0 and is_equal_approx(music._duck_db, -2), "Voices autoload duck")
+	voices.stop(ticket)
+	music._process(.18)
+	_check(is_zero_approx(music._duck_db), "Voices autoload release")
 	sibling.duck_requested.emit(-7, 0, .35)
 	_check(is_equal_approx(music._duck_db, -7), "existing VoiceBank")
 	music._process(.4)

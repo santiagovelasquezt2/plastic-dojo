@@ -3,6 +3,7 @@ extends Node3D
 
 signal finished
 
+const ArenaVoices := preload("res://scripts/audio/arena_voices.gd")
 const Brain := preload("res://scripts/ai/bot_brain.gd")
 const World := preload("res://scripts/ai/bot_world.gd")
 const Mode := preload("res://scripts/modes/mode_base.gd")
@@ -159,7 +160,7 @@ func _ready() -> void:
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
 		_watch_prop(prop)
 	get_tree().node_added.connect(_watch_prop)
-	vfx.audio.play(&"gong_start")
+	ArenaVoices.attach(self)
 
 
 func _prefer_human_seats() -> void:

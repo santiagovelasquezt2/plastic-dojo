@@ -91,7 +91,7 @@ func is_mode_available(stage: int, mode: int) -> bool:
 
 
 func move_cursor(step: int) -> void:
-	$AudioBank.play(&"menu_click")
+	VoiceBank.cue([&"menu.arena", &"menu.mode_cycle", &"menu.cursor"][page])
 	match page:
 		Page.LEVEL:
 			stage_index = posmod(stage_index + step, STAGES.size())
@@ -116,7 +116,7 @@ func _settings_count() -> int:
 func change_setting(step: int) -> void:
 	if page != Page.SETTINGS:
 		return
-	$AudioBank.play(&"menu_click")
+	VoiceBank.cue(&"menu.cursor")
 	match setting:
 		0: team = not team
 		1: time_index = posmod(time_index + step, time_limits.size())
@@ -128,6 +128,7 @@ func change_setting(step: int) -> void:
 
 
 func accept() -> void:
+	VoiceBank.cue(&"menu.launch" if page == Page.SETTINGS else &"menu.accept")
 	match page:
 		Page.LEVEL:
 			page = Page.MODE
@@ -146,6 +147,8 @@ func accept() -> void:
 
 
 func back() -> void:
+	if is_visible_in_tree():
+		VoiceBank.cue(&"menu.back")
 	match page:
 		Page.SETTINGS:
 			team = _saved[0]

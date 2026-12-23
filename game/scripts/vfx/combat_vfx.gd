@@ -158,6 +158,8 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 	sounds.cue(kind, point, fighter)
 	if kind in [&"punch", &"kick"]:
 		kind = &"hit"
+	elif kind == &"ko":
+		VoiceBank.cue(&"round.ko", {priority = 3})
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
 		if kind == &"block":
