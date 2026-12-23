@@ -73,6 +73,36 @@ func _view() -> void:
 				"Map " + batch)
 
 
+func _finishes() -> void:
+	var path := "res://assets/stages/city_park/city_park.glb"
+	var model := FileAccess.open(path, FileAccess.READ)
+	_check(model != null and model.get_length() <= 6_000_000, "GLB size budget")
+	for batch in ["bronze", "slate", "valleys", "ink", "bark", "paving"]:
+		var part := stage.get_node_or_null("Scenery/" + batch) as MeshInstance3D
+		_check(part != null and part.mesh != null and part.visible, "Scenery " + batch)
+		if part == null:
+			continue
+		var finish := part.material_override as ShaderMaterial
+		_check(finish != null and finish.shader != null, "Finish " + batch)
+		if finish == null:
+			continue
+		if batch in ["bronze", "slate", "valleys"]:
+			_check(finish.get_shader_parameter("valleys") == (batch == "valleys"), "Tiles " + batch)
+			_check(finish.get_shader_parameter("bronze") == (batch == "bronze"), "Glaze " + batch)
+		if batch in ["bark", "paving"]:
+			var texture := finish.get_shader_parameter("grain") as Texture2D
+			_check(texture != null and texture.resource_path.ends_with("/" + batch + ".png"),
+					"Texture binding " + batch)
+		if batch == "paving":
+			_check(finish.get_shader_parameter("ground") == true, "Moonlit paving")
+	for seat in ["LeftBench", "RightBench"]:
+		var deck := stage.get_node(seat) as StaticBody3D
+		_check(deck.is_in_group("one_way_platform"), "Seat contacts " + seat)
+		for part in deck.get_children():
+			if part is MeshInstance3D:
+				_check(not part.visible, "Hidden seat boards " + seat)
+
+
 func _traverse(name: String, pos: Vector3, slope: float, rate: int) -> void:
 	var deck: StaticBody3D = stage.get_node(name)
 	_check(deck.is_in_group("one_way_platform"), "Roof group " + name)
@@ -152,6 +182,7 @@ func _run() -> void:
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "Jolt")
 	_view()
 	_geometry()
+	_finishes()
 	# --fixed-fps controls display cadence. Exercise both physics rates independently.
 	for rate in [60, 120]:
 		Engine.physics_ticks_per_second = rate
