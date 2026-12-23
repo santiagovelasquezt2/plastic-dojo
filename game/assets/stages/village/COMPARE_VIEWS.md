@@ -65,6 +65,15 @@ Jolt uses a continuous single-sided floor and layer 1 walls at ±7.2 m. The oute
 
 ## Review status
 
-The Wave 4 pair at `/workspace/plastic-dojo-rebuild/compare/village/v5/village_1_v5.png` uses an offscreen EGL preview of the Godot mesh data and lens shader. The [v5 review](../../../../research/review/stage_village.md#v5--wave-4-astra-validation) records the limits of this comparison. Use the V1 command above for a native Godot capture on a display-enabled host.
+The [Wave 5 V1 comparison](/workspace/plastic-dojo-rebuild/compare/village/v6/village_1_v6.png) is a Mesa EGL preview using the imported stage and pickup meshes plus the depth and canvas passes. The [Wave 5 review](../../../../research/review/stage_village.md#v6--wave-5-astra-validation) records the test results, sample measurements and capture limits. The supplied v5 pair includes recording bars. Use the active V1 crop above to check placement.
+
+To repeat v6 on a display-enabled host, run the V1 capture above and pair the native output with the same reference.
+
+```bash
+python3 game/tools/make_compare.py --panel-width 640 \
+  --ref "$out/ref_1.png" --ours "$out/village_1.png" \
+  --out "/workspace/plastic-dojo-rebuild/compare/village/v6/village_1_v6_native.png" \
+  --title "Village V1 · v6 · Godot Compatibility"
+```
 
 The Wave 3 wide pairs use Godot OpenGL Compatibility and the V1 active picture above. They are in `/workspace/plastic-dojo-rebuild/compare/village/v2/`, `v3/` and `v4/` with filenames `village_1_v2.png` through `village_1_v4.png`. These suffixes identify revisions of V1. For the independent scores and remaining differences see the [Village review](../../../../research/review/stage_village.md). Forward+ was outside this pass.
