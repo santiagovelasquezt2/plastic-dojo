@@ -13,7 +13,7 @@
       "punch_light_5.wav"
     ],
     "lufs": -10.6,
-    "target_lufs": -30.6,
+    "target_lufs": -34.6,
     "onset_offset_ms": 25.0,
     "retrigger_ms": 60,
     "jitter_cents": 18.75,
@@ -21,29 +21,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -30.66,
+        "lufs": -34.32,
         "cents": -40.2,
-        "brightness": 1642
+        "brightness": 1577
       },
       {
-        "lufs": -30.31,
+        "lufs": -34.92,
         "cents": -32.82,
-        "brightness": 1491
+        "brightness": 1695
       },
       {
-        "lufs": -30.91,
+        "lufs": -34.2,
         "cents": -43.3,
-        "brightness": 1739
+        "brightness": 1699
       },
       {
-        "lufs": -30.58,
+        "lufs": -34.53,
         "cents": 41.65,
-        "brightness": 1725
+        "brightness": 1876
       },
       {
-        "lufs": -30.53,
+        "lufs": -34.21,
         "cents": 52.5,
-        "brightness": 1880
+        "brightness": 1547
       }
     ]
   },
@@ -68,24 +68,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -20.1,
+        "lufs": -20.37,
         "cents": -25.83,
-        "brightness": 1594
+        "brightness": 1599
       },
       {
-        "lufs": -20.33,
+        "lufs": -20.78,
         "cents": 2.54,
-        "brightness": 1561
+        "brightness": 1097
       },
       {
-        "lufs": -20.59,
+        "lufs": -20.34,
         "cents": -37.64,
-        "brightness": 1297
+        "brightness": 1345
       },
       {
-        "lufs": -20.42,
+        "lufs": -20.67,
         "cents": -9.68,
-        "brightness": 1602
+        "brightness": 1416
       }
     ]
   },
@@ -109,19 +109,19 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.82,
+        "lufs": -23.42,
         "cents": 6.57,
-        "brightness": 1141
+        "brightness": 1290
       },
       {
-        "lufs": -23.15,
+        "lufs": -23.08,
         "cents": -17.46,
-        "brightness": 975
+        "brightness": 1334
       },
       {
-        "lufs": -23.19,
+        "lufs": -23.29,
         "cents": 2.01,
-        "brightness": 1057
+        "brightness": 1160
       }
     ]
   },
@@ -146,24 +146,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -22.04,
+        "lufs": -22.18,
         "cents": -32.6,
-        "brightness": 1573
+        "brightness": 1667
       },
       {
-        "lufs": -21.61,
+        "lufs": -21.99,
         "cents": -7.03,
-        "brightness": 1679
+        "brightness": 1628
       },
       {
-        "lufs": -21.53,
+        "lufs": -21.95,
         "cents": -9.21,
-        "brightness": 1824
+        "brightness": 1409
       },
       {
-        "lufs": -21.93,
+        "lufs": -21.71,
         "cents": -11.2,
-        "brightness": 1539
+        "brightness": 1606
       }
     ]
   },
@@ -187,19 +187,19 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -18.07,
+        "lufs": -17.86,
         "cents": 53.67,
-        "brightness": 1476
-      },
-      {
-        "lufs": -18.34,
-        "cents": 39.7,
-        "brightness": 1393
+        "brightness": 1279
       },
       {
         "lufs": -18.18,
+        "cents": 39.7,
+        "brightness": 1223
+      },
+      {
+        "lufs": -17.92,
         "cents": -9.72,
-        "brightness": 1317
+        "brightness": 1264
       }
     ]
   },
@@ -225,29 +225,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -20.61,
+        "lufs": -21.28,
         "cents": 51.59,
-        "brightness": 2043
+        "brightness": 2049
       },
       {
-        "lufs": -20.65,
+        "lufs": -21.23,
         "cents": 5.13,
-        "brightness": 2093
+        "brightness": 2070
       },
       {
-        "lufs": -20.81,
+        "lufs": -20.6,
         "cents": 45.26,
-        "brightness": 2149
+        "brightness": 1945
       },
       {
-        "lufs": -21.37,
+        "lufs": -20.77,
         "cents": -31.05,
-        "brightness": 2001
+        "brightness": 1919
       },
       {
-        "lufs": -21.41,
+        "lufs": -21.02,
         "cents": -33.62,
-        "brightness": 1907
+        "brightness": 1948
       }
     ]
   },
@@ -272,24 +272,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.07,
+        "lufs": -23.58,
         "cents": -11.31,
-        "brightness": 1485
+        "brightness": 2152
       },
       {
-        "lufs": -23.6,
+        "lufs": -23.32,
         "cents": -33.95,
-        "brightness": 1691
+        "brightness": 2116
       },
       {
-        "lufs": -23.61,
+        "lufs": -23.65,
         "cents": -46.04,
-        "brightness": 1427
+        "brightness": 2086
       },
       {
-        "lufs": -23.13,
+        "lufs": -23.27,
         "cents": 43.81,
-        "brightness": 1679
+        "brightness": 1971
       }
     ]
   },
@@ -314,24 +314,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.57,
+        "lufs": -23.68,
         "cents": -2.45,
-        "brightness": 1418
+        "brightness": 1387
       },
       {
-        "lufs": -24.31,
+        "lufs": -23.93,
         "cents": -13.63,
-        "brightness": 1450
+        "brightness": 1584
       },
       {
-        "lufs": -24.13,
+        "lufs": -24.11,
         "cents": -10.71,
-        "brightness": 1251
+        "brightness": 1392
       },
       {
-        "lufs": -23.88,
+        "lufs": -24.0,
         "cents": 25.84,
-        "brightness": 1352
+        "brightness": 1486
       }
     ]
   },
@@ -356,24 +356,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -19.44,
+        "lufs": -19.39,
         "cents": 53.86,
-        "brightness": 998
+        "brightness": 1163
       },
       {
-        "lufs": -19.59,
+        "lufs": -19.91,
         "cents": -42.41,
-        "brightness": 1011
+        "brightness": 1199
       },
       {
-        "lufs": -19.76,
+        "lufs": -19.67,
         "cents": 46.09,
-        "brightness": 968
+        "brightness": 950
       },
       {
-        "lufs": -19.71,
+        "lufs": -19.41,
         "cents": 51.64,
-        "brightness": 1082
+        "brightness": 1282
       }
     ]
   },
@@ -446,24 +446,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -18.05,
+        "lufs": -18.44,
         "cents": -55.76,
-        "brightness": 1040
+        "brightness": 1150
       },
       {
-        "lufs": -18.34,
+        "lufs": -18.37,
         "cents": -14.51,
-        "brightness": 1016
+        "brightness": 1234
       },
       {
-        "lufs": -17.89,
+        "lufs": -18.04,
         "cents": 49.96,
-        "brightness": 990
+        "brightness": 1537
       },
       {
-        "lufs": -18.48,
+        "lufs": -18.01,
         "cents": -43.84,
-        "brightness": 1187
+        "brightness": 884
       }
     ]
   },
@@ -601,19 +601,19 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -29.21,
-        "cents": -48.36,
-        "brightness": 717
-      },
-      {
-        "lufs": -29.57,
-        "cents": 44.18,
-        "brightness": 702
-      },
-      {
         "lufs": -28.82,
+        "cents": -48.36,
+        "brightness": 634
+      },
+      {
+        "lufs": -28.84,
+        "cents": 44.18,
+        "brightness": 720
+      },
+      {
+        "lufs": -29.41,
         "cents": 16.96,
-        "brightness": 700
+        "brightness": 714
       }
     ]
   },
@@ -668,24 +668,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -23.64,
+        "lufs": -23.31,
         "cents": -47.31,
-        "brightness": 845
+        "brightness": 874
       },
       {
-        "lufs": -23.16,
+        "lufs": -23.44,
         "cents": -18.19,
-        "brightness": 830
+        "brightness": 892
       },
       {
-        "lufs": -23.03,
+        "lufs": -23.24,
         "cents": 0.26,
-        "brightness": 800
+        "brightness": 844
       },
       {
-        "lufs": -23.14,
+        "lufs": -23.29,
         "cents": 20.05,
-        "brightness": 899
+        "brightness": 920
       }
     ]
   },
@@ -702,7 +702,7 @@
       "wall_slam_4.wav"
     ],
     "lufs": -8.9,
-    "target_lufs": -19.9,
+    "target_lufs": -23.9,
     "onset_offset_ms": -28.1,
     "retrigger_ms": 100,
     "jitter_cents": 18.75,
@@ -710,24 +710,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -20.06,
+        "lufs": -23.8,
         "cents": -27.54,
-        "brightness": 2074
+        "brightness": 1595
       },
       {
-        "lufs": -19.72,
+        "lufs": -23.7,
         "cents": 41.48,
-        "brightness": 2139
+        "brightness": 1529
       },
       {
-        "lufs": -19.52,
+        "lufs": -23.81,
         "cents": -44.97,
-        "brightness": 2138
+        "brightness": 1578
       },
       {
-        "lufs": -19.91,
+        "lufs": -23.58,
         "cents": 12.46,
-        "brightness": 1861
+        "brightness": 1607
       }
     ]
   },
@@ -1394,24 +1394,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -24.97,
+        "lufs": -24.77,
         "cents": -53.97,
+        "brightness": 731
+      },
+      {
+        "lufs": -24.84,
+        "cents": 5.69,
+        "brightness": 779
+      },
+      {
+        "lufs": -24.66,
+        "cents": 21.08,
         "brightness": 705
       },
       {
         "lufs": -24.88,
-        "cents": 5.69,
-        "brightness": 667
-      },
-      {
-        "lufs": -24.38,
-        "cents": 21.08,
-        "brightness": 711
-      },
-      {
-        "lufs": -24.86,
         "cents": 8.82,
-        "brightness": 647
+        "brightness": 602
       }
     ]
   },
@@ -1700,24 +1700,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -21.85,
+        "lufs": -22.58,
         "cents": 35.05,
-        "brightness": 1832
+        "brightness": 2056
       },
       {
-        "lufs": -21.83,
+        "lufs": -21.82,
         "cents": -0.15,
-        "brightness": 2005
+        "brightness": 1865
       },
       {
-        "lufs": -22.34,
+        "lufs": -22.59,
         "cents": -15.37,
-        "brightness": 1960
+        "brightness": 2025
       },
       {
-        "lufs": -22.12,
+        "lufs": -22.26,
         "cents": -11.79,
-        "brightness": 2009
+        "brightness": 2033
       }
     ]
   },
@@ -1744,29 +1744,29 @@
     "lead_ms": 60,
     "variants": [
       {
-        "lufs": -23.46,
+        "lufs": -23.07,
         "cents": 48.34,
-        "brightness": 4681
+        "brightness": 4777
       },
       {
-        "lufs": -22.89,
+        "lufs": -23.15,
         "cents": -33.68,
-        "brightness": 4493
+        "brightness": 4943
       },
       {
-        "lufs": -23.36,
+        "lufs": -23.02,
         "cents": 46.12,
-        "brightness": 4700
+        "brightness": 5180
       },
       {
-        "lufs": -23.46,
+        "lufs": -23.32,
         "cents": -7.86,
-        "brightness": 4452
+        "brightness": 4820
       },
       {
-        "lufs": -22.99,
+        "lufs": -22.66,
         "cents": 49.78,
-        "brightness": 4380
+        "brightness": 4969
       }
     ]
   },
@@ -2086,29 +2086,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -20.71,
+        "lufs": -20.59,
         "cents": 25.46,
-        "brightness": 2515
+        "brightness": 2487
       },
       {
-        "lufs": -20.6,
+        "lufs": -20.46,
         "cents": 22.91,
-        "brightness": 2337
+        "brightness": 2339
       },
       {
-        "lufs": -20.78,
+        "lufs": -20.43,
         "cents": -37.22,
-        "brightness": 2359
+        "brightness": 2356
       },
       {
-        "lufs": -20.64,
+        "lufs": -20.41,
         "cents": 37.17,
-        "brightness": 2592
+        "brightness": 2760
       },
       {
-        "lufs": -20.37,
+        "lufs": -20.18,
         "cents": -45.22,
-        "brightness": 2483
+        "brightness": 2592
       }
     ]
   },
@@ -2212,29 +2212,29 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -25.4,
+        "lufs": -25.3,
         "cents": 27.43,
-        "brightness": 1678
+        "brightness": 1665
       },
       {
-        "lufs": -25.11,
+        "lufs": -25.5,
         "cents": 31.85,
-        "brightness": 1581
-      },
-      {
-        "lufs": -25.58,
-        "cents": 52.35,
-        "brightness": 1491
-      },
-      {
-        "lufs": -25.29,
-        "cents": 18.5,
-        "brightness": 2005
+        "brightness": 1797
       },
       {
         "lufs": -25.79,
+        "cents": 52.35,
+        "brightness": 1765
+      },
+      {
+        "lufs": -25.6,
+        "cents": 18.5,
+        "brightness": 1626
+      },
+      {
+        "lufs": -25.67,
         "cents": -17.11,
-        "brightness": 1819
+        "brightness": 1461
       }
     ]
   },
@@ -2343,24 +2343,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -26.43,
+        "lufs": -25.98,
         "cents": -0.0,
-        "brightness": 1887
+        "brightness": 1873
       },
       {
-        "lufs": -26.22,
+        "lufs": -26.13,
         "cents": -0.0,
-        "brightness": 1963
+        "brightness": 2085
       },
       {
-        "lufs": -26.3,
+        "lufs": -26.18,
         "cents": 0.0,
-        "brightness": 2114
+        "brightness": 2218
       },
       {
-        "lufs": -26.4,
+        "lufs": -26.33,
         "cents": 0.0,
-        "brightness": 1953
+        "brightness": 2084
       }
     ]
   },
@@ -2384,19 +2384,19 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -20.93,
+        "lufs": -20.67,
         "cents": -0.0,
-        "brightness": 1018
+        "brightness": 1389
       },
       {
-        "lufs": -20.47,
+        "lufs": -20.87,
         "cents": -0.0,
-        "brightness": 999
+        "brightness": 2042
       },
       {
-        "lufs": -20.27,
+        "lufs": -20.76,
         "cents": -0.0,
-        "brightness": 1259
+        "brightness": 1637
       }
     ]
   },
@@ -2612,14 +2612,14 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -22.91,
+        "lufs": -22.85,
         "cents": 0.0,
-        "brightness": 709
+        "brightness": 677
       },
       {
-        "lufs": -22.76,
+        "lufs": -22.5,
         "cents": 0.0,
-        "brightness": 704
+        "brightness": 671
       }
     ]
   },
@@ -2790,22 +2790,22 @@
     "lead_ms": 46,
     "variants": [
       {
-        "lufs": -21.56,
+        "lufs": -21.79,
         "cents": 8.58,
         "brightness": 731
       },
       {
-        "lufs": -21.52,
+        "lufs": -21.68,
         "cents": -26.64,
-        "brightness": 800
+        "brightness": 637
       },
       {
-        "lufs": -21.13,
+        "lufs": -21.44,
         "cents": -12.99,
-        "brightness": 685
+        "brightness": 636
       },
       {
-        "lufs": -21.73,
+        "lufs": -21.71,
         "cents": -15.03,
         "brightness": 720
       }
@@ -2910,24 +2910,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -18.55,
+        "lufs": -18.64,
         "cents": -0.0,
-        "brightness": 1401
+        "brightness": 885
       },
       {
-        "lufs": -18.71,
+        "lufs": -18.65,
         "cents": 0.0,
-        "brightness": 1202
+        "brightness": 943
       },
       {
-        "lufs": -18.88,
+        "lufs": -18.65,
         "cents": 0.0,
-        "brightness": 1248
+        "brightness": 1222
       },
       {
-        "lufs": -18.76,
+        "lufs": -18.68,
         "cents": -0.0,
-        "brightness": 1034
+        "brightness": 756
       }
     ]
   },
@@ -3060,19 +3060,19 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -22.09,
+        "lufs": -21.58,
         "cents": 33.12,
-        "brightness": 3611
+        "brightness": 3382
       },
       {
-        "lufs": -21.49,
+        "lufs": -22.01,
         "cents": 2.96,
-        "brightness": 3333
+        "brightness": 3349
       },
       {
-        "lufs": -22.11,
+        "lufs": -21.93,
         "cents": -13.5,
-        "brightness": 3657
+        "brightness": 3393
       }
     ]
   },
@@ -3454,19 +3454,19 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -30.35,
+        "lufs": -30.03,
         "cents": 48.18,
-        "brightness": 548
+        "brightness": 261
       },
       {
-        "lufs": -29.98,
+        "lufs": -30.21,
         "cents": 35.8,
-        "brightness": 382
+        "brightness": 355
       },
       {
-        "lufs": -30.56,
+        "lufs": -30.44,
         "cents": -35.18,
-        "brightness": 397
+        "brightness": 457
       }
     ]
   },
@@ -3527,24 +3527,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -22.46,
+        "lufs": -21.87,
         "cents": 19.17,
-        "brightness": 459
+        "brightness": 391
       },
       {
-        "lufs": -22.44,
+        "lufs": -22.38,
         "cents": 16.54,
-        "brightness": 476
+        "brightness": 469
       },
       {
-        "lufs": -22.11,
+        "lufs": -21.9,
         "cents": -11.6,
-        "brightness": 456
+        "brightness": 330
       },
       {
-        "lufs": -22.44,
+        "lufs": -21.86,
         "cents": 34.49,
-        "brightness": 428
+        "brightness": 437
       }
     ]
   },
@@ -3915,24 +3915,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -34.44,
+        "lufs": -34.26,
         "cents": 0.0,
-        "brightness": 853
+        "brightness": 867
       },
       {
-        "lufs": -34.1,
+        "lufs": -34.26,
         "cents": 0.0,
-        "brightness": 788
+        "brightness": 905
       },
       {
-        "lufs": -34.07,
+        "lufs": -34.54,
         "cents": 0.0,
-        "brightness": 765
+        "brightness": 780
       },
       {
-        "lufs": -33.89,
+        "lufs": -34.2,
         "cents": 0.0,
-        "brightness": 925
+        "brightness": 933
       }
     ]
   },
@@ -3991,7 +3991,7 @@
       "whip_wuff_4.wav"
     ],
     "lufs": -16.4,
-    "target_lufs": -27.4,
+    "target_lufs": -20.4,
     "onset_offset_ms": 26.0,
     "retrigger_ms": 84,
     "jitter_cents": 0.0,
@@ -3999,24 +3999,24 @@
     "muted": false,
     "variants": [
       {
-        "lufs": -27.69,
+        "lufs": -20.24,
         "cents": 0.0,
-        "brightness": 1247
+        "brightness": 3616
       },
       {
-        "lufs": -27.26,
+        "lufs": -20.2,
         "cents": -0.0,
-        "brightness": 1370
+        "brightness": 3707
       },
       {
-        "lufs": -27.75,
+        "lufs": -20.57,
         "cents": 0.0,
-        "brightness": 1500
+        "brightness": 3684
       },
       {
-        "lufs": -27.36,
+        "lufs": -20.56,
         "cents": 0.0,
-        "brightness": 1501
+        "brightness": 3489
       }
     ]
   },

@@ -42,7 +42,10 @@ func _forget(f: Fighter) -> void:
 
 
 func _direct(kind: StringName, point: Vector3, f: Fighter) -> void:
-	bank.play_event(kind, {source = f.get_instance_id(), position = point})
+	var ctx := {source = f.get_instance_id(), position = point}
+	bank.play_event(kind, ctx)
+	if kind == &"throw_release":
+		bank.play_throw_air(ctx)
 
 
 func _hazard(source: Fighter, damage: int, f: Fighter) -> void:
@@ -146,6 +149,8 @@ func _swing(f: Fighter, ctx: Dictionary) -> void:
 	if f and f.action.ends_with("kick"):
 		# Fighter startup is expressed in authored 60 Hz frames at both rates.
 		bank.play_kick_swing(ctx, f._window().x * 1000.0 / 60)
+	elif f and f.action == &"heavy_punch":
+		bank.play_heavy_swing(ctx, f._window().x * 1000.0 / 60)
 	else:
 		bank.play_event(&"swing_pop", ctx)
 

@@ -132,6 +132,20 @@ func _timing(bank: Bank) -> void:
 	_check(air.volume_db == bank.volume_db - 13 and ctx.gain_db == -2 and not ctx.has("offset_ms"),
 			"quiet swing without changing contact")
 	bank.stop_all()
+	bank.play_throw_air(ctx, 166)
+	air = bank._voices.back()
+	_check(air.event == &"whip_wuff" and is_equal_approx(air.due - bank._clock, 80)
+			and air.pitch_scale < .85 and not ctx.has("air_rate"), "86 ms throw air")
+	bank.stop_all()
+	bank.play_heavy_swing(ctx, 156)
+	air = bank._voices.back()
+	_check(air.event == &"swing_pop" and is_equal_approx(air.due - bank._clock, 90)
+			and ctx.gain_db == -2, "66 ms heavy wind-up")
+	bank.stop_all()
+	for event in [&"wall_slam", &"ko_hit"]:
+		bank.play_event(event)
+		_check(not bank._voices.back().pending, str(event) + " delayed by wind-up")
+	bank.stop_all()
 
 
 func _playback(bank: Bank, hz: int) -> void:

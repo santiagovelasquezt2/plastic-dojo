@@ -25,6 +25,8 @@ const MAX_VOICES := 16
 const DIRECTORY := "res://assets/audio/sfx/"
 const SEED := 0xD0A0
 const KICK_LEAD_MS := 90.0
+const THROW_LEAD_MS := 86.0
+const HEAVY_LEAD_MS := 66.0
 const ROOM := &"Dojo SFX room"
 # Exact external keys from events_voice_ui.json. Avoid sending unrelated names
 # to optional nodes or making this bank depend on another lane's assets.
@@ -204,6 +206,23 @@ func play_kick_swing(ctx: Dictionary, startup_ms: float) -> int:
 	return play_event(&"whip_wuff", air)
 
 
+## The air belongs to the moving body. A surprise wall collision or KO
+## must never wait for a wind-up. Only timed playback knows the flight time.
+func play_throw_air(ctx: Dictionary, flight_ms := 0.0) -> int:
+	var air := ctx.duplicate()
+	air.offset_ms = maxf(0, flight_ms - THROW_LEAD_MS)
+	air.gain_db = float(ctx.get("gain_db", 0)) - 16
+	air.air_rate = .77
+	return play_event(&"whip_wuff", air)
+
+
+func play_heavy_swing(ctx: Dictionary, startup_ms: float) -> int:
+	var air := ctx.duplicate()
+	air.offset_ms = maxf(0, startup_ms - HEAVY_LEAD_MS)
+	air.gain_db = float(ctx.get("gain_db", 0)) + 4
+	return play_event(&"swing_pop", air)
+
+
 func play_event(event_id: StringName, ctx := {}) -> int:
 	if not manifest.has(event_id):
 		if event_id in VOICE_KEYS:
@@ -225,6 +244,8 @@ func play_event(event_id: StringName, ctx := {}) -> int:
 	var take := _choose(event_id, row, ctx)
 	var jitter := float(row.jitter_cents)
 	var pitch := pow(2, _rng.randf_range(-jitter, jitter) / 1200.0)
+	if event_id == &"whip_wuff":
+		pitch *= float(ctx.get("air_rate", 1))
 	var stage := spatial(ctx.position) if ctx.has("position") else Vector2.ZERO
 	var intensity := clampf(ctx.get("intensity", 1.0), 0.0, 1.0)
 	var gain := stage.y + float(ctx.get("gain_db", 0)) + lerpf(-14, 0, sqrt(intensity))

@@ -673,7 +673,7 @@ func _air_jump(move: StringName, dt: float) -> void:
 		return
 	_clear_motion()
 	_jump_take = 0 if wall else 1
-	audio_cue.emit(&"jump", origin)
+	audio_cue.emit(&"jump", pelvis.global_position)
 	if wall:
 		facing = wall
 	else:

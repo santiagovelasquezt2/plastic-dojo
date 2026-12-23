@@ -24,7 +24,7 @@ VOICE = {
 # Mixed stereo measurements include simultaneous layers. Start 11 LU below
 # the scene. Reserve more room for narrow lines, split components and Foley.
 TRIM = {
-    "punch_light": -9,
+    "whip_wuff": 7, "punch_light": -13, "wall_slam": -4,
     "combo_ping": -8, "star_zip": -10, "star_hit": -2, "ko_rays": -5,
     "pot_body": -3, "ceramic_break": -3, "ceramic_scatter": -5,
     "lightning_bass": -4, "lightning_zap": -2, "slam_boom": -3, "slam_crack": -2,
@@ -78,19 +78,19 @@ SHAPES = {
     "star_hit": ("R1134,2540,4220/1/82 + N1450-10100/1/47 + N245-1480/16/74 + R89,168/51/108 + R9504/4/41@64", [-5, -3, -3, 0, -9]),
     "noodles": ("S891>221/23/82 + N160-1790/17/183 + R91,485,2332/4/73@105 + N730-3740/67/144 + S71>118/11/134 + Q140/23/161@71 + R755,1760/34/116@127", [-6, 0, -3, -6, -5, -1, -5]),
     "ko_rays": ("S930>193/28/41 + R243,381,570/9/59 + N1740-9010/26/39 + N230-1810/17/46", [-4, -3, -6, 0]),
-    "target_bare": ("R1120,2310,3750/2/84 + N525-3990/3/65 + S404>157/16/33 + R70,132/21/85 + R8790,5520/3/32@12 + R132,282/12/67@10", [-4, -4, -6, 1, -10, -5]),
+    "target_bare": ("R1120,2310,3750/2/84 + N525-3990/3/65 + S404>157/16/33 + R70,132/21/85 + R8790,5520/3/42@12 + R132,282/12/67@10 + N6570-9950/9/77@7", [-4, -4, -6, 0, -8, -6, -4]),
     "whip_snap": ("N1560-3100/3/32 + R2110,2255,2480/2/18 + N3460-7850/1/11 + N960-2920/3/33@41 + R2255,2480/4/25@44", [-3, -5, -7, 0, -4]),
-    "whip_wuff": ("N470-1150/24/32 + R719,807,860/33/27 + S987>495/40/28 + N1130-4170/42/27", [-1, -7, -9, 0]),
     "swing_pop": ("R632,558,981/2/16 + S702>434/8/24 + N450-3450/1/12 + N1050-4350/11/22", [0, -3, -4, -5]),
     "nunchaku_swing": ("S745>158/20/33 + N221-1740/12/42 + N2100-6770/6/23 + N690-4130/43/43", [-6, -3, -4, 0]),
     "land_soft": ("S242>129/12/42 + R492,1103/1/23 + N430-3430/1/32 + Q444/7/48 + R940,1520/8/36@60", [-4, -3, -2, -2, -7]),
     "slam_charge": ("N1200-6750/16/51 + S271>800/56/69 + R153,306/35/469 + R77,41/30/173 + N1730-6880/47/124@146", [0, -6, -7, -5, -12]),
     "slam_crack": ("N1770-8460/7/65 + N432-2340/12/98 + R438,923/1/31 + N1610-3690/15/90", [1, -3, -6, -1]),
     "slam_boom": ("S159>53/17/34 + R52,61/38/34 + N38-320/30/92 + N470-5260/25/74 + R53/60/188@99", [-5, 0, -8, -8, -11]),
-    "head_contact": ("N1600-7850/1/19 + R780,1660,3290/1/28 + N310-2770/78/83 + S575>221/90/55", [-9, -6, 0, -7]),
+    "head_contact": ("N1600-7850/1/19 + R780,1660,3290/1/28 + N310-2770/78/83"
+                     " + R224,365,582/75/42 + N120-425/85/65", [-9, -6, 0, -9, -7]),
     "pot_body": ("S209>101/16/84 + N210-1420/4/108 + R334,750,1650/3/62 + N820-6570/14/135", [-10, -1, -7, 0]),
     "gold_pickup": ("S310>611/12/66 + R561,1314,3110/1/26 + N760-7060/6/61 + S156>75/5/47", [-4, -3, 0, -6]),
-    "firefly_contact": ("N1850-10130/5/58 + S241>87/15/30 + N920-7450/9/74@223 + R88,174/36/198 + N260-2650/35/215", [-4, -4, -6, 0, 1]),
+    "firefly_contact": ("N1850-10130/5/58@4 + S241>87/15/30 + N920-7450/9/74@223 + R88,174/36/198 + N260-2650/35/215 + N1850-4970/1/22", [-3, -4, -6, 1, 0, -6]),
     "land_plank": ("R254,575,1040/2/31 + S244>126/8/40 + N600-3610/1/15 + R772,481/38/87 + N520-4760/31/65", [-4, -11, -6, 0, -7]),
     "ball_deflect": ("R827,1810,3700/1/27 + N1300-7900/2/14 + S492>912/13/20 + R73,140/51/20 + N240-1430/29/30", [-8, -13, -9, 0, -4]),
     "fish_goal": ("S163>49/29/144 + N75-1050/8/92 + S678>1510/115/162@77 + R54,110/66/452 + N540-4210/77/407 + R218,432/113/338@207 + N49-202/53/373@105", [-5, -3, -6, -4, -3, -8, 1]),
@@ -141,14 +141,14 @@ def loudness(x):
 # late pieces beyond the first packet measured by the study.
 CONTACT = {"punch_light", "kick_body", "wall_slam", "ko_hit", "ceramic_break", "lightning_zap"}
 TAIL_END_MS = {
-    "punch_light": 154, "kick_body": 348, "wall_slam": 1080, "ko_hit": 940,
-    "ceramic_break": 676, "lightning_zap": 1100, "lightning_bass": 760,
+    "punch_light": 299, "kick_body": 504, "wall_slam": 798, "ko_hit": 896,
+    "ceramic_break": 1030, "lightning_zap": 1360, "lightning_bass": 760,
     "kick_launch": 417, "slam_crack": 426,
     "slam_boom": 390, "ceramic_scatter": 263, "statue_pickup": 275,
     "target_debris": 295, "firefly_contact": 539, "firefly_chain": 412,
     "fish_goal": 943, "ring_out": 414, "lightning_summon": 234,
     "meditate_pulse": 209, "swing_pop": 119, "impact_bark": 305,
-    "staff_lift": 82, "whip_wuff": 124, "star_zip": 114,
+    "staff_lift": 82, "whip_wuff": 208, "star_zip": 114,
 }
 
 # Quiet, secondary impacts. (delay range, lower mode, gain, decay).
@@ -188,6 +188,20 @@ FOLLOW = {
 }
 
 
+# Direct edge relative to the body peak. For softer touches the audible
+# difference is primarily in the release, not the high octave.
+IMPACT_EDGE = {
+    "swing_pop": -22, "punch_rise": -33, "kick_launch": -37, "combo_follow": -34,
+    "torso_contact": -26, "juggle_hit": -14, "fighter_grab": -35, "throw_release": -51,
+    "staff_body": -23, "pot_body": -23, "target_bare": -24, "star_hit": -11,
+    "land_hard": -36, "ball_deflect": -29, "nunchaku_swing": -34,
+    "head_contact": -25, "low_contact": -27, "aerial_strike": -27,
+}
+
+
+EXTENDED = set(IMPACT_EDGE) | {"statue_pickup", "firefly_contact", "slam_crack", "whip_wuff"}
+
+
 def taper(length):
     """Smooth pressure release with zero slope at both ends."""
     return np.cos(np.linspace(0, np.pi/2, length))**2
@@ -214,10 +228,13 @@ class Take:
         if "steps" in p:
             step = p["steps"][index]
             end = max([0] + [d for d, _ in step["echoes"]]) + 193
+        if self.name in EXTENDED and self.name != "whip_wuff":
+            end += 142
         self.output = np.zeros(samples(end))
+        self.exciter = np.zeros_like(self.output)
         if "steps" in p:
             self.bell(step)
-        elif self.name in CONTACT or self.name in ("ceramic_scatter", "lightning_bass"):
+        elif self.name in CONTACT or self.name in ("ceramic_scatter", "lightning_bass", "whip_wuff"):
             getattr(self, self.name)()
         else:
             recipe = p["recipe"]
@@ -230,13 +247,23 @@ class Take:
                 self.burst("R1340,2310,3060", .6, 17, -12)
             if self.name in FOLLOW:
                 self.recipe(*FOLLOW[self.name])
+            if self.name == "statue_pickup":
+                self.edge(-64)
+            if self.name in IMPACT_EDGE:
+                self.edge(IMPACT_EDGE[self.name])
+                if self.name == "swing_pop":
+                    self.burst("N1290-11600", 21, 31, -15)
+                if self.name in RATTLES:
+                    f = RATTLES[self.name][2]
+                    self.grains(4, 67, 6, f*1.3, min(5*f, 5900), -13, 10)
 
-    def add(self, x, gain, delay):
+    def add(self, x, gain, delay, *, direct=False):
         i = samples(delay)
         n = min(len(x), len(self.output)-i)
         if n <= 0:
             return
-        self.output[i:i+n] += db(gain)*unit(x[:n])
+        destination = self.exciter if direct else self.output
+        destination[i:i+n] += db(gain)*unit(x[:n])
 
     def drift(self, t, spacing):
         grid = np.arange(0, t[-1]+spacing, spacing)
@@ -259,7 +286,7 @@ class Take:
             x = .47*x + .53*driven/max(driven.std(), 1e-8)
         return x
 
-    def burst(self, spec, attack, decay, gain, delay=0, *, fixed=False, length=None):
+    def burst(self, spec, attack, decay, gain, delay=0, *, fixed=False, length=None, direct=False):
         kind, arg = spec[0], spec[1:]
         if not fixed:
             attack *= self.rng.uniform(.91, 1.09)
@@ -299,7 +326,7 @@ class Take:
             assert kind == "Q"
             x = signal.lfilter(*signal.iirpeak(float(arg)*self.pitch, self.rng.uniform(3, 7),
                                               fs=RATE), self.rng.standard_normal(n))
-        self.add(x*env, gain, delay)
+        self.add(x*env, gain, delay, direct=direct)
 
     def recipe(self, recipe, levels):
         for entry, gain in zip(recipe.split(" + "), levels, strict=True):
@@ -347,76 +374,123 @@ class Take:
         self.burst("N145-425", 2, 1.25*decay, gain+9)
         self.burst("Q287", 2.2, decay, gain+6)
 
+    def edge(self, level, delay=0):
+        """Short collision exciter. The upper octave dies before the body."""
+        self.burst("N2300-15500", .23, self.rng.uniform(.65, 1.25), level, delay, direct=True)
+        self.burst("N7600-13500", .41, self.rng.uniform(7, 14), level-5, delay, direct=True)
+
+    def grains(self, start, span, count, lo, hi, level, fall, *, slope=1.5):
+        """Poisson shot noise. Scattering rate and strike energy fall separately."""
+        # Invert the integrated rate conditional on the event count.
+        u = self.rng.random(self.rng.poisson(count))
+        times = -np.log1p(u*np.expm1(-slope))/slope
+        for a in times:
+            delay = start + span*a
+            f = self.rng.uniform(lo, hi)
+            gain = level + self.rng.uniform(-4, 2) - fall*a
+            # Local scraping, followed by a pair of bending modes. Limit
+            # upper modes below Nyquist even at the highest playback pitch.
+            self.burst(f"N{.58*f}-{min(14700, 1.8*f)}", .33, self.rng.uniform(.8, 2.5),
+                       gain, delay)
+            self.burst(f"R{f},{f*self.rng.uniform(1.22, 1.73)}", .52,
+                       self.rng.uniform(3, 10), gain-5, delay)
+
+    def whip_wuff(self):
+        # Leave the peak close to contact and keep air moving past the
+        # nominal 90 ms wind-up, even at the fastest playback pitch.
+        t = np.arange(len(self.output))*1000/RATE
+        peak = self.rng.uniform(68, 79)
+        envelope = np.sin(np.minimum(1, t/peak)*np.pi/2)**1.8
+        envelope *= np.exp(-np.maximum(0, t-peak)/29)
+        for lo, hi, gain in ((1220, 4380, 0), (3650, 7800, -7), (7300, 12700, -12)):
+            noise = filter_band(self.rng.standard_normal(len(t)), lo, hi, 4)
+            self.add(noise*envelope*(1+.15*self.drift(t, 8)), gain, 0)
+
     def punch_light(self):
-        self.pressure(181, 114, 22, -17)
-        self.burst("N1400-5100", .8, 11, 1)
-        self.burst("N510-3980", 1, 43, 0)
-        self.burst("Q370", 1.3, 29, -6)
-        self.burst("R370,846,1026", 1.2, 25, -8)
-        self.burst("R846,1120", 2, 44, -5, 3)
-        self.burst("N5500-8520", 1, 33, -10)
-        self.burst("N1650-4420", 3, 33, -5, self.rng.uniform(7, 13))
-        self.shell(-11)
+        self.pressure(181, 112, 19, -18)
+        self.burst("N1300-4880", .72, 11, 1)
+        self.burst("N510-3980", 1, 24, 0)
+        self.burst("Q370", 1.3, 23, -5)
+        self.burst("R370,846,1026", 1.2, 17, -7)
+        self.burst("Q846", 2, 32, -4, 3)
+        self.burst("N4550-7190", 1, 25, -11)
+        self.burst("N1150-4300", 10, 72, -8, 8)
+        self.shell(-12)
+        self.edge(-15.5)
+        self.grains(2, 48, 7, 1200, 4100, -7, 7)
 
     def kick_body(self):
-        self.pressure(193, 104, 41, -17)
-        self.burst("N280-3420", 1.2, 47, 0)
-        self.burst("N248-730", 3.5, 57, -2)
-        self.burst("N1400-4200", .8, 30, 1)
-        for freq, level in [(600, -3), (1900, -3), (3400, -5), (4500, -9)]:
-            self.burst(f"Q{freq}", 3, 48, level, self.rng.uniform(2, 8))
-        self.burst("R591,1131,1860", 2, 43, -6)
-        self.burst("R1905,3410,4526", 1.3, 43, -6)
-        self.burst("N3960-6850", 3, 32, -6)
-        # Short first contact over a longer, much quieter pressure release.
-        self.burst("N1180-4320", 20, 236, -10, 15)
-        self.burst("Q1820", 34, 185, -11, 34)
+        self.pressure(193, 104, 39, -19)
+        self.burst("N480-3420", 1.2, 39, -1)
+        self.burst("N248-730", 3.5, 46, -9)
+        self.burst("N1400-4200", .8, 28, 1)
+        for freq, level in [(600, -9), (1900, -3), (3400, -5), (4500, -10)]:
+            self.burst(f"Q{freq}", 3, 42, level, self.rng.uniform(2, 8))
+        self.burst("R591,1131,1860", 2, 30, -8)
+        self.burst("R1905,3410,4526", 1.3, 32, -9)
+        self.burst("N3960-6250", 3, 28, -11)
+        self.burst("N1030-4430", 17, 113, -10, 12)
         self.shell()
+        self.edge(-27)
+        self.grains(4, 83, 15, 1700, 4310, -4, 10)
+        self.grains(85, 194, 13, 1400, 3750, -15, 12)
 
     def wall_slam(self):
         rebound = self.rng.uniform(223, 237)
-        for at, gain in [(0, 0), (rebound, -4)]:
-            self.burst("N83-249", 2.5, 61, gain-3, at)
-            self.burst("Q185", 4, 63, gain-3, at)
-            self.burst("R292,500,812", 1, 42, gain-6, at)
-            self.burst("N330-2340", 1.3, 42, gain-1, at)
-        self.burst("Q76", 6, 127, -4)
+        for at, gain in [(0, 0), (rebound, -3)]:
+            self.burst("N83-249", 2.5, 48, gain, at)
+            self.burst("Q185", 4, 55, gain-1, at)
+            self.burst("R292,500,812", 1, 39, gain-6, at)
+            self.burst("N330-2340", 1.3, 38, gain-2, at)
+        self.burst("Q76", 6, 97, -3)
         self.burst("N1700-4750", 1, 18, 1)
         self.shell()
-        # Crush continues under the rebound. Start release around 270 ms.
+        self.edge(-28.5)
+        # The wall yields until the bounce. Strain releases quickly while
+        # dislodged chips keep striking, with a few much later returns.
         t = np.arange(len(self.output))*1000/RATE
-        crush = filter_band(self.rng.standard_normal(len(t)), 1910, 5250, 4)
-        crush *= np.interp(t, [0, 3, 70, 250, 285, 332], [0, .72, 1, .85, .53, 0])
-        self.add(crush*(1+.14*self.drift(t, 9)), 3, 0)
-        self.burst("Q2500", 22, 222, 1, length=347)
-        self.burst("N700-3340", 44, 224, -1, length=410)
-        self.burst("Q750", 46, 180, -3, 11, length=377)
-        self.burst("N1460-4980", 87, 208, -14, 197)
-        for delay in self.rng.uniform(180, 714, 22):
-            hz = self.rng.uniform(1550, 4590)
-            self.burst(f"Q{hz}", .9, self.rng.uniform(6, 23), -13-.029*(delay-180), delay)
+        crush = filter_band(self.rng.standard_normal(len(t)), 1730, 4900, 4)
+        crush *= (1-np.exp(-t/4))*np.exp(-np.maximum(0, t-245)/18)
+        self.add(crush*(1+.42*self.drift(t, 6)), 1, 0)
+        self.burst("Q2500", 24, 150, -1, length=340)
+        self.burst("N700-3340", 46, 123, -3, length=342)
+        self.burst("Q750", 31, 105, -4, 11, length=315)
+        self.grains(4, 260, 47, 1250, 4070, -2, 2, slope=.53)
+        self.grains(268, 355, 16, 2350, 4430, -22, 15)
+        self.burst("N2460-4390", 47, 184, -18, 247)
 
     def ko_hit(self):
-        # The 70 Hz fundamental is present in six study peak lists. Its
-        # stronger second partial and a beating gong carry on small speakers.
+        # A swept membrane with lossy, inharmonic modes and random tension.
+        # 150 -> 75 Hz in 120 ms. A later compression excites the same skin
+        # near the measured 140 Hz partial. No sustained bass oscillator.
         t = np.arange(len(self.output))*1000/RATE
-        root = 69.5*self.pitch
-        for harmonic, gain, hold, release in [(1, -4, 133, 117), (2, -5, 186, 208),
-                                                (8, -13, 46, 156), (8.08, -18, 54, 129)]:
-            env = (1-np.exp(-t/11))*np.exp(-np.maximum(0, t-hold)/release)
-            phase = self.rng.uniform(-np.pi, np.pi)
-            self.add(np.sin(2*np.pi*root*harmonic*t/1000+phase)*env, gain, 0)
-        self.burst("N75-270", 7, 85, -5)
-        self.burst("R466,844,1380", 2.2, 73, -5)
-        self.burst("N320-3690", 2.1, 74, 0)
-        self.burst("N1950-7600", 12, 67, -4)
-        self.burst("N2900-9260", 54, 75, -1, 22)
-        self.burst("Q3180", 69, 60, -2, 12)
-        self.burst("Q844", 79, 189, -4, 18)
-        # Dark slow-motion wash follows the initial crack.
-        self.burst("N367-2200", 89, 180, -5, 124)
-        self.burst("Q728", 92, 147, -10, 152)
-        self.burst("Q416", 120, 136, -13, 117)
+        freq = 69 + 81*np.exp(-t/46)
+        for ratio, gain, decay in ((1, 0, 90), (1.53, -5, 83), (2.17, -9, 61), (3.44, -12, 54)):
+            hz = freq*ratio*self.pitch*(1+.061*self.drift(t, 11))
+            phase = 2*np.pi*np.cumsum(hz)/RATE
+            wave = np.sin(phase+self.rng.uniform(-1, 1))*(1+.19*self.drift(t, 8))
+            shape = (1-np.exp(-t/6))*np.exp(-t/decay)
+            self.add(np.tanh(db(3)*wave)*shape, gain, 0)
+        self.burst("N70-240", 14, 76, -3)
+        self.burst("Q129", 33, 52, 1, 85)
+        self.burst("S158>98", 41, 47, 2, 83)
+        self.burst("N90-166", 35, 47, -3, 85)
+        self.burst("R466,844,1380", 1.6, 61, -6)
+        self.burst("N320-3690", .8, 71, 1)
+        self.burst("N1950-7150", .36, 54, -6)
+        self.edge(-26)
+        # Modal spread of a struck metal plate, with a persistent central
+        # partial. A broad noisy excitation decays under its beating ring.
+        for f, level in ((588, -14), (599, -10), (613, -16)):
+            self.burst(f"R{f}", 5, 147, level, self.rng.uniform(8, 18))
+        # A Q16 resonant skirt broadens the gong without another bass tone.
+        plate = signal.lfilter(*signal.iirpeak(598, 16, fs=RATE), self.rng.standard_normal(len(t)))
+        self.add(plate*(1-np.exp(-t/13))*np.exp(-t/155), -13, 8)
+        self.burst("Q844", 52, 159, -5, 18)
+        self.burst("N367-1600", 64, 214, -5, 93)
+        self.burst("N3710-9880", 18, 208, -12, 22)
+        self.grains(2, 174, 18, 1620, 6090, -8, 6)
+        self.grains(84, 590, 54, 3100, 8690, -15, 16)
 
     def pieces(self, count, start, end, level):
         # Conditional Poisson arrivals with exponentially decreasing rate.
@@ -431,27 +505,50 @@ class Take:
                 self.burst(f"R{f*1.025}", .51, 12, gain-8, at+self.rng.uniform(7, 24))
 
     def ceramic_break(self):
-        # Thin first edge, then the body of the crack, about a frame after
-        # the picture. The independently scored award still owns its ladder.
-        self.burst("N2430-8900", .55, 9, -1)
-        self.burst("R7730", .8, 81, -7, fixed=True)
-        self.burst("R3510,5500", 1.6, 55, -9)
+        # Fracture, vessel and rim share an impulse. Keep the strike distinct
+        # from the much lower, separately routed pot-on-fighter collision.
+        self.burst("N1430-4180", .63, 120, 1)
+        self.burst("Q3110", 3, 110, -1, 1)
+        self.burst("N2300-9700", 5, 67, -9, 4)
+        self.burst("N740-2060", 2, 78, -5, 2)
+        self.edge(-35)
+        self.burst("R7250", .74, 73, -9, fixed=True)
+        self.burst(f"R{7660/self.pitch}", .68, 83, -3, fixed=True)
+        self.burst("R3510,5500", 1.6, 49, -9)
+        self.membrane(872, 784, 310, 96, 411, -12)
+        self.burst("R281", 1.8, 83, -28, fixed=True)
+        self.burst("R481", 1.6, 92, -19)
+        self.burst("N235-605", 2, 63, -28)
         for f in (3190, 3820, 4780, 5500, 6260, 7880, 9200):
-            self.burst(f"R{f}", .7, self.rng.uniform(42, 103), -13, self.rng.uniform(3, 53))
-        self.burst("N1430-4180", 9, 128, -2, 41)
-        self.burst("Q3110", 28, 123, -3, 46)
-        self.burst("N2300-9700", 11, 109, -5, 44)
-        self.burst("N740-2060", 5, 102, -5, 45)
-        self.membrane(872, 784, 310, 111, 387, -12)
-        # Overlapping, independently struck fragments. A fine shushing
-        # layer fills spaces between the randomized contacts on the floor.
-        self.burst("N2480-10100", 65, 230, -13, 64)
-        for at in self.rng.uniform(46, 578, self.rng.poisson(42)):
-            f = self.rng.uniform(2500, 9710)
-            level = self.rng.uniform(-13, -7)-.021*(at-46)
-            self.burst("N2420-10100", .35, 2.8, level, at)
-            self.burst(f"Q{f}", .56, self.rng.uniform(15, 38), level-2, at)
-            self.burst(f"R{f}", .55, self.rng.uniform(6, 14), level-6, at)
+            self.burst(f"R{f}", .7, self.rng.uniform(42, 83), -13, self.rng.uniform(7, 39))
+        # Conditional Poisson arrivals with an exponentially thinning rate.
+        # A short impulse starts 2–4 damped modes. The contact keeps feeding
+        # each high-Q resonator as the fragment skitters over the ground.
+        count = self.rng.integers(35, 46)
+        # Stratify the late bounces so even a sparse take has some
+        # fragments returning to the floor after the initial collapse.
+        cdf = np.expm1(-2.1*np.array([0, .37, .48, .60, .72, 1]))/np.expm1(-2.1)
+        arrivals = [self.rng.uniform(a, b, n) for a, b, n in
+                    zip(cdf, cdf[1:], (count-10, 3, 3, 2, 2))]
+        for u in np.sort(np.concatenate(arrivals)):
+            a = -np.log1p(u*np.expm1(-2.1))/2.1
+            at = 4 + 824*a
+            # The first cluster skitters. Later pieces strike the floor
+            # once, with less sustained friction between distinct clinks.
+            gain = self.rng.uniform(-9, -4) - 11*min(a, .42)
+            impulse = 12 + 60*np.clip((a-.2)/.12, 0, 1)
+            self.burst("N2100-11500", .27, 1.04, gain-3, at)
+            for _ in range(self.rng.integers(2, 5)):
+                f = self.rng.uniform(1520, 9980)
+                q = self.rng.uniform(25, 60)
+                decay = self.rng.uniform(20, 70-41*a)
+                n = samples(6*decay)
+                t = np.arange(n)*1000/RATE
+                drive = self.rng.standard_normal(n)*np.exp(-t/decay)
+                drive[0] += impulse
+                ring = signal.lfilter(*signal.iirpeak(f, q, fs=RATE), drive)
+                ring[-samples(24):] *= taper(samples(24))
+                self.add(ring, gain-self.rng.uniform(3, 8), at)
 
     def ceramic_scatter(self):
         # Already delayed by CombatSound. A few lighter bounces, no second smash.
@@ -462,41 +559,39 @@ class Take:
         self.burst("N1520-5200", 4, 8, -5)
 
     def lightning_zap(self):
-        # Bright discharge leads the sustained arc. Limit detuning so the
-        # upper line remains distinct from the nearby award on a disc hit.
-        self.burst("N1820-9570", .66, 4, 2)
-        for f, gain in ((7390, -12), (2210, -18), (3010, -18)):
-            self.burst(f"R{f}", 1.2, 72, gain, fixed=True)
+        self.burst("N1600-5200", .48, 6, 1)
+        self.edge(-34)
+        for f, gain, tau in ((7250, -11, 72), (2500, -13, 62), (3200, -12, 55)):
+            self.burst(f"R{f}", .76, tau, gain, fixed=True)
+
         t = np.arange(len(self.output))*1000/RATE
-        hz = 120*self.pitch*(1+.042*self.drift(t, 20))
-        phase = 2*np.pi*np.cumsum(hz)/RATE
-        # Saturate the electrical buzz and the continuously excited
-        # low-mid band together. The separate bass cue carries the roll.
-        drive = signal.sawtooth(phase, .16)
-        low = filter_band(self.rng.standard_normal(len(t)), 80, 350)
-        hum = np.tanh(1.8*drive+.54*low/low.std()+.2)
-        bed = filter_band(hum, 75, 1060)
-        rise = np.interp(t, [0, 12, 47, 100], [0, .23, .89, 1])
-        self.add(bed*rise, -3, 0)
-        for lo, hi, level in [(47, 142, 2), (300, 1210, -2), (910, 3860, -7),
-                              (2210, 9400, -11)]:
-            noise = filter_band(self.rng.standard_normal(len(t)), lo, hi, 3)
-            noise *= rise*(1+.13*self.drift(t, 4)+.11*self.drift(t, 42))
-            self.add(noise, level, 0)
-        # A train of bipolar impulses excites a continuous, short-lived arc.
-        # Filter once so even closely spaced pairs interfere naturally.
-        sparks = np.zeros(len(t))
-        for at in self.rng.uniform(8, t[-1]-2, self.rng.poisson(317)):
+        rise = np.sin(np.clip((t-34)/9, 0, 1)*np.pi/2)**2
+        # The thunder lags the electric flash. Slow swells are independent
+        # of the short irregular discharges. No fixed-rate chopping.
+        swell = 3.7*np.exp(-((t-144)/72)**2) + 4*np.exp(-((t-550)/88)**2)
+        swell -= 2.5*np.exp(-((t-338)/76)**2)
+        release = np.maximum(0, t-1052)
+        roll = rise*db(swell+1.6*self.drift(t, 62))*np.exp(-release/59)
+        for lo, hi, gain in ((43, 139, 4), (98, 265, 0), (211, 430, 2.65), (315, 1090, -3)):
+            rumble = filter_band(self.rng.standard_normal(len(t)), lo, hi, 3)
+            self.add(roll*rumble, gain, 0)
+        # Uneven high-voltage arcs. Each short spark re-ionizes a broader
+        # filament. Discharge times are shared across the two upper bands.
+        arc = np.zeros(len(t))
+        at = self.rng.uniform(9, 19)
+        while at < 1035:
             i = samples(at)
-            j = i + samples(self.rng.uniform(.18, 1.12))
-            v = self.rng.choice([-1, 1])*self.rng.uniform(.11, 1)
-            sparks[i] += v
-            sparks[j] -= v
-        self.add(filter_band(sparks, 1650, 9220, 3), 1, 0)
-        field = filter_band(self.rng.standard_normal(len(t)), 2350, 9800)
-        arc = np.abs(sparks)
-        plasma = signal.lfilter([1], [1, -np.exp(-1/samples(3.7))], arc)
-        self.add(field*plasma, -2, 0)
+            arc[i] = self.rng.uniform(.58, 1)
+            self.burst("N2070-11000", .22, self.rng.uniform(.75, 1.6),
+                       self.rng.uniform(-2, 2), at)
+            at += self.rng.uniform(15, 60)
+        field = signal.lfilter([1], [1, -np.exp(-1/samples(8.6))], arc)
+        fade = np.exp(-np.maximum(0, t-1022)/16)
+        for lo, hi, level in ((740, 3350, -3), (2050, 10200, -2)):
+            plasma = filter_band(self.rng.standard_normal(len(t)), lo, hi, 3)
+            shape = .78+.22*self.drift(t, 19)+1.04*field
+            self.add(plasma*fade*shape*(1-np.exp(-t/9)), level, 0)
+        self.grains(7, 1020, 94, 1700, 7440, -12, 1, slope=.19)
 
     def lightning_bass(self):
         self.membrane(127, 54, 61, 88, 172, -6)
@@ -521,27 +616,45 @@ class Take:
         # Keep mono for Godot spatialization. Reflections vary in delay,
         # polarity and high-frequency absorption with the strike position.
         dry = unit(self.output)
+        if self.name in EXTENDED:
+            # Keep the room response alive after the driven layers settle.
+            dry = np.pad(dry, (0, samples(142)))
         wet = np.zeros_like(dry)
         wall = filter_band(dry, 165, 4680)
         for ms, gain in ((8.7, .129), (13.2, -.1), (20.8, .085), (31.3, -.058)):
             i = samples(ms+self.rng.uniform(-1, 1))
             wet[i:] += gain*wall[:-i]
-        t = np.arange(samples(164))/RATE
-        impulse = self.rng.standard_normal(len(t))*np.exp(-t/.037)
-        impulse[:samples(17)] = 0
-        impulse[-samples(40):] *= taper(samples(40))
-        wet += .11*signal.fftconvolve(wall, impulse/np.linalg.norm(impulse))[:len(wet)]
-        if self.name == "punch_light":
-            wet *= db(-12)
+        rt60 = {"punch_light": .235, "kick_body": .333, "wall_slam": .275,
+                "ko_hit": .363, "ceramic_break": .229, "lightning_zap": .228}.get(self.name)
+        if self.name in EXTENDED:
+            rt60 = .338
+        if rt60:
+            # Two reflection paths with different absorption and damping.
+            # The late field extends into the residual noise floor.
+            wet *= .29
+            for start, decay, gain in ((7, .59*rt60, .21), (21, rt60, .27)):
+                t = np.arange(round(RATE*decay))/RATE
+                impulse = self.rng.standard_normal(len(t))*np.exp(-6.91*t/decay)
+                impulse[:samples(start)] = 0
+                wet += gain*signal.fftconvolve(wall, impulse/np.linalg.norm(impulse))[:len(wet)]
+        else:
+            t = np.arange(samples(164))/RATE
+            impulse = self.rng.standard_normal(len(t))*np.exp(-t/.037)
+            impulse[:samples(17)] = 0
+            impulse[-samples(40):] *= taper(samples(40))
+            wet += .11*signal.fftconvolve(wall, impulse/np.linalg.norm(impulse))[:len(wet)]
         mix = np.tanh(1.23*unit(dry+wet))
-        # Filter after the saturation that generates upper harmonics.
-        cutoff = {"punch_light": 5350, "kick_body": 4900, "wall_slam": 5450,
-                  "ko_hit": 4990, "kick_launch": 4980, "throw_release": 4250,
+        # Keep the collision edge through the upper octave after saturation.
+        cutoff = {"statue_pickup": 4020, "kick_launch": 4980, "throw_release": 4250,
                   "combo_follow": 4980, "fighter_grab": 4920}.get(self.name)
+        if self.name in CONTACT:
+            cutoff = {"punch_light": 5450, "kick_body": 5200, "wall_slam": 5610,
+                      "ko_hit": 10500}.get(self.name, 15300)
         if cutoff:
             mix = signal.sosfilt(signal.butter(3, cutoff, fs=RATE, output="sos"), mix)
-        elif self.name == "ceramic_break":
-            mix = filter_band(mix, 395, 10600, 4)
+        # The tiniest collisions radiate directly. Body damping and room
+        # absorption must never low-pass this brief high-frequency edge.
+        mix[:len(self.exciter)] += self.exciter
         return mix
 
     def finish(self, target):
@@ -560,7 +673,7 @@ class Take:
             shape[:edge] = taper(edge)[::-1]
             shape[-edge:] = taper(edge)
             direct = np.max(abs(mix[:span])*shape)
-            lift = min(2.45, 1.05*abs(mix).max()/direct)
+            lift = 1.05*abs(mix).max()/direct
             mix[:span] *= 1 + (lift-1)*shape
         # Short diffuse residual, well below the foreground, also under
         # gaps between shard bounces and later bell returns.
@@ -578,9 +691,18 @@ class Take:
             mix[-fade:] = mix[-fade:]*np.cos(w) + mix[start-fade:start]*np.sin(w)
         else:
             fade = min(n//2, samples(np.clip(n/RATE*260, 44, 230)))
+            if self.name in EXTENDED:
+                fade = samples(80)
             if self.name == "lightning_zap":
-                fade = samples(48)
-            mix[-fade:] *= taper(fade)
+                # Let the low roll decay freely beneath the extinguished arc.
+                fade = samples(86)
+            if self.name in CONTACT or self.name in EXTENDED:
+                # Smooth exponential crossfade to the room floor. Any
+                # remaining signal is buried before the final 16-bit fade.
+                u = np.linspace(0, 1, fade)
+                mix[-fade:] *= np.exp(-7*u**2)
+            else:
+                mix[-fade:] *= taper(fade)
             floor[-samples(42):] *= taper(samples(42))
             mix += floor
         mix *= min(db(level-loudness(mix)), .77/abs(mix).max())

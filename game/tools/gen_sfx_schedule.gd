@@ -27,10 +27,18 @@ func _run() -> void:
 				ctx.step = cue.step
 			if cue.has("offset_ms"):
 				ctx.offset_ms = cue.offset_ms
-			if cue.id in ["kick_body", "kick_launch"]:
+			if cue.id in ["kick_body", "kick_launch", "wall_slam", "ko_hit"]:
 				var until_hit := float(ctx.delay_ms) + float(ctx.get("offset_ms", 0))
-				if not bank.play_kick_swing({}, until_hit):
-					push_error("Missing scheduled kick swing")
+				var lead := 0
+				match cue.id:
+					"wall_slam":
+						lead = bank.play_throw_air({}, until_hit)
+					"ko_hit":
+						lead = bank.play_heavy_swing({}, until_hit)
+					_:
+						lead = bank.play_kick_swing({}, until_hit)
+				if not lead:
+					push_error("Missing scheduled wind-up for " + cue.id)
 					quit(1)
 					return
 				results[job].append(_entry(bank, clock))
