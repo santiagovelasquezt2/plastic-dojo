@@ -36,8 +36,15 @@ const SLAM_GATHER := 27
 const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
-# At 20 m/s², v² / (2g) = 4 m and the apex falls at 19 frames (30 fps).
-const TOSS_SPEED := 12.65
+# U 11706–11766 (qDTqTf1FLE8, 60 fps): 9.92 m/s up and a fitted 12.46 m/s²
+# rise 3.94 m with the apex at 0.80 s, the ring at 1.00 s and the feet down at
+# 1.65 s. One curvature covers the whole flight; at 20 m/s² the apex came at
+# 0.60 s and the doll fell 0.2 s early. The vertical speed is TOSS_SPEED, with
+# a lean of TOSS_LEAN (4.4 m/s sideways, as before the refit) so the victim lands clear
+# of the thrower.
+const TOSS_SPEED := 9.92
+const TOSS_LEAN := .446
+const TOSS_GRAVITY := 12.46
 
 # 60 Hz frames: preparation, reach, recovery. See T 6592–6633, 6732–6765,
 # S 27949–27977. Heavy is a rising variant of the same directional attack.
@@ -1234,7 +1241,7 @@ func _take_throw(source: ActiveRagdollFighter, velocity: Vector3) -> void:
 	# Fit only the vertical toss arc, keeping normal jump gravity untouched.
 	var vertical := smoothstep(0.71, 1.0, pitch)
 	for part in _parts:
-		part.gravity_scale = lerpf(1, 12.46 / 20.0, vertical)
+		part.gravity_scale = lerpf(1, TOSS_GRAVITY / 20.0, vertical)
 	if toss:
 		# The hands separate in sequence. Keep the measured first release,
 		# then finish the push as the load clears the supporting hand.
@@ -1244,13 +1251,13 @@ func _take_throw(source: ActiveRagdollFighter, velocity: Vector3) -> void:
 func _finish_toss(side: int) -> void:
 	if not _up_toss or _wall_slammed:
 		return
-	_launch(Vector3(side * .35, 1, 0) * TOSS_SPEED)
+	_launch(Vector3(side * TOSS_LEAN, 1, 0) * TOSS_SPEED)
 	# U11706–40. The last supporting hand rolls the head over the
 	# belt at about 108 degrees/s without changing the ballistic arc.
 	_tumble(side * deg_to_rad(108.0))
-	# One ballistic acceleration through both halves of the flight.
+	# One fitted curvature through both halves of the flight (U 11706–11805).
 	for part in _parts:
-		part.gravity_scale = 1
+		part.gravity_scale = TOSS_GRAVITY / _world_gravity
 
 
 func _end_throw() -> void:
@@ -1846,9 +1853,7 @@ func _can_air_recover() -> bool:
 func _start_air_recovery() -> void:
 	_air_recover = 0.0
 	_curl = false
-	# A recovered fighter falls like a jumper, whatever the throw's fitted curvature.
-	for part in _parts:
-		part.gravity_scale = 1
+	# Keep the throw's fitted curvature: U ring to feet is 0.65 s with it.
 
 
 # U 11766–11805. Rotate the trunk upright about the mass centre, fold into the
