@@ -27,7 +27,7 @@ const SOUND := {
 # for a sharper silhouette on the largest shockwave.
 const ATLAS_ROWS := 12
 const CELL := 96
-enum { GLOW, BEAD, RIM, CLOUD, GUARD, FLAME, SHELL = 7, BUBBLE, RAY = 12, VAPOR, PLUME, CINDER, LIP, WASH, DOME = 20 }
+enum { GLOW, BEAD, RIM, CLOUD, GUARD, FLAME, SHELL = 7, DOME, RAY = 12, VAPOR, PLUME, CINDER, LIP, WASH, BUBBLE = 20 }
 const SHOCK_FRAME := 8
 const CHARGE_SETTLE := 15
 const ARC_ANGLES := [0.17, 1.33, 2.66, 3.99]
@@ -75,7 +75,7 @@ func _ready() -> void:
 	global_transform = Transform3D.IDENTITY
 	mesh = _batch
 	if _atlas == null:
-		_atlas = _make_atlas()
+		_atlas = ImageTexture.create_from_image(_make_atlas())
 	for mat in [_light, _alpha, _containment, _afterglow]:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -95,7 +95,7 @@ func _ready() -> void:
 
 
 # Analytical opacity masks, shared by every particle in both renderers.
-func _make_atlas() -> Texture2D:
+func _make_atlas() -> Image:
 	var image := Image.create_empty(CELL * 2, CELL * ATLAS_ROWS, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.057
@@ -133,18 +133,18 @@ func _make_atlas() -> Texture2D:
 			var ridge := exp(-pow(d / 0.021, 2))
 			var haze := exp(-pow(d / 0.068, 2))
 			var rim := (0.70 * ridge + 0.30 * haze) * (0.94 + 0.15 * n - 0.13 * p.y)
-			image.set_pixel(x, 4 * CELL + y, Color(Color.WHITE, rim))
+			image.set_pixel(x, 10 * CELL + y, Color(Color.WHITE, rim))
 	# Bottom half stays clear below the deck. The advancing front is
 	# one broad band of ionised air with a diffuse interior.
 	for y in 2 * CELL:
 		for x in 2 * CELL:
 			var r := (Vector2(x, y) + Vector2.ONE * 0.5).distance_to(Vector2.ONE * CELL) / (0.98 * CELL)
 			var rim := exp(-pow((r - .77) / .125, 2))
-			var density := (.22 + .78 * rim) * (1 - smoothstep(.83, .99, r))
+			var density := (.31 + .69 * rim) * (1 - smoothstep(.83, .99, r))
 			density *= smoothstep(CELL - 4, CELL + 1, y)
-			var blue := Color("194aff").lerp(Color("396bff"), rim)
-			image.set_pixel(x, 10 * CELL + y, Color(blue, density))
-	return ImageTexture.create_from_image(image)
+			var blue := Color("1442fa").lerp(Color("2964ff"), rim)
+			image.set_pixel(x, 4 * CELL + y, Color(blue, density))
+	return image
 
 
 func _impact_masks(image: Image, x: int, y: int, p: Vector2, r: float, n: float, grain: float) -> void:
@@ -425,11 +425,11 @@ func _draw_source(effect: Effect) -> void:
 			var center := Vector2(0, .02)
 			# Layer the broad blue backlight behind the silhouette, leaving
 			# only reflected sky light over the belt and shoulders.
-			_stamp(GLOW, center, Vector2(1.47, 1.28), Color("164aff"), pulse, 0, -.19)
-			_stamp(BEAD, center, Vector2(1.06, .92), Color("4b9cff"), pulse, 0, -.18)
+			_stamp(GLOW, center, Vector2(1.47, 1.28), Color("003aff"), pulse, 0, -.19)
+			_stamp(BEAD, center, Vector2(1.06, .92), Color("2776ff"), pulse, 0, -.18)
 			_stamp(GLOW, center, Vector2(.98, .98), ICE, pulse, 0, -.17)
 			_stamp(BEAD, center, Vector2(.76, .62), Color.WHITE, pulse, 0, -.16)
-			_stamp(GLOW, center, Vector2(1.05, .85), Color("528aff"), .22 * pulse, 0, .22)
+			_stamp(GLOW, center, Vector2(1.36, 1.1), Color("2174ff"), .44 * pulse, 0, .22)
 			for side in [-1, 1]:
 				var p := Vector2(side * .215, -.14 + .05 * sin(phase))
 				_glow(p, .43, Color("568fff"), .41 * pulse)
@@ -533,13 +533,13 @@ func _mist(effect: Effect, t: float) -> void:
 
 func _detonate(effect: Effect, t: float) -> void:
 	var dash := effect.kind == &"firefly_burst"
-	var grow := smoothstep(0, .22, t)
+	var grow := smoothstep(0, .16 if dash else .22, t)
 	var burn := 1 - smoothstep(.37 if dash else .12, .91, t)
-	var size := (.56 + .79 * grow) if dash else (.28 + .31 * grow)
-	_glow(Vector2.ZERO, size * 1.65, Color("173fff"), 1 - t * t)
+	var size := (.76 + .65 * grow) if dash else (.28 + .31 * grow)
+	_glow(Vector2.ZERO, size * 1.65, Color("034aff"), 1 - t * t)
 	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size, Color("287dff"), burn)
-	_glow(Vector2.ZERO, size, ICE, burn)
-	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.75 if dash else .43), Color.WHITE, burn)
+	_glow(Vector2.ZERO, size, Color("50aaff"), .92 * burn)
+	_stamp(BEAD, Vector2.ZERO, Vector2.ONE * size * (.69 if dash else .41), Color.WHITE, burn)
 	for i in (24 if dash else 9):
 		var dir := Vector2.from_angle(effect.phase + 2.4 * i)
 		var radius := (.26 + t * (.73 + .19 * sin(i * 5.1))) * size
@@ -593,12 +593,12 @@ func _draw_burst(effect: Effect) -> void:
 		&"slam":
 			# V2 20159–20176. A floor flash leads the cobalt shock front.
 			var size := .39 + .175 * f
-			var wave := smoothstep(1, 7, f) * (1 - smoothstep(11, 21, f))
+			var wave := smoothstep(1, 7, f) * (1 - smoothstep(11, 23, f))
 			_stamp(DOME, Vector2.ZERO, Vector2(size, size * .94), Color.WHITE, wave)
-			_stamp(GLOW, Vector2(0, .08), Vector2(1.75, 1.27), Color("165bff"), fade)
-			var core := 1 - smoothstep(9, 18, f)
-			_stamp(GLOW, Vector2(0, .08), Vector2(1.51, .84), ICE, core)
-			_stamp(BEAD, Vector2(0, .1), Vector2(.82, .49), Color.WHITE, core)
+			_stamp(GLOW, Vector2(0, .08), Vector2(1.64, 1.18), Color("165bff"), fade * .93)
+			var core := smoothstep(-1, 7, f) * (1 - smoothstep(9, 18, f))
+			_stamp(GLOW, Vector2(0, .08), Vector2(1.32, .78), ICE, .85 * core)
+			_stamp(BEAD, Vector2(0, .1), Vector2(.65, .41), Color.WHITE, .34 * fade + .66 * core)
 		&"winner":
 			_stamp(GLOW, Vector2.ZERO, Vector2(1.3, 1.7), Color("ffae42"), .45, 0, -.25)
 		&"ko":

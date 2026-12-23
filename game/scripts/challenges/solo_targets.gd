@@ -107,7 +107,7 @@ func _break(disc: Node3D) -> void:
 			mesh.surface_end()
 		var velocity := outward * 4 + Vector3.UP * 3
 		var origin := shard.position
-		var tween := create_tween()
+		var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		tween.tween_method(func(t: float) -> void:
 			shard.position = origin + velocity * t + Vector3.DOWN * 10 * t * t
 			shard.rotation = Vector3(3, 4, 7) * t

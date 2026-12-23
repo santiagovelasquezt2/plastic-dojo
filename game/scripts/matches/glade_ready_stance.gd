@@ -179,12 +179,15 @@ func _gesture(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 		var bend := lerpf(70, 84 + 5 * sin(tick * .12), lift)
 		var fore := lerpf(66, 163 + 5 * cos(tick * .14), lift)
 		_arms(leg, side * (bend - 76 * gather), side * (fore + 48 * gather), _frontal, .35)
+	elif fighter.action == &"lightning_ball":
+		# Cup the settled charge between the forearms at belt height.
+		_arms(leg, side * 35, -side * 64, _frontal, .39)
 	elif fighter.action == &"slam":
 		var raise := smoothstep(31, 49, t)
 		var drop := smoothstep(54, 60, t)
 		var rebound := smoothstep(62, 71, t)
-		var upper := lerpf(41, 151, raise) - 170 * drop + 53 * rebound
-		var lower := lerpf(-47, 161, raise) - 178 * drop - 56 * rebound
+		var upper := lerpf(34, 151, raise) - 170 * drop + 53 * rebound
+		var lower := lerpf(-108, 161, raise) - 178 * drop - 90 * rebound
 		_arms(leg, side * upper, side * lower, _frontal, .28 * (1 - raise + rebound))
 
 

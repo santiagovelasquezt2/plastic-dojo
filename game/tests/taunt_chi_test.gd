@@ -247,6 +247,9 @@ func _lightning() -> void:
 			_check(path.is_empty(), "no early release", i)
 			if i > 20 * step:
 				_check(f.frame == 18 and arena.vfx._tracked.has(f.get_instance_id()), "held orb", i)
+				for leg in arena._stances[0]._legs:
+					var forearm: Vector3 = leg.lower.global_basis * Vector3.DOWN
+					_check(leg.hip_socket.x * forearm.x < 0, "cupped grip", i)
 		f.release_action()
 		for i in 22 * step:
 			await physics_frame
@@ -310,6 +313,23 @@ class DrawProbe extends CombatVFX:
 
 func _effects() -> void:
 	var probe := DrawProbe.new()
+	# Inspect the same procedural pixels as the renderer, including the
+	# direction of the hemisphere and its width at several bearings.
+	var atlas := probe._make_atlas()
+	var cell := CombatVFX.CELL
+	for i in range(1, 18):
+		var axis := Vector2.from_angle(PI * i / 18)
+		var thickness := 0
+		for radius in range(15, cell):
+			var d := Vector2i((axis * radius).round())
+			var top := atlas.get_pixel(cell + d.x, 5 * cell + d.y)
+			var bottom := atlas.get_pixel(cell + d.x, 5 * cell - d.y)
+			if top.a > .56:
+				thickness += 1
+			if radius in [34, 69, 83]:
+				_check(top.b > .95 and top.r < .20 and top.a > .25, "cobalt dome", [i, radius, top])
+				_check(bottom.a < .01, "below floor clear", [i, radius])
+		_check(thickness >= 18 and thickness < 36, "broad shock front", [i, thickness])
 	var wave := probe._spawn(&"slam", Vector3.ZERO)
 	var charge := CombatVFX.Effect.new(&"charge", Vector3.ZERO, 1)
 	var last_width := 0.0
@@ -324,6 +344,8 @@ func _effects() -> void:
 		_check(dome[2].y > .9 * dome[2].x, "round shock front")
 		if frame >= 7 and frame <= 11:
 			_check(dome[4] > .95, "solid shock front")
+		if frame <= 1:
+			_check(dome[4] == 0 and probe.stamps[-1][4] < .45, "floor flash precedes wave")
 		last_width = dome[2].x
 		probe.stamps.clear()
 		charge.frame = frame
