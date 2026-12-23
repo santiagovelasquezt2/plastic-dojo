@@ -60,14 +60,14 @@ void fragment() {
 	vec3 water = COLOR.rgb * (1.0 + 0.25 * swell + 0.19 * ripple);
 	water += vec3(0.105, 0.105, 0.069) * crest;
 
-	// Intersect the reflected sightline with the five pilings at z = 42.
+	// Intersect the reflected sightline with the five pilings at z = 36.
 	vec2 eye = CAMERA_POSITION_WORLD.xz * 38.0;
-	float x = p.x + (eye.x - p.x) * (42.0 - p.y) / max(1.0, eye.y - p.y);
-	x = x / 0.928 + 320.0 + (swell + ripple) * 11.0;
+	float x = p.x + (eye.x - p.x) * (36.0 - p.y) / max(1.0, eye.y - p.y);
+	x = x / 0.937 + 320.0 + (swell + ripple) * 11.0;
 	float dx = min(min(abs(x-140.0), abs(x-233.0)), abs(x-301.0));
 	dx = min(dx, min(abs(x-401.0), abs(x-489.0)));
-	float shadow = (1.0 - smoothstep(2.0, 12.0, dx)) * smoothstep(33.0, 44.0, p.y);
-	water *= 1.0 - shadow * (1.0 - smoothstep(45.0, 124.0, p.y)) * 0.43;
+	float shadow = (1.0 - smoothstep(2.0, 12.0, dx)) * smoothstep(24.0, 36.0, p.y);
+	water *= 1.0 - shadow * (1.0 - smoothstep(38.0, 96.0, p.y)) * 0.66;
 
 	float fog = smoothstep(2500.0, 4880.0, -p.y);
 	EMISSION = display_color(mix(water, vec3(0.83, 0.78, 0.49), fog * 0.87));
@@ -82,13 +82,13 @@ void fragment() {
 	float radius = length(p);
 	float petals = cos(18.0 * atan(p.y, p.x + 0.00001));
 	float focus = smoothstep(0.37, 0.86, COLOR.r);
-	float edge = 0.87 + 0.095 * focus * petals;
-	float blur = mix(0.49, 0.30, focus);
+	float edge = 0.87 + 0.094 * focus * petals;
+	float blur = mix(0.50, 0.36, focus);
 	vec3 pink = vec3(0.51, 0.215, 0.33) * (1.0 + petals * focus * 0.08);
 	float center = 1.0 - smoothstep(0.09, 0.42, radius);
 	EMISSION = display_color(mix(pink, vec3(0.72, 0.56, 0.18), center));
 	ALBEDO = vec3(0.0);
-	ALPHA = (0.70 + focus * 0.11) * (1.0 - smoothstep(edge-blur, edge+blur, radius));
+	ALPHA = (0.70 + focus * 0.05) * (1.0 - smoothstep(edge-blur, edge+blur, radius));
 }
 """
 

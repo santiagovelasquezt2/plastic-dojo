@@ -31,16 +31,16 @@ void fragment() {
     float distance_z = -world.z;
     // Hold the carved whale, lamp and dock in focus. Rocks behind the stall,
     // the far water and the stones in front of the dock fall away separately.
-    float focus_loss = smoothstep(4.1, 7.8, distance_z);
+    float focus_loss = smoothstep(3.85, 7.5, distance_z);
     // Reserve the largest blur disc for objects in front of the lane.
     // The sea cuts through the same depths but stays closer to focus.
     float water = 1.0 - smoothstep(0.005, 0.04, abs(world.y + 24.0 / 38.0));
-    float near_blur = smoothstep(1.1, 3.7, -distance_z) * (1.0 - 0.51 * water);
-    focus_loss = max(focus_loss, max(near_blur, 0.43 * water));
+    float near_blur = smoothstep(1.15, 3.1, -distance_z) * (1.0 - 0.63 * water);
+    focus_loss = max(focus_loss, max(near_blur, 0.34 * water));
     // The sky already carries a broad gradient. Avoid pulling the mast
     // and cable silhouettes into the background blur disc.
-    focus_loss *= 1.0 - 0.70 * smoothstep(100.0, 130.0, distance_z);
-    float radius = mix(0.76, 3.55, focus_loss) + 1.32 * near_blur;
+    focus_loss *= 1.0 - 0.80 * smoothstep(100.0, 130.0, distance_z);
+    float radius = mix(0.98, 4.45, focus_loss) + 0.68 * near_blur;
     vec2 pixel = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) / 360.0;
     float scale = max(0.0, log2(VIEWPORT_SIZE.y / 360.0));
     vec3 sharp = textureLod(scene, uv, 0.0).rgb;
@@ -52,14 +52,14 @@ void fragment() {
     vec3 scatter = vec3(0.0);
     for (int i = 0; i < 16; i++) {
         vec2 tap = dir * pixel * sqrt((float(i)+0.5)/16.0);
-        disc += textureLod(scene, uv + tap * radius, scale * focus_loss + 0.56 * near_blur).rgb;
+        disc += textureLod(scene, uv + tap * radius, (scale + 0.48) * focus_loss).rgb;
         vec3 glow_tap = textureLod(scene, uv + tap * 15.0, scale + 2.2).rgb;
         halo += glow_tap;
         // Isolate the bright side of a silhouette before averaging.
         scatter += glow_tap * smoothstep(0.39, 0.83, glow_tap.g);
         dir = turn * dir;
     }
-    vec3 color = mix(sharp, disc / 16.0, mix(0.75, 1.0, focus_loss));
+    vec3 color = mix(sharp, disc / 16.0, mix(0.84, 1.0, focus_loss));
     halo /= 16.0;
     scatter /= 16.0;
     if (!OUTPUT_IS_SRGB) {
@@ -75,7 +75,7 @@ void fragment() {
     color *= 1.0 - 0.16 * smoothstep(0.58, 1.42, length((uv - 0.5) * 2.0));
     // Lift the toe without washing out grain and seams in the midtones.
     float shadow = 1.0 - smoothstep(0.0, 0.23, max(color.r, color.g));
-    color = mix(color, vec3(0.041, 0.040, 0.043) + 0.74 * color, shadow);
+    color = mix(color, vec3(0.042, 0.042, 0.049) + 0.72 * color, shadow);
     ALBEDO = OUTPUT_IS_SRGB ? color : color * color;
 }"
 
