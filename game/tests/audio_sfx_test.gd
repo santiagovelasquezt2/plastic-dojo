@@ -233,6 +233,11 @@ func _punch_and_ko(hz: int) -> void:
 		attacker._combo_step = step
 		fx.sounds.cue(&"punch", Vector3.LEFT, attacker)
 		_check(bank._voices.back().event == chain[step], "punch link %d" % step)
+		if step == 0:
+			_check(bank._voices.size() == 1, "opener stays one voice")
+		else:
+			var layer: StringName = [&"tap_punch", &"wood_thump"][step - 1]
+			_check(bank._voices[-2].event == layer, "foley layer %d" % step)
 		bank.stop_all()
 	attacker._combo_step = 0
 	attacker.action = &"heavy_punch"

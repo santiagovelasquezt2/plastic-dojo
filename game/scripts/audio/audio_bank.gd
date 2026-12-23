@@ -67,6 +67,8 @@ class Slot extends AudioStreamPlayer2D:
 
 
 static var manifest: Dictionary = {}
+## Procedural kung-fu foley (AU-1/AU-2). Kept apart from the 113 studied events.
+static var foley: Dictionary = {}
 static var _room_users := 0
 static var _room_effect: AudioEffectDelay
 var _using_room := false
@@ -83,6 +85,8 @@ func _ready() -> void:
 	_rng.seed = SEED
 	if manifest.is_empty():
 		manifest = JSON.parse_string(FileAccess.get_file_as_string(DIRECTORY + "sfx_manifest.json"))
+	if foley.is_empty():
+		foley = JSON.parse_string(FileAccess.get_file_as_string(DIRECTORY + "foley/foley_manifest.json"))
 	set_physics_process(false)
 
 
@@ -224,11 +228,11 @@ func play_heavy_swing(ctx: Dictionary, startup_ms: float) -> int:
 
 
 func play_event(event_id: StringName, ctx := {}) -> int:
-	if not manifest.has(event_id):
+	if not manifest.has(event_id) and not foley.has(event_id):
 		if event_id in VOICE_KEYS:
 			return _voice_event(event_id, ctx)
 		return 0
-	var row: Dictionary = manifest[event_id]
+	var row: Dictionary = manifest[event_id] if manifest.has(event_id) else foley[event_id]
 	if row.has("voice_id"):
 		return _voice_event(row.voice_id, ctx)
 	if row.muted and not audition_reserved:

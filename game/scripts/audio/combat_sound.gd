@@ -83,6 +83,7 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 						event = &"low_contact"
 					elif event == &"punch_light" and point.y >= victim.bodies.Head.global_position.y - .1:
 						event = &"head_contact"
+			_foley(kind, event, ctx)
 			bank.play_event(event, ctx)
 		&"hit":
 			# A held slam has no separate damage signal. Generic prop flashes
@@ -143,6 +144,18 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 				bank.play_event(&"ko_hit", ctx)
 				ctx.delay_ms = 210
 				bank.play_event(&"ko_rays", ctx)
+
+
+## Kung-fu film layers (AU-1/AU-2). Reference string hits keep one level, so a
+## mid-string contact adds a varied wood/leather/cloth tap and eases the
+## studied crack by 5 dB. Only launchers and finishers get the held wood thock.
+func _foley(kind: StringName, event: StringName, ctx: Dictionary) -> void:
+	match event:
+		&"combo_follow":
+			bank.play_event(&"tap_punch" if kind == &"punch" else &"tap_kick", ctx.duplicate())
+			ctx.gain_db = float(ctx.get("gain_db", 0)) - 5
+		&"punch_rise", &"kick_launch":
+			bank.play_event(&"wood_thump", ctx.duplicate())
 
 
 func _swing(f: Fighter, ctx: Dictionary) -> void:

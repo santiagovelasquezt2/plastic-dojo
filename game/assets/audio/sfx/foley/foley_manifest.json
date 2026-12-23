@@ -1,0 +1,158 @@
+{
+ "tap_kick": {
+  "confidence": "B",
+  "files": [
+   "foley/tap_kick_1.wav",
+   "foley/tap_kick_2.wav",
+   "foley/tap_kick_3.wav",
+   "foley/tap_kick_4.wav",
+   "foley/tap_kick_5.wav"
+  ],
+  "group": "Foley",
+  "id": "tap_kick",
+  "jitter_cents": 85,
+  "layers": "Light string kick: towel thwap, wood knock, small chest body. Short tail.",
+  "match_rms80": -25.16,
+  "muted": false,
+  "onset_offset_ms": 0.0,
+  "priority": 3,
+  "retrigger_ms": 55,
+  "takes": 5,
+  "variants": [
+   {
+    "brightness": 2024,
+    "peak_db": -7.16,
+    "rms80": -25.16,
+    "tail_ms": 105.6
+   },
+   {
+    "brightness": 2652,
+    "peak_db": -9.12,
+    "rms80": -25.16,
+    "tail_ms": 97.6
+   },
+   {
+    "brightness": 2205,
+    "peak_db": -8.57,
+    "rms80": -25.16,
+    "tail_ms": 93.1
+   },
+   {
+    "brightness": 2367,
+    "peak_db": -9.41,
+    "rms80": -25.16,
+    "tail_ms": 116.8
+   },
+   {
+    "brightness": 1790,
+    "peak_db": -8.88,
+    "rms80": -25.16,
+    "tail_ms": 105.1
+   }
+  ]
+ },
+ "tap_punch": {
+  "confidence": "B",
+  "files": [
+   "foley/tap_punch_1.wav",
+   "foley/tap_punch_2.wav",
+   "foley/tap_punch_3.wav",
+   "foley/tap_punch_4.wav",
+   "foley/tap_punch_5.wav",
+   "foley/tap_punch_6.wav"
+  ],
+  "group": "Foley",
+  "id": "tap_punch",
+  "jitter_cents": 85,
+  "layers": "Light string punch: leather slap, towel-whip crack, small hollow wood/plastic knock. Short tail.",
+  "match_rms80": -27.72,
+  "muted": false,
+  "onset_offset_ms": 0.0,
+  "priority": 3,
+  "retrigger_ms": 45,
+  "takes": 6,
+  "variants": [
+   {
+    "brightness": 3767,
+    "peak_db": -7.74,
+    "rms80": -27.73,
+    "tail_ms": 69.2
+   },
+   {
+    "brightness": 3812,
+    "peak_db": -5.77,
+    "rms80": -27.73,
+    "tail_ms": 55.9
+   },
+   {
+    "brightness": 3676,
+    "peak_db": -8.48,
+    "rms80": -27.73,
+    "tail_ms": 62.7
+   },
+   {
+    "brightness": 2934,
+    "peak_db": -8.16,
+    "rms80": -27.73,
+    "tail_ms": 67.6
+   },
+   {
+    "brightness": 4371,
+    "peak_db": -9.7,
+    "rms80": -27.73,
+    "tail_ms": 56.4
+   },
+   {
+    "brightness": 3338,
+    "peak_db": -8.07,
+    "rms80": -27.73,
+    "tail_ms": 56.9
+   }
+  ]
+ },
+ "wood_thump": {
+  "confidence": "B",
+  "files": [
+   "foley/wood_thump_1.wav",
+   "foley/wood_thump_2.wav",
+   "foley/wood_thump_3.wav",
+   "foley/wood_thump_4.wav"
+  ],
+  "group": "Foley",
+  "id": "wood_thump",
+  "jitter_cents": 60,
+  "layers": "Finisher layer: hollow wood-block thock with held low body (~180 ms). Only under launchers/finishers.",
+  "match_rms80": 0.0,
+  "muted": false,
+  "onset_offset_ms": 0.0,
+  "priority": 3,
+  "retrigger_ms": 90,
+  "takes": 4,
+  "variants": [
+   {
+    "brightness": 315,
+    "peak_db": -8.0,
+    "rms80": -18.15,
+    "tail_ms": 263.8
+   },
+   {
+    "brightness": 322,
+    "peak_db": -8.3,
+    "rms80": -18.71,
+    "tail_ms": 245.5
+   },
+   {
+    "brightness": 307,
+    "peak_db": -8.6,
+    "rms80": -19.09,
+    "tail_ms": 258.8
+   },
+   {
+    "brightness": 310,
+    "peak_db": -8.9,
+    "rms80": -20.66,
+    "tail_ms": 267.5
+   }
+  ]
+ }
+}
