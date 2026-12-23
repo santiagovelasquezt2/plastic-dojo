@@ -310,6 +310,11 @@ func _chain() -> void:
 			_check(p1.hand_position().y > p1.bodies.Head.global_position.y, "uppercut above brow", t)
 		if t >= 70 and t < 114:
 			peak = maxf(peak, belt)
+		if t >= 85 and t <= 91:
+			_check(pitch > 68 and pitch < 96, "recline under pop", [t, pitch])
+			_check(p1.pelvis.global_position.y < .5, "low pass", t)
+		if t >= 103 and t <= 108:
+			_check(pitch < -10 and p1.grounded, "fold over the plant", t)
 		if t >= 110 and t < 127:
 			_check(gap > .94, "landing room", [t, gap])
 		if t >= 160 and t < 164:
@@ -369,6 +374,12 @@ func _recovery() -> void:
 	for i in 488:
 		_drive()
 		await physics_frame
+		if i >= 20:
+			var lens: Camera3D = arena.camera
+			var floor_point := p2.pelvis.global_position
+			floor_point.y = p2._ground_y
+			var floor_y := lens.unproject_position(floor_point).y / lens.get_viewport().get_visible_rect().size.y
+			_check(floor_y > .69 and floor_y < .87, "clearing floor below action", [i, floor_y])
 		if not p2._motion:
 			continue
 		var rolling := p2._motion.clip == Motion.SUPINE

@@ -61,6 +61,21 @@ static func uppercut(t: float, aim: float) -> Array[float]:
 		82 + 92 * lift - 48 * guard_return + aim, 90 - 70 * lift + 24 * guard_return, -12]
 
 
+static func pass_under(t: float) -> Array[float]:
+	# T 6630–6686. In the running follow-through the feet lead the
+	# shoulders under the instructor. Fold across the belt to stand.
+	var tip := smoothstep(7, 24, t)
+	var fold := smoothstep(26, 40, t)
+	var plant := smoothstep(39, 51, t)
+	var pitch := 14 + 69 * tip - 108 * fold + 18 * plant
+	var tuck := tip * (1 - fold)
+	return [pitch * .58, pitch, pitch - 16 * tuck,
+		-18 + 102 * tip - 65 * fold, 20 + 138 * tip - 37 * fold,
+		8 + 122 * tip - 192 * fold + 56 * plant, -19 + 67 * tip - 142 * fold + 64 * plant,
+		161 - 48 * tip - 76 * fold, 172 - 36 * tip - 17 * fold,
+		25 + 120 * tip - 56 * fold - 41 * plant, -12 + 68 * tip + 18 * fold - 83 * plant]
+
+
 static func intercept(t: float, aim: float, cross: bool) -> Array[float]:
 	# T 6709–6726. Bring the lead boot up under the low cross. As the
 	# opposite hand takes over, fold that knee back under the belt.
@@ -83,7 +98,7 @@ static func kick(t: float, aim: float, rear: bool) -> Array[float]:
 	var drive := smoothstep(0, 3, t)
 	var rise := smoothstep(3, 7, t)
 	var retract := smoothstep(12, 18, t)
-	var pitch := (42 * drive + 1 * rise) * (1 - retract)
+	var pitch := (42 * drive + rise) * (1 - retract)
 	var thigh := lerpf(64 + 37 * drive + 11 * rise + aim, 52, retract)
 	var shin := lerpf(-38 + 128 * drive + 19 * rise + aim, -32, retract)
 	var pivot := 51 - 36 * retract

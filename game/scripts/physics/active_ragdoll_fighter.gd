@@ -176,6 +176,7 @@ var _curl := false
 var _hit_clock := 0.0
 var _launch_speed := 0.0
 var _flight := Combat.Flight.FREE
+var _pop_follow := -1.0
 var _recoil_start := -1.0
 var _caught_on_landing := false
 var _stagger_speed := 0.0
@@ -1331,6 +1332,8 @@ func _contact() -> void:
 		if landed:
 			if vertical and other._hit_state == HitTier.LAUNCH:
 				other._flight = Combat.Flight.LOFT if kick else Combat.Flight.POP
+				if not kick:
+					_pop_follow = 0
 			if other._caught_on_landing and _combo_step == 0:
 				_landing_target = other
 			if other._hit_state == HitTier.LAUNCH and not vertical and not uppercut and launch.y > absf(launch.x):
@@ -1883,6 +1886,7 @@ func _passive(dt: float, struggle := 0.0) -> void:
 
 func _clear_motion() -> void:
 	_flight = Combat.Flight.FREE
+	_pop_follow = -1
 	_recoil_start = -1
 	_slide_speed = 0
 	_sweep_rise = false
@@ -2189,7 +2193,7 @@ func _reaction(step: float) -> Motion.Pose:
 			var at_canopy := _launch_speed > 7 * H
 			var threshold := (.24 if at_canopy else -.52) * _launch_speed
 			if _flight == Combat.Flight.POP:
-				threshold = -.83 * _launch_speed
+				threshold = -.92 * _launch_speed
 			elif _flight == Combat.Flight.LOFT:
 				threshold = .11 * _launch_speed
 			if _velocity().y <= threshold:
@@ -2492,6 +2496,8 @@ func _bow_guard() -> bool:
 func _pose() -> Array[float]:
 	if _motion.clip == Motion.SWING and (is_instance_valid(grip) or _jump_take in [0, 1]):
 		return _swing_pose()
+	if _pop_follow >= 7:
+		return _oriented(Combat.pass_under(_pop_follow))
 	if _sweep_rise and _motion.clip in [Motion.PRONE, Motion.SUPINE]:
 		return _oriented(Combat.rise(_motion.tick, _motion.clip == Motion.PRONE))
 	if _motion.clip == Motion.HIT:
@@ -2973,6 +2979,8 @@ func _carry_landing() -> float:
 func _ground_height() -> float:
 	if overhead_grab and carrying:
 		return .79 - .22 * smoothstep(0, 5, _lift_time) * (1 - smoothstep(6, 13, _lift_time))
+	if _pop_follow >= 7:
+		return .82 - .54 * smoothstep(10, 24, _pop_follow) + .49 * smoothstep(38, 52, _pop_follow)
 	if _turning:
 		return 0.80 if action != &"grab" else 0.99
 	var y := _motion.root.y
@@ -3293,6 +3301,10 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 
 func _balance(dt: float) -> void:
 	_motion = _timeline(dt)
+	if _pop_follow >= 0:
+		_pop_follow += dt * 60
+		if _pop_follow >= 52 or not grounded or (action != &"" and _strike != Motion.COMBO):
+			_pop_follow = -1
 	if knocked_down and _hit_state == HitTier.LAUNCH and _flight == Combat.Flight.FREE:
 		# Use hinge couples only. World-space goals would right the torso
 		# and pull the limbs into the standing pose during the somersault.
@@ -3387,7 +3399,8 @@ func _balance(dt: float) -> void:
 		if _sweep_rise:
 			tension = lerpf(.38, 1, smoothstep(2, 12, _motion.tick))
 	var braced := _strike in [Motion.COMBO, &"punch_heavy"] or (_strike == &"kick_heavy" and not _flying) \
-		or _bow_guard() or _recoil_start >= 0 or _caught_on_landing or (_landing_target != null and action == &"kick")
+		or _bow_guard() or _recoil_start >= 0 or _caught_on_landing or _pop_follow >= 7 \
+		or (_landing_target != null and action == &"kick")
 	if braced:
 		stiffness = 1.48
 		damping = .88

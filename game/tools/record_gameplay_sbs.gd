@@ -138,7 +138,7 @@ func _start_take() -> void:
 			printerr("Unknown shot ", shot)
 			quit(1)
 			return
-	if shot in ["grab_hold", "wall_slam", "grip_lift", "wall_rebound", "up_toss",
+	if shot in ["recovery", "grab_hold", "wall_slam", "grip_lift", "wall_rebound", "up_toss",
 			"pot_carry", "crate_carry", "pot_pair", "pot_arc", "clay_pot"]:
 		arena.outfits = arena.outfits.duplicate()
 		arena.outfits[1] = preload("res://scenes/characters/master_bao.tscn")
@@ -171,7 +171,7 @@ func _start_take() -> void:
 		arena.hud.player_count = 1
 	if shot in TRACKED:
 		arena.camera.hold_opening = false
-	elif move_shot or shot in HAZARDS:
+	elif move_shot or shot in HAZARDS or shot == "recovery":
 		arena.camera.set_physics_process(false)
 	if shot in ["windmill", "lion_temple"]:
 		# Open partway through the displayed second. The HUD rounds down.

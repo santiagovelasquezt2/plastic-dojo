@@ -54,6 +54,7 @@ class Effect:
 	var guard_age := 0.0
 	var heavy := false
 	var grounded_strike := false
+	var under_shin := false
 	var delay := 0.0
 	var strength := 1.0
 	var bounce: OmniLight3D
@@ -289,9 +290,20 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 			effect.heavy = fighter.action in [&"heavy_punch", &"heavy_kick"]
 			if fighter._air_take < 0 and not fighter._flying and fighter._strike != &"":
 				effect.grounded_strike = true
-				effect.strength = .48 if fighter._combo_step == 0 and not effect.heavy else 1.0
-				effect.delay = 3 if kind == &"kick" or fighter._combo_step == 1 else 1
-				if kind == &"kick" and (fighter._combo_step == 3 or effect.heavy):
+				effect.under_shin = kind == &"kick" and (fighter._combo_step == 3 or effect.heavy)
+				if not effect.heavy and not effect.under_shin:
+					# The first reach barely glints. The two crosses in
+					# the kick string leave the rising leg legible.
+					if fighter._combo_step == 0:
+						effect.strength = .32
+					elif fighter._combo_extended:
+						effect.strength = .64 if fighter._combo_step == 1 else .32
+					elif fighter._combo_step == 1:
+						effect.strength = .79
+				effect.delay = 3 if kind == &"kick" else 1
+				if fighter._combo_step == 1:
+					effect.delay = 5
+				if effect.under_shin:
 					# The pool under the extending shin stays behind as
 					# the target rises, even while the camera pans up.
 					effect.origin = fighter.pelvis.global_position + Vector3(.63 * fighter.facing, -.21, 0)
@@ -898,7 +910,7 @@ func _recovery(f: float, phase: float) -> void:
 		var offset := Vector2(.14 * sin(phase + i * 2.4 + travel), travel * .24 - .11 + .06 * i)
 		var size := lerpf(.36, .62, travel)
 		var mist := smoothstep(0, .20, travel) * (1 - smoothstep(.38, 1, travel))
-		_stamp(CLOUD, offset, Vector2.ONE * size, Color("49bd66"), mist * .18, phase + i)
+		_stamp(CLOUD, offset, Vector2.ONE * size, Color("49bd66"), mist * .25, phase + i)
 		_stamp(BEAD, offset * 1.8, Vector2(.025, .049), Color("86e67e"), mist * .42, phase + i)
 
 
@@ -911,9 +923,8 @@ func _ground_contact(effect: Effect) -> void:
 	var full := effect.strength
 	var size := full * (.82 + .58 * smoothstep(0, 5, age))
 	var intensity := 1 - smoothstep(6, 12, age)
-	var pool := effect.kind == &"kick" and effect.heavy
-	_glow(Vector2.ZERO, size * 1.16, Color("ff4316"), intensity * (.42 if pool else 1.0))
-	if pool:
+	_glow(Vector2.ZERO, size * 1.16, Color("ff4316"), intensity * (.42 if effect.under_shin else 1.0))
+	if effect.under_shin:
 		size *= .71
 	_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * .77, Color("ff6314"), intensity, effect.phase)
 	_glow(Vector2.ZERO, size * .81, Color("ffb328"), intensity)
