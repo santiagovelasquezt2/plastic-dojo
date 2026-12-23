@@ -12,6 +12,11 @@ var serial: String
 var path: String
 var kind: StringName
 var model: StringName
+var usable := true
+var needs_button := false
+var wired := false
+# Keep the original report separate from identity learned on an earlier bus.
+var _report: Array
 # Keep transport history with the reservation, including when Solo borrows it.
 # A true entry requires a unit identifier on that name/GUID combination.
 var _transport: String
@@ -29,6 +34,10 @@ var left := Vector2.ZERO
 var right := Vector2.ZERO
 var _triggers := {}
 var _navigation := {}
+var _settle_until := 0
+var _blocked_axes := {}
+var _active_axes := {}
+var _returning := false
 
 
 func _init(device: int, pad_name: String, pad_guid: String, info: Dictionary) -> void:
@@ -36,18 +45,50 @@ func _init(device: int, pad_name: String, pad_guid: String, info: Dictionary) ->
 	label = pad_name.strip_edges()
 	guid = pad_guid.strip_edges().to_lower()
 	serial = str(info.get("serial_number", "")).strip_edges().to_lower()
+	# Some drivers format the same hardware address with different separators.
+	var address := serial.replace(":", "").replace("-", "")
+	if address.length() == 12 and address.is_valid_hex_number():
+		serial = "" if address == "000000000000" else address
 	path = str(info.get("path", info.get("device_path", ""))).strip_edges()
 	var raw := str(info.get("raw_name", "")).strip_edges()
 	if label.is_empty():
 		label = raw
+	var names := _compact(label + " " + raw)
+	# The SDL backend can supply decimal VID/PID strings. Also handle the
+	# integer form and GUIDs whose vendor/product fields are all we have.
+	var ids := _usb_ids(guid, int(info.get("vendor_id", 0)), int(info.get("product_id", 0)))
+	kind = _family(names, guid, ids)
+	model = _model(names, ids)
+	wired = guid.begins_with("0300") or guid == "usb"
+	# Check both names even when SDL maps a sensor interface to a pad name.
+	# Button counts are optional adapter metadata, absent from stock Godot.
+	usable = id >= 0 and int(info.get("button_count", -1)) != 0 and not (
+			_auxiliary(label) or _auxiliary(raw))
+	needs_button = not info.get("mapped", true)
+	if label.is_empty():
+		if guid.is_empty() and serial.is_empty() and path.is_empty() and ids == Vector2i.ZERO:
+			usable = false
+		label = {&"playstation": "PlayStation Controller", &"xbox": "Xbox Controller",
+				&"switch": "Switch Controller"}.get(kind, "Gamepad")
+	_report = [label, raw, guid, serial, path, ids, usable, needs_button]
 	_transport = _compact(label) + "|" + guid
 	_transports[_transport] = not serial.is_empty() or not path.is_empty()
 	if not path.is_empty():
 		_paths[path] = true
-	var names := _compact(label + " " + raw)
-	var ids := _usb_ids(guid, info.get("vendor_id", 0), info.get("product_id", 0))
-	kind = _family(names, guid, ids)
-	model = _model(names, ids)
+	_settle_until = Engine.get_process_frames() + 2
+
+
+static func _auxiliary(value: String) -> bool:
+	var name := _compact(value)
+	for token in ["sensor", "gyro", "accel", "touchpad", "trackpad", "motioncontrol",
+			"battery", "charging", "chargeonly", "charger"]:
+		if token in name:
+			return true
+	return name.ends_with("imu") or name.ends_with("motion")
+
+
+func same_report(other: RefCounted) -> bool:
+	return _report == other._report
 
 
 static func _compact(value: String) -> String:
@@ -124,6 +165,10 @@ func remember(old: RefCounted) -> void:
 		serial = old.serial
 	_transports.merge(old._transports)
 	_paths.merge(old._paths)
+	_returning = true
+	_active_axes.clear()
+	_blocked_axes.clear()
+	_settle_until = Engine.get_process_frames() + 2
 
 
 func mark_ambiguous(other: RefCounted) -> void:
@@ -142,6 +187,10 @@ func needs_claim(pad: RefCounted, evidence: Match) -> bool:
 func identity_match(old: RefCounted) -> Match:
 	if kind != old.kind:
 		return Match.NONE
+	if model != old.model and not model.is_empty() and not old.model.is_empty() and not (
+			kind == &"xbox" and &"wireless" in [model, old.model]
+			and (model in [&"one", &"series"] or old.model in [&"one", &"series"])):
+		return Match.NONE
 	# A conflicting hardware identifier vetoes even an exact model match.
 	if not serial.is_empty() and not old.serial.is_empty():
 		return Match.SERIAL if serial == old.serial else Match.NONE
@@ -154,9 +203,6 @@ func identity_match(old: RefCounted) -> Match:
 			return Match.NONE
 		return Match.EXACT
 	if model.is_empty() or old.model.is_empty():
-		return Match.NONE
-	if model != old.model and not (kind == &"xbox" and &"wireless" in [model, old.model]
-			and (model in [&"one", &"series"] or old.model in [&"one", &"series"])):
 		return Match.NONE
 	# A new GUID alone might belong to a second pad. Require a known name
 	# variant or the SDL bus changing between Bluetooth (05) and USB (03).
@@ -175,11 +221,44 @@ func clear() -> void:
 	_navigation.clear()
 
 
+func deliberate_press() -> void:
+	_settle_until = 0
+
+
+# A full-scale initial sample can persist until the next physical movement.
+# Quarantine only that axis until rest. A returning owner may already be in
+# play without having pressed a button, so guard smaller deflections too.
+func _settling(axis: JoyAxis, value: float) -> bool:
+	if _blocked_axes.has(axis):
+		if absf(value) > Actions.inner_radius(kind, 2):
+			return true
+		_blocked_axes.erase(axis)
+		_active_axes[axis] = true
+		return false
+	if Engine.get_process_frames() >= _settle_until or _active_axes.has(axis):
+		return false
+	if absf(value) >= (Actions.MENU_RELEASE if _returning else Actions.OUTER):
+		_blocked_axes[axis] = true
+		return true
+	if absf(value) >= Actions.MENU_RELEASE:
+		_active_axes[axis] = true
+	return false
+
+
 # SDL maps the raw HID axes to Godot's right stick and trigger constants.
 # Mapped triggers already rest at zero. Only rescale an axis if this
 # connection has actually reported a signed rest value.
 func motion(event: InputEventJoypadMotion) -> float:
 	var value := event.axis_value
+	if not is_finite(value) or event.axis < JOY_AXIS_LEFT_X or event.axis > JOY_AXIS_TRIGGER_RIGHT:
+		return 0.0
+	if event.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		if value < -.5:
+			_signed_triggers[event.axis] = true
+		if _signed_triggers.has(event.axis):
+			value = (value + 1.0) * .5
+	if _settling(event.axis, value):
+		return 0.0
 	match event.axis:
 		JOY_AXIS_LEFT_X:
 			left.x = value
@@ -190,10 +269,6 @@ func motion(event: InputEventJoypadMotion) -> float:
 		JOY_AXIS_RIGHT_Y:
 			right.y = -value
 		JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
-			if value < -.5:
-				_signed_triggers[event.axis] = true
-			if _signed_triggers.has(event.axis):
-				value = (value + 1.0) * .5
 			if value >= Actions.TRIGGER_PRESS:
 				_triggers[event.axis] = true
 			elif value <= Actions.TRIGGER_RELEASE:
