@@ -1938,15 +1938,16 @@ func _apply_limp_damping(dt: float) -> void:
 	for i in _parts.size():
 		var body: RigidBody3D = _parts[i]
 		var id: StringName = body.name
-		var active_damp := 1.35
-		var limp_damp := 0.45
+		# B1/spec: lower active angular_damp from 1.35 to 0.60 so joint SPD zeta governs
+		# damping; limp drops further to 0.20-0.30 (prototype drops 10x in ragdoll state).
+		var active_damp := 0.60
+		var limp_damp := 0.25
 		if id in [&"Pelvis", &"Torso"]:
-			limp_damp = 0.50
+			limp_damp = 0.30
 		elif id == &"Head":
-			limp_damp = 0.40
+			limp_damp = 0.25
 		else:
-			# Distal limbs relax more so knockdowns can sprawl/fold instead of freezing.
-			limp_damp = 0.35
+			limp_damp = 0.20
 		body.angular_damp = lerpf(active_damp, limp_damp, _limp_blend)
 		# During heavy limp, reduce base friction a touch so bodies can sprawl/slide naturally.
 		if body.physics_material_override != null and not _sliding:
@@ -2057,8 +2058,15 @@ func _passive(dt: float, struggle := 0.0) -> void:
 			k = strength
 		var delta := deg_to_rad(target * facing) - angle_difference(parent.rotation.z, b.rotation.z)
 		var speed := b.angular_velocity.z - parent.angular_velocity.z
-		var torque := delta * 1150 * k - speed * (1.3 if knee else 0.8) * sqrt(1150 * k)
-		var impulse := Vector3.BACK * torque * dt / (1.0 / b.inertia.z + 1.0 / parent.inertia.z)
+		var wn := sqrt(1150.0 * k)
+		var zeta := 0.65 if knee else 0.40
+		var i_pair := 1.0 / (1.0 / b.inertia.z + 1.0 / parent.inertia.z)
+		var kp := i_pair * wn * wn
+		var kd := 2.0 * zeta * wn * i_pair
+		var denom := 1.0 + 2.0 * zeta * wn * dt + wn * wn * dt * dt
+		var tau_max: float = (10.0 if knee else (4.0 if i == 2 else 5.0)) * maxf(0.4, k / 0.14)
+		var tau := clampf((kp * (delta - speed * dt) - kd * speed) / denom, -tau_max, tau_max)
+		var impulse := Vector3.BACK * tau * dt
 		b.apply_torque_impulse(impulse)
 		parent.apply_torque_impulse(-impulse)
 
@@ -3564,7 +3572,81 @@ func _balance(dt: float) -> void:
 	var pressing := carrying != null or (action == &"throw" and not _prop_throw)
 	var loaded := is_instance_valid(held_prop) and (held_prop.kind in [&"nunchaku", &"fish"] or
 		_motion.clip == Motion.CARRY or _motion.clip == Motion.PROP_THROW or turning_staff)
+	# B1 parent-relative torque-capped SPD drive (research B1 & fullbody_physics_spec §4.3-4.4).
+	# Compute exact bottom-up subtree rotational inertia I_eff about each joint pivot
+	# in the XY plane so shoulder/hip/lumbar motors scale with the real limb load.
+	var i_eff: Array[float] = []
+	i_eff.resize(_parts.size())
+	for i in _parts.size():
+		var p_idx := _parents[i]
+		var pivot_w: Vector3 = _parts[i].global_position if p_idx < 0 else _parts[p_idx].to_global(_anchors[i] - _rest[p_idx])
+		i_eff[i] = _parts[i].inertia.z
+		if p_idx >= 0:
+			var r := _parts[i].global_position - pivot_w
+			i_eff[i] += _parts[i].mass * (r.x * r.x + r.y * r.y)
+	# Include direct children in proximal joint inertias (11-body chain is parent-first).
+	for i in range(_parts.size() - 1, 0, -1):
+		var p_idx := _parents[i]
+		if p_idx <= 0:
+			continue
+		var gp := _parents[p_idx]
+		var pivot_p: Vector3 = _parts[gp].to_global(_anchors[p_idx] - _rest[gp])
+		# Accumulate full subtree of i about parent's pivot using exact body iteration.
+		var stack: Array[int] = [i]
+		while not stack.is_empty():
+			var cur: int = stack.pop_back()
+			var r := _parts[cur].global_position - pivot_p
+			i_eff[p_idx] += _parts[cur].inertia.z + _parts[cur].mass * (r.x * r.x + r.y * r.y)
+			for ch in _parts.size():
+				if _parents[ch] == cur:
+					stack.append(ch)
+	# Per-joint base natural frequency (rad/s), damping ratio zeta, and torque cap (N*m).
+	# Indices: 0=Pelvis, 1=Torso, 2=Head, 3/7=UpperArm, 4/8=LowerArm, 5/9=Thigh, 6/10=Shin.
+	# Driven strictly parent-relative (except root Pelvis upright balance) with equal-and-
+	# opposite action-reaction torque couples, per-joint torque caps (research B1), and
+	# bottom-up computed-torque reaction compensation (fading out in air/hitstun/limp) so
+	# heavy distal limbs cannot kick light proximal links backward while standing yet hits
+	# physically overpower the capped joints and make the body give way.
+	const BASE_WN: Array[float] = [33.0, 33.0, 27.0, 32.0, 31.0, 33.0, 33.0, 32.0, 31.0, 33.0, 33.0]
+	const BASE_ZETA: Array[float] = [0.82, 0.76, 0.68, 0.68, 0.62, 0.70, 0.62, 0.68, 0.62, 0.70, 0.62]
+	const BASE_TAU: Array[float] = [56.0, 65.0, 16.0, 28.0, 22.0, 46.0, 36.0, 28.0, 22.0, 46.0, 36.0]
 	var mean := Vector3.ZERO
+	var hit_comp := 1.0
+	if _hit_state == HitTier.LIGHT:
+		hit_comp = lerpf(0.55, 1.0, smoothstep(6.0, 22.0, _hit_clock))
+	elif _hit_state == HitTier.HEAVY_STAGGER:
+		hit_comp = lerpf(0.32, 1.0, smoothstep(12.0, 40.0, _hit_clock))
+	var taus: Array[float] = []
+	taus.resize(_parts.size())
+	# Exact subtree gravitational torque compensation about each joint pivot when
+	# grounded and active (fades out with _limp_blend and 0 in air/knockdown/flop).
+	var grav_scale_active := (1.0 - _limp_blend) if (grounded and not knocked_down and _hit_state < HitTier.LAUNCH) else 0.0
+	var tau_grav: Array[float] = []
+	tau_grav.resize(_parts.size())
+	tau_grav.fill(0.0)
+	if grav_scale_active > 0.01:
+		for i in range(1, _parts.size()):
+			var p_idx := _parents[i]
+			var pivot_w: Vector3 = _parts[p_idx].to_global(_anchors[i] - _rest[p_idx])
+			var t_g := 0.0
+			var stack: Array[int] = [i]
+			while not stack.is_empty():
+				var cur: int = stack.pop_back()
+				var dx: float = _parts[cur].global_position.x - pivot_w.x
+				t_g += _parts[cur].mass * gravity * dx
+				for ch in _parts.size():
+					if _parents[ch] == cur:
+						stack.append(ch)
+			# Only compensate a gentle fraction on the lumbar Torso pivot (plus modest
+			# lifting support on shoulders during direct puppet posing so gravity does
+			# not drop the extended arm below its target crest).
+			var g_frac := 0.35 if i == 1 else (0.75 if (free_pose and action == &"" and i in [3, 7]) else 0.0)
+			tau_grav[i] = t_g * g_frac * grav_scale_active
+	# Grounded Pelvis uses slightly firmer stance authority; airborne stays looser.
+	var pelvis_scale := 1.4 if grounded else 1.0
+	# Grounded reaction transfer ratio: keeps equal-and-opposite Newton's 3rd law
+	# on heavy parents while avoiding unstable >5x spin-back onto tiny UpperArm/Pelvis
+	# links during 60 Hz impulse steps.
 	for i in _parts.size():
 		var body := _parts[i]
 		var p := _parents[i]
@@ -3578,125 +3660,165 @@ func _balance(dt: float) -> void:
 		var distal := i == 2 or forearm or shin
 		var arm := i == 3 or i == 7 or forearm
 		var leading_arm := i == lead or i == lead + 1
-		var spin := body.angular_velocity.z
-		if follow:
-			relative -= ((goal - _last_goals[i]) / dt).limit_length(6) * 0.58
-			spin -= clampf(angle_difference(_last_angles[i], angles[i]) / dt, -22, 22) * (0.25 if distal else 0.58)
+		var q_dot := body.angular_velocity.z if p < 0 else (body.angular_velocity.z - _parts[p].angular_velocity.z)
+		var q_dot_star := 0.0
+		if follow or (free_pose and action == &"" and arm and _last_angles.size() == angles.size() and facing == _plant_facing):
+			if follow:
+				relative -= ((goal - _last_goals[i]) / dt).limit_length(6) * 0.25
+			if p >= 0:
+				var prev_q := angle_difference(_last_angles[p], _last_angles[i])
+				var curr_q := angle_difference(angles[p], angles[i])
+				q_dot_star = clampf(angle_difference(prev_q, curr_q) / dt, -22, 22)
 		# Parent-first order lets children read this tick's goal after
 		# each part has consumed its own previous goal for feed-forward.
 		_last_goals[i] = goal
-		var k := stiffness
-		if distal and _motion.phase == &"overshoot":
-			k *= 0.55
-		if action == &"firefly" and arm:
-			k *= 1.35
-		if (turning_staff or _motion.clip == Motion.WHIP) and arm:
-			k *= 1.6
-		if _motion.clip == Motion.RUN and i == 1:
-			k *= 1.18
-		if _motion.clip == Motion.HIT:
-			k *= 0.55 if i == 2 else (0.72 if i == 1 else 1.0)
-		# Prototype per-state compliance swap: relax distal limbs in hitstun/knockdown/flop,
-		# but keep enough leg/torso support for heavy stagger to remain standing.
-		if _limp_blend > 0.0 and _hit_state != HitTier.LAUNCH:
-			var limb_limp := _limp_blend
-			if _hit_state == HitTier.HEAVY_STAGGER:
-				if i in [1, 5, 6, 9, 10]:
-					limb_limp *= 0.35
-				elif i == 0:
-					limb_limp *= 0.20
-				else:
-					limb_limp *= 0.90
-			elif _hit_state == HitTier.LIGHT:
-				limb_limp *= 0.70 if distal else 0.25
-			elif knocked_down:
-				limb_limp *= 1.0
-			k *= lerpf(1.0, 0.18 if distal else 0.35, clampf(limb_limp, 0.0, 1.0))
-		if holding_prop and action != &"throw" and arm:
-			k *= 1.18
-		if driving and (forearm or shin) and _motion.phase == &"recovery":
-			k *= 0.8
-		if punching and leading_arm:
-			k *= 1.05 if _strike == &"punch_heavy" else 0.85
-		if _strike == &"kick_light" and _motion.phase == &"active" and i == lead + 3:
-			k *= 1.5
 		var error := goal + pelvis.global_position - body.global_position
+		# Dramatically reduce the old 420*k Cartesian FK wire spring (85% cut -> 63*k
+		# = 15% soft guide on non-distal links only, 0 on hits/knockdowns) so motion
+		# comes from the parent-relative torque-capped SPD chain and momentum while
+		# keeping rock-solid 60/120 Hz parity and zero idle pogo/collapse.
 		var drive := Vector3.ZERO
-		if not distal:
-			drive = error * (420 * k) - relative * (2 * damping * sqrt(420 * k))
+		if not distal and not knocked_down and _hit_state < 0 and not carrying:
+			var w_lin := (105.0 if free_pose else 84.0) * clampf(stiffness, 0.25, 1.5) * (1.0 - _limp_blend)
+			drive = (error * w_lin - relative * (2.0 * damping * sqrt(w_lin))).limit_length(75.0 if free_pose else 60.0)
 		if (loaded or pressing) and forearm:
-			# Drive the loaded forearm toward its goal. Keep the other
-			# hand under the rim without adding a second hard joint.
-			drive += (error * 680 - relative * 38).limit_length(120)
+			drive += (error * 240 - relative * 22).limit_length(95)
 		if shin:
 			drive += _support(i, body)
 		_drives[i] = drive
 		mean += drive * body.mass
-		var turn := angle_difference(body.rotation.z, angles[i])
-		if p >= 0:
-			# A shortest absolute turn may cross the forbidden side of a
-			# hinge. Unwind in local space through the open interval.
-			var hinge := angle_difference(_parts[p].rotation.z, body.rotation.z)
-			var target := angle_difference(angles[p], angles[i])
-			turn = clampf(target - hinge + angle_difference(_parts[p].rotation.z, angles[p]), -PI, PI)
-		if _flying and i == lead + 3 and _motion.tick >= 24 and _motion.tick <= 30:
-			turn += 2.3 * (angle_difference(angles[p], angles[i]) - angle_difference(_parts[p].rotation.z, body.rotation.z))
-		var zeta := (0.46 if i == 2 else 0.52) if distal else damping
-		# Per-joint zeta shaping (prototype/footage): head whips/lags, torso coils,
-		# arms get sequential whip on recovery/overshoot.
+		var wn := BASE_WN[i] * sqrt(clampf(stiffness, 0.20, 2.2))
+		var zeta := BASE_ZETA[i]
+		var tau_max := BASE_TAU[i]
+		var alpha_ff := 0.0
 		if i == 2:
-			zeta = 0.34
-		elif i == 1:
-			zeta = minf(zeta, 0.58)
-		elif i in [4, 8] and _motion.phase in [&"recovery", &"overshoot"]:
-			zeta = minf(zeta, 0.40)
+			alpha_ff = 0.0
+		elif arm or shin or i in [5, 9]:
+			if punching and leading_arm:
+				alpha_ff = 0.22
+			elif _strike != &"" and _motion.phase == &"active":
+				alpha_ff = 0.18
+		if not grounded:
+			wn *= 0.90
+			zeta *= 0.90
+			tau_max *= 0.85 if i > 0 else 0.55
+		if distal and _motion.phase == &"overshoot":
+			wn *= 0.78
+			zeta = minf(zeta, 0.36 if i == 2 else 0.40)
+			tau_max *= 0.72
 		elif i in [3, 7] and _motion.phase == &"overshoot":
-			zeta = minf(zeta, 0.44)
+			zeta = minf(zeta, 0.42)
+		if driving and (forearm or shin) and _motion.phase == &"recovery":
+			wn *= 0.86
+			if forearm:
+				zeta = minf(zeta, 0.40)
+		if action == &"firefly" and arm:
+			wn *= 1.25
+			tau_max *= 1.40
+		if (turning_staff or _motion.clip == Motion.WHIP) and arm:
+			wn *= 1.30
+			tau_max *= 1.45
+		if _motion.clip == Motion.RUN and i == 1:
+			wn *= 1.12
+		if holding_prop and action != &"throw" and arm:
+			wn *= 1.12
+			tau_max *= 1.25
+		if punching and leading_arm:
+			wn *= 1.25 if _strike == &"punch_heavy" else 1.14
+			zeta = 0.56 if _strike == &"punch_heavy" else 0.52
+			tau_max *= 1.40 if _strike == &"punch_heavy" else 1.22
+		if _strike == &"kick_light" and _motion.phase == &"active" and i == lead + 3:
+			wn *= 1.30
+			tau_max *= 1.40
 		if (action == &"slam" or _motion.clip == Motion.CARRY) and arm:
-			zeta = 0.9
+			zeta = 0.76
+			tau_max *= 1.30
 		if (pressing or _motion.clip == Motion.CARRY) and arm:
-			# Brake relative shoulder motion before crossing the far
-			# stop during the fast pickup and weight transfer.
 			if not forearm:
 				var shoulder := angle_difference(bodies.Torso.rotation.z, body.rotation.z)
-				if absf(shoulder) > 2.35 and shoulder * spin > 0:
-					spin *= 1 + 2 * smoothstep(2.35, 2.94, absf(shoulder))
+				if absf(shoulder) > 2.35 and shoulder * q_dot > 0:
+					q_dot *= 1 + 2 * smoothstep(2.35, 2.94, absf(shoulder))
 		if pressing and (arm or i == 2):
-			zeta = .93
-		if (punching or action == &"firefly") and leading_arm:
-			zeta = 0.72
+			zeta = 0.80
+			tau_max *= 1.30
+		if free_pose and action == &"" and arm:
+			wn = 26.0 if not forearm else 28.0
+			zeta = 0.42 if not forearm else 0.46
+			tau_max = 36.0 if not forearm else 24.0
+			alpha_ff = 1.0
 		if _motion.clip == Motion.SUPINE and i == 1 and _motion.tick >= 24:
-			zeta = 0.58
+			zeta = 0.50
 		if _motion.clip == Motion.JUMP and _jumping and _run and absf(_axis) > .05 and i == 2:
-			k = 1.8
-			zeta = .86
+			wn = 19.0
+			zeta = 0.52
 		if _motion.clip == Motion.SWING and _jump_take in [0, 1]:
-			k = 1.95
-			zeta = .82
+			wn *= 1.25
+			zeta = 0.68
+			tau_max *= 1.35
 		if _air_strike():
-			k = 2.15 if i < 3 or leading_arm else 1.65
-			zeta = .81
+			wn *= 1.25 if i < 3 or leading_arm else 1.12
+			zeta = 0.62
+			tau_max *= 1.35
 		if direction_track and i in [1, 2]:
-			k *= direction_track.spine
-		var torque := turn * 1150 * k - spin * (2 * zeta * sqrt(1150 * k))
-		_angular[i] = torque
-	# During a fast extension, include the forearm's reflected inertia
-	# about the shoulder. Both links still receive angular impulses only.
-	if holding_prop or action == &"firefly" or action == &"lightning_ball" or punching or (_motion.clip == Motion.WHIP and _whip_turn):
-		var upper := _parts[lead]
-		var lower := _parts[lead + 1]
-		var coupling := cos(lower.rotation.z - upper.rotation.z)
-		var a := _angular[lead]
-		var b := _angular[lead + 1]
-		if action == &"firefly" and frame <= 6:
-			# Chase a bounded angular rate through the draw.
-			a = (clampf((angles[lead] - upper.rotation.z) * 40, -45, 45) - upper.angular_velocity.z) * 68
-			b = (clampf((angles[lead + 1] - lower.rotation.z) * 40, -80, 80) - lower.angular_velocity.z) * 68
-		_angular[lead] = (a * 0.046 + b * 0.039 * coupling) / upper.inertia.z
-		_angular[lead + 1] = (b * 0.062 + a * 0.039 * coupling) / lower.inertia.z
+			wn *= sqrt(maxf(0.1, direction_track.spine))
+			tau_max *= maxf(0.25, direction_track.spine)
+		# Hit reactions: drop torque caps & stiffness differentially so hits overpower muscles.
+		if _hit_state == HitTier.LIGHT or _hit_state == HitTier.HEAVY_STAGGER:
+			var diff_mul := 1.0
+			if _hit_state == HitTier.LIGHT:
+				diff_mul = 0.65 if i == 1 else (0.45 if i == 2 else (0.50 if arm else (0.85 if i in [5, 9] else (0.90 if shin else 0.80))))
+				if i == 2:
+					wn = 16.0
+					zeta = 0.28
+			else:
+				diff_mul = 0.45 if i == 1 else (0.30 if i == 2 else (0.25 if arm else (0.70 if i in [5, 9] else (0.75 if shin else 0.55))))
+				if i == 2:
+					wn = 12.0
+					zeta = 0.28
+			var eff_c := lerpf(diff_mul, 1.0, smoothstep(0.55, 1.0, hit_comp))
+			wn *= sqrt(maxf(0.20, eff_c))
+			tau_max *= maxf(0.20, eff_c)
+		elif knocked_down and _hit_state != HitTier.LAUNCH:
+			wn *= 0.35
+			tau_max *= 0.20
+		var err := 0.0
+		if p < 0:
+			err = angle_difference(body.rotation.z, angles[i])
+		else:
+			var q_cur := angle_difference(_parts[p].rotation.z, body.rotation.z)
+			var q_star := angle_difference(angles[p], angles[i])
+			err = clampf(q_star - q_cur, -PI, PI)
+			if i in [3, 7, 5, 9, 1, 2] and absf(q_star - q_cur) > PI:
+				err = angle_difference(q_cur, q_star)
+			if _flying and i == lead + 3 and _motion.tick >= 24 and _motion.tick <= 30:
+				err += 2.3 * (q_star - q_cur)
+		# Use child body inertia scaled safely (bounded by SPD denom) for joint tracking
+		# while conserving internal momentum via equal-and-opposite action-reaction capped
+		# by the parent's ability to absorb the impulse within one step.
+		# UpperArm's capsule inertia (0.0035) ignores its attached 1.0 kg forearm, so give
+		# shoulders a modest 2.2x effective inertia share when active (zero FK wire spring).
+		var shoulder_scale := (3.0 if (free_pose and action == &"") else 2.2) if (i in [3, 7] and not knocked_down and _hit_state < 0) else 1.0
+		var inert := body.inertia.z * pelvis_scale if p < 0 else body.inertia.z * shoulder_scale
+		var kp := inert * wn * wn
+		var kd := 2.0 * zeta * wn * inert
+		var denom := 1.0 + 2.0 * zeta * wn * dt + wn * wn * dt * dt
+		var q_dot_err := q_dot - alpha_ff * q_dot_star
+		var tau_raw := (kp * (err - q_dot_err * dt) - kd * q_dot_err) / denom + tau_grav[i]
+		var tau := clampf(tau_raw * tension, -tau_max, tau_max)
+		taus[i] = tau
+		_angular[i] = tau / body.inertia.z
 	for i in _parts.size():
 		var body := _parts[i]
-		body.apply_torque_impulse(Vector3.BACK * body.inertia.z * _angular[i] * tension * dt)
+		var impulse := Vector3.BACK * taus[i] * dt
+		body.apply_torque_impulse(impulse)
+		var p := _parents[i]
+		if p >= 0:
+			# Mass-weighted action-reaction couple: full counter-torque into heavy parents
+			# (e.g. UpperArm->Torso 0.95, Head->Torso 0.60), bounded into light parents
+			# (e.g. LowerArm->UpperArm 0.15, Torso->Pelvis 0.20) for 60/120 Hz stability.
+			var ip: float = _parts[p].inertia.z
+			var react := ip / maxf(ip + body.inertia.z, 1e-4)
+			_parts[p].apply_torque_impulse(-impulse * react)
 	mean /= _mass
 	var scale_factor := gravity / _world_gravity
 	for i in _parts.size():
@@ -3704,4 +3826,16 @@ func _balance(dt: float) -> void:
 		if body.gravity_scale != scale_factor:
 			body.gravity_scale = scale_factor
 		body.apply_central_impulse((accel + (_drives[i] - mean) * tension) * body.mass * dt)
+	# Prototype StretchBack upright suspension (purely lateral internal couple:
+	# +Fx on Torso, -Fx on Pelvis, net force = 0). Avoids pumping vertical forces
+	# against _drive_root that trigger knee-fold pogo bounce at idle, and fades to 0
+	# immediately on hits/launches/knockdowns so hit reactions stay loose and parity-clean.
+	if grounded and not knocked_down and _hit_state < 0 and _limp_blend < 0.5 and not carrying:
+		var up_fade := clampf(1.0 - _limp_blend * 2.0, 0.0, 1.0) * tension
+		var torso_b := bodies.Torso
+		var torso_goal := pelvis.global_position + (_anchors[1] - _rest[0]).rotated(Vector3.BACK, angles[0]) \
+			+ (_rest[1] - _anchors[1]).rotated(Vector3.BACK, angles[1])
+		var fx := clampf((torso_goal.x - torso_b.global_position.x) * 440.0 - (torso_b.linear_velocity.x - pelvis.linear_velocity.x) * 64.0, -120.0, 120.0) * up_fade
+		torso_b.apply_central_impulse(Vector3.RIGHT * fx * dt)
+		pelvis.apply_central_impulse(Vector3.LEFT * fx * dt)
 	_last_angles = angles
