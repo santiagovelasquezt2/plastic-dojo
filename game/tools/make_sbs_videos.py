@@ -25,6 +25,7 @@ class Shot(NamedTuple):
 
 
 TUTORIAL = "rACwTMDssIE"
+TUTORIAL_V2 = "qDTqTf1FLE8"
 REELS = {
     "01_glade_2p_match": [
         Shot("match", "Glade 2P", "5bfIZyc1oE0", 362.65, 150, ("kick", "punch")),
@@ -54,6 +55,37 @@ REELS = {
         Shot("staring_forest", "Staring Forest", "cOZJkHw1MEw", 322.0, 45),
         Shot("city_park", "City Park", "1ueveCIqD-Q", 42.0, 45),
         Shot("ninja_hideout", "Ninja Hideout", "A_m6GoQq-tA", 105.0, 45),
+    ],
+    "07_aerial_walljump": [
+        # Align the aerial contacts to T 2496 and V2 3052.
+        Shot("air_punch", "Aerial punch", TUTORIAL, 41.175, 32, ("air_punch", "punch")),
+        Shot("air_kick", "Aerial kick", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick")),
+        # The study uses the tree turn and the two plank launches as pose references.
+        Shot("wall_jump", "Wall jump", TUTORIAL_V2, 51.8, 36, ("wall_jump",)),
+        Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49, ("double_jump",)),
+    ],
+    "08_chi_moves": [
+        # T 9509 release and V2 20159 ground contact.
+        Shot("lightning_ball", "Lightning ball", TUTORIAL, 157.724233, 38,
+             ("lightning_ball", "lightning_explosion")),
+        Shot("slam", "Chi slam", TUTORIAL_V2, 334.916667, 47, ("chi_charge", "slam", "P2 hp 80")),
+        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 39, ("meditate", "chi_pulse")),
+        Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 26, ("firefly", "firefly_burst")),
+    ],
+    "09_grab_throw_taunt": [
+        Shot("grab_hold", "Grab and hold", TUTORIAL, 89.539455, 34, ("grab", "hold")),
+        # Include the grab windup before the second throw, tree flash at T 5622.
+        Shot("wall_slam", "Throw and wall slam", TUTORIAL, 92.926167, 46,
+             ("grab", "throw", "wall_slam")),
+        Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",)),
+        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",)),
+    ],
+    "10_weapons_carry": [
+        Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
+        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit")),
+        Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("clay_pot", "throw", "hit")),
+        # V2 5326 is the two-hand carry reference shared by pots and crates.
+        Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck")),
     ],
 }
 
@@ -119,7 +151,10 @@ def build(dest, shots, work, args):
     for i, shot in enumerate(shots):
         reference = args.references / (shot.source + ".mp4")
         if not reference.is_file():
-            raise FileNotFoundError(reference)
+            alternate = args.references.parent / "videos_motion_v2" / reference.name
+            if not alternate.is_file():
+                raise FileNotFoundError(f"Missing reference: {reference} or {alternate}")
+            reference = alternate
         movie = capture(shot, work, args)
         for source, start in [(reference, shot.start), (movie, WARMUP / FPS)]:
             cmd += ["-threads", "2", "-ss", str(start), "-i", source]
