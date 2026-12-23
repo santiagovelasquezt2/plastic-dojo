@@ -2,9 +2,28 @@
 
 An original local party brawler with articulated toy fighters. Godot 4.8 runs Jolt at 120 Hz. The target display is a 60 Hz TV.
 
+## Couch mode
+
+Connect the Mac to the TV over HDMI. Choose the TV as the main display, select its audio output and enable the TV's game mode and full-pixel picture setting if available. Pair the [controllers](#playing-with-ps5--xbox-controllers-on-a-mac) before launch. For a fresh checkout, follow [Play on a Mac](#play-on-a-mac) first.
+
+```sh
+./play.sh --couch
+./play.sh --windowed
+```
+
+Graphical launches open **Press Start**. Either `--couch` or a controller detected at boot selects fullscreen and hides the pointer. `--windowed` wins over both fullscreen triggers. With neither trigger the game starts in a window. Headless runs keep their existing entry point. Direct `--players` launches skip the title.
+
+1. Press Options on PlayStation, Menu on Xbox, or Cross / A on either pad to take the first free seat and control the menus. Use the D-pad or left stick, Cross / A to confirm and Circle / B to go back. Back from the main menu releases the seats and returns to Press Start.
+2. **Quick Match** is highlighted. Confirm twice to play Deathmatch against one Normal CPU on a seeded random stage. Before the second press, use up/down to choose a row and left/right to change it. The game remembers the last bot count (1–3), difficulty (Easy through Master Bao) and stage, including Random. You can also change the mode for this round.
+3. For a group, open **Players**. Friends join with Start or confirm and leave with Back. The host uses up/down to select a CPU and left/right to cycle its difficulty. Host confirm or Start plays immediately with all four seats filled. Triangle / Y closes the lobby without starting. Use **Multiplayer** to pick the stage, mode and rules.
+4. In a match, Start opens Pause. On the results screen choose **Rematch** to repeat the stage, rules, seats and bot settings, or **Back to menu**. Triangle / Y shows scores.
+5. If the TV cuts off the edges, open **Settings → Adjust Screen**, press confirm and use left/right until all four corners are visible. Choose 0%, 2.5%, 5% (default), 7.5% or 10% per edge. Confirm or Back closes the pattern. Changes save immediately in `user://input.cfg`. The 3D camera stays fixed relative to the game viewport.
+
+**Character Editor** uses five numbered slots. Choose a slot, confirm the preview, change categories with the shoulders and equip with confirm. Back opens the save dialog. Select Save and Exit to keep the design without entering a name. **Challenges** opens the tutorial and the available timed challenges.
+
 ## Play with two to four fighters
 
-Run `./play.sh` for stage and mode selection. At startup, one player gets a Normal CPU opponent. Two to four connected pads start with that many human seats. Press a button on each pad in player order. **B on the keyboard** or **Create / View on a pad** switches P2 between human and CPU. After the result, confirm the same selections to play again with the same seats, outfits and difficulty.
+**B on the keyboard** or **Create / View on a pad** switches P2 between human and CPU.
 
 To choose a lineup directly, put match arguments after `--`. The first three examples put you against one, two and three bots.
 
@@ -37,15 +56,15 @@ export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
 ./play.sh
 ```
 
-The launcher imports automatically on a fresh checkout. Refresh the import after an update. On Linux set GODOT_BIN to your Godot 4.8 executable. F11 toggles fullscreen.
+The launcher imports automatically on a fresh checkout. Refresh the import after an update. On Linux set GODOT_BIN to your Godot 4.8 executable. Use `./play.sh --couch` to force fullscreen.
 
 ## Controllers
 
 From the level or mode card, open **Players** with Triangle, Y or Home. Open **Options** with Square, X or Tab. The pad's Options or Menu button also opens Options. Choose Challenges, Character Editor, Main Controls or Controller Settings there. You can still start a match directly by confirming the level, mode and rules.
 
-- **Players** shows four slots. Press the displayed confirm button to join and cancel to leave. Enter reserves the first free keyboard layout. Keys 1 and 2 toggle the matching layout in a free seat. Esc releases the last keyboard reservation. Use Options, Menu or Tab to finish. Joining P3 or P4 expands the match. CPUs fill vacant seats. Clearing the lobby restores P1 versus a CPU.
+- **Players** shows four slots. In couch mode the host can also use 1 and 2 to toggle keyboard reservations and Tab to close the lobby. See [Couch mode](#couch-mode) for pad controls.
 - **Prompts** follow the last key, pad button or deliberate stick or trigger input. Confirm defaults to Cross or A. Back defaults to Circle or B. Enter and Esc stay fixed. Generic pads show layout numbers. Main Controls also shows the combat bindings. Use the shoulders or Q and E to switch pages.
-- **During play**, confirm from the joining device to take an open CPU seat. Options, Menu or F1 opens Pause/Options. Select Main Controls or Controller Settings, or resume with the pause button. Esc remains the quick exit during play. On the winner screen use Triangle, Y or Home for Details. Confirm returns to selection.
+- **During play**, confirm from the joining device to take an open CPU seat. Options, Menu or F1 opens Pause/Options. Select Main Controls or Controller Settings, or resume with the pause button. Esc remains the quick exit during play. On the winner screen use Triangle, Y or Home for Details. Choose Rematch or Back to menu. Direct scripted matches retain the timed return.
 - **Controller Settings** saves immediately. Left and right change the selected value. Set rumble strength in 25% steps. Loose ignores more stick movement near center, Tight responds sooner, and Default uses the device profile. Select Identify, choose a player with left or right and confirm to flash its marker and pulse its pad if rumble is on.
 
 ### Playing with PS5 / Xbox controllers on a Mac
@@ -55,7 +74,7 @@ Open **System Settings > Bluetooth**, put the controller in pairing mode and sel
 - On a powered-off DualSense or DualSense Edge, hold **Create + PS** until the light bar flashes. On DualShock 4 use **Share + PS**. A USB-C data cable also works with DualSense. See [Apple’s PlayStation instructions](https://support.apple.com/en-us/111100).
 - On an Xbox Series or Bluetooth-capable Xbox One controller, turn it on and hold the **pairing button** until the Xbox button flashes. See [Apple’s Xbox instructions](https://support.apple.com/en-us/111101). For wired play, use a data cable appropriate to the controller, such as USB-C on Series. Xbox 360 and older non-Bluetooth One controllers need a compatible wired connection or receiver that macOS and SDL recognize.
 
-Launch with `./play.sh`. Press a button on each pad in player order. The terminal prints the player number, controller name, family and device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. Match the player number to the marker over the fighter. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
+Launch with `./play.sh`. The first player presses Start, then other players join in Players. The terminal prints the player number, controller name, family and device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. Match the player number to the marker over the fighter. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
 
 | Action | PlayStation | Xbox | P1 keyboard | P2 keyboard |
 |---|---|---|---|---|
@@ -89,6 +108,7 @@ swap_confirm_back=false
 rumble=true
 rumble_intensity=1.0
 deadzone="Default"
+overscan_step=2
 ```
 
 Generic pads use SDL face positions. On Nintendo-style labels the south button may say B. Standard two-motor vibration follows each human fighter's hits, knockdowns, grabs, throws and wins. The build does not use adaptive triggers, advanced haptics, gyro or touchpad gestures.
