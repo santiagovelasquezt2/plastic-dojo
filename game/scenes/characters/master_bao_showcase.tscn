@@ -59,7 +59,7 @@ light_angular_distance = 3.0
 [node name="MasterBao" parent="." instance=ExtResource("1_tang")]
 
 [node name="FrontCamera" type="Camera3D" parent="."]
-position = Vector3(0.008, 1.50, 6)
+position = Vector3(-0.009, 1.507, 6)
 rotation_degrees = Vector3(-4.97, 0, 0)
 fov = 21.83
 current = true
