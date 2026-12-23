@@ -18,7 +18,7 @@ const MENU_RELEASE := 0.35
 const BUTTONS := {
 	JOY_BUTTON_A: &"jump", JOY_BUTTON_X: &"punch", JOY_BUTTON_Y: &"kick",
 	JOY_BUTTON_B: &"guard", JOY_BUTTON_RIGHT_SHOULDER: &"grab",
-	JOY_BUTTON_LEFT_SHOULDER: &"firefly", JOY_BUTTON_LEFT_STICK: &"stick_click",
+	JOY_BUTTON_LEFT_SHOULDER: &"firefly", JOY_BUTTON_LEFT_STICK: &"taunt",
 	JOY_BUTTON_RIGHT_STICK: &"heavy", JOY_BUTTON_START: &"pause",
 	JOY_BUTTON_BACK: &"bot_toggle", JOY_BUTTON_GUIDE: &"guide",
 	JOY_BUTTON_TOUCHPAD: &"touchpad", JOY_BUTTON_MISC1: &"capture",
@@ -29,17 +29,17 @@ const KEYS := [
 	{KEY_A: &"move_left", KEY_D: &"move_right", KEY_S: &"move_down", KEY_W: &"jump",
 		KEY_F: &"punch", KEY_G: &"kick", KEY_H: &"grab", KEY_R: &"guard", KEY_T: &"firefly",
 		KEY_C: &"heavy_punch", KEY_V: &"heavy_kick", KEY_E: &"pose", KEY_SHIFT: &"run",
-		KEY_ESCAPE: &"pause", KEY_B: &"bot_toggle"},
+		KEY_Q: &"taunt", KEY_ESCAPE: &"pause", KEY_B: &"bot_toggle"},
 	{KEY_LEFT: &"move_left", KEY_RIGHT: &"move_right", KEY_DOWN: &"move_down", KEY_UP: &"jump",
 		KEY_J: &"punch", KEY_K: &"kick", KEY_L: &"grab", KEY_I: &"guard", KEY_O: &"firefly",
-		KEY_N: &"heavy_punch", KEY_M: &"heavy_kick", KEY_U: &"pose", KEY_PERIOD: &"run"},
+		KEY_N: &"heavy_punch", KEY_M: &"heavy_kick", KEY_U: &"pose", KEY_PERIOD: &"run", KEY_P: &"taunt"},
 ]
-const COMBAT := [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"heavy_punch", &"heavy_kick"]
+const COMBAT := [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"heavy_punch", &"heavy_kick", &"taunt"]
 const SOLO_KEYS := {KEY_ENTER: &"ok", KEY_SPACE: &"jump", KEY_ESCAPE: &"back", KEY_TAB: &"review",
 	KEY_Q: &"lightning_ball", KEY_E: &"firefly", KEY_C: &"slam", KEY_M: &"meditate"}
 # The tutorial explicitly teaches L1 Lightning Ball, L3 Firefly and R3 Slam.
 const SOLO_PAD := {&"pause": &"back", &"bot_toggle": &"review", &"firefly": &"lightning_ball",
-	&"stick_click": &"firefly", &"heavy": &"slam", &"move_down": &"meditate"}
+	&"taunt": &"firefly", &"heavy": &"slam", &"move_down": &"meditate"}
 const UI_BUTTONS := {&"move_up": &"ui_up", &"move_down": &"ui_down", &"move_left": &"ui_left",
 	&"move_right": &"ui_right", &"kick": &"ui_preset", &"punch": &"ui_rewards",
 	&"firefly": &"ui_previous", &"grab": &"ui_next"}

@@ -2,10 +2,9 @@ extends "res://scripts/matches/glade_match.gd"
 ## Share P1 controls, sparring AI, joint poses, VFX and the Glade match rig.
 ## The owning lesson or challenge samples the result after the fighter tick.
 
+signal pause_exit
+
 const BAO := preload("res://scenes/characters/master_bao.tscn")
-const EXTRA_KEYS := {KEY_Q: &"lightning_ball", KEY_E: &"firefly", KEY_C: &"slam", KEY_M: &"meditate"}
-const EXTRA_BUTTONS := {JOY_BUTTON_LEFT_SHOULDER: &"lightning_ball", JOY_BUTTON_LEFT_STICK: &"firefly",
-	JOY_BUTTON_RIGHT_STICK: &"slam", JOY_BUTTON_DPAD_DOWN: &"meditate"}
 
 var player: Fighter
 var frozen := false
@@ -19,6 +18,15 @@ func _ready() -> void:
 	stage = $Glade
 	hud.countdown = false
 	hud.player_count = 1
+	_pause.players = 1
+	_pause.exit_requested.connect(pause_exit.emit)
+	_pause.interrupted.connect(_stop_input)
+	add_child(_pause)
+
+
+func _stop_input() -> void:
+	grab_held = false
+	super._stop_input()
 
 
 func setup(stage_id: String, guide := false) -> void:
@@ -111,39 +119,32 @@ func tick(dt := 0.0) -> void:
 		dt = get_physics_process_delta_time()
 	for i in fighters.size():
 		_update_player(i, dt)
-	var axis := _aim(0)
+	var axis := _movement()
 	if not _stances.is_empty() and absf(axis.x) > 0.05:
 		_stances[0].release()
-	player.set_move(axis.x, absf(axis.x) > 0.85)
-	player.set_aim(axis)
+	player.set_move(axis.x, absf(axis.x) > Actions.THRESHOLDS.x)
+	player.set_aim(_aim(0))
 	if grab_held and player.action == &"" and not player.grip and not player.carrying:
-		player.press(&"grab", axis, true)
+		player.press(&"grab", _aim(0), true)
+
+
+func _movement() -> Vector2:
+	# Arrow keys can aim a throw vertically without the W jump shortcut.
+	return (pads.get_move(0) + pads.keyboard_direction(1)).limit_length()
 
 
 func _aim(i: int) -> Vector2:
-	# Arrow keys can aim a throw vertically without the W jump shortcut.
-	var axis := super._aim(i)
-	axis.x += int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))
-	axis.y += int(Input.is_physical_key_pressed(KEY_UP)) - int(Input.is_physical_key_pressed(KEY_DOWN))
-	return axis.limit_length()
+	var sweep := pads.get_sweep(i)
+	return _movement() if sweep.is_zero_approx() else sweep
 
 
 func command(event: InputEvent) -> StringName:
-	if event.is_echo():
+	var action := pads.solo_command(event, frozen)
+	if action == &"back" and event is InputEventJoypadButton and event.is_pressed() and not frozen:
+		_pause.pause()
+		get_viewport().set_input_as_handled()
 		return &""
-	if event is InputEventKey:
-		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
-		if key == KEY_ENTER: return &"ok"
-		if key == KEY_SPACE: return &"jump"
-		if key == KEY_ESCAPE: return &"back"
-		if key == KEY_TAB: return &"review"
-		return KEYS[0].get(key, EXTRA_KEYS.get(key, &""))
-	if event is InputEventJoypadButton:
-		var button: int = event.button_index
-		if button == JOY_BUTTON_START: return &"back"
-		if button == JOY_BUTTON_BACK: return &"review"
-		return BUTTONS.get(button, EXTRA_BUTTONS.get(button, &""))
-	return &""
+	return action
 
 
 func control(move: StringName, pressed: bool) -> void:

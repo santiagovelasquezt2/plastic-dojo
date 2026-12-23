@@ -25,6 +25,8 @@ const ARC := [Vector2(0, 10.2), Vector2(-2.05, 9.35), Vector2(2.05, 9.35),
 	Vector2(-4.1, 7.65), Vector2(4.1, 7.65)]
 
 @export_enum("Menu:-1", "Tutorial:0", "Survival:1", "Sharpshooter:2", "Acrobatics:4") var start_mode := -1
+const Router := preload("res://scripts/input/pad_router.gd")
+@onready var pads: Router = get_node("/root/Pads")
 @onready var menu := $Overlay/Menu
 var arena
 var tutorial
@@ -107,6 +109,7 @@ func start_challenge(row: int) -> void:
 	arena = ARENA.instantiate()
 	add_child(arena)
 	arena.setup(STAGES[row])
+	arena.pause_exit.connect(show_menu)
 	arena.hud.set_timer(seconds_left)
 	arena.hud.thresholds = CUTS[row]
 	arena.hud.previous_best = menu.records.get(row, 0)
@@ -325,23 +328,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _menu_input(event: InputEvent) -> void:
-	if not event.is_pressed():
-		return
-	var key := KEY_NONE
-	var button := JOY_BUTTON_INVALID
-	if event is InputEventKey:
-		key = event.physical_keycode if event.physical_keycode else event.keycode
-	elif event is InputEventJoypadButton:
-		button = event.button_index
-	else:
-		return
-	if key in [KEY_UP, KEY_DOWN, KEY_W, KEY_S] or button in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]:
+	var action := pads.ui_action(event, pads.swap_confirm_back, true)
+	if action in [&"ui_up", &"ui_down"]:
 		var rows := Mode.values()
-		var delta := -1 if key in [KEY_UP, KEY_W] or button == JOY_BUTTON_DPAD_UP else 1
+		var delta := -1 if action == &"ui_up" else 1
 		menu.selection = rows[posmod(rows.find(menu.selection) + delta, rows.size())]
-	elif key in [KEY_ENTER, KEY_SPACE] or button == JOY_BUTTON_A:
+	elif action == &"ui_accept":
 		start_challenge(menu.selection)
-	elif key == KEY_ESCAPE or button == JOY_BUTTON_B:
+	elif action == &"ui_cancel":
 		if get_tree().current_scene == self:
 			get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
 		else:

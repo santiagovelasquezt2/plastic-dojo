@@ -61,7 +61,21 @@ const TURN := [
 	Vector2(301, -0.14221),
 ]
 
-@export var circle_selects := true
+const Router := preload("res://scripts/input/pad_router.gd")
+@onready var pads: Router = get_node("/root/Pads")
+
+# Unconnected standalone cards retain their captured convention. Connected
+# pads follow input.cfg unless the host explicitly overrides the card.
+var _override_confirm := false
+@export var circle_selects := true:
+	get:
+		if not _override_confirm and pads and pads.has_pads():
+			return pads.swap_confirm_back
+		return circle_selects
+	set(value):
+		_override_confirm = true
+		circle_selects = value
+		queue_redraw()
 @export var save_path := "user://character_editor.cfg"
 @export var start_in_slots := false
 ## Additional locks from the host save. The stand-alone browser exposes the full catalog.
@@ -75,7 +89,6 @@ var fighter: Node3D
 var _scroll := 0
 var _exit_choice := 1
 var _fade := 0.0
-var _stick := 0.0
 var _preview_tick := 0.0
 var _bold := FontVariation.new()
 var _file := ConfigFile.new()
@@ -307,7 +320,7 @@ func _process(delta: float) -> void:
 		return
 	if page != Page.PARTS:
 		return
-	var speed := float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)) + _stick
+	var speed := pads.preview_rotation()
 	if not is_zero_approx(speed):
 		rotate_preview(speed * delta * 2.6)
 	elif _preview_tick < TURN[-1].x:
@@ -467,38 +480,27 @@ func _thumbnails() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_RIGHT_X:
-		_stick = event.axis_value if absf(event.axis_value) > .18 else 0.0
-		return
-	if not event.is_pressed() or event.is_echo():
-		return
-	var key: int = event.keycode if event is InputEventKey else KEY_NONE
-	var button: int = event.button_index if event is InputEventJoypadButton else JOY_BUTTON_INVALID
-	if page == Page.SLOTS and (key == KEY_HOME or button == JOY_BUTTON_Y):
+	var action := pads.ui_action(event, circle_selects)
+	if page == Page.SLOTS and action == &"ui_preset":
 		load_preset(slot, true)
 		_browse()
-	elif key == KEY_Q or button == JOY_BUTTON_LEFT_SHOULDER:
+	elif action == &"ui_previous":
 		change_category(-1)
-	elif key == KEY_E or button == JOY_BUTTON_RIGHT_SHOULDER:
+	elif action == &"ui_next":
 		change_category(1)
-	elif key == KEY_R or button == JOY_BUTTON_X:
+	elif action == &"ui_rewards":
 		show_rewards()
-	elif event.is_action_pressed("ui_up"):
+	elif action == &"ui_up":
 		move_cursor(0, -1)
-	elif event.is_action_pressed("ui_down"):
+	elif action == &"ui_down":
 		move_cursor(0, 1)
-	elif event.is_action_pressed("ui_left"):
+	elif action == &"ui_left":
 		move_cursor(-1, 0)
-	elif event.is_action_pressed("ui_right"):
+	elif action == &"ui_right":
 		move_cursor(1, 0)
-	elif button in [JOY_BUTTON_A, JOY_BUTTON_B]:
-		if (button == JOY_BUTTON_B) == circle_selects:
-			accept()
-		else:
-			back()
-	elif event.is_action_pressed("ui_accept"):
+	elif action == &"ui_accept":
 		accept()
-	elif event.is_action_pressed("ui_cancel"):
+	elif action == &"ui_cancel":
 		back()
 	else:
 		return

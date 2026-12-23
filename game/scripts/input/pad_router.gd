@@ -179,6 +179,11 @@ func _input(event: InputEvent) -> void:
 	var seat := event_seat(event)
 	var held: Dictionary
 	if event is InputEventKey and seat >= 0:
+		# A viewport can forward shortcuts without changing the physical
+		# keyboard state. Only real key holds should steer subsequent scenes.
+		if event.pressed and not (Input.is_physical_key_pressed(Actions.key(event))
+				or (not event.physical_keycode and Input.is_key_pressed(event.keycode))):
+			return
 		held = _keys[seat]
 	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and _connected.has(event.device):
 		var pad := _connected[event.device]

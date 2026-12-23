@@ -14,24 +14,10 @@ const MODES := {
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const ReadyStance := preload("res://scripts/matches/glade_ready_stance.gd")
 const RAGDOLL := preload("res://scenes/combat/ragdoll_fighter.tscn")
-const DIRECTIONS := [[KEY_A, KEY_D, KEY_S, KEY_W], [KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP]]
-const RUN_KEYS := [KEY_SHIFT, KEY_PERIOD]
-# Match Vector2 precision so equality stays walk (X) or light (Y).
-const STICK_THRESHOLDS := Vector2(0.85, 0.55)
-# W and Up also jump. Keep grounded heavies separate from SoloArena's C/M commands.
-const HEAVY_KEYS := [
-	{KEY_C: &"heavy_punch", KEY_V: &"heavy_kick"},
-	{KEY_N: &"heavy_punch", KEY_M: &"heavy_kick"}
-]
+const Router := preload("res://scripts/input/pad_router.gd")
+const Actions := preload("res://scripts/input/input_actions.gd")
+const Pause := preload("res://scripts/input/pad_pause.gd")
 const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
-const KEYS := [
-	{KEY_W: &"jump", KEY_F: &"punch", KEY_G: &"kick", KEY_H: &"grab", KEY_R: &"guard", KEY_T: &"firefly"},
-	{KEY_UP: &"jump", KEY_J: &"punch", KEY_K: &"kick", KEY_L: &"grab", KEY_I: &"guard", KEY_O: &"firefly"}
-]
-const BUTTONS := {
-	JOY_BUTTON_A: &"jump", JOY_BUTTON_X: &"punch", JOY_BUTTON_Y: &"kick",
-	JOY_BUTTON_RIGHT_SHOULDER: &"grab", JOY_BUTTON_B: &"guard", JOY_BUTTON_LEFT_SHOULDER: &"firefly"
-}
 
 @export var outfits: Array[PackedScene]
 @export_range(0.0, 1.0) var fighter_fill := 0.0
@@ -43,6 +29,7 @@ const BUTTONS := {
 @export var damage_scoring := false
 var mode: Mode
 var stage: Node3D
+@onready var pads: Router = get_node("/root/Pads")
 @onready var camera: Camera3D = stage.get_node("Camera3D")
 @onready var hud := $Overlay/CombatHUD
 @onready var vfx := $CombatVFX
@@ -54,6 +41,7 @@ var _bot_delay := 0.0
 var _kick := false
 var _reset_delay := 0.0
 var _winner_hold := 0.0
+@onready var _pause := Pause.new()
 
 
 ## Called before entering the tree so the stage gets its own camera, lens
@@ -93,6 +81,10 @@ func _ready() -> void:
 	hud.external_clock = true
 	hud.set_timer(seconds)
 	_spawn_pair()
+	_pause.players = fighters.size()
+	_pause.exit_requested.connect(_finish)
+	_pause.interrupted.connect(_stop_input)
+	add_child(_pause)
 	mode = MODES[mode_name].new()
 	add_child(mode)
 	mode.damage_scoring = damage_scoring
@@ -209,18 +201,19 @@ func _physics_process(dt: float) -> void:
 			_pose_input(i, axis)
 			if absf(axis.x) > 0.05 or fighters[i].free_pose:
 				_stances[i].release()
-			# Keyboard directions produce full deflection even when walking.
 			var movement := 0.0 if fighters[i].free_pose else axis.x
-			var running := absf(movement) > 0.05 and (Input.is_physical_key_pressed(RUN_KEYS[i])
-					or (absf(movement) > STICK_THRESHOLDS.x and _keyboard_x(i) == 0))
-			fighters[i].set_move(movement, running)
-			fighters[i].set_aim(axis)
+			fighters[i].set_move(movement, pads.running(i, movement))
+			fighters[i].set_aim(pads.get_aim(i))
 			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
-				var pads := Input.get_connected_joypads()
-				if i < pads.size():
-					var sweep := Vector2(Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_X),
-							-Input.get_joy_axis(pads[i], JOY_AXIS_RIGHT_Y))
-					fighters[i].swing_prop(sweep, sweep.length() > 0.75)
+				var sweep := pads.get_sweep(i)
+				fighters[i].swing_prop(sweep, sweep.length() > Actions.SWEEP_HEAVY)
+
+
+func _stop_input() -> void:
+	for fighter in fighters:
+		fighter.release_action()
+		fighter.free_pose = false
+		fighter.set_move(0)
 
 
 func _reveal_winner() -> void:
@@ -247,14 +240,8 @@ func _pose_input(i: int, axis: Vector2) -> void:
 	if mode_name != "King of the Hill":
 		return
 	var fighter := fighters[i]
-	var pads := Input.get_connected_joypads()
-	var pose := Input.is_physical_key_pressed(KEY_E if i == 0 else KEY_U)
-	var other := Vector2.ZERO
-	if i < pads.size():
-		var pad := pads[i]
-		pose = pose or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) > .5 \
-				or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > .5
-		other = Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), -Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
+	var pose := pads.is_pressed(i, &"pose")
+	var other := pads.get_sweep(i)
 	fighter.free_pose = pose and fighter.action == &"" and (axis.length() > .2 or other.length() > .2)
 	if fighter.free_pose:
 		fighter.pose_sticks = Vector2(90 + rad_to_deg(axis.angle()), -90 - rad_to_deg(other.angle()))
@@ -279,86 +266,57 @@ func _spar(dt: float) -> void:
 	_bot_delay = 0.65
 
 
-func _keyboard_x(i: int) -> int:
-	var keys: Array = DIRECTIONS[i]
-	return int(Input.is_physical_key_pressed(keys[1])) - int(Input.is_physical_key_pressed(keys[0]))
-
-
 func _aim(i: int) -> Vector2:
-	var keys: Array = DIRECTIONS[i]
-	var axis := Vector2(_keyboard_x(i),
-		int(Input.is_physical_key_pressed(keys[3])) - int(Input.is_physical_key_pressed(keys[2])))
-	var pads := Input.get_connected_joypads()
-	if i < pads.size():
-		var pad := pads[i]
-		var stick := Vector2(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X), -Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y))
-		if stick.length() > 0.2:
-			axis += stick
-		axis.x += int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT))
-		axis.x -= int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT))
-		axis.y += int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_UP))
-		axis.y -= int(Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN))
-	return axis.limit_length()
+	return pads.get_move(i)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_echo():
+	var move := pads.event_action(event)
+	var i := pads.event_seat(event)
+	if i < 0 or i >= fighters.size() or move == &"":
 		return
-	var key := KEY_NONE
-	var button := JOY_BUTTON_INVALID
-	if event is InputEventKey:
-		key = event.physical_keycode if event.physical_keycode else event.keycode
-	elif event is InputEventJoypadButton:
-		button = event.button_index
-	else:
-		return
-	if event.is_pressed() and (key == KEY_ESCAPE or button == JOY_BUTTON_START):
+	if event.is_pressed() and move == &"pause":
 		get_viewport().set_input_as_handled()
-		_finish()
+		if event is InputEventKey or mode.winner >= 0:
+			_finish()
+		else:
+			_pause.pause()
 		return
 	if _reset_delay > 0:
 		return
-	if mode_name != "Capture the Fish" and event.is_pressed() and (key == KEY_B or button == JOY_BUTTON_BACK):
+	if mode_name != "Capture the Fish" and event.is_pressed() and move == &"bot_toggle":
 		bot_enabled = not bot_enabled
 		fighters[1].free_pose = false
 		fighters[1].release_action()
 		get_viewport().set_input_as_handled()
 		return
-	var pads := Input.get_connected_joypads()
-	for i in 2:
-		if i == 1 and bot_enabled:
-			continue
-		var move: StringName = KEYS[i].get(key, HEAVY_KEYS[i].get(key, &""))
-		if button != JOY_BUTTON_INVALID and pads.find(event.device) == i:
-			move = BUTTONS.get(button, &"")
-		if move == &"":
-			continue
-		if event.is_pressed():
-			var aim := _aim(i)
-			var fighter := fighters[i]
-			var heavy := false
-			if event is InputEventJoypadButton:
-				heavy = Input.is_joy_button_pressed(event.device, JOY_BUTTON_RIGHT_STICK)
-			# Light attacks turn the staff, heavy attacks throw it. Grab drops.
-			if fighter.held_prop and fighter.held_prop.kind == &"staff":
-				if move in [&"heavy_punch", &"heavy_kick"] or (heavy and move in RISING_ATTACKS):
-					move = &"throw"
-				elif move in RISING_ATTACKS:
-					_stances[i].release()
-					fighter.swing_prop(Vector2.UP, true)
-					get_viewport().set_input_as_handled()
-					return
-			# Punch must still throw a held fighter, weapon or mode objective upward.
-			if (heavy or aim.y > STICK_THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
-				move = RISING_ATTACKS.get(move, move)
-			if mode.handle_input(i, move, aim):
-				_stances[i].release()
-			else:
-				fighter.press(move, aim, move == &"grab")
-		elif move in [&"guard", &"grab"]:
-			fighters[i].release_action()
-		get_viewport().set_input_as_handled()
+	if move not in Actions.COMBAT or (i == 1 and bot_enabled):
 		return
+	if event.is_pressed():
+		var aim := pads.get_sweep(i)
+		if aim.is_zero_approx():
+			aim = _aim(i)
+		var fighter := fighters[i]
+		var heavy := pads.is_pressed(i, &"heavy")
+		# Light attacks turn the staff, heavy attacks throw it. Grab drops.
+		if fighter.held_prop and fighter.held_prop.kind == &"staff":
+			if move in [&"heavy_punch", &"heavy_kick"] or (heavy and move in RISING_ATTACKS):
+				move = &"throw"
+			elif move in RISING_ATTACKS:
+				_stances[i].release()
+				fighter.swing_prop(Vector2.UP, true)
+				get_viewport().set_input_as_handled()
+				return
+		# Punch must still throw a held fighter, weapon or mode objective upward.
+		if (heavy or aim.y > Actions.THRESHOLDS.y) and not (fighter.carrying or fighter.held_prop or fighter.holding_prop):
+			move = RISING_ATTACKS.get(move, move)
+		if mode.handle_input(i, move, aim):
+			_stances[i].release()
+		else:
+			fighter.press(move, aim, move == &"grab")
+	elif move in [&"guard", &"grab"] and not pads.is_pressed(i, move):
+		fighters[i].release_action()
+	get_viewport().set_input_as_handled()
 
 
 func _finish() -> void:
