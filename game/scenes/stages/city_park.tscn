@@ -40,7 +40,7 @@ void fragment() {
 			soft += textureLod(scene, SCREEN_UV + vec2(float(i), float(j)) * radius, 0.0).rgb * weight;
 		}
 	}
-	vec3 base = mix(sharp, soft / 16.0, 0.68 + 0.30 * distant);
+	vec3 base = mix(sharp, soft / 16.0, 0.63 + 0.36 * distant);
 	// The two OpenGL color conversions (opaque and lens passes) lose
 	// shadow detail. Roll the correction off before the lit midtones.
 	if (OUTPUT_IS_SRGB) {
