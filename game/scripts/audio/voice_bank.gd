@@ -7,6 +7,7 @@ signal duck_requested(amount_db: float, attack: float, release: float)
 signal event_started(id: StringName, ticket: int, take: int)
 
 const ROOT := "res://assets/audio/"
+const ROOM_BUS := &"Dojo Voice Reflections"
 const LIMIT := {"character": 4, "announcer": 1, "ui": 6, "sting": 3, "crowd": 2, "ambience": 2}
 const FADE := 0.55
 const HUM_BEGIN := 7938
@@ -36,11 +37,35 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group(&"voice_bank")
 	_dummy = AudioServer.get_driver_name() == "Dummy"
+	_setup_room()
 	_rng.seed = 0x514F4943
 	var data = JSON.parse_string(FileAccess.get_file_as_string(ROOT + "voice/voice_manifest.json"))
 	if data is Dictionary:
 		manifest = data
 	spoken_calls = spoken_calls or "--spoken-calls" in OS.get_cmdline_user_args()
+
+
+func _setup_room() -> void:
+	# The assets carry the diffuse mono return. Add just the two side
+	# walls at playback so the direct sound and its onset stay centered.
+	if bus != &"Master" or AudioServer.get_bus_index(ROOM_BUS) >= 0:
+		return
+	var side := AudioEffectDelay.new()
+	side.dry = 1.0
+	side.tap1_active = true
+	side.tap1_delay_ms = 9.3
+	side.tap1_level_db = -25.0
+	side.tap1_pan = -0.83
+	side.tap2_active = true
+	side.tap2_delay_ms = 16.7
+	side.tap2_level_db = -26.0
+	side.tap2_pan = 0.83
+	side.feedback_active = false
+	var index := AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(index, ROOM_BUS)
+	AudioServer.set_bus_send(index, &"Master")
+	AudioServer.add_bus_effect(index, side)
 
 
 static func cue(id: StringName, ctx := {}) -> int:
@@ -187,7 +212,7 @@ func _start(r: Dictionary) -> bool:
 	player.stream = clip
 	player.pitch_scale = entry.variants[posmod(r.colour, entry.variants.size())]
 	player.volume_db = minf(0, volume_db + r.gain)
-	player.bus = bus
+	player.bus = ROOM_BUS if bus == &"Master" and not entry.loop else bus
 	r.player = player
 	r.end = INF if entry.loop else _clock + clip.get_length() * 1000 / player.pitch_scale
 	_active[r.ticket] = r

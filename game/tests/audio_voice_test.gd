@@ -124,6 +124,16 @@ func _assets(bank: Bank) -> void:
 	_check(bank.play_event("menu.cursor", {owner = 32}) == 0, "invalid owner")
 	var ticket := bank.play_event("voice.ready_roar", {colour = "green", delay_ms = 0})
 	_check(is_equal_approx(bank._active[ticket].player.pitch_scale, 1.11), "colour pitch")
+	var index := AudioServer.get_bus_index(Bank.ROOM_BUS)
+	_check(index > 0 and bank._active[ticket].player.bus == Bank.ROOM_BUS, "one-shot room")
+	if index > 0:
+		_check(AudioServer.get_bus_effect_count(index) == 1, "one shared side return")
+		var delay := AudioServer.get_bus_effect(index, 0) as AudioEffectDelay
+		_check(delay != null and not delay.feedback_active and delay.dry == 1.0, "direct path")
+		_check(delay != null and delay.tap1_active and delay.tap2_active and
+				delay.tap1_pan < 0 and delay.tap2_pan > 0 and
+				delay.tap1_delay_ms < delay.tap2_delay_ms and delay.tap2_delay_ms < 20 and
+				maxf(delay.tap1_level_db, delay.tap2_level_db) <= -22, "quiet stereo reflections")
 	bank.stop_all()
 	print("[AUDIO_VOICE] ", bank.manifest.size(), " entries, ", unique.size(), " unique takes")
 
@@ -181,6 +191,7 @@ func _limits(bank: Bank) -> void:
 
 func _loops(bank: Bank) -> void:
 	var hum := bank.play_event(&"effort.hum")
+	_check(bank._active[hum].player.bus == bank.bus, "hum bypasses one-shot room")
 	bank._physics_process(5)
 	_check(bank._active.has(hum), "sustained meditation")
 	bank.stop(hum)
@@ -189,6 +200,7 @@ func _loops(bank: Bank) -> void:
 	var size_before := bank._players.size()
 	for i in 10:
 		bank.start_ambience("WhaleRestaurant")
+		_check(bank._beds[bank._stage].player.bus == bank.bus, "stereo bed bypasses room")
 		bank._physics_process(.6)
 		bank.start_ambience("Whale Restaurant")
 		_check(bank._beds.size() == 1, "restart")

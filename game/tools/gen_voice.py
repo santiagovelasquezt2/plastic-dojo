@@ -44,37 +44,50 @@ def release(age, duration):
 
 
 def finish(x, key, group, rng):
-    """Render beyond the source into a small room. Never gate the wet signal."""
+    """Convolve with a synthetic small room, leaving headroom for the return."""
     ui_sound = group == 'ui'
     length = len(x) * 1000 / FS
     t = clock(length)
-    # Damp the source before the boundary. The mallet, vowel, rattle and
-    # applause envelopes have independent, substantially earlier releases.
-    end = min(length * .32, 65 if ui_sound else 145)
-    if key.startswith('call.'):
-        end = 69
+    call = key.startswith('call.')
+    end = 69 if call else min(length * .32, 65 if ui_sound else 145)
+    if key in CRIES:
+        # The last lip closure is already in the gesture. Avoid fading
+        # twice and cutting away the lower register of the descending cries.
+        end = 21
     attack = 4.7 if ui_sound else 12 if group in ('character', 'crowd') else 7
-    x *= rise(t, attack) * release(t - length + end, end)
-    x = unit(x)
-    duration = 76 if ui_sound else 121 if group != 'crowd' else 198
-    # Retain the scheduled gap before the next optional MC word.
-    if key.startswith('call.'):
-        duration = 65
+    if key == 'voice.ouch':
+        attack = 2.7  # keep the first closure inside the first 15 ms
+    x = unit(x * rise(t, attack) * release(t - length + end, end))
+
+    # The first taps arrive from the floor and rear wall. A dense, darker
+    # field takes over as reflections accumulate. RT60 is an amplitude ratio.
+    rt60 = {'ui': 232, 'crowd': 276, 'sting': 251}.get(group, 255)
+    if key in ('round.go', 'round.ko'):
+        rt60 = 385
+    duration = rt60
+    if call:
+        duration = 65  # keep each spoken phrase inside its scheduled slot
+    elif length <= (434 if ui_sound else 389):
+        duration = min(duration, 509-length)  # keep short cue PCM imports
     age = clock(duration)
-    taps = np.zeros_like(age)
-    for at, gain in [(8, .071), (14, -.052), (24, .035), (39, .021)]:
-        taps[round((at + rng.uniform(-1.4, 1.4))*FS/1000)] = gain
-    diffusion = rng.normal(size=len(age)) * tail(age, duration/6, 13, 12)
-    taps += diffusion * (.09 if group == 'crowd' else .047)/np.linalg.norm(diffusion)
-    taps = signal.lfilter([.41], [1, -.59], taps)
-    y = signal.fftconvolve(x, taps)
-    y[:len(x)] += x
-    t = clock(len(y)*1000/FS)
-    # Low, correlated air during pauses. It dies with the early reflections.
-    air = band(rng, t, 130, 1350) + .19 * band(rng, t, 1500, 3750)
-    y += .00055 * air * rise(t, 17) * release(t - length, duration)
-    y *= release(t - t[-1] + 24, 24)
-    return y
+    impulse = np.zeros_like(age)
+    for at, gain in [(7, .57), (12, -.45), (17, .33), (26, .24), (38, -.19), (47, .14)]:
+        impulse[round((at+rng.uniform(-1., 1.))*FS/1000)] = gain
+    diffuse = rng.normal(size=len(age)) * rise(age-11, 21) * 10**(-3*age/rt60)
+    impulse += 1.36 * diffuse / np.linalg.norm(diffuse)
+    impulse = signal.sosfilt(signal.butter(2, 4500, fs=FS, output='sos'), impulse)
+    impulse *= release(age-age[-1]*.74, age[-1]*.28)
+    wet = signal.fftconvolve(x, impulse)
+    return_db = -16.5 if key in ('round.go', 'round.ko') else rng.uniform(-21, -18.5)
+    wet *= (10**(return_db/20) * np.linalg.norm(x)
+            / max(1e-9, np.linalg.norm(wet)))
+    wet[:len(x)] += x
+    t = clock(len(wet)*1000/FS)
+    # Quiet, colored air in the room, progressively masked by the source.
+    # Recede with the return even when a source has a long quiet lead-out.
+    air = band(rng, t, 150, 1050) + .32*band(rng, t, 850, 3550)
+    floor = .0011 * rise(t, 13) * release(t - length + end, duration + end)
+    return (wet + air * floor) * release(t - t[-1] + 20, 20)
 
 
 def gate(t, start, duration, attack=6, release=30):
@@ -144,60 +157,97 @@ TRACT = dict(a=(760, 1220, 2580),
              g=(660, 1040, 2030))
 
 
-def glottis(t, pitch, rng, growl=0, vibrato=6, air=.075):
-    # Differentiated glottal flow. Blend two open phases with a steep
-    # closing lip. Truncate the wavetable spectrum below Nyquist at peak F0.
-    q = np.arange(1024) / 1024
-    flow = np.where(q < .42, .5 - .5 * np.cos(np.pi * q / .42),
-                    np.where(q < .60,
-                             np.cos((q - .42) * np.pi / .36)**2, 0))
-    # A quicker closing phase gives a bright, voiced fifth harmonic
-    # without adding unvoiced hiss above the tract.
-    tight = np.where(q < .47, .5 - .5*np.cos(np.pi*q/.47),
-                     np.where(q < .555, np.cos((q-.47)*np.pi/.17)**2, 0))
-    flow = .21 * flow + .79 * tight
-    spec = np.fft.rfft(np.gradient(flow))
-    spec[int(.45 * FS / np.max(pitch)):] = 0
-    table = unit(np.fft.irfft(spec))
-    drift = curve(t, rng.normal(0, .012, max(2, int(t[-1] / 35))))
-    freq = pitch * (1 + drift + .014 * np.sin(t * TAU * vibrato / 1000))
-    # Jitter and shimmer are drawn at cycle boundaries, never per audio sample.
-    cycles = np.cumsum(freq) / FS
-    n = int(cycles[-1] * 1.2) + 8
-    phase = np.cumsum(freq * rng.normal(1, .007, n)[cycles.astype(int)]) / FS
+def glottis(t, pitch, rng, pressure, growl=0, vibrato=6, air=.075):
+    """Rosenberg flow with a moving open quotient, sampled at twice FS.
+
+    Draw the length, excursion and closure of each cycle together. Interpolate
+    back from cumulative period boundaries to keep phase continuous even
+    across the register break in a rapid pitch dive.
+    """
+    effort = np.clip(pressure, 0., 1.)
+    drift = curve(t, rng.normal(0, .009, max(2, int(t[-1]/32))))
+    f = pitch * (1 + drift + .012*np.sin(t*TAU*vibrato/1000))
+    position = np.cumsum(np.repeat(f, 2))/(2*FS)
+    count = int(position[-1]*1.2)+10
+    # Limit timing scatter for the higher partial numbers in low voices.
+    jitter = rng.uniform(.008, .013)
+    periods = rng.normal(1., .008 if np.median(f) < 205 else jitter, count)
+    phase = np.interp(position, np.r_[0., np.cumsum(periods)], np.arange(count+1))
     index = phase.astype(int)
-    wave = np.interp(phase % 1, q, table)
-    wave *= rng.normal(1, .051, n)[index] * (1 - growl * (index % 2))
-    breath = rng.normal(size=len(t)) * (air + .07 * tail(t, 26))
-    return wave + breath * (.68 - .32 * np.cos(TAU * phase))
+    q = phase - index
+    strength = np.repeat(effort, 2)
+    # Rapid random changes in *closure time* smear high harmonics in
+    # proportion to their order. Vary the opening and return slope while
+    # keeping successive closures on the jittered period boundaries.
+    oq = np.clip(.75-.19*strength + rng.normal(0, .017, count)[index], .49, .84)
+    q = (q + oq) % 1
+    # Keep 29–34% of the opening for the return. The radiated pulse
+    # then tilts by about −7 dB/octave across the first four kilohertz.
+    peak = oq * (.66+.05*strength)
+    # Half-cosine opening, quarter-cosine return, then closed. Vary the
+    # alternating weak pulse in growls to avoid a fixed octave double.
+    flow = np.where(q < peak, .5-.5*np.cos(np.pi*q/peak),
+                    np.cos(.5*np.pi*np.clip((q-peak)/(oq-peak), 0, 1)))
+    excursion = rng.normal(1, .118, count)
+    excursion[1::2] *= 1 - growl*rng.uniform(.35, 1.35, count//2)
+    flow *= excursion[index]
+    derivative = np.diff(flow, prepend=0) * (2*FS)/np.repeat(f, 2) * .14
+    source = signal.resample_poly(derivative, 1, 2)
+    # Increasing pressure raises the corner and steepens closure. Blend
+    # fixed filters to avoid steps as the glottis changes shape.
+    soft, pressed = [signal.sosfilt(signal.butter(2, hz, fs=FS, output='sos'), source)
+                     for hz in (4150, 7600)]
+    source = soft + effort * (pressed-soft)
+    # Longer periods need a faster closure to excite the upper tract.
+    # Do this before mixing in the aspiration, which has no pitch.
+    bass = np.clip((310-pitch)/170, 0., 1.)
+    source += .28*bass*signal.lfilter([1, -1], [1, -.8], source)
+    # The turbulent jet shares the pulse envelope and the formant filters.
+    opening = np.sqrt(np.maximum(0., flow[::2]))
+    jet = band(rng, t, 930, 7250) + .45*band(rng, t, 315, 1750)
+    # Chest radiation and breath follow the same opening as the jet.
+    # A wide low resonance roughens the sustained yells without placing
+    # a separate continuous noise bed over the upper harmonics.
+    chest = band(rng, t, 260, 1780)
+    return source + opening * (1-.37*bass) * ((.26*air+.011*tail(t, 21))*jet + .95*air*chest)
 
 
-def vowel(t,
-          pitch,
-          phones,
-          rng,
-          *,
-          scale=1.,
-          growl=0,
-          air=.075,
-          vibrato=6,
-          trill=0,
-          levels=(1., .74, .43),
-          times=None):
-    x = glottis(t, pitch, rng, growl, vibrato, air)
+def tract(src, centers, levels, nasal, scale=1.):
+    """Parallel oral resonances coupled to a damped nasal side branch."""
+    f1, f2, f3 = centers
+    y = .052*src
+    # The shorter front cavity radiates more efficiently than the chest.
+    for hz, width, gain, radiation in zip(centers, (208, 315, 438), levels, (1., 1.43, 1.95)):
+        y += gain * radiation * resonator(src, hz*scale, width)
+    # A fourth resonance carries the breath and upper harmonics together.
+    y += .59 * resonator(src, (1630+.86*f3)*scale, 565)
+    # A side cavity adds a low pole and a zero above it. The notch tracks
+    # tongue and lip position, deepening in the approach to /m/ and /n/.
+    notch = 510 + .28*f2
+    y -= nasal * .86 * resonator(y, notch*scale, 265)
+    y += nasal * .62 * resonator(src, (234+.12*f1)*scale, 130)
+    return y
+
+
+def vowel(t, pitch, phones, rng, *, scale=1., growl=0, air=.075, vibrato=6,
+          trill=0, levels=(.85, .87, .89), times=None, pressure=None):
     if times is None:
         times = np.linspace(0, t[-1], len(phones))
-    y = np.zeros_like(x)
-    for i, (width, gain) in enumerate(zip((106, 158, 230), levels)):
-        centers = np.interp(t, times, [TRACT[p][i] for p in phones])
-        centers *= 1 + curve(t, rng.normal(0, .016, max(2, round(t[-1]/69))))
-        y += gain * resonator(x, centers * scale, width)
-    # Radiation at the mouth, plus a faint direct component that keeps the
-    # fundamental audible on the thinnest head-voice glides.
-    y += .025 * x
+    if pressure is None:
+        pressure = .36 + .55 * rise(t, 63) * release(t-t[-1]*.63, t[-1]*.65)
+    src = glottis(t, pitch, rng, pressure, growl, vibrato, air)
+    # Overlap lip and tongue gestures. Rounding anticipates a vowel by
+    # ~15 ms while the jaw follows a few milliseconds behind the tongue.
+    centers = []
+    for i, lead in enumerate((-6, 5, 15)):
+        hz = smooth(t+lead, times, [TRACT[p][i] for p in phones])
+        hz *= 1+curve(t, rng.normal(0, .017, max(2, round(t[-1]/54))))
+        centers.append(hz)
+    nasal = smooth(t+9, times, [.93 if p in 'mn' else .11 for p in phones])
+    y = tract(src, centers, levels, nasal, scale)
     if trill:
         y *= 1 - .87 * np.clip(1.5 * np.sin(TAU * t * trill / 1000), 0, 1)
-    return np.tanh(3.7 * y)
+    return np.tanh(1.54 * y)
 
 
 # Each entry specifies length, vowel targets and F0 knots. Optional gates
@@ -228,7 +278,7 @@ BARKS = {
     'bao.throw_fall': (570, 'eAa', [290, 400, 366, 225]),
     'bao.strain': (620, 'gaen', [170, 166, 310, 290, 218], 0, [(0, 163), (155, 364)]),
     'bao.slam': (880, 'ago', [245, 221, 165, 115]),
-    'effort.ninja_launch': (847, 'iiu', [310, 565, 577, 550, 510]),
+    'effort.ninja_launch': (847, 'iiu', [310, 565, 577, 533, 463]),
     'effort.ninja_short': (563, 'nyOo', [305, 620, 581, 511, 577]),
     'win.tang_rise': (2130, 'ieAem', [340, 430, 394, 361, 235]),
     'win.tang_reply': (2440, 'oaggnen', [140, 199, 182, 240, 215, 163], 0, [(0, 1090), (1290, 1080)]),
@@ -247,33 +297,34 @@ BARKS = {
 # repeated performances. The late drum in Yeah is excluded.
 CRIES = {
     'voice.ouch': (470, [
-        (0, 350, 910, 1550, 2430, 0), (38, 375, 858, 1470, 2390, .54),
-        (83, 419, 814, 1290, 2320, .92), (121, 382, 755, 1150, 2250, 1),
-        (169, 373, 760, 1115, 2260, .87), (218, 338, 692, 1025, 2100, .74),
-        (256, 262, 549, 857, 1920, .8), (311, 238, 506, 787, 1820, .42),
-        (353, 205, 432, 740, 1760, 0)]),
+        (0, 311, 746, 1860, 3060, 0), (25, 355, 901, 2010, 3350, .57),
+        (79, 398, 862, 2070, 3270, .87), (117, 377, 779, 2150, 3120, 1),
+        (165, 374, 758, 1910, 3040, .83), (212, 333, 697, 1660, 2850, .72),
+        (262, 258, 532, 1250, 2480, .84), (305, 248, 493, 1030, 2250, .55),
+        (349, 216, 414, 915, 2180, .18), (429, 202, 372, 850, 2080, 0)]),
     'voice.yeah': (490, [
-        (0, 453, 379, 2520, 3210, 0), (29, 478, 522, 2620, 3350, .36),
-        (60, 520, 853, 2650, 3500, .63), (96, 548, 1087, 2680, 3680, 1),
-        (134, 533, 1115, 2630, 3450, .88), (196, 512, 1030, 2485, 3160, .61),
-        (286, 470, 954, 2220, 2910, .46), (366, 421, 861, 2010, 2820, .25),
-        (423, 298, 736, 1850, 2530, 0)]),
+        (0, 381, 435, 2870, 3440, .025), (32, 456, 500, 2670, 3370, .61),
+        (65, 516, 750, 2520, 3120, .64), (96, 539, 1060, 2350, 2790, 1),
+        (136, 525, 1120, 2090, 2810, .82), (188, 497, 1030, 1950, 2770, .56),
+        (264, 449, 884, 1910, 2730, .29), (348, 372, 737, 1840, 2650, .14),
+        (410, 315, 690, 1800, 2570, .045), (474, 265, 605, 1650, 2480, 0)]),
     'voice.fall': (535, [
         (0, 636, 745, 1420, 2850, 0), (38, 684, 721, 1320, 2700, 1),
         (87, 649, 657, 1285, 2420, .79), (158, 572, 721, 1480, 2510, .64),
         (241, 449, 851, 1410, 2380, .81), (286, 355, 760, 1300, 2300, .9),
-        (365, 259, 604, 1025, 2170, .44), (445, 222, 443, 839, 1990, .21),
+        (365, 259, 604, 1125, 2250, .55), (445, 222, 443, 1095, 2150, .35),
         (491, 194, 365, 798, 1905, 0)]),
     'voice.ow_high': (510, [
-        (0, 449, 511, 1100, 2510, 0), (34, 538, 665, 1135, 2370, .76),
-        (83, 632, 686, 1265, 2500, .84), (175, 608, 663, 1179, 2370, .85),
-        (250, 586, 620, 1154, 2260, .91), (346, 495, 548, 1050, 2160, 1),
-        (416, 416, 452, 887, 2020, .64), (482, 336, 377, 757, 1840, 0)]),
+        (0, 546, 573, 1170, 2520, 0), (39, 511, 648, 1215, 2630, .72),
+        (88, 469, 713, 1280, 2540, .61), (150, 542, 681, 1160, 2400, .78),
+        (212, 607, 684, 1212, 2270, .97), (315, 614, 604, 1140, 2150, 1),
+        (364, 627, 579, 1060, 2100, .93), (419, 595, 488, 941, 2080, .71),
+        (472, 536, 436, 829, 1970, .32), (499, 461, 365, 736, 1840, 0)]),
     'voice.oof': (315, [
-        (0, 469, 510, 1170, 2650, 0), (22, 514, 568, 1060, 2530, .98),
-        (67, 530, 563, 1040, 2490, .87), (142, 521, 528, 1020, 2350, 1),
-        (181, 477, 457, 948, 2240, .66), (224, 390, 376, 777, 2060, .43),
-        (274, 350, 319, 732, 1950, 0)])
+        (0, 403, 510, 1170, 2650, 0), (19, 464, 653, 1280, 3170, .61),
+        (81, 475, 587, 1130, 3290, .62), (119, 520, 568, 1060, 3370, .83),
+        (187, 531, 511, 1000, 3310, 1), (223, 527, 498, 872, 3160, .87),
+        (270, 535, 407, 787, 2980, .67), (311, 428, 333, 724, 1880, 0)])
 }
 
 
@@ -289,46 +340,65 @@ def cry(key, take, rng):
     pitch, f1, f2, f3, pressure = [smooth(t, knots[0], a) for a in knots[1:]]
     pain = key == 'voice.ouch'
     yeah = key == 'voice.yeah'
-    src = glottis(t, pitch, rng, .21 if pain else .045, rng.uniform(5.5, 6.5),
-                  .069 if pain else .054)
-    # Open-mouth radiation, weaker H1 and H3 in the palatal cheer. A
-    # broader upper resonance keeps high harmonics through a pitch glide.
-    gains = (1.38, .87, .65) if yeah else (1., .86, .55)
-    # Turbulence follows the same vocal tract as the periodic excitation.
-    # Keep a breath through the vowel instead of adding a terminal noise hit.
-    airflow = rng.normal(size=len(t))
-    src += airflow * (.114 if pain else .077) * (.45 + .55 * pressure)
-    y = .023 * src
-    for hz, width, gain in zip((f1, f2, f3), (141, 211, 308), gains):
-        y += gain * resonator(src, hz, width)
+    air, growl, gains = {
+        'voice.ouch': (.122, .205, (.39, .91, .94)),
+        'voice.yeah': (.13, .14, (.76, .436, .56)),
+        'voice.fall': (.151, .19, (1., .76, .87)),
+        'voice.ow_high': (.188, .15, (.91, .65, .89)),
+        'voice.oof': (.203, .14, (.89, .63, .77)),
+    }[key]
+    src = glottis(t, pitch, rng, pressure, growl, rng.uniform(5., 7.), air)
+    # A small anticipatory lip movement precedes the chin and changes
+    # the upper bands before the open vowel has disappeared.
+    f3 = np.interp(t+14, t, f3)
+    f2 = np.interp(t+7, t, f2)
+    nasal = .12 + .26*(1-pressure) + (.04 if pain else 0.)
     if yeah:
-        y = signal.sosfilt(signal.butter(2, 745, fs=FS, btype='highpass', output='sos'), y)
-        y -= .34 * resonator(y, np.full_like(t, 1680), 420)
+        # Frontal /j/ constriction radiates strongly at the fifth and sixth
+        # harmonics before the jaw opens into the stressed second harmonic.
+        palate = 1-rise(t-42, 48)
+        gains = tuple(a+b*palate for a, b in zip(gains, (-.52, 1.49, .82)))
+    y = tract(src, (f1, f2, f3), gains, nasal)
+    if yeah:
+        # The palatal onset is thin. Less energy in the first harmonic
+        # leaves the moving fifth harmonic exposed until the jaw opens.
+        y -= .41 * resonator(y, pitch, 144) * release(t-106, 185)
+        y += .38 * resonator(src, f1+475, 243)*rise(t-89, 58)*release(t-177, 182)
+        # A brief break after the first stress, then a softer breathy fall.
+        pressure *= 1 - .3*np.exp(-((t-146)/19)**2)
+    elif pain:
+        # The 1.1 kHz shoulder is clearest near the first pressure peak.
+        jaw = smooth(t, [0, 89, 146, 220], [1250, 1190, 1115, 960])
+        y += .56 * resonator(src, jaw, 238)*rise(t, 60)*release(t-144, 147)
+        y -= .23 * resonator(y, pitch, 170)*release(t-94, 216)
+        # Damping as the mouth closes follows the vowel continuously.
+        closed = signal.sosfilt(signal.butter(3, 1010, fs=FS, output='sos'), y)
+        y += rise(t-171, 143)*(closed-y)
+        # The second harmonic passes directly through F1 at peak pressure.
+        y -= .26 * resonator(y, 2*pitch, 116)*rise(t-15, 36)*release(t-140, 195)
+    elif key == 'voice.fall':
+        y += .72 * resonator(src, 1220+125*np.sin(.024*t), 233) * rise(t-174, 95)
+        pressure *= .85 + .15*np.cos(.008 * TAU * (t-38))
+        pressure *= 1 - .38*rise(t-48, 51)*(1-rise(t-179, 67))
+    if pain or yeah:
+        # Keep the consonant audible before the vowel reaches full pressure.
+        pressure = np.maximum(pressure, 0.)**(.68 if pain else .84)
+    y = np.tanh(1.48*y)*pressure
     if pain:
-        y = signal.lfilter([.23], [1, -.77], y)
-    if key == 'voice.fall':
-        # The lower register becomes audible through the open vowel as
-        # the pitch breaks downward. Keep the 1.3 kHz edge at the crest.
-        y += .21 * resonator(src, f2, 168)
-        y += .62 * resonator(src, pitch, 106) * rise(t-177, 104)
-        # Cheek flutter between the two stressed portions of the cry.
-        pressure *= .71 + .29*np.cos(.008 * TAU * (t-38))
-    if key == 'voice.ow_high':
-        y += .096 * resonator(src, 1.57*f3, 390)
-    if pain:
-        y += .41 * resonator(src, 1.04*f3, 320)
-    y = np.tanh(3.39 * y) * pressure
-    y = signal.sosfilt(signal.butter(3, 4050 if yeah else 3750, fs=FS, output='sos'), y)
-    y += .011 * band(rng, t, 690, 2380) * tail(t, 21, 0, 8)
-    if pain:
-        # Ease into the stop and release just a small puff through the lips.
-        y *= 1 - .79 * gate(t, 285, 38, 16, 6)
-        jet = band(rng, t, 2500, 5400)
-        y += .036 * jet * tail(t, 39, 320, 15) * gate(t, 320, 62, 11, 27)
+        # Two short lip transients. The second is brighter. Vent the
+        # affricate into a much softer, falling, rounded exhalation.
+        for at, gain in [(0, .097), (70, .118)]:
+            pop = band(rng, t, 500, 9100) + .85*band(rng, t, 5600, 8800)
+            y += gain * pop * tail(t, 6.8, at, 2.7)
+        vent = band(rng, t, 2780, 6150)
+        y += .014 * vent * rise(t-213, 24) * release(t-238, 68)
+        # The tongue releases under the darkening lip closure. The front
+        # cavity continues ringing after the high sibilance has dissipated.
+        y += .52 * resonator(src, f3, 308) * rise(t-205, 51)*release(t-265, 123)
     if key == 'voice.oof':
-        y += .073 * osc(115 + 8 * np.exp(-t/60)) * pressure
-        y += .043 * band(rng, t, 1010, 4080) * gate(t, 185, 101, 32, 42)
-    return room(y, ((17, .105), (32, .078), (54, -.051), (83, .035)))
+        # Teeth meet the lip as the remaining air escapes.
+        y += .018 * band(rng, t, 1370, 4460) * rise(t-185, 53) * release(t-251, 68)
+    return y
 
 
 def bark(key, take, rng):
@@ -360,50 +430,34 @@ def bark(key, take, rng):
         tract *= 1.22
     if key == 'voice.whee':
         tract = [1.055, 1.024, 1.081][take]
+    env = np.zeros_like(t)
+    for i, (start, duration) in enumerate(pulses):
+        decay = .77**i if key.endswith(('laugh', 'roar', 'babble')) else 1
+        env += decay * gate(t, start, duration, rng.uniform(14, 23), min(duration * .4, 138))
     y = vowel(t,
               pitch,
               phones,
               rng,
               scale=tract,
+              pressure=env,
               trill=trill,
               times=options.get(key),
               vibrato=8 if key == 'voice.whee' else (7 if bright else 5.6),
-              growl=.49 if rough else .04,
-              air=.19 if key.endswith(('pot_short', 'ha_pair')) else .067,
-              levels=(.87, .91, 1.15) if bright else (1, .76, .39))
-    env = np.zeros_like(t)
-    for i, (start, duration) in enumerate(pulses):
-        decay = .77**i if key.endswith(('laugh', 'roar', 'babble')) else 1
-        env += decay * gate(t, start, duration, rng.uniform(14, 23), min(duration * .4, 138))
-    # Short, bright turbulent edge on constricted throats.
-    if key.startswith('bao.') or key.endswith(
-        ('laugh', 'burble', 'rising_vowel', 'bao', 'tang_rise', 'mask_high', 'charge')):
-        y = np.tanh(1.5 * (y + .72 * signal.lfilter([1, -1], [1, -.81], y)))
-        edge = .102 if key.endswith('pot_short') else .039
-        if key.endswith(('laugh', 'grunt', 'rising_vowel', 'oh')):
-            edge = .063
-        y += edge * band(rng, t, 2150, 4850) * (.36 + .64 * tail(t, 210))
-    # Add an independent turbulent jet at the constriction. The fast
-    # breath modulation stops a high cry from turning into a steady reed.
-    if key.startswith(('voice.', 'effort.', 'intro.')):
-        rush = band(rng, t, 1450, 4420)
-        y += .025 * rush * (.6 + .4 * np.sin(TAU * t * .027))
-        y += .042 * band(rng, t, 630, 1870) * tail(t, 135)
+              growl=.27 if rough else .105,
+              air=.051 if rough else .13,
+              levels=(.93, .51, .54) if bright or key.startswith('effort.') else (.91, .72, .82))
+    # Preserve articulated upper partials through the whole gesture.
+    # Air is introduced in the open phase by glottis(). Only the /h/
+    # and short consonant attacks have an independent unvoiced source.
+    if rough or key.startswith('bao.'):
+        y = np.tanh(1.85 * (y + .34 * signal.lfilter([1, -1], [1, -.81], y)))
+    if key == 'voice.whee':
+        y = signal.sosfilt(signal.butter(1, 3700, fs=FS, output='sos'), y)
     y *= env
     if key in ('voice.ha_pair', 'bao.grunt'):
         for at, duration in pulses:
-            y += .041 * band(rng, t, 1320, 3690) * tail(t, 34, at, 10)
-    last = sum(pulses[-1])
-    y += .016 * band(rng, t, 835, 3800) * tail(t, 44, max(0, last - 67), 21)
-    if key.endswith(('grunt', 'oh', 'pot_short', 'ha_pair', 'ready_roar')):
-        y = np.tanh(1.79 * y)
-    if key == 'voice.whee':
-        y = signal.sosfilt(signal.butter(5, 3650, fs=FS, output='sos'), y)
-    elif bright or key.startswith('effort.'):
-        y = signal.sosfilt(signal.butter(3, 4175, fs=FS, output='sos'), y)
-    if key.startswith(('voice.', 'effort.')):
-        return room(y, ((15, .135), (33, .092), (61, .087), (85, .067), (109, .051), (145, .042)))
-    return room(y, ((19, .126), (37, .081), (83, .048), (109, .027)))
+            y += .032 * band(rng, t, 1320, 4650) * tail(t, 19, at, 6)
+    return y
 
 
 def hum(rng):
@@ -461,9 +515,9 @@ LINES = {
      ),
     'call.round': (680, [132, 179, 145, 103], 'r106 a175 u125 n94 D76 .80'),
     'call.fight': (690, [145, 191, 219, 203, 127], 'F118 a242 E144 .44 T84 .52'),
-    'call.ko': (970, [150, 205, 193, 117, 205, 185, 108], 'K102 e138 E98 .097 o235 u172 .73'),
+    'call.ko': (970, [238, 289, 261, 256, 240, 203, 171], 'K46 E110 i72 .166 O162 o151 u159 .39'),
     'call.finish': (790, [171, 195, 148, 107], 'F125 E146 n104 E138 J206 .68'),
-    'call.winner': (840, [130, 183, 202, 159, 151, 108], 'w96 E219 n112 x67 r228 .80'),
+    'call.winner': (840, [122, 187, 207, 155, 145, 99], 'w83 E223 n127 x93 r181 .89'),
     'call.bronze': (760, [132, 174, 105], 'B74 r98 O226 n105 Z145 .98'),
     'call.silver': (810, [136, 196, 106], 'S136 E187 l80 V90 r229 .75'),
     'call.gold': (730, [131, 193, 123], 'G81 o181 u132 l122 D86 .107'),
@@ -515,6 +569,9 @@ def speak(key, rng):
             amp = .057 if p in 'SJZ' else .075
             if stop:
                 burst *= tail(local, 22, attack, 4) * 1.88
+                # The cavity vents as the stop opens, anticipating the vowel.
+                cavity = band(rng, local, 685, 2160)
+                burst += .41*cavity*tail(local, 31, attack+6, 8)
             if p in 'VZGBD':
                 env += .27 * gate(t, start, duration, 7, 18)
             add(noise, burst * gate(local, 0, duration, 9, 13), start, amp)
@@ -523,29 +580,28 @@ def speak(key, rng):
               targets,
               rng,
               times=times,
+              pressure=env,
               scale=.95 if key.startswith('call.') else 1.06,
               growl=.18 if key.startswith('call.') else 0,
               air=.048)
     # Lip radiation and consonant noise give fricatives room over the score.
-    y += .91 * signal.lfilter([1, -1], [1, -.72], y)
+    y += .68 * signal.lfilter([1, -1], [1, -.72], y)
     # Preserve an audible nasal bar through n and m and give stop
     # consonants a lower cavity resonance alongside the burst.
     for p, start, end in zip(phones, starts, starts[1:]):
         if p in 'mn':
-            y += .49 * osc(curve(t, pitch)) * gate(t, start, end - start, 11, 21)
+            y += .16 * resonator(y, np.full_like(t, 272.), 143) * gate(t, start, end - start, 11, 21)
         if p in 'GKDPB':
             at = start + (end - start) * .35
             noise += .18 * tail(t, 21, at, 4) * osc(449 + 80*np.exp(-np.maximum(t-at, 0)/19))
     y = np.tanh((env * y + 1.45 * noise) * 1.39)
-    if key == 'promo.echo':
-        y += .085 * band(rng, t, 1600, 3900) * gate(t, 0, 362, 25, 104)
     if key in ('promo.echo', 'promo.players'):
         copy = y.copy()
         if key.endswith('players'):
             copy[t < 1170] = 0
         add(y, signal.lfilter([.29], [1, -.71], copy), 450 if key.endswith('echo') else 320, .55)
     y = signal.sosfilt(signal.butter(3, 6500, fs=FS, output='sos'), y)
-    return room(y, ((18, .135), (39, .082), (58, .05), (82, .037)))
+    return y
 
 
 def metal(t, modes, start=0, attack=4, bend=.023):
@@ -555,88 +611,180 @@ def metal(t, modes, start=0, attack=4, bend=.023):
     for i, (hz, level, decay) in enumerate(modes):
         f = hz * (1 + bend * np.exp(-age / (24 + 5*i)))
         f *= 1 - .009*(1 - np.exp(-age / (.85*decay)))
-        y += level * tail(t, decay, start, attack) * osc(f)
+        # A second, slightly off-axis vibration beats against the main
+        # one. Keep the authored bend on the short UI and medal contacts.
+        phase = TAU/FS * np.cumsum(f)
+        detune = 1.7 + (i % 4)*.69
+        vibration = .83*np.sin(phase) + .26*np.sin(phase + detune*TAU*age/1000 + .5*i)
+        y += level * tail(t, decay / (1+hz/11000), start, attack) * vibration
     return y
 
 
-def gong(rng):
-    t = clock(1710)
+def modal_bank(t, rng, modes, start=0, attack=5, cents=30):
+    """Split flexural modes. Each row gives frequency, drive and T60 in ms.
+
+    Local shell asymmetry splits a resonance into two partners. The mallet
+    compresses the shell on contact. Rapid tension relaxation and a much
+    smaller random drift alter the beat rate independently for each mode.
+    """
     y = np.zeros_like(t)
-    # Beating low modes hold the measured 299 -> 278 Hz bend. The
-    # smaller shoulders around the 1.1 and 1.9 kHz clusters beat faster.
-    center = smooth(t, [0, 140, 300, 455, 603, 1320], [299, 290, 285, 274, 278, 272])
-    for offset, level in [(-1.28, .84), (1.76, .65), (4.2, .26)]:
-        y += level * tail(t, 546, 0, 14) * osc(center + offset)
-    modes = [(185, .19, 325), (463, .21, 270), (752, .2, 212), (990, .24, 228),
-             (1077, .21, 258), (1104, .46, 365), (1127, .31, 291), (1166, .57, 295),
-             (1679, .55, 307), (1892, .38, 221), (1955, .27, 242), (2017, .18, 187),
-             (2931, .42, 234)]
-    for hz, amp, decay in modes:
-        split = rng.uniform(2.2, 3.9)
-        for offset in (-split, split):
-            motion = 1 + .021*np.exp(-t/53) - .009*(1-np.exp(-t/491))
-            motion += rng.uniform(.0019, .0057)*np.sin(t * rng.uniform(.013, .033))
-            motion += curve(t, rng.normal(0, .0019, 63))
-            y += amp * tail(t, decay, rng.uniform(0, 9), rng.uniform(9, 19)) * osc(hz*motion+offset)
-    for hz in rng.uniform(2150, 4490, 12):
-        decay = rng.uniform(303, 498)
-        level = rng.uniform(.04, .10) * (2900/hz)
-        y += metal(t, [(hz, level, decay)], rng.uniform(5, 65), 32, .017)
-    # The moving surface radiates a softer band around the sharp modes.
-    for low, high, decay in [(810, 1280, 285), (1640, 2180, 233), (2690, 3390, 195)]:
-        y += .067 * band(rng, t, low, high) * tail(t, decay, 10, 24)
-    y += .12 * band(rng, t, 600, 3860) * tail(t, 49, 0, 8)
-    y += .98 * tail(t, 105, 0, 13) * osc(71+53*np.exp(-t/61))
-    y += .24 * band(rng, t, 750, 2210) * tail(t, 114, 15, 17)
-    return room(np.tanh(.39*y) * release(t - 820, 960))
+    age = np.maximum(0, t-start)
+    for hz, drive, rt60 in modes:
+        shift = rng.uniform(1.5, 4)
+        sag = (2**(cents/1200)-1)*np.exp(-age/rng.uniform(15, 25))
+        wander = curve(t, rng.normal(0., .0019, max(2, int(t[-1]/33))))
+        phase = TAU/FS * np.cumsum(hz*(1+sag+wander))
+        split = TAU * shift * age/1000
+        strike = rise(age, attack*rng.uniform(.78, 1.24))
+        angle = rng.uniform(-np.pi, np.pi)
+        pair = np.sin(phase-split+angle)
+        pair += rng.uniform(.37, .78) * np.sin(phase+split+angle+rng.uniform(-1.6, 1.6))
+        y += drive * strike * pair * 10**(-3*age/rt60)
+    return y
 
 
-def double_hit(rng, ko=False):
-    t = clock(2490 if ko else 1590)
-    # Keep the shared three low peaks distinct from the longer bronze tail.
+def diffuse(x, delays=(173, 281, 461, 683)):
+    """Cascade of unity-magnitude Schroeder allpasses. Delays in samples."""
+    for lag, gain in zip(delays, (.68, -.63, .57, -.51)):
+        a = np.zeros(lag+1)
+        a[0], a[-1] = 1, gain
+        x = signal.lfilter(a[::-1], a, x)
+    return x
+
+
+def gong(rng):
+    """Struck shell and sympathetic air column sharing one bent overtone series."""
+    t = clock(962)
+    center = smooth(t, [0, 135, 310, 436, 575, 805], [297, 290, 285, 278, 278, 268])
+    # The 280–300 Hz flexural mode is stronger than the perceived pitch.
+    # Hold the 1–2 kHz modes under the opening movement, then relax the rim.
+    bend = 1 - .038*rise(t-341, 205)
+    modes = [(181, .11, 752), (center, .264, 1320), (412*bend, .14, 1280),
+             (591, .084, 890), (752, .074, 794), (992*bend, .089, 1180),
+             (1080*bend, .154, 1560), (1128*bend, .127, 1080),
+             (1166*bend, .13, 1530), (1289, .067, 715), (1678*bend, .167, 1670),
+             (1879*bend, .147, 1550), (2040*bend, .081, 1340), (2380*bend, .043, 1040),
+             (2740*bend, .061, 1270), (2929*bend, .088, 1430), (3310*bend, .034, 1210)]
+    y = modal_bank(t, rng, modes, attack=17) * (1+.92*rise(t-183, 312))
+    mallet = osc(73 + 109*np.exp(-t/25)) + .33*band(rng, t, 52, 242)
+    y += .84 * mallet * tail(t, 39, 0, 11)
+    y += .126 * band(rng, t, 625, 4210) * tail(t, 15, 0, 6)
+    coupling = rise(t-19, 81)*release(t-471, 339)
+    y += .157*osc(center+.54) * coupling
+    # Coupled higher overtones and a moving vowel envelope.
+    # These follow the same /o/ closure without a separate spoken call.
+    pitch = smooth(t, [0, 88, 307, 532, 817], [236, 265, 261, 232, 217])
+    shell = [(i*260*bend, amp, 3120-100*i) for i, amp in
+             [(4, .126), (6, .095), (8, .104), (10, .071), (11, .044),
+              (12, .061), (13, .043), (14, .038), (15, .029)]]
+    y += modal_bank(t, rng, shell, attack=64, cents=18) * release(t-548, 361)
+    pressure = rise(t-12, 83)*release(t-362, 491)
+    src = glottis(t, pitch, rng, pressure, air=.082)
+    close = rise(t-157, 378)
+    formants = (600-150*close, 1150-300*close, 2880-335*close)
+    y += .48*tract(src, formants, (.54, .85, .86), .09)*pressure
+    # Only the strike and a quiet, diffused rim carry broadband energy.
+    wash = band(rng, t, 620, 2860) + .39*band(rng, t, 2670, 7300)
+    y += .046*diffuse(wash)*tail(t, 196, 4, 43)
+    for hz in (1090, 1670, 1900, 2910):
+        rim = resonator(wash, hz*bend, 62)
+        y += .07 * rim * rise(t, 87)*release(t-384, 425)
+    return y * release(t-548, 392)
+
+
+def knockout(rng):
+    """Two shell contacts, with the bright and rounded resonances separated."""
+    t = clock(1080)
+    # Keep the measured low double hit and the quiet final roll in one
+    # asset. Only the optional announcer says the letters out loud.
+    y = np.zeros_like(t)
+    for at, hz, end, strength, decay, attack in [(0, 123, 65, 1.22, 198, 61),
+                                                (456, 103, 70, .64, 173, 83),
+                                                (704, 48, 31, .76, 231, 92)]:
+        age = np.maximum(0, t-at)
+        f = end + (hz-end)*np.exp(-age/(25 if not at else 67))
+        f -= (4 if at else 11)*rise(age-125, 169)
+        f += curve(t, rng.normal(0., 1.3, 38))
+        y += strength*(osc(f) + .076*osc(2*f))*tail(t, decay, at, attack)
+    y += .29*tail(t, 67, 0, 12)*osc(65+90*np.exp(-t/14))
+    y += .06*tail(t, 379, 0, 20)*osc(96+49*np.exp(-t/310))
+    # The bass drum decays under both contacts.
+    y += .104*band(rng, t, 39, 103)*rise(t-71, 88)*release(t-847, 381)
+    y *= .69  # leave space for the shell above the kick
+    # A compact velar burst and broad brass bite.
+    y += .126*band(rng, t, 2120, 4200)*tail(t, 8, 0, 4)
+    y += .072*band(rng, t, 1150, 3860)*tail(t, 63, 9, 16)
+    metal_modes = [(188, .238, 1590), (362, .121, 1850), (475, .09, 1460), (564, .057, 1530),
+                   (721, .042, 1450), (871, .043, 1670), (1178, .059, 1340),
+                   (1320, .044, 1320), (2045, .041, 1110), (2390, .031, 1180),
+                   (3150, .029, 890), (3580, .025, 940)]
+    for at, amount in [(0, .84), (432, .54), (702, .25)]:
+        y += amount*modal_bank(t, rng, metal_modes, at, 19 if not at else 64, 42)
+    # Excite a bright /ei/ and a descending /ou/ through the same shell.
+    # Let the first ring decay before the second contact reopens the tract.
+    first = rise(t-5, 35)*release(t-118, 181)
+    second = rise(t-396, 129)*release(t-686, 349)
+    pressure = first + second
+    pitch = smooth(t, [0, 121, 220, 405, 531, 936], [239, 289, 264, 259, 244, 170])
+    src = glottis(t, pitch, rng, pressure, growl=.14, air=.059)
+    pos = [0, 194, 404, 911]
+    centers = [smooth(t, pos, freq) for freq in
+               [(510, 401, 558, 400), (1970, 2390, 1050, 810), (3120, 3360, 2740, 2200)]]
+    y += tract(src, centers, (.55, .97, 1.03), .12) * (.56*first+.33*second)
+    y += .013*diffuse(band(rng, t, 550, 3800)) * (first+.21*second)
+    # A quieter moving ring connects the two hammer contacts. Keep its
+    # upper edge below the main consonant release.
+    for hz in (635, 1270, 1595, 2040, 2780):
+        bend = hz*(1+.046*np.exp(-t/92))
+        y += .009*resonator(band(rng, t, hz-180, hz+180), bend, 78)*rise(t, 82)*release(t-353, 416)
+    return np.tanh(1.08*y) * release(t-954, 216)
+
+
+def double_hit(rng):
+    t = clock(1590)
+    # Shared bass figure. The separated hammer contacts and final roll
+    # have independent pitch glides, but excite the same shell.
     y = .21 * tail(t, 7, 0, 5) * band(rng, t, 1900, 6600)
-    for start, f, end, decay, gain, rise_ms in [(0, 125, 65, 177, 1, 62),
-                                                 (456, 103, 70, 128, .68, 82),
-                                                 (704, 46, 23, 193, .81, 96)]:
+    for start, f, end, decay, gain, rise_ms in [(0, 125, 65, 155, 1, 62),
+                                                (456, 103, 70, 138, .46, 82),
+                                                (704, 46, 25, 193, .77, 96)]:
         age = np.maximum(t - start, 0)
-        hz = end + (f - end) * np.exp(-age / (24 if not start else 69))
-        hz -= (7 if start == 704 else 13) * (1 - np.exp(-np.maximum(age-131, 0)/110))
+        hz = end + (f-end)*np.exp(-age/(24 if not start else 69))
+        hz -= (5 if start == 704 else 13) * (1-np.exp(-np.maximum(age-131, 0)/110))
         hz += 1.27 * curve(t, rng.normal(size=round(t[-1]/27)))
-        y += gain * tail(t, decay, start, rise_ms) * np.tanh(1.51 * osc(hz))
-    y += .46 * tail(t, 57, 0, 11) * osc(62 + 90 * np.exp(-t / 14))
-    y += metal(t, [(219, .29, 51), (719, .17, 31), (1200, .09, 24)], 0, 9, .14)
-    tearing = .104 * band(rng, t, 1400, 3900) * tail(t, 58, 6, 10)
-    tearing += .128 * band(rng, t, 280, 2080) * tail(t, 126, 24, 32)
-    tearing += .123 * band(rng, t, 411, 1350) * tail(t, 137, 252, 87)
-    grit = .22 * band(rng, t, 100, 565) + .16 * band(rng, t, 390, 940)
-    grit *= curve(t, rng.uniform(.12, 1, round(t[-1]/18)))
-    y += grit * gate(t, 63, 828, 245, 361) + (1.74 if ko else .83) * tearing
-    y += .105 * band(rng, t, 88, 147) * gate(t, 195, 810, 340, 273)
-    for at in [27, 247, 365, 427, 518, 631, 772]:
-        y += .13 * tail(t, 43, at, 5) * band(rng, t, 160, 773)
-    y *= release(t - 965, 439)
-    if ko:
-        # Let the bright tearing transient settle before the delayed fan.
-        low = signal.sosfilt(signal.butter(3, 2330, fs=FS, output='sos'), y)
-        y += .30 * rise(t-131, 69) * (low-y)
-        # Secondary coupled mode, not a replacement for the 67/32 Hz hits.
-        sag = 95 + 45*np.exp(-t/350)
-        y += .091 * osc(sag) * tail(t, 935, 0, 17) * release(t-875, 1240)
-        # The shell transfers energy to a dense, weakly modulated high fan
-        # after contact. Low mids settle before the bright bloom peaks.
-        bloom = band(rng, t, 3100, 6950)
-        for hz in rng.uniform(2760, 7260, 28):
-            fm = np.sin(t * rng.uniform(.018, .063)) * rng.uniform(2, 17)
-            bloom += rng.uniform(.12, .34) * osc(hz*(1+.053*np.exp(-t/257)) + fm)
-        swell = rise(t-288, 371) * np.exp(-np.maximum(0, t-680)/332)
-        y += .030 * bloom * swell * release(t-1160, 1170)
-        for hz, level, decay in [(203, .052, 942), (524, .032, 632), (991, .021, 530)]:
-            drift = curve(t, rng.normal(0, .006, 56))
-            pitch = hz * (1 + drift + .077*np.exp(-t/126) - .04*(1-np.exp(-t/713)))
-            mode = osc(pitch) + .44*osc(pitch + 2.6)
-            mode += .32 * band(rng, t, hz*.89, hz*1.13)
-            y += level * mode * tail(t, decay, 6, 21) * release(t-1250, 1170)
-    return room(np.tanh(1.47 * y), ((19, .11), (63, -.09), (113, .10), (183, .065)))
+        y += gain * tail(t, decay, start, rise_ms) * np.tanh(1.51*osc(hz))
+    y += .46 * tail(t, 57, 0, 11) * osc(62 + 90*np.exp(-t/14))
+    y += .084 * osc(95 + 45*np.exp(-t/350)) * tail(t, 480, 0, 17)
+    y *= release(t-944, 499)
+    y += modal_bank(t, rng, [(219, .26, 372), (719, .14, 230), (1200, .09, 161)],
+                    attack=8, cents=177)
+    crunch = .26 * band(rng, t, 2360, 4460) * tail(t, 64, 2, 11)
+    crunch += .15 * band(rng, t, 280, 2080) * tail(t, 126, 24, 32)
+    crunch += .079 * band(rng, t, 411, 1350) * tail(t, 137, 252, 87)
+    y += .65 * crunch
+    # Slow, irregular coupling from the impacts into a broad body. Both
+    # the wood and the higher brass are sustained by the same impacts.
+    body = .108 * band(rng, t, 138, 565) + .091 * band(rng, t, 390, 940)
+    body *= curve(t, rng.uniform(.37, 1., round(t[-1]/25)))
+    y += body * rise(t-50, 146) * (.79+.21*rise(t-450, 210)) * release(t-786, 722)
+    for at in (27, 247, 365, 427, 518, 631, 772, 918):
+        y += .078 * tail(t, 47, at, 8) * band(rng, t, 160, 773)
+    shell = [(206, .065, 1940), (379, .044, 1830), (525, .055, 1690),
+             (683, .041, 1560), (845, .024, 1410), (989, .021, 1320)]
+    for onset, strength in [(0, .81), (457, .55), (719, .93)]:
+        y += strength * modal_bank(t, rng, shell, onset, 45, 65)
+    fan = np.zeros_like(t)
+    for lo, hi, gain in [(770, 1730, .023), (1240, 2750, .022), (2160, 4250, .019)]:
+        fan += gain*band(rng, t, lo, hi)
+    # Changing the impulse time and T60 of each cluster keeps the upper
+    # wash attached to the tam-tam throughout the secondary roll.
+    for onset in (166, 435, 646, 832):
+        modes = [(hz, rng.uniform(.004, .011), 1430-.21*hz)
+                 for hz in rng.uniform(1110, 3300, 9)]
+        fan += modal_bank(t, rng, modes, onset, 85, 44)
+    swell = rise(t-198, 413) * np.exp(-np.maximum(0, t-682)/359)
+    y += diffuse(fan) * swell * .64
+    return np.tanh(1.58*y) * release(t-1230, 562)
 
 
 # Short mechanical transients share a wooden shell and a dry spring click.
@@ -673,50 +821,70 @@ ACCEPTS = ['editor.save', 'pause.resume', 'pause.end', 'post.stats', 'post.retry
 
 
 def commit_sound(rng, t):
-    # The 73 Hz knock repeats across nine captures. Keep it short and
-    # separated from the upper snap and hollow rubbing contact.
-    a = rng.uniform(.972, 1.026)
-    y = metal(t, [(73, 1.17, 55), (185*a, .38, 66)], 0, 8, .34)
-    y += .31 * band(rng, t, 1050, 3670) * tail(t, 9, 0, 5) * gate(t, 0, 29, 4, 9)
-    y += .11 * metal(t, [(1540*a, 1, 9), (2120*a, .65, 6)], 3, 4, .05)
-    start = rng.uniform(54, 59)
-    # A slower soft second bass pulse under the woody part.
-    y += 1.27 * tail(t, 47, 108, 46) * osc(63 + 28*np.exp(-np.maximum(t-121, 0)/63))
-    y += metal(t, [(172*a, .26, 58), (581*a, .103, 47)], start, 19, .146)
-    strike = band(rng, t, 1310, 1920)
-    strike += .53 * band(rng, t, 590, 3320)
-    strike += .83 * osc(1430*a + 327*np.exp(-np.maximum(t-start, 0)/72))
-    y += .255 * strike * tail(t, 64, start, 47) * gate(t, start, 136, 9, 44)
-    y += .061 * band(rng, t, 650, 2740) * tail(t, 35, 119, 9)
-    return signal.sosfilt(signal.butter(2, 3850, fs=FS, output='sos'), y)
+    """Two pressure maxima as the catch snaps shut on its wooden housing."""
+    tune = rng.uniform(.984, 1.018)
+    snap = [(730, .11, 185), (1100, .15, 170), (1550, .16, 156),
+            (1750, .12, 140), (2400, .093, 127), (3200, .079, 106)]
+    y = .68*modal_bank(t, rng, [(hz*tune, a, rt) for hz, a, rt in snap], attack=5, cents=86)
+    y += .13*band(rng, t, 1130, 3900)*tail(t, 7, 0, 3)
+    # The 73 Hz mode recurs across accepts. Damp the first impact
+    # before the second pressure maximum.
+    y += .63*osc(73+42*np.exp(-t/16))*tail(t, 32, 0, 21)
+    y += .22*osc(186+123*np.exp(-t/17))*tail(t, 21, 0, 7)
+    at = rng.uniform(56, 62)
+    shell = [(832, .081, 395), (985, .074, 364), (1440, .138, 386),
+             (1582, .115, 339), (1760, .076, 310), (2260, .085, 280),
+             (2710, .061, 295), (2870, .054, 275)]
+    wood = modal_bank(t, rng, [(hz*tune, a, rt) for hz, a, rt in shell], at, 29, 88)
+    y += .72 * wood * release(t-139, 209)
+    # The catch comes to rest with a second brief thump around 150 ms.
+    y += .324*osc(71+23*np.exp(-np.maximum(t-134, 0)/30))*tail(t, 49, 134, 38)
+    y += .08*osc(176+8*np.sin(.043*t))*tail(t, 31, 67, 28)
+    # The tongue of the catch drags across a second, slightly lower ridge.
+    release_env = rise(t-at, 58)*np.exp(-np.maximum(0, t-at-57)/28)
+    rub = band(rng, t, 768, 3120)
+    moving = 1422*tune + 370*np.exp(-np.maximum(t-at, 0)/42)
+    y += (.044*rub+.099*resonator(rub, moving, 193))*release_env
+    y += .021*band(rng, t, 3540, 7290)*tail(t, 45, at, 33)
+    y += .019*band(rng, t, 875, 3750)*tail(t, 35, 0, 7)
+    body = band(rng, t, 390, 1100)
+    y += .112 * resonator(body, 540+129*np.exp(-t/118), 154) * tail(t, 74, 56, 44)
+    y += .042 * body * tail(t, 78, 120, 48)
+    y += .097 * osc(847 + 194*np.exp(-np.maximum(t-129, 0)/77)) * tail(t, 45, 132, 43)
+    return y
 
 
 def bar_chime(rng, t):
-    # 744 and 668 recur even in the tutorial. 1192 is a quieter chime
-    # mode. The steady high line already exists before platform contact.
-    shift = rng.uniform(-2, 2)
-    y = np.zeros_like(t)
-    for hz, gain, decay, attack in [(744, 1., 141, 6), (668, .27, 160, 10),
-                                     (591, .11, 127, 8), (901, .131, 114, 13),
-                                     (1192, .17, 184, 8), (1326, .09, 106, 10),
-                                     (2398, .18, 75, 6), (3290, .137, 48, 5)]:
-        hz += shift
-        freq = hz*(1 + .023*np.exp(-t/21) - .011*(1-np.exp(-t/230)))
-        freq += hz*.005*np.sin(.041*t)
-        y += gain * tail(t, decay, 0, attack) * osc(freq)
-        if hz < 780:
-            y += .31 * gain * tail(t, decay*1.18, 7, 31) * osc(freq+5.1)
-    y += .103 * band(rng, t, 2910, 3960) * tail(t, 13, 0, 5)
-    y += .095 * band(rng, t, 550, 1030) * tail(t, 82, 0, 7)
-    y *= (.69 + .31 * rise(t, 40)) * release(t - 274, 264)
-    y = np.tanh(1.29*y)
-    return signal.sosfilt(signal.butter(3, 4470, fs=FS, output='sos'), y)
+    """A mallet excites a 744 Hz bar and a small cluster of brighter modes."""
+    # Preserve the stable F#5 ridge and 668/1192 Hz sympathetic modes.
+    # A light damper touches the bar around 105 ms, then releases.
+    contact = 1-.45*np.exp(-((t-105)/19)**2)
+    carrier = osc(744+5*np.exp(-t/9))
+    y = .46*carrier*rise(t, 17)*np.exp(-t/130)*contact
+    y += modal_bank(t, rng, [(591, .12, 414), (668, .119, 717), (906, .067, 382),
+                            (1192, .062, 592), (1468, .071, 553), (1640, .046, 398)],
+                    attack=11, cents=18)
+    # A little energy returns through the support as the damper lifts.
+    y += rise(t-117, 57)*release(t-252, 142)*(.099*carrier+.036*osc(1191+4*np.sin(.027*t)))
+    ping = [(2218, .074, 492), (2405, .129, 614), (2520, .047, 538),
+            (2657, .083, 485), (2745, .049, 472), (2960, .039, 465), (3362, .035, 371), (3750, .014, 470)]
+    y += .74*modal_bank(t, rng, ping, start=16, attack=31, cents=26)
+    wood = .6*band(rng, t, 176, 407) + osc(196+163*np.exp(-t/15))
+    y += .128*wood*tail(t, 20, 0, 5)
+    y += .075*resonator(band(rng, t, 500, 1500), 742+47*np.sin(.044*t), 170)*tail(t, 151, 0, 14)
+    y += .057*resonator(band(rng, t, 1800, 4200), 2250+216*np.sin(.057*t), 248)*tail(t, 74, 12, 17)
+    grip = band(rng, t, 650, 1770)
+    y += .084*resonator(grip, 1186+16*np.sin(t*.032), 115)*tail(t, 128, 26, 48)
+    y += .041*resonator(grip, 1540+40*np.sin(t*.025), 120)*tail(t, 111, 18, 54)
+    y += .022*osc(1472+5*np.sin(.055*t))*rise(t-125, 71)*release(t-230, 125)
+    y += .112*band(rng, t, 750, 7450)*tail(t, 5, 0, 3)
+    return y * release(t-291, 178)
 
 
 def ui(key, rng):
     t = clock(UI_MS[key])
     if key == 'menu.accept':
-        return np.tanh(1.68 * commit_sound(rng, t))
+        return commit_sound(rng, t)
     if key == 'score.bar':
         return bar_chime(rng, t)
     y = np.zeros_like(t)
@@ -730,10 +898,11 @@ def ui(key, rng):
     if key == 'menu.cursor':
         # Short spring and softer contact against the wooden shell.
         a = rng.uniform(.985, 1.016)
-        y += metal(t, [(520*a, .77, 22), (1090*a, .39, 28), (1700*a, .52, 12)],
-                   0, 4.6, .045)
-        y += .38 * chip(1520, 4650, 10, 6) + .19 * chip(430, 1110, 29, 10)
-        y += metal(t, [(194, .37, 34), (331, .24, 24)], 4, 6, .23)
+        y += modal_bank(t, rng, [(186, .35, 175), (329, .18, 145), (520*a, .34, 132),
+                                 (881*a, .22, 115), (1090*a, .39, 103),
+                                 (1700*a, .37, 78)], attack=5, cents=67)
+        y += .32*chip(2040, 5730, 13, 6) + .17*chip(441, 1208, 36, 7)
+        y += .105*chip(975, 3860, 38, 9)
     elif key == 'lesson.page':
         y += metal(t, [(455, 1, 28), (1520, .54, 18)]) + .26 * chip(1960, 4280, 9, 6)
         y += .14 * chip(460, 1320, 46, 13)
@@ -836,15 +1005,18 @@ def crowd(key, take, rng):
         f = rng.uniform(140, 330)
         pitch = f * np.array([.93, 1.22, 1.24, 1.08, .87]) * rng.uniform(.71, 1.36, 5)
         pitch *= 1 if rng.random() < .8 else 1.78
+        age = t - start - rng.uniform(0, 210)
+        length = ms * rng.uniform(.61, .94)
+        shout = rise(age, rng.uniform(28, 101)) * release(age-.48*length, .66*length)
         voice = vowel(t,
-                      smooth(t, np.linspace(0, t[-1], len(pitch)), pitch),
+                      smooth(age, np.linspace(0, length, len(pitch)), pitch),
                       rng.choice(['eAa', 'oao', 'uOA', 'iaa', 'aAO', 'Eeo']),
                       rng,
                       scale=rng.uniform(.88, 1.16),
-                      air=.15)
-        age = t - start - rng.uniform(0, 210)
-        length = ms * rng.uniform(.61, .94)
-        y += rng.uniform(.91, 1.54) * voice * rise(age, rng.uniform(28, 101)) * release(age-.48*length, .66*length)
+                      pressure=shout,
+                      vibrato=rng.uniform(4., 8.2),
+                      air=rng.uniform(.10, .18))
+        y += rng.uniform(.91, 1.54) * voice * shout
     for at in [start + 147, start + ms * .56, start + ms * .69]:
         pitch = smooth(t, np.linspace(0, ms, 8), rng.uniform(445, 1020, 8))
         y += .84 * vowel(t, pitch, 'uea', rng, scale=1.21, air=.097) * gate(t, at, ms * .32, 74, 123)
@@ -869,9 +1041,10 @@ def crowd(key, take, rng):
             add(y, clap * tail(slap, 6, 0, 2.4), at + delay, gain*rng.uniform(.68, 1.39))
     y += .14 * band(rng, t, 530, 2460) * gate(t, start + 265, ms - 265, 105, 236)
     for i in range(3 if key == 'round.finish_cheer' else 1):
-        y += .46 * osc(
-            curve(t, [730 + i * 125, 960 + i * 130, 1370 + i * 171, 1160 + i * 145])
-            + 26 * np.sin(t * .043)) * gate(t, start + 185 + i * 116, ms * .48, 78, 165)
+        pitch = curve(t, [730+i*125, 960+i*130, 1370+i*171, 1160+i*145])
+        pitch += 26*np.sin(t*.043) + curve(t, rng.normal(0, 9, 36))
+        whistle = .38*osc(pitch) + .28*resonator(band(rng, t, 660, 1950), pitch, 140)
+        y += whistle * gate(t, start+185+i*116, ms*.48, 78, 165)
     if fish:
         y += metal(t, [(60, 5, 136)], bend=.87) + 1.25 * band(rng, t, 615, 3700) * tail(t, 70)
     return room(4 * np.tanh(y * .249), ((23, .16), (42, -.12), (57, .11), (91, .08), (160, .06)))
@@ -936,8 +1109,10 @@ def render(key, take):
         return hum(rng)
     if key == 'round.go':
         return gong(rng)
-    if key in ('round.ko', 'round.winner_hit'):
-        return double_hit(rng, key == 'round.ko')
+    if key == 'round.ko':
+        return knockout(rng)
+    if key == 'round.winner_hit':
+        return double_hit(rng)
     if key == 'round.winner_roll':
         return double_hit(rng)[round(.46 * FS):]
     if key == 'reward.bronze':
@@ -1031,28 +1206,29 @@ OFFSETS = {
     'menu.cursor': 20
 }
 PEAK_DB = {
-    'post.save': -11,
-    'post.retry_menu': -11,
-    'post.stats': -9,
+    'post.save': -14,
+    'post.retry_menu': -16,
+    'post.stats': -4.5,
     'pause.resume': -8,
-    'pause.end': -8,
-    'editor.save': -6,
+    'pause.end': -6.5,
+    'editor.save': -2.5,
     'menu.cursor': -16,
-    'menu.accept': -6,
+    'menu.accept': -3.0,
     'menu.back': -26,
     'menu.launch': -6,
     'editor.move': -16,
     'editor.slot': -14,
     'editor.apply': -11,
     'lesson.page': -11,
-    'round.go': -12,
-    'round.ko': -3,
-    'round.winner_hit': -1.7,
-    'round.finish_cheer': -9,
-    'voice.ouch': -2,
-    'voice.ow_high': -2.7,
-    'voice.fall': -5.5,
-    'score.bar': -4.5,
+    'round.go': -10.5,
+    'round.ko': -2.5,
+    'round.winner_hit': -1.3,
+    'round.finish_cheer': -10.4,
+    'voice.ouch': -2.4,
+    'voice.yeah': -4.1,
+    'voice.ow_high': -2.5,
+    'voice.fall': -6.7,
+    'score.bar': -3.6,
     'score.fish': -4,
     'score.target': -11,
     'score.return': -15,
@@ -1071,31 +1247,35 @@ PEAK_DB = {
     'round.reveal': -19,
     'crowd.big_hit': -5.5,
     'crowd.target': -6,
-    'bao.grunt': -2.5,
+    'bao.grunt': -1.5,
+    'bao.oh': -7,
     'bao.throw_fall': -8,
     'bao.pot_short': -8,
     'voice.squeal': -7.5,
-    'voice.whee': -8,
+    'voice.whee': -9,
     'voice.ready_roar': -3.8,
     'voice.ready_giggle': -4.4,
-    'intro.falsetto': -8,
+    'intro.falsetto': -11,
+    'intro.trill': -12,
+    'intro.nasal': -12,
     'intro.hip': -7.7,
+    'intro.mask_growl': -12,
     'intro.bao': -13,
     'win.mask_high': -12,
     'win.mask_roar': -7,
     'effort.ninja_short': -8,
     'effort.ninja_launch': -4.2,
     'voice.ready_laugh': -5,
-    'voice.oof': -2.3,
-    'voice.ha_pair': -5,
+    'voice.oof': -1.9,
+    'voice.ha_pair': -5.6,
     'win.tang_rise': -13,
-    'win.tang_reply': -12,
-    'intro.rising_vowel': -15,
+    'win.tang_reply': -14.5,
+    'intro.rising_vowel': -19,
     'intro.burble': -14,
     'promo.echo': -20,
     'bed.chirps': -29,
     'pause.open': -27,
-    'reward.bronze': -6
+    'reward.bronze': -7.5
 }
 
 
