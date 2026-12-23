@@ -1,6 +1,7 @@
 extends SceneTree
-## Run Jolt at the requested cadence. Compare repeated outcomes within that
-## cadence only. The simulation suite compares cross-rate controller logs.
+## Preserve the native 60 and 120 physics matrices. The hosted rematch
+## always uses production 120 Hz Jolt at either presentation rate. Compare
+## the two process digests with game/tools/check_bot_replays.sh.
 const MAIN = preload("res://scenes/main.tscn")
 const MATCH = preload("res://scenes/matches/glade_match.tscn")
 const STAGES := ["glade", "village", "city_park", "windmill", "lion_temple"]
@@ -30,11 +31,14 @@ func _run() -> void:
 	_check(hz in [60, 120] and root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "fixed FPS and Jolt")
 	await physics_frame
 	await _ownership()
+	await _locked_seats()
+	await _rematch()
 	await _weapon("gold_pot", &"Throw prop")
+	await _weapon("crate", &"Throw prop")
 	await _weapon("staff", &"Sweep")
 	var first := await _round(0, 0)
 	var replay := await _round(0, 0)
-	_check(first == replay, "repeated match outcome %d vs %d" % [first, replay])
+	_check(first == replay, "per-tick state differs %s vs %s" % [first, replay])
 	for game in MODES.size():
 		for seed_index in 10:
 			if game == 0 and seed_index == 0:
@@ -53,7 +57,7 @@ func _ownership() -> void:
 	var host := MAIN.instantiate()
 	root.add_child(host)
 	await process_frame
-	var two_pads := Input.get_connected_joypads().size() >= 2
+	var two_pads: bool = host.menu.pads.pad_count() >= 2
 	_check(host.bot_seats == ([] if two_pads else [1]), "fill P2 only without a second pad")
 	if two_pads:
 		host.bot_seats.assign([1])
@@ -69,6 +73,86 @@ func _ownership() -> void:
 		await process_frame
 		await process_frame
 	host.free()
+
+
+func _locked_seats() -> void:
+	var pads := root.get_node("Pads")
+	for id in [3, 1, 2]:
+		pads.simulate_connect(id, "Xbox", str(id))
+	var host := MAIN.instantiate()
+	root.add_child(host)
+	host._debug_launch(PackedStringArray(["--players=4", "--seed=29"]))
+	var arena := host.get_node("GladeMatch")
+	_check(arena.bot_seats == [1, 2, 3], "seeded default depends on attached pads")
+	await physics_frame
+	await physics_frame
+	pads.simulate_button(1, JOY_BUTTON_START, true)
+	pads.simulate_button(1, JOY_BUTTON_START, false)
+	for key in [KEY_B, KEY_ENTER]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key
+		event.pressed = true
+		root.push_input(event)
+		event.pressed = false
+		root.push_input(event)
+	await physics_frame
+	_check(pads.seat_device(0) == -1 and arena.bot_seats == [1, 2, 3]
+			and pads.keyboard_seats.is_empty(), "late pad, keyboard or toggle changed seeded roster")
+	host.free()
+	for id in [3, 1, 2]:
+		pads.simulate_disconnect(id)
+	cases += 1
+
+
+func _sample(arena: Node) -> PackedByteArray:
+	var state := [arena.mode.remaining, arena.mode.scores, arena.mode.winner, arena._reset_delay]
+	for f: ActiveRagdollFighter in arena.fighters:
+		state.append([f.health, f.chi, f.action, f.frame, f.knocked_down])
+		for ball in f._projectiles:
+			state.append([ball.position, ball.velocity])
+	# Include all limbs, loose props, objective bodies and debris at full
+	# engine precision. No instance IDs or generated node names.
+	for body: RigidBody3D in arena.find_children("*", "RigidBody3D", true, false):
+		state.append([body.global_transform, body.linear_velocity, body.angular_velocity])
+	return var_to_bytes(state)
+
+
+func _rematch() -> void:
+	Engine.physics_ticks_per_second = 120
+	var host := MAIN.instantiate()
+	root.add_child(host)
+	var first: Array[PackedByteArray] = []
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	for launch in 2:
+		await physics_frame
+		if launch == 0:
+			host._debug_launch(PackedStringArray(["--players=4", "--bots=3,1,0,2", "--stage=Windmill",
+				"--seconds=4", "--difficulty=1,0,1,2", "--seed=29"]))
+		else:
+			host._start_match("Windmill", "Deathmatch", false, 4, 0, false)
+		var arena := host.get_node("GladeMatch")
+		_check(arena.bot_seats == [0, 1, 2, 3] and arena.bot_difficulty == [1, 0, 1, 2], "replay lineup")
+		var mismatch := -1
+		for tick in 481:
+			var sample := _sample(arena)
+			if launch == 0:
+				first.append(sample)
+				digest.update(sample)
+			elif mismatch < 0 and sample != first[tick]:
+				mismatch = tick
+			if tick < 480:
+				await physics_frame
+		_check(mismatch == -1, "rematch differs at physics tick %d" % mismatch)
+		_check(arena.mode.winner >= 0, "replay reaches timer")
+		arena._finish()
+		await process_frame
+		await process_frame
+		cases += 1
+	print("[BOT] replay 120Hz Jolt ", digest.finish().hex_encode())
+	host.free()
+	Engine.physics_ticks_per_second = hz
+	await physics_frame
 
 
 func _weapon(item: String, expected: StringName) -> void:
@@ -98,7 +182,10 @@ func _weapon(item: String, expected: StringName) -> void:
 	arena.free()
 
 
-func _round(game: int, seed_index: int) -> int:
+func _round(game: int, seed_index: int) -> String:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
 	var arena := MATCH.instantiate()
 	var stage: String = STAGES[seed_index % STAGES.size()]
 	if stage != "glade":
@@ -109,15 +196,17 @@ func _round(game: int, seed_index: int) -> int:
 	arena.bot_seed = seed_index
 	arena.bot_seats.assign([0, 1])
 	arena.bot_difficulty.assign([seed_index % 5, (seed_index * 3 + 2) % 5])
-	root.add_child(arena)
+	viewport.add_child(arena)
 	var label := "%s %s seed %d" % [stage, MODES[game], seed_index]
 	var idle := [0, 0]
 	var positions := [arena.fighters[0].pelvis.global_position, arena.fighters[1].pelvis.global_position]
 	var hp := [100, 100]
-	var samples := []
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
 	var worst := 0
 	for frame in hz * (arena.seconds + 1):
 		await physics_frame
+		digest.update(_sample(arena))
 		if arena.mode.winner >= 0:
 			break
 		for i in 2:
@@ -132,8 +221,6 @@ func _round(game: int, seed_index: int) -> int:
 			worst = maxi(worst, idle[i])
 			if arena._brains.has(i):
 				states[arena._brains[i].state] = true
-			if frame % hz == hz - 1:
-				samples.append([fighter.health, roundi(pos.x * 10), roundi(pos.y * 10)])
 	var winner: int = arena.mode.winner
 	var points: PackedInt32Array = arena.mode.scores
 	print("[BOT] ", label, " ", points, " idle=", snappedf(float(worst) / hz, .01))
@@ -144,6 +231,5 @@ func _round(game: int, seed_index: int) -> int:
 	if winner >= 0:
 		winners[winner] += 1
 	cases += 1
-	var outcome := hash([samples, points, winner])
-	arena.free()
-	return outcome
+	viewport.free()
+	return digest.finish().hex_encode()
