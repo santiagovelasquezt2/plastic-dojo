@@ -22,6 +22,11 @@ const CHALLENGES := {
 var failed := false
 
 
+class VoiceProbe:
+	extends Node
+	signal duck_requested(amount_db: float, attack_s: float, release_s: float)
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -35,8 +40,9 @@ func _check(ok: bool, message: String) -> void:
 func _run() -> void:
 	_check_files()
 	_check_routing()
+	await _check_host()
 	if not failed:
-		print("[AUDIO_MUSIC] 8 decoded loops, 8 stages, 9 solo rows and A/B lifecycle PASS")
+		print("[AUDIO_MUSIC] 8 decoded loops, 8 stages, 9 solo rows, real host and A/B lifecycle PASS")
 	quit(1 if failed else 0)
 
 
@@ -208,3 +214,70 @@ func _check_routing() -> void:
 	director.play_match(&"Glade", 1)
 	director.free()
 	_check(not ref_a.get_ref() and not ref_b.get_ref(), "no leaked players mid-fade")
+
+
+func _check_host() -> void:
+	var host = load("res://scenes/main.tscn").instantiate()
+	var sibling := VoiceProbe.new()
+	sibling.name = "VoiceBank"
+	host.add_child(sibling)
+	var watchers := node_added.get_connections().size()
+	root.add_child(host)
+	var music: Director = host.get_node("MusicDirector")
+	var a: WeakRef = weakref(music.get_child(0))
+	var b: WeakRef = weakref(music.get_child(1))
+	_check(music.current_cue == &"menu", "boot to multiplayer menu")
+	sibling.duck_requested.emit(-7, 0, .35)
+	_check(is_equal_approx(music._duck_db, -7), "existing VoiceBank")
+	music._process(.4)
+	sibling.free()
+	host.menu.controllers.open_scene.emit("res://scenes/ui/character_editor.tscn")
+	_check(music.current_cue == &"editor", "editor slots")
+	host.get_node("CharacterEditor").back_requested.emit()
+	_check(music.current_cue == &"menu", "leave editor")
+	await process_frame
+	host.menu.controllers.open_scene.emit("res://scenes/challenges/solo_challenges.tscn")
+	var solo = host.get_node("SoloChallenges")
+	_check(music.current_cue == &"menu", "solo list")
+	for row in [0, 1, 2, 4]:
+		solo.start_challenge(row)
+		_check(music.current_cue == Director.SOLO_CUES[row], "host solo row %d" % row)
+		if row == 1:
+			solo.arena.replace_enemy()
+			solo.arena.fighters[1].combat_cue.emit(&"kick", Vector3.ZERO)
+			music._process(.01)
+			_check(is_equal_approx(music._duck_db, -2), "replacement opponent")
+			music._process(.2)
+		if row != 0:
+			solo._end()
+			_check(music.current_cue == Director.SOLO_CUES[row], "solo results")
+		solo.show_menu()
+		_check(music.current_cue == &"menu", "back to challenges")
+		await process_frame
+	solo.finished.emit()
+	await process_frame
+	for round_id in 2:
+		host.menu.confirmed.emit("Glade", "Deathmatch", false, 60, 0, false)
+		var arena = host.get_node("GladeMatch")
+		var cue := Director.cue_for_stage("Glade", round_id)
+		_check(music.current_cue == cue, "match draw %d" % round_id)
+		music._process(1.0)
+		var channel := music.get_child(music._active) as AudioStreamPlayer
+		arena.fighters[0].combat_cue.emit(&"hit", Vector3.ZERO)
+		music._process(.01)
+		_check(is_equal_approx(channel.volume_db, -2), "fighter duck")
+		var bank := VoiceProbe.new()
+		bank.name = "VoiceBank"
+		arena.add_child(bank)
+		bank.duck_requested.emit(-9, .025, .55)
+		music._process(.025)
+		_check(is_equal_approx(channel.volume_db, -9), "late VoiceBank")
+		arena.mode.round_ended.emit(1)
+		_check(music.current_cue == cue and channel.stream != null, "winner keeps music")
+		arena.finished.emit()
+		_check(music.current_cue == &"menu" and music.get_child_count() == 2, "pair reused")
+		await process_frame
+	host.free()
+	await process_frame
+	_check(not a.get_ref() and not b.get_ref() and node_added.get_connections().size() == watchers,
+			"host releases both channels and tree listeners")
