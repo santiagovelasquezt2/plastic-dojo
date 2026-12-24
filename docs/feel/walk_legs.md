@@ -38,3 +38,10 @@ Reference: `research/motion/walk_cycle/study.md` (`rACwTMDssIE` 2261–2289, `qD
 - **Recorder:** brake_turn now presses the reverse 4 frames earlier so our tick 0 lines up with A 7342 in the side-by-side.
 - **Still open:** the sprint stride width/forward lean was not changed (no reference stride-width measurement beyond the pose log); framing of run_loop/sprint against the dark trunk; walk-reversal gather (facing-swap delay still breaks mo6_combat3_test).
 - Render: `compare/feel_walk_legs/v3/` (`sbs.mp4`, `sheet_4x4.png`, `brake_turn_zoom.png`).
+
+## Review 130 follow-up (v4)
+- **Push-off "pops upright" was a recorder artefact.** `brake_turn` released A at game frame 62, exactly when the turn ends (tick 34), so the frames after it showed the idle stance (hands on hips, legs together). Keys now hold to frame 100, so the push-off is recorded as the run it is. Ours then shows the trailing leg extended back and a forward-leaning stride like reference.
+- **Torso rebound lead (`TURN_TORSO_LEAD`, 5 ticks, ticks 28..44, only after the facing swap):** reference snaps +32.8 to -7.6 deg over A 7372-7376; ours trailed by ~4 ticks. Pitch at tick 34 is 16 -> 9 deg and crosses 0 at tick 36 (was 38). Post-turn lean (-11 deg at tick 42-44) already matches reference's -9..-11. Brake entry legs: foot sep and timing rest on the v3 leg lead; no extra opening found before reference.
+- **Framing:** brake_turn x=1.5, run_loop x=2.4, sprint x=0.6, so the dark-trousered fighter crosses the lit gap instead of the dark trunk.
+- **Tests:** ./check.sh ALL PASSED at 60 and 120 Hz (incl. physics_gameplay_1to1_test, mo6_combat3_test, feel_camera_test; none edited or relaxed).
+- **Still open:** sprint stride width / lean (no reference measurement yet); +0.70 s lunge a bit narrower than reference; head/hat tilt forward; walk-reversal gather. Render: `compare/feel_walk_legs/v4/`.

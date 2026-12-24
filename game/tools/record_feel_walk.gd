@@ -15,13 +15,13 @@ const SHOTS := {
 	"walk_stop": {"x": -1.2, "face": -1, "distance": 10.5, "ground": .72, "lead": -.35,
 		"keys": [[4, 44, KEY_A, false]]},
 	# T 7326–7410. Step in, run right, brake, turn round and run left.
-	"brake_turn": {"x": -1.3, "face": 1, "distance": 8.6, "ground": .74, "lead": .2,
-		"keys": [[6, 26, KEY_D, true], [26, 62, KEY_A, true]]},
+	"brake_turn": {"x": 1.5, "face": 1, "distance": 8.6, "ground": .74, "lead": .2,
+		"keys": [[6, 26, KEY_D, true], [26, 100, KEY_A, true]]},
 	# V2 11380–11440. Sustained leftward run in the tutorial glade.
-	"run_loop": {"x": -0.6, "face": -1, "distance": 10.8, "ground": .74, "lead": -.3,
+	"run_loop": {"x": 2.4, "face": -1, "distance": 10.8, "ground": .74, "lead": -.3,
 		"keys": [[0, 60, KEY_A, true]]},
 	# S 28262–28310. Rightward run after a strike.
-	"sprint": {"x": -3.2, "face": 1, "distance": 12.5, "ground": .78, "lead": .4,
+	"sprint": {"x": 0.6, "face": 1, "distance": 12.5, "ground": .78, "lead": .4,
 		"keys": [[0, 48, KEY_D, true]]},
 	# Walk reversal in place: footsies.
 	"walk_turn": {"x": -.4, "face": 1, "distance": 9.0, "ground": .74, "lead": 0.0,

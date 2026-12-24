@@ -146,6 +146,7 @@ var _motion: Motion.Pose
 var _gait: StringName = Motion.IDLE
 var _gait_clock := 0.0
 const TURN_LEG_LEAD := 3.0
+const TURN_TORSO_LEAD := 5.0
 var _turning := false
 var _stopping := false
 var _strike: StringName
@@ -3387,6 +3388,14 @@ func _pose() -> Array[float]:
 		var lag := smoothstep(15, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
 		lean = lerpf(lean, clampf(lean, -29.0, 29.0), lag)
 		head = lerpf(head, lean * 0.60, lag * 0.6)
+		if facing != _turn_from_facing:
+			# A 7376: the console torso snaps from +33 to -8 deg in 4 ticks; the
+			# trunk hinge trails its target ~3 ticks, so aim ahead on the rebound.
+			var rebound := smoothstep(28, 31, _motion.tick) * (1.0 - smoothstep(38, 44, _motion.tick))
+			if rebound > 0.0:
+				var ahead := Motion.sample(Motion.RUN, _motion.tick + TURN_TORSO_LEAD).targets()
+				lean = lerpf(lean, ahead[1], rebound)
+				head = lerpf(head, ahead[2], rebound)
 		thigh = lerpf(thigh, thigh * 0.82, lag * 0.4)
 		shin = lerpf(shin, thigh - 22.0, lag * 0.5)
 
