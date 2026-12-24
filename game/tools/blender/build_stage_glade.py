@@ -380,13 +380,13 @@ def tree():
          (1.39,3.68,-.8,.104),(2.05,4.11,-1.13,.053)],
         [(-.18,3.14,-.87,.21),(-.5,3.82,-.78,.176),(-1.35,4.27,-.93,.109),
          (-2,4.42,-1.17,.052)],
-        [(.12,1.08,-.95,.32),(.62,1.46,-.85,.211),(.78,1.874,-.8,.132),
-         (1.01,2.085,-.53,.108),(1.18,2.212,-.21,.101),(1.53,2.26,-.08,.088),
-         (2.35,2.39,-.04,.075),(2.59,2.46,-.09,.031)],
+        [(.12,1.08,-.95,.32),(.62,1.46,-.85,.211),(.78,1.874,-.8,.15),
+         (1.01,2.04,-.53,.17),(1.18,2.13,-.21,.19),(1.53,2.17,-.08,.175),
+         (2.35,2.3,-.04,.135),(2.59,2.4,-.09,.04)],
         [(-.16,.94,-.75,.225),(-.38,1.14,-.55,.167),(-.54,1.301,-.28,.108),
-         (-.85,1.297,-.15,.103),(-1.15,1.272,-.13,.10),
-         (-1.42,1.337,-.11,.098),(-1.62,1.372,-.095,.091),
-         (-1.76,1.402,-.085,.088),(-1.80,1.408,-.083,.05)],
+         (-.85,1.297,-.15,.103),(-1.15,1.272,-.13,.094),
+         (-1.42,1.337,-.11,.082),(-1.62,1.372,-.095,.072),
+         (-1.76,1.402,-.085,.066),(-1.80,1.408,-.083,.05)],
         [(1.32,2.26,-.046,.064),(1.51,2.10,.03,.045),(1.77,2.12,.04,.031),
          (1.99,2.12,.075,.016),(2.12,2.073,.11,.002)],
         [(1.55,2.11,.037,.029),(1.76,2.04,.076,.017),(1.826,2,.089,.002)]]
@@ -396,24 +396,34 @@ def tree():
              steps=2 if i!=6 else 5,rough=.075,grit=.0 if i!=6 else .03)
         if i==6:
             lower_projection("bark",first,rooted=True)
+    # Gnarled underside of the plank branch: knuckles hang below the beam so the
+    # lower profile is broken, while the top line (and the three sky gaps) stays as it was.
+    krng = random.Random(6063)
+    for kx,ky,kz,kw in [(-.7,1.2,-.15,.052),(-.98,1.19,-.14,.045),(-1.23,1.205,-.12,.048),
+                        (-1.47,1.28,-.11,.04),(-1.66,1.318,-.1,.034)]:
+        lump((kx,ky-.01,kz+krng.uniform(-.02,.02)),(kw*1.2,kw*.8,kw*.9),(46,35,27),"bark",.3,9,3)
     # Cut branch ends and the worn pale scar next to the plaque.
     for a,b,z,w in [(-.518,1.54,-.41,.073),(-.26,1.601,-.25,.062),
                      (-.19,1.676,-.315,.043),(.61,1.49,-.61,.111),(-.54,2.85,-.92,.12)]:
         tube([(a*.58,b-.19,-.85,w*1.29),(a,b,z-.02,w),(a,b+.02,z+.036,w*.81)])
-        lump((a,b+.027,z+.042),(w*.76,w*.79,.021),(94,74,52),"timber")
-    # The worn pale scar: a ragged blob that is dark-edged and rough, so it sits in the bark.
+        lump((a,b+.027,z+.042),(w*.62,w*.6,.016),(54,41,30),"bark",.24,9,3)
+    # The worn pale scar: a wide, lobed, nearly flush patch of tan bark. Its left edge is
+    # notched where dark bark intrudes; the right side bulges. Left and right edges differ.
     srng = random.Random(3318)
     rows = []
-    for b,mid,w in [(.87,.03,.015),(.93,.06,.07),(1.0,.1,.095),(1.08,.115,.105),(1.16,.11,.1),
-                    (1.24,.105,.105),(1.317,.09,.11),(1.395,.06,.095),(1.46,.03,.065),(1.515,.008,.009)]:
+    for b,left,right in [(.87,.1,.17),(.91,.02,.25),(.98,-.03,.31),(1.08,-.02,.33),(1.16,.0,.33),
+                         (1.24,.07,.3),(1.3,.08,.28),(1.38,.02,.26),(1.46,-.03,.22),
+                         (1.54,-.03,.15),(1.6,.0,.09),(1.64,.03,.07)]:
+        mid,wl,wr = (left+right)/2,(right-left)/2,(right-left)/2
         row = []
-        for j in range(11):
-            t = j/5-1
-            a = mid+w*t*(1+.16*srng.uniform(-1,1))
-            edge = min(1,2.4*(1-abs(t)))
-            lit = (.3+.7*edge)*(.9+.2*srng.uniform(-1,1)+.1*sin(31*b+9*j))
-            row.append(((a,b+.012*sin(19*a+4*b)+.006*srng.uniform(-1,1),-.171-.64*a*a-.02*(1-edge)),
-                       (a,b),tint((72,56,41),lit)))
+        for j in range(13):
+            t = j/6-1
+            w = wl if t<0 else wr
+            a = mid+w*t*(1+.14*srng.uniform(-1,1))
+            edge = min(1,2.0*(1-abs(t)))
+            lit = (.62+.38*edge)*(.88+.24*srng.uniform(-1,1)+.12*sin(31*b+9*j))
+            row.append(((a,b+.012*sin(19*a+4*b)+.006*srng.uniform(-1,1),-.171-.64*a*a-.012*(1-edge)),
+                       (a,b),tint((84,66,47),lit)))
         rows.append(row)
     grid("bark",rows)
     quad("plaque",[(-.269,1.331,-.153),(-.104,1.32,-.119),
@@ -495,6 +505,7 @@ def decks():
                 back = max(back, -.63)
                 front += [.0,.055,.015,.06,.035,.06,.063,.018,0][i]
                 tilt = max(.01,min(.036,tilt+.012))
+                slope += [0,.05,0,-.05,.06,-.04,.05,-.05,.03][i]  # reference's boards rake unevenly
                 if i==2:
                     slope,tilt = -.16,.039
                 if i==0:
@@ -517,6 +528,8 @@ def decks():
                 # Uneven heights and a slight droop mid-span, fixed by index (no r() draws).
                 lift = .026*(max(0,3-i)/3)**2 + .008*sin(i*2.7+.6)
             tone = tint((112,89,58) if high else (92,88,56),r(.79,1.12)*(1 if high else .8))
+            if not high and i == 8:
+                tone = tint(tone,.74)  # reference's end board next to the trunk is as dark as its neighbours
             # Planar n-gons retain the concave notch when Blender triangulates.
             verts, uvs, colors, faces = batches["timber"]
             for dy,c in [(0,tone),(-depth,(37,29,23) if high else (41,30,22))]:
@@ -647,15 +660,15 @@ def details():
                                (1.31,.438,-.57),(1.81,.47,-.67),(2.04,.483,-.605),
                                (2.38,.191,-.542),(.375,1.321,-.223),(-.762,2.622,-1.03)]):
         sign = -1 if a>0 else 1
-        scale = .7 if i in (0,1,2,7,8,9) else .77
+        scale = .55 if i>9 else (.7 if i in (0,1,2,7,8,9) else .77)
         def part(x,y,z_offset,radii,color):
             lump((a+x*sign*scale,b+y*scale,z+z_offset*scale),
                  tuple(v*scale for v in radii),color,"solid",.045,6,4)
         part(0,.068,0,(.061,.084,.052),(44,33,32))
-        part(.012,.071,.046,(.034,.059,.018),(122,110,92))
+        part(.012,.071,.046,(.034,.059,.018),(84,77,66))
         h = .044 if i==5 else .132
-        part(.023,h,.047,(.05,.048,.044),(110,86,52) if i%3==0 else (86,66,40))
-        part(.07,h-.011,.078,(.035,.018,.026),(150,66,40))
+        part(.023,h,.047,(.05,.048,.044),(82,64,40) if i%3==0 else (64,49,31))
+        part(.07,h-.011,.078,(.035,.018,.026),(108,52,34))
         part(.033,h+.009,.088,(.011,.011,.009),(17,14,13))
 
 
@@ -688,6 +701,10 @@ def coast():
                 mist = .29*exp(-max(p.y,0)*.53)
                 reflected = .44*exp(-((p.y-.04)/.19)**2)
                 strata = .069*sin(p.y*2+p.x*1.7)+.083*cos(p.x*5+p.y*.8)
+                if sign > 0:
+                    # Warm-lit diagonal ledges split by darker clefts, not smooth pillars.
+                    ledge = sin(p.y*3.1-p.x*2.3+p.z*.7)+.6*sin(p.y*7.3+p.x*3.9)
+                    strata += .1*ledge - .05
                 return tint((58,44,31) if sign<0 else (59,47,34),
                             .61+s*.19+edge+mist+reflected+strata)
             path = [(a+sign*(k+r(-.17,.17)),h*height,z+r(-.36,.36),w*scale)
@@ -733,9 +750,14 @@ def accents():
               (x0-.043,1.36,z0-.112,width),(x0+.053,.78,z0-.016,width*.9),
               (x0*1.47,.39,z0+.046,width*1.27),(x0*2.48,.14,z0+.138,width*.74),
               (x0*2.75,.066,z0+.182,.014)],(47,35,30),sides=15,rough=.055)
-    # Gnarled twigs droop from the right bough, kinked like reference's overarching fingers.
-    for x,y,z,dx,dy,k in [(.9,3.2,-1.4,.33,-.5,1),(1.18,3.28,-1.4,.4,-.38,-1),
-                          (1.42,3.34,-1.4,.3,-.55,1),(1.78,3.47,-1.3,.34,-.42,-1)]:
+    # Reference's upper-right bough carries a bare forked twig that dips below it toward
+    # right-centre, plus a spur running on to the right. Stage-local, in front of the bough.
+    for path in [[(1.25,2.03,.1,.05),(1.35,1.93,.12,.044),(1.45,1.83,.13,.038),
+                  (1.55,1.77,.13,.03),(1.65,1.73,.13,.019),(1.73,1.76,.13,.006)],
+                 [(1.53,1.82,.14,.024),(1.68,1.81,.14,.019),(1.81,1.86,.14,.012),(1.95,1.92,.14,.004)],
+                 [(1.01,2.04,.1,.034),(1.08,1.94,.12,.024),(1.14,1.88,.12,.012),(1.19,1.85,.12,.004)]]:
+        tube(path,(20,14,11),sides=7,steps=3,rough=.16,grit=.02)
+    for x,y,z,dx,dy,k in [(.9,3.2,-1.4,.33,-.5,1),(1.42,3.34,-1.4,.3,-.55,1)]:
         tube([(x,y,z,.03),(x+dx*.35,y+dy*.4,z,.024),(x+dx*.55+.05*k,y+dy*.55+.06,z,.018),
               (x+dx*.8,y+dy*1.0-.03*k,z,.011),(x+dx*1.1,y+dy*1.12,z,.003)],
              (36,27,20),sides=7,steps=2,rough=.15)
@@ -770,6 +792,14 @@ def accents():
         tube([(x-.1,y-.94,z-.46,w*1.16),(x,y-.46,z,w),
               (x+.13,y,z+.02,w*.88),(x+.24,y+.15,z-.05,w*.64),
               (x+.36,y+.28,z-.34,w*.03)],rock,"stone",14,.103,3,grit=.05)
+    # Sharper diagonal ledges and clefts across the right-hand cliff: low-poly slabs, lit from
+    # the sunward side, from a private stream so the cliff layout draws stay put.
+    lrng = random.Random(9917)
+    for x,y,w,rise in [(3.55,1.0,.34,.3),(4.05,2.35,.3,.38),(4.3,1.35,.4,.32),(4.9,2.8,.34,.34),
+                       (5.15,1.7,.42,.3),(5.7,3.05,.36,.4),(5.9,.95,.4,.28),(6.4,2.2,.4,.34)]:
+        z0 = -6.5+lrng.uniform(-.2,.2)
+        tube([(x-.6,y-rise,z0,w*.8),(x-.1,y-.1*rise,z0,w),(x+.3,y+.5*rise,z0-.05,w*.9),
+              (x+.75,y+rise*1.4,z0-.2,w*.35)],rock,"stone",4,.2,2,grit=.07)
     # The low shoal runs out to the isolated rock at the waterline.
     lump((-4.18,.056,-23),(.995,.582,.433),(143,111,61),"stone")
     tube([(-3.24,-.1,-23,.42),(-3.24,.472,-23,.33),(-3.27,.723,-23,.204),
@@ -831,8 +861,12 @@ def undergrowth():
             quad("solid",[a,a+.39*d+w,a+d,a+.55*d-w],tint((22,19,14),r(.61,1.39)))
 
     # Behind the upper fork the shoulder of the right cliff masks open sky.
+    def shoulder(p,n,s):
+        # Lit ledges alternate with olive-brown clefts running diagonally up to the right.
+        band = sin(p.y*4.1-p.x*3.2)+.7*sin(p.y*9.3+p.x*2.1+n.x*3)
+        return tint((135,111,84),.74+.3*s+.15*band+.12*max(0,-n.x))
     tube([(3.45,.8,-8.2,.91),(3.37,2.1,-8.4,1.01),(3.25,3.35,-8.4,1.25),
-          (3.64,5.73,-8.5,1.48)],(153,129,102),"stone",15,.076,3)
+          (3.64,5.73,-8.5,1.48)],shoulder,"stone",15,.076,3,grit=.04)
     # Rounded stones on either bank catch a little rim light from the inlet.
     for a,b,z,w in [(-2.5,.255,-1.65,.54),(-2.74,.34,-1.91,.46),
                     (-2.26,.225,-1.36,.38),(-1.56,.215,-1.84,.31),
@@ -845,9 +879,9 @@ def undergrowth():
                 blade(x+grass(-.054,.054),y-.021,d,.011,grass(-.053,.053),
                       grass(.029,.088),tint(tone,grass(.76,1.33)))
     # Bark rolls over the dark rim of the scar, leaving a jagged hollow.
-    tube([(.025,.908,-.21,.021),(.059,1.09,-.213,.033),(-.012,1.28,-.212,.047),
-          (-.047,1.315,-.207,.031),(-.033,1.463,-.23,.034),(.012,1.534,-.238,.012)],
-         (23,15,13),sides=9,rough=.11)
+    tube([(.025,.908,-.21,.012),(.059,1.09,-.213,.02),(-.012,1.28,-.212,.03),
+          (-.047,1.315,-.207,.02),(-.033,1.463,-.23,.02),(.012,1.534,-.238,.008)],
+         (30,21,17),sides=9,rough=.14,grit=.03)
     # Cluster blades at the crests of the moss cushions on the roots.
     for a,b,z,w in [(-1,.05,-.57,.31),(-.67,.12,-.51,.27),(.06,.095,-.18,.213),
                     (.44,.082,-.12,.16),(.85,.16,-.57,.25),(1.09,.24,-.87,.32),
