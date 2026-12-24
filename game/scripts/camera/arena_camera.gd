@@ -65,11 +65,23 @@ const SIDE_MARGIN_LIVE := 0.06
 const LAUNCH_RAMP_IN := 0.08
 const LAUNCH_RAMP_OUT := 0.40
 
+# Launch pull-back (reference Glade 5bfIZyc1oE0 hits at 366.33 s, 372.33 s and
+# 380.78 s): the 2P lens starts widening within two frames of a launching
+# hit, before the victim has left the frame, and recovers over ~3 s. A
+# critically damped step of 0.34 ln-zoom at omega 5.5 reproduces the clean
+# take (-0.12 @ +0.2 s, -0.26 @ +0.4 s, bottom -0.37 @ +0.7 s); bigger
+# launches add visibility pressure on top. See docs/feel/camera_motion.md.
+const LAUNCH_KICK_LN := 0.34
+const LAUNCH_KICK_HOLD := 0.50
+const LAUNCH_KICK_FALL := 2.80
+const DUEL_KICK_OUT_OMEGA := 5.5
+
 class Subject:
 	var floor_y: float
 	var health: int
 	var speed_x := 0.0
 	var ko_left := 0.0
+	var launched := false
 
 
 @export var min_distance := 5.60 * H
@@ -107,6 +119,8 @@ var _padding := 1.0
 var _tier: StringName
 var _ko_elapsed := KO_ZOOM_SECONDS
 var _age := 0.0
+var _kick_age := INF
+var _kick_base := 0.0
 
 
 func _ready() -> void:
@@ -165,6 +179,7 @@ func reset_tracking(center: Vector3) -> void:
 	_ko_elapsed = KO_ZOOM_SECONDS
 	winner_zoom = 1.0
 	_age = 0.0
+	_kick_age = INF
 	for fighter in _subjects.keys():
 		_unwatch(fighter)
 	global_position = center
@@ -242,6 +257,33 @@ func _impact(knockout: bool, fighter: Node3D) -> void:
 		shake_tier(&"light" if damage > 0 and damage <= 8 else &"heavy")
 
 
+# True on the tick a fighter is struck into a launch (not a sweep, trip or
+# wall rebound). The hit sets the tier and knocked_down on the same tick.
+func _launch_edge(fighter: Node3D, subject: Subject) -> bool:
+	var down: bool = &"knocked_down" in fighter and fighter.knocked_down \
+			and &"_hit_state" in fighter and fighter._hit_state == ActiveRagdollFighter.HitTier.LAUNCH
+	var edge := down and not subject.launched
+	subject.launched = down
+	return edge
+
+
+func _start_launch_kick() -> void:
+	# A kick that is still widening keeps its original base so a juggle
+	# does not stack zoom-outs without limit.
+	if _kick_age >= LAUNCH_KICK_HOLD + LAUNCH_KICK_FALL:
+		_kick_base = _center.z
+	_kick_age = 0.0
+	# Drop any inward drift of the settling shot so the lens widens at once.
+	_velocity.z = maxf(_velocity.z, 0.0)
+
+
+## Current extra zoom-out (ln of distance) from the launch pull-back.
+func launch_kick() -> float:
+	if _kick_age >= LAUNCH_KICK_HOLD + LAUNCH_KICK_FALL:
+		return 0.0
+	return LAUNCH_KICK_LN * (1.0 - smoothstep(LAUNCH_KICK_HOLD, LAUNCH_KICK_HOLD + LAUNCH_KICK_FALL, _kick_age))
+
+
 func _cue(kind: StringName, _point: Vector3) -> void:
 	if kind in [&"slam", &"wall_slam"]:
 		shake_tier(kind)
@@ -302,6 +344,7 @@ func _physics_process(dt: float) -> void:
 	_safe_low = Vector2.INF
 	_safe_high = -Vector2.INF
 	_top_margin = .06
+	_kick_age += dt
 	for fighter in fighters:
 		if not is_instance_valid(fighter) or not fighter.is_inside_tree():
 			continue
@@ -318,6 +361,8 @@ func _physics_process(dt: float) -> void:
 			continue
 		subject.ko_left = maxf(0, subject.ko_left - dt)
 		_wall_contact(fighter, subject)
+		if _launch_edge(fighter, subject) and fighters.size() == 2:
+			_start_launch_kick()
 		live += 1
 		if &"grounded" in fighter and fighter.grounded:
 			subject.floor_y = belt.y
@@ -543,6 +588,9 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 			req_hard = lerpf(z_vert, req_hard, _launch_blend)
 		var live_weight := 1.0 if _brawl else _duel_blend
 		distance = maxf(distance, req_hard * (1.0 + 0.04 * live_weight))
+	var kick := launch_kick()
+	if kick > 0.0 and _duel and not _brawl:
+		distance = maxf(distance, _kick_base * exp(kick))
 	distance = clampf(distance, nearest, max_distance)
 
 	var mid := (low + high) * 0.5
@@ -621,6 +669,8 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 			var duel_out := lerpf(zoom_speed, DUEL_OUT_OMEGA, _duel_blend)
 			var urgency := smoothstep(0.90, 1.15, req_hard / maxf(_center.z, 0.1))
 			zoom_speed = lerpf(duel_out, DUEL_URGENT_OUT_OMEGA, urgency * _duel_blend)
+			if _kick_age < LAUNCH_KICK_HOLD:
+				zoom_speed = maxf(zoom_speed, DUEL_KICK_OUT_OMEGA)
 	elif closing:
 		# Follow the descending belt through the jump's measured late
 		# crest. Grounded convergence uses the slower 3P cadence.

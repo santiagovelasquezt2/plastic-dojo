@@ -43,6 +43,7 @@ func _run() -> void:
 	_zoom_hysteresis_and_stillness()
 	_jump_vertical_apex_lag()
 	_launch_knockdown_visibility_and_smoothness()
+	_launch_pullback_matches_retail()
 	_brawl_4p_framing_and_smoothness()
 	await _live_bot_match_feel_envelope()
 	_determinism_and_cross_rate_parity()
@@ -482,6 +483,87 @@ func _launch_knockdown_visibility_and_smoothness() -> void:
 	_check(max_step_60 < 0.30, "no launch onset or landing snap (< 0.30 m/60hz-tick)", max_step_60)
 	_check(max_zoom_rate < 2.25, "launch zoom pullback rate bounded (< 2.25/s)", max_zoom_rate)
 	arena.free()
+
+
+# Reference Glade 5bfIZyc1oE0 (hits at 366.33 s, 372.33 s, 380.78 s): the lens
+# widens within two frames of a launching hit (ln zoom -0.12 @ +0.2 s, -0.26
+# @ +0.4 s, -0.37 bottom @ +0.7 s, still -0.2 @ +2 s) and the vertical pan
+# rises at once to ~+0.16 view heights without overshoot.
+func _launch_trace(tier: int, with_kick_flag := true) -> Dictionary:
+	var arena: Arena = MATCH.instantiate()
+	root.add_child(arena)
+	var cam: ArenaCamera = arena.camera
+	cam.hold_opening = false
+	var p1: ActiveRagdollFighter = arena.fighters[0]
+	var p2: ActiveRagdollFighter = arena.fighters[1]
+	var dt := 1.0 / float(hz)
+	_pose_fighter(p1, Vector3(-0.55, 0.9, 0.0), true, false)
+	_pose_fighter(p2, Vector3(0.55, 0.9, 0.0), true, false)
+	cam._initialized = false
+	cam._physics_process(0.0)
+	for _s in int(2.0 * hz):
+		cam._physics_process(dt)
+	var z0 := cam.global_position.z
+	var y0 := cam.global_position.y
+	var aperture := _aperture(cam.fov)
+	var out := {"t": [], "lnz": [], "vy": [], "kick": [], "z0": z0}
+	for step in int(4.0 * hz):
+		var t := float(step) * dt
+		var air := clampf(t / 0.9, 0.0, 1.0)
+		var drift := clampf(t / 1.8, 0.0, 1.0)
+		var x2 := 0.55 + 1.6 * 4.0 * drift * (1.0 - drift)
+		var y2 := 0.9 + (1.9 * 4.0 * air * (1.0 - air) if t < 0.9 else 0.0)
+		var down := t < 1.3
+		_pose_fighter(p2, Vector3(x2, y2, 0.0), t >= 0.9, down)
+		if t == 0.0:
+			p2._hit_state = tier
+		cam._physics_process(dt)
+		var z := cam.global_position.z
+		out.t.append(t + dt)
+		out.lnz.append(log(z0 / z))
+		out.vy.append((cam.global_position.y - y0) / (z * aperture))
+		out.kick.append(cam.launch_kick())
+	arena.free()
+	return out
+
+
+func _at(series: Array, t: float) -> float:
+	return series[clampi(roundi(t * hz) - 1, 0, series.size() - 1)]
+
+
+func _launch_pullback_matches_retail() -> void:
+	var tr := _launch_trace(ActiveRagdollFighter.HitTier.LAUNCH)
+	var lnz: Array = tr.lnz
+	var peak_up := -INF
+	var deepest := INF
+	var first_push := -INF
+	for i in lnz.size():
+		deepest = minf(deepest, lnz[i])
+		if tr.t[i] <= 0.3:
+			first_push = maxf(first_push, lnz[i])
+		peak_up = maxf(peak_up, tr.vy[i])
+	# Immediate: no push-in on the hit, wide by +0.2 s / +0.4 s.
+	_check(first_push < 0.01, "launch: no push-in during first 0.3 s", first_push)
+	_check(_at(lnz, 0.2) < -0.07, "launch: ln zoom already <= -0.07 at +0.2 s (reference -0.12)", _at(lnz, 0.2))
+	_check(_at(lnz, 0.4) < -0.17, "launch: ln zoom <= -0.17 at +0.4 s (reference -0.26)", _at(lnz, 0.4))
+	_check(_at(lnz, 0.7) < -0.28, "launch: ln zoom <= -0.28 at +0.7 s (reference -0.37)", _at(lnz, 0.7))
+	_check(deepest > -0.62, "launch: pull-back stays inside reference depth for a ground launch", deepest)
+	_check(_at(lnz, 3.8) > -0.12, "launch: zoom recovers by +3.8 s", _at(lnz, 3.8))
+	# Vertical pan rises at once and never exceeds reference's +0.16..+0.25.
+	_check(_at(tr.vy, 0.2) > 0.02, "launch: vertical pan has begun rising by +0.2 s", _at(tr.vy, 0.2))
+	_check(peak_up < 0.24, "launch: vertical pan peak below +0.24 view heights (reference +0.16..0.25)", peak_up)
+	# Only a launch tier widens the lens; a sweep knockdown does not.
+	var sweep := _launch_trace(ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN)
+	var kicked := 0.0
+	for k: float in sweep.kick:
+		kicked = maxf(kicked, k)
+	_check(kicked == 0.0, "sweep knockdown does not trigger the launch pull-back", kicked)
+	var ground := 0.0
+	for k: float in tr.kick:
+		ground = maxf(ground, k)
+	_check(is_equal_approx(ground, ArenaCamera.LAUNCH_KICK_LN), "launch tier peaks the pull-back at LAUNCH_KICK_LN", ground)
+	_check(tr.kick[tr.kick.size() - 1] == 0.0, "launch pull-back fully released after 3.3 s")
+
 
 
 func _brawl_4p_framing_and_smoothness() -> void:

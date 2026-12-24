@@ -79,6 +79,9 @@ func _drive_launch(t: float) -> void:
 		p1.set_move(signf(_gap()), true)
 		return
 	p1.set_move(0)
+	if p2.knocked_down:
+		# One launch per take so the trace shows a single clean response.
+		_launched_once = true
 	if not p2.knocked_down and not _fired:
 		_fired = true
 		_hit_t = t
@@ -86,11 +89,12 @@ func _drive_launch(t: float) -> void:
 	if absf(_gap()) < 1.6 and not p2.knocked_down:
 		# Let the fighter's own strike resolve: the heavy kick launches P2.
 		p1.facing = int(side)
-		if fmod(t - _hit_t, 0.55) < 0.02:
+		if fmod(t - _hit_t, 0.55) < 0.02 and not _launched_once:
 			p1.press(&"heavy_kick", Vector2(side, 0.0))
 
 
 var _fired := false
+var _launched_once := false
 var _hit_t := 0.0
 var _grabbed := false
 
@@ -129,3 +133,7 @@ func _log() -> void:
 		var p := f.pelvis.global_position
 		line += " %.3f,%.3f,%d,%d" % [p.x, p.y, int(f.grounded), int(f.knocked_down)]
 	print(line)
+	var cam := arena.camera
+	print("[DBG] %d zf=%.3f cz=%.3f lb=%.2f db=%.2f fx=%.3f fy=%.3f cy=%.3f" % [
+			tick, cam._zoom_focus, cam._center.z, cam._launch_blend, cam._duel_blend,
+			cam._focus.x, cam._focus.y, cam._center.y])
