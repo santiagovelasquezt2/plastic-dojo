@@ -218,9 +218,6 @@ var _separating := 0.0
 var _getup_clip: StringName
 var _getup_clock := 0.0
 var _caught_sole := false
-# Reference's face-up get-up leaves a low ground-hugging glow; the tall ring is
-# kept for face-down and sweep recoveries.
-var _halo_flat := false
 var _thrown_timer := 0.0
 var _throw_flight := false
 var _throw_roll := false
@@ -2442,7 +2439,6 @@ func _locomotion(step: float) -> Motion.Pose:
 
 func _recovery_halo() -> void:
 	_caught_sole = true
-	_halo_flat = knocked_down and grounded and (_getup_clip == Motion.SUPINE or (_getup_clip == &"" and sin(bodies.Torso.rotation.z) * facing >= 0))
 	var center := pelvis.global_position.lerp(bodies.Torso.global_position, .85 if absf(_slide_speed) > FAST_SWEEP else .35)
 	if grounded:
 		center.y = maxf(center.y, _ground_y + (.43 if _sweep_rise else .28) * H)

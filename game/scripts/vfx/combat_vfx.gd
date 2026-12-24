@@ -58,7 +58,6 @@ class Effect:
 	var heavy := false
 	var grounded_strike := false
 	var floor_recovery := false
-	var flat_recovery := false
 	var under_shin := false
 	var delay := 0.0
 	var strength := 1.0
@@ -143,7 +142,7 @@ func _make_atlas() -> Image:
 			# with sheer translucent interior and clean floor fade.
 			var gap := r - .80 + .009 * n
 			var rim := .62 * exp(-pow(gap / .072, 2)) + .20 * exp(-pow(gap / .17, 2))
-			var mist := .50 * (1.0 - smoothstep(.10, .86, r + .04 * n)) * (.86 + .14 * n)
+			var mist := .54 * (1.0 - smoothstep(.04, .90, r + .04 * n)) * (.86 + .14 * n)
 			var halo := clampf(rim + mist, 0.0, 1.0) * (1.0 - smoothstep(.80, 1.0, r))
 			var bottom := smoothstep(.16, .38, float(y) / CELL)
 			image.set_pixel(x, y + (HALO >> 1) * CELL, Color(Color.WHITE, halo * bottom))
@@ -303,9 +302,6 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 			kind = &"down_guard"
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
-		if kind == &"recovery_ring" and fighter and fighter._halo_flat:
-			effect.flat_recovery = true
-			effect.facing = fighter.facing
 		if kind == &"recovery_ring" and fighter and fighter.knocked_down and fighter._sweep_rise:
 			effect.floor_recovery = true
 			effect.facing = fighter.facing
@@ -1077,23 +1073,14 @@ func _recovery(f: float, effect: Effect) -> void:
 	else:
 		_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * diameter * .70, emerald, rim_fade * .10, phase)
 		_glow(Vector2.ZERO, diameter * .68, emerald, rim_fade * .10)
-	if effect.flat_recovery:
-		# Face-up (Review 96): a low, wide emerald glow hugging the floor.
-		var flat := Vector2(1.0, .40)
-		var low := Vector2(0.0, -.15)
-		_glow(low, diameter * .60, Color("3ce054"), rim_fade * .10)
-		_stamp(HALO, low, Vector2.ONE * diameter * flat, rim_tint, rim_fade * .42)
-		_stamp(HALO, low, Vector2.ONE * diameter * flat * .98, Color("30db46"), rim_fade * .26)
-	else:
-		_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, rim_tint, rim_fade * .49)
-		_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter * .98, Color("7dff74"), rim_fade * .24)
-		_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter * .96, Color("30db46"), rim_fade * .30)
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, rim_tint, rim_fade * .49)
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter * .98, Color("7dff74"), rim_fade * .24)
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter * .96, Color("30db46"), rim_fade * .30)
 	# Reference's lit torso reads warm lime inside the emerald rim; a short inner
 	# highlight that dies with phase 1 (shared by KO refill and spawn shield).
 	var lime_fade := pow(1.0 - smoothstep(0.0, 7.0, f), 1.6)
-	if not effect.flat_recovery:
-		_glow(Vector2(0.0, .05), diameter * .46, Color("b8f04a"), lime_fade * .13)
-		_stamp(HALO, Vector2(0.0, .04), Vector2.ONE * diameter * .62, Color("c4f65a"), lime_fade * .20)
+	_glow(Vector2(0.0, .05), diameter * .50, Color("b8f04a"), lime_fade * .17)
+	_stamp(HALO, Vector2(0.0, .04), Vector2.ONE * diameter * .66, Color("c4f65a"), lime_fade * .26)
 	# Review 95: reference leaves a faint dissipating green puff at the feet one
 	# beat after the rim has cleared; fade it out over the 24-tick clip.
 	var puff := smoothstep(1.0, 5.0, f) * (1.0 - smoothstep(6.0, 23.0, f))
@@ -1110,8 +1097,6 @@ func _recovery(f: float, effect: Effect) -> void:
 		var size := lerpf(.30, .42 if effect.floor_recovery else .50, travel)
 		if effect.floor_recovery:
 			offset.y = maxf(-.04, offset.y - .06 * travel)
-		if effect.flat_recovery:
-			offset.y = -.12 + .35 * (offset.y + .04)
 		_stamp(CLOUD, offset, Vector2.ONE * size, emerald, wisp_fade * .14 + tail, angle)
 		var wisp_pos := Vector2(.25 * cos(angle * 1.3), .05 + travel * .40 + .05 * (i % 3))
 		_stamp(CLOUD, wisp_pos, Vector2(.13, .24), Color("46db5c"), wisp_fade * .17 + tail, .12 * sin(angle))
