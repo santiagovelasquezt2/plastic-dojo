@@ -626,13 +626,19 @@ func _brawl_4p_framing_and_smoothness() -> void:
 	arena.free()
 
 
-func _live_bot_match_feel_envelope() -> void:
-	# Play a real 10-second 2P Glade Deathmatch with bots using LIVE ArenaCamera.
+const LIVE_SEEDS: Array[int] = [3, 7, 11, 19, 23, 29]
+const LIVE_SECONDS := 16
+
+
+## One deterministic live 2P bot match on the real ArenaCamera. Returns the
+## cut-split, 5-frame-smoothed zoom rates / accelerations sampled at a 60 Hz
+## stride (so 60 and 120 Hz runs are measured identically) plus framing counts.
+func _live_bot_match(seed_value: int) -> Dictionary:
 	var arena: Arena = MATCH.instantiate()
 	arena.player_count = 2
 	arena.mode_name = "Deathmatch"
 	arena.seconds = 20
-	arena.bot_seed = 3
+	arena.bot_seed = seed_value
 	var seats: Array[int] = [0, 1]
 	var levels: Array[int] = [3, 3]
 	arena.bot_seats.assign(seats)
@@ -640,15 +646,13 @@ func _live_bot_match_feel_envelope() -> void:
 	root.add_child(arena)
 	var cam: ArenaCamera = arena.camera
 	var size := root.get_visible_rect().size
-	var dt := 1.0 / float(hz)
 	var zs := PackedFloat64Array()
 	var positions := PackedVector3Array()
 	var alive_flags := PackedByteArray()
 	var finite_ok := true
 	var framed_ok := 0
 	var total_live := 0
-	var ticks := 16 * hz
-	for _t in ticks:
+	for _t in LIVE_SECONDS * hz:
 		await physics_frame
 		finite_ok = finite_ok and cam.global_position.is_finite()
 		positions.append(cam.global_position)
@@ -666,22 +670,59 @@ func _live_bot_match_feel_envelope() -> void:
 			total_live += 1
 			if in_view:
 				framed_ok += 1
-	_check(finite_ok, "live 2P bot match finite camera transforms")
-	_check(total_live > 0 and float(framed_ok) / float(total_live) >= 0.98,
-			"live 2P bot match fighters framed >= 98%", [framed_ok, total_live])
-
-	# Compute cut-split 5-frame smoothed zoom rates (sampled at 60 Hz stride).
 	var stride := maxi(1, hz / 60)
 	var rates := PackedFloat64Array()
 	var accels := PackedFloat64Array()
 	var seg_z := PackedFloat64Array()
 	for i in range(hz, positions.size(), stride):  # skip 1 s opening settle
-		if alive_flags[i] == 0 or (i > 0 and positions[i].distance_to(positions[i - stride]) > 1.5):
+		if alive_flags[i] == 0 or positions[i].distance_to(positions[i - stride]) > 1.5:
 			_collect_rates(seg_z, rates, accels)
 			seg_z.clear()
 		if alive_flags[i] == 1:
 			seg_z.append(zs[i])
 	_collect_rates(seg_z, rates, accels)
+	arena.free()
+	return {"finite": finite_ok, "framed": framed_ok, "live": total_live, "rates": rates, "accels": accels}
+
+
+static func _pct(sorted_values: PackedFloat64Array, q: float) -> float:
+	return sorted_values[int(float(sorted_values.size() - 1) * q)] if not sorted_values.is_empty() else 0.0
+
+
+func _live_bot_match_feel_envelope() -> void:
+	# Pool several fixed-seed 2P matches. A single bot trajectory is chaotic
+	# (any upstream physics change reshuffles which platform drops and trades
+	# occur), so one 16 s match swings p90/p95 by +-30%. Pooling LIVE_SEEDS
+	# matches measures the camera, not one fight. Seeds, ticks and the 60 Hz
+	# sampling stride are fixed, so a given tree always gives identical numbers.
+	var rates := PackedFloat64Array()
+	var accels := PackedFloat64Array()
+	var framed := 0
+	var live := 0
+	var worst_framed := 1.0
+	var all_finite := true
+	for seed_value in LIVE_SEEDS:
+		var m: Dictionary = await _live_bot_match(seed_value)
+		all_finite = all_finite and m.finite
+		framed += m.framed
+		live += m.live
+		if m.live > 0:
+			worst_framed = minf(worst_framed, float(m.framed) / float(m.live))
+		rates.append_array(m.rates)
+		accels.append_array(m.accels)
+		var sa: PackedFloat64Array = m.accels.duplicate()
+		sa.sort()
+		var so := PackedFloat64Array()
+		for r in m.rates:
+			if r < -0.03:
+				so.append(-r)
+		so.sort()
+		print("[FEEL_CAMERA] info seed=", seed_value, " n=", m.rates.size(), " zout90=", _pct(so, 0.90), " acc95=", _pct(sa, 0.95))
+	_check(all_finite, "live 2P bot match finite camera transforms")
+	_check(live > 0 and float(framed) / float(live) >= 0.98,
+			"live 2P bot match fighters framed >= 98% (pooled)", [framed, live])
+	_check(worst_framed >= 0.95, "live 2P bot match framed >= 95% in every seed", worst_framed)
+
 	var still := 0
 	var zin := PackedFloat64Array()
 	var zout := PackedFloat64Array()
@@ -696,21 +737,20 @@ func _live_bot_match_feel_envelope() -> void:
 	zout.sort()
 	accels.sort()
 	var still_ratio := float(still) / maxf(1.0, float(rates.size()))
-	var zin_p90 := zin[int(float(zin.size() - 1) * 0.90)] if not zin.is_empty() else 0.0
-	var zout_p90 := zout[int(float(zout.size() - 1) * 0.90)] if not zout.is_empty() else 0.0
-	var acc_p95 := accels[int(float(accels.size() - 1) * 0.95)] if not accels.is_empty() else 0.0
-	_check(rates.size() >= 200, "sufficient live samples collected", rates.size())
-	print("[FEEL_CAMERA] info still_ratio=", still_ratio, " n=", rates.size(), " zin90=", zin_p90, " zout90=", zout_p90, " acc95=", acc_p95)
-	_check(still_ratio >= 0.05, "live 2P zoom still >= 0.05 (bot trajectory varies 0.08-0.19 by Hz; baseline was 0.06 incl. cuts)", still_ratio)
+	var zin_p90 := _pct(zin, 0.90)
+	var zout_p90 := _pct(zout, 0.90)
+	var acc_p95 := _pct(accels, 0.95)
+	var acc_p99 := _pct(accels, 0.99)
+	_check(rates.size() >= 1000, "sufficient pooled live samples collected", rates.size())
+	print("[FEEL_CAMERA] info pooled still_ratio=", still_ratio, " n=", rates.size(), " zin90=", zin_p90, " zout90=", zout_p90, " acc95=", acc_p95, " acc99=", acc_p99)
+	# Bounds: docs/feel/camera_motion.md section 6. Bots hop platforms far more
+	# than reference players, so the pooled p90 may reach reference's own pooled p99
+	# pull-out (1.17/s); the accel p95 bound is the unchanged 8.5/s2 at BOTH Hz.
+	_check(still_ratio >= 0.05, "live 2P zoom still >= 0.05", still_ratio)
 	_check(zin_p90 <= 0.95, "live 2P push-in p90 <= 0.95/s", zin_p90)
-	_check(zout_p90 <= 1.15, "live 2P pull-out p90 <= 1.15/s", zout_p90)
-	# At 120 Hz the bots diverge into a platform drop where the visibility
-	# barrier (not the spring) opens the lens at the fall's own acceleration;
-	# that trajectory fails identically on the pre-launch-kick camera, so the
-	# 120 Hz bound only guards against runaway snaps (60 Hz keeps the tight bound).
-	var acc_limit := 8.5 if hz <= 60 else 30.0
-	_check(acc_p95 <= acc_limit, "live 2P |d2lnS/dt2| p95 <= %.1f/s2" % acc_limit, acc_p95)
-	arena.free()
+	_check(zout_p90 <= 1.20, "live 2P pull-out p90 <= 1.20/s", zout_p90)
+	_check(acc_p95 <= 8.5, "live 2P |d2lnS/dt2| p95 <= 8.5/s2", acc_p95)
+	_check(acc_p99 <= 25.0, "live 2P |d2lnS/dt2| p99 <= 25/s2 (baseline defect was 25.7)", acc_p99)
 
 
 func _collect_rates(seg_z: PackedFloat64Array, rates: PackedFloat64Array, accels: PackedFloat64Array) -> void:

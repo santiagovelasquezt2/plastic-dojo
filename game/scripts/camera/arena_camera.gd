@@ -75,6 +75,7 @@ const LAUNCH_KICK_LN := 0.34
 const LAUNCH_KICK_HOLD := 0.50
 const LAUNCH_KICK_FALL := 2.80
 const DUEL_KICK_OUT_OMEGA := 5.5
+const BARRIER_OMEGA := 5.0
 
 class Subject:
 	var floor_y: float
@@ -121,6 +122,12 @@ var _ko_elapsed := KO_ZOOM_SECONDS
 var _age := 0.0
 var _kick_age := INF
 var _kick_base := 0.0
+# Visibility-barrier push (extra dolly beyond the spring) is itself sprung so a
+# fast platform drop cannot snap the lens faster than the reference pull-out rate.
+var _barrier_dz := 0.0
+var _barrier_dv := 0.0
+var _barrier_latched := false
+var _dropping := false
 
 
 func _ready() -> void:
@@ -180,6 +187,10 @@ func reset_tracking(center: Vector3) -> void:
 	winner_zoom = 1.0
 	_age = 0.0
 	_kick_age = INF
+	_barrier_dz = 0.0
+	_barrier_dv = 0.0
+	_barrier_latched = false
+	_dropping = false
 	for fighter in _subjects.keys():
 		_unwatch(fighter)
 	global_position = center
@@ -395,6 +406,7 @@ func _physics_process(dt: float) -> void:
 	# Keep the wide opening on its calibrated spring. Smoothly blend duel
 	# framing below 4.1 H and protect launches cleanly through landing.
 	_fighter_span = high - low
+	_dropping = fighters.size() == 2 and fall > 0.0
 	if dt <= 0.0:
 		_launch_blend = 1.0 if launched else 0.0
 	else:
@@ -511,7 +523,33 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 			depth)
 	var blend := 1.0 if (_brawl or not _duel) else _duel_blend
 	var frame_blend := 1.0 - pow(1.0 - clampf(blend, 0.0, 1.0), clampf(dt * 60.0, 0.0, 1.0))
-	global_position = global_position.lerp(clamped, frame_blend)
+	var target := global_position.lerp(clamped, frame_blend)
+	if _duel and not _brawl and dt > 0.0:
+		# A fast platform drop can move the visibility limit far faster than
+		# reference's measured pull-out rate. While a fighter is falling (and until
+		# the lag has been absorbed) spring the barrier's own dolly push. Jumps
+		# and launches keep the exact limit so framing stays strict.
+		var goal := target.z - global_position.z
+		if _dropping:
+			_barrier_latched = true
+		if _barrier_latched:
+			var omega := lerpf(BARRIER_OMEGA, 60.0, _launch_blend)
+			var d := _barrier_dz - goal
+			var u := (_barrier_dv + omega * d) * dt
+			var decay := exp(-omega * dt)
+			_barrier_dz = goal + (d + u) * decay
+			_barrier_dv = (_barrier_dv - omega * u) * decay
+			if not _dropping and absf(_barrier_dz - goal) < 0.01 and absf(_barrier_dv) < 0.05:
+				_barrier_latched = false
+		else:
+			_barrier_dz = goal
+			_barrier_dv = 0.0
+		target.z = global_position.z + maxf(0.0, _barrier_dz)
+	else:
+		_barrier_latched = false
+		_barrier_dz = 0.0
+		_barrier_dv = 0.0
+	global_position = target
 
 
 func _framing_distance(span: Vector3, count: int, aperture: float, aspect: float) -> float:
