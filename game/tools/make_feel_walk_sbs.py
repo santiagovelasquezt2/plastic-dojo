@@ -48,7 +48,7 @@ def label(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", type=Path, default=Path("/workspace/plastic-dojo-rebuild/compare/feel/walk_legs/v1"))
+    ap.add_argument("--out", type=Path, default=Path("/workspace/plastic-dojo-rebuild/compare/feel_walk_legs/v2"))
     ap.add_argument("--work", type=Path)
     ap.add_argument("--reuse", action="store_true")
     args = ap.parse_args()

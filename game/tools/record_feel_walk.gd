@@ -12,13 +12,13 @@ const MATCH := preload("res://scenes/matches/glade_match.tscn")
 # horizontal lead (m) and per-frame key plan [from, to, key, shift].
 const SHOTS := {
 	# T 2236–2296. Approach left, short braking stride, plant.
-	"walk_stop": {"x": 1.6, "face": -1, "distance": 10.5, "ground": .72, "lead": -.35,
+	"walk_stop": {"x": -1.2, "face": -1, "distance": 10.5, "ground": .72, "lead": -.35,
 		"keys": [[4, 44, KEY_A, false]]},
 	# T 7326–7410. Step in, run right, brake, turn round and run left.
 	"brake_turn": {"x": -1.3, "face": 1, "distance": 8.6, "ground": .74, "lead": .2,
 		"keys": [[6, 30, KEY_D, true], [30, 62, KEY_A, true]]},
 	# V2 11380–11440. Sustained leftward run in the tutorial glade.
-	"run_loop": {"x": 2.4, "face": -1, "distance": 10.8, "ground": .74, "lead": -.3,
+	"run_loop": {"x": -0.6, "face": -1, "distance": 10.8, "ground": .74, "lead": -.3,
 		"keys": [[0, 60, KEY_A, true]]},
 	# S 28262–28310. Rightward run after a strike.
 	"sprint": {"x": -3.2, "face": 1, "distance": 12.5, "ground": .78, "lead": .4,
@@ -44,11 +44,13 @@ func _initialize() -> void:
 
 func _setup() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1 or not SHOTS.has(args[0]):
+	if args.size() < 1 or args.size() > 2 or not SHOTS.has(args[0]):
 		printerr("Expected one of ", SHOTS.keys())
 		quit(1)
 		return
-	shot = SHOTS[args[0]]
+	shot = SHOTS[args[0]].duplicate()
+	if args.size() == 2:
+		shot.x = float(args[1])  # try another spot for background contrast
 	arena = MATCH.instantiate()
 	arena.get_node("Glade/SpawnP1").position = Vector3(shot.x / 1.7, .03, 0)
 	arena.get_node("Glade/SpawnP2").position = Vector3(3.5, .03, 0)
