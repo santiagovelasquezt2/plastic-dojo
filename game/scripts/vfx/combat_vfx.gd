@@ -279,6 +279,8 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 		if replaces and contact.frame == 0 and contact.origin == point:
 			var short_swing := kind == &"weapon_hit" and fighter and fighter.held_prop and fighter.held_prop.short_swing
 			contact.kind = &"punch" if short_swing else kind
+			if contact.kind == &"pot_hit" and is_inside_tree() and _atlas != null:
+				_redraw_active()
 			return
 	if kind == &"chi_pulse" and fighter and fighter.action == &"meditate":
 		# A sustained heal brightens the torso aura. Keep the travelling
@@ -317,6 +319,11 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 					effect.facing = source.facing
 					effect.angle = source.angle
 					effect.guard_age = source.frame
+		# Deferred Jolt contact cues (pot shatter) arrive after _physics_process has
+		# already finished for the impact tick; flush the mesh immediately so full
+		# bloom appears on the impact frame instead of 1 tick late (Review 97).
+		if kind == &"pot_hit" and is_inside_tree() and _atlas != null:
+			_redraw_active()
 
 
 func throw_trail(start: Vector3, finish: Vector3) -> void:
@@ -463,12 +470,41 @@ func advance(delta: float) -> void:
 		_end_surface()
 
 
+func _redraw_active() -> void:
+	_batch.clear_surfaces()
+	_surface_material = _light
+	_surface_open = false
+	var translucent := false
+	for effect: Effect in _tracked.values():
+		_begin_effect(effect)
+		_draw_source(effect)
+	for effect: Effect in _bursts:
+		if effect.frame < effect.duration():
+			if effect.kind in ALPHA_BURSTS:
+				translucent = true
+			else:
+				_begin_effect(effect)
+				_draw_burst(effect)
+	_end_surface()
+	if translucent:
+		_surface_material = _alpha
+		for effect: Effect in _bursts:
+			if effect.frame < effect.duration() and effect.kind in ALPHA_BURSTS:
+				_center = effect.origin
+				_draw_burst(effect)
+		_end_surface()
+
+
 func _begin_effect(effect: Effect) -> void:
 	_center = effect.origin
 	var mat := _light
 	match effect.kind:
-		&"weapon_hit", &"pot_hit", &"fire_trail":
+		&"weapon_hit", &"fire_trail":
 			mat = _containment
+		&"pot_hit":
+			# Keep depth test enabled on pot shatter wash so foreground ceramic shards
+			# read cleanly over the flash on p03-p06 instead of getting washed out.
+			mat = _light
 		&"guard", &"block", &"guard_fade":
 			mat = _alpha
 		&"charge":
@@ -874,20 +910,34 @@ func _draw_burst(effect: Effect) -> void:
 			_glow(mid, .34 * heat, Color("ff8014"), .65 * heat)
 			_stamp(FLAME, mid, Vector2.ONE * (.24 * heat), Color("ffd84a"), .75 * heat, effect.phase + f * .2)
 		&"pot_hit":
-			var hot := 1.0 - smoothstep(.15, 1.0, t)
-			var flash := 1.0 - smoothstep(0.0, .62, t)
-			_glow(Vector2.ZERO, 1.12 + .22 * t, Color("ff6314"), hot)
-			_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * (.58 + .24 * t), Color("ff921c"), hot, effect.phase + f * .07)
-			_stamp(FLAME, Vector2.ZERO, Vector2.ONE * (.48 + .16 * t), Color("ffcf2b"), hot, -effect.phase - f * .09)
-			_glow(Vector2.ZERO, .54, Color("ffe055"), flash)
-			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * .36, Color("fff9b0"), flash)
-			for i in 8:
-				var bearing := effect.phase + i * 2.4
-				_stamp(PLUME, Vector2.from_angle(bearing) * (.14 + .12 * t), Vector2(.32, .11),
-						Color("ffd030") if i % 2 else Color("fffad0"), hot, bearing)
-			for i in 11:
-				var axis := Vector2.from_angle(effect.phase + i * 2.4)
-				_line(axis * .08, axis * (.20 + .30 * t), .028, GOLD, fade)
+			# Reference rAC f3801-3810 & S f79950-79963 (Reviews 91, 93-94, 97):
+			# Full wide warm orange-gold fiery bloom immediately on f=0 enveloping
+			# torso, head, and nearby pot chunks (1.72-1.96 H soft^2 outer halo +
+			# soft WASH skirt) while staying translucent and depth-tested so large
+			# foreground shards remain legible instead of clipping to a solid yellow ball.
+			var hot := 1.0 - smoothstep(.14, .82, t)
+			var wash := 1.0 - smoothstep(.10, .96, t)
+			var core := 1.0 - smoothstep(.0, .36, t)
+			_glow(Vector2.ZERO, 1.62 + .24 * t, Color("ff5610"), wash * .44)
+			_stamp(WASH, Vector2.ZERO, Vector2(1.24, 1.14) * (1.0 + .16 * t), Color("ff7a1c"), wash * .22, effect.phase * .7 + f * .04)
+			_glow(Vector2(.03, .02), 1.22 + .16 * t, Color("ff9a22"), hot * .30)
+			_stamp(CLOUD, Vector2(.02, .03), Vector2(1.04, .96) * (1.0 + .16 * t), Color("ee6f1a"), wash * .24, effect.phase + f * .06)
+			_stamp(FLAME, Vector2(-.02, .04), Vector2(.94, .86) * (1.0 + .16 * t), Color("ffb228"), hot * .22, -effect.phase - f * .09)
+			_stamp(VAPOR, Vector2(.04, -.02), Vector2(.86, .78) * (1.0 + .14 * t), Color("ffc440"), wash * .14, effect.phase * 1.4 + f * .07)
+			_glow(Vector2.ZERO, .58, Color("ffe478"), core * .36)
+			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (.26 + .04 * smoothstep(0.0, .18, t)), Color("fff4ba"), core * .40)
+			for i in 2:
+				var dir := Vector2.from_angle(effect.phase + i * 2.6 + .3)
+				_stamp(PLUME, dir * (.16 + .14 * t), Vector2(.46, .22), Color("ffbe48"), hot * .20, dir.angle())
+			for i in 12:
+				# Irregular non-ring cinder scatter matching reference dusty wisps (Reviews 93-94, 97).
+				var jitter := sin(i * 7.13 + effect.phase * 1.9) * 0.45
+				var axis := Vector2.from_angle(effect.phase + i * 2.39996 + jitter)
+				var speed := 0.40 + 0.85 * fmod(i * 0.381966 + absf(sin(effect.phase + i)), 1.0)
+				var r0 := (0.14 + 0.42 * t) * speed
+				var pos := axis * r0 + Vector2(0.08 * sin(i * 3.7) * t, -0.14 * t * t + 0.09 * cos(i * 2.9) * t)
+				var c_fade := fade * (0.45 + 0.45 * fmod(i * 0.73, 1.0))
+				_stamp(CINDER, pos, Vector2(0.042 + 0.026 * (i % 3) * 0.5, 0.024), GOLD if i % 2 else WARM, c_fade, axis.angle() + f * 0.12)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .65 + .15 * t, Color("ffe0bf"), alpha * .89)
@@ -1012,23 +1062,34 @@ func _recovery(f: float, phase: float) -> void:
 		_glow(offset, size, Color("e6ff9b"), spark * .68)
 
 
-# Two 30 fps frames of light at the striking limb. Only thin embers
-# travel beyond the contact patch, retaining the 16-tick spark tail.
-func _melee(f: float, phase: float, spread: float) -> void:
-	var light := 1.0 - smoothstep(1, 4, f)
-	if light > 0:
-		_glow(Vector2.ZERO, 0.24, WARM, light)
-		_stamp(BEAD, Vector2.ZERO, Vector2.ONE * 0.115, Color.WHITE, light)
-		for i in 5:
-			var a := phase + TAU * i / 5
-			_stamp(RAY, Vector2.from_angle(a) * 0.056, Vector2(0.11, 0.029), GOLD, light, a)
-	var travel: float = 0.57 * spread * (1.0 - pow(1.0 - clampf((f - 3) / 10, 0, 1), 2))
-	var fade := 0.65 * (1.0 - smoothstep(3, 16, f))
+# Mid-combo contact burst tuned to rACwTMDssIE 109.95s @ 60 fps + Review 90:
+# ~11.5 F60 broad, soft orange-gold additive bloom wash (~0.48-0.58 H core wash,
+# organic rolling clouds + directional smear, NO regular 5-pointed star),
+# and lateral flying embers clearing +/-0.5 H by f=10.
+func _melee(f: float, phase: float, spread: float, kick := false) -> void:
+	var burst := 1.0 - smoothstep(4.5, 11.5, f)
+	var core := 1.0 - smoothstep(2.0, 8.0, f)
+	var flare := 0.56 if kick else 0.48
+	if burst > 0.0:
+		var swell := 0.86 + 0.24 * smoothstep(0.0, 3.0, f)
+		_glow(Vector2.ZERO, flare * 1.48, Color("ff4f14"), burst * 0.62)
+		_glow(Vector2(0.02, 0.01), flare * 1.08, Color("ff9a22"), burst * 0.72)
+		_stamp(CLOUD, Vector2(-0.02, 0.01), Vector2(0.84, 0.76) * flare * swell, Color("ff7c1c"), burst * 0.56, -phase - f * 0.06)
+		_stamp(FLAME, Vector2(0.02, -0.01), Vector2(0.76, 0.72) * flare * swell, Color("ffb428"), burst * 0.68, phase + f * 0.08)
+		_stamp(VAPOR, Vector2.ZERO, Vector2(0.90, 0.74) * flare * swell, Color("ff8c24"), burst * 0.34, phase * 1.7 + f * 0.05)
+		# Soft directional wash matching reference combo_60's broad glowing streak.
+		var axis := 0.48 if kick else 0.08
+		_stamp(GLOW, Vector2.ZERO, Vector2(flare * 1.44 * swell, flare * 0.46), Color("ffdfa0"), burst * 0.48, axis)
+	if core > 0.0:
+		var core_size := (0.28 if kick else 0.23) * (0.85 + 0.22 * smoothstep(0.0, 2.0, f))
+		_stamp(BEAD, Vector2.ZERO, Vector2.ONE * core_size, Color("fffbe2"), core * 0.90)
+	var travel: float = 0.57 * spread * (1.0 - pow(1.0 - clampf((f - 2.0) / 10.0, 0.0, 1.0), 2.0))
+	var fade := 0.82 * (1.0 - smoothstep(4.0, 16.0, f))
 	for side: int in [-1, 1]:
 		for angle: float in [-0.32, 0.2]:
-			var a := angle + 0.09 * sin(phase)
-			var p := Vector2.from_angle(a) * side * travel - Vector2(0, f * f * 0.0006)
-			_stamp(CINDER, p, Vector2(0.048, 0.018), WARM, fade, a)
+			var a := angle + 0.11 * sin(phase)
+			var p := Vector2.from_angle(a) * side * travel - Vector2(0, f * f * 0.00055)
+			_stamp(CINDER, p, Vector2(0.056, 0.024), WARM.lerp(GOLD, burst), fade, a)
 
 
 func _strike_flash(f: float, phase: float, kick: bool) -> void:
@@ -1106,7 +1167,7 @@ func _contact(effect: Effect) -> void:
 		# Foreshorten upright sprays while letting lateral showers clear the ring.
 		spread = 1.0 - 0.42 * pow(sin(phase - 2.4), 2) if kick else 0.8
 		if not effect.heavy:
-			_melee(f, phase, spread)
+			_melee(f, phase, spread, kick)
 			return
 		if kick and tight_kicks:
 			_tight_starburst(f, phase)

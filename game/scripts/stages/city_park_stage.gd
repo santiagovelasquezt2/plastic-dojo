@@ -1,6 +1,7 @@
 @tool
 extends Node3D
 
+const Contacts := preload("res://scripts/stages/glade_stage.gd").Contacts
 const StageContacts := preload("res://scripts/stages/staring_forest_stage.gd").StageContacts
 # Local fighter heights. No exact boundary is visible in the capture.
 @export var kill_x := 7.0
@@ -161,7 +162,4 @@ func _roof(body: StaticBody3D, profile: Array) -> void:
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
 	if deck.get_parent() != self or not deck.is_in_group(&"one_way_platform"):
 		return
-	if dropping:
-		fighter.add_collision_exception_with(deck)
-	else:
-		fighter.remove_collision_exception_with(deck)
+	Contacts.drop_through(fighter, deck, dropping)

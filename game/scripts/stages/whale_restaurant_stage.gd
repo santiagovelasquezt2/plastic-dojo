@@ -289,7 +289,4 @@ func _surface(body: StaticBody3D, left: float, right: float, row: float, half_de
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
 	if deck.get_parent() != self or not deck.is_in_group(&"one_way_platform"):
 		return
-	if dropping:
-		fighter.add_collision_exception_with(deck)
-	else:
-		fighter.remove_collision_exception_with(deck)
+	Contacts.drop_through(fighter, deck, dropping)

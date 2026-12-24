@@ -14,6 +14,20 @@ const ORBS := [[121, 151, 180, 210, 239], [428, 458, 487, 517, 546],
 		[736, 765, 795, 824, 853], [1043, 1073, 1102, 1131, 1161]]
 const POINTERS := [69, 376, 683, 990]
 const BANNERS := {"Go!": Rect2(0, 40, 74, 70), "FIGHT!": Rect2(0, 120, 142, 70), "KO": Rect2(0, 200, 67, 70)}
+# Measured at 1280x720 @ 60 fps across rACwTMDssIE (2x, 3x, 5x, 6x, 7x) and 5bfIZyc1oE0 (1x, 2x),
+# plus XWpCd-M4ljI (1x-9x numeric, 10 = "Yeah!", 11+ = "Woah!"), tuned to Reviews 90, 93 & 97:
+# chunky wide bold yellow sans (#ffe076, 6x yellow ~60x40 px), heavy purple-magenta outline
+# (#c953d2, 6x magenta ~70-76x52-56 px, ~5-6 px stroke), tight glow #d450dc, ~0.72 s lifetime.
+const COMBO_FILL := Color("ffe076")
+const COMBO_FLASH := Color("fff8a8")
+const COMBO_OUTLINE := Color("c953d2")
+const COMBO_GLOW := Color("d450dc")
+const COMBO_FONT_SIZE := 52
+const COMBO_NUMERIC_CAP := 9
+const COMBO_LIFETIME := 0.72
+const COMBO_RISE_SPEED := 520.0
+const COMBO_RISE_DRAG := 2.6
+const COMBO_MAX_BADGES := 12
 
 @export_range(1, 4) var player_count := 4
 @export var show_start := true
@@ -41,6 +55,8 @@ var _banner_age := 0.0
 var _pulse := 0.0
 var _hint_seconds := 4.0
 var _bold := FontVariation.new()
+var _combo_font := FontVariation.new()
+var _combo_badges: Array[Dictionary] = []
 var _markers := {}
 var _marker_layout := {}
 var _taunt_ticks := {}
@@ -51,6 +67,10 @@ func _ready() -> void:
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = .46
 	_bold.spacing_glyph = 2
+	_combo_font.base_font = ThemeDB.fallback_font
+	_combo_font.variation_embolden = .96
+	_combo_font.variation_transform = Transform2D(Vector2(1.18, 0.0), Vector2(0.0, 0.92), Vector2.ZERO)
+	_combo_font.spacing_glyph = 3
 	pads.prompts_changed.connect(queue_redraw)
 	var host := get_node_or_null("../..")
 	if host and "_pause" in host:
@@ -144,11 +164,131 @@ func _process(delta: float) -> void:
 		set_timer(seconds_left - delta)
 	for i in 4:
 		displayed_health[i] = move_toward(displayed_health[i], health[i], delta * 1.75)
+	advance_combo_badges(delta)
 	if not banner.is_empty():
 		_banner_age += delta
 		if _banner_age >= 1.0:
 			banner = ""
 	queue_redraw()
+
+
+## Spawn an independent floating reference Nx badge (coexisting badges stack and drift).
+func spawn_combo_badge(count: int, screen_pos: Vector2, drift_x := 0.0) -> void:
+	if count <= 0 or not screen_pos.is_finite():
+		return
+	var design_pos := Prompts.TV.projected(self, screen_pos).clamp(Vector2(48, 86), Vector2(1210, 640))
+	_combo_badges.append({
+		"count": count,
+		"origin": design_pos,
+		"age": 0.0,
+		"drift_x": clampf(drift_x, -90.0, 90.0),
+	})
+	if _combo_badges.size() > COMBO_MAX_BADGES:
+		_combo_badges.pop_front()
+	queue_redraw()
+
+
+func clear_combo_badges() -> void:
+	if not _combo_badges.is_empty():
+		_combo_badges.clear()
+		queue_redraw()
+
+
+func advance_combo_badges(delta: float) -> void:
+	if delta <= 0.0 or _combo_badges.is_empty():
+		return
+	for i in range(_combo_badges.size() - 1, -1, -1):
+		var badge: Dictionary = _combo_badges[i]
+		badge["age"] = float(badge["age"]) + delta
+		if float(badge["age"]) >= COMBO_LIFETIME:
+			_combo_badges.remove_at(i)
+
+
+func combo_badge_offset(age: float, drift_x := 0.0) -> Vector2:
+	var t := clampf(age, 0.0, COMBO_LIFETIME)
+	var rise := (COMBO_RISE_SPEED / COMBO_RISE_DRAG) * (1.0 - exp(-COMBO_RISE_DRAG * t))
+	return Vector2(drift_x * t, -rise)
+
+
+func combo_badge_scale(age: float) -> float:
+	if age < 0.06:
+		return lerpf(0.78, 1.04, smoothstep(0.0, 0.06, age))
+	if age < 0.14:
+		return lerpf(1.04, 1.0, smoothstep(0.06, 0.14, age))
+	if age < 0.56:
+		return lerpf(1.0, 1.18, smoothstep(0.14, 0.56, age))
+	return lerpf(1.18, 0.90, smoothstep(0.56, COMBO_LIFETIME, age))
+
+
+func combo_badge_alpha(age: float) -> float:
+	# Reference badges pop in at full opacity on frame 0 while scaling up, then fade
+	# cleanly over the final ~0.16 s (no translucent pinkish spawn frame).
+	var fade_out := 1.0 - smoothstep(0.56, COMBO_LIFETIME, age)
+	return clampf(fade_out, 0.0, 1.0)
+
+
+func _draw_combo_badges() -> void:
+	for badge: Dictionary in _combo_badges:
+		var age := float(badge["age"])
+		var pos: Vector2 = badge["origin"] + combo_badge_offset(age, float(badge["drift_x"]))
+		pos.y = maxf(46.0, pos.y)
+		draw_combo_badge(pos, int(badge["count"]), age)
+
+
+## Reference console shows 1x-9x numeric badges, then switches to "Yeah!" (10) and "Woah!" (11+)
+## verified against rACwTMDssIE (6x f=4838, 7x f~4909) and XWpCd-M4ljI (1x-9x, Yeah!, Woah!).
+static func combo_badge_label(count: int) -> String:
+	if count <= 0:
+		return ""
+	if count <= COMBO_NUMERIC_CAP:
+		return "%dx" % count
+	return "Yeah!" if count == 10 else "Woah!"
+
+
+## Draw a single console-style bold yellow-face, neon-magenta-outlined Nx (1x-9x) or
+## exclamation ("Yeah!"/"Woah!") badge centered near pos (in 1280x720 design coordinates).
+func draw_combo_badge(pos: Vector2, count: int, age: float, font_size := COMBO_FONT_SIZE,
+		alpha_override := -1.0) -> void:
+	var alpha := alpha_override if alpha_override >= 0.0 else combo_badge_alpha(age)
+	if alpha <= 0.01 or count <= 0:
+		return
+	var x_scale := combo_badge_scale(age)
+	var unit := size / BASE
+	draw_set_transform(pos * unit, 0.0, unit * x_scale)
+	var flash := 1.0 - smoothstep(0.0, 0.06, age)
+	var fill := COMBO_FILL.lerp(COMBO_FLASH, flash)
+	fill.a = alpha
+	# Heavy crisp purple-magenta outline (~5-6 px core border) with tight outer glow.
+	var layers := [[24, 0.22], [18, 0.54], [13, 1.0]]
+	if count <= COMBO_NUMERIC_CAP:
+		var num := str(count)
+		var x_size := roundi(font_size * 0.84)
+		var num_w := _combo_font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var gap := maxf(4.0, font_size * 0.14)
+		var x_w := _combo_font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size).x
+		var total_w := num_w + gap + x_w
+		var num_origin := Vector2(-total_w * 0.5, font_size * 0.34)
+		var x_origin := Vector2(num_origin.x + num_w + gap, font_size * 0.34)
+		for layer in layers:
+			var ow := maxi(2, roundi(float(layer[0]) * font_size / COMBO_FONT_SIZE))
+			var ink := COMBO_GLOW if ow > 15 else COMBO_OUTLINE
+			ink.a = float(layer[1]) * alpha
+			draw_string_outline(_combo_font, num_origin, num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ow, ink)
+			draw_string_outline(_combo_font, x_origin, "x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size, ow, ink)
+		draw_string(_combo_font, num_origin, num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, fill)
+		draw_string(_combo_font, x_origin, "x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size, fill)
+	else:
+		var word := combo_badge_label(count)
+		var word_size := roundi(font_size * 0.78)
+		var word_w := _combo_font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, word_size).x
+		var word_origin := Vector2(-word_w * 0.5, word_size * 0.34)
+		for layer in layers:
+			var ow := maxi(2, roundi(float(layer[0]) * word_size / COMBO_FONT_SIZE))
+			var ink := COMBO_GLOW if ow > 15 else COMBO_OUTLINE
+			ink.a = float(layer[1]) * alpha
+			draw_string_outline(_combo_font, word_origin, word, HORIZONTAL_ALIGNMENT_LEFT, -1, word_size, ow, ink)
+		draw_string(_combo_font, word_origin, word, HORIZONTAL_ALIGNMENT_LEFT, -1, word_size, fill)
+	draw_set_transform(Vector2.ZERO, 0.0, unit)
 
 
 func show_result(winner: int) -> void:
@@ -167,6 +307,7 @@ func show_result(winner: int) -> void:
 			Color(0, 0, 0, .52), Color(0, 0, 0, .86), Color(0, 0, 0, .97)])
 	if controller and controller.offer_rematch:
 		controller.show_choices()
+	clear_combo_badges()
 	banner = ""
 	queue_redraw()
 
@@ -191,6 +332,8 @@ func _draw() -> void:
 		_draw_survival_bar()
 	if enemy_health > 0:
 		_enemy_bar()
+	if not _combo_badges.is_empty():
+		_draw_combo_badges()
 	if not hide_timer and (seconds_left >= 8 or seconds_left <= 0 or not countdown or fmod(seconds_left, 1.0) < .58):
 		var digits := timer_text()
 		for i in 5:

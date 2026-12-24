@@ -54,6 +54,8 @@ func _run() -> void:
 
 
 func _flash() -> void:
+	# Matches reference rACwTMDssIE 109.95s @ 60 fps (Reviews 89-91): ~11.5 F60 soft
+	# orange-gold bloom wash bounded under 1.0 H (with lateral embers decaying after).
 	var fx: CombatVFX = VFX.instantiate()
 	root.add_child(fx)
 	var widest := 0.0
@@ -64,11 +66,14 @@ func _flash() -> void:
 				fx.advance(1.0 / hz)
 				var box := fx.mesh.get_aabb()
 				widest = maxf(widest, maxf(box.size.x, box.size.y))
-				_check(box.size.x > 0 and box.size.y > 0 and widest <= .25 * H, "flash extent", box)
+				_check(box.size.x > 0 and box.size.y > 0 and widest < H, "flash extent", box)
 				var center := box.get_center() - pos
 				_check(Vector2(center.x, center.y).length() < .02, "flash anchor", center)
 			fx.advance(1.0 / hz)
-			_check(fx.mesh.get_aabb().size.y < .15 * H, "only embers after two frames")
+			_check(fx.mesh.get_aabb().size.y < H, "wash bounded after four 60 Hz frames")
+			for i in range(8 * hz / 60):
+				fx.advance(1.0 / hz)
+			_check(fx.mesh.get_aabb().size.y < .5 * H, "only embers after twelve 60 Hz frames")
 			fx.clear()
 	fx.free()
 	print("[W2A] melee max extent %.3f H" % (widest / H))
