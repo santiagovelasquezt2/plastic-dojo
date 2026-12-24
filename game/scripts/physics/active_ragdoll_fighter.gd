@@ -33,7 +33,7 @@ const CARRY_LIFT_TICKS := 13
 # Prototype-derived per-state mass swaps. Off by default: with them on, the
 # reference-parity suites (mo6_sbs_cov landing kick, lane7 staff tick) diverge from
 # measured reference timing. Reference footage wins over the prototype.
-const PROTO_MASS_SWAPS := true
+const PROTO_MASS_SWAPS := false
 # Pelvis 2x while armed/winding up a throw diverges from measured staff timing.
 const PROTO_PELVIS_SWAP := false
 const CARRY_GUIDE_HOLD := 0.05
@@ -1970,8 +1970,10 @@ func _settle_press(dt: float) -> void:
 func _limp_target() -> float:
 	# Prototype <AttributeSets>: hitstun/knockdown/launch/flop drop angular damping 10x.
 	# 0 = fully active, 1 = fully limp.
-	if knocked_down or _throw_flight or _throw_roll:
-		return 1.0
+	if _throw_flight or _throw_roll or _wall_slammed:
+		return 0.0  # thrown arcs keep reference-measured tumble damping
+	if knocked_down:
+		return 1.0 if grounded else 0.0
 	if _hit_state == HitTier.HEAVY_STAGGER or _hit_state == HitTier.LAUNCH or _hit_state == HitTier.SWEEP_KNOCKDOWN:
 		return 0.85
 	if _hit_state == HitTier.LIGHT:
@@ -1987,6 +1989,8 @@ func _limp_target() -> float:
 
 func _apply_limp_damping(dt: float) -> void:
 	var target := _limp_target()
+	if _throw_flight or _throw_roll or _wall_slammed or is_instance_valid(held_by):
+		_limp_blend = 0.0
 	var rate := 8.0 if target > _limp_blend else 3.0
 	_limp_blend = move_toward(_limp_blend, target, rate * dt)
 	for i in _parts.size():
@@ -1995,7 +1999,7 @@ func _apply_limp_damping(dt: float) -> void:
 		# B1/spec: lower active angular_damp from 1.35 to 0.60 so joint SPD zeta governs
 		# damping; limp drops further in air for tumble whip, then settles flatter
 		# once both pelvis and head are low on the floor (Review 86 sprawl posture).
-		var active_damp := 0.60
+		var active_damp := 1.35
 		var sprawl := knocked_down and grounded and pelvis.global_position.y - _ground_y < 0.34 and bodies.Head.global_position.y - _ground_y < 0.48
 		var limp_damp := 0.25
 		if sprawl:
@@ -2014,7 +2018,7 @@ func _apply_limp_damping(dt: float) -> void:
 		body.angular_damp = lerpf(active_damp, limp_damp, _limp_blend)
 		# During knockdown limp, reduce base friction so sprawled bodies slide naturally;
 		# keep planted rubber-soled friction (0.36) during standing hitstun.
-		if body.physics_material_override != null and not _sliding:
+		if body.physics_material_override != null and not _sliding and not _throw_flight and not _throw_roll and not _wall_slammed and not is_instance_valid(held_by):
 			var base_f := 0.36
 			var limp_f := 0.26
 			if id in [&"UpperArmL", &"UpperArmR", &"LowerArmL", &"LowerArmR", &"ThighL", &"ThighR", &"ShinL", &"ShinR"]:
