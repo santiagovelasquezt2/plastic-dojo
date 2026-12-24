@@ -15,6 +15,9 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageFilter
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fist_fit
+
 OUT = Path(__file__).resolve().parents[2] / 'assets/characters'
 TEX = OUT / 'textures'
 TEX.mkdir(parents=True, exist_ok=True)
@@ -624,57 +627,17 @@ def jacket():
 
 
 def make_fist(hand,s,x,y):
-    # The four folded fingers overlap the broad lower palm. Only the index
-    # curl and a short recessed pocket beneath the tucked thumb face camera.
-    def at(u,v,z):
-        return x+s*u,y+v,z
+    """Reference-matched fist with its own wrist ball. fist_fit places the mesh.
 
-    def curve(label,points):
-        finger = skin if (slot == 4 or (slot == 2 and label == 'Knuckle')) else mitt
-        sweep(hand,label,finger,[(*at(u,v,z),r) for u,v,z,r in points])
-
-    palm = [(y+2,6,6,x),(y+9,8.6,8,x),(y+18,14.4,12,x+s),
-            (y+27,17.25,15,x+s),(y+39,17.62,15.7,x+s),
-            (y+44.5,14.52,13,x+s),(y+46.2,8.6,9,x+s)]
-    if slot == 4:
-        # Kaito's fingerless glove runs diagonally down the outside of the fist.
-        loft(hand,'Palm',skin,palm,3)
-        # Follow the palm all the way round, then turn the hem inwards.
-        profile = np.array(spline(palm,3)).T
-        def cuff(u,v,z,a):
-            outside = max(0,s*sin(a))
-            end = 18 + 14*outside**2 + 3*max(0,-cos(a))
-            height = y+2+(end-2)*v
-            rx,rz,cx = [np.interp(height,profile[0],p) for p in profile[1:]]
-            roll = 1.06 + .57*sin(12*v+.5*sin(a))
-            return cx+u*(rx+roll),height,z*(rz+roll)
-        loft(hand,'Mitt',mitt,[(0,1.12,1.12),(.16,1.03,1.03),(.5,1,1),(.89,1,1),
-             (.99,1,1),(1,.87,.87)],3,32,cuff)
-    else:
-        if slot == 2:
-            # Gathered leather just below the wrist, with the palm turned
-            # back to expose the knuckle and separate folded fingers.
-            palm = [(y+1,7.8,6,x),(y+8,9,8,x),(y+13,10,8,x),
-                    (y+22,13.8,12,x+s),(y+31,16.2,13,x+s),
-                    (y+38,16.6,12,x+2*s),(y+43,13,9,x+2*s)]
-        loft(hand,'Palm',mitt,palm,3)
-    for j in range(4):
-        z = (6.7 if slot == 4 else 8)-5.4*j
-        h = 41.5-.58*(j-1)**2
-        curve('Finger',[(11,31,z,4.2),(11,h-3,z,5),(6,h,z,5.3),
-              (-5,h,z,5.2),(-10,h-3,z,4.8),(-9,h-8,z,4),(-5,h-8,z,2.5)])
-    ball(hand,'GripShadow',skin_shadow,at(-7,36,13.3),(4.65,2.54,1.78))
-    curve('Knuckle',[(-1,41,11,3.56),(-4,39,13.1,4.15),
-          (-7,38,14.3,3.91),(-9,36,14.62,3.24),(-8,35,12,1.9)])
-    curve('Thumb',[(1,20,4,4),(-4,27,9,7.91),(-10,30,10.3,6.73),
-          (-14,33,11.5,5.35),(-14,36,12.12,3.67),(-10,37,11.76,2.13)])
-    if slot == 4:
-        ball(hand,'GlovePalm',skin,at(-4,34,10),(10,11,5),14)
-    for piece in hand.children:
-        if not piece.name.startswith('WristBall'):
-            rotation = Matrix.Rotation((.52,.295,.44,.5)[slot-1]*s, 4, 'Z')
-            scale = (1.043, 1.033, 1.026, 1.03)[slot-1]
-            piece.data.transform(rotation @ Matrix.Diagonal((scale,1,(1.016,1.016,.992,1.001)[slot-1],1)))
+    The black jacket and Master Mei are bare-handed. The red mask wears a
+    black glove over a bare ball, thumb and fingertips. Kaito's fingerless
+    glove also covers the ball.
+    """
+    cover = ('bare','full_glove','bare','fingerless')[slot-1]
+    # Kaito's knuckles are cooler than the face paint.
+    bare = material('HandSkin','#b5886a',.427) if slot == 4 else skin if slot == 2 else mitt
+    fist_fit.fit(hand,s,SCALE,bare,cover,mitt,mitt if slot == 4 else bare,
+                 axis=centers[hand.parent]-centers[hand])
 
 
 def arm(s,side):
@@ -703,7 +666,6 @@ def arm(s,side):
     loft(lower,'CuffLining',edge,[(246,15.4,15.4,57*s),(249,16.3,16.3,57*s),
         (250,16.8,16.8,57*s),(254,16.5,16.5,57*s),(255,15,15,57*s),
         (255,10,10,57*s),(251,9,9,57*s)],1,warp=sleeve_cut)
-    joint(hand,'Wrist',mitt,8.25,66,2.4,side,(wrist_x-51*s,wrist_y-222,0))
     make_fist(hand,s,wrist_x,wrist_y)
 
 
@@ -1103,7 +1065,6 @@ def alternate_arm(s,side):
              (249,10,10,x)],2,warp=bias)
         loft(lower,'Lining',edge if slot==4 else sash,[(247,14,14,x),
              (250,15.7,15.7,x),(252,15.4,15.4,x),(252,9,9,x),(248,9,9,x)],1,warp=bias)
-    joint(hand,'Wrist',skin if slot != 4 else mitt,7.8,68,1.7,side,(x-51*s,y-222,0))
     make_fist(hand,s,x,y)
 
 
@@ -1274,9 +1235,10 @@ def bake_recesses():
             if slot == 2 and ob.name == 'Vest':
                 light *= .78+.22*min(1,abs(v.co.z/SCALE-70)/18)
             if ob.parent.name.startswith('Hand'):
-                light = .1+.9*light**1.28 if slot == 2 else .24+.76*light**1.19
-                if slot == 4 and ob.active_material == skin:
-                    light *= .73
+                light = .1+.9*light**1.4
+                # The rest pose turns the knuckles to the floor, away from the
+                # softbox. Hands swing freely, so only nearby creases count.
+                visible = len(samples)*light
             if ob.parent.name.startswith('Foot') and slot in (2,3):
                 light = .35+.65*light if slot == 2 else .13+.86*light**1.64
             if slot == 2 and ob.active_material == skin and ob.parent != head:
@@ -1400,7 +1362,7 @@ for slot in args.slots:
     face = material('Expression', filename, (.467, .462, .388, .365)[slot-1])
     skin = material('Vinyl', tone, .454)
     skin_shadow = material('SkinShadow', '#512c20', .66)
-    mitt = material('Mitt', ('#c08854','#261a16','#efd2b6','#362119')[slot-1], .341 if slot == 2 else .427)
+    mitt = material('Mitt', ('#bd976e','#261a16','#efd2b6','#362119')[slot-1], .341 if slot == 2 else .427)
     raven = material('Hair', '#1c1009' if slot == 1 else '#200e08', .49 if slot == 1 else .501)
     lock = material('HairHigh', '#1a100b' if slot == 1 else '#1d0c07', .398 if slot == 1 else .452)
     coat = material('Jacket', ('#100a09','#b21211','#a3465e','#193ec4')[slot-1], (.391,.386,.468,.356)[slot-1])

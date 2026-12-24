@@ -331,7 +331,8 @@ func _highlight_deck() -> void:
 	b.z = 0
 	_lip_world = PackedVector3Array([a, b])
 	if arena.camera.has_method("set_fighters"):
-		if not is_instance_valid(_deck_marker):
+		# A restart leaves the old marker with the arena it was made for.
+		if not is_instance_valid(_deck_marker) or _deck_marker.get_parent() != arena:
 			_deck_marker = Marker3D.new()
 			arena.add_child(_deck_marker)
 		_deck_marker.global_position = (a + b) * .5

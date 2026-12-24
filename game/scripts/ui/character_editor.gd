@@ -208,7 +208,7 @@ func _studio(model: Node3D, portrait := false, head_index := -1) -> void:
 				"Jacket", "Trousers", "Joint":
 					if pigment.v < .16:
 						pigment = Color("11111d")
-				"Mitt", "Vinyl", "Expression":
+				"Mitt", "HandSkin", "Vinyl", "Expression":
 					pigment = pigment.lerp(Color(pigment.v, pigment.v, pigment.v), .18)
 			finish.set_shader_parameter("pigment", pigment)
 			finish.set_shader_parameter("portrait", portrait)
