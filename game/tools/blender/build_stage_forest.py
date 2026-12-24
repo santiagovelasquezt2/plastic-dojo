@@ -904,9 +904,9 @@ def stairs():
                 # v14: cool cyan-white specular on the flat top edge, deeper side risers.
                 if j in (2,3):
                     spec = (.6+.4*sin(11*t+i*1.9))*(1-.45*t)
-                    c = tuple(a+b*spec for a,b in zip(tint(c,1.12),(8,15,17)))
+                    c = tuple(a+b*spec for a,b in zip(tint(c,1.12),(13,23,25)))
                 elif j in (1,4):
-                    c = tint(c,.62)
+                    c = tint(c,.52)
                 row.append((cast(x+f*w*(.72+.47*t)+rand(-.85,.85),y+dy+h+rand(-.68,.68),d-2),c,(j*.09,.01+t*.47)))
             rows.append(row)
         grid("grain",rows)
@@ -1214,6 +1214,10 @@ def background():
     # v15: warm sunlit golden-green trunks and a brighter clearing for F3.
     color += (bell(u,v,455,200,6,60)+.7*bell(u,v,472,205,5,55)+.6*bell(u,v,540,215,6,50))[...,None]*[52,47,10]
     color += bell(u,v,515,170,45,60)[...,None]*[30,34,12]
+    # v16: the tight F3 camera sees the clearing as pale warm olive (R ~ G) and the
+    # upper-left canopy gap as sunlit gold; both sit in haze rows F1 barely shows.
+    color += bell(u,v,525,155,38,52)[...,None]*[62,40,38]
+    color += bell(u,v,175,124,52,26)[...,None]*[48,48,26]
     save("haze",color*haze[...,None])
     quad([cast(x,y,545) for x,y in [(-135,-90),(775,-90),(775,430),(-135,430)]],
          WHITE,"haze")
@@ -1486,7 +1490,7 @@ def canopy():
 
 def flowers():
     # Matte, dusty-violet woodland blossom clusters (no glossy white specular dots).
-    for x,y,s,k,stem in [(116,234,.94,0.95,-11),(131,249,.66,0.90,-8),
+    for x,y,s,k,stem in [(116,239,.80,0.78,-11),(131,252,.58,0.74,-8),
                          (574,206,.94,.68,14),(564,224,.94,.64,6)]:
         base = 273 if x<200 else 241
         tube([(x+stem*t,y+(base-y)*t,32,1.13-.49*sin(pi*t),.88)
@@ -1518,8 +1522,8 @@ def flowers():
                     px = cx+u*w*sin(pi*j/9)+v*sin(i*2+x)*1.4
                     py = cy+v*h+.12*cx+.13*u*w
                     if x<200:
-                        px += .14*v*h+.22*u*w*v
-                        py -= (.045+.22*v)*u*w+.17*h*u*u
+                        px += .07*v*h+.08*u*w*v
+                        py -= (.045+.09*v)*u*w+.07*h*u*u
                     z = 29-i*2.5+2*u*u+2*v*v
                     sky = max(0,.35*u-.75*v)
                     if x<200:
