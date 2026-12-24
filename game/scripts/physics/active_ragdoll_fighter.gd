@@ -13,6 +13,7 @@ signal moving_cue(kind: StringName, point: Vector3, source: Object)
 
 const Motion = preload("res://scripts/physics/motion_keypose_v2.gd")
 const Combat := preload("res://scripts/physics/ground_combat.gd")
+const Stick := preload("res://scripts/physics/stick_driver.gd")
 const H := 1.70
 const PX := H / 335.0
 const WORLD := 1
@@ -277,6 +278,11 @@ var _direction := Vector3.RIGHT
 var _steer := Vector3.ZERO
 var _default_throw := false
 var _aim := Vector3.ZERO
+# Curved analog sticks from set_sticks (human seats only) and the physics
+# frame they arrived on. Bots and direct set_move/press callers never set them.
+var _ls := Vector2.ZERO
+var _rs := Vector2.ZERO
+var _sticks_tick := -1
 var _hold := false
 var _requested_hold := false
 var _held_frames := 0.0
@@ -584,6 +590,55 @@ func set_aim(aim: Vector2) -> void:
 		_steer = direction
 
 
+## Human seats only: the curved left and right sticks, once per physics tick
+## after set_move. Stores state only; every stick-driven behaviour stays inert
+## for callers that never use it (bots, tests driving set_move or press).
+func set_sticks(ls: Vector2, rs: Vector2) -> void:
+	_ls = ls.limit_length()
+	_rs = rs.limit_length()
+	_sticks_tick = Engine.get_physics_frames()
+
+
+## True when set_sticks ran on this physics frame or the one before. The
+## one-frame grace covers glue that ticks after the fighter (SoloArena.tick).
+func _sticks_live() -> bool:
+	return _sticks_tick >= 0 and Engine.get_physics_frames() - _sticks_tick <= 1
+
+
+## True when a gentle left-stick tilt shapes the standing body, not the walk.
+func takes_posture() -> bool:
+	return grounded and action == &"" and health > 0 and not knocked_down and not in_hitstun() \
+			and not free_pose and not is_instance_valid(carrying) and not is_instance_valid(held_by) \
+			and not is_instance_valid(grip)
+
+
+func _stick_tick(dt: float) -> void:
+	_posture_tick(dt)
+	_sweep_tick(dt)
+	_struggle_tick(dt)
+	_aim_tick(dt)
+
+
+# WP2: LS analog posture (design section A).
+func _posture_tick(_dt: float) -> void:
+	pass
+
+
+# WP3: RS manipulation of a held opponent or prop (design section B).
+func _sweep_tick(_dt: float) -> void:
+	pass
+
+
+# WP6: grab escape stick latches (design section G).
+func _struggle_tick(_dt: float) -> void:
+	pass
+
+
+# WP5: per-tick aim tracking during wind-up (design section E).
+func _aim_tick(_dt: float) -> void:
+	pass
+
+
 func celebrate() -> void:
 	_interrupt()
 	_projectiles.clear()
@@ -675,6 +730,8 @@ func _physics_process(dt: float) -> void:
 	if action != &"guard" and not guarding_slam():
 		_guard_hp = minf(30, _guard_hp + dt * 9)
 	_combo_window = maxf(0, _combo_window - dt * 60)
+	# Before the held/KO/hitstun early returns so every stick tick sees each frame.
+	_stick_tick(dt)
 	if is_instance_valid(held_by):
 		_flail_time += dt
 		if _escape_meter >= 0.99999:

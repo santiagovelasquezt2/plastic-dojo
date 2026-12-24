@@ -112,8 +112,10 @@ var _rays: ShaderMaterial
 var _spotlight: MeshInstance3D
 @onready var _pause := Pause.new()
 var _input_tick := -1
+var solo_keys := false
 var _pending_inputs: Array[Array] = []
 var _held_modifiers: Array[Dictionary] = []
+var _walking: Array[bool] = [false, false, false, false]
 var _combo_counts := PackedInt32Array([0, 0, 0, 0])
 var _combo_timers := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 
@@ -441,10 +443,11 @@ func _physics_process(dt: float) -> void:
 		else:
 			var axis := _aim(i)
 			_pose_input(i, axis)
-			if absf(axis.x) > 0.05 or fighters[i].free_pose:
+			if axis.length() > 0.05 or fighters[i].free_pose:
 				_stances[i].release()
-			var movement := 0.0 if fighters[i].free_pose else axis.x
+			var movement := _walk_split(i, axis.x)
 			fighters[i].set_move(movement, pads.running(i, movement))
+			fighters[i].set_sticks(axis, _right_stick(i, axis))
 			fighters[i].set_aim(pads.get_aim(i))
 			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
 				var sweep := pads.get_sweep(i)
@@ -532,13 +535,31 @@ func _follow_winner(dt: float) -> void:
 	_rays.set_shader_parameter("phase", (2.5 - float(_reset_delay) / Engine.physics_ticks_per_second) * deg_to_rad(78))
 
 
-func _pose_input(i: int, axis: Vector2) -> void:
-	if mode_name != "King of the Hill":
-		return
+# A gentle tilt leans or lowers a standing body. A firm one walks. Every other
+# state (airborne, striking, carrying, struggling) keeps the whole axis.
+func _walk_split(i: int, x: float) -> float:
 	var fighter := fighters[i]
-	var pose := pads.is_pressed(i, &"pose")
-	var other := pads.get_sweep(i)
-	fighter.free_pose = pose and fighter.action == &"" and (axis.length() > .2 or other.length() > .2)
+	if fighter.free_pose:
+		x = 0.0
+	elif fighter.takes_posture():
+		x = Actions.walk_axis(x, _walking[i])
+	_walking[i] = x != 0.0
+	return x
+
+
+# Without a second stick, WASD alone moves both arms as a mirrored pair.
+func _right_stick(i: int, left: Vector2) -> Vector2:
+	var right := pads.get_sweep(i)
+	if right.is_zero_approx() and pads.keyboard_posing(i, solo_keys):
+		return Vector2(-left.x, left.y)
+	return right
+
+
+func _pose_input(i: int, axis: Vector2) -> void:
+	var fighter := fighters[i]
+	var other := _right_stick(i, axis)
+	fighter.free_pose = pads.posing(i, solo_keys) and fighter.action == &"" and not fighter.carrying \
+			and not fighter.held_by and (axis.length() > .2 or other.length() > .2)
 	if fighter.free_pose:
 		fighter.pose_sticks = Vector2(90 + rad_to_deg(axis.angle()), -90 - rad_to_deg(other.angle()))
 
@@ -658,6 +679,9 @@ func _drain_input() -> void:
 
 func _press(i: int, move: StringName, aim: Vector2) -> void:
 	var fighter := fighters[i]
+	# W and Up raise the arms while a pose key is down.
+	if move == &"jump" and pads.keyboard_posing(i) and pads.keyboard_direction(i).y > 0:
+		return
 	var heavy := move == &"pad_punch" or move == &"pad_kick"
 	if heavy:
 		move = &"punch" if move == &"pad_punch" else &"kick"

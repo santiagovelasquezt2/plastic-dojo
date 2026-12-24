@@ -21,6 +21,7 @@ var _lead: Vector3
 
 
 func _ready() -> void:
+	solo_keys = true
 	# The owner selects the stage before spawning. Don't run the 2P match loop.
 	set_physics_process(false)
 	set_process_unhandled_input(false)
@@ -152,12 +153,15 @@ func tick(dt := 0.0) -> void:
 		if stage.name == &"Glade" and _focus == &"":
 			_frame_decks()
 	var axis := _movement()
-	if not _stances.is_empty() and absf(axis.x) > 0.05:
+	_pose_input(0, axis)
+	if not _stances.is_empty() and (axis.length() > 0.05 or player.free_pose):
 		_stances[0].release()
 	var running := absf(axis.x) > Actions.THRESHOLDS.x
 	if pads.keyboard_direction(0).x == 0 and pads.keyboard_direction(1).x == 0:
 		running = pads.running(0, axis.x)
-	player.set_move(axis.x, running)
+	var movement := _walk_split(0, axis.x)
+	player.set_move(movement, running and movement != 0.0)
+	player.set_sticks(axis, _right_stick(0, axis))
 	player.set_aim(_aim(0))
 	if grab_held and player.action == &"" and not player.grip and not player.carrying:
 		player.press(&"grab", _aim(0), true)
@@ -269,6 +273,8 @@ func control(move: StringName, pressed: bool) -> void:
 	if move == &"grab":
 		grab_held = pressed
 	if pressed:
+		if move == &"jump" and pads.keyboard_posing(0, true) and pads.keyboard_direction(0).y > 0:
+			return
 		if move in RISING_ATTACKS and player.has_melee_weapon():
 			var aim := _aim(0)
 			_stances[0].release()
