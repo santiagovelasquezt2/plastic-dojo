@@ -25,3 +25,8 @@ Reference: `research/motion/walk_cycle/study.md` (`rACwTMDssIE` 2261–2289, `qD
 | Run steady stride cadence (L) | **20 ticks** | 17–23 ticks |
 | Run turn belt rise (`py` range) | **0.174 m** (0.775 → 0.950 m) | ~0.18 m |
 | Walk brake final `vx` / distance | **-0.034 m/s** / 0.82 m | `< 0.65 m/s` |
+
+## Review 123 follow-up (v2)
+- **Brake-turn torso:** probe (`feel_walk_probe turn`) shows the physical torso lag peaks at -33.8 deg at tick 26 vs reference A 7368 +33.4 deg, so the torso already matches; the head was overshooting the shoulders (-37.5 deg). Head blend in the turn lag is now `lean*0.60` (was 0.80), head peak -34.8. Moving the clamp release earlier made the torso peak worse (-36) and was reverted.
+- **Framing:** `record_feel_walk.gd` takes an optional x override; walk_stop now spawns at x=-1.2 and run_loop at x=-0.6 so the legs read against the lit path/gap rather than the dark trunk. Render: `compare/feel_walk_legs/v2/`.
+- **Walk-reversal gather:** still open. Any facing-swap delay breaks `mo6_combat3_test` (not edited); no physics-only gather found that keeps swap timing.
