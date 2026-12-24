@@ -49,7 +49,8 @@ void fragment() {
 	vec3 color = base * diffuse * mix(vec3(1.025, 0.978, 0.95),
 			vec3(1.026, .975, .96), powder);
 	// Matte hands fall softly from the upper right to a deep brown.
-	color = mix(color, base * mix(vec3(.4, .2, .09), vec3(.97, .94, .92), smoothstep(-.6, 1.05, key)), matte);
+	color = mix(color, base * mix(vec3(.4, .2, .09), vec3(.97, .94, .92), smoothstep(-.6, 1.0, key)), matte);
+	color *= mix(vec3(1.), mix(vec3(.55, .32, .16), vec3(1.), smoothstep(.02, .55, n.z)), matte);
 	color += vec3(.074, .018, .009) * (1.0 - smoothstep(-.32, .52, key)) * base.r * (1. - matte);
 	// Broad warm reflection from the yellow recess, thin white kicker at right.
 	float fresnel = pow(1.0 - max(n.z, 0.0), 3.0) * (1. - .85 * matte);
@@ -157,7 +158,7 @@ void fragment() {
 	// Preserve the iris paint in the latitude band around the lids.
 	float eye = exp(-pow(abs(UV.y - .564) / .066, 2.0));
 	// One broad, dim reflection along the finger crests.
-	glint = mix(glint, .34 * pow(max(dot(n, normalize(vec3(.22, .5, .84))), 0.), 11.) * occlusion, matte);
+	glint = mix(glint, .52 * pow(max(dot(n, normalize(vec3(.22, .5, .84))), 0.), 14.) * occlusion, matte);
 	shine = mix(shine, .41, matte);
 	glint *= mix(.24, 1., visible);
 	// Soft shoulder on the porcelain finish prevents a clipped forehead.
