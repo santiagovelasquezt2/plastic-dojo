@@ -152,6 +152,8 @@ func tick(dt: float, resetting: bool) -> bool:
 					self_knockout(i)
 				fighters[i].audio_cue.emit(&"ring_out", fighters[i].pelvis.global_position)
 				fighters[i].health = 0
+				# Same KO response (camera punch-in, shake) as a stage monitor KO.
+				fighters[i].impact.emit(true)
 				ko = true
 			_previous_health[i] = fighters[i].health
 			if fighters.size() > 2:

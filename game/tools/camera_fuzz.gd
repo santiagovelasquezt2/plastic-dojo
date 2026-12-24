@@ -209,6 +209,10 @@ func _run_one(stage_name: String, players: int, mode_key: String, scen: String) 
 	var dt_ms := Time.get_ticks_msec() - begin
 	_report(dt_ms)
 	var traj := rec.traj
+	if args.get("dump", "") != "":
+		var n := int(args.dump)
+		for i in range(0, mini(n, traj.size()), hz / 30):
+			print("CF|TRAJ|%s|t=%.3f|%.4f,%.4f,%.4f" % [run_label, i / float(hz), traj[i].x, traj[i].y, traj[i].z])
 	if arena:
 		arena.queue_free()
 	vp.queue_free()

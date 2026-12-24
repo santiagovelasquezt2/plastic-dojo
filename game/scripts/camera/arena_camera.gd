@@ -137,10 +137,23 @@ func _ready() -> void:
 	process_physics_priority = 10
 	# A diagonal launch can separate the outer fighters across the full
 	# width of a large arena. Allow enough dolly travel for both edges.
-	var stage := get_parent() as Node3D
-	if stage and &"kill_x" in stage:
+	if _stage_half_width() > 0.0:
 		var aspect := get_viewport().get_visible_rect().size.aspect()
-		max_distance = maxf(max_distance, stage.kill_x / (.88 * aspect * tan(deg_to_rad(fov * .5))))
+		max_distance = maxf(max_distance, _stage_half_width() / (.88 * aspect * tan(deg_to_rad(fov * .5))))
+
+
+## Half width of the playable set in world metres. Stages with their own
+## is_out_of_bounds test kill_x as a world offset; the shared StageContacts
+## monitor (City Park, Village, Ninja Hideout, Staring Forest) tests it in
+## stage-local units, so scale those by the stage transform.
+func _stage_half_width() -> float:
+	var stage := get_parent() as Node3D
+	if not stage or &"kill_x" not in stage:
+		return 0.0
+	var edge: float = stage.kill_x
+	if not stage.has_method(&"is_out_of_bounds"):
+		edge *= stage.global_basis.x.length()
+	return edge
 
 
 func set_fighters(fighters: Array) -> void:
@@ -156,8 +169,10 @@ func frame_opening(force := false) -> void:
 		_physics_process(0)
 		# Outside a physics tick, unproject_position otherwise sees the
 		# interpolated stage camera for one draw after the opening cut.
-		if not Engine.is_in_physics_frame() and is_physics_interpolated_and_enabled():
-			get_tree().physics_frame.connect(_resume_tracking.bind(physics_interpolation_mode), CONNECT_ONE_SHOT)
+		var resume := _resume_tracking.bind(physics_interpolation_mode)
+		if not Engine.is_in_physics_frame() and is_physics_interpolated_and_enabled() \
+				and not get_tree().physics_frame.is_connected(_resume_tracking):
+			get_tree().physics_frame.connect(resume, CONNECT_ONE_SHOT)
 			physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		reset_physics_interpolation()
 
@@ -175,6 +190,9 @@ func reset_tracking(center: Vector3) -> void:
 	_duel_blend = 0.0
 	_launch_blend = 0.0
 	_brawl = false
+	# An authored opening wider than the tracker's range would be clamped
+	# in a single tick on every round start. Keep it reachable instead.
+	max_distance = maxf(max_distance, center.z)
 	_center = center
 	_velocity = Vector3.ZERO
 	_focus = Vector2.INF
@@ -222,9 +240,13 @@ func shake_tier(tier: StringName) -> void:
 		tier = &"slam"
 	if not SHAKE_SPEC.has(tier):
 		return
-	# A shatter or slam can also deal damage on the same physics tick.
-	if _age == 0.0 and _tier != &"" and tier != &"ko":
-		if _tier == &"ko" or SHAKE_SPEC[_tier].peak >= SHAKE_SPEC[tier].peak:
+	# A shatter or slam can also deal damage on the same or a later tick.
+	# Never let a weaker kick (or a repeat of the same one) cut a live shake.
+	if _tier != &"" and tier != &"ko":
+		if _tier == &"ko" and _age == 0.0:
+			return
+		var live: float = SHAKE_SPEC[_tier].peak * exp(-SHAKE_SPEC[_tier].decay * _age)
+		if live >= SHAKE_SPEC[tier].peak or (tier == _tier and _age < 0.1):
 			return
 	_tier = tier
 	_age = 0.0
@@ -308,6 +330,9 @@ func _wall_contact(fighter: Node3D, subject: Subject) -> void:
 		return
 	var incoming := subject.speed_x
 	subject.speed_x = fighter.pelvis.linear_velocity.x
+	# The fighter emits its own wall_slam cue for fast contacts.
+	if &"_wall_slammed" in fighter and fighter._wall_slammed:
+		return
 	if not fighter.knocked_down or absf(incoming) < 5 or subject.speed_x / incoming > 0.25:
 		return
 	var belt: Vector3 = fighter.pelvis.global_position
@@ -333,9 +358,34 @@ func _ko_zoom() -> float:
 func hold_winner() -> void:
 	winner_zoom = 1.20
 	hold_opening = false
-	global_position = Vector3(_center.x, _center.y, _center.z / winner_zoom)
-	if _fighters.size() >= 3:
-		_keep_in_view()
+	# Punch in from the picture on screen (including visibility corrections).
+	# The tracking floor (min_distance) does not apply to this presentation
+	# shot: pan to keep the live fighters framed, and widen only when they
+	# cannot fit, never beyond the picture already shown.
+	var shown := global_position
+	var depth := shown.z / winner_zoom
+	if not _safe_low.is_finite():
+		global_position.z = depth
+		reset_physics_interpolation()
+		return
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var aperture := 2.0 * tan(deg_to_rad(fov * .5))
+	var span := _safe_high - _safe_low
+	var width_frac := 1.0 - 2.0 * SIDE_MARGIN_LIVE
+	var vertical := 1.0 - _top_margin - BOTTOM_MARGIN_LIVE
+	var needed := maxf(span.x / (width_frac * aspect), span.y / vertical) / aperture
+	depth = minf(shown.z, maxf(depth, needed))
+	var height := depth * aperture
+	var room := Vector2(
+			maxf(0.0, (height * aspect * width_frac - span.x) * .5),
+			maxf(0.0, (height * vertical - span.y) * .5))
+	var mid := (_safe_low + _safe_high) * .5
+	mid.y += (_top_margin - BOTTOM_MARGIN_LIVE) * height * .5
+	global_position = Vector3(
+			clampf(shown.x + h_offset, mid.x - room.x, mid.x + room.x) - h_offset,
+			clampf(shown.y + v_offset, mid.y - room.y, mid.y + room.y) - v_offset,
+			depth)
+	reset_physics_interpolation()
 
 
 func _physics_process(dt: float) -> void:
@@ -352,6 +402,7 @@ func _physics_process(dt: float) -> void:
 	var fall := 0.0
 	var live := 0
 	var rigs := 0
+	var seat_rigs := 0
 	var launched := false
 	_safe_low = Vector2.INF
 	_safe_high = -Vector2.INF
@@ -369,6 +420,8 @@ func _physics_process(dt: float) -> void:
 			_subjects[fighter].floor_y = belt.y
 		var subject := _subjects[fighter]
 		subject.health = fighter.health
+		if &"bodies" in fighter:
+			seat_rigs += 1
 		if fighter.health <= 0 and subject.ko_left < 0.000001:
 			continue
 		subject.ko_left = maxf(0, subject.ko_left - dt)
@@ -413,7 +466,8 @@ func _physics_process(dt: float) -> void:
 	else:
 		_launch_blend = move_toward(_launch_blend, 1.0 if launched else 0.0,
 				dt / (LAUNCH_RAMP_IN if launched else LAUNCH_RAMP_OUT))
-	_brawl = fighters.size() >= 3 and rigs == fighters.size()
+	# A KO'd seat waiting to respawn still belongs to the 3P/4P shot.
+	_brawl = fighters.size() >= 3 and seat_rigs == fighters.size() and live > 0
 	if fighters.size() == 2 and rigs == 2 and not hold_opening:
 		_duel_blend = maxf(_launch_blend, 1.0 - smoothstep(DUEL_BLEND_NEAR, DUEL_BLEND_FAR, _fighter_span.x))
 	elif fighters.size() == 2 and rigs == 1 and not hold_opening and dt > 0.0:
@@ -523,8 +577,10 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 			clampf(global_position.y + v_offset, mid.y - room_y, mid.y + room_y) - v_offset,
 			depth)
 	var blend := 1.0 if (_brawl or not _duel) else _duel_blend
-	var frame_blend := 1.0 - pow(1.0 - clampf(blend, 0.0, 1.0), clampf(dt * 60.0, 0.0, 1.0))
-	var target := global_position.lerp(clamped, frame_blend)
+	# global_position is rebuilt from the spring centre every tick, so this is
+	# a static partial correction, not a filter: identical at any tick rate
+	# and on the dt = 0 opening cut.
+	var target := global_position.lerp(clamped, clampf(blend, 0.0, 1.0))
 	if _duel and not _brawl and dt > 0.0:
 		# A fast platform drop can move the visibility limit far faster than
 		# reference's measured pull-out rate. While a fighter is falling (and until
@@ -724,7 +780,8 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 
 func _pan_goal(mid: float, span: float, half_view: float, group: bool) -> float:
 	var stage := get_parent() as Node3D
-	if not stage or &"kill_x" not in stage:
+	var edge := _stage_half_width()
+	if edge <= 0.0:
 		return mid
 	# Anchor the remaining 4.6% to the stage for groups. Keep authored
 	# optical offsets inside the clamp without cancelling them at spawn.
@@ -733,7 +790,6 @@ func _pan_goal(mid: float, span: float, half_view: float, group: bool) -> float:
 	# The study observes a hold and slight drift, but no world boundary.
 	# Use the stage's safety extent as a proxy. Ease the cap by up to 3%
 	# of the half-view as the outer belt approaches the last 7%.
-	var edge: float = stage.kill_x
 	var outer := absf(mid - origin) + 0.5 * span
 	var relief := clampf(outer - edge + 0.07 * half_view, 0.0, 0.07 * half_view)
 	var limit := maxf(0.0, edge - 0.74 * half_view + 0.375 * relief)
