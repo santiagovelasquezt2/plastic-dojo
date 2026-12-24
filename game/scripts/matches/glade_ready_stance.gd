@@ -116,8 +116,8 @@ func _aim(base: Node3D, tip: Node3D, direction: Vector3) -> void:
 func _tuck(leg: Leg, facing: int, weight := 1.0, sway := 0.0) -> void:
 	var lead := (leg.label == "L") == (facing > 0)
 	var mirror := Vector3(facing, 1, 1)
-	var elbow := Vector3(.13, -.12, .06) if lead else Vector3(-.13, -.06, .11)
-	var wrist := Vector3(.08, .07 + sway, .15) if lead else Vector3(.19, -.01 - sway, .06)
+	var elbow := Vector3(.115, -.125, .08) if lead else Vector3(-.13, -.06, .11)
+	var wrist := Vector3(.045, .065 + sway, .16) if lead else Vector3(.19, -.01 - sway, .06)
 	var knuckles := Vector3(0, 1, -.1) if lead else Vector3(0, .6, 1)
 	fold_arm(leg.upper, leg.lower, leg.hand, elbow * mirror, wrist * mirror, knuckles * mirror, weight)
 
