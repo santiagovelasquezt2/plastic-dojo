@@ -163,6 +163,7 @@ func tick(dt := 0.0) -> void:
 	player.set_move(movement, running and movement != 0.0)
 	player.set_sticks(axis, _right_stick(0, axis))
 	player.set_aim(_aim(0))
+	_swing_input(0)
 	if grab_held and player.action == &"" and not player.grip and not player.carrying:
 		player.press(&"grab", _aim(0), true)
 

@@ -69,6 +69,7 @@ func _run() -> void:
 	parts["keyboard_king"] = _keyboard_match.bind("King of the Hill")
 	parts["keyboard_solo"] = _keyboard_solo
 	parts["multi_pad"] = _multi_pad
+	parts["staff"] = _staff
 	_check(only == "" or parts.has(only), "unknown section " + only)
 	for part: String in parts:
 		if only == "" or only == part:
@@ -729,3 +730,48 @@ func _multi_pad() -> void:
 	_unplug(5, 2)
 	_unplug(6, 3)
 	_section("multi pad and hotplug")
+
+
+# ---------------------------------------------------------------- staff
+
+## The right stick drives the staff through every bearing and a whirl, in a
+## match and in solo. A hard tilt must not swap it for the fixed heavy turn.
+func _staff() -> void:
+	await _connect(4, MODELS[0], 0)
+	for alone in [false, true]:
+		var label := "solo staff" if alone else "match staff"
+		if alone:
+			await _solo_open()
+		else:
+			await _start("Deathmatch")
+			await _fresh()
+		var fighter: Fighter = arena.fighters[0]
+		var staff: Node3D = load("res://scenes/props/staff.tscn").instantiate()
+		arena.add_child(staff)
+		_check(staff.pickup(fighter), label + " pickup")
+		await _ticks(roundi(.6 * hz))
+		for degrees in range(0, 360, 45):
+			var aim := Vector2.from_angle(deg_to_rad(degrees))
+			_stick(4, true, aim)
+			await _ticks(roundi(.45 * hz))
+			var off := rad_to_deg(absf(angle_difference(staff.rotation.z, aim.angle())))
+			_check(off < 12, "%s follows %d degrees" % [label, degrees], off)
+			_check(not fighter._staff_turn, label + " no canned turn", degrees)
+		var angle: float = staff.rotation.z
+		var last := angle
+		var turned := 0.0
+		for tick in hz:
+			angle += TAU * 2 / hz
+			_stick(4, true, Vector2.from_angle(angle))
+			await _ticks(1)
+			turned += angle_difference(last, staff.rotation.z)
+			last = staff.rotation.z
+		_check(turned > TAU * 1.7, label + " whirl", turned / TAU)
+		_check(fighter.held_prop == staff, label + " grip kept")
+		_neutral(4)
+		if alone:
+			await _solo_close()
+		else:
+			await _stop()
+	_unplug(4, 0)
+	_section("staff")

@@ -449,9 +449,18 @@ func _physics_process(dt: float) -> void:
 			fighters[i].set_move(movement, pads.running(i, movement))
 			fighters[i].set_sticks(axis, _right_stick(i, axis))
 			fighters[i].set_aim(pads.get_aim(i))
-			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
-				var sweep := pads.get_sweep(i)
-				fighters[i].swing_prop(sweep, sweep.length() > Actions.SWEEP_HEAVY)
+			_swing_input(i)
+
+
+# The right stick swings whatever the seat is holding.
+func _swing_input(i: int) -> void:
+	var fighter := fighters[i]
+	if not is_instance_valid(fighter.held_prop) or fighter.free_pose:
+		return
+	var sweep := pads.get_sweep(i)
+	# The staff follows the stick all the way round. Only the flexible
+	# weapons wind up into a separate heavy whip.
+	fighter.swing_prop(sweep, fighter.held_prop.kind != &"staff" and sweep.length() > Actions.SWEEP_HEAVY)
 
 
 func _stop_input(seat: int) -> void:
