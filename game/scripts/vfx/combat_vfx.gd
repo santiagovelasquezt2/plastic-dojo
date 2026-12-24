@@ -893,43 +893,60 @@ func _draw_burst(effect: Effect) -> void:
 			_glow(mid, .34 * heat, Color("ff8014"), .65 * heat)
 			_stamp(FLAME, mid, Vector2.ONE * (.24 * heat), Color("ffd84a"), .75 * heat, effect.phase + f * .2)
 		&"pot_hit":
-			# T 3801–3814 / S 79950–79969: brief soft honey-gold to cream flash
-			# (f=0..7, no orange fireball or hard spokes), then pinpoint gold sparks.
+			# T 3800–3813 (clay) / S 79950–79963 (gold): broad soft translucent warm
+			# orange-gold fiery bloom (~2-3x pot diameter, ~1.2-1.5H outer wash) bathing
+			# the target and shards across ~6-9 frames without clipping a wide white disc,
+			# followed by warm ceramic haze and organically scattered twinkling sparks.
 			var gold_pot := effect.heavy
-			var flash := smoothstep(-0.5, 1.0, f) * (1.0 - smoothstep(3.0, 8.0, f))
-			var core := smoothstep(-0.5, 0.8, f) * (1.0 - smoothstep(2.0, 5.8, f))
-			if flash > 0.01:
-				var halo := Color("ffd048") if gold_pot else Color("ffa930")
-				var mid := Color("ffea85") if gold_pot else Color("ffdf72")
-				_glow(Vector2.ZERO, .72 + .18 * smoothstep(0.0, 5.0, f), halo, flash * .48)
-				_glow(Vector2.ZERO, .44 + .10 * smoothstep(0.0, 4.0, f), mid, flash * .62)
-				_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (.18 + .05 * core), Color("fffce8"), core * .76)
-				if core > 0.02:
-					for i in 4:
-						var a := effect.phase + i * PI * .5
-						_stamp(RAY, Vector2.from_angle(a) * .07, Vector2(.22, .032), Color("fff2b8"), core * .22, a)
-			var spark_tint := Color("ffea70") if gold_pot else Color("ffd666")
-			for i in 24:
-				var jitter := sin(i * 4.73 + effect.phase) * .28
-				var seed_a := effect.phase + i * 2.39996 + jitter
-				var dir := Vector2.from_angle(seed_a)
-				var spd := .20 + .72 * fmod(i * .61803 + .17 * absf(sin(i * 3.1)), 1.0)
-				var pos := dir * spd * (1.0 - pow(1.0 - t, 2.3)) * .80 + Vector2.DOWN * (.22 * t * t)
-				var twinkle := .62 + .38 * sin(f * .9 + i * 2.3)
-				var life := smoothstep(0.0, 1.5, f) * (1.0 - smoothstep(.30 + .50 * fmod(i * .38197, 1.0), 1.0, t))
-				var dot := (.014 + .012 * (i % 3)) * (1.0 - .30 * t)
-				_glow(pos, dot * 2.4, spark_tint, life * twinkle * .55)
-				_stamp(BEAD, pos, Vector2.ONE * dot, Color("fffbe0") if i % 3 else spark_tint, life * twinkle * .9)
+			var ignite := smoothstep(-0.5, 0.7, f)
+			var bloom := ignite * (1.0 - smoothstep(5.5, 11.2, f))
+			var plume := ignite * (1.0 - smoothstep(4.2, 9.6, f))
+			var core := ignite * (1.0 - smoothstep(1.8, 6.2, f))
+			var expand := smoothstep(0.0, 9.0, f)
+			var outer := Color("ff9022") if gold_pot else Color("ff7e1c")
+			var mid := Color("ffbe32") if gold_pot else Color("ff9e2b")
+			var hot := Color("ffe26e") if gold_pot else Color("ffcf58")
+			var heart := Color("fff8d4") if gold_pot else Color("fff2c2")
+			if bloom > 0.01:
+				_glow(Vector2.ZERO, 2.00 + .55 * expand, outer, bloom * .52)
+				_stamp(WASH, Vector2.ZERO, Vector2.ONE * (1.36 + .40 * expand), outer, bloom * .26, effect.phase + f * .04)
+			if plume > 0.01:
+				_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * (1.16 + .34 * expand), mid, plume * .36, effect.phase + f * .05)
+				_stamp(FLAME, Vector2.ZERO, Vector2.ONE * (0.96 + .26 * expand), mid.lerp(hot, .35), plume * .30, -effect.phase - f * .07)
+				for i in 3:
+					var lb := effect.phase + i * 2.094 + f * .04
+					var loff := Vector2.from_angle(lb) * (.18 + .18 * expand)
+					_stamp(CLOUD, loff, Vector2.ONE * (.66 + .22 * expand), outer.lerp(mid, .5), plume * .20, lb)
+			if core > 0.01:
+				_glow(Vector2.ZERO, .86 + .16 * expand, hot, core * .56)
+				_glow(Vector2.ZERO, .44 + .08 * expand, heart, core * .64)
+				for i in 4:
+					var a := effect.phase * .3 + i * (PI * .5) + .68
+					_stamp(RAY, Vector2.from_angle(a) * .12, Vector2(.82 + .24 * expand, .09), hot, core * .22, a)
+			var spark_tint := Color("ffea70") if gold_pot else Color("ffd86b")
+			for i in 26:
+				# Uncorrelated angle and radial speed hashes prevent a phyllotaxis spiral.
+				var h_a := fposmod(sin(i * 12.9898 + effect.phase * 7.13) * 43758.5453, 1.0)
+				var h_r := fposmod(sin(i * 78.233 + effect.phase * 3.71) * 24634.6345, 1.0)
+				var h_l := fposmod(sin(i * 39.425 + effect.phase * 11.3) * 19531.7123, 1.0)
+				var dir := Vector2.from_angle(h_a * TAU)
+				var spd := .14 + .82 * (h_r * .65 + h_r * h_r * .35)
+				var pos := dir * spd * (1.0 - pow(1.0 - t, 2.2)) * .92 + Vector2.DOWN * (.24 * t * t)
+				var twinkle := .55 + .45 * sin(f * .85 + i * 2.3)
+				var life := smoothstep(0.0, 1.5, f) * (1.0 - smoothstep(.30 + .55 * h_l, 1.0, t))
+				var dot := (.014 + .012 * (i % 3)) * (1.0 - .32 * t)
+				_glow(pos, dot * 3.2, spark_tint, life * twinkle * .52)
+				_stamp(GLOW, pos, Vector2.ONE * (dot * 1.5), Color("fffbe0") if i % 3 else spark_tint, life * twinkle * .88)
 		&"ceramic_dust":
-			var spread := 1.0 - pow(1.0 - t, 2.6)
-			var dust_alpha := smoothstep(0.0, 2.0, f) * (1.0 - smoothstep(5.0, 16.0, f))
-			for i in 9:
+			var spread := 1.0 - pow(1.0 - t, 2.4)
+			var dust_alpha := smoothstep(0.0, 2.0, f) * (1.0 - smoothstep(6.0, 16.0, f))
+			for i in 10:
 				var a := effect.phase + i * 2.39996
-				var r := (.10 + .34 * fmod(i * .61803, 1.0)) * spread
+				var r := (.10 + .38 * fmod(i * .61803, 1.0)) * spread
 				var pos := Vector2.from_angle(a) * r + Vector2(0, .06 * t - .12 * t * t)
-				var sz := (.16 + .22 * spread) * (.78 + .18 * (i % 3))
-				var tint := Color("e6d084") if effect.heavy else Color("cfc0a8").lerp(Color("e5d8c2"), float(i % 2))
-				_stamp(CLOUD, pos, Vector2.ONE * sz, tint, .34 * dust_alpha, a + t * .4)
+				var sz := (.22 + .30 * spread) * (.78 + .18 * (i % 3))
+				var tint := Color("ebd488") if effect.heavy else Color("d6c7ae").lerp(Color("ece0cb"), float(i % 2))
+				_stamp(CLOUD, pos, Vector2.ONE * sz, tint, .42 * dust_alpha, a + t * .4)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .65 + .15 * t, Color("ffe0bf"), alpha * .89)

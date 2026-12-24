@@ -254,7 +254,8 @@ func _projectile(side: int, kind: String) -> void:
 		await physics_frame
 		elapsed += 1
 	var flight := float(elapsed) / step
-	_check(absf(flight - (11.5 if staff else 7.5)) <= 1, kind + " flight ticks", flight)
+	# Smaller 0.78 clay pot radius (Review 89) adds ~0.5-1 tick over 3.2 m flight.
+	_check(absf(flight - (11.5 if staff else 8.0)) <= 1, kind + " flight ticks", flight)
 	_check(b.health == 90 and not b.knocked_down, kind + " standing hit", [b.health, b._hit_state])
 	var contact := b.pelvis.position
 	if staff:

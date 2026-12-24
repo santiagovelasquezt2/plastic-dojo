@@ -544,7 +544,8 @@ def fracture(count, gold):
     return cuts if gold else [cuts[-j]*.90 for j in range(count)]
 
 
-POT_SCALE = .88
+POT_SCALE = .78
+GOLD_POT_SCALE = .88
 
 
 def pot(mat, broken, finishes=None, *, gold=False):
@@ -556,9 +557,9 @@ def pot(mat, broken, finishes=None, *, gold=False):
     split_row = 10 if gold else 9
     for part in range(6 if broken else 1):
         body = Mesh(mat)
-        # Review 78 (pot_arc k3): our stoneware pot read ~1.2-1.5x the console pot
-        # next to a fighter. Measured vessel/fighter ratio ~.33 in flight (T 3958).
-        body.scale = POT_SCALE if not gold else 1.
+        # Review 78 & 89: match console pot-to-torso scale in Glade 17/22 and T 3958.
+        # Clay stays ~0.78 and gold ~0.88 (~1.13x fuller than clay).
+        body.scale = GOLD_POT_SCALE if gold else POT_SCALE
         top = part >= 3
         limits = shoulders if top else base
         start, end = limits[part%3:part%3+2] if broken else (0,count-1)
@@ -663,12 +664,13 @@ def pot(mat, broken, finishes=None, *, gold=False):
         body.finish('Shard'+str(part) if broken else 'Pot',broken,finishes)
 
 
-# T 3788–3795, Glade 17/25: warm dusty mottled stone-taupe stoneware with
-# a mid-taupe saucer lip (no chalk-white rim) and soft glossy belly glint.
-for name, colors in [('clay', ['8b7b69','9e8e7b','3b3027','615346','aea08d','bfb09d']),
+# T 3788–3795, Glade 17/25, Review 89: lighter dusty stone-taupe stoneware
+# so the pot separates cleanly from the dark Glade tree trunk while keeping a
+# mid-taupe saucer lip (no chalk-white rim) and crisp glossy belly glint.
+for name, colors in [('clay', ['9e9081','b5a797','483c32','706153','c3b5a3','d1c5b3']),
                      ('gold', ['d0a830','e4c04a','a37c24','bd8820','ebc551','f3dc86'])]:
     gold = name == 'gold'
-    glaze = paint(name, colors, .46 if gold else .27, .54 if gold else 0)
+    glaze = paint(name, colors, .46 if gold else .22, .54 if gold else 0)
     # Light returned by the surrounding brass is only present in the
     # intact pot. Exposed interiors and cut edges are rough and unpolished.
     finishes = {}
@@ -690,9 +692,9 @@ for name, colors in [('clay', ['8b7b69','9e8e7b','3b3027','615346','aea08d','bfb
         glaze = paint(name, ['f0cf4c','f8de70','cfa22c','dcb33c','fae16a','f2dc80'],
                       .30,.20,shards=True)
     else:
-        # T 3810–3815: curved shards match the mottled stone-taupe exterior
+        # T 3810–3815: curved shards match the lighter stone-taupe exterior
         # and rim with pale dusty unglazed interior & break edges.
-        glaze = paint(name, ['867664','9c8c79','3b3027','615346','ccc0ad','dad0be'], .27)
+        glaze = paint(name, ['988a7b','b0a292','483c32','706153','d8ccbe','e4dacb'], .22)
     biscuit = glaze.copy()
     biscuit.name = name + ' unglazed break'
     biscuit.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = .10 if gold else 0

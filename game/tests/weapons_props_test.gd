@@ -271,28 +271,22 @@ func _check_pot_fx() -> void:
 	clay_scene.free()
 
 	# 2. Gold pot handles must be sculpted thick loops (P 1951), not thin wire.
+	# Scaled at GOLD_POT_SCALE = 0.88 for Glade torso proportions (Review 89).
 	var gold_scene := (load("res://assets/props/gold_pot.glb") as PackedScene).instantiate()
 	var gold_mi := gold_scene.get_node("Pot") as MeshInstance3D
 	var verts := gold_mi.mesh.get_faces()
-	var z_min := INF
-	var z_max := -INF
 	var max_abs_x := 0.0
 	for v: Vector3 in verts:
 		max_abs_x = maxf(max_abs_x, absf(v.x))
-		if v.x > 0.345 and absf(v.y) < 0.08:
-			# Note glTF Y-up: Blender Z -> Godot Y, Blender Y -> Godot -Z
-			if absf(v.y - (-0.01)) < 0.06:
-				z_min = minf(z_min, v.y)
-				z_max = maxf(z_max, v.y)
-	# Measure cross-section thickness along Godot Z axis at outer loop (x > 0.34).
+	# Measure cross-section thickness along Godot Z axis at outer loop (x > 0.299).
 	var cz_min := INF
 	var cz_max := -INF
 	for v: Vector3 in verts:
-		if v.x > 0.340 and absf(v.y + 0.014) < 0.03:
+		if v.x > 0.299 and absf(v.y + 0.012) < 0.03:
 			cz_min = minf(cz_min, v.z)
 			cz_max = maxf(cz_max, v.z)
 	var handle_thick := cz_max - cz_min
-	_check(max_abs_x > 0.350 and max_abs_x < 0.375 and handle_thick >= 0.032,
+	_check(max_abs_x > 0.308 and max_abs_x < 0.332 and handle_thick >= 0.028,
 			"gold_pot sculpted handles (max_x=%.3f thick=%.3f)" % [max_abs_x, handle_thick])
 	gold_scene.free()
 

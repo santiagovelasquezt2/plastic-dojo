@@ -81,6 +81,7 @@ var _deflected := false
 var _grip_offset := 0.0
 var _bend := 0.0
 var _bend_rate := 0.0
+static var _clay_rim_mat: StandardMaterial3D
 var _scales: ShaderMaterial
 var _was_carried := false
 var _rim_offset := Vector3.ZERO
@@ -115,6 +116,23 @@ func _ready() -> void:
 	_setup_part(self)
 	if kind == &"staff":
 		$Model.scale = Vector3(1, .86, .86)
+	if kind == &"clay_pot":
+		# Match console Glade backlit ceramic rim separation against the dark tree trunk
+		# (rAC f=3794–3802) without mutating the shared GLB material resource.
+		var pot_mesh := $Model.get_node_or_null("Pot") as MeshInstance3D
+		if pot_mesh and pot_mesh.mesh and pot_mesh.mesh.get_surface_count() > 0:
+			if _clay_rim_mat == null:
+				var base_mat := pot_mesh.get_active_material(0) as StandardMaterial3D
+				if base_mat:
+					_clay_rim_mat = base_mat.duplicate() as StandardMaterial3D
+					_clay_rim_mat.rim_enabled = true
+					_clay_rim_mat.rim = 0.60
+					_clay_rim_mat.rim_tint = 0.35
+					_clay_rim_mat.clearcoat_enabled = true
+					_clay_rim_mat.clearcoat = 0.16
+					_clay_rim_mat.clearcoat_roughness = 0.34
+			if _clay_rim_mat:
+				pot_mesh.material_override = _clay_rim_mat
 	if kind == &"fish":
 		var mesh := $Model.get_node("Fish") as MeshInstance3D
 		var paint := mesh.get_active_material(0) as StandardMaterial3D
@@ -444,8 +462,9 @@ func drop() -> void:
 
 
 func _rim_height() -> float:
-	# The stoneware pot is built at .88 of the glazed brass pot (Review 78).
-	return .46 if kind == &"crate" else (.334 if kind == &"clay_pot" else .38)
+	# Clay pot is built at 0.78 and gold pot at 0.88 of the base profile (Review 89).
+	# Preserve palm-above-brim clearance with modest margin for carry bobbing.
+	return .46 if kind == &"crate" else (.308 if kind == &"clay_pot" else .348)
 
 
 # While braced, the pin is on the upper back rim. Keep the physical hull
@@ -455,7 +474,8 @@ func seat_rim() -> void:
 	if _rim_offset != Vector3.ZERO:
 		return
 	var height := _rim_height()
-	_rim_offset = Vector3(0, -height, height + .01)
+	# Keep smaller clay/gold vessels clear in front of the fighter sternum.
+	_rim_offset = Vector3(0, -height, maxf(height + .01, .345))
 	# Turn the mouth or the strapped lid towards camera as the two
 	# palms close. The solver keeps its planar pin and spin axis.
 	for child: Node3D in [$Model, $Collision]:
