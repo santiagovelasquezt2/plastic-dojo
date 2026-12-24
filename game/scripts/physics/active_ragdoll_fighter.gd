@@ -198,6 +198,9 @@ var _staff_turn := false
 # both hands spread along it. 0 at rest, 1 in a full swing.
 const STAFF_RISE := .18
 const STAFF_STAND := .13  # rAC 01:17.0: nearly straight legs with a staff in hand
+var _staff_side := 1.0  # which half of a stick-turned shaft the front hand holds
+var _staff_grip := 1.0
+var _staff_sweep_angle := 0.0  # rad turned one way without a pause
 var staff_lift := 0.0
 var _whip_turn := false
 var _whip_cross := false
@@ -660,10 +663,22 @@ func _has_staff() -> bool:
 func _staff_tick(dt: float) -> void:
 	var turning := 0.0
 	if _has_staff() and action == &"" and not _staff_turn:
-		turning = smoothstep(4, 9, absf(held_prop.angular_velocity.z))
+		var spin := held_prop.angular_velocity.z
+		if spin * _staff_sweep_angle < 0 or absf(spin) < 3:
+			_staff_sweep_angle = 0.0
+		_staff_sweep_angle = clampf(_staff_sweep_angle + spin * dt, -TAU, TAU)
+		# A flick to a steep angle keeps the plain grip. A swing past a
+		# quarter turn brings the shaft up in front of the chest.
+		turning = smoothstep(4, 9, absf(spin)) * smoothstep(1.35, 1.85, absf(_staff_sweep_angle))
 	staff_lift = lerpf(staff_lift, turning, Stick.exp_alpha(dt, .06 if turning > staff_lift else .15))
 	if turning == 0 and staff_lift < 1e-3:
 		staff_lift = 0.0
+	if _has_staff():
+		# Swap ends once the shaft is well past vertical, so that a steep hold
+		# near vertical keeps the hands apart.
+		if cos(held_prop.rotation.z) * _staff_side < -.35:
+			_staff_side *= -1
+		_staff_grip = lerpf(_staff_grip, _staff_side, Stick.exp_alpha(dt, .03))
 
 
 func _stick_tick(dt: float) -> void:
@@ -2848,16 +2863,18 @@ func _staff_arm(target: Vector2, lead: bool) -> Vector2:
 
 
 # Both arms for a turning shaft: front upper, front lower, rear upper, rear lower.
-func _staff_hands(shaft: Vector2, lean: float, rise: float) -> Array[float]:
+func _staff_hands(shaft: Vector2, lean: float, rise: float, grip := INF) -> Array[float]:
 	# Slide across centre at each hand-off so the pinned hand
 	# stays above the lower tip through both vertical passes.
 	var span := shaft * 0.33
 	# The longer forward end needs extra floor clearance as
 	# the shaft rotates through the downward vertical.
 	var centre := Vector2(0.22, 0.09 + rise + .04 * maxf(0, -shaft.y))
-	if shaft.y < 0:
+	if is_finite(grip):
+		span *= grip
+	elif shaft.y < 0:
 		span *= -1
-	if span.x < 0:
+	if span.x < 0 and not is_finite(grip):
 		span.x = -span.x
 		span.y *= 1 - 2 * smoothstep(0, 0.20, span.x)
 	var shoulder := Vector2.RIGHT.rotated(deg_to_rad(lean)) * 44 * PX
@@ -2866,12 +2883,15 @@ func _staff_hands(shaft: Vector2, lean: float, rise: float) -> Array[float]:
 	return [front.x, front.y, back.x, back.y]
 
 
+func _staff_lead(upper: float, lower: float) -> Vector2:
+	return Vector2.RIGHT * 88 * PX + Vector2(6 * PX, -37 * PX).rotated(deg_to_rad(upper)) \
+			+ Vector2(5 * PX, -63.5 * PX).rotated(deg_to_rad(lower))
+
+
 func _staff_support(upper: float, lower: float) -> Vector2:
 	var arm := 37 * PX
 	var forearm := 63.5 * PX
-	var lead := Vector2.RIGHT * 88 * PX
-	lead += Vector2(6 * PX, -arm).rotated(deg_to_rad(upper))
-	lead += Vector2(5 * PX, -forearm).rotated(deg_to_rad(lower))
+	var lead := _staff_lead(upper, lower)
 	var shaft := Vector2.RIGHT.rotated(held_prop.rotation.z * facing)
 	var along := lead.dot(shaft)
 	var target := lead - shaft * signf(along) * clampf(absf(along), .3, .69)
@@ -3727,9 +3747,13 @@ func _pose() -> Array[float]:
 				var support := _staff_support(upper, lower)
 				rear_upper = support.x
 				rear_lower = support.y
+				if staff_lift < .05:
+					# Start the turn from the half the front hand already holds.
+					_staff_side = signf(_staff_lead(upper, lower).dot(Vector2.RIGHT.rotated(held_prop.rotation.z * facing)))
+					_staff_grip = _staff_side
 				if staff_lift > 0:
 					var phase: float = held_prop.rotation.z * facing + held_prop.angular_velocity.z * facing / 30.0
-					var hands := _staff_hands(Vector2.from_angle(phase), lean, STAFF_RISE)
+					var hands := _staff_hands(Vector2.from_angle(phase), lean, STAFF_RISE, _staff_grip)
 					upper = rad_to_deg(lerp_angle(deg_to_rad(upper), deg_to_rad(hands[0]), staff_lift))
 					lower = rad_to_deg(lerp_angle(deg_to_rad(lower), deg_to_rad(hands[1]), staff_lift))
 					rear_upper = rad_to_deg(lerp_angle(deg_to_rad(rear_upper), deg_to_rad(hands[2]), staff_lift))
