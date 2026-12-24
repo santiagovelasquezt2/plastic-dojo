@@ -40,10 +40,10 @@ const SLIDE_DISTANCE := 0.42
 # rise 3.94 m with the apex at 0.80 s, the ring at 1.00 s and the feet down at
 # 1.65 s. One curvature covers the whole flight; at 20 m/s² the apex came at
 # 0.60 s and the doll fell 0.2 s early. The vertical speed is TOSS_SPEED, with
-# a lean of TOSS_LEAN (3.6 m/s sideways, down from 4.4: reference is near vertical,
+# a lean of TOSS_LEAN (4.0 m/s sideways, down from 4.4: reference is near vertical,
 # vx -0.46 m/s) so the victim lands clear of the thrower.
 const TOSS_SPEED := 9.92
-const TOSS_LEAN := .36
+const TOSS_LEAN := .40
 const TOSS_GRAVITY := 12.46
 
 # 60 Hz frames: preparation, reach, recovery. See T 6592–6633, 6732–6765,
