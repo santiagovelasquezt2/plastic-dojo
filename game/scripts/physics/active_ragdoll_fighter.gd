@@ -210,7 +210,7 @@ var _pending_pop := Vector3.ZERO
 var _low_tumble := false
 var _curl := false
 var _hit_clock := 0.0
-var _strike_sweep := false  # slow hazard fall (neck drags the skull); fast missiles skip it
+var _strike_sweep := false  # slow heavy hazard fall: slack knees (fast missiles keep the stiffer throw knees)
 var _launch_speed := 0.0
 var _caught_on_landing := false
 var _stagger_speed := 0.0
@@ -2219,16 +2219,13 @@ func _apply_limp_damping(dt: float) -> void:
 		else:
 			limp_damp = 0.20
 		body.angular_damp = lerpf(active_damp, limp_damp, _limp_blend)
-		if id == &"Head":
-			# Neck drag on a fall to the deck: the skull trails the hip by ~8 frames.
-			body.linear_damp = 3.5 if (knocked_down and _strike_sweep and not _throw_flight and not _wall_slammed and _hit_state == HitTier.SWEEP_KNOCKDOWN and _hit_clock >= 12.0) else 0.0
 		# During knockdown limp, reduce base friction so sprawled bodies slide naturally;
 		# keep planted rubber-soled friction (0.36) during standing hitstun.
 		if body.physics_material_override != null and not _sliding and not _throw_flight and not _throw_roll and not _wall_slammed and not is_instance_valid(held_by):
 			var base_f := 0.36
-			var limp_f := 0.26
+			var limp_f := 0.32
 			if id in [&"UpperArmL", &"UpperArmR", &"LowerArmL", &"LowerArmR", &"ThighL", &"ThighR", &"ShinL", &"ShinR"]:
-				limp_f = 0.22
+				limp_f = 0.30
 			var slide_blend := _limp_blend if (knocked_down and sprawl) else 0.0
 			body.physics_material_override.friction = lerpf(base_f, limp_f, slide_blend)
 
@@ -2327,7 +2324,7 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		var p := _parents[i]
 		var parent := _parts[p]
 		var knee: bool = i in [6, 10]
-		var k := 0.14 if knee else (0.20 if i == 2 else 0.06)
+		var k := 0.14 if knee else (0.10 if i == 2 else 0.06)
 		var target := 0.0
 		if struggle > 0:
 			k = struggle
