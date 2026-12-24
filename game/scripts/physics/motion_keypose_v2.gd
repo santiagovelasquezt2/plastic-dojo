@@ -549,9 +549,9 @@ static func _close(p: Pose, progress: float) -> void:
 	p.closure = _closures[p.clip]
 	var t := clampf(progress, 0.0, 1.0)
 	if p.clip == RUN:
-		# Ease the RUN loop seam into t=35 over the first 35% (t=35..42) so the
+		# Ease the RUN loop seam into t=35 over the first 30% (t=35..41) so the
 		# captured sprint/turn-entry posture (t=43..55, rAC 5370-5378) stays exact.
-		p.closure_w = -smoothstep(0.35, 0.0, t)
+		p.closure_w = -smoothstep(0.3, 0.0, t)
 	else:
 		p.closure_w = smoothstep(0.0, 1.0, t)
 

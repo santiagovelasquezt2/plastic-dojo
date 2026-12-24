@@ -1284,6 +1284,8 @@ func _stop_meditating() -> void:
 
 
 func _push(delta_v: Vector3) -> void:
+	if not is_inside_tree() or not PhysicsServer3D.body_get_space(pelvis.get_rid()).is_valid():
+		return  # Struck while out of the physics space (respawn/removal): Jolt rejects impulses.
 	var tick_now := Engine.get_physics_frames()
 	if _impulse_tick != tick_now:
 		_impulse_tick = tick_now
