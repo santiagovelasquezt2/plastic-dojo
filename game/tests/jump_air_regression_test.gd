@@ -67,10 +67,10 @@ func _same_wall(side: int) -> void:
 	f.press(&"wall_jump")
 	await _wait(1)
 	_check(not f._extra_jump and f._velocity().y < 0, "same wall refuses a second kick", f._velocity())
+	var start := f.pelvis.global_position.y
 	f.press(&"jump")
 	await _wait(1)
 	_check(f._extra_jump, "second jump fires beside the used wall")
-	var start := f.pelvis.global_position.y
 	var peak := start
 	var trace := []
 	for i in 30:
