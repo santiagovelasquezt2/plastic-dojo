@@ -6,6 +6,15 @@ const BALL_POINTS := 5
 var _ball_victim := -1
 var _outbound_x := 0.0
 var _self_hit := false
+var _hit_victims: Array[int] = []
+var _self_hit_victims: Array[int] = []
+
+
+func _clear_hits() -> void:
+	_ball_victim = -1
+	_self_hit = false
+	_hit_victims.clear()
+	_self_hit_victims.clear()
 
 
 func build() -> void:
@@ -16,9 +25,21 @@ func build() -> void:
 
 func respawn() -> void:
 	super()
-	_ball_victim = -1
-	_self_hit = false
+	_clear_hits()
 	prop.armed = false
+
+
+func reset_prop() -> void:
+	super()
+	_clear_hits()
+
+
+func handle_input(i: int, move: StringName, aim: Vector2) -> bool:
+	var was_carrier := carrier
+	var handled := super.handle_input(i, move, aim)
+	if handled and carrier == i and was_carrier != i:
+		_clear_hits()
+	return handled
 
 
 func is_armed() -> bool:
@@ -32,6 +53,7 @@ func launch_velocity(aim: Vector3, facing: int) -> Vector3:
 
 
 func _release(velocity: Vector3, index: int) -> void:
+	_clear_hits()
 	_outbound_x = velocity.x
 	super(velocity, index)
 
@@ -45,30 +67,38 @@ func in_flight(_dt: float) -> void:
 	var velocity := prop.linear_velocity
 	if velocity.length() < 3.0:
 		thrower = -1
+		_clear_hits()
 		return
 	var attacker := fighters[thrower]
 	var targets := attacker.sweep_fighters(previous, prop.global_position, 0.21)
 	# B 17640–17755. A wall return can hit the thrower without
 	# crediting the opponent. A guarded redirect changes possession.
 	if velocity.x * _outbound_x < 0:
-		var other := fighters[(thrower + 1) % fighters.size()]
-		if attacker in other.sweep_fighters(previous, prop.global_position, 0.21):
-			targets.append(attacker)
+		for other in fighters:
+			if other != attacker and (attacker.team < 0 or other.team != attacker.team):
+				if attacker in other.sweep_fighters(previous, prop.global_position, 0.21):
+					targets.append(attacker)
+					break
 	for target in targets:
 		if target.action == &"guard" and target.frame >= 3 and velocity.x * target.facing < 0:
 			thrower = fighters.find(target)
+			_clear_hits()
 			prop.linear_velocity = Vector3(-velocity.x, absf(velocity.y), 0)
 			_outbound_x = -velocity.x
 			target.combat_cue.emit(&"block", prop.global_position)
 			return
+		var vid := fighters.find(target)
+		if vid in _hit_victims:
+			continue
 		if target.receive_hit(attacker, target.health, velocity * 0.5 + Vector3.UP * 3, false):
-			_ball_victim = fighters.find(target)
-			_self_hit = _ball_victim == thrower
-			thrower = -1
-			return
+			_hit_victims.append(vid)
+			_ball_victim = vid
+			_self_hit = vid == thrower
+			if _self_hit and not (vid in _self_hit_victims):
+				_self_hit_victims.append(vid)
 
 
 func knockout(attacker: int, victim: int) -> void:
-	if _self_hit and _ball_victim == victim:
+	if victim in _self_hit_victims:
 		return
-	scores[attacker] += BALL_POINTS if _ball_victim == victim else 1
+	scores[attacker] += BALL_POINTS if victim in _hit_victims else 1
