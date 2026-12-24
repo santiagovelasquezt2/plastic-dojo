@@ -2,7 +2,8 @@ shader_type spatial;
 render_mode unshaded;
 
 uniform vec4 pigment : source_color = vec4(1.0);
-uniform sampler2D artwork : source_color, hint_default_white, filter_linear_mipmap;
+uniform sampler2D artwork : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform vec2 artwork_scale = vec2(1.0);
 uniform float gloss = 0.45;
 uniform bool bare_head = false;
 uniform bool portrait = false;
@@ -10,7 +11,7 @@ uniform bool portrait = false;
 // The case has a cool strip light down each side. The loose parts are
 // photographed separately under a smaller, harder key from above left.
 void fragment() {
-	vec3 base = pigment.rgb * texture(artwork, UV).rgb;
+	vec3 base = pigment.rgb * texture(artwork, UV * artwork_scale).rgb;
 	if (!OUTPUT_IS_SRGB) {
 		base = 1.055 * pow(base, vec3(1.0 / 2.4)) - 0.055;
 	}

@@ -15,7 +15,7 @@ const MODELS := [
 	preload("res://scenes/characters/master_bao.tscn")
 ]
 const PRESETS := [
-	[0, 0, 0, 3, 0, 0, 1],
+	[0, 0, 0, 0, 0, 0, 1],
 	[4, 6, 3, 6, 1, 0, 5],
 	[1, 2, 1, 2, 3, 0, 2],
 	[3, 4, 4, 4, 2, 0, 4],
@@ -38,11 +38,17 @@ const GRID := [
 	["remove", "shag", "pins", "Afro", "bun", "cone", "bowler", "top hat", "swept", "blue",
 	"ears", "pointed", "", "wide brim", "red pins", "", "", "", "grille", ""],
 ]
-const HAIR_MESHES := ["Crown", "Fringe", "Fringe_001", "Coil", "Roll", "PinTip", "ConicalHat", "BrimBinding"]
+const HAIR_MESHES := ["Crown", "Fringe", "Fringe_001", "Coil", "Roll", "PinTip", "Hairpin", "Clasp",
+	"ConicalHat", "BrimBinding"]
+## Modeled parts from tools/blender/costume. Each file holds nodes named
+## <Tab>_<index>__<joint>, with an L or R joint suffix where the sides differ.
+const COSTUMES := ["hats", "masks", "tops", "legs", "feet", "hands"]
+const TAB_NAMES := ["Head", "Top", "Hand", "Legs", "Foot", "Eyes", "Hair"]
+static var _library := {}
 const TOP_TINT := {1: "ac744c", 3: "74442e", 5: "e8e2e2", 8: "c18a33", 9: "241c20",
 	10: "458c22", 11: "202c52", 12: "af771d", 13: "322695", 14: "178165", 15: "855135",
 	16: "865a3a", 17: "412052", 18: "80a24e", 23: "bab6b8", 24: "37352c", 25: "161519"}
-const LEG_TINT := {0: "211d20", 1: "231e24", 5: "aba5ac", 8: "d4aa52", 9: "221b1f",
+const LEG_TINT := {1: "231e24", 3: "0d0c10", 5: "d9d2d6", 8: "d4aa52", 9: "221b1f",
 	10: "296117", 11: "273b67", 13: "247e5d", 14: "2957b5", 15: "40274b", 16: "6e9035", 18: "a29ea4"}
 
 
@@ -122,6 +128,53 @@ static func _segment(donor: int, joint: String) -> Node3D:
 	return segment
 
 
+# Gather the modeled groups once. The scenes keep the meshes alive.
+static func _costume(category: int, index: int) -> Dictionary:
+	if _library.is_empty():
+		_library[""] = {}
+		for file: String in COSTUMES:
+			var path := "res://assets/characters/costume/%s.glb" % file
+			if not ResourceLoader.exists(path):
+				continue
+			var scene := (load(path) as PackedScene).instantiate()
+			for group: Node in scene.find_children("*__*", "", true, false):
+				if group is MeshInstance3D:
+					continue
+				var meshes := []
+				for mesh: MeshInstance3D in group.find_children("*", "MeshInstance3D", true, false):
+					meshes.append([mesh.name, mesh.mesh, mesh.transform])
+				var key := group.name.get_slice("__", 0)
+				if not _library.has(key):
+					_library[key] = {}
+				_library[key][group.name.get_slice("__", 1)] = meshes
+			scene.free()
+	return _library.get("%s_%02d" % [TAB_NAMES[category], index], {})
+
+
+static func _mount(parent: Node3D, meshes: Array) -> void:
+	for entry: Array in meshes:
+		var mesh := MeshInstance3D.new()
+		mesh.name = entry[0]
+		mesh.mesh = entry[1]
+		mesh.transform = entry[2]
+		parent.add_child(mesh, true)
+
+
+# Swap the visible shells of each modeled joint. Balls and sockets stay with
+# the donor so that the articulation never changes with the outfit.
+static func _dress(segment: Node3D, category: int, index: int) -> bool:
+	var groups := _costume(category, index)
+	for joint: String in groups:
+		var target := segment if segment.name == joint else segment.find_child(joint, true, false) as Node3D
+		if not target:
+			continue
+		for child in target.get_children():
+			if child is MeshInstance3D and "Ball" not in child.name and "Socket" not in child.name:
+				child.free()
+		_mount(target, groups[joint])
+	return not groups.is_empty()
+
+
 static func _socket(node: Node3D) -> void:
 	for child in node.get_children():
 		child.free()
@@ -162,6 +215,29 @@ static func _shape(parent: Node3D, label: String, tint: String, center: Vector3,
 
 
 static func piece(category: int, index: int, side := "L", base := P1) -> Node3D:
+	if category in [EYES, HAIR] and _costume(category, index).has("Head"):
+		var worn := Node3D.new()
+		worn.name = "Eyewear" if category == EYES else "Headwear"
+		_mount(worn, _costume(category, index)["Head"])
+		return worn
+	var item := _donor_piece(category, index, side, base)
+	if item:
+		_dress(item, category, index)
+	return item
+
+
+# The grid shows a relaxed open hand while the figure makes a fist. Parts with
+# an Icon group use it in the grid only.
+static func icon(category: int, index: int, base := P1) -> Node3D:
+	var groups := _costume(category, index)
+	if not groups.has("Icon"):
+		return piece(category, index, "L", base)
+	var item := Node3D.new()
+	_mount(item, groups["Icon"])
+	return item
+
+
+static func _donor_piece(category: int, index: int, side: String, base: int) -> Node3D:
 	match category:
 		HEAD: return _head(index)
 		TOP: return _top(index)
@@ -236,7 +312,7 @@ static func _top(index: int) -> Node3D:
 
 
 static func _legs(index: int) -> Node3D:
-	var donor: int = [P2, P2, P3, P1, P4, P2, P2, BAO, BAO, BAO, P2, P2, -1, P3, BAO, P4, BAO, -1, P3][index]
+	var donor: int = [P1, P2, P3, P1, P4, P4, P2, BAO, BAO, BAO, P2, P2, -1, P3, P1, P4, BAO, -1, P3][index]
 	var legs := _segment(donor, "Pelvis")
 	for joint in ["Torso", "FootL", "FootR"]:
 		_socket(legs.find_child(joint, true, false))

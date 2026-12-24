@@ -185,24 +185,25 @@ func _available(tab: int, index: int) -> bool:
 	return Parts.available(tab, index) and (tab != Parts.HEAD or index not in locked_heads)
 
 
-# Apply the studio only to instances in the editor. Respect custom fabric prints,
-# tinted variants and procedural attachments with their own material overrides.
+# Apply the studio only to instances in the editor. Tinted variants, fabric
+# prints and attachments supply their source through the material override.
 func _studio(model: Node3D, portrait := false, head_index := -1) -> void:
 	if head_index in [6, 7]:
 		head_index = 4 # The three mask colors share one face.
 	var finishes := {}
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		var face_print := mesh.name == &"PaintedFace" and FACE_PRINTS.has(head_index)
-		if mesh.material_override and not face_print:
-			continue
-		var source := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+		# Vertex colors hold occlusion, not pigment. Tinted parts need this
+		# shader too: the stock material would multiply the bake into them.
+		var source := mesh.get_active_material(0) as StandardMaterial3D
 		if not source:
 			continue
 		if not finishes.has(source):
 			var finish := ShaderMaterial.new()
 			finish.shader = VINYL
 			var pigment := source.albedo_color
-			match source.resource_name:
+			# Dyed variants already carry the color sampled from the original.
+			match source.resource_name if source != mesh.material_override else "":
 				"Hair", "HairHigh":
 					pigment = Color("0c0c16")
 				"Jacket", "Trousers", "Joint":
@@ -218,6 +219,7 @@ func _studio(model: Node3D, portrait := false, head_index := -1) -> void:
 				finish.set_shader_parameter("bare_head", portrait)
 			elif source.albedo_texture:
 				finish.set_shader_parameter("artwork", source.albedo_texture)
+				finish.set_shader_parameter("artwork_scale", Vector2(source.uv1_scale.x, source.uv1_scale.y))
 			finishes[source] = finish
 		mesh.material_override = finishes[source]
 
@@ -456,7 +458,7 @@ func _thumbnails() -> void:
 			index = REWARD_PARTS[i][1]
 		if (page == Page.PARTS and not _available(tab, index)) or (index == 0 and tab >= Parts.EYES):
 			continue
-		var item := Parts.piece(tab, index, "L", slot)
+		var item := Parts.icon(tab, index, slot)
 		if tab == Parts.HEAD:
 			item.get_node("NeckBall").free()
 			if page == Page.REWARDS and index == 7:
