@@ -584,7 +584,11 @@ func _spar(dt: float, i := 1) -> void:
 	if brain.due(dt) and (not mode or _bot_snapshot.is_empty()):
 		if not _bot_world:
 			_bot_world = World.new(stage)
-		_bot_snapshot = _bot_world.snapshot(self, mode.teams if mode else [], sim_tick)
+		# Solo challenges run without a mode; keep the typed team list.
+		var teams: Array[int] = []
+		if mode:
+			teams = mode.teams
+		_bot_snapshot = _bot_world.snapshot(self, teams, sim_tick)
 	if brain.think(dt, fighters[i], _bot_snapshot) and brain.state != &"Observe":
 		_stances[i].release()
 
