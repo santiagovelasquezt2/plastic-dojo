@@ -60,6 +60,7 @@ class Effect:
 	var compact := false
 	var airborne := false
 	var heavy := false
+	var follow_up := false
 	var grounded_strike := false
 	var floor_recovery := false
 	var prone_wash := false
@@ -364,6 +365,7 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 						var chest: Vector3 = victim.bodies.Torso.global_position
 						effect.origin = point.lerp(chest, .55)
 						effect.origin.y = maxf(effect.origin.y, victim.pelvis.global_position.y)
+			effect.follow_up = fighter.strike_after_throw
 		elif kind == &"pot_hit":
 			_spawn(&"ceramic_dust", point)
 		elif kind == &"firefly_burst":
@@ -1285,11 +1287,15 @@ func _recovery_air(f: float, phase: float) -> void:
 # ~11.5 F60 broad, soft orange-gold additive bloom wash (~0.48-0.58 H core wash,
 # organic rolling clouds + directional smear, NO regular 5-pointed star),
 # and lateral flying embers clearing +/-0.5 H by f=10.
-func _melee(f: float, phase: float, spread: float, kick := false) -> void:
-	var burst := 1.0 - smoothstep(4.5, 11.5, f)
-	var core := 1.0 - smoothstep(2.0, 8.0, f)
+func _melee(f: float, phase: float, spread: float, kick := false, follow_up := false) -> void:
+	# Review 110, follow-up strikes on a thrown victim only: reference keeps a bright golden cloud through
+	# n=127 (f=4 after the n=123 peak), so the fade tail runs ~3 frames longer.
+	var burst := 1.0 - smoothstep(6.5, 14.5, f) if follow_up else 1.0 - smoothstep(4.5, 11.5, f)
+	var core := 1.0 - smoothstep(3.0, 10.0, f) if follow_up else 1.0 - smoothstep(2.0, 8.0, f)
 	var flare := 0.56 if kick else 0.48
 	if burst > 0.0:
+		if follow_up:
+			_melee_plume(f, phase, burst, kick)
 		var swell := 0.86 + 0.24 * smoothstep(0.0, 3.0, f)
 		# Review 107: reference's follow-up strike (qDTqTf1FLE8 T 193+3.9 s) sits in a
 		# soft warm halo about 1.5-2x the orange fireball. Pale, low alpha.
@@ -1314,6 +1320,25 @@ func _melee(f: float, phase: float, spread: float, kick := false) -> void:
 			var a := angle + 0.11 * sin(phase)
 			var p := Vector2.from_angle(a) * side * travel - Vector2(0, f * f * 0.00055)
 			_stamp(CINDER, p, Vector2(0.056, 0.024), WARM.lerp(GOLD, burst), fade, a)
+
+
+# Tall billowing plume of the follow-up strike: reference erupts ~1.5 H high,
+# leaning up and away, with two bright lobes on the first frames and a wide
+# warm wash. Vertical stamps keep the horizontal extent inside the
+# combo_hud_test bounds (< 1.0 H wide at f=4).
+func _melee_plume(f: float, phase: float, burst: float, kick: bool) -> void:
+	var rise := smoothstep(0.0, 4.0, f)
+	var hold := 1.0 - smoothstep(7.0, 15.0, f)
+	var lean := 0.16 + 0.05 * sin(phase)
+	var size := (1.1 if kick else 1.0) * 0.78
+	_stamp(GLOW, Vector2(0.03, 0.30 * rise), Vector2(0.50 / 0.78, 0.3 + 1.30 * rise) * size, Color("ff8a24"),
+			hold * 0.38, -lean)
+	_stamp(GLOW, Vector2(0.01, 0.12 + 0.10 * rise), Vector2(0.40 / 0.78, 0.62 + 0.38 * rise) * size, Color("ffd06a"),
+			hold * 0.70, -lean)
+	_stamp(GLOW, Vector2(0.06, 0.34 + 0.28 * rise), Vector2(0.30 / 0.78, 0.52 + 0.42 * rise) * size, Color("fff0b4"),
+			hold * burst * 0.62, -lean * 1.4)
+	_stamp(VAPOR, Vector2(0.03, 0.40 * rise), Vector2(0.40 / 0.78, 0.2 + 0.90 * rise) * size, Color("ffb23a"),
+			hold * 0.30, -lean * 0.5)
 
 
 func _strike_flash(f: float, phase: float, kick: bool) -> void:
@@ -1394,7 +1419,7 @@ func _contact(effect: Effect) -> void:
 		# Foreshorten upright sprays while letting lateral showers clear the ring.
 		spread = 1.0 - 0.42 * pow(sin(phase - 2.4), 2) if kick else 0.8
 		if not effect.heavy:
-			_melee(f, phase, spread, kick)
+			_melee(f, phase, spread, kick, effect.follow_up)
 			return
 		if kick and tight_kicks:
 			_tight_starburst(f, phase)
