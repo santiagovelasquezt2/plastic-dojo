@@ -366,6 +366,10 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 						effect.origin = point.lerp(chest, .55)
 						effect.origin.y = maxf(effect.origin.y, victim.pelvis.global_position.y)
 			effect.follow_up = fighter.strike_after_throw
+			if effect.follow_up:
+				# Reference's strike on a just-landed toss victim is the full flash;
+				# the grounded-combo glint damping above must not shrink it.
+				effect.strength = 1.0
 		elif kind == &"pot_hit":
 			_spawn(&"ceramic_dust", point)
 		elif kind == &"firefly_burst":
