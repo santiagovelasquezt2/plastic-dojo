@@ -41,7 +41,7 @@ const FLECK_SPEEDS := [0.835, 1.0, 0.86, 0.87, 0.90]
 const FLECK_SIZES := [0.086, 0.059, 0.052, 0.081, 0.072]
 const MOTE_ANGLES := [0.385, -0.98, -1.78, 0.61]
 # Floor get-up ring centre offset (units of H, negative = down). Review 101.
-const ANCHOR_FLOOR_RING := -.26
+const ANCHOR_FLOOR_RING := -.235
 const MOTE_RADII := [0.41, 0.54, 0.35, 0.27]
 
 class Effect:
@@ -1123,15 +1123,20 @@ func _recovery(f: float, effect: Effect) -> void:
 		_glow(anchor + Vector2(.08 * effect.facing, .02), diameter * .68, Color("3ce054"), rim_fade * .10 * fill_gain)
 		var burst := pow(1.0 - smoothstep(0.0, 5.0, f), 1.4)
 		var side := effect.facing
-		_glow(anchor + Vector2(side * .30, .0), .62, Color("c8ff58"), burst * .34)
-		_stamp(CLOUD, anchor + Vector2(side * .32, .02), Vector2(.46, .34), Color("a8f444"), burst * .26, 0.0)
-		_glow(anchor + Vector2(side * .20, -.02), .40, Color("c8ff58"), burst * .20)
+		# Review 105: reference's burst sits a little taller/brighter in the upper
+		# quadrant above the legs/feet.
+		_glow(anchor + Vector2(side * .30, .07), .66, Color("c8ff58"), burst * .38)
+		_stamp(CLOUD, anchor + Vector2(side * .32, .10), Vector2(.46, .40), Color("a8f444"), burst * .30, 0.0)
+		_glow(anchor + Vector2(side * .20, .03), .40, Color("c8ff58"), burst * .22)
 	else:
 		_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * diameter * .70, emerald, rim_fade * .10, phase)
 		_glow(Vector2.ZERO, diameter * .68, emerald, rim_fade * .10)
-	_stamp(HALO, anchor, Vector2.ONE * diameter, rim_tint, rim_fade * .49 * rim_gain)
-	_stamp(HALO, anchor, Vector2.ONE * diameter * .98, Color("7dff74"), rim_fade * .24 * rim_gain)
-	_stamp(HALO, anchor, Vector2.ONE * diameter * .96, Color("30db46"), rim_fade * .30 * rim_gain * fill_gain)
+	# Review 105: the floor ring's bottom rim rests on the deck instead of
+	# dipping below it, so squash its height slightly.
+	var squash := Vector2(1.0, .93) if floor_ring else Vector2.ONE
+	_stamp(HALO, anchor, squash * diameter, rim_tint, rim_fade * .49 * rim_gain)
+	_stamp(HALO, anchor, squash * diameter * .98, Color("7dff74"), rim_fade * .24 * rim_gain)
+	_stamp(HALO, anchor, squash * diameter * .96, Color("30db46"), rim_fade * .30 * rim_gain * fill_gain)
 	# Reference's lit torso reads warm lime inside the emerald rim; a short inner
 	# highlight that dies with phase 1 (shared by KO refill and spawn shield).
 	var lime_fade := pow(1.0 - smoothstep(0.0, 7.0, f), 1.6) * fill_gain

@@ -6,6 +6,9 @@ extends RefCounted
 enum Flight { FREE, POP, LOFT }
 
 
+## Ease exponent of the prone rise clock (1 = real time).
+const PRONE_RISE_EASE := 2.2
+
 static func guard(aim: float, held: bool) -> Array[float]:
 	# T 190.91. The lead hand sits a palm above the rear wrist. Keep
 	# the bow stance while both shoulders follow the stick over the hat.
@@ -144,17 +147,24 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 				lerpf(-6.0, -22.0, stride), lerpf(-42.0, -56.0, stride),
 				lerpf(36.0, 68.0, stride), lerpf(126.0, 114.0, stride),
 				lerpf(22.0, 44.0, stride), lerpf(-18.0, -6.0, stride)]
+		# Reference (sD5j8GSyq4k 9269-9283, getup_prone/study.md) lies flat until the
+		# right shoe loads, then snaps the trunk 85 -> 9 deg in ~12 ticks, then spends
+		# the rest of the clip in the stride. Front-load the push-up/crouch with an
+		# ease-out clock that rejoins real time at t=23, where the turned stride starts.
+		var tw := 23.0 * (1.0 - pow(1.0 - clampf(t / 23.0, 0.0, 1.0), PRONE_RISE_EASE)) if t < 23.0 else t
+		# Trunk and arms ride the fast clock; hips/shins keep the real clock so the
+		# split-foot tuck still reads at t10.
 		var push_up := smoothstep(1, 10, t)
 		var crouch := smoothstep(8, 21, t)
 		var tuck := smoothstep(7, 19, t)
-		# Reference's push-up carries the trunk ~12 deg higher mid-rise than the raw
-		# take, with the lead arm less extended (console sD5j8GSyq4k SBS).
-		var pitch := -88.0 + 25.0 * push_up + 59.0 * crouch + 12.0 * push_up * (1.0 - crouch)
-		var head := pitch + 24.0 * (1.0 - crouch)
-		var rear_u := lerpf(24.0, 6.0, crouch) - 10.0 * push_up * (1.0 - crouch)
-		var rear_l := lerpf(6.0, 104.0, crouch) + 22.0 * push_up * (1.0 - crouch)
-		var lead_u := lerpf(58.0, 36.0, crouch) + 2.0 * push_up * (1.0 - crouch)
-		var lead_l := lerpf(32.0, 126.0, crouch) + 14.0 * push_up * (1.0 - crouch)
+		var t_push := smoothstep(1, 10, tw)
+		var t_crouch := smoothstep(8, 21, tw)
+		var pitch := -88.0 + 25.0 * t_push + 59.0 * t_crouch + 12.0 * t_push * (1.0 - t_crouch)
+		var head := pitch + 24.0 * (1.0 - t_crouch)
+		var rear_u := lerpf(24.0, 6.0, t_crouch) - 10.0 * t_push * (1.0 - t_crouch)
+		var rear_l := lerpf(6.0, 104.0, t_crouch) + 22.0 * t_push * (1.0 - t_crouch)
+		var lead_u := lerpf(58.0, 36.0, t_crouch) + 2.0 * t_push * (1.0 - t_crouch)
+		var lead_l := lerpf(32.0, 126.0, t_crouch) + 14.0 * t_push * (1.0 - t_crouch)
 		var rear_hip := -32.0 + 112.0 * push_up - 58.0 * crouch
 		var rear_shin := rear_hip - lerpf(96.0, 42.0, crouch)
 		var lead_hip := -56.0 + 48.0 * tuck + 14.0 * crouch
