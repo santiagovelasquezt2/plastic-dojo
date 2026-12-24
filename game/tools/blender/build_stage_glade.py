@@ -45,13 +45,13 @@ def textures():
     grooves = grain(49, 8) + .37*grain(110, 19)
     cracks = np.maximum(grooves-.68, 0)
     cross = np.maximum(0, noise(37, 80)-1.5)
-    bark = (127+16*grain(11, 4)+16*grain(180, 29)+8*noise(480)
-            - 92*cracks + 49*np.roll(cracks, 5, 1) - 43*cross)
+    bark = (127+11*grain(11, 4)+12*grain(180, 29)+8*noise(480)
+            - 74*cracks + 49*np.roll(cracks, 5, 1) - 43*cross)
     # Reference bark is rough and mottled, not long smooth facets: add blotchy pits and
     # cross-grain flakes from a private stream so later textures keep their draws.
     state = np_rng.bit_generator.state
     np_rng.bit_generator.state = np.random.default_rng(777).bit_generator.state
-    mottle = (15*noise(13) + 11*noise(37) + 8*noise(83) + 5*noise(211)
+    mottle = (24*noise(13) + 17*noise(37) + 10*noise(83) + 5*noise(211)
               - 26*np.maximum(noise(54)-.9, 0) - 14*np.maximum(noise(150, 40)-1.0, 0))
     np_rng.bit_generator.state = state
     bark = bark + mottle + 22*cracks
@@ -167,7 +167,7 @@ def quad(mat, pts, color, scale=(1,1)):
 grit_rng = random.Random(5521)  # private stream: bark grain never shifts the layout draws
 
 
-def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat=1, grit=0):
+def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat=1, grit=0, lumpy=0):
     """Sweep a fluted, varying cross section along a cardinal spline."""
     path = [V(p) for p in path]
     samples = []
@@ -197,7 +197,9 @@ def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat
             rib = (sin(5*a+phase+v)+.6*sin(9*a+v*2)+.38*cos(13*a-phase+v*4))
             # Grain: fine per-vertex pits and ridges break up the smooth sweep of the ribs.
             g = grit_rng.uniform(-1,1) if grit else 0
-            pt = p.xyz + n*p.w*(1+rib*rough+grit*(g+.6*sin(23*a+v*9+phase)))
+            # lumpy: broad low-frequency swellings (no random draws) for a matte, knobbly mass.
+            bulge = lumpy*(sin(2*a+v*2.3+phase)*sin(3*a-v*1.7)+.8*sin(a-v*3.1+phase*2)*cos(4*a+v*2.2))
+            pt = p.xyz + n*p.w*(1+bulge+rib*rough+grit*(g+.6*sin(23*a+v*9+phase)))
             shade = .77 + .34*n.y+.17*n.x+.13*sin(3*a+v*2+phase)*min(rough*15,1)
             shade += .17*rib*min(rough*10,1) + .21*max(-n.z,0)
             shade *= 1+(.5*g+.3*sin(31*a-v*13+phase))*min(grit*14,1)
@@ -353,7 +355,7 @@ def tree():
           (-.014,1.14,-.96,.567),(-.004,1.49,-.95,.572),(.013,1.94,-.97,.536),
           (.034,2.24,-1,.458),(-.034,2.61,-1,.44),
           (-.21,3.18,-1,.317),(-.18,3.73,-1.04,.33),(-.48,4.68,-1,.21),
-          (-.66,5.28,-1,.095)],bole,sides=64,steps=9,rough=.036,repeat=2,grit=.052)
+          (-.66,5.28,-1,.095)],bole,sides=64,steps=9,rough=.02,repeat=2,grit=.04,lumpy=.05)
     # Roots in front of and behind the foot of the trunk.
     for a,length in [(-1.65,1.72),(-1.25,1.29),(-.95,1.03),(-.47,.98),(.15,.711),
                      (.66,1.14),(1.06,1.45),(1.55,1.84),(1.94,1.94)]:
@@ -374,15 +376,15 @@ def tree():
         [(-.16,1.31,-1,.108),(-.843,2.57,-1.12,.148),(-.91,3.21,-1.22,.12),
          (-1.19,3.67,-1,.084),(-1.81,4.34,-1.16,.04)],
         [(-.89,3.13,-1.2,.081),(-.69,3.54,-1.3,.073),(-.56,4.26,-1.5,.04)],
-        [(.066,2.12,-.95,.39),(.618,2.687,-1.25,.29),(.68,3.78,-1.1,.225),
-         (1.03,4.51,-1.18,.14),(1.71,5.03,-1,.06)],
-        [(.14,2.16,-.93,.271),(.73,2.642,-.86,.254),(.97,3.53,-.83,.144),
-         (1.39,3.68,-.8,.104),(2.05,4.11,-1.13,.053)],
+        [(.066,2.12,-.95,.33),(.52,2.62,-1.22,.225),(.7,3.3,-1.15,.175),
+         (.92,3.98,-1.12,.14),(1.3,4.6,-1.1,.105),(1.78,5.02,-1,.05)],
+        [(.14,2.16,-.93,.235),(.7,2.64,-.88,.2),(.97,3.35,-.84,.137),
+         (1.32,3.78,-.82,.1),(1.75,4.02,-.95,.075),(2.1,4.13,-1.13,.045)],
         [(-.18,3.14,-.87,.21),(-.5,3.82,-.78,.176),(-1.35,4.27,-.93,.109),
          (-2,4.42,-1.17,.052)],
-        [(.12,1.08,-.95,.32),(.62,1.46,-.85,.211),(.78,1.874,-.8,.15),
-         (1.01,2.04,-.53,.17),(1.18,2.13,-.21,.19),(1.53,2.17,-.08,.175),
-         (2.35,2.3,-.04,.135),(2.59,2.4,-.09,.04)],
+        [(.12,1.08,-.95,.27),(.6,1.46,-.87,.165),(.8,1.82,-.72,.118),
+         (1.05,2.04,-.46,.118),(1.3,2.15,-.22,.12),(1.7,2.2,-.1,.1),
+         (2.35,2.3,-.04,.07),(2.59,2.4,-.09,.025)],
         [(-.16,.94,-.75,.225),(-.38,1.14,-.55,.167),(-.54,1.301,-.28,.108),
          (-.85,1.297,-.15,.103),(-1.15,1.272,-.13,.094),
          (-1.42,1.337,-.11,.082),(-1.62,1.372,-.095,.072),
@@ -392,8 +394,8 @@ def tree():
         [(1.55,2.11,.037,.029),(1.76,2.04,.076,.017),(1.826,2,.089,.002)]]
     for i,path in enumerate(limbs):
         first = len(batches["bark"][0])
-        tube(path,(49,37,28) if i<5 else ((53,41,27) if i==6 else (30,21,18)),sides=14 if i!=6 else 18,
-             steps=2 if i!=6 else 5,rough=.075,grit=.0 if i!=6 else .03)
+        tube(path,(49,37,28) if i<5 else ((53,41,27) if i==6 else (30,21,18)),sides=14 if i!=6 else 12,
+             steps=2 if i!=6 else 5,rough=.075 if i!=6 else .02,grit=.0 if i!=6 else .02)
         if i==6:
             lower_projection("bark",first,rooted=True)
     # Gnarled underside of the plank branch: knuckles hang below the beam so the
@@ -412,17 +414,21 @@ def tree():
     srng = random.Random(3318)
     # Dark recess collar first (slightly larger), then the tan patch: broad flat base
     # tapering to a pointed arch, nestled between dark ridges.
-    for scale,col,dz in [(1.16,(30,23,19),.0),(1.0,(88,70,50),-.006)]:
+    for scale,col,dz in [(1.2,(30,23,19),.0),(1.0,(90,73,54),-.008)]:
+        wide = 1.3  # reference's patch is a broad belly, not a thin leaf
         rows = []
-        for b,half in [(.86,.15),(.92,.19),(1.0,.2),(1.1,.19),(1.2,.175),(1.3,.15),(1.4,.12),
-                       (1.5,.085),(1.58,.05),(1.65,.012),(1.68,.0)]:
-            cx = .19+.012*sin(5*b)-.03*(b-1.2)
+        # Narrow, tall, irregular patch: round belly low, notched on the left, thin top lobe.
+        for b,hl,hr in [(.9,.04,.05),(.94,.07,.085),(1.0,.085,.1),(1.1,.09,.11),(1.18,.07,.115),
+                        (1.26,.085,.12),(1.34,.1,.105),(1.42,.075,.08),(1.5,.05,.06),
+                        (1.57,.035,.04),(1.62,.015,.018),(1.65,.0,.0)]:
+            cx = .08+.01*sin(5*b)-.03*(b-1.2)
             row = []
             for j in range(11):
                 t = j/5-1
-                a = cx+half*scale*t*(1+(.08 if scale==1.0 else .03)*srng.uniform(-1,1))
+                half = hl if t<0 else hr
+                a = cx+half*wide*scale*t*(1+(.08 if scale==1.0 else .03)*srng.uniform(-1,1))
                 edge = min(1,2.4*(1-abs(t)))
-                lit = (.7+.3*edge)*(.9+.2*srng.uniform(-1,1)+.1*sin(31*b+9*j))
+                lit = (.74+.26*edge)*(.9+.2*srng.uniform(-1,1)+.1*sin(31*b+9*j))
                 row.append(((a,b+.01*sin(19*a+4*b),-.171-.64*a*a-dz),(a,b),tint(col,lit)))
             rows.append(row)
         grid("bark",rows)
@@ -496,8 +502,8 @@ def decks():
             elif high and i==9:
                 back,front = -.28,.27
             elif not high:
-                skew = [-.17,-.157,-.116,-.033,.012,.054,.096,.11,.20][i]
-                front = [.15,.205,.24,.197,.269,.124,.186,.208,.339][i]
+                skew = [-.17,-.157,-.116,-.033,.012,.054,.096,.11,.05][i]
+                front = [.15,.205,.24,.197,.269,.124,.186,.208,.19][i]
                 # Set the middle boards deeper in the crook. Limit the rake
                 # at each lip to keep the three central sightlines open.
                 b -= [0,.036,.072,.065,.028,.018,.014,.067,.087][i]
@@ -524,10 +530,10 @@ def decks():
             # gaps and a slight upward curve at the tip. Scale only (no new r() draws).
             lift = 0.0
             if not high:
-                depth *= 1.55
+                depth *= 1.55 if i < 8 else .8
                 # Uneven heights and a slight droop mid-span, fixed by index (no r() draws).
                 lift = .026*(max(0,3-i)/3)**2 + .008*sin(i*2.7+.6)
-            tone = tint((112,89,58) if high else (92,88,56),r(.79,1.12)*(1 if high else .8))
+            tone = tint((84,66,44) if high else (92,88,56),r(.79,1.12)*(.78 if high else .8))
             if not high and i == 8:
                 tone = tint(tone,.74)  # reference's end board next to the trunk is as dark as its neighbours
             # Planar n-gons retain the concave notch when Blender triangulates.
