@@ -1,19 +1,24 @@
 extends SceneTree
-## Staff on the right stick in the Glade, driven by a simulated DualSense.
-## One tile per stick bearing: --out path.jpg
+## Staff on the right stick, driven by a simulated DualSense along a measured
+## bearing track: --track track.json --out dir [--frames 12,24,...]
+## The track is one bearing in radians per 60 Hz tick. Prints ours per tick.
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
-const BEARINGS := [0, 45, 90, 135, 180, 225]
-const TILE := Vector2i(640, 360)
 
 
 func _initialize() -> void:
 	_run.call_deferred()
 
 
-func _run() -> void:
+func _option(name: String, fallback: String) -> String:
 	var args := OS.get_cmdline_user_args()
-	var at := args.find("--out")
-	var out: String = args[at + 1] if at >= 0 else "/tmp/stick_staff.jpg"
+	var at := args.find(name)
+	return args[at + 1] if at >= 0 and at + 1 < args.size() else fallback
+
+
+func _run() -> void:
+	var track: Array = JSON.parse_string(FileAccess.get_file_as_string(_option("--track", "")))
+	var out := _option("--out", "/tmp")
+	var shots := _option("--frames", "").split(",", false)
 	var pads := root.get_node("/root/Pads")
 	pads.overscan = 0
 	root.size = Vector2i(1280, 720)
@@ -31,17 +36,19 @@ func _run() -> void:
 		printerr("[STAFF] FAIL no grip")
 		quit(1)
 		return
-	var sheet := Image.create_empty(TILE.x * 3, TILE.y * 2, false, Image.FORMAT_RGB8)
-	for i in BEARINGS.size():
-		var aim := Vector2.from_angle(deg_to_rad(BEARINGS[i]))
+	for tick in 40 + track.size():
+		var aim := Vector2.from_angle(track[maxi(0, tick - 40)])
 		pads.simulate_motion(4, JOY_AXIS_RIGHT_X, aim.x)
 		pads.simulate_motion(4, JOY_AXIS_RIGHT_Y, -aim.y)
-		for tick in 24:
-			await physics_frame
-		await RenderingServer.frame_post_draw
-		var frame := root.get_texture().get_image()
-		frame.convert(Image.FORMAT_RGB8)
-		frame.resize(TILE.x, TILE.y, Image.INTERPOLATE_LANCZOS)
-		sheet.blit_rect(frame, Rect2i(Vector2i.ZERO, TILE), Vector2i(i % 3, i / 3) * TILE)
-		print("[STAFF] stick %d shaft %.1f" % [BEARINGS[i], rad_to_deg(staff.rotation.z)])
-	quit(int(sheet.save_jpg(out, .92) != OK))
+		await physics_frame
+		var i := tick - 40
+		if i < 0:
+			continue
+		var centre := staff.global_position - fighter.pelvis.global_position
+		var hip: Vector2 = arena.camera.unproject_position(fighter.pelvis.global_position)
+		var px: float = arena.camera.unproject_position(fighter.pelvis.global_position + Vector3.UP).distance_to(hip)
+		print("[TRACK] %d %.4f %.4f %.3f %.3f %.1f %.1f %.1f" % [i, track[i], staff.rotation.z, centre.x, centre.y, hip.x, hip.y, px])
+		if str(i) in shots:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_jpg("%s/ours_%03d.jpg" % [out, i], .95)
+	quit()
