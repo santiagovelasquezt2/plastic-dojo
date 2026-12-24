@@ -16,7 +16,7 @@ const FLEET := [
 const SPARE := ["PS5 Controller", "050000004c050000e60c000000010000", "ps-spare"]
 const PS5_USB := ["DualSense Wireless Controller", "030000004c050000e60c000000010000", "ps-a"]
 const PAUSE_BUTTON := JOY_BUTTON_START
-const REVIEW_DIR := "res://../../compare/controllers_sonnet"
+const REVIEW_DIR := "res://../../compare/controllers_helium"
 var pads: Router
 var cases := 0
 var failures := 0
@@ -117,9 +117,8 @@ func _full_table() -> void:
 	_check(not pads.is_pressed(0, &"guard") and pads.is_pressed(1, &"jump"), "released hold clears while other stays live")
 	pads.simulate_button(1, JOY_BUTTON_A, false)
 	_check(not pads.is_pressed(1, &"jump"), "P2 jump releases cleanly after pause")
-	# Opening Controller Settings during pause hides cleanly and cancels Identify on disconnect.
+	# Opening Controller Settings (Pause -> Controls, index 1) hides cleanly and cancels Identify on disconnect.
 	_tap(0, PAUSE_BUTTON)
-	_tap(0, JOY_BUTTON_DPAD_DOWN)
 	_tap(0, JOY_BUTTON_DPAD_DOWN)
 	_tap(0, JOY_BUTTON_A)
 	_check(paused and overlay.settings.visible, "Controller Settings opened from P1 pause")
@@ -355,8 +354,8 @@ func _review() -> void:
 	_plug(1)
 	_plug(2)
 	_tap(0, PAUSE_BUTTON)
-	_tap(0, JOY_BUTTON_DPAD_DOWN)
 	_tap(0, JOY_BUTTON_A)
+	_tap(0, JOY_BUTTON_Y)
 	_tap(1, JOY_BUTTON_A)
 	_tap(2, JOY_BUTTON_A)
 	_check(host.menu.controllers.players and pads.seat_kinds == [&"playstation", &"xbox", &"xbox", &""], "review lobby")
@@ -372,12 +371,36 @@ func _review() -> void:
 	_tap(1, PAUSE_BUTTON)
 	_check(paused and overlay.missing == -1 and overlay.visible, "review pause overlay")
 	await _capture(dir, "pause_per_pad")
-	# 3. Controller Settings opened from Pause.
-	_tap(1, JOY_BUTTON_DPAD_DOWN)
+	# 3. Controller Settings opened from Pause (Controls = index 1).
 	_tap(1, JOY_BUTTON_DPAD_DOWN)
 	_tap(1, JOY_BUTTON_A)
 	_check(paused and overlay.settings.visible, "review controller settings")
 	await _capture(dir, "controller_settings")
+	# 3b. Identify row highlighting P2 (Xbox).
+	_tap(1, JOY_BUTTON_DPAD_UP)
+	_tap(1, JOY_BUTTON_DPAD_RIGHT)
+	_check(overlay.settings.cursor == overlay.settings.Row.IDENTIFY and overlay.settings.seat == 1, "review identify focus")
+	await _capture(dir, "controller_settings_identify")
+	# 3c. Main Controls big controller diagram: Xbox and PS5 (page 0).
+	_tap(1, JOY_BUTTON_RIGHT_SHOULDER)
+	overlay.settings.open(true, false)
+	_check(pads.prompt_kind == &"xbox", "review xbox controls diagram")
+	await _capture(dir, "controls_xbox")
+	_check_xbox_icon_pixels(root.get_texture().get_image())
+	_tap(0, JOY_BUTTON_RIGHT_SHOULDER)
+	overlay.settings.open(true, false)
+	_check(pads.prompt_kind == &"playstation", "review ps5 controls diagram")
+	await _capture(dir, "controls_ps5")
+	_check_ps_icon_pixels(root.get_texture().get_image())
+	# 3d. Icon gallery showing PS5, Xbox, Switch, and Generic side by side.
+	var gallery_layer := CanvasLayer.new()
+	gallery_layer.layer = 10
+	var gallery := _build_icon_gallery()
+	gallery_layer.add_child(gallery)
+	root.add_child(gallery_layer)
+	await _capture(dir, "controller_icons_gallery")
+	gallery_layer.free()
+	overlay.settings.open(false, false)
 	# 4. P2 (Xbox) disconnected mid-match.
 	pads.simulate_disconnect(1)
 	_check(paused and overlay.missing == 1, "review disconnect overlay")
@@ -393,3 +416,68 @@ func _review() -> void:
 	_check(paused and overlay.missing == 3 and pads.claim_seats() == [2, 3], "review twin claim overlay")
 	await _capture(dir, "claim_identical_twins")
 	host.free()
+
+
+func _design_to_img(img: Image, p: Vector2) -> Vector2i:
+	# Accounts for the active TV safe-area overscan scale (default 5% margin = 0.9x).
+	var scale := float(Prompts.TV.factor(pads.overscan).x)
+	var mapped := Vector2(640, 360) + (p - Vector2(640, 360)) * scale
+	var px := mapped * Vector2(img.get_size()) / Vector2(1280, 720)
+	return Vector2i(roundi(px.x), roundi(px.y))
+
+
+func _sample_brightness(img: Image, center: Vector2, half: int) -> Dictionary:
+	var brightest := 0.0
+	var dark_count := 0
+	var light_count := 0
+	var total := 0
+	var c := _design_to_img(img, center)
+	for y in range(c.y - half, c.y + half + 1):
+		for x in range(c.x - half, c.x + half + 1):
+			var col := img.get_pixel(x, y)
+			var lum := col.get_luminance()
+			brightest = maxf(brightest, lum)
+			if lum > 0.72:
+				light_count += 1
+			elif lum < 0.25:
+				dark_count += 1
+			total += 1
+	return {"max": brightest, "light": light_count, "dark": dark_count, "total": total}
+
+
+func _check_xbox_icon_pixels(img: Image) -> void:
+	# Main Controls draws _device(kind, Vector2(355, 342), 1.75).
+	# Xbox Guide button is at local (0, -33) -> design (355, 284.25).
+	var guide := _sample_brightness(img, Vector2(355, 284.25), 14)
+	_check(guide.light >= 40 and guide.dark >= 12,
+			"Xbox Guide button has bright white dome + dark X (%s)" % [guide])
+	# Mid-upper band left of Guide button (where the old PS touchpad edge sat) must stay dark shell.
+	var left_edge := _sample_brightness(img, Vector2(355 - 24 * 1.75, 342 - 27 * 1.75), 3)
+	_check(left_edge.max < 0.35, "Xbox has no grey PS touchpad edge (%s)" % [left_edge])
+
+
+func _check_ps_icon_pixels(img: Image) -> void:
+	# PlayStation touchpad spans local Rect2(-22, -37, 44, 19) with lightbar trim at x=+-22.
+	var pad_center := _sample_brightness(img, Vector2(355, 342 - 27.5 * 1.75), 8)
+	_check(pad_center.light == 0 and pad_center.max > 0.25 and pad_center.max < 0.55,
+			"PlayStation center touchpad stays grey slate (%s)" % [pad_center])
+
+
+func _build_icon_gallery() -> Control:
+	var panel := preload("res://scripts/ui/controller_panel.gd").new()
+	panel.draw.connect(func() -> void:
+		panel._panel(Rect2(60, 48, 1160, 624))
+		panel._heading("Controller Icons (PS5 / Xbox / Switch / Generic)", 108)
+		var families := [&"playstation", &"xbox", &"switch", &"generic"]
+		var names := ["PlayStation (DualSense)", "Xbox Wireless", "Switch Pro", "Generic USB"]
+		for i in 4:
+			var col := i % 2
+			var row := i / 2
+			var cx := 360.0 + col * 560.0
+			var cy := 268.0 + row * 245.0
+			panel._well(Rect2(cx - 245, cy - 106, 490, 214), false)
+			panel._device(families[i], Vector2(cx - 48, cy - 4), 1.35)
+			panel._device(families[i], Vector2(cx + 170, cy - 4), 0.40)
+			panel._label(names[i], Vector2(cx, cy + 82), 26)
+	)
+	return panel
