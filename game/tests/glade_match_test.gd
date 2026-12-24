@@ -26,6 +26,12 @@ func _run() -> void:
 		_check(arena.fighters.size() == 2 and root.get_camera_3d() == arena.camera, "match setup")
 		_check(arena.hud.get_parent() is CanvasLayer and arena.hud.get_parent().layer > 0
 				and arena.hud.player_count == 2, "HUD overlay")
+		# HUD must composite above the stage's diffusion/bloom lens and not be filtered by it.
+		var lens := arena.get_node("Glade/Lens") as CanvasLayer
+		_check(lens != null and arena.hud.get_parent().layer > lens.layer
+				and arena.hud.material is ShaderMaterial
+				and not arena.hud.material.shader.code.contains("hint_screen_texture"),
+				"HUD drawn above diffusion pass")
 		for i in 2:
 			var spawn := arena.get_node("Glade/SpawnP%d" % (i + 1)) as Marker3D
 			_check(arena.fighters[i].global_position.is_equal_approx(spawn.global_position), "spawn")
