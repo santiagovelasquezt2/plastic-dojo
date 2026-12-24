@@ -1176,7 +1176,7 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			# (combo popup + gold contact flash): close in and punch.
 			var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
 			p1.set_move(signf(gap) if absf(gap) > .55 * p1.H else 0, true)
-			if edge and f >= feet_frame + 8 and absf(gap) < .75 * p1.H and not observed.has("strike"):
+			if edge and f >= feet_frame + 4 and absf(gap) < .75 * p1.H and not observed.has("strike"):
 				p1.press(&"punch")
 				_once("strike")
 	if v.y < -5:
