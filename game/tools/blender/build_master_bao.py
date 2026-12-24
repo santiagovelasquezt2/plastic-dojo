@@ -5,6 +5,7 @@ camera). The head uses the larger U 18.85 local ruler before assembly.
 All painting and surface relief are analytic. No frame I/O.
 """
 import math
+import sys
 from math import cos, sin, pi, exp
 from pathlib import Path
 
@@ -13,6 +14,9 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fist_fit
 
 OUT = Path(__file__).resolve().parents[2] / 'assets/characters/master_bao'
 TEX = OUT / 'textures'
@@ -564,28 +568,9 @@ def arm(s,side):
         lambda x,y,z,a:(x,y-.19*s*x+.74*sin(3*a+.27*y),z))
     loft(lower,'Forearm',skin,[(232,6,6,52*s),(236,6.7,6.7,53*s),
         (248,5.6,5.6,55*s,1),(251,6,6,55*s,2),(251,4,4,55*s,2)],2)
-    joint(hand,'Wrist',skin,7.3,48,1,side,(8*s,53,2))
-
-    def digit(name,keys):
-        sweep(hand,name,skin,[(x*s,y-s*1.6,z,r) for x,y,z,r in keys],n=16)
-
-    def thenar(x,y,z,a):
-        pad = exp(-((a*s+.81)/.73)**2-((y-282)/10)**2)
-        return x-s*5*pad,y-s*1.6,z+4*pad
-
-    loft(hand,'Palm',skin,[(259,5.5,6,56*s,2),(267,9.2,9.2,56*s,2),
-         (276,11.7,12,57*s,3),(287,15.7,14,58*s,3),(295,15.7,13,59*s,2),
-         (301,13.8,10,60*s,1),(304,8,5,61*s,1)],3,21,thenar)
-    ball(hand,'Grip',ink,(55*s,292,13),(6,5,3))
-    for j in range(4):
-        z = 11-6.7*j
-        y = 300.5-1.1*j
-        r = 5.3-.32*j
-        digit('Finger',[(67,281,z-5,3),(70,290,z-4,r),(70,y-2,z-2,r),
-            (66,y+1,z-2,r),(55,y,z+1,r),(51,y-3,z+3,r),
-            (52,y-6,z+5,r-.65),(55,y-7,z+6,3.5),(57,y-7,z+5,1)])
-    digit('Thumb',[(56,270,2,4),(54,276,6,7.7),(48,282,9,7.8),
-         (44,286,12,6.75),(43,290,14,5.65),(44,293,15,4.1),(46,294,15,1)])
+    # The shared fist with the old man's thinner fingers and raised tendons.
+    fist_fit.fit(hand,s,SCALE,skin,socket_mat=ink,opening=44,bony=True,
+                 axis=centers[lower]-centers[hand])
 
 
 def leg(s,side):
@@ -647,8 +632,10 @@ def bake_recesses():
     for i in range(32):
         a, r = 2.39996*i, ((i+.5)/32)**.5
         rays.append(Vector((cos(a)*r, sin(a)*r, (1-r*r)**.5)))
-    rng = np.random.default_rng(4075)
+    body_rng = np.random.default_rng(4075)
     for ob in pieces:
+        # Hands draw their own flecks, so later hand edits leave the limbs alone.
+        rng = np.random.default_rng(4076) if ob.parent.name.startswith('Hand') else body_rng
         mesh = ob.data
         ao = mesh.color_attributes.new(name='Occlusion', type='BYTE_COLOR', domain='POINT')
         for v in mesh.vertices:
@@ -667,6 +654,8 @@ def bake_recesses():
             if ob.name.startswith(('Grin','LowerGlint','Placket','Closure','Moustache')):
                 strength = .35
             light = max(.33, 1-strength*shade/len(rays))
+            if ob.parent.name.startswith('Hand'):
+                light = max(.12, 1-1.1*shade/len(rays))
             if ob.active_material == cream:
                 # The deep left fold stays in the shadow of the raised collar.
                 light = (.48 + .52*light) * (.929 + .042*math.tanh(v.co.x/(16*SCALE))) * rng.uniform(.85,1)
