@@ -2437,7 +2437,7 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		var p := _parents[i]
 		var parent := _parts[p]
 		var knee: bool = i in [6, 10]
-		var k := 0.14 if knee else (0.10 if i == 2 else 0.06)
+		var k := 0.14 if knee else (0.16 if i == 2 else 0.06)
 		var target := 0.0
 		if struggle > 0:
 			k = struggle
@@ -4442,7 +4442,7 @@ func _balance(dt: float) -> void:
 			tau_max = 36.0 if not forearm else 24.0
 			alpha_ff = 0.65
 		if (punching or action == &"firefly") and leading_arm:
-			zeta = 0.72
+			zeta = 0.72 * lerpf(1.0, 1.5, clampf((Engine.physics_ticks_per_second - 60.0) / 60.0, 0.0, 1.0))
 		if braced:
 			zeta = .88
 			if distal:
