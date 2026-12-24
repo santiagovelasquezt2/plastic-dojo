@@ -613,7 +613,13 @@ func grant_spawn_shield() -> void:
 ## recovers (reference trace: limb whip on light/heavy hits). Only the stagger
 ## tiers use it; launches, throws and knockdowns keep the reference-tuned 1.35.
 const HIT_LOOSE_DAMP := {&"Head": 0.55, &"UpperArmL": 0.6, &"UpperArmR": 0.6, &"LowerArmL": 0.5, &"LowerArmR": 0.5}
+## Knockdown tumble: the same idea for launches/sweeps so the limbs flop and
+## bounce (reference: loose ragdoll sprawl) instead of holding the standing pose.
+const TUMBLE_LOOSE_DAMP := {&"Head": 0.7, &"UpperArmL": 0.7, &"UpperArmR": 0.7, &"LowerArmL": 0.6, &"LowerArmR": 0.6,
+	&"ThighL": 0.8, &"ThighR": 0.8, &"ShinL": 0.7, &"ShinR": 0.7}
 var _hit_loose := 0.0
+var _tumble_loose := 0.0
+var _hazard_hit := false  # self-sourced (hazard) knockbacks keep the reference-tuned flight
 
 
 func _apply_hit_looseness(dt: float) -> void:
@@ -621,12 +627,19 @@ func _apply_hit_looseness(dt: float) -> void:
 	if (_hit_state == HitTier.LIGHT or _hit_state == HitTier.HEAVY_STAGGER) and not knocked_down and grounded \
 			and not _throw_flight and not _throw_roll and not _wall_slammed and not is_instance_valid(held_by):
 		target = 1.0
-	if target == 0.0 and _hit_loose == 0.0:
+	var tumble := 0.0
+	if knocked_down and (_hit_state == HitTier.LAUNCH or _hit_state == HitTier.SWEEP_KNOCKDOWN) \
+			and not _hazard_hit and _getup_clip == &"" and _rise_time <= 0 and pelvis.global_position.y - _ground_y > 0.35 \
+			and not _throw_flight and not _throw_roll and not _wall_slammed and not is_instance_valid(held_by):
+		tumble = 1.0
+	if target == 0.0 and _hit_loose == 0.0 and tumble == 0.0 and _tumble_loose == 0.0:
 		return
 	_hit_loose = move_toward(_hit_loose, target, (10.0 if target > _hit_loose else 4.0) * dt)
-	for id in HIT_LOOSE_DAMP:
+	_tumble_loose = move_toward(_tumble_loose, tumble, (10.0 if tumble > _tumble_loose else 24.0) * dt)
+	for id in TUMBLE_LOOSE_DAMP:
+		var base := lerpf(1.35, HIT_LOOSE_DAMP.get(id, 1.35), _hit_loose)
 		var body: RigidBody3D = bodies[id]
-		body.angular_damp = lerpf(1.35, HIT_LOOSE_DAMP[id], _hit_loose)
+		body.angular_damp = lerpf(base, TUMBLE_LOOSE_DAMP[id], _tumble_loose)
 
 
 func _physics_process(dt: float) -> void:
@@ -1837,6 +1850,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		stagger_speed := 0.0) -> bool:
 	if team >= 0 and source != self and source.team == team:
 		return false
+	_hazard_hit = source == self
 	if spawn_shield > 0.0 and source != self:
 		return false
 	if incoming == Vector3.ZERO:
