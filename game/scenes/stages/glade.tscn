@@ -95,8 +95,14 @@ void fragment() {
     // Near bright openings, diffuse more of the distant cliff silhouette.
     float glare = smoothstep(.29,.81,veil.g);
     c = mix(c, soft, .09 * glare);
-    c += scatter * (1.0 - c);
-    c += vec3(.076,.064,.018) * smoothstep(.53,.90,c.g) * sky_bloom;
+    // Short-range diffusion fills the shaded rim of backlit trunks and fighters.
+    vec3 nearby = textureLod(scene, uv, scale + 1.71).rgb;
+    float wrap = max(0.0, nearby.g - c.g) * smoothstep(.17, .70, nearby.g);
+    // Hold the sun's golden hue instead of clipping to cream: bloom less where already bright.
+    float hot = smoothstep(.62,.95,c.g);
+    c += scatter * (1.0 - c) * (1.0 - .45*hot) + vec3(.30,.25,.16)*wrap*sky_bloom;
+    c += vec3(.076,.060,.008) * smoothstep(.53,.90,c.g) * sky_bloom;
+    c.b -= .05 * hot;
     c = mix(c, halo, .045);
     c += vec3(.028,.021,.04) * (1.0 - smoothstep(.02,.37,c.g));
     c *= 1.0 - 0.27*edge;
@@ -186,3 +192,9 @@ layer = -5
 
 [node name="Diffusion" type="ColorRect" parent="Lens"]
 material = SubResource("Material_lens")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
