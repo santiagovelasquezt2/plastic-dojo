@@ -4042,8 +4042,8 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 			else:
 				# Lift hips cleanly so pelvis crest leads forward torso lean (~7 ticks)
 				# and prone quadruped push-up clears the planks before first sole plant.
-				var max_vy := 1.85 if _motion.clip == Motion.SUPINE else (1.55 if not _motion.left and not _motion.right else 1.90)
-				accel.y = clampf(gravity + error * 310 - velocity.y * 28, -25, 40)
+				var max_vy := 1.85 if _motion.clip == Motion.SUPINE else (1.90 if not _motion.left and not _motion.right else 1.90)
+				accel.y = clampf(gravity + error * 310 - velocity.y * 28, -25, 52 if (hand_push and not _sweep_rise) else 40)
 				if _sweep_rise:
 					var fast := _roll_return != 0 or absf(_slide_speed) > FAST_SWEEP
 					max_vy = 2.85 if fast else (1.55 if hand_push and not _motion.left and not _motion.right else 1.85)
