@@ -24,6 +24,12 @@ rand = rng.uniform
 noise_rng = np.random.default_rng(323)
 batches = defaultdict(lambda: ([], [], [], []))
 WHITE = (255, 255, 255)
+WIDE_STRIDE = int(__import__('os').environ.get('WIDE_STRIDE', 8))
+LEAN_GAIN = float(__import__('os').environ.get('LEAN_GAIN', .6))
+LEAN_LIFT = float(__import__('os').environ.get('LEAN_LIFT', .20))
+FAN_FLAT = float(__import__('os').environ.get('FAN_FLAT', .6))
+FACE_STRIDE = int(__import__('os').environ.get('FACE_STRIDE', 16))
+FACE_GAIN = float(__import__('os').environ.get('FACE_GAIN', .3))
 LEAN_DEPTH = float(__import__('os').environ.get('LEAN_DEPTH', 215))
 
 
@@ -630,6 +636,18 @@ def carving(lean):
     gold = smooth_band(np.minimum(power,176),1)
     gold += .32*(gold-smooth_band(gold,4))
     power = np.where(ornament,.76*gold+.24*power,power)
+    # v19: block-scale local contrast. Reference's stone faces swing from near-black crevices to
+    # yellow-green planes (F1 face std 24.8, F3 tilted brow 26.1); ours were evenly lit. Unsharp
+    # against a wide blur (mean preserving), then restore the tilted brow's lost luminance.
+    wide_mid = smooth_band(smooth_band(power,WIDE_STRIDE),WIDE_STRIDE)
+    if lean:
+        brow = ridge(y+85,38)*(abs(x)<120)
+        power = power+LEAN_GAIN*brow*(power-wide_mid)
+        power *= 1+LEAN_LIFT*brow
+    else:
+        zone = np.clip(1.2*spot(0,-32,95,30),0,1)
+        wide_face = smooth_band(smooth_band(power,FACE_STRIDE),FACE_STRIDE)
+        power = power+FACE_GAIN*zone*(power-wide_face)
     # Mossy bronze in half-light with desaturated wet highlights.
     rgb = np.stack([power*.925+7,power*.967+5,power*.366+6],-1)
     rgb += spot(94,-18,18,89)[...,None]*[4,-3,1]
@@ -803,6 +821,10 @@ def timber():
     for x,w in [(269,5.8),(350.5,7.0)]:
         tube([(x+.26*sin(t*8),81+121*t,24,w*(.55+.015*sin(34*t)),.90+.07*t)
               for t in np.linspace(0,1,35)],(15,16,10),12,1,-2.25,True,True,matte=True)
+    # v19: +d is farther from the camera and cast() keeps the F1 screen position fixed, so the
+    # far underside edge (never seen from the wide cameras) only moves the close F3 view. Pull it
+    # nearer so the F3 camera sees ~reference's thin underside band instead of a 12 px slab.
+    FAR_BOTTOM = 7
     rows = []
     timber_rng = random.Random(91)
     for x in [234,*range(237,369,3),372]:
@@ -812,7 +834,7 @@ def timber():
         # Darker, desaturated weathered olive-charcoal timber (less warm red-brown).
         for j,(d,y,c) in enumerate([(19,197.8,(16,16,12)),(0,201,(15,14,10)),
                 (-16,201,(13,13,10)),(-18,202,(11,11,9)),(-18,204,(9,9,7)),
-                (-18,200.5+h,(8,8,6)),(-16,201.5+h,(5,5,4)),(19,201+h,(4,4,3)),
+                (-18,200.5+h,(8,8,6)),(-16,201.5+h,(5,5,4)),(FAR_BOTTOM,201+h,(4,4,3)),
                 (19,197.8,(8,8,6))]):
             if j>=3:
                 y += .62*sin(.21*x+j*.5)+.34*cos(.39*x)+.28*sin(x*1.7+j)
@@ -843,7 +865,7 @@ def timber():
     xs = list(range(264,368,6))
     rows = []
     for yy,col in [(213.6,(62,60,28)),(216.4,(40,39,18)),(218.6,(18,18,9))]:
-        rows.append([(cast(x,yy+ledge_rng.uniform(-.45,.45)+.5*sin(x*.21),12),
+        rows.append([(cast(x,yy+ledge_rng.uniform(-.45,.45)+.5*sin(x*.21),-8),
                       tint(col,ledge_rng.uniform(.82,1.12)*(1-.45*abs(x-318)/60)),
                       ((x-262)/116*.4,.12+.02*(yy-213))) for x in xs])
     grid("grain",rows)
@@ -859,8 +881,14 @@ def stairs():
     front = [149,177,229,247,319,409,477,495]
     top = [279,281,282,282,284,285,278,274]
     bottom = [295,297,306,312,317,320,314,301]
+    # v19: the fan's front edge was lifted at the ends purely in screen space (295..320), which the
+    # low F3 camera reads as a bowed bowl. cast() keeps the F1/F2-visible screen position fixed for
+    # any depth, so trade part of that height bow for plan depth (ends sit farther back, centre
+    # nearer): a true plan-view arc that stays near-straight from eye level.
+    ref = bottom[3]-180
+    fan = [FAN_FLAT*F*(ref/(b-180)-1) for b in bottom]
     def place(i,t):
-        return (rear[i]+(front[i]-rear[i])*t,top[i]+(bottom[i]-top[i])*t,76-t*39)
+        return (rear[i]+(front[i]-rear[i])*t,top[i]+(bottom[i]-top[i])*t,76-t*39+fan[i])
     def stone(i):
         # Grungy, weathered desaturated greenish-slate matching console's luminance (p95 ~56).
         return tint((53,61,51),[.46,.52,.59,.68,.92,1.02,.88,.63][i])
@@ -1507,7 +1535,7 @@ def canopy():
 def flowers():
     # Matte, dusty-violet woodland blossom clusters (no glossy white specular dots).
     for x,y,s,k,stem in [(116,239,.80,0.78,-11),(131,252,.58,0.74,-8),
-                         (574,206,.94,.68,14),(564,224,.94,.64,6)]:
+                         (581,208,.78,.42,24),(571,224,.76,.40,30)]:  # v19: smaller, dimmer, stems lean down-right like reference F1/F2
         base = 273 if x<200 else 241
         tube([(x+stem*t,y+(base-y)*t,32,1.13-.49*sin(pi*t),.88)
               for t in (0,.21,.46,.83,1)],(29,28,21),7)
