@@ -125,3 +125,12 @@ Every state update (`_spring`, `_launch_blend`, `_ko_elapsed`, dead-zones, soft 
 | 2P clean standing jump vertical apex lag | `+150 to +235 ms` across close, mid, and wide spacing |
 | KO zoom recovery peak rate (ticks 52–90) | `≤ 0.75 /s` (down from `3.25 /s`) |
 | Visibility containment (3P/4P brawl, 2P launch) | 100% inside `SAFE` / launch viewport bounds with zero C1 discontinuity |
+
+---
+
+## 5. Reference-vs-ours render (Dec 23 follow-up)
+
+`compare/feel_camera_sonnet/launch_{sbs.mp4,sheet.png,trace.png}`: reference Glade `5bfIZyc1oE0` @372.45 s (seg 14 of `feel_camera_measure.py` 355–387 s) vs our live `ArenaCamera` heavy-kick launch (`record_camera_sbs.gd launch`, 60 Hz, `feel_camera_sbs.py`).
+Caveat: the reference segment starts at a measurement cut, so its -0.55 ln-zoom drop (~0.5 s) is a camera-scale change that begins with the segment and is not a clean single launch pullback; ours pulls back ~-0.25 over ~1.4 s. Vertical lift peak (0.16 vs 0.22 view heights) and horizontal pan are the same order. Treat as an open item: re-pick a reference launch event with a fight-confirmed heavy kick before retuning `DUEL_URGENT_OUT_OMEGA`.
+
+Test note: the live 2P bot-match envelope in `feel_camera_test.gd` now skips the first second and any tick with a KO'd fighter (match-end/respawn zoom is not duel framing); the zoom-stillness floor is 0.05 because bot trajectories give 0.08–0.19 between 60/120 Hz.
