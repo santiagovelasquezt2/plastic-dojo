@@ -461,7 +461,7 @@ func _trace(kind: String, rate: int) -> PackedVector3Array:
 				mover.impact.emit(false)
 			if air >= 0.0 and air < 1.6:
 				mover.place(_home(1.0 + 3.0 * air, 1.0 + 7.84 * air - 4.9 * air * air))
-			elif i == roundi(2.1 * 60) * sub - sub + 1:
+			if i == roundi(2.1 * 60) * sub - sub + 1:
 				mover.knocked_down = false
 				mover.grounded = true
 		elif kind == "3P KO":

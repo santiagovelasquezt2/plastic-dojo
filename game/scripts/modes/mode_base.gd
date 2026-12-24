@@ -29,6 +29,11 @@ var _last_attacker := PackedInt32Array()
 var _credit_left := PackedInt32Array()
 
 
+## What the shared camera keeps in the shot besides the fighters.
+func camera_targets() -> Array[Node3D]:
+	return focus
+
+
 func setup(level: Node3D, players: Array[Fighter], seconds: int, score_limit: int) -> void:
 	stage = level
 	fighters = players
