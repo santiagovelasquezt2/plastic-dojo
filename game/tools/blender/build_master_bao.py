@@ -56,7 +56,7 @@ def part(name, parent, p):
     return node
 
 
-def grid(parent, name, mat, rows, closed=True, uv_y=None, uv_x=None):
+def grid(parent, name, mat, rows, closed=True, uv_y=None, uv_x=None, caps=(0,-1)):
     """Shared ring topology with a per-loop UV split. Caps use planar UVs."""
     n, m = len(rows[0]), len(rows)
     verts = [xyz(p)-centers[parent] for row in rows for p in row]
@@ -71,7 +71,7 @@ def grid(parent, name, mat, rows, closed=True, uv_y=None, uv_x=None):
             maps.append([(us[i],1-vs[j]),(us[i],1-vs[j+1]),
                          (us[i+1],1-vs[j+1]),(us[i+1],1-vs[j])])
     if closed:
-        for j in (0,m-1):
+        for j in [k % m for k in caps]:
             order = range(n) if j == 0 else reversed(range(n))
             faces.append([n*j+i for i in order])
             maps.append([(.5+.48*sin(2*pi*k/n),.5+.48*cos(2*pi*k/n)) for k in faces[-1]])
@@ -101,7 +101,7 @@ def spline(keys, steps):
     return out+[pts[-1]]
 
 
-def loft(parent,name,mat,keys,steps=3,n=32,warp=None):
+def loft(parent,name,mat,keys,steps=3,n=32,warp=None,caps=(0,-1)):
     # Each section is (height, lateral radius, depth radius, x, depth).
     rows = []
     steps = min(steps, 2 if warp is None else 4)
@@ -114,7 +114,7 @@ def loft(parent,name,mat,keys,steps=3,n=32,warp=None):
             p = (x,y,z) if warp is None else warp(x,y,z,a)
             row.append((cx+p[0],p[1],cz+p[2]))
         rows.append(row)
-    return grid(parent,name,mat,rows)
+    return grid(parent,name,mat,rows,caps=caps)
 
 
 def ball(parent,name,mat,p,r,n=10):
@@ -184,8 +184,8 @@ amber = material('Golden temple', '#bb884f', .46)
 ivory = material('Ivory hair', '#f7dfbf', .375)
 tooth = material('Enamel', '#ccb1a9', .479)
 gum = material('Gums', '#854639', .46)
-cream = material('Cream jacket', '#dfcbbb', .36)
-pants = material('Ivory trousers', '#e1c8b1', .448)
+cream = material('Cream jacket', '#ead8cc', .36)
+pants = material('Ivory trousers', '#eed6bf', .43)
 seam = material('Recesses', '#88664f', .44)
 band = material('Waist binding', '#90774a', .36)
 green = material('Olive panels', '#637321', .39)
@@ -550,52 +550,76 @@ def jacket():
 jacket()
 
 
+# The joints of active_ragdoll_fighter.gd on this 334-unit ruler. The seam at
+# 203 in G 40.75 is the biceps swivel. The elbow is the next one down, as on
+# every other fighter, so the arm folds where the physics folds it.
+def rig(y):
+    return 417 - (420-y)*334/335
+
+
+SHOULDER, ELBOW, HIP, KNEE = rig(185), rig(222), rig(253), rig(313)
+
+
 def arm(s,side):
-    upper = part('UpperArm'+side,torso,(43*s,182,0))
-    lower = part('LowerArm'+side,upper,(48*s,204,0))
+    upper = part('UpperArm'+side,torso,(44*s,SHOULDER,0))
+    lower = part('LowerArm'+side,upper,(50*s,ELBOW,0))
     hand = part('Hand'+side,lower,(56*s,257,2))
     joint(upper,'Shoulder',cream,9.5,55,.76,side,(s,.15,0))
-    loft(upper,'Sleeve',cream,[(175,5.1,7,40*s),(179,8.65,9,41*s),(186,10,10,43*s),
-        (191,8,8,46*s),(194,9.7,9.8,46*s),(197,8.7,9.1,47*s),(200,10,10,47*s),
-        (203,8.6,8.6,47*s)],2,16,lambda x,y,z,a:(x,y+.23*x*s+.8*sin(3*a),z))
-    joint(lower,'Elbow',cream,8.4,42,.72,side,(5*s,20,0))
-    loft(lower,'SleeveFolds',cream,[(202,8.5,8.5,48*s),(209,9,9,49*s),
-        (215,8.25,8,50*s),(219,9.8,9.8,51*s),(223,8.4,8.4,51*s),
-        (228,10,10,52*s),(233,8.4,8.4,52*s)],2,16,
-        lambda x,y,z,a:(x,y-.19*s*x+.8*sin(3*a+.17*y),z))
-    loft(lower,'Turnback',cream,[(223,8.4,8.4,52*s),(226,10,10,52*s),
-        (233,10.4,10.5,53*s),(235,10,10,53*s),(235,7,7,53*s)],2,16,
-        lambda x,y,z,a:(x,y-.19*s*x+.74*sin(3*a+.27*y),z))
-    loft(lower,'Forearm',skin,[(232,6,6,52*s),(236,6.7,6.7,53*s),
-        (248,5.6,5.6,55*s,1),(251,6,6,55*s,2),(251,4,4,55*s,2)],2)
+
+    def rumple(x,y,z,a):
+        return x,y-.12*s*x+.7*sin(3*a+.17*y),z
+
+    loft(upper,'Sleeve',cream,[(174,5.1,7,41*s),(178,8.65,9,42*s),(185,10,10,43.5*s),
+        (190,8.6,8.6,45*s),(194,9.8,9.9,46*s),(197,8.9,9.2,46.5*s),(200.5,10.2,10.2,47*s),
+        (202.3,8.8,8.8,47*s)],2,20,lambda x,y,z,a:(x,y+.2*x*s+.6*sin(3*a),z))
+    loft(upper,'SwivelCut',seam,[(200,8.2,8.2,47*s),(205,8.2,8.2,47.4*s)],1,16)
+    loft(upper,'LowerSleeve',cream,[(203.4,8.4,8.4,47.3*s),(205.2,10,10,47.5*s),(209,9.2,9.2,48*s),
+        (213,10.1,10.1,48.7*s),(217,9.6,9.6,49.3*s),(ELBOW-.4,8.8,8.8,49.8*s)],2,20,rumple)
+    joint(lower,'Elbow',cream,8.7,72,.5,side,(6*s,37,0))
+    loft(lower,'SleeveFolds',cream,[(ELBOW+.2,8.6,8.6,50*s),(222,9.8,9.8,50.4*s),
+        (225,8.9,8.9,51*s),(227.5,9.7,9.7,51.6*s)],2,20,rumple,caps=(0,))
+    loft(lower,'Turnback',cream,[(225,8.8,8.8,51.2*s),(227,10.6,10.6,51.6*s),
+        (231,11,11,52.2*s),(234.6,10.7,10.7,52.8*s),(235.4,9.6,9.6,52.9*s),(234,8.4,8.4,52.8*s)],2,20,
+        rumple,caps=())
+    loft(lower,'CuffHollow',ink,[(234.6,8.5,8.5,52.8*s),(230,7,7,52.2*s)],1,20,rumple,caps=(-1,))
+    loft(lower,'Forearm',skin,[(229,6.4,6.4,52*s),(236,6.9,6.9,53*s),
+        (247,6.3,6.3,55*s,1),(251,6.3,6.3,55*s,2)],2)
     # The shared fist with the old man's thinner fingers and raised tendons.
     fist_fit.fit(hand,s,SCALE,skin,socket_mat=ink,opening=44,bony=True,
                  axis=centers[lower]-centers[hand])
 
 
 def leg(s,side):
-    thigh = part('Thigh'+side,pelvis,(15*s,253,0))
-    shin = part('Shin'+side,thigh,(21*s,316,1))
+    thigh = part('Thigh'+side,pelvis,(16*s,HIP,0))
+    shin = part('Shin'+side,thigh,(21*s,KNEE,0))
     foot = part('Foot'+side,shin,(26*s,383,0))
     joint(thigh,'Hip',pants,13.7,77,1,side)
-    joint(shin,'Knee',skin,7.33,52,.8,side,(6*s,63,1))
+    joint(shin,'Knee',pants,11.9,74,.5,side,(5*s,KNEE-HIP,0))
 
     def wrinkle(x,y,z,a):
-        v = y+.67*x*s+2.2*sin(a*3)+1.3*s
-        w = y-.77*x*s+1.3*sin(a*4)-s
-        f = (2.4*exp(-((v-291)/4)**2)-1.5*exp(-((v-296)/3)**2)
-             + 2.1*exp(-((w-301)/3)**2)-1.2*exp(-((w-305)/2.7)**2)
-             + 1.4*sin(6*a+.078*y) + .76*sin(4*a-.13*y)
-             - 3.5*exp(-((x*s+7-.49*(y-262))/3.3)**2-((y-269)/17)**2))
+        # G 40.75: one long fold from the hip to the inner knee, one crossing
+        # it, both broad and soft. The cloth between them is smooth.
+        front = .5+.5*cos(a)
+        v = y+.67*x*s
+        w = y-.77*x*s
+        f = (1.9*exp(-((v-288)/4.6)**2)-1.4*exp(-((v-295)/4)**2)
+             + 1.7*exp(-((w-298)/4)**2)-1.1*exp(-((w-303.5)/3.4)**2))*front
+        f += .55*sin(4*a+.05*y)-1.6*exp(-((x*s+7-.49*(y-262))/4)**2-((y-269)/15)**2)*front
+        f *= 1-.9*exp(-((y-KNEE)/5)**2)
         return x+f*sin(a),y,z+f*cos(a)
 
-    loft(thigh,'Trousers',pants,[(248,13.8,16,14*s),(258,15.9,16.8,13.3*s),
-         (270,15.9,16,15*s),(287,14.6,15,18.5*s),(297,14.4,15,20*s),
-         (305,12,12,21*s),(310,9.7,10,21*s)],4,24,wrinkle)
-    loft(thigh,'KneeCuff',pants,[(306,10,10,21*s),(308,11,11,21*s),
-         (312,10,10,21*s),(314,8,8,21*s)],2)
-    loft(shin,'Shank',skin,[(319,6.32,6.32,21*s,1),(323,6.23,6.23,21*s,1),
-         (339,5.2,5.25,22*s,1),(364,4.55,4.6,24*s),(374,5.2,5.2,25*s),
+    loft(thigh,'Trousers',pants,[(243,12.4,14.6,14.6*s),(HIP,14.9,16.6,14.4*s),
+         (262,15.8,16.8,14.4*s),(275,15.6,16,16*s),(289,14.7,15,18.6*s),(299,14,14.4,20*s),
+         (KNEE,12.6,12.8,21*s)],4,26,wrinkle)
+    # The editor narrows this band by name. It sits inside the knee ball.
+    loft(thigh,'KneeCuff',pants,[(KNEE-5,11,11,21*s),(KNEE-3,11.3,11.3,21*s),
+         (KNEE,10.6,10.6,21*s)],2)
+    # The gathered hem wraps over the top of the shin and turns with it.
+    loft(shin,'ShinCuff',pants,[(KNEE,12.6,12.8,21*s),(313,12.3,12.5,21*s),(316.5,10.6,10.8,21*s),
+         (318,10.2,10.3,21*s),(319.6,10,10,21*s),(320.6,8.9,8.9,21*s),(319.4,7.2,7.2,21*s)],2,24,
+         lambda x,y,z,a:(x*(1+.02*sin(9*a)*min(1,(y-KNEE)/5)),y+.5*sin(3*a+s)*min(1,(y-KNEE)/5),z))
+    loft(shin,'Shank',skin,[(316,6.9,6.9,21*s,.6),(323,6.5,6.6,21.2*s,.8),
+         (339,5,5.3,22*s,.8),(362,4.1,4.3,24*s),(373,4.9,5,25*s),
          (377,6.65,6.6,25*s),(378,4,4,26*s)],3,28)
     joint(foot,'Ankle',skin,6.45,49,.85,side,(5*s,67,-1))
     loft(foot,'Instep',bronze,[(387,5.4,6,26*s),(391,6.9,9,26*s),
@@ -658,7 +682,7 @@ def bake_recesses():
                 light = max(.12, 1-1.1*shade/len(rays))
             if ob.active_material == cream:
                 # The deep left fold stays in the shadow of the raised collar.
-                light = (.48 + .52*light) * (.929 + .042*math.tanh(v.co.x/(16*SCALE))) * rng.uniform(.85,1)
+                light = (.48 + .52*light) * (.985 + .015*math.tanh(v.co.x/(16*SCALE))) * rng.uniform(.93,1)
                 if ob.parent == torso:
                     y = 232-v.co.z/SCALE
                     light *= 1-.49*exp(-((y-164)/8.4)**2-(v.co.x/(24*SCALE))**2)
@@ -695,6 +719,8 @@ def bake_recesses():
                 light *= .64
             if ob.name.startswith('Turnback'):
                 light *= .82
+            if ob.name.startswith(('ElbowBall','KneeBall','HipBall')):
+                light = max(light,.84)  # Hidden at rest, on show in a fold.
             ao.data[v.index].color = (light, light**1.14, light**1.2, 1)
 
 bake_recesses()
