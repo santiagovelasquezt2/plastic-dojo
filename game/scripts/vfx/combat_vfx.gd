@@ -10,14 +10,15 @@ const GOLD := Color("fef18e")
 const ICE := Color("a7e5fc")
 const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
-const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step"]
+const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step", &"ceramic_dust"]
 const LENGTH := {
 	&"paper_trail": 38, &"park_hit": 12, &"park_flash": 13, &"red_slash": 6, &"down_guard": 15, &"wood_dust": 21,
 	&"grab": 9, &"wall_slam": 24,
 	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"recovery_ring": 24, &"parry": 9,
 	&"punch": 16, &"kick": 16, &"target_break": 7, &"chi_spark": 12,
-	&"pot_hit": 12, &"throw_trail": 9, &"fire_trail": 14, &"return_arc": 12,
+	&"pot_hit": 16, &"pot_break": 16, &"gold_pot_break": 16, &"ceramic_dust": 16,
+	&"throw_trail": 9, &"fire_trail": 14, &"return_arc": 12,
 	&"hit": 16, &"weapon_hit": 6, &"staff_break": 34, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
@@ -273,12 +274,28 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 				if kind == &"smoke":
 					_spawn(&"wall_dust", point).heavy = true
 				return
+	if kind in [&"pot_break", &"gold_pot_break"]:
+		var is_gold := kind == &"gold_pot_break"
+		var matched := false
+		for existing in _bursts:
+			if existing.frame <= 1.0 and existing.origin.distance_squared_to(point) < 1.44:
+				if existing.kind == &"pot_hit":
+					existing.heavy = is_gold
+					matched = true
+				elif existing.kind == &"ceramic_dust":
+					existing.heavy = is_gold
+		if not matched:
+			_spawn(&"pot_hit", point).heavy = is_gold
+			_spawn(&"ceramic_dust", point).heavy = is_gold
+		return
 	if kind in [&"weapon_hit", &"air_hit", &"pot_hit"] and not _bursts.is_empty():
 		var contact := _bursts.back() as Effect
 		var replaces := contact.kind in [&"punch", &"kick"] if kind == &"air_hit" else contact.kind == &"hit"
 		if replaces and contact.frame == 0 and contact.origin == point:
 			var short_swing := kind == &"weapon_hit" and fighter and fighter.held_prop and fighter.held_prop.short_swing
 			contact.kind = &"punch" if short_swing else kind
+			if kind == &"pot_hit":
+				_spawn(&"ceramic_dust", point)
 			return
 	if kind == &"chi_pulse" and fighter and fighter.action == &"meditate":
 		# A sustained heal brightens the torso aura. Keep the travelling
@@ -299,6 +316,8 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 		effect.compact = small_sparks and kind in [&"hit", &"punch"]
 		if kind in [&"punch", &"kick"] and fighter:
 			effect.heavy = fighter.action in [&"heavy_punch", &"heavy_kick"]
+		elif kind == &"pot_hit":
+			_spawn(&"ceramic_dust", point)
 		elif kind == &"firefly_burst":
 			# Trail rings recede along the incoming dash, including left
 			# and diagonal strikes. The detonation stays at the impact.
@@ -874,20 +893,43 @@ func _draw_burst(effect: Effect) -> void:
 			_glow(mid, .34 * heat, Color("ff8014"), .65 * heat)
 			_stamp(FLAME, mid, Vector2.ONE * (.24 * heat), Color("ffd84a"), .75 * heat, effect.phase + f * .2)
 		&"pot_hit":
-			var hot := 1.0 - smoothstep(.15, 1.0, t)
-			var flash := 1.0 - smoothstep(0.0, .62, t)
-			_glow(Vector2.ZERO, 1.12 + .22 * t, Color("ff6314"), hot)
-			_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * (.58 + .24 * t), Color("ff921c"), hot, effect.phase + f * .07)
-			_stamp(FLAME, Vector2.ZERO, Vector2.ONE * (.48 + .16 * t), Color("ffcf2b"), hot, -effect.phase - f * .09)
-			_glow(Vector2.ZERO, .54, Color("ffe055"), flash)
-			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * .36, Color("fff9b0"), flash)
-			for i in 8:
-				var bearing := effect.phase + i * 2.4
-				_stamp(PLUME, Vector2.from_angle(bearing) * (.14 + .12 * t), Vector2(.32, .11),
-						Color("ffd030") if i % 2 else Color("fffad0"), hot, bearing)
-			for i in 11:
-				var axis := Vector2.from_angle(effect.phase + i * 2.4)
-				_line(axis * .08, axis * (.20 + .30 * t), .028, GOLD, fade)
+			# T 3801–3814 / S 79950–79969: brief soft honey-gold to cream flash
+			# (f=0..7, no orange fireball or hard spokes), then pinpoint gold sparks.
+			var gold_pot := effect.heavy
+			var flash := smoothstep(-0.5, 1.0, f) * (1.0 - smoothstep(3.0, 8.0, f))
+			var core := smoothstep(-0.5, 0.8, f) * (1.0 - smoothstep(2.0, 5.8, f))
+			if flash > 0.01:
+				var halo := Color("ffd048") if gold_pot else Color("ffa930")
+				var mid := Color("ffea85") if gold_pot else Color("ffdf72")
+				_glow(Vector2.ZERO, .72 + .18 * smoothstep(0.0, 5.0, f), halo, flash * .48)
+				_glow(Vector2.ZERO, .44 + .10 * smoothstep(0.0, 4.0, f), mid, flash * .62)
+				_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (.18 + .05 * core), Color("fffce8"), core * .76)
+				if core > 0.02:
+					for i in 4:
+						var a := effect.phase + i * PI * .5
+						_stamp(RAY, Vector2.from_angle(a) * .07, Vector2(.22, .032), Color("fff2b8"), core * .22, a)
+			var spark_tint := Color("ffea70") if gold_pot else Color("ffd666")
+			for i in 24:
+				var jitter := sin(i * 4.73 + effect.phase) * .28
+				var seed_a := effect.phase + i * 2.39996 + jitter
+				var dir := Vector2.from_angle(seed_a)
+				var spd := .20 + .72 * fmod(i * .61803 + .17 * absf(sin(i * 3.1)), 1.0)
+				var pos := dir * spd * (1.0 - pow(1.0 - t, 2.3)) * .80 + Vector2.DOWN * (.22 * t * t)
+				var twinkle := .62 + .38 * sin(f * .9 + i * 2.3)
+				var life := smoothstep(0.0, 1.5, f) * (1.0 - smoothstep(.30 + .50 * fmod(i * .38197, 1.0), 1.0, t))
+				var dot := (.014 + .012 * (i % 3)) * (1.0 - .30 * t)
+				_glow(pos, dot * 2.4, spark_tint, life * twinkle * .55)
+				_stamp(BEAD, pos, Vector2.ONE * dot, Color("fffbe0") if i % 3 else spark_tint, life * twinkle * .9)
+		&"ceramic_dust":
+			var spread := 1.0 - pow(1.0 - t, 2.6)
+			var dust_alpha := smoothstep(0.0, 2.0, f) * (1.0 - smoothstep(5.0, 16.0, f))
+			for i in 9:
+				var a := effect.phase + i * 2.39996
+				var r := (.10 + .34 * fmod(i * .61803, 1.0)) * spread
+				var pos := Vector2.from_angle(a) * r + Vector2(0, .06 * t - .12 * t * t)
+				var sz := (.16 + .22 * spread) * (.78 + .18 * (i % 3))
+				var tint := Color("e6d084") if effect.heavy else Color("cfc0a8").lerp(Color("e5d8c2"), float(i % 2))
+				_stamp(CLOUD, pos, Vector2.ONE * sz, tint, .34 * dust_alpha, a + t * .4)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .65 + .15 * t, Color("ffe0bf"), alpha * .89)

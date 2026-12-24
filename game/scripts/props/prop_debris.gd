@@ -4,7 +4,7 @@ extends Node3D
 var age := 0.0
 # Fragment scenes share immutable meshes. Identical names on different props
 # need not describe the same hull.
-const CHIP_SCALE := .54
+const CHIP_SCALE := .76
 static var _hulls: Dictionary[Mesh, ConvexPolygonShape3D] = {}
 
 
@@ -24,7 +24,7 @@ class Fragment extends RigidBody3D:
 				break
 
 
-func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bool, forward := false) -> void:
+func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bool, forward := false, gold := false) -> void:
 	var source := scene.instantiate()
 	var index := 0
 	for piece: MeshInstance3D in source.get_children():
@@ -68,7 +68,7 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 		if forward:
 			# A direct throw sheds the shell along the incoming line.
 			# Use a separate scaled hull to keep the cached shape immutable.
-			var scale_up := 1.52
+			var scale_up := 1.08
 			piece.scale *= scale_up
 			collider.scale *= scale_up
 			body.linear_velocity = Vector3(velocity.x * (.19 + .036 * index), -1.7 + radial.y, radial.z * 1.35)
@@ -78,32 +78,37 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 		index += 1
 	source.free()
 	if not crate:
-		_flecks(pose.origin)
+		_flecks(pose.origin, gold)
 
 
-func _flecks(point: Vector3) -> void:
-	var chips := CPUParticles3D.new()
-	var chip := BoxMesh.new()
-	chip.size = Vector3(.018, .012, .007)
-	var ceramic := StandardMaterial3D.new()
-	ceramic.albedo_color = Color("cab9a3")
-	chip.material = ceramic
-	chips.use_fixed_seed = true
-	chips.seed = 3801
-	chips.mesh = chip
-	chips.amount = 17
-	chips.one_shot = true
-	chips.explosiveness = 1
-	chips.lifetime = .4
-	chips.direction = Vector3.UP
-	chips.spread = 115
-	chips.initial_velocity_min = 1.5
-	chips.initial_velocity_max = 5
-	chips.gravity = Vector3.DOWN * 20
-	chips.angular_velocity_max = 540
-	add_child(chips)
-	chips.global_position = point
-	chips.restart()
+func _flecks(point: Vector3, gold := false) -> void:
+	for pass_i in 2:
+		var chips := CPUParticles3D.new()
+		var chip := BoxMesh.new()
+		chip.size = Vector3(.026, .016, .008) if pass_i == 0 else Vector3(.018, .012, .006)
+		var ceramic := StandardMaterial3D.new()
+		# Mix pale unglazed interior chips with darker exterior ceramic flakes.
+		if gold:
+			ceramic.albedo_color = Color("f6df74") if pass_i == 0 else Color("c99c28")
+		else:
+			ceramic.albedo_color = Color("ded2be") if pass_i == 0 else Color("8c7a67")
+		chip.material = ceramic
+		chips.use_fixed_seed = true
+		chips.seed = 3801 + pass_i * 17
+		chips.mesh = chip
+		chips.amount = 14 if pass_i == 0 else 10
+		chips.one_shot = true
+		chips.explosiveness = 1
+		chips.lifetime = .45
+		chips.direction = Vector3.UP
+		chips.spread = 120
+		chips.initial_velocity_min = 1.4
+		chips.initial_velocity_max = 4.8
+		chips.gravity = Vector3.DOWN * 18
+		chips.angular_velocity_max = 560
+		add_child(chips)
+		chips.global_position = point
+		chips.restart()
 
 
 func _physics_process(dt: float) -> void:

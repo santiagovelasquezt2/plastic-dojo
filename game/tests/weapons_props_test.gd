@@ -30,6 +30,7 @@ func _wait(frames: int) -> void:
 func _run() -> void:
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "backend")
 	_check_v21_assets()
+	_check_pot_fx()
 	for hz in [60, 120]:
 		rate = hz
 		Engine.physics_ticks_per_second = rate
@@ -244,3 +245,133 @@ func _check_v21_assets() -> void:
 	root.add_child(closeup)
 	_check(closeup.find_children("*", "MeshInstance3D", true, false).size() >= 16, "closeup showcase meshes")
 	closeup.free()
+
+
+func _check_pot_fx() -> void:
+	# 1. Clay pot rim must not be chalk-brighter than body (T 3794).
+	var clay_scene := (load("res://assets/props/clay_pot.glb") as PackedScene).instantiate()
+	var clay_mi := clay_scene.get_node("Pot") as MeshInstance3D
+	var clay_mat := clay_mi.mesh.surface_get_material(0) as StandardMaterial3D
+	var clay_img := clay_mat.albedo_texture.get_image()
+	clay_img.decompress()
+	var h := clay_img.get_height()
+	var w := clay_img.get_width()
+	var band_h := h / 6
+	var body_lum := 0.0
+	var rim_lum := 0.0
+	var n := 0
+	for y in range(16, band_h - 16, 4):
+		for x in range(8, w - 8, 8):
+			body_lum += clay_img.get_pixel(x, y).get_luminance()
+			rim_lum += clay_img.get_pixel(x, band_h + y).get_luminance()
+			n += 1
+	body_lum /= n
+	rim_lum /= n
+	_check(rim_lum <= body_lum * 1.32, "clay_pot rim stays mid-taupe (ratio=%.2f)" % (rim_lum / maxf(body_lum, .001)))
+	clay_scene.free()
+
+	# 2. Gold pot handles must be sculpted thick loops (P 1951), not thin wire.
+	var gold_scene := (load("res://assets/props/gold_pot.glb") as PackedScene).instantiate()
+	var gold_mi := gold_scene.get_node("Pot") as MeshInstance3D
+	var verts := gold_mi.mesh.get_faces()
+	var z_min := INF
+	var z_max := -INF
+	var max_abs_x := 0.0
+	for v: Vector3 in verts:
+		max_abs_x = maxf(max_abs_x, absf(v.x))
+		if v.x > 0.345 and absf(v.y) < 0.08:
+			# Note glTF Y-up: Blender Z -> Godot Y, Blender Y -> Godot -Z
+			if absf(v.y - (-0.01)) < 0.06:
+				z_min = minf(z_min, v.y)
+				z_max = maxf(z_max, v.y)
+	# Measure cross-section thickness along Godot Z axis at outer loop (x > 0.34).
+	var cz_min := INF
+	var cz_max := -INF
+	for v: Vector3 in verts:
+		if v.x > 0.340 and absf(v.y + 0.014) < 0.03:
+			cz_min = minf(cz_min, v.z)
+			cz_max = maxf(cz_max, v.z)
+	var handle_thick := cz_max - cz_min
+	_check(max_abs_x > 0.350 and max_abs_x < 0.375 and handle_thick >= 0.032,
+			"gold_pot sculpted handles (max_x=%.3f thick=%.3f)" % [max_abs_x, handle_thick])
+	gold_scene.free()
+
+	# 3. PropDebris shard scale & two-tone ceramic vs gold chip particles.
+	_check(WeaponProp.Debris.CHIP_SCALE >= 0.72, "legible non-forward ceramic CHIP_SCALE")
+	var test_root := Node3D.new()
+	root.add_child(test_root)
+	var d_clay := WeaponProp.Debris.new()
+	test_root.add_child(d_clay)
+	d_clay.scatter(load("res://assets/props/clay_shards.glb"), Transform3D.IDENTITY, Vector3.RIGHT * 4, false, false, false)
+	var clay_particles := d_clay.find_children("*", "CPUParticles3D", false, false)
+	_check(clay_particles.size() == 2, "two-tone ceramic chip bursts")
+	for child in d_clay.get_children():
+		if child is RigidBody3D:
+			var mi := child.find_children("*", "MeshInstance3D", false, false)[0] as MeshInstance3D
+			_check(mi.scale.x >= 0.72, "non-forward ceramic shard scale")
+			break
+	var d_gold := WeaponProp.Debris.new()
+	test_root.add_child(d_gold)
+	d_gold.scatter(load("res://assets/props/gold_shards.glb"), Transform3D.IDENTITY, Vector3.RIGHT * 4, false, false, true)
+	var gold_particles := d_gold.find_children("*", "CPUParticles3D", false, false)
+	_check(gold_particles.size() == 2, "two-tone gold chip bursts")
+	var gp0 := (gold_particles[0] as CPUParticles3D).mesh.material as StandardMaterial3D
+	_check(gp0.albedo_color.r > 0.85 and gp0.albedo_color.g > 0.75 and gp0.albedo_color.b < 0.6, "gold flecks tinted gold")
+	test_root.free()
+
+	# 4. CombatVFX pot_hit replaces hit fireball with brief flash + gold sparks + ceramic_dust.
+	var vfx_node: CombatVFX = load("res://scenes/vfx/combat_vfx.tscn").instantiate()
+	root.add_child(vfx_node)
+	_check(CombatVFX.LENGTH[&"pot_hit"] >= 14 and &"ceramic_dust" in CombatVFX.ALPHA_BURSTS, "pot_hit duration and dust layer")
+	vfx_node.trigger(&"hit", Vector3.ZERO)
+	vfx_node.trigger(&"pot_hit", Vector3.ZERO)
+	vfx_node.trigger(&"gold_pot_break", Vector3(0.2, 0, 0))
+	var has_hit := false
+	var has_pot := false
+	var has_dust := false
+	var pot_gold := false
+	var dust_gold := false
+	var pot_count := 0
+	for eff in vfx_node._bursts:
+		if eff.kind == &"hit":
+			has_hit = true
+		elif eff.kind == &"pot_hit":
+			has_pot = true
+			pot_gold = eff.heavy
+			pot_count += 1
+		elif eff.kind == &"ceramic_dust":
+			has_dust = true
+			dust_gold = eff.heavy
+	_check(not has_hit and has_pot and pot_count == 1 and has_dust and pot_gold and dust_gold,
+			"pot_hit upgrades hit, deduplicates gold_pot_break, spawns dust")
+	# Advance to f = 10 (after flash core died): no deep-orange fireball, gold sparks remain.
+	vfx_node.advance(10.0 / 60.0)
+	var batch := vfx_node._batch as ImmediateMesh
+	var saw_orange := false
+	var saw_spark := false
+	for s in batch.get_surface_count():
+		var arrays := batch.surface_get_arrays(s)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for c: Color in colors:
+			if c.r > 0.85 and c.g < 0.45 and c.b < 0.2 and c.a > 0.15:
+				saw_orange = true
+			if c.r > 0.80 and c.g > 0.65 and c.a > 0.15:
+				saw_spark = true
+	_check(not saw_orange and saw_spark, "f=10 has no orange fireball and keeps gold sparks")
+	# Standalone floor/wall shatter emits pot_hit + ceramic_dust.
+	vfx_node.clear()
+	vfx_node.trigger(&"pot_break", Vector3(1, 0, 0))
+	var break_kinds: Array[StringName] = []
+	for eff in vfx_node._bursts:
+		break_kinds.append(eff.kind)
+	_check(&"pot_hit" in break_kinds and &"ceramic_dust" in break_kinds, "standalone pot_break emits sparks + dust")
+	# Standalone pot_hit with an unrelated burst active spawns exactly one ceramic_dust.
+	vfx_node.clear()
+	vfx_node.trigger(&"dust", Vector3(-2, 0, 0))
+	vfx_node.trigger(&"pot_hit", Vector3(2, 0, 0))
+	var dust_count := 0
+	for eff in vfx_node._bursts:
+		if eff.kind == &"ceramic_dust":
+			dust_count += 1
+	_check(dust_count == 1, "single ceramic_dust per standalone pot_hit")
+	vfx_node.free()

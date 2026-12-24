@@ -54,7 +54,7 @@ def paint(name, colors, roughness=.28, metal=0, shards=False):
     scales = ([(7,5,11),(21,9,9),(56,25,6),(130,76,5)] if ceramic
               else fields.get(name, [(7,6,9),(30,19,5)]))
     if name == 'clay':
-        scales = [(7,5,9),(18,11,7),(46,28,5),(120,70,3)]
+        scales = [(6,4,15),(16,10,11),(42,26,7),(110,64,4)]
     elif shards:
         scales = [(6,5,5),(16,10,4),(42,24,2)]
     for i, color in enumerate(colors):
@@ -71,12 +71,12 @@ def paint(name, colors, roughness=.28, metal=0, shards=False):
                     # Fine stoneware mineral speckles under a continuous glaze
                     # on clay; clean luminous lacquer mottling on gold shards.
                     if name == 'clay':
-                        gloss_loss = .26*gloss_loss
+                        gloss_loss = .30*gloss_loss
                         if i in (0, 1, 4):
-                            if rng.random() < .030:
-                                noise -= rng.uniform(9, 22)
-                            elif rng.random() < .014:
-                                noise += rng.uniform(7, 15)
+                            if rng.random() < .024:
+                                noise -= rng.uniform(9, 20)
+                            elif rng.random() < .012:
+                                noise += rng.uniform(7, 14)
                         if i == 5:
                             gloss_loss += 65
                             noise += rng.uniform(-7, 7)
@@ -494,11 +494,12 @@ def ear(body, side, gold):
     # T 3790, T 3794, T 3799–3814: clay pot has two slender, close-hugging
     # curved side loops that read as a thin dark-shaded arc on Shard5.
     if gold:
-        path = [(.208,.151,.033),(.245,.144,.024),(.262,.127,.019),
-                (.272,.096,.016),(.304,.060,.014),(.348,.024,.013),
-                (.381,-.005,.012),(.390,-.022,.012),(.386,-.038,.012),
-                (.367,-.061,.012),(.330,-.095,.012),(.292,-.117,.015),
-                (.272,-.119,.018),(.257,-.118,.020)]
+        # P 1951, Glade 22: sculpted rounded downward-drooping ear loops
+        # (~7-10% of body diameter), tucked close to shoulder without a sharp elbow.
+        path = [(.210,.150,.030),(.245,.142,.026),(.274,.125,.023),
+                (.302,.097,.021),(.327,.062,.020),(.345,.023,.019),
+                (.352,-.014,.019),(.346,-.050,.019),(.329,-.082,.020),
+                (.305,-.106,.021),(.278,-.116,.022),(.256,-.115,.023)]
     else:
         path = [(.210,.150,.013),(.238,.150,.011),(.258,.141,.0095),
                 (.285,.116,.0085),(.315,.084,.008),(.336,.053,.0078),
@@ -662,12 +663,12 @@ def pot(mat, broken, finishes=None, *, gold=False):
         body.finish('Shard'+str(part) if broken else 'Pot',broken,finishes)
 
 
-# T 3788–3795, Glade 17/25, Review 78: darker glossy grey-brown stoneware
-# with a crisp belly glint and high-contrast pale inner rim/lip.
-for name, colors in [('clay', ['867360','cfc2b0','3a2e25','635447','b9aa96','c8b9a6']),
+# T 3788–3795, Glade 17/25: warm dusty mottled stone-taupe stoneware with
+# a mid-taupe saucer lip (no chalk-white rim) and soft glossy belly glint.
+for name, colors in [('clay', ['8b7b69','9e8e7b','3b3027','615346','aea08d','bfb09d']),
                      ('gold', ['d0a830','e4c04a','a37c24','bd8820','ebc551','f3dc86'])]:
     gold = name == 'gold'
-    glaze = paint(name, colors, .46 if gold else .24, .54 if gold else 0)
+    glaze = paint(name, colors, .46 if gold else .27, .54 if gold else 0)
     # Light returned by the surrounding brass is only present in the
     # intact pot. Exposed interiors and cut edges are rough and unpolished.
     finishes = {}
@@ -689,9 +690,9 @@ for name, colors in [('clay', ['867360','cfc2b0','3a2e25','635447','b9aa96','c8b
         glaze = paint(name, ['f0cf4c','f8de70','cfa22c','dcb33c','fae16a','f2dc80'],
                       .30,.20,shards=True)
     else:
-        # T 3810–3815, Review 78: curved shards match the darker glossy
-        # grey-brown exterior with pale high-contrast interior & break edges.
-        glaze = paint(name, ['806e5c','cbbda9','3a2e25','635447','cbbda8','d6c8b5'], .24)
+        # T 3810–3815: curved shards match the mottled stone-taupe exterior
+        # and rim with pale dusty unglazed interior & break edges.
+        glaze = paint(name, ['867664','9c8c79','3b3027','615346','ccc0ad','dad0be'], .27)
     biscuit = glaze.copy()
     biscuit.name = name + ' unglazed break'
     biscuit.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = .10 if gold else 0

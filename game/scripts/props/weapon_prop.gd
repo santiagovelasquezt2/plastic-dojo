@@ -793,7 +793,7 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 					# second cue changes only the just-created flash.
 					_cue(&"hit", point)
 					_source.combat_cue.emit(&"weapon_hit", point)
-				elif tumble_on_hit or chest_carry:
+				elif kind in [&"clay_pot", &"gold_pot"]:
 					_cue(&"hit", point)
 					_source.combat_cue.emit(&"pot_hit", point)
 				else:
@@ -874,7 +874,7 @@ func shatter(impulse: float, incoming := Vector3.ZERO) -> bool:
 	_detach()
 	var debris := Debris.new()
 	get_parent().add_child(debris)
-	debris.scatter(fragments, global_transform, incoming, kind == &"crate", chest_carry)
+	debris.scatter(fragments, global_transform, incoming, kind == &"crate", chest_carry, kind == &"gold_pot")
 	if contents:
 		var item := contents.instantiate() as Node3D
 		item.transform = transform

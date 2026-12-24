@@ -240,7 +240,7 @@ func _fragments() -> void:
 			if part is RigidBody3D:
 				var mesh := part.get_child(1) as MeshInstance3D
 				var shape := part.get_child(0).shape as ConvexPolygonShape3D
-				var size := 1.0 if kind == "crate" else .54
+				var size: float = 1.0 if kind == "crate" else debris.CHIP_SCALE
 				_check(mesh.scale.is_equal_approx(Vector3.ONE * size), "chip dimensions", kind)
 				# The simplified convex envelope extends past some curved
 				# faces. Compare to the same envelope in mesh coordinates.
