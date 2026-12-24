@@ -22,6 +22,7 @@ const LINK := .16
 const CHAIN_HALF := LINK * .5
 const LINK_SPACING := HANDLE_HALF + CHAIN_HALF
 const LOOSE_DAMP := .35
+const DROP_REGRAB_LOCKOUT := 0.30
 const Debris = preload("res://scripts/props/prop_debris.gd")
 
 # Rounded from object_grab_throw/measurements.json. Rightward spin is
@@ -33,9 +34,11 @@ const RELEASE_SPEED := {
 	&"fish": 14.60, &"shuriken": 31.40, &"crate": 12.0, &"nunchaku": 14.0,
 }
 const SPIN := {
-	&"clay_pot": .58, &"gold_pot": .58, &"staff": -.84, &"fish": -8.0,
+	&"clay_pot": -6.8, &"gold_pot": -6.8, &"staff": -.84, &"fish": -8.0,
 	&"crate": -2.38, &"nunchaku": -14.49, &"shuriken": -43.0,
 }
+const POT_BOUNCE := .45
+const POT_FRICTION := .55
 const GRAVITY := {&"clay_pot": 21.56, &"gold_pot": 21.56, &"crate": 19.55, &"fish": 21.79}
 const SLIDE_DECEL := {&"crate": 5.43, &"fish": 16.25, &"staff": 13.97}
 
@@ -80,10 +83,13 @@ var _deflected := false
 var _grip_offset := 0.0
 var _bend := 0.0
 var _bend_rate := 0.0
+static var _clay_rim_mat: StandardMaterial3D
 var _scales: ShaderMaterial
 var _was_carried := false
 var _rim_offset := Vector3.ZERO
 var _contacts: Array[Contact] = []
+var _drop_lockout := 0.0
+var _dropper: ActiveRagdollFighter = null
 
 
 class Contact:
@@ -112,11 +118,23 @@ func _ready() -> void:
 	_setup_part(self)
 	if kind == &"staff":
 		$Model.scale = Vector3(1, .86, .86)
-		for mesh: MeshInstance3D in $Model.find_children("*", "MeshInstance3D", true, false):
-			var lacquer := mesh.get_active_material(0).duplicate() as StandardMaterial3D
-			lacquer.albedo_color *= Color("d9b09b")
-			lacquer.roughness = .57
-			mesh.material_override = lacquer
+	if kind == &"clay_pot":
+		# Match console Glade backlit ceramic rim separation against the dark tree trunk
+		# (rAC f=3794–3802) without mutating the shared GLB material resource.
+		var pot_mesh := $Model.get_node_or_null("Pot") as MeshInstance3D
+		if pot_mesh and pot_mesh.mesh and pot_mesh.mesh.get_surface_count() > 0:
+			if _clay_rim_mat == null:
+				var base_mat := pot_mesh.get_active_material(0) as StandardMaterial3D
+				if base_mat:
+					_clay_rim_mat = base_mat.duplicate() as StandardMaterial3D
+					_clay_rim_mat.rim_enabled = true
+					_clay_rim_mat.rim = 0.60
+					_clay_rim_mat.rim_tint = 0.35
+					_clay_rim_mat.clearcoat_enabled = true
+					_clay_rim_mat.clearcoat = 0.16
+					_clay_rim_mat.clearcoat_roughness = 0.34
+			if _clay_rim_mat:
+				pot_mesh.material_override = _clay_rim_mat
 	if kind == &"fish":
 		var mesh := $Model.get_node("Fish") as MeshInstance3D
 		var paint := mesh.get_active_material(0) as StandardMaterial3D
@@ -161,7 +179,8 @@ func _setup_part(part: RigidBody3D) -> void:
 		if SLIDE_DECEL.has(kind):
 			material.friction = SLIDE_DECEL[kind] / GRAVITY.get(kind, 20.0)
 		else:
-			material.bounce = .45
+			material.bounce = POT_BOUNCE
+			material.friction = POT_FRICTION
 		part.physics_material_override = material
 	if mode_managed:
 		part.collision_mask = WORLD
@@ -226,6 +245,8 @@ func _exclude_source(exclude: bool) -> void:
 func pickup(fighter: ActiveRagdollFighter) -> bool:
 	if not available() or not is_instance_valid(fighter) or not fighter.is_inside_tree():
 		return false
+	if is_instance_valid(_dropper) and fighter == _dropper and _drop_lockout > 0.0:
+		return false
 	if fighter.health <= 0 or fighter.knocked_down or is_instance_valid(fighter.held_prop) \
 			or is_instance_valid(fighter.grip) or is_instance_valid(fighter.carrying) \
 			or is_instance_valid(fighter.held_by):
@@ -238,6 +259,8 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 	_exclude_source(true)
 	_grace = 0.0
 	_thrown = false
+	if kind == &"clay_pot" and physics_material_override:
+		physics_material_override.bounce = POT_BOUNCE
 	_skimming = false
 	_life = 0.0
 	_struck.clear()
@@ -444,7 +467,9 @@ func drop() -> void:
 
 
 func _rim_height() -> float:
-	return .46 if kind == &"crate" else .38
+	# Clay pot is built at 0.78 and gold pot at 0.88 of the base profile (Review 89).
+	# Preserve palm-above-brim clearance with modest margin for carry bobbing.
+	return .46 if kind == &"crate" else (.308 if kind == &"clay_pot" else .348)
 
 
 # While braced, the pin is on the upper back rim. Keep the physical hull
@@ -454,7 +479,8 @@ func seat_rim() -> void:
 	if _rim_offset != Vector3.ZERO:
 		return
 	var height := _rim_height()
-	_rim_offset = Vector3(0, -height, height + .01)
+	# Keep smaller clay/gold vessels clear in front of the fighter sternum.
+	_rim_offset = Vector3(0, -height, maxf(height + .01, .345))
 	# Turn the mouth or the strapped lid towards camera as the two
 	# palms close. The solver keeps its planar pin and spin axis.
 	for child: Node3D in [$Model, $Collision]:
@@ -476,8 +502,12 @@ func _detach(keep_pivot := false) -> void:
 			child.rotation.x = 0
 		global_position += global_basis * Vector3(_rim_offset.x, _rim_offset.y, 0)
 		_rim_offset = Vector3.ZERO
+	var was_holder := holder
 	if is_instance_valid(holder) and holder.held_prop == self:
 		holder.held_prop = null
+	if is_instance_valid(was_holder):
+		_dropper = was_holder
+		_drop_lockout = DROP_REGRAB_LOCKOUT
 	for part in _parts:
 		part.collision_mask |= WORLD
 	if kind == &"staff":
@@ -538,6 +568,10 @@ func consume() -> bool:
 
 
 func _physics_process(dt: float) -> void:
+	if _drop_lockout > 0.0:
+		_drop_lockout = maxf(0.0, _drop_lockout - dt)
+		if _drop_lockout <= 0.0:
+			_dropper = null
 	if _scales:
 		_flex(dt)
 	if mode_managed:
@@ -681,9 +715,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			_skimming = true
 		if not supported and normal.y > .95 and not holder and absf(state.linear_velocity.y) < .25:
 			# Contact friction stops sliding but a rounded rim can roll
-			# indefinitely without slipping. Bleed the remaining spin.
+			# indefinitely without slipping. Bleed the remaining spin gently so
+			# loose pots roll a short distance before settling.
 			supported = true
-			state.angular_velocity = state.angular_velocity.move_toward(Vector3.ZERO, 12.0 * state.step)
+			var roll_bleed := 6.0 if kind in [&"clay_pot", &"gold_pot"] else 12.0
+			state.angular_velocity = state.angular_velocity.move_toward(Vector3.ZERO, roll_bleed * state.step)
 			if not fragments:
 				return
 		if not fragments:
@@ -797,9 +833,17 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 					# second cue changes only the just-created flash.
 					_cue(&"hit", point)
 					_source.combat_cue.emit(&"weapon_hit", point)
-				elif tumble_on_hit or chest_carry:
-					_cue(&"hit", point)
-					_source.combat_cue.emit(&"pot_hit", point)
+				elif tumble_on_hit or chest_carry or kind in [&"clay_pot", &"gold_pot"]:
+					var vfx_point := point
+					if kind in [&"clay_pot", &"gold_pot"]:
+						# Anchor pot shatter wash around victim torso/head (slightly toward
+						# the incoming pot side) to match reference rAC pot hit f29/f31.
+						var torso := target.bodies.Torso.global_position
+						var chest := torso.lerp(target.bodies.Head.global_position, 0.18)
+						var dx := clampf((point.x - chest.x) * 0.25, -0.14, 0.14)
+						vfx_point = Vector3(chest.x + dx, maxf(point.y, chest.y), chest.z)
+					_cue(&"hit", vfx_point)
+					_source.combat_cue.emit(&"pot_hit", vfx_point)
 				else:
 					_cue(&"hit", body.global_position)
 	if break_impulse > 0 and impulse >= break_impulse:
@@ -878,7 +922,7 @@ func shatter(impulse: float, incoming := Vector3.ZERO) -> bool:
 	_detach()
 	var debris := Debris.new()
 	get_parent().add_child(debris)
-	debris.scatter(fragments, global_transform, incoming, kind == &"crate", chest_carry)
+	debris.scatter(fragments, global_transform, incoming, kind == &"crate", chest_carry, kind == &"gold_pot")
 	if contents:
 		var item := contents.instantiate() as Node3D
 		item.transform = transform

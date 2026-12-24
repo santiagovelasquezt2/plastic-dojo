@@ -389,13 +389,14 @@ func _physics_process(dt: float) -> void:
 			if strike == lesson or (lesson == &"kick" and _kicked and strike == &"punch"):
 				var window := player._window()
 				if player.frame > window.x and player.frame <= window.x + window.y:
-					if targets.strike(_last_tip, tip, .32 if move == &"firefly" else .18):
+					var drive := player.facing if player._strike == &"punch_heavy" else 0
+					if targets.strike(_last_tip, tip, .32 if move == &"firefly" else .18, drive):
 						if move == &"firefly":
 							player.firefly_contact(tip)
 						elif player._air_strike():
 							arena.break_air_target(tip, BASIC.size() - targets.discs.size())
 						else:
-							arena.vfx.trigger(&"hit", tip)
+							arena.vfx.trigger(&"disc_break" if drive else &"hit", tip)
 							arena.vfx.audio.play_event(&"target_bare", {position = tip})
 						var count := FIREFLY.size() if move == &"firefly" else BASIC.size()
 						arena.vfx.audio.play_event(&"combo_ping", {position = tip, step = count - targets.discs.size()})

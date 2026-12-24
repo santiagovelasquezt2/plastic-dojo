@@ -143,6 +143,27 @@ func _glow() -> void:
 					_check(absf(bounds.get_center().x - at.x) < .06, "socket-centred flash")
 		fx.advance(1.0 / hz)
 		_check(fx.mesh.get_surface_count() == 0, "no lingering geometry", cue)
+	# Review 104: the mid-air righting halo hugs the curled fighter (reference
+	# ~.55 H across) and is much softer than the ground ring. Same cue, airborne flag.
+	var ground_widest := 0.0
+	fx.trigger(&"recovery_ring", at)
+	for i in 24 * step:
+		fx.advance(1.0 / hz)
+		if fx.mesh.get_surface_count() == 1:
+			ground_widest = maxf(ground_widest, fx.mesh.get_aabb().size.x)
+	fx.trigger(&"recovery_ring", at)
+	(fx._bursts.back() as CombatVFX.Effect).airborne = true
+	var widest := 0.0
+	var peak := 0.0
+	for i in 24 * step:
+		fx.advance(1.0 / hz)
+		if fx.mesh.get_surface_count() == 1:
+			widest = maxf(widest, fx.mesh.get_aabb().size.x)
+			var colors: PackedColorArray = fx.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+			for c in colors:
+				peak = maxf(peak, c.a)
+	_check(widest > .25 * ground_widest and widest < .6 * ground_widest, "air halo is compact", [widest, ground_widest])
+	_check(peak < .7, "air halo is soft", peak)
 	fx.free()
 
 
@@ -179,7 +200,10 @@ func _rises(facing: int) -> void:
 			if clip == Motion.PRONE and p1._motion.tick < 4:
 				_check(absf(angle_difference(last, p1.bodies.Torso.rotation.z)) < PI / 4, "no entry flip")
 		_check(clip == (Motion.PRONE if side < 0 else Motion.SUPINE), "physical orientation", clip)
-		_check(ring >= 0 and ring < enter and events.count(&"recovery_ring") == 1, "one pre-rise halo", [ring, enter])
+		# Non-sweep supine opens the reference ring at clip tick 3 (qDT 13993 / rACw 3832);
+		# prone knockdowns keep the ring ahead of the rise.
+		var ring_ok: bool = ring >= 0 and (ring >= enter and ring <= enter + 4 * step if clip == Motion.SUPINE else ring < enter)
+		_check(ring_ok and events.count(&"recovery_ring") == 1, "one reference-timed recovery halo", [clip, ring, enter])
 		_check(p1.grounded and not p1.in_hitstun(), "standing")
 		lab.free()
 
@@ -362,23 +386,23 @@ func _two_strings() -> void:
 		await physics_frame
 		if i in [235, 456]:
 			_check(events.count(&"recovery_ring") == (1 if i == 235 else 2), "halo before landing", [i, events])
-		if i in [145, 345]:
-			_check(events.count(&"recovery_ring") == (0 if i == 145 else 1), "no halo on liftoff", [i, events])
+		if i in [195, 422]:
+			_check(events.count(&"recovery_ring") == (0 if i == 195 else 1), "no halo on liftoff", [i, events])
 		if i >= 290 and i <= 304:
 			var arch := p2.bodies.Torso.rotation_degrees.z * p2.facing
-			_check(p2._caught_on_landing and arch > 60 and arch < 100, "landing kick bends torso", [i, arch])
+			_check(p2._caught_on_landing and arch > 65 and arch < 100, "landing kick bends torso", [i, arch])
 		if i >= 320 and i < 380:
 			_check(not p2._caught_on_landing, "next impact releases the arch")
 		var gap := p2.pelvis.global_position - p1.pelvis.global_position
 		if i >= 234 and i <= 380:
 			_check(gap.x >= .55, "drop-in clearance", [i, gap])
-		if p1._combo_id == &"KKK":
-			tilt = maxf(tilt, absf(p1.bodies.Torso.rotation_degrees.z))
+		if p1._combo_extended and p1._combo_step == 3:
+			tilt = maxf(tilt, p1.bodies.Torso.rotation_degrees.z)
 		if p2.knocked_down:
 			turn = maxf(turn, absf(p2.bodies.Torso.rotation_degrees.z))
 			peak = maxf(peak, p2.pelvis.global_position.y)
 	_check(observed.has("cross_under") and observed.has("canopy"), "two launch profiles", observed)
-	_check(events.count(&"punch") == 3 and events.count(&"kick") == 3 and p2.health == 48, "six reference contacts", events)
+	_check(events.count(&"punch") == 5 and events.count(&"kick") == 2 and p2.health == 44, "seven contacts", events)
 	_check(events.count(&"recovery_ring") == 2, "one halo per launch")
-	_check(turn >= 100 and tilt >= 30 and peak > 2.5 * Fighter.H, "tumble, kick, canopy", [turn, tilt, peak])
+	_check(turn >= 100 and tilt >= 40 and peak > 2.75 * Fighter.H, "tumble, kick, canopy", [turn, tilt, peak])
 	arena.free()

@@ -94,6 +94,8 @@ From the level or mode card, open **Players** with Triangle, Y or Home. Open **O
 
 ### Playing with PS5 / Xbox controllers on a Mac
 
+Short checklist for the TV setup: [docs/MAC_CONTROLLER_SETUP.md](docs/MAC_CONTROLLER_SETUP.md).
+
 Open **System Settings > Bluetooth**, put the controller in pairing mode and select it under Nearby Devices.
 
 - On a powered-off DualSense or DualSense Edge, hold **Create + PS** until the light bar flashes. On DualShock 4 use **Share + PS**. A USB-C data cable also works with DualSense. See [Apple’s PlayStation instructions](https://support.apple.com/en-us/111100).

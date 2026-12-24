@@ -44,7 +44,6 @@ class Pawn:
 	var intent := 0.0
 	var hit := false
 	var link := 0
-	var combo_id: StringName = &""
 	var buffered: StringName
 	var extended := false
 	var captive := -1
@@ -151,7 +150,6 @@ class Pawn:
 		link = 0
 		buffered = &""
 		extended = key == &"kick"
-		combo_id = Fighter.ComboTree.opener(key).id if key in [&"punch", &"kick"] else &""
 		hit = false
 		window = Fighter.WINDOWS[key]
 		if action == &"throw" and captive < 0:
@@ -166,15 +164,13 @@ class Pawn:
 			if not hit:
 				whiffs += 1
 		frame += 2
-		var node := Fighter.ComboTree.get_move(combo_id)
-		var edge := node.edge_for(buffered) if node and buffered != &"" else null
-		if hit and edge != null and frame >= edge.link_end:
-			var next := Fighter.ComboTree.get_move(edge.target_id)
+		var links: Array = Fighter.STRING_B if extended else Fighter.STRING_A
+		if hit and buffered != &"" and link + 1 < links.size() and frame >= links[link].w:
 			action = buffered
 			buffered = &""
-			combo_id = next.id
-			link = next.step
-			window = next.window()
+			link += 1
+			var step: Vector4i = links[link]
+			window = Vector3i(step.y, step.z, step.w - step.y - step.z)
 			frame = 0
 			hit = false
 		elif frame >= window.x + window.y + window.z:

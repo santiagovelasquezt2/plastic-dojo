@@ -54,6 +54,8 @@ func _run() -> void:
 
 
 func _flash() -> void:
+	# Matches reference rACwTMDssIE 109.95s @ 60 fps (Reviews 89-91): ~11.5 F60 soft
+	# orange-gold bloom wash bounded under 1.0 H (with lateral embers decaying after).
 	var fx: CombatVFX = VFX.instantiate()
 	root.add_child(fx)
 	var widest := 0.0
@@ -64,11 +66,14 @@ func _flash() -> void:
 				fx.advance(1.0 / hz)
 				var box := fx.mesh.get_aabb()
 				widest = maxf(widest, maxf(box.size.x, box.size.y))
-				_check(box.size.x > 0 and box.size.y > 0 and widest <= .25 * H, "flash extent", box)
+				_check(box.size.x > 0 and box.size.y > 0 and widest < H, "flash extent", box)
 				var center := box.get_center() - pos
 				_check(Vector2(center.x, center.y).length() < .02, "flash anchor", center)
 			fx.advance(1.0 / hz)
-			_check(fx.mesh.get_aabb().size.y < .15 * H, "only embers after two frames")
+			_check(fx.mesh.get_aabb().size.y < H, "wash bounded after four 60 Hz frames")
+			for i in range(8 * hz / 60):
+				fx.advance(1.0 / hz)
+			_check(fx.mesh.get_aabb().size.y < .5 * H, "only embers after twelve 60 Hz frames")
 			fx.clear()
 	fx.free()
 	print("[W2A] melee max extent %.3f H" % (widest / H))
@@ -217,9 +222,9 @@ func _combo() -> void:
 	for f in 105:
 		await _step()
 		if p2.knocked_down:
-			if contacts.size() == 5 and f - contacts.back() <= 2:
+			if contacts.size() == 6 and f - contacts.back() <= 2:
 				speed = maxf(speed, p2._velocity().length())
-			if f >= 66 and f <= 100:
+			if f >= 87 and f <= 100:
 				# The short support probe keeps its last sample while airborne.
 				# Measure to the sloped Glade floor below the travelling hip.
 				var pos := p2.pelvis.global_position
@@ -228,10 +233,10 @@ func _combo() -> void:
 				if not floor_hit.is_empty():
 					peak = maxf(peak, pos.y - floor_hit.position.y)
 				distance = maxf(distance, p2.pelvis.global_position.x - p1.pelvis.global_position.x)
-	_check(cues == [&"punch", &"punch", &"punch", &"punch", &"kick"], "hit order", cues)
-	_check(contacts.size() == 5 and contacts[0] >= 15 and contacts[0] <= 18 and abs(contacts[4] - 64) <= 2,
+	_check(cues == [&"punch", &"punch", &"kick", &"punch", &"punch", &"kick"], "hit order", cues)
+	_check(contacts.size() == 6 and contacts[0] >= 15 and contacts[0] <= 18 and abs(contacts[5] - 77) <= 2,
 			"first contact and finisher", contacts)
-	_check(speed > 6 and distance >= 3 and peak >= 1.4 and p2.health == 64, "diagonal launch", [speed, distance, peak])
+	_check(speed > 6 and distance >= 3 and peak >= 2 and p2.health == 56, "diagonal launch", [speed, distance, peak])
 	print("[W2A] combo contacts=", contacts, " dx=%.2f m peak above floor=%.2f m" % [distance, peak])
 	completed.append(shot)
 	arena.free()

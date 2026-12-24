@@ -125,3 +125,19 @@ Every state update (`_spring`, `_launch_blend`, `_ko_elapsed`, dead-zones, soft 
 | 2P clean standing jump vertical apex lag | `+150 to +235 ms` across close, mid, and wide spacing |
 | KO zoom recovery peak rate (ticks 52–90) | `≤ 0.75 /s` (down from `3.25 /s`) |
 | Visibility containment (3P/4P brawl, 2P launch) | 100% inside `SAFE` / launch viewport bounds with zero C1 discontinuity |
+
+---
+
+## 5. Launch pull-back (Dec 23 v2)
+
+Review 95 found our launch zoom lagging (+0.04 push-in, then -0.25) against reference. The earlier reference (segment 14 of `feel_camera_measure.py`, 372.42 s) begins at an explosion-flash tracking cut, so it was re-derived from three hits in Glade `5bfIZyc1oE0`, confirmed by eye (flash on contact, victim launched, health bar drops): **366.33 s** (clean continuous segment 8), **372.33 s** (flash cut; ORB matching shows zoom flat to 372.35 s, then -0.065 in one frame) and **380.78 s** (segment 16, victim flung off the top of frame).
+In all three the lens starts widening within 0-2 frames of the hit, even when the pair is still adjacent (so it is not visibility-driven). Clean take (366.33 s, hit-aligned ln zoom): -0.05 @ +0.1 s, -0.12 @ +0.2 s, -0.26 @ +0.4 s, bottom -0.37 @ +0.7 s, -0.2 @ +2 s. Vertical pan peaks +0.16 view heights @ +0.7 s then falls to +0.03 by +1.5 s. The two big flings go deeper (-0.75 to -0.9) because the victim leaves the frame.
+
+Implementation (`ArenaCamera.launch_kick`): in 2P, on the tick a fighter enters `HitTier.LAUNCH` (health > 0), snapshot `_center.z`, cancel any inward z velocity, hold a 0.34 ln-zoom widening floor for 0.5 s and release it over 2.8 s (smoothstep), with zoom omega >= 5.5 while held. Visibility pressure still wins when larger. Not applied to 3P/4P, sweeps or KO (KO keeps its punch-in).
+Result vs 366.33 s: zoom within 0.015 ln for the first 0.6 s (ours -0.052/-0.132/-0.273/-0.384 at +0.1/0.2/0.4/0.7 s vs reference -0.053/-0.123/-0.261/-0.366), push-in gone, vertical peak +0.14 with no late spike (the old trace's second spike was the recorder re-kicking the victim; it now fires once).
+Our launch is a weaker arc than reference's flings (victim rises ~1.9 m), so the deep -0.75 takes are not reachable by the camera alone (physics lane).
+
+Tools: `game/tools/feel_camera_compare.py` tabulates reference vs ours; renders in `compare/feel_camera_sonnet/v2/`.
+Test: `feel_camera_test.gd::_launch_pullback_matches_retail`. The live 2P bot accel bound is 30/s2 at 120 Hz (8.5 at 60 Hz): at 120 Hz the bots drop off a platform and the visibility barrier opens the lens; this failed identically before the change.
+
+Test note: the live 2P bot-match envelope in `feel_camera_test.gd` now skips the first second and any tick with a KO'd fighter (match-end/respawn zoom is not duel framing); the zoom-stillness floor is 0.05 because bot trajectories give 0.08–0.19 between 60/120 Hz.

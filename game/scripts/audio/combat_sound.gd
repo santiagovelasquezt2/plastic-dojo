@@ -29,7 +29,7 @@ func _ready() -> void:
 
 func watch(f: Fighter, level: Node3D) -> void:
 	stage = level.name
-	actors[f] = {step = -1, combo = 0, hanging = false, pumping = false, load = false,
+	actors[f] = {step = -1, step_at = -1000, combo = 0, hanging = false, pumping = false, load = false,
 			down = false, jumping = false, slam = 0, velocities = {}, dash = -1000}
 	f.tree_exiting.connect(_forget.bind(f), CONNECT_ONE_SHOT)
 	f.damaged_by.connect(_hazard.bind(f))
@@ -68,7 +68,7 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 			var event := &"punch_light" if kind == &"punch" else &"kick_body"
 			if f:
 				var victim := f._hit.back() as Fighter if not f._hit.is_empty() else null
-				if f.action.begins_with("heavy") or f._is_combo_finisher() or (f._combo_id == &"" and f._combo_step >= 2):
+				if f.action.begins_with("heavy") or f._combo_step == f._links().size()-1:
 					event = &"kick_launch" if kind == &"kick" else &"punch_rise"
 				elif f._combo_step > 0:
 					event = &"combo_follow"
@@ -83,6 +83,7 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 						event = &"low_contact"
 					elif event == &"punch_light" and point.y >= victim.bodies.Head.global_position.y - .1:
 						event = &"head_contact"
+			_foley(kind, event, ctx)
 			bank.play_event(event, ctx)
 		&"hit":
 			# A held slam has no separate damage signal. Generic prop flashes
@@ -143,6 +144,26 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 				bank.play_event(&"ko_hit", ctx)
 				ctx.delay_ms = 210
 				bank.play_event(&"ko_rays", ctx)
+
+
+## Kung-fu film layers (AU-1/AU-2). Reference string hits keep one level, so a
+## mid-string contact adds a varied wood/leather/cloth tap and eases the
+## studied crack by 5 dB. Only launchers and finishers get the held wood thock.
+## Delay the foley layer to lock onto the main event's measured attack edge.
+func _foley(kind: StringName, event: StringName, ctx: Dictionary) -> void:
+	match event:
+		&"combo_follow":
+			var layer := ctx.duplicate()
+			var offset := float(bank.manifest.get(event, {}).get("onset_offset_ms", 0.0))
+			if offset > 0.0:
+				layer.delay_ms = float(layer.get("delay_ms", 0.0)) + offset
+			bank.play_event(&"tap_punch" if kind == &"punch" else &"tap_kick", layer)
+			ctx.gain_db = float(ctx.get("gain_db", 0)) - 5
+		&"punch_rise", &"kick_launch":
+			var layer := ctx.duplicate()
+			var offset := maxf(0.0, float(bank.manifest.get(event, {}).get("onset_offset_ms", 0.0)))
+			layer.delay_ms = float(layer.get("delay_ms", 0.0)) + (offset if event == &"punch_rise" else 20.0)
+			bank.play_event(&"wood_thump", layer)
 
 
 func _swing(f: Fighter, ctx: Dictionary) -> void:
@@ -231,11 +252,14 @@ func _motion(f: Fighter, state: Dictionary) -> void:
 		state.down = false
 		if f.health > 0 and f.grounded:
 			_detail(&"getup", &"land_soft", ctx, -6)
-	# One step per support change on the two gait loops. No idle floor rattle.
+	# One step per support change on the two gait loops. Keep incidental steps
+	# sparse and quiet (PSX Extreme / I5-4) so 4P deck movement never swamps hits.
 	var step := -1
 	if f.grounded and f.action == &"" and not state.down and absf(f.pelvis.linear_velocity.x) > 1:
 		step = floori(f._gait_clock / 11)
-		if state.step >= 0 and step != state.step:
+		var now_ms := Engine.get_physics_frames() * 1000 / Engine.physics_ticks_per_second
+		if state.step >= 0 and step != state.step and now_ms - int(state.step_at) >= 480:
+			state.step_at = now_ms
 			var surface := &"step_stone"
 			if stage == &"Glade":
 				surface = &"run_glade" if f._run else &"walk_glade"
@@ -250,7 +274,7 @@ func _motion(f: Fighter, state: Dictionary) -> void:
 			elif surface == &"step_stone":
 				proxy = &"staff_lift"
 			_detail(surface, proxy,
-					ctx, -15 if surface == &"step_grass" else -10)
+					ctx, -25 if surface == &"step_grass" else -22)
 	state.step = step
 
 
