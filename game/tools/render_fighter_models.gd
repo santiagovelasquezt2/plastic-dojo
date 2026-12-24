@@ -2,7 +2,7 @@ extends SceneTree
 ## Model sheets for all five fighters in one process, about a minute in total.
 ## ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 \
 ##   --script res://tools/render_fighter_models.gd -- <outdir> [who,who] [turn,bend,match]
-## turn  : selector finish, 0/45/90/180 degrees, orthographic selector ruler (1 px = 1 build unit x3)
+## turn  : selector finish, 0/45/90/180/-45/-70 degrees, orthographic selector ruler (1 px = 1 build unit x3)
 ## bend  : match finish, limbs folded about the PHYSICS pivots, the way a match folds them
 ## match : match finish turnaround at rest
 ## GLBs are parsed from disk, so a rebuilt model needs no re-import.
@@ -15,7 +15,7 @@ const CHARS := {
 	"bao": "res://assets/characters/master_bao/master_bao.glb",
 }
 const RIG := preload("res://scenes/characters/fighter_p1.gd")
-const YAWS := [0, 45, 90, 180]
+const YAWS := [0, 45, 90, 180, -45, -70]
 const PX := 1.70 / 335.0
 const CELL := Vector2i(720, 1350)
 # Shoulder, elbow, hip, knee from active_ragdoll_fighter.gd: x, ruler y.

@@ -501,7 +501,7 @@ def jacket():
         return x+f*sin(a),y,z+f*cos(a)
 
     loft(torso,'Jacket',cream,[(162,24,14),(167,32,19),(174,37,22),
-        (185,37,24),(196,35,23),(213,29,19),(222,27,18),(226,27,18)],
+        (185,36,24),(196,34,23),(213,28.2,19),(222,27,18),(226,27,18)],
         5,64,folds)
 
     def opening(x,y,z,a):
@@ -569,17 +569,17 @@ def arm(s,side):
     def rumple(x,y,z,a):
         return x,y-.12*s*x+.7*sin(3*a+.17*y),z
 
-    loft(upper,'Sleeve',cream,[(174,5.1,7,41*s),(178,8.65,9,42*s),(185,10,10,43.5*s),
-        (190,8.6,8.6,45*s),(194,9.8,9.9,46*s),(197,8.9,9.2,46.5*s),(200.5,10.2,10.2,47*s),
+    loft(upper,'Sleeve',cream,[(174,5.1,7,41*s),(178,8.4,8.8,42*s),(185,9.4,9.6,43.5*s),
+        (190,8.6,8.6,45*s),(194,9.3,9.5,46*s),(197,8.5,8.8,46.5*s),(200.5,9.6,9.7,47*s),
         (202.3,8.8,8.8,47*s)],2,20,lambda x,y,z,a:(x,y+.2*x*s+.6*sin(3*a),z))
     loft(upper,'SwivelCut',seam,[(200,8.2,8.2,47*s),(205,8.2,8.2,47.4*s)],1,16)
-    loft(upper,'LowerSleeve',cream,[(203.4,8.4,8.4,47.3*s),(205.2,10,10,47.5*s),(209,9.2,9.2,48*s),
-        (213,10.1,10.1,48.7*s),(217,9.6,9.6,49.3*s),(ELBOW-.4,8.8,8.8,49.8*s)],2,20,rumple)
-    joint(lower,'Elbow',cream,8.7,72,.5,side,(6*s,37,0))
-    loft(lower,'SleeveFolds',cream,[(ELBOW+.2,8.6,8.6,50*s),(222,9.8,9.8,50.4*s),
+    loft(upper,'LowerSleeve',cream,[(203.4,8.4,8.4,47.3*s),(205.2,9.4,9.4,47.5*s),(209,8.6,8.6,48*s),
+        (213,9.4,9.4,48.7*s),(217,8.9,8.9,49.3*s),(ELBOW-.4,8.4,8.4,49.8*s)],2,20,rumple)
+    joint(lower,'Elbow',cream,8.3,72,.5,side,(6*s,37,0))
+    loft(lower,'SleeveFolds',cream,[(ELBOW+.2,8.4,8.4,50*s),(222,9.3,9.3,50.4*s),
         (225,8.9,8.9,51*s),(227.5,9.7,9.7,51.6*s)],2,20,rumple,caps=(0,))
-    loft(lower,'Turnback',cream,[(225,8.8,8.8,51.2*s),(227,10.6,10.6,51.6*s),
-        (231,11,11,52.2*s),(234.6,10.7,10.7,52.8*s),(235.4,9.6,9.6,52.9*s),(234,8.4,8.4,52.8*s)],2,20,
+    loft(lower,'Turnback',cream,[(225,8.8,8.8,51.2*s),(227,10.2,10.2,51.6*s),
+        (231,10.6,10.6,52.2*s),(234.6,10.3,10.3,52.8*s),(235.4,9.6,9.6,52.9*s),(234,8.4,8.4,52.8*s)],2,20,
         rumple,caps=())
     loft(lower,'CuffHollow',ink,[(234.6,8.5,8.5,52.8*s),(230,7,7,52.2*s)],1,20,rumple,caps=(-1,))
     loft(lower,'Forearm',skin,[(229,6.4,6.4,52*s),(236,6.9,6.9,53*s),
@@ -594,7 +594,7 @@ def leg(s,side):
     shin = part('Shin'+side,thigh,(21*s,KNEE,0))
     foot = part('Foot'+side,shin,(26*s,383,0))
     joint(thigh,'Hip',pants,13.7,77,1,side)
-    joint(shin,'Knee',pants,11.9,74,.5,side,(5*s,KNEE-HIP,0))
+    joint(shin,'Knee',pants,11.2,74,.5,side,(5*s,KNEE-HIP,0))
 
     def wrinkle(x,y,z,a):
         # G 40.75: one long fold from the hip to the inner knee, one crossing
@@ -609,17 +609,17 @@ def leg(s,side):
         return x+f*sin(a),y,z+f*cos(a)
 
     loft(thigh,'Trousers',pants,[(243,12.4,14.6,14.6*s),(HIP,14.9,16.6,14.4*s),
-         (262,15.8,16.8,14.4*s),(275,15.6,16,16*s),(289,14.7,15,18.6*s),(299,14,14.4,20*s),
-         (KNEE,12.6,12.8,21*s)],4,26,wrinkle)
+         (262,15.8,16.8,14.4*s),(275,15.2,16,16*s),(289,14.1,14.8,18.6*s),(299,13.2,14,20*s),
+         (KNEE,11.9,12.2,21*s)],4,26,wrinkle,caps=(0,))
     # The editor narrows this band by name. It sits inside the knee ball.
     loft(thigh,'KneeCuff',pants,[(KNEE-5,11,11,21*s),(KNEE-3,11.3,11.3,21*s),
-         (KNEE,10.6,10.6,21*s)],2)
+         (KNEE,10.6,10.6,21*s)],2,caps=())
     # The gathered hem wraps over the top of the shin and turns with it.
-    loft(shin,'ShinCuff',pants,[(KNEE,12.6,12.8,21*s),(313,12.3,12.5,21*s),(316.5,10.6,10.8,21*s),
-         (318,10.2,10.3,21*s),(319.6,10,10,21*s),(320.6,8.9,8.9,21*s),(319.4,7.2,7.2,21*s)],2,24,
-         lambda x,y,z,a:(x*(1+.02*sin(9*a)*min(1,(y-KNEE)/5)),y+.5*sin(3*a+s)*min(1,(y-KNEE)/5),z))
-    loft(shin,'Shank',skin,[(316,6.9,6.9,21*s,.6),(323,6.5,6.6,21.2*s,.8),
-         (339,5,5.3,22*s,.8),(362,4.1,4.3,24*s),(373,4.9,5,25*s),
+    loft(shin,'ShinCuff',pants,[(KNEE,11.9,12.2,21*s),(312.5,11.4,11.7,21*s),(315.5,9.6,9.9,21*s),
+         (317,9.2,9.4,21*s),(318.4,9.1,9.2,21*s),(319.3,8.2,8.2,21*s),(318.2,6.9,6.9,21*s)],2,24,
+         lambda x,y,z,a:(x*(1+.02*sin(9*a)*min(1,(y-KNEE)/5)),y+.5*sin(3*a+s)*min(1,(y-KNEE)/5),z),caps=(-1,))
+    loft(shin,'Shank',skin,[(316,6.9,6.9,21*s,.6),(323,6.3,6.5,21.2*s,.8),
+         (339,4.8,5.1,22*s,.8),(362,3.9,4.2,24*s),(373,4.9,5,25*s),
          (377,6.65,6.6,25*s),(378,4,4,26*s)],3,28)
     joint(foot,'Ankle',skin,6.45,49,.85,side,(5*s,67,-1))
     loft(foot,'Instep',bronze,[(387,5.4,6,26*s),(391,6.9,9,26*s),

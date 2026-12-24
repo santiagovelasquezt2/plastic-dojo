@@ -28,6 +28,8 @@ func _run() -> void:
 		quit(1)
 		return
 	DirAccess.make_dir_recursive_absolute(args[0])
+	# Only the studio is captured. Skip the full stage in the window.
+	root.disable_3d = true
 	studio = SubViewport.new()
 	studio.size = CELL
 	studio.msaa_3d = Viewport.MSAA_4X
@@ -66,8 +68,11 @@ func _fighter(id: String, out: String) -> void:
 	arena.fighters[1].hide()
 	for stance in arena._stances:
 		stance.release()
+	# Nothing needs drawing while the body settles into its guard.
+	RenderingServer.render_loop_enabled = false
 	for i in 90:
 		await physics_frame
+	RenderingServer.render_loop_enabled = true
 	arena.process_mode = Node.PROCESS_MODE_DISABLED
 	arena.get_node("Glade").visible = false
 	arena.get_node("Overlay").visible = false

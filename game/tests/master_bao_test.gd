@@ -7,12 +7,15 @@ const CORE := [
 	["Waist", "Pelvis", "Torso", 232],
 	["Neck", "Torso", "Head", 155],
 ]
+# Shoulder, elbow, hip and knee are the pivots of active_ragdoll_fighter.gd
+# (185, 222, 253, 313 on the 335 ruler) on this 334 ruler. The old elbow, 204,
+# was the biceps swivel seam, 79 mm above the joint the physics bends.
 const LIMBS := [
-	["Shoulder", "Torso", "UpperArm", 182],
-	["Elbow", "UpperArm", "LowerArm", 204],
+	["Shoulder", "Torso", "UpperArm", 417 - 235 * 334.0 / 335.0],
+	["Elbow", "UpperArm", "LowerArm", 417 - 198 * 334.0 / 335.0],
 	["Wrist", "LowerArm", "Hand", 257],
-	["Hip", "Pelvis", "Thigh", 253],
-	["Knee", "Thigh", "Shin", 316],
+	["Hip", "Pelvis", "Thigh", 417 - 167 * 334.0 / 335.0],
+	["Knee", "Thigh", "Shin", 417 - 107 * 334.0 / 335.0],
 	["Ankle", "Shin", "Foot", 383],
 ]
 var failures := 0

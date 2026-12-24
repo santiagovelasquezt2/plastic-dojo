@@ -658,7 +658,7 @@ def make_fist(hand,s,x,y):
 
 def arm(s,side):
     upper = part('UpperArm'+side,torso,(44*s,185,0))
-    lower = part('LowerArm'+side,upper,(51*s,222,0))
+    lower = part('LowerArm'+side,upper,(50*s,222,0))
     wrist_x = 55.6*s-1
     wrist_y = 258-1.6*s
     hand = part('Hand'+side,lower,(wrist_x,wrist_y,0))
@@ -706,10 +706,10 @@ def leg(s,side):
 
     loft(thigh,'Breeches',cloth,[(HIP-4,11,14,16*s),(HIP+5,14.5,19,16*s),
          (265,16.5,19,17*s,1),(278,15.8,18,18*s,2),(294,15,16,19*s,3),
-         (KNEE-2,15.45,15,20.5*s,1.5),(KNEE,15.45,14.9,20.5*s,1)],4,32,crease)
+         (KNEE-2,15.45,15,20.5*s,1.5),(KNEE,15.45,14.9,20.5*s,1)],4,32,crease,caps=(0,))
     loft(shin,'Flare',cloth,[(KNEE,15.45,14.9,20.5*s,1),(KNEE+2,15.6,15.1,20.5*s,1.2),
          (324,17,17,21*s,1.8),(340,20,19,22*s,2),(354,21.6,22,25*s,1),
-         (357,21.7,22,25*s,1),(358,20,20,25*s,1),(358,17,18,25*s,1)],4,32,crease)
+         (357,21.7,22,25*s,1),(358,20,20,25*s,1),(358,17,18,25*s,1)],4,32,crease,caps=(-1,))
     loft(shin,'TrouserLining',edge,[(356,18,19,25*s),(363,18,18,25*s),
          (366,16,16,25*s),(366,10,10,25*s),(365,9,9,25*s)],1,warp=crease)
     loft(shin,'AnkleStem',material('Peg','#946436',.56),[(365,9,9,25*s),(372,6,6,26*s),
@@ -722,12 +722,12 @@ def leg(s,side):
                 y+5*max(0,cos(a))**2*exp(-((y-393)/4)**2),z*(1+.29*sin(a)**2))
 
     loft(foot,'Instep',skin,[(386,6,7,26*s),(391,7.7,9,26*s),
-         (395,8,10,26*s),(401,9,12,27*s,2)],1,16,turnout)
+         (395,8,10,26*s),(401,9,12,27*s,2)],2,24,turnout)
     loft(foot,'Slipper',shoe,[(391,8.2,10,26*s),(395,10.2,12,26*s),
          (400,12,15.5,27*s,3),(405,15.2,20,30*s-1,8),(412,16.8,24,31*s-2,11),
-         (415,16.5,24,31*s-2,11),(417,16.1,24,31*s-2,11)],1,16,turnout)
+         (415,16.5,24,31*s-2,11),(417,16.1,24,31*s-2,11)],2,28,turnout)
     loft(foot,'Outsole',sole,[(416,16.2,24,31*s-2,11),(417,16.8,24.5,31*s-2,11),
-         (419,16.5,24,31*s-2,11),(420,15.3,23,31*s-2,11)],1,16,turnout)
+         (419,16.5,24,31*s-2,11),(420,15.3,23,31*s-2,11)],1,28,turnout)
 
 
 def masked():
@@ -932,42 +932,43 @@ def wrap_outfit():
         if not pink:
             along = x+.7*(y-180)
             flap = 3.13*exp(-((along-3)/4.7)**2)-3.22*exp(-((along+1)/1.68)**2)
-            folds += flap*exp(-((y-189)/24)**4)
+            folds += flap*exp(-((y-189)/24)**4)*max(0,min(1,2.5*cos(a)))
         return x,y,z+cos(a)*(.39 if pink else .94)*folds
     loft(torso,'Wrap',coat,[(161,13,13),(167,22,18),(177,35.3,21),(187,35.9,24,0,2),
-         (194,32,22,0,2),(202,25 if pink else 28,19),(214,23 if pink else 26,17),(223,22,16)],6,84,jacket_fold)
-    # Inset follows the rounded front of the wrap. The pink neck is shallow.
-    bottom = 166 if pink else 181
-    def depth(y):
-        t = (y-158)/(bottom-158)
-        return 18+(8 if not pink else 2)*min(1,t) + 1.45*sin(pi*min(1,t))
-    # The opening follows the stem of the neck between the two lapels.
-    top = 160.25 if pink else 154.26
+         (194,32 if pink else 32.8,22,0,2),(202,25 if pink else 30.3,19),(214,23 if pink else 28.6,17),(223,22 if pink else 24.5,16)],6,84,jacket_fold)
+    # The V lies on the cloth. Above it, the same sheet hugs the neck stem, so
+    # neither the inset nor the lapels stand off the shoulders from the side.
+    hull = np.array([(150,10.4,13.2,0),(158,11,14.4,0),(161,13.4,14.6,0),(167,22,18,0),
+                     (177,35.3,21,0),(187,35.9,24,2),(194,32,22,2)],float).T
+
+    def on_cloth(x,y,lift):
+        rx,rz,cz = (float(np.interp(y,hull[0],k)) for k in hull[1:])
+        a = math.asin(max(-.97,min(.97,x/rx)))
+        z = jacket_fold(x,y,rz*cos(a),a)[2] if y > 161 else rz*cos(a)
+        return rx*sin(a),y,cz+z+lift
+
+    top,bottom,wide = (161.4,167.4,14.6) if pink else (162.2,183,16.2)
     rows = []
-    for i in range(7):
-        t = i/6
-        y = top + (bottom-top)*t
-        w = 16*(1-.98*t)
-        # Round the top of the insert into the neck peg, above the lapels.
-        rows.append([(w*u, y if pink else y+5.8*u*u*(1-t)**2,
-                      depth(y)+(0 if pink else .31)-3*u*u*(1-t)**2)
-                     for u in np.linspace(-1,1,9)])
+    for y in [*np.linspace(top-8,top,4,endpoint=False),*np.linspace(top,bottom,10)]:
+        t = max(0,(y-top)/(bottom-top))
+        w = wide*(1-.98*t) if y >= top else 10.2
+        rows.append([on_cloth(w*u,y,.5) for u in np.linspace(-1,1,13)])
     inset = material('Inset','#c49a99' if pink else '#d1ac9c',.51)
     grid(torso,'Inset',inset,rows,False)
     if pink:
-        for i in (0,-1):
-            sweep(torso,'CrossBinding',binding,[(*r[i],.92) for r in rows],steps=1)
+        for side in (-1,1):
+            path = [on_cloth(side*wide*(1-.98*t),top+(bottom-top)*t,.7) for t in np.linspace(0,1,10)]
+            sweep(torso,'CrossBinding',binding,[(*q,.92) for q in path],steps=1)
     else:
         lining = material('Inner collar','#9494be',.58)
         for side in (-1,1):
             # Rounded lapels turn in at the throat and cross at the sternum.
             rows = []
-            for i in range(17):
-                t = i/16
-                y = 159.75+21.25*t
-                x = side*(16.7-17.7*t+.72*sin(pi*t))
-                z = depth(y) - 3*(1-t)**2 + side*.62 + 1.86
-                rows.append([(x+side*u, y+.57*u, z+.53*sin(pi*u/4)-.48*u)
+            for i in range(19):
+                t = i/18
+                y = top-.8+(bottom-top+1.6)*t
+                x = side*(wide+.4-(wide+1.4)*t+.72*sin(pi*t))
+                rows.append([on_cloth(x+side*u,y+.57*u,.55+side*.3+.95*sin(pi*(u+.72)/2.97))
                              for u in (-.72,0,.63,1.52,2.25)])
             grid(torso,'Lapels',lining,rows,False,side<0)
     joint(torso,'Waist',sash,(20,10,15),80,1,axis=(0,-1,0))
@@ -1037,11 +1038,13 @@ def wrap_outfit():
                 else:
                     # The two skirt tails part beneath the wrap knot.
                     overlap = .21 if s > 0 else .07
-                    a = angle-overlap*(1-t)+.108*t*t
+                    # Close the inverted V behind, where no reference view shows one.
+                    a = angle-overlap*(1-t)+.108*t*t+.24*(i/24)**4
                     r = 24+14.15*t-2.11*t**9
                     hem = 31.47+4.36*s-16*cos(a+.12)**4+1.85*sin(4*a+s)
-                    depth = (25+11*t+2.52*sin(3*a+8*t)+1.41*sin(7*a+11*t)
-                             + 1.1*t*t*sin(6*a+2*s))*cos(a)
+                    # 4FB 431 s: they hug the hip in profile.
+                    depth = (22.5+4.5*t+1.5*sin(3*a+8*t)+.8*sin(7*a+11*t)
+                             + .8*t*t*sin(6*a+2*s))*cos(a)
                     # Two soft overlapping flaps hang lower at the front.
                     hem += 3.5*exp(-((a-.25*s)/.5)**2)
                     # Behind, both tails share one soft edge over the seat.
@@ -1066,14 +1069,14 @@ def alternate_arm(s,side):
     bare = slot == 2
     shell = skin if bare else coat
     upper = part('UpperArm'+side,torso,(44*s,185,0))
-    lower = part('LowerArm'+side,upper,(51*s,222,0))
+    lower = part('LowerArm'+side,upper,(50*s,222,0))
     x,y = (56.61,55.31,56.73)[slot-2]*s-1.67,(259.5,256.8,260.1)[slot-2]-1.6*s
     hand = part('Hand'+side,lower,(x,y,0))
     joint(upper,'Shoulder',shell,8.11,67,1.09,side,(s,0,0))
     loft(upper,'ShoulderCap',shell,[(175.76,2,2,42*s),(177.81,6,6,43*s),(183,8.63,8.74,43*s),(190,8,8,44*s),
          (201,9,9,46*s),(203,10,10,46*s),(204,7,7,46*s)],2,
          warp=lambda x,y,z,a:(x*(1.07 if bare else .98)-1.7*s,y+.13*s*x,z))
-    radius = 8.95 if bare else 9.5 if slot == 4 else 9
+    radius = 8.95 if bare else 10 if slot == 4 else 8.8
     loft(upper,'Biceps',shell,[(198,6,6,46*s),(204.6,radius-.3,radius-.3,46*s),(211,radius,radius,47*s),
          (219,radius,radius,49.6*s),(221.5,7,7,50.5*s)],2,20)
     joint(lower,'Elbow',shell,8.2,76,.6,side,(7*s,37,0))
@@ -1100,7 +1103,7 @@ def alternate_leg(s,side):
     foot = part('Foot'+side,shin,(26*s,383,0))
     pink = slot == 3
     joint(thigh,'Hip',cloth,13 if slot==2 else 11,80,1.1,side)
-    joint(shin,'Knee',cloth,(14,10.5,13.2)[slot-2],78,.5,side,(5*s,KNEE-HIP,0))
+    joint(shin,'Knee',cloth,(15.4,10.8,13.4)[slot-2],78,.5,side,(5*s,KNEE-HIP,0))
     ankle = skin if slot == 2 else material('Ankle peg','#654124',.41)
     if pink:
         ankle = material('Sandal strap','#75411e',.45)
@@ -1130,9 +1133,9 @@ def alternate_leg(s,side):
     if slot == 2:
         loft(thigh,'PuffedLeg',cloth,[(242,15,18,15*s),(260,19.45,22,17*s-1),
              (273,18.41,19,18*s-1),(284,17.8,17,19*s-1,2),(291,18,18,20*s-1,3),
-             (302,18,18,21*s,4),(307,15,15,21*s,4)],6,36,folds)
+             (302,18,18,21*s,4),(307,15,15,21*s,4)],6,36,folds,caps=(0,))
         loft(shin,'KneeCuff',cloth,[(305,14,14,21*s-1,4),(313,17.55,18,22*s-1,3),
-             (326,18,18,25*s-3,3),(334,15,15,25*s-3,2),(336,12,12,25*s-3,2)],3,24,folds)
+             (326,18,18,25*s-3,3),(334,15,15,25*s-3,2),(336,12,12,25*s-3,2)],3,24,folds,caps=(-1,))
         for i,(y,r,end,r2) in enumerate([(333,14.2,347,12.8),(347,11.3,355,10.8),
                                          (355,11.4,366,10.9),(366,9.4,377,8.4)]):
             loft(shin,'ShinBand',hinge if i%2==0 else edge,[(y,r-1,r-1,26*s),
@@ -1143,16 +1146,16 @@ def alternate_leg(s,side):
              (284,16,18,18*s),(290,16,17,18*s),(292,14,16,18*s)],4,24,folds)
         # Match the tangent and diameter across the articulated knee.
         loft(thigh,'Tights',cloth,[(284,13,14,18*s),(301,11.67,12.1,19*s,1.6),
-             (KNEE,11.2,11.8,20*s,.6)],2,24)
+             (KNEE,11.2,11.8,20*s,.6)],2,24,caps=(0,))
         loft(shin,'Leggings',cloth,[(KNEE-.51,11.2,11.8,20*s,.6),(322,10.7,11.6,20.4*s,.8),
-             (348,9.4,9.8,21.35*s),(357,9.2,9.7,21.94*s),(359,7.7,8,23*s)],2,24)
+             (348,9.4,9.8,21.35*s),(357,9.2,9.7,21.94*s),(359,7.7,8,23*s)],2,24,caps=(-1,))
         loft(shin,'Calf',material('Ankle bronze','#d8a464',.43),[(354,6.5,6,23.61*s),(362,5.32,5,24.1*s),(378,4.52,4,25.6*s)])
     else:
         k = 1.82*s
         loft(thigh,'Breeches',cloth,[(243,13,16,14.5*s),(253,16.2,19,15.6*s,.6),(265,16.9,18.6,17.4*s-k*.7,1),
-             (286,16.2,17.2,19.6*s-k*.7,1.2),(KNEE,13.9,13.9,21*s-k*.4,.4)],6,44,folds)
+             (286,16.2,17.2,19.6*s-k*.7,1.2),(KNEE,13.9,13.9,21*s-k*.4,.4)],6,44,folds,caps=(0,))
         loft(shin,'Gather',cloth,[(KNEE,13.9,13.9,21*s-k*.4,.4),(334,12.8,13.4,23*s-k,1.2),
-             (359,14,14.2,23.46*s-1.06),(369,12.2,11.6,24.47*s-1.11),(375,9.7,9.2,26*s)],5,36,folds)
+             (359,13.6,14,23.46*s-1.06),(369,12.2,11.6,24.47*s-1.11),(375,9.7,9.2,26*s)],5,36,folds,caps=(-1,))
         loft(shin,'AnkleTrim',edge,[(373,8,8,26*s),(377,6,6,26*s),(380,5,5,26*s)])
 
     def turnout(x,y,z,a):
@@ -1180,7 +1183,7 @@ def alternate_leg(s,side):
         return
     # The pale foot in G 41.25 has one deep split next to the big toe.
     # Sink the smaller toes into a continuous rounded forefoot.
-    loft(foot,'Instep',top,[(380.5,6.4,6.4,26*s),(385,7.9,7.6,26*s),(391,9.1,9,26*s),
+    loft(foot,'Instep',top,[(379.5,7,6.8,26*s),(385,8.8,8.2,26*s),(391,9.6,9.2,26*s),
          (400,11.2,14,27*s,3),(410,15.14,19,29*s,7),
          (415,16.38,20.11,29*s,8),(419,16.41,18.6,29*s,8),
          (420,15,16,29*s,7)],3,32,turnout)

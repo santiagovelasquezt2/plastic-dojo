@@ -34,7 +34,7 @@ def reference(who):
 
 def ours(folder, who, view=0):
     sheet = Image.open(folder/f'turn_{who}.png').convert('RGB')
-    w = sheet.width//4
+    w = 720
     cell = sheet.crop((view*w, 0, (view+1)*w, sheet.height)).resize((w//3, sheet.height//3), Image.LANCZOS)
     panel = Image.new('RGB', (320, 450), cell.getpixel((2, 2)))
     panel.paste(cell, ((320-cell.width)//2, 0))
