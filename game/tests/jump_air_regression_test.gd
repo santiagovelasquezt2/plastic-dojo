@@ -76,7 +76,9 @@ func _same_wall(side: int) -> void:
 		await _wait(1)
 		peak = maxf(peak, f.pelvis.global_position.y)
 	print("[JAR] same_wall_rise=", snappedf(peak - start, .001))
-	_check(peak - start > 1.0, "second jump climbs", peak - start)
+	# 13.8 m/s against UP_G. A slide correction on the launch tick overshoots this.
+	var rise := 13.8 * 13.8 / (2 * Fighter.UP_G)
+	_check(absf(peak - start - rise) <= .25, "second jump climbs its own height", [peak - start, rise])
 	f.press(&"jump")
 	await _wait(1)
 	_check(f._velocity().y < 1, "only one second jump", f._velocity())

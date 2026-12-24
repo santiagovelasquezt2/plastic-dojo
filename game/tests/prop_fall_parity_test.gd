@@ -161,6 +161,8 @@ func _impact(kind: StringName, one_sided: bool, degrees: int) -> void:
 	var p := _prop(kind, Vector3.UP * (_half_height(kind, angle) + gap), angle)
 	p.linear_velocity = Vector3.DOWN * sqrt(625.0 - 2.0 * g * gap)
 	var lowest := p.position.y
+	var start_y := lowest
+	var highest := lowest
 	var fastest := 0.0
 	var gone := false
 	var broke := false
@@ -173,14 +175,16 @@ func _impact(kind: StringName, one_sided: bool, degrees: int) -> void:
 		broke = p.shattered_already
 		end = p.global_position.y
 		lowest = minf(lowest, end)
+		highest = maxf(highest, end)
 		fastest = maxf(fastest, -p.linear_velocity.y)
 	var where := "deck" if one_sided else "floor"
 	var label := "%s on %s at %d deg" % [kind, where, degrees]
 	print("[PFP] impact %s gone=%s end=%.4f lowest=%.4f peak_down=%.2f" % [label, gone or broke, end, lowest, fastest])
 	if gone or broke:
-		_check(BREAKABLE.has(kind), label + " vanished", [end, lowest])
+		_check(BREAKABLE.has(kind) and lowest > 0, label + " breaks above the surface", [end, lowest])
 	else:
 		_check(end >= -.05, label + " ends below the surface", [end, lowest])
+		_check(highest <= start_y + .1, label + " is not flung up", [highest, start_y])
 	await _clear()
 
 
@@ -216,6 +220,39 @@ func _contents(one_sided: bool, degrees: int) -> void:
 	await _clear()
 
 
+## Crates broken beside one wall and inside a 1.6 m gap keep every link clear.
+func _contents_walls(gap: float) -> void:
+	_surface(false)
+	_block(Vector3(-.5 - .4, 2, 0), Vector3(1, 4, 4))
+	if gap > 0:
+		_block(Vector3(-.4 + gap + .5, 2, 0), Vector3(1, 4, 4))
+	await physics_frame
+	var crate := _prop(&"crate", Vector3.UP * .35)
+	crate.contents = Nunchaku
+	crate.shatter(100.0)
+	var right := -.4 + gap if gap > 0 else INF
+	var clear := false
+	for node in root.get_children():
+		if node is Prop and node.kind == &"nunchaku":
+			clear = true
+			for part: Node3D in [node, node.get_node("FreeHandle")]:
+				var x := part.global_position.x
+				clear = clear and x - .295 >= -.401 and x + .295 <= right + .001
+	_check(clear, "contents clear walls, gap %.1f" % gap)
+	await _clear()
+
+
+## A staff straddling a one-way deck with its centre below must drop free.
+func _straddle(degrees: int) -> void:
+	_surface(true)
+	await physics_frame
+	var p := _prop(&"staff", Vector3.DOWN * .6, deg_to_rad(degrees))
+	await _wait(60)
+	print("[PFP] straddle %d deg end=%.3f" % [degrees, p.global_position.y])
+	_check(p.global_position.y < -3.0, "straddling staff at %d deg falls free" % degrees, p.global_position.y)
+	await _clear()
+
+
 func _drop_breaks(height: float) -> bool:
 	_surface(false)
 	await physics_frame
@@ -242,7 +279,7 @@ func _break_height() -> void:
 			lowest = height
 	print("[PFP] crate_break_height=%.2f hz=%d pattern_0.3_to_4.0=%s" % [lowest, hz, pattern])
 	# Momentum alone gives 7.2 / .85 = 8.47 m/s, a 1.83 m fall. Half to double.
-	_check(lowest >= .9 and lowest <= 3.7, "crate break height", lowest)
+	_check(absf(lowest - 1.83) <= .25, "crate break height", lowest)
 
 
 func _crush() -> void:
@@ -260,6 +297,7 @@ func _crush() -> void:
 			if not is_instance_valid(p) or p.shattered_already:
 				broke = true
 				break
+	_check(not broke, "a steady 300 N load is not a hit")
 	print("[PFP] crush_broke=%s hz=%d" % [broke, hz])
 	await _clear()
 
@@ -283,6 +321,10 @@ func _run() -> void:
 	for one_sided: bool in [false, true]:
 		for degrees: int in [0, 45, 90, 135, 180, 270]:
 			await _contents(one_sided, degrees)
+	for gap: float in [0.0, 1.6]:
+		await _contents_walls(gap)
+	for degrees: int in [90, 75, 60]:
+		await _straddle(degrees)
 	await _break_height()
 	await _crush()
 	print("[PFP] %s %d Hz checks=%d failures=%d" % ["PASS" if failures == 0 else "[FAIL]", hz, checks, failures])

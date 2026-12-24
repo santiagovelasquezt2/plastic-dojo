@@ -713,10 +713,11 @@ func _catch_ends() -> void:
 			var query := PhysicsRayQueryParameters3D.create(_ends[i], ends[i], WORLD, [get_rid()])
 			query.hit_back_faces = false
 			var hit := space.intersect_ray(query)
-			if not hit or hit.normal.y < .55:
+			# A shaft hanging below the deck may drop its raised tip back through.
+			if not hit or hit.normal.y < .55 or (centre - hit.position).dot(hit.normal) <= 0:
 				continue
-			lift = maxf(lift, hit.position.y + .042 - ends[i].y)
-			var arm := ends[i] - to_global(center_of_mass)
+			lift = maxf(lift, hit.position.y + .042 / hit.normal.y - ends[i].y)
+			var arm := ends[i] - centre
 			var closing: float = (linear_velocity + angular_velocity.cross(arm)).dot(hit.normal)
 			if closing < 0:
 				var turn: float = arm.cross(hit.normal).z
@@ -981,12 +982,18 @@ func _contents_pose(item: Node3D) -> Transform3D:
 	var half := LINK_SPACING + HANDLE_HALF
 	var centre := global_position
 	var space := get_world_3d().direct_space_state
+	var shift := 0.0
+	var walls := 0
 	for side in [-1.0, 1.0]:
 		var query := PhysicsRayQueryParameters3D.create(centre, centre + Vector3.RIGHT * side * half, WORLD, [get_rid()])
 		query.hit_back_faces = false
 		var hit := space.intersect_ray(query)
 		if hit:
-			centre.x = hit.position.x - side * half
+			shift += hit.position.x - side * half - centre.x
+			walls += 1
+	# Between two close walls the chain cannot fit. Split the overlap evenly.
+	if walls > 0:
+		centre.x += shift / walls
 	var pose := Transform3D(Basis.IDENTITY, centre + Vector3.LEFT * LINK_SPACING)
 	return (get_parent() as Node3D).global_transform.affine_inverse() * pose if get_parent() is Node3D else pose
 

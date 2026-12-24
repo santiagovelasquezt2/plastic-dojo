@@ -3749,6 +3749,13 @@ func _ground_height() -> float:
 	return y
 
 
+# True for the one tick that queued a wall kick or second jump. The velocity read
+# that tick predates the impulse, so steering or wall sliding on it would add a
+# correction that scales with the tick length.
+func _launching(dt: float) -> bool:
+	return _jump_take in [0, 1] and _jumping and not grounded and _wall_brace == 0 and _flight_time < dt * 1.5
+
+
 func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if is_instance_valid(grip):
 		var radius := pelvis.global_position - grip.global_position
@@ -3856,9 +3863,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if _jump_take == 0 and not grounded and _jump_clock < 17 and action == &"":
 		speed = facing * 8.3
 		rate = 10
-	if _jump_take in [0, 1] and _jumping and not grounded and _flight_time < dt * 1.5:
-		# The launch impulse is still queued, so `velocity` predates it.
-		# Steering on that would add a tick-sized kick on top.
+	if _launching(dt):
 		rate = 0
 	if _air_strike() and not grounded:
 		# A running kick crosses the bridge gap. On release the feet draw
@@ -4106,7 +4111,7 @@ func _balance(dt: float) -> void:
 		var wall := _wall_normal(0.30 if _standing_jump and is_zero_approx(_axis) else 0.52)
 		var pushing_off := wall == _wall_jump_side \
 			and (_jump_take == 0 and _jump_clock < 12 or _jump_take == 1 and velocity.y > 0)
-		if wall and not pushing_off and velocity.x * wall < 0.5:
+		if wall and not pushing_off and not _launching(dt) and velocity.x * wall < 0.5:
 			# Cancel the climb, then ease into a bounded descent. Correct
 			# the whole rig so a single clamped link cannot stretch the hip.
 			# Start down gently to overcome wall friction and the upward
