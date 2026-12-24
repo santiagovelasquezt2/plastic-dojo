@@ -1678,7 +1678,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	# Legacy hazard calls carry no tier. A light strike can still
 	# bypass guard without sweeping a standing fighter off their feet.
 	var hazard := not blockable and tier < 0 and (source == self or damage > 8 or velocity.length() > 4.5)
-	_strike_sweep = hazard and velocity.length() < 6.0 * H
+	_strike_sweep = hazard and damage > 8 and velocity.length() < 6.0 * H
 	if ceramic or health == 0 or hazard:
 		tier = HitTier.SWEEP_KNOCKDOWN
 	elif source.juggle and source.action == &"heavy_punch":
