@@ -185,28 +185,37 @@ class Contacts:
 				best_y = hit.position.y
 		return best
 
-	# FT-4: rescue a fighter who ended up below a solid WORLD floor inside the
-	# floor's horizontal footprint; genuine ring-outs still KO as usual.
-	static func handle_oob(stage: Node3D, fighter: ActiveRagdollFighter) -> bool:
+	# FT-4: a pelvis that passes through the top face of a solid WORLD floor has
+	# tunnelled. Put the fighter back at once, before any KO plane (the stage's
+	# or the mode's) can score it. Entering the space under a floor from the
+	# side is a legal fall and never sets the crossing flag.
+	const RESCUE_DEPTH := 0.35
+
+	static func rescue_tunnelled(fighter: ActiveRagdollFighter) -> bool:
 		var p := fighter.pelvis.global_position
-		var local := stage.to_local(p)
-		if local.y >= stage.kill_y and absf(local.x) <= stage.kill_x:
+		var prev: Vector3 = fighter.get_meta(&"_floor_prev", p)
+		fighter.set_meta(&"_floor_prev", p)
+		var space := fighter.get_world_3d().direct_space_state
+		var crossed: bool = fighter.get_meta(&"_floor_crossed", false)
+		if not crossed and p.y < prev.y:
+			crossed = not cast_support(space, prev, p, ActiveRagdollFighter.WORLD).is_empty()
+		if not crossed:
 			return false
-		if local.y < stage.kill_y and absf(local.x) <= stage.kill_x and fighter._last_safe_pos.is_finite():
-			var space := fighter.get_world_3d().direct_space_state
-			var top := maxf(p.y + 12.0, stage.global_position.y + 12.0)
-			var hit := cast_support(space, Vector3(p.x, top, p.z), p, ActiveRagdollFighter.WORLD)
-			if not hit.is_empty() and p.y < hit.position.y - 0.15:
-				var shift := fighter._last_safe_pos - p
-				print("[FALL_RESCUE] stage=%s fighter=%s from=%s to=%s" % [stage.name, fighter.name, p, fighter._last_safe_pos])
-				for part: RigidBody3D in fighter.bodies.values():
-					part.global_position += shift
-					part.linear_velocity = Vector3.ZERO
-					part.angular_velocity = Vector3.ZERO
-					part.reset_physics_interpolation()
-				fighter._prev_pelvis_y = fighter._last_safe_pos.y
-				return true
-		return false
+		var hit := cast_support(space, p + Vector3.UP * 12.0, p, ActiveRagdollFighter.WORLD)
+		fighter.set_meta(&"_floor_crossed", not hit.is_empty())
+		if hit.is_empty() or p.y > hit.position.y - RESCUE_DEPTH or not fighter._last_safe_pos.is_finite():
+			return false
+		var shift := fighter._last_safe_pos - p
+		print("[FALL_RESCUE] fighter=%s from=%s to=%s" % [fighter.name, p, fighter._last_safe_pos])
+		for part: RigidBody3D in fighter.bodies.values():
+			part.global_position += shift
+			part.linear_velocity = Vector3.ZERO
+			part.angular_velocity = Vector3.ZERO
+			part.reset_physics_interpolation()
+		fighter._prev_pelvis_y = fighter._last_safe_pos.y
+		fighter.set_meta(&"_floor_prev", fighter._last_safe_pos)
+		fighter.set_meta(&"_floor_crossed", false)
+		return true
 
 	static func update_actors(stage: Node3D, moving := false) -> void:
 		if moving:
@@ -217,9 +226,9 @@ class Contacts:
 		for fighter: ActiveRagdollFighter in stage.get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
 			if fighter.get_world_3d() != stage.get_world_3d() or fighter.health <= 0:
 				continue
+			if rescue_tunnelled(fighter):
+				continue
 			if stage.is_out_of_bounds(fighter.pelvis.global_position):
-				if handle_oob(stage, fighter):
-					continue
 				fighter.receive_hit(fighter, fighter.health, fighter.pelvis.linear_velocity, false)
 				continue
 			sync_one_way_support(stage, fighter, moving, false, dt)
