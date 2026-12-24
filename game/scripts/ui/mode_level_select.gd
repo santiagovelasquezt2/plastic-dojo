@@ -2,6 +2,8 @@ extends Control
 ## Multiplayer card. The host owns scene changes after confirmation or Back.
 
 signal back_requested
+## Couch front end only: R1 opens the Quick Match card (not a console Main Menu line).
+signal quick_requested
 signal confirmed(stage: String, mode: String, team: bool, seconds: int, score_limit: int, damage_scoring: bool)
 
 enum Page { LEVEL, MODE, SETTINGS }
@@ -164,13 +166,20 @@ func back() -> void:
 	queue_redraw()
 
 
+func _has_quick() -> bool:
+	return quick_requested.get_connections().size() > 0
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
 	var action := pads.ui_action(event)
 	if event is InputEventJoypadButton and not pads.has_pads():
 		action = pads.ui_action(event, circle_selects)
-	if page != Page.SETTINGS and action == &"ui_preset":
+	if page != Page.SETTINGS and action == &"ui_next" and _has_quick():
+		VoiceBank.cue(&"menu.accept")
+		quick_requested.emit()
+	elif page != Page.SETTINGS and action == &"ui_preset":
 		VoiceBank.cue(&"menu.accept")
 		controllers.open(true)
 	elif page != Page.SETTINGS and event.is_pressed() and not event.is_echo() and (
@@ -247,7 +256,7 @@ func _draw() -> void:
 	if page == Page.SETTINGS:
 		_draw_settings()
 	elif not controllers.visible:
-		Prompts.draw(self, pads, &"main", Vector2(723, 674))
+		Prompts.draw(self, pads, &"main_quick" if _has_quick() else &"main", Vector2(723, 674))
 
 
 func _draw_settings() -> void:

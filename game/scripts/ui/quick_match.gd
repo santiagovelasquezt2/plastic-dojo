@@ -1,6 +1,7 @@
 extends "res://scripts/ui/controller_panel.gd"
 
 signal play
+signal cancelled
 const Menu := preload("res://scripts/ui/mode_level_select.gd")
 const Profiles := preload("res://scripts/ai/bot_profiles.gd")
 const LABELS := ["Opponents", "Difficulty", "Stage", "Game Mode"]
@@ -52,6 +53,7 @@ func handle(event: InputEvent) -> void:
 	if action == &"ui_cancel":
 		VoiceBank.cue(&"menu.back")
 		hide()
+		cancelled.emit()
 	elif action == &"ui_accept":
 		VoiceBank.cue(&"menu.launch")
 		_remember()

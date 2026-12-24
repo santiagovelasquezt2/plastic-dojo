@@ -160,6 +160,7 @@ func _reconcile(current: Dictionary[int, Device]) -> void:
 
 func _presence_changed() -> void:
 	if not has_pads():
+		_received_input = false
 		_set_prompt(&"keyboard")
 	elif not _received_input:
 		_set_prompt(_connected.values()[0].kind)
@@ -174,6 +175,7 @@ func _attach(pad: Device) -> void:
 			return
 		_detach(pad.id)
 	_devices[pad.id] = pad
+	_devices.sort()
 	if pad.usable and not pad.needs_button:
 		_activate(pad)
 
@@ -246,6 +248,7 @@ func _reroute(previous: Device, pad: Device) -> void:
 
 func _detach(id: int) -> void:
 	_devices.erase(id)
+	_devices.sort()
 	var pad := _connected.get(id) as Device
 	if not pad:
 		return
@@ -433,6 +436,22 @@ func join_keyboard(seat: int) -> bool:
 	keyboard_seats.sort()
 	seat_joined.emit(seat)
 	return true
+
+
+## Close a gap between selected fighters without disconnecting a controller
+## or losing its identity, held buttons and reconnection reservation.
+func move_reservation(source: int, target: int) -> void:
+	assert(source > target and remembered_kind(target).is_empty())
+	if source in keyboard_seats:
+		keyboard_seats.erase(source)
+		keyboard_seats.append(target)
+		keyboard_seats.sort()
+	else:
+		_seats[target] = _seats[source]
+		_seats[source] = null
+	_refresh(source)
+	_refresh(target)
+	_update_claim()
 
 
 ## SoloArena reads seat zero for actions, axes, hotplug and rumble. Lend it

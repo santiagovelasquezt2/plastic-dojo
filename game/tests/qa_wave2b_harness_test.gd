@@ -5,6 +5,7 @@ extends "res://tools/record_replay_qa.gd"
 # Play the judged cuts through the fall or get-up, even in the short suite.
 const SMOKE := {
 	38: 180, 39: 180, 40: 180, 65: 180,
+	41: 180, 43: 180, 44: 180, 46: 180,
 	45: 65, 47: 158, 53: 111, 70: 121, 60: 80, 63: 80,
 }
 const EXPECT := {

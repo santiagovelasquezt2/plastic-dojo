@@ -18,6 +18,7 @@ code = "shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform sampler2D scene : hint_screen_texture, filter_linear, repeat_disable;
+uniform float vignette = 0.0;
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
 }
@@ -54,6 +55,7 @@ void fragment() {
 	vec3 fill = OUTPUT_IS_SRGB ? vec3(0.009, 0.009, 0.012) : vec3(0.001, 0.001, 0.0015);
 	float shade = 1.0 - smoothstep(0.0, OUTPUT_IS_SRGB ? 0.33 : 0.09, base.g);
 	ALBEDO = mix(base + fill * shade, mist, 0.18 * distant * shade);
+	ALBEDO *= 1.0 - vignette * smoothstep(0.23, 0.64, length(SCREEN_UV - 0.5));
 	ALPHA = 1.0;
 }"
 

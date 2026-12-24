@@ -8,11 +8,27 @@ const CHIP_SCALE := .54
 static var _hulls: Dictionary[Mesh, ConvexPolygonShape3D] = {}
 
 
-func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bool) -> void:
+# Support friction damps rolling without changing the airborne arc.
+class Fragment extends RigidBody3D:
+	func _init() -> void:
+		max_contacts_reported = 3
+		physics_material_override = PhysicsMaterial.new()
+		physics_material_override.friction = 1
+
+	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+		for i in state.get_contact_count():
+			if state.get_contact_local_normal(i).y > .7:
+				var retention := exp(-45. * state.step * gravity_scale)
+				state.linear_velocity *= retention
+				state.angular_velocity *= retention
+				break
+
+
+func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bool, forward := false) -> void:
 	var source := scene.instantiate()
 	var index := 0
 	for piece: MeshInstance3D in source.get_children():
-		var body := RigidBody3D.new()
+		var body := Fragment.new() if forward else RigidBody3D.new()
 		body.mass = .075
 		body.angular_damp = 2.5
 		body.linear_damp = .35
@@ -49,6 +65,15 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 			body.gravity_scale = 2.2
 			body.angular_damp = 5
 		body.linear_velocity = kick - velocity.limit_length(12) * .14
+		if forward:
+			# A direct throw sheds the shell along the incoming line.
+			# Use a separate scaled hull to keep the cached shape immutable.
+			var scale_up := 1.52
+			piece.scale *= scale_up
+			collider.scale *= scale_up
+			body.linear_velocity = Vector3(velocity.x * (.19 + .036 * index), -1.7 + radial.y, radial.z * 1.35)
+			body.gravity_scale = 3.2
+			body.angular_damp = 7
 		body.angular_velocity = Vector3(index-2, 4-index, (1 if index%2 else -1)*9)
 		index += 1
 	source.free()

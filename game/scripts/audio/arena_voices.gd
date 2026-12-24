@@ -10,6 +10,7 @@ var bank: Bank
 var _previous := {}
 var _hums := {}
 var _hurt_index := [0, 0, 0, 0]
+var _pose_index := [0, 0, 0, 0]
 var _guide := false
 var _ended := false
 var _ko_call := 0
@@ -103,11 +104,25 @@ func _physics_process(_dt: float) -> void:
 				&"firefly":
 					bank.play_event(&"voice.whee" if i == 2 else &"effort.ninja_short", context)
 				&"taunt", &"victory":
-					var poses := ["intro.hip", "intro.mask_growl", "intro.trill", "intro.chatter"]
+					var idx: int = _pose_index[i] if i < _pose_index.size() else 0
+					if i < _pose_index.size():
+						_pose_index[i] += 1
+					var poses := [
+						["intro.hip", "intro.rising_vowel"],
+						["intro.mask_growl", "intro.nasal"],
+						["intro.trill", "intro.falsetto"],
+						["intro.chatter", "intro.burble"],
+					]
 					if action == &"victory":
-						poses = ["win.tang_rise", "win.mask_roar", "win.mask_high", "win.mask_babble"]
+						poses = [
+							["win.tang_rise", "win.tang_reply"],
+							["win.mask_roar"],
+							["win.mask_high"],
+							["win.mask_babble"],
+						]
+					var choices: Array = poses[posmod(i, poses.size())]
 					context.delay_ms = 60
-					bank.play_event(poses[i], context)
+					bank.play_event(choices[idx % choices.size()], context)
 		var meditating := action == &"meditate" and f._next_pulse != INF
 		if _hums.has(f) and not bank.has_ticket(_hums[f]):
 			_hums.erase(f)

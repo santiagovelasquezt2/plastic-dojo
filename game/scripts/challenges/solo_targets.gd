@@ -2,9 +2,13 @@ extends Node3D
 ## Target faces and curved break pieces from T 38, 10422 and M 316–318.
 ## Collision runs in the same XY plane as the fighter's swept strikes.
 
+const Debris = preload("res://scripts/props/prop_debris.gd")
+
 var discs: Array[Node3D] = []
 var radius := 0.6
 var hit_radius := 0.0
+var hit_center := Vector3.ZERO
+var fragment_spread := 5.4
 
 
 static func prop(kind: String) -> Node3D:
@@ -67,8 +71,7 @@ func strike_ball(kind: StringName, point: Vector3, source: Object, player: Activ
 		player.combat_cue.emit(&"lightning_explosion", point)
 
 
-# A heavy punch supplies its facing. A dash supplies the full recoil vector.
-func strike(start: Vector3, end: Vector3, reach: float, impact: Variant = 0.0) -> bool:
+func strike(start: Vector3, end: Vector3, reach: float, recoil := Vector3.UP * 3) -> bool:
 	var closest: Node3D
 	var distance := INF
 	for disc in discs:
@@ -80,13 +83,7 @@ func strike(start: Vector3, end: Vector3, reach: float, impact: Variant = 0.0) -
 			closest = disc
 	if closest == null:
 		return false
-	var drive := 0.0
-	var recoil := Vector3.UP * 3
-	if impact is Vector3:
-		recoil = impact
-	elif impact != 0:
-		drive = impact
-		recoil = Vector3(5.6 * drive, 8.5, 0)
+	hit_center = closest.global_position
 	hit_radius = closest.get_meta(&"radius")
 	var left := int(closest.get_meta(&"hits")) - 1
 	if left > 0:
@@ -94,41 +91,98 @@ func strike(start: Vector3, end: Vector3, reach: float, impact: Variant = 0.0) -
 		closest.position += recoil * .012
 		closest.rotation.z -= .17
 		closest.scale.x = .82
-		create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).tween_property(closest, "scale:x", 1.0, .085)
+		var wobble := closest.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		wobble.set_parallel().tween_property(closest, "scale:x", 1.0, .085)
+		wobble.tween_property(closest, "rotation:z", 0.0, .22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		return true
 	discs.erase(closest)
-	_break(closest, drive, recoil)
+	_break(closest, recoil)
 	return true
 
 
-func _break(disc: Node3D, drive: float, recoil: Vector3) -> void:
-	# Split the concentric face into sectors. Fragments are visual only.
-	for i in 5:
+# Voronoi cells around five off-axis splits. Clip each paint ring against
+# the same cell so it stays registered to the solid wood as it tumbles.
+const SPLITS := [Vector2(-.55, .38), Vector2(.17, .64), Vector2(.64, -.06),
+		Vector2(.02, -.17), Vector2(-.5, -.55)]
+
+
+func _cell(site: Vector2, size: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in 32:
+		points.append(Vector2.from_angle(i * TAU / 32) * size)
+	for other: Vector2 in SPLITS:
+		if site == other or points.is_empty():
+			continue
+		var normal := other - site
+		var midpoint := (other + site) * .5
+		var clipped := PackedVector2Array()
+		var a := points[-1]
+		for b in points:
+			var da := normal.dot(a - midpoint)
+			var db := normal.dot(b - midpoint)
+			if (da < 0) != (db < 0):
+				clipped.append(a.lerp(b, da / (da - db)))
+			if db < 0:
+				clipped.append(b)
+			a = b
+		points = clipped
+	return points
+
+
+func _break(disc: Node3D, recoil: Vector3) -> void:
+	var size := float(disc.get_meta(&"radius"))
+	for i in SPLITS.size():
+		var site: Vector2 = SPLITS[i]
+		var body := Debris.Fragment.new()
+		body.mass = .09
+		body.continuous_cd = true
+		body.collision_layer = 0
+		body.collision_mask = 1
+		body.angular_damp = 2
 		var shard := MeshInstance3D.new()
 		var mesh := ImmediateMesh.new()
 		shard.mesh = mesh
-		add_child(shard)
-		shard.position = disc.position
-		var angle := i * TAU / 5
-		var outward := Vector3.RIGHT.rotated(Vector3.BACK, angle)
+		body.add_child(shard)
+		var hull := PackedVector3Array()
 		for ring: MeshInstance3D in disc.get_children():
-			var r: float = ring.mesh.top_radius
-			var front: float = ring.position.z + ring.mesh.height * 0.5
+			var poly := _cell(site, ring.mesh.top_radius / size)
+			if poly.size() < 3:
+				continue
+			var front := PackedVector3Array()
+			for point in poly:
+				var offset := (point - site) * size
+				front.append(Vector3(offset.x, offset.y, ring.position.z + ring.mesh.height * .5))
 			mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, ring.mesh.material)
-			for j in 6:
-				var a := outward.rotated(Vector3.BACK, (j - 3) * TAU / 30) * r
-				var b := a.rotated(Vector3.BACK, TAU / 30)
-				for vertex: Vector3 in [Vector3.ZERO, b, a]:
-					mesh.surface_set_normal(Vector3.BACK)
-					mesh.surface_add_vertex(vertex + Vector3.BACK * front)
+			var depth := Vector3.FORWARD * size * .48
+			if ring.get_index() == 0:
+				for k in front.size():
+					var a := front[k - 1]
+					var b := front[k]
+					hull.append(a)
+					hull.append(a + depth)
+					mesh.surface_set_normal((b - a).cross(Vector3.BACK).normalized())
+					for point in [a, b, a + depth, b, b + depth, a + depth]:
+						mesh.surface_add_vertex(point)
+				mesh.surface_set_normal(Vector3.FORWARD)
+				for k in range(2, front.size()):
+					for point in [front[0], front[k - 1], front[k]]:
+						mesh.surface_add_vertex(point + depth)
+			mesh.surface_set_normal(Vector3.BACK)
+			for k in range(2, front.size()):
+				for point in [front[0], front[k], front[k - 1]]:
+					mesh.surface_add_vertex(point)
 			mesh.surface_end()
-		var velocity := recoil + outward * (2.3 if drive != 0 else 4.0)
-		var origin := shard.position
-		var fall := 14.0 if drive != 0 else 10.0
-		var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		tween.tween_method(func(t: float) -> void:
-			shard.position = origin + velocity * t + Vector3.DOWN * fall * t * t
-			shard.rotation = Vector3(3, 4, 7 + drive * i * 4) * t
-			shard.scale = Vector3.ONE * minf(1, (1 - t) * 5), 0.0, 0.97, 0.97)
-		tween.tween_callback(shard.queue_free)
+		var collider := CollisionShape3D.new()
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = hull
+		collider.shape = shape
+		body.add_child(collider)
+		add_child(body)
+		body.global_position = disc.global_position + Vector3(site.x, site.y, 0) * size
+		body.linear_velocity = recoil + Vector3(site.x, site.y, .08 * (i - 2)) * fragment_spread
+		body.angular_velocity = Vector3(5 - i * 3, i * 4 - 6, 9 if i % 2 else -12)
+		var lifetime := body.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		lifetime.tween_interval(1.18)
+		lifetime.tween_property(shard, "scale", Vector3.ZERO, .18)
+		lifetime.tween_callback(body.queue_free)
 	disc.queue_free()

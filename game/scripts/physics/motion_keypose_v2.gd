@@ -371,6 +371,20 @@ class Pose:
 		return values
 
 
+# Optional per-performer direction. These are motor goals and ballistic
+# parameters, never world transforms. A negative height leaves gait in control.
+class Direction:
+	var pose: Array[float] = []
+	var height := -1.0
+	var stop_ticks := 0.0
+	var lift := 0.0
+	var air_lift := 0.0
+	var gravity := 0.0
+	var spine := 1.0
+	var wall_kick := Vector2(8.3, 5.7)
+	var knockdown := Vector3.ZERO
+
+
 # In the directed takes the belt is measured from the floor. The longer
 # source clips retain their original belt samples for normal playback.
 static var directed_take := &""

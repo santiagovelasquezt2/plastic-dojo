@@ -5,7 +5,7 @@ extends "res://scripts/ui/controller_panel.gd"
 const Settings := preload("res://scripts/ui/controller_settings.gd")
 const Pause := preload("res://scripts/input/pad_pause.gd")
 const Feedback := preload("res://scripts/input/pad_feedback.gd")
-const PAUSE_CHOICES := ["Resume", "Main Controls", "Controller Settings", "Quit to Menu"]
+const PAUSE_CHOICES := ["Resume", "Controls", "Record", "End Session"]
 var settings := Settings.new()
 var feedback := Feedback.new()
 var arena: Node
@@ -76,9 +76,9 @@ func _paused_input(event: InputEvent) -> void:
 	elif action == &"ui_accept":
 		match cursor:
 			0: pause.resume()
-			1, 2:
+			1:
 				VoiceBank.cue(&"menu.accept")
-				settings.open(cursor == 1, solo)
+				settings.open(false, solo)
 				queue_redraw()
 			3: pause.quit_to_menu()
 
@@ -130,7 +130,7 @@ func _join_pad(device: int) -> void:
 		# kickoff. Never fall through to a CPU or join during play.
 		if arena.mode.remaining == arena.seconds:
 			for seat in pads.preferred_seats:
-				if pads.join(device, seat, pause.players) >= 0:
+				if seat not in arena.bot_seats and pads.join(device, seat, pause.players) >= 0:
 					break
 	else:
 		_take_over(pads.join(device, -1, pause.players))
@@ -157,6 +157,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if not solo and arena.hud.result >= 0:
+		if pause.roster_locked and event is not InputEventKey and pads.event_seat(event) in arena.bot_seats:
+			get_viewport().set_input_as_handled()
+			return
 		_result_input(event)
 	elif not event.is_pressed():
 		return
@@ -223,7 +226,11 @@ func _draw() -> void:
 	else:
 		_panel(Rect2(280, 152, 720, 434))
 		_heading("Pause/Options", 218)
-		_choices(PAUSE_CHOICES, 294, 57)
+		for i in PAUSE_CHOICES.size():
+			# Record is not available in this build: keep the row dimmed.
+			var ink := ORANGE if i == cursor else (Color(1, 1, 1, .4) if i == 2 else Color.WHITE)
+			_label(PAUSE_CHOICES[i], Vector2(640, 294 + i * 57), 34 if i == cursor else 30,
+					ink, INK, 600, .68)
 		Prompts.draw(self, pads, &"pause", Vector2(734, 547))
 
 
@@ -266,8 +273,8 @@ func _draw_claim() -> void:
 		_choices(["Quit to Menu"], 495)
 	else:
 		_choices(["Continue with Keyboard" if solo else "Continue with CPU", "Quit to Menu"], 468, 49)
-	var hint := "A joined player or the keyboard can select an option."
-	if not pause.roster_locked and missing < 2:
+	var hint := "A joined player can select an option."
+	if not pause.roster_locked and missing < 2 and pads.prompt_kind == &"keyboard":
 		hint = "Press K for Keyboard %d.   Enter selects an option." % (missing + 1)
 	_label(hint, Vector2(640, 588), Prompts.TV.PROMPT_TEXT)
 
