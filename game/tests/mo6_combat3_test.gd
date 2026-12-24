@@ -365,7 +365,8 @@ func _dock() -> void:
 		if tick > 152:
 			_check(p2.bodies.Torso.rotation_degrees.z < 10, "exit over lead foot", tick)
 	_check(p2.pelvis.global_position.x - x > 4, "dock travel")
-	_check(rings.size() == 1 and rings[0] >= 40 and rings[0] < 50, "dock mist", rings)
+	# Review 111 / S 9254: the halo opens ~9 ticks before the hips tip, during descent.
+	_check(rings.size() == 1 and rings[0] >= 34 and rings[0] < 50, "dock mist", rings)
 	_check(observed.has("standing") and p2._motion.clip == Motion.RUN, "rise to run")
 	arena.free()
 	await physics_frame

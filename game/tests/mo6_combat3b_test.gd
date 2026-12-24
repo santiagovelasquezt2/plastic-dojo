@@ -186,17 +186,18 @@ func _sweep(side: int, prone: bool) -> PackedByteArray:
 				_check(fx.mesh.get_surface_count() == 1, "continuous halo and haze", age)
 				var bounds := fx.mesh.get_aabb()
 				if age >= 2 and age <= 6:
-					_check(bounds.size.x < 1.24 * Fighter.H, "compact crest", bounds)
+					# Review 108: the face-down ring is a broad soft sphere.
+					_check(bounds.size.x < (2.2 if prone else 1.24) * Fighter.H, "compact crest", bounds)
 					var colors = fx.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-					_check(colors.size() >= 12 * 6, "filled crest and wisps", age)
+					_check(colors.size() >= (6 if prone else 12) * 6, "filled crest and wisps", age)
 					for color in colors:
 						_check(color.a <= .5, "translucent fill", [age, color])
 				if age >= 14:
-					_check(bounds.size.x < Fighter.H, "mist remains after ring", age)
+					_check(bounds.size.x < (2.0 if prone else 1.0) * Fighter.H, "mist remains after ring", age)
 			elif age > 25:
 				_check(fx._bursts.is_empty(), "cue retired", age)
 	_check(folded and lean >= 55, "curl in flight", [side, prone, folded, lean])
-	_check(rings.size() == 1 and enter > rings[0] and enter - rings[0] <= 6, "one cue before push", [rings, enter])
+	_check(rings.size() == 1 and enter > rings[0] and enter - rings[0] <= 14, "one cue before push", [rings, enter])
 	_check(exit > enter and exit - enter <= 31, "stand within half a second", [enter, exit])
 	_check(p2.grounded and not p2.in_hitstun() and p2.facing == (side if prone else -side), "resume facing")
 	_check(not p2._sweep_rise and p2._slide_speed == 0 and p2._roll_return == 0, "release sweep after final sample")
@@ -250,7 +251,7 @@ func _dock_take() -> void:
 		last = x
 	_check(last - start > 4.1 and last - start < 5.7, "dock distance", last - start)
 	_check(observed.has("getup_prone") and observed.has("standing") and p2._motion.clip == Motion.RUN, "rise to run")
-	_check(rings.size() == 1 and absf(rings[0] - 46) <= 3, "mist trails the reaching hand", rings)
+	_check(rings.size() == 1 and absf(rings[0] - 38) <= 3, "mist trails the reaching hand", rings)
 	arena.free()
 	await physics_frame
 
