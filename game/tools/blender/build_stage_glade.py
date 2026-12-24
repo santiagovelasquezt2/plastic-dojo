@@ -353,7 +353,7 @@ def tree():
           (-.014,1.14,-.96,.567),(-.004,1.49,-.95,.572),(.013,1.94,-.97,.536),
           (.034,2.24,-1,.458),(-.034,2.61,-1,.44),
           (-.21,3.18,-1,.317),(-.18,3.73,-1.04,.33),(-.48,4.68,-1,.21),
-          (-.66,5.28,-1,.095)],bole,sides=64,steps=9,rough=.036,repeat=2,grit=.034)
+          (-.66,5.28,-1,.095)],bole,sides=64,steps=9,rough=.036,repeat=2,grit=.052)
     # Roots in front of and behind the foot of the trunk.
     for a,length in [(-1.65,1.72),(-1.25,1.29),(-.95,1.03),(-.47,.98),(.15,.711),
                      (.66,1.14),(1.06,1.45),(1.55,1.84),(1.94,1.94)]:
@@ -374,8 +374,8 @@ def tree():
         [(-.16,1.31,-1,.108),(-.843,2.57,-1.12,.148),(-.91,3.21,-1.22,.12),
          (-1.19,3.67,-1,.084),(-1.81,4.34,-1.16,.04)],
         [(-.89,3.13,-1.2,.081),(-.69,3.54,-1.3,.073),(-.56,4.26,-1.5,.04)],
-        [(.066,2.12,-.95,.39),(.618,2.687,-1.25,.314),(.68,3.78,-1.1,.25),
-         (1.03,4.51,-1.18,.16),(1.71,5.03,-1,.07)],
+        [(.066,2.12,-.95,.39),(.618,2.687,-1.25,.29),(.68,3.78,-1.1,.225),
+         (1.03,4.51,-1.18,.14),(1.71,5.03,-1,.06)],
         [(.14,2.16,-.93,.271),(.73,2.642,-.86,.254),(.97,3.53,-.83,.144),
          (1.39,3.68,-.8,.104),(2.05,4.11,-1.13,.053)],
         [(-.18,3.14,-.87,.21),(-.5,3.82,-.78,.176),(-1.35,4.27,-.93,.109),
@@ -410,22 +410,22 @@ def tree():
     # The worn pale scar: a wide, lobed, nearly flush patch of tan bark. Its left edge is
     # notched where dark bark intrudes; the right side bulges. Left and right edges differ.
     srng = random.Random(3318)
-    rows = []
-    for b,left,right in [(.87,.1,.17),(.91,.02,.25),(.98,-.03,.31),(1.08,-.02,.33),(1.16,.0,.33),
-                         (1.24,.07,.3),(1.3,.08,.28),(1.38,.02,.26),(1.46,-.03,.22),
-                         (1.54,-.03,.15),(1.6,.0,.09),(1.64,.03,.07)]:
-        mid,wl,wr = (left+right)/2,(right-left)/2,(right-left)/2
-        row = []
-        for j in range(13):
-            t = j/6-1
-            w = wl if t<0 else wr
-            a = mid+w*t*(1+.14*srng.uniform(-1,1))
-            edge = min(1,2.0*(1-abs(t)))
-            lit = (.62+.38*edge)*(.88+.24*srng.uniform(-1,1)+.12*sin(31*b+9*j))
-            row.append(((a,b+.012*sin(19*a+4*b)+.006*srng.uniform(-1,1),-.171-.64*a*a-.012*(1-edge)),
-                       (a,b),tint((84,66,47),lit)))
-        rows.append(row)
-    grid("bark",rows)
+    # Dark recess collar first (slightly larger), then the tan patch: broad flat base
+    # tapering to a pointed arch, nestled between dark ridges.
+    for scale,col,dz in [(1.16,(30,23,19),.0),(1.0,(88,70,50),-.006)]:
+        rows = []
+        for b,half in [(.86,.15),(.92,.19),(1.0,.2),(1.1,.19),(1.2,.175),(1.3,.15),(1.4,.12),
+                       (1.5,.085),(1.58,.05),(1.65,.012),(1.68,.0)]:
+            cx = .19+.012*sin(5*b)-.03*(b-1.2)
+            row = []
+            for j in range(11):
+                t = j/5-1
+                a = cx+half*scale*t*(1+(.08 if scale==1.0 else .03)*srng.uniform(-1,1))
+                edge = min(1,2.4*(1-abs(t)))
+                lit = (.7+.3*edge)*(.9+.2*srng.uniform(-1,1)+.1*sin(31*b+9*j))
+                row.append(((a,b+.01*sin(19*a+4*b),-.171-.64*a*a-dz),(a,b),tint(col,lit)))
+            rows.append(row)
+        grid("bark",rows)
     quad("plaque",[(-.269,1.331,-.153),(-.104,1.32,-.119),
                    (-.082,.773,-.119),(-.233,.782,-.146)],white)
     # Irregular crown, sparse lower lobes and two fork openings.
@@ -660,12 +660,13 @@ def details():
                                (1.31,.438,-.57),(1.81,.47,-.67),(2.04,.483,-.605),
                                (2.38,.191,-.542),(.375,1.321,-.223),(-.762,2.622,-1.03)]):
         sign = -1 if a>0 else 1
-        scale = .55 if i>9 else (.7 if i in (0,1,2,7,8,9) else .77)
+        scale = .42 if i>9 else (.7 if i in (0,1,2,7,8,9) else .77)
+        pecker = i>9
         def part(x,y,z_offset,radii,color):
             lump((a+x*sign*scale,b+y*scale,z+z_offset*scale),
                  tuple(v*scale for v in radii),color,"solid",.045,6,4)
-        part(0,.068,0,(.061,.084,.052),(44,33,32))
-        part(.012,.071,.046,(.034,.059,.018),(84,77,66))
+        part(0,.068,0,(.061,.084,.052),(30,23,21) if pecker else (44,33,32))
+        part(.012,.071,.046,(.034,.059,.018),(52,45,38) if pecker else (84,77,66))
         h = .044 if i==5 else .132
         part(.023,h,.047,(.05,.048,.044),(82,64,40) if i%3==0 else (64,49,31))
         part(.07,h-.011,.078,(.035,.018,.026),(108,52,34))
@@ -776,11 +777,11 @@ def accents():
         lump((a,earth(a,z)-.024,z),(r(.064,.158),r(.019,.039),.102),
              tint((51,48,28),r(.79,1.14)),rough=.108,count=6,rings=3)
     # Magenta bird leaning between the two upright birds on the right root.
-    lump((1.927,.522,-.63),(.057,.068,.045),(48,35,34),"solid")
-    lump((1.957,.551,-.614),(.049,.054,.036),(72,51,48),"solid")
-    lump((1.909,.536,-.594),(.045,.046,.046),(87,38,50),"solid")
-    lump((1.871,.523,-.574),(.026,.014,.019),(136,67,46),"solid")
-    lump((1.898,.541,-.553),(.01,.01,.01),(26,15,14),"solid")
+    lump((1.927,.522,-.63),(.042,.05,.034),(40,29,26),"solid")
+    lump((1.957,.551,-.614),(.036,.04,.027),(54,38,31),"solid")
+    lump((1.909,.536,-.594),(.033,.034,.034),(50,34,27),"solid")
+    lump((1.871,.523,-.574),(.019,.01,.014),(96,55,36),"solid")
+    lump((1.898,.541,-.553),(.008,.008,.008),(26,15,14),"solid")
     # Broken planes protrude from the coast. Pale facets turn into the opening.
     def rock(p,n,s):
         sun = max(0,-n.x)**2 * (.7+.3*cos(p.y*6+p.x))
