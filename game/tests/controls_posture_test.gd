@@ -74,6 +74,7 @@ func _run() -> void:
 	await _yield_to_actions()
 	for facing in [1, -1]:
 		await _staff_stance(facing)
+		await _staff_moving(facing)
 	await _struggles()
 	if failures == 0:
 		print("[POSTURE] PASS %d Hz %d cases" % [hz, checks])
@@ -265,6 +266,62 @@ func _staff_stance(facing: int) -> void:
 	await _hold(fighter, .3, Vector2(0, -1))
 	await _hold(fighter, .3, Vector2(0, -1))
 	_check(held.pelvis - fighter.pelvis.global_position.y > .2, label + "stick down still crouches", fighter.pelvis.global_position.y)
+	staff.queue_free()
+	fighter.queue_free()
+	await _hold_nothing()
+
+
+func _wrist_gap(fighter: Fighter) -> float:
+	var at := func(part: String) -> Vector3:
+		return fighter.bodies[part].to_global(Vector3.DOWN * 31.75 * Fighter.PX)
+	return at.call("LowerArmL").distance_to(at.call("LowerArmR"))
+
+
+## Reference 01:18.90-01:20.44. The right stick keeps steering the shaft on the run
+## and in the air. The hands stay about .6 m apart and the trunk never lies back.
+func _staff_moving(facing: int) -> void:
+	var label := "staff on the move facing %d " % facing
+	var fighter := _spawn(0, facing)
+	var staff: WeaponProp = load("res://scenes/props/staff.tscn").instantiate()
+	root.add_child(staff)
+	await _hold(fighter, .6, Vector2.ZERO)
+	_check(staff.pickup(fighter), label + "pickup")
+	await _hold(fighter, .5, Vector2.ZERO)
+	var drive := func(aim: Vector2) -> void:
+		fighter.set_move(facing, true)
+		fighter.set_sticks(Vector2(facing, 0), aim)
+		fighter.swing_prop(aim)
+		await physics_frame
+	for tick in roundi(.6 * hz):
+		await drive.call(Vector2.RIGHT)
+	var gap := 0.0
+	var worst := 0.0
+	for bearing: float in [0, 60, 20, -40, 0]:
+		var aim := Vector2.from_angle(deg_to_rad(bearing))
+		for tick in roundi(.3 * hz):
+			await drive.call(aim)
+			gap += _wrist_gap(fighter) / roundi(.3 * hz) / 5
+		worst = maxf(worst, absf(rad_to_deg(angle_difference(staff.rotation.z * 2, aim.angle() * 2) / 2)))
+	_check(gap > .5 and gap < .9, label + "hands apart on the run", gap)
+	_check(worst < 6, label + "shaft follows the stick on the run", worst)
+	fighter.press(&"jump", Vector2(facing, 0))
+	var back := -INF
+	var turned := 0.0
+	var air := 0
+	for tick in roundi(.7 * hz):
+		var aim := Vector2.from_angle(deg_to_rad(-60 if tick > .3 * hz else 0))
+		await drive.call(aim)
+		if fighter.grounded:
+			continue
+		air += 1
+		turned = absf(rad_to_deg(angle_difference(staff.rotation.z * 2, aim.angle() * 2) / 2))
+		if tick > .2 * hz:
+			var trunk: Vector3 = fighter.bodies.Head.global_position - fighter.pelvis.global_position
+			back = maxf(back, -rad_to_deg(atan2(trunk.x, trunk.y)) * facing)
+	print("[POSTURE] %d Hz %sgap %.2f steer error %.1f run %.1f air, lean back %.0f" % [hz, label, gap, worst, turned, back])
+	_check(air > .4 * hz, label + "airborne", air)
+	_check(back < 5, label + "trunk never lies back in the air", back)
+	_check(turned < 6, label + "shaft follows the stick in the air", turned)
 	staff.queue_free()
 	fighter.queue_free()
 	await _hold_nothing()

@@ -3,6 +3,7 @@ extends SceneTree
 ## --script file.json --out dir
 ## {"prop": "clay_pot", "at": [-.75, .2], "facing": 1, "ticks": 80, "shots": [0, 9],
 ##  "pad": [[tick, "button", id, 1], [tick, "axis", id, value]]}
+## "held": true starts with the prop in the hands. "from": x moves the start.
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 
 
@@ -14,6 +15,14 @@ func _option(name: String, fallback: String) -> String:
 	var args := OS.get_cmdline_user_args()
 	var at := args.find(name)
 	return args[at + 1] if at >= 0 and at + 1 < args.size() else fallback
+
+
+## Distance between the two wrists, metres.
+func _hand_gap(who: ActiveRagdollFighter) -> float:
+	var wrists: Array[Vector3] = []
+	for part in ["LowerArmL", "LowerArmR"]:
+		wrists.append(who.bodies[part].to_global(Vector3(0, -31.75 * ActiveRagdollFighter.PX, 0)))
+	return wrists[0].distance_to(wrists[1])
 
 
 func _run() -> void:
@@ -32,12 +41,22 @@ func _run() -> void:
 	for tick in 60:
 		await physics_frame
 	var who: ActiveRagdollFighter = arena.fighters[0]
+	if play.has("from"):
+		var shift := Vector3(float(play.from) - who.pelvis.global_position.x, .1, 0)
+		for body: RigidBody3D in who.bodies.values():
+			body.global_position += shift
+		for tick in 60:
+			await physics_frame
 	var prop: WeaponProp = null
 	if play.has("prop"):
 		prop = load("res://scenes/props/%s.tscn" % play.prop).instantiate()
 		arena.add_child(prop)
 		prop.global_position = who.pelvis.global_position + Vector3(play.at[0], play.at[1], 0)
-		for tick in 20:
+		if play.get("held", false) and not prop.pickup(who):
+			printerr("[PAD] FAIL no grip")
+			quit(1)
+			return
+		for tick in 40 if play.get("held", false) else 20:
 			await physics_frame
 	var shots: Array = play.get("shots", [])
 	for i in int(play.ticks):
@@ -55,10 +74,10 @@ func _run() -> void:
 		var hand := func(part: String) -> Vector3: return who.bodies[part].global_position - hip
 		var held := prop != null and prop.holder == who
 		var load_at := prop.global_position - hip if prop else Vector3.ZERO
-		print("[PAD] %d %s held=%d hip=%.2f lean=%.0f armL=%.2f,%.2f armR=%.2f,%.2f load=%.2f,%.2f px=%.0f,%.0f,%.1f" % [
+		print("[PAD] %d %s held=%d hip=%.2f lean=%.0f armL=%.2f,%.2f armR=%.2f,%.2f load=%.2f,%.2f roll=%.1f gap=%.2f x=%.2f vx=%.2f air=%d px=%.0f,%.0f,%.1f" % [
 			i, who.action, int(held), hip.y, rad_to_deg(atan2(trunk.x, trunk.y)),
 			hand.call("LowerArmL").x, hand.call("LowerArmL").y, hand.call("LowerArmR").x, hand.call("LowerArmR").y,
-			load_at.x, load_at.y, spot.x, spot.y, arena.camera.unproject_position(hip + Vector3.UP).distance_to(spot)])
+			load_at.x, load_at.y, rad_to_deg(prop.rotation.z) if prop else 0.0, _hand_gap(who), hip.x, who.pelvis.linear_velocity.x, int(not who.grounded), spot.x, spot.y, arena.camera.unproject_position(hip + Vector3.UP).distance_to(spot)])
 		if shots.any(func(shot: float) -> bool: return int(shot) == i):
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_jpg("%s/ours_%03d.jpg" % [out, i], .95)

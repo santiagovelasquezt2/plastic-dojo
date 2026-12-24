@@ -207,6 +207,7 @@ var _staff_grip := 1.0
 var _staff_quick := 0.0  # 1 while the shaft turns fast: no crouch, no lean
 var _staff_sweep_angle := 0.0  # rad turned one way without a pause
 var staff_lift := 0.0
+var _staff_run := 0.0  # 1 while walking or running with the shaft in both hands
 var _whip_turn := false
 var _whip_cross := false
 var _whip_plant := 0.0
@@ -278,6 +279,11 @@ const RECOVER_STEER := .55
 const RECOVER_MIN_HEIGHT := .55
 # Voluntary airborne lean toward the steering stick, degrees (A_m6 1.83–2.47 s).
 const AIR_LEAN_MAX := 24.0
+const STAFF_AIR_LEAN := -10.0
+# T 78.90-79.55 s. On the move the shaft rides just above the belt, hands wide.
+# Far enough ahead that the rear elbow never folds onto its stop.
+const STAFF_RUN_RISE := -0.25
+const STAFF_RUN_AHEAD := 0.30
 const AIR_LEAN_TAU := .07
 var _air_recover := -1.0
 var _ring_age := 0.0
@@ -681,6 +687,10 @@ func _staff_tick(dt: float) -> void:
 	staff_lift = lerpf(staff_lift, turning, Stick.exp_alpha(dt, .06 if turning > staff_lift else .15))
 	if turning == 0 and staff_lift < 1e-3:
 		staff_lift = 0.0
+	var moving := 1.0 if _has_staff() and grounded and action == &"" and not _staff_turn and not is_zero_approx(_axis) else 0.0
+	_staff_run = lerpf(_staff_run, moving, Stick.exp_alpha(dt, .08))
+	if moving == 0 and _staff_run < 1e-3:
+		_staff_run = 0.0
 	if _has_staff():
 		# Swap ends once the shaft is well past vertical, so that a steep hold
 		# near vertical keeps the hands apart.
@@ -2880,13 +2890,13 @@ func _staff_arm(target: Vector2, lead: bool) -> Vector2:
 
 
 # Both arms for a turning shaft: front upper, front lower, rear upper, rear lower.
-func _staff_hands(shaft: Vector2, lean: float, rise: float, grip := INF) -> Array[float]:
+func _staff_hands(shaft: Vector2, lean: float, rise: float, grip := INF, ahead := 0.22) -> Array[float]:
 	# Slide across centre at each hand-off so the pinned hand
 	# stays above the lower tip through both vertical passes.
 	var span := shaft * 0.33
 	# The longer forward end needs extra floor clearance as
 	# the shaft rotates through the downward vertical.
-	var centre := Vector2(0.22, 0.09 + rise + .04 * maxf(0, -shaft.y))
+	var centre := Vector2(ahead, 0.09 + rise + .04 * maxf(0, -shaft.y))
 	if is_finite(grip):
 		span *= grip
 	elif shaft.y < 0:
@@ -3757,6 +3767,10 @@ func _pose() -> Array[float]:
 	if is_instance_valid(held_prop) and action != &"throw":
 		if held_prop.kind == &"staff":
 			if _motion.clip != Motion.STAFF or not _staff_turn:
+				if _motion.clip == Motion.JUMP:
+					# T 80.00-80.44 s. The trunk stays over the shaft in the air
+					# and folds straight into the landing.
+					lean = minf(lean, STAFF_AIR_LEAN)
 				if grounded:
 					# A hand on the shaft leans into it. A full swing stands tall.
 					var wind := clampf(held_prop.angular_velocity.z * facing / 10, -1, 1) * (1 - _staff_quick)
@@ -3768,17 +3782,20 @@ func _pose() -> Array[float]:
 				var support := _staff_support(upper, lower)
 				rear_upper = support.x
 				rear_lower = support.y
-				if staff_lift < .05:
+				var spread := maxf(staff_lift, _staff_run)
+				if spread < .05:
 					# Start the turn from the half the front hand already holds.
 					_staff_side = signf(_staff_lead(upper, lower).dot(Vector2.RIGHT.rotated(held_prop.rotation.z * facing)))
 					_staff_grip = _staff_side
-				if staff_lift > 0:
+				if spread > 0:
 					var phase: float = held_prop.rotation.z * facing + held_prop.angular_velocity.z * facing / 30.0
-					var hands := _staff_hands(Vector2.from_angle(phase), lean, STAFF_RISE, _staff_grip)
-					upper = rad_to_deg(lerp_angle(deg_to_rad(upper), deg_to_rad(hands[0]), staff_lift))
-					lower = rad_to_deg(lerp_angle(deg_to_rad(lower), deg_to_rad(hands[1]), staff_lift))
-					rear_upper = rad_to_deg(lerp_angle(deg_to_rad(rear_upper), deg_to_rad(hands[2]), staff_lift))
-					rear_lower = rad_to_deg(lerp_angle(deg_to_rad(rear_lower), deg_to_rad(hands[3]), staff_lift))
+					var hands := _staff_hands(Vector2.from_angle(phase), lean,
+							lerpf(STAFF_RUN_RISE, STAFF_RISE, staff_lift / spread), _staff_grip,
+							lerpf(STAFF_RUN_AHEAD, 0.22, staff_lift / spread))
+					upper = rad_to_deg(lerp_angle(deg_to_rad(upper), deg_to_rad(hands[0]), spread))
+					lower = rad_to_deg(lerp_angle(deg_to_rad(lower), deg_to_rad(hands[1]), spread))
+					rear_upper = rad_to_deg(lerp_angle(deg_to_rad(rear_upper), deg_to_rad(hands[2]), spread))
+					rear_lower = rad_to_deg(lerp_angle(deg_to_rad(rear_lower), deg_to_rad(hands[3]), spread))
 			else:
 				var phase := Motion.sample(Motion.STAFF, _motion.tick + 2).bearing("wrist_L")
 				var shaft := Vector2.from_angle(deg_to_rad(phase))
