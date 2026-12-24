@@ -550,7 +550,7 @@ func _walk_split(i: int, x: float) -> float:
 # Without a second stick, WASD alone moves both arms as a mirrored pair.
 func _right_stick(i: int, left: Vector2) -> Vector2:
 	var right := pads.get_sweep(i)
-	if right.is_zero_approx() and pads.keyboard_posing(i, solo_keys):
+	if right.is_zero_approx() and not is_instance_valid(fighters[i].carrying) and pads.keyboard_posing(i, solo_keys):
 		return Vector2(-left.x, left.y)
 	return right
 

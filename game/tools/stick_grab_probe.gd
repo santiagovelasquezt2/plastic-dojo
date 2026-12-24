@@ -85,18 +85,38 @@ func _run() -> void:
 		t[0] += 1
 	await go(3.0 / hz)
 	print("WHIRL THROW after %d ticks v=%s ang=%.0f" % [t[0], b._velocity(), rad_to_deg(atan2(b._velocity().y, b._velocity().x))])
-	for mode in ["flick", "grab", "kick"]:
+	for from in [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)]:
 		await grab()
 		var cues := []
 		a.combat_cue.connect(func(id, _p): cues.append(id))
-		if mode == "flick": rs = Vector2(.1, -1).normalized()
-		elif mode == "grab": a.press(&"grab", Vector2(0, -1), true)
-		else: a.press(&"kick")
-		var low := [9.0]
-		await go(1.0, func(i):
-			if i > 6 * hz / 60: rs = Vector2.ZERO
-			low[0] = minf(low[0], b.bodies.Head.global_position.y))
-		print("SLAM ", mode, " hp ", b.health, " cues ", cues, " low %.2f hold %s esc %.2f rel %s" % [low[0], a.carrying == b, b._escape_meter, rel()])
+		rs = from
+		await go(.5)
+		rs = Vector2(0, -1)
+		var low := [9.0, 0.0]
+		await go(1.5, func(_i):
+			low[0] = minf(low[0], b.bodies.Head.global_position.y)
+			low[1] = minf(low[1], b.bodies.Head.linear_velocity.y))
+		print("SLAM from ", from, " hp ", b.health, " cues ", cues, " low %.2f vy %.1f hold %s esc %.2f rel %s torso %.0f" % [low[0], low[1], a.carrying == b, b._escape_meter, rel(), a.bodies.Torso.rotation_degrees.z])
+	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]:
+		await grab()
+		rs = d
+		await go(.5)
+		a.press(&"punch", d)
+		var n := [0]
+		for i in hz:
+			a.set_sticks(ls, rs)
+			await physics_frame
+			if not a.carrying: break
+			n[0] += 1
+		var v := b._velocity()
+		print("THROW ", d, " ticks %d speed %.2f ang %.0f hp %d" % [n[0], v.length(), rad_to_deg(atan2(v.y, v.x)), b.health])
+	await grab()
+	a.press(&"jump")
+	var top := [0.0]
+	await go(1.0, func(i):
+		rs = Vector2.from_angle(PI / 2 - TAU * 2 * i / hz)
+		top[0] = maxf(top[0], a.pelvis.global_position.y))
+	print("AIR WHIRL top %.2f x %.2f grounded %s" % [top[0], a.pelvis.global_position.x, a.grounded])
 	await pair()
 	b.position.x += 5
 	for d in [Vector2(1, 0), Vector2(0, 1), Vector2(.7, -.7), Vector2(.4, 0), Vector2(-1, 0)]:
