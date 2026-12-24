@@ -30,6 +30,10 @@ const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
+# Prototype-derived per-state mass swaps + limp damping. Off by default: with them
+# on, the reference-parity suites (mo6_sbs_cov landing kick, lane7 staff tick, w2a
+# poses) diverge from measured reference timing. Reference footage wins over prototype.
+const PROTO_MASS_SWAPS := false
 const CARRY_GUIDE_HOLD := 0.05
 const CARRY_BIND_CLOCK := 40
 const CARRY_BIND_REACH := 0.45
@@ -532,8 +536,9 @@ func _physics_process(dt: float) -> void:
 		_drop_time = maxf(_drop_time, dt)
 	var landing := not grounded and pelvis.linear_velocity.y < -1.0
 	_probe_floor()
-	_apply_limp_damping(dt)
-	_apply_mass_swaps(dt)
+	if PROTO_MASS_SWAPS:
+		_apply_limp_damping(dt)
+		_apply_mass_swaps(dt)
 	if grounded:
 		_extra_jump = false
 		_wall_jump_side = 0
@@ -1707,14 +1712,14 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		HitTier.SWEEP_KNOCKDOWN:
 			_down_time = 0.13 if ceramic else 0.27
 			var low_sweep := absf(velocity.y) < 0.5
-			var lift := 0.27 if ceramic else (1.25 if low_sweep else 0.0)
+			var lift := 0.27 if ceramic else (1.5 if low_sweep else 0.0)
 			_launch(velocity + Vector3.UP * lift)
 			# An unlifted sweep rotates more slowly so the hip catches
 			# first and the skull can follow through on the neck hinge.
-			var spin := 1.75 if low_sweep else 4.55
+			var spin := 2.2 if low_sweep else 4.55
 			if source.action == &"slam":
 				spin *= clampf(absf(velocity.x) / (2 * H), .16, 1)
-			_tumble(-signf(velocity.x) * (3.0 if ceramic else spin))
+			_tumble(-signf(velocity.x) * (3.7 if ceramic else spin))
 	impact.emit(health == 0)
 	if health == 0 and before > 0:
 		combat_cue.emit(&"ko", bodies.Torso.global_position)
@@ -3789,9 +3794,9 @@ func _balance(dt: float) -> void:
 		# 120 m/s^2 on non-distal links only; 0 on distal, hits, knockdowns, carrying)
 		# so limb whip comes from the parent-relative torque-capped SPD chain.
 		var drive := Vector3.ZERO
-		if not distal and not knocked_down and _hit_state < 0 and not carrying:
-			var w_lin := (105.0 if free_pose else 320.0) * clampf(stiffness, 0.25, 1.5) * (1.0 - _limp_blend)
-			drive = (error * w_lin - relative * (2.0 * damping * sqrt(w_lin))).limit_length(75.0 if free_pose else 120.0)
+		if not distal and not knocked_down and _hit_state < HitTier.LAUNCH and not carrying:
+			var w_lin := (105.0 if free_pose else 420.0) * clampf(stiffness, 0.25, 1.5) * (1.0 - _limp_blend)
+			drive = (error * w_lin - relative * (2.0 * damping * sqrt(w_lin))).limit_length(75.0 if free_pose else 240.0)
 		if (loaded or pressing) and forearm:
 			drive += (error * 520 - relative * 32).limit_length(115)
 		if shin:
@@ -3836,9 +3841,14 @@ func _balance(dt: float) -> void:
 		if holding_prop and action != &"throw" and arm:
 			wn *= 1.12
 			tau_max *= 1.25
+		if action == &"grab" and arm and not holding_prop:
+			# Snap the reach: the hand must arrive inside the pickup/grab
+			# window rather than trailing the pose (low-reach crate pickup).
+			wn *= 1.12
+			tau_max *= 1.15
 		if punching and leading_arm:
-			wn *= 1.06 if _strike == &"punch_heavy" else 1.00
-			zeta = (0.84 if forearm else 0.86) if _strike == &"punch_heavy" else (0.72 if forearm else 0.78)
+			wn *= 1.18 if _strike == &"punch_heavy" else 1.02
+			zeta = (0.56 if forearm else 0.72) if _strike == &"punch_heavy" else 0.72
 			tau_max *= (1.44 if forearm else 1.38) if _strike == &"punch_heavy" else 1.24
 		if _strike == &"punch_heavy" and i == 1:
 			wn *= 1.39
@@ -3903,8 +3913,8 @@ func _balance(dt: float) -> void:
 				if i == 1 and not _caught_on_landing:
 					zeta = 0.36
 				if i == 2:
-					wn = 18.0
-					zeta = 0.26
+					wn = 16.0
+					zeta = 0.28
 			else:
 				diff_mul = 0.45 if i == 1 else (0.30 if i == 2 else (0.25 if arm else (0.70 if i in [5, 9] else (0.75 if shin else 0.55))))
 				if i == 2:
@@ -3947,26 +3957,13 @@ func _balance(dt: float) -> void:
 		if punching and leading_arm and not knocked_down and _hit_state < 0:
 			punch_arm_scale = 1.85 if not forearm else 1.65
 		var shoulder_scale := maxf(punch_arm_scale, (2.4 if (free_pose and action == &"") else 2.0) if (i in [3, 7] and not knocked_down and _hit_state < 0) else 1.0)
-		# Articulated parallel-axis inertia about the shoulder pivot for the leading
-		# punch arm (UpperArm + LowerArm) so extended arms track and brake cleanly.
-		var punch_sh_ieff := 0.0
-		if punching and leading_arm and not forearm and not knocked_down and _hit_state < 0 and p >= 0 and i + 1 < _parts.size():
-			var child_arm: RigidBody3D = _parts[i + 1]
-			var pivot_sh: Vector3 = _parts[p].to_global(_anchors[i] - _rest[p])
-			var r_p_sq := body.global_position.distance_squared_to(pivot_sh)
-			var r_c_sq := child_arm.global_position.distance_squared_to(pivot_sh)
-			punch_sh_ieff = body.inertia.z + body.mass * r_p_sq + child_arm.inertia.z + child_arm.mass * r_c_sq
-		var inert := body.inertia.z * pelvis_scale if p < 0 else (punch_sh_ieff if punch_sh_ieff > 0.0 else body.inertia.z * shoulder_scale)
-		if punch_sh_ieff > 0.0:
-			wn = 32.0 if _strike == &"punch_heavy" else 24.5
-			zeta = 0.86 if _strike == &"punch_heavy" else 0.74
+		var inert := body.inertia.z * pelvis_scale if p < 0 else body.inertia.z * shoulder_scale
 		var kp := inert * wn * wn
 		var kd := 2.0 * zeta * wn * inert
 		# Rate-invariant midpoint SPD horizon inside the exact inertial denominator
 		# so effective kp/kd match identically across 60 and 120 Hz (rho <= 0.873).
 		var h := minf(0.5 * dt, 1.0 / 240.0)
-		var denom_i := punch_sh_ieff if punch_sh_ieff > 0.0 else body.inertia.z
-		var denom := 1.0 + (kd * h + kp * h * h) / denom_i
+		var denom := 1.0 + (kd * h + kp * h * h) / body.inertia.z
 		var q_dot_err := vel_fb - alpha_ff * ff_star
 		var tau_raw := (kp * (err - q_dot_err * h) - kd * q_dot_err) / denom + tau_grav[i]
 		var tau := clampf(tau_raw * tension, -tau_max, tau_max)
