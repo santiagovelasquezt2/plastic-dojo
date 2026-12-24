@@ -370,6 +370,11 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 				# Reference's strike on a just-landed toss victim is the full flash;
 				# the grounded-combo glint damping above must not shrink it.
 				effect.strength = 1.0
+				# Review 118: reference's strike on a thrown victim is the tall pale plume
+				# (_melee/_melee_plume), not the compact grounded-combo orb; it also
+				# lands on the impact frame with no grounded delay.
+				effect.grounded_strike = false
+				effect.delay = 0
 		elif kind == &"pot_hit":
 			_spawn(&"ceramic_dust", point)
 		elif kind == &"firefly_burst":
@@ -1301,14 +1306,18 @@ func _melee(f: float, phase: float, spread: float, kick := false, follow_up := f
 		if follow_up:
 			_melee_plume(f, phase, burst, kick)
 		var swell := 0.86 + 0.24 * smoothstep(0.0, 3.0, f)
+		# Review 118: reference's follow-up flash reads pale cream / white-gold, so
+		# the saturated orange layers are pulled toward cream there.
+		var cream := Color("ffe9bb")
+		var k := 0.55 if follow_up else 0.0
 		# Review 107: reference's follow-up strike (qDTqTf1FLE8 T 193+3.9 s) sits in a
 		# soft warm halo about 1.5-2x the orange fireball. Pale, low alpha.
 		_glow(Vector2.ZERO, flare * (1.3 if kick else 1.62) * swell, Color("ffc46a"), burst * 0.30)
-		_glow(Vector2.ZERO, flare * 1.48, Color("ff4f14"), burst * 0.62)
-		_glow(Vector2(0.02, 0.01), flare * 1.08, Color("ff9a22"), burst * 0.72)
-		_stamp(CLOUD, Vector2(-0.02, 0.01), Vector2(0.84, 0.76) * flare * swell, Color("ff7c1c"), burst * 0.56, -phase - f * 0.06)
-		_stamp(FLAME, Vector2(0.02, -0.01), Vector2(0.76, 0.72) * flare * swell, Color("ffb428"), burst * 0.68, phase + f * 0.08)
-		_stamp(VAPOR, Vector2.ZERO, Vector2(0.90, 0.74) * flare * swell, Color("ff8c24"), burst * 0.34, phase * 1.7 + f * 0.05)
+		_glow(Vector2.ZERO, flare * 1.48, Color("ff4f14").lerp(cream, k), burst * 0.62)
+		_glow(Vector2(0.02, 0.01), flare * 1.08, Color("ff9a22").lerp(cream, k), burst * 0.72)
+		_stamp(CLOUD, Vector2(-0.02, 0.01), Vector2(0.84, 0.76) * flare * swell, Color("ff7c1c").lerp(cream, k), burst * 0.56, -phase - f * 0.06)
+		_stamp(FLAME, Vector2(0.02, -0.01), Vector2(0.76, 0.72) * flare * swell, Color("ffb428").lerp(cream, k), burst * 0.68, phase + f * 0.08)
+		_stamp(VAPOR, Vector2.ZERO, Vector2(0.90, 0.74) * flare * swell, Color("ff8c24").lerp(cream, k), burst * 0.34, phase * 1.7 + f * 0.05)
 		# Soft directional wash matching reference combo_60's broad glowing streak.
 		var axis := 0.48 if kick else 0.08
 		_stamp(GLOW, Vector2.ZERO, Vector2(flare * 1.44 * swell, flare * 0.46), Color("ffdfa0"), burst * 0.48, axis)
@@ -1326,23 +1335,26 @@ func _melee(f: float, phase: float, spread: float, kick := false, follow_up := f
 			_stamp(CINDER, p, Vector2(0.056, 0.024), WARM.lerp(GOLD, burst), fade, a)
 
 
-# Tall billowing plume of the follow-up strike: reference erupts ~1.5 H high,
-# leaning up and away, with two bright lobes on the first frames and a wide
-# warm wash. Vertical stamps keep the horizontal extent inside the
-# combo_hud_test bounds (< 1.0 H wide at f=4).
+# Tall billowing plume of the follow-up strike (Review 118 vs qDTqTf1FLE8 n=123-127):
+# reference erupts to near-full ~1.5 H on the impact frame itself, as a vertical
+# column rising through and above the 1x badge, pale cream / white-gold with a
+# soft bloom (no saturated orange rim). Two bright lobes on the first frames.
+# Vertical stamps keep the width inside the combo_hud_test bounds (< 1.0 H at f=4).
 func _melee_plume(f: float, phase: float, burst: float, kick: bool) -> void:
-	var rise := smoothstep(0.0, 4.0, f)
+	# Snap: ~75% of full reach already on f=0, full by f=2.
+	var rise := 0.75 + 0.25 * smoothstep(0.0, 2.0, f)
 	var hold := 1.0 - smoothstep(7.0, 15.0, f)
-	var lean := 0.16 + 0.05 * sin(phase)
+	var lean := 0.10 + 0.04 * sin(phase)
 	var size := (1.1 if kick else 1.0) * 0.78
-	_stamp(GLOW, Vector2(0.03, 0.30 * rise), Vector2(0.50 / 0.78, 0.3 + 1.30 * rise) * size, Color("ff8a24"),
-			hold * 0.38, -lean)
-	_stamp(GLOW, Vector2(0.01, 0.12 + 0.10 * rise), Vector2(0.40 / 0.78, 0.62 + 0.38 * rise) * size, Color("ffd06a"),
-			hold * 0.70, -lean)
-	_stamp(GLOW, Vector2(0.06, 0.34 + 0.28 * rise), Vector2(0.30 / 0.78, 0.52 + 0.42 * rise) * size, Color("fff0b4"),
-			hold * burst * 0.62, -lean * 1.4)
-	_stamp(VAPOR, Vector2(0.03, 0.40 * rise), Vector2(0.40 / 0.78, 0.2 + 0.90 * rise) * size, Color("ffb23a"),
-			hold * 0.30, -lean * 0.5)
+	# Wide pale bloom column (outer), then paler inner columns toward white-gold.
+	_stamp(GLOW, Vector2(0.02, 0.34 * rise), Vector2(0.52 / 0.78, 0.3 + 1.45 * rise) * size, Color("ffd890"),
+			hold * 0.46, -lean)
+	_stamp(GLOW, Vector2(0.01, 0.30 * rise), Vector2(0.40 / 0.78, 0.4 + 1.20 * rise) * size, Color("ffe8b4"),
+			hold * 0.72, -lean)
+	_stamp(GLOW, Vector2(0.04, 0.46 * rise), Vector2(0.28 / 0.78, 0.5 + 0.90 * rise) * size, Color("fff6dc"),
+			hold * burst * 0.70, -lean * 1.3)
+	_stamp(VAPOR, Vector2(0.03, 0.44 * rise), Vector2(0.42 / 0.78, 0.2 + 1.05 * rise) * size, Color("ffe2a4"),
+			hold * 0.34, -lean * 0.5)
 
 
 func _strike_flash(f: float, phase: float, kick: bool) -> void:
