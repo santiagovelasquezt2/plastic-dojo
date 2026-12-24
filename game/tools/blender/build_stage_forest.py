@@ -24,6 +24,7 @@ rand = rng.uniform
 noise_rng = np.random.default_rng(323)
 batches = defaultdict(lambda: ([], [], [], []))
 WHITE = (255, 255, 255)
+LEAN_DEPTH = float(__import__('os').environ.get('LEAN_DEPTH', 215))
 
 
 def cast(x, y, d):
@@ -77,6 +78,11 @@ def carving(lean):
     """
     name = "inclined" if lean else "upright"
     ox,oy,depth,scale,angle = ((221.95,241.7,283,.77,-.191) if lean else (347,221,175,1,0))
+    if lean and LEAN_DEPTH != depth:
+        # v17: re-seat the tilted head nearer the plane while keeping its F1 projection
+        # (cast scales about the view centre by 1+d/F), so the close F3 camera sees it larger.
+        k = (1+depth/F)/(1+LEAN_DEPTH/F)
+        ox, oy, scale, depth = 320+(ox-320)*k, 180+(oy-180)*k, scale*k, LEAN_DEPTH
     def point(u,v,d):
         x = ox + scale*(u*cos(angle)-v*sin(angle))
         y = oy + scale*(u*sin(angle)+v*cos(angle))
@@ -623,7 +629,7 @@ def carving(lean):
         rgb += spot(-41,4,53,70)[...,None]*[3,5,6]
         # v15: F3 shows the tilted face brightly lit yellow-green; lift highlights.
         rgb += (.15*np.maximum(power-58,0))[...,None]*[.95,1.0,.38]
-        rgb *= 1.10
+        rgb *= .91  # v17: head is larger in F3 (nearer seat) so less dark gap; trim to reference mean
     else:
         rgb += spot(-64,-111,18,29)[...,None]*[7,2,7]
         rgb += spot(72,7,13,46)[...,None]*[-2,2,7]
@@ -631,6 +637,7 @@ def carving(lean):
         rgb += spot(-62,16,20,36)[...,None]*[3,4,4]
         rgb += spot(1,15,11,26)[...,None]*[5,1,1]
         rgb -= spot(31,-20,21,24)[...,None]*[1,0,4]
+        rgb *= (1+.15*(1-np.clip(1.5*spot(38,19,36,26),0,1)))[...,None]  # v17: wide-plate face was ~5 points dim; close-camera lift moved to the other pieces
     rgb += (wet*gleam)[...,None]*[.055,.035,.18]
     rgb = np.minimum(rgb, np.array([183,189,122])+.14*rgb)
     rgb[...,2] += .062*power
