@@ -506,6 +506,32 @@ func _unlock_all(solo: Game) -> void:
 		solo.menu.awards[row] = 1
 
 
+## Accept on a row shows its objective card, accept again starts it.
+func _start_row(solo: Game, row: int, device := dev) -> void:
+	_tap("ok", device)
+	await _frames()
+	if row == 0:
+		return
+	_check(solo.briefing and not solo.active and not solo.menu.visible and solo.mode == row
+			and solo.arena.fighters.size() == 2, "objective card with the host for row %d" % row)
+	_tap("ok", device)
+	await _frames()
+	_check(not solo.briefing, "Ok leaves the objective card")
+
+
+## Results, Statistics, Retry / Quit to Menu, then Quit.
+func _leave_results(solo: Game, device := dev) -> void:
+	var hud = solo.arena.hud
+	for page: int in [hud.Page.STATISTICS, hud.Page.AGAIN]:
+		_tap("ok", device)
+		_check(hud.page == page and hud.results and not solo.menu.visible, "results page %d" % page)
+	_check(not hud.quit, "Retry has the focus")
+	_tap("down", device)
+	_check(hud.quit, "Quit to Menu has the focus")
+	_tap("ok", device)
+	await _frames()
+
+
 func _running(solo: Game, row: int) -> bool:
 	return not solo.menu.visible and solo.mode == row and (
 			solo.tutorial != null if row == 0 else solo.arena != null and solo.active)
@@ -548,8 +574,7 @@ func _unlock_chain(device: int) -> void:
 			_check(solo.menu.visible and solo.mode == -1 and solo.arena == null and solo.tutorial == null,
 					"locked row %d does not launch" % (row + 1))
 			_tap("up")
-		_tap("ok")
-		await _frames()
+		await _start_row(solo, row)
 		if not _check(_running(solo, row), "row launches"):
 			break
 		_focus("launched")
@@ -557,17 +582,22 @@ func _unlock_chain(device: int) -> void:
 		await _frames()
 		_check(solo.menu.visible and solo.menu.selection == row and not paused, "Back returns on the same row")
 		_focus("after Back")
+		if row > 0:
+			_tap("ok")
+			await _frames()
+			_tap("back")
+			await _frames()
+			_check(solo.menu.visible and solo.arena == null and not solo.briefing, "Back leaves the objective card")
 		if row == 8:
 			break
-		_tap("ok")
-		await _frames()
+		await _start_row(solo, row)
 		if row == 0:
 			solo.tutorial.completed.emit()
 			_tap("back")
 		else:
 			solo._award(Game.CUTS[row][0])
 			await _finish_run(solo)
-			_tap("ok")
+			await _leave_results(solo)
 		await _frames()
 		_check(solo.menu.visible and solo.menu.selection == row and solo.menu.awards.get(row, 0) > 0,
 				"medal recorded and focus kept")
@@ -699,8 +729,7 @@ func _run_hotplug(device: int) -> void:
 		return
 	_unlock_all(solo)
 	_tap("down")
-	_tap("ok")
-	await _frames()
+	await _start_row(solo, 1)
 	_unplug()
 	_check(paused and solo.arena.hud.controller.visible, "run pauses on unplug")
 	var left := solo.seconds_left
@@ -717,22 +746,25 @@ func _run_hotplug(device: int) -> void:
 	_check(paused and solo.arena.hud.controller.visible, "results show the disconnect card")
 	_connect_pad(device, 9)
 	_check(not paused and solo.arena.hud.results and not solo.arena.hud.controller.visible, "back on results")
-	_tap("ok")
-	await _frames()
+	await _leave_results(solo)
 	_check(solo.menu.visible and solo.menu.selection == 1, "results dismiss after reconnect")
 	_tap("down")
 	_check(solo.menu.selection == 2, "menu navigates after results hotplug")
 
 	context = "results keyboard fallback " + NAMES[device]
 	_tap("up")
-	_tap("ok")
+	await _start_row(solo, 1)
+	await _finish_run(solo)
+	# Retry plays the same row again.
+	for i in 3:
+		_tap("ok")
 	await _frames()
+	_check(_running(solo, 1) and not solo.arena.hud.results and solo.score == 0, "Retry starts over")
 	await _finish_run(solo)
 	_unplug()
 	_tap("ok", KB) # Continue with Keyboard.
 	_check(not paused and pads.keyboard_seats == [0], "keyboard takes the seat")
-	_tap("ok", KB)
-	await _frames()
+	await _leave_results(solo, KB)
 	_check(solo.menu.visible, "keyboard closes results")
 	_tap("down", KB)
 	_check(solo.menu.selection == 2, "keyboard navigates")
@@ -746,8 +778,7 @@ func _run_hotplug(device: int) -> void:
 	solo = await _open_challenges()
 	_unlock_all(solo)
 	_tap("down")
-	_tap("ok")
-	await _frames()
+	await _start_row(solo, 1)
 	_unplug()
 	_tap("down", KB)
 	_tap("ok", KB) # Quit to Menu.
@@ -822,8 +853,7 @@ func _second_seat_owner(device: int) -> void:
 		for i in 2:
 			_tap("down" if i == 0 else "up")
 			var row: int = solo.menu.selection
-			_tap("ok")
-			await _frames()
+			await _start_row(solo, row)
 			_check(_running(solo, row) and pads.seat_device(0) == ids[other], "run borrows seat 0")
 			_quit_run(row)
 			await _frames()
@@ -870,12 +900,12 @@ func _mashing(device: int) -> void:
 	if solo:
 		_unlock_all(solo)
 		_tap("down")
-		await _mash(["ok", "back"], 24, "run")
+		await _mash(["ok", "ok", "back"], 24, "run")
 		if not solo.menu.visible:
 			_quit_run(1)
 			await _frames()
 		if device != KB:
-			_tap("ok")
+			await _start_row(solo, 1)
 			await _mash(["start", "ok"], 24, "pause")
 			_check(not paused, "pause mash ends unpaused")
 			_quit_run(1)

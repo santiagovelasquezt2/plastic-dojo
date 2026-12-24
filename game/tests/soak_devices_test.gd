@@ -48,7 +48,20 @@ func _check(ok: bool, what: String, detail = null) -> bool:
 		if context not in failed_cases:
 			failed_cases.append(context)
 		printerr("[SOAK_DEV] FAIL ", context, " | ", what, "" if detail == null else " | %s" % [detail])
+		_dump()
 	return ok
+
+
+## Where everyone was when a check failed.
+func _dump() -> void:
+	if not is_instance_valid(arena) or arena.fighters.is_empty():
+		return
+	print("  reset %d, winner %d, paused %s, bots %s" % [arena._reset_delay, arena.mode.winner if arena.mode else -1, paused, arena.bot_seats])
+	for seat in arena.fighters.size():
+		var f := _f(seat)
+		if is_instance_valid(f):
+			print("  P%d action '%s' hp %s down %s grounded %s held_by %s carrying %s at %s" % [seat + 1, f.action,
+					f.health, f.knocked_down, f.grounded, f.held_by != null, f.carrying != null, f.pelvis.global_position])
 
 
 func _run() -> void:
@@ -82,7 +95,7 @@ func _run() -> void:
 	await _case("unplug guarding Dodgeball 4P", "Dodgeball", ["ps5", "ps5", "bot", "xbox"], _unplug_guard)
 	await _case("unplug charging DM 3P", "Deathmatch", ["ps5", "xbox", "xbox"], _unplug_charging)
 	await _case("unplug carrying fish 2P", "Capture the Fish", ["xbox", "ps5"], _unplug_prop)
-	await _case("unplug carrying ball 3P", "Dodgeball", ["ps5", "ps5", "kb"], _unplug_prop)
+	await _case("unplug carrying ball 3P", "Dodgeball", ["kb", "ps5", "ps5"], _unplug_prop)
 	await _case("unplug carrier of a fighter", "Deathmatch", ["ps5", "xbox"], _unplug_held.bind(false))
 	await _case("unplug while being held", "King of the Hill", ["xbox", "ps5"], _unplug_held.bind(true))
 	await _case("unplug in KO delay DM 4P", "Deathmatch", ["ps5", "xbox", "ps5", "xbox"], _unplug_ko)
@@ -93,9 +106,9 @@ func _run() -> void:
 	await _case("unplug all, serial reconnect shuffled", "Dodgeball", ["ps5", "xbox", "ps5", "xbox"], _unplug_all)
 	await _case("unplug all identical, claim prompt", "Capture the Fish", ["xbox", "xbox", "xbox"], _claim, false)
 
-	await _case("release during KO delay DM 3P", "Deathmatch", ["ps5", "xbox", "kb"], _ko_release)
+	await _case("release during KO delay DM 3P", "Deathmatch", ["ps5", "kb", "xbox"], _ko_release)
 	for m in MODES.size():
-		var mix: Array = [["ps5", "xbox"], ["kb", "xbox", "ps5"], ["xbox", "ps5", "bot", "kb"], ["ps5", "xbox", "xbox"]][m]
+		var mix: Array = [["ps5", "xbox"], ["kb", "xbox", "ps5"], ["xbox", "kb", "bot", "ps5"], ["ps5", "xbox", "xbox"]][m]
 		await _case("held across respawn " + MODES[m], MODES[m], mix, _held_respawn)
 
 	await _case("pause every human Deathmatch", "Deathmatch", ["kb", "ps5", "xbox", "bot"], _pause_all)
@@ -105,8 +118,8 @@ func _run() -> void:
 	await _case("release and press while paused", "Deathmatch", ["ps5", "kb"], _pause_release)
 
 	await _case("bot takeover mid carry fish", "Capture the Fish", ["ps5", "xbox"], _takeover)
-	await _case("bot takeover mid carry ball", "Dodgeball", ["ps5", "xbox", "kb"], _takeover)
-	await _case("Start mashing Deathmatch", "Deathmatch", ["ps5", "xbox", "ps5", "kb"], _mash_start)
+	await _case("bot takeover mid carry ball", "Dodgeball", ["ps5", "xbox", "ps5"], _takeover)
+	await _case("Start mashing Deathmatch", "Deathmatch", ["ps5", "kb", "ps5", "xbox"], _mash_start)
 	await _case("Start mashing Fish", "Capture the Fish", ["xbox", "xbox"], _mash_start)
 	for m in MODES.size():
 		var mix: Array = [["ps5", "xbox", "ps5", "xbox"], ["ps5", "xbox"], ["xbox", "ps5", "bot"], ["xbox", "bot", "ps5", "ps5"]][m]
@@ -156,7 +169,8 @@ func _build(mode: String, mix: Array, serials: bool) -> void:
 			arena.bot_seats.append(seat)
 			arena.bot_difficulty[seat] = 1
 		elif mix[seat] == "kb":
-			pads.join_keyboard(seat)
+			# Only P1 and P2 have keys in the game.
+			_check(pads.join_keyboard(seat), "setup keyboard seat P%d" % (seat + 1))
 		else:
 			device.serial = "unit-%d" % seat if serials else ""
 			_connect(seat)
@@ -368,6 +382,8 @@ func _grab_setup(holder: int, victim: int) -> bool:
 # ------------------------------------------------------------- isolation
 
 func _isolation() -> void:
+	# A live bot hits the seats being measured.
+	_park_bots()
 	var humans := _humans()
 	var order := humans.duplicate()
 	if rng.randf() < .5:

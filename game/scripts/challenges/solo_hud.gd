@@ -6,6 +6,7 @@ const OPTIONS := preload("res://scenes/ui/options.png")
 const HIGHLIGHT := Rect2(0, 180, 283, 48)
 const POINTER := Rect2(5, 53, 30, 24)
 const HEALTH_FRAME := Rect2(3, 3, 152, 21)
+const Brief := preload("res://scripts/challenges/solo_brief.gd")
 const Progress := preload("res://scripts/challenges/solo_progress.gd")
 const INK := Color("210a03")
 const BERRY := Color("8e0034")
@@ -34,6 +35,16 @@ var results := false:
 			controller.feedback.victory(1)
 		results = value
 var previous_best := 0
+enum Page { RESULTS, STATISTICS, AGAIN }
+var page := Page.RESULTS
+var quit := false # cursor on Quit to Menu
+var run_statistics := {}
+var unlocked_next := false
+var brief := 0 # challenge row whose objective card is up
+const NOTICE_SECONDS := 4.0 # estimate
+const SCORE_SECONDS := 2.5 # goal to label off, Versus clip f7fM 78 s
+var _notice := {}
+var _score_left := 0.0
 var title := ""
 var lines: Array = []
 var speech := false
@@ -95,7 +106,23 @@ func _restore_lobby(exiting := false) -> void:
 			pads.join_keyboard(0)
 
 
+## S 02:49: a fist earned in play slides a card in at the lower right.
+func announce(row: int, tier: int, unlocks: bool) -> void:
+	_notice = {title = "Challenge %d: %s" % [row + 1, NAMES[tier]], tier = tier, left = NOTICE_SECONDS,
+		text = "You unlocked the next challenge!" if unlocks else "You've earned the Fists of %s!" % NAMES[tier]}
+
+
+## S 02:49: "Score!" under the chi orbs after a fish.
+func call_score() -> void:
+	_score_left = SCORE_SECONDS
+
+
 func _physics_process(dt: float) -> void:
+	_score_left = maxf(0, _score_left - dt)
+	if not _notice.is_empty():
+		_notice.left -= dt
+		if _notice.left <= 0:
+			_notice = {}
 	if combo_anchor.is_finite() and combo > 0:
 		combo_age += dt
 	elif combo_marker != 1 and combo > 0:
@@ -108,6 +135,9 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, size / BASE)
 	if menu:
 		_menu()
+		return
+	if brief:
+		_objective()
 		return
 	if tutorial:
 		if not speech:
@@ -151,8 +181,18 @@ func _draw() -> void:
 		var badge_size := COMBO_FONT_SIZE if target_popup else 42
 		draw_combo_badge(pos, combo, badge_age, badge_size,
 				combo_badge_alpha(combo_age) if (combo_anchor.is_finite() or target_popup) else 1.0)
+	if _score_left > 0:
+		_heading("Score!", Vector2(206, 104), 41, Color.WHITE)
+	if not _notice.is_empty() and not results:
+		_panel(Rect2(737, 537, 530, 180))
+		_heading_left(_notice.title, Vector2(769, 567), 34)
+		_fist(Vector2(811, 638), _notice.tier, 2.4)
+		draw_multiline_string(_bold, Vector2(878, 634), _notice.text, 0, 360, Prompts.TV.BODY, -1, INK)
 	if results:
-		_results()
+		match page:
+			Page.RESULTS: _results()
+			Page.STATISTICS: _run_statistics()
+			Page.AGAIN: _again()
 	elif not title.is_empty():
 		_lesson()
 
@@ -173,6 +213,8 @@ func _solo_strip() -> void:
 	_stamp(TRIM, POINTER, Vector2(115, 41), 1.7 if identifying == 0 else 1.0)
 	if _markers.has(1):
 		_stamp(TRIM, POINTER, Prompts.TV.projected(self, _markers[1]))
+		if hill_holder == 0:
+			_holder_crown(Prompts.TV.projected(self, _markers[1]))
 	_stamp(TRIM, HEALTH_FRAME, Vector2(210, 39))
 	draw_set_transform(Vector2(0, -15) * size / BASE, 0, size / BASE)
 	_fill(138, displayed_health[0], _health_color(health[0]).darkened(0.28))
@@ -208,7 +250,7 @@ func _progress(x: int, y: int, points: int) -> void:
 		_fist(Vector2(x + 2 + 514.0 * thresholds[i] / limit, y + 8), i + 1)
 
 
-func _panel(rect: Rect2, tail := false) -> void:
+func _panel(rect: Rect2, tail := false, tail_left := false) -> void:
 	for i in 3:
 		var box := StyleBoxFlat.new()
 		box.set_corner_radius_all(19 - i * 4)
@@ -220,6 +262,10 @@ func _panel(rect: Rect2, tail := false) -> void:
 			var x := rect.end.x - i * 6
 			draw_colored_polygon(PackedVector2Array([Vector2(x, 151 + i * 4),
 				Vector2(947 - 11 * i, 192), Vector2(x, 233 - i * 4)]), box.bg_color)
+		if tail_left:
+			var x := rect.position.x + i * 6
+			draw_colored_polygon(PackedVector2Array([Vector2(x, 151 + i * 4),
+				Vector2(333 + 11 * i, 192), Vector2(x, 233 - i * 4)]), box.bg_color)
 	var face := rect.grow(-13)
 	for i in 96:
 		var tint := Color("fff737").lerp(Color("c47c11"), pow(i / 96.0, 1.8))
@@ -235,6 +281,10 @@ func _heading(text: String, center: Vector2, height := 36, color := BERRY) -> vo
 	draw_string_outline(_bold, origin + Vector2(2, 2), text, 0, -1, height, 5, edge)
 	draw_string(_bold, origin, text, 0, -1, height, color)
 	draw_set_transform(Vector2.ZERO, 0, size / BASE)
+
+
+func _heading_left(text: String, at: Vector2, height: int) -> void:
+	_heading(text, at + Vector2(_bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x * .33, 0), height)
 
 
 func _lesson() -> void:
@@ -268,7 +318,48 @@ func _results() -> void:
 	if medal:
 		draw_string(_bold, Vector2(270, 332), "You've earned the Fists of %s!" % NAMES[medal], 1, 740, Prompts.TV.BODY, INK)
 		_fist(Vector2(640, 403), medal, 3)
-	Prompts.draw(self, pads, &"ok", Vector2(816, 591))
+	if unlocked_next:
+		draw_string(_bold, Vector2(270, 476), "You unlocked the next challenge!", 1, 740, Prompts.TV.BODY, INK)
+	Prompts.draw(self, pads, &"ok", Vector2(860, 591))
+
+
+## S 630 s. This run's counts, not the best run's.
+func _run_statistics() -> void:
+	draw_rect(Prompts.TV.BLEED, Color(0, 0, 0, .35))
+	_panel(Rect2(268, 90, 744, 540))
+	_heading("Statistics", Vector2(640, 160), 43)
+	var y := 244
+	for label: String in run_statistics:
+		draw_string(_bold, Vector2(358, y), label + ":", 0, -1, Prompts.TV.BODY, INK)
+		var digits := str(run_statistics[label])
+		for j in digits.length():
+			_digit(digits[j], 878 - 18 * (digits.length() - 1 - j), y - 8)
+		y += 43
+	Prompts.draw(self, pads, &"lesson", Vector2(790, 591))
+
+
+## S 535 s. The focused line is orange.
+func _again() -> void:
+	draw_rect(Prompts.TV.BLEED, Color(0, 0, 0, .35))
+	_panel(Rect2(340, 460, 600, 162))
+	_heading("Retry", Vector2(640, 501), 40, Color.WHITE if quit else Color("f08a1c"))
+	_heading("Quit to Menu", Vector2(640, 573), 40, Color("f08a1c") if quit else Color.WHITE)
+
+
+## S 428 s. The pointer leads to the host.
+func _objective() -> void:
+	var card: Dictionary = Brief.CARDS[brief]
+	var left: bool = card.side < 0
+	var x := 404.0 if left else 376.0
+	_panel(Rect2(x, 44, 500, 628), not left, left)
+	Brief.picture(self, brief, Vector2(x + 250, 186))
+	_heading("Challenge Objective", Vector2(x + 250, 316), 41)
+	draw_multiline_string(_bold, Vector2(x + 48, 388), card.text, 0, 412, 21, -1, INK)
+	Prompts.draw(self, pads, &"ok", Vector2(x + 418, 631))
+
+
+func get_canvas_scale() -> Transform2D:
+	return Transform2D(0, size / BASE, 0, Vector2.ZERO)
 
 
 func _draw_figure_sunburst(center: Vector2, radius: float) -> void:

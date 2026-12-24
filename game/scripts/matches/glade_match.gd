@@ -184,6 +184,8 @@ func _ready() -> void:
 	if team and player_count == 4:
 		mode.teams.assign([0, 1, 0, 1])
 		hud.teams = mode.teams
+	if mode.has_signal(&"hill_taken"):
+		mode.hill_taken.connect(func(seat: int) -> void: hud.hill_holder = seat)
 	mode.setup(stage, fighters, seconds, score_limit)
 	camera.objectives = mode.focus
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):

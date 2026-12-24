@@ -110,6 +110,8 @@ func _challenges() -> void:
 	_check(solo.menu.visible and solo.tutorial == null, "tutorial return")
 	_input_key(KEY_DOWN)
 	_input_key(KEY_ENTER)
+	_check(solo.briefing and not solo.active, "objective card first")
+	_input_key(KEY_ENTER)
 	_check(solo.mode == Game.Mode.SURVIVAL and solo.seconds_left == 600, "Survival selection")
 	await _ticks(.25)
 	_check(is_equal_approx(solo.seconds_left, 599.75), "clock %.5f" % solo.seconds_left)
@@ -124,6 +126,10 @@ func _challenges() -> void:
 	solo.arena.player.health = 0
 	await physics_frame
 	_check(not solo.active and solo.arena.hud.results, "player KO")
+	_input_key(KEY_ENTER)
+	_check(solo.arena.hud.run_statistics.get("Enemies Defeated") == 1, "statistics page")
+	_input_key(KEY_ENTER)
+	_input_key(KEY_DOWN)
 	_input_key(KEY_ENTER)
 	_check(solo.menu.visible and solo.menu.records.get(1) == 250, "result and record")
 	solo.start_challenge(Game.Mode.SHARPSHOOTER)

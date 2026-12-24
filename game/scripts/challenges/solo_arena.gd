@@ -247,6 +247,12 @@ func break_air_target(point: Vector3, count: int) -> void:
 	_disc_time = 39
 
 
+## Keep the figures of an objective card in stance. No input reaches them.
+func pose(dt: float) -> void:
+	for i in fighters.size():
+		_update_player(i, dt)
+
+
 func tick(dt := 0.0) -> void:
 	if dt <= 0.0:
 		dt = get_physics_process_delta_time()

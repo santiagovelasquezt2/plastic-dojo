@@ -3,7 +3,7 @@ extends SceneTree
 ## --fixed-fps 60 --resolution 1280x720 -- <output directory>
 
 const SOLO := preload("res://scenes/challenges/solo_challenges.tscn")
-const ROWS := [7, 8]
+const ROWS := [5]
 var solo
 
 
@@ -27,6 +27,10 @@ func _run() -> void:
 	var output: String = OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(output)
 	Engine.physics_ticks_per_second = 60
+	if "--cards" in OS.get_cmdline_user_args():
+		await _cards(output)
+		quit()
+		return
 	for row: int in ROWS:
 		solo = SOLO.instantiate()
 		solo.save_path = ""
@@ -55,6 +59,33 @@ func _run() -> void:
 		solo.free()
 		await process_frame
 	quit()
+
+
+## Objective card of every row, then the pages after a run and a fist earned.
+func _cards(output: String) -> void:
+	for row in [2, 3, 6, 8]:
+		solo = SOLO.instantiate()
+		solo.save_path = ""
+		root.add_child(solo)
+		await process_frame
+		solo.brief_challenge(row)
+		await _ticks(50)
+		await _shot(output, "card%d" % row)
+		if row == 3:
+			solo.start_challenge(row)
+			await _ticks(90)
+			solo._award(solo.CUTS[row][0])
+			solo.arena.hud.call_score()
+			await _ticks(10)
+			await _shot(output, "notice")
+			solo._end()
+			for page in 3:
+				solo.arena.hud.page = page
+				solo.arena.hud.queue_redraw()
+				await process_frame
+				await _shot(output, "page%d" % page)
+		solo.free()
+		await process_frame
 
 
 func _shot(output: String, label: String) -> void:

@@ -91,6 +91,10 @@ func play(dt: float) -> void:
 		reset_prop()
 	elif thrower >= 0:
 		in_flight(dt)
+	# At Whale the current suspends a lost fish or ball above the ordinary
+	# out-of-bounds plane, below both the dock and lethal waterline.
+	if carrier < 0 and stage.name == &"WhaleRestaurant" and prop.global_position.y < stage._water_y():
+		reset_prop()
 	previous = prop.global_position
 
 

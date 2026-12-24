@@ -323,6 +323,10 @@ func _launch(solo: Node, row: int) -> bool:
 	_check(solo.menu.selection == row, "menu cursor reaches row %d" % row)
 	_tap(JOY_BUTTON_A)
 	await _ticks(2)
+	# The host's objective card comes first.
+	_check(solo.briefing and not solo.active, "objective card before row %d" % row)
+	_tap(JOY_BUTTON_A)
+	await _ticks(2)
 	return solo.mode == row and solo.active and solo.arena != null and not solo.menu.visible
 
 
@@ -331,8 +335,12 @@ func _expire(solo: Node) -> void:
 	await _ticks(3)
 
 
-## Accept on the results screen returns to the challenge list.
+## Results, Statistics, then Quit to Menu returns to the challenge list.
 func _leave_results(solo: Node, label: String) -> void:
+	_tap(JOY_BUTTON_A)
+	_tap(JOY_BUTTON_A)
+	_check(solo.arena.hud.page == solo.arena.hud.Page.AGAIN, label + " statistics, then Retry or Quit")
+	_tap(JOY_BUTTON_DPAD_DOWN)
 	_tap(JOY_BUTTON_A)
 	await process_frame
 	_check(solo.menu.visible and solo.arena == null and not solo.active and not paused,

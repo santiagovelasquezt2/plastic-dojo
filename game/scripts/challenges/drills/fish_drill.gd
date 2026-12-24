@@ -29,6 +29,7 @@ func tick(dt: float) -> void:
 	if goals > 0:
 		_seen += goals
 		fish += goals
+		arena.hud.call_score()
 		solo._award(FISH_POINTS * goals)
 
 

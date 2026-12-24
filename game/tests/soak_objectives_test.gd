@@ -13,7 +13,9 @@ extends SceneTree
 ##  * the search starts at SpawnP1 and SpawnP2 only;
 ##  * a step is a walk to a neighbouring column, or a jump or fall covering at
 ##    most JUMP_X sideways whose climb is at most the pelvis rise of a standing
-##    jump plus one air jump, both MEASURED in this run, less JUMP_MARGIN.
+##    jump, one air jump and one upward firefly, MEASURED in this run, less
+##    JUMP_MARGIN. Taunting always earns the orb back, so a flight is never
+##    out of a fighter's means; the four further orbs are not counted.
 ##    The boxed path (up, across, down) must be clear of solid geometry.
 ##  * no wall jumps, wall slides, ledge grips or moving supports.
 ## TAKEABLE: a reachable standing pelvis lies within GRAB (the mode's own
@@ -42,7 +44,7 @@ const TOP_SPEED := [15.0, 23.5]
 var hz: int
 var cases := 0
 var failures := 0
-var rise := 0.0 # measured: standing jump plus air jump
+var rise := 0.0 # measured: standing jump, air jump, firefly
 var stand := 0.0 # measured: pelvis height over the floor
 var label := ""
 var space: PhysicsDirectSpaceState3D
@@ -135,10 +137,28 @@ func _measure_fighter() -> void:
 		if not second and falling >= 2:
 			second = true
 			fighter.press(&"jump")
+	var jumps := peak - start
+	# The same climb again with one orb spent at the top.
+	_check(fighter.grounded, "back on the floor before the flight")
+	fighter.chi = 1
+	fighter.press(&"jump")
+	peak = fighter.pelvis.global_position.y
+	falling = 0
+	var stage_of := 0
+	for i in 4 * hz:
+		await physics_frame
+		var y: float = fighter.pelvis.global_position.y
+		falling = falling + 1 if y < peak - .002 else 0
+		peak = maxf(peak, y)
+		if falling >= 2 and stage_of < 2:
+			stage_of += 1
+			falling = 0
+			fighter.press(&"jump" if stage_of == 1 else &"firefly", Vector2(0, 1 if stage_of == 2 else 0))
+	_check(fighter.chi == 0, "the flight spent its orb")
 	rise = peak - start
-	print("[SOAK_OBJ] %d Hz measured pelvis stand %.3f m, two-jump rise %.3f m" % [hz, stand, rise])
-	_check(stand > .6 and stand < 1.0 and rise > 3.0 and rise < 8.0,
-			"implausible measurement stand=%.3f rise=%.3f" % [stand, rise])
+	print("[SOAK_OBJ] %d Hz measured pelvis stand %.3f m, two-jump rise %.3f m, with a firefly %.3f m" % [hz, stand, jumps, rise])
+	_check(stand > .6 and stand < 1.0 and jumps > 3.0 and jumps < 8.0 and rise > jumps + 1.0 and rise < 12.0,
+			"implausible measurement stand=%.3f jumps=%.3f rise=%.3f" % [stand, jumps, rise])
 	await _close(arena)
 
 
@@ -316,6 +336,10 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 	space = arena.get_world_3d().direct_space_state
 	var columns := _surfaces(arena)
 	var reach := _reachable(arena, columns)
+	# Nobody can let go of a prop where nobody can stand.
+	columns = {}
+	for point in reach:
+		columns.get_or_add(roundi(point.x / COLUMN), []).append(point.y)
 	for fighter in arena.fighters:
 		# Out of the physics space: a standing dummy must not catch or block.
 		fighter.spawn_shield = 1e9
@@ -531,8 +555,8 @@ func _recoveries(stage: String, roofs: bool) -> void:
 			mode.reset_prop()
 			mode.carrier = 0
 			prop.freeze = true
+			# Released the same tick: a held fish follows the carrier's hand.
 			prop.global_position = mode.basket.global_position + up * .5
-			await physics_frame
 			var score: int = mode.scores[0]
 			mode._release(-up * 5.0, 0)
 			for i in 2 * hz:

@@ -47,6 +47,7 @@ var survival_bar := false
 var survival_fill := 0.0
 var survival_counter := 0
 var enemy_health := -1.0
+var hill_holder := -1 # seat with the gold crown over its pointer
 var result := -1
 var _result_age := 0.0
 var _aperture: GradientTexture2D
@@ -432,6 +433,8 @@ func _draw_player(i: int, leading: bool) -> void:
 	if _marker_layout.has(i + 1):
 		var center: Vector2 = _marker_layout[i + 1]
 		_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
+		if hill_holder == i:
+			_holder_crown(center)
 		if _taunt_ticks.has(i + 1):
 			_taunt_notes(i + 1, center)
 	_stamp(TRIM, Rect2(0, 0, 158, 27), Vector2(x + 111, 54), 1.0)
@@ -444,6 +447,11 @@ func _draw_player(i: int, leading: bool) -> void:
 		_digit(digits[j], x + 22 - 17 * (digits.length() - 1 - j), 84)
 	for j in 5:
 		_draw_orb(Vector2(ORBS[i][j], 83), clampf(chi[i] - j, 0, 1))
+
+
+## S 1212 and 1300 s: a gold crown rides over the pointer of whoever scores.
+func _holder_crown(center: Vector2) -> void:
+	_stamp(TRIM, Rect2(235, 23, 80, 80), center - Vector2(0, 36), .62)
 
 
 func _draw_survival_bar() -> void:
