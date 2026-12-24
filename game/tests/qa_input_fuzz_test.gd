@@ -521,7 +521,10 @@ func _fighter_fuzz() -> void:
 						7:
 							f.set_aim(Vector2.from_angle(rng.randf() * TAU) * rng.randf())
 						8:
-							f.overhead_grab = rng.randf() < .3
+							# A hold keeps the style it was latched with.
+							var overhead := rng.randf() < .3
+							if not is_instance_valid(f.carrying):
+								f.overhead_grab = overhead
 						9:
 							if rng.randf() < .12:
 								f.health = rng.randi_range(0, 100)
@@ -541,7 +544,6 @@ func _fighter_fuzz() -> void:
 				for prop in props:
 					if is_instance_valid(prop) and is_instance_valid(prop.holder):
 						_check(prop.holder.held_prop == prop and not prop.holder.is_queued_for_deletion(), "prop holder consistent", t)
-						_check(prop.holder.health > 0 or true, "holder")
 				for f: Fighter in alive:
 					if is_instance_valid(f) and is_instance_valid(f.carrying):
 						fuzz_links += 1

@@ -4,6 +4,8 @@ extends SceneTree
 ## ownership, scoring invariants, and Challenges rows 1-8 launched through the
 ## title and challenge menus with a pad (win, fail, pause, quit, retry, leaks).
 ## Each run covers the one physics rate it was launched with (--fixed-fps).
+## With no arguments everything runs. To split a run over parallel processes:
+##   -- --section=_matrix --stage=Glade   or   -- --section=_challenges --row=2
 
 const MAIN := preload("res://scenes/main.tscn")
 const PAD := 0
@@ -13,6 +15,7 @@ var rate := 60
 var failures := 0
 var _ended := 0
 var solo_name := "SoloChallenges"
+var only := {"section": "", "stage": "", "row": ""}
 
 
 func _initialize() -> void:
@@ -33,10 +36,19 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	var started := Time.get_ticks_msec()
+	for argument in OS.get_cmdline_user_args():
+		for key: String in only:
+			if argument.begins_with("--%s=" % key):
+				only[key] = argument.trim_prefix("--%s=" % key)
+	var ran := 0
 	for section: Callable in [_matrix, _rematch_leaks, _limit_and_scores, _pause_flow, _challenges]:
+		if only.section != "" and section.get_method() != only.section:
+			continue
+		ran += 1
 		await section.call()
 		print("[QA_MODES] %s done, %d failures, %.0f s" % [section.get_method(), failures,
 				(Time.get_ticks_msec() - started) / 1000.0])
+	_check(ran > 0, "no section named '%s'" % only.section)
 	if failures == 0:
 		print("[QA_MODES] PASS %d Hz" % rate)
 	else:
@@ -113,12 +125,14 @@ func _matrix() -> void:
 	var main := await _host()
 	var runs := 0
 	for stage: String in main.menu.STAGES:
+		if only.stage != "" and stage != only.stage:
+			continue
 		if not ResourceLoader.exists(main.menu.stage_path(stage)):
 			continue
 		for mode: String in main.menu.MODES:
 			var r := await _play(main, stage, mode)
 			runs += int(r.ok)
-	_check(runs >= 20, "matrix ran %d combos" % runs)
+	_check(runs >= (4 if only.stage != "" else 20), "matrix ran %d combos" % runs)
 	main.free()
 	await process_frame
 
@@ -343,6 +357,8 @@ func _challenges() -> void:
 	solo.challenge_completed.connect(func(_m: int, _s: int, _t: int) -> void: completed[0] += 1)
 	var playable: Array[int] = []
 	for row in range(1, 9):
+		if only.row != "" and row != int(only.row):
+			continue
 		var label := "challenge %d '%s'" % [row, solo.menu.ROWS[row]]
 		if not await _launch(solo, row):
 			_check(false, label + " cannot be launched from the menu")

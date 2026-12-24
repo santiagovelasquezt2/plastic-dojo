@@ -265,6 +265,8 @@ func _fuzz_fighters() -> void:
 ## limbs tumble across its top. Every limb must still be held by the deck.
 func _fuzz_deck_sides() -> void:
 	for deck in stage.get_children():
+		if not is_instance_valid(deck):
+			continue  # broken by an earlier drop
 		if not deck is StaticBody3D or not deck.is_in_group(&"one_way_platform"):
 			continue
 		if deck.get_child_count() == 0 or not deck.get_child(0) is CollisionShape3D \
