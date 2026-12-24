@@ -294,15 +294,17 @@ func _staff_moving(facing: int) -> void:
 		await physics_frame
 	for tick in roundi(.6 * hz):
 		await drive.call(Vector2.RIGHT)
-	var gap := 0.0
+	var gap := INF
+	var wide := 0.0
 	var worst := 0.0
 	for bearing: float in [0, 60, 20, -40, 0]:
 		var aim := Vector2.from_angle(deg_to_rad(bearing))
 		for tick in roundi(.3 * hz):
 			await drive.call(aim)
-			gap += _wrist_gap(fighter) / roundi(.3 * hz) / 5
+			gap = minf(gap, _wrist_gap(fighter))
+			wide = maxf(wide, _wrist_gap(fighter))
 		worst = maxf(worst, absf(rad_to_deg(angle_difference(staff.rotation.z * 2, aim.angle() * 2) / 2)))
-	_check(gap > .5 and gap < .9, label + "hands apart on the run", gap)
+	_check(gap > .4 and wide < .95, label + "hands apart on the run", [gap, wide])
 	_check(worst < 6, label + "shaft follows the stick on the run", worst)
 	fighter.press(&"jump", Vector2(facing, 0))
 	var back := -INF
@@ -318,7 +320,7 @@ func _staff_moving(facing: int) -> void:
 		if tick > .2 * hz:
 			var trunk: Vector3 = fighter.bodies.Head.global_position - fighter.pelvis.global_position
 			back = maxf(back, -rad_to_deg(atan2(trunk.x, trunk.y)) * facing)
-	print("[POSTURE] %d Hz %sgap %.2f steer error %.1f run %.1f air, lean back %.0f" % [hz, label, gap, worst, turned, back])
+	print("[POSTURE] %d Hz %sgap %.2f to %.2f steer error %.1f run %.1f air, lean back %.0f" % [hz, label, gap, wide, worst, turned, back])
 	_check(air > .4 * hz, label + "airborne", air)
 	_check(back < 5, label + "trunk never lies back in the air", back)
 	_check(turned < 6, label + "shaft follows the stick in the air", turned)
