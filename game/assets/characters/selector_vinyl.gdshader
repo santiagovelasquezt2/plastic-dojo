@@ -4,6 +4,8 @@ render_mode unshaded;
 uniform vec4 pigment : source_color = vec4(1.0);
 uniform sampler2D print_map : source_color, hint_default_white, filter_linear_mipmap;
 uniform float finish;
+// Bare hands and gloves are matte, with dark grooves between the fingers.
+uniform float matte : hint_range(0.0, 1.0) = 0.0;
 uniform sampler2D surface_grain : filter_linear_mipmap, repeat_enable;
 
 // The fixed selector studio is shared by all four slots. Work in display RGB
@@ -30,14 +32,14 @@ void fragment() {
 	// break up both the paint and the gloss along the moulded planes.
 	float fleck = texture(surface_grain, UV * vec2(.265, .136)).r - .5;
 	float rough = texture(surface_grain, UV * vec2(.101, .068)).r - .5;
-	base *= 1.0 + (1.01 * fleck + .71 * rough) * (1. - .42 * COLOR.b);
-	vec3 n = normalize(NORMAL + vec3(ripple, 0.0) * mix(1.31, .54, COLOR.b));
+	base *= 1.0 + (1.01 * fleck + .71 * rough) * (1. - .42 * COLOR.b) * (1. - .8 * matte);
+	vec3 n = normalize(NORMAL + vec3(ripple, 0.0) * mix(1.31, .54, COLOR.b) * (1. - .85 * matte));
 	if (straw) {
 		vec2 relief = .69 * reed_slope(print_map, paint_uv);
 		n = normalize(n + vec3(relief, 0.0));
 		rough += relief.y;
 	}
-	float occlusion = pow(COLOR.r, 1.079);
+	float occlusion = mix(pow(COLOR.r, 1.079), smoothstep(.08, .92, COLOR.r), matte);
 	float key = dot(n, normalize(vec3(0.54, 0.42, 0.76)));
 	// Blender stores cavity, softbox visibility and makeup coverage in RGB.
 	float visible = COLOR.g;
@@ -46,12 +48,14 @@ void fragment() {
 	diffuse = mix(diffuse, 0.47 + 0.53 * key + 0.074 * n.z, powder);
 	vec3 color = base * diffuse * mix(vec3(1.025, 0.978, 0.95),
 			vec3(1.026, .975, .96), powder);
-	color += vec3(.074, .018, .009) * (1.0 - smoothstep(-.32, .52, key)) * base.r;
+	// Matte hands fall softly from the upper right to a deep brown.
+	color = mix(color, base * mix(vec3(.4, .2, .09), vec3(.97, .94, .92), smoothstep(-.6, 1.05, key)), matte);
+	color += vec3(.074, .018, .009) * (1.0 - smoothstep(-.32, .52, key)) * base.r * (1. - matte);
 	// Broad warm reflection from the yellow recess, thin white kicker at right.
-	float fresnel = pow(1.0 - max(n.z, 0.0), 3.0);
+	float fresnel = pow(1.0 - max(n.z, 0.0), 3.0) * (1. - .85 * matte);
 	color += fresnel * vec3(0.51, 0.38, 0.128);
 	float kicker = smoothstep(0.732, 1.04, n.x + n.y * 0.16);
-	color += vec3(.93, .89, .82) * kicker * kicker * (1.0 - .72 * powder);
+	color += vec3(.93, .89, .82) * kicker * kicker * (1.0 - .72 * powder) * (1. - .8 * matte);
 	float local_finish = finish + .71 * rough;
 	float satin = 1.0 - smoothstep(.36, .63, local_finish);
 	float lacquer = 1.0 - smoothstep(.32, .53, local_finish);
@@ -61,7 +65,7 @@ void fragment() {
 	// The dark dye shows the narrow side strip along smooth vertical folds.
 	float dark = 1. - smoothstep(.065, .16, base.r);
 	float side_strip = exp(-pow(abs(n.x - .339) / .044, 2.)) * exp(-pow(abs(n.y) / .104, 2.));
-	color += dark * vec3(.112, .091, .066) * side_strip;
+	color += dark * vec3(.112, .091, .066) * side_strip * (1. - matte);
 	vec2 strip = (n.xy - vec2(.15, .26)) / vec2(.073, .154);
 	vec2 side = (vec2(abs(n.x), n.y) - vec2(.49, .05)) / vec2(.052, .129);
 	float glint = .51 * exp(-dot(strip, strip));
@@ -152,6 +156,9 @@ void fragment() {
 	}
 	// Preserve the iris paint in the latitude band around the lids.
 	float eye = exp(-pow(abs(UV.y - .564) / .066, 2.0));
+	// One broad, dim reflection along the finger crests.
+	glint = mix(glint, .34 * pow(max(dot(n, normalize(vec3(.22, .5, .84))), 0.), 11.) * occlusion, matte);
+	shine = mix(shine, .41, matte);
 	glint *= mix(.24, 1., visible);
 	// Soft shoulder on the porcelain finish prevents a clipped forehead.
 	// A short reflection on the brow plane and below each squint.
@@ -165,12 +172,12 @@ void fragment() {
 	porcelain += .118 * exp(-pow(dot(reflection, reflection), 1.65)) * max(n.z, 0.);
 	color.gb *= 1. - .016 * powder * (1. - eye);
 	color += vec3(1., .987, .971) * mix(shine * glint, porcelain, powder);
-	color += vec3(.079, .068, .052) * smoothstep(.18, .96, n.y);
-	color *= mix(vec3(.421, .236, .16), vec3(1.), mix(occlusion, 1., powder * .41));
+	color += vec3(.079, .068, .052) * smoothstep(.18, .96, n.y) * (1. - .7 * matte);
+	color *= mix(mix(vec3(.421, .236, .16), vec3(.2, .09, .04), matte), vec3(1.), mix(occlusion, 1., powder * .41));
 	vec3 shade = mix(vec3(.64, .48, .39), vec3(.82, .664, .61), powder);
 	color *= mix(shade, vec3(1.0), visible);
 	// The warm floor and wall return light to downward-facing folds.
-	float bounce = (1.0 - smoothstep(-.72, .55, n.y)) * (.32 + .68 * occlusion);
+	float bounce = (1.0 - smoothstep(-.72, .55, n.y)) * (.32 + .68 * occlusion) * (1. - .8 * matte);
 	color += vec3(.057, .034, .011) * bounce * (.4 + base.r);
 	vec3 excess = max(color - .84, vec3(0.));
 	color += powder * (.16 * (1. - exp(-excess * 6.25)) - excess);

@@ -141,6 +141,7 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 				# Bare-handed. Match the forearm on the same side.
 				paint = "a46148" if part.get_parent().name == "HandL" else "efb292"
 			_surface(part, paint)
+			part.material_override.set_shader_parameter("matte", 1.0)
 		elif key in ["Seat", "Yoke", "WaistBall"] or key.begins_with("HipBall"):
 			part.scale *= Vector3(.92, .96, .88)
 			_surface(part, cloth, true)
