@@ -55,6 +55,7 @@ func _identify(seat: int, lit: bool) -> void:
 func _pause_changed(manual: bool, lost: Array) -> void:
 	missing = -1 if lost.is_empty() else lost.front()
 	cursor = 0
+	settings.cancel_identify()
 	settings.hide()
 	visible = manual or missing >= 0
 	queue_redraw()
