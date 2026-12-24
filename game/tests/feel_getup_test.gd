@@ -171,6 +171,8 @@ func _check_recovery_vfx() -> void:
 	var p2: Fighter = pair.p2
 	p2.knocked_down = true
 	p2._sweep_rise = true
+	# Face-up: the compact floor orb. (Face-down gets the prone wash below.)
+	p2.bodies.Torso.rotation.z = .6 * p2.facing
 	for floor_mode in [false, true]:
 		fx.trigger(&"recovery_ring", Vector3(0.0, 0.8, 0.0), p2 if floor_mode else null)
 		var prev_w := 0.0
@@ -199,6 +201,28 @@ func _check_recovery_vfx() -> void:
 					_check(c.g > c.r * 1.20 and c.g > c.b * 1.20, "emerald green tint dominance", [floor_mode, age, c])
 		fx.advance(1.0 / hz)
 		_check(fx.mesh.get_surface_count() == 0 and fx._bursts.is_empty(), "recovery cue retired cleanly", floor_mode)
+	# Review 108: a face-down get-up shows a larger, soft, translucent sphere
+	# with a visible green mist still hanging over the deck late in the clip.
+	p2.bodies.Torso.rotation.z = -.6 * p2.facing
+	fx.trigger(&"recovery_ring", Vector3(0.0, 0.8, 0.0), p2)
+	var peak_w := 0.0
+	for i in CombatVFX.LENGTH[&"recovery_ring"] * step:
+		fx.advance(1.0 / hz)
+		var age := float(i + 1) / step
+		if fx.mesh.get_surface_count() != 1:
+			continue
+		var bounds := fx.mesh.get_aabb()
+		var colors: PackedColorArray = fx.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		peak_w = maxf(peak_w, bounds.size.x)
+		if age >= 14.0 and age <= 20.0:
+			_check(colors.size() >= 5 * 6, "prone wash residual mist visible", [age, colors.size() / 6])
+		if i % (4 * step) == 0:
+			for c in colors:
+				_check(c.a <= 0.50, "prone wash translucent alpha", [age, c.a])
+				_check(c.g > c.r * 1.20 and c.g > c.b * 1.20, "prone wash emerald tint", [age, c])
+	_check(peak_w >= 1.5 * Fighter.H, "prone wash is a large sphere", peak_w)
+	fx.advance(1.0 / hz)
+	_check(fx.mesh.get_surface_count() == 0 and fx._bursts.is_empty(), "prone wash retired cleanly")
 	pair.lab.free()
 	fx.free()
 
