@@ -132,26 +132,23 @@ func _draw() -> void:
 		if seconds_left >= 8 or seconds_left <= 0 or fmod(seconds_left, 1.0) < 0.58:
 			for i in 5:
 				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
+	if not _combo_badges.is_empty():
+		_draw_combo_badges()
 	if combo > 0 and _markers.has(combo_marker):
 		var pos: Vector2 = Prompts.TV.projected(self, _markers[combo_marker]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
 		var target_popup := combo_marker != 1
 		if tutorial:
-			pos.x -= 74
 			if combo_anchor.is_finite():
-				pos = Prompts.TV.projected(self, combo_anchor) - Vector2(0, 26 + 30 * minf(1, combo_age * 1.5))
+				pos = Prompts.TV.projected(self, combo_anchor) + combo_badge_offset(combo_age)
 			elif target_popup:
-				pos += Vector2(40, 12 - 110 * minf(combo_age, .45))
-			pos.y = maxf(46, pos.y + 26)
-			for i in 5:
-				var aura := Color("ff3ec8", .15) if target_popup else Color(1, .55, .16, .11)
-				draw_circle(pos + Vector2(22 if target_popup else 16, -14 if target_popup else -10),
-						(48 if target_popup else 40) - 6 * i, aura)
-		var font_size := 38 if target_popup else 25
-		var outline_width := 12 if target_popup else 9
-		var outline_ink := Color("c61fb0") if target_popup else Color("ad35a0")
-		var fill_ink := Color("ffd6f6") if target_popup else Color("fddb8b")
-		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, font_size, outline_width, outline_ink)
-		draw_string(_bold, pos, "%dx" % combo, 0, -1, font_size, fill_ink)
+				pos += Vector2(36, 8) + combo_badge_offset(combo_age)
+			else:
+				pos += Vector2(-38, -6)
+			pos.y = maxf(46.0, pos.y)
+		var badge_age := combo_age if (combo_anchor.is_finite() or target_popup) else 0.14
+		var badge_size := COMBO_FONT_SIZE if target_popup else 42
+		draw_combo_badge(pos, combo, badge_age, badge_size,
+				combo_badge_alpha(combo_age) if (combo_anchor.is_finite() or target_popup) else 1.0)
 	if results:
 		_results()
 	elif not title.is_empty():

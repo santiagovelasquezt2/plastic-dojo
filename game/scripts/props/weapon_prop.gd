@@ -810,9 +810,17 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 					# second cue changes only the just-created flash.
 					_cue(&"hit", point)
 					_source.combat_cue.emit(&"weapon_hit", point)
-				elif tumble_on_hit or chest_carry:
-					_cue(&"hit", point)
-					_source.combat_cue.emit(&"pot_hit", point)
+				elif tumble_on_hit or chest_carry or kind in [&"clay_pot", &"gold_pot"]:
+					var vfx_point := point
+					if kind in [&"clay_pot", &"gold_pot"]:
+						# Anchor pot shatter wash around victim torso/head (slightly toward
+						# the incoming pot side) to match reference rAC pot hit f29/f31.
+						var torso := target.bodies.Torso.global_position
+						var chest := torso.lerp(target.bodies.Head.global_position, 0.18)
+						var dx := clampf((point.x - chest.x) * 0.25, -0.14, 0.14)
+						vfx_point = Vector3(chest.x + dx, maxf(point.y, chest.y), chest.z)
+					_cue(&"hit", vfx_point)
+					_source.combat_cue.emit(&"pot_hit", vfx_point)
 				else:
 					_cue(&"hit", body.global_position)
 	if break_impulse > 0 and impulse >= break_impulse:

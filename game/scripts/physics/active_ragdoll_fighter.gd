@@ -1495,7 +1495,16 @@ func _contact() -> void:
 					if uppercut and frame == juggle_launch:
 						combat_cue.emit(&"hit", other.bodies.Torso.global_position)
 					else:
-						combat_cue.emit(&"kick" if kick else &"punch", _tip())
+						# Anchor normal punch/kick flashes at chest/upper-torso contact height
+						# (matching reference rAC f21/f29) while keeping _tip() unchanged for sweeps.
+						var tip := _tip()
+						var torso := other.bodies.Torso.global_position
+						var chest := torso.lerp(other.bodies.Head.global_position, 0.20)
+						var anchor := Vector3(
+							chest.x + clampf((tip.x - chest.x) * 0.45, -0.26, 0.26),
+							maxf(tip.y, chest.y),
+							chest.z)
+						combat_cue.emit(&"kick" if kick else &"punch", anchor)
 				chi += 1
 		if action == &"firefly":
 			return
