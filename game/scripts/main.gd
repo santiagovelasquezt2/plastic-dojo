@@ -1,6 +1,7 @@
 extends Node
 
 const Front := preload("res://scripts/ui/title_screen_flow.gd")
+const SoloChallenges := preload("res://scripts/challenges/solo_challenges.gd")
 const SELECT := preload("res://scenes/ui/select_character.tscn")
 const Selector := preload("res://scripts/ui/select_character.gd")
 var front: Front
@@ -77,10 +78,14 @@ func _roster_changed(humans: Array[int]) -> void:
 			bot_seats.append(seat)
 
 
-func _open_scene(path: String) -> void:
+func _open_scene(path: String, start_mode := -1) -> void:
 	if front:
 		menu.pads.auto_join = path.contains("solo_challenges")
 	var screen: Node = load(path).instantiate()
+	if start_mode >= 0:
+		var solo: SoloChallenges = screen as SoloChallenges
+		if solo:
+			solo.start_mode = start_mode
 	music.set_context(path.get_file().get_basename())
 	if screen.has_signal("back_requested"):
 		screen.start_in_slots = true
@@ -165,6 +170,10 @@ func _confirm_settings(stage: String, mode: String, team: bool, seconds: int,
 	selector.stage_index = menu.stage_index
 	selector.mode_index = menu.mode_index
 	selector.save_path = editor_save_path
+	if front.party:
+		# The Players lobby already chose who fills P2-P4. Keep its CPUs and
+		# tiers; without the lobby AI Setup starts at None as in reference.
+		selector.carry_ai(bot_seats, bot_difficulty, player_count)
 	selector.back_requested.connect(_cancel_selection)
 	selector.launch.connect(_play_selection.bind(stage, mode, team, seconds, score_limit, damage_scoring))
 	music.set_context(&"select_character")

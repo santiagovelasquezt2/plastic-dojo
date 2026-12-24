@@ -65,6 +65,9 @@ class LessonStep extends Node:
 func _initialize() -> void:
 	root.size = Vector2i(640, 360)
 	Engine.physics_ticks_per_second = 120
+	var pads := root.get_node_or_null("Pads")
+	if pads:
+		pads.overscan = 0
 	seed(42)
 	_setup.call_deferred()
 
@@ -296,21 +299,19 @@ func _start_take() -> void:
 		"fish_arc":
 			prop = arena.mode.prop
 			if follow_throw:
+				arena.mode.remaining = 88.5
 				arena.mode.scores[1] = 10
 				arena.mode.goal_points = 7
 				arena.mode.shot_time = 12.9 / 30
 				p2.audio_cue.connect(func(kind, _point):
 					if kind == &"fish_goal":
 						_once("score"))
-				arena.mode.basket.mount_side_goal(Vector3(1.82, 4.78, 0))
-				arena.mode.origin = Vector3(-2.87, 2.91, 0)
+				arena.mode.basket.mount_side_goal(Vector3(2.35, 7.62, 0),
+						preload("res://assets/stages/lion_temple/textures/stone.png"))
+				arena.mode.origin = Vector3(-2.55, 5.95, 0)
 				arena.mode.reset_prop()
 				prop.get_node("Model").scale *= 1.25
 				prop._scales.set_shader_parameter("fill", .8)
-				# Keep the raised platform above the foreground blur.
-				var diffusion := arena.stage.get_node("Lens/Diffusion") as CanvasItem
-				diffusion.material = diffusion.material.duplicate()
-				diffusion.material.set_shader_parameter("bank_start", .89)
 				last_tip = p2.hand_position()
 			else:
 				p2.chi = 2
@@ -557,10 +558,11 @@ func _stage_move() -> bool:
 			lens = Vector3(1.6, 1, 6.45)
 		"fish_arc" when follow_throw:
 			arena.mode_name = "Capture the Fish"
-			# Glade calls the raised wooden platform on the left LowerDeck.
-			a = Vector2(-.83, 1.5)
-			b = Vector2(-2.21, 1.62)
-			lens = Vector3(-.52, 2.39, 4.65)
+			arena.select_stage(preload("res://scenes/stages/lion_temple.tscn"))
+			# Stand on the left half of Lion Temple's central bridge facing the east hoop.
+			a = Vector2(-.55, 3.36)
+			b = Vector2(-1.55, 3.36)
+			lens = Vector3(-.05, 4.18, 4.62)
 		"staff_slide" when follow_throw:
 			a = Vector2(-1.67, .03)
 			b = Vector2(2.35, .18)

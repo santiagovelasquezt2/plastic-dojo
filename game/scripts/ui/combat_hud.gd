@@ -27,7 +27,14 @@ var chi := PackedFloat32Array([1, 1, 1, 1])
 var scores := PackedInt32Array([0, 0, 0, 0])
 var teams: Array[int] = []
 var external_clock := false
+var compact_strip := false
+var hide_timer := false
+var survival_bar := false
+var survival_fill := 0.0
+var survival_counter := 0
+var enemy_health := -1.0
 var result := -1
+var _result_age := 0.0
 var _aperture: GradientTexture2D
 var banner := ""
 var _banner_age := 0.0
@@ -131,6 +138,8 @@ func _taunt_notes(player: int, center: Vector2) -> void:
 func _process(delta: float) -> void:
 	_hint_seconds = maxf(0, _hint_seconds - delta)
 	_pulse = fmod(_pulse + delta * 6, TAU)
+	if result >= 0:
+		_result_age += delta
 	if countdown and not external_clock:
 		set_timer(seconds_left - delta)
 	for i in 4:
@@ -144,16 +153,18 @@ func _process(delta: float) -> void:
 
 func show_result(winner: int) -> void:
 	result = winner
+	_result_age = 0.0
 	if winner > 0:
-		# Keep the feet and the sky clear. Only the outer corners dim.
+		# Tight dark iris matching console 23-winner.jpg so the yellow-and-black
+		# starburst reads cleanly without distracting edge scenery.
 		_aperture = GradientTexture2D.new()
 		_aperture.fill = GradientTexture2D.FILL_RADIAL
-		_aperture.fill_from = Vector2(.5, .5)
-		_aperture.fill_to = Vector2(1, .5)
+		_aperture.fill_from = Vector2(.5, .49)
+		_aperture.fill_to = Vector2(1, .49)
 		_aperture.gradient = Gradient.new()
-		_aperture.gradient.offsets = PackedFloat32Array([.28, .48, .67, .86, 1])
-		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .03),
-			Color(0, 0, 0, .14), Color(0, 0, 0, .38), Color(0, 0, 0, .65)])
+		_aperture.gradient.offsets = PackedFloat32Array([.24, .44, .62, .80, 1])
+		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .18),
+			Color(0, 0, 0, .52), Color(0, 0, 0, .86), Color(0, 0, 0, .97)])
 	if controller and controller.offer_rematch:
 		controller.show_choices()
 	banner = ""
@@ -176,7 +187,11 @@ func _draw() -> void:
 			leader = -1
 	for i in player_count:
 		_draw_player(i, leader == i or (leader >= 0 and not teams.is_empty() and teams[i] == teams[leader]))
-	if seconds_left >= 8 or seconds_left <= 0 or not countdown or fmod(seconds_left, 1.0) < .58:
+	if survival_bar:
+		_draw_survival_bar()
+	if enemy_health > 0:
+		_enemy_bar()
+	if not hide_timer and (seconds_left >= 8 or seconds_left <= 0 or not countdown or fmod(seconds_left, 1.0) < .58):
 		var digits := timer_text()
 		for i in 5:
 			_digit(digits[i], [599, 622, 641, 663, 686][i], 30 if timer_at_top else 674)
@@ -241,6 +256,22 @@ func _free_column(point: Vector2) -> float:
 
 func _draw_player(i: int, leading: bool) -> void:
 	var x: int = POINTERS[i]
+	var pointer := Rect2(5 + 40 * i, 53, 30, 24)
+	if compact_strip:
+		_stamp(TRIM, pointer, Vector2(x + 14, 41), 1.7 if identifying == i else 1.0)
+		if _marker_layout.has(i + 1):
+			var center: Vector2 = _marker_layout[i + 1]
+			_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
+		_stamp(TRIM, Rect2(0, 0, 158, 27), Vector2(x + 111, 39.5), 1.0)
+		draw_set_transform(Vector2(0, -14.5) * size / BASE, 0, size / BASE)
+		var bar_color := _health_color(health[i])
+		if displayed_health[i] > health[i]:
+			_fill(x + 39, displayed_health[i], bar_color.darkened(.28))
+		_fill(x + 39, health[i], bar_color)
+		draw_set_transform(Vector2.ZERO, 0, size / BASE)
+		for j in 5:
+			_draw_orb(Vector2(ORBS[i][j], 68), clampf(chi[i] - j, 0, 1))
+		return
 	var name_pos := Vector2(x + 35, 36)
 	var label := "Player %d" % (i + 1)
 	var body := 23 if pads.overscan == 0 else Prompts.TV.BODY
@@ -254,7 +285,6 @@ func _draw_player(i: int, leading: bool) -> void:
 		draw_string(_bold, name_pos + Vector2(116, 0), side, HORIZONTAL_ALIGNMENT_LEFT, -1, Prompts.TV.BODY, ink)
 	if leading:
 		_stamp(TRIM, Rect2(235, 23, 80, 80), Vector2(x + 14, 40))
-	var pointer := Rect2(5 + 40 * i, 53, 30, 24)
 	_stamp(TRIM, pointer, Vector2(x + 14, 55.5), 1.7 if identifying == i else 1.0)
 	if _marker_layout.has(i + 1):
 		var center: Vector2 = _marker_layout[i + 1]
@@ -271,6 +301,34 @@ func _draw_player(i: int, leading: bool) -> void:
 		_digit(digits[j], x + 22 - 17 * (digits.length() - 1 - j), 84)
 	for j in 5:
 		_draw_orb(Vector2(ORBS[i][j], 83), clampf(chi[i] - j, 0, 1))
+
+
+func _draw_survival_bar() -> void:
+	draw_rect(Rect2(380, 31, 518, 17), Color("fffbd1"))
+	draw_rect(Rect2(382, 33, 514, 13), Color("fb941a"))
+	draw_rect(Rect2(382, 33, 514 * clampf(survival_fill, 0, 1), 13), Color("3065d0"))
+	draw_rect(Rect2(382, 33, 514, 4), Color(1, 1, 1, .38))
+	var fist_center := Vector2(896, 39)
+	var bronze := Color("af6a46")
+	for i in 5:
+		var knuckle := fist_center + Vector2(-9 + i * 6, -5 + i)
+		if i == 4:
+			knuckle = fist_center + Vector2(-4, 6)
+		var r := 8.0 if i == 4 else 6.5 - i * 0.4
+		draw_circle(knuckle, r + 1.0, Color.WHITE, true, -1, true)
+		draw_circle(knuckle, r, bronze.darkened(.66), true, -1, true)
+		draw_circle(knuckle - Vector2(0, r * .25), r * .73, bronze, true, -1, true)
+		draw_circle(knuckle - Vector2(r * .2, r * .54), r * .33, bronze.lightened(.76))
+	var digits := str(survival_counter)
+	for i in digits.length():
+		_digit(digits[i], 929 + 17 * i, 40)
+
+
+func _enemy_bar() -> void:
+	if _markers.has(2) and enemy_health > 0:
+		var pos: Vector2 = Prompts.TV.projected(self, _markers[2]) - Vector2(30, 0)
+		draw_rect(Rect2(pos, Vector2(60, 11)), Color("230f12"))
+		draw_rect(Rect2(pos + Vector2(3, 3), Vector2(54 * clampf(enemy_health, 0, 1), 5)), Color("e31730"))
 
 
 func _health_color(amount: float) -> Color:
@@ -316,26 +374,33 @@ func _draw_banner() -> void:
 # Winner text and name baselines from ui_hud [23].
 func _draw_result() -> void:
 	if result > 0 and _aperture:
-		draw_texture_rect(_aperture, Rect2(0, 324 - 640, 1280, 1280), false)
+		# Cover the whole 16:9 frame even when the HUD is inset for TV
+		# overscan. Undo the safe-area scale so no raw sky shows at the left
+		# and right edges, and stretch the radial aperture over the frame so
+		# every edge receives the vignette instead of only the middle band.
+		var inverse := Vector2.ONE / scale
+		draw_set_transform(size * .5 * (Vector2.ONE - inverse), 0, size / BASE * inverse)
+		draw_texture_rect(_aperture, Rect2(Vector2.ZERO, BASE), false)
 		var bleed := Prompts.TV.BLEED
 		draw_rect(Rect2(bleed.position.x, bleed.position.y, -bleed.position.x, bleed.size.y), Color(0, 0, 0, .97))
 		draw_rect(Rect2(BASE.x, bleed.position.y, bleed.end.x - BASE.x, bleed.size.y), Color(0, 0, 0, .97))
+		draw_set_transform(Vector2.ZERO, 0, size / BASE)
 	var heading := "TIE!" if result == 0 else "WINNER!"
 	var unit := size / BASE
 	draw_set_transform(Vector2(640, 506) * unit, 0, unit * Vector2(.49, 1.06))
 	var origin := Vector2(-200, 0)
-	draw_string_outline(_bold, origin + Vector2(4, 3), heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 9, Color.BLACK)
-	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 6, Color.WHITE)
-	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, Color("990027"))
+	draw_string_outline(_bold, origin + Vector2(5, 4), heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 15, Color.BLACK)
+	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 11, Color.WHITE)
+	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, Color("d81856"))
 	draw_set_transform(Vector2.ZERO, 0, unit)
 	if result > 0:
 		var player := "Player %d" % result
 		if not teams.is_empty():
 			player = "Red Team" if teams[result - 1] == 0 else "Blue Team"
-		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, 5, Color.BLACK)
+		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, 6, Color.BLACK)
 		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, Color.WHITE)
 
-	if not controller or not controller.offer_rematch:
+	if (not controller or not controller.offer_rematch) and _result_age >= 1.5:
 		_footer(&"results", Vector2(717, 633))
 
 

@@ -12,6 +12,7 @@ const ROWS := {
 	&"again": [["details", "Details"], ["confirm", "Select"], ["cancel", "Back to menu"]],
 	&"select": [["confirm", "Select"], ["cancel", "Back"]],
 	&"main": [["players", "Players"], ["options", "Options"], ["confirm", "Select"], ["cancel", "Back"]],
+	&"main_quick": [["next", "Quick Match"], ["players", "Players"], ["options", "Options"], ["confirm", "Select"], ["cancel", "Back"]],
 	&"rules": [["confirm", "Accept"], ["cancel", "Cancel"]],
 	&"editor": [["previous", "Previous"], ["next", "Next"], ["confirm", "Select"], ["cancel", "Back"], ["rewards", "Rewards"]],
 	&"slots": [["preset", "Preset"], ["confirm", "Select"], ["cancel", "Back"]],
