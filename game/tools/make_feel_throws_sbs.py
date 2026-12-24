@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_sbs_videos as sbs  # noqa: E402
 
 SHOTS = [
-    # U 11706 release, 11766 ring, ~11805 feet. The captive taps jump.
+    # U 11706 release, 11766 ring, ~11805 feet. The captive is hands-off.
     sbs.Shot("feel_up_toss", "Up toss, ring, rights itself", sbs.TUTORIAL_V2, 192.75, 138,
              ("grab", "carry", "throw", "ascent", "recover", "feet"), warmup=34),
     # T 65.73 pot grab, throw and shatter.

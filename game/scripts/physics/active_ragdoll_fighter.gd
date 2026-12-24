@@ -217,17 +217,17 @@ var _high_rebound := false
 var _rebound_clock := 0.0
 var _rebound_vx := 0.0
 # Air control. A thrown fighter is helpless until the airborne recovery ring.
-# A press at the ring (or up to TECH_BUFFER ticks before it) rights the body
-# and returns reduced steering for a feet-first landing (U 11766–11805,
-# H 10359–10407). Without a press the passive throw is unchanged.
-const TECH_BUFFER := 8.0
+# At the ring the body rights itself with no input and returns reduced steering
+# for a feet-first landing (U 11766–11805, H 10359–10407). That is automatic:
+# the prototype base sets action_ragdoll.xml autoRecover="1" and
+# recoverAirEnabled="1" (Circle/RagdollRecovery is only the manual shortcut),
+# and every reference ring in the footage fires mid-air with no victim input.
 const RECOVER_STEER := .55
 const RECOVER_MIN_HEIGHT := .55
 # Voluntary airborne lean toward the steering stick, degrees (A_m6 1.83–2.47 s).
 const AIR_LEAN_MAX := 24.0
 const AIR_LEAN_TAU := .07
 var _air_recover := -1.0
-var _tech_age := INF
 var _ring_age := 0.0
 var _air_lean := 0.0
 var _takeoff_side := 0.0
@@ -565,8 +565,6 @@ func _physics_process(dt: float) -> void:
 			_passive(dt)
 		return
 	if knocked_down and _hit_state != HitTier.LAUNCH:
-		if _request != &"":
-			_tech_age = 0.0
 		_request = &""
 		_flop(dt)
 		return
@@ -1819,9 +1817,8 @@ func _flop(dt: float) -> void:
 	else:
 		_motion = Motion.sample(Motion.FLOP, _hit_clock)
 	var step := dt * 60
-	_tech_age += step
 	_ring_age = _ring_age + step if _throw_ring else 0.0
-	if _air_recover < 0 and _tech_age <= _ring_age + TECH_BUFFER and _can_air_recover():
+	if _air_recover < 0 and _can_air_recover():
 		_start_air_recovery()
 	if _air_recover >= 0 and _air_recovery(dt):
 		return
@@ -2118,7 +2115,6 @@ func _clear_motion() -> void:
 	_caught_sole = false
 	_end_throw()
 	_throw_ring = false
-	_tech_age = INF
 	_strike = &""
 	_flying = false
 	_jump_clock = -1

@@ -50,8 +50,8 @@ var latch_position: Vector3
 var landing_x := 0.0
 var head_low := INF
 var last_tip: Vector3
-# feel_up_toss: the captive taps jump from the release, so the ring opens
-# the air recovery (docs/feel/throws_air_control.md).
+# feel_up_toss: the captive is hands-off. The air recovery opens by itself at
+# the ring (docs/feel/throws_air_control.md).
 var feel_tech := false
 var contact_take := false
 var impact_tick := -1
@@ -1164,8 +1164,6 @@ func _drive_fighter(f: int, edge: bool) -> void:
 	if shot == "up_toss" and v.y > 8:
 		_once("ascent")
 	if feel_tech:
-		if edge and p2.knocked_down and f % 6 == 0:
-			p2.press(&"jump")
 		if p2.air_control_state() == &"recovering":
 			_once("recover")
 		elif observed.has("recover") and not p2.knocked_down and p2.grounded:

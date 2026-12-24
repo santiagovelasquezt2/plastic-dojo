@@ -1,7 +1,7 @@
 extends SceneTree
 ## Print the airborne state of a voluntary jump and a thrown fighter, every
 ## 60 Hz frame. ./play.sh --headless --fixed-fps 120 --script res://tools/feel_throws_probe.gd -- <case>
-## Cases: jump_steer, jump_reverse, toss_still, toss_steer, toss_tech, lateral_still, lateral_tech.
+## Cases: jump_steer, jump_reverse, toss_still, toss_steer, toss_tech (mashing jump), lateral_still, lateral_tech.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 
 var step := 2

@@ -40,7 +40,6 @@ func _run() -> void:
 		await _jump_quiet(side)
 		await _toss(side)
 		await _lateral(side)
-	await _late_press()
 	await _objects()
 	await _replays()
 	if lab:
@@ -290,12 +289,13 @@ func _throw(side: int, aim: Vector2, stick: float, mash_from := -1) -> Dictionar
 
 
 # U 11706–11805. Up toss: helpless tumble, ring near the apex 1.0 s after the
-# release, then with a press the fighter rights itself and lands on the feet.
+# release, then the fighter rights itself with NO input (prototype autoRecover)
+# and lands on the feet.
 func _toss(side: int) -> void:
 	var still := await _throw(side, Vector2(0, 1), 0)
 	var steer := await _throw(side, Vector2(0, 1), 1)
-	var tech := await _throw(side, Vector2(0, 1), 1, 0)
-	for r: Dictionary in [still, steer, tech]:
+	var mash := await _throw(side, Vector2(0, 1), 1, 0)
+	for r: Dictionary in [still, steer, mash]:
 		_check(r.release >= 18 and r.release <= 22, "toss release frame", [side, r.release])
 		# 9.92 m/s on 12.46 m/s² puts the apex 0.80 s after the release. The
 		# lean is a clearance guard of TOSS_LEAN, the rest is vertical.
@@ -309,81 +309,52 @@ func _toss(side: int) -> void:
 		for f in r.ring:
 			_check(r.states[f] == &"helpless", "helpless before the ring", [side, f, r.states[f]])
 			_check(r.auth[f] == 0.0, "no steering before the ring", [side, f])
-	# The stick alone changes nothing. Same bytes until the fighter is free.
-	var airborne := mini(mini(still.land, steer.land), mini(still.vx.size(), steer.vx.size()))
-	for f in airborne - 2:
+		# Automatic: no press and no stick, the recovery still opens at the ring.
+		_check(r.tech >= r.ring and r.tech <= r.ring + 1, "recovery opens at the ring unaided", [side, r.ring, r.tech])
+		# U 11766–11784: head over the belt 0.30 s after the ring.
+		_check(r.upright >= r.tech and r.upright - r.tech <= 24, "head up within 0.4 s", [side, r.tech, r.upright])
+		for f in range(r.tech, r.land if r.land > 0 else r.states.size()):
+			_check(r.states[f] == &"recovering", "recovering until touchdown", [side, f, r.states[f]])
+		# U 11766–11805: feet down 0.65 s after the ring.
+		_check(absf((r.land - r.ring) / 60.0 - .65) < .17, "U ring to feet 0.65 s", [side, r.ring, r.land])
+		_check(r.head_over > .5, "lands feet first", [side, r.head_over])
+		_check(r.free > 0 and r.free - r.land <= 40, "toe catch returns control", [side, r.land, r.free])
+		_check(not r.getup, "recovered landing is not a floor get-up", [side, r.getup])
+	# The stick alone changes nothing before the ring. Same bytes until then.
+	for f in still.ring:
 		_check(is_equal_approx(still.vx[f], steer.vx[f]) and is_equal_approx(still.y[f], steer.y[f]),
 			"stick ignored while helpless", [side, f])
-	_check(still.getup and not tech.getup, "passive landing gets up from the floor", [side, still.getup, tech.getup])
-	_check(still.tech < 0 and steer.tech < 0, "no recovery without a press", [side, still.tech, steer.tech])
-	# Masher: the press before the ring is buffered into the ring frame.
-	_check(tech.tech >= tech.ring and tech.tech <= tech.ring + 1, "recovery opens at the ring", [side, tech.ring, tech.tech])
-	# U 11766–11784: head over the belt 0.30 s after the ring.
-	_check(tech.upright >= tech.tech and tech.upright - tech.tech <= 24, "head up within 0.4 s", [side, tech.tech, tech.upright])
-	for f in range(tech.tech, tech.land if tech.land > 0 else tech.states.size()):
-		_check(tech.states[f] == &"recovering", "recovering until touchdown", [side, f, tech.states[f]])
-		if f >= tech.tech + 10:
-			_check(is_equal_approx(tech.auth[f], Fighter.RECOVER_STEER), "reduced authority", [side, f, tech.auth[f]])
-	var drift: float = tech.vx[tech.land - 1] * -side if tech.land > 0 else 0.0
-	var passive: float = still.vx[tech.land - 1] * -side if tech.land > 0 and tech.land <= still.vx.size() else 0.0
+	# A masher gets the same flight as a hands-off victim holding the stick.
+	_check(steer.land == mash.land and steer.ring == mash.ring, "button mashing changes nothing", [side, steer.land, mash.land])
+	for f in range(steer.tech + 10, steer.land):
+		_check(is_equal_approx(steer.auth[f], Fighter.RECOVER_STEER), "reduced authority", [side, f, steer.auth[f]])
+	var drift: float = steer.vx[steer.land - 1] * -side
+	var passive: float = still.vx[steer.land - 1] * -side if steer.land <= still.vx.size() else 0.0
 	_check(drift > 1.0 and drift < Fighter.WALK, "recovered fighter drifts toward the stick", [side, drift])
 	_check(drift - passive > .9, "drift comes from the stick", [side, drift, passive])
-	# U 11766–11805: feet down 0.65 s after the ring.
-	_check(absf((tech.land - tech.ring) / 60.0 - .65) < .17, "U ring to feet 0.65 s", [side, tech.ring, tech.land])
-	_check(tech.head_over > .5, "lands feet first", [side, tech.head_over])
-	_check(tech.free > 0 and tech.free - tech.land <= 40, "toe catch returns control", [side, tech.land, tech.free])
-	_check(still.free > tech.free + 8, "recovery is faster than the floor get-up", [side, still.free, tech.free])
 	_check(b.facing == -side, "landing faces the stick", [side, b.facing])
 
 
 # H-like lateral throw with no wall: the ring arrives while the body is still
-# airborne only on a high arc, so a press after landing does nothing.
+# airborne only on a high arc. A flight that lands before the ring keeps the
+# floor get-up. Neither needs a press.
 func _lateral(side: int) -> void:
 	var still := await _throw(side, Vector2(side, .38), 0)
-	var tech := await _throw(side, Vector2(side, .38), 1, 0)
-	for r: Dictionary in [still, tech]:
+	var steer := await _throw(side, Vector2(side, .38), 1)
+	for r: Dictionary in [still, steer]:
 		_check(absf(r.launch.length() - 12.79) < .08, "H launch speed", [side, r.launch])
 		_check(absf(rad_to_deg(atan2(r.launch.y, absf(r.launch.x))) - 21.3) < 1.5, "H launch pitch", [side, r.launch])
 		_check(r.spin * side < -60, "H forward head roll", [side, r.spin])
 		var end: int = r.ring if r.ring >= 0 else r.states.size()
 		for f in end:
 			_check(r.states[f] == &"helpless" or r.states[f] == &"grounded", "helpless lateral flight", [side, f, r.states[f]])
-	_check(still.tech < 0, "no lateral recovery without a press", [side, still.tech])
-	if tech.tech >= 0:
-		_check(tech.head_over > .5, "lateral recovery lands feet first", [side, tech.head_over])
-	else:
-		_check(tech.getup, "low lateral flight still gets up from the floor", [side, tech.getup])
-
-
-# A press long before the ring does not carry over into the ring window.
-func _late_press() -> void:
-	var early := await _throw(1, Vector2(0, 1), 1, -1)
-	await _pair(1)
-	a.press(&"grab")
-	await _wait(60)
-	a.press(&"throw", Vector2(0, 1))
-	await _wait(24)
-	b.press(&"jump")
-	var recovered := false
-	for f in 140:
-		await _wait(1)
-		recovered = recovered or b.air_control_state() == &"recovering"
-	_check(not recovered, "stale press ignored", early.ring)
-	# A press after the ring, while still high, opens the recovery late.
-	await _pair(1)
-	a.press(&"grab")
-	await _wait(60)
-	a.press(&"throw", Vector2(0, 1))
-	var seen := {}
-	var opened := -1
-	b.combat_cue.connect(func(id, _w): if id == &"recovery_ring": seen.ring = true)
-	for f in 160:
-		if seen.has("ring") and opened < 0 and f % 3 == 0:
-			b.press(&"jump")
-		await _wait(1)
-		if opened < 0 and b.air_control_state() == &"recovering":
-			opened = f
-	_check(seen.has("ring") and opened > 0, "late press after the ring recovers", opened)
+	for r: Dictionary in [still, steer]:
+		if r.tech >= 0:
+			_check(r.head_over > .5, "lateral recovery lands feet first", [side, r.head_over])
+		else:
+			_check(r.getup, "low lateral flight still gets up from the floor", [side, r.getup])
+	# Same outcome with and without the stick: it is the flight, not the input.
+	_check((still.tech >= 0) == (steer.tech >= 0), "lateral recovery does not depend on input", [side, still.tech, steer.tech])
 
 
 func _throw_object(kind: String, aim: Vector2) -> Dictionary:
