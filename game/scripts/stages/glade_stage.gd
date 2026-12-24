@@ -262,6 +262,7 @@ class Contacts:
 	# collision safety only, so nothing can pass through, over or stand on them.
 	const WALL_DEPTH := 4.0
 	const WALL_TOP := 60.0
+	const WALL_SKIRT := 4.0
 
 	static func seal_walls(walls: StaticBody3D) -> void:
 		for shape: CollisionShape3D in walls.get_children():
@@ -270,7 +271,7 @@ class Contacts:
 			var side := signf(shape.position.x)
 			var old := shape.shape as BoxShape3D
 			var inner := absf(shape.position.x) - old.size.x * 0.5
-			var bottom := shape.position.y - old.size.y * 0.5
+			var bottom := shape.position.y - old.size.y * 0.5 - WALL_SKIRT
 			var box := BoxShape3D.new()
 			box.size = Vector3(WALL_DEPTH, WALL_TOP - bottom, old.size.z)
 			shape.shape = box

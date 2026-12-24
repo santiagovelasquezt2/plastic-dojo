@@ -105,12 +105,12 @@ func _ready() -> void:
 	add_child(StageContacts.new())
 	$Floor.physics_material_override = PhysicsMaterial.new()
 	$Floor.physics_material_override.friction = 0.78
+	Contacts.seal_walls($Walls)
+	$Floor/Lane.disabled = true
+	var path := PackedVector2Array([Vector2(-248, 0) / SCALE_PX, Vector2(185, 0) / SCALE_PX])
 	if hill_rise > 0:
-		$Floor/Lane.disabled = true
-		var path := PackedVector2Array([Vector2(-248, 0) / SCALE_PX, Vector2(-62, 0) / SCALE_PX,
+		path = PackedVector2Array([Vector2(-248, 0) / SCALE_PX, Vector2(-62, 0) / SCALE_PX,
 				Vector2(0, hill_rise), Vector2(54, 0) / SCALE_PX, Vector2(185, 0) / SCALE_PX])
-		Contacts.seal_walls($Walls)
-		StageContacts.floor_slabs($Floor, path, 1.0)
 		for i in [1, 2]:
 			var ramp := MeshInstance3D.new()
 			var a := path[i]
@@ -123,8 +123,11 @@ func _ready() -> void:
 			stone.albedo_color = Color("7c7981")
 			ramp.material_override = stone
 			add_child(ramp)
+	StageContacts.floor_slabs($Floor, path, 1.0)
 	_roof($LeftRoof, LEFT)
 	_roof($RightRoof, RIGHT)
+	_house($Walls/LeftHouse, LEFT)
+	_house($Walls/RightHouse, RIGHT)
 	# Low seats occupy only the recesses outside the open 102–475 lane.
 	_bench("LeftBench", 87)
 	_bench("RightBench", 490)
@@ -148,6 +151,24 @@ func _bench(label: String, pixel: float) -> void:
 			board.scale = Vector3(0.06, 0.29, 0.34)
 			board.position = Vector3(x, -0.2, 0)
 		seat.add_child(board)
+
+
+# The house is solid right up to its tiles. A level top would leave a wedge
+# under the pitch that traps a fighter who drops or is slammed through.
+func _house(shape: CollisionShape3D, profile: Array) -> void:
+	var box := shape.shape as BoxShape3D
+	var half := box.size * 0.5
+	var points := PackedVector3Array()
+	for x: float in [shape.position.x - half.x, shape.position.x + half.x]:
+		var along := inverse_lerp(profile[0].x - 320.0, profile[1].x - 320.0, x * SCALE_PX)
+		var tiles := (325.0 - lerpf(profile[0].y, profile[1].y, along)) / SCALE_PX - 0.01
+		for z: float in [-half.z, half.z]:
+			points.append(Vector3(x, tiles, z) - shape.position)
+			points.append(Vector3(x, -1.25, z) - shape.position)
+	var house := ConvexPolygonShape3D.new()
+	house.margin = 0.001
+	house.points = points
+	shape.shape = house
 
 
 func _roof(body: StaticBody3D, profile: Array) -> void:

@@ -12,7 +12,9 @@ const StageContacts := preload("res://scripts/stages/staring_forest_stage.gd").S
 const FLOOR_TRACE := [
 	Vector2(-7.2, 1.0), Vector2(-6.775, 0.925), Vector2(-5.7, 0.625),
 	Vector2(-4.825, 0.225), Vector2(-4.15, 0), Vector2(0.95, 0.1),
-	Vector2(5.45, 0.275), Vector2(7.2, 0.55)
+	# The right end climbs a rock mound (bYCJoRnUvY8, 95-98 s and 669 s): the
+	# fighter there stands about one height above the left spawn.
+	Vector2(4.25, 0.228), Vector2(5.2, 0.82), Vector2(5.8, 1.15), Vector2(7.2, 1.3)
 ]
 const MAPS := {
 	&"bark": preload("res://assets/stages/village/textures/bark.png"),

@@ -106,7 +106,9 @@ func _survey() -> void:
 	_check(camera == root.get_camera_3d() and camera.fov == 35.0 and
 		camera.keep_aspect == Camera3D.KEEP_HEIGHT and camera.rotation.is_zero_approx(), "Lens")
 	# Convert from the V1 active image to viewport space without recording bars.
-	for pixel in [Vector2(49, 255), Vector2(154, 292), Vector2(358, 288), Vector2(538, 281)]:
+	for pixel in [Vector2(49, 255), Vector2(154, 292), Vector2(358, 288),
+			# Rock mound: the right fighter stands about 1 H above the left (bYCJoRnUvY8, 95-98 s).
+			Vector2(490, 282.88), Vector2(528, 259.2), Vector2(552, 246)]:
 		var pos := Vector3((pixel.x - 320) / 40, (292 - pixel.y) / 40, 0)
 		_surface(pos)
 		var projected := camera.unproject_position(pos) / root.get_visible_rect().size
@@ -119,7 +121,8 @@ func _survey() -> void:
 	for i in range(-28, 29):
 		var p := Vector3(i * 0.25, 0, 0)
 		var hit := _ray(p + Vector3.UP * 6, p + Vector3.DOWN, 3)
-		_check(hit.get("collider") == stage.get_node("Floor") and hit.normal.y > 0.9,
+		_check(hit.get("collider") == stage.get_node("Floor") and
+			hit.normal.y > (0.9 if p.x <= 4.25 else 0.8),
 			"Unbroken grass lane at %s" % p.x)
 		_check(_ray(p + Vector3.DOWN, p + Vector3.UP * 2).is_empty(), "Floor back face")
 
