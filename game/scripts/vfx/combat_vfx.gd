@@ -55,6 +55,7 @@ class Effect:
 	var last_sample := -1
 	var guard_age := 0.0
 	var compact := false
+	var airborne := false
 	var heavy := false
 	var strength := 1.0
 	var bounce: OmniLight3D
@@ -299,6 +300,9 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
 		effect.compact = small_sparks and kind in [&"hit", &"punch"]
+		# Mid-air righting: reference's halo hugs the curled fighter, soft and pale.
+		if kind == &"recovery_ring" and fighter and not fighter.grounded:
+			effect.airborne = true
 		if kind in [&"punch", &"kick"] and fighter:
 			effect.heavy = fighter.action in [&"heavy_punch", &"heavy_kick"]
 		elif kind == &"firefly_burst":
@@ -817,7 +821,10 @@ func _draw_burst(effect: Effect) -> void:
 			if f >= 2:
 				_wall_flash(f - 2, effect.phase)
 		&"recovery_ring":
-			_recovery(f, effect.phase)
+			if effect.airborne:
+				_recovery_air(f, effect.phase)
+			else:
+				_recovery(f, effect.phase)
 		&"parry":
 			_glow(Vector2.ZERO, 0.55, ICE, fade)
 			_stamp(RIM, Vector2.ZERO, Vector2.ONE * (0.25 + t * 0.6), Color.WHITE, fade)
@@ -1062,6 +1069,22 @@ func _recovery(f: float, phase: float) -> void:
 		_glow(offset, size, Color("e6ff9b"), spark * .68)
 
 
+# Mid-air righting halo (Review 104 #1, reference rACwTMDssIE-style ring at the
+# canopy): ~.55 H across, a soft pale-green wash with no crisp outer rim.
+func _recovery_air(f: float, phase: float) -> void:
+	var diameter := lerpf(.48, .86, 1 - exp(-f * .24))
+	var glow := smoothstep(-1, 3, f) * (1 - smoothstep(5, 18, f))
+	_glow(Vector2.ZERO, diameter * 1.0, Color("4fdc84"), glow * .66)
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("a4f08a"), glow * .34)
+	_stamp(CLOUD, Vector2(0, .03), Vector2(.46, .36), Color("c4ffa0"), glow * .46)
+	for i in 4:
+		var travel := (f + i * .8) / 24
+		var offset := Vector2(.11 * sin(phase + i * 2.4 + travel), travel * .4 - .1)
+		var size := lerpf(.085, .035, travel)
+		var spark := smoothstep(.02, .24, travel) * (1 - smoothstep(.42, 1, travel))
+		_glow(offset, size, Color("e6ff9b"), spark * .5)
+
+
 # Mid-combo contact burst tuned to rACwTMDssIE 109.95s @ 60 fps + Review 90:
 # ~11.5 F60 broad, soft orange-gold additive bloom wash (~0.48-0.58 H core wash,
 # organic rolling clouds + directional smear, NO regular 5-pointed star),
@@ -1072,6 +1095,9 @@ func _melee(f: float, phase: float, spread: float, kick := false) -> void:
 	var flare := 0.56 if kick else 0.48
 	if burst > 0.0:
 		var swell := 0.86 + 0.24 * smoothstep(0.0, 3.0, f)
+		# Review 107: reference's follow-up strike (qDTqTf1FLE8 T 193+3.9 s) sits in a
+		# soft warm halo about 1.5-2x the orange fireball. Pale, low alpha.
+		_glow(Vector2.ZERO, flare * (1.3 if kick else 1.62) * swell, Color("ffc46a"), burst * 0.30)
 		_glow(Vector2.ZERO, flare * 1.48, Color("ff4f14"), burst * 0.62)
 		_glow(Vector2(0.02, 0.01), flare * 1.08, Color("ff9a22"), burst * 0.72)
 		_stamp(CLOUD, Vector2(-0.02, 0.01), Vector2(0.84, 0.76) * flare * swell, Color("ff7c1c"), burst * 0.56, -phase - f * 0.06)
@@ -1082,7 +1108,9 @@ func _melee(f: float, phase: float, spread: float, kick := false) -> void:
 		_stamp(GLOW, Vector2.ZERO, Vector2(flare * 1.44 * swell, flare * 0.46), Color("ffdfa0"), burst * 0.48, axis)
 	if core > 0.0:
 		var core_size := (0.28 if kick else 0.23) * (0.85 + 0.22 * smoothstep(0.0, 2.0, f))
-		_stamp(BEAD, Vector2.ZERO, Vector2.ONE * core_size, Color("fffbe2"), core * 0.90)
+		# White-hot centre: a wider pale bead under the tight one.
+		_glow(Vector2.ZERO, core_size * 1.75, Color("fff4c8"), core * 0.70)
+		_stamp(BEAD, Vector2.ZERO, Vector2.ONE * core_size * 1.12, Color("ffffff"), core)
 	var travel: float = 0.57 * spread * (1.0 - pow(1.0 - clampf((f - 2.0) / 10.0, 0.0, 1.0), 2.0))
 	var fade := 0.82 * (1.0 - smoothstep(4.0, 16.0, f))
 	for side: int in [-1, 1]:

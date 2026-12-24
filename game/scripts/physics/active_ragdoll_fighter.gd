@@ -37,8 +37,15 @@ const SLAM_GATHER := 27
 const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
-# At 20 m/s², v² / (2g) = 4 m and the apex falls at 19 frames (30 fps).
-const TOSS_SPEED := 12.65
+# U 11706–11766 (qDTqTf1FLE8, 60 fps): 9.92 m/s up and a fitted 12.46 m/s²
+# rise 3.94 m with the apex at 0.80 s, the ring at 1.00 s and the feet down at
+# 1.65 s. One curvature covers the whole flight; at 20 m/s² the apex came at
+# 0.60 s and the doll fell 0.2 s early. The vertical speed is TOSS_SPEED, with
+# a lean of TOSS_LEAN (4.0 m/s sideways, down from 4.4: reference is near vertical,
+# vx -0.46 m/s) so the victim lands clear of the thrower.
+const TOSS_SPEED := 9.92
+const TOSS_LEAN := .40
+const TOSS_GRAVITY := 12.46
 
 # 60 Hz frames: preparation, reach, recovery. See T 6592–6633, 6732–6765,
 # S 27949–27977. Heavy is a rising variant of the same directional attack.
@@ -210,6 +217,21 @@ var _wall_slammed := false
 var _high_rebound := false
 var _rebound_clock := 0.0
 var _rebound_vx := 0.0
+# Air control. A thrown fighter is helpless until the airborne recovery ring.
+# At the ring the body rights itself with no input and returns reduced steering
+# for a feet-first landing (U 11766–11805, H 10359–10407). That is automatic:
+# the prototype base sets action_ragdoll.xml autoRecover="1" and
+# recoverAirEnabled="1" (Circle/RagdollRecovery is only the manual shortcut),
+# and every reference ring in the footage fires mid-air with no victim input.
+const RECOVER_STEER := .55
+const RECOVER_MIN_HEIGHT := .55
+# Voluntary airborne lean toward the steering stick, degrees (A_m6 1.83–2.47 s).
+const AIR_LEAN_MAX := 24.0
+const AIR_LEAN_TAU := .07
+var _air_recover := -1.0
+var _ring_age := 0.0
+var _air_lean := 0.0
+var _takeoff_side := 0.0
 var _last_angles: Array[float] = []
 var _last_goals: Array[Vector3] = []
 var _angular: Array[float] = []
@@ -1354,7 +1376,7 @@ func _take_throw(source: ActiveRagdollFighter, velocity: Vector3) -> void:
 	# Fit only the vertical toss arc, keeping normal jump gravity untouched.
 	var vertical := smoothstep(0.71, 1.0, pitch)
 	for part in _parts:
-		part.gravity_scale = lerpf(1, 12.46 / 20.0, vertical)
+		part.gravity_scale = lerpf(1, TOSS_GRAVITY / 20.0, vertical)
 	if toss:
 		# The hands separate in sequence. Keep the measured first release,
 		# then finish the push as the load clears the supporting hand.
@@ -1364,13 +1386,13 @@ func _take_throw(source: ActiveRagdollFighter, velocity: Vector3) -> void:
 func _finish_toss(side: int) -> void:
 	if not _up_toss or _wall_slammed:
 		return
-	_launch(Vector3(side * .35, 1, 0) * TOSS_SPEED)
+	_launch(Vector3(side * TOSS_LEAN, 1, 0) * TOSS_SPEED)
 	# U11706–40. The last supporting hand rolls the head over the
 	# belt at about 108 degrees/s without changing the ballistic arc.
 	_tumble(side * deg_to_rad(108.0))
-	# One ballistic acceleration through both halves of the flight.
+	# One fitted curvature through both halves of the flight (U 11706–11805).
 	for part in _parts:
-		part.gravity_scale = 1
+		part.gravity_scale = TOSS_GRAVITY / _world_gravity
 
 
 func _end_throw() -> void:
@@ -1389,6 +1411,8 @@ func _end_throw() -> void:
 	_thrown_timer = 0
 	_wall_slammed = false
 	_high_rebound = false
+	_air_recover = -1.0
+	_ring_age = 0.0
 
 
 static func _fighter_precedes(a: Node, b: Node) -> bool:
@@ -1907,6 +1931,12 @@ func _flop(dt: float) -> void:
 		_motion = Motion.sample(Motion.THROW, minf(29, 21 + _hit_clock - 4))
 	else:
 		_motion = Motion.sample(Motion.FLOP, _hit_clock)
+	var step := dt * 60
+	_ring_age = _ring_age + step if _throw_ring else 0.0
+	if _air_recover < 0 and _can_air_recover():
+		_start_air_recovery()
+	if _air_recover >= 0 and _air_recovery(dt):
+		return
 	_passive(dt)
 	if _throw_flight:
 		_settle_throw(dt)
@@ -1955,6 +1985,65 @@ func _flop(dt: float) -> void:
 	_rise_origin = pelvis.global_position.x
 	_end_throw()
 	_plants.clear()
+
+
+# The ring has shown while the thrown body is still clear of the floor.
+func _can_air_recover() -> bool:
+	if not _throw_flight or not _throw_ring or grounded or _sliding or health <= 0 or _high_rebound:
+		return false
+	var start := pelvis.global_position
+	return _cast_ray(start, start + Vector3.DOWN * (FLOOR_REACH + RECOVER_MIN_HEIGHT), WORLD).is_empty()
+
+
+func _start_air_recovery() -> void:
+	_air_recover = 0.0
+	_curl = false
+	# Keep the throw's fitted curvature: U ring to feet is 0.65 s with it.
+
+
+# U 11766–11805. Rotate the trunk upright about the mass centre, fold into the
+# descending guard of the jump and steer at reduced authority. Returns false
+# to hand a botched recovery (still inverted at the floor) back to the flop.
+func _air_recovery(dt: float) -> bool:
+	_air_recover += dt * 60
+	var hold := smoothstep(0, 10, _air_recover)
+	var tilt := -clampf(_axis, -1, 1) * deg_to_rad(AIR_LEAN_MAX * .6)
+	var upright := angle_difference(bodies.Torso.rotation.z, tilt)
+	if grounded and _velocity().y <= .5:
+		if absf(upright) > deg_to_rad(60):
+			_air_recover = -1.0
+			return false
+		_land_recovered()
+		return true
+	_motion = Motion.sample(Motion.JUMP, 56)
+	_passive(dt)
+	var spin := clampf(upright * 10, -10, 10)
+	_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 12) * hold)
+	var vx := _velocity().x
+	_push(Vector3.RIGHT * (_axis * WALK - vx) * (1 - exp(-3.6 * RECOVER_STEER * hold * dt)))
+	return true
+
+
+# Hand over to the launch toe catch (HIT 103–139) instead of a floor get-up.
+func _land_recovered() -> void:
+	if absf(_axis) > .05:
+		facing = 1 if _axis > 0 else -1
+	_blend_from.clear()
+	for part in _parts:
+		_blend_from.append(part.rotation_degrees.z * facing)
+	Motion.Pose._clamp_anatomical(_blend_from)
+	for i in _blend_from.size():
+		_blend_from[i] = deg_to_rad(_blend_from[i]) * facing
+	_blend_ticks = 4
+	_last_angles.clear()
+	_end_throw()
+	_throw_ring = false
+	_caught_sole = true
+	_hit_state = HitTier.LAUNCH
+	_hit_clock = 103
+	_launch_speed = 0
+	_down_time = 0
+	knocked_down = false
 
 
 func _settle_throw(dt: float) -> void:
@@ -2055,6 +2144,8 @@ func _settle_press(dt: float) -> void:
 
 # Relative to the standing motor. Get-up restores active balance on support.
 func _motor_strength() -> float:
+	if _air_recover >= 0:
+		return lerpf(.09, .4, smoothstep(0, 10, _air_recover))
 	if knocked_down and direction_track:
 		return direction_track.spine
 	if _dash_tumble:
@@ -3186,8 +3277,85 @@ func _pose() -> Array[float]:
 		else:
 			upper = 112
 			lower = 149
+	if _air_lean != 0.0 and _voluntary_air():
+		# Tip the whole doll into the pull of the stick. Hands reach ahead
+		# and the shoes trail, so steering reads before the arc bends.
+		var tilt := -_air_lean * facing
+		lean += tilt
+		head += tilt * 1.15
+		upper += tilt * 1.6
+		lower += tilt * 1.6
+		rear_upper += tilt * 1.6
+		rear_lower += tilt * 1.6
+		thigh += tilt * 1.3
+		shin += tilt * 1.3
+		rear_thigh += tilt * 1.3
+		rear_shin += tilt * 1.3
 	var hip := lean - clampf(lean * 0.6, -37, 37)
 	return _oriented([hip, lean, head, rear_upper, rear_lower, rear_thigh, rear_shin, upper, lower, thigh, shin])
+
+
+## Free flight under the fighter's own control, including the double jump.
+func _voluntary_air() -> bool:
+	return not grounded and not knocked_down and action == &"" and _hit_state < 0 \
+		and _getup_clip == &"" and not is_instance_valid(grip) and _wall_brace == 0 \
+		and _jump_take < 0 and not _flying and not carrying and not free_pose \
+		and not is_instance_valid(held_by)
+
+
+## Fraction of the stick's target speed still missing, signed toward the stick.
+## Zero while the stick only holds the current drift, such as a running jump.
+func _steer_effort(velocity: Vector3) -> float:
+	if not _voluntary_air() or absf(_axis) <= .05:
+		return 0.0
+	var side := signf(_axis)
+	var short := (_axis * (RUN if _run else WALK) - velocity.x) * side
+	return side * clampf((short - .5) / 4.0, 0, 1)
+
+
+func _update_air_lean(dt: float, velocity: Vector3) -> void:
+	if grounded:
+		_takeoff_side = signf(_axis) if absf(_axis) > .05 else 0.0
+	# A stick already held at takeoff is the jump's own direction: reference jump
+	# replays (rAC) show the measured pose there, no lean. Lean answers a stick
+	# that starts or reverses in the air.
+	var held := _takeoff_side != 0.0 and signf(_axis) == _takeoff_side
+	var goal := 0.0 if held else AIR_LEAN_MAX * _steer_effort(velocity)
+	if goal == 0.0 and absf(_air_lean) < .01:
+		_air_lean = 0.0
+		return
+	_air_lean = lerpf(_air_lean, goal, 1.0 - exp(-dt / AIR_LEAN_TAU))
+
+
+## &"grounded", &"held", &"steer" (own jump), &"helpless" (thrown or launched,
+## ignoring the stick), &"recovering" (righting after the ring) or &"action".
+func air_control_state() -> StringName:
+	if is_instance_valid(held_by):
+		return &"held"
+	if _air_recover >= 0:
+		return &"recovering"
+	if knocked_down:
+		return &"helpless"
+	if grounded:
+		return &"grounded"
+	return &"steer" if _voluntary_air() else &"action"
+
+
+## Horizontal air acceleration available to the stick, relative to a jump.
+func air_steer_authority() -> float:
+	match air_control_state():
+		&"steer":
+			return 1.0
+		&"recovering":
+			return RECOVER_STEER * smoothstep(0, 10, _air_recover)
+		&"grounded":
+			return 1.0
+	return 0.0
+
+
+## Smoothed whole-body tilt toward the stick in degrees. Positive leans right.
+func air_lean_degrees() -> float:
+	return _air_lean if _voluntary_air() else 0.0
 
 
 func _right_arm_leads() -> bool:
@@ -3520,6 +3688,7 @@ func _balance(dt: float) -> void:
 		if body.physics_material_override.friction < 0.3:
 			body.physics_material_override.friction = 0.36
 	var velocity := _velocity()
+	_update_air_lean(dt, velocity)
 	var angles := _pose()
 	var gravity := _world_gravity
 	if _blend_ticks > 0:
