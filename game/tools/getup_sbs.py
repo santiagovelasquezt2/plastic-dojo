@@ -10,7 +10,7 @@ import make_sbs_videos as M
 
 REEL = {
     "getup_supine_prone": [
-        M.Shot("recovery", "Knockdown and supine get-up", M.TUTORIAL, 62.51, 120,
+        M.Shot("recovery_c3", "Knockdown and supine get-up", M.TUTORIAL, 62.51, 120,
                ("down", "rise", "down", "rise")),
         M.Shot("getup_prone", "Face-down recovery", "sD5j8GSyq4k", 154.133333, 25,
                ("down", "rise", "getup_prone", "standing"), warmup=20),

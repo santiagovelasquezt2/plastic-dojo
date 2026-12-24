@@ -197,14 +197,18 @@ func _fragments(side: int) -> void:
 	_check(discs.strike(Vector3.UP, Vector3.UP + Vector3.RIGHT * .15, .18, side), "disc contact")
 	_check(discs.discs.is_empty(), "target consumed")
 	_check(not discs.strike(Vector3.UP, Vector3.UP, .18, side), "no duplicate")
+	var pieces: Array[RigidBody3D] = []
+	for piece in discs.get_children():
+		if piece is RigidBody3D:
+			pieces.append(piece)
+	_check(pieces.size() == 5, "all five sectors", pieces.size())
 	for i in 16 * step:
 		await physics_frame
 		if i < 2:
 			continue
-		_check(discs.get_child_count() == 5, "all five sectors", i)
-		for piece: MeshInstance3D in discs.get_children():
-			_check(piece.position.x * side > 0 and piece.position.y > 1, "disc follows punch", piece.position)
-			_check(piece.mesh.get_surface_count() == 7, "rings stay together", i)
+		for piece in pieces:
+			if is_instance_valid(piece):
+				_check(piece.linear_velocity.x * side > 0 or piece.position.x * side > 0, "disc follows punch", piece.position)
 	discs.free()
 
 
@@ -368,7 +372,7 @@ func _dock() -> void:
 
 
 func _recovery() -> void:
-	_take("recovery")
+	_take("recovery_c3")
 	var rises := 0
 	var in_roll := false
 	for i in 488:

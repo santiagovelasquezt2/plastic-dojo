@@ -71,7 +71,9 @@ func strike_ball(kind: StringName, point: Vector3, source: Object, player: Activ
 		player.combat_cue.emit(&"lightning_explosion", point)
 
 
-func strike(start: Vector3, end: Vector3, reach: float, recoil := Vector3.UP * 3) -> bool:
+# A heavy punch supplies its facing as a scalar drive; a dash supplies the
+# full recoil vector.
+func strike(start: Vector3, end: Vector3, reach: float, impact: Variant = 0.0) -> bool:
 	var closest: Node3D
 	var distance := INF
 	for disc in discs:
@@ -83,6 +85,11 @@ func strike(start: Vector3, end: Vector3, reach: float, recoil := Vector3.UP * 3
 			closest = disc
 	if closest == null:
 		return false
+	var recoil := Vector3.UP * 3
+	if impact is Vector3:
+		recoil = impact
+	elif impact != 0:
+		recoil = Vector3(5.6 * float(impact), 8.5, 0)
 	hit_center = closest.global_position
 	hit_radius = closest.get_meta(&"radius")
 	var left := int(closest.get_meta(&"hits")) - 1

@@ -1887,7 +1887,8 @@ func _flop(dt: float) -> void:
 	var face_up := sin(bodies.Torso.rotation.z) * facing >= 0
 	if skim:
 		_down_time = minf(_down_time, .06)
-	elif not _throw_flight and not _roll_return:
+	elif not _throw_flight and not _roll_return and not direction_track:
+		# Scripted direction tracks keep their authored hold on the floor.
 		_down_time = minf(_down_time, GETUP_DWELL if face_up else .16)
 	if _step_into_hit > 0:
 		# Spread the load over the planted foot. The second landing
@@ -2058,7 +2059,7 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		targets = direction_track.pose
 	var strength := _motor_strength()
 	var curl := _motion and _motion.clip == Motion.FLOP and (_roll_return or absf(_slide_speed) > FAST_SWEEP)
-	var flop_tuck := _motion and _motion.clip == Motion.FLOP and not curl and not _throw_flight and not _wall_slammed
+	var flop_tuck := _motion and _motion.clip == Motion.FLOP and not curl and not _throw_flight and not _wall_slammed and not direction_track
 	var launch_tuck := knocked_down and _hit_state == HitTier.LAUNCH and _flight == Combat.Flight.FREE
 	for i in range(1, _parts.size()):
 		if i == 1 and not (curl and _step_into_hit > 0):
@@ -3558,7 +3559,7 @@ func _separation() -> float:
 		if staff_pass:
 			span = maxf(span, 1.33)
 			braking = maxf(braking, minf(.38, closing * .075))
-		elif grounded and other.grounded:
+		elif grounded and other.grounded and not direction_track:
 			if action == &"guard" or other.action == &"guard":
 				span = .59 * H
 			elif _strike == Motion.COMBO or other._strike == Motion.COMBO:

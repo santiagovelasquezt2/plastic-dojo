@@ -141,9 +141,9 @@ func _make_atlas() -> Image:
 			# T 3832, S 9254 & qDTqTf1FLE8. Crisp bright emerald outer rim
 			# with sheer translucent interior and clean floor fade.
 			var gap := r - .80 + .009 * n
-			var rim := .66 * exp(-pow(gap / .058, 2)) + .14 * exp(-pow(gap / .15, 2))
+			var rim := .62 * exp(-pow(gap / .072, 2)) + .20 * exp(-pow(gap / .17, 2))
 			var mist := .50 * (1.0 - smoothstep(.10, .86, r + .04 * n)) * (.86 + .14 * n)
-			var halo := clampf(rim + mist, 0.0, 1.0) * (1.0 - smoothstep(.89, 1.0, r))
+			var halo := clampf(rim + mist, 0.0, 1.0) * (1.0 - smoothstep(.80, 1.0, r))
 			var bottom := smoothstep(.16, .38, float(y) / CELL)
 			image.set_pixel(x, y + (HALO >> 1) * CELL, Color(Color.WHITE, halo * bottom))
 			var cloud := soft * (0.72 + n * 0.28) * (1.0 - smoothstep(0.5, 1.0, r + n * 0.3))
@@ -443,8 +443,12 @@ func _physics_process(delta: float) -> void:
 			continue
 		if (fighter.action == &"guard" and fighter.frame >= 3 and fighter.frame < 5) or fighter.guarding_slam():
 			var direction: Vector3 = fighter._direction
-			var reach := .46 if guard_scale < .99 else .68
-			var point: Vector3 = fighter.bodies.Torso.global_position + direction * reach
+			var chest: Vector3 = fighter.bodies.Torso.global_position
+			var point := chest + direction * (.46 if guard_scale < .99 else .68)
+			if not fighter.guarding_slam() and guard_scale >= .99:
+				var rear: RigidBody3D = fighter.bodies.LowerArmR if fighter.facing > 0 else fighter.bodies.LowerArmL
+				var palms: Vector3 = fighter.hand_position().lerp(rear.to_global(Vector3.DOWN * 40 * fighter.PX), .5)
+				point = chest + (palms - chest + direction * .19).limit_length(.77)
 			track(&"guard", point, fighter)
 			var effect: Effect = _tracked[fighter.get_instance_id()]
 			effect.facing = fighter.facing
@@ -1031,10 +1035,10 @@ func _landing(t: float) -> void:
 func _guard(side: float, angle: float, growth: float, fade: float, age: float) -> void:
 	fade *= 1.0 - 0.12 * smoothstep(6, 13, age)
 	var g := growth * guard_scale
-	var size := Vector2(-side * 0.61, 0.957) * g
+	var size := Vector2(-side * .31, .59) * g
 	var center := Vector2(side * 0.108, 0.03).rotated(angle) * g
-	_stamp(GLOW, center, Vector2(1.1, 1.34) * g, Color("3a53b8"), fade * 0.41, angle)
-	_stamp(GUARD, Vector2.ZERO, size, Color.WHITE, fade, angle)
+	_stamp(GLOW, center, Vector2(.5, .67) * g, Color("5c99ff"), fade * .20, angle)
+	_stamp(GUARD, Vector2.ZERO, size, Color.WHITE, fade * .66, angle)
 	var spread := smoothstep(2, 14, age)
 	var offset := Vector2(side * (spread - 0.26) * 0.045, 0).rotated(angle) * g
 	_stamp(LIP, offset, size, Color.WHITE, fade * smoothstep(0.0, 5.0, age), angle)
@@ -1049,7 +1053,7 @@ func _recovery(f: float, effect: Effect) -> void:
 	var travel := clampf(f / 24.0, 0.0, 1.0)
 	var diameter := lerpf(1.00, 1.56, 1.0 - exp(-f * .30))
 	var rim_falloff := 1.0 - smoothstep(1.0, 10.0, f)
-	var rim_fade := pow(rim_falloff, 2.4)
+	var rim_fade := pow(rim_falloff, 1.9)
 	var emerald := Color("26c442")
 	var rim_tint := Color("49f552")
 	if effect.floor_recovery:
@@ -1068,6 +1072,11 @@ func _recovery(f: float, effect: Effect) -> void:
 	var lime_fade := pow(1.0 - smoothstep(0.0, 7.0, f), 1.6)
 	_glow(Vector2(0.0, .05), diameter * .46, Color("b8f04a"), lime_fade * .13)
 	_stamp(HALO, Vector2(0.0, .04), Vector2.ONE * diameter * .62, Color("c4f65a"), lime_fade * .20)
+	# Review 95: reference leaves a faint dissipating green puff at the feet one
+	# beat after the rim has cleared; fade it out over the 24-tick clip.
+	var puff := smoothstep(1.0, 5.0, f) * (1.0 - smoothstep(6.0, 23.0, f))
+	_stamp(CLOUD, Vector2(0.0, -.06), Vector2(.74, .24), Color("3fd058"), puff * .10, 0.0)
+	_glow(Vector2(0.0, -.04), diameter * .50, Color("46d65e"), puff * .06)
 	# Phase 2 wisps spread toward the ring perimeter so the fighter stays clear.
 	var wisp_fade := smoothstep(0.0, 2.5, f) * (1.0 - smoothstep(8.5, 16.5, f))
 	var tail := 0.03 * (1.0 - travel)

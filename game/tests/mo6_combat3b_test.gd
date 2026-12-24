@@ -256,7 +256,7 @@ func _dock_take() -> void:
 
 
 func _glade_take() -> void:
-	_take("recovery")
+	_take("recovery_c3")
 	_check(arena is Solo and arena.hud.tutorial, "solo instructor take")
 	for i in 488:
 		elapsed = (i + 1) * .5
