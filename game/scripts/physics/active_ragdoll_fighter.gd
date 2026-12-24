@@ -36,10 +36,10 @@ const WALL_SLIDE_SPEED := 2.0 * H
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
 # rAC 01:06.0. The body folds to the floor in about four 60 Hz ticks, takes the
-# pot at once and stands again about thirteen ticks later.
+# pot at once and is upright again about twelve ticks after the catch.
 const SCOOP_DOWN := 4.0
-const SCOOP_UP := 13.0
-const SCOOP_LOW := 9.0  # earliest rise, so a quick catch still folds all the way
+const SCOOP_UP := 9.0
+const SCOOP_LOW := 7.0  # earliest rise, so a quick catch still folds all the way
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
@@ -174,6 +174,7 @@ var _grab_clock := 0.0
 var _escape_meter := 0.0
 var _flail_time := 0.0
 var _buffered_throw := Vector3.INF
+var _buffered_load: Node  # the body or item that throw was pressed for
 var _scooping := false  # this grab goes for something on the floor
 var _scoop := 0.0
 var _scoop_clock := 0.0
@@ -927,6 +928,10 @@ func _physics_process(dt: float) -> void:
 				facing = _roll_return
 			_clear_sweep()
 		return
+	# A stored throw belongs to the load it was pressed for.
+	if _buffered_throw.is_finite() and (not is_instance_valid(_buffered_load)
+			or (_buffered_load != carrying and _buffered_load != held_prop)):
+		_buffered_throw = Vector3.INF
 	# A quick rethrow overlaps the pickup after four ticks of two-hand grip.
 	if _buffered_throw.is_finite() and carrying and _grab_clock >= 16:
 		action = &""
@@ -941,6 +946,7 @@ func _physics_process(dt: float) -> void:
 	if _request != &"":
 		if action == &"grab" and (carrying or _lifting_prop()) and _request in [&"throw", &"punch"]:
 			_buffered_throw = _aim
+			_buffered_load = carrying if carrying else held_prop
 		else:
 			_start(_request, dt)
 		_request = &""
@@ -1757,7 +1763,8 @@ func _nearest_prop(point: Vector3, distance: float) -> WeaponProp:
 # face and belt at extension, in addition to the moving lead hand.
 func _rival_ahead() -> bool:
 	for other: ActiveRagdollFighter in get_tree().get_nodes_in_group(GROUP):
-		if other == self or other.get_world_3d() != get_world_3d() or other.health <= 0 or (team >= 0 and other.team == team):
+		if other == self or other.get_world_3d() != get_world_3d() or other.health <= 0 or (team >= 0 and other.team == team) \
+				or other.knocked_down or is_instance_valid(other.held_by):
 			continue
 		var gap := other.pelvis.global_position - pelvis.global_position
 		if gap.x * facing > -.1 and gap.x * facing < 1.3 and absf(gap.y) < .9:
@@ -2631,6 +2638,9 @@ func _clear_sweep() -> void:
 
 
 func _clear_motion() -> void:
+	_scooping = false
+	_scoop = 0.0
+	_scoop_clock = 0.0
 	_flight = Combat.Flight.FREE
 	_pop_follow = -1
 	_recoil_start = -1

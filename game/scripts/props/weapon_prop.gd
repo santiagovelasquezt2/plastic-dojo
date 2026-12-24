@@ -351,8 +351,9 @@ func _staff_socket() -> void:
 		# On a rising diagonal, lead with the high cap clear of the brim.
 		centre.x += .17 * sin(2 * rotation.z) - side * .11 * steep
 		centre.z += .065 * steep
-		centre.y += holder.STAFF_RISE * holder.staff_lift
-		centre.z += .16 * holder.staff_lift
+	# Fades by itself when a strike or throw takes over, so the shaft never jumps.
+	centre.y += holder.STAFF_RISE * holder.staff_lift
+	centre.z += .16 * holder.staff_lift
 	if holder.action == &"throw":
 		var pull := smoothstep(0, 4, holder.frame)
 		var cast := smoothstep(4, 9, holder.frame)
@@ -709,8 +710,8 @@ func _cue(id: StringName, point: Vector3) -> void:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if shattered_already or state.get_contact_count() == 0:
 		return
-	if is_instance_valid(holder) and holder._scoop > 0:
-		return  # Scraped off the floor by the hands, not dropped on it.
+	# The hands scrape a load off the floor. That is not a drop onto it.
+	var scooped := is_instance_valid(holder) and holder._scoop > 0
 	var impulse := 0.0
 	var supported := false
 	var strongest := 0.0
@@ -733,7 +734,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			state.angular_velocity = state.angular_velocity.move_toward(Vector3.ZERO, roll_bleed * state.step)
 			if not fragments:
 				return
-		if not fragments:
+		if not fragments or (scooped and state.get_contact_collider_object(i) is StaticBody3D):
 			continue
 		var normal_impulse := absf(state.get_contact_impulse(i).dot(normal))
 		impulse += normal_impulse
