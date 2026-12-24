@@ -767,7 +767,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			impulse = 0.0
 		elif kind == &"gold_pot":
 			impulse /= 1.0 + physics_material_override.bounce
-	_resolve.call_deferred(body, point, velocity, impulse)
+	if body:
+		_resolve_later.call_deferred(body.get_instance_id(), point, velocity, impulse)
 
 
 # Break equal-impulse ties independently of Jolt's manifold order.
@@ -823,6 +824,14 @@ func _flush_contacts() -> void:
 	for hit in _contacts:
 		_resolve(hit.body, hit.point, hit.velocity, 0.0)
 	_contacts.clear()
+
+
+# The struck body can be freed before the deferred call runs, and a freed object
+# cannot be passed to a typed argument. Look it up by id instead.
+func _resolve_later(id: int, point: Vector3, velocity: Vector3, impulse: float) -> void:
+	var body := instance_from_id(id) as Node3D
+	if body:
+		_resolve(body, point, velocity, impulse)
 
 
 func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -> void:
