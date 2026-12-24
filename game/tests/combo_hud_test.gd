@@ -102,10 +102,12 @@ func _test_badge_colors_and_bounds() -> void:
 	hud.advance_combo_badges(0.20)
 	var num_sz := hud._combo_font.get_string_size("3", HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.COMBO_FONT_SIZE)
 	var x_sz := hud._combo_font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(Hud.COMBO_FONT_SIZE * 0.84))
-	var gap := maxf(2.0, Hud.COMBO_FONT_SIZE * 0.06)
-	var est_w := num_sz.x + gap + x_sz.x + 14.0
-	var est_h := Hud.COMBO_FONT_SIZE + 14.0
-	_expect(est_w >= 48.0 and est_w <= 96.0, "reference 3x badge width envelope", est_w)
+	var gap := maxf(4.0, Hud.COMBO_FONT_SIZE * 0.14)
+	var est_w := num_sz.x + gap + x_sz.x + 13.0
+	var est_h := Hud.COMBO_FONT_SIZE + 13.0
+	_expect(hud._combo_font.variation_transform.x.x >= 1.05,
+			"combo badge glyphs are wide rather than condensed", hud._combo_font.variation_transform.x.x)
+	_expect(est_w >= 56.0 and est_w <= 102.0, "reference 3x badge width envelope", est_w)
 	_expect(est_h >= 46.0 and est_h <= 72.0, "reference 3x badge height envelope", est_h)
 	hud.free()
 
@@ -195,7 +197,9 @@ func _test_vfx_sparks_and_pot_orb(hz: int) -> void:
 	vfx.clear()
 
 	# Broad translucent torso-enveloping pot_hit wash matching reference rAC f3801-3810 & S f79950-79963.
+	# Must draw immediately on trigger() (impact frame onset) without waiting 1 physics tick.
 	vfx.trigger(&"pot_hit", Vector3.ZERO)
+	_expect(vfx.mesh.get_surface_count() > 0, "pot_hit blooms immediately on impact trigger")
 	var max_pot_w := 0.0
 	var pot_mat: StandardMaterial3D
 	for i in range(12 * ticks):
@@ -204,8 +208,8 @@ func _test_vfx_sparks_and_pot_orb(hz: int) -> void:
 			max_pot_w = maxf(max_pot_w, vfx.mesh.get_aabb().size.x / FX.H)
 			if i == 3 * ticks:
 				pot_mat = vfx.mesh.surface_get_material(0) as StandardMaterial3D
-	_expect(max_pot_w >= 1.05 and max_pot_w <= 1.36,
-			"pot_hit spans reference torso-enveloping fiery wash envelope", max_pot_w)
+	_expect(max_pot_w >= 1.50 and max_pot_w <= 2.05,
+			"pot_hit spans wider reference fiery wash envelope", max_pot_w)
 	_expect(pot_mat != null and not pot_mat.no_depth_test,
 			"pot_hit uses depth-tested _light so foreground shards stay visible")
 	vfx.advance(step)
