@@ -40,6 +40,8 @@ const FLECK_ANGLES := [-0.465, -0.036, 0.627, 2.52, 2.99]
 const FLECK_SPEEDS := [0.835, 1.0, 0.86, 0.87, 0.90]
 const FLECK_SIZES := [0.086, 0.059, 0.052, 0.081, 0.072]
 const MOTE_ANGLES := [0.385, -0.98, -1.78, 0.61]
+# Floor get-up ring centre offset (units of H, negative = down). Review 101.
+const ANCHOR_FLOOR_RING := -.26
 const MOTE_RADII := [0.41, 0.54, 0.35, 0.27]
 
 class Effect:
@@ -1065,42 +1067,60 @@ func _recovery(f: float, effect: Effect) -> void:
 	var rim_fade := pow(rim_falloff, 1.9)
 	var emerald := Color("26c442")
 	var rim_tint := Color("49f552")
-	if effect.floor_recovery:
+	var floor_ring := effect.floor_recovery
+	# Review 101: on a face-up get-up reference seats the ring lower so the torso
+	# sits inside its bottom arc, with a thinner softer rim, a lighter fill and
+	# an asymmetric white-lime burst on the legs side that dies by ~+5 F60.
+	var anchor := Vector2(0.0, ANCHOR_FLOOR_RING) if floor_ring else Vector2.ZERO
+	var rim_gain := .80 if floor_ring else 1.0
+	var fill_gain := .55 if floor_ring else 1.0
+	if floor_ring:
+		rim_fade = pow(rim_falloff, 2.3)
 		# S 9254 & T 3832. Wide crisp floor-faded emerald ring keeping the fighter readable.
 		diameter = lerpf(1.00, 1.21, 1.0 - exp(-f * .34))
-		_stamp(CLOUD, Vector2(0.0, .03), Vector2.ONE * diameter * .72, emerald, rim_fade * .10, phase)
-		_glow(Vector2(.08 * effect.facing, .02), diameter * .68, Color("3ce054"), rim_fade * .10)
+		_stamp(CLOUD, anchor + Vector2(0.0, .03), Vector2.ONE * diameter * .72, emerald, rim_fade * .10 * fill_gain, phase)
+		_glow(anchor + Vector2(.08 * effect.facing, .02), diameter * .68, Color("3ce054"), rim_fade * .10 * fill_gain)
+		var burst := pow(1.0 - smoothstep(0.0, 5.0, f), 1.4)
+		var side := effect.facing
+		_glow(anchor + Vector2(side * .30, .0), .62, Color("c8ff58"), burst * .34)
+		_stamp(CLOUD, anchor + Vector2(side * .32, .02), Vector2(.46, .34), Color("a8f444"), burst * .26, 0.0)
+		_glow(anchor + Vector2(side * .20, -.02), .40, Color("c8ff58"), burst * .20)
 	else:
 		_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * diameter * .70, emerald, rim_fade * .10, phase)
 		_glow(Vector2.ZERO, diameter * .68, emerald, rim_fade * .10)
-	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, rim_tint, rim_fade * .49)
-	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter * .98, Color("7dff74"), rim_fade * .24)
-	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter * .96, Color("30db46"), rim_fade * .30)
+	_stamp(HALO, anchor, Vector2.ONE * diameter, rim_tint, rim_fade * .49 * rim_gain)
+	_stamp(HALO, anchor, Vector2.ONE * diameter * .98, Color("7dff74"), rim_fade * .24 * rim_gain)
+	_stamp(HALO, anchor, Vector2.ONE * diameter * .96, Color("30db46"), rim_fade * .30 * rim_gain * fill_gain)
 	# Reference's lit torso reads warm lime inside the emerald rim; a short inner
 	# highlight that dies with phase 1 (shared by KO refill and spawn shield).
-	var lime_fade := pow(1.0 - smoothstep(0.0, 7.0, f), 1.6)
-	_glow(Vector2(0.0, .05), diameter * .50, Color("b8f04a"), lime_fade * .17)
-	_stamp(HALO, Vector2(0.0, .04), Vector2.ONE * diameter * .66, Color("c4f65a"), lime_fade * .26)
+	var lime_fade := pow(1.0 - smoothstep(0.0, 7.0, f), 1.6) * fill_gain
+	_glow(anchor + Vector2(0.0, .05), diameter * .50, Color("b8f04a"), lime_fade * .17)
+	_stamp(HALO, anchor + Vector2(0.0, .04), Vector2.ONE * diameter * .66, Color("c4f65a"), lime_fade * .26)
 	# Review 95: reference leaves a faint dissipating green puff at the feet one
 	# beat after the rim has cleared; fade it out over the 24-tick clip.
 	var puff := smoothstep(1.0, 5.0, f) * (1.0 - smoothstep(6.0, 23.0, f))
-	_stamp(CLOUD, Vector2(0.0, -.06), Vector2(.74, .24), Color("3fd058"), puff * .10, 0.0)
-	_glow(Vector2(0.0, -.04), diameter * .50, Color("46d65e"), puff * .06)
+	_stamp(CLOUD, anchor + Vector2(0.0, -.06), Vector2(.74, .24), Color("3fd058"), puff * .10, 0.0)
+	_glow(anchor + Vector2(0.0, -.04), diameter * .50, Color("46d65e"), puff * .06)
 	# Phase 2 wisps spread toward the ring perimeter so the fighter stays clear.
 	var wisp_fade := smoothstep(0.0, 2.5, f) * (1.0 - smoothstep(8.5, 16.5, f))
 	var tail := 0.03 * (1.0 - travel)
+	# Face-up: reference has no symmetric vertical flames; keep wisps faint and
+	# biased to the legs side so they read as dissipating burst residue.
+	var wisp_gain := .5 if floor_ring else 1.0
 	for i in 5:
 		var angle := phase + i * 2.39996
 		var spread := .22 * sin(angle + travel * 1.4)
-		var rise := travel * (.24 if effect.floor_recovery else .32) - .03 + .045 * i
+		if floor_ring:
+			spread = .10 * effect.facing + spread * .5
+		var rise := travel * (.24 if floor_ring else .32) - .03 + .045 * i
 		var offset := Vector2(spread, rise)
-		var size := lerpf(.30, .42 if effect.floor_recovery else .50, travel)
-		if effect.floor_recovery:
+		var size := lerpf(.30, .42 if floor_ring else .50, travel)
+		if floor_ring:
 			offset.y = maxf(-.04, offset.y - .06 * travel)
-		_stamp(CLOUD, offset, Vector2.ONE * size, emerald, wisp_fade * .14 + tail, angle)
+		_stamp(CLOUD, anchor + offset, Vector2.ONE * size, emerald, (wisp_fade * .14 + tail) * wisp_gain, angle)
 		var wisp_pos := Vector2(.25 * cos(angle * 1.3), .05 + travel * .40 + .05 * (i % 3))
-		_stamp(CLOUD, wisp_pos, Vector2(.13, .24), Color("46db5c"), wisp_fade * .17 + tail, .12 * sin(angle))
-		_stamp(BEAD, wisp_pos + Vector2(0, .05), Vector2(.022, .052), Color("88f590"), wisp_fade * .24 + tail * .5, .08 * cos(angle))
+		_stamp(CLOUD, anchor + wisp_pos, Vector2(.13, .24), Color("46db5c"), (wisp_fade * .17 + tail) * wisp_gain, .12 * sin(angle))
+		_stamp(BEAD, anchor + wisp_pos + Vector2(0, .05), Vector2(.022, .052), Color("88f590"), (wisp_fade * .24 + tail * .5) * wisp_gain, .08 * cos(angle))
 
 
 # T 6605 and 6739. A warm envelope expands around a much shorter
