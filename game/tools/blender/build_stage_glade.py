@@ -164,7 +164,10 @@ def quad(mat, pts, color, scale=(1,1)):
               [(pts[3],(0,v),color),(pts[2],(u,v),color)]])
 
 
-def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat=1):
+grit_rng = random.Random(5521)  # private stream: bark grain never shifts the layout draws
+
+
+def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat=1, grit=0):
     """Sweep a fluted, varying cross section along a cardinal spline."""
     path = [V(p) for p in path]
     samples = []
@@ -192,9 +195,12 @@ def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat
             a = tau*j/sides
             n = prev*cos(a) + right*sin(a)
             rib = (sin(5*a+phase+v)+.6*sin(9*a+v*2)+.38*cos(13*a-phase+v*4))
-            pt = p.xyz + n*p.w*(1+rib*rough)
+            # Grain: fine per-vertex pits and ridges break up the smooth sweep of the ribs.
+            g = grit_rng.uniform(-1,1) if grit else 0
+            pt = p.xyz + n*p.w*(1+rib*rough+grit*(g+.6*sin(23*a+v*9+phase)))
             shade = .77 + .34*n.y+.17*n.x+.13*sin(3*a+v*2+phase)*min(rough*15,1)
             shade += .17*rib*min(rough*10,1) + .21*max(-n.z,0)
+            shade *= 1+(.5*g+.3*sin(31*a-v*13+phase))*min(grit*14,1)
             color = col(pt,n,shade) if callable(col) else tint(col,shade)
             row.append((pt,(j/sides*repeat,v),color))
         rows.append(row)
@@ -347,7 +353,7 @@ def tree():
           (-.014,1.14,-.96,.567),(-.004,1.49,-.95,.572),(.013,1.94,-.97,.536),
           (.034,2.24,-1,.458),(-.034,2.61,-1,.44),
           (-.21,3.18,-1,.317),(-.18,3.73,-1.04,.33),(-.48,4.68,-1,.21),
-          (-.66,5.28,-1,.095)],bole,sides=40,steps=4,rough=.039,repeat=2)
+          (-.66,5.28,-1,.095)],bole,sides=64,steps=9,rough=.036,repeat=2,grit=.034)
     # Roots in front of and behind the foot of the trunk.
     for a,length in [(-1.65,1.72),(-1.25,1.29),(-.95,1.03),(-.47,.98),(.15,.711),
                      (.66,1.14),(1.06,1.45),(1.55,1.84),(1.94,1.94)]:
@@ -386,7 +392,8 @@ def tree():
         [(1.55,2.11,.037,.029),(1.76,2.04,.076,.017),(1.826,2,.089,.002)]]
     for i,path in enumerate(limbs):
         first = len(batches["bark"][0])
-        tube(path,(49,37,28) if i<5 else ((53,41,27) if i==6 else (30,21,18)),sides=14,steps=2)
+        tube(path,(49,37,28) if i<5 else ((53,41,27) if i==6 else (30,21,18)),sides=14 if i!=6 else 18,
+             steps=2 if i!=6 else 5,rough=.075,grit=.0 if i!=6 else .03)
         if i==6:
             lower_projection("bark",first,rooted=True)
     # Cut branch ends and the worn pale scar next to the plaque.
@@ -394,14 +401,19 @@ def tree():
                      (-.19,1.676,-.315,.043),(.61,1.49,-.61,.111),(-.54,2.85,-.92,.12)]:
         tube([(a*.58,b-.19,-.85,w*1.29),(a,b,z-.02,w),(a,b+.02,z+.036,w*.81)])
         lump((a,b+.027,z+.042),(w*.76,w*.79,.021),(94,74,52),"timber")
+    # The worn pale scar: a ragged blob that is dark-edged and rough, so it sits in the bark.
+    srng = random.Random(3318)
     rows = []
-    for b,mid,w in [(.87,.027,.013),(.95,.072,.087),(1.022,.118,.091),(1.16,.115,.078),
-                    (1.317,.093,.097),(1.395,.039,.081),(1.494,.01,.053),(1.515,.008,.009)]:
+    for b,mid,w in [(.87,.03,.015),(.93,.06,.07),(1.0,.1,.095),(1.08,.115,.105),(1.16,.11,.1),
+                    (1.24,.105,.105),(1.317,.09,.11),(1.395,.06,.095),(1.46,.03,.065),(1.515,.008,.009)]:
         row = []
-        for j in range(7):
-            a = mid+w*(j/3-1)
-            row.append(((a,b+.012*sin(19*a+4*b),-.171-.64*a*a),
-                       (a,b),tint((78,60,44),[.25,.81,1,1,.98,.65,.21][j])))
+        for j in range(11):
+            t = j/5-1
+            a = mid+w*t*(1+.16*srng.uniform(-1,1))
+            edge = min(1,2.4*(1-abs(t)))
+            lit = (.3+.7*edge)*(.9+.2*srng.uniform(-1,1)+.1*sin(31*b+9*j))
+            row.append(((a,b+.012*sin(19*a+4*b)+.006*srng.uniform(-1,1),-.171-.64*a*a-.02*(1-edge)),
+                       (a,b),tint((72,56,41),lit)))
         rows.append(row)
     grid("bark",rows)
     quad("plaque",[(-.269,1.331,-.153),(-.104,1.32,-.119),
@@ -574,7 +586,7 @@ def sides():
             a *= sign
             path = [(a+sign*(lean*h+.069*sin(h*2+i)),h,z+.061*sin(h),
                      w*(1+.51*exp(-h*2)+.06*sin(h*4))) for h in (-.22,.37,.68,1.2,1.6,2.8,4.1,6,8,11)]
-            tube(path,rim,sides=12,steps=2 if i<2 else 1,rough=.036,repeat=2)
+            tube(path,rim,sides=20,steps=3 if i<2 else 2,rough=.05,repeat=2,grit=.035)
             for j in range(4):
                 ang = r(-1.4,1.4)
                 tube([(a,r(.7,1.31),z,.29),(a+sin(ang)*.53,.43,z+.34,.222),
@@ -640,10 +652,10 @@ def details():
             lump((a+x*sign*scale,b+y*scale,z+z_offset*scale),
                  tuple(v*scale for v in radii),color,"solid",.045,6,4)
         part(0,.068,0,(.061,.084,.052),(44,33,32))
-        part(.012,.071,.046,(.034,.059,.018),(156,142,119))
+        part(.012,.071,.046,(.034,.059,.018),(122,110,92))
         h = .044 if i==5 else .132
-        part(.023,h,.047,(.05,.048,.044),(136,106,63) if i%3==0 else (105,81,47))
-        part(.07,h-.011,.078,(.035,.018,.026),(192,63,37))
+        part(.023,h,.047,(.05,.048,.044),(110,86,52) if i%3==0 else (86,66,40))
+        part(.07,h-.011,.078,(.035,.018,.026),(150,66,40))
         part(.033,h+.009,.088,(.011,.011,.009),(17,14,13))
 
 
@@ -721,6 +733,12 @@ def accents():
               (x0-.043,1.36,z0-.112,width),(x0+.053,.78,z0-.016,width*.9),
               (x0*1.47,.39,z0+.046,width*1.27),(x0*2.48,.14,z0+.138,width*.74),
               (x0*2.75,.066,z0+.182,.014)],(47,35,30),sides=15,rough=.055)
+    # Gnarled twigs droop from the right bough, kinked like reference's overarching fingers.
+    for x,y,z,dx,dy,k in [(.9,3.2,-1.4,.33,-.5,1),(1.18,3.28,-1.4,.4,-.38,-1),
+                          (1.42,3.34,-1.4,.3,-.55,1),(1.78,3.47,-1.3,.34,-.42,-1)]:
+        tube([(x,y,z,.03),(x+dx*.35,y+dy*.4,z,.024),(x+dx*.55+.05*k,y+dy*.55+.06,z,.018),
+              (x+dx*.8,y+dy*1.0-.03*k,z,.011),(x+dx*1.1,y+dy*1.12,z,.003)],
+             (36,27,20),sides=7,steps=2,rough=.15)
     # Isolated leaf sprays between the lower right canopy and upper limb.
     for i in range(26):
         a,b,z = r(.96,2.28),r(3.13,3.67),r(-1.4,-.74)
@@ -751,7 +769,7 @@ def accents():
                     (3.49,1.86,-6.36,.29),(3.77,2.69,-6.31,.32)]:
         tube([(x-.1,y-.94,z-.46,w*1.16),(x,y-.46,z,w),
               (x+.13,y,z+.02,w*.88),(x+.24,y+.15,z-.05,w*.64),
-              (x+.36,y+.28,z-.34,w*.03)],rock,"stone",9,.103,1)
+              (x+.36,y+.28,z-.34,w*.03)],rock,"stone",14,.103,3,grit=.05)
     # The low shoal runs out to the isolated rock at the waterline.
     lump((-4.18,.056,-23),(.995,.582,.433),(143,111,61),"stone")
     tube([(-3.24,-.1,-23,.42),(-3.24,.472,-23,.33),(-3.27,.723,-23,.204),
