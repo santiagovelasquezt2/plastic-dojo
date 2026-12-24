@@ -56,15 +56,24 @@ func _run() -> void:
 	pads = root.get_node("Pads")
 	pads.swap_confirm_back = false
 	pads.deadzone = 0
-	_bindings()
+	# "-- --section=NAME" runs one independent part. The default runs them all.
+	var only := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--section="):
+			only = arg.trim_prefix("--section=")
+	var parts := {"bindings": _bindings}
 	for model in MODELS:
-		await _pad_match(model)
-		await _pad_king(model)
-		await _pad_solo(model)
-	await _keyboard_match("Deathmatch")
-	await _keyboard_match("King of the Hill")
-	await _keyboard_solo()
-	await _multi_pad()
+		parts["%s_match" % model[1]] = _pad_match.bind(model)
+		parts["%s_king" % model[1]] = _pad_king.bind(model)
+		parts["%s_solo" % model[1]] = _pad_solo.bind(model)
+	parts["keyboard_match"] = _keyboard_match.bind("Deathmatch")
+	parts["keyboard_king"] = _keyboard_match.bind("King of the Hill")
+	parts["keyboard_solo"] = _keyboard_solo
+	parts["multi_pad"] = _multi_pad
+	_check(only == "" or parts.has(only), "unknown section " + only)
+	for part: String in parts:
+		if only == "" or only == part:
+			await parts[part].call()
 	await process_frame
 	if failures == 0:
 		print("[STICKS] PASS %d cases (%d Hz)" % [cases, hz])
