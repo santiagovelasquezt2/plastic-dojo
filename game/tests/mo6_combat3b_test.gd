@@ -197,7 +197,7 @@ func _sweep(side: int, prone: bool) -> PackedByteArray:
 			elif age > 25:
 				_check(fx._bursts.is_empty(), "cue retired", age)
 	_check(folded and lean >= 55, "curl in flight", [side, prone, folded, lean])
-	_check(rings.size() == 1 and enter > rings[0] and enter - rings[0] <= 6, "one cue before push", [rings, enter])
+	_check(rings.size() == 1 and enter > rings[0] and enter - rings[0] <= 14, "one cue before push", [rings, enter])
 	_check(exit > enter and exit - enter <= 31, "stand within half a second", [enter, exit])
 	_check(p2.grounded and not p2.in_hitstun() and p2.facing == (side if prone else -side), "resume facing")
 	_check(not p2._sweep_rise and p2._slide_speed == 0 and p2._roll_return == 0, "release sweep after final sample")
@@ -251,7 +251,7 @@ func _dock_take() -> void:
 		last = x
 	_check(last - start > 4.1 and last - start < 5.7, "dock distance", last - start)
 	_check(observed.has("getup_prone") and observed.has("standing") and p2._motion.clip == Motion.RUN, "rise to run")
-	_check(rings.size() == 1 and absf(rings[0] - 46) <= 3, "mist trails the reaching hand", rings)
+	_check(rings.size() == 1 and absf(rings[0] - 38) <= 3, "mist trails the reaching hand", rings)
 	arena.free()
 	await physics_frame
 

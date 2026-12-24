@@ -126,8 +126,12 @@ func _check_keypose_and_combat_curves() -> void:
 	_check(p28[7] >= 55.0, "combat prone lead arm forward reach", p28[7])
 	# Combat.rise supine pre-turn uprightness and post-turn forward lean.
 	var s11 := Combat.rise(11.0, false, false)
-	_check(absf(s11[1]) < 8.0 and absf(s11[5]) < 20.0 and absf(s11[9]) < 25.0,
-		"combat supine near-vertical before tick-13 turn", s11)
+	# T 13990-14040: the trunk is upright and the planted foot near vertical, but
+	# the lead knee stays curled (~100 deg) until tick ~14 before it unfolds.
+	_check(absf(s11[1]) < 8.0 and absf(s11[5]) < 20.0, "combat supine near-vertical before tick-13 turn", s11)
+	_check(s11[9] - s11[10] >= 85.0, "combat supine lead knee still curled at t11", s11)
+	var s23 := Combat.rise(23.0, false, false)
+	_check(s23[9] - s23[10] <= 40.0 and absf(s23[9]) < 25.0, "combat supine lead leg unfolded by t23", s23)
 	var s20 := Combat.rise(20.0, false, true)
 	var s27 := Combat.rise(27.0, false, true)
 	_check(s20[1] < s27[1] - 6.0, "combat supine post-turn forward lean peaks then settles", [s20[1], s27[1]])

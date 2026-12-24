@@ -1132,9 +1132,10 @@ func _recovery(f: float, effect: Effect) -> void:
 	var rim_gain := .80 if floor_ring else 1.0
 	var fill_gain := .55 if floor_ring else 1.0
 	if floor_ring:
-		rim_fade = pow(rim_falloff, 2.3)
+		# Review 111: reference's expanding rim is still visible a beat later.
+		rim_fade = pow(1.0 - smoothstep(1.5, 13.0, f), 2.0)
 		# S 9254 & T 3832. Wide crisp floor-faded emerald ring keeping the fighter readable.
-		diameter = lerpf(1.00, 1.21, 1.0 - exp(-f * .34))
+		diameter = lerpf(1.00, 1.21, 1.0 - exp(-f * .34)) + .20 * smoothstep(5.0, 16.0, f)
 		_stamp(CLOUD, anchor + Vector2(0.0, .03), Vector2.ONE * diameter * .72, emerald, rim_fade * .10 * fill_gain, phase)
 		_glow(anchor + Vector2(.08 * effect.facing, .02), diameter * .68, Color("3ce054"), rim_fade * .10 * fill_gain)
 		var burst := pow(1.0 - smoothstep(0.0, 5.0, f), 1.4)
@@ -1190,16 +1191,19 @@ func _recovery(f: float, effect: Effect) -> void:
 func _recovery_prone(f: float, effect: Effect) -> void:
 	var travel := clampf(f / 24.0, 0.0, 1.0)
 	var grow := 1.0 - exp(-f * .24)
-	var diameter := lerpf(1.15, 1.75, grow)
+	var diameter := lerpf(1.05, 1.55, grow)
 	var core_fade := 1.0 - smoothstep(2.0, 14.0, f)
 	var side := -effect.facing * .06
 	var center := Vector2(side, .08 + .07 * grow)
 	var emerald := Color("26c442")
 	# Broad translucent body; no hot core, rim only a soft hint.
-	_stamp(CLOUD, center, Vector2.ONE * diameter * .86, emerald, core_fade * .17, effect.phase)
-	_glow(center, diameter * .90, Color("2fd04a"), core_fade * .20)
-	_stamp(HALO, center, Vector2.ONE * diameter, Color("49f552"), pow(core_fade, 1.4) * .16)
-	_stamp(HALO, center, Vector2.ONE * diameter * .94, Color("30db46"), core_fade * .12)
+	_stamp(CLOUD, center, Vector2.ONE * diameter * .80, emerald, core_fade * .12, effect.phase)
+	_glow(center, diameter * .82, Color("2fd04a"), core_fade * .13)
+	# Review 111: reference's rim is tight and legible against the dark deck.
+	var rim_fade := 1.0 - smoothstep(7.0, 17.0, f)
+	_stamp(HALO, center, Vector2.ONE * diameter, Color("49f552"), rim_fade * .50)
+	_stamp(HALO, center, Vector2.ONE * diameter * .97, Color("7dff74"), rim_fade * .26)
+	_stamp(HALO, center, Vector2.ONE * diameter * .94, Color("30db46"), rim_fade * .22)
 	# Residual mist keeps drifting up over the deck through the 24-tick clip.
 	var mist := smoothstep(1.0, 6.0, f) * (1.0 - smoothstep(14.0, 23.5, f))
 	for i in 4:
