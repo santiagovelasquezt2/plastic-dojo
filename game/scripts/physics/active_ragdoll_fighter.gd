@@ -30,9 +30,9 @@ const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
-# Prototype-derived per-state mass swaps + limp damping. Off by default: with them
-# on, the reference-parity suites (mo6_sbs_cov landing kick, lane7 staff tick, w2a
-# poses) diverge from measured reference timing. Reference footage wins over prototype.
+# Prototype-derived per-state mass swaps. Off by default: with them on, the
+# reference-parity suites (mo6_sbs_cov landing kick, lane7 staff tick) diverge from
+# measured reference timing. Reference footage wins over the prototype.
 const PROTO_MASS_SWAPS := false
 const CARRY_GUIDE_HOLD := 0.05
 const CARRY_BIND_CLOCK := 40
@@ -536,8 +536,8 @@ func _physics_process(dt: float) -> void:
 		_drop_time = maxf(_drop_time, dt)
 	var landing := not grounded and pelvis.linear_velocity.y < -1.0
 	_probe_floor()
+	_apply_limp_damping(dt)
 	if PROTO_MASS_SWAPS:
-		_apply_limp_damping(dt)
 		_apply_mass_swaps(dt)
 	if grounded:
 		_extra_jump = false
