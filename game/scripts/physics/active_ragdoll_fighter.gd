@@ -1153,7 +1153,9 @@ func _air_jump(move: StringName, dt: float) -> void:
 			# an unspent second jump.
 	if move == &"wall_jump" or _extra_jump:
 		return
-	if move == &"jump" and v.y > 0 and _flight_time < 12.0 / 60 - .001:
+	# Refuse through frame 12 itself. The margin keeps float error from deciding
+	# that frame differently at 60 and 120 Hz (physics_gameplay_1to1 no_air_charge).
+	if move == &"jump" and v.y > 0 and _flight_time < 12.0 / 60 + .001:
 		return
 	_clear_motion()
 	_jump_take = 1

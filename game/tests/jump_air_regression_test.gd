@@ -198,7 +198,7 @@ func _run() -> void:
 		await _deck_edge(side)
 		var first := await _debounce(side)
 		print("[JAR] debounce_frame=", first)
-		_check(first == 12, "second press opens after 12 frames", first)
+		_check(first == 13, "second press is refused through frame 12", first)
 	for node in root.get_children():
 		if node is StaticBody3D:
 			node.free()
