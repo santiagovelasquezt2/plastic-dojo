@@ -228,8 +228,9 @@ class Contacts:
 			hip.y = ground.position.y + fighter._rest[0].y + 0.02
 		var prop := fighter.held_prop
 		var gear: Array[Transform3D] = []
-		var hand := fighter.bodies.LowerArmR as RigidBody3D
+		var hand: RigidBody3D
 		if is_instance_valid(prop):
+			hand = prop._hand if is_instance_valid(prop._hand) else fighter.bodies.LowerArmR
 			for part: RigidBody3D in prop._parts:
 				gear.append(hand.global_transform.affine_inverse() * part.global_transform)
 		# Arms keep their angle to the chest so held gear does not whip round.
@@ -258,30 +259,44 @@ class Contacts:
 		part.angular_velocity = Vector3.ZERO
 		part.reset_physics_interpolation()
 
-	# Loose equipment gets the same guarantee. The centre of a prop can only cross
-	# a solid face by tunnelling, so return it to the face it went through.
+	# Loose equipment gets the same guarantee. The centre of a prop, a chained
+	# part or a dodgeball can only cross a solid face by tunnelling, so return it
+	# to the face it went through. A deck it was told to drop through stays open.
 	static func contain_props(stage: Node3D) -> void:
-		var space := stage.get_world_3d().direct_space_state
+		var world := stage.get_world_3d()
 		for prop: WeaponProp in stage.get_tree().get_nodes_in_group(WeaponProp.GROUP):
-			if prop.get_world_3d() != stage.get_world_3d():
-				continue
-			var p := prop.global_position
-			var prev: Vector3 = prop.get_meta(&"_solid_prev", p)
-			prop.set_meta(&"_solid_prev", p)
-			if is_instance_valid(prop.holder) or prop.freeze or p.is_equal_approx(prev) or p.distance_to(prev) > 2.0:
+			if prop.get_world_3d() == world:
+				_contain(prop, prop._parts, is_instance_valid(prop.holder) or prop.freeze)
+		for ball: RigidBody3D in stage.get_tree().get_nodes_in_group(&"contained"):
+			if ball.get_world_3d() == world:
+				_contain(ball, [ball], ball.freeze)
+
+	static func _contain(root: RigidBody3D, parts: Array, guided: bool) -> void:
+		var space := root.get_world_3d().direct_space_state
+		for part: RigidBody3D in parts:
+			var p := part.global_position
+			var prev: Vector3 = part.get_meta(&"_solid_prev", p)
+			part.set_meta(&"_solid_prev", p)
+			if guided or p.is_equal_approx(prev) or p.distance_to(prev) > 2.0:
 				continue
 			var ray := PhysicsRayQueryParameters3D.create(prev, p, WeaponProp.WORLD)
 			ray.hit_back_faces = false # one-way decks stay open from below
+			var open: Array[RID] = []
+			for body in root.get_collision_exceptions() + part.get_collision_exceptions():
+				open.append(body.get_rid())
+			ray.exclude = open
 			var hit := space.intersect_ray(ray)
 			if hit.is_empty():
 				continue
 			var normal: Vector3 = hit.normal
 			var back: Vector3 = hit.position + normal * 0.08
-			for part: RigidBody3D in prop._parts:
-				part.global_position += back - p
-				part.linear_velocity -= normal * minf(part.linear_velocity.dot(normal), 0.0)
-				part.angular_velocity *= 0.5
-			prop.set_meta(&"_solid_prev", back)
+			# The root brings its chain along. A chained part returns alone.
+			for moved: RigidBody3D in (parts if part == root else [part]):
+				moved.global_position += back - p
+				moved.linear_velocity -= normal * minf(moved.linear_velocity.dot(normal), 0.0)
+				moved.angular_velocity *= 0.5
+			part.set_meta(&"_solid_prev", back)
+			root.set_meta(&"solid_returns", int(root.get_meta(&"solid_returns", 0)) + 1)
 
 	# End walls keep their surveyed inner face. Outward depth and height are
 	# collision safety only, so nothing can pass through, over or stand on them.

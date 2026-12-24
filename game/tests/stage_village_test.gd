@@ -122,7 +122,7 @@ func _survey() -> void:
 		var p := Vector3(i * 0.25, 0, 0)
 		var hit := _ray(p + Vector3.UP * 6, p + Vector3.DOWN, 3)
 		_check(hit.get("collider") == stage.get_node("Floor") and
-			hit.normal.y > (0.9 if p.x <= 4.25 else 0.8),
+			hit.normal.y > (0.9 if p.x < 4.25 else 0.8),
 			"Unbroken grass lane at %s" % p.x)
 		_check(_ray(p + Vector3.DOWN, p + Vector3.UP * 2).is_empty(), "Floor back face")
 
@@ -154,8 +154,10 @@ func _drop(rate: int) -> void:
 		await physics_frame
 	for i in bodies.size():
 		var marker := stage.get_node("SpawnP%d" % (i + 1)) as Marker3D
-		# Jolt may retain 2 cm of contact penetration after impact.
-		var height := bodies[i].position.y - marker.position.y
+		# Jolt may retain 2 cm of contact penetration after impact. Measure square
+		# to the ground, because the right spawn stands on the mound's slope.
+		var ground := _ray(bodies[i].position, bodies[i].position + Vector3.DOWN, 3)
+		var height: float = (bodies[i].position - ground.get("position", Vector3.INF)).dot(ground.get("normal", Vector3.UP))
 		_check(bodies[i].get_colliding_bodies().has(stage.get_node("Floor")) and
 			bodies[i].linear_velocity.length() < 0.01 and height >= 0.079 and height < 0.102,
 			"Landing at %s, %d Hz" % [marker.name, rate])

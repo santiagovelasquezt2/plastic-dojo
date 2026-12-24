@@ -7,6 +7,7 @@ extends SceneTree
 ## - sits inside a solid (floor, wall, foundation) for 0.2 s or longer
 ## - goes past the inner face of an end wall
 ## - needs the tunnelling rescue, or is KO'd anywhere but in an open fall
+## - passes down through a one-way deck, since no case ever asks to drop
 ## - loses the 2D plane, or a fighter ends up neither supported nor KO'd
 const FIGHTER := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const Items := preload("res://scripts/ai/bot_pickups.gd").ITEMS
@@ -24,6 +25,7 @@ var only := ""
 var cases := 0
 var failed := 0
 var assertions := 0
+var returns := 0 # props the containment guard put back
 
 
 class Case:
@@ -38,6 +40,8 @@ class Case:
 	var inside := {}
 	var faults := {}
 	var legal_ko := false
+	var last := Vector3.INF
+	var deck_y := -INF # top of a deck the body has passed through from above
 
 
 func _initialize() -> void:
@@ -58,6 +62,7 @@ func _run() -> void:
 		await _sweep(label)
 	print("[MAP_SWEEP] %s %d Hz cases=%d failed=%d assertions=%d" % [
 		"PASS" if failed == 0 and cases > 0 else "FAIL", hz, cases, failed, assertions])
+	print("[MAP_SWEEP] props returned by the guard: %d" % returns)
 	quit(1 if failed or cases == 0 else 0)
 
 
@@ -85,7 +90,7 @@ func _sweep(label: String) -> void:
 		todo = todo.slice(WORLDS)
 		await _run_batch(batch, worlds, label, span)
 		for case: Case in batch:
-			assertions += 5
+			assertions += 6
 			if not case.faults.is_empty():
 				bad += 1
 				printerr("[MAP_SWEEP] FAIL %d Hz %s %s %s" % [hz, label, case.id, case.faults])
@@ -218,6 +223,7 @@ func _run_batch(batch: Array, worlds: Array, label: String, span: Vector2) -> vo
 				case.faults["unsupported at %s" % case.fighter.pelvis.global_position] = true
 			case.fighter.free()
 		elif is_instance_valid(case.prop):
+			returns += int(case.prop.get_meta(&"solid_returns", 0))
 			case.prop.free()
 	await physics_frame
 
@@ -229,10 +235,31 @@ func _supported(case: Case, stage: Node3D) -> bool:
 	return not _ray(stage.get_world_3d().direct_space_state, hip, hip + Vector3.DOWN * 1.2, 1 | 2 | 256).is_empty()
 
 
+## Follow the body's centre from tick to tick. A brief dip into a deck is a hard
+## landing. Ending up a third of a metre below it is a fall-through.
+func _watch_decks(case: Case, space: PhysicsDirectSpaceState3D) -> void:
+	var body: Node3D = case.fighter.pelvis if case.fighter else case.prop
+	if not is_instance_valid(body):
+		return
+	var p := body.global_position
+	if case.last.is_finite() and p.y < case.last.y:
+		var ray := PhysicsRayQueryParameters3D.create(case.last, p, 2 | 256)
+		ray.hit_back_faces = false
+		var hit := space.intersect_ray(ray)
+		if not hit.is_empty() and hit.normal.y > 0.5:
+			case.deck_y = maxf(case.deck_y, hit.position.y)
+	if p.y > case.deck_y:
+		case.deck_y = -INF
+	elif p.y < case.deck_y - 0.35:
+		case.faults["fell through a deck"] = true
+	case.last = p
+
+
 func _watch(case: Case, stage: Node3D, label: String, span: Vector2) -> void:
 	var space := stage.get_world_3d().direct_space_state
 	if case.legal_ko:
 		return # a finished fall may drift under the end walls
+	_watch_decks(case, space)
 	for part in case.parts:
 		if not is_instance_valid(part):
 			continue
