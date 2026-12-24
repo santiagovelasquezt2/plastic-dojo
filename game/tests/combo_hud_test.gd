@@ -78,6 +78,11 @@ func _test_multi_badges() -> void:
 	hud.spawn_combo_badge(4, Vector2(640, 360))
 	hud.show_result(1)
 	_expect(hud._combo_badges.is_empty(), "show_result clears stray combo badges")
+	# Reference shows 1x-9x numeric (6x/7x in rACwTMDssIE, 1x-9x in XWpCd-M4ljI), then Yeah! (10) / Woah! (11+).
+	_expect(Hud.combo_badge_label(6) == "6x" and Hud.combo_badge_label(7) == "7x" and Hud.combo_badge_label(9) == "9x",
+			"reference numeric badges continue through 9x")
+	_expect(Hud.combo_badge_label(10) == "Yeah!" and Hud.combo_badge_label(11) == "Woah!" and Hud.combo_badge_label(14) == "Woah!",
+			"reference switches from 9x to Yeah!/Woah! at 10+")
 	# Colors match measured reference 1280x720 palette.
 	_expect(Hud.COMBO_FILL.r > 0.95 and Hud.COMBO_FILL.g > 0.80 and Hud.COMBO_FILL.b < 0.55,
 			"reference warm yellow face", Hud.COMBO_FILL)
@@ -189,15 +194,20 @@ func _test_vfx_sparks_and_pot_orb(hz: int) -> void:
 			"mid-combo kick embers clear +/-0.5 H at f=10")
 	vfx.clear()
 
-	# Broad torso-enveloping pot_hit wash matching reference rAC pot hit f29/f31 (no solid orb > 1.34 H).
+	# Broad translucent torso-enveloping pot_hit wash matching reference rAC f3801-3810 & S f79950-79963.
 	vfx.trigger(&"pot_hit", Vector3.ZERO)
 	var max_pot_w := 0.0
+	var pot_mat: StandardMaterial3D
 	for i in range(12 * ticks):
 		vfx.advance(step)
 		if vfx.mesh.get_surface_count() > 0:
 			max_pot_w = maxf(max_pot_w, vfx.mesh.get_aabb().size.x / FX.H)
+			if i == 3 * ticks:
+				pot_mat = vfx.mesh.surface_get_material(0) as StandardMaterial3D
 	_expect(max_pot_w >= 1.05 and max_pot_w <= 1.36,
 			"pot_hit spans reference torso-enveloping fiery wash envelope", max_pot_w)
+	_expect(pot_mat != null and not pot_mat.no_depth_test,
+			"pot_hit uses depth-tested _light so foreground shards stay visible")
 	vfx.advance(step)
 	_expect(vfx.mesh.get_surface_count() == 0, "pot_hit expires cleanly after 12 F60")
 	vfx.free()
