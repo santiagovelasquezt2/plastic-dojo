@@ -9,7 +9,7 @@ func _ready() -> void:
 	if _glade:
 		_bold.variation_embolden = .52
 		# Diffuse the atlas and glyph edges in texture pixels, keeping the
-		# pointer facets crisp. Reduce the label shadow against bright sky.
+		# pointer facets crisp. Keep the label drop shadow dark so it holds on bright sky.
 		var filter := ShaderMaterial.new()
 		filter.shader = Shader.new()
 		filter.shader.code = """
@@ -25,7 +25,7 @@ void fragment() {
 			+ texture(TEXTURE, UV+vec2(d.x,-d.y)) + texture(TEXTURE, UV+vec2(-d.x,d.y)));
 	COLOR = ink * sample_color;
 	if (ink.r < .15 && ink.a < .5) {
-		COLOR.a *= .46;
+		COLOR.a = min(1.0, COLOR.a * 1.9);
 	}
 }
 """
