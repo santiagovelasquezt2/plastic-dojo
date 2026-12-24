@@ -22,7 +22,7 @@ SHOTS = [
              ("grab", "hold", "throw", "ascent", "descent", "hit", "shatter")),
     # A 1.2–3.7 s rope release, layout lean, landing.
     sbs.Shot("feel_air_steer", "Own jump: steer and lean", "A_m6GoQq-tA", 1.2, 75,
-             ("jump", "lean", "reverse", "land")),
+             ("jump", "reverse", "lean", "land")),
 ]
 
 

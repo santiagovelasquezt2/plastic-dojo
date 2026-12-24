@@ -94,11 +94,36 @@ In B the dodgeball comes out of a straight-arm sweep across the face. The arm st
 
 ## 4. Diagnosis of our build before this change
 
-<!-- DIAG -->
+Measured with `game/tools/feel_throws_probe.gd` at 60 Hz on the Dec 23 3:30 PM base (origin/main f46cd13).
+
+| | Reference U (11706–11805) | Ours before |
+|---|---|---|
+| Launch | 9.92 m/s, 92.7° (vx −0.46) | `TOSS_SPEED` 12.65 on a (0.35, 1) vector, so 4.4 m/s sideways and 11.9 m/s up |
+| Curvature | 12.46 m/s² through the whole flight | 20 m/s² (one value, set so the rise was 4 m) |
+| Apex after release | **0.80 s** | **0.60 s** |
+| Ring | 1.00 s, a hair past the apex, falling 2.9 m/s | 1.00 s, 0.4 s past the apex, falling 8 m/s |
+| Feet down | 1.65 s | about 1.40 s |
+| Fall speed at touchdown | 11.7 m/s (from the fit) | 13–14 m/s |
+
+The rise was right (4.0 m against 3.94 m) so the old arc looked correct in a still frame, but the doll peaked early and then dropped like a stone. A fit to the apex frame (U's midpoint at 11752–56) and to the ring and landing frames shows one curvature, 12.46 m/s², covering the whole flight. The floaty hang before the ring is what makes the toss read as a launch (PH-5: dojo is floaty).
+
+The ring-righting from the earlier WIP also stripped the throw's curvature at the ring (`gravity_scale = 1`), which shortened ring → feet to about 0.35 s against 0.65 s in U.
+
+The stick had no effect on a thrown fighter before this lane, and none on its body pose. A voluntary jump leaned nowhere and bent the arc only through the velocity push.
+
 
 ## 5. What changed
 
-<!-- CHANGES -->
+All in `game/scripts/physics/active_ragdoll_fighter.gd`. Motion stays physical: impulses, gravity scale, a torque-driven righting spin and the existing joint motors. No clip is played.
+
+1. **Up toss refit (new in this pass).** `TOSS_SPEED` 9.92 m/s vertical, `TOSS_LEAN` 0.446 (4.4 m/s sideways, unchanged from before so the victim still clears the thrower), `TOSS_GRAVITY` 12.46 through the whole flight. Apex 0.78 s, ring 1.02 s, feet 1.73 s against 0.80 / 1.00 / 1.65 s in U. See `compare/feel_throws_sonnet/v1/up_toss_arc.png`.
+2. **Air control states.** `air_control_state()` reports `grounded`, `held`, `steer` (own jump), `helpless` (thrown or launched), `recovering` (after the ring) or `action`. `air_steer_authority()` is 1.0 in a jump, 0 while helpless and `RECOVER_STEER` (0.55) once righting.
+3. **Own-jump lean.** `_update_air_lean` tips the whole doll toward the stick by up to 24° with the hands ahead and the shoes trailing (A_m6 1.83–2.47 s). It reads within 6 frames, flips with the stick, and is exactly zero for a neutral jump or a running jump with the stick held forward.
+4. **Helpless window.** The stick does nothing to a thrown fighter's arc or pose before the ring. A test holds the stick for the whole flight and compares horizontal velocity and height frame by frame against a flight with no input.
+5. **Righting at the ring.** A jump press at the ring, or up to `TECH_BUFFER` (8) ticks before it, starts `_air_recovery`: a spin toward upright about the centre of mass, the descending jump pose, motors back up from 0.09 to 0.4 and reduced steering. Head over the belt 0.29 s after the ring (reference 0.30 s). Touchdown hands over to the launch toe catch (HIT 103–139) instead of a floor get-up. A press long before the ring does nothing. Without a press the throw is the passive flop, unchanged.
+6. Existing tests that encoded the old arc were updated to the reference timing: `qa_replay_weapons_grabs_test` (apex 43–53 ticks, one fitted curvature, launch lean) and nothing in `phase_d_combat_grab_test` (it already asserted 9.92 m/s on 12.46 m/s²).
+7. Tools: `game/tools/plot_throw_arc.py` (arc chart), `game/tools/make_feel_throws_sbs.py` (side-by-side), `feel_up_toss` and `feel_air_steer` shots in `record_gameplay_sbs.gd`, `game/tools/feel_throws_probe.gd` (frame dump).
+
 
 ## 6. Verification
 
@@ -106,4 +131,11 @@ In B the dodgeball comes out of a straight-arm sweep across the face. The arm st
 
 ## 7. Remaining deltas
 
-<!-- REMAINING -->
+- **The press is our assumption.** Reference shows the dummy captive righting itself at the ring (U, H, J), so the righting itself is footage-backed. Whether a player press is needed, whether it is automatic, and whether the stick steers afterwards are not measurable from the clips (the captive is a bot or a dummy). The prototype has `yankRagdollInAirTimer = 3.0` and `NumAirYanks = 1` for the Sixaxis yank, so an in-air player input is plausible. Fidelity tag: PROTOTYPE-adjacent, **needs a reference check** with a human-controlled victim. Nothing here adds protection: damage, hit reaction and ground down time are untouched (UNKNOWN-MEASURE stays unbuilt).
+- **Lateral throw curvature.** H fits 17.9 m/s² (19.85 with a longer window); we still fly H at 20. The difference is about 10%, inside the fit's own spread.
+- **Sideways drift of the up toss.** Reference is nearly vertical (vx −0.46). Ours keeps 4.4 m/s so the victim lands clear. If reference turns out to land the victim on the thrower, drop `TOSS_LEAN` and move the clearance onto the thrower's walk-off.
+- **In-flight pose.** Reference limbs hang looser than ours around the apex (U 11757–63: body horizontal, arms and legs hanging). We spin the trunk but the joint motors at 0.15 are still a little stiff in the legs.
+- **Wall rebounds and the ring on the ground (D).** Untouched here. R/H wall timings already match.
+- **Lean gate (Dec 23 PM).** `physics_gameplay_1to1_test` replays reference jump inputs and failed 7/3085 jump-track cases with the lean (hands too high). Reference rAC holds the stick through takeoff with the measured pose, so the lean now answers only a stick that starts or reverses in the air (`_takeoff_side`). Tests: 3085/3085 at 60 and 120 Hz.
+- `couch_e2e_test` is not touched by this lane (known 23/1771 failure on main too).
+

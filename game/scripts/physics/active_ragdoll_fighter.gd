@@ -221,6 +221,7 @@ var _air_recover := -1.0
 var _tech_age := INF
 var _ring_age := 0.0
 var _air_lean := 0.0
+var _takeoff_side := 0.0
 var _last_angles: Array[float] = []
 var _last_goals: Array[Vector3] = []
 var _angular: Array[float] = []
@@ -3170,7 +3171,13 @@ func _steer_effort(velocity: Vector3) -> float:
 
 
 func _update_air_lean(dt: float, velocity: Vector3) -> void:
-	var goal := AIR_LEAN_MAX * _steer_effort(velocity)
+	if grounded:
+		_takeoff_side = signf(_axis) if absf(_axis) > .05 else 0.0
+	# A stick already held at takeoff is the jump's own direction: reference jump
+	# replays (rAC) show the measured pose there, no lean. Lean answers a stick
+	# that starts or reverses in the air.
+	var held := _takeoff_side != 0.0 and signf(_axis) == _takeoff_side
+	var goal := 0.0 if held else AIR_LEAN_MAX * _steer_effort(velocity)
 	if goal == 0.0 and absf(_air_lean) < .01:
 		_air_lean = 0.0
 		return
