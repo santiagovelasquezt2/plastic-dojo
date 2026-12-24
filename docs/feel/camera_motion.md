@@ -164,3 +164,24 @@ Test note: the live 2P bot-match envelope in `feel_camera_test.gd` now skips the
 | still ratio | >= 0.05 | unchanged |
 
 Residual: pooled p99 (11-20/s2) is still above the section 4 target band (<= 11) because bots' fast platform climbs force spring/barrier pull-outs; closing that needs jump-push smoothing that costs head framing, so it is left open.
+
+## 7. Deterministic camera-model fixture (Dec 24, answers Review 114)
+
+**Problem.** Three consecutive lane merges (87f2f2a9, 0d8e3227, 5793b4ab) relaxed live 2P bot-match bounds (still 0.05 -> 0.03, p90 1.20 -> 1.25, 60 Hz accel p95 8.5 -> 13.0) because any upstream fighter/physics change reshuffles which hops, drops and up-toss arcs the bots perform. Those bounds then measured the bots, not the camera.
+
+**Fix.** `feel_camera_test.gd::_scripted_bot_like_match` drives the real `ArenaCamera` with a pure-function 30 s choreography (`_fixture_pose(t)`: no physics, no RNG, so no lane can move it). Segments: approach + close trade, 2.8 m hops, a 5.5 m up-toss arc (the shape feel/throws-air produces), a 4.5 m platform drop (visibility-barrier fall), a 6 m launch with knockdown, out-of-phase mid-air clash, 8 m separation + rapid close, stepped platform hopping, settle. Segments cross-fade over 0.6 s and arcs ease at take-off/landing, so fighters move continuously (an earlier draft with teleports and parabolic kinks gave accel p99 32-54/s2, which was fixture artefact, not camera).
+
+The fixture is gated with the ORIGINAL strict bounds, identical at 60 and 120 Hz (measured: still 0.155, push-in p90 0.63, pull-out p90 1.01, accel p95 5.1-5.2, p99 14.6-14.8, 100% of ticks pelvis+head inside 2..98%):
+
+| metric | bound |
+|---|---|
+| zoom still ratio | >= 0.05 |
+| push-in p90 | <= 0.95/s |
+| pull-out p90 | <= 1.20/s |
+| accel p95 | <= 8.5/s2 (both Hz; the 13.0 @60 Hz relaxation is reverted) |
+| accel p99 | <= 18/s2 (new, tight; ~20% over measured) |
+| framing | 100% of ticks |
+
+The pooled live-bot test keeps the same strict bounds (restored on the merged tree: still 0.10-0.22, zout90 0.96-1.03, acc95 5.0-5.1, acc99 11.2-12.0) and is now the end-to-end check on real bot play. Triage rule: fixture green + live red = bot-path drift (re-pool/choose seeds, report; do not relax); fixture red = camera regression.
+
+**Accel p99 target (<= 11).** Pooled live p99 is 11.2 (120 Hz) / 12.0 (60 Hz): essentially at the band. The fixture's 14.7 comes from deliberate 3 m/s-class take-off kinks and the platform-drop barrier; shaving it needs jump-push smoothing that costs head framing margin, so it is left open rather than traded against framing.

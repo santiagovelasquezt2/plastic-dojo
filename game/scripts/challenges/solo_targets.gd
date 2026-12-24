@@ -71,7 +71,9 @@ func strike_ball(kind: StringName, point: Vector3, source: Object, player: Activ
 		player.combat_cue.emit(&"lightning_explosion", point)
 
 
-func strike(start: Vector3, end: Vector3, reach: float, recoil := Vector3.UP * 3) -> bool:
+# A heavy punch supplies its facing as a scalar drive; a dash supplies the
+# full recoil vector.
+func strike(start: Vector3, end: Vector3, reach: float, impact: Variant = 0.0) -> bool:
 	var closest: Node3D
 	var distance := INF
 	for disc in discs:
@@ -83,6 +85,11 @@ func strike(start: Vector3, end: Vector3, reach: float, recoil := Vector3.UP * 3
 			closest = disc
 	if closest == null:
 		return false
+	var recoil := Vector3.UP * 3
+	if impact is Vector3:
+		recoil = impact
+	elif impact != 0:
+		recoil = Vector3(5.6 * float(impact), 8.5, 0)
 	hit_center = closest.global_position
 	hit_radius = closest.get_meta(&"radius")
 	var left := int(closest.get_meta(&"hits")) - 1
@@ -133,12 +140,13 @@ func _break(disc: Node3D, recoil: Vector3) -> void:
 	var size := float(disc.get_meta(&"radius"))
 	for i in SPLITS.size():
 		var site: Vector2 = SPLITS[i]
-		var body := Debris.Fragment.new()
+		var body := Debris.Fragment.new(Debris.WOOD_BOUNCE, Debris.WOOD_FRICTION, 7.0)
 		body.mass = .09
 		body.continuous_cd = true
 		body.collision_layer = 0
 		body.collision_mask = 1
-		body.angular_damp = 2
+		body.linear_damp = .05
+		body.angular_damp = .25
 		var shard := MeshInstance3D.new()
 		var mesh := ImmediateMesh.new()
 		shard.mesh = mesh
@@ -180,9 +188,9 @@ func _break(disc: Node3D, recoil: Vector3) -> void:
 		add_child(body)
 		body.global_position = disc.global_position + Vector3(site.x, site.y, 0) * size
 		body.linear_velocity = recoil + Vector3(site.x, site.y, .08 * (i - 2)) * fragment_spread
-		body.angular_velocity = Vector3(5 - i * 3, i * 4 - 6, 9 if i % 2 else -12)
+		body.angular_velocity = Vector3(6 - i * 3.5, i * 4.5 - 7, 11 if i % 2 else -13)
 		var lifetime := body.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		lifetime.tween_interval(1.18)
-		lifetime.tween_property(shard, "scale", Vector3.ZERO, .18)
+		lifetime.tween_interval(1.55)
+		lifetime.tween_property(shard, "scale", Vector3.ZERO, .20)
 		lifetime.tween_callback(body.queue_free)
 	disc.queue_free()

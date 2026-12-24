@@ -1,6 +1,8 @@
 @tool
 extends Node3D
 
+const Contacts := preload("res://scripts/stages/glade_stage.gd").Contacts
+
 # 45 px per 1.70 m fighter at Z = 0. The stone fan is upstage of the
 # moss track. Vertical pairs define the solid risers at each end.
 const PIXELS_PER_METRE := 45.0 / 1.7
@@ -99,10 +101,7 @@ func _branch(label: String, start: Vector2, end: Vector2) -> void:
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
 	if deck.get_parent() != self or not deck.is_in_group(&"one_way_platform"):
 		return
-	if dropping:
-		fighter.add_collision_exception_with(deck)
-	else:
-		fighter.remove_collision_exception_with(deck)
+	Contacts.drop_through(fighter, deck, dropping)
 
 
 # Shared by the four arenas. Keep thin, upward-only triangles on layer 2
@@ -128,6 +127,8 @@ class StageContacts extends Node:
 		var collision := CollisionShape3D.new()
 		collision.shape = top
 		deck.add_child(collision)
+		deck.move_child(collision, 0)
+		Contacts.add_solid_segment(deck, start, end, depth)
 
 	static func floor_slabs(body: StaticBody3D, path: PackedVector2Array, depth: float) -> void:
 		for i in range(1, path.size()):
@@ -167,28 +168,12 @@ class StageContacts extends Node:
 			var p := f.pelvis.global_position
 			var local := stage.to_local(p)
 			if local.y < stage.kill_y or absf(local.x) > stage.kill_x:
+				if Contacts.handle_oob(stage, f):
+					continue
 				f._interrupt()
 				f.health = 0
 				f.impact.emit(true)
 				f.combat_cue.emit(&"ko", p)
 				continue
 
-			# A fast descent can skip the pelvis probe's 22 cm window.
-			# Keep prone limbs and compressed landings on the upper face,
-			# without catching a rising jumper, a hanging arm or a drop.
-			var support := false
-			if f._drop_time <= 0 and not is_instance_valid(f.grip):
-				var ray := PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * 1.65, 2)
-				var hit := stage.get_world_3d().direct_space_state.intersect_ray(ray)
-				if not hit.is_empty() and hit.collider.get_parent() == stage:
-					var clearance: float = p.y - hit.position.y
-					var retained := f.pelvis.get_collision_mask_value(2) and clearance < 0.93
-					support = retained or (clearance >= 0.71 and f.pelvis.linear_velocity.y < 0.5)
-					# Extend standing recovery below the fighter's probe cutoff
-					# only for an existing contact, never while passing through.
-					if retained and clearance < 0.71 and (not f.knocked_down or f._down_time <= 0):
-						var lift := clampf(20 + (0.795 - clearance) * 180 - f._velocity().y * 20, 0, 90)
-						f._push(Vector3.UP * lift * dt)
-			for part: RigidBody3D in f.bodies.values():
-				if part.get_collision_mask_value(2) != support:
-					part.set_collision_mask_value(2, support)
+			Contacts.sync_one_way_support(stage, f, false, true, dt)

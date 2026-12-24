@@ -32,9 +32,10 @@ REELS = {
         Shot("match", "Glade 2P", "5bfIZyc1oE0", 362.65, 150, ("kick", "punch")),
     ],
     "02_combo_string": [
-        # Clinch opening, reset, then the four-hit kick string.
-        Shot("combo", "Punch and kick combo", TUTORIAL, 109.55, 120,
-             ("punch", "punch", "kick", "punch", "punch", "kick")),
+        # Uncut version of the two tutorial strings in reel 14.
+        Shot("combo_string", "Punch and kick combo", TUTORIAL, 109.55, 120,
+             ("punch", "punch", "punch", "down", "cross_under", "rise",
+              "kick", "punch", "punch", "kick", "down", "canopy"), warmup=5),
     ],
     "03_knockdown_getup": [
         # T 3801 impact, 3828 flat, 3852 standing. Keep both recoveries in real time.
@@ -155,7 +156,7 @@ REELS = {
         Shot("combo_drop_in", "Launch and drop-in", TUTORIAL, 109.7096, 56,
              ("punch", "punch", "punch", "down", "cross_under", "recovery_ring", "rise"), warmup=10),
         Shot("combo_launch", "Kick string and canopy launch", TUTORIAL, 111.377933, 72,
-             ("cross_under", "rise", "kick", "punch", "punch", "kick", "down", "canopy"), warmup=65),
+             ("cross_under", "rise", "kick", "punch", "punch", "kick", "down", "canopy"), warmup=60),
     ],
     # Keep the tracked, two-fighter takes distinct from the solo lesson
     # discs and the guarded, two-charge slam in reel 08.
@@ -211,6 +212,9 @@ def capture(shot, work, args):
         if code:
             raise RuntimeError(log.read_text())
     trace = log.read_text()
+    # Godot prints this at exit once the recorder has finished; harmless.
+    trace = "\n".join(l for l in trace.splitlines()
+                      if not (l.startswith("ERROR:") and "resources still in use" in l))
     if "ERROR:" in trace or "Done recording movie" not in trace:
         raise RuntimeError(trace)
     events = iter(re.findall(r"^\[SBS\] \S+ [\d.]+ (.+)$", trace, re.M))

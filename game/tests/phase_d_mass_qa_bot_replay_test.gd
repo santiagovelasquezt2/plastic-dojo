@@ -43,6 +43,7 @@ var wall: float
 var events := {}
 var coverage := {}
 var rising := [&"", &""]
+var air_righted := {}
 var phase := [[], []]
 var stalled := [0, 0]
 var previous_hp: int
@@ -132,6 +133,7 @@ func _setup(gap: float, seconds: int, bot_seed: int) -> void:
 	stalled = [0, 0]
 	phase = [[], []]
 	rising = [&"", &""]
+	air_righted = {}
 	previous_hp = 100
 	prop = null
 	loose = null
@@ -361,6 +363,13 @@ func _sample() -> PackedByteArray:
 				and is_finite(f._down_time) and is_finite(f._rise_time), "finite clocks", index)
 		if rising[index] and not f.in_hitstun() and not f.knocked_down:
 			coverage[rising[index]] = true
+			events.recovered = tick
+		# A throw righted in the air lands on its feet with no get-up clip.
+		if f._air_recover >= 0:
+			air_righted[index] = true
+		elif air_righted.get(index, false) and not f.in_hitstun() and not f.knocked_down:
+			air_righted[index] = false
+			coverage.air_righted = true
 			events.recovered = tick
 		rising[index] = f._getup_clip
 		if f._jumping and f.pelvis.global_position.y > 3.0:
