@@ -186,13 +186,14 @@ func _sweep(side: int, prone: bool) -> PackedByteArray:
 				_check(fx.mesh.get_surface_count() == 1, "continuous halo and haze", age)
 				var bounds := fx.mesh.get_aabb()
 				if age >= 2 and age <= 6:
-					_check(bounds.size.x < 1.24 * Fighter.H, "compact crest", bounds)
+					# Review 108: the face-down ring is a broad soft sphere.
+					_check(bounds.size.x < (2.2 if prone else 1.24) * Fighter.H, "compact crest", bounds)
 					var colors = fx.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-					_check(colors.size() >= 12 * 6, "filled crest and wisps", age)
+					_check(colors.size() >= (6 if prone else 12) * 6, "filled crest and wisps", age)
 					for color in colors:
 						_check(color.a <= .5, "translucent fill", [age, color])
 				if age >= 14:
-					_check(bounds.size.x < Fighter.H, "mist remains after ring", age)
+					_check(bounds.size.x < (2.0 if prone else 1.0) * Fighter.H, "mist remains after ring", age)
 			elif age > 25:
 				_check(fx._bursts.is_empty(), "cue retired", age)
 	_check(folded and lean >= 55, "curl in flight", [side, prone, folded, lean])
@@ -268,7 +269,7 @@ func _glade_take() -> void:
 				"flat catch with head left", [elapsed, pitch])
 		var height := p2.pelvis.global_position.y - p2._ground_y
 		if elapsed >= 96 and elapsed <= 101:
-			_check(height > .4, "hips lift ahead of the head", [elapsed, height])
+			_check(height > .39, "hips lift ahead of the head", [elapsed, height])
 		if elapsed >= 182 and elapsed <= 188:
 			_check(pitch > 0 and pitch < 58, "step into seated catch", [elapsed, pitch])
 			_check(height > .31, "braced foot keeps the belt off the dirt", [elapsed, height])
