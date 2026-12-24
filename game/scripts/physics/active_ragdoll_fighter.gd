@@ -4441,6 +4441,15 @@ func _balance(dt: float) -> void:
 			zeta = 0.45 if not forearm else 0.43
 			tau_max = 36.0 if not forearm else 24.0
 			alpha_ff = 0.65
+		if (punching or action == &"firefly") and leading_arm:
+			zeta = 0.72
+		if braced:
+			zeta = .88
+			if distal:
+				# Supply the missing translational damping at the boot
+				# and wrist. The mean is subtracted below as for the hip.
+				_drives[i] += (error * 620 - relative * 38).limit_length(170)
+				mean += (_drives[i] - drive) * body.mass
 		if _motion.clip == Motion.PRONE and shin and _motion.tick <= 14:
 			# Damp the shin through the prone tuck so the thigh swing does not
 			# whip the knee straight without inflating reaction torque on the thigh.
