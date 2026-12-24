@@ -3828,8 +3828,8 @@ func _balance(dt: float) -> void:
 			wn *= 1.12
 			tau_max *= 1.25
 		if punching and leading_arm:
-			wn *= 1.18 if _strike == &"punch_heavy" else 1.02
-			zeta = (0.56 if forearm else 0.72) if _strike == &"punch_heavy" else 0.72
+			wn *= 1.06 if _strike == &"punch_heavy" else 1.00
+			zeta = (0.84 if forearm else 0.86) if _strike == &"punch_heavy" else (0.72 if forearm else 0.78)
 			tau_max *= (1.44 if forearm else 1.38) if _strike == &"punch_heavy" else 1.24
 		if _strike == &"punch_heavy" and i == 1:
 			wn *= 1.39
@@ -3894,8 +3894,8 @@ func _balance(dt: float) -> void:
 				if i == 1 and not _caught_on_landing:
 					zeta = 0.36
 				if i == 2:
-					wn = 16.0
-					zeta = 0.28
+					wn = 18.0
+					zeta = 0.26
 			else:
 				diff_mul = 0.45 if i == 1 else (0.30 if i == 2 else (0.25 if arm else (0.70 if i in [5, 9] else (0.75 if shin else 0.55))))
 				if i == 2:
@@ -3938,13 +3938,26 @@ func _balance(dt: float) -> void:
 		if punching and leading_arm and not knocked_down and _hit_state < 0:
 			punch_arm_scale = 1.85 if not forearm else 1.65
 		var shoulder_scale := maxf(punch_arm_scale, (2.4 if (free_pose and action == &"") else 2.0) if (i in [3, 7] and not knocked_down and _hit_state < 0) else 1.0)
-		var inert := body.inertia.z * pelvis_scale if p < 0 else body.inertia.z * shoulder_scale
+		# Articulated parallel-axis inertia about the shoulder pivot for the leading
+		# punch arm (UpperArm + LowerArm) so extended arms track and brake cleanly.
+		var punch_sh_ieff := 0.0
+		if punching and leading_arm and not forearm and not knocked_down and _hit_state < 0 and p >= 0 and i + 1 < _parts.size():
+			var child_arm: RigidBody3D = _parts[i + 1]
+			var pivot_sh: Vector3 = _parts[p].to_global(_anchors[i] - _rest[p])
+			var r_p_sq := body.global_position.distance_squared_to(pivot_sh)
+			var r_c_sq := child_arm.global_position.distance_squared_to(pivot_sh)
+			punch_sh_ieff = body.inertia.z + body.mass * r_p_sq + child_arm.inertia.z + child_arm.mass * r_c_sq
+		var inert := body.inertia.z * pelvis_scale if p < 0 else (punch_sh_ieff if punch_sh_ieff > 0.0 else body.inertia.z * shoulder_scale)
+		if punch_sh_ieff > 0.0:
+			wn = 32.0 if _strike == &"punch_heavy" else 24.5
+			zeta = 0.86 if _strike == &"punch_heavy" else 0.74
 		var kp := inert * wn * wn
 		var kd := 2.0 * zeta * wn * inert
 		# Rate-invariant midpoint SPD horizon inside the exact inertial denominator
 		# so effective kp/kd match identically across 60 and 120 Hz (rho <= 0.873).
 		var h := minf(0.5 * dt, 1.0 / 240.0)
-		var denom := 1.0 + (kd * h + kp * h * h) / body.inertia.z
+		var denom_i := punch_sh_ieff if punch_sh_ieff > 0.0 else body.inertia.z
+		var denom := 1.0 + (kd * h + kp * h * h) / denom_i
 		var q_dot_err := vel_fb - alpha_ff * ff_star
 		var tau_raw := (kp * (err - q_dot_err * h) - kd * q_dot_err) / denom + tau_grav[i]
 		var tau := clampf(tau_raw * tension, -tau_max, tau_max)
