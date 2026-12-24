@@ -853,6 +853,18 @@ func _cast_ray(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(_ray)
 
 
+# The side rays of _cast_support bridge mesh seams. Past the end of a deck only
+# one of them hits, and a falling fighter whose hips have cleared it is airborne.
+func _over_deck(from: Vector3, bottom: float) -> bool:
+	var down := Vector3.UP * (bottom - from.y)
+	if not _cast_ray(from, from + down, PLATFORM).is_empty():
+		return true
+	for offset in [Vector3(-0.025, 0, 0.001), Vector3(0.025, 0, -0.001)]:
+		if _cast_ray(from + offset, from + offset + down, PLATFORM).is_empty():
+			return false
+	return true
+
+
 # FT-2: twin off-axis rays prevent a triangle seam on a one-way quad grid
 # from slipping past the pelvis probe and clearing deck collision for a tick.
 func _cast_support(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
@@ -899,7 +911,7 @@ func _probe_floor() -> void:
 	if _drop_time <= 0 and (was_on_deck and not _jumping or pelvis.linear_velocity.y <= 0.5) and not is_instance_valid(grip):
 		var top_y := maxf(start.y, _prev_pelvis_y) + 0.05
 		var deck := _cast_support(Vector3(start.x, top_y, start.z), start + Vector3.DOWN * FLOOR_REACH, PLATFORM)
-		if not deck.is_empty():
+		if not deck.is_empty() and (was_on_deck or _over_deck(Vector3(start.x, top_y, start.z), start.y - FLOOR_REACH)):
 			var prev_gap: float = _prev_pelvis_y - deck.position.y
 			var cur_gap: float = start.y - deck.position.y
 			var min_gap := 0.0 if knocked_down or _rise_time > 0 else (0.15 if was_on_deck else 0.71)
@@ -1150,11 +1162,13 @@ func _air_jump(move: StringName, dt: float) -> void:
 	_flight_time = 0
 	# A running second push goes across the gap. A vertical climb
 	# (Ninja Hideout) needs the full rise and fine horizontal control.
-	_bridge_jump = absf(v.x) > WALK and _axis * v.x > 0
+	# Facing a wall there is no gap to cross, and driving into it at running
+	# speed would spend the climb on friction.
+	var blocked := _axis * _wall_normal() < 0
+	_bridge_jump = absf(v.x) > WALK and _axis * v.x > 0 and not blocked
 	var lift := UP_G * RISE if move == &"double_jump" else 13.8
 	if move == &"jump" and absf(_axis) > .05:
-		# Driving into a wall at running speed spends the climb on friction.
-		v.x = 0.0 if _axis * _wall_normal() < 0 else _axis * RUN
+		v.x = 0.0 if blocked else _axis * RUN
 		facing = 1 if _axis > 0 else -1
 	if _bridge_jump:
 		lift = maxf(5.5, v.y + 1.1)

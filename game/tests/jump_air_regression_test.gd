@@ -113,6 +113,26 @@ func _ledge(side: int) -> void:
 	ledge.free()
 
 
+## Falling just past the end of a deck stays airborne. Just inside it lands.
+func _deck_edge(side: int) -> void:
+	_block(Vector3(0, 2.445, 0), Vector3(3, .15, 1), Fighter.PLATFORM)
+	var deck: Node = root.get_child(-1)
+	for past: float in [.01, .02, -.04]:
+		var f := _fighter(side, Vector3(side * (1.5 + past), 4, 0))
+		var touched := false
+		for i in 60 * step:
+			await physics_frame
+			if f.pelvis.global_position.y < 2.6:
+				break
+			# Sideways drift is not under test. Hold the hips on the line.
+			f._push(Vector3.RIGHT * (side * (1.5 + past) - f.pelvis.global_position.x) * 5 - Vector3.RIGHT * f._velocity().x)
+			touched = touched or f.grounded
+		print("[JAR] deck_edge past=", past, " grounded=", touched)
+		_check(touched == (past < 0), "deck edge past %.2f" % past, touched)
+		f.free()
+	deck.free()
+
+
 ## First frame, in 60 Hz frames after the press, that accepts a second press.
 func _debounce(side: int) -> int:
 	for frame in range(10, 16):
@@ -143,6 +163,7 @@ func _run() -> void:
 	for side in [-1, 1]:
 		await _same_wall(side)
 		await _ledge(side)
+		await _deck_edge(side)
 		var first := await _debounce(side)
 		print("[JAR] debounce_frame=", first)
 		_check(first == 12, "second press opens after 12 frames", first)
