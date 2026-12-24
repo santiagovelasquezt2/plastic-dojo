@@ -197,6 +197,7 @@ var _staff_turn := false
 # T 77.00-77.55 s. A turning staff rides up from the belt to the chest with
 # both hands spread along it. 0 at rest, 1 in a full swing.
 const STAFF_RISE := .18
+const STAFF_STAND := .13  # rAC 01:17.0: nearly straight legs with a staff in hand
 var staff_lift := 0.0
 var _whip_turn := false
 var _whip_cross := false
@@ -652,9 +653,13 @@ func takes_posture() -> bool:
 			and not (is_instance_valid(held_prop) and held_prop.kind in [&"crate", &"clay_pot", &"gold_pot"])
 
 
+func _has_staff() -> bool:
+	return is_instance_valid(held_prop) and held_prop.kind == &"staff"
+
+
 func _staff_tick(dt: float) -> void:
 	var turning := 0.0
-	if is_instance_valid(held_prop) and held_prop.kind == &"staff" and action == &"" and not _staff_turn:
+	if _has_staff() and action == &"" and not _staff_turn:
 		turning = smoothstep(4, 9, absf(held_prop.angular_velocity.z))
 	staff_lift = lerpf(staff_lift, turning, Stick.exp_alpha(dt, .06 if turning > staff_lift else .15))
 	if turning == 0 and staff_lift < 1e-3:
@@ -673,9 +678,9 @@ func _posture_tick(dt: float) -> void:
 	var target := Vector2.ZERO
 	if _sticks_live() and takes_posture() and is_zero_approx(_axis):
 		target = Vector2(clampf(_ls.x / InputMapping.C_WALK_ON, -1, 1), _ls.y)
-	# T 77.15-77.55 s. The legs straighten under a turning staff.
-	if staff_lift > 0 and target.y >= 0 and takes_posture() and is_zero_approx(_axis):
-		target.y = maxf(target.y, staff_lift)
+	# T 77.00-77.55 s. The legs stay nearly straight under a staff, turning or not.
+	if _has_staff() and _sticks_live() and target.y >= 0 and takes_posture() and is_zero_approx(_axis):
+		target.y = 1.0
 	_posture = _posture.lerp(target, Stick.exp_alpha(dt, POSTURE_TAU))
 	# Land on exact zero so a neutral stick leaves the pose untouched.
 	if target == Vector2.ZERO and _posture.length() < 1e-4:
@@ -692,7 +697,7 @@ func _posing_stance() -> bool:
 func _posture_height() -> float:
 	if not _posing_stance():
 		return 0.0
-	return _posture.y * (POSTURE_UP if _posture.y > 0 else POSTURE_DOWN)
+	return _posture.y * ((STAFF_STAND if _has_staff() else POSTURE_UP) if _posture.y > 0 else POSTURE_DOWN)
 
 
 # Bend the oriented motor targets. The joints still do all the moving.
