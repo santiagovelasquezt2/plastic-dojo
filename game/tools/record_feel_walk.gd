@@ -16,7 +16,7 @@ const SHOTS := {
 		"keys": [[4, 44, KEY_A, false]]},
 	# T 7326–7410. Step in, run right, brake, turn round and run left.
 	"brake_turn": {"x": -1.3, "face": 1, "distance": 8.6, "ground": .74, "lead": .2,
-		"keys": [[6, 30, KEY_D, true], [30, 62, KEY_A, true]]},
+		"keys": [[6, 26, KEY_D, true], [26, 62, KEY_A, true]]},
 	# V2 11380–11440. Sustained leftward run in the tutorial glade.
 	"run_loop": {"x": -0.6, "face": -1, "distance": 10.8, "ground": .74, "lead": -.3,
 		"keys": [[0, 60, KEY_A, true]]},
