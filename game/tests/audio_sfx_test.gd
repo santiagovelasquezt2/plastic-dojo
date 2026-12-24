@@ -233,13 +233,60 @@ func _punch_and_ko(hz: int) -> void:
 		attacker._combo_step = step
 		fx.sounds.cue(&"punch", Vector3.LEFT, attacker)
 		_check(bank._voices.back().event == chain[step], "punch link %d" % step)
+		if step == 0:
+			_check(bank._voices.filter(func(v): return v.token > 0).size() == 1, "opener stays one voice")
+		else:
+			var layer: StringName = [&"tap_punch", &"wood_thump"][step - 1]
+			_check(bank._voices[-2].event == layer, "foley layer %d" % step)
+			_check(is_equal_approx(bank._voices[-2].due, bank._voices.back().due),
+					"foley locked to punch link %d onset" % step)
+		bank.stop_all()
+	attacker.action = &"kick"
+	var kick_chain := [&"kick_body", &"combo_follow", &"kick_launch"]
+	for step in kick_chain.size():
+		attacker._combo_step = step
+		fx.sounds.cue(&"kick", Vector3.LEFT, attacker)
+		_check(bank._voices.back().event == kick_chain[step], "kick link %d" % step)
+		if step == 0:
+			_check(bank._voices.filter(func(v): return v.token > 0).size() == 1, "kick opener stays one voice")
+		else:
+			var layer: StringName = [&"tap_kick", &"wood_thump"][step - 1]
+			_check(bank._voices[-2].event == layer, "kick foley layer %d" % step)
 		bank.stop_all()
 	attacker._combo_step = 0
 	attacker.action = &"heavy_punch"
 	fx.sounds.cue(&"punch", Vector3.LEFT, attacker)
 	_check(bank._voices.back().event == &"punch_rise", "heavy punch route")
+	_check(bank._voices[-2].event == &"wood_thump", "heavy punch wood thump")
 	attacker.free()
 	bank.stop_all()
+	# Verify AU-2 pitch & dB variation on foley bank and strict peak ceiling.
+	var levels := {}
+	var pitches := {}
+	for key in [&"tap_punch", &"tap_kick", &"wood_thump"]:
+		var row: Dictionary = Bank.foley[key]
+		for file: String in row.files:
+			var wav := load(Bank.DIRECTORY + file) as AudioStreamWAV
+			_check(wav != null, file)
+			if not wav:
+				continue
+			_check(wav.format == AudioStreamWAV.FORMAT_16_BITS and not wav.stereo,
+					file + " uncompressed 16-bit mono")
+			var data := wav.data
+			var pk := 0
+			for i in range(0, data.size(), 2):
+				pk = maxi(pk, absi(data.decode_s16(i)))
+			_check(pk > 0 and pk <= 12600, file + " peak ceiling")
+		levels.clear()
+		pitches.clear()
+		for i in 12:
+			var fid := bank.play_event(key, {source = 500 + i})
+			var slot: Bank.Slot = bank._voices.back()
+			levels[snappedf(slot.volume_db, 0.01)] = true
+			pitches[snappedf(slot.pitch_scale, 0.001)] = true
+			bank.stop(fid)
+		_check(levels.size() >= 4 and pitches.size() >= 4, String(key) + " AU-2 jitter")
+		bank.stop_all()
 
 	# A known future flash can include the pressure lead. An unexpected
 	# elimination must sound immediately and suppress the redundant strike.
