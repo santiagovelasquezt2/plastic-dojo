@@ -1306,6 +1306,8 @@ func _stop_meditating() -> void:
 
 
 func _push(delta_v: Vector3) -> void:
+	if not is_inside_tree() or not PhysicsServer3D.body_get_space(pelvis.get_rid()).is_valid():
+		return  # Struck while out of the physics space (respawn/removal): Jolt rejects impulses.
 	var tick_now := Engine.get_physics_frames()
 	if _impulse_tick != tick_now:
 		_impulse_tick = tick_now
@@ -2679,6 +2681,12 @@ func _locomotion(step: float) -> Motion.Pose:
 	return p
 
 
+func _gather() -> float:
+	if _turning and facing == _turn_from_facing and action == &"":
+		return smoothstep(14, 18.5, _gait_clock)
+	return 0.0
+
+
 func _recovery_halo() -> void:
 	_caught_sole = true
 	var center := pelvis.global_position.lerp(bodies.Torso.global_position, .85 if absf(_slide_speed) > FAST_SWEEP else .35)
@@ -3345,6 +3353,15 @@ func _pose() -> Array[float]:
 		rear_upper = pose_sticks.y
 		rear_lower = rear_upper - 12
 
+	if _turning and _motion.clip == Motion.RUN and action == &"":
+		# Keep the console upper-body turn lag without whipping into a stiff ~39 deg
+		# backward board while the belt is elevated through the turn.
+		var lag := smoothstep(15, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
+		lean = lerpf(lean, clampf(lean, -22.0, 22.0), lag)
+		head = lerpf(head, lean * 0.80, lag * 0.5)
+		thigh = lerpf(thigh, thigh * 0.82, lag * 0.4)
+		shin = lerpf(shin, thigh - 22.0, lag * 0.5)
+
 	if _motion.clip == Motion.GRAB and grounded and not carrying and _direction.y >= -.3:
 		var reach := smoothstep(4, 11, _motion.tick)
 		lean = lerpf(5, -12, reach)
@@ -3605,7 +3622,13 @@ func _ground_height() -> float:
 	if _pop_follow >= 7:
 		return .82 - .54 * smoothstep(10, 24, _pop_follow) + .49 * smoothstep(38, 52, _pop_follow)
 	if _turning:
-		return 0.80 if action != &"grab" else 0.99
+		if action == &"grab":
+			return 0.99
+		# console run_cycle/study.md (A 7342-7376): belt rises ~0.18 m through the
+		# gathered turn (t=10..26), then drops ~0.20 m back into the sprint
+		# base by t=34 (the t=7..10 dip already lives in the knee bend).
+		var t := _motion.tick if _motion else _gait_clock
+		return 0.78 + 0.13 * smoothstep(10, 26, t) - 0.14 * smoothstep(26, 34, t)
 	var y := _motion.root.y
 	var datum: float = Motion.CLIP_SPEC[_motion.clip].datum_y
 	match _motion.clip:
@@ -3972,6 +3995,15 @@ func _balance(dt: float) -> void:
 	_update_air_lean(dt, velocity)
 	var angles := _pose()
 	var gravity := _world_gravity
+	var gather := _gather()
+	if gather > 0:
+		# Bring the shoes under the belt and open both knees so the
+		# facing swap needs no projection through the knee stop.
+		for i in [6, 10]:
+			var p := _parents[i]
+			var knee := angle_difference(angles[p], angles[i])
+			angles[p] = lerp_angle(angles[p], angles[0], gather * .45)
+			angles[i] = angles[p] + knee * (1 - gather * .9)
 	if _blend_ticks > 0:
 		# Interpolate local hinges inside their legal interval. Taking
 		# the shortest world arc can wrap an elbow through its stop.
