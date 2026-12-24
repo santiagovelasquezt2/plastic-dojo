@@ -164,7 +164,10 @@ func _firefly() -> void:
 	var player: Fighter = arena.player
 	var drill = solo.drill
 	_check(player.chi == 5 and drill.targets.discs.size() == 2, "five orbs and a pair of targets")
-	await _seconds(.4)
+	await _seconds(2)
+	for disc: Node3D in drill.targets.discs:
+		var seen: Vector2 = arena.camera.unproject_position(disc.global_position) / arena.camera.get_viewport().get_visible_rect().size
+		_check(Rect2(0, 0, 1, 1).has_point(seen), "opening target is in the picture: %s" % seen)
 	arena.control(&"jump", true)
 	await _seconds(.25)
 	var flights := 0

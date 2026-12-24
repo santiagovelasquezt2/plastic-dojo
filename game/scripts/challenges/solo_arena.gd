@@ -13,6 +13,8 @@ var player: Fighter
 const FALL_MARGIN := 3.0 * Fighter.H
 var fall_line := -FALL_MARGIN
 var _player_spawn: Vector3
+## Overrides where the player starts. Set it before setup().
+var start_at := Vector3.INF
 var frozen := false
 var grab_held := false
 var _disc_time := 0.0
@@ -83,6 +85,8 @@ func setup(stage_id: String, guide := false, track := false) -> void:
 		spawn = Vector3(-1.29, .035, 0)
 	elif stage_id == "staring_forest":
 		spawn = Vector3(-0.64, 129 * Fighter.H / 45, 0)
+	elif start_at.is_finite():
+		spawn = start_at
 	elif stage.name == &"NinjaHideout":
 		spawn = stage.get_node("SpawnP3").global_position
 	_player_spawn = spawn

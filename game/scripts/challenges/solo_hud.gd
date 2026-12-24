@@ -138,10 +138,11 @@ func _draw() -> void:
 	if combo > 0 and _markers.has(combo_marker):
 		var pos: Vector2 = Prompts.TV.projected(self, _markers[combo_marker]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
 		var target_popup := combo_marker != 1
-		if tutorial:
-			if combo_anchor.is_finite():
-				pos = Prompts.TV.projected(self, combo_anchor) + combo_badge_offset(combo_age)
-			elif target_popup:
+		if combo_anchor.is_finite():
+			pos = Prompts.TV.projected(self, combo_anchor) + combo_badge_offset(combo_age)
+			pos.y = maxf(46.0, pos.y)
+		elif tutorial:
+			if target_popup:
 				pos += Vector2(36, 8) + combo_badge_offset(combo_age)
 			else:
 				pos += Vector2(-38, -6)

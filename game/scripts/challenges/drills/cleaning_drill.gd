@@ -6,6 +6,13 @@ extends "res://scripts/challenges/drills/brawl_drill.gd"
 const WAVE_BONUS := {15: 480, 17: 640, 20: 1500}
 
 
+const BALCONY := Vector3(3.9, 4.5, 0) # C 7:58, the first opponent
+
+
+func _doorway() -> Vector3:
+	return BALCONY if _down.size() == 1 and defeated == 0 else super()
+
+
 func crowd() -> int:
 	return 1 if defeated == 0 else (2 if defeated < 4 else 3)
 

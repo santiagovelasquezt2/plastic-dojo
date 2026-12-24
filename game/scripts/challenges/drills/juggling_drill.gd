@@ -44,6 +44,7 @@ func _hit(source: Fighter, _amount: int) -> void:
 		return
 	solo.combo += 1
 	arena.vfx.audio.play_event(&"combo_ping", {position = frog.pelvis.global_position, step = solo.combo})
+	badge(frog.bodies.Head.global_position)
 	solo._award(points(solo.combo))
 
 

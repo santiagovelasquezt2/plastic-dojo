@@ -38,6 +38,12 @@ func _place(at: Vector3, size: int) -> void:
 	targets.place(at, Color("8a4326") if size == 0 else Color("39505a"))
 	targets.discs[-1].set_meta(&"size", size)
 	arena.vfx.audio.play_event(&"target_spawn", {position = at})
+	_frame()
+
+
+# Reference keeps every target in the picture (S 1395 s, W 1:18).
+func _frame() -> void:
+	arena.camera.objectives.assign(targets.discs)
 
 
 func tick(dt: float) -> void:
@@ -63,6 +69,8 @@ func tick(dt: float) -> void:
 
 func _break(size: int, at: Vector3) -> void:
 	broken[size] += 1
+	_frame()
+	badge(at)
 	solo.combo += 1
 	player.firefly_contact(at)
 	player.chi += 1 # "Each destroyed Target earns you more Chi"

@@ -173,6 +173,8 @@ func start_challenge(row: int) -> void:
 		return
 	arena = ARENA.instantiate()
 	add_child(arena)
+	if row == Mode.CLEANING:
+		arena.start_at = Vector3(1.2, .12, 0) # C 0 s: on the low bridge, under the first opponent
 	# Sharpshooter keeps the fixed wide shot that holds the whole target arc.
 	arena.setup(STAGES[row], false, row != Mode.SHARPSHOOTER)
 	arena.pause_exit.connect(show_menu)
