@@ -500,7 +500,8 @@ func _detach(keep_pivot := false) -> void:
 		for child: Node3D in [$Model, $Collision]:
 			child.position -= _rim_offset
 			child.rotation.x = 0
-		global_position += global_basis * Vector3(_rim_offset.x, _rim_offset.y, 0)
+		if is_inside_tree():
+			global_position += global_basis * Vector3(_rim_offset.x, _rim_offset.y, 0)
 		_rim_offset = Vector3.ZERO
 	var was_holder := holder
 	if is_instance_valid(holder) and holder.held_prop == self:
@@ -513,7 +514,7 @@ func _detach(keep_pivot := false) -> void:
 	if kind == &"staff":
 		# A direct release has no time to recenter the grip. Keep the
 		# same body origin and let Jolt use the actual shaft centroid.
-		if not keep_pivot:
+		if not keep_pivot and is_inside_tree():
 			var centre: Vector3 = $Collision.global_position
 			$Collision.position = Vector3.ZERO
 			$Model.position = Vector3.ZERO
