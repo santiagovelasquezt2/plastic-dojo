@@ -78,12 +78,12 @@ func _update_player(i: int, dt: float) -> void:
 		# [05]: chest to the camera, pale forearm level across it.
 		torso.global_basis = torso.global_basis.slerp(Basis(Vector3.UP, .12), guard)
 		_guard_arm(torso, "R", Vector3(-.05, -.04, .17), Vector3(.2, .005, .025), Vector3(0, .5, 1), guard)
-		_guard_arm(torso, "L", Vector3(.09, -.13, .11), Vector3(.05, .07, .17), Vector3(0, 1, -.1), guard)
+		_guard_arm(torso, "L", Vector3(.09, -.13, .11), Vector3(.03, .045, .17), Vector3(.45, 1, -.1), guard)
 	else:
 		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .144) * Basis(Vector3.UP, 1.13), guard)
 		# [05]: gloved forearm high across the chest, the far elbow out ahead
 		# with its fist tucked in behind the near one.
-		_guard_arm(torso, "R", Vector3(-.05, .07, .16), Vector3(.18, -.02, .03), Vector3(0, .5, 1), guard)
+		_guard_arm(torso, "R", Vector3(-.05, .12, .13), Vector3(.16, -.01, .08), Vector3(0, .5, 1), guard)
 		_guard_arm(torso, "L", Vector3(.17, -.02, .05), Vector3(-.07, .01, .18), Vector3(0, 1, 0), guard)
 	var above: Vector3 = fighters[i].bodies.Head.global_position
 	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
@@ -141,7 +141,8 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 				# Bare-handed, both fists pale beside the darker far forearm.
 				paint = "efb292"
 			_surface(part, paint)
-			part.material_override.set_shader_parameter("matte", 1.0)
+			# The dark glove keeps a soft sheen (glade [05]).
+			part.material_override.set_shader_parameter("matte", .5 if key == "Glove" else 1.0)
 		elif key in ["Seat", "Yoke", "WaistBall"] or key.begins_with("HipBall"):
 			part.scale *= Vector3(.92, .96, .88)
 			_surface(part, cloth, true)

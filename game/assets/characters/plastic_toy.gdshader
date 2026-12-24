@@ -46,6 +46,8 @@ void fragment() {
 	float rim = edge * edge * (0.17 + 0.81 * wrap) * (1.0 - 0.6 * matte);
 	vec3 gold = OUTPUT_IS_SRGB ? vec3(1.0, 0.79, 0.46) : vec3(1.0, 0.59, 0.18);
 	vec3 bounce = ALBEDO * vec3(0.46, 0.38, 0.34);
+	// Hands turn from a warm lit top to a dark underside (4FBm7 357.0).
+	bounce *= mix(vec3(1.0), mix(vec3(0.6, 0.45, 0.4), vec3(2.0, 1.7, 1.65), smoothstep(-0.5, 0.75, NORMAL.y)), matte);
 	// Preserve detail in black lacquer under the tree's shadow.
 	vec3 lift = OUTPUT_IS_SRGB ? vec3(0.064, 0.046, 0.04) : vec3(0.006, 0.004, 0.003);
 	lift *= 1.0 - 0.6 * matte;

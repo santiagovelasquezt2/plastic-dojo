@@ -20,8 +20,8 @@ var _frontal := 0.0
 var _slam_age := -1.0
 var _throw_guard := 0.0
 var _shell_rest: Dictionary[Node3D, Transform3D] = {}
-var _guard := 0.0
-var _guard_facing: int
+var _rest := 0.0
+var _rest_facing: int
 
 
 class Leg:
@@ -46,7 +46,7 @@ class Leg:
 
 func _init(rig: Node3D, facing: int) -> void:
 	_facing = facing
-	_guard_facing = facing
+	_rest_facing = facing
 	var actor := rig.get_parent() as ActiveRagdollFighter
 	if actor:
 		actor.damaged_by.connect(_on_damage)
@@ -110,15 +110,15 @@ func _aim(base: Node3D, tip: Node3D, direction: Vector3) -> void:
 	base.global_basis = Basis(Quaternion(tip.position.normalized(), direction.normalized()))
 
 
-# The original's guard (4FBm7 151.6 and 357.0, glade [05]). The near forearm lies
-# level across the chest with the back of the fist to the camera. The far fist
-# waits in front of the lead shoulder, curled fingers to the camera.
+# The original's settled guard (4FBm7 151.9 and 357.0, glade [05]). The near
+# forearm lies level across the chest with the back of the fist to the camera.
+# The far fist waits at the same height, curled fingers to the camera.
 func _tuck(leg: Leg, facing: int, weight := 1.0, sway := 0.0) -> void:
 	var lead := (leg.label == "L") == (facing > 0)
 	var mirror := Vector3(facing, 1, 1)
-	var elbow := Vector3(.115, -.125, .08) if lead else Vector3(-.13, -.06, .11)
-	var wrist := Vector3(.045, .065 + sway, .16) if lead else Vector3(.19, -.01 - sway, .06)
-	var knuckles := Vector3(0, 1, -.1) if lead else Vector3(0, .6, 1)
+	var elbow := Vector3(.1, -.155, .05) if lead else Vector3(-.13, -.06, .11)
+	var wrist := Vector3(.1, .03 + sway, .14) if lead else Vector3(.19, -.025 - sway, .06)
+	var knuckles := Vector3(-.3, 1, 0) if lead else Vector3(0, .6, 1)
 	fold_arm(leg.upper, leg.lower, leg.hand, elbow * mirror, wrist * mirror, knuckles * mirror, weight)
 
 
@@ -148,16 +148,21 @@ func _standing_guard(fighter: ActiveRagdollFighter, front: bool, armed: bool, dt
 		and fighter._motion != null and fighter._motion.clip == ActiveRagdollFighter.Motion.IDLE
 	# Grips place the hands themselves. Strikes and hits take over in 3-4 ticks.
 	if armed or fighter.held_prop or fighter.carrying:
-		_guard = 0.0
-	var struck := fighter.action != &"" or fighter.in_hitstun() or fighter.knocked_down
-	_guard = move_toward(_guard, 1.0 if ready and _guard_facing == fighter.facing else 0.0, dt * (18.0 if struck else 8.0))
-	if _guard == 0.0:
-		_guard_facing = fighter.facing
+		_rest = 0.0
+	var struck := fighter.action != &"" or fighter.in_hitstun() or fighter.knocked_down \
+		or is_instance_valid(fighter.held_by)
+	_rest = move_toward(_rest, 1.0 if ready and _rest_facing == fighter.facing else 0.0, dt * (18.0 if struck else 8.0))
+	if _rest == 0.0:
+		_rest_facing = fighter.facing
+	# At rest the chest opens and the face turns to the camera (4FBm7 357.0).
+	var turn := smoothstep(0.0, 1.0, _rest) * _rest_facing
+	_torso.rotate_object_local(Vector3.UP, deg_to_rad(-15) * turn)
+	_head.rotate_object_local(Vector3.UP, deg_to_rad(-27) * turn)
 	for leg in _legs:
 		# Physics drives the links every tick. Only the hand keeps its last roll.
 		leg.hand.basis = Basis.IDENTITY
-		if _guard > 0.0:
-			_tuck(leg, _guard_facing, smoothstep(0.0, 1.0, _guard), .012 * sin(_age * 3.2 + _facing))
+		if _rest > 0.0:
+			_tuck(leg, _rest_facing, smoothstep(0.0, 1.0, _rest), .012 * sin(_age * 3.2 + _facing))
 
 
 # Two-link solve as the physics pelvis settles. Use the original lengths and
