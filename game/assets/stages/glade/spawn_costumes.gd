@@ -75,26 +75,26 @@ func _update_player(i: int, dt: float) -> void:
 		leg.thigh.global_rotate(axis, deg_to_rad(angle) * guard)
 		leg.foot.global_basis = toe
 	if bronze:
-		_guard_arm(torso, "L", Vector3(-.049, -.034, .177), Vector3(.173, .009, .067), guard)
-		_guard_arm(torso, "R", Vector3(.057, -.046, .167), Vector3(-.19, .028, .064), guard)
+		# [05]: chest to the camera, pale forearm level across it.
+		torso.global_basis = torso.global_basis.slerp(Basis(Vector3.UP, .12), guard)
+		_guard_arm(torso, "R", Vector3(-.05, -.04, .17), Vector3(.2, .005, .025), Vector3(0, .5, 1), guard)
+		_guard_arm(torso, "L", Vector3(.13, -.11, .08), Vector3(.09, .06, .16), Vector3(0, 1, -.1), guard)
 	else:
 		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .144) * Basis(Vector3.UP, 1.13), guard)
-		_guard_arm(torso, "R", Vector3(.063, .109, .154), Vector3(.185, -.026, -.067), guard)
-		_guard_arm(torso, "L", Vector3(.143, .068, .115), Vector3(.099, -.032, -.147), guard)
+		# [05]: gloved forearm high across the chest, the far elbow out ahead
+		# with its fist tucked in behind the near one.
+		_guard_arm(torso, "R", Vector3(-.06, .01, .17), Vector3(.18, -.02, .03), Vector3(0, .5, 1), guard)
+		_guard_arm(torso, "L", Vector3(.17, -.02, .05), Vector3(-.07, .01, .18), Vector3(0, 1, 0), guard)
 	var above: Vector3 = fighters[i].bodies.Head.global_position
 	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
 	above.y += .55 + guard * (-.111 if bronze else .214)
 	hud.set_marker(i + 1, camera.unproject_position(above))
 
 
-func _guard_arm(torso: Node3D, side: String, reach: Vector3, curl: Vector3, weight: float) -> void:
+func _guard_arm(torso: Node3D, side: String, elbow: Vector3, wrist: Vector3, knuckles: Vector3, weight: float) -> void:
 	var upper := torso.get_node("UpperArm" + side) as Node3D
 	var lower := upper.get_node("LowerArm" + side) as Node3D
-	var hand := lower.get_node("Hand" + side) as Node3D
-	var shoulder := Basis(Quaternion(lower.position.normalized(), reach.normalized()))
-	var elbow := Basis(Quaternion(hand.position.normalized(), curl.normalized()))
-	upper.global_basis = upper.global_basis.slerp(shoulder, weight)
-	lower.global_basis = lower.global_basis.slerp(elbow, weight)
+	ReadyStance.fold_arm(upper, lower, lower.get_node("Hand" + side), elbow, wrist, knuckles, weight)
 
 
 func _dress(rig: Node3D, bronze: bool) -> void:
