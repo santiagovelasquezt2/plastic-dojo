@@ -608,8 +608,30 @@ func grant_spawn_shield() -> void:
 	combat_cue.emit(&"recovery_ring", pelvis.global_position)
 
 
+## Hit-reaction looseness: while a standing fighter is staggered the limbs and
+## head carry less angular damping, so a blow whips them before the pose
+## recovers (reference trace: limb whip on light/heavy hits). Only the stagger
+## tiers use it; launches, throws and knockdowns keep the reference-tuned 1.35.
+const HIT_LOOSE_DAMP := {&"Head": 0.55, &"UpperArmL": 0.6, &"UpperArmR": 0.6, &"LowerArmL": 0.5, &"LowerArmR": 0.5}
+var _hit_loose := 0.0
+
+
+func _apply_hit_looseness(dt: float) -> void:
+	var target := 0.0
+	if (_hit_state == HitTier.LIGHT or _hit_state == HitTier.HEAVY_STAGGER) and not knocked_down and grounded \
+			and not _throw_flight and not _throw_roll and not _wall_slammed and not is_instance_valid(held_by):
+		target = 1.0
+	if target == 0.0 and _hit_loose == 0.0:
+		return
+	_hit_loose = move_toward(_hit_loose, target, (10.0 if target > _hit_loose else 4.0) * dt)
+	for id in HIT_LOOSE_DAMP:
+		var body: RigidBody3D = bodies[id]
+		body.angular_damp = lerpf(1.35, HIT_LOOSE_DAMP[id], _hit_loose)
+
+
 func _physics_process(dt: float) -> void:
 	_sync_visuals()
+	_apply_hit_looseness(dt)
 	if spawn_shield > 0.0:
 		spawn_shield = 0.0 if action in STRIKES else maxf(0.0, spawn_shield - dt)
 	_update_balls(dt)

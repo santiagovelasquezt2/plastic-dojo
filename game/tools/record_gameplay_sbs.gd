@@ -1144,10 +1144,9 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			4.5 + 1.9 * drop - 1.84 * settle)
 	elif shot == "up_toss":
 		# C/U opens mid-stride. Follow the loaded waist, then the rising
-		# target. The carrier jumps to the right of the landing point.
-		p1.set_move(1 if (f >= 59 and f < 107) or (f >= 224 and f < 244) else 0, true)
-		if edge and f == 235:
-			p1.press(&"jump")
+		# target. The carrier walks to the landing point and stays on the deck
+		# (a jump now lands on the glade's upper-right branch, which is solid).
+		p1.set_move(1 if (f >= 59 and f < 107) or (f >= 224 and f < 232) else 0, true)
 		var wide := smoothstep(211, 247, f) * (1.0 - smoothstep(269, 310, f))
 		var x := p1.pelvis.global_position.x / p1.H
 		if f >= 211:
