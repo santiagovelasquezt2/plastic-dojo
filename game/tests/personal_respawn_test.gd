@@ -73,6 +73,9 @@ func _personal(count: int, mode_name: String, expected: float) -> void:
 	var fresh: Object = arena.fighters[1]
 	_check(not is_instance_valid(body) and fresh.health == 100 and fresh.chi == 1, label + " full health, one orb",
 			[fresh.health, fresh.chi])
+	var own: Vector3 = arena._spawn_point(1)
+	_check(absf(fresh.pelvis.global_position.x - own.x) > .5, label + " returns at another mark", fresh.pelvis.global_position)
+	_check(fresh.pelvis.global_position.distance_to(alive.pelvis.global_position) > 1.7, label + " clear of the fight")
 	_check(fresh.spawn_shield > 0 and alive.spawn_shield == 0, label + " only the refill is shielded")
 	_check(absf(clock - arena.mode.remaining - waited / 60.0) < .06, label + " clock never stops",
 			clock - arena.mode.remaining)
@@ -137,6 +140,74 @@ func _held() -> void:
 	await physics_frame
 
 
+func _shift(fighter: Object, x: float) -> void:
+	var by := Vector3(x - fighter.pelvis.global_position.x, 0, 0)
+	for part: RigidBody3D in fighter._parts:
+		part.global_position += by
+
+
+# Survivors bunched together, refill far away: the lens widens, never cuts.
+func _camera() -> void:
+	var arena := _arena(4, "Deathmatch")
+	for tick in hz / 2:
+		await physics_frame
+	var x: float = arena.fighters[0].pelvis.global_position.x
+	_shift(arena.fighters[2], x + .9)
+	_shift(arena.fighters[3], x + 1.8)
+	arena.fighters[1].receive_hit(arena.fighters[0], 100, Vector3.UP, false)
+	_check(await _wait_refill(arena, 1) > 0, "camera fixture refilled")
+	var last: Vector3 = arena.camera.global_position
+	var step := 0.0
+	var from := last
+	for tick in 2 * hz:
+		await physics_frame
+		var at: Vector3 = arena.camera.global_position
+		step = maxf(step, at.distance_to(last) * hz / 60.0)
+		last = at
+	print("[RESPAWN] lens travel %.2f m, fastest %.3f m per 60 Hz tick" % [last.distance_to(from), step])
+	_check(step < .45, "lens never cuts across a refill", step)
+	arena.free()
+	await physics_frame
+
+
+# Time runs out while the leader is beaten, once by a hit, once by a ring-out,
+# and once as the waiting partner of a winning team.
+func _dead_winner(teams: bool, ring_out: bool) -> void:
+	var label := "winner teams=%s ring_out=%s" % [teams, ring_out]
+	var arena: Node3D = MATCH.instantiate()
+	arena.player_count = 4 if teams else 2
+	arena.set("teams", teams)
+	arena.bot_seats.assign([])
+	root.add_child(arena)
+	for tick in hz / 2:
+		await physics_frame
+	arena.mode.scores[0] = 5
+	var leader: Object = arena.fighters[0]
+	if ring_out:
+		for part: RigidBody3D in leader._parts:
+			part.global_position += Vector3(40, -8, 0)
+	else:
+		leader.receive_hit(arena.fighters[1], 100, Vector3.UP, false)
+	await physics_frame
+	await physics_frame
+	_check(leader.health == 0, label + " fixture")
+	arena.mode.remaining = .2
+	for tick in 2 * hz:
+		await physics_frame
+		if not is_instance_valid(arena) or arena._rays:
+			break
+	_check(arena.mode.winner == 1, label + " result", arena.mode.winner)
+	for tick in hz:
+		await physics_frame
+	for player: int in arena.mode.winners:
+		var winner: Object = arena.fighters[player - 1]
+		_check(winner.health > 0 and winner.pelvis.global_position.y > -1.0 and winner.action == &"victory",
+				label + " stands and celebrates", [player, winner.health, winner.pelvis.global_position, winner.action])
+	_check(arena.camera.global_position.z < 25, label + " close shot", arena.camera.global_position)
+	arena.free()
+	await physics_frame
+
+
 func _run() -> void:
 	# --fixed-fps sets the frame cadence only, so set the Jolt tick rate too.
 	var arg := OS.get_cmdline_args().find("--fixed-fps")
@@ -148,6 +219,10 @@ func _run() -> void:
 	await _personal(2, "Dodgeball", 84)
 	await _staggered()
 	await _held()
+	await _camera()
+	await _dead_winner(false, false)
+	await _dead_winner(false, true)
+	await _dead_winner(true, false)
 	if failures == 0:
 		print("[RESPAWN] PASS %d Hz" % hz)
 	quit(1 if failures else 0)

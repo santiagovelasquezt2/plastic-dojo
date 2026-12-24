@@ -100,6 +100,10 @@ var winner_zoom := 1.0
 var _fighters: Array = []
 # Untyped keys allow pruning a fighter that has already been freed.
 var _subjects: Dictionary[Variant, Subject] = {}
+# Refilled fighters joining a live 3-4 seat shot, by instance id (0 to 1).
+# M 106.8-108.3 s keeps panning smoothly through both refills. Length estimated.
+const EASE_IN_SECONDS := 1.0
+var _entering := {}
 var _safe_low := Vector2.INF
 var _safe_high := -Vector2.INF
 var _top_margin := .06
@@ -147,6 +151,12 @@ func set_fighters(fighters: Array) -> void:
 	_fighters = fighters.duplicate()
 
 
+## Widen the shot gradually for a fighter who returns mid-fight.
+func ease_in(fighter: Node3D) -> void:
+	if _fighters.size() >= 3:
+		_entering[fighter.get_instance_id()] = 0.0
+
+
 # A three- or four-seat opening can span multiple decks. Cut directly to
 # their shared composition before the first draw, then use the usual springs.
 func frame_opening() -> void:
@@ -168,6 +178,7 @@ func _resume_tracking(previous: Node.PhysicsInterpolationMode) -> void:
 
 ## Clear all history on a round cut. Preserve authored lens offsets.
 func reset_tracking(center: Vector3) -> void:
+	_entering.clear()
 	hold_opening = false
 	_safe_low = Vector2.INF
 	_duel = false
@@ -352,6 +363,7 @@ func _physics_process(dt: float) -> void:
 	var live := 0
 	var rigs := 0
 	var launched := false
+	var newcomers: Array[Array] = []
 	_safe_low = Vector2.INF
 	_safe_high = -Vector2.INF
 	_top_margin = .06
@@ -377,10 +389,19 @@ func _physics_process(dt: float) -> void:
 		live += 1
 		if &"grounded" in fighter and fighter.grounded:
 			subject.floor_y = belt.y
-		rise = maxf(rise, belt.y - subject.floor_y)
-		fall = maxf(fall, subject.floor_y - belt.y)
-		low = low.min(belt)
-		high = high.max(belt)
+		var share := 1.0
+		var id: int = fighter.get_instance_id()
+		if _entering.has(id):
+			_entering[id] += dt / EASE_IN_SECONDS
+			if _entering[id] < 1.0:
+				share = smoothstep(0.0, 1.0, _entering[id])
+			else:
+				_entering.erase(id)
+		rise = maxf(rise, (belt.y - subject.floor_y) * share)
+		fall = maxf(fall, (subject.floor_y - belt.y) * share)
+		if share == 1.0:
+			low = low.min(belt)
+			high = high.max(belt)
 		if fighters.size() >= 3 or &"bodies" in fighter:
 			# Simple subjects supply only their belt. For a full rig, also
 			# protect the soles and the overhead marker below the HUD strip.
@@ -400,8 +421,18 @@ func _physics_process(dt: float) -> void:
 						var p := Vector2(part.global_position.x, part.global_position.y)
 						bottom = bottom.min(p - Vector2(0.18, 0.18))
 						top = top.max(p + Vector2(0.18, 0.18))
-			_safe_low = _safe_low.min(bottom)
-			_safe_high = _safe_high.max(top)
+			if share == 1.0:
+				_safe_low = _safe_low.min(bottom)
+				_safe_high = _safe_high.max(top)
+			else:
+				newcomers.append([belt, bottom, top, share])
+	for n in newcomers:
+		var alone := not low.is_finite()
+		var share: float = 1.0 if alone else n[3]
+		low = n[0] if alone else low.lerp(low.min(n[0]), share)
+		high = n[0] if alone else high.lerp(high.max(n[0]), share)
+		_safe_low = n[1] if alone else _safe_low.lerp(_safe_low.min(n[1]), share)
+		_safe_high = n[2] if alone else _safe_high.lerp(_safe_high.max(n[2]), share)
 
 	# Keep the wide opening on its calibrated spring. Smoothly blend duel
 	# framing below 4.1 H and protect launches cleanly through landing.

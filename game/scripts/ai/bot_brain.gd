@@ -242,8 +242,13 @@ func _decide() -> void:
 		return
 	_select_target()
 	if target < 0:
+		# Every rival is beaten and waiting to return. Pace instead of freezing.
 		state = &"Wait"
 		release = _self.guarding
+		if not _self.airborne and _self.action == &"":
+			move = 1 if (decisions / 36) % 2 == 0 else -1
+			if not _supported(_self.pos.x + move * 1.5):
+				move = -move if _supported(_self.pos.x - move * 1.5) else 0
 		return
 	aim = Vector2(_side, 0)
 	if _self.guarding:

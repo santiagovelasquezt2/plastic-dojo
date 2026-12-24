@@ -24,12 +24,12 @@ func _run() -> void:
 	f.chi = 0
 	f.taunt_charge = 0.0
 	var fills: Array[int] = []
-	for hit in range(1, 8):
+	for hit in range(1, 11):
 		var before := f.chi
 		f.gain_chi(ActiveRagdollFighter.HIT_CHI)
 		if f.chi > before:
 			fills.append(hit)
-	var expected: Array[int] = [4, 7]
+	var expected: Array[int] = [4, 7, 10]
 	_check(fills == expected, "reference fill hits, got %s" % [fills])
 	f.chi = 5
 	f.gain_chi(ActiveRagdollFighter.HIT_CHI)

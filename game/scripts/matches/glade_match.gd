@@ -355,6 +355,26 @@ func _tick_respawns(ticks: int) -> void:
 			_respawn_left[i] = roundi(wait * Engine.physics_ticks_per_second / 60.0)
 
 
+# Reference never returned a fighter to its own mark in M 6415, M 6462 or B 4781:
+# it used another one away from the fight. Its exact pick is unknown. Take the
+# mark with the most room to the nearest fighter still standing.
+func _open_mark(i: int) -> Vector3:
+	var best := _spawn_point(i)
+	var most := -1.0
+	for k in 4:
+		if k == i or not stage.has_node("SpawnP%d" % (k + 1)):
+			continue
+		var mark := _spawn_point(k)
+		var room := INF
+		for other in fighters:
+			if other != fighters[i] and other.health > 0:
+				room = minf(room, mark.distance_to(other.pelvis.global_position))
+		if room > most:
+			most = room
+			best = mark
+	return best
+
+
 func _respawn(i: int) -> void:
 	var body := fighters[i]
 	if is_instance_valid(body.carrying):
@@ -363,7 +383,7 @@ func _respawn(i: int) -> void:
 		body.held_by._drop()
 	if is_instance_valid(body.held_prop):
 		body.held_prop.drop()
-	var spawn := _spawn_point(i) + Vector3.UP * RESPAWN_DROP
+	var spawn := _open_mark(i) + Vector3.UP * RESPAWN_DROP
 	var gone := body.pelvis.global_position
 	body.free()
 	if gone.y > -Fighter.H:
@@ -372,6 +392,7 @@ func _respawn(i: int) -> void:
 	fighters[i].grant_spawn_shield()
 	mode.respawn_seat(i)
 	camera.set_fighters(fighters)
+	camera.ease_in(fighters[i])
 	_combo_counts[i] = 0
 	_combo_timers[i] = 0.0
 	_brains.erase(i)
@@ -502,6 +523,9 @@ func _reveal_winner() -> void:
 	vfx.audio.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.clear()
 	for player in mode.winners:
+		# The leader can be lying beaten when time runs out.
+		if fighters[player - 1].health <= 0:
+			_respawn(player - 1)
 		var winner := fighters[player - 1]
 		winner.process_mode = Node.PROCESS_MODE_INHERIT
 		winner.celebrate()

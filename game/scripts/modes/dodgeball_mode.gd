@@ -29,6 +29,12 @@ func respawn() -> void:
 	prop.armed = false
 
 
+func respawn_seat(i: int) -> void:
+	super(i)
+	_hit_victims.erase(i)
+	_self_hit_victims.erase(i)
+
+
 func reset_prop() -> void:
 	super()
 	_clear_hits()

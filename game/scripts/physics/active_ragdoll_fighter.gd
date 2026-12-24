@@ -1209,8 +1209,9 @@ func gain_chi(amount: float) -> void:
 	if chi >= 5:
 		return
 	taunt_charge += amount
-	if taunt_charge >= 1:
-		taunt_charge -= 1
+	# Ten hits are three orbs. Do not lose the third to rounding.
+	if taunt_charge >= 1 - 1e-6:
+		taunt_charge = maxf(0, taunt_charge - 1)
 		chi += 1
 
 
