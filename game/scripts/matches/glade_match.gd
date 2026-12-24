@@ -591,7 +591,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_pause.pause()
 		return
-	if _reset_delay > 0:
+	# No new moves while a KO resolves, but letting go still ends a hold.
+	if _reset_delay > 0 and (event.is_pressed() or mode.winner >= 0):
 		return
 	if event.is_pressed() and move == &"bot_toggle":
 		_queue_input(1, &"toggle_bot")
