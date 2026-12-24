@@ -3650,7 +3650,7 @@ func _pose() -> Array[float]:
 	if holding_prop and action != &"throw":
 		# Raise into the overhead carry on an eased ramp so the arms arrive
 		# without overshoot (the hand is what the carried prop follows).
-		var raise := smoothstep(0.0, 0.11, _hold_time)
+		var raise := 1.0
 		lean = lerpf(lean, 0.0, raise)
 		head = lerpf(head, 0.0, raise)
 		upper = lerpf(upper, 164.0, raise)
@@ -4288,7 +4288,7 @@ func _balance(dt: float) -> void:
 	# equal-and-opposite action-reaction torque couples, per-joint torque caps (research B1
 	# — placed above normal tracking p99 so caps only bind on impacts), and frame-consistent
 	# proprioceptive target compensation while active.
-	const BASE_WN: Array[float] = [33.0, 33.0, 36.0, 35.0, 34.0, 36.0, 36.0, 35.0, 34.0, 36.0, 36.0]
+	const BASE_WN: Array[float] = [33.0, 33.0, 36.0, 46.0, 44.0, 36.0, 36.0, 46.0, 44.0, 36.0, 36.0]
 	const BASE_ZETA: Array[float] = [0.84, 0.78, 0.14, 0.68, 0.62, 0.76, 0.70, 0.68, 0.62, 0.76, 0.70]
 	const BASE_TAU: Array[float] = [76.0, 84.0, 20.0, 34.0, 28.0, 68.0, 56.0, 34.0, 28.0, 68.0, 56.0]
 	var mean := Vector3.ZERO
@@ -4365,6 +4365,10 @@ func _balance(dt: float) -> void:
 			drive = (error * w_air - relative * (2.0 * damping * sqrt(w_air))).limit_length(240.0)
 		if (loaded or pressing) and forearm:
 			drive += (error * 520 - relative * 32).limit_length(115)
+		if holding_prop and action != &"throw" and forearm and not carrying:
+			# The carried prop rides the hand: pull the hand onto the overhead
+			# carry goal with the reference FK wire so it settles without trailing.
+			drive += (error * 680 - relative * 38).limit_length(120)
 		if shin:
 			drive += _support(i, body)
 		_drives[i] = drive
@@ -4387,7 +4391,7 @@ func _balance(dt: float) -> void:
 				alpha_ff = 0.22
 			elif _strike != &"" and _motion.phase == &"active":
 				alpha_ff = 0.18
-		if not grounded and _jump_take < 0 and not _flying and not _air_strike() and _strike == &"" and _motion.clip != Motion.JUMP:
+		if not grounded and not arm and _jump_take < 0 and not _flying and not _air_strike() and _strike == &"" and _motion.clip != Motion.JUMP:
 			wn *= 0.90
 			zeta *= 0.90
 			tau_max *= 0.85 if i > 0 else 0.55
