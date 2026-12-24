@@ -7,6 +7,10 @@ extends SceneTree
 ## Keys: stage=all|name,..  players=2,3,4  mode=dm,koth,ctf,dodge|all
 ##       scen=all|name,..   hz=60,120      secs=<override scenario seconds>
 ##       seed=<int>         list=1 (print scenario names)   stub=1 (kinematic stub rigs only)
+##       geo=0 (disable triangle checks)  watch=<t0>:<t1> (per-tick CF|WATCH dump, seconds)
+## Triangle checks (stage meshes, shader displacement / MultiMesh not modelled):
+##   VOID_RAY  a screen edge/corner ray hits no stage mesh   NEAR_CLIP  mesh inside the near pyramid
+##   TRI_OCCL  mesh triangles between camera and a fighter part
 ## Output: one "CF|..." line per flag per run, plus "CF|RUN|..." summaries. Parse with grep.
 ## Camera under test: res://scripts/camera/arena_camera.gd (read-only).
 
@@ -205,6 +209,7 @@ func _run_one(stage_name: String, players: int, mode_key: String, scen: String) 
 	await physics_frame
 	await physics_frame
 	_stage_info()
+	_geo_info()
 	var begin := Time.get_ticks_msec()
 	await call("_s_" + scen)
 	var dt_ms := Time.get_ticks_msec() - begin
@@ -371,6 +376,15 @@ func sample() -> void:
 	rec.maxz = maxf(rec.maxz, pos.z)
 	rec.minz = minf(rec.minz, pos.z)
 	rec.traj.append(Vector4(pos.x, pos.y, pos.z, cam.fov))
+	if args.has("watch"):
+		var w: PackedStringArray = String(args.watch).split(":")
+		var t := tick / float(hz)
+		if t >= float(w[0]) and t <= float(w[1]):
+			var ps := []
+			for f in _fighters():
+				if is_instance_valid(f) and f.is_inside_tree():
+					ps.append("%s:hp=%d p=%s v=%s" % [f.name, f.health, f.pelvis.global_position, f.pelvis.linear_velocity])
+			print("CF|WATCH|%s|t=%.3f|cam=%s tier=%s|%s" % [run_label, t, pos, cam._tier, " ; ".join(ps)])
 	# cut detection (new fighter instances = round reset)
 	var ids := _fighters().map(func(f): return f.get_instance_id() if is_instance_valid(f) else 0)
 	if ids != _last_ids:
@@ -465,6 +479,7 @@ func sample() -> void:
 		for h in space.intersect_point(pq, 4):
 			rec.inside[str(h.collider.get_path()) if h.collider.is_inside_tree() else "?"] = rec.inside.get(str(h.collider.name), 0) + 1
 			rec.flag("CAM_INSIDE_COLLIDER", tick, 1.0, "cam=%s collider=%s" % [pos, stage.get_path_to(h.collider) if stage.is_ancestor_of(h.collider) else h.collider.name], hz)
+	_geo_sample(live)
 	var strip := HUD_STRIP * size.y
 	for f in live:
 		var parts := _parts(f)
@@ -510,6 +525,94 @@ func sample() -> void:
 				var ab: AABB = oc.aabb
 				if ab.intersects_segment(pos, pel) and not ab.has_point(pel) and not ab.has_point(pos):
 					rec.vis_occl[oc.path] = rec.vis_occl.get(oc.path, 0) + 1
+
+
+# --- triangle geometry checks ----------------------------------------------
+var geo: Array = []       # {path, aabb, inv, tm}
+var _tm_cache := {}
+
+
+func _geo_info() -> void:
+	geo.clear()
+	if args.get("geo", "1") == "0":
+		return
+	for mi in stage.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if not m.is_visible_in_tree() or m.mesh == null:
+			continue
+		if not _tm_cache.has(m.mesh):
+			_tm_cache[m.mesh] = m.mesh.generate_triangle_mesh()
+		var tm: TriangleMesh = _tm_cache[m.mesh]
+		if tm == null:
+			continue
+		geo.append({path = str(stage.get_path_to(m)), aabb = (m.global_transform * m.get_aabb()).grow(0.01),
+				inv = m.global_transform.affine_inverse(), xf = m.global_transform, tm = tm})
+
+
+## Nearest hit on the segment a-b: {path, pos} or {}.
+func _tri_hit(a: Vector3, b: Vector3) -> Dictionary:
+	var best := {}
+	var bd := INF
+	for g in geo:
+		var ab: AABB = g.aabb
+		if not (ab.has_point(a) or ab.intersects_segment(a, b)):
+			continue
+		var inv: Transform3D = g.inv
+		var h: Dictionary = g.tm.intersect_segment(inv * a, inv * b)
+		if h.is_empty():
+			# Back faces: retry reversed so single-sided winding cannot hide a hit.
+			h = g.tm.intersect_segment(inv * b, inv * a)
+		if h.is_empty():
+			continue
+		var wp: Vector3 = g.xf * h.position
+		if a.distance_to(wp) < bd:
+			bd = a.distance_to(wp)
+			best = {path = g.path, pos = wp}
+	return best
+
+
+func _geo_sample(live: Array) -> void:
+	if geo.is_empty() or tick % maxi(1, hz / 4) != 0:
+		return
+	var pos := cam.global_position
+	var size := Vector2(vp.size)
+	var settled := tick - posed_at > hz * 3 / 2
+	var tag := "_SETTLED" if settled else ""
+	var t := tick / float(hz)
+	var miss := []
+	var pts := {"tl": Vector2(2, 2), "t": Vector2(size.x * .5, 2), "tr": Vector2(size.x - 2, 2),
+			"l": Vector2(2, size.y * .5), "r": Vector2(size.x - 2, size.y * .5),
+			"bl": Vector2(2, size.y - 2), "b": Vector2(size.x * .5, size.y - 2), "br": Vector2(size.x - 2, size.y - 2)}
+	for k in pts:
+		var o := cam.project_ray_origin(pts[k])
+		var d := cam.project_ray_normal(pts[k])
+		if _tri_hit(o, o + d * 400.0).is_empty():
+			# where this ray crosses the play plane and z=-8
+			var at0 := o + d * (o.z / maxf(-d.z, 0.001))
+			miss.append("%s@z0=(%.2f,%.2f)" % [k, at0.x, at0.y])
+		var near_p := o + d * 0.02
+		var nh := _tri_hit(pos, near_p)
+		if not nh.is_empty():
+			rec.flag("NEAR_CLIP", tick, 1.0, "%s cam=%s t=%.2fs" % [nh.path, pos, t], hz)
+	if not miss.is_empty():
+		var sides := 0.0
+		for mm in miss:
+			if not String(mm).begins_with("t"):
+				sides += 1.0
+		rec.flag(("VOID_RAY" if sides > 0.0 else "VOID_RAY_TOP_ONLY") + tag, tick, miss.size(), "%s cam=%s t=%.2fs" % [" ".join(miss), pos, t], hz)
+	for f in live:
+		var parts := _parts(f)
+		var covered := []
+		var by := {}
+		for key in parts:
+			var wp: Vector3 = parts[key]
+			# Only geometry clearly in front of the part counts (not floor contact).
+			var h := _tri_hit(pos, wp.lerp(pos, 0.25 / maxf(pos.distance_to(wp), 0.3)))
+			if not h.is_empty():
+				covered.append(key)
+				by[h.path] = "(%.2f,%.2f,%.2f)" % [h.pos.x, h.pos.y, h.pos.z]
+		if covered.size() >= 3:
+			rec.flag("TRI_OCCL" + tag, tick, covered.size(), "%s parts=%s by=%s pelvis=%s cam=%s t=%.2fs" % [f.name, ",".join(covered), by, f.pelvis.global_position, pos, t], hz)
 
 
 func ticks_for(seconds: float) -> int:

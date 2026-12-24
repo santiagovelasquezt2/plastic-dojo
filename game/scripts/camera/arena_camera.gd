@@ -76,6 +76,8 @@ const LAUNCH_KICK_HOLD := 0.50
 const LAUNCH_KICK_FALL := 2.80
 const DUEL_KICK_OUT_OMEGA := 5.5
 const BARRIER_OMEGA := 5.0
+# A KO'd body eases out of the composition over the end of its focus window.
+const KO_RELEASE := 0.45
 
 class Subject:
 	var floor_y: float
@@ -83,6 +85,11 @@ class Subject:
 	var speed_x := 0.0
 	var ko_left := 0.0
 	var launched := false
+	# Framing points this tick: pelvis, and the rig's padded silhouette.
+	var belt := Vector3.ZERO
+	var bottom := Vector2.ZERO
+	var top := Vector2.ZERO
+	var boxed := false
 
 
 @export var min_distance := 5.60 * H
@@ -128,6 +135,8 @@ var _barrier_dz := 0.0
 var _barrier_dv := 0.0
 var _barrier_latched := false
 var _dropping := false
+# Last composed picture without shake.
+var _shown := Vector3.INF
 
 
 func _ready() -> void:
@@ -154,6 +163,17 @@ func _stage_half_width() -> float:
 	if not stage.has_method(&"is_out_of_bounds"):
 		edge *= stage.global_basis.x.length()
 	return edge
+
+
+## Lowest point worth framing: the ring-out plane, in world metres.
+func _stage_floor_limit() -> float:
+	var stage := get_parent() as Node3D
+	if not stage or &"kill_y" not in stage:
+		return -INF
+	var drop: float = stage.kill_y
+	if not stage.has_method(&"is_out_of_bounds"):
+		drop *= stage.global_basis.y.length()
+	return stage.global_position.y + drop
 
 
 func set_fighters(fighters: Array) -> void:
@@ -210,6 +230,7 @@ func reset_tracking(center: Vector3) -> void:
 	_barrier_dv = 0.0
 	_barrier_latched = false
 	_dropping = false
+	_shown = Vector3.INF
 	for fighter in _subjects.keys():
 		_unwatch(fighter)
 	global_position = center
@@ -404,6 +425,11 @@ func _physics_process(dt: float) -> void:
 	var rigs := 0
 	var seat_rigs := 0
 	var launched := false
+	var framed: Array[Subject] = []
+	var edge := _stage_half_width()
+	var origin := (get_parent() as Node3D).global_position.x if edge > 0.0 else 0.0
+	var reach := edge if edge > 0.0 else INF
+	var pit := _stage_floor_limit()
 	_safe_low = Vector2.INF
 	_safe_high = -Vector2.INF
 	_top_margin = .06
@@ -433,8 +459,12 @@ func _physics_process(dt: float) -> void:
 			subject.floor_y = belt.y
 		rise = maxf(rise, belt.y - subject.floor_y)
 		fall = maxf(fall, subject.floor_y - belt.y)
-		low = low.min(belt)
-		high = high.max(belt)
+		# A ring-out is over at the kill planes. Never chase a body past them.
+		belt.x = clampf(belt.x, origin - reach, origin + reach)
+		belt.y = maxf(belt.y, pit)
+		subject.belt = belt
+		subject.boxed = false
+		framed.append(subject)
 		if fighters.size() >= 3 or &"bodies" in fighter:
 			# Simple subjects supply only their belt. For a full rig, also
 			# protect the soles and the overhead marker below the HUD strip.
@@ -454,6 +484,39 @@ func _physics_process(dt: float) -> void:
 						var p := Vector2(part.global_position.x, part.global_position.y)
 						bottom = bottom.min(p - Vector2(0.18, 0.18))
 						top = top.max(p + Vector2(0.18, 0.18))
+			var side := reach + 0.42
+			subject.bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78))
+			subject.top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit))
+			subject.boxed = true
+
+	# Survivors first, then the KO'd bodies, which shrink into the survivors'
+	# box before their focus expires so nothing leaves the shot in one tick.
+	for subject in framed:
+		if subject.health > 0:
+			low = low.min(subject.belt)
+			high = high.max(subject.belt)
+			if subject.boxed:
+				_safe_low = _safe_low.min(subject.bottom)
+				_safe_high = _safe_high.max(subject.top)
+	var alive_low := low
+	var alive_high := high
+	var alive_safe_low := _safe_low
+	var alive_safe_high := _safe_high
+	for subject in framed:
+		if subject.health > 0:
+			continue
+		var hold := smoothstep(0.0, KO_RELEASE, subject.ko_left)
+		var belt := subject.belt
+		if alive_low.is_finite():
+			belt = belt.clamp(alive_low, alive_high).lerp(belt, hold)
+		low = low.min(belt)
+		high = high.max(belt)
+		if subject.boxed:
+			var bottom := subject.bottom
+			var top := subject.top
+			if alive_safe_low.is_finite():
+				bottom = bottom.clamp(alive_safe_low, alive_safe_high).lerp(bottom, hold)
+				top = top.clamp(alive_safe_low, alive_safe_high).lerp(top, hold)
 			_safe_low = _safe_low.min(bottom)
 			_safe_high = _safe_high.max(top)
 
@@ -495,12 +558,18 @@ func _physics_process(dt: float) -> void:
 					_safe_high = _safe_high.max(point + Vector2(.25, .25))
 		_track(low, high, rise, fall, live, dt)
 	if _initialized:
+		if live == 0 and _shown.is_finite():
+			# Everyone is out: hold the last picture until the round cut.
+			global_position = _shown
+			return
 		# Presentation never feeds back into the spring or takeoff reference.
 		_ko_elapsed = minf(KO_ZOOM_SECONDS, _ko_elapsed + dt)
 		var depth := minf(max_distance, _center.z / _ko_zoom())
-		global_position = Vector3(_center.x, _center.y, depth) + _shake_offset(dt, depth)
+		var kick := _shake_offset(dt, depth)
+		global_position = Vector3(_center.x, _center.y, depth) + kick
 		if fighters.size() >= 3 or _duel:
 			_keep_in_view(dt)
+		_shown = global_position - kick
 
 
 # C1-continuous rational soft barriers: identity in the interior, exact slope 1
