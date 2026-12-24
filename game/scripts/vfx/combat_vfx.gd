@@ -60,6 +60,7 @@ class Effect:
 	var heavy := false
 	var grounded_strike := false
 	var floor_recovery := false
+	var prone_wash := false
 	var under_shin := false
 	var delay := 0.0
 	var strength := 1.0
@@ -306,9 +307,14 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 			kind = &"down_guard"
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
-		if kind == &"recovery_ring" and fighter and fighter.knocked_down and fighter._sweep_rise:
-			effect.floor_recovery = true
-			effect.facing = fighter.facing
+		if kind == &"recovery_ring" and fighter and fighter.knocked_down:
+			if sin(fighter.bodies.Torso.rotation.z) * fighter.facing < 0:
+				# Review 108: a face-down get-up shows a broad soft emerald sphere.
+				effect.prone_wash = true
+				effect.facing = fighter.facing
+			elif fighter._sweep_rise:
+				effect.floor_recovery = true
+				effect.facing = fighter.facing
 		effect.compact = small_sparks and kind in [&"hit", &"punch"]
 		if kind in [&"punch", &"kick"] and fighter:
 			effect.heavy = fighter.action in [&"heavy_punch", &"heavy_kick"]
@@ -1109,6 +1115,9 @@ func _recovery(f: float, effect: Effect) -> void:
 	var emerald := Color("26c442")
 	var rim_tint := Color("49f552")
 	var floor_ring := effect.floor_recovery
+	if effect.prone_wash:
+		_recovery_prone(f, effect)
+		return
 	# Review 101: on a face-up get-up reference seats the ring lower so the torso
 	# sits inside its bottom arc, with a thinner softer rim, a lighter fill and
 	# an asymmetric white-lime burst on the legs side that dies by ~+5 F60.
@@ -1167,6 +1176,30 @@ func _recovery(f: float, effect: Effect) -> void:
 		var wisp_pos := Vector2(.25 * cos(angle * 1.3), .05 + travel * .40 + .05 * (i % 3))
 		_stamp(CLOUD, anchor + wisp_pos, Vector2(.13, .24), Color("46db5c"), (wisp_fade * .17 + tail) * wisp_gain, .12 * sin(angle))
 		_stamp(BEAD, anchor + wisp_pos + Vector2(0, .05), Vector2(.022, .052), Color("88f590"), (wisp_fade * .24 + tail * .5) * wisp_gain, .08 * cos(angle))
+
+# Review 108 (sD5j8GSyq4k 154.13 s): face-down get-up. Reference shows a large, soft,
+# translucent emerald sphere seated behind the prone body that grows well past
+# fighter height, then leaves a visible green mist hanging over the deck.
+func _recovery_prone(f: float, effect: Effect) -> void:
+	var travel := clampf(f / 24.0, 0.0, 1.0)
+	var grow := 1.0 - exp(-f * .24)
+	var diameter := lerpf(1.15, 1.75, grow)
+	var core_fade := 1.0 - smoothstep(2.0, 14.0, f)
+	var side := -effect.facing * .06
+	var center := Vector2(side, .08 + .07 * grow)
+	var emerald := Color("26c442")
+	# Broad translucent body; no hot core, rim only a soft hint.
+	_stamp(CLOUD, center, Vector2.ONE * diameter * .86, emerald, core_fade * .17, effect.phase)
+	_glow(center, diameter * .90, Color("2fd04a"), core_fade * .20)
+	_stamp(HALO, center, Vector2.ONE * diameter, Color("49f552"), pow(core_fade, 1.4) * .16)
+	_stamp(HALO, center, Vector2.ONE * diameter * .94, Color("30db46"), core_fade * .12)
+	# Residual mist keeps drifting up over the deck through the 24-tick clip.
+	var mist := smoothstep(1.0, 6.0, f) * (1.0 - smoothstep(14.0, 23.5, f))
+	for i in 4:
+		var a := effect.phase + i * 2.39996
+		var pos := center + Vector2(.34 * cos(a * 1.3), -.05 + travel * .22 + .07 * (i % 3))
+		_stamp(CLOUD, pos, Vector2(.78, .52) * (1.0 + .25 * travel), emerald, mist * .17, .2 * sin(a))
+	_glow(center + Vector2(0, -.05), diameter * .72, Color("46d65e"), mist * .10)
 
 
 # T 6605 and 6739. A warm envelope expands around a much shorter

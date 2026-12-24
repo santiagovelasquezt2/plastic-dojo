@@ -7,7 +7,7 @@ enum Flight { FREE, POP, LOFT }
 
 
 ## Ease exponent of the prone rise clock (1 = real time).
-const PRONE_RISE_EASE := 2.2
+const PRONE_RISE_EASE := 2.4
 
 static func guard(aim: float, held: bool) -> Array[float]:
 	# T 190.91. The lead hand sits a palm above the rear wrist. Keep
