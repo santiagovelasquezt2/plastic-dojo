@@ -502,7 +502,7 @@ func _detach(keep_pivot := false) -> void:
 			$Collision.position = Vector3.ZERO
 			$Model.position = Vector3.ZERO
 			global_position = centre
-		if is_instance_valid(_hand):
+		if is_instance_valid(_hand) and _hand.is_inside_tree():  # fighter teardown frees hands first
 			global_position.z = _hand.global_position.z
 		center_of_mass_mode = CENTER_OF_MASS_MODE_AUTO
 		collision_mask |= FIGHTER
