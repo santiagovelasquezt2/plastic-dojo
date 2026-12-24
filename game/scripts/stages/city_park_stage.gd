@@ -109,6 +109,7 @@ func _ready() -> void:
 		$Floor/Lane.disabled = true
 		var path := PackedVector2Array([Vector2(-248, 0) / SCALE_PX, Vector2(-62, 0) / SCALE_PX,
 				Vector2(0, hill_rise), Vector2(54, 0) / SCALE_PX, Vector2(185, 0) / SCALE_PX])
+		Contacts.seal_walls($Walls)
 		StageContacts.floor_slabs($Floor, path, 1.0)
 		for i in [1, 2]:
 			var ramp := MeshInstance3D.new()

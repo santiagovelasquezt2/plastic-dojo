@@ -61,6 +61,7 @@ func _ready() -> void:
 	if four_player_opening:
 		$SpawnP1.position = Vector3(3.55, 0.2152, 0)
 		$SpawnP2.position = Vector3(-3.62, 0.293284, 0)
+	Contacts.seal_walls($Walls)
 	Contacts.strip($Floor, PATH, 1.0)
 	Contacts.strip($LowerDeck, LOWER, 0.63)
 	Contacts.strip($UpperDeck, UPPER, 0.63)
@@ -205,17 +206,75 @@ class Contacts:
 		fighter.set_meta(&"_floor_crossed", not hit.is_empty())
 		if hit.is_empty() or p.y > hit.position.y - RESCUE_DEPTH or not fighter._last_safe_pos.is_finite():
 			return false
-		var shift := fighter._last_safe_pos - p
-		print("[FALL_RESCUE] fighter=%s from=%s to=%s" % [fighter.name, p, fighter._last_safe_pos])
-		for part: RigidBody3D in fighter.bodies.values():
-			part.global_position += shift
-			part.linear_velocity = Vector3.ZERO
-			part.angular_velocity = Vector3.ZERO
-			part.reset_physics_interpolation()
-		fighter._prev_pelvis_y = fighter._last_safe_pos.y
-		fighter.set_meta(&"_floor_prev", fighter._last_safe_pos)
-		fighter.set_meta(&"_floor_crossed", false)
+		# A carried fighter follows the carrier, who is rescued instead.
+		if is_instance_valid(fighter.held_by):
+			return false
+		var safe := fighter._last_safe_pos
+		print("[FALL_RESCUE] fighter=%s from=%s to=%s" % [fighter.name, p, safe])
+		_stand_at(fighter, space, safe)
 		return true
+
+	# Put the whole body back in its standing bind pose. The pose at the moment
+	# of rescue can be stretched or folded, which would leave limbs in the floor.
+	static func _stand_at(fighter: ActiveRagdollFighter, space: PhysicsDirectSpaceState3D, safe: Vector3) -> void:
+		fighter._release_grip()
+		if is_instance_valid(fighter.carrying):
+			fighter._drop()
+		var ground := cast_support(space, safe + Vector3.UP * 0.05,
+			safe + Vector3.DOWN * ActiveRagdollFighter.FLOOR_REACH,
+			ActiveRagdollFighter.WORLD | ActiveRagdollFighter.PLATFORM)
+		var hip := safe
+		if not ground.is_empty():
+			hip.y = ground.position.y + fighter._rest[0].y + 0.02
+		var prop := fighter.held_prop
+		var gear: Array[Transform3D] = []
+		var hand := fighter.bodies.LowerArmR as RigidBody3D
+		if is_instance_valid(prop):
+			for part: RigidBody3D in prop._parts:
+				gear.append(hand.global_transform.affine_inverse() * part.global_transform)
+		# Arms keep their angle to the chest so held gear does not whip round.
+		var chest := fighter.bodies.Torso.global_rotation.z
+		var turns: Array[float] = []
+		for part in fighter._parts:
+			var arm := (part.name as String).contains("Arm")
+			turns.append(part.global_rotation.z - chest if arm else 0.0)
+		for i in fighter._parts.size():
+			var at := Transform3D(Basis(Vector3.BACK, turns[i]), hip)
+			if i > 0:
+				var parent := fighter._parents[i]
+				var joint := fighter._parts[parent].global_transform * (fighter._anchors[i] - fighter._rest[parent])
+				at.origin = joint + at.basis * (fighter._rest[i] - fighter._anchors[i])
+			_place(fighter._parts[i], at)
+		for i in gear.size():
+			_place(prop._parts[i], hand.global_transform * gear[i])
+		fighter._prev_pelvis_y = hip.y
+		fighter.set_meta(&"floor_rescues", int(fighter.get_meta(&"floor_rescues", 0)) + 1)
+		fighter.set_meta(&"_floor_prev", hip)
+		fighter.set_meta(&"_floor_crossed", false)
+
+	static func _place(part: RigidBody3D, at: Transform3D) -> void:
+		part.global_transform = at
+		part.linear_velocity = Vector3.ZERO
+		part.angular_velocity = Vector3.ZERO
+		part.reset_physics_interpolation()
+
+	# End walls keep their surveyed inner face. Outward depth and height are
+	# collision safety only, so nothing can pass through, over or stand on them.
+	const WALL_DEPTH := 4.0
+	const WALL_TOP := 60.0
+
+	static func seal_walls(walls: StaticBody3D) -> void:
+		for shape: CollisionShape3D in walls.get_children():
+			if shape.name != &"Left" and shape.name != &"Right":
+				continue
+			var side := signf(shape.position.x)
+			var old := shape.shape as BoxShape3D
+			var inner := absf(shape.position.x) - old.size.x * 0.5
+			var bottom := shape.position.y - old.size.y * 0.5
+			var box := BoxShape3D.new()
+			box.size = Vector3(WALL_DEPTH, WALL_TOP - bottom, old.size.z)
+			shape.shape = box
+			shape.position = Vector3(side * (inner + WALL_DEPTH * 0.5), (WALL_TOP + bottom) * 0.5, shape.position.z)
 
 	static func update_actors(stage: Node3D, moving := false) -> void:
 		if moving:

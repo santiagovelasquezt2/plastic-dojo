@@ -82,7 +82,9 @@ func _ready() -> void:
 		wall.size = Vector3(0.4, 16, 2)
 		shape.shape = wall
 		shape.position = Vector3(side * 7.2, 6, 0)
+		shape.name = "Left" if side < 0 else "Right"
 		walls.add_child(shape)
+	Contacts.seal_walls(walls)
 	for key in SHELVES:
 		var ends: Array = SHELVES[key]
 		StageContacts.platform(get_node(NodePath(key)), _point(ends[0], 0), _point(ends[1], 0), 0.45)

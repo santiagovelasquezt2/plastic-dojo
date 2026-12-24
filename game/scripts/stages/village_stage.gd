@@ -87,6 +87,7 @@ func _ready() -> void:
 	set_notify_transform(true)
 	_update_optics()
 	if not Engine.is_editor_hint():
+		Contacts.seal_walls($Walls)
 		StageContacts.floor_slabs($Floor, PackedVector2Array(FLOOR_TRACE), 1.0)
 		add_child(StageContacts.new())
 		_hang_statue()
