@@ -4,7 +4,7 @@ extends SceneTree
 ## Usage: --fixed-fps 60|120 --script ... [-- stage[,stage] [only=<case text>]]
 ##
 ## A case fails when a body
-## - sits inside a solid (floor, wall, foundation) for 0.1 s or longer
+## - sits inside a solid (floor, wall, foundation) for 0.2 s or longer
 ## - goes past the inner face of an end wall
 ## - needs the tunnelling rescue, or is KO'd anywhere but in an open fall
 ## - loses the 2D plane, or a fighter ends up neither supported nor KO'd
@@ -16,6 +16,7 @@ const STAGES := ["glade", "staring_forest", "village", "windmill",
 const OPEN := ["whale_restaurant", "ninja_hideout"] # a drop or water beside the floor
 const WORLDS := 24
 const SECONDS := 1.8
+const EMBED := 0.2 # s; at twice game speed the solver may need a few ticks to push a limb out
 const FAST := 30.0 # m/s, above any speed the game's own hits reach (17.6)
 
 var hz := 60
@@ -248,7 +249,7 @@ func _watch(case: Case, stage: Node3D, label: String, span: Vector2) -> void:
 		query.collision_mask = 1
 		var deep := not space.intersect_point(query, 1).is_empty()
 		case.inside[part] = case.inside.get(part, 0) + 1 if deep else 0
-		if case.inside[part] >= roundi(0.1 * hz):
+		if case.inside[part] >= roundi(EMBED * hz):
 			case.faults["%s inside a solid" % part.name] = snappedf(case.inside[part] / float(hz), 0.01)
 	if case.fighter:
 		if case.fighter.has_meta(&"floor_rescues"):

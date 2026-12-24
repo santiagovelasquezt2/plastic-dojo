@@ -258,6 +258,31 @@ class Contacts:
 		part.angular_velocity = Vector3.ZERO
 		part.reset_physics_interpolation()
 
+	# Loose equipment gets the same guarantee. The centre of a prop can only cross
+	# a solid face by tunnelling, so return it to the face it went through.
+	static func contain_props(stage: Node3D) -> void:
+		var space := stage.get_world_3d().direct_space_state
+		for prop: WeaponProp in stage.get_tree().get_nodes_in_group(WeaponProp.GROUP):
+			if prop.get_world_3d() != stage.get_world_3d():
+				continue
+			var p := prop.global_position
+			var prev: Vector3 = prop.get_meta(&"_solid_prev", p)
+			prop.set_meta(&"_solid_prev", p)
+			if is_instance_valid(prop.holder) or prop.freeze or p.is_equal_approx(prev) or p.distance_to(prev) > 2.0:
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(prev, p, WeaponProp.WORLD)
+			ray.hit_back_faces = false # one-way decks stay open from below
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty():
+				continue
+			var normal: Vector3 = hit.normal
+			var back: Vector3 = hit.position + normal * 0.08
+			for part: RigidBody3D in prop._parts:
+				part.global_position += back - p
+				part.linear_velocity -= normal * minf(part.linear_velocity.dot(normal), 0.0)
+				part.angular_velocity *= 0.5
+			prop.set_meta(&"_solid_prev", back)
+
 	# End walls keep their surveyed inner face. Outward depth and height are
 	# collision safety only, so nothing can pass through, over or stand on them.
 	const WALL_DEPTH := 4.0
@@ -278,6 +303,7 @@ class Contacts:
 			shape.position = Vector3(side * (inner + WALL_DEPTH * 0.5), (WALL_TOP + bottom) * 0.5, shape.position.z)
 
 	static func update_actors(stage: Node3D, moving := false) -> void:
+		contain_props(stage)
 		if moving:
 			for prop: WeaponProp in stage.get_tree().get_nodes_in_group(WeaponProp.GROUP):
 				if prop.get_world_3d() == stage.get_world_3d() and (prop.collision_mask & MOVING) == 0:

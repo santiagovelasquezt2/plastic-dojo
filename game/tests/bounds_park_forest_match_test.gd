@@ -232,6 +232,7 @@ func _check_recovery(arena: Node3D, prop: WeaponProp = null) -> String:
 	var worst_part := ""
 	var fastest := 0.0
 	var stood := -1.0
+	var last_stood := -1
 	var lowest_origin := INF
 	for t in _seconds(2.0):
 		await physics_frame
@@ -246,12 +247,17 @@ func _check_recovery(arena: Node3D, prop: WeaponProp = null) -> String:
 			if pen[0] > worst:
 				worst = pen[0]
 				worst_part = pen[1]
-		if stood < 0 and _standing(f):
-			stood = float(t + 4) / hz
+		if _standing(f):
+			last_stood = t
+			if stood < 0:
+				stood = float(t + 4) / hz
 	_check(worst <= SINK_TOL, "no part embedded after rescue (%s %.3f m)" % [worst_part, worst])
 	_check(lowest_origin > 0.0, "no part centre below floor (%.3f m)" % lowest_origin)
 	_check(fastest <= MAX_SPEED, "no violent launch (peak %.2f m/s)" % fastest)
-	_check(stood >= 0 and _standing(f), "standing again within 2 s (first=%.2f s)" % stood)
+	# The idle breath moves the hips through 0.68-0.74 m, across the 0.70 m bar.
+	# Look for a stand within the last half second, one breath, not at one instant.
+	_check(stood >= 0 and last_stood >= _seconds(1.5) and f.grounded and not f.knocked_down,
+			"standing again within 2 s (first=%.2f s)" % stood)
 	_check_not_scored(arena)
 	return "at-rescue %.3f m (%s), later %.3f m, peak %.2f m/s, stood %.2f s" % [
 			first_pen[0], first_pen[1], worst, fastest, stood]

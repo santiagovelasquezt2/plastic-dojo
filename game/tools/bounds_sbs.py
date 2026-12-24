@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2] / "research/spec/frames"
 PLATES = {
     "glade": "glade/02-basin-survey.jpg", "staring_forest": "stages/staring_forest_1.jpg",
     "village": "stages/village_1.jpg", "windmill": "stages/windmill_1.jpg",
-    "whale_restaurant": "stages/whale_restaurant_1.jpg", "lion_temple": "stages/lion_temple_4.jpg",
+    "whale_restaurant": "stages/whale_restaurant_1.jpg", "lion_temple": "stages/lion_temple_1.jpg",
     "ninja_hideout": "stages/ninja_hideout_1.jpg", "city_park": "stages/city_park_1.jpg",
 }
 COLOURS = {"wall": (255, 60, 60), "floor": (60, 255, 90), "deck": (255, 225, 40), "water": (70, 150, 255)}
