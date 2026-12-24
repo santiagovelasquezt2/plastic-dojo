@@ -213,12 +213,14 @@ func _exit_tree() -> void:
 
 func _watch_prop(node: Node) -> void:
 	if node is WeaponProp and node.kind in [&"clay_pot", &"gold_pot"] and is_ancestor_of(node):
-		if not node.shattered.is_connected(_pot_break):
-			node.shattered.connect(_pot_break)
+		if not node.shattered.is_connected(_pot_break.bind(node.kind == &"gold_pot")):
+			node.shattered.connect(_pot_break.bind(node.kind == &"gold_pot"))
 
 
-func _pot_break(_point: Vector3, _impulse: float) -> void:
+func _pot_break(point: Vector3, _impulse: float, gold := false) -> void:
 	camera.shake_tier(&"pot")
+	if vfx:
+		vfx.trigger(&"gold_pot_break" if gold else &"pot_break", point)
 
 
 func _load_custom_parts() -> void:
