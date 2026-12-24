@@ -20,6 +20,8 @@ func _run() -> void:
 	var out := _option("--out", "/tmp")
 	var shots := _option("--frames", "").split(",", false)
 	var pads := root.get_node("/root/Pads")
+	# The project runs 120 Hz physics. Scripts and tracks are 60 Hz.
+	Engine.physics_ticks_per_second = 60
 	pads.overscan = 0
 	root.size = Vector2i(1280, 720)
 	pads.simulate_connect(4, "DualSense Wireless Controller", "guid4")

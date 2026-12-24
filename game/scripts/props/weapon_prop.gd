@@ -709,6 +709,8 @@ func _cue(id: StringName, point: Vector3) -> void:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if shattered_already or state.get_contact_count() == 0:
 		return
+	if is_instance_valid(holder) and holder._scoop > 0:
+		return  # Scraped off the floor by the hands, not dropped on it.
 	var impulse := 0.0
 	var supported := false
 	var strongest := 0.0

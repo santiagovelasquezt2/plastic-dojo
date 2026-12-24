@@ -35,6 +35,11 @@ const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
+# rAC 01:06.0. The body folds to the floor in about four 60 Hz ticks, takes the
+# pot at once and stands again about thirteen ticks later.
+const SCOOP_DOWN := 4.0
+const SCOOP_UP := 13.0
+const SCOOP_LOW := 9.0  # earliest rise, so a quick catch still folds all the way
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
@@ -169,6 +174,9 @@ var _grab_clock := 0.0
 var _escape_meter := 0.0
 var _flail_time := 0.0
 var _buffered_throw := Vector3.INF
+var _scooping := false  # this grab goes for something on the floor
+var _scoop := 0.0
+var _scoop_clock := 0.0
 var _held_swing := -1.0
 var _swing_hit := false
 var _action_tick := 0.0
@@ -905,8 +913,13 @@ func _physics_process(dt: float) -> void:
 		_request = &"throw"
 		_aim = _buffered_throw
 		_buffered_throw = Vector3.INF
+	if _buffered_throw.is_finite() and is_instance_valid(held_prop) and _carry_clock >= CARRY_LIFT_TICKS:
+		action = &""
+		_request = &"throw"
+		_aim = _buffered_throw
+		_buffered_throw = Vector3.INF
 	if _request != &"":
-		if action == &"grab" and carrying and _request in [&"throw", &"punch"]:
+		if action == &"grab" and (carrying or _lifting_prop()) and _request in [&"throw", &"punch"]:
 			_buffered_throw = _aim
 		else:
 			_start(_request, dt)
@@ -1184,11 +1197,15 @@ func _start(move: StringName, dt: float) -> void:
 	if absf(_aim.x) > (0.25 if move == &"guard" else 0.01):
 		facing = 1 if _aim.x > 0 else -1
 	_direction = _aim if _aim != Vector3.ZERO else Vector3.RIGHT * facing
-	if move == &"grab" and grounded and _aim == Vector3.ZERO:
-		# T 3739–3745. Reach down for loose objects even with a neutral stick.
+	if move == &"grab" and grounded and _direction.y >= -.3 and _direction.y < .5 \
+			and (_aim == Vector3.ZERO or not _rival_ahead()):
+		# T 3739–3745, rAC 01:06.0. Reach down for loose objects with a neutral
+		# or sideways stick. A rival in arm's reach still gets the level grab.
 		var low := _nearest_prop(_floor_point() + Vector3(.52 * facing, .18, 0), .64)
 		if low:
 			_direction = Vector3(facing, -.85, 0).normalized()
+	_scooping = move == &"grab" and grounded and _direction.y < -.3 \
+			and _nearest_prop(_floor_point() + Vector3(.52 * facing, .18, 0), .64) != null
 	_default_throw = _aim == Vector3.ZERO
 	_steer = Vector3.ZERO
 	_air_dash = move == &"firefly" and not grounded and absf(_direction.y) < .45
@@ -1718,6 +1735,16 @@ func _nearest_prop(point: Vector3, distance: float) -> WeaponProp:
 
 # G5387 gives two shoulder-to-contact chords. Sweep the space between
 # face and belt at extension, in addition to the moving lead hand.
+func _rival_ahead() -> bool:
+	for other: ActiveRagdollFighter in get_tree().get_nodes_in_group(GROUP):
+		if other == self or other.get_world_3d() != get_world_3d() or other.health <= 0 or (team >= 0 and other.team == team):
+			continue
+		var gap := other.pelvis.global_position - pelvis.global_position
+		if gap.x * facing > -.1 and gap.x * facing < 1.3 and absf(gap.y) < .9:
+			return true
+	return false
+
+
 func _grab_contacts() -> Array[Node]:
 	var shoulder := bodies.Torso.to_global(Vector3.UP * 11 * PX)
 	var upper := shoulder + _direction.rotated(Vector3.BACK, facing * 0.57) * 0.98
@@ -3826,6 +3853,34 @@ func _oriented(angles: Array[float]) -> Array[float]:
 	return angles
 
 
+## Trunk level with the ground over a folded front knee, back leg straight out.
+func _apply_scoop(angles: Array[float]) -> void:
+	var fold := _scoop_weight()
+	if fold == 0:
+		return
+	var low := _oriented([-30, -74, -70, -20, 60, -62, -72, 62, 74, 96, -38])
+	for i in angles.size():
+		if i in [3, 4, 7, 8] and is_instance_valid(held_prop):
+			continue
+		angles[i] = lerp_angle(angles[i], low[i], fold)
+
+
+func _lifting_prop() -> bool:
+	return is_instance_valid(held_prop) and held_prop.kind in [&"clay_pot", &"gold_pot", &"crate"]
+
+
+func _scoop_tick(dt: float) -> void:
+	_scoop_clock = _scoop_clock + dt * 60 if _scooping else 0.0
+	var seeking := not is_instance_valid(held_prop) and frame < WINDOWS[&"grab"].x + WINDOWS[&"grab"].y
+	var down := _scooping and action == &"grab" and grounded and not carrying and (seeking or _scoop_clock < SCOOP_LOW)
+	_scooping = down
+	_scoop = move_toward(_scoop, 1.0 if down else 0.0, dt * 60 / (SCOOP_DOWN if down else SCOOP_UP))
+
+
+func _scoop_weight() -> float:
+	return smoothstep(0, 1, _scoop) if grounded and action in [&"", &"grab"] else 0.0
+
+
 func _carry_landing() -> float:
 	if not _carry_base or _carry_base.clip != Motion.JUMP:
 		return 0
@@ -4070,8 +4125,8 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if _flying and _jumping:
 		accel.x = ((5.35 + smoothstep(8, 20, _motion.tick) * 1.25) * facing - velocity.x) * 21
 	if grounded or action == &"meditate":
-		var error := _ground_height() + _posture_height() + _ground_y - pelvis.global_position.y
-		var braking := -100.0 if _rise_time > 0 or _motion.clip == Motion.JUMP else -25.0
+		var error := lerpf(_ground_height(), .30, _scoop_weight()) + _posture_height() + _ground_y - pelvis.global_position.y
+		var braking := -100.0 if _rise_time > 0 or _motion.clip == Motion.JUMP or _scoop_weight() > 0 else -25.0
 		var damping := 25 if _motion.clip == Motion.JUMP and velocity.y < 0 else 33
 		accel.y = clampf(gravity + error * 520 - velocity.y * damping, braking, 115)
 		if _motion.clip in [Motion.SUPINE, Motion.PRONE]:
@@ -4212,7 +4267,9 @@ func _balance(dt: float) -> void:
 			body.physics_material_override.friction = 0.36
 	var velocity := _velocity()
 	_update_air_lean(dt, velocity)
+	_scoop_tick(dt)
 	var angles := _pose()
+	_apply_scoop(angles)
 	_apply_posture(angles)
 	var gravity := _world_gravity
 	var gather := _gather()
