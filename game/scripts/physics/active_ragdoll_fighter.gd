@@ -298,7 +298,7 @@ var _posture := Vector2.ZERO
 # Struggle channels: LS x (through set_move), LS y, RS x, RS y.
 const STRUGGLE_GAP := 0.10
 var _struggle: Array[Stick.Latch] = [Stick.Latch.new(), Stick.Latch.new(), Stick.Latch.new(), Stick.Latch.new()]
-var _struggle_age: Array[float] = [INF, INF, INF, INF]
+var _struggle_age := INF
 var _hold := false
 var _requested_hold := false
 var _held_frames := 0.0
@@ -544,14 +544,15 @@ func _sync_visuals() -> void:
 
 func set_move(axis: float, running := false) -> void:
 	if is_instance_valid(held_by):
+		var snapped := axis * _axis < -0.25
+		if not _sticks_live():
+			_escape_meter += 0.25 if snapped else 0.0
 		# The latch catches a slow crossing that no pair of adjacent samples
 		# shows. A fast one commits the latch too, so it cannot count twice.
-		var flipped := _struggle[0].update(axis) != 0
-		if axis * _axis < -0.25:
-			_struggle[0].side = 1 if axis > 0 else -1
-			flipped = true
-		if flipped:
-			_escape_meter += 0.25
+		elif _struggle[0].update(axis) != 0 or snapped:
+			if snapped:
+				_struggle[0].side = 1 if axis > 0 else -1
+			_shake_loose()
 	_axis = clampf(axis, -1.0, 1.0)
 	_run = running
 
@@ -577,7 +578,10 @@ func swing_prop(aim: Vector2, full_turn := false) -> void:
 			if _weapon_clock < 0 or (full_turn and not _staff_turn):
 				_weapon_clock = 0
 				_staff_turn = full_turn
-				held_prop._struck.clear()
+				# A stick can keep the staff turning past the stroke clock.
+				# The prop decides when that continuous swing is a new pass.
+				if full_turn or not held_prop._swinging:
+					held_prop._struck.clear()
 			elif not _staff_turn and absf(aim.x) > 0.7 and _weapon_clock < 22:
 				_weapon_clock = 22
 		held_prop.swing(aim)
@@ -632,7 +636,8 @@ func _sticks_live() -> bool:
 func takes_posture() -> bool:
 	return grounded and action == &"" and health > 0 and not knocked_down and not in_hitstun() \
 			and not free_pose and not is_instance_valid(carrying) and not is_instance_valid(held_by) \
-			and not is_instance_valid(grip)
+			and not is_instance_valid(grip) and not holding_prop \
+			and not (is_instance_valid(held_prop) and held_prop.kind in [&"crate", &"clay_pot", &"gold_pot"])
 
 
 func _stick_tick(dt: float) -> void:
@@ -703,18 +708,24 @@ func _sweep_tick(_dt: float) -> void:
 # Any stick axis thrown from side to side works the hold loose.
 func _struggle_tick(dt: float) -> void:
 	if not is_instance_valid(held_by):
-		for i in 4:
-			_struggle[i].reset()
-			_struggle_age[i] = INF
+		for latch in _struggle:
+			latch.reset()
+		_struggle_age = INF
 		return
 	if not _sticks_live():
 		return
 	var axes := [0.0, _ls.y, _rs.x, _rs.y]
+	_struggle_age += dt
 	for i in range(1, 4):
-		_struggle_age[i] += dt
-		if _struggle[i].update(axes[i]) != 0 and _struggle_age[i] >= STRUGGLE_GAP - 1e-6:
-			_struggle_age[i] = 0.0
-			_escape_meter += 0.25
+		if _struggle[i].update(axes[i]) != 0:
+			_shake_loose()
+
+
+# One motion of the hands counts once, however many stick axes it crosses.
+func _shake_loose() -> void:
+	if _struggle_age >= STRUGGLE_GAP - 1e-6:
+		_struggle_age = 0.0
+		_escape_meter += 0.25
 
 
 # WP5: per-tick aim tracking during wind-up (design section E).

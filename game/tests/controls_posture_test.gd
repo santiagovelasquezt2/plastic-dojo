@@ -172,10 +172,13 @@ func _struggles() -> void:
 		captive.set_sticks(Vector2(.8, 0), Vector2.ZERO)
 		await physics_frame
 		for i in range(1, n):
-			captive.set_move(lerpf(.8, -.8, float(i) / n))
+			var x := lerpf(.8, -.8, float(i) / n)
+			captive.set_move(x)
+			captive.set_sticks(Vector2(x, 0), Vector2.ZERO)
 			await physics_frame
 		for i in 3:
 			captive.set_move(-.8)
+			captive.set_sticks(Vector2(-.8, 0), Vector2.ZERO)
 			await physics_frame
 		_check(is_equal_approx(captive._escape_meter, .25), sweep[0] + " wiggle counts once", captive._escape_meter)
 		pair.map(func(node): node.free())
@@ -191,6 +194,24 @@ func _struggles() -> void:
 		await _hold(captive, .12, last if channel == "LS y" else Vector2.ZERO, Vector2.ZERO if channel == "LS y" else last)
 		_check(not captive.held_by, channel + " fourth reversal breaks free")
 		pair.map(func(node): node.free())
+	# Both sticks thrown corner to corner are one motion, not four.
+	var corner := await _held()
+	var thrown: Fighter = corner[1]
+	for v in [Vector2(.7, .7), Vector2(-.7, -.7)]:
+		for tick in roundi(.15 * hz):
+			thrown.set_move(v.x)
+			thrown.set_sticks(v, v)
+			await physics_frame
+	_check(is_equal_approx(thrown._escape_meter, .25), "diagonal snap counts once", thrown._escape_meter)
+	corner.map(func(node): node.free())
+	# Bots send no sticks. Only their direct reversals count, as before.
+	corner = await _held()
+	thrown = corner[1]
+	for x in [1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0]:
+		thrown.set_move(x)
+		await physics_frame
+	_check(thrown._escape_meter == 0.0, "spaced bot taps stay inert", thrown._escape_meter)
+	corner.map(func(node): node.free())
 	# Contact chatter faster than the gap counts once.
 	var pair := await _held()
 	var captive: Fighter = pair[1]

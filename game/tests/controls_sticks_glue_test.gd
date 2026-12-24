@@ -70,6 +70,9 @@ func _run() -> void:
 	parts["keyboard_solo"] = _keyboard_solo
 	parts["multi_pad"] = _multi_pad
 	parts["staff"] = _staff
+	parts["staff_hits"] = _staff_hits
+	parts["lean_memory"] = _lean_memory
+	parts["solo_jump"] = _solo_jump
 	_check(only == "" or parts.has(only), "unknown section " + only)
 	for part: String in parts:
 		if only == "" or only == part:
@@ -775,3 +778,87 @@ func _staff() -> void:
 			await _stop()
 	_unplug(4, 0)
 	_section("staff")
+
+
+## A body kept in the path of a two-turns-a-second whirl is struck again only
+## every .65 s. Contacts are fed straight to the prop, so spacing cannot help.
+func _staff_hits() -> void:
+	await _connect(4, MODELS[0], 0)
+	await _start("Deathmatch")
+	await _fresh()
+	var fighter: Fighter = arena.fighters[0]
+	var target: Fighter = arena.fighters[1]
+	var staff: Node3D = load("res://scenes/props/staff.tscn").instantiate()
+	arena.add_child(staff)
+	_check(staff.pickup(fighter), "staff hits pickup")
+	await _ticks(roundi(.6 * hz))
+	var hits: Array[float] = []
+	var angle: float = staff.rotation.z
+	for tick in roundi(1.7 * hz):
+		angle += TAU * 2 / hz
+		_stick(4, true, Vector2.from_angle(angle))
+		await _ticks(1)
+		target.spawn_shield = 0.0
+		target.health = 100
+		staff._resolve(target.bodies.Torso, target.pelvis.global_position, Vector3(5, 0, 0), 0.0)
+		if target.health < 100:
+			hits.append(float(tick) / hz)
+	_check(hits.size() in [2, 3], "whirl hit count", hits)
+	for i in range(1, hits.size()):
+		_check(hits[i] - hits[i - 1] > .64, "whirl hit spacing", hits)
+	_neutral(4)
+	await _stop()
+	_unplug(4, 0)
+	_section("staff hits")
+
+
+func _lean_memory() -> void:
+	await _connect(4, MODELS[0], 0)
+	await _start("Deathmatch")
+	await _fresh()
+	var fighter: Fighter = arena.fighters[0]
+	_stick(4, false, Vector2(.45, 0))
+	await _ticks()
+	_check(fighter._axis == 0.0 and fighter._ls.x > 0.0, "lean precondition", fighter._axis)
+	pads.simulate_button(4, JOY_BUTTON_A, true)
+	pads.simulate_button(4, JOY_BUTTON_A, false)
+	await _jumps(fighter, "lean")
+	await _settle("lean jump")
+	await _ticks()
+	_check(fighter.takes_posture() and fighter._axis == 0.0, "a lean is still a lean after a jump", fighter._axis)
+	# Both hands on a crate leave no lean, so the same tilt creeps forward.
+	_neutral(4)
+	await _fresh()
+	fighter = arena.fighters[0]
+	var crate: Node3D = load("res://scenes/props/crate.tscn").instantiate()
+	arena.add_child(crate)
+	_check(crate.pickup(fighter), "crate pickup")
+	await _ticks(roundi(.6 * hz))
+	_stick(4, false, Vector2(.40, 0))
+	await _ticks()
+	_check(fighter.held_prop == crate and fighter._axis > 0.0, "crate carrier creeps on a small tilt", fighter._axis)
+	_neutral(4)
+	await _stop()
+	_unplug(4, 0)
+	_section("lean memory")
+
+
+func _solo_jump() -> void:
+	await _solo_open()
+	var fighter: Fighter = arena.player
+	_key(KEY_QUOTELEFT, true)
+	_key(KEY_W, true)
+	await _ticks()
+	_key(KEY_SPACE, true)
+	await _jumps(fighter, "solo Space while posing with W")
+	_release_keys()
+	await _solo_fresh()
+	fighter = arena.player
+	_key(KEY_QUOTELEFT, true)
+	_key(KEY_S, true)
+	await _ticks()
+	_key(KEY_W, true)
+	await _stays_down(fighter, "solo W over S while posing")
+	_release_keys()
+	await _solo_close()
+	_section("solo jump")

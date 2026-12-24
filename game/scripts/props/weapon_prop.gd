@@ -68,6 +68,10 @@ var _belly_throw := false
 var _parts: Array[RigidBody3D] = []
 var _speeds: Dictionary[RigidBody3D, Vector3] = {}
 var _struck: Array[Node] = []
+# A staff whirled in one direction may strike the same body again only after
+# this long. A reversal is a new pass at once.
+const WHIRL_REHIT := 0.65
+var _since_hit := INF
 ## The short fish swing pops a fighter after two frames of hitstun.
 var short_swing := false
 ## A hard clay delivery folds a staggered target into a short roll.
@@ -601,6 +605,7 @@ func _physics_process(dt: float) -> void:
 		if _grace <= 1e-6:
 			_grace = 0.0
 			_exclude_source(false)
+	_since_hit += dt
 	if is_instance_valid(holder):
 		if holder.knocked_down or holder.health == 0 or not is_instance_valid(_hand):
 			drop()
@@ -666,10 +671,11 @@ func _physics_process(dt: float) -> void:
 			# A fresh pass can land after reversal or half a continuous turn.
 			elif absf(speed) > 5 and (not _swinging or speed * _sweep_angle < 0 or absf(_sweep_angle) >= PI):
 				# Keep the fractional step across consecutive half turns.
+				var whirling := kind == &"staff" and _swinging and speed * _sweep_angle > 0
 				_sweep_angle = fmod(_sweep_angle, PI) if _swinging and speed * _sweep_angle > 0 else 0.0
 				_swinging = true
 				# One full turn may reverse or pass through PI without a new stroke.
-				if not (kind == &"staff" and holder._staff_turn):
+				if not (whirling and _since_hit < WHIRL_REHIT) and not (kind == &"staff" and holder._staff_turn):
 					_struck.clear()
 				_cue(&"whoosh", global_position)
 			elif absf(speed) < 1 and holder._weapon_pause <= 0:
@@ -826,6 +832,7 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 	if target and is_instance_valid(_source) and target != _source and active:
 		if speed >= 3 and target.health > 0:
 			_struck.append(target)
+			_since_hit = 0.0
 			if _hit_fighter(target, body, velocity):
 				if kind in [&"staff", &"fish", &"nunchaku", &"shuriken"]:
 					if holder:

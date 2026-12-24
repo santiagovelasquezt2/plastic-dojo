@@ -294,6 +294,7 @@ func _spawn_fighters(count: int) -> void:
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
+	_walking.fill(false)
 	_pending_inputs.clear()
 	_held_modifiers.clear()
 	_stances.clear()
@@ -548,12 +549,11 @@ func _follow_winner(dt: float) -> void:
 # state (airborne, striking, carrying, struggling) keeps the whole axis.
 func _walk_split(i: int, x: float) -> float:
 	var fighter := fighters[i]
-	if fighter.free_pose:
-		x = 0.0
-	elif fighter.takes_posture():
-		x = Actions.walk_axis(x, _walking[i])
-	_walking[i] = x != 0.0
-	return x
+	# Track the tilt through every state, so a lean held across a punch or a
+	# jump is still a lean afterwards.
+	var walk := 0.0 if fighter.free_pose else Actions.walk_axis(x, _walking[i])
+	_walking[i] = walk != 0.0
+	return walk if fighter.free_pose or fighter.takes_posture() else x
 
 
 # Without a second stick, WASD alone moves both arms as a mirrored pair.
@@ -676,6 +676,7 @@ func _drain_input() -> void:
 				if roster_locked:
 					continue
 				bot_enabled = not bot_enabled
+				_walking[i] = false
 				_prefer_human_seats()
 				fighter.free_pose = false
 				fighter.release_action()
