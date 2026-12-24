@@ -624,57 +624,81 @@ def jacket():
 
 
 def make_fist(hand,s,x,y):
-    # The four folded fingers overlap the broad lower palm. Only the index
-    # curl and a short recessed pocket beneath the tucked thumb face camera.
+    """Original molded action-figure fist, built from distinct readable parts.
+
+    Frame: u runs from the palm (-) to the back of the hand (+) along the
+    fighter's side, v runs down from the wrist pivot and z points forward.
+    A squared-off palm block, four graded C-shaped fingers whose middle
+    segments form the flat punching face, rounded knuckle caps, and a
+    two-segment thumb that wraps diagonally across the front of the index
+    and middle fingers. One shared cant for every fighter so the fist never
+    looks arbitrary from slot to slot.
+    """
     def at(u,v,z):
         return x+s*u,y+v,z
 
-    def curve(label,points):
-        finger = skin if (slot == 4 or (slot == 2 and label == 'Knuckle')) else mitt
-        sweep(hand,label,finger,[(*at(u,v,z),r) for u,v,z,r in points])
+    def boxy(power):
+        # Superellipse section: flat sides with rounded corners, like a
+        # two-part plastic mould instead of a sack.
+        def warp(px,py,pz,a):
+            k = 2/power-1
+            fx = abs(sin(a))**k if abs(sin(a)) > 1e-6 else 0
+            fz = abs(cos(a))**k if abs(cos(a)) > 1e-6 else 0
+            return px*fx,py,pz*fz
+        return warp
 
-    palm = [(y+2,6,6,x),(y+9,8.6,8,x),(y+18,14.4,12,x+s),
-            (y+27,17.25,15,x+s),(y+39,17.62,15.7,x+s),
-            (y+44.5,14.52,13,x+s),(y+46.2,8.6,9,x+s)]
+    finger_mat = skin if slot == 4 else mitt
+    # (v, half-width across u, half-depth in z, u centre). The neck stays a
+    # short round peg seated in the wrist ball, then the block squares off.
+    palm = [(y+1,6.2,6.2,x),(y+7,7.4,7.2,x+.5*s),(y+13,11.5,10.6,x+2*s),
+            (y+19,13.4,12.2,x+3*s),(y+30,13.6,12.4,x+3*s),
+            (y+38,13,12,x+3*s),(y+42,10.5,10,x+3*s)]
     if slot == 4:
-        # Kaito's fingerless glove runs diagonally down the outside of the fist.
-        loft(hand,'Palm',skin,palm,3)
-        # Follow the palm all the way round, then turn the hem inwards.
+        # Kaito's fingerless glove: bare palm with a rolled leather cuff.
+        loft(hand,'Palm',skin,palm,3,20,boxy(3.2))
         profile = np.array(spline(palm,3)).T
+        square = boxy(3.2)
         def cuff(u,v,z,a):
+            u,_,z = square(u,v,z,a)
             outside = max(0,s*sin(a))
-            end = 18 + 14*outside**2 + 3*max(0,-cos(a))
+            end = 18 + 12*outside**2 + 3*max(0,-cos(a))
             height = y+2+(end-2)*v
-            rx,rz,cx = [np.interp(height,profile[0],p) for p in profile[1:]]
-            roll = 1.06 + .57*sin(12*v+.5*sin(a))
+            rx,rz,cx = [np.interp(height,profile[0],q) for q in profile[1:]]
+            roll = 1.1 + .5*sin(12*v+.5*sin(a))
             return cx+u*(rx+roll),height,z*(rz+roll)
         loft(hand,'Mitt',mitt,[(0,1.12,1.12),(.16,1.03,1.03),(.5,1,1),(.89,1,1),
              (.99,1,1),(1,.87,.87)],3,32,cuff)
     else:
-        if slot == 2:
-            # Gathered leather just below the wrist, with the palm turned
-            # back to expose the knuckle and separate folded fingers.
-            palm = [(y+1,7.8,6,x),(y+8,9,8,x),(y+13,10,8,x),
-                    (y+22,13.8,12,x+s),(y+31,16.2,13,x+s),
-                    (y+38,16.6,12,x+2*s),(y+43,13,9,x+2*s)]
-        loft(hand,'Palm',mitt,palm,3)
-    for j in range(4):
-        z = (6.7 if slot == 4 else 8)-5.4*j
-        h = 41.5-.58*(j-1)**2
-        curve('Finger',[(11,31,z,4.2),(11,h-3,z,5),(6,h,z,5.3),
-              (-5,h,z,5.2),(-10,h-3,z,4.8),(-9,h-8,z,4),(-5,h-8,z,2.5)])
-    ball(hand,'GripShadow',skin_shadow,at(-7,36,13.3),(4.65,2.54,1.78))
-    curve('Knuckle',[(-1,41,11,3.56),(-4,39,13.1,4.15),
-          (-7,38,14.3,3.91),(-9,36,14.62,3.24),(-8,35,12,1.9)])
-    curve('Thumb',[(1,20,4,4),(-4,27,9,7.91),(-10,30,10.3,6.73),
-          (-14,33,11.5,5.35),(-14,36,12.12,3.67),(-10,37,11.76,2.13)])
-    if slot == 4:
-        ball(hand,'GlovePalm',skin,at(-4,34,10),(10,11,5),14)
+        loft(hand,'Palm',mitt,palm,3,20,boxy(3.2))
+
+    # Index (front) to pinky (back): graded thickness, the middle finger
+    # reaching lowest, the pinky shorter and tucked further in.
+    fingers = [(8.1,4.9,0.0,0.0),(2.9,5.2,.8,.3),(-2.2,4.9,.3,.6),(-6.9,4.2,-1.4,1.6)]
+    for z,r,drop,tuck in fingers:
+        bottom = 47+drop
+        # Knuckle over the back edge, a flat punching face along the
+        # bottom, then the tip folds back up into the palm under the thumb.
+        path = [(13.6-tuck,34,z,r*.95),(14.8-tuck,40.5+drop*.5,z,r),
+                (11.6-tuck,bottom-1.4,z,r),(4.5,bottom,z,r*.98),
+                (-2.6+tuck*.4,bottom-1.2,z,r*.93),(-5+tuck*.5,bottom-5.2,z,r*.85),
+                (-3.8+tuck*.5,bottom-8.6,z,r*.72)]
+        sweep(hand,'Finger',finger_mat,[(*at(u,v,zz),w) for u,v,zz,w in path],steps=3,n=10)
+        # Rounded caps: the knuckle bump on the back and the fingertip pad.
+        ball(hand,'Knuckle',finger_mat,at(13.8-tuck,34.4,z),(r*.98,r*.9,r*.98),10)
+        ball(hand,'Fingertip',finger_mat,at(-3.8+tuck*.5,bottom-8.8,z),(r*.72,r*.66,r*.72),8)
+
+    thumb = [(1.5,15,5.5,5),(-4.5,22,9.5,5.6),(-8.5,30,11.6,5.2),
+             (-6,37.5,12.6,4.5),(-.5,41.5,12.4,3.9),(3.2,42.2,11.6,3.4)]
+    sweep(hand,'Thumb',finger_mat,[(*at(u,v,z),w) for u,v,z,w in thumb],steps=3,n=10)
+    ball(hand,'ThumbTip',finger_mat,at(3.4,42.2,11.4),(3.5,3.3,3.3),8)
+    # A painted recess where the thumb crosses the curled fingers keeps the
+    # wrap readable from the selector and match cameras.
+    ball(hand,'ThumbSeam',skin_shadow,at(-1.5,44,10.2),(5.5,1.6,1.4),10)
+
+    cant = Matrix.Rotation(.42*s, 4, 'Z')
     for piece in hand.children:
         if not piece.name.startswith('WristBall'):
-            rotation = Matrix.Rotation((.52,.295,.44,.5)[slot-1]*s, 4, 'Z')
-            scale = (1.043, 1.033, 1.026, 1.03)[slot-1]
-            piece.data.transform(rotation @ Matrix.Diagonal((scale,1,(1.016,1.016,.992,1.001)[slot-1],1)))
+            piece.data.transform(cant @ Matrix.Diagonal((1.03,1,1.01,1)))
 
 
 def arm(s,side):
