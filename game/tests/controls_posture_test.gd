@@ -72,6 +72,8 @@ func _run() -> void:
 	for facing in [1, -1]:
 		await _postures(facing)
 	await _yield_to_actions()
+	for facing in [1, -1]:
+		await _staff_stance(facing)
 	await _struggles()
 	if failures == 0:
 		print("[POSTURE] PASS %d Hz %d cases" % [hz, checks])
@@ -172,10 +174,13 @@ func _struggles() -> void:
 		captive.set_sticks(Vector2(.8, 0), Vector2.ZERO)
 		await physics_frame
 		for i in range(1, n):
-			captive.set_move(lerpf(.8, -.8, float(i) / n))
+			var x := lerpf(.8, -.8, float(i) / n)
+			captive.set_move(x)
+			captive.set_sticks(Vector2(x, 0), Vector2.ZERO)
 			await physics_frame
 		for i in 3:
 			captive.set_move(-.8)
+			captive.set_sticks(Vector2(-.8, 0), Vector2.ZERO)
 			await physics_frame
 		_check(is_equal_approx(captive._escape_meter, .25), sweep[0] + " wiggle counts once", captive._escape_meter)
 		pair.map(func(node): node.free())
@@ -191,6 +196,24 @@ func _struggles() -> void:
 		await _hold(captive, .12, last if channel == "LS y" else Vector2.ZERO, Vector2.ZERO if channel == "LS y" else last)
 		_check(not captive.held_by, channel + " fourth reversal breaks free")
 		pair.map(func(node): node.free())
+	# Both sticks thrown corner to corner are one motion, not four.
+	var corner := await _held()
+	var thrown: Fighter = corner[1]
+	for v in [Vector2(.7, .7), Vector2(-.7, -.7)]:
+		for tick in roundi(.15 * hz):
+			thrown.set_move(v.x)
+			thrown.set_sticks(v, v)
+			await physics_frame
+	_check(is_equal_approx(thrown._escape_meter, .25), "diagonal snap counts once", thrown._escape_meter)
+	corner.map(func(node): node.free())
+	# Bots send no sticks. Only their direct reversals count, as before.
+	corner = await _held()
+	thrown = corner[1]
+	for x in [1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0]:
+		thrown.set_move(x)
+		await physics_frame
+	_check(thrown._escape_meter == 0.0, "spaced bot taps stay inert", thrown._escape_meter)
+	corner.map(func(node): node.free())
 	# Contact chatter faster than the gap counts once.
 	var pair := await _held()
 	var captive: Fighter = pair[1]
@@ -198,3 +221,55 @@ func _struggles() -> void:
 		await _hold(captive, .05, Vector2(0, v))
 	_check(is_equal_approx(captive._escape_meter, .25), "chatter", captive._escape_meter)
 	pair.map(func(node): node.free())
+
+
+## Reference 01:17.0: legs nearly straight with a staff in hand. The shaft comes up
+## in front of the chest on a sustained turn and settles again after it.
+func _staff_stance(facing: int) -> void:
+	var label := "staff facing %d " % facing
+	var fighter := _spawn(0, facing)
+	await _hold(fighter, 1.0, Vector2.ZERO)
+	var bare := await _sample(fighter, Vector2.ZERO)
+	var staff: WeaponProp = load("res://scenes/props/staff.tscn").instantiate()
+	root.add_child(staff)
+	_check(staff.pickup(fighter), label + "pickup")
+	await _hold(fighter, .8, Vector2.ZERO)
+	var held := await _sample(fighter, Vector2.ZERO)
+	_check(held.pelvis - bare.pelvis > .06 and held.pelvis - bare.pelvis < .2, label + "stands tall", held.pelvis - bare.pelvis)
+	_check(held.low > -.05, label + "keeps its soles down", held.low)
+	var rest: float = staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
+	var top := -INF
+	var step := 0.0
+	var last := INF
+	for tick in hz:
+		var aim := Vector2.from_angle(12.0 * tick / hz * facing)
+		fighter.swing_prop(aim)
+		await _hold(fighter, 1.0 / hz, Vector2.ZERO, aim)
+		var height: float = staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
+		top = maxf(top, height)
+		if is_finite(last):
+			step = maxf(step, absf(height - last))
+		last = height
+	print("[POSTURE] %d Hz %sbelt %+.3f shaft %.2f to %.2f largest tick %.3f m" % [hz, label, held.pelvis - bare.pelvis, rest, top, step])
+	_check(top - rest > .1, label + "shaft rises on a turn", top - rest)
+	# A fixed turn takes over at full height. The shaft has to ease down.
+	_check(fighter.staff_lift > .5, label + "lifted before the fixed turn", fighter.staff_lift)
+	fighter.swing_prop(Vector2(facing, 0), true)
+	for tick in roundi(.3 * hz):
+		await _hold(fighter, 1.0 / hz, Vector2.ZERO)
+		var height: float = staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
+		step = maxf(step, absf(height - last))
+		last = height
+	_check(step < .1, label + "shaft never jumps", step)
+	await _hold(fighter, 1.0, Vector2.ZERO)
+	await _hold(fighter, .3, Vector2(0, -1))
+	await _hold(fighter, .3, Vector2(0, -1))
+	_check(held.pelvis - fighter.pelvis.global_position.y > .2, label + "stick down still crouches", fighter.pelvis.global_position.y)
+	staff.queue_free()
+	fighter.queue_free()
+	await _hold_nothing()
+
+
+func _hold_nothing() -> void:
+	for tick in roundi(.1 * hz):
+		await physics_frame

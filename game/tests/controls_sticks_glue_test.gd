@@ -32,11 +32,6 @@ var held_keys := {}
 
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_args()
-	var at := args.find("--fixed-fps")
-	if at >= 0 and at + 1 < args.size():
-		hz = int(args[at + 1])
-	Engine.physics_ticks_per_second = hz
 	_run.call_deferred()
 
 
@@ -53,6 +48,10 @@ func _section(label: String) -> void:
 
 
 func _run() -> void:
+	# The engine consumes --fixed-fps, so read the rate from the frame step.
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	Engine.physics_ticks_per_second = hz
 	pads = root.get_node("Pads")
 	pads.swap_confirm_back = false
 	pads.deadzone = 0
@@ -70,6 +69,10 @@ func _run() -> void:
 	parts["keyboard_king"] = _keyboard_match.bind("King of the Hill")
 	parts["keyboard_solo"] = _keyboard_solo
 	parts["multi_pad"] = _multi_pad
+	parts["staff"] = _staff
+	parts["staff_hits"] = _staff_hits
+	parts["lean_memory"] = _lean_memory
+	parts["solo_jump"] = _solo_jump
 	_check(only == "" or parts.has(only), "unknown section " + only)
 	for part: String in parts:
 		if only == "" or only == part:
@@ -167,6 +170,9 @@ func _stop() -> void:
 func _connect(id: int, model: Array, seat: int) -> void:
 	pads.simulate_connect(id, model[0], "guid%d" % id)
 	_check(pads.join(id, seat) == seat and pads.device_kind(seat) == model[1], "join " + model[0], pads.device_kind(seat))
+	# The router quarantines an axis whose first sample after a connect is
+	# already full scale. Wait that window out, as a player would.
+	await _ticks(maxi(3, hz / 10) + 1)
 
 
 func _unplug(id: int, seat: int) -> void:
@@ -412,7 +418,7 @@ func _stays_down(fighter: Fighter, label: String) -> void:
 
 func _pad_match(model: Array) -> void:
 	var label: String = str(model[1])
-	_connect(4, model, 0)
+	await _connect(4, model, 0)
 	await _start("Deathmatch")
 	await _tilt_sweep(4, model[2], label + " match")
 	await _airborne(4, model[2], label)
@@ -426,7 +432,7 @@ func _pad_match(model: Array) -> void:
 
 func _pad_king(model: Array) -> void:
 	var label: String = str(model[1])
-	_connect(4, model, 0)
+	await _connect(4, model, 0)
 	await _start("King of the Hill")
 	await _pad_pose(4, label + " King of the Hill")
 	await _stop()
@@ -458,7 +464,7 @@ func _solo_close() -> void:
 
 func _pad_solo(model: Array) -> void:
 	var label: String = str(model[1]) + " solo"
-	_connect(4, model, 0)
+	await _connect(4, model, 0)
 	await _solo_open()
 	await _tilt_sweep(4, model[2], label)
 	await _delivery(4, model[2], label)
@@ -672,8 +678,8 @@ func _only(expected: Array, label: String) -> void:
 
 func _multi_pad() -> void:
 	var zero := [Vector2.ZERO, Vector2.ZERO]
-	_connect(5, MODELS[1], 2)
-	_connect(6, MODELS[2], 3)
+	await _connect(5, MODELS[1], 2)
+	await _connect(6, MODELS[2], 3)
 	await _start("Deathmatch", 4)
 	_check(arena.fighters.size() == 4, "four fighters", arena.fighters.size())
 	_stick(5, false, Vector2(0, 1))
@@ -727,3 +733,132 @@ func _multi_pad() -> void:
 	_unplug(5, 2)
 	_unplug(6, 3)
 	_section("multi pad and hotplug")
+
+
+# ---------------------------------------------------------------- staff
+
+## The right stick drives the staff through every bearing and a whirl, in a
+## match and in solo. A hard tilt must not swap it for the fixed heavy turn.
+func _staff() -> void:
+	await _connect(4, MODELS[0], 0)
+	for alone in [false, true]:
+		var label := "solo staff" if alone else "match staff"
+		if alone:
+			await _solo_open()
+		else:
+			await _start("Deathmatch")
+			await _fresh()
+		var fighter: Fighter = arena.fighters[0]
+		var staff: Node3D = load("res://scenes/props/staff.tscn").instantiate()
+		arena.add_child(staff)
+		_check(staff.pickup(fighter), label + " pickup")
+		await _ticks(roundi(.6 * hz))
+		for degrees in range(0, 360, 45):
+			var aim := Vector2.from_angle(deg_to_rad(degrees))
+			_stick(4, true, aim)
+			await _ticks(roundi(.45 * hz))
+			var off := rad_to_deg(absf(angle_difference(staff.rotation.z, aim.angle())))
+			_check(off < 12, "%s follows %d degrees" % [label, degrees], off)
+			_check(not fighter._staff_turn, label + " no canned turn", degrees)
+		var angle: float = staff.rotation.z
+		var last := angle
+		var turned := 0.0
+		for tick in hz:
+			angle += TAU * 2 / hz
+			_stick(4, true, Vector2.from_angle(angle))
+			await _ticks(1)
+			turned += angle_difference(last, staff.rotation.z)
+			last = staff.rotation.z
+		_check(turned > TAU * 1.7, label + " whirl", turned / TAU)
+		_check(fighter.held_prop == staff, label + " grip kept")
+		_neutral(4)
+		if alone:
+			await _solo_close()
+		else:
+			await _stop()
+	_unplug(4, 0)
+	_section("staff")
+
+
+## A body kept in the path of a two-turns-a-second whirl is struck again only
+## every .65 s. Contacts are fed straight to the prop, so spacing cannot help.
+func _staff_hits() -> void:
+	await _connect(4, MODELS[0], 0)
+	await _start("Deathmatch")
+	await _fresh()
+	var fighter: Fighter = arena.fighters[0]
+	var target: Fighter = arena.fighters[1]
+	var staff: Node3D = load("res://scenes/props/staff.tscn").instantiate()
+	arena.add_child(staff)
+	_check(staff.pickup(fighter), "staff hits pickup")
+	await _ticks(roundi(.6 * hz))
+	var hits: Array[float] = []
+	var angle: float = staff.rotation.z
+	for tick in roundi(1.7 * hz):
+		angle += TAU * 2 / hz
+		_stick(4, true, Vector2.from_angle(angle))
+		await _ticks(1)
+		target.spawn_shield = 0.0
+		target.health = 100
+		staff._resolve(target.bodies.Torso, target.pelvis.global_position, Vector3(5, 0, 0), 0.0)
+		if target.health < 100:
+			hits.append(float(tick) / hz)
+	_check(hits.size() in [2, 3], "whirl hit count", hits)
+	for i in range(1, hits.size()):
+		_check(hits[i] - hits[i - 1] > .64, "whirl hit spacing", hits)
+	_neutral(4)
+	await _stop()
+	_unplug(4, 0)
+	_section("staff hits")
+
+
+func _lean_memory() -> void:
+	await _connect(4, MODELS[0], 0)
+	await _start("Deathmatch")
+	await _fresh()
+	var fighter: Fighter = arena.fighters[0]
+	_stick(4, false, Vector2(.45, 0))
+	await _ticks()
+	_check(fighter._axis == 0.0 and fighter._ls.x > 0.0, "lean precondition", fighter._axis)
+	pads.simulate_button(4, JOY_BUTTON_A, true)
+	pads.simulate_button(4, JOY_BUTTON_A, false)
+	await _jumps(fighter, "lean")
+	await _settle("lean jump")
+	await _ticks()
+	_check(fighter.takes_posture() and fighter._axis == 0.0, "a lean is still a lean after a jump", fighter._axis)
+	# Both hands on a crate leave no lean, so the same tilt creeps forward.
+	_neutral(4)
+	await _fresh()
+	fighter = arena.fighters[0]
+	var crate: Node3D = load("res://scenes/props/crate.tscn").instantiate()
+	arena.add_child(crate)
+	_check(crate.pickup(fighter), "crate pickup")
+	await _ticks(roundi(.6 * hz))
+	_stick(4, false, Vector2(.40, 0))
+	await _ticks()
+	_check(fighter.held_prop == crate and fighter._axis > 0.0, "crate carrier creeps on a small tilt", fighter._axis)
+	_neutral(4)
+	await _stop()
+	_unplug(4, 0)
+	_section("lean memory")
+
+
+func _solo_jump() -> void:
+	await _solo_open()
+	var fighter: Fighter = arena.player
+	_key(KEY_QUOTELEFT, true)
+	_key(KEY_W, true)
+	await _ticks()
+	_key(KEY_SPACE, true)
+	await _jumps(fighter, "solo Space while posing with W")
+	_release_keys()
+	await _solo_fresh()
+	fighter = arena.player
+	_key(KEY_QUOTELEFT, true)
+	_key(KEY_S, true)
+	await _ticks()
+	_key(KEY_W, true)
+	await _stays_down(fighter, "solo W over S while posing")
+	_release_keys()
+	await _solo_close()
+	_section("solo jump")

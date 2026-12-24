@@ -294,6 +294,7 @@ func _spawn_fighters(count: int) -> void:
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
+	_walking.fill(false)
 	_pending_inputs.clear()
 	_held_modifiers.clear()
 	_stances.clear()
@@ -449,9 +450,18 @@ func _physics_process(dt: float) -> void:
 			fighters[i].set_move(movement, pads.running(i, movement))
 			fighters[i].set_sticks(axis, _right_stick(i, axis))
 			fighters[i].set_aim(pads.get_aim(i))
-			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
-				var sweep := pads.get_sweep(i)
-				fighters[i].swing_prop(sweep, sweep.length() > Actions.SWEEP_HEAVY)
+			_swing_input(i)
+
+
+# The right stick swings whatever the seat is holding.
+func _swing_input(i: int) -> void:
+	var fighter := fighters[i]
+	if not is_instance_valid(fighter.held_prop) or fighter.free_pose:
+		return
+	var sweep := pads.get_sweep(i)
+	# The staff follows the stick all the way round. Only the flexible
+	# weapons wind up into a separate heavy whip.
+	fighter.swing_prop(sweep, fighter.held_prop.kind != &"staff" and sweep.length() > Actions.SWEEP_HEAVY)
 
 
 func _stop_input(seat: int) -> void:
@@ -539,12 +549,11 @@ func _follow_winner(dt: float) -> void:
 # state (airborne, striking, carrying, struggling) keeps the whole axis.
 func _walk_split(i: int, x: float) -> float:
 	var fighter := fighters[i]
-	if fighter.free_pose:
-		x = 0.0
-	elif fighter.takes_posture():
-		x = Actions.walk_axis(x, _walking[i])
-	_walking[i] = x != 0.0
-	return x
+	# Track the tilt through every state, so a lean held across a punch or a
+	# jump is still a lean afterwards.
+	var walk := 0.0 if fighter.free_pose else Actions.walk_axis(x, _walking[i])
+	_walking[i] = walk != 0.0
+	return walk if fighter.free_pose or fighter.takes_posture() else x
 
 
 # Without a second stick, WASD alone moves both arms as a mirrored pair.
@@ -624,6 +633,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	# change the hold, or let an ordinary L1 release cancel keyboard Z.
 	var buttons := _held_modifiers[i]
 	if event.is_pressed():
+		# W and Up raise the arms while a pose key is down. Decide on the key
+		# edge: a short tap is already up again when the queue drains.
+		if event is InputEventKey and move == &"jump" and pads.keyboard_posing(i):
+			get_viewport().set_input_as_handled()
+			return
 		var resolved := pads.combat_action(event, move)
 		if resolved != move and resolved in Actions.HELD:
 			buttons[move] = resolved
@@ -666,6 +680,7 @@ func _drain_input() -> void:
 				if roster_locked:
 					continue
 				bot_enabled = not bot_enabled
+				_walking[i] = false
 				_prefer_human_seats()
 				fighter.free_pose = false
 				fighter.release_action()
@@ -683,9 +698,6 @@ func _drain_input() -> void:
 
 func _press(i: int, move: StringName, aim: Vector2) -> void:
 	var fighter := fighters[i]
-	# W and Up raise the arms while a pose key is down.
-	if move == &"jump" and pads.keyboard_posing(i) and pads.keyboard_direction(i).y > 0:
-		return
 	var heavy := move == &"pad_punch" or move == &"pad_kick"
 	if heavy:
 		move = &"punch" if move == &"pad_punch" else &"kick"

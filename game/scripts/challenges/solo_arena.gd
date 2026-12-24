@@ -172,6 +172,7 @@ func tick(dt := 0.0) -> void:
 	player.set_move(movement, running and movement != 0.0)
 	player.set_sticks(axis, _right_stick(0, axis))
 	player.set_aim(_aim(0))
+	_swing_input(0)
 	if grab_held and player.action == &"" and not player.grip and not player.carrying:
 		player.press(&"grab", _aim(0), true)
 
@@ -273,6 +274,10 @@ func command(event: InputEvent) -> StringName:
 		_pause.pause()
 		get_viewport().set_input_as_handled()
 		return &""
+	# W raises the arms while the pose key is down. Space still jumps.
+	if not frozen and action == &"jump" and event is InputEventKey and event.is_pressed() \
+			and Actions.key(event) == KEY_W and pads.keyboard_posing(0, true):
+		return &""
 	if player and player.has_melee_weapon() and action in RISING_ATTACKS:
 		action = pads.combat_action(event, action)
 	return action
@@ -282,8 +287,6 @@ func control(move: StringName, pressed: bool) -> void:
 	if move == &"grab":
 		grab_held = pressed
 	if pressed:
-		if move == &"jump" and pads.keyboard_posing(0, true) and pads.keyboard_direction(0).y > 0:
-			return
 		if move in RISING_ATTACKS and player.has_melee_weapon():
 			var aim := _aim(0)
 			_stances[0].release()
