@@ -39,13 +39,17 @@ func _stop_input(seat: int) -> void:
 	super._stop_input(seat)
 
 
-func setup(stage_id: String, guide := false) -> void:
+func setup(stage_id: String, guide := false, track := false) -> void:
 	var path := "res://scenes/stages/%s.tscn" % stage_id
 	# City Park and Ninja Hideout land separately. Glade has playable decks
 	# and floor collision for testing before those scenes have been merged.
 	if stage_id != "glade" and ResourceLoader.exists(path):
 		stage.free()
 		stage = load(path).instantiate()
+		# Reference Survival and Acrobatics pan and zoom with the player, so
+		# those use the live match tracker. Lessons keep their fixed shots.
+		if track:
+			stage.get_node("Camera3D").set_script(CAMERA)
 		add_child(stage)
 		camera = stage.get_node("Camera3D")
 	if stage_id != "staring_forest":
@@ -74,6 +78,11 @@ func setup(stage_id: String, guide := false) -> void:
 	player = _spawn(outfits[0], spawn, 1)
 	if guide:
 		_spawn(BAO, Vector3(1.42, .16, 0), -1)
+	elif track and camera.has_method("set_fighters"):
+		camera.reset_tracking(camera.global_position - Vector3(camera.h_offset, camera.v_offset, 0))
+		camera.set_fighters(fighters)
+		camera.frame_opening(true)
+		camera.set_physics_process(true)
 	ArenaVoices.attach(self, guide)
 
 
