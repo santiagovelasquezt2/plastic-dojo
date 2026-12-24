@@ -351,6 +351,8 @@ func _staff_socket() -> void:
 		# On a rising diagonal, lead with the high cap clear of the brim.
 		centre.x += .17 * sin(2 * rotation.z) - side * .11 * steep
 		centre.z += .065 * steep
+		centre.y += holder.STAFF_RISE * holder.staff_lift
+		centre.z += .16 * holder.staff_lift
 	if holder.action == &"throw":
 		var pull := smoothstep(0, 4, holder.frame)
 		var cast := smoothstep(4, 9, holder.frame)

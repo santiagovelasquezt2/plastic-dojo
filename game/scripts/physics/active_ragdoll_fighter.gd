@@ -186,6 +186,10 @@ var _carry_clock := 0.0
 var _carry_base: Motion.Pose
 var _weapon_clock := -1.0
 var _staff_turn := false
+# T 77.00-77.55 s. A turning staff rides up from the belt to the chest with
+# both hands spread along it. 0 at rest, 1 in a full swing.
+const STAFF_RISE := .18
+var staff_lift := 0.0
 var _whip_turn := false
 var _whip_cross := false
 var _whip_plant := 0.0
@@ -640,7 +644,17 @@ func takes_posture() -> bool:
 			and not (is_instance_valid(held_prop) and held_prop.kind in [&"crate", &"clay_pot", &"gold_pot"])
 
 
+func _staff_tick(dt: float) -> void:
+	var turning := 0.0
+	if is_instance_valid(held_prop) and held_prop.kind == &"staff" and action == &"" and not _staff_turn:
+		turning = smoothstep(4, 9, absf(held_prop.angular_velocity.z))
+	staff_lift = lerpf(staff_lift, turning, Stick.exp_alpha(dt, .06 if turning > staff_lift else .15))
+	if turning == 0 and staff_lift < 1e-3:
+		staff_lift = 0.0
+
+
 func _stick_tick(dt: float) -> void:
+	_staff_tick(dt)
 	_posture_tick(dt)
 	_sweep_tick(dt)
 	_struggle_tick(dt)
@@ -651,6 +665,9 @@ func _posture_tick(dt: float) -> void:
 	var target := Vector2.ZERO
 	if _sticks_live() and takes_posture() and is_zero_approx(_axis):
 		target = Vector2(clampf(_ls.x / InputMapping.C_WALK_ON, -1, 1), _ls.y)
+	# T 77.15-77.55 s. The legs straighten under a turning staff.
+	if staff_lift > 0 and target.y >= 0 and takes_posture() and is_zero_approx(_axis):
+		target.y = maxf(target.y, staff_lift)
 	_posture = _posture.lerp(target, Stick.exp_alpha(dt, POSTURE_TAU))
 	# Land on exact zero so a neutral stick leaves the pose untouched.
 	if target == Vector2.ZERO and _posture.length() < 1e-4:
@@ -2798,6 +2815,25 @@ func _staff_arm(target: Vector2, lead: bool) -> Vector2:
 		rad_to_deg(reach + elbow - side * atan2(forearm.x, -forearm.y)))
 
 
+# Both arms for a turning shaft: front upper, front lower, rear upper, rear lower.
+func _staff_hands(shaft: Vector2, lean: float, rise: float) -> Array[float]:
+	# Slide across centre at each hand-off so the pinned hand
+	# stays above the lower tip through both vertical passes.
+	var span := shaft * 0.33
+	# The longer forward end needs extra floor clearance as
+	# the shaft rotates through the downward vertical.
+	var centre := Vector2(0.22, 0.09 + rise + .04 * maxf(0, -shaft.y))
+	if shaft.y < 0:
+		span *= -1
+	if span.x < 0:
+		span.x = -span.x
+		span.y *= 1 - 2 * smoothstep(0, 0.20, span.x)
+	var shoulder := Vector2.RIGHT.rotated(deg_to_rad(lean)) * 44 * PX
+	var front := _staff_arm(centre + span - shoulder, true)
+	var back := _staff_arm(centre - span + shoulder, false)
+	return [front.x, front.y, back.x, back.y]
+
+
 func _staff_support(upper: float, lower: float) -> Vector2:
 	var arm := 37 * PX
 	var forearm := 63.5 * PX
@@ -3649,7 +3685,8 @@ func _pose() -> Array[float]:
 		if held_prop.kind == &"staff":
 			if _motion.clip != Motion.STAFF or not _staff_turn:
 				if grounded:
-					var wind := clampf(held_prop.angular_velocity.z * facing / 10, -1, 1)
+					# A hand on the shaft leans into it. A full swing stands tall.
+					var wind := clampf(held_prop.angular_velocity.z * facing / 10, -1, 1) * (1 - staff_lift)
 					lean += 16 * wind
 					thigh += 22 * absf(wind)
 					shin -= 11 * absf(wind)
@@ -3658,31 +3695,25 @@ func _pose() -> Array[float]:
 				var support := _staff_support(upper, lower)
 				rear_upper = support.x
 				rear_lower = support.y
+				if staff_lift > 0:
+					var phase: float = held_prop.rotation.z * facing + held_prop.angular_velocity.z * facing / 30.0
+					var hands := _staff_hands(Vector2.from_angle(phase), lean, STAFF_RISE)
+					upper = rad_to_deg(lerp_angle(deg_to_rad(upper), deg_to_rad(hands[0]), staff_lift))
+					lower = rad_to_deg(lerp_angle(deg_to_rad(lower), deg_to_rad(hands[1]), staff_lift))
+					rear_upper = rad_to_deg(lerp_angle(deg_to_rad(rear_upper), deg_to_rad(hands[2]), staff_lift))
+					rear_lower = rad_to_deg(lerp_angle(deg_to_rad(rear_lower), deg_to_rad(hands[3]), staff_lift))
 			else:
 				var phase := Motion.sample(Motion.STAFF, _motion.tick + 2).bearing("wrist_L")
 				var shaft := Vector2.from_angle(deg_to_rad(phase))
-				# Slide across centre at each hand-off so the pinned hand
-				# stays above the lower tip through both vertical passes.
-				var span := shaft * 0.33
-				# The longer forward end needs extra floor clearance as
-				# the shaft rotates through the downward vertical.
-				var centre := Vector2(0.22, 0.09 + .04 * maxf(0, -shaft.y))
-				if shaft.y < 0:
-					span *= -1
-				if span.x < 0:
-					span.x = -span.x
-					span.y *= 1 - 2 * smoothstep(0, 0.20, span.x)
 				var torque := smoothstep(6, 18, _motion.tick) - smoothstep(27, 39, _motion.tick)
 				lean = lerpf(lean, -24, torque * .65)
 				thigh = lerpf(thigh, 52, torque)
 				shin = lerpf(shin, -11, torque)
-				var shoulder := Vector2.RIGHT.rotated(deg_to_rad(lean)) * 44 * PX
-				var front := _staff_arm(centre + span - shoulder, true)
-				var back := _staff_arm(centre - span + shoulder, false)
-				upper = front.x
-				lower = front.y
-				rear_upper = back.x
-				rear_lower = back.y
+				var hands := _staff_hands(shaft, lean, 0)
+				upper = hands[0]
+				lower = hands[1]
+				rear_upper = hands[2]
+				rear_lower = hands[3]
 		elif held_prop.kind in [&"nunchaku", &"fish"]:
 			var hanging := held_prop.kind == &"fish" and held_prop.global_basis.x.y < -.65
 			upper = 47 if hanging else 32

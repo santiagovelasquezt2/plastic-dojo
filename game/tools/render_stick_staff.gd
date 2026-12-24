@@ -44,7 +44,7 @@ func _run() -> void:
 		var i := tick - 40
 		if i < 0:
 			continue
-		var centre := staff.global_position - fighter.pelvis.global_position
+		var centre: Vector3 = staff.get_node("Collision").global_position - fighter.pelvis.global_position
 		var hip: Vector2 = arena.camera.unproject_position(fighter.pelvis.global_position)
 		var px: float = arena.camera.unproject_position(fighter.pelvis.global_position + Vector3.UP).distance_to(hip)
 		print("[TRACK] %d %.4f %.4f %.3f %.3f %.1f %.1f %.1f" % [i, track[i], staff.rotation.z, centre.x, centre.y, hip.x, hip.y, px])
