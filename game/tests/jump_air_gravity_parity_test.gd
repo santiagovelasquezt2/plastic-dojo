@@ -1,0 +1,237 @@
+extends SceneTree
+## Measures jump, air and gravity numbers at the live physics rate and prints
+## them as `[JAG] key=value`. Each scenario runs twice and must be identical.
+## Compare the 60 and 120 Hz logs for parity; this test only asserts that the
+## numbers are finite, sane and deterministic.
+const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
+var hz: int
+var step: int
+var checks := 0
+var failures := 0
+var cues := {}
+var report := {}
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String, value = null) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("[JAG] [FAIL] ", hz, " Hz ", label, " ", value)
+
+
+func _wait(frames: int) -> void:
+	for i in frames * step:
+		await physics_frame
+
+
+func _block(at: Vector3, size: Vector3) -> StaticBody3D:
+	var block := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	block.add_child(shape)
+	block.position = at
+	block.collision_layer = Fighter.WORLD
+	block.collision_mask = 0
+	root.add_child(block)
+	return block
+
+
+func _fighter(side: int, at := Vector3.ZERO) -> Fighter:
+	var f := Fighter.new()
+	f.position = at
+	f.facing = side
+	root.add_child(f)
+	return f
+
+
+func _cue(kind: StringName, point: Vector3) -> void:
+	if not cues.has(kind):
+		cues[kind] = []
+	cues[kind].append(point)
+
+
+func _r(v: float) -> float:
+	return snappedf(v, 0.001)
+
+
+func _sec(ticks: int) -> float:
+	return _r(float(ticks) / hz)
+
+
+## Jump arc from a standing or running start. `second` is the tick (after the
+## first press) at which `double_jump` is pressed, or -1.
+func _arc(side: int, running: bool, second := -1) -> Dictionary:
+	var f := _fighter(side)
+	await _wait(30)
+	if running:
+		f.set_move(side, true)
+		await _wait(24)
+	var y0 := f.pelvis.global_position.y
+	var x0 := f.pelvis.global_position.x
+	f.press(&"jump")
+	var out := {"y0": _r(y0)}
+	var lift := -1
+	var apex := y0
+	var apex_t := 0
+	var land := -1
+	var able := -1
+	var max_x := x0
+	var air_px := 0.0
+	var extra := 0.0
+	for t in 1 + 200 * step:
+		await physics_frame
+		var p := f.pelvis.global_position
+		if second >= 0 and t == second * step:
+			f.press(&"double_jump")
+		if lift < 0 and (f._jumping or p.y > y0 + .03):
+			lift = t
+		if p.y > apex:
+			apex = p.y
+			apex_t = t
+		if lift >= 0 and land < 0 and t > apex_t + 2 and f.grounded:
+			land = t
+			air_px = p.x - x0
+		if land >= 0 and able < 0 and f._jump_clock < 0 and f.action == &"":
+			able = t
+			break
+		max_x = maxf(max_x, p.x)
+	out["liftoff_ticks"] = lift
+	out["liftoff_s"] = _sec(lift)
+	out["apex_t_ticks"] = apex_t
+	out["apex_from_liftoff_s"] = _sec(apex_t - lift)
+	out["apex_height"] = _r(apex - y0)
+	out["apex_to_land_s"] = _sec(land - apex_t)
+	out["airtime_s"] = _sec(land - lift)
+	out["total_s_incl_antic"] = _sec(land)
+	out["travel_x"] = _r((air_px) * side)
+	out["land_ticks"] = land
+	out["recover_ticks_after_touch"] = able - land
+	out["recover_s"] = _sec(able - land)
+	f.free()
+	return out
+
+
+func _wall_jump(side: int) -> Dictionary:
+	var wall := _block(Vector3(side * .47, 4, 0), Vector3(.1, 8, 1))
+	var f := _fighter(side, Vector3.UP * 3.7)
+	cues.clear()
+	f.combat_cue.connect(_cue)
+	f._launch(Vector3.DOWN * 4)
+	await _wait(2)
+	f.press(&"jump")
+	var brace := 0
+	var t := 0
+	while not cues.has(&"wall_dust") and t < 120 * step:
+		await physics_frame
+		t += 1
+		if f._wall_brace > 0:
+			brace += 1
+	await _wait(2)
+	var v := f._velocity()
+	var out := {
+		"brace_ticks": brace, "brace_s": _sec(brace), "dust": cues.has(&"wall_dust"),
+		"rebound_vx": _r(v.x * -side), "rebound_vy": _r(v.y),
+		"rebound_angle_deg": _r(rad_to_deg(atan2(v.y, absf(v.x)))),
+	}
+	var apex := f.pelvis.global_position.y
+	var start := apex
+	for i in 120 * step:
+		await physics_frame
+		apex = maxf(apex, f.pelvis.global_position.y)
+	out["post_rebound_rise"] = _r(apex - start)
+	f.free()
+	wall.free()
+	return out
+
+
+func _fall(height: float) -> Dictionary:
+	var f := _fighter(1, Vector3.UP * height)
+	f.set_physics_process(true)
+	var prev := 0.0
+	var peak := 0.0
+	var peak_t := 0
+	var samples := {}
+	var landed := -1
+	for t in 1 + 400 * step:
+		await physics_frame
+		var vy := f._velocity().y
+		if t == 12 * step or t == 24 * step or t == 36 * step:
+			samples[t / step] = vy
+		if -vy > peak:
+			peak = -vy
+			peak_t = t
+		if f.grounded and landed < 0:
+			landed = t
+			break
+		prev = vy
+	var a: float = (samples[24] - samples[12]) / (12.0 / 60.0) if samples.has(24) else 0.0
+	var out := {
+		"peak_down_speed": _r(peak), "peak_tick_s": _sec(peak_t), "fall_s": _sec(landed),
+		"v12": _r(samples.get(12, 0.0)), "v24": _r(samples.get(24, 0.0)),
+		"eff_gravity_12_24": _r(a), "world_gravity": _r(f._world_gravity),
+		"cap_hit": peak > 0 and absf(prev + peak) < .01 and peak_t < landed - 10 * step,
+	}
+	f.free()
+	return out
+
+
+func _emit(name: String, d: Dictionary) -> void:
+	for k in d:
+		print("[JAG] %s.%s=%s" % [name, k, str(d[k])])
+
+
+func _twice(name: String, args: Array) -> void:
+	var first: Dictionary = await callv(name, args)
+	var second: Dictionary = await callv(name, args)
+	_check(var_to_bytes(first) == var_to_bytes(second), name + " deterministic", [first, second])
+	for k in first:
+		var v = first[k]
+		if v is float:
+			_check(is_finite(v), name + "." + k + " finite", v)
+		elif v is int:
+			_check(v >= 0, name + "." + k + " non-negative", v)
+	var label := "%s%s" % [name.trim_prefix("_"), "_".join(args.map(str))]
+	_emit(label, first)
+	report[label] = first
+
+
+func _run() -> void:
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	if hz not in [60, 120] or root.world_3d.direct_space_state.get_class() != "JoltPhysicsDirectSpaceState3D":
+		printerr("[JAG] [FAIL] requires Jolt at 60 or 120 Hz")
+		quit(1)
+		return
+	step = hz / 60
+	Engine.physics_ticks_per_second = hz
+	print("[JAG] hz=%d" % hz)
+	var floor_body := _block(Vector3.DOWN * .5, Vector3(400, 1, 2))
+	await _twice("_arc", [1, false])
+	await _twice("_arc", [1, true])
+	await _twice("_arc", [-1, true])
+	await _twice("_arc", [1, false, 14])
+	for side in [-1, 1]:
+		await _twice("_wall_jump", [side])
+	floor_body.free()
+	floor_body = _block(Vector3.DOWN * 80.5, Vector3(400, 1, 2))
+	await _twice("_fall", [75.0])
+	var s: Dictionary = report["arc1_false"]
+	var r: Dictionary = report["arc1_true"]
+	var d: Dictionary = report["arc1_false_14"]
+	_check(s.apex_height > 1.0 and s.apex_height < 8.0, "standing apex sane", s.apex_height)
+	_check(s.airtime_s > .2 and s.airtime_s < 3.0, "standing airtime sane", s.airtime_s)
+	_check(r.travel_x > 1.0, "running travel", r.travel_x)
+	_check(d.apex_height > s.apex_height, "double jump adds height", [d.apex_height, s.apex_height])
+	var w: Dictionary = report["wall_jump1"]
+	_check(w.dust and w.rebound_vx > 2 and w.rebound_vy > 0, "wall rebound", w)
+	var fall: Dictionary = report["fall75.0"]
+	_check(fall.peak_down_speed > 5 and fall.peak_down_speed < 200, "fall speed sane", fall)
+	floor_body.free()
+	print("[JAG] %s %d Hz checks=%d failures=%d" % ["PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
+	quit(int(failures > 0))
