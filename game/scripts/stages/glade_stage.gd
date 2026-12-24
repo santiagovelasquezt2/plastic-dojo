@@ -233,7 +233,9 @@ class Contacts:
 		var decks: Array = stage.get_meta(&"_one_way_decks", [])
 		var prev_y: float = p.y if is_inf(fighter._prev_pelvis_y) else fighter._prev_pelvis_y
 		var recovering := fighter.knocked_down or fighter._rise_time > 0.0
-		var rising_fast := hip.linear_velocity.y > 0.5
+		var pending_vy: float = fighter._impulse_vy if fighter._impulse_tick == Engine.get_physics_frames() else 0.0
+		var eff_vy: float = hip.linear_velocity.y + pending_vy
+		var rising_fast := eff_vy > 0.5
 		var active_deck: StaticBody3D = null
 		var catch_deck := false
 		if fighter._drop_time <= 0 and not is_instance_valid(fighter.grip):
@@ -245,16 +247,17 @@ class Contacts:
 				var gap: float = p.y - hit.position.y
 				var prev_gap: float = prev_y - hit.position.y
 				var retained: bool = (fighter._solid_deck == deck) or fighter.pelvis.get_collision_mask_value(ActiveRagdollFighter.PLATFORM)
-				var from_below := (not retained) and prev_gap < -0.08
 				var jumping_off := fighter._jumping and rising_fast
-				if not jumping_off and not (from_below and rising_fast):
+				# Never turn on a one-way deck or its downward SolidSlab while a
+				# non-retained fighter is still rising through it from below.
+				if not jumping_off and not (not retained and rising_fast):
 					if retained and gap < 0.93:
 						catch_deck = true
 						active_deck = deck
-					elif prev_gap >= -0.05 and (recovering or gap >= 0.71 or not rising_fast):
+					elif prev_gap >= -0.05 and (recovering or gap >= 0.71 or (eff_vy < -1.0 and prev_gap >= 0.0)):
 						catch_deck = true
 						active_deck = deck
-					elif recovering and gap >= 0.0 and not rising_fast:
+					elif recovering and gap >= 0.0:
 						catch_deck = true
 						active_deck = deck
 				if catch_deck:

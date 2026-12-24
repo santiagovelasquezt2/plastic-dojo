@@ -44,6 +44,7 @@ func _run() -> void:
 	await _check_stage_slabs()
 	await _check_floor_project_guard()
 	await _check_deck_slam_seam_crush()
+	await _check_deck_upward_passthrough()
 	await _check_deck_drop_through()
 	await _check_oob_rescue_vs_ringout()
 	print("[BREAKAGE_FALL] %s %d Hz assertions=%d failures=%d" %
@@ -215,6 +216,30 @@ func _check_deck_slam_seam_crush() -> void:
 	_check(worst1 > -0.06, "Glade LowerDeck 2-fighter crush worst_dy=%.3f" % worst1)
 	f1.free()
 	f2.free()
+	stage.free()
+	await physics_frame
+
+
+func _check_deck_upward_passthrough() -> void:
+	var stage: Node3D = preload("res://scenes/stages/glade.tscn").instantiate()
+	stage.scale = Vector3.ONE * H
+	root.add_child(stage)
+	await _ticks(2)
+	var deck_y := 2.40 * H
+	var f: ActiveRagdollFighter = FIGHTER.instantiate()
+	f.position = Vector3(1.46 * H, deck_y - 1.2, 0)
+	root.add_child(f)
+	f.knocked_down = true
+	f._down_time = 1.0
+	f.grounded = false
+	for limb: RigidBody3D in f.bodies.values():
+		limb.linear_velocity = Vector3(1.5, 10.0, 0.0)
+	var peak := -INF
+	for _t in roundi(0.55 * hz):
+		await physics_frame
+		peak = maxf(peak, f.pelvis.global_position.y)
+	_check(peak > deck_y + 0.8, "knocked-down fighter launches cleanly up through UpperDeck (peak=%.3f deck=%.3f)" % [peak, deck_y])
+	f.free()
 	stage.free()
 	await physics_frame
 

@@ -252,6 +252,8 @@ var _prev_pelvis_y := INF
 var _deck_grace_t := 0.0
 var _solid_deck: StaticBody3D
 var _last_safe_pos := Vector3.INF
+var _impulse_tick := -1
+var _impulse_vy := 0.0
 var _projectiles: Array[LightningBall] = []
 var _charges := 0
 var _next_pulse := 0.0
@@ -790,14 +792,14 @@ func _probe_floor() -> void:
 	var floor_hit := _cast_support(start, start + Vector3.DOWN * FLOOR_REACH, WORLD)
 	var was_on_deck := _on_deck
 	_on_deck = false
-	if _drop_time <= 0 and (knocked_down or _rise_time > 0 or pelvis.linear_velocity.y < 0.5 or (was_on_deck and not _jumping)) and not is_instance_valid(grip):
+	if _drop_time <= 0 and (was_on_deck and not _jumping or pelvis.linear_velocity.y <= 0.5) and not is_instance_valid(grip):
 		var top_y := maxf(start.y, _prev_pelvis_y) + 0.05
 		var deck := _cast_support(Vector3(start.x, top_y, start.z), start + Vector3.DOWN * FLOOR_REACH, PLATFORM)
 		if not deck.is_empty():
 			var prev_gap: float = _prev_pelvis_y - deck.position.y
 			var cur_gap: float = start.y - deck.position.y
 			var min_gap := 0.0 if knocked_down or _rise_time > 0 else (0.15 if was_on_deck else 0.71)
-			if cur_gap >= min_gap or (prev_gap >= 0.0 and pelvis.linear_velocity.y <= 0.5):
+			if cur_gap >= min_gap or (prev_gap >= 0.0 and (was_on_deck or ((knocked_down or _rise_time > 0 or pelvis.linear_velocity.y < -1.0) and pelvis.linear_velocity.y <= 0.5))):
 				floor_hit = deck
 				_on_deck = true
 	if _on_deck:
@@ -1216,6 +1218,11 @@ func _stop_meditating() -> void:
 
 
 func _push(delta_v: Vector3) -> void:
+	var tick_now := Engine.get_physics_frames()
+	if _impulse_tick != tick_now:
+		_impulse_tick = tick_now
+		_impulse_vy = 0.0
+	_impulse_vy += delta_v.y
 	for body in _parts:
 		body.apply_central_impulse(delta_v * body.mass)
 
