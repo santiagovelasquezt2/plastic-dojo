@@ -38,6 +38,7 @@ func _run() -> void:
 	for rate in [60, 120]:
 		hz = rate
 		Engine.physics_ticks_per_second = hz
+		_awards()
 		events.clear()
 		_arena()
 	_menus_and_solo()
@@ -158,6 +159,31 @@ func _rotation(bank: Bank) -> void:
 	_check(seen.size() == 3, "take coverage")
 	second.free()
 	bank.stop_all()
+
+
+func _awards() -> void:
+	var bank := _new_bank()
+	var seen := {}
+	var started := []
+	bank.event_started.connect(func(key, ticket, _take):
+		started.append(String(key))
+		seen[bank._active[ticket].player.stream] = true)
+	bank.award(0)
+	bank.award(5)
+	_check(started.is_empty(), "only medal tiers trigger an award")
+	for tier in range(1, 5):
+		bank.award(tier)
+		bank.award(tier)
+		for tick in roundi(.2 * hz):
+			bank._physics_process(1.0 / hz)
+	bank.play_event(&"reward.all_challenges")
+	_check(started == ["reward.bronze", "reward.silver", "reward.gold", "reward.plastic",
+			"reward.all_challenges"], "independent reward triggers and per-tier retrigger gate")
+	_check(seen.size() == 5, "each reward uses its own decoded stream")
+	for tick in 2 * hz:
+		bank._physics_process(1.0 / hz)
+	_check(bank._active.is_empty(), "reward tails release the sting slots")
+	bank.free()
 
 
 func _limits(bank: Bank) -> void:

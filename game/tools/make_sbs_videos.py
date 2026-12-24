@@ -42,13 +42,19 @@ REELS = {
              ("down", "rise", "down", "rise")),
     ],
     "04_weapon_pot_hits": [
-        Shot("staff", "Staff swing and throw", TUTORIAL, 79.18, 78, ("hit", "throw", "hit")),
+        Shot("staff", "Staff swing and throw", TUTORIAL, 79.18, 78,
+             ("ground_target", "jump", "deck", "target", "target", "throw", "target", "flat")),
         Shot("clay_pot", "Ceramic pot", TUTORIAL, 65.63, 72, ("throw", "hit", "shatter")),
+        Shot("staff_turn", "Staff full turn", TUTORIAL, 78.3783, 28, ("turn", "hit", "recoil")),
+        Shot("staff_deck", "Staff platform targets", TUTORIAL, 79.18, 78,
+             ("jump", "deck", "target", "target")),
+        Shot("staff_duel", "Staff duel and rebound", TUTORIAL, 79.18, 78, ("hit", "throw", "hit")),
+        Shot("shuriken", "Shuriken throw", "Q6nyGszGClM", 111.6, 36, ("throw", "flight", "target")),
     ],
     "05_stage_hazards": [
-        Shot("whale_restaurant", "Whale Restaurant", "0q06WJR4-4k", 214.2, 72, ("water",)),
-        Shot("lion_temple", "Lion Temple", "f7fM3VLyGVg", 2.15, 75),
-        Shot("windmill", "Windmill", "cOZJkHw1MEw", 107.0, 72),
+        Shot("whale_restaurant", "Whale Restaurant", "0q06WJR4-4k", 214.2, 72, ("punch", "punch", "punch")),
+        Shot("lion_temple", "Lion Temple", "f7fM3VLyGVg", 2.15, 75, ("dash", "kick", "P1 hp 0")),
+        Shot("windmill", "Windmill", "cOZJkHw1MEw", 107.0, 72, ("deck", "punch", "punch", "lightning_explosion")),
     ],
     "06_stage_showcase": [
         Shot("glade", "Glade", "4FBm7_KmQbI", 100.0, 45),
@@ -59,47 +65,63 @@ REELS = {
     ],
     "07_aerial_walljump": [
         # Align the aerial contacts to T 2496 and V2 3052.
-        Shot("air_punch", "Aerial punch", TUTORIAL, 41.175, 32, ("air_punch", "punch")),
-        Shot("air_kick", "Aerial kick", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick")),
+        Shot("air_punch", "Aerial punch", TUTORIAL, 41.175, 32, ("air_punch", "target", "punch")),
+        Shot("mo6_air_punch", "Aerial punch on the upper deck", TUTORIAL, 41.175, 32, ("air_punch", "punch", "break", "upper_deck"), warmup=10),
+        Shot("air_kick", "Aerial kick", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick", "break", "upper_deck"), warmup=10),
         # The study uses the tree turn and the two plank launches as pose references.
-        Shot("wall_jump", "Wall jump", TUTORIAL_V2, 51.8, 36, ("wall_jump",)),
-        Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49, ("double_jump",)),
+        Shot("wall_jump", "Wall jump", TUTORIAL_V2, 51.8, 36, ("brace", "wall_dust", "wall_jump"), warmup=10),
+        Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49,
+             ("double_jump", "layout", "upper_deck", "deck_visible"), warmup=10),
+        Shot("ledge_swing", "Ledge catch and release", TUTORIAL, 215.1149, 129,
+             ("pin", "inversion", "return", "release", "crossed"), warmup=10),
+        Shot("air_dive", "Diving strike", "gZvqGoZZ3Ys", 233.8, 41, ("dive", "dive_burst"), warmup=25),
     ],
     "08_chi_moves": [
         # T 9509 release and V2 20159 ground contact.
         Shot("lightning_ball", "Lightning ball", TUTORIAL, 157.724233, 38,
              ("lightning_ball", "lightning_explosion")),
-        Shot("slam", "Chi slam", TUTORIAL_V2, 334.916667, 47, ("chi_charge", "slam", "P2 hp 90")),
-        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 39, ("meditate", "chi_pulse"), warmup=15),
-        Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 26, ("firefly", "firefly_burst")),
+        Shot("slam", "Chi slam", TUTORIAL_V2, 334.916667, 47, ("chi_charge", "slam", "P2 hp 80")),
+        Shot("tutorial_meditate", "Meditation", TUTORIAL, 137.470667, 50, ("meditate", "chi_pulse")),
+        Shot("firefly", "Firefly dash", TUTORIAL_V2, 318.8, 38, ("firefly", "firefly_burst")),
     ],
     "09_grab_throw_taunt": [
-        Shot("grab_hold", "Grab and hold", TUTORIAL, 89.539455, 34, ("grab", "hold")),
+        Shot("grab_hold", "Grab and hold", TUTORIAL, 89.539455, 34, ("grab", "hold", "carry_jump")),
         # Include the grab windup before the second throw, tree flash at T 5622.
         Shot("wall_slam", "Throw and wall slam", TUTORIAL, 92.926167, 46,
              ("grab", "throw", "wall_slam")),
-        Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",)),
-        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=38),
+        # The Survival prompt identifies the escape mechanic but not the input.
+        Shot("grab_escape", "Struggle and escape", "Q6nyGszGClM", 69.6, 56,
+             ("grab", "hold", "sweep", "struggle", "escape"), warmup=30),
+        Shot("park_taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",), warmup=4),
+        Shot("windmill_victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=19),
     ],
     "10_weapons_carry": [
-        Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
-        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit")),
-        Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("clay_pot", "throw", "hit")),
+        Shot("nunchaku", "Nunchaku swing", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "lean", "planted")),
+        Shot("fish", "Fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "down")),
+        Shot("mo6_fish", "Full fish swing", "n7a2gDxcmUo", 1406.071633, 30, ("fish", "hit", "launch", "retained")),
+        Shot("pot_carry", "Pot carry", TUTORIAL, 65.982589, 45, ("grab", "clay_pot", "throw", "hit", "shatter")),
         # V2 5326 is the two-hand carry reference shared by pots and crates.
-        Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck")),
+        Shot("crate_carry", "Crate carry", TUTORIAL_V2, 88.766667, 40, ("crate", "deck"), warmup=14),
+        # 5bf 14072–14164 shows the actual crate, including a contested break.
+        Shot("crate_break", "Crate pickup and break", "5bfIZyc1oE0", 234.767867, 53,
+             ("grab", "crate", "descent", "throw", "hit", "shatter"), warmup=8),
+        # Keep the earlier contact regressions separate from the planted comparisons.
+        Shot("nunchaku_contact", "Nunchaku contact", "I7P-Lvms5Lg", 14.815, 35, ("nunchaku", "hit")),
+        Shot("fish_combo", "Two aimed fish swings", "n7a2gDxcmUo", 1406.071633, 30,
+             ("fish", "hit", "hit", "jump")),
     ],
     # object_grab_throw/measurements.json. Align the releases to run 4010,
     # right 3792, goal 646 and the flash before staff_floor 7289.
     "11_object_grab_throw": [
         Shot("pot_arc", "Ceramic pot grab and throw", TUTORIAL, 65.732633, 57,
              ("grab", "hold", "throw", "ascent", "descent", "hit", "shatter")),
-        # Preroll both vessels. The intact one on the left is rebound 3800.
-        Shot("pot_pair", "Pot rebound and shatter", TUTORIAL, 63.146422, 27,
-             ("fall", "throw", "contact", "bounce", "hit", "shatter"), warmup=26),
+        # Contact and fracture belong to the thrown vessel. Catch the intact pot next.
+        Shot("pot_pair", "Pot throw and shatter", TUTORIAL, 63.146422, 27,
+             ("throw", "contact", "hit", "shatter", "catch"), warmup=26),
         Shot("fish_arc", "Fish grab and arc", "f7fM3VLyGVg", 20.655, 48,
-             ("grab", "hold", "throw", "ascent", "descent")),
+             ("grab", "hold", "throw", "ascent", "descent", "score")),
         Shot("staff_slide", "Staff throw and settle", TUTORIAL_V2, 120.55, 75,
-             ("grab", "hold", "throw", "slide", "settle")),
+             ("grab", "hold", "throw", "slide", "hit", "settle")),
     ],
     # fighter_grab_throw/measurements.json. G latch 5387, H release 10307,
     # D bank contact 14232 and C/U carry into the upward release 11706.
@@ -107,11 +129,58 @@ REELS = {
         Shot("grip_lift", "Grab and carry", TUTORIAL, 89.556133, 39,
              ("grab", "latch", "hold", "carry")),
         Shot("wall_rebound", "Lateral throw and wall rebound", TUTORIAL_V2, 170.725, 111,
-             ("grab", "carry", "throw", "wall_slam", "rebound", "floor", "slide", "settle")),
+             ("grab", "carry", "throw", "wall_slam", "rebound", "ring", "floor", "slide", "settle")),
         Shot("bank_slide", "Downward throw and slide", "bYCJoRnUvY8", 473.3, 90,
-             ("grab", "carry", "throw", "floor", "slide", "settle")),
+             ("grab", "carry", "throw", "floor", "slide", "settle", "rise")),
         Shot("up_toss", "Upward toss and floor bounce", TUTORIAL_V2, 192.75, 138,
-             ("grab", "carry", "throw", "ascent", "descent", "floor", "floor_bounce", "rise")),
+             ("grab", "carry", "throw", "ascent", "descent", "floor", "floor_bounce", "rise"), warmup=34),
+    ],
+    "13_heavy_strikes_block": [
+        # T 2659 and V2 3052 are the first missing target frames. T 6739
+        # is the single-support kick at the end of the tutorial string.
+        Shot("punch_heavy", "Heavy punch", TUTORIAL, 44.19415, 27,
+             ("punch_heavy", "break"), warmup=10),
+        Shot("kick_heavy_ground", "Grounded heavy kick", TUTORIAL, 112.245467, 20,
+             ("kick_heavy_ground", "kick", "down"), warmup=10),
+        Shot("kick_heavy_flying", "Flying heavy kick", TUTORIAL_V2, 50.4, 29,
+             ("kick_heavy_flying", "break", "upper_deck"), warmup=10),
+        Shot("block", "Side and overhead guard", TUTORIAL, 190.907383, 36,
+             ("side_guard", "block", "high_guard", "side_return"), warmup=10),
+    ],
+    "14_getup_prone_combo": [
+        # Whale Restaurant, red pointer. Pre-roll the knock so S 9260
+        # is the face-down landing, then follow the whole rise.
+        Shot("getup_prone", "Face-down recovery", "sD5j8GSyq4k", 154.133333, 25,
+             ("down", "rise", "getup_prone", "standing"), warmup=20),
+        Shot("combo_drop_in", "Launch and drop-in", TUTORIAL, 109.7096, 56,
+             ("punch", "punch", "punch", "down", "cross_under", "recovery_ring", "rise"), warmup=10),
+        Shot("combo_launch", "Kick string and canopy launch", TUTORIAL, 111.377933, 72,
+             ("cross_under", "rise", "kick", "punch", "punch", "kick", "down", "canopy"), warmup=65),
+    ],
+    # Keep the tracked, two-fighter takes distinct from the solo lesson
+    # discs and the guarded, two-charge slam in reel 08.
+    "15_chi_duels": [
+        Shot("duel_lightning", "Lightning ball duel", TUTORIAL, 157.724233, 38,
+             ("lightning_ball", "lightning_explosion")),
+        Shot("duel_slam", "One-charge slam", TUTORIAL_V2, 334.916667, 47,
+             ("chi_charge", "slam", "P2 hp 90")),
+        Shot("duel_firefly", "Firefly contact", TUTORIAL_V2, 318.8, 26,
+             ("firefly", "firefly_burst")),
+    ],
+    # Keep the directed Glade poses separate from the solo tutorial,
+    # City Park hill and four-player Windmill match in reels 08 and 09.
+    "16_directed_poses": [
+        Shot("meditate", "Meditation", TUTORIAL, 137.470667, 39, ("meditate", "chi_pulse"), warmup=15),
+        Shot("taunt", "Taunt", "1ueveCIqD-Q", 37.104, 29, ("taunt",)),
+        Shot("victory", "Victory pose", "cOZJkHw1MEw", 261.733333, 41, ("victory",), warmup=38),
+    ],
+    # Keep the two-fighter camera and contact probes alongside the solo
+    # practice discs, tree turn and bridge crossing in reel 07.
+    "17_aerial_duels": [
+        Shot("duel_air_punch", "Aerial punch duel", TUTORIAL, 41.175, 32, ("air_punch", "punch")),
+        Shot("duel_air_kick", "Aerial kick duel", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick")),
+        Shot("duel_wall_jump", "Wall rebound", TUTORIAL_V2, 51.8, 36, ("wall_jump",)),
+        Shot("duel_double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49, ("double_jump",)),
     ],
 }
 

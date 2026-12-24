@@ -1465,8 +1465,25 @@ def master(mix, score):
     return out
 
 
+# Audition rounds from research/audio/music-v3.md. Each later take must
+# gain at least 0.3 against the installed one in the same paired review.
+RELEASE_TAKE = {
+    "menu": 3, "editor": 3, "forest": 3, "groove": 2,
+    "tutorial": 3, "reeds": 3, "twang": 3, "plucks": 3,
+}
+
+
 def render(score):
     name = score["id"]
+    if name in TARGETS:
+        take = RELEASE_TAKE[name]
+        if take == 1:
+            from gen_music_audio_v2 import synthesize
+            return synthesize(score, TARGETS[name])
+        if take in (2, 3):
+            from gen_music_audio_v3 import synthesize
+            return synthesize(score, TARGETS[name], refined=take == 3)
+        raise ValueError(f"Unknown take {take} for {name}")
     mix = master(perform(score), score)
     measured = pyln.Meter(RATE).integrated_loudness(mix)
     scale = min(10**((TARGETS.get(name, score["draft_lufs"])-measured)/20), .92/np.abs(mix).max())
@@ -1476,11 +1493,11 @@ def render(score):
 MUSIC = Path(__file__).resolve().parents[1]/"assets/audio/music"
 
 
-def encode(pcm, path):
+def encode(pcm, path, quality=2):
     # Fixed stream serial and no date, title or build-path tags.
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE),
                     "-ac", "2", "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact",
-                    "-flags:a", "+bitexact", "-c:a", "libvorbis", "-q:a", "2",
+                    "-flags:a", "+bitexact", "-c:a", "libvorbis", "-q:a", str(quality),
                     "-threads", "1", str(path)], input=pcm.tobytes(), check=True)
 
 
@@ -1531,7 +1548,11 @@ def main():
             if not args.ship:
                 sf.write(ogg.with_suffix(".wav"), pcm, RATE, subtype="PCM_16")
             if args.ogg or args.ship:
-                encode(pcm, ogg)
+                if RELEASE_TAKE.get(name) in (2, 3):
+                    from gen_music_audio_v3 import QUALITY
+                    encode(pcm, ogg, QUALITY)
+                else:
+                    encode(pcm, ogg)
             print(name, len(pcm), "frames", flush=True)
             del pcm
         if release:

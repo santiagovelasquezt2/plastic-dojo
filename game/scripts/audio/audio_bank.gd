@@ -19,7 +19,7 @@ const CUES := {
 	&"menu_click": preload("res://assets/audio/menu_click.wav"),
 }
 const MAX_VOICES := 16
-@export_range(-60.0, 0.0) var volume_db := -8.0
+@export_range(-60.0, 0.0) var volume_db := -5.5
 @export var bus: StringName = &"Master"
 @export var audition_reserved := false
 const DIRECTORY := "res://assets/audio/sfx/"
@@ -67,6 +67,8 @@ class Slot extends AudioStreamPlayer2D:
 
 
 static var manifest: Dictionary = {}
+## Procedural kung-fu foley (AU-1/AU-2). Kept apart from the 113 studied events.
+static var foley: Dictionary = {}
 static var _room_users := 0
 static var _room_effect: AudioEffectDelay
 var _using_room := false
@@ -83,6 +85,8 @@ func _ready() -> void:
 	_rng.seed = SEED
 	if manifest.is_empty():
 		manifest = JSON.parse_string(FileAccess.get_file_as_string(DIRECTORY + "sfx_manifest.json"))
+	if foley.is_empty():
+		foley = JSON.parse_string(FileAccess.get_file_as_string(DIRECTORY + "foley/foley_manifest.json"))
 	set_physics_process(false)
 
 
@@ -211,7 +215,7 @@ func play_kick_swing(ctx: Dictionary, startup_ms: float) -> int:
 func play_throw_air(ctx: Dictionary, flight_ms := 0.0) -> int:
 	var air := ctx.duplicate()
 	air.offset_ms = maxf(0, flight_ms - THROW_LEAD_MS)
-	air.gain_db = float(ctx.get("gain_db", 0)) - 16
+	air.gain_db = float(ctx.get("gain_db", 0)) - 25
 	air.air_rate = .77
 	return play_event(&"whip_wuff", air)
 
@@ -224,11 +228,11 @@ func play_heavy_swing(ctx: Dictionary, startup_ms: float) -> int:
 
 
 func play_event(event_id: StringName, ctx := {}) -> int:
-	if not manifest.has(event_id):
+	if not manifest.has(event_id) and not foley.has(event_id):
 		if event_id in VOICE_KEYS:
 			return _voice_event(event_id, ctx)
 		return 0
-	var row: Dictionary = manifest[event_id]
+	var row: Dictionary = manifest[event_id] if manifest.has(event_id) else foley[event_id]
 	if row.has("voice_id"):
 		return _voice_event(row.voice_id, ctx)
 	if row.muted and not audition_reserved:
@@ -246,9 +250,11 @@ func play_event(event_id: StringName, ctx := {}) -> int:
 	var pitch := pow(2, _rng.randf_range(-jitter, jitter) / 1200.0)
 	if event_id == &"whip_wuff":
 		pitch *= float(ctx.get("air_rate", 1))
+	var vol_jitter := float(row.get("vol_jitter_db", 0.0))
+	var db_jitter := _rng.randf_range(-vol_jitter, vol_jitter) if vol_jitter > 0.0 else 0.0
 	var stage := spatial(ctx.position) if ctx.has("position") else Vector2.ZERO
 	var intensity := clampf(ctx.get("intensity", 1.0), 0.0, 1.0)
-	var gain := stage.y + float(ctx.get("gain_db", 0)) + lerpf(-14, 0, sqrt(intensity))
+	var gain := stage.y + float(ctx.get("gain_db", 0)) + lerpf(-14, 0, sqrt(intensity)) + db_jitter
 	# A predictable future picture may be supplied by the caller. Otherwise
 	# the earliest safe start for a negative offset is the contact itself.
 	var edge := float(ctx.get("offset_ms", row.onset_offset_ms))
@@ -310,7 +316,7 @@ func _start(voice: Slot) -> void:
 	voice.position = get_viewport().get_canvas_transform().affine_inverse() * Vector2(
 			center.x * (1.0 + voice.pan), center.y)
 	# Keep the same virtual lifetimes and stealing under the Dummy driver.
-	if AudioServer.get_driver_name() != "Dummy":
+	if AudioServer.get_driver_name() != "Dummy" or not Engine.get_write_movie_path().is_empty():
 		voice.play()
 
 

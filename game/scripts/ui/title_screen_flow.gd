@@ -4,15 +4,17 @@ extends Node
 const Title := preload("res://scripts/ui/title_screen.gd")
 const Lobby := preload("res://scripts/ui/controller_lobby.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
+const SoloChallenges := preload("res://scripts/challenges/solo_challenges.gd")
 
 var title := Title.new()
 @onready var host := get_parent()
 @onready var menu: Control = host.menu
 @onready var pads: Router = menu.pads
 @onready var panel: Control = menu.controllers
-var direct_lobby := false
 var party := false
 var quick_play := false
+## Quick Match was opened from the Multiplayer page, so Back returns there.
+var quick_from_menu := false
 var borrowed := -1
 var restore_keyboard := false
 var replay: Callable
@@ -37,6 +39,8 @@ func _ready() -> void:
 	title.reset.connect(_reset)
 	title.selected.connect(_select)
 	title.quick.play.connect(_quick_match)
+	title.quick.cancelled.connect(_quick_cancelled)
+	menu.quick_requested.connect(_quick_from_menu)
 	add_child(title)
 
 
@@ -62,7 +66,9 @@ func _input(event: InputEvent) -> void:
 	# Gate menu input before it can change the legend family or reserve seats.
 	if event is not InputEventJoypadButton and event is not InputEventJoypadMotion:
 		return
-	if title.waiting or panel.players:
+	# Let Pads consume returning controllers' claims before a menu press
+	# can transfer host ownership or launch an item.
+	if title.waiting or panel.players or host.selector or pads.is_claimant(event.device):
 		return
 	# Guests may still be holding a direction when the round ends. Let
 	# releases reach Pads so no combat state latches into the next round.
@@ -76,9 +82,12 @@ func _input(event: InputEvent) -> void:
 			return
 	elif host.has_node("SoloChallenges") and not host.get_node("SoloChallenges").menu.visible:
 		return
+	if menu_owner >= 0 and pads.remembered_kind(menu_owner).is_empty():
+		var humans := Lobby.human_seats()
+		menu_owner = humans.front() if humans else -1
 	if menu_owner >= 0 and pads.seat_device(menu_owner) == event.device:
 		return
-	if menu_owner < 0 or (pads.seat_device(menu_owner) < 0 and menu_owner not in pads.keyboard_seats):
+	if menu_owner < 0 or pads.remembered_kind(menu_owner).is_empty():
 		if event is InputEventJoypadButton and event.pressed and (
 				pads.event_action(event) == &"pause" or pads.ui_action(event) == &"ui_accept"):
 			menu_owner = pads.join(event.device)
@@ -97,13 +106,12 @@ func home() -> void:
 
 func _select(item: int) -> void:
 	title.hide()
-	direct_lobby = item == Title.Item.PLAYERS
 	match item:
-		Title.Item.PLAYERS, Title.Item.MULTIPLAYER:
+		Title.Item.MULTIPLAYER:
 			menu.show()
-			if direct_lobby:
-				panel.open(true)
 		Title.Item.CHALLENGES: host._open_scene("res://scenes/challenges/solo_challenges.tscn")
+		Title.Item.TUTORIAL: host._open_scene("res://scenes/challenges/solo_challenges.tscn",
+				SoloChallenges.Mode.TUTORIAL)
 		Title.Item.EDITOR: host._open_scene("res://scenes/ui/character_editor.tscn")
 
 
@@ -123,13 +131,30 @@ func _lobby_closed(play: bool) -> void:
 	if play:
 		host._start_match(menu.STAGES[menu.stage_index], menu.MODES[menu.mode_index],
 				menu.team, menu.time_limits[menu.time_index], menu.score_limit, menu.damage_scoring and menu.mode_index == 0)
-	elif direct_lobby or menu_owner < 0:
+	elif menu_owner < 0:
 		home()
+
+
+func _quick_from_menu() -> void:
+	# Quick Match is not one of the 5 console Main Menu lines; the couch front end
+	# offers it from the Multiplayer page (R1). The card draws over the cover.
+	menu.hide()
+	title.show()
+	title.quick.open()
+	quick_from_menu = true
+
+
+func _quick_cancelled() -> void:
+	if quick_from_menu:
+		quick_from_menu = false
+		title.hide()
+		menu.show()
 
 
 func _quick_match() -> void:
 	var quick := title.quick
 	quick_play = true
+	quick_from_menu = false
 	borrowed = menu_owner
 	if borrowed > 0:
 		# Keyboard reservations live outside the pad slots. As in Solo,
@@ -147,11 +172,11 @@ func _quick_match() -> void:
 	host._start_match(menu.STAGES[quick.resolve_stage()], menu.MODES[quick.mode], false, 180, 0, false)
 
 
-func before_match(restart: Callable) -> void:
+func before_match(restart: Callable, selected := false) -> void:
 	replay = restart
 	title.hide()
 	pads.auto_join = true
-	if not quick_play and not replaying:
+	if not quick_play and not replaying and not selected:
 		roster(Lobby.human_seats())
 	replaying = false
 
@@ -173,5 +198,8 @@ func after_match(arena: Node) -> void:
 		menu_owner = borrowed
 	borrowed = -1
 	quick_play = false
-	roster(Lobby.human_seats())
+	var humans := Lobby.human_seats()
+	if menu_owner not in humans:
+		menu_owner = humans.front() if humans else -1
+	roster(humans)
 	home()

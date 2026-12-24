@@ -27,6 +27,21 @@ const LIGHTNING := &"chi_lightning_slam"
 const MEDITATE := &"chi_meditate_firefly"
 const WHIP := &"weapon_nunchaku_fish"
 const FISH_REST := Vector2(-18, 48)
+# Hip, spine, head, rear arm and leg, lead arm and leg. Load over
+# the shoulder before driving the wrist through the contact plane.
+const SHORT_SWING := [
+	[0, 0, 3, 4, -22, 28, -5, -20, -18, 48, 26, -10],
+	[8, 10, 36, 9, 36, 113, 6, -37, 113, 207, 52, -7],
+	[15, 8, 33, 8, 54, 127, 15, -48, 162, 213, 49, -13],
+	[20, 1, 6, -2, 44, 93, 7, -32, 142, 169, 43, -8],
+	[25, -9, -23, -5, -18, 40, -8, -30, 93, 83, 45, -13],
+	[32, -6, -18, 5, -42, 32, 4, -38, 33, 56, 47, -25],
+]
+const PRESS := [
+	[0, -8, -26, -7, 55, 89, -30, -44, 80, 92, 62, 0],
+	[5, -12, -25, -5, 98, 132, 18, -59, 105, 124, 62, -16],
+	[12, 0, -1, 0, 123, 199, 8, -21, 123, 174, 26, -6],
+]
 const PROP_THROW := &"weapon_pot_shuriken_throw"
 const CARRY := &"pot_crate_carry"
 const TAUNT := &"taunts_victory"
@@ -108,6 +123,7 @@ const GAIN := {&"anticipation": 0.78, &"startup": 1.15, &"active": 1.30,
 const PARENT := [-1, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9]
 const MARGIN_LIMIT := [0, 37, 44, 170, 143, 122, 135, 170, 143, 122, 135]
 static var _clips := {}
+static var _directed_clips := {}
 
 
 class Pose:
@@ -182,7 +198,7 @@ class Pose:
 				out[i + 4] = tmp
 		return out
 
-	func _project(previous: Array) -> Array[float]:
+	func _project(previous: Array, directed: bool) -> Array[float]:
 		var spine := bearing("spine")
 		var head := bearing("head")
 		if space != &"abs_all" and clip != RUN:
@@ -223,7 +239,7 @@ class Pose:
 			out[8] = 68
 			out[3] = 12
 			out[4] = 94
-		if clip == TAUNT and take[0] < 140:
+		if directed and clip == TAUNT and take[0] < 140:
 			var victory: bool = take[0] == 57
 			var t := fposmod(tick - 57, VICTORY_PERIOD) if victory else tick
 			var key := performance_key(VICTORY_ARMS if victory else TAUNT_ARMS, t)
@@ -236,6 +252,16 @@ class Pose:
 			out[6] = out[5] + bend
 			out[9] = 55
 			out[10] = out[9] - bend
+		elif clip == TAUNT and take[0] == 57:
+			# Spread the hips through both dips. Keep the raised arm on
+			# the same shoulder stop as the fist crosses the crown.
+			var knee := out[6] - out[5]
+			out[5] = -absf(out[5])
+			out[6] = out[5] + knee
+			if wrapf(out[3] - spine, -180, 180) < -MARGIN_LIMIT[3]:
+				var elbow := out[4] - out[3]
+				out[3] = spine + MARGIN_LIMIT[3]
+				out[4] = out[3] + elbow
 		if clip == PRONE:
 			# Face down, then step the legs under the rolling chest.
 			for i in [0, 1, 2, 3, 4, 7, 8]:
@@ -270,7 +296,7 @@ class Pose:
 				out[7] = lerpf(-93, 94, smoothstep(10, 17, tick))
 		if previous:
 			out[0] = previous[0] + wrapf(out[0] - previous[0], -180, 180)
-		if clip == MEDITATE and tick < 206:
+		if directed and clip == MEDITATE and tick < 206:
 			# Fold both shins inward, passing through extension only while
 			# changing knee polarity at the two profile transitions.
 			var fold := smoothstep(12, 18, tick) * clampf((192 - tick) / 6, 0, 1)
@@ -295,6 +321,11 @@ class Pose:
 			if recover > 0:
 				for i in out.size():
 					out[i] = lerpf(out[i], measured[i], recover)
+		elif clip == MEDITATE and take[0] == 0:
+			# Pass through extension at the turn, so half-ticks on
+			# either side of the window retain the correct polarity.
+			var distance := minf(absf(tick - LOTUS_WINDOW.x), absf(tick - LOTUS_WINDOW.y))
+			out[6] = out[5] + minf(absf(out[6] - out[5]), distance * 48)
 		return _local_hinges(out, previous, is_frontal_pose())
 
 	# Walk from leaves to root to measure original local angles before
@@ -332,6 +363,20 @@ class Pose:
 		return values
 
 
+# Optional per-performer direction. These are motor goals and ballistic
+# parameters, never world transforms. A negative height leaves gait in control.
+class Direction:
+	var pose: Array[float] = []
+	var height := -1.0
+	var stop_ticks := 0.0
+	var lift := 0.0
+	var air_lift := 0.0
+	var gravity := 0.0
+	var spine := 1.0
+	var wall_kick := Vector2(8.3, 5.7)
+	var knockdown := Vector3.ZERO
+
+
 # In the directed takes the belt is measured from the floor. The longer
 # source clips retain their original belt samples for normal playback.
 static var directed_take := &""
@@ -346,24 +391,29 @@ static func _vector(a: Array) -> Vector3:
 
 
 static func data(id: StringName) -> Dictionary:
-	if not _clips.has(id):
+	# A recorder may play both versions in the same process. Never reuse
+	# the hinge projections of a directed take for the live match.
+	var directed := (id == MEDITATE and directed_take == &"meditate") \
+		or (id == TAUNT and directed_take in [&"taunt", &"victory"])
+	var cache := _directed_clips if directed else _clips
+	if not cache.has(id):
 		var path := ProjectSettings.globalize_path("res://").path_join("../research/motion/%s/keyposes.json" % id)
 		var clip: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 		assert(clip.move_id == id and not clip.keyframes.is_empty(), "Invalid motion study " + path)
-		_clips[id] = clip
-		clip.hinges = _bake(id)
-	return _clips[id]
+		cache[id] = clip
+		clip.hinges = _bake(id, directed)
+	return cache[id]
 
 
 # Project once at capture rate. Work in hinge space, where opposite sides
 # of a folded elbow are far apart. Keep cuts independent and spread abrupt
 # changes over adjacent frames without shifting the whole take in time.
-static func _bake(id: StringName) -> Array:
+static func _bake(id: StringName, directed: bool) -> Array:
 	var track := []
 	for take in CLIP_SPEC[id].takes:
 		var previous := []
 		for frame in range(take[0], take[1] + 1):
-			previous = sample(id, frame)._project(previous)
+			previous = sample(id, frame)._project(previous, directed)
 			track.append(previous)
 		# Parent-first so a child's remaining travel accounts for its
 		# parent's rotation. Each correction stays between the two keys.
@@ -435,12 +485,11 @@ static func sample(id: StringName, tick: float) -> Pose:
 
 	p.stiffness = GAIN.get(p.phase, 1.0)
 	p.damping = 0.74 - 0.10 * clampf(absf(p.overshoot) / 20, 0, 1)
-	if id == MEDITATE and p.tick < 188:
+	if id == MEDITATE and p.tick < 188 and directed_take == &"meditate":
 		p.stiffness = 1.45
 		p.damping = 0.85
-		if directed_take == &"meditate":
-			p.root.y = lotus_height(p.tick)
-	elif id == TAUNT and p.tick < 140:
+		p.root.y = lotus_height(p.tick)
+	elif id == TAUNT and p.tick < 140 and directed_take in [&"taunt", &"victory"]:
 		p.stiffness = 1.35
 		p.damping = 0.8
 		if directed_take == &"victory" and p.tick >= 57:

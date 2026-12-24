@@ -7,6 +7,8 @@ signal action_released(seat: int, action: StringName)
 signal seat_joined(seat: int)
 signal seat_disconnected(seat: int)
 signal seat_reconnected(seat: int)
+signal seat_rerouted(seat: int)
+signal connections_settled
 signal match_join_requested(device: int)
 signal menu_convention_changed
 signal prompts_changed
@@ -21,6 +23,7 @@ var overscan := 2:
 const Actions := preload("res://scripts/input/input_actions.gd")
 const Device := preload("res://scripts/input/pad_device.gd")
 const SETTINGS := "user://input.cfg"
+const CLAIM_TIMEOUT := 30.0
 # Weak motor, strong motor, seconds.
 const RUMBLE := {
 	&"hit": Vector3(.42, .18, .08), &"big_hit": Vector3(.56, .66, .15),
@@ -68,14 +71,26 @@ var rumble_enabled := true:
 # Live match preference for newly joined pads. Preserve existing ownership
 # and fall back to ordinary signup when all human seats are occupied.
 var preferred_seats: Array[int] = []
+var claim_seat := -1
+var claim_cancelled := false
+var _claim_remaining := 0.0
+var _claim_filter: Callable
 var _seats: Array[Device] = [null, null, null, null]
+# Retain every reported interface until its actual removal. Only one live
+# input/rumble endpoint per physical controller belongs in _connected.
+var _devices: Dictionary[int, Device] = {}
 var _connected: Dictionary[int, Device] = {}
+var _hardware_ids: Array[int] = []
+var _removed := {}
+var _scan_queued := false
+var reconciling := false
 var _keys := [{}, {}]
 var _strengths := [{}, {}, {}, {}]
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process(false)
 	Actions.register()
 	# Headless runs start with an empty device list and factory defaults.
 	# Synthetic connections and explicit settings fixtures still use the
@@ -84,8 +99,7 @@ func _ready() -> void:
 		return
 	load_settings()
 	Input.joy_connection_changed.connect(_connection_changed)
-	for id in Input.get_connected_joypads():
-		_connection_changed(id, true)
+	_scan()
 
 
 static func classify(pad_name: String, guid := "", vendor = 0, product = 0) -> StringName:
@@ -96,35 +110,92 @@ static func classify(pad_name: String, guid := "", vendor = 0, product = 0) -> S
 
 
 func _connection_changed(id: int, connected: bool) -> void:
-	if connected:
-		var info := Input.get_joy_info(id)
+	# Godot defers this signal. By delivery time both the index and its
+	# metadata may refer to a different connection. Coalesce a whole burst.
+	if not connected:
+		_removed[id] = true
+	if not _scan_queued:
+		_scan_queued = true
+		_scan.call_deferred()
+
+
+func _enumerate() -> Dictionary[int, Device]:
+	var devices: Dictionary[int, Device] = {}
+	for id in Input.get_connected_joypads():
+		var info := Input.get_joy_info(id).duplicate()
+		info.mapped = Input.is_joy_known(id)
 		var pad := Device.new(id, Input.get_joy_name(id), Input.get_joy_guid(id), info)
-		print_verbose("[Pads] %s GUID=%s VID=%04x PID=%04x serial available=%s" % [
-			pad.label, pad.guid, info.get("vendor_id", 0), info.get("product_id", 0), not pad.serial.is_empty()])
-		_attach(pad)
-	else:
-		_detach(id)
+		devices[id] = pad
+		if not _devices.has(id) or not pad.same_report(_devices[id]):
+			print_verbose("[Pads] %s GUID=%s VID=%04x PID=%04x serial available=%s" % [
+				pad.label, pad.guid, int(info.get("vendor_id", 0)), int(info.get("product_id", 0)),
+				not pad.serial.is_empty()])
+	return devices
+
+
+func _scan() -> void:
+	_scan_queued = false
+	_reconcile(_enumerate())
+
+
+func _reconcile(current: Dictionary[int, Device]) -> void:
+	var had_pads := has_pads()
+	reconciling = true
+	# Retire all lost/reused indices before matching any owners. A real
+	# disconnect resets held state even if the same unit kept the same ID.
+	for id in _hardware_ids:
+		if _removed.has(id) or not current.has(id) or not _devices.has(id) or (
+				not current[id].same_report(_devices[id])):
+			_detach(id)
+	_removed.clear()
+	_hardware_ids = current.keys()
+	_hardware_ids.sort()
+	for id in _hardware_ids:
+		_attach(current[id])
+	reconciling = false
+	if has_pads() != had_pads:
+		_presence_changed()
+	connections_settled.emit()
+
+
+func _presence_changed() -> void:
+	if not has_pads():
+		_received_input = false
+		_set_prompt(&"keyboard")
+	elif not _received_input:
+		_set_prompt(_connected.values()[0].kind)
+	menu_convention_changed.emit()
 
 
 func _attach(pad: Device) -> void:
-	if _connected.has(pad.id):
+	if pad.id < 0:
+		return
+	if _devices.has(pad.id):
+		if pad.same_report(_devices[pad.id]):
+			return
 		_detach(pad.id)
-	# A backend may announce the new index before retiring the old one.
-	# A model name or GUID can be shared by multiple active pads.
+	_devices[pad.id] = pad
+	_devices.sort()
+	if pad.usable and not pad.needs_button:
+		_activate(pad)
+
+
+func _activate(pad: Device) -> void:
+	# Names and GUIDs can be shared by a whole group of identical pads.
+	# Only fold interfaces with unit evidence. Prefer wired while present.
 	for other in _connected.values():
 		if pad.identity_match(other) >= Device.Match.PATH:
-			_detach(other.id)
-			break
+			if pad.wired or not other.wired:
+				_reroute(other, pad)
+			return
 	_connected[pad.id] = pad
 	_connected.sort()
-	if _connected.size() == 1:
-		if not _received_input:
-			_set_prompt(pad.kind)
-		menu_convention_changed.emit()
-	# An exact identity takes priority over a transport alias. Never guess
-	# between two possible owners of a renamed pad.
+	if not reconciling and _connected.size() == 1:
+		_presence_changed()
+	# Only newly attached devices can be candidates. Never sweep up a
+	# spectator who was connected before the owners went missing.
 	var best := Device.Match.NONE
-	var owner := -1
+	var owners: Array[int] = []
 	for seat in Actions.SEATS:
 		var old := _seats[seat]
 		if not old or old.id >= 0:
@@ -132,31 +203,171 @@ func _attach(pad: Device) -> void:
 		var evidence := pad.identity_match(old)
 		if evidence > best:
 			best = evidence
-			owner = seat
-		elif evidence == best and best == Device.Match.ALIAS:
-			owner = -1
-	if owner >= 0:
-		if pad.serial.is_empty():
-			pad.serial = _seats[owner].serial
-		_assign(owner, pad)
+			owners.clear()
+		if evidence == best and best != Device.Match.NONE:
+			owners.append(seat)
+	if owners.is_empty():
+		return
+	if owners.size() == 1 and not _seats[owners[0]].needs_claim(pad, best):
+		_assign(owners[0], pad)
+		return
+	if _claim_group_full(owners):
+		return
+	for seat in owners:
+		var old := _seats[seat]
+		old.claimants.append(pad.id)
+		# Keep the final seat in a group explicit even when the last pad
+		# arrives late. A unique serial, path or distinct transport still wins.
+		for other in owners:
+			if other != seat:
+				old.mark_ambiguous(_seats[other])
+	_update_claim()
+
+
+func _reroute(previous: Device, pad: Device) -> void:
+	Input.stop_joy_vibration(previous.id)
+	previous.clear()
+	pad.clear()
+	pad.remember(previous)
+	_connected.erase(previous.id)
+	_connected[pad.id] = pad
+	_connected.sort()
+	var seat := _seats.find(previous)
+	if seat >= 0:
+		_seats[seat] = pad
+		_refresh(seat)
+		seat_rerouted.emit(seat)
+	else:
+		# Preserve a pending claim without giving it another vote.
+		for owner in _seats:
+			if owner and previous.id in owner.claimants:
+				owner.claimants.erase(previous.id)
+				owner.claimants.append(pad.id)
+	prompts_changed.emit()
 
 
 func _detach(id: int) -> void:
+	_devices.erase(id)
+	_devices.sort()
 	var pad := _connected.get(id) as Device
 	if not pad:
 		return
+	for other in _devices.values():
+		if other.usable and not other.needs_button and not _connected.has(other.id) and (
+				other.identity_match(pad) >= Device.Match.PATH):
+			_reroute(pad, other)
+			return
 	Input.stop_joy_vibration(id)
 	_connected.erase(id)
 	_connected.sort()
-	if _connected.is_empty():
-		_set_prompt(&"keyboard")
-		menu_convention_changed.emit()
+	if not reconciling and _connected.is_empty():
+		_presence_changed()
 	var seat := _seats.find(pad)
+	_remove_claimant(id)
 	pad.clear()
 	pad.id = -1
 	if seat >= 0:
 		_refresh(seat)
 		seat_disconnected.emit(seat)
+	_update_claim()
+
+
+## In a match, only prompt for the live human seats held by PadPause.
+## In menus all reservations participate, including borrowed Solo slots.
+func set_claim_filter(filter: Callable) -> void:
+	_claim_filter = filter
+	_update_claim()
+
+
+func claim_seats() -> Array[int]:
+	var seats: Array[int] = []
+	for seat in Actions.SEATS:
+		if disconnected(seat) and not _seats[seat].claimants.is_empty():
+			if not _claim_filter.is_valid() or _claim_filter.call(seat):
+				seats.append(seat)
+	return seats
+
+
+func is_claimant(id: int) -> bool:
+	for old in _seats:
+		if old and id in old.claimants:
+			return true
+	return false
+
+
+func _claim_group_full(owners: Array[int]) -> bool:
+	# Once this group has a waiting pad per player, a spectator plugging
+	# in mid-prompt cannot displace one, even with the same model and GUID.
+	# An alias that could also belong to a different group is not counted.
+	var waiting := 0
+	for id in _seats[owners[0]].claimants:
+		var matches: Array[int] = []
+		for seat in Actions.SEATS:
+			if _seats[seat] and id in _seats[seat].claimants:
+				matches.append(seat)
+		if matches == owners:
+			waiting += 1
+	return waiting >= owners.size()
+
+
+func _remove_claimant(id: int) -> void:
+	for old in _seats:
+		if old:
+			old.claimants.erase(id)
+
+
+func _update_claim(step := 0) -> void:
+	var seats := claim_seats()
+	var next := -1
+	if not seats.is_empty():
+		next = seats[0]
+		if claim_seat in seats:
+			next = seats[posmod(seats.find(claim_seat) + step, seats.size())]
+	if next != claim_seat:
+		claim_seat = next
+		claim_cancelled = false
+		_claim_remaining = CLAIM_TIMEOUT
+		set_process(next >= 0)
+	prompts_changed.emit()
+
+
+func _process(delta: float) -> void:
+	_claim_remaining -= delta
+	if _claim_remaining <= 0:
+		cancel_claim()
+
+
+func cancel_claim() -> void:
+	# A cancellation never frees the reservation or resumes the match.
+	claim_cancelled = true
+	set_process(false)
+	prompts_changed.emit()
+
+
+func _claim_input(event: InputEventJoypadButton) -> void:
+	if claim_seat < 0 or not event.pressed:
+		return
+	var button := event.button_index
+	if button not in Actions.BUTTONS or button in [JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
+		return
+	var action := ui_action(event)
+	if not claim_cancelled and action in [&"ui_left", &"ui_right"] and claim_seats().size() > 1:
+		_update_claim(1 if action == &"ui_right" else -1)
+	elif event.device not in _seats[claim_seat].claimants:
+		return
+	elif action == &"ui_cancel" or button == JOY_BUTTON_BACK:
+		cancel_claim()
+	elif claim_cancelled:
+		if action == &"ui_accept":
+			claim_cancelled = false
+			_claim_remaining = CLAIM_TIMEOUT
+			set_process(true)
+			prompts_changed.emit()
+	else:
+		var pad := _connected[event.device]
+		pad.clear()
+		pad.claim_button = button
+		_assign(claim_seat, pad)
 
 
 ## Only leave() releases a reservation. A disconnected owner still occupies
@@ -164,7 +375,7 @@ func _detach(id: int) -> void:
 func join(id: int, requested := -1, limit := Actions.SEATS) -> int:
 	var pad := _connected.get(id) as Device
 	limit = clampi(limit, 0, Actions.SEATS)
-	if not pad or requested >= limit:
+	if not pad or requested >= limit or is_claimant(id):
 		return -1
 	var seat := _seats.find(pad)
 	if seat >= 0:
@@ -190,11 +401,15 @@ func join(id: int, requested := -1, limit := Actions.SEATS) -> int:
 
 func _assign(seat: int, pad: Device) -> void:
 	var reconnect := _seats[seat] != null
+	if reconnect:
+		pad.remember(_seats[seat])
+		_remove_claimant(pad.id)
 	_seats[seat] = pad
 	_refresh(seat)
 	if is_inside_tree():
 		print("[Pads] P%d %s (%s, device %d)" % [seat + 1, pad.label, pad.kind, pad.id])
 	if reconnect:
+		_update_claim()
 		seat_reconnected.emit(seat)
 	else:
 		seat_joined.emit(seat)
@@ -211,7 +426,7 @@ func leave(seat: int) -> void:
 		_seats[seat].clear()
 	_seats[seat] = null
 	_refresh(seat)
-	prompts_changed.emit()
+	_update_claim()
 
 
 func join_keyboard(seat: int) -> bool:
@@ -221,6 +436,22 @@ func join_keyboard(seat: int) -> bool:
 	keyboard_seats.sort()
 	seat_joined.emit(seat)
 	return true
+
+
+## Close a gap between selected fighters without disconnecting a controller
+## or losing its identity, held buttons and reconnection reservation.
+func move_reservation(source: int, target: int) -> void:
+	assert(source > target and remembered_kind(target).is_empty())
+	if source in keyboard_seats:
+		keyboard_seats.erase(source)
+		keyboard_seats.append(target)
+		keyboard_seats.sort()
+	else:
+		_seats[target] = _seats[source]
+		_seats[source] = null
+	_refresh(source)
+	_refresh(target)
+	_update_claim()
 
 
 ## SoloArena reads seat zero for actions, axes, hotplug and rumble. Lend it
@@ -234,7 +465,7 @@ func swap_pad_slots(seat: int) -> void:
 	_seats[seat] = first
 	_refresh(0)
 	_refresh(seat)
-	prompts_changed.emit()
+	_update_claim()
 
 
 func seat_label(seat: int) -> String:
@@ -316,8 +547,36 @@ func combat_action(event: InputEvent, action: StringName) -> StringName:
 	return action
 
 
+func _control_press(event: InputEvent) -> bool:
+	return event is InputEventJoypadButton and event.pressed and event.button_index in Actions.BUTTONS and (
+			event.button_index not in [JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1])
+
+
+func _accept_device(event: InputEvent) -> bool:
+	var id := event.device
+	if _connected.has(id):
+		return true
+	var pad := _devices.get(id) as Device
+	if not pad:
+		# Standalone headless menu tests also send unenumerated shortcuts.
+		return DisplayServer.get_name() == "headless" and not has_pads() and not get_tree().paused
+	# Unmapped raw joysticks have no button count in Input.get_joy_info.
+	# Motion alone cannot prove this is a controller or resume a match.
+	if not pad.usable or not pad.needs_button or not _control_press(event):
+		return false
+	pad.needs_button = false
+	_activate(pad)
+	if _seats.has(pad):
+		pad.claim_button = event.button_index
+		return false
+	return _connected.has(id)
+
+
 func _input(event: InputEvent) -> void:
 	if event.is_echo():
+		return
+	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not _accept_device(event):
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed:
 		_received_input = true
@@ -333,6 +592,19 @@ func _input(event: InputEvent) -> void:
 		held = _keys[seat]
 	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and _connected.has(event.device):
 		var pad := _connected[event.device]
+		if event is InputEventJoypadButton and pad.claim_button == event.button_index:
+			# Its release must not queue a guard or grab release after resume.
+			if not event.pressed:
+				pad.claim_button = JOY_BUTTON_INVALID
+			get_viewport().set_input_as_handled()
+			return
+		if seat < 0 and is_claimant(event.device):
+			# Consume the claim before it can double as Join, Start, a menu
+			# selection or a combat action on the first resumed tick.
+			get_viewport().set_input_as_handled()
+			if event is InputEventJoypadButton:
+				_claim_input(event)
+			return
 		if event is InputEventJoypadMotion:
 			if pad.motion(event) >= Actions.MENU_RELEASE:
 				_received_input = true
@@ -342,10 +614,15 @@ func _input(event: InputEvent) -> void:
 			elif get_tree().paused:
 				get_viewport().set_input_as_handled()
 			return
-		if event.pressed and event.button_index in Actions.BUTTONS and event.button_index not in [
-				JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
+		if _control_press(event):
+			pad.deliberate_press()
 			_received_input = true
 			_set_prompt(pad.kind)
+		if event.button_index not in Actions.BUTTONS or event.button_index in [
+				JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
+			# Preserve raw action edges for rebinding without forwarding
+			# system/capture buttons to menu or match shortcuts.
+			get_viewport().set_input_as_handled()
 		if seat < 0 and get_tree().paused:
 			# An unseated pad cannot accept the CPU/keyboard handoff on the
 			# disconnect card, resume a manual pause or navigate its options.
@@ -567,9 +844,10 @@ func rumble_preset(seat: int, preset: StringName) -> void:
 
 # Simulation only substitutes enumeration. Events take the normal viewport path.
 func simulate_connect(id: int, pad_name: String, guid := "", vendor := 0, product := 0,
-		serial := "", path := "", raw_name := "") -> void:
+		serial := "", path := "", raw_name := "", button_count := -1, mapped := true) -> void:
 	_attach(Device.new(id, pad_name, guid, {"vendor_id": vendor, "product_id": product,
-			"serial_number": serial, "path": path, "raw_name": raw_name}))
+			"serial_number": serial, "path": path, "raw_name": raw_name,
+			"button_count": button_count, "mapped": mapped}))
 
 
 func simulate_disconnect(id: int) -> void:

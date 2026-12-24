@@ -9,8 +9,8 @@ const Quick := preload("res://scripts/ui/quick_match.gd")
 const Settings := preload("res://scripts/ui/controller_settings.gd")
 const FIGURES := [preload("res://scenes/characters/fighter_p1.tscn"),
 		preload("res://scenes/characters/master_bao.tscn"), preload("res://scenes/characters/fighter_p2.tscn")]
-enum Item { QUICK, PLAYERS, MULTIPLAYER, CHALLENGES, EDITOR, SETTINGS }
-const CHOICES := ["QUICK MATCH", "PLAYERS", "MULTIPLAYER", "CHALLENGES", "CHARACTER EDITOR", "SETTINGS"]
+enum Item { MULTIPLAYER, CHALLENGES, TUTORIAL, EDITOR, OPTIONS }
+const CHOICES := ["MULTIPLAYER", "CHALLENGES", "TUTORIAL", "CHARACTER EDITOR", "OPTIONS"]
 var waiting := true
 var quick := Quick.new()
 var settings := Settings.new()
@@ -116,8 +116,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif action == &"ui_accept" or start:
 		VoiceBank.cue(&"menu.accept")
 		match cursor:
-			Item.QUICK: quick.open()
-			Item.SETTINGS: settings.open()
+			Item.OPTIONS: settings.open()
 			_: selected.emit(cursor)
 	elif not _move(action, CHOICES.size()):
 		return
