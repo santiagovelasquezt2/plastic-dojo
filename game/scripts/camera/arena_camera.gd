@@ -76,8 +76,14 @@ const LAUNCH_KICK_HOLD := 0.50
 const LAUNCH_KICK_FALL := 2.80
 const DUEL_KICK_OUT_OMEGA := 5.5
 const BARRIER_OMEGA := 5.0
+# Reference held openings (camera_footage_static.md): the outer belts of a 4P shot
+# fill 81-86% of the width, and a stacked 2P pair keeps about 1.6 H of headroom.
+const BRAWL_FILL := 0.84
+const STACKED_PAD := 1.6 * H
+# Share of the zoom-in speed left while the KO lens is still easing back.
+const KO_CLOSING := 0.6
 # A KO'd body eases out of the composition once its one-second focus ends.
-const KO_RELEASE := 0.45
+const KO_RELEASE := 0.30
 
 class Subject:
 	var floor_y: float
@@ -85,8 +91,6 @@ class Subject:
 	var speed_x := 0.0
 	var ko_left := 0.0
 	var launched := false
-	# False until the first support contact, so a spawn drop is not a jump.
-	var landed := false
 	# Framing points this tick: pelvis, and the rig's padded silhouette.
 	var belt := Vector3.ZERO
 	var bottom := Vector2.ZERO
@@ -117,6 +121,8 @@ var _duel_blend := 0.0
 var _launch_blend := 0.0
 var _brawl := false
 var _fighter_span := Vector3.ZERO
+# Height between the decks a live 2P pair stands on. Jumps do not change it.
+var _deck_span := 0.0
 var _initialized := false
 var _center := Vector3.ZERO
 var _velocity := Vector3.ZERO
@@ -182,11 +188,12 @@ func set_fighters(fighters: Array) -> void:
 	_fighters = fighters.duplicate()
 
 
-# A three- or four-seat opening can span multiple decks. Cut directly to
-# their shared composition before the first draw, then use the usual springs.
+# Reference's first picture after the mode card is already the spawn group shot.
+# Cut directly to it before the first draw, then use the usual springs. Only
+# the Glade duel holds its authored lens.
 # Solo challenges also open on a cut to the player (force).
 func frame_opening(force := false) -> void:
-	if force or _fighters.size() >= 3:
+	if force or _fighters.size() >= 3 or (_fighters.size() == 2 and not hold_opening):
 		_initialized = false
 		_barrier_latched = false
 		_physics_process(0)
@@ -460,9 +467,6 @@ func _physics_process(dt: float) -> void:
 		live += 1
 		if &"grounded" in fighter and fighter.grounded:
 			subject.floor_y = belt.y
-			subject.landed = true
-		elif not subject.landed and belt.y < subject.floor_y:
-			subject.floor_y = belt.y
 		rise = maxf(rise, belt.y - subject.floor_y)
 		fall = maxf(fall, subject.floor_y - belt.y)
 		# A ring-out is over at the kill planes. Never chase a body past them.
@@ -534,6 +538,9 @@ func _physics_process(dt: float) -> void:
 	# Keep the wide opening on its calibrated spring. Smoothly blend duel
 	# framing below 4.1 H and protect launches cleanly through landing.
 	_fighter_span = high - low
+	_deck_span = 0.0
+	if fighters.size() == 2 and rigs == 2:
+		_deck_span = absf(framed[0].floor_y - framed[1].floor_y)
 	_dropping = fighters.size() == 2 and fall > 0.0
 	if dt <= 0.0:
 		_launch_blend = 1.0 if launched else 0.0
@@ -715,6 +722,9 @@ func _framing_distance(span: Vector3, count: int, aperture: float, aspect: float
 		# The widest duels use more of the screen (76% between belts).
 		var wide := maxf(5 * H / (1 - 2 * side_margin), span.x / 0.76)
 		width = lerpf(minf(width, wide), width, _padding)
+		pad_y = lerpf(pad_y, minf(pad_y, STACKED_PAD), smoothstep(0.6 * H, 1.6 * H, _deck_span))
+	elif _brawl:
+		width = minf(width, maxf(5 * H / (1 - 2 * side_margin), span.x / BRAWL_FILL))
 	var height := (span.y + pad_y) / (1.0 - 2.0 * vertical_margin)
 	if _duel:
 		# Spread the close-to-mid transition across 1.6 m so neutral footsies
@@ -852,6 +862,8 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 		# Follow the descending belt through the jump's measured late
 		# crest. Grounded convergence uses the slower 3P cadence.
 		zoom_speed *= (AIR_RECOVERY_OMEGA if maxf(rise, fall) > 0 else IN_OMEGA) / OUT_OMEGA
+	if closing and _ko_elapsed < KO_ZOOM_SECONDS:
+		zoom_speed *= KO_CLOSING
 	_spring(Vector3.AXIS_X, _focus.x, pan_speed, dt)
 	_spring(Vector3.AXIS_Y, _focus.y, lift_speed, dt)
 	# Only stop the spring at the zoom floor. A shot already closer than the

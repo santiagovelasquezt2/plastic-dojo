@@ -625,9 +625,10 @@ func _opening(name: String, count: int, mode: String) -> void:
 			worst = d
 			at = i
 	# The wide establishing shots dolly in 15-25 m. A critically damped spring from
-	# rest peaks at D * omega / e: omega 4.2 in, 8.4 out, and 15% for pan and lift.
-	var omega := 8.4 if previous.z > start.z else 4.2
-	var glide := 1.15 * omega / exp(1.0) * start.distance_to(previous)
+	# rest peaks at D * omega / e: zoom 4.2 in and 8.4 out, pan and lift 10.8.
+	var travel := previous - start
+	var omega := 8.4 if travel.z > 0.0 else 4.2
+	var glide := Vector3(travel.x * 10.8, travel.y * 10.8, travel.z * omega).length() / exp(1.0)
 	var limit := maxf(RELEASE_SPEED, glide) * dt
 	_check(worst <= limit, label + " no pop in first second",
 			"%.3f m > %.3f m at tick %d, moved %.2f m" % [worst, limit, at, start.distance_to(previous)])
@@ -678,6 +679,7 @@ func _pit(name: String) -> void:
 		part.reset_physics_interpolation()
 	# Compose the shot around the moved body before time resumes. The jump is
 	# the test's own teleport, not a motion the game can produce.
+	lens.hold_opening = false
 	for i in 4 * hz:
 		lens._physics_process(dt)
 	var previous := lens.global_position
