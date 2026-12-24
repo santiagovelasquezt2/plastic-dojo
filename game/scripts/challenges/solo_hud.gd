@@ -6,7 +6,7 @@ const OPTIONS := preload("res://scenes/ui/options.png")
 const HIGHLIGHT := Rect2(0, 180, 283, 48)
 const POINTER := Rect2(5, 53, 30, 24)
 const HEALTH_FRAME := Rect2(3, 3, 152, 21)
-const IMPLEMENTED := [0, 1, 2, 4]
+const Progress := preload("res://scripts/challenges/solo_progress.gd")
 const INK := Color("210a03")
 const BERRY := Color("8e0034")
 const METALS := [Color("af6a46"), Color("beb9d0"), Color("ffbe39"), Color("ff88a8")]
@@ -42,6 +42,7 @@ var combo_marker := 1
 var combo_age := 0.0
 var combo_anchor := Vector2.INF
 var sparring_clock := false
+var enemy_seats := 0
 var lip := PackedVector2Array()
 
 
@@ -156,10 +157,15 @@ func _draw() -> void:
 
 
 func _enemy_bar() -> void:
-	if _markers.has(2) and enemy_health > 0:
-		var pos: Vector2 = Prompts.TV.projected(self, _markers[2]) - Vector2(30, 0)
+	for seat in range(2, 5):
+		# enemy_health is the single sparring partner. Drills with several
+		# opponents fill health[] through arena._update_player instead.
+		var fill: float = health[seat - 1] if enemy_seats > 0 else enemy_health
+		if seat > maxi(2, enemy_seats + 1) or not _markers.has(seat) or fill <= 0:
+			continue
+		var pos: Vector2 = Prompts.TV.projected(self, _markers[seat]) - Vector2(30, 0)
 		draw_rect(Rect2(pos, Vector2(60, 11)), Color("230f12"))
-		draw_rect(Rect2(pos + Vector2(3, 3), Vector2(54 * enemy_health, 5)), Color("e31730"))
+		draw_rect(Rect2(pos + Vector2(3, 3), Vector2(54 * fill, 5)), Color("e31730"))
 
 
 func _solo_strip() -> void:
@@ -302,7 +308,7 @@ func _menu() -> void:
 		line += 36
 	for i in ROWS.size():
 		var y := 189 + 44 * i
-		var tint := Color.WHITE if i in IMPLEMENTED else Color("bba886")
+		var tint := Color.WHITE if Progress.unlocked(i, awards) else Color("bba886")
 		var width := _bold.get_string_size(ROWS[i], 0, -1, 32).x * .66
 		_heading(ROWS[i], Vector2(580 + width / 2, y), 32, tint)
 		if i > 0:

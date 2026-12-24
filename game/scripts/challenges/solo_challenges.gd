@@ -6,15 +6,32 @@ signal finished
 signal scored(points: int, medal: int)
 signal challenge_completed(mode: int, points: int, medal: int)
 
-enum Mode { TUTORIAL, SURVIVAL, SHARPSHOOTER, ACROBATICS = 4 }
+enum Mode { TUTORIAL, SURVIVAL, SHARPSHOOTER, FISH, ACROBATICS, HILL, FIREFLY, CLEANING, JUGGLING }
 enum Medal { NONE, BRONZE, SILVER, GOLD, PLASTIC }
-const DURATIONS := {Mode.SURVIVAL: 600, Mode.SHARPSHOOTER: 180, Mode.ACROBATICS: 150}
+const DURATIONS := {Mode.SURVIVAL: 600, Mode.SHARPSHOOTER: 180, Mode.FISH: 300, Mode.ACROBATICS: 150,
+	Mode.HILL: 300, Mode.FIREFLY: 120, Mode.CLEANING: 480, Mode.JUGGLING: 180}
 const CUTS := {
 	Mode.SURVIVAL: [1500, 5000, 12500, 20000],
 	Mode.SHARPSHOOTER: [5000, 15000, 30000, 40000],
-	Mode.ACROBATICS: [500, 3500, 15000, 35000]
+	Mode.FISH: [3000, 6000, 10500, 13500],
+	Mode.ACROBATICS: [500, 3500, 15000, 35000],
+	Mode.HILL: [3500, 6500, 9500, 12000],
+	Mode.FIREFLY: [2000, 10000, 26000, 39000],
+	Mode.CLEANING: [1300, 2100, 4000, 8000],
+	Mode.JUGGLING: [600, 2000, 15000, 50000]
 }
-const STAGES := {Mode.SURVIVAL: "city_park", Mode.SHARPSHOOTER: "staring_forest", Mode.ACROBATICS: "ninja_hideout"}
+const STAGES := {Mode.SURVIVAL: "city_park", Mode.SHARPSHOOTER: "staring_forest",
+	Mode.FISH: "whale_restaurant", Mode.ACROBATICS: "ninja_hideout", Mode.HILL: "lion_temple",
+	Mode.FIREFLY: "village", Mode.CLEANING: "ninja_hideout", Mode.JUGGLING: "village"}
+const DRILLS := {
+	Mode.FISH: preload("res://scripts/challenges/drills/fish_drill.gd"),
+	Mode.HILL: preload("res://scripts/challenges/drills/hill_drill.gd"),
+	Mode.FIREFLY: preload("res://scripts/challenges/drills/firefly_drill.gd"),
+	Mode.CLEANING: preload("res://scripts/challenges/drills/cleaning_drill.gd"),
+	Mode.JUGGLING: preload("res://scripts/challenges/drills/juggling_drill.gd"),
+}
+const Drill := preload("res://scripts/challenges/drills/solo_drill.gd")
+const Progress := preload("res://scripts/challenges/solo_progress.gd")
 const ARENA := preload("res://scenes/challenges/solo_arena.tscn")
 const TUTORIAL := preload("res://scenes/challenges/solo_tutorial.tscn")
 const Targets := preload("res://scripts/challenges/solo_targets.gd")
@@ -26,13 +43,17 @@ const ARC := [Vector2(0, 10.2), Vector2(-2.05, 9.35), Vector2(2.05, 9.35),
 const REPEAT_DELAY := 0.45
 const REPEAT_INTERVAL := 0.11
 
-@export_enum("Menu:-1", "Tutorial:0", "Survival:1", "Sharpshooter:2", "Acrobatics:4") var start_mode := -1
+@export_enum("Menu:-1", "Tutorial:0", "Survival:1", "Sharpshooter:2",
+	"Capture the Fish:3", "Acrobatics:4", "King of the Hill:5", "Way of the Firefly:6",
+	"Cleaning Up:7", "Kung Fu Juggling:8") var start_mode := -1
+@export var save_path := Progress.SAVE_PATH
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
 @onready var menu := $Overlay/Menu
 var arena
 var tutorial
 var targets: Targets
+var drill: Drill
 var mode := -1
 var active := false
 var score := 0
@@ -68,6 +89,10 @@ static func medal_for(row: int, points: int) -> Medal:
 
 func _ready() -> void:
 	menu.menu = true
+	var saved := Progress.read(save_path)
+	menu.records = saved.records
+	menu.awards = saved.awards
+	menu.statistics = saved.statistics
 	_sync_owner()
 	pads.seat_disconnected.connect(_on_seat_disconnected)
 	if start_mode >= 0:
@@ -108,6 +133,7 @@ func show_menu() -> void:
 			scene.queue_free()
 	arena = null
 	tutorial = null
+	drill = null
 	menu.show()
 
 
@@ -136,13 +162,13 @@ func start_challenge(row: int) -> void:
 	seconds_left = DURATIONS.get(row, 0)
 	if row == Mode.TUTORIAL:
 		tutorial = TUTORIAL.instantiate()
-		tutorial.completed.connect(func() -> void: menu.awards[Mode.TUTORIAL] = Medal.PLASTIC)
+		tutorial.completed.connect(_tutorial_completed)
 		tutorial.finished.connect(show_menu)
 		add_child(tutorial)
 		return
 	arena = ARENA.instantiate()
 	add_child(arena)
-	arena.setup(STAGES[row])
+	arena.setup(STAGES[row], false, DRILLS.has(row))
 	arena.pause_exit.connect(show_menu)
 	arena.hud.set_timer(seconds_left)
 	arena.hud.thresholds = CUTS[row]
@@ -162,7 +188,22 @@ func start_challenge(row: int) -> void:
 			if arena.stage.name == &"Glade":
 				arena.camera.global_position = Vector3(0, 3.4, 13.3)
 			_highlight_deck()
+	if DRILLS.has(row):
+		drill = DRILLS[row].new()
+		drill.solo = self
+		drill.arena = arena
+		arena.add_child(drill)
+		drill.begin()
 	active = true
+
+
+func _tutorial_completed() -> void:
+	menu.awards[Mode.TUTORIAL] = Medal.PLASTIC
+	_save()
+
+
+func _save() -> void:
+	Progress.write(save_path, menu.records, menu.awards, menu.statistics)
 
 
 func _award(points: int) -> void:
@@ -184,6 +225,8 @@ func _end() -> void:
 	active = false
 	if score >= menu.records.get(mode, 0):
 		menu.records[mode] = score
+		if drill:
+			menu.statistics[mode] = drill.statistics()
 		match mode:
 			Mode.SURVIVAL:
 				menu.statistics[mode] = {"Enemies Defeated": defeats,
@@ -194,6 +237,7 @@ func _end() -> void:
 			Mode.ACROBATICS:
 				menu.statistics[mode] = {"Longest Combo": longest_combo}
 	menu.awards[mode] = maxi(medal, menu.awards.get(mode, 0))
+	_save()
 	arena.hud.results = true
 	arena.hud.combo = 0
 	arena.set_frozen(true)
@@ -213,16 +257,39 @@ func _physics_process(dt: float) -> void:
 	if seconds_left < .000001:
 		seconds_left = 0
 	arena.hud.set_timer(seconds_left)
-	if seconds_left == 0 or arena.player.health <= 0:
+	if seconds_left == 0 or (arena.player.health <= 0 and not (drill and drill.player_defeated())):
 		_end()
 		return
 	arena.tick()
+	if not _keep_in_bounds():
+		_end()
+		return
 	match mode:
 		Mode.SURVIVAL: _survival(dt)
 		Mode.SHARPSHOOTER: _sharpshooter(dt)
 		Mode.ACROBATICS: _acrobatics()
+		_: drill.tick(dt)
+	if not active:
+		return
 	_combo_time = maxf(0, _combo_time - dt)
 	arena.hud.combo = combo if _combo_time > 0 else 0
+
+
+## No challenge may leave a fighter dropping below the world until the clock runs
+## out. An opponent lost over an edge counts as beaten, as in the party modes.
+func _keep_in_bounds() -> bool:
+	for seat in range(arena.fighters.size() - 1, -1, -1):
+		var fighter: Fighter = arena.fighters[seat]
+		if fighter.pelvis.global_position.y > arena.fall_line:
+			continue
+		if seat == 0:
+			return drill != null and drill.fell_out(0)
+		if fighter.health > 0:
+			fighter.audio_cue.emit(&"ring_out", fighter.pelvis.global_position)
+			fighter.health = 0
+			if drill:
+				drill.fell_out(seat)
+	return true
 
 
 func _count_power(cue: StringName, _point: Vector3) -> void:
@@ -375,6 +442,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		for shin in [arena.player.bodies.ShinL, arena.player.bodies.ShinR]:
 			shin.apply_central_impulse(Vector3(side * 4, 1, 0) * shin.mass)
 		return
+	if drill and drill.control(move, event.is_pressed()):
+		return
 	if move not in [&"ok", &"review"]:
 		arena.control(move, event.is_pressed())
 
@@ -412,7 +481,7 @@ func _menu_input(event: InputEvent) -> void:
 		_hold_timer = REPEAT_DELAY
 	elif action == &"ui_accept":
 		_clear_hold()
-		if menu.selection in Mode.values():
+		if Progress.unlocked(menu.selection, menu.awards):
 			VoiceBank.cue(&"challenge.page")
 			start_challenge(menu.selection)
 		else:
