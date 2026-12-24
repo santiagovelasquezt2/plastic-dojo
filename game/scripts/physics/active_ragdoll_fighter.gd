@@ -855,12 +855,13 @@ func _cast_ray(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
 
 # The side rays of _cast_support bridge mesh seams. Past the end of a deck only
 # one of them hits, and a falling fighter whose hips have cleared it is airborne.
-func _over_deck(from: Vector3, bottom: float) -> bool:
+# The stage's one-way support uses the same rule, so contact and state agree.
+func _over_deck(deck: Object, from: Vector3, bottom: float) -> bool:
 	var down := Vector3.UP * (bottom - from.y)
-	if not _cast_ray(from, from + down, PLATFORM).is_empty():
+	if _cast_ray(from, from + down, PLATFORM).get("collider") == deck:
 		return true
 	for offset in [Vector3(-0.025, 0, 0.001), Vector3(0.025, 0, -0.001)]:
-		if _cast_ray(from + offset, from + offset + down, PLATFORM).is_empty():
+		if _cast_ray(from + offset, from + offset + down, PLATFORM).get("collider") != deck:
 			return false
 	return true
 
@@ -911,7 +912,8 @@ func _probe_floor() -> void:
 	if _drop_time <= 0 and (was_on_deck and not _jumping or pelvis.linear_velocity.y <= 0.5) and not is_instance_valid(grip):
 		var top_y := maxf(start.y, _prev_pelvis_y) + 0.05
 		var deck := _cast_support(Vector3(start.x, top_y, start.z), start + Vector3.DOWN * FLOOR_REACH, PLATFORM)
-		if not deck.is_empty() and (was_on_deck or _over_deck(Vector3(start.x, top_y, start.z), start.y - FLOOR_REACH)):
+		if not deck.is_empty() and (was_on_deck or knocked_down or _rise_time > 0
+				or _over_deck(deck.collider, Vector3(start.x, top_y, start.z), start.y - FLOOR_REACH)):
 			var prev_gap: float = _prev_pelvis_y - deck.position.y
 			var cur_gap: float = start.y - deck.position.y
 			var min_gap := 0.0 if knocked_down or _rise_time > 0 else (0.15 if was_on_deck else 0.71)

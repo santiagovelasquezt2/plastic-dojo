@@ -1,8 +1,9 @@
 extends SceneTree
 ## Measures jump, air and gravity numbers at the live physics rate and prints
 ## them as `[JAG] key=value`. Each scenario runs twice and must be identical.
-## The standing jump is held to the reference take. Everything else is held to one
-## derived value at both rates, so the tolerance bounds the rate difference.
+## The standing jump is held to the reference take, wall kick and fall to derived
+## values. The running jump is held to our own captured values (no reference take),
+## so it guards rate and mirror parity only.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 var hz: int
 var step: int

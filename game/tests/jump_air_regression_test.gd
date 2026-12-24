@@ -71,6 +71,9 @@ func _same_wall(side: int) -> void:
 	f.press(&"jump")
 	await _wait(1)
 	_check(f._extra_jump, "second jump fires beside the used wall")
+	# A wall-slide correction queued on the launch tick would add to this.
+	var vy := 13.8 + Fighter.UP_G * (.5 / hz - 1.0 / 60)
+	_check(absf(f._velocity().y - vy) <= .1, "second jump leaves at its own speed", [f._velocity().y, vy])
 	var peak := start
 	var trace := []
 	for i in 30:
@@ -133,6 +136,35 @@ func _deck_edge(side: int) -> void:
 	deck.free()
 
 
+## The end of the real Glade deck, slab and stage support included. Hips just
+## past it must fall clear when upright. A knocked-down fighter must get up or
+## fall clear, never hang there out of reach of the get-up.
+func _glade_edge() -> void:
+	var stage: Node3D = preload("res://scenes/stages/glade.tscn").instantiate()
+	stage.scale = Vector3.ONE * 1.7
+	root.add_child(stage)
+	await _wait(2)
+	var top := 1.48 * 1.7
+	for down: bool in [false, true]:
+		for past: float in [.005, .015, .024]:
+			var f := _fighter(1, Vector3(-.48 * 1.7 + past, top + .6, 0))
+			f.knocked_down = down
+			f._down_time = .3 if down else 0.0
+			var phantom := false
+			for i in 180 * step:
+				await physics_frame
+				phantom = phantom or f._on_deck
+			var y := f.pelvis.global_position.y
+			var up: bool = f.grounded and not f.knocked_down
+			print("[JAR] glade_edge down=%s past=%.3f y=%.2f grounded=%s knocked=%s deck=%s" % [down, past, y, f.grounded, f.knocked_down, phantom])
+			_check(up, "Glade edge recovers, down=%s past=%.3f" % [down, past], [y, f.grounded, f.knocked_down])
+			if not down:
+				_check(not phantom and y < top, "Glade edge falls clear past=%.3f" % past, [y, phantom])
+			f.free()
+	stage.free()
+	await physics_frame
+
+
 ## First frame, in 60 Hz frames after the press, that accepts a second press.
 func _debounce(side: int) -> int:
 	for frame in range(10, 16):
@@ -167,5 +199,9 @@ func _run() -> void:
 		var first := await _debounce(side)
 		print("[JAR] debounce_frame=", first)
 		_check(first == 12, "second press opens after 12 frames", first)
+	for node in root.get_children():
+		if node is StaticBody3D:
+			node.free()
+	await _glade_edge()
 	print("[JAR] %s %d Hz checks=%d failures=%d" % ["PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
 	quit(int(failures > 0))
