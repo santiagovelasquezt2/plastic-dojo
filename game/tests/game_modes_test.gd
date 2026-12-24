@@ -149,9 +149,9 @@ func _pickup(arena: Node, rate: int) -> void:
 	_tap(KEY_H)
 	for tick in range(rate / 4):
 		await physics_frame
-	_check(arena.mode.carrier == 0 and not arena.mode.prop.freeze and is_instance_valid(arena.mode.grip) and
-			arena.mode.prop.global_position.distance_to(arena.mode.cradle_position(arena.fighters[0])) < .25,
-			arena.mode_name + " pickup held by dynamic cradle joint")
+	_check(arena.mode.carrier == 0 and arena.mode.prop.freeze and
+			arena.mode.prop.global_position.distance_to(arena.fighters[0].hand_position()) < .05,
+			arena.mode_name + " pickup follows hand")
 
 
 func _fish(rate: int) -> void:
@@ -184,13 +184,13 @@ func _fish(rate: int) -> void:
 	_tap(KEY_H)
 	_check(arena.mode.carrier == 0, "reclaim fish")
 	_tap(KEY_H)
-	_check(arena.mode.carrier == -1 and arena.mode.thrower == 0 and not arena.mode.prop.freeze and not is_instance_valid(arena.mode.grip),
+	_check(arena.mode.carrier == -1 and arena.mode.thrower == 0 and not arena.mode.prop.freeze,
 			"deliberate drop retains scoring credit")
 	_tap(KEY_H)
 	_check(arena.mode.carrier == 0, "reclaim dropped fish")
 	arena.fighters[0].receive_hit(arena.fighters[1], 10, Vector3.UP)
 	await physics_frame
-	_check(arena.mode.carrier == -1 and arena.mode.thrower == -1 and not arena.mode.prop.freeze and not is_instance_valid(arena.mode.grip),
+	_check(arena.mode.carrier == -1 and arena.mode.thrower == -1 and not arena.mode.prop.freeze,
 			"hit knocks fish loose without scoring credit")
 	arena.free()
 
