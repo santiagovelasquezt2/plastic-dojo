@@ -574,6 +574,7 @@ def carving(lean):
         power += 63*spot(-33,-21,6,1.2)+57*spot(6,12,5,1.9)
         power += 53*spot(29,-44,7,1.25)+44*spot(7,42,4,1.3)
         power += .37*(power-smooth_band(power,5))
+        # v14: console's tilted face is greener with crisper carving; ours was already as bright.
     else:
         power *= 1-.23*spot(4,7,11,9)-.14*spot(25,6,15,8)
         power *= 1-.22*spot(-49,-18,12,40)-.17*spot(75,-5,16,38)
@@ -597,8 +598,14 @@ def carving(lean):
         # separate by light as two lumps rather than one black bar.
         soft = smooth_band(smooth_band(power,2),3)
         face_zone = np.clip(spot(0,24,66,44)*1.4,0,1)
-        power = power*(1-.85*face_zone)+soft*.85*face_zone
+        power = power*(1-.72*face_zone)+soft*.72*face_zone
         power += 20*ridge(lip,3.4)*ridge(x,20)*spot(0,24,30,20)
+        # v14: keep the carved block seams/eye lids crisp inside the soft relief
+        # and give brow, nose and cheek ridges brighter gold glints; lift the
+        # muddy lower-right cheek.
+        power += .3*face_zone*(power-smooth_band(power,3))
+        power += 26*spot(7,-26,10,2.2)+22*spot(36,-20,9,2.4)+24*spot(2,17,2.4,5)
+        power += 18*spot(31,21,13,9)
     # Filter the last pass of pearl and dentil highlights too.
     gold = smooth_band(np.minimum(power,176),1)
     gold += .32*(gold-smooth_band(gold,4))
@@ -621,7 +628,7 @@ def carving(lean):
     rgb[...,2] += .062*power
     if lean:
         # Diffuse sky reflecting in the mist along the far shoulder.
-        veil = .76*spot(-98,-72,62,77)+.20*spot(-75,-5,45,52)
+        veil = .54*spot(-98,-72,62,77)+.14*spot(-75,-5,45,52)
         air = np.array([45,42,33])+np.clip(patina,-2,2)[...,None]*[4,4,3]
         rgb += veil[...,None]*(air-rgb)
     save(name,rgb)
@@ -877,6 +884,12 @@ def stairs():
                     c = tint(c,1.05+.12*cos(8*t+i))
                 if t > 0.75:
                     c = (c[0]*.86, c[1]*.93, c[2]*.78)
+                # v14: cool cyan-white specular on the flat top edge, deeper side risers.
+                if j in (2,3):
+                    spec = (.6+.4*sin(11*t+i*1.9))*(1-.45*t)
+                    c = tuple(a+b*spec for a,b in zip(tint(c,1.12),(5,10,11)))
+                elif j in (1,4):
+                    c = tint(c,.8)
                 row.append((cast(x+f*w*(.72+.47*t)+rand(-.85,.85),y+dy+h+rand(-.68,.68),d-2),c,(j*.09,.01+t*.47)))
             rows.append(row)
         grid("grain",rows)
@@ -1077,6 +1090,10 @@ def boulder(x,y,d,w,h,col,rim=0):
                 facing = max(0.0, -0.72 * rx - 0.55 * rz + 0.25)
                 if i <= 1:
                     c = tint(col, shade * (0.72 + 0.55 * facing))
+                    # v14: console's rocks are rounder purple-grey with a warm top rim-light.
+                    c = (c[0]*.86, c[1]*.80, c[2]*.92)
+                    top = max(0.0, -rz) ** 1.5 * (1.0 if i == 1 else .55)
+                    c = tuple(a + b * top for a, b in zip(c, (10, 7, 3)))
                 elif i == 2:
                     c = tint(col, shade * (0.45 + 0.65 * facing))
                 else:
@@ -1169,6 +1186,8 @@ def background():
     color += (bell(u,v,483,215,17,18)-.9*bell(u,v,518,191,24,14))[...,None]*[14,16,9]
     # Subtle pale milky ground-fog glow at right deck corner/trunk base in backing.
     color += bell(u,v,488,284,26,22)[...,None]*[18,20,19]
+    # v14: warm golden-green sunlit trunks glimpsed behind the right edge of the face.
+    color += (bell(u,v,462,225,10,34)+.8*bell(u,v,481,215,7,30))[...,None]*[15,15,4]
     save("haze",color*haze[...,None])
     quad([cast(x,y,545) for x,y in [(-135,-90),(775,-90),(775,430),(-135,430)]],
          WHITE,"haze")
@@ -1177,9 +1196,9 @@ def background():
               (485,307,83,26,41,(66,73,71),.8),(501,304,54,27,36,(37,41,27)),
               (168,293,113,32,17,(42,38,26)),
               # Crisp faceted dark-grey bottom-right foreground boulder slabs.
-              (532,338,-86,32,17,(24,25,23),-.85),
-              (493,346,-91,22,12,(26,27,25),-.85),
-              (469,352,-97,15,12,(25,26,24),-.85)]:
+              (532,338,-86,32,17,(26,24,28),-.85),
+              (493,346,-91,22,12,(28,26,30),-.85),
+              (469,352,-97,15,12,(27,25,29),-.85)]:
         boulder(*b)
     # Softened cool slate-grey mist-veiled far-left mountain crag (no harsh vertical striations).
     for x,y,d,w,h in [(51,151,302,17,43),(61,164,294,17,33),(42,186,270,25,19),
