@@ -397,10 +397,9 @@ func _physics_process(dt: float) -> void:
 		elif mode_name == "Deathmatch" and stage.name == &"Windmill":
 			_reset_delay = roundi(182.0 * hz / 60)
 		return
-	if bot_seats:
-		if not _pickups:
-			_pickups = Pickups.new(bot_seed)
-		_pickups.tick(self, ticks)
+	if not _pickups:
+		_pickups = Pickups.new(bot_seed)
+	_pickups.tick(self, ticks)
 	_bot_snapshot = {}
 	for i in fighters.size():
 		if i in bot_seats:
