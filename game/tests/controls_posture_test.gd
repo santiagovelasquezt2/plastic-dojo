@@ -248,11 +248,20 @@ func _staff_stance(facing: int) -> void:
 		var height: float = staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
 		top = maxf(top, height)
 		if is_finite(last):
-			step = maxf(step, absf(height - last) * hz)
+			step = maxf(step, absf(height - last))
 		last = height
-	print("[POSTURE] %d Hz %sbelt %+.3f shaft %.2f to %.2f fastest %.1f m/s" % [hz, label, held.pelvis - bare.pelvis, rest, top, step])
+	print("[POSTURE] %d Hz %sbelt %+.3f shaft %.2f to %.2f largest tick %.3f m" % [hz, label, held.pelvis - bare.pelvis, rest, top, step])
 	_check(top - rest > .1, label + "shaft rises on a turn", top - rest)
-	_check(step < 9.0, label + "shaft never jumps", step)
+	# A fixed turn takes over at full height. The shaft has to ease down.
+	_check(fighter.staff_lift > .5, label + "lifted before the fixed turn", fighter.staff_lift)
+	fighter.swing_prop(Vector2(facing, 0), true)
+	for tick in roundi(.3 * hz):
+		await _hold(fighter, 1.0 / hz, Vector2.ZERO)
+		var height: float = staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
+		step = maxf(step, absf(height - last))
+		last = height
+	_check(step < .1, label + "shaft never jumps", step)
+	await _hold(fighter, 1.0, Vector2.ZERO)
 	await _hold(fighter, .3, Vector2(0, -1))
 	await _hold(fighter, .3, Vector2(0, -1))
 	_check(held.pelvis - fighter.pelvis.global_position.y > .2, label + "stick down still crouches", fighter.pelvis.global_position.y)

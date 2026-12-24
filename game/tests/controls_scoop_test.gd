@@ -60,6 +60,8 @@ func _run() -> void:
 		await _downed_rival(facing)
 		for kind: String in ["crate", "gold_pot", "staff", "fish", "nunchaku"]:
 			await _other_loads(facing, kind)
+		for kind: String in ["clay_pot", "gold_pot", "crate"]:
+			await _braced(facing, kind)
 	if failures == 0:
 		print("[SCOOP] PASS %d Hz %d cases" % [hz, checks])
 	quit(1 if failures else 0)
@@ -73,7 +75,8 @@ func _scoop(facing: int, aim: Vector2, name: String) -> void:
 	root.add_child(pot)
 	# The load has to leave the hands whole. Breaking on the way up is a failure.
 	var events: Array[String] = []
-	pot.released.connect(func(_v: Vector3) -> void: events.append("released"))
+	pot.released.connect(func(v: Vector3) -> void:
+		events.append("thrown" if v.x * facing > pot.throw_speed * .8 else "dropped"))
 	pot.shattered.connect(func(_p: Vector3, _i: float) -> void: events.append("shattered"))
 	await _wait(.8)
 	var rest := fighter.pelvis.global_position.y
@@ -95,7 +98,7 @@ func _scoop(facing: int, aim: Vector2, name: String) -> void:
 	_check(rest - lowest > .22, label + "body drops to the floor", rest - lowest)
 	_check(fold > 35, label + "trunk folds over the pot", fold)
 	await _wait(.35)
-	_check(not events.is_empty() and events[0] == "released", label + "throw pressed during the lift", events)
+	_check(not events.is_empty() and events[0] == "thrown", label + "throw pressed during the lift", events)
 	await _wait(1.0)
 	_check(absf(fighter.pelvis.global_position.y - rest) < .12 and not fighter.knocked_down,
 			label + "stands up again", fighter.pelvis.global_position.y - rest)
@@ -231,4 +234,32 @@ func _other_loads(facing: int, kind: String) -> void:
 	if is_instance_valid(item):
 		item.queue_free()
 	fighter.queue_free()
+	await _wait(.1)
+
+
+## With a rival alive the load sits in both hands: pots on the belly, crates
+## clear of the thighs (mo6_grab_throw_test holds the same floor of .12 m).
+func _braced(facing: int, kind: String) -> void:
+	var label := "braced %s facing %d " % [kind, facing]
+	var fighter := _spawn(0, facing)
+	var rival := _spawn(3.5 * facing, -facing)
+	var item := _floor_item(load("res://scenes/props/%s.tscn" % kind), .8 * facing)
+	await _wait(.8)
+	fighter.press(&"grab", Vector2(facing, 0))
+	await _wait(.7)
+	var held := is_instance_valid(item) and item.holder == fighter
+	_check(held and item.braced, label + "scooped with a rival in sight")
+	if held:
+		var low := INF
+		var high := -INF
+		for tick in roundi(.4 * hz):
+			await physics_frame
+			var height: float = item.get_node("Model").global_position.y - fighter.pelvis.global_position.y
+			low = minf(low, height)
+			high = maxf(high, height)
+		print("[SCOOP] %d Hz %scentre %.2f to %.2f" % [hz, label, low, high])
+		_check(low > .12 and high < (.45 if kind == "crate" else .32), label + "carry height", [low, high])
+	for node: Node in [fighter, rival, item]:
+		if is_instance_valid(node):
+			node.queue_free()
 	await _wait(.1)

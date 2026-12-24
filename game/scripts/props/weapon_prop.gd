@@ -734,7 +734,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			state.angular_velocity = state.angular_velocity.move_toward(Vector3.ZERO, roll_bleed * state.step)
 			if not fragments:
 				return
-		if not fragments or (scooped and state.get_contact_collider_object(i) is StaticBody3D):
+		if not fragments or (scooped and state.get_contact_collider_object(i) is StaticBody3D
+				and not state.get_contact_collider_object(i) is AnimatableBody3D):
 			continue
 		var normal_impulse := absf(state.get_contact_impulse(i).dot(normal))
 		impulse += normal_impulse
