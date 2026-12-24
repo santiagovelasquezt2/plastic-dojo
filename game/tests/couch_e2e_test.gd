@@ -91,6 +91,14 @@ func _confirm(id: int) -> void:
 	_tap(id, _confirm_btn())
 
 
+## Pad-driven Quick Match: Main Menu MULTIPLAYER -> confirm -> R1 on the page.
+func _open_quick(id: int) -> void:
+	_check(title.visible and title.cursor == Front.Title.Item.MULTIPLAYER, "Main Menu on MULTIPLAYER")
+	_confirm(id)
+	_check(host.menu.visible and not title.visible, "Multiplayer page before R1")
+	_tap(id, R1)
+
+
 func _cancel(id: int) -> void:
 	_tap(id, _cancel_btn())
 
@@ -257,6 +265,31 @@ func _wait_for_rematch(old_arena: Arena) -> Arena:
 	return host.get_node_or_null("GladeMatch") as Arena
 
 
+## Reference puts the 4-well Select Character card between the Rules card and the
+## match (BACKLOG GAP-050; I1-dojo-menus-014..019). Each joined human confirms
+## into a fighting stance, then PRESS START launches. When the Players lobby
+## already chose CPUs for P2-P4, Select Character carries those wells over.
+func _select_characters(device_by_seat: Dictionary, expected_ai: Array[int], tag: String) -> void:
+	var selector = host.selector
+	_check(selector != null and selector.is_visible_in_tree() and not menu.visible,
+			tag + " Select Character open after Rules")
+	if selector == null:
+		return
+	_check(selector.ai == expected_ai, tag + " Select Character keeps lobby CPUs %s" % [expected_ai])
+	for seat in device_by_seat:
+		_check(selector.human(seat) and not selector.locked[seat], tag + " P%d well joined" % (seat + 1))
+		_check(not selector.can_start(), tag + " PRESS START hidden while P%d browses" % (seat + 1))
+		_confirm(device_by_seat[seat])
+		_check(selector.locked[seat], tag + " P%d locked in" % (seat + 1))
+	_check(selector.can_start(), tag + " PRESS START shown")
+	_tap(device_by_seat[0], START)
+	for _frame in Engine.physics_ticks_per_second:
+		await process_frame
+		if host.selector == null:
+			break
+	_check(host.selector == null, tag + " Select Character closed on Start")
+
+
 func _wait_for_menu() -> void:
 	for _frame in 4:
 		await process_frame
@@ -290,6 +323,7 @@ func _run() -> void:
 	else:
 		await _flow_quick_match_and_settings()
 		await _flow_lobby_ps5_xbox_and_claim()
+		await _flow_select_character_defaults()
 		await _flow_multiplayer_all_modes()
 		await _flow_seeded_quick_match_matrix()
 		await _flow_host_handoff_and_title_reset()
@@ -349,10 +383,11 @@ func _flow_quick_match_and_settings() -> void:
 				"guest blocked on main menu")
 
 		# Open Quick Match -> configure 3 bots (4 fighters) + Master Bao / Expert.
+		# Quick Match is R1 on the Multiplayer page (not a Main Menu line).
 		var target_bots := 3 if lead_idx == 0 else 2
 		var target_diff := Profiles.Tier.MASTER_BAO if lead_idx == 0 else Profiles.Tier.EXPERT
 		var target_mode := lead_idx # Deathmatch / King of the Hill
-		_confirm(lead_id)
+		_open_quick(lead_id)
 		_check(title.quick.visible and title.quick.cursor == 0, "Quick Match opened")
 		_assert_shared_glyphs(lead_model, &"quick", "quick_open")
 		for _i in posmod(target_bots - title.quick.count, 3):
@@ -465,8 +500,10 @@ func _flow_quick_match_and_settings() -> void:
 						"returned to main menu")
 
 			# Settings -> Adjust Screen (overscan 0%..10%) -> back to Main menu.
-			_tap(lead_re_id, UP) # wraps from 0 -> 5 (SETTINGS)
-			_check(title.cursor == Front.Title.Item.SETTINGS, "cursor on SETTINGS")
+			# The Main Menu has 5 console lines; from cursor 0 UP wraps to the last
+			# line, OPTIONS, which opens the settings panel.
+			_tap(lead_re_id, UP) # wraps from 0 -> 4 (OPTIONS)
+			_check(title.cursor == Front.Title.Item.OPTIONS, "cursor on OPTIONS")
 			_confirm(lead_re_id)
 			_check(title.settings.visible and not title.settings.pattern, "settings opened")
 			_assert_shared_glyphs(lead_model, &"settings", "settings_footer")
@@ -511,10 +548,12 @@ func _flow_lobby_ps5_xbox_and_claim() -> void:
 		_check(title.visible and not title.waiting and host.front.menu_owner == 0, "host joined title")
 		_assert_seat_glyphs(0, dup_model, 1, "lobby_title")
 
-		# Navigate to Players lobby.
-		_tap(1, DOWN)
-		_check(title.cursor == Front.Title.Item.PLAYERS, "highlight Players")
+		# The Main Menu has only the 5 console lines; the Players lobby is opened
+		# from the Multiplayer flow (MULTIPLAYER -> preset button).
+		_check(title.cursor == Front.Title.Item.MULTIPLAYER, "MULTIPLAYER highlighted")
 		_confirm(1)
+		_check(menu.visible and not title.visible, "Multiplayer menu open")
+		_tap(1, NORTH) # Y -> Players (preset)
 		_check(panel.visible and panel.players and panel.owner_seat == 0 and not pads.auto_join, "Players lobby open")
 		_check(panel.cursor == 1, "cursor highlights first CPU slot")
 		_assert_shared_glyphs(dup_model, &"party", "lobby_open")
@@ -638,6 +677,76 @@ func _flow_lobby_ps5_xbox_and_claim() -> void:
 		await _teardown_main()
 
 
+## Flow 2b: Without visiting the Players lobby, Select Character starts AI Setup
+## at None (I1-dojo-menus-019), keeps PRESS START hidden with one locked human,
+## and Back returns cleanly to the Rules sheet.
+func _flow_select_character_defaults() -> void:
+	context = "select_character_defaults"
+	await _boot_main()
+	_connect(0, PS5, 0, "sel_ps5")
+	_tap(0, START)
+	for _i in posmod(Front.Title.Item.MULTIPLAYER - title.cursor, Front.Title.CHOICES.size()):
+		_tap(0, DOWN)
+	_confirm(0) # Main Menu -> Multiplayer (no Players lobby -> front.party == false)
+	_check(not host.front.party, "Multiplayer without lobby keeps party=false")
+	_confirm(0) # Stage -> Mode
+	_confirm(0) # Mode -> Rules
+	_confirm(0) # Rules -> Select Character
+	var selector = host.selector
+	_check(selector != null and selector.is_visible_in_tree() and not menu.visible,
+			"Select Character open without lobby")
+	if selector != null:
+		_check(selector.ai == [-1, -1, -1, -1], "AI Setup defaults to None without lobby")
+		_check(not selector.can_start(), "PRESS START hidden while sole human browses")
+		_confirm(0)
+		_check(selector.locked[0] and not selector.can_start(), "PRESS START hidden with only 1 combatant")
+		_tap(0, NORTH)
+		_check(selector.ai_open and selector._rows == [1, 2, 3] and selector._draft == [-1, -1, -1, -1],
+				"Dummy AI modal lists P2-P4 as None")
+		_cancel(0)
+		_check(not selector.ai_open, "Dummy AI modal closed on Cancel")
+		# Verify swap_confirm_back (Circle/B confirms, Cross/A cancels) on Select Character.
+		pads.swap_confirm_back = true
+		_cancel(0) # Cross/A unlocks P1
+		_check(not selector.locked[0], "swapped Back unlocks confirmed player")
+		_confirm(0) # Circle/B re-locks P1
+		_check(selector.locked[0], "swapped Confirm locks player")
+		pads.swap_confirm_back = false
+		# Joining P2 + adding two CPUs then disconnecting must block PRESS START
+		# (neither a disconnected human nor 0 connected humans may launch).
+		_connect(1, XBOX, 1, "sel_xbox")
+		_confirm(1) # joins P2
+		_check(selector.human(1) and not selector.locked[1] and not selector.can_start(),
+				"P2 joining blocks PRESS START while browsing")
+		_tap(0, NORTH) # _rows == [2, 3], cursor starts on P3
+		_tap(0, RIGHT) # P3 -> Easy
+		_tap(0, DOWN) # row P4
+		_tap(0, RIGHT) # P4 -> Easy
+		_confirm(0)
+		_check(selector.ai == [-1, -1, 0, 0] and not selector.can_start(),
+				"carried/added CPUs do not override browsing P2")
+		_confirm(1)
+		_check(selector.locked[1] and selector.can_start(), "all connected humans locked enables PRESS START")
+		_disconnect(1)
+		_check(not selector.locked[1] and not selector.can_start(),
+				"disconnected P2 blocks PRESS START even with CPUs")
+		_disconnect(0)
+		_check(not selector.can_start(), "0 connected humans blocks PRESS START even with 2 CPUs")
+		_connect(0, PS5, 0, "sel_ps5")
+		_connect(1, XBOX, 1, "sel_xbox")
+		_check(not selector.locked[0] and not selector.locked[1] and not selector.can_start(),
+				"reconnected humans must re-confirm")
+		_cancel(1) # P2 leaves well
+		_cancel(0)
+		for _frame in Engine.physics_ticks_per_second:
+			await process_frame
+			if host.selector == null:
+				break
+		_check(host.selector == null and menu.visible and menu.page == Menu.Page.SETTINGS,
+				"Back from Select Character returns to Rules sheet")
+	await _teardown_main()
+
+
 ## Flow 3: Multiplayer menu flow across ALL FOUR MODES (Deathmatch, King of the Hill,
 ## Capture the Fish, Dodgeball), opening Players lobby from Multiplayer, toggling
 ## rules (Teams, Time, Score Limit, Damage Scoring), running matches + mid-match
@@ -715,6 +824,16 @@ func _flow_multiplayer_all_modes() -> void:
 		var expected_damage := (mode_idx == 0 and menu.damage_scoring)
 		_check(menu.team == want_team, "rules team=%s" % want_team)
 		_confirm(0)
+		if mode_idx == 0 and host.selector != null:
+			var sel = host.selector
+			_tap(0, NORTH)
+			_check(sel.ai_open and sel._rows == [2, 3]
+					and sel._draft == [-1, -1, Profiles.Tier.EXPERT, Profiles.Tier.MASTER_BAO],
+					"Dummy AI modal shows carried lobby tiers")
+			_cancel(0)
+			_check(not sel.ai_open, "Dummy AI modal closed on Cancel")
+		await _select_characters({0: 0, 1: 1},
+				[-1, -1, Profiles.Tier.EXPERT, Profiles.Tier.MASTER_BAO], "mp")
 
 		# Verify match launched with exact mode, stage, 4 fighters, PS5 + Xbox + Expert + Master Bao!
 		var arena := host.get_node_or_null("GladeMatch") as Arena
@@ -745,7 +864,8 @@ func _flow_multiplayer_all_modes() -> void:
 			_check(not paused and pads.seat_device(drop_seat) == drop_seat, "reconnect resumes " + mode_name)
 
 			# Finish -> Results -> Rematch (verify mode/rules/seats kept!) -> Back to menu.
-			await _finish_to_results(arena, true)
+			var acted := await _finish_to_results(arena, true)
+			_check(acted.has(2) and acted.has(3), "carried CPUs act in " + mode_name)
 			_check(arena.hud.result >= 0 and arena.hud.controller.visible, "results in " + mode_name)
 			_confirm(0)
 			var again := await _wait_for_rematch(arena)
@@ -786,7 +906,7 @@ func _flow_seeded_quick_match_matrix() -> void:
 
 			# Toggle swap_confirm_back via Settings when needed (pure pad navigation!).
 			if pads.swap_confirm_back != swap:
-				for _i in posmod(Front.Title.Item.SETTINGS - title.cursor, Front.Title.CHOICES.size()):
+				for _i in posmod(Front.Title.Item.OPTIONS - title.cursor, Front.Title.CHOICES.size()):
 					_tap(host_id, DOWN)
 				_confirm(host_id)
 				_check(title.settings.visible and title.settings.cursor == 0, "open settings for swap")
@@ -795,10 +915,10 @@ func _flow_seeded_quick_match_matrix() -> void:
 				_cancel(host_id)
 				_check(not title.settings.visible and title.visible, "closed settings")
 
-			# Return cursor to QUICK MATCH (0) and open it.
-			for _i in posmod(Front.Title.Item.QUICK - title.cursor, Front.Title.CHOICES.size()):
+			# Return the cursor to MULTIPLAYER; Quick Match is R1 on that page.
+			for _i in posmod(Front.Title.Item.MULTIPLAYER - title.cursor, Front.Title.CHOICES.size()):
 				_tap(host_id, DOWN)
-			_confirm(host_id)
+			_open_quick(host_id)
 			_check(title.quick.visible, "opened Quick Match")
 			_assert_seat_glyphs(0, PS5, host_id, "qm_open")
 			_assert_shared_glyphs(PS5, &"quick", "qm_open")
@@ -854,12 +974,15 @@ func _flow_seeded_quick_match_matrix() -> void:
 				_check(title.visible and not host.has_node("GladeMatch"), "returned to menu")
 				if joined_p2:
 					# Leave P2 via Players lobby so subsequent Quick Match trials start fresh with P1 only.
-					_tap(host_id, DOWN)
-					_confirm(host_id)
+					# Main Menu has only 5 console items; Players lobby is inside Multiplayer.
+					_confirm(host_id) # MULTIPLAYER
+					_tap(host_id, NORTH) # Players lobby
 					_cancel(guest_id)
-					_tap(host_id, NORTH)
+					_tap(host_id, NORTH) # Done
+					# Back out to title.
+					if menu.visible and not title.visible:
+						_cancel(host_id) # back to title from Multiplayer level
 					_check(title.visible and pads.seat_device(1) == -1, "P2 left cleanly via lobby")
-					_tap(host_id, UP)
 			trial += 1
 
 	await _teardown_main()
@@ -876,9 +999,9 @@ func _flow_host_handoff_and_title_reset() -> void:
 	_tap(0, START)
 	_check(host.front.menu_owner == 0 and pads.seat_device(0) == 0, "PS5 is initial host")
 
-	# Open Players -> Xbox joins seat 1 -> Start 4P match.
-	_tap(0, DOWN)
+	# Open Multiplayer -> Players (Y) -> Xbox joins seat 1 -> Start 4P match.
 	_confirm(0)
+	_tap(0, NORTH)
 	_confirm(1)
 	_check(Lobby.human_seats() == [0, 1], "PS5 + Xbox joined")
 	_confirm(0)
@@ -905,10 +1028,11 @@ func _flow_host_handoff_and_title_reset() -> void:
 		_check(title.visible and not title.waiting and host.front.menu_owner == 1,
 				"remaining human P2 owns Main Menu after handoff")
 		_tap(1, DOWN)
-		_check(title.cursor == 2, "P2 navigates Main Menu immediately (Players -> Multiplayer)")
+		_check(title.cursor == 1, "P2 navigates Main Menu immediately (MULTIPLAYER -> CHALLENGES)")
 		_assert_shared_glyphs(XBOX, &"select", "xbox_took_over_menu")
 
 		# Also verify Pause -> Disconnect -> Quit to Menu hands host cleanly to remaining human!
+		_tap(1, UP) # back to MULTIPLAYER
 		_confirm(1) # Multiplayer
 		_tap(1, NORTH) # Open Players
 		_connect(0, PS5, 1, "hh_ps5")
@@ -926,7 +1050,7 @@ func _flow_host_handoff_and_title_reset() -> void:
 			await _wait_for_menu()
 			_check(title.visible and not title.waiting and not paused and host.front.menu_owner == 0,
 					"PS5 seamlessly owns Main Menu after host quit while disconnected")
-			_tap(0, UP)
+			_tap(0, DOWN)
 			_check(title.cursor == 1, "PS5 navigates Main Menu immediately after quit handoff")
 
 		# Back from Main Menu releases seats and returns to Press Start.
@@ -943,8 +1067,8 @@ func _flow_host_handoff_and_title_reset() -> void:
 		_assert_shared_glyphs(XBOX, &"quick", "xbox_host")
 
 		# Pause -> Controller Settings -> Adjust Screen during live match + 4-pad full couch!
-		_tap(1, DOWN)
-		_confirm(1) # Players
+		_confirm(1) # Multiplayer
+		_tap(1, NORTH) # Players
 		_connect(2, PS5, 0, "p3_ps5")
 		_connect(3, XBOX, 1, "p4_xbox")
 		_confirm(0) # PS5 -> seat 1
@@ -964,9 +1088,8 @@ func _flow_host_handoff_and_title_reset() -> void:
 			full_ov.settings.settings_path = cfg_path
 			_tap(0, START) # PS5 P2 opens Pause/Options
 			_check(paused and full_ov.visible and full_ov.missing == -1, "P2 paused 4-human match")
-			_tap(0, DOWN)
-			_tap(0, DOWN)
-			_confirm(0) # Controller Settings
+			_tap(0, DOWN) # 4 console items: Resume, Controls, Record, End Session
+			_confirm(0) # Controls -> Controller Settings
 			_check(full_ov.settings.visible, "Controller Settings opened from Pause")
 			for _i in 4:
 				_tap(0, DOWN) # Adjust Screen
@@ -1016,7 +1139,7 @@ func _flow_seeded_couch_sessions() -> void:
 		var entry := session % 3 # 0: Quick Match, 1: Players Lobby, 2: Multiplayer
 		var expected_humans := [0]
 		if entry == 0:
-			_confirm(p1_id)
+			_open_quick(p1_id)
 			for _i in posmod(bots - title.quick.count, 3):
 				_tap(p1_id, RIGHT)
 			_tap(p1_id, DOWN)
@@ -1031,8 +1154,8 @@ func _flow_seeded_couch_sessions() -> void:
 				_tap(p1_id, RIGHT)
 			_confirm(p1_id)
 		elif entry == 1:
-			_tap(p1_id, DOWN)
-			_confirm(p1_id) # Players
+			_confirm(p1_id) # Multiplayer
+			_tap(p1_id, NORTH) # Players
 			_connect(p2_id, p2_model, p2_usb, p2_sn)
 			_tap(p2_id, START)
 			expected_humans = [0, 1]
@@ -1041,8 +1164,6 @@ func _flow_seeded_couch_sessions() -> void:
 				_tap(p1_id, RIGHT)
 			_confirm(p1_id)
 		else:
-			_tap(p1_id, DOWN)
-			_tap(p1_id, DOWN)
 			_confirm(p1_id) # Multiplayer
 			_tap(p1_id, NORTH) # Players from Multiplayer
 			_connect(p2_id, p2_model, p2_usb, p2_sn)
@@ -1056,7 +1177,9 @@ func _flow_seeded_couch_sessions() -> void:
 			for _i in posmod(mode_idx - menu.mode_index, Menu.MODES.size()):
 				_tap(p1_id, DOWN)
 			_confirm(p1_id)
+			# Rules confirm opens Select Character: lock both humans, then Start.
 			_confirm(p1_id)
+			await _select_characters({0: p1_id, 1: p2_id}, [-1, -1, panel.levels[2], panel.levels[3]], "s_mp")
 
 		var arena := host.get_node_or_null("GladeMatch") as Arena
 		_check(arena != null and not title.visible, "session match started")

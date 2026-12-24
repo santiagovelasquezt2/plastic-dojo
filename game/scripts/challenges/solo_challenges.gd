@@ -23,6 +23,8 @@ const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const OPENING_POINTS := [100, 150, 200, 210, 230, 250, 270, 290, 320]
 const ARC := [Vector2(0, 10.2), Vector2(-2.05, 9.35), Vector2(2.05, 9.35),
 	Vector2(-4.1, 7.65), Vector2(4.1, 7.65)]
+const REPEAT_DELAY := 0.45
+const REPEAT_INTERVAL := 0.11
 
 @export_enum("Menu:-1", "Tutorial:0", "Survival:1", "Sharpshooter:2", "Acrobatics:4") var start_mode := -1
 const Router := preload("res://scripts/input/pad_router.gd")
@@ -50,6 +52,10 @@ var _lightning_hits := 0
 var _firefly_hits := 0
 var _first_wave := true
 var _combo_time := 0.0
+var _owner_device := -1
+var _hold_dir := 0
+var _hold_owner := -2
+var _hold_timer := 0.0
 
 
 static func medal_for(row: int, points: int) -> Medal:
@@ -62,13 +68,40 @@ static func medal_for(row: int, points: int) -> Medal:
 
 func _ready() -> void:
 	menu.menu = true
+	_sync_owner()
+	pads.seat_disconnected.connect(_on_seat_disconnected)
 	if start_mode >= 0:
 		start_challenge(start_mode)
+
+
+func _on_seat_disconnected(seat: int) -> void:
+	if seat == 0 and pads.seat_device(0) < 0:
+		_owner_device = -1
+		menu.owner_device = -1
+		_clear_hold()
+
+
+func _sync_owner() -> void:
+	_owner_device = pads.seat_device(0)
+	menu.owner_device = _owner_device
+
+
+func _clear_hold() -> void:
+	_hold_dir = 0
+	_hold_owner = -2
+	_hold_timer = 0.0
+
+
+func _step_menu(delta: int) -> void:
+	VoiceBank.cue(&"menu.cursor")
+	menu.selection = posmod(menu.selection + delta, menu.ROWS.size())
 
 
 func show_menu() -> void:
 	active = false
 	mode = -1
+	_clear_hold()
+	_sync_owner()
 	for scene in [arena, tutorial]:
 		if is_instance_valid(scene):
 			remove_child(scene)
@@ -82,6 +115,7 @@ func start_challenge(row: int) -> void:
 	if row not in Mode.values():
 		return
 	show_menu()
+	_clear_hold()
 	mode = row
 	menu.selection = row
 	menu.hide()
@@ -168,6 +202,11 @@ func _end() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if menu.visible and _hold_dir != 0:
+		_hold_timer -= dt
+		while _hold_timer <= 0.0:
+			_step_menu(_hold_dir)
+			_hold_timer += REPEAT_INTERVAL
 	if not active:
 		return
 	seconds_left = maxf(0, seconds_left - dt)
@@ -341,16 +380,45 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _menu_input(event: InputEvent) -> void:
+	var is_joy := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	if is_joy:
+		if _owner_device >= 0 and event.device != _owner_device:
+			return
+	if event is InputEventKey and not event.is_pressed():
+		if _hold_owner == -1:
+			var key := Router.Actions.key(event)
+			if key in [KEY_UP, KEY_DOWN, KEY_W, KEY_S]:
+				_clear_hold()
+		return
+	if event is InputEventJoypadButton and not event.is_pressed():
+		if _hold_owner == event.device and pads.event_action(event) in [&"move_up", &"move_down"]:
+			_clear_hold()
+		return
+	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_Y and absf(event.axis_value) < Router.Actions.MENU_RELEASE:
+		if _hold_owner == event.device:
+			_clear_hold()
+		return
 	var action := pads.ui_action(event, pads.swap_confirm_back, true)
+	if action == &"":
+		return
+	if is_joy and _owner_device < 0:
+		_owner_device = event.device
+		menu.owner_device = _owner_device
 	if action in [&"ui_up", &"ui_down"]:
-		VoiceBank.cue(&"menu.cursor")
-		var rows := Mode.values()
 		var delta := -1 if action == &"ui_up" else 1
-		menu.selection = rows[posmod(rows.find(menu.selection) + delta, rows.size())]
+		_step_menu(delta)
+		_hold_dir = delta
+		_hold_owner = -1 if event is InputEventKey else event.device
+		_hold_timer = REPEAT_DELAY
 	elif action == &"ui_accept":
-		VoiceBank.cue(&"challenge.page")
-		start_challenge(menu.selection)
+		_clear_hold()
+		if menu.selection in Mode.values():
+			VoiceBank.cue(&"challenge.page")
+			start_challenge(menu.selection)
+		else:
+			VoiceBank.cue(&"menu.back")
 	elif action == &"ui_cancel":
+		_clear_hold()
 		VoiceBank.cue(&"menu.back")
 		if get_tree().current_scene == self:
 			get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")

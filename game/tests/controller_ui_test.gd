@@ -294,7 +294,8 @@ func _match() -> void:
 	var overlay: Overlay = arena.hud.controller
 	_tap(1, JOY_BUTTON_START)
 	_check(paused and overlay.visible, "manual pause")
-	_tap(1, JOY_BUTTON_DPAD_DOWN)
+	# Pause menu is now the 4 console items (Resume, Controls, Record, End Session).
+	# Controls (index 1) opens the controller settings panel.
 	_tap(1, JOY_BUTTON_DPAD_DOWN)
 	_tap(1, JOY_BUTTON_A)
 	_check(overlay.settings.visible, "controller settings while paused")
