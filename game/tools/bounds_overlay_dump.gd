@@ -1,6 +1,7 @@
 extends SceneTree
 # Dumps every live CollisionShape3D of a stage, sliced to the Z = 0 fighter lane
 # and projected through the stage camera into 640 x 360 plate pixels.
+# With a display it also saves <id>.png per stage beside the JSON.
 # Usage: --script res://tools/bounds_overlay_dump.gd -- --out /abs/out.json
 
 
@@ -11,14 +12,21 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out := args[args.find("--out") + 1]
-	root.size = Vector2i(640, 360)
+	root.size = Vector2i(1280, 720)
 	var result := {}
-	for id in ["city_park", "staring_forest"]:
+	for id in ["glade", "staring_forest", "village", "windmill",
+			"whale_restaurant", "lion_temple", "ninja_hideout", "city_park"]:
 		var stage: Node3D = load("res://scenes/stages/%s.tscn" % id).instantiate()
 		root.add_child(stage)
-		for i in 5:
+		if id == "glade":
+			# The survey plate shows both ends: 60 px per fighter height.
+			stage.get_node("Camera3D").position = Vector3(10.0 / 60, 127.0 / 60, 9.52)
+		for i in 12:
 			await physics_frame
 		await process_frame
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(out.get_base_dir().path_join(id + ".png"))
 		var camera := root.get_camera_3d()
 		var view := root.get_visible_rect().size
 		var shapes := []
@@ -44,7 +52,9 @@ func _run() -> void:
 			for p in hull:
 				var s := camera.unproject_position(Vector3(p.x, p.y, 0)) * Vector2(640, 360) / view
 				pixels.append([s.x, s.y, p.x, p.y])
-			var kind := "other"
+			var kind := "sail" if body is AnimatableBody3D else "other"
+			if body is Area3D:
+				kind = "water" if body.name == &"WaterHazard" else "area"
 			if body.name == &"SolidSlab":
 				kind = "slab"
 			elif body.is_in_group(&"one_way_platform"):

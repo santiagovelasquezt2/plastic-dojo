@@ -3,7 +3,8 @@ extends SceneTree
 ## Run with --fixed-fps 60 and 120.
 ## 1. Windmill: a fall through the floor inside its footprint is rescued before
 ##    ModeBase's ring-out height. 2. Windmill kill_x. 3. Whale water damages once
-##    with no dock rescue. 4. Whale dock is dry. 5. Whale kill_x / kill_y.
+##    with no dock rescue. 4. Whale dock is dry. 5. Whale sea limit / kill_y,
+##    and a fighter knocked off a shelf lives until the water.
 const H := 1.70
 const FIGHTER := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const DM := preload("res://scripts/modes/deathmatch_mode.gd")
@@ -122,14 +123,14 @@ func _windmill_rescue() -> void:
 				[victim.health, mode_ko, lowest, -2.0 * H, rescued_tick, rescued_at, safe, end])
 
 
-func _ringout(id: String, at: Vector3, dead: bool) -> void:
+func _ringout(id: String, at: Vector3, dead: bool, limit := INF) -> void:
 	var actor := _fighter(at)
 	await _ticks(2)
 	if not dead:
 		await _ticks(4)
 	var p := actor.pelvis.global_position
 	var ok: bool = actor.health == 0 if dead else (actor.health == 100
-		and absf(p.x) <= stage.kill_x and p.y >= stage.kill_y)
+		and absf(p.x) <= limit and p.y >= stage.kill_y)
 	_check(ok, id, "spawn=%s pelvis=%s hp=%d expect_ko=%s" % [at, p, actor.health, dead])
 	actor.free()
 
@@ -138,7 +139,7 @@ func _windmill_kill_x() -> void:
 	await _load_stage("windmill")
 	for side: float in [-1.0, 1.0]:
 		await _ringout("case2/beyond/%d" % int(side), Vector3(side * (stage.kill_x + 0.1), 1, 0), true)
-		await _ringout("case2/inside/%d" % int(side), Vector3(side * (stage.kill_x - 0.1), 1, 0), false)
+		await _ringout("case2/inside/%d" % int(side), Vector3(side * (stage.kill_x - 0.1), 1, 0), false, stage.kill_x)
 
 
 func _whale_water() -> void:
@@ -221,8 +222,21 @@ func _whale_dock() -> void:
 func _whale_kill_bounds() -> void:
 	await _load_stage("whale_restaurant")
 	for side: float in [-1.0, 1.0]:
-		await _ringout("case5/beyond_x/%d" % int(side), Vector3(side * (stage.kill_x + 0.1), 1, 0), true)
-		await _ringout("case5/inside_x/%d" % int(side), Vector3(side * (stage.kill_x - 0.1), 1, 0), false)
+		await _ringout("case5/beyond_x/%d" % int(side), Vector3(side * (stage.SEA_LIMIT + 0.1), 1, 0), true)
+		await _ringout("case5/inside_x/%d" % int(side), Vector3(side * (stage.SEA_LIMIT - 0.1), 1, 0), false, stage.SEA_LIMIT)
+		# Knocked off a shelf at full speed: alive until the splash.
+		var flyer := _fighter(Vector3(side * 13.0, 6.5, 0))
+		await _ticks(2)
+		for part: RigidBody3D in flyer.bodies.values():
+			part.linear_velocity = Vector3(side * 20.0, 4.0, 0)
+		var last := flyer.pelvis.global_position
+		for _t in 3 * hz:
+			if flyer.health == 0:
+				break
+			last = flyer.pelvis.global_position
+			await physics_frame
+		_check(flyer.health == 0 and last.y < 0.5, "case5/splash/%d" % int(side), "last=%s hp=%d" % [last, flyer.health])
+		flyer.free()
 		# A recorded safe position must not turn an off-dock fall into a rescue.
 		var id := "case5/below_y/%d" % int(side)
 		var victim: ActiveRagdollFighter = await _stander(side * 3.0, id)

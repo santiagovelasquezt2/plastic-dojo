@@ -141,9 +141,14 @@ void fragment() {
 			$Scenery/basket.visible = value
 
 
+# The outer shelves overhang open water (W1), so a side fall ends in the sea.
+# `kill_x` only frames the camera. This limit sits just inside the water volume.
+const SEA_LIMIT := 48.0
+
+
 func is_out_of_bounds(world_position: Vector3) -> bool:
 	var offset := world_position - global_position
-	return absf(offset.x) > kill_x or offset.y < kill_y
+	return absf(offset.x) > SEA_LIMIT or offset.y < kill_y
 
 
 func _ready() -> void:

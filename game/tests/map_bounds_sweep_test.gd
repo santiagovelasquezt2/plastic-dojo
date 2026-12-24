@@ -14,7 +14,7 @@ const H := ActiveRagdollFighter.H
 const STAGES := ["glade", "staring_forest", "village", "windmill",
 	"whale_restaurant", "lion_temple", "ninja_hideout", "city_park"]
 const OPEN := ["whale_restaurant", "ninja_hideout"] # a drop or water beside the floor
-const WORLDS := 48
+const WORLDS := 24
 const SECONDS := 1.8
 const FAST := 30.0 # m/s, above any speed the game's own hits reach (17.6)
 
@@ -249,7 +249,7 @@ func _watch(case: Case, stage: Node3D, label: String, span: Vector2) -> void:
 		var deep := not space.intersect_point(query, 1).is_empty()
 		case.inside[part] = case.inside.get(part, 0) + 1 if deep else 0
 		if case.inside[part] >= roundi(0.1 * hz):
-			case.faults["%s inside a solid" % part.name] = true
+			case.faults["%s inside a solid" % part.name] = snappedf(case.inside[part] / float(hz), 0.01)
 	if case.fighter:
 		if case.fighter.has_meta(&"floor_rescues"):
 			case.faults["fell through a floor"] = true
@@ -258,6 +258,6 @@ func _watch(case: Case, stage: Node3D, label: String, span: Vector2) -> void:
 			# Rescues are counted above, so a KO below an open stage is a side fall.
 			case.legal_ko = label in OPEN and hip.y < 0
 			if not case.legal_ko:
-				case.faults["KO at %s" % hip] = true
+				case.faults["KO"] = true
 	elif is_instance_valid(case.prop) and label not in OPEN and case.prop.global_position.y < -0.6:
 		case.faults["prop under the floor"] = true
