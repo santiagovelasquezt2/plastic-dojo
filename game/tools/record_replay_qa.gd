@@ -621,8 +621,9 @@ func _brawl(f: int) -> void:
 			_at(80, 1, &"release")
 			if f >= 82 and f < 89:
 				_close(0, 1, .89)
-			_at(88, 0, &"punch", Vector2.LEFT)
-			_at(112, 0, &"heavy_punch", Vector2.LEFT)
+			# Let the kick link expire before the fresh jab at either rate.
+			_at(89, 0, &"punch", Vector2.LEFT)
+			_at(113, 0, &"heavy_punch", Vector2.LEFT)
 			if b.knocked_down and not b._curl:
 				b._launch_follow = Vector3.ZERO
 				b._curl = true
@@ -803,9 +804,11 @@ func _brawl(f: int) -> void:
 			_trade(0, 1, 12)
 			_trade(2, 3, 27)
 		65:
-			_at(9, 0, &"punch")
+			_at(7, 0, &"punch")
 			_at(28, 2, &"punch")
-			_at(62, 2, &"kick")
+			# Step into the upper kick after the jab pushes P4 back.
+			arena.fighters[2].set_move(.4 if f >= 54 and f < 63 else 0.0)
+			_at(63, 2, &"kick")
 			if f >= 63 and f < 90:
 				_close(0, 1, .94)
 			_at(89, 0, &"heavy_kick")
