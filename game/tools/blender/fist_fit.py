@@ -147,11 +147,11 @@ def _socket(hand, name, mat, axis, opening, scale):
 
 
 def fit(hand, side, scale, skin, cover='bare', cover_mat=None, ball_mat=None,
-        socket_mat=None, axis=(0, 0, 1), opening=57):
+        socket_mat=None, axis=(0, 0, 1), opening=57, bony=False):
     """side is +1 for the left hand, -1 for the right. axis points up the forearm."""
     label = 'L' if side > 0 else 'R'
     ball_mat = ball_mat or skin
-    pieces = fist_retail.build('L')
+    pieces = fist_retail.build('L', bony=bony)
     balls = [p for p in pieces if np.linalg.norm(p[0], axis=1).max() < BALL_R*1.1]
     if len(balls) != 1:
         raise ValueError('fist_retail.build() must return exactly one wrist ball')

@@ -136,8 +136,10 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 			_surface(part, "745156" if bronze else "733730")
 		elif key in ["Fist", "Glove"] or key.begins_with("WristBall"):
 			# Keep the modelled hand. Only its paint belongs to this wardrobe.
-			# The straw-hat fighter is bare-handed, the same skin as his arms.
-			var paint := SKIN if bronze else ("17131e" if key == "Glove" else "ad724d")
+			var paint := "17131e" if key == "Glove" else "ad724d"
+			if bronze:
+				# Bare-handed. Match the forearm on the same side.
+				paint = "a46148" if part.get_parent().name == "HandL" else "efb292"
 			_surface(part, paint)
 		elif key in ["Seat", "Yoke", "WaistBall"] or key.begins_with("HipBall"):
 			part.scale *= Vector3(.92, .96, .88)

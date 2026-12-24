@@ -12,13 +12,13 @@ ROWS=[((7.9,-3.0),(-7.9,-3.0),  7.9, -7.9,0.0,0.0),
       ((8.0,-8.3),(-8.0,-8.3),  8.1, -8.0,0.0,0.0),
       ((10.4,-14.),(-8.8,-14.), 11.6,-11.0,0.3,0.0),
       ((13.2,-20.5),(-9.8,-20.5),17.2,-14.8,0.8,0.0),
-      ((14.8,-27.5),(-8.8,-30.),18.4,-17.6,1.1,0.4),
-      ((16.4,-34.),(-1.4,-33.5),18.6,-18.4,0.9,2.0)]
+      ((14.8,-27.5),(-8.8,-30.),18.4,-17.6,1.1,0.1),
+      ((16.4,-34.),(-1.4,-33.5),18.6,-18.4,0.9,1.3)]
 # --- fingers: index, middle, ring, little:  w centre, half width, size scale, dorsal shift, bottom shift
-FING=[(13.9,4.8,1.00,-.3,0.4),(4.6,4.85,1.03,.5,-.6),(-4.8,4.8,1.0,.1,-.2),(-13.6,4.4,.9,-1.5,1.6)]
+FING=[(13.9,4.8,1.00,-.3,0.4),(4.6,4.85,1.04,.6,-.7),(-4.8,4.75,.99,.2,.1),(-13.5,4.35,.86,-1.7,2.6)]
 # finger rings in (d,z): outer point, inner point (surface), width factor
-RINGS=[((15.7,-39.6),(10.4,-34.8),1.0),
-       ((15.2,-45.9),(9.0,-37.0),1.0),
+RINGS=[((15.7,-39.6),(7.0,-35.0),1.0),
+       ((15.2,-45.9),(6.2,-37.6),1.0),
        ((10.2,-47.2),(6.0,-38.4),1.0),
        ((-1.0,-47.2),(1.2,-38.4),1.0),
        ((-6.4,-45.8),(.2,-38.0),1.0),
@@ -27,14 +27,16 @@ RINGS=[((15.7,-39.6),(10.4,-34.8),1.0),
        ((-3.6,-31.4),(1.7,-37.4),1.0),
        ((2.2,-31.2),(3.2,-37.7),.97)]
 TIP=(7.0,-35.2)
+TAPER=0.2
+CONV=0.14
 # --- thumb: centre (d,w,z), half thickness normal to palm, half height, tangent (d,w,z)
-THUMB=[((-8.2,12.0,-25.2),6.9,7.6,(-.70,.03,-.71)),
-       ((-9.0,12.0,-32.4),5.3,7.2,(-.16,-.12,-.98)),
-       ((-8.8,9.8,-36.0),5.0,6.2,(-.02,-.8,-.6)),
-       ((-9.0,5.2,-37.4),4.7,5.2,(-.02,-.96,-.27)),
-       ((-9.0,0,-38.3),4.3,4.7,(0,-.97,-.24)),
-       ((-8.6,-5.2,-39.2),3.8,4.2,(.05,-.97,-.24))]
-THUMB_TIP=(-8.2,-9.4,-40.1)
+THUMB=[((-8.0,12.0,-25.2),6.9,7.6,(-.70,.03,-.71)),
+       ((-8.6,12.0,-32.2),5.4,7.2,(-.16,-.12,-.98)),
+       ((-8.4,9.8,-35.8),5.1,6.2,(-.02,-.8,-.6)),
+       ((-8.6,6.0,-37.2),4.9,5.4,(-.02,-.96,-.27)),
+       ((-8.6,1.9,-38.2),4.6,5.0,(0,-.97,-.24)),
+       ((-8.2,-1.9,-39.1),4.0,4.4,(.05,-.97,-.24))]
+THUMB_TIP=(-7.8,-5.9,-40.0)
 # thumb-base mass: hand-placed (d,w,z) for palm points (row, column from the index side)
 THENAR={(2,0):(-4.4,13.2,-13.6),(2,1):(-7.8,10.2,-13.6),(2,2):(-9.4,6.4,-13.6),(2,3):(-9.6,3.2,-13.6),(2,4):(-9.4,-.2,-13.8),
         (3,0):(-4.0,18.0,-21.0),(3,2):(-9.4,3.4,-21.0),(3,3):(-9.3,.4,-21.0),(3,4):(-9.2,-2.4,-20.8),
@@ -110,7 +112,8 @@ def cage():
         c=2*i
         base=[L[0][c+1],L[0][c+2],L[1][c+2],L[2][c+2],L[2][c+1],L[2][c],L[1][c],L[0][c]]
         rs=[]
-        for O,I,wf in RINGS:
+        for k_,(O,I,wf) in enumerate(RINGS):
+            t_=min(1,max(0,(k_-1)/5));wf*=1-TAPER*t_;wr=wc-CONV*t_*(wc-1.)   # fingers thin and close up toward the tips
             O=np.array(O);I=np.array(I)
             if i: I=I+(np.array([3.2,-36.])-I)*.75+(I-O)/np.linalg.norm(I-O)*1.2   # hidden curls are closed
             piv=np.array([4.,-35.])
@@ -118,10 +121,10 @@ def cage():
             O2=f(O);I2=f(I)
             O2=O2+np.array([ds*np.clip((O[0]-2)/14,0,1),bz*np.clip((-34-O[1])/8,0,1)*(.6 if sc<.95 else 1)])
             cen=(O2+I2)/2;n=(O2-I2);h=np.linalg.norm(n)/2;n/=2*h
-            cen3=np.array([cen[0],wc,cen[1]]);nn=np.array([n[0],0,n[1]])
+            cen3=np.array([cen[0],wr,cen[1]]);nn=np.array([n[0],0,n[1]])
             rs.append(ringpts(cen3,None,np.array([0,1.,0]),nn,hw*wf,h))
         t=np.array(TIP);t=np.array([4.,-35.])+(t-np.array([4.,-35.]))*sc
-        last,tc=loft(base,rs,(t[0],wc,t[1]))
+        last,tc=loft(base,rs,(t[0],wr,t[1]))
         cap(F,V,last,tc)
     # thumb: replaces a 2x2 patch wrapped round the index/palmar corner, rows 2..4
     for (rr,cc_),p in THENAR.items(): V[grid[rr][2][cc_]]=np.array(p,float)
@@ -218,8 +221,16 @@ def ball(n=24,m=12):
 def place(V):
     a=np.radians(YAW);d,w,z=np.asarray(V).T          # d -> (cos a,-sin a), w -> (-sin a,-cos a)
     return np.stack([d*np.cos(a)-w*np.sin(a),-d*np.sin(a)-w*np.cos(a),z],1)
-def build(side='L'):
-    V,F=surface();V=place(V);bv,bf=ball()
+def build(side='L',bony=False):
+    """bony: Master Bao. Slimmer, longer fingers and tendon ridges down the back."""
+    global FING,ROWS
+    keep=FING,ROWS
+    if bony:
+        FING=[(w,h*.92,k*1.06,d,b) for w,h,k,d,b in FING]
+        ROWS=ROWS[:3]+[(*r[:5],v) for r,v in zip(ROWS[3:],(.5,1.2,2.3))]
+    try: V,F=surface()
+    finally: FING,ROWS=keep
+    V=place(V);bv,bf=ball()
     # (d,w,z)->(x,y,z) is a reflection, so wind the other way
     return [([tuple(map(float,v)) for v in V],[tuple(int(i) for i in f[::-1]) for f in F],SKIN,ROUGH),
             ([tuple(map(float,v)) for v in bv],bf,SKIN,ROUGH)]

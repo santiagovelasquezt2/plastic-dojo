@@ -1235,9 +1235,9 @@ def bake_recesses():
             if slot == 2 and ob.name == 'Vest':
                 light *= .78+.22*min(1,abs(v.co.z/SCALE-70)/18)
             if ob.parent.name.startswith('Hand'):
-                light = .1+.9*light**1.28 if slot == 2 else .24+.76*light**1.19
+                light = .1+.9*light**1.4
                 # The rest pose turns the knuckles to the floor, away from the
-                # softbox. Hands swing freely, so only their own creases count.
+                # softbox. Hands swing freely, so only nearby creases count.
                 visible = len(samples)*light
             if ob.parent.name.startswith('Foot') and slot in (2,3):
                 light = .35+.65*light if slot == 2 else .13+.86*light**1.64

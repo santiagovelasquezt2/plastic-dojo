@@ -568,8 +568,8 @@ def arm(s,side):
         lambda x,y,z,a:(x,y-.19*s*x+.74*sin(3*a+.27*y),z))
     loft(lower,'Forearm',skin,[(232,6,6,52*s),(236,6.7,6.7,53*s),
         (248,5.6,5.6,55*s,1),(251,6,6,55*s,2),(251,4,4,55*s,2)],2)
-    # Bare hands, same shape as the other fighters.
-    fist_fit.fit(hand,s,SCALE,skin,socket_mat=ink,opening=44,
+    # The shared fist with the old man's thinner fingers and raised tendons.
+    fist_fit.fit(hand,s,SCALE,skin,socket_mat=ink,opening=44,bony=True,
                  axis=centers[lower]-centers[hand])
 
 
@@ -634,7 +634,7 @@ def bake_recesses():
         rays.append(Vector((cos(a)*r, sin(a)*r, (1-r*r)**.5)))
     body_rng = np.random.default_rng(4075)
     for ob in pieces:
-        # A new hand mesh must not reshuffle the flecks on the other limbs.
+        # Hands draw their own flecks, so later hand edits leave the limbs alone.
         rng = np.random.default_rng(4076) if ob.parent.name.startswith('Hand') else body_rng
         mesh = ob.data
         ao = mesh.color_attributes.new(name='Occlusion', type='BYTE_COLOR', domain='POINT')
@@ -654,6 +654,8 @@ def bake_recesses():
             if ob.name.startswith(('Grin','LowerGlint','Placket','Closure','Moustache')):
                 strength = .35
             light = max(.33, 1-strength*shade/len(rays))
+            if ob.parent.name.startswith('Hand'):
+                light = max(.12, 1-1.1*shade/len(rays))
             if ob.active_material == cream:
                 # The deep left fold stays in the shadow of the raised collar.
                 light = (.48 + .52*light) * (.929 + .042*math.tanh(v.co.x/(16*SCALE))) * rng.uniform(.85,1)
