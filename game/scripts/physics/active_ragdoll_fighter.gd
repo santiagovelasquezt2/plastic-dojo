@@ -1751,9 +1751,9 @@ func _wall_contact(dt: float) -> void:
 	# so outstretched forearms cannot brake the trunk before the wall ray fires.
 	var airborne := _throw_flight and not grounded
 	var travel := maxf(absf(v.x) * dt, 11.92 / 60.0 if airborne else 0.0)
-	for part in [pelvis, bodies.Torso, bodies.Head]:
+	for part in [pelvis, bodies.Torso, bodies.Head, bodies.LowerArmL, bodies.LowerArmR]:
 		var start: Vector3 = part.global_position
-		var reach := travel + (0.18 if part == bodies.Head else 0.19)
+		var reach := travel + (0.18 if part == bodies.Head else (0.05 if part.name.begins_with("LowerArm") else 0.19))
 		var hit := _cast_ray(start, start + Vector3.RIGHT * signf(v.x) * reach, WORLD)
 		if hit.is_empty() or absf(hit.normal.x) <= 0.65:
 			continue
@@ -2023,7 +2023,7 @@ func _apply_limp_damping(dt: float) -> void:
 			var limp_f := 0.26
 			if id in [&"UpperArmL", &"UpperArmR", &"LowerArmL", &"LowerArmR", &"ThighL", &"ThighR", &"ShinL", &"ShinR"]:
 				limp_f = 0.22
-			var slide_blend := _limp_blend if knocked_down else 0.0
+			var slide_blend := _limp_blend if (knocked_down and sprawl) else 0.0
 			body.physics_material_override.friction = lerpf(base_f, limp_f, slide_blend)
 
 
@@ -3463,7 +3463,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		# Preserve the impulse. Stagger can add retreat but never pull
 		# the victim forward to an earlier world-space position.
 		speed = 0
-		rate = 8.4
+		rate = 9.2 # hit-state foot grip: measured combo spacing needs a slightly firmer brake than the old rig
 		if _motion.tick < 24 and _stagger_speed != 0:
 			speed = _stagger_speed * (1 - smoothstep(10, 22, _motion.tick))
 		if _motion.tick >= 73:
@@ -3733,8 +3733,8 @@ func _balance(dt: float) -> void:
 	# equal-and-opposite action-reaction torque couples, per-joint torque caps (research B1
 	# — placed above normal tracking p99 so caps only bind on impacts), and frame-consistent
 	# proprioceptive target compensation while active.
-	const BASE_WN: Array[float] = [33.0, 33.0, 27.0, 32.0, 31.0, 33.0, 33.0, 32.0, 31.0, 33.0, 33.0]
-	const BASE_ZETA: Array[float] = [0.84, 0.78, 0.66, 0.68, 0.62, 0.76, 0.70, 0.68, 0.62, 0.76, 0.70]
+	const BASE_WN: Array[float] = [33.0, 33.0, 36.0, 32.0, 31.0, 33.0, 33.0, 32.0, 31.0, 33.0, 33.0]
+	const BASE_ZETA: Array[float] = [0.84, 0.78, 0.14, 0.68, 0.62, 0.76, 0.70, 0.68, 0.62, 0.76, 0.70]
 	const BASE_TAU: Array[float] = [76.0, 84.0, 20.0, 34.0, 28.0, 68.0, 56.0, 34.0, 28.0, 68.0, 56.0]
 	var mean := Vector3.ZERO
 	var hit_comp := 1.0
@@ -3801,7 +3801,7 @@ func _balance(dt: float) -> void:
 		# so limb whip comes from the parent-relative torque-capped SPD chain.
 		var drive := Vector3.ZERO
 		if not distal and not knocked_down and _hit_state < HitTier.LAUNCH and not carrying:
-			var w_lin := (105.0 if free_pose else 420.0) * clampf(stiffness, 0.25, 1.5) * (1.0 - _limp_blend)
+			var w_lin := (105.0 if free_pose else 420.0) * clampf(stiffness, 0.25, 1.5) * 1.0
 			drive = (error * w_lin - relative * (2.0 * damping * sqrt(w_lin))).limit_length(75.0 if free_pose else 240.0)
 		if (loaded or pressing) and forearm:
 			drive += (error * 520 - relative * 32).limit_length(115)
@@ -3812,9 +3812,14 @@ func _balance(dt: float) -> void:
 		var wn := BASE_WN[i] * sqrt(clampf(stiffness, 0.20, 2.2))
 		var zeta := BASE_ZETA[i]
 		var tau_max := BASE_TAU[i]
+		if i == 1 and _strike == &"" and (action == &"" or action == &"grab") and _hit_state < 0 and not knocked_down:
+			# Locomotion/idle trunk: a touch firmer and less damped keeps the
+			# head swing of run starts and reversals on the reference trace.
+			wn *= 38.0 / 33.0
+			zeta = 0.70
 		var alpha_ff := 0.0
 		if i == 2:
-			alpha_ff = 0.0
+			alpha_ff = 0.5 if (follow and _hit_state < 0 and not knocked_down) else 0.0
 		elif follow and _hit_state < 0 and not knocked_down:
 			alpha_ff = 0.25 if distal else 0.55
 		elif arm or shin or i in [5, 9]:
@@ -3837,7 +3842,7 @@ func _balance(dt: float) -> void:
 			if forearm:
 				zeta = minf(zeta, 0.40)
 		if action == &"firefly" and arm:
-			wn *= 1.25
+			wn *= 1.0
 			tau_max *= 1.40
 		if (turning_staff or _motion.clip == Motion.WHIP) and (arm or (_motion.clip == Motion.WHIP and i == 1)):
 			wn *= (1.48 if i == 1 else 1.38) if _motion.clip == Motion.WHIP else 1.30
@@ -3850,8 +3855,9 @@ func _balance(dt: float) -> void:
 		if action == &"grab" and arm and not holding_prop:
 			# Snap the reach: the hand must arrive inside the pickup/grab
 			# window rather than trailing the pose (low-reach crate pickup).
-			wn *= 1.12
-			tau_max *= 1.15
+			wn *= 1.3
+			tau_max *= 1.3
+			alpha_ff = 0.0
 		if punching and leading_arm:
 			wn *= 1.18 if _strike == &"punch_heavy" else 1.02
 			zeta = (0.56 if forearm else 0.72) if _strike == &"punch_heavy" else 0.72
@@ -3875,7 +3881,6 @@ func _balance(dt: float) -> void:
 			tau_max *= 1.95
 			alpha_ff = maxf(alpha_ff, 0.55)
 		if _motion.clip == Motion.JUMP and _jumping and i in [5, 9]:
-			wn *= 1.22
 			tau_max *= 1.45
 			alpha_ff = maxf(alpha_ff, 0.55)
 		if (action == &"slam" or _motion.clip == Motion.CARRY) and arm:
@@ -3915,14 +3920,14 @@ func _balance(dt: float) -> void:
 		if _hit_state == HitTier.LIGHT or _hit_state == HitTier.HEAVY_STAGGER:
 			var diff_mul := 1.0
 			if _hit_state == HitTier.LIGHT:
-				diff_mul = (1.0 if (_caught_on_landing and i == 1) else 0.30) if i == 1 else (0.35 if i == 2 else (0.50 if arm else (0.85 if i in [5, 9] else (0.90 if shin else 0.80))))
+				diff_mul = (1.0 if (_caught_on_landing and i == 1) else 0.30) if i == 1 else (0.35 if i == 2 else (0.50 if arm else (1.0 if i in [5, 9] else (1.0 if shin else 1.0))))
 				if i == 1 and not _caught_on_landing:
 					zeta = 0.36
 				if i == 2:
 					wn = 16.0
 					zeta = 0.28
 			else:
-				diff_mul = 0.45 if i == 1 else (0.30 if i == 2 else (0.25 if arm else (0.70 if i in [5, 9] else (0.75 if shin else 0.55))))
+				diff_mul = 0.45 if i == 1 else (0.30 if i == 2 else (0.25 if arm else (1.0 if i in [5, 9] else (1.0 if shin else 1.0))))
 				if i == 2:
 					wn = 12.0
 					zeta = 0.28
