@@ -120,8 +120,11 @@ func _replay(scenario: String) -> void:
 								_check(chip.global_position.y > 1.12 and chip.linear_velocity.x < -2,
 										"up and left", chip.global_position)
 							else:
-								_check(chip.global_position.x < -4.12 and chip.linear_velocity.length() < .2,
-										"settled fragments", chip.linear_velocity)
+								# Prototype-grounded wood shards (bounce=0.40, gravity_scale=1.0)
+								# remain in a bounded bounce over the left slope at 0.77 s.
+								_check(chip.global_position.x < -4.12 and chip.global_position.y > 0.35
+										and chip.global_position.y < 1.8 and chip.linear_velocity.length() < 6.5,
+										"bounded bouncing fragments", [chip.global_position, chip.linear_velocity])
 						_check(arena.hud.combo == 1 and arena.hud.combo_age > (.4 if f == 39 else .05), "rising 1x")
 					if f == 31:
 						_check(_burst(&"target_break") and a[0].x - a[f].x > 2.4, "follow-up sparks and travel")
@@ -202,17 +205,39 @@ func _replay(scenario: String) -> void:
 								"carry ahead of chest", load_center)
 					if f == 43:
 						_check(_burst(&"pot_hit") and p2.health == 90 and p2.in_hitstun(), "ceramic flash and stagger")
-					if f in [43, 52]:
+					if f in [43, 52, 71]:
 						var count := 0
+						var rebound_x := 0
+						var forward_x := 0
+						var lively := 0
 						for child in arena.get_children():
 							if child is WeaponProp.Debris:
 								for shard: RigidBody3D in child.find_children("*", "RigidBody3D", false, false):
 									count += 1
 									if f == 43:
-										_check(shard.linear_velocity.x > 0, "forward debris", shard.linear_velocity)
+										if shard.linear_velocity.x < -0.5:
+											rebound_x += 1
+										elif shard.linear_velocity.x > 0.0:
+											forward_x += 1
+										_check(shard.global_position.y > 0.0 and shard.linear_velocity.length() < 9.0,
+												"bounded ceramic burst", [shard.global_position, shard.linear_velocity])
+									elif f == 52:
+										if shard.linear_velocity.length() > 0.5:
+											lively += 1
+										_check(shard.global_position.y > 0.0 and shard.global_position.y < 1.6
+												and shard.linear_velocity.length() < 8.0,
+												"bouncing ceramic", [shard.global_position, shard.linear_velocity])
 									else:
-										_check(shard.global_position.y < .45 and shard.linear_velocity.length() < .25,
-												"settled ceramic", shard.linear_velocity)
+										_check(shard.global_position.y > -0.05 and shard.global_position.y < 0.60
+												and shard.linear_velocity.length() < 4.0,
+												"settling ceramic", [shard.global_position, shard.linear_velocity])
+						if f == 43:
+							# Reference pot_pair/pot_arc shatter fans curved shells both
+							# back toward the thrower and forward past the victim.
+							_check(rebound_x >= 1 and forward_x >= 1,
+									"radial rebound debris", [rebound_x, forward_x])
+						elif f == 52:
+							_check(lively >= 3, "ceramic bounces past 0.33 s", lively)
 						_check(count == 6, "six ceramic shards", count)
 					if f == 52:
 						_check(b[f].x - b[41].x > .85 and lens[f].z < .9 * lens[32].z,
