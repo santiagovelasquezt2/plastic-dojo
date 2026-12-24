@@ -175,11 +175,11 @@ class StageContacts extends Node:
 		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
 			if f.get_world_3d() != stage.get_world_3d() or not f.can_process() or f.health <= 0:
 				continue
+			if Contacts.rescue_tunnelled(f):
+				continue
 			var p := f.pelvis.global_position
 			var local := stage.to_local(p)
 			if local.y < stage.kill_y or absf(local.x) > stage.kill_x:
-				if Contacts.handle_oob(stage, f):
-					continue
 				f._interrupt()
 				f.health = 0
 				f.impact.emit(true)
