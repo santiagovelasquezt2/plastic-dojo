@@ -16,6 +16,7 @@ const PICKUP := 32
 const PROJECTILE := 64
 const H := 1.70
 const STAFF_GRIP := .42
+const STAFF_REACH := 1.318
 const WHIP_SPEED := 3.4 * TAU
 const HANDLE_HALF := .295
 const LINK := .16
@@ -90,6 +91,7 @@ var _rim_offset := Vector3.ZERO
 var _contacts: Array[Contact] = []
 var _drop_lockout := 0.0
 var _dropper: ActiveRagdollFighter = null
+var _ends := PackedVector3Array()
 
 
 class Contact:
@@ -686,8 +688,45 @@ func _physics_process(dt: float) -> void:
 			_source.moving_cue.emit(&"staff_trail", shape.global_position - tip, shape)
 		elif kind == &"nunchaku" and $FreeHandle.linear_velocity.length() > 5:
 			_source.moving_cue.emit(&"whip_trail", $FreeHandle.to_global(Vector3.LEFT * .29), self)
+	if kind == &"staff":
+		_catch_ends()
 	for part in _parts:
 		_speeds[part] = part.linear_velocity
+
+
+# Continuous detection sweeps the centre, not the spin. A staff that lands on
+# one tip can whip the other through a one-sided deck within a tick. Sweep both
+# tips and stop one that crossed a top face. Rising through a deck stays free.
+func _catch_ends() -> void:
+	if holder or freeze:
+		_ends.clear()
+		return
+	var centre: Vector3 = $Collision.global_position
+	var reach := global_basis.x * STAFF_REACH
+	var ends := PackedVector3Array([centre + reach, centre - reach])
+	var lift := 0.0
+	if _ends.size() == 2 and not sleeping:
+		var space := get_world_3d().direct_space_state
+		for i in 2:
+			if ends[i].y >= _ends[i].y:
+				continue
+			var query := PhysicsRayQueryParameters3D.create(_ends[i], ends[i], WORLD, [get_rid()])
+			query.hit_back_faces = false
+			var hit := space.intersect_ray(query)
+			if not hit or hit.normal.y < .55:
+				continue
+			lift = maxf(lift, hit.position.y + .042 - ends[i].y)
+			var arm := ends[i] - to_global(center_of_mass)
+			var closing: float = (linear_velocity + angular_velocity.cross(arm)).dot(hit.normal)
+			if closing < 0:
+				var turn: float = arm.cross(hit.normal).z
+				var push: Vector3 = hit.normal * -closing / (1.0 / mass + turn * turn * get_inverse_inertia_tensor().z.z)
+				apply_impulse(push, ends[i] - global_position)
+	if lift > 0:
+		global_position.y += lift
+		for i in 2:
+			ends[i].y += lift
+	_ends = ends
 
 
 func _cue(id: StringName, point: Vector3) -> void:
@@ -926,12 +965,30 @@ func shatter(impulse: float, incoming := Vector3.ZERO) -> bool:
 	debris.scatter(fragments, global_transform, incoming, kind == &"crate", chest_carry, kind == &"gold_pot")
 	if contents:
 		var item := contents.instantiate() as Node3D
-		item.transform = transform
+		item.transform = _contents_pose(item)
 		get_parent().add_child(item)
 	_cue(&"plastic_clack", global_position)
 	shattered.emit(global_position, impulse)
 	queue_free()
 	return true
+
+
+# The open nunchaku is longer than the crate. Lay it level across the middle and
+# slide it off a nearby wall, so no handle starts inside the floor or the wall.
+func _contents_pose(item: Node3D) -> Transform3D:
+	if not item is WeaponProp or item.kind != &"nunchaku":
+		return transform
+	var half := LINK_SPACING + HANDLE_HALF
+	var centre := global_position
+	var space := get_world_3d().direct_space_state
+	for side in [-1.0, 1.0]:
+		var query := PhysicsRayQueryParameters3D.create(centre, centre + Vector3.RIGHT * side * half, WORLD, [get_rid()])
+		query.hit_back_faces = false
+		var hit := space.intersect_ray(query)
+		if hit:
+			centre.x = hit.position.x - side * half
+	var pose := Transform3D(Basis.IDENTITY, centre + Vector3.LEFT * LINK_SPACING)
+	return (get_parent() as Node3D).global_transform.affine_inverse() * pose if get_parent() is Node3D else pose
 
 
 func _exit_tree() -> void:

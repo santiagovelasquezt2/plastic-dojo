@@ -31,6 +31,7 @@ const DOWN_G := 2.0 * HEIGHT / (FALL * FALL)
 const RUN := 4.0 * H
 const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
+const WALL_KICK_G := 33.0
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
 const FLOOR_REACH := .93
@@ -750,7 +751,7 @@ func _physics_process(dt: float) -> void:
 		_wall_brace = maxf(0, _wall_brace - dt * 60)
 		if _wall_brace == 0 or grounded:
 			var planted := grounded and direction_track != null
-			_push_off_wall()
+			_push_off_wall(dt)
 			if planted:
 				_jumping = false
 				grounded = true
@@ -1083,14 +1084,15 @@ func _start(move: StringName, dt: float) -> void:
 	_previous_tip = _tip()
 
 
-func _push_off_wall() -> void:
+func _push_off_wall(dt: float) -> void:
 	_wall_brace = 0
 	_jump_clock = 6
 	grounded = false
 	_jumping = true
 	_flight_time = 0
 	var kick := direction_track.wall_kick if direction_track else Vector2(8.3, 5.7)
-	_launch(Vector3(facing * kick.x, kick.y, 0))
+	# Half a step of gravity keeps the rise equal at 60 and 120 Hz.
+	_launch(Vector3(facing * kick.x, kick.y + WALL_KICK_G * dt * .5, 0))
 	var contact := pelvis.global_position
 	contact.x = _wall_x
 	contact.y -= .46
@@ -1131,7 +1133,7 @@ func _air_jump(move: StringName, dt: float) -> void:
 				_jump_clock = 6
 				_jumping = true
 				if move == &"wall_jump":
-					_push_off_wall()
+					_push_off_wall(dt)
 				return
 			# The same wall gives no second kick, but it must not swallow
 			# an unspent second jump.
@@ -3854,6 +3856,10 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if _jump_take == 0 and not grounded and _jump_clock < 17 and action == &"":
 		speed = facing * 8.3
 		rate = 10
+	if _jump_take in [0, 1] and _jumping and not grounded and _flight_time < dt * 1.5:
+		# The launch impulse is still queued, so `velocity` predates it.
+		# Steering on that would add a tick-sized kick on top.
+		rate = 0
 	if _air_strike() and not grounded:
 		# A running kick crosses the bridge gap. On release the feet draw
 		# back under the hips instead of hanging at the jump apex.
@@ -4085,7 +4091,7 @@ func _balance(dt: float) -> void:
 	if _jump_take in [0, 1] and _jumping and action == &"":
 		# V2 3439–3467. About 28 ticks from the running push to the
 		# right planks, with a 1.2 m loss from the second launch.
-		gravity = 33.0 if _jump_take == 0 else (48.0 if _bridge_jump else UP_G)
+		gravity = WALL_KICK_G if _jump_take == 0 else (48.0 if _bridge_jump else UP_G)
 	if _air_strike() and not grounded:
 		gravity = 34.0 if _air_take == 0 else 43.0
 	if direction_track and direction_track.gravity > 0 and not grounded:

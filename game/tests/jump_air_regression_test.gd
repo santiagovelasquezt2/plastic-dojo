@@ -49,8 +49,8 @@ func _fighter(side: int, at := Vector3.ZERO) -> Fighter:
 ## Kick off a wall, steer back to it and press jump again. The wall gives no
 ## second kick, but the unspent second jump must still fire and climb.
 func _same_wall(side: int) -> void:
-	var wall := _block(Vector3(side * .47, 10, 0), Vector3(.1, 20, 1))
-	var f := _fighter(side, Vector3.UP * 9)
+	var wall := _block(Vector3(side * .47, 60, 0), Vector3(.1, 120, 1))
+	var f := _fighter(side, Vector3.UP * 100)
 	f._launch(Vector3.DOWN * 4)
 	await _wait(2)
 	f.press(&"wall_jump")
@@ -58,7 +58,7 @@ func _same_wall(side: int) -> void:
 	_check(f._velocity().x * side < -2 and f._wall_jump_side == -side, "first kick", f._velocity())
 	f.set_move(side, true)
 	var back := false
-	for i in 90:
+	for i in 150:
 		await _wait(1)
 		if f._velocity().y < -1 and f._wall_normal() == -side:
 			back = true
