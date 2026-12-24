@@ -383,7 +383,6 @@ class Link extends RigidBody3D:
 			var near_floor := fighter.grounded and delta.y < 0.0 and pose.origin.y + delta.y < fighter._ground_y
 			var spine_down := (fighter.knocked_down or (fighter._getup_clip != &"" and fighter._getup_clock < 10)) and near_floor and name in [&"Head", &"Torso"]
 			if not fighter._throw_flight and not spine_down and not (fighter._throw_roll and fighter._getup_clock < 10):
-				var shift := delta
 				# FT-1: always enforce the angular stop/knee clamp, then guard
 				# the origin shift and rotated capsule bottom tip against
 				# entering a solid floor or active one-way deck.
@@ -391,9 +390,9 @@ class Link extends RigidBody3D:
 				# poses legitimately press limbs toward the floor), so keep the
 				# original unguarded correction for them.
 				if is_instance_valid(fighter.grip) or fighter.held_by != null or fighter.carrying != null:
-					pose.origin += shift
+					pose.origin += delta
 				else:
-					pose.origin += _safe_shift(state, pose, shift)
+					pose.origin += _safe_shift(state, pose, delta)
 			state.transform = pose
 
 	func _safe_shift(state: PhysicsDirectBodyState3D, next_pose: Transform3D, shift: Vector3) -> Vector3:

@@ -44,11 +44,11 @@ class Fragment extends RigidBody3D:
 				break
 
 
-func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bool, forward := false) -> void:
+func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bool, forward := false, gold_hint := false) -> void:
 	var source := scene.instantiate()
 	var incoming := velocity.limit_length(16.0)
 	var dir_x := signf(incoming.x) if absf(incoming.x) > .5 else 1.0
-	var gold := not crate and scene.resource_path.contains("gold")
+	var gold := not crate and (gold_hint or scene.resource_path.contains("gold"))
 	var index := 0
 	for piece: MeshInstance3D in source.get_children():
 		var body := Fragment.new(WOOD_BOUNCE, WOOD_FRICTION, 7.0) if crate \

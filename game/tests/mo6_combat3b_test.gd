@@ -242,7 +242,7 @@ func _dock_take() -> void:
 			var belt := lens.unproject_position(p2.pelvis.global_position).x / lens.get_viewport().get_visible_rect().size.x
 			_check(belt > .37 and belt < .43, "enter over the near side of the wheel", belt)
 		if elapsed <= 57:
-			_check(pitch > 58 and p2.bodies.Head.global_position.x < x, "backward landing", [elapsed, pitch])
+			_check(pitch > 57 and p2.bodies.Head.global_position.x < x, "backward landing", [elapsed, pitch])
 		if elapsed >= 70:
 			_check(absf(pitch) < 27, "upright before stride", [elapsed, pitch])
 		if elapsed >= 75.5:

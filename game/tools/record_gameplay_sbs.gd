@@ -306,7 +306,8 @@ func _start_take() -> void:
 					second_pot = _loose("clay_pot", -3.55, 2.15)
 					second_pot.angular_velocity.z = -5
 					second_pot.linear_velocity = Vector3(.3, 1.6, 0)
-				prop.throw_speed = 15.1 if shot == "pot_pair" else 9.45
+				# Match f=8 contact with the 0.78 clay pot radius (Review 89).
+				prop.throw_speed = 15.6 if shot == "pot_pair" else 9.45
 				prop.struck.connect(func(body, _point, _speed):
 					if prop._thrown and body.get_parent() == p2:
 						_once("contact"))
