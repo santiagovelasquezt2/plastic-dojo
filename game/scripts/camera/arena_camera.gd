@@ -76,7 +76,7 @@ const LAUNCH_KICK_HOLD := 0.50
 const LAUNCH_KICK_FALL := 2.80
 const DUEL_KICK_OUT_OMEGA := 5.5
 const BARRIER_OMEGA := 5.0
-# A KO'd body eases out of the composition over the end of its focus window.
+# A KO'd body eases out of the composition once its one-second focus ends.
 const KO_RELEASE := 0.45
 
 class Subject:
@@ -85,6 +85,8 @@ class Subject:
 	var speed_x := 0.0
 	var ko_left := 0.0
 	var launched := false
+	# False until the first support contact, so a spawn drop is not a jump.
+	var landed := false
 	# Framing points this tick: pelvis, and the rig's padded silhouette.
 	var belt := Vector3.ZERO
 	var bottom := Vector2.ZERO
@@ -186,6 +188,7 @@ func set_fighters(fighters: Array) -> void:
 func frame_opening(force := false) -> void:
 	if force or _fighters.size() >= 3:
 		_initialized = false
+		_barrier_latched = false
 		_physics_process(0)
 		# Outside a physics tick, unproject_position otherwise sees the
 		# interpolated stage camera for one draw after the opening cut.
@@ -304,7 +307,7 @@ func _impact(knockout: bool, fighter: Node3D) -> void:
 	var damage: int = subject.health - fighter.health
 	subject.health = fighter.health
 	if knockout:
-		subject.ko_left = KO_SECONDS
+		subject.ko_left = KO_SECONDS + KO_RELEASE
 		_ko_elapsed = 0.0
 		hold_opening = false
 		shake(true)
@@ -457,11 +460,16 @@ func _physics_process(dt: float) -> void:
 		live += 1
 		if &"grounded" in fighter and fighter.grounded:
 			subject.floor_y = belt.y
+			subject.landed = true
+		elif not subject.landed and belt.y < subject.floor_y:
+			subject.floor_y = belt.y
 		rise = maxf(rise, belt.y - subject.floor_y)
 		fall = maxf(fall, subject.floor_y - belt.y)
 		# A ring-out is over at the kill planes. Never chase a body past them.
-		belt.x = clampf(belt.x, origin - reach, origin + reach)
-		belt.y = maxf(belt.y, pit)
+		var out: bool = fighter.health <= 0
+		if out:
+			belt.x = clampf(belt.x, origin - reach, origin + reach)
+			belt.y = maxf(belt.y, pit)
 		subject.belt = belt
 		subject.boxed = false
 		framed.append(subject)
@@ -484,9 +492,12 @@ func _physics_process(dt: float) -> void:
 						var p := Vector2(part.global_position.x, part.global_position.y)
 						bottom = bottom.min(p - Vector2(0.18, 0.18))
 						top = top.max(p + Vector2(0.18, 0.18))
-			var side := reach + 0.42
-			subject.bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78))
-			subject.top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit))
+			if out:
+				var side := reach + 0.42
+				bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78))
+				top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit))
+			subject.bottom = bottom
+			subject.top = top
 			subject.boxed = true
 
 	# Survivors first, then the KO'd bodies, which shrink into the survivors'
@@ -650,7 +661,9 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	# a static partial correction, not a filter: identical at any tick rate
 	# and on the dt = 0 opening cut.
 	var target := global_position.lerp(clamped, clampf(blend, 0.0, 1.0))
-	if _duel and not _brawl and dt > 0.0:
+	if _duel and not _brawl and dt <= 0.0 and _barrier_latched:
+		target.z = global_position.z + maxf(0.0, _barrier_dz)
+	elif _duel and not _brawl and dt > 0.0:
 		# A fast platform drop can move the visibility limit far faster than
 		# reference's measured pull-out rate. While a fighter is falling (and until
 		# the lag has been absorbed) spring the barrier's own dolly push. Jumps
@@ -841,8 +854,11 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 		zoom_speed *= (AIR_RECOVERY_OMEGA if maxf(rise, fall) > 0 else IN_OMEGA) / OUT_OMEGA
 	_spring(Vector3.AXIS_X, _focus.x, pan_speed, dt)
 	_spring(Vector3.AXIS_Y, _focus.y, lift_speed, dt)
+	# Only stop the spring at the zoom floor. A shot already closer than the
+	# floor (duel framing just ended, or an authored opening) springs out to it.
+	var floored := _center.z >= nearest
 	_spring(Vector3.AXIS_Z, _zoom_focus, zoom_speed, dt)
-	if (_center.z < nearest and _velocity.z <= 0) or _center.z > max_distance:
+	if (floored and _center.z < nearest) or _center.z > max_distance:
 		_center.z = clampf(_center.z, nearest, max_distance)
 		_velocity.z = 0.0
 

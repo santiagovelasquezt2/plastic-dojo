@@ -149,7 +149,8 @@ func _load_stage(name: String) -> void:
 	opening = cam.global_position - Vector3(cam.h_offset, cam.v_offset, 0)
 	origin = stage.global_position.x
 	# World-metre ring-out planes, derived independently of the camera.
-	var unit := 1.0 if stage.has_method("is_out_of_bounds") else H
+	# StageContacts stages test stage-local units; Staring Forest resets its own scale to 1.
+	var unit := 1.0 if stage.has_method("is_out_of_bounds") else stage.global_basis.x.length()
 	var kx: float = stage.kill_x
 	var ky: float = stage.kill_y
 	edge = kx * unit
@@ -425,7 +426,11 @@ func _rates() -> void:
 			if d > worst:
 				worst = d
 				at = i
-		_check(worst < 0.08, "rate %s 60/120" % scene_name, "%.3f m at t=%.2f s" % [worst, (at + 1) / 60.0])
+		var first := 0
+		while first < a.size() - 1 and a[first].distance_to(b[first]) < 0.04:
+			first += 1
+		_check(worst < 0.08, "rate %s 60/120" % scene_name, "%.3f m at t=%.2f s: %s vs %s; over 4 cm from t=%.2f s: %s vs %s" % [
+				worst, (at + 1) / 60.0, a[at], b[at], (first + 1) / 60.0, a[first], b[first]])
 
 
 # Sampled every 1/60 s; positions are pure functions of t.
@@ -448,18 +453,19 @@ func _trace(kind: String, rate: int) -> PackedVector3Array:
 			var mover := fighters[1]
 			var rig: Rig = mover
 			var air := t - 0.5
-			if i == rate / 2:
+			# Events land at the start of the same 1/60 s interval at both rates.
+			if i == rate / 2 - sub + 1:
 				mover.knocked_down = true
 				mover.grounded = false
 				rig._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
 				mover.impact.emit(false)
 			if air >= 0.0 and air < 1.6:
 				mover.place(_home(1.0 + 3.0 * air, 1.0 + 7.84 * air - 4.9 * air * air))
-			elif i == roundi(2.1 * rate):
+			elif i == roundi(2.1 * 60) * sub - sub + 1:
 				mover.knocked_down = false
 				mover.grounded = true
 		elif kind == "3P KO":
-			if i == rate / 2:
+			if i == rate / 2 - sub + 1:
 				fighters[2].health = 0
 				fighters[2].impact.emit(true)
 			fighters[0].place(_home(-2.0 - 2.0 * sin(t)))
@@ -486,17 +492,25 @@ func _reversals(count: int) -> void:
 	var wide := edge * 0.9
 	var reference := {}
 	for spread: float in [cluster, wide]:
+		# Walk out from a settled cluster: a cut straight onto a wide pair keeps
+		# the opening's tighter side padding by design.
 		_make(count)
+		_pose(count, cluster)
+		_settle(4.0)
 		_pose(count, spread)
 		_settle(8.0)
 		reference[spread] = cam.global_position
-	_make(count)
 	for freq: int in [1, 3, 5, 10]:
+		# Largest swing a fighter can make: 15 m/s, the launch speed used above.
+		var swing := minf(wide - cluster, 2.0 * 15.0 / (TAU * freq))
+		_make(count)
+		_pose(count, cluster + swing)
+		_settle(4.0)
 		var finite := true
 		var worst := 0.0
 		var previous := cam.global_position
 		for i in 2 * hz:
-			_pose(count, lerpf(cluster, wide, 0.5 + 0.5 * cos(TAU * freq * i * dt)))
+			_pose(count, cluster + swing * (0.5 + 0.5 * cos(TAU * freq * i * dt)))
 			_tick()
 			finite = finite and _finite()
 			worst = maxf(worst, cam.global_position.distance_to(previous))
@@ -602,6 +616,7 @@ func _opening(name: String, count: int, mode: String) -> void:
 	var worst := 0.0
 	var at := 0
 	previous = lens.global_position
+	var start := previous
 	for i in hz:
 		await physics_frame
 		var d := lens.global_position.distance_to(previous)
@@ -609,8 +624,13 @@ func _opening(name: String, count: int, mode: String) -> void:
 		if d > worst:
 			worst = d
 			at = i
-	_check(worst <= RELEASE_SPEED * dt, label + " no pop in first second",
-			"%.3f m > %.3f m at tick %d" % [worst, RELEASE_SPEED * dt, at])
+	# The wide establishing shots dolly in 15-25 m. A critically damped spring from
+	# rest peaks at D * omega / e: omega 4.2 in, 8.4 out, and 15% for pan and lift.
+	var omega := 8.4 if previous.z > start.z else 4.2
+	var glide := 1.15 * omega / exp(1.0) * start.distance_to(previous)
+	var limit := maxf(RELEASE_SPEED, glide) * dt
+	_check(worst <= limit, label + " no pop in first second",
+			"%.3f m > %.3f m at tick %d, moved %.2f m" % [worst, limit, at, start.distance_to(previous)])
 	# A round cut inside the same match behaves the same as the first one.
 	arena._spawn_pair()
 	previous = lens.global_position
@@ -645,12 +665,21 @@ func _pit(name: String) -> void:
 	var victim = arena.fighters[1]
 	var seen: Array[bool] = []
 	victim.impact.connect(func(knockout: bool) -> void: seen.append(knockout))
-	# Just below the mode's -2 H ring-out line.
+	# Just below the mode's -2 H ring-out line. A body dropped through a solid floor
+	# is a tunnelling fault and gets rescued, so on those stages leave by the side.
 	var shift := Vector3(0, -2.0 * H - 0.2 - victim.pelvis.global_position.y, 0)
+	var stage_node: Node3D = arena.stage
+	if stage_node.has_method("is_out_of_bounds"):
+		var kx: float = stage_node.kill_x
+		shift = Vector3(stage_node.global_position.x + kx + 0.2 - victim.pelvis.global_position.x, 0, 0)
 	for part: RigidBody3D in victim.bodies.values():
 		part.global_position += shift
 		part.linear_velocity = Vector3.ZERO
 		part.reset_physics_interpolation()
+	# Compose the shot around the moved body before time resumes. The jump is
+	# the test's own teleport, not a motion the game can produce.
+	for i in 4 * hz:
+		lens._physics_process(dt)
 	var previous := lens.global_position
 	var worst := 0.0
 	var focused := false
