@@ -227,8 +227,8 @@ func _carry_fish(b: BotBrain, goal: Dictionary) -> void:
 	var drift: Vector2 = b._self.vel * WINDUP
 	drift.x *= .7 if b._self.airborne else .35
 	drift.y = drift.y - .25 if b._self.airborne else 0.0
-	# Estimate the forward hand at the fighter's release tick.
-	var shot := gap - drift - Vector2(.68 * side, .76)
+	# Estimate the dynamic chest-cradle release position (GR-1) at the fighter's release tick.
+	var shot := gap - drift - Vector2(.68 * side, .28)
 	var low := shot.y < -.45 and dx < 3.6
 	var ready: bool = gap.x > 1.65 and gap.x < 7.3 if goal.side else dx < 3.2
 	# A shelf above a bowl (Forest) catches descending lobs. Jump to

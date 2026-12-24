@@ -589,7 +589,7 @@ func _modes() -> void:
 		fish.scores[0] = 10
 		var got: bool = fish.handle_input(0,&"grab",Vector2.ZERO)
 		fish.tick(1.0/hz,false)
-		_record("carry/F/645/646/%d" % side, got and fish.prop.freeze and fish.prop.position.distance_to(a.hand_position()) < 0.01, fish.carrier, 0)
+		_record("carry/F/645/646/%d" % side, got and not fish.prop.freeze and is_instance_valid(fish.grip) and fish.prop.global_position.distance_to(fish.cradle_position(a)) < 0.25, fish.carrier, 0)
 		a.press(&"throw", Vector2.RIGHT)
 		await _ticks(9*step)
 		# Isolate mouth crossing from flight (tested continuously in F 646).

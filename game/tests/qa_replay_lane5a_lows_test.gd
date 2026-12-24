@@ -162,7 +162,7 @@ func _replay(scenario: String) -> void:
 								"left deck start")
 						_check(lens[f].z < 8.5 and _burst(&"throw_trail"), "close opening streak", lens[f])
 					if f == 19:
-						_check(arena.mode.carrier == 1 and prop.freeze and prop.global_position.distance_to(p2.hand_position()) < .25, "hand carry")
+						_check(arena.mode.carrier == 1 and not prop.freeze and prop.global_position.distance_to(arena.mode.cradle_position(p2)) < .25, "hand carry")
 					if f in [29, 37]:
 						_check(not prop.freeze and arena.mode.thrower == 1 and _burst(&"throw_trail") and prop.linear_velocity.x > 5, "free fish and trail", f)
 					if f == 42:
