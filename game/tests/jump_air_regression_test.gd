@@ -1,0 +1,144 @@
+extends SceneTree
+## Second-jump bookkeeping at walls, ledges and the debounce edge. Runs at 60
+## and 120 Hz, mirrored left and right.
+const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
+var hz: int
+var step: int
+var checks := 0
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String, value = null) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("[JAR] [FAIL] ", hz, " Hz ", label, " ", value)
+
+
+func _wait(frames: int) -> void:
+	for i in frames * step:
+		await physics_frame
+
+
+func _block(at: Vector3, size: Vector3, layer := Fighter.WORLD) -> StaticBody3D:
+	var block := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	block.add_child(shape)
+	block.position = at
+	block.collision_layer = layer
+	block.collision_mask = 0
+	root.add_child(block)
+	return block
+
+
+func _fighter(side: int, at := Vector3.ZERO) -> Fighter:
+	var f := Fighter.new()
+	f.position = at
+	f.facing = side
+	root.add_child(f)
+	return f
+
+
+## Kick off a wall, steer back to it and press jump again. The wall gives no
+## second kick, but the unspent second jump must still fire and climb.
+func _same_wall(side: int) -> void:
+	var wall := _block(Vector3(side * .47, 10, 0), Vector3(.1, 20, 1))
+	var f := _fighter(side, Vector3.UP * 9)
+	f._launch(Vector3.DOWN * 4)
+	await _wait(2)
+	f.press(&"wall_jump")
+	await _wait(2)
+	_check(f._velocity().x * side < -2 and f._wall_jump_side == -side, "first kick", f._velocity())
+	f.set_move(side, true)
+	var back := false
+	for i in 90:
+		await _wait(1)
+		if f._velocity().y < -1 and f._wall_normal() == -side:
+			back = true
+			break
+	_check(back and not f.grounded and not f._extra_jump, "back on the same wall", f.pelvis.global_position)
+	f.press(&"wall_jump")
+	await _wait(1)
+	_check(not f._extra_jump and f._velocity().y < 0, "same wall refuses a second kick", f._velocity())
+	f.press(&"jump")
+	await _wait(1)
+	_check(f._extra_jump, "second jump fires beside the used wall")
+	var start := f.pelvis.global_position.y
+	var peak := start
+	for i in 30:
+		await _wait(1)
+		peak = maxf(peak, f.pelvis.global_position.y)
+	print("[JAR] same_wall_rise=", snappedf(peak - start, .001))
+	_check(peak - start > 1.0, "second jump climbs", peak - start)
+	f.press(&"jump")
+	await _wait(1)
+	_check(f._velocity().y < 1, "only one second jump", f._velocity())
+	f.free()
+	wall.free()
+
+
+## Hanging from a ledge rearms the second jump, as standing does.
+func _ledge(side: int) -> void:
+	var ledge := _block(Vector3(0, 2.8, 0), Vector3(3, .15, 1), Fighter.PLATFORM)
+	var f := _fighter(side)
+	await _wait(30)
+	f.press(&"jump")
+	await _wait(3)
+	f._extra_jump = true
+	f._wall_jump_side = side
+	f.press(&"grab", Vector2.UP, true)
+	await _wait(56)
+	_check(is_instance_valid(f.grip), "hang")
+	_check(not f._extra_jump and f._wall_jump_side == 0, "hang rearms the air jump")
+	f.press(&"jump")
+	await _wait(16)
+	_check(not f.grip and not f._extra_jump, "released")
+	f.press(&"jump")
+	await _wait(1)
+	_check(f._extra_jump and f._velocity().y > 8, "second jump after a hang", f._velocity())
+	f.free()
+	ledge.free()
+
+
+## First frame, in 60 Hz frames after the press, that accepts a second press.
+func _debounce(side: int) -> int:
+	for frame in range(10, 16):
+		var f := _fighter(side)
+		await _wait(30)
+		f.set_move(side, true)
+		f.press(&"jump")
+		await _wait(frame)
+		f.press(&"jump")
+		await _wait(1)
+		var accepted := f._extra_jump
+		f.free()
+		if accepted:
+			return frame
+	return -1
+
+
+func _run() -> void:
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	if hz not in [60, 120] or root.world_3d.direct_space_state.get_class() != "JoltPhysicsDirectSpaceState3D":
+		printerr("[JAR] [FAIL] requires Jolt at 60 or 120 Hz")
+		quit(1)
+		return
+	step = hz / 60
+	Engine.physics_ticks_per_second = hz
+	_block(Vector3.DOWN * .5, Vector3(400, 1, 2))
+	for side in [-1, 1]:
+		await _same_wall(side)
+		await _ledge(side)
+		var first := await _debounce(side)
+		print("[JAR] debounce_frame=", first)
+		_check(first == 12, "second press opens after 12 frames", first)
+	print("[JAR] %s %d Hz checks=%d failures=%d" % ["PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
+	quit(int(failures > 0))

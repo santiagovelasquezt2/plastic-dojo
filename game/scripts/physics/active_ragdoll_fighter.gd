@@ -1121,22 +1121,23 @@ func _air_jump(move: StringName, dt: float) -> void:
 		var hit := _wall_contact_ray()
 		if hit:
 			var wall := int(signf(hit.normal.x))
-			if wall == _wall_jump_side:
+			if wall != _wall_jump_side:
+				_clear_motion()
+				_jump_take = 0
+				_wall_jump_side = wall
+				_wall_x = hit.position.x
+				_wall_brace = 3.0 if v.y > 0 else 33.0
+				facing = wall
+				_jump_clock = 6
+				_jumping = true
+				if move == &"wall_jump":
+					_push_off_wall()
 				return
-			_clear_motion()
-			_jump_take = 0
-			_wall_jump_side = wall
-			_wall_x = hit.position.x
-			_wall_brace = 3.0 if v.y > 0 else 33.0
-			facing = wall
-			_jump_clock = 6
-			_jumping = true
-			if move == &"wall_jump":
-				_push_off_wall()
-			return
+			# The same wall gives no second kick, but it must not swallow
+			# an unspent second jump.
 	if move == &"wall_jump" or _extra_jump:
 		return
-	if move == &"jump" and v.y > 0 and _flight_time < 12.0 / 60:
+	if move == &"jump" and v.y > 0 and _flight_time < 12.0 / 60 - .001:
 		return
 	_clear_motion()
 	_jump_take = 1
@@ -2622,6 +2623,9 @@ func _try_grip() -> void:
 	add_child(grip)
 	action = &""
 	_jumping = false
+	# A hang is support: it rearms the second jump like the ground does.
+	_extra_jump = false
+	_wall_jump_side = 0
 
 
 func _release_grip() -> void:
@@ -4094,7 +4098,8 @@ func _balance(dt: float) -> void:
 		# Probe ahead while running in. A neutral vertical jump needs
 		# actual shoulder contact, even within reach of a wall kick.
 		var wall := _wall_normal(0.30 if _standing_jump and is_zero_approx(_axis) else 0.52)
-		var pushing_off := wall == _wall_jump_side and _jump_take == 0 and _jump_clock < 12
+		var pushing_off := wall == _wall_jump_side \
+			and (_jump_take == 0 and _jump_clock < 12 or _jump_take == 1 and velocity.y > 0)
 		if wall and not pushing_off and velocity.x * wall < 0.5:
 			# Cancel the climb, then ease into a bounded descent. Correct
 			# the whole rig so a single clamped link cannot stretch the hip.
