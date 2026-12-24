@@ -72,6 +72,8 @@ func _run() -> void:
 	for facing in [1, -1]:
 		await _postures(facing)
 	await _yield_to_actions()
+	for facing in [1, -1]:
+		await _staff_stance(facing)
 	await _struggles()
 	if failures == 0:
 		print("[POSTURE] PASS %d Hz %d cases" % [hz, checks])
@@ -219,3 +221,46 @@ func _struggles() -> void:
 		await _hold(captive, .05, Vector2(0, v))
 	_check(is_equal_approx(captive._escape_meter, .25), "chatter", captive._escape_meter)
 	pair.map(func(node): node.free())
+
+
+## Reference 01:17.0: legs nearly straight with a staff in hand. The shaft comes up
+## in front of the chest on a sustained turn and settles again after it.
+func _staff_stance(facing: int) -> void:
+	var label := "staff facing %d " % facing
+	var fighter := _spawn(0, facing)
+	await _hold(fighter, 1.0, Vector2.ZERO)
+	var bare := await _sample(fighter, Vector2.ZERO)
+	var staff: WeaponProp = load("res://scenes/props/staff.tscn").instantiate()
+	root.add_child(staff)
+	_check(staff.pickup(fighter), label + "pickup")
+	await _hold(fighter, .8, Vector2.ZERO)
+	var held := await _sample(fighter, Vector2.ZERO)
+	_check(held.pelvis - bare.pelvis > .06 and held.pelvis - bare.pelvis < .2, label + "stands tall", held.pelvis - bare.pelvis)
+	_check(held.low > -.05, label + "keeps its soles down", held.low)
+	var rest: float = staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
+	var top := -INF
+	var step := 0.0
+	var last := INF
+	for tick in hz:
+		var aim := Vector2.from_angle(12.0 * tick / hz * facing)
+		fighter.swing_prop(aim)
+		await _hold(fighter, 1.0 / hz, Vector2.ZERO, aim)
+		var height: float = staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
+		top = maxf(top, height)
+		if is_finite(last):
+			step = maxf(step, absf(height - last) * hz)
+		last = height
+	print("[POSTURE] %d Hz %sbelt %+.3f shaft %.2f to %.2f fastest %.1f m/s" % [hz, label, held.pelvis - bare.pelvis, rest, top, step])
+	_check(top - rest > .1, label + "shaft rises on a turn", top - rest)
+	_check(step < 9.0, label + "shaft never jumps", step)
+	await _hold(fighter, .3, Vector2(0, -1))
+	await _hold(fighter, .3, Vector2(0, -1))
+	_check(held.pelvis - fighter.pelvis.global_position.y > .2, label + "stick down still crouches", fighter.pelvis.global_position.y)
+	staff.queue_free()
+	fighter.queue_free()
+	await _hold_nothing()
+
+
+func _hold_nothing() -> void:
+	for tick in roundi(.1 * hz):
+		await physics_frame

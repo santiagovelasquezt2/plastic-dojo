@@ -201,6 +201,7 @@ const STAFF_RISE := .18
 const STAFF_STAND := .13  # rAC 01:17.0: nearly straight legs with a staff in hand
 var _staff_side := 1.0  # which half of a stick-turned shaft the front hand holds
 var _staff_grip := 1.0
+var _staff_quick := 0.0  # 1 while the shaft turns fast: no crouch, no lean
 var _staff_sweep_angle := 0.0  # rad turned one way without a pause
 var staff_lift := 0.0
 var _whip_turn := false
@@ -663,6 +664,7 @@ func _has_staff() -> bool:
 
 func _staff_tick(dt: float) -> void:
 	var turning := 0.0
+	var quick := 0.0
 	if _has_staff() and action == &"" and not _staff_turn:
 		var spin := held_prop.angular_velocity.z
 		if spin * _staff_sweep_angle < 0 or absf(spin) < 3:
@@ -670,7 +672,9 @@ func _staff_tick(dt: float) -> void:
 		_staff_sweep_angle = clampf(_staff_sweep_angle + spin * dt, -TAU, TAU)
 		# A flick to a steep angle keeps the plain grip. A swing past a
 		# quarter turn brings the shaft up in front of the chest.
-		turning = smoothstep(4, 9, absf(spin)) * smoothstep(1.35, 1.85, absf(_staff_sweep_angle))
+		quick = smoothstep(4, 9, absf(spin))
+		turning = quick * smoothstep(1.35, 1.85, absf(_staff_sweep_angle))
+	_staff_quick = lerpf(_staff_quick, quick, Stick.exp_alpha(dt, .06 if quick > _staff_quick else .15))
 	staff_lift = lerpf(staff_lift, turning, Stick.exp_alpha(dt, .06 if turning > staff_lift else .15))
 	if turning == 0 and staff_lift < 1e-3:
 		staff_lift = 0.0
@@ -3749,7 +3753,7 @@ func _pose() -> Array[float]:
 			if _motion.clip != Motion.STAFF or not _staff_turn:
 				if grounded:
 					# A hand on the shaft leans into it. A full swing stands tall.
-					var wind := clampf(held_prop.angular_velocity.z * facing / 10, -1, 1) * (1 - staff_lift)
+					var wind := clampf(held_prop.angular_velocity.z * facing / 10, -1, 1) * (1 - _staff_quick)
 					lean += 16 * wind
 					thigh += 22 * absf(wind)
 					shin -= 11 * absf(wind)
