@@ -5,6 +5,19 @@ signal identify(seat: int, lit: bool)
 
 enum Row { SWAP, RUMBLE, INTENSITY, DEADZONE, OVERSCAN, MATCH_HINTS, IDENTIFY }
 const LABELS := ["Swap confirm/back", "Rumble", "Intensity", "Stick deadzone", "Adjust Screen", "Match hints", "Identify"]
+const PANEL_RECT := Rect2(80, 38, 1120, 644)
+const HEADING_Y := 88
+const ROW_START_Y := 138
+const ROW_STEP_Y := 42
+const LABEL_RIGHT_X := 610
+const VALUE_PILL_RECT := Rect2(666, -17, 204, 34)
+const VALUE_CENTER_X := 768
+const ARROW_OFFSET_X := 124
+const CARD_TOP_Y := 426
+const CARD_SIZE := Vector2(242, 148)
+const CARD_FIRST_X := 253
+const CARD_STEP_X := 258
+const FOOTER_Y := 623
 var pattern := false
 var settings_path := Router.SETTINGS
 var seat := 0
@@ -81,6 +94,15 @@ func _identify() -> void:
 	set_process(true)
 
 
+func cancel_identify() -> void:
+	if _flashing >= 0:
+		var prev := _flashing
+		_flashing = -1
+		_remaining = 0.0
+		set_process(false)
+		identify.emit(prev, false)
+
+
 func _process(delta: float) -> void:
 	_remaining -= delta
 	if _remaining <= 0:
@@ -116,55 +138,62 @@ func _draw() -> void:
 	if pattern:
 		_draw_pattern()
 		return
-	_panel(Rect2(112, 64, 1056, 592))
+	_panel(PANEL_RECT)
 	if controls:
 		_draw_controls()
 		return
-	_heading("Controller Settings", 126)
+	_heading("Controller Settings", HEADING_Y)
 	var values := ["On" if pads.swap_confirm_back else "Off", "On" if pads.rumble_enabled else "Off",
 			"%d%%" % roundi(pads.rumble_intensity * 100), Router.DEADZONES[pads.deadzone],
 			Prompts.TV.LABELS[pads.overscan], "On" if pads.match_hints else "Off", "Player %d" % (seat + 1)]
 	for i in LABELS.size():
-		var y := 179 + 42 * i
-		_label(LABELS[i], Vector2(478, y), 29, ORANGE if cursor == i else Color.WHITE, INK, 340, .73)
-		_well(Rect2(719, y - 18, 180, 37), cursor == i)
-		_label(values[i], Vector2(809, y), 24, Color.WHITE if cursor == i else INK)
-		if cursor == i:
+		var y := ROW_START_Y + ROW_STEP_Y * i
+		var active := cursor == i
+		_label(LABELS[i], Vector2(LABEL_RIGHT_X, y), 26, ORANGE if active else Color.WHITE, INK,
+				340, .8, 6, HORIZONTAL_ALIGNMENT_RIGHT)
+		_well(Rect2(VALUE_PILL_RECT.position + Vector2(0, y), VALUE_PILL_RECT.size), active)
+		_label(values[i], Vector2(VALUE_CENTER_X, y), 24, Color.WHITE if active else INK)
+		if active:
 			for direction in [-1, 1]:
-				var point := Vector2(809 + direction * 119, y)
-				draw_colored_polygon(PackedVector2Array([point + Vector2(-9 * direction, -12),
-						point + Vector2(8 * direction, 0), point + Vector2(-9 * direction, 12)]), BERRY)
+				var point := Vector2(VALUE_CENTER_X + direction * ARROW_OFFSET_X, y)
+				draw_colored_polygon(PackedVector2Array([point + Vector2(-8 * direction, -11),
+						point + Vector2(8 * direction, 0), point + Vector2(-8 * direction, 11)]), BERRY)
 	for i in 4:
-		var x := 261 + 252 * i
+		var x := CARD_FIRST_X + CARD_STEP_X * i
 		var lit := i == _flashing and fmod(_remaining, .26) > .1
-		_marker(i, Vector2(x - 40, 482), 1.65 if lit else 1.0)
-		_label("P%d" % (i + 1), Vector2(x, 480), 26, ORANGE if cursor == Row.IDENTIFY and i == seat else Color.WHITE, INK)
+		var focused := cursor == Row.IDENTIFY and i == seat
+		_well(Rect2(Vector2(x - CARD_SIZE.x * .5, CARD_TOP_Y), CARD_SIZE), focused)
+		_marker(i, Vector2(x - 66, CARD_TOP_Y + 32), 1.45 if lit else 1.0)
+		_label("P%d" % (i + 1), Vector2(x - 28, CARD_TOP_Y + 32), 26,
+				ORANGE if focused else Color.WHITE, INK, 64, .8, 6)
 		var kind := pads.remembered_kind(i)
 		if kind != &"":
-			_device(kind, Vector2(x + 57, 481), .36)
-		var label := pads.seat_label(i)
-		if pads.disconnected(i):
-			label = "Disconnected"
-		elif kind != &"":
-			Prompts.draw(self, pads, &"select", Vector2(x, 561), Prompts.TV.PROMPT, 210, i)
-		_label(label, Vector2(x, 521), 23, BERRY if lit else INK, Color.TRANSPARENT, 220)
+			_device(kind, Vector2(x + 48, CARD_TOP_Y + 32), .40)
+		var lost := pads.disconnected(i)
+		var label := "Disconnected" if lost else pads.seat_label(i).trim_suffix(" Wireless Controller")
+		if not lost and kind != &"":
+			Prompts.draw(self, pads, &"select", Vector2(x, CARD_TOP_Y + 119), Prompts.TV.PROMPT, 212, i)
+		var ink := CREAM if lit else (Color.WHITE if focused else (BERRY if lost else INK))
+		var edge := BERRY if lit else (INK if focused else Color.TRANSPARENT)
+		_label(label, Vector2(x, CARD_TOP_Y + 76), Prompts.TV.BODY, ink, edge, 216, .8, 5)
 	if _save_error:
-		_label("Cannot save input.cfg", Vector2(356, 609), 20, BERRY)
-	Prompts.draw(self, pads, &"identify" if cursor == Row.IDENTIFY else &"settings", Vector2(740, 610))
+		_label("Cannot save input.cfg", Vector2(290, FOOTER_Y), Prompts.TV.BODY, BERRY)
+	Prompts.draw(self, pads, &"identify" if cursor == Row.IDENTIFY else &"settings",
+			Vector2(780 if _save_error else 640, FOOTER_Y))
 
 
 func _draw_controls() -> void:
-	_heading("Main Controls" if _page == 0 else "Moves", 123)
+	_heading("Main Controls" if _page == 0 else "Moves", 96)
 	var kind := pads.prompt_kind
 	var rows := Prompts.controls(pads, solo)
 	if _page == 1:
 		rows = _moves()
-	_device(kind, Vector2(350, 330), 1.7)
-	var spacing := mini(62, floori(390.0 / rows.size()))
+	_device(kind, Vector2(355, 342), 1.75)
+	var spacing := mini(62, floori(400.0 / rows.size()))
 	for i in rows.size():
 		var w := Prompts.TV.prompt_rect(kind, [rows[i]], Vector2.ZERO, 558).size.x
-		Prompts.TV.prompt(self, kind, [rows[i]], Vector2(570 + w / 2, 350 + (i - (rows.size() - 1) * .5) * spacing), 558)
-	Prompts.draw(self, pads, &"controls", Vector2(640, 610))
+		Prompts.TV.prompt(self, kind, [rows[i]], Vector2(576 + w / 2, 348 + (i - (rows.size() - 1) * .5) * spacing), 558)
+	Prompts.draw(self, pads, &"controls", Vector2(640, FOOTER_Y))
 
 
 func _moves() -> Array:

@@ -89,6 +89,7 @@ func _run() -> void:
 		await _review()
 	else:
 		_prompts()
+		_layout_and_icons()
 		_lobby()
 		await _options()
 		await _match()
@@ -152,6 +153,63 @@ func _prompts() -> void:
 			pads.simulate_motion((id + 1) % 3, JOY_AXIS_RIGHT_X, .8)
 			_check(pads.prompt_kind == FAMILIES[(id + 1) % 3], "right stick switches glyphs")
 	_clear()
+
+
+func _layout_and_icons() -> void:
+	# Only PlayStation controllers have a center touchpad.
+	var panel := preload("res://scripts/ui/controller_panel.gd")
+	_check(panel.has_touchpad(&"playstation"), "PlayStation keeps touchpad")
+	for kind: StringName in [&"xbox", &"switch", &"generic", &"keyboard"]:
+		_check(not panel.has_touchpad(kind), "%s has no touchpad" % kind)
+	# Verify Controller Settings layout spacing and non-overlap in 1280x720 design space.
+	var pr := Settings.PANEL_RECT
+	var flat_top := pr.position.y + pr.size.y * 0.096
+	var flat_bottom := pr.position.y + pr.size.y * 0.835
+	var orange_top := pr.position.y + pr.size.y * 0.843
+	_check(Settings.HEADING_Y - 21 >= pr.position.y + 18, "heading below top border")
+	var last_pill := Rect2()
+	for i in Settings.LABELS.size():
+		var y := Settings.ROW_START_Y + Settings.ROW_STEP_Y * i
+		var pill := Rect2(Settings.VALUE_PILL_RECT.position + Vector2(0, y), Settings.VALUE_PILL_RECT.size)
+		_check(pill.position.y >= flat_top and pill.end.y <= flat_bottom, "row %d pill inside yellow body" % i)
+		if i > 0:
+			_check(pill.position.y - last_pill.end.y >= 8.0, "row %d pill has >= 8px gap" % i)
+		_check(Settings.LABEL_RIGHT_X + 20 < Settings.VALUE_CENTER_X - Settings.ARROW_OFFSET_X,
+				"row %d label clears left arrow" % i)
+		_check(Settings.VALUE_CENTER_X - Settings.ARROW_OFFSET_X + 10 < pill.position.x,
+				"row %d left arrow clears pill" % i)
+		_check(pill.end.x + 10 < Settings.VALUE_CENTER_X + Settings.ARROW_OFFSET_X,
+				"row %d right arrow clears pill" % i)
+		last_pill = pill
+	_check(Settings.CARD_TOP_Y - last_pill.end.y >= 16.0, "player cards clear Identify row")
+	_check(Settings.CARD_TOP_Y + Settings.CARD_SIZE.y <= flat_bottom, "player cards stay above orange band")
+	var prev_card := Rect2()
+	for i in 4:
+		var x := Settings.CARD_FIRST_X + Settings.CARD_STEP_X * i
+		var card := Rect2(Vector2(x - Settings.CARD_SIZE.x * 0.5, Settings.CARD_TOP_Y), Settings.CARD_SIZE)
+		_check(card.position.x >= pr.position.x + 28 and card.end.x <= pr.end.x - 28,
+				"card %d inside panel margins" % i)
+		if i > 0:
+			_check(card.position.x - prev_card.end.x >= 14.0, "card %d has >= 14px gap" % i)
+		var icon_bottom := Settings.CARD_TOP_Y + 32.0 + 56.0 * 0.40
+		var label_top := Settings.CARD_TOP_Y + 76.0 - Prompts.TV.BODY * 0.5
+		var label_bottom := Settings.CARD_TOP_Y + 76.0 + Prompts.TV.BODY * 0.5
+		var prompt_top := Settings.CARD_TOP_Y + 119.0 - Prompts.TV.PROMPT * 0.5
+		var prompt_bottom := Settings.CARD_TOP_Y + 119.0 + Prompts.TV.PROMPT * 0.5
+		_check(label_top - icon_bottom >= 8.0, "card %d label clears icon" % i)
+		_check(prompt_top - label_bottom >= 8.0, "card %d glyphs clear label" % i)
+		_check(card.end.y - prompt_bottom >= 6.0, "card %d glyphs stay inside card" % i)
+		prev_card = card
+	var footer_top := Settings.FOOTER_Y - Prompts.TV.PROMPT * 0.5
+	var footer_bottom := Settings.FOOTER_Y + Prompts.TV.PROMPT * 0.5
+	_check(footer_top >= orange_top and footer_bottom <= pr.end.y - 16.0, "footer sits inside bottom band")
+	# Confirm shortened labels and glyph prompts fit inside every card with side padding.
+	for kind: StringName in [&"playstation", &"xbox", &"generic", &"keyboard"]:
+		var row := [[Glyphs.action_button(kind, &"confirm"), "Select"],
+				[Glyphs.action_button(kind, &"cancel"), "Back"]]
+		var prompt_w := Prompts.TV.prompt_rect(kind, row, Vector2.ZERO, 212).size.x
+		_check(prompt_w <= 212.0 and Settings.CARD_SIZE.x - prompt_w >= 28.0,
+				"%s card prompt fits cleanly (%f)" % [kind, prompt_w])
 
 
 func _lobby() -> void:
@@ -294,7 +352,8 @@ func _match() -> void:
 	var overlay: Overlay = arena.hud.controller
 	_tap(1, JOY_BUTTON_START)
 	_check(paused and overlay.visible, "manual pause")
-	_tap(1, JOY_BUTTON_DPAD_DOWN)
+	# Pause menu is now the 4 console items (Resume, Controls, Record, End Session).
+	# Controls (index 1) opens the controller settings panel.
 	_tap(1, JOY_BUTTON_DPAD_DOWN)
 	_tap(1, JOY_BUTTON_A)
 	_check(overlay.settings.visible, "controller settings while paused")

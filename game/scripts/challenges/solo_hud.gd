@@ -2,6 +2,11 @@ extends "res://scripts/ui/combat_hud.gd"
 ## Positions in the 1280 x 720 coordinate system of ui_hud.md, frames 13–16, 21 and 25.
 
 const CHROME := preload("res://scenes/ui/multiplayer.png")
+const OPTIONS := preload("res://scenes/ui/options.png")
+const HIGHLIGHT := Rect2(0, 180, 283, 48)
+const POINTER := Rect2(5, 53, 30, 24)
+const HEALTH_FRAME := Rect2(3, 3, 152, 21)
+const IMPLEMENTED := [0, 1, 2, 4]
 const INK := Color("210a03")
 const BERRY := Color("8e0034")
 const METALS := [Color("af6a46"), Color("beb9d0"), Color("ffbe39"), Color("ff88a8")]
@@ -11,7 +16,13 @@ const ROWS := ["Tutorial", "Survival", "Sharpshooter", "Capture the Fish", "Acro
 
 var tutorial := false
 var menu := false
-var selection := 0
+var selection := 0:
+	set(value):
+		selection = value
+		if not is_visible_in_tree():
+			_bar_row = float(value)
+var owner_device := -1
+var _bar_row := 0.0
 var records := {}
 var statistics := {}
 var awards := {}
@@ -40,12 +51,31 @@ var _keyboard_owner := false
 
 func _ready() -> void:
 	super()
+	_bar_row = float(selection)
+	visibility_changed.connect(_on_visibility_changed)
 	visibility_changed.connect(_restore_lobby)
 	tree_exiting.connect(_restore_lobby.bind(true))
 
 
+func _on_visibility_changed() -> void:
+	if visible and menu:
+		_bar_row = float(selection)
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	if menu and is_visible_in_tree():
+		var target := float(selection)
+		if absf(target - _bar_row) > 0.002:
+			_bar_row = lerpf(_bar_row, target, 1.0 - exp(-delta / 0.026))
+			if absf(target - _bar_row) <= 0.002:
+				_bar_row = target
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if menu and is_visible_in_tree() and event is InputEventJoypadButton and pads.ui_action(event) == &"ui_accept":
+		if owner_device >= 0 and event.device != owner_device:
+			return
 		_borrowed = pads.event_seat(event)
 		if _borrowed > 0:
 			_keyboard_owner = 0 in pads.keyboard_seats
@@ -102,26 +132,23 @@ func _draw() -> void:
 		if seconds_left >= 8 or seconds_left <= 0 or fmod(seconds_left, 1.0) < 0.58:
 			for i in 5:
 				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
+	if not _combo_badges.is_empty():
+		_draw_combo_badges()
 	if combo > 0 and _markers.has(combo_marker):
 		var pos: Vector2 = Prompts.TV.projected(self, _markers[combo_marker]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
 		var target_popup := combo_marker != 1
 		if tutorial:
-			pos.x -= 74
 			if combo_anchor.is_finite():
-				pos = Prompts.TV.projected(self, combo_anchor) - Vector2(0, 26 + 30 * minf(1, combo_age * 1.5))
+				pos = Prompts.TV.projected(self, combo_anchor) + combo_badge_offset(combo_age)
 			elif target_popup:
-				pos += Vector2(40, 12 - 110 * minf(combo_age, .45))
-			pos.y = maxf(46, pos.y + 26)
-			for i in 5:
-				var aura := Color("ff3ec8", .15) if target_popup else Color(1, .55, .16, .11)
-				draw_circle(pos + Vector2(22 if target_popup else 16, -14 if target_popup else -10),
-						(48 if target_popup else 40) - 6 * i, aura)
-		var font_size := 38 if target_popup else 25
-		var outline_width := 12 if target_popup else 9
-		var outline_ink := Color("c61fb0") if target_popup else Color("ad35a0")
-		var fill_ink := Color("ffd6f6") if target_popup else Color("fddb8b")
-		draw_string_outline(_bold, pos, "%dx" % combo, 0, -1, font_size, outline_width, outline_ink)
-		draw_string(_bold, pos, "%dx" % combo, 0, -1, font_size, fill_ink)
+				pos += Vector2(36, 8) + combo_badge_offset(combo_age)
+			else:
+				pos += Vector2(-38, -6)
+			pos.y = maxf(46.0, pos.y)
+		var badge_age := combo_age if (combo_anchor.is_finite() or target_popup) else 0.14
+		var badge_size := COMBO_FONT_SIZE if target_popup else 42
+		draw_combo_badge(pos, combo, badge_age, badge_size,
+				combo_badge_alpha(combo_age) if (combo_anchor.is_finite() or target_popup) else 1.0)
 	if results:
 		_results()
 	elif not title.is_empty():
@@ -136,11 +163,10 @@ func _enemy_bar() -> void:
 
 
 func _solo_strip() -> void:
-	var pointer := Rect2(5, 610, 30, 24)
-	_stamp(TRIM, pointer, Vector2(115, 41), 1.7 if identifying == 0 else 1.0)
+	_stamp(TRIM, POINTER, Vector2(115, 41), 1.7 if identifying == 0 else 1.0)
 	if _markers.has(1):
-		_stamp(TRIM, pointer, Prompts.TV.projected(self, _markers[1]))
-	_stamp(TRIM, Rect2(3, 560, 152, 21), Vector2(210, 39))
+		_stamp(TRIM, POINTER, Prompts.TV.projected(self, _markers[1]))
+	_stamp(TRIM, HEALTH_FRAME, Vector2(210, 39))
 	draw_set_transform(Vector2(0, -15) * size / BASE, 0, size / BASE)
 	_fill(138, displayed_health[0], _health_color(health[0]).darkened(0.28))
 	_fill(138, health[0], _health_color(health[0]))
@@ -238,6 +264,18 @@ func _results() -> void:
 	Prompts.draw(self, pads, &"ok", Vector2(816, 591))
 
 
+func _draw_figure_sunburst(center: Vector2, radius: float) -> void:
+	var rays := 24
+	var inner := Color(1.0, 0.99, 0.72, 0.62)
+	for i in rays:
+		var a0 := float(i) * TAU / rays
+		var a1 := a0 + TAU / (rays * 2.0)
+		var p1 := center + Vector2.from_angle(a0) * radius
+		var p2 := center + Vector2.from_angle(a1) * radius
+		var outer := Color(1.0, 0.96, 0.55, 0.0)
+		draw_polygon(PackedVector2Array([center, p1, p2]), PackedColorArray([inner, outer, outer]))
+
+
 func _menu() -> void:
 	# Keep the common shell and logo. Extend a clean strip of the molded
 	# inset over the multiplayer lists, title and center preview opening.
@@ -245,11 +283,11 @@ func _menu() -> void:
 	draw_texture(CHROME, Vector2.ZERO)
 	draw_texture_rect_region(CHROME, Rect2(535, 25, 210, 68), Rect2(300, 25, 210, 68))
 	draw_texture_rect_region(CHROME, Rect2(60, 115, 1160, 490), Rect2(66, 115, 4, 490))
-	_stamp(TRIM, Rect2(540, 600, 400, 400), Vector2(311, 265), 1.15)
+	_draw_figure_sunburst(Vector2(311, 276), 245.0)
 	draw_texture_rect($Figures.get_texture(), Rect2(130, 127, 356, 290), false)
 	_heading("Challenges", Vector2(635, 60), 40)
-	draw_string(_bold, Vector2(548, 147), "Choose a challenge", 0, -1, Prompts.TV.BODY, INK)
-	draw_texture_rect_region(TYPE, Rect2(565, 167 + 44 * selection, 520, 47), Rect2(0, 540, 283, 48))
+	draw_string(_bold, Vector2(548, 147), "Start any available Challenge of your choice:", 0, -1, Prompts.TV.BODY, INK)
+	draw_texture_rect_region(OPTIONS, Rect2(565, 167 + 44 * _bar_row, 520, 47), HIGHLIGHT)
 	var inset := StyleBoxFlat.new()
 	inset.set_corner_radius_all(15)
 	inset.set_border_width_all(3)
@@ -264,7 +302,7 @@ func _menu() -> void:
 		line += 36
 	for i in ROWS.size():
 		var y := 189 + 44 * i
-		var tint := Color.WHITE if i in [0, 1, 2, 4] else Color("bba886")
+		var tint := Color.WHITE if i in IMPLEMENTED else Color("bba886")
 		var width := _bold.get_string_size(ROWS[i], 0, -1, 32).x * .66
 		_heading(ROWS[i], Vector2(580 + width / 2, y), 32, tint)
 		if i > 0:

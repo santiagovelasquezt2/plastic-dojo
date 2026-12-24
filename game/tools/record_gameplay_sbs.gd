@@ -68,6 +68,9 @@ class LessonStep extends Node:
 func _initialize() -> void:
 	root.size = Vector2i(640, 360)
 	Engine.physics_ticks_per_second = 120
+	var pads := root.get_node_or_null("Pads")
+	if pads:
+		pads.overscan = 0
 	seed(42)
 	_setup.call_deferred()
 

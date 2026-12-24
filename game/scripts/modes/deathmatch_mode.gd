@@ -18,3 +18,7 @@ func damage(attacker: int, amount: int) -> void:
 
 func knockout(attacker: int, _victim: int) -> void:
 	scores[attacker] += 3 if damage_scoring else 1
+
+
+func self_knockout(victim: int) -> void:
+	scores[victim] = maxi(0, scores[victim] - 1)
