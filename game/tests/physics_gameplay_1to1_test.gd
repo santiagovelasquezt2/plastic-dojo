@@ -70,7 +70,7 @@ func _finish() -> void:
 		var e: Array = events[key]
 		print("NEEDS_FIXTURE %s %s %d-%d" % [key, e[1], e[2], e[3]])
 	print("U ", ", ".join(probes.unknown), ", terminal_velocity")
-	if events.keys() != ["statue.full","fish.roll"] or measured != 1496 or results.size() != 3085:
+	if events.keys() != ["statue.full","fish.roll"] or measured != 1496 or results.size() != 3086:
 		printerr("Incomplete coverage. Check the event and case manifests.")
 		failures += 1
 	var path := "res://.godot/physics_1to1_%d.json" % hz
@@ -557,10 +557,19 @@ func _modes() -> void:
 	var hill = _mode("King of the Hill",a,b)
 	await _ticks(30*step)
 	hill.scores = PackedInt32Array([23,32])
+	# K 1110–1170 (29.97 fps = 2.002 s): P2 Free Poses (2x) on City Park hill -> +10 pts.
+	b.free_pose = true
 	for i in 2*hz:
 		hill.tick(1.0/hz,false)
 		await physics_frame
+	b.free_pose = false
 	_event("hill.solo",hill.scores[1]-32)
+	# Unposed K 1356–1417 cadence: 2.5 pts/s -> +5 pts over 2 s.
+	hill.scores[1] = 52
+	for i in 2*hz:
+		hill.tick(1.0/hz,false)
+		await physics_frame
+	_record("hill/K/1356/1417/unposed", hill.scores[1] == 57, hill.scores[1], 57)
 	a.set_move(1,true)
 	await _ticks(52*step)
 	a.set_move(0)

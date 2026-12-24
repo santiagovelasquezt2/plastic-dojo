@@ -13,7 +13,9 @@ const FADE := 0.55
 const HUM_BEGIN := 7938
 const MEDALS := ["no_medal", "bronze", "silver", "gold", "plastic"]
 
-@export var volume_db := -8.0
+@export var volume_db := -6.5
+## Keep stage ambience beds quiet and delicate under loud screams/hits.
+const BED_TRIM_DB := -1.5
 @export var bus: StringName = &"Master"
 # The footage has no confirmed spoken countdown, in-match MC or medal names.
 @export var spoken_calls := false
@@ -36,7 +38,7 @@ var _dummy := true
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group(&"voice_bank")
-	_dummy = AudioServer.get_driver_name() == "Dummy"
+	_dummy = AudioServer.get_driver_name() == "Dummy" and Engine.get_write_movie_path().is_empty()
 	_setup_room()
 	_rng.seed = 0x514F4943
 	var data = JSON.parse_string(FileAccess.get_file_as_string(ROOT + "voice/voice_manifest.json"))
@@ -301,7 +303,7 @@ func _fade(step: float) -> void:
 	for key in _beds.keys():
 		var bed: Dictionary = _beds[key]
 		bed.level = move_toward(bed.level, 1 if key == _stage else 0, step)
-		bed.player.volume_db = volume_db + linear_to_db(maxf(.0001, sin(bed.level * PI/2)))
+		bed.player.volume_db = volume_db + BED_TRIM_DB + linear_to_db(maxf(.0001, sin(bed.level * PI/2)))
 		if bed.level <= 0:
 			bed.player.stop()
 			bed.player.stream = null
