@@ -750,7 +750,7 @@ func _finite(a: Fighter) -> bool:
 func _combat() -> void:
 	var moves := {
 		"punch":[5,8,11,6], "heavy_punch":[6,6,16,12], "kick":[7,4,11,8],
-		"heavy_kick":[4,5,11,14], "grab":[12,6,5,0], "slam":[60,12,12,20],
+		"heavy_kick":[4,5,11,14], "grab":[12,6,5,0], "slam":[60,12,12,15],
 		"firefly":[4,22,12,16], "lightning_ball":[24,1,20,16],
 		"air_punch":[5,8,11,6], "flying_kick":[7,4,11,8],
 	}
@@ -1135,7 +1135,7 @@ func _landmarks() -> void:
 		prev = hand
 	_event("slam.first",first)
 	_event("slam.drop",60*step-down if down>=0 else -1)
-	_record("slam/G/536/537/debits",actor.chi==0 and victim.health==80,[actor.chi,victim.health],[0,80])
+	_record("slam/G/536/537/debits",actor.chi==0 and victim.health==85,[actor.chi,victim.health],[0,85])
 
 	_reset()
 	_floor()

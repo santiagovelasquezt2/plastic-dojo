@@ -531,7 +531,7 @@ func _test_spawn_protection_live(hz: int) -> void:
 	await physics_frame
 	# Trigger real KO -> respawn in GladeMatch.
 	arena.fighters[1].health = 0
-	for tick in roundi(1.5 * hz):
+	for tick in roundi(3.5 * hz):
 		await physics_frame
 		if arena.fighters[1].spawn_shield > 0.0:
 			break

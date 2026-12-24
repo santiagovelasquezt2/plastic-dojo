@@ -36,6 +36,10 @@ const CARRY_LIFT_TICKS := 13
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
+# Two-orb Slam: G 16986-17015 (gZvqGoZZ3Ys) takes 21.7 and 20 px off two
+# 144 px bars, 14-15%. The one-orb wave is not seen landing, so 10 is unmeasured.
+const SLAM_DAMAGE := [0, 10, 15]
+const FIREFLY_DAMAGE := 16
 const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
@@ -1656,7 +1660,7 @@ func _contact() -> void:
 			tier = HitTier.SWEEP_KNOCKDOWN
 			launch = direction_track.knockdown / H
 		if action == &"firefly":
-			damage = 16
+			damage = FIREFLY_DAMAGE
 			tier = HitTier.SWEEP_KNOCKDOWN
 			launch = _direction * 5.0 + Vector3.UP * 2.0
 			_dash_end = frame + WINDOWS[&"firefly"].z
@@ -1756,7 +1760,7 @@ func _wave(progress: float) -> void:
 					var edge := smoothstep(2.1, SLAM_REACH, distance)
 					impulse = Vector3(side * lerpf(2, .55, edge), lerpf(5, 2.48, edge), 0)
 					tier = HitTier.SWEEP_KNOCKDOWN
-				other.receive_hit(self, 10 * _charges, impulse * H, true, false, tier)
+				other.receive_hit(self, SLAM_DAMAGE[mini(_charges, 2)], impulse * H, true, false, tier)
 
 
 func _update_balls(dt: float) -> void:

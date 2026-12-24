@@ -24,7 +24,7 @@ const ATTACKS := {
 	"firefly": [&"firefly", 0, false, 16, 1.06, .22],
 	"lightning_ball": [&"lightning_ball", 0, false, 16, .89, .187],
 	"chi_slam": [&"slam", 0, false, 10, 2.79, .25],
-	"charged_slam": [&"slam", 0, false, 20, 2.79, .25],
+	"charged_slam": [&"slam", 0, false, 15, 2.79, .25],
 	"swing_staff": [&"staff", 0, false, 10, 1.21, .042],
 	"swing_nunchaku": [&"nunchaku", 0, false, 10, .83, .041],
 	"swing_fish": [&"fish", 0, false, 10, .45, .14],

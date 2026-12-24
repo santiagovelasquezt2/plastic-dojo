@@ -152,7 +152,7 @@ func _check_controls(arena: Node, rate: int) -> void:
 	arena.fighters[0].health = 0
 	await physics_frame
 	_check(arena.hud.scores[1] == 1 and arena.hud.banner == "KO", "KO and score")
-	for tick in range(rate * 2):
+	for tick in range(rate * 4):
 		await physics_frame
 		if arena.fighters[0].health > 0:
 			break
