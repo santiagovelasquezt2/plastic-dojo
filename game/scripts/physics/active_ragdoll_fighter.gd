@@ -2052,10 +2052,7 @@ func _flop(dt: float) -> void:
 		_motion = Motion.sample(Motion.FLOP, _hit_clock)
 		# Turn about the centre of mass. Bleed off spin before the hand
 		# catches so a backward slide cannot somersault over the head.
-		# v8: reference's pot-hit victim is ~75 deg by +0.27 s and flat by +0.4 s, so the
-		# righting servo takes over at tick 10 (was 18) unless a step-into-hit shapes the turn.
-		# Starting at 8 stops the knees folding in the 7-21 window (mo6_combat3b).
-		if _roll_return and _hit_clock > lerpf(10.0, 18.0, _step_into_hit):
+		if _roll_return and _hit_clock > 18:
 			var pitch := deg_to_rad(lerpf(92, 42, _step_into_hit) * facing)
 			var spin := clampf(angle_difference(bodies.Torso.rotation.z, pitch) * 10, -4, 4)
 			_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 16))
