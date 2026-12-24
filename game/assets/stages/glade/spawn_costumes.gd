@@ -134,6 +134,12 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 			part.scale = Vector3(.98, .99, .77)
 		elif key in ["Belt", "WaistRoll", "Waistband"]:
 			_surface(part, "745156" if bronze else "733730")
+		elif key in ["Fist", "Glove"] or key.begins_with("WristBall"):
+			# Keep the modelled hand. Only its paint belongs to this wardrobe.
+			var paint := "814234" if bronze else "17131e"
+			if key != "Glove" and not (bronze and key == "Fist"):
+				paint = "713f34" if bronze else "ad724d"
+			_surface(part, paint)
 		elif key in ["Seat", "Yoke", "WaistBall"] or key.begins_with("HipBall"):
 			part.scale *= Vector3(.92, .96, .88)
 			_surface(part, cloth, true)
@@ -163,7 +169,6 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 		_segment(lower, hand, .052, .035, paint)
 		if not bronze:
 			_oval(upper, Vector3.ZERO, Vector3(.068, .074, .066), "985031")
-		_glove(hand, bronze)
 		# The outer seam bows out above the bent knee and gathers at the cuff.
 		var width := .106 if bronze else .079
 		var silk := "cf9dad" if not bronze and side == "L" else cloth
@@ -198,24 +203,6 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 			var lock := _oval(head, Vector3((i - 1.5) * .072, .077, -.151),
 					Vector3(.078, .157, .073), "813528" if i % 2 else "63241c")
 			lock.rotation.x = .47 + .12 * i
-
-
-func _glove(wrist: Node3D, bronze: bool) -> void:
-	var hand := Node3D.new()
-	wrist.add_child(hand)
-	hand.rotation = Vector3(-.22, .39, -.27) if bronze else Vector3(.26, .18, -.34)
-	var skin := "814234" if bronze else "17131e"
-	var knuckle := "efbc94" if bronze else "322637"
-	_oval(hand, Vector3.ZERO, Vector3(.048, .031, .046), "713f34" if bronze else "ad724d")
-	_oval(hand, Vector3(0, -.056, .007), Vector3(.066, .054, .047), skin)
-	for j in 4:
-		var x := (j - 1.5) * .032
-		var finger := _oval(hand, Vector3(x, -.066 + .006 * j, .041),
-				Vector3(.015, .044 - .002 * j, .023), knuckle)
-		finger.rotation.z = -.32
-		_oval(hand, Vector3(x - .007, -.089 + .005 * j, .025), Vector3(.016, .019, .024), skin)
-	var thumb := _oval(hand, Vector3(-.049, -.034, .038), Vector3(.023, .047, .021), knuckle)
-	thumb.rotation.z = .95
 
 
 func _slipper(foot: Node3D, bronze: bool) -> void:

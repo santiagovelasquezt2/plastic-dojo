@@ -15,6 +15,9 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageFilter
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fist_fit
+
 OUT = Path(__file__).resolve().parents[2] / 'assets/characters'
 TEX = OUT / 'textures'
 TEX.mkdir(parents=True, exist_ok=True)
@@ -624,81 +627,16 @@ def jacket():
 
 
 def make_fist(hand,s,x,y):
-    """Original molded action-figure fist, built from distinct readable parts.
+    """Reference-matched fist with its own wrist ball. fist_fit places the mesh.
 
-    Frame: u runs from the palm (-) to the back of the hand (+) along the
-    fighter's side, v runs down from the wrist pivot and z points forward.
-    A squared-off palm block, four graded C-shaped fingers whose middle
-    segments form the flat punching face, rounded knuckle caps, and a
-    two-segment thumb that wraps diagonally across the front of the index
-    and middle fingers. One shared cant for every fighter so the fist never
-    looks arbitrary from slot to slot.
+    The black jacket and Master Mei are bare-handed. The red mask wears a
+    black glove over a bare ball, thumb and fingertips. Kaito's fingerless
+    glove also covers the ball.
     """
-    def at(u,v,z):
-        return x+s*u,y+v,z
-
-    def boxy(power):
-        # Superellipse section: flat sides with rounded corners, like a
-        # two-part plastic mould instead of a sack.
-        def warp(px,py,pz,a):
-            k = 2/power-1
-            fx = abs(sin(a))**k if abs(sin(a)) > 1e-6 else 0
-            fz = abs(cos(a))**k if abs(cos(a)) > 1e-6 else 0
-            return px*fx,py,pz*fz
-        return warp
-
-    finger_mat = skin if slot == 4 else mitt
-    # (v, half-width across u, half-depth in z, u centre). The neck stays a
-    # short round peg seated in the wrist ball, then the block squares off.
-    palm = [(y+1,6.2,6.2,x),(y+7,7.4,7.2,x+.5*s),(y+13,11.5,10.6,x+2*s),
-            (y+19,13.4,12.2,x+3*s),(y+30,13.6,12.4,x+3*s),
-            (y+38,13,12,x+3*s),(y+42,10.5,10,x+3*s)]
-    if slot == 4:
-        # Kaito's fingerless glove: bare palm with a rolled leather cuff.
-        loft(hand,'Palm',skin,palm,3,20,boxy(3.2))
-        profile = np.array(spline(palm,3)).T
-        square = boxy(3.2)
-        def cuff(u,v,z,a):
-            u,_,z = square(u,v,z,a)
-            outside = max(0,s*sin(a))
-            end = 18 + 12*outside**2 + 3*max(0,-cos(a))
-            height = y+2+(end-2)*v
-            rx,rz,cx = [np.interp(height,profile[0],q) for q in profile[1:]]
-            roll = 1.1 + .5*sin(12*v+.5*sin(a))
-            return cx+u*(rx+roll),height,z*(rz+roll)
-        loft(hand,'Mitt',mitt,[(0,1.12,1.12),(.16,1.03,1.03),(.5,1,1),(.89,1,1),
-             (.99,1,1),(1,.87,.87)],3,32,cuff)
-    else:
-        loft(hand,'Palm',mitt,palm,3,20,boxy(3.2))
-
-    # Index (front) to pinky (back): graded thickness, the middle finger
-    # reaching lowest, the pinky shorter and tucked further in.
-    fingers = [(8.1,4.9,0.0,0.0),(2.9,5.2,.8,.3),(-2.2,4.9,.3,.6),(-6.9,4.2,-1.4,1.6)]
-    for z,r,drop,tuck in fingers:
-        bottom = 47+drop
-        # Knuckle over the back edge, a flat punching face along the
-        # bottom, then the tip folds back up into the palm under the thumb.
-        path = [(13.6-tuck,34,z,r*.95),(14.8-tuck,40.5+drop*.5,z,r),
-                (11.6-tuck,bottom-1.4,z,r),(4.5,bottom,z,r*.98),
-                (-2.6+tuck*.4,bottom-1.2,z,r*.93),(-5+tuck*.5,bottom-5.2,z,r*.85),
-                (-3.8+tuck*.5,bottom-8.6,z,r*.72)]
-        sweep(hand,'Finger',finger_mat,[(*at(u,v,zz),w) for u,v,zz,w in path],steps=3,n=10)
-        # Rounded caps: the knuckle bump on the back and the fingertip pad.
-        ball(hand,'Knuckle',finger_mat,at(13.8-tuck,34.4,z),(r*.98,r*.9,r*.98),10)
-        ball(hand,'Fingertip',finger_mat,at(-3.8+tuck*.5,bottom-8.8,z),(r*.72,r*.66,r*.72),8)
-
-    thumb = [(1.5,15,5.5,5),(-4.5,22,9.5,5.6),(-8.5,30,11.6,5.2),
-             (-6,37.5,12.6,4.5),(-.5,41.5,12.4,3.9),(3.2,42.2,11.6,3.4)]
-    sweep(hand,'Thumb',finger_mat,[(*at(u,v,z),w) for u,v,z,w in thumb],steps=3,n=10)
-    ball(hand,'ThumbTip',finger_mat,at(3.4,42.2,11.4),(3.5,3.3,3.3),8)
-    # A painted recess where the thumb crosses the curled fingers keeps the
-    # wrap readable from the selector and match cameras.
-    ball(hand,'ThumbSeam',skin_shadow,at(-1.5,44,10.2),(5.5,1.6,1.4),10)
-
-    cant = Matrix.Rotation(.42*s, 4, 'Z')
-    for piece in hand.children:
-        if not piece.name.startswith('WristBall'):
-            piece.data.transform(cant @ Matrix.Diagonal((1.03,1,1.01,1)))
+    cover = ('bare','full_glove','bare','fingerless')[slot-1]
+    bare = skin if slot in (2,4) else mitt
+    fist_fit.fit(hand,s,SCALE,bare,cover,mitt,mitt if slot == 4 else bare,
+                 axis=centers[hand.parent]-centers[hand])
 
 
 def arm(s,side):
@@ -727,7 +665,6 @@ def arm(s,side):
     loft(lower,'CuffLining',edge,[(246,15.4,15.4,57*s),(249,16.3,16.3,57*s),
         (250,16.8,16.8,57*s),(254,16.5,16.5,57*s),(255,15,15,57*s),
         (255,10,10,57*s),(251,9,9,57*s)],1,warp=sleeve_cut)
-    joint(hand,'Wrist',mitt,8.25,66,2.4,side,(wrist_x-51*s,wrist_y-222,0))
     make_fist(hand,s,wrist_x,wrist_y)
 
 
@@ -1127,7 +1064,6 @@ def alternate_arm(s,side):
              (249,10,10,x)],2,warp=bias)
         loft(lower,'Lining',edge if slot==4 else sash,[(247,14,14,x),
              (250,15.7,15.7,x),(252,15.4,15.4,x),(252,9,9,x),(248,9,9,x)],1,warp=bias)
-    joint(hand,'Wrist',skin if slot != 4 else mitt,7.8,68,1.7,side,(x-51*s,y-222,0))
     make_fist(hand,s,x,y)
 
 
