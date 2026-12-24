@@ -1171,12 +1171,15 @@ func _drive_fighter(f: int, edge: bool) -> void:
 			if not observed.has("feet"):
 				feet_frame = f
 			_once("feet")
-		if observed.has("feet"):
+		if observed.has("recover"):
 			# Reference follows the toss with a strike on the landed fighter
-			# (combo popup + gold contact flash): close in and punch.
+			# (combo popup + gold contact flash): close in while the victim
+			# falls and throw the punch ~2 ticks before touchdown so the flash
+			# peaks 3 frames after the feet land (reference n=123, qDTqTf1FLE8).
 			var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
 			p1.set_move(signf(gap) if absf(gap) > .55 * p1.H else 0, true)
-			if edge and f >= feet_frame + 4 and absf(gap) < .75 * p1.H and not observed.has("strike"):
+			var landing := p2.pelvis.global_position.y < 1.45 or observed.has("feet")
+			if edge and landing and absf(gap) < .75 * p1.H and not observed.has("strike"):
 				p1.press(&"punch")
 				_once("strike")
 	if v.y < -5:
