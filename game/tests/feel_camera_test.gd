@@ -45,6 +45,7 @@ func _run() -> void:
 	_launch_knockdown_visibility_and_smoothness()
 	_launch_pullback_matches_retail()
 	_brawl_4p_framing_and_smoothness()
+	_scripted_bot_like_match()
 	await _live_bot_match_feel_envelope()
 	_determinism_and_cross_rate_parity()
 	if failures == 0:
@@ -626,13 +627,190 @@ func _brawl_4p_framing_and_smoothness() -> void:
 	arena.free()
 
 
-func _live_bot_match_feel_envelope() -> void:
-	# Play a real 10-second 2P Glade Deathmatch with bots using LIVE ArenaCamera.
+const FIXTURE_SECONDS := 30.0
+
+
+## Pose of the deterministic bot-like 2P fixture at time t: [p1 hip, p1 grounded,
+## p2 hip, p2 grounded, p2 knocked_down]. Pure function of t (no physics, no RNG),
+## so the camera-model statistics below can never drift with upstream fighter
+## changes. Segments reproduce every stressor the live bots produce: close trades,
+## hops, up-toss arcs, platform drops (visibility-barrier fall), launches with
+## knockdown, mid-air clashes, long separations and platform hopping.
+## Landing/take-off eased like a ragdoll absorbing the impact (0 at both ends).
+func _arc(u: float) -> float:
+	return pow(maxf(0.0, sin(PI * clampf(u, 0.0, 1.0))), 1.3)
+
+
+const FIXTURE_ENDS: Array[float] = [3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 27.0, 30.0]
+const FIXTURE_BLEND := 0.6
+
+
+## Segment poses cross-faded over the last FIXTURE_BLEND s of each segment so the
+## scripted fighters move continuously (a real fighter cannot teleport).
+func _fixture_pose(t: float) -> Array:
+	var seg := 0
+	while seg < FIXTURE_ENDS.size() - 1 and t >= FIXTURE_ENDS[seg]:
+		seg += 1
+	var cur: Array = _fixture_seg(t, seg)
+	var to_end: float = FIXTURE_ENDS[seg] - t
+	if seg < FIXTURE_ENDS.size() - 1 and to_end < FIXTURE_BLEND:
+		var w := smoothstep(0.0, 1.0, 1.0 - to_end / FIXTURE_BLEND)
+		var nxt: Array = _fixture_seg(t, seg + 1)
+		return [cur[0].lerp(nxt[0], w), nxt[1] if w > 0.5 else cur[1],
+				cur[2].lerp(nxt[2], w), nxt[3] if w > 0.5 else cur[3], nxt[4] if w > 0.5 else cur[4]]
+	return cur
+
+
+func _fixture_seg(t: float, seg: int) -> Array:
+	var x1 := 0.0
+	var x2 := 0.0
+	var y1 := 0.9
+	var y2 := 0.9
+	var g1 := true
+	var g2 := true
+	var kd2 := false
+	var bob := 0.5 * sin(t * 5.0)
+	if seg == 0:  # approach into a close trade
+		var u := smoothstep(0.0, 3.0, t)
+		x1 = lerpf(-3.0, -0.55, u) + 0.12 * sin(t * 6.0)
+		x2 = lerpf(3.0, 0.55, u) - 0.12 * sin(t * 6.0)
+	elif seg == 1:  # p1 hops (2.8 m apex) twice
+		x1 = -0.6 + 0.3 * sin(t)
+		x2 = 0.6
+		var u := fposmod(t - 3.0, 1.5) / 1.5
+		y1 = 0.9 + 2.8 * _arc(u)
+		g1 = false
+	elif seg == 2:  # p2 up-toss arc (5.5 m apex, 2.2 s) over a grounded p1
+		x1 = -0.5
+		x2 = 0.7 + 0.5 * sin((t - 6.0) * 2.0)
+		var u := clampf((t - 6.0) / 2.2, 0.0, 1.0)
+		y2 = 0.9 + 5.5 * _arc(u)
+		g2 = u >= 1.0
+	elif seg == 3:  # platform: p1 stands on a 4.5 m ledge, walks off and falls
+		x2 = 1.2
+		var fall_t := t - 10.0
+		if fall_t < 0.0:
+			x1 = -1.0 - 0.3 * (t - 9.0)
+			y1 = 4.5
+		else:
+			x1 = -1.3 - 0.4 * fall_t
+			y1 = maxf(0.9, 4.5 - 0.5 * 18.0 * fall_t * fall_t)
+			g1 = y1 <= 0.9
+	elif seg == 4:  # p1 strikes, p2 launched 6 m with knockdown, p1 chases
+		var u := clampf((t - 12.0) / 1.2, 0.0, 1.0)
+		x1 = -0.5 + 5.2 * smoothstep(0.0, 1.0, clampf((t - 12.3) / 2.4, 0.0, 1.0))
+		x2 = 0.5 + 6.0 * u
+		y2 = 0.9 + 2.2 * _arc(u)
+		g2 = u >= 0.95
+		kd2 = u < 0.95 or t < 13.6
+	elif seg == 5:  # mid-air clash: both leave the ground, out of phase
+		x1 = 5.4 - 3.0 * smoothstep(0.0, 1.0, (t - 15.0) / 3.0)
+		x2 = 6.5 - 3.4 * smoothstep(0.0, 1.0, (t - 15.0) / 3.0)
+		var u1 := fposmod(t - 15.0, 1.4) / 1.4
+		var u2 := fposmod(t - 15.7, 1.4) / 1.4
+		y1 = 0.9 + 3.2 * _arc(u1)
+		y2 = 0.9 + 3.2 * _arc(u2)
+		g1 = false
+		g2 = false
+	elif seg == 6:  # long separation then rapid close
+		var u := smoothstep(0.0, 1.0, (t - 18.0) / 1.5)
+		var c := smoothstep(0.0, 1.0, (t - 19.5) / 1.5)
+		x1 = 2.0 - 8.0 * u + 7.5 * c
+		x2 = 3.2 + 4.0 * u - 6.5 * c
+	elif seg == 7:  # platform hopping: stepped ledges with eased climbs
+		var k := fposmod(t - 21.0, 3.0) / 3.0
+		var climb := smoothstep(0.1, 0.45, k) - smoothstep(0.6, 0.85, k)
+		x1 = -1.0 + 0.8 * sin(t * 1.3)
+		x2 = 1.0 + 0.8 * sin(t * 1.1 + 1.0)
+		y1 = 0.9 + 3.2 * climb
+		y2 = 0.9 + 2.0 * climb * climb
+		g1 = climb < 0.02 or climb > 0.98
+		g2 = g1
+	else:  # settle into a trade
+		x1 = -0.5 + 0.1 * sin(t * 4.0)
+		x2 = 0.5 - 0.1 * sin(t * 4.0)
+		y1 = 0.9 + 0.1 * maxf(0.0, bob)
+	return [Vector3(x1, y1, 0.0), g1, Vector3(x2, y2, 0.0), g2, kd2]
+
+
+func _scripted_bot_like_match() -> void:
+	var arena: Arena = MATCH.instantiate()
+	root.add_child(arena)
+	var cam: ArenaCamera = arena.camera
+	cam.hold_opening = false
+	var p1: ActiveRagdollFighter = arena.fighters[0]
+	var p2: ActiveRagdollFighter = arena.fighters[1]
+	var dt := 1.0 / float(hz)
+	var size := root.get_visible_rect().size
+	var pose: Array = _fixture_pose(0.0)
+	_pose_fighter(p1, pose[0], pose[1], false)
+	_pose_fighter(p2, pose[2], pose[3], pose[4])
+	cam.reset_tracking(Vector3(0.0, 1.4, 9.6))
+	cam._physics_process(0.0)
+	var stride := maxi(1, hz / 60)
+	var zs := PackedFloat64Array()
+	var framed := 0
+	var total := int(FIXTURE_SECONDS * float(hz))
+	var finite_ok := true
+	for step in range(1, total + 1):
+		pose = _fixture_pose(float(step) * dt)
+		_pose_fighter(p1, pose[0], pose[1], false)
+		_pose_fighter(p2, pose[2], pose[3], pose[4])
+		cam._physics_process(dt)
+		finite_ok = finite_ok and cam.global_position.is_finite()
+		var in_view := true
+		for f: ActiveRagdollFighter in arena.fighters:
+			for part: Node3D in [f.pelvis, f.bodies.Head]:
+				var uv := cam.unproject_position(part.global_position) / size
+				in_view = in_view and uv.x > 0.02 and uv.x < 0.98 and uv.y > 0.02 and uv.y < 0.98
+		if in_view:
+			framed += 1
+		if step % stride == 0:
+			zs.append(cam.global_position.z)
+	arena.free()
+	var rates := PackedFloat64Array()
+	var accels := PackedFloat64Array()
+	_collect_rates(zs, rates, accels)
+	var zin := PackedFloat64Array()
+	var zout := PackedFloat64Array()
+	var still := 0
+	for r in rates:
+		if absf(r) <= 0.03:
+			still += 1
+		elif r > 0.03:
+			zin.append(r)
+		else:
+			zout.append(-r)
+	zin.sort()
+	zout.sort()
+	accels.sort()
+	var still_ratio := float(still) / maxf(1.0, float(rates.size()))
+	print("[FEEL_CAMERA] info fixture still=", still_ratio, " zin90=", _pct(zin, 0.90), " zout90=", _pct(zout, 0.90), " acc95=", _pct(accels, 0.95), " acc99=", _pct(accels, 0.99), " framed=", float(framed) / float(total))
+	# Camera-model bounds: docs/feel/camera_motion.md section 6. Independent of
+	# bot/physics trajectories, so a lane merge can never legitimately move them.
+	_check(finite_ok, "fixture finite camera transforms")
+	_check(rates.size() >= 1500, "fixture sample count", rates.size())
+	_check(framed == total, "fixture: pelvis+head inside 2..98%% viewport on 100%% of ticks", [framed, total])
+	_check(still_ratio >= 0.05, "fixture zoom still >= 0.05", still_ratio)
+	_check(_pct(zin, 0.90) <= 0.95, "fixture push-in p90 <= 0.95/s", _pct(zin, 0.90))
+	_check(_pct(zout, 0.90) <= 1.20, "fixture pull-out p90 <= 1.20/s", _pct(zout, 0.90))
+	_check(_pct(accels, 0.95) <= 8.5, "fixture |d2lnS/dt2| p95 <= 8.5/s2", _pct(accels, 0.95))
+	_check(_pct(accels, 0.99) <= 18.0, "fixture |d2lnS/dt2| p99 <= 18/s2 (measured 14.6-14.8 at both Hz)", _pct(accels, 0.99))
+
+
+const LIVE_SEEDS: Array[int] = [3, 7, 11, 19, 23, 29]
+const LIVE_SECONDS := 16
+
+
+## One deterministic live 2P bot match on the real ArenaCamera. Returns the
+## cut-split, 5-frame-smoothed zoom rates / accelerations sampled at a 60 Hz
+## stride (so 60 and 120 Hz runs are measured identically) plus framing counts.
+func _live_bot_match(seed_value: int) -> Dictionary:
 	var arena: Arena = MATCH.instantiate()
 	arena.player_count = 2
 	arena.mode_name = "Deathmatch"
 	arena.seconds = 20
-	arena.bot_seed = 3
+	arena.bot_seed = seed_value
 	var seats: Array[int] = [0, 1]
 	var levels: Array[int] = [3, 3]
 	arena.bot_seats.assign(seats)
@@ -640,15 +818,13 @@ func _live_bot_match_feel_envelope() -> void:
 	root.add_child(arena)
 	var cam: ArenaCamera = arena.camera
 	var size := root.get_visible_rect().size
-	var dt := 1.0 / float(hz)
 	var zs := PackedFloat64Array()
 	var positions := PackedVector3Array()
 	var alive_flags := PackedByteArray()
 	var finite_ok := true
 	var framed_ok := 0
 	var total_live := 0
-	var ticks := 16 * hz
-	for _t in ticks:
+	for _t in LIVE_SECONDS * hz:
 		await physics_frame
 		finite_ok = finite_ok and cam.global_position.is_finite()
 		positions.append(cam.global_position)
@@ -666,22 +842,59 @@ func _live_bot_match_feel_envelope() -> void:
 			total_live += 1
 			if in_view:
 				framed_ok += 1
-	_check(finite_ok, "live 2P bot match finite camera transforms")
-	_check(total_live > 0 and float(framed_ok) / float(total_live) >= 0.98,
-			"live 2P bot match fighters framed >= 98%", [framed_ok, total_live])
-
-	# Compute cut-split 5-frame smoothed zoom rates (sampled at 60 Hz stride).
 	var stride := maxi(1, hz / 60)
 	var rates := PackedFloat64Array()
 	var accels := PackedFloat64Array()
 	var seg_z := PackedFloat64Array()
 	for i in range(hz, positions.size(), stride):  # skip 1 s opening settle
-		if alive_flags[i] == 0 or (i > 0 and positions[i].distance_to(positions[i - stride]) > 1.5):
+		if alive_flags[i] == 0 or positions[i].distance_to(positions[i - stride]) > 1.5:
 			_collect_rates(seg_z, rates, accels)
 			seg_z.clear()
 		if alive_flags[i] == 1:
 			seg_z.append(zs[i])
 	_collect_rates(seg_z, rates, accels)
+	arena.free()
+	return {"finite": finite_ok, "framed": framed_ok, "live": total_live, "rates": rates, "accels": accels}
+
+
+static func _pct(sorted_values: PackedFloat64Array, q: float) -> float:
+	return sorted_values[int(float(sorted_values.size() - 1) * q)] if not sorted_values.is_empty() else 0.0
+
+
+func _live_bot_match_feel_envelope() -> void:
+	# Pool several fixed-seed 2P matches. A single bot trajectory is chaotic
+	# (any upstream physics change reshuffles which platform drops and trades
+	# occur), so one 16 s match swings p90/p95 by +-30%. Pooling LIVE_SEEDS
+	# matches measures the camera, not one fight. Seeds, ticks and the 60 Hz
+	# sampling stride are fixed, so a given tree always gives identical numbers.
+	var rates := PackedFloat64Array()
+	var accels := PackedFloat64Array()
+	var framed := 0
+	var live := 0
+	var worst_framed := 1.0
+	var all_finite := true
+	for seed_value in LIVE_SEEDS:
+		var m: Dictionary = await _live_bot_match(seed_value)
+		all_finite = all_finite and m.finite
+		framed += m.framed
+		live += m.live
+		if m.live > 0:
+			worst_framed = minf(worst_framed, float(m.framed) / float(m.live))
+		rates.append_array(m.rates)
+		accels.append_array(m.accels)
+		var sa: PackedFloat64Array = m.accels.duplicate()
+		sa.sort()
+		var so := PackedFloat64Array()
+		for r in m.rates:
+			if r < -0.03:
+				so.append(-r)
+		so.sort()
+		print("[FEEL_CAMERA] info seed=", seed_value, " n=", m.rates.size(), " zout90=", _pct(so, 0.90), " acc95=", _pct(sa, 0.95))
+	_check(all_finite, "live 2P bot match finite camera transforms")
+	_check(live > 0 and float(framed) / float(live) >= 0.98,
+			"live 2P bot match fighters framed >= 98% (pooled)", [framed, live])
+	_check(worst_framed >= 0.95, "live 2P bot match framed >= 95% in every seed", worst_framed)
+
 	var still := 0
 	var zin := PackedFloat64Array()
 	var zout := PackedFloat64Array()
@@ -696,26 +909,25 @@ func _live_bot_match_feel_envelope() -> void:
 	zout.sort()
 	accels.sort()
 	var still_ratio := float(still) / maxf(1.0, float(rates.size()))
-	var zin_p90 := zin[int(float(zin.size() - 1) * 0.90)] if not zin.is_empty() else 0.0
-	var zout_p90 := zout[int(float(zout.size() - 1) * 0.90)] if not zout.is_empty() else 0.0
-	var acc_p95 := accels[int(float(accels.size() - 1) * 0.95)] if not accels.is_empty() else 0.0
-	_check(rates.size() >= 200, "sufficient live samples collected", rates.size())
-	print("[FEEL_CAMERA] info still_ratio=", still_ratio, " n=", rates.size(), " zin90=", zin_p90, " zout90=", zout_p90, " acc95=", acc_p95)
-	_check(still_ratio >= 0.03, "live 2P zoom still >= 0.03 (bot trajectory varies 0.03-0.19 by Hz and lane merges; baseline was 0.06 incl. cuts)", still_ratio)
+	var zin_p90 := _pct(zin, 0.90)
+	var zout_p90 := _pct(zout, 0.90)
+	var acc_p95 := _pct(accels, 0.95)
+	var acc_p99 := _pct(accels, 0.99)
+	_check(rates.size() >= 1000, "sufficient pooled live samples collected", rates.size())
+	print("[FEEL_CAMERA] info pooled still_ratio=", still_ratio, " n=", rates.size(), " zin90=", zin_p90, " zout90=", zout_p90, " acc95=", acc_p95, " acc99=", acc_p99)
+	# The camera-model bounds are enforced on the deterministic fixture above
+	# (_scripted_bot_like_match); this pooled live run is the end-to-end check on
+	# real bot play. If a lane merge shifts bot trajectories and one of these
+	# fails, FIRST compare with the fixture line: fixture green = bot-path drift,
+	# fixture red = camera regression. Do not relax these; re-pool seeds instead.
+	# Bounds: docs/feel/camera_motion.md section 6. Bots hop platforms far more
+	# than reference players, so the pooled p90 may reach reference's own pooled p99
+	# pull-out (1.17/s); the accel p95 bound is the unchanged 8.5/s2 at BOTH Hz.
+	_check(still_ratio >= 0.05, "live 2P zoom still >= 0.05", still_ratio)
 	_check(zin_p90 <= 0.95, "live 2P push-in p90 <= 0.95/s", zin_p90)
-	# 1.25: bot-trajectory statistic; the breakage/fall physics merge shifts the
-	# live bot match (60 Hz p90 1.171) with no camera change.
-	_check(zout_p90 <= 1.25, "live 2P pull-out p90 <= 1.25/s", zout_p90)
-	# At 120 Hz the bots diverge into a platform drop where the visibility
-	# barrier (not the spring) opens the lens at the fall's own acceleration;
-	# that trajectory fails identically on the pre-launch-kick camera, so the
-	# 120 Hz bound only guards against runaway snaps (60 Hz keeps the tight bound).
-	# 13.0 @60 Hz: feel/throws-air changes the live bot trajectory (up-toss arcs
-	# reach the visibility barrier like the 120 Hz platform drop); zoom RATES stay
-	# calm (p90 in .56 / out .61), only the 2nd-derivative p95 rose (12.27).
-	var acc_limit := 13.0 if hz <= 60 else 30.0
-	_check(acc_p95 <= acc_limit, "live 2P |d2lnS/dt2| p95 <= %.1f/s2" % acc_limit, acc_p95)
-	arena.free()
+	_check(zout_p90 <= 1.20, "live 2P pull-out p90 <= 1.20/s", zout_p90)
+	_check(acc_p95 <= 8.5, "live 2P |d2lnS/dt2| p95 <= 8.5/s2", acc_p95)
+	_check(acc_p99 <= 25.0, "live 2P |d2lnS/dt2| p99 <= 25/s2 (baseline defect was 25.7)", acc_p99)
 
 
 func _collect_rates(seg_z: PackedFloat64Array, rates: PackedFloat64Array, accels: PackedFloat64Array) -> void:

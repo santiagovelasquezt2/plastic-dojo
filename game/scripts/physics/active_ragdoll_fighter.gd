@@ -59,6 +59,8 @@ var GETUP_TRIM := 9.0
 var GETUP_CHEST := 1.0
 var GETUP_RAMP := 1.5
 var GETUP_PRONE_T0 := 0.82
+# S 9254: the halo is already open ~9 ticks before the hips tip (9267).
+var GETUP_PRONE_CUE := .17
 # U 11706–11766 (qDTqTf1FLE8, 60 fps): 9.92 m/s up and a fitted 12.46 m/s²
 # rise 3.94 m with the apex at 0.80 s, the ring at 1.00 s and the feet down at
 # 1.65 s. One curvature covers the whole flight; at 20 m/s² the apex came at
@@ -242,6 +244,10 @@ var _getup_clip: StringName
 var _getup_clock := 0.0
 var _caught_sole := false
 var _thrown_timer := 0.0
+## Seconds since this fighter was last thrown; the VFX reads the victim's value
+## through `strike_after_throw` to size reference's follow-up strike plume.
+var thrown_age := 99.0
+var strike_after_throw := false
 var _throw_flight := false
 var _throw_roll := false
 var _throw_floor := 0.0
@@ -1411,6 +1417,7 @@ func _take_throw(source: ActiveRagdollFighter, velocity: Vector3) -> void:
 		part.angular_velocity.z *= 0 if toss else .35
 	receive_hit(source, 14, velocity, false, false, HitTier.SWEEP_KNOCKDOWN)
 	_thrown_timer = 1.1
+	thrown_age = 0.0
 	_throw_flight = true
 	_throw_launch_vx = velocity.x
 	_throw_floor = source._ground_y
@@ -1662,6 +1669,7 @@ func _contact() -> void:
 							chest.x + clampf((tip.x - chest.x) * 0.45, -0.26, 0.26),
 							maxf(tip.y, chest.y),
 							chest.z)
+						strike_after_throw = other.thrown_age < 2.5
 						combat_cue.emit(&"kick" if kick else &"punch", anchor)
 				chi += 1
 		if action == &"firefly":
@@ -1950,6 +1958,7 @@ func _tumble(spin: float) -> void:
 
 
 func _wall_contact(dt: float) -> void:
+	thrown_age = minf(thrown_age + dt, 99.0)
 	_thrown_timer -= dt
 	if _thrown_timer <= 1e-6:
 		_thrown_timer = 0.0
@@ -2053,6 +2062,12 @@ func _flop(dt: float) -> void:
 	# The normal standing probe extends well beyond a curled doll.
 	var skim := _slide_speed != 0 and not _throw_flight
 	var catch_height := lerpf(.29, .46, _step_into_hit) if _roll_return else .48
+	# S 9254 / Review 111: on a face-down sweep the halo opens while the body is
+	# still descending, ~9 ticks before the hips tip (9267), not at deck contact.
+	if skim and _sweep_rise and not _caught_sole and not _roll_return and grounded and _hit_clock >= 8 \
+			and sin(bodies.Torso.rotation.z) * facing < 0 and _velocity().y < 0 \
+			and pelvis.global_position.y - _ground_y < .52 * H:
+		_recovery_halo()
 	if not grounded or pelvis.global_position.y - _ground_y > catch_height or _velocity().y > 1.2:
 		return
 	if not skim and not _throw_flight and pelvis.global_position.y - _ground_y < .24 and absf(_velocity().x) > 3.8 and sin(bodies.Torso.rotation.z) * facing >= 0:
@@ -2079,7 +2094,7 @@ func _flop(dt: float) -> void:
 	_down_time -= dt
 	# S 9254 and T 3830. The halo is already broad while the body is
 	# still down. Throws have their own airborne/slide trigger above.
-	var cue_window := .0 if _roll_return else (.11 if skim else (GETUP_CUE if face_up else .09))
+	var cue_window := .0 if _roll_return else (.11 if skim else (GETUP_CUE if face_up else GETUP_PRONE_CUE))
 	if not _throw_flight and not _caught_sole and _down_time <= cue_window:
 		_recovery_halo()
 	if _down_time > 0 or (_sliding and absf(_velocity().x) > 0.25 and _down_time > -(GETUP_SLIDE_HOLD if face_up else .15)):

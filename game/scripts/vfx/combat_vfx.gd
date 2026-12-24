@@ -10,14 +10,15 @@ const GOLD := Color("fef18e")
 const ICE := Color("a7e5fc")
 const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
-const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step"]
+const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step", &"ceramic_dust"]
 const LENGTH := {
 	&"paper_trail": 38, &"park_hit": 12, &"park_flash": 13, &"red_slash": 6, &"down_guard": 15, &"wood_dust": 21,
 	&"grab": 9, &"wall_slam": 24,
 	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"disc_break": 39, &"recovery_ring": 24, &"parry": 9,
 	&"punch": 16, &"kick": 16, &"target_break": 7, &"chi_spark": 12,
-	&"pot_hit": 12, &"throw_trail": 9, &"fire_trail": 14, &"return_arc": 12,
+	&"pot_hit": 12, &"pot_break": 12, &"gold_pot_break": 12, &"ceramic_dust": 12,
+	&"throw_trail": 9, &"fire_trail": 14, &"return_arc": 12,
 	&"hit": 16, &"weapon_hit": 6, &"staff_break": 34, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
@@ -59,8 +60,10 @@ class Effect:
 	var compact := false
 	var airborne := false
 	var heavy := false
+	var follow_up := false
 	var grounded_strike := false
 	var floor_recovery := false
+	var prone_wash := false
 	var under_shin := false
 	var delay := 0.0
 	var strength := 1.0
@@ -282,14 +285,30 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 				if kind == &"smoke":
 					_spawn(&"wall_dust", point).heavy = true
 				return
+	if kind in [&"pot_break", &"gold_pot_break"]:
+		var is_gold := kind == &"gold_pot_break"
+		var matched := false
+		for existing in _bursts:
+			if existing.frame <= 1.0 and existing.origin.distance_squared_to(point) < 1.44:
+				if existing.kind == &"pot_hit":
+					existing.heavy = is_gold
+					matched = true
+				elif existing.kind == &"ceramic_dust":
+					existing.heavy = is_gold
+		if not matched:
+			_spawn(&"pot_hit", point).heavy = is_gold
+			_spawn(&"ceramic_dust", point).heavy = is_gold
+		return
 	if kind in [&"weapon_hit", &"air_hit", &"pot_hit"] and not _bursts.is_empty():
 		var contact := _bursts.back() as Effect
 		var replaces := contact.kind in [&"punch", &"kick"] if kind == &"air_hit" else contact.kind == &"hit"
 		if replaces and contact.frame == 0 and contact.origin == point:
 			var short_swing := kind == &"weapon_hit" and fighter and fighter.held_prop and fighter.held_prop.short_swing
 			contact.kind = &"punch" if short_swing else kind
-			if contact.kind == &"pot_hit" and is_inside_tree() and _atlas != null:
-				_redraw_active()
+			if contact.kind == &"pot_hit":
+				_spawn(&"ceramic_dust", point)
+				if is_inside_tree() and _atlas != null:
+					_redraw_active()
 			return
 	if kind == &"chi_pulse" and fighter and fighter.action == &"meditate":
 		# A sustained heal brightens the torso aura. Keep the travelling
@@ -307,9 +326,14 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 			kind = &"down_guard"
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
-		if kind == &"recovery_ring" and fighter and fighter.knocked_down and fighter._sweep_rise:
-			effect.floor_recovery = true
-			effect.facing = fighter.facing
+		if kind == &"recovery_ring" and fighter and fighter.knocked_down:
+			if sin(fighter.bodies.Torso.rotation.z) * fighter.facing < 0:
+				# Review 108: a face-down get-up shows a broad soft emerald sphere.
+				effect.prone_wash = true
+				effect.facing = fighter.facing
+			elif fighter._sweep_rise:
+				effect.floor_recovery = true
+				effect.facing = fighter.facing
 		effect.compact = small_sparks and kind in [&"hit", &"punch"]
 		# Mid-air righting: reference's halo hugs the curled fighter, soft and pale.
 		if kind == &"recovery_ring" and fighter and not fighter.grounded:
@@ -341,6 +365,9 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 						var chest: Vector3 = victim.bodies.Torso.global_position
 						effect.origin = point.lerp(chest, .55)
 						effect.origin.y = maxf(effect.origin.y, victim.pelvis.global_position.y)
+			effect.follow_up = fighter.strike_after_throw
+		elif kind == &"pot_hit":
+			_spawn(&"ceramic_dust", point)
 		elif kind == &"firefly_burst":
 			# Trail rings recede along the incoming dash, including left
 			# and diagonal strikes. The detonation stays at the impact.
@@ -994,6 +1021,16 @@ func _draw_burst(effect: Effect) -> void:
 				var pos := axis * r0 + Vector2(0.08 * sin(i * 3.7) * t, -0.14 * t * t + 0.09 * cos(i * 2.9) * t)
 				var c_fade := fade * (0.45 + 0.45 * fmod(i * 0.73, 1.0))
 				_stamp(CINDER, pos, Vector2(0.042 + 0.026 * (i % 3) * 0.5, 0.024), GOLD if i % 2 else WARM, c_fade, axis.angle() + f * 0.12)
+		&"ceramic_dust":
+			var spread := 1.0 - pow(1.0 - t, 2.4)
+			var dust_alpha := smoothstep(0.0, 2.0, f) * (1.0 - smoothstep(4.0, 11.5, f))
+			for i in 10:
+				var a := effect.phase + i * 2.39996
+				var r := (.10 + .38 * fmod(i * .61803, 1.0)) * spread
+				var pos := Vector2.from_angle(a) * r + Vector2(0, .06 * t - .12 * t * t)
+				var sz := (.22 + .30 * spread) * (.78 + .18 * (i % 3))
+				var tint := Color("ebd488") if effect.heavy else Color("d6c7ae").lerp(Color("ece0cb"), float(i % 2))
+				_stamp(CLOUD, pos, Vector2.ONE * sz, tint, .42 * dust_alpha, a + t * .4)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .65 + .15 * t, Color("ffe0bf"), alpha * .89)
@@ -1116,6 +1153,9 @@ func _recovery(f: float, effect: Effect) -> void:
 	var emerald := Color("26c442")
 	var rim_tint := Color("49f552")
 	var floor_ring := effect.floor_recovery
+	if effect.prone_wash:
+		_recovery_prone(f, effect)
+		return
 	# Review 101: on a face-up get-up reference seats the ring lower so the torso
 	# sits inside its bottom arc, with a thinner softer rim, a lighter fill and
 	# an asymmetric white-lime burst on the legs side that dies by ~+5 F60.
@@ -1123,9 +1163,10 @@ func _recovery(f: float, effect: Effect) -> void:
 	var rim_gain := .80 if floor_ring else 1.0
 	var fill_gain := .55 if floor_ring else 1.0
 	if floor_ring:
-		rim_fade = pow(rim_falloff, 2.3)
+		# Review 111: reference's expanding rim is still visible a beat later.
+		rim_fade = pow(1.0 - smoothstep(1.5, 13.0, f), 2.0)
 		# S 9254 & T 3832. Wide crisp floor-faded emerald ring keeping the fighter readable.
-		diameter = lerpf(1.00, 1.21, 1.0 - exp(-f * .34))
+		diameter = lerpf(1.00, 1.21, 1.0 - exp(-f * .34)) + .20 * smoothstep(5.0, 16.0, f)
 		_stamp(CLOUD, anchor + Vector2(0.0, .03), Vector2.ONE * diameter * .72, emerald, rim_fade * .10 * fill_gain, phase)
 		_glow(anchor + Vector2(.08 * effect.facing, .02), diameter * .68, Color("3ce054"), rim_fade * .10 * fill_gain)
 		var burst := pow(1.0 - smoothstep(0.0, 5.0, f), 1.4)
@@ -1175,6 +1216,33 @@ func _recovery(f: float, effect: Effect) -> void:
 		_stamp(CLOUD, anchor + wisp_pos, Vector2(.13, .24), Color("46db5c"), (wisp_fade * .17 + tail) * wisp_gain, .12 * sin(angle))
 		_stamp(BEAD, anchor + wisp_pos + Vector2(0, .05), Vector2(.022, .052), Color("88f590"), (wisp_fade * .24 + tail * .5) * wisp_gain, .08 * cos(angle))
 
+# Review 108 (sD5j8GSyq4k 154.13 s): face-down get-up. Reference shows a large, soft,
+# translucent emerald sphere seated behind the prone body that grows well past
+# fighter height, then leaves a visible green mist hanging over the deck.
+func _recovery_prone(f: float, effect: Effect) -> void:
+	var travel := clampf(f / 24.0, 0.0, 1.0)
+	var grow := 1.0 - exp(-f * .24)
+	var diameter := lerpf(1.05, 1.55, grow)
+	var core_fade := 1.0 - smoothstep(2.0, 14.0, f)
+	var side := -effect.facing * .06
+	var center := Vector2(side, .08 + .07 * grow)
+	var emerald := Color("26c442")
+	# Broad translucent body; no hot core, rim only a soft hint.
+	_stamp(CLOUD, center, Vector2.ONE * diameter * .80, emerald, core_fade * .12, effect.phase)
+	_glow(center, diameter * .82, Color("2fd04a"), core_fade * .13)
+	# Review 111: reference's rim is tight and legible against the dark deck.
+	var rim_fade := 1.0 - smoothstep(7.0, 17.0, f)
+	_stamp(HALO, center, Vector2.ONE * diameter, Color("49f552"), rim_fade * .50)
+	_stamp(HALO, center, Vector2.ONE * diameter * .97, Color("7dff74"), rim_fade * .26)
+	_stamp(HALO, center, Vector2.ONE * diameter * .94, Color("30db46"), rim_fade * .22)
+	# Residual mist keeps drifting up over the deck through the 24-tick clip.
+	var mist := smoothstep(1.0, 6.0, f) * (1.0 - smoothstep(14.0, 23.5, f))
+	for i in 4:
+		var a := effect.phase + i * 2.39996
+		var pos := center + Vector2(.34 * cos(a * 1.3), -.05 + travel * .22 + .07 * (i % 3))
+		_stamp(CLOUD, pos, Vector2(.78, .52) * (1.0 + .25 * travel), emerald, mist * .17, .2 * sin(a))
+	_glow(center + Vector2(0, -.05), diameter * .72, Color("46d65e"), mist * .10)
+
 
 # T 6605 and 6739. A warm envelope expands around a much shorter
 # pale core. Keep sparks in world space as the struck limb withdraws.
@@ -1219,11 +1287,15 @@ func _recovery_air(f: float, phase: float) -> void:
 # ~11.5 F60 broad, soft orange-gold additive bloom wash (~0.48-0.58 H core wash,
 # organic rolling clouds + directional smear, NO regular 5-pointed star),
 # and lateral flying embers clearing +/-0.5 H by f=10.
-func _melee(f: float, phase: float, spread: float, kick := false) -> void:
-	var burst := 1.0 - smoothstep(4.5, 11.5, f)
-	var core := 1.0 - smoothstep(2.0, 8.0, f)
+func _melee(f: float, phase: float, spread: float, kick := false, follow_up := false) -> void:
+	# Review 110, follow-up strikes on a thrown victim only: reference keeps a bright golden cloud through
+	# n=127 (f=4 after the n=123 peak), so the fade tail runs ~3 frames longer.
+	var burst := 1.0 - smoothstep(6.5, 14.5, f) if follow_up else 1.0 - smoothstep(4.5, 11.5, f)
+	var core := 1.0 - smoothstep(3.0, 10.0, f) if follow_up else 1.0 - smoothstep(2.0, 8.0, f)
 	var flare := 0.56 if kick else 0.48
 	if burst > 0.0:
+		if follow_up:
+			_melee_plume(f, phase, burst, kick)
 		var swell := 0.86 + 0.24 * smoothstep(0.0, 3.0, f)
 		# Review 107: reference's follow-up strike (qDTqTf1FLE8 T 193+3.9 s) sits in a
 		# soft warm halo about 1.5-2x the orange fireball. Pale, low alpha.
@@ -1248,6 +1320,25 @@ func _melee(f: float, phase: float, spread: float, kick := false) -> void:
 			var a := angle + 0.11 * sin(phase)
 			var p := Vector2.from_angle(a) * side * travel - Vector2(0, f * f * 0.00055)
 			_stamp(CINDER, p, Vector2(0.056, 0.024), WARM.lerp(GOLD, burst), fade, a)
+
+
+# Tall billowing plume of the follow-up strike: reference erupts ~1.5 H high,
+# leaning up and away, with two bright lobes on the first frames and a wide
+# warm wash. Vertical stamps keep the horizontal extent inside the
+# combo_hud_test bounds (< 1.0 H wide at f=4).
+func _melee_plume(f: float, phase: float, burst: float, kick: bool) -> void:
+	var rise := smoothstep(0.0, 4.0, f)
+	var hold := 1.0 - smoothstep(7.0, 15.0, f)
+	var lean := 0.16 + 0.05 * sin(phase)
+	var size := (1.1 if kick else 1.0) * 0.78
+	_stamp(GLOW, Vector2(0.03, 0.30 * rise), Vector2(0.50 / 0.78, 0.3 + 1.30 * rise) * size, Color("ff8a24"),
+			hold * 0.38, -lean)
+	_stamp(GLOW, Vector2(0.01, 0.12 + 0.10 * rise), Vector2(0.40 / 0.78, 0.62 + 0.38 * rise) * size, Color("ffd06a"),
+			hold * 0.70, -lean)
+	_stamp(GLOW, Vector2(0.06, 0.34 + 0.28 * rise), Vector2(0.30 / 0.78, 0.52 + 0.42 * rise) * size, Color("fff0b4"),
+			hold * burst * 0.62, -lean * 1.4)
+	_stamp(VAPOR, Vector2(0.03, 0.40 * rise), Vector2(0.40 / 0.78, 0.2 + 0.90 * rise) * size, Color("ffb23a"),
+			hold * 0.30, -lean * 0.5)
 
 
 func _strike_flash(f: float, phase: float, kick: bool) -> void:
@@ -1328,7 +1419,7 @@ func _contact(effect: Effect) -> void:
 		# Foreshorten upright sprays while letting lateral showers clear the ring.
 		spread = 1.0 - 0.42 * pow(sin(phase - 2.4), 2) if kick else 0.8
 		if not effect.heavy:
-			_melee(f, phase, spread, kick)
+			_melee(f, phase, spread, kick, effect.follow_up)
 			return
 		if kick and tight_kicks:
 			_tight_starburst(f, phase)

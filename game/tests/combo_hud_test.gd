@@ -196,6 +196,21 @@ func _test_vfx_sparks_and_pot_orb(hz: int) -> void:
 			"mid-combo kick embers clear +/-0.5 H at f=10")
 	vfx.clear()
 
+	# Follow-up strike on a thrown victim (reference qDTqTf1FLE8 n=123 to 127): a
+	# narrow plume rising to about 1.5 H that still holds at f=8 (frame 127).
+	vfx.trigger(&"punch", Vector3.ZERO)
+	(vfx._bursts.back() as FX.Effect).follow_up = true
+	for i in range(4 * ticks + 1):
+		vfx.advance(step)
+	var u4 := vfx.mesh.get_aabb()
+	_expect(u4.size.x < FX.H and u4.size.y >= 1.0 * FX.H and u4.size.y <= 1.5 * FX.H,
+			"follow-up plume tall (1.0-1.5 H) and narrow at f=4", Vector2(u4.size.x, u4.size.y) / FX.H)
+	for i in range(4 * ticks):
+		vfx.advance(step)
+	var u8 := vfx.mesh.get_aabb()
+	_expect(u8.size.y >= 0.9 * FX.H, "follow-up plume still large at f=8", u8.size.y / FX.H)
+	vfx.clear()
+
 	# Broad translucent torso-enveloping pot_hit wash matching reference rAC f3801-3810 & S f79950-79963.
 	# Must draw immediately on trigger() (impact frame onset) without waiting 1 physics tick.
 	vfx.trigger(&"pot_hit", Vector3.ZERO)

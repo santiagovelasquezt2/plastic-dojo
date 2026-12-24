@@ -176,7 +176,8 @@ func _setup(gap: float, seconds: int, bot_seed: int) -> void:
 	if scenario == "clay_pot":
 		# The rebound track follows a second, loose pot.
 		loose = preload("res://scenes/props/clay_pot.tscn").instantiate()
-		loose.position = Vector3(-4, .275, 0)
+		# Match origin/main 7.5 mm floor clearance (0.275 - 0.2675) for 0.78 clay pot height (0.4175 m).
+		loose.position = Vector3(-4, .216, 0)
 		loose.linear_velocity.y = objects.events.rebound.metrics.incoming_vy_mps.median
 		viewport.add_child(loose)
 	mode = Deathmatch.new()
