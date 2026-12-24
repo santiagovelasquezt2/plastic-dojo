@@ -143,10 +143,10 @@ func _check_controls(arena: Node, rate: int) -> void:
 				_check(absf(hips.global_basis.z.x) < 0.001, fighter.name + " guard released")
 		if arena.fighters[0].health < 100:
 			break
-	_check(arena.fighters[0].health < 100 and arena.fighters[1].chi > 1, "bot hit")
+	_check(arena.fighters[0].health < 100 and arena.fighters[1].chi + arena.fighters[1].taunt_charge >= 1.3 - 1e-4, "bot hit")
 	_check(arena.camera.global_position.x > opening.x + 1.0, "camera follows advancing bot")
 	_check(is_equal_approx(arena.hud.health[0], arena.fighters[0].health / 100.0)
-			and arena.hud.chi[1] == arena.fighters[1].chi, "live HUD")
+			and is_equal_approx(arena.hud.chi[1], arena.fighters[1].chi + arena.fighters[1].taunt_charge), "live HUD")
 	_tap(KEY_B)
 	_check(not arena.bot_enabled, "disable bot")
 	arena.fighters[0].health = 0

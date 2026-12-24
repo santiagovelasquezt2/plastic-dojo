@@ -887,7 +887,7 @@ func _duel(label: String, spec: Array, side: int, lane: int, complete: Array) ->
 		_record(id+"reach", absf(outer-lengths[label]) <= 0.2*lengths[label], outer, [lengths[label],0.2])
 	_record(id+"contact", hit>=0 and hit>=active and b.health==100-spec[3] and finite,[hit,b.health,reach],100-spec[3])
 	if spec[3] < 16 and move != &"grab":
-		_record(id+"gain",a.chi==2 and side*chord.x>0,[a.chi,chord],"one orb, forward")
+		_record(id+"gain",a.chi==1 and is_equal_approx(a.taunt_charge,0.30) and side*chord.x>0,[a.chi,a.taunt_charge,chord],"0.30 orb, forward")
 	if side==1:
 		match label:
 			"punch":

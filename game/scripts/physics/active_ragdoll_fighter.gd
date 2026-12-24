@@ -86,6 +86,9 @@ const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 # bound. It ends early once the fighter attacks. Down and get-up protection
 # is unmeasured and deliberately not modelled (PLAYBOOK UNKNOWN-MEASURE).
 const SPAWN_SHIELD := 1.5
+# Orb share per landed strike. Reference rAC 6603-6871: four hits fill the first
+# orb and the next three fill the second, so 2/7 <= share < 1/3.
+const HIT_CHI := 0.30
 const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"throw",
 	&"firefly", &"lightning_ball", &"slam", &"dive"]
 var spawn_shield := 0.0
@@ -1197,13 +1200,19 @@ func _next_link() -> void:
 	_previous_tip = _tip()
 
 
+## Fill the next orb. Partial orbs persist; only whole orbs are spendable.
+func gain_chi(amount: float) -> void:
+	if chi >= 5:
+		return
+	taunt_charge += amount
+	if taunt_charge >= 1:
+		taunt_charge -= 1
+		chi += 1
+
+
 func _advance(dt: float) -> void:
 	if action == &"taunt" and chi < 5:
-		# Retain partial orbs across gestures. Only whole orbs are spendable.
-		taunt_charge += dt * 60 * .003
-		if taunt_charge >= 1:
-			taunt_charge -= 1
-			chi += 1
+		gain_chi(dt * 60 * .003)
 	if action == &"victory" and _hold:
 		frame = fposmod(frame + dt * 60, 82)
 		return
@@ -1687,7 +1696,7 @@ func _contact() -> void:
 							chest.z)
 						strike_after_throw = other.thrown_age < 2.5
 						combat_cue.emit(&"kick" if kick else &"punch", anchor)
-				chi += 1
+				gain_chi(HIT_CHI)
 		if action == &"firefly":
 			return
 
@@ -1972,75 +1981,6 @@ func _tumble(spin: float) -> void:
 		part.apply_central_impulse(Vector3.BACK.cross(r) * spin * part.mass)
 
 
-# Rate parity. Every servo law in this file (joint PD, root rate drives,
-# carry spring, tumble blends) was tuned as one explicit impulse per
-# 120 Hz tick. A coarser tick must not take one big explicit step (c*dt up
-# to 1.34 at 60 Hz). Instead replay the same law over 1/120 s substeps
-# against the driven body alone and apply the summed velocity change:
-#   a_s = clamp(a0 - k*de_s - c*dv_s),  dv_{s+1} = dv_s + (a_s + ext)*h,
-#   de_{s+1} = de_s + (closing + dv_{s+1})*h,  h = dt/n,  n = round(dt*120).
-# a0 is the law evaluated on this tick's state, k and c its position and
-# velocity gains, `closing` the rate the error is shrinking at (driven
-# velocity minus target velocity) and `ext` an acceleration the law does
-# not own (gravity it cancels). At 120 Hz n = 1 and callers keep their
-# original one-step expression, so the tuned reference is bit-identical.
-const SERVO_HZ := 120.0
-
-
-static func _servo_steps(dt: float) -> int:
-	return maxi(1, roundi(dt * SERVO_HZ))
-
-
-## Velocity change over dt contributed by the servo law (ext excluded).
-static func _servo_dv(a0: float, k: float, c: float, closing: float, dt: float,
-		ext := 0.0, lo := -INF, hi := INF) -> float:
-	var n := _servo_steps(dt)
-	var h := dt / n
-	var dv := 0.0
-	var de := 0.0
-	var own := 0.0
-	for s in n:
-		var a := clampf(a0 - k * de - c * dv, lo, hi)
-		own += a * h
-		dv += (a + ext) * h
-		de += (closing + dv) * h
-	return own
-
-
-static func _servo_dv3(a0: Vector3, k: float, c: float, closing: Vector3, dt: float,
-		ext := Vector3.ZERO, limit := INF) -> Vector3:
-	var n := _servo_steps(dt)
-	var h := dt / n
-	var dv := Vector3.ZERO
-	var de := Vector3.ZERO
-	var own := Vector3.ZERO
-	for s in n:
-		var a := (a0 - k * de - c * dv).limit_length(limit)
-		own += a * h
-		dv += (a + ext) * h
-		de += (closing + dv) * h
-	return own
-
-
-## First-order rate drive toward `target`: a = (target - v) * rate.
-static func _rate_accel(target: float, v: float, rate: float, dt: float) -> float:
-	if _servo_steps(dt) == 1:
-		return (target - v) * rate
-	return _servo_dv((target - v) * rate, 0.0, rate, 0.0, dt) / dt
-
-
-# Steer the whole doll's spin toward clamp(error * gain, +-cap) at `rate`
-# per second (tumble blends). Matches minf(1, dt * rate) at 120 Hz.
-func _spin_toward(error: float, gain: float, cap: float, rate: float, dt: float, scale := 1.0) -> void:
-	var omega := bodies.Torso.angular_velocity.z
-	var spin := clampf(error * gain, -cap, cap)
-	if _servo_steps(dt) == 1:
-		_tumble((spin - omega) * minf(1, dt * rate) * scale)
-		return
-	var k := gain * rate * scale if absf(error * gain) < cap else 0.0
-	_tumble(_servo_dv((spin - omega) * rate * scale, k, rate * scale, omega, dt))
-
-
 func _wall_contact(dt: float) -> void:
 	thrown_age = minf(thrown_age + dt, 99.0)
 	_thrown_timer -= dt
@@ -2050,9 +1990,9 @@ func _wall_contact(dt: float) -> void:
 	if _wall_slammed or absf(v.x) <= 4.5:
 		return
 	# Both hands can brake the trunk below the gate in a single step.
-	# Keep one tick of H's approach (10.92 m/s) in the sweep.
+	# Keep one 120 Hz step of H's approach (10.92 m/s) in the sweep.
 	var airborne := _throw_flight and not grounded
-	var travel := maxf(absf(v.x) * dt, 10.92 * dt if airborne else 0.0)
+	var travel := maxf(absf(v.x) * dt, 10.92 / 120.0 if airborne else 0.0)
 	for part in [pelvis, bodies.Torso, bodies.Head]:
 		var start: Vector3 = part.global_position
 		var reach := travel + (0.18 if part == bodies.Head else 0.19)
@@ -2114,7 +2054,8 @@ func _flop(dt: float) -> void:
 			# R5622–5656. Turn the whole doll about its centre of mass,
 			# then arrest the turn for the crown-first descent.
 			var pitch := deg_to_rad(_motion.bearing("spine") * -facing)
-			_spin_toward(angle_difference(bodies.Torso.rotation.z, pitch), 12, 8, 14, dt)
+			var spin := clampf(angle_difference(bodies.Torso.rotation.z, pitch) * 12, -8, 8)
+			_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 14))
 		_rebound_clock += dt * 60
 	elif _thrown_timer > 0:
 		_motion = Motion.sample(Motion.THROW, minf(29, 21 + _hit_clock - 4))
@@ -2124,10 +2065,12 @@ func _flop(dt: float) -> void:
 		# catches so a backward slide cannot somersault over the head.
 		if _roll_return and _hit_clock > 18:
 			var pitch := deg_to_rad(lerpf(92, 42, _step_into_hit) * facing)
-			_spin_toward(angle_difference(bodies.Torso.rotation.z, pitch), 10, 4, 16, dt)
+			var spin := clampf(angle_difference(bodies.Torso.rotation.z, pitch) * 10, -4, 4)
+			_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 16))
 		elif absf(_slide_speed) > FAST_SWEEP and _hit_clock > 14:
 			var pitch := deg_to_rad(-91 * facing)
-			_spin_toward(angle_difference(bodies.Torso.rotation.z, pitch), 13, 6, 22, dt)
+			var spin := clampf(angle_difference(bodies.Torso.rotation.z, pitch) * 13, -6, 6)
+			_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 22))
 	var step := dt * 60
 	_ring_age = _ring_age + step if _throw_ring else 0.0
 	if _air_recover < 0 and _can_air_recover():
@@ -2244,7 +2187,8 @@ func _air_recovery(dt: float) -> bool:
 		return true
 	_motion = Motion.sample(Motion.JUMP, 56)
 	_passive(dt)
-	_spin_toward(upright, 10, 10, 12, dt, hold)
+	var spin := clampf(upright * 10, -10, 10)
+	_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 12) * hold)
 	var vx := _velocity().x
 	_push(Vector3.RIGHT * (_axis * WALK - vx) * (1 - exp(-3.6 * RECOVER_STEER * hold * dt)))
 	return true
@@ -2469,9 +2413,6 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		var speed := b.angular_velocity.z - parent.angular_velocity.z
 		var torque := delta * 1150 * k - speed * (1.3 if knee else 0.8) * sqrt(1150 * k)
 		var impulse := Vector3.BACK * torque * dt / (1.0 / b.inertia.z + 1.0 / parent.inertia.z)
-		if _servo_steps(dt) > 1:
-			# Equal and opposite: the law drives the relative rate directly.
-			impulse = Vector3.BACK * _servo_dv(torque, 1150 * k, (1.3 if knee else 0.8) * sqrt(1150 * k), speed, dt) / (1.0 / b.inertia.z + 1.0 / parent.inertia.z)
 		b.apply_torque_impulse(impulse)
 		parent.apply_torque_impulse(-impulse)
 
@@ -2614,17 +2555,10 @@ func _carry(dt: float) -> void:
 	var velocity := (head.linear_velocity + belt.linear_velocity) * .5
 	var accel := (target - center) * 680 + (pelvis.linear_velocity - velocity) * 40
 	var step := (accel + Vector3.UP * _world_gravity).limit_length(235) * dt
-	var substeps := _servo_steps(dt) > 1
-	if substeps:
-		step = _servo_dv3(accel + Vector3.UP * _world_gravity, 680, 40, velocity - pelvis.linear_velocity, dt,
-			Vector3.DOWN * _world_gravity, 235)
 	carrying._push(step)
 	var desired := Vector3.UP.rotated(Vector3.BACK, deg_to_rad(pitch * facing)) * .64
-	var spread := head.linear_velocity - belt.linear_velocity
-	var correction := (desired - axis) * 530 - spread * 29
+	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
 	var couple := correction.limit_length(270) * dt / (1.0 / head.mass + 1.0 / belt.mass)
-	if substeps:
-		couple = _servo_dv3(correction, 530, 29, spread, dt, Vector3.ZERO, 270) / (1.0 / head.mass + 1.0 / belt.mass)
 	head.apply_central_impulse(couple)
 	belt.apply_central_impulse(-couple)
 	# The support legs bear the load once planted. Transmit the initial
@@ -3818,13 +3752,6 @@ func _ground_height() -> float:
 	return y
 
 
-# Pelvis height spring that also cancels gravity (see _servo_dv).
-func _height_accel(gravity: float, error: float, k: float, c: float, vy: float, lo: float, hi: float, dt: float) -> float:
-	if _servo_steps(dt) == 1:
-		return clampf(gravity + error * k - vy * c, lo, hi)
-	return _servo_dv(gravity + error * k - vy * c, k, c, vy, dt, -gravity, lo, hi) / dt
-
-
 func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if is_instance_valid(grip):
 		var radius := pelvis.global_position - grip.global_position
@@ -3832,16 +3759,11 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		var pump := smoothstep(201, 245, _swing_tick)
 		var desired := _axis * lerpf(2, 9.4, pump)
 		var acceleration := clampf((desired - velocity.dot(tangent)) * 8, -30, 30)
-		if _servo_steps(dt) > 1:
-			acceleration = _servo_dv((desired - velocity.dot(tangent)) * 8, 0, 8, 0, dt, 0, -30, 30) / dt
 		return tangent * acceleration
 	if _wall_brace > 0:
 		var x := _wall_x + facing * .23
 		var slide := clampf(velocity.y - gravity * dt, -6.2, -.45)
-		var brace := (x - pelvis.global_position.x) * 220 - velocity.x * 26
-		if _servo_steps(dt) > 1:
-			brace = _servo_dv(brace, 220, 26, velocity.x, dt) / dt
-		return Vector3(brace, gravity + (slide - velocity.y) / dt, 0)
+		return Vector3((x - pelvis.global_position.x) * 220 - velocity.x * 26, gravity + (slide - velocity.y) / dt, 0)
 	var speed := _axis * (RUN if _run else WALK)
 	var rate := 14.0 if grounded else 3.6
 	if not grounded or _motion.clip != Motion.IDLE or action != &"" or _rise_time > 0:
@@ -3950,7 +3872,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	_separating = _separation()
 	if _separating * speed < 0:
 		speed = 0
-	var accel := Vector3.RIGHT * (_rate_accel(speed, velocity.x, rate, dt) + _separating)
+	var accel := Vector3.RIGHT * ((speed - velocity.x) * rate + _separating)
 	if _dash_pause > 0:
 		_dash_pause = maxf(0, _dash_pause - dt * 60)
 		# Local hit-stop leaves the rest of the arena on the Jolt clock.
@@ -3971,14 +3893,14 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		var swing := (tip_speed - velocity).limit_length(10)
 		return (_direction * _dash_speed() - velocity - swing * 0.55) / dt
 	if action == &"grab" and _turning:
-		accel.x = _rate_accel(_axis * RUN * 1.06, velocity.x, 24, dt)
+		accel.x = (_axis * RUN * 1.06 - velocity.x) * 24
 	if _flying and _jumping:
-		accel.x = _rate_accel((5.35 + smoothstep(8, 20, _motion.tick) * 1.25) * facing, velocity.x, 21, dt)
+		accel.x = ((5.35 + smoothstep(8, 20, _motion.tick) * 1.25) * facing - velocity.x) * 21
 	if grounded or action == &"meditate":
 		var error := _ground_height() + _ground_y - pelvis.global_position.y
 		var braking := -100.0 if _rise_time > 0 or _motion.clip == Motion.JUMP else -25.0
 		var damping := 25 if _motion.clip == Motion.JUMP and velocity.y < 0 else 33
-		accel.y = _height_accel(gravity, error, 520, damping, velocity.y, braking, 115, dt)
+		accel.y = clampf(gravity + error * 520 - velocity.y * damping, braking, 115)
 		if _motion.clip in [Motion.SUPINE, Motion.PRONE]:
 			var hand_push := _motion.clip == Motion.PRONE and _motion.tick >= 2
 			if not _motion.left and not _motion.right and not _roll_return and not hand_push:
@@ -3987,15 +3909,15 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 				# Lift hips cleanly so pelvis crest leads forward torso lean (~7 ticks)
 				# and prone quadruped push-up clears the planks before first sole plant.
 				var max_vy := 1.85 if _motion.clip == Motion.SUPINE else (1.55 if not _motion.left and not _motion.right else 1.90)
-				accel.y = _height_accel(gravity, error, 310, 28, velocity.y, -25, 40, dt)
+				accel.y = clampf(gravity + error * 310 - velocity.y * 28, -25, 40)
 				if _sweep_rise:
 					var fast := _roll_return != 0 or absf(_slide_speed) > FAST_SWEEP
 					max_vy = 2.85 if fast else (1.55 if hand_push and not _motion.left and not _motion.right else 1.85)
-					accel.y = _height_accel(gravity, error, 440 if fast else 310, 32, velocity.y, -30, 56 if fast else 40, dt)
+					accel.y = clampf(gravity + error * (440 if fast else 310) - velocity.y * 32, -30, 56 if fast else 40)
 				if _roll_return:
 					# The hand catches the body first. Brake the downward
 					# momentum while the knees are tucked, before sole support.
-					accel.y = _height_accel(gravity, error, 530, 34, velocity.y, -30, 91, dt)
+					accel.y = clampf(gravity + error * 530 - velocity.y * 34, -30, 91)
 				var com_limit := 3.1 if _roll_return else (2.55 if absf(_slide_speed) > FAST_SWEEP else 2.18)
 				var headroom := minf(max_vy - pelvis.linear_velocity.y, com_limit - velocity.y)
 				accel.y = minf(accel.y, gravity + headroom / dt)
@@ -4088,24 +4010,6 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		_plants[i].x = sole.x
 		support.x = 0
 	return support
-
-
-# The chest is held firm so the trunk rises monotonically while the
-# weakened legs fold and swing under the hips.
-func _joint_tension(i: int, tension: float) -> float:
-	if i <= 1 and _motion.clip == Motion.SUPINE and not _sweep_rise:
-		return lerpf(tension, 1.0, GETUP_CHEST)
-	return tension
-
-
-# Pelvis-space limb spring. `closing` is the limb velocity minus the full
-# goal velocity, before the partial feed-forward taken by `relative`.
-func _limb_accel(error: Vector3, relative: Vector3, k: float, c: float, closing: Vector3,
-		dt: float, tension: float, limit := INF) -> Vector3:
-	var accel := error * k - relative * c
-	if _servo_steps(dt) == 1:
-		return accel if limit == INF else accel.limit_length(limit)
-	return _servo_dv3(accel * tension, k * tension, c * tension, closing, dt, Vector3.ZERO, limit * tension) / (dt * tension)
 
 
 func _balance(dt: float) -> void:
@@ -4241,7 +4145,6 @@ func _balance(dt: float) -> void:
 	var loaded := is_instance_valid(held_prop) and (held_prop.kind in [&"nunchaku", &"fish"] or
 		_motion.clip == Motion.CARRY or _motion.clip == Motion.PROP_THROW or turning_staff)
 	var mean := Vector3.ZERO
-	var coarse := _servo_steps(dt) > 1
 	for i in _parts.size():
 		var body := _parts[i]
 		var p := _parents[i]
@@ -4256,12 +4159,7 @@ func _balance(dt: float) -> void:
 		var arm := i == 3 or i == 7 or forearm
 		var leading_arm := i == lead or i == lead + 1
 		var spin := body.angular_velocity.z
-		# Rates at which the pose errors below are closing.
-		var swing := relative
-		var turning := spin
 		if follow:
-			swing -= ((goal - _last_goals[i]) / dt).limit_length(6)
-			turning -= clampf(angle_difference(_last_angles[i], angles[i]) / dt, -22, 22)
 			relative -= ((goal - _last_goals[i]) / dt).limit_length(6) * 0.58
 			spin -= clampf(angle_difference(_last_angles[i], angles[i]) / dt, -22, 22) * (0.25 if distal else 0.58)
 		# Parent-first order lets children read this tick's goal after
@@ -4289,11 +4187,11 @@ func _balance(dt: float) -> void:
 		var error := goal + pelvis.global_position - body.global_position
 		var drive := Vector3.ZERO
 		if not distal:
-			drive = _limb_accel(error, relative, 420 * k, 2 * damping * sqrt(420 * k), swing, dt, tension)
+			drive = error * (420 * k) - relative * (2 * damping * sqrt(420 * k))
 		if (loaded or pressing) and forearm:
 			# Drive the loaded forearm toward its goal. Keep the other
 			# hand under the rim without adding a second hard joint.
-			drive += _limb_accel(error, relative, 680, 38, swing, dt, tension, 120)
+			drive += (error * 680 - relative * 38).limit_length(120)
 		if shin:
 			drive += _support(i, body)
 		_drives[i] = drive
@@ -4326,7 +4224,7 @@ func _balance(dt: float) -> void:
 			if distal:
 				# Supply the missing translational damping at the boot
 				# and wrist. The mean is subtracted below as for the hip.
-				_drives[i] += _limb_accel(error, relative, 620, 38, swing, dt, tension, 170)
+				_drives[i] += (error * 620 - relative * 38).limit_length(170)
 				mean += (_drives[i] - drive) * body.mass
 		if _motion.clip == Motion.PRONE and shin and _motion.tick <= 14:
 			# Damp the shin through the prone tuck so the thigh swing does not
@@ -4351,11 +4249,7 @@ func _balance(dt: float) -> void:
 			zeta = .81
 		if direction_track and i in [1, 2]:
 			k *= direction_track.spine
-		var brake := 2 * zeta * sqrt(1150 * k)
-		var torque := turn * 1150 * k - spin * brake
-		if coarse:
-			var pull := _joint_tension(i, tension)
-			torque = _servo_dv(torque * pull, 1150 * k * pull, brake * pull, turning, dt) / (dt * pull)
+		var torque := turn * 1150 * k - spin * (2 * zeta * sqrt(1150 * k))
 		_angular[i] = torque
 	# During a fast extension, include the forearm's reflected inertia
 	# about the shoulder. Both links still receive angular impulses only.
@@ -4367,13 +4261,18 @@ func _balance(dt: float) -> void:
 		var b := _angular[lead + 1]
 		if action == &"firefly" and frame <= 6:
 			# Chase a bounded angular rate through the draw.
-			a = _rate_accel(clampf((angles[lead] - upper.rotation.z) * 40, -45, 45), upper.angular_velocity.z, 68, dt)
-			b = _rate_accel(clampf((angles[lead + 1] - lower.rotation.z) * 40, -80, 80), lower.angular_velocity.z, 68, dt)
+			a = (clampf((angles[lead] - upper.rotation.z) * 40, -45, 45) - upper.angular_velocity.z) * 68
+			b = (clampf((angles[lead + 1] - lower.rotation.z) * 40, -80, 80) - lower.angular_velocity.z) * 68
 		_angular[lead] = (a * 0.046 + b * 0.039 * coupling) / upper.inertia.z
 		_angular[lead + 1] = (b * 0.062 + a * 0.039 * coupling) / lower.inertia.z
 	for i in _parts.size():
 		var body := _parts[i]
-		body.apply_torque_impulse(Vector3.BACK * body.inertia.z * _angular[i] * _joint_tension(i, tension) * dt)
+		var joint_tension := tension
+		if i <= 1 and _motion.clip == Motion.SUPINE and not _sweep_rise:
+			# The chest is held firm so the trunk rises monotonically while
+			# the weakened legs fold and swing under the hips.
+			joint_tension = lerpf(tension, 1.0, GETUP_CHEST)
+		body.apply_torque_impulse(Vector3.BACK * body.inertia.z * _angular[i] * joint_tension * dt)
 	mean /= _mass
 	var scale_factor := gravity / _world_gravity
 	for i in _parts.size():

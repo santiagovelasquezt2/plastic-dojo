@@ -3,14 +3,15 @@ extends SceneTree
 ##
 ## Runs identical scripted inputs at both physics rates in-process (fresh
 ## arena per scenario, inputs latched on 60 Hz frame boundaries, samples taken
-## at the end of every 60 Hz frame) and asserts the pelvis x/y trajectory and
+## at the end of every 60 Hz frame) and compares the pelvis x/y trajectory and
 ## the joint angles agree. 120 Hz is the tuned reference rate.
 ##
-##   ./play.sh --headless --fixed-fps 60 --script res://tests/physics_rate_parity_test.gd
-##   ./play.sh --headless --fixed-fps 120 --script res://tests/physics_rate_parity_test.gd
+##   ./play.sh --headless --fixed-fps 60 --script res://tools/physics_rate_parity_probe.gd
+##   ./play.sh --headless --fixed-fps 120 --script res://tools/physics_rate_parity_probe.gd
 ##
 ## Optional user args (after `--`): `--dump=PATH` writes the 120 Hz samples,
-## `--ref=PATH` prints 120 Hz drift against such a dump (tuning aid only).
+## `--ref=PATH` prints 120 Hz drift against such a dump (tuning aid only),
+## `--only=walk,jab` runs a subset so shards can run side by side.
 
 const FighterScene := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const Motion := preload("res://scripts/physics/motion_keypose_v2.gd")
@@ -206,7 +207,10 @@ func _run() -> void:
 		ref = bytes_to_var(FileAccess.get_file_as_bytes(ref_path))
 	var dump := {}
 	var worst_dx := 0.0
+	var only := _user_arg("--only")
 	for scenario: String in ORDER:
+		if only != "" and not only.split(",").has(scenario):
+			continue
 		var lo: Dictionary = await _play(scenario, 60)
 		var hi: Dictionary = await _play(scenario, 120)
 		dump[scenario] = hi
