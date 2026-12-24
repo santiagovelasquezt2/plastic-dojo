@@ -3462,10 +3462,11 @@ func _pose() -> Array[float]:
 			pose_angles[0] = lean * .4
 			pose_angles[1] = lean
 			pose_angles[2] = lean * .26
-			pose_angles[7] = -111 + 35 * fold
-			pose_angles[8] = -196 + 59 * fold
-			pose_angles[3] = 109 - 42 * fold
-			pose_angles[4] = 194 - 55 * fold
+			# rAC 01:06.5. Elbows low, so the load rides on the belly under the chin.
+			pose_angles[7] = -76
+			pose_angles[8] = -206 + 69 * fold
+			pose_angles[3] = 75 - 8 * fold
+			pose_angles[4] = 205 - 66 * fold
 			if grounded:
 				var bend := maxf(fold, land)
 				pose_angles[5] = lerpf(gait[5], 23, bend)
@@ -3488,10 +3489,10 @@ func _pose() -> Array[float]:
 				var cast := smoothstep(3, 8, frame)
 				var recover := smoothstep(14, 24, frame)
 				lean = (31 * back - 63 * cast) * (1 - recover)
-				upper = lerpf(-111 - 17 * back, -147, cast)
-				lower = lerpf(-196 + 18 * back, -269 + aim * .5, cast)
-				rear_upper = lerpf(109 - 8 * back, 76, cast)
-				rear_lower = lerpf(194, 112 + aim * .5, cast)
+				upper = lerpf(-76 - 52 * back, -147, cast)
+				lower = lerpf(-206 + 28 * back, -269 + aim * .5, cast)
+				rear_upper = lerpf(75 + 26 * back, 76, cast)
+				rear_lower = lerpf(205 - 11 * back, 112 + aim * .5, cast)
 				return _oriented([lean * .4, lean, lean * .45, lerpf(rear_upper, -5, recover),
 					lerpf(rear_lower, 129, recover), -20 * cast * (1 - recover), -39,
 					lerpf(upper, 43, recover), lerpf(lower, -94, recover),
