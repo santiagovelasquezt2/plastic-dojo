@@ -4042,8 +4042,8 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 			else:
 				# Lift hips cleanly so pelvis crest leads forward torso lean (~7 ticks)
 				# and prone quadruped push-up clears the planks before first sole plant.
-				var max_vy := 1.85 if _motion.clip == Motion.SUPINE else (1.90 if not _motion.left and not _motion.right else 1.90)
-				accel.y = clampf(gravity + error * 310 - velocity.y * 28, -25, 52 if (hand_push and not _sweep_rise) else 40)
+				var max_vy := 1.85 if _motion.clip == Motion.SUPINE else (2.15 if not _motion.left and not _motion.right else 1.90)
+				accel.y = clampf(gravity + error * 310 - velocity.y * 28, -25, 66 if (hand_push and not _sweep_rise) else 40)
 				if _sweep_rise:
 					var fast := _roll_return != 0 or absf(_slide_speed) > FAST_SWEEP
 					max_vy = 2.85 if fast else (1.55 if hand_push and not _motion.left and not _motion.right else 1.85)
@@ -4052,7 +4052,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 					# The hand catches the body first. Brake the downward
 					# momentum while the knees are tucked, before sole support.
 					accel.y = clampf(gravity + error * 530 - velocity.y * 34, -30, 91)
-				var com_limit := 3.1 if _roll_return else (2.55 if absf(_slide_speed) > FAST_SWEEP else 2.18)
+				var com_limit := 3.1 if _roll_return else (2.55 if absf(_slide_speed) > FAST_SWEEP else (2.6 if (hand_push and not _sweep_rise) else 2.18))
 				var headroom := minf(max_vy - pelvis.linear_velocity.y, com_limit - velocity.y)
 				accel.y = minf(accel.y, gravity + headroom / dt)
 	return accel
