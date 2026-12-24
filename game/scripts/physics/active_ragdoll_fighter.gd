@@ -119,6 +119,7 @@ var frame := 0.0
 var knocked_down := false
 var holding_prop := false
 var free_pose := false
+var _hold_time := 0.0
 var direction_track: Motion.Direction
 var opening_guard := false
 var pose_sticks := Vector2.ZERO
@@ -2298,6 +2299,8 @@ func _limp_target() -> float:
 		return 0.0  # thrown arcs keep reference-measured tumble damping
 	if knocked_down:
 		return 1.0 if grounded else 0.0
+	if _hit_state == HitTier.LAUNCH and not grounded:
+		return 0.0  # launch arcs keep reference-measured tumble damping, like thrown arcs
 	if _hit_state == HitTier.HEAVY_STAGGER or _hit_state == HitTier.LAUNCH or _hit_state == HitTier.SWEEP_KNOCKDOWN:
 		return 0.85
 	if _hit_state == HitTier.LIGHT:
@@ -3620,15 +3623,10 @@ func _pose() -> Array[float]:
 				rear_upper = lerpf(rear_upper, high[3], mix) + drop
 				rear_lower = lerpf(rear_lower, high[4], mix) + drop
 		&"throw":
-			if holding_prop:
-				# Chest-cradle cast (not overhead press).
-				upper = 62 if frame <= 3 else 78
-				lower = upper + 18
-			else:
-				upper = 164 if frame <= 3 else 78
-				lower = upper + 14
+			upper = 164 if frame <= 3 else 78
 			if holding_prop and frame > 3:
 				upper += aim * 0.5 * smoothstep(45, 90, aim)
+			lower = upper + 14
 	if action == &"throw" and not _prop_throw:
 		var draw := smoothstep(0, 7, frame)
 		var cast := smoothstep(9, 19, frame)
@@ -3650,14 +3648,13 @@ func _pose() -> Array[float]:
 		rear_thigh = -13 * cast
 		rear_shin = -26 - 15 * cast
 	if holding_prop and action != &"throw":
-		# console chest-cradle carry (holdPot_short): arms cradle prop at chest/torso level
-		# with slight counterbalance lean. (Do not affect overhead_grab fighter mode.)
-		lean = 4
-		head = -2
-		upper = 58
-		lower = 112
-		rear_upper = 42
-		rear_lower = 108
+		# Raise into the overhead carry on an eased ramp so the arms arrive
+		# without overshoot (the hand is what the carried prop follows).
+		var raise := smoothstep(0.0, 0.11, _hold_time)
+		lean = lerpf(lean, 0.0, raise)
+		head = lerpf(head, 0.0, raise)
+		upper = lerpf(upper, 164.0, raise)
+		lower = lerpf(lower, 181.0, raise)
 	if is_instance_valid(held_prop) and action != &"throw":
 		if held_prop.kind == &"staff":
 			if _motion.clip != Motion.STAFF or not _staff_turn:
@@ -4188,6 +4185,7 @@ func _balance(dt: float) -> void:
 			body.physics_material_override.friction = 0.36
 	var velocity := _velocity()
 	_update_air_lean(dt, velocity)
+	_hold_time = _hold_time + dt if holding_prop else 0.0
 	var angles := _pose()
 	var gravity := _world_gravity
 	if _blend_ticks > 0:
@@ -4290,7 +4288,7 @@ func _balance(dt: float) -> void:
 	# equal-and-opposite action-reaction torque couples, per-joint torque caps (research B1
 	# — placed above normal tracking p99 so caps only bind on impacts), and frame-consistent
 	# proprioceptive target compensation while active.
-	const BASE_WN: Array[float] = [33.0, 33.0, 36.0, 32.0, 31.0, 33.0, 33.0, 32.0, 31.0, 33.0, 33.0]
+	const BASE_WN: Array[float] = [33.0, 33.0, 36.0, 35.0, 34.0, 36.0, 36.0, 35.0, 34.0, 36.0, 36.0]
 	const BASE_ZETA: Array[float] = [0.84, 0.78, 0.14, 0.68, 0.62, 0.76, 0.70, 0.68, 0.62, 0.76, 0.70]
 	const BASE_TAU: Array[float] = [76.0, 84.0, 20.0, 34.0, 28.0, 68.0, 56.0, 34.0, 28.0, 68.0, 56.0]
 	var mean := Vector3.ZERO
@@ -4360,6 +4358,11 @@ func _balance(dt: float) -> void:
 		if not distal and not knocked_down and _hit_state < HitTier.LAUNCH and not carrying:
 			var w_lin := (105.0 if free_pose else 420.0) * clampf(stiffness, 0.25, 1.5) * 1.0
 			drive = (error * w_lin - relative * (2.0 * damping * sqrt(w_lin))).limit_length(75.0 if free_pose else 240.0)
+		elif not distal and _hit_state == HitTier.LAUNCH and not grounded and not carrying:
+			# Launch arc: the old FK wire keeps the trunk posed while airborne
+			# (reference-measured tumble), at the reduced launched stiffness.
+			var w_air := 420.0 * clampf(stiffness, 0.25, 1.5)
+			drive = (error * w_air - relative * (2.0 * damping * sqrt(w_air))).limit_length(240.0)
 		if (loaded or pressing) and forearm:
 			drive += (error * 520 - relative * 32).limit_length(115)
 		if shin:
