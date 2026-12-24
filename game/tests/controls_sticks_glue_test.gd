@@ -32,11 +32,6 @@ var held_keys := {}
 
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_args()
-	var at := args.find("--fixed-fps")
-	if at >= 0 and at + 1 < args.size():
-		hz = int(args[at + 1])
-	Engine.physics_ticks_per_second = hz
 	_run.call_deferred()
 
 
@@ -53,6 +48,10 @@ func _section(label: String) -> void:
 
 
 func _run() -> void:
+	# The engine consumes --fixed-fps, so read the rate from the frame step.
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	Engine.physics_ticks_per_second = hz
 	pads = root.get_node("Pads")
 	pads.swap_confirm_back = false
 	pads.deadzone = 0
@@ -167,6 +166,9 @@ func _stop() -> void:
 func _connect(id: int, model: Array, seat: int) -> void:
 	pads.simulate_connect(id, model[0], "guid%d" % id)
 	_check(pads.join(id, seat) == seat and pads.device_kind(seat) == model[1], "join " + model[0], pads.device_kind(seat))
+	# The router quarantines an axis whose first sample after a connect is
+	# already full scale. Wait that window out, as a player would.
+	await _ticks(maxi(3, hz / 10) + 1)
 
 
 func _unplug(id: int, seat: int) -> void:
@@ -412,7 +414,7 @@ func _stays_down(fighter: Fighter, label: String) -> void:
 
 func _pad_match(model: Array) -> void:
 	var label: String = str(model[1])
-	_connect(4, model, 0)
+	await _connect(4, model, 0)
 	await _start("Deathmatch")
 	await _tilt_sweep(4, model[2], label + " match")
 	await _airborne(4, model[2], label)
@@ -426,7 +428,7 @@ func _pad_match(model: Array) -> void:
 
 func _pad_king(model: Array) -> void:
 	var label: String = str(model[1])
-	_connect(4, model, 0)
+	await _connect(4, model, 0)
 	await _start("King of the Hill")
 	await _pad_pose(4, label + " King of the Hill")
 	await _stop()
@@ -458,7 +460,7 @@ func _solo_close() -> void:
 
 func _pad_solo(model: Array) -> void:
 	var label: String = str(model[1]) + " solo"
-	_connect(4, model, 0)
+	await _connect(4, model, 0)
 	await _solo_open()
 	await _tilt_sweep(4, model[2], label)
 	await _delivery(4, model[2], label)
@@ -672,8 +674,8 @@ func _only(expected: Array, label: String) -> void:
 
 func _multi_pad() -> void:
 	var zero := [Vector2.ZERO, Vector2.ZERO]
-	_connect(5, MODELS[1], 2)
-	_connect(6, MODELS[2], 3)
+	await _connect(5, MODELS[1], 2)
+	await _connect(6, MODELS[2], 3)
 	await _start("Deathmatch", 4)
 	_check(arena.fighters.size() == 4, "four fighters", arena.fighters.size())
 	_stick(5, false, Vector2(0, 1))

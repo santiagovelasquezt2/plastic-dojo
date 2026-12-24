@@ -620,6 +620,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	# change the hold, or let an ordinary L1 release cancel keyboard Z.
 	var buttons := _held_modifiers[i]
 	if event.is_pressed():
+		# W and Up raise the arms while a pose key is down. Decide on the key
+		# edge: a short tap is already up again when the queue drains.
+		if event is InputEventKey and move == &"jump" and pads.keyboard_posing(i):
+			get_viewport().set_input_as_handled()
+			return
 		var resolved := pads.combat_action(event, move)
 		if resolved != move and resolved in Actions.HELD:
 			buttons[move] = resolved
@@ -679,9 +684,6 @@ func _drain_input() -> void:
 
 func _press(i: int, move: StringName, aim: Vector2) -> void:
 	var fighter := fighters[i]
-	# W and Up raise the arms while a pose key is down.
-	if move == &"jump" and pads.keyboard_posing(i) and pads.keyboard_direction(i).y > 0:
-		return
 	var heavy := move == &"pad_punch" or move == &"pad_kick"
 	if heavy:
 		move = &"punch" if move == &"pad_punch" else &"kick"
