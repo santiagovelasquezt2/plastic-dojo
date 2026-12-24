@@ -20,7 +20,7 @@ void fragment() {
 	bool straw = UV.x > 13.5 && UV.x < 15.5;
 	vec2 paint_uv = straw ? UV - vec2(14., 0.) : UV;
 	ALBEDO = pigment.rgb * texture(print_map, paint_uv).rgb * mix(0.48, 1.0, COLOR.r);
-	ALBEDO *= mix(vec3(1.0), mix(vec3(0.34, 0.2, 0.14), vec3(1.0), smoothstep(0.12, 0.88, COLOR.r)), matte);
+	ALBEDO *= mix(vec3(1.0), mix(vec3(0.2, 0.1, 0.06), vec3(1.0), smoothstep(0.2, 0.95, COLOR.r)), matte);
 	float grain = texture(surface_grain, UV).r - 0.5;
 	ROUGHNESS = clamp(mix(finish, 0.68, matte) + 0.28 * grain * (1.0 - matte), 0.0, 1.0);
 	METALLIC = 0.0;

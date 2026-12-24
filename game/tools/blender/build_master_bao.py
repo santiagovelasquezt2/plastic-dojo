@@ -178,7 +178,7 @@ def sweep(parent,name,mat,keys,axis=(1,0,0),steps=4,n=12,flute=0):
 
 ink = material('Socket umber', '#69402b', .43)
 skin = material('Honey vinyl', '#c79661', .333)
-palm = material('Hand vinyl', '#ad7340', .42)
+palm = material('Hand vinyl', '#9a6031', .42)
 bronze = material('Foot patina', '#a05b22', .415)
 whisker = material('Whisker', '#efd5ca', .429)
 amber = material('Golden temple', '#bb884f', .46)

@@ -146,10 +146,11 @@ func _standing_guard(fighter: ActiveRagdollFighter, front: bool, armed: bool, dt
 		and not fighter.held_prop and not fighter.carrying and not fighter.knocked_down \
 		and not fighter.in_hitstun() and not is_instance_valid(fighter.held_by) and absf(fighter._axis) < .05 \
 		and fighter._motion != null and fighter._motion.clip == ActiveRagdollFighter.Motion.IDLE
-	# A strike takes over at once. Otherwise ease between the two poses.
-	if fighter.action != &"" or fighter.in_hitstun() or fighter.knocked_down:
+	# Grips place the hands themselves. Strikes and hits take over in 3-4 ticks.
+	if armed or fighter.held_prop or fighter.carrying:
 		_guard = 0.0
-	_guard = move_toward(_guard, 1.0 if ready and _guard_facing == fighter.facing else 0.0, dt * 8.0)
+	var struck := fighter.action != &"" or fighter.in_hitstun() or fighter.knocked_down
+	_guard = move_toward(_guard, 1.0 if ready and _guard_facing == fighter.facing else 0.0, dt * (18.0 if struck else 8.0))
 	if _guard == 0.0:
 		_guard_facing = fighter.facing
 	for leg in _legs:
