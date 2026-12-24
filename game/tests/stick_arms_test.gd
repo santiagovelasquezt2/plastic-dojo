@@ -476,9 +476,13 @@ func _neutral_trace(side: int, mode: String, call_sticks: bool) -> Array:
 		prop.position = Vector3(.55 * side, .45, 0)
 		lab.add_child(prop)
 		# The loose crate lands with its contacts in either order. The pickup
-		# squares it to the palm, so compare from the grab until it lands again.
+		# squares it to the palm, so compare from the grip until it lands again.
 		await _go(.5)
 		a.press(&"grab")
+		for i in hz:
+			if a.held_prop == prop:
+				break
+			await _frame()
 		await _go(1.2, record)
 		_check(a.held_prop == prop, "neutral pickup", [side, call_sticks])
 	if mode != "idle":

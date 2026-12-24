@@ -45,6 +45,8 @@ const LOAD_LEAD := 1.2  # rad the turning couple may lead the held body
 const LOAD_TURN := 700.0  # 1/s^2, turning the held trunk
 const LOAD_TURN_DAMP := 48.0
 const LOAD_TURN_MAX := 260.0  # rad/s^2
+const LOAD_BRACE := 460.0  # 1/s^2, waist and neck of the held body
+const LOAD_BRACE_DAMP := 30.0
 const AIM_RATE := 12.0  # rad/s of right-stick aim during a wind-up
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
@@ -297,8 +299,8 @@ var _rs := Vector2.ZERO
 var _sticks_tick := -1
 var _load := HeldLoad.new()
 var _load_velocity := Vector3.ZERO
-var _load_heading := INF  # belt-to-head bearing of the held body, unwrapped
-var _load_side := 1  # which way round the held body lies across the arms
+static var DBG := 0  # TEMP ablation
+var _load_side := 0  # the head lies behind the facing the hold began with
 var _load_struck: Dictionary[Node, float] = {}
 # Filtered hand goals. Lengths are stick magnitudes.
 var _arm_aim := Vector2.ZERO
@@ -437,7 +439,14 @@ class Link extends RigidBody3D:
 				# Grabbed/carrying pairs follow the grip joint (throw & carry
 				# poses legitimately press limbs toward the floor), so keep the
 				# original unguarded correction for them.
-				if is_instance_valid(fighter.grip) or fighter.held_by != null or fighter.carrying != null:
+				# A body swung on the stick has no such pose. Keep it out too,
+				# and stop a joint that is still turning into its stop.
+				if fighter._stick_held() and not (ActiveRagdollFighter.DBG & 32):
+					pose.origin += _safe_shift(state, pose, delta)
+					var into := state.angular_velocity.z - parent_state.angular_velocity.z
+					if into * (angle - clamped) > 0:
+						state.angular_velocity.z = parent_state.angular_velocity.z
+				elif is_instance_valid(fighter.grip) or fighter.held_by != null or fighter.carrying != null:
 					pose.origin += delta
 				else:
 					pose.origin += _safe_shift(state, pose, delta)
@@ -727,7 +736,7 @@ func _sweep_tick(dt: float) -> void:
 		if action != &"" or _held_swing >= 0:
 			# A throw returns to the measured wind-up path before it releases.
 			stick = Vector2.ZERO
-		_load.tick(dt, stick, facing, minf(1.0, _mass / carrying._mass))
+		_load.tick(dt, stick, minf(1.0, _mass / carrying._mass))
 	elif _load.mix > 0:
 		_load.reset()
 	var alpha := Stick.exp_alpha(dt, .05)
@@ -882,7 +891,7 @@ func _physics_process(dt: float) -> void:
 			_launch(Vector3(carrier.facing * 3.5, 4.2, 0))
 			carrier._push(Vector3(-carrier.facing * 1.8, 0, 0))
 		elif not held_by.overhead_grab:
-			_passive(dt, 0.08)
+			if not (DBG & 4): _passive(dt, 0.08)
 		return
 	if health == 0:
 		_request = &""
@@ -2750,43 +2759,30 @@ func _carry(dt: float) -> void:
 	var desired := Vector3.UP.rotated(Vector3.BACK, deg_to_rad(pitch * facing)) * .64
 	var mix := 0.0 if swing else _load.mix
 	var feed := Vector3.ZERO
-	var inward := Vector3.ZERO
+	var lead := Vector3.ZERO
 	var twist := 0.0
 	var strength := 235.0
 	if mix > 0:
-		# Blend the bearing, not the position. The load goes round the
-		# carrier's shoulders instead of cutting through the chest.
+		# The hands carry the body past the front of the chest, still level.
 		var rest := Vector2(offset.x * facing, offset.y) - HeldLoad.CENTER
-		var bearing := lerpf(rest.angle(), _load.angle(), mix)
-		var reach := lerpf(rest.length(), _load.radius, mix)
-		var out := Vector3(cos(bearing), sin(bearing), 0)
-		target = pelvis.global_position + Vector3(HeldLoad.CENTER.x, HeldLoad.CENTER.y, 0) + out * reach
-		# Tutorial rACwTMDssIE 1:30: the captive lies across both hands, square
-		# to the raised arms. Keep it square to them round the whole circle.
-		if _load_heading == INF:
+		var place := HeldLoad.CENTER + rest.lerp(_load.at, mix)
+		target = pelvis.global_position + Vector3(place.x, place.y, 0)
+		if _load_side == 0:
 			_load_side = facing
-		var heading := lerpf(PI / 2 + deg_to_rad(pitch * facing), _load.angle() + _load_side * PI / 2, mix)
+		var heading := lerpf(PI / 2 + deg_to_rad(pitch * facing), PI / 2 + _load_side * PI / 2, mix)
 		if grounded:
 			# Leave room for the half of the body that hangs below its centre.
 			target.y = maxf(target.y, _ground_y + .18 + .32 * absf(sin(heading)))
-		# Turn the body round the arc the load takes. Pulling the head straight
-		# at a goal on the far side would fold it through the belt.
-		var lying := atan2(axis.y, axis.x)
-		if _load.mix == 1.0 or _load_heading == INF:
-			_load_heading = heading + angle_difference(heading, lying)
-		else:
-			_load_heading += angle_difference(_load_heading, lying)
-		twist = clampf(heading - _load_heading, -LOAD_LEAD, LOAD_LEAD)
-		heading = _load_heading + twist
+		twist = clampf(angle_difference(atan2(axis.y, axis.x), heading), -LOAD_LEAD, LOAD_LEAD)
 		desired = Vector3(cos(heading), sin(heading), 0) * .64
-		# Lead the moving goal, or the load trails the stick by half a turn.
-		feed = Vector3.BACK.cross(out) * _load.rate * reach * mix
-		inward = -out * _load.rate * _load.rate * reach * mix
+		# Lead the moving goal, or the load trails the stick.
+		feed = Vector3(_load.speed.x, _load.speed.y, 0) * mix
+		lead = Vector3(_load.push.x, _load.push.y, 0) * mix
 		strength *= minf(1.0, _mass / carrying._mass)
-	var accel := (target - center) * 680 + (pelvis.linear_velocity + feed - velocity) * 40 + inward
+	var accel := (target - center) * 680 + (pelvis.linear_velocity + feed - velocity) * 40 + lead
 	var step := (accel + Vector3.UP * _world_gravity).limit_length(strength) * dt
 	if mix == 0:
-		_load_heading = INF
+		_load_side = 0
 	else:
 		var floor_hit := _load_floor()
 		_check_load_contacts(velocity, dt, floor_hit)
@@ -2801,8 +2797,8 @@ func _carry(dt: float) -> void:
 	head.apply_central_impulse(couple)
 	belt.apply_central_impulse(-couple)
 	if mix > 0:
-		_turn_load(twist, mix, dt)
-		_brake_load(dt)
+		if not (DBG & 1): _turn_load(twist, mix, dt)
+		if not (DBG & 2): _brake_load(dt)
 	# The support legs bear the load once planted. Transmit the initial
 	# catch through the trunk, without repeatedly tipping the carrier.
 	if grounded:
@@ -2875,6 +2871,11 @@ func _take_slam(source: ActiveRagdollFighter, amount: int) -> void:
 		source._drop()
 
 
+## True while a carrier's right stick swings this body.
+func _stick_held() -> bool:
+	return is_instance_valid(held_by) and held_by.carrying == self and held_by._load.mix > 0
+
+
 ## Turn the held trunk as one piece about its own centre. A couple on the head
 ## and belt alone is too weak for the legs it swings, and folds the spine.
 func _turn_load(twist: float, mix: float, dt: float) -> void:
@@ -2898,12 +2899,22 @@ func _turn_load(twist: float, mix: float, dt: float) -> void:
 		var travel := states[i].linear_velocity - drift
 		inertia += trunk[i].inertia.z + trunk[i].mass * (arm.x * arm.x + arm.y * arm.y)
 		momentum += trunk[i].inertia.z * states[i].angular_velocity.z + trunk[i].mass * (arm.x * travel.y - arm.y * travel.x)
-	var push := twist * LOAD_TURN + (_load.rate * mix - momentum / inertia) * LOAD_TURN_DAMP
-	var most := LOAD_TURN_MAX * minf(1.0, _mass / carrying._mass)
+	var push := twist * LOAD_TURN - momentum / inertia * LOAD_TURN_DAMP
+	var most := LOAD_TURN_MAX * minf(1.0, _mass / carrying._mass) * (.35 if DBG & 8 else 1.0)
 	var change := clampf(push, -most, most) * mix * dt
 	for part in trunk:
 		part.apply_central_impulse(Vector3.BACK.cross(part.global_position - center) * change * part.mass)
 		part.apply_torque_impulse(Vector3.BACK * part.inertia.z * change)
+	if DBG & 16: return
+	# Nothing else holds a captive's waist. Keep the back from folding with
+	# equal and opposite torques, so the body still hangs over the hands.
+	for i in [1, 2]:
+		var bend := angle_difference(trunk[i - 1].rotation.z, trunk[i].rotation.z)
+		var rate := states[i].angular_velocity.z - states[i - 1].angular_velocity.z
+		var brace := Vector3.BACK * (-bend * LOAD_BRACE - rate * LOAD_BRACE_DAMP) * mix * dt \
+				/ (1.0 / trunk[i].inertia.z + 1.0 / trunk[i - 1].inertia.z)
+		trunk[i].apply_torque_impulse(brace)
+		trunk[i - 1].apply_torque_impulse(-brace)
 
 
 ## Limbs of a whirled body cross up to .3 m in a tick, deeper than a contact
@@ -3940,14 +3951,13 @@ func _pose() -> Array[float]:
 func _stick_pose(angles: Array[float]) -> Array[float]:
 	if is_instance_valid(carrying) and not overhead_grab and _load.mix > 0:
 		var mix := _load.mix
-		var out := _load.direction()
 		var belt := carrying.pelvis.global_position
 		var chest := carrying.bodies.Torso.global_position
 		var lead := 7 if facing > 0 else 3
 		_reach_arm(angles, lead, belt.lerp(chest, .5) - _shoulder(lead), mix)
 		_reach_arm(angles, 10 - lead, belt - _shoulder(10 - lead), mix)
 		# Lean away from the weight.
-		var lean := deg_to_rad(16) * out.x * mix
+		var lean := deg_to_rad(16) * _load.at.x / HeldLoad.RADIUS * mix
 		angles[0] += lean * .4
 		angles[1] += lean
 		return angles

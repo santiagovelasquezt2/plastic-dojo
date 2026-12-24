@@ -115,10 +115,10 @@ func _rel() -> Vector2:
 	return Vector2(c.x, c.y) - HeldLoad.CENTER
 
 
-## Head-to-belt axis against the square across the arms, in degrees.
-func _slant() -> float:
+## Tilt of the held body from level, head behind the carrier, in degrees.
+func _slant(side: int) -> float:
 	var axis := b.bodies.Head.global_position - b.pelvis.global_position
-	return absf(rad_to_deg(_rel().angle_to(Vector2(axis.x, axis.y)))) - 90.0
+	return rad_to_deg(Vector2(-side, 0).angle_to(Vector2(axis.x, axis.y)))
 
 
 func _center(f: Fighter) -> Vector3:
@@ -153,16 +153,16 @@ func _directions(side: int) -> void:
 		_check(a.carrying == b, "hold while aimed", [side, d])
 		_check(absf(error) <= 20.0, "load bearing follows stick", [side, d, error])
 		_check(rel.length() >= .55 and rel.length() <= 1.05, "load radius", [side, d, rel.length()])
-		# Reference holds the body across both hands. It must stay there.
+		# Reference keeps the body level, head behind (rACwTMDssIE 1:30-1:31).
 		var axis := b.bodies.Head.global_position - b.pelvis.global_position
 		var s := {"slant": 0.0, "turn": 0.0, "last": Vector2(axis.x, axis.y)}
 		await _go(1.0, func(_i):
-			s.slant = maxf(s.slant, absf(_slant()))
+			s.slant = maxf(s.slant, absf(_slant(side)))
 			var line := b.bodies.Head.global_position - b.pelvis.global_position
 			s.turn += s.last.angle_to(Vector2(line.x, line.y))
 			s.last = Vector2(line.x, line.y))
-		_note("crosswise side=%d rs=%s worst_slant=%.1f turned=%.1f" % [side, d, s.slant, rad_to_deg(s.turn)])
-		_check(s.slant <= 35.0, "body lies across the arms", [side, d, s.slant])
+		_note("level side=%d rs=%s worst_slant=%.1f turned=%.1f" % [side, d, s.slant, rad_to_deg(s.turn)])
+		_check(s.slant <= 35.0, "held body stays level", [side, d, s.slant])
 		_check(absf(s.turn) <= deg_to_rad(45), "no somersault at a steady stick", [side, d, rad_to_deg(s.turn)])
 	# Continuous sweep across all three without a fresh grab.
 	await _grab(side)
@@ -493,9 +493,11 @@ func _strike_aim(side: int) -> void:
 
 
 # Contract 8.
-func _run_load(rate: int, side: int, agility: float) -> Array[float]:
+func _run_load(rate: int, side: int, agility: float) -> Array[Vector2]:
 	var load_state := HeldLoad.new()
-	var angles: Array[float] = []
+	var places: Array[Vector2] = []
+	var fastest := 0.0
+	var hardest := 0.0
 	# Stick samples are held on a 60 Hz grid so both rates see one input.
 	for i in 360:
 		var stick := Vector2.ZERO
@@ -515,14 +517,18 @@ func _run_load(rate: int, side: int, agility: float) -> Array[float]:
 			stick = Vector2(.3, -.3)
 		else:
 			stick = Vector2(0, 1)
+		stick.x *= side
 		for k in rate / 60:
-			load_state.tick(1.0 / rate, stick, side, agility)
-		angles.append(load_state.angle())
-		if not (is_finite(load_state.turn) and is_finite(load_state.rate) and is_finite(load_state.mix)
-				and is_finite(load_state.radius)):
+			load_state.tick(1.0 / rate, stick, agility)
+			fastest = maxf(fastest, load_state.speed.length())
+			hardest = maxf(hardest, load_state.push.length())
+		places.append(load_state.at)
+		if not (load_state.at.is_finite() and load_state.speed.is_finite() and is_finite(load_state.mix)):
 			_check(false, "finite load state", [rate, side, i])
 			break
-	return angles
+	_check(fastest <= HeldLoad.SPEED * agility + .001 and hardest <= HeldLoad.SLEW * agility + .001,
+			"load goal has bounded speed and acceleration", [rate, side, agility, fastest, hardest])
+	return places
 
 
 func _pure_load() -> void:
@@ -532,23 +538,22 @@ func _pure_load() -> void:
 			var fast := _run_load(120, side, agility)
 			var worst := 0.0
 			for i in mini(slow.size(), fast.size()):
-				worst = maxf(worst, absf(rad_to_deg(angle_difference(slow[i], fast[i]))))
-			var final := absf(rad_to_deg(angle_difference(slow[-1], fast[-1])))
-			_note("pure load side=%d agility=%.1f end_diff_deg=%.4f worst_diff_deg=%.4f" % [side, agility, final, worst])
-			_check(slow.size() == 360 and fast.size() == 360 and final < 1.0, "60/120 end bearing", [side, final])
+				worst = maxf(worst, slow[i].distance_to(fast[i]))
+			var final := slow[-1].distance_to(fast[-1])
+			_note("pure load side=%d agility=%.1f end_diff_m=%.5f worst_diff_m=%.5f" % [side, agility, final, worst])
+			_check(slow.size() == 360 and fast.size() == 360 and worst < .01, "60/120 same path", [side, final, worst])
 		for stick: Vector2 in [Vector2.ZERO, Vector2(0, -1), Vector2(-0.0, -1)]:
 			for rate in [60, 120]:
 				var load_state := HeldLoad.new()
 				var ok := true
 				for i in rate * 2:
-					load_state.tick(1.0 / rate, stick, side)
-					ok = ok and is_finite(load_state.turn) and is_finite(load_state.rate) \
-							and is_finite(load_state.mix) and is_finite(load_state.radius) \
-							and load_state.direction().is_finite()
+					load_state.tick(1.0 / rate, stick)
+					ok = ok and load_state.at.is_finite() and load_state.speed.is_finite() \
+							and load_state.push.is_finite() and is_finite(load_state.mix)
 				_check(ok, "no NaN for zero or straight-down stick", [side, stick, rate])
 				if stick == Vector2.ZERO:
-					_check(load_state.mix == 0.0 and load_state.turn == 0.0 and load_state.rate == 0.0,
-						"zero stick stays inert", [load_state.mix, load_state.turn, load_state.rate])
+					_check(load_state.mix == 0.0 and load_state.at == HeldLoad.REST and load_state.speed == Vector2.ZERO,
+						"zero stick stays inert", [load_state.mix, load_state.at, load_state.speed])
 	var bad := []
 	for i in range(-2000, 40001):
 		var speed := i * .001
