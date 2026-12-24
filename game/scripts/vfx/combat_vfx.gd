@@ -1266,9 +1266,13 @@ func _ground_contact(effect: Effect) -> void:
 	if effect.under_shin:
 		size *= .71
 	_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * .77, Color("ff6314"), intensity, effect.phase)
-	_glow(Vector2.ZERO, size * .81, Color("ffb328"), intensity)
-	_glow(Vector2.ZERO, size * .6, Color("ffdc66"), intensity)
-	_glow(Vector2.ZERO, .42 * full, Color.WHITE, 1 - smoothstep(2, 9, age))
+	# v8 (reference rACwTMDssIE combo f24/f30 vs ours, same-radius pixel means): reference's
+	# core is pure white with a pale cream-gold halo ((250,242,219) at r14-22 px,
+	# (233,210,178) at r22-32); ours was (254,254,141) / (203,152,87). Same flash
+	# size, so only the two inner colours move toward cream and the white core widens.
+	_glow(Vector2.ZERO, size * .81, Color("ffc863"), intensity)
+	_glow(Vector2.ZERO, size * .6, Color("ffeaa8"), intensity)
+	_glow(Vector2.ZERO, .5 * full, Color.WHITE, 1 - smoothstep(2.5, 9, age))
 	for i in 10:
 		var a := effect.phase + 2.4 * i
 		var offset := Vector2.from_angle(a) * (.12 + age * (.024 + .012 * (i % 3))) * full
