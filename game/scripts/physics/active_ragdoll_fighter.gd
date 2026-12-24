@@ -14,6 +14,7 @@ signal moving_cue(kind: StringName, point: Vector3, source: Object)
 const Motion = preload("res://scripts/physics/motion_keypose_v2.gd")
 const Combat := preload("res://scripts/physics/ground_combat.gd")
 const Stick := preload("res://scripts/physics/stick_driver.gd")
+const InputMapping := preload("res://scripts/input/input_actions.gd")
 const H := 1.70
 const PX := H / 335.0
 const WORLD := 1
@@ -283,6 +284,21 @@ var _aim := Vector3.ZERO
 var _ls := Vector2.ZERO
 var _rs := Vector2.ZERO
 var _sticks_tick := -1
+# Left-stick posture of a standing body: x leans, y stretches or crouches.
+const POSTURE_TAU := 0.06
+const POSTURE_LEAN := deg_to_rad(30.0)
+const POSTURE_CROUCH_LEAN := deg_to_rad(10.0)
+const POSTURE_REACH := deg_to_rad(150.0)
+const POSTURE_UP := 0.07
+const POSTURE_DOWN := 0.30
+const POSTURE_COUNTER := -0.05
+const THIGH_LENGTH := 60.2 * PX
+const SHIN_LENGTH := 107.0 * PX
+var _posture := Vector2.ZERO
+# Struggle channels: LS x (through set_move), LS y, RS x, RS y.
+const STRUGGLE_GAP := 0.10
+var _struggle: Array[Stick.Latch] = [Stick.Latch.new(), Stick.Latch.new(), Stick.Latch.new(), Stick.Latch.new()]
+var _struggle_age: Array[float] = [INF, INF, INF, INF]
 var _hold := false
 var _requested_hold := false
 var _held_frames := 0.0
@@ -527,8 +543,15 @@ func _sync_visuals() -> void:
 
 
 func set_move(axis: float, running := false) -> void:
-	if is_instance_valid(held_by) and axis * _axis < -0.25:
-		_escape_meter += 0.25
+	if is_instance_valid(held_by):
+		# The latch catches a slow crossing that no pair of adjacent samples
+		# shows. A fast one commits the latch too, so it cannot count twice.
+		var flipped := _struggle[0].update(axis) != 0
+		if axis * _axis < -0.25:
+			_struggle[0].side = 1 if axis > 0 else -1
+			flipped = true
+		if flipped:
+			_escape_meter += 0.25
 	_axis = clampf(axis, -1.0, 1.0)
 	_run = running
 
@@ -619,9 +642,57 @@ func _stick_tick(dt: float) -> void:
 	_aim_tick(dt)
 
 
-# WP2: LS analog posture (design section A).
-func _posture_tick(_dt: float) -> void:
-	pass
+func _posture_tick(dt: float) -> void:
+	var target := Vector2.ZERO
+	if _sticks_live() and takes_posture() and is_zero_approx(_axis):
+		target = Vector2(clampf(_ls.x / InputMapping.C_WALK_ON, -1, 1), _ls.y)
+	_posture = _posture.lerp(target, Stick.exp_alpha(dt, POSTURE_TAU))
+	# Land on exact zero so a neutral stick leaves the pose untouched.
+	if target == Vector2.ZERO and _posture.length() < 1e-4:
+		_posture = Vector2.ZERO
+
+
+## Only a free standing or strolling body bends to the stick. Strikes, hits and
+## tools take over at once and the clip cross-fade hides the hand-off.
+func _posing_stance() -> bool:
+	return _posture != Vector2.ZERO and action == &"" and _strike == &"" and grounded and not in_hitstun() \
+			and _getup_clip == &"" and not carrying and _motion.clip in [Motion.IDLE, Motion.WALK]
+
+
+func _posture_height() -> float:
+	if not _posing_stance():
+		return 0.0
+	return _posture.y * (POSTURE_UP if _posture.y > 0 else POSTURE_DOWN)
+
+
+# Bend the oriented motor targets. The joints still do all the moving.
+func _apply_posture(angles: Array[float]) -> void:
+	if not _posing_stance():
+		return
+	var lean := -POSTURE_LEAN * _posture.x - POSTURE_CROUCH_LEAN * maxf(0, -_posture.y) * facing
+	angles[0] += lean * 0.4
+	angles[1] += lean
+	angles[2] += lean * 0.4
+	for i in [3, 4, 7, 8]:
+		angles[i] += lean
+	var up := clampf(_posture.y, 0, 1)
+	if up > 0 and not held_prop and not holding_prop:
+		for i in [3, 7]:
+			angles[i] = lerpf(angles[i], POSTURE_REACH * facing, up)
+			angles[i + 1] = lerpf(angles[i + 1], (POSTURE_REACH + deg_to_rad(15)) * facing, up)
+	if _motion.clip != Motion.IDLE:
+		return
+	# Keep both soles where they stand while the belt rises or sinks.
+	var weight := smoothstep(0, 0.35, absf(_posture.y))
+	for i in [5, 9]:
+		var hip := pelvis.global_position + (_anchors[i] - _rest[0]).rotated(Vector3.BACK, angles[0])
+		var sole_x: float = hip.x + sin(angles[i]) * THIGH_LENGTH + sin(angles[i + 1]) * SHIN_LENGTH
+		if _plants.has(i + 1):
+			sole_x = _plants[i + 1].x
+		var legs := Stick.two_bone(Vector2(sole_x - hip.x, _ground_y - hip.y),
+				THIGH_LENGTH, SHIN_LENGTH, -facing, 0.30)
+		angles[i] = lerp_angle(angles[i], legs.x, weight)
+		angles[i + 1] = lerp_angle(angles[i + 1], legs.y, weight)
 
 
 # WP3: RS manipulation of a held opponent or prop (design section B).
@@ -629,9 +700,21 @@ func _sweep_tick(_dt: float) -> void:
 	pass
 
 
-# WP6: grab escape stick latches (design section G).
-func _struggle_tick(_dt: float) -> void:
-	pass
+# Any stick axis thrown from side to side works the hold loose.
+func _struggle_tick(dt: float) -> void:
+	if not is_instance_valid(held_by):
+		for i in 4:
+			_struggle[i].reset()
+			_struggle_age[i] = INF
+		return
+	if not _sticks_live():
+		return
+	var axes := [0.0, _ls.y, _rs.x, _rs.y]
+	for i in range(1, 4):
+		_struggle_age[i] += dt
+		if _struggle[i].update(axes[i]) != 0 and _struggle_age[i] >= STRUGGLE_GAP - 1e-6:
+			_struggle_age[i] = 0.0
+			_escape_meter += 0.25
 
 
 # WP5: per-tick aim tracking during wind-up (design section E).
@@ -3828,7 +3911,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		if _motion.clip == Motion.IDLE:
 			if is_inf(_idle_x) or absf(velocity.x) > 0.75:
 				_idle_x = pelvis.global_position.x
-			var x_error := clampf(_idle_x - pelvis.global_position.x, -0.1, 0.1)
+			var x_error := clampf(_idle_x + POSTURE_COUNTER * _posture.x - pelvis.global_position.x, -0.1, 0.1)
 			speed += 4.5 * x_error + (_motion.root.x * 7 + _motion.velocity.x) * facing
 		elif _motion.clip == Motion.RUN and not _turning:
 			speed *= lerpf(1, -_motion.velocity.x / 5.93, 0.32)
@@ -3945,7 +4028,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if _flying and _jumping:
 		accel.x = ((5.35 + smoothstep(8, 20, _motion.tick) * 1.25) * facing - velocity.x) * 21
 	if grounded or action == &"meditate":
-		var error := _ground_height() + _ground_y - pelvis.global_position.y
+		var error := _ground_height() + _posture_height() + _ground_y - pelvis.global_position.y
 		var braking := -100.0 if _rise_time > 0 or _motion.clip == Motion.JUMP else -25.0
 		var damping := 25 if _motion.clip == Motion.JUMP and velocity.y < 0 else 33
 		accel.y = clampf(gravity + error * 520 - velocity.y * damping, braking, 115)
@@ -4088,6 +4171,7 @@ func _balance(dt: float) -> void:
 	var velocity := _velocity()
 	_update_air_lean(dt, velocity)
 	var angles := _pose()
+	_apply_posture(angles)
 	var gravity := _world_gravity
 	var gather := _gather()
 	if gather > 0:
@@ -4192,6 +4276,7 @@ func _balance(dt: float) -> void:
 	var pressing := carrying != null or (action == &"throw" and not _prop_throw)
 	var loaded := is_instance_valid(held_prop) and (held_prop.kind in [&"nunchaku", &"fish"] or
 		_motion.clip == Motion.CARRY or _motion.clip == Motion.PROP_THROW or turning_staff)
+	var reaching := _posture.y > 0 and _posing_stance()
 	var mean := Vector3.ZERO
 	for i in _parts.size():
 		var body := _parts[i]
@@ -4256,14 +4341,14 @@ func _balance(dt: float) -> void:
 		var zeta := (0.46 if i == 2 else 0.52) if distal else damping
 		if (action == &"slam" or _motion.clip == Motion.CARRY) and arm:
 			zeta = 0.9
-		if (pressing or _motion.clip == Motion.CARRY) and arm:
+		if (pressing or reaching or _motion.clip == Motion.CARRY) and arm:
 			# Brake relative shoulder motion before crossing the far
 			# stop during the fast pickup and weight transfer.
 			if not forearm:
 				var shoulder := angle_difference(bodies.Torso.rotation.z, body.rotation.z)
 				if absf(shoulder) > 2.35 and shoulder * spin > 0:
 					spin *= 1 + 2 * smoothstep(2.35, 2.94, absf(shoulder))
-		if pressing and (arm or i == 2):
+		if (pressing and (arm or i == 2)) or (reaching and arm):
 			zeta = .93
 		if (punching or action == &"firefly") and leading_arm:
 			zeta = 0.72

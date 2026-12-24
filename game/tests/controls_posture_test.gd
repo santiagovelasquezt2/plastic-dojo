@@ -1,0 +1,200 @@
+extends SceneTree
+## Left-stick posture and the stick struggle against a hold, on the real rig.
+## Run with --fixed-fps 60 and 120. Every bound must hold at both rates.
+const Fighter = preload("res://scripts/physics/active_ragdoll_fighter.gd")
+const Scene = preload("res://scenes/combat/ragdoll_fighter.tscn")
+const Stick = preload("res://scripts/physics/stick_driver.gd")
+
+var hz := 60
+var checks := 0
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String, actual = null) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("[POSTURE] FAIL %d Hz %s got %s" % [hz, label, actual])
+
+
+func _spawn(x := 0.0, facing := 1) -> Fighter:
+	var fighter: Fighter = Scene.instantiate()
+	fighter.position = Vector3(x, 0.03, 0)
+	fighter.facing = facing
+	root.add_child(fighter)
+	return fighter
+
+
+func _hold(fighter: Fighter, seconds: float, ls: Vector2, rs := Vector2.ZERO) -> void:
+	for tick in roundi(seconds * hz):
+		fighter.set_move(0)
+		fighter.set_sticks(ls, rs)
+		await physics_frame
+
+
+# Mean over whole seconds removes the idle breathing from the comparison.
+func _sample(fighter: Fighter, ls: Vector2) -> Dictionary:
+	var out := {pelvis = 0.0, tilt = 0.0, x = 0.0, foot_l = 0.0, foot_r = 0.0, low = INF, hands = INF}
+	var n := hz
+	for tick in n:
+		await _hold(fighter, 1.0 / hz, ls)
+		out.pelvis += fighter.pelvis.global_position.y / n
+		out.x += fighter.pelvis.global_position.x / n
+		out.tilt += -rad_to_deg(fighter.bodies.Torso.rotation.z) / n
+		for side in ["L", "R"]:
+			var sole: Vector3 = fighter.bodies["Shin" + side].to_global(Vector3.DOWN * 53.5 * Fighter.PX)
+			out["foot_" + side.to_lower()] += sole.x / n
+			out.low = minf(out.low, sole.y)
+		var crown: float = fighter.bodies.Head.to_global(Vector3.UP * 36 * Fighter.PX).y
+		for arm in ["LowerArmL", "LowerArmR"]:
+			out.hands = minf(out.hands, fighter.bodies[arm].to_global(Vector3.DOWN * 40 * Fighter.PX).y - crown)
+	return out
+
+
+func _run() -> void:
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	Engine.physics_ticks_per_second = hz
+	Engine.max_physics_steps_per_frame = 1
+	var floor_body := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(200, 1, 5)
+	collider.shape = box
+	floor_body.add_child(collider)
+	floor_body.position.y = -0.5
+	root.add_child(floor_body)
+	_helpers()
+	for facing in [1, -1]:
+		await _postures(facing)
+	await _yield_to_actions()
+	await _struggles()
+	if failures == 0:
+		print("[POSTURE] PASS %d Hz %d cases" % [hz, checks])
+	quit(1 if failures else 0)
+
+
+func _helpers() -> void:
+	for deg in range(-180, 181, 15):
+		for r: float in [0.35, 0.5, 0.8]:
+			for sigma: float in [-1.0, 1.0]:
+				var target := Vector2.from_angle(deg_to_rad(deg)) * r
+				var tip := Stick.two_bone_tip(Stick.two_bone(target, .305, .543, sigma, .3), .305, .543)
+				_check(tip.distance_to(target) < 1e-3, "two-bone reaches %s" % target, tip)
+
+
+func _postures(facing: int) -> void:
+	var fighter := _spawn(0, facing)
+	await _hold(fighter, 1.0, Vector2.ZERO)
+	var rest := await _sample(fighter, Vector2.ZERO)
+	var label := "facing %d " % facing
+	for shape in [["crouch", Vector2(0, -1)], ["half crouch", Vector2(0, -.5)], ["right", Vector2.RIGHT],
+			["left", Vector2.LEFT], ["reach", Vector2(0, 1)], ["down-right", Vector2(.7, -.7)]]:
+		var ls: Vector2 = shape[1]
+		await _hold(fighter, 0.6, ls)
+		var got := await _sample(fighter, ls)
+		print("[POSTURE] %d Hz %s%s pelvis %+.3f tilt %+.1f x %+.3f feet %+.3f %+.3f low %.3f hands %+.3f" % [hz, label,
+				shape[0], got.pelvis - rest.pelvis, got.tilt - rest.tilt, got.x - rest.x,
+				got.foot_l - rest.foot_l, got.foot_r - rest.foot_r, got.low, got.hands])
+		_check(fighter.facing == facing, label + shape[0] + " keeps facing", fighter.facing)
+		_check(absf(got.x - rest.x) < 0.12, label + shape[0] + " stays put", got.x - rest.x)
+		_check(absf(got.foot_l - rest.foot_l) < .12 and absf(got.foot_r - rest.foot_r) < .12,
+				label + shape[0] + " keeps its soles", [got.foot_l - rest.foot_l, got.foot_r - rest.foot_r])
+		_check(got.low > -.05, label + shape[0] + " stays above the floor", got.low)
+		match shape[0]:
+			"crouch":
+				_check(rest.pelvis - got.pelvis > .24 and rest.pelvis - got.pelvis < .33, label + "crouch depth", rest.pelvis - got.pelvis)
+			"half crouch":
+				_check(rest.pelvis - got.pelvis > .11 and rest.pelvis - got.pelvis < .18, label + "analog crouch depth", rest.pelvis - got.pelvis)
+			"right", "left":
+				var side := signf(ls.x)
+				_check((got.tilt - rest.tilt) * side > 20 and (got.tilt - rest.tilt) * side < 36, label + shape[0] + " lean", got.tilt - rest.tilt)
+			"reach":
+				_check(got.pelvis - rest.pelvis > .03 and got.pelvis - rest.pelvis < .09, label + "stretch", got.pelvis - rest.pelvis)
+				# The arm is 0.51 m from shoulder to wrist and the crown sits
+				# 0.51 m over the shoulder, so a raised wrist ends near its level.
+				# The minimum over a second also rejects a spinning arm.
+				_check(got.hands > -.03, label + "both hands stay up", got.hands)
+	await _hold(fighter, 0.6, Vector2.ZERO)
+	_check(fighter._posture == Vector2.ZERO, label + "returns to exact neutral", fighter._posture)
+	var back := await _sample(fighter, Vector2.ZERO)
+	_check(absf(back.pelvis - rest.pelvis) < .02 and absf(back.tilt - rest.tilt) < 3, label + "recovers the stance", [back.pelvis - rest.pelvis, back.tilt - rest.tilt])
+	fighter.free()
+
+
+func _yield_to_actions() -> void:
+	var fighter := _spawn()
+	await _hold(fighter, 1.0, Vector2(0, -1))
+	fighter.press(&"punch", Vector2.RIGHT)
+	await _hold(fighter, 2.0 / hz, Vector2(0, -1))
+	_check(fighter.action == &"punch" and not fighter._posing_stance(), "a punch takes over the crouch", fighter.action)
+	await _hold(fighter, 1.5, Vector2(0, -1))
+	fighter.press(&"jump")
+	await _hold(fighter, 0.25, Vector2(0, -1))
+	_check(not fighter.grounded and not fighter._posing_stance(), "a jump leaves the crouch")
+	fighter.free()
+	# Callers that never send sticks, such as bots, see no posture.
+	fighter = _spawn()
+	fighter._ls = Vector2(0, -1)
+	for tick in hz:
+		fighter.set_move(0)
+		await physics_frame
+	_check(fighter._posture == Vector2.ZERO, "stale sticks are inert", fighter._posture)
+	fighter.free()
+
+
+func _held() -> Array:
+	var carrier := _spawn(0, 1)
+	var captive := _spawn(.62, -1)
+	for tick in roundi(.4 * hz):
+		await physics_frame
+	carrier.press(&"grab", Vector2.RIGHT)
+	for tick in hz:
+		await physics_frame
+		if captive.held_by == carrier:
+			break
+	_check(captive.held_by == carrier, "setup grab")
+	captive._escape_meter = 0
+	return [carrier, captive]
+
+
+func _struggles() -> void:
+	# One slow crossing passes through the middle at every tick rate.
+	for sweep in [["slow", .10], ["slower", .30], ["snap", 0.0]]:
+		var pair := await _held()
+		var captive: Fighter = pair[1]
+		var n := roundi(sweep[1] * hz)
+		captive.set_move(.8)
+		captive.set_sticks(Vector2(.8, 0), Vector2.ZERO)
+		await physics_frame
+		for i in range(1, n):
+			captive.set_move(lerpf(.8, -.8, float(i) / n))
+			await physics_frame
+		for i in 3:
+			captive.set_move(-.8)
+			await physics_frame
+		_check(is_equal_approx(captive._escape_meter, .25), sweep[0] + " wiggle counts once", captive._escape_meter)
+		pair.map(func(node): node.free())
+	for channel in ["LS y", "RS x", "RS y"]:
+		var pair := await _held()
+		var captive: Fighter = pair[1]
+		for i in 4:
+			var v := .9 if i % 2 == 0 else -.9
+			var axis := Vector2(v, 0) if channel == "RS x" else Vector2(0, v)
+			await _hold(captive, .12, axis if channel == "LS y" else Vector2.ZERO, Vector2.ZERO if channel == "LS y" else axis)
+		_check(is_equal_approx(captive._escape_meter, .75) and captive.held_by, channel + " three reversals", captive._escape_meter)
+		var last := Vector2(.9, 0) if channel == "RS x" else Vector2(0, .9)
+		await _hold(captive, .12, last if channel == "LS y" else Vector2.ZERO, Vector2.ZERO if channel == "LS y" else last)
+		_check(not captive.held_by, channel + " fourth reversal breaks free")
+		pair.map(func(node): node.free())
+	# Contact chatter faster than the gap counts once.
+	var pair := await _held()
+	var captive: Fighter = pair[1]
+	for v in [.9, -.9, .9]:
+		await _hold(captive, .05, Vector2(0, v))
+	_check(is_equal_approx(captive._escape_meter, .25), "chatter", captive._escape_meter)
+	pair.map(func(node): node.free())
