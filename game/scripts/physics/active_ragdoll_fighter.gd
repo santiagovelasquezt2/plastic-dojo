@@ -351,7 +351,20 @@ class Link extends RigidBody3D:
 			# can project the head through the floor after contact.
 			var fighter := get_parent() as ActiveRagdollFighter
 			if not fighter._throw_flight and not (fighter._throw_roll and fighter._getup_clock < 10):
-				pose.origin += offset - pose.basis * pivot
+				var shift := offset - pose.basis * pivot
+				var next_origin := pose.origin + shift
+				var floor_contact := false
+				for c in state.get_contact_count():
+					if state.get_contact_local_normal(c).y > 0.45:
+						floor_contact = true
+						break
+				# Never project a limb down through the solid floor under the rig.
+				# Leave active carry/captive chains untouched so grab sweeps reload cleanly.
+				var into_floor := not is_instance_valid(fighter.held_by) and not is_instance_valid(fighter.carrying) \
+					and shift.y < 0.0 and (floor_contact or (
+						(fighter.grounded or fighter.knocked_down) and next_origin.y < fighter._ground_y + 0.05))
+				if not into_floor:
+					pose.origin = next_origin
 			state.transform = pose
 
 
@@ -1316,7 +1329,8 @@ func _stop_meditating() -> void:
 
 func _push(delta_v: Vector3) -> void:
 	for body in _parts:
-		body.apply_central_impulse(delta_v * body.mass)
+		if body.is_inside_tree() and PhysicsServer3D.body_get_space(body.get_rid()).is_valid():
+			body.apply_central_impulse(delta_v * body.mass)
 
 
 func _velocity() -> Vector3:
@@ -3131,11 +3145,24 @@ func _pose() -> Array[float]:
 					rear_upper = lerpf(rear_upper, 78 + aim, drive * 0.7)
 					rear_lower = lerpf(rear_lower, 118 + aim, drive * 0.7)
 				&"uppercut":
-					lean = lerpf(lean, -22, wind * 0.55)
-					lean = lerpf(lean, 18, drive)
+					# console 8KPS4mBRsH4 f5458->5465: brief upright recoil (+12),
+					# drive forward into the rising punch (-18), finish upright.
+					lean = lerpf(lean, 12, wind * 0.65)
+					lean = lerpf(lean, -18, drive)
+					head = lerpf(head, lean * 0.45, maxf(wind, drive) * 0.6)
 					upper = lerpf(upper, -12, wind * 0.4)
 					upper = lerpf(upper, 146 + aim, drive)
 					lower = lerpf(lower, 158 + aim, drive)
+					# Keep both legs grounded in an athletic lunge rather than
+					# letting the occluded capture thighs (-87.5 / -80.5 deg)
+					# kick backward horizontally during PP->PPP.
+					var brace := 1.0 - smoothstep(10.0, 18.0, frame)
+					if thigh < -18.0:
+						thigh = lerpf(thigh, 14.0, brace * 0.85)
+						shin = lerpf(shin, thigh - 20.0, brace * 0.85)
+					if rear_thigh < -24.0:
+						rear_thigh = lerpf(rear_thigh, -20.0, brace * 0.80)
+						rear_shin = lerpf(rear_shin, rear_thigh - 18.0, brace * 0.80)
 			# The string carries the weight shift. Overlay the boot on the
 			# actual attacking side, including alternate-side kick links.
 			if action == &"kick":
@@ -3239,6 +3266,14 @@ func _pose() -> Array[float]:
 		lower = upper + 12
 		rear_upper = pose_sticks.y
 		rear_lower = rear_upper - 12
+	if _turning and _motion.clip == Motion.RUN and action == &"":
+		# Keep the console upper-body turn lag without whipping into a stiff ~39 deg
+		# backward board while the belt is elevated through the turn.
+		var lag := smoothstep(15, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
+		lean = lerpf(lean, clampf(lean, -22.0, 22.0), lag)
+		head = lerpf(head, lean * 0.80, lag * 0.5)
+		thigh = lerpf(thigh, thigh * 0.82, lag * 0.4)
+		shin = lerpf(shin, thigh - 22.0, lag * 0.5)
 
 	if _motion.clip == Motion.GRAB and grounded and not carrying and _direction.y >= -.3:
 		var reach := smoothstep(4, 11, _motion.tick)
@@ -3425,10 +3460,19 @@ func _ground_height() -> float:
 		# gathered turn (t=10..26), then drops ~0.20 m back into the sprint
 		# base by t=34 (the t=7..10 dip already lives in the knee bend).
 		var t := _motion.tick if _motion else _gait_clock
-		return 0.80 + 0.18 * smoothstep(10, 26, t) - 0.20 * smoothstep(26, 34, t)
+		return 0.78 + 0.13 * smoothstep(10, 26, t) - 0.14 * smoothstep(26, 34, t)
 	var y := _motion.root.y
 	var datum: float = Motion.CLIP_SPEC[_motion.clip].datum_y
 	match _motion.clip:
+		Motion.COMBO:
+			# combo_strings root.y drops to 0.49-0.55 m during PP/PPP (48 px/m
+			# estimate on 470x360 video). Hold an upright athletic stance once
+			# PP connects and into PPP without shifting P or the kick string.
+			if _combo_id == &"PP":
+				return lerpf(y, maxf(y, 0.68), smoothstep(4.0, 10.0, frame))
+			if _combo_id == &"PPP":
+				return lerpf(y, maxf(y, 0.70), smoothstep(0.0, 6.0, frame))
+			return y
 		Motion.AERIAL, Motion.SWING:
 			return 0.76 if _motion.clip == Motion.SWING or not (_motion.left or _motion.right) else clampf(y, 0.34, 0.82)
 		Motion.MEDITATE:

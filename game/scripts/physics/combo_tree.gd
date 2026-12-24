@@ -110,7 +110,7 @@ static func nodes() -> Dictionary[StringName, MoveData]:
 	var pp := _make_node(&"PP", &"punch", 1, true, 24, 2, 8, 20, 6, Vector2(1.9, 1.35), 1)
 	var pk := _make_node(&"PK", &"kick", 1, true, 137, 4, 8, 32, 12, Vector2(2.0, 6.8), 2,
 		"Lob Kick", &"lob_kick")
-	var ppp := _make_node(&"PPP", &"punch", 2, false, 42, 4, 8, 35, 12, Vector2(2.4, 6.4), 2,
+	var ppp := _make_node(&"PPP", &"punch", 2, false, 42, 4, 8, 35, 12, Vector2(4.0, 5.9), 2,
 		"Uppercut", &"uppercut")
 	var ppk := _make_node(&"PPK", &"kick", 2, false, 137, 3, 10, 33, 12, Vector2(5.8, 5.2), 2,
 		"Side Kick", &"side_kick")

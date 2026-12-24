@@ -113,7 +113,8 @@ class Contacts:
 			if body.is_in_group(&"one_way_platform"):
 				faces.append_array([a, b, b + span, a, b + span, a + span])
 				continue
-			var down := Vector3.DOWN * 0.4
+			# Extend solid floor slabs 1.0 m down so pendulum/slam impacts stay contained.
+			var down := Vector3.DOWN * 1.0
 			var slab := ConvexPolygonShape3D.new()
 			slab.margin = 0.001
 			slab.points = [a, b, b + span, a + span, a + down, b + down,

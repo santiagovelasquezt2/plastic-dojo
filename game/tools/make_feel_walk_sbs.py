@@ -95,7 +95,7 @@ def main():
             right = img.crop((640, 0, 1280, 360)).resize((cw, ch), Image.LANCZOS)
             x, y = (k % 4) * cw, (k // 4) * (2 * ch + 22)
             shot = max(j for j in range(len(SHOTS)) if starts[j] <= p)
-            draw.text((x + 6, y + 3), f"{SHOTS[shot][0]}  +{(p - starts[shot]) / FPS:.2f}s  (top ORIGINAL (console), bottom OURS)",
+            draw.text((x + 6, y + 3), f"{SHOTS[shot][0]}  +{(p - starts[shot]) / FPS:.2f}s  console/OURS",
                       fill=(255, 220, 90), font=font)
             sheet.paste(left, (x, y + 22))
             sheet.paste(right, (x, y + 22 + ch))

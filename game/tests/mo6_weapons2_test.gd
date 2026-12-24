@@ -185,7 +185,22 @@ func _lever() -> void:
 			_check(front > TAU + .65 and back > .14, "rotation and windup", [front, back])
 			_check(contacts.size() == 2 and other.health == 80, "one blow plus rebound", contacts)
 			_check(absf(staff.global_position.x - f.pelvis.global_position.x) > 1.38, "rear cap clears thrower")
-		_check(absf(sin(staff.rotation.z)) < .12 and not staff.holder, "flat rest", staff.rotation_degrees.z)
+		# On Glade the thrown staff can straddle the vertex between the 6.84 deg
+		# ramp (x <= 2.55) and the 0.49 deg crest. Check flatness against the
+		# supporting surface normals across the shaft's contact span.
+		var col_node: Node3D = staff.get_node("Collision")
+		var best_rel := INF
+		var slopes := []
+		for off in [-0.8, 0.0, 0.8]:
+			var probe: Vector3 = col_node.to_global(Vector3.RIGHT * off)
+			var hit := root.world_3d.direct_space_state.intersect_ray(
+				PhysicsRayQueryParameters3D.create(probe + Vector3.UP, probe + Vector3.DOWN * 2.0, 1))
+			if not hit.is_empty():
+				var a := atan2(-hit.normal.x, hit.normal.y)
+				slopes.append(rad_to_deg(a))
+				best_rel = minf(best_rel, absf(sin(staff.rotation.z - a)))
+		_check(best_rel < .04 and absf(sin(staff.rotation.z)) < .16 and not staff.holder,
+			"flat rest", [staff.rotation_degrees.z, slopes])
 		arena.free()
 
 

@@ -277,16 +277,23 @@ func _impact(label: String, rig: bool, active: bool) -> Vector2:
 		body.gravity_scale = 0
 	var peak := 0.0
 	var travel := 0.0
+	var min_limb_y := INF
 	for tick in roundi(hz * 0.85):
 		await physics_frame
 		peak = maxf(peak, side * body.linear_velocity.x)
 		travel = maxf(travel, side * (body.global_position.x - x))
+		if rig and not mill:
+			for part: RigidBody3D in actor.bodies.values():
+				min_limb_y = minf(min_limb_y, part.global_position.y)
 	var id := "impact/%s/%s" % ["fighter" if rig else "prop", active]
 	_check(id, (peak > 3 and travel > 0.6) if active else (peak < 1 and travel < 0.3),
 		[peak, travel])
 	if rig:
 		var damage := 8 if mill else 12
 		_check(id + "/HP", actor.health == (100 - damage if active else 100), actor.health)
+		if not mill and active:
+			# Pendulum sweeps across the solid floor must never project a limb below y=0.
+			_check(id + "/floor", min_limb_y >= -0.05, min_limb_y)
 	return Vector2(peak, travel)
 
 
