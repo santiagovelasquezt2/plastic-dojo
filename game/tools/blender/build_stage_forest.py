@@ -84,6 +84,8 @@ def carving(lean):
         k = (1+depth/F)/(1+LEAN_DEPTH/F)
         ox, oy, scale, depth = 320+(ox-320)*k, 180+(oy-180)*k, scale*k, LEAN_DEPTH
     def point(u,v,d):
+        if lean:
+            u *= .95  # v18: reference's tilted head is narrower
         x = ox + scale*(u*cos(angle)-v*sin(angle))
         y = oy + scale*(u*sin(angle)+v*cos(angle))
         # The inward turn of the temple foreshortens the far jamb.
@@ -482,14 +484,14 @@ def carving(lean):
         if joint == 35:
             seam -= 3.45*ridge(x,17)
         # Wider, softer beveled groove instead of razor-thin black pencil line.
-        power *= 1-(.37+.09*np.tanh(wear))*ridge(seam,2.25)
+        power *= 1-(.37+.09*np.tanh(wear)+(.15 if not lean else 0))*ridge(seam,2.25)  # v18: deeper reference block seams
         power += wet*ridge(seam-2.3,1.05)*(.17*power+7)
         power += wet*ridge(seam+2.5,1.05)*(.08*power+3)
     # Soft eroded vertical masonry grooves (matching block joints without darkening the brow).
     for vx, vy0, vy1 in [(-62,-85,75),(62,-85,75),(0,-85,-50),(0,35,75),(-18,0,35),(18,0,35)]:
         vseam = x - vx + 0.40*wear
         vmask = ((y >= vy0) & (y <= vy1)).astype('f')
-        power *= 1 - vmask*(.30+.08*np.tanh(patina))*ridge(vseam, 2.05)
+        power *= 1 - vmask*(.30+.08*np.tanh(patina)+(.12 if not lean else 0))*ridge(vseam, 2.05)
         power += vmask*wet*ridge(vseam-2.0, 0.95)*(.10*power+3)
     if lean:
         # A narrow stripe of skylight across the inclined brow and lotus tier.
@@ -563,7 +565,7 @@ def carving(lean):
     cuts = np.maximum(0,facets-np.roll(facets,2,axis=0)-.5)
     face = spot(1,17,47,41)+.82*spot(13,-26,48,22)
     power *= 1+face*(.09*facets-.20*pits)
-    power += face*(.28*power+17)*cuts*(.47+gloss+glint)
+    power += face*(.28*power+17)*cuts*(.47+gloss+glint)*(.42 if lean else 1)  # v18: tilted face is soft, not glittery
     if not lean:
         power += wet*(56*spot(6,22,4,1.3)+44*spot(-8,20,1.2,2))
         power += wet*(45*spot(3,10,1.4,3)+43*spot(17,30,1.2,4))
@@ -617,6 +619,13 @@ def carving(lean):
         cheek = np.clip(1.25*spot(48,39,17,9),0,1)
         wide = smooth_band(smooth_band(power,4),4)
         power = power*(1-.8*cheek)+np.maximum(power,wide+10)*.8*cheek
+        # v18: reference's nostril and mouth crevices are deep shadow; the carved ear scroll on
+        # the right edge is soft, warm-lit relief rather than a starker concentric oval ring.
+        power *= 1-.50*spot(9.5,25.5,4.6,2.6)-.50*spot(-9.5,25.5,4.6,2.6)
+        power *= 1-.30*ridge(lip,1.5)*ridge(x,15)
+        ear_zone = np.clip(1.3*spot(73,-4,13,48),0,1)
+        power = power*(1-.62*ear_zone)+smooth_band(smooth_band(power,2),3)*.62*ear_zone
+        power += 10*ear_zone
     # Filter the last pass of pearl and dentil highlights too.
     gold = smooth_band(np.minimum(power,176),1)
     gold += .32*(gold-smooth_band(gold,4))
@@ -629,10 +638,10 @@ def carving(lean):
         rgb += spot(-41,4,53,70)[...,None]*[3,5,6]
         # v15: F3 shows the tilted face brightly lit yellow-green; lift highlights.
         rgb += (.15*np.maximum(power-58,0))[...,None]*[.95,1.0,.38]
-        rgb *= .91  # v17: head is larger in F3 (nearer seat) so less dark gap; trim to reference mean
+        rgb *= (.935-.17*np.clip(spot(-34,34,62,52)+.6*spot(60,30,40,60),0,1))[...,None]  # v18 deeper shadow; v17: head is larger in F3 (nearer seat) so less dark gap; trim to reference mean
     else:
         rgb += spot(-64,-111,18,29)[...,None]*[7,2,7]
-        rgb += spot(72,7,13,46)[...,None]*[-2,2,7]
+        rgb += spot(72,7,13,46)[...,None]*[5,2,-4]  # v18: warm-lit ear scroll (was cool)
         rgb += spot(-39,14,32,56)[...,None]*[3,3,4]
         rgb += spot(-62,16,20,36)[...,None]*[3,4,4]
         rgb += spot(1,15,11,26)[...,None]*[5,1,1]
@@ -849,7 +858,7 @@ def stairs():
     rear = [185,208,238,288,334,384,422,448]
     front = [149,177,229,247,319,409,477,495]
     top = [279,281,282,282,284,285,278,274]
-    bottom = [291,294,304,311,317,320,312,297]
+    bottom = [295,297,306,312,317,320,314,301]
     def place(i,t):
         return (rear[i]+(front[i]-rear[i])*t,top[i]+(bottom[i]-top[i])*t,76-t*39)
     def stone(i):
@@ -894,10 +903,10 @@ def stairs():
                     row.append((cast(x,y,d),c,(x/84,.06+t*.28+.058*sin(x*.31))))
                 rows.append(row)
             grid("grain",rows)
-    for i,w in enumerate([3.8,4.1,5.2,6.7,6.7,7.0,6.3,4]):
+    for i,w in enumerate([3.2,3.5,4.4,5.5,5.5,5.8,5.2,3.4]):  # v18: compact curb rails
         rows = []
-        for t,dy,k in [(0,-4,1.06),(.05,-5,.98),(.46,-6,.96),(.72,-6,.90),
-                       (.78,-7,.98),(.82,-6,.23),(.98,5,.15)]:
+        for t,dy,k in [(0,-3,1.06),(.05,-4,.98),(.46,-4.6,.96),(.72,-4.6,.90),
+                       (.78,-5.4,.98),(.82,-4.6,.23),(.98,5,.15)]:
             x,y,d = place(i,t)
             row = []
             for j,(f,h,factor) in enumerate([(-1,12,.18),(-1,1,.43),(-.84,.15,1.16),

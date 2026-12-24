@@ -17,7 +17,7 @@ REGIONS[2] = {"tilted_head": (160,165,250,275), "cheek": (335,225,420,275), "ste
 # F3 is a tighter camera: (reference box, our box) per region, 640x360 space.
 REGIONS[3] = {"left_face": ((20,30,150,160),(46,50,186,150)), "stone_face": ((190,10,410,190),(215,10,420,170)),
               "right_clearing": ((500,30,570,110),(505,25,600,100)), "ribs": ((150,180,520,225),(170,165,560,215)),
-              "left_canopy": ((0,0,170,40),(0,0,200,45))}
+              "left_canopy": ((20,8,150,44),(26,22,150,58))}
 
 def load(p, size):
     return Image.open(p).convert("RGB").resize(size, Image.LANCZOS)
