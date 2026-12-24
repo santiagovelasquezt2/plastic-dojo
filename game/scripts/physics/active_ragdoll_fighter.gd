@@ -202,6 +202,7 @@ var _pending_pop := Vector3.ZERO
 var _low_tumble := false
 var _curl := false
 var _hit_clock := 0.0
+var _strike_sweep := false  # slow hazard fall (neck drags the skull); fast missiles skip it
 var _launch_speed := 0.0
 var _caught_on_landing := false
 var _stagger_speed := 0.0
@@ -348,7 +349,7 @@ class Link extends RigidBody3D:
 			var next_origin := pose.origin + (offset - pose.basis * pivot)
 			# During knocked_down, skip pivot translation so a loaded neck/limb
 			# never projects the head through the floor after contact (firefly QA).
-			if not fighter._throw_flight and not fighter.knocked_down and not (fighter._throw_roll and fighter._getup_clock < 10):
+			if not fighter._throw_flight and not (fighter.knocked_down and global_position.y - fighter._ground_y < 0.5) and not (fighter._throw_roll and fighter._getup_clock < 10):
 				pose.origin = next_origin
 			state.transform = pose
 
@@ -1677,6 +1678,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	# Legacy hazard calls carry no tier. A light strike can still
 	# bypass guard without sweeping a standing fighter off their feet.
 	var hazard := not blockable and tier < 0 and (source == self or damage > 8 or velocity.length() > 4.5)
+	_strike_sweep = hazard and velocity.length() < 6.0 * H
 	if ceramic or health == 0 or hazard:
 		tier = HitTier.SWEEP_KNOCKDOWN
 	elif source.juggle and source.action == &"heavy_punch":
@@ -2016,6 +2018,9 @@ func _apply_limp_damping(dt: float) -> void:
 		else:
 			limp_damp = 0.20
 		body.angular_damp = lerpf(active_damp, limp_damp, _limp_blend)
+		if id == &"Head":
+			# Neck drag on a fall to the deck: the skull trails the hip by ~8 frames.
+			body.linear_damp = 3.5 if (knocked_down and _strike_sweep and not _throw_flight and not _wall_slammed and _hit_state == HitTier.SWEEP_KNOCKDOWN and _hit_clock >= 12.0) else 0.0
 		# During knockdown limp, reduce base friction so sprawled bodies slide naturally;
 		# keep planted rubber-soled friction (0.36) during standing hitstun.
 		if body.physics_material_override != null and not _sliding and not _throw_flight and not _throw_roll and not _wall_slammed and not is_instance_valid(held_by):
@@ -2119,7 +2124,7 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		var p := _parents[i]
 		var parent := _parts[p]
 		var knee: bool = i in [6, 10]
-		var k := 0.14 if knee else 0.06
+		var k := 0.14 if knee else (0.20 if i == 2 else 0.06)
 		var target := 0.0
 		if struggle > 0:
 			k = struggle
@@ -2144,7 +2149,7 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		var speed := b.angular_velocity.z - parent.angular_velocity.z
 		var wn := sqrt(1150.0 * k)
 		var sprawl := knocked_down and grounded and pelvis.global_position.y - _ground_y < 0.34 and bodies.Head.global_position.y - _ground_y < 0.48
-		var zeta := (0.72 if knee else 0.52) if sprawl else (0.65 if knee else 0.40)
+		var zeta := (0.72 if knee else 0.52) if sprawl else (0.30 if knee else 0.40)
 		var i_pair := 1.0 / (1.0 / b.inertia.z + 1.0 / parent.inertia.z)
 		var kp := i_pair * wn * wn
 		var kd := 2.0 * zeta * wn * i_pair
@@ -3860,14 +3865,14 @@ func _balance(dt: float) -> void:
 			alpha_ff = 0.0
 		if punching and leading_arm:
 			wn *= 1.18 if _strike == &"punch_heavy" else 1.02
-			zeta = (0.56 if forearm else 0.72) if _strike == &"punch_heavy" else 0.72
+			zeta = ((0.56 if forearm else 0.72) if _strike == &"punch_heavy" else 0.72) * lerpf(1.0, 1.5, clampf((Engine.physics_ticks_per_second - 60.0) / 60.0, 0.0, 1.0))
 			tau_max *= (1.44 if forearm else 1.38) if _strike == &"punch_heavy" else 1.24
 		if _strike == &"punch_heavy" and i == 1:
 			wn *= 1.39
 			tau_max *= 1.56
 		if _strike == &"kick_light" and _motion.tick >= 6 and _motion.tick <= 12 and i in [lead + 2, lead + 3]:
-			wn *= 1.85
-			tau_max *= 2.40
+			wn *= 2.6
+			tau_max *= 3.0
 			if i == lead + 3:
 				zeta = 0.42
 			alpha_ff = maxf(alpha_ff, 0.65)
