@@ -340,7 +340,13 @@ class Link extends RigidBody3D:
 				# FT-1: always enforce the angular stop/knee clamp, then guard
 				# the origin shift and rotated capsule bottom tip against
 				# entering a solid floor or active one-way deck.
-				pose.origin += _safe_shift(state, pose, shift)
+				# Grabbed/carrying pairs follow the grip joint (throw & carry
+				# poses legitimately press limbs toward the floor), so keep the
+				# original unguarded correction for them.
+				if is_instance_valid(fighter.grip) or fighter.held_by != null or fighter.carrying != null:
+					pose.origin += shift
+				else:
+					pose.origin += _safe_shift(state, pose, shift)
 			state.transform = pose
 
 	func _safe_shift(state: PhysicsDirectBodyState3D, next_pose: Transform3D, shift: Vector3) -> Vector3:
