@@ -208,7 +208,4 @@ func _surface(body: StaticBody3D, profile: Array, half_depth: float) -> void:
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
 	if deck not in [$MillDeck, $RightDeck, $ShedRoof]:
 		return
-	if dropping:
-		fighter.add_collision_exception_with(deck)
-	else:
-		fighter.remove_collision_exception_with(deck)
+	Contacts.drop_through(fighter, deck, dropping)

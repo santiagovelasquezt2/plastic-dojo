@@ -31,13 +31,6 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform bool mapped = true;
 uniform float response = 0.16;
-void vertex() {
-	// Restore the survey projection as the eye rises to the lower tread.
-	// The underside correction is stored in metres in the GLB's alpha channel.
-	// Both the offset and the fade thresholds are in local fighter heights.
-	float eye_height = (CAMERA_POSITION_WORLD.y - NODE_POSITION_WORLD.y) / length(MODEL_MATRIX[1].xyz);
-	VERTEX.x += (1.0 - COLOR.a) * (1.0 - smoothstep(0.73, 1.48, eye_height));
-}
 void fragment() {
 	vec4 sample_rgba = mapped ? texture(grain, UV) : vec4(0.502,0.502,0.502,1.0);
 	if (sample_rgba.a < 0.38) { discard; }
@@ -107,11 +100,20 @@ class Contacts:
 	static func strip(body: StaticBody3D, trace: Array, half_depth: float) -> void:
 		var faces := PackedVector3Array()
 		var span := Vector3.BACK * (2.0 * half_depth)
+		var slab_body: StaticBody3D
+		if body.is_in_group(&"one_way_platform"):
+			slab_body = ensure_solid_slab(body)
 		for i in range(1, trace.size()):
 			var a := Vector3(trace[i-1].x, trace[i-1].y, -half_depth)
 			var b := Vector3(trace[i].x, trace[i].y, -half_depth)
 			if body.is_in_group(&"one_way_platform"):
 				faces.append_array([a, b, b + span, a, b + span, a + span])
+				var drop := Vector3.DOWN * 0.35
+				var solid := ConvexPolygonShape3D.new()
+				solid.margin = 0.001
+				solid.points = [a, b, b + span, a + span, a + drop, b + drop,
+					b + span + drop, a + span + drop]
+				attach(slab_body, solid)
 				continue
 			var down := Vector3.DOWN * 0.4
 			var slab := ConvexPolygonShape3D.new()
@@ -122,46 +124,169 @@ class Contacts:
 		if not faces.is_empty():
 			var deck := ConcavePolygonShape3D.new()
 			deck.set_faces(faces)
+			deck.backface_collision = false
 			attach(body, deck)
+			body.move_child(body.get_child(-1), 0)
+
+	# FT-1: attach a downward-thickened convex slab on layer ONE_WAY_SOLID so
+	# spinning limbs and stacked slams cannot tunnel through hollow deck quads
+	# while layer-2 upward rays and get_faces() on child 0 stay untouched.
+	static func ensure_solid_slab(deck: StaticBody3D) -> StaticBody3D:
+		var existing := deck.get_node_or_null("SolidSlab") as StaticBody3D
+		if existing != null:
+			return existing
+		var slab := StaticBody3D.new()
+		slab.name = "SolidSlab"
+		slab.collision_layer = ActiveRagdollFighter.ONE_WAY_SOLID
+		slab.collision_mask = 0
+		deck.add_child(slab)
+		var stage := deck.get_parent()
+		if stage != null:
+			var list: Array = stage.get_meta(&"_one_way_decks", [])
+			if not list.has(deck):
+				list.append(deck)
+				stage.set_meta(&"_one_way_decks", list)
+		return slab
+
+	static func add_solid_segment(deck: StaticBody3D, start: Vector3, end: Vector3, depth: float) -> void:
+		var slab_body := ensure_solid_slab(deck)
+		var a := start + Vector3.FORWARD * depth
+		var b := end + Vector3.FORWARD * depth
+		var span := Vector3.BACK * (2.0 * depth)
+		var drop := Vector3.DOWN * 0.35
+		var solid := ConvexPolygonShape3D.new()
+		solid.margin = 0.001
+		solid.points = [a, b, b + span, a + span, a + drop, b + drop,
+			b + span + drop, a + span + drop]
+		attach(slab_body, solid)
+
+	static func drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
+		if dropping:
+			fighter.add_collision_exception_with(deck)
+		else:
+			fighter.remove_collision_exception_with(deck)
+		var slab := deck.get_node_or_null("SolidSlab") as PhysicsBody3D
+		if slab != null:
+			if dropping:
+				fighter.add_collision_exception_with(slab)
+			else:
+				fighter.remove_collision_exception_with(slab)
+
+	# FT-2: twin off-axis rays prevent Jolt triangle-edge seam misses.
+	static func cast_support(space: PhysicsDirectSpaceState3D, start: Vector3, finish: Vector3, mask: int) -> Dictionary:
+		var best := {}
+		var best_y := -INF
+		for offset in [Vector3.ZERO, Vector3(-0.025, 0, 0.001), Vector3(0.025, 0, -0.001)]:
+			var ray := PhysicsRayQueryParameters3D.create(start + offset, finish + offset, mask)
+			ray.hit_back_faces = false
+			var hit := space.intersect_ray(ray)
+			if not hit.is_empty() and hit.normal.y > 0.5 and hit.position.y > best_y:
+				best = hit
+				best_y = hit.position.y
+		return best
+
+	# FT-4: rescue a fighter who ended up below a solid WORLD floor inside the
+	# floor's horizontal footprint; genuine ring-outs still KO as usual.
+	static func handle_oob(stage: Node3D, fighter: ActiveRagdollFighter) -> bool:
+		var p := fighter.pelvis.global_position
+		var local := stage.to_local(p)
+		if local.y >= stage.kill_y and absf(local.x) <= stage.kill_x:
+			return false
+		if local.y < stage.kill_y and absf(local.x) <= stage.kill_x and fighter._last_safe_pos.is_finite():
+			var space := fighter.get_world_3d().direct_space_state
+			var top := maxf(p.y + 12.0, stage.global_position.y + 12.0)
+			var hit := cast_support(space, Vector3(p.x, top, p.z), p, ActiveRagdollFighter.WORLD)
+			if not hit.is_empty() and p.y < hit.position.y - 0.15:
+				var shift := fighter._last_safe_pos - p
+				print("[FALL_RESCUE] stage=%s fighter=%s from=%s to=%s" % [stage.name, fighter.name, p, fighter._last_safe_pos])
+				for part: RigidBody3D in fighter.bodies.values():
+					part.global_position += shift
+					part.linear_velocity = Vector3.ZERO
+					part.angular_velocity = Vector3.ZERO
+					part.reset_physics_interpolation()
+				fighter._prev_pelvis_y = fighter._last_safe_pos.y
+				return true
+		return false
 
 	static func update_actors(stage: Node3D, moving := false) -> void:
 		if moving:
 			for prop: WeaponProp in stage.get_tree().get_nodes_in_group(WeaponProp.GROUP):
 				if prop.get_world_3d() == stage.get_world_3d() and (prop.collision_mask & MOVING) == 0:
 					prop.collision_mask |= MOVING
+		var dt := stage.get_physics_process_delta_time()
 		for fighter: ActiveRagdollFighter in stage.get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
 			if fighter.get_world_3d() != stage.get_world_3d() or fighter.health <= 0:
 				continue
 			if stage.is_out_of_bounds(fighter.pelvis.global_position):
+				if handle_oob(stage, fighter):
+					continue
 				fighter.receive_hit(fighter, fighter.health, fighter.pelvis.linear_velocity, false)
 				continue
-			_support_fall(fighter, moving)
+			sync_one_way_support(stage, fighter, moving, false, dt)
 
-	# Run after the fighter's standing probe. At 25 m/s the hips can skip
-	# its entire 22 cm acceptance window. Let CCD catch the leading limbs
-	# on a descending or crumpled rig, respecting jump and hang releases.
-	static func _support_fall(fighter: ActiveRagdollFighter, moving: bool) -> void:
+	# Run after the fighter's standing probe. Sweeps from the previous pelvis
+	# height with twin seam-safe rays and enables the deck's solid downward
+	# slab on every limb when landing, standing, recovering, or stacked.
+	static func sync_one_way_support(stage: Node3D, fighter: ActiveRagdollFighter, moving: bool, allow_lift: bool, dt: float) -> void:
 		var hip := fighter.pelvis
+		var p := hip.global_position
+		var decks: Array = stage.get_meta(&"_one_way_decks", [])
+		var prev_y: float = p.y if is_inf(fighter._prev_pelvis_y) else fighter._prev_pelvis_y
 		var recovering := fighter.knocked_down or fighter._rise_time > 0.0
-		var falling := hip.linear_velocity.y < -5.0 or recovering
+		var pending_vy: float = fighter._impulse_vy if fighter._impulse_tick == Engine.get_physics_frames() else 0.0
+		var eff_vy: float = hip.linear_velocity.y + pending_vy
+		var rising_fast := eff_vy > 0.5
+		var active_deck: StaticBody3D = null
 		var catch_deck := false
-		if falling and fighter._drop_time <= 0 and not is_instance_valid(fighter.grip):
-			var start := hip.global_position
-			var ray := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN * 1.5, 2)
-			var hit := fighter.get_world_3d().direct_space_state.intersect_ray(ray)
-			if not hit.is_empty():
-				var gap: float = start.y - hit.position.y
-				catch_deck = recovering or gap > 0.7
+		if fighter._drop_time <= 0 and not is_instance_valid(fighter.grip):
+			var space := fighter.get_world_3d().direct_space_state
+			var start := Vector3(p.x, maxf(p.y, prev_y) + 0.12, p.z)
+			var hit := cast_support(space, start, Vector3(p.x, p.y - 1.65, p.z), ActiveRagdollFighter.PLATFORM)
+			if not hit.is_empty() and hit.collider is StaticBody3D and hit.collider.get_parent() == stage:
+				var deck := hit.collider as StaticBody3D
+				var gap: float = p.y - hit.position.y
+				var prev_gap: float = prev_y - hit.position.y
+				var retained: bool = (fighter._solid_deck == deck) or fighter.pelvis.get_collision_mask_value(ActiveRagdollFighter.PLATFORM)
+				var jumping_off := fighter._jumping and rising_fast
+				# Never turn on a one-way deck or its downward SolidSlab while a
+				# non-retained fighter is still rising through it from below.
+				if not jumping_off and not (not retained and rising_fast):
+					if retained and gap < 0.93:
+						catch_deck = true
+						active_deck = deck
+					elif prev_gap >= -0.05 and (recovering or gap >= 0.71 or (eff_vy < -1.0 and prev_gap >= 0.0)):
+						catch_deck = true
+						active_deck = deck
+					elif recovering and gap >= 0.0:
+						catch_deck = true
+						active_deck = deck
+				if catch_deck:
+					fighter._deck_grace_t = 0.04
+					if allow_lift and retained and gap < 0.71 and (not fighter.knocked_down or fighter._down_time <= 0):
+						var lift := clampf(20 + (0.795 - gap) * 180 - fighter._velocity().y * 20, 0, 90)
+						fighter._push(Vector3.UP * lift * dt)
+			elif fighter._deck_grace_t > 0.0 and fighter._solid_deck != null and not (fighter._jumping and rising_fast):
+				fighter._deck_grace_t = maxf(0.0, fighter._deck_grace_t - dt)
+				catch_deck = true
+				active_deck = fighter._solid_deck
+		else:
+			fighter._deck_grace_t = 0.0
+		fighter.set_solid_deck(active_deck if catch_deck else null, decks)
 		for part: RigidBody3D in fighter.bodies.values():
 			var mask := part.collision_mask
 			if moving:
 				mask |= MOVING
 			if catch_deck:
-				mask |= ActiveRagdollFighter.PLATFORM
-			elif part != fighter.bodies.ShinL and part != fighter.bodies.ShinR:
-				mask &= ~ActiveRagdollFighter.PLATFORM
+				mask |= ActiveRagdollFighter.PLATFORM | ActiveRagdollFighter.ONE_WAY_SOLID
+			else:
+				mask &= ~ActiveRagdollFighter.ONE_WAY_SOLID
+				if part != fighter.bodies.ShinL and part != fighter.bodies.ShinR:
+					mask &= ~ActiveRagdollFighter.PLATFORM
+				elif fighter._drop_time > 0 or is_instance_valid(fighter.grip) or not fighter._on_deck:
+					mask &= ~ActiveRagdollFighter.PLATFORM
 			if part.collision_mask != mask:
 				part.collision_mask = mask
+		fighter._prev_pelvis_y = p.y
 
 	# Each limb enters separately. Resolve one blow per actor, allowing Jolt to
 	# supply any part of the outgoing speed already transferred by the solid.
@@ -200,7 +325,4 @@ func _physics_process(_dt: float) -> void:
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
 	if deck != $LowerDeck and deck != $UpperDeck:
 		return
-	if dropping:
-		fighter.add_collision_exception_with(deck)
-	else:
-		fighter.remove_collision_exception_with(deck)
+	Contacts.drop_through(fighter, deck, dropping)
