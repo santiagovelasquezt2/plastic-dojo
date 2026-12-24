@@ -182,6 +182,7 @@ func _run_one(stage_name: String, players: int, mode_key: String, scen: String) 
 	run_label = "%s|%dP|%s|%s|%dHz" % [stage_name, players, mode_name, scen, hz]
 	rec = Recorder.new()
 	tick = 0
+	posed_at = 0
 	vp = SubViewport.new()
 	vp.size = Vector2i(1280, 720)
 	vp.own_world_3d = true
@@ -256,8 +257,11 @@ var stage_aabb_x := Vector2(INF, -INF)
 func _stage_info() -> void:
 	origin_x = stage.global_position.x
 	kx_raw = float(stage.get("kill_x"))
-	kx_world = kx_raw * 1.7
-	ky_world = stage.global_position.y + float(stage.get("kill_y")) * 1.7
+	# Same unit rule as ArenaCamera._stage_half_width: stages with their own
+	# is_out_of_bounds author world offsets, StageContacts stages local units.
+	var unit := 1.0 if stage.has_method(&"is_out_of_bounds") else 1.7
+	kx_world = kx_raw * unit
+	ky_world = stage.global_position.y + float(stage.get("kill_y")) * unit
 	var space := cam.get_world_3d().direct_space_state
 	surfaces.clear()
 	floor_left = INF
@@ -302,6 +306,7 @@ func _stage_info() -> void:
 
 # --- per tick sampling ------------------------------------------------------
 var _last_ids := []
+var posed_at := 0
 var _tick_cut := 0
 
 
@@ -388,7 +393,9 @@ func sample() -> void:
 			if rec.cut_grace > 0:
 				rec.flag("CUT_STEP_INFO", tick, step, "dpos=%s (documented cut/reset)" % d, hz)
 			else:
-				rec.flag("CAM_JUMP", tick, step, "dpos=%s frac=%.3f/tick cam=%s" % [d, step, pos], hz)
+				rec.flag("CAM_JUMP", tick, step, "dpos=%s frac=%.3f/tick cam=%s since_pose=%.2fs t=%.2fs" % [d, step, pos, (tick - posed_at) / float(hz), tick / float(hz)], hz)
+				if tick - posed_at > hz * 3 / 2:
+					rec.flag("CAM_JUMP_SETTLED", tick, step, "dpos=%s cam=%s t=%.2fs since_pose=%.2fs" % [d, pos, tick / float(hz), (tick - posed_at) / float(hz)], hz)
 		# jitter: velocity sign flips while subjects still
 		var v := d * hz
 		var still := true
@@ -480,7 +487,11 @@ func sample() -> void:
 					worst_hud = h
 					wname = "%s:%s sp=(%.0f,%.0f)" % [f.name, key, sp.x, sp.y]
 		if worst_off > 0.0:
-			rec.flag("OFFSCREEN", tick, worst_off, "%s px_over=%.0f cam=%s" % [wname, worst_off, pos], hz)
+			var od := "%s px_over=%.0f cam=%s pelvis=%s t=%.2fs since_pose=%.2fs" % [wname, worst_off, pos, f.pelvis.global_position, tick / float(hz), (tick - posed_at) / float(hz)]
+			rec.flag("OFFSCREEN", tick, worst_off, od, hz)
+			# Teleport transients are a harness effect; report what persists.
+			if tick - posed_at > hz * 3 / 2:
+				rec.flag("OFFSCREEN_SETTLED", tick, worst_off, od, hz)
 		if worst_hud > 0.0 and worst_off <= 0.0:
 			rec.flag("UNDER_HUD_STRIP", tick, worst_hud, "%s px_into_strip=%.0f cam=%s" % [wname, worst_hud, pos], hz)
 		# collision occlusion between camera and pelvis (ignore the fighter's own bodies)
@@ -540,6 +551,7 @@ func _report(ms: int) -> void:
 
 # --- pose helpers -------------------------------------------------------------
 func pose(f, p: Vector3, vel := Vector3.ZERO) -> void:
+	posed_at = tick
 	if stub_mode:
 		f.global_position = p
 		f.place(p)
