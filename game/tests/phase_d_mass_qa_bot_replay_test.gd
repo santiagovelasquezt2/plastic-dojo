@@ -43,6 +43,7 @@ var wall: float
 var events := {}
 var coverage := {}
 var rising := [&"", &""]
+var air_righted := {}
 var phase := [[], []]
 var stalled := [0, 0]
 var previous_hp: int
@@ -132,6 +133,7 @@ func _setup(gap: float, seconds: int, bot_seed: int) -> void:
 	stalled = [0, 0]
 	phase = [[], []]
 	rising = [&"", &""]
+	air_righted = {}
 	previous_hp = 100
 	prop = null
 	loose = null
@@ -174,7 +176,8 @@ func _setup(gap: float, seconds: int, bot_seed: int) -> void:
 	if scenario == "clay_pot":
 		# The rebound track follows a second, loose pot.
 		loose = preload("res://scenes/props/clay_pot.tscn").instantiate()
-		loose.position = Vector3(-4, .275, 0)
+		# Match origin/main 7.5 mm floor clearance (0.275 - 0.2675) for 0.78 clay pot height (0.4175 m).
+		loose.position = Vector3(-4, .216, 0)
 		loose.linear_velocity.y = objects.events.rebound.metrics.incoming_vy_mps.median
 		viewport.add_child(loose)
 	mode = Deathmatch.new()
@@ -361,6 +364,13 @@ func _sample() -> PackedByteArray:
 				and is_finite(f._down_time) and is_finite(f._rise_time), "finite clocks", index)
 		if rising[index] and not f.in_hitstun() and not f.knocked_down:
 			coverage[rising[index]] = true
+			events.recovered = tick
+		# A throw righted in the air lands on its feet with no get-up clip.
+		if f._air_recover >= 0:
+			air_righted[index] = true
+		elif air_righted.get(index, false) and not f.in_hitstun() and not f.knocked_down:
+			air_righted[index] = false
+			coverage.air_righted = true
 			events.recovered = tick
 		rising[index] = f._getup_clip
 		if f._jumping and f.pelvis.global_position.y > 3.0:
