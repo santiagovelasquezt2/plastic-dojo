@@ -123,13 +123,15 @@ func _throw(side: int, up: bool) -> void:
 				floor_tick = i
 				break
 			if i > step:
-				gravity_error = maxf(gravity_error, absf(b.pelvis.gravity_scale - 1))
+				gravity_error = maxf(gravity_error, absf(b.pelvis.gravity_scale - Fighter.TOSS_GRAVITY / 20.0))
 			await physics_frame
 			if i == 3 * step:
 				var v := b._velocity()
-				_check(v.y > 10 and absf(v.x * side / v.y - .35) < .08, "toss launch", v)
-		_check(peak_tick >= 30 * step and peak_tick <= 40 * step, "toss apex", [peak_tick, apex])
-		_check(gravity_error < .01 and b._ground_y < .1, "symmetric gravity and return to floor")
+				# U 11706: 9.92 m/s up; the lean keeps the victim clear.
+				_check(v.y > 8.8 and absf(v.x * side / v.y - Fighter.TOSS_LEAN) < .08, "toss launch", v)
+		# U 11706–11754: the apex falls 0.80 s after the release (48 ticks at 60 Hz).
+		_check(peak_tick >= 43 * step and peak_tick <= 53 * step, "toss apex", [peak_tick, apex])
+		_check(gravity_error < .01 and b._ground_y < .1, "one fitted curvature and return to floor")
 		_check(floor_tick - peak_tick >= peak_tick * .8, "toss descent", [peak_tick, floor_tick])
 		_check((b.pelvis.position.x - a.pelvis.position.x) * side > .8, "toss clears thrower")
 		var head_low := INF

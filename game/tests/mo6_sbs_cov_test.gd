@@ -143,6 +143,27 @@ func _glow() -> void:
 					_check(absf(bounds.get_center().x - at.x) < .06, "socket-centred flash")
 		fx.advance(1.0 / hz)
 		_check(fx.mesh.get_surface_count() == 0, "no lingering geometry", cue)
+	# Review 104: the mid-air righting halo hugs the curled fighter (reference
+	# ~.55 H across) and is much softer than the ground ring. Same cue, airborne flag.
+	var ground_widest := 0.0
+	fx.trigger(&"recovery_ring", at)
+	for i in 24 * step:
+		fx.advance(1.0 / hz)
+		if fx.mesh.get_surface_count() == 1:
+			ground_widest = maxf(ground_widest, fx.mesh.get_aabb().size.x)
+	fx.trigger(&"recovery_ring", at)
+	(fx._bursts.back() as CombatVFX.Effect).airborne = true
+	var widest := 0.0
+	var peak := 0.0
+	for i in 24 * step:
+		fx.advance(1.0 / hz)
+		if fx.mesh.get_surface_count() == 1:
+			widest = maxf(widest, fx.mesh.get_aabb().size.x)
+			var colors: PackedColorArray = fx.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+			for c in colors:
+				peak = maxf(peak, c.a)
+	_check(widest > .25 * ground_widest and widest < .6 * ground_widest, "air halo is compact", [widest, ground_widest])
+	_check(peak < .7, "air halo is soft", peak)
 	fx.free()
 
 

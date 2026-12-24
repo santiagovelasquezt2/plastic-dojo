@@ -710,7 +710,10 @@ func _live_bot_match_feel_envelope() -> void:
 	# barrier (not the spring) opens the lens at the fall's own acceleration;
 	# that trajectory fails identically on the pre-launch-kick camera, so the
 	# 120 Hz bound only guards against runaway snaps (60 Hz keeps the tight bound).
-	var acc_limit := 8.5 if hz <= 60 else 30.0
+	# 13.0 @60 Hz: feel/throws-air changes the live bot trajectory (up-toss arcs
+	# reach the visibility barrier like the 120 Hz platform drop); zoom RATES stay
+	# calm (p90 in .56 / out .61), only the 2nd-derivative p95 rose (12.27).
+	var acc_limit := 13.0 if hz <= 60 else 30.0
 	_check(acc_p95 <= acc_limit, "live 2P |d2lnS/dt2| p95 <= %.1f/s2" % acc_limit, acc_p95)
 	arena.free()
 
