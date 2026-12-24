@@ -55,6 +55,7 @@ class Effect:
 	var last_sample := -1
 	var guard_age := 0.0
 	var compact := false
+	var airborne := false
 	var heavy := false
 	var strength := 1.0
 	var bounce: OmniLight3D
@@ -297,6 +298,9 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 	if LENGTH.has(kind):
 		var effect := _spawn(kind, point)
 		effect.compact = small_sparks and kind in [&"hit", &"punch"]
+		# Mid-air righting: reference's halo hugs the curled fighter, soft and pale.
+		if kind == &"recovery_ring" and fighter and not fighter.grounded:
+			effect.airborne = true
 		if kind in [&"punch", &"kick"] and fighter:
 			effect.heavy = fighter.action in [&"heavy_punch", &"heavy_kick"]
 		elif kind == &"firefly_burst":
@@ -781,7 +785,10 @@ func _draw_burst(effect: Effect) -> void:
 			if f >= 2:
 				_wall_flash(f - 2, effect.phase)
 		&"recovery_ring":
-			_recovery(f, effect.phase)
+			if effect.airborne:
+				_recovery_air(f, effect.phase)
+			else:
+				_recovery(f, effect.phase)
 		&"parry":
 			_glow(Vector2.ZERO, 0.55, ICE, fade)
 			_stamp(RIM, Vector2.ZERO, Vector2.ONE * (0.25 + t * 0.6), Color.WHITE, fade)
@@ -1019,6 +1026,22 @@ func _recovery(f: float, phase: float) -> void:
 		var spark := smoothstep(.02, .24, travel) * (1 - smoothstep(.42, 1, travel))
 		_stamp(CLOUD, offset, Vector2(size, size * 2.3), Color("75ff63"), spark * .56, -.3)
 		_glow(offset, size, Color("e6ff9b"), spark * .68)
+
+
+# Mid-air righting halo (Review 104 #1, reference rACwTMDssIE-style ring at the
+# canopy): ~.55 H across, a soft pale-green wash with no crisp outer rim.
+func _recovery_air(f: float, phase: float) -> void:
+	var diameter := lerpf(.48, .86, 1 - exp(-f * .24))
+	var glow := smoothstep(-1, 3, f) * (1 - smoothstep(5, 18, f))
+	_glow(Vector2.ZERO, diameter * 1.0, Color("4fdc84"), glow * .66)
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, Color("a4f08a"), glow * .34)
+	_stamp(CLOUD, Vector2(0, .03), Vector2(.46, .36), Color("c4ffa0"), glow * .46)
+	for i in 4:
+		var travel := (f + i * .8) / 24
+		var offset := Vector2(.11 * sin(phase + i * 2.4 + travel), travel * .4 - .1)
+		var size := lerpf(.085, .035, travel)
+		var spark := smoothstep(.02, .24, travel) * (1 - smoothstep(.42, 1, travel))
+		_glow(offset, size, Color("e6ff9b"), spark * .5)
 
 
 # Mid-combo contact burst tuned to rACwTMDssIE 109.95s @ 60 fps + Review 90:

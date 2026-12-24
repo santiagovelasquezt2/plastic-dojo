@@ -53,6 +53,7 @@ var last_tip: Vector3
 # feel_up_toss: the captive is hands-off. The air recovery opens by itself at
 # the ring (docs/feel/throws_air_control.md).
 var feel_tech := false
+var feet_frame := 0.0
 var contact_take := false
 var impact_tick := -1
 var landing_tick := -1
@@ -1167,7 +1168,17 @@ func _drive_fighter(f: int, edge: bool) -> void:
 		if p2.air_control_state() == &"recovering":
 			_once("recover")
 		elif observed.has("recover") and not p2.knocked_down and p2.grounded:
+			if not observed.has("feet"):
+				feet_frame = f
 			_once("feet")
+		if observed.has("feet"):
+			# Reference follows the toss with a strike on the landed fighter
+			# (combo popup + gold contact flash): close in and punch.
+			var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
+			p1.set_move(signf(gap) if absf(gap) > .55 * p1.H else 0, true)
+			if edge and f >= feet_frame + 8 and absf(gap) < .75 * p1.H and not observed.has("strike"):
+				p1.press(&"punch")
+				_once("strike")
 	if v.y < -5:
 		_once("descent")
 	if observed.has("descent") and not observed.has("floor"):

@@ -116,7 +116,7 @@ The stick had no effect on a thrown fighter before this lane, and none on its bo
 
 All in `game/scripts/physics/active_ragdoll_fighter.gd`. Motion stays physical: impulses, gravity scale, a torque-driven righting spin and the existing joint motors. No clip is played.
 
-1. **Up toss refit (new in this pass).** `TOSS_SPEED` 9.92 m/s vertical, `TOSS_LEAN` 0.446 (4.4 m/s sideways, unchanged from before so the victim still clears the thrower), `TOSS_GRAVITY` 12.46 through the whole flight. Apex 0.78 s, ring 1.02 s, feet 1.73 s against 0.80 / 1.00 / 1.65 s in U. See `compare/feel_throws_sonnet/v1/up_toss_arc.png`.
+1. **Up toss refit (new in this pass).** `TOSS_SPEED` 9.92 m/s vertical, `TOSS_LEAN` 0.446 (4.4 m/s sideways; Review 104 pass trimmed it to 0.36, 3.6 m/s, the least that still passes the 0.8 m clearance check in qa_replay_weapons_grabs_test), `TOSS_GRAVITY` 12.46 through the whole flight. Apex 0.78 s, ring 1.02 s, feet 1.73 s against 0.80 / 1.00 / 1.65 s in U. See `compare/feel_throws_sonnet/v1/up_toss_arc.png`.
 2. **Air control states.** `air_control_state()` reports `grounded`, `held`, `steer` (own jump), `helpless` (thrown or launched), `recovering` (after the ring) or `action`. `air_steer_authority()` is 1.0 in a jump, 0 while helpless and `RECOVER_STEER` (0.55) once righting.
 3. **Own-jump lean.** `_update_air_lean` tips the whole doll toward the stick by up to 24° with the hands ahead and the shoes trailing (A_m6 1.83–2.47 s). It reads within 6 frames, flips with the stick, and is exactly zero for a neutral jump or a running jump with the stick held forward.
 4. **Helpless window.** The stick does nothing to a thrown fighter's arc or pose before the ring. A test holds the stick for the whole flight and compares horizontal velocity and height frame by frame against a flight with no input.
@@ -137,3 +137,11 @@ All in `game/scripts/physics/active_ragdoll_fighter.gd`. Motion stays physical: 
 - **In-flight pose.** Reference limbs hang looser than ours around the apex (U 11757–63). Joint motors at 0.15 are still a little stiff in the legs.
 - **Wall rebounds and the ring on the ground (D).** Untouched. R/H wall timings already match. A non-high wall rebound (H) now lands on the feet after the ring, with no floor slide, as in H 10359–10407; `mo6_wall_rebound_test` and `phase_d_mass_qa_bot_replay_test` were updated for that.
 - **Lean gate (Dec 23 PM).** `physics_gameplay_1to1_test` replays reference jump inputs. The lean answers only a stick that starts or reverses in the air (`_takeoff_side`).
+
+## Review 104 pass (v3)
+
+- **Mid-air righting ring** (`CombatVFX._recovery_air`): same `recovery_ring` cue, but when the emitting fighter is airborne the effect is flagged `airborne` and draws a compact (~0.5 to 0.86 of a fighter-height across), soft pale-green wash with no crisp rim, peak alpha under 0.7. The ground/get-up ring (feel/getup halo) is untouched. `mo6_sbs_cov_test._glow` asserts the air halo is under 0.6 of the ground ring's width and soft.
+- **Landing flash**: in reference the gold flash after an up toss is the thrower's follow-up strike (combo popup), not a landing burst. The recording script now closes in and punches once the victim has landed (`record_gameplay_sbs.gd`, feel_up_toss), so the sbs shows the same stagger + flash.
+- **Pot throw 4x badge / shatter**: badge style lives in `combat_hud.gd` (ui/small-anims-v2, audited by combo_hud_test) and was left alone; the pot-shatter flash already fires (v3 frame 182).
+- **Up toss lean** 0.446 to 0.36 (reference is near vertical, vx -0.46 m/s; 0.30 failed the 0.8 m clearance check).
+- Still open: looser leg motors at the apex, ring-on-ground case D.
