@@ -521,7 +521,11 @@ func _fighter_fuzz() -> void:
 						7:
 							f.set_aim(Vector2.from_angle(rng.randf() * TAU) * rng.randf())
 						8:
-							f.overhead_grab = rng.randf() < .3
+							# A grab style is chosen before the grip latches; the game
+							# never changes it during a carry.
+							var overhead := rng.randf() < .3
+							if not is_instance_valid(f.carrying):
+								f.overhead_grab = overhead
 						9:
 							if rng.randf() < .12:
 								f.health = rng.randi_range(0, 100)
