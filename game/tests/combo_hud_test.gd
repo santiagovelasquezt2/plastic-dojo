@@ -200,7 +200,12 @@ func _test_vfx_sparks_and_pot_orb(hz: int) -> void:
 	# narrow plume rising to about 1.5 H that still holds at f=8 (frame 127).
 	vfx.trigger(&"punch", Vector3.ZERO)
 	(vfx._bursts.back() as FX.Effect).follow_up = true
-	for i in range(4 * ticks + 1):
+	# Review 118: reference snaps to near-full height on the impact frame itself.
+	vfx.advance(step)
+	var u0 := vfx.mesh.get_aabb()
+	_expect(u0.size.y >= 0.95 * FX.H and u0.size.x < 0.8 * FX.H,
+			"follow-up plume near full height on the impact frame", Vector2(u0.size.x, u0.size.y) / FX.H)
+	for i in range(4 * ticks):
 		vfx.advance(step)
 	var u4 := vfx.mesh.get_aabb()
 	_expect(u4.size.x < FX.H and u4.size.y >= 1.0 * FX.H and u4.size.y <= 1.5 * FX.H,

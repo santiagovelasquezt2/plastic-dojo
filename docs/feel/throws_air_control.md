@@ -172,3 +172,10 @@ All in `game/scripts/physics/active_ragdoll_fighter.gd`. Motion stays physical: 
 - **Cause (render scenario, not physics)**: the merged glade stage made the upper-right branch a solid one-way deck. The sbs script jumped the carrier at f=235 while walking right, so the jump landed on the branch (y 4.4) and the carrier never reached the victim. Fixed in `record_gameplay_sbs.gd`: the carrier walks up to the landing point on the deck and does not jump.
 - **Cause 2 (real VFX regression from the main merge)**: main's grounded-strike glint damping (`effect.strength = .32` on a first reach) also applied to the follow-up strike on a toss victim, shrinking the tall dual-lobe plume. `CombatVFX.trigger` now sets `strength = 1.0` when `strike_after_throw` is set.
 - Render: `compare/feel_throws_air_sonnet/v8/` (sheet, sbs.mp4, landing_strike_frames120-127.png). Flash starts n=123 like reference, with the `1x` badge and a tall plume.
+
+## Review 118 follow-up (v9) — landing strike plume
+- **Root cause**: in the up-toss scenario the follow-up strike was flagged `grounded_strike` (victim just landed, attacker striking), so it drew the compact saturated-orange `_ground_contact` orb and `_melee_plume` never showed. `CombatVFX.trigger` now clears `grounded_strike` and `delay` for `strike_after_throw` strikes, so they draw via `_melee` + `_melee_plume`.
+- **Snap**: plume starts at 75% reach on f=0 (full by f=2) instead of rising over 4 frames; `combo_hud_test` now asserts height >= 0.95 H and width < 0.8 H on the impact frame (plus the existing f=4 / f=8 bounds).
+- **Shape/colour**: outer column up to ~1.4 H, lean reduced (0.10) so it reads vertical; plume layers and the `_melee` fireball layers (lerp 0.55 toward cream) are pale cream / white-gold rather than orange-amber.
+- Remaining: frame 123 itself is still slightly more compact than reference in the 30 fps sheet; the bloom around it is narrower than reference's. Leg motors at apex, ring-on-ground, pot-hit offset and up-toss drift not attempted (no new reference evidence this pass).
+- Render: `compare/feel_throws_air_sonnet/v9/` (sheet, sbs.mp4, landing_strike_frames120-127.png).
