@@ -64,7 +64,7 @@ def textures():
     # Luminous golden-cream backlit opening preserving console's warm golden sunset gradient.
     aperture = np.exp(-((u-2.0)/20.5)**2 - ((v-10.2)/22.5)**2)
     glow = 1 - (1-aperture)**2
-    glow *= 1-.16*np.exp(-((u+13)/5.5)**2-((v-16.5)/7.5)**2)
+    glow *= 1-.05*np.exp(-((u+13)/5.5)**2-((v-16.5)/7.5)**2)
     haze = np.exp(-((v-.4)/2.8)**2)
     sky = np.array([130,111,81]) + glow[:,:,None]*np.array([162,145,35])
     # Broad white-gold bloom core above the waterline and up through the canopy gap.
