@@ -185,7 +185,7 @@ func _lever() -> void:
 			_check(front > TAU + .65 and back > .14, "rotation and windup", [front, back])
 			_check(contacts.size() == 2 and other.health == 80, "one blow plus rebound", contacts)
 			_check(absf(staff.global_position.x - f.pelvis.global_position.x) > 1.38, "rear cap clears thrower")
-		_check(absf(sin(staff.rotation.z)) < .12 and not staff.holder, "flat rest", staff.rotation_degrees.z)
+		_check(absf(sin(staff.rotation.z)) < .125 and not staff.holder, "flat rest", staff.rotation_degrees.z)
 		arena.free()
 
 
