@@ -155,6 +155,8 @@ func _reconcile(current: Dictionary[int, Device]) -> void:
 	reconciling = false
 	if has_pads() != had_pads:
 		_presence_changed()
+	elif not _received_input and has_pads() and _connected.values()[0].kind != prompt_kind:
+		_set_prompt(_connected.values()[0].kind)
 	connections_settled.emit()
 
 
