@@ -80,7 +80,7 @@ void fragment() {
 		rgb = sum / 16.0;
 	}
 	// Apply subtle cool slate-grey mist veil on far-left crag and soft milky ground fog on right.
-	vec3 crag_mist = OUTPUT_IS_SRGB ? vec3(0.092, 0.100, 0.112) : vec3(0.009, 0.010, 0.012);
+	vec3 crag_mist = OUTPUT_IS_SRGB ? vec3(0.094, 0.096, 0.099) : vec3(0.009, 0.0094, 0.0098);
 	vec3 ground_mist = OUTPUT_IS_SRGB ? vec3(0.185, 0.205, 0.195) : vec3(0.028, 0.034, 0.031);
 	rgb = mix(rgb, crag_mist, clamp(left_veil, 0.0, 0.34));
 	rgb = mix(rgb, ground_mist, clamp(right_wisp, 0.0, 0.48));
