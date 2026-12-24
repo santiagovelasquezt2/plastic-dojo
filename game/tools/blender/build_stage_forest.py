@@ -338,6 +338,11 @@ def carving(lean):
         power *= 1-.32*spot(0,3,18,5)-.24*spot(-9,18,7,6)
         power *= 1-.34*spot(-22,42,10,19)-.17*spot(3,46,14,4)
         power *= 1-.11*spot(2,14,4,8)
+        # v12: console's centre face has deeper relief shadow than flat key light gives:
+        # stretch local contrast about the face's mid-tone and drop the flanks of the
+        # nose and the underside of the lower lip into shade.
+        power *= 1-.30*spot(-17,12,7,17)-.26*spot(18,10,8,15)-.40*ridge(lip-9.5,2.4)*ridge(x,20)
+        power = 36+(power-36)*(1+.45*spot(0,24,62,52))
         power *= 1-.76*ridge(ax-9,3.5)*ridge(y-25,1.6)
         gleam = 56*spot(3,17,1.3,4.1)+31*spot(2,10,1.9,1.5)+26*spot(-10,21,2.4,1.4)
         gleam += 154*spot(8,49,2.4,1.45)+118*spot(-6,50,3,1.35)+73*spot(10,38,5,1.1)
@@ -779,6 +784,9 @@ def timber():
                 cut += (x-362)*.42
             if j>=3:
                 c = tint((c[0]*.92,c[1]*1.14,c[2]*.96),.84+.42*abs(x-293)/79)
+                if j in (3,4,5):
+                    # v11b: lift the visible front face to console's dull warm brown.
+                    c = (c[0]*2.25,c[1]*1.75,c[2]*1.55)
             light = (0.94 if j<3 else 0.96)*k*timber_rng.uniform(.74,1.12)
             # Keep the front and back sections in order around the chipped end.
             u = x+cut*(1 if x==234 else -1)
@@ -1038,8 +1046,8 @@ def boulder(x,y,d,w,h,col,rim=0):
         # Four faceted vertical bands: flat slanted upper plane -> bevel ridge -> steep dark face -> base
         rows = []
         for i, (sc, y_off, z_off, shade) in enumerate([
-            (.02, -.74, .10, 1.05),
-            (.58, -.68, .12, 1.18),
+            (.02, -.74, .10, .78),
+            (.58, -.68, .12, .88),
             (.96, -.20, .02, .48),
             (1.04, .48, -.08, .16),
             (.82, .96, -.12, .08),
@@ -1115,7 +1123,7 @@ def background():
     # Keep nocturnal dark sky backdrop; neutral olive-taupe valley & muted cool grey-blue left crag.
     for a,b,w,h,col in [(280,36,88,78,[11,12,5]),(232,160,71,69,[63,60,44]),
                         (152,191,50,60,[35,38,22]),(484,214,59,73,[93,108,53]),
-                        (317,138,32,53,[34,44,18]),(58,166,64,44,[32,37,40]),
+                        (317,138,32,53,[34,44,18]),(58,166,64,44,[34,34,34]),
                         (521,182,21,31,[32,35,18]),(618,65,42,34,[62,63,43])]:
         color += bell(u,v,a,b,w,h)[...,None]*col
     # Tighter warm bokeh glows behind the left statue (broken up by lacy canopy).
@@ -1132,6 +1140,11 @@ def background():
     color += bell(u,v,315,69,69,18)[...,None]*[10,11,6]
     color *= (1-.16*bell(u,v,225,140,28,18))[...,None]
     color += bell(u,v,278,28,79,41)[...,None]*[10,11,5]
+    # v11b: kill the flat pale glow wall above the beam and the valley glow's upward tail
+    # left of the pale trunk (console L~9 at x 210-238, L~15-25 at x 270-350, y 55-75).
+    color *= (1-.60*bell(u,v,305,63,82,15)-.66*bell(u,v,222,64,20,15))[...,None]
+    # Two narrow backlit streaks glimpsed through the leaves (console L~35-42).
+    color += (bell(u,v,292,70,13,3.5)+.8*bell(u,v,311,59,5,4))[...,None]*[15,16,8]
     # Two sheared layers of rolling mist catch the green light. Use the
     # broad bank to warp the fine wisps so their outlines coil together.
     clearing = bell(u,v,498,209,57,51)
@@ -1150,9 +1163,9 @@ def background():
               (485,307,83,26,41,(66,73,71),.8),(501,304,54,27,36,(37,41,27)),
               (168,293,113,32,17,(42,38,26)),
               # Crisp faceted dark-grey bottom-right foreground boulder slabs.
-              (544,338,-86,32,17,(30,31,29),-.85),
-              (505,346,-91,22,12,(33,34,32),-.85),
-              (479,352,-97,15,12,(32,33,31),-.85)]:
+              (532,338,-86,32,17,(24,25,23),-.85),
+              (493,346,-91,22,12,(26,27,25),-.85),
+              (469,352,-97,15,12,(25,26,24),-.85)]:
         boulder(*b)
     # Softened cool slate-grey mist-veiled far-left mountain crag (no harsh vertical striations).
     for x,y,d,w,h in [(51,151,302,17,43),(61,164,294,17,33),(42,186,270,25,19),
@@ -1169,10 +1182,10 @@ def background():
                 # Mute vertical contrast and blend a subtle cool slate-grey mist veil.
                 rough = .92+.14*cos(j*3.7+x)+.12*sin(i*2.3-j*4.5)
                 fog = exp(-((v-169+2*sin(a*.11))/16)**2-((a-59)/36)**2)
-                c = tint((23+16*fog,25+20*fog,27+22*fog),(.64+.36*rough)*(1-.26*t))
+                c = tint((24+16*fog,24+17*fog,24+17*fog),(.64+.36*rough)*(.80+.30*sin(pi*min(1,t*1.4))-.12*t))
                 if x < 95:
                     veil_k = 0.28 + 0.18*fog
-                    c = tuple((1-veil_k)*ch + veil_k*m for ch, m in zip(c, (24, 27, 30)))
+                    c = tuple((1-veil_k)*ch + veil_k*m for ch, m in zip(c, (25, 25, 26)))
                 if x>100:
                     c = tuple(.88*a+b*t for a,b in zip(c,(21,19,16)))
                 row.append((p,c,(a/51,.02+.47*t)))
@@ -1343,6 +1356,8 @@ def canopy():
             (204,34,30,24,46,(9,10,5.5)),(250,42,32,22,48,(11,12,6.5)),
             (288,46,30,20,44,(12,13,7)),(326,38,32,22,43,(13,15,7.5)),
             (366,46,30,24,42,(15,17,8.5)),(404,44,24,26,44,(11,12,6.5)),
+            (246,52,22,16,47,(15,17,8)),(282,60,24,14,46,(17,19,9)),
+            (322,58,22,14,45,(16,18,8.5)),(350,66,18,12,45,(13,14,7)),
             (436,36,28,26,45,(9,10,5.5)),(480,28,34,26,46,(9,10,5.5)),
             (536,34,38,28,46,(10,11,6.5)),(586,42,36,26,47,(11,12,6.5)),
             # Airy lacy sprays strictly edging the misty valley & bokeh behind left statue.
