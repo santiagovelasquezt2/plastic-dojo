@@ -95,13 +95,17 @@ def textures():
         draw.line((a,b,a+1,b+90),fill=(c,c-11,c-17),width=rng.randint(1,3))
     draw.rectangle((1,2,158,478),outline=(27,20,18),width=8)
     # 功夫 in two vertical brush groups.
+    glyphs = Image.new("L",(160,480),0)
+    gdraw = ImageDraw.Draw(glyphs)
     for points in [[(23,87),(68,82)],[(47,84),(45,151)],[(18,161),(72,141)],
                    [(65,105),(132,99),(123,167),(114,182),(96,172)],
                    [(91,65),(85,117),(74,158),(49,189)],
                    [(37,298),(120,293)],[(19,333),(137,326)],
                    [(81,261),(77,328),(65,356),(42,379),(20,390)],
                    [(80,331),(103,367),(134,385)]]:
-        draw.line(points,fill=(80,68,60),width=11,joint="curve")
+        gdraw.line(points,fill=255,width=11,joint="curve")
+    # Reference's glyphs are low-contrast and soft: blur the strokes on their own layer.
+    sign.paste(Image.new("RGB",(160,480),(96,84,76)),(0,0),glyphs.filter(ImageFilter.GaussianBlur(1.6)).point(lambda v:int(v*.95)))
     for a in (24,136):
         for b in (24,455):
             draw.ellipse((a-6,b-6,a+6,b+6),fill=(22,16,12))
@@ -477,7 +481,7 @@ def decks():
                     back,w,a = -.58,.066,-1.9205
                     b,slope,tilt = 1.581,-.23,-.012
             def board(x,z,dy=0):
-                return (a+x+skew*z,b+(x+skew*z)*slope+tilt*z+dy,z)
+                return (a+x+skew*z,b+(x+skew*z)*slope+tilt*z+dy+lift,z)
             # Clipped corners, uneven end grain and a splinter missing from the lip.
             nick = r(-.43,.5)*w
             outline = [(-w,back+.033),(-w*.67,back),(w,back+r(.01,.06)),
@@ -485,7 +489,13 @@ def decks():
                        (nick,front-r(.012,.067)),(nick-.011,front-.008),
                        (-w,front-r(0,.042 if high or i else 0))]
             depth = r(.028,.038) if high else r(.029,.037)
-            tone = tint((112,89,58) if high else (115,95,72),r(.79,1.12))
+            # Reference's left branch planks are chunkier, darker blocks with clear
+            # gaps and a slight upward curve at the tip. Scale only (no new r() draws).
+            lift = 0.0
+            if not high:
+                depth *= 1.55
+                lift = .026*(max(0,3-i)/3)**2
+            tone = tint((112,89,58) if high else (115,95,72),r(.79,1.12)*(1 if high else .84))
             # Planar n-gons retain the concave notch when Blender triangulates.
             verts, uvs, colors, faces = batches["timber"]
             for dy,c in [(0,tone),(-depth,(37,29,23) if high else (41,30,22))]:
@@ -497,7 +507,7 @@ def decks():
                     colors.append((*c,255))
             for j,(x,z) in enumerate(outline):
                 nx,nz = outline[(j+1)%len(outline)]
-                cut = (126,102,71) if not high and 3 <= j <= 7 else (57,43,32)
+                cut = (98,78,54) if not high and 3 <= j <= 7 else (57,43,32)
                 quad("timber",[board(x,z),board(nx,nz),board(nx,nz,-depth),
                                board(x,z,-depth)],cut,(.19,.035))
             for pos in (-.105,.137):
