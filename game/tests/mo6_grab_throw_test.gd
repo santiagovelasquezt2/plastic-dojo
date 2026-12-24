@@ -238,16 +238,19 @@ func _fragments() -> void:
 		var count := 0
 		for part in debris.get_children():
 			if part is RigidBody3D:
+				var collider := part.get_child(0) as CollisionShape3D
 				var mesh := part.get_child(1) as MeshInstance3D
-				var shape := part.get_child(0).shape as ConvexPolygonShape3D
-				var size := 1.0 if kind == "crate" else .54
-				_check(mesh.scale.is_equal_approx(Vector3.ONE * size), "chip dimensions", kind)
+				var shape := collider.shape as ConvexPolygonShape3D
+				var base_size: float = 1.0 if kind == "crate" else debris.CHIP_SCALE
+				var chunk_mul: float = debris.HALF_SCALE if kind != "crate" and count in debris.HALF_INDICES else 1.0
+				_check(mesh.scale.is_equal_approx(Vector3.ONE * base_size * chunk_mul), "chip dimensions", [kind, count])
+				_check(collider.scale.is_equal_approx(Vector3.ONE * chunk_mul), "chip collider scale", [kind, count])
 				# The simplified convex envelope extends past some curved
 				# faces. Compare to the same envelope in mesh coordinates.
 				var envelope := mesh.mesh.create_convex_shape(true, true)
 				_check(envelope.points.size() == shape.points.size(), "chip vertices", kind)
 				for i in mini(envelope.points.size(), shape.points.size()):
-					_check(shape.points[i].is_equal_approx(envelope.points[i] * size), "chip hull scale", kind)
+					_check(shape.points[i].is_equal_approx(envelope.points[i] * base_size), "chip hull scale", kind)
 				count += 1
 		_check(count > 0, "physical fragments", kind)
 		debris.free()
