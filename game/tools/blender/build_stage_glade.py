@@ -87,12 +87,12 @@ def textures():
                           for s,t in [(0,0),(.3,.31),(.71,.32),(1,0),(.72,-.30),(.24,-.21)]],
                          (c,c,c,255))
     im.resize((192,192),Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(1.45)).save(TEX/"leaf.png")
-    sign = Image.new("RGB", (160, 480), (57,43,37))
+    sign = Image.new("RGB", (160, 480), (43,33,28))
     draw = ImageDraw.Draw(sign)
     for i in range(260):
         a,b=r(0,160),r(0,480)
-        c=int(r(38,77))
-        draw.line((a,b,a+1,b+90),fill=(c,c-12,c-19),width=rng.randint(1,3))
+        c=int(r(26,60))
+        draw.line((a,b,a+1,b+90),fill=(c,c-11,c-17),width=rng.randint(1,3))
     draw.rectangle((1,2,158,478),outline=(27,20,18),width=8)
     # 功夫 in two vertical brush groups.
     for points in [[(23,87),(68,82)],[(47,84),(45,151)],[(18,161),(72,141)],
@@ -101,11 +101,25 @@ def textures():
                    [(37,298),(120,293)],[(19,333),(137,326)],
                    [(81,261),(77,328),(65,356),(42,379),(20,390)],
                    [(80,331),(103,367),(134,385)]]:
-        draw.line(points,fill=(102,87,77),width=11,joint="curve")
+        draw.line(points,fill=(80,68,60),width=11,joint="curve")
     for a in (24,136):
         for b in (24,455):
             draw.ellipse((a-6,b-6,a+6,b+6),fill=(22,16,12))
             draw.ellipse((a-4,b-5,a+3,b),fill=(113,92,66))
+    wrng = random.Random(9917)  # separate stream: leaves the main rng sequence untouched
+    wr = lambda a,b: wrng.uniform(a,b)
+    # Weathering: dark rain streaks, pale chipped paint flecks over the glyphs,
+    # and soot in the corners so the board reads as old, not freshly painted.
+    for i in range(70):
+        a,b=wr(4,156),wr(4,440)
+        draw.line((a,b,a+wr(-2,2),b+wr(30,150)),fill=(21,15,13),width=wrng.randint(1,4))
+    for i in range(120):
+        a,b=wr(8,152),wr(8,472)
+        w=wrng.randint(1,3)
+        draw.rectangle((a,b,a+w,b+wrng.randint(1,3)),fill=(31,24,21))
+    for i in range(55):
+        a,b=wr(10,150),wr(60,420)
+        draw.ellipse((a,b,a+wrng.randint(2,5),b+wrng.randint(2,4)),fill=(43,34,30))
     sign.filter(ImageFilter.GaussianBlur(1.2)).save(TEX/"plaque.png")
 
 
