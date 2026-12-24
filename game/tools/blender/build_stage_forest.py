@@ -24,6 +24,12 @@ rand = rng.uniform
 noise_rng = np.random.default_rng(323)
 batches = defaultdict(lambda: ([], [], [], []))
 WHITE = (255, 255, 255)
+WIDE_STRIDE = int(__import__('os').environ.get('WIDE_STRIDE', 8))
+LEAN_GAIN = float(__import__('os').environ.get('LEAN_GAIN', .6))
+LEAN_LIFT = float(__import__('os').environ.get('LEAN_LIFT', .20))
+FAN_FLAT = float(__import__('os').environ.get('FAN_FLAT', .6))
+FACE_STRIDE = int(__import__('os').environ.get('FACE_STRIDE', 16))
+FACE_GAIN = float(__import__('os').environ.get('FACE_GAIN', .3))
 LEAN_DEPTH = float(__import__('os').environ.get('LEAN_DEPTH', 215))
 
 
@@ -84,6 +90,8 @@ def carving(lean):
         k = (1+depth/F)/(1+LEAN_DEPTH/F)
         ox, oy, scale, depth = 320+(ox-320)*k, 180+(oy-180)*k, scale*k, LEAN_DEPTH
     def point(u,v,d):
+        if lean:
+            u *= .95  # v18: reference's tilted head is narrower
         x = ox + scale*(u*cos(angle)-v*sin(angle))
         y = oy + scale*(u*sin(angle)+v*cos(angle))
         # The inward turn of the temple foreshortens the far jamb.
@@ -482,14 +490,14 @@ def carving(lean):
         if joint == 35:
             seam -= 3.45*ridge(x,17)
         # Wider, softer beveled groove instead of razor-thin black pencil line.
-        power *= 1-(.37+.09*np.tanh(wear))*ridge(seam,2.25)
+        power *= 1-(.37+.09*np.tanh(wear)+(.15 if not lean else 0))*ridge(seam,2.25)  # v18: deeper reference block seams
         power += wet*ridge(seam-2.3,1.05)*(.17*power+7)
         power += wet*ridge(seam+2.5,1.05)*(.08*power+3)
     # Soft eroded vertical masonry grooves (matching block joints without darkening the brow).
     for vx, vy0, vy1 in [(-62,-85,75),(62,-85,75),(0,-85,-50),(0,35,75),(-18,0,35),(18,0,35)]:
         vseam = x - vx + 0.40*wear
         vmask = ((y >= vy0) & (y <= vy1)).astype('f')
-        power *= 1 - vmask*(.30+.08*np.tanh(patina))*ridge(vseam, 2.05)
+        power *= 1 - vmask*(.30+.08*np.tanh(patina)+(.12 if not lean else 0))*ridge(vseam, 2.05)
         power += vmask*wet*ridge(vseam-2.0, 0.95)*(.10*power+3)
     if lean:
         # A narrow stripe of skylight across the inclined brow and lotus tier.
@@ -563,7 +571,7 @@ def carving(lean):
     cuts = np.maximum(0,facets-np.roll(facets,2,axis=0)-.5)
     face = spot(1,17,47,41)+.82*spot(13,-26,48,22)
     power *= 1+face*(.09*facets-.20*pits)
-    power += face*(.28*power+17)*cuts*(.47+gloss+glint)
+    power += face*(.28*power+17)*cuts*(.47+gloss+glint)*(.42 if lean else 1)  # v18: tilted face is soft, not glittery
     if not lean:
         power += wet*(56*spot(6,22,4,1.3)+44*spot(-8,20,1.2,2))
         power += wet*(45*spot(3,10,1.4,3)+43*spot(17,30,1.2,4))
@@ -617,10 +625,29 @@ def carving(lean):
         cheek = np.clip(1.25*spot(48,39,17,9),0,1)
         wide = smooth_band(smooth_band(power,4),4)
         power = power*(1-.8*cheek)+np.maximum(power,wide+10)*.8*cheek
+        # v18: reference's nostril and mouth crevices are deep shadow; the carved ear scroll on
+        # the right edge is soft, warm-lit relief rather than a starker concentric oval ring.
+        power *= 1-.50*spot(9.5,25.5,4.6,2.6)-.50*spot(-9.5,25.5,4.6,2.6)
+        power *= 1-.30*ridge(lip,1.5)*ridge(x,15)
+        ear_zone = np.clip(1.3*spot(73,-4,13,48),0,1)
+        power = power*(1-.62*ear_zone)+smooth_band(smooth_band(power,2),3)*.62*ear_zone
+        power += 10*ear_zone
     # Filter the last pass of pearl and dentil highlights too.
     gold = smooth_band(np.minimum(power,176),1)
     gold += .32*(gold-smooth_band(gold,4))
     power = np.where(ornament,.76*gold+.24*power,power)
+    # v19: block-scale local contrast. Reference's stone faces swing from near-black crevices to
+    # yellow-green planes (F1 face std 24.8, F3 tilted brow 26.1); ours were evenly lit. Unsharp
+    # against a wide blur (mean preserving), then restore the tilted brow's lost luminance.
+    wide_mid = smooth_band(smooth_band(power,WIDE_STRIDE),WIDE_STRIDE)
+    if lean:
+        brow = ridge(y+85,38)*(abs(x)<120)
+        power = power+LEAN_GAIN*brow*(power-wide_mid)
+        power *= 1+LEAN_LIFT*brow
+    else:
+        zone = np.clip(1.2*spot(0,-32,95,30),0,1)
+        wide_face = smooth_band(smooth_band(power,FACE_STRIDE),FACE_STRIDE)
+        power = power+FACE_GAIN*zone*(power-wide_face)
     # Mossy bronze in half-light with desaturated wet highlights.
     rgb = np.stack([power*.925+7,power*.967+5,power*.366+6],-1)
     rgb += spot(94,-18,18,89)[...,None]*[4,-3,1]
@@ -629,10 +656,10 @@ def carving(lean):
         rgb += spot(-41,4,53,70)[...,None]*[3,5,6]
         # v15: F3 shows the tilted face brightly lit yellow-green; lift highlights.
         rgb += (.15*np.maximum(power-58,0))[...,None]*[.95,1.0,.38]
-        rgb *= .91  # v17: head is larger in F3 (nearer seat) so less dark gap; trim to reference mean
+        rgb *= (.935-.17*np.clip(spot(-34,34,62,52)+.6*spot(60,30,40,60),0,1))[...,None]  # v18 deeper shadow; v17: head is larger in F3 (nearer seat) so less dark gap; trim to reference mean
     else:
         rgb += spot(-64,-111,18,29)[...,None]*[7,2,7]
-        rgb += spot(72,7,13,46)[...,None]*[-2,2,7]
+        rgb += spot(72,7,13,46)[...,None]*[5,2,-4]  # v18: warm-lit ear scroll (was cool)
         rgb += spot(-39,14,32,56)[...,None]*[3,3,4]
         rgb += spot(-62,16,20,36)[...,None]*[3,4,4]
         rgb += spot(1,15,11,26)[...,None]*[5,1,1]
@@ -794,6 +821,10 @@ def timber():
     for x,w in [(269,5.8),(350.5,7.0)]:
         tube([(x+.26*sin(t*8),81+121*t,24,w*(.55+.015*sin(34*t)),.90+.07*t)
               for t in np.linspace(0,1,35)],(15,16,10),12,1,-2.25,True,True,matte=True)
+    # v19: +d is farther from the camera and cast() keeps the F1 screen position fixed, so the
+    # far underside edge (never seen from the wide cameras) only moves the close F3 view. Pull it
+    # nearer so the F3 camera sees ~reference's thin underside band instead of a 12 px slab.
+    FAR_BOTTOM = 7
     rows = []
     timber_rng = random.Random(91)
     for x in [234,*range(237,369,3),372]:
@@ -803,7 +834,7 @@ def timber():
         # Darker, desaturated weathered olive-charcoal timber (less warm red-brown).
         for j,(d,y,c) in enumerate([(19,197.8,(16,16,12)),(0,201,(15,14,10)),
                 (-16,201,(13,13,10)),(-18,202,(11,11,9)),(-18,204,(9,9,7)),
-                (-18,200.5+h,(8,8,6)),(-16,201.5+h,(5,5,4)),(19,201+h,(4,4,3)),
+                (-18,200.5+h,(8,8,6)),(-16,201.5+h,(5,5,4)),(FAR_BOTTOM,201+h,(4,4,3)),
                 (19,197.8,(8,8,6))]):
             if j>=3:
                 y += .62*sin(.21*x+j*.5)+.34*cos(.39*x)+.28*sin(x*1.7+j)
@@ -834,7 +865,7 @@ def timber():
     xs = list(range(264,368,6))
     rows = []
     for yy,col in [(213.6,(62,60,28)),(216.4,(40,39,18)),(218.6,(18,18,9))]:
-        rows.append([(cast(x,yy+ledge_rng.uniform(-.45,.45)+.5*sin(x*.21),12),
+        rows.append([(cast(x,yy+ledge_rng.uniform(-.45,.45)+.5*sin(x*.21),-8),
                       tint(col,ledge_rng.uniform(.82,1.12)*(1-.45*abs(x-318)/60)),
                       ((x-262)/116*.4,.12+.02*(yy-213))) for x in xs])
     grid("grain",rows)
@@ -849,9 +880,15 @@ def stairs():
     rear = [185,208,238,288,334,384,422,448]
     front = [149,177,229,247,319,409,477,495]
     top = [279,281,282,282,284,285,278,274]
-    bottom = [291,294,304,311,317,320,312,297]
+    bottom = [295,297,306,312,317,320,314,301]
+    # v19: the fan's front edge was lifted at the ends purely in screen space (295..320), which the
+    # low F3 camera reads as a bowed bowl. cast() keeps the F1/F2-visible screen position fixed for
+    # any depth, so trade part of that height bow for plan depth (ends sit farther back, centre
+    # nearer): a true plan-view arc that stays near-straight from eye level.
+    ref = bottom[3]-180
+    fan = [FAN_FLAT*F*(ref/(b-180)-1) for b in bottom]
     def place(i,t):
-        return (rear[i]+(front[i]-rear[i])*t,top[i]+(bottom[i]-top[i])*t,76-t*39)
+        return (rear[i]+(front[i]-rear[i])*t,top[i]+(bottom[i]-top[i])*t,76-t*39+fan[i])
     def stone(i):
         # Grungy, weathered desaturated greenish-slate matching console's luminance (p95 ~56).
         return tint((53,61,51),[.46,.52,.59,.68,.92,1.02,.88,.63][i])
@@ -894,10 +931,10 @@ def stairs():
                     row.append((cast(x,y,d),c,(x/84,.06+t*.28+.058*sin(x*.31))))
                 rows.append(row)
             grid("grain",rows)
-    for i,w in enumerate([3.8,4.1,5.2,6.7,6.7,7.0,6.3,4]):
+    for i,w in enumerate([3.2,3.5,4.4,5.5,5.5,5.8,5.2,3.4]):  # v18: compact curb rails
         rows = []
-        for t,dy,k in [(0,-4,1.06),(.05,-5,.98),(.46,-6,.96),(.72,-6,.90),
-                       (.78,-7,.98),(.82,-6,.23),(.98,5,.15)]:
+        for t,dy,k in [(0,-3,1.06),(.05,-4,.98),(.46,-4.6,.96),(.72,-4.6,.90),
+                       (.78,-5.4,.98),(.82,-4.6,.23),(.98,5,.15)]:
             x,y,d = place(i,t)
             row = []
             for j,(f,h,factor) in enumerate([(-1,12,.18),(-1,1,.43),(-.84,.15,1.16),
@@ -1498,7 +1535,7 @@ def canopy():
 def flowers():
     # Matte, dusty-violet woodland blossom clusters (no glossy white specular dots).
     for x,y,s,k,stem in [(116,239,.80,0.78,-11),(131,252,.58,0.74,-8),
-                         (574,206,.94,.68,14),(564,224,.94,.64,6)]:
+                         (581,208,.78,.42,24),(571,224,.76,.40,30)]:  # v19: smaller, dimmer, stems lean down-right like reference F1/F2
         base = 273 if x<200 else 241
         tube([(x+stem*t,y+(base-y)*t,32,1.13-.49*sin(pi*t),.88)
               for t in (0,.21,.46,.83,1)],(29,28,21),7)
