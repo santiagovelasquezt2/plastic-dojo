@@ -47,6 +47,14 @@ def textures():
     cross = np.maximum(0, noise(37, 80)-1.5)
     bark = (127+16*grain(11, 4)+16*grain(180, 29)+8*noise(480)
             - 92*cracks + 49*np.roll(cracks, 5, 1) - 43*cross)
+    # Reference bark is rough and mottled, not long smooth facets: add blotchy pits and
+    # cross-grain flakes from a private stream so later textures keep their draws.
+    state = np_rng.bit_generator.state
+    np_rng.bit_generator.state = np.random.default_rng(777).bit_generator.state
+    mottle = (15*noise(13) + 11*noise(37) + 8*noise(83) + 5*noise(211)
+              - 26*np.maximum(noise(54)-.9, 0) - 14*np.maximum(noise(150, 40)-1.0, 0))
+    np_rng.bit_generator.state = state
+    bark = bark + mottle + 22*cracks
     save("bark", 128+.51*(bark-128))
     dapple = noise(5) + .44*noise(17) + .15*noise(52)
     moss = 128 + 11*dapple + 7*noise(39) + 4*noise(118) + 3*noise(400)
@@ -103,9 +111,9 @@ def textures():
                    [(37,298),(120,293)],[(19,333),(137,326)],
                    [(81,261),(77,328),(65,356),(42,379),(20,390)],
                    [(80,331),(103,367),(134,385)]]:
-        gdraw.line(points,fill=255,width=11,joint="curve")
+        gdraw.line(points,fill=255,width=13,joint="curve")
     # Reference's glyphs are low-contrast and soft: blur the strokes on their own layer.
-    sign.paste(Image.new("RGB",(160,480),(96,84,76)),(0,0),glyphs.filter(ImageFilter.GaussianBlur(1.6)).point(lambda v:int(v*.95)))
+    sign.paste(Image.new("RGB",(160,480),(96,84,76)),(0,0),glyphs.filter(ImageFilter.GaussianBlur(2.3)).point(lambda v:int(v*.9)))
     for a in (24,136):
         for b in (24,455):
             draw.ellipse((a-6,b-6,a+6,b+6),fill=(22,16,12))
@@ -371,8 +379,8 @@ def tree():
          (2.35,2.39,-.04,.075),(2.59,2.46,-.09,.031)],
         [(-.16,.94,-.75,.225),(-.38,1.14,-.55,.167),(-.54,1.301,-.28,.108),
          (-.85,1.297,-.15,.103),(-1.15,1.272,-.13,.10),
-         (-1.49,1.349,-.11,.096),(-1.67,1.387,-.09,.071),
-         (-1.914,1.455,-.075,.078),(-1.956,1.446,-.07,.061)],
+         (-1.42,1.337,-.11,.098),(-1.62,1.372,-.095,.091),
+         (-1.76,1.402,-.085,.088),(-1.80,1.408,-.083,.05)],
         [(1.32,2.26,-.046,.064),(1.51,2.10,.03,.045),(1.77,2.12,.04,.031),
          (1.99,2.12,.075,.016),(2.12,2.073,.11,.002)],
         [(1.55,2.11,.037,.029),(1.76,2.04,.076,.017),(1.826,2,.089,.002)]]
@@ -494,8 +502,9 @@ def decks():
             lift = 0.0
             if not high:
                 depth *= 1.55
-                lift = .026*(max(0,3-i)/3)**2
-            tone = tint((112,89,58) if high else (115,95,72),r(.79,1.12)*(1 if high else .84))
+                # Uneven heights and a slight droop mid-span, fixed by index (no r() draws).
+                lift = .026*(max(0,3-i)/3)**2 + .008*sin(i*2.7+.6)
+            tone = tint((112,89,58) if high else (92,88,56),r(.79,1.12)*(1 if high else .8))
             # Planar n-gons retain the concave notch when Blender triangulates.
             verts, uvs, colors, faces = batches["timber"]
             for dy,c in [(0,tone),(-depth,(37,29,23) if high else (41,30,22))]:
@@ -507,7 +516,7 @@ def decks():
                     colors.append((*c,255))
             for j,(x,z) in enumerate(outline):
                 nx,nz = outline[(j+1)%len(outline)]
-                cut = (98,78,54) if not high and 3 <= j <= 7 else (57,43,32)
+                cut = (63,52,35) if not high and 3 <= j <= 7 else (57,43,32)
                 quad("timber",[board(x,z),board(nx,nz),board(nx,nz,-depth),
                                board(x,z,-depth)],cut,(.19,.035))
             for pos in (-.105,.137):
