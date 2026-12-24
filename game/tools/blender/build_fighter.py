@@ -634,7 +634,8 @@ def make_fist(hand,s,x,y):
     glove also covers the ball.
     """
     cover = ('bare','full_glove','bare','fingerless')[slot-1]
-    bare = skin if slot in (2,4) else mitt
+    # Kaito's knuckles are cooler than the face paint.
+    bare = material('HandSkin','#b5886a',.427) if slot == 4 else skin if slot == 2 else mitt
     fist_fit.fit(hand,s,SCALE,bare,cover,mitt,mitt if slot == 4 else bare,
                  axis=centers[hand.parent]-centers[hand])
 
@@ -1235,8 +1236,9 @@ def bake_recesses():
                 light *= .78+.22*min(1,abs(v.co.z/SCALE-70)/18)
             if ob.parent.name.startswith('Hand'):
                 light = .1+.9*light**1.28 if slot == 2 else .24+.76*light**1.19
-                if slot == 4 and ob.active_material == skin:
-                    light *= .73
+                # The rest pose turns the knuckles to the floor, away from the
+                # softbox. Hands swing freely, so only their own creases count.
+                visible = len(samples)*light
             if ob.parent.name.startswith('Foot') and slot in (2,3):
                 light = .35+.65*light if slot == 2 else .13+.86*light**1.64
             if slot == 2 and ob.active_material == skin and ob.parent != head:
@@ -1360,7 +1362,7 @@ for slot in args.slots:
     face = material('Expression', filename, (.467, .462, .388, .365)[slot-1])
     skin = material('Vinyl', tone, .454)
     skin_shadow = material('SkinShadow', '#512c20', .66)
-    mitt = material('Mitt', ('#c08854','#261a16','#efd2b6','#362119')[slot-1], .341 if slot == 2 else .427)
+    mitt = material('Mitt', ('#bd976e','#261a16','#efd2b6','#362119')[slot-1], .341 if slot == 2 else .427)
     raven = material('Hair', '#1c1009' if slot == 1 else '#200e08', .49 if slot == 1 else .501)
     lock = material('HairHigh', '#1a100b' if slot == 1 else '#1d0c07', .398 if slot == 1 else .452)
     coat = material('Jacket', ('#100a09','#b21211','#a3465e','#193ec4')[slot-1], (.391,.386,.468,.356)[slot-1])
