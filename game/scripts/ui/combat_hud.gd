@@ -14,15 +14,16 @@ const ORBS := [[121, 151, 180, 210, 239], [428, 458, 487, 517, 546],
 		[736, 765, 795, 824, 853], [1043, 1073, 1102, 1131, 1161]]
 const POINTERS := [69, 376, 683, 990]
 const BANNERS := {"Go!": Rect2(0, 40, 74, 70), "FIGHT!": Rect2(0, 120, 142, 70), "KO": Rect2(0, 200, 67, 70)}
-# Measured at 1280x720 @ 60 fps across rACwTMDssIE (2x, 3x, 5x) and 5bfIZyc1oE0 (1x, 2x),
-# tuned to Review 90 (upright condensed bold sans, cooler purple-magenta inner rim):
-# warm yellow face #ffe076, crisp purple-magenta outline #c953d2 (201,83,210), tight glow #d450dc,
-# total bbox ~66-74 x 50-58 px, ~0.72 s lifetime with decelerating upward float.
+# Measured at 1280x720 @ 60 fps across rACwTMDssIE (2x, 3x, 5x, 6x, 7x) and 5bfIZyc1oE0 (1x, 2x),
+# plus XWpCd-M4ljI (1x-9x numeric, 10 = "Yeah!", 11+ = "Woah!"), tuned to Reviews 90, 93 & 97:
+# chunky wide bold yellow sans (#ffe076, 6x yellow ~60x40 px), heavy purple-magenta outline
+# (#c953d2, 6x magenta ~70-76x52-56 px, ~5-6 px stroke), tight glow #d450dc, ~0.72 s lifetime.
 const COMBO_FILL := Color("ffe076")
 const COMBO_FLASH := Color("fff8a8")
 const COMBO_OUTLINE := Color("c953d2")
 const COMBO_GLOW := Color("d450dc")
-const COMBO_FONT_SIZE := 56
+const COMBO_FONT_SIZE := 52
+const COMBO_NUMERIC_CAP := 9
 const COMBO_LIFETIME := 0.72
 const COMBO_RISE_SPEED := 520.0
 const COMBO_RISE_DRAG := 2.6
@@ -67,9 +68,9 @@ func _ready() -> void:
 	_bold.variation_embolden = .46
 	_bold.spacing_glyph = 2
 	_combo_font.base_font = ThemeDB.fallback_font
-	_combo_font.variation_embolden = .72
-	_combo_font.variation_transform = Transform2D(Vector2(0.88, 0.0), Vector2(0.0, 1.0), Vector2.ZERO)
-	_combo_font.spacing_glyph = 1
+	_combo_font.variation_embolden = .96
+	_combo_font.variation_transform = Transform2D(Vector2(1.18, 0.0), Vector2(0.0, 0.92), Vector2.ZERO)
+	_combo_font.spacing_glyph = 3
 	pads.prompts_changed.connect(queue_redraw)
 	var host := get_node_or_null("../..")
 	if host and "_pause" in host:
@@ -234,39 +235,59 @@ func _draw_combo_badges() -> void:
 		draw_combo_badge(pos, int(badge["count"]), age)
 
 
-## Draw a single console-style bold yellow-face, neon-magenta-outlined Nx badge
-## centered near pos (in 1280x720 design coordinates).
+## Reference console shows 1x-9x numeric badges, then switches to "Yeah!" (10) and "Woah!" (11+)
+## verified against rACwTMDssIE (6x f=4838, 7x f~4909) and XWpCd-M4ljI (1x-9x, Yeah!, Woah!).
+static func combo_badge_label(count: int) -> String:
+	if count <= 0:
+		return ""
+	if count <= COMBO_NUMERIC_CAP:
+		return "%dx" % count
+	return "Yeah!" if count == 10 else "Woah!"
+
+
+## Draw a single console-style bold yellow-face, neon-magenta-outlined Nx (1x-9x) or
+## exclamation ("Yeah!"/"Woah!") badge centered near pos (in 1280x720 design coordinates).
 func draw_combo_badge(pos: Vector2, count: int, age: float, font_size := COMBO_FONT_SIZE,
 		alpha_override := -1.0) -> void:
 	var alpha := alpha_override if alpha_override >= 0.0 else combo_badge_alpha(age)
 	if alpha <= 0.01 or count <= 0:
 		return
-	var num := str(count)
-	var x_size := roundi(font_size * 0.84)
-	var num_w := _combo_font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var gap := maxf(2.0, font_size * 0.06)
-	var x_w := _combo_font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size).x
-	var total_w := num_w + gap + x_w
 	var x_scale := combo_badge_scale(age)
 	var unit := size / BASE
 	draw_set_transform(pos * unit, 0.0, unit * x_scale)
-	var num_origin := Vector2(-total_w * 0.5, font_size * 0.34)
-	var x_origin := Vector2(num_origin.x + num_w + gap, font_size * 0.34)
 	var flash := 1.0 - smoothstep(0.0, 0.06, age)
 	var fill := COMBO_FILL.lerp(COMBO_FLASH, flash)
 	fill.a = alpha
-	var rim := COMBO_OUTLINE
-	rim.a = 0.96 * alpha
-	# Tight glyph-shaped cooler purple-magenta halo (crisp inner stroke, no fuzzy wash).
-	var layers := [[20, 0.20], [14, 0.46], [9, 0.98]]
-	for layer in layers:
-		var ow := maxi(2, roundi(float(layer[0]) * font_size / COMBO_FONT_SIZE))
-		var ink := COMBO_GLOW if ow > 11 else COMBO_OUTLINE
-		ink.a = float(layer[1]) * alpha
-		draw_string_outline(_combo_font, num_origin, num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ow, ink)
-		draw_string_outline(_combo_font, x_origin, "x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size, ow, ink)
-	draw_string(_combo_font, num_origin, num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, fill)
-	draw_string(_combo_font, x_origin, "x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size, fill)
+	# Heavy crisp purple-magenta outline (~5-6 px core border) with tight outer glow.
+	var layers := [[24, 0.22], [18, 0.54], [13, 1.0]]
+	if count <= COMBO_NUMERIC_CAP:
+		var num := str(count)
+		var x_size := roundi(font_size * 0.84)
+		var num_w := _combo_font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var gap := maxf(4.0, font_size * 0.14)
+		var x_w := _combo_font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size).x
+		var total_w := num_w + gap + x_w
+		var num_origin := Vector2(-total_w * 0.5, font_size * 0.34)
+		var x_origin := Vector2(num_origin.x + num_w + gap, font_size * 0.34)
+		for layer in layers:
+			var ow := maxi(2, roundi(float(layer[0]) * font_size / COMBO_FONT_SIZE))
+			var ink := COMBO_GLOW if ow > 15 else COMBO_OUTLINE
+			ink.a = float(layer[1]) * alpha
+			draw_string_outline(_combo_font, num_origin, num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ow, ink)
+			draw_string_outline(_combo_font, x_origin, "x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size, ow, ink)
+		draw_string(_combo_font, num_origin, num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, fill)
+		draw_string(_combo_font, x_origin, "x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size, fill)
+	else:
+		var word := combo_badge_label(count)
+		var word_size := roundi(font_size * 0.78)
+		var word_w := _combo_font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, word_size).x
+		var word_origin := Vector2(-word_w * 0.5, word_size * 0.34)
+		for layer in layers:
+			var ow := maxi(2, roundi(float(layer[0]) * word_size / COMBO_FONT_SIZE))
+			var ink := COMBO_GLOW if ow > 15 else COMBO_OUTLINE
+			ink.a = float(layer[1]) * alpha
+			draw_string_outline(_combo_font, word_origin, word, HORIZONTAL_ALIGNMENT_LEFT, -1, word_size, ow, ink)
+		draw_string(_combo_font, word_origin, word, HORIZONTAL_ALIGNMENT_LEFT, -1, word_size, fill)
 	draw_set_transform(Vector2.ZERO, 0.0, unit)
 
 
