@@ -14,6 +14,19 @@ const ORBS := [[121, 151, 180, 210, 239], [428, 458, 487, 517, 546],
 		[736, 765, 795, 824, 853], [1043, 1073, 1102, 1131, 1161]]
 const POINTERS := [69, 376, 683, 990]
 const BANNERS := {"Go!": Rect2(0, 40, 74, 70), "FIGHT!": Rect2(0, 120, 142, 70), "KO": Rect2(0, 200, 67, 70)}
+# Measured at 1280x720 @ 60 fps across rACwTMDssIE (2x, 3x, 5x) and 5bfIZyc1oE0 (1x, 2x),
+# tuned to Review 90 (upright condensed bold sans, cooler purple-magenta inner rim):
+# warm yellow face #ffe076, crisp purple-magenta outline #c953d2 (201,83,210), tight glow #d450dc,
+# total bbox ~66-74 x 50-58 px, ~0.72 s lifetime with decelerating upward float.
+const COMBO_FILL := Color("ffe076")
+const COMBO_FLASH := Color("fff8a8")
+const COMBO_OUTLINE := Color("c953d2")
+const COMBO_GLOW := Color("d450dc")
+const COMBO_FONT_SIZE := 56
+const COMBO_LIFETIME := 0.72
+const COMBO_RISE_SPEED := 520.0
+const COMBO_RISE_DRAG := 2.6
+const COMBO_MAX_BADGES := 12
 
 @export_range(1, 4) var player_count := 4
 @export var show_start := true
@@ -34,12 +47,15 @@ var survival_fill := 0.0
 var survival_counter := 0
 var enemy_health := -1.0
 var result := -1
+var _result_age := 0.0
 var _aperture: GradientTexture2D
 var banner := ""
 var _banner_age := 0.0
 var _pulse := 0.0
 var _hint_seconds := 4.0
 var _bold := FontVariation.new()
+var _combo_font := FontVariation.new()
+var _combo_badges: Array[Dictionary] = []
 var _markers := {}
 var _marker_layout := {}
 var _taunt_ticks := {}
@@ -50,6 +66,10 @@ func _ready() -> void:
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = .46
 	_bold.spacing_glyph = 2
+	_combo_font.base_font = ThemeDB.fallback_font
+	_combo_font.variation_embolden = .72
+	_combo_font.variation_transform = Transform2D(Vector2(0.88, 0.0), Vector2(0.0, 1.0), Vector2.ZERO)
+	_combo_font.spacing_glyph = 1
 	pads.prompts_changed.connect(queue_redraw)
 	var host := get_node_or_null("../..")
 	if host and "_pause" in host:
@@ -137,10 +157,13 @@ func _taunt_notes(player: int, center: Vector2) -> void:
 func _process(delta: float) -> void:
 	_hint_seconds = maxf(0, _hint_seconds - delta)
 	_pulse = fmod(_pulse + delta * 6, TAU)
+	if result >= 0:
+		_result_age += delta
 	if countdown and not external_clock:
 		set_timer(seconds_left - delta)
 	for i in 4:
 		displayed_health[i] = move_toward(displayed_health[i], health[i], delta * 1.75)
+	advance_combo_badges(delta)
 	if not banner.is_empty():
 		_banner_age += delta
 		if _banner_age >= 1.0:
@@ -148,20 +171,122 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## Spawn an independent floating reference Nx badge (coexisting badges stack and drift).
+func spawn_combo_badge(count: int, screen_pos: Vector2, drift_x := 0.0) -> void:
+	if count <= 0 or not screen_pos.is_finite():
+		return
+	var design_pos := Prompts.TV.projected(self, screen_pos).clamp(Vector2(48, 86), Vector2(1210, 640))
+	_combo_badges.append({
+		"count": count,
+		"origin": design_pos,
+		"age": 0.0,
+		"drift_x": clampf(drift_x, -90.0, 90.0),
+	})
+	if _combo_badges.size() > COMBO_MAX_BADGES:
+		_combo_badges.pop_front()
+	queue_redraw()
+
+
+func clear_combo_badges() -> void:
+	if not _combo_badges.is_empty():
+		_combo_badges.clear()
+		queue_redraw()
+
+
+func advance_combo_badges(delta: float) -> void:
+	if delta <= 0.0 or _combo_badges.is_empty():
+		return
+	for i in range(_combo_badges.size() - 1, -1, -1):
+		var badge: Dictionary = _combo_badges[i]
+		badge["age"] = float(badge["age"]) + delta
+		if float(badge["age"]) >= COMBO_LIFETIME:
+			_combo_badges.remove_at(i)
+
+
+func combo_badge_offset(age: float, drift_x := 0.0) -> Vector2:
+	var t := clampf(age, 0.0, COMBO_LIFETIME)
+	var rise := (COMBO_RISE_SPEED / COMBO_RISE_DRAG) * (1.0 - exp(-COMBO_RISE_DRAG * t))
+	return Vector2(drift_x * t, -rise)
+
+
+func combo_badge_scale(age: float) -> float:
+	if age < 0.06:
+		return lerpf(0.78, 1.04, smoothstep(0.0, 0.06, age))
+	if age < 0.14:
+		return lerpf(1.04, 1.0, smoothstep(0.06, 0.14, age))
+	if age < 0.56:
+		return lerpf(1.0, 1.18, smoothstep(0.14, 0.56, age))
+	return lerpf(1.18, 0.90, smoothstep(0.56, COMBO_LIFETIME, age))
+
+
+func combo_badge_alpha(age: float) -> float:
+	# Reference badges pop in at full opacity on frame 0 while scaling up, then fade
+	# cleanly over the final ~0.16 s (no translucent pinkish spawn frame).
+	var fade_out := 1.0 - smoothstep(0.56, COMBO_LIFETIME, age)
+	return clampf(fade_out, 0.0, 1.0)
+
+
+func _draw_combo_badges() -> void:
+	for badge: Dictionary in _combo_badges:
+		var age := float(badge["age"])
+		var pos: Vector2 = badge["origin"] + combo_badge_offset(age, float(badge["drift_x"]))
+		pos.y = maxf(46.0, pos.y)
+		draw_combo_badge(pos, int(badge["count"]), age)
+
+
+## Draw a single console-style bold yellow-face, neon-magenta-outlined Nx badge
+## centered near pos (in 1280x720 design coordinates).
+func draw_combo_badge(pos: Vector2, count: int, age: float, font_size := COMBO_FONT_SIZE,
+		alpha_override := -1.0) -> void:
+	var alpha := alpha_override if alpha_override >= 0.0 else combo_badge_alpha(age)
+	if alpha <= 0.01 or count <= 0:
+		return
+	var num := str(count)
+	var x_size := roundi(font_size * 0.84)
+	var num_w := _combo_font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var gap := maxf(2.0, font_size * 0.06)
+	var x_w := _combo_font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size).x
+	var total_w := num_w + gap + x_w
+	var x_scale := combo_badge_scale(age)
+	var unit := size / BASE
+	draw_set_transform(pos * unit, 0.0, unit * x_scale)
+	var num_origin := Vector2(-total_w * 0.5, font_size * 0.34)
+	var x_origin := Vector2(num_origin.x + num_w + gap, font_size * 0.34)
+	var flash := 1.0 - smoothstep(0.0, 0.06, age)
+	var fill := COMBO_FILL.lerp(COMBO_FLASH, flash)
+	fill.a = alpha
+	var rim := COMBO_OUTLINE
+	rim.a = 0.96 * alpha
+	# Tight glyph-shaped cooler purple-magenta halo (crisp inner stroke, no fuzzy wash).
+	var layers := [[20, 0.20], [14, 0.46], [9, 0.98]]
+	for layer in layers:
+		var ow := maxi(2, roundi(float(layer[0]) * font_size / COMBO_FONT_SIZE))
+		var ink := COMBO_GLOW if ow > 11 else COMBO_OUTLINE
+		ink.a = float(layer[1]) * alpha
+		draw_string_outline(_combo_font, num_origin, num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ow, ink)
+		draw_string_outline(_combo_font, x_origin, "x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size, ow, ink)
+	draw_string(_combo_font, num_origin, num, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, fill)
+	draw_string(_combo_font, x_origin, "x", HORIZONTAL_ALIGNMENT_LEFT, -1, x_size, fill)
+	draw_set_transform(Vector2.ZERO, 0.0, unit)
+
+
 func show_result(winner: int) -> void:
 	result = winner
+	_result_age = 0.0
 	if winner > 0:
-		# Keep the feet and the sky clear. Only the outer corners dim.
+		# Tight dark iris matching console 23-winner.jpg so the yellow-and-black
+		# starburst reads cleanly without distracting edge scenery.
 		_aperture = GradientTexture2D.new()
 		_aperture.fill = GradientTexture2D.FILL_RADIAL
-		_aperture.fill_from = Vector2(.5, .5)
-		_aperture.fill_to = Vector2(1, .5)
+		_aperture.fill_from = Vector2(.5, .49)
+		_aperture.fill_to = Vector2(1, .49)
 		_aperture.gradient = Gradient.new()
-		_aperture.gradient.offsets = PackedFloat32Array([.28, .48, .67, .86, 1])
-		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .03),
-			Color(0, 0, 0, .14), Color(0, 0, 0, .38), Color(0, 0, 0, .65)])
+		_aperture.gradient.offsets = PackedFloat32Array([.24, .44, .62, .80, 1])
+		_aperture.gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, .18),
+			Color(0, 0, 0, .52), Color(0, 0, 0, .86), Color(0, 0, 0, .97)])
 	if controller and controller.offer_rematch:
 		controller.show_choices()
+	clear_combo_badges()
 	banner = ""
 	queue_redraw()
 
@@ -186,6 +311,8 @@ func _draw() -> void:
 		_draw_survival_bar()
 	if enemy_health > 0:
 		_enemy_bar()
+	if not _combo_badges.is_empty():
+		_draw_combo_badges()
 	if not hide_timer and (seconds_left >= 8 or seconds_left <= 0 or not countdown or fmod(seconds_left, 1.0) < .58):
 		var digits := timer_text()
 		for i in 5:
@@ -369,26 +496,33 @@ func _draw_banner() -> void:
 # Winner text and name baselines from ui_hud [23].
 func _draw_result() -> void:
 	if result > 0 and _aperture:
-		draw_texture_rect(_aperture, Rect2(0, 324 - 640, 1280, 1280), false)
+		# Cover the whole 16:9 frame even when the HUD is inset for TV
+		# overscan. Undo the safe-area scale so no raw sky shows at the left
+		# and right edges, and stretch the radial aperture over the frame so
+		# every edge receives the vignette instead of only the middle band.
+		var inverse := Vector2.ONE / scale
+		draw_set_transform(size * .5 * (Vector2.ONE - inverse), 0, size / BASE * inverse)
+		draw_texture_rect(_aperture, Rect2(Vector2.ZERO, BASE), false)
 		var bleed := Prompts.TV.BLEED
 		draw_rect(Rect2(bleed.position.x, bleed.position.y, -bleed.position.x, bleed.size.y), Color(0, 0, 0, .97))
 		draw_rect(Rect2(BASE.x, bleed.position.y, bleed.end.x - BASE.x, bleed.size.y), Color(0, 0, 0, .97))
+		draw_set_transform(Vector2.ZERO, 0, size / BASE)
 	var heading := "TIE!" if result == 0 else "WINNER!"
 	var unit := size / BASE
 	draw_set_transform(Vector2(640, 506) * unit, 0, unit * Vector2(.49, 1.06))
 	var origin := Vector2(-200, 0)
-	draw_string_outline(_bold, origin + Vector2(4, 3), heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 9, Color.BLACK)
-	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 6, Color.WHITE)
-	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, Color("990027"))
+	draw_string_outline(_bold, origin + Vector2(5, 4), heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 15, Color.BLACK)
+	draw_string_outline(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, 11, Color.WHITE)
+	draw_string(_bold, origin, heading, HORIZONTAL_ALIGNMENT_CENTER, 400, 54, Color("d81856"))
 	draw_set_transform(Vector2.ZERO, 0, unit)
 	if result > 0:
 		var player := "Player %d" % result
 		if not teams.is_empty():
 			player = "Red Team" if teams[result - 1] == 0 else "Blue Team"
-		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, 5, Color.BLACK)
+		draw_string_outline(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, 6, Color.BLACK)
 		draw_string(_bold, Vector2(440,543), player, HORIZONTAL_ALIGNMENT_CENTER, 400, Prompts.TV.BODY, Color.WHITE)
 
-	if not controller or not controller.offer_rematch:
+	if (not controller or not controller.offer_rematch) and _result_age >= 1.5:
 		_footer(&"results", Vector2(717, 633))
 
 

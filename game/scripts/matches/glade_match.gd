@@ -24,6 +24,8 @@ const Router := preload("res://scripts/input/pad_router.gd")
 const Actions := preload("res://scripts/input/input_actions.gd")
 const Pause := preload("res://scripts/input/pad_pause.gd")
 const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
+# Matches reference combo + juggle gap (0.27-0.43 s string links, 0.9-1.3 s juggles).
+const COMBO_RESET_TIME := 1.5
 
 @export var outfits: Array[PackedScene]
 @export_range(0.0, 1.0) var fighter_fill := 0.0
@@ -104,6 +106,7 @@ var _bot_world: World
 var _bot_snapshot := {}
 var sim_tick := 0
 var _reset_delay := 0
+var _ko_seats: PackedInt32Array = []
 var _winner_hold := 0
 var _rays: ShaderMaterial
 var _spotlight: MeshInstance3D
@@ -111,6 +114,8 @@ var _spotlight: MeshInstance3D
 var _input_tick := -1
 var _pending_inputs: Array[Array] = []
 var _held_modifiers: Array[Dictionary] = []
+var _combo_counts := PackedInt32Array([0, 0, 0, 0])
+var _combo_timers := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 
 
 # Match scoring and HUD run after the fighters and the camera (priority 20).
@@ -276,6 +281,10 @@ func _spawn_pair() -> void:
 
 func _spawn_fighters(count: int) -> void:
 	vfx.clear()
+	if hud.has_method("clear_combo_badges"):
+		hud.clear_combo_badges()
+	_combo_counts.fill(0)
+	_combo_timers.fill(0.0)
 	camera.reset_tracking(_opening_center)
 	camera.hold_opening = count == 2 and stage.name == &"Glade" and mode_name == "Deathmatch"
 	for fighter in fighters:
@@ -306,6 +315,7 @@ func _spawn_fighters(count: int) -> void:
 		add_child(fighter)
 		fighter.bind_visual_rig(rig)
 		_stances.append(ReadyStance.new(rig, fighter.facing))
+		fighter.damaged_by.connect(_on_fighter_damaged.bind(i))
 		fighters.append(fighter)
 		fighter.reset_physics_interpolation()
 	camera.set_fighters(fighters)
@@ -326,6 +336,26 @@ func _update_player(i: int, dt: float) -> void:
 	hud.set_marker(i + 1, camera.unproject_position(above))
 
 
+func _on_fighter_damaged(source: Fighter, amount: int, victim_idx: int) -> void:
+	if amount <= 0 or source == null or victim_idx < 0 or victim_idx >= fighters.size():
+		return
+	var victim := fighters[victim_idx]
+	if source == victim:
+		return
+	var attacker_idx := fighters.find(source)
+	if attacker_idx < 0 or attacker_idx >= _combo_counts.size():
+		return
+	_combo_counts[attacker_idx] += 1
+	_combo_timers[attacker_idx] = COMBO_RESET_TIME
+	if not hud.has_method("spawn_combo_badge") or hud.get("combo_marker") != null:
+		return
+	var anchor := victim.bodies.Head.global_position + Vector3.UP * 0.25
+	if camera.is_position_behind(anchor):
+		return
+	var side := signf(victim.pelvis.global_position.x - source.pelvis.global_position.x)
+	hud.spawn_combo_badge(_combo_counts[attacker_idx], camera.unproject_position(anchor), side * 30.0)
+
+
 func _physics_process(dt: float) -> void:
 	var hz := Engine.physics_ticks_per_second
 	var ticks := roundi(dt * hz)
@@ -344,6 +374,11 @@ func _physics_process(dt: float) -> void:
 	sim_tick += ticks
 	var ko := mode.tick(dt, _reset_delay > 0)
 	hud.set_timer(mode.remaining)
+	for i in _combo_timers.size():
+		if _combo_timers[i] > 0.0:
+			_combo_timers[i] = maxf(0.0, _combo_timers[i] - dt)
+			if _combo_timers[i] == 0.0:
+				_combo_counts[i] = 0
 	for i in fighters.size():
 		_update_player(i, dt)
 		if _stances[i].released:
@@ -374,12 +409,19 @@ func _physics_process(dt: float) -> void:
 			_bot_life += 1
 			_spawn_fighters(player_count)
 			mode.respawn()
+			for seat in _ko_seats:
+				if seat >= 0 and seat < fighters.size():
+					fighters[seat].grant_spawn_shield()
+			_ko_seats.clear()
 			vfx.audio.play_event(&"respawn")
 		return
 	if ko:
 		hud.show_banner("KO")
-		for fighter in fighters:
-			fighter.set_move(0.0)
+		_ko_seats.clear()
+		for i in fighters.size():
+			fighters[i].set_move(0.0)
+			if fighters[i].health <= 0:
+				_ko_seats.append(i)
 		# Observed KO to refill in B 17056–17140 and M 6282–6464.
 		_reset_delay = roundi(1.2 * hz)
 		if mode_name == "Dodgeball":
@@ -387,10 +429,9 @@ func _physics_process(dt: float) -> void:
 		elif mode_name == "Deathmatch" and stage.name == &"Windmill":
 			_reset_delay = roundi(182.0 * hz / 60)
 		return
-	if bot_seats:
-		if not _pickups:
-			_pickups = Pickups.new(bot_seed)
-		_pickups.tick(self, ticks)
+	if not _pickups:
+		_pickups = Pickups.new(bot_seed)
+	_pickups.tick(self, ticks)
 	_bot_snapshot = {}
 	for i in fighters.size():
 		if i in bot_seats:

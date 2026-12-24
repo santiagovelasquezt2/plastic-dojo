@@ -351,8 +351,8 @@ func _screens() -> void:
 	_owner(0, 0, false)
 	_owner(1, 1, true)
 	_tap(0, JOY_BUTTON_START)
-	_tap(0, JOY_BUTTON_DPAD_DOWN)
-	_tap(0, JOY_BUTTON_A)
+	_tap(0, JOY_BUTTON_A) # Multiplayer
+	_tap(0, JOY_BUTTON_Y) # Players lobby
 	_tap(1, JOY_BUTTON_A)
 	host.menu.controllers.levels.assign([1, 2, 3, 4])
 	await _burst("Players", false)

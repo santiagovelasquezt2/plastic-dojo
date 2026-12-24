@@ -14,6 +14,7 @@ const PLAY := JOY_BUTTON_A
 const BACK := JOY_BUTTON_B
 const START := JOY_BUTTON_START
 const HOST := 3
+const QUICK := JOY_BUTTON_RIGHT_SHOULDER # R1 on the Multiplayer page
 var pads: Front.Router
 var host: Node
 var title: Front.Title
@@ -42,6 +43,17 @@ func _tap(button: JoyButton, device := HOST) -> void:
 	pads.simulate_button(device, button, false)
 
 
+## The Main Menu keeps the 5 console lines, so Quick Match is not one of them.
+## The couch front end offers it from the Multiplayer page (R1).
+func _open_quick(device := HOST) -> void:
+	_check(title.visible and title.cursor == Front.Title.Item.MULTIPLAYER and not title.quick.visible,
+			"Main Menu on MULTIPLAYER")
+	_tap(PLAY, device)
+	_check(host.menu.visible and not title.visible and host.menu.page == Menu.Page.LEVEL, "Multiplayer page")
+	_tap(QUICK, device)
+	_check(title.visible and title.quick.visible and not host.menu.visible, "R1 opens Quick Match")
+
+
 func _run() -> void:
 	await process_frame
 	Engine.physics_ticks_per_second = roundi(1.0 / root.get_process_delta_time())
@@ -63,7 +75,11 @@ func _run() -> void:
 		_check(stage == title.quick.resolve_stage() and stage in range(Menu.STAGES.size()), "repeatable random")
 		seen[stage] = true
 	_check(seen.size() == Menu.STAGES.size(), "random visits every stage")
-	_tap(PLAY)
+	_open_quick()
+	_tap(BACK)
+	_check(not title.quick.visible and host.menu.visible and not title.visible, "Back returns to Multiplayer")
+	_tap(QUICK)
+	_check(title.quick.visible, "reopen Quick Match")
 	_tap(PLAY)
 	var arena: Arena = host.get_node("GladeMatch")
 	_check(arena.player_count == 2 and arena.bot_seats == [1] and arena.bot_difficulty[1] == 1
@@ -134,16 +150,23 @@ func _rematch(arena: Arena, device: int) -> void:
 	_check(title.visible and not paused and not host.has_node("GladeMatch"), "pause exit")
 
 
+## Players lives on the Multiplayer page (Triangle), not on the Main Menu.
+func _open_players(device := HOST) -> void:
+	_check(title.visible and title.cursor == Front.Title.Item.MULTIPLAYER, "Main Menu on MULTIPLAYER")
+	_tap(PLAY, device)
+	_check(host.menu.visible and not title.visible, "Multiplayer page")
+	_tap(JOY_BUTTON_Y, device)
+
+
 func _party() -> void:
-	_tap(DOWN)
-	_tap(PLAY)
+	_open_players()
 	var panel = host.menu.controllers
 	_check(panel.players and panel.levels == [1, 1, 1, 1], "lobby defaults")
 	_tap(PLAY)
 	var duel: Arena = host.get_node("GladeMatch")
 	_check(duel.player_count == 4 and duel.bot_seats == [1, 2, 3], "one press to fill")
 	await _rematch(duel, HOST)
-	_tap(PLAY)
+	_open_players()
 	for seat in range(1, 4):
 		_check(panel.cursor == seat, "select CPU")
 		for i in 5:
@@ -172,13 +195,15 @@ func _party() -> void:
 	var party: Arena = host.get_node("GladeMatch")
 	_check(party.bot_seats == [2, 3] and party.bot_difficulty == [1, 2, 3, 4], "mixed roster")
 	await _rematch(party, HOST)
-	_tap(PLAY)
+	_open_players()
+	_check(panel.players, "lobby reopened")
 	_tap(BACK)
 	_check(panel.owner_seat == 1 and pads.seat_device(0) < 0, "host can leave")
 	_check(pads.join_keyboard(0), "keyboard guest takes vacant P1")
 	_tap(JOY_BUTTON_Y, 0)
-	_tap(UP, 0)
-	_tap(PLAY, 0)
+	_check(not panel.visible and host.menu.visible and host.menu.page == Menu.Page.LEVEL, "Done returns to Multiplayer")
+	_tap(QUICK, 0)
+	_check(title.quick.visible, "guest host opens Quick Match")
 	_tap(PLAY, 0)
 	var borrowed: Arena = host.get_node("GladeMatch")
 	_check(pads.seat_device(0) == 0 and not borrowed.keyboard_p1 and borrowed.bot_seats == [1],
@@ -188,7 +213,7 @@ func _party() -> void:
 	_check(0 in pads.keyboard_seats, "restore keyboard guest after rematch")
 	_tap(BACK, 0)
 	_tap(START)
-	_check(title.cursor == 0 and pads.seat_device(0) == HOST, "return to Quick Match")
+	_check(title.cursor == Front.Title.Item.MULTIPLAYER and pads.seat_device(0) == HOST, "return to Main Menu")
 
 
 func _matrix() -> void:
@@ -200,7 +225,7 @@ func _matrix() -> void:
 		for game in Menu.MODES.size():
 			for count in range(1, 4):
 				for tier in 5:
-					_tap(PLAY)
+					_open_quick()
 					_check(quick.visible and previous == [quick.count, quick.difficulty, quick.stage], "remember settings")
 					for i in posmod(count - quick.count, 3):
 						_tap(RIGHT)

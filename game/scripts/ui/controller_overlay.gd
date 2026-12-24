@@ -5,7 +5,7 @@ extends "res://scripts/ui/controller_panel.gd"
 const Settings := preload("res://scripts/ui/controller_settings.gd")
 const Pause := preload("res://scripts/input/pad_pause.gd")
 const Feedback := preload("res://scripts/input/pad_feedback.gd")
-const PAUSE_CHOICES := ["Resume", "Main Controls", "Controller Settings", "Quit to Menu"]
+const PAUSE_CHOICES := ["Resume", "Controls", "Record", "End Session"]
 var settings := Settings.new()
 var feedback := Feedback.new()
 var arena: Node
@@ -55,6 +55,7 @@ func _identify(seat: int, lit: bool) -> void:
 func _pause_changed(manual: bool, lost: Array) -> void:
 	missing = -1 if lost.is_empty() else lost.front()
 	cursor = 0
+	settings.cancel_identify()
 	settings.hide()
 	visible = manual or missing >= 0
 	queue_redraw()
@@ -76,9 +77,9 @@ func _paused_input(event: InputEvent) -> void:
 	elif action == &"ui_accept":
 		match cursor:
 			0: pause.resume()
-			1, 2:
+			1:
 				VoiceBank.cue(&"menu.accept")
-				settings.open(cursor == 1, solo)
+				settings.open(false, solo)
 				queue_redraw()
 			3: pause.quit_to_menu()
 
@@ -226,7 +227,11 @@ func _draw() -> void:
 	else:
 		_panel(Rect2(280, 152, 720, 434))
 		_heading("Pause/Options", 218)
-		_choices(PAUSE_CHOICES, 294, 57)
+		for i in PAUSE_CHOICES.size():
+			# Record is not available in this build: keep the row dimmed.
+			var ink := ORANGE if i == cursor else (Color(1, 1, 1, .4) if i == 2 else Color.WHITE)
+			_label(PAUSE_CHOICES[i], Vector2(640, 294 + i * 57), 34 if i == cursor else 30,
+					ink, INK, 600, .68)
 		Prompts.draw(self, pads, &"pause", Vector2(734, 547))
 
 
