@@ -54,7 +54,7 @@ def paint(name, colors, roughness=.28, metal=0, shards=False):
     scales = ([(7,5,11),(21,9,9),(56,25,6),(130,76,5)] if ceramic
               else fields.get(name, [(7,6,9),(30,19,5)]))
     if name == 'clay':
-        scales = [(7,5,9),(18,11,7),(46,28,5),(120,70,3)]
+        scales = [(6,4,15),(16,10,11),(42,26,7),(110,64,4)]
     elif shards:
         scales = [(6,5,5),(16,10,4),(42,24,2)]
     for i, color in enumerate(colors):
@@ -71,12 +71,12 @@ def paint(name, colors, roughness=.28, metal=0, shards=False):
                     # Fine stoneware mineral speckles under a continuous glaze
                     # on clay; clean luminous lacquer mottling on gold shards.
                     if name == 'clay':
-                        gloss_loss = .26*gloss_loss
+                        gloss_loss = .30*gloss_loss
                         if i in (0, 1, 4):
-                            if rng.random() < .030:
-                                noise -= rng.uniform(9, 22)
-                            elif rng.random() < .014:
-                                noise += rng.uniform(7, 15)
+                            if rng.random() < .024:
+                                noise -= rng.uniform(9, 20)
+                            elif rng.random() < .012:
+                                noise += rng.uniform(7, 14)
                         if i == 5:
                             gloss_loss += 65
                             noise += rng.uniform(-7, 7)
@@ -228,6 +228,7 @@ class Mesh:
         self.mat = mat
         self.vertices, self.faces, self.data = [], [], []
         self.shade = []
+        self.scale = 1.
 
     def row(self, points, light=1.):
         start = len(self.vertices)
@@ -269,7 +270,8 @@ class Mesh:
             # Detail-heavy handles must not shift the pivot towards one corner.
             pivot = Vector([(min(axis)+max(axis))/2 for axis in zip(*self.vertices)])
         mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata([Vector(p)-pivot for p in self.vertices], [], self.faces)
+        pivot = pivot*self.scale
+        mesh.from_pydata([Vector(p)*self.scale-pivot for p in self.vertices], [], self.faces)
         if name.startswith('Shard'):
             # Smooth along the exposed clay, split normals where it meets
             # either glazed skin. Keep the wall thickness visible in profile.
@@ -352,10 +354,10 @@ def silver_for(mat, amount):
     return {1: chrome, 2: chrome}
 
 
-# T 4815–4826, T 7675–7679, P 2145–2153. Warm beige/off-white wrapped cord
-# ends slightly thicker than the red shaft, flush junction (no black groove),
-# fine tight spiral cord wrap, and softly rounded tucked tips.
-shaft = Mesh(paint('lacquer', ['8a0116','b8a58a'], .50))
+# T 4815–4826, T 7675–7679, P 2145–2153. Vivid red lacquer shaft with warm
+# beige/off-white wrapped cord ends slightly thicker than the shaft, flush
+# junction (no black groove), fine tight spiral wrap, and tucked tips.
+shaft = Mesh(paint('lacquer', ['c41826','b8a58a'], .40))
 for side in (-1,1):
     for i in range(65):
         t = i/64
@@ -492,11 +494,12 @@ def ear(body, side, gold):
     # T 3790, T 3794, T 3799–3814: clay pot has two slender, close-hugging
     # curved side loops that read as a thin dark-shaded arc on Shard5.
     if gold:
-        path = [(.208,.151,.033),(.245,.144,.024),(.262,.127,.019),
-                (.272,.096,.016),(.304,.060,.014),(.348,.024,.013),
-                (.381,-.005,.012),(.390,-.022,.012),(.386,-.038,.012),
-                (.367,-.061,.012),(.330,-.095,.012),(.292,-.117,.015),
-                (.272,-.119,.018),(.257,-.118,.020)]
+        # P 1951, Glade 22: sculpted rounded downward-drooping ear loops
+        # (~7-10% of body diameter), tucked close to shoulder without a sharp elbow.
+        path = [(.210,.150,.030),(.245,.142,.026),(.274,.125,.023),
+                (.302,.097,.021),(.327,.062,.020),(.345,.023,.019),
+                (.352,-.014,.019),(.346,-.050,.019),(.329,-.082,.020),
+                (.305,-.106,.021),(.278,-.116,.022),(.256,-.115,.023)]
     else:
         path = [(.210,.150,.013),(.238,.150,.011),(.258,.141,.0095),
                 (.285,.116,.0085),(.315,.084,.008),(.336,.053,.0078),
@@ -541,6 +544,10 @@ def fracture(count, gold):
     return cuts if gold else [cuts[-j]*.90 for j in range(count)]
 
 
+POT_SCALE = .78
+GOLD_POT_SCALE = .88
+
+
 def pot(mat, broken, finishes=None, *, gold=False):
     count = 64
     shape = profile if gold else clay_profile
@@ -550,6 +557,9 @@ def pot(mat, broken, finishes=None, *, gold=False):
     split_row = 10 if gold else 9
     for part in range(6 if broken else 1):
         body = Mesh(mat)
+        # Review 78 & 89: match console pot-to-torso scale in Glade 17/22 and T 3958.
+        # Clay stays ~0.78 and gold ~0.88 (~1.13x fuller than clay).
+        body.scale = GOLD_POT_SCALE if gold else POT_SCALE
         top = part >= 3
         limits = shoulders if top else base
         start, end = limits[part%3:part%3+2] if broken else (0,count-1)
@@ -606,11 +616,8 @@ def pot(mat, broken, finishes=None, *, gold=False):
             if gold and 14 <= i <= 18:
                 light *= (.86,.75,.60,.65,.84)[i-14]
             elif not gold and 15 <= i <= 20:
-                light *= (.92,.72,.50,.44,.54,.82)[i-15]
-            if broken and not gold:
-                # Lighter speckled grey-tan ceramic shards (T 3811–3815).
-                light = min(1.0, light * 1.04)
-            elif broken and gold:
+                light *= (.88,.62,.38,.31,.42,.78)[i-15]
+            if broken and gold:
                 light = min(1.0, max(.90, light))
             outer.append(body.row(shell,light))
             visibility = (.92+.08*min(1,i/8)) if (broken and gold) else (.78+.14*min(1,i/8)) if broken else .085
@@ -657,8 +664,11 @@ def pot(mat, broken, finishes=None, *, gold=False):
         body.finish('Shard'+str(part) if broken else 'Pot',broken,finishes)
 
 
-for name, colors in [('clay', ['9d8c7b','a89887','4d4035','7e6f62','b8a998','b0a292']),
-                     ('gold', ['b99332','ceaa46','886123','a36c18','d1a444','dbc176'])]:
+# T 3788–3795, Glade 17/25, Review 89: lighter dusty stone-taupe stoneware
+# so the pot separates cleanly from the dark Glade tree trunk while keeping a
+# mid-taupe saucer lip (no chalk-white rim) and crisp glossy belly glint.
+for name, colors in [('clay', ['9e9081','b5a797','483c32','706153','c3b5a3','d1c5b3']),
+                     ('gold', ['d0a830','e4c04a','a37c24','bd8820','ebc551','f3dc86'])]:
     gold = name == 'gold'
     glaze = paint(name, colors, .46 if gold else .22, .54 if gold else 0)
     # Light returned by the surrounding brass is only present in the
@@ -675,12 +685,16 @@ for name, colors in [('clay', ['9d8c7b','a89887','4d4035','7e6f62','b8a998','b0a
     export(name+'_pot')
     # Keep the intact gold export independent. S 79965–80 shows clean glossy
     # bright canary/yellow-gold inside and out, with thin pale-gold edges.
+    for node in glaze.node_tree.nodes:
+        if node.type == 'TEX_IMAGE':
+            node.image.name = 'intact_' + node.image.name
     if gold:
-        for node in glaze.node_tree.nodes:
-            if node.type == 'TEX_IMAGE':
-                node.image.name = 'intact_' + node.image.name
-        glaze = paint(name, ['e6bc2c','f2cf4e','c4921e','d4a428','f5d246','edd05e'],
-                      .30,.24,shards=True)
+        glaze = paint(name, ['f0cf4c','f8de70','cfa22c','dcb33c','fae16a','f2dc80'],
+                      .30,.20,shards=True)
+    else:
+        # T 3810–3815: curved shards match the lighter stone-taupe exterior
+        # and rim with pale dusty unglazed interior & break edges.
+        glaze = paint(name, ['988a7b','b0a292','483c32','706153','d8ccbe','e4dacb'], .22)
     biscuit = glaze.copy()
     biscuit.name = name + ' unglazed break'
     biscuit.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = .10 if gold else 0
@@ -844,7 +858,8 @@ def fold(origin, across, reach, tip, curl, skew=0, tab=False):
 
 
 fold((-.162,0,.127),(0,1,0),(-.062,0,.132),.116,-.002,-.006)
-fold((.162,0,.127),(0,1,0),(.118,0,.136),.082,-.002,.010)
+# T 7393, 7412, 7420: the raised top flap is a broad-based pointed gable.
+fold((.162,0,.127),(0,1,0),(.150,0,.104),.058,-.002,.010)
 fold((0,.162,.126),(1,0,0),(0,-.035,.122),.080,.005,.010)
 fold((0,-.162,.126),(1,0,0),(0,.026,.168),.114,.003,-.016,True)
 box.finish('Noodles')
@@ -894,7 +909,8 @@ def drape(panel):
         edge = []
         for j in range(25):
             u = j/24
-            x = -.350+(.095+.024*t+.008*cos(10*y+z*6))*u+.005*sin(12*y+z*6+u)
+            # P 1912–1919: the white cover reaches across to the green band.
+            x = -.350+(.124+.020*t+.008*cos(10*y+z*6))*u+.005*sin(12*y+z*6+u)
             puff = sin(u*pi)
             wave = .014+.010*t+.010*puff+.005*sin(9*u+y*6+z*6)+.003*cos(15*u+z*9)
             wave += .004*t*sin(21*y+11*z+u*4)

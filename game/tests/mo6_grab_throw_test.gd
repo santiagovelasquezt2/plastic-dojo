@@ -191,7 +191,7 @@ func _bracket(side: int, kind: String) -> void:
 		_check(shell.global_position.is_equal_approx(hull.global_position), "shell and hull together", kind)
 		_check(shell.basis.y.is_equal_approx(Vector3.BACK) and shell.basis.is_equal_approx(hull.basis),
 			"mouth or lid faces camera", kind)
-		_check(rim.y - center.y > (.41 if kind == "crate" else .33), "brim clearance", kind)
+		_check(rim.y - center.y > (.41 if kind == "crate" else (.29 if kind == "clay_pot" else .33)), "brim clearance", kind)
 		_check(center.y > .12 and center.y < .59 and center.z > .34, "sternum height", [kind, i, center])
 		_check(rim.y > .48 and rim.y < .88 and absf(rim.x) < .37, "rim below brim", [kind, i, rim])
 	a.press(&"throw", Vector2(side, .12))

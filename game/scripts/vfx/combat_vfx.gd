@@ -10,14 +10,15 @@ const GOLD := Color("fef18e")
 const ICE := Color("a7e5fc")
 const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
-const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step"]
+const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step", &"ceramic_dust"]
 const LENGTH := {
 	&"paper_trail": 38, &"park_hit": 12, &"park_flash": 13, &"red_slash": 6, &"down_guard": 15, &"wood_dust": 21,
 	&"grab": 9, &"wall_slam": 24,
 	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"disc_break": 39, &"recovery_ring": 24, &"parry": 9,
 	&"punch": 16, &"kick": 16, &"target_break": 7, &"chi_spark": 12,
-	&"pot_hit": 12, &"throw_trail": 9, &"fire_trail": 14, &"return_arc": 12,
+	&"pot_hit": 12, &"pot_break": 12, &"gold_pot_break": 12, &"ceramic_dust": 12,
+	&"throw_trail": 9, &"fire_trail": 14, &"return_arc": 12,
 	&"hit": 16, &"weapon_hit": 6, &"staff_break": 34, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
 	&"block": 9, &"guard_fade": 5, &"mist": 15, &"smoke": 12,
@@ -283,14 +284,30 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 				if kind == &"smoke":
 					_spawn(&"wall_dust", point).heavy = true
 				return
+	if kind in [&"pot_break", &"gold_pot_break"]:
+		var is_gold := kind == &"gold_pot_break"
+		var matched := false
+		for existing in _bursts:
+			if existing.frame <= 1.0 and existing.origin.distance_squared_to(point) < 1.44:
+				if existing.kind == &"pot_hit":
+					existing.heavy = is_gold
+					matched = true
+				elif existing.kind == &"ceramic_dust":
+					existing.heavy = is_gold
+		if not matched:
+			_spawn(&"pot_hit", point).heavy = is_gold
+			_spawn(&"ceramic_dust", point).heavy = is_gold
+		return
 	if kind in [&"weapon_hit", &"air_hit", &"pot_hit"] and not _bursts.is_empty():
 		var contact := _bursts.back() as Effect
 		var replaces := contact.kind in [&"punch", &"kick"] if kind == &"air_hit" else contact.kind == &"hit"
 		if replaces and contact.frame == 0 and contact.origin == point:
 			var short_swing := kind == &"weapon_hit" and fighter and fighter.held_prop and fighter.held_prop.short_swing
 			contact.kind = &"punch" if short_swing else kind
-			if contact.kind == &"pot_hit" and is_inside_tree() and _atlas != null:
-				_redraw_active()
+			if contact.kind == &"pot_hit":
+				_spawn(&"ceramic_dust", point)
+				if is_inside_tree() and _atlas != null:
+					_redraw_active()
 			return
 	if kind == &"chi_pulse" and fighter and fighter.action == &"meditate":
 		# A sustained heal brightens the torso aura. Keep the travelling
@@ -343,6 +360,8 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 						effect.origin = point.lerp(chest, .55)
 						effect.origin.y = maxf(effect.origin.y, victim.pelvis.global_position.y)
 			effect.follow_up = fighter.strike_after_throw
+		elif kind == &"pot_hit":
+			_spawn(&"ceramic_dust", point)
 		elif kind == &"firefly_burst":
 			# Trail rings recede along the incoming dash, including left
 			# and diagonal strikes. The detonation stays at the impact.
@@ -996,6 +1015,16 @@ func _draw_burst(effect: Effect) -> void:
 				var pos := axis * r0 + Vector2(0.08 * sin(i * 3.7) * t, -0.14 * t * t + 0.09 * cos(i * 2.9) * t)
 				var c_fade := fade * (0.45 + 0.45 * fmod(i * 0.73, 1.0))
 				_stamp(CINDER, pos, Vector2(0.042 + 0.026 * (i % 3) * 0.5, 0.024), GOLD if i % 2 else WARM, c_fade, axis.angle() + f * 0.12)
+		&"ceramic_dust":
+			var spread := 1.0 - pow(1.0 - t, 2.4)
+			var dust_alpha := smoothstep(0.0, 2.0, f) * (1.0 - smoothstep(4.0, 11.5, f))
+			for i in 10:
+				var a := effect.phase + i * 2.39996
+				var r := (.10 + .38 * fmod(i * .61803, 1.0)) * spread
+				var pos := Vector2.from_angle(a) * r + Vector2(0, .06 * t - .12 * t * t)
+				var sz := (.22 + .30 * spread) * (.78 + .18 * (i % 3))
+				var tint := Color("ebd488") if effect.heavy else Color("d6c7ae").lerp(Color("ece0cb"), float(i % 2))
+				_stamp(CLOUD, pos, Vector2.ONE * sz, tint, .42 * dust_alpha, a + t * .4)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .65 + .15 * t, Color("ffe0bf"), alpha * .89)
