@@ -47,6 +47,14 @@ def textures():
     cross = np.maximum(0, noise(37, 80)-1.5)
     bark = (127+16*grain(11, 4)+16*grain(180, 29)+8*noise(480)
             - 92*cracks + 49*np.roll(cracks, 5, 1) - 43*cross)
+    # Reference bark is rough and mottled, not long smooth facets: add blotchy pits and
+    # cross-grain flakes from a private stream so later textures keep their draws.
+    state = np_rng.bit_generator.state
+    np_rng.bit_generator.state = np.random.default_rng(777).bit_generator.state
+    mottle = (15*noise(13) + 11*noise(37) + 8*noise(83) + 5*noise(211)
+              - 26*np.maximum(noise(54)-.9, 0) - 14*np.maximum(noise(150, 40)-1.0, 0))
+    np_rng.bit_generator.state = state
+    bark = bark + mottle + 22*cracks
     save("bark", 128+.51*(bark-128))
     dapple = noise(5) + .44*noise(17) + .15*noise(52)
     moss = 128 + 11*dapple + 7*noise(39) + 4*noise(118) + 3*noise(400)
@@ -64,7 +72,7 @@ def textures():
     # Luminous golden-cream backlit opening preserving console's warm golden sunset gradient.
     aperture = np.exp(-((u-2.0)/20.5)**2 - ((v-10.2)/22.5)**2)
     glow = 1 - (1-aperture)**2
-    glow *= 1-.16*np.exp(-((u+13)/5.5)**2-((v-16.5)/7.5)**2)
+    glow *= 1-.05*np.exp(-((u+13)/5.5)**2-((v-16.5)/7.5)**2)
     haze = np.exp(-((v-.4)/2.8)**2)
     sky = np.array([130,111,81]) + glow[:,:,None]*np.array([162,145,35])
     # Broad white-gold bloom core above the waterline and up through the canopy gap.
@@ -87,25 +95,43 @@ def textures():
                           for s,t in [(0,0),(.3,.31),(.71,.32),(1,0),(.72,-.30),(.24,-.21)]],
                          (c,c,c,255))
     im.resize((192,192),Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(1.45)).save(TEX/"leaf.png")
-    sign = Image.new("RGB", (160, 480), (57,43,37))
+    sign = Image.new("RGB", (160, 480), (43,33,28))
     draw = ImageDraw.Draw(sign)
     for i in range(260):
         a,b=r(0,160),r(0,480)
-        c=int(r(38,77))
-        draw.line((a,b,a+1,b+90),fill=(c,c-12,c-19),width=rng.randint(1,3))
+        c=int(r(26,60))
+        draw.line((a,b,a+1,b+90),fill=(c,c-11,c-17),width=rng.randint(1,3))
     draw.rectangle((1,2,158,478),outline=(27,20,18),width=8)
     # 功夫 in two vertical brush groups.
+    glyphs = Image.new("L",(160,480),0)
+    gdraw = ImageDraw.Draw(glyphs)
     for points in [[(23,87),(68,82)],[(47,84),(45,151)],[(18,161),(72,141)],
                    [(65,105),(132,99),(123,167),(114,182),(96,172)],
                    [(91,65),(85,117),(74,158),(49,189)],
                    [(37,298),(120,293)],[(19,333),(137,326)],
                    [(81,261),(77,328),(65,356),(42,379),(20,390)],
                    [(80,331),(103,367),(134,385)]]:
-        draw.line(points,fill=(102,87,77),width=11,joint="curve")
+        gdraw.line(points,fill=255,width=13,joint="curve")
+    # Reference's glyphs are low-contrast and soft: blur the strokes on their own layer.
+    sign.paste(Image.new("RGB",(160,480),(96,84,76)),(0,0),glyphs.filter(ImageFilter.GaussianBlur(2.3)).point(lambda v:int(v*.9)))
     for a in (24,136):
         for b in (24,455):
             draw.ellipse((a-6,b-6,a+6,b+6),fill=(22,16,12))
             draw.ellipse((a-4,b-5,a+3,b),fill=(113,92,66))
+    wrng = random.Random(9917)  # separate stream: leaves the main rng sequence untouched
+    wr = lambda a,b: wrng.uniform(a,b)
+    # Weathering: dark rain streaks, pale chipped paint flecks over the glyphs,
+    # and soot in the corners so the board reads as old, not freshly painted.
+    for i in range(70):
+        a,b=wr(4,156),wr(4,440)
+        draw.line((a,b,a+wr(-2,2),b+wr(30,150)),fill=(21,15,13),width=wrng.randint(1,4))
+    for i in range(120):
+        a,b=wr(8,152),wr(8,472)
+        w=wrng.randint(1,3)
+        draw.rectangle((a,b,a+w,b+wrng.randint(1,3)),fill=(31,24,21))
+    for i in range(55):
+        a,b=wr(10,150),wr(60,420)
+        draw.ellipse((a,b,a+wrng.randint(2,5),b+wrng.randint(2,4)),fill=(43,34,30))
     sign.filter(ImageFilter.GaussianBlur(1.2)).save(TEX/"plaque.png")
 
 
@@ -138,7 +164,10 @@ def quad(mat, pts, color, scale=(1,1)):
               [(pts[3],(0,v),color),(pts[2],(u,v),color)]])
 
 
-def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat=1):
+grit_rng = random.Random(5521)  # private stream: bark grain never shifts the layout draws
+
+
+def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat=1, grit=0):
     """Sweep a fluted, varying cross section along a cardinal spline."""
     path = [V(p) for p in path]
     samples = []
@@ -166,9 +195,12 @@ def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat
             a = tau*j/sides
             n = prev*cos(a) + right*sin(a)
             rib = (sin(5*a+phase+v)+.6*sin(9*a+v*2)+.38*cos(13*a-phase+v*4))
-            pt = p.xyz + n*p.w*(1+rib*rough)
+            # Grain: fine per-vertex pits and ridges break up the smooth sweep of the ribs.
+            g = grit_rng.uniform(-1,1) if grit else 0
+            pt = p.xyz + n*p.w*(1+rib*rough+grit*(g+.6*sin(23*a+v*9+phase)))
             shade = .77 + .34*n.y+.17*n.x+.13*sin(3*a+v*2+phase)*min(rough*15,1)
             shade += .17*rib*min(rough*10,1) + .21*max(-n.z,0)
+            shade *= 1+(.5*g+.3*sin(31*a-v*13+phase))*min(grit*14,1)
             color = col(pt,n,shade) if callable(col) else tint(col,shade)
             row.append((pt,(j/sides*repeat,v),color))
         rows.append(row)
@@ -321,7 +353,7 @@ def tree():
           (-.014,1.14,-.96,.567),(-.004,1.49,-.95,.572),(.013,1.94,-.97,.536),
           (.034,2.24,-1,.458),(-.034,2.61,-1,.44),
           (-.21,3.18,-1,.317),(-.18,3.73,-1.04,.33),(-.48,4.68,-1,.21),
-          (-.66,5.28,-1,.095)],bole,sides=40,steps=4,rough=.039,repeat=2)
+          (-.66,5.28,-1,.095)],bole,sides=64,steps=9,rough=.036,repeat=2,grit=.034)
     # Roots in front of and behind the foot of the trunk.
     for a,length in [(-1.65,1.72),(-1.25,1.29),(-.95,1.03),(-.47,.98),(.15,.711),
                      (.66,1.14),(1.06,1.45),(1.55,1.84),(1.94,1.94)]:
@@ -353,14 +385,15 @@ def tree():
          (2.35,2.39,-.04,.075),(2.59,2.46,-.09,.031)],
         [(-.16,.94,-.75,.225),(-.38,1.14,-.55,.167),(-.54,1.301,-.28,.108),
          (-.85,1.297,-.15,.103),(-1.15,1.272,-.13,.10),
-         (-1.49,1.349,-.11,.096),(-1.67,1.387,-.09,.071),
-         (-1.914,1.455,-.075,.078),(-1.956,1.446,-.07,.061)],
+         (-1.42,1.337,-.11,.098),(-1.62,1.372,-.095,.091),
+         (-1.76,1.402,-.085,.088),(-1.80,1.408,-.083,.05)],
         [(1.32,2.26,-.046,.064),(1.51,2.10,.03,.045),(1.77,2.12,.04,.031),
          (1.99,2.12,.075,.016),(2.12,2.073,.11,.002)],
         [(1.55,2.11,.037,.029),(1.76,2.04,.076,.017),(1.826,2,.089,.002)]]
     for i,path in enumerate(limbs):
         first = len(batches["bark"][0])
-        tube(path,(49,37,28) if i<5 else ((53,41,27) if i==6 else (30,21,18)),sides=14,steps=2)
+        tube(path,(49,37,28) if i<5 else ((53,41,27) if i==6 else (30,21,18)),sides=14 if i!=6 else 18,
+             steps=2 if i!=6 else 5,rough=.075,grit=.0 if i!=6 else .03)
         if i==6:
             lower_projection("bark",first,rooted=True)
     # Cut branch ends and the worn pale scar next to the plaque.
@@ -368,14 +401,19 @@ def tree():
                      (-.19,1.676,-.315,.043),(.61,1.49,-.61,.111),(-.54,2.85,-.92,.12)]:
         tube([(a*.58,b-.19,-.85,w*1.29),(a,b,z-.02,w),(a,b+.02,z+.036,w*.81)])
         lump((a,b+.027,z+.042),(w*.76,w*.79,.021),(94,74,52),"timber")
+    # The worn pale scar: a ragged blob that is dark-edged and rough, so it sits in the bark.
+    srng = random.Random(3318)
     rows = []
-    for b,mid,w in [(.87,.027,.013),(.95,.072,.087),(1.022,.118,.091),(1.16,.115,.078),
-                    (1.317,.093,.097),(1.395,.039,.081),(1.494,.01,.053),(1.515,.008,.009)]:
+    for b,mid,w in [(.87,.03,.015),(.93,.06,.07),(1.0,.1,.095),(1.08,.115,.105),(1.16,.11,.1),
+                    (1.24,.105,.105),(1.317,.09,.11),(1.395,.06,.095),(1.46,.03,.065),(1.515,.008,.009)]:
         row = []
-        for j in range(7):
-            a = mid+w*(j/3-1)
-            row.append(((a,b+.012*sin(19*a+4*b),-.171-.64*a*a),
-                       (a,b),tint((78,60,44),[.25,.81,1,1,.98,.65,.21][j])))
+        for j in range(11):
+            t = j/5-1
+            a = mid+w*t*(1+.16*srng.uniform(-1,1))
+            edge = min(1,2.4*(1-abs(t)))
+            lit = (.3+.7*edge)*(.9+.2*srng.uniform(-1,1)+.1*sin(31*b+9*j))
+            row.append(((a,b+.012*sin(19*a+4*b)+.006*srng.uniform(-1,1),-.171-.64*a*a-.02*(1-edge)),
+                       (a,b),tint((72,56,41),lit)))
         rows.append(row)
     grid("bark",rows)
     quad("plaque",[(-.269,1.331,-.153),(-.104,1.32,-.119),
@@ -463,7 +501,7 @@ def decks():
                     back,w,a = -.58,.066,-1.9205
                     b,slope,tilt = 1.581,-.23,-.012
             def board(x,z,dy=0):
-                return (a+x+skew*z,b+(x+skew*z)*slope+tilt*z+dy,z)
+                return (a+x+skew*z,b+(x+skew*z)*slope+tilt*z+dy+lift,z)
             # Clipped corners, uneven end grain and a splinter missing from the lip.
             nick = r(-.43,.5)*w
             outline = [(-w,back+.033),(-w*.67,back),(w,back+r(.01,.06)),
@@ -471,7 +509,14 @@ def decks():
                        (nick,front-r(.012,.067)),(nick-.011,front-.008),
                        (-w,front-r(0,.042 if high or i else 0))]
             depth = r(.028,.038) if high else r(.029,.037)
-            tone = tint((112,89,58) if high else (115,95,72),r(.79,1.12))
+            # Reference's left branch planks are chunkier, darker blocks with clear
+            # gaps and a slight upward curve at the tip. Scale only (no new r() draws).
+            lift = 0.0
+            if not high:
+                depth *= 1.55
+                # Uneven heights and a slight droop mid-span, fixed by index (no r() draws).
+                lift = .026*(max(0,3-i)/3)**2 + .008*sin(i*2.7+.6)
+            tone = tint((112,89,58) if high else (92,88,56),r(.79,1.12)*(1 if high else .8))
             # Planar n-gons retain the concave notch when Blender triangulates.
             verts, uvs, colors, faces = batches["timber"]
             for dy,c in [(0,tone),(-depth,(37,29,23) if high else (41,30,22))]:
@@ -483,7 +528,7 @@ def decks():
                     colors.append((*c,255))
             for j,(x,z) in enumerate(outline):
                 nx,nz = outline[(j+1)%len(outline)]
-                cut = (126,102,71) if not high and 3 <= j <= 7 else (57,43,32)
+                cut = (63,52,35) if not high and 3 <= j <= 7 else (57,43,32)
                 quad("timber",[board(x,z),board(nx,nz),board(nx,nz,-depth),
                                board(x,z,-depth)],cut,(.19,.035))
             for pos in (-.105,.137):
@@ -541,7 +586,7 @@ def sides():
             a *= sign
             path = [(a+sign*(lean*h+.069*sin(h*2+i)),h,z+.061*sin(h),
                      w*(1+.51*exp(-h*2)+.06*sin(h*4))) for h in (-.22,.37,.68,1.2,1.6,2.8,4.1,6,8,11)]
-            tube(path,rim,sides=12,steps=2 if i<2 else 1,rough=.036,repeat=2)
+            tube(path,rim,sides=20,steps=3 if i<2 else 2,rough=.05,repeat=2,grit=.035)
             for j in range(4):
                 ang = r(-1.4,1.4)
                 tube([(a,r(.7,1.31),z,.29),(a+sin(ang)*.53,.43,z+.34,.222),
@@ -607,10 +652,10 @@ def details():
             lump((a+x*sign*scale,b+y*scale,z+z_offset*scale),
                  tuple(v*scale for v in radii),color,"solid",.045,6,4)
         part(0,.068,0,(.061,.084,.052),(44,33,32))
-        part(.012,.071,.046,(.034,.059,.018),(156,142,119))
+        part(.012,.071,.046,(.034,.059,.018),(122,110,92))
         h = .044 if i==5 else .132
-        part(.023,h,.047,(.05,.048,.044),(136,106,63) if i%3==0 else (105,81,47))
-        part(.07,h-.011,.078,(.035,.018,.026),(192,63,37))
+        part(.023,h,.047,(.05,.048,.044),(110,86,52) if i%3==0 else (86,66,40))
+        part(.07,h-.011,.078,(.035,.018,.026),(150,66,40))
         part(.033,h+.009,.088,(.011,.011,.009),(17,14,13))
 
 
@@ -688,6 +733,12 @@ def accents():
               (x0-.043,1.36,z0-.112,width),(x0+.053,.78,z0-.016,width*.9),
               (x0*1.47,.39,z0+.046,width*1.27),(x0*2.48,.14,z0+.138,width*.74),
               (x0*2.75,.066,z0+.182,.014)],(47,35,30),sides=15,rough=.055)
+    # Gnarled twigs droop from the right bough, kinked like reference's overarching fingers.
+    for x,y,z,dx,dy,k in [(.9,3.2,-1.4,.33,-.5,1),(1.18,3.28,-1.4,.4,-.38,-1),
+                          (1.42,3.34,-1.4,.3,-.55,1),(1.78,3.47,-1.3,.34,-.42,-1)]:
+        tube([(x,y,z,.03),(x+dx*.35,y+dy*.4,z,.024),(x+dx*.55+.05*k,y+dy*.55+.06,z,.018),
+              (x+dx*.8,y+dy*1.0-.03*k,z,.011),(x+dx*1.1,y+dy*1.12,z,.003)],
+             (36,27,20),sides=7,steps=2,rough=.15)
     # Isolated leaf sprays between the lower right canopy and upper limb.
     for i in range(26):
         a,b,z = r(.96,2.28),r(3.13,3.67),r(-1.4,-.74)
@@ -718,7 +769,7 @@ def accents():
                     (3.49,1.86,-6.36,.29),(3.77,2.69,-6.31,.32)]:
         tube([(x-.1,y-.94,z-.46,w*1.16),(x,y-.46,z,w),
               (x+.13,y,z+.02,w*.88),(x+.24,y+.15,z-.05,w*.64),
-              (x+.36,y+.28,z-.34,w*.03)],rock,"stone",9,.103,1)
+              (x+.36,y+.28,z-.34,w*.03)],rock,"stone",14,.103,3,grit=.05)
     # The low shoal runs out to the isolated rock at the waterline.
     lump((-4.18,.056,-23),(.995,.582,.433),(143,111,61),"stone")
     tube([(-3.24,-.1,-23,.42),(-3.24,.472,-23,.33),(-3.27,.723,-23,.204),
