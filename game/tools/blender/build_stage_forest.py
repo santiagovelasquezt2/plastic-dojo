@@ -590,6 +590,15 @@ def carving(lean):
         power += 32*spot(7,49,2.6,1.33)+28*spot(4,17,1.3,4)
         power += 37*spot(38,-26,1.5,1.4)+29*spot(34,-23,1.6,2.2)
         power *= 1-.21*spot(1,47,12,4)-.26*spot(92,39,10,26)
+    if not lean:
+        # v13: console's centre face is soft, low-resolution relief. Blend the
+        # pitted grit toward a wide-filtered copy so the nose block, cheeks
+        # and lips read as rounded forms, and lift the mouth slit so the lips
+        # separate by light as two lumps rather than one black bar.
+        soft = smooth_band(smooth_band(power,2),3)
+        face_zone = np.clip(spot(0,24,66,44)*1.4,0,1)
+        power = power*(1-.85*face_zone)+soft*.85*face_zone
+        power += 20*ridge(lip,3.4)*ridge(x,20)*spot(0,24,30,20)
     # Filter the last pass of pearl and dentil highlights too.
     gold = smooth_band(np.minimum(power,176),1)
     gold += .32*(gold-smooth_band(gold,4))
@@ -1021,6 +1030,11 @@ def basin():
         (2.2, [(228,305,2),(236,305,1),(242,302,1),(249,308,0),(263,311,-1)]),
     ]
     for width, path in root_specs:
+        # v13: console's right-hand root is a thin, dark matte grey-brown stub with a
+        # pointed tip lying at the deck foot, not a broad lit olive limb.
+        right_root = path[0][0] > 300
+        if right_root:
+            width *= .56
         smooth = [path[0]]
         for a,b in zip(path,path[1:]):
             smooth.extend(tuple(u+t*(v-u) for u,v in zip(a,b)) for t in (.15,.82))
@@ -1028,7 +1042,7 @@ def basin():
         for under in [True,False]:
             tube([(x+.45*sin(i*3.4),y+under*2.6+.48*cos(i*2.1),d+under*2.5,
                    width*(1-.72*i/(len(smooth)-1))*(1+.42*under+.24*sin(i*1.4)),.85+.30*cos(i))
-                  for i,(x,y,d) in enumerate(smooth)], (4,4,3) if under else (23,23,16),
+                  for i,(x,y,d) in enumerate(smooth)], ((4,4,3) if under else (23,23,16)) if not right_root else ((4,4,3) if under else (19,17,14)),
                  10,1,-.65 if path[0][0]<300 else -2.35,True)
 
 
