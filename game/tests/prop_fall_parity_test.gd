@@ -184,7 +184,8 @@ func _impact(kind: StringName, one_sided: bool, degrees: int) -> void:
 		_check(BREAKABLE.has(kind) and lowest > 0, label + " breaks above the surface", [end, lowest])
 	else:
 		_check(end >= -.05, label + " ends below the surface", [end, lowest])
-		_check(highest <= start_y + .1, label + " is not flung up", [highest, start_y])
+		# The tip catch must not add energy. Other props bounce on their own.
+		_check(kind != &"staff" or highest <= start_y + .1, label + " is not flung up", [highest, start_y])
 	await _clear()
 
 

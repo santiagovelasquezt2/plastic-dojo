@@ -72,9 +72,13 @@ func _same_wall(side: int) -> void:
 	_check(f._extra_jump, "second jump fires beside the used wall")
 	var start := f.pelvis.global_position.y
 	var peak := start
+	var trace := []
 	for i in 30:
+		if i < 8:
+			trace.append(f._velocity().snappedf(.01))
 		await _wait(1)
 		peak = maxf(peak, f.pelvis.global_position.y)
+	print("[JAR] same_wall_trace=", trace)
 	print("[JAR] same_wall_rise=", snappedf(peak - start, .001))
 	# 13.8 m/s against UP_G. A slide correction on the launch tick overshoots this.
 	var rise := 13.8 * 13.8 / (2 * Fighter.UP_G)

@@ -1153,7 +1153,8 @@ func _air_jump(move: StringName, dt: float) -> void:
 	_bridge_jump = absf(v.x) > WALK and _axis * v.x > 0
 	var lift := UP_G * RISE if move == &"double_jump" else 13.8
 	if move == &"jump" and absf(_axis) > .05:
-		v.x = _axis * RUN
+		# Driving into a wall at running speed spends the climb on friction.
+		v.x = 0.0 if _axis * _wall_normal() < 0 else _axis * RUN
 		facing = 1 if _axis > 0 else -1
 	if _bridge_jump:
 		lift = maxf(5.5, v.y + 1.1)
@@ -4111,6 +4112,8 @@ func _balance(dt: float) -> void:
 		var wall := _wall_normal(0.30 if _standing_jump and is_zero_approx(_axis) else 0.52)
 		var pushing_off := wall == _wall_jump_side \
 			and (_jump_take == 0 and _jump_clock < 12 or _jump_take == 1 and velocity.y > 0)
+		if pushing_off and _jump_take == 1 and accel.x * wall < 0:
+			accel.x = 0
 		if wall and not pushing_off and not _launching(dt) and velocity.x * wall < 0.5:
 			# Cancel the climb, then ease into a bounded descent. Correct
 			# the whole rig so a single clamped link cannot stretch the hip.

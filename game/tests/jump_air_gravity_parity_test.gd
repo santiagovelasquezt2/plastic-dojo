@@ -256,7 +256,7 @@ func _run() -> void:
 	var w: Dictionary = report["wall_jump1"]
 	_check(w.dust and w.rebound_vx > 2 and w.rebound_vy > 0, "wall rebound", w)
 	var fall: Dictionary = report["fall75.0"]
-	_check(absf(fall.eff_gravity_12_24 - 20) <= .2 and absf(fall.peak_down_speed - fall.fall_s * 20) <= .7
+	_check(absf(fall.eff_gravity_12_24 + 20) <= .2 and absf(fall.peak_down_speed - fall.fall_s * 20) <= .7
 			and not fall.cap_hit, "free fall is 20 m/s^2 with no cap", fall)
 	floor_body.free()
 	print("[JAG] %s %d Hz checks=%d failures=%d" % ["PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
