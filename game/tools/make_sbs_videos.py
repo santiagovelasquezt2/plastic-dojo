@@ -212,10 +212,9 @@ def capture(shot, work, args):
         if code:
             raise RuntimeError(log.read_text())
     trace = log.read_text()
-    # Godot prints this at exit once the recorder has finished; harmless.
-    trace = "\n".join(l for l in trace.splitlines()
-                      if not (l.startswith("ERROR:") and "resources still in use" in l))
-    if "ERROR:" in trace or "Done recording movie" not in trace:
+    # Engine shutdown leak reports (resources still in use at exit) are not capture failures.
+    errors = [l for l in trace.splitlines() if l.startswith("ERROR:") and "still in use at exit" not in l]
+    if errors or "Done recording movie" not in trace:
         raise RuntimeError(trace)
     events = iter(re.findall(r"^\[SBS\] \S+ [\d.]+ (.+)$", trace, re.M))
     for event in shot.events:

@@ -7,7 +7,7 @@ enum Flight { FREE, POP, LOFT }
 
 
 ## Ease exponent of the prone rise clock (1 = real time).
-const PRONE_RISE_EASE := 2.2
+const PRONE_RISE_EASE := 2.4
 
 static func guard(aim: float, held: bool) -> Array[float]:
 	# T 190.91. The lead hand sits a palm above the rear wrist. Keep
@@ -186,8 +186,14 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 	var roll := smoothstep(1, 10, t)
 	var plant := smoothstep(2, 10, t)
 	var pitch := 82.0 - 80.0 * roll
+	# T 13990-14040 (keyposes): one knee stays curled ~100-109 deg through
+	# tick ~14 (hip barely opens, -98 -> -89) while the other foot plants, then
+	# it unfolds (87 @16, 54 @20, 46 @23). Hold the lead leg tucked, then open it.
+	var unfold := smoothstep(12, 23, t)
+	var lead_hip := lerpf(lerpf(128.0, 96.0, smoothstep(0, 12, t)), 16.0, unfold)
+	var lead_knee := lerpf(104.0, 26.0, unfold)
 	return [pitch * .72, pitch, pitch - 18.0 * (1.0 - roll),
 		72.0 - 60.0 * plant, 138.0 - 20.0 * plant,
 		106.0 - 114.0 * plant, 20.0 - 48.0 * plant,
 		100.0 - 64.0 * plant, 156.0 - 24.0 * plant,
-		128.0 - 112.0 * plant, 34.0 - 44.0 * plant]
+		lead_hip, lead_hip - lead_knee]
