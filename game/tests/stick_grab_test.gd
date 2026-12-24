@@ -522,7 +522,8 @@ func _run_load(rate: int, side: int, agility: float) -> Array[Vector2]:
 			load_state.tick(1.0 / rate, stick, agility)
 			fastest = maxf(fastest, load_state.speed.length())
 			hardest = maxf(hardest, load_state.push.length())
-		places.append(load_state.at)
+		# What _carry chases. A goal with no weight left does not move the body.
+		places.append(HeldLoad.REST.lerp(load_state.at, load_state.mix))
 		if not (load_state.at.is_finite() and load_state.speed.is_finite() and is_finite(load_state.mix)):
 			_check(false, "finite load state", [rate, side, i])
 			break

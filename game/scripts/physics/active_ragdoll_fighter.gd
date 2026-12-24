@@ -299,7 +299,6 @@ var _rs := Vector2.ZERO
 var _sticks_tick := -1
 var _load := HeldLoad.new()
 var _load_velocity := Vector3.ZERO
-static var DBG := 0  # TEMP ablation
 var _load_side := 0  # the head lies behind the facing the hold began with
 var _load_struck: Dictionary[Node, float] = {}
 # Filtered hand goals. Lengths are stick magnitudes.
@@ -441,7 +440,7 @@ class Link extends RigidBody3D:
 				# original unguarded correction for them.
 				# A body swung on the stick has no such pose. Keep it out too,
 				# and stop a joint that is still turning into its stop.
-				if fighter._stick_held() and not (ActiveRagdollFighter.DBG & 32):
+				if fighter._stick_held():
 					pose.origin += _safe_shift(state, pose, delta)
 					var into := state.angular_velocity.z - parent_state.angular_velocity.z
 					if into * (angle - clamped) > 0:
@@ -891,7 +890,7 @@ func _physics_process(dt: float) -> void:
 			_launch(Vector3(carrier.facing * 3.5, 4.2, 0))
 			carrier._push(Vector3(-carrier.facing * 1.8, 0, 0))
 		elif not held_by.overhead_grab:
-			if not (DBG & 4): _passive(dt, 0.08)
+			_passive(dt, 0.08)
 		return
 	if health == 0:
 		_request = &""
@@ -2797,8 +2796,8 @@ func _carry(dt: float) -> void:
 	head.apply_central_impulse(couple)
 	belt.apply_central_impulse(-couple)
 	if mix > 0:
-		if not (DBG & 1): _turn_load(twist, mix, dt)
-		if not (DBG & 2): _brake_load(dt)
+		_turn_load(twist, mix, dt)
+		_brake_load(dt)
 	# The support legs bear the load once planted. Transmit the initial
 	# catch through the trunk, without repeatedly tipping the carrier.
 	if grounded:
@@ -2900,12 +2899,11 @@ func _turn_load(twist: float, mix: float, dt: float) -> void:
 		inertia += trunk[i].inertia.z + trunk[i].mass * (arm.x * arm.x + arm.y * arm.y)
 		momentum += trunk[i].inertia.z * states[i].angular_velocity.z + trunk[i].mass * (arm.x * travel.y - arm.y * travel.x)
 	var push := twist * LOAD_TURN - momentum / inertia * LOAD_TURN_DAMP
-	var most := LOAD_TURN_MAX * minf(1.0, _mass / carrying._mass) * (.35 if DBG & 8 else 1.0)
+	var most := LOAD_TURN_MAX * minf(1.0, _mass / carrying._mass)
 	var change := clampf(push, -most, most) * mix * dt
 	for part in trunk:
 		part.apply_central_impulse(Vector3.BACK.cross(part.global_position - center) * change * part.mass)
 		part.apply_torque_impulse(Vector3.BACK * part.inertia.z * change)
-	if DBG & 16: return
 	# Nothing else holds a captive's waist. Keep the back from folding with
 	# equal and opposite torques, so the body still hangs over the hands.
 	for i in [1, 2]:
