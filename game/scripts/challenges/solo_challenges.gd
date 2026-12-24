@@ -44,6 +44,10 @@ var longest_combo := 0
 var _enemy_health := 100
 var _respawn := 0.0
 var _last_platform: Node
+# Acrobatics target lip in world space; re-projected every frame because the
+# challenge lens tracks the player. The marker keeps the target in frame.
+var _lip_world := PackedVector3Array()
+var _deck_marker: Marker3D
 var _shot: Node3D
 var _velocity := Vector3.ZERO
 var _throwing := false
@@ -133,6 +137,7 @@ func start_challenge(row: int) -> void:
 	_lightning_hits = 0
 	_firefly_hits = 0
 	_first_wave = true
+	_lip_world.clear()
 	seconds_left = DURATIONS.get(row, 0)
 	if row == Mode.TUTORIAL:
 		tutorial = TUTORIAL.instantiate()
@@ -142,7 +147,8 @@ func start_challenge(row: int) -> void:
 		return
 	arena = ARENA.instantiate()
 	add_child(arena)
-	arena.setup(STAGES[row])
+	# Sharpshooter keeps the fixed wide shot that holds the whole target arc.
+	arena.setup(STAGES[row], false, row != Mode.SHARPSHOOTER)
 	arena.pause_exit.connect(show_menu)
 	arena.hud.set_timer(seconds_left)
 	arena.hud.thresholds = CUTS[row]
@@ -320,7 +326,26 @@ func _highlight_deck() -> void:
 	var b := shape.to_global(vertices[-1])
 	a.z = 0
 	b.z = 0
-	arena.hud.lip = PackedVector2Array([arena.camera.unproject_position(a), arena.camera.unproject_position(b)])
+	_lip_world = PackedVector3Array([a, b])
+	if arena.camera.has_method("set_fighters"):
+		# A restart leaves the old marker with the arena it was made for.
+		if not is_instance_valid(_deck_marker) or _deck_marker.get_parent() != arena:
+			_deck_marker = Marker3D.new()
+			arena.add_child(_deck_marker)
+		_deck_marker.global_position = (a + b) * .5
+		arena.camera.objectives.assign([_deck_marker])
+	_project_lip()
+
+
+func _project_lip() -> void:
+	if _lip_world.size() == 2 and is_instance_valid(arena):
+		arena.hud.lip = PackedVector2Array([arena.camera.unproject_position(_lip_world[0]),
+				arena.camera.unproject_position(_lip_world[1])])
+
+
+func _process(_dt: float) -> void:
+	if active and mode == Mode.ACROBATICS:
+		_project_lip()
 
 
 func _acrobatics() -> void:
