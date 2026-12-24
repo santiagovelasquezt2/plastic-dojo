@@ -874,20 +874,29 @@ func _draw_burst(effect: Effect) -> void:
 			_glow(mid, .34 * heat, Color("ff8014"), .65 * heat)
 			_stamp(FLAME, mid, Vector2.ONE * (.24 * heat), Color("ffd84a"), .75 * heat, effect.phase + f * .2)
 		&"pot_hit":
-			var hot := 1.0 - smoothstep(.15, 1.0, t)
-			var flash := 1.0 - smoothstep(0.0, .62, t)
-			_glow(Vector2.ZERO, 1.12 + .22 * t, Color("ff6314"), hot)
-			_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * (.58 + .24 * t), Color("ff921c"), hot, effect.phase + f * .07)
-			_stamp(FLAME, Vector2.ZERO, Vector2.ONE * (.48 + .16 * t), Color("ffcf2b"), hot, -effect.phase - f * .09)
-			_glow(Vector2.ZERO, .54, Color("ffe055"), flash)
-			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * .36, Color("fff9b0"), flash)
-			for i in 8:
-				var bearing := effect.phase + i * 2.4
-				_stamp(PLUME, Vector2.from_angle(bearing) * (.14 + .12 * t), Vector2(.32, .11),
-						Color("ffd030") if i % 2 else Color("fffad0"), hot, bearing)
-			for i in 11:
-				var axis := Vector2.from_angle(effect.phase + i * 2.4)
-				_line(axis * .08, axis * (.20 + .30 * t), .028, GOLD, fade)
+			# Reference rAC pot hit f29/f31 (Review 91): broad, soft warm orange-gold fiery wash
+			# enveloping the victim's full torso and head across f=0..11 with translucent glow
+			# (no solid opaque yellow ball, whiteout core, or regular star). GLOW uses soft^2
+			# falloff, so the 1.18-1.32 H outer quad reads as ~0.85-1.0 H of engulfing fire.
+			var hot := 1.0 - smoothstep(.28, 1.0, t)
+			var wash := 1.0 - smoothstep(.18, 1.0, t)
+			var core := 1.0 - smoothstep(.06, .52, t)
+			_glow(Vector2.ZERO, 1.18 + .14 * t, Color("ff5210"), wash * .78)
+			_glow(Vector2(.03, .02), .90 + .12 * t, Color("ff921f"), hot * .64)
+			_stamp(CLOUD, Vector2(.02, .03), Vector2(.76, .72) * (1.0 + .18 * t), Color("f2681a"), wash * .54, effect.phase + f * .06)
+			_stamp(FLAME, Vector2(-.02, .04), Vector2(.70, .66) * (1.0 + .16 * t), Color("ffae24"), hot * .58, -effect.phase - f * .09)
+			_stamp(VAPOR, Vector2(.04, -.02), Vector2(.62, .56) * (1.0 + .16 * t), Color("ffc238"), wash * .36, effect.phase * 1.4 + f * .07)
+			_glow(Vector2.ZERO, .46, Color("ffe270"), core * .50)
+			_stamp(BEAD, Vector2.ZERO, Vector2.ONE * (.22 + .04 * smoothstep(0.0, .2, t)), Color("ffe68a"), core * .48)
+			for i in 2:
+				var dir := Vector2.from_angle(effect.phase + i * 2.6 + .3)
+				_stamp(PLUME, dir * (.11 + .09 * t), Vector2(.36, .18), Color("ffbe48"), hot * .38, dir.angle())
+			for i in 9:
+				var axis := Vector2.from_angle(effect.phase + i * 2.39996 + .18 * sin(i * 4.3))
+				var speed := .72 + .36 * fmod(i * .618, 1.0)
+				var r0 := (.14 + .28 * t) * speed
+				var pos := axis * r0 + Vector2.DOWN * .12 * t * t
+				_stamp(CINDER, pos, Vector2(.044 + .016 * (i % 2), .025), GOLD if i % 2 else WARM, fade * .88, axis.angle() + f * .12)
 		&"weapon_hit":
 			var alpha := fade * fade
 			_glow(Vector2.ZERO, .65 + .15 * t, Color("ffe0bf"), alpha * .89)
@@ -1012,23 +1021,34 @@ func _recovery(f: float, phase: float) -> void:
 		_glow(offset, size, Color("e6ff9b"), spark * .68)
 
 
-# Two 30 fps frames of light at the striking limb. Only thin embers
-# travel beyond the contact patch, retaining the 16-tick spark tail.
-func _melee(f: float, phase: float, spread: float) -> void:
-	var light := 1.0 - smoothstep(1, 4, f)
-	if light > 0:
-		_glow(Vector2.ZERO, 0.24, WARM, light)
-		_stamp(BEAD, Vector2.ZERO, Vector2.ONE * 0.115, Color.WHITE, light)
-		for i in 5:
-			var a := phase + TAU * i / 5
-			_stamp(RAY, Vector2.from_angle(a) * 0.056, Vector2(0.11, 0.029), GOLD, light, a)
-	var travel: float = 0.57 * spread * (1.0 - pow(1.0 - clampf((f - 3) / 10, 0, 1), 2))
-	var fade := 0.65 * (1.0 - smoothstep(3, 16, f))
+# Mid-combo contact burst tuned to rACwTMDssIE 109.95s @ 60 fps + Review 90:
+# ~11.5 F60 broad, soft orange-gold additive bloom wash (~0.48-0.58 H core wash,
+# organic rolling clouds + directional smear, NO regular 5-pointed star),
+# and lateral flying embers clearing +/-0.5 H by f=10.
+func _melee(f: float, phase: float, spread: float, kick := false) -> void:
+	var burst := 1.0 - smoothstep(4.5, 11.5, f)
+	var core := 1.0 - smoothstep(2.0, 8.0, f)
+	var flare := 0.56 if kick else 0.48
+	if burst > 0.0:
+		var swell := 0.86 + 0.24 * smoothstep(0.0, 3.0, f)
+		_glow(Vector2.ZERO, flare * 1.48, Color("ff4f14"), burst * 0.62)
+		_glow(Vector2(0.02, 0.01), flare * 1.08, Color("ff9a22"), burst * 0.72)
+		_stamp(CLOUD, Vector2(-0.02, 0.01), Vector2(0.84, 0.76) * flare * swell, Color("ff7c1c"), burst * 0.56, -phase - f * 0.06)
+		_stamp(FLAME, Vector2(0.02, -0.01), Vector2(0.76, 0.72) * flare * swell, Color("ffb428"), burst * 0.68, phase + f * 0.08)
+		_stamp(VAPOR, Vector2.ZERO, Vector2(0.90, 0.74) * flare * swell, Color("ff8c24"), burst * 0.34, phase * 1.7 + f * 0.05)
+		# Soft directional wash matching reference combo_60's broad glowing streak.
+		var axis := 0.48 if kick else 0.08
+		_stamp(GLOW, Vector2.ZERO, Vector2(flare * 1.44 * swell, flare * 0.46), Color("ffdfa0"), burst * 0.48, axis)
+	if core > 0.0:
+		var core_size := (0.28 if kick else 0.23) * (0.85 + 0.22 * smoothstep(0.0, 2.0, f))
+		_stamp(BEAD, Vector2.ZERO, Vector2.ONE * core_size, Color("fffbe2"), core * 0.90)
+	var travel: float = 0.57 * spread * (1.0 - pow(1.0 - clampf((f - 2.0) / 10.0, 0.0, 1.0), 2.0))
+	var fade := 0.82 * (1.0 - smoothstep(4.0, 16.0, f))
 	for side: int in [-1, 1]:
 		for angle: float in [-0.32, 0.2]:
-			var a := angle + 0.09 * sin(phase)
-			var p := Vector2.from_angle(a) * side * travel - Vector2(0, f * f * 0.0006)
-			_stamp(CINDER, p, Vector2(0.048, 0.018), WARM, fade, a)
+			var a := angle + 0.11 * sin(phase)
+			var p := Vector2.from_angle(a) * side * travel - Vector2(0, f * f * 0.00055)
+			_stamp(CINDER, p, Vector2(0.056, 0.024), WARM.lerp(GOLD, burst), fade, a)
 
 
 func _strike_flash(f: float, phase: float, kick: bool) -> void:
@@ -1106,7 +1126,7 @@ func _contact(effect: Effect) -> void:
 		# Foreshorten upright sprays while letting lateral showers clear the ring.
 		spread = 1.0 - 0.42 * pow(sin(phase - 2.4), 2) if kick else 0.8
 		if not effect.heavy:
-			_melee(f, phase, spread)
+			_melee(f, phase, spread, kick)
 			return
 		if kick and tight_kicks:
 			_tight_starburst(f, phase)
