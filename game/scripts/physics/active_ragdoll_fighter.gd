@@ -2052,7 +2052,7 @@ func _flop(dt: float) -> void:
 		_motion = Motion.sample(Motion.FLOP, _hit_clock)
 		# Turn about the centre of mass. Bleed off spin before the hand
 		# catches so a backward slide cannot somersault over the head.
-		if _roll_return and _hit_clock > 18:
+		if _roll_return and _hit_clock > lerpf(8.0, 18.0, _step_into_hit):
 			var pitch := deg_to_rad(lerpf(92, 42, _step_into_hit) * facing)
 			var spin := clampf(angle_difference(bodies.Torso.rotation.z, pitch) * 10, -4, 4)
 			_tumble((spin - bodies.Torso.angular_velocity.z) * minf(1, dt * 16))
