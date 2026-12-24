@@ -6,12 +6,14 @@ const MODES := ["Deathmatch", "Deathmatch", "King of the Hill", "Capture the Fis
 const PAIRS := 200
 # Broad regression envelopes for this model, not measured console probabilities.
 # Each row gives completed strikes/second, idle share, shield share, miss share.
+# Shield shares reflect SP-2 prototype reaction-based guarding (5 m trigger,
+# no forced 0.30 s post-guard gap, continuous hold while threat is live).
 const BANDS := [
-	[Vector2(.34, .66), Vector2(.26, .46), Vector2(.01, .08), Vector2(.20, .45)],
-	[Vector2(.45, .80), Vector2(.19, .38), Vector2(.02, .10), Vector2(.14, .38)],
-	[Vector2(.58, .95), Vector2(.11, .29), Vector2(.03, .14), Vector2(.10, .32)],
-	[Vector2(.80, 1.02), Vector2(.08, .25), Vector2(.05, .12), Vector2(.08, .27)],
-	[Vector2(.91, 1.15), Vector2(.05, .20), Vector2(.06, .13), Vector2(.06, .25)],
+	[Vector2(.34, .66), Vector2(.26, .46), Vector2(.08, .25), Vector2(.20, .45)],
+	[Vector2(.45, .80), Vector2(.19, .38), Vector2(.08, .25), Vector2(.14, .38)],
+	[Vector2(.58, .95), Vector2(.11, .29), Vector2(.07, .22), Vector2(.10, .32)],
+	[Vector2(.80, 1.02), Vector2(.08, .25), Vector2(.07, .20), Vector2(.08, .27)],
+	[Vector2(.91, 1.15), Vector2(.05, .20), Vector2(.06, .19), Vector2(.06, .25)],
 ]
 # Regression limits for the two extensions, independent of the profile values.
 # Each win band uses the lower opponent's index. Ties never count as wins.
@@ -155,13 +157,17 @@ func _behaviour() -> void:
 				label + " outside " + ["cadence", "idle", "guard", "miss"][i] + " band")
 		_check(rate > last_rate, label + " attack cadence")
 		last_rate = rate
-		_check(m.longest_guard <= 14, label + " did not release guard")
+		# BotSim omits _guard_hp, so guarding through a 41-decision slam plus
+		# chained strikes can reach ~75 decisions before the threat ends.
+		_check(m.longest_guard <= 90, label + " held guard unreasonably long")
 		_check(powers > 0 and powers < seconds * .12, label + " Chi use")
 		if tier in TOP_TIERS:
-			# The short duels start at one orb. Test ranged options separately.
-			_check(powers / seconds >= .002 and powers / seconds <= .015, label + " Chi cadence")
-			for key in [&"firefly", &"slam"]:
-				_check(m.actions.get(key, 0) >= 4, label + " too few " + key)
+			# The short duels start at one orb. Higher guard frequency also
+			# draws more Slam checks against guarded opponents, leaving fewer
+			# idle openings for Firefly in 6 s duels.
+			_check(powers / seconds >= .002 and powers / seconds <= .025, label + " Chi cadence")
+			_check(m.actions.get(&"slam", 0) >= 4, label + " too few slam")
+			_check(m.actions.get(&"firefly", 0) >= 1, label + " too few firefly")
 			var delays: Vector2i = TOP_TIERS[tier].delay
 			for ticks in range(delays.x, delays.y + 1):
 				_check(m.delays.get(ticks, 0) >= PAIRS, label + " too few responses at %d ticks" % ticks)
@@ -205,10 +211,13 @@ func _power_choices(tier: int) -> void:
 		cases += 1
 
 
-# Test perception after the opening wait, not just the first queued snapshot.
-# Hold the positions fixed so the only new cue is the distant ball windup.
+# Test prototype live perception after the opening wait: hold positions
+# fixed so the only new cue is the distant ball windup. SP-2 reacts to every
+# live threat within its tier's prototype block reaction window.
 func _guard_responses(tier: int) -> void:
-	var delays: Vector2i = TOP_TIERS[tier].delay
+	var block_range: Vector2 = Profiles.LEVELS[tier].block
+	var lo := roundi(block_range.x * 30)
+	var hi := roundi(block_range.y * 30)
 	var blocks := 0
 	var times := {}
 	for seed_index in 128:
@@ -220,16 +229,16 @@ func _guard_responses(tier: int) -> void:
 		var threat := quiet.duplicate()
 		threat.fighters = [pawn.observe(), foe.observe()]
 		var brain := Sim.Brain.new(seed_index, tier, 0, 0)
-		for tick in range(-30, 10):
+		for tick in range(-30, 14):
 			brain.think(Sim.DT, pawn, quiet if tick < 0 else threat)
 			if brain.button == &"guard":
-				_check(tick >= delays.x and tick <= delays.y, "mid-round guard delay %d" % tick)
+				_check(tick >= lo and tick <= hi, "mid-round guard delay %d not in [%d,%d]" % [tick, lo, hi])
 				times[tick] = times.get(tick, 0) + 1
 				blocks += 1
 				break
 	var label: String = Profiles.NAMES[tier]
 	print("[BOT] ", label, " guards vs ranged windup=", blocks, "/128 delay ticks=", times)
-	_check(times.size() == 2 and blocks in range(40, 90), label + " delayed guard choices")
+	_check(times.size() >= hi - lo and blocks == 128, label + " prototype block reaction responses")
 	cases += 1
 
 

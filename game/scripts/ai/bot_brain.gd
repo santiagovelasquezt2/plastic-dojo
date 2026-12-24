@@ -16,6 +16,10 @@ const CHAINS := {
 }
 const THREATS := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"throw",
 	&"firefly", &"lightning_ball", &"slam", &"dive"]
+const RANGED := [&"throw", &"lightning_ball", &"firefly"]
+# Prototype aiSharedSettings maxDistanceToStartBlock (50 units). Ranged
+# commitments keep their existing reach, the ball or pot does the travelling.
+const BLOCK_START := 5.0
 
 var seat: int
 var team: int
@@ -67,6 +71,11 @@ var _armed_since := 0
 var _weapon: StringName
 var _held_since := 0
 var _previous_action: StringName
+# Per opponent seat: the live strike already perceived, [action, frame].
+var _strikes := {}
+# Pending block reactions, Vector2i(due decision, attacker seat).
+var _reactions: Array[Vector2i] = []
+var _live: Dictionary
 
 
 func _init(seed_value: int, level: int, index: int, team_id := -1, job: StringName = &"auto") -> void:
@@ -90,6 +99,7 @@ func think(dt: float, me: Object, world: Dictionary) -> bool:
 	_phase -= ticks_per_second
 	decisions += 1
 	_self = world.fighters[seat]
+	_sense(world)
 	var latency := roundi(profile.reaction * RATE * _rng.randf_range(.88, 1.12))
 	_queue.append({due=decisions + latency, world=world})
 	while not _queue.is_empty() and _queue.front().due <= decisions:
@@ -196,6 +206,8 @@ func _friendly_in_way() -> bool:
 func _decide() -> void:
 	if _self.health <= 0 or _seen.is_empty():
 		state = &"Observe"
+		_strikes.clear()
+		_reactions.clear()
 		return
 	if _self.held:
 		if state != &"Escape":
@@ -220,6 +232,12 @@ func _decide() -> void:
 			aim = Vector2(edge, .48).normalized()
 			button = &"punch"
 		return
+	if _recover():
+		if _self.guarding:
+			release = true
+		return
+	if not _self.objective and _block():
+		return
 	_select_target()
 	if target < 0:
 		state = &"Wait"
@@ -239,8 +257,6 @@ func _decide() -> void:
 			release = true
 		return
 	chain = ""
-	if _recover():
-		return
 	var blocked := _friendly_in_way()
 	if _seen.goal.has("basket"):
 		_fish.play(self, blocked)
@@ -281,11 +297,13 @@ func _inward() -> Vector2:
 	return Vector2(1 if _self.pos.x < (_seen.bounds.x + _seen.bounds.y) * .5 else -1, .65).normalized()
 
 
-func _supported(x: float) -> bool:
-	for deck: Vector3 in _seen.platforms:
+func _supported(x: float, platforms := []) -> bool:
+	var decks: Array = _seen.platforms if platforms.is_empty() else platforms
+	for deck: Vector3 in decks:
 		if x >= deck.x and x <= deck.y and deck.z <= _self.pos.y + .1:
 			return true
-	return _seen.platforms.is_empty() and x >= _seen.bounds.x and x <= _seen.bounds.y
+	var bounds: Vector2 = _seen.bounds if platforms.is_empty() else _live.bounds
+	return decks.is_empty() and x >= bounds.x and x <= bounds.y
 
 
 func _recover() -> bool:
@@ -346,11 +364,92 @@ func _travel(offset: Vector2, stop: float) -> void:
 	aim = Vector2(side, 0) if button == &"" else aim
 
 
+# Perception runs every decision on the live picture, separate from the
+# delayed reasoner (prototype timeBetweenPerceptionUpdates 0.0). Each new
+# strike from an opponent facing this seat within reach schedules one block
+# reaction, drawn from the tier's prototype range. No memory of earlier
+# strikes, no prediction and no probability roll.
+func _sense(world: Dictionary) -> void:
+	_live = world
+	if _self.health <= 0:
+		_strikes.clear()
+		_reactions.clear()
+		return
+	for other in world.fighters:
+		if other.seat == seat or _ally(other) or other.health <= 0 or not _incoming(other):
+			if _strikes.erase(other.seat):
+				var dropped_seat: int = other.seat
+				_reactions.assign(_reactions.filter(func(r: Vector2i) -> bool: return r.y != dropped_seat))
+			continue
+		var last: Array = _strikes.get(other.seat, [])
+		if last.is_empty() or last[0] != other.action or other.frame < last[1]:
+			var reaction: float = _rng.randf_range(profile.block.x, profile.block.y)
+			_reactions.append(Vector2i(decisions + roundi(reaction * RATE), other.seat))
+		_strikes[other.seat] = [other.action, other.frame]
+
+
+func _incoming(other: Dictionary) -> bool:
+	if other.action not in THREATS:
+		return false
+	var offset: Vector2 = _self.pos - other.pos
+	if absf(offset.x) > .3 and signf(offset.x) != signf(other.facing):
+		return false
+	return other.action in RANGED or offset.length() <= BLOCK_START
+
+
+# Raise guard once a reaction is due and its strike is still coming, then
+# keep it pointed at the nearest live strike every decision (prototype
+# timeBetweenBlockUpdates 0.0). Drop it as soon as nothing is incoming.
+func _block() -> bool:
+	var live_decks: Array = _live.platforms
+	var live_bounds: Vector2 = _live.bounds
+	if not _supported(_self.pos.x, live_decks) or not _supported(_self.pos.x + _self.vel.x * .2, live_decks) \
+			or _self.pos.x < live_bounds.x + .32 or _self.pos.x > live_bounds.y - .32:
+		return false
+	var threat := -1
+	var nearest := INF
+	for other in _live.fighters:
+		var gap: float = other.pos.distance_to(_self.pos)
+		if _strikes.has(other.seat) and gap < nearest:
+			threat = other.seat
+			nearest = gap
+	var pending: Array[Vector2i] = []
+	var due := false
+	for reaction in _reactions:
+		if _strikes.has(reaction.y):
+			pending.append(reaction)
+			due = due or reaction.x <= decisions
+	_reactions = pending
+	if threat < 0:
+		return false
+	if not _self.guarding:
+		if not due or _self.action != &"":
+			return false # a reaction waits out the bot's own commitment
+		button = &"guard"
+		_reactions.assign(_reactions.filter(func(r: Vector2i) -> bool: return r.x > decisions))
+	_guard_until = decisions
+	state = &"Guard"
+	aim = (_live.fighters[threat].pos - _self.pos).normalized()
+	if aim.is_zero_approx():
+		aim = Vector2(_self.facing, 0)
+	return true
+
+
+# Prototype aiSharedSettings / aiNPCSettings guard-bypass aim: steer high or
+# low around the opponent's blocking direction (head factor 1.1, torso 1.2).
+func _guard_bypass_aim() -> Vector2:
+	var guard_dir: Vector2 = _enemy.get("guard_dir", Vector2.ZERO)
+	var vertical := 0.52
+	if guard_dir.y > .15:
+		vertical = -0.52
+	elif guard_dir.y >= -.15:
+		vertical = -0.52 if _rng.randf() < (1.2 / 2.3) else 0.52
+	return Vector2(_side, vertical).normalized()
+
+
 func _defend() -> bool:
 	var threat: StringName = &""
-	if _enemy.action in THREATS and (_delta.length() < 2.25 or _enemy.action in [&"throw", &"lightning_ball", &"firefly"]):
-		threat = _enemy.action
-	elif _seen.mode == "Deathmatch" and not _self.airborne and not _enemy.knocked_down \
+	if _seen.mode == "Deathmatch" and not _self.airborne and not _enemy.knocked_down \
 			and _delta.length() < 2.8 and _enemy.vel.x * _side < -2.0:
 		# A visible rush sometimes draws an early shield. Waiting for a
 		# delayed strike alone misses nearly every live startup.
@@ -366,17 +465,13 @@ func _defend() -> bool:
 		return false
 	var cover := _cover
 	_cover = false
-	# Leave an opening even if another delayed attack arrives just as
-	# the shield drops. Otherwise short holds can chain indefinitely.
-	if decisions < _guard_until + 9:
-		return false
 	var chance: float = profile.guard * (.6 if threat == &"rush" else 1.0)
 	if cover or _rng.randf() < chance:
 		state = &"Guard"
 		button = &"guard"
 		_guard_until = decisions + _rng.randi_range(5, 12)
 		return true
-	if threat in [&"throw", &"ball"] and _rng.randf() < profile.recovery:
+	if threat == &"ball" and _rng.randf() < profile.recovery:
 		state = &"Dodge"
 		_jump()
 		return true
@@ -638,7 +733,10 @@ func _fight() -> void:
 		state = &"Grab"
 		button = &"grab"
 		return
-	aim = _scatter(Vector2(_side, clampf(_delta.y, -.26, .35)))
+	var strike_aim := Vector2(_side, clampf(_delta.y, -.26, .35))
+	if _enemy.guarding and _enemy.has("guard_dir"):
+		strike_aim = _guard_bypass_aim()
+	aim = _scatter(strike_aim)
 	if _rng.randf() < .22:
 		state = &"Heavy"
 		button = &"heavy_kick" if _rng.randf() < .5 else &"heavy_punch"

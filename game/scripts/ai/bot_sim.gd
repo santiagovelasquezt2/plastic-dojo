@@ -94,7 +94,8 @@ class Pawn:
 
 	func observe() -> Dictionary:
 		return {seat=seat, team=team, pos=pos, vel=vel, facing=facing, health=hp, chi=chi,
-			airborne=air, action=action, frame=frame, guarding=action == &"guard",
+			airborne=air, action=action, frame=frame, guarding=action == &"guard" and frame < 5,
+			guard_dir=direction if action == &"guard" and frame < 5 else Vector2.ZERO,
 			held=held >= 0, carrying=captive >= 0, objective=objective, weapon=weapon,
 			stunned=stun > 0, knocked_down=stun >= 8}
 

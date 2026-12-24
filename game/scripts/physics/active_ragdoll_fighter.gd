@@ -68,6 +68,15 @@ const WINDOWS := {
 const PIVOT_TICKS := 3.0
 const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 
+# Reference refill protection (low confidence): a refilled fighter took its first
+# damage no sooner than 2.30 s after the refill, so 1.5 s sits inside that
+# bound. It ends early once the fighter attacks. Down and get-up protection
+# is unmeasured and deliberately not modelled (PLAYBOOK UNKNOWN-MEASURE).
+const SPAWN_SHIELD := 1.5
+const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"throw",
+	&"firefly", &"lightning_ball", &"slam", &"dive"]
+var spawn_shield := 0.0
+
 @export_enum("Left:-1", "Right:1") var facing := 1
 @export_range(0, 100) var health := 100:
 	set(value): health = clampi(value, 0, 100)
@@ -438,6 +447,8 @@ func has_melee_weapon() -> bool:
 
 func swing_prop(aim: Vector2, full_turn := false) -> void:
 	if is_instance_valid(held_prop) and aim.length_squared() > 0.04:
+		if held_prop.kind in [&"nunchaku", &"fish", &"staff"]:
+			spawn_shield = 0.0
 		if held_prop.kind in [&"nunchaku", &"fish"]:
 			if _weapon_clock < 0:
 				_weapon_clock = 0
@@ -525,9 +536,16 @@ func release_action() -> void:
 		_release_grip()
 
 
+func grant_spawn_shield() -> void:
+	spawn_shield = SPAWN_SHIELD
+	combat_cue.emit(&"recovery_ring", pelvis.global_position)
+
+
 func _physics_process(dt: float) -> void:
 	_combat_tick += dt * 60.0
 	_sync_visuals()
+	if spawn_shield > 0.0:
+		spawn_shield = 0.0 if action in STRIKES else maxf(0.0, spawn_shield - dt)
 	_update_balls(dt)
 	if held_prop and held_prop.kind == &"staff" and held_prop._swinging:
 		_staff_sweep(held_prop)
@@ -697,7 +715,7 @@ func heal_pulse() -> float:
 
 func hover_offset() -> float:
 	var lift := smoothstep(15, 55, frame) * (1 - smoothstep(64, 75, frame) if _next_pulse == INF else 1.0)
-	return lift * (.28 + .053 * sin(TAU * frame / 80 + 2.8) - .185 * heal_pulse())
+	return lift * (.14 + .03 * sin(TAU * frame / 80 + 2.8) - .09 * heal_pulse())
 
 
 # Bridge the overhand release to the ballistic path without moving
@@ -832,6 +850,7 @@ func _start(move: StringName, dt: float) -> void:
 	elif is_instance_valid(carrying) or holding_prop:
 		# A kick while carrying sweeps the captive down without releasing.
 		if carrying and move == &"kick" and grounded and _grab_clock >= 48 and _held_swing < 0:
+			spawn_shield = 0.0
 			_held_swing = 0
 			_swing_hit = false
 			return
@@ -870,6 +889,8 @@ func _start(move: StringName, dt: float) -> void:
 	_dash_pause = 0
 	_dash_end = DASH_END
 	action = move
+	if action in STRIKES:
+		spawn_shield = 0.0
 	_strike = Motion.STRIKES.get(action, &"")
 	_air_take = -1
 	if move == &"dive":
@@ -1581,7 +1602,7 @@ func _contact() -> void:
 			continue
 		_hit.append(other)
 		if action == &"grab":
-			if not is_instance_valid(carrying):
+			if not is_instance_valid(carrying) and other.spawn_shield <= 0.0:
 				other._interrupt()
 				carrying = other
 				_diagonal_hold = _aim == Vector3.ZERO
@@ -1849,6 +1870,8 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 		stagger_speed := 0.0, struck_body: RigidBody3D = null,
 		contact_point := Vector3.INF, impact_speed := -1.0) -> bool:
 	if team >= 0 and source != self and source.team == team:
+		return false
+	if spawn_shield > 0.0 and source != self:
 		return false
 	if incoming == Vector3.ZERO:
 		incoming = (source.pelvis.global_position - pelvis.global_position).normalized()
