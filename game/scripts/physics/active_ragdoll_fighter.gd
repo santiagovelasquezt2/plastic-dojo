@@ -14,6 +14,7 @@ signal moving_cue(kind: StringName, point: Vector3, source: Object)
 const Motion = preload("res://scripts/physics/motion_keypose_v2.gd")
 const Combat := preload("res://scripts/physics/ground_combat.gd")
 const Stick := preload("res://scripts/physics/stick_driver.gd")
+const HeldLoad := preload("res://scripts/physics/held_load.gd")
 const H := 1.70
 const PX := H / 335.0
 const WORLD := 1
@@ -34,6 +35,12 @@ const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
+const ARM_UPPER := 37.5 * PX
+const ARM_LOWER := 63.7 * PX
+const ARM_SPAN := ARM_UPPER + ARM_LOWER
+const POSE_REACH := .761  # Free Pose hand travel from the neck
+const LOAD_READY := 23.0  # _grab_clock once the load is overhead
+const AIM_RATE := 12.0  # rad/s of right-stick aim during a wind-up
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
@@ -283,6 +290,16 @@ var _aim := Vector3.ZERO
 var _ls := Vector2.ZERO
 var _rs := Vector2.ZERO
 var _sticks_tick := -1
+var _load := HeldLoad.new()
+var _flick := Stick.Flick.new()
+var _load_velocity := Vector3.ZERO
+var _load_struck: Dictionary[Node, float] = {}
+var _whirl := 0.0
+# Filtered hand goals. Lengths are stick magnitudes.
+var _arm_aim := Vector2.ZERO
+var _pose_left := Vector2.ZERO
+var _pose_right := Vector2.ZERO
+var _back_aim := 0.0
 var _hold := false
 var _requested_hold := false
 var _held_frames := 0.0
@@ -625,8 +642,63 @@ func _posture_tick(_dt: float) -> void:
 
 
 # WP3: RS manipulation of a held opponent or prop (design section B).
-func _sweep_tick(_dt: float) -> void:
-	pass
+func _sweep_tick(dt: float) -> void:
+	var live := _sticks_live()
+	var flicked := _flick.update(_rs if live else Vector2.ZERO, dt)
+	if is_instance_valid(carrying) and not overhead_grab:
+		for other: Node in _load_struck.keys():
+			_load_struck[other] -= dt
+			if _load_struck[other] <= 0 or not is_instance_valid(other):
+				_load_struck.erase(other)
+		if flicked and action == &"":
+			_slam_load(_rs)
+		var stick := _rs if live and _grab_clock >= LOAD_READY else Vector2.ZERO
+		if action == &"throw":
+			# Carry the swing into the throw. An overhead hold keeps its own.
+			stick = Vector2(_direction.x, _direction.y) if _load.mix > 0 else Vector2.ZERO
+		elif action != &"" and not _load.slamming():
+			stick = Vector2.ZERO
+		_load.tick(dt, stick, minf(1.0, _mass / carrying._mass))
+	elif _load.mix > 0 or _load.slamming():
+		_load.reset()
+	var alpha := Stick.exp_alpha(dt, .05)
+	var aiming := _rs if live and _arms_free() and not free_pose else Vector2.ZERO
+	_arm_aim = _ease_stick(_arm_aim, aiming, alpha)
+	var posing := live and free_pose
+	_pose_left = _ease_stick(_pose_left, _ls if posing else Vector2.ZERO, alpha)
+	_pose_right = _ease_stick(_pose_right, _rs if posing else Vector2.ZERO, alpha)
+	# Hold the fists behind the back and the feet follow them round.
+	if grounded and absf(_axis) <= .05 and not _turning and aiming.x * facing < -.5:
+		_back_aim += dt
+		if _back_aim >= .10:
+			_back_aim = 0.0
+			_blend_start()
+			facing = -facing
+	else:
+		_back_aim = 0.0
+
+
+static func _ease_stick(from: Vector2, to: Vector2, alpha: float) -> Vector2:
+	var next := from.lerp(to, alpha)
+	return Vector2.ZERO if to == Vector2.ZERO and next.length_squared() < 1e-4 else next
+
+
+## The arms answer the right stick when no move, load or reaction owns them.
+func _arms_free() -> bool:
+	return action == &"" and _hit_state < 0 and _getup_clip == &"" and health > 0 \
+			and not knocked_down and _wall_brace == 0 and _pending_pop == Vector3.ZERO \
+			and not is_instance_valid(carrying) and not is_instance_valid(held_by) \
+			and not is_instance_valid(grip) and not has_melee_weapon() and direction_track == null
+
+
+func _slam_load(aim: Vector2) -> bool:
+	if _grab_clock < LOAD_READY or _held_swing >= 0:
+		return false
+	if not _load.start_slam(int(signf(aim.x)) if absf(aim.x) > .3 else facing):
+		return false
+	spawn_shield = 0.0
+	_swing_hit = false
+	return true
 
 
 # WP6: grab escape stick latches (design section G).
@@ -635,8 +707,17 @@ func _struggle_tick(_dt: float) -> void:
 
 
 # WP5: per-tick aim tracking during wind-up (design section E).
-func _aim_tick(_dt: float) -> void:
-	pass
+func _aim_tick(dt: float) -> void:
+	if action not in [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"throw"]:
+		return
+	if not _sticks_live() or _rs.length() < .2 or _air_take >= 0 or frame >= _window().x:
+		return
+	# Strikes stay in front of the planted feet. Holds and throws go all round.
+	if action not in [&"grab", &"throw"] and _rs.x * facing <= 0:
+		return
+	var turn := _direction.signed_angle_to(Vector3(_rs.x, _rs.y, 0), Vector3.BACK)
+	_direction = _direction.rotated(Vector3.BACK, clampf(turn, -AIM_RATE * dt, AIM_RATE * dt))
+	_default_throw = false
 
 
 func celebrate() -> void:
@@ -1045,6 +1126,10 @@ func _start(move: StringName, dt: float) -> void:
 		if move == &"punch":
 			move = &"throw"
 	elif is_instance_valid(carrying) or holding_prop:
+		# A human's kick, or grab with the stick down, slams the load.
+		if carrying and not overhead_grab and _sticks_live() and (move == &"kick" or (move == &"grab" and _aim.y < -.3)):
+			_slam_load(Vector2(_aim.x, _aim.y))
+			return
 		# A kick while carrying sweeps the captive down without releasing.
 		if carrying and move == &"kick" and grounded and _grab_clock >= 48 and _held_swing < 0:
 			spawn_shield = 0.0
@@ -1135,6 +1220,12 @@ func _start(move: StringName, dt: float) -> void:
 	_hold = from_guard if move == &"slam" else _requested_hold
 	_held_frames = 0
 	frame = 0
+	_whirl = 0.0
+	if action == &"throw" and is_instance_valid(carrying) and _load.mix > .5:
+		# The stick already did the drawing back. Whirling releases at once.
+		_whirl = absf(_load.rate) * _load.radius
+		frame = 17 if absf(_load.rate) >= 6 else 12
+		_load.end_slam()
 	_phase_started = false
 	_hit.clear()
 	_previous_tip = _tip()
@@ -1456,8 +1547,9 @@ func _strike_impulse() -> void:
 				prop_thrown.emit(Vector3.ZERO if _default_throw else _direction)
 			elif is_instance_valid(carrying):
 				var victim := carrying
+				var velocity := _throw_velocity()
 				_drop()
-				victim._take_throw(self, _throw_velocity())
+				victim._take_throw(self, velocity)
 				audio_cue.emit(&"throw_release", victim.pelvis.global_position)
 		&"lightning_ball":
 			var ball := LightningBall.new(_tip(), _direction, _charges)
@@ -1472,11 +1564,13 @@ func _throw_velocity() -> Vector3:
 	var dir := Vector3(facing * 9.85, 7.56, 0).normalized() if _default_throw else _direction
 	# H is pitched 21.3 degrees. Preserve steeper aim and downward slams.
 	if dir.y >= 0 and dir.y < 0.363:
-		dir = Vector3(11.92 * facing, 4.64, 0).normalized()
+		var side := signf(dir.x) if absf(dir.x) > .01 else float(facing)
+		dir = Vector3(11.92 * side, 4.64, 0).normalized()
 	var speed := lerpf(12.79, 12.42, smoothstep(0.363, 0.61, dir.y))
 	if dir.y < 0:
 		speed = lerpf(12.79, 12.51, smoothstep(0, 0.71, -dir.y))
-	return dir * lerpf(speed, 9.92, smoothstep(0.71, 1.0, dir.y))
+	speed = lerpf(speed, 9.92, smoothstep(0.71, 1.0, dir.y))
+	return dir * (speed + minf(_whirl * .5, speed * .25))
 
 
 func _take_throw(source: ActiveRagdollFighter, velocity: Vector3) -> void:
@@ -2601,10 +2695,36 @@ func _carry(dt: float) -> void:
 			pitch += sin(_grab_clock * .35) * 5
 	var target := pelvis.global_position + Vector3(offset.x * facing, offset.y, 0)
 	var velocity := (head.linear_velocity + belt.linear_velocity) * .5
-	var accel := (target - center) * 680 + (pelvis.linear_velocity - velocity) * 40
-	var step := (accel + Vector3.UP * _world_gravity).limit_length(235) * dt
-	carrying._push(step)
 	var desired := Vector3.UP.rotated(Vector3.BACK, deg_to_rad(pitch * facing)) * .64
+	var mix := 0.0 if swing else _load.mix
+	var feed := Vector3.ZERO
+	var inward := Vector3.ZERO
+	var strength := 235.0
+	if mix > 0:
+		# Blend the bearing, not the position. The load goes round the
+		# carrier's shoulders instead of cutting through the chest.
+		var rest := Vector2(offset.x * facing, offset.y) - HeldLoad.CENTER
+		var bearing := lerpf(rest.angle(), _load.angle(), mix)
+		var reach := lerpf(rest.length(), _load.radius, mix)
+		var out := Vector3(cos(bearing), sin(bearing), 0)
+		target = pelvis.global_position + Vector3(HeldLoad.CENTER.x, HeldLoad.CENTER.y, 0) + out * reach
+		if grounded and not _load.slamming():
+			target.y = maxf(target.y, _ground_y + .28)
+		var heading := lerpf(PI / 2 + deg_to_rad(pitch * facing), _load.angle(), mix)
+		desired = Vector3(cos(heading), sin(heading), 0) * .64
+		# Lead the moving goal, or the load trails the stick by half a turn.
+		feed = Vector3.BACK.cross(out) * _load.rate * reach * mix
+		inward = -out * _load.rate * _load.rate * reach * mix
+		strength *= minf(1.0, _mass / carrying._mass)
+		if _load.slamming():
+			strength *= HeldLoad.SLAM_BOOST
+	var accel := (target - center) * 680 + (pelvis.linear_velocity + feed - velocity) * 40 + inward
+	var step := (accel + Vector3.UP * _world_gravity).limit_length(strength) * dt
+	if mix > 0:
+		_check_load_contacts(velocity, dt)
+		if not is_instance_valid(carrying):
+			return
+	carrying._push(step)
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
 	var couple := correction.limit_length(270) * dt / (1.0 / head.mass + 1.0 / belt.mass)
 	head.apply_central_impulse(couple)
@@ -2619,6 +2739,64 @@ func _carry(dt: float) -> void:
 		_held_swing += dt * 60
 		if _held_swing >= 22:
 			_held_swing = -1
+
+
+## Contacts of a stick-driven load: floor on a slam, walls and rivals on any
+## swing. Damage comes from the speed carried into the surface.
+func _check_load_contacts(velocity: Vector3, dt: float) -> void:
+	# The solver has already braked the load on the contact tick.
+	if _load_velocity.length_squared() * exp(-dt / .04) < velocity.length_squared():
+		_load_velocity = velocity
+	else:
+		_load_velocity *= exp(-dt / .08)
+	var captive := carrying
+	if _load.slamming():
+		_check_held_impact()
+		if _swing_hit:
+			_load.end_slam()
+			captive._take_slam(self, HeldLoad.damage(-_load_velocity.y))
+			_load_velocity = Vector3.ZERO
+			return
+	var relative := velocity - pelvis.linear_velocity
+	if _load.mix < .5 or relative.length() < 4.0:
+		return
+	if _load.cooldown <= 0:
+		for part: RigidBody3D in [captive.bodies.Head, captive.pelvis]:
+			var side := signf(_load_velocity.x)
+			var hit := _cast_ray(part.global_position, part.global_position
+				+ Vector3.RIGHT * side * (.2 + absf(_load_velocity.x) * dt), WORLD)
+			if hit.is_empty() or absf(hit.normal.x) < .65:
+				continue
+			var hurt := HeldLoad.damage(absf(_load_velocity.x))
+			if hurt > 0:
+				_load.end_slam()
+				captive.combat_cue.emit(&"wall_slam", hit.position)
+				captive._take_slam(self, hurt)
+				_load_velocity = Vector3.ZERO
+				return
+	for other: ActiveRagdollFighter in sweep_fighters(captive.pelvis.global_position, captive.bodies.Head.global_position, .2):
+		if other == captive or _load_struck.has(other) or is_instance_valid(other.held_by):
+			continue
+		_load_struck[other] = HeldLoad.COOLDOWN
+		spawn_shield = 0.0
+		var hard := relative.length() > 8
+		var knock := Vector3(clampf(relative.x * .5, -6, 6), 4.5 if hard else 1.3, 0)
+		if other.receive_hit(self, 10, knock, true, false, HitTier.LAUNCH if hard else HitTier.HEAVY_STAGGER):
+			combat_cue.emit(&"punch", other.bodies.Torso.global_position)
+
+
+## Damage that leaves the hold intact. Each slam also loosens the grip.
+func _take_slam(source: ActiveRagdollFighter, amount: int) -> void:
+	if amount <= 0 or health <= 0 or (team >= 0 and source.team == team):
+		return
+	var before := health
+	health -= amount
+	_escape_meter += .25
+	damaged_by.emit(source, before - health)
+	impact.emit(health == 0)
+	if health == 0:
+		combat_cue.emit(&"ko", bodies.Torso.global_position)
+		source._drop()
 
 
 func _check_held_impact() -> void:
@@ -2653,6 +2831,9 @@ func _drop() -> void:
 		carrying._hit_state = HitTier.SWEEP_KNOCKDOWN
 		carrying._hit_clock = 4
 	carrying = null
+	_load.reset()
+	_load_velocity = Vector3.ZERO
+	_load_struck.clear()
 
 
 func _exit_tree() -> void:
@@ -3619,6 +3800,64 @@ func _pose() -> Array[float]:
 	return _oriented([hip, lean, head, rear_upper, rear_lower, rear_thigh, rear_shin, upper, lower, thigh, shin])
 
 
+## Hand goals from the sticks, applied to oriented body angles (radians).
+## The joint motors do the rest. Neutral sticks return the pose untouched.
+func _stick_pose(angles: Array[float]) -> Array[float]:
+	if is_instance_valid(carrying) and not overhead_grab and _load.mix > 0:
+		var mix := _load.mix
+		var out := _load.direction()
+		var belt := carrying.pelvis.global_position
+		var chest := carrying.bodies.Torso.global_position
+		var lead := 7 if facing > 0 else 3
+		_reach_arm(angles, lead, belt.lerp(chest, .5) - _shoulder(lead), mix)
+		_reach_arm(angles, 10 - lead, belt - _shoulder(10 - lead), mix)
+		# Lean away from the weight.
+		var lean := deg_to_rad(16) * out.x * mix
+		angles[0] += lean * .4
+		angles[1] += lean
+		return angles
+	if _pose_left != Vector2.ZERO or _pose_right != Vector2.ZERO:
+		# Each stick is a hand, measured from the neck in screen space.
+		var neck := bodies.Torso.to_global(_anchors[2] - _rest[1])
+		for arm: int in [3, 7]:
+			var stick := _pose_right if arm == 3 else _pose_left
+			var goal := neck + Vector3(stick.x, stick.y, 0) * POSE_REACH - _shoulder(arm)
+			_reach_arm(angles, arm, goal, smoothstep(0, .2, stick.length()))
+		return angles
+	if _arm_aim != Vector2.ZERO:
+		var tilt := _arm_aim.length()
+		var goal := Vector3(_arm_aim.x, _arm_aim.y, 0) * ARM_SPAN
+		var mix := smoothstep(.05, .45, tilt)
+		var lead := 7 if facing > 0 else 3
+		# Loads need both palms. Empty fists keep the rear one in guard.
+		var both := holding_prop or is_instance_valid(held_prop)
+		_reach_arm(angles, lead, goal, mix)
+		_reach_arm(angles, 10 - lead, goal * (1.0 if both else .62), mix * (1.0 if both else .8))
+		angles[1] -= deg_to_rad(10) * _arm_aim.x
+		angles[2] -= deg_to_rad(6) * _arm_aim.x
+	return angles
+
+
+func _shoulder(arm: int) -> Vector3:
+	return bodies.Torso.to_global(_anchors[arm] - _rest[1])
+
+
+# Blend one arm toward a hand offset from its shoulder. Work in local hinge
+# angles so neither joint can take a short cut through its stop.
+func _reach_arm(angles: Array[float], arm: int, goal: Vector3, weight: float) -> void:
+	var side := 1 if arm == 7 else -1
+	var solved := Stick.two_bone(Vector2(goal.x, goal.y), ARM_UPPER, ARM_LOWER, facing, .19)
+	var upper := solved.x - side * atan2(6, 37)
+	var lower := solved.y - side * atan2(5, 63.5)
+	var stop := deg_to_rad(168)
+	var shoulder := lerpf(angle_difference(angles[1], angles[arm]),
+		clampf(angle_difference(angles[1], upper), -stop, stop), weight)
+	var elbow := lerpf(angle_difference(angles[arm], angles[arm + 1]),
+		clampf(angle_difference(upper, lower), -2.5, 2.5), weight)
+	angles[arm] = angles[1] + shoulder
+	angles[arm + 1] = angles[arm] + elbow
+
+
 ## Free flight under the fighter's own control, including the double jump.
 func _voluntary_air() -> bool:
 	return not grounded and not knocked_down and action == &"" and _hit_state < 0 \
@@ -4087,7 +4326,7 @@ func _balance(dt: float) -> void:
 			body.physics_material_override.friction = 0.36
 	var velocity := _velocity()
 	_update_air_lean(dt, velocity)
-	var angles := _pose()
+	var angles := _stick_pose(_pose())
 	var gravity := _world_gravity
 	var gather := _gather()
 	if gather > 0:
