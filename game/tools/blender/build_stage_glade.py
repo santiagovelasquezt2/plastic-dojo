@@ -45,13 +45,13 @@ def textures():
     grooves = grain(49, 8) + .37*grain(110, 19)
     cracks = np.maximum(grooves-.68, 0)
     cross = np.maximum(0, noise(37, 80)-1.5)
-    bark = (127+16*grain(11, 4)+16*grain(180, 29)+8*noise(480)
-            - 92*cracks + 49*np.roll(cracks, 5, 1) - 43*cross)
+    bark = (127+11*grain(11, 4)+12*grain(180, 29)+8*noise(480)
+            - 74*cracks + 49*np.roll(cracks, 5, 1) - 43*cross)
     # Reference bark is rough and mottled, not long smooth facets: add blotchy pits and
     # cross-grain flakes from a private stream so later textures keep their draws.
     state = np_rng.bit_generator.state
     np_rng.bit_generator.state = np.random.default_rng(777).bit_generator.state
-    mottle = (15*noise(13) + 11*noise(37) + 8*noise(83) + 5*noise(211)
+    mottle = (24*noise(13) + 17*noise(37) + 10*noise(83) + 5*noise(211)
               - 26*np.maximum(noise(54)-.9, 0) - 14*np.maximum(noise(150, 40)-1.0, 0))
     np_rng.bit_generator.state = state
     bark = bark + mottle + 22*cracks
@@ -167,7 +167,7 @@ def quad(mat, pts, color, scale=(1,1)):
 grit_rng = random.Random(5521)  # private stream: bark grain never shifts the layout draws
 
 
-def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat=1, grit=0):
+def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat=1, grit=0, lumpy=0):
     """Sweep a fluted, varying cross section along a cardinal spline."""
     path = [V(p) for p in path]
     samples = []
@@ -197,7 +197,9 @@ def tube(path, col=(53,41,31), mat="bark", sides=10, rough=.075, steps=2, repeat
             rib = (sin(5*a+phase+v)+.6*sin(9*a+v*2)+.38*cos(13*a-phase+v*4))
             # Grain: fine per-vertex pits and ridges break up the smooth sweep of the ribs.
             g = grit_rng.uniform(-1,1) if grit else 0
-            pt = p.xyz + n*p.w*(1+rib*rough+grit*(g+.6*sin(23*a+v*9+phase)))
+            # lumpy: broad low-frequency swellings (no random draws) for a matte, knobbly mass.
+            bulge = lumpy*(sin(2*a+v*2.3+phase)*sin(3*a-v*1.7)+.8*sin(a-v*3.1+phase*2)*cos(4*a+v*2.2))
+            pt = p.xyz + n*p.w*(1+bulge+rib*rough+grit*(g+.6*sin(23*a+v*9+phase)))
             shade = .77 + .34*n.y+.17*n.x+.13*sin(3*a+v*2+phase)*min(rough*15,1)
             shade += .17*rib*min(rough*10,1) + .21*max(-n.z,0)
             shade *= 1+(.5*g+.3*sin(31*a-v*13+phase))*min(grit*14,1)
@@ -353,7 +355,7 @@ def tree():
           (-.014,1.14,-.96,.567),(-.004,1.49,-.95,.572),(.013,1.94,-.97,.536),
           (.034,2.24,-1,.458),(-.034,2.61,-1,.44),
           (-.21,3.18,-1,.317),(-.18,3.73,-1.04,.33),(-.48,4.68,-1,.21),
-          (-.66,5.28,-1,.095)],bole,sides=64,steps=9,rough=.036,repeat=2,grit=.052)
+          (-.66,5.28,-1,.095)],bole,sides=64,steps=9,rough=.02,repeat=2,grit=.04,lumpy=.05)
     # Roots in front of and behind the foot of the trunk.
     for a,length in [(-1.65,1.72),(-1.25,1.29),(-.95,1.03),(-.47,.98),(.15,.711),
                      (.66,1.14),(1.06,1.45),(1.55,1.84),(1.94,1.94)]:
@@ -412,17 +414,20 @@ def tree():
     srng = random.Random(3318)
     # Dark recess collar first (slightly larger), then the tan patch: broad flat base
     # tapering to a pointed arch, nestled between dark ridges.
-    for scale,col,dz in [(1.16,(30,23,19),.0),(1.0,(88,70,50),-.006)]:
+    for scale,col,dz in [(1.2,(30,23,19),.0),(1.0,(90,73,54),-.008)]:
         rows = []
-        for b,half in [(.86,.15),(.92,.19),(1.0,.2),(1.1,.19),(1.2,.175),(1.3,.15),(1.4,.12),
-                       (1.5,.085),(1.58,.05),(1.65,.012),(1.68,.0)]:
-            cx = .19+.012*sin(5*b)-.03*(b-1.2)
+        # Narrow, tall, irregular patch: round belly low, notched on the left, thin top lobe.
+        for b,hl,hr in [(.9,.04,.05),(.94,.07,.085),(1.0,.085,.1),(1.1,.09,.11),(1.18,.07,.115),
+                        (1.26,.085,.12),(1.34,.1,.105),(1.42,.075,.08),(1.5,.05,.06),
+                        (1.57,.035,.04),(1.62,.015,.018),(1.65,.0,.0)]:
+            cx = .08+.01*sin(5*b)-.03*(b-1.2)
             row = []
             for j in range(11):
                 t = j/5-1
+                half = hl if t<0 else hr
                 a = cx+half*scale*t*(1+(.08 if scale==1.0 else .03)*srng.uniform(-1,1))
                 edge = min(1,2.4*(1-abs(t)))
-                lit = (.7+.3*edge)*(.9+.2*srng.uniform(-1,1)+.1*sin(31*b+9*j))
+                lit = (.74+.26*edge)*(.9+.2*srng.uniform(-1,1)+.1*sin(31*b+9*j))
                 row.append(((a,b+.01*sin(19*a+4*b),-.171-.64*a*a-dz),(a,b),tint(col,lit)))
             rows.append(row)
         grid("bark",rows)
