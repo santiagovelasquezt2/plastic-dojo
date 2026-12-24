@@ -34,10 +34,16 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D paint : filter_linear_mipmap, repeat_enable;
 uniform float gain = 1.0;
 uniform float diffuse = 0.0;
+// Close cameras (the tight F3 plate) read the lit stone about 20% brighter
+// than the wide plate. Treat it as exposure keyed to the camera's distance
+// from the fighting plane: full lift inside 12 m, none beyond 17 m, so the
+// 21.6 m wide view is untouched.
+uniform float close_lift = 0.16;
 void fragment() {
+	float lift = 1.0 + close_lift * clamp((17.0 - INV_VIEW_MATRIX[3].z) / 5.0, 0.0, 1.0);
 	vec4 texel = texture(paint, UV);
 	if (texel.a < 0.42) { discard; }
-	vec3 rgb = clamp(texel.rgb * COLOR.rgb * gain, vec3(0.0), vec3(1.0));
+	vec3 rgb = clamp(texel.rgb * COLOR.rgb * gain * lift, vec3(0.0), vec3(1.0));
 	vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
 	vec3 base = OUTPUT_IS_SRGB ? rgb : linear_rgb;
 	EMISSION = base;
@@ -55,6 +61,10 @@ func _ready() -> void:
 		mat.set_shader_parameter("paint", MAPS[piece.name])
 		if piece.name in [&"grain", &"foliage"]:
 			mat.set_shader_parameter("gain", 255.0 / 128.0)
+		elif piece.name == &"upright":
+			# v17: the centre face reads the same brightness in the tight and wide plates
+			# (reference F3/F1 face ratio 1.2); the exposure lift stays on the other pieces.
+			mat.set_shader_parameter("close_lift", 0.0)
 		elif piece.name == &"moss":
 			mat.set_shader_parameter("diffuse", 0.24)
 		piece.material_override = mat

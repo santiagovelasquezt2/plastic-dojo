@@ -3370,9 +3370,11 @@ func _pose() -> Array[float]:
 	if _turning and _motion.clip == Motion.RUN and action == &"":
 		# Keep the console upper-body turn lag without whipping into a stiff ~39 deg
 		# backward board while the belt is elevated through the turn.
+		# Keep the console clamp window (measured peak lag matches A 7368 +33 deg)
+		# and keep the head over the shoulders like the grounded console squat.
 		var lag := smoothstep(15, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
 		lean = lerpf(lean, clampf(lean, -22.0, 22.0), lag)
-		head = lerpf(head, lean * 0.80, lag * 0.5)
+		head = lerpf(head, lean * 0.60, lag * 0.6)
 		thigh = lerpf(thigh, thigh * 0.82, lag * 0.4)
 		shin = lerpf(shin, thigh - 22.0, lag * 0.5)
 
