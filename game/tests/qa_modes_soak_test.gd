@@ -1,17 +1,18 @@
 extends SceneTree
 ## Engineering soak of every versus mode on every stage (bot vs bot to a
 ## declared result and back to the menu), rematch leak counts, pause
-## ownership, scoring invariants and the three solo challenges (win + fail).
+## ownership, scoring invariants, and Challenges rows 1-8 launched through the
+## title and challenge menus with a pad (win, fail, pause, quit, retry, leaks).
+## Each run covers the one physics rate it was launched with (--fixed-fps).
 
 const MAIN := preload("res://scenes/main.tscn")
-const SOLO := preload("res://scenes/challenges/solo_challenges.tscn")
-const Game := preload("res://scripts/challenges/solo_challenges.gd")
+const PAD := 0
 const ROUND_SECONDS := 2
 const REMATCHES := 4
 var rate := 60
-var failed := false
+var failures := 0
 var _ended := 0
-var _finished := false
+var solo_name := "SoloChallenges"
 
 
 func _initialize() -> void:
@@ -21,26 +22,26 @@ func _initialize() -> void:
 func _check(ok: bool, reason: String) -> void:
 	if not ok:
 		printerr("[QA_MODES] FAIL %d Hz " % rate, reason)
-		failed = true
+		failures += 1
 
 
 func _run() -> void:
-	for hz in [60, 120]:
-		rate = hz
-		Engine.physics_ticks_per_second = hz
-		await physics_frame
-		await physics_frame
-		await _matrix()
-		await _rematch_leaks()
-		await _limit_and_scores()
-		await _pause_flow()
-		await _solo()
-		if failed:
-			quit(1)
-			return
-		print("[QA_MODES] %d Hz complete" % hz)
-	print("[QA_MODES] PASS")
-	quit()
+	await process_frame
+	rate = roundi(1.0 / root.get_process_delta_time())
+	Engine.physics_ticks_per_second = rate
+	_check(rate in [60, 120], "launched with --fixed-fps 60 or 120")
+	await physics_frame
+	await physics_frame
+	var started := Time.get_ticks_msec()
+	for section: Callable in [_matrix, _rematch_leaks, _limit_and_scores, _pause_flow, _challenges]:
+		await section.call()
+		print("[QA_MODES] %s done, %d failures, %.0f s" % [section.get_method(), failures,
+				(Time.get_ticks_msec() - started) / 1000.0])
+	if failures == 0:
+		print("[QA_MODES] PASS %d Hz" % rate)
+	else:
+		printerr("[QA_MODES] FAIL %d checks at %d Hz" % [failures, rate])
+	quit(int(failures > 0))
 
 
 func _ticks(n: int) -> void:
@@ -155,6 +156,9 @@ func _limit_and_scores() -> void:
 	# KO limit ends a Deathmatch long before the clock. A second KO after the
 	# winner is decided must not score again.
 	var ko_twice := func(arena: Node) -> void:
+		arena.mode.round_ended.connect(func(_w: int) -> void:
+			for f in arena.fighters:
+				f.health = 0)
 		arena.fighters[1].health = 0
 	var r := await _play(main, "Glade", "Deathmatch", 1, 60, ko_twice)
 	_check(r.winner == 1 and r.scores[0] == 1, "KO limit winner and single score: %s" % [r])
@@ -254,63 +258,251 @@ func _rematch_choice(main: Node, accept: bool) -> void:
 			label + " returns to menu (arena gone=%s)" % (not main.has_node("GladeMatch")))
 
 
-func _solo() -> void:
-	var solo := SOLO.instantiate()
-	root.add_child(solo)
+# --- Challenges -------------------------------------------------------------
+
+func _button(button: JoyButton, pressed: bool) -> void:
+	root.get_node("Pads").simulate_button(PAD, button, pressed)
+	Input.flush_buffered_events()
+
+
+func _tap(button: JoyButton) -> void:
+	_button(button, true)
+	_button(button, false)
+
+
+func _key(code: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+
+
+func _stick(x: float) -> void:
+	root.get_node("Pads").simulate_motion(PAD, JOY_AXIS_LEFT_X, x)
+	Input.flush_buffered_events()
+
+
+## Title -> CHALLENGES with a pad, as a player gets there.
+func _open_challenges(main: Node) -> Node:
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(main.front.title.cursor == main.front.Title.Item.CHALLENGES, "title cursor on CHALLENGES")
+	_tap(JOY_BUTTON_A)
 	await process_frame
-	for row in [Game.Mode.SURVIVAL, Game.Mode.SHARPSHOOTER, Game.Mode.ACROBATICS]:
-		var cuts: Array = Game.CUTS[row]
-		# Fail: nothing scored, clock runs out -> no medal, record still sane.
-		solo.start_challenge(row)
-		_check(solo.active and solo.score == 0 and solo.medal == Game.Medal.NONE, "row %d fresh start" % row)
-		await _ticks(2)
-		solo.seconds_left = 0.01
-		await _ticks(3)
-		_check(not solo.active and solo.medal == Game.Medal.NONE and solo.score == 0, "row %d timeout fails" % row)
-		_check(solo.menu.records.get(row, 0) >= 0, "row %d record not negative" % row)
-		var gold_before: int = solo.menu.awards.get(row, 0)
-		# Win: reach gold, clock out.
-		solo.start_challenge(row)
-		await _ticks(2)
-		solo._award(cuts[2])
-		_check(solo.medal == Game.Medal.GOLD, "row %d gold reachable" % row)
-		solo._award(cuts[3] - cuts[2])
-		_check(solo.medal == Game.Medal.PLASTIC and solo.score == cuts[3], "row %d plastic at cut" % row)
-		solo.seconds_left = 0.01
-		await _ticks(3)
-		_check(not solo.active and solo.menu.awards.get(row, 0) == Game.Medal.PLASTIC, "row %d win recorded" % row)
-		_check(solo.menu.records.get(row, 0) == cuts[3], "row %d record %d" % [row, solo.menu.records.get(row, 0)])
-		_check(solo.menu.awards.get(row, 0) >= gold_before, "row %d medal never downgrades" % row)
-		# A worse follow-up run keeps record and medal.
-		solo.start_challenge(row)
-		await _ticks(2)
-		solo.seconds_left = 0.01
-		await _ticks(3)
-		_check(solo.menu.records.get(row, 0) == cuts[3] and solo.menu.awards.get(row, 0) == Game.Medal.PLASTIC,
-				"row %d later poor run keeps best" % row)
-		# Fail by KO / fall-out, where the mode has one.
-		solo.start_challenge(row)
-		await _ticks(2)
-		solo.arena.player.health = 0
-		await _ticks(3)
-		_check(not solo.active and solo.arena.hud.results, "row %d player KO ends the run" % row)
-		var s: int = solo.score
-		solo._award(1000)
-		_check(solo.score == s, "row %d no scoring after end" % row)
-	# Restart leak check: many launches must not accumulate nodes.
-	solo.start_challenge(Game.Mode.SURVIVAL)
-	solo.show_menu()
+	for child in main.get_children():
+		if child.has_method("start_challenge"):
+			return child
+	return null
+
+
+## Move the challenge menu to a row and press accept. Earlier rows are marked
+## cleared first so a progression lock cannot hide a row from this test.
+func _launch(solo: Node, row: int) -> bool:
+	for earlier in row:
+		solo.menu.awards[earlier] = maxi(1, solo.menu.awards.get(earlier, 0))
+	for i in solo.menu.ROWS.size():
+		if solo.menu.selection == row:
+			break
+		_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(solo.menu.selection == row, "menu cursor reaches row %d" % row)
+	_tap(JOY_BUTTON_A)
+	await _ticks(2)
+	return solo.mode == row and solo.active and solo.arena != null and not solo.menu.visible
+
+
+func _expire(solo: Node) -> void:
+	solo.seconds_left = 0.01
+	await _ticks(3)
+
+
+## Accept on the results screen returns to the challenge list.
+func _leave_results(solo: Node, label: String) -> void:
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	_check(solo.menu.visible and solo.arena == null and not solo.active and not paused,
+			label + " results dismiss to the list")
+
+
+func _challenges() -> void:
+	var pads := root.get_node("Pads")
+	pads.simulate_connect(PAD, "Xbox Wireless Controller")
+	var main := MAIN.instantiate()
+	root.add_child(main)
+	await process_frame
+	main.begin_title()
+	_tap(JOY_BUTTON_A)
+	var solo := await _open_challenges(main)
+	_check(solo != null, "title opens the Challenges list")
+	if solo == null:
+		main.free()
+		return
+	_check(solo.menu.ROWS.size() == 9, "Tutorial plus eight challenges listed")
+	var completed := [0]
+	solo.challenge_completed.connect(func(_m: int, _s: int, _t: int) -> void: completed[0] += 1)
+	var playable: Array[int] = []
+	for row in range(1, 9):
+		var label := "challenge %d '%s'" % [row, solo.menu.ROWS[row]]
+		if not await _launch(solo, row):
+			_check(false, label + " cannot be launched from the menu")
+			if solo.mode >= 0:
+				solo.show_menu()
+			continue
+		playable.append(row)
+		await _challenge(solo, row, label, completed)
+	print("[QA_MODES] playable challenge rows %s of 1-8" % [playable])
+	await _challenge_leaks(solo, playable)
+	# Back out of the list, then re-enter: the title must still respond.
+	_tap(JOY_BUTTON_B)
+	await _ticks(2)
+	await process_frame
+	_check(main.front.title.visible and not main.has_node(NodePath(solo_name)) and not paused,
+			"Back from the Challenges list returns to the title")
+	main.free()
+	for seat in 4:
+		pads.leave(seat)
+	pads.simulate_disconnect(PAD)
+	await process_frame
+
+
+func _challenge(solo: Node, row: int, label: String, completed: Array) -> void:
+	solo_name = solo.name
+	var cuts: Array = solo.CUTS[row]
+	_check(solo.score == 0 and solo.medal == 0 and solo.seconds_left > 0, label + " fresh start")
+	var clock: float = solo.seconds_left
 	await _ticks(rate / 2)
-	var before := _snapshot()
-	for i in 4:
-		solo.start_challenge(Game.Mode.SHARPSHOOTER)
-		await _ticks(2)
+	_check(is_equal_approx(solo.seconds_left, clock - 0.5), label + " clock runs at real time")
+
+	# Pause: Start freezes, Start resumes, clock does not move meanwhile.
+	_tap(JOY_BUTTON_START)
+	clock = solo.seconds_left
+	await _ticks(rate / 2)
+	_check(paused and solo.seconds_left == clock, label + " pad pause freezes the clock")
+	_tap(JOY_BUTTON_START)
+	await _ticks(2)
+	_check(not paused and solo.seconds_left < clock, label + " pad resume")
+
+	# Fail: clock runs out with nothing scored.
+	var before: int = completed[0]
+	await _expire(solo)
+	_check(not solo.active and solo.arena.hud.results and solo.medal == 0 and solo.score == 0,
+			label + " timeout with no score fails")
+	await _ticks(rate / 2)
+	solo._award(1000)
+	_check(completed[0] == before + 1 and solo.score == 0, label + " ends once, score sealed")
+	await _leave_results(solo, label + " fail")
+
+	# Win: one real scoring event counted once, then up to the top medal.
+	if not await _launch(solo, row):
+		_check(false, label + " relaunch after a fail")
+		return
+	await _real_score(solo, row, label)
+	solo._award(cuts[3] - solo.score)
+	_check(solo.medal == 4 and solo.score == cuts[3], label + " top medal at its cut")
+	before = completed[0]
+	await _expire(solo)
+	_check(not solo.active and completed[0] == before + 1, label + " win ends once")
+	_check(solo.menu.records.get(row, 0) == cuts[3] and solo.menu.awards.get(row, 0) == 4,
+			label + " win recorded")
+	await _leave_results(solo, label + " win")
+
+	# Retry that ends in a KO: keeps the best, counts once even with time up too.
+	if not await _launch(solo, row):
+		_check(false, label + " retry after a win")
+		return
+	_check(solo.score == 0 and solo.medal == 0, label + " retry starts clean")
+	before = completed[0]
+	solo.arena.player.health = 0
+	solo.seconds_left = 0.001
+	await _ticks(rate / 2)
+	_check(not solo.active and completed[0] == before + 1, label + " KO on the buzzer ends once")
+	_check(solo.menu.records.get(row, 0) == cuts[3] and solo.menu.awards.get(row, 0) == 4,
+			label + " poor retry keeps record and medal")
+	await _leave_results(solo, label + " KO")
+
+	# Walking to either end must not leave the player below the world.
+	if not await _launch(solo, row):
+		_check(false, label + " launch for bounds walk")
+		return
+	var x: float = solo.arena.player.pelvis.global_position.x
+	var travelled := 0.0
+	var lowest := 0.0
+	for leg in [[1.0, 3], [-1.0, 5]]:
+		_stick(leg[0])
+		for i in int(leg[1]) * rate:
+			await physics_frame
+			if not solo.active:
+				break
+			var at: Vector3 = solo.arena.player.pelvis.global_position
+			travelled = maxf(travelled, absf(at.x - x))
+			lowest = minf(lowest, at.y)
+	_stick(0.0)
+	_check(travelled > 0.5, label + " stick moves the player (%.2f)" % travelled)
+	_check(not solo.active or lowest > -3.0, label + " player fell to y=%.1f with the run live" % lowest)
+
+	# Quit mid-run from pause (B), then from the keyboard (Esc).
+	if not solo.active:
 		solo.show_menu()
-		await _ticks(2)
-	await _ticks(rate / 2)
-	var after := _snapshot()
-	_check(after.nodes <= before.nodes + 2, "solo relaunch leaked nodes %d -> %d" % [before.nodes, after.nodes])
-	_check(after.orphans <= before.orphans + 2, "solo relaunch leaked orphans")
-	_check(not paused, "solo leaves tree unpaused")
-	solo.free()
+		await _launch(solo, row)
+	before = completed[0]
+	_tap(JOY_BUTTON_START)
+	_tap(JOY_BUTTON_B)
 	await process_frame
+	_check(solo.menu.visible and solo.arena == null and not paused and completed[0] == before,
+			label + " quit from pause, no result recorded")
+	if await _launch(solo, row):
+		_key(KEY_ESCAPE)
+		await process_frame
+		_check(solo.menu.visible and solo.arena == null and completed[0] == before, label + " Esc quits")
+	else:
+		_check(false, label + " relaunch after quitting")
+
+
+## One scoring event through the challenge's own sampling, held for many ticks.
+func _real_score(solo: Node, row: int, label: String) -> void:
+	var player: Node3D = solo.arena.player
+	match row:
+		1:
+			solo.arena.fighters[1].health = 0
+			await _ticks(rate / 2)
+			_check(solo.score == 250 and solo.defeats == 1, label + " one KO scores once: %d" % solo.score)
+		2:
+			solo.targets.discs[0].global_position = player.pelvis.global_position + Vector3(2.4, .24, 0)
+			_key(KEY_F)
+			await _ticks(rate * 7 / 10)
+			_check(solo.score == 100 and solo.targets.discs.size() == 4,
+					label + " one throw breaks one target once: %d" % solo.score)
+		4:
+			var deck: Node = get_first_node_in_group(&"one_way_platform")
+			var joint := PinJoint3D.new()
+			player.add_child(joint)
+			joint.node_a = joint.get_path_to(player.bodies.LowerArmL)
+			joint.node_b = joint.get_path_to(deck)
+			player.grip = joint
+			player.grounded = false
+			for i in 5:
+				solo._acrobatics()
+			_check(solo.score == 50 and solo.combo == 1, label + " one grip scores once: %d" % solo.score)
+			player.release_action()
+		_:
+			# A new row needs its own scoring probe before it counts as tested.
+			_check(false, label + " has no real-scoring probe in this test")
+
+
+func _challenge_leaks(solo: Node, rows: Array[int]) -> void:
+	for row in rows:
+		var label := "challenge %d x4 relaunches" % row
+		var before := {}
+		for i in 5:
+			if not await _launch(solo, row):
+				_check(false, label + " launch %d" % i)
+				break
+			await _ticks(rate / 4)
+			solo.show_menu()
+			await _ticks(rate / 4)
+			if i == 0:
+				before = _snapshot()
+		var after := _snapshot()
+		for key: String in before:
+			_check(after[key] <= before[key] + 2, "%s leaked %s %d -> %d" % [label, key, before[key], after[key]])

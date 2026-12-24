@@ -522,11 +522,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 			clampf(global_position.y + v_offset, mid.y - room_y, mid.y + room_y) - v_offset,
 			depth)
 	var blend := 1.0 if (_brawl or not _duel) else _duel_blend
-	# pow(x, 0) is 1, so a zero-length step (opening cut, paused tick) used to skip
-	# the clamp entirely and pop the lens off the steady-state composition.
-	var frame_blend := clampf(blend, 0.0, 1.0)
-	if dt > 0.0:
-		frame_blend = 1.0 - pow(1.0 - frame_blend, clampf(dt * 60.0, 0.0, 1.0))
+	var frame_blend := 1.0 - pow(1.0 - clampf(blend, 0.0, 1.0), clampf(dt * 60.0, 0.0, 1.0))
 	var target := global_position.lerp(clamped, frame_blend)
 	if _duel and not _brawl and dt > 0.0:
 		# A fast platform drop can move the visibility limit far faster than

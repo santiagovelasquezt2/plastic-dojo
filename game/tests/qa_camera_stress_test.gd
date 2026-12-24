@@ -96,10 +96,19 @@ func _run() -> void:
 			_launch_duel()
 			_pause_and_spikes()
 			_rematch_and_free()
+			_opening_cut()
+			_round_start()
+			_dt0_mid_motion()
+			_ko_window()
+			_winner_framing()
+			_freed_extras()
+			traces[[name, hz, "blend"]] = _mid_blend_rest()
 			traces[[name, hz]] = _walk_trace()
 			traces[[name, hz, 3]] = _walk_trace(3)
 		_compare(traces[[name, 60]], traces[[name, 120]], "2P walk")
 		_compare(traces[[name, 60, 3]], traces[[name, 120, 3]], "3P walk")
+		# At rest the springs have converged, so the rates must agree closely.
+		_compare(traces[[name, 60, "blend"]], traces[[name, 120, "blend"]], "2P mid-blend rest", 0.02)
 		root.remove_child(stage)
 		stage.free()
 	if failures == 0:
@@ -110,6 +119,20 @@ func _run() -> void:
 
 
 # ---- helpers ---------------------------------------------------------------
+
+# Stages with is_out_of_bounds() compare kill_x/kill_y as world offsets; the
+# StageContacts stages compare stage.to_local(), i.e. unscaled stage units.
+func _unit() -> float:
+	return 1.0 if stage.has_method(&"is_out_of_bounds") else stage.global_basis.x.length()
+
+
+func _half_width() -> float:
+	return stage.kill_x * _unit()
+
+
+func _kill_height() -> float:
+	return stage.global_position.y + stage.kill_y * _unit()
+
 
 func _spawn(i: int) -> Vector3:
 	return stage.get_node("SpawnP%d" % (i % 2 + 1)).global_position
@@ -177,8 +200,8 @@ func _visible(world: Vector3) -> bool:
 
 
 func _in_limits(f: Fighter) -> bool:
-	var local := f.global_position - stage.global_position
-	return absf(local.x) <= stage.kill_x and local.y >= stage.kill_y
+	var x := f.global_position.x - stage.global_position.x
+	return absf(x) <= _half_width() and f.global_position.y >= _kill_height()
 
 
 func _all_visible(label: String) -> void:
@@ -191,7 +214,7 @@ func _all_visible(label: String) -> void:
 # inside the stage's own horizontal safety extent.
 func _stage_limits(label: String) -> void:
 	var x := cam.global_position.x - stage.global_position.x
-	_check(absf(x) <= stage.kill_x + 0.05, label + " camera x inside kill_x, got %.2f of %.2f" % [x, stage.kill_x])
+	_check(absf(x) <= _half_width() + 0.05, label + " camera x inside kill_x, got %.2f of %.2f" % [x, _half_width()])
 
 
 # ---- scenarios -------------------------------------------------------------
@@ -220,7 +243,7 @@ func _static_matrix() -> void:
 
 
 func _extremes() -> void:
-	var edge: float = stage.kill_x * 0.97
+	var edge := _half_width() * 0.97
 	var ox := stage.global_position.x
 	var y := _spawn(0).y + 1.0
 	for rig in [false, true]:
@@ -268,7 +291,7 @@ func _overlap() -> void:
 
 func _teleports() -> void:
 	var ox := stage.global_position.x
-	var half: float = stage.kill_x * 0.9
+	var half := _half_width() * 0.9
 	for rig in [false, true]:
 		for count in [1, 2, 3, 4]:
 			_make(count, rig)
@@ -283,7 +306,7 @@ func _teleports() -> void:
 				_tick()
 				worst = maxf(worst, cam.global_position.distance_to(before))
 				before = cam.global_position
-			_check(worst < 2.0 * stage.kill_x,
+			_check(worst < 2.0 * _half_width(),
 					label + " teleport step %.3f exceeds stage width" % worst)
 			_stage_limits(label)
 			for f: Fighter in fighters:
@@ -293,8 +316,7 @@ func _teleports() -> void:
 
 
 func _fall_and_respawn() -> void:
-	var floor_y := _spawn(0).y
-	var ky: float = stage.global_position.y + stage.kill_y
+	var ky := _kill_height()
 	for rig in [false, true]:
 		for count in [2, 3, 4]:
 			_make(count, rig)
@@ -334,7 +356,6 @@ func _fall_and_respawn() -> void:
 			var hold := cam.global_position
 			_run_ticks(rate)
 			_check(cam.global_position.distance_to(hold) < 0.01, label + " frozen when nobody is alive")
-			_check(floor_y == floor_y, label + " sanity")
 
 
 func _far_offscreen() -> void:
@@ -345,12 +366,12 @@ func _far_offscreen() -> void:
 			var label := "far n=%d rig=%s" % [count, rig]
 			_run_ticks(rate * 2)
 			for dist in [3.0, 30.0, 1000.0]:
-				fighters[0].place(Vector3(ox + stage.kill_x + dist, _spawn(0).y + 1.0, 0))
+				fighters[0].place(Vector3(ox + _half_width() + dist, _spawn(0).y + 1.0, 0))
 				_run_ticks(rate * 3)
 				_check(cam.global_position.z <= cam.max_distance + 0.001, label + " depth bounded")
-				_check(absf(cam.global_position.x - ox) <= stage.kill_x + 0.05,
+				_check(absf(cam.global_position.x - ox) <= _half_width() + 0.05,
 						label + " camera x %.1f leaves stage (kill_x %.1f) chasing fighter %.0f m out" % [
-						cam.global_position.x - ox, stage.kill_x, dist])
+						cam.global_position.x - ox, _half_width(), dist])
 			fighters[0].place(Vector3(ox - 1e5, 1e5, 0))
 			_run_ticks(rate)
 			_check(cam.global_position.is_finite(), label + " extreme coordinates finite")
@@ -375,10 +396,10 @@ func _launch_duel() -> void:
 		for i in rate * 3:
 			vy -= 9.8 * dt
 			var q := v.global_position
-			v.place(Vector3(clampf(q.x + vx * dt, ox - stage.kill_x, ox + stage.kill_x), maxf(start.y, q.y + vy * dt), 0))
+			v.place(Vector3(clampf(q.x + vx * dt, ox - _half_width(), ox + _half_width()), maxf(start.y, q.y + vy * dt), 0))
 			_tick()
 			if i > rate / 4:
-				_check(_visible(v.global_position) or v.global_position.y > start.y + 4.0 or absf(v.global_position.x - ox) >= stage.kill_x - 0.01,
+				_check(_visible(v.global_position) or v.global_position.y > start.y + 4.0 or absf(v.global_position.x - ox) >= _half_width() - 0.01,
 						label + " victim stays framed")
 		_check(cam.launch_kick() >= 0.0, label + " kick non-negative")
 		v.knocked_down = false
@@ -394,6 +415,9 @@ func _pause_and_spikes() -> void:
 		var label := "pause n=%d" % count
 		_run_ticks(rate * 2)
 		var held := cam.global_position
+		paused = true
+		_check(not cam.can_process(), label + " camera stops processing while the tree is paused")
+		paused = false
 		# Paused frames deliver dt == 0: nothing may move, nothing may divide by zero.
 		for i in 10:
 			cam._physics_process(0.0)
@@ -475,7 +499,7 @@ func _walk_trace(count := 2) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var ox := stage.global_position.x
 	var y := _spawn(0).y + 1.0
-	var span: float = minf(stage.kill_x * 0.5, 6.0)
+	var span := minf(_half_width() * 0.5, 6.0)
 	var per := rate / 4
 	max_step = 0.0
 	for s in 32:
@@ -491,11 +515,173 @@ func _walk_trace(count := 2) -> PackedVector3Array:
 	return out
 
 
-func _compare(a: PackedVector3Array, b: PackedVector3Array, label: String) -> void:
+func _compare(a: PackedVector3Array, b: PackedVector3Array, label: String, limit := 0.35) -> void:
 	tag = tag
 	rate = 0
 	var worst := 0.0
 	for i in a.size():
 		worst = maxf(worst, a[i].distance_to(b[i]))
 	print("[QA_CAMERA] info %s %s 60/120 Hz max divergence %.3f m" % [tag, label, worst])
-	_check(worst < 0.35, "%s 60/120 Hz traces diverge by %.3f m" % [label, worst])
+	_check(worst < limit, "%s 60/120 Hz traces diverge by %.3f m" % [label, worst])
+
+
+# Put the fighters across the stage on two decks, alternating sides.
+func _spread(frac: float, lift := 3.0) -> void:
+	var ox := stage.global_position.x
+	var y := _spawn(0).y + 1.0
+	for i in fighters.size():
+		var side := -1.0 if i % 2 == 0 else 1.0
+		fighters[i].place(Vector3(ox + side * _half_width() * frac * (1.0 - 0.2 * (i / 2)),
+				y + lift * (i % 3), 0))
+
+
+# The 3P/4P opening cut must already show everyone, and the first live tick
+# must not jump away from it.
+func _opening_cut() -> void:
+	for rig in [false, true]:
+		for count in [3, 4]:
+			_make(count, rig)
+			var label := "opening cut n=%d rig=%s" % [count, rig]
+			_spread(0.9, 4.0)
+			cam.reset_tracking(opening)
+			cam.frame_opening()
+			_all_visible(label)
+			var cut := cam.global_position
+			_tick()
+			var jump := cam.global_position.distance_to(cut)
+			_check(jump < 0.05, label + " first tick jumps %.2f m" % jump)
+
+
+# Every 2P round start and respawn resets to the authored shot. The first
+# ticks must ease away from it, not snap.
+func _round_start() -> void:
+	for rig in [false, true]:
+		_make(2, rig)
+		cam.reset_tracking(opening)
+		var before := cam.global_position
+		var worst := 0.0
+		for i in rate / 4:
+			_tick()
+			worst = maxf(worst, cam.global_position.distance_to(before))
+			before = cam.global_position
+		_check(worst <= 36.0 * dt, "round start rig=%s step %.2f m in one tick" % [rig, worst])
+
+
+# A zero-length step with unchanged fighters must reproduce the previous
+# picture, including mid-blend and while the visibility clamp is working.
+func _dt0_mid_motion() -> void:
+	var ox := stage.global_position.x
+	var y := _spawn(0).y + 1.0
+	for count in [2, 3, 4]:
+		_make(count, true)
+		var label := "dt=0 mid-motion n=%d" % count
+		_run_ticks(rate * 3)
+		var worst := 0.0
+		for i in rate * 2:
+			var t := float(i) / rate
+			for k in count:
+				var side := -1.0 if k % 2 == 0 else 1.0
+				# 2P spacing sweeps the 3.5-4.1 H duel blend band and beyond.
+				fighters[k].place(Vector3(ox + side * H * (1.6 + 0.6 * t + 0.1 * k),
+						y + (3.0 * t if k == 1 else 0.0), 0))
+			_tick()
+			if i % (rate / 10) == 0:
+				var shown := cam.global_position
+				cam._physics_process(0.0)
+				worst = maxf(worst, cam.global_position.distance_to(shown))
+				cam.global_position = shown
+		_check(worst < 0.01, label + " pops %.3f m" % worst)
+
+
+# Static 2P shots inside the duel blend band, one fighter on a high deck.
+func _mid_blend_rest() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var ox := stage.global_position.x
+	var y := _spawn(0).y + 1.0
+	_make(2, true)
+	for spacing in [3.6, 3.8, 4.0]:
+		for lift in [0.0, 3.5, 6.0]:
+			_reset()
+			fighters[0].place(Vector3(ox - spacing * H * 0.5, y, 0))
+			fighters[1].place(Vector3(ox + spacing * H * 0.5, y + lift, 0))
+			_run_ticks(rate * 8)
+			_all_visible("mid-blend rest %.1f H lift %.1f" % [spacing, lift])
+			out.append(cam.global_position)
+	return out
+
+
+# KO with the body flying out, the focus window expiring before the respawn
+# (up to 3 s in matches), then the respawn.
+func _ko_window() -> void:
+	var ox := stage.global_position.x
+	for rig in [false, true]:
+		for count in [2, 3, 4]:
+			_make(count, rig)
+			var label := "ko n=%d rig=%s" % [count, rig]
+			_spread(0.5, 1.0)
+			_run_ticks(rate * 4)
+			var victim: Fighter = fighters[count - 1]
+			victim.health = 0
+			victim.impact.emit(true)
+			var side := signf(victim.global_position.x - ox)
+			var worst := 0.0
+			var before := cam.global_position
+			for i in rate * 3:
+				if i < rate / 2:
+					victim.place(victim.global_position + Vector3(side * 20.0 * dt, 4.0 * dt, 0))
+				_tick()
+				worst = maxf(worst, cam.global_position.distance_to(before))
+				before = cam.global_position
+				_check(absf(cam.global_position.x - ox) <= _half_width() + 0.05, label + " stays on stage")
+			_check(worst <= 36.0 * dt, label + " step %.2f m in one tick" % worst)
+			_all_visible(label + " survivors")
+			victim.health = 100
+			victim.place(_spawn(0) + Vector3(0, 1.0, 0))
+			_run_ticks(rate * 6)
+			_all_visible(label + " respawned")
+
+
+# The winner punch-in is held on screen: every survivor must be inside it.
+func _winner_framing() -> void:
+	for rig in [false, true]:
+		for count in [2, 3, 4]:
+			for ko in [false, true]:
+				_make(count, rig)
+				var label := "winner n=%d rig=%s ko=%s" % [count, rig, ko]
+				_spread(0.85)
+				_run_ticks(rate * 6)
+				if ko:
+					var loser: Fighter = fighters[count - 1]
+					loser.health = 0
+					loser.impact.emit(true)
+					_tick()
+				cam.hold_winner()
+				_all_visible(label)
+				var held := cam.global_position
+				_run_ticks(rate / 2)
+				_check(cam.global_position.is_equal_approx(held), label + " holds still")
+
+
+# A body freed during its KO window, and a freed or detached objective.
+func _freed_extras() -> void:
+	for count in [2, 3, 4]:
+		_make(count, true)
+		var label := "freed extras n=%d" % count
+		var objective := Node3D.new()
+		stage.add_child(objective)
+		objective.global_position = _spawn(0) + Vector3(0, 2.0, 0)
+		cam.objectives.assign([objective])
+		_run_ticks(rate)
+		var victim: Fighter = fighters.pop_back()
+		victim.health = 0
+		victim.impact.emit(true)
+		_tick()
+		victim.free()
+		_run_ticks(rate)
+		_check(cam._subjects.size() <= fighters.size(), label + " freed during KO pruned")
+		stage.remove_child(objective)
+		_run_ticks(rate)
+		objective.free()
+		_run_ticks(rate * 4)
+		_all_visible(label)
+		cam.objectives.clear()
