@@ -149,8 +149,9 @@ func set_fighters(fighters: Array) -> void:
 
 # A three- or four-seat opening can span multiple decks. Cut directly to
 # their shared composition before the first draw, then use the usual springs.
-func frame_opening() -> void:
-	if _fighters.size() >= 3:
+# Solo challenges also open on a cut to the player (force).
+func frame_opening(force := false) -> void:
+	if force or _fighters.size() >= 3:
 		_initialized = false
 		_physics_process(0)
 		# Outside a physics tick, unproject_position otherwise sees the
