@@ -958,7 +958,13 @@ func _recovery(f: float, effect: Effect) -> void:
 		_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * diameter * .70, emerald, rim_fade * .10, phase)
 		_glow(Vector2.ZERO, diameter * .68, emerald, rim_fade * .10)
 	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter, rim_tint, rim_fade * .49)
-	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter * .96, Color("30db46"), rim_fade * .26)
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter * .98, Color("7dff74"), rim_fade * .24)
+	_stamp(HALO, Vector2.ZERO, Vector2.ONE * diameter * .96, Color("30db46"), rim_fade * .30)
+	# Reference's lit torso reads warm lime inside the emerald rim; a short inner
+	# highlight that dies with phase 1 (shared by KO refill and spawn shield).
+	var lime_fade := pow(1.0 - smoothstep(0.0, 7.0, f), 1.6)
+	_glow(Vector2(0.0, .05), diameter * .46, Color("b8f04a"), lime_fade * .13)
+	_stamp(HALO, Vector2(0.0, .04), Vector2.ONE * diameter * .62, Color("c4f65a"), lime_fade * .20)
 	# Phase 2 wisps spread toward the ring perimeter so the fighter stays clear.
 	var wisp_fade := smoothstep(0.0, 2.5, f) * (1.0 - smoothstep(8.5, 16.5, f))
 	var tail := 0.03 * (1.0 - travel)

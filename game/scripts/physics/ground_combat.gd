@@ -147,11 +147,13 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 		var push_up := smoothstep(1, 10, t)
 		var crouch := smoothstep(8, 21, t)
 		var tuck := smoothstep(7, 19, t)
-		var pitch := -88.0 + 25.0 * push_up + 59.0 * crouch
+		# Reference's push-up carries the trunk ~12 deg higher mid-rise than the raw
+		# take, with the lead arm less extended (console sD5j8GSyq4k SBS).
+		var pitch := -88.0 + 25.0 * push_up + 59.0 * crouch + 12.0 * push_up * (1.0 - crouch)
 		var head := pitch + 24.0 * (1.0 - crouch)
 		var rear_u := lerpf(24.0, 6.0, crouch) - 10.0 * push_up * (1.0 - crouch)
 		var rear_l := lerpf(6.0, 104.0, crouch) + 22.0 * push_up * (1.0 - crouch)
-		var lead_u := lerpf(58.0, 36.0, crouch) + 12.0 * push_up * (1.0 - crouch)
+		var lead_u := lerpf(58.0, 36.0, crouch) + 2.0 * push_up * (1.0 - crouch)
 		var lead_l := lerpf(32.0, 126.0, crouch) + 14.0 * push_up * (1.0 - crouch)
 		var rear_hip := -32.0 + 112.0 * push_up - 58.0 * crouch
 		var rear_shin := rear_hip - lerpf(96.0, 42.0, crouch)

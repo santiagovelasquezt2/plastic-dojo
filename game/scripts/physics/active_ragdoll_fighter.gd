@@ -1791,7 +1791,7 @@ func _flop(dt: float) -> void:
 	_down_time -= dt
 	# S 9254 and T 3830. The halo is already broad while the body is
 	# still down. Throws have their own airborne/slide trigger above.
-	var cue_window := .011 if _roll_return else (.11 if skim else (GETUP_CUE if face_up else .09))
+	var cue_window := .0 if _roll_return else (.11 if skim else (GETUP_CUE if face_up else .09))
 	if not _throw_flight and not _caught_sole and _down_time <= cue_window:
 		_recovery_halo()
 	if _down_time > 0 or (_sliding and absf(_velocity().x) > 0.25 and _down_time > -(GETUP_SLIDE_HOLD if face_up else .15)):
