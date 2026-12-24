@@ -501,6 +501,35 @@ func _real_score(solo: Node, row: int, label: String) -> void:
 				solo._acrobatics()
 			_check(solo.score == 50 and solo.combo == 1, label + " one grip scores once: %d" % solo.score)
 			player.release_action()
+		3:
+			var fish: Node = solo.arena.mode
+			fish.thrower = 0
+			fish.prop.global_position = fish.basket.to_global(Vector3.UP * .1)
+			fish.previous = fish.basket.to_global(Vector3.UP * .4)
+			fish.prop.linear_velocity = -fish.basket.global_basis.y.normalized() * 5
+			await _ticks(rate / 4)
+			_check(solo.drill.fish == 1 and solo.score == 500, label + " one goal scores once: %d" % solo.score)
+		5, 7:
+			solo.arena.fighters[1].health = 0
+			await _ticks(rate / 4)
+			var king: int = solo.drill.king * 20 if row == 5 else 0
+			_check(solo.drill.defeated == 1 and solo.score == 100 + king, label + " one KO scores once: %d" % solo.score)
+		6:
+			var disc: Node3D = solo.drill.targets.discs[0]
+			player.press(&"firefly", Vector2.UP)
+			for i in rate / 3:
+				disc.global_position = player._tip()
+				await physics_frame
+				if not is_instance_valid(disc) or disc.is_queued_for_deletion():
+					break
+			_check(solo.score == 75 and solo.drill.broken[0] == 1, label + " one break scores once: %d" % solo.score)
+		8:
+			var frog: Node = solo.drill.frog
+			frog.receive_hit(player, 2, Vector3(0, 9, 0), false)
+			await _ticks(rate / 4)
+			frog.receive_hit(player, 2, Vector3(0, 4, 0), false)
+			await _ticks(rate / 4)
+			_check(solo.score == 25, label + " one air hit scores once: %d" % solo.score)
 		_:
 			# A new row needs its own scoring probe before it counts as tested.
 			_check(false, label + " has no real-scoring probe in this test")
