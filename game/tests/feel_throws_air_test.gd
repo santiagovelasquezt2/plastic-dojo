@@ -383,10 +383,11 @@ func _throw_object(kind: String, aim: Vector2) -> Dictionary:
 	return {"v": launched.get("v", Vector3.ZERO), "spin": spin, "points": points, "hand": hand, "item": item}
 
 
+# Pot spin -6.8 rad/s end-over-end follows phys-breakage (prototype pot_pair f=3-6; supersedes .58).
 # object_grab_throw measurements: pot 16.75 m/s, staff 16.29, fish 14.60,
 # star 31.40. Fitted curvatures 21.56 (pot) and 21.79 (fish) m/s².
 func _objects() -> void:
-	var expected := {"clay_pot": [16.75, .58, 21.56], "fish": [14.60, -8.0, 21.79],
+	var expected := {"clay_pot": [16.75, -6.8, 21.56], "fish": [14.60, -8.0, 21.79],
 		"staff": [16.29, -.84, 20.0], "shuriken": [31.40, -43.0, 20.0]}
 	for kind in expected:
 		for side in [-1, 1]:
