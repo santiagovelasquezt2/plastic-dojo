@@ -206,6 +206,10 @@ var _getup_clip: StringName
 var _getup_clock := 0.0
 var _caught_sole := false
 var _thrown_timer := 0.0
+## Seconds since this fighter was last thrown; the VFX reads the victim's value
+## through `strike_after_throw` to size reference's follow-up strike plume.
+var thrown_age := 99.0
+var strike_after_throw := false
 var _throw_flight := false
 var _throw_roll := false
 var _throw_floor := 0.0
@@ -1241,6 +1245,7 @@ func _take_throw(source: ActiveRagdollFighter, velocity: Vector3) -> void:
 		part.angular_velocity.z *= 0 if toss else .35
 	receive_hit(source, 14, velocity, false, false, HitTier.SWEEP_KNOCKDOWN)
 	_thrown_timer = 1.1
+	thrown_age = 0.0
 	_throw_flight = true
 	_throw_floor = source._ground_y
 	_up_toss = toss
@@ -1483,6 +1488,7 @@ func _contact() -> void:
 							chest.x + clampf((tip.x - chest.x) * 0.45, -0.26, 0.26),
 							maxf(tip.y, chest.y),
 							chest.z)
+						strike_after_throw = other.thrown_age < 2.5
 						combat_cue.emit(&"kick" if kick else &"punch", anchor)
 				chi += 1
 		if action == &"firefly":
@@ -1738,6 +1744,7 @@ func _tumble(spin: float) -> void:
 
 
 func _wall_contact(dt: float) -> void:
+	thrown_age = minf(thrown_age + dt, 99.0)
 	_thrown_timer -= dt
 	if _thrown_timer <= 1e-6:
 		_thrown_timer = 0.0

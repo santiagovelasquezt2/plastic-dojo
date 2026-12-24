@@ -153,3 +153,10 @@ All in `game/scripts/physics/active_ragdoll_fighter.gd`. Motion stays physical: 
 - **Timing**: ours peaked at n=126 vs reference n=123. The earlier `feet + 4` gate was not the bottleneck: the thrower stood 1.46 m away and walked in after landing. The recording script now closes in while the victim descends (after the ring) and throws the punch when the victim's pelvis is under 1.45 m (about 2 ticks before touchdown). The flash now peaks at n=123 (`compare/feel_throws_air_sonnet/v5/landing_strike_frames120-127.png`). Recording tool only; physics untouched.
 - **4x badge / pot-hit** (after merging `ui/small-anims-v2`): badge glyph width and colour match reference; our pot flash begins about 2 frames after reference's (n=180 vs 178). That offset is the pot-throw flight timing, left alone.
 - Still open: looser leg motors at the apex, ring-on-ground case D, residual up-toss drift.
+
+## Review 110 pass (v6)
+
+- **Follow-up strike plume** (`CombatVFX._melee_plume`, only when the attacker's `strike_after_throw` is set, i.e. the victim was thrown under 2.5 s earlier; `ActiveRagdollFighter.thrown_age`): a narrow golden-white column that rises to about 1.4 H (reference qDTqTf1FLE8 n=123 to 127 shows ~1.5 H), two bright lobes over a warm orange wash. The width stays under 1 H. Ordinary mid-combo strikes keep the bounded rACwTMDssIE wash (`qa_replay_w2a_poses_test`, `mo6_sbs_cov_test` unchanged).
+- **Frame-127 hold**: follow-up strikes fade 2 to 3 frames later (burst 6.5 to 14.5 instead of 4.5 to 11.5, core 3 to 10), so n=127 still shows a large bright cloud. Timing stays at n=123. `combo_hud_test` gained two checks for the plume (tall and narrow at f=4, still large at f=8).
+- Renders: `compare/feel_throws_air_sonnet/v6/`.
+- Not done (risk to the 0.8 m clearance and targeted tests): looser leg motors at the apex, ring-on-ground case D, residual up-toss drift, pot-hit flash offset of 2 frames.
