@@ -11,7 +11,7 @@ const DECKS := {
 	&"Village": Vector3(0, 0.08, 3.0),
 }
 # The multiplier and multiplayer tick rate are estimates (09b §3.7).
-@export var points_per_second := 2.0
+@export var points_per_second := 2.5
 @export var pose_multiplier := 2.0
 var zone: Node3D
 var holder := -1
@@ -19,9 +19,6 @@ var _fraction := 0.0
 
 
 func build() -> void:
-	# City Park K 1110–1170, ten points in two uncontested seconds.
-	if stage.name == &"CityPark":
-		points_per_second = 5.0
 	var deck: Vector3 = DECKS.get(stage.name, Vector3(0, 0, 3))
 	zone = HILL.instantiate()
 	zone.width = deck.z * H
@@ -43,6 +40,13 @@ func _set_holder(index: int) -> void:
 			_fraction = 0
 		holder = index
 		zone.set_holder(index)
+
+
+func knockout(attacker: int, victim: int) -> void:
+	if attacker >= 0 and attacker != victim:
+		var steal := floori(scores[victim] / 5.0)
+		scores[victim] -= steal
+		scores[attacker] += steal
 
 
 func play(dt: float) -> void:
