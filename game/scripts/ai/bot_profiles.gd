@@ -8,6 +8,9 @@ const NAMES := ["Easy", "Normal", "Hard", "Expert", "Master Bao"]
 # Even Master Bao can hesitate, miss, drop guard or fumble a link.
 # Footage M 2900–2990 shows the Bao outfit on Hard. Expert and Master
 # Bao are local extensions of Hard, independent of costume or tutorial.
+# Master Bao's guard trait (proactive cover chance) is .65, above Expert's .46:
+# its 0-.25 s block draw often parries, which ends an exchange early, so the
+# extra cover keeps its live guard time above Hard's under a masher.
 # See research/spec/bot_ai_footage_evidence.md for the measured exchanges.
 # Block is the reaction to each incoming strike in seconds, drawn per strike
 # (prototype aiNPCSettings minBlockReactionTime..maxBlockReactionTime). Easy
@@ -22,7 +25,7 @@ const LEVELS := [
 		grab=.18, combo=3, props=.58, hesitate=.16, recovery=.79, band=Vector2(.55, .91), block=Vector2(0, .35)},
 	{reaction=.15, accuracy=.88, confirm=.75, pace=Vector2i(14, 24), guard=.46,
 		grab=.22, combo=3, props=.69, hesitate=.11, recovery=.86, band=Vector2(.52, .85), block=Vector2(0, .30)},
-	{reaction=.12, accuracy=.93, confirm=.84, pace=Vector2i(12, 21), guard=.55,
+	{reaction=.12, accuracy=.93, confirm=.84, pace=Vector2i(12, 21), guard=.65,
 		grab=.25, combo=3, props=.78, hesitate=.07, recovery=.92, band=Vector2(.49, .81), block=Vector2(0, .25)},
 ]
 
