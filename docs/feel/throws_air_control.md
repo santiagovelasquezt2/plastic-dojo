@@ -160,3 +160,9 @@ All in `game/scripts/physics/active_ragdoll_fighter.gd`. Motion stays physical: 
 - **Frame-127 hold**: follow-up strikes fade 2 to 3 frames later (burst 6.5 to 14.5 instead of 4.5 to 11.5, core 3 to 10), so n=127 still shows a large bright cloud. Timing stays at n=123. `combo_hud_test` gained two checks for the plume (tall and narrow at f=4, still large at f=8).
 - Renders: `compare/feel_throws_air_sonnet/v6/`.
 - Not done (risk to the 0.8 m clearance and targeted tests): looser leg motors at the apex, ring-on-ground case D, residual up-toss drift, pot-hit flash offset of 2 frames.
+
+## Review 114 follow-up (v7)
+
+- **Wall-rebound skid: regression, resolved by the merged physics.** The earlier 0.46 m "toe catch" skid appeared on the pre-merge breakage/fall mix. After merging origin/main (solid FT-1 deck slab, ring brushed off at the Glade deck edge while still inverted) the H reel again logs the full `descent, floor, slide, settle` sequence at 60 Hz (slide at tick 398) and 120 Hz (slide at 300), with the stricter main-side assertion (no skid exemption) passing. No physics change was needed and no threshold was touched on this branch; `feel_camera_test` and `mo6_wall_rebound_test` now equal origin/main's. The camera 60 Hz p95 (13.0) is still for the camera lane to re-measure.
+- **Up-toss drift tried and reverted.** `TOSS_LEAN` .30 (3.0 m/s sideways, reference is near vertical) fails `qa_replay_weapons_grabs_test` "toss clears thrower" (0.8 m) at 60 and 120 Hz; .40 stays the minimum. Reducing it needs the clearance moved onto the thrower's walk-off, which has no reference evidence yet.
+- Renders: `compare/feel_throws_air_sonnet/v7/` (merged build; no visual change from v6).
