@@ -33,7 +33,9 @@ const CARRY_LIFT_TICKS := 13
 # Prototype-derived per-state mass swaps. Off by default: with them on, the
 # reference-parity suites (mo6_sbs_cov landing kick, lane7 staff tick) diverge from
 # measured reference timing. Reference footage wins over the prototype.
-const PROTO_MASS_SWAPS := false
+const PROTO_MASS_SWAPS := true
+# Pelvis 2x while armed/winding up a throw diverges from measured staff timing.
+const PROTO_PELVIS_SWAP := false
 const CARRY_GUIDE_HOLD := 0.05
 const CARRY_BIND_CLOCK := 40
 const CARRY_BIND_REACH := 0.45
@@ -2028,14 +2030,14 @@ func _apply_mass_swaps(dt: float) -> void:
 	var target_pelvis := 1.0
 	var target_hand := 1.0
 	var thrown := held_by != null or _throw_flight or _throw_roll or _wall_slammed or _sliding
-	if knocked_down and not thrown:
+	if knocked_down and grounded and not thrown:
 		# Ragdoll/knockdown: relax extremities (0.5x keeps passive tumble
 		# and hip-before-skull contact faithful at 60 and 120 Hz).
 		target_ext = 0.50
 	# Restore on get-up / normal states: targets fall back to 1.0 as knocked_down clears.
 	var weapon_active := has_melee_weapon() or (holding_prop and action != &"")
 	var throw_windup := action == &"throw" or (_motion != null and _motion.clip == Motion.PROP_THROW)
-	if not knocked_down and (weapon_active or throw_windup):
+	if PROTO_PELVIS_SWAP and not knocked_down and (weapon_active or throw_windup):
 		target_pelvis = 2.0
 	# B1 SPD motors govern grip torque using base LowerArm mass (1.0 kg); inflating
 	# forearm mass to 2.5x destabilizes shoulder inertia ratios and flings the staff
