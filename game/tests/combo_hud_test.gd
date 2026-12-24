@@ -78,6 +78,11 @@ func _test_multi_badges() -> void:
 	hud.spawn_combo_badge(4, Vector2(640, 360))
 	hud.show_result(1)
 	_expect(hud._combo_badges.is_empty(), "show_result clears stray combo badges")
+	# Reference shows 1x-9x numeric (6x/7x in rACwTMDssIE, 1x-9x in XWpCd-M4ljI), then Yeah! (10) / Woah! (11+).
+	_expect(Hud.combo_badge_label(6) == "6x" and Hud.combo_badge_label(7) == "7x" and Hud.combo_badge_label(9) == "9x",
+			"reference numeric badges continue through 9x")
+	_expect(Hud.combo_badge_label(10) == "Yeah!" and Hud.combo_badge_label(11) == "Woah!" and Hud.combo_badge_label(14) == "Woah!",
+			"reference switches from 9x to Yeah!/Woah! at 10+")
 	# Colors match measured reference 1280x720 palette.
 	_expect(Hud.COMBO_FILL.r > 0.95 and Hud.COMBO_FILL.g > 0.80 and Hud.COMBO_FILL.b < 0.55,
 			"reference warm yellow face", Hud.COMBO_FILL)
@@ -97,10 +102,12 @@ func _test_badge_colors_and_bounds() -> void:
 	hud.advance_combo_badges(0.20)
 	var num_sz := hud._combo_font.get_string_size("3", HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.COMBO_FONT_SIZE)
 	var x_sz := hud._combo_font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(Hud.COMBO_FONT_SIZE * 0.84))
-	var gap := maxf(2.0, Hud.COMBO_FONT_SIZE * 0.06)
-	var est_w := num_sz.x + gap + x_sz.x + 14.0
-	var est_h := Hud.COMBO_FONT_SIZE + 14.0
-	_expect(est_w >= 48.0 and est_w <= 96.0, "reference 3x badge width envelope", est_w)
+	var gap := maxf(4.0, Hud.COMBO_FONT_SIZE * 0.14)
+	var est_w := num_sz.x + gap + x_sz.x + 13.0
+	var est_h := Hud.COMBO_FONT_SIZE + 13.0
+	_expect(hud._combo_font.variation_transform.x.x >= 1.05,
+			"combo badge glyphs are wide rather than condensed", hud._combo_font.variation_transform.x.x)
+	_expect(est_w >= 56.0 and est_w <= 102.0, "reference 3x badge width envelope", est_w)
 	_expect(est_h >= 46.0 and est_h <= 72.0, "reference 3x badge height envelope", est_h)
 	hud.free()
 
@@ -189,15 +196,37 @@ func _test_vfx_sparks_and_pot_orb(hz: int) -> void:
 			"mid-combo kick embers clear +/-0.5 H at f=10")
 	vfx.clear()
 
-	# Broad torso-enveloping pot_hit wash matching reference rAC pot hit f29/f31 (no solid orb > 1.34 H).
+	# Follow-up strike on a thrown victim (reference qDTqTf1FLE8 n=123 to 127): a
+	# narrow plume rising to about 1.5 H that still holds at f=8 (frame 127).
+	vfx.trigger(&"punch", Vector3.ZERO)
+	(vfx._bursts.back() as FX.Effect).follow_up = true
+	for i in range(4 * ticks + 1):
+		vfx.advance(step)
+	var u4 := vfx.mesh.get_aabb()
+	_expect(u4.size.x < FX.H and u4.size.y >= 1.0 * FX.H and u4.size.y <= 1.5 * FX.H,
+			"follow-up plume tall (1.0-1.5 H) and narrow at f=4", Vector2(u4.size.x, u4.size.y) / FX.H)
+	for i in range(4 * ticks):
+		vfx.advance(step)
+	var u8 := vfx.mesh.get_aabb()
+	_expect(u8.size.y >= 0.9 * FX.H, "follow-up plume still large at f=8", u8.size.y / FX.H)
+	vfx.clear()
+
+	# Broad translucent torso-enveloping pot_hit wash matching reference rAC f3801-3810 & S f79950-79963.
+	# Must draw immediately on trigger() (impact frame onset) without waiting 1 physics tick.
 	vfx.trigger(&"pot_hit", Vector3.ZERO)
+	_expect(vfx.mesh.get_surface_count() > 0, "pot_hit blooms immediately on impact trigger")
 	var max_pot_w := 0.0
+	var pot_mat: StandardMaterial3D
 	for i in range(12 * ticks):
 		vfx.advance(step)
 		if vfx.mesh.get_surface_count() > 0:
 			max_pot_w = maxf(max_pot_w, vfx.mesh.get_aabb().size.x / FX.H)
-	_expect(max_pot_w >= 1.05 and max_pot_w <= 1.36,
-			"pot_hit spans reference torso-enveloping fiery wash envelope", max_pot_w)
+			if i == 3 * ticks:
+				pot_mat = vfx.mesh.surface_get_material(0) as StandardMaterial3D
+	_expect(max_pot_w >= 1.50 and max_pot_w <= 2.05,
+			"pot_hit spans wider reference fiery wash envelope", max_pot_w)
+	_expect(pot_mat != null and not pot_mat.no_depth_test,
+			"pot_hit uses depth-tested _light so foreground shards stay visible")
 	vfx.advance(step)
 	_expect(vfx.mesh.get_surface_count() == 0, "pot_hit expires cleanly after 12 F60")
 	vfx.free()

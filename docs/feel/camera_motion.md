@@ -138,6 +138,50 @@ Result vs 366.33 s: zoom within 0.015 ln for the first 0.6 s (ours -0.052/-0.132
 Our launch is a weaker arc than reference's flings (victim rises ~1.9 m), so the deep -0.75 takes are not reachable by the camera alone (physics lane).
 
 Tools: `game/tools/feel_camera_compare.py` tabulates reference vs ours; renders in `compare/feel_camera_sonnet/v2/`.
-Test: `feel_camera_test.gd::_launch_pullback_matches_retail`. The live 2P bot accel bound is 30/s2 at 120 Hz (8.5 at 60 Hz): at 120 Hz the bots drop off a platform and the visibility barrier opens the lens; this failed identically before the change.
+Test: `feel_camera_test.gd::_launch_pullback_matches_retail`. The live 2P bot accel bound is now 8.5/s2 at both 60 and 120 Hz (see section 6).
 
 Test note: the live 2P bot-match envelope in `feel_camera_test.gd` now skips the first second and any tick with a KO'd fighter (match-end/respawn zoom is not duel framing); the zoom-stillness floor is 0.05 because bot trajectories give 0.08–0.19 between 60/120 Hz.
+
+---
+
+## 6. Live-2P measurement protocol & platform-drop barrier (Dec 24)
+
+**Problem.** Four unrelated lanes (throws-air, getup, walk-legs, phys-breakage) each failed `feel_camera_test` by a hair (pull-out p90 1.17-1.20 vs 1.15; accel p95 13.9 @60 Hz, 34.9 @120 Hz). A given tree is bit-for-bit deterministic (3 repeat runs identical), but one 16 s bot match is a chaotic trajectory: any upstream physics change reshuffles which platform hops/drops happen. Per-seed spread on one tree is large (pull-out p90 0.62-1.26, accel p95 2.6-11.8), so a single-seed p90/p95 gate measures the fight, not the camera.
+
+**Cause (camera).** In the failing traces the worst accel samples (up to 229/s2 on main @120 Hz) were all the post-spring visibility barrier in `_keep_in_view` snapping dolly Z by ~0.6 m in 2-3 ticks when one fighter dropped off a deck: the Y spring lags, `z_vert` jumps, and the barrier pays the whole debt at once (2.3-3.5/s, 2-3x reference's pooled pull-out p99 of 1.17/s).
+
+**Camera fix.** While a 2P fighter is falling (`fall > 0`) the barrier's Z push is itself carried by a critically damped spring (`BARRIER_OMEGA = 5.0`, ~0.34 s half-time; released only once the lag is absorbed; stiffened to 60 toward launches via `_launch_blend`). Jumps, launches, 3P/4P keep the exact hard barrier, so containment tests are unchanged. Main @120 Hz accel p95 24.9 -> 6.1. Smoothing jump pushes too was tried and rejected: the gap=1.0 jumper's head leaves the 2% viewport margin.
+
+**Measurement.** `_live_bot_match_feel_envelope` pools `LIVE_SEEDS` (3, 7, 11, 19, 23, 29; 16 s each, fixed tick count, rates sampled on a 60 Hz stride at either physics rate) and gates the pooled percentiles (~5,200 samples). Every seed must also keep >= 95% framing (pooled >= 98%). Per-seed numbers are printed as `[FEEL_CAMERA] info seed=...`.
+
+**Bounds** (pooled, both Hz, main + 4 lanes measured: zout90 0.85-1.13, accel p95 4.6-6.7, p99 11.3-20.1):
+| Gate | Bound | Justification |
+|---|---|---|
+| push-in p90 | <= 0.95/s | unchanged |
+| pull-out p90 | <= 1.20/s | was 1.15 single-seed; raised only to reference's pooled p99 pull-out (1.17/s) because bots hop platforms far more than reference players; reference p90 is 0.65 |
+| accel p95 | <= 8.5/s2 (both Hz) | unchanged 60 Hz bound; the 30/s2 120 Hz carve-out is gone |
+| accel p99 (new) | <= 25/s2 | below the pre-fix defect (25.7/s2); reference 7.3 |
+| still ratio | >= 0.05 | unchanged |
+
+Residual: pooled p99 (11-20/s2) is still above the section 4 target band (<= 11) because bots' fast platform climbs force spring/barrier pull-outs; closing that needs jump-push smoothing that costs head framing, so it is left open.
+
+## 7. Deterministic camera-model fixture (Dec 24, answers Review 114)
+
+**Problem.** Three consecutive lane merges (87f2f2a9, 0d8e3227, 5793b4ab) relaxed live 2P bot-match bounds (still 0.05 -> 0.03, p90 1.20 -> 1.25, 60 Hz accel p95 8.5 -> 13.0) because any upstream fighter/physics change reshuffles which hops, drops and up-toss arcs the bots perform. Those bounds then measured the bots, not the camera.
+
+**Fix.** `feel_camera_test.gd::_scripted_bot_like_match` drives the real `ArenaCamera` with a pure-function 30 s choreography (`_fixture_pose(t)`: no physics, no RNG, so no lane can move it). Segments: approach + close trade, 2.8 m hops, a 5.5 m up-toss arc (the shape feel/throws-air produces), a 4.5 m platform drop (visibility-barrier fall), a 6 m launch with knockdown, out-of-phase mid-air clash, 8 m separation + rapid close, stepped platform hopping, settle. Segments cross-fade over 0.6 s and arcs ease at take-off/landing, so fighters move continuously (an earlier draft with teleports and parabolic kinks gave accel p99 32-54/s2, which was fixture artefact, not camera).
+
+The fixture is gated with the ORIGINAL strict bounds, identical at 60 and 120 Hz (measured: still 0.155, push-in p90 0.63, pull-out p90 1.01, accel p95 5.1-5.2, p99 14.6-14.8, 100% of ticks pelvis+head inside 2..98%):
+
+| metric | bound |
+|---|---|
+| zoom still ratio | >= 0.05 |
+| push-in p90 | <= 0.95/s |
+| pull-out p90 | <= 1.20/s |
+| accel p95 | <= 8.5/s2 (both Hz; the 13.0 @60 Hz relaxation is reverted) |
+| accel p99 | <= 18/s2 (new, tight; ~20% over measured) |
+| framing | 100% of ticks |
+
+The pooled live-bot test keeps the same strict bounds (restored on the merged tree: still 0.10-0.22, zout90 0.96-1.03, acc95 5.0-5.1, acc99 11.2-12.0) and is now the end-to-end check on real bot play. Triage rule: fixture green + live red = bot-path drift (re-pool/choose seeds, report; do not relax); fixture red = camera regression.
+
+**Accel p99 target (<= 11).** Pooled live p99 is 11.2 (120 Hz) / 12.0 (60 Hz): essentially at the band. The fixture's 14.7 comes from deliberate 3 m/s-class take-off kinks and the platform-drop barrier; shaving it needs jump-push smoothing that costs head framing margin, so it is left open rather than traded against framing.
