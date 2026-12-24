@@ -376,15 +376,15 @@ def tree():
         [(-.16,1.31,-1,.108),(-.843,2.57,-1.12,.148),(-.91,3.21,-1.22,.12),
          (-1.19,3.67,-1,.084),(-1.81,4.34,-1.16,.04)],
         [(-.89,3.13,-1.2,.081),(-.69,3.54,-1.3,.073),(-.56,4.26,-1.5,.04)],
-        [(.066,2.12,-.95,.39),(.618,2.687,-1.25,.29),(.68,3.78,-1.1,.225),
-         (1.03,4.51,-1.18,.14),(1.71,5.03,-1,.06)],
-        [(.14,2.16,-.93,.271),(.73,2.642,-.86,.254),(.97,3.53,-.83,.144),
-         (1.39,3.68,-.8,.104),(2.05,4.11,-1.13,.053)],
+        [(.066,2.12,-.95,.33),(.52,2.62,-1.22,.225),(.7,3.3,-1.15,.175),
+         (.92,3.98,-1.12,.14),(1.3,4.6,-1.1,.105),(1.78,5.02,-1,.05)],
+        [(.14,2.16,-.93,.235),(.7,2.64,-.88,.2),(.97,3.35,-.84,.137),
+         (1.32,3.78,-.82,.1),(1.75,4.02,-.95,.075),(2.1,4.13,-1.13,.045)],
         [(-.18,3.14,-.87,.21),(-.5,3.82,-.78,.176),(-1.35,4.27,-.93,.109),
          (-2,4.42,-1.17,.052)],
-        [(.12,1.08,-.95,.32),(.62,1.46,-.85,.211),(.78,1.874,-.8,.15),
-         (1.01,2.04,-.53,.17),(1.18,2.13,-.21,.19),(1.53,2.17,-.08,.175),
-         (2.35,2.3,-.04,.135),(2.59,2.4,-.09,.04)],
+        [(.12,1.08,-.95,.27),(.6,1.46,-.87,.165),(.8,1.82,-.72,.118),
+         (1.05,2.04,-.46,.118),(1.3,2.15,-.22,.12),(1.7,2.2,-.1,.1),
+         (2.35,2.3,-.04,.07),(2.59,2.4,-.09,.025)],
         [(-.16,.94,-.75,.225),(-.38,1.14,-.55,.167),(-.54,1.301,-.28,.108),
          (-.85,1.297,-.15,.103),(-1.15,1.272,-.13,.094),
          (-1.42,1.337,-.11,.082),(-1.62,1.372,-.095,.072),
@@ -394,8 +394,8 @@ def tree():
         [(1.55,2.11,.037,.029),(1.76,2.04,.076,.017),(1.826,2,.089,.002)]]
     for i,path in enumerate(limbs):
         first = len(batches["bark"][0])
-        tube(path,(49,37,28) if i<5 else ((53,41,27) if i==6 else (30,21,18)),sides=14 if i!=6 else 18,
-             steps=2 if i!=6 else 5,rough=.075,grit=.0 if i!=6 else .03)
+        tube(path,(49,37,28) if i<5 else ((53,41,27) if i==6 else (30,21,18)),sides=14 if i!=6 else 12,
+             steps=2 if i!=6 else 5,rough=.075 if i!=6 else .02,grit=.0 if i!=6 else .02)
         if i==6:
             lower_projection("bark",first,rooted=True)
     # Gnarled underside of the plank branch: knuckles hang below the beam so the
@@ -415,6 +415,7 @@ def tree():
     # Dark recess collar first (slightly larger), then the tan patch: broad flat base
     # tapering to a pointed arch, nestled between dark ridges.
     for scale,col,dz in [(1.2,(30,23,19),.0),(1.0,(90,73,54),-.008)]:
+        wide = 1.3  # reference's patch is a broad belly, not a thin leaf
         rows = []
         # Narrow, tall, irregular patch: round belly low, notched on the left, thin top lobe.
         for b,hl,hr in [(.9,.04,.05),(.94,.07,.085),(1.0,.085,.1),(1.1,.09,.11),(1.18,.07,.115),
@@ -425,7 +426,7 @@ def tree():
             for j in range(11):
                 t = j/5-1
                 half = hl if t<0 else hr
-                a = cx+half*scale*t*(1+(.08 if scale==1.0 else .03)*srng.uniform(-1,1))
+                a = cx+half*wide*scale*t*(1+(.08 if scale==1.0 else .03)*srng.uniform(-1,1))
                 edge = min(1,2.4*(1-abs(t)))
                 lit = (.74+.26*edge)*(.9+.2*srng.uniform(-1,1)+.1*sin(31*b+9*j))
                 row.append(((a,b+.01*sin(19*a+4*b),-.171-.64*a*a-dz),(a,b),tint(col,lit)))
@@ -501,8 +502,8 @@ def decks():
             elif high and i==9:
                 back,front = -.28,.27
             elif not high:
-                skew = [-.17,-.157,-.116,-.033,.012,.054,.096,.11,.20][i]
-                front = [.15,.205,.24,.197,.269,.124,.186,.208,.339][i]
+                skew = [-.17,-.157,-.116,-.033,.012,.054,.096,.11,.05][i]
+                front = [.15,.205,.24,.197,.269,.124,.186,.208,.19][i]
                 # Set the middle boards deeper in the crook. Limit the rake
                 # at each lip to keep the three central sightlines open.
                 b -= [0,.036,.072,.065,.028,.018,.014,.067,.087][i]
@@ -529,10 +530,10 @@ def decks():
             # gaps and a slight upward curve at the tip. Scale only (no new r() draws).
             lift = 0.0
             if not high:
-                depth *= 1.55
+                depth *= 1.55 if i < 8 else .8
                 # Uneven heights and a slight droop mid-span, fixed by index (no r() draws).
                 lift = .026*(max(0,3-i)/3)**2 + .008*sin(i*2.7+.6)
-            tone = tint((112,89,58) if high else (92,88,56),r(.79,1.12)*(1 if high else .8))
+            tone = tint((84,66,44) if high else (92,88,56),r(.79,1.12)*(.78 if high else .8))
             if not high and i == 8:
                 tone = tint(tone,.74)  # reference's end board next to the trunk is as dark as its neighbours
             # Planar n-gons retain the concave notch when Blender triangulates.
