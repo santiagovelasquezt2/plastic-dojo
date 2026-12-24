@@ -1,0 +1,490 @@
+extends SceneTree
+## Right-stick arm aiming with empty hands, Free Pose hand control, states that
+## ignore the right stick, held non-weapon props and neutral sticks, at both
+## tick rates. Held opponents are covered by stick_grab_test.gd and input glue
+## by controls_sticks_glue_test.gd.
+const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
+const Actions := preload("res://scripts/input/input_actions.gd")
+
+const AIM_TIME := .4
+const BEARING_TOL := 25.0  # deg, hand against stick
+const SETTLED_TOL := 25.0  # deg, both rates against the stick bearing itself
+const PROP_TOL := 35.0  # deg, a load hangs off the palm
+const HAND_SPEED := 15.0  # m/s; a snapped pose would cross the arm span in a tick
+const SLIDE := .1
+const DIRECTIONS: Array[Vector2] = [Vector2.RIGHT, Vector2(0, 1), Vector2.LEFT,
+	Vector2(-.707107, -.707107), Vector2(.707107, -.707107)]
+
+var hz: int
+var checks := 0
+var failures := 0
+var lab: Node3D
+var a: Fighter
+var b: Fighter
+var prop: WeaponProp
+var ls := Vector2.ZERO
+var rs := Vector2.ZERO
+var sticks := true
+var posing := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	if hz not in [60, 120] or root.world_3d.direct_space_state.get_class() != "JoltPhysicsDirectSpaceState3D":
+		printerr("[FAIL] Requires Jolt and --fixed-fps 60 or 120")
+		quit(1)
+		return
+	Engine.physics_ticks_per_second = hz
+	await physics_frame
+	# "-- --only=aim_hands,prop" runs a subset while iterating. The gate runs all.
+	var only := PackedStringArray()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=").split(",")
+	for side in [1, -1]:
+		for section: Callable in [_aim_hands, _circle_sweep, _free_pose, _ignored, _prop, _neutral]:
+			if only.is_empty() or String(section.get_method()).trim_prefix("_") in only:
+				await section.call(side)
+	print("[STICK_ARMS] %s %d Hz assertions=%d failures=%d" % [
+		"PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
+	if lab:
+		lab.free()
+	quit(0 if failures == 0 else 1)
+
+
+func _check(ok: bool, label: String, detail = null) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		if failures <= 120:
+			printerr("[FAIL] ", label, " ", detail)
+
+
+func _note(text: String) -> void:
+	print("[STICK_ARMS] %d Hz " % hz, text)
+
+
+# Mirrors the per-tick order of glade_match.gd for one human seat.
+func _frame() -> void:
+	if sticks:
+		a.free_pose = posing and a.action == &"" and not a.carrying and not a.held_by \
+				and (ls.length() > .2 or rs.length() > .2)
+		if a.free_pose:
+			a.pose_sticks = Vector2(90 + rad_to_deg(ls.angle()), -90 - rad_to_deg(rs.angle()))
+		a.set_sticks(ls, rs)
+		if is_instance_valid(a.held_prop) and not a.free_pose:
+			a.set_aim(rs if not rs.is_zero_approx() else ls)
+			a.swing_prop(rs, rs.length() > Actions.SWEEP_HEAVY)
+	await physics_frame
+
+
+func _go(seconds: float, each := Callable()) -> void:
+	for i in roundi(seconds * hz):
+		await _frame()
+		if each.is_valid():
+			each.call(i)
+
+
+func _fighter(side: int, x: float) -> Fighter:
+	var f := Fighter.new()
+	f.facing = side
+	f.position.x = x
+	lab.add_child(f)
+	return f
+
+
+## Fighter a at the origin. A rival at `gap` metres ahead when gap > 0.
+func _setup(side: int, gap := 0.0, item := "") -> void:
+	if lab:
+		lab.free()
+		await physics_frame
+	seed(618)
+	ls = Vector2.ZERO
+	rs = Vector2.ZERO
+	sticks = true
+	posing = false
+	b = null
+	prop = null
+	lab = Node3D.new()
+	root.add_child(lab)
+	var floor_body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(90, 1, 5)
+	floor_body.position = Vector3.DOWN * .5
+	floor_body.add_child(shape)
+	lab.add_child(floor_body)
+	a = _fighter(side, 0)
+	if gap > 0:
+		b = _fighter(-side, gap * side)
+	await _go(.5)
+	if item != "":
+		prop = load("res://scenes/props/%s.tscn" % item).instantiate()
+		prop.position = Vector3(.55 * side, .45, 0)
+		lab.add_child(prop)
+		await _go(.5)
+		a.press(&"grab")
+		await _go(1.2)
+		_check(a.held_prop == prop and prop.holder == a, "setup pickup", [item, side, gap])
+
+
+func _hand(f: Fighter, left: bool) -> Vector3:
+	return f.bodies[&"LowerArmL" if left else &"LowerArmR"].to_global(Vector3.DOWN * 40 * Fighter.PX)
+
+
+func _shoulder(f: Fighter, left: bool) -> Vector3:
+	return f._shoulder(7 if left else 3)
+
+
+func _neck(f: Fighter) -> Vector3:
+	return f.bodies.Torso.to_global(f._anchors[2] - f._rest[1])
+
+
+func _xy(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.y)
+
+
+func _error(want: Vector2, offset: Vector3) -> float:
+	return absf(rad_to_deg(angle_difference(want.angle(), _xy(offset).angle())))
+
+
+func _foot(f: Fighter, id: StringName) -> Vector3:
+	var shin: RigidBody3D = f.bodies[id]
+	return shin.to_global(Vector3.DOWN * shin.get_child(0).shape.height * .5)
+
+
+func _finite(f: Fighter) -> bool:
+	for body: RigidBody3D in f.bodies.values():
+		if not (body.global_position.is_finite() and body.linear_velocity.is_finite()
+				and body.angular_velocity.is_finite()):
+			return false
+	return true
+
+
+## Watches both hands each tick for snapping and stretched arms.
+func _watch_hands(state: Dictionary) -> void:
+	for left in [true, false]:
+		var now := _hand(a, left) - a.pelvis.global_position
+		var key := "l" if left else "r"
+		if state.has(key):
+			state.speed = maxf(state.speed, now.distance_to(state[key]) * hz)
+		state[key] = now
+		state.stretch = maxf(state.stretch, _hand(a, left).distance_to(_shoulder(a, left)))
+
+
+# 1. Empty hands: the leading hand follows the right stick, feet stay put.
+func _aim_hands(side: int) -> void:
+	var left := side > 0
+	for d: Vector2 in DIRECTIONS:
+		await _setup(side)
+		await _go(.5)
+		var idle := [_hand(a, true) - a.pelvis.global_position, _hand(a, false) - a.pelvis.global_position]
+		var feet := [_foot(a, &"ShinL"), _foot(a, &"ShinR")]
+		var state := {"speed": 0.0, "stretch": 0.0, "slide": 0.0, "turned": false, "first": -1.0}
+		var watch := func(i):
+			_watch_hands(state)
+			state.slide = maxf(state.slide, maxf(absf(_foot(a, &"ShinL").x - feet[0].x),
+					absf(_foot(a, &"ShinR").x - feet[1].x)))
+			state.turned = state.turned or a.facing != side
+			if state.first < 0 and _error(d, _hand(a, left) - _shoulder(a, left)) <= BEARING_TOL:
+				state.first = float(i + 1) / hz
+		_watch_hands(state)
+		rs = d
+		await _go(AIM_TIME, watch)
+		var at_time := _error(d, _hand(a, left) - _shoulder(a, left))
+		await _go(.8, watch)
+		var settled := _error(d, _hand(a, left) - _shoulder(a, left))
+		var reach := _hand(a, left).distance_to(_shoulder(a, left))
+		rs = Vector2.ZERO
+		await _go(.8, watch)
+		var back := maxf((_hand(a, true) - a.pelvis.global_position).distance_to(idle[0]),
+				(_hand(a, false) - a.pelvis.global_position).distance_to(idle[1]))
+		var tag := "aim side=%d rs=(%.2f,%.2f)" % [side, d.x, d.y]
+		_note("%s err@0.4=%.1f err@1.2=%.1f first_in_tol_s=%.3f reach=%.3f slide=%.3f hand_speed=%.2f release_off=%.3f" % [
+			tag, at_time, settled, state.first, reach, state.slide, state.speed, back])
+		_check(at_time <= BEARING_TOL, "lead hand on bearing within 0.4 s " + tag, at_time)
+		_check(settled <= SETTLED_TOL, "settled bearing at this rate " + tag, settled)
+		_check(state.first < 0 or state.first >= .05, "motors, not a snap " + tag, state.first)
+		_check(state.speed <= HAND_SPEED, "bounded hand motion " + tag, state.speed)
+		_check(state.stretch <= Fighter.ARM_SPAN * 1.25, "arm not stretched " + tag, state.stretch)
+		_check(state.slide <= SLIDE, "feet do not slide " + tag, state.slide)
+		_check(not state.turned, "facing unchanged " + tag)
+		_check(back <= .12, "release returns to idle " + tag, back)
+
+
+# 1b. Two full turns of the stick in each sense: no flip, snap or lost footing.
+func _circle_sweep(side: int) -> void:
+	for spin in [1, -1]:
+		await _setup(side)
+		var x := a.pelvis.global_position.x
+		var state := {"speed": 0.0, "stretch": 0.0, "finite": true}
+		await _go(3.0, func(i):
+			rs = Vector2.from_angle(spin * TAU * (i + 1) / (1.5 * hz))
+			_watch_hands(state)
+			state.finite = state.finite and _finite(a))
+		var drift := absf(a.pelvis.global_position.x - x)
+		_note("circle side=%d spin=%d hand_speed=%.2f stretch=%.3f drift=%.3f" % [
+			side, spin, state.speed, state.stretch, drift])
+		_check(state.finite, "finite stick circles", [side, spin])
+		_check(state.speed <= HAND_SPEED, "no hand snap over stick circles", [side, spin, state.speed])
+		_check(state.stretch <= Fighter.ARM_SPAN * 1.25, "arm not stretched in circles", [side, spin, state.stretch])
+		_check(drift <= SLIDE and a.facing == side and not a.knocked_down, "stays planted in circles",
+				[side, spin, drift, a.facing])
+
+
+func _pose_trace(side: int, left_stick: Vector2, right_stick: Vector2) -> void:
+	await _setup(side)
+	posing = true
+	ls = left_stick
+	rs = right_stick
+	await _go(1.0)
+
+
+# 2. Free Pose: LS is one hand, RS the other, both in screen space.
+func _free_pose(side: int) -> void:
+	# Each hand alone, the other stick neutral.
+	for left in [true, false]:
+		for d: Vector2 in [Vector2.RIGHT, Vector2(0, 1), Vector2.LEFT, Vector2(.707107, -.707107),
+				Vector2(-.707107, -.707107)]:
+			await _pose_trace(side, d if left else Vector2.ZERO, Vector2.ZERO if left else d)
+			var error := _error(d, _hand(a, left) - _neck(a))
+			var full := _hand(a, left).distance_to(_neck(a))
+			await _pose_trace(side, d * .5 if left else Vector2.ZERO, Vector2.ZERO if left else d * .5)
+			var half := _hand(a, left).distance_to(_neck(a))
+			var tag := "pose side=%d %s=(%.2f,%.2f)" % [side, "ls" if left else "rs", d.x, d.y]
+			_note("%s err=%.1f reach_full=%.3f reach_half=%.3f facing=%d" % [tag, error, full, half, a.facing])
+			_check(error <= BEARING_TOL, "hand on stick bearing " + tag, error)
+			_check(full - half >= .07, "reach scales with deflection " + tag, [full, half])
+			_check(a.facing == side, "pose keeps facing " + tag, a.facing)
+	# Move one stick while the other holds. The held hand must stay.
+	for moving_left in [true, false]:
+		await _setup(side)
+		posing = true
+		var held := Vector2(1 if moving_left else -1, 0)
+		ls = Vector2(0, 1) if moving_left else held
+		rs = held if moving_left else Vector2(0, 1)
+		await _go(1.0)
+		var rest := _hand(a, not moving_left) - _neck(a)
+		var start := _hand(a, moving_left) - _neck(a)
+		var state := {"drift": 0.0, "travel": 0.0, "speed": 0.0, "stretch": 0.0}
+		for d: Vector2 in [Vector2(-held.x, 0), Vector2(0, -1), Vector2(0, 1)]:
+			if moving_left:
+				ls = d
+			else:
+				rs = d
+			await _go(.7, func(_i):
+				_watch_hands(state)
+				state.drift = maxf(state.drift, (_hand(a, not moving_left) - _neck(a)).distance_to(rest))
+				state.travel = maxf(state.travel, (_hand(a, moving_left) - _neck(a)).distance_to(start)))
+		_note("independence side=%d moving=%s other_drift=%.3f moved_travel=%.3f hand_speed=%.2f" % [
+			side, "ls" if moving_left else "rs", state.drift, state.travel, state.speed])
+		_check(state.travel >= .3, "moved hand travels", [side, moving_left, state.travel])
+		_check(state.drift <= .12, "other hand stays", [side, moving_left, state.drift])
+		_check(state.speed <= HAND_SPEED, "bounded pose motion", [side, moving_left, state.speed])
+		ls = Vector2.ZERO
+		rs = Vector2.ZERO
+		await _go(.8)
+		_check(not a.free_pose and a._pose_left == Vector2.ZERO and a._pose_right == Vector2.ZERO,
+				"pose releases", [side, a._pose_left, a._pose_right])
+
+
+func _snapshot(f: Fighter) -> Array:
+	var state := []
+	for body: RigidBody3D in f.bodies.values():
+		state.append_array([body.global_transform, body.linear_velocity, body.angular_velocity])
+	if prop:
+		state.append_array([prop.global_transform, prop.linear_velocity, prop.angular_velocity])
+	return state
+
+
+func _first_difference(first: Array, second: Array) -> int:
+	if first.size() != second.size():
+		return mini(first.size(), second.size())
+	for i in first.size():
+		if var_to_bytes(first[i]) != var_to_bytes(second[i]):
+			return i
+	return -1
+
+
+## Enter a state, then apply `stick` only while it lasts and trace the subject.
+func _state_trace(side: int, state: String, stick: Vector2) -> Array:
+	await _setup(side, .86 if state == "held" else 3.0)
+	var subject := a
+	var inside := Callable()
+	match state:
+		"punch":
+			a.press(&"punch")
+			inside = func(): return a.action == &"punch"
+		"hitstun", "down":
+			a.spawn_shield = 0.0
+			var tier := Fighter.HitTier.HEAVY_STAGGER if state == "hitstun" else Fighter.HitTier.LAUNCH
+			a.receive_hit(b, 10, Vector3(-side * 4, 2, 0), false, false, tier)
+			if state == "hitstun":
+				inside = func(): return a.in_hitstun()
+			else:
+				inside = func(): return a.knocked_down
+		"held":
+			# The rival grabs; the stick belongs to the captive.
+			b.press(&"grab", Vector2(-side, 0))
+			await _go(1.2)
+			inside = func(): return a.held_by == b
+	for i in hz:
+		if inside.call():
+			break
+		await _frame()
+	_check(inside.call(), "setup state " + state, side)
+	var trace := []
+	for i in roundi(1.0 * hz):
+		if not inside.call():
+			break
+		rs = stick
+		await _frame()
+		trace.append(_snapshot(subject))
+	return trace
+
+
+# 3. RS changes nothing while the fighter cannot use the arms.
+func _ignored(side: int) -> void:
+	for state: String in ["punch", "hitstun", "down", "held"]:
+		var base := await _state_trace(side, state, Vector2.ZERO)
+		for stick: Vector2 in [Vector2(0, 1), Vector2(-side, 0)]:
+			var moved := await _state_trace(side, state, stick)
+			var first := _first_difference(base, moved)
+			var control := -1
+			if first >= 0:
+				control = _first_difference(base, await _state_trace(side, state, Vector2.ZERO))
+			_note("ignored side=%d state=%s rs=%s ticks=%d/%d first_diff=%d control_diff=%d" % [
+				side, state, stick, base.size(), moved.size(), first, control])
+			_check(base.size() >= hz / 10 and first < 0, "RS ignored while " + state,
+					[side, stick, base.size(), moved.size(), first, control])
+
+
+func _lowest_prop() -> float:
+	var collider: CollisionShape3D = prop.get_node("Collision")
+	return (collider.global_transform * collider.shape.get_debug_mesh().get_aabb()).position.y
+
+
+func _load_center() -> Vector3:
+	return prop.get_node("Collision").global_position
+
+
+func _attach_gap() -> float:
+	return prop.global_position.distance_to(prop._hand.to_global(Vector3.DOWN * 21 * Fighter.PX))
+
+
+# 4. Crates and pots move with the right stick and both arms.
+func _prop(side: int) -> void:
+	var lead := side > 0
+	# A rival far away braces the load in both hands; alone it rides one palm.
+	for case: Array in [["crate", 8.0], ["clay_pot", 8.0], ["crate", 0.0], ["clay_pot", 0.0]]:
+		var item: String = case[0]
+		var tag := "prop %s braced=%s side=%d" % [item, case[1] > 0, side]
+		await _setup(side, case[1], item)
+		if a.held_prop != prop:
+			continue
+		var centers := {}
+		var state := {"gap": 0.0, "low": INF, "finite": true, "held": true, "speed": 0.0, "stretch": 0.0}
+		var watch := func(_i):
+			_watch_hands(state)
+			state.held = state.held and a.held_prop == prop and prop.holder == a
+			if not state.held:
+				return
+			state.gap = maxf(state.gap, _attach_gap())
+			state.low = minf(state.low, _lowest_prop())
+			state.finite = state.finite and _finite(a) and prop.global_position.is_finite() \
+					and prop.linear_velocity.is_finite()
+		for d: Vector2 in [Vector2(side, 0), Vector2(0, 1), Vector2(-side, 0),
+				Vector2(-.707107, -.707107), Vector2(.707107, -.707107)]:
+			rs = d
+			await _go(.8, watch)
+			if not state.held:
+				break
+			var middle := (_shoulder(a, true) + _shoulder(a, false)) * .5
+			var error := _error(d, _load_center() - middle)
+			var near := _error(d, _hand(a, lead) - _shoulder(a, lead))
+			var far := _error(d, _hand(a, not lead) - _shoulder(a, not lead))
+			centers[d] = _load_center() - a.pelvis.global_position
+			_note("%s rs=(%.2f,%.2f) load_err=%.1f lead_err=%.1f rear_err=%.1f lowest=%.3f gap=%.3f" % [
+				tag, d.x, d.y, error, near, far, _lowest_prop(), _attach_gap()])
+			# The floor stops a load aimed below the belt, so only the others
+			# are held to the load bearing.
+			if d.y >= 0:
+				_check(error <= PROP_TOL, "load toward stick " + tag, [d, error])
+				_check(near <= PROP_TOL, "lead arm goes with load " + tag, [d, near])
+				_check(far <= PROP_TOL, "rear arm goes with load " + tag, [d, far])
+		_note("%s max_gap=%.3f lowest=%.3f hand_speed=%.2f" % [tag, state.gap, state.low, state.speed])
+		_check(state.held, "prop stays attached " + tag)
+		_check(state.gap <= .12, "prop stays on the palm " + tag, state.gap)
+		_check(state.finite, "finite with load " + tag)
+		_check(state.low > -.08, "load stays above the floor " + tag, state.low)
+		if centers.size() == 5:
+			var travel: float = centers[Vector2(side, 0)].distance_to(centers[Vector2(-side, 0)])
+			_check(travel >= .35, "load travels round the carrier " + tag, travel)
+		# Throws: stick released before the press, and stick still on the aim.
+		for aim: Vector2 in [Vector2(side, 0), Vector2(-side, 0), Vector2(0, 1)]:
+			for keep in [false, true]:
+				await _setup(side, case[1], item)
+				if a.held_prop != prop:
+					continue
+				rs = -aim if aim.x != 0 else Vector2(side, 0)
+				await _go(.6)
+				rs = aim if keep else Vector2.ZERO
+				await _go(.1)
+				a.press(&"throw", aim)
+				for i in hz:
+					await _frame()
+					if not is_instance_valid(prop) or prop.holder == null:
+						break
+				var free: bool = is_instance_valid(prop) and prop.holder == null
+				var v := _xy(prop.linear_velocity) if free else Vector2.ZERO
+				_note("%s throw aim=%s rs_held=%s v=(%.2f,%.2f)" % [tag, aim, keep, v.x, v.y])
+				_check(free and v.length() > 3.0, "throw releases " + tag, [aim, keep, v])
+				var right_way := v.x * aim.x > 0 if aim.x != 0 else v.y > absf(v.x)
+				_check(right_way, "throw leaves toward aim " + tag, [aim, keep, v])
+
+
+func _neutral_trace(side: int, mode: String, call_sticks: bool) -> Array:
+	# The pickup itself runs inside the compared window's setup.
+	await _setup(side, 8.0 if mode == "prop" else 0.0)
+	sticks = call_sticks
+	var trace := []
+	var record := func(_i): trace.append(_snapshot(a))
+	if mode == "prop":
+		prop = load("res://scenes/props/crate.tscn").instantiate()
+		prop.position = Vector3(.55 * side, .45, 0)
+		lab.add_child(prop)
+		await _go(.5, record)
+		a.press(&"grab")
+		await _go(1.2, record)
+		_check(a.held_prop == prop, "neutral pickup", [side, call_sticks])
+	if mode != "idle":
+		a.set_move(side)
+		await _go(.8, record)
+		a.set_move(-side)
+		await _go(.5, record)
+		a.set_move(0)
+	await _go(1.5, record)
+	if mode == "prop":
+		a.press(&"throw", Vector2(side, 0))
+		await _go(.8, record)
+	prop = null
+	return trace
+
+
+# 5. Neutral sticks are byte-identical to never calling set_sticks.
+func _neutral(side: int) -> void:
+	for mode: String in ["idle", "walk", "prop"]:
+		var never := await _neutral_trace(side, mode, false)
+		var replay := await _neutral_trace(side, mode, false)
+		var zero := await _neutral_trace(side, mode, true)
+		var control := _first_difference(never, replay)
+		var first := _first_difference(never, zero)
+		_note("neutral side=%d mode=%s ticks=%d control_diff=%d zero_diff=%d" % [
+			side, mode, never.size(), control, first])
+		_check(control < 0, "harness replay is deterministic", [side, mode, control])
+		_check(first < 0, "neutral sticks byte-identical", [side, mode, first])

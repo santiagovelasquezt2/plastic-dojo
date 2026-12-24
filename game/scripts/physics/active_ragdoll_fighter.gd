@@ -41,6 +41,7 @@ const ARM_LOWER := 63.7 * PX
 const ARM_SPAN := ARM_UPPER + ARM_LOWER
 const POSE_REACH := .761  # Free Pose hand travel from the neck
 const LOAD_READY := 23.0  # _grab_clock once the load is overhead
+const LOAD_LEAD := 1.2  # rad the turning couple may lead the held body
 const AIM_RATE := 12.0  # rad/s of right-stick aim during a wind-up
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
@@ -293,6 +294,7 @@ var _rs := Vector2.ZERO
 var _sticks_tick := -1
 var _load := HeldLoad.new()
 var _load_velocity := Vector3.ZERO
+var _load_heading := INF  # belt-to-head bearing of the held body, unwrapped
 var _load_struck: Dictionary[Node, float] = {}
 # Filtered hand goals. Lengths are stick magnitudes.
 var _arm_aim := Vector2.ZERO
@@ -718,10 +720,8 @@ func _sweep_tick(dt: float) -> void:
 			if _load_struck[other] <= 0 or not is_instance_valid(other):
 				_load_struck.erase(other)
 		var stick := _rs if live and _grab_clock >= LOAD_READY else Vector2.ZERO
-		if action == &"throw":
-			# Carry the swing into the throw. An overhead hold keeps its own.
-			stick = Vector2(_direction.x, _direction.y) if _load.mix > 0 else Vector2.ZERO
-		elif action != &"" or _held_swing >= 0:
+		if action != &"" or _held_swing >= 0:
+			# A throw returns to the measured wind-up path before it releases.
 			stick = Vector2.ZERO
 		_load.tick(dt, stick, facing, minf(1.0, _mass / carrying._mass))
 	elif _load.mix > 0:
@@ -1610,7 +1610,8 @@ func _strike_impulse() -> void:
 func _throw_velocity() -> Vector3:
 	var dir := Vector3(facing * 9.85, 7.56, 0).normalized() if _default_throw else _direction
 	# H is pitched 21.3 degrees. Preserve steeper aim and downward slams.
-	if dir.y >= 0 and dir.y < 0.363:
+	# A stick held level is never exactly zero, so the band dips 5 degrees.
+	if dir.y > -.087 and dir.y < 0.363:
 		var side := signf(dir.x) if absf(dir.x) > .01 else float(facing)
 		dir = Vector3(11.92 * side, 4.64, 0).normalized()
 	var speed := lerpf(12.79, 12.42, smoothstep(0.363, 0.61, dir.y))
@@ -2755,9 +2756,18 @@ func _carry(dt: float) -> void:
 		var reach := lerpf(rest.length(), _load.radius, mix)
 		var out := Vector3(cos(bearing), sin(bearing), 0)
 		target = pelvis.global_position + Vector3(HeldLoad.CENTER.x, HeldLoad.CENTER.y, 0) + out * reach
-		if grounded:
-			target.y = maxf(target.y, _ground_y + .28)
 		var heading := lerpf(PI / 2 + deg_to_rad(pitch * facing), _load.angle(), mix)
+		if grounded:
+			# Leave room for the half of the body that hangs below its centre.
+			target.y = maxf(target.y, _ground_y + .18 + .32 * absf(sin(heading)))
+		# Turn the body round the arc the load takes. Pulling the head straight
+		# at a goal on the far side would fold it through the belt.
+		var lying := atan2(axis.y, axis.x)
+		if _load.mix == 1.0 or _load_heading == INF:
+			_load_heading = heading + angle_difference(heading, lying)
+		else:
+			_load_heading += angle_difference(_load_heading, lying)
+		heading = _load_heading + clampf(heading - _load_heading, -LOAD_LEAD, LOAD_LEAD)
 		desired = Vector3(cos(heading), sin(heading), 0) * .64
 		# Lead the moving goal, or the load trails the stick by half a turn.
 		feed = Vector3.BACK.cross(out) * _load.rate * reach * mix
@@ -2765,10 +2775,16 @@ func _carry(dt: float) -> void:
 		strength *= minf(1.0, _mass / carrying._mass)
 	var accel := (target - center) * 680 + (pelvis.linear_velocity + feed - velocity) * 40 + inward
 	var step := (accel + Vector3.UP * _world_gravity).limit_length(strength) * dt
-	if mix > 0:
-		_check_load_contacts(velocity, dt)
+	if mix == 0:
+		_load_heading = INF
+	else:
+		var floor_hit := _load_floor()
+		_check_load_contacts(velocity, dt, floor_hit)
 		if not is_instance_valid(carrying):
 			return
+		if not floor_hit.is_empty():
+			# The floor carries the body now. Arms may lift it, not press it in.
+			step.y = maxf(step.y, 0.0)
 	carrying._push(step)
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
 	var couple := correction.limit_length(270) * dt / (1.0 / head.mass + 1.0 / belt.mass)
@@ -2788,7 +2804,7 @@ func _carry(dt: float) -> void:
 
 ## Contacts of a stick-driven load with the floor, walls and rivals. Damage
 ## comes only from the speed carried into the surface.
-func _check_load_contacts(velocity: Vector3, dt: float) -> void:
+func _check_load_contacts(velocity: Vector3, dt: float, floor_hit: Dictionary) -> void:
 	# The solver has already braked the load on the contact tick.
 	if _load_velocity.length_squared() * exp(-dt / .04) < velocity.length_squared():
 		_load_velocity = velocity
@@ -2797,12 +2813,10 @@ func _check_load_contacts(velocity: Vector3, dt: float) -> void:
 	if action != &"":
 		return
 	var captive := carrying
-	if _load.cooldown <= 0 and HeldLoad.damage(-_load_velocity.y) > 0:
-		_swing_hit = false
-		_check_held_impact()
-		if _swing_hit:
-			_load_hurt(-_load_velocity.y)
-			return
+	if _load.cooldown <= 0 and HeldLoad.damage(-_load_velocity.y) > 0 and not floor_hit.is_empty():
+		combat_cue.emit(&"hit", floor_hit.position)
+		_load_hurt(-_load_velocity.y)
+		return
 	var relative := velocity - pelvis.linear_velocity
 	if _load.mix < .5 or relative.length() < 4.0:
 		return
@@ -2849,6 +2863,14 @@ func _take_slam(source: ActiveRagdollFighter, amount: int) -> void:
 
 
 func _check_held_impact() -> void:
+	var hit := _load_floor()
+	if not hit.is_empty():
+		_swing_hit = true
+		combat_cue.emit(&"hit", hit.position)
+
+
+## First floor contact under the held body, or empty.
+func _load_floor() -> Dictionary:
 	# Rotation can put a hand or foot on the floor before the crown.
 	for part in carrying._parts:
 		var shape: CapsuleShape3D = part.get_child(0).shape
@@ -2857,9 +2879,8 @@ func _check_held_impact() -> void:
 		var end := start + Vector3.DOWN * (shape.radius + .02)
 		var hit := _cast_ray(start, end, WORLD | PLATFORM)
 		if not hit.is_empty() and hit.normal.y > .55:
-			_swing_hit = true
-			combat_cue.emit(&"hit", hit.position)
-			return
+			return hit
+	return {}
 
 
 func _drop() -> void:
