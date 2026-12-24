@@ -37,7 +37,7 @@ func _run() -> void:
 	root.add_child(f)
 	for i in 49 * step:
 		await physics_frame
-	print("f,axis,run,px,py,lx,ly,rx,ry,kl,kr,tl,hl,lp,rp,clip,tick,mir,face,vx,thl,thr")
+	print("f,axis,run,px,py,lx,ly,rx,ry,kl,kr,tl,hl,lp,rp,clip,tick,mir,face,vx,thl,thr,pitch")
 	var n := 0
 	for seg in plan:
 		f.set_move(seg[1], seg[2])
@@ -49,11 +49,13 @@ func _run() -> void:
 			var sr: Vector3 = f.bodies.ShinR.to_global(Vector3.DOWN * 53.5 * Fighter.PX)
 			var kl := wrapf(f.bodies.ShinL.rotation_degrees.z - f.bodies.ThighL.rotation_degrees.z, -180, 180)
 			var kr := wrapf(f.bodies.ShinR.rotation_degrees.z - f.bodies.ThighR.rotation_degrees.z, -180, 180)
-			print("%d,%.2f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.1f,%.1f,%.1f,%.1f,%d,%d,%s,%.2f,%d,%d,%.3f,%.1f,%.1f" % [
+			print("%d,%.2f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.1f,%.1f,%.1f,%.1f,%d,%d,%s,%.2f,%d,%d,%.3f,%.1f,%.1f,%.1f" % [
 				n, seg[1], int(seg[2]), f.pelvis.global_position.x, f.pelvis.global_position.y,
 				sl.x, sl.y, sr.x, sr.y, kl, kr, f.bodies.Torso.rotation_degrees.z,
 				f.bodies.Head.rotation_degrees.z, int(f._plants.has(10)), int(f._plants.has(6)),
 				f._motion.clip, f._motion.tick, int(f._motion.mirror_legs), f.facing, f.pelvis.linear_velocity.x,
-				f.bodies.ThighL.rotation_degrees.z, f.bodies.ThighR.rotation_degrees.z])
+				f.bodies.ThighL.rotation_degrees.z, f.bodies.ThighR.rotation_degrees.z,
+				rad_to_deg(atan2(f.bodies.Head.global_position.x - f.pelvis.global_position.x,
+				f.bodies.Head.global_position.y - f.pelvis.global_position.y))])
 			n += 1
 	quit()

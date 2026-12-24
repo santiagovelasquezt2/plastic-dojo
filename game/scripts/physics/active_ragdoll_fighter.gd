@@ -145,6 +145,8 @@ var _run := false
 var _motion: Motion.Pose
 var _gait: StringName = Motion.IDLE
 var _gait_clock := 0.0
+const TURN_LEG_LEAD := 3.0
+const TURN_TORSO_LEAD := 5.0
 var _turning := false
 var _stopping := false
 var _strike: StringName
@@ -3119,6 +3121,17 @@ func _pose() -> Array[float]:
 	var lower := pose_angles[8]
 	var thigh := pose_angles[9]
 	var shin := pose_angles[10]
+	if _turning and _motion.clip == Motion.RUN and action == &"" and facing != _turn_from_facing:
+		# The leg hinges follow their targets a few ticks late, so the console
+		# stride opening (A 7365-7372) landed after the frame. Aim the legs
+		# ahead by the follow lag; trunk and belt stay on the true clock.
+		var lead := TURN_LEG_LEAD * smoothstep(19, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
+		if lead > 0.0:
+			var ahead := Motion.sample(Motion.RUN, minf(34.0, _motion.tick + lead)).targets()
+			rear_thigh = ahead[5]
+			rear_shin = ahead[6]
+			thigh = ahead[9]
+			shin = ahead[10]
 	if _motion.clip == Motion.HIT and _caught_on_landing:
 		# T 6694–6708. A kick interrupts the toe catch. Keep the head
 		# behind the hips until the second shoe comes down.
@@ -3373,8 +3386,16 @@ func _pose() -> Array[float]:
 		# Keep the console clamp window (measured peak lag matches A 7368 +33 deg)
 		# and keep the head over the shoulders like the grounded console squat.
 		var lag := smoothstep(15, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
-		lean = lerpf(lean, clampf(lean, -22.0, 22.0), lag)
+		lean = lerpf(lean, clampf(lean, -29.0, 29.0), lag)
 		head = lerpf(head, lean * 0.60, lag * 0.6)
+		if facing != _turn_from_facing:
+			# A 7376: the console torso snaps from +33 to -8 deg in 4 ticks; the
+			# trunk hinge trails its target ~3 ticks, so aim ahead on the rebound.
+			var rebound := smoothstep(28, 31, _motion.tick) * (1.0 - smoothstep(38, 44, _motion.tick))
+			if rebound > 0.0:
+				var ahead := Motion.sample(Motion.RUN, _motion.tick + TURN_TORSO_LEAD).targets()
+				lean = lerpf(lean, ahead[1], rebound)
+				head = lerpf(head, ahead[2], rebound)
 		thigh = lerpf(thigh, thigh * 0.82, lag * 0.4)
 		shin = lerpf(shin, thigh - 22.0, lag * 0.5)
 
