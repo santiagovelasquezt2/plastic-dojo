@@ -319,7 +319,7 @@ func _check_pot_fx() -> void:
 	# 4. CombatVFX pot_hit replaces hit fireball with brief flash + gold sparks + ceramic_dust.
 	var vfx_node: CombatVFX = load("res://scenes/vfx/combat_vfx.tscn").instantiate()
 	root.add_child(vfx_node)
-	_check(CombatVFX.LENGTH[&"pot_hit"] >= 14 and &"ceramic_dust" in CombatVFX.ALPHA_BURSTS, "pot_hit duration and dust layer")
+	_check(CombatVFX.LENGTH[&"pot_hit"] >= 12 and &"ceramic_dust" in CombatVFX.ALPHA_BURSTS, "pot_hit duration and dust layer")
 	vfx_node.trigger(&"hit", Vector3.ZERO)
 	vfx_node.trigger(&"pot_hit", Vector3.ZERO)
 	vfx_node.trigger(&"gold_pot_break", Vector3(0.2, 0, 0))

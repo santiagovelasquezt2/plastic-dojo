@@ -17,7 +17,7 @@ const LENGTH := {
 	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"disc_break": 39, &"recovery_ring": 24, &"parry": 9,
 	&"punch": 16, &"kick": 16, &"target_break": 7, &"chi_spark": 12,
-	&"pot_hit": 16, &"pot_break": 16, &"gold_pot_break": 16, &"ceramic_dust": 16,
+	&"pot_hit": 12, &"pot_break": 12, &"gold_pot_break": 12, &"ceramic_dust": 12,
 	&"throw_trail": 9, &"fire_trail": 14, &"return_arc": 12,
 	&"hit": 16, &"weapon_hit": 6, &"staff_break": 34, &"staff_trail": 4, &"whip_trail": 4, &"dust": 13, &"chi_pulse": 20, &"lightning_arc": 7,
 	&"lightning_explosion": 18, &"firefly_burst": 23, &"slam": 28, &"ko": 54, &"winner": 150,
@@ -1015,7 +1015,7 @@ func _draw_burst(effect: Effect) -> void:
 				_stamp(CINDER, pos, Vector2(0.042 + 0.026 * (i % 3) * 0.5, 0.024), GOLD if i % 2 else WARM, c_fade, axis.angle() + f * 0.12)
 		&"ceramic_dust":
 			var spread := 1.0 - pow(1.0 - t, 2.4)
-			var dust_alpha := smoothstep(0.0, 2.0, f) * (1.0 - smoothstep(6.0, 16.0, f))
+			var dust_alpha := smoothstep(0.0, 2.0, f) * (1.0 - smoothstep(4.0, 11.5, f))
 			for i in 10:
 				var a := effect.phase + i * 2.39996
 				var r := (.10 + .38 * fmod(i * .61803, 1.0)) * spread
