@@ -133,8 +133,9 @@ func _setup(side: int, gap := 0.0, item := "") -> void:
 		_check(a.held_prop == prop and prop.holder == a, "setup pickup", [item, side, gap])
 
 
+## The palm, where props are pinned. ARM_SPAN is measured to this point.
 func _hand(f: Fighter, left: bool) -> Vector3:
-	return f.bodies[&"LowerArmL" if left else &"LowerArmR"].to_global(Vector3.DOWN * 40 * Fighter.PX)
+	return f.bodies[&"LowerArmL" if left else &"LowerArmR"].to_global(Vector3.DOWN * 21 * Fighter.PX)
 
 
 func _shoulder(f: Fighter, left: bool) -> Vector3:
@@ -186,6 +187,7 @@ func _aim_hands(side: int) -> void:
 		var idle := [_hand(a, true) - a.pelvis.global_position, _hand(a, false) - a.pelvis.global_position]
 		var feet := [_foot(a, &"ShinL"), _foot(a, &"ShinR")]
 		var state := {"speed": 0.0, "stretch": 0.0, "slide": 0.0, "turned": false, "first": -1.0}
+		var start := _error(d, _hand(a, left) - _shoulder(a, left))
 		var watch := func(i):
 			_watch_hands(state)
 			state.slide = maxf(state.slide, maxf(absf(_foot(a, &"ShinL").x - feet[0].x),
@@ -209,9 +211,11 @@ func _aim_hands(side: int) -> void:
 			tag, at_time, settled, state.first, reach, state.slide, state.speed, back])
 		_check(at_time <= BEARING_TOL, "lead hand on bearing within 0.4 s " + tag, at_time)
 		_check(settled <= SETTLED_TOL, "settled bearing at this rate " + tag, settled)
-		_check(state.first < 0 or state.first >= .05, "motors, not a snap " + tag, state.first)
+		# The idle fist can already hang near the bearing. Time only real swings.
+		if start > 60:
+			_check(state.first < 0 or state.first >= .05, "motors, not a snap " + tag, state.first)
 		_check(state.speed <= HAND_SPEED, "bounded hand motion " + tag, state.speed)
-		_check(state.stretch <= Fighter.ARM_SPAN * 1.25, "arm not stretched " + tag, state.stretch)
+		_check(state.stretch <= Fighter.ARM_SPAN * 1.15, "arm not stretched " + tag, state.stretch)
 		_check(state.slide <= SLIDE, "feet do not slide " + tag, state.slide)
 		_check(not state.turned, "facing unchanged " + tag)
 		_check(back <= .12, "release returns to idle " + tag, back)
@@ -232,7 +236,7 @@ func _circle_sweep(side: int) -> void:
 			side, spin, state.speed, state.stretch, drift])
 		_check(state.finite, "finite stick circles", [side, spin])
 		_check(state.speed <= HAND_SPEED, "no hand snap over stick circles", [side, spin, state.speed])
-		_check(state.stretch <= Fighter.ARM_SPAN * 1.25, "arm not stretched in circles", [side, spin, state.stretch])
+		_check(state.stretch <= Fighter.ARM_SPAN * 1.15, "arm not stretched in circles", [side, spin, state.stretch])
 		_check(drift <= SLIDE and a.facing == side and not a.knocked_down, "stays planted in circles",
 				[side, spin, drift, a.facing])
 
@@ -309,6 +313,14 @@ func _first_difference(first: Array, second: Array) -> int:
 		if var_to_bytes(first[i]) != var_to_bytes(second[i]):
 			return i
 	return -1
+
+
+func _worst(one: Array, two: Array) -> float:
+	var worst := 0.0
+	for k in one.size():
+		if one[k] is Transform3D:
+			worst = maxf(worst, one[k].origin.distance_to(two[k].origin))
+	return worst
 
 
 ## Enter a state, then apply `stick` only while it lasts and trace the subject.
@@ -391,7 +403,7 @@ func _prop(side: int) -> void:
 		var state := {"gap": 0.0, "low": INF, "finite": true, "held": true, "speed": 0.0, "stretch": 0.0}
 		var watch := func(_i):
 			_watch_hands(state)
-			state.held = state.held and a.held_prop == prop and prop.holder == a
+			state.held = state.held and is_instance_valid(prop) and a.held_prop == prop and prop.holder == a
 			if not state.held:
 				return
 			state.gap = maxf(state.gap, _attach_gap())
@@ -406,8 +418,8 @@ func _prop(side: int) -> void:
 				break
 			var middle := (_shoulder(a, true) + _shoulder(a, false)) * .5
 			var error := _error(d, _load_center() - middle)
-			var near := _error(d, _hand(a, lead) - _shoulder(a, lead))
-			var far := _error(d, _hand(a, not lead) - _shoulder(a, not lead))
+			var near := _error(d, _hand(a, lead) - middle)
+			var far := _error(d, _hand(a, not lead) - middle)
 			centers[d] = _load_center() - a.pelvis.global_position
 			_note("%s rs=(%.2f,%.2f) load_err=%.1f lead_err=%.1f rear_err=%.1f lowest=%.3f gap=%.3f" % [
 				tag, d.x, d.y, error, near, far, _lowest_prop(), _attach_gap()])
@@ -417,6 +429,8 @@ func _prop(side: int) -> void:
 				_check(error <= PROP_TOL, "load toward stick " + tag, [d, error])
 				_check(near <= PROP_TOL, "lead arm goes with load " + tag, [d, near])
 				_check(far <= PROP_TOL, "rear arm goes with load " + tag, [d, far])
+		if not state.held:
+			_note("%s LOST at rs=%s lowest=%.3f" % [tag, rs, state.low])
 		_note("%s max_gap=%.3f lowest=%.3f hand_speed=%.2f" % [tag, state.gap, state.low, state.speed])
 		_check(state.held, "prop stays attached " + tag)
 		_check(state.gap <= .12, "prop stays on the palm " + tag, state.gap)
@@ -435,6 +449,9 @@ func _prop(side: int) -> void:
 				await _go(.6)
 				rs = aim if keep else Vector2.ZERO
 				await _go(.1)
+				_check(is_instance_valid(prop) and a.held_prop == prop, "still held at the throw " + tag, [aim, keep])
+				if not is_instance_valid(prop):
+					continue
 				a.press(&"throw", aim)
 				for i in hz:
 					await _frame()
@@ -458,7 +475,9 @@ func _neutral_trace(side: int, mode: String, call_sticks: bool) -> Array:
 		prop = load("res://scenes/props/crate.tscn").instantiate()
 		prop.position = Vector3(.55 * side, .45, 0)
 		lab.add_child(prop)
-		await _go(.5, record)
+		# The loose crate lands with its contacts in either order. The pickup
+		# squares it to the palm, so compare from the grab until it lands again.
+		await _go(.5)
 		a.press(&"grab")
 		await _go(1.2, record)
 		_check(a.held_prop == prop, "neutral pickup", [side, call_sticks])
@@ -471,7 +490,7 @@ func _neutral_trace(side: int, mode: String, call_sticks: bool) -> Array:
 	await _go(1.5, record)
 	if mode == "prop":
 		a.press(&"throw", Vector2(side, 0))
-		await _go(.8, record)
+		await _go(.3, record)
 	prop = null
 	return trace
 
@@ -486,5 +505,8 @@ func _neutral(side: int) -> void:
 		var first := _first_difference(never, zero)
 		_note("neutral side=%d mode=%s ticks=%d control_diff=%d zero_diff=%d" % [
 			side, mode, never.size(), control, first])
+		if mode == "prop":
+			for i in range(maxi(0, first), mini(never.size(), zero.size()), 30):
+				_note("DIFF t=%d control=%s zero=%s" % [i, _worst(never[i], replay[i]), _worst(never[i], zero[i])])
 		_check(control < 0, "harness replay is deterministic", [side, mode, control])
 		_check(first < 0, "neutral sticks byte-identical", [side, mode, first])

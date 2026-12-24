@@ -115,6 +115,12 @@ func _rel() -> Vector2:
 	return Vector2(c.x, c.y) - HeldLoad.CENTER
 
 
+## Head-to-belt axis against the square across the arms, in degrees.
+func _slant() -> float:
+	var axis := b.bodies.Head.global_position - b.pelvis.global_position
+	return absf(rad_to_deg(_rel().angle_to(Vector2(axis.x, axis.y)))) - 90.0
+
+
 func _center(f: Fighter) -> Vector3:
 	return (f.pelvis.global_position + f.bodies.Head.global_position) * .5
 
@@ -147,6 +153,17 @@ func _directions(side: int) -> void:
 		_check(a.carrying == b, "hold while aimed", [side, d])
 		_check(absf(error) <= 20.0, "load bearing follows stick", [side, d, error])
 		_check(rel.length() >= .55 and rel.length() <= 1.05, "load radius", [side, d, rel.length()])
+		# Reference holds the body across both hands. It must stay there.
+		var axis := b.bodies.Head.global_position - b.pelvis.global_position
+		var s := {"slant": 0.0, "turn": 0.0, "last": Vector2(axis.x, axis.y)}
+		await _go(1.0, func(_i):
+			s.slant = maxf(s.slant, absf(_slant()))
+			var line := b.bodies.Head.global_position - b.pelvis.global_position
+			s.turn += s.last.angle_to(Vector2(line.x, line.y))
+			s.last = Vector2(line.x, line.y))
+		_note("crosswise side=%d rs=%s worst_slant=%.1f turned=%.1f" % [side, d, s.slant, rad_to_deg(s.turn)])
+		_check(s.slant <= 35.0, "body lies across the arms", [side, d, s.slant])
+		_check(absf(s.turn) <= deg_to_rad(45), "no somersault at a steady stick", [side, d, rad_to_deg(s.turn)])
 	# Continuous sweep across all three without a fresh grab.
 	await _grab(side)
 	for d: Vector2 in [Vector2.RIGHT, Vector2(0, 1), Vector2.LEFT, Vector2(0, 1), Vector2.RIGHT]:

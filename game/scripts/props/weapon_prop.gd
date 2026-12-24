@@ -376,7 +376,8 @@ func swing(aim: Vector2) -> void:
 	if is_instance_valid(holder) and aim.length_squared() > .04:
 		_spinning = kind == &"nunchaku" and not holder._whip_turn
 		if kind != &"nunchaku" or holder._whip_turn or _stroke_timeout <= 0:
-			_angle = aim.angle()
+			# A load held by its rim hangs off the palms. Swing the hull outward.
+			_angle = aim.angle() + (PI * .5 if _rim_offset != Vector3.ZERO else 0.0)
 		_stroke_timeout = .05
 
 
@@ -613,6 +614,8 @@ func _physics_process(dt: float) -> void:
 				_set_grip_offset(move_toward(_grip_offset, 0, 3.0 * dt))
 			elif kind in [&"crate", &"clay_pot", &"gold_pot"]:
 				_carry_hand()
+				if holder._sticks_live() and holder._arm_aim == Vector2.ZERO:
+					_angle = 0.0
 			# T 4810–4822, about 0.2 s to bring the shaft down to horizontal.
 			var turn := angle_difference(rotation.z, _angle)
 			var whip := kind in [&"fish", &"nunchaku"] and holder._whip_turn and holder._weapon_clock >= 0
