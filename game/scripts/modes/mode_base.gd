@@ -87,6 +87,10 @@ func knockout(_attacker: int, _victim: int) -> void:
 	pass
 
 
+func self_knockout(_victim: int) -> void:
+	pass
+
+
 func score_for(seat: int) -> int:
 	if teams.is_empty():
 		return scores[seat]
@@ -138,10 +142,14 @@ func tick(dt: float, resetting: bool) -> bool:
 			if hp == 0 and _previous_health[i] > 0:
 				if attacker >= 0:
 					knockout(attacker, i)
+				else:
+					self_knockout(i)
 				ko = true
 			elif hp > 0 and fighters[i].pelvis.global_position.y < -2 * H:
 				if attacker >= 0 and fighters[i].knocked_down:
 					knockout(attacker, i)
+				else:
+					self_knockout(i)
 				fighters[i].audio_cue.emit(&"ring_out", fighters[i].pelvis.global_position)
 				fighters[i].health = 0
 				ko = true
