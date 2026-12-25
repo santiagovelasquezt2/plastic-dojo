@@ -171,8 +171,8 @@ func _medal_flow() -> void:
 	_check(hud.toast.is_empty() and hud.toasts.is_empty(), "cards clear for Results")
 	await _wait(.3)
 	_check(hud.page == Hud.Page.FINISHED, "Results waits for the player")
-	_key(KEY_ENTER)
-	_check(hud.page == Hud.Page.DETAILS and not solo.menu.visible, "Ok opens Statistics")
+	_key(KEY_HOME)
+	_check(hud.page == Hud.Page.DETAILS and not solo.menu.visible, "Details opens Statistics")
 	await _wait(Hud.DETAILS_HOLD * .5)
 	_check(hud.page == Hud.Page.DETAILS, "Statistics holds")
 	await _wait(Hud.DETAILS_HOLD)
@@ -188,12 +188,20 @@ func _medal_flow() -> void:
 	solo._award(20000)
 	solo.arena.player.health = 0
 	await _wait(.05)
-	_key(KEY_ENTER)
+	_key(KEY_HOME)
 	_key(KEY_ENTER)
 	_check(hud.page == Hud.Page.REWARDS and not solo.menu.visible, "Ok skips to the wells")
 	_check(_wells(hud) == [&"owned", &"owned", &"owned", &"new"], "owned wells %s" % [_wells(hud)])
 	_key(KEY_ESCAPE)
 	_check(solo.menu.visible, "Back leaves from the wells")
+	# Confirm and Back on Results leave at once, medal or not.
+	for key in [KEY_ENTER, KEY_SPACE, KEY_ESCAPE]:
+		solo.start_challenge(1)
+		solo._award(20000)
+		solo.arena.player.health = 0
+		await _wait(.05)
+		_key(key)
+		_check(solo.menu.visible, "%s leaves Results with a medal" % OS.get_keycode_string(key))
 	await _close(solo)
 
 

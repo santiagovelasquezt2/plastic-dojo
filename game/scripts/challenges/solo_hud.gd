@@ -166,7 +166,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			pads.swap_pad_slots(_borrowed)
 
 
-# Runs ahead of the owner's handler. An unconsumed confirm leaves the run.
+# Runs ahead of the owner's handler. Confirm and Back on Results stay with the
+# owner; only Details asks for Statistics.
 func _results_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
@@ -176,9 +177,7 @@ func _results_input(event: InputEvent) -> void:
 	var details := page == Page.FINISHED and owner \
 			and pads.ui_action(event, pads.swap_confirm_back, true) == &"ui_preset"
 	var confirm := move in [&"ok", &"jump", &"guard"]
-	# A medal walks on through Statistics. A run without one has no reward
-	# to show, so Ok leaves and Details stays optional.
-	if details or (confirm and page == Page.FINISHED and medal > 0):
+	if details:
 		show_page(Page.DETAILS)
 	elif confirm and page == Page.DETAILS:
 		show_page(Page.REWARDS)
