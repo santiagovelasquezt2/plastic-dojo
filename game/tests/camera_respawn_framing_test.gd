@@ -1,6 +1,6 @@
 extends SceneTree
-## KO, wait, respawn and re-converge framing in 2P and 4P, and replays of one
-## reference KO and one reference respawn.
+## KO, wait, respawn and re-converge framing in 2P and 4P, and replays of a
+## reference KO, a reference respawn and a reference jump.
 ## Evidence: docs/fp1224/cod27/09_camera_respawn_math.md.
 
 const Framing := preload("res://scripts/camera/respawn_framing_math.gd")
@@ -46,6 +46,29 @@ const KO_REPLAY := [
 const KO_P1 := Vector2(1.545, -0.595)
 const KO_P1_SPEED := Vector2(-3.7, -4.9)
 const KO_P1_FALL := Vector2(0, -16.5)  # The match gravity, 20 m/s2.
+
+# Reference jump, rACwTMDssIE 214.25-215.12 s, from
+# research/motion/camera_tracking_smoothing in its metres. Columns: tick (60 Hz,
+# takeoff at 10), belt height, camera height, camera distance.
+const JUMP_REPLAY := [
+	[10, 0.97, 1.06, 9.60],
+	[12, 1.49, 1.07, 9.61],
+	[14, 2.00, 1.11, 9.71],
+	[17, 2.70, 1.22, 10.02],
+	[20, 3.32, 1.38, 10.48],
+	[24, 3.94, 1.63, 11.24],
+	[28, 4.26, 1.88, 12.03],
+	[32, 4.43, 2.10, 12.73],
+	[36, 4.48, 2.27, 13.33],
+	[40, 4.49, 2.40, 13.84],
+	[44, 4.40, 2.49, 14.22],
+	[48, 4.22, 2.53, 14.42],
+	[52, 3.95, 2.51, 14.53],
+	[56, 3.57, 2.45, 14.45],
+	[58, 3.34, 2.40, 14.33],
+	[60, 3.12, 2.34, 14.17],
+	[62, 2.86, 2.27, 13.99],
+]
 
 # Reference 4P respawn, cOZJkHw1MEw 107.0-109.3 s. Pixels of a 640x360 picture in
 # the frame of 107.7 s, x right and y down. Columns: video frame (30 fps), then
@@ -173,8 +196,9 @@ func _run() -> void:
 	_jump()
 	var ko := _retail_ko()
 	var respawn := _retail_respawn()
+	var jump := _retail_jump()
 	if failures == 0:
-		print("[RESPAWN_FRAMING] PASS %d Hz %d checks, %s, %s" % [hz, checks, ko, respawn])
+		print("[RESPAWN_FRAMING] PASS %d Hz %d checks, %s, %s, %s" % [hz, checks, ko, respawn, jump])
 	quit(1 if failures > 0 else 0)
 
 
@@ -332,6 +356,34 @@ func _jump() -> void:
 	_check(lag > 0.15 and lag < 0.30, "the widest view comes after the apex", lag)
 	_check(back < 1.01 * opening, "the view is back 1 s after the landing", back / opening)
 	_check(nearest > 0.999 * opening, "the return has no overshoot", nearest / opening)
+
+
+## Drive follow() with a reference jump. The lesson has one player and a larger
+## pad, so the pad and the belt weight fit this shot. The gain and the rates do
+## not change.
+func _retail_jump() -> String:
+	var shot := Vector3(0, JUMP_REPLAY[0][2], JUMP_REPLAY[0][3])
+	var widest := 0.0
+	var widest_tick := 0.0
+	var worst_zoom := 0.0
+	var worst_lift := 0.0
+	for row in JUMP_REPLAY.size() - 1:
+		var a: Array = JUMP_REPLAY[row]
+		var b: Array = JUMP_REPLAY[row + 1]
+		var steps: int = (b[0] - a[0]) * hz / 60
+		for step in steps:
+			var belt := lerpf(a[1], b[1], float(step) / steps)
+			var height := Framing.HEIGHT_GAIN * absf(belt - 1.10) + 5.73
+			shot = Framing.follow(shot, Vector3(0, 0.437 * belt + 0.689, height / APERTURE), 1.0 / hz)
+			if shot.z > widest:
+				widest = shot.z
+				widest_tick = lerpf(a[0], b[0], float(step + 1) / steps)
+		worst_zoom = maxf(worst_zoom, absf(shot.z / b[3] - 1.0))
+		worst_lift = maxf(worst_lift, absf(shot.y - b[2]))
+	_check(worst_zoom < 0.025, "reference jump, largest zoom error", worst_zoom)
+	_check(worst_lift < 0.08, "reference jump, largest height error in metres", worst_lift)
+	_check(absf(widest_tick - 52.0) <= 3.0, "reference jump, tick of the widest view", widest_tick)
+	return "reference jump zoom error %.1f %%" % (100.0 * worst_zoom)
 
 
 ## Drive the maths with a reference KO: P1 and the body of the KO'd fighter. The
