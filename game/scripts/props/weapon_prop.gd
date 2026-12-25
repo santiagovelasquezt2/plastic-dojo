@@ -438,7 +438,7 @@ func _carry_hand() -> void:
 		_slip_from = -1.0
 		return
 	if braced:
-		if holder.action != &"throw":
+		if holder.action != &"throw" or _rim_offset == Vector3.ZERO:
 			_load_at = $Collision.global_position - holder.pelvis.global_position
 			_slip_from = -1.0
 		if _rim_offset != Vector3.ZERO and holder.action == &"throw" and holder._throw_take == 0:
@@ -461,6 +461,7 @@ func _carry_hand() -> void:
 					_slip_from = holder.frame
 				if holder.frame < 5:
 					_rim_offset += global_basis.inverse() * _load_slip * (1 - smoothstep(_slip_from, 5, holder.frame))
+				_rim_offset += global_basis.inverse() * _wall_room(to_global(_rim_offset), height)
 			_rim_offset.z = height + .01
 			$Model.position = _rim_offset
 			$Collision.position = _rim_offset
@@ -509,6 +510,19 @@ func _rim_height() -> float:
 	return .46 if kind == &"crate" else (.308 if kind == &"clay_pot" else .348)
 
 
+## How far the drawn load has to stay forward so its hull clears a wall behind
+## the thrower. Pressed into one, a pot breaks in the hands.
+func _wall_room(hull: Vector3, radius: float) -> Vector3:
+	var hip := holder.pelvis.global_position
+	var from := Vector3(hip.x, hull.y, hip.z)
+	var back := Vector3.LEFT * holder.facing
+	var hit := holder._cast_ray(from, from + back * 1.2, ActiveRagdollFighter.WORLD)
+	if not hit:
+		return Vector3.ZERO
+	var room: float = absf(hit.position.x - hip.x) - radius - .04
+	return -back * maxf(0, (hip.x - hull.x) * holder.facing - room)
+
+
 # While braced, the pin is on the upper back rim. Keep the physical hull
 # and shell together in front of the chest, with the opening under the
 # hand. Return to the centre pivot and combat plane for free flight.
@@ -518,7 +532,6 @@ func seat_rim() -> void:
 	var height := _rim_height()
 	# Keep smaller clay/gold vessels clear in front of the fighter sternum.
 	_rim_offset = Vector3(0, -height, maxf(height + .01, .345))
-	_load_at = Vector3.INF
 	_load_slip = Vector3.ZERO
 	_slip_from = -1.0
 	# Turn the mouth or the strapped lid towards camera as the two

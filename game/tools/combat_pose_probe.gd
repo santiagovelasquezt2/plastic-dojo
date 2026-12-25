@@ -4,6 +4,7 @@ extends SceneTree
 ## Trunk and head: + leans back. One row per 60 Hz tick.
 ## --move id [--out dir --shots 0,5,9] [--width 4.2] [--who 0|1] [--flip 1]
 ## --prop clay_pot|gold_pot|crate for the pot moves.
+## --wall D stands a wall D metres behind the hip two ticks before the throw.
 ## A "solo" move puts both on one team, so the pot is picked up with no rival.
 ## --flip hands the move to the right fighter, who faces left.
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
@@ -28,6 +29,10 @@ const MOVES := {
 	"pot_stick": {"gap": 4.0, "ticks": 80, "pot": .7, "cues": [[4, 0, "grab", [0, 0]], [38, 0, "move", [1, 0]], [38, 0, "throw", [1, 0]]]},
 	"pot_walk": {"gap": 4.0, "ticks": 80, "pot": .7, "cues": [[4, 0, "grab", [0, 0]], [26, 0, "move", [.6, 0]], [38, 0, "throw", [1, 0]]]},
 	"pot_uphill": {"gap": 4.0, "ticks": 80, "pot": -.7, "cues": [[4, 0, "grab", [-1, 0]], [38, 0, "throw", [1, 0]]]},
+	# Thrown while the pickup is still going: the press is stored and fires as the lift ends.
+	"pot_quick": {"gap": 4.0, "ticks": 60, "pot": .7, "cues": [[4, 0, "grab", [0, 0]], [14, 0, "throw", [1, 0]]]},
+	"pot_quick_turn": {"gap": 4.0, "ticks": 60, "pot": -.7, "cues": [[4, 0, "grab", [-1, 0]], [14, 0, "throw", [-1, 0]]]},
+	"pot_walk_uphill": {"gap": 4.0, "ticks": 80, "pot": -.7, "cues": [[4, 0, "grab", [-1, 0]], [26, 0, "move", [.6, 0]], [38, 0, "throw", [1, 0]]]},
 	"pot_turn": {"gap": 4.0, "ticks": 80, "pot": -.7, "cues": [[4, 0, "grab", [-1, 0]], [38, 0, "throw", [-1, 0]]]},
 }
 var arena: Node
@@ -95,7 +100,14 @@ func _run() -> void:
 		for layer in arena.find_children("*", "CanvasLayer", true, false):
 			layer.visible = false
 	var width := float(_option("--width", "3.4"))
+	var wall := float(_option("--wall", "0"))
+	var throw_at := -1
+	for cue: Array in play.cues:
+		if cue[2] == "throw":
+			throw_at = cue[0]
 	for t in int(play.ticks):
+		if wall > 0 and t == throw_at - 2:
+			_stand_wall(team[0], wall)
 		for cue: Array in play.cues:
 			if cue[0] == t:
 				var who: ActiveRagdollFighter = team[cue[1]]
@@ -119,6 +131,17 @@ func _run() -> void:
 			root.get_texture().get_image().save_jpg("%s/t%03d.jpg" % [out, t], .95)
 			RenderingServer.render_loop_enabled = false
 	quit()
+
+
+func _stand_wall(who: ActiveRagdollFighter, gap: float) -> void:
+	var wall := StaticBody3D.new()
+	wall.collision_layer = ActiveRagdollFighter.WORLD
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(1, 6, 4)
+	wall.add_child(shape)
+	arena.add_child(wall)
+	wall.global_position = who.pelvis.global_position - Vector3(who.facing * (gap + .5), 0, 0)
 
 
 func _row(t: int, id: int, who: ActiveRagdollFighter, prop: WeaponProp) -> void:

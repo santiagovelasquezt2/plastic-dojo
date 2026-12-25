@@ -3182,7 +3182,7 @@ func _timeline(dt: float) -> Motion.Pose:
 			_standing_jump = false
 	else:
 		base = _locomotion(step)
-	if held_prop and held_prop.braced and action in [&"", &"grab"]:
+	if held_prop and held_prop.braced and (action in [&"", &"grab"] or action == &"throw" and _slung):
 		# The hand can dip during pickup. Keep the hull centred on
 		# the pin until the lift clears the floor.
 		if _carry_clock >= CARRY_LIFT_TICKS and held_prop.global_position.y > _ground_y + .84:
@@ -4384,7 +4384,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	var support := (delta * 370 - speed * 10).limit_length(36)
 	if sling and _sling_walk:
 		support = (delta * 900 - speed * 20).limit_length(120)
-	elif sling:
+	if sling:
 		# This foot is well behind the hip, so take the floor under the foot.
 		var top := sole + Vector3.UP * .4
 		var floor_hit := _cast_support(top, sole + Vector3.DOWN * .4, WORLD | PLATFORM if _on_deck else WORLD)
