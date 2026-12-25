@@ -35,10 +35,13 @@ func _contact(u: float, v: float, node: String, layer: int) -> void:
 func _geometry() -> void:
 	for x in [73, 102, 320, 475, 504]:
 		_contact(x, 325, "Floor", 1)
-	# The roots hide the seat boards. Check both ends of each usable ledge.
+	# Reference fighters stand on the paving under both eaves, so nothing may
+	# catch a body between the eave and the lane, on any solid or deck layer.
 	for offset in [-14, 0, 14]:
-		_contact(87 + offset, 303, "LeftBench", 2)
-		_contact(490 + offset, 303, "RightBench", 2)
+		for centre in [87, 490]:
+			var hit := _ray(_point(centre + offset, 230), _point(centre + offset, 335), 3)
+			_check(hit.get("collider") == stage.get_node("Floor") and absf(hit.position.y) < 0.002,
+				"Open recess at %s" % (centre + offset))
 	for x in [-87, 0, 90, 101.75]:
 		_contact(x, 157 + x*47.0/102, "LeftRoof", 2)
 	for x in [475.25, 487, 548, 640, 664]:
@@ -106,12 +109,13 @@ func _finishes() -> void:
 			_check(maxf(-bounds.position.y, bounds.end.y) <= 2.0 / 64.0, "Paving contact height")
 			_check(bounds.position.x <= _point(73, 325).x and bounds.end.x >= _point(504, 325).x
 					and bounds.position.z < 0 and bounds.end.z > 0, "Paving spans lane")
-	for seat in ["LeftBench", "RightBench"]:
-		var deck := stage.get_node(seat) as StaticBody3D
-		_check(deck.is_in_group("one_way_platform"), "Seat contacts " + seat)
-		for part in deck.get_children():
-			if part is MeshInstance3D:
-				_check(not part.visible, "Hidden seat boards " + seat)
+	# No unseen perches: the two tiled roofs are the only one-way decks.
+	var decks: Array[String] = []
+	for node in stage.get_children():
+		if node.is_in_group("one_way_platform"):
+			decks.append(node.name)
+	decks.sort()
+	_check(decks == ["LeftRoof", "RightRoof"] as Array[String], "One-way decks %s" % [decks])
 
 
 func _traverse(name: String, pos: Vector3, slope: float, rate: int) -> void:

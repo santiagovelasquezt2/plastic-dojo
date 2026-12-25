@@ -206,9 +206,11 @@ func _run_batch(batch: Array, worlds: Array, label: String, span: Vector2) -> vo
 			case.parts = case.prop._parts.duplicate()
 	await physics_frame
 	for case: Case in batch:
-		if case.fighter and case.velocity != Vector3.ZERO:
-			case.fighter.knocked_down = case.spin != 0
-			case.fighter._down_time = 0.4 if case.spin != 0 else 0.0
+		# Never clear a knockdown here: the pendulum may already have hit a
+		# fighter on its first tick, and the game always resets both together.
+		if case.fighter and case.spin != 0:
+			case.fighter.knocked_down = true
+			case.fighter._down_time = 0.4
 		for part: RigidBody3D in case.parts:
 			part.linear_velocity = case.velocity
 			part.angular_velocity = Vector3(0, 0, case.spin)

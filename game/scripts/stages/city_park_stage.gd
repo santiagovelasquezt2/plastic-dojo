@@ -128,29 +128,8 @@ func _ready() -> void:
 	_roof($RightRoof, RIGHT)
 	_house($Walls/LeftHouse, LEFT)
 	_house($Walls/RightHouse, RIGHT)
-	# Low seats occupy only the recesses outside the open 102–475 lane.
-	_bench("LeftBench", 87)
-	_bench("RightBench", 490)
-
-
-func _bench(label: String, pixel: float) -> void:
-	var seat := StageContacts.new_deck(self, label)
-	seat.position = Vector3(pixel - 320, 22, 0) / SCALE_PX
-	var half := Vector3.RIGHT * 15 / SCALE_PX
-	StageContacts.platform(seat, -half, half, 0.22)
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("623e38")
-	for x in [-0.16, 0.0, 0.16]:
-		var board := MeshInstance3D.new()
-		board.mesh = BoxMesh.new()
-		board.material_override = wood
-		if x == 0:
-			board.scale = Vector3(30 / SCALE_PX, 0.06, 0.44)
-			board.position.y = -0.03
-		else:
-			board.scale = Vector3(0.06, 0.29, 0.34)
-			board.position = Vector3(x, -0.2, 0)
-		seat.add_child(board)
+	# The recesses under the eaves are open down to the paving. In 4FBm7_KmQbI
+	# f_00517 and f_00600 fighters stand and crouch there at lane height.
 
 
 # The house is solid right up to its tiles. A level top would leave a wedge
