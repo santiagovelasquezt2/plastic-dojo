@@ -3,9 +3,9 @@ extends SceneTree
 ## studies: degrees, mirrored to face right, limbs from hanging, + to the front.
 ## Trunk and head: + leans back. One row per 60 Hz tick.
 ## --move id [--out dir --shots 0,5,9] [--width 4.2] [--who 0|1] [--flip 1]
+## --prop clay_pot|gold_pot|crate for the pot moves.
 ## --flip hands the move to the right fighter, who faces left.
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
-const POT := preload("res://scenes/props/clay_pot.tscn")
 const PARTS := [&"Torso", &"Head", &"UpperArmL", &"LowerArmL", &"UpperArmR", &"LowerArmR",
 	&"ThighL", &"ShinL", &"ThighR", &"ShinR"]
 ## gap: distance to the rival. cues: [tick, fighter, move, aim]. Aim x is toward facing.
@@ -71,9 +71,9 @@ func _run() -> void:
 		await physics_frame
 	var prop: WeaponProp
 	if play.has("pot"):
-		prop = POT.instantiate()
+		prop = load("res://scenes/props/%s.tscn" % _option("--prop", "clay_pot")).instantiate()
 		arena.add_child(prop)
-		prop.global_position = team[0].pelvis.global_position + Vector3(play.pot, -.3, 0)
+		prop.global_position = team[0].pelvis.global_position + Vector3(play.pot * team[0].facing, -.3, 0)
 		for i in 20 * step:
 			await physics_frame
 	if out:

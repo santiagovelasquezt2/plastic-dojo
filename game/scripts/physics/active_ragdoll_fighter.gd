@@ -195,6 +195,7 @@ var _wall_x := 0.0
 var _bridge_jump := false
 var _swing_tick := 0.0
 var _throw_take := -1
+var _slung := false  # two-handed pot or crate throw drawn back past the hip
 var _carry_clock := 0.0
 var _carry_base: Motion.Pose
 var _weapon_clock := -1.0
@@ -1281,10 +1282,12 @@ func _start(move: StringName, dt: float) -> void:
 	_flying = action == &"heavy_kick" and grounded and _aim.y > 0.5
 	_prop_throw = action == &"throw" and not carrying
 	_throw_take = -1
+	_slung = false
 	if _prop_throw and is_instance_valid(held_prop):
 		match held_prop.kind:
 			&"clay_pot", &"gold_pot", &"crate":
 				_throw_take = 3 if _aim.y > 0.7 else 0
+				_slung = _throw_take == 0 and held_prop.braced
 			&"shuriken":
 				_throw_take = 1
 			&"staff":
@@ -3495,9 +3498,9 @@ func _pose() -> Array[float]:
 				pose_angles[10] = lerpf(gait[10], -32, bend)
 			return _oriented(pose_angles)
 		Motion.PROP_THROW:
-			if _throw_take == 0 and held_prop and not held_prop.braced:
+			if _throw_take == 0 and not _slung:
 				# Push from the belly hold. Lead the physical wrist by a few ticks.
-				var extension := smoothstep(1, 6, _action_tick)
+				var extension := smoothstep(1, 6, _action_tick) * (1 - smoothstep(14, 24, _action_tick))
 				pose_angles[7] = lerpf(-22, 75, extension)
 				pose_angles[8] = lerpf(68, 89 + aim, extension)
 				pose_angles[3] = lerpf(12, 65, extension)
@@ -3983,7 +3986,7 @@ func _ground_height() -> float:
 		Motion.LIGHTNING, Motion.PROP_THROW:
 			if action == &"lightning_ball" and _action_tick >= 24:
 				return lerpf(0.7, 0.79, smoothstep(24, 36, _action_tick))
-			if action == &"throw" and _throw_take == 0 and grounded:
+			if action == &"throw" and _slung and grounded:
 				return Combat.sling_height(frame)
 			return clampf(y + datum, 0.32, 0.86)
 		Motion.PRONE:

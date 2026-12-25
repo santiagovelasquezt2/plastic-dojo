@@ -125,8 +125,8 @@ static func flinch(t: float) -> Array[float]:
 	# S 6406-6426. The head snaps, the chest follows about four ticks later and
 	# the arms trail out wide. Both feet keep the stance.
 	var recoil := smoothstep(0, 6, t) * (1 - smoothstep(8, 19, t))
-	var nod := smoothstep(0, 4, t) * (1 - smoothstep(9, 18, t))
-	return [16 * recoil, 44 * recoil, 40 * nod, 19 - 43 * recoil, 118 + 28 * recoil,
+	var nod := smoothstep(0, 2, t) * (1 - smoothstep(4, 16, t))
+	return [16 * recoil, 44 * recoil, 50 * nod, 19 - 43 * recoil, 118 + 28 * recoil,
 		5, -25, 43 + 42 * recoil, 124 - 40 * recoil, 35 + 22 * recoil, -8]
 
 
@@ -222,9 +222,9 @@ static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 	var after := smoothstep(8, 12, t)
 	var knee := smoothstep(8, 12, t) * (1 - smoothstep(14, 20, t))
 	var settle := smoothstep(18, 30, t)
-	var rise := smoothstep(9, 16, t)  # rAC 4013-4016: upright again eight ticks after the release
+	var rise := smoothstep(8, 14, t)  # rAC 4013-4016: upright again eight ticks after the release
 	var pitch := (55 * draw - 103 * cast) * (1 - rise)
-	var head := (20 * draw - 46 * cast) * (1 - rise)
+	var head := (20 * draw - 48 * smoothstep(2, 5, t)) * (1 - smoothstep(6, 10, t))
 	# The elbow stays high behind the load. Past the release the arm drops
 	# to a level reach while the other fist comes back to the chest.
 	var upper := lerpf(lerpf(hold[0], -95, draw), -186 + aim * .5, cast)
@@ -236,16 +236,16 @@ static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 	var rear_lower := lerpf(lerpf(hold[3], 194, draw), 112 + aim * .5, cast)
 	rear_upper = lerpf(rear_upper, lerpf(-46, -5, settle), after)
 	rear_lower = lerpf(rear_lower, lerpf(62, 129, settle), after)
-	var thigh := lerpf(34, 110, draw) - 62 * cast + 80 * knee
-	var lift := smoothstep(-1, 1, t) * (1 - smoothstep(2, 5, t))
-	var shin := lerpf(-10, 40, draw) - 90 * lift - 30 * cast - 22 * knee
+	var thigh := lerpf(34, 135, draw) - 80 * smoothstep(6, 9, t) + 80 * knee
+	var lift := smoothstep(-1, 1, t) * (1 - smoothstep(7, 11, t))
+	var shin := lerpf(-10, 40, draw) - 100 * lift - 30 * cast - 22 * knee
 	return [pitch * .4, pitch, head, rear_upper, rear_lower,
-		lerpf(3, -54, draw) + 52 * settle, lerpf(-30, -44, draw) + 14 * settle,
+		lerpf(3, -38, draw) + 36 * settle, lerpf(-30, -42, draw) + 12 * settle,
 		upper, lower, lerpf(thigh, 34, settle), lerpf(shin, -6, settle)]
 
 
 static func sling_height(t: float) -> float:
-	return .77 - .14 * smoothstep(0, 4, t) + .14 * smoothstep(9, 16, t)
+	return .77 - .13 * smoothstep(0, 5, t) + .13 * smoothstep(15, 25, t)
 
 
 ## A rival thrown from overhead. qD 10288-10320: back over a split stance,
