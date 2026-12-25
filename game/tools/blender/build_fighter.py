@@ -1113,11 +1113,11 @@ def wrap_outfit():
                 a = wrap_edge(t)+u*(1.8-.4*t*t)
                 radius = 24+13*sin(1.45*t)
                 fold = 2.07*sin(14*a-3*t)*exp(-2.8*t)+1.44*sin(8*t+2*a)+.36*cos(7*a+22*t)
-                fold += 2.8*exp(-((t+.26*u-.8)/.18)**2)
+                fold += 1.6*exp(-((t+.26*u-.8)/.18)**2)
                 # The hem balloons over the thigh, then turns back under itself.
-                bubble = 3.4*exp(-((t-.74)/.17)**2)-2*max(0,(t-.9)/.1)**2
+                bubble = 1.2*exp(-((t-.74)/.17)**2)-2*max(0,(t-.9)/.1)**2
                 # A full rounded lip stands along the edge.
-                bubble += 2.6*exp(-((u-.09)/.09)**2)*min(1,4*t)
+                bubble += 1.5*exp(-((u-.09)/.09)**2)*min(1,4*t)
                 bubble -= 1.6*exp(-((t+.3*u-.62)/.07)**2)
                 z = (25.91+8.7*sin(1.6*t)+fold+bubble)*cos(a) + 2.62*sin(t*pi)
                 row.append((radius*sin(a)+1,236+54*t+3.5*sin(pi*u)*t,z))
@@ -1202,7 +1202,7 @@ def alternate_leg(s,side):
     foot = part('Foot'+side,shin,(26*s,383,0))
     pink = slot == 3
     joint(thigh,'Hip',cloth,10,80,1.1,side)
-    joint(shin,'Knee',cloth,10.6 if kit else (11,8,9.6)[slot-2],40 if kit else 56 if slot == 2 else 78,.5,side,(5*s,KNEE-HIP,0))
+    joint(shin,'Knee',cloth,10.6 if kit else (11,8,8.4)[slot-2],40 if kit else 56 if slot == 2 else 78,.5,side,(5*s,KNEE-HIP,0))
     ankle = skin if slot == 2 or kit else material('Ankle peg','#654124',.41)
     if pink:
         ankle = material('Sandal strap','#75411e',.45)

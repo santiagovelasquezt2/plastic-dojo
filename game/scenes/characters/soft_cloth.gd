@@ -10,9 +10,22 @@ const PX := 1.70 / 335.0
 const HIP := 253.0
 const KNEE := 313.0
 const KNEE_BLEND := 9.0
+## How far a hem that rests on the thighs is drawn towards the camera.
+const HEM_LIFT := 13.0 * PX
+## Draws those hems over the leg they lie on. SoftCloth writes the lift to UV2.x.
+## A point moves along its own line of sight, so its place on screen is unchanged.
+const HEM_VERTEX := """
+void vertex() {
+	if (PROJECTION_MATRIX[3][3] == 0.0) {
+		vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+		VERTEX += normalize(eye - VERTEX) * UV2.x;
+	}
+}
+"""
 const DRIVERS: Array[NodePath] = [^".", ^"ThighL", ^"ThighL/ShinL", ^"ThighR", ^"ThighR/ShinR"]
 
 static var _weighted := {}
+static var _over := {}
 
 
 class Piece:
@@ -23,6 +36,20 @@ class Piece:
 var _bones: Array[Node3D] = []
 var _unbind: Array[Transform3D] = [] # From pelvis space at rest to each bone.
 var _pieces: Array[Piece] = []
+
+
+static func rests_on_legs(part: Node) -> bool:
+	return part.name.get_slice("_", 0) in ["SkirtPanel", "Pleats", "WrapFold"]
+
+
+static func over_legs(base: Shader) -> Shader:
+	if "void vertex" in base.code:
+		return base
+	if not _over.has(base):
+		var shader := Shader.new()
+		shader.code = base.code + HEM_VERTEX
+		_over[base] = shader
+	return _over[base]
 
 
 func _init(pelvis: Node3D) -> void:
@@ -57,7 +84,8 @@ func _add(part: MeshInstance3D, bone: int) -> void:
 	var spans := bone == 0 and part.name.get_slice("_", 0) not in ["TrouserSkin", "Seat", "Yoke"]
 	var key := [part.mesh, to_pelvis, bone]
 	if not _weighted.has(key):
-		_weighted[key] = _weigh(part.mesh, to_pelvis, bone, spans, spans and _bones[0].has_node(^"Pleats"))
+		_weighted[key] = _weigh(part.mesh, to_pelvis, bone, spans, spans and _bones[0].has_node(^"Pleats"),
+				HEM_LIFT if rests_on_legs(part) else 0.0)
 	part.mesh = _weighted[key]
 	part.extra_cull_margin = 1.0
 	var piece := Piece.new()
@@ -112,12 +140,13 @@ static func _is_cloth(part: MeshInstance3D, bone: int) -> bool:
 	return bone not in [2, 4] or part.get_aabb().end.y + part.position.y > -KNEE_BLEND * PX
 
 
-static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: bool, skirt: bool) -> ArrayMesh:
+static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: bool, skirt: bool, lift: float) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for surface in source.get_surface_count():
 		var arrays := source.surface_get_arrays(surface)
 		var bones := PackedInt32Array()
 		var weights := PackedFloat32Array()
+		var lifts := PackedVector2Array()
 		for local: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
 			var v := to_pelvis * local
 			var x := v.x / PX
@@ -130,17 +159,18 @@ static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: 
 			var leg := smoothstep(crease - 13.0, crease + 15.0, y)
 			if skirt:
 				# 4FB 1064: one smooth bell. It tilts with the legs, evenly all round.
-				leg = 0.75 * smoothstep(238.0, 294.0, y)
+				leg = 0.62 * smoothstep(238.0, 294.0, y)
 			elif spans:
 				# A sash hangs from the belt. Its hem tilts until it rests on the thigh.
-				leg = 0.65 * smoothstep(233.0, 270.0, y)
+				leg = 0.78 * smoothstep(233.0, 267.0, y)
 			# The gusset between the legs stays with the pelvis.
 			if not spans:
 				leg *= lerpf(smoothstep(0.0, 9.0, out), 1.0, smoothstep(277.0, 289.0, y))
 			if spans:
+				lifts.append(Vector2(lift * smoothstep(234.0, 248.0, y), 0.0))
 				# Kaito's sash parts left of centre in front and is whole behind.
 				var front := smoothstep(0.0, 12.0, v.z / PX)
-				var half := 34.0 if skirt else lerpf(9.0, 12.0, front)
+				var half := 60.0 if skirt else lerpf(9.0, 12.0, front)
 				var left := smoothstep(-half, half, x if skirt else x + 5.0 * front)
 				bones.append_array([0, 1, 3, 0])
 				weights.append_array([1.0 - leg, leg * left, leg * (1.0 - left), 0.0])
@@ -151,6 +181,8 @@ static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: 
 			weights.append_array([1.0 - leg, leg * (1.0 - shin), leg * shin, 0.0])
 		arrays[Mesh.ARRAY_BONES] = bones
 		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		if lift > 0.0:
+			arrays[Mesh.ARRAY_TEX_UV2] = lifts
 		mesh.add_surface_from_arrays(source.surface_get_primitive_type(surface), arrays)
 		mesh.surface_set_material(surface, source.surface_get_material(surface))
 		mesh.surface_set_name(surface, source.surface_get_name(surface))

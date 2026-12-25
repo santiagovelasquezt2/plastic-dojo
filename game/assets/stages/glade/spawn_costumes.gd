@@ -13,6 +13,8 @@ const DUEL_TONES := {
 	"Trousers": Vector3(1.55, 1.62, 2.12), "Shoe": Vector3(1.4, 1.97, 3.5),
 	"Jacket": Vector3(.81, .82, 1.45), "Straw": Vector3(1.6, 1.0, .73),
 	"Brim": Vector3(.76, .5, .36),
+	# [05]: his sleeve ends in the same tan as the jacket.
+	"Piping": Vector3(.7, .5, .3),
 	# The brim keeps his face in shadow.
 	"Expression": Vector3(.55, .42, .48), "RedSilk": Vector3(.525, .9, 1.05),
 }
@@ -102,8 +104,8 @@ func _update_player(i: int, dt: float) -> void:
 	else:
 		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .27) * Basis(Vector3.UP, .7)
 				* Basis(Vector3.RIGHT, .2), guard)
-		_guard_arm(torso, "R", Vector3(.02, -.17, 0), Vector3(.12, .155, -.01), guard)
-		_guard_arm(torso, "L", Vector3(.17, -.1, .06), Vector3(-.02, .05, .17), guard)
+		_guard_arm(torso, "R", Vector3(.0, -.14, .08), Vector3(.1, .085, .08), guard)
+		_guard_arm(torso, "L", Vector3(.19, -.06, 0), Vector3(-.045, .06, .15), guard)
 	var above: Vector3 = fighters[i].bodies.Head.global_position
 	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
 	above.y += .55 + guard * (-.111 if bronze else .214)
