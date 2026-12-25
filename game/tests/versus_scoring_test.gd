@@ -111,7 +111,7 @@ func _hill() -> void:
 	for i in ceili(.3 * hz):
 		zone._physics_process(1.0 / hz)
 	_check(zone._gold.is_empty(), "and is gone after 0.55 s")
-	# One turn of the edge colour: mostly white, briefly green, nobody's seat colour.
+	# One turn of the edge colour: mostly white, green for a fifth (S 1206-1240 s), nobody's seat colour.
 	var white := 0
 	var green := 0
 	var steps := roundi(zone.PERIOD * hz)
@@ -120,7 +120,7 @@ func _hill() -> void:
 		var c: Color = zone.stripe.material_override.albedo_color
 		white += int(minf(c.r, minf(c.g, c.b)) > .8)
 		green += int(c.g > c.r + .1 and c.g > c.b + .1)
-	_check(white > steps * .4 and green < steps * .2, "edge is mostly white", [white, green, steps])
+	_check(white > steps * .4 and green < steps * .25, "edge is mostly white", [white, green, steps])
 	arena.free()
 	# City Park: the hill is the courtyard from wall to wall (1uev 29 s).
 	arena = await _open("King of the Hill", "res://scenes/stages/city_park.tscn")

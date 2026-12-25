@@ -151,14 +151,18 @@ func _hill() -> void:
 			_check(player.free_pose, "trigger and stick pose on the hill")
 		var start: int = solo.drill.king
 		var spent := 0
+		var lapses := {}
 		while spent < rate * 4:
 			away.call()
 			player.health = 100
 			await physics_frame
 			spent += 1
+			if player.free_pose != posed or mode.holder != 0:
+				var why := "pose %s action '%s' holder %d stun %s" % [player.free_pose, player.action, mode.holder, player.in_hitstun()]
+				lapses[why] = lapses.get(why, 0) + 1
 		var ticks: int = solo.drill.king - start
 		var due := 20 if posed else 10
-		_check(absi(ticks - due) <= 1, "4 s alone %s is %d King Points, got %d" % ["posing" if posed else "standing", due, ticks])
+		_check(absi(ticks - due) <= 1, "4 s alone %s is %d King Points, got %d, lapses %s, at %s from %s" % ["posing" if posed else "standing", due, ticks, lapses, player.pelvis.global_position, top])
 	pads.simulate_motion(0, JOY_AXIS_TRIGGER_LEFT, 0.0)
 	pads.simulate_motion(0, JOY_AXIS_LEFT_Y, 0.0)
 	pads.leave(0)

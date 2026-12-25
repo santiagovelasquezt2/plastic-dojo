@@ -66,6 +66,7 @@ var _combo_font := FontVariation.new()
 var _combo_badges: Array[Dictionary] = []
 var _markers := {}
 var _marker_layout := {}
+var _callouts := {} # What the last drawing put under each strip, by seat.
 var _taunt_ticks := {}
 
 
@@ -504,7 +505,11 @@ func _draw_player(i: int, leading: bool, shift := 0) -> void:
 	for j in 5:
 		_draw_orb(Vector2(ORBS[i][j] + shift, 83), clampf(chi[i] - j, 0, 1))
 	if _score_left[i] > 0:
-		_heading("Score!", Vector2(x + 104, 119), 41, Color.WHITE)
+		var call := {text = "Score!", center = Vector2(x + 104, 119), height = 41, color = Color.WHITE}
+		_heading(call.text, call.center, call.height, call.color)
+		_callouts[i] = call
+	else:
+		_callouts.erase(i)
 
 
 func _draw_survival_bar() -> void:
