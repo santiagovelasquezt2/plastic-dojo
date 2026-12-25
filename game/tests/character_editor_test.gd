@@ -153,6 +153,14 @@ func _check_footers() -> void:
 	pads.simulate_disconnect(0)
 
 
+# Waits, for 10 s at most, until the figure in the case faces the front.
+func _front(editor: Editor) -> void:
+	for i in 600:
+		if editor.preview_turn() == 0.0:
+			return
+		await process_frame
+
+
 # The editor draws its two 3D views once for each pose, turn or new grid. An
 # interpolated node is drawn at the transform of the frame before, so the
 # case showed the pose of the step before: the confirmed pose stayed on the
@@ -232,6 +240,10 @@ func _run() -> void:
 		pads.simulate_connect(4, "Xbox")
 		pads.simulate_motion(4, JOY_AXIS_RIGHT_X, .5) # A new pad's axis starts from a part deflection.
 		pads.simulate_motion(4, JOY_AXIS_RIGHT_X, 1.0)
+		_check(editor.turn_input() == 0.0, "a pad with no seat does not turn the figure")
+		var seat: int = pads.join(4) # The page reads the stick of a seated pad.
+		_check(seat >= 0, "pad takes a seat")
+		_check(editor.turn_input() == 1.0, "full deflection of a seated pad: %.3f" % editor.turn_input())
 		for i in 20:
 			await process_frame
 		_check(editor.preview_turn() > .3 and editor.preview_turn() < Editor.TURN_LIMIT,
@@ -239,7 +251,24 @@ func _run() -> void:
 		_check(pin.global_basis.is_equal_approx(Basis(Vector3.UP, editor.preview_turn()) * initial),
 			"turntable rotates attachments")
 		pads.simulate_motion(4, JOY_AXIS_RIGHT_X, 0.0)
+		await _front(editor)
+		_check(editor.preview_turn() == 0.0 and pin.global_basis.is_equal_approx(initial),
+			"released stick returns the figure to the front")
+		# A pad that is lost while its stick is held must not hold the turn.
+		pads.simulate_motion(4, JOY_AXIS_RIGHT_X, -1.0)
+		for i in 20:
+			await process_frame
+		_check(editor.preview_turn() < -.3, "held stick turns the figure left: %.3f" % editor.preview_turn())
 		pads.simulate_disconnect(4)
+		_check(editor.turn_input() == 0.0, "a lost pad releases the turn")
+		await _front(editor)
+		_check(editor.preview_turn() == 0.0 and pin.global_basis.is_equal_approx(initial),
+			"the figure returns to the front after the loss of the pad")
+		pads.leave(seat)
+		# The attachments also follow a turn of the figure itself.
+		editor.fighter.rotate_y(.65)
+		await physics_frame
+		_check(not pin.global_basis.is_equal_approx(initial), "turntable rotates attachments")
 		editor.equip(0)
 		_check(not editor.fighter.has_node("Pelvis/Torso/Head/Headwear"), "clear hat")
 		editor.change_category(-1)
@@ -292,9 +321,13 @@ func _run() -> void:
 			_press(button)
 			_check(editor.page == Editor.Page.SLOTS and editor.slot == 4
 				and editor.parts == [5, 8, 0, 7, 11, 0, 0], "slot screen ignores button %d" % button)
+		_press(JOY_BUTTON_Y)
+		_check(editor.page == Editor.Page.SLOTS and editor.parts == [5, 8, 0, 7, 11, 0, 0],
+				"Triangle does not reset a slot")
 		editor.accept() # Select starts the flash.
 		editor.accept() # A second press skips to the parts.
 		_check(editor.page == Editor.Page.PARTS and editor.parts == [5, 8, 0, 7, 11, 0, 0], "Select opens the saved outfit")
+		editor.load_preset(4)
 		_press(JOY_BUTTON_X)
 		_check(editor.page == Editor.Page.REWARDS, "rewards")
 		await process_frame

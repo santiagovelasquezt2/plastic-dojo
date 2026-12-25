@@ -153,13 +153,13 @@ func _pose(rig: Node3D, tick: float, anchor := 0.0) -> void:
 
 
 # The raw right-stick value that gives this share of a full deflection.
-func _stick_for(pads: Node, level: float) -> float:
+func _stick_for(editor: Editor, pads: Node, level: float) -> float:
 	var low := 0.0
 	var high := 1.0
 	for i in 24:
 		var mid := (low + high) * .5
 		pads.simulate_motion(PAD, JOY_AXIS_RIGHT_X, mid)
-		if pads.preview_rotation() < level:
+		if editor.turn_input() < level:
 			low = mid
 		else:
 			high = mid
@@ -176,11 +176,13 @@ func _hold(pads: Node, value: float, ticks: int) -> void:
 func _editor() -> void:
 	var pads := root.get_node("Pads")
 	pads.simulate_connect(PAD, "Xbox")
-	var partial := _stick_for(pads, 52.0 / rad_to_deg(Editor.TURN_LIMIT))
+	var seat: int = pads.join(PAD) # The page reads the right stick of a seated pad.
+	_check(seat >= 0, "pad takes a seat")
 	var editor := EDITOR.instantiate()
 	editor.start_in_slots = true
 	editor.save_path = OS.get_temp_dir().path_join("pose_%d.cfg" % OS.get_process_id())
 	root.add_child(editor)
+	var partial := _stick_for(editor, pads, 52.0 / rad_to_deg(Editor.TURN_LIMIT))
 	var left := editor.fighter.get_node("Pelvis/ThighL/ShinL/FootL") as Node3D
 	var right := editor.fighter.get_node("Pelvis/ThighR/ShinR/FootR") as Node3D
 	var floor_y := left.global_position.y
@@ -205,16 +207,19 @@ func _editor() -> void:
 	# frame rate, and the figure holds the view while the stick is held.
 	await _hold(pads, 0.0, 90)
 	_check(editor.preview_turn() == 0.0, "rest at the front", editor.preview_turn())
+	var before: Basis = editor.fighter.global_basis
 	await _hold(pads, 1.0, 30)
 	var eased := Editor.TURN_LIMIT * (1.0 - exp(-.5 / Editor.TURN_TIME))
 	_check(absf(editor.preview_turn() - eased) < .0002, "eased approach after 30 ticks", rad_to_deg(editor.preview_turn()))
 	await _hold(pads, 1.0, 150)
 	_check(is_equal_approx(editor.preview_turn(), Editor.TURN_LIMIT), "held view at the limit", rad_to_deg(editor.preview_turn()))
-	# A new part must not reset the view.
+	# A new part must not reset the view: the new figure has the turned basis
+	# of the figure that it replaces.
 	editor.equip(0)
 	await process_frame
 	_check(is_equal_approx(editor.fighter.global_rotation.y, Editor.TURN_LIMIT), "equip keeps turn",
 		rad_to_deg(editor.fighter.global_rotation.y))
+	_check(editor.fighter.global_basis.is_equal_approx(Basis(Vector3.UP, Editor.TURN_LIMIT) * before), "equip keeps turn")
 	await _hold(pads, -1.0, 180)
 	_check(is_equal_approx(editor.preview_turn(), -Editor.TURN_LIMIT), "other side", rad_to_deg(editor.preview_turn()))
 	await _hold(pads, 0.0, 180)
@@ -232,6 +237,7 @@ func _editor() -> void:
 			_check(false, "no turn without input", editor.fighter.global_rotation.y)
 			break
 	editor.free()
+	pads.leave(seat)
 	pads.simulate_disconnect(PAD)
 
 

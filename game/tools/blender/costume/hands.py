@@ -121,21 +121,32 @@ def open_hand(g, mat, thick=1.0):
     return parts
 
 
-def frog_hand(g, mat):
-    """Three long fingers and a thumb, each ending in a round pad."""
-    keys = [(0, 0, .022, .022, .020), (0, .003, .048, .028, .019),
-            (0, .006, .085, .040, .019), (0, .004, .112, .040, .015)]
-    parts = [sweep(g, 'Palm', mat, keys, steps=4, n=20)]
-    for x, spread, length in [(-.028, -.040, .128), (.002, .002, .150), (.030, .044, .115)]:
-        path = [(x*.6, .004, .070, .023), (x, .011, .118, .021),
-                (x+spread*.55, .006, .118+length*.48, .0185),
-                (x+spread, -.036, .118+length*.78, .0185)]
-        parts.append(sweep(g, 'Finger', mat, path, steps=4, n=12))
-        parts.append(ball(g, 'Pad', mat, path[-1][:3], (.029, .024, .031), 14))
-    thumb = [(-.022, -.002, .048, .023), (-.064, -.018, .082, .021), (-.082, -.052, .112, .018)]
-    parts.append(sweep(g, 'Thumb', mat, thumb, steps=4, n=12))
-    parts.append(ball(g, 'ThumbPad', mat, thumb[-1][:3], .028, 14))
-    return parts
+def traced(g, mat, chains, scale, centre, voxel=.0035, depth=.82):
+    """Cast an icon in screen space from outline traces. Each chain is a list
+    of circles (u, v, r) in pixels of an 8x blow-up of a reference frame, read by
+    eye; only the numbers are used."""
+    parts = []
+    for chain in chains:
+        keys = [((u-centre[0])*scale, (centre[1]-v)*scale, 0, r*scale*depth, r*scale) for u, v, r in chain]
+        parts.append(sweep(g, 'Limb', mat, keys, axis=(0, 0, 1), steps=5, n=24))
+        for x, y, z, w, h in keys:
+            parts.append(ball(g, 'Joint', mat, (x, y, z), (h, h, w), 24))
+    return moulded(parts, voxel, 3)
+
+
+def frog_icon(piece, skin):
+    """Two long fingers and a hanging thumb on a flat palm, each with a pad."""
+    g = group(piece, 'Icon')
+    mat = material(piece+'Skin', skin, .34)
+    hand = traced(g, mat, [
+        [(775, 128, 54), (725, 140, 50)],                                      # wrist knob
+        [(710, 145, 64), (625, 172, 98), (530, 195, 82), (440, 212, 52)],      # palm
+        [(470, 195, 54), (340, 228, 41), (236, 278, 34), (182, 326, 39), (150, 362, 54)],
+        [(530, 215, 56), (425, 258, 41), (346, 314, 32), (298, 364, 39), (268, 400, 58)],
+        [(640, 205, 84), (612, 290, 62), (582, 355, 49), (552, 420, 66), (538, 450, 82)],   # thumb
+    ], .0003, (460, 300), depth=.72)
+    for ob in regions(hand, [], lambda x, y, z: 'skin', {'skin': mat}):
+        place(ob, Matrix.Identity(3), grid_frame())
 
 
 def worn_fist(index, skin, style=''):
@@ -200,6 +211,34 @@ def worn_fist(index, skin, style=''):
 FIST_MESH = None
 
 
+def studs(g, hand):
+    """Four square studs on the knuckle band. They are placed as fractions of
+    the icon's outline on screen, where reference shows them."""
+    # The meshes are still in screen space; the grid undo sits on the object.
+    points, faces = [], []
+    for ob in hand:
+        ob.data.calc_loop_triangles()
+        first = len(points)
+        points.extend(v.co.copy() for v in ob.data.vertices)
+        faces.extend([first+i for i in t.vertices] for t in ob.data.loop_triangles)
+    tree = BVHTree.FromPolygons(points, faces, all_triangles=True)
+    left, right = min(p.x for p in points), max(p.x for p in points)
+    low, high = min(p.z for p in points), max(p.z for p in points)
+    white = material('StudWhite', '#ffffff', .22)
+    half = .045*(right-left)
+    for fx, fy in [(.664, .178), (.362, .310), (.465, .362), (.578, .427)]:
+        x, y = left+fx*(right-left), high-fy*(high-low)
+        hit = tree.ray_cast(Vector((x, -1, y)), Vector((0, 1, 0)))[0]
+        assert hit, ('stud misses the hand', fx, fy)
+        z = -hit.y
+        corners = [(cos(.35+k*pi/2)*half*1.3, sin(.35+k*pi/2)*half) for k in range(4)]
+        rows = [[(x+a*s, y+b*s, z+lift) for a, b in corners] for s, lift in ((1, -.002), (.88, .007), (.1, .009))]
+        ob = surface(g, 'Stud', white, rows)
+        for face in ob.data.polygons:
+            face.use_smooth = False
+        place(ob, Matrix.Identity(3), grid_frame())
+
+
 def icon_hand(index, skin, style=''):
     piece = f'Hand_{index:02d}'
     g = group(piece, 'Icon')
@@ -214,29 +253,21 @@ def icon_hand(index, skin, style=''):
     if style == 'nails':
         mats['nail'] = material(piece+'Nail', '#c4bab4', .25)
         mats['wrist'] = material(piece+'Wrist', '#251a2b', .34)
-    hand = moulded(frog_hand(g, mats['skin']) if style == 'frog' else
-                   open_hand(g, mats['skin'], .9 if style == 'nails' else 1), .0042, 3)
-    spans = {'cuff': (-1, .046), 'glove': (.02, .136), 'wraps': (.036, .128)}
+    hand = moulded(open_hand(g, mats['skin'], .9 if style == 'nails' else 1), .0042, 3)
+    spans = {'cuff': (-1, .046), 'glove': (.02, .154), 'wraps': (.036, .128)}
     low, high = spans.get(style, (9, 9))
     cuts = [z for z in (low, high) if 0 < z < 1]
 
     def choose(x, y, z):
         if style == 'cuff' and x > -.045 and z < .070+1.1*x:
             return 'cloth'                        # the black runs up the back of the hand
-        return 'cloth' if low < z < high and not (style == 'glove' and x < -.050 and z > .09) else 'skin'
+        return 'cloth' if low < z < high and not (style == 'glove' and x < -.050 and z > .106) else 'skin'
     tree = BVHTree.FromObject(hand, bpy.context.evaluated_depsgraph_get())
 
     def top(x, z):
         return tree.ray_cast(Vector((x, -z, .2)), Vector((0, 0, -1)))[0].z
     made = regions(hand, cuts, choose, mats)
     made.append(ball(g, 'WristKnob', mats['wrist'], (0, 0, 0), .029, 20))
-    if style == 'glove':
-        for i, x in enumerate((-.027, 0, .027)):
-            z = .096+(.006 if i == 1 else -.002)
-            y = top(x, z)+.001
-            made.append(sweep(g, 'Diamond', material(f'Diamond{i}', '#d5d0c8', .3),
-                [(x, y, z-.015, .001, .002), (x, y+.001, z, .0115, .004), (x, y, z+.015, .001, .002)],
-                steps=1, n=4))
     if style == 'wraps':
         for z0, slant, w, h in [(.044, .012, .037, .030), (.064, -.014, .046, .030),
                                 (.084, .016, .056, .028), (.104, -.010, .059, .025)]:
@@ -254,12 +285,15 @@ def icon_hand(index, skin, style=''):
         ob.data.transform(Matrix.Diagonal((-1, 1, 1, 1)))
         ob.data.flip_normals()
         place(ob, aim((-.89, -.42, .16), (-.25, .62, .74)), grid_frame())
+    if style == 'glove':
+        studs(g, made)
 
 
 for args in [(0, '#977761'), (1, '#aeaaa9'), (2, '#4a3326'), (3, '#3f2a20', 'cuff'),
-             (4, '#8d6341', 'glove'), (5, '#5e3418'), (6, '#573928', 'wraps'),
-             (7, '#47364a', 'nails'), (8, '#417818', 'frog')]:
+             (4, '#cc9a6c', 'glove'), (5, '#5e3418'), (6, '#573928', 'wraps'),
+             (7, '#47364a', 'nails')]:
     icon_hand(*args)
+frog_icon('Hand_08', '#598a1c')
 
 
 # --- Hand_11: boxing glove ----------------------------------------------------
@@ -295,7 +329,37 @@ def glove(piece, joint, turn, size=1.14, node=None, spread=0):
 
 glove('Hand_11', 'HandL', aim((0, -1, 0), (0, 0, 1)))
 mirror('Hand_11', 'HandL', 'HandR')
-glove('Hand_11', 'Icon', aim((.86, -.42, .10), (0, -.2, -1)), 1.0, grid_frame(), .016)
+
+
+def glove_icon(piece):
+    """The reference icon: wrist knob up and left, a round mitt hanging low and
+    right, and the thumb hooked over it with a narrow slot between."""
+    g = group(piece, 'Icon')
+    leather = material(piece+'Leather', '#7d3d2b', .32)
+    seam = material(piece+'Seam', '#35150f', .45)
+    mitt = traced(g, leather, [
+        [(172, 188, 66), (222, 232, 62), (270, 278, 82)],                      # wrist
+        [(300, 290, 105), (400, 352, 156), (500, 428, 188), (592, 440, 172)],  # fist
+        [(345, 250, 90), (445, 182, 84), (560, 160, 60), (654, 180, 56)],      # thumb
+    ], .0003, (440, 350), depth=.86)
+    made = regions(mitt, [], lambda x, y, z: 'leather', {'leather': leather})
+    tree = BVHTree.FromObject(made[0], bpy.context.evaluated_depsgraph_get())
+    for u, v in [(228, 238), (262, 270)]:                  # the laced cuff's two creases
+        ring = []
+        for a in np.linspace(-1.5, 1.5, 17):
+            x, y, z = (u-440)*.0003, (350-v)*.0003, 0.
+            d = Vector((.707*sin(a), .707*sin(a), cos(a)))  # screen right/up, then front
+            aim_at = Vector((x, -z, y))
+            out = Vector((d.x, -d.z, d.y))
+            hit = tree.ray_cast(aim_at+out*.2, -out)[0]
+            if hit:
+                ring.append((hit.x, hit.z, -hit.y, .0022, .0022))
+        made.append(sweep(g, 'Stitch', seam, ring, axis=(0, 0, 1), steps=2, n=6))
+    for ob in made:
+        place(ob, Matrix.Identity(3), grid_frame())
+
+
+glove_icon('Hand_11')
 
 # --- Hand_06 worn: cloth wraps laid over the donor fist ----------------------
 g = worn_fist(6, '#7a5238', 'wraps')

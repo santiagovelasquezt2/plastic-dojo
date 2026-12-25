@@ -64,7 +64,7 @@ func bind(host: Node, router: Router) -> void:
 	if arena.mode:
 		arena.mode.round_ended.connect(victory)
 	if "_pause" in arena and arena._pause:
-		arena._pause.changed.connect(_check_pause.unbind(2))
+		arena._pause.changed.connect(_check_pause.unbind(1))
 	pads.seat_disconnected.connect(stop)
 	pads.seat_rerouted.connect(stop)
 

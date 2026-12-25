@@ -46,7 +46,7 @@ func _press(button: JoyButton) -> void:
 
 
 func _open() -> Editor:
-	main.menu.controllers.open_scene.emit(EDITOR)
+	main._open_scene(EDITOR)
 	var editor := main.get_node("CharacterEditor") as Editor
 	editor.save_failed.connect(func(error: Error) -> void: errors.append(error))
 	await physics_frame

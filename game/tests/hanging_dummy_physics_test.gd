@@ -328,7 +328,10 @@ func _engine_contacts(rate: int) -> void:
 	idle.free()
 
 
-# Inside a level with a sound bank the blow is audible, not only signalled.
+# No reference clip shows a hanging dummy being hit, so it has no studied sound
+# (cloud-reference-audit row 6). The only sound it had was the borrowed kung-fu
+# film thock, which is not in reference (audio audit C3, PLAYBOOK AU-1/AU-2).
+# Inside a level with a sound bank the blow stays a signal and plays nothing.
 func _audio() -> void:
 	var level := Node3D.new()
 	var bank := AudioBank.new()
@@ -339,11 +342,14 @@ func _audio() -> void:
 	level.add_child(dummy)
 	root.add_child(level)
 	dummy.set_physics_process(false)
+	var cues: Array[StringName] = []
+	dummy.combat_cue.connect(func(kind: StringName, _p: Vector3): cues.append(kind))
 	dummy.apply_strike(Vector3(1.0, 0, 0), _mid(dummy))
-	_check(bank.get_child_count() == 0, "A brush is silent")
+	_check(cues.is_empty() and bank.get_child_count() == 0, "A brush is silent")
 	dummy.apply_strike(Vector3(21, 0, 0), _mid(dummy))
-	_check(bank.get_child_count() == 1 and bank.get_child(0).event == &"wood_thump",
-		"A blow plays the wood thock")
+	_check(cues == [&"wood_clack"], "A blow is still signalled")
+	_check(bank.get_child_count() == 0 and not AudioBank.manifest.has(&"wood_thump"),
+		"A blow plays no borrowed film thock")
 	bank.stop_all()
 	level.free()
 

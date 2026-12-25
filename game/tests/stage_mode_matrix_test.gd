@@ -129,16 +129,15 @@ func _names() -> void:
 		_check(Matrix.get_faded_stages_for_mode(raw) == Matrix.STAGES, "unknown mode fades all")
 
 
-## The standalone Level Select card holds its own bitmask. The two must agree.
+## Level Select asks the matrix, in its own index order.
 func _menu_agreement() -> void:
 	var menu: GDScript = load("res://scripts/ui/mode_level_select.gd")
 	var card: Control = menu.new()
-	card.all_modes_on_merged_stages = false
 	for stage in menu.STAGES.size():
 		_check(Matrix.canonical_stage_id(menu.STAGES[stage]) == Matrix.STAGES[stage], "menu stage order")
 		for mode in menu.MODES.size():
-			_check(card.is_mode_available(stage, mode)
-					== Matrix.is_supported(menu.STAGES[stage], menu.MODES[mode]),
+			_check(Matrix.canonical_mode_id(menu.MODES[mode]) == Matrix.MODES[mode], "menu mode order")
+			_check(card.is_mode_available(stage, mode) == EXPECTED[Matrix.STAGES[stage]][mode],
 					"menu agrees on %s x %s" % [menu.STAGES[stage], menu.MODES[mode]])
 	card.free()
 

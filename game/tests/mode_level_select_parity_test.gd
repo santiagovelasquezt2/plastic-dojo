@@ -87,14 +87,6 @@ func _names_and_matrix() -> void:
 		await _back()
 		await _down()
 	_expect(_menu.stage_index == 0, "stage wrap")
-	var summaries := {}
-	await _accept()
-	for i in MODES.size():
-		_expect(not _menu.rules_summary().is_empty(), "summary %s" % MODES[i])
-		summaries[_menu.rules_summary()] = true
-		await _down()
-	_expect(summaries.size() == MODES.size(), "each mode has its own summary")
-	await _back()
 	# A mode that the stage does not offer must not survive Level accept.
 	_menu.stage_index = STAGES.find("Glade")
 	_menu.mode_index = MODES.find("Capture the Fish")

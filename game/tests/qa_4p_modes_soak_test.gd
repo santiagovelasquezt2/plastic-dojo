@@ -784,24 +784,44 @@ func _live(mode_name: String) -> void:
 					break
 			_expect(arena, [5, 0, 0, 0], "live ball KO under physics")
 
-	# A KO must lead to a clean next round in every mode.
+	# A KO returns that seat alone in every mode, as reference does (4RphqKqOZOE
+	# 33-38 s). Everyone still standing keeps playing.
 	var scored := _scores(arena)
 	var old: Fighter = arena.fighters[3]
-	if arena._reset_delay == 0:
+	if old.health > 0:
 		old.health = 0
 		await physics_frame
 		await physics_frame
 		scored = _scores(arena)
-	_check(arena._reset_delay > 0, "KO starts a reset")
-	for i in 3 * hz:
-		if arena._reset_delay == 0:
+	_check(arena._respawn_ticks[3] > 0 and arena._reset_delay == 0, "KO starts that seat's wait, not a reset")
+	var standing := {}
+	var health := {}
+	for i in 3:
+		if arena.fighters[i].health > 0:
+			standing[i] = arena.fighters[i]
+			health[i] = arena.fighters[i].health
+	_check(standing.size() >= 2, "at least two are still standing")
+	for i in 4 * hz:
+		if arena._respawn_ticks.count(0) == 4:
 			break
 		await physics_frame
-	_check(arena._reset_delay == 0 and not is_instance_valid(old), "fighters respawned")
-	for fighter in arena.fighters:
-		_check(fighter.health == 100 and not fighter.holding_prop, "live fresh fighter")
+	_check(arena._respawn_ticks.count(0) == 4 and not is_instance_valid(old), "KO'd fighter respawned")
+	for i in 4:
+		var fighter := arena.fighters[i]
+		_check(fighter.health > 0 and not fighter.holding_prop, "live fighter, seat %d" % i)
+		if i in standing:
+			_check(fighter == standing[i], "standing seat %d is not replaced" % i)
+			_check(fighter.health == health[i], "standing seat %d is not hurt by the KO" % i)
+		else:
+			_check(fighter.health == 100 and fighter.spawn_shield > 0, "fresh seat %d" % i)
 	if &"prop" in mode:
-		_check(mode.carrier == -1 and mode.thrower == -1, "live prop reset")
+		_check(mode.carrier == -1 and mode.thrower != 3, "KO'd seat keeps no claim on the prop")
+		# Play went on, so the ball may still be rolling. It must go dead by itself.
+		for i in 3 * hz:
+			if mode.thrower == -1:
+				break
+			await physics_frame
+		_check(mode.thrower == -1, "live prop goes dead")
 	for i in 4:
 		# The hill keeps paying whoever still holds it after the respawn.
 		_check(mode.scores[i] >= scored[i] and (mode_name == "King of the Hill" or mode.scores[i] == scored[i]),
@@ -832,7 +852,7 @@ func _soak(mode_name: String, team: bool) -> void:
 	var arena := _arena(mode_name, team, 4, 0, mode_name == "Deathmatch" and team, [0, 1, 2, 3])
 	var mode: Node = arena.mode
 	var last := _scores(arena)
-	var seen: Fighter = arena.fighters[0]
+	var waiting := [false, false, false, false]
 	for tick in 5 * hz:
 		await probe.stepped
 		var now := _scores(arena)
@@ -862,11 +882,10 @@ func _soak(mode_name: String, team: bool) -> void:
 				hands += int(fighter.holding_prop)
 			if mode.winner < 0:
 				_check(hands == int(mode.carrier >= 0), "carrier and hands disagree")
-		if arena._reset_delay > 0 and mode.winner < 0 and arena.fighters[0] == seen:
-			bot_kos += 1
-			seen = null
-		elif arena._reset_delay == 0 and arena.fighters[0] != seen:
-			seen = arena.fighters[0]
+		for i in 4:
+			var down: bool = arena._respawn_ticks[i] > 0
+			bot_kos += int(down and not waiting[i] and mode.winner < 0)
+			waiting[i] = down
 		last = now
 		if mode.winner >= 0:
 			break

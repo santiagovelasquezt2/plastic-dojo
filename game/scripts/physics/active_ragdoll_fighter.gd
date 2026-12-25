@@ -37,6 +37,10 @@ const CARRY_LIFT_TICKS := 13
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
+# Two-orb Slam: G 16986-17015 (gZvqGoZZ3Ys) takes 21.7 and 20 px off two
+# 144 px bars, 14-15%. The one-orb wave is not seen landing, so 10 is unmeasured.
+const SLAM_DAMAGE := [0, 10, 15]
+const FIREFLY_DAMAGE := 16
 const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
@@ -87,6 +91,9 @@ const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 # bound. It ends early once the fighter attacks. Down and get-up protection
 # is unmeasured and deliberately not modelled (PLAYBOOK UNKNOWN-MEASURE).
 const SPAWN_SHIELD := 1.5
+# Orb share per landed strike. Reference rAC 6603-6871: four hits fill the first
+# orb and the next three fill the second, so 2/7 <= share < 1/3.
+const HIT_CHI := 0.30
 const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"throw",
 	&"firefly", &"lightning_ball", &"slam", &"dive"]
 var spawn_shield := 0.0
@@ -139,6 +146,7 @@ var _parts: Array[RigidBody3D] = []
 var _rest: Array[Vector3] = []
 var _parents: Array[int] = []
 var _anchors: Array[Vector3] = []
+const SOCKET_SLACK := 0.005
 var _mass := 0.0
 var _visuals: Dictionary[Node3D, Transform3D] = {}
 var _axis := 0.0
@@ -516,9 +524,50 @@ func bind_visual_rig(visual_root: Node3D) -> void:
 
 
 func _sync_visuals() -> void:
+	if _visuals.is_empty():
+		return
+	var poses := seated_poses()
 	for node in _visuals:
 		if is_instance_valid(node):
-			node.global_transform = bodies[node.name].global_transform * _visuals[node]
+			node.global_transform = poses[_parts.find(bodies[node.name])] * _visuals[node]
+
+
+## The pose to draw: one transform per part, every ball joint seated within
+## SOCKET_SLACK. Jolt lets the light distal bodies leave their sockets for a few
+## ticks on hard contacts, and reference never shows that. Only the drawing is
+## corrected: moving the bodies changes hits, carries, wall jumps and contacts.
+func seated_poses() -> Array[Transform3D]:
+	var poses: Array[Transform3D] = []
+	for part in _parts:
+		poses.append(part.global_transform)
+	var before := Vector3.ZERO
+	var after := Vector3.ZERO
+	var lows: Array[float] = []
+	for i in _parts.size():
+		before += poses[i].origin * _parts[i].mass
+		lows.append(_low_point(i, poses[i]))
+		var p := _parents[i]
+		if p >= 0:
+			var gap: Vector3 = poses[p] * (_anchors[i] - _rest[p]) - poses[i] * (_anchors[i] - _rest[i])
+			# Close only what can be seen. A smaller gap draws as simulated.
+			poses[i].origin += gap - gap.limit_length(SOCKET_SLACK)
+		after += poses[i].origin * _parts[i].mass
+	# Spread the correction about the centre of mass, then keep a doll on the
+	# deck from being drawn into it.
+	var shift := (before - after) / _mass
+	var lift := 0.0
+	if grounded:
+		for i in _parts.size():
+			lift = maxf(lift, minf(lows[i], _ground_y) - _low_point(i, poses[i]) - shift.y)
+	shift.y += lift
+	for i in poses.size():
+		poses[i].origin += shift
+	return poses
+
+
+func _low_point(i: int, pose: Transform3D) -> float:
+	var capsule := (_parts[i].get_child(0) as CollisionShape3D).shape as CapsuleShape3D
+	return pose.origin.y - absf(pose.basis.y.y) * (capsule.height * .5 - capsule.radius) - capsule.radius
 
 
 func set_move(axis: float, running := false) -> void:
@@ -1219,13 +1268,20 @@ func _next_link() -> void:
 	_previous_tip = _tip()
 
 
+## Fill the next orb. Partial orbs persist; only whole orbs are spendable.
+func gain_chi(amount: float) -> void:
+	if chi >= 5:
+		return
+	taunt_charge += amount
+	# Ten hits are three orbs. Do not lose the third to rounding.
+	if taunt_charge >= 1 - 1e-6:
+		taunt_charge = maxf(0, taunt_charge - 1)
+		chi += 1
+
+
 func _advance(dt: float) -> void:
 	if action == &"taunt" and chi < 5:
-		# Retain partial orbs across gestures. Only whole orbs are spendable.
-		taunt_charge += dt * 60 * .003
-		if taunt_charge >= 1:
-			taunt_charge -= 1
-			chi += 1
+		gain_chi(dt * 60 * .003)
 	if action == &"victory" and _hold:
 		frame = fposmod(frame + dt * 60, 82)
 		return
@@ -1669,7 +1725,7 @@ func _contact() -> void:
 			tier = HitTier.SWEEP_KNOCKDOWN
 			launch = direction_track.knockdown / H
 		if action == &"firefly":
-			damage = 16
+			damage = FIREFLY_DAMAGE
 			tier = HitTier.SWEEP_KNOCKDOWN
 			launch = _direction * 5.0 + Vector3.UP * 2.0
 			_dash_end = frame + WINDOWS[&"firefly"].z
@@ -1709,7 +1765,7 @@ func _contact() -> void:
 							chest.z)
 						strike_after_throw = other.thrown_age < 2.5
 						combat_cue.emit(&"kick" if kick else &"punch", anchor)
-				chi += 1
+				gain_chi(HIT_CHI)
 		if action == &"firefly":
 			return
 
@@ -1769,7 +1825,7 @@ func _wave(progress: float) -> void:
 					var edge := smoothstep(2.1, SLAM_REACH, distance)
 					impulse = Vector3(side * lerpf(2, .55, edge), lerpf(5, 2.48, edge), 0)
 					tier = HitTier.SWEEP_KNOCKDOWN
-				other.receive_hit(self, 10 * _charges, impulse * H, true, false, tier)
+				other.receive_hit(self, SLAM_DAMAGE[mini(_charges, 2)], impulse * H, true, false, tier)
 
 
 func _update_balls(dt: float) -> void:

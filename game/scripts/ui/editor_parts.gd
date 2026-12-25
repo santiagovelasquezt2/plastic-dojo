@@ -56,6 +56,8 @@ const ICON_TURN := {
 ## Largest icon in each tab, in pixels at 1280 by 720.
 const ICON_BOX := [Vector2(106, 81), Vector2(100, 73), Vector2(88, 69), Vector2(62, 74), Vector2(90, 69),
 	Vector2(94, 78), Vector2(98, 74)]
+## The frog's flat fan is drawn larger than the other hands.
+const ICON_SCALE := {HANDS: {8: 1.1}}
 ## The original's icons are darker than the worn part by a different amount each.
 ## One brightness each: a hue shift here would also tint skin and trim.
 const ICON_SHADE := {
@@ -67,7 +69,7 @@ const ICON_SHADE := {
 	HANDS: {0: 1.09, 2: 1.07, 3: 1.09, 4: 0.90, 5: 1.07, 6: 0.94, 7: 1.09, 8: 1.25, 11: 0.70},
 	LEGS: {1: 1.30, 2: 1.05, 3: 1.53, 4: 0.45, 5: 0.89, 6: 0.63, 7: 1.34, 8: 0.55, 9: 0.75, 10: 0.78,
 		11: 0.83, 14: 1.01, 15: 1.01, 18: 1.15},
-	TOP: {1: 1.03, 2: 1.07, 5: 0.85, 6: 0.78, 8: 0.80, 9: 1.04, 10: 0.85, 11: 0.79, 13: 1.32,
+	TOP: {1: 1.03, 2: 1.07, 3: 1.45, 5: 0.85, 6: 0.78, 8: 0.80, 9: 1.04, 10: 0.85, 11: 0.79, 13: 1.32,
 		15: 1.07, 17: 1.50, 18: 0.89, 23: 1.13},
 }
 ## Icons whose pigment the original does not share with the worn part, as
@@ -78,7 +80,7 @@ const ICON_SHADE := {
 ## every change of the worn fabric.
 const ICON_TINT := {TOP: {4: {"Jacket": "151a4b"}}}
 static var _library := {}
-const TOP_TINT := {1: "ac744c", 3: "74442e", 5: "e8e2e2", 8: "c18a33", 9: "241c20",
+const TOP_TINT := {1: "ac744c", 3: "4e2e1e", 5: "e8e2e2", 8: "c18a33", 9: "241c20",
 	10: "458c22", 11: "202c52", 12: "af771d", 13: "322695", 14: "178165", 15: "855135",
 	16: "865a3a", 17: "412052", 18: "80a24e", 23: "bab6b8", 24: "37352c", 25: "161519"}
 const LEG_TINT := {1: "28252b", 3: "0f0d12", 5: "d9d2d6", 8: "a98a1c", 9: "17141a",

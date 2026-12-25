@@ -330,6 +330,15 @@ func preview_turn() -> float:
 	return _turntable.rotation.y
 
 
+## The held turn direction, -1 (left) to 1 (right): A/D on the keyboard and the
+## right stick of each seated pad, with the dead zone and curve of the router.
+func turn_input() -> float:
+	var input := float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
+	for seat in Router.Actions.SEATS:
+		input += pads.get_sweep(seat).x
+	return clampf(input, -1.0, 1.0)
+
+
 func _process(delta: float) -> void:
 	if _fade > 0:
 		_fade = maxf(0, _fade - delta * (4.0 if page == Page.SLOTS else 1.45))
@@ -347,7 +356,7 @@ func _process(delta: float) -> void:
 		return
 	if page != Page.PARTS:
 		return
-	var target := clampf(pads.preview_rotation(), -1.0, 1.0) * TURN_LIMIT
+	var target := turn_input() * TURN_LIMIT
 	var yaw := lerpf(target, _turntable.rotation.y, exp(-delta / TURN_TIME))
 	if absf(yaw - target) < .0002:
 		yaw = target
@@ -533,6 +542,7 @@ func _thumbnails() -> void:
 			bounds = bounds.merge(box) if bounds.has_volume() else box
 		var box_size: Vector2 = Parts.ICON_BOX[tab]
 		var factor := minf(box_size.x / bounds.size.x, box_size.y / bounds.size.y)
+		factor *= Parts.ICON_SCALE.get(tab, {}).get(index, 1.0)
 		var fit := Vector3.ONE * factor
 		if tab == Parts.TOP:
 			fit.x *= .9
