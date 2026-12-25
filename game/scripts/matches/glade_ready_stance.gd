@@ -407,11 +407,10 @@ func _lotus(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 	var t := fighter._motion.tick
 	var fold := smoothstep(10, 19, t) * (1 - smoothstep(185, 196, t))
 	# Fold thighs wide and keep shin flexion inside the 135-deg visual knee cap.
-	# rACw 138.04: the thighs run almost level out to the knees.
-	leg.hip_angle = deg_to_rad(side * lerpf(13, 82, fold))
+	leg.hip_angle = deg_to_rad(side * lerpf(13, 74, fold))
 	leg.flexion = deg_to_rad(-side * lerpf(28, 134, fold))
 	# Offset the shins in depth so one instep lies over the other.
-	leg.pole = Basis(Vector3.RIGHT, -.31 * (1 - fold)) * Basis(Vector3.UP, -.16 * fold)
+	leg.pole = Basis(Vector3.RIGHT, -.31 * (1 - fold)) * Basis(Vector3.UP, -.26 * fold)
 	var lift := smoothstep(13, 28, t) if side < 0 else smoothstep(19, 38, t)
 	var open := smoothstep(37, 58, t)
 	var pulse := fighter.heal_pulse()
