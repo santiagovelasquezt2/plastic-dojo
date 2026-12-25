@@ -47,7 +47,8 @@ func _run() -> void:
 	print("[STRIP] pickup ", pot.pickup(thrower))
 	for i in 40:
 		await RenderingServer.frame_post_draw
-	thrower.press(&"throw", Vector2(1, 0.1))
+	# The direct throw of rAC 3801. The belly push only staggers (rAC 4000).
+	print("[STRIP] thrown ", pot.throw_prop(Vector2(1, 0.12)))
 	var hit := -1
 	var sheet := Image.create(CROP.x * 4, CROP.y * 2, false, Image.FORMAT_RGB8)
 	for tick in 150:
