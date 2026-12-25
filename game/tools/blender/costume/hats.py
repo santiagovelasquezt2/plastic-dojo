@@ -383,8 +383,8 @@ def rim(parent, name, mat, c, radii, hole, w, lift=0.0, box=2.3, n=56):
 
 
 g = group('Hair_10', 'Head')
-fur = material('BearFur', '#754632', .44)
-skin = material('BearPale', '#c9a391', .46)
+fur = material('BearFur', '#84503a', .44)
+skin = material('BearPale', '#d3b5aa', .46)
 dark = material('BearNose', '#1a0f10', .28)
 seam = material('BearSeam', '#4c2c24', .5)
 BEAR = ((0, .19, -.008), (.208, .24, .212, .196, .178), (.142, .122, .128, .132))
@@ -396,19 +396,21 @@ def muzzle(x, y, z, a):
     return x*(1+.04*cos(a)), y, z
 
 
-loft(g, 'Muzzle', skin, [(.264, .02, .02, 0, .162), (.273, .072, .048, 0, .166), (.3, .106, .07, 0, .17),
-     (.335, .11, .076, 0, .17), (.372, .092, .068, 0, .162), (.402, .056, .048, 0, .148),
-     (.414, .006, .006, 0, .136)], steps=3, n=32)
-ball(g, 'Nose', dark, (0, .377, .226), (.032, .022, .018))
-sweep(g, 'Stitch', seam, [(0, .362, .236, .0035), (0, .33, .246, .0035), (0, .3, .241, .0035),
-      (0, .276, .22, .0035)], steps=4, n=6)
+loft(g, 'Muzzle', skin, [(.268, .03, .02, 0, .162), (.277, .088, .046, 0, .164), (.305, .128, .056, 0, .152),
+     (.345, .132, .060, 0, .142), (.388, .112, .060, 0, .124), (.422, .066, .056, 0, .108),
+     (.437, .008, .008, 0, .09)], steps=3, n=32)
+ball(g, 'Nose', dark, (0, .412, .162), (.027, .015, .016))
+sweep(g, 'Stitch', seam, [(0, .396, .186, .003), (0, .36, .200, .003), (0, .325, .207, .003),
+      (0, .282, .206, .003)], steps=4, n=6)
 for s in (-1, 1):
-    ball(g, 'Eye', dark, (s*.092, .388, .15), (.019, .021, .014))
+    ball(g, 'Eye', dark, (s*.136, .372, .112), (.013, .014, .012))
     # Cupped ear: a thick rim round a pale hollow.
-    ex, ey = s*.22, .418
+    ex, ey = s*.224, .372
 
-    def ear(u, v, z, tilt=s*.62):
-        return (ex+1.12*(u*cos(tilt)+v*sin(tilt)), ey+1.12*(v*cos(tilt)-u*sin(tilt)), z-.012)
+    def ear(u, v, z, tilt=s*.95):
+        v = v*(1.12+1.3*max(0, v))                    # petal, longest at the outer tip
+        u = u*(1-2.2*max(0, v))
+        return (ex+(u*cos(tilt)+v*sin(tilt)), ey+(v*cos(tilt)-u*sin(tilt)), z-.012)
     for name, mat, profile in (('Ear', fur, [(0, -.038), (.06, -.036), (.094, -.024), (.11, .0), (.106, .022),
                                 (.092, .03), (.076, .022), (.066, .006), (.05, -.004), (0, -.008)]),
                                ('Inner', skin, [(0, -.012), (.045, -.008), (.072, .008), (.086, .029),
@@ -440,15 +442,15 @@ recolor(icon('Hair_11', -.45, -.12, -.1), {'PointViolet': ('#361562', .35)})
 
 # --- Hair_13: magenta wide brim hat -------------------------------------------
 g = group('Hair_13', 'Head')
-magenta = material('WideMagenta', '#a80c86', .33)
-loft(g, 'Crown', magenta, [(.25, .178, .173), (.3, .175, .17), (.345, .18, .175), (.38, .19, .184),
+magenta = material('WideMagenta', '#9c0a7e', .33)
+loft(g, 'Crown', magenta, [(.212, .180, .176), (.3, .175, .17), (.345, .18, .175), (.38, .19, .184),
      (.395, .186, .18), (.4, .16, .155), (.39, .09, .087), (.388, .004, .004)], steps=4, n=48,
      warp=lambda x, y, z, a: (x, y, z-.004))
-brim(g, 'WideBrim', magenta, (.16, .155), (.392, .368), .252,
+brim(g, 'WideBrim', magenta, (.16, .155), (.392, .368), .214,
      lambda a: .022*sin(a)**2-.016*max(0, cos(a))**3+.01*sin(3*a+.6)-.004, thick=.014, bead=.01, n=80)
 cloth = material('WideZebra', '#dec0d0', .45, stripes())
-loft(g, 'Band', cloth, [(.256, .181, .177), (.263, .194, .19), (.279, .185, .181), (.294, .193, .189),
-     (.31, .182, .178), (.324, .187, .183), (.336, .175, .171)], steps=3, n=64,
+loft(g, 'Band', cloth, [(.218, .183, .179), (.226, .196, .192), (.243, .187, .183), (.260, .195, .191),
+     (.278, .184, .180), (.294, .189, .185), (.308, .176, .172)], steps=3, n=64,
      warp=lambda x, y, z, a: (x, y+.007*sin(2*a+.8)+.003*sin(5*a), z-.004))
 recolor(icon('Hair_13', 0, .2), {'WideMagenta': ('#580345', .36)})
 

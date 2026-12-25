@@ -45,6 +45,21 @@ def material(name, color, roughness=.4, image=None):
     return mat
 
 
+def mottle(base, dark, light, seed, size=128, blotch=.5):
+    """Hand-mixed dye: a few octaves of smooth noise, wrapping at the seams."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:size, 0:size]/size*2*pi
+    field = np.zeros((size, size))
+    for k in range(44):
+        fx, fy = rng.integers(1, 10), rng.integers(1, 10)
+        field += np.cos(fx*x+rng.random()*6.3)*np.cos(fy*y+rng.random()*6.3)/math.hypot(fx, fy)
+    field /= np.abs(field).max()
+    rgb = [np.array([int(c[i:i+2], 16) for i in (1, 3, 5)], float) for c in (base, dark, light)]
+    lo, hi = np.clip(-field*3.2-.25, 0, 1)[..., None]*blotch*1.6, np.clip(field*2-.2, 0, 1)[..., None]*blotch
+    return np.uint8(np.clip(rgb[0]*(1-np.clip(lo, 0, 1)-hi*(1-np.clip(lo, 0, 1)))
+                            + rgb[1]*np.clip(lo, 0, 1)+rgb[2]*hi*(1-np.clip(lo, 0, 1)), 0, 255))
+
+
 def group(piece, joint):
     """group('Hair_06', 'Head') makes the node that editor_parts.gd looks up."""
     node = bpy.data.objects.new(f'{piece}__{joint}', None)

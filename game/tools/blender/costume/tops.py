@@ -149,10 +149,10 @@ def muscles(x, y, c, a):
         lower = .176+.022*((u-.062)/.085)**2
         pec = (smooth(lower-.007, lower+.016, y)*smooth(.285, .232, y)
                * smooth(.002, .03, u)*smooth(.175, .125, u))
-        d += front*.018*pec
+        d += front*.013*pec
         # sternum and the line down the belly
         d -= front*.006*bump(x, 0, .007)*smooth(.035, .08, y)*smooth(.27, .22, y)
-        for row, height in [(.140, .0055), (.102, .005), (.064, .004)]:
+        for row, height in [(.140, .003), (.102, .0026), (.064, .002)]:
             d += front*height*bump(u, .034, .024)*bump(y, row, .0155)
         d += front*.004*bump(u, .085, .02)*bump(y, .1, .045)      # flanks
         clavicle = .272+.12*(u-.02)
@@ -164,13 +164,13 @@ def muscles(x, y, c, a):
     return d
 
 
-BARE = Body([(-.032, .127, .09), (.02, .117, .086), (.065, .113, .083), (.11, .128, .091),
-             (.165, .157, .107), (.21, .179, .114), (.248, .191, .106), (.277, .176, .09),
-             (.298, .128, .075), (.312, .085, .065)], muscles)
+BARE = Body([(-.032, .140, .1), (.02, .136, .097), (.065, .138, .096), (.11, .150, .1),
+             (.165, .172, .11), (.21, .189, .115), (.248, .195, .106), (.275, .180, .092),
+             (.296, .145, .078), (.312, .108, .068)], muscles)
 
 
 def bare_neck(parent, mat):
-    loft(parent, 'Neck', mat, [(.29, .096, .08), (.312, .078, .075), (.34, .072, .072), (.367, .073, .072)], 3, 28)
+    loft(parent, 'Neck', mat, [(.29, .118, .08), (.312, .088, .075), (.34, .072, .072), (.367, .073, .072)], 3, 28)
 
 
 def bare_arms(g, mat, uv_upper=None, uv_lower=None):
@@ -345,11 +345,12 @@ def top18():
     piece = 'Top_18'
     g = begin(piece)
     green = material(piece+' green', '#739b37', .24)
-    loft(g['Torso'], 'Shell', green, [(-.038, .1, .08), (-.033, .162, .132), (-.012, .198, .16),
-         (.03, .221, .176), (.09, .235, .184), (.15, .229, .178), (.2, .206, .158), (.245, .17, .13),
-         (.285, .127, .102), (.312, .093, .084), (.34, .079, .078), (.372, .075, .075),
+    # Broad shouldered box with a soft edge and a flat base, not a pear.
+    loft(g['Torso'], 'Shell', green, [(-.040, .10, .08), (-.036, .160, .128), (-.018, .186, .148),
+         (.03, .204, .164), (.09, .210, .170), (.15, .207, .166), (.205, .196, .152), (.240, .178, .132),
+         (.264, .148, .108), (.284, .112, .092), (.304, .086, .082), (.335, .077, .077), (.372, .075, .075),
          (.377, .062, .062)], 3, 48, warp=lambda x, y, z, a:
-         (x*abs(sin(a))**-.08 if abs(sin(a)) > .01 else x, y, z))
+         (x*abs(sin(a))**-.14 if abs(sin(a)) > .01 else x, y, z*abs(cos(a))**-.10 if abs(cos(a)) > .01 else z))
     for s in (-1, 1):
         sweep(g['Torso'], 'Stub', green, [(s*.12, .222, 0, .04), (s*.175, .232, 0, .034),
               (s*.222, .228, 0, .03)], axis=(0, 0, 1), n=16)
@@ -647,4 +648,53 @@ top23()
 
 for root in [o for o in bpy.context.scene.objects if o.type == 'EMPTY' and o.name.endswith(('Torso', 'UpperArmL', 'LowerArmL'))]:
     print('[COSTUME] verts', root.name, sum(len(o.data.vertices) for o in root.children))
+# ---- Top_08 and Top_09: Bao's toggled jacket in yellow and black dyes
+
+def toggled(piece, cloth, dark, green, cord, bar, skin):
+    g = begin(piece)
+    torso = g['Torso']
+    body = Body(JACKET_KEYS, folds)
+
+    def neckline(a):
+        c = cos(a)
+        return .312-.088*smooth(.55, 1, c)-.012*smooth(.2, .55, c)
+
+    body.skin(torso, 'Chest', skin, .17, .312, 48, 14, -.007)
+    bare_neck(torso, skin)
+    body.skin(torso, 'Jacket', cloth, -.036, .312, 72, 40, 0, neckline, caps=False, thickness=.005)
+    ring = [(*body.at(angle, neckline(angle), .003), .013, .010) for angle in np.linspace(-pi, pi, 61)]
+    sweep(torso, 'Collar', cloth, ring, axis=(0, 1, 0), steps=1, n=10, caps=False)
+    for s in (-1, 1):                                     # turned lapels
+        keys = [(s*.090, .300, .012), (s*.068, .272, .026), (s*.042, .244, .024), (s*.016, .220, .006)]
+        sweep(torso, 'Lapel', cloth, [(*body.point(x, y, .010), w, .006) for x, y, w in keys],
+              axis=(1, 0, 0), steps=4, n=10)
+    body.line(torso, 'Placket', dark, [(0, .218), (.002, .12), (0, -.03)], .0025, off=.001)
+    for y in (.198, .168, .138, .108):
+        body.line(torso, 'Toggle', bar, [(-.034, y+.002), (0, y), (.034, y+.002)], .0042, off=.004, n=6)
+        for x in (-.034, .034):
+            ball(torso, 'Knot', bar, body.point(x, y+.002, .005), .0068, 8)
+    # Green sash ends: a broad leaf across the figure's right flank and a strip on the left.
+    for keys in ([(-.150, .170, .010), (-.128, .125, .030), (-.090, .070, .036), (-.052, .018, .028),
+                  (-.020, -.030, .008)],
+                 [(.146, .165, .008), (.139, .115, .017), (.132, .06, .020), (.128, .005, .018), (.122, -.034, .006)]):
+        sweep(torso, 'Sash', green, [(*body.point(x, y, .008), w, .008) for x, y, w in keys],
+              axis=(1, 0, 0), steps=4, n=12)
+    belt = [(*body.at(a, .038+.004*sin(a), .017), .0062) for a in np.linspace(-pi, pi, 41)]
+    sweep(torso, 'Cord', cord, belt, axis=(0, 1, 0), steps=1, n=8, caps=False)
+    puff = lambda y, a: .0045*sin(y*150+1.1*sin(a))
+    limb(g['UpperArmL'], 'Sleeve', cloth, shoulder_keys(.062, .055, .050), 24, 4, puff)
+    limb(g['LowerArmL'], 'Elbow', cloth, [(.044, .03, 0), (.030, .048, 0), (0, .054, 0), (-.030, .053, along(-.03)),
+         (-.056, .050, along(-.056))], 24, 4, puff)
+    band(g['LowerArmL'], 'Roll', cloth, -.050, -.082, .057, .056, along(-.05), along(-.082), n=24)
+    limb(g['LowerArmL'], 'Fore', skin, [(-.060, .040, along(-.06)), (-.10, .039, along(-.1)), (-.128, .033, along(-.128)),
+         (-.135, .041, along(-.135)), (-.166, .041, along(-.166)), (-.173, .034, along(-.173))], 20, 2)
+    finish(piece, g)
+
+
+toggled('Top_08', material('Ochre dye', '#ffffff', .34, mottle('#dfbd28', '#6a5510', '#ecd664', 11, blotch=.62)),
+        material('Ochre seam', '#5d4a12', .45), material('Ochre sash', '#2f7a4c', .32), material('Ochre cord', '#8a6a35', .4),
+        material('Ochre toggles', '#d9cfae', .4), material('Ochre skin', '#c08e66', .34))
+toggled('Top_09', material('Ink cloth', '#201c20', .4), material('Ink seam', '#0c0a0c', .45),
+        material('Ink sash', '#8c1f1c', .34), material('Ink cord', '#7a5a2c', .4),
+        material('Ink toggles', '#b9b3a8', .4), material('Ink skin', '#c08e66', .34))
 export('tops')

@@ -101,23 +101,23 @@ def open_hand(g, mat, thick=1.0):
     """Relaxed left hand: four separated fingers that curl off the palm."""
     parts = []
     keys = [(.000, .000, .022, .025, .022), (.000, .004, .045, .034, .022),
-            (.000, .006, .080, .051, .022), (.000, .004, .112, .055, .019),
+            (.000, .006, .080, .056, .024), (.000, .004, .112, .060, .021),
             (.000, .002, .130, .050, .015)]
     parts.append(sweep(g, 'Palm', mat, keys, steps=4, n=20))
     # x, knuckle station, length, spread
     for x, z, length, spread in [(-.039, .124, .112, -.016), (-.013, .134, .128, -.004),
                                  (.014, .131, .122, .008), (.039, .120, .098, .022)]:
-        w = .0125*thick
+        w = .0158*thick
         path = [(x*.7, .004, z-.045, w*1.25), (x, .010, z, w*1.12),
                 (x+spread*.45, .010, z+length*.40, w), (x+spread*.8, -.008, z+length*.67, w*.95),
                 (x+spread, -.040, z+length*.82, w*.86)]
         parts.append(sweep(g, 'Finger', mat, path, steps=4, n=12))
         parts.append(ball(g, 'Tip', mat, path[-1][:3], w*.88, 12))
         parts.append(ball(g, 'Knuckle', mat, (x, .012, z), w*1.12, 12))
-    thumb = [(-.026, -.004, .045, .022), (-.058, -.014, .076, .0185),
-             (-.073, -.036, .108, .0145), (-.070, -.056, .135, .0125)]
+    thumb = [(-.028, -.004, .045, .025), (-.062, -.014, .076, .022),
+             (-.079, -.036, .108, .0185), (-.076, -.058, .137, .0155)]
     parts.append(sweep(g, 'Thumb', mat, thumb, steps=4, n=12))
-    parts.append(ball(g, 'ThumbTip', mat, thumb[-1][:3], .0124, 12))
+    parts.append(ball(g, 'ThumbTip', mat, thumb[-1][:3], .0154, 12))
     return parts
 
 
@@ -127,14 +127,14 @@ def frog_hand(g, mat):
             (0, .006, .085, .040, .019), (0, .004, .112, .040, .015)]
     parts = [sweep(g, 'Palm', mat, keys, steps=4, n=20)]
     for x, spread, length in [(-.028, -.040, .128), (.002, .002, .150), (.030, .044, .115)]:
-        path = [(x*.6, .004, .070, .019), (x, .011, .118, .015),
-                (x+spread*.55, .006, .118+length*.48, .0125),
-                (x+spread, -.036, .118+length*.78, .0125)]
+        path = [(x*.6, .004, .070, .023), (x, .011, .118, .021),
+                (x+spread*.55, .006, .118+length*.48, .0185),
+                (x+spread, -.036, .118+length*.78, .0185)]
         parts.append(sweep(g, 'Finger', mat, path, steps=4, n=12))
-        parts.append(ball(g, 'Pad', mat, path[-1][:3], (.024, .020, .026), 14))
-    thumb = [(-.022, -.002, .048, .023), (-.064, -.018, .082, .015), (-.082, -.052, .112, .013)]
+        parts.append(ball(g, 'Pad', mat, path[-1][:3], (.029, .024, .031), 14))
+    thumb = [(-.022, -.002, .048, .023), (-.064, -.018, .082, .021), (-.082, -.052, .112, .018)]
     parts.append(sweep(g, 'Thumb', mat, thumb, steps=4, n=12))
-    parts.append(ball(g, 'ThumbPad', mat, thumb[-1][:3], .023, 14))
+    parts.append(ball(g, 'ThumbPad', mat, thumb[-1][:3], .028, 14))
     return parts
 
 
@@ -186,7 +186,9 @@ def icon_hand(index, skin, style=''):
             made.append(sweep(g, 'Claw', mats['nail'], [(end[0], -.030, end[2]-.008, .0085, .005),
                 (end[0]+spread*.15, -.050, end[2]+.010, .0062, .004),
                 (end[0]+spread*.25, -.068, end[2]+.017, .0008, .0008)], steps=4, n=10))
-    for ob in made:
+    for ob in made:                       # reference shows the thumb below, nearest the viewer
+        ob.data.transform(Matrix.Diagonal((-1, 1, 1, 1)))
+        ob.data.flip_normals()
         place(ob, aim((-.83, -.53, .16), (-.25, .62, .74)), grid_frame())
 
 
@@ -229,7 +231,7 @@ def glove(piece, joint, turn, size=1.14, node=None):
 
 glove('Hand_11', 'HandL', aim((0, -1, 0), (0, 0, 1)))
 mirror('Hand_11', 'HandL', 'HandR')
-glove('Hand_11', 'Icon', aim((.86, -.50, .10), (0, .2, 1)), 1.0, grid_frame())
+glove('Hand_11', 'Icon', aim((.86, -.42, .10), (0, -.2, -1)), 1.0, grid_frame())
 
 # --- Hand_06 worn: cloth wraps laid over the donor fist ----------------------
 # Mounted under the wrist ball (same origin as the hand) so that the fist stays.

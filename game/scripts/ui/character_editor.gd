@@ -187,7 +187,7 @@ func _available(tab: int, index: int) -> bool:
 
 # Apply the studio only to instances in the editor. Tinted variants, fabric
 # prints and attachments supply their source through the material override.
-func _studio(model: Node3D, portrait := false, head_index := -1) -> void:
+func _studio(model: Node3D, portrait := false, head_index := -1, shade := 1.0) -> void:
 	if head_index in [6, 7]:
 		head_index = 4 # The three mask colors share one face.
 	var finishes := {}
@@ -211,7 +211,8 @@ func _studio(model: Node3D, portrait := false, head_index := -1) -> void:
 						pigment = Color("11111d")
 				"Mitt", "HandSkin", "Vinyl", "Expression":
 					pigment = pigment.lerp(Color(pigment.v, pigment.v, pigment.v), .18)
-			finish.set_shader_parameter("pigment", pigment)
+			finish.set_shader_parameter("pigment", Color(pigment.r * shade, pigment.g * shade, pigment.b * shade))
+			finish.set_shader_parameter("loose_part", portrait and head_index < 0)
 			finish.set_shader_parameter("portrait", portrait)
 			finish.set_shader_parameter("gloss", clampf(1.55 - 2.45 * source.roughness, .12, .68))
 			if face_print:
@@ -445,6 +446,21 @@ func show_rewards() -> void:
 	_thumbnails()
 
 
+# Exact bounds of a turned part. A rotated AABB is loose and shrinks the icon.
+var _extents := {}
+func _extent(mesh: MeshInstance3D) -> AABB:
+	var key := [mesh.mesh, mesh.global_transform]
+	if not _extents.has(key):
+		var low := Vector3.INF
+		var high := -Vector3.INF
+		for surface in mesh.mesh.get_surface_count():
+			for point: Vector3 in mesh.global_transform * (mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				low = low.min(point)
+				high = high.max(point)
+		_extents[key] = AABB(low, high - low)
+	return _extents[key]
+
+
 # Frame a single part in a cell of one shared, on-demand 3D viewport.
 func _thumbnails() -> void:
 	_clear_tiles()
@@ -463,17 +479,20 @@ func _thumbnails() -> void:
 			item.get_node("NeckBall").free()
 			if page == Page.REWARDS and index == 7:
 				item.add_child(Parts.piece(Parts.HAIR, 5))
-		_studio(item, true, index if tab == Parts.HEAD else -1)
+		_studio(item, true, index if tab == Parts.HEAD else -1, Parts.ICON_SHADE.get(tab, {}).get(index, 1.0))
 		_items.add_child(item)
 		item.position = Vector3.ZERO
-		item.rotation = [Vector3(.07, -.36, 0), Vector3(.08, .28, 0), Vector3(.35, .35, -.68),
-			Vector3(.08, .28, 0), Vector3(.18, -1, 0), Vector3(.09, -.26, 0), Vector3(.21, -.36, .14)][tab]
+		item.rotation = Parts.ICON_TURN.get(tab, {}).get(index, [Vector3(.07, -.36, 0), Vector3(.08, .28, 0), Vector3(.35, .35, -.68),
+			Vector3(.08, .28, 0), Vector3(.18, -1, 0), Vector3(.09, -.26, 0), Vector3(.21, -.36, .14)][tab])
 		var bounds := AABB()
 		for mesh: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
-			var box := mesh.global_transform * mesh.get_aabb()
+			var box := mesh.global_transform * mesh.get_aabb() if tab == Parts.HEAD else _extent(mesh)
 			bounds = bounds.merge(box) if bounds.has_volume() else box
-		var factor := minf(106.0 / bounds.size.x, 81.0 / bounds.size.y)
+		var box_size: Vector2 = Parts.ICON_BOX[tab]
+		var factor := minf(box_size.x / bounds.size.x, box_size.y / bounds.size.y)
 		var fit := Vector3.ONE * factor
+		if tab == Parts.TOP:
+			fit.x *= .9
 		if tab == Parts.HEAD:
 			fit.x = minf(factor, 68.0 / bounds.size.x)
 		item.transform = item.transform.scaled(fit)
