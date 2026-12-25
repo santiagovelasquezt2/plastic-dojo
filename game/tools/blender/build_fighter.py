@@ -689,18 +689,18 @@ def arm(s,side):
             # The elbow rim is a clean ring. The ripples open towards the cuff.
             loose = min(1,max(0,(y-224)/12))
             return (x-2*(y-222)/36-2.18*s,y-.18*s*x*loose-1.6*s*(y-222)/36,
-                    z+loose*(1.13*sin(a*6+.11*s*y)+.58*cos(a*9-.067*y)))
-        return x-2*(y-222)/36-2.18*s,y-.18*s*x-1.6*s*(y-222)/36,z+1.13*sin(a*6+.11*s*y)+.58*cos(a*9-.067*y)
+                    z+loose*(.34*sin(a*6+.11*s*y)+.17*cos(a*9-.067*y)))
+        return x-2*(y-222)/36-2.18*s,y-.18*s*x-1.6*s*(y-222)/36,z+.38*sin(a*6+.11*s*y)+.2*cos(a*9-.067*y)
 
     loft(lower,'BellSleeve',coat,[(225,8,8,51*s),(222.5,9,9,51*s),
         (222.5,11.5,11.5,51*s),(225,12.5,12.5,52*s),(239,16,16,55*s),
-        (247,18.7,18.7,57*s),(249,18.9,18.9,57*s),(249.6,17.4,17.4,57*s),
+        (247,18.5,18.5,57*s),(249,18.6,18.6,57*s),(249.6,17.4,17.4,57*s),
         (248.4,15.3,15.3,57*s)],
         3,48 if kit else 24,sleeve_cut,caps=(0,))
     loft(lower,'CuffLining',edge,[(246,15.4,15.4,57*s),(249,16.6,16.6,57*s),
         (252,16.8,16.8,57*s),(254.2,16.3,16.3,57*s)],1,48 if kit else 24,sleeve_cut,caps=())
-    cuff_mouth(lower,edge,57*s,255,16.6,10.4 if kit else 12.6,sleeve_cut)
-    loft(lower,'WristPeg',skin if kit else mitt,[(240,6.8,6.8,wrist_x-1.5*s),(251,6.8,6.8,wrist_x)],2)
+    cuff_mouth(lower,edge,57*s,255,16.2,8.9 if kit else 9.4,sleeve_cut)
+    loft(lower,'WristPeg',skin if kit else mitt,[(240,7.3,7.3,wrist_x-1.5*s),(251,7.3,7.3,wrist_x)],2)
     make_fist(hand,s,wrist_x,wrist_y)
 
 
@@ -746,7 +746,7 @@ def slip_on(foot,s):
     def turnout(x,y,z,a):
         # A broad, slightly squared toe projects out from a narrow heel.
         return (x*(1+.19*cos(a))+(.32*s-.08)*z-1.72*min(1,(y-386)/20),
-                y+5*max(0,cos(a))**2*exp(-((y-393)/4)**2),z*(1+.29*sin(a)**2))
+                y+(5 if kit else 6.5)*max(0,cos(a))**2*exp(-((y-393)/4)**2),z*(1+.29*sin(a)**2))
 
     def low(x,y,z,a):
         # 5bf 61.5 shows the duel slip-on from the side: long, flat, low heel.
@@ -755,10 +755,14 @@ def slip_on(foot,s):
             # Toe 60 units ahead of the ankle, heel 12 behind.
             z *= 1+min(1,max(0,z/16))*min(1,max(0,(y-392)/16))
             y += .14*(420-y)*min(1,max(0,(y-386)/8))
+        else:
+            # 4FB 655: a low, slim slipper, its toe drawn out flat.
+            z *= 1+.42*min(1,max(0,z/16))*min(1,max(0,(y-392)/16))
+            y += (420-y)*min(.45,max(0,z-6)/48)
         return x,y,z
 
-    loft(foot,'Instep',skin if kit else mitt,[(386,6,7,26*s),(391,7.7,9,26*s),
-         (395,8,10,26*s),(401,9,12,27*s,2)],2,24,low)
+    loft(foot,'Instep',skin if kit else mitt,[(386,6,7,26*s),(391,7.9,9.7,26*s),
+         (395,8.8,11.4,26*s),(401,9.8,14,27*s,2)],2,24,low)
     loft(foot,'Slipper',shoe,[(391,8.2,10,26*s),(395,10.2,12,26*s),
          (400,12,15.5,27*s,3),(405,15.2,20,30*s-1,8),(412,16.8,24,31*s-2,11),
          (415,16.5,24,31*s-2,11),(417,16.1,24,31*s-2,11)],2,28,low)
@@ -1073,9 +1077,9 @@ def wrap_outfit():
         loft(torso,'WrapBelt',sash,[(218,25,21),(222,25,21),(227,24,18),
              (230,23,18),(232,20,16)])
         # cOZ 41: the band is tied in front, one flat turn over the crossing.
-        ball(torso,'Knot',sash,(1.3,224.6,20.6),(4.4,5.6,3),16)
-        for side in (-1,1):
-            sweep(torso,'KnotFold',sash,[(1.3+side*3,222.6,21.6,1.2),(1.3+side*8,221.4,20.4,1.5),(1.3+side*14,221.6,17.8,.5)],axis=(0,1,0))
+        for x,z in ((-11.6,17.3),(-6,18.6)):
+            loft(torso,'Knot',sash,[(218.6,2.2,1.4,x,z),(219.6,3.3,2.6,x,z),(224.4,2.8,2.9,x,z),
+                 (229,3.2,2.4,x,z-.8),(230,2.2,1.2,x,z-.8)],3,16)
     loft(pelvis,'Seat',coat if pink else cloth,[(232,21,16),(240,27,20),
          *([(251,30,20),(259,23,16),(264,11,12),(266,4,10)] if pink else
            [(251,30,20),(260,25,16),(268,15,13),(274,7,10),(276.5,3,7)])])
@@ -1122,9 +1126,9 @@ def wrap_outfit():
         overlap.modifiers.new('Rolled hem','SOLIDIFY').thickness = SCALE*1.9
     for s in (-1,1):
         rows = []
-        for t in np.linspace(0,1,11):
+        for t in np.linspace(0,1,11 if pink else 41):
             row = []
-            for i in range(25):
+            for i in range(25 if pink else 49):
                 angle = pi*i/24
                 if pink:
                     # G 34 and 4FB 1070 s: a cream flap on each hip, hung from
@@ -1134,30 +1138,23 @@ def wrap_outfit():
                     drop = 31-7.5*abs(u)**3.2
                     row.append((s*(25.5+11.8*t**.8)*sin(a),233.6+drop*t,(23+11*t)*cos(a)))
                 else:
-                    # The two skirt tails part beneath the wrap knot.
-                    overlap = .21 if s > 0 else .07
-                    # Close the inverted V behind, where no reference view shows one.
-                    a = angle-overlap*(1-t)+.108*t*t+.24*(i/24)**4
-                    r = 24+14.15*t-2.11*t**9
-                    hem = 31.47+4.36*s-16*cos(a+.12)**4+1.85*sin(4*a+s)
-                    # 4FB 431 s: they hug the hip in profile.
-                    depth = (22.5+4.5*t+1.5*sin(3*a+8*t)+.8*sin(7*a+11*t)
-                             + .8*t*t*sin(6*a+2*s))*cos(a)
-                    # Two soft overlapping flaps hang lower at the front.
-                    hem += 3.5*exp(-((a-.25*s)/.5)**2)
+                    # G 41: two crescent swags part left of centre, under the
+                    # knot. The viewer's right one is longer. Traced hems.
+                    start = -.25 if s > 0 else .2
+                    a = start+(pi+.24-start)*i/48
+                    turns,drops = (([-.25,-.05,.12,.3,.6,1,1.57],[4,13,21.5,28.5,35,38,33]) if s > 0 else
+                                   ([.2,.4,.7,1.1,1.57],[9,20,27,28,25]))
+                    hem = float(np.interp(a,turns,drops))
                     # Behind, both tails share one soft edge over the seat.
                     rear = .5-.5*math.tanh((cos(a)+.25)/.22)
                     hem += rear*(23.5+1.3*cos(2*a)-hem)
-                    depth -= 4*rear
-                    depth += .5*cos(13*a-5*t)*exp(-((a-.18)/.45)**2)
-                    hem -= 3.94*sin(a)**2
-                    # Each tail is folded on itself in long diagonal layers.
-                    layer = (1.5*t+.62*max(0,a))*2.1
-                    depth += (1-rear)*2.1*(layer % 1)**2*min(1,3*t)*min(1,3*(1-t)+.5)
-                    # The shorter left flap ends sooner, where the outer panel
-                    # is still near the waist. Tuck its leading edge under.
-                    if s < 0:
-                        depth -= (1+2*t)*exp(-(a/.52)**2)
+                    r = 24+14*t-3.4*t**5
+                    # Each swag is laid in three layers. The folds fan out
+                    # from the knot, every layer lapping over the next.
+                    fan = min(1,max(0,(a-start)/.5))*(1-rear)
+                    step = sum(1.45*max(0,1-(e-t)/.3)/(1+math.exp((t-e)/.014)) for e in (.4,.7))*fan
+                    depth = (22.5+4.5*t+step+.5*sin(3*a+5*t)-4*max(0,(t-.85)/.15)**2)*cos(a)-4*rear
+                    r += .7*step
                     row.append((s*r*sin(a)+1.32,230+t*hem+2.12,depth+2+1.1*s))
             rows.append(row)
         panel = grid(pelvis,'SkirtPanel',material('HipFlap','#cdb497',.4) if pink else sash,rows,False,s<0)
@@ -1293,32 +1290,39 @@ def alternate_leg(s,side):
         # Compact sandal around the ankle, with exposed stem and toe joints.
         loft(foot,'Instep',top,[(384,4.9,5,26*s),(397,6,7,26*s),
              (406,9,12,27*s,2),(411,11.8,17,28*s,6),(415,11,16,28*s,6)],2,20,turnout)
-        loft(foot,'Sole',sole,[(413.6,13,20.5,28*s,8),(415.4,14,22.4,28*s,8.4),
-             (419,13.6,22,28*s,8.4),(420,11.5,19,28*s,8)],1,32,
+        loft(foot,'Sole',sole,[(413.6,12.2,20.5,28*s,8),(415.4,13.1,22.4,28*s,8.4),
+             (419,12.8,22,28*s,8.4),(420,11.5,19,28*s,8)],1,32,
              lambda x,y,z,a: turnout(x,y,z*max(.2,abs(cos(a)))**-.42,a))
+        # G 34: five long toes side by side, inside the rim of the sole.
         for i in range(5):
-            ball(foot,'Toe',top,((23.2+3.5*i)*s-2.3,412.3,23-1.3*i),(2.5-.16*i,3-.15*i,5.2),12)
-        loft(foot,'Strap',ankle,[(405,8,12,27*s,3),(406,10,16,28*s,5),
-             (407.1,11,16,28*s,6)],2,20,turnout)
+            wide,tip = 2.35-.17*i,28.6-1.3*i
+            sweep(foot,'Toe',top,[(*turnout((28+3.75*(i-2))*s,y,z,0),wide*k) for y,z,k in
+                  ((409.5,11,.8),(411.3,17,.95),(412.3,tip-5,1),(412.7,tip-2,.98),(412.9,tip-.5,.7),(413,tip,.15))],n=10)
+        # One thin band from rim to rim across the root of the toes.
+        sweep(foot,'Strap',ankle,[(*turnout(28*s+10.6*sin(b),414.4-8.2*max(0,cos(b))**.6,14+2.5*cos(b),0),1.25)
+                                  for b in np.linspace(-1.52,1.52,15)],axis=(0,0,1),steps=1,n=8)
         return
     if slot == 4:
-        loft(foot,'Instep',shoe,[(388,5,6,26*s),(390,6.5,6.5,26*s),(396,7.6,8,26*s),
-             (402,10.4,11.6,26.8*s,2),(407,13,16.6,28*s,5.5),(410.5,15,20.6,29*s,9),
+        loft(foot,'Instep',shoe,[(388,5,6,26*s),(390,6.5,6.5,26*s),(396,6.7,7.2,26*s),
+             (402,8.1,9.4,26.8*s,2),(407,11.6,15.6,28*s,5.5),(410.5,15,20.6,29*s,9),
              (414.6,15.6,21.4,29*s,10),(416,14.4,20.6,29*s,10)],3,28,turnout)
-        loft(foot,'Sole',sole,[(414.2,14,21,29*s,10),(415.2,17.2,23.2,29*s,10),(418,17,23,29*s,10),
+        loft(foot,'Sole',sole,[(414.2,14,21,29*s,10),(415.2,18.1,23.6,29*s,10),(418,17.9,23.4,29*s,10),
              (420,13.7,22,29*s,10)],1,24,turnout)
         return
     # The pale foot in G 41.25 has one split next to the big toe and no other
     # toes: a sock-like mould, flared and flat, with a crease up the instep.
     def split(x,y,z,a):
+        # Seen from the side the foot is long and flat, near half a hat wide.
+        z *= 1+.6*min(1,max(0,z/14))*min(1,max(0,(y-392)/16))
+        y += (420-y)*min(.5,max(0,z-8)/52)
         x,y,z = turnout(x,y,z,a)
         front = max(0,min(1,(z-9)/13))
-        line = 29*s+shift-5.2*s+splay*z*.8
+        line = 29*s+shift-5.2*s+splay*min(z,22)*.8
         groove = exp(-((x-line)/1.25)**2)*front*max(0,min(1,(y-398)/10))
         inner = (line-x)*s
         lobe = 1.9*front*exp(-((inner-5.5)/4)**2)
         crease = .8*exp(-((x-26*s-.1*z)/1.1)**2)*exp(-((y-390)/5)**2)*max(0,cos(a))
-        return x,y+2.2*groove*max(0,1-(y-410)/10),z-5.6*groove+lobe-crease
+        return x,y+3*groove*max(0,1-(y-410)/10),z-9*groove+lobe-crease
     loft(foot,'Instep',top,[(379.5,6.9,7.4,26*s),(384,8.2,9.1,26*s),(388,9.2,9.4,26*s),
          (392,8.8,9,26*s),(400,11.2,14,27*s,3),(408,14.4,18.6,29*s,7),
          (414,16.38,21.6,29*s,9),(418,16.41,21,29*s,9),
@@ -1701,8 +1705,8 @@ for build in args.slots:
     elif slot == 1:
         hair()
         jacket()
-        loft(pelvis,'Yoke',cloth,[(233,24,18),(236,27,20),(244,30,21),
-             (250,30,18),(257,26,15),(263,18,13),(268,11,11),(271.5,5,8)],3)
+        loft(pelvis,'Yoke',cloth,[(233,24,18),(236,27,20),(244,32.6,21.5),
+             (250,33.2,19.5),(257,30,16),(263,20,13),(268,11,11),(271.5,5,8)],3)
         loft(pelvis,'Waistband',coat,[(233,26,20),(234,27,20),(238,27,20),
              (240,27.5,21),(242,27,20)],2)
     elif slot == 2:

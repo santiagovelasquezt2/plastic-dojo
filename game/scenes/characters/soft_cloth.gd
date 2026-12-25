@@ -57,7 +57,7 @@ func _add(part: MeshInstance3D, bone: int) -> void:
 	var spans := bone == 0 and part.name.get_slice("_", 0) not in ["TrouserSkin", "Seat", "Yoke"]
 	var key := [part.mesh, to_pelvis, bone]
 	if not _weighted.has(key):
-		_weighted[key] = _weigh(part.mesh, to_pelvis, bone, spans)
+		_weighted[key] = _weigh(part.mesh, to_pelvis, bone, spans, part.name.begins_with("Pleats") or part.name.begins_with("WrapFold"))
 	part.mesh = _weighted[key]
 	part.extra_cull_margin = 1.0
 	var piece := Piece.new()
@@ -112,7 +112,7 @@ static func _is_cloth(part: MeshInstance3D, bone: int) -> bool:
 	return bone not in [2, 4] or part.get_aabb().end.y + part.position.y > -KNEE_BLEND * PX
 
 
-static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: bool) -> ArrayMesh:
+static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: bool, skirt: bool) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for surface in source.get_surface_count():
 		var arrays := source.surface_get_arrays(surface)
@@ -127,11 +127,14 @@ static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: 
 				out = maxf(0.0, x if bone < 3 else -x)
 			# The leg takes over along the crease from the crotch to the hip.
 			var crease := 244.0 + 20.0 * (1.0 - exp(-pow(absf(atan2(v.x, v.z)) / .52, 1.6)))
-			var leg := smoothstep(crease - 13.0, crease + 15.0, y)
+			# A loose skirt hangs clear of the thigh and bends in one long arc.
+			var leg := smoothstep(crease - 13.0, crease + (34.0 if skirt else 15.0), y)
+			if skirt: # 4FB 1064: it stays round the hips. The thighs slide out below.
+				leg *= 0.6
 			# The gusset between the legs stays with the pelvis.
 			leg *= lerpf(smoothstep(0.0, 9.0, out), 1.0, smoothstep(277.0, 289.0, y))
 			if spans:
-				var half := lerpf(9.0, 20.0, smoothstep(262.0, 285.0, y))
+				var half := lerpf(9.0, 32.0 if skirt else 20.0, smoothstep(262.0, 285.0, y))
 				var left := smoothstep(-half, half, x)
 				bones.append_array([0, 1, 3, 0])
 				weights.append_array([1.0 - leg, leg * left, leg * (1.0 - left), 0.0])

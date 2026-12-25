@@ -495,6 +495,12 @@ loft(torso,'NeckStem',amber,[(140,9,9,0,6),(146,14,14,0,5),(153,15,15,0,5),
 joint(torso,'Waist',cord,(23,9,15),81,1,axis=(0,-1,0))
 
 
+def hip_fold(x,y):
+    """G 40.75: a deep crease from the hip down to the crotch, a roll outside it."""
+    d = x-22+.75*(y-250)
+    return (-3.4*exp(-(d/2.1)**2)+1.7*exp(-((d-4.4)/3)**2))*exp(-((y-261)/12)**2)
+
+
 def jacket():
     def folds(x,y,z,a):
         d = abs(x) - .68*(220-y) - 4 + 1.6*sin(x*.41)
@@ -515,8 +521,8 @@ def jacket():
     # A rolled shawl collar that stands up round the neck.
     loft(torso,'Collar',cream,[(165,23.5,16),(160,24.5,17),(159,27,18.5),
         (159.5,28.5,19.5),(162,32,21.3),(163,32.5,21),(166,31,20)],3,84,opening)
-    loft(torso,'Belt',band,[(221,26,18),(221.5,31,23),(222,32,23.4),
-         (224.4,32,23.5),(225,31,23),(225.2,26,18)],2,48)
+    loft(torso,'Belt',band,[(221,26,18),(221.5,31,23),(222,32.4,24.4),
+         (224.4,32.4,24.5),(225,31,23.8),(225.2,26,18)],2,48)
     loft(torso,'Skirt',cream,[(225,26,18),(228,27,18),(236,29,19),
          (237,29,19),(237.2,26,16)],2,48)
     sweep(torso,'Opening',seam,[(0,168,20,.4),(0,190,22,.44),
@@ -526,11 +532,11 @@ def jacket():
               (s*1.3,189,22.6,1.3),(s*1.4,214,18.2,1.26),(s*1.6,236,18.8,1.3)])
         # Broad wrap crosses the viewer's left flank, with only a
         # narrow exposed edge under the opposite arm.
-        wrap = ([(32,191,11,1,1),(29,201,16,6,2.6),(22,214,16,8,3),
-                 (18,224,16,7,2),(12,235,18,7,2.6),(6,241,19,.35,.5)]
+        wrap = ([(32,191,11,1,1),(29,201,15.5,6,2.6),(22,214,14.6,8,3),
+                 (18,224,13.4,7,2),(12,235,17,7,2.6),(6,241,19,.35,.5)]
                 if s < 0 else
-                [(32,193,10,1,1),(29,204,13,3.8,2),(28,215,12,4,2),
-                 (27,222,11,3,2),(28,235,11,1,1)])
+                [(32,193,10,1,1),(29,204,13,3.8,2),(28,215,10.5,4,2),
+                 (27,222,9,3,2),(28,235,11,1,1)])
         sweep(torso,'OliveInset',green,[(s*x,y+12*max(0,(225-y)/34),z,w,h) for x,y,z,w,h in wrap])
     for y,z in [(190,23.1),(201,21.6),(213,19.2)]:
         sweep(torso,'Closure',cream,[(-6,y,z,.3),(-5,y,z,1.05),
@@ -538,7 +544,7 @@ def jacket():
 
     loft(pelvis,'Seat',pants,[(236,23,16),(240,27,18),(250,30,20),
          (256,28,15.5),(263,25,13.5),(269,17,11),(272,11,9),(273,5,6)],3,28,
-         lambda x,y,z,a: (x,y,z-1.7*sin(a*6+.26*y)*sin((y-236)*.085)))
+         lambda x,y,z,a: (x,y,z-.8*sin(a*6+.26*y)*sin((y-236)*.085)+hip_fold(abs(x),y)*max(0,cos(a))))
     for phase in (0, pi):
         strand = []
         for a in np.linspace(-pi,pi,81):
@@ -612,13 +618,13 @@ def leg(s,side):
         w = y-.77*x*s
         f = (2.7*exp(-((v-288)/4.6)**2)-2.1*exp(-((v-295)/4)**2)
              + 2.4*exp(-((w-298)/4)**2)-1.7*exp(-((w-303.5)/3.4)**2))*front
-        f += .55*sin(4*a+.05*y)-1.6*exp(-((x*s+7-.49*(y-262))/4)**2-((y-269)/15)**2)*front
+        f += .55*sin(4*a+.05*y)+hip_fold(x*s+15,y)*front
         f *= 1-.9*exp(-((y-KNEE)/5)**2)
         return x+f*sin(a),y,z+f*cos(a)
 
     # The top is round about the hip pivot. A square one lifts over the cord.
     loft(thigh,'Trousers',pants,[(239.5,3,3,15*s),(243,9.8,10.4,15*s),(247,13,13.8,14.6*s),(HIP,14.9,16.2,14.4*s),
-         (262,15.8,16.8,14.4*s),(275,15.2,16,16*s),(289,14.1,14.8,18.6*s),(299,13.2,14,20*s),
+         (262,15.8,16.8,14.4*s),(268,15,16.6,15.6*s),(275,13.4,16,18*s),(289,13.6,14.8,19.1*s),(299,13.2,14,20*s),
          (KNEE,11.2,11.6,21*s)],4,26,wrinkle,caps=(0,))
     # The gathered hem wraps over the top of the shin and turns with it.
     loft(shin,'ShinCuff',pants,[(KNEE,11.2,11.6,21*s),(312.5,10.9,11.3,21*s),(315.5,9.6,9.9,21*s),
