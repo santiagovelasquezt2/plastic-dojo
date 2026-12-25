@@ -4,8 +4,8 @@ extends RefCounted
 ## Frames, methods, limits and open points are in
 ## docs/fp1224/cod27/08_respawn_invuln_timing.md.
 ##
-## `age` is the number of physics ticks since the health bar refilled. All frame
-## constants are in 1/60 s. All positions are in stage units (1 = fighter height).
+## `age` is the number of physics ticks since the health bar refilled. Frame
+## constants are in 1/60 s. Lengths are in fighter heights (H).
 
 const Matrix := preload("res://scripts/modes/stage_mode_matrix.gd")
 
@@ -18,7 +18,7 @@ const DODGEBALL_WAIT := 84
 
 ## Where the middle of the limp body appears. The points are fixed, in the air,
 ## above solid ground, and the same for all seats: P1 and P2 both return at the
-## mill hub. They are not the start marks. Read to about 0.3 units.
+## mill hub. They are not the start marks. Read to about 0.3 H.
 const RETURN_POINTS := {
 	# Refill frames 4781, 5359 + 7050, 7622. A fourth point (3.43, 1.00), frame
 	# 5792, is above a fenced terrace that our stage does not have yet.
@@ -42,11 +42,9 @@ const HOLD := 9
 ## KOs it at frame 54. The value is an estimate between these two limits: the
 ## frame at which the bubble is almost gone.
 const PROTECTION := 30
-## Reference does not blink. The body is drawn in every frame. The bubble is the
-## only flash.
-const BLINK_HZ := 0.0
 
-## Bubble light: frame, then light from 0 to 1. Linear between the entries.
+## Reference does not blink: the body is drawn in every frame. The only flash is one
+## bubble. Frame, then light from 0 to 1. Linear between the entries.
 const BUBBLE_LIGHT: Array[Vector2] = [Vector2(2, 0), Vector2(6, .88), Vector2(9, 1),
 	Vector2(20, 1), Vector2(25, .75), Vector2(28, .4), Vector2(32, 0)]
 
@@ -61,20 +59,26 @@ static func wait_ticks(mode: String, hz: int) -> int:
 	return roundi(frames * hz / 60.0)
 
 
-## Every place where a fighter can return. `marks` are the stage's start marks.
-static func return_points(stage: String, marks: Array[Vector3]) -> Array[Vector3]:
+## Every place where a fighter can return, in the stage's own coordinates.
+## `marks` are the positions of the start marks. `unit` is one fighter height in
+## stage units, Fighter.H / stage.scale.y: 1 everywhere but in Staring Forest,
+## which is built in metres.
+static func return_points(stage: String, marks: Array[Vector3], unit: float) -> Array[Vector3]:
 	var points: Array[Vector3] = []
-	var known: Array = RETURN_POINTS.get(Matrix.canonical_stage_id(stage), [])
-	points.assign(known if not known.is_empty()
-			else marks.map(func(mark: Vector3) -> Vector3: return mark + Vector3.UP * LIFT))
+	for point: Vector3 in RETURN_POINTS.get(Matrix.canonical_stage_id(stage), []):
+		points.append(point * unit)
+	if points.is_empty():
+		for mark in marks:
+			points.append(mark + Vector3.UP * LIFT * unit)
 	return points
 
 
 ## One of the return points, each with the same chance. Reference has no "far from
-## the enemy" rule and no "away from the sails" rule: one fighter returned 1.6
-## units from the enemy, and three returned on the mill hub.
-static func pick_return_point(stage: String, marks: Array[Vector3], rng: RandomNumberGenerator) -> Vector3:
-	var points := return_points(stage, marks)
+## the enemy" rule and no "away from the sails" rule: one fighter returned 1.6 H
+## from the enemy, and three returned on the mill hub.
+static func pick_return_point(stage: String, marks: Array[Vector3], unit: float,
+		rng: RandomNumberGenerator) -> Vector3:
+	var points := return_points(stage, marks, unit)
 	return points[rng.randi_range(0, points.size() - 1)]
 
 
@@ -89,7 +93,7 @@ static func is_protected(age: int, hz: int) -> bool:
 
 
 ## The bubble stays at the return point while the body falls out of it.
-## x is the radius in stage units. y is the light from 0 to 1.
+## x is the radius in H. y is the light from 0 to 1.
 static func bubble(age: int, hz: int) -> Vector2:
 	var frame := age * 60.0 / hz
 	var light := 0.0
