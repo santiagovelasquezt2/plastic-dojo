@@ -722,7 +722,10 @@ func _staff_tick(dt: float) -> void:
 	_staff_run = lerpf(_staff_run, 1.0 if moving else 0.0, Stick.exp_alpha(dt, .08))
 	var hang := 0.0
 	if grounded and _has_staff() and action == &"" and not _fixed_turn():
-		hang = STAFF_BELT if moving else STAFF_WAIST
+		# T 80.45-80.86 s: a landing keeps the shaft across the ribs. A swing
+		# from standing lifts it off the waist at once (T 77.07-77.15 s).
+		if _motion.clip != Motion.JUMP:
+			hang = STAFF_BELT if moving else STAFF_WAIST * (1 - _staff_quick)
 	staff_drop = lerpf(staff_drop, hang, Stick.exp_alpha(dt, .08))
 	if not moving and _staff_run < 1e-3:
 		_staff_run = 0.0
