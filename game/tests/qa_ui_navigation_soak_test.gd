@@ -263,7 +263,9 @@ func _invariants() -> void:
 	_check(title.quick.stage >= -1 and title.quick.stage < Menu.STAGES.size(), "quick stage")
 	_check(title.quick.mode >= 0 and title.quick.mode < Menu.MODES.size(), "quick mode")
 	for settings in [title.settings, card.settings]:
-		_check(settings.cursor >= 0 and settings.cursor < settings.LABELS.size(), "settings cursor")
+		# The title screen's panel has one more row, Credits. The pause panel does not.
+		_check(settings.cursor >= 0 and settings.cursor < settings.LABELS.size() + int(settings.offer_credits),
+				"settings cursor %d" % settings.cursor)
 	_check(card.cursor >= 0 and card.cursor < card.CHOICES.size(), "options cursor %d" % card.cursor)
 	_check(menu.stage_index >= 0 and menu.stage_index < Menu.STAGES.size(), "stage index")
 	_check(menu.mode_index >= 0 and menu.mode_index < Menu.MODES.size()
