@@ -32,6 +32,9 @@ const REMOVED := [
 	[["LeftBench",72,303,102,303], ["RightBench",475,303,505,303]],
 	[]
 ]
+# The Hideout's end cliffs, drawn as solid rock in N1: inner face, outer face and
+# top. They are the only solids at the sides of the lane.
+const CLIFFS := {-1: [204, 116, 249], 1: [470, 519, 224]}
 var stage: Node3D
 var index: int
 var rate: int
@@ -137,10 +140,26 @@ func _bounds() -> void:
 			_check("flight/%d" % side, flyer.health == 100, flyer.pelvis.global_position)
 			flyer.free()
 			_check("open_side/%d" % side, not stage.has_node("Walls") and hit.is_empty(), hit)
-			for height in [0.5, 2.5, 8.5, 11.5]:
-				var far := Vector3(side * (stage.kill_x + 4.0), height, 0)
-				_check("open_side/%d/%s" % [side, height], _ray(stage.to_global(Vector3.UP * height),
-					stage.to_global(far), 0xFFFFFFFF & ~(2 | ActiveRagdollFighter.ONE_WAY_SOLID)).is_empty())
+			# Below its top the cliff ends the lane, at the face of the drawn rock.
+			# From its outer face on there is only sky, at every height and all the
+			# way down: N3 (5bfIZyc1oE0 B 4500-4601) left, 4E_mzoBrWxg 303 s right.
+			var solid := 0xFFFFFFFF & ~(2 | ActiveRagdollFighter.ONE_WAY_SOLID)
+			var inner := _point(CLIFFS[side][0], CLIFFS[side][2])
+			var outer := _point(CLIFFS[side][1], CLIFFS[side][2])
+			for height in [-1.5, 0.5, 2.5, 8.5, 11.5]:
+				var from := stage.to_global(Vector3.UP * height)
+				var far := stage.to_global(Vector3(side * (stage.kill_x + 4.0), height, 0))
+				if from.y < inner.y:
+					if height > 0:
+						var face := _ray(from, far, solid)
+						_check("rock_face/%d/%s" % [side, height], face.get("collider") == stage.get_node("Floor")
+							and absf(face.position.x - inner.x) < 0.004 and face.normal.x * side < -0.999, face)
+					from.x = outer.x + side * 0.01
+				var sky := _ray(from, far, solid)
+				_check("open_side/%d/%s" % [side, height], sky.is_empty(), sky)
+			for x in [absf(outer.x) + 0.05, stage.kill_x * H, (stage.kill_x + 4.0) * H]:
+				var under := _ray(Vector3(x * side, 12 * H, 0), Vector3(x * side, -6 * H, 0), 0xFFFFFFFF)
+				_check("open_fall/%d/%.2f" % [side, x], under.is_empty(), under)
 		else:
 			_check("wall/%d" % side, hit.get("collider") == stage.get_node("Walls")
 				and hit.normal.x * side < -0.99, hit)

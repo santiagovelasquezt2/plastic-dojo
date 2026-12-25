@@ -227,13 +227,30 @@ class Contacts:
 				best_y = hit.position.y
 		return best
 
+	# Under the ring-out line, or past the kill line beyond the end of the lane.
+	static func is_out(stage: Node3D, at: Vector3) -> bool:
+		if stage.has_method(&"is_out_of_bounds"):
+			return stage.is_out_of_bounds(at)
+		var local := stage.to_local(at)
+		return local.y < stage.kill_y or absf(local.x) > (stage.OPEN_LIMIT if &"OPEN_LIMIT" in stage else stage.kill_x)
+
+	# No body, alive or knocked out, may pass through a solid or stay in one. A
+	# knocked-out body lies in view for about 3 s (5bfIZyc1oE0 B 7442-7622).
+	# True when the body was put somewhere else on this tick.
+	static func guard_body(stage: Node3D, fighter: ActiveRagdollFighter, dt: float) -> bool:
+		if rescue_tunnelled(stage, fighter) or free_buried(stage, fighter, dt):
+			return true
+		expel_limbs(fighter, dt)
+		return false
+
 	# FT-4: a pelvis that passes through the top face of a solid WORLD floor has
 	# tunnelled. Put the fighter back at once, before any KO plane (the stage's
 	# or the mode's) can score it. Entering the space under a floor from the
 	# side is a legal fall and never sets the crossing flag.
 	const RESCUE_DEPTH := 0.35
+	const LYING := 0.15 # m from the floor to the hips of a body that lies on it
 
-	static func rescue_tunnelled(fighter: ActiveRagdollFighter) -> bool:
+	static func rescue_tunnelled(stage: Node3D, fighter: ActiveRagdollFighter) -> bool:
 		var p := fighter.pelvis.global_position
 		var prev: Vector3 = fighter.get_meta(&"_floor_prev", p)
 		fighter.set_meta(&"_floor_prev", p)
@@ -243,14 +260,23 @@ class Contacts:
 			crossed = not cast_support(space, prev, p, ActiveRagdollFighter.WORLD).is_empty()
 		if not crossed:
 			return false
+		# With no end walls a body can leave the stage, and under the ring-out line
+		# it has: 5bfIZyc1oE0 scores that fall at B 4601-4607. Where end walls close
+		# the lane there is no way down, so nothing below the floor is a fall.
+		if not stage.has_node("Walls") and is_out(stage, p):
+			fighter.set_meta(&"_floor_crossed", false)
+			return false
 		var hit := cast_support(space, p + Vector3.UP * 12.0, p, ActiveRagdollFighter.WORLD)
 		fighter.set_meta(&"_floor_crossed", not hit.is_empty())
-		if hit.is_empty() or p.y > hit.position.y - RESCUE_DEPTH or not fighter._last_safe_pos.is_finite():
+		if hit.is_empty() or p.y > hit.position.y - RESCUE_DEPTH:
 			return false
 		# A carried fighter follows the carrier, who is rescued instead.
 		if is_instance_valid(fighter.held_by):
 			return false
-		var safe := fighter._last_safe_pos
+		if fighter.health <= 0: # lies where it fell, and does not stand up
+			_shift(fighter, Vector3.UP * (hit.position.y + LYING - p.y))
+			return true
+		var safe := fighter._last_safe_pos if fighter._last_safe_pos.is_finite() else hit.position as Vector3
 		# The deck sweep can mark a body already inside the rock as standing.
 		# Whatever solid covers the safe point carries the fighter instead.
 		var cover := cast_support(space, safe + Vector3.UP * 12.0, safe, ActiveRagdollFighter.WORLD)
@@ -259,6 +285,60 @@ class Contacts:
 		print("[FALL_RESCUE] fighter=%s from=%s to=%s" % [fighter.name, p, safe])
 		_stand_at(fighter, space, safe)
 		return true
+
+	# Hips inside a wall, a house or a cliff. The solid carries the body above every
+	# ring-out line, so no fall ends it, and contacts push towards whichever face
+	# is nearest, which can lead further in. Hips that went through a face at speed
+	# come back out of it. Hips that were never seen outside, or that stay in for
+	# this long, go to the nearest free place.
+	const BURIED_TIME := 0.5 # s. LIMB_EXIT clears 1.5 m by then.
+
+	static func free_buried(stage: Node3D, fighter: ActiveRagdollFighter, dt: float) -> bool:
+		var space := fighter.get_world_3d().direct_space_state
+		var hip := fighter.pelvis.global_position
+		if is_instance_valid(fighter.held_by) or not _is_solid(space, hip):
+			fighter.set_meta(&"_buried_time", 0.0)
+			return false
+		var buried: float = fighter.get_meta(&"_buried_time", 0.0) + dt
+		fighter.set_meta(&"_buried_time", buried)
+		if fighter.pelvis.has_meta(&"_outside"):
+			var face := _world_ray(space, fighter.pelvis.get_meta(&"_outside"), hip)
+			var depth: float = (face.position - hip).dot(face.normal) if face else 0.0
+			if depth > RESCUE_DEPTH:
+				_shift(fighter, face.normal * (depth + LYING))
+				return true
+			if buried < BURIED_TIME:
+				return false
+		elif is_out(stage, hip):
+			return false # put down past the kill line, which decides
+		var free := _nearest_air(stage, space, hip)
+		print("[BURIED] fighter=%s from=%s to=%s" % [fighter.name, hip, free])
+		if fighter.health > 0:
+			_stand_at(fighter, space, free)
+		else:
+			_shift(fighter, free - hip)
+		return true
+
+	# Straight up, or level towards the middle of the lane, whichever is nearer.
+	static func _nearest_air(stage: Node3D, space: PhysicsDirectSpaceState3D, from: Vector3) -> Vector3:
+		var room := PhysicsShapeQueryParameters3D.new()
+		var body := BoxShape3D.new()
+		body.size = Vector3(0.7, 1.5, 0.4) # a standing fighter, hips in the middle
+		room.shape = body
+		room.collision_mask = ActiveRagdollFighter.WORLD
+		var inward := Vector3.LEFT * signf(from.x - stage.global_position.x)
+		for step in range(1, 1000):
+			for way: Vector3 in [Vector3.UP, inward]:
+				room.transform.origin = from + way * 0.1 * step
+				if space.intersect_shape(room, 1).is_empty():
+					return room.transform.origin
+		return from
+
+	static func _is_solid(space: PhysicsDirectSpaceState3D, at: Vector3) -> bool:
+		var probe := PhysicsPointQueryParameters3D.new()
+		probe.position = at
+		probe.collision_mask = ActiveRagdollFighter.WORLD
+		return not space.intersect_point(probe, 1).is_empty()
 
 	# A limb driven into a corner by the joint motors can stay inside a solid
 	# after the solver has given up, or end up under a thin floor. Steer it back
@@ -271,18 +351,15 @@ class Contacts:
 		var free := not (is_instance_valid(fighter.held_by) or is_instance_valid(fighter.carrying) or is_instance_valid(fighter.grip))
 		var space := fighter.get_world_3d().direct_space_state
 		var hip := fighter.pelvis.global_position
-		var probe := PhysicsPointQueryParameters3D.new()
-		probe.collision_mask = ActiveRagdollFighter.WORLD
 		for part in fighter._parts:
 			var p := part.global_position
 			var outside: Vector3 = part.get_meta(&"_outside", p)
 			var last: Vector3 = part.get_meta(&"_limb_prev", p)
 			part.set_meta(&"_limb_prev", p)
-			if last.distance_to(p) > LIMB_STEP:
+			var embedded := _is_solid(space, p)
+			if last.distance_to(p) > LIMB_STEP and not embedded:
 				outside = p
 				part.set_meta(&"_outside", p)
-			probe.position = p
-			var embedded := not space.intersect_point(probe, 1).is_empty()
 			var entry := {}
 			if not outside.is_equal_approx(p):
 				entry = _world_ray(space, outside, p)
@@ -340,14 +417,38 @@ class Contacts:
 			fighter._parts[i].set_meta(&"_outside", at.origin)
 			fighter._parts[i].set_meta(&"_limb_prev", at.origin)
 			fighter._parts[i].set_meta(&"_inside_t", 0.0)
+			fighter._parts[i].set_meta(&"_side_deck", 0)
 		for i in gear.size():
 			_place(prop._parts[i], hand.global_transform * gear[i])
-		fighter._prev_pelvis_y = hip.y
 		fighter.set_meta(&"floor_rescues", int(fighter.get_meta(&"floor_rescues", 0)) + 1)
+		_forget_path(fighter)
+
+	# The body did not travel here, so no crossing or timer carries over.
+	static func _forget_path(fighter: ActiveRagdollFighter) -> void:
+		var hip := fighter.pelvis.global_position
+		fighter._prev_pelvis_y = hip.y
 		fighter.set_meta(&"_floor_prev", hip)
 		fighter.set_meta(&"_floor_crossed", false)
 		fighter.set_meta(&"_deck_prev", hip)
 		fighter.set_meta(&"_deck_face", -INF)
+		fighter.set_meta(&"_buried_time", 0.0)
+		fighter.set_meta(&"_sag_time", 0.0)
+
+	# Move a body in the pose it has. Whatever it holds comes along, or the joint
+	# between them would jerk.
+	static func _shift(fighter: ActiveRagdollFighter, by: Vector3) -> void:
+		var way := by.normalized()
+		var moved: Array = fighter._parts.duplicate()
+		if is_instance_valid(fighter.held_prop):
+			moved.append_array(fighter.held_prop._parts)
+		if is_instance_valid(fighter.carrying):
+			moved.append_array(fighter.carrying._parts)
+		for part: RigidBody3D in moved:
+			part.global_position += by
+			part.linear_velocity -= way * minf(part.linear_velocity.dot(way), 0.0)
+			part.reset_physics_interpolation()
+			part.set_meta(&"_outside", part.global_position)
+		_forget_path(fighter)
 
 	static func _place(part: RigidBody3D, at: Transform3D) -> void:
 		part.global_transform = at
@@ -356,35 +457,60 @@ class Contacts:
 		part.reset_physics_interpolation()
 
 	# Loose equipment gets the same guarantee. The centre of a prop, a chained
-	# part or a dodgeball can only cross a solid face by tunnelling, so return it
+	# part or a dodgeball can only sink into a solid by tunnelling, so return it
 	# to the face it went through. A deck it was told to drop through stays open.
 	static func contain_props(stage: Node3D) -> void:
 		var world := stage.get_world_3d()
 		for prop: WeaponProp in stage.get_tree().get_nodes_in_group(WeaponProp.GROUP):
 			if prop.get_world_3d() == world:
-				_contain(prop, prop._parts, is_instance_valid(prop.holder) or prop.freeze)
+				_contain(stage, prop, prop._parts, is_instance_valid(prop.holder) or prop.freeze)
 		for ball: RigidBody3D in stage.get_tree().get_nodes_in_group(&"contained"):
 			if ball.get_world_3d() == world:
-				_contain(ball, [ball], ball.freeze)
+				_contain(stage, ball, [ball], ball.freeze)
 
-	static func _contain(root: RigidBody3D, parts: Array, guided: bool) -> void:
+	# A fighter that stands on a staff presses the 4 cm shaft a few millimetres
+	# past its centre into the floor. The solver holds it there against the load.
+	# Lifting it out would drop the fighter on it again, over and over.
+	const SQUEEZE := 0.05 # m
+
+	static func _contain(stage: Node3D, root: RigidBody3D, parts: Array, guided: bool) -> void:
 		var space := root.get_world_3d().direct_space_state
 		for part: RigidBody3D in parts:
 			var p := part.global_position
 			var prev: Vector3 = part.get_meta(&"_solid_prev", p)
+			# The last place in open air. It waits while the part is squeezed, so
+			# one that sinks slowly is measured from the face, not from last tick.
+			var clear: Vector3 = part.get_meta(&"_solid_clear", Vector3.INF)
 			part.set_meta(&"_solid_prev", p)
-			if guided or p.is_equal_approx(prev) or p.distance_to(prev) > 2.0:
+			if guided or not clear.is_finite() or p.distance_to(prev) > 2.0:
+				if not _is_solid(space, p):
+					part.set_meta(&"_solid_clear", p)
+				elif not guided and not clear.is_finite():
+					# It appeared inside, or a hand let go of it there.
+					_unwedge(root, parts, Vector3.LEFT * signf(p.x - stage.global_position.x), [])
 				continue
-			var ray := PhysicsRayQueryParameters3D.create(prev, p, WeaponProp.WORLD)
+			if p.is_equal_approx(clear):
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(clear, p, WeaponProp.WORLD)
 			ray.hit_back_faces = false # one-way decks stay open from below
 			var open: Array[RID] = []
 			for body: RigidBody3D in [root, part]:
 				open.append_array(body.get_meta(&"_open_decks", []))
 			ray.exclude = open
 			var hit := space.intersect_ray(ray)
-			if hit.is_empty():
+			var normal: Vector3 = hit.get("normal", Vector3.UP)
+			var depth: float = (hit.position - p).dot(normal) if hit else 0.0
+			if hit and depth <= SQUEEZE:
 				continue
-			var normal: Vector3 = hit.normal
+			if hit and not clear.is_equal_approx(prev):
+				# Squeezed for a while, then moved on. Past the end of the face it
+				# has left the solid; the straight line from there cuts the corner.
+				ray.from = p + normal * (depth + 0.02)
+				if space.intersect_ray(ray).is_empty() and not _is_solid(space, p):
+					hit = {}
+			if hit.is_empty():
+				part.set_meta(&"_solid_clear", p)
+				continue
 			var back: Vector3 = hit.position + normal * 0.08
 			# The root brings its chain along. A chained part returns alone.
 			for moved: RigidBody3D in (parts if part == root else [part]):
@@ -392,6 +518,7 @@ class Contacts:
 				moved.linear_velocity -= normal * minf(moved.linear_velocity.dot(normal), 0.0)
 				moved.angular_velocity *= 0.5
 			part.set_meta(&"_solid_prev", back)
+			part.set_meta(&"_solid_clear", back)
 			root.set_meta(&"solid_returns", int(root.get_meta(&"solid_returns", 0)) + 1)
 			# A long prop can come to rest with its ends still in the rock. The
 			# solver then drives the centre back in, over and over. Free it whole.
@@ -418,7 +545,7 @@ class Contacts:
 		query.collision_mask = WeaponProp.WORLD
 		query.exclude = open
 		var from := root.global_position
-		for step in 32:
+		for step in 80: # an end wall is up to 6.8 m deep
 			for way: Vector3 in [normal, Vector3.UP]:
 				var to := from + way * 0.1 * step
 				var path := PhysicsRayQueryParameters3D.create(from, to, WeaponProp.WORLD)
@@ -438,6 +565,7 @@ class Contacts:
 					for i in parts.size():
 						_place(parts[i], targets[i])
 						parts[i].set_meta(&"_solid_prev", targets[i].origin)
+						parts[i].set_meta(&"_solid_clear", targets[i].origin)
 					return true
 		return false
 
@@ -468,12 +596,9 @@ class Contacts:
 					prop.collision_mask |= MOVING
 		var dt := stage.get_physics_process_delta_time()
 		for fighter: ActiveRagdollFighter in stage.get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
-			if fighter.get_world_3d() != stage.get_world_3d() or fighter.health <= 0:
+			if fighter.get_world_3d() != stage.get_world_3d() or guard_body(stage, fighter, dt):
 				continue
-			if rescue_tunnelled(fighter):
-				continue
-			expel_limbs(fighter, dt)
-			if stage.is_out_of_bounds(fighter.pelvis.global_position):
+			if fighter.health > 0 and stage.is_out_of_bounds(fighter.pelvis.global_position):
 				fighter.receive_hit(fighter, fighter.health, fighter.pelvis.linear_velocity, false)
 				continue
 			sync_one_way_support(stage, fighter, moving, false, dt)
@@ -513,20 +638,7 @@ class Contacts:
 				var at := Vector3(p.x + side, p.y, p.z)
 				over = over and not cast_support(space, Vector3(at.x, face + 0.3, at.z), at, ActiveRagdollFighter.PLATFORM).is_empty()
 			if inner or over:
-				var lift := Vector3.UP * (face + DECK_DIP - p.y)
-				# Whatever the fighter holds rises too, or its joint would jerk.
-				var moved: Array = fighter._parts.duplicate()
-				if is_instance_valid(fighter.held_prop):
-					moved.append_array(fighter.held_prop._parts)
-				if is_instance_valid(fighter.carrying):
-					moved.append_array(fighter.carrying._parts)
-				for part: RigidBody3D in moved:
-					part.global_position += lift
-					part.linear_velocity.y = maxf(part.linear_velocity.y, 0.0)
-					part.reset_physics_interpolation()
-					part.set_meta(&"_outside", part.global_position)
-				fighter._prev_pelvis_y = p.y + lift.y
-				fighter.set_meta(&"_deck_prev", p + lift)
+				_shift(fighter, Vector3.UP * (face + DECK_DIP - p.y))
 				fighter.set_meta(&"deck_catches", int(fighter.get_meta(&"deck_catches", 0)) + 1)
 			face = -INF
 		fighter.set_meta(&"_deck_face", face)
