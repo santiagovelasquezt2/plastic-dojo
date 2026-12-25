@@ -115,7 +115,7 @@ func _run() -> void:
 		var mix: Array = [["ps5", "xbox"], ["xbox", "ps5", "bot"], ["kb", "ps5", "xbox", "bot"], ["ps5", "ps5"]][m]
 		await _case("unplug in winner hold " + MODES[m], MODES[m], mix, _unplug_winner)
 	await _case("unplug all, serial reconnect shuffled", "Dodgeball", ["ps5", "xbox", "ps5", "xbox"], _unplug_all)
-	await _case("unplug all identical, claim prompt", "Capture the Fish", ["xbox", "xbox", "xbox"], _claim, false)
+	await _case("unplug all identical, silent claim", "Capture the Fish", ["xbox", "xbox", "xbox"], _claim, false)
 
 	await _case("release during KO delay DM 3P", "Deathmatch", ["ps5", "kb", "xbox"], _ko_release)
 	for m in MODES.size():
@@ -128,8 +128,8 @@ func _run() -> void:
 	await _case("pause then pauser drops Dodgeball", "Dodgeball", ["xbox", "ps5"], _pause_drop)
 	await _case("release and press while paused", "Deathmatch", ["ps5", "kb"], _pause_release)
 
-	await _case("bot takeover mid carry fish", "Capture the Fish", ["ps5", "xbox"], _takeover)
-	await _case("bot takeover mid carry ball", "Dodgeball", ["ps5", "xbox", "ps5"], _takeover)
+	await _case("new pad takes a CPU seat mid carry fish", "Capture the Fish", ["ps5", "bot"], _takeover)
+	await _case("new pad takes a CPU seat mid carry ball", "Dodgeball", ["ps5", "bot", "ps5"], _takeover)
 	await _case("Start mashing Deathmatch", "Deathmatch", ["ps5", "kb", "ps5", "xbox"], _mash_start)
 	await _case("Start mashing Fish", "Capture the Fish", ["xbox", "xbox"], _mash_start)
 	for m in MODES.size():
@@ -340,30 +340,42 @@ func _park_bots() -> void:
 		_f(seat).process_mode = Node.PROCESS_MODE_DISABLED
 
 
-func _expect_missing(seat: int, tag: String) -> void:
-	_check(paused, "unplug pauses " + tag)
+## A lost pad is silent (main 1cdc1cf7): no pause, no card, the seat is kept.
+func _expect_missing(seat: int, tag: String, held := false) -> void:
+	_check(paused == held, "unplug leaves the pause alone " + tag, paused)
+	_check(arena.hud.controller.visible == held, "unplug shows nothing " + tag)
 	_check(pads.disconnected(seat) and pads.seat_device(seat) == -1, "reservation kept " + tag)
-	_check(arena._pause._reported_missing == [seat], "card names the missing seat " + tag, arena._pause._reported_missing)
 
 
 func _expect_back(seat: int, tag: String) -> void:
 	_check(pads.seat_device(seat) == devices[seat].id, "same seat back " + tag, [pads.seat_device(seat), devices[seat].id])
-	_check(not paused, "reconnect resumes " + tag)
+	_check(not paused, "reconnect leaves play alone " + tag)
 
 
 func _ko(attacker: int, victim: int) -> void:
 	_f(victim).spawn_shield = 0
 	_f(victim).receive_hit(_f(attacker), 100, Vector3.UP * 2, false)
 	await _ticks(2)
-	_check(arena._reset_delay > 0, "setup KO")
+	_check(arena._respawn_ticks[victim] > 0 and arena._reset_delay == 0, "setup KO")
 
 
-func _until_respawn(old: Fighter) -> void:
+## Only the seat that lost its fighter gets a new one (main 1ea1490a).
+func _until_respawn(seat: int, old: Fighter, others: Dictionary) -> void:
 	for i in hz * 6:
-		if arena._reset_delay == 0 and (not is_instance_valid(old) or arena.fighters[0] != old):
+		if not is_instance_valid(old):
 			break
 		await physics_frame
-	_check(arena._reset_delay == 0 and not is_instance_valid(old), "match proceeds to respawn")
+	_check(not is_instance_valid(old) and _f(seat).health > 0, "the seat respawns", seat + 1)
+	for other: int in others:
+		_check(is_instance_valid(others[other]) and _f(other) == others[other], "the others play on", other + 1)
+
+
+func _others(seat: int) -> Dictionary:
+	var out := {}
+	for other in arena.fighters.size():
+		if other != seat:
+			out[other] = _f(other)
+	return out
 
 
 ## Why a fighter does or does not answer.
@@ -378,7 +390,7 @@ func _state(seat: int) -> Dictionary:
 ## Buttons are ignored while a knockout resolves.
 func _until_playing() -> void:
 	for i in hz * 4:
-		if arena._reset_delay <= 0:
+		if arena._reset_delay <= 0 and arena.fighters.all(func(f: Fighter) -> bool: return f.health > 0):
 			break
 		await physics_frame
 
@@ -533,7 +545,7 @@ func _unplug_prop() -> void:
 	_unplug(seat)
 	_expect_missing(seat, "carry")
 	await _wait(.2)
-	_check(arena.mode.carrier == seat, "carry survives the pause")
+	_check(arena.mode.carrier == seat, "carry survives the lost pad")
 	await _replug(seat)
 	_expect_back(seat, "carry")
 	await _wait(.6)
@@ -564,7 +576,7 @@ func _unplug_held(victim_drops: bool) -> void:
 	_expect_missing(gone, "hold")
 	var link := _f(holder).carrying
 	await _wait(.2)
-	_check(_f(holder).carrying == link, "hold frozen while paused")
+	_check(_f(holder).carrying == link, "hold survives the lost pad")
 	await _replug(gone)
 	_expect_back(gone, "hold")
 	await _wait(.3)
@@ -581,19 +593,19 @@ func _unplug_held(victim_drops: bool) -> void:
 
 func _unplug_ko() -> void:
 	var seat: int = _pad_seats()[1]
-	var other := 0
 	_stick(seat, 1.0)
 	_button(seat, &"guard", true)
-	var old := _f(0)
-	await _ko(other, seat)
+	var old := _f(seat)
+	var others := _others(seat)
+	await _ko(0, seat)
 	_unplug(seat)
 	_expect_missing(seat, "KO")
-	var delay := arena._reset_delay
-	await _wait(2.0)
-	_check(arena._reset_delay == delay and _f(0) == old, "respawn clock frozen while unplugged", [delay, arena._reset_delay])
+	var delay := arena._respawn_ticks[seat]
+	await _wait(1.0)
+	_check(absi(delay - arena._respawn_ticks[seat] - hz) <= 1, "respawn clock runs while unplugged", [delay, arena._respawn_ticks[seat]])
 	await _replug(seat)
 	_expect_back(seat, "KO")
-	await _until_respawn(old)
+	await _until_respawn(seat, old, others)
 	await _ticks(4)
 	_quiet(seat, "KO then replug")
 	await _assert_drivable(seat, "KO unplug")
@@ -622,7 +634,7 @@ func _unplug_winner() -> void:
 			break
 		await physics_frame
 	_check(finished_count == 1, "winner hold finishes with a pad missing", finished_count)
-	# The next match waits for the missing owner, then runs clean.
+	# The next match starts without waiting and keeps the seat for its owner.
 	var mode := arena.mode_name
 	var count := arena.player_count
 	var bots := arena.bot_seats.duplicate()
@@ -634,7 +646,7 @@ func _unplug_winner() -> void:
 	arena.bot_seats.assign(bots)
 	root.add_child(arena)
 	arena._pause.check_reservations()
-	_check(paused, "rematch waits for the missing pad")
+	_expect_missing(seat, "rematch")
 	await _replug(seat)
 	_expect_back(seat, "rematch")
 	await _ticks(4)
@@ -650,14 +662,15 @@ func _unplug_all() -> void:
 	await _ticks(3)
 	for seat: int in seats:
 		_unplug(seat)
-	_check(paused, "all unplugged pauses")
+	for seat: int in seats:
+		_expect_missing(seat, "all")
 	var back := seats.duplicate()
 	back.reverse()
 	back.push_front(back.pop_at(1))
 	for i in back.size():
 		await _replug(back[i])
 		_check(pads.seat_device(back[i]) == devices[back[i]].id, "shuffled reconnect seat", back[i] + 1)
-		_check(paused == (i < back.size() - 1), "resumes only when all are back", [i, paused])
+		_check(not paused, "play goes on", i)
 	await _wait(.5)
 	for seat: int in seats:
 		_quiet(seat, "after mass replug")
@@ -668,24 +681,25 @@ func _unplug_all() -> void:
 func _claim() -> void:
 	_unplug(1)
 	_unplug(2)
-	_check(paused, "two identical pads out")
-	# The prompt cannot tell these apart, so each pad presses to claim.
+	_expect_missing(1, "two identical pads")
+	_expect_missing(2, "two identical pads")
+	# Nothing tells these apart, so a press takes the lowest seat it may own.
 	_connect(2)
 	_connect(1)
 	await _ticks(maxi(4, hz / 15))
-	_check(paused and not pads.claim_seats().is_empty(), "ambiguous pads are prompted", pads.claim_seats())
-	# Player 3 picks up first: walk the prompt to seat 3, then confirm.
-	for seat: int in [2, 1]:
+	_check(not paused and not arena.hud.controller.visible, "look-alikes come back silently")
+	_check(pads.claim_seats() == [1, 2], "both seats wait for a press", pads.claim_seats())
+	# Player 3's old pad is picked up first.
+	var first: int = devices[2].id
+	devices[2].id = devices[1].id
+	devices[1].id = first
+	for seat: int in [1, 2]:
 		var id: int = devices[seat].id
-		if pads.claim_seat != seat:
-			pads.simulate_button(id, JOY_BUTTON_DPAD_RIGHT, true)
-			pads.simulate_button(id, JOY_BUTTON_DPAD_RIGHT, false)
-		_check(pads.claim_seat == seat, "prompt reaches the seat", [pads.claim_seat, seat])
 		pads.simulate_button(id, JOY_BUTTON_X, true)
 		pads.simulate_button(id, JOY_BUTTON_X, false)
 		await _ticks(2)
-		_check(pads.seat_device(seat) == id, "claim gives the prompted seat", [seat + 1, pads.seat_device(seat), id])
-	_check(not paused, "claims resume the match")
+		_check(pads.seat_device(seat) == id, "a press takes the lowest open seat", [seat + 1, pads.seat_device(seat), id])
+	_check(pads.claim_seats().is_empty(), "nothing left to claim")
 	await _ticks(4)
 	for seat in 3:
 		_check(_f(seat).action != &"punch", "claim press is not an attack", seat + 1)
@@ -697,17 +711,18 @@ func _claim() -> void:
 # ------------------------------------------------------------- KO and respawn
 
 func _ko_release() -> void:
-	# The survivor lets go of guard while the KO reset is still running.
+	# The survivor lets go of guard while the other seat waits to respawn.
 	_button(0, &"guard", true)
 	await _wait(.3)
 	_check(_f(0).action == &"guard", "setup survivor guard", _f(0).action)
-	var old := _f(0)
+	var old := _f(1)
+	var others := _others(1)
 	await _ko(0, 1)
 	_button(0, &"guard", false)
 	await _wait(.5)
-	_check(arena._reset_delay > 0, "still in the KO delay")
-	_check(not old._hold and old.action != &"guard", "guard released during KO delay is honoured", [old.action, old._hold])
-	await _until_respawn(old)
+	_check(arena._respawn_ticks[1] > 0, "still in the KO delay")
+	_check(not _f(0)._hold and _f(0).action != &"guard", "guard released during KO delay is honoured", [_f(0).action, _f(0)._hold])
+	await _until_respawn(1, old, others)
 	await _ticks(4)
 	for seat: int in _humans():
 		_quiet(seat, "after KO release")
@@ -718,36 +733,28 @@ func _held_respawn() -> void:
 	var humans := _humans()
 	var survivor: int = humans[0]
 	var victim: int = humans[1]
-	var walker: int = humans.back()
 	_button(survivor, &"guard", true)
 	_button(victim, &"punch", true)
 	_button(victim, &"grab", true)
-	if walker != survivor and walker != victim:
-		_stick(walker, float(_f(walker).facing))
-		_button(walker, &"jump", true)
 	await _wait(.4)
-	var old := _f(0)
+	var old := _f(victim)
+	var others := _others(victim)
 	await _ko(survivor, victim)
-	# Fresh presses inside the delay must be dropped, not replayed.
-	_button(survivor, &"punch", true)
+	# Fresh presses by the downed player must be dropped, not replayed.
 	_button(victim, &"kick", true)
-	await _until_respawn(old)
-	await _park_after_respawn()
+	_button(victim, &"jump", true)
+	await _until_respawn(victim, old, others)
 	for i in hz / 2:
 		await physics_frame
-		for seat: int in humans:
+		for seat: int in [survivor, victim]:
 			_check(_f(seat).action not in [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"jump", &"throw", &"grab"],
 					"phantom action after respawn", [seat + 1, _f(seat).action, i])
-			if failures > 0 and failed_cases.has(context):
-				break
+		if failed_cases.has(context):
+			break
+	_check(_f(survivor).action == &"guard", "the survivor's guard holds through the other's respawn", _f(survivor).action)
 	_button(survivor, &"guard", false)
-	_button(survivor, &"punch", false)
-	_button(victim, &"punch", false)
-	_button(victim, &"grab", false)
-	_button(victim, &"kick", false)
-	if walker != survivor and walker != victim:
-		_button(walker, &"jump", false)
-		_stick(walker, 0)
+	for action: StringName in [&"punch", &"grab", &"kick", &"jump"]:
+		_button(victim, action, false)
 	await _wait(.5)
 	for seat: int in humans:
 		_check(_f(seat).action == &"", "no action fired by the releases", [seat + 1, _f(seat).action])
@@ -755,10 +762,6 @@ func _held_respawn() -> void:
 	for seat: int in humans:
 		await _assert_drivable(seat, "held respawn")
 
-
-func _park_after_respawn() -> void:
-	await physics_frame
-	_park_bots()
 
 
 # ------------------------------------------------------------- pause
@@ -806,10 +809,12 @@ func _pause_drop() -> void:
 	var presser := pauser if dropped == other else other
 	_start(pauser)
 	_unplug(dropped)
-	_expect_missing(dropped, "during pause")
+	_expect_missing(dropped, "during pause", true)
 	_start(presser)
 	await _ticks(2)
-	_check(paused, "Start cannot resume while a pad is missing")
+	_check(not paused, "Start resumes with a pad missing")
+	_start(presser)
+	_check(paused, "and pauses again")
 	await _replug(dropped)
 	_check(pads.seat_device(dropped) == devices[dropped].id, "same seat back during pause")
 	_check(paused and arena._pause._manual, "manual pause survives hotplug")
@@ -820,15 +825,6 @@ func _pause_drop() -> void:
 	for seat: int in _humans():
 		_quiet(seat, "after pause drop")
 		await _assert_drivable(seat, "pause drop")
-	await _wait(.5)
-	# Drop first, then try to pause on top of the disconnect card.
-	_unplug(dropped)
-	_start(presser)
-	await _replug(dropped)
-	if paused:
-		_start(presser)
-		await _ticks(2)
-	_check(not paused, "resume path after drop then Start")
 
 
 func _pause_release() -> void:
@@ -855,39 +851,23 @@ func _pause_release() -> void:
 # ------------------------------------------------------------- chaos
 
 func _takeover() -> void:
-	var toggler := 0
-	if not await _give_prop(1):
+	_park_bots()
+	if not await _give_prop(0):
 		return
-	# Xbox View toggles alone. PlayStation needs R3 plus Create.
-	_stick(1, float(_f(1).facing))
-	await _ticks(3)
-	for round_index in 3:
-		await _until_playing() # A CPU with the ball can knock somebody out.
-		if devices[toggler].type == "ps5":
-			_button(toggler, &"heavy", true)
-		_tap(toggler, &"back")
-		if devices[toggler].type == "ps5":
-			_button(toggler, &"heavy", false)
-		await _ticks(3)
-		_check(1 in arena.bot_seats, "takeover to bot", [round_index, arena.bot_seats, paused, arena._reset_delay, arena.mode.carrier])
-		_check(arena.mode.carrier == -1 or arena.mode.carrier == 1 and _f(1).holding_prop, "carry consistent under bot")
-		_button(1, &"kick", true)
-		_button(1, &"kick", false)
-		await _wait(.5)
-		await _until_playing()
-		if devices[toggler].type == "ps5":
-			_button(toggler, &"heavy", true)
-		_tap(toggler, &"back")
-		if devices[toggler].type == "ps5":
-			_button(toggler, &"heavy", false)
-		_stick(1, 0)
-		await _ticks(3)
-		_check(1 not in arena.bot_seats and arena._brains.is_empty(), "takeover back to human", round_index)
-		_check(arena.mode.carrier == -1 or _f(arena.mode.carrier).holding_prop, "carry link sane")
-		await _wait(.4)
-		_quiet(1, "after takeover")
+	# A pad that was not in the match presses Start and gets the CPU's seat.
+	var bot := _f(1)
+	devices[1] = {type = "xbox", id = -1, serial = "late"}
+	_connect(1)
+	await _ticks(maxi(4, hz / 15))
+	_check(1 in arena.bot_seats and pads.seat_device(1) == -1, "a pad alone changes nothing")
+	_start(1)
+	await _ticks(2)
+	_check(1 not in arena.bot_seats and pads.seat_device(1) == devices[1].id and _f(1) == bot, "takeover from the CPU", arena.bot_seats)
 	_check(not paused, "takeover never pauses")
-	await _wait(.5)
+	bot.process_mode = Node.PROCESS_MODE_INHERIT
+	_check(arena.mode.carrier == 0 and _f(0).holding_prop, "the carry goes on", arena.mode.carrier)
+	await _wait(.4)
+	_quiet(1, "after takeover")
 	await _assert_drivable(1, "takeover")
 
 
