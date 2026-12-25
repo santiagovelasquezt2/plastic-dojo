@@ -19,19 +19,23 @@ func _ready() -> void:
 	for mesh_instance: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		# Editor parts can supply a tint or a procedural mesh via the override.
 		var source := mesh_instance.get_active_material(0) as StandardMaterial3D
-		if not finishes.has(source):
+		# The original's hands are matte beside the glossy clothes.
+		var hand := mesh_instance.get_parent().name in [&"HandL", &"HandR"]
+		var key := [source, hand]
+		if not finishes.has(key):
 			var material := ShaderMaterial.new()
 			material.shader = SELECTOR if selector_finish else match_shader
 			material.set_shader_parameter("pigment", source.albedo_color)
 			material.set_shader_parameter("finish", source.roughness)
+			material.set_shader_parameter("matte", 1.0 if hand else 0.0)
 			if not selector_finish:
 				material.set_shader_parameter("match_fill", match_fill)
 				material.set_shader_parameter("sun_direction", sun_direction)
 			material.set_shader_parameter("surface_grain", GRAIN)
 			if source.albedo_texture:
 				material.set_shader_parameter("print_map", source.albedo_texture)
-			finishes[source] = material
-		mesh_instance.material_override = finishes[source]
+			finishes[key] = material
+		mesh_instance.material_override = finishes[key]
 	if combat_stance:
 		_guard()
 	add_child(ContactShadow.new($Pelvis/ThighL/ShinL/FootL, sun_direction))

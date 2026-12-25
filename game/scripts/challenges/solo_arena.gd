@@ -79,6 +79,9 @@ func setup(stage_id: String, guide := false, track := false) -> void:
 	if guide:
 		_spawn(BAO, Vector3(1.42, .16, 0), -1)
 	elif track and camera.has_method("set_fighters"):
+		# The stage was scaled after the lens entered the tree; keep the
+		# tracker's unit, unrotated basis exactly as in a match.
+		camera.global_basis = Basis.IDENTITY
 		camera.reset_tracking(camera.global_position - Vector3(camera.h_offset, camera.v_offset, 0))
 		camera.set_fighters(fighters)
 		camera.frame_opening(true)
@@ -177,13 +180,10 @@ func tick(dt := 0.0) -> void:
 		player.press(&"grab", _aim(0), true)
 
 
-# In the high deck shots Bao can occupy the bottom quarter of the frame.
-# Start the bank blur just below the projected lane, even during the descent.
+# The stage also does this every frame. Repeat it here so the lens matches the
+# camera within the tick, even during the descent.
 func _frame_decks() -> void:
-	var bank := camera.unproject_position(Vector3.UP * .18)
-	var height := get_viewport().get_visible_rect().size.y
-	var lens: ShaderMaterial = stage.get_node("Lens/Diffusion").material
-	lens.set_shader_parameter("bank_start", clampf(bank.y / height - .025, .718, 1.0))
+	stage.focus_lane(camera)
 	if not player.grip:
 		if not hud.lip.is_empty():
 			hud.lip.clear()
@@ -264,8 +264,8 @@ func _movement() -> Vector2:
 
 
 func _aim(i: int) -> Vector2:
-	var sweep := pads.get_sweep(i)
-	return _movement() if sweep.is_zero_approx() else sweep
+	var movement := _movement()
+	return pads.get_sweep(i) if movement.is_zero_approx() else movement
 
 
 func command(event: InputEvent) -> StringName:

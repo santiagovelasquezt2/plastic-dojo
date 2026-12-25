@@ -2,6 +2,9 @@ extends SceneTree
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const MAIN := preload("res://scenes/main.tscn")
+## Reference fades these five pairs: cOZJkHw1MEw 18.5-28.5 s.
+const FADED := [["Glade", "Capture the Fish"], ["Village", "King of the Hill"],
+		["City Park", "Capture the Fish"], ["City Park", "Dodgeball"], ["Ninja Hideout", "Dodgeball"]]
 var failed := false
 
 
@@ -58,8 +61,14 @@ func _launch_matrix() -> void:
 			menu.stage_index = i
 			menu.mode_index = 0
 			menu.accept()
-			for step in j:
+			for step in menu.MODES.size():
+				if menu.mode_index == j:
+					break
 				menu.move_cursor(1)
+			if [stage, menu.MODES[j]] in FADED:
+				_check(menu.mode_index != j, "%s / %s is faded and cannot be picked" % [stage, menu.MODES[j]])
+				menu.back()
+				continue
 			menu.accept()
 			menu.move_cursor(1)
 			menu.change_setting(1)
@@ -83,7 +92,7 @@ func _launch_matrix() -> void:
 			await process_frame
 			await process_frame
 			_check(menu.visible and not main.has_node("GladeMatch"), label + " exit")
-	_check(launches >= 20, "all four modes on each merged stage")
+	_check(launches == 27, "every pair reference offers launches: %d" % launches)
 	main.free()
 
 

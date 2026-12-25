@@ -16,6 +16,7 @@ const PICKUP := 32
 const PROJECTILE := 64
 const H := 1.70
 const STAFF_GRIP := .42
+const STAFF_REACH := 1.318
 const WHIP_SPEED := 3.4 * TAU
 const HANDLE_HALF := .295
 const LINK := .16
@@ -72,6 +73,7 @@ var _struck: Array[Node] = []
 # this long. A reversal is a new pass at once.
 const WHIRL_REHIT := 0.65
 var _since_hit := INF
+var _socket_side := 1.0  # the holder's facing, eased
 ## The short fish swing pops a fighter after two frames of hitstun.
 var short_swing := false
 ## A hard clay delivery folds a staggered target into a short roll.
@@ -94,6 +96,7 @@ var _rim_offset := Vector3.ZERO
 var _contacts: Array[Contact] = []
 var _drop_lockout := 0.0
 var _dropper: ActiveRagdollFighter = null
+var _ends := PackedVector3Array()
 
 
 class Contact:
@@ -258,6 +261,7 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 	_exclude_source(false)
 	holder = fighter
 	_source = fighter
+	_socket_side = fighter.facing
 	holder.held_prop = self
 	_hand = holder.bodies.LowerArmL if holder.facing > 0 else holder.bodies.LowerArmR
 	_exclude_source(true)
@@ -338,10 +342,12 @@ func _set_grip_offset(offset: float) -> void:
 
 # The physical wrist is the motor pivot. Solve the two-hand centre in
 # chest space, then put the collider and the mesh on that same rigid axis.
-func _staff_socket() -> void:
+func _staff_socket(dt: float) -> void:
 	var chest := holder.bodies.Torso
-	var side := holder.facing
-	var pitch := rotation.z * side
+	# Carry the shaft across the body when the holder turns round, no jump.
+	_socket_side = lerpf(_socket_side, holder.facing, 1 - exp(-dt / .05))
+	var side := _socket_side
+	var pitch := rotation.z
 	var steep := absf(sin(pitch))
 	var centre := chest.global_position
 	centre.x += side * (.07 + .16 * steep)
@@ -349,10 +355,12 @@ func _staff_socket() -> void:
 	centre.z += .26
 	if (not holder._staff_turn or holder._weapon_clock < 0) and holder.action == &"":
 		# On a rising diagonal, lead with the high cap clear of the brim.
-		centre.x += .17 * sin(2 * rotation.z) - side * .11 * steep
+		# On the move it crosses the body instead, where the rear hand can reach it.
+		var ahead := 1 - .8 * holder._staff_run * (1 - holder.staff_lift)
+		centre.x += (.17 * sin(2 * rotation.z) - side * .11 * steep) * ahead - side * .16 * steep * (1 - ahead)
 		centre.z += .065 * steep
 	# Fades by itself when a strike or throw takes over, so the shaft never jumps.
-	centre.y += holder.STAFF_RISE * holder.staff_lift
+	centre.y += holder.STAFF_RISE * holder.staff_lift - holder.staff_drop * (1 - holder.staff_lift) * (1 - holder.STAFF_STEEP * steep)
 	centre.z += .16 * holder.staff_lift
 	if holder.action == &"throw":
 		var pull := smoothstep(0, 4, holder.frame)
@@ -363,8 +371,8 @@ func _staff_socket() -> void:
 			centre.x += side * (-.22 * pull + .43 * cast)
 			centre.y += .08 * (pull - cast)
 	elif holder._weapon_clock >= 0:
-		centre.x += side * .085 * sin(2 * pitch)
-		centre.y += .06 * sin(2 * pitch)
+		centre.x += .085 * sin(2 * pitch)
+		centre.y += side * .06 * sin(2 * pitch)
 	var offset := to_local(centre)
 	$Collision.position = offset
 	$Model.position = offset
@@ -620,7 +628,7 @@ func _physics_process(dt: float) -> void:
 			if kind == &"nunchaku":
 				_close_chain()
 			if kind == &"staff":
-				_staff_socket()
+				_staff_socket(dt)
 			elif kind == &"fish" and holder.action == &"throw":
 				_set_grip_offset(move_toward(_grip_offset, 0, 3.0 * dt))
 			elif kind in [&"crate", &"clay_pot", &"gold_pot"]:
@@ -699,8 +707,49 @@ func _physics_process(dt: float) -> void:
 			_source.moving_cue.emit(&"staff_trail", shape.global_position - tip, shape)
 		elif kind == &"nunchaku" and $FreeHandle.linear_velocity.length() > 5:
 			_source.moving_cue.emit(&"whip_trail", $FreeHandle.to_global(Vector3.LEFT * .29), self)
+	if kind == &"staff":
+		_catch_ends()
 	for part in _parts:
 		_speeds[part] = part.linear_velocity
+
+
+# Continuous detection sweeps the centre, not the spin. A staff that lands on
+# one tip can whip the other through a one-sided deck within a tick. Sweep both
+# tips and stop one that crossed a top face. Rising through a deck stays free.
+func _catch_ends() -> void:
+	if holder or freeze:
+		_ends.clear()
+		return
+	var centre: Vector3 = $Collision.global_position
+	var reach := global_basis.x * STAFF_REACH
+	var ends := PackedVector3Array([centre + reach, centre - reach])
+	var lift := 0.0
+	# Feet can press a resting staff into the floor. That is a shove, not a spin;
+	# lifting it back out against the feet would keep it bouncing forever.
+	var pressed := get_colliding_bodies().any(func(body: Node) -> bool: return body.get_parent() is ActiveRagdollFighter)
+	if _ends.size() == 2 and not sleeping and not pressed:
+		var space := get_world_3d().direct_space_state
+		for i in 2:
+			if ends[i].y >= _ends[i].y:
+				continue
+			var query := PhysicsRayQueryParameters3D.create(_ends[i], ends[i], WORLD, [get_rid()])
+			query.hit_back_faces = false
+			var hit := space.intersect_ray(query)
+			# A shaft hanging below the deck may drop its raised tip back through.
+			if not hit or hit.normal.y < .55 or (centre - hit.position).dot(hit.normal) <= 0:
+				continue
+			lift = maxf(lift, hit.position.y + .042 / hit.normal.y - ends[i].y)
+			var arm := ends[i] - centre
+			var closing: float = (linear_velocity + angular_velocity.cross(arm)).dot(hit.normal)
+			if closing < 0:
+				var turn: float = arm.cross(hit.normal).z
+				var push: Vector3 = hit.normal * -closing / (1.0 / mass + turn * turn * get_inverse_inertia_tensor().z.z)
+				apply_impulse(push, ends[i] - global_position)
+	if lift > 0:
+		global_position.y += lift
+		for i in 2:
+			ends[i].y += lift
+	_ends = ends
 
 
 func _cue(id: StringName, point: Vector3) -> void:
@@ -952,12 +1001,36 @@ func shatter(impulse: float, incoming := Vector3.ZERO) -> bool:
 	debris.scatter(fragments, global_transform, incoming, kind == &"crate", chest_carry, kind == &"gold_pot")
 	if contents:
 		var item := contents.instantiate() as Node3D
-		item.transform = transform
+		item.transform = _contents_pose(item)
 		get_parent().add_child(item)
 	_cue(&"plastic_clack", global_position)
 	shattered.emit(global_position, impulse)
 	queue_free()
 	return true
+
+
+# The open nunchaku is longer than the crate. Lay it level across the middle and
+# slide it off a nearby wall, so no handle starts inside the floor or the wall.
+func _contents_pose(item: Node3D) -> Transform3D:
+	if not item is WeaponProp or item.kind != &"nunchaku":
+		return transform
+	var half := LINK_SPACING + HANDLE_HALF
+	var centre := global_position
+	var space := get_world_3d().direct_space_state
+	var shift := 0.0
+	var walls := 0
+	for side in [-1.0, 1.0]:
+		var query := PhysicsRayQueryParameters3D.create(centre, centre + Vector3.RIGHT * side * half, WORLD, [get_rid()])
+		query.hit_back_faces = false
+		var hit := space.intersect_ray(query)
+		if hit:
+			shift += hit.position.x - side * half - centre.x
+			walls += 1
+	# Between two close walls the chain cannot fit. Split the overlap evenly.
+	if walls > 0:
+		centre.x += shift / walls
+	var pose := Transform3D(Basis.IDENTITY, centre + Vector3.LEFT * LINK_SPACING)
+	return (get_parent() as Node3D).global_transform.affine_inverse() * pose if get_parent() is Node3D else pose
 
 
 func _exit_tree() -> void:

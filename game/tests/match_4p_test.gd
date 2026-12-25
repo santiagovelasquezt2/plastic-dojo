@@ -35,7 +35,7 @@ func _run() -> void:
 	_duel_reference()
 	_brawl()
 	await _matrix()
-	_check(launches == 96, "8 stages x 4 modes x 3 lineups")
+	_check(launches == 81, "27 reference pairs x 3 lineups")
 	print("[4P] %d Hz, %d full rounds, %d active four-seat ticks, mean %.3f ms/tick" % [
 			hz, launches, live_ticks, live_usec / maxf(1, live_ticks) / 1000.0])
 	if not failures:
@@ -131,6 +131,9 @@ func _matrix() -> void:
 	menu.damage_scoring = true
 	for stage in menu.STAGES.size():
 		for game in menu.MODES.size():
+			# Reference fades five pairs. game_modes_test checks that they cannot be picked.
+			if not menu.is_mode_available(stage, game):
+				continue
 			for count in range(2, 5):
 				menu.stage_index = stage
 				menu.mode_index = game

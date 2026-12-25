@@ -2,8 +2,9 @@ extends Control
 ## Multiplayer card. The host owns scene changes after confirmation or Back.
 
 signal back_requested
-## Couch front end only: R1 opens the Quick Match card (not a console Main Menu line).
-signal quick_requested
+## Settings Accept hands off to Select Character (GAP-088). `setup` is match_setup().
+signal select_character_requested(setup: Dictionary)
+## Six-argument API for embedded hosts. Emitted right after the handoff.
 signal confirmed(stage: String, mode: String, team: bool, seconds: int, score_limit: int, damage_scoring: bool)
 
 enum Page { LEVEL, MODE, SETTINGS }
@@ -11,8 +12,8 @@ enum Page { LEVEL, MODE, SETTINGS }
 const STAGES := ["Whale Restaurant", "Lion Temple", "Glade", "Staring Forest",
 		"Village", "City Park", "Windmill", "Ninja Hideout"]
 const MODES := ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
-# Bits in menu order, from research/reference/stages.md section 1.2.
-const AVAILABLE := [15, 15, 11, 15, 13, 3, 15, 7]
+# The reference stage x mode rules. STAGES and MODES share its menu order.
+const Matrix := preload("res://scripts/modes/stage_mode_matrix.gd")
 const CARD := preload("res://scenes/ui/multiplayer.png")
 const ART := [
 	preload("res://scenes/ui/previews.png"), preload("res://scenes/ui/preview_1.png"),
@@ -32,8 +33,6 @@ const SCORE_LIMITS := [0, 1, 2, 3, 4, 5, 10]
 const MODE_WIDTHS := [130, 161, 179, 105]
 const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
 
-## The standalone card retains the captured availability matrix.
-@export var all_modes_on_merged_stages := false
 # Party selection state. Keep the existing confirmed signal for standalone cards.
 @export_range(2, 4) var player_count := 2:
 	set(value): player_count = clampi(value, 2, 4)
@@ -45,8 +44,6 @@ const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
 
-const ControllerMenu := preload("res://scripts/ui/controller_menu.gd")
-var controllers := ControllerMenu.new()
 const Prompts := preload("res://scripts/ui/controller_prompts.gd")
 # Historical standalone cards also accept unregistered synthetic buttons.
 # Real devices and every displayed prompt use the router convention.
@@ -61,6 +58,8 @@ var page := Page.LEVEL
 var team := false
 var score_limit := 0
 var damage_scoring := false
+## Capture the Fish only (research/09c section 4.3). The default is unobserved.
+var allow_player_in_basket := true
 var time_index := 0
 var setting := 0
 var _saved: Array
@@ -74,8 +73,6 @@ var _bold := FontVariation.new()
 func _ready() -> void:
 	Prompts.TV.fit(self)
 	pads.prompts_changed.connect(queue_redraw)
-	add_child(controllers)
-	back_requested.connect(controllers.open)
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = 0.95
 	_bold.spacing_glyph = 2
@@ -89,8 +86,7 @@ static func stage_path(stage: String) -> String:
 
 func is_mode_available(stage: int, mode: int) -> bool:
 	return stage >= 0 and stage < STAGES.size() and mode >= 0 and mode < MODES.size() \
-			and ((AVAILABLE[stage] & (1 << mode)) != 0 or
-				(all_modes_on_merged_stages and ResourceLoader.exists(stage_path(STAGES[stage]))))
+			and Matrix.is_supported(STAGES[stage], MODES[mode])
 
 
 func move_cursor(step: int) -> void:
@@ -113,7 +109,17 @@ func move_cursor(step: int) -> void:
 
 
 func _settings_count() -> int:
-	return 4 if MODES[mode_index] == "Deathmatch" else 3
+	# Row 4 is mode-specific: Damage Scoring or Allow Player In Basket.
+	return 4 if MODES[mode_index] in ["Deathmatch", "Capture the Fish"] else 3
+
+
+func match_setup() -> Dictionary:
+	var mode: String = MODES[mode_index]
+	return {stage = STAGES[stage_index], stage_index = stage_index,
+			mode = mode, mode_index = mode_index, team = team,
+			seconds = time_limits[time_index], score_limit = score_limit,
+			damage_scoring = damage_scoring and mode == "Deathmatch",
+			allow_player_in_basket = allow_player_in_basket or mode != "Capture the Fish"}
 
 
 func change_setting(step: int) -> void:
@@ -126,7 +132,11 @@ func change_setting(step: int) -> void:
 		2:
 			var index := SCORE_LIMITS.find(score_limit) + step
 			score_limit = SCORE_LIMITS[clampi(index, 0, SCORE_LIMITS.size() - 1)]
-		3: damage_scoring = not damage_scoring
+		3:
+			if MODES[mode_index] == "Capture the Fish":
+				allow_player_in_basket = not allow_player_in_basket
+			else:
+				damage_scoring = not damage_scoring
 	queue_redraw()
 
 
@@ -135,17 +145,21 @@ func accept() -> void:
 	match page:
 		Page.LEVEL:
 			page = Page.MODE
+			if not is_mode_available(stage_index, mode_index):
+				mode_index = 0
 			_turn = PI
 		Page.MODE:
 			page = Page.SETTINGS
 			setting = 0
-			_saved = [team, time_index, score_limit, damage_scoring]
+			_saved = [team, time_index, score_limit, damage_scoring, allow_player_in_basket]
 			_slide = 1.0
 		Page.SETTINGS:
 			_saved.clear()
 			page = Page.MODE
-			confirmed.emit(STAGES[stage_index], MODES[mode_index], team,
-					time_limits[time_index], score_limit, damage_scoring and mode_index == 0)
+			var setup := match_setup()
+			select_character_requested.emit(setup)
+			confirmed.emit(setup.stage, setup.mode, setup.team,
+					setup.seconds, setup.score_limit, setup.damage_scoring)
 	queue_redraw()
 
 
@@ -158,6 +172,7 @@ func back() -> void:
 			time_index = _saved[1]
 			score_limit = _saved[2]
 			damage_scoring = _saved[3]
+			allow_player_in_basket = _saved[4]
 			page = Page.MODE
 		Page.MODE:
 			page = Page.LEVEL
@@ -166,28 +181,13 @@ func back() -> void:
 	queue_redraw()
 
 
-func _has_quick() -> bool:
-	return quick_requested.get_connections().size() > 0
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
 	var action := pads.ui_action(event)
 	if event is InputEventJoypadButton and not pads.has_pads():
 		action = pads.ui_action(event, circle_selects)
-	if page != Page.SETTINGS and action == &"ui_next" and _has_quick():
-		VoiceBank.cue(&"menu.accept")
-		quick_requested.emit()
-	elif page != Page.SETTINGS and action == &"ui_preset":
-		VoiceBank.cue(&"menu.accept")
-		controllers.open(true)
-	elif page != Page.SETTINGS and event.is_pressed() and not event.is_echo() and (
-			(event is InputEventJoypadButton and pads.event_action(event) in [&"pause", &"punch"]) or
-			(event is InputEventKey and Router.Actions.key(event) == KEY_TAB)):
-		VoiceBank.cue(&"menu.accept")
-		controllers.open()
-	elif action == &"ui_down":
+	if action == &"ui_down":
 		move_cursor(1)
 	elif action == &"ui_up":
 		move_cursor(-1)
@@ -255,8 +255,8 @@ func _draw() -> void:
 		_stamp(TYPE, Rect2(210, i * 44, 180, 41), 932, ROW_Y[i], Color(1, 1, 1, alpha))
 	if page == Page.SETTINGS:
 		_draw_settings()
-	elif not controllers.visible:
-		Prompts.draw(self, pads, &"main_quick" if _has_quick() else &"main", Vector2(723, 674))
+	else:
+		Prompts.draw(self, pads, &"main", Vector2(723, 674))
 
 
 func _draw_settings() -> void:
@@ -268,12 +268,21 @@ func _draw_settings() -> void:
 	_stamp(TYPE, Rect2(210, mode_index * 44, 180, 41), 648 - MODE_WIDTHS[mode_index] * .5, 159)
 	for i in _settings_count():
 		var y := 258 + i * 58
-		_stamp(OPTIONS, Rect2(200 if setting == i else 0, i * 44, 200, 41), 507, y - 21)
+		var basket: bool = i == 3 and MODES[mode_index] == "Capture the Fish"
+		if basket:
+			# No pre-rendered lettering exists for this row.
+			draw_string_outline(_bold, Vector2(307, y + 8), "Allow Player In Basket",
+					HORIZONTAL_ALIGNMENT_RIGHT, 414, Prompts.TV.BODY, 6, Color("250d03"))
+			draw_string(_bold, Vector2(307, y + 8), "Allow Player In Basket",
+					HORIZONTAL_ALIGNMENT_RIGHT, 414, Prompts.TV.BODY,
+					Color("ff9617") if setting == i else Color.WHITE)
+		else:
+			_stamp(OPTIONS, Rect2(200 if setting == i else 0, i * 44, 200, 41), 507, y - 21)
 		_stamp(BUTTONS, Rect2(160, 0, 132, 45), 765, y - 23)
 		_stamp(BUTTONS, Rect2(89, 5, 22, 30), 740, y - 15)
 		_stamp(BUTTONS, Rect2(119, 5, 22, 30), 900, y - 15)
 		if i == 0 or i == 3:
-			var active := team if i == 0 else damage_scoring
+			var active := team if i == 0 else (allow_player_in_basket if basket else damage_scoring)
 			draw_string(_bold, Vector2(765, y + 8), "Yes" if active else "No",
 					HORIZONTAL_ALIGNMENT_CENTER, 132, Prompts.TV.BODY, Color.BLACK)
 		elif i == 1:

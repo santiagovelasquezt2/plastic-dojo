@@ -713,7 +713,8 @@ func _multi_pad() -> void:
 	await _ticks()
 	_check(fighter._axis > 0.0, "walking before unplug", fighter._axis)
 	pads.simulate_disconnect(5)
-	_check(paused, "unplug pauses")
+	# Reference shows nothing for a lost pad. silent_hotplug_test covers the rule.
+	_check(not paused, "unplug is silent")
 	_check(fighter._axis == 0.0 and not fighter.free_pose, "unplug stops", fighter._axis)
 	for i in 5:
 		await process_frame
@@ -770,6 +771,22 @@ func _staff() -> void:
 			turned += angle_difference(last, staff.rotation.z)
 			last = staff.rotation.z
 		_check(turned > TAU * 1.7, label + " whirl", turned / TAU)
+		# Free Pose keeps the weapon on the right stick (reference challenge guide).
+		_stick(4, false, Vector2(-.7, .7))
+		_stick(4, true, Vector2(.5, .85))
+		_trigger(4, 1.0)
+		await _ticks(roundi(.45 * hz))
+		_check(fighter.free_pose, label + " poses while armed")
+		_check(absf(angle_difference(staff.rotation.z, Vector2(.5, .85).angle())) < .2, label + " swings while posing", staff.rotation.z)
+		_trigger(4, 0.0)
+		# "THROW by AIMING with the left stick". The right one is still pushed.
+		_stick(4, false, Vector2(-.6, .8))
+		_stick(4, true, Vector2.RIGHT)
+		await _ticks()
+		_check(pads.get_aim(0).x < -.3 and arena._aim(0).x < -.3, label + " left stick aims first", [pads.get_aim(0), arena._aim(0)])
+		_stick(4, false, Vector2.ZERO)
+		await _ticks()
+		_check(pads.get_aim(0).x > .9, label + " right stick aims alone", pads.get_aim(0))
 		_check(fighter.held_prop == staff, label + " grip kept")
 		_neutral(4)
 		if alone:

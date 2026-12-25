@@ -238,12 +238,12 @@ func _check_host() -> void:
 	_check(is_equal_approx(music._duck_db, -7), "existing VoiceBank")
 	music._process(.4)
 	sibling.free()
-	host.menu.controllers.open_scene.emit("res://scenes/ui/character_editor.tscn")
+	host._open_scene("res://scenes/ui/character_editor.tscn")
 	_check(music.current_cue == &"editor", "editor slots")
 	host.get_node("CharacterEditor").back_requested.emit()
 	_check(music.current_cue == &"menu", "leave editor")
 	await process_frame
-	host.menu.controllers.open_scene.emit("res://scenes/challenges/solo_challenges.tscn")
+	host._open_scene("res://scenes/challenges/solo_challenges.tscn")
 	var solo = host.get_node("SoloChallenges")
 	_check(music.current_cue == &"menu", "solo list")
 	for row in [0, 1, 2, 4]:

@@ -1,38 +1,23 @@
 extends "res://scripts/ui/controller_panel.gd"
+## Title > Options, and the control pages behind Pause > Controls.
 
 signal closed
-signal identify(seat: int, lit: bool)
+signal credits_requested
 
-enum Row { SWAP, RUMBLE, INTENSITY, DEADZONE, OVERSCAN, MATCH_HINTS, IDENTIFY }
-const LABELS := ["Swap confirm/back", "Rumble", "Intensity", "Stick deadzone", "Adjust Screen", "Match hints", "Identify"]
+enum Row { OVERSCAN, CREDITS }
+const LABELS := ["Adjust Screen", "Credits"]
 const PANEL_RECT := Rect2(80, 38, 1120, 644)
-const HEADING_Y := 88
-const ROW_START_Y := 138
-const ROW_STEP_Y := 42
-const LABEL_RIGHT_X := 610
-const VALUE_PILL_RECT := Rect2(666, -17, 204, 34)
-const VALUE_CENTER_X := 768
-const ARROW_OFFSET_X := 124
-const CARD_TOP_Y := 426
-const CARD_SIZE := Vector2(242, 148)
-const CARD_FIRST_X := 253
-const CARD_STEP_X := 258
 const FOOTER_Y := 623
 var pattern := false
 var settings_path := Router.SETTINGS
-var seat := 0
 var controls := false
 var solo := false
 var _page := 0
-var _flashing := -1
-var _remaining := 0.0
-var _save_error := false
 
 
 func _ready() -> void:
 	super()
 	hide()
-	set_process(false)
 
 
 func open(help := false, in_solo := false) -> void:
@@ -47,9 +32,12 @@ func open(help := false, in_solo := false) -> void:
 
 func handle(event: InputEvent) -> void:
 	var action := pads.ui_action(event)
-	if pattern and action in [&"ui_cancel", &"ui_accept"]:
-		VoiceBank.cue(&"menu.accept" if action == &"ui_accept" else &"menu.back")
-		pattern = false
+	if pattern:
+		if action in [&"ui_cancel", &"ui_accept"]:
+			VoiceBank.cue(&"menu.accept" if action == &"ui_accept" else &"menu.back")
+			pattern = false
+		elif action in [&"ui_left", &"ui_right"]:
+			_adjust(action)
 	elif action == &"ui_cancel":
 		VoiceBank.cue(&"menu.back")
 		hide()
@@ -58,58 +46,24 @@ func handle(event: InputEvent) -> void:
 		if action in [&"ui_previous", &"ui_next", &"ui_left", &"ui_right"]:
 			VoiceBank.cue(&"lesson.page")
 			_page = 1 - _page
-	elif (pattern or not _move(action, LABELS.size())) and action in [&"ui_left", &"ui_right", &"ui_accept"]:
-		VoiceBank.cue(&"menu.accept" if action == &"ui_accept" else &"menu.cursor")
-		var step := -1 if action == &"ui_left" else 1
-		match cursor:
-			Row.SWAP: pads.swap_confirm_back = not pads.swap_confirm_back
-			Row.RUMBLE: pads.rumble_enabled = not pads.rumble_enabled
-			Row.INTENSITY:
-				var level := roundi(pads.rumble_intensity * 4)
-				pads.rumble_intensity = (1 + posmod(level - 1 + step, 4)) * .25
-			Row.DEADZONE: pads.deadzone = posmod(pads.deadzone + step, Router.DEADZONES.size())
-			Row.OVERSCAN:
-				if action == &"ui_accept":
-					pattern = true
-				else:
-					pads.overscan = posmod(pads.overscan + step, Prompts.TV.MARGINS.size())
-			Row.MATCH_HINTS: pads.match_hints = not pads.match_hints
-			Row.IDENTIFY:
-				if action == &"ui_accept":
-					_identify()
-				else:
-					seat = posmod(seat + step, 4)
-		if cursor != Row.IDENTIFY:
-			_save_error = pads.save_settings(settings_path) != OK
+	elif _move(action, LABELS.size()):
+		pass
+	elif action == &"ui_accept":
+		VoiceBank.cue(&"menu.accept")
+		if cursor == Row.CREDITS:
+			credits_requested.emit()
+		else:
+			pattern = true
+	elif cursor == Row.OVERSCAN and action in [&"ui_left", &"ui_right"]:
+		_adjust(action)
 	queue_redraw()
 
 
-func _identify() -> void:
-	if _remaining > 0 or pads.seat_kinds[seat].is_empty():
-		return
-	_flashing = seat
-	pads.rumble_preset(seat, &"throw")
-	identify.emit(seat, true)
-	_remaining = .8
-	set_process(true)
-
-
-func cancel_identify() -> void:
-	if _flashing >= 0:
-		var prev := _flashing
-		_flashing = -1
-		_remaining = 0.0
-		set_process(false)
-		identify.emit(prev, false)
-
-
-func _process(delta: float) -> void:
-	_remaining -= delta
-	if _remaining <= 0:
-		identify.emit(_flashing, false)
-		_flashing = -1
-		set_process(false)
-	queue_redraw()
+func _adjust(action: StringName) -> void:
+	VoiceBank.cue(&"menu.cursor")
+	pads.overscan = posmod(pads.overscan + (-1 if action == &"ui_left" else 1), Prompts.TV.MARGINS.size())
+	if pads.save_settings(settings_path) != OK:
+		push_warning("Cannot save %s" % settings_path)
 
 
 func _draw_pattern() -> void:
@@ -138,48 +92,14 @@ func _draw() -> void:
 	if pattern:
 		_draw_pattern()
 		return
-	_panel(PANEL_RECT)
 	if controls:
+		_panel(PANEL_RECT)
 		_draw_controls()
 		return
-	_heading("Controller Settings", HEADING_Y)
-	var values := ["On" if pads.swap_confirm_back else "Off", "On" if pads.rumble_enabled else "Off",
-			"%d%%" % roundi(pads.rumble_intensity * 100), Router.DEADZONES[pads.deadzone],
-			Prompts.TV.LABELS[pads.overscan], "On" if pads.match_hints else "Off", "Player %d" % (seat + 1)]
-	for i in LABELS.size():
-		var y := ROW_START_Y + ROW_STEP_Y * i
-		var active := cursor == i
-		_label(LABELS[i], Vector2(LABEL_RIGHT_X, y), 26, ORANGE if active else Color.WHITE, INK,
-				340, .8, 6, HORIZONTAL_ALIGNMENT_RIGHT)
-		_well(Rect2(VALUE_PILL_RECT.position + Vector2(0, y), VALUE_PILL_RECT.size), active)
-		_label(values[i], Vector2(VALUE_CENTER_X, y), 24, Color.WHITE if active else INK)
-		if active:
-			for direction in [-1, 1]:
-				var point := Vector2(VALUE_CENTER_X + direction * ARROW_OFFSET_X, y)
-				draw_colored_polygon(PackedVector2Array([point + Vector2(-8 * direction, -11),
-						point + Vector2(8 * direction, 0), point + Vector2(-8 * direction, 11)]), BERRY)
-	for i in 4:
-		var x := CARD_FIRST_X + CARD_STEP_X * i
-		var lit := i == _flashing and fmod(_remaining, .26) > .1
-		var focused := cursor == Row.IDENTIFY and i == seat
-		_well(Rect2(Vector2(x - CARD_SIZE.x * .5, CARD_TOP_Y), CARD_SIZE), focused)
-		_marker(i, Vector2(x - 66, CARD_TOP_Y + 32), 1.45 if lit else 1.0)
-		_label("P%d" % (i + 1), Vector2(x - 28, CARD_TOP_Y + 32), 26,
-				ORANGE if focused else Color.WHITE, INK, 64, .8, 6)
-		var kind := pads.remembered_kind(i)
-		if kind != &"":
-			_device(kind, Vector2(x + 48, CARD_TOP_Y + 32), .40)
-		var lost := pads.disconnected(i)
-		var label := "Disconnected" if lost else pads.seat_label(i).trim_suffix(" Wireless Controller")
-		if not lost and kind != &"":
-			Prompts.draw(self, pads, &"select", Vector2(x, CARD_TOP_Y + 119), Prompts.TV.PROMPT, 212, i)
-		var ink := CREAM if lit else (Color.WHITE if focused else (BERRY if lost else INK))
-		var edge := BERRY if lit else (INK if focused else Color.TRANSPARENT)
-		_label(label, Vector2(x, CARD_TOP_Y + 76), Prompts.TV.BODY, ink, edge, 216, .8, 5)
-	if _save_error:
-		_label("Cannot save input.cfg", Vector2(290, FOOTER_Y), Prompts.TV.BODY, BERRY)
-	Prompts.draw(self, pads, &"identify" if cursor == Row.IDENTIFY else &"settings",
-			Vector2(780 if _save_error else 640, FOOTER_Y))
+	_panel(Rect2(182, 90, 916, 540))
+	_heading("Options", 152)
+	_choices(LABELS, 310, 70)
+	Prompts.draw(self, pads, &"select", Vector2(690, 590))
 
 
 func _draw_controls() -> void:

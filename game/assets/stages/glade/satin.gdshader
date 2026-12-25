@@ -6,6 +6,8 @@ uniform float match_fill;
 uniform bool bronze;
 uniform bool folds;
 uniform bool lapels;
+// Hands: no gloss, dark grooves between the fingers.
+uniform float matte = 0.0;
 varying vec3 local;
 void vertex() {
 	local = VERTEX;
@@ -30,6 +32,7 @@ void fragment() {
 		n = normalize(n + hammer*.055);
 		base *= COLOR.rgb * (.97 + .05*hammer.x);
 	}
+	base *= mix(vec3(1.0), mix(vec3(.17, .1, .07), vec3(1.0), smoothstep(.08, .9, COLOR.r)), matte);
 	NORMAL = n;
 	ROUGHNESS = bronze ? .287 : .34 + .15 * crease;
 	SPECULAR = bronze ? .55 : .36;
@@ -59,6 +62,9 @@ void fragment() {
 	if (folds) {
 		fill += base * vec3(.4,.366,.419) * smoothstep(.14, .85, base.r);
 	}
+	shine *= 1.0 - .82 * matte;
+	SPECULAR *= 1.0 - .7 * matte;
+	ROUGHNESS = mix(ROUGHNESS, .7, matte);
 	ALBEDO = base;
 	EMISSION = match_fill * (fill + (OUTPUT_IS_SRGB ? shine : shine*shine));
 }

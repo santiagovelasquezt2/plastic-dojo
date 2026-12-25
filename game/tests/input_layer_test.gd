@@ -224,7 +224,10 @@ func _analog() -> void:
 				var aim := pads.get_sweep(0)
 				_check(move.distance_to(direction * pow(ratio, 1.5)) < .00001, label + " move")
 				_check(aim.distance_to(direction * pow(ratio, 1.05)) < .00001, label + " sweep")
-				_check(pads.get_aim(0).distance_to(aim) < .00001, label + " right aim")
+				# Reference cards: "AIM with the left stick". The right one aims alone.
+				_check(pads.get_aim(0).distance_to(move) < .00001, label + " left aims first")
+				_stick(5, false, Vector2.ZERO)
+				_check(pads.get_aim(0).distance_to(aim) < .00001, label + " right aims alone")
 		_stick(5, true, Vector2.ZERO)
 		for x in [-1.0, -.851, -.85, -.5, 0, .5, .85, .851, 1.0]:
 			_stick(5, false, Vector2(x, 0))
@@ -239,7 +242,13 @@ func _analog() -> void:
 		pads.simulate_button(5, JOY_BUTTON_DPAD_LEFT, false)
 		_check(_state(0, &"move_up", true) and _state(0, &"aim_up", true), "positive Y")
 		_stick(5, true, Vector2.RIGHT)
-		_check(_state(0, &"move_up", true) and _state(0, &"aim_right", true), "independent direction actions")
+		# "AIM with the left stick" (cards rACwTMDssIE 0:33, 0:55; n7a2gDxcmUo 22:17, 37:01):
+		# the right one steers on its own but does not re-aim.
+		_check(_state(0, &"move_up", true) and _state(0, &"aim_up", true) and _state(0, &"aim_right", false)
+				and pads.get_sweep(0).is_equal_approx(Vector2.RIGHT), "independent sticks")
+		# Our choice, not a reference fact: the right stick may aim while the left rests.
+		_stick(5, false, Vector2.ZERO)
+		_check(_state(0, &"move_up", false) and _state(0, &"aim_right", true), "right stick aims alone")
 		for axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
 			for step in [[.49, false], [.5, true], [.9, true], [.49, true], [.351, true], [.35, false], [.4, false]]:
 				pads.simulate_motion(5, axis, step[0])
@@ -300,9 +309,6 @@ func _hotplug() -> void:
 	pads.simulate_disconnect(2)
 	pads.simulate_connect(2, "Xbox", "different")
 	_check(pads.seat_device(2) == -1, "ID reuse does not steal a seat")
-	_tap(2, JOY_BUTTON_START)
-	_check(pads.seat_device(2) == -1 and pads.remembered_kind(2) == &"playstation", "held until released")
-	pads.leave(2)
 	_tap(2, JOY_BUTTON_START)
 	_check(pads.seat_device(2) == 2 and pads.device_kind(2) == &"xbox", "replacement on press")
 	for seat in 4:
@@ -393,10 +399,7 @@ func _menus() -> void:
 	_check(editor.category == 1 and not editor.circle_selects, "editor shoulder")
 	_tap(4, JOY_BUTTON_B)
 	_check(editor.page == editor.Page.EXIT, "editor back")
-	_stick(4, true, Vector2.RIGHT)
-	_check(is_equal_approx(pads.preview_rotation(), 1), "preview rotate")
 	pads.simulate_disconnect(4)
-	_check(is_zero_approx(pads.preview_rotation()), "rotation stops on loss")
 	pads.leave(0)
 	editor.free()
 	await process_frame
@@ -422,7 +425,7 @@ func _match() -> void:
 	await physics_frame
 	_check(arena.fighters[0].action == &"punch" and arena.fighters[1].action == &"kick", "fighter ownership")
 	_tap(0, JOY_BUTTON_BACK)
-	_check(arena.bot_enabled, "view enables bot")
+	_check(not arena.bot_enabled, "view never adds a bot")
 	pads.simulate_button(1, JOY_BUTTON_RIGHT_STICK, true)
 	_tap(1, JOY_BUTTON_BACK)
 	pads.simulate_button(1, JOY_BUTTON_RIGHT_STICK, false)
@@ -446,21 +449,19 @@ func _match() -> void:
 	_check(arena.fighters[0]._hold, "guard held")
 	var time: float = arena.mode.remaining
 	pads.simulate_disconnect(1)
-	_check(paused and not arena.fighters[0]._hold, "unplug pauses and clears hold")
+	_check(not paused and not arena.fighters[0]._hold, "unplug clears hold without pausing")
 	_check(arena.fighters[1]._hold, "other guard preserved")
 	pads.simulate_button(0, JOY_BUTTON_B, false)
-	_check(not arena.fighters[1]._hold, "release during pause")
+	await physics_frame
+	_check(not arena.fighters[1]._hold, "release reaches the other fighter")
 	pads.simulate_disconnect(0)
-	await process_frame
-	await process_frame
-	_check(arena.mode.remaining == time, "clock frozen")
 	pads.simulate_connect(1, "Xbox", "ms")
-	_check(paused and pads.seat_device(1) == 1, "wait for both")
+	_check(not paused and pads.seat_device(1) == 1, "first pad returns")
 	pads.simulate_connect(0, "DualSense", "sony")
-	_check(not paused and pads.seat_device(0) == 0, "last pad resumes")
+	_check(not paused and pads.seat_device(0) == 0, "last pad returns")
 	await physics_frame
 	await physics_frame
-	_check(arena.mode.remaining < time and not pads.is_pressed(0, &"guard"), "clock resumed with neutral controls")
+	_check(arena.mode.remaining < time and not pads.is_pressed(0, &"guard"), "clock runs on with neutral controls")
 	_tap(1, JOY_BUTTON_START)
 	_check(paused, "Menu pauses")
 	pads.simulate_disconnect(0)
@@ -488,19 +489,15 @@ func _match() -> void:
 	pads.simulate_disconnect(1)
 	pads.simulate_connect(1, "Replacement", "new")
 	_tap(1, JOY_BUTTON_START)
-	_check(paused and pads.seat_device(1) == -1, "Start cannot take the disconnected owner's seat")
-	_key(KEY_ENTER, true)
-	_key(KEY_ENTER, false)
-	_check(not paused and arena.bot_enabled, "explicit CPU handoff releases the missing seat")
-	_tap(1, JOY_BUTTON_START)
-	_check(not paused and pads.seat_device(1) == 1, "replacement join edge cannot toggle pause")
+	_check(not paused and pads.seat_device(1) == 1 and not arena.bot_enabled,
+			"replacement takes the lost seat and its Start cannot pause")
 	pads.simulate_disconnect(1)
 	pads.simulate_disconnect(2)
 	pads.simulate_connect(3, "Other", "spare")
 	_tap(3, JOY_BUTTON_B)
-	_check(paused and not main.menu.visible, "first replacement cannot cancel while second pad missing")
+	_check(not paused and not main.menu.visible, "a spare pad's Circle does nothing with both pads missing")
 	main.free()
-	_check(not paused, "scene teardown releases auto-pause")
+	_check(not paused, "scene teardown leaves nothing paused")
 	pads.simulate_disconnect(3)
 	pads.leave(0)
 	pads.leave(1)

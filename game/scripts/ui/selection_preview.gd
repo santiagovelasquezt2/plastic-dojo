@@ -2,26 +2,28 @@ extends SubViewport
 ## One isolated studio per player. Re-render only the changed well. The
 ## selector finish supplies the softbox and the reflection from the recess.
 const Parts := preload("res://scripts/ui/editor_parts.gd")
+const ReadyStance := preload("res://scripts/matches/glade_ready_stance.gd")
 const FRAME := Vector2(224, 432)
 const HEIGHTS := [341, 357, 347, 332]
 const SOLES := [572, 548, 548, 557]
 
 # Torso and head rotations, then anatomical right / left. Each side gives
 # shoulder-to-elbow, elbow-to-wrist, hip-to-knee and knee-to-ankle directions,
-# followed by the foot rotation. +Z is toward the viewer.
+# followed by the foot rotation and the way the back of the fist faces
+# (cOZJ 50.0). +Z is toward the viewer.
 const STANCES := [
 	[Vector3(7, 32, -6), Vector3(9, 18, -7),
-		[Vector3(-6, -3, 9), Vector3(-3, 6, 10), Vector3(-6, -6, 6), Vector3(-4, -9, -3), Vector3(0, -40, 0)],
-		[Vector3(4, -9, -1), Vector3(1, 2, 10), Vector3(5, -6, -5), Vector3(-1, -7, -7), Vector3(0, 62, 0)]],
+		[Vector3(-4, -3, 9), Vector3(0, 10, 4), Vector3(-6, -6, 6), Vector3(-4, -9, -3), Vector3(0, -40, 0), Vector3(-1, 4, -9)],
+		[Vector3(1, -9, 2), Vector3(0, -3, 9), Vector3(5, -6, -5), Vector3(-1, -7, -7), Vector3(0, 62, 0), Vector3(-1, -10, -3)]],
 	[Vector3(2, 39, 11), Vector3(12, 11, 5),
-		[Vector3(-3, -6, 8), Vector3(4, 3, 10), Vector3(-1, -10, 1), Vector3(0, -10, -1), Vector3(0, -8, 0)],
-		[Vector3(9, 5, -2), Vector3(6, 1, 8), Vector3(7, 3, 7), Vector3(-2, -9, -5), Vector3(50, 65, -15)]],
+		[Vector3(-3, -6, 8), Vector3(5, 2, 8), Vector3(-1, -10, 1), Vector3(0, -10, -1), Vector3(0, -8, 0), Vector3(-9, 0, 5)],
+		[Vector3(7, 6, 1), Vector3(8, -1, 3), Vector3(7, 3, 7), Vector3(-2, -9, -5), Vector3(50, 65, -15), Vector3(-1, 5, 9)]],
 	[Vector3(1, -34, 17), Vector3(8, -16, 19),
-		[Vector3(-3, -10, -2), Vector3(-4, 8, 5), Vector3(1, -10, 1), Vector3(1, -10, -1), Vector3(0, -64, 0)],
-		[Vector3(9, 4, 4), Vector3(6, 8, 3), Vector3(3, 7, 9), Vector3(-1, -10, -1), Vector3(56, -8, 0)]],
+		[Vector3(-3, -10, -2), Vector3(-1, 10, 3), Vector3(1, -10, 1), Vector3(1, -10, -1), Vector3(0, -64, 0), Vector3(-10, -1, 0)],
+		[Vector3(8, 5, 5), Vector3(5, 8, 4), Vector3(3, 7, 9), Vector3(-1, -10, -1), Vector3(56, -8, 0), Vector3(6, 0, -8)]],
 	[Vector3(4, -28, -6), Vector3(10, -22, 6),
-		[Vector3(-8, 0, 3), Vector3(-6, -3, 8), Vector3(-7, -7, -3), Vector3(4, -8, -5), Vector3(0, -69, 0)],
-		[Vector3(5, -8, 5), Vector3(1, 8, 8), Vector3(4, -7, 5), Vector3(3, -10, -2), Vector3(0, -24, 0)]],
+		[Vector3(-1, -2, 9), Vector3(-6, 0, 8), Vector3(-7, -7, -3), Vector3(4, -8, -5), Vector3(0, -69, 0), Vector3(-4, 0, -9)],
+		[Vector3(3, -8, 3), Vector3(1, 7, 7), Vector3(4, -7, 5), Vector3(3, -10, -2), Vector3(0, -24, 0), Vector3(3, 7, -7)]],
 ]
 var fighter: Node3D
 var camera := Camera3D.new()
@@ -63,9 +65,12 @@ func pose(seat: int, locked: bool) -> void:
 		var thigh: Node3D = fighter.get_node("Pelvis/Thigh" + side)
 		var shin: Node3D = thigh.get_node("Shin" + side)
 		var foot: Node3D = shin.get_node("Foot" + side)
-		_aim(arm, elbow, links[0])
-		_aim(elbow, hand, links[1])
-		hand.rotation = Vector3(0, -.7*s, 0) if locked else Vector3.ZERO
+		if locked:
+			ReadyStance.fold_arm(arm, elbow, hand, links[0], links[1], links[5], 1.0)
+		else:
+			_aim(arm, elbow, links[0])
+			_aim(elbow, hand, links[1])
+			hand.rotation = Vector3.ZERO
 		_aim(thigh, shin, links[2])
 		_aim(shin, foot, links[3])
 		foot.global_rotation_degrees = links[4]

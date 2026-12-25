@@ -23,7 +23,6 @@ var overscan := 2:
 const Actions := preload("res://scripts/input/input_actions.gd")
 const Device := preload("res://scripts/input/pad_device.gd")
 const SETTINGS := "user://input.cfg"
-const CLAIM_TIMEOUT := 30.0
 # Weak motor, strong motor, seconds.
 const RUMBLE := {
 	&"hit": Vector3(.42, .18, .08), &"big_hit": Vector3(.56, .66, .15),
@@ -37,10 +36,6 @@ var swap_confirm_back := false:
 		swap_confirm_back = value
 		Actions.configure_menu(value)
 		menu_convention_changed.emit()
-		prompts_changed.emit()
-var match_hints := false:
-	set(value):
-		match_hints = value
 		prompts_changed.emit()
 var rumble_intensity := 1.0:
 	set(value): rumble_intensity = clampf(value, 0.0, 1.0)
@@ -71,9 +66,8 @@ var rumble_enabled := true:
 # Live match preference for newly joined pads. Preserve existing ownership
 # and fall back to ordinary signup when all human seats are occupied.
 var preferred_seats: Array[int] = []
+# Lowest seat waiting for one of its look-alike pads to press a button.
 var claim_seat := -1
-var claim_cancelled := false
-var _claim_remaining := 0.0
 var _claim_filter: Callable
 var _seats: Array[Device] = [null, null, null, null]
 # Retain every reported interface until its actual removal. Only one live
@@ -90,7 +84,6 @@ var _strengths := [{}, {}, {}, {}]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_process(false)
 	Actions.register()
 	# Headless runs start with an empty device list and factory defaults.
 	# Synthetic connections and explicit settings fixtures still use the
@@ -274,7 +267,7 @@ func _detach(id: int) -> void:
 	_update_claim()
 
 
-## In a match, only prompt for the live human seats held by PadPause.
+## In a match, only the live human seats held by PadPause can be reclaimed.
 ## In menus all reservations participate, including borrowed Solo slots.
 func set_claim_filter(filter: Callable) -> void:
 	_claim_filter = filter
@@ -299,7 +292,7 @@ func is_claimant(id: int) -> bool:
 
 func _claim_group_full(owners: Array[int]) -> bool:
 	# Once this group has a waiting pad per player, a spectator plugging
-	# in mid-prompt cannot displace one, even with the same model and GUID.
+	# in meanwhile cannot displace one, even with the same model and GUID.
 	# An alias that could also belong to a different group is not counted.
 	var waiting := 0
 	for id in _seats[owners[0]].claimants:
@@ -318,58 +311,42 @@ func _remove_claimant(id: int) -> void:
 			old.claimants.erase(id)
 
 
-func _update_claim(step := 0) -> void:
+func _update_claim() -> void:
 	var seats := claim_seats()
-	var next := -1
-	if not seats.is_empty():
-		next = seats[0]
-		if claim_seat in seats:
-			next = seats[posmod(seats.find(claim_seat) + step, seats.size())]
-	if next != claim_seat:
-		claim_seat = next
-		claim_cancelled = false
-		_claim_remaining = CLAIM_TIMEOUT
-		set_process(next >= 0)
-	prompts_changed.emit()
+	claim_seat = -1 if seats.is_empty() else seats[0]
 
 
-func _process(delta: float) -> void:
-	_claim_remaining -= delta
-	if _claim_remaining <= 0:
-		cancel_claim()
-
-
-func cancel_claim() -> void:
-	# A cancellation never frees the reservation or resumes the match.
-	claim_cancelled = true
-	set_process(false)
-	prompts_changed.emit()
-
-
+## Look-alike pads cannot be told apart, so any button on one takes the lowest
+## seat it may own. Nothing is drawn: there is no seat to pick or cancel.
 func _claim_input(event: InputEventJoypadButton) -> void:
-	if claim_seat < 0 or not event.pressed:
+	if not _control_press(event):
 		return
-	var button := event.button_index
-	if button not in Actions.BUTTONS or button in [JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
-		return
-	var action := ui_action(event)
-	if not claim_cancelled and action in [&"ui_left", &"ui_right"] and claim_seats().size() > 1:
-		_update_claim(1 if action == &"ui_right" else -1)
-	elif event.device not in _seats[claim_seat].claimants:
-		return
-	elif action == &"ui_cancel" or button == JOY_BUTTON_BACK:
-		cancel_claim()
-	elif claim_cancelled:
-		if action == &"ui_accept":
-			claim_cancelled = false
-			_claim_remaining = CLAIM_TIMEOUT
-			set_process(true)
-			prompts_changed.emit()
-	else:
-		var pad := _connected[event.device]
+	for seat in claim_seats():
+		if event.device in _seats[seat].claimants:
+			var pad := _connected[event.device]
+			pad.clear()
+			pad.claim_button = event.button_index
+			_assign(seat, pad)
+			return
+
+
+## An unseated pad takes over a seat whose own pad is gone. Without this a lost
+## pad would hold its seat until it came back. A seat with returning look-alikes
+## waits for them instead.
+func adopt(id: int, requested := -1) -> int:
+	var pad := _connected.get(id) as Device
+	if not pad or _seats.has(pad) or is_claimant(id):
+		return -1
+	for seat in Actions.SEATS:
+		if (requested >= 0 and seat != requested) or not disconnected(seat) \
+				or not _seats[seat].claimants.is_empty() \
+				or (_claim_filter.is_valid() and not _claim_filter.call(seat)):
+			continue
+		leave(seat)
 		pad.clear()
-		pad.claim_button = button
-		_assign(claim_seat, pad)
+		_assign(seat, pad)
+		return seat
+	return -1
 
 
 ## Only leave() releases a reservation. A disconnected owner still occupies
@@ -625,18 +602,25 @@ func _input(event: InputEvent) -> void:
 			# Preserve raw action edges for rebinding without forwarding
 			# system/capture buttons to menu or match shortcuts.
 			get_viewport().set_input_as_handled()
-		if seat < 0 and get_tree().paused:
-			# An unseated pad cannot accept the CPU/keyboard handoff on the
-			# disconnect card, resume a manual pause or navigate its options.
+		var joining: bool = seat < 0 and event.pressed and auto_join and (
+				event.button_index == JOY_BUTTON_START or ui_action(event) == &"ui_accept")
+		# In a live match a lost player's seat comes before a CPU's.
+		if joining and _claim_filter.is_valid() and adopt(event.device) >= 0:
+			pad.claim_button = event.button_index
 			get_viewport().set_input_as_handled()
 			return
-		if seat < 0 and event.pressed and auto_join and (
-				event.button_index == JOY_BUTTON_START or ui_action(event) == &"ui_accept"):
+		if seat < 0 and get_tree().paused:
+			# An unseated pad cannot resume a pause or navigate its options.
+			get_viewport().set_input_as_handled()
+			return
+		if joining:
 			if match_join_requested.has_connections():
 				match_join_requested.emit(event.device)
 				get_viewport().set_input_as_handled()
 				return
 			seat = join(event.device)
+			if seat < 0:
+				seat = adopt(event.device)
 		held = pad.held
 	if seat < 0:
 		return
@@ -697,9 +681,11 @@ func posing(seat: int, solo := false) -> bool:
 	return keyboard_posing(seat, solo) or (seat_device(seat) >= 0 and _seats[seat].held.has(&"pose"))
 
 
+## "AIM with the left stick" (four reference cards). The right stick only fills in
+## while the left one rests.
 func get_aim(seat: int) -> Vector2:
-	var sweep := get_sweep(seat)
-	return get_move(seat) if sweep.is_zero_approx() else sweep
+	var move := get_move(seat)
+	return get_sweep(seat) if move.is_zero_approx() else move
 
 
 func running(seat: int, movement: float) -> bool:
@@ -781,13 +767,6 @@ func ui_action(event: InputEvent, circle_selects := swap_confirm_back, solo := f
 	return &""
 
 
-func preview_rotation() -> float:
-	var speed := float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
-	for pad in _connected.values():
-		speed += Actions.curve(pad.right, pad.kind, Actions.AIM_POWER, deadzone).x
-	return speed
-
-
 func solo_command(event: InputEvent, reviewing: bool) -> StringName:
 	if event.is_echo():
 		return &""
@@ -813,7 +792,6 @@ func load_settings(path := SETTINGS) -> void:
 	var error := config.load(path)
 	overscan = int(config.get_value("input", "overscan_step", 2))
 	swap_confirm_back = config.get_value("input", "swap_confirm_back", false)
-	match_hints = config.get_value("input", "match_hints", false)
 	rumble_enabled = config.get_value("input", "rumble", true)
 	rumble_intensity = float(config.get_value("input", "rumble_intensity", 1.0))
 	deadzone = DEADZONES.find(config.get_value("input", "deadzone", "Default"))
@@ -823,10 +801,9 @@ func load_settings(path := SETTINGS) -> void:
 
 func save_settings(path := SETTINGS) -> Error:
 	var config := ConfigFile.new()
-	config.load(path) # Preserve Quick Match and other sections.
+	config.load(path) # Preserve other sections.
 	config.set_value("input", "overscan_step", overscan)
 	config.set_value("input", "swap_confirm_back", swap_confirm_back)
-	config.set_value("input", "match_hints", match_hints)
 	config.set_value("input", "rumble", rumble_enabled)
 	config.set_value("input", "rumble_intensity", rumble_intensity)
 	config.set_value("input", "deadzone", DEADZONES[deadzone])
