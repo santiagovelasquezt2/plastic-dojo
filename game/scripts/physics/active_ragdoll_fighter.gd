@@ -3688,10 +3688,12 @@ func _pose() -> Array[float]:
 			thigh = legs[9]
 			shin = legs[10]
 		else:
-			thigh = 39 + 47 * fold
-			shin = -10 - 18 * fold
-			rear_thigh = 2 + 20 * fold
-			rear_shin = -32 - 19 * fold
+			# rAC 5423: once the captive is up the feet are planted well apart.
+			var brace := smoothstep(33, 42, t)
+			thigh = lerpf(39 + 47 * fold, 30, brace)
+			shin = lerpf(-10 - 18 * fold, 8, brace)
+			rear_thigh = lerpf(2 + 20 * fold, -24, brace)
+			rear_shin = lerpf(-32 - 19 * fold, -34, brace)
 		return _oriented([lean * .48, lean, head, rear_upper, rear_lower, rear_thigh, rear_shin, upper, lower, thigh, shin])
 
 	var aim_angle := aim
