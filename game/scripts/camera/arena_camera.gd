@@ -76,10 +76,9 @@ const LAUNCH_KICK_HOLD := 0.50
 const LAUNCH_KICK_FALL := 2.80
 const DUEL_KICK_OUT_OMEGA := 5.5
 const BARRIER_OMEGA := 5.0
-# Fastest 2P pull-out while following a drop, in ln per second (reference's
-# pooled pull-out p99 is 1.17). Launches need the room at once, so they add to it.
-const DROP_OPEN_RATE := 1.5
-const LAUNCH_OPEN_RATE := 60.0
+# Fastest 2P pull-out while following a drop, in metres per second. Slower would
+# read calmer but loses a fast faller from the frame.
+const DROP_OPEN_SPEED := 34.0
 # Reference held openings (camera_footage_static.md): the outer belts of a 4P shot
 # fill 81-86% of the width, and a stacked 2P pair keeps about 1.6 H of headroom.
 const BRAWL_FILL := 0.84
@@ -644,6 +643,8 @@ func _physics_process(dt: float) -> void:
 		var floor_z := _closing_from * exp(-CLOSE_RATE * dt)
 		if fighters.size() >= 3 or _duel:
 			_keep_in_view(dt, floor_z)
+		elif _barrier_dz > 0.0 or _opening_capped:
+			_release_barrier(dt)
 		global_position.z = maxf(global_position.z, floor_z)
 		# Past the KO zoom the limit stays only until the shot has caught up.
 		var limited := _ko_elapsed < KO_ZOOM_SECONDS or global_position.z <= floor_z + 0.0001
@@ -680,6 +681,29 @@ static func _soft_clamp_range(value: float, lo: float, hi: float, cushion: float
 
 # Limit spring lag and the transient KO punch-in smoothly without brick-wall
 # snaps. Work in the optical plane so Glade offsets count towards the margins.
+# Critically damped step of the barrier's own dolly push.
+func _spring_barrier(goal: float, omega: float, dt: float) -> void:
+	var d := _barrier_dz - goal
+	var u := (_barrier_dv + omega * d) * dt
+	var decay := exp(-omega * dt)
+	_barrier_dz = goal + (d + u) * decay
+	_barrier_dv = (_barrier_dv - omega * u) * decay
+
+
+# Duel framing ended with the push still on, as when a pair drifts apart during
+# a drop. Ease it out instead of dropping the lens back onto its spring.
+func _release_barrier(dt: float) -> void:
+	_spring_barrier(0.0, BARRIER_OMEGA, dt)
+	if _barrier_dz < 0.01:
+		_barrier_dz = 0.0
+		_barrier_dv = 0.0
+		_barrier_latched = false
+	var goal := global_position.z + _barrier_dz
+	var widest := minf(max_distance, _shown.z + DROP_OPEN_SPEED * dt) if _shown.is_finite() else max_distance
+	_opening_capped = goal > widest
+	global_position.z = minf(goal, widest)
+
+
 # The room for panning counts any extra depth the zoom-in limit (floor_z) holds.
 func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 	if not _safe_low.is_finite():
@@ -708,8 +732,9 @@ func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 	var depth := clampf(z_soft, 0.0 if _duel else min_distance, max_distance)
 	# While the barrier is sprung the lens can be wider than the limit asks.
 	var room_z := maxf(depth, floor_z)
+	var widest := minf(max_distance, _shown.z + DROP_OPEN_SPEED * dt)
 	if _duel and not _brawl and _barrier_latched:
-		room_z = maxf(room_z, minf(max_distance, global_position.z + _barrier_dz))
+		room_z = maxf(room_z, minf(widest, global_position.z + _barrier_dz))
 	var height := room_z * aperture
 	var half_width := height * aspect * (0.5 * width_frac)
 	var mid := (_safe_low + _safe_high) * .5
@@ -745,12 +770,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 		if _dropping:
 			_barrier_latched = true
 		if _barrier_latched:
-			var omega := lerpf(BARRIER_OMEGA, 60.0, _launch_blend)
-			var d := _barrier_dz - goal
-			var u := (_barrier_dv + omega * d) * dt
-			var decay := exp(-omega * dt)
-			_barrier_dz = goal + (d + u) * decay
-			_barrier_dv = (_barrier_dv - omega * u) * decay
+			_spring_barrier(goal, lerpf(BARRIER_OMEGA, 60.0, _launch_blend), dt)
 			if not _dropping and absf(_barrier_dz - goal) < 0.01 and absf(_barrier_dv) < 0.05:
 				_barrier_latched = false
 		else:
@@ -762,9 +782,8 @@ func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 		_barrier_dz = 0.0
 		_barrier_dv = 0.0
 	if _duel and not _brawl and (_barrier_latched or _opening_capped) and _shown.is_finite():
-		var widest := _shown.z * exp((DROP_OPEN_RATE + LAUNCH_OPEN_RATE * _launch_blend) * dt)
 		_opening_capped = target.z > widest
-		target.z = minf(target.z, minf(widest, max_distance))
+		target.z = minf(target.z, widest)
 	else:
 		_opening_capped = false
 	global_position = target

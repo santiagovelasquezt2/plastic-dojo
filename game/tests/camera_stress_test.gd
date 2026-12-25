@@ -112,6 +112,7 @@ func _run() -> void:
 				_double_ko(count)
 			_winner(count)
 			_reversals(count)
+		_drops()
 		_pause()
 		_rates()
 		_shake_priority()
@@ -412,6 +413,50 @@ func _late_ko(count: int) -> void:
 						worst = step
 						worst_at = dead_for
 			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m, %.2f s after the KO" % [worst, worst_at])
+
+
+# 2P deck drops: straight, drifting apart past the duel range (4.1 H), and
+# struck into a launch on the way down. Smooth, and nobody is lost from the shot.
+func _drops() -> void:
+	for kind: String in ["straight", "drift", "launch"]:
+		for vy: float in [0.0, -6.0]:
+			_make(2)
+			var label := "2P %s drop, %.0f m/s down" % [kind, -vy]
+			var mover: Rig = fighters[1]
+			fighters[0].place(_home(-3.0))
+			var p := _home(2.0, 8.0)
+			mover.place(p)
+			_settle(4.0)
+			mover.grounded = false
+			var v := Vector3(5.0 if kind == "drift" else 0.0, vy, 0)
+			var worst := 0.0
+			var at := 0.0
+			var lost := [0, 0]
+			for i in 3 * hz:
+				if kind == "launch" and i == roundi(0.35 * hz):
+					v = Vector3(5, 7, 0)
+					mover.knocked_down = true
+					mover._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
+					mover.impact.emit(false)
+				v.y -= 9.8 * dt
+				p += v * dt
+				if p.y <= floor_y + 1.0:
+					p.y = floor_y + 1.0
+					v = Vector3.ZERO
+					mover.grounded = true
+					mover.knocked_down = false
+				mover.place(p)
+				var previous := cam.global_position
+				_tick()
+				var step := cam.global_position.distance_to(previous)
+				if step > worst:
+					worst = step
+					at = i * dt
+				for k in 2:
+					lost[k] += 0 if _visible(fighters[k].global_position) else 1
+			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m at %.2f s" % [worst, at])
+			_check(lost[0] == 0, label + " survivor framed", "%d ticks lost" % lost[0])
+			_check(lost[1] * dt <= 0.1, label + " faller framed", "%.2f s off screen" % (lost[1] * dt))
 
 
 # Two KOs less than one KO zoom (1.5 s) apart, at every phase of the lens.
