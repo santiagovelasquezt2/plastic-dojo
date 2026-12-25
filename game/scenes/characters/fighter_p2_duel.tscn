@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/characters/fighter_p2_duel.glb" id="1_rig"]
+[ext_resource type="Script" path="res://scenes/characters/fighter_p1.gd" id="2_pose"]
+
+[node name="FighterP2" instance=ExtResource("1_rig")]
+script = ExtResource("2_pose")

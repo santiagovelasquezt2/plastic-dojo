@@ -96,6 +96,9 @@ static var _clay_rim_mat: StandardMaterial3D
 var _scales: ShaderMaterial
 var _was_carried := false
 var _rim_offset := Vector3.ZERO
+var _load_at := Vector3.INF  # hull from the holder's hip on the last tick
+var _load_slip := Vector3.ZERO
+var _slip_from := -1.0  # sling frame of the last hand-over
 var _contacts: Array[Contact] = []
 var _drop_lockout := 0.0
 var _dropper: ActiveRagdollFighter = null
@@ -434,18 +437,38 @@ func _carry_hand() -> void:
 		_rim_offset.z = .38
 		$Model.position = _rim_offset
 		$Collision.position = _rim_offset
+		_load_at = $Collision.global_position - holder.pelvis.global_position
+		_slip_from = -1.0
 		return
 	if braced:
+		if holder.action != &"throw" or _rim_offset == Vector3.ZERO:
+			_load_at = $Collision.global_position - holder.pelvis.global_position
+			_slip_from = -1.0
 		if _rim_offset != Vector3.ZERO and holder.action == &"throw" and holder._throw_take == 0:
 			# Roll the palm from the upper rim to the back of the load
 			# as both arms extend, keeping shell and hull together.
-			var push := smoothstep(2, 8, holder.frame)
+			var late: float = holder.Combat.SLING_CAST if holder._slung else 0.0
+			var push := smoothstep(5 + late, 8 + late, holder.frame)
 			var height := _rim_height()
-			var reach := Vector3(holder.facing * height, -.24, 0)
-			_rim_offset = (Vector3.DOWN * height).lerp(global_basis.inverse() * reach, push)
+			var reach := Vector3(holder.facing * (height + 0.35), -0.09, 0)
+			# Drawn back, the load hangs under the palm and trails it a little
+			# instead of tipping ahead with the forearm.
+			var trail := global_basis.inverse() * Vector3(-holder.facing * .2, -height, 0)
+			var hang := (Vector3.DOWN * height).lerp(trail, smoothstep(0, 3, holder.frame))
+			_rim_offset = hang.lerp(global_basis.inverse() * reach, push)
+			if holder._slung:
+				# After a turn the other palm takes the load. Start from where
+				# it was carried and let it swing across, not jump.
+				if (holder._lead_palm(self) or _slip_from < 0) and _load_at.is_finite():
+					_load_slip = _load_at + holder.pelvis.global_position - to_global(_rim_offset)
+					_slip_from = holder.frame
+				if holder.frame < 5:
+					_rim_offset += global_basis.inverse() * _load_slip * (1 - smoothstep(_slip_from, 5, holder.frame))
+				_rim_offset += global_basis.inverse() * _wall_room(to_global(_rim_offset), height)
 			_rim_offset.z = height + .01
 			$Model.position = _rim_offset
 			$Collision.position = _rim_offset
+			_load_at = $Collision.global_position - holder.pelvis.global_position
 		return
 	# Both hands wrap the load. Transfer the single load-bearing pin when
 	# turning, otherwise the former lead arm pulls it back into the hips.
@@ -490,6 +513,21 @@ func _rim_height() -> float:
 	return .46 if kind == &"crate" else (.308 if kind == &"clay_pot" else .348)
 
 
+## How far the drawn load has to stay forward so its hull clears a wall behind
+## the thrower. Pressed into one, a pot breaks in the hands.
+func _wall_room(hull: Vector3, radius: float) -> Vector3:
+	var hip := holder.pelvis.global_position
+	var from := Vector3(hip.x, hull.y, hip.z)
+	var back := Vector3.LEFT * holder.facing
+	var room := INF
+	for level: float in [-.8, 0.0, .8]:  # a low or hanging wall meets only part of the hull
+		var start := from + Vector3.UP * radius * level
+		var hit := holder._cast_ray(start, start + back * 1.2, ActiveRagdollFighter.WORLD)
+		if hit:
+			room = minf(room, absf(hit.position.x - hip.x) - radius - .04)
+	return -back * maxf(0, (hip.x - hull.x) * holder.facing - room)
+
+
 # While braced, the pin is on the upper back rim. Keep the physical hull
 # and shell together in front of the chest, with the opening under the
 # hand. Return to the centre pivot and combat plane for free flight.
@@ -499,6 +537,8 @@ func seat_rim() -> void:
 	var height := _rim_height()
 	# Keep smaller clay/gold vessels clear in front of the fighter sternum.
 	_rim_offset = Vector3(0, -height, maxf(height + .01, .345))
+	_load_slip = Vector3.ZERO
+	_slip_from = -1.0
 	# Turn the mouth or the strapped lid towards camera as the two
 	# palms close. The solver keeps its planar pin and spin axis.
 	for child: Node3D in [$Model, $Collision]:

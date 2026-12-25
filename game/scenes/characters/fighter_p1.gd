@@ -3,6 +3,7 @@ extends Node3D
 ## Only the initial pose is applied here. No animation competes with the driver.
 
 const ContactShadow := preload("res://scenes/characters/contact_shadow.gd")
+const SoftCloth := preload("res://scenes/characters/soft_cloth.gd")
 const PLASTIC := preload("res://assets/characters/plastic_toy.gdshader")
 const SELECTOR := preload("res://assets/characters/selector_vinyl.gdshader")
 const GRAIN := preload("res://assets/characters/textures/grain.png")
@@ -21,10 +22,12 @@ func _ready() -> void:
 		var source := mesh_instance.get_active_material(0) as StandardMaterial3D
 		# The original's hands are matte beside the glossy clothes.
 		var hand := mesh_instance.get_parent().name in [&"HandL", &"HandR"]
-		var key := [source, hand]
+		var key := [source, SoftCloth.rests_on_legs(mesh_instance) or SoftCloth.under_sash(mesh_instance), hand]
 		if not finishes.has(key):
 			var material := ShaderMaterial.new()
 			material.shader = SELECTOR if selector_finish else match_shader
+			if key[1]:
+				material.shader = SoftCloth.over_legs(material.shader)
 			material.set_shader_parameter("pigment", source.albedo_color)
 			material.set_shader_parameter("finish", source.roughness)
 			material.set_shader_parameter("matte", 1.0 if hand else 0.0)
@@ -36,6 +39,7 @@ func _ready() -> void:
 				material.set_shader_parameter("print_map", source.albedo_texture)
 			finishes[key] = material
 		mesh_instance.material_override = finishes[key]
+	add_child(SoftCloth.new($Pelvis))
 	if combat_stance:
 		_guard()
 	add_child(ContactShadow.new($Pelvis/ThighL/ShinL/FootL, sun_direction))
