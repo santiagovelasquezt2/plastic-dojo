@@ -753,6 +753,9 @@ func _stage_move() -> bool:
 			b = Vector2(.12, .03)
 		"nunchaku":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+			# Timed against the sail contacts before they moved onto the drawn sails
+			# (cOZJkHw1MEw M1, about 107 s). 38.7 degrees keeps that contact timing.
+			arena.stage.opening_degrees = 38.7
 			arena.seconds = 259
 			arena.custom_slots = [0, 1]
 			a = Vector2(-2.08, 3.52)
@@ -760,6 +763,7 @@ func _stage_move() -> bool:
 			lens = Vector3(-1.53, 4.07, 2.55) if contact_take else Vector3(-.99, 4.07, 3.97)
 		"nunchaku_contact":
 			arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+			arena.stage.opening_degrees = 38.7 # as "nunchaku"
 			a = Vector2(-1.95, 3.52)
 			b = Vector2(-.08, 3.48)
 			lens = Vector3(-1.03, 4.17, 4.08)

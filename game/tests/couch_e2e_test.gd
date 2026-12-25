@@ -751,6 +751,11 @@ func _flow_multiplayer_all_modes() -> void:
 				{2: Profiles.Tier.EXPERT, 3: Profiles.Tier.MASTER_BAO})
 		_check(arena != null and not menu.visible, "match launched from Multiplayer")
 		if arena:
+			if stage_name == "Windmill":
+				# The CPUs read the sail contacts. This case was timed before
+				# they moved onto the drawn sails (cOZJkHw1MEw M1, about
+				# 107 s). 38.7 degrees keeps that contact timing.
+				arena.stage.opening_degrees = 38.7
 			_check(arena.mode_name == mode_name, "arena mode=" + mode_name)
 			_check(arena.stage.scene_file_path == Menu.stage_path(stage_name), "arena stage=" + stage_name)
 			_check(arena.player_count == 4 and arena.bot_seats == [2, 3], "4P lineup PS5+Xbox+2CPU")

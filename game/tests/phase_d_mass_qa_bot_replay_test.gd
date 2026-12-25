@@ -150,6 +150,10 @@ func _setup(gap: float, seconds: int, bot_seed: int) -> void:
 	if on_stage:
 		stage = load("res://scenes/stages/%s.tscn" % scenario).instantiate()
 		stage.scale = Vector3.ONE * Fighter.H
+		if scenario == "windmill":
+			# Timed against the sail contacts before they moved onto the drawn sails
+			# (cOZJkHw1MEw M1, about 107 s). 38.7 degrees keeps that contact timing.
+			stage.opening_degrees = 38.7
 		viewport.add_child(stage)
 		# Single-limb sail entry at both rates avoids relying on the
 		# order of simultaneous body_entered signals for the first blow.

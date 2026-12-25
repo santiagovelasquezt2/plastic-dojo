@@ -103,7 +103,8 @@ func _cycle(path: String) -> void:
 		_check(editor.page == Editor.Page.SLOTS and editor.parts == outfit, "saved %d" % index)
 		var found := store.load_slot(index)
 		_check(found["status"] == "ok" and Slots.to_parts(found["record"]) == outfit, "HDD file %d" % index)
-		_check(found["record"]["name"] == "Custom %d" % (index + 1), "slot name %d" % index)
+		# cOZJkHw1MEw 515 s: the list has fixed labels and no name entry.
+		_check(found["record"].keys() == ["parts", "timestamp"], "slot %d holds the worn parts only" % index)
 		await physics_frame
 	_check(Array(Parts.read_slots(path)) == expected, "selector and match copy")
 	await _close(editor)
@@ -115,16 +116,26 @@ func _cycle(path: String) -> void:
 		_go_to(editor, index)
 		_check(editor.parts == expected[index], "loaded from HDD %d" % index)
 
-	# A save keeps the stored name and swatches and rebuilds the older file.
+	# A save rebuilds the older file. A slot that an earlier build wrote with
+	# a name and colour swatches keeps its parts and loses the rest: the
+	# reference editor has no name entry and no colour tab (cOZJkHw1MEw 515 s
+	# and 523 s).
 	_go_to(editor, 2)
-	_check(store.rename_slot(2, "Old Crane") == OK, "rename")
-	var record: Dictionary = store.load_slot(2)["record"]
-	record["colors"]["accent"] = "#123456"
-	store.save_slot(2, record)
+	var older: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(store.slot_path(2)))
+	older["name"] = "Old Crane"
+	older["colors"] = {"skin": "#c98f62", "primary": "#2957b5", "secondary": "#b9a9c4", "accent": "#123456"}
+	var fixture := FileAccess.open(store.slot_path(2), FileAccess.WRITE)
+	fixture.store_string(JSON.stringify(older))
+	fixture.close()
+	editor.load_preset(2)
+	_check(editor.parts == expected[2], "older slot file loads")
 	expected[2][Parts.FEET] = 4
 	_edit_and_save(editor, Parts.FEET, 4)
-	record = store.load_slot(2)["record"]
-	_check(record["name"] == "Old Crane" and record["colors"]["accent"] == "#123456", "name and colour kept")
+	var stored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(store.slot_path(2)))
+	var keys := stored.keys()
+	keys.sort()
+	_check(keys == ["parts", "slot", "timestamp", "version"], "saved file holds parts only: %s" % [keys])
+	_check(Slots.to_parts(store.load_slot(2)["record"]) == expected[2], "parts kept through the rewrite")
 	_check(Array(Parts.read_slots(path)) == expected, "older file rebuilt")
 
 	# Leaving without saving must not write.
