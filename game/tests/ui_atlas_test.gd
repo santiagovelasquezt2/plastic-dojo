@@ -14,9 +14,8 @@ const UI_SCRIPTS := [
 	"res://scripts/ui/combat_hud.gd",
 	"res://scripts/challenges/solo_hud.gd",
 	"res://scripts/ui/controller_panel.gd",
-	"res://scripts/ui/controller_menu.gd",
+	"res://scripts/ui/controller_settings.gd",
 	"res://scripts/ui/mode_level_select.gd",
-	"res://scripts/ui/quick_match.gd",
 	"res://scripts/ui/select_character.gd",
 	"res://scripts/ui/character_editor.gd",
 ]
@@ -101,7 +100,7 @@ func _audit_atlas_rects() -> void:
 	var solo_path := "res://scripts/challenges/solo_hud.gd"
 	var combat_path := "res://scripts/ui/combat_hud.gd"
 	consts[solo_path] = consts[combat_path].merged(consts[solo_path], true)
-	var menu_path := "res://scripts/ui/controller_menu.gd"
+	var menu_path := "res://scripts/ui/controller_settings.gd"
 	var panel_path := "res://scripts/ui/controller_panel.gd"
 	consts[menu_path] = consts[panel_path].merged(consts[menu_path], true)
 

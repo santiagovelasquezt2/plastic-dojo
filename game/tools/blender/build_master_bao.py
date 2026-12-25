@@ -189,7 +189,7 @@ cream = material('Cream jacket', '#dfcbbb', .36)
 pants = material('Ivory trousers', '#e1c8b1', .448)
 seam = material('Recesses', '#88664f', .44)
 band = material('Waist binding', '#90774a', .36)
-green = material('Olive panels', '#637321', .39)
+green = material('Olive', '#637321', .39)
 cord = material('Hip cord', '#624427', .385)
 
 pelvis = part('Pelvis', None, (0,253,0))
@@ -513,8 +513,8 @@ def jacket():
     # A rolled shawl collar that stands up round the neck.
     loft(torso,'Collar',cream,[(165,23.5,16),(160,24.5,17),(159,27,18.5),
         (159.5,28.5,19.5),(162,32,21.3),(163,32.5,21),(166,31,20)],3,84,opening)
-    loft(torso,'Belt',band,[(221,26,18),(221.5,31,23),(222,32,23.4),
-         (224.4,32,23.5),(225,31,23),(225.2,26,18)],2,48)
+    loft(torso,'Belt',band,[(221,26,18),(221.5,32.5,24.2),(222,33.5,24.6),
+         (224.4,33.5,24.7),(225,32.5,24.2),(225.2,26,18)],2,48)
     loft(torso,'Skirt',cream,[(225,26,18),(228,27,18),(236,29,19),
          (237,29,19),(237.2,26,16)],2,48)
     sweep(torso,'Opening',seam,[(0,168,20,.4),(0,190,22,.44),
@@ -524,11 +524,11 @@ def jacket():
               (s*1.3,189,22.6,1.3),(s*1.4,214,18.2,1.26),(s*1.6,236,18.8,1.3)])
         # Broad wrap crosses the viewer's left flank, with only a
         # narrow exposed edge under the opposite arm.
-        wrap = ([(32,191,11,1,1),(29,201,16,6,2.6),(22,214,16,8,3),
-                 (18,224,16,7,2),(12,235,18,7,2.6),(6,241,19,.35,.5)]
+        wrap = ([(32,186,11,1,1),(28.5,198,16,6.5,2.6),(21,212,14,8.5,3),
+                 (15.5,224,14,7.5,2),(8.5,235,17.5,7,2.6),(0,246,19.5,.35,.5)]
                 if s < 0 else
-                [(32,193,10,1,1),(29,204,13,3.8,2),(28,215,12,4,2),
-                 (27,222,11,3,2),(28,235,11,1,1)])
+                [(25,191,14.5,1,1),(24,203,17.5,4,2),(23.5,216,14.5,3,2),
+                 (25,229,14.5,4,2),(23.5,237,18,1,1)])
         sweep(torso,'OliveInset',green,[(s*x,y+12*max(0,(225-y)/34),z,w,h) for x,y,z,w,h in wrap])
     for y,z in [(190,23.1),(201,21.6),(213,19.2)]:
         sweep(torso,'Closure',cream,[(-6,y,z,.3),(-5,y,z,1.05),

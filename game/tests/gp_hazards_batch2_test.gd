@@ -390,8 +390,12 @@ func _fall(side: int) -> void:
 	_compare(label + "fall_seconds", float(fall_tick) / rate, 0.05)
 	print("[GP_HAZARDS_BATCH2] ", rate, " Hz ninja fall side=", side, " hit_to_ko_s=", float(fall_tick) / rate,
 		" outside=", live_outside)
-	await _wait(100)
+	# Hideout falls refill 3.003 s after the KO. Allow 20 frames to land.
+	await _wait(170)
+	_check(label + "return_delay", arena.fighters[0] == victim and victim.health == 0)
+	await _wait(32)
 	_check(label + "return", arena.fighters[0].health == 100 and arena.fighters[0].grounded)
+	_check(label + "survivor", arena.fighters[1] == other)
 	_check(label + "single_credit", arena.mode.scores == PackedInt32Array([0, 3]), arena.mode.scores)
 	arena.free()
 	stage = null

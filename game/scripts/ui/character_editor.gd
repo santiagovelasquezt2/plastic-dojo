@@ -1,7 +1,6 @@
 extends Control
 ## Standalone browser. The host can open the HDD list with show_slots().
-## Q/E or L1/R1 change tabs. A/D and the right stick rotate the figure.
-## On the slot screen, Home or Triangle recalls the original outfit for editing.
+## Q/E or L1/R1 change tabs.
 
 signal back_requested
 signal preset_saved(slot: int, parts: Array)
@@ -160,12 +159,12 @@ func _saved_parts(index: int) -> Variant:
 	return _file.get_value("custom", str(index), [])
 
 
-func load_preset(index: int, factory := false) -> void:
+func load_preset(index: int) -> void:
 	if index < 0 or index >= Parts.PRESETS.size():
 		return
 	slot = index
 	var saved: Variant = _saved_parts(slot)
-	parts = saved.duplicate() if not factory and Parts.valid(saved) else Parts.PRESETS[slot].duplicate()
+	parts = saved.duplicate() if Parts.valid(saved) else Parts.PRESETS[slot].duplicate()
 	_preview_tick = 0.0
 	_turntable.rotation.y = 0
 	_refresh_fighter(false)
@@ -320,14 +319,6 @@ func _turn(tick: float) -> void:
 			return
 
 
-func rotate_preview(radians: float) -> void:
-	if page != Page.PARTS:
-		return
-	_preview_tick = TURN[-1].x
-	_turntable.rotate_y(radians)
-	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
-
-
 func _process(delta: float) -> void:
 	if _fade > 0:
 		_fade = maxf(0, _fade - delta * (4.0 if page == Page.SLOTS else 1.45))
@@ -345,10 +336,7 @@ func _process(delta: float) -> void:
 		return
 	if page != Page.PARTS:
 		return
-	var speed := pads.preview_rotation()
-	if not is_zero_approx(speed):
-		rotate_preview(speed * delta * 2.6)
-	elif _preview_tick < TURN[-1].x:
+	if _preview_tick < TURN[-1].x:
 		_preview_tick = minf(TURN[-1].x, _preview_tick + delta * 60.0)
 		_turn(_preview_tick)
 
@@ -514,6 +502,7 @@ func _thumbnails() -> void:
 			bounds = bounds.merge(box) if bounds.has_volume() else box
 		var box_size: Vector2 = Parts.ICON_BOX[tab]
 		var factor := minf(box_size.x / bounds.size.x, box_size.y / bounds.size.y)
+		factor *= Parts.ICON_SCALE.get(tab, {}).get(index, 1.0)
 		var fit := Vector3.ONE * factor
 		if tab == Parts.TOP:
 			fit.x *= .9
@@ -529,10 +518,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var action := pads.ui_action(event)
 	if event is InputEventJoypadButton and not pads.has_pads():
 		action = pads.ui_action(event, circle_selects)
-	if page == Page.SLOTS and action == &"ui_preset":
-		load_preset(slot, true)
-		_browse()
-	elif action == &"ui_previous":
+	if action == &"ui_previous":
 		change_category(-1)
 	elif action == &"ui_next":
 		change_category(1)

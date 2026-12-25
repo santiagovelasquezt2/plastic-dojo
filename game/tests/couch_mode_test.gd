@@ -88,7 +88,6 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = roundi(1.0 / root.get_process_delta_time())
 	pads = root.get_node("Pads")
 	pads.swap_confirm_back = false
-	pads.match_hints = false
 	pads.overscan = 2
 	review = "--review" in OS.get_cmdline_user_args()
 	_check(not Front.fullscreen([], false), "desktop window")
@@ -112,7 +111,6 @@ func _run() -> void:
 			host.begin_title()
 		title = host.front.title
 		title.settings.settings_path = path
-		title.quick.settings_path = path
 		await process_frame
 		_check(title.visible and title.waiting and not host.menu.visible, "title")
 		_tap(DOWN, guest)
@@ -126,35 +124,18 @@ func _run() -> void:
 		_check(title.cursor == 0 and pads.seat_device(1) == -1, "only host navigates")
 		if not family:
 			await _shot("main_menu")
-		# The Main Menu is the 5 console lines; Quick Match is R1 on Multiplayer.
 		_tap(OKAY)
 		_check(host.menu.visible and not title.visible, "multiplayer page")
-		_tap(QUICK)
-		_check(title.quick.visible and title.quick.count == 1 and title.quick.stage == -1, "open quick")
-		if not family:
-			await _shot("quick_match")
-		_tap(RIGHT)
-		_tap(DOWN)
-		_tap(RIGHT)
-		_check(title.quick.count == 2 and title.quick.difficulty == 2, "edit quick")
-		await _shot("quick_match_ps5" if not family else "quick_match_xbox")
-		_tap(BACK)
-		_check(not title.quick.visible and host.menu.visible and not title.visible, "cancel quick to Multiplayer")
+		for button in [QUICK, JOY_BUTTON_X, JOY_BUTTON_Y, START]:
+			_tap(button)
+			_check(host.menu.visible and host.menu.page == host.menu.Page.LEVEL and not host.has_node("GladeMatch"),
+					"no extra screen behind the Level page")
 		_tap(BACK)
 		_check(title.visible and not host.menu.visible and title.cursor == 0, "Back to Main Menu")
 		if review:
 			if not family:
-				# Players/lobby lives inside Multiplayer now.
-				_tap(OKAY) # MULTIPLAYER
-				_check(host.menu.visible and not title.visible, "multiplayer menu")
-				_tap(JOY_BUTTON_Y) # Players preset
-				await _shot("lobby_botfill")
-				_tap(JOY_BUTTON_Y)
-				_tap(BACK) # Done returns to Multiplayer; Back to the Main Menu
 				_tap(UP) # wraps to OPTIONS
 				_tap(OKAY)
-				for i in 4:
-					_tap(DOWN)
 				_tap(OKAY)
 				await _shot("safe_area_pattern")
 		else:
@@ -177,28 +158,12 @@ func _run() -> void:
 
 func _walk(guest: int) -> void:
 	var menu = host.menu
-	var panel = menu.controllers
-	# Main Menu has only the 5 console items. Players lobby lives inside
-	# Multiplayer (MULTIPLAYER -> Y/preset).
 	_stick(JOY_AXIS_LEFT_Y, .9)
 	_check(title.cursor == 1, "stick to CHALLENGES")
 	_stick(JOY_AXIS_LEFT_Y, -1.0)
 	_check(title.cursor == 0, "stick back to MULTIPLAYER")
 	_tap(OKAY)
 	_check(menu.visible and not title.visible, "multiplayer menu open")
-	_tap(JOY_BUTTON_Y)
-	_check(panel.players and panel.cursor == 1 and not pads.auto_join, "CPU lobby")
-	_tap(START, guest)
-	_check(pads.seat_device(1) == guest and panel.players, "Start replaces CPU")
-	_tap(BACK, guest)
-	_check(pads.seat_device(1) < 0, "leave to CPU")
-	_tap(BACK, guest)
-	_check(panel.players and panel.owner_seat == 0, "spectator cannot dismiss lobby")
-	_tap(JOY_BUTTON_Y)
-	# In the console flow, Players lobby is inside Multiplayer; Done returns to the
-	# Multiplayer (Level) page, not the title.
-	_check(menu.visible and not panel.visible and menu.page == menu.Page.LEVEL, "Done")
-
 	_tap(DOWN)
 	_tap(OKAY)
 	_check(menu.page == menu.Page.MODE, "mode")
@@ -207,16 +172,6 @@ func _walk(guest: int) -> void:
 	_check(menu.page == menu.Page.SETTINGS, "rules")
 	_tap(RIGHT)
 	_check(menu.team, "team toggle")
-	_tap(BACK)
-	_tap(BACK)
-	_tap(JOY_BUTTON_X)
-	_check(panel.visible and not panel.players, "Options")
-	_tap(UP)
-	_tap(UP)
-	_tap(OKAY)
-	_check(panel.settings.visible and panel.settings.controls, "controls")
-	_tap(RIGHT)
-	_check(panel.settings._page == 1, "moves")
 	_tap(BACK)
 	_tap(BACK)
 	_tap(BACK)
@@ -295,8 +250,6 @@ func _walk(guest: int) -> void:
 	_tap(DOWN)
 	_tap(OKAY)
 	_check(title.settings.visible and not title.settings.controls, "settings")
-	for i in 4:
-		_tap(DOWN)
 	_tap(OKAY)
 	_check(title.settings.pattern, "adjust screen")
 	for step in 5:
@@ -308,41 +261,39 @@ func _walk(guest: int) -> void:
 		_check(pads.overscan == value, "persist margin")
 		_geometry(value)
 	_tap(OKAY)
-	_tap(DOWN)
-	_tap(RIGHT)
-	_check(pads.match_hints, "enable match hints from title settings")
 	_tap(BACK)
 	_tap(DOWN) # OPTIONS wraps to MULTIPLAYER
 	_check(title.cursor == Front.Title.Item.MULTIPLAYER, "wrap to MULTIPLAYER")
 	_tap(OKAY)
-	_tap(QUICK)
-	_check(title.quick.visible, "Quick Match from Multiplayer")
+	for step in 3:
+		_tap(OKAY) # Level, Mode, Rules
+	_check(host.selector != null, "Select Character")
+	_tap(JOY_BUTTON_Y)
+	_tap(RIGHT)
+	_tap(OKAY) # One Easy CPU
 	_tap(OKAY)
+	_tap(START)
+	for frame in Engine.physics_ticks_per_second:
+		await process_frame
+		if host.has_node("GladeMatch"):
+			break
 	var arena := host.get_node_or_null("GladeMatch")
-	_check(arena != null, "Quick Match plays on confirm")
+	_check(arena != null, "Select Character plays on Start")
 	if arena:
-		pads.match_hints = false
-		pads.load_settings(path)
-		_check(pads.match_hints, "Quick Match keeps controller preferences")
 		_tap(START)
 		_check(paused, "manual pause")
 		# Pause menu is 4 console items (Resume, Controls, Record, End Session).
-		# Controls (index 1) opens the controller settings panel.
+		# Controls (index 1) opens the Main Controls pages.
 		_tap(DOWN)
 		_tap(OKAY)
-		_check(arena.hud.controller.settings.visible, "settings from pause")
+		_check(arena.hud.controller.settings.visible, "controls from pause")
 		_safe_root(arena.hud.controller)
 		_safe_root(arena.hud.controller.settings)
-		arena.hud.controller.settings.settings_path = path
-		_tap(UP)
-		_tap(UP)
-		_tap(OKAY)
-		_check(not pads.match_hints, "disable match hints from pause")
 		_tap(BACK)
 		_tap(START)
 		_check(not paused, "resume")
 		pads.simulate_disconnect(id)
-		_check(paused and arena.hud.controller.missing == 0, "disconnect card")
+		_check(not paused and not arena.hud.controller.visible, "a lost pad shows nothing")
 		pads.simulate_connect(id, MODELS[0 if id == 3 else 1])
 		_check(not paused and pads.seat_device(0) == id, "automatic pad return")
 		arena.mode.remaining = .001
@@ -385,8 +336,7 @@ func _geometry(step: int) -> void:
 	var scale := TV.factor(step).x
 	_check(TV.BODY * 1.5 * scale >= 28, "body at 1080p")
 	_check(TV.PROMPT_TEXT * 1.5 * scale >= 32, "prompts at 1080p")
-	var rects := [hud.footer_bounds(&"join", Vector2(252, 667), true),
-			hud.footer_bounds(&"results", Vector2(717, 633)),
+	var rects := [hud.footer_bounds(&"results", Vector2(717, 633)),
 			Rect2(584, 658, 112, 32), Rect2(584, 14, 112, 32),
 			Rect2(0, 0, 1280, 720), Rect2(50, 59, 1180, 602), Rect2(241, 652, 798, 57),
 			Rect2(532, 582, 216, 63), Rect2(182, 90, 916, 540), Rect2(112, 64, 1056, 592),
@@ -394,22 +344,15 @@ func _geometry(step: int) -> void:
 	for i in 4:
 		rects.append(Rect2(hud.POINTERS[i] - 30, 0, 250, 106))
 		rects.append(Rect2(hud._marker_layout[i + 1] - Vector2(15, 12), Vector2(30, 24)))
-		var column: int = hud.POINTERS[i] + 110
-		rects.append(hud.footer_bounds(&"combat", Vector2(column, 628), false, i))
-		rects.append(hud.footer_bounds(&"join", Vector2(column, 604), false, i))
-		var lobby := Vector2(185 + 303 * i, 503)
-		rects.append(Rect2(lobby.x - 125, 147, 250, 412))
-		rects.append(TV.prompt_rect(pads.prompt_kind, Prompts.row(pads, &"slot", i), lobby, 216))
 		rects.append(TV.prompt_rect(pads.prompt_kind, Prompts.row(pads, &"select", i),
 				Vector2(261 + 252 * i, 561), 210))
-	# Check the off-centre anchors as well as the editor and lobby's
-	# centred footer. Test each row with the active pad family's glyphs.
+	# Check the off-centre anchors as well as the editor's centred footer.
+	# Test each row with the active pad family's glyphs.
 	var anchors := {&"select": Vector2(886, 674), &"main": Vector2(723, 674),
-			&"controls": Vector2(640, 610), &"settings": Vector2(740, 610),
-			&"identify": Vector2(740, 610), &"pause": Vector2(734, 547),
-			&"disconnect": Vector2(724, 590), &"ok": Vector2(816, 591),
-			&"players": Vector2(780, 674), &"again": Vector2(640, 680),
-			&"lesson": Vector2(626, 630), &"quick": Vector2(640, 618)}
+			&"controls": Vector2(640, 610), &"pause": Vector2(734, 547),
+			&"ok": Vector2(816, 591),
+			&"again": Vector2(640, 680),
+			&"lesson": Vector2(626, 630)}
 	for screen in Prompts.ROWS:
 		var anchor: Vector2 = anchors.get(screen, Vector2(640, 674))
 		var rect := TV.prompt_rect(pads.prompt_kind, Prompts.row(pads, screen), anchor, 1160)
@@ -419,7 +362,7 @@ func _geometry(step: int) -> void:
 		var fit := minf(screen.x / TV.BASE.x, screen.y / TV.BASE.y)
 		var origin: Vector2 = (screen - TV.BASE * fit) * .5
 		var safe := Rect2(screen * TV.MARGINS[step], screen * scale).grow(.01)
-		for control in [title, title.quick, title.settings, host.menu, host.menu.controllers, hud]:
+		for control in [title, title.settings, host.menu, hud]:
 			var bounds: Rect2 = control.get_global_transform() * Rect2(Vector2.ZERO, control.size)
 			var pixels: Vector2 = TV.BASE * fit / root.get_visible_rect().size
 			_check(safe.encloses(Rect2(origin + bounds.position * pixels, bounds.size * pixels)), "safe UI root")
