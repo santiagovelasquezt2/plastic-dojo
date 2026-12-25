@@ -654,8 +654,8 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	if armed or bracket or fighter.carrying:
 		_open = 0.0
 	var turn := smoothstep(0.0, 1.0, _open) * fighter.facing
-	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw) - deg_to_rad(15) * turn)
-	_head.rotate_object_local(Vector3.UP, profile * deg_to_rad(30) - deg_to_rad(27) * turn)
+	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw) - deg_to_rad(9) * turn)
+	_head.rotate_object_local(Vector3.UP, profile * deg_to_rad(30) - deg_to_rad(33) * turn)
 	if front or turning:
 		_face_camera(fighter, front)
 	if armed:

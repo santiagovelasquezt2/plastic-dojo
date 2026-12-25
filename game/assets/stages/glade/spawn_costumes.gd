@@ -75,16 +75,16 @@ func _update_player(i: int, dt: float) -> void:
 		leg.thigh.global_rotate(axis, deg_to_rad(angle) * guard)
 		leg.foot.global_basis = toe
 	if bronze:
-		# [05]: chest to the camera, pale forearm level across it.
-		torso.global_basis = torso.global_basis.slerp(Basis(Vector3.UP, .12), guard)
-		_guard_arm(torso, "R", Vector3(-.05, -.04, .17), Vector3(.2, .005, .025), Vector3(0, .5, 1), guard)
-		_guard_arm(torso, "L", Vector3(.09, -.13, .11), Vector3(.03, .045, .17), Vector3(.45, 1, -.1), guard)
+		# [05]: pale near forearm level across the chest, back of the fist to
+		# the camera. The lead fist waits ahead.
+		_guard_arm(torso, "L", Vector3(-.049, -.034, .177), Vector3(.173, .009, .067), Vector3(0, .5, 1), guard)
+		_guard_arm(torso, "R", Vector3(.057, -.046, .167), Vector3(-.19, .028, .064), Vector3(.3, 1, 0), guard)
 	else:
 		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .144) * Basis(Vector3.UP, 1.13), guard)
 		# [05]: gloved forearm high across the chest, the far elbow out ahead
 		# with its fist tucked in behind the near one.
 		_guard_arm(torso, "R", Vector3(-.05, .095, .145), Vector3(.16, -.01, .08), Vector3(0, .5, 1), guard)
-		_guard_arm(torso, "L", Vector3(.17, -.02, .05), Vector3(-.07, .01, .18), Vector3(0, 1, 0), guard)
+		_guard_arm(torso, "L", Vector3(.18, 0, .03), Vector3(.05, .02, .175), Vector3(0, 1, 0), guard)
 	var above: Vector3 = fighters[i].bodies.Head.global_position
 	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
 	above.y += .55 + guard * (-.111 if bronze else .214)
@@ -166,9 +166,10 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 		var lower := upper.get_node("LowerArm" + side) as Node3D
 		var hand := lower.get_node("Hand" + side) as Node3D
 		_segment(upper, lower, .058, .043, SKIN if bronze else "985435")
-		var paint := "efb292" if bronze else "201920"
+		# [05]: the forearm nearest the camera is pale on one, gloved on the other.
+		var paint := "a46148" if bronze else "201920"
 		if side == "L":
-			paint = "a46148" if bronze else "a16439"
+			paint = "efb292" if bronze else "a16439"
 		_segment(lower, hand, .052, .035, paint)
 		if not bronze:
 			_oval(upper, Vector3.ZERO, Vector3(.068, .074, .066), "985031")
