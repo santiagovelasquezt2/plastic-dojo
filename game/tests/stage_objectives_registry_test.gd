@@ -48,6 +48,11 @@ func _run() -> void:
 		var stage: Node3D = load("res://scenes/stages/%s.tscn" % SCENES[id]).instantiate()
 		_check(stage.name == id, "%s matches the scene root name %s" % [id, stage.name])
 		stage.scale = Vector3.ONE * H
+		if id == &"Windmill":
+			# Timed against the sail contacts before they moved onto the drawn
+			# sails (cOZJkHw1MEw M1, about 107 s). 38.7 degrees keeps that
+			# timing: a sail rail sweeps the left end of this hill.
+			stage.opening_degrees = 38.7
 		root.add_child(stage)
 		await _ticks(3)
 		var entry := Registry.objectives(id)
@@ -111,6 +116,12 @@ func _bounds(stage: Node3D) -> AABB:
 				for box: AABB in _shape_boxes(child):
 					left = minf(left, box.position.x)
 					right = maxf(right, box.end.x)
+		# Ninja Hideout has open sky past both cliffs (5bfIZyc1oE0 about 75 s,
+		# 4E_mzoBrWxg 303 s) and the reference net hangs over the left abyss
+		# (15XpiA3d4AU). The air out to the stage's own side limit is in play.
+		if stage.name == &"NinjaHideout":
+			left = minf(left, -stage.kill_x * stage.global_basis.x.length())
+			right = maxf(right, stage.kill_x * stage.global_basis.x.length())
 	var floor_y := INF
 	for box: AABB in _shape_boxes(stage.get_node("Floor")):
 		for i in range(1, 20):

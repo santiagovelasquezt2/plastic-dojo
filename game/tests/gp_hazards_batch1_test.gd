@@ -193,12 +193,172 @@ func _glade() -> void:
 		actor.free()
 
 
+# Hub-relative centres of the four drawn end bars, in the rotor's own frame:
+# the outermost vertices of the visible sail timber, one group per blade.
+# Reference plate research/spec/frames/glade/02-basin-survey.jpg (640 x 360).
+# The lens follows from the two deck tips of that plate: 59.35 px for each
+# fighter height on the lane, lens at (0.178, 2.105, 9.62) fighter heights.
+const PLATE_LENS := Vector3(0.178, 2.105, 9.62)
+const PLATE_PX := 59.35
+
+
+func _plate(point: Vector3) -> Vector2:
+	var depth := PLATE_LENS.z - point.z
+	return Vector2(320.0 + PLATE_PX * PLATE_LENS.z * (point.x - PLATE_LENS.x) / depth,
+		180.0 - PLATE_PX * PLATE_LENS.z * (point.y - PLATE_LENS.y) / depth)
+
+
+# Picture box of the points between two rows of the plate:
+# [left, top, right, bottom].
+func _drum_box(points: Array, from_row: float, to_row: float) -> Array:
+	var box := [INF, INF, -INF, -INF]
+	for point: Vector3 in points:
+		var px := _plate(point)
+		if px.y < from_row or px.y > to_row:
+			continue
+		box = [minf(box[0], px.x), minf(box[1], px.y), maxf(box[2], px.x), maxf(box[3], px.y)]
+	return box
+
+
+# The two hanging dummies are drawn where the reference plate has them. Edges of
+# the reference drums, read from the luminance of the plate (strongest gradient,
+# 3-row mean). Left drum: top v 110, bottom v 171.5; middle u 144.7 at row 130
+# and u 146.1 at row 166, so u 145.5 at half height. Right drum: bottom v
+# 115.5; sides u 455.7 and u 488.0 in rows 102 to 110. The model has the left
+# drum 16 px to the right and 14 px low; the stage moves that drum and its
+# rope, and no other part. The pegs are not in the 8 rows at each end.
+func _dummies() -> void:
+	var low_tip := _plate(Vector3(stage.LOWER[0].x, stage.LOWER[0].y, 0))
+	var high_tip := _plate(Vector3(stage.UPPER[2].x, stage.UPPER[2].y, 0))
+	_check("dummy/lens", low_tip.distance_to(Vector2(164, 207)) < 3.0
+		and high_tip.distance_to(Vector2(456, 158)) < 3.0, [low_tip, high_tip])
+	var moved := {}
+	var shifts := []
+	var torn := 0
+	for label in ["timber", "bark"]:
+		var piece: MeshInstance3D = stage.get_node("Scenery/" + label)
+		var material: ShaderMaterial = piece.material_override
+		var centre: Vector3 = material.get_shader_parameter("hung_centre")
+		var reach: Vector3 = material.get_shader_parameter("hung_reach")
+		var shift: Vector3 = material.get_shader_parameter("hung_shift")
+		shifts.append(shift)
+		var arrays := piece.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var held := PackedByteArray()
+		held.resize(points.size())
+		var drawn := []
+		for i in points.size():
+			var arm := (points[i] - centre).abs()
+			if arm.x < reach.x and arm.y < reach.y and arm.z < reach.z:
+				held[i] = 1
+				drawn.append(points[i] + shift)
+		for i in range(0, index.size(), 3):
+			var count := held[index[i]] + held[index[i + 1]] + held[index[i + 2]]
+			if count != 0 and count != 3:
+				torn += 1
+		moved[label] = drawn
+	# The model's own right dummy tells how many points one drum and one rope have.
+	var timber: PackedVector3Array = stage.get_node("Scenery/timber").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var bark: PackedVector3Array = stage.get_node("Scenery/bark").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var right_drum := []
+	for point in timber:
+		if absf(point.x - 2.785) < 1.0 and absf(point.y - 3.745) < 0.625 and absf(point.z + 0.06) < 1.0:
+			right_drum.append(point)
+	var right_rope := 0
+	for point in bark:
+		if absf(point.x - 2.75) < 0.2 and point.y > 4.1 and point.y < 9.1 and absf(point.z + 0.03) < 0.2:
+			right_rope += 1
+	_check("dummy/whole", torn == 0 and moved.timber.size() == right_drum.size() and right_drum.size() > 500
+		and moved.bark.size() == right_rope and right_rope > 20,
+		[torn, moved.timber.size(), right_drum.size(), moved.bark.size(), right_rope])
+	_check("dummy/rope_with_drum", shifts[0] == shifts[1] and shifts[0] == stage.LEFT_DUMMY_SHIFT, shifts)
+	var ends := _drum_box(moved.timber, -INF, INF)
+	var top := _drum_box(moved.timber, -INF, ends[1] + 8.0)
+	var bottom := _drum_box(moved.timber, ends[3] - 8.0, INF)
+	var middle: float = (top[0] + top[2] + bottom[0] + bottom[2]) * 0.25
+	_check("dummy/left_ends", absf(ends[1] - 110.0) < 2.5 and absf(ends[3] - 171.5) < 2.5, ends)
+	_check("dummy/left_middle", absf(middle - 145.5) < 2.5, middle)
+	# The same lens puts the right drum, which is not moved, on its reference
+	# edges: 3.3 px to the right, with a lens that is good to about 2 px there.
+	var right_ends := _drum_box(right_drum, -INF, INF)
+	var right_bottom := _drum_box(right_drum, right_ends[3] - 12.0, INF)
+	_check("dummy/right_bottom", absf(right_ends[3] - 115.5) < 3.0, right_ends)
+	_check("dummy/right_sides", absf(right_bottom[0] - 455.7) < 4.0 and absf(right_bottom[2] - 488.0) < 4.0, right_bottom)
+	print("[HAZARDS] ", hz, " Hz glade dummies: left ends ", ends, " middle ", middle, " right ends ", right_ends,
+		" bottom ", right_bottom, " points ", moved.timber.size(), "+", moved.bark.size())
+
+
+func _end_bars(wood: MeshInstance3D) -> Array:
+	var points := PackedVector2Array()
+	var reach := 0.0
+	for surface in wood.mesh.get_surface_count():
+		for vertex: Vector3 in wood.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			points.append(Vector2(vertex.x, vertex.y))
+			reach = maxf(reach, points[-1].length())
+	var sums := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+	var counts := [0, 0, 0, 0]
+	var first := INF
+	for point in points:
+		if point.length() < 0.93 * reach:
+			continue
+		if first == INF:
+			first = point.angle()
+		var blade := posmod(roundi(angle_difference(first, point.angle()) / (PI / 2)), 4)
+		sums[blade] += point
+		counts[blade] += 1
+	var bars := []
+	for blade in 4:
+		bars.append(sums[blade] / maxi(1, counts[blade]))
+	return bars
+
+
+# Degrees from the nearest drawn end bar to this sail's end-ledge collider,
+# both seen from the hub in the picture plane. The mesh sits behind the lane
+# and is scaled about the lens axis, which keeps directions.
+func _sail_error(wood: MeshInstance3D, bars: Array, sail: AnimatableBody3D) -> float:
+	var held := Vector2.ZERO
+	for shape: CollisionShape3D in sail.find_children("*", "CollisionShape3D", false, false):
+		if shape.shape.size.y > shape.shape.size.x:
+			var offset := shape.global_position - sail.global_position
+			held = Vector2(offset.x, offset.y)
+	var error := INF
+	for bar: Vector2 in bars:
+		var drawn := wood.global_basis * Vector3(bar.x, bar.y, 0)
+		error = minf(error, absf(rad_to_deg(angle_difference(Vector2(drawn.x, drawn.y).angle(), held.angle()))))
+	return error if held != Vector2.ZERO else INF
+
+
+# Run the mill until its next sail is `lead` degrees short of `heading`
+# (degrees, 0 = level to the right, -90 = straight down). No test depends on
+# the pose that the rotor happens to hold at load.
+func _await_sail(heading: float, lead: float) -> AnimatableBody3D:
+	var step: float = stage.degrees_per_second / hz
+	for tick in 8 * hz:
+		for j in 4:
+			var sail: AnimatableBody3D = stage.get_node("Sail%d" % (j + 1))
+			var axis := sail.global_basis.x
+			var short := rad_to_deg(angle_difference(Vector2(axis.x, axis.y).angle(), deg_to_rad(heading)))
+			if short <= lead and short > lead - step:
+				return sail
+		await physics_frame
+	return null
+
+
 func _motion() -> void:
 	_load_stage("windmill")
 	# M 6390–6720. Unwrap the actual canvas relative to M 6390.
 	var observed := [3, 28, 53, 79, 106, 130, 156, 184, 214, 233, 261, 286]
-	var wood: Node3D = stage.get_node("Scenery/sailwood")
+	var wood: MeshInstance3D = stage.get_node("Scenery/sailwood")
 	var cloth: Node3D = stage.get_node("Scenery/canvas")
+	var bars := _end_bars(wood)
+	# M1 (cOZJkHw1MEw f_00061, the spawn-position plate) has an end bar at
+	# 206 degrees from the hub. The round starts on that picture.
+	var opening := INF
+	for bar: Vector2 in bars:
+		var drawn := wood.global_basis * Vector3(bar.x, bar.y, 0)
+		opening = minf(opening, absf(rad_to_deg(angle_difference(Vector2(drawn.x, drawn.y).angle(), deg_to_rad(206.0)))))
+	_check("M1/end_bar", opening < 2.0, opening)
 	var phase := 3.0
 	var previous := wood.rotation.z
 	for i in observed.size():
@@ -208,10 +368,12 @@ func _motion() -> void:
 		previous = wood.rotation.z
 		_check("M/%d" % (6390 + 30*i), absf(phase - observed[i]) < 6 and
 			wood.transform.is_equal_approx(cloth.transform), phase)
+		# Each contact follows a drawn sail: the end ledge lies on an end bar.
+		# The old case compared node angles against a 154 degree constant and
+		# so passed with every collider 37 degrees off the picture.
 		for j in 4:
-			var sail: AnimatableBody3D = stage.get_node("Sail%d" % (j+1))
-			var error := angle_difference(wood.rotation.z + deg_to_rad(154 + 90*j), sail.rotation.z)
-			_check("sync/%d/%d" % [i,j], absf(rad_to_deg(error)) < 1.0, rad_to_deg(error))
+			var error := _sail_error(wood, bars, stage.get_node("Sail%d" % (j+1)))
+			_check("sync/%d/%d" % [i,j], error < 1.0, error)
 	_load_stage("lion_temple")
 	var pendulum: Area3D = stage.get_node("Pendulum")
 	for side in [-1, 1]:
@@ -241,8 +403,8 @@ func _motion() -> void:
 
 func _ride() -> void:
 	_load_stage("windmill")
-	await _ticks(hz / 2)
-	var sail: AnimatableBody3D = stage.get_node("Sail3")
+	# The next sail that comes level to the right, on its way up.
+	var sail := await _await_sail(0.0, 0.45)
 	var start := sail.to_global(Vector3(3.65, 0.075, 0))
 	var rider := _fighter(start)
 	var tangent := Vector3.BACK.cross(start - sail.global_position) * deg_to_rad(51.77)
@@ -265,6 +427,9 @@ func _impact(label: String, rig: bool, active: bool) -> Vector2:
 			stage.swing_enabled = false
 	var side := 1 if mill else -1
 	var x := -1.05 if mill else -0.44
+	if mill and active:
+		# A sail 26 degrees short of straight down, about to sweep the hub foot.
+		await _await_sail(-90.0, 26.0)
 	var actor: ActiveRagdollFighter
 	var body: RigidBody3D
 	if rig:
@@ -367,6 +532,106 @@ func _water(side: int) -> void:
 		absf(prop.linear_velocity.y) < 0.2, [prop.position, prop.linear_velocity])
 
 
+# 0q06WJR4-4k W 6840-6927 (228.2-231.1 s): the spokes of the water wheel pass
+# clockwise behind the brace, 2.30 +/- 0.25 of them each second. Nothing in
+# that take touches the wheel. The wheel is drawn in the timber and enamel
+# batches and turns in their vertex stage, so read what turns from the mesh.
+func _wheel() -> void:
+	_load_stage("whale_restaurant")
+	await _ticks(2)
+	var hub := Vector3.ZERO
+	var reach := 0.0
+	var depth := Vector2.ZERO
+	var spokes := 0
+	var torn := 0
+	var turning := 0
+	for label in ["timber", "enamel"]:
+		var piece: MeshInstance3D = stage.get_node("Scenery/" + label)
+		var material: ShaderMaterial = piece.material_override
+		hub = material.get_shader_parameter("wheel_hub")
+		depth = material.get_shader_parameter("wheel_depth")
+		var limit: float = material.get_shader_parameter("wheel_reach")
+		reach = maxf(reach, limit)
+		var arrays := piece.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var turns := PackedByteArray()
+		turns.resize(points.size())
+		for i in points.size():
+			var arm := points[i] - hub
+			if Vector2(arm.x, arm.y).length() < limit and arm.z > depth.x and arm.z < depth.y:
+				turns[i] = 1
+				turning += 1
+		# A triangle with a corner on each side of the limit would stretch.
+		var group := {}
+		for t in range(0, index.size(), 3):
+			var sum := turns[index[t]] + turns[index[t + 1]] + turns[index[t + 2]]
+			if sum == 0:
+				continue
+			if sum < 3:
+				torn += 1
+			var root_id := -1
+			for k in 3:
+				var id := index[t + k]
+				while group.has(id) and group[id] != id:
+					id = group[id]
+				if root_id < 0:
+					root_id = id
+				group[id] = root_id
+				group[index[t + k]] = root_id
+		# A spoke is one part that runs from the hub to the rim.
+		var span := {}
+		for id: int in group:
+			var top: int = id
+			while group[top] != top:
+				top = group[top]
+			var arm := points[id] - hub
+			var r := Vector2(arm.x, arm.y).length()
+			var ends: Vector2 = span.get(top, Vector2(INF, 0.0))
+			span[top] = Vector2(minf(ends.x, r), maxf(ends.y, r))
+		for top: int in span:
+			if span[top].x < 0.3 and span[top].y > 1.3:
+				spokes += 1
+	_check("W/wheel/whole", torn == 0 and turning > 3000, [torn, turning])
+	_check("W/wheel/spokes", spokes == stage.WHEEL_SPOKES, spokes)
+	# The lens looks along -Z, so a negative turn about Z is clockwise in the picture.
+	var lens: Camera3D = stage.get_node("Camera3D")
+	var wood: ShaderMaterial = stage.get_node("Scenery/timber").material_override
+	var iron: ShaderMaterial = stage.get_node("Scenery/enamel").material_override
+	var last: float = stage.wheel_degrees
+	var first_turn: float = wood.get_shader_parameter("wheel_turn")
+	var seen := 0.0
+	var together := true
+	for i in hz:
+		await process_frame
+		seen += fposmod(stage.wheel_degrees - last, 360.0)
+		last = stage.wheel_degrees
+		var turn: float = wood.get_shader_parameter("wheel_turn")
+		together = together and is_equal_approx(turn, -deg_to_rad(last)) \
+				and is_equal_approx(iron.get_shader_parameter("wheel_turn"), turn)
+	var passes := seen / 360.0 * spokes
+	_check("W/wheel/passes_per_s", absf(passes - 2.30) < 0.05, passes)
+	_check("W/wheel/clockwise", together and seen > 0.0 and first_turn <= 0.0
+			and lens.global_basis.z.dot(stage.global_basis.z.normalized()) > 0.9, [seen, first_turn])
+	# Sight only: no body or area where the wheel is drawn, and a fighter in
+	# front of it on the dock keeps its health and its place.
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.0 * reach, 2.0 * reach, depth.y - depth.x) * H
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform = Transform3D(Basis.IDENTITY, stage.to_global(hub + Vector3(0, 0, (depth.x + depth.y) / 2.0)))
+	query.collision_mask = 0xFFFFFFFF
+	query.collide_with_areas = true
+	var hits := root.world_3d.direct_space_state.intersect_shape(query)
+	var actor := _fighter(Vector3(hub.x * H, 0.1, 0))
+	await _ticks(hz / 2)
+	var place := actor.pelvis.global_position.x
+	await _ticks(2 * hz)
+	_check("W/wheel/sight_only", hits.is_empty() and actor.health == 100 and not actor.knocked_down
+			and absf(actor.pelvis.global_position.x - place) < 0.05,
+			[hits.size(), actor.health, actor.pelvis.global_position.x - place])
+
+
 func _run() -> void:
 	await process_frame
 	hz = roundi(1.0 / root.get_process_delta_time())
@@ -384,10 +649,12 @@ func _run() -> void:
 		await _floor_cases(STAGES[label])
 		if label == "glade":
 			await _glade()
+			_dummies()
 		print("[HAZARDS] ", label, " ", cases.size())
 	await _motion()
 	await _ride()
 	await _parity()
+	await _wheel()
 	for side in [-1, 1]:
 		await _water(side)
 		await _knock_off(side)
