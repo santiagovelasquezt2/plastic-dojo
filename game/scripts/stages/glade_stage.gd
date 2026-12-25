@@ -388,10 +388,42 @@ class Contacts:
 				continue
 			sync_one_way_support(stage, fighter, moving, false, dt)
 
+	# A one-way deck is solid from above unless the fighter asks to drop. A hip
+	# that still gets through at extreme speed is lifted back with its body.
+	const DECK_DIP := 0.15 # m. Shallower is a hard landing.
+
+	static func catch_through_deck(fighter: ActiveRagdollFighter) -> void:
+		var p := fighter.pelvis.global_position
+		var prev: Vector3 = fighter.get_meta(&"_deck_prev", p)
+		fighter.set_meta(&"_deck_prev", p)
+		var open := fighter._drop_time > 0.0 or is_instance_valid(fighter.grip) or is_instance_valid(fighter.held_by)
+		if open or prev.distance_to(p) > 2.0:
+			fighter.set_meta(&"_deck_face", -INF)
+			return
+		var face: float = fighter.get_meta(&"_deck_face", -INF)
+		if p.y < prev.y:
+			var hit := cast_support(fighter.get_world_3d().direct_space_state, prev, p, ActiveRagdollFighter.PLATFORM)
+			if not hit.is_empty() and not fighter.pelvis.get_collision_exceptions().has(hit.collider):
+				face = maxf(face, hit.position.y)
+		if p.y >= face:
+			face = -INF
+		elif p.y < face - DECK_DIP:
+			var lift := Vector3.UP * (face + DECK_DIP - p.y)
+			for part in fighter._parts:
+				part.global_position += lift
+				part.linear_velocity.y = maxf(part.linear_velocity.y, 0.0)
+				part.set_meta(&"_outside", part.global_position)
+			fighter._prev_pelvis_y = p.y + lift.y
+			fighter.set_meta(&"_deck_prev", p + lift)
+			fighter.set_meta(&"deck_catches", int(fighter.get_meta(&"deck_catches", 0)) + 1)
+			face = -INF
+		fighter.set_meta(&"_deck_face", face)
+
 	# Run after the fighter's standing probe. Sweeps from the previous pelvis
 	# height with twin seam-safe rays and enables the deck's solid downward
 	# slab on every limb when landing, standing, recovering, or stacked.
 	static func sync_one_way_support(stage: Node3D, fighter: ActiveRagdollFighter, moving: bool, allow_lift: bool, dt: float) -> void:
+		catch_through_deck(fighter)
 		var hip := fighter.pelvis
 		var p := hip.global_position
 		var decks: Array = stage.get_meta(&"_one_way_decks", [])
