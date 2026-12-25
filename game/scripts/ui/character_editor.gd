@@ -514,6 +514,7 @@ func _thumbnails() -> void:
 			bounds = bounds.merge(box) if bounds.has_volume() else box
 		var box_size: Vector2 = Parts.ICON_BOX[tab]
 		var factor := minf(box_size.x / bounds.size.x, box_size.y / bounds.size.y)
+		factor *= Parts.ICON_SCALE.get(tab, {}).get(index, 1.0)
 		var fit := Vector3.ONE * factor
 		if tab == Parts.TOP:
 			fit.x *= .9
