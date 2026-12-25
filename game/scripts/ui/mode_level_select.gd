@@ -4,6 +4,9 @@ extends Control
 signal back_requested
 ## Couch front end only: R1 opens the Quick Match card (not a console Main Menu line).
 signal quick_requested
+## Settings Accept hands off to Select Character (GAP-088). `setup` is match_setup().
+signal select_character_requested(setup: Dictionary)
+## Six-argument API for embedded hosts. Emitted right after the handoff.
 signal confirmed(stage: String, mode: String, team: bool, seconds: int, score_limit: int, damage_scoring: bool)
 
 enum Page { LEVEL, MODE, SETTINGS }
@@ -11,6 +14,13 @@ enum Page { LEVEL, MODE, SETTINGS }
 const STAGES := ["Whale Restaurant", "Lion Temple", "Glade", "Staring Forest",
 		"Village", "City Park", "Windmill", "Ninja Hideout"]
 const MODES := ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
+## Objectives from research/02-modes-challenges-progression.md section 1.3.
+const RULES := [
+	"KO rivals or knock them off the stage.",
+	"Hold the hill alone or with your team to score.",
+	"Throw the fish into the basket to score.",
+	"Grab the glowing ball and throw it. A hit is a KO.",
+]
 # Bits in menu order, from research/reference/stages.md section 1.2.
 const AVAILABLE := [15, 15, 11, 15, 13, 3, 15, 7]
 const CARD := preload("res://scenes/ui/multiplayer.png")
@@ -61,6 +71,8 @@ var page := Page.LEVEL
 var team := false
 var score_limit := 0
 var damage_scoring := false
+## Capture the Fish only (research/09c section 4.3). The default is unobserved.
+var allow_player_in_basket := true
 var time_index := 0
 var setting := 0
 var _saved: Array
@@ -113,7 +125,21 @@ func move_cursor(step: int) -> void:
 
 
 func _settings_count() -> int:
-	return 4 if MODES[mode_index] == "Deathmatch" else 3
+	# Row 4 is mode-specific: Damage Scoring or Allow Player In Basket.
+	return 4 if MODES[mode_index] in ["Deathmatch", "Capture the Fish"] else 3
+
+
+func rules_summary() -> String:
+	return RULES[mode_index]
+
+
+func match_setup() -> Dictionary:
+	var mode: String = MODES[mode_index]
+	return {stage = STAGES[stage_index], stage_index = stage_index,
+			mode = mode, mode_index = mode_index, team = team,
+			seconds = time_limits[time_index], score_limit = score_limit,
+			damage_scoring = damage_scoring and mode == "Deathmatch",
+			allow_player_in_basket = allow_player_in_basket or mode != "Capture the Fish"}
 
 
 func change_setting(step: int) -> void:
@@ -126,7 +152,11 @@ func change_setting(step: int) -> void:
 		2:
 			var index := SCORE_LIMITS.find(score_limit) + step
 			score_limit = SCORE_LIMITS[clampi(index, 0, SCORE_LIMITS.size() - 1)]
-		3: damage_scoring = not damage_scoring
+		3:
+			if MODES[mode_index] == "Capture the Fish":
+				allow_player_in_basket = not allow_player_in_basket
+			else:
+				damage_scoring = not damage_scoring
 	queue_redraw()
 
 
@@ -135,17 +165,21 @@ func accept() -> void:
 	match page:
 		Page.LEVEL:
 			page = Page.MODE
+			if not is_mode_available(stage_index, mode_index):
+				mode_index = 0
 			_turn = PI
 		Page.MODE:
 			page = Page.SETTINGS
 			setting = 0
-			_saved = [team, time_index, score_limit, damage_scoring]
+			_saved = [team, time_index, score_limit, damage_scoring, allow_player_in_basket]
 			_slide = 1.0
 		Page.SETTINGS:
 			_saved.clear()
 			page = Page.MODE
-			confirmed.emit(STAGES[stage_index], MODES[mode_index], team,
-					time_limits[time_index], score_limit, damage_scoring and mode_index == 0)
+			var setup := match_setup()
+			select_character_requested.emit(setup)
+			confirmed.emit(setup.stage, setup.mode, setup.team,
+					setup.seconds, setup.score_limit, setup.damage_scoring)
 	queue_redraw()
 
 
@@ -158,6 +192,7 @@ func back() -> void:
 			time_index = _saved[1]
 			score_limit = _saved[2]
 			damage_scoring = _saved[3]
+			allow_player_in_basket = _saved[4]
 			page = Page.MODE
 		Page.MODE:
 			page = Page.LEVEL
@@ -253,6 +288,9 @@ func _draw() -> void:
 	for i in MODES.size():
 		var alpha := 1.0 if is_mode_available(stage_index, i) else 0.34
 		_stamp(TYPE, Rect2(210, i * 44, 180, 41), 932, ROW_Y[i], Color(1, 1, 1, alpha))
+	if page == Page.MODE:
+		draw_string(_bold, Vector2(340, 606), rules_summary(),
+				HORIZONTAL_ALIGNMENT_CENTER, 600, Prompts.TV.BODY, Color("700015"))
 	if page == Page.SETTINGS:
 		_draw_settings()
 	elif not controllers.visible:
@@ -268,12 +306,21 @@ func _draw_settings() -> void:
 	_stamp(TYPE, Rect2(210, mode_index * 44, 180, 41), 648 - MODE_WIDTHS[mode_index] * .5, 159)
 	for i in _settings_count():
 		var y := 258 + i * 58
-		_stamp(OPTIONS, Rect2(200 if setting == i else 0, i * 44, 200, 41), 507, y - 21)
+		var basket: bool = i == 3 and MODES[mode_index] == "Capture the Fish"
+		if basket:
+			# No pre-rendered lettering exists for this row.
+			draw_string_outline(_bold, Vector2(307, y + 8), "Allow Player In Basket",
+					HORIZONTAL_ALIGNMENT_RIGHT, 414, Prompts.TV.BODY, 6, Color("250d03"))
+			draw_string(_bold, Vector2(307, y + 8), "Allow Player In Basket",
+					HORIZONTAL_ALIGNMENT_RIGHT, 414, Prompts.TV.BODY,
+					Color("ff9617") if setting == i else Color.WHITE)
+		else:
+			_stamp(OPTIONS, Rect2(200 if setting == i else 0, i * 44, 200, 41), 507, y - 21)
 		_stamp(BUTTONS, Rect2(160, 0, 132, 45), 765, y - 23)
 		_stamp(BUTTONS, Rect2(89, 5, 22, 30), 740, y - 15)
 		_stamp(BUTTONS, Rect2(119, 5, 22, 30), 900, y - 15)
 		if i == 0 or i == 3:
-			var active := team if i == 0 else damage_scoring
+			var active := team if i == 0 else (allow_player_in_basket if basket else damage_scoring)
 			draw_string(_bold, Vector2(765, y + 8), "Yes" if active else "No",
 					HORIZONTAL_ALIGNMENT_CENTER, 132, Prompts.TV.BODY, Color.BLACK)
 		elif i == 1:
