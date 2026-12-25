@@ -100,7 +100,7 @@ func _strike(side: int, move: StringName) -> void:
 	_check(minimum >= .88, "separation", minimum)
 	_check(pitch >= (30 if kick else 59), "trunk", pitch)
 	_check(tuck >= 65 if kick else arm < 28, "fold or extension", [tuck, arm])
-	_check(b.health == (92 if kick else 94) and f.chi == 2, "one live hit", [side, move, b.health])
+	_check(b.health == (92 if kick else 94) and f.chi == 1 and is_equal_approx(f.taunt_charge, 0.30), "one live hit", [side, move, b.health])
 	_check((f.pelvis.position.x - start.x) * side > .22, "forward carry", f.pelvis.position)
 	_check(cues.get(&"air_hit", []).size() == 1, "single tip burst", cues)
 	_check(f.action == &"", "window ends")

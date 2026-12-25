@@ -309,9 +309,11 @@ func _round(game: int, seed_index: int, duel := []) -> String:
 		if arena.mode.winner >= 0:
 			break
 		for i in 2:
+			# Only the beaten seat is excused. The survivor has to keep playing.
+			var waiting: bool = arena._reset_delay > 0 or arena._respawn_ticks[i] > 0
 			var fighter: ActiveRagdollFighter = arena.fighters[i]
 			var pos := fighter.pelvis.global_position
-			if game == 0 and arena._reset_delay == 0:
+			if game == 0 and not waiting:
 				live_ticks += 1
 				var tier: int = arena.bot_difficulty[i]
 				if tier in live_top:
@@ -333,7 +335,7 @@ func _round(game: int, seed_index: int, duel := []) -> String:
 					last_frames[i] = fighter.frame
 				else:
 					last_frames[i] = INF
-			if arena._reset_delay > 0 or pos.distance_to(positions[i]) >= .28 or fighter.health != hp[i] or fighter.free_pose:
+			if waiting or pos.distance_to(positions[i]) >= .28 or fighter.health != hp[i] or fighter.free_pose:
 				positions[i] = pos
 				hp[i] = fighter.health
 				idle[i] = 0

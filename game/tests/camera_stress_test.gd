@@ -20,6 +20,11 @@ const RELEASE_SPEED := 12.0
 const CLOSE_RATE := 1.15
 # About one pixel at 720p and 10 m depth (0.63 * 10 / 720).
 const PIXEL := 0.009
+# KO to refill: M 6282-6464 and B 4601-4781, Dodgeball B 17056-17140.
+const RESPAWN_SECONDS := 180.0 / 60
+const DODGEBALL_SECONDS := 84.0 / 60
+const DROP := 0.6 * H
+const BELT := 0.5 * H
 
 class Fighter extends Node3D:
 	signal impact(knockout: bool)
@@ -108,6 +113,7 @@ func _run() -> void:
 			_ring_out(count)
 			_launch_ko(count)
 			_late_ko(count)
+			_refill(count)
 			if count > 2:
 				_double_ko(count)
 			_winner(count)
@@ -377,8 +383,6 @@ func _late_ko(count: int) -> void:
 	var cases := [["side", 0.0], ["pit", 0.0]]
 	if tag == "whale_restaurant":
 		cases.append_array([["side", 1.5], ["side", 3.0], ["side", 12.0]])
-	# Longest respawn delay in glade_match.gd, after which the shot is cut.
-	var respawn := 182.0 / 60 if tag == "windmill" else 84.0 / 60
 	for row: Array in cases:
 		for sprawl: float in [0.0, 1.0]:
 			_make(count)
@@ -394,7 +398,8 @@ func _late_ko(count: int) -> void:
 			var dead_for := 0.0
 			var worst := 0.0
 			var worst_at := 0.0
-			while dead_for < respawn:
+			# No cut hides the refill: reference returns one fighter into a live shot.
+			while dead_for < RESPAWN_SECONDS:
 				p += v * dt
 				if falling or victim.health <= 0:
 					v.y -= 9.8 * dt
@@ -413,6 +418,105 @@ func _late_ko(count: int) -> void:
 						worst = step
 						worst_at = dead_for
 			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m, %.2f s after the KO" % [worst, worst_at])
+
+
+# The mark a stage offers furthest from a point, as glade_match.gd picks it.
+func _far_mark(from: Vector3) -> Vector3:
+	var best := Vector3.INF
+	for i in 4:
+		var mark := stage.get_node_or_null("SpawnP%d" % (i + 1)) as Node3D
+		if mark and (not best.is_finite() or mark.global_position.distance_to(from) > best.distance_to(from)):
+			best = mark.global_position
+	return best
+
+
+# KO, wait, drop-in and landing in one take. The returning fighter is in the
+# picture from the first tick (B 79.8 s, M 106.8-108.3 s) and the lens never jumps.
+# "survivor" also beats the last fighter standing while the shot is opening.
+func _refill(count: int) -> void:
+	for wait: float in [RESPAWN_SECONDS, DODGEBALL_SECONDS]:
+		for kind: String in ["side", "pit", "deck", "survivor"]:
+			for right: bool in [false, true]:
+				_make(count)
+				var label := "%dP %s refill after %.1f s, survivor %s" % [count, kind, wait, "right" if right else "left"]
+				var victim: Rig = fighters[count - 1]
+				var stand := stage.get_node("SpawnP2" if right else "SpawnP1") as Node3D
+				for k in count - 1:
+					fighters[k].place(stand.global_position + Vector3(k * (-1.2 if right else 1.2), BELT, 0))
+				var p := fighters[0].global_position
+				var v := Vector3(3, 4, 0)
+				if kind == "side":
+					p = _home(edge - 3.0)
+					v = Vector3(15, 0, 0)
+				elif kind == "pit":
+					p = _home((count - 1) * 1.0)
+					v = Vector3(0, -4, 0)
+				victim.place(p)
+				_settle(3.0)
+				victim.grounded = false
+				# Ring-outs fly or fall to their plane first, as in _late_ko.
+				for i in 10 * hz:
+					if kind == "side" and p.x - origin > edge or kind == "pit" and p.y < pit or kind in ["deck", "survivor"]:
+						break
+					if kind == "pit":
+						v.y -= 9.8 * dt
+					p += v * dt
+					victim.place(p)
+					_tick()
+				victim.health = 0
+				victim.impact.emit(true)
+				var mark := _far_mark(fighters[0].global_position)
+				var total := roundi(wait * hz)
+				var lead := roundi(cam.EXPECT_SECONDS * hz)
+				var back: Rig
+				var worst := 0.0
+				var at := 0
+				var lost := 0
+				for i in total + 2 * hz:
+					if i == total - lead:
+						cam.expect(count - 1, mark, DROP)
+					if kind == "survivor" and i == total - lead / 2:
+						for k in count - 1:
+							fighters[k].health = 0
+							fighters[k].impact.emit(true)
+					if i == total:
+						back = Rig.new()
+						stage.add_child(back)
+						p = mark + Vector3.UP * (BELT + DROP)
+						v = Vector3.ZERO
+						back.grounded = false
+						fighters[count - 1] = back
+						victim.free()
+						var list: Array = []
+						list.append_array(fighters)
+						cam.set_fighters(list)
+						cam.arrived(count - 1)
+					v.y -= 9.8 * dt
+					p += v * dt
+					if back:
+						if p.y <= mark.y + BELT:
+							p.y = mark.y + BELT
+							v = Vector3.ZERO
+							back.grounded = true
+						back.place(p)
+					else:
+						if kind == "deck" or kind == "survivor":
+							if p.y < stand.global_position.y + 0.3:
+								p.y = stand.global_position.y + 0.3
+								v = Vector3.ZERO
+						victim.place(p)
+					var previous := cam.global_position
+					_tick()
+					# The KO shot itself is covered by _ko, _ring_out and _late_ko.
+					if i >= total - lead:
+						var step := cam.global_position.distance_to(previous)
+						if step > worst:
+							worst = step
+							at = i - total
+					if back and not _framed(back):
+						lost += 1
+				_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m, %.2f s from the refill" % [worst, at * dt])
+				_check(lost == 0, label + " returning fighter framed", "%d ticks lost" % lost)
 
 
 # 2P deck drops: straight, drifting apart past the duel range (4.1 H), and

@@ -41,6 +41,7 @@ var pose := false
 var release := false
 
 var _rng := RandomNumberGenerator.new()
+var _lone_orb := RandomNumberGenerator.new()
 var _phase := 0
 var _fish := Fish.new()
 var _queue: Array[Dictionary] = []
@@ -85,6 +86,7 @@ func _init(seed_value: int, level: int, index: int, team_id := -1, job: StringNa
 	difficulty = level
 	profile = Profiles.get_profile(level)
 	_rng.seed = seed_value + 104729 * seat
+	_lone_orb.seed = _rng.seed + 7919
 
 
 func due(dt: float) -> bool:
@@ -240,8 +242,14 @@ func _decide() -> void:
 		return
 	_select_target()
 	if target < 0:
+		# Every rival is beaten and waiting to return. Pace instead of freezing.
+		# Our own choice: no reference bot has been measured during this wait.
 		state = &"Wait"
 		release = _self.guarding
+		if not _self.airborne and _self.action == &"":
+			move = 1 if (decisions / 36) % 2 == 0 else -1
+			if not _supported(_self.pos.x + move * 1.5):
+				move = -move if _supported(_self.pos.x - move * 1.5) else 0
 		return
 	aim = Vector2(_side, 0)
 	if _self.guarding:
@@ -669,6 +677,15 @@ func _fight() -> void:
 		if _self.health <= 35 and distance > 4 and not _self.airborne:
 			state = &"Meditate"
 			button = &"meditate"
+			return
+		# Reference pays 0.30 orb per hit, so two orbs are rare in a short bout.
+		# Now and then spend a lone one on Firefly, the one-orb attack. The
+		# separate stream leaves every other choice of a seeded bot as it was.
+		if _self.chi == 1 and distance > 2.1 and distance <= 4.2 \
+				and _lone_orb.randf() < .06 and _supported(_self.pos.x + _side * 3.9):
+			state = &"Firefly"
+			aim = _scatter(_delta)
+			button = &"firefly"
 			return
 		if _self.chi >= 2 and _rng.randf() < .30:
 			if distance > 4.2:
