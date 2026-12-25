@@ -13,6 +13,7 @@ func begin() -> void:
 	arena.stage.show_basket = true
 	var mode := Party.new()
 	mode.goal_points = 1
+	mode.knockout_points = 0
 	# Defenders fight the player for the fish. They do not score with it.
 	host(mode, "Deathmatch")
 

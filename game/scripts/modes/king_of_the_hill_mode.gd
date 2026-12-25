@@ -13,7 +13,6 @@ const DECKS := {
 # The multiplier and multiplayer tick rate are estimates (09b §3.7).
 @export var points_per_second := 2.5
 @export var pose_multiplier := 2.0
-signal hill_taken(seat: int)
 var zone: Node3D
 var holder := -1
 var _fraction := 0.0
@@ -41,7 +40,6 @@ func _set_holder(index: int) -> void:
 			_fraction = 0
 		holder = index
 		zone.set_holder(index)
-		hill_taken.emit(index)
 
 
 func knockout(attacker: int, victim: int) -> void:
@@ -72,4 +70,6 @@ func play(dt: float) -> void:
 		_fraction += dt * points_per_second * (pose_multiplier if fighters[holder].free_pose else 1.0)
 		var whole := floori(_fraction + 0.000001)
 		scores[holder] += whole
+		if whole > 0:
+			zone.pop_crown(fighters[holder].pelvis.global_position + Vector3.UP * .55)
 		_fraction -= whole

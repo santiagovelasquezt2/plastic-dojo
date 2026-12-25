@@ -7,7 +7,7 @@ friction = 0.34
 bounce = 0.78
 
 [sub_resource type="SphereShape3D" id="Ball"]
-radius = 0.21
+radius = 0.25
 
 [node name="Dodgeball" type="RigidBody3D"]
 script = ExtResource("1")

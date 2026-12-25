@@ -1,8 +1,11 @@
 extends "res://scripts/modes/throwable_mode.gd"
 
 const BALL := preload("res://scenes/modes/dodgeball.tscn")
-# research/02 Mode 4 and 09b §3.6. Attribution of +5 / +1 is inferred.
-const BALL_POINTS := 5
+# Every knockout pays 5, with the ball or without. In 400 s of four-player footage
+# (J9Au, GDZt) no score is ever off a multiple of 5. Your own ball costs you 5:
+# J9Au 70 s, 10 to 5, and GDZt 120 s, 95 to 90.
+const POINTS := 5
+const BALL_RADIUS := 0.25
 var _ball_victim := -1
 var _outbound_x := 0.0
 var _self_hit := false
@@ -70,13 +73,13 @@ func in_flight(_dt: float) -> void:
 		_clear_hits()
 		return
 	var attacker := fighters[thrower]
-	var targets := attacker.sweep_fighters(previous, prop.global_position, 0.21)
+	var targets := attacker.sweep_fighters(previous, prop.global_position, BALL_RADIUS)
 	# B 17640–17755. A wall return can hit the thrower without
 	# crediting the opponent. A guarded redirect changes possession.
 	if velocity.x * _outbound_x < 0:
 		for other in fighters:
 			if other != attacker and (attacker.team < 0 or other.team != attacker.team):
-				if attacker in other.sweep_fighters(previous, prop.global_position, 0.21):
+				if attacker in other.sweep_fighters(previous, prop.global_position, BALL_RADIUS):
 					targets.append(attacker)
 					break
 	for target in targets:
@@ -100,5 +103,10 @@ func in_flight(_dt: float) -> void:
 
 func knockout(attacker: int, victim: int) -> void:
 	if victim in _self_hit_victims:
-		return
-	scores[attacker] += BALL_POINTS if victim in _hit_victims else 1
+		self_knockout(victim)
+	else:
+		scores[attacker] += POINTS
+
+
+func self_knockout(victim: int) -> void:
+	scores[victim] = maxi(0, scores[victim] - POINTS)

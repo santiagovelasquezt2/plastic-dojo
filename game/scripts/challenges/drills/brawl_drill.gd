@@ -80,8 +80,6 @@ func host(mode: Node, title: String) -> void:
 	arena.mode_name = title
 	arena.mode = mode
 	arena.add_child(mode)
-	if mode.has_signal(&"hill_taken"):
-		mode.hill_taken.connect(func(seat: int) -> void: arena.hud.hill_holder = seat)
 	mode.setup(arena.stage, arena.fighters, 0, 0)
 	mode.scores.resize(4)
 	if &"objectives" in arena.camera:

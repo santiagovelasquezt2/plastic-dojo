@@ -87,6 +87,8 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 	var idle := [0, 0, 0, 0]
 	var anchors := [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]
 	var expected := m.scores.duplicate()
+	var baskets := [0, 0, 0, 0]
+	var alive := [true, true, true, true]
 	var bad_credit := false
 	var ally := false
 	var worst := 0
@@ -101,6 +103,12 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 		ticks += 1
 		var sample := [m.remaining, m.scores, m.winner, arena._reset_delay, m.carrier, m.thrower,
 				m.prop.global_transform, m.prop.linear_velocity, m.prop.angular_velocity]
+		# A knockout is worth 3 to whoever hit last (reference f7fM 30.4 s).
+		for i in n:
+			var down: bool = arena.fighters[i].health <= 0
+			if down and alive[i] and arena.fighters[i].knocked_down and m._last_attacker[i] >= 0:
+				expected[m._last_attacker[i]] += 3
+			alive[i] = not down
 		bad_credit = bad_credit or m.scores != expected
 		for i in n:
 			var f: ActiveRagdollFighter = arena.fighters[i]
@@ -136,13 +144,14 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 			var z := m.basket.to_local(m.prop.global_position)
 			if a.y > 0 and z.y <= 0 and absf((a.y * z.x - z.y * a.x) / (a.y - z.y)) < m.basket.radius:
 				expected[m.thrower] += 10
+				baskets[m.thrower] += 1
 	var points := 0
 	for i in n:
 		points += m.scores[i]
 		if not replay:
-			scored[arena.bot_difficulty[i]] += m.scores[i] / 10
+			scored[arena.bot_difficulty[i]] += baskets[i]
 	if not replay:
-		goals[lineup] += points / 10
+		goals[lineup] += baskets[0] + baskets[1] + baskets[2] + baskets[3]
 	print("[BOTFISH] ", label, " ", m.scores, " idle=", worst, " carry=", longest)
 	_check(m.winner >= 0 and not bad_credit, label + " rim crossing, thrower or shared total")
 	_check(not ally and not unforced, label + " ally target or unforced fall")

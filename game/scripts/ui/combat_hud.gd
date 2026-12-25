@@ -47,7 +47,12 @@ var survival_bar := false
 var survival_fill := 0.0
 var survival_counter := 0
 var enemy_health := -1.0
-var hill_holder := -1 # seat with the gold crown over its pointer
+const ROLL_SECONDS := 0.15 # 10 to 20 in 5 frames and 10 to 13 in 4, f7fM 36.4 and 30.4 s
+const SCORE_SECONDS := 2.5 # goal to label off, Versus clip f7fM 78 s
+var _shown_scores := PackedFloat32Array([0, 0, 0, 0])
+var _roll_target := PackedInt32Array([0, 0, 0, 0])
+var _roll_rate := PackedFloat32Array([0, 0, 0, 0])
+var _score_left := PackedFloat32Array([0, 0, 0, 0])
 var result := -1
 var _result_age := 0.0
 var _aperture: GradientTexture2D
@@ -97,6 +102,22 @@ func set_chi(player: int, orbs: float) -> void:
 func set_score(player: int, score: int) -> void:
 	if player in range(1, 5):
 		scores[player - 1] = maxi(score, 0)
+
+
+## Reference Versus clip f7fM 36 s: "Score!" under the strip of whoever scored.
+func call_score(player := 1) -> void:
+	if player in range(1, 5):
+		_score_left[player - 1] = SCORE_SECONDS
+
+
+## The counter runs through every value on the way, whatever the size of the step.
+func _roll_scores(delta: float) -> void:
+	for i in 4:
+		if _roll_target[i] != scores[i]:
+			_roll_target[i] = scores[i]
+			_roll_rate[i] = absf(scores[i] - _shown_scores[i]) / ROLL_SECONDS
+		_shown_scores[i] = move_toward(_shown_scores[i], scores[i], _roll_rate[i] * delta)
+		_score_left[i] = maxf(0, _score_left[i] - delta)
 
 
 func set_timer(seconds: float) -> void:
@@ -165,6 +186,7 @@ func _process(delta: float) -> void:
 		set_timer(seconds_left - delta)
 	for i in 4:
 		displayed_health[i] = move_toward(displayed_health[i], health[i], delta * 1.75)
+	_roll_scores(delta)
 	advance_combo_badges(delta)
 	if not banner.is_empty():
 		_banner_age += delta
@@ -359,6 +381,42 @@ func _digit(ch: String, x: int, y: int) -> void:
 	draw_texture_rect_region(TYPE, Rect2(origin, glyph.size), glyph)
 
 
+## Old figures leave upward and new ones follow from below (1uev 21 s). right is
+## the centre of the units. 20 px apart in f7fM, J9Au, GDZt and S.
+func _score_digits(seat: int, right: int, y: int, step := 20) -> void:
+	var base := floori(_shown_scores[seat])
+	var part := _shown_scores[seat] - base
+	var place := 1
+	for i in str(base + int(part > 0)).length():
+		var old := floori(base / float(place)) % 10
+		var new := floori((base + 1) / float(place)) % 10
+		var x := right - step * i
+		if old == new or part <= 0:
+			_digit(str(old), x, y)
+		else:
+			var gone := roundi(25 * part)
+			if i == 0 or base >= place:
+				_digit_slice(old, x, y, gone, 25, 0)
+			_digit_slice(new, x, y, 0, gone, 25 - gone)
+		place *= 10
+
+
+func _digit_slice(index: int, x: int, y: int, from: int, to: int, down: int) -> void:
+	var width := 13 if index == 1 else 17
+	var origin := (Vector2(x, y) - Vector2(width, 25) * .5).round() + Vector2(0, down)
+	draw_texture_rect_region(TYPE, Rect2(origin, Vector2(width, to - from)), Rect2(24 * index, from, width, to - from))
+
+
+func _heading(text: String, center: Vector2, height := 36, color := Color("8e0034")) -> void:
+	var width := _bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x
+	draw_set_transform(center * size / BASE, 0, size / BASE * Vector2(.66, 1))
+	var origin := Vector2(-width * .5, height * .34)
+	var edge := Color.WHITE if color == Color("8e0034") else Color("210a03")
+	draw_string_outline(_bold, origin + Vector2(2, 2), text, 0, -1, height, 5, edge)
+	draw_string(_bold, origin, text, 0, -1, height, color)
+	draw_set_transform(Vector2.ZERO, 0, size / BASE)
+
+
 # Place the closest free column beside a crowded head. Work in 720p design
 # units so changing the window scale does not change the seat ordering.
 func _layout_markers() -> void:
@@ -398,8 +456,8 @@ func _free_column(point: Vector2) -> float:
 	return best
 
 
-func _draw_player(i: int, leading: bool) -> void:
-	var x: int = POINTERS[i]
+func _draw_player(i: int, leading: bool, shift := 0) -> void:
+	var x: int = POINTERS[i] + shift
 	var pointer := Rect2(5 + 40 * i, 53, 30, 24)
 	if compact_strip:
 		_stamp(TRIM, pointer, Vector2(x + 14, 41), 1.7 if identifying == i else 1.0)
@@ -433,8 +491,6 @@ func _draw_player(i: int, leading: bool) -> void:
 	if _marker_layout.has(i + 1):
 		var center: Vector2 = _marker_layout[i + 1]
 		_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
-		if hill_holder == i:
-			_holder_crown(center)
 		if _taunt_ticks.has(i + 1):
 			_taunt_notes(i + 1, center)
 	_stamp(TRIM, Rect2(0, 0, 158, 27), Vector2(x + 111, 54), 1.0)
@@ -442,16 +498,11 @@ func _draw_player(i: int, leading: bool) -> void:
 	if displayed_health[i] > health[i]:
 		_fill(x + 39, displayed_health[i], color.darkened(.28))
 	_fill(x + 39, health[i], color)
-	var digits := str(scores[i])
-	for j in digits.length():
-		_digit(digits[j], x + 22 - 17 * (digits.length() - 1 - j), 84)
+	_score_digits(i, x + 22, 84)
 	for j in 5:
-		_draw_orb(Vector2(ORBS[i][j], 83), clampf(chi[i] - j, 0, 1))
-
-
-## S 1212 and 1300 s: a gold crown rides over the pointer of whoever scores.
-func _holder_crown(center: Vector2) -> void:
-	_stamp(TRIM, Rect2(235, 23, 80, 80), center - Vector2(0, 36), .62)
+		_draw_orb(Vector2(ORBS[i][j] + shift, 83), clampf(chi[i] - j, 0, 1))
+	if _score_left[i] > 0:
+		_heading("Score!", Vector2(x + 104, 119), 41, Color.WHITE)
 
 
 func _draw_survival_bar() -> void:

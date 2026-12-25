@@ -42,9 +42,10 @@ var run_statistics := {}
 var unlocked_next := false
 var brief := 0 # challenge row whose objective card is up
 const NOTICE_SECONDS := 4.0 # estimate
-const SCORE_SECONDS := 2.5 # goal to label off, Versus clip f7fM 78 s
 var _notice := {}
-var _score_left := 0.0
+## Two reference HUDs exist. The 2009 launch build (L, W, C, J) names the player and
+## keeps the score under the pointer. The later build (S) has the fist bar instead.
+var launch_strip := false
 var title := ""
 var lines: Array = []
 var speech := false
@@ -112,13 +113,7 @@ func announce(row: int, tier: int, unlocks: bool) -> void:
 		text = "You unlocked the next challenge!" if unlocks else "You've earned the Fists of %s!" % NAMES[tier]}
 
 
-## S 02:49: "Score!" under the chi orbs after a fish.
-func call_score() -> void:
-	_score_left = SCORE_SECONDS
-
-
 func _physics_process(dt: float) -> void:
-	_score_left = maxf(0, _score_left - dt)
 	if not _notice.is_empty():
 		_notice.left -= dt
 		if _notice.left <= 0:
@@ -154,10 +149,13 @@ func _draw() -> void:
 				draw_polyline(rim, Color(glow, .2), width, true)
 			draw_polyline(rim, glow.lightened(.5), 3, true)
 	if not tutorial:
-		_solo_strip()
-		_progress(380, 31, scores[0])
-		for i in str(scores[0]).length():
-			_digit(str(scores[0])[i], 929 + 17 * i, 40)
+		if launch_strip:
+			_layout_markers()
+			_draw_player(0, false, 32)
+		else:
+			_solo_strip()
+			_progress(380, 31, scores[0])
+			_score_digits(0, 909 + 20 * str(ceili(_shown_scores[0])).length(), 40)
 	if not tutorial or sparring_clock:
 		_enemy_bar()
 		if seconds_left >= 8 or seconds_left <= 0 or fmod(seconds_left, 1.0) < 0.58:
@@ -181,7 +179,7 @@ func _draw() -> void:
 		var badge_size := COMBO_FONT_SIZE if target_popup else 42
 		draw_combo_badge(pos, combo, badge_age, badge_size,
 				combo_badge_alpha(combo_age) if (combo_anchor.is_finite() or target_popup) else 1.0)
-	if _score_left > 0:
+	if _score_left[0] > 0 and not launch_strip:
 		_heading("Score!", Vector2(206, 104), 41, Color.WHITE)
 	if not _notice.is_empty() and not results:
 		_panel(Rect2(737, 537, 530, 180))
@@ -213,8 +211,6 @@ func _solo_strip() -> void:
 	_stamp(TRIM, POINTER, Vector2(115, 41), 1.7 if identifying == 0 else 1.0)
 	if _markers.has(1):
 		_stamp(TRIM, POINTER, Prompts.TV.projected(self, _markers[1]))
-		if hill_holder == 0:
-			_holder_crown(Prompts.TV.projected(self, _markers[1]))
 	_stamp(TRIM, HEALTH_FRAME, Vector2(210, 39))
 	draw_set_transform(Vector2(0, -15) * size / BASE, 0, size / BASE)
 	_fill(138, displayed_health[0], _health_color(health[0]).darkened(0.28))
@@ -271,16 +267,6 @@ func _panel(rect: Rect2, tail := false, tail_left := false) -> void:
 		var tint := Color("fff737").lerp(Color("c47c11"), pow(i / 96.0, 1.8))
 		tint.a = 0.94 - i * 0.005
 		draw_rect(Rect2(face.position + Vector2(0, i * face.size.y / 96), Vector2(face.size.x, face.size.y / 96 + .25)), tint)
-
-
-func _heading(text: String, center: Vector2, height := 36, color := BERRY) -> void:
-	var width := _bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x
-	draw_set_transform(center * size / BASE, 0, size / BASE * Vector2(.66, 1))
-	var origin := Vector2(-width * .5, height * .34)
-	var edge := Color.WHITE if color == BERRY else INK
-	draw_string_outline(_bold, origin + Vector2(2, 2), text, 0, -1, height, 5, edge)
-	draw_string(_bold, origin, text, 0, -1, height, color)
-	draw_set_transform(Vector2.ZERO, 0, size / BASE)
 
 
 func _heading_left(text: String, at: Vector2, height: int) -> void:

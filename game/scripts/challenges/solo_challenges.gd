@@ -204,6 +204,7 @@ func start_challenge(row: int) -> void:
 	arena.pause_exit.connect(show_menu)
 	arena.hud.set_timer(seconds_left)
 	arena.hud.thresholds = CUTS[row]
+	arena.hud.launch_strip = row == Mode.FISH
 	arena.hud.previous_best = menu.records.get(row, 0)
 	match row:
 		Mode.SURVIVAL:

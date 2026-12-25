@@ -13,6 +13,9 @@ const GOALS := {
 }
 const GOAL_POINTS := 10
 var goal_points := GOAL_POINTS
+## f7fM 30.4 s: a knockout with no fish involved moves 10 to 13.
+var knockout_points := 3
+signal goal(seat: int)
 var basket: Node3D
 ## Timed free throw. Solve once when the hand actually opens, including
 ## Jolt's semi-implicit gravity step. A miss after release remains a miss.
@@ -59,7 +62,13 @@ func in_flight(_dt: float) -> void:
 		var entry := a.lerp(b, a.y / (a.y - b.y))
 		if absf(entry.x) < basket.radius:
 			scores[thrower] += goal_points
+			goal.emit(thrower)
 			fighters[thrower].audio_cue.emit(&"fish_goal", basket.global_position)
 			basket.flash()
 			VoiceBank.cue(&"score.fish", {owner = self, priority = 2})
 			reset_prop()
+
+
+func knockout(attacker: int, victim: int) -> void:
+	if attacker != victim:
+		scores[attacker] += knockout_points

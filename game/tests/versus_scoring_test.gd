@@ -1,0 +1,117 @@
+extends SceneTree
+## What each Versus event is worth and how the strip shows it, against reference:
+## f7fM3VLyGVg (Capture the Fish), J9AukvdDzvQ and GDZtyUstCy8 (Dodgeball),
+## 1ueveCIqD-Q and 4FBm7_KmQbI (King of the Hill).
+
+const MATCH := preload("res://scenes/matches/glade_match.tscn")
+var checks := 0
+var failed := 0
+var hz := 60
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, what: String, got: Variant = null) -> void:
+	checks += 1
+	if not ok:
+		failed += 1
+		printerr("[VERSUS] FAIL %d Hz %s %s" % [hz, what, got])
+
+
+func _run() -> void:
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	Engine.physics_ticks_per_second = hz
+	await _fish()
+	await _dodgeball()
+	await _hill()
+	if failed == 0:
+		print("[VERSUS] PASS %d checks at %d Hz" % [checks, hz])
+	quit(int(failed > 0))
+
+
+func _open(mode: String) -> Node:
+	var arena := MATCH.instantiate()
+	arena.mode_name = mode
+	arena.player_count = 4
+	arena.seconds = 600
+	root.add_child(arena)
+	await physics_frame
+	return arena
+
+
+func _knock_out(arena: Node, attacker: int, victim: int) -> void:
+	arena.fighters[victim].receive_hit(arena.fighters[attacker], 100, Vector3.UP, false)
+	arena.mode.tick(1.0 / hz, false)
+
+
+func _fish() -> void:
+	var arena := await _open("Capture the Fish")
+	var mode = arena.mode
+	_knock_out(arena, 1, 0)
+	_check(mode.scores == PackedInt32Array([0, 3, 0, 0]), "a knockout pays 3", mode.scores)
+	mode.thrower = 2
+	mode.previous = mode.basket.to_global(Vector3.UP * .2)
+	mode.prop.global_position = mode.basket.to_global(Vector3.DOWN * .2)
+	mode.in_flight(1.0 / hz)
+	_check(mode.scores == PackedInt32Array([0, 3, 10, 0]), "a fish pays 10", mode.scores)
+	var hud = arena.hud
+	_check(hud._score_left[2] > 0 and hud._score_left[0] == 0 and hud._score_left[1] == 0,
+			"Score! belongs to the scorer", hud._score_left)
+	# The counter passes through values between 0 and 10 and arrives in 0.15 s.
+	hud.set_score(3, 10)
+	var between := false
+	for i in ceili(.15 * hz) + 1:
+		hud._roll_scores(1.0 / hz)
+		between = between or (hud._shown_scores[2] > 1 and hud._shown_scores[2] < 9)
+	_check(between and hud._shown_scores[2] == 10, "counter rolls to 10", hud._shown_scores)
+	hud._roll_scores(3.0)
+	_check(hud._score_left[2] == 0, "Score! goes away", hud._score_left)
+	arena.free()
+
+
+func _dodgeball() -> void:
+	var arena := await _open("Dodgeball")
+	var mode = arena.mode
+	_knock_out(arena, 1, 0)
+	_check(mode.scores == PackedInt32Array([0, 5, 0, 0]), "a knockout without the ball pays 5", mode.scores)
+	mode._hit_victims.append(2)
+	mode.knockout(1, 2)
+	_check(mode.scores[1] == 10, "a knockout with the ball pays 5", mode.scores)
+	mode._self_hit_victims.append(1)
+	mode.knockout(0, 1)
+	_check(mode.scores == PackedInt32Array([0, 5, 0, 0]), "your own ball costs 5 and pays nobody", mode.scores)
+	mode.self_knockout(3)
+	_check(mode.scores[3] == 0, "never below zero", mode.scores)
+	arena.free()
+
+
+func _hill() -> void:
+	var arena := await _open("King of the Hill")
+	var mode = arena.mode
+	var zone = mode.zone
+	mode.scores.fill(0)
+	mode._fraction = 0.0
+	mode.holder = 0
+	zone.pop_crown(arena.fighters[0].pelvis.global_position)
+	_check(zone._gold.size() == 1, "a point pops a crown")
+	var low: float = zone._gold[0].node.global_position.y
+	for i in ceili(.3 * hz):
+		zone._physics_process(1.0 / hz)
+	_check(zone._gold.size() == 1 and zone._gold[0].node.global_position.y > low + .2, "it rises")
+	for i in ceili(.3 * hz):
+		zone._physics_process(1.0 / hz)
+	_check(zone._gold.is_empty(), "and is gone after 0.55 s")
+	# One turn of the edge colour: mostly white, briefly green, nobody's seat colour.
+	var white := 0
+	var green := 0
+	var steps := roundi(zone.PERIOD * hz)
+	for i in steps:
+		zone._physics_process(1.0 / hz)
+		var c: Color = zone.stripe.material_override.albedo_color
+		white += int(minf(c.r, minf(c.g, c.b)) > .8)
+		green += int(c.g > c.r + .1 and c.g > c.b + .1)
+	_check(white > steps * .4 and green < steps * .2, "edge is mostly white", [white, green, steps])
+	arena.free()

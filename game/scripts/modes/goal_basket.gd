@@ -4,7 +4,6 @@ const Parts := preload("res://scripts/modes/prop_mesh.gd")
 var use_stage_mesh := false
 var radius := 1.1
 var _glow: MeshInstance3D
-var _label := Label3D.new()
 
 
 func _ready() -> void:
@@ -21,19 +20,9 @@ func _ready() -> void:
 		Parts.part(self, SphereMesh.new(), Vector3.DOWN * .95, Vector3(.88,.18,.73), Color("98683b"))
 	_glow = Parts.glow(self, Vector3.BACK, Vector2(3.3,2.6), Color("ffd66b"))
 	_glow.hide()
-	_label.text = "Score!"
-	_label.font_size = 80
-	_label.pixel_size = .009
-	_label.modulate = Color("ffe88d")
-	_label.outline_size = 13
-	_label.position = Vector3.BACK + Vector3.UP.rotated(Vector3.BACK, -rotation.z) * .8
-	_label.rotation.z = -rotation.z
-	add_child(_label)
-	_label.hide()
 
 
 # A side goal receives the same swept ball in its local +Y half-space.
-# The label stays upright and clear of the mouth on the close platform shot.
 func mount_side_goal(at: Vector3, stone_texture: Texture2D = null) -> void:
 	position = at
 	rotation.z = PI / 2
@@ -53,21 +42,11 @@ func mount_side_goal(at: Vector3, stone_texture: Texture2D = null) -> void:
 		stone.rotation.y = .12 * (i % 2)
 	_glow.scale = Vector3(.54, .58, 1)
 	_glow.material_override.albedo_color = Color("ffd859", .54)
-	_label.rotation.z = -rotation.z
-	_label.position = Vector3(.95, .62, 1)
-	_label.font_size = 54
-	_label.outline_size = 11
-	_label.outline_modulate = Color("261100")
-	_label.modulate = Color("fff078")
-	_label.pixel_size = .007
-	_label.no_depth_test = true
-	_label.render_priority = 5
 
 
+## Only a glow here. The "Score!" label belongs to the scorer's strip (f7fM 78 s).
 func flash() -> void:
 	_glow.show()
-	_label.show()
 	var tween := create_tween()
 	tween.tween_interval(.75)
 	tween.tween_callback(_glow.hide)
-	tween.tween_callback(_label.hide)
