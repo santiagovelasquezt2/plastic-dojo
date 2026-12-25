@@ -871,7 +871,10 @@ func _dip_tick(dt: float) -> void:
 	# However the load is lost, the feet come back under the belt.
 	if _lunging():
 		_stepped = true
-	elif not (_plants.has(6) and _plants.has(10)) or absf(_plants[10].x - _plants[6].x) < .24:
+	elif not grounded or knocked_down or not is_zero_approx(_axis):
+		_stepped = false
+	elif _plants.has(6) and _plants.has(10) and absf(_plants[10].x - _plants[6].x) < .24:
+		# A foot that only lifts for a moment is still on its way back.
 		_stepped = false
 
 
@@ -4843,7 +4846,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 			and held_prop and held_prop.kind == &"nunchaku":
 		var foot := _whip_plant + (.12 if i == 10 else -.12)
 		_plants[i].x = move_toward(_plants[i].x, foot, 2.4 / Engine.physics_ticks_per_second)
-	if _lunging() or (_stepped and action == &"" and is_zero_approx(_axis)):
+	if _lunging() or (_stepped and action == &"" and not in_hitstun()):
 		_step_foot(i, sole.z)
 	var delta: Vector3 = _plants[i] - sole
 	if not _stepped:
