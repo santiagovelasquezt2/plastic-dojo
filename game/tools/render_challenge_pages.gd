@@ -26,6 +26,7 @@ func _shot(label: String, wait := 1.5) -> void:
 
 
 func _run() -> void:
+	root.get_node("Pads").overscan = 0 # The film shows the whole frame.
 	# Same scores as the film: 930 without a fist, 2463 for Bronze, then a Gold.
 	for run: Array in [["none", 930], ["bronze", 2463], ["gold", 12500]]:
 		if args_only != "" and run[0] != args_only:

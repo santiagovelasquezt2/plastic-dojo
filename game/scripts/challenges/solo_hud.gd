@@ -439,7 +439,15 @@ func _meter(x: int, y: int, points: int, from: int, marks: Array, first_tier: in
 		_fist(at, first_tier + i)
 
 
-func _panel(rect: Rect2, tail := false, tail_left := false) -> void:
+## Down the face, read at x 320 in 4FBm7. The lesson and objective cards let the stage
+## through towards the foot (428 s). The result pages do not: Results and Statistics
+## have an orange band at the foot (628.2 s), Retry runs from yellow to orange (535 s).
+const RESULT_FACE := [[0.0, "ffe53b"], [.15, "fad734"], [.27, "fbd32f"], [.84, "fcd22b"], [.865, "f9ad1a"],
+	[.88, "f79810"], [.9, "f4a00d"], [.92, "f7ad0d"], [.95, "f6c10a"], [.975, "fccf11"], [1.0, "fad224"]]
+const AGAIN_FACE := [[0.0, "fad40e"], [.2, "fad107"], [.4, "fac40b"], [.6, "f8b715"], [.8, "f9b21e"], [1.0, "f9ae1b"]]
+
+
+func _panel(rect: Rect2, tail := false, tail_left := false, stops := []) -> void:
 	for i in 3:
 		var box := StyleBoxFlat.new()
 		box.set_corner_radius_all(19 - i * 4)
@@ -456,10 +464,30 @@ func _panel(rect: Rect2, tail := false, tail_left := false) -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(x, 151 + i * 4),
 				Vector2(333 + 11 * i, 192), Vector2(x, 233 - i * 4)]), box.bg_color)
 	var face := rect.grow(-13)
+	if not stops.is_empty():
+		_solid_face(face, stops)
+		return
 	for i in 96:
 		var tint := Color("fff737").lerp(Color("c47c11"), pow(i / 96.0, 1.8))
 		tint.a = 0.94 - i * 0.005
 		draw_rect(Rect2(face.position + Vector2(0, i * face.size.y / 96), Vector2(face.size.x, face.size.y / 96 + .25)), tint)
+
+
+func _solid_face(face: Rect2, stops: Array) -> void:
+	# The orange band thins out at the sides.
+	var side := [face.position.x, face.position.x + 48, face.end.x - 48, face.end.x]
+	for i in stops.size() - 1:
+		var y := [face.position.y + face.size.y * stops[i][0], face.position.y + face.size.y * stops[i + 1][0]]
+		for k in 3:
+			var edge := [Color(stops[i][1]), Color(stops[i + 1][1])]
+			var colors := PackedColorArray([edge[0], edge[0], edge[1], edge[1]])
+			if stops == RESULT_FACE:
+				var plain := Color("fcd22b")
+				for corner: int in [[0, 3], [], [1, 2]][k]:
+					if stops[i + int(corner > 1)][0] > .84:
+						colors[corner] = plain
+			draw_polygon(PackedVector2Array([Vector2(side[k], y[0]), Vector2(side[k + 1], y[0]),
+					Vector2(side[k + 1], y[1]), Vector2(side[k], y[1])]), colors)
 
 
 # The result panel slides, and headings set their own transform.
@@ -492,7 +520,7 @@ func _result_panel() -> void:
 	elif rewards_open():
 		_shift.y = -LIFT * smoothstep(0, REVEAL, page_age - REWARDS_HOLD)
 	draw_set_transform(_shift * size / BASE, 0, size / BASE)
-	_panel(Rect2(268, 90, 744, 540))
+	_panel(Rect2(268, 90, 744, 540), false, false, RESULT_FACE)
 
 
 func _end_panel() -> void:
@@ -504,12 +532,12 @@ func _results() -> void:
 	_result_panel()
 	_heading("Results", Vector2(640, 146), 43)
 	if not tutorial:
-		_heading("Score", Vector2(504, 205), 32, Color.WHITE)
-		_heading("Highscore", Vector2(527, 265), 32, Color.WHITE)
+		_heading("Score", Vector2(484, 205), 32, Color.WHITE)
+		_heading("Highscore", Vector2(507, 263), 32, Color.WHITE)
 		for i in 2:
 			var digits := str(scores[0] if i == 0 else maxi(scores[0], previous_best))
 			for j in digits.length():
-				_digit(digits[j], 772 + j * 18, 210 + i * 56)
+				_digit(digits[j], 772 + j * 19, 210 + i * 58)
 		_result_meter(380, 532, scores[0])
 	if medal:
 		draw_string(_bold, Vector2(270, 332), "You've earned the Fists of %s!" % NAMES[medal], 1, 740, Prompts.TV.BODY, INK)
@@ -627,7 +655,7 @@ func _padlock(at: Vector2) -> void:
 ## S 535 s. The focused line is orange.
 func _again() -> void:
 	draw_rect(Prompts.TV.BLEED, Color(0, 0, 0, .35))
-	_panel(Rect2(340, 460, 600, 162))
+	_panel(Rect2(340, 460, 600, 162), false, false, AGAIN_FACE)
 	_heading("Retry", Vector2(640, 501), 40, Color.WHITE if quit else Color("f08a1c"))
 	_heading("Quit to Menu", Vector2(640, 573), 40, Color("f08a1c") if quit else Color.WHITE)
 
