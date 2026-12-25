@@ -109,7 +109,8 @@ func _dodgeball() -> void:
 	_check(mode.scores[3] == 0, "never below zero", mode.scores)
 	# The ball sweeps a victim and a guarding fighter in one tick. The guard ends
 	# the flight, but the knockout is still a ball knockout.
-	mode.respawn()
+	arena.set_physics_process(false)
+	mode._clear_hits()
 	mode.scores.fill(0)
 	var victim = arena.fighters[1]
 	var guard = arena.fighters[2]
@@ -119,6 +120,9 @@ func _dodgeball() -> void:
 		var by: Vector3 = at + Vector3(i * 1.2, 0, 0) - other.pelvis.global_position
 		for part: RigidBody3D in other.bodies.values():
 			part.global_position += by
+		other.spawn_shield = 0.0
+	await physics_frame
+	await physics_frame
 	guard.facing = -1
 	guard.action = &"guard"
 	guard.frame = 5

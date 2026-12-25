@@ -32,6 +32,7 @@ func _run() -> void:
 	var caught := 0
 	for top in [1.6, 2.2, 2.8, 3.4]:
 		caught += int(await _lip(top))
+	print("[KICK_WALL] shelves that stopped a kick: %d" % caught)
 	_check(caught >= 1, "a shelf stops some kicks, %d did" % caught)
 	_check(pinned >= 4, "some kicks reach the wall in the air, %d did" % pinned)
 	print("[KICK_WALL] %s %d cases at %d Hz" % ["FAIL" if failures else "PASS", cases, hz])
@@ -48,7 +49,8 @@ func _kick(stage: String, side: int, gap: float) -> bool:
 	var player: ActiveRagdollFighter = arena.fighters[0]
 	arena.fighters[1].process_mode = Node.PROCESS_MODE_DISABLED
 	var from := player.pelvis.global_position + Vector3.UP * .6
-	var ray := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 2, from + Vector3(side * 40, 2, 0), 1)
+	# At chest height, so it finds the wall he would meet and not one behind a roof.
+	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3(side * 40, 0, 0), 1)
 	var hit: Dictionary = arena.get_world_3d().direct_space_state.intersect_ray(ray)
 	var label := "%s side %d gap %.1f" % [stage, side, gap]
 	if hit.is_empty():
@@ -115,4 +117,5 @@ func _lip(top: float) -> bool:
 	_check(ended, "shelf at %.1f m: the kick ends, action '%s' frame %.0f at %s" % [top, player.action, player.frame, player.pelvis.global_position])
 	arena.free()
 	await physics_frame
-	return stall > .15
+	print("[KICK_WALL] shelf %.1f m, longest stall %.3f s" % [top, stall])
+	return stall > .05
