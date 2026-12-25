@@ -32,6 +32,43 @@ func _expect(rig: Node3D, open: bool, label: String) -> void:
 		_check((_shown(hand, ["Fist"]) == 0) == open, label + " fist " + side)
 
 
+# A cuff or wraps leave the fingers free. A boxing glove has none to open.
+func _editor_hands() -> void:
+	for case: Array in [[3, true], [6, true], [11, false]]:
+		var arena := MATCH.instantiate()
+		arena.player_count = 2
+		var parts := [4, 6, case[0], 6, 1, 0, 5]
+		arena.selection = [{"preset": 1, "parts": parts}, {"preset": 0, "parts": []}] as Array[Dictionary]
+		root.add_child(arena)
+		var ticks := Engine.physics_ticks_per_second
+		for i in ticks:
+			await physics_frame
+		var fighter: ActiveRagdollFighter = arena.fighters[0]
+		var rig := fighter.get_node("FighterP1") as Node3D
+		var label := "hands %d" % case[0]
+		fighter.press(&"guard", Vector2(fighter.facing, 0), true)
+		for i in ticks / 6:
+			await physics_frame
+		await process_frame
+		_check(fighter.action == &"guard", label + " is not blocking")
+		_expect(rig, case[1], label)
+		# Turn round behind the shield. The arms swing across, never jump.
+		fighter.set_aim(Vector2(-fighter.facing, 0))
+		var hand := rig.find_child("HandL", true, false) as Node3D
+		var arm := hand.get_parent().get_parent().get_parent() as Node3D
+		var last := hand.global_position - arm.global_position
+		var jump := 0.0
+		for i in ticks / 4:
+			await physics_frame
+			await process_frame
+			var now := hand.global_position - arm.global_position
+			jump = maxf(jump, now.distance_to(last))
+			last = now
+		_check(jump < .2 * 60 / ticks + .06, label + " arm jumped %.2f m on a turn" % jump)
+		arena.queue_free()
+		await process_frame
+
+
 func _run() -> void:
 	var arena := MATCH.instantiate()
 	arena.player_count = 2
@@ -57,5 +94,8 @@ func _run() -> void:
 			_expect(rig, false, "released P%d" % (i + 1))
 			for k in ticks / 2:
 				await physics_frame
+	arena.queue_free()
+	await process_frame
+	await _editor_hands()
 	print("block_hands_test: ", "PASS" if _failed == 0 else "FAIL %d" % _failed)
 	quit(mini(_failed, 1))

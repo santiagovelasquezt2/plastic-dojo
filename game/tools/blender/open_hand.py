@@ -12,7 +12,7 @@ SCALE = 1.70 / 335             # build_fighter.SCALE
 BALL_R = 8.4                   # hidden inside the fighter's own wrist ball
 LEN = 88.0
 TRIS, VOXEL = 4200, .8
-PLUMP = 1.1                    # the block hands read fuller than the flat palm outline
+PLUMP = 1.02                   # the block hands read fuller than the flat palm outline
 U = LEN / 820
 # palm: image row y, little-side edge, index-side edge (reference px), half thickness (units), centre depth x (units)
 PALM = [(960, 428, 572, 7.8, 0), (850, 426, 574, 7.8, 0), (822, 422, 580, 7.7, 0), (790, 398, 602, 7.6, .2), (750, 372, 620, 7.5, .5),
@@ -28,7 +28,7 @@ FING = [((612, 480), (650, 150), (3.95, 3.8, 3.6, 3.1), 1.9, (5, 9, 8)),
 SEG = (.44, .31, .25)
 # thumb: (x, y) px, depth, radius
 # The thumb swings toward the palm, so it shows ahead of the fingers from the side.
-THUMB = [((574, 722), .5, 5.9), ((672, 612), -4.5, 5.3), ((712, 505), -10.5, 4.3), ((736, 420), -15.5, 3.6)]
+THUMB = [((574, 722), .5, 5.9), ((672, 612), -6, 5.3), ((708, 520), -15, 4.3), ((728, 445), -23, 3.6)]
 
 
 def _px(p, x=0.): return np.array([x, -(p[0] - 500) * U, (p[1] - 900) * U])
@@ -93,7 +93,7 @@ def _grad(P):
 
 def _tetra():
     """Marching tetrahedra: always a closed manifold."""
-    lo = np.array([-28., -34., -LEN - 3]); n = np.ceil((np.array([14., 26., 13.]) - lo) / VOXEL).astype(int) + 1
+    lo = np.array([-28., -34., -LEN - 3]); n = np.ceil((np.array([14., 32., 13.]) - lo) / VOXEL).astype(int) + 1
     ax = [lo[i] + np.arange(n[i]) * VOXEL for i in range(3)]
     G = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3); D = field(G); D[np.abs(D) < 1e-6] = 1e-6
     I = np.arange(n.prod()).reshape(n); h = (slice(None, -1), slice(1, None))
@@ -132,7 +132,7 @@ def _relax(V, F, n=4):
 
 
 def _cavity(V, N, F):
-    """Same crease shading as the fists in build_fighter.bake_recesses."""
+    """Crease shading as in build_fighter.bake_recesses, a little stronger: open fingers shade each other less."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
     tree = BVHTree.FromPolygons([Vector(v) for v in V], F.tolist(), all_triangles=True)
@@ -144,7 +144,7 @@ def _cavity(V, N, F):
             if n @ ray > 0:
                 hit = tree.ray_cast(Vector(v + n * .26), Vector(ray), 10)[3]
                 shadow += 0 if hit is None else (n @ ray) * (1 - hit / 10)
-        out.append(.1 + .9 * max(0, 1 - shadow / 10) ** 1.4)
+        out.append(.1 + .9 * max(0, 1 - shadow / 10) ** 2.2)
     return np.array(out)
 
 

@@ -26,9 +26,10 @@ var _rest_facing: int
 var _open := 0.0 # Turn of the chest and face toward the camera.
 var _palms: Array[MeshInstance3D] = []
 var _fists: Array[MeshInstance3D] = []
+var _fitted := false
 var _spread := false
 var _block := 0.0
-var _block_facing: int
+var _block_side := 0.0 # -1 to 1, eased when a held block turns round.
 
 
 class Leg:
@@ -156,7 +157,8 @@ static func _hand_basis(side: float, wrist: Vector3, knuckles: Vector3) -> Basis
 # rises with its palm to the shield. The far one shows its palm to the camera.
 func _block_hands(fighter: ActiveRagdollFighter, dt: float) -> void:
 	var block := fighter.action == &"guard" and fighter._hold and not fighter.held_prop
-	if block and _palms.is_empty() and _fists.is_empty():
+	if block and not _fitted:
+		_fitted = true
 		_fit_palms()
 	if block != _spread:
 		_spread = block
@@ -166,29 +168,33 @@ func _block_hands(fighter: ActiveRagdollFighter, dt: float) -> void:
 			part.visible = not block
 	# The fists stay out in front for a moment as the shield drops (243.48 s).
 	# Strikes and hits take the arms back faster.
-	var struck := not block and (fighter.action not in [&"", &"guard"] or fighter.in_hitstun() or fighter.knocked_down)
+	var struck := not block and (fighter.action not in [&"", &"guard"] or fighter.in_hitstun() or fighter.knocked_down \
+		or is_instance_valid(fighter.held_by))
 	_block = move_toward(_block, 1.0 if block else 0.0, dt * (18.0 if block or struck else 6.0))
 	if fighter.held_prop or fighter.carrying:
 		_block = 0.0
 	if _block == 0.0:
+		_block_side = 0.0
 		return
-	if block:
-		_block_facing = fighter.facing
-	var mirror := Vector3(_block_facing, 1, 1)
+	if _block_side == 0.0:
+		_block_side = fighter.facing
+	elif block:
+		_block_side = move_toward(_block_side, fighter.facing, dt * 20.0)
+	var mirror := Vector3(_block_side, 1, 1)
 	for leg in _legs:
-		var near := (leg.label == "R") == (_block_facing > 0)
-		var elbow := Vector3(.15, -.085, .1) if near else Vector3(.0, -.17, .07)
-		var wrist := Vector3(.15, .055, .06) if near else Vector3(.17, .03, .09)
-		var back := Vector3(-1, .5, .55) if near else Vector3(-.25, .2, -1)
+		var near := .5 + .5 * _block_side * (1 if leg.label == "R" else -1)
+		var elbow := Vector3(-.03, -.17, .07).lerp(Vector3(.15, -.085, .1), near)
+		var wrist := Vector3(.17, .03, .09).lerp(Vector3(.15, .055, .06), near)
+		var back := Vector3(-.25, .2, -1).lerp(Vector3(-1, .5, .55), near)
 		fold_arm(leg.upper, leg.lower, leg.hand, elbow * mirror, wrist * mirror, back * mirror, smoothstep(0.0, 1.0, _block))
 		if block:
 			var forearm := (leg.hand.global_position - leg.lower.global_position).normalized()
-			var bend := Vector3(0, .5, 0) if near else Vector3(.1, .1, .3)
+			var bend := Vector3(.1, .1, .4).lerp(Vector3(0, .5, 0), near)
 			leg.hand.global_basis = _hand_basis(signf(leg.upper.position.x), forearm + bend * mirror, back * mirror)
 
 
-# Paint the open hands with whatever the fists wear. Editor hands with extra
-# parts (boxing gloves, wraps, claws) keep their own shape.
+# Paint the open hands with whatever the fists wear. Boxing gloves and claws
+# keep their own shape. Cuffs and wraps sit on the wrist, clear of the fingers.
 func _fit_palms() -> void:
 	var source := OPEN_HANDS.instantiate()
 	for leg in _legs:
@@ -201,7 +207,7 @@ func _fit_palms() -> void:
 				skin = part
 			elif label.begins_with("Glove"):
 				glove = part
-			elif not label.begins_with("WristBall"):
+			elif not (label.begins_with("WristBall") or label.contains("Cuff") or label.contains("Wrap")):
 				extra = true
 		if not skin or extra:
 			continue
