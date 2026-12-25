@@ -1,6 +1,7 @@
 extends SceneTree
-## KO, wait, respawn and re-converge framing in 2P and 4P, and a replay of one
-## reference respawn. Evidence: docs/fp1224/cod27/09_camera_respawn_math.md.
+## KO, wait, respawn and re-converge framing in 2P and 4P, and replays of one
+## reference KO and one reference respawn.
+## Evidence: docs/fp1224/cod27/09_camera_respawn_math.md.
 
 const Framing := preload("res://scripts/camera/respawn_framing_math.gd")
 const H := 1.70
@@ -11,8 +12,8 @@ const FARTHEST := 14.3 * H
 
 # Match script, in seconds. Deathmatch returns a fighter 3.0 s after the KO.
 const KO := 1.0
-const RUN := 2.0
-const RUN_END := 2.8
+const RUN := 2.9
+const RUN_END := 3.3
 const RESPAWN := 4.0
 const GATHER := 5.2
 const GATHERED := 7.0
@@ -23,6 +24,28 @@ const END := 12.0
 const REFERENCE_ZOOM := 2.97
 const REFERENCE_WIDTH := 0.87
 const REFERENCE_HEIGHT := 1.60
+
+# Reference KO, 4FBm7_KmQbI 457.533-457.950 s (60 fps). The body and the camera come
+# from research/motion/camera_slowmo_timing, in its metres (a fighter is 1.4 m
+# high). Columns: tick after the KO, KO'd body x and y, camera x and y.
+const KO_REPLAY := [
+	[0, 0.10, 0.20, 1.11, -0.21],
+	[1, -0.01, 0.22, 1.10, -0.17],
+	[2, -0.13, 0.25, 1.09, -0.15],
+	[3, -0.26, 0.28, 1.07, -0.12],
+	[4, -0.37, 0.29, 1.05, -0.10],
+	[6, -0.62, 0.30, 0.99, -0.06],
+	[9, -0.94, 0.29, 0.90, -0.04],
+	[13, -1.42, 0.23, 0.72, -0.05],
+	[17, -1.84, 0.11, 0.52, -0.14],
+	[21, -2.19, -0.05, 0.30, -0.28],
+	[24, -2.47, -0.16, 0.12, -0.42],
+	[28, -2.53, -0.04, -0.11, -0.64],
+]
+# P1 in the same metres, measured at ticks 10 and 15: (1.70, -0.39), (1.39, -0.80).
+const KO_P1 := Vector2(1.545, -0.595)
+const KO_P1_SPEED := Vector2(-3.7, -4.9)
+const KO_P1_FALL := Vector2(0, -16.5)  # The match gravity, 20 m/s2.
 
 # Reference 4P respawn, cOZJkHw1MEw 107.0-109.3 s. Pixels of a 640x360 picture in
 # the frame of 107.7 s, x right and y down. Columns: video frame (30 fps), then
@@ -61,7 +84,8 @@ const MARKER_ABOVE_BELT := 0.63 * H
 
 
 ## One scripted match. `victim` is KO'd, waits, returns at `place`, stands
-## there, then everyone walks to `finish`.
+## there, then everyone walks to `finish`. The body moves with `body_speed`
+## from `body_delay` seconds after the KO.
 class Match:
 	var start: PackedVector2Array
 	var finish: PackedVector2Array
@@ -70,6 +94,7 @@ class Match:
 	var fill: float
 	var place_known := true
 	var body_speed := Vector2.ZERO
+	var body_delay := 0.0
 	var has_ko := true
 	var returns := true
 
@@ -81,10 +106,11 @@ class Match:
 			other.set(key, changes[key])
 		return other
 
-	func alive(t: float) -> Array[bool]:
-		var seats: Array[bool] = []
+	func down(t: float) -> PackedFloat32Array:
+		var seats := PackedFloat32Array()
 		for seat in start.size():
-			seats.append(seat != victim or not has_ko or t < KO or (returns and t >= RESPAWN))
+			var dead := seat == victim and has_ko and t >= KO and not (returns and t >= RESPAWN)
+			seats.append(t - KO if dead else -1.0)
 		return seats
 
 	func belts(t: float) -> PackedVector2Array:
@@ -95,7 +121,7 @@ class Match:
 			if seat != victim:
 				from.x += smoothstep(RUN, RUN_END, t)  # Survivors keep playing.
 			elif has_ko and t >= KO:
-				from = place if returns and t >= RESPAWN else from + body_speed * (t - KO)
+				from = place if returns and t >= RESPAWN else from + body_speed * maxf(0.0, t - KO - body_delay)
 			points.append(from.lerp(finish[seat], gathered) if returns else from)
 		return points
 
@@ -145,9 +171,10 @@ func _run() -> void:
 
 	_everyone_down()
 	_jump()
-	var replay := _retail_replay()
+	var ko := _retail_ko()
+	var respawn := _retail_respawn()
 	if failures == 0:
-		print("[RESPAWN_FRAMING] PASS %d Hz %d checks, %s" % [hz, checks, replay])
+		print("[RESPAWN_FRAMING] PASS %d Hz %d checks, %s, %s" % [hz, checks, ko, respawn])
 	quit(1 if failures > 0 else 0)
 
 
@@ -163,7 +190,7 @@ func _play(game: Match, rate: int) -> Array[Vector3]:
 
 
 func _goal(game: Match, t: float, shot: Vector3) -> Vector3:
-	return Framing.frame(Framing.targets(game.belts(t), game.alive(t), game.places()), shot,
+	return Framing.frame(Framing.targets(game.belts(t), game.down(t), game.places()), shot,
 			APERTURE, ASPECT, game.fill, NEAREST, FARTHEST)
 
 
@@ -172,25 +199,42 @@ func _ko_to_reconverge(mode: String, game: Match) -> void:
 	var unknown_game := game.with({"place_known": false})
 	var unknown := _play(unknown_game, hz)
 
-	# KO: the body leaves the target set at once. Its path has no effect.
-	var thrown := _play(game.with({"body_speed": Vector2(14, -9)}), hz)
-	_check(known == thrown, mode + " the shot ignores the dead body")
-	thrown = _play(unknown_game.with({"place_known": false, "body_speed": Vector2(14, -9)}), hz)
-	_check(unknown == thrown, mode + " the shot ignores the dead body when the place is not known")
+	# KO: nothing changes at once. The body keeps its point for 0.87 s or more
+	# (4FBm7_KmQbI 457.533-458.400 s), and the shot follows a body that flies.
+	var clean := _play(game.with({"has_ko": false}), hz)
+	var moved := 0.0
+	for tick in roundi((KO + 0.86) * hz) + 1:
+		moved = maxf(moved, known[tick].distance_to(clean[tick]))
+	_check(moved == 0.0, mode + " the KO does not move the shot", moved)
+	var flying := _play(game.with({"body_speed": Vector2(8, 0)}), hz)
+	var chase := flying[roundi((KO + 0.8) * hz)].x - clean[roundi((KO + 0.8) * hz)].x
+	_check(chase > 0.3, mode + " the shot follows the KO'd body", chase)
 
-	# KO: one smooth reframe. The old 1.148 / 0.768 KO pulse is not in reference,
-	# and this check must find it.
+	# Then the place of return takes the point: 0.85-1.13 s after the KO in
+	# 1ueveCIqD-Q, with more than half of the pan done at 36.4 s (KO + 1.3 s).
+	# From that time the path of the body has no effect.
+	var late := {"body_speed": Vector2(14, -9), "body_delay": 1.13}
+	_check(known == _play(game.with(late), hz), mode + " the shot ignores the body after one second")
+	late["place_known"] = false
+	_check(unknown == _play(game.with(late), hz), mode + " the shot ignores the body when the place is not known")
+	var from := clean[0]
+	var to := _goal(game, RUN - 0.01, from)
+	var pan := known[roundi((KO + 1.36) * hz)]
+	_check(Vector2(pan.x - from.x, pan.y - from.y).length() > 0.5 * Vector2(to.x - from.x, to.y - from.y).length(),
+			mode + " the shot moves to the place of return", [from, pan, to])
+
+	# The old 1.148 / 0.768 KO pulse is not in reference, and this check must find it.
 	_check(_reversals(known, KO, RUN) == 0, mode + " no zoom dip after the KO")
 	_check(_reversals(unknown, KO, RUN) == 0, mode + " no zoom dip after the KO, survivors only")
 	_check(_reversals(_with_old_pulse(known), KO, RUN) > 0, mode + " the dip check finds the old KO pulse")
 
 	# Wait: the view holds the survivors and the empty place of return.
-	# 1ueveCIqD-Q 36.4 s: the place is in the picture 1.1 s after the KO.
+	# 4RphqKqOZOE 35.0 s: the box holds the place 1.4-1.5 s after the KO.
 	var lost := _first_outside(game, known, func(t: float, seat: int) -> bool:
 			return seat != game.victim or t < KO or t >= RESPAWN)
 	_check(lost.is_empty(), mode + " each live fighter stays in the picture", lost)
 	var hidden := 0
-	for tick in range(roundi((KO + 1.1) * hz), roundi(RESPAWN * hz) + 1):
+	for tick in range(roundi((KO + 1.5) * hz), roundi(RESPAWN * hz) + 1):
 		hidden += int(not _inside(known[tick], game.place))
 	_check(hidden == 0, mode + " the place of return is in the picture before the respawn", hidden)
 
@@ -204,8 +248,8 @@ func _ko_to_reconverge(mode: String, game: Match) -> void:
 		flat = maxf(flat, absf(known[tick].z / known[respawn].z - 1.0))
 	_check(flat < 0.007, mode + " the zoom is flat over the respawn", flat)
 
-	# When the place is not known, the shot first closes on the survivors. It
-	# widens after the respawn: at once, in one direction, and with no jump.
+	# When the place is not known, the shot closes on the survivors after the
+	# second. It widens after the respawn: at once, in one direction, no jump.
 	# 0q06WJR4-4k 215.8 s: 10 % of the change is done after 1/30 s.
 	lost = _first_outside(unknown_game, unknown, func(_t: float, seat: int) -> bool: return seat != game.victim)
 	_check(lost.is_empty(), mode + " the survivors stay in the picture", lost)
@@ -246,7 +290,6 @@ func _ko_to_reconverge(mode: String, game: Match) -> void:
 
 	# Re-converge: the KO leaves no trace. The shot is the one of a match that
 	# had no KO, so no survivor and no camera state was reset.
-	var clean := _play(game.with({"has_ko": false}), hz)
 	_check(known[-1].distance_to(clean[-1]) < 0.001, mode + " re-converges to the shot of a match with no KO")
 	_check(unknown[-1].distance_to(clean[-1]) < 0.001, mode + " re-converges when the place was not known")
 	_check(known[-1].z < 0.95 * known[respawn].z, mode + " the shot closes again when the fighters meet",
@@ -255,7 +298,7 @@ func _ko_to_reconverge(mode: String, game: Match) -> void:
 
 func _everyone_down() -> void:
 	var shot := Vector3(1, 2, 15)
-	var nobody := Framing.targets([Vector2(-3, 0), Vector2(3, 0)], [false, false], [Vector2.INF, Vector2.INF])
+	var nobody := Framing.targets([Vector2(-3, 0), Vector2(3, 0)], [2.0, 2.0], [Vector2.INF, Vector2.INF])
 	_check(nobody.is_empty(), "no target when all are down and no place is known")
 	_check(Framing.frame(nobody, shot, APERTURE, ASPECT, 0.8, NEAREST, FARTHEST) == shot, "the shot holds with no target")
 
@@ -291,17 +334,46 @@ func _jump() -> void:
 	_check(nearest > 0.999 * opening, "the return has no overshoot", nearest / opening)
 
 
+## Drive the maths with a reference KO: P1 and the body of the KO'd fighter. The
+## control removes the body at the KO and must not fit.
+func _retail_ko() -> String:
+	var rule := _ko_error(0.0)
+	var no_body := _ko_error(10.0)
+	_check(rule < 0.08, "reference KO, mean error in fighter heights", rule)
+	_check(no_body > 5.0 * rule, "reference does not drop the body at the KO", no_body)
+	return "reference KO error %.2f fighters (without the body %.2f)" % [rule, no_body]
+
+
+func _ko_error(down_at_ko: float) -> float:
+	var shot := Vector3(KO_REPLAY[0][3], KO_REPLAY[0][4], 10.0)
+	var sum := 0.0
+	for row in KO_REPLAY.size() - 1:
+		var a: Array = KO_REPLAY[row]
+		var b: Array = KO_REPLAY[row + 1]
+		var steps: int = (b[0] - a[0]) * hz / 60
+		for step in steps:
+			var part := float(step) / steps
+			var time := lerpf(a[0], b[0], part) / 60.0
+			var fall := time - 12.5 / 60.0
+			var points := Framing.targets(
+					[Vector2(a[1], a[2]).lerp(Vector2(b[1], b[2]), part), KO_P1 + KO_P1_SPEED * fall + 0.5 * KO_P1_FALL * fall * fall],
+					[down_at_ko + time, -1.0], [Vector2.INF, Vector2.INF])
+			shot = Framing.follow(shot, Framing.frame(points, shot, APERTURE, ASPECT, 0.8, 0.1, 1000.0), 1.0 / hz)
+		sum += Vector2(shot.x - b[3], shot.y - b[4]).length_squared()
+	return sqrt(sum / (KO_REPLAY.size() - 1)) / 1.4
+
+
 ## Drive the maths with the reference fighters and compare it with the reference
 ## camera. The two other target rules are controls: they must not fit.
-func _retail_replay() -> String:
+func _retail_respawn() -> String:
 	var rule := _replay_error(REPLAY_PLACE)
 	var survivors_only := _replay_error(Vector2.INF)
 	var with_body := _replay_error(Vector2(-188, 88))
-	_check(rule.x < 3.5, "reference replay, mean error in px of 360", rule.x)
-	_check(rule.y < 9.0, "reference replay, largest error in px of 360", rule.y)
+	_check(rule.x < 3.5, "reference respawn, mean error in px of 360", rule.x)
+	_check(rule.y < 9.0, "reference respawn, largest error in px of 360", rule.y)
 	_check(survivors_only.x > 5.0 * rule.x, "reference does not frame the survivors only", survivors_only.x)
 	_check(with_body.x > 5.0 * rule.x, "reference does not frame the dead body", with_body.x)
-	return "reference replay error %.1f px of 360 (survivors only %.0f, dead body %.0f)" % [rule.x, survivors_only.x, with_body.x]
+	return "reference respawn error %.1f px of 360 (survivors only %.0f, dead body %.0f)" % [rule.x, survivors_only.x, with_body.x]
 
 
 ## RMS and largest error in reference pixels, for one idea of P2's dead target.
@@ -329,7 +401,9 @@ func _replay_error(dead_target: Vector2) -> Vector2:
 				b = a
 			belts.append(to_belt.call(a.lerp(b, part)))
 		# The figure height is known to 8 %, so the lens limits stay open.
-		var goal := Framing.frame(Framing.targets(belts, [true, back, true, true], places), shot,
+		# P2 was KO'd 2.3 s before the first picture.
+		var down := PackedFloat32Array([-1, -1 if back else 2.3, -1, -1])
+		var goal := Framing.frame(Framing.targets(belts, down, places), shot,
 				APERTURE, ASPECT, Framing.BRAWL_FILL, 0.1, 1000.0)
 		shot = Framing.follow(shot, goal, 1.0 / hz)
 		if tick % (hz / 10) == 0:
