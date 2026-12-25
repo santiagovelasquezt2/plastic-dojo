@@ -19,6 +19,7 @@ const WORLDS := 24
 const SECONDS := 1.8
 const EMBED := 0.2 # s; at twice game speed the solver may need a few ticks to push a limb out
 const MAX_RETURNS := 45
+const MAX_CATCHES := 12 # fighters lifted back onto a deck, per stage
 const FAST := 30.0 # m/s, above any speed the game's own hits reach (17.6)
 
 var hz := 60
@@ -26,6 +27,7 @@ var only := ""
 var cases := 0
 var failed := 0
 var assertions := 0
+var catches := 0 # fighters the deck guard lifted back
 var returns := 0 # props the containment guard put back
 
 
@@ -90,6 +92,7 @@ func _sweep(label: String) -> void:
 	var todo := _cases(worlds[0], span)
 	var bad := 0
 	var returned := returns
+	var caught := catches
 	var total := todo.size()
 	while not todo.is_empty():
 		var batch: Array = todo.slice(0, WORLDS)
@@ -109,6 +112,11 @@ func _sweep(label: String) -> void:
 	if returns - returned > MAX_RETURNS:
 		bad += 1
 		printerr("[MAP_SWEEP] FAIL %d Hz %s guard returned %d props" % [hz, label, returns - returned])
+	assertions += 1
+	print("[MAP_SWEEP] %d Hz %s guards: props %d, decks %d" % [hz, label, returns - returned, catches - caught])
+	if catches - caught > MAX_CATCHES:
+		bad += 1
+		printerr("[MAP_SWEEP] FAIL %d Hz %s deck guard fired %d times" % [hz, label, catches - caught])
 	cases += total
 	failed += bad
 	print("[MAP_SWEEP] %d Hz %-17s cases=%d failed=%d x=[%.2f, %.2f] %.0fs" % [
@@ -245,6 +253,7 @@ func _run_batch(batch: Array, worlds: Array, label: String, span: Vector2) -> vo
 		if case.fighter:
 			if case.fighter.health > 0 and case.at.y < 6 * H and not _supported(case, worlds[i]):
 				case.faults["unsupported at %s" % case.fighter.pelvis.global_position] = true
+			catches += int(case.fighter.get_meta(&"deck_catches", 0))
 			case.fighter.free()
 		elif is_instance_valid(case.prop):
 			returns += int(case.prop.get_meta(&"solid_returns", 0))

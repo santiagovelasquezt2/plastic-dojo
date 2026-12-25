@@ -305,6 +305,8 @@ class Contacts:
 		fighter.set_meta(&"floor_rescues", int(fighter.get_meta(&"floor_rescues", 0)) + 1)
 		fighter.set_meta(&"_floor_prev", hip)
 		fighter.set_meta(&"_floor_crossed", false)
+		fighter.set_meta(&"_deck_prev", hip)
+		fighter.set_meta(&"_deck_face", -INF)
 
 	static func _place(part: RigidBody3D, at: Transform3D) -> void:
 		part.global_transform = at
@@ -391,6 +393,7 @@ class Contacts:
 	# A one-way deck is solid from above unless the fighter asks to drop. A hip
 	# that still gets through at extreme speed is lifted back with its body.
 	const DECK_DIP := 0.15 # m. Shallower is a hard landing.
+	const DECK_SPEED := 6.0 # m/s. Slower falls belong to the ordinary support.
 
 	static func catch_through_deck(fighter: ActiveRagdollFighter) -> void:
 		var p := fighter.pelvis.global_position
@@ -401,21 +404,30 @@ class Contacts:
 			fighter.set_meta(&"_deck_face", -INF)
 			return
 		var face: float = fighter.get_meta(&"_deck_face", -INF)
-		if p.y < prev.y:
-			var hit := cast_support(fighter.get_world_3d().direct_space_state, prev, p, ActiveRagdollFighter.PLATFORM)
+		var space := fighter.get_world_3d().direct_space_state
+		if prev.y - p.y > DECK_SPEED * fighter.get_physics_process_delta_time():
+			var hit := cast_support(space, prev, p, ActiveRagdollFighter.PLATFORM)
 			if not hit.is_empty() and not fighter.pelvis.get_collision_exceptions().has(hit.collider):
 				face = maxf(face, hit.position.y)
 		if p.y >= face:
 			face = -INF
 		elif p.y < face - DECK_DIP:
-			var lift := Vector3.UP * (face + DECK_DIP - p.y)
-			for part in fighter._parts:
-				part.global_position += lift
-				part.linear_velocity.y = maxf(part.linear_velocity.y, 0.0)
-				part.set_meta(&"_outside", part.global_position)
-			fighter._prev_pelvis_y = p.y + lift.y
-			fighter.set_meta(&"_deck_prev", p + lift)
-			fighter.set_meta(&"deck_catches", int(fighter.get_meta(&"deck_catches", 0)) + 1)
+			# Past the end of the deck there is nothing to stand on: let it fall.
+			if not cast_support(space, Vector3(p.x, face + 0.3, p.z), p, ActiveRagdollFighter.PLATFORM).is_empty():
+				var lift := Vector3.UP * (face + DECK_DIP - p.y)
+				# Whatever the fighter holds rises too, or its joint would jerk.
+				var moved: Array = fighter._parts.duplicate()
+				if is_instance_valid(fighter.held_prop):
+					moved.append_array(fighter.held_prop._parts)
+				if is_instance_valid(fighter.carrying):
+					moved.append_array(fighter.carrying._parts)
+				for part: RigidBody3D in moved:
+					part.global_position += lift
+					part.linear_velocity.y = maxf(part.linear_velocity.y, 0.0)
+					part.set_meta(&"_outside", part.global_position)
+				fighter._prev_pelvis_y = p.y + lift.y
+				fighter.set_meta(&"_deck_prev", p + lift)
+				fighter.set_meta(&"deck_catches", int(fighter.get_meta(&"deck_catches", 0)) + 1)
 			face = -INF
 		fighter.set_meta(&"_deck_face", face)
 
