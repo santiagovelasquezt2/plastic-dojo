@@ -4,6 +4,9 @@ const SATIN := preload("res://assets/stages/glade/satin.gdshader")
 const SHADOW := preload("res://assets/stages/glade/footprint.gdshader")
 const CONTACT := preload("res://scenes/characters/contact_shadow.gd")
 const SKIN := "8a463f"
+# P2's whole outfit is modelled (build_fighter.py, outfit 5). Only P1's bell hat
+# costume is still dressed over the roster rig below.
+const DUEL := preload("res://scenes/characters/fighter_p2_duel.tscn")
 
 
 # Glade [07]. The two outer markers intersect the shelf fungi. Bias only
@@ -23,6 +26,9 @@ var _edge_shader: Shader
 
 
 func _outfit(i: int) -> Node3D:
+	if (i == 1 and stage.name == &"Glade" and player_count == 2 and selection.is_empty()
+			and i not in _custom_parts and outfits[i].resource_path.ends_with("/fighter_p2.tscn")):
+		return DUEL.instantiate()
 	var rig := super(i)
 	if stage.name == &"Glade" and player_count >= 3:
 		if not _edge_shader:
@@ -43,7 +49,8 @@ func _update_player(i: int, dt: float) -> void:
 	var stance := _stances[i]
 	var bronze := i == 0
 	if dt == 0.0:
-		_dress(rig, bronze)
+		if bronze:
+			_dress(rig)
 		# Fit the opening guard to the new soles, in the visual rig only.
 		for leg in stance._legs:
 			var x := (-.032 if leg.lead else -.035) if bronze else (.082 if leg.lead else .188)

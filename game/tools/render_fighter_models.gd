@@ -10,6 +10,7 @@ extends SceneTree
 const CHARS := {
 	"p1": "res://assets/characters/fighter_p1.glb",
 	"p2": "res://assets/characters/fighter_p2.glb",
+	"duel": "res://assets/characters/fighter_p2_duel.glb",
 	"p3": "res://assets/characters/fighter_p3.glb",
 	"p4": "res://assets/characters/fighter_p4.glb",
 	"bao": "res://assets/characters/master_bao/master_bao.glb",
