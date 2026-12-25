@@ -516,10 +516,12 @@ func _wall_room(hull: Vector3, radius: float) -> Vector3:
 	var hip := holder.pelvis.global_position
 	var from := Vector3(hip.x, hull.y, hip.z)
 	var back := Vector3.LEFT * holder.facing
-	var hit := holder._cast_ray(from, from + back * 1.2, ActiveRagdollFighter.WORLD)
-	if not hit:
-		return Vector3.ZERO
-	var room: float = absf(hit.position.x - hip.x) - radius - .04
+	var room := INF
+	for level: float in [-.8, 0.0, .8]:  # a low or hanging wall meets only part of the hull
+		var start := from + Vector3.UP * radius * level
+		var hit := holder._cast_ray(start, start + back * 1.2, ActiveRagdollFighter.WORLD)
+		if hit:
+			room = minf(room, absf(hit.position.x - hip.x) - radius - .04)
 	return -back * maxf(0, (hip.x - hull.x) * holder.facing - room)
 
 

@@ -5,6 +5,8 @@ extends SceneTree
 ## --move id [--out dir --shots 0,5,9] [--width 4.2] [--who 0|1] [--flip 1]
 ## --prop clay_pot|gold_pot|crate for the pot moves.
 ## --wall D stands a wall D metres behind the hip two ticks before the throw.
+## --wall_top Y ends it Y metres above the hip (a low wall).
+## --rival D and --loose D put the rival or a loose pot there instead.
 ## A "solo" move puts both on one team, so the pot is picked up with no rival.
 ## --flip hands the move to the right fighter, who faces left.
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
@@ -102,12 +104,24 @@ func _run() -> void:
 	var width := float(_option("--width", "3.4"))
 	var wall := float(_option("--wall", "0"))
 	var throw_at := -1
+	var rival_from := 0.0
 	for cue: Array in play.cues:
 		if cue[2] == "throw":
 			throw_at = cue[0]
 	for t in int(play.ticks):
 		if wall > 0 and t == throw_at - 2:
 			_stand_wall(team[0], wall)
+		if t == throw_at - 2 and float(_option("--rival", "0")) > 0:
+			var there: float = team[0].pelvis.global_position.x - team[0].facing * float(_option("--rival", "0"))
+			var move: float = there - other.pelvis.global_position.x
+			for part: RigidBody3D in other._parts:
+				part.global_position.x += move
+		if t == throw_at - 2 and float(_option("--loose", "0")) > 0:
+			var spare: WeaponProp = load("res://scenes/props/clay_pot.tscn").instantiate()
+			arena.add_child(spare)
+			spare.global_position = team[0].pelvis.global_position + Vector3(-team[0].facing * float(_option("--loose", "0")), -.3, 0)
+		if t == throw_at:
+			rival_from = other.pelvis.global_position.x
 		for cue: Array in play.cues:
 			if cue[0] == t:
 				var who: ActiveRagdollFighter = team[cue[1]]
@@ -130,6 +144,7 @@ func _run() -> void:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_jpg("%s/t%03d.jpg" % [out, t], .95)
 			RenderingServer.render_loop_enabled = false
+	print("[END] rival state %s hip moved %.2f" % [other._hit_state, other.pelvis.global_position.x - rival_from])
 	quit()
 
 
@@ -141,7 +156,7 @@ func _stand_wall(who: ActiveRagdollFighter, gap: float) -> void:
 	shape.shape.size = Vector3(1, 6, 4)
 	wall.add_child(shape)
 	arena.add_child(wall)
-	wall.global_position = who.pelvis.global_position - Vector3(who.facing * (gap + .5), 0, 0)
+	wall.global_position = who.pelvis.global_position - Vector3(who.facing * (gap + .5), 3 - float(_option("--wall_top", "3")), 0)
 
 
 func _row(t: int, id: int, who: ActiveRagdollFighter, prop: WeaponProp) -> void:

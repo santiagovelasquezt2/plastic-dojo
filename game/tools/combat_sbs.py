@@ -8,6 +8,14 @@ from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 
 FONT = ImageFont.load_default(17)
+
+
+def throw_pairs(deepest):
+    return [(label, still, deepest + late, 178) for label, still, late in [
+        ('deepest draw', 'T4003', 0), ('swing', 'T4006', 1), ('last contact', 'T4008', 3),
+        ('+5 knee peak', 'T4013', 8), ('+8', 'T4016', 11)]]
+
+
 # label, reference still, our tick, reference standing height in px, optional reference centre
 SHEETS = {
     'pot': ('pot_turn', [('reach +5', 'T3962', 9, 178), ('reach +8', 'T3965', 12, 178, (785, 500)),
@@ -19,6 +27,11 @@ SHEETS = {
     # For the left-facing (reference mirrored), crate and gold pot runs.
     'pot_check': ('pot_turn', [('deepest draw', 'T4003', 43, 178), ('release', 'T4008', 47, 178),
                                ('+5 knee peak', 'T4013', 52, 178)]),
+    # Throws aligned on the last tick of contact, 120 Hz runs: from a stand
+    # (also with a wall behind), straight out of the pickup, and that with a turn.
+    'pot_throw': ('pot_turn', throw_pairs(43)),
+    'pot_quick': ('pot_turn', throw_pairs(28)),
+    'pot_quick_turn': ('pot_turn', throw_pairs(22)),
     # Our first punch is the reference punch of 6591-6614, the one its study measured.
     'jab': ('chain', [('draw', 'T6593', 4, 273), ('full', 'T6596', 11, 273), ('held', 'T6605', 14, 273)]),
     'chain': ('chain', [('cross, wind-up', 'T6593', 24, 273), ('cross, full', 'T6596', 28, 273),
