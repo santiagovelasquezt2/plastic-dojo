@@ -651,6 +651,12 @@ func _modes() -> void:
 		_event("dodge.return" if dodge else "dm.return",delay)
 		if dodge:
 			await _ticks(20*step)
+			# Play goes on through a KO, so the first throw can still be live.
+			# Nobody can pick up a live ball.
+			for i in 2*hz:
+				if not arena.mode.is_armed():
+					break
+				await physics_frame
 			b = arena.fighters[1]
 			var wall := StaticBody3D.new()
 			var box := CollisionShape3D.new()
@@ -660,7 +666,7 @@ func _modes() -> void:
 			wall.add_child(box)
 			lab.add_child(wall)
 			arena.mode.prop.position = b.pelvis.global_position
-			arena.mode.handle_input(1,&"grab",Vector2.ZERO)
+			var took: bool = arena.mode.handle_input(1,&"grab",Vector2.ZERO)
 			b.press(&"throw",Vector2.RIGHT)
 			var returned := false
 			for i in hz:
@@ -669,7 +675,7 @@ func _modes() -> void:
 					returned = true
 				if b.health == 0:
 					break
-			_record("dodge/B/17640/17671/return",returned and b.health==0,b.health,0)
+			_record("dodge/B/17640/17671/return",took and returned and b.health==0,b.health,0)
 			_event("dodge.rebound",arena.hud.scores[0]-5 if b.health==0 else INF)
 			delay = 0
 			while arena.hud.health[1] < 1 and delay < 2*hz:
