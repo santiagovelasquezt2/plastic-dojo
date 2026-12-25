@@ -364,11 +364,14 @@ def top18():
     g = begin(piece)
     green = material(piece+' green', '#739b37', .24)
     # Broad shouldered box with a soft edge and a flat base, not a pear.
-    loft(g['Torso'], 'Shell', green, [(-.040, .10, .08), (-.036, .178, .134), (-.018, .208, .156),
-         (.03, .228, .172), (.09, .234, .178), (.15, .229, .172), (.205, .213, .156), (.240, .188, .134),
-         (.264, .148, .108), (.284, .112, .092), (.304, .086, .082), (.335, .077, .077), (.372, .075, .075),
-         (.377, .062, .062)], 3, 48, warp=lambda x, y, z, a:
-         (x*abs(sin(a))**-.14 if abs(sin(a)) > .01 else x, y, z*abs(cos(a))**-.10 if abs(cos(a)) > .01 else z))
+    def shell(top):
+        return loft(g['Torso'], 'Shell', green, [(-.040, .10, .08), (-.036, .178, .134), (-.018, .208, .156),
+                    (.03, .228, .172), (.09, .234, .178), (.15, .229, .172), *top], 3, 48, warp=lambda x, y, z, a:
+                    (x*abs(sin(a))**-.14 if abs(sin(a)) > .01 else x, y,
+                     z*abs(cos(a))**-.10 if abs(cos(a)) > .01 else z))
+    # The icon has round shoulders and a short neck.
+    icon_shell = shell([(.205, .213, .156), (.240, .188, .134), (.264, .148, .108), (.284, .112, .092),
+                        (.304, .086, .082), (.335, .077, .077), (.372, .075, .075), (.377, .062, .062)])
     for s in (-1, 1):
         sweep(g['Torso'], 'Stub', green, [(s*.12, .222, 0, .04), (s*.175, .232, 0, .034),
               (s*.222, .228, 0, .03)], axis=(0, 0, 1), n=16)
@@ -380,6 +383,11 @@ def top18():
          (-.08, .033, along(-.08)), (-.125, .029, along(-.125)), (-.137, .043, along(-.137)),
          (-.165, .043, along(-.165)), (-.174, .033, along(-.174))])
     finish(piece, g)
+    # Worn, the shoulders stay broad and round over just under the chin: half widths
+    # measured on rACwTMDssIE 269 s are .215, .185, .125 at y .24, .28, .32.
+    bpy.data.objects.remove(icon_shell)
+    shell([(.205, .222, .162), (.240, .213, .154), (.262, .200, .144), (.282, .180, .130), (.302, .152, .114),
+           (.322, .121, .098), (.342, .097, .086), (.360, .083, .079), (.372, .076, .076), (.377, .062, .062)])
 
 
 top18()
