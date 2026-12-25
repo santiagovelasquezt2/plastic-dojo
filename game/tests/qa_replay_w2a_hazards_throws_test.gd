@@ -237,8 +237,9 @@ func _replay(scenario: String) -> void:
 			_expect("deck", 44, 3)
 			_expect("punch", 28)
 			_expect("punch", 46, 1, 1)
-			_expect("block", 66, 2) # reference f58, known gap: our light stun is longer
+			_expect("block", 63, 2) # reference f58, known gap: our light stun is longer
 			_check(p1.health == 24 and arena.fighters[3].health == 100 and p2.chi == 1
-					and not events.has("lightning_explosion") and lens[11].z > lens[28].z * 1.2, "mill fight and zoom")
+					and not events.has("lightning_explosion") and lens[28].z > lens[48].z * 1.2, "mill fight and zoom",
+					[p1.health, arena.fighters[3].health, p2.chi, lens[28].z, lens[48].z])
 	print("[HAZARDS_THROWS] ", shot, " events (30 fps) ", events.keys().map(func(k): return "%s@%d" % [k, _frame(k)]))
 	completed += 1

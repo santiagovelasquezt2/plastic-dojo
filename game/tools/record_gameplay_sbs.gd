@@ -1860,7 +1860,7 @@ func _drive_hazard(f: int, edge: bool) -> void:
 				_once("deck")
 			# cOZJkHw1MEw 108.8-109.0 s: P4 shields by f54 and P1's blow
 			# flashes on the shield at f58. P2 only stands up, one Chi orb left.
-			# Ours lands about f66: the light stun from the f46 jab lasts longer.
+			# Ours lands about f63: the light stun from the f46 jab lasts longer.
 			if edge and f == 124:
 				p1.press(&"punch", Vector2.RIGHT)
 			if edge and f == 116:
@@ -1873,7 +1873,7 @@ func _drive_hazard(f: int, edge: bool) -> void:
 				low = low.min(actor.pelvis.global_position)
 				high = high.max(actor.pelvis.global_position)
 			lens.follow_action((low + high) * .5 + Vector3.UP * .55,
-					lerpf(27, 18, smoothstep(20, 55, f)), dt, 7)
+					lerpf(27, 18, smoothstep(60, 90, f)), dt, 7) # wide until the hub drop, f29-f43
 
 
 func _water(body: Node3D) -> void:
@@ -2175,7 +2175,7 @@ func _drive_solo(f: int, edge: bool) -> void:
 		arena.camera.global_position = Vector3(-.45 * up, 7.5 + up * 2.8, 29 - up * 2)
 		arena.hud.lip = PackedVector2Array([arena.camera.unproject_position(deck_lip[0]),
 				arena.camera.unproject_position(deck_lip[1])])
-		p1.set_move(-1.0 if g >= -15 and landing_tick < 0 else 0.0, true)
+		p1.set_move(-1.0 if g >= -14 and landing_tick < 0 else 0.0, true)
 		if edge and g == -70:
 			p1.press(&"jump", Vector2(0, -1))
 		if edge and g == -64:
@@ -2185,7 +2185,7 @@ func _drive_solo(f: int, edge: bool) -> void:
 				landing_tick = tick
 				p1.press(&"jump")
 				_once("release")
-		if landing_tick >= 0 and tick == landing_tick + 14 * ticks_per_frame:
+		if landing_tick >= 0 and tick == landing_tick + 23 * ticks_per_frame:
 			p1.press(&"grab", Vector2(0, 1), true)
 		# The Acrobatics challenge scores the pad on the grip, as reference does.
 		if observed.has("release") and not observed.has("ledge") and is_instance_valid(p1.grip) \
