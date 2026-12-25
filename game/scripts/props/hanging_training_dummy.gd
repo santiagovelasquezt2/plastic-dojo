@@ -258,7 +258,7 @@ func _build() -> void:
 	_swing = Node3D.new()
 	_swing.name = "Swing"
 	add_child(_swing)
-	var lacquer := _material(0.3, 0.45)
+	var lacquer := _material(0.46, 0.18)
 	var matte := _material(0.85, 0.0)
 	var drum := Node3D.new()
 	drum.name = "Body"
@@ -266,17 +266,18 @@ func _build() -> void:
 	_swing.add_child(drum)
 
 	# Three turned segments with dark grooves, a flared lip and a domed cap.
-	var wood := Color(0.36, 0.225, 0.13)
-	var dark := Color(0.13, 0.085, 0.055)
-	var pale := Color(0.55, 0.36, 0.2)
+	# Muted taupe-brown, after the drum pixels in plate 02.
+	var wood := Color(0.29, 0.225, 0.17)
+	var dark := Color(0.14, 0.105, 0.08)
+	var pale := Color(0.37, 0.29, 0.215)
 	_lathe(drum, "Base", matte, [[-0.531, 0.001, dark], [-0.528, 0.255, dark],
 		[-0.512, 0.292, dark], [-0.47, 0.29, dark], [-0.45, 0.268, dark]])
 	_lathe(drum, "TorsoLow", lacquer, [[-0.45, 0.268, dark], [-0.43, 0.276, wood],
-		[-0.3, 0.279, wood], [-0.168, 0.282, wood], [-0.155, 0.27, dark]])
-	_lathe(drum, "TorsoMid", lacquer, [[-0.155, 0.27, dark], [-0.14, 0.286, wood],
-		[0.0, 0.299, wood], [0.182, 0.307, wood], [0.195, 0.293, dark]])
-	_lathe(drum, "TorsoTop", lacquer, [[0.195, 0.293, dark], [0.21, 0.311, wood],
-		[0.29, 0.319, wood], [0.39, 0.337, wood], [0.405, 0.325, dark]])
+		[-0.3, 0.266, wood], [-0.168, 0.264, wood], [-0.155, 0.256, wood.darkened(0.25)]])
+	_lathe(drum, "TorsoMid", lacquer, [[-0.155, 0.256, wood.darkened(0.25)], [-0.14, 0.267, wood],
+		[0.0, 0.281, wood], [0.182, 0.3, wood], [0.195, 0.292, wood.darkened(0.25)]])
+	_lathe(drum, "TorsoTop", lacquer, [[0.195, 0.292, wood.darkened(0.25)], [0.21, 0.304, wood],
+		[0.29, 0.316, wood], [0.39, 0.337, wood], [0.405, 0.325, dark]])
 	_lathe(drum, "Lip", lacquer, [[0.405, 0.325, dark], [0.434, 0.35, wood],
 		[0.456, 0.368, pale], [0.486, 0.372, wood], [0.512, 0.352, wood],
 		[0.526, 0.322, pale], [0.522, 0.284, pale]])
@@ -300,9 +301,8 @@ func _build() -> void:
 			[0.754, -0.211, 0.12], [PI + 0.754, -0.211, 0.12]]:
 		var out := Vector3(cos(spec[0]), spec[2], sin(spec[0]))
 		var tip := 0.87 if index < 2 else 0.74
-		var peg := _lathe(drum, "Peg%d" % index, lacquer, [[0.2, 0.046, dark],
-			[0.3, 0.052, dark], [0.33, 0.042, wood], [tip - 0.05, 0.037, wood],
-			[tip - 0.025, 0.044, pale], [tip - 0.006, 0.036, pale], [tip, 0.001, pale]], 14)
+		var peg := _lathe(drum, "Peg%d" % index, lacquer, [[0.2, 0.034, dark],
+			[tip - 0.012, 0.029, dark], [tip, 0.022, wood], [tip, 0.001, wood]], 14)
 		peg.basis = Basis(Quaternion(Vector3.UP, out.normalized()))
 		peg.position.y = spec[1]
 		index += 1
@@ -346,17 +346,17 @@ func _build_rope(material: StandardMaterial3D) -> void:
 	for strand in 2:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var tone := Color(0.34, 0.25, 0.15) if strand == 0 else Color(0.24, 0.17, 0.1)
+		var tone := Color(0.22, 0.165, 0.11) if strand == 0 else Color(0.16, 0.12, 0.08)
 		for j in rows + 1:
 			var y := -length * j / rows
 			var turn := -y * 17.0 + strand * PI
-			var centre := Vector3(cos(turn), 0.0, sin(turn)) * 0.012 + Vector3(0, y, 0)
+			var centre := Vector3(cos(turn), 0.0, sin(turn)) * 0.006 + Vector3(0, y, 0)
 			for i in 7:
 				var a := TAU * i / 6
 				var n := Vector3(cos(a), 0.0, sin(a))
 				tool.set_color(tone)
 				tool.set_normal(n)
-				tool.add_vertex(centre + n * 0.017)
+				tool.add_vertex(centre + n * 0.015)
 		_stitch(tool, rows, 6)
 		var mesh := MeshInstance3D.new()
 		mesh.name = "Rope%d" % strand

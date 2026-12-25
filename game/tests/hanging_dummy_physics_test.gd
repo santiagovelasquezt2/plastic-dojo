@@ -4,6 +4,7 @@ extends SceneTree
 
 const Dummy := preload("res://scripts/props/hanging_training_dummy.gd")
 const PIVOT := Vector3(-2.663, 6.07, -0.58)
+const FIGHTER := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const RATES := [60, 120]
 
 var checks := 0
@@ -64,6 +65,8 @@ func _run() -> void:
 		_floor(rate)
 		_bad_input(rate)
 		await _engine_contacts(rate)
+		await _fighter_contacts(rate)
+		_audio()
 		print("[HANGING_DUMMY] %d Hz done, %d checks, %d failures" % [rate, checks, failures])
 	if failures:
 		quit(1)
@@ -323,3 +326,47 @@ func _engine_contacts(rate: int) -> void:
 	_check(idle.hit_count == 0 and idle.angle.length() < 0.001, "A still body does not strike")
 	resting.free()
 	idle.free()
+
+
+# Inside a level with a sound bank the blow is audible, not only signalled.
+func _audio() -> void:
+	var level := Node3D.new()
+	var bank := AudioBank.new()
+	bank.name = "AudioBank"
+	level.add_child(bank)
+	var dummy := Dummy.new()
+	dummy.position = PIVOT
+	level.add_child(dummy)
+	root.add_child(level)
+	dummy.set_physics_process(false)
+	dummy.apply_strike(Vector3(1.0, 0, 0), _mid(dummy))
+	_check(bank.get_child_count() == 0, "A brush is silent")
+	dummy.apply_strike(Vector3(21, 0, 0), _mid(dummy))
+	_check(bank.get_child_count() == 1 and bank.get_child(0).event == &"wood_thump",
+		"A blow plays the wood thock")
+	bank.stop_all()
+	level.free()
+
+
+# A real ragdoll: many limbs arrive, but one blow is one clack.
+func _fighter_contacts(rate: int) -> void:
+	var dummy := _make(PIVOT, true)
+	var fighter: Node3D = FIGHTER.instantiate()
+	fighter.position = Vector3(PIVOT.x - 1.4, _mid(dummy) - 0.9, 0.0)
+	root.add_child(fighter)
+	fighter.set_physics_process(false)
+	await physics_frame
+	for part: RigidBody3D in fighter.bodies.values():
+		part.gravity_scale = 0.0
+		part.linear_velocity = Vector3(9.0, 0, 0)
+	var peak := 0.0
+	for i in int(rate * 0.2):
+		await physics_frame
+	var early: int = dummy.hit_count
+	for i in rate:
+		await physics_frame
+		peak = maxf(peak, rad_to_deg(dummy.angle.x))
+	_check(early == 1, "One flying body, one clack (%d)" % early)
+	_check(peak > 10.0 and peak <= dummy.max_angle_deg, "Fighter swings the dummy %.2f deg" % peak)
+	fighter.free()
+	dummy.free()
