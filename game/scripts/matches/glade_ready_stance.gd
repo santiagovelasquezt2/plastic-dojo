@@ -4,6 +4,8 @@ extends RefCounted
 
 const ContactShadow := preload("res://scenes/characters/contact_shadow.gd")
 
+const FIST_YAW := deg_to_rad(19.0) # YAW in tools/blender/fist_retail.py
+
 var _pose: Dictionary[Node3D, Transform3D] = {}
 var _legs: Array[Leg] = []
 var released := false
@@ -18,6 +20,9 @@ var _frontal := 0.0
 var _slam_age := -1.0
 var _throw_guard := 0.0
 var _shell_rest: Dictionary[Node3D, Transform3D] = {}
+var _rest := 0.0
+var _rest_facing: int
+var _open := 0.0 # Turn of the chest and face toward the camera.
 
 
 class Leg:
@@ -42,6 +47,7 @@ class Leg:
 
 func _init(rig: Node3D, facing: int) -> void:
 	_facing = facing
+	_rest_facing = facing
 	var actor := rig.get_parent() as ActiveRagdollFighter
 	if actor:
 		actor.damaged_by.connect(_on_damage)
@@ -93,13 +99,8 @@ func _init(rig: Node3D, facing: int) -> void:
 		leg.toe = Basis(Vector3.UP, yaw)
 		leg.ankle = sole - leg.toe * ContactShadow.SOLE
 		_legs.append(leg)
-		if lead:
-			_aim(upper, lower, Vector3(0.13, -0.10, 0.06))
-			_aim(lower, hand, Vector3(0.04, 0.125, 0.16) if low else Vector3(0.14, 0.12, 0.10))
-		else:
-			_aim(upper, lower, Vector3(-0.13, -0.13, 0.04) if low else Vector3(0.12, -0.04, 0.06))
-			_aim(lower, hand, Vector3(-0.035, 0.08, 0.16) if low else Vector3(0.16, 0.04, -0.08))
-		for joint: Node3D in [leg.thigh, leg.shin, upper, lower]:
+		_tuck(leg, facing)
+		for joint: Node3D in [leg.thigh, leg.shin, upper, lower, hand]:
 			_pose[joint] = joint.transform
 	for joint: Node3D in [_pelvis, _torso, _head]:
 		_pose[joint] = joint.transform
@@ -108,6 +109,58 @@ func _init(rig: Node3D, facing: int) -> void:
 func _aim(base: Node3D, tip: Node3D, direction: Vector3) -> void:
 	direction.x *= _facing
 	base.global_basis = Basis(Quaternion(tip.position.normalized(), direction.normalized()))
+
+
+# The original's settled guard (4FBm7 151.9 and 357.0, glade [05]). The near
+# forearm lies level across the chest with the back of the fist to the camera.
+# The far fist waits at the same height, curled fingers to the camera.
+func _tuck(leg: Leg, facing: int, weight := 1.0, sway := 0.0) -> void:
+	var lead := (leg.label == "L") == (facing > 0)
+	var mirror := Vector3(facing, 1, 1)
+	var elbow := Vector3(.1, -.155, .05) if lead else Vector3(-.13, -.06, .11)
+	var wrist := Vector3(.1, .03 + sway, .14) if lead else Vector3(.19, -.025 - sway, .06)
+	var knuckles := Vector3(-.3, 1, 0) if lead else Vector3(0, .6, 1)
+	fold_arm(leg.upper, leg.lower, leg.hand, elbow * mirror, wrist * mirror, knuckles * mirror, weight)
+
+
+## Point both arm links and roll the fist. `knuckles` is the world direction
+## the back of the hand faces, perpendicular to the forearm once projected.
+static func fold_arm(upper: Node3D, lower: Node3D, hand: Node3D, elbow: Vector3, wrist: Vector3,
+		knuckles: Vector3, weight: float) -> void:
+	var forearm := lower.global_basis
+	var fist := hand.global_basis
+	var u := Basis(Quaternion(lower.position.normalized(), elbow.normalized()))
+	var l := Basis(Quaternion(hand.position.normalized(), wrist.normalized()))
+	upper.global_basis = upper.global_basis.slerp(u, weight)
+	lower.global_basis = forearm.slerp(l, weight)
+	# The hand hangs along -Y with its back turned FIST_YAW to the front.
+	var side := signf(upper.position.x)
+	var back := Vector3(side * cos(FIST_YAW), 0, sin(FIST_YAW))
+	var bind := Basis(back, Vector3.UP, back.cross(Vector3.UP))
+	var along := -wrist.normalized()
+	var out := knuckles.slide(along).normalized()
+	hand.global_basis = fist.slerp(Basis(out, along, out.cross(along)) * bind.inverse(), weight)
+
+
+func _standing_guard(fighter: ActiveRagdollFighter, front: bool, armed: bool, dt: float) -> void:
+	var ready := fighter.action == &"" and fighter.grounded and not front and not armed \
+		and not fighter.held_prop and not fighter.carrying and not fighter.knocked_down \
+		and not fighter.in_hitstun() and not is_instance_valid(fighter.held_by) and absf(fighter._axis) < .05 \
+		and fighter._motion != null and fighter._motion.clip == ActiveRagdollFighter.Motion.IDLE
+	# Grips place the hands themselves. Strikes and hits take over in 3-4 ticks.
+	if armed or fighter.held_prop or fighter.carrying:
+		_rest = 0.0
+	var struck := fighter.action != &"" or fighter.in_hitstun() or fighter.knocked_down \
+		or is_instance_valid(fighter.held_by)
+	_rest = move_toward(_rest, 1.0 if ready and _rest_facing == fighter.facing else 0.0, dt * (18.0 if struck else 8.0))
+	if _rest == 0.0:
+		_rest_facing = fighter.facing
+	_open = move_toward(_open, 1.0 if ready else 0.0, dt * (8.0 if ready else 18.0))
+	for leg in _legs:
+		# Physics drives the links every tick. Only the hand keeps its last roll.
+		leg.hand.basis = Basis.IDENTITY
+		if _rest > 0.0:
+			_tuck(leg, _rest_facing, smoothstep(0.0, 1.0, _rest), .012 * sin(_age * 3.2 + _facing))
 
 
 # Two-link solve as the physics pelvis settles. Use the original lengths and
@@ -604,8 +657,13 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 				yaw *= .4
 		if fighter.action == &"throw":
 			yaw += 42 * (1 - smoothstep(3, 8, fighter.frame))
-	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw))
-	_head.rotate_object_local(Vector3.UP, profile * deg_to_rad(30))
+	# At rest the chest opens and the face turns to the camera (4FBm7 357.0).
+	# Turn before any grip is solved. Weapon and carry yaws already face it.
+	if armed or bracket or fighter.carrying:
+		_open = 0.0
+	var turn := smoothstep(0.0, 1.0, _open) * fighter.facing
+	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw) - deg_to_rad(9) * turn)
+	_head.rotate_object_local(Vector3.UP, profile * deg_to_rad(30) - deg_to_rad(33) * turn)
 	if front or turning:
 		_face_camera(fighter, front)
 	if armed:
@@ -619,6 +677,8 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	elif fighter.carrying or bracket or _throw_guard > 0 or fighter.action == &"grab" \
 			or (fighter.action == &"throw" and fighter._throw_take == 0):
 		_brace(fighter)
+	_age += dt
+	_standing_guard(fighter, front or turning, armed, dt)
 	if fighter.action == &"firefly" or fighter._coast_tick >= 0:
 		_firefly(fighter)
 	elif _slam_age >= 0:
@@ -638,5 +698,4 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	_pelvis.position = hip + Vector3.UP * (-0.023 if _facing < 0 else 0.008) * _weight
 	for leg in _legs:
 		_plant(leg)
-	_age += dt
 	_torso.rotate_object_local(Vector3.RIGHT, 0.03 * _weight * sin(_age * 3.2 + _facing))
