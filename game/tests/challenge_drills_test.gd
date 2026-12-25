@@ -143,6 +143,10 @@ func _hill() -> void:
 	pads.simulate_connect(0, "Xbox Wireless Controller")
 	pads.join(0, 0)
 	await _seconds(.2)
+	var hits := [0]
+	player.damaged_by.connect(func(_source: Fighter, _amount: int) -> void: hits[0] += 1)
+	# Its AI also throws Lightning Balls and Fireflies from the far side.
+	arena.fighters[1].process_mode = Node.PROCESS_MODE_DISABLED
 	for posed in [false, true]:
 		if posed:
 			pads.simulate_motion(0, JOY_AXIS_TRIGGER_LEFT, 1.0)
@@ -152,27 +156,34 @@ func _hill() -> void:
 		var start: int = solo.drill.king
 		var spent := 0
 		var lapses := {}
+		var trail := []
+		hits[0] = 0
 		while spent < rate * 4:
 			away.call()
 			player.health = 100
 			await physics_frame
 			spent += 1
+			if spent % rate == 0:
+				trail.append(player.pelvis.global_position.snapped(Vector3.ONE * .01))
 			if player.free_pose != posed or mode.holder != 0:
 				var why := "pose %s action '%s' holder %d stun %s" % [player.free_pose, player.action, mode.holder, player.in_hitstun()]
 				lapses[why] = lapses.get(why, 0) + 1
 		var ticks: int = solo.drill.king - start
 		var due := 20 if posed else 10
-		_check(absi(ticks - due) <= 1, "4 s alone %s is %d King Points, got %d, lapses %s, at %s from %s" % ["posing" if posed else "standing", due, ticks, lapses, player.pelvis.global_position, top])
+		_check(absi(ticks - due) <= 1, "4 s alone %s is %d King Points, got %d, lapses %s, hits %d, each second at %s, top %s" % ["posing" if posed else "standing", due, ticks, lapses, hits[0], trail, top])
+		_check(hits[0] == 0, "nobody disturbs the hill")
 	# A sideways stick poses the arms. It must not walk the player off the hill.
 	pads.simulate_motion(0, JOY_AXIS_LEFT_Y, 0.0)
 	pads.simulate_motion(0, JOY_AXIS_LEFT_X, 1.0)
+	_shift(player, top + Vector3.UP * .9)
+	await _seconds(.4)
 	var stood: float = player.pelvis.global_position.x
 	for i in rate:
 		away.call()
 		player.health = 100
 		await physics_frame
 	var drift: float = absf(player.pelvis.global_position.x - stood)
-	_check(player.free_pose and drift < .35, "posing sideways stays put, moved %.2f" % drift)
+	_check(player.free_pose and mode.holder == 0 and drift < .35, "posing sideways stays put, moved %.2f" % drift)
 	pads.simulate_motion(0, JOY_AXIS_TRIGGER_LEFT, 0.0)
 	pads.simulate_motion(0, JOY_AXIS_LEFT_X, 0.0)
 	var key := InputEventKey.new()
