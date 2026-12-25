@@ -46,7 +46,10 @@ func _run() -> void:
 			_folded(facing)
 		_free_arm()
 		_smooth()
-		_behind()
+		_behind(60)
+		_behind(90)
+		_turns_from_behind()
+		_striking_arm()
 		_lets_go()
 		_swings_away()
 	if &"clearance" in arena._stances[0]:
@@ -112,7 +115,8 @@ func _folded(facing: int) -> void:
 			if not before[side][2]:
 				continue
 			buried += 1
-			_check(not _covered(_fist(side)) and not _covered(_hand(side).global_position), "%s %s fist and wrist are in front of the chest" % [label, side])
+			_check(not _covered(_fist(side)) and not _covered(_hand(side).global_position) \
+				and not _covered(_lower(side).global_position.lerp(_hand(side).global_position, .6)), "%s %s fist, wrist and forearm are in front of the chest" % [label, side])
 			var line := _hand(side).global_position - _lower(side).global_position
 			var shown := Vector2(line.x, line.y).length() / line.length()
 			# The far shoulder starts behind the chest, so that forearm has to point more toward the camera.
@@ -148,7 +152,7 @@ func _smooth() -> void:
 		if i > 0:
 			worst = maxf(worst, added.distance_to(last))
 		last = added
-	_check(worst < 6.0 / hz, "%s slow sweep adds at most %.3f m in a tick" % [fighter.name, worst])
+	_check(worst < 2.4 / hz, "%s slow sweep adds at most %.3f m in a tick" % [fighter.name, worst])
 	for edge in range(-20, 60, 4):
 		pass_ = Clearance.new()
 		var shake := 0.0
@@ -160,22 +164,47 @@ func _smooth() -> void:
 			if i > hz / 2:
 				shake = maxf(shake, added.distance_to(last))
 			last = added
-		_check(shake < .025, "%s trembling at %d deg adds %.3f m a tick" % [fighter.name, edge, shake])
+		_check(shake < .3 / hz, "%s trembling at %d deg adds %.3f m a tick" % [fighter.name, edge, shake])
 
 
 # An arm carried behind the back stays there while it swings through.
-func _behind() -> void:
+func _behind(forearm: float) -> void:
 	pass_ = Clearance.new()
 	var ahead := -1.0
 	for i in hz:
-		_pose("L", 1, 40, 60, lerpf(75, 35, minf(1, 2.0 * i / hz)))
+		_pose("L", 1, 40, forearm, lerpf(75, 35, minf(1, 2.0 * i / hz)))
 		if i == 0:
 			var start := (_fist("L") - torso.global_position) * torso.global_basis.orthonormalized()
 			_check(start.z < -.1, "%s starts behind the back, z %.3f" % [fighter.name, start.z])
 		var bare := _hand("L").global_position
 		_step()
 		ahead = maxf(ahead, _hand("L").global_position.z - bare.z)
-	_check(ahead < .01, "%s arm behind the back is not pulled through, moved %.3f forward" % [fighter.name, ahead])
+	_check(ahead < .01, "%s arm behind the back at %d deg is not pulled through, moved %.3f forward" % [fighter.name, forearm, ahead])
+
+
+# An arm carried behind the back comes round to the front when the body turns.
+func _turns_from_behind() -> void:
+	pass_ = Clearance.new()
+	var was := fighter.facing
+	for i in hz:
+		var turned := i >= hz / 2
+		fighter.facing = -1 if turned else 1
+		_pose("L", fighter.facing, 0 if turned else 40, 90 if turned else 60, 0 if turned else 35)
+		_step()
+	fighter.facing = was
+	_check(not _covered(_fist("L")) and not _covered(_hand("L").global_position), "%s arm comes to the front after a turn" % fighter.name)
+
+
+# A lifted fist gives way to an arm the pass leaves alone, not the other way round.
+func _striking_arm() -> void:
+	pass_ = Clearance.new()
+	for i in hz / 2:
+		_pose("L", 1, 0, 90)
+		_pose("R", 1, 95, 95)
+		var bare := _hand("R").global_position
+		_step()
+		if absf(pass_._lift.R) < .001:
+			_check(bare.distance_to(_hand("R").global_position) < .002, "%s striking arm is not pushed aside" % fighter.name)
 
 
 # A knockdown releases the arm smoothly and completely.
@@ -183,32 +212,58 @@ func _lets_go() -> void:
 	pass_ = Clearance.new()
 	var gap := 0.0
 	var worst := 0.0
+	var last := Vector3.ZERO
 	for i in hz:
 		fighter.knocked_down = i >= hz / 2
 		_pose("L", 1, 0, 90)
 		var bare := _hand("L").global_position
 		_step()
-		var now := _hand("L").global_position.distance_to(bare)
+		var added := _hand("L").global_position - bare
+		var now := added.length()
 		if i == hz / 2 - 1:
 			_check(now > .08, "%s lifted before the knockdown, %.3f" % [fighter.name, now])
 		if i > 0:
-			worst = maxf(worst, absf(now - gap))
+			worst = maxf(worst, added.distance_to(last))
+		last = added
 		gap = now
 	fighter.knocked_down = false
-	_check(gap < .005 and worst < 8.0 / hz, "%s lets go in steps of at most %.3f, %.3f left" % [fighter.name, worst, gap])
+	_check(gap < .005 and worst < 6.0 / hz, "%s lets go in steps of at most %.3f, %.3f left" % [fighter.name, worst, gap])
 
 
 # A fist thrown up beside the head must not keep the chest's lift, or it comes out through the hat.
 func _swings_away() -> void:
-	pass_ = Clearance.new()
-	var gap := 0.0
-	for i in hz / 2 + hz / 6:
-		var up := clampf((i - hz / 2) / (hz * .08), 0, 1)
-		_pose("L", 1, lerpf(0, -120, up), lerpf(90, -170, up))
-		var bare := _hand("L").global_position
-		_step()
-		gap = _hand("L").global_position.distance_to(bare)
-	_check(gap < .02, "%s raised fist is back in place after 0.17 s, %.3f off" % [fighter.name, gap])
+	var hats: Array[MeshInstance3D] = []
+	for node in rig.find_children("*", "MeshInstance3D", true, false):
+		if node.is_visible_in_tree() and ("Hat" in node.name or "Brim" in node.name):
+			hats.append(node)
+	for upper in [-110, -130, -150]:
+		pass_ = Clearance.new()
+		var most := 0.0
+		for i in hz:
+			var up := clampf((i - hz / 2) / (hz * .15), 0, 1)
+			_pose("L", 1, lerpf(0, upper, up), lerpf(90, -185, up))
+			var hidden := _hidden(hats)
+			var bare := _hand("L").global_position
+			_step()
+			if up >= 1:
+				most = maxf(most, _hand("L").global_position.distance_to(bare))
+			if hidden:
+				_check(_hidden(hats), "%s raised fist stays inside the hat, tick %d of %d deg" % [fighter.name, i - hz / 2, upper])
+		_check(most < .02, "%s raised fist keeps %.3f m of the chest's lift" % [fighter.name, most])
+
+
+# Are the fist's near points behind the hat, seen from the camera?
+func _hidden(hats: Array[MeshInstance3D]) -> bool:
+	for offset: Vector3 in [Vector3.ZERO, Vector3.LEFT * .04, Vector3.RIGHT * .04, Vector3.UP * .04]:
+		var point := _fist("L") + offset + Vector3.BACK * .06
+		var behind := false
+		for hat in hats:
+			var to_hat := hat.global_transform.affine_inverse()
+			if not hat.mesh.generate_triangle_mesh().intersect_ray(to_hat * point, (to_hat.basis * Vector3.BACK).normalized()).is_empty():
+				behind = true
+		if not behind:
+			return false
+	return true
 
 
 func _through_the_match(arena: Node) -> void:
@@ -219,4 +274,4 @@ func _through_the_match(arena: Node) -> void:
 	for i in hz / 2:
 		fighter._sync_visuals()
 		arena._update_player(0, 1.0 / hz)
-	_check(pass_._started, "the match runs the pass")
+	_check(pass_._facing != 0, "the match runs the pass")
