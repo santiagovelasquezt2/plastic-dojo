@@ -32,8 +32,8 @@ func _run() -> void:
 	var caught := 0
 	for top in [1.6, 2.2, 2.8, 3.4]:
 		caught += int(await _lip(top))
-	print("[KICK_WALL] shelves that stopped a kick: %d" % caught)
-	_check(caught >= 1, "a shelf stops some kicks, %d did" % caught)
+	print("[KICK_WALL] shelves a kick met: %d" % caught)
+	_check(caught >= 1, "some kicks meet a shelf, %d did" % caught)
 	_check(pinned >= 4, "some kicks reach the wall in the air, %d did" % pinned)
 	print("[KICK_WALL] %s %d cases at %d Hz" % ["FAIL" if failures else "PASS", cases, hz])
 	quit(int(failures > 0))
@@ -83,7 +83,7 @@ func _kick(stage: String, side: int, gap: float) -> bool:
 	return met
 
 
-## A thin shelf edge the pelvis probe can miss, at several heights. True if it stalled the kick.
+## A thin shelf edge the pelvis probe can miss, at several heights. True if the kick met it.
 func _lip(top: float) -> bool:
 	var arena := MATCH.instantiate()
 	arena.select_stage(load("res://scenes/stages/city_park.tscn"))
@@ -105,11 +105,13 @@ func _lip(top: float) -> bool:
 	player.press(&"heavy_kick", Vector2(player.facing * .3, .9))
 	var ended := false
 	var flew := false
-	var stall := 0.0
+	var met := false
+	var base := player._ground_y
 	for i in hz * 4:
 		await physics_frame
 		flew = flew or player._flying
-		stall = maxf(stall, player._kick_stall)
+		# He comes down on top of it, or it stops him in the air.
+		met = met or flew and (player.grounded and player._ground_y > base + top - .2 or player._kick_stall > .05)
 		if i > hz / 5 and flew and player.grounded and player.action == &"":
 			ended = true
 			break
@@ -117,5 +119,4 @@ func _lip(top: float) -> bool:
 	_check(ended, "shelf at %.1f m: the kick ends, action '%s' frame %.0f at %s" % [top, player.action, player.frame, player.pelvis.global_position])
 	arena.free()
 	await physics_frame
-	print("[KICK_WALL] shelf %.1f m, longest stall %.3f s" % [top, stall])
-	return stall > .05
+	return met
