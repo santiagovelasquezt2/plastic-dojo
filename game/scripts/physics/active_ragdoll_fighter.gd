@@ -337,6 +337,8 @@ var _arm_aim := Vector2.ZERO
 var _pose_left := Vector2.ZERO
 var _pose_right := Vector2.ZERO
 var _dip_now := Vector2.ZERO  # eased weight and belt height, see _dip
+var _dip_sticks: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # unfiltered Free Pose sticks
+var _arm_catch := false  # a strike began with the arms out on a stick
 var _stepped := false  # the feet are, or were left, apart by a lunge
 # Left-stick posture of a standing body: x leans, y stretches or crouches.
 const POSTURE_TAU := 0.06
@@ -824,12 +826,12 @@ func _dip() -> Vector2:
 		var over := HeldLoad.CENTER.y - .10 + _load.at.y
 		var belt := (DIP_LOW + DIP_FOLLOW * over) / (1.0 - DIP_FOLLOW)
 		return Vector2(_load.mix, minf(belt, _ground_height()))
-	var tilt := maxf(_pose_left.length(), _pose_right.length())
+	var tilt := maxf(_dip_sticks[0].length(), _dip_sticks[1].length())
 	if tilt == 0 or action != &"":
 		return Vector2.ZERO
 	# The sticks measure from the neck. Full tilt down is the floor.
 	var hands := 0.0
-	for y: float in [_pose_left.y, _pose_right.y]:
+	for y: float in [_dip_sticks[0].y, _dip_sticks[1].y]:
 		hands += .5 * (HANDS_LEVEL * (1.0 + y) if y < 0 else HANDS_LEVEL + ARM_SPAN * y)
 	return Vector2(smoothstep(0, .3, tilt), minf(DIP_LOW + DIP_FOLLOW * hands, DIP_HIGH))
 
@@ -838,7 +840,7 @@ func _dip() -> Vector2:
 func _dip_tick(dt: float) -> void:
 	var goal := _dip()
 	if goal.x > 0:
-		_dip_now.y = goal.y if _dip_now.x == 0 else lerpf(_dip_now.y, goal.y, Stick.exp_alpha(dt, .015))
+		_dip_now.y = goal.y if _dip_now.x == 0 else lerpf(_dip_now.y, goal.y, Stick.exp_alpha(dt, .025))
 	_dip_now.x = lerpf(_dip_now.x, goal.x, Stick.exp_alpha(dt, .03))
 	if knocked_down or not grounded or (goal.x == 0 and _dip_now.x < 1e-3):
 		_dip_now = Vector2.ZERO
@@ -914,12 +916,18 @@ func _sweep_tick(dt: float) -> void:
 		# A strike or reaction owns the arms from its first tick. The clip
 		# cross-fade hides the hand-over.
 		posing = false
+		if _arm_aim != Vector2.ZERO or _pose_left != Vector2.ZERO or _pose_right != Vector2.ZERO:
+			_arm_catch = true
 		_pose_left = Vector2.ZERO
 		_pose_right = Vector2.ZERO
 		if not is_instance_valid(carrying):
 			_arm_aim = Vector2.ZERO
-	# Quicker than the aim: film drops the hips in .13 s, spring lag included.
-	alpha = Stick.exp_alpha(dt, .02)
+	else:
+		_arm_catch = false
+	# The hips follow the sticks themselves: film drops them in .13 s, spring lag
+	# included. Arms that quick overshoot and jam behind the shoulder stop.
+	_dip_sticks[0] = _ls.limit_length() if posing else Vector2.ZERO
+	_dip_sticks[1] = _rs.limit_length() if posing else Vector2.ZERO
 	_pose_left = _ease_stick(_pose_left, _ls if posing else Vector2.ZERO, alpha)
 	_pose_right = _ease_stick(_pose_right, _rs if posing else Vector2.ZERO, alpha)
 
@@ -5069,6 +5077,9 @@ func _balance(dt: float) -> void:
 			zeta = .81
 		if direction_track and i in [1, 2]:
 			k *= direction_track.spine
+		if _arm_catch and punching and leading_arm:
+			# Fetch an arm that was held out on a stick, or the fist comes late.
+			k *= 1 + 1.8 * smoothstep(.5, 1.5, absf(turn))
 		var torque := turn * 1150 * k - spin * (2 * zeta * sqrt(1150 * k))
 		_angular[i] = torque
 	# During a fast extension, include the forearm's reflected inertia

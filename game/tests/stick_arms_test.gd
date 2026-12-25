@@ -475,11 +475,10 @@ func _handoff(side: int) -> void:
 				landed.at = float(i + 1) / hz)
 		hits.append([landed.at, full - b.health])
 	_note("punch from rest, Free Pose, aim side=%d [s, damage]=%s" % [side, hits])
-	# An arm aimed straight back has further to come: up to three film frames later.
 	for held in [1, 2]:
 		var late: float = hits[held][0] - hits[0][0]
 		_check(hits[0][1] > 0 and hits[held][1] == hits[0][1] and hits[held][0] > 0
-				and absf(late) <= (.02 if held == 1 else .055), "punch lands from a held stick", [side, held, hits])
+				and absf(late) <= (.02 if held == 1 else .035), "punch lands from a held stick", [side, held, hits])
 	for left in [true, false]:
 		var idle := []
 		for d: Vector2 in [Vector2(0, 1), Vector2(1 if left else -1, 0), Vector2(0, -1)]:

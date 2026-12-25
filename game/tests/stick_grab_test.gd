@@ -371,24 +371,21 @@ func _dip(side: int) -> void:
 func _lunge_ends(side: int) -> void:
 	for way in ["escape", "ko", "drop", "throw"]:
 		await _grab(side)
-		if way == "ko":
-			b.health = 1
-			rs = Vector2(0, 1)
-			await _go(.5)
 		rs = Vector2(0, -1)
-		await _go(.12 if way == "ko" else .7)
-		var widest := {"gap": _stance()}
+		await _go(.7)
+		var wide := _stance()
 		match way:
 			"escape":
 				b._escape_meter = 1.0
+			"ko":
+				b.health = 1
+				b._take_slam(a, 5) # what a hard landing on the floor calls
 			"drop":
 				a._drop()
 			"throw":
 				rs = Vector2.ZERO
 				a.press(&"throw", Vector2(side, 0))
-		# A slam KO comes while the stick is still down.
-		await _go(1.0, func(_i): widest.gap = maxf(widest.gap, _stance()))
-		var wide: float = widest.gap
+		await _go(1.0)
 		rs = Vector2.ZERO
 		_check(a.carrying == null, "load is gone", [side, way])
 		_check(wide > .30 * 1.70, "was in a lunge before " + way, [side, wide])
@@ -425,7 +422,8 @@ func _lunge_ground(side: int) -> void:
 		for part in ["ShinL", "ShinR"]:
 			soles.append(a.bodies[part].to_global(Vector3.DOWN * 53.5 * Fighter.PX))
 		var ahead := maxf((soles[0].x - x) * side, (soles[1].x - x) * side)
-		var moved := absf(a.pelvis.global_position.x - x)
+		var ahead_by := (a.pelvis.global_position.x - x) * side
+		var moved := absf(ahead_by)
 		var off := 0.0
 		if kind == "slope":
 			# Clearance of the round end of each shin, which is what touches.
@@ -437,7 +435,8 @@ func _lunge_ground(side: int) -> void:
 				off = maxf(off, absf(gap))
 		_note("lunge on %s side=%d stance=%.3f ahead=%.3f hip_moved=%.3f off_ground=%.3f" % [kind, side, _stance(), ahead, moved, off])
 		_check(a.carrying == b and a.grounded and not a.knocked_down, "keeps footing on a " + kind, side)
-		_check(moved < .15, "hips stay put on a " + kind, [side, moved])
+		# The captive lies across the feet and needs room beside a wall.
+		_check(ahead_by < .15 and ahead_by > (-.25 if kind == "wall" else -.15), "hips stay put on a " + kind, [side, ahead_by])
 		if kind == "slope":
 			_check(off < .04 and _stance() > .34 * 1.70, "both soles rest on the slope", [side, off, _stance()])
 		else:
