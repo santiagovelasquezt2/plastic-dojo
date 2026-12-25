@@ -122,7 +122,7 @@ func _survey() -> void:
 		var p := Vector3(i * 0.25, 0, 0)
 		var hit := _ray(p + Vector3.UP * 6, p + Vector3.DOWN, 3)
 		_check(hit.get("collider") == stage.get_node("Floor") and
-			hit.normal.y > (0.9 if p.x < 4.25 else 0.8),
+			hit.normal.y > (0.8 if p.x >= 4.25 and p.x < 5.8 else 0.9),
 			"Unbroken grass lane at %s" % p.x)
 		_check(_ray(p + Vector3.DOWN, p + Vector3.UP * 2).is_empty(), "Floor back face")
 

@@ -19,7 +19,7 @@ const WORLDS := 24
 const SECONDS := 1.8
 const EMBED := 0.2 # s; at twice game speed the solver may need a few ticks to push a limb out
 const MAX_RETURNS := 45
-const MAX_CATCHES := 12 # fighters lifted back onto a deck, per stage
+const MAX_CATCHES := 4 # fighters lifted back onto a deck, per stage
 const FAST := 30.0 # m/s, above any speed the game's own hits reach (17.6)
 
 var hz := 60
@@ -107,7 +107,7 @@ func _sweep(label: String) -> void:
 	for stage: Node3D in worlds:
 		stage.get_parent().free()
 	await physics_frame
-	# The guard is a last resort. At 30 m/s it returned up to 28 props on a
+	# The guard is a last resort. At 30 m/s it returned up to 41 props on a
 	# stage. Far more would mean the props' own collision has stopped working.
 	assertions += 1
 	if returns - returned > MAX_RETURNS:

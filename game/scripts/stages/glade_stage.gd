@@ -418,8 +418,13 @@ class Contacts:
 			face = -INF
 		elif p.y < face - DECK_DIP:
 			# One that slid along the top, or clipped the end, and is now past it
-			# has slipped off: let it fall.
-			if inner or not cast_support(space, Vector3(p.x, face + 0.3, p.z), p, ActiveRagdollFighter.PLATFORM).is_empty():
+			# has slipped off: let it fall. There must be deck to both sides of the
+			# hip, because one support probe alone reaches 2.5 cm past the end.
+			var over := true
+			for side in [-0.03, 0.03]:
+				var at := Vector3(p.x + side, p.y, p.z)
+				over = over and not cast_support(space, Vector3(at.x, face + 0.3, at.z), at, ActiveRagdollFighter.PLATFORM).is_empty()
+			if inner or over:
 				var lift := Vector3.UP * (face + DECK_DIP - p.y)
 				# Whatever the fighter holds rises too, or its joint would jerk.
 				var moved: Array = fighter._parts.duplicate()
@@ -430,6 +435,7 @@ class Contacts:
 				for part: RigidBody3D in moved:
 					part.global_position += lift
 					part.linear_velocity.y = maxf(part.linear_velocity.y, 0.0)
+					part.reset_physics_interpolation()
 					part.set_meta(&"_outside", part.global_position)
 				fighter._prev_pelvis_y = p.y + lift.y
 				fighter.set_meta(&"_deck_prev", p + lift)
