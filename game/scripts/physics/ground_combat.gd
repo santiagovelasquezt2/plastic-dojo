@@ -33,7 +33,7 @@ static func punch(t: float, aim: float, cross: bool) -> Array[float]:
 	var wrist := lerpf(121, 128, drive)
 	return [pitch * .38, pitch, pitch * (1.5 if cross else 1.2), upper if cross else back, lower if cross else wrist,
 		-12 - (32 if cross else 19) * drive, -33 - 10 * drive, back if cross else upper, wrist if cross else lower,
-		42 + (18 if cross else 32) * drive, -18 - (-17 if cross else 2) * drive]
+		42 + (18 if cross else 32) * drive, -18 + (17 if cross else -2) * drive]
 
 
 static func heavy_punch(t: float, aim: float) -> Array[float]:
@@ -124,7 +124,7 @@ static func kick(t: float, aim: float, rear: bool) -> Array[float]:
 static func flinch(t: float) -> Array[float]:
 	# S 6406-6426. The head snaps, the chest follows about two ticks later and
 	# folds 30 deg: reference reaches 45, mo6_combat3 holds a standing recoil under 32.
-	#	# the arms trail out wide. Both feet keep the stance.
+	# The arms trail out wide. Both feet keep the stance.
 	var recoil := smoothstep(0, 6, t) * (1 - smoothstep(8, 19, t))
 	var nod := smoothstep(0, 2, t) * (1 - smoothstep(4, 16, t))
 	return [11 * recoil, 30 * recoil, 50 * nod, 19 - 43 * recoil, 118 + 28 * recoil,
