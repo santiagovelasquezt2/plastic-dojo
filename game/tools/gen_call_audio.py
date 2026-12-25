@@ -608,19 +608,6 @@ PATCHES = {
 }
 
 
-def spoken(word):
-    def synthesize(s):
-        from gen_call_audio_speech import speak
-        speak(s, word, FS)
-    return synthesize
-
-
-# Accessibility only. There is no spoken match voice in the study windows.
-for word, level in zip(('round', 'fight', 'ko', 'finish', 'winner', 'bronze', 'silver', 'gold', 'plastic'),
-                       (-15.8, -15.1, -15.0, -15.4, -15.9, -16.5, -16.2, -16.1, -16.7)):
-    PATCHES['call.'+word] = (spoken(word), level)
-
-
 REVISION_TWO = {
     'round.go': (hard_gong, -27.5),
     'round.ko': (hard_impact, -17.8),

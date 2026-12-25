@@ -30,10 +30,12 @@ const FALL := 0.603
 const HEIGHT := 3.55
 const UP_G := 2.0 * HEIGHT / (RISE * RISE)
 const DOWN_G := 2.0 * HEIGHT / (FALL * FALL)
+# Share of a swing's upward speed kept by a release. A_m6GoQq-tA 105.17-105.77 s:
+# let go with the body level, the head rises about 4.7 m (hips about 4 m) to the next ledge.
+const SWING_LIFT := 0.35
 const RUN := 4.0 * H
 const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
-const WALL_KICK_G := 33.0
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
 # Lead upper/lower and rear upper/lower arm, world degrees, with the rim in both hands.
@@ -47,6 +49,10 @@ const SCOOP_LOW := 6.0  # earliest rise, so a quick catch still folds all the wa
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
+# Two-orb Slam: G 16986-17015 (gZvqGoZZ3Ys) takes 21.7 and 20 px off two
+# 144 px bars, 14-15%. The one-orb wave is not seen landing, so 10 is unmeasured.
+const SLAM_DAMAGE := [0, 10, 15]
+const FIREFLY_DAMAGE := 16
 const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
@@ -97,6 +103,9 @@ const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 # bound. It ends early once the fighter attacks. Down and get-up protection
 # is unmeasured and deliberately not modelled (PLAYBOOK UNKNOWN-MEASURE).
 const SPAWN_SHIELD := 1.5
+# Orb share per landed strike. Reference rAC 6603-6871: four hits fill the first
+# orb and the next three fill the second, so 2/7 <= share < 1/3.
+const HIT_CHI := 0.30
 const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"throw",
 	&"firefly", &"lightning_ball", &"slam", &"dive"]
 var spawn_shield := 0.0
@@ -188,12 +197,7 @@ var _swing_hit := false
 var _action_tick := 0.0
 var _air_take := -1
 var _dive_burst := false
-var _extra_jump := false
-var _wall_jump_side := 0
 var _jump_take := -1
-var _wall_brace := 0.0
-var _wall_x := 0.0
-var _bridge_jump := false
 var _swing_tick := 0.0
 var _throw_take := -1
 var _slung := false  # two-handed pot or crate throw drawn back past the hip
@@ -682,7 +686,7 @@ func swing_prop(aim: Vector2, full_turn := false) -> void:
 ## World XY, positive Y up. Guard latches until release_action(). For a
 ## platform grab, sustained meditation or a charged ball, pass hold=true.
 ## Punch with a captive throws. Kick swings the captive into the floor. Down + jump drops through a platform.
-## Jump again near a wall to rebound, or after the initial rise for a second launch.
+## Jump needs the floor or a grip. In free flight it does nothing, as in reference.
 ## Aim a strike down in flight to dive. Taunt plays once. Victory loops on hold.
 func press(move: StringName, aim := Vector2.ZERO, hold := false) -> void:
 	if is_instance_valid(held_by):
@@ -1018,9 +1022,6 @@ func _physics_process(dt: float) -> void:
 			_drop_time = maxf(_drop_time, dt)
 	var landing := not grounded and pelvis.linear_velocity.y < -1.0
 	_probe_floor()
-	if grounded:
-		_extra_jump = false
-		_wall_jump_side = 0
 	if landing and grounded:
 		if action == &"dive" and not _dive_burst:
 			_dive_impact(_floor_point())
@@ -1112,16 +1113,7 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(grip):
 		_balance(dt)
 		return
-	if _wall_brace > 0:
-		_wall_brace = maxf(0, _wall_brace - dt * 60)
-		if _wall_brace == 0 or grounded:
-			var planted := grounded and direction_track != null
-			_push_off_wall(dt)
-			if planted:
-				_jumping = false
-				grounded = true
-	var rebounding := _jump_take == 0 and _jump_clock >= 0 and _jump_clock < 17
-	if action == &"" and absf(_axis) > 0.05 and not carrying and not rebounding:
+	if action == &"" and absf(_axis) > 0.05 and not carrying:
 		if not _turning and _gait == Motion.RUN and _run and grounded and facing * _axis < 0:
 			_turn_from_facing = facing
 			_turning = true
@@ -1309,20 +1301,16 @@ func _probe_floor() -> void:
 
 
 func _start(move: StringName, dt: float) -> void:
-	if _wall_brace > 0:
-		return
-	if move in [&"jump", &"double_jump", &"wall_jump"]:
-		if move != &"jump" and (grounded or is_instance_valid(grip)):
-			return
+	if move == &"jump":
 		var from_grip := is_instance_valid(grip)
 		var grip_y := grip.global_position.y if from_grip else 0.0
 		var grip_x := grip.global_position.x if from_grip else 0.0
+		var upswing := clampf(_velocity().y, 0, 9.4) if from_grip else 0.0
 		if from_grip:
 			_release_grip()
 		elif action != &"" or (_jump_clock >= 0 and _jump_clock < 7):
 			return
 		elif not grounded:
-			_air_jump(move, dt)
 			return
 		elif _aim.y < -0.5 and _on_deck:
 			_drop_time = 0.38
@@ -1348,6 +1336,7 @@ func _start(move: StringName, dt: float) -> void:
 				if absf(_axis) > .05:
 					horizontal = clampf(horizontal, -6, 6)
 				lift += clampf((grip_y - pelvis.global_position.y - 1.6) * 2, 0, 2.5)
+				lift += SWING_LIFT * upswing
 			_launch(Vector3(horizontal, lift, 0))
 			if carrying:
 				carrying._launch(Vector3(horizontal, lift, 0))
@@ -1478,22 +1467,6 @@ func _start(move: StringName, dt: float) -> void:
 	_previous_tip = _tip()
 
 
-func _push_off_wall(dt: float) -> void:
-	_wall_brace = 0
-	_jump_clock = 6
-	grounded = false
-	_jumping = true
-	_flight_time = 0
-	var kick := direction_track.wall_kick if direction_track else Vector2(8.3, 5.7)
-	# Half a step of gravity keeps the rise equal at 60 and 120 Hz.
-	_launch(Vector3(facing * kick.x, kick.y + WALL_KICK_G * dt * .5, 0))
-	var contact := pelvis.global_position
-	contact.x = _wall_x
-	contact.y -= .46
-	combat_cue.emit(&"wall_dust", contact)
-	audio_cue.emit(&"jump", pelvis.global_position)
-
-
 func _wall_contact_ray(reach := 0.52) -> Dictionary:
 	var origin := pelvis.global_position
 	for side in [facing, -facing]:
@@ -1506,61 +1479,6 @@ func _wall_contact_ray(reach := 0.52) -> Dictionary:
 func _wall_normal(reach := 0.52) -> int:
 	var hit := _wall_contact_ray(reach)
 	return int(signf(hit.normal.x)) if hit else 0
-
-
-# Jump near the trunk enters the brace. An explicit wall kick pushes
-# straight out of the slide. Neither spends the second jump.
-func _air_jump(move: StringName, dt: float) -> void:
-	var origin := pelvis.global_position
-	var v := _velocity()
-	if move != &"double_jump":
-		var hit := _wall_contact_ray()
-		if hit:
-			var wall := int(signf(hit.normal.x))
-			if wall != _wall_jump_side:
-				_clear_motion()
-				_jump_take = 0
-				_wall_jump_side = wall
-				_wall_x = hit.position.x
-				_wall_brace = 3.0 if v.y > 0 else 33.0
-				facing = wall
-				_jump_clock = 6
-				_jumping = true
-				if move == &"wall_jump":
-					_push_off_wall(dt)
-				return
-			# The same wall gives no second kick, but it must not swallow
-			# an unspent second jump.
-	if move == &"wall_jump" or _extra_jump:
-		return
-	# Refuse through frame 12 itself. The margin keeps float error from deciding
-	# that frame differently at 60 and 120 Hz (physics_gameplay_1to1 no_air_charge).
-	if move == &"jump" and v.y > 0 and _flight_time < 12.0 / 60 + .001:
-		return
-	_clear_motion()
-	_jump_take = 1
-	_extra_jump = true
-	audio_cue.emit(&"jump", origin)
-	_jump_clock = 6
-	_jumping = true
-	_flight_time = 0
-	# A running second push goes across the gap. A vertical climb
-	# (Ninja Hideout) needs the full rise and fine horizontal control.
-	# Facing a wall there is no gap to cross, and driving into it at running
-	# speed would spend the climb on friction.
-	var blocked := _axis * _wall_normal() < 0
-	_bridge_jump = absf(v.x) > WALK and _axis * v.x > 0 and not blocked
-	var lift := UP_G * RISE if move == &"double_jump" else 13.8
-	if move == &"jump" and absf(_axis) > .05:
-		v.x = 0.0 if blocked else _axis * RUN
-		facing = 1 if _axis > 0 else -1
-	if _bridge_jump:
-		lift = maxf(5.5, v.y + 1.1)
-	if direction_track and direction_track.air_lift > 0:
-		lift = direction_track.air_lift
-	v.y = lift + UP_G * dt * .5
-	_launch(v)
-	combat_cue.emit(&"air_step", origin + Vector3.DOWN * .7)
 
 
 # T 10400–10422. The light briefly stalls halfway through travel.
@@ -1599,13 +1517,20 @@ func _next_link() -> void:
 	_previous_tip = _tip()
 
 
+## Fill the next orb. Partial orbs persist; only whole orbs are spendable.
+func gain_chi(amount: float) -> void:
+	if chi >= 5:
+		return
+	taunt_charge += amount
+	# Ten hits are three orbs. Do not lose the third to rounding.
+	if taunt_charge >= 1 - 1e-6:
+		taunt_charge = maxf(0, taunt_charge - 1)
+		chi += 1
+
+
 func _advance(dt: float) -> void:
 	if action == &"taunt" and chi < 5:
-		# Retain partial orbs across gestures. Only whole orbs are spendable.
-		taunt_charge += dt * 60 * .003
-		if taunt_charge >= 1:
-			taunt_charge -= 1
-			chi += 1
+		gain_chi(dt * 60 * .003)
 	if action == &"victory" and _hold:
 		frame = fposmod(frame + dt * 60, 82)
 		return
@@ -2060,7 +1985,7 @@ func _contact() -> void:
 			tier = HitTier.SWEEP_KNOCKDOWN
 			launch = direction_track.knockdown / H
 		if action == &"firefly":
-			damage = 16
+			damage = FIREFLY_DAMAGE
 			tier = HitTier.SWEEP_KNOCKDOWN
 			launch = _direction * 5.0 + Vector3.UP * 2.0
 			_dash_end = frame + WINDOWS[&"firefly"].z
@@ -2100,7 +2025,7 @@ func _contact() -> void:
 							chest.z)
 						strike_after_throw = other.thrown_age < 2.5
 						combat_cue.emit(&"kick" if kick else &"punch", anchor)
-				chi += 1
+				gain_chi(HIT_CHI)
 		if action == &"firefly":
 			return
 
@@ -2160,7 +2085,7 @@ func _wave(progress: float) -> void:
 					var edge := smoothstep(2.1, SLAM_REACH, distance)
 					impulse = Vector3(side * lerpf(2, .55, edge), lerpf(5, 2.48, edge), 0)
 					tier = HitTier.SWEEP_KNOCKDOWN
-				other.receive_hit(self, 10 * _charges, impulse * H, true, false, tier)
+				other.receive_hit(self, SLAM_DAMAGE[mini(_charges, 2)], impulse * H, true, false, tier)
 
 
 func _update_balls(dt: float) -> void:
@@ -2846,8 +2771,6 @@ func _clear_motion() -> void:
 	_curl = false
 	_launch_follow = Vector3.ZERO
 	_jump_take = -1
-	_wall_brace = 0
-	_bridge_jump = false
 	_air_take = -1
 	_carry_clock = 0
 	_carry_base = null
@@ -3038,9 +2961,6 @@ func _try_grip() -> void:
 	add_child(grip)
 	action = &""
 	_jumping = false
-	# A hang is support: it rearms the second jump like the ground does.
-	_extra_jump = false
-	_wall_jump_side = 0
 
 
 func _release_grip() -> void:
@@ -3244,13 +3164,9 @@ func _timeline(dt: float) -> Motion.Pose:
 		if not grounded and _jump_clock >= 65 and _jump_clock < 69:
 			_jump_clock = 65
 		base = Motion.sample(Motion.JUMP, _jump_clock)
-		if _jump_take >= 0 and _jump_clock < (54 if _jump_take == 1 else 24):
-			var tick := _jump_clock - 6
-			match _jump_take:
-				0: tick = minf(51, 28 + tick)
-				1: tick = minf(175, 163 + tick)
-				2: tick += 365
-			base = Motion.sample(Motion.SWING, tick)
+		if _jump_take == 2 and _jump_clock < 24:
+			# The release off a swing keeps the swing clip for its first ticks.
+			base = Motion.sample(Motion.SWING, _jump_clock - 6 + 365)
 		if _standing_jump and _jump_clock >= 6 and _jump_clock < 7 and not _jumping:
 			_jumping = true
 			grounded = false
@@ -3259,12 +3175,10 @@ func _timeline(dt: float) -> Motion.Pose:
 			_launch(launch)
 			if carrying:
 				carrying._launch(launch)
-		if _wall_brace == 0:
-			_jump_clock += step
+		_jump_clock += step
 		if _jump_clock >= 83:
 			_jump_clock = -1
 			_jump_take = -1
-			_bridge_jump = false
 			_standing_jump = false
 	else:
 		base = _locomotion(step)
@@ -3410,32 +3324,15 @@ func _aerial_pose(aim: float) -> Array[float]:
 
 
 func _swing_pose() -> Array[float]:
-	if is_instance_valid(grip):
-		# Measure the actual radius instead of playing a rotation on a
-		# timer. The wrist pin stays put when a pump reverses direction.
-		var r := pelvis.global_position - grip.global_position
-		var roll := rad_to_deg(atan2(r.x, -r.y)) * facing
-		var bend := lerpf(72, 9, smoothstep(210, 243, _swing_tick))
-		var chains: Array[float] = [0, 0, 7, 157, 169, bend * .5, -bend * .5, -164, -178, bend * .65, -bend * .35]
-		for i in chains.size():
-			chains[i] += roll
-		return _oriented(chains)
-	if _jump_take == 0:
-		if _wall_brace > 0:
-			# V2 3160–3166. Fold the trailing shoe on the last drop
-			# and roll the shoulders back before springing away.
-			var press := 0.0
-			if _wall_brace < 11 and _velocity().y < -3:
-				press = 1.0 - smoothstep(1, 11, _wall_brace)
-			var slide: Array[float] = [-3, -7, 4, 14, 119, -16, -29, 36, 135, 76, -14]
-			return _blend_air(slide, [14, 43, 17, 46, 137, 50, -33, 57, 151, 84, 16], press)
-		return _oriented([-12, -26, -10, -50, 34, -33, -76, 55, 129, 69, -20])
-	var t := _jump_clock - 6
-	# The back stays visible above the right planks through most of
-	# descent. A final curl brings both feet beneath the body.
-	var turn := smoothstep(0, 15, t) * (1 - smoothstep(22, 34, t))
-	var tucked: Array[float] = [-4, -9, 5, 9, 98, 48, -45, 46, 132, 87, -24]
-	return _blend_air(tucked, [81, 85, 79, 147, 186, 92, 60, 101, 124, 102, 83], turn)
+	# Measure the actual radius instead of playing a rotation on a
+	# timer. The wrist pin stays put when a pump reverses direction.
+	var r := pelvis.global_position - grip.global_position
+	var roll := rad_to_deg(atan2(r.x, -r.y)) * facing
+	var bend := lerpf(72, 9, smoothstep(210, 243, _swing_tick))
+	var chains: Array[float] = [0, 0, 7, 157, 169, bend * .5, -bend * .5, -164, -178, bend * .65, -bend * .35]
+	for i in chains.size():
+		chains[i] += roll
+	return _oriented(chains)
 
 
 # The grip and the outer cap peak at different times. Lead the arm
@@ -3492,7 +3389,7 @@ func _bow_guard() -> bool:
 func _pose() -> Array[float]:
 	if direction_track and direction_track.pose:
 		return _oriented(direction_track.pose.duplicate())
-	if _motion.clip == Motion.SWING and (is_instance_valid(grip) or _jump_take in [0, 1]):
+	if _motion.clip == Motion.SWING and is_instance_valid(grip):
 		return _swing_pose()
 	if _pop_follow >= 7:
 		return _oriented(Combat.pass_under(_pop_follow))
@@ -3995,10 +3892,10 @@ func _pose() -> Array[float]:
 	return _oriented([hip, lean, head, rear_upper, rear_lower, rear_thigh, rear_shin, upper, lower, thigh, shin])
 
 
-## Free flight under the fighter's own control, including the double jump.
+## Free flight under the fighter's own control.
 func _voluntary_air() -> bool:
 	return not grounded and not knocked_down and action == &"" and _hit_state < 0 \
-		and _getup_clip == &"" and not is_instance_valid(grip) and _wall_brace == 0 \
+		and _getup_clip == &"" and not is_instance_valid(grip) \
 		and _jump_take < 0 and not _flying and not carrying and not free_pose \
 		and not is_instance_valid(held_by)
 
@@ -4223,13 +4120,6 @@ func _ground_height() -> float:
 	return y
 
 
-# True for the one tick that queued a wall kick or second jump. The velocity read
-# that tick predates the impulse, so steering or wall sliding on it would add a
-# correction that scales with the tick length.
-func _launching(dt: float) -> bool:
-	return _jump_take in [0, 1] and _jumping and not grounded and _wall_brace == 0 and _flight_time < dt * 1.5
-
-
 func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if is_instance_valid(grip):
 		var radius := pelvis.global_position - grip.global_position
@@ -4238,10 +4128,6 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		var desired := _axis * lerpf(2, 9.4, pump)
 		var acceleration := clampf((desired - velocity.dot(tangent)) * 8, -30, 30)
 		return tangent * acceleration
-	if _wall_brace > 0:
-		var x := _wall_x + facing * .23
-		var slide := clampf(velocity.y - gravity * dt, -6.2, -.45)
-		return Vector3((x - pelvis.global_position.x) * 220 - velocity.x * 26, gravity + (slide - velocity.y) / dt, 0)
 	var speed := _axis * (RUN if _run else WALK)
 	var rate := 14.0 if grounded else 3.6
 	if not grounded or _motion.clip != Motion.IDLE or action != &"" or _rise_time > 0:
@@ -4334,11 +4220,6 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		# Step into the first pass, then rock back over the rear shoe.
 		speed += clampf(_motion.velocity.x, -1.9, 1.9) * facing
 		rate = 23
-	if _jump_take == 0 and not grounded and _jump_clock < 17 and action == &"":
-		speed = facing * 8.3
-		rate = 10
-	if _launching(dt):
-		rate = 0
 	if _air_strike() and not grounded:
 		# A running kick crosses the bridge gap. On release the feet draw
 		# back under the hips instead of hanging at the jump apex.
@@ -4594,10 +4475,6 @@ func _balance(dt: float) -> void:
 		_flight_time += dt
 	if action == &"firefly" and frame > 4 and frame <= _dash_end:
 		gravity = 0
-	if _jump_take in [0, 1] and _jumping and action == &"":
-		# V2 3439–3467. About 28 ticks from the running push to the
-		# right planks, with a 1.2 m loss from the second launch.
-		gravity = WALL_KICK_G if _jump_take == 0 else (48.0 if _bridge_jump else UP_G)
 	if _air_strike() and not grounded:
 		gravity = 34.0 if _air_take == 0 else 43.0
 	if direction_track and direction_track.gravity > 0 and not grounded:
@@ -4606,15 +4483,11 @@ func _balance(dt: float) -> void:
 	if launched:
 		gravity = 31.0 if _flight == Combat.Flight.LOFT else 27.0
 	var accel := Vector3.ZERO if launched else _drive_root(dt, velocity, gravity)
-	if not grounded and action == &"" and not in_hitstun() and _wall_brace == 0 and not grip:
+	if not grounded and action == &"" and not in_hitstun() and not grip:
 		# Probe ahead while running in. A neutral vertical jump needs
-		# actual shoulder contact, even within reach of a wall kick.
+		# actual shoulder contact before it slides.
 		var wall := _wall_normal(0.30 if _standing_jump and is_zero_approx(_axis) else 0.52)
-		var pushing_off := wall == _wall_jump_side \
-			and (_jump_take == 0 and _jump_clock < 12 or _jump_take == 1 and velocity.y > 0)
-		if pushing_off and _jump_take == 1 and accel.x * wall < 0:
-			accel.x = 0
-		if wall and not pushing_off and not _launching(dt) and velocity.x * wall < 0.5:
+		if wall and velocity.x * wall < 0.5:
 			# Cancel the climb, then ease into a bounded descent. Correct
 			# the whole rig so a single clamped link cannot stretch the hip.
 			# Start down gently to overcome wall friction and the upward
@@ -4752,9 +4625,6 @@ func _balance(dt: float) -> void:
 		if _motion.clip == Motion.JUMP and _jumping and _run and absf(_axis) > .05 and i == 2:
 			k = 1.8
 			zeta = .86
-		if _motion.clip == Motion.SWING and _jump_take in [0, 1]:
-			k = 1.95
-			zeta = .82
 		if _air_strike():
 			k = 2.15 if i < 3 or leading_arm else 1.65
 			zeta = .81

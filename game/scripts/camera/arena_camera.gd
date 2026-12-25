@@ -104,6 +104,12 @@ const LIMB_REACH := 1.5
 # Its visibility box takes longer: it can shrink by the width of the stage.
 const KO_BOX_RELEASE := 0.45
 
+class Arrival:
+	var point: Vector3
+	var drop := 0.0
+	var age := 0.0
+	var landing := false # The fighter is back and dropping onto the mark.
+
 class Subject:
 	var floor_y: float
 	var health: int
@@ -132,6 +138,16 @@ var winner_zoom := 1.0
 var _fighters: Array = []
 # Untyped keys allow pruning a fighter that has already been freed.
 var _subjects: Dictionary[Variant, Subject] = {}
+# Marks where a beaten fighter is about to return, by seat. The shot opens
+# towards them before the refill: in B 79.8 s and M 106.8-108.3 s the fighter is
+# in the picture from the first visible frame, with no cut. The length is ours.
+const EXPECT_SECONDS := 1.0
+# The mark stays in the shot through the drop (18 ticks), then eases out.
+const LANDING_HOLD := 0.4
+const LANDING_FADE := 0.6
+# Weight of the visibility limit on behalf of a returning fighter.
+var _arrival_blend := 0.0
+var _expected: Dictionary[int, Arrival] = {}
 var _safe_low := Vector2.INF
 var _safe_high := -Vector2.INF
 var _top_margin := .06
@@ -214,6 +230,24 @@ func set_fighters(fighters: Array) -> void:
 	_fighters = fighters.duplicate()
 
 
+## Open the shot towards the mark where a seat returns in EXPECT_SECONDS.
+func expect(seat: int, mark: Vector3, drop: float) -> void:
+	# A last landing may still be easing out of the shot. Let it finish.
+	if _expected.has(seat):
+		_expected[-1 - seat] = _expected[seat]
+	var arrival := Arrival.new()
+	arrival.point = mark
+	arrival.drop = drop
+	_expected[seat] = arrival
+
+
+## The seat is back: its own fighter leads the shot from here.
+func arrived(seat: int) -> void:
+	if _expected.has(seat):
+		_expected[seat].landing = true
+		_expected[seat].age = 0.0
+
+
 # Reference's first picture after the mode card is already the spawn group shot.
 # Cut directly to it before the first draw, then use the usual springs. Only
 # the Glade duel holds its authored lens.
@@ -242,6 +276,8 @@ func _resume_tracking(previous: Node.PhysicsInterpolationMode) -> void:
 
 ## Clear all history on a round cut. Preserve authored lens offsets.
 func reset_tracking(center: Vector3) -> void:
+	_expected.clear()
+	_arrival_blend = 0.0
 	hold_opening = false
 	_safe_low = Vector2.INF
 	_duel = false
@@ -580,6 +616,16 @@ func _physics_process(dt: float) -> void:
 	var alive_high := high
 	var alive_safe_low := _safe_low
 	var alive_safe_high := _safe_high
+	# With nobody standing, bodies ease out to the middle of the present shot
+	# and a returning fighter opens it from there.
+	var middle := Vector3(_center.x, _center.y, 0)
+	var safe_middle := Vector2(global_position.x + h_offset, global_position.y + v_offset)
+	if not alive_low.is_finite():
+		alive_low = middle
+		alive_high = middle
+	if not alive_safe_low.is_finite():
+		alive_safe_low = safe_middle
+		alive_safe_high = safe_middle
 	for subject in framed:
 		if subject.health > 0:
 			continue
@@ -598,6 +644,34 @@ func _physics_process(dt: float) -> void:
 				top = top.clamp(alive_safe_low, alive_safe_high).lerp(top, box_hold)
 			_safe_low = _safe_low.min(bottom)
 			_safe_high = _safe_high.max(top)
+	var expecting := 0.0
+	_arrival_blend = 0.0
+	for seat: int in _expected.keys():
+		var arrival := _expected[seat]
+		arrival.age += dt
+		var share := smoothstep(0.0, 1.0, arrival.age / EXPECT_SECONDS)
+		if arrival.landing:
+			share = 1.0 - smoothstep(LANDING_HOLD, LANDING_HOLD + LANDING_FADE, arrival.age)
+			if share <= 0.0:
+				_expected.erase(seat)
+				continue
+		else:
+			expecting = maxf(expecting, share)
+			live += 1
+		_arrival_blend = maxf(_arrival_blend, share)
+		var belt := arrival.point + Vector3.UP * 0.45 * H
+		var bottom := Vector2(belt.x - 0.42, belt.y - 0.78)
+		var top := Vector2(belt.x + 0.42, belt.y + arrival.drop + 0.55 * H)
+		if not low.is_finite():
+			low = middle
+			high = middle
+		if not _safe_low.is_finite():
+			_safe_low = safe_middle
+			_safe_high = safe_middle
+		low = low.lerp(low.min(belt), share)
+		high = high.lerp(high.max(belt), share)
+		_safe_low = _safe_low.lerp(_safe_low.min(bottom), share)
+		_safe_high = _safe_high.lerp(_safe_high.max(top), share)
 
 	# Keep the wide opening on its calibrated spring. Smoothly blend duel
 	# framing below 4.1 H and protect launches cleanly through landing.
@@ -613,14 +687,20 @@ func _physics_process(dt: float) -> void:
 				dt / (LAUNCH_RAMP_IN if launched else LAUNCH_RAMP_OUT))
 	# A KO'd seat waiting to respawn still belongs to the 3P/4P shot.
 	_brawl = fighters.size() >= 3 and seat_rigs == fighters.size() and live > 0
-	if fighters.size() == 2 and rigs == 2 and not hold_opening:
+	if fighters.size() == 2 and expecting > 0.0 and not hold_opening and dt > 0.0:
+		# Take up duel framing with the opening shot, not on the refill tick.
+		var near := 1.0 - smoothstep(DUEL_BLEND_NEAR, DUEL_BLEND_FAR, _fighter_span.x)
+		_duel_blend = move_toward(_duel_blend, maxf(_launch_blend, near * (1.0 if rigs == 2 else expecting)), dt / LAUNCH_RAMP_OUT)
+	elif fighters.size() == 2 and rigs == 2 and not hold_opening:
 		_duel_blend = maxf(_launch_blend, 1.0 - smoothstep(DUEL_BLEND_NEAR, DUEL_BLEND_FAR, _fighter_span.x))
 	elif fighters.size() == 2 and rigs == 1 and not hold_opening and dt > 0.0:
 		# Smoothly release duel framing after a KO expires instead of snapping.
 		_duel_blend = move_toward(_duel_blend, 0.0, dt / LAUNCH_RAMP_OUT)
 	else:
 		_duel_blend = 0.0
-	_duel = _duel_blend > 0.0
+	if fighters.size() != 2 or hold_opening:
+		_arrival_blend = 0.0
+	_duel = _duel_blend > 0.0 or _arrival_blend > 0.0
 	if _brawl:
 		_top_margin = TOP_MARGIN_BRAWL
 	elif _duel:
@@ -763,7 +843,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 			clampf(global_position.x + h_offset, mid.x - room_x, mid.x + room_x) - h_offset,
 			clampf(global_position.y + v_offset, mid.y - room_y, mid.y + room_y) - v_offset,
 			depth)
-	var blend := 1.0 if (_brawl or not _duel) else _duel_blend
+	var blend := 1.0 if (_brawl or not _duel) else maxf(_duel_blend, _arrival_blend)
 	# global_position is rebuilt from the spring centre every tick, so this is
 	# a static partial correction, not a filter: identical at any tick rate
 	# and on the dt = 0 opening cut.

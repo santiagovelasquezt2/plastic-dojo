@@ -166,19 +166,20 @@ func _wall(side: int) -> void:
 	_check(sliding and a.pelvis.global_position.y < contact.y, "controlled slide", [contact, a.pelvis.global_position])
 	var start := a.pelvis.global_position
 	a.set_move(0)
-	a.press(&"wall_jump")
+	a.press(&"jump")
 	await physics_frame
 	var v := a._velocity()
-	_check(-side * v.x > v.y and v.y > 0, "sideways rebound", v)
+	# Releasing the stick moves the hips about 0.9 m/s by itself.
+	_check(v.y <= 0 and -side * v.x < 1.2, "no rebound", v)
 	var peak := 0.0
 	for i in 60 * step:
-		a.press(&"wall_jump")
+		a.press(&"jump")
 		await physics_frame
 		peak = maxf(peak, a.pelvis.global_position.y - start.y)
 		if a.grounded:
 			break
-	_check(peak < .5 * Fighter.HEIGHT and a.grounded and (start.x - a.pelvis.global_position.x) * side > 1,
-			"bounded rebound and landing", [peak, a.pelvis.global_position])
+	_check(peak <= .01 and a.grounded and (start.x - a.pelvis.global_position.x) * side < .5,
+			"no height, lands at the wall", [peak, a.pelvis.global_position])
 
 
 func _firefly() -> void:

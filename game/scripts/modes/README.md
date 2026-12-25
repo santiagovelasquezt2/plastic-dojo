@@ -16,7 +16,7 @@ Grab the fish or ball within reach. Press punch to throw in the aimed direction.
 
 ## Rules and evidence
 
-- A KO returns only that fighter, to its own spawn mark. The other fighters, the ball or fish, the hill holder and the clock continue. The wait is 1.4 s in Dodgeball, 182 frames at 60 Hz in Windmill Deathmatch and 3 s in all other cases. The Capture the Fish wait is not measured.
+- A KO returns only that fighter, to another spawn mark away from the fighters still standing (M 6415, M 6462, B 4781). The other fighters, the ball or fish, the hill holder and the clock continue. The wait is 1.4 s in Dodgeball, 182 frames at 60 Hz in Windmill Deathmatch and 3 s in all other cases. The Capture the Fish wait is not measured.
 - Deathmatch gives one point per KO. Damage scoring gives one point per ten damage and three per KO. The damage formula is inferred in [research/02](../../../research/02-modes-challenges-progression.md).
 - A grounded fighter holding the hill alone earns two points per second. Free Pose doubles the rate. Both values are tuning estimates from [the rule audit](../../../research/09b-contradiction-audit.md).
 - A fish entering the open rim earns ten points. Dodgeball awards five for a ball KO and one for a normal KO. These values follow the interpretations in research/02. The dodgeball remains active on a rebound until its speed falls below 3 m/s, an unverified threshold.

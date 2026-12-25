@@ -109,6 +109,11 @@ var sim_tick := 0
 var _reset_delay := 0
 # Ticks until each KO'd seat returns. 0 while the seat is standing.
 var _respawn_ticks := PackedInt32Array([0, 0, 0, 0])
+# The mark each waiting seat returns to, announced to the camera beforehand.
+var _respawn_marks := {}
+const CLEAR_ROOM := 1.25 * Fighter.H
+# The refilled fighter drops in from above the mark (B 4781-4796).
+const RESPAWN_DROP := 0.6 * Fighter.H
 var _winner_hold := 0
 var _rays: ShaderMaterial
 var _spotlight: MeshInstance3D
@@ -301,6 +306,7 @@ func _spawn_fighters(count: int) -> void:
 	_held_modifiers.clear()
 	_stances.clear()
 	_respawn_ticks.fill(0)
+	_respawn_marks.clear()
 	for i in count:
 		_pending_inputs.append([])
 		_held_modifiers.append({})
@@ -315,14 +321,17 @@ func _spawn_fighters(count: int) -> void:
 	_brains.clear()
 
 
-func _spawn_fighter(i: int, count: int) -> void:
+func _spawn_fighter(i: int, count: int, spawn := Vector3.INF, look_x := INF) -> void:
 	var center: float = stage.global_position.x
-	if count == 2:
+	if look_x != INF:
+		center = look_x
+	elif count == 2:
 		center = (_spawn_point(0).x + _spawn_point(1).x) * .5
 	var fighter: Fighter = RAGDOLL.instantiate()
 	vfx.watch(fighter, stage)
 	fighter.name = "P%d" % (i + 1)
-	var spawn := _spawn_point(i)
+	if not spawn.is_finite():
+		spawn = _spawn_point(i)
 	fighter.position = to_local(spawn)
 	fighter.facing = 1 if spawn.x < center else -1
 	var rig := _outfit(i)
@@ -338,6 +347,51 @@ func _spawn_fighter(i: int, count: int) -> void:
 	fighter.damaged_by.connect(_on_fighter_damaged.bind(i))
 	fighters[i] = fighter
 	fighter.reset_physics_interpolation()
+
+
+# Middle of the fighters still standing, so a refill faces them. INF if none are.
+func _others_x(i: int) -> float:
+	var sum := 0.0
+	var count := 0
+	for k in fighters.size():
+		if k != i and fighters[k].health > 0:
+			sum += fighters[k].pelvis.global_position.x
+			count += 1
+	return sum / count if count else INF
+
+
+# Reference never returned a fighter to its own mark in M 6415, M 6462 or B 4781:
+# it used another one away from the fight. Its exact pick is unknown. Take the
+# mark with the most room to the nearest fighter still standing, never one
+# already promised to another seat. Its own mark counts only when every other
+# one is crowded, and then the roomiest wins. CLEAR_ROOM is our own choice, not
+# a reference measurement.
+func _open_mark(i: int) -> Vector3:
+	var promised := []
+	for seat in _respawn_marks:
+		if seat != i:
+			promised.append(_respawn_marks[seat])
+	var own := _spawn_point(i)
+	var most := -1.0 if own in promised else _room_at(own, i)
+	var other := own
+	var other_room := -1.0
+	for k in 4:
+		if k == i or not stage.has_node("SpawnP%d" % (k + 1)):
+			continue
+		var mark := _spawn_point(k)
+		var room := _room_at(mark, i)
+		if room > other_room and not mark in promised:
+			other_room = room
+			other = mark
+	return other if other_room >= minf(most, CLEAR_ROOM) else own
+
+
+func _room_at(mark: Vector3, i: int) -> float:
+	var room := INF
+	for other in fighters:
+		if other != fighters[i] and other.health > 0:
+			room = minf(room, mark.distance_to(other.pelvis.global_position))
+	return room
 
 
 # Reference returns only the KO'd fighter. The other fighters, the loose props,
@@ -356,10 +410,19 @@ func _respawn_seat(i: int) -> void:
 			prop._source = null
 		if prop._dropper == old:
 			prop._dropper = null
+	# Always the announced mark, even if a survivor has walked onto it since:
+	# the shot is already there, and the refill has its shield.
+	var mark: Vector3 = _respawn_marks[i] if i in _respawn_marks else _open_mark(i)
+	_respawn_marks.erase(i)
+	var look_x := _others_x(i)
+	var gone := old.pelvis.global_position
 	old.free()
 	fighters[i] = null
-	_spawn_fighter(i, fighters.size())
+	if gone.y > -Fighter.H:
+		vfx.trigger(&"smoke", gone)
+	_spawn_fighter(i, fighters.size(), mark + Vector3.UP * RESPAWN_DROP, look_x)
 	camera.set_fighters(fighters)
+	camera.arrived(i)
 	_pending_inputs[i].clear()
 	_held_modifiers[i].clear()
 	_combo_counts[i] = 0
@@ -389,6 +452,8 @@ func _step_respawns(ticks: int) -> void:
 		var fighter := fighters[i]
 		if fighter.health > 0:
 			_respawn_ticks[i] = 0
+			if _respawn_marks.erase(i): # Something else already refilled this seat.
+				camera.arrived(i)
 		elif _respawn_ticks[i] == 0:
 			# A ring-out or hazard KO can leave a live grip, carry or weapon.
 			fighter.release_action()
@@ -401,6 +466,9 @@ func _step_respawns(ticks: int) -> void:
 			_respawn_ticks[i] = maxi(0, _respawn_ticks[i] - ticks)
 			if _respawn_ticks[i] == 0:
 				_respawn_seat(i)
+			elif not i in _respawn_marks and _respawn_ticks[i] <= roundi(camera.EXPECT_SECONDS * Engine.physics_ticks_per_second):
+				_respawn_marks[i] = _open_mark(i)
+				camera.expect(i, _respawn_marks[i], RESPAWN_DROP)
 
 
 func _update_player(i: int, dt: float) -> void:
@@ -545,6 +613,10 @@ func _reveal_winner() -> void:
 	vfx.audio.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.clear()
 	for player in mode.winners:
+		# The leader can be lying beaten when time runs out. Bringing them back
+		# for the winner shot is our own choice, no reference take shows this case.
+		if fighters[player - 1].health <= 0:
+			_respawn_seat(player - 1)
 		var winner := fighters[player - 1]
 		winner.process_mode = Node.PROCESS_MODE_INHERIT
 		winner.celebrate()
@@ -749,7 +821,7 @@ func _drain_input() -> void:
 				if fighter.action == held or fighter._request == held or (held == "grab" and fighter.grip) \
 						or (held == "guard" and fighter.guarding_slam()):
 					fighter.release_action()
-			else:
+			elif fighter.health > 0:
 				_press(i, move, aim)
 		queue.clear()
 

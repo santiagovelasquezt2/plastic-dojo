@@ -41,6 +41,7 @@ func _run() -> void:
 		_awards()
 		events.clear()
 		_arena()
+		_crowd()
 	_menus_and_solo()
 	if failed:
 		quit(1)
@@ -119,6 +120,9 @@ func _assets(bank: Bank) -> void:
 				decoder.stop()
 			_check(peak > .001 and peak < .999, key + " silence/clipping")
 	_check(bank.stream_for("promo.credit").get_length() > 3.3, "long phrase joined")
+	# The studies found no spoken match call or medal name in reference play (audit C1).
+	_check(not bank.manifest.keys().any(func(key): return String(key).begins_with("call.")),
+			"no spoken call in the bank")
 	_check(bank.stream_for("missing") == null and bank.play_event("missing") == 0, "unknown")
 	_check(bank.stream_for("voice.ouch", -1) == null, "invalid take")
 	_check(bank.play_event(null) == 0 and bank.play_event("round.go", null) == 0, "null-safe")
@@ -188,11 +192,18 @@ func _awards() -> void:
 
 func _limits(bank: Bank) -> void:
 	bank.duck_requested.connect(func(db, attack, release): ducks.append([db, attack, release]))
-	var first := bank.play_event(&"call.round", {priority = 3})
-	_check(bank.play_event(&"call.fight") == 0, "lower priority")
-	var second := bank.play_event(&"call.winner", {priority = 4})
-	_check(second > first and bank._active.size() == 1 and bank._active.has(second), "MC steal")
-	_check(ducks.size() == 2 and ducks[0] == [2.0, .01, .18], "duck shape")
+	# A full group refuses a lower priority and gives its oldest slot to a
+	# higher one. The three sting slots show it. Reference has no spoken MC
+	# (audit C1), so no one-voice announcer group is left to show it.
+	var first := bank.play_event(&"round.go", {priority = 3, delay_ms = 0})
+	bank.play_event(&"round.ko", {priority = 3, delay_ms = 0})
+	bank.play_event(&"round.winner_roll", {priority = 3, delay_ms = 0})
+	_check(bank._active.size() == 3, "sting cap filled")
+	_check(bank.play_event(&"reward.bronze", {delay_ms = 0}) == 0, "lower priority")
+	var second := bank.play_event(&"round.winner_hit", {priority = 4, delay_ms = 0})
+	_check(second > first and bank._active.size() == 3 and bank._active.has(second)
+			and not bank._active.has(first), "sting steal")
+	_check(ducks.size() == 1 and ducks[0] == [2.0, .01, .18], "duck shape")
 	bank.stop_all()
 	for i in 5:
 		bank.play_event(&"voice.oof", {fighter = i, delay_ms = 0})
@@ -248,7 +259,6 @@ func _loops(bank: Bank) -> void:
 func _arena() -> void:
 	var bank := root.get_node("Voices") as Bank
 	bank.stop_all()
-	bank.spoken_calls = true
 	var logger := func(key, _ticket, _take): events.append([key, bank._clock])
 	bank.event_started.connect(logger)
 	var scene := MATCH.instantiate()
@@ -265,9 +275,10 @@ func _arena() -> void:
 		bank._physics_process(1.0/hz)
 	victim.impact.emit(true)
 	victim.combat_cue.emit(&"ko", Vector3.ZERO)
+	# One KO is one round sting plus the victim's cry. The SFX bank adds no
+	# second KO layer (audit B9: cOZJkHw1MEw 3:14.7, 4RphqKqOZOE 0:36.1).
 	var sfx: AudioBank = scene.vfx.audio
-	var effects := sfx._voices.map(func(slot): return slot.event)
-	_check(effects == [&"ko_hit", &"ko_rays"], "KO effects")
+	_check(sfx._voices.is_empty(), "KO adds no SFX layer")
 	scene.mode.round_ended.emit(1)
 	for i in 3*hz:
 		bank._physics_process(1.0/hz)
@@ -275,24 +286,82 @@ func _arena() -> void:
 	for event in events:
 		_check(not when.has(event[0]), "duplicate " + event[0])
 		when[event[0]] = event[1]
-	for key in ["round.go", "call.round", "call.fight", "menu.ready", "voice.ready_roar",
-			"voice.ouch", "voice.fall",
-			"round.ko", "call.ko", "round.finish_cheer", "call.finish", "call.winner",
-			"round.winner_hit", "voice.yeah"]:
+	for key in ["round.go", "menu.ready", "voice.ready_roar", "voice.ouch", "voice.fall",
+			"round.ko", "round.finish_cheer", "round.winner_hit", "voice.yeah"]:
 		_check(when.has(key), "match " + key)
 	_check(absf(when.get("round.winner_hit", 0) - when.get("round.finish_cheer", 0) - 1400)
 			< 1000.0/hz + .01, "finish spacing")
-	_check(when.get("call.finish", 0) - when.get("call.ko", 0) >= 970, "complete final KO line")
+	# Reference matches have no spoken Round, Fight, KO, Finish or Winner call
+	# (audit C1: cOZJkHw1MEw 1:11.8 gong only, 3:14.7 KO, 4:15.9 to 4:17.3 end).
+	for key in when:
+		_check(not String(key).begins_with("call.") and bank.manifest[key].group != "announcer",
+				"no spoken match call " + key)
 	bank.event_started.disconnect(logger)
 	scene.free()
 	bank._physics_process(.65)
 	_check(bank._beds.is_empty() and bank._active.is_empty(), "match cleanup")
 
 
+## Audit B10. The crowd answers a Chi Slam (tutorial Slam: rACwTMDssIE hit
+## 3:13.28, cheer 3:13.59; hit 3:15.88, cheer 3:16.11). A launch or a sweep
+## without a Slam gets none: the study has 6 probable cheers in about 5.5 h
+## of video, and a cheer on each launch gave 16 in one 22 s match.
+func _crowd() -> void:
+	var bank := root.get_node("Voices") as Bank
+	bank.stop_all()
+	var cheers := []
+	var logger := func(key, _ticket, _take):
+		if key == &"crowd.big_hit":
+			cheers.append(bank._clock)
+	bank.event_started.connect(logger)
+	var scene := MATCH.instantiate()
+	scene.bot_enabled = true
+	scene.player_count = 4
+	root.add_child(scene)
+	var attacker: ActiveRagdollFighter = scene.fighters[0]
+	for fighter in scene.fighters:
+		fighter.spawn_shield = 0.0
+	# A busy exchange: 12 launches and sweeps in 6 s on three victims.
+	for n in 12:
+		attacker.action = [&"heavy_kick", &"heavy_punch", &"kick", &"throw"][n % 4]
+		var tier: int = [ActiveRagdollFighter.HitTier.LAUNCH, ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN][n % 2]
+		var landed: bool = scene.fighters[1 + n % 3].receive_hit(attacker, 4, Vector3(2, 9, 0), false, false, tier)
+		_check(landed, "launch %d landed" % n)
+		for i in hz / 2:
+			bank._physics_process(1.0 / hz)
+	_check(cheers.is_empty(), "no crowd cheer for launches and sweeps")
+	# One Chi Slam wave reaches all three on the same tick, as Fighter._wave() does.
+	attacker.action = &"slam"
+	attacker._charges = 2
+	var at := bank._clock
+	for i in range(1, 4):
+		attacker._hit.append(scene.fighters[i])
+		var landed: bool = scene.fighters[i].receive_hit(attacker, 10 * attacker._charges,
+				Vector3(2, 5, 0) * ActiveRagdollFighter.H, true, false,
+				ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN)
+		_check(landed, "Slam wave landed on seat %d" % i)
+	for i in hz:
+		bank._physics_process(1.0 / hz)
+	_check(cheers.size() == 1, "one crowd cheer for one Chi Slam")
+	_check(cheers.size() == 1 and absf(cheers[0] - at - 270) < 1000.0 / hz + .01,
+			"cheer 0.27 s after the Slam hit")
+	# The Slam is over. The next launch is quiet again.
+	attacker.action = &"kick"
+	attacker._hit.clear()
+	scene.fighters[1].receive_hit(attacker, 4, Vector3(2, 9, 0), false, false,
+			ActiveRagdollFighter.HitTier.LAUNCH)
+	for i in hz:
+		bank._physics_process(1.0 / hz)
+	_check(cheers.size() == 1, "no cheer after the Slam ends")
+	bank.event_started.disconnect(logger)
+	scene.free()
+	bank._physics_process(.65)
+	bank.stop_all()
+
+
 func _menus_and_solo() -> void:
 	var bank := root.get_node("Voices") as Bank
 	bank.stop_all()
-	bank.spoken_calls = false
 	var played := []
 	var logger := func(key, _ticket, _take): played.append(String(key))
 	bank.event_started.connect(logger)
@@ -339,12 +408,25 @@ func _menus_and_solo() -> void:
 	solo._award(200)
 	solo._end()
 	bank._physics_process(.3)
-	_check(played.count("reward.bronze") == 1 and not played.has("call.bronze"), "one threshold")
+	_check(played.count("reward.bronze") == 1, "one threshold")
+	_check(not played.any(func(key): return key.begins_with("call.")), "no spoken medal name")
 	_check(played.has("results.rattle") and played.has("results.bronze"), "result accents")
 	solo.start_challenge(solo.Mode.TUTORIAL)
 	solo.tutorial.bao.impact.emit(false)
 	bank._physics_process(.18)
 	_check(bank._stage == "bed.glade" and played.has("bao.oh"), "tutorial and Bao")
+	# The tutorial Slam on Master Bao is where reference shows the crowd cheer
+	# (rACwTMDssIE 3:13.28 hit, 3:13.59 cheer).
+	_check(not played.has("crowd.big_hit"), "no cheer for an ordinary hit on Bao")
+	var student: ActiveRagdollFighter = solo.tutorial.player
+	student.action = &"slam"
+	student._hit.append(solo.tutorial.bao)
+	solo.tutorial.bao.impact.emit(false)
+	bank._physics_process(.3)
+	_check(played.has("bao.slam") and played.count("crowd.big_hit") == 1,
+			"tutorial Slam: Bao's cry and one crowd cheer")
+	student.action = &""
+	student._hit.clear()
 	solo.free()
 	bank.event_started.disconnect(logger)
 	bank._physics_process(2)

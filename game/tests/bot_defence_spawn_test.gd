@@ -518,6 +518,14 @@ func _test_live_mash_bot_blocks() -> void:
 	await process_frame
 
 
+func _place_flush(a: Fighter, b: Fighter) -> void:
+	var shift: Vector3 = (b.pelvis.global_position + Vector3(-0.62, 0, 0)) - a.pelvis.global_position
+	for part: RigidBody3D in a._parts:
+		part.global_position += shift
+		part.linear_velocity = Vector3.ZERO
+	a.reset_physics_interpolation()
+
+
 # SP-3: spawn protection lasts 1.5 s (<= 2.30 s reference bound), blocks hits
 # while active, survives movement/guard, ends on expiry, and ends immediately
 # when the protected fighter starts an attack, grab, or weapon swing.
@@ -548,11 +556,13 @@ func _test_spawn_protection_live(hz: int) -> void:
 	landed = b.receive_hit(a, 20, Vector3.RIGHT * 5.0, false, false, Fighter.HitTier.LIGHT)
 	_check(not landed and b.health == hp_before, "spawn shield must block unblockable enemy hit")
 	# Shielded fighter cannot be grabbed by an opponent (move rigid bodies flush).
-	var shift: Vector3 = (b.pelvis.global_position + Vector3(-0.62, 0, 0)) - a.pelvis.global_position
-	for part: RigidBody3D in a._parts:
-		part.global_position += shift
-		part.linear_velocity = Vector3.ZERO
-	a.reset_physics_interpolation()
+	# A refill drops in from above, so let it land first.
+	for tick in hz:
+		if b.grounded:
+			break
+		await physics_frame
+	_check(b.grounded and b.spawn_shield > 0.0, "refill lands with its shield up", b.spawn_shield)
+	_place_flush(a, b)
 	a._interrupt()
 	b._interrupt()
 	var grab_dir := Vector2.RIGHT
@@ -563,6 +573,7 @@ func _test_spawn_protection_live(hz: int) -> void:
 		"spawn shield must prevent enemy grab latch")
 	# Confirm the same grab fixture WOULD latch once spawn shield expires/clears.
 	b.spawn_shield = 0.0
+	_place_flush(a, b)
 	a._interrupt()
 	a.press(&"grab", grab_dir, false)
 	for tick in maxi(6, hz / 4):

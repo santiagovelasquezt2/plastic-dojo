@@ -17,8 +17,6 @@ const MEDALS := ["no_medal", "bronze", "silver", "gold", "plastic"]
 ## Keep stage ambience beds quiet and delicate under loud screams/hits.
 const BED_TRIM_DB := -1.5
 @export var bus: StringName = &"Master"
-# The footage has no confirmed spoken countdown, in-match MC or medal names.
-@export var spoken_calls := false
 var manifest := {}
 var _rng := RandomNumberGenerator.new()
 var _last := {}
@@ -44,7 +42,6 @@ func _ready() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(ROOT + "voice/voice_manifest.json"))
 	if data is Dictionary:
 		manifest = data
-	spoken_calls = spoken_calls or "--spoken-calls" in OS.get_cmdline_user_args()
 
 
 func _setup_room() -> void:
@@ -343,16 +340,9 @@ func freeze_hums() -> void:
 			stop(ticket)
 
 
-func announce(word: String, delay_ms := 0, priority := 1, host: Node = null) -> int:
-	if spoken_calls:
-		return play_event("call." + word, {delay_ms = delay_ms, priority = priority, owner = host})
-	return 0
-
-
 func award(tier: int) -> void:
 	if tier > 0 and tier < MEDALS.size():
 		play_event("reward." + MEDALS[tier])
-		announce(MEDALS[tier], 185)
 
 
 func results(tier: int) -> void:
