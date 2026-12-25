@@ -320,6 +320,9 @@ func _recover() -> bool:
 				and decisions >= _jump_at:
 			if _rng.randf() < profile.recovery:
 				button = &"firefly"
+				# No second jump finishes the climb, so the dash must clear
+				# the deck by itself.
+				aim = Vector2(move, 1.2).normalized()
 			else:
 				_jump_at = decisions + 5
 		return true
