@@ -2,13 +2,16 @@ extends "res://scripts/ui/controller_panel.gd"
 
 signal closed
 signal identify(seat: int, lit: bool)
+signal credits_requested
 
-enum Row { SWAP, RUMBLE, INTENSITY, DEADZONE, OVERSCAN, MATCH_HINTS, IDENTIFY }
+enum Row { SWAP, RUMBLE, INTENSITY, DEADZONE, OVERSCAN, MATCH_HINTS, IDENTIFY, CREDITS }
 const LABELS := ["Swap confirm/back", "Rumble", "Intensity", "Stick deadzone", "Adjust Screen", "Match hints", "Identify"]
 const PANEL_RECT := Rect2(80, 38, 1120, 644)
 const HEADING_Y := 88
 const ROW_START_Y := 138
 const ROW_STEP_Y := 42
+## Tighter rows keep the extra Credits row above the seat cards.
+const CREDITS_ROW_STEP_Y := 36
 const LABEL_RIGHT_X := 610
 const VALUE_PILL_RECT := Rect2(666, -17, 204, 34)
 const VALUE_CENTER_X := 768
@@ -20,6 +23,8 @@ const CARD_STEP_X := 258
 const FOOTER_Y := 623
 var pattern := false
 var settings_path := Router.SETTINGS
+## Only the title screen's Options offers Credits, never the pause menu.
+var offer_credits := false
 var seat := 0
 var controls := false
 var solo := false
@@ -58,7 +63,10 @@ func handle(event: InputEvent) -> void:
 		if action in [&"ui_previous", &"ui_next", &"ui_left", &"ui_right"]:
 			VoiceBank.cue(&"lesson.page")
 			_page = 1 - _page
-	elif (pattern or not _move(action, LABELS.size())) and action in [&"ui_left", &"ui_right", &"ui_accept"]:
+	elif cursor == Row.CREDITS and action == &"ui_accept":
+		VoiceBank.cue(&"menu.accept")
+		credits_requested.emit()
+	elif (pattern or not _move(action, LABELS.size() + int(offer_credits))) and cursor != Row.CREDITS and action in [&"ui_left", &"ui_right", &"ui_accept"]:
 		VoiceBank.cue(&"menu.accept" if action == &"ui_accept" else &"menu.cursor")
 		var step := -1 if action == &"ui_left" else 1
 		match cursor:
@@ -146,14 +154,19 @@ func _draw() -> void:
 	var values := ["On" if pads.swap_confirm_back else "Off", "On" if pads.rumble_enabled else "Off",
 			"%d%%" % roundi(pads.rumble_intensity * 100), Router.DEADZONES[pads.deadzone],
 			Prompts.TV.LABELS[pads.overscan], "On" if pads.match_hints else "Off", "Player %d" % (seat + 1)]
-	for i in LABELS.size():
-		var y := ROW_START_Y + ROW_STEP_Y * i
+	var labels := LABELS.duplicate()
+	if offer_credits:
+		labels.append("Credits")
+		values.append("View")
+	var step := CREDITS_ROW_STEP_Y if offer_credits else ROW_STEP_Y
+	for i in labels.size():
+		var y := ROW_START_Y + step * i
 		var active := cursor == i
-		_label(LABELS[i], Vector2(LABEL_RIGHT_X, y), 26, ORANGE if active else Color.WHITE, INK,
+		_label(labels[i], Vector2(LABEL_RIGHT_X, y), 26, ORANGE if active else Color.WHITE, INK,
 				340, .8, 6, HORIZONTAL_ALIGNMENT_RIGHT)
 		_well(Rect2(VALUE_PILL_RECT.position + Vector2(0, y), VALUE_PILL_RECT.size), active)
 		_label(values[i], Vector2(VALUE_CENTER_X, y), 24, Color.WHITE if active else INK)
-		if active:
+		if active and i != Row.CREDITS:
 			for direction in [-1, 1]:
 				var point := Vector2(VALUE_CENTER_X + direction * ARROW_OFFSET_X, y)
 				draw_colored_polygon(PackedVector2Array([point + Vector2(-8 * direction, -11),
@@ -178,7 +191,12 @@ func _draw() -> void:
 		_label(label, Vector2(x, CARD_TOP_Y + 76), Prompts.TV.BODY, ink, edge, 216, .8, 5)
 	if _save_error:
 		_label("Cannot save input.cfg", Vector2(290, FOOTER_Y), Prompts.TV.BODY, BERRY)
-	Prompts.draw(self, pads, &"identify" if cursor == Row.IDENTIFY else &"settings",
+	var footer := &"settings"
+	if cursor == Row.IDENTIFY:
+		footer = &"identify"
+	elif cursor == Row.CREDITS:
+		footer = &"select"
+	Prompts.draw(self, pads, footer,
 			Vector2(780 if _save_error else 640, FOOTER_Y))
 
 

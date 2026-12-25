@@ -257,9 +257,10 @@ class Contacts:
 				var prev_gap: float = prev_y - hit.position.y
 				var retained: bool = (fighter._solid_deck == deck) or fighter.pelvis.get_collision_mask_value(ActiveRagdollFighter.PLATFORM)
 				var jumping_off := fighter._jumping and rising_fast
+				var past_end: bool = not retained and not recovering and not fighter._over_deck(deck, start, p.y - 1.65)
 				# Never turn on a one-way deck or its downward SolidSlab while a
 				# non-retained fighter is still rising through it from below.
-				if not jumping_off and not (not retained and rising_fast):
+				if not jumping_off and not past_end and not (not retained and rising_fast):
 					if retained and gap < 0.93:
 						catch_deck = true
 						active_deck = deck
@@ -324,6 +325,21 @@ class Contacts:
 				fighter.receive_hit(fighter, damage, velocity + direction * speed, false)
 		else:
 			body.apply_central_impulse(direction * speed * body.mass)
+
+
+func _process(_dt: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera and not Engine.is_editor_hint():
+		focus_lane(camera)
+
+
+# The bank blur softens the ground in front of the lane. When the camera rises
+# with a jump the lane drops to the bottom of the frame, and console keeps the fighter
+# there sharp (qDTqTf1FLE8 2753-2767). Start the blur just below the lane.
+func focus_lane(camera: Camera3D) -> void:
+	var bank := camera.unproject_position(global_position + Vector3.UP * .18)
+	var height := get_viewport().get_visible_rect().size.y
+	$Lens/Diffusion.material.set_shader_parameter("bank_start", clampf(bank.y / height - .025, .718, 1.0))
 
 
 func _physics_process(_dt: float) -> void:

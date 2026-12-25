@@ -11,9 +11,14 @@ const INK := Color("250d03")
 const BERRY := Color("89002d")
 const ORANGE := Color("ff9617")
 const CREAM := Color("fffbb0")
+## Held-stick repeat: the deflection edge moves once, then waits, then steps.
+const REPEAT_DELAY := .45
+const REPEAT_INTERVAL := .12
 @onready var pads: Router = get_node("/root/Pads")
 var face := FontVariation.new()
 var cursor := 0
+var _held: InputEventJoypadMotion
+var _held_time := 0.0
 
 
 func _ready() -> void:
@@ -26,6 +31,43 @@ func _ready() -> void:
 	pads.seat_joined.connect(_seat_changed)
 	pads.seat_reconnected.connect(_seat_changed)
 	pads.seat_disconnected.connect(_seat_changed)
+
+
+func _notification(what: int) -> void:
+	# A repeat never survives lost focus or a closed menu.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or (
+			what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+		_release_hold()
+
+
+## Arm a repeat for a vertical stick edge. One stick owns it: the latest one.
+func _hold(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion and event.get_meta(&"pads_ui", &"") in [&"ui_up", &"ui_down"]:
+		_held = event
+		_held_time = REPEAT_DELAY
+
+
+func _release_hold() -> void:
+	_held = null
+
+
+## The held edge when a repeat is due, else null. At most one per frame, so a
+## slow frame never skips a row.
+func _repeat_due(delta: float) -> InputEventJoypadMotion:
+	if _held == null:
+		return null
+	# Godot zeroes this cache on unplug, so a removed pad also lets go.
+	var push := Input.get_joy_axis(_held.device, _held.axis) * signf(_held.axis_value)
+	if not is_visible_in_tree() or push <= Router.Actions.MENU_RELEASE:
+		_release_hold()
+		return null
+	_held_time -= delta
+	if _held_time > 0:
+		return null
+	_held_time += REPEAT_INTERVAL
+	if _held_time <= 0:
+		_held_time = REPEAT_INTERVAL
+	return _held
 
 
 func _seat_changed(_seat: int) -> void:
