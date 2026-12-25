@@ -758,28 +758,31 @@ func _drops() -> void:
 			_check(lost[1] * dt <= 0.1, label + " faller framed", "%.2f s off screen" % (lost[1] * dt))
 
 
-# The lower fighter of a stacked pair walks off his deck and falls 3.2 m at the
-# match gravity, as the player does in Survival on City Park. The lens cannot
-# open that fast, so the picture goes down with him. The partner stays in the
-# picture and the faller keeps the 2% margin of camera_challenges_test.
+# A fighter walks down from his partner's deck, steps off 1.8 m under him and
+# falls 3.2 m at the match gravity (20 m/s2), as the player does in Survival on
+# City Park (camera_challenges_test at 120 Hz). The lens cannot open that fast,
+# so the picture goes down with him: both stay in the picture, the faller from
+# head to soles.
 func _step_off() -> void:
 	for side: float in [-1.0, 1.0]:
 		_make(2)
 		var label := "2P step off a deck under the partner, to the %s" % ("right" if side > 0.0 else "left")
 		var mover: Rig = fighters[1]
-		fighters[0].place(_home(-2.2 * side, 6.0))
-		var p := _home(2.2 * side, 4.2)
+		fighters[0].place(_home(-4.4 * side, 6.0))
+		var p := _home(-3.3 * side, 5.75)
 		mover.place(p)
-		_settle(4.0)
-		mover.grounded = false
-		var v := Vector3(4.0 * side, -1.5, 0)
-		var size := cam.get_viewport().get_visible_rect().size
+		_settle(3.0)
+		var walk := roundi(0.75 * hz)
+		var v := Vector3(4.4 * side, -2.07, 0)
 		var worst := 0.0
-		var lost := 0
-		var lowest := 0.0
-		for i in 2 * hz:
+		var lost := [0, 0]
+		for i in walk + 2 * hz:
+			if i == walk:
+				mover.grounded = false
+				v = Vector3(4.0 * side, -2.8, 0)
 			if not mover.grounded:
 				v.y -= 20.0 * dt
+			if i < walk or not mover.grounded:
 				p += v * dt
 				if p.y <= floor_y + 1.0:
 					p.y = floor_y + 1.0
@@ -788,11 +791,11 @@ func _step_off() -> void:
 			var previous := cam.global_position
 			_tick()
 			worst = maxf(worst, cam.global_position.distance_to(previous))
-			lost += 0 if _framed(fighters[0]) else 1
-			lowest = maxf(lowest, cam.unproject_position(mover.global_position).y / size.y)
+			lost[0] += 0 if _framed(fighters[0]) else 1
+			lost[1] += 0 if _framed(mover) and _visible(mover.bodies.Foot.global_position) else 1
 		_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m in one tick" % worst)
-		_check(lost == 0, label + " partner framed", "%d ticks lost" % lost)
-		_check(lowest <= 0.98, label + " faller inside the margin", "belt at %.3f of the picture height" % lowest)
+		_check(lost[0] == 0, label + " partner framed", "%d ticks lost" % lost[0])
+		_check(lost[1] == 0, label + " faller framed from head to soles", "%d ticks lost" % lost[1])
 
 
 # Two KOs less than one release (1.5 s) apart, at every phase of the first.
