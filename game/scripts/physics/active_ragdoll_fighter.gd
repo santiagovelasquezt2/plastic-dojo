@@ -4295,10 +4295,18 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 			and held_prop and held_prop.kind == &"nunchaku":
 		var foot := _whip_plant + (.12 if i == 10 else -.12)
 		_plants[i].x = move_toward(_plants[i].x, foot, 2.4 / Engine.physics_ticks_per_second)
+	# rAC 3999-4021: feet .65 H apart, the rear one stays put under the throw.
+	# On the walk it is caught mid-stride, so it finishes its step under the
+	# draw and is held there against the recoil until the load has left.
+	var sling := not lead and action == &"throw" and _slung and absf(_axis) > .05 and frame < 9
+	if sling and frame < 4:
+		var back: float = (pelvis.global_position.x - _plants[i].x) * facing
+		if back > .26:
+			_plants[i].x = pelvis.global_position.x - .26 * facing
 	var delta: Vector3 = _plants[i] - sole
 	delta.y = _ground_y - sole.y
 	var speed := body.linear_velocity + body.angular_velocity.cross(sole - body.global_position)
-	var support := (delta * 370 - speed * 10).limit_length(36)
+	var support := (delta * 900 - speed * 20).limit_length(120) if sling else (delta * 370 - speed * 10).limit_length(36)
 	if absf(_separating) > 8 and support.x * _separating < 0:
 		_plants[i].x = sole.x
 		support.x = 0
