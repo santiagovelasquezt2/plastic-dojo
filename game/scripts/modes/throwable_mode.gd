@@ -9,6 +9,10 @@ var thrower := -1
 var previous: Vector3
 
 
+func _init() -> void:
+	duel_credit = false
+
+
 func respawn() -> void:
 	super()
 	for i in fighters.size():

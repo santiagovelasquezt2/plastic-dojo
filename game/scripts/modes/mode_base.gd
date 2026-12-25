@@ -22,6 +22,9 @@ var limit := 0
 var winner := -1
 var focus: Array[Node3D] = []
 var damage_scoring := false
+## In a duel an unexplained loss belongs to the rival. Modes that pay only for a
+## real hit clear this, so a fall on your own gives nobody points.
+var duel_credit := true
 var _resetting := false
 var _previous_health := PackedInt32Array()
 var _hit_damage := PackedInt32Array()
@@ -52,10 +55,14 @@ func respawn() -> void:
 		_credit_left[i] = 0
 		_hit_damage[i] = 0
 		# Preserve legacy duel scoring, including direct (stage) damage.
-		_last_attacker[i] = 1 - i if fighters.size() == 2 else -1
-		if fighters.size() > 2 and not fighter.damaged_by.is_connected(_hit):
+		_last_attacker[i] = 1 - i if _assumes_rival() else -1
+		if not _assumes_rival() and not fighter.damaged_by.is_connected(_hit):
 			fighter.damaged_by.connect(_hit.bind(i))
 		fighter.team = teams[i] if not teams.is_empty() else -1
+
+
+func _assumes_rival() -> bool:
+	return duel_credit and fighters.size() == 2
 
 
 # Resolve each hit separately, including two attackers on the same tick.
@@ -154,7 +161,7 @@ func tick(dt: float, resetting: bool) -> bool:
 				fighters[i].health = 0
 				ko = true
 			_previous_health[i] = fighters[i].health
-			if fighters.size() > 2:
+			if not _assumes_rival():
 				_credit_left[i] -= ticks
 				if _credit_left[i] <= 0:
 					_last_attacker[i] = -1

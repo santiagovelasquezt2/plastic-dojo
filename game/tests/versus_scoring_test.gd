@@ -78,13 +78,18 @@ func _dodgeball() -> void:
 	var arena := await _open("Dodgeball")
 	var mode = arena.mode
 	_knock_out(arena, 1, 0)
-	_check(mode.scores == PackedInt32Array([0, 5, 0, 0]), "a knockout without the ball pays 5", mode.scores)
+	_check(mode.scores == PackedInt32Array([0, 1, 0, 0]), "a knockout without the ball pays 1", mode.scores)
 	mode._hit_victims.append(2)
 	mode.knockout(1, 2)
-	_check(mode.scores[1] == 10, "a knockout with the ball pays 5", mode.scores)
+	_check(mode.scores[1] == 6, "a knockout with the ball pays 5", mode.scores)
 	mode._self_hit_victims.append(1)
 	mode.knockout(0, 1)
-	_check(mode.scores == PackedInt32Array([0, 5, 0, 0]), "your own ball costs 5 and pays nobody", mode.scores)
+	_check(mode.scores == PackedInt32Array([0, 1, 0, 0]), "your own ball costs 5 and pays nobody", mode.scores)
+	mode.scores[3] = 10
+	mode.self_knockout(3)
+	_check(mode.scores[3] == 10, "a fall of your own costs nothing", mode.scores)
+	mode.scores[3] = 3
+	mode._self_hit_victims.append(3)
 	mode.self_knockout(3)
 	_check(mode.scores[3] == 0, "never below zero", mode.scores)
 	arena.free()

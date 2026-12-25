@@ -12,9 +12,11 @@ const BACK := 1.7
 # Offsets of P3 from the picture centre while panning, 0.1 s apart: 127, 80,
 # 48, 25, 9 and 0 px. Their square roots fall in a straight line.
 const PAN := 0.82
-# A standing fighter fills 0.40 of the picture height through the 35 degree lens.
+# A standing fighter fills 0.40 of the picture height through the 35 degree lens,
+# with the feet at 0.74 of it and the caption at 0.84.
 const DISTANCE := 6.27
-const CAPTION_DROP := 1.30 # Pelvis to the middle of the caption.
+const AIM_RISE := 0.24 # The picture centre is this far above the pelvis.
+const CAPTION_DROP := 1.10 # Pelvis to the middle of the caption.
 # CPUs strike poses on their own turn (cOZ 60-72 s). Arm angles in degrees.
 const POSE_FROM := 0.5
 const POSE_TO := 1.85
@@ -85,7 +87,7 @@ func _follow() -> void:
 	global_basis = view.global_basis.orthonormalized()
 	var goal := view.global_position + global_basis * Vector3(view.h_offset, view.v_offset, 0)
 	if seat >= 0:
-		goal = arena.fighters[seat].pelvis.global_position + global_basis.z * DISTANCE
+		goal = arena.fighters[seat].pelvis.global_position + Vector3.UP * AIM_RISE + global_basis.z * DISTANCE
 	if age < WIDE:
 		global_position = goal
 		return
@@ -96,6 +98,9 @@ func _follow() -> void:
 func _finish() -> void:
 	done = true
 	seat = -1
+	# Outside King of the Hill nothing else ends a pose that is still held.
+	for fighter in arena.fighters:
+		fighter.free_pose = false
 	arena.camera.make_current()
 	arena.camera.reset_physics_interpolation()
 	arena.hud.introducing = false
@@ -137,14 +142,16 @@ class Caption extends Control:
 		Vector2(154, 28), Vector2(158, 62), Vector2(146, 72), Vector2(126, 72), Vector2(114, 86), Vector2(94, 84),
 		Vector2(84, 71), Vector2(76, 71), Vector2(66, 84), Vector2(46, 86), Vector2(34, 72), Vector2(14, 72),
 		Vector2(2, 62), Vector2(6, 28)]
-	const TRIM := preload("res://scenes/ui/details.png")
+	const Prompts := preload("res://scripts/ui/controller_prompts.gd")
 	var intro: Camera3D
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		mouse_filter = MOUSE_FILTER_IGNORE
+		process_mode = PROCESS_MODE_ALWAYS # To clear the picture for a pause card.
 
 	func _process(_dt: float) -> void:
+		visible = not get_tree().paused
 		queue_redraw()
 
 	func _draw() -> void:
@@ -164,8 +171,8 @@ class Caption extends Control:
 		for line in strokes:
 			draw_polyline(PackedVector2Array(line), Color("f0f0f0"), STEM, true)
 
-	## cOZ 62-70 s, lower left: both triggers plus both sticks. The pointer
-	## says whose pad it is. Matches with only CPUs have nobody to tell.
+	## cOZ 62-70 s, lower left: both triggers plus both sticks, inside the HUD's
+	## safe area. Matches with only CPUs have nobody to tell.
 	func _draw_pose_hint(unit: float) -> void:
 		# Slides up 0.25 s after the first caption and away after the last.
 		var last: float = WIDE + EACH * intro.arena.fighters.size()
@@ -178,7 +185,12 @@ class Caption extends Control:
 				player = i
 		if player < 0:
 			return
-		draw_set_transform(Vector2(10, 612 + 124 * (1 - shown)) * unit, 0, Vector2.ONE * unit)
+		var place := Transform2D(0, Vector2.ONE * unit, 0, Vector2(10, 612 + 124 * (1 - shown)) * unit)
+		draw_set_transform_matrix(intro.arena.hud.get_transform() * place)
+		var pads: Node = intro.arena.pads
+		if Prompts.kind_for(pads, player) == &"keyboard":
+			_draw_pose_keys(player)
+			return
 		var pad := PackedVector2Array(PAD)
 		draw_colored_polygon(pad, Color("23252c"))
 		pad.append(pad[0])
@@ -205,4 +217,20 @@ class Caption extends Control:
 			draw_circle(at, 17, Color("9aa0a8"), true, -1, true)
 			draw_circle(at, 15.5, Color("20232b"), true, -1, true)
 			draw_string(font, at + Vector2(-15, 7), "LR"[i], HORIZONTAL_ALIGNMENT_CENTER, 30, 20, Color.WHITE)
-		draw_texture_rect_region(TRIM, Rect2(16, 80, 26, 21), Rect2(5 + 40 * player, 53, 30, 24))
+
+	func _draw_pose_keys(player: int) -> void:
+		var keys: Array = [["E", "WASD"], ["U", "Arrows"]][mini(player, 1)]
+		var font := ThemeDB.fallback_font
+		var x := 8.0
+		for i in 2:
+			var width := maxf(40, font.get_string_size(keys[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 22)
+			draw_rect(Rect2(x, 18, width, 40), Color("23252c"))
+			draw_rect(Rect2(x, 18, width, 40), Color.WHITE, false, 3)
+			draw_string(font, Vector2(x, 47), keys[i], HORIZONTAL_ALIGNMENT_CENTER, width, 24, Color.WHITE)
+			x += width
+			if i == 0:
+				for wide in [Vector2(26, 11), Vector2(22, 7)]:
+					var ink := Color.WHITE if wide.x > 24 else RED
+					draw_rect(Rect2(Vector2(x + 26, 38) - wide * .5, wide), ink)
+					draw_rect(Rect2(Vector2(x + 26, 38) - Vector2(wide.y, wide.x) * .5, Vector2(wide.y, wide.x)), ink)
+				x += 52

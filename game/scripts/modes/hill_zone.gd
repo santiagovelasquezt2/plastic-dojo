@@ -27,10 +27,10 @@ func _ready() -> void:
 	_gradient.colors = PackedColorArray(CYCLE.map(func(stop: Array) -> Color: return Color(stop[1])))
 	var center := Vector3(0, 0.05, front)
 	stripe = _luminous(self, _edge(), center, Color.WHITE)
-	halo = Parts.glow(self, center + Vector3(0, .05, .08), Vector2(width * 1.05, .42), Color.WHITE)
+	halo = Parts.glow(self, center + Vector3(0, .05, .08), Vector2(width * 1.05, .62 if worn else .42), Color.WHITE)
 	var at := Vector3(0, .42, .65)
-	_emblem.append(Parts.glow(self, at, Vector2(.95, .95), Color.WHITE))
-	_emblem.append_array(_crown(self, at, Color.WHITE))
+	_emblem.append(Parts.glow(self, at, Vector2(1.5, 1.4), Color.WHITE))
+	_emblem.append_array(_crown(self, at, Color.WHITE, Color(.2, .8, .9)))
 	_tint()
 
 
@@ -56,11 +56,11 @@ func _tint() -> void:
 	var color := _gradient.sample(_clock / PERIOD)
 	stripe.material_override.albedo_color = color
 	# A violet fringe stays above the edge through the whole cycle (1uev 4-5 s).
-	halo.material_override.albedo_color = color.lerp(Color("8f6cff"), .55 if worn else .2) * .55
+	halo.material_override.albedo_color = color.lerp(Color("8a5cff"), .8 if worn else .2) * (.85 if worn else .55)
 	# The emblem keeps a cyan body while the edge goes white (S 1208, 1uev 4 s).
 	for node in _emblem:
-		node.material_override.albedo_color = color * Color(.36, .86, .9)
-	_emblem[0].material_override.albedo_color = color * Color(.1, .34, .38)
+		node.material_override.albedo_color = color.lerp(Color(.62, .98, 1), .7)
+	_emblem[0].material_override.albedo_color = color * Color(.08, .5, .58)
 
 
 func set_holder(index: int) -> void:
@@ -81,8 +81,9 @@ func pop_crown(head: Vector3) -> void:
 
 
 ## 1uev 27 s: a chunky block about as tall as wide, broader at the top, with
-## five short round tips. at is its middle.
-static func _crown(parent: Node3D, at: Vector3, color: Color) -> Array[MeshInstance3D]:
+## five short round tips. at is its middle. The light is palest across the top
+## (1uev 4 and 27 s) and falls to shade at the foot.
+static func _crown(parent: Node3D, at: Vector3, color: Color, shade := Color.WHITE) -> Array[MeshInstance3D]:
 	var made: Array[MeshInstance3D] = []
 	var points := PackedVector2Array([Vector2(-.17, -.26), Vector2(.17, -.26)])
 	for i in range(4, -1, -1):
@@ -92,6 +93,7 @@ static func _crown(parent: Node3D, at: Vector3, color: Color) -> Array[MeshInsta
 	var block := SurfaceTool.new()
 	block.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for corner in Geometry2D.triangulate_polygon(points):
+		block.set_color(shade.lerp(Color.WHITE, .6 * smoothstep(-.2, .17, points[corner].y)))
 		block.add_vertex(Vector3(points[corner].x, points[corner].y, 0))
 	made.append(_luminous(parent, block.commit(), at, color))
 	for i in 5:

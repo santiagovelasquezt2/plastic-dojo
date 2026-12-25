@@ -138,20 +138,31 @@ func _hill() -> void:
 	_shift(player, top + Vector3.UP * .9)
 	await _seconds(.7)
 	_check(mode.holder == 0, "player alone holds the hill")
+	# Trigger and stick, as a player poses. Up, so the stick does not walk.
+	var pads := root.get_node("Pads")
+	pads.simulate_connect(0, "Xbox Wireless Controller")
+	pads.join(0, 0)
+	await _seconds(.2)
 	for posed in [false, true]:
+		if posed:
+			pads.simulate_motion(0, JOY_AXIS_TRIGGER_LEFT, 1.0)
+			pads.simulate_motion(0, JOY_AXIS_LEFT_Y, -1.0)
+			await _seconds(.1)
+			_check(player.free_pose, "trigger and stick pose on the hill")
 		var start: int = solo.drill.king
 		var spent := 0
 		while spent < rate * 4:
 			away.call()
 			player.health = 100
-			if posed:
-				player.free_pose = true
-				solo.arena.mode.play(0)
 			await physics_frame
 			spent += 1
 		var ticks: int = solo.drill.king - start
-		if not posed:
-			_check(absi(ticks - 10) <= 1, "4 s alone is 10 King Points, got %d" % ticks)
+		var due := 20 if posed else 10
+		_check(absi(ticks - due) <= 1, "4 s alone %s is %d King Points, got %d" % ["posing" if posed else "standing", due, ticks])
+	pads.simulate_motion(0, JOY_AXIS_TRIGGER_LEFT, 0.0)
+	pads.simulate_motion(0, JOY_AXIS_LEFT_Y, 0.0)
+	pads.leave(0)
+	pads.simulate_disconnect(0)
 	_check(is_equal_approx(mode.points_per_second * mode.pose_multiplier, 5.0), "Free Pose doubles the rate")
 	var score: int = solo.score
 	var king: int = solo.drill.king

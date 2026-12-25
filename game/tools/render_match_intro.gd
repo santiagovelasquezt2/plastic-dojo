@@ -23,6 +23,10 @@ func _run() -> void:
 	arena.bot_seats.assign([1, 2, 3])
 	arena.seconds = 60 if words[1] == "Glade" else 180
 	arena.introduce = true
+	# The clips are filmed with a pad, so the hint must show one.
+	var pads := root.get_node("Pads")
+	pads.simulate_connect(0, "DualSense Wireless Controller", "030000004c050000e60c000011810000", 0x054c, 0x0ce6, "unit-0")
+	pads.join(0, 0)
 	root.add_child(arena)
 	var tick := 0
 	for time: float in TIMES:

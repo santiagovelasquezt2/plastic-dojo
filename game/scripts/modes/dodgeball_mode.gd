@@ -1,10 +1,10 @@
 extends "res://scripts/modes/throwable_mode.gd"
 
 const BALL := preload("res://scenes/modes/dodgeball.tscn")
-# Every knockout pays 5, with the ball or without. In 400 s of four-player footage
-# (J9Au, GDZt) no score is ever off a multiple of 5. Your own ball costs you 5:
-# J9Au 70 s, 10 to 5, and GDZt 120 s, 95 to 90.
-const POINTS := 5
+# Scores rise by 5 with a few steps of 1, and one match ends 57-55 (research 09b
+# 3.6). 5 for the ball and 1 for any other knockout is inferred from that. Your own
+# ball costs you 5: J9Au 70 s, 10 to 5, and GDZt 120 s, 95 to 90.
+const BALL_POINTS := 5
 const BALL_RADIUS := 0.25
 var _ball_victim := -1
 var _outbound_x := 0.0
@@ -105,8 +105,10 @@ func knockout(attacker: int, victim: int) -> void:
 	if victim in _self_hit_victims:
 		self_knockout(victim)
 	else:
-		scores[attacker] += POINTS
+		scores[attacker] += BALL_POINTS if victim in _hit_victims else 1
 
 
+## Only your own ball costs points. No clip shows a fall charging anybody.
 func self_knockout(victim: int) -> void:
-	scores[victim] = maxi(0, scores[victim] - POINTS)
+	if victim in _self_hit_victims:
+		scores[victim] = maxi(0, scores[victim] - BALL_POINTS)

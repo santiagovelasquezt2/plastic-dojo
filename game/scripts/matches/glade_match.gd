@@ -87,6 +87,7 @@ var _roster_locked_set := false
 ## Show each fighter before "Go!". A rematch starts at once.
 @export var introduce := false
 var intro: Intro
+var _intro_poses := {} # Seat to position, for fighters that posed before "Go!".
 var mode: Mode
 var stage: Node3D
 @onready var pads: Router = get_node("/root/Pads")
@@ -306,6 +307,7 @@ func _spawn_fighters(count: int) -> void:
 	_pending_inputs.clear()
 	_held_modifiers.clear()
 	_stances.clear()
+	_intro_poses.clear()
 	var center: float = stage.global_position.x
 	if count == 2:
 		center = (_spawn_point(0).x + _spawn_point(1).x) * .5
@@ -393,6 +395,7 @@ func _physics_process(dt: float) -> void:
 				_pose_input(i, _aim(i))
 			if fighters[i].free_pose:
 				_stances[i].release()
+				_intro_poses[i] = fighters[i].pelvis.global_position.x
 			_update_player(i, dt)
 		return
 	sim_tick += ticks
@@ -405,7 +408,7 @@ func _physics_process(dt: float) -> void:
 				_combo_counts[i] = 0
 	for i in fighters.size():
 		_update_player(i, dt)
-		if _stances[i].released:
+		if _stances[i].released and not _still_posed(i):
 			camera.hold_opening = false
 		hud.set_score(i + 1, mode.score_for(i))
 	if mode.winner >= 0:
@@ -471,6 +474,13 @@ func _physics_process(dt: float) -> void:
 			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
 				var sweep := pads.get_sweep(i)
 				fighters[i].swing_prop(sweep, sweep.length() > Actions.SWEEP_HEAVY)
+
+
+## Posing in the introduction ends the ready stance but does not start the
+## fight, so the opening shot holds until the fighter acts or moves.
+func _still_posed(i: int) -> bool:
+	return i in _intro_poses and fighters[i].action == &"" and not fighters[i].in_hitstun() \
+			and absf(fighters[i].pelvis.global_position.x - _intro_poses[i]) < .35
 
 
 func _stop_input(seat: int) -> void:

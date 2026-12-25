@@ -294,9 +294,7 @@ func _steal(seed_value: int, opener: StringName) -> void:
 	_check(loose and mode.carrier == 1 and mode.scores.count(0) == 2, "disarm and steal with " + opener)
 	arena.fighters[1].health = 0
 	await physics_frame
-	# The rival earns the knockout itself, and the steal earns the victim nothing.
-	_check(mode.carrier == -1 and mode.thrower == -1 and mode.scores[0] == mode.knockout_points
-			and mode.scores[1] == 0, "KO clears credit, scores %s" % mode.scores)
+	_check(mode.carrier == -1 and mode.thrower == -1 and mode.scores.count(0) == 2, "KO clears credit, scores %s" % mode.scores)
 	for tick in 2 * HZ:
 		await physics_frame
 		if arena._bot_life > 0:

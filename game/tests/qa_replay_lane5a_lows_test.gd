@@ -168,13 +168,10 @@ func _replay(scenario: String) -> void:
 					if f == 42:
 						var hoop: Node3D = arena.mode.basket
 						_check(is_equal_approx(hoop.rotation.z, PI / 2) and arena.mode.scores[1] == 17, "side hoop scored")
-						_check(hoop._label.visible and hoop._label.font_size * hoop._label.pixel_size < .4 and hoop._glow.visible
-								and hoop._glow.material_override.albedo_color.a < .6, "compact score flash")
-						var label_uv := arena.camera.unproject_position(hoop._label.global_position) / root.get_visible_rect().size
-						_check(hoop._label.text == "Score!" and hoop._label.no_depth_test
-								and hoop._label.modulate.r > .9 and hoop._label.modulate.g > .85 and hoop._label.modulate.b < .6
-								and label_uv.x > .1 and label_uv.x < .95 and label_uv.y > .08 and label_uv.y < .92,
-								"yellow Score! callout clearly visible", label_uv)
+						_check(hoop._glow.visible and hoop._glow.material_override.albedo_color.a < .6, "compact score flash")
+						# f7fM 36 and 78 s: "Score!" is white under the scorer's own strip, not over the basket.
+						_check(arena.hud._score_left[1] > 0 and arena.hud._score_left[0] == 0,
+								"Score! callout under the scorer's strip", arena.hud._score_left)
 				"fish":
 					if f == 14:
 						_check(prop.global_position.y > a[f].y + .72 and lens[f].z > 10, "high backswing in wide shot")

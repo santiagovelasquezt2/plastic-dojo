@@ -45,6 +45,9 @@ func _run() -> void:
 	pads = root.get_node("Pads")
 	await _four()
 	await _pair()
+	await _held_pose()
+	await _opening_shot()
+	await _interrupted()
 	await _front()
 	print("[INTRO] %s %d cases, %d failures at %d Hz" % ["PASS" if failures == 0 else "FAIL", cases, failures, hz])
 	quit(1 if failures else 0)
@@ -69,7 +72,9 @@ func _four() -> void:
 		await _until(arena, begin + 1.0)
 		var at: Vector2 = intro.unproject_position(arena.fighters[seat].pelvis.global_position)
 		var view := root.get_visible_rect().size
-		_check(absf(at.x / view.x - .5) < .03 and absf(at.y / view.y - .5) < .06, "fighter %d centred, at %s of %s" % [seat + 1, at, view])
+		_check(absf(at.x / view.x - .5) < .03 and absf(at.y / view.y - .56) < .04, "fighter %d framed, at %s of %s" % [seat + 1, at, view])
+		var words: float = intro.unproject_position(intro.caption_point()).y / view.y
+		_check(absf(words - .84) < .03, "caption %d under the feet, at %.3f" % [seat + 1, words])
 		_check(intro.global_position.z < wide - 1, "close-up %d is nearer than the wide shot" % (seat + 1))
 		for i in 4:
 			_check(arena.fighters[i].free_pose == (i == seat and seat > 0), "only the introduced CPU poses, seat %d on turn %d" % [i, seat])
@@ -123,10 +128,15 @@ func _pair() -> void:
 	arena.free()
 	arena = _arena(2, [0, 1])
 	await _until(arena, 2.0)
+	var intro: WeakRef = weakref(arena.intro)
+	var caption: WeakRef = weakref(arena.intro._caption)
 	arena.free()
 	for i in 5:
 		await physics_frame
-	_check(root.get_node_or_null("GladeMatch") == null, "leaving mid-introduction is clean")
+	_check(intro.get_ref() == null and caption.get_ref() == null, "leaving mid-introduction frees its camera and caption")
+	arena = _arena(2, [0, 1])
+	_check(root.get_camera_3d() == arena.intro and arena.hud.introducing, "the next match introduces from the start")
+	arena.free()
 
 
 func _front() -> void:
@@ -149,3 +159,108 @@ func _front() -> void:
 			_check(arena != null and arena.intro == null, "a rematch goes straight to Go")
 		host.free()
 		await process_frame
+
+
+func _hold(key: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = down
+	root.push_input(event)
+
+
+## A pose still held at "Go!" must not take the controls away.
+func _held_pose() -> void:
+	for mode in ["Deathmatch", "Capture the Fish", "Dodgeball", "King of the Hill"]:
+		var arena := _arena(2, [], mode)
+		await _until(arena, 5.0)
+		_hold(KEY_E, true)
+		_hold(KEY_A, true)
+		for i in 5:
+			await physics_frame
+		var player = arena.fighters[0]
+		_check(player.free_pose, mode + ": a player poses during the introduction")
+		while arena.intro:
+			await physics_frame
+		for i in ceili(.2 * hz):
+			await physics_frame
+		_check(player.free_pose == (mode == "King of the Hill"), mode + ": only the hill keeps a pose after Go")
+		_hold(KEY_E, false)
+		var from: float = player.pelvis.global_position.x
+		for i in hz / 2:
+			await physics_frame
+		var walked: float = from - player.pelvis.global_position.x
+		_check(not player.free_pose and walked > .4, "%s: walks after a held pose, moved %.2f" % [mode, walked])
+		_hold(KEY_A, false)
+		arena.free()
+		await physics_frame
+
+
+## CPU poses do not end the held opening picture. Acting or walking does.
+func _opening_shot() -> void:
+	var arena := _arena(2, [])
+	_check(arena.camera.hold_opening, "a Glade duel opens on a held picture")
+	await _until(arena, 4.0)
+	_hold(KEY_E, true)
+	_hold(KEY_A, true)
+	for i in ceili(.3 * hz):
+		await physics_frame
+	_hold(KEY_E, false)
+	_hold(KEY_A, false)
+	while arena.intro:
+		await physics_frame
+	for i in hz / 4:
+		await physics_frame
+	_check(arena._stances[0].released and arena.camera.hold_opening, "a pose keeps the opening picture")
+	_hold(KEY_D, true)
+	for i in hz:
+		await physics_frame
+	_hold(KEY_D, false)
+	_check(not arena.camera.hold_opening, "walking lets the camera go")
+	arena.free()
+	await physics_frame
+
+
+func _plug(id: int, unit: int) -> void:
+	pads.simulate_connect(id, "Xbox Wireless Controller", "030000005e040000130b000011050000", 0x045e, 0x0b13, "unit-%d" % unit)
+
+
+func _interrupted() -> void:
+	for id in 2:
+		_plug(id, id)
+		pads.join(id, id)
+	var arena := _arena(2, [])
+	await _until(arena, 2.5)
+	var age: float = arena.intro.age
+	arena._pause.pause()
+	for i in hz / 2:
+		await process_frame
+	_check(paused and arena.intro.age == age, "a pause stops the introduction")
+	_check(not arena.intro._caption.visible, "nothing is drawn over the pause card")
+	arena._pause.resume()
+	await process_frame
+	await process_frame
+	_check(not paused and arena.intro._caption.visible, "the caption returns after a pause")
+	# Losing a pad mid-pose.
+	pads.simulate_motion(0, JOY_AXIS_LEFT_X, 1.0)
+	pads.simulate_motion(0, JOY_AXIS_TRIGGER_LEFT, 1.0)
+	for i in 4:
+		await physics_frame
+	_check(arena.fighters[0].free_pose, "a pad poses")
+	pads.simulate_disconnect(0)
+	await process_frame
+	await process_frame
+	_check(paused and not arena.intro._caption.visible, "a lost pad pauses under its own card")
+	_plug(7, 0)
+	for i in maxi(4, hz / 10):
+		await process_frame
+	_check(not paused, "reconnecting resumes")
+	while arena.intro:
+		await physics_frame
+	await physics_frame
+	_check(not arena.fighters[0].free_pose and not arena.hud.introducing, "and the match starts normally")
+	arena.free()
+	for id in 2:
+		pads.leave(id)
+		pads.simulate_disconnect([7, 1][id])
+	await physics_frame
