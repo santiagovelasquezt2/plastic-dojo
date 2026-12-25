@@ -217,7 +217,8 @@ func _gestures() -> void:
 								_check(elbow.y > .25, "taunt reach", frame)
 					elif move == &"meditate" and frame >= 25:
 						var knee: Vector3 = leg.shin.global_position - leg.thigh.global_position
-						_check(side * knee.x > .3 and absf(knee.y) < .13, "lotus thigh", [frame, knee])
+						# Was .3 m on a thigh built .3298 m long, 8% past the physics knee. Same share of the true thigh.
+						_check(side * knee.x > .91 * knee.length() and absf(knee.y) < .13, "lotus thigh", [frame, knee])
 						_check(side * leg.shin.rotation_degrees.z < -120, "folded shin", frame)
 						_check(side * (sole.x - leg.shin.global_position.x) < -.18, "inward shoe", frame)
 					elif move == &"slam" and frame >= 51 and frame <= 54:

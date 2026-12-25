@@ -158,7 +158,7 @@ func _inside(at: Vector3, radius: float) -> float:
 func _place(arm: Array[Vector3], lift: float) -> Array[Vector3]:
 	var upper := arm[1] - arm[0]
 	var raised := _forward(upper, lift, .85)
-	var forearm := _forward(arm[2] - arm[1], lift - (raised.z - upper.z), .9)
+	var forearm := _forward(arm[2] - arm[1], lift - (raised.z - upper.z), .88)
 	# The elbow rises as it swings. Lower a high fist again, so it does not ride up over the face.
 	var flat := Vector2(forearm.x, forearm.y)
 	var long := flat.length()

@@ -180,7 +180,11 @@ func _opening(arena: Arena, count: int, label: String) -> void:
 		var f := arena.fighters[i]
 		var rig := f.get_node("FighterP%d" % (i + 1))
 		var mark := arena.stage.get_node("SpawnP%d" % (i + 1)) as Marker3D
-		_check(rig.scene_file_path == "res://scenes/characters/fighter_p%d.tscn" % (i + 1)
+		# 5bf 362.5: in the two-player Glade duel the masked fighter wears his second
+		# costume, the ochre jacket over off-white trousers. Everywhere else, the red one.
+		var duel: bool = i == 1 and count == 2 and arena.stage.name == &"Glade"
+		_check(rig.scene_file_path == ("res://scenes/characters/fighter_p2_duel.tscn" if duel
+				else "res://scenes/characters/fighter_p%d.tscn" % (i + 1))
 				and f.global_position.is_equal_approx(mark.global_position) and f.opening_guard,
 				label + " outfit, guard and spawn %d" % i)
 		_check(hud.ORBS[i].size() == 5 and hud._markers.has(i + 1) and hud.chi[i] == 1
