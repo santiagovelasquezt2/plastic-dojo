@@ -27,6 +27,7 @@ func build() -> void:
 	zone.width = deck.z * H
 	if stage.name == &"LionTemple":
 		zone.front = 1.6 # the corner blocks reach 0.91 heights forward
+		(stage.get_node(^"Lens/Diffusion") as ColorRect).material.set_shader_parameter(&"hill", 1.0)
 	zone.worn = stage.name == &"CityPark"
 	zone.position = Vector3(deck.x, deck.y, 0) * H
 	if stage.name == &"Glade":
