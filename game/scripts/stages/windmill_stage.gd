@@ -60,8 +60,8 @@ const RADIUS := 194.0 / PIXELS_PER_METRE
 # -154.7 = 205.3 degrees, M1 (cOZJkHw1MEw f_00061) end bar at 206 degrees.
 # Local Y offsets of the drafting "side" axis change sign for the same reason.
 const START := deg_to_rad(-154.7)
-## Rotor angle at load, counterclockwise from the M1 opening picture. The
-## drawn sails and their contacts turn together.
+## Rotor angle at load, counterclockwise from the M1 opening picture; set it
+## before the stage enters the tree. Drawn sails and contacts turn together.
 @export var opening_degrees := 0.0:
 	set(value):
 		_angle = wrapf(_angle + deg_to_rad(value - opening_degrees), 0.0, TAU)
