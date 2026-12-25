@@ -9,11 +9,19 @@ const DECKS := {
 	&"WhaleRestaurant": Vector3(1.0 / 38, 100.0 / 38, 124.0 / 38),
 	&"Windmill": Vector3(-38.5 / 39, 138.0 / 39, 109.0 / 39),
 	&"Village": Vector3(0, 0.08, 3.0),
-	# 1uev 29 s: the strip runs from house wall to house wall. Forest and Ninja
-	# Hideout were never filmed in this mode and use the fallback in build().
+	# 1ueveCIqD-Q 29 and 38.4 s: the strip runs from house wall to house wall,
+	# 1.18 times the gap between the eaves (515 against 435 px).
 	&"CityPark": Vector3(-0.492, 0, 6.766),
+	# gYKXwta95RE 633 s and ItGUEhym2Q0: the hanging beam in front of the stone
+	# face. The strip runs the whole beam.
+	&"StaringForest": Vector3(-0.378, 2.867, 3.06),
+	# qrnCbBZ-pWc 1830 s and 7e9uzJ1p0DY 120 s: left end of the upper balcony of
+	# the right tower.
+	&"NinjaHideout": Vector3(2.147, 180.0 / 34, 2.46),
 }
-# The multiplier and multiplayer tick rate are estimates (09b §3.7).
+# 1ueveCIqD-Q frames 1356-1417: the score goes 52 to 57 in 2.04 s, one point
+# each 0.4 s. Frames 1108-1174, in a Free Pose: 32 to 43 in 2.2 s, one point
+# each 0.2 s.
 @export var points_per_second := 2.5
 @export var pose_multiplier := 2.0
 var zone: Node3D
@@ -79,9 +87,12 @@ func play(dt: float) -> void:
 			occupant = i
 	_set_holder(occupant)
 	if holder != -1:
-		_fraction += dt * points_per_second * (pose_multiplier if fighters[holder].free_pose else 1.0)
+		var posing := fighters[holder].free_pose
+		_fraction += dt * points_per_second * (pose_multiplier if posing else 1.0)
 		var whole := floori(_fraction + 0.000001)
 		scores[holder] += whole
-		if whole > 0:
-			zone.pop_crown(fighters[holder].pelvis.global_position + Vector3.UP * .55)
 		_fraction -= whole
+		# A gold crown for each point, posing or not: 1ueveCIqD-Q 45.2-47.2 s
+		# (52 to 57 in a fight, one crown each 0.4 s) and 36-39 s (a pose).
+		for point in whole:
+			zone.spawn_crown(fighters[holder].bodies.Head.global_position + Vector3.UP * 0.25)

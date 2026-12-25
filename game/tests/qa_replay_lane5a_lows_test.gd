@@ -168,22 +168,17 @@ func _replay(scenario: String) -> void:
 					if f == 42:
 						var hoop: Node3D = arena.mode.basket
 						_check(is_equal_approx(hoop.rotation.z, PI / 2) and arena.mode.scores[1] == 17, "side hoop scored")
-						_check(hoop._glow.visible and hoop._glow.material_override.albedo_color.a < .6, "compact score flash")
-						# f7fM 36 and 78 s: "Score!" is white under the scorer's own strip, not over the basket.
-						var hud = arena.hud
-						_check(hud.is_visible_in_tree() and hud._callouts.keys() == [1], "one callout, for the scorer", hud._callouts)
-						if hud._callouts.has(1):
-							var call: Dictionary = hud._callouts[1]
-							var ink: Vector2 = hud._bold.get_string_size(call.text, HORIZONTAL_ALIGNMENT_LEFT, -1, call.height) * Vector2(.66, 1)
-							var unit: Vector2 = hud.size / hud.BASE
-							var box: Rect2 = hud.get_transform() * Rect2((call.center - ink * .5) * unit, ink * unit)
-							var view := root.get_visible_rect()
-							_check(call.text == "Score!" and call.color == Color.WHITE and hud.modulate.a == 1 and call.height >= 36,
-									"white Score! callout", call)
-							_check(view.encloses(box) and box.size.x > view.size.x * .04, "callout fully on screen", box)
-							var strip: float = hud.POINTERS[1]
-							_check(call.center.x > strip and call.center.x < strip + 230 and call.center.y > 97 and call.center.y < 150,
-									"callout under Player 2's strip", call.center)
+						# Reference shows a white "Score!" under the HUD panel of the scorer and
+						# nothing at the hoop: f7fM3VLyGVg 23 s (P2: x 444 to 517, y 104 to
+						# 139 at 1280x720) and research frame 0015 (P1).
+						var callout: Control = arena.mode.callout
+						_check(callout.visible and callout.seat == 1 and callout.get_parent() == arena.hud
+								and hoop.find_children("*", "Label3D", true, false).is_empty(), "score callout on the HUD, none at the hoop")
+						var box: Rect2 = callout.box()
+						_check(callout.text == "Score!" and callout.ink == Color.WHITE
+								and absf(box.position.x - 444) < 4 and absf(box.end.x - 517) < 4
+								and absf(box.position.y - 104) < 4 and absf(box.end.y - 139) < 4,
+								"white Score! callout under the P2 panel", box)
 				"fish":
 					if f == 14:
 						_check(prop.global_position.y > a[f].y + .72 and lens[f].z > 10, "high backswing in wide shot")

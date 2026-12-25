@@ -587,6 +587,10 @@ func _modes() -> void:
 		b = _actor(6)
 		lab.name = "LionTemple" if side else "Windmill"
 		var fish = _mode("Capture the Fish",a,b)
+		# The reference Windmill fish starts in the left field (f7fM3VLyGVg 83 s).
+		# This bench has the fish next to the actor.
+		fish.origin = Vector3(0, 1.1, 0)
+		fish.reset_prop()
 		fish.scores[0] = 10
 		var got: bool = fish.handle_input(0,&"grab",Vector2.ZERO)
 		fish.tick(1.0/hz,false)

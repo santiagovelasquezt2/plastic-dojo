@@ -18,12 +18,7 @@ void fragment() {
 """
 
 
-# Keep the one-way seats. The roots cover the ends of the platforms.
 func apply_finishes() -> void:
-	for seat in ["LeftBench", "RightBench"]:
-		for part in get_parent().get_node(seat).get_children():
-			if part is MeshInstance3D:
-				part.visible = false
 	var lettering := ShaderMaterial.new()
 	lettering.shader = Shader.new()
 	lettering.shader.code = INK

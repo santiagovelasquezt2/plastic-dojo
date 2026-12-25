@@ -89,6 +89,12 @@ func _fish() -> void:
 	# Three goals: grab the fish, throw it down into the bowl.
 	for goal in 3:
 		var bowl: Vector3 = mode.basket.global_position
+		# f7fM 78-83 s: a goal takes the fish away for 2.5 s, then it falls to its start.
+		for i in 4 * rate:
+			if not mode.fish_away():
+				break
+			await physics_frame
+		_check(not mode.fish_away(), "the fish comes back after goal %d" % goal)
 		for i in 4 * rate:
 			player.health = 100
 			if player.grounded and player.action == &"" and not player.knocked_down and not player.held_by and not player.in_hitstun():
@@ -114,11 +120,13 @@ func _fish() -> void:
 		await _seconds(.6)
 		_check(solo.score - score >= 500 and (solo.score - score - 500) % 3 == 0, "a goal pays 500: %d" % (solo.score - score))
 		_check(solo.drill.fish == goal + 1, "goal counted once: %d" % solo.drill.fish)
+		_check(mode.fish_away() and not mode.prop.visible, "the fish is away after goal %d" % (goal + 1))
 		await _seconds(1)
 		if not solo.active:
 			_check(false, "fish run ended early, health %d" % arena.player.health)
 			return
-	_check(mode.prop.global_position.distance_to(shelf) < 1.0 or mode.carrier >= 0, "fish returns to the shelf")
+	await _seconds(3.0)
+	_check(not mode.fish_away() and mode.prop.global_position.distance_to(shelf) < 1.0 or mode.carrier >= 0, "fish returns to the shelf")
 	solo.seconds_left = 200
 	await _seconds(.3)
 	_check(arena.fighters.size() == 4, "three defenders by 3:49")

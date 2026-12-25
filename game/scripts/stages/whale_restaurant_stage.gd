@@ -37,9 +37,57 @@ vec3 display_color(vec3 color) {
 }
 """
 
+# The wheel is drawn in the timber and enamel batches. Its wood and iron turn
+# about the hub in the vertex stage, and the painted light is taken off at the
+# drawn place and put back at the turned place, so the shade of the balcony
+# and of the brace stay where they are. wet_oak() and worn() are the finishes
+# of tools/blender/build_stage_whale.py, on its 640x360 plate (y down).
 const SURFACE := DISPLAY + """
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform float diffuse_response = 0.0;
+uniform float wheel_reach = 0.0;
+uniform float wheel_turn = 0.0;
+uniform bool wheel_iron = false;
+uniform vec3 wheel_hub;
+uniform vec2 wheel_depth;
+uniform float wheel_unit = 1.0;
+float wet_oak(vec2 p, vec3 n, float figure) {
+	float glint = pow(max(0.0, 0.74 * n.x - 0.65 * n.y + 0.25 * n.z), 19.0);
+	float edge = pow(max(0.0, -0.56 * n.x - 0.79 * n.y + 0.25 * n.z), 12.0);
+	float light = clamp((p.y - 202.0 + 0.07 * (p.x - 328.0)) / 34.0, 0.0, 1.0);
+	float band = (p.y - 260.0 + 0.31 * (p.x - 295.0)) / 11.0;
+	float shade = (0.30 + 0.70 * light) * (1.0 - 0.40 * exp(-band * band));
+	return shade * (0.75 - 0.21 * n.y + 0.11 * n.z + figure + 0.94 * glint + 0.58 * edge);
+}
+float worn(vec3 n, float grit) {
+	float rim = pow(max(0.0, -0.5 * n.x - 0.83 * n.y + 0.25 * n.z), 8.0);
+	return (0.73 - 0.30 * n.y + 0.12 * n.z + 0.75 * rim + grit) * (1.0 - 0.57 * max(0.0, n.y));
+}
+void vertex() {
+	vec3 arm = VERTEX - wheel_hub;
+	if (dot(arm.xy, arm.xy) < wheel_reach * wheel_reach && arm.z > wheel_depth.x && arm.z < wheel_depth.y) {
+		float c = cos(wheel_turn);
+		float s = sin(wheel_turn);
+		mat2 spin = mat2(vec2(c, s), vec2(-s, c));
+		vec2 turned = spin * arm.xy;
+		vec2 facing = spin * NORMAL.xy;
+		// The model's normals point into the wood. The plate has y down.
+		vec3 n0 = vec3(-NORMAL.x, NORMAL.y, -NORMAL.z);
+		vec3 n1 = vec3(-facing.x, facing.y, -NORMAL.z);
+		vec2 lift = vec2(wheel_hub.x, 107.0 / 38.0 - wheel_hub.y);
+		vec3 p0 = vec3(lift + vec2(arm.x, -arm.y), arm.z) / wheel_unit + vec3(320.0, 180.0, 0.0);
+		vec2 p1 = (lift + vec2(turned.x, -turned.y)) / wheel_unit + vec2(320.0, 180.0);
+		if (wheel_iron) {
+			float grit = 0.07 * sin(3.1 * p0.x + p0.y) * cos(1.8 * p0.z - p0.y);
+			COLOR.rgb *= worn(n1, grit) / worn(n0, grit);
+		} else {
+			float figure = 0.10 * sin(p0.y * 0.62 + p0.x * 0.49) + 0.11 * cos(p0.x * 2.1 - 0.66 * p0.y);
+			COLOR.rgb *= wet_oak(p1, n1, figure) / wet_oak(p0.xy, n0, figure);
+		}
+		VERTEX.xy = wheel_hub.xy + turned;
+		NORMAL.xy = facing;
+	}
+}
 void fragment() {
 	vec3 paint = display_color(COLOR.rgb * texture(grain, UV).rgb * (255.0 / 128.0));
 	EMISSION = paint;
@@ -134,6 +182,24 @@ void fragment() {
 }
 """
 
+# 0q06WJR4-4k W 6840-6927 (228.2-231.1 s): the spokes of the water wheel pass
+# clockwise behind the brace, 2.30 +/- 0.25 of them each second. The wheel is
+# sight only. That take does not resolve the shaft speed or the spoke count,
+# so the pass rate is held with the ten spokes of this model.
+const WHEEL_SPOKES := 10
+@export var wheel_spoke_rate := 2.30
+## Clockwise turn of the drawn wheel from its modelled pose, in degrees.
+var wheel_degrees := 0.0
+# build_stage_whale.py wheel(): hub at plate pixel (328, 247) on layer 2.13.
+const WHEEL_LAYER := 2.13
+const WHEEL_UNIT := (1.0 + WHEEL_LAYER / 15.0233438) / 38.0
+const WHEEL_HUB := Vector3(8.0 * WHEEL_UNIT, 107.0 / 38.0 - 67.0 * WHEEL_UNIT, -WHEEL_LAYER)
+# How far from the hub each batch turns. The rim wood ends at 1.70. The pale
+# catchlight on the rim (enamel, 1.62 to 1.65) stays with the light.
+const WHEEL_REACH := {&"timber": 1.72, &"enamel": 1.56}
+# Back and front of the wheel from the hub layer.
+const WHEEL_DEPTH := Vector2(-0.27, 0.33)
+
 @export var show_basket := true:
 	set(value):
 		show_basket = value
@@ -169,6 +235,12 @@ func _ready() -> void:
 			material.set_shader_parameter("grain", MAPS[map_name])
 		if mesh.name == &"timber":
 			material.set_shader_parameter("diffuse_response", 0.12)
+		if WHEEL_REACH.has(mesh.name):
+			material.set_shader_parameter("wheel_reach", WHEEL_REACH[mesh.name])
+			material.set_shader_parameter("wheel_iron", mesh.name == &"enamel")
+			material.set_shader_parameter("wheel_hub", WHEEL_HUB)
+			material.set_shader_parameter("wheel_depth", WHEEL_DEPTH)
+			material.set_shader_parameter("wheel_unit", WHEEL_UNIT)
 		mesh.material_override = material
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	$Scenery/basket.visible = show_basket
@@ -263,6 +335,16 @@ func _splash(point: Vector3) -> void:
 	spray.position = to_local(point)
 	add_child(spray)
 	get_tree().create_timer(0.55, false, true).timeout.connect(spray.queue_free)
+
+
+func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
+	wheel_degrees = fposmod(wheel_degrees + wheel_spoke_rate * 360.0 / WHEEL_SPOKES * delta, 360.0)
+	# The lens is on +Z, so clockwise in the picture is a negative turn.
+	for label: StringName in WHEEL_REACH:
+		var piece: MeshInstance3D = $Scenery.get_node(NodePath(label))
+		piece.material_override.set_shader_parameter("wheel_turn", -deg_to_rad(wheel_degrees))
 
 
 func _physics_process(_dt: float) -> void:

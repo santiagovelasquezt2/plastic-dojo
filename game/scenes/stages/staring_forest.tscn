@@ -1,15 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/stages/staring_forest_stage.gd" id="1_stage"]
 [ext_resource type="PackedScene" path="res://assets/stages/staring_forest/staring_forest.glb" id="2_model"]
-
-[sub_resource type="GDScript" id="ForestStage"]
-script/source = "@tool
-extends \"res://scripts/stages/staring_forest_stage.gd\"
-
-# Keep the handholds and jump route, with no timber across the carvings.
-func _branch(label: String, start: Vector2, end: Vector2) -> void:
-	StageContacts.platform(StageContacts.new_deck(self, label), _point(start, 0), _point(end, 0), 0.42)
-"
 
 [sub_resource type="Environment" id="Environment_forest"]
 background_mode = 1
@@ -140,7 +132,7 @@ void fragment() {
 shader = SubResource("Shader_diffusion")
 
 [node name="StaringForest" type="Node3D"]
-script = SubResource("ForestStage")
+script = ExtResource("1_stage")
 
 [node name="Scenery" parent="." instance=ExtResource("2_model")]
 

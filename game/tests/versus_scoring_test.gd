@@ -75,8 +75,8 @@ func _fish() -> void:
 	mode.in_flight(1.0 / hz)
 	_check(mode.scores == PackedInt32Array([0, 3, 10, 0]), "a fish pays 10", mode.scores)
 	var hud = arena.hud
-	_check(hud._score_left[2] > 0 and hud._score_left[0] == 0 and hud._score_left[1] == 0,
-			"Score! belongs to the scorer", hud._score_left)
+	_check(mode.callout.visible and mode.callout.seat == 2 and mode.callout.get_parent() == hud
+			and hud._score_left.count(0.0) == hud._score_left.size(), "one Score!, for the scorer", mode.callout.seat)
 	# The counter passes through values between 0 and 10 and arrives in 0.15 s.
 	hud.set_score(3, 10)
 	var between := false
@@ -84,8 +84,9 @@ func _fish() -> void:
 		hud._roll_scores(1.0 / hz)
 		between = between or (hud._shown_scores[2] > 1 and hud._shown_scores[2] < 9)
 	_check(between and hud._shown_scores[2] == 10, "counter rolls to 10", hud._shown_scores)
-	hud._roll_scores(3.0)
-	_check(hud._score_left[2] == 0, "Score! goes away", hud._score_left)
+	for i in ceili(2.51 * hz):
+		mode.callout._physics_process(1.0 / hz)
+	_check(not mode.callout.visible, "Score! goes away after 2.5 s", mode.callout.ticks_left)
 	arena.free()
 
 
@@ -148,15 +149,15 @@ func _hill() -> void:
 	mode.scores.fill(0)
 	mode._fraction = 0.0
 	mode.holder = 0
-	zone.pop_crown(arena.fighters[0].pelvis.global_position)
-	_check(zone._gold.size() == 1, "a point pops a crown")
-	var low: float = zone._gold[0].node.global_position.y
+	zone.spawn_crown(arena.fighters[0].pelvis.global_position)
+	_check(zone.crowns().size() == 1, "a point pops a crown")
+	var low: float = zone.crowns()[0].global_position.y
 	for i in ceili(.3 * hz):
 		zone._physics_process(1.0 / hz)
-	_check(zone._gold.size() == 1 and zone._gold[0].node.global_position.y > low + .2, "it rises")
-	for i in ceili(.3 * hz):
+	_check(zone.crowns().size() == 1 and zone.crowns()[0].global_position.y > low + .2, "it rises")
+	for i in ceili(.45 * hz):
 		zone._physics_process(1.0 / hz)
-	_check(zone._gold.is_empty(), "and is gone after 0.55 s")
+	_check(zone.crowns().is_empty(), "and is gone after 0.75 s")
 	# One turn of the edge colour: mostly white, green for 11 of 52 frames (S 1207-1209 s), nobody's seat colour.
 	var white := 0
 	var green := 0

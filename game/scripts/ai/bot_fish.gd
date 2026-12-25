@@ -240,6 +240,14 @@ func _carry_fish(b: BotBrain, goal: Dictionary) -> void:
 				ceiling = minf(ceiling, deck.z)
 		if ceiling < goal.basket.y + 4:
 			ready = ready and low and goal.basket.y - shot.y < ceiling + .2
+		# A lob that passes the end of a deck stops there (Windmill: the bowl
+		# stands on the mill deck and the fish comes from the left field).
+		# Shoot from clear of the ends. The hand moves on before the release.
+		var hand: Vector2 = b._self.pos + drift + Vector2(.68 * side, .76)
+		for deck: Vector3 in b._seen.platforms:
+			if deck.z > hand.y and deck.z < goal.basket.y + .3 \
+					and minf(absf(hand.x - deck.x), absf(hand.x - deck.y)) < .9:
+				ready = false
 	var lob: bool = not goal.side and not low
 	var arc := _aim(shot, goal, lob)
 	if ready and arc != Vector2.ZERO:
