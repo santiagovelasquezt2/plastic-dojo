@@ -223,8 +223,8 @@ static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 	var knee := smoothstep(8, 12, t) * (1 - smoothstep(14, 20, t))
 	var settle := smoothstep(18, 30, t)
 	var rise := smoothstep(8, 14, t)  # rAC 4013-4016: upright again eight ticks after the release
-	var pitch := (55 * draw - 103 * cast) * (1 - rise)
-	var head := (20 * draw - 48 * smoothstep(2, 5, t)) * (1 - smoothstep(6, 10, t))
+	var pitch := (55 * draw - 103 * cast) * (1 - rise) + 12 * rise * (1 - settle)
+	var head := 12 * rise * (1 - settle) + (20 * draw - 48 * smoothstep(2, 5, t)) * (1 - smoothstep(6, 10, t))
 	# The elbow stays high behind the load. Past the release the arm drops
 	# to a level reach while the other fist comes back to the chest.
 	var upper := lerpf(lerpf(hold[0], -95, draw), -186 + aim * .5, cast)
@@ -245,7 +245,7 @@ static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 
 
 static func sling_height(t: float) -> float:
-	return .77 - .13 * smoothstep(0, 5, t) + .13 * smoothstep(15, 25, t)
+	return .77 - .13 * smoothstep(0, 5, t) + .13 * smoothstep(9, 17, t)
 
 
 ## A rival thrown from overhead. qD 10288-10320: back over a split stance,
