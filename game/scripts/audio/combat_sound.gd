@@ -83,7 +83,6 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 						event = &"low_contact"
 					elif event == &"punch_light" and point.y >= victim.bodies.Head.global_position.y - .1:
 						event = &"head_contact"
-			_foley(kind, event, ctx)
 			bank.play_event(event, ctx)
 		&"hit":
 			# A held slam has no separate damage signal. Generic prop flashes
@@ -144,26 +143,6 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 				bank.play_event(&"ko_hit", ctx)
 				ctx.delay_ms = 210
 				bank.play_event(&"ko_rays", ctx)
-
-
-## Kung-fu film layers (AU-1/AU-2). Reference string hits keep one level, so a
-## mid-string contact adds a varied wood/leather/cloth tap and eases the
-## studied crack by 5 dB. Only launchers and finishers get the held wood thock.
-## Delay the foley layer to lock onto the main event's measured attack edge.
-func _foley(kind: StringName, event: StringName, ctx: Dictionary) -> void:
-	match event:
-		&"combo_follow":
-			var layer := ctx.duplicate()
-			var offset := float(bank.manifest.get(event, {}).get("onset_offset_ms", 0.0))
-			if offset > 0.0:
-				layer.delay_ms = float(layer.get("delay_ms", 0.0)) + offset
-			bank.play_event(&"tap_punch" if kind == &"punch" else &"tap_kick", layer)
-			ctx.gain_db = float(ctx.get("gain_db", 0)) - 5
-		&"punch_rise", &"kick_launch":
-			var layer := ctx.duplicate()
-			var offset := maxf(0.0, float(bank.manifest.get(event, {}).get("onset_offset_ms", 0.0)))
-			layer.delay_ms = float(layer.get("delay_ms", 0.0)) + (offset if event == &"punch_rise" else 20.0)
-			bank.play_event(&"wood_thump", layer)
 
 
 func _swing(f: Fighter, ctx: Dictionary) -> void:

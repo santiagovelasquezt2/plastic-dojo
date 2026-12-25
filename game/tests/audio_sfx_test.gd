@@ -228,55 +228,53 @@ func _punch_and_ko(hz: int) -> void:
 	var bank: Bank = fx.audio
 	var attacker: ActiveRagdollFighter = Fighter.instantiate()
 	attacker.action = &"punch"
+	# One studied voice per contact. Reference string hits have no added film
+	# layer and no level cut on the follow hit (audit C3; PLAYBOOK AU-1/AU-2
+	# mark both BORROWED-FITS). KYnpr34hca0: opener 0:17.65 at -10.5 LUFS,
+	# follow hits 0:18.05, 0:18.32, 0:18.69 at -10.6, -10.9, -10.0 LUFS.
 	var chain := [&"punch_light", &"combo_follow", &"punch_rise"]
 	for step in chain.size():
 		attacker._combo_step = step
 		fx.sounds.cue(&"punch", Vector3.LEFT, attacker)
-		_check(bank._voices.back().event == chain[step], "punch link %d" % step)
-		if step == 0:
-			_check(bank._voices.filter(func(v): return v.token > 0).size() == 1, "opener stays one voice")
-		else:
-			var layer: StringName = [&"tap_punch", &"wood_thump"][step - 1]
-			_check(bank._voices[-2].event == layer, "foley layer %d" % step)
-			_check(is_equal_approx(bank._voices[-2].due, bank._voices.back().due),
-					"foley locked to punch link %d onset" % step)
+		var live := bank._voices.filter(func(v): return v.token > 0)
+		_check(live.size() == 1 and live[0].event == chain[step], "punch link %d is one voice" % step)
 		bank.stop_all()
 	attacker.action = &"kick"
 	var kick_chain := [&"kick_body", &"combo_follow", &"kick_launch"]
 	for step in kick_chain.size():
 		attacker._combo_step = step
 		fx.sounds.cue(&"kick", Vector3.LEFT, attacker)
-		_check(bank._voices.back().event == kick_chain[step], "kick link %d" % step)
-		if step == 0:
-			_check(bank._voices.filter(func(v): return v.token > 0).size() == 1, "kick opener stays one voice")
-		else:
-			var layer: StringName = [&"tap_kick", &"wood_thump"][step - 1]
-			_check(bank._voices[-2].event == layer, "kick foley layer %d" % step)
+		var live := bank._voices.filter(func(v): return v.token > 0)
+		_check(live.size() == 1 and live[0].event == kick_chain[step], "kick link %d is one voice" % step)
+		bank.stop_all()
+	# stop_all() restarts the seeded take, pitch and level draws, so the
+	# follow hit of a string must equal the same studied event played alone.
+	for kind in [&"punch", &"kick"]:
+		attacker.action = kind
+		attacker._combo_step = 1
+		fx.sounds.cue(kind, Vector3.LEFT, attacker)
+		var follow: Bank.Slot = bank._voices.back()
+		var heard := [follow.event, follow.take, follow.volume_db, follow.pitch_scale, follow.due]
+		bank.stop_all()
+		bank.play_event(&"combo_follow", {position = Vector3.LEFT, source = attacker.get_instance_id()})
+		var alone: Bank.Slot = bank._voices.back()
+		_check(heard == [alone.event, alone.take, alone.volume_db, alone.pitch_scale, alone.due],
+				"%s follow hit keeps the studied level" % kind)
 		bank.stop_all()
 	attacker._combo_step = 0
 	attacker.action = &"heavy_punch"
 	fx.sounds.cue(&"punch", Vector3.LEFT, attacker)
-	_check(bank._voices.back().event == &"punch_rise", "heavy punch route")
-	_check(bank._voices[-2].event == &"wood_thump", "heavy punch wood thump")
+	var heavy := bank._voices.filter(func(v): return v.token > 0)
+	_check(heavy.size() == 1 and heavy[0].event == &"punch_rise", "heavy punch is one voice")
 	attacker.free()
 	bank.stop_all()
-	# Verify AU-2 pitch & dB variation on foley bank and strict peak ceiling.
+	for key in [&"tap_punch", &"tap_kick", &"wood_thump"]:
+		_check(bank.play_event(key) == 0 and bank._voices.all(func(v): return v.token == 0),
+				String(key) + " film layer cannot sound")
+	# The studied strike rows keep their small pitch and level variation.
 	var levels := {}
 	var pitches := {}
-	for key in [&"tap_punch", &"tap_kick", &"wood_thump"]:
-		var row: Dictionary = Bank.foley[key]
-		for file: String in row.files:
-			var wav := load(Bank.DIRECTORY + file) as AudioStreamWAV
-			_check(wav != null, file)
-			if not wav:
-				continue
-			_check(wav.format == AudioStreamWAV.FORMAT_16_BITS and not wav.stereo,
-					file + " uncompressed 16-bit mono")
-			var data := wav.data
-			var pk := 0
-			for i in range(0, data.size(), 2):
-				pk = maxi(pk, absi(data.decode_s16(i)))
-			_check(pk > 0 and pk <= 12600, file + " peak ceiling")
+	for key in [&"punch_light", &"combo_follow", &"kick_body"]:
 		levels.clear()
 		pitches.clear()
 		for i in 12:
@@ -285,7 +283,7 @@ func _punch_and_ko(hz: int) -> void:
 			levels[snappedf(slot.volume_db, 0.01)] = true
 			pitches[snappedf(slot.pitch_scale, 0.001)] = true
 			bank.stop(fid)
-		_check(levels.size() >= 4 and pitches.size() >= 4, String(key) + " AU-2 jitter")
+		_check(levels.size() >= 4 and pitches.size() >= 4, String(key) + " take variation")
 		bank.stop_all()
 
 	# A known future flash can include the pressure lead. An unexpected

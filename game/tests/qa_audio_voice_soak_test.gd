@@ -115,7 +115,7 @@ func _run() -> void:
 func _load_keys() -> void:
 	var probe := SfxBank.new()
 	root.add_child(probe)
-	sfx_keys = SfxBank.manifest.keys() + SfxBank.foley.keys()
+	sfx_keys = SfxBank.manifest.keys()
 	probe.free()
 	voice_keys = voices.manifest.keys()
 	_check(sfx_keys.size() > 40 and voice_keys.size() >= 110, "manifests loaded")

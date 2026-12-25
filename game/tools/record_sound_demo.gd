@@ -122,7 +122,7 @@ func _combo() -> void:
 	_at(4.06, func(): _strike(0, &"kick", Vector2.RIGHT))
 	_at(4.32, func(): _strike(0, &"kick", Vector2.RIGHT))
 	_at(4.58, func(): _strike(0, &"kick", Vector2.RIGHT))
-	# Heavy punch & heavy kick (direct finisher wood_thump + crack)
+	# Heavy punch & heavy kick (direct finisher crack)
 	_at(6.1, _reposition.bind(0.75))
 	_at(6.4, func(): _audition_link(0, &"punch", 0))
 	_at(6.75, func(): _audition_link(0, &"punch", 1))
