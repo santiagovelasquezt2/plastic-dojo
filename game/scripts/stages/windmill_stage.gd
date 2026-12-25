@@ -55,7 +55,11 @@ void fragment() {
 @export var sail_damage := 8
 @export var sail_impulse := 1.18
 const RADIUS := 194.0 / PIXELS_PER_METRE
-const START := deg_to_rad(154.0) # build_stage_windmill.py, sails()
+# build_stage_windmill.py sails() draws blade 0 at 154.7 degrees in drafting
+# space, where Y points down. Godot Y points up, so the angle changes sign:
+# -154.7 = 205.3 degrees, M1 (cOZJkHw1MEw f_00061) end bar at 206 degrees.
+# Local Y offsets of the drafting "side" axis change sign for the same reason.
+const START := deg_to_rad(-154.7)
 var _contacts := Contacts.new()
 var _sails: Array[AnimatableBody3D] = []
 var _hub := Vector3.ZERO
@@ -115,7 +119,7 @@ func _add_sail(index: int) -> void:
 	# Outer timber rail and transverse end ledge. Leave the hub and
 	# fabric clear. The slightly wider sensor sees incoming speed before contact.
 	_rail(sail, sensor, Vector3(0.75 * RADIUS, 0, 0), Vector3(0.5 * RADIUS, 0.13, 0.7))
-	_rail(sail, sensor, Vector3(RADIUS, -3.0/39, 0), Vector3(0.14, 52.0/39, 0.7))
+	_rail(sail, sensor, Vector3(RADIUS, 3.0/39, 0), Vector3(0.14, 52.0/39, 0.7))
 
 
 func _rail(sail: AnimatableBody3D, sensor: Area3D, at: Vector3, size: Vector3) -> void:

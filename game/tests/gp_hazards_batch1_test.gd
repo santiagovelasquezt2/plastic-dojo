@@ -193,12 +193,78 @@ func _glade() -> void:
 		actor.free()
 
 
+# Hub-relative centres of the four drawn end bars, in the rotor's own frame:
+# the outermost vertices of the visible sail timber, one group per blade.
+func _end_bars(wood: MeshInstance3D) -> Array:
+	var points := PackedVector2Array()
+	var reach := 0.0
+	for surface in wood.mesh.get_surface_count():
+		for vertex: Vector3 in wood.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			points.append(Vector2(vertex.x, vertex.y))
+			reach = maxf(reach, points[-1].length())
+	var sums := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+	var counts := [0, 0, 0, 0]
+	var first := INF
+	for point in points:
+		if point.length() < 0.93 * reach:
+			continue
+		if first == INF:
+			first = point.angle()
+		var blade := posmod(roundi(angle_difference(first, point.angle()) / (PI / 2)), 4)
+		sums[blade] += point
+		counts[blade] += 1
+	var bars := []
+	for blade in 4:
+		bars.append(sums[blade] / maxi(1, counts[blade]))
+	return bars
+
+
+# Degrees from the nearest drawn end bar to this sail's end-ledge collider,
+# both seen from the hub in the picture plane. The mesh sits behind the lane
+# and is scaled about the lens axis, which keeps directions.
+func _sail_error(wood: MeshInstance3D, bars: Array, sail: AnimatableBody3D) -> float:
+	var held := Vector2.ZERO
+	for shape: CollisionShape3D in sail.find_children("*", "CollisionShape3D", false, false):
+		if shape.shape.size.y > shape.shape.size.x:
+			var offset := shape.global_position - sail.global_position
+			held = Vector2(offset.x, offset.y)
+	var error := INF
+	for bar: Vector2 in bars:
+		var drawn := wood.global_basis * Vector3(bar.x, bar.y, 0)
+		error = minf(error, absf(rad_to_deg(angle_difference(Vector2(drawn.x, drawn.y).angle(), held.angle()))))
+	return error if held != Vector2.ZERO else INF
+
+
+# Run the mill until its next sail is `lead` degrees short of `heading`
+# (degrees, 0 = level to the right, -90 = straight down). No test depends on
+# the pose that the rotor happens to hold at load.
+func _await_sail(heading: float, lead: float) -> AnimatableBody3D:
+	var step: float = stage.degrees_per_second / hz
+	for tick in 8 * hz:
+		for j in 4:
+			var sail: AnimatableBody3D = stage.get_node("Sail%d" % (j + 1))
+			var axis := sail.global_basis.x
+			var short := rad_to_deg(angle_difference(Vector2(axis.x, axis.y).angle(), deg_to_rad(heading)))
+			if short <= lead and short > lead - step:
+				return sail
+		await physics_frame
+	return null
+
+
 func _motion() -> void:
 	_load_stage("windmill")
 	# M 6390–6720. Unwrap the actual canvas relative to M 6390.
 	var observed := [3, 28, 53, 79, 106, 130, 156, 184, 214, 233, 261, 286]
-	var wood: Node3D = stage.get_node("Scenery/sailwood")
+	var wood: MeshInstance3D = stage.get_node("Scenery/sailwood")
 	var cloth: Node3D = stage.get_node("Scenery/canvas")
+	var bars := _end_bars(wood)
+	# M1 (cOZJkHw1MEw f_00061, the spawn-position plate) has an end bar at
+	# 206 degrees from the hub. The round starts on that picture.
+	var opening := INF
+	for bar: Vector2 in bars:
+		var drawn := wood.global_basis * Vector3(bar.x, bar.y, 0)
+		opening = minf(opening, absf(rad_to_deg(angle_difference(Vector2(drawn.x, drawn.y).angle(), deg_to_rad(206.0)))))
+	_check("M1/end_bar", opening < 2.0, opening)
 	var phase := 3.0
 	var previous := wood.rotation.z
 	for i in observed.size():
@@ -208,10 +274,12 @@ func _motion() -> void:
 		previous = wood.rotation.z
 		_check("M/%d" % (6390 + 30*i), absf(phase - observed[i]) < 6 and
 			wood.transform.is_equal_approx(cloth.transform), phase)
+		# Each contact follows a drawn sail: the end ledge lies on an end bar.
+		# The old case compared node angles against a 154 degree constant and
+		# so passed with every collider 37 degrees off the picture.
 		for j in 4:
-			var sail: AnimatableBody3D = stage.get_node("Sail%d" % (j+1))
-			var error := angle_difference(wood.rotation.z + deg_to_rad(154 + 90*j), sail.rotation.z)
-			_check("sync/%d/%d" % [i,j], absf(rad_to_deg(error)) < 1.0, rad_to_deg(error))
+			var error := _sail_error(wood, bars, stage.get_node("Sail%d" % (j+1)))
+			_check("sync/%d/%d" % [i,j], error < 1.0, error)
 	_load_stage("lion_temple")
 	var pendulum: Area3D = stage.get_node("Pendulum")
 	for side in [-1, 1]:
@@ -241,8 +309,8 @@ func _motion() -> void:
 
 func _ride() -> void:
 	_load_stage("windmill")
-	await _ticks(hz / 2)
-	var sail: AnimatableBody3D = stage.get_node("Sail3")
+	# The next sail that comes level to the right, on its way up.
+	var sail := await _await_sail(0.0, 0.45)
 	var start := sail.to_global(Vector3(3.65, 0.075, 0))
 	var rider := _fighter(start)
 	var tangent := Vector3.BACK.cross(start - sail.global_position) * deg_to_rad(51.77)
@@ -265,6 +333,9 @@ func _impact(label: String, rig: bool, active: bool) -> Vector2:
 			stage.swing_enabled = false
 	var side := 1 if mill else -1
 	var x := -1.05 if mill else -0.44
+	if mill and active:
+		# A sail 26 degrees short of straight down, about to sweep the hub foot.
+		await _await_sail(-90.0, 26.0)
 	var actor: ActiveRagdollFighter
 	var body: RigidBody3D
 	if rig:
