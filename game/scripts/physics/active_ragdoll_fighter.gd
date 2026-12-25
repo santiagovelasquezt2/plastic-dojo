@@ -43,9 +43,9 @@ const POT_HOLD: Array[float] = [-76.0, -206.0, 75.0, 205.0]
 const CRATE_HOLD: Array[float] = [-111.0, -196.0, 109.0, 194.0]
 # rAC 01:06.0. The body folds to the floor in about four 60 Hz ticks, takes the
 # pot at once and is upright again about twelve ticks after the catch.
-const SCOOP_DOWN := 2.5
+const SCOOP_DOWN := 4.0
 const SCOOP_UP := 7.0
-const SCOOP_LOW := 6.0  # earliest rise, so a quick catch still folds all the way
+const SCOOP_LOW := 7.0  # earliest rise, so a quick catch still folds all the way
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
@@ -1496,7 +1496,7 @@ func _window() -> Vector3i:
 	if _flying:
 		return Vector3i(25, 5, 16)
 	if _prop_throw and action == &"throw":
-		return Vector3i(8, 1, 24)
+		return Vector3i(Combat.SLING_RELEASE if _slung else 8, 1, 24)
 	if _combo_step > 0:
 		var link: Vector4i = _links()[_combo_step]
 		return Vector3i(link.y, link.z, link.w - link.y - link.z)
@@ -3576,7 +3576,6 @@ func _pose() -> Array[float]:
 				pose_angles[3] = lerpf(12, 65, extension)
 				pose_angles[4] = lerpf(94, 92 + aim, extension)
 			elif _throw_take == 0:
-				# The eight-tick release stays on the calibrated window.
 				var hold := CRATE_HOLD if held_prop and held_prop.kind == &"crate" else POT_HOLD
 				if held_prop:
 					_lead_palm(held_prop)
@@ -4344,7 +4343,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	if not lead and (_strike == &"kick_heavy" and not _flying or _strike == &"punch_heavy" and _motion.tick <= 11):
 		planted = true
 	elif lead and action == &"throw" and _slung:
-		planted = frame > 20  # rAC 4000-4022: the front foot is off the floor through the sling
+		planted = frame > Combat.SLING_RELEASE + 12  # rAC 4000-4022: the front foot is off the floor through the sling
 	elif not lead and action == &"throw" and _slung:
 		# rAC 3992-4021: from a stand it steps back under the draw, then the
 		# whole sling turns over it.
@@ -4375,7 +4374,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	# On the walk it is caught mid-stride, so it finishes its step under the
 	# draw and is held there against the recoil until the load has left. From a
 	# stand it is held down firmly but not sideways, or the lunge folds up.
-	var sling := not lead and action == &"throw" and _slung and frame < (9 if _sling_walk else 20)
+	var sling := not lead and action == &"throw" and _slung and frame < Combat.SLING_RELEASE + (1 if _sling_walk else 12)
 	if sling and _sling_walk and frame < 4:
 		var back: float = (pelvis.global_position.x - _plants[i].x) * facing
 		if back > .26:

@@ -1948,7 +1948,8 @@ func _drive_recovery(f: int, edge: bool) -> void:
 		if f > 1:
 			prop = _recovery_pot(-.65)
 		p1.press(&"grab", Vector2(1 if f == 1 else -1, -.85))
-	if edge and f in [38, 143]:
+	# Pressed one full wind-up ahead of the releases at 46 and 151.
+	if edge and f in [33, 138]:
 		p1.press(&"throw", Vector2(1, .08))
 	var forward := (f >= 15 and f < 57) or (f >= 114 and f < 179)
 	var retreat := f >= 71 and f < 100

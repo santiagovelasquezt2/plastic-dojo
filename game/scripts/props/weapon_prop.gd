@@ -436,7 +436,8 @@ func _carry_hand() -> void:
 		if _rim_offset != Vector3.ZERO and holder.action == &"throw" and holder._throw_take == 0:
 			# Roll the palm from the upper rim to the back of the load
 			# as both arms extend, keeping shell and hull together.
-			var push := smoothstep(5, 8, holder.frame)
+			var late: float = holder.Combat.SLING_CAST if holder._slung else 0.0
+			var push := smoothstep(5 + late, 8 + late, holder.frame)
 			var height := _rim_height()
 			var reach := Vector3(holder.facing * (height + 0.35), -0.09, 0)
 			# Drawn back, the load hangs under the palm and trails it a little
