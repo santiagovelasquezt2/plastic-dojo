@@ -282,6 +282,7 @@ func _hand_dip(facing: int) -> void:
 	var label := "hand dip facing %d " % facing
 	var fighter := _spawn(0, facing)
 	await _hold(fighter, 1.0, Vector2.ZERO)
+	var rest: float = (await _sample(fighter, Vector2.ZERO)).pelvis
 	var up := Vector2(.35, .93)
 	var tall := 0.0
 	for tick in 2 * hz:
@@ -311,10 +312,11 @@ func _hand_dip(facing: int) -> void:
 	for tick in roundi(.6 * hz):
 		await _pose(fighter, Vector2.LEFT, Vector2.RIGHT)
 	var level := tall - fighter.pelvis.global_position.y
-	print("[POSTURE] %d Hz %sdrop %.3f in %.3f s, up in %.3f s, one hand %.3f, level %.3f" % [hz, label, deep, down, rise, one, level])
+	print("[POSTURE] %d Hz %ships %.3f idle %.3f tall, drop %.3f in %.3f s, up in %.3f s, one hand %.3f, level %.3f" % [hz, label, rest, tall, deep, down, rise, one, level])
 	_check(deep > .27 and deep < .41, label + "depth", deep)
 	_check(down > .05 and down < .20 and rise > .05 and rise < .24, label + "speed", [down, rise])
-	_check(one > .04 and one < deep * .75, label + "one low hand goes part way", one)
+	_check(tall - rest > .05 and tall - rest < .14, label + "raised hands stand tall", tall - rest)
+	_check(one > .10 and one < deep * .8, label + "one low hand goes part way", one)
 	_check(absf(level) < .06, label + "level hands stay up", level)
 	fighter.free_pose = false
 	await _hold(fighter, .8, Vector2.ZERO)

@@ -47,7 +47,7 @@ func _run() -> void:
 		if arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=").split(",")
 	for side in [1, -1]:
-		for section: Callable in [_aim_hands, _circle_sweep, _free_pose, _pose_dip, _ignored, _prop, _neutral]:
+		for section: Callable in [_aim_hands, _circle_sweep, _free_pose, _pose_dip, _handoff, _ignored, _prop, _neutral]:
 			if only.is_empty() or String(section.get_method()).trim_prefix("_") in only:
 				await section.call(side)
 	print("[STICK_ARMS] %s %d Hz assertions=%d failures=%d" % [
@@ -374,9 +374,56 @@ func _pose_dip(side: int) -> void:
 	_check(hands <= .24, "low hands come near the floor", [side, hands])
 	_check(s.drop > 0 and s.drop <= .25 and s.rise > 0 and s.rise <= .32, "dip is quick", [side, s.drop, s.rise])
 	_check(absf(back - tall) < .02, "dip returns", [side, tall, back])
-	_check(mixed > low + .05 and mixed < tall - .02, "one hand low dips part way", [side, low, mixed, tall])
+	# 4FBm7 389.90 and 390.00 s: one hand up, one on the floor, belt .43 to .45 H.
+	_check(mixed >= .40 and mixed <= .47, "one hand low dips part way", [side, low, mixed, tall])
 	_check(drift <= .15 * h, "feet stay near the spot", [side, drift])
 	_check(_finite(a), "finite dip", side)
+
+
+## Arm goals through a punch or a stagger, entered from a held stick or not.
+func _handoff_trace(side: int, state: String, held: bool, pose: bool) -> Array:
+	await _setup(side, 3.0)
+	posing = pose
+	if held:
+		ls = Vector2(-.72, .69) if pose else Vector2.ZERO
+		rs = Vector2(.72, .69)
+	await _go(.8)
+	if state == "punch":
+		a.press(&"punch", Vector2(side, 0))
+	else:
+		a.spawn_shield = 0.0
+		var tier := Fighter.HitTier.HEAVY_STAGGER if state == "heavy" else Fighter.HitTier.LIGHT
+		a.receive_hit(b, 5, Vector3(-side * 2, .5, 0), false, false, tier)
+	var trace := []
+	for i in roundi(.2 * hz):
+		await _frame()
+		# The clip cross-fade takes four 60 Hz ticks.
+		if i >= 6 * hz / 60 and (a.action == &"punch" if state == "punch" else a.in_hitstun()):
+			trace.append([3, 4, 7, 8].map(func(k): return angle_difference(a._last_angles[1], a._last_angles[k])))
+	return trace
+
+
+# 4. A held stick gives the arms up to strikes and flinches at once, and an
+# arm whose own stick rests does not copy the other one.
+func _handoff(side: int) -> void:
+	for state in ["punch", "light", "heavy"]:
+		var base := await _handoff_trace(side, state, false, false)
+		for pose in [true, false]:
+			var moved := await _handoff_trace(side, state, true, pose)
+			var worst := 0.0
+			for i in mini(base.size(), moved.size()):
+				for k in 4:
+					worst = maxf(worst, absf(rad_to_deg(angle_difference(base[i][k], moved[i][k]))))
+			_note("handoff side=%d %s pose=%s samples=%d/%d worst_deg=%.1f" % [side, state, pose, base.size(), moved.size(), worst])
+			_check(base.size() > 0 and moved.size() > 0 and worst <= 12.0, "stick gives way to " + state, [side, pose, worst])
+	for left in [true, false]:
+		var idle := []
+		for d: Vector2 in [Vector2(0, 1), Vector2(1 if left else -1, 0), Vector2(0, -1)]:
+			await _pose_trace(side, Vector2.ZERO if left else d, d if left else Vector2.ZERO)
+			idle.append(_posed(left) - _shoulder(a, not left))
+		var spread := maxf(idle[0].distance_to(idle[1]), idle[0].distance_to(idle[2]))
+		_note("idle arm side=%d %s spread=%.3f" % [side, "ls" if left else "rs", spread])
+		_check(spread <= .15, "resting stick leaves its arm alone", [side, left, spread])
 
 
 func _snapshot(f: Fighter) -> Array:

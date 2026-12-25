@@ -280,7 +280,7 @@ func _lotus(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	var directed := fighter.action != &"" and fighter.action == ActiveRagdollFighter.Motion.directed_take
 	var planted := front and (_throw_guard > 0 or fighter.action in [&"taunt", &"victory", &"lightning_ball", &"slam"])
-	var posing := front and fighter.free_pose and fighter.action == &"" and _throw_guard == 0
+	var posing := front and fighter.free_pose and fighter.pose_ready() and _throw_guard == 0
 	var t := fighter._action_tick
 	var shift := 0.0
 	var reach := .086
@@ -590,7 +590,7 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 	else:
 		_throw_guard = 0
 	# 4FBm7 364-390 s. Free Pose faces the player, feet planted, arms wide.
-	var posing := fighter.free_pose and fighter.action == &"" and fighter.grounded and not fighter.knocked_down
+	var posing := fighter.free_pose and fighter.grounded and fighter.pose_ready()
 	front = front or _throw_guard > 0 or posing
 	var turning := _frontal > 0.0
 	_frontal = move_toward(_frontal, 1.0 if front else 0.0, dt * 10.0)

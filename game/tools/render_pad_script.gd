@@ -45,6 +45,7 @@ func _run() -> void:
 		var shift := Vector3(float(play.from) - who.pelvis.global_position.x, .1, 0)
 		for body: RigidBody3D in who.bodies.values():
 			body.global_position += shift
+		who._idle_x = who.pelvis.global_position.x # Or the stance walks back to the spawn.
 		for tick in 60:
 			await physics_frame
 	var prop: WeaponProp = null

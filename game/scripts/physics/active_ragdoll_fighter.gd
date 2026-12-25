@@ -333,6 +333,7 @@ var _load_struck: Dictionary[Node, float] = {}
 var _arm_aim := Vector2.ZERO
 var _pose_left := Vector2.ZERO
 var _pose_right := Vector2.ZERO
+var _dip_now := Vector2.ZERO  # eased weight and belt height, see _dip
 # Left-stick posture of a standing body: x leans, y stretches or crouches.
 const POSTURE_TAU := 0.06
 # 4FBm7 364-390 s: the belt rides on the mean height of the two hands,
@@ -741,6 +742,7 @@ func _stick_tick(dt: float) -> void:
 	_staff_tick(dt)
 	_posture_tick(dt)
 	_sweep_tick(dt)
+	_dip_tick(dt)
 	_struggle_tick(dt)
 	_aim_tick(dt)
 
@@ -768,7 +770,9 @@ func _posing_stance() -> bool:
 func _posture_height() -> float:
 	if not _posing_stance():
 		return 0.0
-	return _posture.y * ((STAFF_STAND if _has_staff() else POSTURE_UP) if _posture.y > 0 else POSTURE_DOWN)
+	if _posture.y <= 0:
+		return _posture.y * POSTURE_DOWN
+	return _posture.y * (STAFF_STAND if _has_staff() else POSE_STAND if free_pose else POSTURE_UP)
 
 
 # Bend the oriented motor targets. The joints still do all the moving.
@@ -817,21 +821,31 @@ func _dip() -> Vector2:
 	if tilt == 0 or action != &"":
 		return Vector2.ZERO
 	# The sticks measure from the neck. Full tilt down is the floor.
-	var mean := (_pose_left.y + _pose_right.y) * .5
-	var hands := HANDS_LEVEL * (1.0 + mean) if mean < 0 else HANDS_LEVEL + ARM_SPAN * mean
+	var hands := 0.0
+	for y: float in [_pose_left.y, _pose_right.y]:
+		hands += .5 * (HANDS_LEVEL * (1.0 + y) if y < 0 else HANDS_LEVEL + ARM_SPAN * y)
 	return Vector2(smoothstep(0, .3, tilt), minf(DIP_LOW + DIP_FOLLOW * hands, DIP_HIGH))
 
 
+# Ease the hand-over, or the belt is thrown up when a strike ends a squat.
+func _dip_tick(dt: float) -> void:
+	var goal := _dip()
+	if goal.x > 0:
+		_dip_now.y = goal.y if _dip_now.x == 0 else lerpf(_dip_now.y, goal.y, Stick.exp_alpha(dt, .015))
+	_dip_now.x = lerpf(_dip_now.x, goal.x, Stick.exp_alpha(dt, .03))
+	if knocked_down or not grounded or (goal.x == 0 and _dip_now.x < 1e-3):
+		_dip_now = Vector2.ZERO
+
+
 func _apply_dip(angles: Array[float]) -> void:
-	var dip := _dip()
-	if dip.x == 0:
+	if _dip_now.x == 0 or _dip().x == 0:
 		return
-	var low := smoothstep(_ground_height(), DIP_LOW, dip.y) * dip.x
+	var low := smoothstep(_ground_height(), DIP_LOW, _dip_now.y) * _dip_now.x
 	if not is_instance_valid(carrying):
 		_lean_trunk(angles, -DIP_LEAN * low * facing)
 	# Walking legs keep their gait and only fold.
 	if is_zero_approx(_axis):
-		_plant_legs(angles, dip.x)
+		_plant_legs(angles, _dip_now.x)
 
 
 # WP3: RS manipulation of a held opponent or prop (design section B).
@@ -853,6 +867,14 @@ func _sweep_tick(dt: float) -> void:
 	var aiming := _rs if live and _arms_free() and not free_pose else Vector2.ZERO
 	_arm_aim = _ease_stick(_arm_aim, aiming, alpha)
 	var posing := live and free_pose
+	if not pose_ready():
+		# A strike or reaction owns the arms from its first tick. The clip
+		# cross-fade hides the hand-over.
+		posing = false
+		_pose_left = Vector2.ZERO
+		_pose_right = Vector2.ZERO
+		if not is_instance_valid(carrying):
+			_arm_aim = Vector2.ZERO
 	_pose_left = _ease_stick(_pose_left, _ls if posing else Vector2.ZERO, alpha)
 	_pose_right = _ease_stick(_pose_right, _rs if posing else Vector2.ZERO, alpha)
 
@@ -862,12 +884,17 @@ static func _ease_stick(from: Vector2, to: Vector2, alpha: float) -> Vector2:
 	return Vector2.ZERO if to == Vector2.ZERO and next.length_squared() < 1e-4 else next
 
 
-## The arms answer the right stick when no move, load or reaction owns them.
-func _arms_free() -> bool:
+## No move, load or reaction owns the arms.
+func pose_ready() -> bool:
 	return action == &"" and _hit_state < 0 and _getup_clip == &"" and health > 0 \
 			and not knocked_down and _wall_brace == 0 and _pending_pop == Vector3.ZERO \
 			and not is_instance_valid(carrying) and not is_instance_valid(held_by) \
-			and not is_instance_valid(grip) and not has_melee_weapon() and direction_track == null
+			and not is_instance_valid(grip)
+
+
+## The empty arms answer the right stick.
+func _arms_free() -> bool:
+	return pose_ready() and not has_melee_weapon() and direction_track == null
 
 
 # Any stick axis thrown from side to side works the hold loose.
@@ -3929,7 +3956,7 @@ func _pose() -> Array[float]:
 			rear_shin = -50
 			rear_upper = -50
 			rear_lower = -75
-	if free_pose and action == &"":
+	if free_pose and action == &"" and not _sticks_live():
 		upper = pose_sticks.x
 		lower = upper + 12
 		rear_upper = pose_sticks.y
@@ -4143,7 +4170,9 @@ func _stick_pose(angles: Array[float]) -> Array[float]:
 		# neck. The fighter faces the player, so pushing both apart opens the arms.
 		var neck := bodies.Torso.to_global(_anchors[2] - _rest[1])
 		for arm: int in [3, 7]:
-			var stick := _pose_left if arm == 3 else _pose_right
+			# The right stick swings a weapon, so it takes the hand that holds it.
+			var swap := is_instance_valid(held_prop) and held_prop._hand == bodies.LowerArmR
+			var stick := _pose_left if (arm == 3) != swap else _pose_right
 			# Full tilt is the end of the reach on every bearing.
 			var reach := _arm_reach(arm, neck, stick.normalized())
 			var goal := neck + Vector3(stick.x, stick.y, 0) * reach - _shoulder(arm)
@@ -4576,7 +4605,7 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if _flying and _jumping:
 		accel.x = ((5.35 + smoothstep(8, 20, _motion.tick) * 1.25) * facing - velocity.x) * 21
 	if grounded or action == &"meditate":
-		var dip := _dip()
+		var dip := _dip_now
 		var height := lerpf(lerpf(_ground_height(), .30, _scoop_weight()) + _posture_height(), dip.y, dip.x)
 		var error := height + _ground_y - pelvis.global_position.y
 		var braking := -100.0 if _rise_time > 0 or _motion.clip == Motion.JUMP or _scoop_weight() > 0 or dip.x > 0 else -25.0
