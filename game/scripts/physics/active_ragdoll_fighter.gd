@@ -43,7 +43,6 @@ const CRATE_HOLD: Array[float] = [-111.0, -196.0, 109.0, 194.0]
 const SCOOP_DOWN := 2.5
 const SCOOP_UP := 7.0
 const SCOOP_LOW := 6.0  # earliest rise, so a quick catch still folds all the way
-const SCOOP_LIFT := 8.0  # the head is back up nine ticks after the catch
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
@@ -3477,7 +3476,7 @@ func _pose() -> Array[float]:
 				return _oriented(pose_angles)
 			# T3965 pickup fold, T3977–3989 front-facing bracket. The
 			# two forearms turn in toward the rim as the feet pass.
-			var fold := 1 - smoothstep(0, SCOOP_LIFT, _carry_clock)
+			var fold := 1 - smoothstep(0, CARRY_LIFT_TICKS, _carry_clock)
 			var land := _carry_landing()
 			lean = -5 - 29 * fold - 23 * land
 			pose_angles[0] = lean * .4
@@ -3979,7 +3978,7 @@ func _ground_height() -> float:
 		Motion.TAUNT:
 			return .835 + .016 * sin(frame * .25) if action == &"taunt" else clampf(y + datum, .71, .86)
 		Motion.CARRY:
-			var crouch := maxf(1 - smoothstep(0, SCOOP_LIFT, _carry_clock), _carry_landing())
+			var crouch := maxf(1 - smoothstep(0, CARRY_LIFT_TICKS, _carry_clock), _carry_landing())
 			return .75 - .26 * crouch
 		Motion.WHIP:
 			return .77 if absf(_axis) < .05 else clampf(y + datum, .55, .83)
@@ -4274,8 +4273,6 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		planted = true
 	elif not lead and action == &"throw" and _slung:
 		planted = true  # rAC 4000-4021: the whole sling turns over this foot
-	elif lead and action == &"throw" and _slung:
-		planted = frame > 20  # rAC 4000-4022: the front foot is off the floor through the sling
 	elif not lead and action == &"throw" and _throw_take < 0:
 		planted = _prop_throw or frame >= 9  # it steps back under the wind-up, then takes the drive
 	if _strike == Motion.COMBO or (_strike == &"kick_heavy" and not _flying):
