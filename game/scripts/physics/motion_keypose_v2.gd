@@ -189,12 +189,17 @@ class Pose:
 		return take[2]
 
 	func targets() -> Array[float]:
-		var frame := floori(tick)
+		var at := tick
+		if clip == &"punch_light":
+			# The elbow opens about three ticks behind its motor. Aim ahead so
+			# the arm is straight as the hit window opens at tick 5.
+			at += 3.0 * smoothstep(0, 2, tick) * (1.0 - smoothstep(12, 18, tick))
+		var frame := floori(at)
 		var a: Array = track[frame]
 		var b: Array = track[mini(frame + 1, take[1])]
 		var out: Array[float] = []
 		for i in a.size():
-			var local := lerpf(a[i], b[i], tick - frame)
+			var local := lerpf(a[i], b[i], at - frame)
 			out.append(local if i == 0 else out[PARENT[i]] + local)
 		if closure_w != 0.0:
 			for i in closure.size():

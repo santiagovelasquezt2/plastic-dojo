@@ -10,10 +10,10 @@ import numpy as np
 FONT = ImageFont.load_default(17)
 # label, reference still, our tick, reference standing height in px, optional reference centre
 SHEETS = {
-    'pot': ('pot_turn', [('reach +5', 'T3962', 9, 178), ('reach +8', 'T3965', 12, 178),
-                         ('reach +14', 'T3971', 18, 178), ('reach +17', 'T3974', 21, 178),
-                         ('reach +20', 'T3977', 24, 178),
-                         ('carry', 'T3986', 30, 178), ('deepest draw', 'T4003', 42, 178), ('swing', 'T4006', 44, 178),
+    'pot': ('pot_turn', [('reach +5', 'T3962', 9, 178), ('reach +8', 'T3965', 12, 178, (785, 500)),
+                         ('reach +14', 'T3971', 18, 178), ('reach +17', 'T3974', 21, 178, (765, 485)),
+                         ('reach +20', 'T3977', 24, 178, (735, 475)),
+                         ('carry', 'T3986', 30, 178, (675, 478)), ('deepest draw', 'T4003', 42, 178), ('swing', 'T4006', 44, 178),
                          ('release', 'T4008', 46, 178), ('+3', 'T4011', 48, 178), ('+5 knee peak', 'T4013', 51, 178),
                          ('+8', 'T4016', 54, 178)]),
     'chain': ('chain', [('jab, full', 'T6586', 14, 273), ('cross, wind-up', 'T6593', 24, 273), ('cross, full', 'T6596', 28, 273),
@@ -28,16 +28,17 @@ SHEETS = {
 }
 
 
-def hat_and_trousers(im):
-    a = np.asarray(im).astype(int)
+def hat_and_trousers(im, box=(0, 150, 1280, 720)):
+    """Centre of the tutorial fighter: pink hat over blue trousers."""
+    a = np.asarray(im.crop(box)).astype(int)
     pink = (a[..., 0] > 140) & (a[..., 1] < 90) & (a[..., 2] > 80)
-    blue = (a[..., 2] > 130) & (a[..., 0] < 90) & (a[..., 1] < 140)
-    blue[:250], pink[:250] = False, False  # the HUD row has blue chi orbs
+    blue = (a[..., 2] > 90) & (a[..., 2] > a[..., 0] * 1.6) & (a[..., 2] > a[..., 1] * 1.4)
     best = np.argwhere(blue)
     cx, cy = np.median(best[:, 1]), np.median(best[:, 0])
     near = np.argwhere(pink | blue)
     near = near[(abs(near[:, 1] - cx) < 110) & (abs(near[:, 0] - cy) < 170)]
-    return float(np.percentile(near[:, 1], [3, 97]).mean()), float(np.percentile(near[:, 0], [3, 97]).mean())
+    return (box[0] + float(np.percentile(near[:, 1], [3, 97]).mean()),
+            box[1] + float(np.percentile(near[:, 0], [3, 97]).mean()))
 
 
 def main():
@@ -48,7 +49,8 @@ def main():
     draw = ImageDraw.Draw(sheet)
     for i, (label, still, tick, height, *centre) in enumerate(pairs):
         im = Image.open(f'{sys.argv[2]}/{still}.jpg').convert('RGB')
-        x, y = centre[0] if centre else hat_and_trousers(im)
+        x, y = centre[0] if centre else hat_and_trousers(
+            im, (520, 330, 960, 640) if move == 'pot_turn' else (0, 150, 1280, 720))
         half = height * .85
         left = im.crop((int(x - half), int(y - half), int(x + half), int(y + half))).resize((size, size), 3)
         ours = Image.open(f'{sys.argv[3]}/{move}/t{tick:03d}.jpg').convert('RGB')
