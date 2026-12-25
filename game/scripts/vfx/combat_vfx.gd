@@ -112,8 +112,9 @@ var _surface_material: StandardMaterial3D
 var _surface_open := false
 var _serial := 0
 var _center: Vector3
-# Calls of advance() in one 60 Hz frame. track() leaves one trail smear per
-# call, so this is also the count of smears on the path of one 60 Hz frame.
+# Calls of advance() in one 60 Hz frame. A weapon calls track() one time for
+# each call of advance(), and each call of track() leaves one trail smear.
+# Thus this is also the count of smears on the path of one 60 Hz frame.
 var _ticks_per_frame := Engine.physics_ticks_per_second / 60.0
 
 
@@ -1127,8 +1128,8 @@ func _draw_burst(effect: Effect) -> void:
 ##   w(fade) + w(fade - s) + ... + w(fade - (ticks - 1) * s) = fade * fade
 ## with s = 1 / (ticks * length), the fade that a smear loses in one tick.
 ## The quadratic below is the exact solution. At 60 Hz it is fade * fade.
-## The old weight, fade * fade / ticks, ignored that the later smears of a
-## frame are older and thus dimmer: the 120 Hz trail was 15 % too dark.
+## The old weight, fade * fade / ticks, ignored that all but one of these
+## smears are older and thus dimmer: the 120 Hz trail was 15 % too dark.
 static func trail_weight(fade: float, length: float, ticks: float) -> float:
 	var lag := (ticks - 1.0) / (ticks * length)
 	return (fade * fade + fade * lag + lag * (ticks - 2.0) / (6.0 * ticks * length)) / ticks
