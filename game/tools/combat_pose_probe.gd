@@ -2,7 +2,8 @@ extends SceneTree
 ## Play one combat move and log every limb in the convention of the reference
 ## studies: degrees, mirrored to face right, limbs from hanging, + to the front.
 ## Trunk and head: + leans back. One row per 60 Hz tick.
-## --move id [--out dir --shots 0,5,9] [--width 4.2] [--who 0|1]
+## --move id [--out dir --shots 0,5,9] [--width 4.2] [--who 0|1] [--flip 1]
+## --flip hands the move to the right fighter, who faces left.
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const POT := preload("res://scenes/props/clay_pot.tscn")
 const PARTS := [&"Torso", &"Head", &"UpperArmL", &"LowerArmL", &"UpperArmR", &"LowerArmR",
@@ -21,6 +22,7 @@ const MOVES := {
 	"launch": {"gap": .99, "ticks": 170, "cues": [[0, 0, "heavy_kick", [1, .21]]]},
 	"throw": {"gap": .86, "ticks": 170, "cues": [[0, 0, "grab", [1, 0]], [60, 0, "throw", [1, .2]]]},
 	"pot": {"gap": 4.0, "ticks": 90, "pot": .7, "cues": [[4, 0, "grab", [0, 0]], [38, 0, "throw", [1, 0]]]},
+	"pot_turn": {"gap": 4.0, "ticks": 80, "pot": -.7, "cues": [[4, 0, "grab", [-1, 0]], [38, 0, "throw", [-1, 0]]]},
 }
 var arena: Node
 var lens: Camera3D
@@ -59,8 +61,11 @@ func _run() -> void:
 	# Stand the pair in the open, left fighter facing right.
 	var left: ActiveRagdollFighter = team[0] if team[0].facing > 0 else team[1]
 	team = [left, team[1] if left == team[0] else team[0]]
-	var shift: float = left.pelvis.global_position.x + play.gap - team[1].pelvis.global_position.x
-	for part: RigidBody3D in team[1]._parts:
+	if _option("--flip", "0") == "1":
+		team.reverse()
+	var other: ActiveRagdollFighter = team[1]
+	var shift: float = team[0].pelvis.global_position.x + play.gap * team[0].facing - other.pelvis.global_position.x
+	for part: RigidBody3D in other._parts:
 		part.global_position.x += shift
 	for i in 45 * step:
 		await physics_frame
@@ -68,7 +73,7 @@ func _run() -> void:
 	if play.has("pot"):
 		prop = POT.instantiate()
 		arena.add_child(prop)
-		prop.global_position = left.pelvis.global_position + Vector3(play.pot, -.3, 0)
+		prop.global_position = team[0].pelvis.global_position + Vector3(play.pot, -.3, 0)
 		for i in 20 * step:
 			await physics_frame
 	if out:
@@ -88,7 +93,7 @@ func _run() -> void:
 		for i in step:
 			await physics_frame
 		for id in 2:
-			_row(t, id, team[id], prop)
+			_row(t, id, team[id], prop if is_instance_valid(prop) else null)
 		if out and t in shots:
 			var hip: Vector3 = team[subject].pelvis.global_position
 			lens.current = true

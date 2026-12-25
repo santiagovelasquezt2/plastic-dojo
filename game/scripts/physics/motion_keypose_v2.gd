@@ -307,7 +307,7 @@ class Pose:
 				out[i + 1] = out[i] - absf(bend)
 		if clip == IDLE:
 			out[4] -= 25
-		if clip in [&"punch_heavy", &"kick_heavy"]:
+		if clip in [&"punch_light", &"punch_heavy", &"kick_heavy"]:
 			var neck := wrapf(out[2] - out[1], -180, 180)
 			if neck < -12:
 				out[2] = out[1] - 12 + (neck + 12) * 0.32
@@ -519,6 +519,10 @@ static func sample(id: StringName, tick: float) -> Pose:
 		if directed_take == &"victory" and p.tick >= 57:
 			var beat := fposmod(p.tick - 57, VICTORY_PERIOD)
 			p.root.y = -0.08 * smoothstep(32, 40, beat) * (1.0 - smoothstep(40, 52, beat))
+	# T 6586-6596. The jab lunges onto the foot below the striking fist. The
+	# study tracked that shoe as the far leg, so swap the pair and its plants.
+	if id == &"punch_light":
+		p.mirror_legs = true
 	if id == RUN and p.tick >= LOOP_START[RUN]:
 		_close(p, (p.tick - LOOP_START[RUN]) / PERIOD[RUN])
 	return p

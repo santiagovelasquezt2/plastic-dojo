@@ -40,9 +40,10 @@ const POT_HOLD: Array[float] = [-76.0, -206.0, 75.0, 205.0]
 const CRATE_HOLD: Array[float] = [-111.0, -196.0, 109.0, 194.0]
 # rAC 01:06.0. The body folds to the floor in about four 60 Hz ticks, takes the
 # pot at once and is upright again about twelve ticks after the catch.
-const SCOOP_DOWN := 4.0
-const SCOOP_UP := 9.0
-const SCOOP_LOW := 7.0  # earliest rise, so a quick catch still folds all the way
+const SCOOP_DOWN := 2.5
+const SCOOP_UP := 7.0
+const SCOOP_LOW := 6.0  # earliest rise, so a quick catch still folds all the way
+const SCOOP_LIFT := 8.0  # the head is back up nine ticks after the catch
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
@@ -3473,7 +3474,7 @@ func _pose() -> Array[float]:
 				return _oriented(pose_angles)
 			# T3965 pickup fold, T3977–3989 front-facing bracket. The
 			# two forearms turn in toward the rim as the feet pass.
-			var fold := 1 - smoothstep(0, CARRY_LIFT_TICKS, _carry_clock)
+			var fold := 1 - smoothstep(0, SCOOP_LIFT, _carry_clock)
 			var land := _carry_landing()
 			lean = -5 - 29 * fold - 23 * land
 			pose_angles[0] = lean * .4
@@ -3503,20 +3504,8 @@ func _pose() -> Array[float]:
 				pose_angles[4] = lerpf(94, 92 + aim, extension)
 			elif _throw_take == 0:
 				# The eight-tick release stays on the calibrated window.
-				# Extend both arms and retain the lunge through the break.
-				var back := smoothstep(0, 3, frame)
-				var cast := smoothstep(3, 8, frame)
-				var recover := smoothstep(14, 24, frame)
-				lean = (31 * back - 63 * cast) * (1 - recover)
 				var hold := CRATE_HOLD if held_prop and held_prop.kind == &"crate" else POT_HOLD
-				upper = lerpf(lerpf(hold[0], -128, back), -147, cast)
-				lower = lerpf(lerpf(hold[1], -178, back), -269 + aim * .5, cast)
-				rear_upper = lerpf(lerpf(hold[2], 101, back), 76, cast)
-				rear_lower = lerpf(lerpf(hold[3], 194, back), 112 + aim * .5, cast)
-				return _oriented([lean * .4, lean, lean * .45, lerpf(rear_upper, -5, recover),
-					lerpf(rear_lower, 129, recover), -20 * cast * (1 - recover), -39,
-					lerpf(upper, 43, recover), lerpf(lower, -94, recover),
-					32 + 35 * cast * (1 - recover), -15])
+				return _oriented(Combat.sling(frame, aim, hold))
 			elif _throw_take == 1:
 				# Q6 3367–72. Draw behind the near shoulder, extend past
 				# the brim, then let the hand fall before returning to guard.
@@ -3740,25 +3729,7 @@ func _pose() -> Array[float]:
 				upper += aim * 0.5 * smoothstep(45, 90, aim)
 			lower = upper + 14
 	if action == &"throw" and not _prop_throw:
-		var draw := smoothstep(0, 7, frame)
-		var cast := smoothstep(9, 19, frame)
-		var guard := smoothstep(20, 27, frame)
-		var settle := smoothstep(28, 38, frame)
-		var down := smoothstep(0, .7, -_direction.y)
-		lean = (14 * draw - 37 * cast) * (1 - guard)
-		head = lean * .48
-		upper = lerpf(129 + 15 * draw, 112 - 68 * down, cast)
-		lower = lerpf(170 + 22 * draw, 124 - 78 * down, cast)
-		rear_upper = lerpf(136 + 15 * draw, 121 - 75 * down, cast)
-		rear_lower = lerpf(194 + 9 * draw, 140 - 90 * down, cast)
-		upper = lerpf(upper, 74 - 34 * settle, guard)
-		lower = lerpf(lower, 169 - 33 * settle, guard)
-		rear_upper = lerpf(rear_upper, 89 - 82 * settle, guard)
-		rear_lower = lerpf(rear_lower, 188 - 55 * settle, guard)
-		thigh = 23 + 30 * cast - 20 * guard
-		shin = -6
-		rear_thigh = -13 * cast
-		rear_shin = -26 - 15 * cast
+		return _oriented(Combat.heave(frame, smoothstep(0, .7, -_direction.y)))
 	if holding_prop and action != &"throw":
 		lean = 0
 		head = 0
@@ -3986,13 +3957,15 @@ func _ground_height() -> float:
 		Motion.TAUNT:
 			return .835 + .016 * sin(frame * .25) if action == &"taunt" else clampf(y + datum, .71, .86)
 		Motion.CARRY:
-			var crouch := maxf(1 - smoothstep(0, CARRY_LIFT_TICKS, _carry_clock), _carry_landing())
+			var crouch := maxf(1 - smoothstep(0, SCOOP_LIFT, _carry_clock), _carry_landing())
 			return .75 - .26 * crouch
 		Motion.WHIP:
 			return .77 if absf(_axis) < .05 else clampf(y + datum, .55, .83)
 		Motion.LIGHTNING, Motion.PROP_THROW:
 			if action == &"lightning_ball" and _action_tick >= 24:
 				return lerpf(0.7, 0.79, smoothstep(24, 36, _action_tick))
+			if action == &"throw" and _throw_take == 0 and grounded:
+				return Combat.sling_height(frame)
 			return clampf(y + datum, 0.32, 0.86)
 		Motion.PRONE:
 			if _sweep_rise:

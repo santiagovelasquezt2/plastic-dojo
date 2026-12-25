@@ -21,21 +21,29 @@ static func guard(aim: float, held: bool) -> Array[float]:
 
 
 static func punch(t: float, aim: float, cross: bool) -> Array[float]:
+	# T 6576-6614. The jab squares up over a lifted back foot. The cross lunges
+	# off a straight back leg with the chin down. The free fist stays at the jaw.
 	var reach := smoothstep(0, 3 if cross else 5, t)
 	var settle := smoothstep(15, 22, t)
 	var drive := reach * (1 - settle)
-	var pitch := lerpf(5, -30 if cross else -23, drive)
-	var upper := lerpf(24, (88 if cross else 109) + aim, drive)
-	var lower := lerpf(131, (94 if cross else 98) + aim, drive)
-	var back := lerpf(32, -21, drive)
-	var wrist := lerpf(121, 70, drive)
-	return [pitch * .38, pitch, pitch * .55, upper if cross else back, lower if cross else wrist,
-		-12 - 19 * drive, -33 - 10 * drive, back if cross else upper, wrist if cross else lower,
-		42 + 32 * drive, -18 + 17 * drive]
+	var pitch := lerpf(5, -26 if cross else -20, drive)
+	var upper := lerpf(24, (93 if cross else 105) + aim, drive)
+	var lower := lerpf(131, (100 if cross else 98) + aim, drive)
+	var back := lerpf(32, -4, drive)
+	var wrist := lerpf(121, 128, drive)
+	return [pitch * .38, pitch, pitch * (1.5 if cross else 1.2), upper if cross else back, lower if cross else wrist,
+		-12 - (32 if cross else 19) * drive, -33 - 10 * drive, back if cross else upper, wrist if cross else lower,
+		42 + (18 if cross else 32) * drive, -18 - (10 if cross else 2) * drive]
 
 
 static func heavy_punch(t: float, aim: float) -> Array[float]:
 	var goals := punch(t, aim, false)
+	# T 2656-2664. A wide split with the brim nearly on edge behind the fist.
+	var lunge := smoothstep(0, 5, t) * (1 - smoothstep(14, 21, t))
+	goals[2] -= 22 * lunge
+	goals[5] = lerpf(goals[5], -48, lunge)
+	goals[6] = lerpf(goals[6], -42, lunge)
+	goals[10] = lerpf(goals[10], -27, lunge)
 	# T 2672–2682. The far arm passes the withdrawing hand as the
 	# back foot steps in. Only the first fist carries the hit window.
 	var transfer := smoothstep(15, 21, t)
@@ -54,14 +62,16 @@ static func heavy_punch(t: float, aim: float) -> Array[float]:
 
 
 static func uppercut(t: float, aim: float) -> Array[float]:
-	# Reach through the ribs before straightening the elbow above the brim.
-	var lift := smoothstep(2, 8, t)
-	var guard_return := smoothstep(10, 20, t)
+	# T 6545-6564. From a low crouch the fist goes dead vertical while the back
+	# leg stays pinned far behind and the front knee rises. The brim tips back.
+	var lift := smoothstep(1, 7, t)
+	var guard_return := smoothstep(11, 21, t)
 	var pitch := -31 + 45 * lift - 19 * guard_return
-	return [pitch * .38, pitch, -16 + 24 * lift - 9 * guard_return,
-		-28 + 52 * guard_return, 13 + 117 * guard_return, -27 + 32 * lift,
-		-51 + 35 * lift, 68 + 96 * lift - 122 * guard_return + aim,
-		82 + 92 * lift - 48 * guard_return + aim, 90 - 70 * lift + 24 * guard_return, -12]
+	return [pitch * .38, pitch, -30 + 72 * lift - 43 * guard_return,
+		-28 + 52 * guard_return, 13 + 117 * guard_return, -58 + 10 * lift + 53 * guard_return,
+		-62 + 16 * lift + 30 * guard_return, 68 + 114 * lift - 140 * guard_return + aim,
+		82 + 103 * lift - 59 * guard_return + aim, 50 + 24 * lift - 30 * guard_return,
+		-30 + 24 * lift - 6 * guard_return]
 
 
 static func pass_under(t: float) -> Array[float]:
@@ -101,23 +111,23 @@ static func kick(t: float, aim: float, rear: bool) -> Array[float]:
 	var drive := smoothstep(0, 3, t)
 	var rise := smoothstep(3, 7, t)
 	var retract := smoothstep(12, 18, t)
-	var pitch := (42 * drive + rise) * (1 - retract)
+	var pitch := (46 * drive + rise) * (1 - retract)
 	var thigh := lerpf(64 + 37 * drive + 11 * rise + aim, 52, retract)
 	var shin := lerpf(-38 + 128 * drive + 19 * rise + aim, -32, retract)
 	var pivot := 51 - 36 * retract
 	var sole := -48 + 18 * retract
-	return [pitch * .38, pitch, pitch * .21, -28 + 52 * retract, -19 + 145 * retract,
+	return [pitch * .38, pitch, pitch * .45, -28 + 52 * retract, -19 + 145 * retract,
 		thigh if rear else pivot, shin if rear else sole, 98 - 63 * retract, 117 + 9 * retract,
 		pivot if rear else thigh, sole if rear else shin]
 
 
 static func flinch(t: float) -> Array[float]:
-	# A high contact snaps the head after the shoulders, without taking
-	# either knee out of the stance or driving the hands through the body.
-	var recoil := smoothstep(0, 3, t) * (1 - smoothstep(8, 19, t))
-	var nod := smoothstep(1, 5, t) * (1 - smoothstep(9, 18, t))
-	return [6 * recoil, 22 * recoil, 32 * nod, 19 - 13 * recoil, 118 - 18 * recoil,
-		5, -25, 43 - 14 * recoil, 124 - 16 * recoil, 35, -8]
+	# S 6406-6426. The head snaps, the chest follows about four ticks later and
+	# the arms trail out wide. Both feet keep the stance.
+	var recoil := smoothstep(0, 6, t) * (1 - smoothstep(8, 19, t))
+	var nod := smoothstep(0, 4, t) * (1 - smoothstep(9, 18, t))
+	return [16 * recoil, 44 * recoil, 40 * nod, 19 - 43 * recoil, 118 + 28 * recoil,
+		5, -25, 43 + 42 * recoil, 124 - 40 * recoil, 35 + 22 * recoil, -8]
 
 
 static func flight(t: float, loft: bool) -> Array[float]:
@@ -197,3 +207,57 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 		106.0 - 114.0 * plant, 20.0 - 48.0 * plant,
 		100.0 - 64.0 * plant, 156.0 - 24.0 * plant,
 		lead_hip, lead_hip - lead_knee]
+
+
+## Pot or crate thrown from both hands. rAC 01:06.6-01:07.1 (3992-4022).
+## The trunk leans away over a long back leg and takes the load behind the hip,
+## then swings it level past the chest. The front foot stays off the floor and
+## its knee peaks five ticks after the release at frame 8.
+## hold: lead upper/lower and rear upper/lower arm while carrying.
+static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
+	var draw := smoothstep(0, 3, t)
+	var cast := smoothstep(4, 8, t)
+	var after := smoothstep(8, 12, t)
+	var knee := smoothstep(8, 12, t) * (1 - smoothstep(14, 20, t))
+	var settle := smoothstep(18, 30, t)
+	var pitch := (38 * draw - 66 * cast) * (1 - settle)
+	var head := (26 * draw - 56 * cast) * (1 - settle)
+	# The elbow stays high behind the load. Past the release the arm drops
+	# to a level reach while the other fist comes back to the chest.
+	var upper := lerpf(lerpf(hold[0], -112, draw), -186 + aim * .5, cast)
+	var lower := lerpf(lerpf(hold[1], -168, draw), -274 + aim * .5, cast)
+	if t > 8:
+		upper = lerpf(lerpf(174 + aim * .5, 88 + aim, after), 43, settle)
+		lower = lerpf(86 + aim * .5, 84 + aim, after) + 40 * settle
+	var rear_upper := lerpf(lerpf(hold[2], 101, draw), 76, cast)
+	var rear_lower := lerpf(lerpf(hold[3], 194, draw), 112 + aim * .5, cast)
+	rear_upper = lerpf(rear_upper, lerpf(-46, -5, settle), after)
+	rear_lower = lerpf(rear_lower, lerpf(62, 129, settle), after)
+	var thigh := lerpf(34, 86, draw) - 44 * cast + 64 * knee
+	var shin := lerpf(-10, 34, draw) - 24 * cast - 22 * knee
+	return [pitch * .4, pitch, head, rear_upper, rear_lower,
+		lerpf(3, -54, draw) + 52 * settle, lerpf(-30, -44, draw) + 14 * settle,
+		upper, lower, lerpf(thigh, 34, settle), lerpf(shin, -6, settle)]
+
+
+static func sling_height(t: float) -> float:
+	return .77 - .14 * smoothstep(0, 4, t) + .14 * smoothstep(9, 16, t)
+
+
+## A rival thrown from overhead. qD 10288-10320: back over a split stance,
+## then the whole trunk drives through the release at frame 20.
+static func heave(t: float, down: float) -> Array[float]:
+	var draw := smoothstep(0, 7, t)
+	var cast := smoothstep(10, 19, t)
+	var guard := smoothstep(22, 29, t)
+	var settle := smoothstep(28, 38, t)
+	var pitch := (30 * draw - 68 * cast) * (1 - guard)
+	var upper := lerpf(129 + 15 * draw, 112 - 68 * down, cast)
+	var lower := lerpf(170 + 22 * draw, 124 - 78 * down, cast)
+	var rear_upper := lerpf(136 + 15 * draw, 121 - 75 * down, cast)
+	var rear_lower := lerpf(194 + 9 * draw, 140 - 90 * down, cast)
+	return [pitch - clampf(pitch * .6, -37, 37), pitch, pitch * .55,
+		lerpf(rear_upper, 89 - 82 * settle, guard), lerpf(rear_lower, 188 - 55 * settle, guard),
+		lerpf(-40 * draw - 5 * cast, 0, guard), lerpf(-32 - 13 * cast, -26, guard),
+		lerpf(upper, 74 - 34 * settle, guard), lerpf(lower, 169 - 33 * settle, guard),
+		lerpf(23 + 24 * draw - 28 * cast, 33, guard), lerpf(-6 + 34 * draw - 70 * cast, -6, guard)]
