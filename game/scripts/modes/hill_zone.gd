@@ -127,7 +127,7 @@ func _edge() -> Mesh:
 		var x := width * (float(i) / steps - .5)
 		var end := smoothstep(0, .3, width * .5 - absf(x))
 		if not worn:
-			for y in [.02, -.11]: # S 1230 s: a full bar on the front face
+			for y in [-.03, -.16]: # S 1230 s: a full bar on the front face, just under the top
 				strip.set_color(Color.WHITE)
 				strip.add_vertex(Vector3(x, y * lerpf(.4, 1.0, end), 0))
 			continue
