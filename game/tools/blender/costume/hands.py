@@ -316,7 +316,7 @@ for y0, slant in [(-.043, .005), (-.060, -.007), (-.078, .008), (-.096, -.006)]:
         ring.append((cx+(rx+.0015)*sin(a), y, cz+(rz+.0015)*cos(a), .012, .0032))
     sweep(g, 'Wrap', cloth, ring, axis=(0, 1, 0), steps=1, n=8)
 mirror('Hand_06', 'HandL', 'HandR')
-for args in [(3, '#5a3c30', 'cuff'), (4, '#a87650', 'glove'), (7, '#6b5570', 'nails'), (8, '#6f9634')]:
+for args in [(3, '#5a3c30', 'cuff'), (4, '#a87650', 'glove'), (7, '#6b5570', 'nails'), (8, '#527a22')]:
     worn_fist(*args)
     mirror(f'Hand_{args[0]:02d}', 'HandL', 'HandR')
 

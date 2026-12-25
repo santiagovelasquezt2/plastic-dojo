@@ -50,6 +50,13 @@ def finish(piece, g):
             for v in copy.data.vertices:
                 v.co.x += side*x*(.86 if joint != 'Torso' else 1)
                 v.co.z = min(v.co.z+y, .318)
+                # Reference's icons slope from the collar, taper to the waist and splay the arms.
+                out, up = abs(v.co.x), v.co.z
+                if joint == 'Torso':
+                    v.co.x *= 1-.13*(1-smooth(.02, .20, up))
+                else:
+                    v.co.x += side*(.16*max(0, .20-up)-.012)
+                v.co.z -= .40*max(0, out-.085)*smooth(-.05, .20, up) if joint == 'Torso' else .042
 
 
 class Body:
@@ -708,7 +715,7 @@ def kimono(piece, cloth, trim, midriff, split, skin, cuff=None, crest=None, drag
 
     def neckline(a):
         c = cos(a)
-        return .312-.092*smooth(.62, 1, c)-.010*smooth(.2, .6, c)
+        return .312-.105*max(0, 1-abs(a)/.62)-.010*smooth(.2, .6, c)   # a straight V
 
     body.skin(torso, 'Chest', skin, .18, .312, 40, 10, -.007)
     bare_neck(torso, skin)

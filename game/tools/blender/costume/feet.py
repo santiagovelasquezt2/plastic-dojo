@@ -216,12 +216,14 @@ def foot(index, build):
         # allows, so the thumbnail alone is squashed above the heel.
         if ob.name.startswith('AnkleKnob'):
             for v in copy.data.vertices:
-                v.co *= .9
-                v.co.z -= .046
+                v.co *= .8
+                v.co.z -= .054
         else:
             for v in copy.data.vertices:
                 if v.co.z > -.11:
                     v.co.z = -.11+(v.co.z+.11)*.58
+                v.co.x *= .82                         # reference's grid feet are long and slim
+                v.co.y *= 1.10
         copy.data.transform(in_blender)
     # In the case reference's foot is .106 m across, broader than its thumbnail.
     for side in 'LR':

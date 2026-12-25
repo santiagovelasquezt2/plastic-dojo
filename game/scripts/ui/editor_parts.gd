@@ -49,7 +49,8 @@ const ICON_TURN := {
 	TOP: {4: Vector3(.08, -.62, 0), 5: Vector3(.08, -.62, 0), 6: Vector3(.08, -.7, 0),
 		10: Vector3(.08, -.7, 0), 11: Vector3(.08, -.7, 0), 17: Vector3(.08, -.62, 0)},
 	HAIR: {1: Vector3(.12, 3.2, 0), 4: Vector3(.12, -1.15, -.5), 5: Vector3(.58, 0, .42),
-		13: Vector3(.21, -.36, -.22), 14: Vector3.ZERO},
+		7: Vector3(.17, -.36, .03), 10: Vector3(.05, -.36, -.03), 13: Vector3(.10, -.36, -.36),
+		14: Vector3.ZERO, 18: Vector3(.12, -.36, .02)},
 }
 ## Largest icon in each tab, in pixels at 1280 by 720.
 const ICON_BOX := [Vector2(106, 81), Vector2(100, 73), Vector2(88, 69), Vector2(62, 74), Vector2(90, 69),
@@ -218,7 +219,8 @@ static func _socket(node: Node3D) -> void:
 static func _paint(node: Node3D, tint: String, materials := []) -> void:
 	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		var source := mesh.mesh.surface_get_material(0) as StandardMaterial3D
-		if materials.is_empty() or source.resource_name in materials:
+		# Blender numbers the second side (Ankle bronze.001).
+		if materials.is_empty() or source.resource_name.get_slice(".", 0) in materials:
 			var finish := source.duplicate() as StandardMaterial3D
 			finish.albedo_color = Color(tint)
 			mesh.material_override = finish
@@ -241,7 +243,12 @@ static func piece(category: int, index: int, side := "L", base := P1) -> Node3D:
 static func icon(category: int, index: int, base := P1) -> Node3D:
 	var groups := _costume(category, index)
 	if not groups.has("Icon"):
-		return piece(category, index, "L", base)
+		var part := piece(category, index, "L", base)
+		if category == TOP:
+			# The original's icons stop at the collar.
+			for neck: Node in part.find_children("*Neck*", "MeshInstance3D", false, false):
+				neck.free()
+		return part
 	var item := Node3D.new()
 	_mount(item, groups["Icon"])
 	return item
@@ -296,7 +303,9 @@ static func _legs(index: int) -> Node3D:
 	# The grey skirt is worn over black leggings.
 	if index == 18:
 		_paint(legs, "18161b", ["Trousers"])
-	if index in [13, 18]:
+	if index == 2:
+		_paint(legs, "6b3a4c", ["Trousers"])
+	if index in [2, 13, 18]:
 		_paint(legs, "c9c0c4", ["Ankle bronze"])
 	return legs
 
@@ -304,7 +313,7 @@ static func _legs(index: int) -> Node3D:
 static func _hand(index: int, side: String, base: int) -> Node3D:
 	var donor: int = [BAO if base == BAO else P1, P3, P1, P1, P1, P1, P1, P1, P1, -1, -1, P1][index]
 	var hand := _segment(donor, "Hand" + side)
-	var tint := {1: "c6bcc4", 2: "5f4434", 3: "151114", 4: "a87650", 5: "80604f", 6: "7a5238", 7: "251a2b", 8: "6f9634", 11: "942f18"}
+	var tint := {1: "c6bcc4", 2: "5f4434", 3: "151114", 4: "a87650", 5: "80604f", 6: "7a5238", 7: "251a2b", 8: "527a22", 11: "942f18"}
 	if tint.has(index):
 		_paint(hand, tint[index])
 	return hand
