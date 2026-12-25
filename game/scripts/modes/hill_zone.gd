@@ -12,6 +12,7 @@ var front := 0.59 # just clear of the deck's front face
 var worn := false # City Park's courtyard edge; the other decks are cut straight
 var stripe: MeshInstance3D
 var halo: MeshInstance3D
+var _bloom: Array[MeshInstance3D] = [] # Soft light in front of the City Park edge and the crown.
 var holder := -1
 var _emblem: Array[MeshInstance3D] = []
 var _gradient := Gradient.new()
@@ -31,6 +32,9 @@ func _ready() -> void:
 	var at := Vector3(0, .42, .65)
 	_emblem.append(Parts.glow(self, at, Vector2(1.5, 1.4), Color.WHITE))
 	_emblem.append_array(_crown(self, at, Color.WHITE, Color(.2, .8, .9)))
+	_bloom.append(Parts.glow(self, at + Vector3(0, .02, .12), Vector2(.85, .8), Color.WHITE))
+	if worn:
+		_bloom.append(Parts.glow(self, center + Vector3(0, 0, .1), Vector2(width * 1.05, .2), Color.WHITE))
 	_tint()
 
 
@@ -54,12 +58,15 @@ func _physics_process(dt: float) -> void:
 
 func _tint() -> void:
 	var color := _gradient.sample(_clock / PERIOD)
-	stripe.material_override.albedo_color = color
+	stripe.material_override.albedo_color = color.lerp(Color("8f96ff"), .4) if worn else color
+	_bloom[0].material_override.albedo_color = color * Color(.3, .5, .55)
+	if worn:
+		_bloom[1].material_override.albedo_color = color.lerp(Color("8a7bff"), .5) * .7
 	# A violet fringe stays above the edge through the whole cycle (1uev 4-5 s).
 	halo.material_override.albedo_color = color.lerp(Color("8a5cff"), .8 if worn else .2) * (.85 if worn else .55)
 	# The emblem keeps a cyan body while the edge goes white (S 1208, 1uev 4 s).
 	for node in _emblem:
-		node.material_override.albedo_color = color.lerp(Color(.62, .98, 1), .7)
+		node.material_override.albedo_color = color.lerp(Color(.5, .88, .95), .75)
 	_emblem[0].material_override.albedo_color = color * Color(.08, .5, .58)
 
 
