@@ -719,6 +719,11 @@ def leg(s,side):
         # Carry a shallow off-axis fold from knee to the bias-cut hem.
         t = max(0,min(1,(y-KNEE)/52))
         f += t*(1.1*sin(4*a+.042*y+s)+.55*cos(3*a-.04*y))
+        if x*s < 0:
+            # Both legs meet in one centre seam under the yoke.
+            z *= max(.02,abs(cos(a)))**(-.8*(1-min(1,max(0,(y-258)/12))))
+        # G 36: below the crotch a wide arch parts the legs.
+        x += 1.5*s*min(1,max(0,(y-262)/12))*min(1,max(0,(352-y)/22))
         return x*(1.086-.022*t)-1.19+.39*f*sin(a),y-t*(1.3*s-.051*s*x+.32*sin(a*3)),z+.52*f*cos(a)
 
     loft(thigh,'Breeches',cloth,[(HIP-4,11,14,16*s),(HIP+5,14.5,19,16*s),
@@ -1101,7 +1106,7 @@ def wrap_outfit():
                 row.append((radius*sin(a)+1,236+54*t+3.5*sin(pi*u)*t,z))
             rows.append(row)
         overlap = grid(pelvis,'WrapFold',coat,rows,False)
-        overlap.modifiers.new('Rolled hem','SOLIDIFY').thickness = SCALE*1.37
+        overlap.modifiers.new('Rolled hem','SOLIDIFY').thickness = SCALE*1.9
     for s in (-1,1):
         rows = []
         for t in np.linspace(0,1,11):
@@ -1403,6 +1408,45 @@ def fuse_trousers():
         bpy.data.objects.remove(ob)
 
 
+def weld_shading():
+    """Share normals where a thigh and a shin shell meet, so no line shows there."""
+    for side in 'LR':
+        thigh = next(ob for ob in bpy.context.scene.objects if ob.name == 'Thigh'+side)
+        shin = next(ob for ob in bpy.context.scene.objects if ob.name == 'Shin'+side)
+        upper = [ob for ob in thigh.children if ob.name.startswith(('Breeches','Tights'))]
+        lower = [ob for ob in shin.children if ob.name.startswith(('Flare','Gather','Leggings'))]
+        if not upper or not lower:
+            continue
+        pair = [upper[0],lower[0]]
+        smooth = []
+        for ob in pair:
+            # Leave the hidden end caps out of the surface normal.
+            total = [Vector() for _ in ob.data.vertices]
+            for p in ob.data.polygons:
+                if p.use_smooth:
+                    for i in p.vertices:
+                        total[i] += p.normal*p.area
+            smooth.append([n.normalized() if n.length > 0 else Vector((0,0,1)) for n in total])
+        places = [[centers[ob.parent]+v.co for v in ob.data.vertices] for ob in pair]
+        rim = [[i for i,c in enumerate(cos_) if abs(420-c.z/SCALE-KNEE) < 1.6] for cos_ in places]
+        mixed = [list(smooth[0]),list(smooth[1])]
+        for a,b in ((0,1),(1,0)):
+            for i in rim[a]:
+                j = min(rim[b],key=lambda j:(places[b][j]-places[a][i]).length)
+                if (places[b][j]-places[a][i]).length < 1.2*SCALE:
+                    mixed[a][i] = (smooth[a][i]+smooth[b][j]).normalized()
+        # Fade the shared normal out over the knee. The shells meet at an angle.
+        for a in (0,1):
+            for i,c in enumerate(places[a]):
+                far = abs(420-c.z/SCALE-KNEE)/11
+                if far < 1 and rim[a] and smooth[a][i].dot(Vector((0,0,1)))**2 < .8:
+                    j = min(rim[a],key=lambda j:(places[a][j].xy-c.xy).length)
+                    w = 1-far*far*(3-2*far)
+                    mixed[a][i] = mixed[a][i].lerp(mixed[a][j],w).normalized() if i not in rim[a] else mixed[a][i]
+        for ob,normals in zip(pair,mixed):
+            ob.data.normals_split_custom_set_from_vertices(normals)
+
+
 def bake_recesses():
     """Short-range cosine-weighted visibility for the seams in the molded parts."""
     bpy.context.view_layer.update()
@@ -1583,6 +1627,16 @@ def bake_recesses():
                 knee = exp(-((y-KNEE)/7)**4)
                 light += knee*(.96-light)
                 visible += knee*(len(samples)-visible)
+            if slot == 3 and ob.name.startswith(('Pleats','WrapFold')) and v.co.y < 0:
+                # G 34: the wrap edge runs down from the obi and curls under
+                # to the right in one S. Its fold is the darkest line of the skirt.
+                x,y = v.co.x/SCALE,HIP-v.co.z/SCALE
+                t = min(1,max(0,(y-236)/54))
+                line = 1+(24+13*sin(1.45*t))*sin(-.57+.6*t**3)
+                if ob.name.startswith('Pleats'):
+                    light *= 1-.6*exp(-((x-line+1.2)/2.4)**2)
+                else:
+                    light *= 1-.28*exp(-((t+.3*(x-line)/30-.6)/.06)**2)*min(1,max(0,(x-line)/5))
             if ob.name == 'TrouserSkin':
                 light *= 1-mesh['creases'][v.index]
             porcelain = float(slot >= 3 and ob.active_material == face)
@@ -1612,6 +1666,7 @@ def export(slot, name):
                     active.name = 'Crown' if mat == raven else 'Fringe'
                     active.data.rename(active.name, mode='ALWAYS')
 
+    weld_shading()
     bake_recesses()
     bpy.ops.export_scene.gltf(export_vertex_color="ACTIVE", filepath=str(OUT/name), export_format='GLB',
         export_apply=True, export_yup=True, export_animations=False, export_cameras=False,
@@ -1675,7 +1730,7 @@ for build in args.slots:
         hair()
         jacket()
         loft(pelvis,'Yoke',cloth,[(233,24,18),(236,27,20),(244,30,21),
-             (253,31,22),(262,24,17),(267,14,13),(268,6,8)],3)
+             (250,30,18),(257,24,13),(262,14,9),(264,6,5)],3)
         loft(pelvis,'Waistband',coat,[(233,26,20),(234,27,20),(238,27,20),
              (240,27.5,21),(242,27,20)],2)
     elif slot == 2:
