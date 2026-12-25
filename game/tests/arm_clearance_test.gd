@@ -141,31 +141,38 @@ func _free_arm() -> void:
 
 
 func _smooth() -> void:
-	# A slow sweep across the trunk edge, then a hand trembling on that edge.
-	pass_ = Clearance.new()
-	var last := Vector3.ZERO
-	var worst := 0.0
-	for i in 2 * hz:
-		_pose("L", 1, 0, -40 + 160.0 * i / (2 * hz))
-		var bare := _hand("L").global_position
-		_step()
-		var added := _hand("L").global_position - bare
-		if i > 0:
-			worst = maxf(worst, added.distance_to(last))
-		last = added
-	_check(worst < 2.4 / hz, "%s slow sweep adds at most %.3f m in a tick" % [fighter.name, worst])
-	for edge in range(-20, 60, 4):
+	# A slow sweep through the whole circle, then a hand trembling at every angle.
+	for upper: int in [-120, -80, -40, 0, 40]:
 		pass_ = Clearance.new()
-		var shake := 0.0
-		for i in hz:
-			_pose("L", 1, 0, edge + (.3 if i % 2 else -.3))
+		var last := Vector3.ZERO
+		var worst := 0.0
+		for i in 4 * hz:
+			_pose("L", 1, upper, -180 + 360.0 * i / (4 * hz))
 			var bare := _hand("L").global_position
 			_step()
 			var added := _hand("L").global_position - bare
-			if i > hz / 2:
-				shake = maxf(shake, added.distance_to(last))
+			if i > 0:
+				worst = maxf(worst, added.distance_to(last))
 			last = added
-		_check(shake < .3 / hz, "%s trembling at %d deg adds %.3f m a tick" % [fighter.name, edge, shake])
+		_check(worst < 2.4 / hz, "%s slow sweep at %d adds at most %.3f m in a tick" % [fighter.name, upper, worst])
+	for upper: int in [-120, -80, -40, 0, 40]:
+		for edge in range(-180, 180, 12 if upper else 4):
+			_trembles(upper, edge)
+
+
+func _trembles(upper: int, edge: int) -> void:
+	var last := Vector3.ZERO
+	pass_ = Clearance.new()
+	var shake := 0.0
+	for i in hz / 2:
+		_pose("L", 1, upper, edge + (.3 if i % 2 else -.3))
+		var bare := _hand("L").global_position
+		_step()
+		var added := _hand("L").global_position - bare
+		if i > hz / 4:
+			shake = maxf(shake, added.distance_to(last))
+		last = added
+	_check(shake < .3 / hz, "%s trembling at %d, %d deg adds %.3f m a tick" % [fighter.name, upper, edge, shake])
 
 
 # An arm carried behind the back stays there while it swings through.
@@ -189,8 +196,9 @@ func _turns_from_behind() -> void:
 	var was := fighter.facing
 	for i in hz:
 		var turned := i >= hz / 2
+		var folded := clampf((i - hz / 2) / (hz * .1), 0, 1) # The arm lags the body.
 		fighter.facing = -1 if turned else 1
-		_pose("L", fighter.facing, 0 if turned else 40, 90 if turned else 60, 0 if turned else 35)
+		_pose("L", fighter.facing, lerpf(40, 0, folded), lerpf(60, 90, folded), lerpf(35, 0, folded))
 		_step()
 	fighter.facing = was
 	_check(not _covered(_fist("L")) and not _covered(_hand("L").global_position), "%s arm comes to the front after a turn" % fighter.name)

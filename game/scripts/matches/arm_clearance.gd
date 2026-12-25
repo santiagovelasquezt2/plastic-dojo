@@ -17,6 +17,7 @@ const REACH := .125                # Wrist to the middle of the fist.
 const FIST_GAP := .17              # Centre to centre when the fists touch.
 const TOUCH := -.1                 # The lift ramps in from just outside the trunk
 const SUNK := .3                   # to about 3 cm inside, so its edge is not a step.
+const CHIN := .04                  # A lifted fist near the face goes this much lower.
 const REST := .02
 const TRACE := .01                 # What is left of a fading lift counts as none, or a raised fist grazes the hat.
 const RISE := 20.0                 # Smoothing rates, 1/s.
@@ -31,6 +32,7 @@ var _lift := {"L": 0.0, "R": 0.0}
 var _way := {"L": 1.0, "R": 1.0} # +1 passes in front of the body, -1 behind it.
 var _apart := Vector2.ZERO
 var _facing := 0
+var _turning := 0.0
 
 
 func apply(rig: Node3D, fighter: ActiveRagdollFighter, dt: float) -> void:
@@ -43,6 +45,7 @@ func apply(rig: Node3D, fighter: ActiveRagdollFighter, dt: float) -> void:
 	var before := {}
 	var after := {}
 	var used := {}
+	_turning = .2 if _facing != fighter.facing else maxf(0, _turning - dt)
 	for side: String in _lift:
 		var lower := torso.get_node("UpperArm%s/LowerArm%s" % [side, side]) as Node3D
 		var hand := lower.get_node("Hand" + side) as Node3D
@@ -51,7 +54,7 @@ func apply(rig: Node3D, fighter: ActiveRagdollFighter, dt: float) -> void:
 		var free := idle or grips
 		var arm: Array[Vector3] = [(lower.get_parent() as Node3D).global_position, lower.global_position, hand.global_position]
 		var bare := _depth(torso, arm, 0.0)
-		if free or _facing != fighter.facing or (bare <= 0 and absf(_lift[side]) < REST):
+		if free or _turning > 0 or (bare <= 0 and absf(_lift[side]) < REST):
 			# Which side of the body the arm is on. It never crosses through, but a turn picks again.
 			var fist := _local(torso, arm[2] + (arm[2] - arm[1]).normalized() * REACH)
 			_way[side] = -1.0 if fist.z < -.6 * TRUNK.y and absf(fist.x) < TRUNK.x + FIST else 1.0
@@ -156,14 +159,15 @@ func _place(arm: Array[Vector3], lift: float) -> Array[Vector3]:
 	var upper := arm[1] - arm[0]
 	var raised := _forward(upper, lift, .85)
 	var forearm := _forward(arm[2] - arm[1], lift - (raised.z - upper.z), .9)
-	# The elbow rises as it swings. Tip the forearm so a high fist does not ride up over the face.
+	# The elbow rises as it swings. Lower a high fist again, so it does not ride up over the face.
 	var flat := Vector2(forearm.x, forearm.y)
-	var most := flat.length() * .95
-	if lift != 0 and absf(flat.y) < most:
-		var high := smoothstep(-.28, -.1, arm[2].y - arm[0].y)
-		var y := lerpf(flat.y, arm[2].y - arm[0].y - raised.y, high * minf(1.0, 2.0 * absf(flat.x) / flat.length()))
-		y = clampf(y, -most, most)
-		forearm = Vector3(signf(flat.x) * sqrt(flat.length_squared() - y * y), y, forearm.z)
+	var long := flat.length()
+	if long > .001:
+		var bare := arm[2].y - arm[0].y
+		var weight := smoothstep(-.28, -.1, bare) * smoothstep(.32, 1, absf(flat.x) / long)
+		var y := flat.y + minf(0, bare - CHIN * minf(1, absf(lift) / .1) - raised.y - flat.y) * weight
+		y = maxf(y, minf(flat.y, -.5 * long))
+		forearm = Vector3(signf(flat.x) * sqrt(maxf(0, long * long - y * y)), y, forearm.z)
 	return [arm[0], arm[0] + raised, arm[0] + raised + forearm]
 
 
