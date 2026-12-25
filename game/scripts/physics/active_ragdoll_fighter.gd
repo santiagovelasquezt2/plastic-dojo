@@ -182,6 +182,7 @@ var _escape_meter := 0.0
 var _flail_time := 0.0
 var _buffered_throw := Vector3.INF
 var _held_swing := -1.0
+var _swept := false # The hold has had its carried sweep.
 var _swing_hit := false
 var _action_tick := 0.0
 var _air_take := -1
@@ -400,8 +401,9 @@ class Link extends RigidBody3D:
 			# can project the head through the floor after contact.
 			var fighter := get_parent() as ActiveRagdollFighter
 			var delta := offset - pose.basis * pivot
-			# The downstroke of a carried sweep keeps its reference-matched force.
-			if fighter.held_by != null and not fighter.held_by._sweeping_down():
+			# Only a sweep winds a captive up. Its downstroke keeps the
+			# reference-matched force, and a plain hold needs no correction.
+			if fighter.held_by != null and fighter.held_by._swept and not fighter.held_by._sweeping_down():
 				_share_spin(state, parent_state, angle - clamped)
 			var near_floor := fighter.grounded and delta.y < 0.0 and pose.origin.y + delta.y < fighter._ground_y
 			var spine_down := (fighter.knocked_down or (fighter._getup_clip != &"" and fighter._getup_clock < 10)) and near_floor and name in [&"Head", &"Torso"]
@@ -418,7 +420,7 @@ class Link extends RigidBody3D:
 					pose.origin += _safe_shift(state, pose, delta)
 			state.transform = pose
 
-	# A held body has no floor to lean on, so a stop must not turn it. Share the
+	# A swept captive has no floor to lean on, so a stop must not turn it. Share the
 	# closing spin with the parent, and give the parent the reaction to the turn
 	# the stop writes into this link. Without it that turn is an outside torque
 	# and spins the whole captive.
@@ -1076,6 +1078,7 @@ func _start(move: StringName, dt: float) -> void:
 		if carrying and move == &"kick" and grounded and _grab_clock >= 48 and _held_swing < 0:
 			spawn_shield = 0.0
 			_held_swing = 0
+			_swept = true
 			_swing_hit = false
 			return
 		if move != &"throw" and move != &"punch":
@@ -1683,6 +1686,7 @@ func _contact() -> void:
 			if not is_instance_valid(carrying) and other.spawn_shield <= 0.0:
 				other._interrupt()
 				carrying = other
+				_swept = false
 				_diagonal_hold = _aim == Vector3.ZERO
 				other.held_by = self
 				other._escape_meter = 0
@@ -2651,7 +2655,7 @@ func _carry(dt: float) -> void:
 	# round the wrong way. Lead it by at most 75 degrees, back over the top.
 	var tilt := Vector3.UP.signed_angle_to(axis, Vector3.BACK)
 	var aim := deg_to_rad(pitch * facing)
-	if not _sweeping_down():
+	if _swept and not _sweeping_down():
 		aim = tilt + clampf(aim - tilt, -CARRY_LEAD, CARRY_LEAD)
 	var desired := Vector3.UP.rotated(Vector3.BACK, aim) * .64
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
