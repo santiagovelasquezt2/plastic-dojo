@@ -27,15 +27,15 @@ const PLAY := {
 	},
 	"p3": { # 4FB 1064, challenge card
 		"turn": [Vector3(0, 38, 0), Vector3(0, 30, 0), Vector3(2, 14, 4)],
-		"L": [Vector3(8, -57, 1), Vector3(-46, -38, -1), Vector3(.8, 0, .6), Vector3(.9, -.2, .35)],
-		"R": [Vector3(34, -47, 1), Vector3(-36, -54, -1), Vector3(.8, 0, .6), Vector3(.8, -.3, .5)],
+		"L": [Vector3(2, -52, 1), Vector3(-56, -38, -1), Vector3(.8, 0, .6), Vector3(.88, -.25, .4)],
+		"R": [Vector3(26, -49, 1), Vector3(-34, -58, -1), Vector3(.8, 0, .6), Vector3(.82, -.3, .48)],
 		"armL": [Vector3(24, -26, 1), Vector3(24, 14, 1), Vector3(.9, .1, .4)],
 		"armR": [Vector3(-32, -15, 1), Vector3(35, 0, 1), Vector3(.8, 0, .6)],
 		"sky": Color(.12, .11, .12), "key": Color(1, .93, .9),
 	},
 	"p4": { # gameplay guard, 85 x 140 px in the source
 		"turn": [Vector3(4, 6, 0), Vector3(8, 6, 0), Vector3(10, 2, 0)],
-		"L": [Vector3(32, -30, 1), Vector3(-36, -46, -1), Vector3(.6, 0, .8), Vector3(.35, -.35, .85)],
+		"L": [Vector3(36, -34, 1), Vector3(-34, -57, -1), Vector3(.6, 0, .8), Vector3(.35, -.3, .88)],
 		"R": [Vector3(-7, -48, 1), Vector3(-3, -60, -1), Vector3(0, 0, 1), Vector3(.1, -.35, .93)],
 		"armL": [Vector3(30, -20, 1), Vector3(-18, -5, 1), Vector3(-.4, -.1, .9)],
 		"armR": [Vector3(-32, -17, 1), Vector3(33, -3, 1), Vector3(.7, -.1, .7)],

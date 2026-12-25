@@ -549,10 +549,10 @@ def jacket():
         strand = []
         for a in np.linspace(-pi,pi,81):
             twist = a*19+phase
-            x = (30.7+.54*cos(twist))*sin(a)
-            strand.append((x,248+.21*x+1.7*cos(a)+.6*sin(twist),(21+.62*cos(twist))*cos(a),.83))
+            x = (31.6+.54*cos(twist))*sin(a)
+            strand.append((x,248+.21*x+1.7*cos(a)+.6*sin(twist),(22.4+.62*cos(twist))*cos(a),.83))
         sweep(pelvis,'Twine',cord,strand,axis=(0,1,0),steps=1,n=5)
-    loft(pelvis,'HipCord',cord,[(246.5,29,20),(247,31,21),(249,31,21.6),
+    loft(pelvis,'HipCord',cord,[(246.5,29.9,21.4),(247,31.9,22.4),(249,31.9,23),
          (249.7,30,21),(249.7,27,18)],2,56,lambda x,y,z,a:(x,y+.21*x+1.7*cos(a),z),caps=())
 
 
