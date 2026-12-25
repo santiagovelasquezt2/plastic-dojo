@@ -64,7 +64,7 @@ func _update_player(i: int, dt: float) -> void:
 			_tone(rig)
 		# Fit the opening guard to the new soles, in the visual rig only.
 		for leg in stance._legs:
-			var x := (-.032 if leg.lead else -.035) if bronze else (.0 if leg.lead else .188)
+			var x := (-.032 if leg.lead else -.035) if bronze else (-.03 if leg.lead else .188)
 			var z := (.15 if bronze else .108) * (-1 if leg.lead else 1)
 			var yaw := (70 if leg.lead else 47) if bronze else (84 if leg.lead else 57)
 			leg.toe = Basis(Vector3.BACK, atan(stance._slope)) * Basis(Vector3.UP, deg_to_rad(yaw))
@@ -91,7 +91,7 @@ func _update_player(i: int, dt: float) -> void:
 		stance._plant(leg)
 		# Turn the knee around the hip-to-ankle axis without moving
 		# either endpoint or twisting the planted slipper.
-		var angle := (30 if leg.lead else -65) if bronze else (-60 if leg.lead else 0)
+		var angle := (30 if leg.lead else -65) if bronze else (25 if leg.lead else 0)
 		var axis := leg.thigh.global_position.direction_to(leg.foot.global_position)
 		var toe := leg.foot.global_basis
 		leg.thigh.global_rotate(axis, deg_to_rad(angle) * guard)
