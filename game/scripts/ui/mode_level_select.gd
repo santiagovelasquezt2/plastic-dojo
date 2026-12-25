@@ -2,8 +2,6 @@ extends Control
 ## Multiplayer card. The host owns scene changes after confirmation or Back.
 
 signal back_requested
-## Couch front end only: R1 opens the Quick Match card (not a console Main Menu line).
-signal quick_requested
 ## Settings Accept hands off to Select Character (GAP-088). `setup` is match_setup().
 signal select_character_requested(setup: Dictionary)
 ## Six-argument API for embedded hosts. Emitted right after the handoff.
@@ -14,15 +12,8 @@ enum Page { LEVEL, MODE, SETTINGS }
 const STAGES := ["Whale Restaurant", "Lion Temple", "Glade", "Staring Forest",
 		"Village", "City Park", "Windmill", "Ninja Hideout"]
 const MODES := ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
-## Objectives from research/02-modes-challenges-progression.md section 1.3.
-const RULES := [
-	"KO rivals or knock them off the stage.",
-	"Hold the hill alone or with your team to score.",
-	"Throw the fish into the basket to score.",
-	"Grab the glowing ball and throw it. A hit is a KO.",
-]
-# Bits in menu order, from research/reference/stages.md section 1.2.
-const AVAILABLE := [15, 15, 11, 15, 13, 3, 15, 7]
+# The reference stage x mode rules. STAGES and MODES share its menu order.
+const Matrix := preload("res://scripts/modes/stage_mode_matrix.gd")
 const CARD := preload("res://scenes/ui/multiplayer.png")
 const ART := [
 	preload("res://scenes/ui/previews.png"), preload("res://scenes/ui/preview_1.png"),
@@ -42,8 +33,6 @@ const SCORE_LIMITS := [0, 1, 2, 3, 4, 5, 10]
 const MODE_WIDTHS := [130, 161, 179, 105]
 const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
 
-## The standalone card retains the captured availability matrix.
-@export var all_modes_on_merged_stages := false
 # Party selection state. Keep the existing confirmed signal for standalone cards.
 @export_range(2, 4) var player_count := 2:
 	set(value): player_count = clampi(value, 2, 4)
@@ -55,8 +44,6 @@ const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
 
-const ControllerMenu := preload("res://scripts/ui/controller_menu.gd")
-var controllers := ControllerMenu.new()
 const Prompts := preload("res://scripts/ui/controller_prompts.gd")
 # Historical standalone cards also accept unregistered synthetic buttons.
 # Real devices and every displayed prompt use the router convention.
@@ -86,8 +73,6 @@ var _bold := FontVariation.new()
 func _ready() -> void:
 	Prompts.TV.fit(self)
 	pads.prompts_changed.connect(queue_redraw)
-	add_child(controllers)
-	back_requested.connect(controllers.open)
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = 0.95
 	_bold.spacing_glyph = 2
@@ -101,8 +86,7 @@ static func stage_path(stage: String) -> String:
 
 func is_mode_available(stage: int, mode: int) -> bool:
 	return stage >= 0 and stage < STAGES.size() and mode >= 0 and mode < MODES.size() \
-			and ((AVAILABLE[stage] & (1 << mode)) != 0 or
-				(all_modes_on_merged_stages and ResourceLoader.exists(stage_path(STAGES[stage]))))
+			and Matrix.is_supported(STAGES[stage], MODES[mode])
 
 
 func move_cursor(step: int) -> void:
@@ -127,10 +111,6 @@ func move_cursor(step: int) -> void:
 func _settings_count() -> int:
 	# Row 4 is mode-specific: Damage Scoring or Allow Player In Basket.
 	return 4 if MODES[mode_index] in ["Deathmatch", "Capture the Fish"] else 3
-
-
-func rules_summary() -> String:
-	return RULES[mode_index]
 
 
 func match_setup() -> Dictionary:
@@ -201,28 +181,13 @@ func back() -> void:
 	queue_redraw()
 
 
-func _has_quick() -> bool:
-	return quick_requested.get_connections().size() > 0
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
 	var action := pads.ui_action(event)
 	if event is InputEventJoypadButton and not pads.has_pads():
 		action = pads.ui_action(event, circle_selects)
-	if page != Page.SETTINGS and action == &"ui_next" and _has_quick():
-		VoiceBank.cue(&"menu.accept")
-		quick_requested.emit()
-	elif page != Page.SETTINGS and action == &"ui_preset":
-		VoiceBank.cue(&"menu.accept")
-		controllers.open(true)
-	elif page != Page.SETTINGS and event.is_pressed() and not event.is_echo() and (
-			(event is InputEventJoypadButton and pads.event_action(event) in [&"pause", &"punch"]) or
-			(event is InputEventKey and Router.Actions.key(event) == KEY_TAB)):
-		VoiceBank.cue(&"menu.accept")
-		controllers.open()
-	elif action == &"ui_down":
+	if action == &"ui_down":
 		move_cursor(1)
 	elif action == &"ui_up":
 		move_cursor(-1)
@@ -288,13 +253,10 @@ func _draw() -> void:
 	for i in MODES.size():
 		var alpha := 1.0 if is_mode_available(stage_index, i) else 0.34
 		_stamp(TYPE, Rect2(210, i * 44, 180, 41), 932, ROW_Y[i], Color(1, 1, 1, alpha))
-	if page == Page.MODE:
-		draw_string(_bold, Vector2(340, 606), rules_summary(),
-				HORIZONTAL_ALIGNMENT_CENTER, 600, Prompts.TV.BODY, Color("700015"))
 	if page == Page.SETTINGS:
 		_draw_settings()
-	elif not controllers.visible:
-		Prompts.draw(self, pads, &"main_quick" if _has_quick() else &"main", Vector2(723, 674))
+	else:
+		Prompts.draw(self, pads, &"main", Vector2(723, 674))
 
 
 func _draw_settings() -> void:

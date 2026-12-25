@@ -3,17 +3,15 @@ extends Control
 
 const Overlay := preload("res://scripts/ui/controller_overlay.gd")
 const Prompts := preload("res://scripts/ui/controller_prompts.gd")
-const Glyphs := Prompts.Glyphs
 @onready var pads: Prompts.Router = get_node("/root/Pads")
 var controller: Overlay
-var identifying := -1
 const BASE := Vector2(1280, 720)
 const TYPE := preload("res://scenes/ui/start.png")
 const TRIM := preload("res://scenes/ui/details.png")
 const ORBS := [[121, 151, 180, 210, 239], [428, 458, 487, 517, 546],
 		[736, 765, 795, 824, 853], [1043, 1073, 1102, 1131, 1161]]
 const POINTERS := [69, 376, 683, 990]
-const BANNERS := {"Go!": Rect2(0, 40, 74, 70), "FIGHT!": Rect2(0, 120, 142, 70), "KO": Rect2(0, 200, 67, 70)}
+const BANNERS := {"Go!": Rect2(0, 40, 74, 70)}
 # Measured at 1280x720 @ 60 fps across rACwTMDssIE (2x, 3x, 5x, 6x, 7x) and 5bfIZyc1oE0 (1x, 2x),
 # plus XWpCd-M4ljI (1x-9x numeric, 10 = "Yeah!", 11+ = "Woah!"), tuned to Reviews 90, 93 & 97:
 # chunky wide bold yellow sans (#ffe076, 6x yellow ~60x40 px), heavy purple-magenta outline
@@ -53,7 +51,6 @@ var _aperture: GradientTexture2D
 var banner := ""
 var _banner_age := 0.0
 var _pulse := 0.0
-var _hint_seconds := 4.0
 var _bold := FontVariation.new()
 var _combo_font := FontVariation.new()
 var _combo_badges: Array[Dictionary] = []
@@ -136,11 +133,6 @@ func track_taunt(player: int, move: StringName, tick: float, dt: float) -> void:
 func _taunt_notes(player: int, center: Vector2) -> void:
 	var tick: float = _taunt_ticks[player]
 	var fade := smoothstep(0, 5, tick) * (1 - smoothstep(59, 70, tick))
-	var kind := Prompts.kind_for(pads, player - 1)
-	var key := &"dpad_up" if player_count == 1 else &"l3"
-	if kind == &"keyboard":
-		key = &"solo_taunt" if player_count == 1 else (&"p2_taunt" if player == 2 else &"taunt")
-	Glyphs.draw(self, kind, key, center + Vector2(0, -29), 25, Color(1, .94, .48, fade))
 	for i in 3:
 		var age := fposmod(tick / 30 + i / 3.0, 1.0)
 		var side := -1 if i % 2 else 1
@@ -156,7 +148,6 @@ func _taunt_notes(player: int, center: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
-	_hint_seconds = maxf(0, _hint_seconds - delta)
 	_pulse = fmod(_pulse + delta * 6, TAU)
 	if result >= 0:
 		_result_age += delta
@@ -338,8 +329,6 @@ func _draw() -> void:
 		var digits := timer_text()
 		for i in 5:
 			_digit(digits[i], [599, 622, 641, 663, 686][i], 30 if timer_at_top else 674)
-	if controller and controller.pause and not controller.solo:
-		_draw_seat_prompts()
 	if not banner.is_empty():
 		_draw_banner()
 
@@ -401,7 +390,7 @@ func _draw_player(i: int, leading: bool) -> void:
 	var x: int = POINTERS[i]
 	var pointer := Rect2(5 + 40 * i, 53, 30, 24)
 	if compact_strip:
-		_stamp(TRIM, pointer, Vector2(x + 14, 41), 1.7 if identifying == i else 1.0)
+		_stamp(TRIM, pointer, Vector2(x + 14, 41))
 		if _marker_layout.has(i + 1):
 			var center: Vector2 = _marker_layout[i + 1]
 			_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
@@ -428,7 +417,7 @@ func _draw_player(i: int, leading: bool) -> void:
 		draw_string(_bold, name_pos + Vector2(116, 0), side, HORIZONTAL_ALIGNMENT_LEFT, -1, Prompts.TV.BODY, ink)
 	if leading:
 		_stamp(TRIM, Rect2(235, 23, 80, 80), Vector2(x + 14, 40))
-	_stamp(TRIM, pointer, Vector2(x + 14, 55.5), 1.7 if identifying == i else 1.0)
+	_stamp(TRIM, pointer, Vector2(x + 14, 55.5))
 	if _marker_layout.has(i + 1):
 		var center: Vector2 = _marker_layout[i + 1]
 		_stamp(TRIM, pointer, center, .94, Color(1, 1, 1, .84))
@@ -547,51 +536,16 @@ func _draw_result() -> void:
 		_footer(&"results", Vector2(717, 633))
 
 
-const SEAT_WIDTH := 222.0
+func footer_bounds(screen: StringName, center: Vector2) -> Rect2:
+	var row := Prompts.TV.prompt_rect(Prompts.kind_for(pads), Prompts.row(pads, screen), center, 1160.0)
+	return Rect2(center.x - row.size.x / 2 - 20, center.y - 26, row.size.x + 40, 52)
 
 
-func footer_bounds(screen: StringName, center: Vector2, press := false, seat := -1) -> Rect2:
-	var kind := Prompts.kind_for(pads, seat)
-	var width := SEAT_WIDTH if seat >= 0 else 1160.0
-	var row := Prompts.TV.prompt_rect(kind, Prompts.row(pads, screen, seat), center, width)
-	var rect := Rect2(center.x - row.size.x / 2 - 20, center.y - 26, row.size.x + 40, 52)
-	if press:
-		return rect.grow_side(SIDE_LEFT, 104)
-	return rect.grow_individual(14, 0, 14, 0) if seat >= 0 else rect
-
-
-func _draw_seat_prompts() -> void:
-	var can_join := controller.can_join()
-	var show_hints := pads.match_hints and _hint_seconds > 0
-	if not can_join and not show_hints:
-		return
-	var shared := false
-	for seat in player_count:
-		var kind := pads.remembered_kind(seat)
-		var center := Vector2(POINTERS[seat] + 110, 604 if can_join else 628)
-		if seat in controller.arena.bot_seats:
-			if can_join and kind.is_empty():
-				shared = true
-			elif can_join and not pads.disconnected(seat):
-				_footer(&"join", center, false, seat)
-		elif show_hints and not kind.is_empty() and not pads.disconnected(seat):
-			_footer(&"combat", center, false, seat)
-	if shared:
-		_footer(&"join", Vector2(252, 667), true)
-
-
-func _footer(screen: StringName, center: Vector2, press := false, seat := -1) -> void:
-	var rect := footer_bounds(screen, center, press, seat)
+func _footer(screen: StringName, center: Vector2) -> void:
 	var box := StyleBoxFlat.new()
 	box.set_corner_radius_all(18)
 	box.set_border_width_all(3)
 	box.border_color = Color("fffcad")
 	box.bg_color = Color("ffdc21ee")
-	if seat >= 0:
-		center.x += 14
-	draw_style_box(box, rect)
-	if press:
-		draw_string(_bold, rect.position + Vector2(16, 34), "Press", 0, -1, 27, Color("210a03"))
-	elif seat >= 0:
-		_stamp(TRIM, Rect2(5 + 40 * seat, 53, 30, 24), rect.position + Vector2(24, 26), .86)
-	Prompts.draw(self, pads, screen, center, Prompts.TV.PROMPT, SEAT_WIDTH if seat >= 0 else 1160, seat)
+	draw_style_box(box, footer_bounds(screen, center))
+	Prompts.draw(self, pads, screen, center)

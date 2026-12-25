@@ -3,11 +3,11 @@ extends "res://scripts/ui/controller_panel.gd"
 ## of the reference roll (video ZY6Std_lk_c, 6:35): a centered column, white
 ## headings with a black drop shadow, black names, a red to yellow sky with
 ## rays from the horizon, low karst peaks, junk boats on water and a small logo
-## badge top-left. The blister-card rim is this build's theme, not reference.
+## badge top-left.
 ## Names and music cues: research/04 §3 and §5, research/09c §3.1.
 ##
 ## Add as a child of the menu and call open(). While open it takes all key and
-## pad input. Hold confirm or Down to fast-forward. Cancel returns. `closed`
+## pad input. Cancel returns. `closed`
 ## fires on every exit, `finished` only when the roll completes first.
 
 signal closed
@@ -16,7 +16,6 @@ signal finished
 enum Kind { TITLE, SECTION, ROLE, NAME, NOTE }
 
 const ROLL_SECONDS := 395.0
-const FAST_FORWARD := 6.0
 const START_Y := 500.0
 const CLIP_TOP := 52.0
 const CLIP_BOTTOM := 628.0
@@ -25,7 +24,6 @@ const COLUMN_X := 640.0
 const COLUMN_WIDTH := 760.0
 const LOGO_CENTER := Vector2(118, 58)
 const HORIZON := 620.0
-const PROMPT_CENTER := Vector2(640, 668)
 const MUSIC_CONTEXT := &"credits"
 const MUSIC_RETURN := &"options"
 # Font height and line advance, indexed by Kind. Reference spacing at 720p: names
@@ -193,7 +191,6 @@ var scroll := 0.0
 ## Each entry is {text, kind, y}; y is the line center before scrolling.
 var lines: Array[Dictionary] = []
 var scroll_length := 0.0
-var _fast_holds := {}
 var _playing_cue := false
 var _phase := 0.0
 
@@ -204,8 +201,6 @@ func _ready() -> void:
 	_layout()
 	hide()
 	set_process(false)
-	pads.seat_disconnected.connect(_release_all.unbind(1))
-	Input.joy_connection_changed.connect(_release_all.unbind(2))
 
 
 func _layout() -> void:
@@ -235,7 +230,6 @@ func _line(text: String, kind: Kind, y: float) -> float:
 
 func open() -> void:
 	scroll = 0.0
-	_fast_holds.clear()
 	show()
 	set_process(true)
 	if not is_instance_valid(music):
@@ -250,19 +244,14 @@ func close() -> void:
 		return
 	hide()
 	set_process(false)
-	_fast_holds.clear()
 	if _playing_cue and is_instance_valid(music):
 		music.set_context(MUSIC_RETURN)
 	_playing_cue = false
 	closed.emit()
 
 
-func fast_forwarding() -> bool:
-	return not _fast_holds.is_empty()
-
-
 func scroll_speed() -> float:
-	return scroll_length / ROLL_SECONDS * (FAST_FORWARD if fast_forwarding() else 1.0)
+	return scroll_length / ROLL_SECONDS
 
 
 func _process(delta: float) -> void:
@@ -276,15 +265,6 @@ func _process(delta: float) -> void:
 		close()
 
 
-func _release_all() -> void:
-	_fast_holds.clear()
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_fast_holds.clear()
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
@@ -294,31 +274,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func handle(event: InputEvent) -> void:
-	if event.is_echo():
-		return
-	var action := pads.ui_action(event)
-	var id := Vector3i(0, event.device, 0)
-	if event is InputEventKey:
-		id = Vector3i(1, event.device, Router.Actions.key(event))
-	elif event is InputEventJoypadButton:
-		id = Vector3i(2, event.device, event.button_index)
-	elif event is InputEventJoypadMotion:
-		# Sticks report one navigation edge. Release is the return to center.
-		if event.axis != JOY_AXIS_LEFT_Y:
-			return
-		id = Vector3i(3, event.device, event.axis)
-		if event.axis_value < Router.Actions.MENU_RELEASE:
-			_fast_holds.erase(id)
-		elif action == &"ui_down":
-			_fast_holds[id] = true
-		return
-	if not event.is_pressed():
-		_fast_holds.erase(id)
-	elif action == &"ui_cancel":
+	if not event.is_echo() and pads.ui_action(event) == &"ui_cancel":
 		VoiceBank.cue(&"menu.back")
 		close()
-	elif action in [&"ui_accept", &"ui_down"]:
-		_fast_holds[id] = true
 
 
 ## Lines inside the roll window as {text, kind, center, height, width, alpha}.
@@ -337,27 +295,12 @@ func visible_lines() -> Array[Dictionary]:
 	return shown
 
 
-func prompt_items() -> Array:
-	return [[Prompts.button(pads, "confirm"), "Hold: Fast Forward"],
-			[Prompts.button(pads, "cancel"), "Back"]]
-
-
 func _draw() -> void:
 	_base()
 	_backdrop()
-	_card()
 	_logo()
 	for line in visible_lines():
 		_roll_line(line)
-	var items := prompt_items()
-	var rect := Prompts.TV.prompt_rect(pads.prompt_kind, items, PROMPT_CENTER, 800)
-	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color("ffce22")
-	plate.border_color = CREAM
-	plate.set_border_width_all(4)
-	plate.set_corner_radius_all(26)
-	draw_style_box(plate, rect.grow_individual(22, 7, 22, 7))
-	Prompts.TV.prompt(self, pads.prompt_kind, items, PROMPT_CENTER, 800)
 
 
 # White headings with a hard black shadow; plain black names.
@@ -433,24 +376,6 @@ func _junk(at: Vector2, factor: float) -> void:
 		draw_colored_polygon(place * PackedVector2Array([Vector2(x - wide * .42, -tall * .84),
 				Vector2(x + wide * .12, -tall - 8), Vector2(x + wide * .46, -tall * .64),
 				Vector2(x + wide * .5, -18), Vector2(x - wide * .5, -22)]), ink)
-
-
-# Blister card: thin white molded rim with a shallow hang tab.
-func _card() -> void:
-	var rim := StyleBoxFlat.new()
-	rim.draw_center = false
-	rim.border_color = Color("fffef9")
-	rim.set_border_width_all(9)
-	rim.set_corner_radius_all(30)
-	rim.shadow_size = 5
-	rim.shadow_color = Color("30000044")
-	draw_style_box(rim, Rect2(6, 6, 1268, 708))
-	draw_colored_polygon(PackedVector2Array([Vector2(548, 8), Vector2(732, 8),
-			Vector2(714, 40), Vector2(566, 40)]), Color("fffef9"))
-	var slot := StyleBoxFlat.new()
-	slot.bg_color = Color("5a0610")
-	slot.set_corner_radius_all(6)
-	draw_style_box(slot, Rect2(604, 18, 72, 12))
 
 
 # Compact arched badge: white die-cut, black ink, red letters.

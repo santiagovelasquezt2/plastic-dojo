@@ -375,7 +375,7 @@ func _enemy_bar() -> void:
 
 
 func _solo_strip() -> void:
-	_stamp(TRIM, POINTER, Vector2(115, 41), 1.7 if identifying == 0 else 1.0)
+	_stamp(TRIM, POINTER, Vector2(115, 41))
 	if _markers.has(1):
 		_stamp(TRIM, POINTER, Prompts.TV.projected(self, _markers[1]))
 	_stamp(TRIM, HEALTH_FRAME, Vector2(210, 39))

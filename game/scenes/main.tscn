@@ -7,4 +7,3 @@
 script = ExtResource("1_main")
 
 [node name="ModeLevelSelect" parent="." instance=ExtResource("2_menu")]
-all_modes_on_merged_stages = true

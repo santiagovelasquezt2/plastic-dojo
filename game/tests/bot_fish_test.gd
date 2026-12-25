@@ -334,12 +334,18 @@ func _steal(seed_value: int, opener: StringName) -> void:
 	# (f7fM3VLyGVg research frames 0007 to 0009: 10 -> 13).
 	_check(mode.carrier == -1 and mode.thrower == -1 and mode.scores == PackedInt32Array([KO_POINTS, 0]),
 			"KO clears credit")
-	for tick in 2 * HZ:
+	var rival: ActiveRagdollFighter = arena.fighters[0]
+	var last: Vector3 = mode.prop.global_position
+	var jump := 0.0
+	for tick in 4 * HZ:
 		await physics_frame
+		jump = maxf(jump, mode.prop.global_position.distance_to(last))
+		last = mode.prop.global_position
 		if arena._bot_life > 0:
 			break
 	_check(arena._bot_life == 1 and mode.carrier == -1 and mode.thrower == -1
-			and mode.prop.global_position.distance_to(mode.origin) < .1, "KO resets possession")
+			and arena.fighters[0] == rival, "KO'd seat returns without possession")
+	_check(jump < 20.0 / HZ, "the fish stays where it fell, step %.3f" % jump)
 	cases += 1
 	viewport.free()
 

@@ -78,7 +78,6 @@ func _clear() -> void:
 		pads.simulate_disconnect(id)
 	pads.deadzone = 0
 	pads.swap_confirm_back = false
-	pads.match_hints = false
 
 
 func _tap(id: int, button: JoyButton) -> void:
@@ -127,24 +126,17 @@ func _review() -> void:
 		return
 	var host := MAIN.instantiate()
 	root.add_child(host)
-	host.menu.controllers.open(true)
 	_connect(pads, 3, MODELS[0], 0)
 	_connect(pads, 1, MODELS[2], 1)
 	_connect(pads, 2, MODELS[4], 0)
-	pads.join_keyboard(0)
-	_tap(3, JOY_BUTTON_A)
-	_tap(1, JOY_BUTTON_A)
-	_tap(2, JOY_BUTTON_A)
-	_check(pads.seat_kinds == [&"keyboard", &"playstation", &"xbox", &"generic"], "review lobby")
-	await _capture("mixed_lobby_ps5_xbox")
-	_tap(1, JOY_BUTTON_START)
-	# Opt in for this review frame only. Leave the user's input.cfg untouched.
-	pads.match_hints = true
+	for id in [3, 1, 2]:
+		pads.join(id)
+	_check(pads.seat_kinds == [&"playstation", &"xbox", &"generic", &""], "review roster")
 	host._start_match("Glade", "Deathmatch", false, 180, 0, false)
 	# Wait for the opening clock so the capture also checks its clearance.
 	for tick in Engine.physics_ticks_per_second + 3:
 		await physics_frame
-	await _capture("mixed_hud_prompts")
+	await _capture("mixed_hud")
 	host.free()
 
 
@@ -215,10 +207,10 @@ func _verify_seat(stub: Recorder, seat: int, id: int, model: Array, context: Str
 	var kind := Prompts.kind_for(stub, seat)
 	_check(stub.seat_device(seat) == id and stub.device_kind(seat) == model[0]
 			and kind == model[0] and stub.seat_kinds[seat] == kind, context + " identity")
-	var items := Prompts.row(stub, &"slot", seat)
+	var items := Prompts.row(stub, &"select", seat)
 	for i in 2:
 		var expected: String = model[4][i ^ int(stub.swap_confirm_back)]
-		_check(Glyphs.label(kind, items[i][0]) == expected, context + " slot glyph")
+		_check(Glyphs.label(kind, items[i][0]) == expected, context + " select glyph")
 	stub.rumble_preset(seat, &"throw")
 	_check(stub.motors == [id], context + " rumble")
 	stub.motors.clear()
@@ -362,15 +354,12 @@ func _identity() -> void:
 func _mixed_match() -> void:
 	var host := MAIN.instantiate()
 	root.add_child(host)
-	var panel = host.menu.controllers
-	panel.open(true)
 	_connect(pads, 3, MODELS[0], 0, "first")
 	_connect(pads, 0, MODELS[2], 1, "second")
 	_connect(pads, 2, MODELS[4], 0, "third")
-	_tap(3, JOY_BUTTON_A)
-	_tap(0, JOY_BUTTON_START)
-	_tap(2, JOY_BUTTON_A)
-	_check(panel.players and Lobby.human_seats() == [0, 1, 2], "lobby Start and confirm")
+	for id in [3, 0, 2]:
+		pads.join(id)
+	_check(Lobby.human_seats() == [0, 1, 2], "three mixed players")
 	for swap in [false, true]:
 		pads.swap_confirm_back = swap
 		for id in [3, 0, 2]:
@@ -380,35 +369,25 @@ func _mixed_match() -> void:
 				var model: Array = MODELS[seat * 2]
 				var kind := Prompts.kind_for(pads, seat)
 				_check(kind == model[0], "seat unchanged by other device")
-				for screen in [&"slot", &"select", &"join", &"combat"]:
+				for screen in [&"select", &"rules"]:
 					var items := Prompts.row(pads, screen, seat)
 					for i in items.size():
-						var index := i ^ int(swap and screen != &"combat")
+						var index := i ^ int(swap)
 						_check(Glyphs.label(kind, items[i][0]) == model[4][index], "simultaneous %s P%d" % [screen, seat + 1])
 			pads.simulate_motion(3, JOY_AXIS_TRIGGER_LEFT, -1)
 			_check(pads.prompt_kind == {3: &"playstation", 0: &"xbox", 2: &"generic"}[id], "resting trigger")
 	pads.swap_confirm_back = false
 	pads.simulate_disconnect(0)
-	_connect(pads, 0, MODELS[2], 1, "guest")
-	_check(pads.disconnected(1) and Lobby.human_seats() == [0, 1, 2], "lobby disconnect keeps human")
-	_tap(0, JOY_BUTTON_A)
-	_check(pads.seat_device(3) == 0 and pads.disconnected(1), "guest takes P4 only")
-	_tap(0, JOY_BUTTON_B)
-	_tap(0, JOY_BUTTON_A)
-	_check(pads.seat_device(3) == 0 and not pads.is_pressed(3, &"guard"), "leave and rejoin without sticky cancel")
-	_tap(0, JOY_BUTTON_B)
-	pads.simulate_disconnect(0)
-	_tap(3, JOY_BUTTON_START)
 	host.player_count = 4
 	host.bot_seats.assign([3])
 	host.bot_difficulty.assign([1, 2, 3, 4])
 	host._start_match("Glade", "Deathmatch", false, 180, 0, false)
 	var arena = host.get_node("GladeMatch")
 	var overlay = arena.hud.controller
-	_check(paused and overlay.missing == 1 and pads.remembered_kind(1) == &"xbox", "missing at match start")
+	_check(not paused and not overlay.visible and pads.remembered_kind(1) == &"xbox", "a pad missing at match start shows nothing")
 	_connect(pads, 1, MODELS[2], 0, "second")
-	_check(not paused and pads.seat_device(1) == 1, "owner resumes on new bus")
-	_check(not pads.match_hints and overlay.can_join(), "P4 join stays available after P2 reconnects with hints off")
+	_check(not paused and pads.seat_device(1) == 1, "owner returns on new bus")
+	_check(overlay.can_join(), "P4 stays open after P2 reconnects")
 	for extra in [JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1, JOY_BUTTON_MISC2, JOY_BUTTON_BACK]:
 		_tap(3, extra)
 	await physics_frame
@@ -417,19 +396,15 @@ func _mixed_match() -> void:
 	_tap(1, JOY_BUTTON_START)
 	for extra in [JOY_BUTTON_GUIDE, JOY_BUTTON_MISC1, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_BACK]:
 		_tap(3, extra)
-		_check(paused and overlay.missing == -1, "special button leaves pause intact")
+		_check(paused and overlay.visible, "special button leaves pause intact")
 	pads.simulate_disconnect(3)
 	pads.simulate_disconnect(1)
-	_check(overlay.missing == 0 and pads.remembered_kind(0) == &"playstation", "disconnect P1 with PS legend")
+	_check(paused and pads.disconnected(0) and pads.remembered_kind(0) == &"playstation", "disconnect P1 with PS legend")
 	_connect(pads, 3, MODELS[0], 0, "guest")
-	for button in [JOY_BUTTON_START, JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN]:
-		_tap(3, button)
-		_check(paused and overlay.missing == 0 and overlay.cursor == 0 and pads.disconnected(0)
-				and pads.seat_device(3) == -1, "guest cannot dismiss disconnect or join while paused")
 	_connect(pads, 1, MODELS[0], 1, "first")
-	_check(paused and overlay.missing == 1 and pads.remembered_kind(1) == &"xbox", "next missing P2")
+	_check(paused and pads.disconnected(1) and pads.remembered_kind(1) == &"xbox", "P2 still away")
 	_connect(pads, 0, MODELS[2], 0, "second")
-	_check(paused and overlay.missing == -1 and pads.seat_device(0) == 1 and pads.seat_device(1) == 0, "manual pause survives")
+	_check(paused and overlay.visible and pads.seat_device(0) == 1 and pads.seat_device(1) == 0, "manual pause survives")
 	_tap(3, JOY_BUTTON_START)
 	_check(paused, "guest cannot resume")
 	_tap(0, JOY_BUTTON_START)
@@ -440,8 +415,8 @@ func _mixed_match() -> void:
 			_tap(3, button)
 			_check(pads.seat_device(3) == -1 and arena.bot_seats == [3], "guest waits for join")
 	_tap(3, JOY_BUTTON_B)
-	_check(not paused and pads.seat_device(3) == 3 and arena.bot_seats.is_empty(), "swapped HUD join")
-	_check(not pads.match_hints and not overlay.can_join(), "hot-join clears the final invite without enabling hints")
+	_check(not paused and pads.seat_device(3) == 3 and arena.bot_seats.is_empty(), "swapped confirm takes the CPU seat")
+	_check(not overlay.can_join(), "hot-join takes the last CPU seat")
 	_check(not pads.is_pressed(3, &"guard") and not pads.is_pressed(3, &"jump"), "no attack on join")
 	_connect(pads, 4, MODELS[5], 1, "fifth")
 	_tap(4, JOY_BUTTON_START)
@@ -449,13 +424,10 @@ func _mixed_match() -> void:
 	arena._finish()
 	await process_frame
 	await process_frame
-	pads.match_hints = true
 	host._start_match("Glade", "Deathmatch", false, 180, 0, false)
 	arena = host.get_node("GladeMatch")
 	_check(arena.bot_seats.is_empty() and arena.bot_difficulty == [1, 2, 3, 4], "rematch keeps tiers")
 	for seat in 4:
 		_check(pads.seat_device(seat) == [1, 0, 2, 3][seat], "rematch P%d" % (seat + 1))
-		_check(Prompts.row(pads, &"combat", seat) == [[&"south", "Jump"], [&"east", "Guard"]],
-				"opt-in hints keep combat bindings on rematch P%d" % (seat + 1))
 	host.free()
 	_clear()

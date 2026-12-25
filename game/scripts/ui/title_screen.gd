@@ -5,14 +5,12 @@ signal selected(index: int)
 signal claimed(seat: int)
 signal reset
 
-const Quick := preload("res://scripts/ui/quick_match.gd")
 const Settings := preload("res://scripts/ui/controller_settings.gd")
 const FIGURES := [preload("res://scenes/characters/fighter_p1.tscn"),
 		preload("res://scenes/characters/master_bao.tscn"), preload("res://scenes/characters/fighter_p2.tscn")]
 enum Item { MULTIPLAYER, CHALLENGES, TUTORIAL, EDITOR, OPTIONS }
 const CHOICES := ["MULTIPLAYER", "CHALLENGES", "TUTORIAL", "CHARACTER EDITOR", "OPTIONS"]
 var waiting := true
-var quick := Quick.new()
 var settings := Settings.new()
 var figures: SubViewport
 var phase := 0.0
@@ -27,7 +25,6 @@ func _ready() -> void:
 	logo.variation_transform = Transform2D(Vector2(1, 0), Vector2(-.12, 1), Vector2.ZERO)
 	if DisplayServer.get_name() != "headless":
 		_studio()
-	add_child(quick)
 	add_child(settings)
 
 
@@ -79,7 +76,7 @@ func _salute(model: Node3D) -> void:
 
 
 func _process(delta: float) -> void:
-	if is_visible_in_tree() and not quick.visible and not settings.visible:
+	if is_visible_in_tree() and not settings.visible:
 		phase = fmod(phase + delta, TAU * 20)
 		queue_redraw()
 
@@ -89,9 +86,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if settings.visible:
 		settings.handle(event)
-		return
-	if quick.visible:
-		quick.handle(event)
 		return
 	var action := pads.ui_action(event)
 	var start: bool = event is InputEventJoypadButton and event.pressed and pads.event_action(event) == &"pause"
@@ -184,16 +178,6 @@ func _draw() -> void:
 	if waiting:
 		var pulse := sin(phase * 3)
 		_label("PRESS START", Vector2(640, 543 + 3 * pulse), 51, CREAM, INK, 500, .8, 15)
-		var items := [[Prompts.button(pads, "confirm"), "Play"]]
-		var box := StyleBoxFlat.new()
-		box.set_corner_radius_all(32)
-		box.set_border_width_all(4)
-		box.border_color = CREAM
-		box.bg_color = Color("ffce22")
-		box.shadow_size = 6
-		box.shadow_offset = Vector2(0, 4)
-		draw_style_box(box, Rect2(532, 582, 216, 63))
-		Prompts.TV.prompt(self, pads.prompt_kind, items, Vector2(640, 613), 190)
 	else:
 		for i in CHOICES.size():
 			var active := i == cursor

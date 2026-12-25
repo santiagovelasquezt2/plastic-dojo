@@ -267,8 +267,12 @@ func _fall() -> void:
 	_check("fall_ko", fall_tick > 0 and victim.pelvis.global_position.y < -3.4, victim.pelvis.global_position)
 	_check("fall_score", arena.mode.scores == PackedInt32Array([0, 3]), arena.mode.scores)
 	_compare("fall_seconds", float(fall_tick) / rate, 0.05)
-	await _wait(100)
+	# Hideout falls refill 3.003 s after the KO. Allow 20 frames to land.
+	await _wait(170)
+	_check("return_delay", arena.fighters[0] == victim and victim.health == 0)
+	await _wait(32)
 	_check("return", arena.fighters[0].health == 100 and arena.fighters[0].grounded)
+	_check("survivor", arena.fighters[1] == other)
 	_check("single_credit", arena.mode.scores == PackedInt32Array([0, 3]), arena.mode.scores)
 	arena.free()
 	stage = null
