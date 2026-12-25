@@ -112,8 +112,9 @@ func _dodgeball() -> void:
 	arena.set_physics_process(false)
 	mode._clear_hits()
 	mode.scores.fill(0)
-	var victim = arena.fighters[1]
-	var guard = arena.fighters[2]
+	# One tick handles its hits from the last seat to the first.
+	var victim = arena.fighters[2]
+	var guard = arena.fighters[1]
 	var at: Vector3 = arena.fighters[0].pelvis.global_position + Vector3(6, 6, 0)
 	for i in 2:
 		var other = [victim, guard][i]
@@ -133,8 +134,8 @@ func _dodgeball() -> void:
 	mode.prop.global_position = at + Vector3.RIGHT * 2.5
 	mode.prop.linear_velocity = Vector3.RIGHT * 23.5
 	mode.in_flight(1.0 / hz)
-	_check(victim.health == 0 and mode.thrower == 2, "one tick hits the victim and meets the guard", [victim.health, mode.thrower])
-	mode.knockout(0, 1)
+	_check(victim.health == 0 and mode.thrower == 1, "one tick hits the victim and meets the guard", [victim.health, mode.thrower])
+	mode.knockout(0, 2)
 	_check(mode.scores == PackedInt32Array([5, 0, 0, 0]), "a guard in the same tick keeps the 5", mode.scores)
 	_check(mode._ball_kills.is_empty(), "the credit is spent")
 	arena.free()

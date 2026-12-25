@@ -110,7 +110,7 @@ func _lip(top: float) -> bool:
 		await physics_frame
 		flew = flew or player._flying
 		stall = maxf(stall, player._kick_stall)
-		if i > hz / 5 and player.action == &"":
+		if i > hz / 5 and flew and player.grounded and player.action == &"":
 			ended = true
 			break
 	_check(flew, "shelf at %.1f m: the flying kick starts" % top)
