@@ -324,8 +324,11 @@ func _announced(stage: String, kind: String) -> void:
 		_check(marks[beaten[0]] != marks[beaten[1]], label + " two different marks", marks)
 	if kind == "run" and stage == "glade":
 		_check(crowded, label + " the runner reaches the mark")
-	for fighter in arena.fighters:
-		_check(fighter.health == 100 and not fighter.knocked_down, label + " nobody is hurt by the landing")
+	# A survivor far from the mark can meet the Lion or Windmill hazards instead.
+	for i in count:
+		if i in beaten or crowded:
+			_check(arena.fighters[i].health == 100 and not arena.fighters[i].knocked_down, label + " seat %d not hurt by the landing" % i,
+					[arena.fighters[i].health, arena.fighters[i].pelvis.global_position])
 	# The limit of camera_stress_test: 36 m/s.
 	_check(step <= 36.0 / hz, label + " lens never jumps", step)
 	_check(lost == 0, label + " refill in the picture", lost)
