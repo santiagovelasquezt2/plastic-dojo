@@ -149,6 +149,7 @@ func _check_controls(arena: Node, rate: int) -> void:
 			and is_equal_approx(arena.hud.chi[1], arena.fighters[1].chi + arena.fighters[1].taunt_charge), "live HUD")
 	_tap(KEY_B)
 	_check(not arena.bot_enabled, "disable bot")
+	var winner: Fighter = arena.fighters[1]
 	arena.fighters[0].health = 0
 	await physics_frame
 	_check(arena.hud.scores[1] == 1 and arena.hud.banner == "KO", "KO and score")
@@ -157,10 +158,22 @@ func _check_controls(arena: Node, rate: int) -> void:
 		if arena.fighters[0].health > 0:
 			break
 	_check(arena.hud.health[0] == 1 and arena.hud.scores[1] == 1, "respawn")
-	_check_framing(arena)
-	for tick in range(rate / 2):
+	# Reference duel 5bfIZyc1oE0 4601-4781: the winner stays where it is and only
+	# the beaten fighter returns, at another mark. There is no second opening.
+	var home: Vector3 = arena.get_node("Glade/SpawnP1").global_position
+	_check(arena.fighters[1] == winner and arena.fighters[0].chi == 1 and arena.hud.chi[0] == 1, "only the loser is refilled")
+	_check(absf(arena.fighters[0].pelvis.global_position.x - home.x) > 1.0, "refill at another mark")
+	for tick in range(rate * 2):
 		await physics_frame
-	_check_framing(arena)
+	var scale := Vector2(640, 360) / root.get_visible_rect().size
+	for i in 2:
+		var fighter: Fighter = arena.fighters[i]
+		_check(fighter.grounded and fighter.pelvis.global_position.y > 0.5, fighter.name + " stands after the refill")
+		var projected: Vector2 = arena.camera.unproject_position(fighter.bodies.Head.global_position) * scale
+		var marker: Vector2 = arena.hud._markers.get(i + 1, Vector2.INF) * scale
+		_check(Rect2(0, 0, 640, 360).has_point(projected), "%s in the picture %s" % [fighter.name, projected])
+		_check(absf(marker.x - projected.x) < 3 and marker.y < projected.y - 20,
+				"player %d pointer after refill %s head %s" % [i + 1, marker, projected])
 
 
 func _check_entry() -> void:
