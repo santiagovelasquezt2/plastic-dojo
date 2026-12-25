@@ -546,6 +546,7 @@ class Contacts:
 		var rising_fast := eff_vy > 0.5
 		var active_deck: StaticBody3D = null
 		var catch_deck := false
+		var sag: float = fighter.get_meta(&"_sag_time", 0.0)
 		if fighter._drop_time <= 0 and not is_instance_valid(fighter.grip):
 			var space := fighter.get_world_3d().direct_space_state
 			var start := Vector3(p.x, maxf(p.y, prev_y) + 0.12, p.z)
@@ -571,6 +572,14 @@ class Contacts:
 						active_deck = deck
 				if catch_deck:
 					fighter._deck_grace_t = 0.04
+					# The limbs can lie on the boards with the hips sagging through them.
+					# That is neither standing nor falling, so raise the hips to the top.
+					if recovering and gap < 0.0:
+						sag += dt
+						if sag > SAG_TIME:
+							hip.linear_velocity.y = maxf(hip.linear_velocity.y, SAG_RISE)
+					else:
+						sag = 0.0
 					if allow_lift and retained and gap < 0.71 and (not fighter.knocked_down or fighter._down_time <= 0):
 						var lift := clampf(20 + (0.795 - gap) * 180 - fighter._velocity().y * 20, 0, 90)
 						fighter._push(Vector3.UP * lift * dt)
@@ -580,6 +589,7 @@ class Contacts:
 				active_deck = fighter._solid_deck
 		else:
 			fighter._deck_grace_t = 0.0
+		fighter.set_meta(&"_sag_time", sag if catch_deck else 0.0)
 		var changed: bool = catch_deck and fighter._solid_deck != active_deck
 		fighter.set_solid_deck(active_deck if catch_deck else null, decks)
 		if catch_deck:
@@ -618,6 +628,8 @@ class Contacts:
 	# rest of the body from swinging in underneath, so it slides off as a whole.
 	const SIDE_REACH := 1.65 # m below the limb
 	const SIDE_STRETCH := 0.06 # m. A joint pulled further apart frees the limbs.
+	const SAG_TIME := 0.4 # s. Hips sagging through the boards for longer are raised.
+	const SAG_RISE := 1.5 # m/s
 
 	static func side_decks(fighter: ActiveRagdollFighter, decks: Array) -> Dictionary:
 		var out := {}

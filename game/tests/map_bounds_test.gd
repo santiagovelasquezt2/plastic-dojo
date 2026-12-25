@@ -3,6 +3,7 @@ extends SceneTree
 ## - a fighter who tunnels through a solid floor returns to it without damage
 ## - a limb hanging through a one-way deck at touchdown comes up with its owner
 ## - a downed fighter who barely clears a deck ends on it or under it, in one piece
+## - a body tumbling past a deck's end gets up again or falls, and never sticks in the boards
 ## - entering the space under a floor from its open side is still a fatal fall
 const FIGHTER := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const STAFF := preload("res://scenes/props/staff.tscn")
@@ -50,6 +51,9 @@ func _run() -> void:
 				await _tunnel(stage, label, 25.0, x)
 		if label in OPEN:
 			await _side_fall(stage, label)
+		if label == "whale_restaurant":
+			for side in [-1.0, 1.0]:
+				await _draped(stage, "WhaleRoof", side)
 		if label == "glade":
 			for deck in ["LowerDeck", "UpperDeck"]:
 				for side in ["L", "R"]:
@@ -177,6 +181,33 @@ func _hanging_arm(stage: Node3D, deck_name: String, side: String) -> void:
 			what + "up again, forearm %.2f m over the deck, widest joint %.2f m" % [forearm.global_position.y - top, worst])
 	_check(fighter.bodies.Torso.collision_mask & ActiveRagdollFighter.ONE_WAY_SOLID != 0
 			and forearm.collision_mask & ActiveRagdollFighter.ONE_WAY_SOLID != 0, what + "the deck is solid for him again")
+	fighter.free()
+	await physics_frame
+
+
+## Tumbles in from beside a deck, so that limbs land on it and the hips do not.
+func _draped(stage: Node3D, deck_name: String, side: float) -> void:
+	var deck: StaticBody3D = stage.get_node(deck_name)
+	var face := (deck.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D
+	var end := -INF
+	var top := -INF
+	for v in face.get_faces():
+		var at := (deck.get_child(0) as CollisionShape3D).to_global(v)
+		end = maxf(end, side * at.x)
+		top = maxf(top, at.y)
+	var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
+	fighter.position = Vector3(side * (end + .45), top + 1.3, 0)
+	root.add_child(fighter)
+	fighter.knocked_down = true
+	fighter._down_time = 1.0
+	fighter.grounded = false
+	var hips := fighter.pelvis.global_position
+	for part: RigidBody3D in fighter.bodies.values():
+		part.angular_velocity = Vector3.BACK * -26.0
+		part.linear_velocity = Vector3(-side * 6.0, -14.0, 0) + (Vector3.BACK * -26.0).cross(part.global_position - hips)
+	await _ticks(roundi(4.0 * hz))
+	_check(fighter.health <= 0 or not fighter.knocked_down, "%s %s %+d: he gets up or falls out, never stuck in the boards (hips %.2f m from the top)" % [
+		stage.name, deck_name, side, fighter.pelvis.global_position.y - top])
 	fighter.free()
 	await physics_frame
 
