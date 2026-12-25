@@ -60,6 +60,7 @@ func _run() -> void:
 		await _check_launches(side)
 		await _check_sweep(side)
 		await _check_combo(side)
+		await _check_slack_is_internal(side)
 	await _check_recovery()
 	await _check_rest_is_neutral()
 	await _check_rates_agree()
@@ -106,10 +107,15 @@ func _lean(fighter: Fighter) -> float:
 	return rad_to_deg(atan2(-line.x * fighter.facing, line.y))
 
 
+## The node shows the velocity of the last step. The server has the live one.
+func _velocity(part: RigidBody3D) -> Vector3:
+	return PhysicsServer3D.body_get_state(part.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY)
+
+
 func _com_velocity(fighter: Fighter) -> Vector3:
 	var sum := Vector3.ZERO
 	for part in fighter._parts:
-		sum += PhysicsServer3D.body_get_state(part.get_rid(), PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY) * part.mass
+		sum += _velocity(part) * part.mass
 	return sum / fighter._mass
 
 
@@ -347,16 +353,30 @@ func _check_combo(side: int) -> void:
 
 	var fast := await _stand(side)
 	_strike(fast, "Head", PUNCH)
-	await _watch(fast, 4)
 	var weak: PackedFloat64Array = fast.reaction.tone.duplicate()
+	await _watch(fast, 4)
 	_strike(fast, "Head", PUNCH)
 	for i in weak.size():
-		_check(fast.reaction.tone[i] < weak[i], "second blow deepens the slack", [side, i])
+		_check(fast.reaction.tone[i] < weak[i], "second blow leaves less tone than the first", [side, i])
 	_check(fast.reaction.stun_left() > one, "second blow extends the stun", [side, fast.reaction.stun_left(), one])
 	var deeper := await _watch(fast, 24)
 	_check(deeper.lean[_peak(deeper.lean)] > alone.lean[_peak(alone.lean)] + 5, "second blow bends the body further",
 		[side, deeper.lean[_peak(deeper.lean)]])
 	fast.lab.free()
+
+
+## Weaker motors change the pose. They must not push the whole body.
+func _check_slack_is_internal(side: int) -> void:
+	var stand := await _stand(side)
+	var fighter: Fighter = stand.fighter
+	_strike(stand, "Head", PUNCH)
+	await _watch(stand, 3)
+	var chest := _velocity(fighter.bodies.Torso)
+	var whole := _com_velocity(fighter)
+	stand.reaction.slacken(fighter._parts, fighter._angular, fighter._drives, .1)
+	_check(_com_velocity(fighter).distance_to(whole) < 1e-3, "slack does not move the centre of mass", side)
+	_check(_velocity(fighter.bodies.Torso).distance_to(chest) > .01, "slack weakens the pose motors", side)
+	stand.lab.free()
 
 
 ## Ring to stand takes 14 to 21 ticks in reference. Tone must be back by then, from
