@@ -209,8 +209,9 @@ func _draw() -> void:
 	draw_rect(TV.BLEED, Color(.06, .02, 0, .5 * shown))
 	var drop := Vector2(0, slide_offset())
 	_draw_panel(Rect2(PANEL.position + drop, PANEL.size))
-	_label(heading(), Vector2(640, 274) + drop, 46, BURGUNDY, HEADING_EDGE, 640, .7,
-			HEADING_SHADOW)
+	# Aspect .6 gives "Saving Game" the measured 183 px (cO.576).
+	_label(heading(), Vector2(640, 262 if asking else 274) + drop, 46, BURGUNDY, HEADING_EDGE,
+			640, .6, HEADING_SHADOW)
 	if asking:
 		_label(RESET_LINE, Vector2(640, 326) + drop, 26, INK)
 		for i in CHOICES.size():
@@ -242,9 +243,9 @@ func _label(text: String, center: Vector2, height: int, ink: Color, edge := Colo
 	draw_set_transform(center * size / BASE, 0, size / BASE * Vector2(scale_x, 1))
 	var at := Vector2(-width / 2, height * .34)
 	if shadow.a > 0:
-		draw_string_outline(face, at + Vector2(3, 4), text, 0, -1, height, 8, shadow)
+		draw_string_outline(face, at + Vector2(3, 4), text, 0, -1, height, 10, shadow)
 	if edge.a > 0:
-		draw_string_outline(face, at, text, 0, -1, height, 8, edge)
+		draw_string_outline(face, at, text, 0, -1, height, 10, edge)
 	draw_string(face, at, text, 0, -1, height, ink)
 	draw_set_transform(Vector2.ZERO, 0, size / BASE)
 
@@ -308,6 +309,8 @@ func _draw_yin_yang(center: Vector2, radius: float, alpha := 1.0) -> void:
 	var dark := Color(YIN, alpha)
 	var light := Color(YANG, alpha)
 	draw_circle(center + Vector2(1, 3), radius + 1.5, Color(0, 0, 0, .3 * alpha), true, -1, true)
+	if mode == Mode.CREATING: # Keeps the dark half legible on black.
+		draw_circle(center, radius + 1.8, Color(.55, .54, .57, alpha), true, -1, true)
 	draw_circle(center, radius, light, true, -1, true)
 	var scale := size / BASE
 	draw_set_transform(center * scale, 0, scale)
