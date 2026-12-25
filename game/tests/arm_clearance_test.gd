@@ -146,8 +146,8 @@ func _smooth() -> void:
 		pass_ = Clearance.new()
 		var last := Vector3.ZERO
 		var worst := 0.0
-		for i in 4 * hz:
-			_pose("L", 1, upper, -180 + 360.0 * i / (4 * hz))
+		for i in hz * 9 / 2:
+			_pose("L", 1, upper, -180 + 80.0 * i / hz)
 			var bare := _hand("L").global_position
 			_step()
 			var added := _hand("L").global_position - bare
