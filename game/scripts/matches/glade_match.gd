@@ -185,7 +185,7 @@ func _ready() -> void:
 		mode.teams.assign([0, 1, 0, 1])
 		hud.teams = mode.teams
 	mode.setup(stage, fighters, seconds, score_limit)
-	camera.objectives = mode.focus
+	camera.objectives = mode.camera_targets()
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
 		_watch_prop(prop)
 	get_tree().node_added.connect(_watch_prop)
@@ -331,11 +331,21 @@ func _spawn_fighters(count: int) -> void:
 func _update_player(i: int, dt: float) -> void:
 	var fighter := fighters[i]
 	_stances[i].apply(dt, fighter)
+	_stances[i].clearance.apply(_stances[i]._pelvis.get_parent(), fighter, dt)
 	hud.set_health(i + 1, fighter.health / 100.0)
 	hud.set_chi(i + 1, fighter.chi + fighter.taunt_charge)
 	hud.track_taunt(i + 1, fighter.action, fighter.frame, dt)
 	var above := fighter.bodies.Head.global_position + Vector3.UP * 0.55
 	hud.set_marker(i + 1, camera.unproject_position(above))
+
+
+# Follow the drawn pose. Physics ticks and pictures do not line up, and the
+# winner hold moves the lens after the last tick.
+func _process(_dt: float) -> void:
+	for i in fighters.size():
+		var head: Node3D = fighters[i].bodies.Head
+		var above := head.get_global_transform_interpolated().origin + Vector3.UP * 0.55
+		hud.set_marker(i + 1, camera.unproject_position(above))
 
 
 func _on_fighter_damaged(source: Fighter, amount: int, victim_idx: int) -> void:

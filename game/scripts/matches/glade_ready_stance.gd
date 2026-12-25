@@ -3,9 +3,11 @@ extends RefCounted
 ## lengths. Blend back to Jolt's moving transforms as soon as play begins.
 
 const ContactShadow := preload("res://scenes/characters/contact_shadow.gd")
+const ArmClearance := preload("res://scripts/matches/arm_clearance.gd")
 
 const FIST_YAW := deg_to_rad(19.0) # YAW in tools/blender/fist_retail.py
 
+var clearance := ArmClearance.new()
 var _pose: Dictionary[Node3D, Transform3D] = {}
 var _legs: Array[Leg] = []
 var released := false
