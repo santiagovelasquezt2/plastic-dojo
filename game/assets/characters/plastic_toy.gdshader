@@ -11,6 +11,8 @@ uniform vec3 sun_direction = vec3(0.0);
 // Gain on the finished colour. pigment itself is limited to 1.
 uniform vec3 tone = vec3(1.0);
 uniform float backlight : hint_range(0.0, 1.0) = 1.0;
+// Tint of the side turned away from a soft light at screen left.
+uniform vec3 far_side = vec3(1.0);
 // Share of the colour that ignores the stage light, for evenly lit straw.
 uniform float even : hint_range(0.0, 1.0) = 0.0;
 
@@ -23,6 +25,7 @@ void fragment() {
 	bool straw = UV.x > 13.5 && UV.x < 15.5;
 	vec2 paint_uv = straw ? UV - vec2(14., 0.) : UV;
 	ALBEDO = tone * pigment.rgb * texture(print_map, paint_uv).rgb * mix(0.48, 1.0, COLOR.r);
+	ALBEDO *= mix(far_side, vec3(1.0), smoothstep(-0.55, 0.65, dot(NORMAL, vec3(-0.76, 0.33, 0.56))));
 	float grain = texture(surface_grain, UV).r - 0.5;
 	ROUGHNESS = clamp(finish + 0.28 * grain, 0.0, 1.0);
 	METALLIC = 0.0;

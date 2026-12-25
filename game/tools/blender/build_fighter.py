@@ -365,9 +365,9 @@ def cuff_mouth(lower, rim, x, y, outer, inner, warp, depth=13, hollow=None):
     """
     loft(lower,'CuffRim',rim,[(y-3,outer-.9,outer-.9,x),(y-.6,outer,outer,x),(y+.6,outer-.1,outer-.1,x),
          (y+1.1,(outer+inner)/2,(outer+inner)/2,x),(y+.5,inner,inner,x),(y-1.6,inner-.2,inner-.2,x)],
-         1,24,warp,caps=())
+         1,48 if kit else 24,warp,caps=())
     loft(lower,'CuffHollow',hollow or ink,[(y-1.2,inner-.1,inner-.1,x),(y-depth*.6,inner*.86,inner*.86,x),
-         (y-depth,inner*.7,inner*.7,x)],1,24,warp,caps=(-1,),)
+         (y-depth,inner*.7,inner*.7,x)],1,48 if kit else 24,warp,caps=(-1,),)
 
 def sculpt_head():
     # Separate cross-sections at the zygoma, jaw angle and chin. The rear
@@ -577,7 +577,8 @@ def jacket():
     loft(torso,'Insert',cream,[(166.1,14,13),(172,23,19),(186,30,22,0,1),
          (199,28,22,0,1),(206,26,19),(210,26,20),(214,25,19),
          (221,24,18),(227,25,19),(230,24,18),(230.5,19,15)],3,48,
-         lambda x,y,z,a:(x,y,z*(.92 if cos(a) < -.2 else 1)+(1.22*cos(a*34+.043*y)+.63*cos(a*47))*exp(-((y-188)/20)**2)))
+         lambda x,y,z,a:(x,y,z*(.92 if cos(a) < -.2 else 1)+(
+             (.75*sin(.52*y+1.3*sin(2.2*a))+.4*sin(.93*y-2*a)) if kit else 1.22*cos(a*34+.043*y)+.63*cos(a*47))*exp(-((y-188)/20)**2)))
     loft(torso,'Belt',sash,[(212,24,18),(214,26,20),(218,26,20),
                            (219,25,18.8)],2)
     # The two front edges diverge above the throat and below the fasteners.
@@ -605,7 +606,12 @@ def jacket():
     solid.thickness = SCALE*1.25
     binding = material('Lapel','#9c8e88',.56)
     for i in (0,-1):
-        path = [(*r[i],.62 if kit else .84+.15*sin(r[i][1]*.61)) for r in rows]
+        path = [(*r[i],.84+.15*sin(r[i][1]*.61)) for r in rows]
+        if kit:
+            path = []
+            for p in (r[i] for r in rows):
+                turned = exp(-((p[1]-169)/6)**2)*(p[0] > 0)
+                path.append((p[0]+1.7*turned,p[1],p[2]+.35*turned,.42+.2*sin(p[1]*.47)+2.6*turned,.5+.2*turned))
         sweep(torso,'LapelBinding',binding,path,steps=1,n=6)
         for y in () if kit else (205,219):
             x,_,z = min(path,key=lambda p:abs(p[1]-y))[:3]
@@ -670,23 +676,28 @@ def arm(s,side):
     loft(upper,'SleeveCap',coat,[(174,2,2,42*s),(176,7,7,43*s),(183,10.4,10.4,44*s),(189,10,10,44*s),
         (196,10,10,45*s),(201,11.2,11.2,46*s),(202,10.5,11,46*s),
         (202,7.7,8,46*s)],2,warp=lambda x,y,z,a:(x-2.18*s,y-.128*s*x,z))
-    loft(upper,'CapCut',coat if kit else ink,[(200,10.4,10.4,(45.8 if kit else 44)*s-(2.18*s if kit else 0)),(204.5,10.6,10.6,(46.2 if kit else 44)*s-(2.18*s if kit else 0))] if kit else
+    loft(upper,'CapCut',coat if kit else ink,[(200,10.7,10.7,43.7*s),(204.5,11,11,44.3*s)] if kit else
          [(201,9,9,44*s),(203.5,9,9,44*s)],1)
-    loft(upper,'UpperSleeve',coat,[(203,9,9,46*s),(204,11.3,11.3,47*s),
+    loft(upper,'UpperSleeve',coat,[(203,9,9,46*s),(203.2 if kit else 204,11.3,11.3,(46.4 if kit else 47)*s),
         (216,12,12,49*s),(221,11.2,11,51*s),(221.5,8.9,9,51*s),
-        (218,8,8,50*s)],1,warp=lambda x,y,z,a:(x-2.18*s,y,z))
+        (218,8,8,50*s)],1,warp=lambda x,y,z,a:(x-2.18*s,y-(.128*s*x*max(0,1-(y-203)/13) if kit else 0),z))
     joint(lower,'Elbow',coat,10.2,76,.7,side,(7*s,37,0))
 
     def sleeve_cut(x,y,z,a):
+        if kit:
+            # The elbow rim is a clean ring. The ripples open towards the cuff.
+            loose = min(1,max(0,(y-224)/12))
+            return (x-2*(y-222)/36-2.18*s,y-.18*s*x*loose-1.6*s*(y-222)/36,
+                    z+loose*(1.13*sin(a*6+.11*s*y)+.58*cos(a*9-.067*y)))
         return x-2*(y-222)/36-2.18*s,y-.18*s*x-1.6*s*(y-222)/36,z+1.13*sin(a*6+.11*s*y)+.58*cos(a*9-.067*y)
 
     loft(lower,'BellSleeve',coat,[(225,8,8,51*s),(222.5,9,9,51*s),
         (222.5,11.5,11.5,51*s),(225,12.5,12.5,52*s),(239,16,16,55*s),
         (247,18.7,18.7,57*s),(249,18.9,18.9,57*s),(249.6,17.4,17.4,57*s),
         (248.4,15.3,15.3,57*s)],
-        3,24,sleeve_cut,caps=(0,))
+        3,48 if kit else 24,sleeve_cut,caps=(0,))
     loft(lower,'CuffLining',edge,[(246,15.4,15.4,57*s),(249,16.6,16.6,57*s),
-        (252,16.8,16.8,57*s),(254.2,16.3,16.3,57*s)],1,24,sleeve_cut,caps=())
+        (252,16.8,16.8,57*s),(254.2,16.3,16.3,57*s)],1,48 if kit else 24,sleeve_cut,caps=())
     cuff_mouth(lower,edge,57*s,255,16.6,10.4 if kit else 12.6,sleeve_cut)
     loft(lower,'WristPeg',skin if kit else mitt,[(240,6.8,6.8,wrist_x-1.5*s),(251,6.8,6.8,wrist_x)],2)
     make_fist(hand,s,wrist_x,wrist_y)
@@ -745,8 +756,24 @@ def slip_on(foot,s):
     loft(foot,'Slipper',shoe,[(391,8.2,10,26*s),(395,10.2,12,26*s),
          (400,12,15.5,27*s,3),(405,15.2,20,30*s-1,8),(412,16.8,24,31*s-2,11),
          (415,16.5,24,31*s-2,11),(417,16.1,24,31*s-2,11)],2,28,low)
-    loft(foot,'Outsole',sole,[(416,16.2,24,31*s-2,11),(417,16.8,24.5,31*s-2,11),
-         (419,16.5,24,31*s-2,11),(420,15.3,23,31*s-2,11)],1,28,low)
+    k = .955 if kit else 1
+    loft(foot,'Outsole',sole,[(416,16.2*k,24*k,31*s-2,11),(417,16.8*k,24.5*k,31*s-2,11),
+         (419,16.5*k,24*k,31*s-2,11),(420,15.3*k,23*k,31*s-2,11)],1,28,low)
+
+
+def seat_mask(mask):
+    """Lay the mask's sides on the cheek. Its rim must not stand off the jaw."""
+    skull = next(ob for ob in head.children if ob.name.startswith('PaintedFace'))
+    tree = BVHTree.FromPolygons([v.co for v in skull.data.vertices],[p.vertices for p in skull.data.polygons])
+    for v in mask.data.vertices:
+        w = min(1,max(0,(abs(v.co.x)/SCALE-11)/8))
+        near = tree.find_nearest(v.co)[0]
+        out = Vector((v.co.x,v.co.y,0)).normalized()
+        away = v.co-near
+        gap = away.length*(1 if away.dot(out) > 0 else -1)/SCALE
+        seated = near+(away.normalized() if gap > .1 else out)*SCALE*min(.9,max(.4,gap))
+        v.co = v.co.lerp(seated,w)
+    mask.data.update()
 
 
 def masked():
@@ -802,15 +829,16 @@ def masked():
         # The rim peaks on the nose and falls to the jaw, drawn in to stay
         # on the narrowing cheek, then runs level round the back.
         side = 1-exp(-(x/15)**2) if cos(a) > 0 else 1
-        edge = side*max(0,140-y)*.8
-        behind = .15*max(0,-cos(a))*min(1,edge/9)
-        x,z = x*(1-.0145*edge-behind),z*(1-.0135*edge-1.6*behind)
+        edge = side*max(0,140-y)*.45
+        behind = .15*max(0,-cos(a))*min(1,edge/5)
+        x,z = x*(1-.012*edge-behind),z*(1-.0135*edge-1.6*behind)
         ridge = 4.11*exp(-(x/9.3)**2-((y-133)/16)**2) + .84*exp(-(x/3.4)**2-((y-127)/4.7)**2)
         gather = sin(7*a+.11*y)*.61+.51*cos(4*a-.24*y)
         return (x*(.99-.038*exp(-((y-151)/7.5)**2))+.7,
                 y+edge+.39*sin(3*a)+.31*exp(-((y-124)/5)**2),z+(ridge+.35*gather)*cos(a))
     loft(head,'Mask',mask,[(124.48,24.6,24.8,0,2),(125.6,26.9,27.4,0,2),(132,27.5,27.8,0,3),
          (140,25,25,0,4),(148,20.3,21,0,5),(153,16,18,0,5),(155,14.46,16,0,6)],3,36,drape)
+    seat_mask(head.children[-1])
 
     if kit:
         return
@@ -820,19 +848,20 @@ def masked():
         tuck = 1.87*exp(-(crease/3.7)**2)-1.72*exp(-((crease+4)/2.7)**2)
         billow = 1.6*sin(a*6+y*.058)+1.11*cos(a*11-y*.046)
         chest = 2.7*exp(-((abs(x)-16)/12)**2-((y-188)/11)**2)
-        notch = .8*max(0,cos(a))**6*max(0,1-abs(x)/3.62)*exp(-((y-161)/6.4)**2)
+        notch = 2.7*max(0,cos(a))**4*max(0,1-abs(x)/3.4)*exp(-((y-158.5)/4)**2)
+
         pucker = (.9*sin(12*a+.18*y)+.5*sin(19*a+.28*y))*exp(-((y-186)/17)**2)
         return x,y+notch,z+cos(a)*(.24*billow+.68*chest+.48*tuck+.08*pucker)-notch*.28
-    loft(torso,'Vest',coat,[(157.18,18.31,16),(160.45,23.6,18),(165.5,33.2,21.4),(170,38.8,23.4),(174.5,41.1,24.4),(177,40.7,24.7),(183,38.9,25),
+    loft(torso,'Vest',coat,[(157.18,18.31,16),(160.45,23.6,18),(164.5,32.6,21.2),(168.5,37.6,22.8),(171.5,40.4,23.8),(174,40.6,24.3),(178,39.2,24.7),(184,37.8,25),
          (195,37.4,26),(206,33.6,22.8),(219,32.5,21.6),(223.6,32.6,21.8),(225,31,20)],5,66,vest)
     # A shallow triangle of the peg remains above the V of the vest.
     grid(torso,'Throat',skin,[[(-w,y,z),(0,y,z+.38),(w,y,z)]
-         for y,w,z in [(155,5,14),(158,2.72,15),(159.8,1.41,16),(160.91,.26,17.5)]],False)
+         for y,w,z in [(154,6,14),(158,4.4,15.4),(161,2.6,16.6),(163.6,.26,18)]],False)
     joint(torso,'Waist',sash,(26,12,18),81,1.25,axis=(0,-1,0))
     loft(torso,'Belt',sash,[(223,29.5,19),(225,30.4,20),(229,30,21),(231,28,20)])
     loft(pelvis,'WaistRoll',coat,[(230,27,19),(232.4,32,21),(240,33.6,22.6),
          (242.2,33,22),(242.2,29,19)])
-    loft(pelvis,'Seat',cloth,[(240,31,18),(249,33.5,19),(259,30,16),(268,12,10)])
+    loft(pelvis,'Seat',cloth,[(240,31,17),(249,32.5,16),(257,28,13),(264,12,8)])
 
 
 def pinned_hair():
@@ -1160,9 +1189,8 @@ def alternate_leg(s,side):
 
     def folds(x,y,z,a):
         if slot == 2:
-            ripple = 1.03*sin(.518*y+.188*s*x+.51*sin(3*a))*exp(-((y-274)/24)**2)
-            ridge = .51*sin(a*6+.086*y*s)+ripple*max(0,cos(a))
-            ridge += .17*sin(9*a-.38*y*s) + .11*sin(12*a+.55*y*s)
+            ripple = 1.5*sin(.4*y+.13*s*x+.4*sin(2*a))*exp(-((y-276)/24)**2)
+            ridge = .3*sin(a*5+.086*y*s)+ripple*max(0,cos(a))
             ridge -= .73*exp(-((y-264+.41*x*s)/2.55)**2)
         else:
             ridge = 1.31*sin(a*6+.104*y*s)+.75*cos(a*4-.081*y*s)
@@ -1182,12 +1210,16 @@ def alternate_leg(s,side):
                     ridge *= 1.5
                     ridge += 1.5*exp(-((x*s+3-.1*(y-262))/2.6)**2)*max(0,cos(a))*exp(-((y-276)/20)**2)
                     ridge -= 1.3*exp(-((x*s-1.6-.1*(y-262))/2.2)**2)*max(0,cos(a))*exp(-((y-272)/19)**2)
-                    ridge -= 1.75*max(0,min(1,(y-250)/22))
+                    ridge -= 1.75*max(0,min(1,(y-250)/22))*(1-max(0,min(1,(y-284)/20)))
+        if slot == 2 and x*s < 0:
+            # Square the inner half off so both legs meet in one centre seam.
+            meet = .8*(1-min(1,max(0,(y-259)/11)))
+            z *= max(.02,abs(cos(a)))**-meet
         return x+ridge*sin(a),y,z+ridge*cos(a)
 
     if slot == 2:
         loft(thigh,'PuffedLeg',cloth,[(242,15,18,15*s),(260,19.45,22,17*s-1),
-             (273,18.41,19,18*s-1),(284,17.8,17,19*s-1,2),(291,18,18,20*s-1,3),
+             (273,18.2,19,18.4*s-1),(284,17.3,17,19.6*s-1,2),(291,18,18,20*s-1,3),
              (302,18,18,21*s,2.6),(306.6,15.8,16,21*s,1),(307,14.6,14.8,21*s),(305.6,11.6,11.8,21*s)],6,36,folds,caps=(0,))
         loft(shin,'KneeCuff',cloth,[(307,11.6,11.8,21*s),(305.4,14,14.2,21*s-.6),(305.8,15.2,15.4,21*s-1,1),(313,17.55,18,22*s-1,2),
              (326,18,18,25*s-3,3),(334,15,15,25*s-3,2),(336,12,12,25*s-3,2)],3,24,folds,caps=(-1,))
@@ -1209,9 +1241,9 @@ def alternate_leg(s,side):
         k = 1.82*s
         knee_x = 21*s if kit else 21*s-k*.4
         loft(thigh,'Breeches',cloth,[(243,13,16,14.5*s),(253,16.2,19,15.6*s,.6),(265,16.9,18.6,17.4*s-k*.7,1),
-             (286,16.2,17.2,19.6*s-k*.7,1.2),(KNEE,13.9,13.9,knee_x,0 if kit else .4),
-             *([(KNEE+5,13.6,13.6,knee_x)] if kit else [])],6,44,folds,caps=(0,-1) if kit else (0,))
-        loft(shin,'Gather',cloth,[(KNEE,13.9,13.9,knee_x,0 if kit else .4),(334,12.8,13.4,23*s-k,1.2),
+             (286,16.2+.5*kit,17.2,19.6*s-k*.7,1.2),(KNEE,13.9+1.1*kit,13.9+.6*kit,knee_x,0 if kit else .4),
+             *([(KNEE+5,14.6,14.2,knee_x)] if kit else [])],6,44,folds,caps=(0,-1) if kit else (0,))
+        loft(shin,'Gather',cloth,[(KNEE,13.9+1.1*kit,13.9+.6*kit,knee_x,0 if kit else .4),(334,12.8+.7*kit,13.4+.3*kit,23*s-k,1.2),
              (359,13.6,14,23.46*s-1.06),(369,12.2,11.6,24.47*s-1.11),(375,9.7,9.2,26*s)],5,36,folds,caps=(-1,))
         if kit:
             loft(shin,'AnkleTrim',sash,[(370,5.6,5.6,25.4*s),(377.4,5.8,5.8,26*s),(379,4.6,4.6,26*s)])
@@ -1280,14 +1312,9 @@ def kit_hips():
     # The seat ends under the jacket hem. Below it the two legs meet in one
     # crotch fold, with no second garment line across the hips.
     loft(pelvis,'Seat',cloth,[(225.4,22,15.5,0,1),(228,26.2,18.2,0,1.6),(232,26,17.9,0,1.4),(240,27.6,19,0,.8),
-         (246,31,19.8,0,.6),(252,31,20,0,.4),(259,25.5,19,0,.2),(267,17,16.5),(274,9,12.5),(278,3,8)],4,48,
+         (246,31,19.8,0,.6),(252,31,20,0,.4),(257,25.5,19,0,.2),(263,17,16.5),(268.5,9,12.5),(272,3,8)],4,48,
          lambda x,y,z,a:(x,y,z+max(0,cos(a))*(.9*exp(-((x-1.5-.35*(y-250))/2.4)**2)-.8*exp(-((x-6-.5*(y-250))/2.6)**2))
                          *exp(-((y-254)/12)**2)))
-
-
-def fold_line(a):
-    """Height of the crease from the crotch over the hip, a = angle from the front."""
-    return 244+20*(1-np.exp(-(np.abs(a)/.52)**1.6))
 
 
 def fuse_trousers():
@@ -1329,12 +1356,32 @@ def fuse_trousers():
     def ramp(v,lo,hi):
         t = np.clip((v-lo)/(hi-lo),0,1)
         return t*t*(3-2*t)
-    # Left hip only: two soft rolls that end in a step above the thigh.
-    on = ramp(a,-.05,.35)*ramp(-a,-1.95,-1.6)*ramp(outward,.2,.5)*ramp(y,239,247)
-    line = fold_line(a)
-    lift = 2.7/(1+np.exp(np.clip((y-line)/.95,-40,40)))-1.9*np.exp(-((y-242-(line-242)*.52)/1.9)**2)
-    lift -= 1.1*np.exp(-((y-line-1.6)/1.5)**2)
-    co += normal*(lift*on)[:,None]
+    # Traced by eye on 5bf 59.25: a flat flap draped from the navel over his
+    # left hip, then long soft creases that run out of the crotch.
+    nz = -normal[:,1]
+    front = ramp(nz,-.05,.35)
+    hem = np.interp(x,[-1,4,13,24,34],[246,251.6,260.2,267,269.6])
+    top = np.interp(x,[-1,2,13,24,34],[243,244.6,249,254,257])
+    on = ramp(x,1,10)*ramp(z,-9,1)*ramp(outward,.05,.4)
+    drop = np.clip((y-top)/(hem-top),0,1)
+    lift = on*2.1*drop**.7/(1+np.exp(np.clip((y-hem)/.7,-40,40)))
+    creases = on*.42*np.exp(-((y-hem-1.3)/1.5)**2)
+    lines = [ # points, depth, width, shade
+        ([(2,244.6),(13,249),(24,254),(34,257)],1.0,1.7,.2),
+        ([(-1.5,246),(-2,257),(-1,268)],.6,1.7,.18),
+        ([(-2,249),(-7,262),(-9.5,271)],.6,1.9,.13),
+        ([(-15,256),(-12.7,267),(-13.5,283),(-15,296)],1.0,2.6,.22),
+        ([(6,266),(10.8,276.7),(17,287.6),(17,300),(14.7,316),(17,333)],1.05,2.4,.22),
+        ([(-24,300),(-19,312),(-22,330)],.8,2.4,.1)]
+    for path,depth,width,shade in lines:
+        near = np.full(len(x),1e3)
+        for (ax,ay),(bx,by) in zip(path,path[1:]):
+            t = np.clip(((x-ax)*(bx-ax)+(y-ay)*(by-ay))/((bx-ax)**2+(by-ay)**2),0,1)
+            near = np.minimum(near,np.hypot(x-ax-t*(bx-ax),y-ay-t*(by-ay)))
+        lift += front*depth*(.45*np.exp(-((near-2.1*width)/width)**2)-np.exp(-(near/width)**2))
+        creases = np.maximum(creases,front*shade*np.exp(-(near/(1.25*width))**2))
+    co += normal*lift[:,None]
+    cloth_mesh['creases'] = creases.tolist()
     cloth_mesh.vertices.foreach_set('co',(co*SCALE-np.array(centers[pelvis])).ravel())
     cloth_mesh.update()
     cloth_mesh.materials.clear()
@@ -1526,6 +1573,8 @@ def bake_recesses():
                 rear = .5+.5*math.tanh(v.co.y/SCALE/4)
                 light += rear*(plain[0]-light)
                 visible += rear*(plain[1]-visible)
+            if ob.name == 'TrouserSkin':
+                light *= 1-mesh['creases'][v.index]
             porcelain = float(slot >= 3 and ob.active_material == face)
             attribute.data[v.index].color = (light, visible/len(samples), porcelain, 1)
 
@@ -1596,10 +1645,11 @@ for build in args.slots:
     sole = material('Sole', '#745863' if slot == 4 else '#432e13', .56)
 
     if kit:
-        coat = material('Jacket','#8a4a17',.50)
+        coat = material('Jacket','#925418',.48)
         cloth = material('Trousers','#d9cbd6',.44)
         sash = material('Band','#4d3a36',.42)
-        shoe = material('Shoe','#3d3025',.50)
+        cream = material('Linen','#c6b9ad',.55)
+        shoe = material('Shoe','#3d3025',.62)
         sole = material('Sole','#30261e',.56)
 
     pelvis = part('Pelvis',None,(0,HIP,0))

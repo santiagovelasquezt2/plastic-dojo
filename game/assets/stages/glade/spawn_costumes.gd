@@ -10,8 +10,9 @@ const DUEL := preload("res://scenes/characters/fighter_p2_duel.tscn")
 # Gain per material, from matched patches of 5bf 362.5 against our frame.
 # The golden Glade light drains the blue that reference keeps in this costume.
 const DUEL_TONES := {
-	"Trousers": Vector3(1.43, 1.48, 2.0), "Shoe": Vector3(1.4, 1.97, 3.5),
+	"Trousers": Vector3(1.55, 1.62, 2.12), "Shoe": Vector3(1.4, 1.97, 3.5),
 	"Jacket": Vector3(.81, .82, 1.45), "Straw": Vector3(1.6, 1.0, .73),
+	"Brim": Vector3(.76, .5, .36),
 	# The brim keeps his face in shadow.
 	"Expression": Vector3(.55, .42, .48), "RedSilk": Vector3(.525, .9, 1.05),
 }
@@ -63,7 +64,7 @@ func _update_player(i: int, dt: float) -> void:
 			_tone(rig)
 		# Fit the opening guard to the new soles, in the visual rig only.
 		for leg in stance._legs:
-			var x := (-.032 if leg.lead else -.035) if bronze else (.082 if leg.lead else .188)
+			var x := (-.032 if leg.lead else -.035) if bronze else (.0 if leg.lead else .188)
 			var z := (.15 if bronze else .108) * (-1 if leg.lead else 1)
 			var yaw := (70 if leg.lead else 47) if bronze else (84 if leg.lead else 57)
 			leg.toe = Basis(Vector3.BACK, atan(stance._slope)) * Basis(Vector3.UP, deg_to_rad(yaw))
@@ -90,7 +91,7 @@ func _update_player(i: int, dt: float) -> void:
 		stance._plant(leg)
 		# Turn the knee around the hip-to-ankle axis without moving
 		# either endpoint or twisting the planted slipper.
-		var angle := (30 if leg.lead else -65) if bronze else (-22 if leg.lead else 0)
+		var angle := (30 if leg.lead else -65) if bronze else (-60 if leg.lead else 0)
 		var axis := leg.thigh.global_position.direction_to(leg.foot.global_position)
 		var toe := leg.foot.global_basis
 		leg.thigh.global_rotate(axis, deg_to_rad(angle) * guard)
@@ -129,7 +130,9 @@ func _tone(rig: Node3D) -> void:
 		done[mat] = true
 		var paint := source.resource_name.get_slice(".", 0)
 		mat.set_shader_parameter("backlight", 0.0)
-		mat.set_shader_parameter("even", 1.0 if paint == "Straw" else 0.0)
+		mat.set_shader_parameter("even", 1.0 if paint in ["Straw", "Brim"] else 0.0)
+		if paint == "Trousers":
+			mat.set_shader_parameter("far_side", Vector3(.62, .47, .47))
 		mat.set_shader_parameter("tone", DUEL_TONES.get(paint, Vector3.ONE))
 
 

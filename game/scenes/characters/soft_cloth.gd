@@ -67,10 +67,10 @@ static func _weigh(source: Mesh) -> ArrayMesh:
 		var y := HIP - v.y / PX
 		# The leg takes over along the crease from the crotch to the hip.
 		var crease := 244.0 + 20.0 * (1.0 - exp(-pow(absf(atan2(v.x, v.z)) / .52, 1.6)))
-		var leg := smoothstep(crease - 9.0, crease + 9.0, y)
+		var leg := smoothstep(crease - 13.0, crease + 15.0, y)
 		# The gusset between the legs stays with the pelvis.
 		leg *= lerpf(smoothstep(0.0, 9.0, x), 1.0, smoothstep(272.0, 286.0, y))
-		var shin := smoothstep(KNEE - 6.0, KNEE + 6.0, y)
+		var shin := smoothstep(KNEE - 9.0, KNEE + 9.0, y)
 		var side := 1 if v.x > 0 else 3
 		bones.append_array([0, side, side + 1, 0])
 		weights.append_array([1.0 - leg, leg * (1.0 - shin), leg * shin, 0.0])
