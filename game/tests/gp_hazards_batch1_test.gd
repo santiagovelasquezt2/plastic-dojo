@@ -195,6 +195,100 @@ func _glade() -> void:
 
 # Hub-relative centres of the four drawn end bars, in the rotor's own frame:
 # the outermost vertices of the visible sail timber, one group per blade.
+# Reference plate research/spec/frames/glade/02-basin-survey.jpg (640 x 360).
+# The lens follows from the two deck tips of that plate: 59.35 px for each
+# fighter height on the lane, lens at (0.178, 2.105, 9.62) fighter heights.
+const PLATE_LENS := Vector3(0.178, 2.105, 9.62)
+const PLATE_PX := 59.35
+
+
+func _plate(point: Vector3) -> Vector2:
+	var depth := PLATE_LENS.z - point.z
+	return Vector2(320.0 + PLATE_PX * PLATE_LENS.z * (point.x - PLATE_LENS.x) / depth,
+		180.0 - PLATE_PX * PLATE_LENS.z * (point.y - PLATE_LENS.y) / depth)
+
+
+# Picture box of the points between two rows of the plate:
+# [left, top, right, bottom].
+func _drum_box(points: Array, from_row: float, to_row: float) -> Array:
+	var box := [INF, INF, -INF, -INF]
+	for point: Vector3 in points:
+		var px := _plate(point)
+		if px.y < from_row or px.y > to_row:
+			continue
+		box = [minf(box[0], px.x), minf(box[1], px.y), maxf(box[2], px.x), maxf(box[3], px.y)]
+	return box
+
+
+# The two hanging dummies are drawn where the reference plate has them. Edges of
+# the reference drums, read from the luminance of the plate (strongest gradient,
+# 3-row mean). Left drum: top v 110, bottom v 171.5; middle u 144.7 at row 130
+# and u 146.1 at row 166, so u 145.5 at half height. Right drum: bottom v
+# 115.5; sides u 455.7 and u 488.0 in rows 102 to 110. The model has the left
+# drum 16 px to the right and 14 px low; the stage moves that drum and its
+# rope, and no other part. The pegs are not in the 8 rows at each end.
+func _dummies() -> void:
+	var low_tip := _plate(Vector3(stage.LOWER[0].x, stage.LOWER[0].y, 0))
+	var high_tip := _plate(Vector3(stage.UPPER[2].x, stage.UPPER[2].y, 0))
+	_check("dummy/lens", low_tip.distance_to(Vector2(164, 207)) < 3.0
+		and high_tip.distance_to(Vector2(456, 158)) < 3.0, [low_tip, high_tip])
+	var moved := {}
+	var shifts := []
+	var torn := 0
+	for label in ["timber", "bark"]:
+		var piece: MeshInstance3D = stage.get_node("Scenery/" + label)
+		var material: ShaderMaterial = piece.material_override
+		var centre: Vector3 = material.get_shader_parameter("hung_centre")
+		var reach: Vector3 = material.get_shader_parameter("hung_reach")
+		var shift: Vector3 = material.get_shader_parameter("hung_shift")
+		shifts.append(shift)
+		var arrays := piece.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var held := PackedByteArray()
+		held.resize(points.size())
+		var drawn := []
+		for i in points.size():
+			var arm := (points[i] - centre).abs()
+			if arm.x < reach.x and arm.y < reach.y and arm.z < reach.z:
+				held[i] = 1
+				drawn.append(points[i] + shift)
+		for i in range(0, index.size(), 3):
+			var count := held[index[i]] + held[index[i + 1]] + held[index[i + 2]]
+			if count != 0 and count != 3:
+				torn += 1
+		moved[label] = drawn
+	# The model's own right dummy tells how many points one drum and one rope have.
+	var timber: PackedVector3Array = stage.get_node("Scenery/timber").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var bark: PackedVector3Array = stage.get_node("Scenery/bark").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var right_drum := []
+	for point in timber:
+		if absf(point.x - 2.785) < 1.0 and absf(point.y - 3.745) < 0.625 and absf(point.z + 0.06) < 1.0:
+			right_drum.append(point)
+	var right_rope := 0
+	for point in bark:
+		if absf(point.x - 2.75) < 0.2 and point.y > 4.1 and point.y < 9.1 and absf(point.z + 0.03) < 0.2:
+			right_rope += 1
+	_check("dummy/whole", torn == 0 and moved.timber.size() == right_drum.size() and right_drum.size() > 500
+		and moved.bark.size() == right_rope and right_rope > 20,
+		[torn, moved.timber.size(), right_drum.size(), moved.bark.size(), right_rope])
+	_check("dummy/rope_with_drum", shifts[0] == shifts[1] and shifts[0] == stage.LEFT_DUMMY_SHIFT, shifts)
+	var ends := _drum_box(moved.timber, -INF, INF)
+	var top := _drum_box(moved.timber, -INF, ends[1] + 8.0)
+	var bottom := _drum_box(moved.timber, ends[3] - 8.0, INF)
+	var middle: float = (top[0] + top[2] + bottom[0] + bottom[2]) * 0.25
+	_check("dummy/left_ends", absf(ends[1] - 110.0) < 2.5 and absf(ends[3] - 171.5) < 2.5, ends)
+	_check("dummy/left_middle", absf(middle - 145.5) < 2.5, middle)
+	# The same lens puts the right drum, which is not moved, on its reference
+	# edges: 3.3 px to the right, with a lens that is good to about 2 px there.
+	var right_ends := _drum_box(right_drum, -INF, INF)
+	var right_bottom := _drum_box(right_drum, right_ends[3] - 12.0, INF)
+	_check("dummy/right_bottom", absf(right_ends[3] - 115.5) < 3.0, right_ends)
+	_check("dummy/right_sides", absf(right_bottom[0] - 455.7) < 4.0 and absf(right_bottom[2] - 488.0) < 4.0, right_bottom)
+	print("[HAZARDS] ", hz, " Hz glade dummies: left ends ", ends, " middle ", middle, " right ends ", right_ends,
+		" bottom ", right_bottom, " points ", moved.timber.size(), "+", moved.bark.size())
+
+
 func _end_bars(wood: MeshInstance3D) -> Array:
 	var points := PackedVector2Array()
 	var reach := 0.0
@@ -555,6 +649,7 @@ func _run() -> void:
 		await _floor_cases(STAGES[label])
 		if label == "glade":
 			await _glade()
+			_dummies()
 		print("[HAZARDS] ", label, " ", cases.size())
 	await _motion()
 	await _ride()
