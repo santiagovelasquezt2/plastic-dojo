@@ -19,6 +19,8 @@ const BODY_WIDTH := 0.35 * H
 const CLOSE_HEIGHT := 0.43
 
 const WINNER_HOLD := 30.0 / 60.0
+# Height of the middle of the end shot above the winner's belt.
+const WINNER_LIFT := 0.14 * H
 
 # Live-match feel calibration (docs/feel/camera_motion.md).
 # Study replays (no full rigs) and wide openings (>= 4.1 H) keep the
@@ -116,11 +118,13 @@ class Subject:
 	var boxed := false
 
 
-## The silhouette a KO'd fighter leaves in the visibility limit while it
-## closes on the fighters in play.
+## The silhouette a fighter who leaves the shot keeps in the visibility limit
+## while it closes on the fighters in play.
 class Leaver:
 	var bottom: Vector2
 	var top: Vector2
+	# Seconds the silhouette takes to close, and how many of them are left.
+	var ease := CAST_EASE
 	var left := CAST_EASE
 
 
@@ -139,16 +143,17 @@ var objectives: Array[Node3D] = []
 ## tools and their replay tests use the hold to keep a directed lens still, so
 ## the flag goes with the match intro wiring in the lane hook patch.
 var hold_opening := false
-var winner_zoom := 1.0
+# Match end: the picture shown stays until reset_tracking().
+var _held := false
+# Match end: the fighters the lens closes on. Empty during play.
+var _finalists: Array = []
+# How far the way to the close shot is open for them, 0 to 1.
+var _close := 0.0
 var _fighters: Array = []
 # Untyped keys allow pruning a fighter that has already been freed.
 var _subjects: Dictionary[Variant, Subject] = {}
 var _safe_low := Vector2.INF
 var _safe_high := -Vector2.INF
-# The same limit for the fighters in play alone, without the silhouettes of
-# fighters who are out.
-var _play_low := Vector2.INF
-var _play_high := -Vector2.INF
 var _top_margin := .06
 var _duel := false
 var _duel_blend := 0.0
@@ -302,7 +307,6 @@ func _resume_tracking(previous: Node.PhysicsInterpolationMode) -> void:
 func reset_tracking(center: Vector3) -> void:
 	hold_opening = false
 	_safe_low = Vector2.INF
-	_play_low = Vector2.INF
 	_duel = false
 	_duel_blend = 0.0
 	_guard = false
@@ -321,7 +325,9 @@ func reset_tracking(center: Vector3) -> void:
 	_deepest_drop = 0.0
 	_initialized = true
 	_padding = 1.0
-	winner_zoom = 1.0
+	_held = false
+	_finalists = []
+	_close = 0.0
 	_kick_age = INF
 	_barrier_dz = 0.0
 	_barrier_dv = 0.0
@@ -397,41 +403,25 @@ func launch_kick() -> float:
 	return LAUNCH_KICK_LN * (1.0 - smoothstep(LAUNCH_KICK_HOLD, LAUNCH_KICK_HOLD + LAUNCH_KICK_FALL, _kick_age))
 
 
-func hold_winner() -> void:
-	winner_zoom = 1.20
+## Match end: the lens leaves the other fighters and closes on the winners,
+## with its usual springs. Reference does so from the moment the clock runs out
+## (4RphqKqOZOE 71.47-72.91 s; cOZJkHw1MEw 255.9-257.6 s) and after the last KO
+## (5bfIZyc1oE0 346.9-348.4 s). There is no cut and no step in the zoom.
+func close_on(winners: Array) -> void:
+	_finalists = winners.duplicate()
 	hold_opening = false
-	# Punch in from the picture on screen (including visibility corrections).
-	# The tracking floor (min_distance) does not apply to this presentation
-	# shot: pan to keep the live fighters framed, and widen only when they
-	# cannot fit, never beyond the picture already shown.
-	var shown := global_position
-	var depth := shown.z / winner_zoom
-	if not _play_low.is_finite():
-		global_position.z = depth
-		reset_physics_interpolation()
-		return
-	var aspect := get_viewport().get_visible_rect().size.aspect()
-	var aperture := 2.0 * tan(deg_to_rad(fov * .5))
-	var span := _play_high - _play_low
-	var width_frac := 1.0 - 2.0 * SIDE_MARGIN_LIVE
-	var vertical := 1.0 - _top_margin - BOTTOM_MARGIN_LIVE
-	var needed := maxf(span.x / (width_frac * aspect), span.y / vertical) / aperture
-	depth = minf(shown.z, maxf(depth, needed))
-	var height := depth * aperture
-	var room := Vector2(
-			maxf(0.0, (height * aspect * width_frac - span.x) * .5),
-			maxf(0.0, (height * vertical - span.y) * .5))
-	var mid := (_play_low + _play_high) * .5
-	mid.y += (_top_margin - BOTTOM_MARGIN_LIVE) * height * .5
-	global_position = Vector3(
-			clampf(shown.x + h_offset, mid.x - room.x, mid.x + room.x) - h_offset,
-			clampf(shown.y + v_offset, mid.y - room.y, mid.y + room.y) - v_offset,
-			depth)
-	reset_physics_interpolation()
+	# A KO reframe that is in progress continues to the new shot.
+	_recast = _recast or _release > 0.0
+
+
+## Match end: the picture shown stays (reference 4RphqKqOZOE 72.907-73.374 s).
+func hold_winner() -> void:
+	_held = true
+	hold_opening = false
 
 
 func _physics_process(dt: float) -> void:
-	if winner_zoom > 1.0:
+	if _held:
 		return
 	var fighters := _fighters if not _fighters.is_empty() else get_tree().get_nodes_in_group(&"ragdoll_fighters")
 	for fighter in _subjects.keys():
@@ -469,6 +459,8 @@ func _physics_process(dt: float) -> void:
 	_safe_high = -Vector2.INF
 	_top_margin = .06
 	_kick_age += dt
+	if not _finalists.is_empty():
+		_close = move_toward(_close, 1.0, dt / LAUNCH_RAMP_OUT)
 	for fighter in fighters:
 		if not is_instance_valid(fighter) or not fighter.is_inside_tree():
 			continue
@@ -492,6 +484,20 @@ func _physics_process(dt: float) -> void:
 					leaver.bottom = subject.bottom
 					leaver.top = subject.top
 					_leavers.append(leaver)
+			continue
+		if not (_finalists.is_empty() or _finalists.has(fighter)):
+			# Match end: the springs take the lens to the winners. The
+			# visibility limit lets go of the others as it lets go of a pair.
+			if subject.live:
+				subject.live = false
+				subject.launched = false
+				if subject.boxed:
+					var loser := Leaver.new()
+					loser.bottom = subject.bottom
+					loser.top = subject.top
+					loser.ease = LAUNCH_RAMP_OUT
+					loser.left = LAUNCH_RAMP_OUT
+					_leavers.append(loser)
 			continue
 		if not subject.live:
 			subject.live = true
@@ -555,8 +561,6 @@ func _physics_process(dt: float) -> void:
 			_safe_high = _safe_high.max(top)
 	_sink = maxf(0.0, (low.y + high.y - deep_low - deep_high) * 0.5) if live > 0 else 0.0
 
-	_play_low = _safe_low
-	_play_high = _safe_high
 	# The silhouettes of KO'd fighters close on the fighters in play. With
 	# nobody in play they stay, and so does the shot.
 	if live > 0 and dt > 0.0:
@@ -565,9 +569,9 @@ func _physics_process(dt: float) -> void:
 		var alive_high := _safe_high
 		for leaver in _leavers:
 			# The share of the way back that is left after this tick.
-			var before := smoothstep(0.0, CAST_EASE, leaver.left)
+			var before := smoothstep(0.0, leaver.ease, leaver.left)
 			leaver.left = maxf(0.0, leaver.left - dt)
-			var keep := smoothstep(0.0, CAST_EASE, leaver.left) / before if before > 0.0 else 0.0
+			var keep := smoothstep(0.0, leaver.ease, leaver.left) / before if before > 0.0 else 0.0
 			if alive_low.is_finite():
 				leaver.bottom = leaver.bottom.clamp(alive_low, alive_high).lerp(leaver.bottom, keep)
 				leaver.top = leaver.top.clamp(alive_low, alive_high).lerp(leaver.top, keep)
@@ -739,11 +743,12 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	# does not hurry). The limit holds such a pair only from side to side.
 	var upright := 1.0 if (_brawl or not _guard) else _duel_blend
 	z_need = lerpf(across, z_need, upright)
+	var nearest := _nearest(aperture)
 	if not _guard:
-		z_need = maxf(z_need, min_distance)
+		z_need = maxf(z_need, nearest)
 	var z_cushion := maxf(0.06 * z_need, 0.35) if (_brawl or _guard) else 0.0
 	var z_soft := _soft_min_bound(global_position.z, z_need, z_cushion)
-	var depth := clampf(z_soft, 0.0 if _guard else min_distance, max_distance)
+	var depth := clampf(z_soft, 0.0 if _guard else nearest, max_distance)
 	# While the barrier is sprung the lens can be wider than the limit asks.
 	var room_z := depth
 	var widest := minf(max_distance, _shown.z + DROP_OPEN_SPEED * dt)
@@ -857,11 +862,20 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 	var aperture := 2.0 * tan(deg_to_rad(fov * 0.5))
 	var span := high - low
 	var distance := _framing_distance(span, count, aperture, aspect)
-	var nearest := min_distance
+	var close_up := minf(min_distance, H / (CLOSE_HEIGHT * aperture))
+	var nearest := _nearest(aperture)
 	if _duel:
 		# Only a close pair goes nearer than the usual shot.
 		var near := 1.0 - smoothstep(CLOSE_NEAR, CLOSE_FAR, _fighter_span.x)
-		nearest = lerpf(nearest, minf(min_distance, H / (CLOSE_HEIGHT * aperture)), near * _duel_blend)
+		nearest = lerpf(nearest, close_up, near * _duel_blend)
+	# The nearest goal of the zoom spring. The lens itself stays behind `nearest`.
+	var goal_floor := nearest
+	if not _finalists.is_empty():
+		# The end shot is the close shot of the game (4RphqKqOZOE 72.4 s: the
+		# winner 40-42% of the picture height).
+		goal_floor = minf(nearest, close_up)
+		if count == 1:
+			distance = close_up
 	# Open from the last grounded composition. During a jump from below a
 	# platform the vertical span initially shrinks even as the belt climbs.
 	if maxf(rise, fall) <= 0.0:
@@ -900,7 +914,7 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 	var kick := launch_kick()
 	if kick > 0.0 and _duel and not _brawl:
 		distance = maxf(distance, _kick_base * exp(kick))
-	distance = clampf(distance, nearest, max_distance)
+	distance = clampf(distance, goal_floor, max_distance)
 
 	var mid := (low + high) * 0.5
 	if not _focus.is_finite() and _initialized:
@@ -923,6 +937,10 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 	var aim := Vector2(
 			_pan_goal(mid.x, span.x, distance * aperture * aspect * 0.5, group),
 			mid.y + lift)
+	if not _finalists.is_empty():
+		# The winner is in the middle of the picture from side to side, the
+		# soles 74% of the way down (4RphqKqOZOE 72.4 s).
+		aim = Vector2(mid.x - h_offset, mid.y + WINNER_LIFT - v_offset)
 	if _sink > 0.0:
 		# The middle of the picture is v_offset from the camera. A shot that
 		# is already under the limit stays where it is.
@@ -1010,6 +1028,12 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 	if (floored and _center.z < nearest) or _center.z > max_distance:
 		_center.z = clampf(_center.z, nearest, max_distance)
 		_velocity.z = 0.0
+
+
+## The nearest the lens goes. The end shot of a match opens the way to the
+## close shot over the time the visibility limit takes to let go.
+func _nearest(aperture: float) -> float:
+	return lerpf(min_distance, minf(min_distance, H / (CLOSE_HEIGHT * aperture)), smoothstep(0.0, 1.0, _close))
 
 
 func _pan_goal(mid: float, span: float, half_view: float, group: bool) -> float:

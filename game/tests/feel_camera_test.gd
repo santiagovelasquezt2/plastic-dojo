@@ -39,6 +39,7 @@ func _run() -> void:
 	await physics_frame
 	_soft_barrier_calculus()
 	_ko_and_respawn_duel()
+	_match_end_shot()
 	_close_to_mid_duel_progression()
 	_zoom_hysteresis_and_stillness()
 	_jump_vertical_apex_lag()
@@ -248,6 +249,106 @@ func _ko_and_respawn_duel() -> void:
 	print("[FEEL_CAMERA] info respawn: gap %.2f m, lens %.2f -> %.2f m, framed at %.2f s, peak step %.3f m" % [
 			gap, alone.z, previous.z, seen_at, max_step])
 	arena.free()
+
+
+# Reference match end. 4RphqKqOZOE (4P Glade, time limit, 30000/1001 fps): the
+# clock shows 00:00 from frame 2111 (70.44 s) for the last second of the match.
+# There is no step in the zoom. From 71.47 s the view closes on the winner. At
+# 72.4 s the winner is in the middle of the picture (49.8% across), 40-42% of
+# the picture height tall, the soles 74% down, and two of the others are out of
+# the frame. The picture is almost at rest at 72.907 s and stays to 73.374 s.
+# 5bfIZyc1oE0 (2P, score limit): last KO at 346.88 s, then a smooth zoom-in with
+# no dip to 348.4 s. cOZJkHw1MEw 255.9-257.6 s: the view closes on the fighters.
+func _match_end_shot() -> void:
+	var dt := 1.0 / float(hz)
+	var size := root.get_visible_rect().size
+	for count: int in [4, 2]:
+		var arena: Arena = MATCH.instantiate()
+		arena.player_count = count
+		root.add_child(arena)
+		var cam: ArenaCamera = arena.camera
+		cam.hold_opening = false
+		var label := "%dP match end" % count
+		var winner: ActiveRagdollFighter = arena.fighters[0]
+		# The reference picture at 71.2 s: winner and one opponent together on the
+		# right, the others on and above the branch on the left.
+		var spots: Array[Vector3] = [Vector3(3.0, 0.78, 0), Vector3(3.6, 0.78, 0),
+				Vector3(-3.6, 2.7, 0), Vector3(-3.3, 4.4, 0)]
+		if count == 2:
+			spots = [Vector3(1.0, 0.78, 0), Vector3(-1.0, 0.78, 0)]
+		for i in count:
+			_pose_fighter(arena.fighters[i], spots[i], true, false)
+		cam._initialized = false
+		cam._physics_process(0.0)
+		for _t in 2 * hz:
+			cam._physics_process(dt)
+		var play := cam.global_position
+		if count == 2:
+			# The last KO ends the match.
+			arena.fighters[1].health = 0
+		cam.close_on([winner])
+		var previous := play
+		var first_step := 0.0
+		var max_step := 0.0
+		var widest := play.z
+		var at_096 := Vector2.ZERO
+		for step in roundi(1.47 * hz):
+			var t := float(step + 1) * dt
+			if count == 2:
+				_pose_fighter(arena.fighters[1], Vector3(-1.0 - 12.0 * t, maxf(0.3, 0.78 + 3.0 * t - 6.0 * t * t), 0), false, true)
+			cam._physics_process(dt)
+			var pos := cam.global_position
+			var moved := pos.distance_to(previous) * float(hz) / 60.0
+			if step == 0:
+				first_step = moved
+			max_step = maxf(max_step, moved)
+			widest = maxf(widest, pos.z)
+			_check(pos.z <= previous.z + 0.0005, label + ": the lens only goes in at %.2f s" % t, [previous.z, pos.z])
+			if step == roundi(0.96 * hz) - 1:
+				at_096 = cam.unproject_position(winner.pelvis.global_position) / size
+			previous = pos
+		# The old punch-in moved the lens 2.2 m on this tick. A spring that
+		# starts from rest moves it less than 5 cm.
+		_check(first_step < 0.05, label + ": no step in the zoom on the end tick", first_step)
+		_check(max_step < 0.30, label + ": the view closes with no cut", max_step)
+		var soles := cam.unproject_position(winner.pelvis.global_position - Vector3(0, 0.733, 0)) / size
+		var top := cam.unproject_position(winner.pelvis.global_position + Vector3(0, H - 0.733, 0)) / size
+		if count == 4:
+			_check(absf(at_096.x - 0.498) < 0.03, label + ": winner in the middle 0.96 s after the end", at_096)
+			_check(absf(soles.x - 0.498) < 0.015, label + ": winner in the middle of the end shot", soles)
+			_check(soles.y - top.y > 0.385 and soles.y - top.y < 0.435, label + ": winner 40-42% of the picture height", soles.y - top.y)
+			_check(absf(soles.y - 0.742) < 0.02, label + ": soles 74% down the picture", soles.y)
+			var out := 0
+			for i in range(1, count):
+				var uv := cam.unproject_position(arena.fighters[i].pelvis.global_position) / size
+				if uv.x < 0.0 or uv.x > 1.0 or uv.y < 0.0 or uv.y > 1.0:
+					out += 1
+			_check(out >= 2, label + ": the end shot leaves the far fighters", out)
+		else:
+			_check(absf(soles.x - 0.5) < 0.03 and soles.y - top.y > 0.36, label + ": the lens is on the winner 1.47 s after the last KO", [soles, top])
+			_check(widest < play.z + 0.001, label + ": no dip in the zoom after the last KO", [play.z, widest])
+			_check(play.z / previous.z > 1.10, label + ": smooth zoom-in after the last KO", play.z / previous.z)
+		print("[FEEL_CAMERA] info %s: lens %.2f -> %.2f m at 1.47 s, winner at %.3f across, %.3f tall, soles %.3f down, peak step %.3f m" % [
+				label, play.z, previous.z, soles.x, soles.y - top.y, soles.y, max_step])
+		# The last picture stays for the half second of the reference freeze.
+		cam.hold_winner()
+		var held := cam.global_position
+		for step in hz / 2:
+			_pose_fighter(winner, spots[0] + Vector3(0.02 * float(step), 0, 0), true, false)
+			cam._physics_process(dt)
+		_check(cam.global_position == held, label + ": the picture stays in the hold")
+		# A new round has the whole cast again.
+		for i in count:
+			arena.fighters[i].health = 100
+			_pose_fighter(arena.fighters[i], spots[i], true, false)
+		cam.reset_tracking(Vector3(0.0, 1.3, 12.0))
+		cam.frame_opening(true)
+		for _t in hz:
+			cam._physics_process(dt)
+		for i in count:
+			var uv := cam.unproject_position(arena.fighters[i].pelvis.global_position) / size
+			_check(SAFE.has_point(uv), label + ": P%d is in the shot of the next round" % (i + 1), uv)
+		arena.free()
 
 
 func _close_to_mid_duel_progression() -> void:

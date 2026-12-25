@@ -583,11 +583,15 @@ func _winner() -> void:
 	var pot := POT.instantiate()
 	arena.add_child(pot)
 	pot.shattered.emit(Vector3.ZERO, 10)
+	var play: Vector3 = arena.camera.global_position
 	arena.fighters[1].health = 0
 	await physics_frame
 	var held: Vector3 = arena.camera.global_position
 	var belt: Vector3 = arena.fighters[0].pelvis.global_position
-	_check(is_equal_approx(arena.camera._center.z / held.z, 1.2), "winner zoom")
+	# Reference has no step in the zoom when a match ends (4RphqKqOZOE: 00:00 from
+	# 70.44 s, the view closes smoothly from 71.47 s; 5bfIZyc1oE0 346.6-348.4 s
+	# "smooth, no dip"). The check here was an instant 1.2x punch-in.
+	_check(held.distance_to(play) < 0.01, "no zoom step at the end of the match")
 	for step in range(rate / 2):
 		_check(arena.hud.result == -1 and arena.camera.global_position == held
 				and arena.fighters[0].pelvis.global_position == belt

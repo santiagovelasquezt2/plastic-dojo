@@ -112,6 +112,7 @@ func _run() -> void:
 			if count > 2:
 				_double_ko(count)
 			_winner(count)
+			_end_shot(count)
 			_reversals(count)
 		_drops()
 		_pause()
@@ -745,6 +746,86 @@ func _winner(count: int) -> void:
 		var held := cam.global_position
 		_tick(hz / 2)
 		_check(cam.global_position.is_equal_approx(held) and _finite(), label + " held")
+
+
+# ---- 4b. end shot on the winner --------------------------------------------
+
+# Reference closes on the winner when a match ends: no cut, no step in the zoom
+# (4RphqKqOZOE 71.47-72.91 s; cOZJkHw1MEw 255.9-257.6 s; 5bfIZyc1oE0
+# 346.9-348.4 s), then the picture stays (4RphqKqOZOE 72.907-73.374 s).
+func _end_shot(count: int) -> void:
+	var size := cam.get_viewport().get_visible_rect().size
+	for pose: String in ["close", "wide", "jump", "launch", "ko"]:
+		_make(count)
+		var label := "end shot %dP %s" % [count, pose]
+		if pose == "wide":
+			for i in count:
+				fighters[i].place(_home(lerpf(-0.9, 0.9, float(i) / (count - 1)) * edge))
+		_settle()
+		var winner := fighters[0]
+		var mover := fighters[count - 1]
+		var p := mover.global_position
+		var v := Vector3.ZERO
+		if pose == "jump" or pose == "launch" or pose == "ko":
+			var rig: Rig = mover
+			mover.grounded = false
+			v = Vector3(0, 8.0, 0)
+			if pose != "jump":
+				mover.knocked_down = true
+				rig._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
+				mover.impact.emit(false)
+				v = Vector3(9.0, 12.0, 0)
+			if pose == "ko":
+				# The last KO ends the match.
+				mover.health = 0
+		var shown := _framed(winner)
+		var start := cam.global_position
+		cam.close_on([winner])
+		var previous := start
+		var worst := 0.0
+		var first := 0.0
+		# A last KO eases the shot as every KO does; give it its time.
+		for i in roundi((2.6 if pose == "ko" else 1.5) * hz):
+			if v != Vector3.ZERO:
+				v.y -= 9.8 * dt
+				p += v * dt
+				mover.place(p)
+			_tick()
+			var step := cam.global_position.distance_to(previous)
+			if i == 0:
+				first = step
+			worst = maxf(worst, step)
+			previous = cam.global_position
+			if shown:
+				_check(_framed(winner), label + " winner stays framed", _where(winner))
+			_check(_finite(), label + " finite")
+		# A spring that starts from rest covers at most omega^2 dt^2 / 2 of its
+		# way in the first tick: 1.6% at 60 Hz. The old punch-in was 16.7%.
+		var travel := cam.global_position.distance_to(start)
+		_check(first <= 0.02 * travel * pow(60.0 * dt, 2.0) + 0.002, label + " no step on the end tick",
+				"%.3f m of %.2f m" % [first, travel])
+		var limit := maxf(MAX_SPEED, _glide(cam.global_position - start) * 1.05) * dt
+		_check(worst <= limit, label + " camera step", "%.3f m in one tick, limit %.3f m" % [worst, limit])
+		var belt := cam.unproject_position(winner.global_position) / size
+		_check(absf(belt.x - 0.5) < 0.03, label + " winner in the middle", _where(winner))
+		_check(cam.global_position.z < cam.min_distance - 2.0 and cam.global_position.z > ArenaCamera.H / (0.43 * 0.6306) - 0.05,
+				label + " close shot", "%.2f m" % cam.global_position.z)
+		cam.hold_winner()
+		var held := cam.global_position
+		winner.place(winner.global_position + Vector3(1.0, 0, 0))
+		_tick(hz / 2)
+		_check(cam.global_position.is_equal_approx(held) and _finite(), label + " held")
+		# The next round has the whole cast again.
+		for f: Fighter in fighters:
+			f.health = 100
+		for i in count:
+			fighters[i].place(_home((i - (count - 1) * 0.5) * 2.0))
+			fighters[i].grounded = true
+			fighters[i].knocked_down = false
+		_reset()
+		_settle(2.0)
+		for i in count:
+			_check(_framed(fighters[i]), label + " P%d framed in the next round" % (i + 1), _where(fighters[i]))
 
 
 # ---- 5. pause --------------------------------------------------------------
