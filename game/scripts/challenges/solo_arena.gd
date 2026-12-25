@@ -272,7 +272,7 @@ func tick(dt := 0.0) -> void:
 			_frame_decks()
 	var axis := _movement()
 	_pose_input(0, axis)
-	if not _stances.is_empty() and (axis.length() > 0.05 or player.free_pose):
+	if not _stances.is_empty() and (axis.length() > 0.05 or _right_stick(0, axis).length() > 0.05 or player.free_pose):
 		_stances[0].release()
 	var walk := 0.0 if player.free_pose else axis.x # The stick moves the arms, as in Versus.
 	var running := absf(walk) > Actions.THRESHOLDS.x
