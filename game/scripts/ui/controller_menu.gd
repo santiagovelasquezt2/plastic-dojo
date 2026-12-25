@@ -6,14 +6,17 @@ signal roster_changed(humans: Array[int])
 
 const Lobby := preload("res://scripts/ui/controller_lobby.gd")
 const Settings := preload("res://scripts/ui/controller_settings.gd")
+const Profiles := preload("res://scripts/ai/bot_profiles.gd")
 const CHOICES := ["Multiplayer", "Players", "Challenges", "Character Editor", "Main Controls", "Controller Settings"]
 const CHROME := preload("res://scenes/ui/multiplayer.png")
-const Profiles := preload("res://scripts/ai/bot_profiles.gd")
 var couch := false
 var owner_seat := -1
 var levels: Array[int] = [1, 1, 1, 1]
+## P2-P4 seats set to "None". The CPU tier in levels is kept for reopening.
+var closed: Array[bool] = [false, false, false, false]
 const CPU_SLOT := Rect2(28, 464, 194, 70)
 var players := false
+var notices := Lobby.Notices.new()
 var settings := Settings.new()
 
 
@@ -34,8 +37,14 @@ func _exit_tree() -> void:
 
 
 func open(roster := false) -> void:
+	# A fresh card: no stale sub-page, identify flash or held stick.
+	_release_hold()
+	settings.cancel_identify()
+	settings.pattern = false
+	settings.hide()
 	cursor = 0
 	players = roster
+	notices.clear()
 	pads.auto_join = not roster and not couch
 	if roster and couch:
 		_next_cpu(1)
@@ -47,6 +56,34 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or event.is_echo():
 		return
 	get_viewport().set_input_as_handled()
+	# Any button or key takes over from a held stick.
+	if event is not InputEventJoypadMotion:
+		if event.is_pressed():
+			_release_hold()
+	elif _steers(event):
+		_hold(event)
+	_navigate(event)
+
+
+func _process(delta: float) -> void:
+	if notices.tick(delta):
+		queue_redraw()
+	var event := _repeat_due(delta)
+	if event:
+		_navigate(event)
+
+
+## Only a stick that can move the current list may own the repeat. A spectator
+## must not take it from the host.
+func _steers(event: InputEvent) -> bool:
+	if settings.visible:
+		return not settings.controls and not settings.pattern
+	if players:
+		return couch and pads.event_seat(event) == owner_seat
+	return true
+
+
+func _navigate(event: InputEvent) -> void:
 	if settings.visible:
 		settings.handle(event)
 		return
@@ -64,8 +101,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			var humans := Lobby.human_seats()
 			if humans.size() < joined.size():
 				VoiceBank.cue(&"menu.back")
+			for seat in joined:
+				if seat not in humans:
+					notices.post(seat, "Left")
 			for seat in humans:
 				if seat not in joined:
+					notices.post(seat, "Joined")
 					get_node("/root/Voices").ready_voice(seat)
 		queue_redraw()
 		return
@@ -107,8 +148,13 @@ func _party_input(event: InputEvent) -> void:
 		elif not joy and seat not in pads.keyboard_seats:
 			Lobby.join_keyboard(pads)
 		elif seat == owner_seat:
-			_close_party(true)
-			return
+			if Lobby.fighters(Lobby.human_seats(), closed).size() >= 2:
+				_close_party(true)
+				return
+			notices.post(seat, "Need 2 fighters")
+			VoiceBank.cue(&"menu.back")
+		elif seat >= 0:
+			notices.post(seat, "Already joined")
 	elif action == &"ui_cancel":
 		if seat < 0 or (not joy and seat not in pads.keyboard_seats):
 			# After the final player leaves, Back can return to Press Start.
@@ -130,6 +176,9 @@ func _party_input(event: InputEvent) -> void:
 		if action in [&"ui_left", &"ui_right"] and pads.remembered_kind(cursor).is_empty():
 			VoiceBank.cue(&"menu.cursor")
 			levels[cursor] = posmod(levels[cursor] + (1 if action == &"ui_right" else -1), Profiles.NAMES.size())
+		if action == &"ui_rewards" and cursor > 0 and pads.remembered_kind(cursor).is_empty():
+			VoiceBank.cue(&"menu.cursor")
+			closed[cursor] = not closed[cursor]
 	_refresh_party()
 
 
@@ -195,12 +244,19 @@ func _draw_players() -> void:
 			full = false
 			_label("Press", Vector2(x, 310), Prompts.TV.PROMPT_TEXT, BERRY)
 			Glyphs.draw(self, pads.prompt_kind, Prompts.button(pads, "confirm"), Vector2(x, 363), 46)
-		var caption := pads.seat_label(i).trim_suffix(" Wireless Controller") if active else "CPU (%s)" % Profiles.NAMES[levels[i]]
+		var caption := Lobby.seat_caption(pads, i, levels[i], closed[i])
 		_label(caption, Vector2(x, 438), 29, Color.WHITE if chosen else INK, BERRY if chosen else Color.TRANSPARENT, 226)
 		if chosen:
-			_label("‹   Difficulty   ›", Vector2(x, 502), 27, CREAM, BERRY)
-		elif couch and i == owner_seat:
-			_label("Host", Vector2(x, 269), 24, BERRY)
+			if i == 0 or not closed[i]:
+				_label("‹   Difficulty   ›", Vector2(x, 480), 27, CREAM, BERRY)
+			if i > 0:
+				var toggle := [[Prompts.button(pads, &"rewards", owner_seat), "CPU / None"]]
+				Prompts.TV.prompt(self, Prompts.kind_for(pads, owner_seat), toggle, Vector2(x, 520), 216)
+		var status := Lobby.status_text(pads, i, notices.text(i))
+		if couch and i == owner_seat:
+			status = "Host  " + status
+		if status:
+			_label(status, Vector2(x, 269), 24, BERRY, Color.TRANSPARENT, 226)
 	if couch:
 		_label("Up / Down    Choose CPU       Left / Right    Difficulty", Vector2(640, 593), Prompts.TV.PROMPT_TEXT)
 		Prompts.draw(self, pads, &"party", Vector2(640, 674))
