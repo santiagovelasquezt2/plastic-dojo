@@ -537,6 +537,15 @@ func _sweep_basket(arena: Arena, from: Vector3, to: Vector3) -> void:
 
 
 func _dunk(arena: Arena, seat: int) -> void:
+	# Reference takes the fish out of play after a goal: it is gone for 2.5 s and
+	# then falls back from the sky (f7fM3VLyGVg frames 2351-2466, 2751-2867).
+	if arena.mode.fish_away():
+		_check(not _grab(arena, seat) and arena.mode.carrier == -1, "no grab while the fish is away")
+		for i in 4 * hz:
+			if not arena.mode.fish_away():
+				break
+			_tick(arena)
+		_check(not arena.mode.fish_away(), "the fish comes back after a goal")
 	_check(_grab(arena, seat), "seat %d grabs the fish" % seat)
 	_check(_grab(arena, seat) and arena.mode.thrower == seat, "deliberate drop keeps credit")
 	_sweep_basket(arena, Vector3(0, .3, 0), Vector3(0, -.3, 0))
@@ -582,16 +591,18 @@ func _fish() -> void:
 	_hit(arena, 0, 2)
 	_tick(arena)
 	_check(mode.carrier == -1, "KO releases the fish")
-	_expect(arena, [10, 10, 10, 10], "KOs are worth nothing in fish")
+	# f7fM3VLyGVg research frames 0007 to 0009 and 0013: a KO takes P2 from 10
+	# to 13. gYKXwta95RE 318 s shows 33.
+	_expect(arena, [13, 10, 10, 10], "a KO is worth 3 in fish")
 	_grab(arena, 1)
 	await _new_round(arena)
 
-	# A dunk on the last tick beats the clock and breaks the four-way tie.
+	# A dunk on the last tick beats the clock and takes the lead.
 	mode.remaining = 1.0
 	_tick(arena, hz - 1)
 	_dunk(arena, 2)
-	_expect(arena, [10, 10, 20, 10], "buzzer dunk")
-	_check(mode.winner == 3 and mode.remaining == 0 and Array(mode.ranks) == [2, 2, 1, 2], "buzzer winner")
+	_expect(arena, [13, 10, 20, 10], "buzzer dunk")
+	_check(mode.winner == 3 and mode.remaining == 0 and Array(mode.ranks) == [2, 3, 1, 3], "buzzer winner")
 	_frozen(arena, "fish")
 	await _drop(arena)
 
@@ -868,7 +879,8 @@ func _soak(mode_name: String, team: bool) -> void:
 				"Deathmatch":
 					_check(change >= -1, "only a self KO may cost a point, got %d" % change)
 				"Capture the Fish":
-					_check(change == 0 or change == 10, "fish step %d" % change)
+					# 10 for a goal and 3 for each KO (f7fM3VLyGVg frames 0007-0009).
+					_check(change in [0, 3, 6, 9, 10, 13, 16], "fish step %d" % change)
 				"Dodgeball":
 					_check(change >= 0, "ball score fell %d" % change)
 			_check(arena.hud.scores[i] == mode.score_for(i), "HUD score %d" % i)
