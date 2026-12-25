@@ -244,8 +244,14 @@ func _decide() -> void:
 	if target < 0:
 		# Every rival is beaten and waiting to return. Pace instead of freezing.
 		# Our own choice: no reference bot has been measured during this wait.
+		# The ball that beat the last rival is often still on its way back.
+		if _self.guarding:
+			state = &"Guard"
+			release = decisions >= _guard_until
+			return
+		if _self.action == &"" and _defend():
+			return
 		state = &"Wait"
-		release = _self.guarding
 		if not _self.airborne and _self.action == &"":
 			move = 1 if (decisions / 36) % 2 == 0 else -1
 			if not _supported(_self.pos.x + move * 1.5):
