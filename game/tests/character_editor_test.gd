@@ -90,7 +90,7 @@ func _run() -> void:
 			_check(thigh.get_node("Shin%s/Foot%s" % [side, side]).find_child("Strap*", false, false) != null, "strap")
 		var pin := head.get_node("Headwear/PinTip") as Node3D
 		var initial := pin.global_basis
-		editor.rotate_preview(.65)
+		editor.fighter.rotate_y(.65)
 		await physics_frame
 		_check(not pin.global_basis.is_equal_approx(initial), "turntable rotates attachments")
 		editor.equip(0)
@@ -102,8 +102,17 @@ func _run() -> void:
 		_check(editor.fighter.has_node("Pelvis/Torso/Head/Beard"), "Bao preset")
 		editor.change_category(1)
 		editor.equip(8)
-		var closure := editor.fighter.get_node("Pelvis/Torso/Closure") as MeshInstance3D
-		_check(closure.material_override.albedo_color == Color("c18a33"), "ochre garment")
+		# The dyed jacket is lit as (178, 158, 33) in the case at C 532 s.
+		var torso := editor.fighter.get_node("Pelvis/Torso")
+		_check(torso.has_node("Closure"), "ochre toggles")
+		var jacket := torso.get_node("Jacket") as MeshInstance3D
+		var dye: Image = jacket.material_override.get_shader_parameter("artwork").get_image()
+		_check(jacket.material_override.get_shader_parameter("pigment") == Color.WHITE, "dye is not tinted")
+		if dye.is_compressed():
+			dye.decompress()
+		dye.resize(1, 1, Image.INTERPOLATE_LANCZOS)
+		var mean := dye.get_pixel(0, 0)
+		_check(absf(mean.h - .144) < .015 and mean.s > .65 and mean.v > .6, "ochre garment")
 		editor.back()
 		await process_frame
 		_press(JOY_BUTTON_B)
@@ -124,7 +133,11 @@ func _run() -> void:
 			if i < 4:
 				_check(editor.parts == Parts.PRESETS[i], "slot isolation")
 		_press(JOY_BUTTON_Y)
-		_check(editor.parts == Parts.PRESETS[4], "recall original Bao")
+		_check(editor.page == Editor.Page.SLOTS and editor.parts == [5, 8, 0, 7, 11, 0, 0],
+				"Triangle does not reset a slot")
+		editor.accept()
+		editor.accept()
+		editor.load_preset(4)
 		_press(JOY_BUTTON_X)
 		_check(editor.page == Editor.Page.REWARDS, "rewards")
 		await process_frame

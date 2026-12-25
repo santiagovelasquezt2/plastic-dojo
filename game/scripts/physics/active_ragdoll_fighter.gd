@@ -139,6 +139,7 @@ var _parts: Array[RigidBody3D] = []
 var _rest: Array[Vector3] = []
 var _parents: Array[int] = []
 var _anchors: Array[Vector3] = []
+const SOCKET_SLACK := 0.005
 var _mass := 0.0
 var _visuals: Dictionary[Node3D, Transform3D] = {}
 var _axis := 0.0
@@ -517,9 +518,50 @@ func bind_visual_rig(visual_root: Node3D) -> void:
 
 
 func _sync_visuals() -> void:
+	if _visuals.is_empty():
+		return
+	var poses := seated_poses()
 	for node in _visuals:
 		if is_instance_valid(node):
-			node.global_transform = bodies[node.name].global_transform * _visuals[node]
+			node.global_transform = poses[_parts.find(bodies[node.name])] * _visuals[node]
+
+
+## The pose to draw: one transform per part, every ball joint seated within
+## SOCKET_SLACK. Jolt lets the light distal bodies leave their sockets for a few
+## ticks on hard contacts, and reference never shows that. Only the drawing is
+## corrected: moving the bodies changes hits, carries, wall jumps and contacts.
+func seated_poses() -> Array[Transform3D]:
+	var poses: Array[Transform3D] = []
+	for part in _parts:
+		poses.append(part.global_transform)
+	var before := Vector3.ZERO
+	var after := Vector3.ZERO
+	var lows: Array[float] = []
+	for i in _parts.size():
+		before += poses[i].origin * _parts[i].mass
+		lows.append(_low_point(i, poses[i]))
+		var p := _parents[i]
+		if p >= 0:
+			var gap: Vector3 = poses[p] * (_anchors[i] - _rest[p]) - poses[i] * (_anchors[i] - _rest[i])
+			# Close only what can be seen. A smaller gap draws as simulated.
+			poses[i].origin += gap - gap.limit_length(SOCKET_SLACK)
+		after += poses[i].origin * _parts[i].mass
+	# Spread the correction about the centre of mass, then keep a doll on the
+	# deck from being drawn into it.
+	var shift := (before - after) / _mass
+	var lift := 0.0
+	if grounded:
+		for i in _parts.size():
+			lift = maxf(lift, minf(lows[i], _ground_y) - _low_point(i, poses[i]) - shift.y)
+	shift.y += lift
+	for i in poses.size():
+		poses[i].origin += shift
+	return poses
+
+
+func _low_point(i: int, pose: Transform3D) -> float:
+	var capsule := (_parts[i].get_child(0) as CollisionShape3D).shape as CapsuleShape3D
+	return pose.origin.y - absf(pose.basis.y.y) * (capsule.height * .5 - capsule.radius) - capsule.radius
 
 
 func set_move(axis: float, running := false) -> void:

@@ -55,15 +55,20 @@ func build() -> void:
 func respawn() -> void:
 	_resetting = false
 	for i in fighters.size():
-		var fighter := fighters[i]
-		_previous_health[i] = fighter.health
-		_credit_left[i] = 0
-		_hit_damage[i] = 0
-		# Preserve legacy duel scoring, including direct (stage) damage.
-		_last_attacker[i] = 1 - i if _assumes_rival() else -1
-		if not _assumes_rival() and not fighter.damaged_by.is_connected(_hit):
-			fighter.damaged_by.connect(_hit.bind(i))
-		fighter.team = teams[i] if not teams.is_empty() else -1
+		respawn_seat(i)
+
+
+## One seat has a new fighter. Scores and the other seats do not change.
+func respawn_seat(i: int) -> void:
+	var fighter := fighters[i]
+	_previous_health[i] = fighter.health
+	_credit_left[i] = 0
+	_hit_damage[i] = 0
+	# Preserve legacy duel scoring, including direct (stage) damage.
+	_last_attacker[i] = 1 - i if _assumes_rival() else -1
+	if not _assumes_rival() and not fighter.damaged_by.is_connected(_hit):
+		fighter.damaged_by.connect(_hit.bind(i))
+	fighter.team = teams[i] if not teams.is_empty() else -1
 
 
 func _assumes_rival() -> bool:
@@ -173,6 +178,7 @@ func tick(dt: float, resetting: bool) -> bool:
 				if _credit_left[i] <= 0:
 					_last_attacker[i] = -1
 	_remaining_ticks = maxi(0, _remaining_ticks - ticks)
-	_resetting = ko or resetting
+	# A KO does not stop the match: later hits still score.
+	_resetting = resetting
 	_resolve()
 	return ko

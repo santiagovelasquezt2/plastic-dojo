@@ -1,6 +1,6 @@
 extends "res://scripts/ui/controller_panel.gd"
 ## A child of CombatHUD, including the solo subclass. PadPause remains the
-## only owner of SceneTree.paused and the list of interrupted seats.
+## only owner of SceneTree.paused.
 
 const Settings := preload("res://scripts/ui/controller_settings.gd")
 const Pause := preload("res://scripts/input/pad_pause.gd")
@@ -10,11 +10,6 @@ var settings := Settings.new()
 var feedback := Feedback.new()
 var arena: Node
 var pause: Pause
-var missing := -1:
-	get:
-		if missing >= 0 and pads.claim_seat >= 0:
-			return pads.claim_seat
-		return missing
 var solo := false
 var details := false
 var offer_rematch := false
@@ -27,7 +22,6 @@ func _ready() -> void:
 	add_child(settings)
 	add_child(feedback)
 	settings.closed.connect(queue_redraw)
-	settings.identify.connect(_identify)
 	hide()
 
 
@@ -47,17 +41,10 @@ func _exit_tree() -> void:
 		pads.match_join_requested.disconnect(_join_pad)
 
 
-func _identify(seat: int, lit: bool) -> void:
-	arena.hud.identifying = seat if lit else -1
-	arena.hud.queue_redraw()
-
-
-func _pause_changed(manual: bool, lost: Array) -> void:
-	missing = -1 if lost.is_empty() else lost.front()
+func _pause_changed(manual: bool) -> void:
 	cursor = 0
-	settings.cancel_identify()
 	settings.hide()
-	visible = manual or missing >= 0
+	visible = manual
 	queue_redraw()
 
 
@@ -66,9 +53,7 @@ func _paused_input(event: InputEvent) -> void:
 		settings.handle(event)
 		return
 	var action := pads.ui_action(event)
-	if missing >= 0:
-		_disconnect_input(action, event)
-	elif _move(action, PAUSE_CHOICES.size()):
+	if _move(action, PAUSE_CHOICES.size()):
 		return
 	elif action == &"ui_cancel":
 		pause.quit_to_menu()
@@ -79,44 +64,9 @@ func _paused_input(event: InputEvent) -> void:
 			0: pause.resume()
 			1:
 				VoiceBank.cue(&"menu.accept")
-				settings.open(false, solo)
+				settings.open(true, solo)
 				queue_redraw()
 			3: pause.quit_to_menu()
-
-
-func _disconnect_input(action: StringName, event: InputEvent) -> void:
-	if pads.claim_seat >= 0 and action == &"ui_cancel":
-		pads.cancel_claim()
-		return
-	if pause.roster_locked:
-		if action == &"ui_accept":
-			pause.quit_to_menu()
-		return
-	if _move(action, 2):
-		return
-	if event is InputEventKey and event.pressed and Router.Actions.key(event) == KEY_K and missing < 2:
-		_replace(false)
-	elif action == &"ui_accept":
-		if cursor == 0:
-			_replace(not solo)
-		else:
-			for seat in pause.players:
-				if pads.seat_device(seat) < 0 and pads.remembered_kind(seat) not in [&"", &"keyboard"]:
-					pads.leave(seat)
-			pause.quit_to_menu()
-
-
-func _replace(cpu: bool) -> void:
-	var seat := missing
-	pads.leave(seat)
-	if cpu:
-		if seat not in arena.bot_seats:
-			arena.bot_seats.append(seat)
-	else:
-		pads.join_keyboard(seat)
-		arena.bot_seats.erase(seat)
-	arena.bot_seats.sort()
-	pause.replace_missing(seat)
 
 
 func _pause_key(event: InputEvent) -> bool:
@@ -150,13 +100,6 @@ func _take_over(seat: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not pause or get_tree().paused or event.is_echo():
 		return
-	# SDL maps Create/Share to Back. Keep a stray press from changing the
-	# roster while retaining the sparring shortcut as a deliberate chord.
-	if not solo and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_BACK:
-		var owner := pads.event_seat(event)
-		if pads.device_kind(owner) == &"playstation" and not pads.is_pressed(owner, &"heavy"):
-			get_viewport().set_input_as_handled()
-			return
 	if not solo and arena.hud.result >= 0:
 		if pause.roster_locked and event is not InputEventKey and pads.event_seat(event) in arena.bot_seats:
 			get_viewport().set_input_as_handled()
@@ -183,7 +126,7 @@ func can_join() -> bool:
 
 func show_choices() -> void:
 	# The winner freeze retires the match roster. The rematch menu still
-	# needs the lobby's reservations and must consume any pending claims.
+	# needs every reservation and must consume any pending claims.
 	pads.set_claim_filter(Callable())
 	arena.set_physics_process(false)
 	cursor = 0
@@ -222,8 +165,6 @@ func _draw() -> void:
 		_choices(["Rematch", "Back to menu"], 587, 43)
 		_well(Rect2(241, 652, 798, 57))
 		Prompts.draw(self, pads, &"again", Vector2(640, 680), Prompts.TV.PROMPT, 772)
-	elif missing >= 0:
-		_draw_disconnect()
 	else:
 		_panel(Rect2(280, 152, 720, 434))
 		_heading("Pause/Options", 218)
@@ -233,51 +174,6 @@ func _draw() -> void:
 			_label(PAUSE_CHOICES[i], Vector2(640, 294 + i * 57), 34 if i == cursor else 30,
 					ink, INK, 600, .68)
 		Prompts.draw(self, pads, &"pause", Vector2(734, 547))
-
-
-func _draw_disconnect() -> void:
-	_panel(Rect2(182, 90, 916, 540))
-	if pads.claim_seat >= 0:
-		_draw_claim()
-		return
-	_heading("Controller disconnected", 151)
-	_device(pads.remembered_kind(missing), Vector2(640, 247), .88)
-	_label("Reconnect Player %d’s controller to resume." % (missing + 1), Vector2(640, 334), 29)
-	if pause.roster_locked:
-		_choices(["Quit to Menu"], 444)
-		return
-	var hint := "A joined player can choose an option below."
-	if pads.prompt_kind == &"keyboard" and missing < 2:
-		hint = "Press K to use Keyboard %d." % (missing + 1)
-	_label(hint, Vector2(640, 374), Prompts.TV.PROMPT_TEXT, BERRY)
-	_choices(["Continue with Keyboard" if solo else "Continue with CPU", "Quit to Menu"], 444)
-	Prompts.draw(self, pads, &"disconnect", Vector2(724, 590))
-
-
-func _draw_claim() -> void:
-	_heading("Reconnect controllers", 145)
-	var seats := pads.claim_seats()
-	for i in seats.size():
-		var seat := seats[i]
-		var x := 640.0 + (i - (seats.size() - 1) * .5) * 202
-		var active := seat == missing
-		if active:
-			_well(Rect2(x - 95, 184, 190, 142), true)
-		_device(Prompts.kind_for(pads, seat), Vector2(x, 237), .73 if active else .59)
-		_marker(seat, Vector2(x - 53, 297), 1.1)
-		_label("Player %d" % (seat + 1), Vector2(x + 19, 297), 29,
-				Color.WHITE if active else INK, INK if active else Color.TRANSPARENT)
-	_label(Prompts.claim_text(pads), Vector2(640, 362), 32, INK, Color.TRANSPARENT, 810)
-	Prompts.TV.prompt(self, Prompts.kind_for(pads, missing), Prompts.claim_controls(pads),
-			Vector2(640, 408), 790)
-	if pause.roster_locked:
-		_choices(["Quit to Menu"], 495)
-	else:
-		_choices(["Continue with Keyboard" if solo else "Continue with CPU", "Quit to Menu"], 468, 49)
-	var hint := "A joined player can select an option."
-	if not pause.roster_locked and missing < 2 and pads.prompt_kind == &"keyboard":
-		hint = "Press K for Keyboard %d.   Enter selects an option." % (missing + 1)
-	_label(hint, Vector2(640, 588), Prompts.TV.PROMPT_TEXT)
 
 
 func _draw_details() -> void:

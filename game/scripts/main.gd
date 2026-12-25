@@ -43,8 +43,6 @@ func _ready() -> void:
 	menu.stage_index = menu.STAGES.find("Glade")
 	menu.confirmed.connect(_confirm_settings)
 	menu.pads.seat_joined.connect(_new_player)
-	menu.controllers.roster_changed.connect(_roster_changed)
-	menu.controllers.open_scene.connect(_open_scene)
 	if DisplayServer.get_name() != "headless" and get_tree().current_scene == self:
 		if Front.fullscreen(args, connected > 0):
 			get_window().mode = Window.MODE_FULLSCREEN
@@ -66,20 +64,6 @@ func _new_player(seat: int) -> void:
 	if menu.visible:
 		player_count = maxi(player_count, seat + 1)
 		bot_seats.erase(seat)
-
-
-func _roster_changed(humans: Array[int]) -> void:
-	if front:
-		front.roster(humans)
-		return
-	# Clearing the lobby restores the default duel. Otherwise keep CPU slots
-	# and include the highest occupied seat, even if earlier seats are empty.
-	player_count = 2 if humans.is_empty() else maxi(player_count, humans.max() + 1)
-	menu.keyboard_p1 = 0 in menu.pads.keyboard_seats
-	bot_seats.clear()
-	for seat in player_count:
-		if seat not in humans and (seat > 0 or not humans.is_empty()):
-			bot_seats.append(seat)
 
 
 func _open_scene(path: String, start_mode := -1) -> void:
@@ -176,10 +160,6 @@ func _confirm_settings(stage: String, mode: String, team: bool, seconds: int,
 	selector.stage_index = menu.stage_index
 	selector.mode_index = menu.mode_index
 	selector.save_path = editor_save_path
-	if front.party:
-		# The Players lobby already chose who fills P2-P4. Keep its CPUs and
-		# tiers; without the lobby AI Setup starts at None as in reference.
-		selector.carry_ai(bot_seats, bot_difficulty, player_count)
 	selector.back_requested.connect(_cancel_selection)
 	selector.launch.connect(_play_selection.bind(stage, mode, team, seconds, score_limit, damage_scoring))
 	music.set_context(&"select_character")
@@ -231,8 +211,7 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 	menu.hide()
 	menu.process_mode = Node.PROCESS_MODE_DISABLED
 	if front:
-		front.before_match(_start_match.bind(stage, mode, team, seconds, score_limit, damage_scoring, lineup),
-				not lineup.is_empty())
+		front.before_match(_start_match.bind(stage, mode, team, seconds, score_limit, damage_scoring, lineup))
 	if menu.keyboard_p1 and 0 not in bot_seats:
 		menu.pads.join_keyboard(0)
 	# The menu is 2D. Replace its viewport's space before any stage body
