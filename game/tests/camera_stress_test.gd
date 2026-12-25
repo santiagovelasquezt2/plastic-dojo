@@ -372,7 +372,12 @@ func _launch_ko(count: int) -> void:
 # KO'd with sprawled limbs at a plane, or well past it (over the sea the water
 # decides, not the plane). Turning into a KO'd body must not move the shot at once.
 func _late_ko(count: int) -> void:
-	var cases := [["side", 0.0], ["side", 1.5], ["side", 3.0], ["side", 12.0], ["pit", 0.0]]
+	# Every stage KOs at its plane; Whale's side limit is moving out to sea.
+	var cases := [["side", 0.0], ["pit", 0.0]]
+	if tag == "whale_restaurant":
+		cases.append_array([["side", 1.5], ["side", 3.0], ["side", 12.0]])
+	# Longest respawn delay in glade_match.gd, after which the shot is cut.
+	var respawn := 182.0 / 60 if tag == "windmill" else 84.0 / 60
 	for row: Array in cases:
 		for sprawl: float in [0.0, 1.0]:
 			_make(count)
@@ -388,7 +393,7 @@ func _late_ko(count: int) -> void:
 			var dead_for := 0.0
 			var worst := 0.0
 			var worst_at := 0.0
-			while dead_for < 2.0:
+			while dead_for < respawn:
 				p += v * dt
 				if falling or victim.health <= 0:
 					v.y -= 9.8 * dt
