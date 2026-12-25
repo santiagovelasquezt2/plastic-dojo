@@ -1,7 +1,7 @@
 extends SceneTree
 ## Front-end flow through real input events as DualSense, Xbox pad and keyboard:
 ## Main Menu round trips, focus, stage / mode / character select, the Challenges
-## unlock chain, hotplug in Challenges and mashing. Glyphs, legends, quick match,
+## unlock chain, hotplug in Challenges and mashing. Glyphs, legends,
 ## lobby claims and match play live in controller_ui / couch_e2e / input_layer.
 
 const MAIN := preload("res://scenes/main.tscn")
@@ -170,7 +170,6 @@ func _boot(device: int, tag: String) -> void:
 	title = host.front.title
 	menu = host.menu
 	title.settings.settings_path = cfg_path
-	title.quick.settings_path = cfg_path
 	menu.controllers.settings.settings_path = cfg_path
 	await process_frame
 	_tap("start")
