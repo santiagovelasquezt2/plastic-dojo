@@ -89,6 +89,8 @@ const KO_TRACKING := 0.45
 const CLOSE_RATE := 1.1
 # A KO'd body eases out of the composition once its one-second focus ends.
 const KO_RELEASE := 0.30
+# How far past the side planes a live body still leads the visibility box.
+const LIVE_REACH := 3.0
 # Its visibility box takes longer: it can shrink by the width of the stage.
 const KO_BOX_RELEASE := 0.45
 
@@ -499,17 +501,21 @@ func _physics_process(dt: float) -> void:
 		fall = maxf(fall, subject.floor_y - belt.y)
 		# A ring-out is over at the kill planes. Never chase a body past them.
 		# A live one still counts at full width for the zoom: _pan_goal already
-		# holds the pan, and the visibility box below stops at the planes.
-		if fighter.health <= 0:
-			belt.x = clampf(belt.x, origin - reach, origin + reach)
-		belt.y = maxf(belt.y, pit)
+		# holds the pan, and its visibility box stops LIVE_REACH past the plane.
+		var out: bool = fighter.health <= 0
+		var led := reach if out else reach + LIVE_REACH
+		var inside := Vector3(clampf(belt.x, origin - led, origin + led), maxf(belt.y, pit), belt.z)
+		var past := Vector2(belt.x - inside.x, belt.y - inside.y)
+		if out:
+			belt.x = inside.x
+		belt.y = inside.y
 		subject.belt = belt
 		subject.boxed = false
 		framed.append(subject)
 		if fighters.size() >= 3 or &"bodies" in fighter:
 			# Simple subjects supply only their belt. For a full rig, also
 			# protect the soles and the overhead marker below the HUD strip.
-			var bottom := Vector2(belt.x, belt.y)
+			var bottom := Vector2(fighter.pelvis.global_position.x, fighter.pelvis.global_position.y)
 			var top := bottom
 			if &"bodies" in fighter:
 				rigs += 1
@@ -525,9 +531,12 @@ func _physics_process(dt: float) -> void:
 						var p := Vector2(part.global_position.x, part.global_position.y)
 						bottom = bottom.min(p - Vector2(0.18, 0.18))
 						top = top.max(p + Vector2(0.18, 0.18))
-			var side := reach + 0.42
-			bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78))
-			top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit))
+			bottom -= past
+			top -= past
+			if out:
+				var side := reach + 0.42
+				bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78))
+				top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit))
 			subject.bottom = bottom
 			subject.top = top
 			subject.boxed = true
