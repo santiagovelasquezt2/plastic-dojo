@@ -93,7 +93,7 @@ func _update_player(i: int, dt: float) -> void:
 		stance._plant(leg)
 		# Turn the knee around the hip-to-ankle axis without moving
 		# either endpoint or twisting the planted slipper.
-		var angle := (30 if leg.lead else -65) if bronze else (25 if leg.lead else 0)
+		var angle := (30 if leg.lead else -55) if bronze else (25 if leg.lead else 0)
 		var axis := leg.thigh.global_position.direction_to(leg.foot.global_position)
 		var toe := leg.foot.global_basis
 		leg.thigh.global_rotate(axis, deg_to_rad(angle) * guard)
