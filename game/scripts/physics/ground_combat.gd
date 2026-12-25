@@ -215,17 +215,19 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 ## its knee peaks five ticks after the release at frame 8.
 ## hold: lead upper/lower and rear upper/lower arm while carrying.
 static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
-	var draw := smoothstep(0, 3, t)
-	var cast := smoothstep(4, 8, t)
+	# The motors follow about three ticks late, so the draw is aimed early and
+	# past the measured pose to peak on time inside the eight tick window.
+	var draw := smoothstep(-1, 1.5, t)
+	var cast := smoothstep(5, 8, t)
 	var after := smoothstep(8, 12, t)
 	var knee := smoothstep(8, 12, t) * (1 - smoothstep(14, 20, t))
 	var settle := smoothstep(18, 30, t)
-	var pitch := (38 * draw - 66 * cast) * (1 - settle)
-	var head := (26 * draw - 56 * cast) * (1 - settle)
+	var pitch := (74 * draw - 108 * cast) * (1 - settle)
+	var head := (44 * draw - 74 * cast) * (1 - settle)
 	# The elbow stays high behind the load. Past the release the arm drops
 	# to a level reach while the other fist comes back to the chest.
-	var upper := lerpf(lerpf(hold[0], -112, draw), -186 + aim * .5, cast)
-	var lower := lerpf(lerpf(hold[1], -168, draw), -274 + aim * .5, cast)
+	var upper := lerpf(lerpf(hold[0], -135, draw), -186 + aim * .5, cast)
+	var lower := lerpf(lerpf(hold[1], -80, draw), -274 + aim * .5, cast)
 	if t > 8:
 		upper = lerpf(lerpf(174 + aim * .5, 88 + aim, after), 43, settle)
 		lower = lerpf(86 + aim * .5, 84 + aim, after) + 40 * settle
@@ -233,8 +235,8 @@ static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 	var rear_lower := lerpf(lerpf(hold[3], 194, draw), 112 + aim * .5, cast)
 	rear_upper = lerpf(rear_upper, lerpf(-46, -5, settle), after)
 	rear_lower = lerpf(rear_lower, lerpf(62, 129, settle), after)
-	var thigh := lerpf(34, 86, draw) - 44 * cast + 64 * knee
-	var shin := lerpf(-10, 34, draw) - 24 * cast - 22 * knee
+	var thigh := lerpf(34, 104, draw) - 62 * cast + 70 * knee
+	var shin := lerpf(-10, 52, draw) - 42 * cast - 22 * knee
 	return [pitch * .4, pitch, head, rear_upper, rear_lower,
 		lerpf(3, -54, draw) + 52 * settle, lerpf(-30, -44, draw) + 14 * settle,
 		upper, lower, lerpf(thigh, 34, settle), lerpf(shin, -6, settle)]

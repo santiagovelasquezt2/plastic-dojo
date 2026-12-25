@@ -98,6 +98,8 @@ func _run() -> void:
 			var hip: Vector3 = team[subject].pelvis.global_position
 			lens.current = true
 			lens.global_position = hip + Vector3(0, .12, width / (2 * tan(deg_to_rad(12))))
+			if t == shots[0]:
+				await process_frame  # the first view after the camera cut is stale
 			await process_frame
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_jpg("%s/t%03d.jpg" % [out, t], .95)
