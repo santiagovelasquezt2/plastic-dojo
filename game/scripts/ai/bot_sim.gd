@@ -37,7 +37,6 @@ class Pawn:
 	var chi_part := 0.0
 	var stun := 0
 	var air := false
-	var double := false
 	var action: StringName
 	var frame := 0
 	var window: Vector3i
@@ -134,8 +133,7 @@ class Pawn:
 		if action != &"" and not (action == &"grab" and key == &"throw" and captive >= 0):
 			return
 		if key == &"jump":
-			if (not air and value.y >= 0) or (air and not double and vel.y < 0):
-				double = air
+			if not air and value.y >= 0:
 				vel.y = Fighter.UP_G * Fighter.RISE
 				air = true
 			return
@@ -193,7 +191,6 @@ class Pawn:
 		pos += vel * DT
 		if absf(pos.x) <= EDGE and pos.y <= FLOOR and prev >= FLOOR:
 			air = false
-			double = false
 			vel.y = 0
 			pos.y = FLOOR
 		else:

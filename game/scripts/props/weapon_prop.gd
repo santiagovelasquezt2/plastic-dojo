@@ -72,6 +72,11 @@ var _belly_throw := false
 var _parts: Array[RigidBody3D] = []
 var _speeds: Dictionary[RigidBody3D, Vector3] = {}
 var _struck: Array[Node] = []
+# A staff whirled in one direction may strike the same body again only after
+# this long. A reversal is a new pass at once.
+const WHIRL_REHIT := 0.65
+var _since_hit := INF
+var _socket_side := 1.0  # the holder's facing, eased
 ## The short fish swing pops a fighter after two frames of hitstun.
 var short_swing := false
 ## A hard clay delivery folds a staggered target into a short roll.
@@ -259,6 +264,7 @@ func pickup(fighter: ActiveRagdollFighter) -> bool:
 	_exclude_source(false)
 	holder = fighter
 	_source = fighter
+	_socket_side = fighter.facing
 	holder.held_prop = self
 	_hand = holder.bodies.LowerArmL if holder.facing > 0 else holder.bodies.LowerArmR
 	_exclude_source(true)
@@ -339,10 +345,12 @@ func _set_grip_offset(offset: float) -> void:
 
 # The physical wrist is the motor pivot. Solve the two-hand centre in
 # chest space, then put the collider and the mesh on that same rigid axis.
-func _staff_socket() -> void:
+func _staff_socket(dt: float) -> void:
 	var chest := holder.bodies.Torso
-	var side := holder.facing
-	var pitch := rotation.z * side
+	# Carry the shaft across the body when the holder turns round, no jump.
+	_socket_side = lerpf(_socket_side, holder.facing, 1 - exp(-dt / .05))
+	var side := _socket_side
+	var pitch := rotation.z
 	var steep := absf(sin(pitch))
 	var centre := chest.global_position
 	centre.x += side * (.07 + .16 * steep)
@@ -350,8 +358,13 @@ func _staff_socket() -> void:
 	centre.z += .26
 	if (not holder._staff_turn or holder._weapon_clock < 0) and holder.action == &"":
 		# On a rising diagonal, lead with the high cap clear of the brim.
-		centre.x += .17 * sin(2 * rotation.z) - side * .11 * steep
+		# On the move it crosses the body instead, where the rear hand can reach it.
+		var ahead := 1 - .8 * holder._staff_run * (1 - holder.staff_lift)
+		centre.x += (.17 * sin(2 * rotation.z) - side * .11 * steep) * ahead - side * .16 * steep * (1 - ahead)
 		centre.z += .065 * steep
+	# Fades by itself when a strike or throw takes over, so the shaft never jumps.
+	centre.y += holder.STAFF_RISE * holder.staff_lift - holder.staff_drop * (1 - holder.staff_lift) * (1 - holder.STAFF_STEEP * steep)
+	centre.z += .16 * holder.staff_lift
 	if holder.action == &"throw":
 		var pull := smoothstep(0, 4, holder.frame)
 		var cast := smoothstep(4, 9, holder.frame)
@@ -361,8 +374,8 @@ func _staff_socket() -> void:
 			centre.x += side * (-.22 * pull + .43 * cast)
 			centre.y += .08 * (pull - cast)
 	elif holder._weapon_clock >= 0:
-		centre.x += side * .085 * sin(2 * pitch)
-		centre.y += .06 * sin(2 * pitch)
+		centre.x += .085 * sin(2 * pitch)
+		centre.y += side * .06 * sin(2 * pitch)
 	var offset := to_local(centre)
 	$Collision.position = offset
 	$Model.position = offset
@@ -606,6 +619,7 @@ func _physics_process(dt: float) -> void:
 		if _grace <= 1e-6:
 			_grace = 0.0
 			_exclude_source(false)
+	_since_hit += dt
 	if is_instance_valid(holder):
 		if holder.knocked_down or holder.health == 0 or not is_instance_valid(_hand):
 			drop()
@@ -613,7 +627,7 @@ func _physics_process(dt: float) -> void:
 			if kind == &"nunchaku":
 				_close_chain()
 			if kind == &"staff":
-				_staff_socket()
+				_staff_socket(dt)
 			elif kind == &"fish" and holder.action == &"throw":
 				_set_grip_offset(move_toward(_grip_offset, 0, 3.0 * dt))
 			elif kind in [&"crate", &"clay_pot", &"gold_pot"]:
@@ -671,10 +685,11 @@ func _physics_process(dt: float) -> void:
 			# A fresh pass can land after reversal or half a continuous turn.
 			elif absf(speed) > 5 and (not _swinging or speed * _sweep_angle < 0 or absf(_sweep_angle) >= PI):
 				# Keep the fractional step across consecutive half turns.
+				var whirling := kind == &"staff" and _swinging and speed * _sweep_angle > 0
 				_sweep_angle = fmod(_sweep_angle, PI) if _swinging and speed * _sweep_angle > 0 else 0.0
 				_swinging = true
 				# One full turn may reverse or pass through PI without a new stroke.
-				if not (kind == &"staff" and holder._staff_turn):
+				if not (whirling and _since_hit < WHIRL_REHIT) and not (kind == &"staff" and holder._staff_turn):
 					_struck.clear()
 				_cue(&"whoosh", global_position)
 			elif absf(speed) < 1 and holder._weapon_pause <= 0:
@@ -747,6 +762,8 @@ func _cue(id: StringName, point: Vector3) -> void:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if shattered_already or state.get_contact_count() == 0:
 		return
+	# The hands scrape a load off the floor. That is not a drop onto it.
+	var scooped := is_instance_valid(holder) and holder._scoop > 0
 	var impulse := 0.0
 	var supported := false
 	var strongest := 0.0
@@ -769,7 +786,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			state.angular_velocity = state.angular_velocity.move_toward(Vector3.ZERO, roll_bleed * state.step)
 			if not fragments:
 				return
-		if not fragments:
+		if not fragments or (scooped and state.get_contact_collider_object(i) is StaticBody3D
+				and not state.get_contact_collider_object(i) is AnimatableBody3D):
 			continue
 		var normal_impulse := absf(state.get_contact_impulse(i).dot(normal))
 		impulse += normal_impulse
@@ -881,6 +899,7 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 	if target and is_instance_valid(_source) and target != _source and active:
 		if speed >= 3 and target.health > 0:
 			_struck.append(target)
+			_since_hit = 0.0
 			if _hit_fighter(target, body, velocity, point):
 				if kind in [&"staff", &"fish", &"nunchaku", &"shuriken"]:
 					if holder:

@@ -10,7 +10,7 @@ const GOLD := Color("fef18e")
 const ICE := Color("a7e5fc")
 const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
-const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step", &"ceramic_dust"]
+const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"ceramic_dust"]
 # Kinds that follow a moving source through track(). All other kinds are
 # one-shot bursts. The capture scene and the tests read this list.
 const TRACKED := [&"staff_trail", &"whip_trail", &"taunt", &"guard", &"charge", &"palm", &"chi_aura", &"firefly", &"lightning_ball"]
@@ -21,7 +21,7 @@ const TWO_POINT := [&"staff_trail", &"whip_trail", &"throw_trail", &"fire_trail"
 const LENGTH := {
 	&"paper_trail": 38, &"park_hit": 12, &"park_flash": 13, &"red_slash": 6, &"down_guard": 15, &"wood_dust": 21,
 	&"grab": 9, &"wall_slam": 24,
-	&"air_hit": 5, &"swing_wake": 7, &"air_step": 10, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
+	&"air_hit": 5, &"swing_wake": 7, &"wall_dust": 16, &"disc_chips": 38, &"dive_band": 5, &"dive_burst": 25,
 	&"disc_break": 39, &"recovery_ring": 24, &"parry": 9,
 	&"punch": 16, &"kick": 16, &"target_break": 7, &"chi_spark": 12,
 	&"pot_hit": 12, &"pot_break": 12, &"gold_pot_break": 12, &"ceramic_dust": 12,
@@ -81,7 +81,7 @@ class Effect:
 		origin = point
 		phase = fmod(index * 2.39996, TAU)
 
-	# A thrown fighter kicks up a longer cloud than a wall jump.
+	# A thrown fighter kicks up a longer cloud than the light burst.
 	func duration() -> int:
 		if compact:
 			return 4
@@ -981,7 +981,7 @@ func _draw_burst(effect: Effect) -> void:
 			_stamp(DOME, Vector2.ZERO, Vector2(radius, radius * .89), Color.WHITE, front)
 			_glow(Vector2(0, .18), 1.6 + t, BLUE, fade)
 			_stamp(GLOW, Vector2(0, .09), Vector2(1.1 + t, .74), ICE, fade)
-		&"air_step", &"wall_dust":
+		&"wall_dust":
 			var wall := effect.kind == &"wall_dust"
 			if wall and effect.heavy:
 				_wall_dust(t, effect.phase)

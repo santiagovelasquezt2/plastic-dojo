@@ -1,6 +1,7 @@
 extends SceneTree
-## Second-jump bookkeeping at walls, ledges and the debounce edge. Runs at 60
-## and 120 Hz, mirrored left and right.
+## Cross in free flight adds nothing: in the open, beside a wall, after a hang
+## and at any tick after takeoff. Also deck edges. Runs at 60 and 120 Hz,
+## mirrored left and right.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 var hz: int
 var step: int
@@ -46,73 +47,68 @@ func _fighter(side: int, at := Vector3.ZERO) -> Fighter:
 	return f
 
 
-## Kick off a wall, steer back to it and press jump again. The wall gives no
-## second kick, but the unspent second jump must still fire and climb.
-func _same_wall(side: int) -> void:
-	var wall := _block(Vector3(side * .47, 60, 0), Vector3(.1, 120, 1))
+## Pelvis path of a fall or a jump. `presses` are frames at which Cross goes down.
+func _path(side: int, presses: Array, wall: bool, frames := 60) -> Array:
+	var block: StaticBody3D = _block(Vector3(side * .47, 60, 0), Vector3(.1, 120, 1)) if wall else null
 	var f := _fighter(side, Vector3.UP * 100)
-	f._launch(Vector3.DOWN * 4)
-	await _wait(2)
-	f.press(&"wall_jump")
-	await _wait(2)
-	_check(f._velocity().x * side < -2 and f._wall_jump_side == -side, "first kick", f._velocity())
+	f._launch(Vector3(side * 1.5, -4, 0))
 	f.set_move(side, true)
-	var back := false
-	for i in 150:
+	var path := []
+	for i in frames:
+		if i in presses:
+			f.press(&"jump")
 		await _wait(1)
-		if f._velocity().y < -1 and f._wall_normal() == -side:
-			back = true
-			break
-	_check(back and not f.grounded and not f._extra_jump, "back on the same wall", f.pelvis.global_position)
-	f.press(&"wall_jump")
-	await _wait(1)
-	_check(not f._extra_jump and f._velocity().y < 0, "same wall refuses a second kick", f._velocity())
-	var start := f.pelvis.global_position.y
-	f.press(&"jump")
-	await _wait(1)
-	_check(f._extra_jump, "second jump fires beside the used wall")
-	# A wall-slide correction queued on the launch tick would add to this.
-	var vy := 13.8 + Fighter.UP_G * (.5 / hz - 1.0 / 60)
-	_check(absf(f._velocity().y - vy) <= .1, "second jump leaves at its own speed", [f._velocity().y, vy])
-	var peak := start
-	var trace := []
-	for i in 30:
-		if i < 8:
-			trace.append(f._velocity().snappedf(.01))
-		await _wait(1)
-		peak = maxf(peak, f.pelvis.global_position.y)
-	print("[JAR] same_wall_trace=", trace)
-	print("[JAR] same_wall_rise=", snappedf(peak - start, .001))
-	# 13.8 m/s against UP_G. A slide correction on the launch tick overshoots this.
-	var rise := 13.8 * 13.8 / (2 * Fighter.UP_G)
-	_check(absf(peak - start - rise) <= .25, "second jump climbs its own height", [peak - start, rise])
-	f.press(&"jump")
-	await _wait(1)
-	_check(f._velocity().y < 1, "only one second jump", f._velocity())
+		path.append(f.pelvis.global_position)
+	if wall:
+		_check(f._wall_normal() == -side and f._velocity().y <= 0 and f._velocity().y >= -Fighter.WALL_SLIDE_SPEED - .05,
+				"still sliding on the wall", f._velocity())
+		block.free()
 	f.free()
-	wall.free()
+	return path
 
 
-## Hanging from a ledge rearms the second jump, as standing does.
+func _drift(a: Array, b: Array) -> float:
+	var worst := 0.0
+	for i in a.size():
+		worst = maxf(worst, a[i].distance_to(b[i]))
+	return worst
+
+
+func _air_press(side: int) -> void:
+	# The first doll in a process settles the solver differently. Warm it up.
+	await _path(side, [], false)
+	for wall: bool in [false, true]:
+		var quiet := await _path(side, [], wall)
+		var pressed := await _path(side, [2, 20, 21, 40], wall)
+		var drift := _drift(quiet, pressed)
+		print("[JAR] air_press side=%d wall=%s drift=%.4f" % [side, wall, drift])
+		_check(drift <= .01, "Cross in the air changes nothing, wall=%s" % wall, drift)
+
+
+## Hanging from a ledge still jumps. The jump after the release does nothing.
 func _ledge(side: int) -> void:
 	var ledge := _block(Vector3(0, 2.8, 0), Vector3(3, .15, 1), Fighter.PLATFORM)
-	var f := _fighter(side)
-	await _wait(30)
-	f.press(&"jump")
-	await _wait(3)
-	f._extra_jump = true
-	f._wall_jump_side = side
-	f.press(&"grab", Vector2.UP, true)
-	await _wait(56)
-	_check(is_instance_valid(f.grip), "hang")
-	_check(not f._extra_jump and f._wall_jump_side == 0, "hang rearms the air jump")
-	f.press(&"jump")
-	await _wait(16)
-	_check(not f.grip and not f._extra_jump, "released")
-	f.press(&"jump")
-	await _wait(1)
-	_check(f._extra_jump and f._velocity().y > 8, "second jump after a hang", f._velocity())
-	f.free()
+	var peaks := []
+	for again: bool in [false, true]:
+		var f := _fighter(side)
+		await _wait(30)
+		f.press(&"jump")
+		await _wait(3)
+		f.press(&"grab", Vector2.UP, true)
+		await _wait(56)
+		_check(is_instance_valid(f.grip), "hang")
+		f.press(&"jump")
+		await _wait(16)
+		_check(not f.grip and f._velocity().y > 0, "released upwards", f._velocity())
+		if again:
+			f.press(&"jump")
+		var peak := f.pelvis.global_position.y
+		for i in 40:
+			await _wait(1)
+			peak = maxf(peak, f.pelvis.global_position.y)
+		peaks.append(peak)
+		f.free()
+	_check(absf(peaks[0] - peaks[1]) <= .01, "no second jump after a hang", peaks)
 	ledge.free()
 
 
@@ -209,21 +205,25 @@ func _lane_focus() -> void:
 	await process_frame
 
 
-## First frame, in 60 Hz frames after the press, that accepts a second press.
-func _debounce(side: int) -> int:
-	for frame in range(10, 16):
+## No tick after a running takeoff accepts a second press.
+func _late_press(side: int) -> void:
+	var peaks := []
+	for at: int in [-1, 2, 10, 12, 13, 15, 20, 30, 45]:
 		var f := _fighter(side)
 		await _wait(30)
 		f.set_move(side, true)
 		f.press(&"jump")
-		await _wait(frame)
-		f.press(&"jump")
-		await _wait(1)
-		var accepted := f._extra_jump
+		var peak := f.pelvis.global_position.y
+		for i in 62:
+			if i == at:
+				f.press(&"jump")
+			await _wait(1)
+			peak = maxf(peak, f.pelvis.global_position.y)
+		peaks.append(peak)
 		f.free()
-		if accepted:
-			return frame
-	return -1
+	print("[JAR] late_press peaks=", peaks.map(func(p): return snappedf(p, .001)))
+	for peak in peaks:
+		_check(absf(peak - peaks[0]) <= .01, "second press adds no height", [peak, peaks[0]])
 
 
 func _run() -> void:
@@ -237,12 +237,10 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = hz
 	_block(Vector3.DOWN * .5, Vector3(400, 1, 2))
 	for side in [-1, 1]:
-		await _same_wall(side)
+		await _air_press(side)
 		await _ledge(side)
 		await _deck_edge(side)
-		var first := await _debounce(side)
-		print("[JAR] debounce_frame=", first)
-		_check(first == 13, "second press is refused through frame 12", first)
+		await _late_press(side)
 	for node in root.get_children():
 		if node is StaticBody3D:
 			node.free()
