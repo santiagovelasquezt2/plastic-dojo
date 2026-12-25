@@ -672,6 +672,9 @@ func _modes() -> void:
 			lab.add_child(wall)
 			# A KO no longer resets the ball. Settle it so P2 can take it.
 			arena.mode.reset_prop()
+			# The event is P1's change across P2's rebound: reference stays 5 and 0. P1's own
+			# first ball may have come back and cost him his 5 points before this.
+			var before: int = arena.hud.scores[0]
 			arena.mode.prop.position = b.pelvis.global_position
 			var took: bool = arena.mode.handle_input(1,&"grab",Vector2.ZERO)
 			b.press(&"throw",Vector2.RIGHT)
@@ -683,7 +686,7 @@ func _modes() -> void:
 				if b.health == 0:
 					break
 			_record("dodge/B/17640/17671/return",took and returned and b.health==0,b.health,0)
-			_event("dodge.rebound",arena.hud.scores[0]-5 if b.health==0 else INF)
+			_event("dodge.rebound",arena.hud.scores[0]-before if b.health==0 else INF)
 			delay = 0
 			while arena.hud.health[1] < 1 and delay < 2*hz:
 				await physics_frame

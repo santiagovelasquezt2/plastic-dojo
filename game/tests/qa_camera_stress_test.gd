@@ -488,7 +488,7 @@ func _rematch_and_free() -> void:
 	_check(cam.global_position.is_finite() and cam.global_position.z > 0.5, "winner hold finite")
 	_run_ticks(rate)
 	cam.reset_tracking(opening)
-	_check(is_equal_approx(cam.winner_zoom, 1.0), "reset clears winner zoom")
+	_check(not cam._held and cam.global_position.is_equal_approx(opening), "reset clears the winner hold")
 	_run_ticks(rate * 2)
 	_check(cam.global_position.is_finite(), "post-winner tracking resumes")
 
