@@ -11,10 +11,8 @@ const HZ := 120
 ## Round lengths, one for each stage. A goal takes the fish away for 3.84 s
 ## (f7fM3VLyGVg frames 2351-2466 and 2751-2867), so a short round holds one
 ## goal. City Park gives the second goal of a round time. Staring Forest has
-## the goal far from the fish. On Ninja Hideout the bowl is on the cliff face
-## with its mouth over the drop (gYKXwta95RE 318 s): a goal needs a jump off
-## the ledge and a throw back, and the first live one comes after 19 s.
-const SECONDS := [4, 4, 6, 6, 6, 9, 6, 20]
+## the goal far from the fish.
+const SECONDS := [4, 4, 6, 6, 6, 9, 6, 4]
 ## f7fM3VLyGVg research frames 0007 to 0009 and 0013: a KO gives 3 points.
 const KO_POINTS := 3
 var cases := 0
@@ -108,19 +106,9 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 	var unforced := false
 	var last_hit := [-999, -999, -999, -999]
 	var ticks := 0
-	# On Ninja Hideout the mouth of the bowl is over the drop
-	# (gYKXwta95RE 318 s). A goal there is a leap off the ledge, and the
-	# fighters that follow the shot leave the ledge too. A fall is a fault only
-	# where there is ground under the mouth.
-	var leap := false
 	while m.winner < 0 and ticks <= HZ * arena.seconds:
 		await physics_frame
 		ticks += 1
-		if ticks == 1:
-			var mouth: Vector3 = m.basket.to_global(Vector3.UP * .5)
-			leap = arena.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
-					mouth, mouth + Vector3.DOWN * 12, ActiveRagdollFighter.WORLD)).is_empty()
-			_check(leap == (STAGES[stage] == "ninja_hideout"), label + " ground under the mouth of the bowl")
 		var sample := [m.remaining, m.scores, m.winner, arena._reset_delay, m.carrier, m.thrower,
 				m.prop.global_transform, m.prop.linear_velocity, m.prop.angular_velocity]
 		# Points come from a rim crossing (10, to the thrower) or from the KO
@@ -151,7 +139,7 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 			var pos := f.pelvis.global_position
 			if f.in_hitstun() or f.knocked_down or f.held_by:
 				last_hit[i] = ticks
-			if pos.y < -1.2 and ticks - last_hit[i] > 2 * HZ and not leap:
+			if pos.y < -1.2 and ticks - last_hit[i] > 2 * HZ:
 				unforced = true
 			if arena._reset_delay > 0 or pos.distance_to(anchors[i]) > .28 or last_hit[i] == ticks:
 				idle[i] = 0

@@ -486,18 +486,19 @@ func _fish_last_goal(rate: int) -> void:
 	arena.free()
 
 
-## Stage, rim centre and fish start in fighter heights, angle of the bowl.
-## The last entry is for a bowl that hangs on a cliff face: the height of the
-## ledge above the middle of the bowl.
+## Stage, rim centre and fish start in fighter heights, angle of the bowl,
+## and if the stage is under the base of the bowl.
 const FISH_PLACES := [
 	# f7fM3VLyGVg 43 s and 83 s: bowl on the mill deck, fish in the left field.
-	["windmill", Vector2(-1.6, 4.2), 0.0, Vector2(-5.5, 0.4), null],
-	# gYKXwta95RE 318 s: bowl on the left face of the left cliff with its
-	# mouth over the drop, 1.67 H below the ledge. The fish is on the low
-	# bridge by the right tower.
-	["ninja_hideout", Vector2(-6.4, 0.24), PI / 2, Vector2(0.45, 0.4), 1.67],
+	["windmill", Vector2(-1.6, 4.2), 0.0, Vector2(-5.5, 0.4), true],
+	# gYKXwta95RE 318 s: the fish is on the low bridge by the right tower.
+	# The reference bowl is on the left face of the left cliff with its mouth
+	# over the drop, (-6.4, 0.24) at 90 degrees. Our stage has a wall 0.6 H in
+	# front of that mouth, so no throw can go in. The bowl keeps the default
+	# place, with no support, until the stage has the open lane.
+	["ninja_hideout", Vector2(0, 2), 0.0, Vector2(0.45, 0.4), false],
 	# No reference capture. Inferred: bowl on the left ledge, fish on the right.
-	["staring_forest", Vector2(-6.1, 3.37), 0.0, Vector2(5.6, 2.35), null],
+	["staring_forest", Vector2(-6.1, 3.37), 0.0, Vector2(5.6, 2.35), true],
 ]
 
 
@@ -520,15 +521,14 @@ func _fish_place(rate: int, place: Array) -> void:
 	var space: PhysicsDirectSpaceState3D = arena.get_world_3d().direct_space_state
 	var rim: Vector3 = bowl.global_position
 	var into: Vector3 = bowl.global_transform.basis.y * -1.0
-	if place[4] == null:
+	if place[4]:
 		var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(rim, rim + into * (bowl.depth() + .1), 3))
 		_check(not support.is_empty(), "%s bowl has the stage under its base" % file)
-	else:
-		# The rock has no side collision. Its ledge is above the base.
-		var base: Vector3 = rim + into * bowl.depth()
-		var ledge := space.intersect_ray(PhysicsRayQueryParameters3D.create(base + Vector3.UP * 3 * h, base, 3))
-		_check(not ledge.is_empty() and absf((ledge.position.y - rim.y) / h - place[4]) < .1,
-				"%s bowl hangs %.2f H below the ledge" % [file, place[4]])
+	# A throw needs room in front of the mouth for a fighter and its arm. The
+	# reference place on Ninja Hideout has our stage wall at 1.02 m: 2 goals in 14
+	# scripted leaps, each a rebound.
+	var front := space.intersect_ray(PhysicsRayQueryParameters3D.create(rim - into * .1, rim - into * 1.6, 1))
+	_check(front.is_empty(), "%s: free space in front of the mouth of the bowl" % file)
 	_check(bowl.rim_radius() * 2 / h > 1.5 and bowl.rim_radius() * 2 / h < 1.6
 			and bowl.depth() / (bowl.rim_radius() * 2) > .42 and bowl.depth() / (bowl.rim_radius() * 2) < .5,
 			"%s bowl is 1.52 to 1.58 H across and 0.43 to 0.5 as deep" % file)

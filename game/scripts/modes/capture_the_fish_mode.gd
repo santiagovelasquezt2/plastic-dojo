@@ -10,11 +10,17 @@ const GOALS := {
 	&"Windmill": Vector3(-1.6, 4.2, 0),
 	&"Village": Vector3(5.7, 2.7, PI / 2),
 	&"Glade": Vector3(1.46, 3.04, 0),
-	# gYKXwta95RE 318 s: the bowl is on the left face of the left cliff, below
-	# the ledge, with its mouth to the left over the drop. Its rim is 0.45 H
-	# left of the ledge tip (ours is at -5.96) and its centre is 1.67 H below
-	# the ledge top (ours is at 1.91).
-	&"NinjaHideout": Vector3(-6.4, 0.24, PI / 2),
+	# Ninja Hideout has no entry, by intent. The reference bowl is on the left
+	# face of the left cliff, below the ledge, with its mouth to the left over
+	# the drop: Vector3(-6.4, 0.24, PI / 2). Its rim is 0.45 H left of the ledge
+	# tip (ours is at -5.96) and its centre is 1.67 H below the ledge top (ours
+	# is at 1.91): gYKXwta95RE 318 s and the 15XpiA3d4AU frames hq1 to hq3.
+	# A goal there is a leap off the ledge and a throw back: in 15XpiA3d4AU
+	# frame hq1 two fighters are in the air 0.9 to 1.9 H left of the ledge tip.
+	# Our stage has a wall 1.0 H left of the tip. A fighter against that wall
+	# has the hand on the mouth plane, so a throw cannot come in from outside.
+	# Only a rebound from the wall can score. The goal keeps the default place
+	# until the stage has the open lane.
 	# Reference has the mode here, but no capture shows the goal (09c). Inferred,
 	# as the objectives registry: on the left rock ledge, far from the fish.
 	&"StaringForest": Vector3(-6.1, 3.37, 0),
