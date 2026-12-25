@@ -25,4 +25,7 @@ func _run() -> void:
 	print("[DUEL] P2 rig ", rig.scene_file_path if rig else "missing")
 	var head := arena.camera.unproject_position(arena.fighters[1].bodies.Head.global_position) as Vector2
 	print("[DUEL] P2 head at ", head)
+	var hat := rig.find_child("ConicalHat", true, false) as MeshInstance3D
+	print("[DUEL] hat ", hat.mesh.surface_get_material(0).resource_name, " tone ",
+			hat.material_override.get_shader_parameter("tone"))
 	quit()

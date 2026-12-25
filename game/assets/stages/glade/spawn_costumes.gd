@@ -10,10 +10,10 @@ const DUEL := preload("res://scenes/characters/fighter_p2_duel.tscn")
 # Linear gain per material, from matched patches of 5bf 362.5 against our frame.
 # The golden Glade light drains the blue that reference keeps in this costume.
 const DUEL_TONES := {
-	"Trousers": Vector3(1.4, 1.4, 2.3), "Shoe": Vector3(.25, .35, 1.2),
-	"Jacket": Vector3(.7, .7, 2.6), "Straw": Vector3(1.5, 2, 6),
+	"Trousers": Vector3(1.64, 1.83, 1.8), "Shoe": Vector3(1, 1.8, 7),
+	"Jacket": Vector3(.62, .6, 1.8), "Straw": Vector3(1.94, 2.8, 7.9),
 	# The brim keeps his face in shadow.
-	"Expression": Vector3(.35, .25, .3), "RedSilk": Vector3(.5, .5, .7),
+	"Expression": Vector3(.35, .25, .3), "RedSilk": Vector3(.25, .5, .77),
 }
 
 
@@ -127,10 +127,9 @@ func _tone(rig: Node3D) -> void:
 		if not mat or not source or done.has(mat):
 			continue
 		done[mat] = true
-		var gain: Vector3 = DUEL_TONES.get(source.resource_name.get_slice(".", 0), Vector3.ONE)
-		var paint := (mat.get_shader_parameter("pigment") as Color).srgb_to_linear()
-		mat.set_shader_parameter("pigment",
-				Color(paint.r * gain.x, paint.g * gain.y, paint.b * gain.z).linear_to_srgb())
+		mat.set_shader_parameter("backlight", .3)
+		mat.set_shader_parameter("tone",
+				DUEL_TONES.get(source.resource_name.get_slice(".", 0), Vector3.ONE))
 
 
 func _dress(rig: Node3D) -> void:

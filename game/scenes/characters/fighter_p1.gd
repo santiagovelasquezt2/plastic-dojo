@@ -3,6 +3,7 @@ extends Node3D
 ## Only the initial pose is applied here. No animation competes with the driver.
 
 const ContactShadow := preload("res://scenes/characters/contact_shadow.gd")
+const SoftCloth := preload("res://scenes/characters/soft_cloth.gd")
 const PLASTIC := preload("res://assets/characters/plastic_toy.gdshader")
 const SELECTOR := preload("res://assets/characters/selector_vinyl.gdshader")
 const GRAIN := preload("res://assets/characters/textures/grain.png")
@@ -32,6 +33,9 @@ func _ready() -> void:
 				material.set_shader_parameter("print_map", source.albedo_texture)
 			finishes[source] = material
 		mesh_instance.material_override = finishes[source]
+	var trousers := get_node_or_null("Pelvis/TrouserSkin") as MeshInstance3D
+	if trousers:
+		add_child(SoftCloth.new(trousers))
 	if combat_stance:
 		_guard()
 	add_child(ContactShadow.new($Pelvis/ThighL/ShinL/FootL, sun_direction))

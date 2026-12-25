@@ -8,6 +8,9 @@ uniform float finish : hint_range(0.0, 1.0) = 0.42;
 
 uniform float match_fill : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 sun_direction = vec3(0.0);
+// Linear gain on the finished colour. pigment itself is limited to 1.
+uniform vec3 tone = vec3(1.0);
+uniform float backlight : hint_range(0.0, 1.0) = 1.0;
 
 #include "res://assets/characters/hair_strands.gdshaderinc"
 
@@ -17,7 +20,7 @@ void fragment() {
 	}
 	bool straw = UV.x > 13.5 && UV.x < 15.5;
 	vec2 paint_uv = straw ? UV - vec2(14., 0.) : UV;
-	ALBEDO = pigment.rgb * texture(print_map, paint_uv).rgb * mix(0.48, 1.0, COLOR.r);
+	ALBEDO = tone * pigment.rgb * texture(print_map, paint_uv).rgb * mix(0.48, 1.0, COLOR.r);
 	float grain = texture(surface_grain, UV).r - 0.5;
 	ROUGHNESS = clamp(finish + 0.28 * grain, 0.0, 1.0);
 	METALLIC = 0.0;
@@ -38,7 +41,7 @@ void fragment() {
 	vec3 tangent = sun - VIEW * dot(sun, VIEW);
 	float wrap = smoothstep(-0.16, 0.32, dot(NORMAL, tangent));
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float rim = edge * edge * (0.17 + 0.81 * wrap);
+	float rim = backlight * edge * edge * (0.17 + 0.81 * wrap);
 	vec3 gold = OUTPUT_IS_SRGB ? vec3(1.0, 0.79, 0.46) : vec3(1.0, 0.59, 0.18);
 	vec3 bounce = ALBEDO * vec3(0.46, 0.38, 0.34);
 	// Preserve detail in black lacquer under the tree's shadow.
