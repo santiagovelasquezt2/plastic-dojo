@@ -80,7 +80,12 @@ func _open_columns() -> Array:
 	var reach: float = stage.kill_x * H
 	var x := -reach + 0.2
 	while x < reach:
-		if _ray(Vector3(x, 14.0, 0), Vector3(x, -12.0, 0), 3).is_empty():
+		# A ray that starts inside a wall reports nothing. That column is solid.
+		var inside := PhysicsPointQueryParameters3D.new()
+		inside.position = Vector3(x, 14.0, 0)
+		inside.collision_mask = 1
+		if _ray(Vector3(x, 14.0, 0), Vector3(x, -12.0, 0), 3).is_empty() \
+				and root.world_3d.direct_space_state.intersect_point(inside, 1).is_empty():
 			out.append(x)
 		x += SITE_STEP
 	return out

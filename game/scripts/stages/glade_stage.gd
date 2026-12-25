@@ -582,6 +582,12 @@ class Contacts:
 			fighter._deck_grace_t = 0.0
 		var changed: bool = catch_deck and fighter._solid_deck != active_deck
 		fighter.set_solid_deck(active_deck if catch_deck else null, decks)
+		if catch_deck:
+			for part in fighter._parts:
+				part.set_meta(&"_side_deck", 0) # set_solid_deck owns the slabs again
+		var tumbling: bool = recovering and fighter._drop_time <= 0 and not (is_instance_valid(fighter.grip)
+				or is_instance_valid(fighter.held_by))
+		var sides := side_decks(fighter, decks) if tumbling and not catch_deck else {}
 		for part: RigidBody3D in fighter.bodies.values():
 			var mask := part.collision_mask
 			if moving:
@@ -595,6 +601,8 @@ class Contacts:
 					mask &= ~ActiveRagdollFighter.ONE_WAY_SOLID
 				if mask & ActiveRagdollFighter.ONE_WAY_SOLID == 0 and not hangs_under(part, active_deck, p.y):
 					mask |= ActiveRagdollFighter.ONE_WAY_SOLID
+			elif sides.has(part):
+				mask |= ActiveRagdollFighter.PLATFORM | ActiveRagdollFighter.ONE_WAY_SOLID
 			else:
 				mask &= ~ActiveRagdollFighter.ONE_WAY_SOLID
 				if part != fighter.bodies.ShinL and part != fighter.bodies.ShinR:
@@ -604,6 +612,66 @@ class Contacts:
 			if part.collision_mask != mask:
 				part.collision_mask = mask
 		fighter._prev_pelvis_y = p.y
+
+	# The hips of a tumbling fighter can pass beside a deck while a limb comes
+	# down on its top. The boards hold that limb by itself, and their end stops the
+	# rest of the body from swinging in underneath, so it slides off as a whole.
+	const SIDE_REACH := 1.65 # m below the limb
+	const SIDE_STRETCH := 0.06 # m. A joint pulled further apart frees the limbs.
+
+	static func side_decks(fighter: ActiveRagdollFighter, decks: Array) -> Dictionary:
+		var out := {}
+		var first: StaticBody3D = null
+		var stretched := joint_gap(fighter) > SIDE_STRETCH
+		var space := fighter.get_world_3d().direct_space_state
+		for part in fighter._parts:
+			var at := part.global_position
+			var held: int = part.get_meta(&"_side_deck", 0) # instance id: decks can break
+			# A hard landing can press the centre of a held limb just under the face.
+			var dip := 0.12 if held != 0 else 0.0
+			var hit := cast_support(space, at + Vector3.UP * dip, at + Vector3.DOWN * SIDE_REACH, ActiveRagdollFighter.PLATFORM)
+			var deck := hit.get("collider") as StaticBody3D
+			if deck == null or not decks.has(deck):
+				continue
+			if (stretched or deck.get_instance_id() != held) and hangs_under(fighter.pelvis, deck, at.y):
+				continue
+			out[part] = deck
+			if first == null:
+				first = deck
+		if first != null:
+			for part in fighter._parts:
+				if not out.has(part) and not hangs_under(part, first, fighter.pelvis.global_position.y):
+					out[part] = first
+		for part in fighter._parts:
+			_open_only(part, out.get(part), decks)
+		return out
+
+	# Only this deck's slab is solid for the limb. The others stay open from below.
+	static func _open_only(part: RigidBody3D, deck: StaticBody3D, decks: Array) -> void:
+		var id := deck.get_instance_id() if deck != null else 0
+		if id == int(part.get_meta(&"_side_deck", 0)):
+			return
+		part.set_meta(&"_side_deck", id)
+		if deck == null:
+			return
+		for other: Variant in decks:
+			var slab := (other as Node).get_node_or_null("SolidSlab") as PhysicsBody3D if is_instance_valid(other) else null
+			if slab == null:
+				continue
+			if other == deck:
+				part.remove_collision_exception_with(slab)
+			else:
+				part.add_collision_exception_with(slab)
+
+	# The widest gap between the two halves of any joint.
+	static func joint_gap(fighter: ActiveRagdollFighter) -> float:
+		var widest := 0.0
+		for i in range(1, fighter._parts.size()):
+			var parent := fighter._parents[i]
+			var a := fighter._parts[parent].global_transform * (fighter._anchors[i] - fighter._rest[parent])
+			var b := fighter._parts[i].global_transform * (fighter._anchors[i] - fighter._rest[i])
+			widest = maxf(widest, a.distance_to(b))
+		return widest
 
 	static func hangs_under(part: RigidBody3D, deck: StaticBody3D, hip_y: float) -> bool:
 		# The hips can be below the boards too, and a slope can stand higher at the
