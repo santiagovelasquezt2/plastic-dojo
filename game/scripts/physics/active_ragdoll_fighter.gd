@@ -34,6 +34,8 @@ const WALL_SLIDE_SPEED := 2.0 * H
 const WALL_KICK_G := 33.0
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
+const CARRY_LEAD := deg_to_rad(75)
+const STOP_KICK := 20.0 # rad/s
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
@@ -395,6 +397,9 @@ class Link extends RigidBody3D:
 			# can project the head through the floor after contact.
 			var fighter := get_parent() as ActiveRagdollFighter
 			var delta := offset - pose.basis * pivot
+			# The downstroke of a carried sweep keeps its reference-matched force.
+			if fighter.held_by != null and not fighter.held_by._sweeping_down():
+				_share_spin(state, parent_state, angle - clamped)
 			var near_floor := fighter.grounded and delta.y < 0.0 and pose.origin.y + delta.y < fighter._ground_y
 			var spine_down := (fighter.knocked_down or (fighter._getup_clip != &"" and fighter._getup_clock < 10)) and near_floor and name in [&"Head", &"Torso"]
 			if not fighter._throw_flight and not spine_down and not (fighter._throw_roll and fighter._getup_clock < 10):
@@ -409,6 +414,18 @@ class Link extends RigidBody3D:
 				else:
 					pose.origin += _safe_shift(state, pose, delta)
 			state.transform = pose
+
+	# A held body has no floor to lean on, so a stop must not turn it. Share the
+	# closing spin with the parent, and give the parent the reaction to the turn
+	# the stop writes into this link. Without it that turn is an outside torque
+	# and spins the whole captive.
+	func _share_spin(state: PhysicsDirectBodyState3D, parent_state: PhysicsDirectBodyState3D, past: float) -> void:
+		var share := inertia.z / (inertia.z + proximal.inertia.z)
+		var closing: float = state.angular_velocity.z - parent_state.angular_velocity.z
+		if closing * past > 0.0:
+			state.angular_velocity.z -= closing * (1.0 - share)
+			parent_state.angular_velocity.z += closing * share
+		parent_state.angular_velocity.z += clampf(past / state.step, -STOP_KICK, STOP_KICK) * share
 
 	func _safe_shift(state: PhysicsDirectBodyState3D, next_pose: Transform3D, shift: Vector3) -> Vector3:
 		var space := state.get_space_state()
@@ -2625,7 +2642,14 @@ func _carry(dt: float) -> void:
 	var accel := (target - center) * 680 + (pelvis.linear_velocity - velocity) * 40
 	var step := (accel + Vector3.UP * _world_gravity).limit_length(235) * dt
 	carrying._push(step)
-	var desired := Vector3.UP.rotated(Vector3.BACK, deg_to_rad(pitch * facing)) * .64
+	# A sweep flips the target by half a turn in a few ticks. Aiming straight at
+	# a target behind the body has no turning direction, and the load could go
+	# round the wrong way. Lead it by at most 75 degrees, back over the top.
+	var tilt := Vector3.UP.signed_angle_to(axis, Vector3.BACK)
+	var aim := deg_to_rad(pitch * facing)
+	if not _sweeping_down():
+		aim = tilt + clampf(aim - tilt, -CARRY_LEAD, CARRY_LEAD)
+	var desired := Vector3.UP.rotated(Vector3.BACK, aim) * .64
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
 	var couple := correction.limit_length(270) * dt / (1.0 / head.mass + 1.0 / belt.mass)
 	head.apply_central_impulse(couple)
@@ -2640,6 +2664,10 @@ func _carry(dt: float) -> void:
 		_held_swing += dt * 60
 		if _held_swing >= 22:
 			_held_swing = -1
+
+
+func _sweeping_down() -> bool:
+	return _held_swing >= 0 and _held_swing < 13
 
 
 func _check_held_impact() -> void:
