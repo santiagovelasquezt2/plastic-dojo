@@ -162,6 +162,8 @@ func _check_controls(arena: Node, rate: int) -> void:
 	_check(arena.hud.health[0] == 1 and arena.hud.scores[1] == 1, "respawn")
 	_check(arena.fighters[1] == survivor, "the other fighter is not replaced")
 	_check(absf(arena.fighters[0].pelvis.global_position.x - arena._spawn_point(0).x) > 1.0, "returns at another mark")
+	_check(range(1, 4).any(func(k): return absf(arena.fighters[0].pelvis.global_position.x - arena._spawn_point(k).x) < .3),
+			"the return is on a mark")
 	_check(arena.fighters[0].chi == 1 and arena.hud.chi[0] == 1, "one orb after the return")
 	for tick in range(rate / 2):
 		await physics_frame

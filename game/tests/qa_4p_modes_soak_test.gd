@@ -795,10 +795,12 @@ func _live(mode_name: String) -> void:
 		scored = _scores(arena)
 	_check(arena._respawn_ticks[3] > 0 and arena._reset_delay == 0, "KO starts that seat's wait, not a reset")
 	var standing := {}
+	var health := {}
 	for i in 3:
 		if arena.fighters[i].health > 0:
 			standing[i] = arena.fighters[i]
-	_check(not standing.is_empty(), "someone is still standing")
+			health[i] = arena.fighters[i].health
+	_check(standing.size() >= 2, "at least two are still standing")
 	for i in 4 * hz:
 		if arena._respawn_ticks.count(0) == 4:
 			break
@@ -809,6 +811,7 @@ func _live(mode_name: String) -> void:
 		_check(fighter.health > 0 and not fighter.holding_prop, "live fighter, seat %d" % i)
 		if i in standing:
 			_check(fighter == standing[i], "standing seat %d is not replaced" % i)
+			_check(fighter.health == health[i], "standing seat %d is not hurt by the KO" % i)
 		else:
 			_check(fighter.health == 100 and fighter.spawn_shield > 0, "fresh seat %d" % i)
 	if &"prop" in mode:
