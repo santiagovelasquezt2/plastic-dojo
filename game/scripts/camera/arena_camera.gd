@@ -91,6 +91,9 @@ const CLOSE_RATE := 1.1
 const KO_RELEASE := 0.30
 # How far past the side planes a live body still leads the visibility box.
 const LIVE_REACH := 3.0
+# On a KO that lead, and the limbs beyond it, ease back to the planes.
+const KO_REACH_FADE := 0.6
+const LIMB_REACH := 1.5
 # Its visibility box takes longer: it can shrink by the width of the stage.
 const KO_BOX_RELEASE := 0.45
 
@@ -337,6 +340,9 @@ func _impact(knockout: bool, fighter: Node3D) -> void:
 		# widened past the first KO's pull-back.
 		_ko_base = _center.z if _ko_from >= 1.0 else maxf(_ko_base, _center.z * _ko_from)
 		_ko_elapsed = 0.0
+		# The zoom-in limit holds from the picture before the KO.
+		if _shown.is_finite():
+			_closing_from = _shown.z
 		hold_opening = false
 		shake(true)
 	else:
@@ -503,7 +509,10 @@ func _physics_process(dt: float) -> void:
 		# A live one still counts at full width for the zoom: _pan_goal already
 		# holds the pan, and its visibility box stops LIVE_REACH past the plane.
 		var out: bool = fighter.health <= 0
-		var led := reach if out else reach + LIVE_REACH
+		var lead := 1.0
+		if out:
+			lead -= smoothstep(0.0, KO_REACH_FADE, KO_SECONDS + KO_BOX_RELEASE - subject.ko_left)
+		var led := reach + LIVE_REACH * lead
 		var inside := Vector3(clampf(belt.x, origin - led, origin + led), maxf(belt.y, pit), belt.z)
 		var past := Vector2(belt.x - inside.x, belt.y - inside.y)
 		if out:
@@ -534,9 +543,10 @@ func _physics_process(dt: float) -> void:
 			bottom -= past
 			top -= past
 			if out:
-				var side := reach + 0.42
-				bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78))
-				top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit))
+				var limb := LIMB_REACH * lead
+				var side := led + 0.42 + limb
+				bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78 - limb))
+				top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit - limb))
 			subject.bottom = bottom
 			subject.top = top
 			subject.boxed = true

@@ -107,6 +107,7 @@ func _run() -> void:
 			_all_ko(count)
 			_ring_out(count)
 			_launch_ko(count)
+			_late_ko(count)
 			if count > 2:
 				_double_ko(count)
 			_winner(count)
@@ -366,6 +367,46 @@ func _launch_ko(count: int) -> void:
 			# Reference's fastest KO push-in is 1.148 in 12 ticks, 1.03/s at its peak.
 			_check(closing <= CLOSE_RATE, label + " zoom-in rate", "%.2f/s at %.2f s" % [closing, at * dt])
 			_check(lost == 0, label + " survivors framed", "%d fighter-ticks lost" % lost)
+
+
+# KO'd with sprawled limbs at a plane, or well past it (over the sea the water
+# decides, not the plane). Turning into a KO'd body must not move the shot at once.
+func _late_ko(count: int) -> void:
+	var cases := [["side", 0.0], ["side", 1.5], ["side", 3.0], ["side", 12.0], ["pit", 0.0]]
+	for row: Array in cases:
+		for sprawl: float in [0.0, 1.0]:
+			_make(count)
+			var label := "late KO %dP %s +%.1f m, limb %.0f m out" % [count, row[0], row[1], sprawl]
+			var victim: Rig = fighters[count - 1]
+			var falling: bool = row[0] == "pit"
+			var p := _home((count - 1) * 1.0) if falling else _home(edge - 3.0)
+			var v := Vector3(0, -4, 0) if falling else Vector3(15, 0, 0)
+			var limb := Vector3(0, -sprawl, 0) if falling else Vector3(sprawl, 0, 0)
+			victim.place(p)
+			_settle(3.0)
+			victim.grounded = false
+			var dead_for := 0.0
+			var worst := 0.0
+			var worst_at := 0.0
+			while dead_for < 2.0:
+				p += v * dt
+				if falling or victim.health <= 0:
+					v.y -= 9.8 * dt
+				victim.place(p)
+				for body: RigidBody3D in victim.bodies.values():
+					body.global_position += limb
+				if victim.health > 0 and (p.y < pit if falling else p.x - origin > edge + float(row[1])):
+					victim.health = 0
+					victim.impact.emit(true)
+				var previous := cam.global_position
+				_tick()
+				if victim.health <= 0:
+					dead_for += dt
+					var step := cam.global_position.distance_to(previous)
+					if step > worst:
+						worst = step
+						worst_at = dead_for
+			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m, %.2f s after the KO" % [worst, worst_at])
 
 
 # Two KOs less than one KO zoom (1.5 s) apart, at every phase of the lens.
