@@ -17,7 +17,7 @@ var front := 0.59 # just clear of the deck's front face
 var worn := false # City Park's courtyard edge; the other decks are cut straight
 var stripe: MeshInstance3D
 var halo: MeshInstance3D
-var _bloom: Array[MeshInstance3D] = [] # Soft light in front of the City Park edge and the crown.
+var _bloom: Array[MeshInstance3D] = [] # Soft light in front of the City Park edge.
 var holder := -1
 var _emblem: Array[MeshInstance3D] = []
 var _gradient := Gradient.new()
@@ -40,8 +40,7 @@ func _ready() -> void:
 		halo = _band(center + Vector3.BACK * -.01, Vector2(width * 1.16, .58), .5, .65)
 	var at := Vector3(0, .42, .65)
 	_emblem.append(Parts.glow(self, at, Vector2(1.5, 1.4), Color.WHITE))
-	_emblem.append_array(_crown(self, at, Color.WHITE, Color(.2, .8, .9)))
-	_bloom.append(Parts.glow(self, at + Vector3(0, .02, .12), Vector2(.85, .8), Color.WHITE))
+	_emblem.append_array(_crown(self, at, Color.WHITE, Color.WHITE))
 	if worn:
 		_bloom.append(Parts.glow(self, center + Vector3(0, 0, .1), Vector2(width * 1.05, .2), Color.WHITE))
 	_tint()
@@ -68,16 +67,15 @@ func _physics_process(dt: float) -> void:
 func _tint() -> void:
 	var color := _gradient.sample(_clock / PERIOD)
 	stripe.material_override.albedo_color = color.lerp(Color("8f96ff"), .4) if worn else color
-	_bloom[0].material_override.albedo_color = color * Color(.3, .5, .55)
 	if worn:
-		_bloom[1].material_override.albedo_color = color.lerp(Color("8a7bff"), .5) * .7
+		_bloom[0].material_override.albedo_color = color.lerp(Color("8a7bff"), .5) * .7
 	# A violet fringe stays above the edge through the whole cycle (1uev 4-5 s).
 	halo.material_override.albedo_color = color.lerp(Color("8a5cff"), .8 if worn else .5) * (.85 if worn else .7)
-	# The emblem keeps a cyan body while the edge goes white (S 1208, 1uev 4 s).
-	for node in _emblem:
-		node.material_override.albedo_color = color.lerp(Color(.5, .88, .95), .75)
-	_emblem[0].material_override.albedo_color = color * Color(.08, .5, .58)
-	_emblem[1].material_override.albedo_color = color.lerp(Color("eafcff"), .6)
+	# White light round mint strokes, and all of it green when the edge is (4FBm7 1207.4 s).
+	var white := smoothstep(.45, .8, color.r)
+	_emblem[0].material_override.albedo_color = color * Color(.06, .2, .34)
+	_emblem[1].material_override.albedo_color = Color(.2, .85, .25, .8).lerp(Color(1, .985, 1, 1), white)
+	_emblem[2].material_override.albedo_color = Color(.08, .85, .35).lerp(Color(.04, .93, .86), white)
 
 
 func set_holder(index: int) -> void:
@@ -90,60 +88,55 @@ func pop_crown(head: Vector3) -> void:
 	node.global_position = head
 	node.rotation.z = _random.randf_range(-.2, .2)
 	node.scale = Vector3.ONE * .01
-	var parts := _crown(node, Vector3.ZERO, Color("ffe22e"))
-	for part in parts:
-		part.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var parts := _crown(node, Vector3.ZERO, Color("ffcc20"), Color("f2ac00"))
 	_gold.append({node = node, parts = parts, age = 0.0, from = head,
 			rise = Vector3(_random.randf_range(-.24, .24), .62, .25)})
 
 
-## S 1207 s, close up, and 1uev 4.3-4.6 s: a solid block about as tall as wide with a
-## slight waist. Five fat round tips run together, the notches between them are shallow,
-## and a white rim goes all the way round. at is its middle. The light is palest across
-## the top and falls to shade at the foot.
-static func _crown(parent: Node3D, at: Vector3, color: Color, shade := Color.WHITE) -> Array[MeshInstance3D]:
+## 4FBm7 1206.8-1211.4 s: four splayed prongs with round tips and V notches between them,
+## on a block with a wider foot. Drawn as strokes: ends and half width. at is its middle.
+const STROKES := [[-.125, -.03, -.19, .1, .026], [-.05, -.02, -.066, .18, .028], [.05, -.02, .066, .18, .028],
+	[.125, -.03, .19, .1, .026], [-.105, -.055, .105, -.055, .044], [-.15, -.17, .15, -.17, .02], [-.15, -.187, .15, -.187, .02]]
+const CROWN_EXTENT := .64 # side of the square that holds the crown and its glow
+static var _ink: ImageTexture
+static var _light: ImageTexture
+
+
+## The light round the strokes, then the strokes.
+static func _crown(parent: Node3D, at: Vector3, light: Color, ink: Color) -> Array[MeshInstance3D]:
+	if not _ink:
+		_draw_crown()
 	var made: Array[MeshInstance3D] = []
-	var body := _outline(0.0)
-	var rim := SurfaceTool.new()
-	rim.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_fill(rim, _outline(.017), Color.WHITE, Color.WHITE)
-	made.append(_luminous(parent, rim.commit(), at + Vector3.FORWARD * .006, color.lerp(Color.WHITE, .6)))
-	var block := SurfaceTool.new()
-	block.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_fill(block, body, shade, shade.lerp(Color.WHITE, .45))
-	# A pale band over the foot and pale streaks between the tips.
-	_bar(block, Vector2(0, -.115), Vector2(.17, .022), shade.lerp(Color.WHITE, .8))
-	for i in 4:
-		_bar(block, Vector2((i - 1.5) * .1, .12), Vector2(.012, .05), shade.lerp(Color.WHITE, .85))
-	made.append(_luminous(parent, block.commit(), at, color))
+	for layer in 2:
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * CROWN_EXTENT
+		var node := _luminous(parent, quad, at + Vector3.BACK * .004 * layer, [light, ink][layer])
+		node.material_override.albedo_texture = [_light, _ink][layer]
+		node.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		node.material_override.render_priority = layer
+		node.material_override.texture_repeat = false
+		made.append(node)
 	return made
 
 
-static func _outline(grow: float) -> PackedVector2Array:
-	var points := PackedVector2Array([Vector2(-.2, -.24), Vector2(.2, -.24), Vector2(.185, -.1), Vector2(.2, .02)])
-	for i in range(4, -1, -1):
-		var centre := Vector2((i - 2) * .102, .185 - (i - 2) * (i - 2) * .012)
-		for step in 7:
-			var turn := lerpf(-.12, 1.12, step / 6.0) * PI
-			points.append(centre + Vector2(cos(turn), sin(turn)) * .056)
-	points.append(Vector2(-.2, .02))
-	points.append(Vector2(-.185, -.1))
-	if grow > 0:
-		points = Geometry2D.offset_polygon(points, grow, Geometry2D.JOIN_ROUND)[0]
-	return points
-
-
-## A plain bar just in front of the block.
-static func _bar(tool: SurfaceTool, at: Vector2, half: Vector2, color: Color) -> void:
-	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		tool.set_color(color)
-		tool.add_vertex(Vector3(at.x + corner.x * half.x, at.y + corner.y * half.y, .004))
-
-
-static func _fill(tool: SurfaceTool, points: PackedVector2Array, foot: Color, top: Color) -> void:
-	for corner in Geometry2D.triangulate_polygon(points):
-		tool.set_color(foot.lerp(top, smoothstep(-.2, .17, points[corner].y)))
-		tool.add_vertex(Vector3(points[corner].x, points[corner].y, 0))
+static func _draw_crown() -> void:
+	const SIDE := 96
+	var ink := Image.create(SIDE, SIDE, false, Image.FORMAT_RGBA8)
+	var light := Image.create(SIDE, SIDE, false, Image.FORMAT_RGBA8)
+	for x in SIDE:
+		for y in SIDE:
+			var point := (Vector2(x, SIDE - 1 - y) + Vector2(.5, .5)) / SIDE * CROWN_EXTENT - Vector2.ONE * CROWN_EXTENT * .5
+			var gap := INF
+			for stroke: Array in STROKES:
+				var near := Geometry2D.get_closest_point_to_segment(point, Vector2(stroke[0], stroke[1]), Vector2(stroke[2], stroke[3]))
+				gap = minf(gap, point.distance_to(near) - stroke[4])
+			ink.set_pixel(x, y, Color(1, 1, 1, 1.0 - smoothstep(-.012, .008, gap)))
+			var glow := 1.0 - smoothstep(.026, .04, gap)
+			light.set_pixel(x, y, Color(1, 1, 1, maxf(glow, .4 * (1.0 - smoothstep(.02, .09, gap)))))
+	ink.generate_mipmaps()
+	light.generate_mipmaps()
+	_ink = ImageTexture.create_from_image(ink)
+	_light = ImageTexture.create_from_image(light)
 
 
 static func _luminous(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
