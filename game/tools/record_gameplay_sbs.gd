@@ -457,11 +457,18 @@ func _tutorial_pupil() -> void:
 			child.hide()
 	var hat := Parts.piece(Parts.HAIR, 13)
 	head.add_child(hat)
-	for mesh in hat.get_children():
-		var cloth: StandardMaterial3D = mesh.material_override
+	_glow_pink(hat)
+
+
+# Modelled hats carry their material on the mesh. Light a copy of it, because
+# the mesh is shared with every other wearer.
+func _glow_pink(hat: Node3D) -> void:
+	for mesh: MeshInstance3D in hat.get_children():
+		var cloth := mesh.get_active_material(0).duplicate() as StandardMaterial3D
 		cloth.emission_enabled = true
 		cloth.emission = Color("f637a1")
 		cloth.emission_energy_multiplier = .7
+		mesh.material_override = cloth
 
 
 # Use the tutorial roster, damage receiver and breakable discs.
@@ -1263,11 +1270,7 @@ func _prepare_air() -> void:
 	var hair := Parts.piece(Parts.HAIR, 13 if pink else 1)
 	head.add_child(hair)
 	if pink:
-		for mesh in hair.get_children():
-			var cloth: StandardMaterial3D = mesh.material_override
-			cloth.emission_enabled = true
-			cloth.emission = Color("f637a1")
-			cloth.emission_energy_multiplier = .7
+		_glow_pink(hair)
 	var palette := {"Trousers": Color("2656e2" if pink else "22212a"), "Jacket": Color("d69572" if pink else "292529")}
 	for mesh: MeshInstance3D in rig.get_node("Pelvis").find_children("*", "MeshInstance3D", true, false):
 		var material := mesh.mesh.surface_get_material(0)
