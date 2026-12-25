@@ -1,6 +1,6 @@
 extends SceneTree
-## Right-stick arm aiming with empty hands, Free Pose hand control, states that
-## ignore the right stick, held non-weapon props and neutral sticks, at both
+## Free Pose hand control, states that ignore the right stick (empty hands among
+## them), held non-weapon props and neutral sticks, at both
 ## tick rates. Held opponents are covered by stick_grab_test.gd and input glue
 ## by controls_sticks_glue_test.gd.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
@@ -8,6 +8,9 @@ const Actions := preload("res://scripts/input/input_actions.gd")
 
 const BEARING_TOL := 25.0  # deg, hand against stick
 const PROP_TOL := 35.0  # deg, a load hangs off the palm
+# Reference feet drift under .15 H while the arms are driven (Free Pose film,
+# controls-truth.md 6). No film shows a pot being swung, so it borrows that.
+const SLIDE := .15 * 1.70
 const HAND_SPEED := 15.0  # m/s; a snapped pose would cross the arm span in a tick
 const DIRECTIONS: Array[Vector2] = [Vector2.RIGHT, Vector2(0, 1), Vector2.LEFT,
 	Vector2(-.707107, -.707107), Vector2(.707107, -.707107)]
@@ -38,7 +41,7 @@ func _run() -> void:
 		return
 	Engine.physics_ticks_per_second = hz
 	await physics_frame
-	# "-- --only=aim_hands,prop" runs a subset while iterating. The gate runs all.
+	# "-- --only=free_pose,prop" runs a subset while iterating. The gate runs all.
 	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -562,9 +565,15 @@ func _prop(side: int) -> void:
 		if a.held_prop != prop:
 			continue
 		var centers := {}
-		var state := {"gap": 0.0, "low": INF, "finite": true, "held": true, "speed": 0.0, "stretch": 0.0}
+		var rest := [_hand(a, true) - a.pelvis.global_position, _hand(a, false) - a.pelvis.global_position]
+		var feet := [_foot(a, &"ShinL"), _foot(a, &"ShinR")]
+		var state := {"gap": 0.0, "low": INF, "finite": true, "held": true, "speed": 0.0, "stretch": 0.0,
+				"slide": 0.0, "turned": false}
 		var watch := func(_i):
 			_watch_hands(state)
+			state.slide = maxf(state.slide, maxf(absf(_foot(a, &"ShinL").x - feet[0].x),
+					absf(_foot(a, &"ShinR").x - feet[1].x)))
+			state.turned = state.turned or a.facing != side
 			state.held = state.held and is_instance_valid(prop) and a.held_prop == prop and prop.holder == a
 			if not state.held:
 				return
@@ -591,6 +600,21 @@ func _prop(side: int) -> void:
 				_check(error <= PROP_TOL, "load toward stick " + tag, [d, error])
 				_check(near <= PROP_TOL, "lead arm goes with load " + tag, [d, near])
 				_check(far <= PROP_TOL, "rear arm goes with load " + tag, [d, far])
+		# A full turn of the stick each way, then let go.
+		for spin in [1, -1]:
+			await _go(1.5, func(i):
+				rs = Vector2.from_angle(spin * TAU * (i + 1) / (1.5 * hz))
+				watch.call(i))
+		rs = Vector2.ZERO
+		await _go(.8, watch)
+		var back := maxf((_hand(a, true) - a.pelvis.global_position).distance_to(rest[0]),
+				(_hand(a, false) - a.pelvis.global_position).distance_to(rest[1]))
+		_note("%s stretch=%.3f slide=%.3f turned=%s release_off=%.3f" % [tag, state.stretch, state.slide, state.turned, back])
+		_check(state.speed <= HAND_SPEED, "no hand snap with load " + tag, state.speed)
+		_check(state.stretch <= Fighter.ARM_SPAN * 1.15, "arm not stretched by load " + tag, state.stretch)
+		_check(state.slide <= SLIDE, "feet do not slide with load " + tag, state.slide)
+		_check(not state.turned, "facing unchanged with load " + tag)
+		_check(back <= .12, "load returns to rest " + tag, back)
 		if not state.held:
 			_note("%s LOST at rs=%s lowest=%.3f" % [tag, rs, state.low])
 		_note("%s max_gap=%.3f lowest=%.3f hand_speed=%.2f" % [tag, state.gap, state.low, state.speed])

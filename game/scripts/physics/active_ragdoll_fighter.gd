@@ -344,6 +344,7 @@ var _pose_right := Vector2.ZERO
 var _dip_now := Vector2.ZERO  # eased weight and belt height, see _dip
 var _dip_sticks: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # Free Pose sticks as the hips see them
 var _stepped := false  # the feet are, or were left, apart by a lunge
+var _step_back := 0.0  # seconds spent bringing them back
 # Left-stick posture of a standing body: x leans, y stretches or crouches.
 const POSTURE_TAU := 0.06
 # 4FBm7 364-390 s: the belt rides on the mean height of the two hands,
@@ -355,6 +356,7 @@ const HANDS_LEVEL := .78 * H  # neck height of a standing fighter
 const DIP_LEAN := deg_to_rad(12.0)
 # 4FBm7 225.2 s: a body held low puts the holder in a lunge, soles .47 H apart.
 const LUNGE := .235 * H
+const STEP_BACK := 1.0  # s, tuned: the feet need about .4
 const POSTURE_LEAN := deg_to_rad(30.0)
 const POSTURE_CROUCH_LEAN := deg_to_rad(10.0)
 const POSTURE_UP := 0.07
@@ -871,12 +873,17 @@ func _dip_tick(dt: float) -> void:
 	# However the load is lost, the feet come back under the belt.
 	if _lunging():
 		_stepped = true
-	elif not grounded or knocked_down or not is_zero_approx(_axis):
-		_stepped = false
-	elif _plants.has(6) and _plants.has(10) and absf(_plants[10].x - _plants[6].x) < .24 and _soles_apart() < .24:
-		# The soles trail their plants. Left to the idle pose early, the legs stay
-		# wide apart. A foot that only lifts for a moment is
-		# still on its way back too.
+		_step_back = 0.0
+		return
+	if not _stepped:
+		return
+	if pose_ready():
+		_step_back += dt
+	# The soles trail their plants. Left to the idle pose early, the legs stay
+	# wide apart. A wall and a rival can also hold them out, so never wait long.
+	var together: bool = _plants.has(6) and _plants.has(10) and absf(_plants[10].x - _plants[6].x) < .24 \
+			and _soles_apart() < .26
+	if not grounded or knocked_down or not is_zero_approx(_axis) or together or _step_back > STEP_BACK:
 		_stepped = false
 
 
@@ -918,18 +925,16 @@ func _step_foot(i: int, z: float) -> void:
 
 func _apply_dip(angles: Array[float]) -> void:
 	# Out of a lunge the legs follow the feet until they are back under the belt.
-	if _stepped and not is_instance_valid(carrying) and pose_ready() and is_zero_approx(_axis):
-		_plant_legs(angles, 1.0)
-		return
+	var back := _stepped and not is_instance_valid(carrying) and pose_ready() and is_zero_approx(_axis)
 	# Let go of the sticks and the legs stay planted until the belt is back up.
-	if _dip_now.x == 0 or (_dip().x == 0 and not pose_ready()):
+	if not back and (_dip_now.x == 0 or (_dip().x == 0 and not pose_ready())):
 		return
 	var low := _dip_depth()
 	if not is_instance_valid(carrying):
 		_lean_trunk(angles, -DIP_LEAN * low * facing)
 	# Walking legs keep their gait and only fold.
 	if is_zero_approx(_axis):
-		_plant_legs(angles, _dip_now.x)
+		_plant_legs(angles, 1.0 if back else _dip_now.x)
 
 
 # WP3: RS manipulation of a held opponent or prop (design section B).

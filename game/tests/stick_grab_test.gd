@@ -40,7 +40,7 @@ func _run() -> void:
 	_pure_load()
 	for side in [1, -1]:
 		for section: Callable in [_directions, _neutral, _whirl, _slam, _gentle, _escape_and_regrab,
-				_drop_and_regrab, _dip, _lunge_ends, _lunge_ground, _throws, _reaim, _strike_aim, _team]:
+				_drop_and_regrab, _dip, _lunge_ends, _lunge_pressed, _lunge_to_pose, _lunge_ground, _throws, _reaim, _strike_aim, _team]:
 			if only.is_empty() or String(section.get_method()).trim_prefix("_") in only:
 				await section.call(side)
 	print("[STICK_GRAB] %s %d Hz assertions=%d failures=%d" % [
@@ -396,6 +396,54 @@ func _lunge_ends(side: int) -> void:
 		_note("lunge ends side=%d %s stance=%.3f/%.3f idle=%.3f belt=%.3f" % [side, way, wide, _stance(), idle, a.pelvis.global_position.y])
 		_check(_stance() > 0 and _stance() < maxf(idle, .22) + .06, "feet come back after " + way, [side, wide, _stance(), idle])
 		_check(not a.knocked_down and a.pelvis.global_position.y > .38 * 1.70, "stands after " + way, [side, a.pelvis.global_position.y])
+		_check(not a._stepped, "legs are free again after " + way, side)
+
+
+## A wall behind and a rival pressing in front cannot keep the legs held apart.
+func _lunge_pressed(side: int) -> void:
+	await _grab(side)
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(.4, 3, 5)
+	wall.add_child(shape)
+	wall.position = Vector3(a.pelvis.global_position.x - side * .62, 1.5, 0)
+	lab.add_child(wall)
+	rs = Vector2(0, -1)
+	await _go(.7)
+	_check(a._stepped, "was in a lunge by the wall", side)
+	b._escape_meter = 1.0
+	await _go(.3)
+	rs = Vector2.ZERO
+	b.set_move(-side)
+	await _go(1.6)
+	_note("lunge pressed side=%d stance=%.3f gap=%.3f stepped=%s" % [side, _stance(),
+			absf(b.pelvis.global_position.x - a.pelvis.global_position.x), a._stepped])
+	_check(a.carrying == null and not a._stepped, "legs are free again between wall and rival", side)
+
+
+## Straight from a lost load into a Free Pose squat: the trunk leans in smoothly.
+func _lunge_to_pose(side: int) -> void:
+	await _grab(side)
+	rs = Vector2(0, -1)
+	await _go(.7)
+	b._escape_meter = 1.0
+	await _go(.1)
+	ls = Vector2(0, -1)
+	var s := {"last": INF, "jump": 0.0, "ticks": 0}
+	await _go(1.2, func(_i):
+		a.free_pose = a.pose_ready()
+		if not a.free_pose or a._last_angles.is_empty():
+			return
+		var lean: float = a._last_angles[1]
+		if s.ticks > .15 * hz: # past the hand-over from the hold
+			s.jump = maxf(s.jump, absf(angle_difference(s.last, lean)) * hz / 60.0)
+		s.last = lean
+		s.ticks += 1)
+	a.free_pose = false
+	_note("lunge to pose side=%d ticks=%d worst_trunk_step_deg=%.1f stepped=%s" % [side, s.ticks, rad_to_deg(s.jump), a._stepped])
+	_check(s.ticks > .5 * hz and not a._stepped, "Free Pose follows a lunge", [side, s.ticks])
+	_check(rad_to_deg(s.jump) <= 6.0, "no trunk jump out of a lunge", [side, rad_to_deg(s.jump)])
 
 
 ## A lunge keeps each foot on its own ground: a slope, a wall and a ledge.
