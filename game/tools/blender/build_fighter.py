@@ -470,9 +470,9 @@ def sculpt_head():
     neck = (10,11,11) if slot >= 3 else (13,12,13)
     joint(head,'Neck',skin,neck,85,1.1,axis=(0,-1,0))
     if slot == 3:
-        loft(torso,'NeckRing',ink,[(159.13,10.5,15),(159.38,10.93,17.16),(159.86,10.93,17.16),(160.14,10.31,16)],2,32,
+        loft(torso,'NeckRing',ink,[(159.13,10.5,13.6),(159.38,10.93,14.9),(159.86,10.93,14.9),(160.14,10.31,14)],2,32,
              lambda x,y,z,a:(x,y-.66*sin(a)**2,z))
-        loft(torso,'PorcelainNeck',skin,[(150,9,12),(153,10,14),(156,10.27,16),(158.65,10.35,16.7)],3,32)
+        loft(torso,'PorcelainNeck',skin,[(150,9,11.4),(153,10,12.8),(156,10.27,14),(158.65,10.35,14.5)],3,32)
     stem = 10 if slot >= 3 else 13
     loft(torso,'NeckStem',skin,[(158,stem,14),(160,stem+1,14),
           (165,15,15),(171,20,17)],1)
@@ -881,9 +881,9 @@ def blonde_hair():
         flute = .52*sin(12*a+.12*y)+.29*sin(21*a-.28*y)
         arch = 5.04*max(0,cos(a))**2*min(1,max(0,(y-66)/8))
         return x+flute*sin(a)+.6,y+.44*sin(3*a)+.24*flute-arch,z+flute*cos(a)
-    bun = loft(head,'Bun',gold,[(64.55,2,2,-6,-10),(65.91,8.87,7,-6,-10),
-         (70.5,15.34,12,-6,-10),(74.15,18.62,15,-6,-10),(78.1,20.2,15,-6,-10),
-         (81.6,15,10,-5,-10)],4,76,ruffle)
+    bun = loft(head,'Bun',gold,[(66,2,2,-6,-20),(67.3,8.87,8,-6,-20),
+         (71.5,15.34,14,-6,-21),(75.4,18.62,17,-6,-21.5),(80,20.2,18,-6,-21),
+         (86,18.4,16,-5.5,-19),(91,13,11,-5,-16)],4,76,ruffle)
     for loop in bun.data.uv_layers.active.data:
         loop.uv.x += 8
     def parting(x,y,z,a):
@@ -891,6 +891,10 @@ def blonde_hair():
         # Shape the exposed forehead independently of the crown radius.
         hem = 116.91-26.81*exp(-((a-.403)/.619)**2)-3*exp(-((a+1.45)/.51)**2)
         hem += 1.21*sin(3*a)+.35*sin(13*a)
+        # cOZ 39.62: behind the ears the hair is swept up from the nape.
+        nape = .5-.5*math.tanh((cos(a)+.42)/.2)
+        hem += 21*nape
+        x,z = x*(1-.13*nape*t**4),z*(1-.13*nape*t**4)
         flow = a+1.41*t
         comb = (.37*sin(27*flow)+.23*cos(17*flow+.31)+.21*cos(41*flow))*sin(pi*t)
         comb += sin(pi*t)*(4.29*exp(-((flow-.27)/.36)**2)-4.1*exp(-((flow+.159)/.104)**2))
@@ -934,25 +938,35 @@ def wrap_outfit():
             flap = 3.13*exp(-((along-3)/4.7)**2)-3.22*exp(-((along+1)/1.68)**2)
             folds += flap*exp(-((y-189)/24)**4)*max(0,min(1,2.5*cos(a)))
         return x,y,z+cos(a)*(.39 if pink else .94)*folds
-    loft(torso,'Wrap',coat,[(161,13,13),(167,22,18),(177,35.3,21),(187,35.9,24,0,2),
+    wrap = loft(torso,'Wrap',coat,[(161,13,13),(167,22,18),(177,35.3,21),(187,35.9,24,0,2),
          (194,32 if pink else 32.8,22,0,2),(202,25 if pink else 30.3,19),(214,23 if pink else 28.6,17),(223,22 if pink else 24.5,16)],6,84,jacket_fold)
     # The V lies on the cloth. Above it, the same sheet hugs the neck stem, so
     # neither the inset nor the lapels stand off the shoulders from the side.
     hull = np.array([(150,10.4,13.2,0),(158,11,14.4,0),(161,13.4,14.6,0),(167,22,18,0),
                      (177,35.3,21,0),(187,35.9,24,2),(194,32,22,2)],float).T
 
+    # Measure the finished cloth. The key table alone misses its spline and folds,
+    # and the neck stem or the lining then breaks through the inset.
+    cloth_tree = BVHTree.FromPolygons([v.co for v in wrap.data.vertices],
+                                      [p.vertices for p in wrap.data.polygons])
+
     def on_cloth(x,y,lift):
         rx,rz,cz = (float(np.interp(y,hull[0],k)) for k in hull[1:])
         a = math.asin(max(-.97,min(.97,x/rx)))
         z = jacket_fold(x,y,rz*cos(a),a)[2] if y > 161 else rz*cos(a)
-        return rx*sin(a),y,cz+z+lift
+        z += cz
+        origin = xyz((rx*sin(a),y,60))-centers[torso]
+        hit = cloth_tree.ray_cast(origin,Vector((0,1,0)))[0]
+        if hit is not None and hit.y < 0:
+            z = max(z,-hit.y/SCALE)
+        return rx*sin(a),y,z+lift
 
     top,bottom,wide = (161.4,167.4,14.6) if pink else (162.2,183,16.2)
     rows = []
-    for y in [*np.linspace(top-8,top,4,endpoint=False),*np.linspace(top,bottom,10)]:
+    for y in [*np.linspace(top-8,top,4,endpoint=False),*np.linspace(top,bottom,24)]:
         t = max(0,(y-top)/(bottom-top))
         w = wide*(1-.98*t) if y >= top else 10.2
-        rows.append([on_cloth(w*u,y,.5) for u in np.linspace(-1,1,13)])
+        rows.append([on_cloth(w*u,y,.7) for u in np.linspace(-1,1,25)])
     inset = material('Inset','#c49a99' if pink else '#d1ac9c',.51)
     grid(torso,'Inset',inset,rows,False)
     if pink:
@@ -1050,7 +1064,8 @@ def wrap_outfit():
                     # Behind, both tails share one soft edge over the seat.
                     rear = .5-.5*math.tanh((cos(a)+.25)/.22)
                     hem += rear*(23.5+1.3*cos(2*a)-hem)
-                    depth += 1.39*cos(13*a-5*t)*exp(-((a-.18)/.45)**2)
+                    depth -= 4*rear
+                    depth += .5*cos(13*a-5*t)*exp(-((a-.18)/.45)**2)
                     hem -= 3.94*sin(a)**2
                     # The shorter left flap ends sooner, where the outer panel
                     # is still near the waist. Tuck its leading edge under.
@@ -1074,7 +1089,7 @@ def alternate_arm(s,side):
     hand = part('Hand'+side,lower,(x,y,0))
     joint(upper,'Shoulder',shell,8.11,67,1.09,side,(s,0,0))
     loft(upper,'ShoulderCap',shell,[(175.76,2,2,42*s),(177.81,6,6,43*s),(183,8.63,8.74,43*s),(190,8,8,44*s),
-         (201,9,9,46*s),(203,10,10,46*s),(204,7,7,46*s)],2,
+         (201,9,9,46*s),(203,10,10,46*s),(204,7,7,46*s)],2,32,
          warp=lambda x,y,z,a:(x*(1.07 if bare else .98)-1.7*s,y+.13*s*x,z))
     radius = 8.95 if bare else 10 if slot == 4 else 8.8
     loft(upper,'Biceps',shell,[(198,6,6,46*s),(204.6,radius-.3,radius-.3,46*s),(211,radius,radius,47*s),
@@ -1103,7 +1118,7 @@ def alternate_leg(s,side):
     foot = part('Foot'+side,shin,(26*s,383,0))
     pink = slot == 3
     joint(thigh,'Hip',cloth,13 if slot==2 else 11,80,1.1,side)
-    joint(shin,'Knee',cloth,(15.4,10.8,13.4)[slot-2],78,.5,side,(5*s,KNEE-HIP,0))
+    joint(shin,'Knee',cloth,(13.4,9.9,13)[slot-2],78,.5,side,(5*s,KNEE-HIP,0))
     ankle = skin if slot == 2 else material('Ankle peg','#654124',.41)
     if pink:
         ankle = material('Sandal strap','#75411e',.45)
@@ -1133,8 +1148,8 @@ def alternate_leg(s,side):
     if slot == 2:
         loft(thigh,'PuffedLeg',cloth,[(242,15,18,15*s),(260,19.45,22,17*s-1),
              (273,18.41,19,18*s-1),(284,17.8,17,19*s-1,2),(291,18,18,20*s-1,3),
-             (302,18,18,21*s,4),(307,15,15,21*s,4)],6,36,folds,caps=(0,))
-        loft(shin,'KneeCuff',cloth,[(305,14,14,21*s-1,4),(313,17.55,18,22*s-1,3),
+             (302,18,18,21*s,2.6),(307,15,15,21*s,2.2)],6,36,folds,caps=(0,))
+        loft(shin,'KneeCuff',cloth,[(305,14,14,21*s-1,1.6),(313,17.55,18,22*s-1,2),
              (326,18,18,25*s-3,3),(334,15,15,25*s-3,2),(336,12,12,25*s-3,2)],3,24,folds,caps=(-1,))
         for i,(y,r,end,r2) in enumerate([(333,14.2,347,12.8),(347,11.3,355,10.8),
                                          (355,11.4,366,10.9),(366,9.4,377,8.4)]):
@@ -1175,8 +1190,8 @@ def alternate_leg(s,side):
              (407.1,11,16,28*s,6)],2,20,turnout)
         return
     if slot == 4:
-        loft(foot,'Instep',shoe,[(388,5,6,26*s),(390,6.5,6.5,26*s),(395,6.3,7,26*s),
-             (400,7,11,27*s,2),(405,11,19,28*s,7),(410,14.5,22,29*s,9),
+        loft(foot,'Instep',shoe,[(388,5,6,26*s),(390,6.5,6.5,26*s),(396,6.3,7,26*s),
+             (401.5,7,9.4,26.6*s,1),(406,10.6,15,28*s,5),(409.5,14.3,21,29*s,9),
              (414,15.5,22,29*s,10),(416,14,21,29*s,10)],3,28,turnout)
         loft(foot,'Sole',sole,[(415,15.7,22.4,29*s,10),(418,15.6,22.5,29*s,10),
              (420,13.7,22,29*s,10)],1,24,turnout)
@@ -1187,7 +1202,7 @@ def alternate_leg(s,side):
          (400,11.2,14,27*s,3),(410,15.14,19,29*s,7),
          (415,16.38,20.11,29*s,8),(419,16.41,18.6,29*s,8),
          (420,15,16,29*s,7)],3,32,turnout)
-    for offset,radius,depth in [(-10.9,5.16,26.18),(-2.8,3.95,24.2),
+    for offset,radius,depth in [(-10.9,4.7,24),(-2.8,3.95,24.2),
                                 (2.57,3.6,23.91),(7.89,3.21,22.77),(12,2.88,20.6)]:
         x = 29*s-3.57+s*offset+(.32*s-.09)*(depth-7)
         ball(foot,'Toe',top,(x,419.86-radius,depth),(radius,radius,1.41*radius),12)
@@ -1336,6 +1351,7 @@ def bake_recesses():
             if slot == 4 and ob.name.startswith(('Lapels','Fringe')):
                 light = .75+.25*light
                 visible += .52*(len(samples)-visible)
+            plain = light,visible
             if slot == 4 and ob.name.startswith('Fringe'):
                 # A honey shadow beneath the knot and the low temple turn.
                 y = 157-v.co.z/SCALE
@@ -1355,6 +1371,11 @@ def bake_recesses():
                     visible *= .47
                 if y > 78:
                     light += .23*(1-light)*exp(-((x+21)/9)**2)
+                # That shade is painted for the front. Without this it prints
+                # a dark diagonal across the back of the head.
+                rear = .5+.5*math.tanh(v.co.y/SCALE/4)
+                light += rear*(plain[0]-light)
+                visible += rear*(plain[1]-visible)
             porcelain = float(slot >= 3 and ob.active_material == face)
             attribute.data[v.index].color = (light, visible/len(samples), porcelain, 1)
 
