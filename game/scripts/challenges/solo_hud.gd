@@ -345,17 +345,65 @@ func _solo_strip() -> void:
 	draw_set_transform(Vector2.ZERO, 0, size / BASE)
 
 
+## A clenched fist from the front, drawn by hand to the look of S 629 s: thumb upper
+## left, four finger rolls stacked to its right, dark gaps, a white sticker edge. 78 px
+## wide on the card, 26 over the bar. [darkness, corners], back to front, one unit
+## being half the width; the corners are rounded off by _curve.
+const FIST := [
+	[.93, [-.70, -.62, -.30, -.80, .30, -.70, .74, -.42, .82, .10, .62, .62, .30, .84, -.12, .78, -.46, .52, -.72, .10]],
+	[.38, [-.62, -.16, -.86, -.02, -.95, .20, -.80, .42, -.52, .54, -.50, .20]],
+	[.5, [-.38, .52, -.12, .60, .22, .64, .60, .52, .66, .68, .46, .86, .10, .90, -.22, .76]],
+	[.3, [-.34, .26, -.08, .34, .34, .32, .78, .16, .84, .32, .62, .50, .14, .58, -.24, .48]],
+	[.16, [-.28, .00, .10, -.04, .52, -.22, .88, -.26, .96, -.08, .72, .08, .22, .24, -.20, .24]],
+	[.0, [-.06, -.62, .10, -.80, .46, -.78, .82, -.58, .86, -.38, .56, -.22, .16, -.10, -.06, -.18]],
+	[.0, [-.74, -.50, -.64, -.84, -.36, -.96, -.10, -.82, -.04, -.50, -.08, -.18, -.28, -.08, -.48, -.20, -.60, -.42, -.68, -.18]],
+]
+static var _fist_shapes: Array = []
+
+
+## Closed Catmull-Rom curve through the corners.
+static func _curve(flat: Array) -> PackedVector2Array:
+	var count := flat.size() / 2
+	var at := func(i: int) -> Vector2:
+		i = posmod(i, count)
+		return Vector2(flat[i * 2], flat[i * 2 + 1])
+	var line := PackedVector2Array()
+	for i in count:
+		for step in 5:
+			line.append(at.call(i).cubic_interpolate(at.call(i + 1), at.call(i - 1), at.call(i + 2), step / 5.0))
+	return line
+
+
 func _fist(center: Vector2, tier: int, scale_factor := 1.0) -> void:
+	if _fist_shapes.is_empty():
+		for part: Array in FIST:
+			_fist_shapes.append(_curve(part[1]))
 	var metal: Color = METALS[tier - 1]
-	for i in 5:
-		var knuckle := center + Vector2(-9 + i * 6, -5 + i) * scale_factor
-		if i == 4:
-			knuckle = center + Vector2(-4, 6) * scale_factor
-		var r := (8.0 if i == 4 else 6.5 - i * 0.4) * scale_factor
-		draw_circle(knuckle, r + scale_factor, Color.WHITE, true, -1, true)
-		draw_circle(knuckle, r, metal.darkened(.66), true, -1, true)
-		draw_circle(knuckle - Vector2(0, r * .25), r * .73, metal, true, -1, true)
-		draw_circle(knuckle - Vector2(r * .2, r * .54), r * .33, metal.lightened(.76))
+	var light := metal.lightened(.74)
+	var dark := metal.darkened(.84)
+	var unit := 13.0 * scale_factor
+	var place := Transform2D(0, Vector2.ONE * unit, 0, center)
+	for line: PackedVector2Array in _fist_shapes:
+		var edge: PackedVector2Array = place * line
+		edge.append(edge[0])
+		draw_polyline(edge, Color.WHITE, 1.6 + 1.7 * scale_factor, true)
+	for i in FIST.size():
+		var line: PackedVector2Array = _fist_shapes[i]
+		var top := INF
+		var bottom := -INF
+		for point in line:
+			top = minf(top, point.y)
+			bottom = maxf(bottom, point.y)
+		var shades := PackedColorArray()
+		for point in line:
+			# Lit from the upper left: each roll is pale on top and falls into shade.
+			var fall := clampf((point.y - top) / (bottom - top) + point.x * .12, 0, 1)
+			var shade := light.lerp(metal, smoothstep(.05, .6, fall)).lerp(dark, .85 * smoothstep(.5, 1.05, fall))
+			shades.append(shade.lerp(dark, FIST[i][0]))
+		var face: PackedVector2Array = place * line
+		draw_polygon(face, shades)
+		face.append(face[0])
+		draw_polyline(face, Color(dark, .8), maxf(.6, .35 * scale_factor), true)
 
 
 func _progress(x: int, y: int, points: int) -> void:
