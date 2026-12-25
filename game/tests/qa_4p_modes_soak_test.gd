@@ -814,6 +814,13 @@ func _live(mode_name: String) -> void:
 		if arena._respawn_ticks.count(0) == 4:
 			break
 		await physics_frame
+		# The ball is still live and can come back off a wall to its thrower. That costs him
+		# five and his fighter (J9Au 70 s). Nothing else may knock anybody out here.
+		for seat: int in standing.keys():
+			if arena.fighters[seat].health <= 0:
+				_check(mode_name == "Dodgeball" and seat in mode._self_hit_victims, "seat %d fell to his own ball" % seat)
+				standing.erase(seat)
+				scored[seat] = maxi(0, scored[seat] - 5)
 	_check(arena._respawn_ticks.count(0) == 4 and not is_instance_valid(old), "KO'd fighter respawned")
 	for i in 4:
 		var fighter := arena.fighters[i]
