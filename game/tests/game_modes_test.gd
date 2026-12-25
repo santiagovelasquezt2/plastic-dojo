@@ -310,10 +310,8 @@ func _fish(rate: int) -> void:
 		if arena.hud.scores[0] > 0:
 			break
 	_check(above and arena.hud.scores[0] == 10 and arena.mode.thrower == -1, "fish basket score and reset")
-	for tick in rate:
-		await physics_frame
-	_check(arena.hud.scores[0] == 10 and arena.mode.carrier == -1
-			and arena.mode.prop.global_position.distance_to(arena.mode.origin) < 1.2, "fish available after goal")
+	await _fish_return(arena, rate)
+	_check(arena.hud.scores[0] == 10 and arena.mode.carrier == -1, "fish available after its return")
 	_tap(KEY_H)
 	_check(arena.mode.carrier == 0, "reclaim fish")
 	_tap(KEY_H)
@@ -325,6 +323,181 @@ func _fish(rate: int) -> void:
 	await physics_frame
 	_check(arena.mode.carrier == -1 and arena.mode.thrower == -1 and not arena.mode.prop.freeze,
 			"hit knocks fish loose without scoring credit")
+	# f7fM3VLyGVg 23 s: "Score!" for P2 is under the P2 panel, x 444 to 517.
+	_dunk(arena, 1)
+	await physics_frame
+	await physics_frame
+	var callout: Control = arena.mode.callout
+	_check(arena.hud.scores[1] == 10 and callout.visible and callout.seat == 1
+			and absf(callout.box().position.x - 444) < 4 and absf(callout.box().end.x - 517) < 4,
+			"Score! moves under the panel of the seat that scored: %s" % callout.box())
+	arena.free()
+	await _fish_ko(rate)
+	for place: Array in FISH_PLACES:
+		await _fish_place(rate, place)
+
+
+## A deliberate drop through the mouth, with credit for `seat`.
+func _dunk(arena: Node, seat: int) -> void:
+	var mode: Node = arena.mode
+	mode.reset_prop()
+	mode.prop.global_position = arena.fighters[seat].pelvis.global_position
+	mode.handle_input(seat, &"grab", Vector2.ZERO)
+	mode.drop(seat)
+	mode.previous = mode.basket.to_global(Vector3.UP * .2)
+	mode.prop.global_position = mode.basket.to_global(Vector3.DOWN * .2)
+
+
+## Reference clocks from the two Windmill goals of f7fM3VLyGVg (29.97 fps):
+## - "Score!" shows from frame 2351 to 2426 and from 2751 to 2826: 2.503 s.
+##   It is white, under the panel of the scorer: x 135 to 212, y 103 to 138 at
+##   1280x720 (research frame 0015). There is no label at the bowl.
+## - The fish is gone in that time. It then falls from above the picture: it
+##   is in view by frame 2433 (2.736 s) and at ground level at frames 2465 to
+##   2466 and 2866 to 2867 (3.804 to 3.871 s after the goal).
+## - Frames 2868 to 2880: the body stays near the ground. 83 s: it lies where
+##   it fell.
+func _fish_return(arena: Node, rate: int) -> void:
+	var mode: Node = arena.mode
+	var fish: RigidBody3D = mode.prop
+	var callout: Control = mode.callout
+	var goal_tick: int = arena.sim_tick
+	_check(not fish.visible and mode.carrier == -1, "the goal takes the fish out of play")
+	_check(callout.visible and callout.seat == 0 and callout.text == "Score!" and callout.ink == Color.WHITE
+			and callout.get_parent() == arena.hud, "white Score! on the HUD of the scorer")
+	var box: Rect2 = callout.box()
+	_check(absf(box.position.x - 135) < 4 and absf(box.end.x - 212) < 4
+			and absf(box.position.y - 103) < 4 and absf(box.end.y - 138) < 4, "Score! is under the P1 panel: %s" % box)
+	_check(mode.basket.find_children("*", "Label3D", true, false).is_empty()
+			and mode.basket.find_children("*", "MeshInstance3D", true, false).size() == 1,
+			"no label and no halo at the bowl")
+	_tap(KEY_H)
+	await physics_frame
+	_check(mode.carrier == -1 and not arena.fighters[0].holding_prop, "no fish to grab while it is away")
+	var space: PhysicsDirectSpaceState3D = arena.get_world_3d().direct_space_state
+	var ground: float = space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			mode.origin, mode.origin + Vector3.DOWN * 3, 3)).position.y
+	var label_off := -1.0
+	var back := -1.0
+	var landed := -1.0
+	var hidden_with_label := true
+	var rebound := 0.0
+	var drift := 0.0
+	var elapsed := 0.0
+	while elapsed < 4.6:
+		await physics_frame
+		elapsed = float(arena.sim_tick - goal_tick) / rate
+		if label_off < 0 and not callout.visible:
+			label_off = elapsed
+		if back < 0 and fish.visible:
+			back = elapsed
+			_check(fish.global_position.y > mode.basket.global_position.y + 4.0 and fish.linear_velocity.y <= 0,
+					"the fish comes back from above the picture: %s" % fish.global_position)
+		if back < 0 and label_off < 0 and fish.visible:
+			hidden_with_label = false
+		if back >= 0 and landed < 0 and fish.global_position.y < ground + .45:
+			landed = elapsed
+		if landed >= 0:
+			rebound = maxf(rebound, fish.global_position.y - ground)
+			drift = maxf(drift, absf(fish.global_position.x - mode.origin.x))
+	var tick := 1.5 / rate
+	_check(absf(label_off - 2.503) < .05, "Score! shows for 2.5 s: %.3f" % label_off)
+	_check(hidden_with_label and back >= label_off - tick and back <= 2.736 + tick,
+			"the fish is away while Score! shows and is in view by 2.736 s: %.3f" % back)
+	_check(landed >= 3.804 - tick and landed <= 3.871 + tick, "the fish is on the ground 3.80 to 3.87 s after the goal: %.3f" % landed)
+	_check(rebound < .6 and drift < .5, "the fish stays where it falls: rebound %.2f m, drift %.2f m" % [rebound, drift])
+
+
+## f7fM3VLyGVg research frames 0007 to 0009: P2 goes 10 -> 13 while P1 dies and
+## returns. Frame 0013 shows 13. gYKXwta95RE 318 s shows 33. A KO gives 3.
+func _fish_ko(rate: int) -> void:
+	for attacked in [true, false]:
+		var arena := MATCH.instantiate()
+		arena.mode_name = "Capture the Fish"
+		arena.player_count = 4
+		arena.seconds = 30
+		root.add_child(arena)
+		for tick in rate / 2:
+			await physics_frame
+		var victim: Node = arena.fighters[1]
+		if attacked:
+			victim.health = 5
+			victim.receive_hit(arena.fighters[2], 10, Vector3.UP)
+		else:
+			victim.health = 0
+		for tick in 3:
+			await physics_frame
+		var want := PackedInt32Array([0, 0, 3 if attacked else 0, 0])
+		_check(victim.health == 0 and arena.mode.scores == want and arena.hud.scores[2] == want[2],
+				"a KO gives the attacker 3 points, a death with no attacker gives none: %s" % arena.mode.scores)
+		arena.free()
+
+
+## Stage, rim centre and fish start in fighter heights, angle of the bowl.
+## The last entry is for a bowl that hangs on a cliff face: the height of the
+## ledge above the middle of the bowl.
+const FISH_PLACES := [
+	# f7fM3VLyGVg 43 s and 83 s: bowl on the mill deck, fish in the left field.
+	["windmill", Vector2(-1.6, 4.2), 0.0, Vector2(-5.5, 0.4), null],
+	# gYKXwta95RE 318 s: bowl on the left face of the left cliff with its
+	# mouth over the drop, 1.67 H below the ledge. The fish is on the low
+	# bridge by the right tower.
+	["ninja_hideout", Vector2(-6.4, 0.24), PI / 2, Vector2(0.45, 0.4), 1.67],
+	# No reference capture. Inferred: bowl on the left ledge, fish on the right.
+	["staring_forest", Vector2(-6.1, 3.37), 0.0, Vector2(5.6, 2.35), null],
+]
+
+
+func _fish_place(rate: int, place: Array) -> void:
+	var file: String = place[0]
+	var arena := MATCH.instantiate()
+	arena.mode_name = "Capture the Fish"
+	arena.seconds = 30
+	arena.select_stage(load("res://scenes/stages/%s.tscn" % file))
+	root.add_child(arena)
+	var mode: Node = arena.mode
+	var bowl: Node3D = mode.basket
+	var h: float = arena.fighters[0].H
+	_check(bowl.global_position.distance_to(Vector3(place[1].x, place[1].y, 0) * h) < .02
+			and absf(bowl.rotation.z - place[2]) < .001, "%s bowl place: %s" % [file, bowl.global_position / h])
+	_check(mode.origin.distance_to(Vector3(place[3].x, place[3].y, 0) * h) < .02, "%s fish start: %s" % [file, mode.origin / h])
+	for tick in rate:
+		await physics_frame
+	# The bowl does not float: the stage is at its base or holds it.
+	var space: PhysicsDirectSpaceState3D = arena.get_world_3d().direct_space_state
+	var rim: Vector3 = bowl.global_position
+	var into: Vector3 = bowl.global_transform.basis.y * -1.0
+	if place[4] == null:
+		var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(rim, rim + into * (bowl.depth() + .1), 3))
+		_check(not support.is_empty(), "%s bowl has the stage under its base" % file)
+	else:
+		# The rock has no side collision. Its ledge is above the base.
+		var base: Vector3 = rim + into * bowl.depth()
+		var ledge := space.intersect_ray(PhysicsRayQueryParameters3D.create(base + Vector3.UP * 3 * h, base, 3))
+		_check(not ledge.is_empty() and absf((ledge.position.y - rim.y) / h - place[4]) < .1,
+				"%s bowl hangs %.2f H below the ledge" % [file, place[4]])
+	_check(bowl.rim_radius() * 2 / h > 1.5 and bowl.rim_radius() * 2 / h < 1.6
+			and bowl.depth() / (bowl.rim_radius() * 2) > .42 and bowl.depth() / (bowl.rim_radius() * 2) < .5,
+			"%s bowl is 1.52 to 1.58 H across and 0.43 to 0.5 as deep" % file)
+	# The fish lies on the ground at its start.
+	var fish: RigidBody3D = mode.prop
+	var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(mode.origin, mode.origin + Vector3.DOWN * 3, 3))
+	_check(not ground.is_empty() and absf(fish.global_position.x - mode.origin.x) < .35
+			and fish.global_position.y - ground.position.y < .45 and fish.linear_velocity.length() < .5,
+			"%s fish lies at its start: %s" % [file, fish.global_position / h])
+	# A fish that flies into the mouth scores. Hold it, drop it and let it
+	# fly from 0.8 m in front of the rim.
+	mode.prop.global_position = arena.fighters[0].pelvis.global_position
+	mode.handle_input(0, &"grab", Vector2.ZERO)
+	mode.drop(0)
+	mode.prop.global_position = rim - into * .8
+	mode.prop.linear_velocity = into * 6.0
+	mode.previous = mode.prop.global_position
+	for tick in rate / 2:
+		await physics_frame
+		if arena.hud.scores[0] > 0:
+			break
+	_check(arena.hud.scores[0] == 10 and not fish.visible, "%s: a fish that flies into the mouth scores: %s" % [file, arena.hud.scores])
 	arena.free()
 
 
