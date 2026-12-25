@@ -263,8 +263,9 @@ func _verify(live: Dictionary, pause: Pause, manual: bool) -> void:
 		pads.stop_rumble(seat)
 	_check(pads.pad_count() == physical and pads._devices.size() == live.size()
 			and pads.remembered_kind(2) == &"" and pads.remembered_kind(3) == &"", "no duplicate or leaked seats")
-	_check(pause._manual == manual and paused == (manual or not missing.is_empty()) and pause._missing.keys() == missing
-			and pads.claim_seat == -1, "pause matches missing humans")
+	_check(pause._manual == manual and paused == manual and pads.claim_seat == -1, "only a player pauses")
+	for seat in 2:
+		_check(pads.disconnected(seat) == (seat in missing), "missing human keeps the seat")
 	for id in live:
 		if live[id] >= 4:
 			_check(pads.join(id, live[id] % 2) == -1, "stranger cannot take a reservation")
@@ -322,14 +323,14 @@ func _owner(seat: int, id: int, usb: bool) -> void:
 	pads.simulate_connect(id, NAMES[seat][int(usb)], _guid(seat, usb), 0, 0, "owner%d" % seat)
 
 
-func _burst(screen: String, playing: bool, manual := false) -> void:
+func _burst(screen: String, manual := false) -> void:
 	context = screen
 	for step in 64:
 		var seat := step % 2
 		var id := pads.seat_device(seat)
 		var next := seat + (2 if id < 2 else 0)
 		pads.simulate_disconnect(id)
-		_check(paused == playing and pads.disconnected(seat), "loss")
+		_check(paused == manual and pads.disconnected(seat), "loss")
 		pads.simulate_connect(id, "DualSense Gyro", _guid(0, true), 0, 0, "owner0")
 		_tap(id, JOY_BUTTON_START)
 		pads.simulate_disconnect(id)
@@ -344,7 +345,6 @@ func _burst(screen: String, playing: bool, manual := false) -> void:
 
 
 func _screens() -> void:
-	pads.match_hints = true
 	var host := MAIN.instantiate()
 	root.add_child(host)
 	host.begin_title()
@@ -352,35 +352,32 @@ func _screens() -> void:
 	_owner(1, 1, true)
 	_tap(0, JOY_BUTTON_START)
 	_tap(0, JOY_BUTTON_A) # Multiplayer
-	_tap(0, JOY_BUTTON_Y) # Players lobby
-	_tap(1, JOY_BUTTON_A)
-	host.menu.controllers.levels.assign([1, 2, 3, 4])
-	await _burst("Players", false)
-	_check(host.menu.controllers.players and host.front.menu_owner == 0, "lobby and host stable")
-	_tap(0, JOY_BUTTON_START)
+	pads.join(1, 1)
+	await _burst("Multiplayer")
+	_check(host.menu.visible and host.front.menu_owner == 0, "menu and host stable")
+	host.player_count = 4
+	host.bot_seats.assign([2, 3])
+	host.bot_difficulty.assign([1, 2, 3, 4])
+	host._start_match("Glade", "Deathmatch", false, 180, 0, false)
 	var arena := host.get_node("GladeMatch")
-	await _burst("opening hints", true)
-	_check(arena.hud._hint_seconds > 0 and arena.hud._hint_seconds < 4 and arena.bot_seats == [2, 3],
-			"opening window and bot seats intact")
+	await _burst("opening")
+	_check(not arena.hud.controller.visible and arena.bot_seats == [2, 3], "nothing shown and bot seats intact")
 	_tap(1, JOY_BUTTON_START)
 	var remaining: float = arena.mode.remaining
-	var hints: float = arena.hud._hint_seconds
-	await _burst("manual pause", true, true)
-	_check(paused and arena.mode.remaining == remaining and arena.hud._hint_seconds == hints,
-			"match and hints stay frozen")
+	await _burst("manual pause", true)
+	_check(paused and arena.mode.remaining == remaining, "match stays frozen")
 	pads.simulate_disconnect(0)
 	pads.simulate_connect(0, "PS5 Controller", _guid(0, false), 0, 0, "stranger")
-	_tap(0, JOY_BUTTON_A)
-	_check(paused and arena.hud.controller.missing == 0 and pads.disconnected(0), "guest cannot hand off")
+	_check(paused and pads.disconnected(0), "a stranger does not take the seat by connecting")
 	_owner(0, 0, true)
-	_check(paused and arena.hud.controller.missing == -1, "manual pause persists")
+	_check(paused and pads.seat_device(0) == 0, "manual pause persists")
 	_tap(0, JOY_BUTTON_START)
 	arena.mode.remaining = .001
 	for step in Engine.physics_ticks_per_second * 2:
 		await physics_frame
 		if arena.hud.result >= 0:
 			break
-	await _burst("results", false)
+	await _burst("results")
 	_check(arena.hud.result >= 0 and arena.hud.controller.visible and not arena.hud.controller.rematch,
 			"results wait for host")
 	_tap(0, JOY_BUTTON_A)
@@ -388,11 +385,10 @@ func _screens() -> void:
 	for frame in 3:
 		await process_frame
 	var again := host.get_node_or_null("GladeMatch")
-	_check(again != null and not is_instance_valid(arena) and paused and again.hud.controller.missing == 1,
-			"loss between scenes pauses the new match")
+	_check(again != null and not is_instance_valid(arena) and not paused and pads.disconnected(1),
+			"loss between scenes keeps the seat")
 	_owner(1, 1, false)
-	await _burst("rematch", true)
+	await _burst("rematch")
 	_check(not paused and again.bot_difficulty == [1, 2, 3, 4] and again.bot_seats == [2, 3],
 			"rematch retains tiers and owners")
 	host.free()
-	pads.match_hints = false

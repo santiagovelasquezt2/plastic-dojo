@@ -68,7 +68,7 @@ func _controllers() -> void:
 		_tap(i, JOY_BUTTON_START)
 		_check(not paused, "resume")
 	pads.simulate_disconnect(0)
-	_check(paused, "P4 hot unplug")
+	_check(not paused and pads.disconnected(3), "P4 hot unplug keeps the match and seat")
 	pads.simulate_connect(4, "Xbox", "seat0")
 	_check(not paused and pads.seat_device(3) == 4, "P4 reconnect")
 	arena._finish()
@@ -299,11 +299,13 @@ func _scores() -> void:
 	arena.fighters[1].receive_hit(arena.fighters[2], 100, Vector3.UP, false)
 	await physics_frame
 	_check(arena.mode.scores == PackedInt32Array([0, 0, 10, 2]), "damage remainder and knockout")
-	for frame in 2 * hz:
+	var others := [arena.fighters[0], arena.fighters[2], arena.fighters[3]]
+	for frame in 4 * hz:
 		if arena._bot_life > 0:
 			break
 		await physics_frame
-	_check(arena._bot_life == 1 and arena.fighters.size() == 4 and arena.hud.health[1] == 1, "full lineup respawn")
+	_check(arena._bot_life == 1 and arena.fighters.size() == 4 and arena.hud.health[1] == 1, "KO'd seat respawn")
+	_check([arena.fighters[0], arena.fighters[2], arena.fighters[3]] == others, "the other three are not replaced")
 	arena.fighters[2].receive_hit(arena.fighters[3], 9, Vector3.UP, false)
 	await physics_frame
 	_check(arena.mode.scores[3] == 3, "P4 damage remainder survives respawn")

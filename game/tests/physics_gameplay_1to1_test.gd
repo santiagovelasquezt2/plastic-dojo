@@ -655,6 +655,8 @@ func _modes() -> void:
 			wall.position = b.pelvis.global_position + Vector3.RIGHT*1.95
 			wall.add_child(box)
 			lab.add_child(wall)
+			# A KO no longer resets the ball. Settle it so P2 can take it.
+			arena.mode.reset_prop()
 			arena.mode.prop.position = b.pelvis.global_position
 			arena.mode.handle_input(1,&"grab",Vector2.ZERO)
 			b.press(&"throw",Vector2.RIGHT)

@@ -135,9 +135,9 @@ def icon(piece, yaw, pitch=0.0, roll=0.0, skip=()):
 
 # --- Hair_03: afro with braided rows and two locks ---------------------------
 g = group('Hair_03', 'Head')
-afro = material('AfroBraid', '#21141a', .48)
-AFRO_EDGE = [(0, .272), (.55, .262), (1.0, .222), (1.45, .15), (2.2, .09), (pi, .07)]
-AFRO = [(.07, .17), (.12, .215), (.2, .252), (.3, .262), (.4, .252), (.47, .21), (.54, .09)]
+afro = material('Afro', '#190d09', .57)
+AFRO_EDGE = [(0, .272), (.55, .262), (1.0, .222), (1.45, .185), (2.2, .11), (pi, .08)]
+AFRO = [(.07, .17), (.12, .215), (.2, .252), (.3, .262), (.4, .24), (.47, .192), (.54, .08)]
 
 
 def braids(p, a, s):
@@ -146,18 +146,19 @@ def braids(p, a, s):
     if d.length < 1e-4:
         return p
     u = d.normalized()
-    # Rows run from front to back; each is a chain of short plaits.
+    # Rows run from front to back; each is a chain of short plaits. The
+    # original's are fine and shallow: the outline stays one round dome.
     row = math.atan2(u.x, u.y+.35)
     along = math.atan2(u.z, math.hypot(u.x, u.y))
-    ridge = abs(sin(row*6.0))**.4
-    plait = abs(sin(along*8.0+(.5*pi if int(math.floor(row*6.0/pi)) % 2 else 0)))**.45
+    ridge = abs(sin(row*12.0))**.4
+    plait = abs(sin(along*13.0+(.5*pi if int(math.floor(row*12.0/pi)) % 2 else 0)))**.45
     fade = min(1.0, s*7)*min(1.0, (1-s)*6)
-    return p+u*(.032*(ridge*(.45+.55*plait)-.6)*fade)
+    return p+u*(.018*(ridge*(.45+.55*plait)-.6)*fade)
 
 
 cap(g, 'Mass', afro, lambda a: lerp(AFRO_EDGE, abs(a)), .535,
-    lambda y: (lerp(AFRO, y), lerp(AFRO, y)*.9, lerp(AFRO, y)*.9),
-    thick=.045, n=96, m=34, box=2.5, cz=-.028, relief=braids)
+    lambda y: (lerp(AFRO, y)*.97, lerp(AFRO, y)*.88, lerp(AFRO, y)*.88),
+    thick=.045, n=96, m=34, box=2.0, cz=-.028, relief=braids)
 for x, z, drop, w in ((-.17, .14, .068, .025), (-.228, .092, .095, .024)):
     sweep(g, 'Lock', afro, [(x+.016, .29, z-.04, w), (x, .23, z, w), (x-.006, .18, z+.01, w*.72),
           (x-.004, .145, z+.012, w), (x-.01, .115, z+.012, w*.7), (x-.008, drop+.022, z+.012, w),

@@ -202,9 +202,9 @@ def bare_arms(g, mat, uv_upper=None, uv_lower=None):
          (-.135, .043, along(-.135)), (-.166, .043, along(-.166)), (-.173, .034, along(-.173))], uv=uv_lower)
 
 
-def bare(piece, color):
+def bare(piece, color, roughness=.38, suffix=' skin'):
     g = begin(piece)
-    skin = material(piece+' skin', color, .38)
+    skin = material(piece+suffix, color, roughness)
     BARE.skin(g['Torso'], 'Body', skin, -.032, .312, 64, 52)
     bare_neck(g['Torso'], skin)
     bare_arms(g, skin)
@@ -212,7 +212,9 @@ def bare(piece, color):
 
 
 bare('Top_01', '#ac805c')
-bare('Top_03', '#76503a')
+# The select screen's dark chest matches the face, with small glints and no
+# broad lacquer strips (gZvqGoZZ3Ys frames 7 to 16).
+bare('Top_03', '#4e2e1e', .46, '')
 bare('Top_15', '#83582f')
 
 

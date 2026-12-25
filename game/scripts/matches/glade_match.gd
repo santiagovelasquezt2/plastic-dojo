@@ -105,8 +105,10 @@ var _pickups: Pickups
 var _bot_world: World
 var _bot_snapshot := {}
 var sim_tick := 0
+# Ticks left on the results screen. A KO never holds the match.
 var _reset_delay := 0
-var _ko_seats: PackedInt32Array = []
+# Ticks until each KO'd seat returns. 0 while the seat is standing.
+var _respawn_ticks := PackedInt32Array([0, 0, 0, 0])
 var _winner_hold := 0
 var _rays: ShaderMaterial
 var _spotlight: MeshInstance3D
@@ -263,7 +265,7 @@ func _spawn_point(i: int) -> Vector3:
 	for candidate: Vector3 in [inner, outside, (a + b) * .5, inner + Vector3.RIGHT * Fighter.H]:
 		var clear := true
 		for fighter in fighters:
-			if absf(candidate.x - fighter.global_position.x) < .8 * Fighter.H:
+			if fighter and absf(candidate.x - fighter.global_position.x) < .8 * Fighter.H:
 				clear = false
 		if clear:
 			var ray := PhysicsRayQueryParameters3D.create(candidate + Vector3.UP * Fighter.H,
@@ -295,37 +297,107 @@ func _spawn_fighters(count: int) -> void:
 	_pending_inputs.clear()
 	_held_modifiers.clear()
 	_stances.clear()
-	var center: float = stage.global_position.x
-	if count == 2:
-		center = (_spawn_point(0).x + _spawn_point(1).x) * .5
+	_respawn_ticks.fill(0)
 	for i in count:
 		_pending_inputs.append([])
 		_held_modifiers.append({})
-		var fighter: Fighter = RAGDOLL.instantiate()
-		vfx.watch(fighter, stage)
-		fighter.name = "P%d" % (i + 1)
-		var spawn := _spawn_point(i)
-		fighter.position = to_local(spawn)
-		fighter.facing = 1 if spawn.x < center else -1
-		var rig := _outfit(i)
-		# The tutorial opponent uses its own finish, as in SoloArena.
-		if "match_fill" in rig:
-			rig.match_fill = fighter_fill
-			if _sun:
-				rig.sun_direction = _sun.global_basis.z.normalized()
-		fighter.add_child(rig)
-		add_child(fighter)
-		fighter.bind_visual_rig(rig)
-		_stances.append(ReadyStance.new(rig, fighter.facing))
-		fighter.damaged_by.connect(_on_fighter_damaged.bind(i))
-		fighters.append(fighter)
-		fighter.reset_physics_interpolation()
+		_stances.append(null)
+		fighters.append(null)
+		_spawn_fighter(i, count)
 	camera.set_fighters(fighters)
 	camera.frame_opening()
 	for i in count:
 		_update_player(i, 0.0)
 	_bot_delay = 0.0
 	_brains.clear()
+
+
+func _spawn_fighter(i: int, count: int) -> void:
+	var center: float = stage.global_position.x
+	if count == 2:
+		center = (_spawn_point(0).x + _spawn_point(1).x) * .5
+	var fighter: Fighter = RAGDOLL.instantiate()
+	vfx.watch(fighter, stage)
+	fighter.name = "P%d" % (i + 1)
+	var spawn := _spawn_point(i)
+	fighter.position = to_local(spawn)
+	fighter.facing = 1 if spawn.x < center else -1
+	var rig := _outfit(i)
+	# The tutorial opponent uses its own finish, as in SoloArena.
+	if "match_fill" in rig:
+		rig.match_fill = fighter_fill
+		if _sun:
+			rig.sun_direction = _sun.global_basis.z.normalized()
+	fighter.add_child(rig)
+	add_child(fighter)
+	fighter.bind_visual_rig(rig)
+	_stances[i] = ReadyStance.new(rig, fighter.facing)
+	fighter.damaged_by.connect(_on_fighter_damaged.bind(i))
+	fighters[i] = fighter
+	fighter.reset_physics_interpolation()
+
+
+# Reference returns only the KO'd fighter. The other fighters, the loose props,
+# the ball or fish, the hill holder and the clock continue.
+func _respawn_seat(i: int) -> void:
+	var old := fighters[i]
+	if is_instance_valid(old.held_by):
+		old.held_by._drop()
+	# Nobody can keep a reference to the fighter that is about to be freed.
+	for other in fighters:
+		other._hit.erase(old)
+		if other._landing_target == old:
+			other._landing_target = null
+	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
+		if prop._source == old:
+			prop._source = null
+		if prop._dropper == old:
+			prop._dropper = null
+	old.free()
+	fighters[i] = null
+	_spawn_fighter(i, fighters.size())
+	camera.set_fighters(fighters)
+	_pending_inputs[i].clear()
+	_held_modifiers[i].clear()
+	_combo_counts[i] = 0
+	_combo_timers[i] = 0.0
+	_brains.erase(i)
+	_bot_life += 1
+	mode.respawn_seat(i)
+	_update_player(i, 0.0)
+	fighters[i].grant_spawn_shield()
+	vfx.audio.play_event(&"respawn")
+
+
+# KO to refill. Dodgeball: 1.33 to 1.43 s (J9AukvdDzvQ). Windmill Deathmatch:
+# 182 frames. All else about 3 s (Ninja Hideout falls measure 3.003 s).
+# Capture the Fish has no measurement and uses the same 3 s.
+func _respawn_delay() -> int:
+	var seconds := 3.0
+	if mode_name == "Dodgeball":
+		seconds = 84.0 / 60
+	elif mode_name == "Deathmatch" and stage.name == &"Windmill":
+		seconds = 182.0 / 60
+	return roundi(seconds * Engine.physics_ticks_per_second)
+
+
+func _step_respawns(ticks: int) -> void:
+	for i in fighters.size():
+		var fighter := fighters[i]
+		if fighter.health > 0:
+			_respawn_ticks[i] = 0
+		elif _respawn_ticks[i] == 0:
+			# A ring-out or hazard KO can leave a live grip, carry or weapon.
+			fighter.release_action()
+			fighter.set_move(0.0)
+			fighter.free_pose = false
+			fighter._drop()
+			fighter.knocked_down = true
+			_respawn_ticks[i] = _respawn_delay()
+		else:
+			_respawn_ticks[i] = maxi(0, _respawn_ticks[i] - ticks)
+			if _respawn_ticks[i] == 0:
+				_respawn_seat(i)
 
 
 func _update_player(i: int, dt: float) -> void:
@@ -384,7 +456,7 @@ func _physics_process(dt: float) -> void:
 			_finish()
 		return
 	sim_tick += ticks
-	var ko := mode.tick(dt, _reset_delay > 0)
+	mode.tick(dt, _reset_delay > 0)
 	hud.set_timer(mode.remaining)
 	for i in _combo_timers.size():
 		if _combo_timers[i] > 0.0:
@@ -414,38 +486,14 @@ func _physics_process(dt: float) -> void:
 		for child in get_children():
 			child.process_mode = Node.PROCESS_MODE_DISABLED
 		return
-	if _reset_delay > 0:
-		_reset_delay -= ticks
-		if _reset_delay <= 0:
-			_reset_delay = 0
-			_bot_life += 1
-			_spawn_fighters(player_count)
-			mode.respawn()
-			for seat in _ko_seats:
-				if seat >= 0 and seat < fighters.size():
-					fighters[seat].grant_spawn_shield()
-			_ko_seats.clear()
-			vfx.audio.play_event(&"respawn")
-		return
-	if ko:
-		hud.show_banner("KO")
-		_ko_seats.clear()
-		for i in fighters.size():
-			fighters[i].set_move(0.0)
-			if fighters[i].health <= 0:
-				_ko_seats.append(i)
-		# Observed KO to refill in B 17056–17140 and M 6282–6464.
-		_reset_delay = roundi(1.2 * hz)
-		if mode_name == "Dodgeball":
-			_reset_delay = roundi(84.0 * hz / 60)
-		elif mode_name == "Deathmatch" and stage.name == &"Windmill":
-			_reset_delay = roundi(182.0 * hz / 60)
-		return
+	_step_respawns(ticks)
 	if not _pickups:
 		_pickups = Pickups.new(bot_seed)
 	_pickups.tick(self, ticks)
 	_bot_snapshot = {}
 	for i in fighters.size():
+		if fighters[i].health <= 0:
+			continue
 		if i in bot_seats:
 			_spar(dt, i)
 		else:
@@ -603,7 +651,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _reset_delay > 0:
 		return
-	if event.is_pressed() and move == &"bot_toggle":
+	if event is InputEventKey and event.is_pressed() and move == &"bot_toggle":
 		_queue_input(1, &"toggle_bot")
 		get_viewport().set_input_as_handled()
 		return
