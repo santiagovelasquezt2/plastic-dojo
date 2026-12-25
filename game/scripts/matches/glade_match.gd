@@ -603,7 +603,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			var axis := _aim(i)
 			_pose_input(i, axis)
-			if axis.length() > 0.05 or fighters[i].free_pose:
+			if axis.length() > 0.05 or _right_stick(i, axis).length() > 0.05 or fighters[i].free_pose:
 				_stances[i].release()
 			var movement := _walk_split(i, axis.x)
 			fighters[i].set_move(movement, pads.running(i, movement))
@@ -730,7 +730,7 @@ func _walk_split(i: int, x: float) -> float:
 # Without a second stick, WASD alone moves both arms as a mirrored pair.
 func _right_stick(i: int, left: Vector2) -> Vector2:
 	var right := pads.get_sweep(i)
-	if right.is_zero_approx() and pads.keyboard_posing(i, solo_keys):
+	if right.is_zero_approx() and not is_instance_valid(fighters[i].carrying) and pads.keyboard_posing(i, solo_keys):
 		return Vector2(-left.x, left.y)
 	return right
 
