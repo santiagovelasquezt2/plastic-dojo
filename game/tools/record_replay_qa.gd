@@ -454,8 +454,6 @@ func _observe() -> void:
 			_once("swing", actor.held_prop.kind)
 		if actor._jumping:
 			_once("jump", actor.name)
-		if actor._extra_jump:
-			_once("double_jump", actor.name)
 		if actor._air_take >= 0 and actor.action != &"":
 			_once("air_" + String(actor.action), actor.name)
 		if not actor._projectiles.is_empty():

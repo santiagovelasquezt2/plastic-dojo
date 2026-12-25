@@ -314,12 +314,12 @@ func _recover() -> bool:
 		aim = _inward()
 		move = signf(aim.x)
 		running = true
-		if _self.airborne and _self.vel.y < 0 and decisions >= _jump_at:
+		# Firefly is the only save a bot can press. Jump does nothing in
+		# free flight, and the air recovery after a throw is automatic.
+		if _self.airborne and _self.vel.y < 0 and _self.chi > 0 and _self.pos.y < -.4 \
+				and decisions >= _jump_at:
 			if _rng.randf() < profile.recovery:
-				if _self.chi > 0 and _self.pos.y < -.4:
-					button = &"firefly"
-				else:
-					_jump() # human jump automatically wall-kicks or double jumps
+				button = &"firefly"
 			else:
 				_jump_at = decisions + 5
 		return true
@@ -357,7 +357,7 @@ func _travel(offset: Vector2, stop: float) -> void:
 			else:
 				move = 0
 	if offset.y > 1.15 and dx < 3.8:
-		if not _self.airborne or (_self.vel.y < 0 and _rng.randf() < profile.recovery):
+		if not _self.airborne:
 			_jump()
 	elif offset.y < -1.3 and not _self.airborne and dx < 2.2:
 		_jump(true)

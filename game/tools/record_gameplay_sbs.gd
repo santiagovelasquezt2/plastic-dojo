@@ -12,14 +12,14 @@ const LESSON := preload("res://scenes/challenges/solo_arena.tscn")
 const Solo := preload("res://scripts/challenges/solo_arena.gd")
 const SoloHud := preload("res://scripts/challenges/solo_hud.gd")
 const CHI_LESSONS := ["lightning_ball", "tutorial_meditate", "firefly", "slam"]
-const AIR_LESSONS := ["air_punch", "air_kick", "wall_jump", "double_jump", "ledge_swing"]
+const AIR_LESSONS := ["air_punch", "air_kick", "trunk_slide", "plank_jumps", "ledge_swing"]
 const LESSON_SHOTS := AIR_LESSONS + [
 	"punch_heavy", "kick_heavy_ground", "kick_heavy_flying", "block", "combo_string", "combo_drop_in", "combo_launch"
 ]
 const SHOWCASE := ["glade", "village", "staring_forest", "city_park", "ninja_hideout"]
 const HAZARDS := ["windmill", "lion_temple", "whale_restaurant"]
 const FOLLOW_THROWS := ["grip_lift", "wall_rebound", "bank_slide", "fish_arc", "pot_arc", "pot_pair", "staff_slide"]
-const TRACKED := ["city_park", "combo", "duel_air_punch", "duel_air_kick", "duel_wall_jump", "duel_double_jump",
+const TRACKED := ["city_park", "combo", "duel_air_punch", "duel_air_kick",
 	"duel_firefly", "duel_slam", "duel_lightning", "fish_launch", "clay_pot"]
 const Arena := preload("res://scripts/matches/glade_match.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
@@ -192,7 +192,7 @@ func _start_take() -> void:
 		_start_lesson(arena)
 	p1 = arena.fighters[0]
 	p2 = arena.fighters[1] if arena.fighters.size() > 1 else null
-	if shot in ["clay_pot", "whale_restaurant", "city_park", "wall_jump", "double_jump"] or contact_take:
+	if shot in ["clay_pot", "whale_restaurant", "city_park", "trunk_slide", "plank_jumps"] or contact_take:
 		for actor in arena.fighters:
 			actor.direction_track = Motion.Direction.new()
 		for stance in arena._stances:
@@ -437,7 +437,7 @@ func _start_lesson(lesson: Solo) -> void:
 	var marker := lesson.stage.get_node("SpawnP2") as Marker3D
 	var side := -1 if marker.global_position.x < lesson.player.position.x else 1
 	lesson.player.facing = side
-	if shot != "double_jump":
+	if shot != "plank_jumps":
 		lesson._spawn(Solo.BAO, marker.global_position, -side)
 	lesson.hud.tutorial = true
 	lesson._stances[0].release()
@@ -673,16 +673,16 @@ func _stage_move() -> bool:
 			a = Vector2(-2.5, .1)
 			b = Vector2(-1.98, .06)
 			lens = Vector3(-1, .88, 5.35)
-		"air_punch", "air_kick", "wall_jump", "double_jump", "ledge_swing":
+		"air_punch", "air_kick", "trunk_slide", "plank_jumps", "ledge_swing":
 			a = Vector2(-1.48, 1.53)
 			b = Vector2(1.19, .14)
 			lens = Vector3(.08, 2.46, 7.12)
 			match shot:
-				"wall_jump":
-					a = Vector2(1.01, 3.04)
+				"trunk_slide":
+					a = Vector2(1.01, 2.57)
 					b = Vector2(.83, .14)
 					lens = Vector3(1.83, 1.97, 7.34)
-				"double_jump":
+				"plank_jumps":
 					a = Vector2(-2.22, 1.64)
 					lens = Vector3(-.96, 3.4, 7.48)
 				"ledge_swing":
@@ -705,14 +705,6 @@ func _stage_move() -> bool:
 			a = Vector2(-1.5, .03)
 			b = Vector2(.85, 2.33)
 			lens = Vector3(0, 2.0, 7.8)
-		"duel_wall_jump":
-			a = Vector2(2.5, .18)
-			b = Vector2(.5, .055)
-			lens = Vector3(1.5, 1.25, 6.2)
-		"duel_double_jump":
-			a = Vector2(-2.75, .15)
-			b = Vector2(.3, .04)
-			lens = Vector3(-1.2, 1.15, 5.8)
 		"duel_lightning":
 			a = Vector2(-1.45, 1.52)
 			b = Vector2(.85, 2.33)
@@ -1240,21 +1232,19 @@ func _prepare_air() -> void:
 	targets = Targets.new()
 	arena.add_child(targets)
 	targets.radius = .46
-	if shot in ["air_punch", "air_kick", "wall_jump"]:
+	if shot in ["air_punch", "air_kick", "trunk_slide"]:
 		targets.place(Vector3(2.35, 2.03, 0), Color("254669"))
 	if shot in ["air_punch", "air_kick"]:
 		targets.place(Vector3(1.68, 4.93, 0) if shot == "air_kick" else Vector3(2.02, 4.61, -.41), Color("254669"))
 	if shot == "air_punch":
 		targets.place(Vector3(-.41, 6.45, 0), Color("254669"))
-	if shot == "wall_jump":
+	if shot == "trunk_slide":
 		p1._drop_time = .85
 		p1._launch(Vector3(4.2, 4.3, 0))
 		p1.direction_track.gravity = 16.35
-		p1.direction_track.wall_kick = Vector2(6.4, .14)
 		arena.camera.global_position = Vector3(1.6, 3.9, 12)
-	if shot == "double_jump":
+	if shot == "plank_jumps":
 		p1.direction_track.lift = 15.2
-		p1.direction_track.air_lift = 7.6
 		arena.camera.global_position = Vector3(-1.5, 4.95, 11.4)
 		# In the crossing the fighter passes in front of the two red
 		# targets. Keep their faces behind the wrist and the raised knee.
@@ -1302,9 +1292,9 @@ func _drive_air(f: int, edge: bool) -> void:
 			var rise := .18 if boot else .47
 			var follow := sin(PI * smoothstep(5, 59, f))
 			camera.position = Vector3(.08 + (.97 if boot else .62) * pan, 2.39 + .10 * pan + rise * follow, 7.12 + .12 * pan)
-		"wall_jump":
+		"trunk_slide":
 			_wall_descent(f, edge)
-		"double_jump":
+		"plank_jumps":
 			_cross_decks(f, edge)
 		"ledge_swing":
 			if edge and f == -9:
@@ -1546,7 +1536,7 @@ func _drive_move(f: int, edge: bool) -> void:
 			_drive_prop(f, edge)
 		"grip_lift", "wall_rebound", "up_toss", "bank_slide":
 			_drive_fighter(f, edge)
-		"air_punch", "air_kick", "wall_jump", "double_jump", "ledge_swing", "air_dive":
+		"air_punch", "air_kick", "trunk_slide", "plank_jumps", "ledge_swing", "air_dive":
 			_drive_air(f - (50 if shot == "air_dive" else 20), edge)
 		"duel_air_punch", "duel_air_kick":
 			if shot == "duel_air_kick":
@@ -1559,22 +1549,6 @@ func _drive_move(f: int, edge: bool) -> void:
 				p1.press(&"punch" if shot == "duel_air_punch" else &"kick", Vector2.RIGHT)
 			if p1._air_take >= 0 and not p1.grounded:
 				_once("air_" + String(p1.action))
-		"duel_wall_jump":
-			p1.set_move(1.0 if p1._jump_take < 0 else -1.0, true)
-			if edge and f == 8:
-				p1.press(&"jump")
-			if edge and f == 32:
-				p1.press(&"wall_jump")
-			if p1._jump_take == 0 and p1.pelvis.linear_velocity.x < 0:
-				_once("wall_jump")
-		"duel_double_jump":
-			p1.set_move(1.0, true)
-			if edge and f == 18:
-				p1.press(&"jump")
-			if edge and f == 50:
-				p1.press(&"double_jump")
-			if p1._extra_jump and p1.pelvis.linear_velocity.y > 0:
-				_once("double_jump")
 		"duel_lightning":
 			if edge and f == 6:
 				p1.press(&"lightning_ball", Vector2(1, .6), true)
@@ -1869,8 +1843,8 @@ func _drive_hazard(f: int, edge: bool) -> void:
 			rival.set_move(1.0 if f >= 98 else (-.87 if gap > 1.03 else 0.0), true)
 			runner.set_move(-.65 if f > 83 else 0.0, true)
 			p2.set_move(-.12 if f < 8 else 0)
-			if edge and f in [1, 19]:
-				p2.press(&"jump" if f == 1 else &"double_jump")
+			if edge and f == 1:
+				p2.press(&"jump")
 			if p2._on_deck:
 				_once("deck")
 			if edge and f == 79:
@@ -2180,8 +2154,8 @@ func _drive_solo(f: int, edge: bool) -> void:
 		arena.hud.lip = PackedVector2Array([arena.camera.unproject_position(deck_lip[0]),
 				arena.camera.unproject_position(deck_lip[1])])
 		p1.set_move(.12 if f < 52 else .77)
-		if edge and f in [18, 26]:
-			p1.press(&"jump" if f == 18 else &"double_jump")
+		if edge and f == 18:
+			p1.press(&"jump")
 		var support := Vector3(p1.pelvis.global_position.x, p1._ground_y, 0)
 		var lip := Geometry3D.get_closest_point_to_segment(support, deck_lip[0], deck_lip[1])
 		if p1._on_deck and not observed.has("ledge") and support.distance_to(lip) < .05:
@@ -2246,32 +2220,26 @@ const CROUCH := [-14., -37., -11., -44., 15., 48., -63., 31., 98., 81., -24.]
 
 
 func _wall_descent(f: int, edge: bool) -> void:
+	# qDTqTf1FLE8 3116-3188: off the branch, into the trunk, a slide down
+	# to the floor. Reference never pushes off.
 	var hip := p1.pelvis.global_position
 	var track := p1.direction_track
 	var camera := arena.camera
 	var dt := 1.0 / Engine.physics_ticks_per_second
-	if not observed.has("brace"):
+	if landing_tick < 0:
 		p1.set_move(.69, true)
 		track.pose.assign(TUCK)
-		if p1._velocity().y < 0 and p1._wall_normal():
-			p1.press(&"jump")
-		if p1._wall_brace > 0:
-			_once("brace")
-			p1._wall_brace = 26
-			track.pose.clear()
+		if not p1.grounded and p1._velocity().y < 0 and p1._wall_normal():
+			_once("slide")
+		if observed.has("slide") and p1.grounded:
+			landing_tick = f
+			_once("land")
 	else:
-		p1.set_move(-.92 if f >= 54 else 0, true)
-		if p1._wall_brace == 0 and p1._velocity().x < -2:
-			_once("wall_jump")
-		if observed.has("wall_jump") and (p1.grounded or landing_tick >= 0):
-			if landing_tick < 0:
-				landing_tick = f
-				_once("land")
-				p1.press(&"kick", Vector2(-1, -.4))
-			track.height = .48
-			track.pose.assign([-8, 14, 3, -28, 43, 67, -59, 30, 95, 91, 84])
-			if edge and (f - landing_tick) % 5 == 0:
-				arena.vfx.trigger(&"dust", p1._floor_point())
+		p1.set_move(0)
+		track.height = .48
+		track.pose.assign([-8, 14, 3, -28, 43, 67, -59, 30, 95, 91, 84])
+		if edge and (f - landing_tick) % 5 == 0 and f - landing_tick < 20:
+			arena.vfx.trigger(&"dust", p1._floor_point())
 	var zoom := smoothstep(47, 57, f)
 	var focus := Vector3(hip.x - 1.8, maxf(1.75, hip.y - .55), 12.0 - 1.9 * zoom)
 	camera.global_position = camera.global_position.lerp(focus, 1 - exp(-5.2 * dt))
@@ -2282,10 +2250,9 @@ func _cross_decks(f: int, edge: bool) -> void:
 	var track := p1.direction_track
 	var camera := arena.camera
 	p1.set_move(1 if f >= 4 and f < 55 else (.29 if f >= 79 else 0.), true)
-	if edge and f in [17, 28, 80]:
-		p1.press(&"double_jump" if f == 28 else &"jump")
-	if p1._extra_jump and p1._velocity().y > 0:
-		_once("double_jump")
+	# qDTqTf1FLE8 3412-3500: two ground jumps with a plank landing between.
+	if edge and f in [17, 80]:
+		p1.press(&"jump")
 	track.gravity = 37 if p1._velocity().y > 0 else 19
 	if p1.grounded:
 		var crouch := f in range(10, 18) or f in range(74, 81)

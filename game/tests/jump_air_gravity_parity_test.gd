@@ -1,8 +1,8 @@
 extends SceneTree
 ## Measures jump, air and gravity numbers at the live physics rate and prints
 ## them as `[JAG] key=value`. Each scenario runs twice and must be identical.
-## The standing jump is held to the reference take, wall kick and fall to derived
-## values. The running jump is held to our own captured values (no reference take),
+## The standing jump is held to the reference take, wall slide and fall to derived
+## values. Cross in the air must add no height, in the open or at a wall. The running jump is held to our own captured values (no reference take),
 ## so it guards rate and mirror parity only.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 var hz: int
@@ -66,7 +66,7 @@ func _sec(ticks: int) -> float:
 
 
 ## Jump arc from a standing or running start. `second` is the tick (after the
-## first press) at which `double_jump` is pressed, or -1.
+## first press) at which Cross is pressed again in the air, or -1.
 func _arc(side: int, running: bool, second := -1) -> Dictionary:
 	var f := _fighter(side)
 	await _wait(30)
@@ -89,7 +89,7 @@ func _arc(side: int, running: bool, second := -1) -> Dictionary:
 		await physics_frame
 		var p := f.pelvis.global_position
 		if second >= 0 and t == second * step:
-			f.press(&"double_jump")
+			f.press(&"jump")
 		if lift < 0 and f._jumping:
 			lift = t
 		if p.y > apex:
@@ -125,34 +125,30 @@ func _com(f: Fighter) -> float:
 	return total / f._mass
 
 
-func _wall_jump(side: int) -> Dictionary:
+## A fall beside a wall, with or without Cross pressed on the way down.
+func _wall_slide(side: int, pressed: bool) -> Dictionary:
 	var wall := _block(Vector3(side * .47, 4, 0), Vector3(.1, 8, 1))
 	var f := _fighter(side, Vector3.UP * 3.7)
 	cues.clear()
 	f.combat_cue.connect(_cue)
 	f._launch(Vector3.DOWN * 4)
 	await _wait(2)
-	f.press(&"jump")
-	var brace := 0
-	var t := 0
 	var start := _com(f)
-	while not cues.has(&"wall_dust") and t < 120 * step:
-		start = _com(f)
-		await physics_frame
-		t += 1
-		if f._wall_brace > 0:
-			brace += 1
-	var v := f._velocity()
-	var out := {
-		"brace_ticks": brace, "brace_s": _sec(brace), "dust": cues.has(&"wall_dust"),
-		"rebound_vx": _r(v.x * -side), "rebound_vy": _r(v.y),
-		"rebound_angle_deg": _r(rad_to_deg(atan2(v.y, absf(v.x)))),
-	}
-	var apex := _com(f)
+	var apex := start
+	var away := 0.0
+	var fastest := 0.0
 	for i in 40 * step:
+		if pressed and i % (8 * step) == 0:
+			f.press(&"jump")
 		await physics_frame
 		apex = maxf(apex, _com(f))
-	out["post_rebound_rise"] = _r(apex - start)
+		away = maxf(away, -side * f._velocity().x)
+		if i >= 6 * step and not f.grounded:
+			fastest = minf(fastest, f._velocity().y)
+	var out := {
+		"rise": _r(apex - start), "away_speed": _r(away), "slide_speed": _r(-fastest),
+		"end_y": _r(f.pelvis.global_position.y), "dust": cues.has(&"wall_dust"),
+	}
 	f.free()
 	wall.free()
 	return out
@@ -227,7 +223,8 @@ func _run() -> void:
 	await _twice("_arc", [-1, true])
 	await _twice("_arc", [1, false, 14])
 	for side in [-1, 1]:
-		await _twice("_wall_jump", [side])
+		await _twice("_wall_slide", [side, false])
+		await _twice("_wall_slide", [side, true])
 	floor_body.free()
 	floor_body = _block(Vector3.DOWN * 80.5, Vector3(400, 1, 2))
 	await _twice("_fall", [75.0])
@@ -237,7 +234,8 @@ func _run() -> void:
 	_check(s.apex_height > 1.0 and s.apex_height < 8.0, "standing apex sane", s.apex_height)
 	_check(s.airtime_s > .2 and s.airtime_s < 3.0, "standing airtime sane", s.airtime_s)
 	_check(r.travel_x > 1.0, "running travel", r.travel_x)
-	_check(d.apex_height > s.apex_height, "double jump adds height", [d.apex_height, s.apex_height])
+	_check(absf(d.apex_height - s.apex_height) <= .005 and absf(d.airtime_s - s.airtime_s) <= .001,
+			"Cross in the air adds no height", [d.apex_height, s.apex_height])
 	# Reference qDTqTf1FLE8 2685-2767: release 2692, crest 2720.5, contact 2754,
 	# next launch 13 ticks later. Rise 3.42 m, pixel scale good to about 5%.
 	for arc in [s]:
@@ -246,16 +244,16 @@ func _run() -> void:
 		_check(absf(arc.apex_to_land_s - 33.5 / 60) <= .05, "reference descent", arc.apex_to_land_s)
 		_check(absf(arc.recover_s - 13.0 / 60) <= .034, "reference landing recovery", arc.recover_s)
 	for side in [-1, 1]:
-		var kick: Dictionary = report["wall_jump%d" % side]
-		_check(absf(kick.rebound_vx - 8.3) <= .15, "wall kick speed is rate free", kick.rebound_vx)
-		var rise := 5.7 * 5.7 / (2 * Fighter.WALL_KICK_G)
-		_check(absf(kick.post_rebound_rise - rise) <= .025, "wall kick rise is rate free", [kick.post_rebound_rise, rise])
+		var quiet: Dictionary = report["wall_slide%d_false" % side]
+		var held: Dictionary = report["wall_slide%d_true" % side]
+		_check(held.rise <= .005 and held.away_speed <= .5 and not held.dust, "no wall kick", held)
+		_check(absf(held.end_y - quiet.end_y) <= .01 and absf(held.slide_speed - quiet.slide_speed) <= .05,
+				"Cross changes nothing on a wall", [held, quiet])
+		_check(held.slide_speed <= Fighter.WALL_SLIDE_SPEED + .05, "slide speed is capped", held.slide_speed)
 	var left: Dictionary = report["arc-1_true"]
 	for run in [r, left]:
 		_check(absf(run.apex_height - 3.56) <= .02 and absf(run.airtime_s - 1.017) <= .017
 				and absf(run.travel_x - 6.95) <= .1, "running jump is mirrored and rate free", run)
-	var w: Dictionary = report["wall_jump1"]
-	_check(w.dust and w.rebound_vx > 2 and w.rebound_vy > 0, "wall rebound", w)
 	var fall: Dictionary = report["fall75.0"]
 	_check(absf(fall.eff_gravity_12_24 + 20) <= .2 and absf(fall.peak_down_speed - fall.fall_s * 20) <= .7
 			and not fall.cap_hit, "free fall is 20 m/s^2 with no cap", fall)
