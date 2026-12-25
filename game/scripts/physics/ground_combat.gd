@@ -33,7 +33,7 @@ static func punch(t: float, aim: float, cross: bool) -> Array[float]:
 	var wrist := lerpf(121, 128, drive)
 	return [pitch * .38, pitch, pitch * (1.5 if cross else 1.2), upper if cross else back, lower if cross else wrist,
 		-12 - (32 if cross else 19) * drive, -33 - 10 * drive, back if cross else upper, wrist if cross else lower,
-		42 + (18 if cross else 32) * drive, -18 - (10 if cross else 2) * drive]
+		42 + (18 if cross else 32) * drive, -18 - (-17 if cross else 2) * drive]
 
 
 static func heavy_punch(t: float, aim: float) -> Array[float]:
@@ -122,11 +122,12 @@ static func kick(t: float, aim: float, rear: bool) -> Array[float]:
 
 
 static func flinch(t: float) -> Array[float]:
-	# S 6406-6426. The head snaps, the chest follows about four ticks later and
-	# the arms trail out wide. Both feet keep the stance.
+	# S 6406-6426. The head snaps, the chest follows about two ticks later and
+	# folds 30 deg: reference reaches 45, mo6_combat3 holds a standing recoil under 32.
+	#	# the arms trail out wide. Both feet keep the stance.
 	var recoil := smoothstep(0, 6, t) * (1 - smoothstep(8, 19, t))
 	var nod := smoothstep(0, 2, t) * (1 - smoothstep(4, 16, t))
-	return [16 * recoil, 44 * recoil, 50 * nod, 19 - 43 * recoil, 118 + 28 * recoil,
+	return [11 * recoil, 30 * recoil, 50 * nod, 19 - 43 * recoil, 118 + 28 * recoil,
 		5, -25, 43 + 42 * recoil, 124 - 40 * recoil, 35 + 22 * recoil, -8]
 
 
@@ -211,14 +212,14 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 
 ## Pot or crate thrown from both hands. rAC 01:06.6-01:07.1 (3992-4022).
 ## The trunk leans away over a long back leg and takes the load behind the hip,
-## then swings it level past the chest. The front foot stays off the floor and
-## its knee peaks five ticks after the release at frame 8.
+## then swings it level past the chest. The front knee drives up and
+## peaks five ticks after the release at frame 8.
 ## hold: lead upper/lower and rear upper/lower arm while carrying.
 static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 	# The motors follow about three ticks late, so the draw is aimed early and
 	# past the measured pose to peak on time inside the eight tick window.
 	var draw := smoothstep(-2, 1, t)
-	var cast := smoothstep(4, 7, t)
+	var cast := smoothstep(3, 6, t)
 	var after := smoothstep(8, 12, t)
 	var knee := smoothstep(8, 12, t) * (1 - smoothstep(14, 20, t))
 	var settle := smoothstep(18, 30, t)
@@ -237,11 +238,10 @@ static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 	var rear_lower := lerpf(lerpf(hold[3], 194, draw), 112 + aim * .5, cast)
 	rear_upper = lerpf(rear_upper, lerpf(-46, -5, settle), after)
 	rear_lower = lerpf(rear_lower, lerpf(62, 129, settle), after)
-	var thigh := lerpf(34, 135, draw) - 80 * smoothstep(6, 9, t) + 80 * knee
-	var lift := smoothstep(-1, 1, t) * (1 - smoothstep(7, 11, t))
-	var shin := lerpf(-10, 40, draw) - 100 * lift - 30 * cast - 22 * knee
+	var thigh := lerpf(34, 104, draw) - 62 * smoothstep(4, 7, t) + 70 * knee
+	var shin := lerpf(-10, 52, draw) - 42 * smoothstep(4, 7, t) - 22 * knee
 	return [pitch * .4, pitch, head, rear_upper, rear_lower,
-		lerpf(3, -38, draw) + 36 * settle, lerpf(-30, -42, draw) + 12 * settle,
+		lerpf(3, -54, draw) + 52 * settle, lerpf(-30, -44, draw) + 14 * settle,
 		upper, lower, lerpf(thigh, 34, settle), lerpf(shin, -6, settle)]
 
 
