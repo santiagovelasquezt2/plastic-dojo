@@ -34,6 +34,9 @@ const WALL_SLIDE_SPEED := 2.0 * H
 const WALL_KICK_G := 33.0
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
+const CARRY_LEAD := deg_to_rad(75)
+const LOAD_SPIN := 5.0 # rad/s
+const LOAD_BRAKE := 30.0 # 1/s
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
@@ -2622,11 +2625,18 @@ func _carry(dt: float) -> void:
 	var accel := (target - center) * 680 + (pelvis.linear_velocity - velocity) * 40
 	var step := (accel + Vector3.UP * _world_gravity).limit_length(235) * dt
 	carrying._push(step)
-	var desired := Vector3.UP.rotated(Vector3.BACK, deg_to_rad(pitch * facing)) * .64
+	# A sweep flips the target by half a turn in a few ticks. Aiming straight at
+	# a target behind the body has no turning direction, and the load could spin
+	# all the way round. Lead it by at most 75 degrees, always back over the top.
+	var tilt := Vector3.UP.signed_angle_to(axis, Vector3.BACK)
+	var lead := clampf(deg_to_rad(pitch * facing) - tilt, -CARRY_LEAD, CARRY_LEAD)
+	var desired := Vector3.UP.rotated(Vector3.BACK, tilt + lead) * .64
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
 	var couple := correction.limit_length(270) * dt / (1.0 / head.mass + 1.0 / belt.mass)
 	head.apply_central_impulse(couple)
 	belt.apply_central_impulse(-couple)
+	if not swing and action != &"throw":
+		_steady_load(dt)
 	# The support legs bear the load once planted. Transmit the initial
 	# catch through the trunk, without repeatedly tipping the carrier.
 	if grounded:
@@ -2637,6 +2647,31 @@ func _carry(dt: float) -> void:
 		_held_swing += dt * 60
 		if _held_swing >= 22:
 			_held_swing = -1
+
+
+# Two hands on a load also stop it from spinning. After a sweep the captive's
+# loose limbs keep most of the spin, which would carry the trunk past level.
+# Brake only a fast turn of the body as a whole. A calm hold never gets here.
+func _steady_load(dt: float) -> void:
+	var center := Vector3.ZERO
+	var drift := Vector3.ZERO
+	for part in carrying._parts:
+		center += part.global_position * part.mass / carrying._mass
+		drift += part.linear_velocity * part.mass / carrying._mass
+	var momentum := 0.0
+	var inertia := 0.0
+	for part in carrying._parts:
+		var arm := part.global_position - center
+		momentum += part.mass * arm.cross(part.linear_velocity - drift).z + part.inertia.z * part.angular_velocity.z
+		inertia += part.mass * Vector2(arm.x, arm.y).length_squared() + part.inertia.z
+	var spin := momentum / inertia
+	var excess := spin - clampf(spin, -LOAD_SPIN, LOAD_SPIN)
+	if is_zero_approx(excess):
+		return
+	var brake := Vector3.BACK * -excess * (1.0 - exp(-LOAD_BRAKE * dt))
+	for part in carrying._parts:
+		part.apply_central_impulse(part.mass * brake.cross(part.global_position - center))
+		part.apply_torque_impulse(brake * part.inertia.z)
 
 
 func _check_held_impact() -> void:
