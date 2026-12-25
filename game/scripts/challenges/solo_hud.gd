@@ -534,13 +534,12 @@ func _wells() -> void:
 		draw_string(_bold, Vector2(well.position.x, well.end.y - 6), NAMES[tier], 1, well.size.x, 18, INK)
 		if state == &"new" and not reward_name(tier).is_empty():
 			won.append(reward_name(tier))
-	for i in won.size():
-		# Up to three names share the strip under the wells.
-		var width := 700.0 / won.size()
-		var font_size := 22
-		while font_size > 12 and _bold.get_string_size(won[i], 0, -1, font_size).x > width - 8:
-			font_size -= 1
-		draw_string(_bold, Vector2(290 + width * i, 556), won[i], 1, width, font_size, INK)
+	# One centred list: long names do not fit under a single well.
+	var names := "  \u00b7  ".join(won)
+	var font_size := 22
+	while font_size > 12 and _bold.get_string_size(names, 0, -1, font_size).x > 700:
+		font_size -= 1
+	draw_string(_bold, Vector2(290, 556), names, 1, 700, font_size, INK)
 
 
 func _draw_toast() -> void:
@@ -573,7 +572,8 @@ func _reward_icon(at: Vector2, tier: int, reward: String, factor := 1.0) -> void
 		draw_circle(Vector2(0, -20), 11, cloth, true, -1, true)
 		for x in [-8, 8]:
 			draw_circle(Vector2(x, 0), 3, INK, true, -1, true)
-		draw_colored_polygon(PackedVector2Array([Vector2(-12, 11), Vector2(12, 11), Vector2(0, 30)]), cloth)
+		if not "Hair" in reward:
+			draw_colored_polygon(PackedVector2Array([Vector2(-12, 11), Vector2(12, 11), Vector2(0, 30)]), cloth)
 	else:
 		var jacket := PackedVector2Array([Vector2(-13, -27), Vector2(0, -18), Vector2(13, -27),
 				Vector2(31, -13), Vector2(25, 9), Vector2(17, 5), Vector2(20, 28), Vector2(-20, 28),
