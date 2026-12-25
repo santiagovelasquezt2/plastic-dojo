@@ -3288,9 +3288,9 @@ func _take_slam(source: ActiveRagdollFighter, amount: int) -> void:
 		source._drop()
 
 
-## True while a carrier's right stick swings this body.
+## True while a carrier's right stick swings this body. A kick sweep takes over from the stick.
 func _stick_held() -> bool:
-	return is_instance_valid(held_by) and held_by.carrying == self and held_by._load.mix > 0
+	return is_instance_valid(held_by) and held_by.carrying == self and held_by._load.mix > 0 and held_by._held_swing < 0
 
 
 ## Turn the held trunk as one piece about its own centre. A couple on the head
