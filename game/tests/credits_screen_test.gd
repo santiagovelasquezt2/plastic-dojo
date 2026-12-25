@@ -114,7 +114,7 @@ func _run() -> void:
 
 func _test_content(screen: Credits) -> void:
 	var text: Array = screen.lines.map(func(line): return line.text)
-	for wanted in ["CAST", "Master Bao", "Plastic Dojo", "Game Design", "Björn Sunesson",
+	for wanted in ["CAST", "Bao", "Master Mei", "Plastic Dojo", "Game Design", "Björn Sunesson",
 			"MUSIC", "Credits Music", "Peter W", "Santiago Velasquez", "SPECIAL THANKS"]:
 		_expect(wanted in text, "roll lists " + wanted)
 	for i in range(1, screen.lines.size()):
@@ -283,7 +283,7 @@ func _test_framing(screen: Credits) -> void:
 				screen.size - margin), "centered in safe area %d" % step)
 	pads.overscan = original
 	var seen := {}
-	var logo := Rect2(Credits.LOGO_CENTER - Vector2(180, 40), Vector2(360, 100))
+	var logo := Rect2(Credits.LOGO_CENTER - Vector2(100, 30), Vector2(200, 70))
 	screen.scroll = 0
 	while screen.scroll < screen.scroll_length:
 		for line in screen.visible_lines():

@@ -1,7 +1,9 @@
 extends "res://scripts/ui/controller_panel.gd"
-## Options > Credits (BACKLOG GAP-001). Reference facts: a ~6:35 roll in black
-## and white type over a red and yellow sunburst, junk boats and karst
-## mountains on water, with the arched logo top-left (research/09c §4.3).
+## Options > Credits (BACKLOG GAP-001). Layout and colors follow still frames
+## of the reference roll (video ZY6Std_lk_c, 6:35): a centered column, white
+## headings with a black drop shadow, black names, a red to yellow sky with
+## rays from the horizon, low karst peaks, junk boats on water and a small logo
+## badge top-left. The blister-card rim is this build's theme, not reference.
 ## Names and music cues: research/04 §3 and §5, research/09c §3.1.
 ##
 ## Add as a child of the menu and call open(). While open it takes all key and
@@ -16,24 +18,26 @@ enum Kind { TITLE, SECTION, ROLE, NAME, NOTE }
 const ROLL_SECONDS := 395.0
 const FAST_FORWARD := 6.0
 const START_Y := 500.0
-const CLIP_TOP := 96.0
+const CLIP_TOP := 52.0
 const CLIP_BOTTOM := 628.0
-const FADE := 48.0
-const COLUMN_X := 780.0
-const COLUMN_WIDTH := 640.0
-const LOGO_CENTER := Vector2(238, 92)
+const FADE := 24.0
+const COLUMN_X := 640.0
+const COLUMN_WIDTH := 760.0
+const LOGO_CENTER := Vector2(118, 58)
+const HORIZON := 620.0
 const PROMPT_CENTER := Vector2(640, 668)
 const MUSIC_CONTEXT := &"credits"
 const MUSIC_RETURN := &"options"
-# Font height and line advance, indexed by Kind.
-const SIZES := [44, 38, 25, 30, 24]
-const ADVANCES := [60.0, 64.0, 34.0, 38.0, 32.0]
-const GAP_BEFORE := [0.0, 88.0, 24.0, 0.0, 0.0]
+# Font height and line advance, indexed by Kind. Reference spacing at 720p: names
+# every 26 px, 32 px below a heading, 72 px from a name to the next heading.
+const SIZES := [36, 30, 24, 24, 24]
+const ADVANCES := [56.0, 44.0, 32.0, 26.4, 30.0]
+const GAP_BEFORE := [0.0, 88.0, 46.0, 0.0, 0.0]
 
 ## [section, [[role, [names]], ...]]
 const ROLL := [
-	["CAST", [["", ["Hero", "Master Bao", "Master Fen", "Master Master Mei",
-			"Master Master Mei", "Master Kaito", "Master Sin"]],
+	["CAST", [["", ["Hero", "Bao", "Hip", "Master Mei", "Master Mei",
+			"Kaito", "Sin"]],
 		["Kaito", ["Santiago Velasquez"]]]],
 	["Plastic Dojo", [
 		["Producer", ["Mattias Nygren"]],
@@ -121,10 +125,12 @@ const ROLL := [
 				"Michael McDonald", "Jorge Rivera", "David Santos", "Shaun Sweeney"]],
 		["Network Testing", ["J. Cruz Garcia", "Paul J. Flannigan", "Greg Hicks",
 				"Robby Cheverton", "Will Cao", "Esau Garcia"]],
-		["Technical Requirements", ["Chris Scott", "Jonathin Morse", "Antel Powell",
-				"Daniel Carrigan", "Nathan Alschbach", "Edmund Campbell", "Sean Davis",
-				"Shaun Distor", "John Elberson", "Daniel Griego", "Ryan Halvorson",
-				"Matthew Morgan", "Ryan Page", "Joseph Petronaci", "Noah VerSluis"]],
+		["Technical Requirements Lead", ["Chris Scott"]],
+		["Sr. Quality Assurance Tester, TRC Test Team", ["Johnathin Morse"]],
+		["Quality Assurance Testers, TRC Test Team", ["Daniel Carrigan", "Antel Powell"]],
+		["Contingent Game Test Analysts, TRC Test Team", ["Sean Davis", "Joseph Petronaci",
+				"Shaun Distor", "Ryan Page", "John Elberson", "Dan Griego", "Matt Morgan",
+				"Nathan Alschbach", "Noah Versluis", "Ryan Halvorson", "Edmund Campbell"]],
 		["QA Support", ["Christian Davis", "Chris Cromwell", "Derek Baurmann", "Andre Curtis",
 				"Daniel Armendariz", "Michael J. Brown", "Brandon Fenton", "Tad Goddard",
 				"Edward O’Neill", "Joseph Schmedding", "Dave Smith"]],
@@ -326,7 +332,7 @@ func visible_lines() -> Array[Dictionary]:
 			continue
 		var width := face.get_string_size(line.text, 0, -1, height).x
 		shown.append({"text": line.text, "kind": line.kind, "center": Vector2(COLUMN_X, y),
-				"height": height, "width": minf(width * .8, COLUMN_WIDTH),
+				"height": height, "width": minf(width, COLUMN_WIDTH),
 				"alpha": clampf(minf(y - half - CLIP_TOP, CLIP_BOTTOM - y - half) / FADE, 0, 1)})
 	return shown
 
@@ -354,105 +360,110 @@ func _draw() -> void:
 	Prompts.TV.prompt(self, pads.prompt_kind, items, PROMPT_CENTER, 800)
 
 
-# Black type on white for headings, white type on black for people.
+# White headings with a hard black shadow; plain black names.
 func _roll_line(line: Dictionary) -> void:
-	var dark: bool = line.kind in [Kind.SECTION, Kind.ROLE]
-	var ink := Color(INK if dark else Color.WHITE, line.alpha)
-	var edge := Color(Color.WHITE if dark else INK, line.alpha)
-	_label(line.text, line.center, line.height, ink, edge, COLUMN_WIDTH, .8,
-			12 if line.kind <= Kind.SECTION else 9)
+	if line.kind == Kind.NAME:
+		_text(line, Vector2.ZERO, Color.BLACK)
+	else:
+		_text(line, Vector2(2, 2), Color.BLACK)
+		_text(line, Vector2.ZERO, Color.WHITE)
+
+
+func _text(line: Dictionary, offset: Vector2, ink: Color) -> void:
+	_label(line.text, line.center + offset, line.height, Color(ink, line.alpha),
+			Color.TRANSPARENT, COLUMN_WIDTH, 1.0)
 
 
 func _backdrop() -> void:
-	var center := Vector2(640, 440)
-	draw_rect(Prompts.TV.BLEED, Color("ffc21c"))
-	for i in 48:
-		var angle := i * TAU / 48.0 + _phase * .03
-		var ray := Vector2.from_angle(angle) * 1300
-		var color := Color("d9261c") if i % 2 else Color("ffc21c")
-		draw_polygon(PackedVector2Array([center, center + ray,
-				center + ray.rotated(TAU / 48.0 + .001)]),
-				PackedColorArray([Color("fff3a0"), color, color]))
-	# Karst towers: far range first. Each is a steep, round-topped pillar.
-	for peak in [Vector3(-60, 190, 250), Vector3(150, 130, 330), Vector3(330, 150, 190),
-			Vector3(930, 170, 220), Vector3(1100, 140, 350), Vector3(1300, 220, 270)]:
-		_karst(peak.x, peak.y, peak.z, Color("7a1d22"))
-	for peak in [Vector3(20, 210, 150), Vector3(250, 120, 110), Vector3(1010, 160, 130),
-			Vector3(1240, 190, 180)]:
-		_karst(peak.x, peak.y, peak.z, Color("47101a"))
-	draw_rect(Rect2(-160, 560, 1600, 250), Color("2b0a14"))
-	for i in 26:
-		var x := fposmod(i * 237.0 + _phase * (6 + i % 3 * 4), 1600) - 160
-		var y := 572.0 + (i * 53) % 145
-		draw_line(Vector2(x, y), Vector2(x + 34 + i % 4 * 14, y), Color("ffb02055"), 3, true)
-	_junk(Vector2(200, 590 + sin(_phase * 1.1) * 3), 1.0)
-	_junk(Vector2(400, 566 + sin(_phase * .8 + 2) * 2), .55)
-	_junk(Vector2(1150, 578 + sin(_phase * .9 + 4) * 3), .75)
+	_gradient([-90, 40, 210, 370, 480, 570, HORIZON], [Color("7c0410"), Color("990812"),
+			Color("c81512"), Color("ee5a10"), Color("fdbc12"), Color("fff01e"),
+			Color("fff86a")])
+	var sun := Vector2(640, HORIZON + 40)
+	for i in 13:
+		var angle := PI + (i + .5) * PI / 13.0 + sin(_phase * .2) * .02
+		var reach := Vector2.from_angle(angle) * 900
+		draw_polygon(PackedVector2Array([sun, sun + reach.rotated(-.04), sun + reach.rotated(.04)]),
+				PackedColorArray([Color("fffb8ccc"), Color("ffd94a22"), Color("ffd94a22")]))
+	# Low karst range on the horizon: (center x, width, height).
+	for peak in [Vector3(205, 120, 42), Vector3(270, 90, 66), Vector3(345, 130, 82),
+			Vector3(410, 80, 48), Vector3(510, 110, 30), Vector3(585, 140, 58),
+			Vector3(650, 90, 40), Vector3(790, 120, 52)]:
+		_karst(peak.x, peak.y, peak.z, Color("ea5a12"))
+	_gradient([HORIZON, 660, 720, 810], [Color("f9a21c"), Color("d5421a"), Color("7a0c10"),
+			Color("3c0408")])
+	for i in 22:
+		var x := fposmod(i * 237.0 + _phase * (5 + i % 3 * 3), 1600) - 160
+		var y := HORIZON + 8 + (i * 53) % 90
+		draw_line(Vector2(x, y), Vector2(x + 30 + i % 4 * 12, y), Color("ffd03044"), 2, true)
+	for boat: Vector4 in [Vector4(70, 690, 1.0, 1.1), Vector4(878, 632, .24, .8),
+			Vector4(1180, 644, .45, .9), Vector4(1232, 682, .72, .7)]:
+		_junk(Vector2(boat.x, boat.y + sin(_phase * boat.w + boat.x) * 2), boat.z)
+
+
+# Full-width vertical gradient through the given (y, color) stops.
+func _gradient(stops: Array, colors: Array) -> void:
+	for i in stops.size() - 1:
+		var top: float = stops[i]
+		var bottom: float = stops[i + 1]
+		draw_polygon(PackedVector2Array([Vector2(-160, top), Vector2(1440, top),
+				Vector2(1440, bottom), Vector2(-160, bottom)]),
+				PackedColorArray([colors[i], colors[i], colors[i + 1], colors[i + 1]]))
 
 
 func _karst(x: float, width: float, height: float, color: Color) -> void:
 	var points := PackedVector2Array()
-	for p in [Vector2(-.62, 0), Vector2(-.42, .34), Vector2(-.36, .72), Vector2(-.22, .92),
-			Vector2(-.04, 1), Vector2(.14, .94), Vector2(.2, .76), Vector2(.34, .66),
-			Vector2(.4, .3), Vector2(.6, 0)]:
-		points.append(Vector2(x + p.x * width, 564 - p.y * height))
+	for p in [Vector2(-.6, 0), Vector2(-.38, .3), Vector2(-.3, .74), Vector2(-.14, .7),
+			Vector2(-.03, 1), Vector2(.13, .92), Vector2(.2, .6), Vector2(.34, .64),
+			Vector2(.42, .24), Vector2(.6, 0)]:
+		points.append(Vector2(x + p.x * width, HORIZON - p.y * height))
 	draw_colored_polygon(points, color)
 
 
-# Silhouette of a junk: raised stern, two battened lug sails.
+# Black silhouette of a junk: raised stern, two battened lug sails.
 func _junk(at: Vector2, factor: float) -> void:
-	var ink := Color("1a0509")
+	var ink := Color("0c0203")
 	var place := Transform2D(0, Vector2.ONE * factor, 0, at)
-	draw_colored_polygon(place * PackedVector2Array([Vector2(-92, -18), Vector2(-60, -10),
-			Vector2(52, -10), Vector2(98, -30), Vector2(72, 14), Vector2(-64, 14)]), ink)
-	for sail: Vector3 in [Vector3(-34, 92, 58), Vector3(30, 128, 76)]:
-		var x := sail.x
-		var tall := sail.y
-		var wide := sail.z
-		draw_line(place * Vector2(x, -8), place * Vector2(x, -tall - 22), ink, 4 * factor, true)
-		var outline := PackedVector2Array([Vector2(x - wide * .42, -tall),
-				Vector2(x + wide * .34, -tall - 14), Vector2(x + wide * .56, -tall * .62),
-				Vector2(x + wide * .5, -20), Vector2(x - wide * .5, -24)])
-		draw_colored_polygon(place * outline, ink)
-		for i in range(1, 4):
-			var y := -24 - (tall - 24) * i / 4.0
-			draw_line(place * Vector2(x - wide * .48, y), place * Vector2(x + wide * .52, y + 3),
-					Color("d9261c99"), 2 * factor, true)
+	draw_colored_polygon(place * PackedVector2Array([Vector2(-72, -20), Vector2(-46, -10),
+			Vector2(40, -10), Vector2(68, -28), Vector2(50, 8), Vector2(-50, 8)]), ink)
+	for sail in [Vector3(-30, 90, 48), Vector3(22, 126, 66)]:
+		var x: float = sail.x
+		var tall: float = sail.y
+		var wide: float = sail.z
+		draw_line(place * Vector2(x, -8), place * Vector2(x, -tall - 14), ink, 3 * factor, true)
+		draw_colored_polygon(place * PackedVector2Array([Vector2(x - wide * .42, -tall * .84),
+				Vector2(x + wide * .12, -tall - 8), Vector2(x + wide * .46, -tall * .64),
+				Vector2(x + wide * .5, -18), Vector2(x - wide * .5, -22)]), ink)
 
 
-# Blister card: white molded rim with a hang-tab slot.
+# Blister card: thin white molded rim with a shallow hang tab.
 func _card() -> void:
 	var rim := StyleBoxFlat.new()
 	rim.draw_center = false
 	rim.border_color = Color("fffef9")
-	rim.set_border_width_all(14)
-	rim.set_corner_radius_all(34)
-	rim.shadow_size = 7
-	rim.shadow_color = Color("50270344")
-	draw_style_box(rim, Rect2(8, 8, 1264, 704))
-	var tab := PackedVector2Array([Vector2(505, 8), Vector2(775, 8), Vector2(748, 58),
-			Vector2(532, 58)])
-	draw_colored_polygon(tab, Color("fffef9"))
+	rim.set_border_width_all(9)
+	rim.set_corner_radius_all(30)
+	rim.shadow_size = 5
+	rim.shadow_color = Color("30000044")
+	draw_style_box(rim, Rect2(6, 6, 1268, 708))
+	draw_colored_polygon(PackedVector2Array([Vector2(548, 8), Vector2(732, 8),
+			Vector2(714, 40), Vector2(566, 40)]), Color("fffef9"))
 	var slot := StyleBoxFlat.new()
-	slot.bg_color = Color("47101a")
-	slot.set_corner_radius_all(9)
-	draw_style_box(slot, Rect2(592, 24, 96, 18))
+	slot.bg_color = Color("5a0610")
+	slot.set_corner_radius_all(6)
+	draw_style_box(slot, Rect2(604, 18, 72, 12))
 
 
+# Compact arched badge: white die-cut, black ink, red letters.
 func _logo() -> void:
 	var word := "PLASTIC DOJO"
-	for i in word.length():
-		var x := (i - (word.length() - 1) * .5) * 25.0
-		var point := LOGO_CENTER + Vector2(x, x * x * .0014)
-		draw_set_transform(point * size / BASE, x * .0028, size / BASE)
-		var at := Vector2(-face.get_string_size(word[i], 0, -1, 40).x * .5, 14)
-		draw_string_outline(face, at, word[i], 0, -1, 40, 18, Color.WHITE)
-		draw_string_outline(face, at, word[i], 0, -1, 40, 10, Color("14080b"))
-	# Fill in a second pass so a neighbour's backing cannot cover a letter.
-	for i in word.length():
-		var x := (i - (word.length() - 1) * .5) * 25.0
-		var point := LOGO_CENTER + Vector2(x, x * x * .0014)
-		draw_set_transform(point * size / BASE, x * .0028, size / BASE)
-		var at := Vector2(-face.get_string_size(word[i], 0, -1, 40).x * .5, 14)
-		draw_string(face, at, word[i], 0, -1, 40, Color("f5062e"))
+	for layer in [[14, Color.WHITE], [8, Color("14080b")], [0, Color("f5062e")]]:
+		for i in word.length():
+			var x := (i - (word.length() - 1) * .5) * 14.0
+			var point := LOGO_CENTER + Vector2(x, x * x * .0022)
+			draw_set_transform(point * size / BASE, x * .0044, size / BASE)
+			var at := Vector2(-face.get_string_size(word[i], 0, -1, 24).x * .5, 8)
+			if layer[0] > 0:
+				draw_string_outline(face, at, word[i], 0, -1, 24, layer[0], layer[1])
+			else:
+				draw_string(face, at, word[i], 0, -1, 24, layer[1])
 	_base()
