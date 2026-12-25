@@ -4,6 +4,7 @@ extends SceneTree
 ## Trunk and head: + leans back. One row per 60 Hz tick.
 ## --move id [--out dir --shots 0,5,9] [--width 4.2] [--who 0|1] [--flip 1]
 ## --prop clay_pot|gold_pot|crate for the pot moves.
+## A "solo" move puts both on one team, so the pot is picked up with no rival.
 ## --flip hands the move to the right fighter, who faces left.
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const PARTS := [&"Torso", &"Head", &"UpperArmL", &"LowerArmL", &"UpperArmR", &"LowerArmR",
@@ -22,6 +23,7 @@ const MOVES := {
 	"launch": {"gap": .99, "ticks": 170, "cues": [[0, 0, "heavy_kick", [1, .21]]]},
 	"throw": {"gap": .86, "ticks": 170, "cues": [[0, 0, "grab", [1, 0]], [60, 0, "throw", [1, .2]]]},
 	"pot": {"gap": 4.0, "ticks": 90, "pot": .7, "cues": [[4, 0, "grab", [0, 0]], [38, 0, "throw", [1, 0]]]},
+	"pot_solo": {"gap": 4.0, "ticks": 90, "pot": .7, "solo": true, "cues": [[4, 0, "grab", [0, 0]], [38, 0, "throw", [1, 0]]]},
 	"pot_turn": {"gap": 4.0, "ticks": 80, "pot": -.7, "cues": [[4, 0, "grab", [-1, 0]], [38, 0, "throw", [-1, 0]]]},
 }
 var arena: Node
@@ -64,6 +66,9 @@ func _run() -> void:
 	if _option("--flip", "0") == "1":
 		team.reverse()
 	var other: ActiveRagdollFighter = team[1]
+	if play.has("solo"):
+		team[0].team = 1
+		other.team = 1
 	var shift: float = team[0].pelvis.global_position.x + play.gap * team[0].facing - other.pelvis.global_position.x
 	for part: RigidBody3D in other._parts:
 		part.global_position.x += shift
