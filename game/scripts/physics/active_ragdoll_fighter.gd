@@ -334,6 +334,8 @@ const POSTURE_DOWN := 0.30
 # it only hints at one. The deep dip belongs to hands driven low in Free Pose.
 const POSTURE_LS := 0.4
 const STANCE_SLACK := 0.06
+const STANCE_HALF := 0.13  # each sole from the middle of the stance
+const STANCE_REACH := 0.6
 const POSTURE_COUNTER := -0.05
 const THIGH_LENGTH := 60.2 * PX
 const SHIN_LENGTH := 107.0 * PX
@@ -763,18 +765,24 @@ func _posture_tick(dt: float) -> void:
 		_posture = Vector2.ZERO
 
 
-## Straight legs have no slack, so feet planted far out after a run shuffle back
-## under the body before it stands tall. True once they are there.
+## Straight legs have no slack, so feet left far out or wide apart by a run
+## shuffle back under the body before it stands tall. True once they are there.
 func _feet_under(dt: float) -> bool:
 	if _plants.is_empty():
 		return false
-	var out := 0.0
+	var hip := pelvis.global_position.x
+	var mid := 0.0
 	for i in _plants:
-		out += (_plants[i].x - pelvis.global_position.x) / _plants.size()
-	var back := clampf(absf(out) - STANCE_SLACK, 0, 2.5 * dt) * signf(out)
+		mid += (_plants[i].x - hip) / _plants.size()
+	var there := true
 	for i in _plants:
-		_plants[i].x -= back
-	return absf(out) < 2 * STANCE_SLACK
+		var goal: float = hip + clampf(mid, -STANCE_SLACK, STANCE_SLACK) \
+				+ clampf(_plants[i].x - hip - mid, -STANCE_HALF, STANCE_HALF)
+		# A run can leave a plant further off than any leg reaches.
+		var from := clampf(_plants[i].x, hip - STANCE_REACH, hip + STANCE_REACH)
+		_plants[i].x = move_toward(from, goal, 2.5 * dt)
+		there = there and absf(_plants[i].x - goal) < STANCE_SLACK
+	return there
 
 
 ## Free Pose on the ground: the hips follow the hands.
