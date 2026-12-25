@@ -10,6 +10,9 @@ var _finished := 0
 var _order: Array[String] = []
 var _delta := 0.0
 var pads: Node
+# A script error stops the test coroutine but not the SceneTree. Never hang.
+const TIMEOUT_MSEC := 30000
+var _started := 0
 
 
 class Director extends MusicDirector:
@@ -30,7 +33,20 @@ class Host extends Control:
 
 
 func _initialize() -> void:
+	_started = Time.get_ticks_msec()
+	var source: GDScript = Credits
+	if not source.can_instantiate():
+		printerr("[CREDITS] FAIL credits_screen.gd does not compile")
+		quit(1)
+		return
 	_run.call_deferred()
+
+
+func _process(_frame_delta: float) -> bool:
+	if Time.get_ticks_msec() - _started > TIMEOUT_MSEC:
+		printerr("[CREDITS] FAIL timed out; see the first SCRIPT ERROR above")
+		quit(1)
+	return false
 
 
 func _expect(value: bool, reason: String) -> void:
@@ -225,14 +241,17 @@ func _test_finish(screen: Credits) -> void:
 	var closed := _closed
 	var finished := _finished
 	_button(JOY_BUTTON_A, true)
-	var expected := 395.0 / Credits.FAST_FORWARD
+	# Jump near the end: the speed checks above cover the rest of the roll.
+	var expected := 6.0
+	var pace := screen.scroll_length / 395.0 * Credits.FAST_FORWARD
+	screen.scroll = screen.scroll_length - pace * expected
 	var frames := 0
 	var limit := roundi(expected * 1.1 / _delta)
 	while screen.visible and frames < limit:
 		await process_frame
 		frames += 1
 	_button(JOY_BUTTON_A, false)
-	_near(frames * _delta, expected, "full roll duration at fast forward")
+	_near(frames * _delta, expected, "time to the end at fast forward")
 	_expect(_finished == finished + 1 and _closed == closed + 1, "auto end signals once")
 	_expect(_order == ["finished", "closed"], "completion before return")
 	_expect(screen.scroll == screen.scroll_length, "ends at the end")

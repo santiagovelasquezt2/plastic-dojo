@@ -193,7 +193,7 @@ var scroll := 0.0
 ## Each entry is {text, kind, y}; y is the line center before scrolling.
 var lines: Array[Dictionary] = []
 var scroll_length := 0.0
-var _held := {}
+var _fast_holds := {}
 var _playing_cue := false
 var _phase := 0.0
 
@@ -235,7 +235,7 @@ func _line(text: String, kind: Kind, y: float) -> float:
 
 func open() -> void:
 	scroll = 0.0
-	_held.clear()
+	_fast_holds.clear()
 	show()
 	set_process(true)
 	if not is_instance_valid(music):
@@ -250,7 +250,7 @@ func close() -> void:
 		return
 	hide()
 	set_process(false)
-	_held.clear()
+	_fast_holds.clear()
 	if _playing_cue and is_instance_valid(music):
 		music.set_context(MUSIC_RETURN)
 	_playing_cue = false
@@ -258,7 +258,7 @@ func close() -> void:
 
 
 func fast_forwarding() -> bool:
-	return not _held.is_empty()
+	return not _fast_holds.is_empty()
 
 
 func scroll_speed() -> float:
@@ -277,12 +277,12 @@ func _process(delta: float) -> void:
 
 
 func _release_all() -> void:
-	_held.clear()
+	_fast_holds.clear()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_held.clear()
+		_fast_holds.clear()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -308,17 +308,17 @@ func handle(event: InputEvent) -> void:
 			return
 		id = Vector3i(3, event.device, event.axis)
 		if event.axis_value < Router.Actions.MENU_RELEASE:
-			_held.erase(id)
+			_fast_holds.erase(id)
 		elif action == &"ui_down":
-			_held[id] = true
+			_fast_holds[id] = true
 		return
 	if not event.is_pressed():
-		_held.erase(id)
+		_fast_holds.erase(id)
 	elif action == &"ui_cancel":
 		VoiceBank.cue(&"menu.back")
 		close()
 	elif action in [&"ui_accept", &"ui_down"]:
-		_held[id] = true
+		_fast_holds[id] = true
 
 
 ## Lines inside the roll window as {text, kind, center, height, width, alpha}.
