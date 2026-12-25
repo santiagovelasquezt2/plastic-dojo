@@ -430,7 +430,7 @@ func _carry_hand() -> void:
 			# as both arms extend, keeping shell and hull together.
 			var push := smoothstep(5, 8, holder.frame)
 			var height := _rim_height()
-			var reach := Vector3(holder.facing * height, -.24, 0)
+			var reach := Vector3(holder.facing * (height + 0.3), -0.09, 0)
 			# Drawn back, the load hangs under the palm and trails it a little
 			# instead of tipping ahead with the forearm.
 			var trail := global_basis.inverse() * Vector3(-holder.facing * .12, -height, 0)
