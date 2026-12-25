@@ -355,12 +355,13 @@ class Contacts:
 			# A long prop can come to rest with its ends still in the rock. The
 			# solver then drives the centre back in, over and over. Free it whole.
 			var tick := Engine.get_physics_frames()
-			var recent := tick - int(root.get_meta(&"_return_tick", -1000)) < Engine.physics_ticks_per_second / 4
-			var streak: int = int(root.get_meta(&"_return_streak", 0)) + 1 if recent else 1
+			var since := tick - int(root.get_meta(&"_return_tick", -1000))
+			if since == 0:
+				continue # several links of one chain count once a tick
+			var streak: int = int(root.get_meta(&"_return_streak", 0)) + 1 if since < Engine.physics_ticks_per_second / 4 else 1
 			root.set_meta(&"_return_tick", tick)
-			root.set_meta(&"_return_streak", streak)
+			root.set_meta(&"_return_streak", streak % 3)
 			if streak >= 3 and _unwedge(root, parts, normal, open):
-				root.set_meta(&"_return_streak", 0)
 				return
 
 	# Move a wedged prop to the nearest pose in which all of it is clear.
