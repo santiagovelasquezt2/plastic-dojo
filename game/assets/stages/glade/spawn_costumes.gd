@@ -83,8 +83,8 @@ func _update_player(i: int, dt: float) -> void:
 	hips.position.y += (-.159 if bronze else .047) * guard
 	if not bronze:
 		# 5bf 362.5: open to the camera, leaning back off the hips.
-		hips.global_basis = hips.global_basis.slerp(Basis(Vector3.UP, .75), guard)
-		torso.global_basis = torso.global_basis.slerp(Basis(Vector3.BACK, .15) * Basis(Vector3.UP, .35), guard)
+		hips.global_basis = hips.global_basis.slerp(Basis(Vector3.UP, .8), guard)
+		torso.global_basis = torso.global_basis.slerp(Basis(Vector3.BACK, .15) * Basis(Vector3.UP, .98), guard)
 	if bronze:
 		head.global_position.y += .16 * guard
 	for leg in stance._legs:
@@ -103,7 +103,7 @@ func _update_player(i: int, dt: float) -> void:
 		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .27) * Basis(Vector3.UP, .7)
 				* Basis(Vector3.RIGHT, .2), guard)
 		_guard_arm(torso, "R", Vector3(.02, -.17, 0), Vector3(.12, .155, -.01), guard)
-		_guard_arm(torso, "L", Vector3(.1, -.04, .16), Vector3(-.18, .02, .06), guard)
+		_guard_arm(torso, "L", Vector3(.17, -.1, .06), Vector3(-.02, .05, .17), guard)
 	var above: Vector3 = fighters[i].bodies.Head.global_position
 	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
 	above.y += .55 + guard * (-.111 if bronze else .214)

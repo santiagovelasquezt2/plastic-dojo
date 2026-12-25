@@ -35,8 +35,8 @@ const PLAY := {
 	},
 	"p4": { # gameplay guard, 85 x 140 px in the source
 		"turn": [Vector3(4, 6, 0), Vector3(8, 6, 0), Vector3(10, 2, 0)],
-		"L": [Vector3(36, -34, 1), Vector3(-34, -57, -1), Vector3(.6, 0, .8), Vector3(.35, -.3, .88)],
-		"R": [Vector3(-7, -48, 1), Vector3(-3, -60, -1), Vector3(0, 0, 1), Vector3(.1, -.35, .93)],
+		"L": [Vector3(37, -24, 1), Vector3(-34, -48, -1), Vector3(.6, 0, .8), Vector3(.35, -.3, .88)],
+		"R": [Vector3(-9, -36, 1), Vector3(-3, -52, -1), Vector3(0, 0, 1), Vector3(.1, -.35, .93)],
 		"armL": [Vector3(30, -20, 1), Vector3(-18, -5, 1), Vector3(-.4, -.1, .9)],
 		"armR": [Vector3(-32, -17, 1), Vector3(33, -3, 1), Vector3(.7, -.1, .7)],
 		"sky": Color(.45, .27, .06), "key": Color(1, .85, .6),

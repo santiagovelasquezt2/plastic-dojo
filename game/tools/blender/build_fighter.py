@@ -727,8 +727,8 @@ def leg(s,side):
         x += 1.5*s*min(1,max(0,(y-262)/12))*min(1,max(0,(352-y)/22))
         return x*(1.086-.022*t)-1.19+.39*f*sin(a),y-t*(1.3*s-.051*s*x+.32*sin(a*3)),z+.52*f*cos(a)
 
-    loft(thigh,'Breeches',cloth,[(HIP-4,11,14,16*s),(HIP+5,14.5,19,16*s),
-         (265,16.5,19,17*s,1),(278,15.8,18,18*s,2),(294,15,16,19*s,3),
+    loft(thigh,'Breeches',cloth,[(HIP-4,11,14,16*s),(HIP+5,13,19,15.6*s),
+         (265,14.6,19,16.4*s,1),(278,14.8,18,17.6*s,2),(294,15,16,19*s,3),
          (KNEE-2,15.45,15,20.5*s,1.5),(KNEE,15.45,14.9,20.5*s,1)],4,32,crease,caps=(0,))
     loft(shin,'Flare',cloth,[(KNEE,15.45,14.9,20.5*s,1),(KNEE+2,15.6,15.1,20.5*s,1.2),
          (324,17,17,21*s,1.8),(340,20,19,22*s,2),(354,21.6,22,25*s,1),
@@ -761,8 +761,8 @@ def slip_on(foot,s):
             y += (420-y)*min(.45,max(0,z-6)/48)
         return x,y,z
 
-    loft(foot,'Instep',skin if kit else mitt,[(386,6,7,26*s),(391,7.9,9.7,26*s),
-         (395,8.8,11.4,26*s),(401,9.8,14,27*s,2)],2,24,low)
+    loft(foot,'Instep',skin if kit else mitt,[(386,6,7,26*s),(391,7.8,9.6,26*s),
+         (395,8.2,9.8,26*s),(401,8.4,9.4,27*s,1)],2,24,low)
     loft(foot,'Slipper',shoe,[(391,8.2,10,26*s),(395,10.2,12,26*s),
          (400,12,15.5,27*s,3),(405,15.2,20,30*s-1,8),(412,16.8,24,31*s-2,11),
          (415,16.5,24,31*s-2,11),(417,16.1,24,31*s-2,11)],2,28,low)
@@ -1252,8 +1252,8 @@ def alternate_leg(s,side):
                  (y+1,r,r,26*s),(end-1,r2,r2,26*s),(end,r2-1,r2-1,26*s)],2,28,
                  lambda x,y,z,a:(x-2.61*min(1,(378-y)/17),y+.52*sin(3*a+.16*y)+.093*x*s,z))
     elif pink:
-        loft(thigh,'Shorts',coat,[(247,13,15,14*s),(264,14,17,16*s),
-             (284,16,18,18*s),(290,16,17,18*s),(292,14,16,18*s)],4,24,folds)
+        loft(thigh,'Shorts',coat,[(247,11,13,14*s),(264,12.5,14.5,16*s),
+             (284,13.6,15,18*s),(290,13.6,14.6,18*s),(292,12,13,18*s)],4,24,folds)
         # Match the tangent and diameter across the articulated knee.
         loft(thigh,'Tights',cloth,[(284,13,14,18*s),(301,11.67,12.1,19*s,1.6),
              (KNEE,11.2,11.8,20*s,.6)],2,24,caps=(0,))
@@ -1614,6 +1614,9 @@ def bake_recesses():
                     light *= 1-.75*exp(-((x-line+1.4)/3)**2)
                 else:
                     light *= 1-.28*exp(-((t+.3*(x-line)/30-.6)/.06)**2)*min(1,max(0,(x-line)/5))
+            if slot == 4 and ob.active_material == cloth and not kit:
+                # The sash lifts with the leg. Do not print its shadow on the thigh.
+                light = max(light,.8)
             if ob.name == 'TrouserSkin':
                 light *= 1-mesh['creases'][v.index]
             porcelain = float(slot >= 3 and ob.active_material == face)
@@ -1705,8 +1708,8 @@ for build in args.slots:
     elif slot == 1:
         hair()
         jacket()
-        loft(pelvis,'Yoke',cloth,[(233,24,18),(236,27,20),(244,32.6,21.5),
-             (250,33.2,19.5),(257,30,16),(263,20,13),(268,11,11),(271.5,5,8)],3)
+        loft(pelvis,'Yoke',cloth,[(233,24,18),(236,27,20),(244,28.4,21.5),
+             (250,29.8,20),(257,31,17.5),(263,25,14),(268,11,11),(271.5,5,8)],3)
         loft(pelvis,'Waistband',coat,[(233,26,20),(234,27,20),(238,27,20),
              (240,27.5,21),(242,27,20)],2)
     elif slot == 2:
@@ -1731,5 +1734,5 @@ for build in args.slots:
         bpy.context.view_layer.update()
         names = {1:('Yoke','Breeches','Flare'),3:(None,'Tights','Leggings'),4:('Seat','Breeches','Gather')}[slot]
         shells = [ob for ob in bpy.context.scene.objects if ob.name.startswith(tuple(n for n in names if n))]
-        cloth_fuse.fuse(shells,centers,SCALE,names,KNEE,258,smooth=8 if slot == 1 else 6,swell=(.35,0,0,.25)[slot-1])
+        cloth_fuse.fuse(shells,centers,SCALE,names,KNEE,258,smooth=16 if slot == 1 else 6,swell=(.5,0,0,.25)[slot-1])
     export(slot,'fighter_p2_duel.glb' if kit else f'fighter_p{slot}.glb')
