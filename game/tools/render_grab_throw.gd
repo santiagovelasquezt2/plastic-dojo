@@ -32,25 +32,17 @@ func _run() -> void:
 	RenderingServer.render_loop_enabled = false
 	pads = root.get_node("/root/Pads")
 	pads.overscan = 0
-	# Two passes: the first finds the release tick, the second draws around it.
-	var release := await _take(-1)
-	if release < 0:
+	if await _take() < 0:
 		printerr("[SAG] FAIL no latch or release")
 		quit(1)
 		return
-	if not dry:
-		await _take(release)
 	quit()
 
 
 ## One grab and one level throw. Returns ticks from the throw press to release.
-func _take(known: int) -> int:
-	if arena:
-		arena.queue_free()
-		await process_frame
-	else:
-		pads.simulate_connect(4, "DualSense Wireless Controller", "guid4")
-		pads.join(4, 0)
+func _take() -> int:
+	pads.simulate_connect(4, "DualSense Wireless Controller", "guid4")
+	pads.join(4, 0)
 	arena = MATCH.instantiate()
 	arena.player_count = 2
 	arena.outfits[0] = load("res://scenes/characters/fighter_p3.tscn")
@@ -83,43 +75,64 @@ func _take(known: int) -> int:
 	print("[SAG] latch %d ticks after the press" % wait)
 	for t in 70:
 		if GRAB.has(t):
-			await _shoot(a, b, GRAB[t], 141.18, known >= 0)
+			await _shoot(a, b, GRAB[t], 141.18)
 		await physics_frame
 	pads.simulate_motion(4, JOY_AXIS_LEFT_X, 1.0)
 	_press(JOY_BUTTON_X)
+	# The release tick is only known afterwards, so keep every tick up to it.
 	var release := -1
+	var shots: Array[Image] = []
+	var lines: Array[String] = []
 	for t in 80:
-		if known >= 0 and THROW.has(t - known):
-			await _shoot(a, b, THROW[t - known], 157.65, true)
-		elif known >= 0 and t == 0 and known < 19:
-			await _shoot(a, b, "throw_step", 157.65, true)
 		if release < 0 and a.carrying != b:
 			release = t
 			var v := (b.bodies.Head.linear_velocity + b.pelvis.linear_velocity) * .5
 			print("[SAG] release %d ticks after the press, %.2f m/s at %.1f deg" % [t, v.length(), rad_to_deg(atan2(v.y, v.x))])
+		if release >= 0 and t > release + 7:
+			break
+		lines.append(_line(a, b, 157.65))
+		# A pause on the tick of the press would swallow it.
+		shots.append(null if dry or t < 2 else await _draw(a, 157.65))
 		await physics_frame
+	for after: int in THROW:
+		var t := maxi(0, release + after)
+		if release < 0 or t >= lines.size():
+			continue
+		print("[SAG] %s %s" % [THROW[after], lines[t]])
+		if shots[t]:
+			shots[t].save_jpg("%s/%s.jpg" % [out, THROW[after]], .92)
 	pads.simulate_motion(4, JOY_AXIS_LEFT_X, 0)
 	return release
 
 
-func _shoot(a: ActiveRagdollFighter, b: ActiveRagdollFighter, label: String, px_per_m: float, draw: bool) -> void:
+func _shoot(a: ActiveRagdollFighter, b: ActiveRagdollFighter, label: String, px_per_m: float) -> void:
+	print("[SAG] %s %s" % [label, _line(a, b, px_per_m)])
+	if not dry:
+		(await _draw(a, px_per_m)).save_jpg("%s/%s.jpg" % [out, label], .92)
+
+
+func _line(a: ActiveRagdollFighter, b: ActiveRagdollFighter, px_per_m: float) -> String:
 	var belt := a.pelvis.global_position
-	var foot := Vector3(belt.x, a._ground_y, belt.z)
 	var c := (b.bodies.Head.global_position + b.pelvis.global_position) * .5 - belt
-	var line := "[SAG] %s foot=640,%.0f belt=%.2f m load=%.2f,%.2f m" % [label, 360 + .9 * px_per_m, belt.y - foot.y, c.x, c.y]
+	var line := "foot=640,%.0f belt=%.2f m load=%.2f,%.2f m" % [360 + .9 * px_per_m, belt.y - a._ground_y, c.x, c.y]
 	for arm: int in [3, 7]:
 		var palm: Vector3 = a._parts[arm + 1].to_global(Vector3.DOWN * 21 * a.PX) - a._shoulder(arm)
 		line += " %s palm %.2f m %.0f deg" % ["RL"[int(arm == 7)], palm.length(), rad_to_deg(atan2(palm.y, palm.x))]
-	print(line)
-	if dry or not draw:
-		return
-	# Freeze the match, so drawing costs no ticks.
+	return line
+
+
+# Freezes the match, so drawing costs no ticks.
+func _draw(a: ActiveRagdollFighter, px_per_m: float) -> Image:
 	paused = true
-	view.global_position = foot + Vector3(0, .9, 360.0 / px_per_m / tan(deg_to_rad(15)))
+	var belt := a.pelvis.global_position
+	view.global_position = Vector3(belt.x, a._ground_y + .9, belt.z + 360.0 / px_per_m / tan(deg_to_rad(15)))
 	view.make_current()
 	RenderingServer.render_loop_enabled = true
 	for i in 2:
 		await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [out, label], .92)
+	var image := root.get_texture().get_image()
 	RenderingServer.render_loop_enabled = false
 	paused = false
+	# physics_frame comes before the nodes tick. The pause ate that tick, so start it again.
+	await physics_frame
+	return image
