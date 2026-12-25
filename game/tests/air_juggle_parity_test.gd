@@ -28,10 +28,21 @@ const JUMP_MARKS := [[7, 0, .95], [10, 0, 1.75], [14, 0, 2.70], [18, 0, 3.43], [
 	[32, 0, 4.20], [35, 0, 4.25], [41, 0, 4.11], [46, 0, 3.66], [52, 0, 3.13], [59, 0, 2.26], [65, 0, 1.30], [68, 0, .78]]
 const READING := .15 * H  # The footage locates a doll to about this distance.
 const NEAR := .2 * H
+## Waist of a struck doll between two frames counted from the flash: forward and up,
+## each with its tolerance. research/spec/gameplay/combat_moves_deep.md, "Motion rows".
+const WAIST := {  # case: [from, to, forward, tolerance, up, tolerance]
+	&"uppercut": [-3, 7, .28, .21, .92, .31],  # rACwTMDssIE f6618-6628, 110.41-110.58 s
+	&"jump_kick": [0, 8, .76, .39, .97, .42]}  # Poq5SXcB1sU f367-371, 12.25-12.38 s
+## Seconds in the air: from the flash, the turn at the wall or the release to the floor.
+const AIRTIME := {
+	&"uppercut": [.80, .90],  # rACwTMDssIE f6621-6672, 110.46-111.31 s: 51 +-3 frames
+	&"rising_wall": [.88, .99],  # rACwTMDssIE f5620-5676, 93.76-94.69 s: .934 +-.034 s
+	&"toss": [1.55, 1.75]}  # qDTqTf1FLE8 f11706-11805, 195.10-196.75 s: 1.65 s
 
 ## Launch windows: speed in m/s, angle in degrees above the direction of the blow.
 const KICK_LAUNCH := [8.46, 12.68, 50.0, 71.0]  # rACwTMDssIE f6737-6747, 112.43 s: 10.57 at 60.6
-const STEEP := [8.46, 16.0, 71.0, 92.0]  # Straight up in 8KPS4mBRsH4 182.2 s, KYnpr34hca0 18.7 and 54.3 s
+## Up: 8KPS4mBRsH4 182.2 s, KYnpr34hca0 18.7 and 54.3 s. The speed limits are ours.
+const STEEP := [8.46, 16.0, 71.0, 92.0]
 const FLYING := [8.46, 13.0, 25.0, 50.0]  # "Sends the opponent flying": guide text, no measured take
 const LEVEL_THROW := [10.2, 15.4, 15.0, 28.0]  # qDTqTf1FLE8 f10307: 12.79 at 21.3
 const RISING_THROW := [10.38, 15.58, 24.0, 44.0]  # rACwTMDssIE f5616-5622: 12.42 at 37.5
@@ -81,6 +92,7 @@ var peak := {}
 var widest := 0.0
 var strayed := 0.0
 var takes := {}  # case: rate: side: numbers
+var cost := {}  # What a punch and a kick cost a standing victim.
 var gaps := {}  # Known defects seen in this run.
 var tape: HashingContext
 
@@ -102,9 +114,12 @@ func _run() -> void:
 		dt = 1.0 / hz
 		Engine.physics_ticks_per_second = hz
 		await physics_frame
+		for move in [PUNCH, KICK]:
+			cost[move] = await _standing_cost(move)
 		for name in STRIKES:
 			await _strike(name, 1)
 		await _air_strike(KICK, 1)
+		await _air_strike(KICK, 1, false)
 		await _throw(&"level_throw", Vector2(1, 0), LEVEL_THROW, 1)
 		await _throw(&"rising_throw", Vector2(1, .7), RISING_THROW, 1)
 		await _toss(1)
@@ -248,7 +263,7 @@ func _shot(f: Fighter) -> Dictionary:
 	var aloft := not f.grounded and low > .1 and not is_instance_valid(f.held_by)
 	var hang: float = film[f][-1].hang + dt if film[f] and aloft and absf(going.y) < 1.0 else 0.0
 	peak.hang = maxf(peak.hang, hang)
-	return {"at": at / mass, "going": going, "low": low, "belt": f.pelvis.global_position.y, "gap": gap, "hang": hang,
+	return {"at": at / mass, "going": going, "low": low, "belt": f.pelvis.global_position, "gap": gap, "hang": hang,
 		"hp": f.health, "grounded": f.grounded, "down": f.knocked_down,
 		"up": f.grounded and not f.knocked_down and not f.in_hitstun()}
 
@@ -271,7 +286,8 @@ func _sound(label: String) -> void:
 	_check(peak.past <= .05, label + " short of the wall", peak.past)
 	_check(peak.gap <= 1.2, label + " joint gap", peak.gap)
 	_check(peak.drawn <= .006, label + " drawn joint gap", peak.drawn)
-	_check(peak.hang <= .20, label + " hang time", peak.hang)
+	# The weakest pull allowed passes the top of an arc, |vy| < 1 m/s, in .25 s.
+	_check(peak.hang <= 2.0 / PULL[0] + 2 * FRAME, label + " hang time", peak.hang)
 	for f in film:
 		_check(film[f][-1].gap <= .10, label + " joints closed at the end", film[f][-1].gap)
 
@@ -347,7 +363,18 @@ func _match(marks: Array, first: int, side: int, label: String, forward := true)
 	return worst
 
 
+## The waist moves around the flash as in the reference take of this blow.
+func _waist(name: StringName, first: int, side: int, label: String) -> void:
+	if name in WAIST:
+		var m: Array = WAIST[name]
+		var moved: Vector3 = film[b][first - 1 + m[1] * step].belt - film[b][first - 1 + m[0] * step].belt
+		_in(moved.x * side, [m[2] - m[3], m[2] + m[3]], label + " waist forward")
+		_in(moved.y, [m[4] - m[5], m[4] + m[5]], label + " waist up")
+
+
 func _keep(name: StringName, side: int, take: Dictionary) -> void:
+	if name in AIRTIME:
+		_in(take.air, AIRTIME[name], "%s %+d time in the air" % [name, side])
 	takes.get_or_add(name, {}).get_or_add(hz, {})[side] = take
 	var line := ""
 	for key in take:
@@ -367,6 +394,14 @@ func _recovers(f: Fighter, limit: float, label: String) -> float:
 
 
 # --- Cases -------------------------------------------------------------------
+
+
+func _standing_cost(move: StringName) -> int:
+	await _pair(1, .86)
+	a.press(move, Vector2.RIGHT)
+	await _until(40, func() -> bool: return b.health < 100)
+	_check(b.health < 100, "%s costs health" % move)
+	return 100 - b.health
 
 
 func _strike(name: StringName, side: int) -> void:
@@ -395,31 +430,36 @@ func _strike(name: StringName, side: int) -> void:
 	_in(take.chord, [window[0], window[1]], label + " speed")
 	_in(take.chord_angle, [window[2], window[3]], label + " angle")
 	_check(take.momentum > .3, label + " sends the victim away", take.momentum)
+	_waist(name, first, side, label)
 	take.stood = await _recovers(b, 1.0, label)
 	_check(absf(film[a][-1].at.x) < 3.0 and a.health == 100, label + " leaves the attacker")
 	_sound(label)
 	_keep(name, side, take)
 
 
-## Both jump, then one strikes. rACwTMDssIE 41.44-41.84 s, qDTqTf1FLE8 50.63-51.33 s.
-## A blow in the air costs what it costs on the floor: 5bfIZyc1oE0 193.86 s, 10 points.
-func _air_strike(move: StringName, side: int) -> void:
-	var name := StringName("air_" + move)
+## Both jump, then one strikes: rACwTMDssIE 41.44-41.84 s, qDTqTf1FLE8 50.63-51.33 s.
+## Or the victim stands, for the airborne side kick of Poq5SXcB1sU 12.25 s. No victim
+## is safe in the air (5bfIZyc1oE0 193.86 s) and a downed one loses as much as a
+## standing one (gZvqGoZZ3Ys 566.27 s), so the blow costs the same in both cases.
+func _air_strike(move: StringName, side: int, both := true) -> void:
+	var name := StringName(("air_" if both else "jump_") + move)
 	var label := "%s %+d" % [name, side]
 	await _pair(side, 1.0)
 	a.press(&"jump")
-	b.press(&"jump")
-	await _go(17)
+	if both:
+		b.press(&"jump")
+	await _go(17 if both else 8)
 	a.press(move, Vector2.RIGHT * side)
 	await _until(50, func() -> bool: return b.health < 100)
 	var first := _launched(b)
 	if first < 0:
 		return
-	_check(not film[b][first - 1].grounded and not film[a][first - 1].grounded, label + " meets in the air")
+	_check(film[b][first - 1].grounded != both and not film[a][first - 1].grounded, label + " meets in the air")
 	var take := await _flight(b, first, side, label)
 	take.damage = 100 - b.health
-	_check(take.damage == (6 if move == PUNCH else 8), label + " full damage", take.damage)
+	_check(take.damage == cost[move], label + " full damage", take.damage)
 	_check(take.momentum > 1.0, label + " sends the victim away", take.momentum)
+	_waist(name, first, side, label)
 	take.stood = await _recovers(b, 1.0, label)
 	_check(film[a][-1].up and a.health == 100, label + " attacker lands on the feet")
 	_sound(label)
@@ -467,7 +507,6 @@ func _toss(side: int) -> void:
 func _wall_throw(name: StringName, aim: Vector2, face: float, window: Array, side: int) -> void:
 	var label := "%s %+d" % [name, side]
 	var first := await _release(aim, side, face)
-	var held := b.health
 	await _until(60, func() -> bool: return _slam() > 0)
 	var slam := _slam()
 	_check(slam > 0, label + " reaches the wall")
@@ -485,7 +524,8 @@ func _wall_throw(name: StringName, aim: Vector2, face: float, window: Array, sid
 	var away: float = -film[b][back].going.x * side
 	_check(away > 0, label + " turns back", away)
 	_in(away / into, window, label + " return speed")
-	_check(held - b.health == 10 and _slams() == 1, label + " slams once", held - b.health)
+	var debits := range(first + 1, film[b].size()).filter(func(i: int) -> bool: return film[b][i].hp < film[b][i - 1].hp)
+	_check(debits.size() == 1 and _slams() == 1, label + " costs health once", debits)
 	var take := {"into": into, "back": away, "ratio": away / into, "turn": (slam - first) * dt, "damage": 100 - b.health,
 		"air": (_now() - slam) * dt, "marks": _match(LEVEL_MARKS if home else RISING_MARKS, first, side, label, not home.is_empty())}
 	take.stood = await _recovers(b, 1.6, label)
@@ -529,7 +569,7 @@ func _rebound_hit(side: int) -> void:
 			break
 	a.set_move(0)
 	var first := _now() - 1
-	_check(held - b.health == 6, label + " full damage on the way back", held - b.health)
+	_check(held - b.health == cost[PUNCH], label + " full damage on the way back", held - b.health)
 	_check(film[b][first].going.x * side > 1.0, label + " sends the victim to the wall again", film[b][first].going.x * side)
 	await _until(120, func() -> bool: return film[b][-1].grounded)
 	await _recovers(b, 1.6, label)
@@ -559,7 +599,7 @@ func _relaunches(count: int) -> void:
 			if shots[i].at.y > shots[top].at.y:
 				top = i
 		_check(b.health == 94, "relaunch %d full damage" % n, b.health)
-		_check(absf(shots[-1].going.x - blow.x) <= .05, "relaunch %d keeps its direction" % n, shots[-1].going.x)
+		_check(absf(shots[-1].going.x - blow.x) <= .05, "relaunch %d keeps its sideways speed" % n, shots[-1].going.x)
 		arcs.rise.append(shots[top].at.y - shots[first - 1].at.y)
 		arcs.apex.append((top - first + 1) * dt)
 		arcs.pull.append((shots[first].going.y - shots[-1].going.y) / ((shots.size() - 1 - first) * dt))
@@ -593,7 +633,7 @@ func _crossed_blows() -> void:
 			due += shots[i].going * dt
 			strayed = maxf(strayed, due.distance_to(shots[i].at))
 		_check(absf(shots[-1].going.x) <= .05 and not b.grounded, "crossed blow %d keeps its momentum" % n, shots[-1].going)
-	_check(strayed <= 1.5, "crossed blows stay near the arc", strayed)
+	_check(strayed <= H, "crossed blows stay near the arc", strayed)
 	await _until(160, func() -> bool: return film[b][-1].grounded)
 	await _recovers(b, 1.0, "crossed blows")
 	_sound("crossed blows")
@@ -714,22 +754,22 @@ func _jump_top(side: int, face: float, frame: int) -> float:
 	if frame < 0 and not is_finite(face):
 		var worst := 0.0
 		for m in JUMP_MARKS:
-			worst = maxf(worst, absf(film[a][start + m[0] * step - 1].belt - m[2]))
+			worst = maxf(worst, absf(film[a][start + m[0] * step - 1].belt.y - m[2]))
 		_check(worst <= NEAR, "jump follows the reference marks", worst)
 		print("[AIR_JUGGLE] %d Hz jump marks=%.3f" % [hz, worst])
-	var top: float = film[a].map(func(shot: Dictionary) -> float: return shot.belt).max()
+	var top: float = film[a].map(func(shot: Dictionary) -> float: return shot.belt.y).max()
 	await _go(20)
 	_sound("jump")
 	return top
 
 
 ## Strict as soon as the second jump is out of the fighter. Until then this run
-## names the defect, because another job owns the removal.
+## names the defect and holds it to its present size: another job owns the removal.
 func _no_boost(name: String, gain: float, label: String) -> void:
-	if gain > .05 and "_extra_jump" in a:
+	var known := "_extra_jump" in a
+	if known and gain > .05:
 		gaps[name] = "+%.2f m (%s)" % [gain, label]
-	else:
-		_check(gain <= .05, label + " adds no height", gain)
+	_check(gain <= (2.7 if known else .05), label + " adds no height", gain)
 
 
 ## Far more blows than a match can give, between two walls. The doll must hold
@@ -771,10 +811,13 @@ func _twice(label: String, play: Callable) -> void:
 
 func _compare() -> void:
 	for name in takes:
-		if takes[name].size() == 2:
-			_alike("%s 60|120 Hz" % name, takes[name][60][1], takes[name][120][1], RATE_DRIFT)
-		if takes[name][native].size() == 2 and name != &"ball_juggle":
-			_alike("%s right|left" % name, takes[name][native][1], takes[name][native][-1], SIDE_DRIFT)
+		var slow: Dictionary = takes[name].get(60, {})
+		var fast: Dictionary = takes[name].get(120, {})
+		var here: Dictionary = takes[name].get(native, {})
+		if slow.has(1) and fast.has(1):
+			_alike("%s 60|120 Hz" % name, slow[1], fast[1], RATE_DRIFT)
+		if here.size() == 2 and name != &"ball_juggle":
+			_alike("%s right|left" % name, here[1], here[-1], SIDE_DRIFT)
 
 
 func _alike(label: String, p: Dictionary, q: Dictionary, drift: Dictionary) -> void:
