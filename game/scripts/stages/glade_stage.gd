@@ -214,6 +214,34 @@ class Contacts:
 		_stand_at(fighter, space, safe)
 		return true
 
+	# A limb driven into a corner by the joint motors can stay inside a solid
+	# after the solver has given up. Steer it back out of the face it entered.
+	# Ordinary contacts resolve sooner and never reach this.
+	const LIMB_GRACE := 0.05 # s
+	const LIMB_EXIT := 3.0 # m/s
+
+	static func expel_limbs(fighter: ActiveRagdollFighter, dt: float) -> void:
+		var held := is_instance_valid(fighter.held_by) or is_instance_valid(fighter.carrying) or is_instance_valid(fighter.grip)
+		var space := fighter.get_world_3d().direct_space_state
+		var probe := PhysicsPointQueryParameters3D.new()
+		probe.collision_mask = ActiveRagdollFighter.WORLD
+		for part in fighter._parts:
+			var p := part.global_position
+			probe.position = p
+			if held or space.intersect_point(probe, 1).is_empty():
+				part.set_meta(&"_outside", p)
+				part.set_meta(&"_inside_t", 0.0)
+				continue
+			var inside: float = part.get_meta(&"_inside_t", 0.0) + dt
+			part.set_meta(&"_inside_t", inside)
+			var outside: Vector3 = part.get_meta(&"_outside", p)
+			if inside < LIMB_GRACE or outside.is_equal_approx(p):
+				continue
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(outside, p, ActiveRagdollFighter.WORLD))
+			if not hit.is_empty():
+				var normal: Vector3 = hit.normal
+				part.linear_velocity += normal * maxf(0.0, LIMB_EXIT - part.linear_velocity.dot(normal))
+
 	# Put the whole body back in its standing bind pose. The pose at the moment
 	# of rescue can be stretched or folded, which would leave limbs in the floor.
 	static func _stand_at(fighter: ActiveRagdollFighter, space: PhysicsDirectSpaceState3D, safe: Vector3) -> void:
@@ -329,6 +357,7 @@ class Contacts:
 				continue
 			if rescue_tunnelled(fighter):
 				continue
+			expel_limbs(fighter, dt)
 			if stage.is_out_of_bounds(fighter.pelvis.global_position):
 				fighter.receive_hit(fighter, fighter.health, fighter.pelvis.linear_velocity, false)
 				continue

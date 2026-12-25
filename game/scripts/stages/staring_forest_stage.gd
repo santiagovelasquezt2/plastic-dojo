@@ -173,9 +173,10 @@ class FloorRescue extends Node:
 	func _ready() -> void:
 		process_physics_priority = 1
 
-	func _physics_process(_dt: float) -> void:
+	func _physics_process(dt: float) -> void:
 		var stage := get_parent().get_parent() as Node3D
 		Contacts.contain_props(stage)
 		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
 			if f.get_world_3d() == stage.get_world_3d() and f.can_process() and f.health > 0:
-				Contacts.rescue_tunnelled(f)
+				if not Contacts.rescue_tunnelled(f):
+					Contacts.expel_limbs(f, dt)

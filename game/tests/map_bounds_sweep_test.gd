@@ -204,6 +204,7 @@ func _run_batch(batch: Array, worlds: Array, label: String, span: Vector2) -> vo
 			case.prop.position = case.at
 			view.add_child(case.prop)
 			case.parts = case.prop._parts.duplicate()
+		_clear_spawn(case, span)
 	await physics_frame
 	for case: Case in batch:
 		# Never clear a knockdown here: the pendulum may already have hit a
@@ -230,11 +231,33 @@ func _run_batch(batch: Array, worlds: Array, label: String, span: Vector2) -> vo
 	await physics_frame
 
 
+## Nobody starts inside a wall: slide a case inward until every part is clear.
+func _clear_spawn(case: Case, span: Vector2) -> void:
+	var over := 0.0
+	for part: RigidBody3D in case.parts:
+		var x := part.global_position.x
+		var side := 1.0 if case.at.x > 0 else -1.0
+		var face := span.y if side > 0 else span.x
+		if is_finite(face):
+			over = maxf(over, (x - face) * side + 0.08)
+	if over > 0.0:
+		var root_body: Node3D = case.fighter if case.fighter else case.prop
+		root_body.position.x -= signf(case.at.x) * over
+
+
 func _supported(case: Case, stage: Node3D) -> bool:
 	var hip := case.fighter.pelvis.global_position
 	if case.fighter.pelvis.linear_velocity.length() > 1.5:
 		return true # still moving
-	return not _ray(stage.get_world_3d().direct_space_state, hip, hip + Vector3.DOWN * 1.2, 1 | 2 | 256).is_empty()
+	var space := stage.get_world_3d().direct_space_state
+	if not _ray(space, hip, hip + Vector3.DOWN * 1.2, 1 | 2 | 256).is_empty():
+		return true
+	# Draped over a deck edge: the hip hangs past it while a limb rests on top.
+	for part: RigidBody3D in case.parts:
+		var p := part.global_position
+		if not _ray(space, p, p + Vector3.DOWN * 0.35, 1 | 2 | 256).is_empty():
+			return true
+	return false
 
 
 ## Follow the body's centre from tick to tick. A brief dip into a deck is a hard
