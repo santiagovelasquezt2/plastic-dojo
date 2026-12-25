@@ -139,7 +139,6 @@ var _parts: Array[RigidBody3D] = []
 var _rest: Array[Vector3] = []
 var _parents: Array[int] = []
 var _anchors: Array[Vector3] = []
-var _solved_tick := -1
 var _mass := 0.0
 var _visuals: Dictionary[Node3D, Transform3D] = {}
 var _axis := 0.0
@@ -352,70 +351,95 @@ func _ready() -> void:
 	_staff_query.exclude = own_bodies
 
 
-# The first link callback after each physics step corrects the whole rig.
+# Jolt's iterative stop can overshoot, particularly on a loaded distal
+# link. Project residual angular error around the joint pivot before sync.
 class Link extends RigidBody3D:
+	var proximal: Link
+	var pivot: Vector3
 	var limit: float
 	var knee: bool
+	var projected_frame := -1
 
-	func _integrate_forces(_state: PhysicsDirectBodyState3D) -> void:
-		(get_parent() as ActiveRagdollFighter)._solve_joints(Engine.get_physics_frames())
+	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+		_project(state, Engine.get_physics_frames())
 
-
-# Jolt's iterative solver can leave a stop overshot or a socket open after a
-# hard contact, most on the light distal links. Clamp each hinge, then seat
-# the chain parent-first. No velocity changes here.
-func _solve_joints(tick: int) -> void:
-	if _solved_tick == tick:
-		return
-	_solved_tick = tick
-	var states: Array[PhysicsDirectBodyState3D] = []
-	var poses: Array[Transform3D] = []
-	for part in _parts:
-		var state := PhysicsServer3D.body_get_direct_state(part.get_rid())
-		# A carried doll is posed kinematically by _press_overhead().
-		if not state or part.freeze:
+	func _project(state: PhysicsDirectBodyState3D, tick: int) -> void:
+		if not proximal or projected_frame == tick:
 			return
-		states.append(state)
-		poses.append(state.transform)
-	for i in range(1, _parts.size()):
-		var link := _parts[i] as Link
-		var angle := poses[_parents[i]].basis.x.signed_angle_to(poses[i].basis.x, Vector3.BACK)
-		var side: int = facing if link.knee else 1
-		var clamped := clampf(angle * side, -link.limit, deg_to_rad(7.99) if link.knee else link.limit) * side
+		projected_frame = tick
+		var parent_state := PhysicsServer3D.body_get_direct_state(proximal.get_rid())
+		if not parent_state:
+			return
+		# Callbacks may arrive distal-first after a collision. Resolve the
+		# proximal chain first so later callbacks cannot invalidate this stop.
+		proximal._project(parent_state, tick)
+		var pose := state.transform
+		var angle := parent_state.transform.basis.x.signed_angle_to(pose.basis.x, Vector3.BACK)
+		var side: int = get_parent().facing if knee else 1
+		var clamped := clampf(angle * side, -limit, deg_to_rad(7.99) if knee else limit) * side
 		if angle != clamped:
-			poses[i].basis = poses[i].basis.rotated(Vector3.BACK, clamped - angle)
-	_seat(poses)
-	for i in _parts.size():
-		states[i].transform = poses[i]
+			var offset := pose.basis * pivot
+			pose.basis = pose.basis.rotated(Vector3.BACK, clamped - angle)
+			# During free flight let the joint solver close the anchor gap.
+			# Translating a single link injects centre-of-mass drift.
+			# Keep solving by rotation during the first compressed roll
+			# too. Re-enabling translation on a loaded neck at handoff
+			# can project the head through the floor after contact.
+			var fighter := get_parent() as ActiveRagdollFighter
+			var delta := offset - pose.basis * pivot
+			var near_floor := fighter.grounded and delta.y < 0.0 and pose.origin.y + delta.y < fighter._ground_y
+			var spine_down := (fighter.knocked_down or (fighter._getup_clip != &"" and fighter._getup_clock < 10)) and near_floor and name in [&"Head", &"Torso"]
+			if not fighter._throw_flight and not spine_down and not (fighter._throw_roll and fighter._getup_clock < 10):
+				# FT-1: always enforce the angular stop/knee clamp, then guard
+				# the origin shift and rotated capsule bottom tip against
+				# entering a solid floor or active one-way deck.
+				# Grabbed/carrying pairs follow the grip joint (throw & carry
+				# poses legitimately press limbs toward the floor), so keep the
+				# original unguarded correction for them.
+				if is_instance_valid(fighter.grip) or fighter.held_by != null or fighter.carrying != null:
+					pose.origin += delta
+				else:
+					pose.origin += _safe_shift(state, pose, delta)
+			state.transform = pose
 
-
-## Close every socket in `poses` (one per part, parent-first) without moving
-## the centre of mass, so the correction adds no drift. A standing or fallen
-## doll is lifted rather than letting the correction sink a link into the deck.
-func _seat(poses: Array[Transform3D]) -> void:
-	var before := Vector3.ZERO
-	var after := Vector3.ZERO
-	var lows: Array[float] = []
-	for i in _parts.size():
-		before += poses[i].origin * _parts[i].mass
-		lows.append(_low_point(i, poses[i]))
-		var p := _parents[i]
-		if p >= 0:
-			poses[i].origin = poses[p] * (_anchors[i] - _rest[p]) - poses[i].basis * (_anchors[i] - _rest[i])
-		after += poses[i].origin * _parts[i].mass
-	var shift := (before - after) / _mass
-	var lift := 0.0
-	if grounded:
-		for i in _parts.size():
-			lift = maxf(lift, minf(lows[i], _ground_y) - _low_point(i, poses[i]) - shift.y)
-	shift.y += lift
-	for i in poses.size():
-		poses[i].origin += shift
-
-
-func _low_point(i: int, pose: Transform3D) -> float:
-	var capsule := (_parts[i].get_child(0) as CollisionShape3D).shape as CapsuleShape3D
-	return pose.origin.y - absf(pose.basis.y.y) * (capsule.height * .5 - capsule.radius) - capsule.radius
+	func _safe_shift(state: PhysicsDirectBodyState3D, next_pose: Transform3D, shift: Vector3) -> Vector3:
+		var space := state.get_space_state()
+		if space == null:
+			return shift
+		var mask := collision_mask & (WORLD | PLATFORM | ONE_WAY_SOLID)
+		if mask == 0:
+			return shift
+		var at := state.transform.origin
+		var excl: Array[RID] = [get_rid()]
+		for exc in get_collision_exceptions():
+			if exc is CollisionObject3D:
+				excl.append(exc.get_rid())
+		var query := PhysicsRayQueryParameters3D.new()
+		query.collision_mask = mask
+		query.exclude = excl
+		query.hit_back_faces = false
+		var applied := shift
+		if shift.length_squared() >= 1e-8:
+			query.from = at
+			query.to = at + shift.normalized() * (shift.length() + 0.14)
+			if not space.intersect_ray(query).is_empty():
+				applied = Vector3.ZERO
+		var col := get_child(0) as CollisionShape3D
+		if col and col.shape is CapsuleShape3D:
+			var cap := col.shape as CapsuleShape3D
+			var half := cap.height * 0.5
+			var low_now: Vector3 = at + state.transform.basis.y * (-half if state.transform.basis.y.y >= 0.0 else half)
+			var next_origin := at + applied
+			var low_next: Vector3 = next_origin + next_pose.basis.y * (-half if next_pose.basis.y.y >= 0.0 else half)
+			var top_y := maxf(at.y, low_now.y) + 0.12
+			query.from = Vector3(low_next.x, top_y, low_next.z)
+			query.to = Vector3(low_next.x, low_next.y - 0.05, low_next.z)
+			var hit := space.intersect_ray(query)
+			if not hit.is_empty() and hit.normal.y > 0.55 and hit.position.y <= top_y:
+				var min_y: float = hit.position.y + cap.radius * 0.25
+				if low_next.y < min_y and hit.position.y <= maxf(at.y, low_now.y) + 0.08:
+					applied.y += min_y - low_next.y
+		return applied
 
 
 func _part(id: StringName, x: int, y: float, length_px: float, radius: float, kg: float,
@@ -459,6 +483,8 @@ func _part(id: StringName, x: int, y: float, length_px: float, radius: float, kg
 
 	var parent := bodies[parent_id]
 	_parents.append(_parts.find(parent))
+	body.proximal = parent
+	body.pivot = anchor - body.position
 	body.limit = deg_to_rad(stop - 0.01)
 	body.knee = id.begins_with("Shin")
 	var joint := Generic6DOFJoint3D.new()
@@ -490,9 +516,48 @@ func bind_visual_rig(visual_root: Node3D) -> void:
 
 
 func _sync_visuals() -> void:
+	if _visuals.is_empty():
+		return
+	var poses := seated_poses()
 	for node in _visuals:
 		if is_instance_valid(node):
-			node.global_transform = bodies[node.name].global_transform * _visuals[node]
+			node.global_transform = poses[_parts.find(bodies[node.name])] * _visuals[node]
+
+
+## The pose to draw: one transform per part, every ball joint seated. Jolt lets
+## the light distal bodies leave their sockets for a few ticks on hard contacts,
+## and reference never shows that. Only the drawing is corrected: moving the bodies
+## changes hits, carries, wall jumps and floor contact.
+func seated_poses() -> Array[Transform3D]:
+	var poses: Array[Transform3D] = []
+	for part in _parts:
+		poses.append(part.global_transform)
+	var before := Vector3.ZERO
+	var after := Vector3.ZERO
+	var lows: Array[float] = []
+	for i in _parts.size():
+		before += poses[i].origin * _parts[i].mass
+		lows.append(_low_point(i, poses[i]))
+		var p := _parents[i]
+		if p >= 0:
+			poses[i].origin = poses[p] * (_anchors[i] - _rest[p]) - poses[i].basis * (_anchors[i] - _rest[i])
+		after += poses[i].origin * _parts[i].mass
+	# Spread the correction about the centre of mass, then keep a doll on the
+	# deck from being drawn into it.
+	var shift := (before - after) / _mass
+	var lift := 0.0
+	if grounded:
+		for i in _parts.size():
+			lift = maxf(lift, minf(lows[i], _ground_y) - _low_point(i, poses[i]) - shift.y)
+	shift.y += lift
+	for i in poses.size():
+		poses[i].origin += shift
+	return poses
+
+
+func _low_point(i: int, pose: Transform3D) -> float:
+	var capsule := (_parts[i].get_child(0) as CollisionShape3D).shape as CapsuleShape3D
+	return pose.origin.y - absf(pose.basis.y.y) * (capsule.height * .5 - capsule.radius) - capsule.radius
 
 
 func set_move(axis: float, running := false) -> void:
@@ -2487,15 +2552,11 @@ func _press_overhead(dt: float) -> void:
 	if _direction.y > 0 and action == &"throw":
 		roll *= 1.0 - release
 	var rotation := Basis(Vector3.BACK, roll)
-	var poses: Array[Transform3D] = []
 	for i in carrying._parts.size():
+		var link := carrying._parts[i]
 		var rest := carrying._rest[i] - carrying._rest[0]
 		var start := _lift_start[i].translated(pelvis.global_position)
-		poses.append(start.interpolate_with(Transform3D(rotation, anchor + rotation * rest), lift))
-	# Blending position and rotation separately opens the sockets mid-lift.
-	carrying._seat(poses)
-	for i in poses.size():
-		carrying._parts[i].global_transform = poses[i]
+		link.global_transform = start.interpolate_with(Transform3D(rotation, anchor + rotation * rest), lift)
 
 
 # G5387–5411. Track the midpoint between the two grips and the
