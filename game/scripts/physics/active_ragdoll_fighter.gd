@@ -49,6 +49,8 @@ const LOAD_TURN_DAMP := 48.0
 const LOAD_TURN_MAX := 260.0  # rad/s^2
 const LOAD_BRACE := 460.0  # 1/s^2, waist and neck of the held body
 const LOAD_BRACE_DAMP := 30.0
+const LOAD_HIP := 160.0  # 1/s^2, soft: the legs still trail and swing
+const LOAD_HIP_DAMP := 14.0
 const AIM_RATE := 12.0  # rad/s of right-stick aim during a wind-up
 # Lead upper/lower and rear upper/lower arm, world degrees, with the rim in both hands.
 const POT_HOLD: Array[float] = [-76.0, -206.0, 75.0, 205.0]
@@ -3121,6 +3123,16 @@ func _turn_load(twist: float, mix: float, dt: float) -> void:
 				/ (1.0 / trunk[i].inertia.z + 1.0 / trunk[i - 1].inertia.z)
 		trunk[i].apply_torque_impulse(brace)
 		trunk[i - 1].apply_torque_impulse(-brace)
+	# The hips have no motor either, and free legs fold up over the head. On film
+	# they trail in line with the trunk (4FBm7 224.8-226.6 s).
+	for i: int in [5, 9]:
+		var thigh := carrying._parts[i]
+		var bend := angle_difference(carrying.pelvis.rotation.z, thigh.rotation.z)
+		var rate := PhysicsServer3D.body_get_direct_state(thigh.get_rid()).angular_velocity.z - states[0].angular_velocity.z
+		var pull := Vector3.BACK * (-bend * LOAD_HIP - rate * LOAD_HIP_DAMP) * mix * dt \
+				/ (1.0 / thigh.inertia.z + 1.0 / carrying.pelvis.inertia.z)
+		thigh.apply_torque_impulse(pull)
+		carrying.pelvis.apply_torque_impulse(-pull)
 
 
 ## Limbs of a whirled body cross up to .3 m in a tick, deeper than a contact
