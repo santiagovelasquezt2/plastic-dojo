@@ -160,6 +160,7 @@ func _ready() -> void:
 	arena.camera.h_offset = 0
 	arena.camera.v_offset = 0
 	arena.camera.global_position = Vector3(0, 1.18, 3.2)
+	arena.camera.reset_physics_interpolation()
 	_show_card(0, true)
 
 

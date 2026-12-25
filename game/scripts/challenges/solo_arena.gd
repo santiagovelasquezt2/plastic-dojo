@@ -79,6 +79,9 @@ func setup(stage_id: String, guide := false, track := false) -> void:
 	if guide:
 		_spawn(BAO, Vector3(1.42, .16, 0), -1)
 	elif track and camera.has_method("set_fighters"):
+		# The stage was scaled after the lens entered the tree; keep the
+		# tracker's unit, unrotated basis exactly as in a match.
+		camera.global_basis = Basis.IDENTITY
 		camera.reset_tracking(camera.global_position - Vector3(camera.h_offset, camera.v_offset, 0))
 		camera.set_fighters(fighters)
 		camera.frame_opening(true)

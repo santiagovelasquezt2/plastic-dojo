@@ -29,6 +29,11 @@ func build() -> void:
 	focus.append(zone)
 
 
+# Reference (1ueveCIqD-Q) follows the fighters and lets the hill leave the frame.
+func camera_targets() -> Array[Node3D]:
+	return []
+
+
 func respawn() -> void:
 	super()
 	_set_holder(-1)
