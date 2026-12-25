@@ -419,7 +419,7 @@ func _lotus(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 	var float_y := .021 * sin(t * .11 + side)
 	# Open the mudra wide: horizontal on the entry sweep, then splayed
 	# palms as the levitation settles.
-	palm = palm.lerp(Vector3(side * (.28 + .26 * open), .30 - .1 * open + float_y, .19), lift)
+	palm = palm.lerp(Vector3(side * (.28 + .26 * open), .31 - .1 * open + float_y, .19), lift)
 	palm = palm.lerp(Vector3(side * .14, .33, .24), draw)
 	_reach(leg.label, _pelvis.global_position + palm, Vector3(side, -1, .22), _frontal)
 

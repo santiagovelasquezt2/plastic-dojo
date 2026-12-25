@@ -102,6 +102,11 @@ func _cue(kind: StringName, _point: Vector3) -> void:
 		contacts.append(video_frame)
 
 
+# The hand limits below were set from a hip node 10.4 build units above the physics hip, where
+# the legs were built 8% too long. The node is on the pivot now. Measure from the same body point.
+const HAND_DATUM := 10.4 * 1.70 / 335.0
+
+
 func _lotus() -> void:
 	await _begin("meditate")
 	var hips := p1.get_node("FighterP1/Pelvis") as Node3D
@@ -118,7 +123,7 @@ func _lotus() -> void:
 			var shin := hips.get_node("Thigh%s/Shin%s" % [side, side]) as Node3D
 			var foot := shin.get_node("Foot" + side) as Node3D
 			var hand := hips.get_node("Torso/UpperArm%s/LowerArm%s/Hand%s" % [side, side, side]) as Node3D
-			var relative := hand.global_position.y - hips.global_position.y
+			var relative := hand.global_position.y - hips.global_position.y - HAND_DATUM
 			min_fold = minf(min_fold, absf(shin.rotation_degrees.z))
 			_check((foot.global_position.x - hips.global_position.x) * (1 if side == "L" else -1) < 0, "crossed ankles")
 			_check(hand.global_position.y < p1.bodies.Head.global_position.y, "hand below head", relative)
