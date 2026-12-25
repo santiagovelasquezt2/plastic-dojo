@@ -28,14 +28,28 @@ const BASE := 0.55
 const SIDES := 48
 ## Section points of the cavity: the floor and the inner wall below the lip.
 const CAVITY := 13
+## f7fM3VLyGVg 47 to 48 s (stages_all M4, windmill_4.jpg) and 79 s: at a goal
+## the cavity fills with warm white light that blooms over the far rim. Cavity
+## centre (254, 247, 210), body (202, 178, 112). Later in the "Score!" time
+## there is no light (f7fM3VLyGVg 23 s). The life is an estimate.
+const FLASH := Color("fff7d2")
+const FLASH_LIFE := 1.0
 var use_stage_mesh := false
 var woven := false
 ## Half-width of the mouth that scores.
 var radius := 1.1
 var bowl: MeshInstance3D
+var _flash: MeshInstance3D
+var _flash_ticks := 0
+var _flash_total := 1
 
 
 func _ready() -> void:
+	# The light is on the axis of the bowl, so the near wall hides its lower
+	# half. It shows in the cavity and above the rim.
+	_flash = Parts.glow(self, Vector3.UP * .05, Vector2(2.3, 1.5) * rim_radius(), FLASH)
+	_flash.name = "Flash"
+	_flash.hide()
 	if woven and not use_stage_mesh:
 		# Stacked wicker coils leave a hollow interior even at grazing angles.
 		for i in 14:
@@ -58,6 +72,30 @@ func _ready() -> void:
 		bowl.material_override = glaze
 		add_child(bowl)
 		_shape()
+
+
+## The goal light: full at the goal, then it fades.
+func flash() -> void:
+	_flash_total = maxi(1, roundi(FLASH_LIFE * Engine.physics_ticks_per_second))
+	_flash_ticks = _flash_total
+	_light()
+
+
+## 1 at a goal, 0 when the light is out.
+func flash_strength() -> float:
+	return float(_flash_ticks) / _flash_total
+
+
+func _physics_process(_dt: float) -> void:
+	if _flash_ticks > 0:
+		_flash_ticks -= 1
+		_light()
+
+
+func _light() -> void:
+	var strength := flash_strength()
+	_flash.visible = strength > 0
+	_flash.material_override.albedo_color = Color(FLASH, strength)
 
 
 ## The colour of the cavity as a multiple of the body colour.

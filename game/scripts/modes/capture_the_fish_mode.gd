@@ -212,6 +212,7 @@ func in_flight(_dt: float) -> void:
 			fighters[thrower].audio_cue.emit(&"fish_goal", basket.global_position)
 			VoiceBank.cue(&"score.fish", {owner = self, priority = 2})
 			callout.announce(thrower, RETURN_DELAY)
+			basket.flash()
 			_take_fish()
 
 

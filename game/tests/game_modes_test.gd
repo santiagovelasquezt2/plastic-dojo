@@ -353,6 +353,8 @@ func _dunk(arena: Node, seat: int) -> void:
 ## - "Score!" shows from frame 2351 to 2426 and from 2751 to 2826: 2.503 s.
 ##   It is white, under the panel of the scorer: x 135 to 212, y 103 to 138 at
 ##   1280x720 (research frame 0015). There is no label at the bowl.
+## - 47 to 48 s (stages_all M4, windmill_4.jpg) and 79 s: the cavity of the
+##   bowl glows warm white at a goal. 23 s: no glow later in the "Score!" time.
 ## - The fish is gone in that time. It then falls from above the picture: it
 ##   is in view by frame 2433 (2.736 s) and at ground level at frames 2465 to
 ##   2466 and 2866 to 2867 (3.804 to 3.871 s after the goal).
@@ -369,9 +371,16 @@ func _fish_return(arena: Node, rate: int) -> void:
 	var box: Rect2 = callout.box()
 	_check(absf(box.position.x - 135) < 4 and absf(box.end.x - 212) < 4
 			and absf(box.position.y - 103) < 4 and absf(box.end.y - 138) < 4, "Score! is under the P1 panel: %s" % box)
-	_check(mode.basket.find_children("*", "Label3D", true, false).is_empty()
-			and mode.basket.find_children("*", "MeshInstance3D", true, false).size() == 1,
-			"no label and no halo at the bowl")
+	_check(mode.basket.find_children("*", "Label3D", true, false).is_empty(), "no label at the bowl")
+	var light: MeshInstance3D = mode.basket.get_node("Flash")
+	var glow: Color = light.material_override.albedo_color
+	var across: float = mode.basket.rim_radius() * 2.0
+	_check(light.visible and mode.basket.flash_strength() > .9 and glow.a > .9
+			and glow.r > .95 and glow.g > .9 and glow.b > .7 and glow.b < glow.g
+			and light.material_override.blend_mode == BaseMaterial3D.BLEND_MODE_ADD,
+			"the bowl glows warm white at the goal: %s" % glow)
+	_check(light.mesh.size.x < across * 1.3 and light.mesh.size.y < across
+			and light.position.length() < .2, "the light stays at the mouth of the bowl: %s" % light.mesh.size)
 	_tap(KEY_H)
 	await physics_frame
 	_check(mode.carrier == -1 and not arena.fighters[0].holding_prop, "no fish to grab while it is away")
@@ -382,6 +391,8 @@ func _fish_return(arena: Node, rate: int) -> void:
 	var back := -1.0
 	var landed := -1.0
 	var hidden_with_label := true
+	var light_at_half := -1.0
+	var light_off := -1.0
 	var rebound := 0.0
 	var drift := 0.0
 	var elapsed := 0.0
@@ -390,6 +401,10 @@ func _fish_return(arena: Node, rate: int) -> void:
 		elapsed = float(arena.sim_tick - goal_tick) / rate
 		if label_off < 0 and not callout.visible:
 			label_off = elapsed
+		if light_at_half < 0 and elapsed >= .5:
+			light_at_half = mode.basket.flash_strength()
+		if light_off < 0 and not light.visible:
+			light_off = elapsed
 		if back < 0 and fish.visible:
 			back = elapsed
 			_check(fish.global_position.y > mode.basket.global_position.y + 4.0 and fish.linear_velocity.y <= 0,
@@ -403,6 +418,8 @@ func _fish_return(arena: Node, rate: int) -> void:
 			drift = maxf(drift, absf(fish.global_position.x - mode.origin.x))
 	var tick := 1.5 / rate
 	_check(absf(label_off - 2.503) < .05, "Score! shows for 2.5 s: %.3f" % label_off)
+	_check(light_at_half > .3 and light_at_half < .7 and light_off > .8 and light_off < label_off - 1.0,
+			"the goal light fades and is out before Score! goes: %.2f at 0.5 s, off at %.2f s" % [light_at_half, light_off])
 	_check(hidden_with_label and back >= label_off - tick and back <= 2.736 + tick,
 			"the fish is away while Score! shows and is in view by 2.736 s: %.3f" % back)
 	_check(landed >= 3.804 - tick and landed <= 3.871 + tick, "the fish is on the ground 3.80 to 3.87 s after the goal: %.3f" % landed)
