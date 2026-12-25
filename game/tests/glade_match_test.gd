@@ -152,15 +152,18 @@ func _check_controls(arena: Node, rate: int) -> void:
 	arena.fighters[0].health = 0
 	await physics_frame
 	_check(arena.hud.scores[1] == 1 and arena.hud.banner != "KO", "KO scores without a banner")
-	for tick in range(rate * 2):
+	# Only P1 returns, about 3 s later, to its own mark. P2 and the camera play on.
+	var survivor: Fighter = arena.fighters[1]
+	for tick in range(rate * 4):
 		await physics_frame
 		if arena.fighters[0].health > 0:
 			break
 	_check(arena.hud.health[0] == 1 and arena.hud.scores[1] == 1, "respawn")
-	_check_framing(arena)
+	_check(arena.fighters[1] == survivor, "the other fighter is not replaced")
+	_check(absf(arena.fighters[0].pelvis.global_position.x - arena._spawn_point(0).x) < .3, "returns to its mark")
 	for tick in range(rate / 2):
 		await physics_frame
-	_check_framing(arena)
+	_check(arena.fighters[0].grounded and arena.fighters[0].health == 100, "standing after the return")
 
 
 func _check_entry() -> void:

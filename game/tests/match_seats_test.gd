@@ -299,11 +299,13 @@ func _scores() -> void:
 	arena.fighters[1].receive_hit(arena.fighters[2], 100, Vector3.UP, false)
 	await physics_frame
 	_check(arena.mode.scores == PackedInt32Array([0, 0, 10, 2]), "damage remainder and knockout")
-	for frame in 2 * hz:
+	var others := [arena.fighters[0], arena.fighters[2], arena.fighters[3]]
+	for frame in 4 * hz:
 		if arena._bot_life > 0:
 			break
 		await physics_frame
-	_check(arena._bot_life == 1 and arena.fighters.size() == 4 and arena.hud.health[1] == 1, "full lineup respawn")
+	_check(arena._bot_life == 1 and arena.fighters.size() == 4 and arena.hud.health[1] == 1, "KO'd seat respawn")
+	_check([arena.fighters[0], arena.fighters[2], arena.fighters[3]] == others, "the other three are not replaced")
 	arena.fighters[2].receive_hit(arena.fighters[3], 9, Vector3.UP, false)
 	await physics_frame
 	_check(arena.mode.scores[3] == 3, "P4 damage remainder survives respawn")

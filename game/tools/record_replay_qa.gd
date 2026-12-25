@@ -503,10 +503,9 @@ func _drive() -> void:
 		_frame_replay(float(tick) / steps)
 	if number == 46:
 		arena.hud.enemy_health = arena.fighters[1].health / 100.0
-	if number == 65 and arena._reset_delay > 0:
+	if number == 65 and arena._respawn_ticks.count(0) < arena._respawn_ticks.size():
 		# The cut stays on the other exchange through each individual KO.
-		# Let Deathmatch award the point, then skip its full-lineup reset.
-		arena._reset_delay = 0
+		# Deathmatch has awarded the point. Hide the banner and keep P2 in.
 		arena.hud.banner = ""
 		if arena.fighters[1].health == 0:
 			arena.fighters[1].health = 100
