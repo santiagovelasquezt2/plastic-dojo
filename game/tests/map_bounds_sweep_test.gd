@@ -39,6 +39,7 @@ class Case:
 	var parts: Array = []
 	var inside := {}
 	var under := {} # part -> [height of the solid top it crossed, ticks below it]
+	var beyond := {} # part -> ticks past an end wall
 	var seen := {} # part -> position last tick
 	var faults := {}
 	var legal_ko := false
@@ -221,6 +222,15 @@ func _run_batch(batch: Array, worlds: Array, label: String, span: Vector2) -> vo
 		await physics_frame
 		for i in batch.size():
 			_watch(batch[i], worlds[i], label, span)
+	# A fighter tipping over an edge has nothing below for a moment. Look again
+	# half a second later: by then one that hovers is the only one still there.
+	var airborne := batch.any(func(c: Case) -> bool:
+		return c.fighter and c.fighter.health > 0 and not _supported(c, worlds[batch.find(c)]))
+	if airborne:
+		for _t in roundi(0.5 * hz):
+			await physics_frame
+			for i in batch.size():
+				_watch(batch[i], worlds[i], label, span)
 	for i in batch.size():
 		var case: Case = batch[i]
 		if case.fighter:
@@ -279,7 +289,11 @@ func _watch_decks(case: Case, space: PhysicsDirectSpaceState3D) -> void:
 	if p.y > case.deck_y:
 		case.deck_y = -INF
 	elif p.y < case.deck_y - 0.35:
-		case.faults["fell through a deck"] = true
+		# With no deck overhead it went over the edge rather than through.
+		if _ray(space, p, Vector3(p.x, case.deck_y + 0.3, p.z), 2 | 256).is_empty():
+			case.deck_y = -INF
+		else:
+			case.faults["fell through a deck"] = true
 	case.last = p
 
 
@@ -296,7 +310,11 @@ func _watch(case: Case, stage: Node3D, label: String, span: Vector2) -> void:
 			return # lost equipment; bot_pickups.gd collects it
 		if not p.is_finite() or absf(p.z) > 0.05:
 			case.faults["left the plane"] = true
-		if p.x < span.x - 0.02 or p.x > span.y + 0.02:
+		# This runs before the stage's own tick, so the overshoot its guard is
+		# about to correct shows for one tick. Two in a row is an escape.
+		var past := p.x < span.x - 0.02 or p.x > span.y + 0.02
+		case.beyond[part] = case.beyond.get(part, 0) + 1 if past else 0
+		if case.beyond[part] >= 2:
 			case.faults["%s past the wall" % part.name] = true
 		# The centre of a limb or prop belongs outside every solid.
 		var query := PhysicsPointQueryParameters3D.new()
