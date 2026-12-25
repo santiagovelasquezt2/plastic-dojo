@@ -1324,11 +1324,15 @@ def alternate_leg(s,side):
         # cOZ 39.62: a low slope from the ankle to the toe, with one raised
         # band across it that ends in a lip above the toe cap.
         def vamp(x,y,z,a):
-            band = .5*(math.tanh((z-12)/.45)-math.tanh((z-20.5)/.45))*min(1,max(0,(415-y)/4))
-            return turnout(x+1.2*band*sin(a),y-1.9*band,z+.7*band,a)
+            # It lies on top only. The low toe carries on in front of it.
+            band = .5*(math.tanh((z-13)/.4)-math.tanh((z-19.5)/.4))
+            band *= .5-.5*math.tanh((abs(math.atan2(sin(a),cos(a)))-.95)/.12)
+            band *= min(1,max(0,(412-y)/5)) # Never lifts the toe off the sole.
+            return turnout(x,y-1.5*band,z+.3*band,a)
+        # The top line runs straight from the ankle down to a low toe.
         loft(foot,'Instep',shoe,[(385.4,4.9,5.3,26*s),(386.6,5.8,6.2,26*s),(391,6.2,6.9,26*s,.5),
-             (397,7.6,10,26.6*s,2.8),(401,9.6,14,27.4*s,5.4),(405,11.8,17.6,28*s,7.8),
-             (409,13.8,20.4,28.8*s,9.3),(412.4,15.1,21.5,29*s,10),(414.6,15.4,21.6,29*s,10),(416,14.4,20.6,29*s,10)],10,72,vamp)
+             (396,7.2,9.6,26.5*s,2.6),(401,9,12.95,27.2*s,4.65),(405,11.2,15.8,28*s,6.2),
+             (409,13.5,18.85,28.7*s,7.95),(412,15,20.8,29*s,9.4),(414.6,15.4,21.6,29*s,10),(416,14.4,20.6,29*s,10)],12,80,vamp)
         loft(foot,'Sole',sole,[(414.2,14,21,29*s,10),(415.2,18.1,23.6,29*s,10),(418,17.9,23.4,29*s,10),
              (420,13.7,22,29*s,10)],1,24,turnout)
         return
