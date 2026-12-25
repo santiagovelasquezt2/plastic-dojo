@@ -4,6 +4,7 @@ extends RefCounted
 
 const ContactShadow := preload("res://scenes/characters/contact_shadow.gd")
 
+const OPEN_HANDS := preload("res://assets/characters/open_hands.glb") # tools/blender/open_hand.py
 const FIST_YAW := deg_to_rad(19.0) # YAW in tools/blender/fist_retail.py
 
 var _pose: Dictionary[Node3D, Transform3D] = {}
@@ -23,6 +24,11 @@ var _shell_rest: Dictionary[Node3D, Transform3D] = {}
 var _rest := 0.0
 var _rest_facing: int
 var _open := 0.0 # Turn of the chest and face toward the camera.
+var _palms: Array[MeshInstance3D] = []
+var _fists: Array[MeshInstance3D] = []
+var _spread := false
+var _block := 0.0
+var _block_facing: int
 
 
 class Leg:
@@ -133,13 +139,88 @@ static func fold_arm(upper: Node3D, lower: Node3D, hand: Node3D, elbow: Vector3,
 	var l := Basis(Quaternion(hand.position.normalized(), wrist.normalized()))
 	upper.global_basis = upper.global_basis.slerp(u, weight)
 	lower.global_basis = forearm.slerp(l, weight)
-	# The hand hangs along -Y with its back turned FIST_YAW to the front.
-	var side := signf(upper.position.x)
+	hand.global_basis = fist.slerp(_hand_basis(signf(upper.position.x), wrist, knuckles), weight)
+
+
+# The hand hangs along -Y with its back turned FIST_YAW to the front.
+static func _hand_basis(side: float, wrist: Vector3, knuckles: Vector3) -> Basis:
 	var back := Vector3(side * cos(FIST_YAW), 0, sin(FIST_YAW))
 	var bind := Basis(back, Vector3.UP, back.cross(Vector3.UP))
 	var along := -wrist.normalized()
 	var out := knuckles.slide(along).normalized()
-	hand.global_basis = fist.slerp(Basis(out, along, out.cross(along)) * bind.inverse(), weight)
+	return Basis(out, along, out.cross(along)) * bind.inverse()
+
+
+# Reference opens both hands for exactly as long as the block shield is held, with
+# no frame in between (5bfIZyc1oE0 242.9-244.1 s). The hand nearest the camera
+# rises with its palm to the shield. The far one shows its palm to the camera.
+func _block_hands(fighter: ActiveRagdollFighter, dt: float) -> void:
+	var block := fighter.action == &"guard" and fighter._hold and not fighter.held_prop
+	if block and _palms.is_empty() and _fists.is_empty():
+		_fit_palms()
+	if block != _spread:
+		_spread = block
+		for part in _palms:
+			part.visible = block
+		for part in _fists:
+			part.visible = not block
+	# The fists stay out in front for a moment as the shield drops (243.48 s).
+	# Strikes and hits take the arms back faster.
+	var struck := not block and (fighter.action not in [&"", &"guard"] or fighter.in_hitstun() or fighter.knocked_down)
+	_block = move_toward(_block, 1.0 if block else 0.0, dt * (18.0 if block or struck else 6.0))
+	if fighter.held_prop or fighter.carrying:
+		_block = 0.0
+	if _block == 0.0:
+		return
+	if block:
+		_block_facing = fighter.facing
+	var mirror := Vector3(_block_facing, 1, 1)
+	for leg in _legs:
+		var near := (leg.label == "R") == (_block_facing > 0)
+		var elbow := Vector3(.15, -.085, .1) if near else Vector3(.0, -.17, .07)
+		var wrist := Vector3(.15, .055, .06) if near else Vector3(.17, .03, .09)
+		var back := Vector3(-1, .5, .55) if near else Vector3(-.25, .2, -1)
+		fold_arm(leg.upper, leg.lower, leg.hand, elbow * mirror, wrist * mirror, back * mirror, smoothstep(0.0, 1.0, _block))
+		if block:
+			var forearm := (leg.hand.global_position - leg.lower.global_position).normalized()
+			var bend := Vector3(0, .5, 0) if near else Vector3(.1, .1, .3)
+			leg.hand.global_basis = _hand_basis(signf(leg.upper.position.x), forearm + bend * mirror, back * mirror)
+
+
+# Paint the open hands with whatever the fists wear. Editor hands with extra
+# parts (boxing gloves, wraps, claws) keep their own shape.
+func _fit_palms() -> void:
+	var source := OPEN_HANDS.instantiate()
+	for leg in _legs:
+		var skin: MeshInstance3D
+		var glove: MeshInstance3D
+		var extra := false
+		for part in leg.hand.get_children():
+			var label := String(part.name)
+			if label.begins_with("Fist"):
+				skin = part
+			elif label.begins_with("Glove"):
+				glove = part
+			elif not label.begins_with("WristBall"):
+				extra = true
+		if not skin or extra:
+			continue
+		# A full glove hides the fingers too, a fingerless one only the palm.
+		var full := glove != null and glove.get_aabb().size.y > .18
+		for label: String in ["Palm", "Fingers"]:
+			var part := source.get_node(label + leg.label) as MeshInstance3D
+			part.owner = null
+			part.reparent(leg.hand, false)
+			var dress := glove if glove and (full or label == "Palm") else skin
+			part.material_override = dress.material_override
+			part.layers = dress.layers
+			part.cast_shadow = dress.cast_shadow
+			part.hide()
+			_palms.append(part)
+		for part: MeshInstance3D in [skin, glove]:
+			if part and part.visible:
+				_fists.append(part)
+	source.free()
 
 
 func _standing_guard(fighter: ActiveRagdollFighter, front: bool, armed: bool, dt: float) -> void:
@@ -671,6 +752,7 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 		_brace(fighter)
 	_age += dt
 	_standing_guard(fighter, front or turning, armed, dt)
+	_block_hands(fighter, dt)
 	if fighter.action == &"firefly" or fighter._coast_tick >= 0:
 		_firefly(fighter)
 	elif _slam_age >= 0:
