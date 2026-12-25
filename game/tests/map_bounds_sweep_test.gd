@@ -47,6 +47,7 @@ class Case:
 	var faults := {}
 	var legal_ko := false
 	var last := Vector3.INF
+	var deck_low := 0 # readings in a row well below that deck
 	var deck_inner := false # that crossing was clear of the deck's ends
 	var deck_y := -INF # top of a deck the body has passed through from above
 
@@ -309,14 +310,18 @@ func _watch_decks(case: Case, space: PhysicsDirectSpaceState3D) -> void:
 				case.deck_inner = [-0.35, 0.35].all(func(dx: float) -> bool:
 					var at: Vector3 = hit.position + Vector3(dx, 0.4, 0)
 					return not _ray(space, at, at + Vector3.DOWN * 0.8, 2 | 256).is_empty())
+	# This reads the pose before the stage's own tick. The guard acts in it, so
+	# only a hip that is still below on the next reading has fallen through.
+	case.deck_low = case.deck_low + 1 if p.y < case.deck_y - 0.35 else 0
 	if p.y > case.deck_y:
 		case.deck_y = -INF
-	elif p.y < case.deck_y - 0.35:
+	elif case.deck_low >= 2:
 		# Near an end, with no deck overhead, it went over the edge instead.
 		if not case.deck_inner and _ray(space, p, Vector3(p.x, case.deck_y + 0.3, p.z), 2 | 256).is_empty():
 			case.deck_y = -INF
 		else:
-			case.faults["fell through a deck"] = true
+			case.faults["fell through a deck"] = "%.2f m below, guard fired %d times" % [
+				case.deck_y - p.y, body.get_meta(&"deck_catches", 0)]
 	case.last = p
 
 
