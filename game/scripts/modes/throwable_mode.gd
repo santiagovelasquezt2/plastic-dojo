@@ -11,9 +11,12 @@ var previous: Vector3
 
 func respawn() -> void:
 	super()
-	for i in fighters.size():
-		fighters[i].prop_thrown.connect(_throw.bind(i))
 	reset_prop()
+
+
+func respawn_seat(i: int) -> void:
+	super(i)
+	fighters[i].prop_thrown.connect(_throw.bind(i))
 
 
 func reset_prop() -> void:

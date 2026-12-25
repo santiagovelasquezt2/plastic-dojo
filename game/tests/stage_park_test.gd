@@ -35,10 +35,14 @@ func _contact(u: float, v: float, node: String, layer: int) -> void:
 func _geometry() -> void:
 	for x in [73, 102, 320, 475, 504]:
 		_contact(x, 325, "Floor", 1)
-	# The roots hide the seat boards. Check both ends of each usable ledge.
+	# Reference has no bench under the eaves (vI8rW2C8cbY 35 s; research
+	# city_park_1.jpg). The old seat line is open air above the paving.
 	for offset in [-14, 0, 14]:
-		_contact(87 + offset, 303, "LeftBench", 2)
-		_contact(490 + offset, 303, "RightBench", 2)
+		for u in [87 + offset, 490 + offset]:
+			var seat := _point(u, 303)
+			_check(_ray(seat + Vector3.UP * 0.1, seat - Vector3.UP * 0.1, 0xFFFFFFFF).is_empty()
+				and _ray(seat - Vector3.UP * 0.1, seat + Vector3.UP * 0.1, 0xFFFFFFFF).is_empty(),
+				"No seat contact at %s" % u)
 	for x in [-87, 0, 90, 101.75]:
 		_contact(x, 157 + x*47.0/102, "LeftRoof", 2)
 	for x in [475.25, 487, 548, 640, 664]:
@@ -107,11 +111,11 @@ func _finishes() -> void:
 			_check(bounds.position.x <= _point(73, 325).x and bounds.end.x >= _point(504, 325).x
 					and bounds.position.z < 0 and bounds.end.z > 0, "Paving spans lane")
 	for seat in ["LeftBench", "RightBench"]:
-		var deck := stage.get_node(seat) as StaticBody3D
-		_check(deck.is_in_group("one_way_platform"), "Seat contacts " + seat)
-		for part in deck.get_children():
-			if part is MeshInstance3D:
-				_check(not part.visible, "Hidden seat boards " + seat)
+		_check(not stage.has_node(seat), "No " + seat)
+	var decks := stage.get_tree().get_nodes_in_group("one_way_platform").filter(
+		func(deck: Node) -> bool: return stage.is_ancestor_of(deck))
+	_check(decks.size() == 2 and stage.get_node("LeftRoof") in decks and stage.get_node("RightRoof") in decks,
+		"The two roofs are the only one-way decks")
 
 
 func _traverse(name: String, pos: Vector3, slope: float, rate: int) -> void:

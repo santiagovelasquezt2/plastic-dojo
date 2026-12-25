@@ -4,6 +4,17 @@ extends SceneTree
 const EDITOR := preload("res://scenes/ui/character_editor.tscn")
 const LESSON := preload("res://scenes/challenges/solo_tutorial.tscn")
 const SOURCE := "../research/motion/menu_editor_poses/keyposes.json"
+const Editor := preload("res://scripts/ui/character_editor.gd")
+const PAD := 4
+# The editor turn (https://www.youtube.com/watch?v=cOZJkHw1MEw 563.50 to
+# 566.83 s, study ticks 101 to 301) is three eased approaches: to +52 degrees
+# from tick 108, to -57 degrees from tick 180 and to the front from tick 231.
+# That is a held direction, not a clip: the figure faces the front at 520,
+# 523, 543 and 563 s of the same page. The test thus plays the inferred stick
+# and compares the figure with every measured sample. The study's own turn
+# estimate is good to 1.44 degrees, and its tolerance is 12 degrees.
+const TURN_FIT := 6.0
+const TURN_RMS := 2.0
 
 var hz: int
 var step: int
@@ -13,6 +24,9 @@ var checks := 0
 var failures := 0
 var max_bearing := 0.0
 var max_position := 0.0
+var max_turn := 0.0
+var turn_squares := 0.0
+var turn_samples := 0
 var registration := {}
 
 
@@ -43,8 +57,8 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = hz
 	await _editor()
 	await _tutorial()
-	print("[MENU_EDITOR_POSES] %s %d Hz checks=%d failures=%d max bearing=%.3f deg max root=%.4f m" % [
-		"PASS" if failures == 0 else "FAIL", hz, checks, failures, max_bearing, max_position])
+	print("[MENU_EDITOR_POSES] %s %d Hz checks=%d failures=%d max bearing=%.3f deg max root=%.4f m max turn=%.2f deg" % [
+		"PASS" if failures == 0 else "FAIL", hz, checks, failures, max_bearing, max_position, max_turn])
 	quit(int(failures > 0))
 
 
@@ -88,8 +102,16 @@ func _pose(rig: Node3D, tick: float, anchor := 0.0) -> void:
 	var actual := pelvis.position - Vector3.RIGHT * anchor
 	if tick < 302:
 		actual += rig.position # Include registration to the case floor.
-		var yaw := lerpf(_yaw(a), _yaw(b), t)
-		_check(absf(rig.global_rotation.y - yaw) < .00001, label + "turn", rig.global_rotation.y)
+		var turn := rad_to_deg(rig.global_rotation.y)
+		var error := absf(turn - rad_to_deg(lerpf(_yaw(a), _yaw(b), t)))
+		if tick <= 101:
+			# The slot list and the first frame of the parts page face the front.
+			_check(error < .001, label + "front", turn)
+		else:
+			max_turn = maxf(max_turn, error)
+			turn_squares += error * error
+			turn_samples += 1
+			_check(error <= TURN_FIT, label + "turn", turn)
 	else:
 		# The fixed height correction for each shot must preserve even the
 		# small 71 mm rise of the belt and the horizontal sway.
@@ -130,11 +152,37 @@ func _pose(rig: Node3D, tick: float, anchor := 0.0) -> void:
 				label + "rigid " + side)
 
 
+# The raw right-stick value that gives this share of a full deflection.
+func _stick_for(editor: Editor, pads: Node, level: float) -> float:
+	var low := 0.0
+	var high := 1.0
+	for i in 24:
+		var mid := (low + high) * .5
+		pads.simulate_motion(PAD, JOY_AXIS_RIGHT_X, mid)
+		if editor.turn_input() < level:
+			low = mid
+		else:
+			high = mid
+	pads.simulate_motion(PAD, JOY_AXIS_RIGHT_X, 0.0)
+	return high
+
+
+func _hold(pads: Node, value: float, ticks: int) -> void:
+	pads.simulate_motion(PAD, JOY_AXIS_RIGHT_X, value)
+	for i in ticks * step:
+		await process_frame
+
+
 func _editor() -> void:
+	var pads := root.get_node("Pads")
+	pads.simulate_connect(PAD, "Xbox")
+	var seat: int = pads.join(PAD) # The page reads the right stick of a seated pad.
+	_check(seat >= 0, "pad takes a seat")
 	var editor := EDITOR.instantiate()
 	editor.start_in_slots = true
 	editor.save_path = OS.get_temp_dir().path_join("pose_%d.cfg" % OS.get_process_id())
 	root.add_child(editor)
+	var partial := _stick_for(editor, pads, 52.0 / rad_to_deg(Editor.TURN_LIMIT))
 	var left := editor.fighter.get_node("Pelvis/ThighL/ShinL/FootL") as Node3D
 	var right := editor.fighter.get_node("Pelvis/ThighR/ShinR/FootR") as Node3D
 	var floor_y := left.global_position.y
@@ -142,26 +190,55 @@ func _editor() -> void:
 		var tick := float(frame) / step
 		if tick == 64:
 			editor.accept()
+		# The inferred stick of the capture: right, hard left, released.
+		if tick in [108.0, 180.0, 231.0]:
+			pads.simulate_motion(PAD, JOY_AXIS_RIGHT_X, {108.0: partial, 180.0: -1.0, 231.0: 0.0}[tick])
 		_pose(editor.fighter, tick)
 		if tick < 101:
 			_check(absf(left.global_position.y - floor_y) < .001, "support foot")
 			_check((right.global_position.y > floor_y + .2) == (tick >= 65), "step at 65", tick)
 		await process_frame
+	_check(turn_samples == 200 * step and sqrt(turn_squares / turn_samples) <= TURN_RMS,
+		"turn fit RMS", sqrt(turn_squares / maxi(1, turn_samples)))
 	editor.equip(5)
 	_pose(editor.fighter, 301)
+
+	# A full deflection approaches the limit with one time constant at any
+	# frame rate, and the figure holds the view while the stick is held.
+	await _hold(pads, 0.0, 90)
+	_check(editor.preview_turn() == 0.0, "rest at the front", editor.preview_turn())
 	var before: Basis = editor.fighter.global_basis
-	editor.rotate_preview(.4)
+	await _hold(pads, 1.0, 30)
+	var eased := Editor.TURN_LIMIT * (1.0 - exp(-.5 / Editor.TURN_TIME))
+	_check(absf(editor.preview_turn() - eased) < .0002, "eased approach after 30 ticks", rad_to_deg(editor.preview_turn()))
+	await _hold(pads, 1.0, 150)
+	_check(is_equal_approx(editor.preview_turn(), Editor.TURN_LIMIT), "held view at the limit", rad_to_deg(editor.preview_turn()))
+	# A new part must not reset the view: the new figure has the turned basis
+	# of the figure that it replaces.
 	editor.equip(0)
 	await process_frame
-	_check(editor.fighter.global_basis.is_equal_approx(Basis(Vector3.UP, .4) * before), "equip keeps turn")
+	_check(is_equal_approx(editor.fighter.global_rotation.y, Editor.TURN_LIMIT), "equip keeps turn",
+		rad_to_deg(editor.fighter.global_rotation.y))
+	_check(editor.fighter.global_basis.is_equal_approx(Basis(Vector3.UP, Editor.TURN_LIMIT) * before), "equip keeps turn")
+	await _hold(pads, -1.0, 180)
+	_check(is_equal_approx(editor.preview_turn(), -Editor.TURN_LIMIT), "other side", rad_to_deg(editor.preview_turn()))
+	await _hold(pads, 0.0, 180)
+	_check(editor.fighter.global_rotation.y == 0.0, "release returns to the front", editor.fighter.global_rotation.y)
+
+	# The page has no turn of its own: cOZJkHw1MEw 520 to 563 s and
+	# rACwTMDssIE 263 to 343 s face the front between the two held turns.
 	editor.show_slots()
 	editor.accept()
 	editor.accept()
-	editor.rotate_preview(-.3)
-	for i in 12 * step:
+	_check(editor.page == Editor.Page.PARTS, "parts page")
+	for i in 200 * step:
 		await process_frame
-	_check(is_equal_approx(editor.fighter.global_rotation.y, -.3), "manual override")
+		if editor.fighter.global_rotation.y != 0.0:
+			_check(false, "no turn without input", editor.fighter.global_rotation.y)
+			break
 	editor.free()
+	pads.leave(seat)
+	pads.simulate_disconnect(PAD)
 
 
 func _tutorial() -> void:

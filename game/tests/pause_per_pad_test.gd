@@ -99,7 +99,7 @@ func _full_table() -> void:
 	# Every pad pauses with its own button and any pad can resume it.
 	for seat in 4:
 		_tap(seat, PAUSE_BUTTON)
-		_check(paused and overlay.missing == -1 and overlay.visible, "P%d Options/Menu pauses" % (seat + 1))
+		_check(paused and overlay.visible, "P%d Options/Menu pauses" % (seat + 1))
 		var remaining: float = arena.mode.remaining
 		await physics_frame
 		_check(arena.mode.remaining == remaining, "clock frozen by P%d" % (seat + 1))
@@ -117,45 +117,39 @@ func _full_table() -> void:
 	_check(not pads.is_pressed(0, &"guard") and pads.is_pressed(1, &"jump"), "released hold clears while other stays live")
 	pads.simulate_button(1, JOY_BUTTON_A, false)
 	_check(not pads.is_pressed(1, &"jump"), "P2 jump releases cleanly after pause")
-	# Opening Controller Settings (Pause -> Controls, index 1) hides cleanly and cancels Identify on disconnect.
+	# Main Controls (Pause -> Controls, index 1) stays open when another pad is lost.
 	_tap(0, PAUSE_BUTTON)
 	_tap(0, JOY_BUTTON_DPAD_DOWN)
 	_tap(0, JOY_BUTTON_A)
-	_check(paused and overlay.settings.visible, "Controller Settings opened from P1 pause")
-	overlay.settings._identify()
-	_check(arena.hud.identifying == 0, "Identify lights P1 marker")
+	_check(paused and overlay.settings.visible and overlay.settings.controls, "Main Controls opened from P1 pause")
 	pads.simulate_disconnect(1)
-	_check(paused and not overlay.settings.visible and overlay.missing == 1 and arena.hud.identifying == -1,
-			"disconnect closes settings, clears Identify and shows P2 missing")
+	_check(paused and overlay.settings.visible and pads.disconnected(1), "a lost pad changes no pause screen")
 	_plug(1)
-	_check(paused and overlay.missing == -1, "manual pause survives disconnect during settings")
+	_check(paused and overlay.settings.visible and pads.seat_device(1) == 1, "a returned pad changes no pause screen")
+	_tap(1, JOY_BUTTON_B)
 	_tap(1, PAUSE_BUTTON)
-	_check(not paused, "P2 resumes after settings disconnect")
-	# Losing one pad pauses for exactly that player, whichever player it is.
+	_check(not paused, "P2 resumes after closing Main Controls")
+	# Losing a pad neither pauses nor shows anything, whichever player it is.
 	for lost in 4:
 		pads.simulate_disconnect(lost)
-		_check(paused and overlay.missing == lost and pads.disconnected(lost), "P%d unplug pauses" % (lost + 1))
-		for other in 4:
-			if other != lost:
-				_tap(other, PAUSE_BUTTON)
-				_check(paused and overlay.missing == lost, "P%d Menu cannot resume missing P%d" % [other + 1, lost + 1])
+		_check(not paused and not overlay.visible and pads.disconnected(lost), "P%d unplug is silent" % (lost + 1))
 		_plug(lost)
-		_check(not paused and pads.seat_device(lost) == lost, "P%d returns and resumes" % (lost + 1))
+		_check(not paused and pads.seat_device(lost) == lost, "P%d returns to the same seat" % (lost + 1))
 	# A manual pause survives unplugging and replugging any pad.
 	for lost in 4:
 		_tap((lost + 2) % 4, PAUSE_BUTTON)
 		pads.simulate_disconnect(lost)
-		_check(paused and overlay.missing == lost, "manual pause then P%d lost" % (lost + 1))
+		_check(paused and overlay.visible, "manual pause then P%d lost" % (lost + 1))
 		_plug(lost)
-		_check(paused and overlay.missing == -1, "manual pause survives P%d return" % (lost + 1))
+		_check(paused, "manual pause survives P%d return" % (lost + 1))
 		_tap(lost, PAUSE_BUTTON)
 		_check(not paused, "returned P%d resumes" % (lost + 1))
-	# Two pads lost at once need both back before play resumes.
+	# Two pads lost at once each get their own seat back.
 	pads.simulate_disconnect(1)
 	pads.simulate_disconnect(3)
-	_check(paused and overlay.missing == 1, "two missing, first reported")
+	_check(not paused and pads.disconnected(1) and pads.disconnected(3), "two missing, play goes on")
 	_plug(1)
-	_check(paused and overlay.missing == 3, "second missing reported next")
+	_check(pads.seat_device(1) == 1 and pads.disconnected(3), "first one back")
 	_plug(3)
 	_check(not paused and pads.seat_kinds == [&"playstation", &"xbox", &"xbox", &"xbox"], "both back")
 	host.free()
@@ -225,7 +219,7 @@ func _mixed_mapping_and_usb() -> void:
 	pads.stop_rumble(0)
 	# Non-overlapping BT disconnect -> USB-C reconnect keeps seat 0.
 	pads.simulate_disconnect(0)
-	_check(paused and pads.disconnected(0), "P1 BT disconnect pauses")
+	_check(not paused and pads.disconnected(0), "P1 BT disconnect keeps the seat")
 	_plug(5, PS5_USB)
 	_check(not paused and pads.seat_device(0) == 5, "P1 reconnects over USB-C after BT drop")
 	# Regression: PATH reconnect without serial must not downgrade prior serial-backed transport flag.
@@ -264,28 +258,26 @@ func _twins_claim_and_spare() -> void:
 	pads.simulate_disconnect(3)
 	_plug(2, FLEET[3])
 	_plug(3, FLEET[2])
-	_check(paused and pads.claim_seats() == [2, 3] and overlay.missing == 2, "identical twins wait for claim")
-	# Seated PS5/Xbox and spare pad cannot resume or clear the twins' claim.
-	for id in [0, 1, 4]:
-		_tap(id, PAUSE_BUTTON)
-		_check(paused and pads.claim_seats() == [2, 3], "device %d cannot bypass twin claim" % id)
-	# Highlight P4 and claim it with device 3, then claim P3 with device 2.
-	_tap(3, JOY_BUTTON_DPAD_RIGHT)
-	_check(overlay.missing == 3, "claim cursor moved to P4")
+	_check(not paused and not overlay.visible and pads.claim_seats() == [2, 3], "identical twins wait silently")
+	# A spare pad cannot take a seat its owner is about to claim.
+	_tap(4, PAUSE_BUTTON)
+	_check(not paused and pads.claim_seats() == [2, 3], "spare pad cannot bypass the twins")
+	# Any button on a twin takes the lowest free seat.
 	_tap(3, JOY_BUTTON_A)
-	_check(paused and pads.seat_device(3) == 3 and pads.claim_seats() == [2], "P4 claimed, still waiting on P3")
-	_tap(2, JOY_BUTTON_A)
-	_check(not paused and pads.seat_device(2) == 2 and pads.claim_seat == -1, "both identical twins claimed and resumed")
+	_check(pads.seat_device(2) == 3 and pads.claim_seats() == [3], "first twin takes P3")
+	_check(not pads.is_pressed(2, &"jump"), "claim press does not jump")
+	_tap(2, JOY_BUTTON_DPAD_RIGHT)
+	_check(not paused and pads.seat_device(3) == 2 and pads.claim_seat == -1, "second twin takes P4")
 	# A manual pause survives losing and reclaiming both twins.
 	_tap(0, PAUSE_BUTTON)
 	pads.simulate_disconnect(2)
 	pads.simulate_disconnect(3)
 	_plug(2, FLEET[2])
 	_plug(3, FLEET[3])
-	_check(paused and pads.claim_seats() == [2, 3], "manual pause + twins awaiting claim")
+	_check(paused and pads.claim_seats() == [2, 3], "manual pause + returning twins")
 	_tap(2, JOY_BUTTON_A)
 	_tap(3, JOY_BUTTON_A)
-	_check(paused and overlay.missing == -1 and pads.claim_seat == -1, "manual pause survives twin claims")
+	_check(paused and overlay.visible and pads.claim_seat == -1, "manual pause survives twin claims")
 	_tap(2, PAUSE_BUTTON)
 	_check(not paused, "claimed twin resumes manual pause")
 	host.free()
@@ -297,7 +289,6 @@ func _cpu_slot() -> void:
 	var started := await _start(3)
 	var host: Node = started[0]
 	var arena: Node = started[1]
-	var overlay: Control = arena.hud.controller
 	_check(arena.bot_seats == [3] and not paused, "three pads and one CPU")
 	for seat in 3:
 		_tap(seat, PAUSE_BUTTON)
@@ -305,8 +296,8 @@ func _cpu_slot() -> void:
 		_tap(seat, PAUSE_BUTTON)
 		_check(not paused, "P%d resumes beside a CPU" % (seat + 1))
 	pads.simulate_disconnect(0)
-	_check(paused and overlay.missing == 0 and arena.bot_seats == [3] and arena.bot_difficulty == [1, 2, 3, 4],
-			"human loss pauses, CPU and difficulty unchanged")
+	_check(not paused and arena.bot_seats == [3] and arena.bot_difficulty == [1, 2, 3, 4],
+			"human loss leaves CPU and difficulty unchanged")
 	_plug(0)
 	_check(not paused and arena.bot_seats == [3] and arena.bot_difficulty == [1, 2, 3, 4],
 			"human back, CPU and difficulty unchanged")
@@ -319,15 +310,12 @@ func _cpu_slot() -> void:
 	_check(paused, "joined pad pauses next press")
 	_tap(3, PAUSE_BUTTON)
 	_check(not paused, "joined pad resumes")
-	# Hand off disconnected P2 (Xbox) to CPU from P1 (PS5), then let P2 rejoin on Start.
+	# A new pad's Menu button takes P2's lost seat. It does not pause, and no CPU steps in.
 	pads.simulate_disconnect(1)
-	_check(paused and overlay.missing == 1, "P2 unplug pauses before CPU handoff")
-	_tap(0, JOY_BUTTON_A)
-	_check(not paused and arena.bot_seats == [1] and arena.bot_difficulty == [1, 2, 3, 4] and pads.seat_device(1) == -1,
-			"P2 handed off to CPU with difficulty retained")
-	_plug(1)
-	_tap(1, PAUSE_BUTTON)
-	_check(not paused and pads.seat_device(1) == 1 and arena.bot_seats.is_empty(), "old P2 reclaims CPU slot without pausing")
+	_check(not paused and arena.bot_seats.is_empty() and pads.disconnected(1), "P2's seat is kept for a person")
+	_plug(4, SPARE)
+	_tap(4, PAUSE_BUTTON)
+	_check(not paused and pads.seat_device(1) == 4 and arena.bot_seats.is_empty(), "replacement pad takes P2 without pausing")
 	host.free()
 	_clear()
 	await process_frame
@@ -346,41 +334,27 @@ func _review() -> void:
 		return
 	var dir := ProjectSettings.globalize_path(REVIEW_DIR).simplify_path()
 	_check(DirAccess.make_dir_recursive_absolute(dir) == OK, "create review dir")
-	# 1. Couch Players lobby: PS5 (Host) + Xbox + identical Xbox + CPU.
 	var host := MAIN.instantiate()
 	root.add_child(host)
-	host.begin_title()
-	_plug(0)
-	_plug(1)
-	_plug(2)
-	_tap(0, PAUSE_BUTTON)
-	_tap(0, JOY_BUTTON_A)
-	_tap(0, JOY_BUTTON_Y)
-	_tap(1, JOY_BUTTON_A)
-	_tap(2, JOY_BUTTON_A)
-	_check(host.menu.controllers.players and pads.seat_kinds == [&"playstation", &"xbox", &"xbox", &""], "review lobby")
-	await _capture(dir, "lobby_mixed_ps5_xbox_cpu")
+	# 1. Four mixed pads.
+	for id in 4:
+		_plug(id)
+		pads.join(id, id)
+	host.player_count = 4
+	host.bot_seats.clear()
+	host._start_match("Glade", "Deathmatch", false, 180, 0, false)
 	# 2. Live 4-seat match paused by P2 (Xbox).
-	_plug(3)
-	_tap(3, JOY_BUTTON_A)
-	_tap(0, PAUSE_BUTTON)
 	var arena := host.get_node("GladeMatch")
 	var overlay: Control = arena.hud.controller
 	for _i in 12:
 		await RenderingServer.frame_post_draw
 	_tap(1, PAUSE_BUTTON)
-	_check(paused and overlay.missing == -1 and overlay.visible, "review pause overlay")
+	_check(paused and overlay.visible, "review pause overlay")
 	await _capture(dir, "pause_per_pad")
-	# 3. Controller Settings opened from Pause (Controls = index 1).
+	# 3. Main Controls opened from Pause (Controls = index 1).
 	_tap(1, JOY_BUTTON_DPAD_DOWN)
 	_tap(1, JOY_BUTTON_A)
-	_check(paused and overlay.settings.visible, "review controller settings")
-	await _capture(dir, "controller_settings")
-	# 3b. Identify row highlighting P2 (Xbox).
-	_tap(1, JOY_BUTTON_DPAD_UP)
-	_tap(1, JOY_BUTTON_DPAD_RIGHT)
-	_check(overlay.settings.cursor == overlay.settings.Row.IDENTIFY and overlay.settings.seat == 1, "review identify focus")
-	await _capture(dir, "controller_settings_identify")
+	_check(paused and overlay.settings.visible, "review Main Controls")
 	# 3c. Main Controls big controller diagram: Xbox and PS5 (page 0).
 	_tap(1, JOY_BUTTON_RIGHT_SHOULDER)
 	overlay.settings.open(true, false)
@@ -400,21 +374,6 @@ func _review() -> void:
 	root.add_child(gallery_layer)
 	await _capture(dir, "controller_icons_gallery")
 	gallery_layer.free()
-	overlay.settings.open(false, false)
-	# 4. P2 (Xbox) disconnected mid-match.
-	pads.simulate_disconnect(1)
-	_check(paused and overlay.missing == 1, "review disconnect overlay")
-	await _capture(dir, "disconnect_p2_xbox")
-	# 5. Both identical Xbox twins (P3, P4) disconnected and returning together.
-	_plug(1)
-	_tap(1, PAUSE_BUTTON)
-	pads.simulate_disconnect(2)
-	pads.simulate_disconnect(3)
-	_plug(2, FLEET[3])
-	_plug(3, FLEET[2])
-	_tap(3, JOY_BUTTON_DPAD_RIGHT)
-	_check(paused and overlay.missing == 3 and pads.claim_seats() == [2, 3], "review twin claim overlay")
-	await _capture(dir, "claim_identical_twins")
 	host.free()
 
 

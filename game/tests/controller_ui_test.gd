@@ -1,6 +1,7 @@
 extends SceneTree
 ## Use -- --review with a graphical renderer to capture the five review frames.
 const MAIN := preload("res://scenes/main.tscn")
+const SELECT := preload("res://scenes/ui/select_character.tscn")
 const Router := preload("res://scripts/input/pad_router.gd")
 const Prompts := preload("res://scripts/ui/controller_prompts.gd")
 const Glyphs := Prompts.Glyphs
@@ -13,15 +14,13 @@ const MODELS := ["DualSense", "Xbox Controller", "USB Pad", "DualShock 4"]
 const FAMILIES := [&"playstation", &"xbox", &"generic", &"playstation"]
 # Expected glyph tokens and actual captions, independent of the UI definitions.
 const EXPECTED := {
-	"main": "north Players|west Options|south Select|east Back",
+	"main": "east Back|south Select",
 	"select": "south Select|east Back", "rules": "south Accept|east Cancel",
 	"editor": "l1 Previous|r1 Next|south Select|east Back|west Rewards",
-	"slots": "north Preset|south Select|east Back",
+	"slots": "east Back|south Select",
 	"rewards": "east Exit", "pause": "south Select",
-	"settings": "south Change|east Back", "identify": "south Identify|east Back",
 	"controls": "l1 Previous|r1 Next|east Exit", "results": "north Details|south Ok",
-	"ok": "south Ok", "lesson": "south Ok|east Back", "join": "south to join",
-	"disconnect": "south Select", "players": "south Join|east Leave|start Done",
+	"ok": "south Ok", "lesson": "south Ok|east Back",
 }
 const CAPS := {"south": "Enter", "east": "Esc", "l1": "Q", "r1": "E", "north": "Home", "west": "R", "start": "Tab"}
 var pads: Router
@@ -69,7 +68,6 @@ func _clear() -> void:
 		pads.leave(i)
 		pads.simulate_disconnect(i)
 	pads.swap_confirm_back = false
-	pads.match_hints = false
 	pads.rumble_enabled = true
 	pads.rumble_intensity = 1.0
 	pads.deadzone = 0
@@ -90,7 +88,7 @@ func _run() -> void:
 	else:
 		_prompts()
 		_layout_and_icons()
-		_lobby()
+		_join()
 		await _options()
 		await _match()
 		await _solo()
@@ -131,7 +129,7 @@ func _prompts() -> void:
 					var caption := parts[1]
 					_check(items[i][1] == caption, "%s %s caption" % [kind, screen])
 					if keys:
-						var cap: String = "Tab" if caption == "Options" else CAPS[token]
+						var cap: String = CAPS[token]
 						_check(Glyphs.label(kind, items[i][0]) == cap, "%s %s key" % [screen, caption])
 					else:
 						if swapped and token in ["south", "east"]:
@@ -161,154 +159,92 @@ func _layout_and_icons() -> void:
 	_check(panel.has_touchpad(&"playstation"), "PlayStation keeps touchpad")
 	for kind: StringName in [&"xbox", &"switch", &"generic", &"keyboard"]:
 		_check(not panel.has_touchpad(kind), "%s has no touchpad" % kind)
-	# Verify Controller Settings layout spacing and non-overlap in 1280x720 design space.
-	var pr := Settings.PANEL_RECT
-	var flat_top := pr.position.y + pr.size.y * 0.096
-	var flat_bottom := pr.position.y + pr.size.y * 0.835
-	var orange_top := pr.position.y + pr.size.y * 0.843
-	_check(Settings.HEADING_Y - 21 >= pr.position.y + 18, "heading below top border")
-	var last_pill := Rect2()
-	for i in Settings.LABELS.size():
-		var y := Settings.ROW_START_Y + Settings.ROW_STEP_Y * i
-		var pill := Rect2(Settings.VALUE_PILL_RECT.position + Vector2(0, y), Settings.VALUE_PILL_RECT.size)
-		_check(pill.position.y >= flat_top and pill.end.y <= flat_bottom, "row %d pill inside yellow body" % i)
-		if i > 0:
-			_check(pill.position.y - last_pill.end.y >= 8.0, "row %d pill has >= 8px gap" % i)
-		_check(Settings.LABEL_RIGHT_X + 20 < Settings.VALUE_CENTER_X - Settings.ARROW_OFFSET_X,
-				"row %d label clears left arrow" % i)
-		_check(Settings.VALUE_CENTER_X - Settings.ARROW_OFFSET_X + 10 < pill.position.x,
-				"row %d left arrow clears pill" % i)
-		_check(pill.end.x + 10 < Settings.VALUE_CENTER_X + Settings.ARROW_OFFSET_X,
-				"row %d right arrow clears pill" % i)
-		last_pill = pill
-	_check(Settings.CARD_TOP_Y - last_pill.end.y >= 16.0, "player cards clear Identify row")
-	_check(Settings.CARD_TOP_Y + Settings.CARD_SIZE.y <= flat_bottom, "player cards stay above orange band")
-	var prev_card := Rect2()
-	for i in 4:
-		var x := Settings.CARD_FIRST_X + Settings.CARD_STEP_X * i
-		var card := Rect2(Vector2(x - Settings.CARD_SIZE.x * 0.5, Settings.CARD_TOP_Y), Settings.CARD_SIZE)
-		_check(card.position.x >= pr.position.x + 28 and card.end.x <= pr.end.x - 28,
-				"card %d inside panel margins" % i)
-		if i > 0:
-			_check(card.position.x - prev_card.end.x >= 14.0, "card %d has >= 14px gap" % i)
-		var icon_bottom := Settings.CARD_TOP_Y + 32.0 + 56.0 * 0.40
-		var label_top := Settings.CARD_TOP_Y + 76.0 - Prompts.TV.BODY * 0.5
-		var label_bottom := Settings.CARD_TOP_Y + 76.0 + Prompts.TV.BODY * 0.5
-		var prompt_top := Settings.CARD_TOP_Y + 119.0 - Prompts.TV.PROMPT * 0.5
-		var prompt_bottom := Settings.CARD_TOP_Y + 119.0 + Prompts.TV.PROMPT * 0.5
-		_check(label_top - icon_bottom >= 8.0, "card %d label clears icon" % i)
-		_check(prompt_top - label_bottom >= 8.0, "card %d glyphs clear label" % i)
-		_check(card.end.y - prompt_bottom >= 6.0, "card %d glyphs stay inside card" % i)
-		prev_card = card
-	var footer_top := Settings.FOOTER_Y - Prompts.TV.PROMPT * 0.5
-	var footer_bottom := Settings.FOOTER_Y + Prompts.TV.PROMPT * 0.5
-	_check(footer_top >= orange_top and footer_bottom <= pr.end.y - 16.0, "footer sits inside bottom band")
-	# Confirm shortened labels and glyph prompts fit inside every card with side padding.
-	for kind: StringName in [&"playstation", &"xbox", &"generic", &"keyboard"]:
-		var row := [[Glyphs.action_button(kind, &"confirm"), "Select"],
-				[Glyphs.action_button(kind, &"cancel"), "Back"]]
-		var prompt_w := Prompts.TV.prompt_rect(kind, row, Vector2.ZERO, 212).size.x
-		_check(prompt_w <= 212.0 and Settings.CARD_SIZE.x - prompt_w >= 28.0,
-				"%s card prompt fits cleanly (%f)" % [kind, prompt_w])
+	var flat := Settings.PANEL_RECT
+	_check(Settings.FOOTER_Y > flat.get_center().y and Settings.FOOTER_Y + Prompts.TV.PROMPT * .5 <= flat.end.y - 16.0,
+			"controls footer sits inside the panel")
 
 
-func _lobby() -> void:
+## Players join on Select Character. Nothing announces it.
+func _join() -> void:
 	var host := MAIN.instantiate()
 	root.add_child(host)
-	var panel = host.menu.controllers
+	pads.auto_join = false
 	for swapped in [false, true]:
 		for count in range(1, 5):
 			pads.swap_confirm_back = swapped
 			var yes := JOY_BUTTON_B if swapped else JOY_BUTTON_A
 			var no := JOY_BUTTON_A if swapped else JOY_BUTTON_B
-			_key(KEY_HOME)
-			_check(panel.players and not pads.auto_join, "open Players")
+			var card = SELECT.instantiate()
+			host.add_child(card)
 			for i in count:
 				pads.simulate_connect(i, MODELS[i])
 				_tap(i, JOY_BUTTON_DPAD_UP)
 				_check(Lobby.human_seats() == range(i), "navigation does not join")
 				_tap(i, yes)
+				_check(Lobby.human_seats() == range(i + 1), "join %d" % i)
 				_tap(i, yes)
-				_check(Lobby.human_seats() == range(i + 1), "idempotent join %d" % i)
+				_check(card.locked[i] and Lobby.human_seats() == range(i + 1), "second press readies")
 				_check(pads.seat_kinds[i] == FAMILIES[i] and pads.seat_label(i) == MODELS[i], "roster entry")
-			_tap(0, JOY_BUTTON_START)
-			_check(not panel.visible and pads.auto_join, "finish Players")
-			_check(host.bot_seats == ([1] if count == 1 else []), "human seats to host")
-			_tap(0, JOY_BUTTON_Y)
-			_check(panel.players and Lobby.human_seats() == range(count), "reopen with pad")
-			for i in range(count - 1, -1, -1):
+			for i in range(count - 1, 0, -1):
+				_tap(i, no)
 				_tap(i, no)
 				_check(Lobby.human_seats() == range(i), "leave %d" % i)
-				_check(pads.seat_label(i) == "Empty / CPU", "CPU slot freed")
-			_key(KEY_TAB)
+			card.free()
 			_clear()
-	_key(KEY_HOME)
-	_key(KEY_ENTER)
-	_key(KEY_2)
+	pads.auto_join = true
+	pads.join_keyboard(0)
+	pads.join_keyboard(1)
 	_check(Lobby.human_seats() == [0, 1] and pads.seat_label(1) == "Keyboard 2", "both keyboards")
-	_key(KEY_ESCAPE)
-	_check(Lobby.human_seats() == [0], "keyboard cancel")
+	pads.leave(1)
 	for i in 3:
 		pads.simulate_connect(i, MODELS[i])
-		_tap(i, JOY_BUTTON_A)
+		_tap(i, JOY_BUTTON_START)
 		_check(pads.seat_device(i + 1) == i, "reserved keyboard")
 	_check(pads.seat_kinds == [&"keyboard", &"playstation", &"xbox", &"generic"], "mixed roster")
-	_key(KEY_TAB)
-	_check(Lobby.human_seats() == [0, 1, 2, 3], "four human seats persist")
 	host.free()
 	_clear()
 
 
 func _options() -> void:
-	pads.match_hints = true
-	pads.load_settings(path)
-	_check(not pads.match_hints, "new settings default to no match hints")
-	var legacy := ConfigFile.new()
-	legacy.set_value("input", "rumble", true)
-	_check(legacy.save(path) == OK, "write settings without match_hints")
-	pads.match_hints = true
-	pads.load_settings(path)
-	_check(not pads.match_hints, "existing settings default to no match hints")
 	var host := MAIN.instantiate()
 	root.add_child(host)
+	host.begin_title()
 	pads.simulate_connect(0, MODELS[0])
-	var settings: Settings = host.menu.controllers.settings
+	var settings: Settings = host.front.title.settings
 	settings.settings_path = path
 	_tap(0, JOY_BUTTON_START)
 	_tap(0, JOY_BUTTON_DPAD_UP)
 	_tap(0, JOY_BUTTON_A)
-	_check(settings.visible and not settings.controls, "controller settings from main")
+	_check(settings.visible and not settings.controls, "Options from the Main Menu")
+	_check(Settings.LABELS == ["Adjust Screen", "Credits"], "Options rows")
 	_tap(0, JOY_BUTTON_A)
-	_check(pads.swap_confirm_back, "swap applied")
-	_tap(0, JOY_BUTTON_DPAD_DOWN)
+	_check(settings.pattern, "Adjust Screen")
+	pads.overscan = 2
+	_tap(0, JOY_BUTTON_DPAD_RIGHT)
+	_check(pads.overscan == 3, "margin applied")
+	pads.overscan = 2
+	pads.load_settings(path)
+	_check(pads.overscan == 3, "margin saved")
+	pads.overscan = 2
 	_tap(0, JOY_BUTTON_B)
-	_check(not pads.rumble_enabled, "new confirm applied immediately")
-	_key(KEY_DOWN)
-	_key(KEY_LEFT)
-	_key(KEY_DOWN)
-	_key(KEY_RIGHT)
-	_check(is_equal_approx(pads.rumble_intensity, .75) and pads.deadzone == 1, "intensity and deadzone")
-	_key(KEY_DOWN)
-	_key(KEY_DOWN)
-	_check(Settings.LABELS[settings.cursor] == "Match hints", "match hints below Adjust Screen")
-	_tap(0, JOY_BUTTON_B)
-	_check(pads.match_hints, "swapped confirm enables match hints")
+	# These have no screen. They still load from input.cfg.
+	pads.deadzone = 1
 	pads.simulate_motion(0, JOY_AXIS_LEFT_X, .27)
 	_check(pads.get_move(0).is_zero_approx(), "loose ignores drift")
 	pads.deadzone = 2
 	_check(pads.get_move(0).x > 0, "tight responds")
+	pads.simulate_motion(0, JOY_AXIS_LEFT_X, 0)
+	pads.swap_confirm_back = true
+	pads.rumble_enabled = false
+	pads.rumble_intensity = .75
+	pads.deadzone = 1
+	_check(pads.save_settings(path) == OK, "write input.cfg")
 	pads.swap_confirm_back = false
 	pads.rumble_enabled = true
 	pads.rumble_intensity = .5
-	pads.match_hints = false
+	pads.deadzone = 0
 	pads.load_settings(path)
 	_check(pads.swap_confirm_back and not pads.rumble_enabled and pads.rumble_intensity == .75 and pads.deadzone == 1, "round trip")
-	_check(pads.match_hints, "match hints saved on")
-	_key(KEY_LEFT)
-	_check(not pads.match_hints, "left disables match hints")
-	pads.match_hints = true
-	pads.load_settings(path)
-	_check(not pads.match_hints, "match hints saved off")
 	for level in range(1, 5):
 		for preset in 3:
 			pads.deadzone = preset
@@ -318,24 +254,23 @@ func _options() -> void:
 			pads.rumble_intensity = 0
 			pads.load_settings(path)
 			_check(pads.deadzone == preset and pads.rumble_intensity == level * .25, "reload intensity / deadzone")
-	_key(KEY_ESCAPE)
-	_key(KEY_UP)
-	_key(KEY_ENTER)
+	pads.swap_confirm_back = false
+	settings.open(true)
 	_check(settings.visible and settings.controls, "Main Controls")
 	_key(KEY_E)
 	_check(settings._page == 1, "next page")
 	_tap(0, JOY_BUTTON_LEFT_SHOULDER)
 	_check(settings._page == 0 and pads.prompt_kind == &"playstation", "previous page and live switch")
-	_tap(0, JOY_BUTTON_A)
-	_key(KEY_UP)
-	_key(KEY_ENTER)
+	_tap(0, JOY_BUTTON_B)
+	_check(not settings.visible, "close Main Controls")
+	host._open_scene("res://scenes/ui/character_editor.tscn")
 	await process_frame
 	var editor := host.get_node_or_null("CharacterEditor")
-	_check(editor != null and not host.menu.visible, "open editor from options")
+	_check(editor != null and not host.menu.visible, "open editor")
 	if editor:
 		_key(KEY_ESCAPE)
 		await process_frame
-		_check(host.menu.visible, "return from editor")
+		_check(host.front.title.visible, "return from editor")
 	host.free()
 	_clear()
 
@@ -353,44 +288,35 @@ func _match() -> void:
 	_tap(1, JOY_BUTTON_START)
 	_check(paused and overlay.visible, "manual pause")
 	# Pause menu is now the 4 console items (Resume, Controls, Record, End Session).
-	# Controls (index 1) opens the controller settings panel.
+	# Controls (index 1) opens the Main Controls pages.
 	_tap(1, JOY_BUTTON_DPAD_DOWN)
 	_tap(1, JOY_BUTTON_A)
-	_check(overlay.settings.visible, "controller settings while paused")
-	_key(KEY_UP)
-	_key(KEY_RIGHT)
-	_key(KEY_ENTER)
-	_check(arena.hud.identifying == 1, "identify lights P2")
-	_check(Input.get_joy_vibration_strength(1).length() > 0, "identify vibrates P2")
+	_check(overlay.settings.visible and overlay.settings.controls, "Main Controls while paused")
 	_key(KEY_ESCAPE)
 	pads.simulate_disconnect(0)
 	pads.simulate_disconnect(1)
-	_check(overlay.visible and overlay.missing == 0, "first missing seat")
-	_check(pads.remembered_kind(0) == &"playstation", "remember lost device")
-	pads.simulate_connect(1, MODELS[1])
-	_check(overlay.missing == 0 and paused, "unrelated reconnect")
-	pads.simulate_connect(0, MODELS[0])
-	_check(overlay.missing < 0 and paused and overlay.visible, "return to manual pause")
+	_check(paused and overlay.visible and pads.remembered_kind(0) == &"playstation", "remember lost device")
+	for i in [1, 0]:
+		pads.simulate_connect(i, MODELS[i])
+	_check(paused and overlay.visible and pads.seat_device(0) == 0 and pads.seat_device(1) == 1, "both back, still paused")
 	_key(KEY_F1)
 	_check(not paused and not overlay.visible, "keyboard resume")
 	pads.simulate_disconnect(1)
-	_check(overlay.missing == 1 and paused, "P2 missing")
+	_check(not paused and not overlay.visible and pads.disconnected(1), "P2 loss is silent")
 	pads.simulate_connect(2, MODELS[1])
-	_check(not paused and not overlay.visible and pads.seat_device(1) == 2, "reconnect under new ID")
+	_check(not paused and pads.seat_device(1) == 2, "reconnect under new ID")
 	pads.simulate_disconnect(2)
-	_key(KEY_ENTER)
-	_check(not paused and arena.bot_seats == [1] and overlay.can_join(), "continue with CPU")
+	pads.leave(1)
+	arena.bot_seats.append(1)
+	_check(overlay.can_join(), "a CPU seat is open")
 	await physics_frame
 	await physics_frame
 	_check(arena._brains.has(1) and arena._brains[1].difficulty == 3, "BotBrain assumed seat at chosen difficulty")
 	pads.simulate_connect(1, MODELS[1])
 	_tap(1, JOY_BUTTON_A)
-	_check(not arena.bot_enabled and not overlay.can_join(), "join from combat HUD")
-	pads.simulate_disconnect(1)
-	_key(KEY_K)
-	_check(not paused and pads.seat_kinds[1] == &"keyboard" and not arena.bot_enabled, "keyboard replacement")
-	pads.simulate_disconnect(0)
-	_key(KEY_DOWN)
+	_check(not arena.bot_enabled and pads.seat_device(1) == 1 and not overlay.can_join(), "a new pad takes the CPU seat")
+	_key(KEY_F1)
+	_key(KEY_UP)
 	_key(KEY_ENTER)
 	await process_frame
 	await process_frame
@@ -417,12 +343,9 @@ func _match() -> void:
 func _solo() -> void:
 	var host := MAIN.instantiate()
 	root.add_child(host)
-	_key(KEY_TAB)
-	_key(KEY_DOWN)
-	_key(KEY_DOWN)
-	_key(KEY_ENTER)
+	host._open_scene("res://scenes/challenges/solo_challenges.tscn")
 	var solo := host.get_node_or_null("SoloChallenges")
-	_check(solo != null and not host.menu.visible, "open Challenges from menu")
+	_check(solo != null and not host.menu.visible, "open Challenges")
 	if solo:
 		pads.simulate_connect(0, MODELS[0])
 		_tap(0, JOY_BUTTON_A)
@@ -433,9 +356,7 @@ func _solo() -> void:
 		_tap(0, JOY_BUTTON_A)
 		_check(not arena.frozen, "resume with pad")
 		pads.simulate_disconnect(0)
-		_check(paused and arena.hud.controller.missing == 0, "solo disconnect")
-		_key(KEY_ENTER)
-		_check(not paused and pads.seat_kinds[0] == &"keyboard", "solo keyboard fallback")
+		_check(not paused and not arena.hud.controller.visible, "solo disconnect is silent")
 		_key(KEY_ESCAPE)
 		pads.simulate_connect(1, MODELS[1])
 		_tap(1, JOY_BUTTON_A)
@@ -443,10 +364,10 @@ func _solo() -> void:
 		_tap(1, JOY_BUTTON_A)
 		_check(not solo.tutorial.arena.frozen, "P2 can dismiss the card")
 		_key(KEY_ESCAPE)
-		_check(pads.seat_device(1) == 1 and 0 in pads.keyboard_seats, "lobby seats restored")
+		_check(pads.seat_device(1) == 1 and pads.disconnected(0), "seats restored after solo")
 		_key(KEY_ESCAPE)
 		await process_frame
-		_check(host.menu.visible, "return to Options")
+		_check(host.menu.visible, "return to the menu")
 	host.free()
 	_clear()
 
@@ -531,24 +452,8 @@ func _review() -> void:
 	await _capture("ps5")
 	_tap(1, JOY_BUTTON_RIGHT_SHOULDER)
 	await _capture("xbox")
-	pads.leave(0)
-	pads.leave(1)
-	_key(KEY_HOME)
-	_key(KEY_ENTER)
-	for i in 3:
-		_tap(i, JOY_BUTTON_A)
-	await _capture("lobby")
-	_tap(0, JOY_BUTTON_START)
-	_tap(0, JOY_BUTTON_START)
-	_tap(0, JOY_BUTTON_DPAD_UP)
-	_tap(0, JOY_BUTTON_A)
-	_tap(0, JOY_BUTTON_DPAD_UP)
-	_tap(0, JOY_BUTTON_DPAD_UP)
-	await _capture("settings")
-	_tap(0, JOY_BUTTON_B)
-	_tap(0, JOY_BUTTON_B)
 	host._start_match("Glade", "Deathmatch", false, 180, 0, false)
 	await physics_frame
 	pads.simulate_disconnect(0)
-	await _capture("disconnect")
+	await _capture("disconnect_silent")
 	host.free()

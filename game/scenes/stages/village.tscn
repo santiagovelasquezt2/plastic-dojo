@@ -13,16 +13,6 @@ func _ready() -> void:
     var metal := $Scenery/bronze.material_override as ShaderMaterial
     metal.shader = casting
     metal.set_shader_parameter(\"grain\", MAPS[&\"bronze\"])
-
-func _hang_statue() -> void:
-    super._hang_statue()
-    # Keep the breakable pickup, joint and collision at the surveyed play plane.
-    # Tuck a small carved lotus into the plinth instead of hanging gold and cord.
-    var charm := $ChiStatue
-    for part in charm.get_children():
-        if part is MeshInstance3D:
-            part.free()
-    $LotusBud.reparent(charm, false)
 "
 
 [sub_resource type="Shader" id="Shader_casting"]
@@ -46,17 +36,6 @@ void fragment() {
     vec3 linear_rgb = mix(rgb / 12.92, pow((rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), rgb));
     ALBEDO = OUTPUT_IS_SRGB ? rgb : linear_rgb;
 }"
-
-[sub_resource type="StandardMaterial3D" id="Material_bud"]
-albedo_color = Color(0.155, 0.145, 0.084, 1)
-roughness = 0.85
-
-[sub_resource type="SphereMesh" id="Mesh_petal"]
-material = SubResource("Material_bud")
-radius = 0.065
-height = 0.22
-radial_segments = 10
-rings = 5
 
 [sub_resource type="Environment" id="Env_village"]
 background_mode = 1
@@ -174,22 +153,6 @@ shader = SubResource("Shader_diffusion")
 [node name="Village" type="Node3D"]
 script = SubResource("Script_village")
 casting = SubResource("Shader_casting")
-
-[node name="LotusBud" type="Node3D" parent="."]
-position = Vector3(-0.105, -0.115, 0)
-
-[node name="Center" type="MeshInstance3D" parent="LotusBud"]
-mesh = SubResource("Mesh_petal")
-
-[node name="Left" type="MeshInstance3D" parent="LotusBud"]
-mesh = SubResource("Mesh_petal")
-position = Vector3(-0.061, -0.032, 0.025)
-rotation_degrees = Vector3(0, 0, 55)
-
-[node name="Right" type="MeshInstance3D" parent="LotusBud"]
-mesh = SubResource("Mesh_petal")
-position = Vector3(0.061, -0.032, 0.025)
-rotation_degrees = Vector3(0, 0, -55)
 
 [node name="Scenery" parent="." instance=ExtResource("2_model")]
 

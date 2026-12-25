@@ -586,6 +586,10 @@ func _modes() -> void:
 		b = _actor(6)
 		lab.name = "LionTemple" if side else "Windmill"
 		var fish = _mode("Capture the Fish",a,b)
+		# The reference Windmill fish starts in the left field (f7fM3VLyGVg 83 s).
+		# This bench has the fish next to the actor.
+		fish.origin = Vector3(0, 1.1, 0)
+		fish.reset_prop()
 		fish.scores[0] = 10
 		var got: bool = fish.handle_input(0,&"grab",Vector2.ZERO)
 		fish.tick(1.0/hz,false)
@@ -623,6 +627,10 @@ func _modes() -> void:
 			arena.mode_name = "Dodgeball"
 			arena.get_node("Glade/SpawnP1").position = Vector3(.2,.02,0)
 			arena.get_node("Glade/SpawnP2").position = Vector3(2.35,.18,0)
+			# A refill takes the open mark. Keep it on this flat lane for the
+			# rebound below instead of the upper deck.
+			for mark in ["P3","P4"]:
+				arena.get_node("Glade/Spawn"+mark).position = Vector3(2.35,.18,0)
 		else:
 			arena.select_stage(load("res://scenes/stages/windmill.tscn"))
 		lab.add_child(arena)
@@ -647,6 +655,12 @@ func _modes() -> void:
 		_event("dodge.return" if dodge else "dm.return",delay)
 		if dodge:
 			await _ticks(20*step)
+			# Play goes on through a KO, so the first throw can still be live.
+			# Nobody can pick up a live ball.
+			for i in 2*hz:
+				if not arena.mode.is_armed():
+					break
+				await physics_frame
 			b = arena.fighters[1]
 			var wall := StaticBody3D.new()
 			var box := CollisionShape3D.new()
@@ -655,8 +669,10 @@ func _modes() -> void:
 			wall.position = b.pelvis.global_position + Vector3.RIGHT*1.95
 			wall.add_child(box)
 			lab.add_child(wall)
+			# A KO no longer resets the ball. Settle it so P2 can take it.
+			arena.mode.reset_prop()
 			arena.mode.prop.position = b.pelvis.global_position
-			arena.mode.handle_input(1,&"grab",Vector2.ZERO)
+			var took: bool = arena.mode.handle_input(1,&"grab",Vector2.ZERO)
 			b.press(&"throw",Vector2.RIGHT)
 			var returned := false
 			for i in hz:
@@ -665,7 +681,7 @@ func _modes() -> void:
 					returned = true
 				if b.health == 0:
 					break
-			_record("dodge/B/17640/17671/return",returned and b.health==0,b.health,0)
+			_record("dodge/B/17640/17671/return",took and returned and b.health==0,b.health,0)
 			_event("dodge.rebound",arena.hud.scores[0]-5 if b.health==0 else INF)
 			delay = 0
 			while arena.hud.health[1] < 1 and delay < 2*hz:
@@ -750,7 +766,7 @@ func _finite(a: Fighter) -> bool:
 func _combat() -> void:
 	var moves := {
 		"punch":[5,8,11,6], "heavy_punch":[6,6,16,12], "kick":[7,4,11,8],
-		"heavy_kick":[4,5,11,14], "grab":[12,6,5,0], "slam":[60,12,12,20],
+		"heavy_kick":[4,5,11,14], "grab":[12,6,5,0], "slam":[60,12,12,15],
 		"firefly":[4,22,12,16], "lightning_ball":[24,1,20,16],
 		"air_punch":[5,8,11,6], "flying_kick":[7,4,11,8],
 	}
@@ -838,7 +854,9 @@ func _duel(label: String, spec: Array, side: int, lane: int, complete: Array) ->
 		a.press(&"jump")
 		b.press(&"jump")
 		await _ticks(17*step)
-	a.chi = 5 if spec[3] >= 16 else 1
+	# Chi moves start with full orbs. The slam row is the charged one.
+	var spends: bool = label == "slam" or spec[3] >= 16
+	a.chi = 5 if spends else 1
 	a.press(move)
 	var active := -1
 	var hit := -1
@@ -886,8 +904,8 @@ func _duel(label: String, spec: Array, side: int, lane: int, complete: Array) ->
 		var outer := reach + (0.22 if move==&"grab" else 0.145)
 		_record(id+"reach", absf(outer-lengths[label]) <= 0.2*lengths[label], outer, [lengths[label],0.2])
 	_record(id+"contact", hit>=0 and hit>=active and b.health==100-spec[3] and finite,[hit,b.health,reach],100-spec[3])
-	if spec[3] < 16 and move != &"grab":
-		_record(id+"gain",a.chi==2 and side*chord.x>0,[a.chi,chord],"one orb, forward")
+	if not spends and move != &"grab":
+		_record(id+"gain",a.chi==1 and is_equal_approx(a.taunt_charge,0.30) and side*chord.x>0,[a.chi,a.taunt_charge,chord],"0.30 orb, forward")
 	if side==1:
 		match label:
 			"punch":
@@ -1135,7 +1153,7 @@ func _landmarks() -> void:
 		prev = hand
 	_event("slam.first",first)
 	_event("slam.drop",60*step-down if down>=0 else -1)
-	_record("slam/G/536/537/debits",actor.chi==0 and victim.health==80,[actor.chi,victim.health],[0,80])
+	_record("slam/G/536/537/debits",actor.chi==0 and victim.health==85,[actor.chi,victim.health],[0,85])
 
 	_reset()
 	_floor()

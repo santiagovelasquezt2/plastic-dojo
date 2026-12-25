@@ -713,7 +713,8 @@ func _multi_pad() -> void:
 	await _ticks()
 	_check(fighter._axis > 0.0, "walking before unplug", fighter._axis)
 	pads.simulate_disconnect(5)
-	_check(paused, "unplug pauses")
+	# Reference shows nothing for a lost pad. silent_hotplug_test covers the rule.
+	_check(not paused, "unplug is silent")
 	_check(fighter._axis == 0.0 and not fighter.free_pose, "unplug stops", fighter._axis)
 	for i in 5:
 		await process_frame

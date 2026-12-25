@@ -71,7 +71,7 @@ func _run() -> void:
 		_steps()
 		_targets()
 		_framing(framing.keyframes)
-		_shake(impacts.keyframes)
+		_no_shake(impacts.keyframes)
 		_timing(slowmo)
 		_edge()
 		await _wall()
@@ -234,7 +234,9 @@ func _steps() -> void:
 	tutor.position = Vector3(-30, 3, 0)
 	for opening in [true, false]:
 		var start := camera.min_distance if opening else camera.max_distance
-		var end := camera.max_distance if opening else 2.45 * Camera.H / (0.68 * _aperture())
+		# Two fighters at one place are held at the usual shot distance. The old
+		# value, 2.45 H / 0.68 of picture height, came with the padded framing.
+		var end := camera.max_distance if opening else camera.min_distance
 		var omega := 8.4 if opening else 4.2
 		if not opening:
 			tutor.position = player.position
@@ -266,8 +268,13 @@ func _targets() -> void:
 	var width := root.get_visible_rect().size.x
 	var left := camera.unproject_position(tutor.position).x / width
 	var right := camera.unproject_position(player.position).x / width
-	var gap := 0.5 - 0.35 * 7 / (7 + 1.15 * Camera.H)
-	_check(absf(left - gap) < 0.001 and absf(right - (1 - gap)) < 0.001, "padded group framing")
+	# Reference frames a pair of about 7 m at 9.5 m, the belts 67% of the width
+	# apart (rACwTMDssIE 214.08 s, 7.18 m at 9.53 m; Glade after "Go!" 69%,
+	# 5bfIZyc1oE0 363 s; 74% held before it, 362.0 s). The old value here was
+	# 54.7%: 1.15 H of side padding that only the game, never a replay, had.
+	var gap := 0.5 - 3.5 / (camera.min_distance * _aperture() * root.get_visible_rect().size.aspect())
+	_check(absf(left - gap) < 0.001 and absf(right - (1 - gap)) < 0.001, "wide pair framing")
+	_check(right - left > 0.62 and right - left < 0.76, "wide pair fills 62-76% of the width")
 	camera.set_fighters([player])
 	for i in rate * 2:
 		camera._physics_process(1.0 / rate)
@@ -281,12 +288,16 @@ func _targets() -> void:
 		camera._physics_process(1.0 / rate)
 	_check(absf(camera.position.x) < 0.015 and camera.position.z > 8.8, "objective in frame")
 	var settled := camera.position
+	# Reference has no KO zoom pulse: the scale stays at 0.993-1.007 through the
+	# KO at 4RphqKqOZOE 36.2-36.8 s (audit row 9).
+	player.health = 0
 	player.impact.emit(true)
 	camera._physics_process(1.0 / rate)
-	_check(camera.position.z < settled.z, "knockout zoom starts")
+	_check(camera.position.distance_to(settled) < 0.001, "a KO starts no zoom pulse")
+	player.health = 100
 	camera.reset_tracking(settled)
 	camera._physics_process(1.0 / rate)
-	_check(camera.position.distance_to(settled) < 0.001, "reset clears shake and velocity")
+	_check(camera.position.distance_to(settled) < 0.001, "reset clears velocity")
 	camera.objectives.clear()
 	objective.free()
 
@@ -422,70 +433,54 @@ func _framing(keys: Array) -> void:
 		cast[i].free()
 
 
-func _shake(keys: Array) -> void:
+# Reference has no impact shake (audit row 24). The study's own residuals stay
+# under one 720p pixel for every event class (largest 0.96 px, with 0.08-0.38 px
+# of baseline noise) and show "No stable oscillator or exponential decay".
+# The lens must therefore stay exactly on its tracking springs through a
+# light hit, a heavy hit, a Chi Slam cue, a wall-slam cue and a knockout.
+func _no_shake(keys: Array) -> void:
 	camera.set_fighters([player])
 	player.position = Vector3.ZERO
-	var tiers := [&"light", &"heavy", &"pot", &"slam", &"ko"]
-	for block in tiers.size():
-		var tier: StringName = tiers[block]
+	var events := [&"light", &"heavy", &"pot", &"slam", &"ko"]
+	for block in events.size():
+		var event: StringName = events[block]
 		var measured_peak := 0.0
 		var anchor := block * 32 + 8
 		for i in range(anchor, anchor + 24):
 			var lens: Dictionary = keys[i].camera
 			measured_peak = maxf(measured_peak, _vec(lens.shake_m).length() * 720 / (_aperture() * lens.pos_m[2]))
+		_check(measured_peak < 1.0, "%s reference residual %.2f px is sub-pixel" % [event, measured_peak])
 		var start := Vector3(0, Camera.H * 0.23, keys[anchor].camera.pos_m[2])
 		camera.reset_tracking(start)
 		player.health = 100
 		camera._physics_process(0)
-		var samples := PackedVector2Array()
-		var energy := Vector2.ZERO
 		var peak := 0.0
 		var stride := rate / 60
 		for step in range(31 * stride + 1):
 			if step == 8 * stride:
-				match tier:
+				match event:
 					&"light", &"heavy":
-						player.health -= 6 if tier == &"light" else 14
+						player.health -= 6 if event == &"light" else 14
 						player.impact.emit(false)
 					&"slam":
-						player.combat_cue.emit(tier, Vector3.ZERO)
+						player.combat_cue.emit(&"slam", Vector3.ZERO)
+						player.combat_cue.emit(&"wall_slam", Vector3.ZERO)
 					&"ko":
-						camera.shake(true)
-					_:
-						camera.shake_tier(tier)
+						player.impact.emit(true)
 			camera._physics_process(0 if step == 8 * stride else 1.0 / rate)
 			var delta := camera.position - camera._center
-			var px := Vector2(delta.x, delta.y) * 720 / (_aperture() * camera.position.z)
-			if step <= 8 * stride:
-				_check(px.is_zero_approx(), "%s zero onset" % tier)
-			peak = maxf(peak, px.length())
-			if step % stride == 0:
-				samples.append(px)
-				energy += px * px
-		# Eleven-picture cubic Savitzky–Golay trend, sampled at 60 Hz.
-		var weights := [-36, 9, 44, 69, 84, 89, 84, 69, 44, 9, -36]
-		var residual := 0.0
-		for i in range(8, samples.size() - 5):
-			var trend := Vector2.ZERO
-			for j in weights.size():
-				trend += samples[i + j - 5] * weights[j] / 429.0
-			residual = maxf(residual, samples[i].distance_to(trend))
-		print("[CAMERA] %s peak %.3f measured %.3f residual %.3f" % [tier, peak, measured_peak, residual])
-		var limit := 0.45 if tier == &"ko" else 0.96
-		_check(peak < limit and residual < limit and peak > measured_peak * 0.65
-				and peak <= measured_peak + 0.02, "%s shake strength" % tier)
-		_check((energy.x > energy.y) == (tier == &"light"), "%s axis bias" % tier)
-		_check(samples[-1].length() < peak * 0.05, "%s decay" % tier)
-	player.combat_cue.emit(&"wall_slam", Vector3.ZERO)
-	_check(camera._tier == &"slam", "wall slam cue")
-	camera.reset_tracking(Vector3(0, 0, camera.min_distance))
-	camera.shake()
-	_check(camera._tier == &"heavy", "legacy default shake")
-	camera.shake(true)
-	camera.shake_tier(&"pot")
-	_check(camera._tier == &"ko", "same-tick shatter cannot overpower KO")
+			peak = maxf(peak, Vector2(delta.x, delta.y).length() * 720 / (_aperture() * camera.position.z))
+		print("[CAMERA] %s lens offset %.4f px, reference residual %.3f px" % [event, peak, measured_peak])
+		_check(peak < 0.001, "%s adds no shake" % event)
+	player.health = 100
 
 
+# Replays the KO of camera_slowmo_timing (4FBm7_KmQbI 457.40-458.40 s) with a
+# survivor two metres to the right. Reference keeps the clock at 1.0x, has no KO
+# zoom pulse (4RphqKqOZOE 36.2-36.8 s: scale 0.993-1.007; the study's zoom-in
+# starts 0.4 s before the flash, so it is tracking), does not hold the dead
+# fighter as a target (5bfIZyc1oE0 347.25 s: victim already out of frame) and
+# reframes the survivor in about two seconds (5bfIZyc1oE0 114.8-117.0 s).
 func _timing(data: Dictionary) -> void:
 	var keys: Array = data.keyframes
 	var flash := int(data.phases[2].start_frame)
@@ -494,9 +489,11 @@ func _timing(data: Dictionary) -> void:
 	tutor.position = Vector3(2, 0, 0)
 	camera.set_fighters([player, tutor])
 	camera.reset_tracking(Vector3(1, 0.3, keys[0].camera.pos_m[2]))
-	var best := 0.0
-	var at := 0.0
 	var previous := Vector3.INF
+	var at_ko := Vector3.INF
+	var nearest := INF
+	var widest := 0.0
+	var fastest := 0.0
 	var i := 0
 	for step in range(int(data.total_frames_60hz - 1) * stride + 1):
 		var tick := float(step) / stride
@@ -510,23 +507,40 @@ func _timing(data: Dictionary) -> void:
 		camera._physics_process(0 if step == 0 else 1.0 / rate)
 		_check(Engine.time_scale == keys[i].camera.time_scale and Engine.time_scale == 1.0, "KO clock")
 		_check(previous != camera.position, "no frozen picture at %.1f" % tick)
+		_check(is_equal_approx(camera._center.z, camera.position.z), "no KO lens on top of tracking at %.1f" % tick)
+		if tick == flash:
+			at_ko = camera.position
+			_check(camera.position.distance_to(previous + camera._velocity / rate) < 0.01,
+					"the KO tick continues the motion of the shot")
+		elif tick > flash:
+			nearest = minf(nearest, camera.position.z)
+			widest = maxf(widest, camera.position.z)
+			fastest = maxf(fastest, camera.position.distance_to(previous) * rate)
+			# The body flies 2.3 m to the left. The shot never goes with it.
+			_check(camera.position.x > at_ko.x - 0.002, "the dead fighter is no target at %.1f" % tick)
 		previous = camera.position
-		var zoom := camera._center.z / camera.position.z
-		if zoom > best:
-			at = tick
-			best = zoom
-		if tick == 60:
-			_check(absf(zoom - keys[0].camera.pos_m[2] / keys[-1].camera.pos_m[2]) < 0.02, "KO pullback")
-	_check(absf(at - flash - 12) <= 2 and absf(best - 1.148) < 0.002, "KO zoom peak")
-	_check(camera.position.x < 0.3, "stay with KO through bounce")
-	for step in rate:
+	_check(player.position.x < -2.0, "the replay covers the flight of the body")
+	# Two seconds after the KO the survivor has the shot to himself.
+	for step in rate * 2:
 		camera._physics_process(1.0 / rate)
-	_check(absf(camera.position.x - tutor.position.x) < 0.03, "release KO focus")
+		nearest = minf(nearest, camera.position.z)
+		widest = maxf(widest, camera.position.z)
+		fastest = maxf(fastest, camera.position.distance_to(previous) * rate)
+		previous = camera.position
+	var alone := camera.position
+	_check(absf(alone.x - tutor.position.x) < 0.05, "survivor reframed two seconds after the KO")
+	# One eased move from the shot at the KO to the survivor: no pulse in or
+	# out on the way, and never a cut.
+	_check(nearest > minf(at_ko.z, alone.z) - 0.02 and widest < maxf(at_ko.z, alone.z) + 0.02,
+			"no KO zoom pulse (%.3f to %.3f m, lens %.3f to %.3f m)" % [at_ko.z, alone.z, nearest, widest])
+	_check(fastest < 3.0, "eased reframe, fastest %.2f m/s" % fastest)
+	print("[CAMERA] %d Hz KO reframe: lens %.3f -> %.3f m, x %.3f -> %.3f m, fastest %.2f m/s" % [
+			rate, at_ko.z, alone.z, at_ko.x, alone.x, fastest])
 	player.health = 100
 
 
-# The fighter currently emits no wall cue. Verify a real Jolt stop
-# against world geometry also reaches the slam response.
+# A knocked-down body that Jolt stops dead against a wall moves the picture
+# only through tracking: no camera-side slam kick (audit row 24).
 func _wall() -> void:
 	var wall := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -547,12 +561,18 @@ func _wall() -> void:
 	camera.reset_tracking(Vector3(0, 0, camera.min_distance))
 	camera.set_physics_process(true)
 	belt.linear_velocity.x = 8
-	for step in range(rate / 4):
+	var stopped := false
+	var offset := 0.0
+	for step in range(rate / 2):
 		await physics_frame
-		if camera._tier == &"slam":
-			break
-	_check(camera._tier == &"slam" and absf(belt.linear_velocity.x) < 2, "Jolt wall slam")
+		stopped = stopped or absf(belt.linear_velocity.x) < 2
+		var delta := camera.position - camera._center
+		offset = maxf(offset, Vector2(delta.x, delta.y).length())
+	_check(stopped and offset < 0.000001, "Jolt wall stop adds no shake")
 	camera.set_physics_process(false)
+	player.pelvis = player
+	belt.queue_free()
+	wall.queue_free()
 
 
 func _winner() -> void:
@@ -563,12 +583,15 @@ func _winner() -> void:
 	var pot := POT.instantiate()
 	arena.add_child(pot)
 	pot.shattered.emit(Vector3.ZERO, 10)
-	_check(arena.camera._tier == &"pot", "live pot connection")
+	var play: Vector3 = arena.camera.global_position
 	arena.fighters[1].health = 0
 	await physics_frame
 	var held: Vector3 = arena.camera.global_position
 	var belt: Vector3 = arena.fighters[0].pelvis.global_position
-	_check(is_equal_approx(arena.camera._center.z / held.z, 1.2), "winner zoom")
+	# Reference has no step in the zoom when a match ends (4RphqKqOZOE: 00:00 from
+	# 70.44 s, the view closes smoothly from 71.47 s; 5bfIZyc1oE0 346.6-348.4 s
+	# "smooth, no dip"). The check here was an instant 1.2x punch-in.
+	_check(held.distance_to(play) < 0.01, "no zoom step at the end of the match")
 	for step in range(rate / 2):
 		_check(arena.hud.result == -1 and arena.camera.global_position == held
 				and arena.fighters[0].pelvis.global_position == belt

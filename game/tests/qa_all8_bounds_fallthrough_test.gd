@@ -83,10 +83,6 @@ func _load_stage(label: String, props := {}) -> Node3D:
 			sail.collision_layer = 0
 			for sensor: Area3D in sail.find_children("*", "Area3D", false, false):
 				sensor.monitoring = false
-	elif label == "village":
-		# The roofs exist only after the charm breaks. Audit them too.
-		var charm: WeaponProp = stage.get_node("ChiStatue")
-		charm.shatter(charm.break_impulse)
 	await _ticks(2)
 	return stage
 

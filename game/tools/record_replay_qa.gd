@@ -144,6 +144,15 @@ func _start_shot(name: String) -> bool:
 	elif entry.mode != "Survival":
 		arena.mode_name = entry.mode
 	arena.select_stage(load("res://scenes/stages/%s.tscn" % setup[0]))
+	if number in [55, 57, 58, 59, 60, 61]:
+		# A sail touches a fighter in these Windmill takes. They were timed
+		# when the sail contacts led the drawn sails by 38.7 degrees: the
+		# contacts were the mirror image of the sails (M1, cOZJkHw1MEw at
+		# about 107 s). The contacts are now on the drawn sails. Hold the
+		# rotor at that phase, so that each take keeps its contact timing.
+		# At the opening pose a sail end crosses P3's head in take 60 at
+		# frame 11, before its jump at frame 35.
+		arena.stage.opening_degrees = 38.7
 	if number == 65:
 		arena.stage.scale *= GLADE_SCALE
 		arena.stage.kill_x *= GLADE_SCALE
@@ -454,8 +463,6 @@ func _observe() -> void:
 			_once("swing", actor.held_prop.kind)
 		if actor._jumping:
 			_once("jump", actor.name)
-		if actor._extra_jump:
-			_once("double_jump", actor.name)
 		if actor._air_take >= 0 and actor.action != &"":
 			_once("air_" + String(actor.action), actor.name)
 		if not actor._projectiles.is_empty():
@@ -503,10 +510,9 @@ func _drive() -> void:
 		_frame_replay(float(tick) / steps)
 	if number == 46:
 		arena.hud.enemy_health = arena.fighters[1].health / 100.0
-	if number == 65 and arena._reset_delay > 0:
+	if number == 65 and arena._respawn_ticks.count(0) < arena._respawn_ticks.size():
 		# The cut stays on the other exchange through each individual KO.
-		# Let Deathmatch award the point, then skip its full-lineup reset.
-		arena._reset_delay = 0
+		# Deathmatch has awarded the point. Hide the banner and keep P2 in.
 		arena.hud.banner = ""
 		if arena.fighters[1].health == 0:
 			arena.fighters[1].health = 100

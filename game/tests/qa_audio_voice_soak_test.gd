@@ -115,7 +115,7 @@ func _run() -> void:
 func _load_keys() -> void:
 	var probe := SfxBank.new()
 	root.add_child(probe)
-	sfx_keys = SfxBank.manifest.keys() + SfxBank.foley.keys()
+	sfx_keys = SfxBank.manifest.keys()
 	probe.free()
 	voice_keys = voices.manifest.keys()
 	_check(sfx_keys.size() > 40 and voice_keys.size() >= 110, "manifests loaded")
@@ -432,8 +432,6 @@ func _music_storm() -> void:
 ## Real fighters, CombatSound, ArenaVoices and props. The second match is
 ## created in the same tick the first one is destroyed.
 func _arena_storm() -> void:
-	var spoken := voices.spoken_calls
-	voices.spoken_calls = true
 	var director := Director.new()
 	root.add_child(director)
 	for round_index in 2:
@@ -495,7 +493,6 @@ func _arena_storm() -> void:
 	for request in voices._active.values():
 		_check(typeof(request.owner) == TYPE_NIL or is_instance_valid(request.owner),
 				"no voice keeps a destroyed owner")
-	voices.spoken_calls = spoken
 	voices.stop_all()
 
 

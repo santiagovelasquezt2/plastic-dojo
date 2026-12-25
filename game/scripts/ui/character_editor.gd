@@ -1,7 +1,7 @@
 extends Control
 ## Standalone browser. The host can open the HDD list with show_slots().
-## Q/E or L1/R1 change tabs. A/D and the right stick rotate the figure.
-## On the slot screen, Home or Triangle recalls the original outfit for editing.
+## Q/E or L1/R1 change tabs. A/D or the right stick turn the figure while held.
+## The slot screen has two controls only, Back and Select (cOZJkHw1MEw 515 s).
 
 signal back_requested
 signal preset_saved(slot: int, parts: Array)
@@ -31,6 +31,22 @@ const REWARDS := [
 	["Blue Ninja Gear", "Master Kaito Black Outfit", "White Ninja Gear"],
 ]
 const REWARD_PARTS := [[0, 5], [1, 8], [1, 9], [0, 7], [], []]
+# The original spaces its footer prompts in fixed columns. Left edge of each
+# glyph at 1280 x 720: slots cOZJkHw1MEw 515 s, parts 523 s (rACwTMDssIE 263 s
+# has the same columns with Cross and Circle exchanged).
+const FOOTER := 36.0
+# The two cropped busts beside the slot list (cOZJkHw1MEw 515 s): outfit, yaw,
+# head pitch, the centre of the head at 1280 x 720, then the scale in screen
+# pixels for each metre (the case figure on the same page has 196).
+const BUSTS := [
+	[[0, 0, 0, 0, 0, 0, 1], .30, .10, Vector2(150, 231), 760.0],
+	[[2, 13, 2, 3, 0, 0, 3], -.38, -.12, Vector2(1163, 251), 800.0],
+]
+# The slot page shows the top of the thumbnail viewport at one scale on both axes.
+const BUST_VIEW := Rect2(61, 114, 1148, 506)
+const SLOT_PROMPTS := [[496, "cancel", "Back"], [726, "confirm", "Select"]]
+const PART_PROMPTS := [[49, "previous", "Previous"], [319, "next", "Next"], [603, "confirm", "Select"],
+	[808, "cancel", "Back"], [1012, "rewards", "Rewards"]]
 
 # research/motion/menu_editor_poses/keyposes.json, ticks 0, 65 and 101.
 # Root XY (m), head/spine roll, then anatomical R/L in degrees. Each side
@@ -48,18 +64,16 @@ const INSPECT := [Vector2(0.0, 0.7982), 0.9, 0.0,
 	[Vector2(0.0, -15.9), Vector2(0.0, -7.7), Vector2(0.0, -3.4), Vector2(0.0, -6.2), Vector2(0.0, -10.0)],
 	[Vector2(0.0, 15.9), Vector2(0.0, 13.1), Vector2(0.0, 4.2), Vector2(0.0, 4.5), Vector2(0.0, 10.0)],
 ]
-# Camera orbit as (study tick, equivalent model yaw in degrees).
-const TURN := [
-	Vector2(101, 0), Vector2(107, 0.14112), Vector2(108, 1.35664), Vector2(111, 11.21553),
-	Vector2(115, 22.9521), Vector2(121, 34.44255), Vector2(129, 42.91332), Vector2(141, 48.36374),
-	Vector2(157, 51.38324), Vector2(178, 52.00566), Vector2(179, 51.65814), Vector2(180, 46.55965),
-	Vector2(183, 27.67274), Vector2(186, 9.44524), Vector2(188, 0.24614), Vector2(191, -14.11213),
-	Vector2(195, -27.54455), Vector2(201, -40.17437), Vector2(211, -51.73844), Vector2(221, -55.77775),
-	Vector2(229, -57.23901), Vector2(230, -57.00475), Vector2(232, -51.877), Vector2(234, -43.23838),
-	Vector2(237, -33.5238), Vector2(241, -24.5813), Vector2(245, -16.33429), Vector2(247, -13.17763),
-	Vector2(251, -8.11463), Vector2(253, -6.12793), Vector2(257, -4.35482), Vector2(273, -1.20126),
-	Vector2(301, -0.14221),
-]
+# The figure turns while the player holds a direction and comes back to the
+# front on release. research/motion/menu_editor_poses (cOZJkHw1MEw 563.50 to
+# 566.83 s, ticks 101 to 301) measures three eased approaches with one time
+# constant: to +52 degrees, to -57 degrees, then to the front. rACwTMDssIE
+# 303 s shows the same turned view. The figure faces the front on the other
+# frames of this page (cOZJkHw1MEw 520, 523, 543 and 563 s, rACwTMDssIE 263 to
+# 343 s), so the page has no turn of its own. Fit of the samples: 1.4 degrees
+# RMS for the two values below.
+const TURN_LIMIT := deg_to_rad(58.0)
+const TURN_TIME := .195 # Seconds for 63 % of an approach.
 
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
@@ -98,6 +112,12 @@ var _inset := StyleBoxFlat.new()
 
 
 func _ready() -> void:
+	# A viewport does not inherit the interpolation mode of its parent: its own
+	# mode is "on". The figure and the icons would thus stay interpolated, and
+	# the one render that follows a pose or a turn would show the transforms of
+	# the frame before (the pose before). selection_preview.gd sets the same.
+	_preview.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+	_tiles.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	Prompts.TV.fit(self)
 	pads.prompts_changed.connect(queue_redraw)
 	_bold.base_font = ThemeDB.fallback_font
@@ -121,9 +141,6 @@ func _ready() -> void:
 	_inset.shadow_offset = Vector2(4, 5)
 	_inset.shadow_color = Color(.36, .14, 0, .46)
 	_dialog.draw.connect(_draw_dialog)
-	# Hide the parts footer while the save dialog owns the prompt row.
-	_dialog.visibility_changed.connect(queue_redraw)
-	pads.prompts_changed.connect(_dialog.queue_redraw)
 	# The case is centered at x=1008. Place the axis at the study's x=1005.
 	_turntable.position.x = -3.0 * ($Preview/Camera as Camera3D).size / 486.0
 	for light in ["Key", "Fill", "Rim"]:
@@ -160,12 +177,12 @@ func _saved_parts(index: int) -> Variant:
 	return _file.get_value("custom", str(index), [])
 
 
-func load_preset(index: int, factory := false) -> void:
+func load_preset(index: int) -> void:
 	if index < 0 or index >= Parts.PRESETS.size():
 		return
 	slot = index
 	var saved: Variant = _saved_parts(slot)
-	parts = saved.duplicate() if not factory and Parts.valid(saved) else Parts.PRESETS[slot].duplicate()
+	parts = saved.duplicate() if Parts.valid(saved) else Parts.PRESETS[slot].duplicate()
 	_preview_tick = 0.0
 	_turntable.rotation.y = 0
 	_refresh_fighter(false)
@@ -188,11 +205,7 @@ func save_preset() -> Error:
 	var pending := target + ".tmp"
 	var error := next.save(pending)
 	if error == OK:
-		var store := hdd_slots()
-		# Keep the slot's stored name and colour swatches.
-		var record: Dictionary = store.load_slot(slot)["record"]
-		record["parts"] = Slots.from_parts(parts)
-		error = store.save_slot(slot, record)["error"]
+		error = hdd_slots().save_slot(slot, {"parts": Slots.from_parts(parts)})["error"]
 	if error == OK:
 		error = DirAccess.rename_absolute(pending, target)
 	if error != OK and FileAccess.file_exists(pending):
@@ -209,32 +222,34 @@ func _available(tab: int, index: int) -> bool:
 	return Parts.available(tab, index) and (tab != Parts.HEAD or index not in locked_heads)
 
 
-# Apply the studio only to instances in the editor. Respect custom fabric prints,
-# tinted variants and procedural attachments with their own material overrides.
-func _studio(model: Node3D, portrait := false, head_index := -1) -> void:
+# Apply the studio only to instances in the editor. Tinted variants, fabric
+# prints and attachments supply their source through the material override.
+func _studio(model: Node3D, portrait := false, head_index := -1, shade := 1.0) -> void:
 	if head_index in [6, 7]:
 		head_index = 4 # The three mask colors share one face.
 	var finishes := {}
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		var face_print := mesh.name == &"PaintedFace" and FACE_PRINTS.has(head_index)
-		if mesh.material_override and not face_print:
-			continue
-		var source := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+		# Vertex colors hold occlusion, not pigment. Tinted parts need this
+		# shader too: the stock material would multiply the bake into them.
+		var source := mesh.get_active_material(0) as StandardMaterial3D
 		if not source:
 			continue
 		if not finishes.has(source):
 			var finish := ShaderMaterial.new()
 			finish.shader = VINYL
 			var pigment := source.albedo_color
-			match source.resource_name:
+			# Dyed variants already carry the color sampled from the original.
+			match source.resource_name if source != mesh.material_override else "":
 				"Hair", "HairHigh":
 					pigment = Color("0c0c16")
 				"Jacket", "Trousers", "Joint":
 					if pigment.v < .16:
-						pigment = Color("11111d")
+						pigment = Color("18181f")
 				"Mitt", "HandSkin", "Vinyl", "Expression":
 					pigment = pigment.lerp(Color(pigment.v, pigment.v, pigment.v), .18)
-			finish.set_shader_parameter("pigment", pigment)
+			finish.set_shader_parameter("pigment", Color(pigment.r * shade, pigment.g * shade, pigment.b * shade))
+			finish.set_shader_parameter("loose_part", portrait and head_index < 0)
 			finish.set_shader_parameter("portrait", portrait)
 			finish.set_shader_parameter("gloss", clampf(1.55 - 2.45 * source.roughness, .12, .68))
 			if face_print:
@@ -242,6 +257,7 @@ func _studio(model: Node3D, portrait := false, head_index := -1) -> void:
 				finish.set_shader_parameter("bare_head", portrait)
 			elif source.albedo_texture:
 				finish.set_shader_parameter("artwork", source.albedo_texture)
+				finish.set_shader_parameter("artwork_scale", Vector2(source.uv1_scale.x, source.uv1_scale.y))
 			finishes[source] = finish
 		mesh.material_override = finishes[source]
 
@@ -268,35 +284,37 @@ func equip(index: int) -> bool:
 
 # Align the actual socket vector with the measured link. The donor rigs
 # have different offsets even when their joint rotations are all zero.
-func _link(joint: Node3D, tip: Node3D, angles: Vector2) -> void:
-	var frame := fighter.global_basis * Basis(Vector3.BACK, deg_to_rad(angles.y)) \
+func _link(rig: Node3D, joint: Node3D, tip: Node3D, angles: Vector2) -> void:
+	var frame := rig.global_basis * Basis(Vector3.BACK, deg_to_rad(angles.y)) \
 			* Basis(Vector3.RIGHT, deg_to_rad(angles.x))
 	joint.global_basis = frame * Basis(Quaternion(tip.position.normalized(), Vector3.DOWN))
 
 
-func _pose(pose: Array) -> void:
-	var pelvis := fighter.get_node("Pelvis") as Node3D
+func _pose(pose: Array, rig := fighter) -> void:
+	var pelvis := rig.get_node("Pelvis") as Node3D
 	var torso := pelvis.get_node("Torso") as Node3D
 	var head := torso.get_node("Head") as Node3D
 	var root: Vector2 = pose[0]
 	pelvis.position = Vector3(root.x, root.y, 0)
 	torso.basis = Basis(Vector3.BACK, deg_to_rad(pose[2]))
-	head.global_basis = fighter.global_basis * Basis(Vector3.BACK, deg_to_rad(pose[1]))
+	head.global_basis = rig.global_basis * Basis(Vector3.BACK, deg_to_rad(pose[1]))
 	for side in ["R", "L"]:
 		var angles: Array = pose[3 if side == "R" else 4]
 		var arm := torso.get_node("UpperArm" + side) as Node3D
 		var forearm := arm.get_node("LowerArm" + side) as Node3D
 		var hand := forearm.get_node("Hand" + side) as Node3D
-		_link(arm, forearm, angles[0])
-		_link(forearm, hand, angles[1])
+		_link(rig, arm, forearm, angles[0])
+		_link(rig, forearm, hand, angles[1])
 		hand.basis = Basis.IDENTITY # Wrist follows the forearm, including its socket offset.
 		var thigh := pelvis.get_node("Thigh" + side) as Node3D
 		var shin := thigh.get_node("Shin" + side) as Node3D
 		var foot := shin.get_node("Foot" + side) as Node3D
-		_link(thigh, shin, angles[2])
-		_link(shin, foot, angles[3])
-		foot.global_basis = fighter.global_basis * Basis(Vector3.UP, deg_to_rad(angles[4].y)) \
+		_link(rig, thigh, shin, angles[2])
+		_link(rig, shin, foot, angles[3])
+		foot.global_basis = rig.global_basis * Basis(Vector3.UP, deg_to_rad(angles[4].y)) \
 				* Basis(Vector3.RIGHT, deg_to_rad(angles[4].x))
+	if rig != fighter:
+		return
 	# The left foot supports all three poses. Register its sole to the case
 	# floor, including when the player mixes legs and shoes from different rigs.
 	var sole := INF
@@ -307,22 +325,18 @@ func _pose(pose: Array) -> void:
 	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-func _turn(tick: float) -> void:
-	for i in range(1, TURN.size()):
-		var b: Vector2 = TURN[i]
-		if tick <= b.x:
-			var a: Vector2 = TURN[i - 1]
-			_turntable.rotation.y = deg_to_rad(lerpf(a.y, b.y, inverse_lerp(a.x, b.x, tick)))
-			_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
-			return
+## Yaw of the figure in the case, in radians. Positive faces screen right.
+func preview_turn() -> float:
+	return _turntable.rotation.y
 
 
-func rotate_preview(radians: float) -> void:
-	if page != Page.PARTS:
-		return
-	_preview_tick = TURN[-1].x
-	_turntable.rotate_y(radians)
-	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+## The held turn direction, -1 (left) to 1 (right): A/D on the keyboard and the
+## right stick of each seated pad, with the dead zone and curve of the router.
+func turn_input() -> float:
+	var input := float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
+	for seat in Router.Actions.SEATS:
+		input += pads.get_sweep(seat).x
+	return clampf(input, -1.0, 1.0)
 
 
 func _process(delta: float) -> void:
@@ -342,19 +356,19 @@ func _process(delta: float) -> void:
 		return
 	if page != Page.PARTS:
 		return
-	var speed := pads.preview_rotation()
-	if not is_zero_approx(speed):
-		rotate_preview(speed * delta * 2.6)
-	elif _preview_tick < TURN[-1].x:
-		_preview_tick = minf(TURN[-1].x, _preview_tick + delta * 60.0)
-		_turn(_preview_tick)
+	var target := turn_input() * TURN_LIMIT
+	var yaw := lerpf(target, _turntable.rotation.y, exp(-delta / TURN_TIME))
+	if absf(yaw - target) < .0002:
+		yaw = target
+	if yaw != _turntable.rotation.y:
+		_turntable.rotation.y = yaw
+		_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _browse() -> void:
 	if page == Page.SLOTS:
 		_fade = 0.0
 		_pose(INSPECT)
-	_preview_tick = TURN[0].x
 	page = Page.PARTS
 	_dialog.hide()
 	$Grid.show()
@@ -373,6 +387,14 @@ func change_category(step: int) -> void:
 
 func _row(index: int) -> int:
 	return floori(index / 4.0)
+
+
+## Travel of the scroll thumb, 0 at the top to 1 at the bottom. The original
+## moves it by the focused row, not by the tile: rACwTMDssIE 283 s and 323 s
+## show rows 2 and 4 of the seven rows of legs at 1/6 and 3/6 of the travel,
+## and 263 s shows the last row of heads at the bottom.
+func scroll_thumb() -> float:
+	return float(_row(cursor)) / maxi(1, _row(Parts.GRID[category].size() - 1))
 
 
 func move_cursor(dx: int, dy: int) -> void:
@@ -449,14 +471,23 @@ func show_slots() -> void:
 	$Grid.hide()
 	load_preset(slot)
 	_clear_tiles()
-	# Cropped busts on either side of the inset in 10-slots.
-	for i in 2:
-		var portrait := Parts.assemble(Parts.PRESETS[0] if i == 0 else [2, 13, 2, 3, 0, 0, 3], 0)
-		portrait.rotation.y = .26 if i == 0 else -.26
-		# Compensate for the wider destination of the two portraits.
-		portrait.scale = Vector3(202, 324, 202)
-		portrait.position = Vector3(-248 if i == 0 else 269, -346, 0)
-		_items.add_child(portrait)
+	var camera := _tiles.get_camera_3d()
+	var view := Vector2(_tiles.size)
+	var pixel := BUST_VIEW.size.x / view.x * view.y / camera.size # Screen pixels for each unit.
+	for entry: Array in BUSTS:
+		var bust := Parts.assemble(entry[0], 0)
+		# Without the studio finish the stock material shows the occlusion bake as paint.
+		_studio(bust, false, entry[0][Parts.HEAD])
+		_items.add_child(bust)
+		bust.basis = Basis(Vector3.UP, entry[1]).scaled(Vector3.ONE * entry[4] / pixel)
+		_pose(STANDING, bust)
+		var head := bust.get_node("Pelvis/Torso/Head") as Node3D
+		head.global_basis = bust.global_basis * Basis(Vector3.RIGHT, entry[2])
+		var face := head.get_node("PaintedFace") as MeshInstance3D
+		var centre := (face.global_transform * face.get_aabb()).get_center()
+		var target: Vector2 = (entry[3] - BUST_VIEW.position) / pixel
+		bust.position += Vector3(target.x - view.aspect() * camera.size * .5,
+				camera.size * .5 - target.y, 0) - Vector3(centre.x, centre.y, 0)
 
 
 func show_rewards() -> void:
@@ -465,6 +496,21 @@ func show_rewards() -> void:
 	page = Page.REWARDS
 	$Grid.hide()
 	_thumbnails()
+
+
+# Exact bounds of a turned part. A rotated AABB is loose and shrinks the icon.
+var _extents := {}
+func _extent(mesh: MeshInstance3D) -> AABB:
+	var key := [mesh.mesh, mesh.global_transform]
+	if not _extents.has(key):
+		var low := Vector3.INF
+		var high := -Vector3.INF
+		for surface in mesh.mesh.get_surface_count():
+			for point: Vector3 in mesh.global_transform * (mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				low = low.min(point)
+				high = high.max(point)
+		_extents[key] = AABB(low, high - low)
+	return _extents[key]
 
 
 # Frame a single part in a cell of one shared, on-demand 3D viewport.
@@ -480,22 +526,26 @@ func _thumbnails() -> void:
 			index = REWARD_PARTS[i][1]
 		if (page == Page.PARTS and not _available(tab, index)) or (index == 0 and tab >= Parts.EYES):
 			continue
-		var item := Parts.piece(tab, index, "L", slot)
+		var item := Parts.icon(tab, index, slot)
 		if tab == Parts.HEAD:
 			item.get_node("NeckBall").free()
 			if page == Page.REWARDS and index == 7:
 				item.add_child(Parts.piece(Parts.HAIR, 5))
-		_studio(item, true, index if tab == Parts.HEAD else -1)
+		_studio(item, true, index if tab == Parts.HEAD else -1, Parts.ICON_SHADE.get(tab, {}).get(index, 1.0))
 		_items.add_child(item)
 		item.position = Vector3.ZERO
-		item.rotation = [Vector3(.07, -.36, 0), Vector3(.08, .28, 0), Vector3(.35, .35, -.68),
-			Vector3(.08, .28, 0), Vector3(.18, -1, 0), Vector3(.09, -.26, 0), Vector3(.21, -.36, .14)][tab]
+		item.rotation = Parts.ICON_TURN.get(tab, {}).get(index, [Vector3(.07, -.36, 0), Vector3(.08, .28, 0), Vector3(.35, .35, -.68),
+			Vector3(.08, .28, 0), Vector3(.18, -1, 0), Vector3(.09, -.26, 0), Vector3(.21, -.36, .14)][tab])
 		var bounds := AABB()
 		for mesh: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
-			var box := mesh.global_transform * mesh.get_aabb()
+			var box := mesh.global_transform * mesh.get_aabb() if tab == Parts.HEAD else _extent(mesh)
 			bounds = bounds.merge(box) if bounds.has_volume() else box
-		var factor := minf(106.0 / bounds.size.x, 81.0 / bounds.size.y)
+		var box_size: Vector2 = Parts.ICON_BOX[tab]
+		var factor := minf(box_size.x / bounds.size.x, box_size.y / bounds.size.y)
+		factor *= Parts.ICON_SCALE.get(tab, {}).get(index, 1.0)
 		var fit := Vector3.ONE * factor
+		if tab == Parts.TOP:
+			fit.x *= .9
 		if tab == Parts.HEAD:
 			fit.x = minf(factor, 68.0 / bounds.size.x)
 		item.transform = item.transform.scaled(fit)
@@ -508,10 +558,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var action := pads.ui_action(event)
 	if event is InputEventJoypadButton and not pads.has_pads():
 		action = pads.ui_action(event, circle_selects)
-	if page == Page.SLOTS and action == &"ui_preset":
-		load_preset(slot, true)
-		_browse()
-	elif action == &"ui_previous":
+	if action == &"ui_previous":
 		change_category(-1)
 	elif action == &"ui_next":
 		change_category(1)
@@ -557,6 +604,27 @@ func _draw() -> void:
 			_draw_parts()
 
 
+## The prompts under the current page as [left edge, button glyph, label].
+## The exit choices keep the parts row under the wash (cOZJkHw1MEw 574 s).
+func footer() -> Array:
+	var columns: Array = SLOT_PROMPTS if page == Page.SLOTS else PART_PROMPTS
+	return columns.map(func(entry: Array) -> Array: return [entry[0], Prompts.button(pads, entry[1]), entry[2]])
+
+
+# One prompt per column. Keyboard legends are wider than the columns, so
+# they keep the centred row.
+func _draw_footer() -> void:
+	var kind := Prompts.kind_for(pads)
+	if kind == &"keyboard":
+		var row := footer().map(func(entry: Array) -> Array: return entry.slice(1))
+		Prompts.prompt(self, kind, row, Vector2(640, 675), 1160, FOOTER)
+		return
+	for entry: Array in footer():
+		var item := [entry.slice(1)]
+		var width := Prompts.TV.prompt_rect(kind, item, Vector2.ZERO, 1160, FOOTER).size.x
+		Prompts.prompt(self, kind, item, Vector2(entry[0] + width * .5, 675), 1160, FOOTER)
+
+
 func _draw_case(x: float, y: float, factor: float) -> void:
 	var at := Vector2(x, y)
 	draw_texture_rect(CASE, Rect2(at, CASE.get_size() * factor), false)
@@ -600,15 +668,14 @@ func _draw_parts() -> void:
 		draw_polyline(triangle, Color.WHITE, 2, true)
 	draw_rect(Rect2(757, 219, 19, 358), Color("fffa12"))
 	draw_style_box(_rail, Rect2(756, 211, 22, 376))
-	var fraction: float = float(cursor) / (Parts.GRID[category].size() - 1)
-	_stamp(WORDS, Rect2(157, 0, 39, 70), 750, 202 + 320 * fraction)
-	if page != Page.EXIT:
-		Prompts.draw(self, pads, &"editor", Vector2(640, 674))
+	_stamp(WORDS, Rect2(157, 0, 39, 70), 750, 202 + 320 * scroll_thumb())
+	_draw_footer()
 
 
 func _draw_slots() -> void:
-	draw_texture_rect(_tiles.get_texture(), Rect2(61, 114, 1148, 506), false)
-	_text("Select Character on HDD", 501, 187, Prompts.TV.BODY)
+	var shown := Vector2(_tiles.size.x, _tiles.size.x / BUST_VIEW.size.aspect())
+	draw_texture_rect_region(_tiles.get_texture(), BUST_VIEW, Rect2(Vector2.ZERO, shown))
+	_text("Select Character on HDD", 502, 187, 21) # 277 px wide at cOZJkHw1MEw 515 s.
 	draw_style_box(_inset, Rect2(268, 204, 726, 384))
 	for i in 5:
 		var row := 70 + (90 if i >= 3 else 0)
@@ -620,7 +687,7 @@ func _draw_slots() -> void:
 	draw_colored_polygon(arrow, Color("af002c"))
 	draw_polyline(arrow, Color.WHITE, 2, true)
 	_draw_case(676, 248, .56)
-	Prompts.draw(self, pads, &"slots", Vector2(640, 674))
+	_draw_footer()
 
 
 func _draw_rewards() -> void:
@@ -651,4 +718,3 @@ func _draw_dialog() -> void:
 	for i in 3:
 		var src := Rect2(i % 2 * 244, 250 + (92 if i == 2 else 0) + (48 if _exit_choice == i else 0), 236, 44)
 		_dialog.draw_texture_rect_region(WORDS, Rect2(Vector2(517, 261 + 72 * i), src.size), src)
-	Prompts.draw(_dialog, pads, &"select", Vector2(640, 674))

@@ -143,24 +143,42 @@ func _check_controls(arena: Node, rate: int) -> void:
 				_check(absf(hips.global_basis.z.x) < 0.001, fighter.name + " guard released")
 		if arena.fighters[0].health < 100:
 			break
-	_check(arena.fighters[0].health < 100 and arena.fighters[1].chi > 1, "bot hit")
+	_check(arena.fighters[0].health < 100 and arena.fighters[1].chi + arena.fighters[1].taunt_charge >= 1.3 - 1e-4, "bot hit")
 	_check(arena.camera.global_position.x > opening.x + 1.0, "camera follows advancing bot")
 	_check(is_equal_approx(arena.hud.health[0], arena.fighters[0].health / 100.0)
-			and arena.hud.chi[1] == arena.fighters[1].chi, "live HUD")
+			and is_equal_approx(arena.hud.chi[1], arena.fighters[1].chi + arena.fighters[1].taunt_charge), "live HUD")
 	_tap(KEY_B)
 	_check(not arena.bot_enabled, "disable bot")
 	arena.fighters[0].health = 0
 	await physics_frame
-	_check(arena.hud.scores[1] == 1 and arena.hud.banner == "KO", "KO and score")
-	for tick in range(rate * 2):
+	_check(arena.hud.scores[1] == 1 and arena.hud.banner != "KO", "KO scores without a banner")
+	# Only P1 returns, about 3 s later, at another mark (duel B 4601-4781). P2 and
+	# the camera play on.
+	var survivor: Fighter = arena.fighters[1]
+	for tick in range(rate * 4):
 		await physics_frame
 		if arena.fighters[0].health > 0:
 			break
 	_check(arena.hud.health[0] == 1 and arena.hud.scores[1] == 1, "respawn")
-	_check_framing(arena)
+	_check(arena.fighters[1] == survivor, "the other fighter is not replaced")
+	_check(absf(arena.fighters[0].pelvis.global_position.x - arena._spawn_point(0).x) > 1.0, "returns at another mark")
+	_check(range(1, 4).any(func(k): return absf(arena.fighters[0].pelvis.global_position.x - arena._spawn_point(k).x) < .3),
+			"the return is on a mark")
+	_check(arena.fighters[0].chi == 1 and arena.hud.chi[0] == 1, "one orb after the return")
 	for tick in range(rate / 2):
 		await physics_frame
-	_check_framing(arena)
+	_check(arena.fighters[0].grounded and arena.fighters[0].health == 100, "standing after the return")
+	for tick in range(rate * 3 / 2):
+		await physics_frame
+	var scale := Vector2(640, 360) / root.get_visible_rect().size
+	for i in 2:
+		var fighter: Fighter = arena.fighters[i]
+		_check(fighter.grounded and fighter.pelvis.global_position.y > 0.5, fighter.name + " stands after the refill")
+		var projected: Vector2 = arena.camera.unproject_position(fighter.bodies.Head.global_position) * scale
+		var marker: Vector2 = arena.hud._markers.get(i + 1, Vector2.INF) * scale
+		_check(Rect2(0, 0, 640, 360).has_point(projected), "%s in the picture %s" % [fighter.name, projected])
+		_check(absf(marker.x - projected.x) < 3 and marker.y < projected.y - 20,
+				"player %d pointer after refill %s head %s" % [i + 1, marker, projected])
 
 
 func _check_entry() -> void:

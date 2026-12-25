@@ -1,6 +1,6 @@
 extends SceneTree
 ## Quantitative camera feel verification suite (docs/feel/camera_motion.md).
-## Verifies C1-smooth visibility barriers, KO zoom tail, progressive 2P duel
+## Verifies C1-smooth visibility barriers, KO and respawn framing, progressive 2P duel
 ## framing, zoom stillness/hysteresis, 150-235 ms jump apex lag, knockdown
 ## launch protection, 4P wide framing, live bot-match kinematics, byte-identical
 ## determinism, and 60 Hz / 120 Hz cross-rate parity.
@@ -38,10 +38,12 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = hz
 	await physics_frame
 	_soft_barrier_calculus()
-	_ko_zoom_curve_and_smoothness()
+	_ko_and_respawn_duel()
+	_match_end_shot()
 	_close_to_mid_duel_progression()
 	_zoom_hysteresis_and_stillness()
 	_jump_vertical_apex_lag()
+	_retail_jump_with_real_fighters()
 	_launch_knockdown_visibility_and_smoothness()
 	_launch_pullback_matches_retail()
 	_brawl_4p_framing_and_smoothness()
@@ -141,41 +143,255 @@ func _soft_barrier_calculus() -> void:
 	_check(absf(rl_l - 1.0) < 0.002 and absf(rl_r - 1.0) < 0.002, "soft_clamp_range C1 lower entry")
 
 
-func _ko_zoom_curve_and_smoothness() -> void:
+# A KO and the return of the KO'd fighter in a live 2P match, on the match's
+# own per-seat respawn. Reference:
+# - no KO zoom pulse (4RphqKqOZOE 36.2-36.8 s: scale 0.993-1.007);
+# - the dead fighter is no target (5bfIZyc1oE0 347.25 s: victim out of frame
+#   0.25 s after the KO) and the camera stays on the survivor (112.5-114.5 s);
+# - the survivor is reframed in about two seconds (114.8-117.0 s);
+# - only the KO'd fighter returns, 3.0 s later, with no camera cut
+#   (76.68 -> 79.68 s and 124.16 -> 127.16 s; no cut at 75-81 s).
+func _ko_and_respawn_duel() -> void:
 	var arena: Arena = MATCH.instantiate()
 	root.add_child(arena)
 	var cam: ArenaCamera = arena.camera
 	cam.hold_opening = false
-	var samples := PackedFloat64Array()
-	for tick in 96:
-		cam._ko_elapsed = float(tick) / 60.0
-		samples.append(cam._ko_zoom())
-	_check(is_equal_approx(samples[0], 1.0), "KO zoom t=0 is 1.0")
-	_check(absf(samples[12] - 1.148) < 0.0005, "KO zoom peak 1.148 at tick 12", samples[12])
-	_check(absf(samples[52] - 0.768) < 0.0005, "KO zoom pullback 0.768 at tick 52", samples[52])
-	_check(is_equal_approx(samples[90], 1.0) and is_equal_approx(samples[95], 1.0), "KO zoom settles to 1.0 by tick 90")
-	# Check monotonicity on each phase (0..12 up, 12..52 down, 52..90 smooth up).
-	for tick in range(1, 13):
-		_check(samples[tick] >= samples[tick - 1] - 1e-6, "KO punch-in monotone tick %d" % tick)
-	for tick in range(13, 53):
-		_check(samples[tick] <= samples[tick - 1] + 1e-6, "KO pullback monotone tick %d" % tick)
-	var max_tail_rate := 0.0
-	var max_tail_accel := 0.0
-	var prev_rate := 0.0
-	for tick in range(53, 91):
-		_check(samples[tick] >= samples[tick - 1] - 1e-6, "KO tail monotone tick %d" % tick)
-		var rate := (log(samples[tick]) - log(samples[tick - 1])) * 60.0
-		max_tail_rate = maxf(max_tail_rate, absf(rate))
-		if tick > 53:
-			max_tail_accel = maxf(max_tail_accel, absf(rate - prev_rate) * 60.0)
-		prev_rate = rate
-	_check(max_tail_rate < 0.72, "KO tail peak rate <= 0.72/s (no 3.25/s snap)", max_tail_rate)
-	_check(max_tail_accel < 6.0, "KO tail peak accel <= 6.0/s2", max_tail_accel)
-	# Verify reset_tracking restores neutral KO zoom.
-	cam._ko_elapsed = 0.2
-	cam.reset_tracking(Vector3(0.0, 1.5, cam.min_distance))
-	_check(is_equal_approx(cam._ko_zoom(), 1.0), "reset_tracking clears KO zoom")
+	var p1: ActiveRagdollFighter = arena.fighters[0]
+	var p2: ActiveRagdollFighter = arena.fighters[1]
+	var dt := 1.0 / float(hz)
+	var size := root.get_visible_rect().size
+	# The KO'd seat returns at its spawn point. Keep the survivor on the other side.
+	var side := -signf(arena._spawn_point(1).x - arena.stage.global_position.x)
+	_pose_fighter(p1, Vector3(side * 0.6, 0.9, 0.0), true, false)
+	_pose_fighter(p2, Vector3(-side * 0.6, 0.9, 0.0), true, false)
+	cam.reset_tracking(Vector3(0.0, 1.3, 9.5))
+	cam._initialized = false
+	cam._physics_process(0.0)
+	for _t in hz:
+		cam._physics_process(dt)
+	var duel := cam.global_position
+	_check(cam._duel, "close duel framing before the KO")
+
+	# The last hit sends the body away from the survivor at 12 m/s.
+	p2.health = 0
+	var previous := duel
+	var out_at := -1.0
+	var max_step := 0.0
+	var first_step := 0.0
+	for step in int(2.2 * hz):
+		var t := float(step + 1) * dt
+		_pose_fighter(p2, Vector3(-side * (0.6 + 12.0 * t), maxf(0.3, 0.9 + 3.0 * t - 6.0 * t * t), 0.0), false, true)
+		cam._physics_process(dt)
+		var pos := cam.global_position
+		_check(pos.z >= previous.z - 0.0005, "no KO zoom-in at %.2f s" % t, [previous.z, pos.z])
+		_check((pos.x - duel.x) * side > -0.002, "the shot never goes with the body at %.2f s" % t, pos.x)
+		_check(is_equal_approx(pos.z, cam._center.z), "no KO lens on top of tracking at %.2f s" % t)
+		var moved := pos.distance_to(previous) * float(hz) / 60.0
+		max_step = maxf(max_step, moved)
+		if step == 0:
+			first_step = moved
+		var uv := cam.unproject_position(p2.pelvis.global_position) / size
+		if out_at < 0.0 and (uv.x > 1.0 or uv.x < 0.0 or uv.y > 1.0 or uv.y < 0.0):
+			out_at = t
+		var keep := cam.unproject_position(p1.pelvis.global_position) / size
+		_check(SAFE.has_point(keep), "survivor stays in the shot at %.2f s" % t, keep)
+		previous = pos
+	_check(out_at > 0.0 and out_at <= 0.40, "dead body is out of frame within 0.4 s", out_at)
+	_check(first_step < 0.01, "the KO tick does not move the picture", first_step)
+	_check(max_step < 0.08, "eased reframe to the survivor (no cut)", max_step)
+	var centred := cam.unproject_position(p1.pelvis.global_position).x / size.x
+	_check(absf(centred - 0.5) < 0.03 and absf(previous.z - cam.min_distance) < 0.15,
+			"survivor reframed 2.2 s after the KO", [centred, previous.z])
+	print("[FEEL_CAMERA] info KO: body out of frame at %.2f s, lens %.2f -> %.2f m, peak step %.3f m" % [
+			out_at, duel.z, previous.z, max_step])
+
+	# The survivor walks on to the far side of the glade while the KO'd fighter waits.
+	for step in int(1.35 * hz):
+		_pose_fighter(p1, Vector3(side * (0.6 + 4.0 * float(step + 1) * dt), 0.9, 0.0), true, false)
+		cam._physics_process(dt)
+	previous = cam.global_position
+	var alone := previous
+	var survivor_at := p1.pelvis.global_position
+
+	# The match returns only the KO'd seat, at a mark away from the fight, and
+	# tells the camera the mark one second before (glade_match.gd
+	# _step_respawns). Its own count runs here to that tick. Reference: the bar is
+	# back 3.0 s after the KO and the fighter is in the picture from his first
+	# visible frame, with no cut (5bfIZyc1oE0 76.760 -> 79.763 s, in view
+	# 79.8-79.9 s, landed 80.163 s; cOZJkHw1MEw 106.8-108.3 s). The zoom is flat
+	# through the return (cOZJkHw1MEw 107.53-107.93 s: distance x1.000-1.002;
+	# 1ueveCIqD-Q 36.4-38.2 s: scale 0.985-1.00).
+	var lead := roundi(cam.EXPECT_SECONDS * hz)
+	arena._step_respawns(1)
+	arena._step_respawns(arena._respawn_delay() - lead)
+	_check(1 in arena._respawn_marks, "the match announces the mark of the return")
+	var mark: Vector3 = arena._respawn_marks.get(1, arena._spawn_point(1))
+	var gap := absf(mark.x - survivor_at.x)
+	_check(gap > 4.1 * H, "the fighter returns far from the survivor", gap)
+	var back: ActiveRagdollFighter = null
+	var drop_y := 0.0
+	var land_y := 0.0
+	var drop_v := 0.0
+	var lost := 0
+	var closed := 0.0
+	var near_low := INF
+	var near_high := 0.0
+	var before_y := 0.0
+	var bump := 0.0
+	max_step = 0.0
+	for step in lead + 2 * hz:
+		var t := float(step - lead) * dt
+		if step > 0:
+			arena._step_respawns(1)
+		if back == null and arena.fighters[1] != p2:
+			back = arena.fighters[1]
+			_check(step == lead, "the fighter returns one second after the announcement", step)
+			_check(arena.fighters[0] == p1 and p1.pelvis.global_position == survivor_at and p1.health > 0,
+					"the respawn does not reset the survivor")
+			_check(not is_instance_valid(p2) and back.health > 0, "only the KO'd seat returns")
+			drop_y = back.pelvis.global_position.y
+			land_y = drop_y - arena.RESPAWN_DROP
+			before_y = cam.global_position.y
+		if back != null:
+			# He drops onto the mark.
+			drop_v -= 9.8 * dt
+			drop_y = maxf(land_y, drop_y + drop_v * dt)
+			_pose_fighter(back, Vector3(mark.x, drop_y, 0.0), drop_y <= land_y, false)
+		cam._physics_process(dt)
+		var pos := cam.global_position
+		var moved := pos.distance_to(previous) * float(hz) / 60.0
+		max_step = maxf(max_step, moved)
+		if back == null:
+			closed = maxf(closed, previous.z - pos.z)
+		else:
+			if step == lead:
+				first_step = moved
+			var uv := cam.unproject_position(back.pelvis.global_position) / size
+			lost += 0 if SAFE.has_point(uv) else 1
+			if t <= 0.5:
+				bump = maxf(bump, absf(pos.y - before_y))
+		if absf(t) <= 0.2:
+			near_low = minf(near_low, pos.z)
+			near_high = maxf(near_high, pos.z)
+		var keep := cam.unproject_position(p1.pelvis.global_position) / size
+		_check(SAFE.has_point(keep), "survivor stays in the shot during the return at %.2f s" % t, keep)
+		previous = pos
+	_check(back != null, "the KO'd fighter returns")
+	_check(closed < 0.0005, "the lens does not close while the shot opens for the return", closed)
+	# A critically damped spring starts a move of d metres with a first step of
+	# about d * (omega * dt)^2 / 2: centimetres here. A cut would be metres.
+	_check(first_step < 0.10, "the respawn tick is no cut", first_step)
+	_check(max_step < 0.60, "the shot eases to the returning fighter", max_step)
+	_check(lost == 0, "the returning fighter is in the picture from his first tick", lost)
+	_check(near_high / near_low < 1.01, "the zoom is flat through the return", [near_low, near_high])
+	_check(bump < 0.05, "the shot does not go up with the fighter who drops in", bump)
+	_check(previous.z > alone.z + 1.0, "the lens has widened for the pair", [alone.z, previous.z])
+	for f: ActiveRagdollFighter in arena.fighters:
+		var uv := cam.unproject_position(f.pelvis.global_position) / size
+		_check(SAFE.has_point(uv), "both fighters framed after the return", uv)
+	print("[FEEL_CAMERA] info respawn: gap %.2f m, lens %.2f -> %.2f m, %.3f to %.3f m within 0.2 s of the return, picture up %.3f m in the drop, peak step %.3f m" % [
+			gap, alone.z, previous.z, near_low, near_high, bump, max_step])
 	arena.free()
+
+
+# Reference match end. 4RphqKqOZOE (4P Glade, time limit, 30000/1001 fps): the
+# clock shows 00:00 from frame 2111 (70.44 s) for the last second of the match.
+# There is no step in the zoom. From 71.47 s the view closes on the winner. At
+# 72.4 s the winner is in the middle of the picture (49.8% across), 40-42% of
+# the picture height tall, the soles 74% down, and two of the others are out of
+# the frame. The picture is almost at rest at 72.907 s and stays to 73.374 s.
+# 5bfIZyc1oE0 (2P, score limit): last KO at 346.88 s, then a smooth zoom-in with
+# no dip to 348.4 s. cOZJkHw1MEw 255.9-257.6 s: the view closes on the fighters.
+func _match_end_shot() -> void:
+	var dt := 1.0 / float(hz)
+	var size := root.get_visible_rect().size
+	for count: int in [4, 2]:
+		var arena: Arena = MATCH.instantiate()
+		arena.player_count = count
+		root.add_child(arena)
+		var cam: ArenaCamera = arena.camera
+		cam.hold_opening = false
+		var label := "%dP match end" % count
+		var winner: ActiveRagdollFighter = arena.fighters[0]
+		# The reference picture at 71.2 s: winner and one opponent together on the
+		# right, the others on and above the branch on the left.
+		var spots: Array[Vector3] = [Vector3(3.0, 0.78, 0), Vector3(3.6, 0.78, 0),
+				Vector3(-3.6, 2.7, 0), Vector3(-3.3, 4.4, 0)]
+		if count == 2:
+			spots = [Vector3(1.0, 0.78, 0), Vector3(-1.0, 0.78, 0)]
+		for i in count:
+			_pose_fighter(arena.fighters[i], spots[i], true, false)
+		cam._initialized = false
+		cam._physics_process(0.0)
+		for _t in 2 * hz:
+			cam._physics_process(dt)
+		var play := cam.global_position
+		if count == 2:
+			# The last KO ends the match.
+			arena.fighters[1].health = 0
+		cam.close_on([winner])
+		var previous := play
+		var first_step := 0.0
+		var max_step := 0.0
+		var widest := play.z
+		var at_096 := Vector2.ZERO
+		for step in roundi(1.47 * hz):
+			var t := float(step + 1) * dt
+			if count == 2:
+				_pose_fighter(arena.fighters[1], Vector3(-1.0 - 12.0 * t, maxf(0.3, 0.78 + 3.0 * t - 6.0 * t * t), 0), false, true)
+			cam._physics_process(dt)
+			var pos := cam.global_position
+			var moved := pos.distance_to(previous) * float(hz) / 60.0
+			if step == 0:
+				first_step = moved
+			max_step = maxf(max_step, moved)
+			widest = maxf(widest, pos.z)
+			_check(pos.z <= previous.z + 0.0005, label + ": the lens only goes in at %.2f s" % t, [previous.z, pos.z])
+			if step == roundi(0.96 * hz) - 1:
+				at_096 = cam.unproject_position(winner.pelvis.global_position) / size
+			previous = pos
+		# The old punch-in moved the lens 2.2 m on this tick. A spring that
+		# starts from rest moves it less than 5 cm.
+		_check(first_step < 0.05, label + ": no step in the zoom on the end tick", first_step)
+		_check(max_step < 0.30, label + ": the view closes with no cut", max_step)
+		var soles := cam.unproject_position(winner.pelvis.global_position - Vector3(0, 0.733, 0)) / size
+		var top := cam.unproject_position(winner.pelvis.global_position + Vector3(0, H - 0.733, 0)) / size
+		if count == 4:
+			_check(absf(at_096.x - 0.498) < 0.03, label + ": winner in the middle 0.96 s after the end", at_096)
+			_check(absf(soles.x - 0.498) < 0.015, label + ": winner in the middle of the end shot", soles)
+			_check(soles.y - top.y > 0.385 and soles.y - top.y < 0.435, label + ": winner 40-42% of the picture height", soles.y - top.y)
+			_check(absf(soles.y - 0.742) < 0.02, label + ": soles 74% down the picture", soles.y)
+			var out := 0
+			for i in range(1, count):
+				var uv := cam.unproject_position(arena.fighters[i].pelvis.global_position) / size
+				if uv.x < 0.0 or uv.x > 1.0 or uv.y < 0.0 or uv.y > 1.0:
+					out += 1
+			_check(out >= 2, label + ": the end shot leaves the far fighters", out)
+		else:
+			_check(absf(soles.x - 0.5) < 0.03 and soles.y - top.y > 0.36, label + ": the lens is on the winner 1.47 s after the last KO", [soles, top])
+			_check(widest < play.z + 0.001, label + ": no dip in the zoom after the last KO", [play.z, widest])
+			_check(play.z / previous.z > 1.10, label + ": smooth zoom-in after the last KO", play.z / previous.z)
+		print("[FEEL_CAMERA] info %s: lens %.2f -> %.2f m at 1.47 s, winner at %.3f across, %.3f tall, soles %.3f down, peak step %.3f m" % [
+				label, play.z, previous.z, soles.x, soles.y - top.y, soles.y, max_step])
+		# The last picture stays for the half second of the reference freeze.
+		cam.hold_winner()
+		var held := cam.global_position
+		for step in hz / 2:
+			_pose_fighter(winner, spots[0] + Vector3(0.02 * float(step), 0, 0), true, false)
+			cam._physics_process(dt)
+		_check(cam.global_position == held, label + ": the picture stays in the hold")
+		# A new round has the whole cast again.
+		for i in count:
+			arena.fighters[i].health = 100
+			_pose_fighter(arena.fighters[i], spots[i], true, false)
+		cam.reset_tracking(Vector3(0.0, 1.3, 12.0))
+		cam.frame_opening(true)
+		for _t in hz:
+			cam._physics_process(dt)
+		for i in count:
+			var uv := cam.unproject_position(arena.fighters[i].pelvis.global_position) / size
+			_check(SAFE.has_point(uv), label + ": P%d is in the shot of the next round" % (i + 1), uv)
+		arena.free()
 
 
 func _close_to_mid_duel_progression() -> void:
@@ -430,6 +646,123 @@ func _jump_vertical_apex_lag() -> void:
 		_check(min_head_uv > 0.02 and max_head_uv < 0.95, "jumper head in viewport gap=%.1f" % gap, [min_head_uv, max_head_uv])
 		_check(max_jump_dy_jump < 1.2, "no vertical clamp velocity snap gap=%.1f" % gap, max_jump_dy_jump)
 	arena.free()
+
+
+## Reference jump, frame by frame (rACwTMDssIE frames 12832-12894, 214.08-215.11 s,
+## research/motion/camera_tracking_smoothing). The match camera test replays it
+## with two bare nodes. This is the same jump with the fighters of a real Glade
+## match, so the camera of the game itself must give the reference picture.
+const JUMP_STUDY := "res://../research/motion/camera_tracking_smoothing/keyposes.json"
+
+
+func _study_slope(keys: Array, i: int, axis: int) -> float:
+	var a: Dictionary = keys[maxi(0, i - 1)]
+	var b: Dictionary = keys[i]
+	var c: Dictionary = keys[mini(i + 1, keys.size() - 1)]
+	var left: float = b.frame_60hz - a.frame_60hz
+	var right: float = c.frame_60hz - b.frame_60hz
+	if left == 0 or right == 0:
+		return (c.root_pos_m[axis] - a.root_pos_m[axis]) / (left + right)
+	var prev: float = (b.root_pos_m[axis] - a.root_pos_m[axis]) / left
+	var next: float = (c.root_pos_m[axis] - b.root_pos_m[axis]) / right
+	if prev * next <= 0.0:
+		return 0.0
+	return 3 * (left + right) / ((left + 2 * right) / prev + (2 * left + right) / next)
+
+
+# Shape-preserving Hermite interpolation between the measured belt marks.
+func _study_belt(keys: Array, tick: float, i: int) -> Vector3:
+	var a: Dictionary = keys[i]
+	var b: Dictionary = keys[i + 1]
+	var duration: float = b.frame_60hz - a.frame_60hz
+	var u: float = (tick - a.frame_60hz) / duration
+	var from := Vector3(a.root_pos_m[0], a.root_pos_m[1], 0.0)
+	var to := Vector3(b.root_pos_m[0], b.root_pos_m[1], 0.0)
+	var belt := from.lerp(to, u * u * (3 - 2 * u))
+	for axis in 2:
+		belt[axis] += duration * u * (1 - u) * ((1 - u) * _study_slope(keys, i, axis) - u * _study_slope(keys, i + 1, axis))
+	return belt
+
+
+func _retail_jump_with_real_fighters() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path(JUMP_STUDY)))
+	if not data is Dictionary or data.get("keyframes", []).size() != 20:
+		_check(false, "reference jump study is missing")
+		return
+	var keys: Array = data.keyframes
+	var arena: Arena = MATCH.instantiate()
+	root.add_child(arena)
+	var cam: ArenaCamera = arena.camera
+	cam.hold_opening = false
+	var p1: ActiveRagdollFighter = arena.fighters[0]
+	var p2: ActiveRagdollFighter = arena.fighters[1]
+	var dt := 1.0 / float(hz)
+	var size := root.get_visible_rect().size
+	# The study has its stage axis 1.7 m left of the picture centre, and the
+	# standing tutor 7.18 m right of the jumper. Our belt stands 0.2 m higher.
+	var shift := Vector3(1.7, 0.2, 0.0)
+	var start := Vector3(keys[0].root_pos_m[0], keys[0].root_pos_m[1], 0.0) + shift
+	var tutor := Vector3(start.x + 7.18, 0.9, 0.0)
+	_pose_fighter(p1, start, true, false)
+	_pose_fighter(p2, tutor, true, false)
+	cam.reset_tracking(Vector3(0.0, 1.3, 9.5))
+	cam._initialized = false
+	cam._physics_process(0.0)
+	for _s in 2 * hz:
+		cam._physics_process(dt)
+	var first := cam.global_position
+	var retail_first: float = keys[0].camera.pos_m[2]
+	# Reference holds this pair of 7.18 m at 9.53 m: the belts are 67% of the
+	# picture width apart (69% on Glade after "Go!", 5bfIZyc1oE0 363 s).
+	_check(absf(first.z - retail_first) < 0.02 * retail_first, "live shot of the reference pair before the jump", first.z)
+	var apart := (cam.unproject_position(p2.pelvis.global_position).x - cam.unproject_position(p1.pelvis.global_position).x) / size.x
+	_check(apart > 0.62 and apart < 0.76, "wide pair fills 62-76% of the width", apart)
+	var stride := hz / 60
+	var zs := PackedFloat64Array([first.z])
+	var ys := PackedFloat64Array([first.y])
+	var i := 0
+	var head_low := 1.0
+	for step in range(1, 62 * stride + 1):
+		var tick := float(step) / stride
+		while tick > keys[i + 1].frame_60hz:
+			i += 1
+		_pose_fighter(p1, _study_belt(keys, tick, i) + shift, tick <= 9.0, false)
+		_pose_fighter(p2, tutor, true, false)
+		cam._physics_process(dt)
+		head_low = minf(head_low, cam.unproject_position(p1.bodies.Head.global_position).y / size.y)
+		if step % stride == 0:
+			zs.append(cam.global_position.z)
+			ys.append(cam.global_position.y)
+	arena.free()
+	var worst := 0.0
+	var crest := 0
+	var widest := 0
+	for tick in zs.size():
+		if ys[tick] > ys[crest]:
+			crest = tick
+		if zs[tick] > zs[widest]:
+			widest = tick
+	for key: Dictionary in keys:
+		var tick := int(key.frame_60hz)
+		var reference: float = retail_first / key.camera.pos_m[2]
+		var ours: float = first.z / zs[tick]
+		worst = maxf(worst, absf(ours - reference))
+		_check(absf(ours - reference) < 0.02, "live jump scale at reference tick %d" % tick, [ours, reference])
+	print("[FEEL_CAMERA] info reference jump with real fighters: start %.2f m (reference %.2f), scale error <= %.3f, crest tick %d (reference 49), widest tick %d at scale %.3f (reference 52 at 0.656), head no higher than %.3f" % [
+			first.z, retail_first, worst, crest, widest, first.z / zs[widest], head_low])
+	# The lens starts to open with the first airborne frames (reference scale 0.982
+	# at tick 14 and 0.940 at tick 18; takeoff is tick 10).
+	_check(first.z / zs[14] < 0.992 and first.z / zs[18] < 0.955, "live jump: the lens opens from takeoff",
+			[first.z / zs[14], first.z / zs[18]])
+	_check(absi(widest - 52) <= 2 and widest > crest, "live jump: widest view at reference tick 52", widest)
+	_check(absf(first.z / zs[widest] - 0.656) < 0.01, "live jump: reference smallest scale 0.656", first.z / zs[widest])
+	# Row 27: the view goes on up after the belt's apex (ticks 36-40) and
+	# crests at tick 49, 150-217 ms later.
+	_check(absi(crest - 49) <= 2, "live jump: camera crest at reference tick 49", crest)
+	_check(first.z / zs[62] > first.z / zs[widest] + 0.015, "live jump: the lens comes back in after the widest view",
+			first.z / zs[62])
+	# Reference lets the hat reach the HUD strip, and the head stays in the picture.
+	_check(head_low > 0.0, "live jump: the head stays in the picture", head_low)
 
 
 func _launch_knockdown_visibility_and_smoothness() -> void:

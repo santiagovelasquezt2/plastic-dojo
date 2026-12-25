@@ -28,6 +28,9 @@ func _run() -> void:
 func _windmill(turn: bool) -> void:
 	var arena = MATCH.instantiate()
 	arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+	# Timed against the sail contacts before they moved onto the drawn sails
+	# (cOZJkHw1MEw M1, about 107 s). 38.7 degrees keeps that contact timing.
+	arena.stage.opening_degrees = 38.7
 	arena.stage.get_node("SpawnP1").position = Vector3(-2.08, 3.52, 0)
 	arena.stage.get_node("SpawnP2").position = Vector3(.10, 3.48, 0)
 	root.add_child(arena)
@@ -167,7 +170,10 @@ func _lever() -> void:
 				_check(centre.z - f.bodies.Head.global_position.z >= .24, "near-side clearance")
 				if i > 80 * step and i < 102 * step:
 					_check(span > .70 and span < .81, "middle third carry", span)
-					_check(absf(centre.y - f.bodies.Torso.global_position.y) < .09, "sternum height")
+					# Reference carries the shaft on the waistband, not the sternum: rACwTMDssIE 76.1-77.0 s
+					# and 5bfIZyc1oE0 222.0-224.0 s. Our modelled belts are centred .14 m above the hip.
+					var waist := centre.y - f.pelvis.global_position.y
+					_check(absf(waist - .14) < .09, "belt height", waist)
 				var delta := angle_difference(previous, staff.rotation.z)
 				previous = staff.rotation.z
 				total_roll += delta
