@@ -854,6 +854,10 @@ func _posture_tick(dt: float) -> void:
 		# Straighten up gradually. A snap here kicks the body into a quick throw.
 		if _posture.y >= 0:
 			tau = STAFF_STAND_TAU
+	elif _has_staff() and free_pose and _dip_now.x > 0 and is_zero_approx(_axis):
+		# The hands set the height in Free Pose. Keep the stance at that height, so
+		# letting go neither sinks the hips nor snaps them up.
+		target.y = clampf((_dip_now.y - _ground_height()) / STAFF_STAND, 0, 1)
 	_posture = _posture.lerp(target, Stick.exp_alpha(dt, tau))
 	# Land on exact zero so a neutral stick leaves the pose untouched.
 	if target == Vector2.ZERO and _posture.length() < 1e-4:

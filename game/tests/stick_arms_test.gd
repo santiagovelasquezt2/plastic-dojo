@@ -47,7 +47,7 @@ func _run() -> void:
 		if arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=").split(",")
 	for side in [1, -1]:
-		for section: Callable in [_free_pose, _pose_dip, _pose_armed, _pose_air, _handoff, _ignored, _prop, _neutral]:
+		for section: Callable in [_free_pose, _pose_dip, _pose_armed, _pose_staff, _pose_air, _handoff, _ignored, _prop, _neutral]:
 			if only.is_empty() or String(section.get_method()).trim_prefix("_") in only:
 				await section.call(side)
 	print("[STICK_ARMS] %s %d Hz assertions=%d failures=%d" % [
@@ -362,6 +362,40 @@ func _pose_armed(side: int) -> void:
 	_check(a.held_prop == prop, "Free Pose keeps the weapon", side)
 	_check(at[0][0] - at[1][0] > .4, "right stick moves the armed hand", [side, at])
 	_check(absf(at[0][1] - at[1][1]) < .2, "other hand stays with the left stick", [side, at])
+
+
+## With a staff the fighter stands tall in Free Pose and out of it (rAC 01:17.0),
+## so letting go must not sink the hips on the way from one to the other.
+func _pose_staff(side: int) -> void:
+	await _setup(side, 0, "staff")
+	if not is_instance_valid(a.held_prop):
+		return
+	await _go(1.0)
+	var stand := a.pelvis.global_position.y
+	for hands: Array in [["level", 0.0], ["up", .8], ["low", -1.0]]:
+		posing = true
+		ls = Vector2(-1, hands[1]).normalized() if hands[1] >= 0 else Vector2(-.1, -1)
+		rs = ls * Vector2(-1, 1)
+		await _go(1.2)
+		var from := a.pelvis.global_position.y
+		posing = false
+		ls = Vector2.ZERO
+		rs = Vector2.ZERO
+		var s := {"low": INF, "high": -INF, "step": 0.0, "last": from}
+		await _go(1.0, func(_i):
+			var y := a.pelvis.global_position.y
+			s.low = minf(s.low, y)
+			s.high = maxf(s.high, y)
+			s.step = maxf(s.step, absf(y - s.last))
+			s.last = y)
+		var end := a.pelvis.global_position.y
+		_note("staff pose side=%d %s stand=%.3f from=%.3f low=%.3f high=%.3f end=%.3f speed=%.2f" % [
+				side, hands[0], stand, from, s.low, s.high, end, s.step * hz])
+		_check(s.low > minf(from, stand) - .03, "hips do not sag out of a staff pose", [side, hands[0], from, s.low, stand])
+		_check(s.high < maxf(from, stand) + .06, "hips do not jump out of a staff pose", [side, hands[0], from, s.high, stand])
+		# The height depends on where the feet stand. Same band as controls_posture_test.
+		var over := end - a._ground_y - a._ground_height()
+		_check(over > .06 and over < .2, "still stands tall with the staff", [side, hands[0], over])
 
 
 ## The hip rule lets go in the air and takes over again on the floor.
