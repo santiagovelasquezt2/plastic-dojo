@@ -7,13 +7,13 @@ const SKIN := "8a463f"
 # P2's whole outfit is modelled (build_fighter.py, outfit 5). Only P1's bell hat
 # costume is still dressed over the roster rig below.
 const DUEL := preload("res://scenes/characters/fighter_p2_duel.tscn")
-# Linear gain per material, from matched patches of 5bf 362.5 against our frame.
+# Gain per material, from matched patches of 5bf 362.5 against our frame.
 # The golden Glade light drains the blue that reference keeps in this costume.
 const DUEL_TONES := {
-	"Trousers": Vector3(1.64, 1.83, 1.8), "Shoe": Vector3(1, 1.8, 7),
-	"Jacket": Vector3(.62, .6, 1.8), "Straw": Vector3(1.94, 2.8, 7.9),
+	"Trousers": Vector3(1.43, 1.48, 2.0), "Shoe": Vector3(1.4, 1.97, 3.5),
+	"Jacket": Vector3(.81, .82, 1.45), "Straw": Vector3(1.6, 1.0, .73),
 	# The brim keeps his face in shadow.
-	"Expression": Vector3(.35, .25, .3), "RedSilk": Vector3(.25, .5, .77),
+	"Expression": Vector3(.55, .42, .48), "RedSilk": Vector3(.525, .9, 1.05),
 }
 
 
@@ -127,9 +127,10 @@ func _tone(rig: Node3D) -> void:
 		if not mat or not source or done.has(mat):
 			continue
 		done[mat] = true
-		mat.set_shader_parameter("backlight", .3)
-		mat.set_shader_parameter("tone",
-				DUEL_TONES.get(source.resource_name.get_slice(".", 0), Vector3.ONE))
+		var paint := source.resource_name.get_slice(".", 0)
+		mat.set_shader_parameter("backlight", 0.0)
+		mat.set_shader_parameter("even", 1.0 if paint == "Straw" else 0.0)
+		mat.set_shader_parameter("tone", DUEL_TONES.get(paint, Vector3.ONE))
 
 
 func _dress(rig: Node3D) -> void:

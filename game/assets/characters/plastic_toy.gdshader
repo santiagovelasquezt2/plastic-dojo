@@ -8,9 +8,11 @@ uniform float finish : hint_range(0.0, 1.0) = 0.42;
 
 uniform float match_fill : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 sun_direction = vec3(0.0);
-// Linear gain on the finished colour. pigment itself is limited to 1.
+// Gain on the finished colour. pigment itself is limited to 1.
 uniform vec3 tone = vec3(1.0);
 uniform float backlight : hint_range(0.0, 1.0) = 1.0;
+// Share of the colour that ignores the stage light, for evenly lit straw.
+uniform float even : hint_range(0.0, 1.0) = 0.0;
 
 #include "res://assets/characters/hair_strands.gdshaderinc"
 
@@ -47,6 +49,11 @@ void fragment() {
 	// Preserve detail in black lacquer under the tree's shadow.
 	vec3 lift = OUTPUT_IS_SRGB ? vec3(0.064, 0.046, 0.04) : vec3(0.006, 0.004, 0.003);
 	EMISSION = match_fill * (bounce + lift + gold * (OUTPUT_IS_SRGB ? rim : rim * rim));
-	RIM = 0.034 * satin + 0.08 * match_fill;
+	// Keep the weave's light and dark. Its dyed bands fade under even light.
+	float weave = sqrt(dot(texture(print_map, paint_uv).rgb, vec3(0.3, 0.6, 0.1)));
+	EMISSION = mix(EMISSION, tone * weave, even);
+	ALBEDO *= 1.0 - even;
+	SPECULAR *= mix(0.3, 1.0, backlight);
+	RIM = (0.034 * satin + 0.08 * match_fill) * backlight;
 	RIM_TINT = 0.25;
 }
