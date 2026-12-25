@@ -22,6 +22,7 @@ var _throw_guard := 0.0
 var _shell_rest: Dictionary[Node3D, Transform3D] = {}
 var _rest := 0.0
 var _rest_facing: int
+var _open := 0.0 # Turn of the chest and face toward the camera.
 
 
 class Leg:
@@ -154,10 +155,7 @@ func _standing_guard(fighter: ActiveRagdollFighter, front: bool, armed: bool, dt
 	_rest = move_toward(_rest, 1.0 if ready and _rest_facing == fighter.facing else 0.0, dt * (18.0 if struck else 8.0))
 	if _rest == 0.0:
 		_rest_facing = fighter.facing
-	# At rest the chest opens and the face turns to the camera (4FBm7 357.0).
-	var turn := smoothstep(0.0, 1.0, _rest) * _rest_facing
-	_torso.rotate_object_local(Vector3.UP, deg_to_rad(-15) * turn)
-	_head.rotate_object_local(Vector3.UP, deg_to_rad(-27) * turn)
+	_open = move_toward(_open, 1.0 if ready else 0.0, dt * (8.0 if ready else 18.0))
 	for leg in _legs:
 		# Physics drives the links every tick. Only the hand keeps its last roll.
 		leg.hand.basis = Basis.IDENTITY
@@ -651,8 +649,13 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 				yaw *= .4
 		if fighter.action == &"throw":
 			yaw += 42 * (1 - smoothstep(3, 8, fighter.frame))
-	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw))
-	_head.rotate_object_local(Vector3.UP, profile * deg_to_rad(30))
+	# At rest the chest opens and the face turns to the camera (4FBm7 357.0).
+	# Turn before any grip is solved. Weapon and carry yaws already face it.
+	if armed or bracket or fighter.carrying:
+		_open = 0.0
+	var turn := smoothstep(0.0, 1.0, _open) * fighter.facing
+	_torso.rotate_object_local(Vector3.UP, profile * deg_to_rad(yaw) - deg_to_rad(15) * turn)
+	_head.rotate_object_local(Vector3.UP, profile * deg_to_rad(30) - deg_to_rad(27) * turn)
 	if front or turning:
 		_face_camera(fighter, front)
 	if armed:
