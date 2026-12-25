@@ -25,6 +25,10 @@ var music := preload("res://scripts/audio/music_director.gd").new()
 var _music_round := 0
 
 
+## Headless hosts start on "Go!" unless they ask for the introductions.
+var introductions := DisplayServer.get_name() != "headless"
+
+
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	_seeded = Array(args).any(func(arg: String): return arg.get_slice("=", 0) == "--seed")
@@ -255,6 +259,7 @@ func _start_match(stage: String, mode: String, team: bool, seconds: int,
 	arena.seconds = seconds
 	arena.score_limit = score_limit
 	arena.damage_scoring = damage_scoring
+	arena.introduce = introductions and front != null and not replaying
 	arena.finished.connect(_return_to_menu.bind(arena), CONNECT_ONE_SHOT)
 	add_child(arena)
 	arena.hud.controller.offer_rematch = front != null

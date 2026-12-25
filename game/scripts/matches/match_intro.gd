@@ -1,0 +1,201 @@
+extends Camera3D
+## Introduces each fighter before "Go!", as reference 4RphqKqOZOE 0-12 s does.
+## The arena camera keeps tracking underneath, so play resumes on its own shot.
+
+signal finished
+
+# Seconds in the clip. Captions come on at 1.65, 3.65, 5.65 and 7.65 and the
+# last goes off at 9.65. "Go!" and the clock appear together at 11.3.
+const WIDE := 1.65
+const EACH := 2.0
+const BACK := 1.65
+# Offsets of P3 from the picture centre while panning, 0.1 s apart: 127, 80,
+# 48, 25, 9 and 0 px. Their square roots fall in a straight line.
+const PAN := 0.82
+# A standing fighter fills 0.40 of the picture height through the 35 degree lens.
+const DISTANCE := 6.27
+const CAPTION_DROP := 1.30 # Pelvis to the middle of the caption.
+# CPUs strike poses on their own turn (cOZ 60-72 s). Arm angles in degrees.
+const POSE_FROM := 0.5
+const POSE_TO := 1.85
+const POSES := [[Vector2(120, -120), Vector2(150, -60)], [Vector2(90, -90), Vector2(60, -60)],
+		[Vector2(130, -60), Vector2(60, -130)], [Vector2(150, -150), Vector2(120, -120)]]
+const CALLS := [&"intro.hip", &"intro.mask_growl", &"intro.trill", &"intro.chatter"]
+
+var arena: Node
+var age := 0.0
+var seat := -1
+var done := false
+var _from := Vector3.ZERO
+var _moved := 0.0
+var _caption := Caption.new()
+
+
+func _ready() -> void:
+	var view: Camera3D = arena.camera
+	near = view.near
+	far = view.far
+	cull_mask = view.cull_mask
+	environment = view.environment
+	attributes = view.attributes
+	compositor = view.compositor
+	_follow()
+	reset_physics_interpolation()
+	make_current()
+	arena.hud.introducing = true
+	arena.hud.banner = ""
+	_caption.intro = self
+	arena.get_node("Overlay").add_child(_caption)
+
+
+## Runs from the match tick, after the fighters and the arena camera have moved.
+func advance(dt: float) -> void:
+	age += dt
+	_moved += dt
+	var count: int = arena.fighters.size()
+	var now := -1
+	if age >= WIDE and age < WIDE + EACH * count:
+		now = mini(int((age - WIDE) / EACH), count - 1)
+	if now != seat:
+		seat = now
+		_from = global_position
+		_moved = 0.0
+		if seat >= 0:
+			get_node("/root/Voices").play_event(CALLS[seat % CALLS.size()], {fighter = seat, owner = arena})
+	for i in arena.bot_seats:
+		if i >= count:
+			continue
+		var fighter: Node3D = arena.fighters[i]
+		fighter.free_pose = i == seat and _moved >= POSE_FROM and _moved < POSE_TO
+		if fighter.free_pose:
+			fighter.pose_sticks = POSES[i % 4][int(_moved > (POSE_FROM + POSE_TO) * .5)]
+	if age >= WIDE + EACH * count + BACK:
+		_finish()
+	else:
+		_follow()
+
+
+func caption_point() -> Vector3:
+	return arena.fighters[seat].pelvis.global_position + Vector3.DOWN * CAPTION_DROP
+
+
+func _follow() -> void:
+	var view: Camera3D = arena.camera
+	fov = view.fov
+	global_basis = view.global_basis.orthonormalized()
+	var goal := view.global_position + global_basis * Vector3(view.h_offset, view.v_offset, 0)
+	if seat >= 0:
+		goal = arena.fighters[seat].pelvis.global_position + global_basis.z * DISTANCE
+	if age < WIDE:
+		global_position = goal
+		return
+	var left := 1.0 - clampf(_moved / PAN, 0.0, 1.0)
+	global_position = goal.lerp(_from, left * left)
+
+
+func _finish() -> void:
+	done = true
+	seat = -1
+	arena.camera.make_current()
+	arena.camera.reset_physics_interpolation()
+	arena.hud.introducing = false
+	arena.hud.show_banner("Go!")
+	_caption.queue_free()
+	finished.emit()
+	queue_free()
+
+
+## White condensed "Player N" under the fighter's feet. It stays with the
+## fighter while the camera pans and keeps one size on screen.
+class Caption extends Control:
+	const STEM := 8.5 # Pixels at 720p, with 48 px capitals.
+	const WORD := [
+		[Vector2(4.25, 0), Vector2(4.25, 48)], # P
+		[Vector2(4.25, 4.25), Vector2(14, 4.25), Vector2(16.5, 7), Vector2(16.5, 22), Vector2(14, 25), Vector2(4.25, 25)],
+		[Vector2(28, 0), Vector2(28, 48)], # l
+		[Vector2(40.2, 21), Vector2(40.2, 16), Vector2(42.5, 13), Vector2(47.5, 13), Vector2(49.8, 16), Vector2(49.8, 48)], # a
+		[Vector2(49.8, 27), Vector2(43, 29), Vector2(40.2, 32), Vector2(40.2, 41), Vector2(42.5, 43.75), Vector2(46, 43.75), Vector2(49.8, 40)],
+		[Vector2(59.5, 8.7), Vector2(66.5, 45)], # y
+		[Vector2(73.5, 8.7), Vector2(65, 56.7)],
+		[Vector2(84.2, 28), Vector2(94.8, 28), Vector2(94.8, 16), Vector2(92.5, 13), Vector2(86.5, 13), Vector2(84.2, 16),
+			Vector2(84.2, 41), Vector2(86.5, 43.75), Vector2(92.5, 43.75), Vector2(94.8, 41), Vector2(94.8, 35)], # e
+		[Vector2(106.2, 8.7), Vector2(106.2, 48)], # r
+		[Vector2(106.2, 17), Vector2(110, 13), Vector2(116.3, 13), Vector2(116.3, 25)],
+	]
+	const DIGITS := [
+		[[Vector2(145, 0), Vector2(145, 48)], [Vector2(135.5, 11), Vector2(143, 8)]],
+		[[Vector2(139.2, 16), Vector2(139.2, 7), Vector2(142, 4.25), Vector2(148, 4.25), Vector2(150.8, 7),
+			Vector2(150.8, 17), Vector2(139.2, 38), Vector2(139.2, 43.75), Vector2(155, 43.75)]],
+		[[Vector2(139.2, 15), Vector2(139.2, 7), Vector2(142, 4.25), Vector2(148, 4.25), Vector2(150.8, 7),
+			Vector2(150.8, 19), Vector2(147, 23), Vector2(150.8, 27), Vector2(150.8, 41), Vector2(148, 43.75),
+			Vector2(142, 43.75), Vector2(139.2, 41), Vector2(139.2, 33)]],
+		[[Vector2(149, 0), Vector2(149, 48)], [Vector2(146, 2), Vector2(138.5, 33.5), Vector2(156, 33.5)]],
+	]
+	const CENTER := Vector2(76, 24)
+	const RED := Color("d3083f")
+	const PAD := [Vector2(18, 2), Vector2(38, 2), Vector2(51, 21), Vector2(109, 21), Vector2(122, 2), Vector2(142, 2),
+		Vector2(154, 28), Vector2(158, 62), Vector2(146, 72), Vector2(126, 72), Vector2(114, 86), Vector2(94, 84),
+		Vector2(84, 71), Vector2(76, 71), Vector2(66, 84), Vector2(46, 86), Vector2(34, 72), Vector2(14, 72),
+		Vector2(2, 62), Vector2(6, 28)]
+	const TRIM := preload("res://scenes/ui/details.png")
+	var intro: Camera3D
+
+	func _ready() -> void:
+		set_anchors_preset(PRESET_FULL_RECT)
+		mouse_filter = MOUSE_FILTER_IGNORE
+
+	func _process(_dt: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		if not is_instance_valid(intro) or intro.seat < 0:
+			return
+		var point: Vector3 = intro.caption_point()
+		if intro.is_position_behind(point):
+			return
+		var unit := size.y / 720.0
+		_draw_pose_hint(unit)
+		draw_set_transform(intro.unproject_position(point) - CENTER * unit, 0, Vector2.ONE * unit)
+		var strokes: Array = WORD + DIGITS[clampi(intro.seat, 0, 3)]
+		for line in strokes:
+			draw_polyline(PackedVector2Array(line), Color(0, 0, 0, .45), STEM + 4, true)
+		for line in strokes:
+			draw_polyline(PackedVector2Array(line), Color("f0f0f0"), STEM, true)
+
+	## cOZ 62-70 s, lower left: both triggers plus both sticks. The pointer
+	## says whose pad it is. Matches with only CPUs have nobody to tell.
+	func _draw_pose_hint(unit: float) -> void:
+		var player: int = intro.seat if intro.seat not in intro.arena.bot_seats else -1
+		for i in intro.arena.fighters.size():
+			if player < 0 and i not in intro.arena.bot_seats:
+				player = i
+		if player < 0:
+			return
+		draw_set_transform(Vector2(10, 612) * unit, 0, Vector2.ONE * unit)
+		var pad := PackedVector2Array(PAD)
+		draw_colored_polygon(pad, Color("23252c"))
+		pad.append(pad[0])
+		draw_polyline(pad, Color.WHITE, 5, true)
+		for x in [28, 132]:
+			draw_rect(Rect2(x - 11, 6, 22, 12), Color("565a60"))
+			var arrow := PackedVector2Array([Vector2(x - 4, -16), Vector2(x + 4, -16), Vector2(x + 4, -5),
+				Vector2(x + 9, -5), Vector2(x, 5), Vector2(x - 9, -5), Vector2(x - 4, -5)])
+			draw_colored_polygon(arrow, RED)
+			arrow.append(arrow[0])
+			draw_polyline(arrow, Color.WHITE, 2, true)
+		for x in [57, 103]:
+			draw_circle(Vector2(x, 72), 10, Color("84877f"), true, -1, true)
+		for x in [30, 130]:
+			draw_circle(Vector2(x, 52), 9, Color("4b4e55"), true, -1, true)
+		for wide in [Vector2(26, 11), Vector2(22, 7)]:
+			var ink := Color.WHITE if wide.x > 24 else RED
+			draw_rect(Rect2(Vector2(184, 38) - wide * .5, wide), ink)
+			draw_rect(Rect2(Vector2(184, 38) - Vector2(wide.y, wide.x) * .5, Vector2(wide.y, wide.x)), ink)
+		var font := ThemeDB.fallback_font
+		for i in 2:
+			var at := Vector2(226 + 68 * i, 36)
+			draw_circle(at + Vector2(0, 14), 7, Color("20232b"), true, -1, true)
+			draw_circle(at, 17, Color("9aa0a8"), true, -1, true)
+			draw_circle(at, 15.5, Color("20232b"), true, -1, true)
+			draw_string(font, at + Vector2(-15, 7), "LR"[i], HORIZONTAL_ALIGNMENT_CENTER, 30, 20, Color.WHITE)
+		draw_texture_rect_region(TRIM, Rect2(16, 80, 26, 21), Rect2(5 + 40 * player, 53, 30, 24))

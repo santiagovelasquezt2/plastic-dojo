@@ -95,7 +95,9 @@ func _fish() -> void:
 				break
 			await physics_frame
 		mode.prop.global_position = player.pelvis.global_position
-		_check(solo.drill.control(&"grab", true) and mode.carrier == 0 and player.holding_prop, "player picks the fish up")
+		_check(solo.drill.control(&"grab", true) and mode.carrier == 0 and player.holding_prop,
+				"player picks the fish up: goal %d, carrier %d, action '%s', down %s, held %s, gap %.2f" % [goal + 1, mode.carrier, player.action,
+				player.knocked_down, player.held_by != null, player.pelvis.global_position.distance_to(mode.prop.global_position)])
 		var score: int = solo.score
 		mode._release(Vector3.DOWN * 4, 0)
 		mode.prop.global_position = bowl + Vector3.UP * .5

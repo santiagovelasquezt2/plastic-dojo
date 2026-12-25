@@ -18,6 +18,7 @@ const MODES := {
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
 const Rig := preload("res://scenes/characters/fighter_p1.gd")
+const Intro := preload("res://scripts/matches/match_intro.gd")
 const ReadyStance := preload("res://scripts/matches/glade_ready_stance.gd")
 const RAGDOLL := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const Router := preload("res://scripts/input/pad_router.gd")
@@ -83,6 +84,9 @@ var _roster_locked_set := false
 
 @export var mode_name := "Deathmatch"
 @export var damage_scoring := false
+## Show each fighter before "Go!". A rematch starts at once.
+@export var introduce := false
+var intro: Intro
 var mode: Mode
 var stage: Node3D
 @onready var pads: Router = get_node("/root/Pads")
@@ -191,6 +195,11 @@ func _ready() -> void:
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
 		_watch_prop(prop)
 	get_tree().node_added.connect(_watch_prop)
+	if introduce:
+		intro = Intro.new()
+		intro.arena = self
+		intro.finished.connect(func() -> void: intro = null)
+		add_child(intro)
 	ArenaVoices.attach(self)
 
 
@@ -337,7 +346,8 @@ func _update_player(i: int, dt: float) -> void:
 	hud.set_chi(i + 1, fighter.chi + fighter.taunt_charge)
 	hud.track_taunt(i + 1, fighter.action, fighter.frame, dt)
 	var above := fighter.bodies.Head.global_position + Vector3.UP * 0.55
-	hud.set_marker(i + 1, camera.unproject_position(above))
+	var view: Camera3D = intro if intro else camera
+	hud.set_marker(i + 1, view.unproject_position(above))
 
 
 func _on_fighter_damaged(source: Fighter, amount: int, victim_idx: int) -> void:
@@ -374,6 +384,16 @@ func _physics_process(dt: float) -> void:
 			_follow_winner(dt)
 		if _reset_delay <= 0:
 			_finish()
+		return
+	if intro:
+		# The clock, the modes and the CPUs wait. Players can only pose.
+		intro.advance(dt)
+		for i in fighters.size():
+			if i not in bot_seats:
+				_pose_input(i, _aim(i))
+			if fighters[i].free_pose:
+				_stances[i].release()
+			_update_player(i, dt)
 		return
 	sim_tick += ticks
 	var ko := mode.tick(dt, _reset_delay > 0)
@@ -535,7 +555,7 @@ func _follow_winner(dt: float) -> void:
 
 
 func _pose_input(i: int, axis: Vector2) -> void:
-	if mode_name != "King of the Hill":
+	if mode_name != "King of the Hill" and not intro:
 		return
 	var fighter := fighters[i]
 	var pose := pads.is_pressed(i, &"pose")
@@ -592,6 +612,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_finish()
 		else:
 			_pause.pause()
+		return
+	if intro:
 		return
 	# No new moves while a KO resolves, but letting go still ends a hold.
 	if _reset_delay > 0 and (event.is_pressed() or mode.winner >= 0):

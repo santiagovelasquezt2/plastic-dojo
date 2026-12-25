@@ -47,7 +47,8 @@ func _draw_player(i: int, leading: bool, shift := 0) -> void:
 
 # The opening in [05] shows scores and markers before the clock appears.
 func _digit(ch: String, x: int, y: int) -> void:
-	if _glade and y != 84 and seconds_left > get_node("../..").seconds - 1.0:
+	# After introductions it comes on with "Go!" at 00:59 (4Rph 11.3 s).
+	if _glade and y != 84 and not get_node("../..").introduce and seconds_left > get_node("../..").seconds - 1.0:
 		return
 	super(ch, x, y - 1 if _glade and y == 84 else y)
 

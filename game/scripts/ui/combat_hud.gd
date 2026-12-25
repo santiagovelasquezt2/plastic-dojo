@@ -43,6 +43,7 @@ var teams: Array[int] = []
 var external_clock := false
 var compact_strip := false
 var hide_timer := false
+var introducing := false # The clock and button prompts wait for "Go!".
 var survival_bar := false
 var survival_fill := 0.0
 var survival_counter := 0
@@ -178,7 +179,8 @@ func _taunt_notes(player: int, center: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
-	_hint_seconds = maxf(0, _hint_seconds - delta)
+	if not introducing:
+		_hint_seconds = maxf(0, _hint_seconds - delta)
 	_pulse = fmod(_pulse + delta * 6, TAU)
 	if result >= 0:
 		_result_age += delta
@@ -357,11 +359,11 @@ func _draw() -> void:
 		_enemy_bar()
 	if not _combo_badges.is_empty():
 		_draw_combo_badges()
-	if not hide_timer and (seconds_left >= 8 or seconds_left <= 0 or not countdown or fmod(seconds_left, 1.0) < .58):
+	if not hide_timer and not introducing and (seconds_left >= 8 or seconds_left <= 0 or not countdown or fmod(seconds_left, 1.0) < .58):
 		var digits := timer_text()
 		for i in 5:
 			_digit(digits[i], [599, 622, 641, 663, 686][i], 30 if timer_at_top else 674)
-	if controller and controller.pause and not controller.solo:
+	if controller and controller.pause and not controller.solo and not introducing:
 		_draw_seat_prompts()
 	if not banner.is_empty():
 		_draw_banner()
