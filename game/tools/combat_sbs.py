@@ -1,5 +1,5 @@
 """Reference-left / ours-right strips for the combat lane.
-python3 game/tools/combat_sbs.py SHEET REFERENCE_DIR OURS_DIR OUT.jpg
+python3 game/tools/combat_sbs.py SHEET REFERENCE_DIR OURS_DIR OUT.jpg [mirror]
 Reference stills are single decoded frames named by source and frame number.
 The pot pickup is aligned on the start of the reach (3957, our tick 4).
 Both sides are cropped to the same multiple of standing height."""
@@ -14,8 +14,11 @@ SHEETS = {
                          ('reach +14', 'T3971', 18, 178), ('reach +17', 'T3974', 21, 178, (765, 485)),
                          ('reach +20', 'T3977', 24, 178, (735, 475)),
                          ('carry', 'T3986', 30, 178, (675, 478)), ('deepest draw', 'T4003', 42, 178), ('swing', 'T4006', 44, 178),
-                         ('release', 'T4008', 46, 178), ('+3', 'T4011', 48, 178), ('+5 knee peak', 'T4013', 51, 178),
+                         ('release', 'T4008', 46, 178), ('+3', 'T4011', 49, 178), ('+5 knee peak', 'T4013', 51, 178),
                          ('+8', 'T4016', 54, 178)]),
+    # For the left-facing (reference mirrored), crate and gold pot runs.
+    'pot_check': ('pot_turn', [('deepest draw', 'T4003', 42, 178), ('release', 'T4008', 46, 178),
+                               ('+5 knee peak', 'T4013', 51, 178)]),
     'chain': ('chain', [('jab, full', 'T6586', 14, 273), ('cross, wind-up', 'T6593', 24, 273), ('cross, full', 'T6596', 28, 273),
                         ('cross, held', 'T6605', 36, 273), ('uppercut, low', 'T6545', 44, 273),
                         ('uppercut, rising', 'T6549', 46, 273), ('uppercut, full', 'T6555', 52, 273),
@@ -24,18 +27,18 @@ SHEETS = {
                                     ('held', 'T2662', 10, 200), ('follow-through', 'T2676', 20, 200)]),
     'kick': ('kick_miss', [('chamber', 'T3928', 4, 205, (741, 387)), ('full', 'T3934', 10, 205, (741, 380)),
                            ('fold', 'T3940', 18, 205, (667, 381))]),
-    'heavy_kick': ('heavy_kick', [('low wind-up', 'T6735', 2, 240, (581, 413)), ('full', 'T6739', 8, 240, (573, 421)),
-                                  ('held', 'T6743', 13, 240, (587, 421)), ('recovery', 'T6755', 19, 240, (533, 480))]),
+    'heavy_kick': ('heavy_kick', [('low wind-up', 'T6735', 4, 240, (581, 413)), ('full', 'T6739', 8, 240, (573, 421)),
+                                  ('held', 'T6743', 13, 240, (587, 421)), ('recovery', 'T6755', 18, 240, (533, 480))]),
     'flinch': ('flinch', [('contact', 'S6389', 7, 170, (1125, 493)), ('+5', 'S6394', 12, 170, (1133, 467)),
                           ('peak', 'S6412', 14, 170, (1133, 440)), ('guard', 'S6426', 26, 170, (1115, 413))]),
     # Reference falls on the back from a pot, ours face down from a heavy punch.
     'getup': ('heavy_hit', [('floor', 'Q5694', 60, 190, (1045, 355)), ('lying', 'Q5699', 66, 190, (1075, 360)),
                             ('rise', 'Q5707', 72, 190, (1061, 347)), ('feet under', 'Q5712', 76, 190, (1027, 333)),
                             ('upright', 'Q5719', 80, 190, (1019, 395))]),
-    'grab': ('throw', [('reach', 'T5592', 4, 205, (595, 400)), ('catch', 'T5594', 9, 205, (600, 400)),
+    'grab': ('throw', [('reach', 'T5592', 4, 205, (595, 400)), ('catch', 'T5594', 11, 205, (600, 400)),
                        ('lift', 'T5596', 14, 205, (610, 400)), ('overhead', 'T5600', 20, 205, (630, 395)),
                        ('hold', 'T5423', 50, 230, (584, 410))]),
-    'throw': ('throw', [('wind-up', 'Q10288', 60, 266, (636, 400)), ('deepest', 'Q10294', 68, 266, (678, 400)),
+    'throw': ('throw', [('wind-up', 'Q10288', 60, 266, (636, 400)), ('deepest', 'Q10294', 70, 266, (678, 400)),
                         ('swing', 'Q10299', 74, 266, (650, 430)), ('release', 'Q10306', 80, 266, (610, 405)),
                         ('+5', 'Q10311', 86, 266, (565, 410)), ('guard', 'Q10316', 90, 266, (488, 410))]),
 }
@@ -66,6 +69,8 @@ def main():
             im, (520, 330, 960, 640) if move == 'pot_turn' else (0, 150, 1280, 720))
         half = height * .85
         left = im.crop((int(x - half), int(y - half), int(x + half), int(y + half))).resize((size, size), 3)
+        if 'mirror' in sys.argv[5:]:
+            left = left.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         ours = Image.open(f'{sys.argv[3]}/{move}/t{tick:03d}.jpg').convert('RGB')
         # The probe camera sees 3.4 m from top to bottom, centred just above the
         # hips, and a standing fighter is 1.70 m.
