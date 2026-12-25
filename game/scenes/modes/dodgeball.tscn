@@ -4,7 +4,7 @@
 
 [sub_resource type="PhysicsMaterial" id="Plastic"]
 friction = 0.34
-bounce = 0.78
+bounce = 0.69
 
 [sub_resource type="SphereShape3D" id="Ball"]
 radius = 0.25
