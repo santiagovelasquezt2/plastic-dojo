@@ -203,6 +203,8 @@ func _surface() -> String:
 			if kind == "challenges" and found[0].start_mode >= 0:
 				return "tutorial"
 			return kind
+	if front.credits.visible:
+		return "credits"
 	var title := front.title
 	if title.visible:
 		if title.settings.visible:
@@ -239,8 +241,9 @@ func _invariants() -> void:
 		overlays += _children_of_kind(kind).size()
 	_check(overlays <= 1, "%d overlay scenes" % overlays)
 	_check(name != "none", "no active surface")
-	_check(int(title.visible) + int(menu.visible) + int(overlays > 0) == 1,
-			"surfaces stacked: title %s menu %s overlays %d" % [title.visible, menu.visible, overlays])
+	_check(int(title.visible) + int(menu.visible) + int(front.credits.visible) + int(overlays > 0) == 1,
+			"surfaces stacked: title %s menu %s credits %s overlays %d" % [title.visible, menu.visible,
+			front.credits.visible, overlays])
 	_check(not (title.settings.visible and title.quick.visible), "title sub-pages stacked")
 	_check(title.get_child_count() == 2, "title children %d" % title.get_child_count())
 	# AudioBank and the Options card. The card owns a claim layer and settings.
