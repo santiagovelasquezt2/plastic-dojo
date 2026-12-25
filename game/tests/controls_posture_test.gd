@@ -75,7 +75,9 @@ func _run() -> void:
 	for facing in [1, -1]:
 		await _staff_stance(facing)
 		await _staff_moving(facing)
+		await _staff_carry(facing)
 		await _hand_dip(facing)
+	await _staff_palms()
 	await _struggles()
 	if failures == 0:
 		print("[POSTURE] PASS %d Hz %d cases" % [hz, checks])
@@ -258,7 +260,7 @@ func _staff_stance(facing: int) -> void:
 		var height: float = staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
 		step = maxf(step, absf(height - last))
 		last = height
-	_check(step < .1, label + "shaft never jumps", step)
+	_check(step * hz < 9, label + "shaft never jumps", step * hz)
 	await _hold(fighter, 1.0, Vector2.ZERO)
 	await _hold(fighter, .3, Vector2(0, -1))
 	await _hold(fighter, .3, Vector2(0, -1))
@@ -381,6 +383,141 @@ func _staff_moving(facing: int) -> void:
 	staff.queue_free()
 	fighter.queue_free()
 	await _hold_nothing()
+
+
+## Reference 01:18.90-01:20.45: belt height on the run, ribs in flight, hands apart
+## in flight. Holds after a turn round, a button swing and a fresh pickup. The gap
+## printed here is the hidden physics arms; _staff_palms checks the drawn ones.
+func _staff_carry(facing: int) -> void:
+	var fighter := _spawn(0, facing)
+	var staff: WeaponProp = load("res://scenes/props/staff.tscn").instantiate()
+	root.add_child(staff)
+	await _hold(fighter, .6, Vector2.ZERO)
+	_check(staff.pickup(fighter), "staff carry facing %d pickup" % facing)
+	await _hold(fighter, .5, Vector2.ZERO)
+	for bearing: float in [0, 35, -35]:
+		var aim := Vector2.from_angle(deg_to_rad(bearing))
+		for way: int in [facing, -facing, facing]:
+			await _carry_run(fighter, staff, way, aim, "facing %d, running %d, shaft at %d" % [facing, way, bearing])
+	# Bots swing with the button turn and never send the sticks.
+	fighter.swing_prop(Vector2.RIGHT, true)
+	for tick in roundi(1.2 * hz):
+		fighter.set_move(facing, true)
+		await physics_frame
+	await _carry_run(fighter, staff, facing, Vector2.ZERO, "facing %d after a button swing" % facing)
+	_check(fighter._staff_run > .9, "running hold back after a button swing", fighter._staff_run)
+	fighter.press(&"jump", Vector2(facing, 0))
+	var gap := INF
+	var height := 0.0
+	var air := 0
+	for tick in roundi(.6 * hz):
+		fighter.set_move(facing, true)
+		fighter.set_sticks(Vector2(facing, 0), Vector2.RIGHT)
+		fighter.swing_prop(Vector2.RIGHT)
+		await physics_frame
+		if fighter.grounded or tick < .25 * hz:
+			continue
+		air += 1
+		gap = minf(gap, _wrist_gap(fighter))
+		height += _shaft_height(fighter, staff)
+	height /= maxi(1, air)
+	print("[POSTURE] %d Hz staff in flight facing %d gap %.2f shaft above hip %.2f" % [hz, facing, gap, height])
+	_check(air > .2 * hz, "staff carry airborne", air)
+	_check(gap > .4, "hands apart in flight facing %d" % facing, gap)
+	_check(height > .22 and height < .42, "shaft across the ribs in flight facing %d" % facing, height)
+	# A button swing cut short by a throw must not disable the next staff.
+	await _hold(fighter, 1.0, Vector2.ZERO)
+	fighter.swing_prop(Vector2.RIGHT, true)
+	await _hold(fighter, .1, Vector2.ZERO)
+	fighter.press(&"throw", Vector2(facing, 0))
+	await _hold(fighter, 1.2, Vector2.ZERO)
+	_check(not is_instance_valid(fighter.held_prop), "staff thrown facing %d" % facing)
+	var second: WeaponProp = load("res://scenes/props/staff.tscn").instantiate()
+	root.add_child(second)
+	_check(second.pickup(fighter), "second staff picked up facing %d" % facing)
+	await _carry_run(fighter, second, facing, Vector2.ZERO, "facing %d after throw and pickup" % facing)
+	_check(fighter._staff_run > .9, "running hold back after throw and pickup", fighter._staff_run)
+	for node in [staff, second, fighter]:
+		if is_instance_valid(node):
+			node.queue_free()
+	await _hold_nothing()
+
+
+## The drawn arms are solved apart from the physics ones. Reference keeps the palms
+## .40 to .47 H (.68 to .80 m) apart whichever way the shaft points.
+func _staff_palms() -> void:
+	var arena = load("res://scenes/matches/glade_match.tscn").instantiate()
+	root.add_child(arena)
+	for tick in roundi(.5 * hz):
+		await physics_frame
+	var fighter: Fighter = arena.fighters[0]
+	var staff: WeaponProp = load("res://scenes/props/staff.tscn").instantiate()
+	arena.add_child(staff)
+	_check(staff.pickup(fighter), "drawn palms pickup")
+	for leg: Array in [[-1, 180], [-1, 150], [1, 180], [1, 0], [1, 60], [-1, 60], [-1, 0], [-1, -30]]:
+		var aim := Vector2.from_angle(deg_to_rad(leg[1]))
+		var gap := INF
+		var wide := 0.0
+		var off := 0.0
+		for tick in roundi(.7 * hz):
+			fighter.set_move(leg[0], true)
+			fighter.set_sticks(Vector2(leg[0], 0), aim)
+			fighter.swing_prop(aim)
+			await physics_frame
+			await process_frame
+			if tick < .4 * hz:
+				continue
+			var palms: Array[Vector3] = []
+			for side in ["L", "R"]:
+				var hand: Node3D = fighter.find_child("Hand" + side, true, false)
+				palms.append(hand.to_global(Vector3.DOWN * .125))
+				var local: Vector3 = staff.get_node("Collision").to_local(palms[-1])
+				off = maxf(off, Vector2(local.x, local.z).length())
+			gap = minf(gap, palms[0].distance_to(palms[1]))
+			wide = maxf(wide, palms[0].distance_to(palms[1]))
+		print("[POSTURE] %d Hz drawn palms running %d shaft %d: %.2f to %.2f m apart, %.2f off the shaft" % [hz, leg[0], leg[1], gap, wide, off])
+		_check(gap > .6 and wide < .85, "drawn palms apart %s" % [leg], [gap, wide])
+		_check(off < .06, "drawn palms on the shaft %s" % [leg], off)
+	arena.free()
+	await _hold_nothing()
+
+
+func _shaft_height(fighter: Fighter, staff: WeaponProp) -> float:
+	return staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
+
+
+func _carry_run(fighter: Fighter, staff: WeaponProp, way: int, aim: Vector2, label: String) -> void:
+	var gap := INF
+	var off := 0.0
+	var height := 0.0
+	var speed := 0.0
+	var last := INF
+	var n := 0
+	for tick in roundi(1.0 * hz):
+		fighter.set_move(way, true)
+		if aim != Vector2.ZERO:
+			fighter.set_sticks(Vector2(way, 0), aim)
+			fighter.swing_prop(aim)
+		await physics_frame
+		var now := _shaft_height(fighter, staff)
+		if last != INF:
+			speed = maxf(speed, absf(now - last) * hz)
+		last = now
+		if tick < .5 * hz:
+			continue
+		n += 1
+		height += now
+		gap = minf(gap, _wrist_gap(fighter))
+		var line := Vector2.from_angle(staff.rotation.z)
+		var centre: Vector3 = staff.get_node("Collision").global_position
+		for part in ["LowerArmL", "LowerArmR"]:
+			var palm: Vector3 = fighter.bodies[part].to_global(Vector3.DOWN * 37 * Fighter.PX) - centre
+			off += absf(line.cross(Vector2(palm.x, palm.y))) / 2
+	height /= n
+	off /= n
+	print("[POSTURE] %d Hz staff carry %s: gap %.2f palms off shaft %.2f shaft above hip %.2f speed %.1f" % [hz, label, gap, off, height, speed])
+	_check(height > -.05 and height < .25, "shaft at the belt " + label, height)
+	_check(speed < 9, "shaft never jumps " + label, speed)
 
 
 func _hold_nothing() -> void:
