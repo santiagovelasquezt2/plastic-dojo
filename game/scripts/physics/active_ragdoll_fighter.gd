@@ -980,9 +980,9 @@ func _probe_floor() -> void:
 		else:
 			grounded = not _jumping and not (knocked_down and (_hit_state == HitTier.LAUNCH or _low_tumble))
 	if _on_deck != was_on_deck:
-		var mask := WORLD | PLATFORM | ONE_WAY_SOLID if _on_deck else WORLD
-		bodies.ShinL.collision_mask = mask
-		bodies.ShinR.collision_mask = mask
+		# The stage makes the deck solid for each limb once it is above the boards.
+		for shin: RigidBody3D in [bodies.ShinL, bodies.ShinR]:
+			shin.collision_mask = WORLD | PLATFORM | shin.collision_mask & ONE_WAY_SOLID if _on_deck else WORLD
 	_prev_pelvis_y = start.y
 
 

@@ -269,7 +269,7 @@ class Contacts:
 					if retained and gap < 0.93:
 						catch_deck = true
 						active_deck = deck
-					elif prev_gap >= -0.05 and (recovering or gap >= 0.71 or (eff_vy < -1.0 and prev_gap >= 0.0)):
+					elif prev_gap >= 0.0 and (recovering or gap >= 0.71 or (eff_vy < -1.0 and prev_gap >= 0.0)):
 						catch_deck = true
 						active_deck = deck
 					elif recovering and gap >= 0.0:
@@ -286,6 +286,7 @@ class Contacts:
 				active_deck = fighter._solid_deck
 		else:
 			fighter._deck_grace_t = 0.0
+		var changed: bool = catch_deck and fighter._solid_deck != active_deck
 		fighter.set_solid_deck(active_deck if catch_deck else null, decks)
 		for part: RigidBody3D in fighter.bodies.values():
 			var mask := part.collision_mask
@@ -295,6 +296,9 @@ class Contacts:
 				mask |= ActiveRagdollFighter.PLATFORM
 				# The slab would lock in a limb that still hangs through the deck,
 				# and the next launch would tear it off. It joins once it is above.
+				# What was clear of the last deck may hang under this one.
+				if changed:
+					mask &= ~ActiveRagdollFighter.ONE_WAY_SOLID
 				if mask & ActiveRagdollFighter.ONE_WAY_SOLID == 0 and not hangs_under(part, active_deck, p.y):
 					mask |= ActiveRagdollFighter.ONE_WAY_SOLID
 			else:
@@ -308,10 +312,24 @@ class Contacts:
 		fighter._prev_pelvis_y = p.y
 
 	static func hangs_under(part: RigidBody3D, deck: StaticBody3D, hip_y: float) -> bool:
+		# The hips can be below the boards too, and a slope can stand higher at the
+		# limb. Start well above both and look past any other deck on the way.
 		var at := part.global_position
-		var top := Vector3(at.x, maxf(at.y, hip_y) + 0.12, at.z)
-		var hit := cast_support(part.get_world_3d().direct_space_state, top, at, ActiveRagdollFighter.PLATFORM)
-		return not hit.is_empty() and hit.collider == deck
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(at.x, maxf(at.y, hip_y) + 1.5, at.z), at,
+				ActiveRagdollFighter.PLATFORM)
+		var others: Array[RID] = []
+		for offset in [Vector3.ZERO, Vector3(0.025, 0, 0.001)]: # a ray can slip through a mesh seam
+			ray.from += offset
+			ray.to += offset
+			for i in 4:
+				ray.exclude = others
+				var hit := part.get_world_3d().direct_space_state.intersect_ray(ray)
+				if hit.is_empty():
+					break
+				if hit.collider == deck:
+					return true
+				others.append(hit.rid)
+		return false
 
 	# Each limb enters separately. Resolve one blow per actor, allowing Jolt to
 	# supply any part of the outgoing speed already transferred by the solid.
