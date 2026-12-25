@@ -34,6 +34,9 @@ const WALL_SLIDE_SPEED := 2.0 * H
 const WALL_KICK_G := 33.0
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
+# bYC 14221-14229: upright 4 ticks after contact, head level with the carrier's at 12.
+const SWEEP_TURN := Vector2(10, 16)
+const SWEEP_LIFT := Vector2(13, 20)
 const CARRY_LEAD := deg_to_rad(75)
 const STOP_KICK := 20.0 # rad/s
 const FLOOR_REACH := .93
@@ -2623,9 +2626,10 @@ func _carry(dt: float) -> void:
 		offset.y -= down * .77 * smoothstep(12, 20, frame)
 		pitch = 90 + 14 * draw - (17 + down * 62) * cast
 	elif swing:
-		var amount := smoothstep(0, 5, _held_swing) * (1 - smoothstep(13, 21, _held_swing))
+		var amount := _sweep_depth(SWEEP_LIFT)
 		offset = offset.lerp(Vector2(.78, _ground_y - pelvis.global_position.y - .1), amount)
-		pitch -= 180 * amount
+		# On the way back the body turns upright first and is lifted after.
+		pitch -= 180 * _sweep_depth(SWEEP_TURN)
 	elif _grab_clock >= 18:
 		var fold := smoothstep(17, 23, _grab_clock) * (1 - smoothstep(24, 34, _grab_clock))
 		offset += Vector2(.16, -.11) * fold
@@ -2667,7 +2671,12 @@ func _carry(dt: float) -> void:
 
 
 func _sweeping_down() -> bool:
-	return _held_swing >= 0 and _held_swing < 13
+	return _held_swing >= 0 and _held_swing < SWEEP_TURN.x
+
+
+## How far a carried sweep is down: 0 overhead, 1 at the floor. back: ticks in which it returns.
+func _sweep_depth(back: Vector2) -> float:
+	return smoothstep(0, 5, _held_swing) * (1 - smoothstep(back.x, back.y, _held_swing))
 
 
 func _check_held_impact() -> void:
@@ -3517,7 +3526,7 @@ func _pose() -> Array[float]:
 		var t := _motion.tick
 		var fold := smoothstep(14, 21, t) * (1 - smoothstep(23, 33, t))
 		var press := smoothstep(12, 19, t)
-		var sweep := smoothstep(0, 5, _held_swing) * (1 - smoothstep(13, 21, _held_swing))
+		var sweep := _sweep_depth(SWEEP_LIFT)
 		lean = -7 - 60 * fold - 25 * sweep
 		head = -3 - 22 * fold
 		rear_upper = lerpf(80, 135, press) - 58 * fold - 115 * sweep
