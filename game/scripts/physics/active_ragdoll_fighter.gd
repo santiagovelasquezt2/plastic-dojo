@@ -772,7 +772,7 @@ func _posture_height() -> float:
 		return 0.0
 	if _posture.y <= 0:
 		return _posture.y * POSTURE_DOWN
-	return _posture.y * (STAFF_STAND if _has_staff() else POSE_STAND if free_pose else POSTURE_UP)
+	return _posture.y * (STAFF_STAND if _has_staff() else POSTURE_UP)
 
 
 # Bend the oriented motor targets. The joints still do all the moving.
