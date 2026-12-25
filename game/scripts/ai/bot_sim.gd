@@ -34,6 +34,7 @@ class Pawn:
 	var facing: int
 	var hp := 100
 	var chi := 1
+	var chi_part := 0.0
 	var stun := 0
 	var air := false
 	var double := false
@@ -358,7 +359,11 @@ func _contact(a: Pawn) -> void:
 
 func _damage(a: Pawn, b: Pawn, amount: int) -> void:
 	a.damage += mini(b.hp, amount)
-	a.chi = mini(5, a.chi + 1)
+	if a.chi < 5:
+		a.chi_part += ActiveRagdollFighter.HIT_CHI
+		if a.chi_part >= 1:
+			a.chi_part -= 1
+			a.chi += 1
 	b.hp = maxi(0, b.hp - amount)
 	b.last_hit = ticks
 	b.stun = 13 if amount >= 12 else 5

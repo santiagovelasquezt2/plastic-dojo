@@ -105,6 +105,12 @@ const PIT_CUSHION := 0.15 * H
 # Probe spacing for the lowest floor of the arena, in metres.
 const FLOOR_PROBE_STEP := 0.25
 
+class Arrival:
+	var point: Vector3
+	var drop := 0.0
+	var age := 0.0
+	var landing := false # The fighter is back and dropping onto the mark.
+
 class Subject:
 	var floor_y: float
 	# In play: alive.
@@ -116,6 +122,8 @@ class Subject:
 	var bottom := Vector2.ZERO
 	var top := Vector2.ZERO
 	var boxed := false
+	# Belt height on the mark a returning fighter drops onto, until he lands.
+	var land_y := INF
 
 
 ## The silhouette a fighter who leaves the shot keeps in the visibility limit
@@ -152,6 +160,23 @@ var _close := 0.0
 var _fighters: Array = []
 # Untyped keys allow pruning a fighter that has already been freed.
 var _subjects: Dictionary[Variant, Subject] = {}
+# Marks where a beaten fighter is about to return, by seat. The shot opens
+# towards them before the refill: in B 79.8 s and M 106.8-108.3 s the fighter is
+# in the picture from the first visible frame, with no cut. The length is ours.
+const EXPECT_SECONDS := 1.0
+# The mark stays in the shot through the drop (18 ticks), then eases out.
+const LANDING_HOLD := 0.4
+const LANDING_FADE := 0.6
+# Fastest that the aim and the distance of the shot go to a place of return, in
+# metres per second. The springs follow, so the lens stays under this speed.
+const OPEN_SPEED := 28.0
+# Weight of the visibility limit on behalf of a returning fighter.
+var _arrival_blend := 0.0
+var _expected: Dictionary[int, Arrival] = {}
+# A place of return became known on this tick.
+var _announced := false
+# What the shot still has to give up to frame the places of return.
+var _opening := Vector3.ZERO
 var _safe_low := Vector2.INF
 var _safe_high := -Vector2.INF
 var _top_margin := .06
@@ -198,6 +223,8 @@ var _cast_low := Vector3.INF
 var _cast_high := -Vector3.INF
 # A fighter went out on this tick.
 var _recast := false
+# Nobody was in play on the last tick.
+var _vacant := false
 # The aim and distance the springs follow, what a KO'd fighter added to them,
 # and the seconds left to ease that out.
 var _goal := Vector3.ZERO
@@ -278,6 +305,25 @@ func set_fighters(fighters: Array) -> void:
 	_fighters = fighters.duplicate()
 
 
+## Open the shot towards the mark where a seat returns in EXPECT_SECONDS.
+func expect(seat: int, mark: Vector3, drop: float) -> void:
+	# A last landing may still be easing out of the shot. Let it finish.
+	if _expected.has(seat):
+		_expected[-1 - seat] = _expected[seat]
+	var arrival := Arrival.new()
+	arrival.point = mark
+	arrival.drop = drop
+	_expected[seat] = arrival
+	_announced = true
+
+
+## The seat is back: its own fighter leads the shot from here.
+func arrived(seat: int) -> void:
+	if _expected.has(seat):
+		_expected[seat].landing = true
+		_expected[seat].age = 0.0
+
+
 # Reference's first picture after the mode card is already the spawn group shot.
 # Cut directly to it before the first draw, then use the usual springs. Only
 # the Glade duel holds its authored lens.
@@ -305,6 +351,10 @@ func _resume_tracking(previous: Node.PhysicsInterpolationMode) -> void:
 
 ## Clear all history on a round cut. Preserve authored lens offsets.
 func reset_tracking(center: Vector3) -> void:
+	_expected.clear()
+	_arrival_blend = 0.0
+	_announced = false
+	_opening = Vector3.ZERO
 	hold_opening = false
 	_safe_low = Vector2.INF
 	_duel = false
@@ -338,6 +388,7 @@ func reset_tracking(center: Vector3) -> void:
 	_sink = 0.0
 	_cast = 0
 	_recast = false
+	_vacant = false
 	_release = 0.0
 	_leavers.clear()
 	for fighter in _subjects.keys():
@@ -410,6 +461,9 @@ func launch_kick() -> float:
 func close_on(winners: Array) -> void:
 	_finalists = winners.duplicate()
 	hold_opening = false
+	_expected.clear()
+	_arrival_blend = 0.0
+	_announced = false
 	# A KO reframe that is in progress continues to the new shot.
 	_recast = _recast or _release > 0.0
 
@@ -461,7 +515,23 @@ func _physics_process(dt: float) -> void:
 	_kick_age += dt
 	if not _finalists.is_empty():
 		_close = move_toward(_close, 1.0, dt / LAUNCH_RAMP_OUT)
-	for fighter in fighters:
+	# How far the shot is open for each seat that returns: it opens before the
+	# refill, stays through the drop, then lets the mark go.
+	var shares: Dictionary[int, float] = {}
+	for seat: int in _expected.keys():
+		var arrival := _expected[seat]
+		# A mark that is easing out waits while the shot stays.
+		if not (arrival.landing and _vacant):
+			arrival.age += dt
+		var share := smoothstep(0.0, 1.0, arrival.age / EXPECT_SECONDS)
+		if arrival.landing:
+			share = 1.0 - smoothstep(LANDING_HOLD, LANDING_HOLD + LANDING_FADE, arrival.age)
+			if share <= 0.0:
+				_expected.erase(seat)
+				continue
+		shares[seat] = share
+	for seat in fighters.size():
+		var fighter = fighters[seat]
 		if not is_instance_valid(fighter) or not fighter.is_inside_tree():
 			continue
 		var belt: Vector3 = fighter.pelvis.global_position
@@ -503,8 +573,24 @@ func _physics_process(dt: float) -> void:
 			subject.live = true
 			subject.floor_y = belt.y
 			subject.joined = 0.0 if seen_low.is_finite() else INF
+			subject.land_y = INF
+			if shares.has(seat) and _expected[seat].landing:
+				# The shot opened for him before he came. If it stayed on a
+				# place nobody is in now, it leaves that place with an ease.
+				subject.joined = INF
+				_recast = _recast or _vacant
+				subject.land_y = belt.y - _expected[seat].drop
+				subject.floor_y = subject.land_y
 		else:
 			subject.joined += dt
+		if is_finite(subject.land_y):
+			# Reference does not move the shot when the fighter drops in: its goal
+			# is the place of return (cOZJkHw1MEw 107.53-107.93 s, distance
+			# x1.000-1.002). The visibility limit below keeps the real body.
+			if (&"grounded" in fighter and fighter.grounded) or not (shares.has(seat) and _expected[seat].landing):
+				subject.land_y = INF
+			else:
+				belt.y = lerpf(belt.y, minf(belt.y, subject.land_y), shares[seat])
 		joining = minf(joining, smoothstep(0.0, JOIN_SECONDS, subject.joined))
 		live += 1
 		if _launch_edge(fighter, subject) and fighters.size() == 2:
@@ -580,6 +666,47 @@ func _physics_process(dt: float) -> void:
 		_safe_low = _safe_low.min(leaver.bottom)
 		_safe_high = _safe_high.max(leaver.top)
 
+	# The shot opens towards the mark of a seat that is about to return, so the
+	# fighter is in the picture from his first tick. With nobody in play it
+	# opens from the shot that stayed.
+	var in_play := live
+	var play_low := low
+	var play_high := high
+	var middle := Vector3(_center.x, _center.y, 0)
+	var safe_middle := Vector2(global_position.x + h_offset, global_position.y + v_offset)
+	var expecting := 0.0
+	_arrival_blend = 0.0
+	for seat: int in shares:
+		var arrival := _expected[seat]
+		var share := shares[seat]
+		_arrival_blend = maxf(_arrival_blend, share)
+		var belt := arrival.point + Vector3.UP * 0.45 * H
+		var bottom := Vector2(belt.x - 0.42, belt.y - 0.78)
+		var top := Vector2(belt.x + 0.42, belt.y + arrival.drop + 0.55 * H)
+		if not low.is_finite():
+			low = _cast_low if _cast > 0 else middle
+			high = _cast_high if _cast > 0 else middle
+		if not _safe_low.is_finite():
+			_safe_low = safe_middle
+			_safe_high = safe_middle
+		if arrival.landing:
+			# The fighter is on the mark. The mark eases out of the shot.
+			low = low.lerp(low.min(belt), share)
+			high = high.lerp(high.max(belt), share)
+		else:
+			# The place of return is a member of the cast from the tick it is
+			# known, and the shot goes there at OPEN_SPEED. So the shot is at
+			# rest when the fighter comes: reference does not move the lens at a
+			# return, near or far (cOZJkHw1MEw 107.53-107.93 s, distance
+			# x1.000-1.002; 1ueveCIqD-Q 36.4-38.2 s, a return across the
+			# stage, scale 0.985-1.00).
+			expecting = maxf(expecting, share)
+			live += 1
+			low = low.min(belt)
+			high = high.max(belt)
+		_safe_low = _safe_low.lerp(_safe_low.min(bottom), share)
+		_safe_high = _safe_high.lerp(_safe_high.max(top), share)
+
 	# Keep the wide opening on its calibrated spring. Smoothly blend duel
 	# framing below 4.1 H and protect launches cleanly through landing.
 	if live > 0:
@@ -590,21 +717,28 @@ func _physics_process(dt: float) -> void:
 	else:
 		_launch_blend = move_toward(_launch_blend, 1.0 if launched else 0.0,
 				dt / (LAUNCH_RAMP_IN if launched else LAUNCH_RAMP_OUT))
-	if live > 0:
-		_cast = live
+	if in_play > 0:
+		_cast = in_play
 	# A KO'd seat waiting to return still belongs to the 3P/4P shot.
-	_brawl = fighters.size() >= 3 and seat_rigs == fighters.size() and _cast > 0
+	_brawl = fighters.size() >= 3 and seat_rigs == fighters.size() and (_cast > 0 or live > 0)
+	var near := 1.0 - smoothstep(DUEL_BLEND_NEAR, DUEL_BLEND_FAR, _fighter_span.x)
 	if hold_opening:
 		_duel_blend = 0.0
+	elif fighters.size() == 2 and expecting > 0.0 and dt > 0.0:
+		# Take up duel framing with the opening shot, not on the refill tick.
+		# With nobody in play there is no duel to frame.
+		var partner := 1.0 if rigs == 2 else (expecting if rigs == 1 else 0.0)
+		_duel_blend = move_toward(_duel_blend, maxf(_launch_blend, near * partner), dt / LAUNCH_RAMP_OUT)
 	elif fighters.size() == 2 and rigs == 2:
 		# A fighter who has just come back eases into the duel framing.
-		_duel_blend = minf(joining, maxf(_launch_blend,
-				1.0 - smoothstep(DUEL_BLEND_NEAR, DUEL_BLEND_FAR, _fighter_span.x)))
+		_duel_blend = minf(joining, maxf(_launch_blend, near))
 	elif fighters.size() == 2 and seat_rigs == 2 and dt > 0.0:
 		# A fighter is out: the visibility limit lets go smoothly, not at once.
 		_duel_blend = move_toward(_duel_blend, 0.0, dt / LAUNCH_RAMP_OUT)
 	else:
 		_duel_blend = 0.0
+	if fighters.size() != 2 or hold_opening:
+		_arrival_blend = 0.0
 	_duel = _duel_blend > 0.0
 	if hold_opening:
 		_guard_blend = 0.0
@@ -616,7 +750,8 @@ func _physics_process(dt: float) -> void:
 		_guard_blend = move_toward(_guard_blend, 0.0, dt / LAUNCH_RAMP_OUT)
 	else:
 		_guard_blend = 0.0
-	_guard = _guard_blend > 0.0
+	# The limit also holds the mark of a returning fighter.
+	_guard = _guard_blend > 0.0 or _arrival_blend > 0.0
 	if _brawl:
 		_top_margin = TOP_MARGIN_BRAWL
 	elif _guard:
@@ -628,34 +763,43 @@ func _physics_process(dt: float) -> void:
 			if is_instance_valid(objective) and objective.is_inside_tree():
 				low = low.min(objective.global_position)
 				high = high.max(objective.global_position)
+				play_low = play_low.min(objective.global_position)
+				play_high = play_high.max(objective.global_position)
 				if _duel:
 					# Keep a loose ball in view without counting its distance
 					# from the floor as a difference in fighter elevation.
 					var point := Vector2(objective.global_position.x, objective.global_position.y)
 					_safe_low = _safe_low.min(point - Vector2(.25, .25))
 					_safe_high = _safe_high.max(point + Vector2(.25, .25))
-		_cast_low = low
-		_cast_high = high
-	if _cast > 0:
+	# The seats that take part in the shot: with nobody in play, the last cast
+	# and the seats that are about to return.
+	var seats := live if in_play > 0 else _cast + live
+	if in_play > 0:
+		_cast_low = play_low
+		_cast_high = play_high
+	if seats > 0:
 		# With a fighter of a pair out, the shot is composed for the one in
-		# play; only the visibility limit still fades.
-		var guard := _duel_blend
+		# play; only the visibility limit still fades. A mark that a fighter
+		# returns to is part of the composition.
+		var duel := _duel_blend
 		var limit := _guard_blend
-		if rigs < 2:
+		var guarded := _guard
+		if rigs < 2 and _arrival_blend <= 0.0:
 			_duel_blend = 0.0
 			_duel = false
 			_guard_blend = 0.0
 			_guard = false
 		if live > 0:
-			_track(low, high, rise, fall, live, dt)
+			_track(low, high, rise, fall, seats, dt)
 		else:
 			# Everyone is out: the shot stays where the last fighters were, as
 			# at reference 5bfIZyc1oE0 130.0-130.5 s, until one of them returns.
 			_track(_cast_low, _cast_high, 0.0, 0.0, _cast, dt)
-		_duel_blend = guard
-		_duel = guard > 0.0
+		_duel_blend = duel
+		_duel = duel > 0.0
 		_guard_blend = limit
-		_guard = limit > 0.0
+		_guard = guarded
+	_vacant = in_play == 0
 	if _initialized:
 		global_position = Vector3(_center.x, _center.y, minf(max_distance, _center.z))
 		if fighters.size() >= 3 or _guard:
@@ -741,7 +885,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	# A wide pair follows the measured jump response (rACwTMDssIE
 	# 214.08-215.11 s: the head comes within 6% of the top edge and the lens
 	# does not hurry). The limit holds such a pair only from side to side.
-	var upright := 1.0 if (_brawl or not _guard) else _duel_blend
+	var upright := 1.0 if (_brawl or not _guard) else maxf(_duel_blend, _arrival_blend)
 	z_need = lerpf(across, z_need, upright)
 	var nearest := _nearest(aperture)
 	if not _guard:
@@ -749,44 +893,22 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	var z_cushion := maxf(0.06 * z_need, 0.35) if (_brawl or _guard) else 0.0
 	var z_soft := _soft_min_bound(global_position.z, z_need, z_cushion)
 	var depth := clampf(z_soft, 0.0 if _guard else nearest, max_distance)
-	# While the barrier is sprung the lens can be wider than the limit asks.
-	var room_z := depth
-	var widest := minf(max_distance, _shown.z + DROP_OPEN_SPEED * dt)
-	if _guard and not _brawl and _barrier_latched:
-		room_z = maxf(room_z, minf(widest, global_position.z + _barrier_dz))
-	var height := room_z * aperture
-	var half_width := height * aspect * (0.5 * width_frac)
-	var mid := (_safe_low + _safe_high) * .5
-	var room_x := maxf(0.0, half_width - span.x * .5)
-	var room_y := maxf(0.0, (vertical * height - span.y) * .5)
-	mid.y += (_top_margin - bottom_margin) * height * .5
-	var clamped: Vector3
-	if _brawl or _guard:
-		clamped = Vector3(
-			_soft_clamp_range(global_position.x + h_offset, mid.x - room_x, mid.x + room_x,
-					VIEW_CUSHION * height * aspect) - h_offset,
-			_soft_clamp_range(global_position.y + v_offset, mid.y - room_y, mid.y + room_y,
-					VIEW_CUSHION * height) - v_offset,
-			depth)
-	else:
-		clamped = Vector3(
-			clampf(global_position.x + h_offset, mid.x - room_x, mid.x + room_x) - h_offset,
-			clampf(global_position.y + v_offset, mid.y - room_y, mid.y + room_y) - v_offset,
-			depth)
-	clamped.y = lerpf(global_position.y, clamped.y, upright)
-	var blend := 1.0 if (_brawl or not _guard) else _guard_blend
+	var blend := clampf(1.0 if (_brawl or not _guard) else maxf(_guard_blend, _arrival_blend), 0.0, 1.0)
 	# global_position is rebuilt from the spring centre every tick, so this is
 	# a static partial correction, not a filter: identical at any tick rate
 	# and on the dt = 0 opening cut.
-	var target := global_position.lerp(clamped, clampf(blend, 0.0, 1.0))
+	var dolly := lerpf(global_position.z, depth, blend)
+	# The depth that the pan and tilt limits are for.
+	var room_z := depth
+	var widest := minf(max_distance, _shown.z + DROP_OPEN_SPEED * dt)
 	if _guard and not _brawl and dt <= 0.0 and _barrier_latched:
-		target.z = global_position.z + maxf(0.0, _barrier_dz)
+		dolly = global_position.z + maxf(0.0, _barrier_dz)
 	elif _guard and not _brawl and dt > 0.0:
 		# A fast platform drop can move the visibility limit far faster than
 		# reference's measured pull-out rate. While a fighter is falling (and until
 		# the lag has been absorbed) spring the barrier's own dolly push. Jumps
 		# and launches keep the exact limit so framing stays strict.
-		var goal := target.z - global_position.z
+		var goal := dolly - global_position.z
 		if _dropping:
 			_barrier_latched = true
 		if _barrier_latched:
@@ -796,17 +918,42 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 		else:
 			_barrier_dz = goal
 			_barrier_dv = 0.0
-		target.z = global_position.z + maxf(0.0, _barrier_dz)
+		dolly = global_position.z + maxf(0.0, _barrier_dz)
 	else:
 		_barrier_latched = false
 		_barrier_dz = 0.0
 		_barrier_dv = 0.0
 	if _guard and not _brawl and (_barrier_latched or _opening_capped) and _shown.is_finite():
-		_opening_capped = target.z > widest
-		target.z = minf(target.z, widest)
+		_opening_capped = dolly > widest
+		dolly = minf(dolly, widest)
+		# While the push is sprung or held back, the lens is not at the depth
+		# that the limit asks for. The pan and tilt limits are for the depth
+		# that the lens has, so they hold a faller whom the lens cannot yet.
+		room_z = dolly
 	else:
 		_opening_capped = false
-	global_position = target
+	var height := room_z * aperture
+	var half_width := height * aspect * (0.5 * width_frac)
+	var mid := (_safe_low + _safe_high) * .5
+	var room_x := maxf(0.0, half_width - span.x * .5)
+	var room_y := maxf(0.0, (vertical * height - span.y) * .5)
+	mid.y += (_top_margin - bottom_margin) * height * .5
+	var clamped: Vector2
+	if _brawl or _guard:
+		clamped = Vector2(
+			_soft_clamp_range(global_position.x + h_offset, mid.x - room_x, mid.x + room_x,
+					VIEW_CUSHION * height * aspect) - h_offset,
+			_soft_clamp_range(global_position.y + v_offset, mid.y - room_y, mid.y + room_y,
+					VIEW_CUSHION * height) - v_offset)
+	else:
+		clamped = Vector2(
+			clampf(global_position.x + h_offset, mid.x - room_x, mid.x + room_x) - h_offset,
+			clampf(global_position.y + v_offset, mid.y - room_y, mid.y + room_y) - v_offset)
+	clamped.y = lerpf(global_position.y, clamped.y, upright)
+	global_position = Vector3(
+			lerpf(global_position.x, clamped.x, blend),
+			lerpf(global_position.y, clamped.y, blend),
+			dolly)
 
 
 func _framing_distance(span: Vector3, count: int, aperture: float, aspect: float) -> float:
@@ -948,15 +1095,27 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 		aim.y = _soft_min_bound(aim.y - _sink, deepest, minf(PIT_CUSHION, aim.y - deepest))
 	# A KO or a return recomposes the shot for the fighters in play. Carry the
 	# difference over and ease it out, so the picture never jumps or waits.
-	if _recast:
+	var composed := Vector3(aim.x, aim.y, distance)
+	var running := _initialized and _focus.is_finite()
+	_opening = _opening.move_toward(Vector3.ZERO, OPEN_SPEED * dt)
+	if _announced:
+		# A place of return takes the shot over, also from a KO reframe that
+		# is in progress. The shot goes there at once, so that it is at rest
+		# when the fighter comes.
+		_announced = false
 		_recast = false
-		if _initialized and _focus.is_finite():
-			_release_offset = _goal - Vector3(aim.x, aim.y, distance)
+		_release = 0.0
+		_opening = _goal - composed if running else Vector3.ZERO
+	elif _recast:
+		_recast = false
+		if running:
+			_release_offset = _goal - composed - _opening
 			_release = CAST_EASE
+	var carried := _opening
 	if _release > 0.0:
-		var held := _release_offset * smoothstep(0.0, CAST_EASE, _release)
-		aim += Vector2(held.x, held.y)
-		distance += held.z
+		carried += _release_offset * smoothstep(0.0, CAST_EASE, _release)
+	aim += Vector2(carried.x, carried.y)
+	distance += carried.z
 	_goal = Vector3(aim.x, aim.y, distance)
 
 	var pan_slop := PAN_SLOP

@@ -147,7 +147,7 @@ func _duel() -> void:
 	_check(hit_frame >= 5 and hit_frame < 13 and b.health == 94, "single punch in active frames")
 	_check(retreat > 0.05 and retreat < 0.6 and not tipped, "standing jab recoil")
 	_check(b.grounded and not b.knocked_down and b.bodies.Head.global_position.y > 1.3, "return to guard")
-	_check(a.chi == 2, "Chi earned on hit")
+	_check(a.chi == 1 and is_equal_approx(a.taunt_charge, 0.30), "Chi earned on hit")
 
 
 func _frames(count: int) -> void:

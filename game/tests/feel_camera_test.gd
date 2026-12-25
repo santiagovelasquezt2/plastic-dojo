@@ -205,49 +205,92 @@ func _ko_and_respawn_duel() -> void:
 	print("[FEEL_CAMERA] info KO: body out of frame at %.2f s, lens %.2f -> %.2f m, peak step %.3f m" % [
 			out_at, duel.z, previous.z, max_step])
 
-	# The survivor walks on to his side of the glade while the KO'd fighter waits.
-	for step in int(0.8 * hz):
+	# The survivor walks on to the far side of the glade while the KO'd fighter waits.
+	for step in int(1.35 * hz):
 		_pose_fighter(p1, Vector3(side * (0.6 + 4.0 * float(step + 1) * dt), 0.9, 0.0), true, false)
 		cam._physics_process(dt)
 	previous = cam.global_position
 	var alone := previous
 	var survivor_at := p1.pelvis.global_position
-	arena._respawn_seat(1)
-	var back: ActiveRagdollFighter = arena.fighters[1]
-	_check(arena.fighters[0] == p1 and p1.pelvis.global_position == survivor_at and p1.health > 0,
-			"the respawn does not reset the survivor")
-	_check(not is_instance_valid(p2) and back.health > 0, "only the KO'd seat returns")
-	var gap := absf(back.pelvis.global_position.x - survivor_at.x)
+
+	# The match returns only the KO'd seat, at a mark away from the fight, and
+	# tells the camera the mark one second before (glade_match.gd
+	# _step_respawns). Its own count runs here to that tick. Reference: the bar is
+	# back 3.0 s after the KO and the fighter is in the picture from his first
+	# visible frame, with no cut (5bfIZyc1oE0 76.760 -> 79.763 s, in view
+	# 79.8-79.9 s, landed 80.163 s; cOZJkHw1MEw 106.8-108.3 s). The zoom is flat
+	# through the return (cOZJkHw1MEw 107.53-107.93 s: distance x1.000-1.002;
+	# 1ueveCIqD-Q 36.4-38.2 s: scale 0.985-1.00).
+	var lead := roundi(cam.EXPECT_SECONDS * hz)
+	arena._step_respawns(1)
+	arena._step_respawns(arena._respawn_delay() - lead)
+	_check(1 in arena._respawn_marks, "the match announces the mark of the return")
+	var mark: Vector3 = arena._respawn_marks.get(1, arena._spawn_point(1))
+	var gap := absf(mark.x - survivor_at.x)
 	_check(gap > 4.1 * H, "the fighter returns far from the survivor", gap)
-	var seen_at := -1.0
+	var back: ActiveRagdollFighter = null
+	var drop_y := 0.0
+	var land_y := 0.0
+	var drop_v := 0.0
+	var lost := 0
+	var closed := 0.0
+	var near_low := INF
+	var near_high := 0.0
+	var before_y := 0.0
+	var bump := 0.0
 	max_step = 0.0
-	for step in int(2.0 * hz):
-		var t := float(step + 1) * dt
+	for step in lead + 2 * hz:
+		var t := float(step - lead) * dt
+		if step > 0:
+			arena._step_respawns(1)
+		if back == null and arena.fighters[1] != p2:
+			back = arena.fighters[1]
+			_check(step == lead, "the fighter returns one second after the announcement", step)
+			_check(arena.fighters[0] == p1 and p1.pelvis.global_position == survivor_at and p1.health > 0,
+					"the respawn does not reset the survivor")
+			_check(not is_instance_valid(p2) and back.health > 0, "only the KO'd seat returns")
+			drop_y = back.pelvis.global_position.y
+			land_y = drop_y - arena.RESPAWN_DROP
+			before_y = cam.global_position.y
+		if back != null:
+			# He drops onto the mark.
+			drop_v -= 9.8 * dt
+			drop_y = maxf(land_y, drop_y + drop_v * dt)
+			_pose_fighter(back, Vector3(mark.x, drop_y, 0.0), drop_y <= land_y, false)
 		cam._physics_process(dt)
 		var pos := cam.global_position
 		var moved := pos.distance_to(previous) * float(hz) / 60.0
 		max_step = maxf(max_step, moved)
-		if step == 0:
-			first_step = moved
-		_check(pos.z >= previous.z - 0.0005, "the lens only widens for the returning fighter at %.2f s" % t,
-				[previous.z, pos.z])
+		if back == null:
+			closed = maxf(closed, previous.z - pos.z)
+		else:
+			if step == lead:
+				first_step = moved
+			var uv := cam.unproject_position(back.pelvis.global_position) / size
+			lost += 0 if SAFE.has_point(uv) else 1
+			if t <= 0.5:
+				bump = maxf(bump, absf(pos.y - before_y))
+		if absf(t) <= 0.2:
+			near_low = minf(near_low, pos.z)
+			near_high = maxf(near_high, pos.z)
 		var keep := cam.unproject_position(p1.pelvis.global_position) / size
 		_check(SAFE.has_point(keep), "survivor stays in the shot during the return at %.2f s" % t, keep)
-		var uv := cam.unproject_position(back.pelvis.global_position) / size
-		if seen_at < 0.0 and SAFE.has_point(uv):
-			seen_at = t
 		previous = pos
+	_check(back != null, "the KO'd fighter returns")
+	_check(closed < 0.0005, "the lens does not close while the shot opens for the return", closed)
 	# A critically damped spring starts a move of d metres with a first step of
 	# about d * (omega * dt)^2 / 2: centimetres here. A cut would be metres.
 	_check(first_step < 0.10, "the respawn tick is no cut", first_step)
 	_check(max_step < 0.60, "the shot eases to the returning fighter", max_step)
-	_check(seen_at > 0.0 and seen_at <= 1.0, "returning fighter framed within one second", seen_at)
+	_check(lost == 0, "the returning fighter is in the picture from his first tick", lost)
+	_check(near_high / near_low < 1.01, "the zoom is flat through the return", [near_low, near_high])
+	_check(bump < 0.05, "the shot does not go up with the fighter who drops in", bump)
 	_check(previous.z > alone.z + 1.0, "the lens has widened for the pair", [alone.z, previous.z])
 	for f: ActiveRagdollFighter in arena.fighters:
 		var uv := cam.unproject_position(f.pelvis.global_position) / size
 		_check(SAFE.has_point(uv), "both fighters framed after the return", uv)
-	print("[FEEL_CAMERA] info respawn: gap %.2f m, lens %.2f -> %.2f m, framed at %.2f s, peak step %.3f m" % [
-			gap, alone.z, previous.z, seen_at, max_step])
+	print("[FEEL_CAMERA] info respawn: gap %.2f m, lens %.2f -> %.2f m, %.3f to %.3f m within 0.2 s of the return, picture up %.3f m in the drop, peak step %.3f m" % [
+			gap, alone.z, previous.z, near_low, near_high, bump, max_step])
 	arena.free()
 
 

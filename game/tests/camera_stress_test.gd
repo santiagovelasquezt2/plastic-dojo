@@ -32,6 +32,11 @@ const FLOORS := {"glade": 0.0, "city_park": 0.0, "lion_temple": 0.0, "ninja_hide
 const PIT_VIEW := 0.35 * H + 0.05
 # About one pixel at 720p and 10 m depth (0.63 * 10 / 720).
 const PIXEL := 0.009
+# KO to refill: M 6282-6464 and B 4601-4781, Dodgeball B 17056-17140.
+const RESPAWN_SECONDS := 180.0 / 60
+const DODGEBALL_SECONDS := 84.0 / 60
+const DROP := 0.6 * H
+const BELT := 0.5 * H
 
 class Fighter extends Node3D:
 	signal impact(knockout: bool)
@@ -109,12 +114,14 @@ func _run() -> void:
 			_ring_out(count)
 			_launch_ko(count)
 			_late_ko(count)
+			_refill(count)
 			if count > 2:
 				_double_ko(count)
 			_winner(count)
 			_end_shot(count)
 			_reversals(count)
 		_drops()
+		_step_off()
 		_pause()
 		_rates()
 		_no_shake()
@@ -571,8 +578,6 @@ func _late_ko(count: int) -> void:
 	var cases := [["side", 0.0], ["pit", 0.0]]
 	if tag == "whale_restaurant":
 		cases.append_array([["side", 1.5], ["side", 3.0], ["side", 12.0]])
-	# Watch until the fighter would return: 182 frames on Windmill, 84 frames at the least.
-	var respawn := 182.0 / 60 if tag == "windmill" else 84.0 / 60
 	for row: Array in cases:
 		for sprawl: float in [0.0, 1.0]:
 			_make(count)
@@ -588,7 +593,8 @@ func _late_ko(count: int) -> void:
 			var dead_for := 0.0
 			var worst := 0.0
 			var worst_at := 0.0
-			while dead_for < respawn:
+			# No cut hides the refill: reference returns one fighter into a live shot.
+			while dead_for < RESPAWN_SECONDS:
 				p += v * dt
 				if falling or victim.health <= 0:
 					v.y -= 9.8 * dt
@@ -607,6 +613,105 @@ func _late_ko(count: int) -> void:
 						worst = step
 						worst_at = dead_for
 			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m, %.2f s after the KO" % [worst, worst_at])
+
+
+# The mark a stage offers furthest from a point, as glade_match.gd picks it.
+func _far_mark(from: Vector3) -> Vector3:
+	var best := Vector3.INF
+	for i in 4:
+		var mark := stage.get_node_or_null("SpawnP%d" % (i + 1)) as Node3D
+		if mark and (not best.is_finite() or mark.global_position.distance_to(from) > best.distance_to(from)):
+			best = mark.global_position
+	return best
+
+
+# KO, wait, drop-in and landing in one take. The returning fighter is in the
+# picture from the first tick (B 79.8 s, M 106.8-108.3 s) and the lens never jumps.
+# "survivor" also beats the last fighter standing while the shot is opening.
+func _refill(count: int) -> void:
+	for wait: float in [RESPAWN_SECONDS, DODGEBALL_SECONDS]:
+		for kind: String in ["side", "pit", "deck", "survivor"]:
+			for right: bool in [false, true]:
+				_make(count)
+				var label := "%dP %s refill after %.1f s, survivor %s" % [count, kind, wait, "right" if right else "left"]
+				var victim: Rig = fighters[count - 1]
+				var stand := stage.get_node("SpawnP2" if right else "SpawnP1") as Node3D
+				for k in count - 1:
+					fighters[k].place(stand.global_position + Vector3(k * (-1.2 if right else 1.2), BELT, 0))
+				var p := fighters[0].global_position
+				var v := Vector3(3, 4, 0)
+				if kind == "side":
+					p = _home(edge - 3.0)
+					v = Vector3(15, 0, 0)
+				elif kind == "pit":
+					p = _home((count - 1) * 1.0)
+					v = Vector3(0, -4, 0)
+				victim.place(p)
+				_settle(3.0)
+				victim.grounded = false
+				# Ring-outs fly or fall to their plane first, as in _late_ko.
+				for i in 10 * hz:
+					if kind == "side" and p.x - origin > edge or kind == "pit" and p.y < pit or kind in ["deck", "survivor"]:
+						break
+					if kind == "pit":
+						v.y -= 9.8 * dt
+					p += v * dt
+					victim.place(p)
+					_tick()
+				victim.health = 0
+				victim.impact.emit(true)
+				var mark := _far_mark(fighters[0].global_position)
+				var total := roundi(wait * hz)
+				var lead := roundi(cam.EXPECT_SECONDS * hz)
+				var back: Rig
+				var worst := 0.0
+				var at := 0
+				var lost := 0
+				for i in total + 2 * hz:
+					if i == total - lead:
+						cam.expect(count - 1, mark, DROP)
+					if kind == "survivor" and i == total - lead / 2:
+						for k in count - 1:
+							fighters[k].health = 0
+							fighters[k].impact.emit(true)
+					if i == total:
+						back = Rig.new()
+						stage.add_child(back)
+						p = mark + Vector3.UP * (BELT + DROP)
+						v = Vector3.ZERO
+						back.grounded = false
+						fighters[count - 1] = back
+						victim.free()
+						var list: Array = []
+						list.append_array(fighters)
+						cam.set_fighters(list)
+						cam.arrived(count - 1)
+					v.y -= 9.8 * dt
+					p += v * dt
+					if back:
+						if p.y <= mark.y + BELT:
+							p.y = mark.y + BELT
+							v = Vector3.ZERO
+							back.grounded = true
+						back.place(p)
+					else:
+						if kind == "deck" or kind == "survivor":
+							if p.y < stand.global_position.y + 0.3:
+								p.y = stand.global_position.y + 0.3
+								v = Vector3.ZERO
+						victim.place(p)
+					var previous := cam.global_position
+					_tick()
+					# The KO shot itself is covered by _ko, _ring_out and _late_ko.
+					if i >= total - lead:
+						var step := cam.global_position.distance_to(previous)
+						if step > worst:
+							worst = step
+							at = i - total
+					if back and not _framed(back):
+						lost += 1
+				_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m, %.2f s from the refill" % [worst, at * dt])
+				_check(lost == 0, label + " returning fighter framed", "%d ticks lost" % lost)
 
 
 # 2P deck drops: straight, drifting apart past the duel range (4.1 H), and
@@ -651,6 +756,43 @@ func _drops() -> void:
 			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m at %.2f s" % [worst, at])
 			_check(lost[0] == 0, label + " survivor framed", "%d ticks lost" % lost[0])
 			_check(lost[1] * dt <= 0.1, label + " faller framed", "%.2f s off screen" % (lost[1] * dt))
+
+
+# The lower fighter of a stacked pair walks off his deck and falls 3.2 m at the
+# match gravity, as the player does in Survival on City Park. The lens cannot
+# open that fast, so the picture goes down with him. The partner stays in the
+# picture and the faller keeps the 2% margin of camera_challenges_test.
+func _step_off() -> void:
+	for side: float in [-1.0, 1.0]:
+		_make(2)
+		var label := "2P step off a deck under the partner, to the %s" % ("right" if side > 0.0 else "left")
+		var mover: Rig = fighters[1]
+		fighters[0].place(_home(-2.2 * side, 6.0))
+		var p := _home(2.2 * side, 4.2)
+		mover.place(p)
+		_settle(4.0)
+		mover.grounded = false
+		var v := Vector3(4.0 * side, -1.5, 0)
+		var size := cam.get_viewport().get_visible_rect().size
+		var worst := 0.0
+		var lost := 0
+		var lowest := 0.0
+		for i in 2 * hz:
+			if not mover.grounded:
+				v.y -= 20.0 * dt
+				p += v * dt
+				if p.y <= floor_y + 1.0:
+					p.y = floor_y + 1.0
+					mover.grounded = true
+				mover.place(p)
+			var previous := cam.global_position
+			_tick()
+			worst = maxf(worst, cam.global_position.distance_to(previous))
+			lost += 0 if _framed(fighters[0]) else 1
+			lowest = maxf(lowest, cam.unproject_position(mover.global_position).y / size.y)
+		_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m in one tick" % worst)
+		_check(lost == 0, label + " partner framed", "%d ticks lost" % lost)
+		_check(lowest <= 0.98, label + " faller inside the margin", "belt at %.3f of the picture height" % lowest)
 
 
 # Two KOs less than one release (1.5 s) apart, at every phase of the first.
@@ -1130,10 +1272,13 @@ func _pit(name: String) -> void:
 	var worst := 0.0
 	var lost := 0
 	var returned := -1
+	var announced := -1
+	var composed := lens.global_position
 	var alone := Vector3.INF
 	var delay: int = arena._respawn_delay()
 	# The match returns the KO'd fighter alone after its respawn delay (3.0 s;
-	# reference 5bfIZyc1oE0 76.68 -> 79.68 s and 124.16 -> 127.16 s).
+	# reference 5bfIZyc1oE0 76.68 -> 79.68 s and 124.16 -> 127.16 s). It tells the
+	# camera the mark of the return one second before (ArenaCamera.expect).
 	for i in delay + hz / 2:
 		var stood: Vector3 = survivor.pelvis.global_position
 		await physics_frame
@@ -1144,7 +1289,10 @@ func _pit(name: String) -> void:
 					"pit respawn leaves the survivor as he is",
 					"moved %.3f m" % survivor.pelvis.global_position.distance_to(stood))
 			break
-		alone = lens.global_position
+		if announced < 0 and 1 in arena._respawn_marks:
+			announced = i
+		if announced < 0:
+			alone = lens.global_position
 		worst = maxf(worst, lens.global_position.distance_to(previous))
 		previous = lens.global_position
 		var uv := lens.unproject_position(survivor.pelvis.global_position) / size
@@ -1152,30 +1300,42 @@ func _pit(name: String) -> void:
 	_check(seen.count(true) == 1, "pit emits exactly one impact(true)", "got %s" % str(seen))
 	_check(worst <= MAX_SPEED * dt, "pit KO camera step", "%.3f m > %.3f m" % [worst, MAX_SPEED * dt])
 	_check(lost == 0, "pit KO camera stays on the survivor", "%d ticks out of the frame" % lost)
-	# The dead fighter is no target: before the return the shot is the
-	# survivor's alone, whatever became of the body.
-	_check(absf(alone.z - lens.min_distance) < 0.05, "pit KO shot is the survivor's alone before the return",
-			"lens %.2f m, alone %.2f m, body %s" % [alone.z, lens.min_distance,
+	# The dead fighter is no target: until the match announces the return, the
+	# shot closes on the survivor alone, whatever became of the body. Reference
+	# reframes in about two seconds (5bfIZyc1oE0 114.8-117.0 s). The match leaves
+	# two seconds, in which the lens covers 94% of the way from the shot that the
+	# teleport composed.
+	_check(announced > 0, "pit KO: the match announces the return to the camera", "tick %d" % announced)
+	var way := maxf(0.0, composed.z - lens.min_distance)
+	_check(absf(alone.z - lens.min_distance) < 0.05 + 0.08 * way,
+			"pit KO shot is the survivor's alone before the return is announced",
+			"lens %.2f m, alone %.2f m, at the KO %.2f m, body %s" % [alone.z, lens.min_distance, composed.z,
 			str(victim.pelvis.global_position) if is_instance_valid(victim) else "freed"])
 	_check(returned >= delay - 2 and returned <= delay + 2, "pit KO fighter returns after the respawn delay",
 			"tick %d, delay %d" % [returned, delay])
-	# No cut on the return (reference 5bfIZyc1oE0 75-81 s): the shot eases out to
-	# the fighter and holds the survivor all the way.
+	# No cut on the return (reference 5bfIZyc1oE0 75-81 s): the shot has opened to
+	# the mark, the fighter is in the picture from his first tick (5bfIZyc1oE0
+	# 79.8 s, cOZJkHw1MEw 106.8-108.3 s), and the survivor is held all the way.
 	var first := lens.global_position.distance_to(previous)
 	worst = first
 	previous = lens.global_position
 	lost = 0
+	var back = arena.fighters[1]
+	var absent := 0 if Rect2(0, 0, 1, 1).has_point(lens.unproject_position(back.pelvis.global_position) / size) else 1
 	for i in hz:
 		await physics_frame
 		worst = maxf(worst, lens.global_position.distance_to(previous))
 		previous = lens.global_position
 		var uv := lens.unproject_position(survivor.pelvis.global_position) / size
 		lost += 0 if Rect2(0, 0, 1, 1).has_point(uv) else 1
+		uv = lens.unproject_position(back.pelvis.global_position) / size
+		absent += 0 if Rect2(0, 0, 1, 1).has_point(uv) else 1
 	# The springs take the shot out to the fighter from rest.
 	var limit := maxf(MAX_SPEED, _glide(lens.global_position - alone) * 1.05) * dt
 	_check(first <= OPEN_STEP, "pit respawn is no cut", "%.3f m on the respawn tick" % first)
 	_check(worst <= limit, "pit respawn camera step", "%.3f m > %.3f m" % [worst, limit])
 	_check(lost == 0, "pit respawn keeps the survivor in the frame", "%d ticks out" % lost)
+	_check(absent == 0, "pit respawn has the fighter in the picture from his first tick", "%d ticks out" % absent)
 	for f in arena.fighters:
 		var uv := lens.unproject_position(f.pelvis.global_position) / size
 		_check(Rect2(0, 0, 1, 1).has_point(uv), "pit respawn frames both fighters after a second", str(uv))

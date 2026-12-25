@@ -48,8 +48,7 @@ def finish(x, key, group, rng):
     ui_sound = group == 'ui'
     length = len(x) * 1000 / FS
     t = clock(length)
-    call = key.startswith('call.')
-    end = 69 if call else min(length * .32, 65 if ui_sound else 145)
+    end = min(length * .32, 65 if ui_sound else 145)
     if key in CRIES:
         # The last lip closure is already in the gesture. Avoid fading
         # twice and cutting away the lower register of the descending cries.
@@ -65,9 +64,7 @@ def finish(x, key, group, rng):
     if key in ('round.go', 'round.ko'):
         rt60 = 385
     duration = rt60
-    if call:
-        duration = 65  # keep each spoken phrase inside its scheduled slot
-    elif length <= (434 if ui_sound else 389):
+    if length <= (434 if ui_sound else 389):
         duration = min(duration, 509-length)  # keep short cue PCM imports
     age = clock(duration)
     impulse = np.zeros_like(age)
@@ -513,15 +510,6 @@ LINES = {
     (4150, [256, 193, 310, 187, 194, 318, 220, 278],
      'r106 A204 G73 D67 O236 l101 K63 a150 n109 F144 u310 .450 F127 E119 S92 T45 S88 x73 V56 P91 l85 A215 S153 T85 E184 K112'
      ),
-    'call.round': (680, [132, 179, 145, 103], 'r106 a175 u125 n94 D76 .80'),
-    'call.fight': (690, [145, 191, 219, 203, 127], 'F118 a242 E144 .44 T84 .52'),
-    'call.ko': (970, [238, 289, 261, 256, 240, 203, 171], 'K46 E110 i72 .166 O162 o151 u159 .39'),
-    'call.finish': (790, [171, 195, 148, 107], 'F125 E146 n104 E138 J206 .68'),
-    'call.winner': (840, [122, 187, 207, 155, 145, 99], 'w83 E223 n127 x93 r181 .89'),
-    'call.bronze': (760, [132, 174, 105], 'B74 r98 O226 n105 Z145 .98'),
-    'call.silver': (810, [136, 196, 106], 'S136 E187 l80 V90 r229 .75'),
-    'call.gold': (730, [131, 193, 123], 'G81 o181 u132 l122 D86 .107'),
-    'call.plastic': (850, [145, 203, 185, 125], 'P88 l68 A176 S136 T84 E139 K97 .55'),
 }
 CONSONANTS = {
     'S': (4100, 9100),
@@ -541,10 +529,6 @@ CONSONANTS = {
 
 def speak(key, rng):
     ms, pitch, score = LINES[key]
-    # End the dry phrase before the next scheduled call. The diffuse
-    # return in finish() takes the last 65 ms of the original time slot.
-    if key.startswith('call.'):
-        ms -= 65
     t = clock(ms)
     phones = [p[0] for p in score.split()]
     lengths = np.array([float(p[1:]) for p in score.split()])
@@ -581,8 +565,7 @@ def speak(key, rng):
               rng,
               times=times,
               pressure=env,
-              scale=.95 if key.startswith('call.') else 1.06,
-              growl=.18 if key.startswith('call.') else 0,
+              scale=1.06,
               air=.048)
     # Lip radiation and consonant noise give fricatives room over the score.
     y += .68 * signal.lfilter([1, -1], [1, -.72], y)

@@ -21,7 +21,6 @@ func _run() -> void:
 		"menu": ["cOZJkHw1MEw", 33250, 5700,
 			["menu.cursor", "menu.accept", "menu.fighter_cycle"]],
 	}
-	reels["calls"] = reels["finish"]
 	for name in reels:
 		var plan: Array = reels[name]
 		var bank := Bank.new()
@@ -39,18 +38,6 @@ func _run() -> void:
 				var at := int(stamp[0])*60000 + roundi(float(stamp[1])*1000) - int(plan[1])
 				if at >= 0 and at < plan[2]:
 					queue.append([at, event.id])
-					if event.id == "round.go":
-						# Audition the requested optional MC against the gong.
-						queue.append([at - 780, "call.round"])
-						queue.append([at, "call.fight"])
-					elif name == "calls":
-						# Same timing as ArenaVoices after a final KO. The
-						# captured cheer is 100 ms after the finish signal.
-						if event.id == "round.ko":
-							queue.append([at + 45, "call.ko"])
-						elif event.id == "round.finish_cheer":
-							queue.append([at + 940, "call.finish"])
-							queue.append([at + 1790, "call.winner"])
 		queue.sort_custom(func(a, b): return a[0] < b[0])
 		starts = []
 		while bank._clock < plan[2]:
