@@ -225,7 +225,7 @@ static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 	var drive := smoothstep(3.5, 6.5, t)
 	var rise := smoothstep(10, 13, t)  # rAC 4013-4016: down to five ticks after the release, upright by eight
 	var pitch := (55 * draw - 112 * drive) * (1 - rise) + 35 * rise * (1 - smoothstep(15, 21, t))
-	var head := 12 * rise * (1 - settle) + (20 * draw - 130 * smoothstep(1, 4, t)) * (1 - smoothstep(6, 9, t)) + 60 * smoothstep(8, 11, t) * (1 - smoothstep(14, 18, t))
+	var head := (20 * draw - 130 * smoothstep(1, 4, t)) * (1 - smoothstep(6, 9, t)) + 60 * smoothstep(8, 11, t) * (1 - smoothstep(12, 16, t)) - 25 * smoothstep(13, 17, t) * (1 - settle)
 	# The elbow stays high behind the load. Past the release the arm drops
 	# to a level reach while the other fist comes back to the chest.
 	var upper := lerpf(lerpf(hold[0], -95, draw), -186 + aim * .5, cast)
