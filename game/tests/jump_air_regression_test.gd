@@ -165,9 +165,16 @@ func _glade_edge() -> void:
 	await physics_frame
 
 
+## Never set means the shader's own default.
+func _bank_start(lens: ShaderMaterial) -> float:
+	var value: Variant = lens.get_shader_parameter("bank_start")
+	return .718 if value == null else value
+
+
 ## The soft foreground bank must start below the lane, or it smears a fighter who
 ## lands while the camera is still high. console lens heights and distances from
-## qDTqTf1FLE8 ticks 0, 35, 69 and 74, then the live camera through a jump.
+## qDTqTf1FLE8 ticks 0, 35, 69 and 74 prove it. The live jump first is a smoke
+## check: this camera may never bring the lane low enough to tell.
 func _lane_focus() -> void:
 	var arena: Node = preload("res://scenes/matches/glade_match.tscn").instantiate()
 	root.add_child(arena)
@@ -181,10 +188,9 @@ func _lane_focus() -> void:
 	for i in 90 * step:
 		await physics_frame
 		await process_frame
-		# Without this the default start, 0.718, would sit above the feet.
 		var lane := camera.unproject_position(Vector3.ZERO).y / height
 		lowest = maxf(lowest, lane)
-		var start: float = lens.get_shader_parameter("bank_start")
+		var start := _bank_start(lens)
 		if start < minf(lane, 1.0) - .06:
 			_check(false, "live lane stays sharp", [i, lane, start])
 			break
@@ -197,7 +203,7 @@ func _lane_focus() -> void:
 		await process_frame
 		await process_frame
 		var lane := camera.unproject_position(Vector3.ZERO).y / height
-		var start: float = lens.get_shader_parameter("bank_start")
+		var start := _bank_start(lens)
 		_check(lane > .8 and start >= minf(lane, 1.0) - .06, "console lens keeps the lane sharp", [shot, lane, start])
 	arena.free()
 	await process_frame
