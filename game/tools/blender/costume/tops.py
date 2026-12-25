@@ -42,12 +42,14 @@ def finish(piece, g):
             if joint.startswith('Lower'):
                 x, y = x+ELBOW[0], y+ELBOW[1]
         for ob in list(g[joint].children):
+            if ob.name.startswith('Neck') and not ob.name.startswith('Neckline'):
+                continue                              # reference's icons stop at the collar
             copy = bpy.data.objects.new(ob.name, ob.data.copy())
             bpy.context.collection.objects.link(copy)
             copy.parent = icon
             for v in copy.data.vertices:
-                v.co.x += side*x
-                v.co.z += y
+                v.co.x += side*x*(.86 if joint != 'Torso' else 1)
+                v.co.z = min(v.co.z+y, .318)
 
 
 class Body:
@@ -346,8 +348,8 @@ def top18():
     g = begin(piece)
     green = material(piece+' green', '#739b37', .24)
     # Broad shouldered box with a soft edge and a flat base, not a pear.
-    loft(g['Torso'], 'Shell', green, [(-.040, .10, .08), (-.036, .160, .128), (-.018, .186, .148),
-         (.03, .204, .164), (.09, .210, .170), (.15, .207, .166), (.205, .196, .152), (.240, .178, .132),
+    loft(g['Torso'], 'Shell', green, [(-.040, .10, .08), (-.036, .178, .134), (-.018, .208, .156),
+         (.03, .228, .172), (.09, .234, .178), (.15, .229, .172), (.205, .213, .156), (.240, .188, .134),
          (.264, .148, .108), (.284, .112, .092), (.304, .086, .082), (.335, .077, .077), (.372, .075, .075),
          (.377, .062, .062)], 3, 48, warp=lambda x, y, z, a:
          (x*abs(sin(a))**-.14 if abs(sin(a)) > .01 else x, y, z*abs(cos(a))**-.10 if abs(cos(a)) > .01 else z))
@@ -661,7 +663,7 @@ def toggled(piece, cloth, dark, green, cord, bar, skin):
 
     body.skin(torso, 'Chest', skin, .17, .312, 48, 14, -.007)
     bare_neck(torso, skin)
-    body.skin(torso, 'Jacket', cloth, -.036, .312, 72, 40, 0, neckline, caps=False, thickness=.005)
+    body.skin(torso, 'Jacket', cloth, -.036, .312, 56, 28, 0, neckline, caps=False, thickness=.005)
     ring = [(*body.at(angle, neckline(angle), .003), .013, .010) for angle in np.linspace(-pi, pi, 61)]
     sweep(torso, 'Jacket', cloth, ring, axis=(0, 1, 0), steps=1, n=10, caps=False)
     for s in (-1, 1):                                     # turned lapels
@@ -697,4 +699,49 @@ toggled('Top_08', material('Ochre dye', '#ffffff', .34, mottle('#dab726', '#8a70
 toggled('Top_09', material('Ink cloth', '#201c20', .4), material('Ink seam', '#0c0a0c', .45),
         material('Ink sash', '#8c1f1c', .34), material('Ink cord', '#7a5a2c', .4),
         material('Ink toggles', '#b9b3a8', .4), material('Ink skin', '#c08e66', .34))
+# ---- Top_05 and Top_14: V-neck wraps with a banded midriff and bell sleeves
+
+def kimono(piece, cloth, trim, midriff, split, skin, cuff=None, crest=None, dragon=None):
+    g = begin(piece)
+    torso = g['Torso']
+    body = Body(JACKET_KEYS, folds)
+
+    def neckline(a):
+        c = cos(a)
+        return .312-.092*smooth(.62, 1, c)-.010*smooth(.2, .6, c)
+
+    body.skin(torso, 'Chest', skin, .18, .312, 40, 10, -.007)
+    bare_neck(torso, skin)
+    body.skin(torso, 'Wrap', cloth, split, .312, 56, 24, 0, neckline, caps=False, thickness=.005)
+    ring = [(*body.at(angle, neckline(angle), .003), .009, .007) for angle in np.linspace(-pi, pi, 61)]
+    sweep(torso, 'Trim', trim, ring, axis=(0, 1, 0), steps=1, n=8, caps=False)
+    ribs = 4 if split > .08 else 2
+    rows = [[body.at((i/56*2-1)*pi, float(y), -.002+.007*abs(sin(pi*ribs*(y+.036)/(split+.044)))**.6) for i in range(56)]
+            for y in np.linspace(-.036, split+.008, 26)]
+    surface(torso, 'Midriff', midriff, rows)
+    if crest:
+        ring = [(.088+.030*cos(t), .192+.030*sin(t)) for t in np.linspace(0, 2*pi, 21)]
+        body.line(torso, 'Crest', crest, ring, .0042, off=.004, steps=1, n=6)
+        for keys in ([(.074, .176), (.088, .212)], [(.102, .176), (.088, .212)], [(.079, .190), (.098, .190)]):
+            body.line(torso, 'Crest', crest, keys, .0036, off=.004, steps=3, n=6)
+    if dragon:
+        for keys, w in (([(.030, .262), (.075, .252), (.108, .222), (.085, .196), (.048, .200), (.052, .222), (.080, .222)], .0095),
+                        ([(.108, .222), (.124, .190), (.098, .168), (.070, .176)], .0075)):
+            body.line(torso, 'Dragon', dragon, keys, w, .0016, .0016, steps=5)
+    limb(g['UpperArmL'], 'Upper', cloth, shoulder_keys(.056, .046, .044))
+    limb(g['LowerArmL'], 'Fore', cloth, [(.014, .028, 0), (-.006, .044, 0), (-.05, .045, along(-.05)),
+         (-.105, .054, along(-.105)), (-.150, .064, along(-.150))], n=32, caps=False)
+    end = cuff or cloth
+    limb(g['LowerArmL'], 'Cuff', end, [(-.146, .060, along(-.146)), (-.150, .066, along(-.150)),
+         (-.180, .074, along(-.180)), (-.184, .068, along(-.184)), (-.165, .050, along(-.165))], n=32, caps=False)
+    limb(g['LowerArmL'], 'Wrist', skin, [(-.12, .034, along(-.12)), (-.173, .034, along(-.173))], 16, 1)
+    finish(piece, g)
+
+
+ink = material('Wrap ink', '#141216', .4)
+kimono('Top_05', material('White wrap', '#dcd6d6', .4), ink, ink, .030, material('White wrap skin', '#a87a5c', .36),
+       crest=material('Wrap crest', '#a3242c', .36))
+kimono('Top_14', material('Teal wrap', '#178165', .34), ink, material('Gold sash', '#a8903c', .36), .118,
+       material('Teal wrap skin', '#3a2a24', .36), cuff=ink, dragon=material('Teal dragon', '#0d3a2e', .4))
+
 export('tops')

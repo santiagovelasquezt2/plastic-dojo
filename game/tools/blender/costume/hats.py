@@ -275,15 +275,20 @@ for mat, dz, dy, scale in ((pale, 0.0, 0.0, 1.0), (grey, -.055, -.012, .85), (gr
 wave = group('Hair_08', 'Icon')
 front = lambda p: Vector((.12*p.x, .25, 1)).normalized()
 RIDGE = [(-.20, .335), (-.10, .385), (.02, .372), (.14, .392), (.26, .372)]
-for k in range(13):
-    t = k/12
-    x0, y0 = -.17+.38*t, lerp(RIDGE, -.17+.38*t)
-    x1 = -.125+.27*t
-    drop = lerp([(0, .21), (.35, .115), (.5, .075), (.62, .105), (1, .20)], t)
-    mat = (pale, grey, pale, shade)[k % 4]
-    lock(wave, 'Wave', mat, [(x0+.03, y0+.004, -.05, .012, .01), (x0, y0-.02, .02, .024, .018),
-         (x0*.96, (y0+drop)/2+.05, .075-.02*(k % 2), .027, .02), (x1, drop+.05, .06, .022, .015),
-         (x1+.012, drop, .035, .003, .003)], front, n=14, groove=.4)
+TIPS = [(0, .235), (.2, .165), (.45, .095), (.56, .070), (.64, .120), (.85, .150), (1, .225)]
+loft(wave, 'WaveBack', grey, [(.13, .03, .02, 0, 0), (.19, .10, .04, 0, 0), (.27, .165, .055, .01, 0),
+     (.33, .195, .06, .02, 0), (.375, .16, .045, .03, 0), (.385, .02, .01, .03, 0)], steps=3, n=32)
+rng = np.random.default_rng(8)
+for k in range(34):                                       # fine overlapping strands, uneven at the tips
+    t = k/33
+    x0 = -.185+.40*t
+    y0, drop = lerp(RIDGE, x0), lerp(TIPS, t)+rng.uniform(-.012, .016)
+    x1 = -.105+.265*t+rng.uniform(-.006, .006)
+    mat = (pale, grey, pale, pale, shade)[k % 5]
+    z = .062+rng.uniform(-.010, .010)
+    lock(wave, 'Wave', mat, [(x0+.02, y0+.004, -.03, .010, .008), (x0, y0-.012, .035, .013, .010),
+         (x0*.97, (y0+drop)/2+.05, z+.012, .0125, .009), (x1, drop+.045, z, .010, .007),
+         (x1+.010, drop, z-.02, .002, .002)], front, n=8, steps=4, groove=.25)
 for dz, scale, mat in ((.05, 1.0, pale), (.02, 1.18, grey), (-.02, 1.05, pale)):
     c = Vector((.232, .272, dz))
     lock(wave, 'Curl', mat, [(.10, .375, dz+.02, .02, .016), (.19, .386, dz+.03, .034, .022), (.262, .352, dz+.03, .036*scale, .024),
@@ -312,10 +317,8 @@ def blue_point(a, y, lift=0.0):
     return ((rx+lift)*sgn(sin(a), 2.35), y, -.008+((rf if cos(a) > 0 else rb)+lift)*sgn(cos(a), 2.35))
 
 
-helm = cap(g, 'Helm', blue, lambda a: lerp(BLUE_EDGE, abs(a)), .452, blue_radii, thick=.014, n=18, m=7,
+helm = cap(g, 'Helm', blue, lambda a: lerp(BLUE_EDGE, abs(a)), .452, blue_radii, thick=.014, n=40, m=14,
            box=2.35)
-for f in helm.data.polygons:
-    f.use_smooth = False
 sweep(g, 'Lip', navy, [(*blue_point(a, lerp(BLUE_EDGE, abs(a))+.008, .006), .013, .013)
       for a in (-1.15, -.85, -.5, 0, .5, .85, 1.15)], axis=(0, 1, 0), steps=3, n=8)
 # Two raised straps run from the brow over the top to the back.
@@ -323,33 +326,22 @@ for s in (-1, 1):
     keys = []
     for y, z in ((.292, .172), (.36, .158), (.418, .10), (.455, .02), (.45, -.07), (.40, -.142),
                  (.31, -.178), (.22, -.184)):
-        keys.append((s*lerp([(.22, .082), (.36, .088), (.455, .078)], y), y, z, .027, .011))
+        keys.append((s*lerp([(.22, .082), (.36, .088), (.455, .078)], y), .25+(y-.25)*1.05, z*1.09, .027, .014))
     sweep(g, 'Strap', slate, keys, steps=4, n=8)
     sweep(g, 'Guard', blue, [(s*.21, .25, .02, .045, .016), (s*.235, .18, .035, .055, .019),
           (s*.252, .125, .06, .026, .012), (s*.268, .085, .08, .003, .003)], axis=(0, 0, 1), steps=3, n=8)
 
 
-# The grid shows the helmet empty: a shallow single sided shell from the front.
+# In the grid it is a closed, puffed hood with two short tabs and a dark scoop below.
 g = group('Hair_09', 'Icon')
-ICON_EDGE = [(0, .25), (.5, .235), (.85, .17), (1.15, .135), (1.5, .165), (2.1, .14), (pi, .15)]
-rows = []
-for t in np.linspace(0, 1, 7):
-    row = []
-    for i in range(18):
-        a = angle(i, 18)
-        y0 = lerp(ICON_EDGE, abs(a))
-        p = blue_point(a, y0+(.452-y0)*sin(t*pi/2))
-        row.append(p if t < 1 else (0, .452, -.008))
-    rows.append(row)
-for f in loop(g, 'IconHelm', blue, rows).data.polygons:
-    f.use_smooth = False
-sweep(g, 'IconLip', navy, [(*blue_point(a, lerp(ICON_EDGE, abs(a))+.004, .008), .02, .02)
-      for a in (-1.0, -.75, -.4, 0, .4, .75, 1.0)], axis=(0, 1, 0), steps=3, n=8)
+PUFF = [(.105, .05), (.118, .15), (.16, .232), (.215, .272), (.27, .252), (.34, .212), (.405, .158), (.442, .09), (.452, .01)]
+loft(g, 'IconHood', blue, [(y, r, r*.80) for y, r in PUFF], steps=4, n=48,
+     warp=lambda x, y, z, a: (x*(1+.10*max(0, 1-abs(y-.215)/.07)*abs(sin(a))**8), y, z))
+loft(g, 'IconScoop', navy, [(.100, .02, .02, 0, .10), (.108, .10, .06, 0, .115), (.135, .125, .055, 0, .150),
+     (.160, .09, .035, 0, .180), (.170, .01, .01, 0, .185)], steps=3, n=32)
 for side in (-1, 1):
-    sweep(g, 'IconStrap', slate, [(side*x, y, z, .032, .014) for x, y, z in ((.158, .34, .15),
-          (.128, .41, .11), (.098, .456, .03), (.085, .452, -.07))], steps=4, n=8)
-    sweep(g, 'IconPoint', blue, [(side*.215, .24, .02, .045, .02), (side*.25, .185, .04, .05, .022),
-          (side*.285, .16, .05, .004, .004)], axis=(0, 0, 1), steps=3, n=8)
+    sweep(g, 'IconStrap', slate, [(side*x, y, z, .025, .012) for x, y, z in ((.150, .305, .150), (.146, .36, .128),
+          (.128, .415, .085), (.112, .445, .035))], steps=4, n=8)
 
 
 # --- Hair_10 and Hair_18: closed hoods with a face opening ---------------------
@@ -518,5 +510,18 @@ for s in (-1, 1):
 # Throat guard.
 loft(g, 'Throat', padding, [(-.105, .058, .016, 0, .15), (-.09, .072, .022, 0, .152), (-.03, .068, .024, 0, .15),
      (.012, .076, .026, 0, .14), (.028, .06, .014, 0, .128)], steps=3, n=24)
+
+# --- Hair_14 icon: the red coiffure from behind, four rolls round a centre one ----
+g = group('Hair_14', 'Icon')
+wine = material('RollWine', '#93243b', .34)
+rod = material('RollPin', '#b4aeae', .3)
+for c, r in (((0, .265, .055), (.108, .100, .085)), ((-.150, .250, -.005), (.085, .100, .070)),
+             ((.150, .232, .005), (.092, .108, .080)), ((0, .385, -.02), (.098, .055, .070)),
+             ((0, .115, -.02), (.074, .105, .055))):
+    loft(g, 'Roll', wine, [(c[1]+r[1]*sin(t), r[0]*cos(t)**.8, r[2]*cos(t)**.8, c[0], c[2]) for t in np.linspace(-1.55, 1.55, 11)],
+         2, 32, warp=lambda x, y, z, a: (x*(1+.018*cos(14*a)), y, z*(1+.018*cos(14*a))))
+for a, b in (((-.12, .34), (-.285, .455)), ((.12, .33), (.315, .455)), ((.17, .23), (.315, .185))):
+    sweep(g, 'Pin', rod, [(a[0], a[1], -.03, .007), (b[0], b[1], -.01, .008)], steps=4, n=8)
+    ball(g, 'PinEnd', rod, (b[0], b[1], -.01), (.015, .015, .015), 10)
 
 export('hats')

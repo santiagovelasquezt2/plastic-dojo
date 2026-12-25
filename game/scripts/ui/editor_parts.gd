@@ -42,14 +42,14 @@ const HAIR_MESHES := ["Crown", "Fringe", "Fringe_001", "Coil", "Roll", "PinTip",
 	"ConicalHat", "BrimBinding"]
 ## Modeled parts from tools/blender/costume. Each file holds nodes named
 ## <Tab>_<index>__<joint>, with an L or R joint suffix where the sides differ.
-const COSTUMES := ["hats", "masks", "tops", "legs", "feet", "hands"]
+const COSTUMES := ["masks", "tops", "hands", "legs", "feet", "masks", "hats"]
 const TAB_NAMES := ["Head", "Top", "Hand", "Legs", "Foot", "Eyes", "Hair"]
 ## Grid angles of the parts that the original turns away from the common view.
 const ICON_TURN := {
 	TOP: {4: Vector3(.08, -.62, 0), 5: Vector3(.08, -.62, 0), 6: Vector3(.08, -.7, 0),
 		10: Vector3(.08, -.7, 0), 11: Vector3(.08, -.7, 0), 17: Vector3(.08, -.62, 0)},
 	HAIR: {1: Vector3(.12, 3.2, 0), 4: Vector3(.12, -1.15, -.5), 5: Vector3(.58, 0, .42),
-		13: Vector3(.21, -.36, -.22), 14: Vector3(.95, 3.05, 0)},
+		13: Vector3(.21, -.36, -.22), 14: Vector3.ZERO},
 }
 ## Largest icon in each tab, in pixels at 1280 by 720.
 const ICON_BOX := [Vector2(106, 81), Vector2(100, 73), Vector2(88, 69), Vector2(62, 74), Vector2(90, 69),
@@ -163,29 +163,27 @@ static func _segment(donor: int, joint: String) -> Node3D:
 	return segment
 
 
-# Gather the modeled groups once. The scenes keep the meshes alive.
+# Load only the file that holds the requested tab. The scenes keep the meshes alive.
 static func _costume(category: int, index: int) -> Dictionary:
-	if _library.is_empty():
-		_library[""] = {}
-		for file: String in COSTUMES:
-			var path := "res://assets/characters/costume/%s.glb" % file
-			if not ResourceLoader.exists(path):
+	var file: String = COSTUMES[category]
+	if not _library.has(file):
+		var pieces := {}
+		_library[file] = pieces
+		var scene := (load("res://assets/characters/costume/%s.glb" % file) as PackedScene).instantiate()
+		for group: Node in scene.find_children("*__*", "", true, false):
+			if group is MeshInstance3D:
 				continue
-			var scene := (load(path) as PackedScene).instantiate()
-			for group: Node in scene.find_children("*__*", "", true, false):
-				if group is MeshInstance3D:
-					continue
-				var meshes := []
-				for mesh: MeshInstance3D in group.find_children("*", "MeshInstance3D", true, false):
-					# Blender numbers repeated names (Wrap.001). Both sides use the plain one.
-					var label := String(mesh.name).rstrip("0123456789").trim_suffix("_")
-					meshes.append([label, mesh.mesh, mesh.transform])
-				var key := group.name.get_slice("__", 0)
-				if not _library.has(key):
-					_library[key] = {}
-				_library[key][group.name.get_slice("__", 1)] = meshes
-			scene.free()
-	return _library.get("%s_%02d" % [TAB_NAMES[category], index], {})
+			var meshes := []
+			for mesh: MeshInstance3D in group.find_children("*", "MeshInstance3D", true, false):
+				# Blender numbers repeated names (Wrap.001). Both sides use the plain one.
+				var label := String(mesh.name).rstrip("0123456789").trim_suffix("_")
+				meshes.append([label, mesh.mesh, mesh.transform])
+			var key := group.name.get_slice("__", 0)
+			if not pieces.has(key):
+				pieces[key] = {}
+			pieces[key][group.name.get_slice("__", 1)] = meshes
+		scene.free()
+	return _library[file].get("%s_%02d" % [TAB_NAMES[category], index], {})
 
 
 static func _mount(parent: Node3D, meshes: Array) -> void:
@@ -202,11 +200,6 @@ static func _mount(parent: Node3D, meshes: Array) -> void:
 static func _dress(segment: Node3D, category: int, index: int) -> bool:
 	var groups := _costume(category, index)
 	for joint: String in groups:
-		# Wraps are laid over the donor's fist, which stays.
-		if joint.begins_with("WristBall"):
-			if joint.right(1) == String(segment.name).right(1):
-				_mount(segment, groups[joint])
-			continue
 		var target := segment if segment.name == joint else segment.find_child(joint, true, false) as Node3D
 		if not target:
 			continue
@@ -229,31 +222,6 @@ static func _paint(node: Node3D, tint: String, materials := []) -> void:
 			var finish := source.duplicate() as StandardMaterial3D
 			finish.albedo_color = Color(tint)
 			mesh.material_override = finish
-
-
-static func _shape(parent: Node3D, label: String, tint: String, center: Vector3,
-		dimensions: Vector3, taper := -1.0) -> MeshInstance3D:
-	var mesh := MeshInstance3D.new()
-	mesh.name = label
-	if taper < 0:
-		var ball := SphereMesh.new()
-		ball.radial_segments = 24
-		ball.rings = 12
-		mesh.mesh = ball
-	else:
-		var drum := CylinderMesh.new()
-		drum.height = 1.0
-		drum.top_radius = taper * 0.5
-		drum.radial_segments = 32
-		mesh.mesh = drum
-	var finish := StandardMaterial3D.new()
-	finish.albedo_color = Color(tint)
-	finish.roughness = 0.34
-	mesh.material_override = finish
-	mesh.position = center
-	mesh.scale = dimensions
-	parent.add_child(mesh, true)
-	return mesh
 
 
 static func piece(category: int, index: int, side := "L", base := P1) -> Node3D:
@@ -328,17 +296,17 @@ static func _legs(index: int) -> Node3D:
 	# The grey skirt is worn over black leggings.
 	if index == 18:
 		_paint(legs, "18161b", ["Trousers"])
+	if index in [13, 18]:
+		_paint(legs, "c9c0c4", ["Ankle bronze"])
 	return legs
 
 
 static func _hand(index: int, side: String, base: int) -> Node3D:
-	var donor: int = [BAO if base == BAO else P1, P3, P1, P2, P4, P1, P3, P1, BAO, -1, -1, P1][index]
+	var donor: int = [BAO if base == BAO else P1, P3, P1, P1, P1, P1, P1, P1, P1, -1, -1, P1][index]
 	var hand := _segment(donor, "Hand" + side)
-	var tint := {1: "ddd1d5", 2: "5f4434", 5: "80604f", 6: "b1a18c", 7: "724639", 8: "639527", 11: "942f18"}
+	var tint := {1: "c6bcc4", 2: "5f4434", 3: "151114", 4: "a87650", 5: "80604f", 6: "7a5238", 7: "251a2b", 8: "6f9634", 11: "942f18"}
 	if tint.has(index):
 		_paint(hand, tint[index])
-	if index == 3:
-		_shape(hand, "Cuff", "151016", Vector3(0, -.062, 0), Vector3(.143, .09, .14), .73)
 	return hand
 
 

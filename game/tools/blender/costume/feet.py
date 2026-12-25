@@ -176,7 +176,7 @@ BOOT = [(-.066, .000, .016, -.150, -.180), (-.050, .000, .038, -.105, FLOOR), (-
 
 
 def sock(g, skin, split=True, keys=BOOT):
-    parts = [body(g, skin, keys), ankle(g, skin, -.13, 1.06)]
+    parts = [body(g, skin, keys), ankle(g, skin, -.13, 1.34)]   # one thick sock up to the ball
     ob = fuse(parts, skin, .0032, 8, 2600)
     if split:
         # tabi notch: a shallow groove between the big toe and the rest
@@ -286,15 +286,16 @@ def strap_sandal(g):
 
 def slide(g):
     navy, strap, rubber = mat('NavyBoot', '#171a3c', .36), mat('NavyStrap', '#222752', .32), mat('NavySole', '#1d2148', .42)
-    keys = [(z*.95, cx, hw*.92, top+.008, min(bot+.026, top-.004)) for z, cx, hw, top, bot in BOOT]
-    fuse([body(g, navy, keys), ankle(g, navy, -.12, 1.04)], navy, .0032, 7, 2400)
-    plate = [(-.074, 0, .030, 0, 0), (-.054, 0, .050, 0, 0), (0, 0, .051, 0, 0), (.07, 0, .056, 0, 0),
-             (.14, 0, .061, 0, 0), (.185, -.003, .050, 0, 0), (.208, -.005, .022, 0, 0)]
-    sole(g, rubber, plate, FLOOR, -.156, 0)
-    sole(g, strap, plate, -.173, -.168, .002, name='Welt')
-    band(g, strap, keys, .070, .013, .004, -1.65, 1.65, .004, .060)
-    band(g, strap, keys, .070, .013, .004, -1.65, 1.65, .0055, -.060)
-    knob(g, navy)
+    # A long low wedge: thick flat sole, slope from the toes straight up to a slim neck.
+    keys = [(-.060, 0, .020, -.128, -.168), (-.044, 0, .038, -.098, -.168), (-.012, 0, .041, -.076, -.168),
+            (.030, 0, .042, -.092, -.168), (.080, 0, .046, -.118, -.168), (.130, 0, .049, -.138, -.168),
+            (.172, -.002, .042, -.150, -.168), (.192, -.004, .020, -.160, -.168)]
+    fuse([body(g, navy, keys), ankle(g, navy, -.11, .92)], navy, .0032, 7, 2400)
+    plate = [(-.092, 0, .026, 0, 0), (-.070, 0, .046, 0, 0), (0, 0, .050, 0, 0), (.08, 0, .054, 0, 0),
+             (.15, 0, .056, 0, 0), (.205, -.004, .044, 0, 0), (.236, -.008, .018, 0, 0)]
+    sole(g, rubber, plate, FLOOR, -.158, 0)
+    band(g, strap, keys, .098, .015, .007, -1.65, 1.65, .004, .012)
+    knob(g, navy, .033)
 
 
 def plain_sock(color, name, roughness=.32):
@@ -318,12 +319,14 @@ def shoe_boot(g):
     keys = [(-.070, 0, .022, -.130, -.180), (-.054, 0, .042, -.090, FLOOR), (-.020, 0, .048, -.066, FLOOR),
             (.025, 0, .048, -.078, FLOOR), (.070, 0, .051, -.110, FLOOR), (.125, 0, .057, -.130, FLOOR),
             (.180, -.002, .056, -.142, FLOOR), (.196, -.003, .052, -.146, FLOOR)]
+    # One boot: the shaft grows out of the shoe, flares and closes round the shin.
     parts = [body(g, black, keys, flat=.3), loft(g, 'Shaft', black, [
-        (-.13, .042, .052), (-.07, .042, .047), (-.03, .042, .045)], 3, 24)]
-    fuse(parts, black, .0032, 4, 2400, 'Upper')
-    loft(g, 'Cuff', fold, [(-.062, .047, .052), (-.054, .052, .058), (-.022, .056, .064),
-                           (-.010, .055, .063), (-.006, .044, .050)], 3, 32,
-         warp=lambda x, y, z, a: (x, y+(y+.062)*.9*max(0, -cos(a))-.004*max(0, cos(a)), z))
+        (-.13, .044, .054, 0, .002), (-.09, .045, .052, 0, -.004), (-.05, .049, .055, 0, -.008),
+        (-.01, .055, .062, 0, -.010), (.026, .059, .066, 0, -.010), (.034, .050, .056, 0, -.010),
+        (.030, .034, .038, 0, -.006)], 3, 24)]
+    fuse(parts, black, .0036, 4, 2800, 'Upper')
+    sweep(g, 'Cuff', fold, [(.0605*sin(a), .022, -.010+.0675*cos(a), .010, .004) for a in np.linspace(-pi, pi, 25)],
+          axis=(0, 1, 0), steps=1, n=8, caps=False)
     sole(g, trim, keys, FLOOR, -.171, .005)
     band(g, trim, keys, .058, .017, .0055, -1.7, 1.7, .004)
     band(g, trim, keys, .092, .006, .003, -1.5, 1.5, .002, name='Stitch')
@@ -331,23 +334,17 @@ def shoe_boot(g):
 
 def frog(g):
     green = mat('Frog', '#3f7714', .27)
-    keys = [(-.052, 0, .016, -.148, -.176), (-.035, 0, .030, -.125, FLOOR), (0, 0, .032, -.118, FLOOR),
-            (.045, 0, .033, -.140, FLOOR), (.095, 0, .044, -.158, FLOOR), (.120, 0, .042, -.166, -.186)]
+    # Long flat webbed foot: a low instep that spreads into four stubby toes.
+    keys = [(-.052, 0, .016, -.150, -.178), (-.035, 0, .030, -.128, FLOOR), (0, 0, .033, -.120, FLOOR),
+            (.050, 0, .036, -.146, FLOOR), (.110, 0, .050, -.160, FLOOR), (.165, 0, .062, -.168, FLOOR),
+            (.195, 0, .058, -.174, -.187)]
     parts = [body(g, green, keys), loft(g, 'Ankle', green, [
         (-.15, .032, .042), (-.11, .028, .035), (-.05, .025, .028), (-.012, .022, .023)], 3, 24)]
-    tips = [(-.069, .178, .0185), (-.028, .207, .0200), (.020, .202, .0195), (.064, .170, .0175)]
-    for x, z, r in tips:
-        parts.append(sweep(g, 'Toe', green, [(x*.2, -.165, .065, .017, .015), (x*.55, -.175, .11, .012, .010),
-                                              (x*.86, -.176, z-.035, .0095, .0095), (x, FLOOR+r, z-.004, r, r*.95)],
-                           steps=5, n=12))
-        parts.append(ball(g, 'Pad', green, (x, FLOOR+r, z), (r, r*.95, r), 14))
-    for (x0, z0, _), (x1, z1, _) in zip(tips, tips[1:]):
-        rows = []
-        for y in (-.1875, -.178):
-            rows.append([(x0*.15, y, .06), (x0*.9, y, z0-.028), ((x0+x1)*.42, y, (z0+z1)/2-.040),
-                         (x1*.9, y, z1-.028), (x1*.15, y, .06)])
-        parts.append(surface(g, 'Web', green, rows))
-    fuse(parts, green, .0026, 4, 3400)
+    for x, z, r in [(-.056, .232, .0170), (-.020, .256, .0185), (.020, .250, .0180), (.055, .222, .0165)]:
+        parts.append(sweep(g, 'Toe', green, [(x*.7, -.172, .14, .015, .012), (x*.9, -.174, .185, .014, .012),
+                                              (x, FLOOR+r*.9, z-.012, r*.95, r*.85)], steps=5, n=12))
+        parts.append(ball(g, 'Pad', green, (x, FLOOR+r*.85, z), (r, r*.85, r*1.15), 14))
+    fuse(parts, green, .0028, 4, 3400)
     knob(g, green, .0395)
 
 
@@ -398,7 +395,7 @@ foot(5, lambda g: pointed(g, mat('Black', '#141117', .3), mat('BlackDark', '#0c0
                           mat('BlackSkin', '#7b4f37')))
 foot(6, slide)
 foot(7, plain_sock('#b0a5a9', 'PaleSock', .36))
-foot(8, bare_foot('#8d582d', 'TanBare'))
+foot(8, bare_foot('#8f6446', 'TanBare'))
 foot(9, plain_sock('#343136', 'Charcoal'))
 foot(10, plain_sock('#33528a', 'BlueSock', .26))
 foot(11, bare_foot('#94713f', 'GoldBare'))

@@ -138,6 +138,68 @@ def frog_hand(g, mat):
     return parts
 
 
+def worn_fist(index, skin, style=''):
+    """Our own fist casting from fighter_p1.glb, split into the option's surfaces."""
+    global FIST_MESH
+    if FIST_MESH is None:
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=str(OUT.parent/'fighter_p1.glb'))
+        new = [ob for ob in bpy.data.objects if ob not in before]
+        FIST_MESH = next(ob for ob in new if ob.type == 'MESH' and ob.parent and ob.parent.name == 'HandL'
+                         and ob.name.startswith('Fist')).data.copy()
+        for ob in new:
+            bpy.data.objects.remove(ob)
+    piece = f'Hand_{index:02d}'
+    g = group(piece, 'HandL')
+    base = material(piece+'Fist', skin, .34)
+    cover = {'cuff': ('#151114', .4), 'glove': ('#171319', .34), 'wraps': ('#b3ab9a', .55),
+             'nails': ('#251a2b', .36)}.get(style)
+    mats = {'skin': base, 'cloth': material(piece+'Cover', *cover) if cover else base}
+    # +x is the back of the left hand, -y runs to the knuckles.
+    covered = {'cuff': lambda x, y: y > -.070 or (x > .012 and y > -.165), 'glove': lambda x, y: y > -.172,
+               'wraps': lambda x, y: y > -.150, 'nails': lambda x, y: y > -.062}.get(style, lambda x, y: False)
+    bm = bmesh.new()
+    bm.from_mesh(FIST_MESH)
+    planes = {'cuff': [('y', -.070), ('y', -.165), ('x', .012)], 'glove': [('y', -.172)],
+              'wraps': [('y', -.150)], 'nails': [('y', -.062)]}.get(style, [])
+    for axis, at in planes:
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:]+bm.edges[:]+bm.faces[:],
+            plane_co=(at, 0, 0) if axis == 'x' else (0, 0, at), plane_no=(1, 0, 0) if axis == 'x' else (0, 0, 1))
+    for name in ('skin', 'cloth'):
+        part = bm.copy()
+        drop = [f for f in part.faces if covered(f.calc_center_median().x, f.calc_center_median().z) != (name == 'cloth')]
+        bmesh.ops.delete(part, geom=drop, context='FACES')
+        if part.faces:
+            mesh = bpy.data.meshes.new('Fist')
+            part.to_mesh(mesh)
+            while mesh.color_attributes:
+                mesh.color_attributes.remove(mesh.color_attributes[0])
+            while mesh.uv_layers:
+                mesh.uv_layers.remove(mesh.uv_layers[0])
+            mesh.uv_layers.new().data.foreach_set('uv', np.full(len(mesh.loops)*2, .5, np.float32))
+            mesh.materials.clear()
+            mesh.materials.append(mats[name])
+            for f in mesh.polygons:
+                f.material_index, f.use_smooth = 0, True
+            ob = bpy.data.objects.new('Fist' if name == 'skin' else 'Cover', mesh)
+            bpy.context.collection.objects.link(ob)
+            ob.parent = g
+        part.free()
+    if style == 'glove':                                 # the argyle row across the back
+        tree = BVHTree.FromBMesh(bm)
+        white = material('FistDiamond', '#d5d0c8', .3)
+        for z, y in ((-.052, -.128), (-.018, -.120), (.016, -.126)):
+            hit = tree.ray_cast(Vector((.3, -z, y)), Vector((-1, 0, 0)))[0]
+            if hit:
+                sweep(g, 'Diamond', white, [(hit.x, y-.017, z, .001, .002), (hit.x+.0015, y, z, .0125, .0035),
+                      (hit.x, y+.017, z, .001, .002)], axis=(0, 0, 1), steps=1, n=4)
+    bm.free()
+    return g
+
+
+FIST_MESH = None
+
+
 def icon_hand(index, skin, style=''):
     piece = f'Hand_{index:02d}'
     g = group(piece, 'Icon')
@@ -159,13 +221,15 @@ def icon_hand(index, skin, style=''):
     cuts = [z for z in (low, high) if 0 < z < 1]
 
     def choose(x, y, z):
+        if style == 'cuff' and x > -.045 and z < .070+1.1*x:
+            return 'cloth'                        # the black runs up the back of the hand
         return 'cloth' if low < z < high and not (style == 'glove' and x < -.050 and z > .09) else 'skin'
     tree = BVHTree.FromObject(hand, bpy.context.evaluated_depsgraph_get())
 
     def top(x, z):
         return tree.ray_cast(Vector((x, -z, .2)), Vector((0, 0, -1)))[0].z
     made = regions(hand, cuts, choose, mats)
-    made.append(ball(g, 'WristKnob', mats['wrist'], (0, 0, 0), .034, 20))
+    made.append(ball(g, 'WristKnob', mats['wrist'], (0, 0, 0), .029, 20))
     if style == 'glove':
         for i, x in enumerate((-.027, 0, .027)):
             z = .096+(.006 if i == 1 else -.002)
@@ -201,7 +265,7 @@ for args in [(0, '#977761'), (1, '#aeaaa9'), (2, '#4a3326'), (3, '#3f2a20', 'cuf
 # --- Hand_11: boxing glove ----------------------------------------------------
 def glove(piece, joint, turn, size=1.14, node=None, spread=0):
     g = group(piece, joint)
-    leather = bpy.data.materials.get('GloveLeather') or material('GloveLeather', '#7c3a26', .3)
+    leather = bpy.data.materials.get('GloveLeather') or material('GloveLeather', '#84503e', .3)
     seam = bpy.data.materials.get('GloveSeam') or material('GloveSeam', '#4a1a14', .45)
     band = bpy.data.materials.get('GloveCuff') or material('GloveCuff', '#693020', .38)
     body = [sweep(g, 'Mitt', leather, [(0, 0, .050, .046, .044), (.004, -.004, .090, .068, .064),
@@ -210,7 +274,7 @@ def glove(piece, joint, turn, size=1.14, node=None, spread=0):
             sweep(g, 'Thumb', leather, [(-.040, .020, .070, .034), (-.102-spread, .048, .112, .038),
                 (-.112-1.5*spread, .058, .165, .035), (-.078-1.2*spread, .062, .198, .027)], steps=4, n=16),
             ball(g, 'ThumbTip', leather, (-.078-1.2*spread, .062, .198), .027, 14)]
-    mitt = moulded(body, .0058, 3)
+    mitt = moulded(body, .0078, 3)
     made = regions(mitt, [], lambda x, y, z: 'leather', {'leather': leather})
     made.append(sweep(g, 'Cuff', band, [(0, 0, .016, .050, .048), (0, 0, .030, .057, .054),
         (0, 0, .062, .054, .051), (0, .001, .078, .050, .047)], steps=3, n=28))
@@ -234,8 +298,7 @@ mirror('Hand_11', 'HandL', 'HandR')
 glove('Hand_11', 'Icon', aim((.86, -.42, .10), (0, -.2, -1)), 1.0, grid_frame(), .016)
 
 # --- Hand_06 worn: cloth wraps laid over the donor fist ----------------------
-# Mounted under the wrist ball (same origin as the hand) so that the fist stays.
-g = group('Hand_06', 'WristBallL')
+g = worn_fist(6, '#7a5238', 'wraps')
 cloth = material('WrapCloth', '#b3ab9a', .55)
 FIST = [(-.034, 0, 0, .043, .042), (-.050, 0, .001, .047, .047), (-.070, -.001, .003, .055, .056),
         (-.090, -.004, .006, .065, .068), (-.108, -.008, .008, .074, .077)]
@@ -252,6 +315,9 @@ for y0, slant in [(-.043, .005), (-.060, -.007), (-.078, .008), (-.096, -.006)]:
         cx, cz, rx, rz = fist_at(y)
         ring.append((cx+(rx+.0015)*sin(a), y, cz+(rz+.0015)*cos(a), .012, .0032))
     sweep(g, 'Wrap', cloth, ring, axis=(0, 1, 0), steps=1, n=8)
-mirror('Hand_06', 'WristBallL', 'WristBallR')
+mirror('Hand_06', 'HandL', 'HandR')
+for args in [(3, '#5a3c30', 'cuff'), (4, '#a87650', 'glove'), (7, '#6b5570', 'nails'), (8, '#6f9634')]:
+    worn_fist(*args)
+    mirror(f'Hand_{args[0]:02d}', 'HandL', 'HandR')
 
 export('hands')

@@ -107,6 +107,7 @@ func _run() -> void:
 		_check(torso.has_node("Closure"), "ochre toggles")
 		var jacket := torso.get_node("Jacket") as MeshInstance3D
 		var dye: Image = jacket.material_override.get_shader_parameter("artwork").get_image()
+		_check(jacket.material_override.get_shader_parameter("pigment") == Color.WHITE, "dye is not tinted")
 		if dye.is_compressed():
 			dye.decompress()
 		dye.resize(1, 1, Image.INTERPOLATE_LANCZOS)

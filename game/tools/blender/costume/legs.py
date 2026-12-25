@@ -67,8 +67,13 @@ def waistband(parent, mat, waist=.142, y=.034, h=.013, z=.103):
         (y+h*.8, waist+.006, z+.001), (y+h, waist, z-.004)], steps=2, n=56)
 
 
-def cord(parent, mat, tilt=.020, y=.004, rx=.166, rz=.118, w=.0052):
-    keys = [(rx*sin(a), y-tilt*sin(a), rz*cos(a), w) for a in np.linspace(-pi, pi, 25)]
+def cord(parent, mat, tilt=.020, y=.004, w=.0052):
+    # Lies on the yoke at every height instead of standing off at the hips.
+    keys = []
+    for a in np.linspace(-pi, pi, 33):
+        h = y-tilt*sin(a)
+        wide, deep = (float(np.interp(h, (-.025, .02, .05), v))+.0035 for v in ((.158, .151, .143), (.102, .106, .100)))
+        keys.append((wide*sin(a), h, deep*cos(a), w))
     return sweep(parent, 'Cord', mat, keys, axis=(0, 1, 0), steps=2, n=8, caps=False)
 
 
@@ -144,7 +149,7 @@ def breeches(piece, cloth, rope, skin, baggy):
     finish(piece)
 
 
-breeches('Legs_08', material('Legs_08Dye', '#ffffff', .36, mottle('#c09a1c', '#95791c', '#d2b43a', 4, blotch=.42)),
+breeches('Legs_08', material('Legs_08Dye', '#ffffff', .36, mottle('#c09a1c', '#95791c', '#d2b43a', 4, blotch=.52)),
          material('Legs_08Cord', '#7a5a2a', .4), material('Legs_08Skin', '#c08f6e', .32), True)
 breeches('Legs_09', material('Legs_09Cloth', '#17141a', .42),
          material('Legs_09Cord', '#9c2620', .4), material('Legs_09Skin', '#d6ac86', .32), False)
@@ -155,12 +160,12 @@ p, t, s = begin(piece)
 blue = material(piece+'Vinyl', '#2a5cc2', .27)
 trim = material(piece+'Hem', '#dcd6e0', .36)
 hips(p, blue, .143, .170, crease=2.0)
-waistband(p, material(piece+'Band', '#6d1f38', .36), .143, .038, .011, .103)
-ball(p, 'Buckle', trim, (0, .036, .106), (.022, .007, .005), 12)
+waistband(p, material(piece+'Band', '#6d1f38', .36), .150, .012, .012, .108)
+ball(p, 'Buckle', trim, (0, .012, .116), (.022, .007, .005), 12)
 shell(t, 'Crop', blue, [(.028, .064, .076), (-.02, .087, .099, .003), (-.12, .087, .096, .010, .006),
     (-.23, .083, .087, .014, .014), (-.335, .083, .085, .017, .02)],
-    folds((-.055, -.55, .009, -.12, .013, .5), (-.10, -.35, .008, -.16, .013, .5), (-.05, .6, .007, .12, .013, .5),
-          (-.17, .25, .006, .12, .015, .5), (-.29, -.2, .006, .05, .014, .7), (-.27, 2.9, .007, .08, .015, .8)))
+    folds((-.055, -.55, .014, -.12, .013, .5), (-.10, -.35, .013, -.16, .013, .5), (-.05, .6, .012, .12, .013, .5),
+          (-.17, .25, .011, .12, .015, .5), (-.29, -.2, .010, .05, .014, .7), (-.27, 2.9, .007, .08, .015, .8)))
 shell(s, 'Leg', blue, [(.035, .074, .077, .002), (-.03, .083, .085, .004), (-.13, .082, .086, .014, -.004),
     (-.21, .088, .092, .022, -.008), (-.258, .094, .098, .026, -.010)],
     folds((-.05, .3, .006, .07, .014, .6), (-.13, -.4, .006, -.09, .015, .6), (-.20, .2, .007, .05, .013, .8),
