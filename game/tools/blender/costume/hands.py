@@ -189,7 +189,7 @@ def icon_hand(index, skin, style=''):
     for ob in made:                       # reference shows the thumb below, nearest the viewer
         ob.data.transform(Matrix.Diagonal((-1, 1, 1, 1)))
         ob.data.flip_normals()
-        place(ob, aim((-.83, -.53, .16), (-.25, .62, .74)), grid_frame())
+        place(ob, aim((-.89, -.42, .16), (-.25, .62, .74)), grid_frame())
 
 
 for args in [(0, '#977761'), (1, '#aeaaa9'), (2, '#4a3326'), (3, '#3f2a20', 'cuff'),

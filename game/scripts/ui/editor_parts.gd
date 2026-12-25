@@ -48,12 +48,12 @@ const TAB_NAMES := ["Head", "Top", "Hand", "Legs", "Foot", "Eyes", "Hair"]
 const ICON_TURN := {
 	TOP: {4: Vector3(.08, -.62, 0), 5: Vector3(.08, -.62, 0), 6: Vector3(.08, -.7, 0),
 		10: Vector3(.08, -.7, 0), 11: Vector3(.08, -.7, 0), 17: Vector3(.08, -.62, 0)},
-	HAIR: {1: Vector3(.12, 3.2, 0), 4: Vector3(.12, -1.15, -.5), 5: Vector3(.46, 0, .34),
-		14: Vector3(.95, 3.05, 0)},
+	HAIR: {1: Vector3(.12, 3.2, 0), 4: Vector3(.12, -1.15, -.5), 5: Vector3(.58, 0, .42),
+		13: Vector3(.21, -.36, -.22), 14: Vector3(.95, 3.05, 0)},
 }
 ## Largest icon in each tab, in pixels at 1280 by 720.
-const ICON_BOX := [Vector2(106, 81), Vector2(100, 71), Vector2(88, 70), Vector2(62, 70), Vector2(90, 67),
-	Vector2(94, 74), Vector2(98, 70)]
+const ICON_BOX := [Vector2(106, 81), Vector2(100, 73), Vector2(88, 69), Vector2(62, 74), Vector2(90, 69),
+	Vector2(94, 78), Vector2(98, 74)]
 ## The original's icons are darker than the worn part by a different amount each.
 const ICON_SHADE := {
 	EYES: {1: Color(1.28, 1.29, 1.16), 3: Color(1.49, 1.53, 1.53)},
@@ -64,7 +64,7 @@ const ICON_SHADE := {
 	HAIR: {1: Color(1.38, 1.27, 0.98), 2: Color(1.53, 1.53, 1.16), 3: Color(1.05, 1.27, 1.08),
 		4: Color(0.84, 0.91, 0.91), 5: Color(1.04, 1.37, 1.53), 6: Color(1.42, 1.44, 1.26),
 		7: Color(1.10, 1.17, 1.37), 8: Color(0.92, 0.91, 0.91), 9: Color(0.95, 0.93, 0.91),
-		10: Color(0.77, 0.74, 0.97), 11: Color(1.40, 1.53, 1.26), 18: Color(1.11, 1.30, 1.22)},
+		10: Color(0.80, 0.80, 0.80), 11: Color(1.40, 1.53, 1.26), 18: Color(1.11, 1.30, 1.22)},
 	HANDS: {0: Color(1.07, 1.10, 1.07), 2: Color(1.08, 1.07, 0.98), 3: Color(1.10, 1.07, 1.15),
 		4: Color(0.88, 0.91, 0.99), 5: Color(1.07, 1.06, 1.09), 6: Color(0.96, 0.94, 0.88),
 		7: Color(1.13, 1.11, 0.93), 8: Color(1.43, 1.19, 1.45), 11: Color(0.72, 0.69, 0.70)},
@@ -177,7 +177,9 @@ static func _costume(category: int, index: int) -> Dictionary:
 					continue
 				var meshes := []
 				for mesh: MeshInstance3D in group.find_children("*", "MeshInstance3D", true, false):
-					meshes.append([mesh.name, mesh.mesh, mesh.transform])
+					# Blender numbers repeated names (Wrap.001). Both sides use the plain one.
+					var label := String(mesh.name).rstrip("0123456789").trim_suffix("_")
+					meshes.append([label, mesh.mesh, mesh.transform])
 				var key := group.name.get_slice("__", 0)
 				if not _library.has(key):
 					_library[key] = {}
@@ -332,7 +334,7 @@ static func _legs(index: int) -> Node3D:
 static func _hand(index: int, side: String, base: int) -> Node3D:
 	var donor: int = [BAO if base == BAO else P1, P3, P1, P2, P4, P1, P3, P1, BAO, -1, -1, P1][index]
 	var hand := _segment(donor, "Hand" + side)
-	var tint := {1: "ddd1d5", 2: "70441f", 5: "80604f", 6: "b1a18c", 7: "724639", 8: "639527", 11: "942f18"}
+	var tint := {1: "ddd1d5", 2: "5f4434", 5: "80604f", 6: "b1a18c", 7: "724639", 8: "639527", 11: "942f18"}
 	if tint.has(index):
 		_paint(hand, tint[index])
 	if index == 3:

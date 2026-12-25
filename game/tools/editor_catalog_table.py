@@ -14,7 +14,7 @@ R, C, V = "rACwTMDssIE", "cOZJkHw1MEw", "VW8aosiPlMI"
 # reference frame, first visible row, columns/rows of the parts to take from it
 SOURCES = {
     "head": [(f"{R}_259", 0, range(10))],
-    "top": [(f"{R}_263.5", 0, range(12)), (f"{R}_268", 3, [13, 14, 15, 17, 18, 23]), (f"{V}_568.94", 3, [12]),
+    "top": [(f"{R}_263.5", 0, range(12)), (f"{R}_268", 3, [13, 14, 15, 17, 18, 23]), (f"{V}_568.94", 1, [12]),
             (f"{V}_566.9", 4, [16, 24, 25])],
     "hands": [(f"{R}_271", 0, [0, 1, 2, 3, 4, 5, 6, 7, 8, 11])],
     "legs": [(f"{R}_276", 0, range(12)), (f"{R}_279.5", 3, [13, 14, 15, 16, 18])],
@@ -26,6 +26,10 @@ SOURCES = {
 
 def shape(im):
     """Median, 85th percentile and size of the part inside its white cut line."""
+    edge = np.asarray(im).astype(int)
+    pink = (edge[..., 0] > 180) & (edge[..., 1] < 70) & (edge[..., 2] > 90)
+    if pink.sum() > 700:                      # the focus box: measure inside it
+        im = im.crop((14, 14, im.width-14, im.height-14))
     a = np.asarray(im).astype(int)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     back = ((r > 195) & (g > 130) & (b < 120)) | ((r > 205) & (g > 200) & (b > 150)) | ((r > 185) & (g < 60) & (b > 80))
@@ -63,9 +67,9 @@ for tab, sources in SOURCES.items():
                         if int(p.stem.split("_r")[1])-1 <= row)
             top = row-int(page.stem.split("_r")[1])+1
             if frame.startswith(R):
-                x, y = 196+147*col, 282+143*(row-first)
+                x, y = 196+147*col, 265+143*(row-first)
             else:
-                x, y = 181+152*col, 245+144*(row-first)
+                x, y = 181+152*col, 254+144*(row-first)
             box = lambda cx, cy: (cx-64, cy-54, cx+64, cy+54)
             a = reference.crop(box(x, y))
             b = Image.open(page).convert("RGB").crop(box(183+153*col, 259+144*top))

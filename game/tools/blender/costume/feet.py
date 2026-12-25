@@ -273,6 +273,9 @@ def strap_sandal(g):
     plate = [(-.074, 0, .026, 0, 0), (-.054, 0, .046, 0, 0), (0, 0, .048, 0, 0), (.06, 0, .054, 0, 0),
              (.13, 0, .064, 0, 0), (.18, -.004, .054, 0, 0), (.205, -.008, .025, 0, 0)]
     sole(g, black, plate, FLOOR, -.164, 0)
+    for ob in g.children:                 # sole, post and straps merge under this name
+        if ob.name.startswith('Sole'):
+            ob.name = 'StrapSole'
     for side in (-1, 1):
         sweep(g, 'Thong', black, [(-.014, -.140, .150, .0055), (-.006+side*.022, -.122, .105, .008),
                                    (side*.047, -.135, .070, .009), (side*.052, -.166, .052, .008)],
