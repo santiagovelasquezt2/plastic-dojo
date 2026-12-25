@@ -342,7 +342,7 @@ var _arm_aim := Vector2.ZERO
 var _pose_left := Vector2.ZERO
 var _pose_right := Vector2.ZERO
 var _dip_now := Vector2.ZERO  # eased weight and belt height, see _dip
-var _dip_sticks: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # unfiltered Free Pose sticks
+var _dip_sticks: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # Free Pose sticks as the hips see them
 var _stepped := false  # the feet are, or were left, apart by a lunge
 # Left-stick posture of a standing body: x leans, y stretches or crouches.
 const POSTURE_TAU := 0.06
@@ -864,7 +864,7 @@ func _dip() -> Vector2:
 func _dip_tick(dt: float) -> void:
 	var goal := _dip()
 	if goal.x > 0:
-		_dip_now.y = goal.y if _dip_now.x == 0 else lerpf(_dip_now.y, goal.y, Stick.exp_alpha(dt, .025))
+		_dip_now.y = goal.y if _dip_now.x == 0 else lerpf(_dip_now.y, goal.y, Stick.exp_alpha(dt, .015))
 	_dip_now.x = lerpf(_dip_now.x, goal.x, Stick.exp_alpha(dt, .03))
 	if knocked_down or not grounded or (goal.x == 0 and _dip_now.x < 1e-3):
 		_dip_now = Vector2.ZERO
@@ -945,10 +945,13 @@ func _sweep_tick(dt: float) -> void:
 		_pose_right = Vector2.ZERO
 		if not is_instance_valid(carrying):
 			_arm_aim = Vector2.ZERO
-	# The hips follow the sticks themselves: film drops them in .13 s, spring lag
-	# included. Arms that quick overshoot and jam behind the shoulder stop.
-	_dip_sticks[0] = _ls.limit_length() if posing else Vector2.ZERO
-	_dip_sticks[1] = _rs.limit_length() if posing else Vector2.ZERO
+	# On film the hands lead the hips by a frame or two (4FBm7 372.2 s). The swing
+	# of the arm costs more than the spring of the belt, so the two ease apart.
+	# Arms eased in 20 ms overshoot and jam behind the shoulder stop at 120 Hz.
+	var hips := Stick.exp_alpha(dt, .02)
+	_dip_sticks[0] = _dip_sticks[0].lerp(_ls, hips) if posing else Vector2.ZERO
+	_dip_sticks[1] = _dip_sticks[1].lerp(_rs, hips) if posing else Vector2.ZERO
+	alpha = Stick.exp_alpha(dt, .035)
 	_pose_left = _ease_stick(_pose_left, _ls if posing else Vector2.ZERO, alpha)
 	_pose_right = _ease_stick(_pose_right, _rs if posing else Vector2.ZERO, alpha)
 

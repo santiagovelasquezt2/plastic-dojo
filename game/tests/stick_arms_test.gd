@@ -355,9 +355,19 @@ func _pose_dip(side: int) -> void:
 	ls = down
 	rs = down
 	var s := {"drop": -1.0, "rise": -1.0}
+	var falls := {"hands": [], "hips": []}
 	await _go(.8, func(i):
+		falls.hands.append((_hand(a, true).y + _hand(a, false).y) * .5)
+		falls.hips.append(a.pelvis.global_position.y)
 		if s.drop < 0 and a.pelvis.global_position.y / h < tall - .15:
 			s.drop = float(i + 1) / hz)
+	# When each is half way down. Film has the hands a frame or two ahead.
+	var half := []
+	for part: String in ["hands", "hips"]:
+		var path: Array = falls[part]
+		var middle: float = (path[0] + path.back()) * .5
+		half.append(path.find_custom(func(y: float) -> bool: return y < middle) / float(hz))
+	_note("half way down side=%d hands=%.3f hips=%.3f s" % [side, half[0], half[1]])
 	var low := a.pelvis.global_position.y / h
 	var hands := (_hand(a, true).y + _hand(a, false).y) * .5 / h
 	var drift := maxf(absf(_foot(a, &"ShinL").x - feet[0]), absf(_foot(a, &"ShinR").x - feet[1]))
