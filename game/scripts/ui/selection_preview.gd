@@ -17,13 +17,13 @@ const STANCES := [
 		[Vector3(1, -9, 2), Vector3(0, -3, 9), Vector3(5, -6, -5), Vector3(-1, -7, -7), Vector3(0, 62, 0), Vector3(-1, -10, -3)]],
 	[Vector3(2, 39, 11), Vector3(12, 11, 5),
 		[Vector3(-3, -6, 8), Vector3(5, 2, 8), Vector3(-1, -10, 1), Vector3(0, -10, -1), Vector3(0, -8, 0), Vector3(-9, 0, 5)],
-		[Vector3(7, 6, 1), Vector3(7, -1, 6), Vector3(7, 3, 7), Vector3(-2, -9, -5), Vector3(50, 65, -15), Vector3(-2, 7, 7)]],
+		[Vector3(7, 6, 1), Vector3(8, -1, 3), Vector3(7, 3, 7), Vector3(-2, -9, -5), Vector3(50, 65, -15), Vector3(-1, 5, 9)]],
 	[Vector3(1, -34, 17), Vector3(8, -16, 19),
 		[Vector3(-3, -10, -2), Vector3(-1, 10, 3), Vector3(1, -10, 1), Vector3(1, -10, -1), Vector3(0, -64, 0), Vector3(-10, -1, 0)],
 		[Vector3(8, 5, 5), Vector3(5, 8, 4), Vector3(3, 7, 9), Vector3(-1, -10, -1), Vector3(56, -8, 0), Vector3(6, 0, -8)]],
 	[Vector3(4, -28, -6), Vector3(10, -22, 6),
 		[Vector3(-1, -2, 9), Vector3(-6, 0, 8), Vector3(-7, -7, -3), Vector3(4, -8, -5), Vector3(0, -69, 0), Vector3(-4, 0, -9)],
-		[Vector3(3, -8, 5), Vector3(1, 10, 2), Vector3(4, -7, 5), Vector3(3, -10, -2), Vector3(0, -24, 0), Vector3(6, -3, 7)]],
+		[Vector3(3, -8, 3), Vector3(1, 7, 7), Vector3(4, -7, 5), Vector3(3, -10, -2), Vector3(0, -24, 0), Vector3(3, 7, -7)]],
 ]
 var fighter: Node3D
 var camera := Camera3D.new()

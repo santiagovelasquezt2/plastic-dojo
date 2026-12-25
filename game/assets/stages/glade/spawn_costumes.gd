@@ -142,7 +142,7 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 				paint = "efb292"
 			_surface(part, paint)
 			# The dark glove keeps a soft sheen (glade [05]).
-			part.material_override.set_shader_parameter("matte", .5 if key == "Glove" else 1.0)
+			part.material_override.set_shader_parameter("matte", .8 if key == "Glove" else 1.0)
 		elif key in ["Seat", "Yoke", "WaistBall"] or key.begins_with("HipBall"):
 			part.scale *= Vector3(.92, .96, .88)
 			_surface(part, cloth, true)
