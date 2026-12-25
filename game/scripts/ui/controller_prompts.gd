@@ -7,38 +7,24 @@ const Glyphs := preload("res://scripts/input/pad_glyphs.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
 const Renderer := preload("res://scripts/ui/pad_prompt_renderer.gd")
 const ROWS := {
-	&"quick": [["confirm", "Start Match"], ["cancel", "Back"]],
-	&"host": [["confirm", "Play"], ["cancel", "Leave"]],
-	&"party": [["confirm", "Join / Play"], ["cancel", "Leave"], ["players", "Done"]],
 	&"again": [["details", "Details"], ["confirm", "Select"], ["cancel", "Back to menu"]],
 	&"select": [["confirm", "Select"], ["cancel", "Back"]],
-	&"main": [["players", "Players"], ["options", "Options"], ["confirm", "Select"], ["cancel", "Back"]],
-	&"main_quick": [["next", "Quick Match"], ["players", "Players"], ["options", "Options"], ["confirm", "Select"], ["cancel", "Back"]],
+	&"main": [["cancel", "Back"], ["confirm", "Select"]],
 	&"rules": [["confirm", "Accept"], ["cancel", "Cancel"]],
 	&"editor": [["previous", "Previous"], ["next", "Next"], ["confirm", "Select"], ["cancel", "Back"], ["rewards", "Rewards"]],
-	&"slots": [["preset", "Preset"], ["confirm", "Select"], ["cancel", "Back"]],
+	&"slots": [["cancel", "Back"], ["confirm", "Select"]],
 	&"rewards": [["cancel", "Exit"]],
 	&"pause": [["confirm", "Select"]],
-	&"settings": [["confirm", "Change"], ["cancel", "Back"]],
-	&"identify": [["confirm", "Identify"], ["cancel", "Back"]],
 	&"controls": [["previous", "Previous"], ["next", "Next"], ["cancel", "Exit"]],
 	&"results": [["details", "Details"], ["confirm", "Ok"]],
 	&"ok": [["confirm", "Ok"]],
 	&"lesson": [["confirm", "Ok"], ["cancel", "Back"]],
-	&"players": [["confirm", "Join"], ["cancel", "Leave"], ["done", "Done"]],
-	&"done": [["done", "Done"]],
-	&"slot": [["confirm", "Join"], ["cancel", "Leave"]],
-	&"combat": [["jump", "Jump"], ["guard", "Guard"]],
-	&"join": [["confirm", "to join"]],
-	&"disconnect": [["confirm", "Select"]],
 }
 # Controller button, keyboard cap. These are menu shortcuts, separate from
 # the combat action occupying the same physical button.
 const SHORTCUTS := {
 	"previous": [&"l1", &"previous"], "next": [&"r1", &"next"],
-	"rewards": [&"west", &"rewards"], "preset": [&"north", &"preset"],
-	"players": [&"north", &"preset"], "options": [&"west", &"tab"],
-	"done": [&"start", &"tab"], "details": [&"north", &"preset"],
+	"rewards": [&"west", &"rewards"], "details": [&"north", &"preset"],
 	"review": [&"select", &"tab"], "lightning": [&"l1", &"previous"],
 	"fly": [&"l3", &"next"], "solo_slam": [&"r3", &"solo_slam"],
 	"meditate": [&"dpad_down", &"meditate"], "pause": [&"start", &"pause_key"],
@@ -73,24 +59,6 @@ static func row(pads: Router, screen: StringName, seat := -1) -> Array:
 	var items := []
 	for entry in ROWS[screen]:
 		items.append([button(pads, entry[0], seat), entry[1]])
-	return items
-
-
-static func claim_text(pads: Router) -> String:
-	if pads.claim_cancelled:
-		return "Player %d’s seat is still reserved." % (pads.claim_seat + 1)
-	return "Player %d, press any button on your controller." % (pads.claim_seat + 1)
-
-
-static func claim_controls(pads: Router) -> Array:
-	var seat := pads.claim_seat
-	if pads.claim_cancelled:
-		return [[button(pads, &"confirm", seat), "Try again"]]
-	var items := []
-	if pads.claim_seats().size() > 1:
-		items.append([&"dpad_left", ""])
-		items.append([&"dpad_right", "Change player"])
-	items.append([button(pads, &"cancel", seat), "Cancel"])
 	return items
 
 

@@ -428,7 +428,6 @@ func _physics_process(dt: float) -> void:
 			vfx.audio.play_event(&"respawn")
 		return
 	if ko:
-		hud.show_banner("KO")
 		_ko_seats.clear()
 		for i in fighters.size():
 			fighters[i].set_move(0.0)
@@ -603,7 +602,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _reset_delay > 0:
 		return
-	if event.is_pressed() and move == &"bot_toggle":
+	if event is InputEventKey and event.is_pressed() and move == &"bot_toggle":
 		_queue_input(1, &"toggle_bot")
 		get_viewport().set_input_as_handled()
 		return
