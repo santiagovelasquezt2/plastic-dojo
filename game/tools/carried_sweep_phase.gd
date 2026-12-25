@@ -8,6 +8,7 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = hz
 	step = hz / 60
 	var sums := {}
+	var at4 := []
 	for t in AT: sums[t] = Vector4.ZERO
 	var contact := 0.0
 	var spun := 0
@@ -40,9 +41,12 @@ func _run() -> void:
 			contact += float(hit) / step / 12
 			spun += int(absf(turned) > PI)
 			low = maxf(low, floor_head)
+			at4.append(snappedf(rows[hit + 4 * step].y, .01))
 			for t in AT: sums[t] += rows[maxi(hit + t * step, 0)] / 12
 	print("[PHASE] %d Hz contact=%.1f spun=%d sag=%d highest low head=%.2f" % [hz, contact, spun, sag / step, low])
 	for t in AT:
 		print("[PHASE] %+d tilt=%d dy=%.2f dx=%.2f belt_dy=%.2f" % [t, sums[t].x, sums[t].y, sums[t].z, sums[t].w])
+	at4.sort()
+	print("[PHASE] dy at +4, all sweeps: ", at4)
 	print("[PHASE] PASS done")
 	quit()

@@ -1059,8 +1059,8 @@ func _physics_process(dt: float) -> void:
 	_stick_tick(dt)
 	if is_instance_valid(held_by):
 		_flail_time += dt
-		# It also braces while it is swept (14217-14227).
-		var braced := _escape_meter > _thrash_meter or held_by._held_swing >= 0
+		# It also braces while it is swept (14217-14227) or thrown.
+		var braced := _escape_meter > _thrash_meter or held_by._held_swing >= 0 or held_by.action == &"throw"
 		_thrash = 1.0 if braced else maxf(0, _thrash - dt * 2)
 		_thrash_meter = _escape_meter
 		if _escape_meter >= 0.99999:
