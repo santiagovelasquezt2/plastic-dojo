@@ -94,6 +94,15 @@ func _fish() -> void:
 			if player.grounded and player.action == &"" and not player.knocked_down and not player.held_by and not player.in_hitstun():
 				break
 			await physics_frame
+		# Defenders go for the fish too. A hit makes one let go.
+		if mode.carrier > 0:
+			var thief: Fighter = arena.fighters[mode.carrier]
+			_check(thief.receive_hit(player, 1, Vector3(4, 3, 0), false), "a defender holding the fish can be hit")
+			for i in ceili(.1 * rate):
+				if mode.carrier < 0:
+					break
+				await physics_frame
+			_check(mode.carrier < 0 and not thief.holding_prop, "a hit knocks the fish loose, carrier %d" % mode.carrier)
 		mode.prop.global_position = player.pelvis.global_position
 		_check(solo.drill.control(&"grab", true) and mode.carrier == 0 and player.holding_prop,
 				"player picks the fish up: goal %d, carrier %d, action '%s', down %s, held %s, gap %.2f" % [goal + 1, mode.carrier, player.action,

@@ -26,7 +26,9 @@ func _run() -> void:
 	root.add_child(arena)
 	var tick := 0
 	for time: float in TIMES:
+		# Drawing only the last few frames before a shot saves most of the time.
 		while tick < roundi(time * 60):
+			RenderingServer.render_loop_enabled = tick > roundi(time * 60) - 4
 			await physics_frame
 			tick += 1
 		await RenderingServer.frame_post_draw

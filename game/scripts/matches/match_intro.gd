@@ -4,11 +4,11 @@ extends Camera3D
 
 signal finished
 
-# Seconds in the clip. Captions come on at 1.65, 3.65, 5.65 and 7.65 and the
-# last goes off at 9.65. "Go!" and the clock appear together at 11.3.
+# Captions come on at 1.65, 3.65, 5.65 and 7.65 s and the last goes off at 9.65.
+# "Go!" and the clock follow together 1.5-1.7 s later there and 1.7-1.9 s in cOZ.
 const WIDE := 1.65
 const EACH := 2.0
-const BACK := 1.65
+const BACK := 1.7
 # Offsets of P3 from the picture centre while panning, 0.1 s apart: 127, 80,
 # 48, 25, 9 and 0 px. Their square roots fall in a straight line.
 const PAN := 0.82
@@ -141,20 +141,22 @@ class Caption extends Control:
 	var intro: Camera3D
 
 	func _ready() -> void:
-		set_anchors_preset(PRESET_FULL_RECT)
+		set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		mouse_filter = MOUSE_FILTER_IGNORE
 
 	func _process(_dt: float) -> void:
 		queue_redraw()
 
 	func _draw() -> void:
-		if not is_instance_valid(intro) or intro.seat < 0:
+		if not is_instance_valid(intro):
+			return
+		var unit := size.y / 720.0
+		_draw_pose_hint(unit)
+		if intro.seat < 0:
 			return
 		var point: Vector3 = intro.caption_point()
 		if intro.is_position_behind(point):
 			return
-		var unit := size.y / 720.0
-		_draw_pose_hint(unit)
 		draw_set_transform(intro.unproject_position(point) - CENTER * unit, 0, Vector2.ONE * unit)
 		var strokes: Array = WORD + DIGITS[clampi(intro.seat, 0, 3)]
 		for line in strokes:
@@ -165,13 +167,18 @@ class Caption extends Control:
 	## cOZ 62-70 s, lower left: both triggers plus both sticks. The pointer
 	## says whose pad it is. Matches with only CPUs have nobody to tell.
 	func _draw_pose_hint(unit: float) -> void:
+		# Slides up 0.25 s after the first caption and away after the last.
+		var last: float = WIDE + EACH * intro.arena.fighters.size()
+		var shown := smoothstep(WIDE + .25, WIDE + .5, intro.age) * (1 - smoothstep(last, last + .25, intro.age))
+		if shown <= 0:
+			return
 		var player: int = intro.seat if intro.seat not in intro.arena.bot_seats else -1
 		for i in intro.arena.fighters.size():
 			if player < 0 and i not in intro.arena.bot_seats:
 				player = i
 		if player < 0:
 			return
-		draw_set_transform(Vector2(10, 612) * unit, 0, Vector2.ONE * unit)
+		draw_set_transform(Vector2(10, 612 + 124 * (1 - shown)) * unit, 0, Vector2.ONE * unit)
 		var pad := PackedVector2Array(PAD)
 		draw_colored_polygon(pad, Color("23252c"))
 		pad.append(pad[0])

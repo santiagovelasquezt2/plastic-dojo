@@ -57,6 +57,8 @@ func _four() -> void:
 	for f in arena.fighters:
 		starts.append(f.pelvis.global_position)
 	_check(intro.is_current() and arena.hud.introducing and arena.hud.banner == "", "opens on the wide shot without Go or the clock")
+	await process_frame
+	_check(intro._caption.size.is_equal_approx(root.get_visible_rect().size), "captions cover the screen, size %s" % intro._caption.size)
 	await _until(arena, 1.5)
 	_check(intro.seat == -1, "no caption in the first 1.5 s")
 	var wide: float = intro.global_position.z
@@ -90,7 +92,7 @@ func _four() -> void:
 	_check(arena.intro != null, "Go is not early")
 	for i in ceili(.2 * hz):
 		await physics_frame
-	_check(arena.intro == null and arena.hud.banner == "Go!" and not arena.hud.introducing, "Go and the clock at 11.3 s")
+	_check(arena.intro == null and arena.hud.banner == "Go!" and not arena.hud.introducing, "Go and the clock at 11.35 s")
 	_check(arena.camera.is_current(), "play resumes on the arena camera")
 	for i in hz:
 		await physics_frame
@@ -115,7 +117,7 @@ func _pair() -> void:
 	while arena.intro and ticks < 20 * hz:
 		await physics_frame
 		ticks += 1
-	_check(absf(ticks / float(hz) - 7.3) < .06, "two fighters take 7.3 s, took %.2f" % (ticks / float(hz)))
+	_check(absf(ticks / float(hz) - 7.35) < .06, "two fighters take 7.35 s, took %.2f" % (ticks / float(hz)))
 	_check(arena.mode.score_for(0) == 0 and arena.mode.score_for(1) == 0, "nobody scores before Go")
 	# Leaving during an introduction must not leave anything behind.
 	arena.free()
