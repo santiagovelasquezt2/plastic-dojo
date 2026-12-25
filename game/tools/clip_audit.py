@@ -11,7 +11,7 @@ import csv, glob, hashlib, json, os, sys
 import numpy as np
 from numba import njit, prange, set_num_threads
 
-set_num_threads(2)
+set_num_threads(1)
 GRID, SAMPLES, CACHE = 30, 500, "/tmp/gclip/sdf"
 JOINTS = [("Pelvis", "Torso"), ("Torso", "Head"), ("Torso", "UpperArm"), ("UpperArm", "LowerArm"),
           ("LowerArm", "Hand"), ("Pelvis", "Thigh"), ("Thigh", "Shin"), ("Shin", "Foot")]
@@ -86,7 +86,7 @@ class Shell:
         r1, r2 = np.sqrt(rng.random(SAMPLES))[:, None], rng.random(SAMPLES)[:, None]
         self.pts = (1 - r1) * pick[:, 0] + r1 * (1 - r2) * pick[:, 1] + r1 * r2 * pick[:, 2]
         lo, hi = tri.min((0, 1)), tri.max((0, 1))
-        self.radius = np.linalg.norm(np.maximum(abs(lo), abs(hi)))
+        self.mid, self.radius = (lo + hi) / 2, np.linalg.norm(hi - lo) / 2
         pad = (hi - lo).max() * .02 + 1e-4
         self.lo = lo - pad
         size = hi - lo + 2 * pad
@@ -119,23 +119,26 @@ def audit(stem):
     shells, at = [], 0
     for i, s in enumerate(info):
         n = s["verts"] // 3
-        s["scale0"] = np.linalg.norm(pose[0, i, :3], axis=1)
+        s["scale0"] = np.linalg.norm(pose[0, i, :3], axis=1).round(3)   # rounded, or float noise defeats the cache
         shells.append(Shell(tris[at:at + n], s["scale0"]) if n and s["scale0"].min() > 1e-6 else None)
         if shells[-1] is not None and not shells[-1].ok: shells[-1] = None
         at += n
     live = [i for i, s in enumerate(shells) if s]
     pairs = [(i, j) for a, i in enumerate(live) for j in live[a + 1:] if not jointed(info[i], info[j])]
+    one, two = np.array(pairs).T
     rows = []
     for t, tick in enumerate(meta["ticks"]):
-        rot, org, pts, shrink = {}, {}, {}, {}
+        rot, org, pts, shrink, mid = {}, {}, {}, {}, {}
+        size = np.zeros(len(shells))
         for i in live:
             m = pose[t, i, :3] / info[i]["scale0"][:, None]           # rows = scaled-space axes in world
             if pose[t, i, 3, 1] < -90 or abs(np.linalg.det(m)) < 1e-6: continue
             rot[i], org[i], pts[i] = np.linalg.inv(m.T), pose[t, i, 3], shells[i].pts @ m + pose[t, i, 3]
-            shrink[i] = np.linalg.norm(m, axis=1).min()
-        for i, j in pairs:
-            if i not in rot or j not in rot: continue
-            if np.linalg.norm(org[i] - org[j]) > 1.6 * (shells[i].radius + shells[j].radius): continue
+            stretch = np.linalg.norm(m, axis=1)
+            shrink[i], mid[i], size[i] = stretch.min(), shells[i].mid @ m + org[i], shells[i].radius * stretch.max()
+        centre = np.array([mid.get(i, (1e6 * (i + 1), 0, 0)) for i in range(len(shells))])
+        near = np.linalg.norm(centre[one] - centre[two], axis=1) < size[one] + size[two]
+        for i, j in zip(one[near], two[near]):
             a, b = shells[i], shells[j]
             d1, w1 = deepest(pts[i], rot[j], org[j], b.grid, b.lo, b.step, b.dims)
             d2, w2 = deepest(pts[j], rot[i], org[i], a.grid, a.lo, a.step, a.dims)

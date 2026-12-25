@@ -5,9 +5,10 @@ extends SceneTree
 ##   ./play.sh --headless --fixed-fps 60 --script res://tools/clip_probe.gd -- dump <outdir> <who> [take,...]
 ##   xvfb-run ... ./play.sh --rendering-driver opengl3 --fixed-fps 60 --script res://tools/clip_probe.gd \
 ##       -- shot <outdir> <who> <take> <tick,tick,...> [yaw] [frame height m] [fps override]
-## <who> = duel (P1's Glade costume with the wide hat) p1 p2 p3 p4 bao.  CLIP_HZ=60|120 sets the physics rate.
+## <who> = duel (P1's Glade costume with the wide hat) p1 p2 p3 p4 bao.  CLIP_HZ=60|120 sets the physics rate. CLIP_FIX=1 adds arm_clearance.gd.
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
+const Clearance := preload("res://scripts/matches/arm_clearance.gd")
 const CHARS := {
 	"duel": "res://scenes/characters/fighter_p1.tscn", "p1": "res://scenes/characters/fighter_p1.tscn",
 	"p2": "res://scenes/characters/fighter_p2.tscn", "p3": "res://scenes/characters/fighter_p3.tscn",
@@ -39,11 +40,15 @@ var tick := 0
 var ratio := 2
 var recorder: Recorder
 var ready_to_drive := false
+# CLIP_FIX=1 adds the arm clearance pass after the match's own visual pass.
+var fix := OS.get_environment("CLIP_FIX") == "1"
+var clearances := {}
 
 
 class Recorder extends Node:
 	var probe: Object
-	func _physics_process(_dt: float) -> void:
+	func _physics_process(dt: float) -> void:
+		probe._clear(dt)
 		probe._record()
 
 
@@ -117,6 +122,7 @@ func _studio() -> void:
 
 func _spawn(name: String) -> void:
 	ready_to_drive = false
+	clearances.clear()
 	seed(42)
 	take = name
 	tick = 0
@@ -216,6 +222,21 @@ func _drive() -> void:
 		"vs_land":
 			p1.set_move(1. if f < 45 else 0.)
 			if edge and f == 5: p1.press(&"jump")
+
+
+func _clear(dt: float) -> void:
+	if not fix or not is_instance_valid(arena):
+		return
+	for fighter: ActiveRagdollFighter in [p1, p2]:
+		if not is_instance_valid(fighter):
+			continue
+		if not clearances.has(fighter):
+			clearances[fighter] = Clearance.new()
+		var pelvis := fighter.find_child("Pelvis", true, false)
+		for node in fighter._visuals:
+			if is_instance_valid(node) and node.name == &"Torso":
+				pelvis = node.get_parent()
+		clearances[fighter].apply(pelvis.get_parent(), fighter, dt)
 
 
 func _record() -> void:
