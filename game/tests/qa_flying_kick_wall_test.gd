@@ -29,6 +29,8 @@ func _run() -> void:
 		for side in [-1, 1]:
 			for gap in [.7, 1.2, 2.0, 3.0]:
 				pinned += int(await _kick(stage, side, gap))
+	for top in [1.6, 2.2, 2.8, 3.4]:
+		await _lip(top)
 	_check(pinned >= 4, "some kicks reach the wall in the air, %d did" % pinned)
 	print("[KICK_WALL] %s %d cases at %d Hz" % ["FAIL" if failures else "PASS", cases, hz])
 	quit(int(failures > 0))
@@ -75,3 +77,34 @@ func _kick(stage: String, side: int, gap: float) -> bool:
 	arena.free()
 	await physics_frame
 	return met
+
+
+## A thin shelf edge the pelvis probe can miss, at several heights.
+func _lip(top: float) -> void:
+	var arena := MATCH.instantiate()
+	arena.select_stage(load("res://scenes/stages/city_park.tscn"))
+	arena.player_count = 2
+	root.add_child(arena)
+	await physics_frame
+	var player: ActiveRagdollFighter = arena.fighters[0]
+	arena.fighters[1].process_mode = Node.PROCESS_MODE_DISABLED
+	for i in hz / 2:
+		await physics_frame
+	var shelf := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(.6, .16, 2)
+	shelf.add_child(shape)
+	arena.add_child(shelf)
+	var at := player.pelvis.global_position
+	shelf.global_position = Vector3(at.x + player.facing * 1.7, player._ground_y + top, 0)
+	player.press(&"heavy_kick", Vector2(player.facing * .3, .9))
+	var ended := false
+	for i in hz * 4:
+		await physics_frame
+		if i > hz / 5 and player.action == &"":
+			ended = true
+			break
+	_check(ended, "shelf at %.1f m: the kick ends, action '%s' frame %.0f at %s" % [top, player.action, player.frame, player.pelvis.global_position])
+	arena.free()
+	await physics_frame

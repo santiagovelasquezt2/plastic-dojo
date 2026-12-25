@@ -4,8 +4,8 @@ extends Node3D
 ## a small gold crown out of the scorer's head (S 1211-1213 s).
 const Parts := preload("res://scripts/modes/prop_mesh.gd")
 ## Read frame by frame from S 1206.5-1209 and 1237.4-1240 s. The green returns every
-## 49 frames at 60 fps and lasts 11 of them.
-const PERIOD := 49.0 / 60
+## 52 frames at 60 fps and lasts 11 of them.
+const PERIOD := 52.0 / 60
 const CYCLE := [[0.0, "70cb80"], [.06, "80f190"], [.13, "9bfbcc"], [.24, "bcfbf9"], [.36, "e2fafc"],
 	[.42, "fcfbfd"], [.72, "fcfbfd"], [.80, "d0effd"], [.88, "bce4fb"], [.95, "82d3cc"], [1.0, "70cb80"]]
 var width := 4.0
