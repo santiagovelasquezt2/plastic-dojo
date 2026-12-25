@@ -331,6 +331,7 @@ func _spawn_fighters(count: int) -> void:
 func _update_player(i: int, dt: float) -> void:
 	var fighter := fighters[i]
 	_stances[i].apply(dt, fighter)
+	_stances[i].clearance.apply(_stances[i]._pelvis.get_parent(), fighter, dt)
 	hud.set_health(i + 1, fighter.health / 100.0)
 	hud.set_chi(i + 1, fighter.chi + fighter.taunt_charge)
 	hud.track_taunt(i + 1, fighter.action, fighter.frame, dt)
