@@ -75,26 +75,26 @@ func _update_player(i: int, dt: float) -> void:
 		leg.thigh.global_rotate(axis, deg_to_rad(angle) * guard)
 		leg.foot.global_basis = toe
 	if bronze:
-		_guard_arm(torso, "L", Vector3(-.049, -.034, .177), Vector3(.173, .009, .067), guard)
-		_guard_arm(torso, "R", Vector3(.057, -.046, .167), Vector3(-.19, .028, .064), guard)
+		# [05]: pale near forearm level across the chest, back of the fist to
+		# the camera. The lead fist waits ahead.
+		_guard_arm(torso, "L", Vector3(-.049, -.034, .177), Vector3(.173, .009, .067), Vector3(0, .5, 1), guard)
+		_guard_arm(torso, "R", Vector3(.057, -.046, .167), Vector3(-.19, .028, .064), Vector3(.3, 1, 0), guard)
 	else:
 		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .144) * Basis(Vector3.UP, 1.13), guard)
-		_guard_arm(torso, "R", Vector3(.063, .109, .154), Vector3(.185, -.026, -.067), guard)
-		_guard_arm(torso, "L", Vector3(.143, .068, .115), Vector3(.099, -.032, -.147), guard)
+		# [05]: gloved forearm high across the chest, the far elbow out ahead
+		# with its fist tucked in behind the near one.
+		_guard_arm(torso, "R", Vector3(-.05, .095, .145), Vector3(.16, -.01, .08), Vector3(0, .5, 1), guard)
+		_guard_arm(torso, "L", Vector3(.18, 0, .03), Vector3(.05, .02, .175), Vector3(0, 1, 0), guard)
 	var above: Vector3 = fighters[i].bodies.Head.global_position
 	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
 	above.y += .55 + guard * (-.111 if bronze else .214)
 	hud.set_marker(i + 1, camera.unproject_position(above))
 
 
-func _guard_arm(torso: Node3D, side: String, reach: Vector3, curl: Vector3, weight: float) -> void:
+func _guard_arm(torso: Node3D, side: String, elbow: Vector3, wrist: Vector3, knuckles: Vector3, weight: float) -> void:
 	var upper := torso.get_node("UpperArm" + side) as Node3D
 	var lower := upper.get_node("LowerArm" + side) as Node3D
-	var hand := lower.get_node("Hand" + side) as Node3D
-	var shoulder := Basis(Quaternion(lower.position.normalized(), reach.normalized()))
-	var elbow := Basis(Quaternion(hand.position.normalized(), curl.normalized()))
-	upper.global_basis = upper.global_basis.slerp(shoulder, weight)
-	lower.global_basis = lower.global_basis.slerp(elbow, weight)
+	ReadyStance.fold_arm(upper, lower, lower.get_node("Hand" + side), elbow, wrist, knuckles, weight)
 
 
 func _dress(rig: Node3D, bronze: bool) -> void:
@@ -138,9 +138,11 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 			# Keep the modelled hand. Only its paint belongs to this wardrobe.
 			var paint := "17131e" if key == "Glove" else "ad724d"
 			if bronze:
-				# Bare-handed. Match the forearm on the same side.
-				paint = "a46148" if part.get_parent().name == "HandL" else "efb292"
+				# Bare-handed, both fists pale beside the darker far forearm.
+				paint = "efb292"
 			_surface(part, paint)
+			# The dark glove keeps a soft sheen (glade [05]).
+			part.material_override.set_shader_parameter("matte", .8 if key == "Glove" else 1.0)
 		elif key in ["Seat", "Yoke", "WaistBall"] or key.begins_with("HipBall"):
 			part.scale *= Vector3(.92, .96, .88)
 			_surface(part, cloth, true)
@@ -164,9 +166,10 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 		var lower := upper.get_node("LowerArm" + side) as Node3D
 		var hand := lower.get_node("Hand" + side) as Node3D
 		_segment(upper, lower, .058, .043, SKIN if bronze else "985435")
-		var paint := "efb292" if bronze else "201920"
+		# [05]: the forearm nearest the camera is pale on one, gloved on the other.
+		var paint := "a46148" if bronze else "201920"
 		if side == "L":
-			paint = "a46148" if bronze else "a16439"
+			paint = "efb292" if bronze else "a16439"
 		_segment(lower, hand, .052, .035, paint)
 		if not bronze:
 			_oval(upper, Vector3.ZERO, Vector3(.068, .074, .066), "985031")
