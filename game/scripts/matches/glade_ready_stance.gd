@@ -442,6 +442,7 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 
 # 1 with the left palm on the shaft's + half, -1 once the hands have swapped ends.
 var _staff_palm := 1.0
+var _staff_end := 1.0
 
 
 # Match the palms after torso yaw. A planar physics pin alone leaves the
@@ -649,8 +650,14 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 			# Rotate the shoulder line with the grip pair. The palms
 			# exchange screen sides without jumping across the shaft.
 			var steered: bool = fighter.action == &"" and not fighter._fixed_turn()
-			_staff_palm = lerpf(_staff_palm, fighter.left_palm_side() if steered else 1.0, 1 - exp(-dt / .03))
 			var shaft: float = fighter.held_prop.rotation.z
+			# The chest faces the camera whichever way the feet run, so only the
+			# shaft decides. Swap well past vertical, never on a steep hold.
+			if not steered:
+				_staff_end = 1.0
+			elif cos(shaft) * _staff_end < -.35:
+				_staff_end *= -1
+			_staff_palm = lerpf(_staff_palm, _staff_end, 1 - exp(-dt / .03))
 			# With the ends swapped the same line of the shaft reads half a turn back.
 			yaw = -12 + rad_to_deg(lerpf(angle_difference(PI, shaft), shaft, (_staff_palm + 1) / 2)) * fighter.facing
 			if steered:

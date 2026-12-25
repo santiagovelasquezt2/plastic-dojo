@@ -459,13 +459,13 @@ func _staff_palms() -> void:
 		var gap := INF
 		var wide := 0.0
 		var off := 0.0
-		for tick in roundi(.7 * hz):
+		for tick in roundi(.9 * hz):
 			fighter.set_move(leg[0], true)
 			fighter.set_sticks(Vector2(leg[0], 0), aim)
 			fighter.swing_prop(aim)
 			await physics_frame
 			await process_frame
-			if tick < .4 * hz:
+			if tick < .55 * hz: # Let a turn round finish first.
 				continue
 			var palms: Array[Vector3] = []
 			for side in ["L", "R"]:

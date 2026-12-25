@@ -202,6 +202,7 @@ var _staff_turn := false
 # T 77.00-77.55 s. A turning staff rides up from the belt to the chest with
 # both hands spread along it. 0 at rest, 1 in a full swing.
 const STAFF_RISE := .18
+const STAFF_STAND_TAU := .25
 const STAFF_STAND := .13  # rAC 01:17.0: nearly straight legs with a staff in hand
 var _staff_side := 1.0  # which half of a stick-turned shaft the front hand holds
 var _staff_grip := 1.0
@@ -285,8 +286,8 @@ const STAFF_AIR_LEAN := -10.0
 # T 78.90-79.55 s: on the run the shaft rides at the belt, hands wide.
 # T 79.96-80.45 s: in flight it stays across the ribs, .2 to .3 m above the belt.
 const STAFF_BELT := 0.20
-const STAFF_TUCK := 0.04  # nearer the belly, so both palms reach
-const STAFF_STEEP := 0.5  # a steep shaft drops only half as far, or the low hand lets go
+const STAFF_PALM := -0.04  # palms onto the shaft's own line
+const STAFF_STEEP := 0.8  # a steep shaft hardly drops, or the low hand runs out of reach
 # Far enough ahead that the rear elbow never folds onto its stop.
 const STAFF_RUN_AHEAD := 0.30
 const AIR_LEAN_TAU := .07
@@ -693,19 +694,6 @@ func _staff_near() -> float:
 	return 1.0 if _right_arm_leads() == (facing < 0) else -1.0
 
 
-## Which half of the shaft the left hand holds, eased through a swap.
-func left_palm_side() -> float:
-	return facing * _staff_grip * (-1 if _right_arm_leads() else 1)
-
-
-## How far above its usual level the shaft's own line crosses STAFF_RUN_AHEAD.
-func _staff_line() -> float:
-	var centre: Vector3 = held_prop.get_node("Collision").global_position - bodies.Torso.to_global(Vector3.UP * 11 * PX)
-	var shaft := Vector2.from_angle(held_prop.rotation.z * facing)
-	var slope := shaft.y / maxf(absf(shaft.x), .5) * signf(shaft.x)
-	return clampf(centre.y + (STAFF_RUN_AHEAD - centre.x * facing) * slope - .09, -.5, .2)
-
-
 func _staff_tick(dt: float) -> void:
 	var turning := 0.0
 	var quick := 0.0
@@ -758,6 +746,9 @@ func _posture_tick(dt: float) -> void:
 	# T 77.00-77.55 s. The legs stay nearly straight under a staff, turning or not.
 	if _has_staff() and _sticks_live() and target.y >= 0 and takes_posture() and is_zero_approx(_axis):
 		target.y = 1.0
+		# Straighten up gradually. A snap here kicks the body into a quick throw.
+		if _posture.y >= 0:
+			tau = STAFF_STAND_TAU
 	_posture = _posture.lerp(target, Stick.exp_alpha(dt, tau))
 	# Land on exact zero so a neutral stick leaves the pose untouched.
 	if target == Vector2.ZERO and _posture.length() < 1e-4:
@@ -3872,7 +3863,7 @@ func _pose() -> Array[float]:
 				if spread > 0:
 					var phase: float = held_prop.rotation.z * facing + held_prop.angular_velocity.z * facing / 30.0
 					var hands := _staff_hands(Vector2.from_angle(phase), lean,
-							lerpf(_staff_line(), STAFF_RISE, staff_lift / spread), _staff_grip,
+							lerpf(STAFF_PALM - staff_drop, STAFF_RISE, staff_lift / spread), _staff_grip,
 							lerpf(STAFF_RUN_AHEAD, 0.22, staff_lift / spread), _staff_near())
 					upper = rad_to_deg(lerp_angle(deg_to_rad(upper), deg_to_rad(hands[0]), spread))
 					lower = rad_to_deg(lerp_angle(deg_to_rad(lower), deg_to_rad(hands[1]), spread))

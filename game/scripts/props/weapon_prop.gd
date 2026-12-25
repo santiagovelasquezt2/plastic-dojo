@@ -355,11 +355,13 @@ func _staff_socket(dt: float) -> void:
 	centre.z += .26
 	if (not holder._staff_turn or holder._weapon_clock < 0) and holder.action == &"":
 		# On a rising diagonal, lead with the high cap clear of the brim.
-		centre.x += .17 * sin(2 * rotation.z) - side * .11 * steep
+		# On the move it crosses the body instead, where the rear hand can reach it.
+		var ahead := 1 - .8 * holder._staff_run * (1 - holder.staff_lift)
+		centre.x += (.17 * sin(2 * rotation.z) - side * .11 * steep) * ahead - side * .16 * steep * (1 - ahead)
 		centre.z += .065 * steep
 	# Fades by itself when a strike or throw takes over, so the shaft never jumps.
 	centre.y += holder.STAFF_RISE * holder.staff_lift - holder.staff_drop * (1 - holder.staff_lift) * (1 - holder.STAFF_STEEP * steep)
-	centre.z += .16 * holder.staff_lift - holder.STAFF_TUCK * holder._staff_run * (1 - holder.staff_lift)
+	centre.z += .16 * holder.staff_lift
 	if holder.action == &"throw":
 		var pull := smoothstep(0, 4, holder.frame)
 		var cast := smoothstep(4, 9, holder.frame)
