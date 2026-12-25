@@ -1604,6 +1604,15 @@ def bake_recesses():
                 rear = .5+.5*math.tanh(v.co.y/SCALE/4)
                 light += rear*(plain[0]-light)
                 visible += rear*(plain[1]-visible)
+            if slot == 3 and ob.name.startswith(('Pleats','WrapFold')):
+                # The two layers cross at the hip. Baked shade there prints a
+                # ragged patch, so keep it only by the wrap edge and the obi.
+                x,y = v.co.x/SCALE,HIP-v.co.z/SCALE
+                t = min(1,max(0,(y-236)/54))
+                line = 1+(24+13*sin(1.45*t))*sin(wrap_edge(t))
+                away = min(1,max(0,(y-240)/8))*(1 if v.co.y > 0 else min(1,max(0,(abs(x-line)-7)/8)))
+                light += away*(max(light,.92)-light)
+                visible += away*(max(visible,.92*len(samples))-visible)
             if slot == 3 and ob.name.startswith(('Pleats','WrapFold')) and v.co.y < 0:
                 # G 34: the wrap edge runs down from the obi and curls under
                 # to the right in one S. Its fold is the darkest line of the skirt.
