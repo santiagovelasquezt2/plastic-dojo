@@ -1285,8 +1285,9 @@ func _start(move: StringName, dt: float) -> void:
 		var low := _nearest_prop(_floor_point() + Vector3(.52 * facing, .18, 0), .64)
 		if low:
 			_direction = Vector3(facing, -.85, 0).normalized()
-	_scooping = move == &"grab" and grounded and _direction.y < -.3 \
-			and _nearest_prop(_floor_point() + Vector3(.52 * facing, .18, 0), .64) != null
+	# Only pots and crates pull the body down. Weapons come up to the hand.
+	_scooping = move == &"grab" and grounded and _direction.y < -.3 and _is_load(
+			_nearest_prop(_floor_point() + Vector3(.52 * facing, .18, 0), .64))
 	_default_throw = _aim == Vector3.ZERO
 	_steer = Vector3.ZERO
 	_air_dash = move == &"firefly" and not grounded and absf(_direction.y) < .45
@@ -3981,7 +3982,11 @@ func _apply_scoop(angles: Array[float]) -> void:
 
 
 func _lifting_prop() -> bool:
-	return is_instance_valid(held_prop) and held_prop.kind in [&"clay_pot", &"gold_pot", &"crate"]
+	return _is_load(held_prop)
+
+
+static func _is_load(prop: WeaponProp) -> bool:
+	return is_instance_valid(prop) and prop.kind in [&"clay_pot", &"gold_pot", &"crate"]
 
 
 func _scoop_tick(dt: float) -> void:
