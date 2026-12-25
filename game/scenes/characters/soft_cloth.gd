@@ -53,8 +53,8 @@ func _process(_delta: float) -> void:
 
 func _add(part: MeshInstance3D, bone: int) -> void:
 	var to_pelvis := _unbind[bone].affine_inverse() * part.transform
-	# Legs split at the centre line. A skirt or a sash spans it.
-	var spans := bone == 0 and not String(part.name).begins_with("TrouserSkin")
+	# Trousers split at the centre line. A skirt or a sash spans it.
+	var spans := bone == 0 and part.name.get_slice("_", 0) not in ["TrouserSkin", "Seat", "Yoke"]
 	var key := [part.mesh, to_pelvis, bone]
 	if not _weighted.has(key):
 		_weighted[key] = _weigh(part.mesh, to_pelvis, bone, spans)
@@ -105,6 +105,9 @@ static func _rest(node: Node3D, pelvis: Node3D) -> Transform3D:
 static func _is_cloth(part: MeshInstance3D, bone: int) -> bool:
 	if "Ball" in part.name or "Socket" in part.name:
 		return false
+	# Bao's belt cord is a ring about the hips. It keeps its shape.
+	if part.name.begins_with("HipCord") or part.name.begins_with("Twine"):
+		return false
 	# On the shins, only what reaches up into the knee.
 	return bone not in [2, 4] or part.get_aabb().end.y + part.position.y > -KNEE_BLEND * PX
 
@@ -126,9 +129,10 @@ static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: 
 			var crease := 244.0 + 20.0 * (1.0 - exp(-pow(absf(atan2(v.x, v.z)) / .52, 1.6)))
 			var leg := smoothstep(crease - 13.0, crease + 15.0, y)
 			# The gusset between the legs stays with the pelvis.
-			leg *= lerpf(smoothstep(0.0, 9.0, out), 1.0, smoothstep(272.0, 286.0, y))
+			leg *= lerpf(smoothstep(0.0, 9.0, out), 1.0, smoothstep(277.0, 289.0, y))
 			if spans:
-				var left := smoothstep(-9.0, 9.0, x)
+				var half := lerpf(9.0, 20.0, smoothstep(262.0, 285.0, y))
+				var left := smoothstep(-half, half, x)
 				bones.append_array([0, 1, 3, 0])
 				weights.append_array([1.0 - leg, leg * left, leg * (1.0 - left), 0.0])
 				continue

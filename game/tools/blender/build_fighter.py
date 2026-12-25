@@ -16,6 +16,7 @@ from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cloth_fuse
 import fist_fit
 
 OUT = Path(__file__).resolve().parents[2] / 'assets/characters'
@@ -707,8 +708,8 @@ def leg(s,side):
     thigh = part('Thigh'+side,pelvis,(16*s,HIP,0))
     shin = part('Shin'+side,thigh,(KNEE_X*s,KNEE,0))
     foot = part('Foot'+side,shin,(26*s,383,0))
-    joint(thigh,'Hip',cloth,14,80,1.1,side)
-    joint(shin,'Knee',cloth,14.6,78,.5,side,(5*s,KNEE-HIP,0))
+    joint(thigh,'Hip',cloth,10,80,1.1,side)
+    joint(shin,'Knee',cloth,10.4,78,.5,side,(5*s,KNEE-HIP,0))
 
     def crease(x,y,z,a):
         d = y - 262 - .38*s*x
@@ -736,7 +737,7 @@ def leg(s,side):
          (366,16,16,25*s),(366,10,10,25*s),(365,9,9,25*s)],1,warp=crease)
     loft(shin,'AnkleStem',material('Peg','#946436',.56),[(365,9,9,25*s),(372,6,6,26*s),
          (374,5,5,26*s),(375,4,4,26*s),(378,4,4,26*s)],2)
-    joint(foot,'Ankle',skin,7,44,1.2,side,(7*s,383-KNEE,-4))
+    joint(foot,'Ankle',material('Ankle','#a37c55',.5),7,44,1.2,side,(7*s,383-KNEE,-4))
 
     slip_on(foot,s)
 
@@ -980,6 +981,11 @@ def blonde_hair():
                   (s*(29-k)+1.5,131-s+k,7,1.11),(s*(25-k),139-2*s+sin(4*k),6,.17)])
 
 
+def wrap_edge(t):
+    """Angle of Master Mei's skirt edge, t from obi to hem. Traced on G 34."""
+    return float(np.interp(t,[0,.3,.5,.62,.73,.87,1],[-.6,-.6,-.43,-.24,-.05,.1,.17]))
+
+
 def wrap_outfit():
     pink = slot == 3
     if pink:
@@ -1066,8 +1072,13 @@ def wrap_outfit():
     else:
         loft(torso,'WrapBelt',sash,[(218,25,21),(222,25,21),(227,24,18),
              (230,23,18),(232,20,16)])
+        # cOZ 41: the band is tied in front, one flat turn over the crossing.
+        ball(torso,'Knot',sash,(1.3,224.6,20.6),(4.4,5.6,3),16)
+        for side in (-1,1):
+            sweep(torso,'KnotFold',sash,[(1.3+side*3,222.6,21.6,1.2),(1.3+side*8,221.4,20.4,1.5),(1.3+side*14,221.6,17.8,.5)],axis=(0,1,0))
     loft(pelvis,'Seat',coat if pink else cloth,[(232,21,16),(240,27,20),
-         (251,30,20),(259,23,16),(264,11,12),(266,4,10)])
+         *([(251,30,20),(259,23,16),(264,11,12),(266,4,10)] if pink else
+           [(251,30,20),(260,25,16),(268,15,13),(274,7,10),(276.5,3,7)])])
     if pink:
         loft(pelvis,'WaistTrim',material('WaistStrip','#b49789',.56),[(231,22,17),
              (232,27,22.5),(235,28,23.5),(236.2,25,20)],2,24,
@@ -1088,19 +1099,21 @@ def wrap_outfit():
             tucked = 2.6*exp(-((a-.51)/.74)**4)
             return x,y+t*(1.72*sin(4*a)-2.7*cos(a)**8),z+(.59*fold-tucked)*cos(a)
         loft(pelvis,'Pleats',coat,[(236,23,20),(241,26,23),(264,34,27),
-             (281,37,28),(288,36,28),(292,34,25),(293,29,23)],5,56,pleats)
+             (281,38.3,29),(288,38.8,29.3),(292,37,27),(293.4,31,24)],5,56,pleats)
         # The overlapping skirt hangs from the obi and turns under toward
         # the right hip. Its free edge shadows the pleats underneath.
         rows = []
         for t in np.linspace(0,1,26):
             row = []
             for u in np.linspace(0,1,31):
-                a = -.57+.6*t**3+u*(1.8-.4*t*t)
+                a = wrap_edge(t)+u*(1.8-.4*t*t)
                 radius = 24+13*sin(1.45*t)
                 fold = 2.07*sin(14*a-3*t)*exp(-2.8*t)+1.44*sin(8*t+2*a)+.36*cos(7*a+22*t)
                 fold += 2.8*exp(-((t+.26*u-.8)/.18)**2)
                 # The hem balloons over the thigh, then turns back under itself.
-                bubble = 3.4*exp(-((t-.74)/.17)**2)-4.5*max(0,(t-.88)/.12)**2
+                bubble = 3.4*exp(-((t-.74)/.17)**2)-2*max(0,(t-.9)/.1)**2
+                # A full rounded lip stands along the edge.
+                bubble += 2.6*exp(-((u-.09)/.09)**2)*min(1,4*t)
                 bubble -= 1.6*exp(-((t+.3*u-.62)/.07)**2)
                 z = (25.91+8.7*sin(1.6*t)+fold+bubble)*cos(a) + 2.62*sin(t*pi)
                 row.append((radius*sin(a)+1,236+54*t+3.5*sin(pi*u)*t,z))
@@ -1138,6 +1151,9 @@ def wrap_outfit():
                     depth -= 4*rear
                     depth += .5*cos(13*a-5*t)*exp(-((a-.18)/.45)**2)
                     hem -= 3.94*sin(a)**2
+                    # Each tail is folded on itself in long diagonal layers.
+                    layer = (1.5*t+.62*max(0,a))*2.1
+                    depth += (1-rear)*2.1*(layer % 1)**2*min(1,3*t)*min(1,3*(1-t)+.5)
                     # The shorter left flap ends sooner, where the outer panel
                     # is still near the waist. Tuck its leading edge under.
                     if s < 0:
@@ -1188,8 +1204,8 @@ def alternate_leg(s,side):
     shin = part('Shin'+side,thigh,(KNEE_X*s,KNEE,0))
     foot = part('Foot'+side,shin,(26*s,383,0))
     pink = slot == 3
-    joint(thigh,'Hip',cloth,13 if slot==2 else 11,80,1.1,side)
-    joint(shin,'Knee',cloth,10.6 if kit else (14.6,9.9,13)[slot-2],40 if kit else 56 if slot == 2 else 78,.5,side,(5*s,KNEE-HIP,0))
+    joint(thigh,'Hip',cloth,10,80,1.1,side)
+    joint(shin,'Knee',cloth,10.6 if kit else (11,8,9.6)[slot-2],40 if kit else 56 if slot == 2 else 78,.5,side,(5*s,KNEE-HIP,0))
     ankle = skin if slot == 2 or kit else material('Ankle peg','#654124',.41)
     if pink:
         ankle = material('Sandal strap','#75411e',.45)
@@ -1278,9 +1294,10 @@ def alternate_leg(s,side):
         loft(foot,'Instep',top,[(384,4.9,5,26*s),(397,6,7,26*s),
              (406,9,12,27*s,2),(411,11.8,17,28*s,6),(415,11,16,28*s,6)],2,20,turnout)
         loft(foot,'Sole',sole,[(413.6,13,20.5,28*s,8),(415.4,14,22.4,28*s,8.4),
-             (419,13.6,22,28*s,8.4),(420,11.5,19,28*s,8)],1,24,turnout)
+             (419,13.6,22,28*s,8.4),(420,11.5,19,28*s,8)],1,32,
+             lambda x,y,z,a: turnout(x,y,z*max(.2,abs(cos(a)))**-.42,a))
         for i in range(5):
-            ball(foot,'Toe',top,((24.6+3.8*i)*s-2.3,412.3,23.4-1.1*i),(2.5-.16*i,3-.15*i,5.2),12)
+            ball(foot,'Toe',top,((23.2+3.5*i)*s-2.3,412.3,23-1.3*i),(2.5-.16*i,3-.15*i,5.2),12)
         loft(foot,'Strap',ankle,[(405,8,12,27*s,3),(406,10,16,28*s,5),
              (407.1,11,16,28*s,6)],2,20,turnout)
         return
@@ -1374,10 +1391,10 @@ def fuse_trousers():
     top = np.interp(x,[-1,2,13,24,34],[243,244.6,249,254,257])
     on = ramp(x,1,10)*ramp(z,-9,1)*ramp(outward,.05,.4)
     drop = np.clip((y-top)/(hem-top),0,1)
-    lift = on*3.2*drop**.8/(1+np.exp(np.clip((y-hem)/.7,-40,40)))
+    lift = on*1.7*drop**.8/(1+np.exp(np.clip((y-hem)/.7,-40,40)))
     creases = on*.6*np.exp(-((y-hem-1.4)/1.9)**2)
     lines = [ # points, depth, width, shade
-        ([(-1,243.5),(5,246.5),(13,251),(24,256.5),(34,259)],2.1,1.6,.42),
+        ([(-1,243.5),(5,246.5),(13,251),(24,256.5),(34,259)],1.2,1.9,.5),
         ([(-1.5,246),(-2,257),(-1,268)],.7,2,.22),
         ([(-2,249),(-7,262),(-9.5,271)],.6,1.9,.13),
         ([(-15,256),(-12.7,267),(-13.5,283),(-15,296)],1.0,2.6,.22),
@@ -1400,51 +1417,12 @@ def fuse_trousers():
     uv = cloth_mesh.uv_layers.new()
     for loop in cloth_mesh.loops:
         u = co[loop.vertex_index]
-        uv.data[loop.index].uv = ((u[0]-u[1])/90,u[2]/90)
+        uv.data[loop.index].uv = (1+(u[0]-u[1])/90,u[2]/90)
     skin = bpy.data.objects.new('TrouserSkin',cloth_mesh)
     bpy.context.collection.objects.link(skin)
     skin.parent = pelvis
     for ob in shells:
         bpy.data.objects.remove(ob)
-
-
-def weld_shading():
-    """Share normals where a thigh and a shin shell meet, so no line shows there."""
-    for side in 'LR':
-        thigh = next(ob for ob in bpy.context.scene.objects if ob.name == 'Thigh'+side)
-        shin = next(ob for ob in bpy.context.scene.objects if ob.name == 'Shin'+side)
-        upper = [ob for ob in thigh.children if ob.name.startswith(('Breeches','Tights'))]
-        lower = [ob for ob in shin.children if ob.name.startswith(('Flare','Gather','Leggings'))]
-        if not upper or not lower:
-            continue
-        pair = [upper[0],lower[0]]
-        smooth = []
-        for ob in pair:
-            # Leave the hidden end caps out of the surface normal.
-            total = [Vector() for _ in ob.data.vertices]
-            for p in ob.data.polygons:
-                if p.use_smooth:
-                    for i in p.vertices:
-                        total[i] += p.normal*p.area
-            smooth.append([n.normalized() if n.length > 0 else Vector((0,0,1)) for n in total])
-        places = [[centers[ob.parent]+v.co for v in ob.data.vertices] for ob in pair]
-        rim = [[i for i,c in enumerate(cos_) if abs(420-c.z/SCALE-KNEE) < 1.6] for cos_ in places]
-        mixed = [list(smooth[0]),list(smooth[1])]
-        for a,b in ((0,1),(1,0)):
-            for i in rim[a]:
-                j = min(rim[b],key=lambda j:(places[b][j]-places[a][i]).length)
-                if (places[b][j]-places[a][i]).length < 1.2*SCALE:
-                    mixed[a][i] = (smooth[a][i]+smooth[b][j]).normalized()
-        # Fade the shared normal out over the knee. The shells meet at an angle.
-        for a in (0,1):
-            for i,c in enumerate(places[a]):
-                far = abs(420-c.z/SCALE-KNEE)/11
-                if far < 1 and rim[a] and smooth[a][i].dot(Vector((0,0,1)))**2 < .8:
-                    j = min(rim[a],key=lambda j:(places[a][j].xy-c.xy).length)
-                    w = 1-far*far*(3-2*far)
-                    mixed[a][i] = mixed[a][i].lerp(mixed[a][j],w).normalized() if i not in rim[a] else mixed[a][i]
-        for ob,normals in zip(pair,mixed):
-            ob.data.normals_split_custom_set_from_vertices(normals)
 
 
 def bake_recesses():
@@ -1622,19 +1600,14 @@ def bake_recesses():
                 rear = .5+.5*math.tanh(v.co.y/SCALE/4)
                 light += rear*(plain[0]-light)
                 visible += rear*(plain[1]-visible)
-            if ob.active_material == cloth and ob.name.startswith(('Breeches','Flare','Gather','Tights','Leggings')):
-                y = 420-(ob.matrix_world @ v.co).z/SCALE
-                knee = exp(-((y-KNEE)/7)**4)
-                light += knee*(.96-light)
-                visible += knee*(len(samples)-visible)
             if slot == 3 and ob.name.startswith(('Pleats','WrapFold')) and v.co.y < 0:
                 # G 34: the wrap edge runs down from the obi and curls under
                 # to the right in one S. Its fold is the darkest line of the skirt.
                 x,y = v.co.x/SCALE,HIP-v.co.z/SCALE
                 t = min(1,max(0,(y-236)/54))
-                line = 1+(24+13*sin(1.45*t))*sin(-.57+.6*t**3)
+                line = 1+(24+13*sin(1.45*t))*sin(wrap_edge(t))
                 if ob.name.startswith('Pleats'):
-                    light *= 1-.6*exp(-((x-line+1.2)/2.4)**2)
+                    light *= 1-.75*exp(-((x-line+1.4)/3)**2)
                 else:
                     light *= 1-.28*exp(-((t+.3*(x-line)/30-.6)/.06)**2)*min(1,max(0,(x-line)/5))
             if ob.name == 'TrouserSkin':
@@ -1666,7 +1639,6 @@ def export(slot, name):
                     active.name = 'Crown' if mat == raven else 'Fringe'
                     active.data.rename(active.name, mode='ALWAYS')
 
-    weld_shading()
     bake_recesses()
     bpy.ops.export_scene.gltf(export_vertex_color="ACTIVE", filepath=str(OUT/name), export_format='GLB',
         export_apply=True, export_yup=True, export_animations=False, export_cameras=False,
@@ -1730,7 +1702,7 @@ for build in args.slots:
         hair()
         jacket()
         loft(pelvis,'Yoke',cloth,[(233,24,18),(236,27,20),(244,30,21),
-             (250,30,18),(257,24,13),(262,14,9),(264,6,5)],3)
+             (250,30,18),(257,26,15),(263,18,13),(268,11,11),(271.5,5,8)],3)
         loft(pelvis,'Waistband',coat,[(233,26,20),(234,27,20),(238,27,20),
              (240,27.5,21),(242,27,20)],2)
     elif slot == 2:
@@ -1751,4 +1723,9 @@ for build in args.slots:
             alternate_leg(sign,label)
     if kit:
         fuse_trousers()
+    elif slot != 2:  # The red outfit really is made of separate puffed tiers.
+        bpy.context.view_layer.update()
+        names = {1:('Yoke','Breeches','Flare'),3:(None,'Tights','Leggings'),4:('Seat','Breeches','Gather')}[slot]
+        shells = [ob for ob in bpy.context.scene.objects if ob.name.startswith(tuple(n for n in names if n))]
+        cloth_fuse.fuse(shells,centers,SCALE,names,KNEE,258,swell=.25 if slot == 4 else 0)
     export(slot,'fighter_p2_duel.glb' if kit else f'fighter_p{slot}.glb')

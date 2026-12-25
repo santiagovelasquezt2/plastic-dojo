@@ -16,6 +16,7 @@ from mathutils.bvhtree import BVHTree
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cloth_fuse
 import fist_fit
 
 OUT = Path(__file__).resolve().parents[2] / 'assets/characters/master_bao'
@@ -535,7 +536,7 @@ def jacket():
               (0,y,z+.55,1.1),(5,y,z,1.05),(6,y,z,.3)],axis=(0,1,0))
 
     loft(pelvis,'Seat',pants,[(236,23,16),(240,27,18),(250,30,20),
-         (256,28,15),(263,25,12),(270,14,6),(272,4,2)],3,28,
+         (256,28,15.5),(263,25,13.5),(269,14,11),(273.5,5,7)],3,28,
          lambda x,y,z,a: (x,y,z-1.7*sin(a*6+.26*y)*sin((y-236)*.085)))
     for phase in (0, pi):
         strand = []
@@ -599,8 +600,8 @@ def leg(s,side):
     thigh = part('Thigh'+side,pelvis,(16*s,HIP,0))
     shin = part('Shin'+side,thigh,(21*s,KNEE,0))
     foot = part('Foot'+side,shin,(26*s,383,0))
-    joint(thigh,'Hip',pants,12.6,77,.6,side)
-    joint(shin,'Knee',pants,10.3,74,.5,side,(5*s,KNEE-HIP,0))
+    joint(thigh,'Hip',pants,10,77,.6,side)
+    joint(shin,'Knee',pants,8.2,74,.5,side,(5*s,KNEE-HIP,0))
 
     def wrinkle(x,y,z,a):
         # G 40.75: one long fold from the hip to the inner knee, one crossing
@@ -618,9 +619,6 @@ def leg(s,side):
     loft(thigh,'Trousers',pants,[(239.5,3,3,15*s),(243,9.8,10.4,15*s),(247,13,13.8,14.6*s),(HIP,14.9,16.2,14.4*s),
          (262,15.8,16.8,14.4*s),(275,15.2,16,16*s),(289,14.1,14.8,18.6*s),(299,13.2,14,20*s),
          (KNEE,11.2,11.6,21*s)],4,26,wrinkle,caps=(0,))
-    # The editor narrows this band by name. It sits inside the knee ball.
-    loft(thigh,'KneeCuff',pants,[(KNEE-5,10.4,10.4,21*s),(KNEE-3,10.6,10.6,21*s),
-         (KNEE,10,10,21*s)],2,caps=())
     # The gathered hem wraps over the top of the shin and turns with it.
     loft(shin,'ShinCuff',pants,[(KNEE,11.2,11.6,21*s),(312.5,10.9,11.3,21*s),(315.5,9.6,9.9,21*s),
          (317,9.2,9.4,21*s),(318.4,9.1,9.2,21*s),(319.3,8.2,8.2,21*s),(318.2,6.9,6.9,21*s)],2,24,
@@ -647,6 +645,12 @@ def leg(s,side):
 for sign,label in [(1,'L'),(-1,'R')]:
     arm(sign,label)
     leg(sign,label)
+
+bpy.context.view_layer.update()
+# The editor narrows the thigh cloth by the name KneeCuff.
+cloth_fuse.fuse([ob for ob in bpy.context.scene.objects if ob.name.startswith(('Seat','Trousers','ShinCuff'))],
+                centers,SCALE,('Seat','KneeCuff','ShinCuff'),KNEE,258,smooth=4,swell=.2)
+
 
 def bake_recesses():
     """Cosine-weighted short rays darken the crease between adjacent forms."""
