@@ -172,6 +172,16 @@ class Contacts:
 				fighter.add_collision_exception_with(slab)
 			else:
 				fighter.remove_collision_exception_with(slab)
+		# Containment reads this list. The engine's own one can name bodies that
+		# are already freed, such as the limbs of a weapon's last holder.
+		var open: Array[RID] = []
+		open.assign(fighter.get_meta(&"_open_decks", []))
+		for body: PhysicsBody3D in [deck, slab]:
+			if body != null:
+				open.erase(body.get_rid())
+				if dropping:
+					open.append(body.get_rid())
+		fighter.set_meta(&"_open_decks", open)
 
 	# FT-2: twin off-axis rays prevent Jolt triangle-edge seam misses.
 	static func cast_support(space: PhysicsDirectSpaceState3D, start: Vector3, finish: Vector3, mask: int) -> Dictionary:
@@ -337,8 +347,8 @@ class Contacts:
 			var ray := PhysicsRayQueryParameters3D.create(prev, p, WeaponProp.WORLD)
 			ray.hit_back_faces = false # one-way decks stay open from below
 			var open: Array[RID] = []
-			for body in root.get_collision_exceptions() + part.get_collision_exceptions():
-				open.append(body.get_rid())
+			for body: RigidBody3D in [root, part]:
+				open.append_array(body.get_meta(&"_open_decks", []))
 			ray.exclude = open
 			var hit := space.intersect_ray(ray)
 			if hit.is_empty():

@@ -3,6 +3,7 @@ extends SceneTree
 ## - a fighter who tunnels through a solid floor returns to it without damage
 ## - entering the space under a floor from its open side is still a fatal fall
 const FIGHTER := preload("res://scenes/combat/ragdoll_fighter.tscn")
+const STAFF := preload("res://scenes/props/staff.tscn")
 const STAGES := ["glade", "staring_forest", "village", "windmill",
 	"whale_restaurant", "lion_temple", "ninja_hideout", "city_park"]
 # Stages whose floor has an open end over water or a drop.
@@ -47,6 +48,7 @@ func _run() -> void:
 				await _tunnel(stage, label, 25.0, x)
 		if label in OPEN:
 			await _side_fall(stage, label)
+		await _orphaned_prop(stage, label)
 		stage.free()
 		await physics_frame
 	print("[MAP_BOUNDS] %s %d Hz assertions=%d failures=%d" % [
@@ -121,4 +123,29 @@ func _side_fall(stage: Node3D, label: String) -> void:
 	_check(fighter.health == 0, "%s still KOs a legal side fall (hp=%d at=%s)" % [
 		label, fighter.health, fighter.pelvis.global_position])
 	fighter.free()
+	await physics_frame
+
+
+# A weapon ignores the limbs of the fighter who held it. When that fighter is
+# removed first, containment must still return the weapon to the floor.
+func _orphaned_prop(stage: Node3D, label: String) -> void:
+	var fighter := await _stand(stage, stage.get_node("SpawnP1").global_position.x)
+	var prop: WeaponProp = STAFF.instantiate()
+	prop.position = fighter.pelvis.global_position
+	root.add_child(prop)
+	await physics_frame
+	_check(prop.pickup(fighter), "%s hands over the staff" % label)
+	await _ticks(2)
+	prop.drop()
+	fighter.free()
+	await _ticks(2)
+	var top := prop.global_position
+	var ray := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 4, 1)
+	var floor_y: float = root.world_3d.direct_space_state.intersect_ray(ray).position.y
+	prop.global_position.y = floor_y - 0.4
+	prop.linear_velocity = Vector3.DOWN * 5.0
+	await _ticks(3)
+	_check(prop.global_position.y > floor_y - 0.05,
+		"%s returns a weapon whose last holder is gone (y=%.2f floor=%.2f)" % [label, prop.global_position.y, floor_y])
+	prop.free()
 	await physics_frame
