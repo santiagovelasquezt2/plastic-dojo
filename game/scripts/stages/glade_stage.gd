@@ -405,21 +405,21 @@ class Contacts:
 			return
 		var face: float = fighter.get_meta(&"_deck_face", -INF)
 		var space := fighter.get_world_3d().direct_space_state
+		var inner := false # crossed on this tick, clear of the deck's ends
 		if prev.y - p.y > DECK_SPEED * fighter.get_physics_process_delta_time():
 			var hit := cast_support(space, prev, p, ActiveRagdollFighter.PLATFORM)
 			if not hit.is_empty() and not fighter.pelvis.get_collision_exceptions().has(hit.collider):
 				face = maxf(face, hit.position.y)
-				# Well inside the ends it went through, wherever it skids next.
-				var inner := true
+				inner = true
 				for side in [-0.35, 0.35]:
 					var at: Vector3 = hit.position + Vector3(side, 0.4, 0)
 					inner = inner and not cast_support(space, at, at + Vector3.DOWN * 0.8, ActiveRagdollFighter.PLATFORM).is_empty()
-				fighter.set_meta(&"_deck_inner", inner)
 		if p.y >= face:
 			face = -INF
 		elif p.y < face - DECK_DIP:
-			# One that clipped the end and is past it has slipped off: let it fall.
-			if fighter.get_meta(&"_deck_inner", false) or not cast_support(space, Vector3(p.x, face + 0.3, p.z), p, ActiveRagdollFighter.PLATFORM).is_empty():
+			# One that slid along the top, or clipped the end, and is now past it
+			# has slipped off: let it fall.
+			if inner or not cast_support(space, Vector3(p.x, face + 0.3, p.z), p, ActiveRagdollFighter.PLATFORM).is_empty():
 				var lift := Vector3.UP * (face + DECK_DIP - p.y)
 				# Whatever the fighter holds rises too, or its joint would jerk.
 				var moved: Array = fighter._parts.duplicate()

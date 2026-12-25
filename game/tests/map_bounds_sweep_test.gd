@@ -48,7 +48,7 @@ class Case:
 	var legal_ko := false
 	var last := Vector3.INF
 	var deck_low := 0 # readings in a row well below that deck
-	var deck_inner := false # that crossing was clear of the deck's ends
+	var deck_through := false # it went under the deck itself, not off its end
 	var deck_y := -INF # top of a deck the body has passed through from above
 
 
@@ -257,7 +257,10 @@ func _run_batch(batch: Array, worlds: Array, label: String, span: Vector2) -> vo
 			catches += int(case.fighter.get_meta(&"deck_catches", 0))
 			case.fighter.free()
 		elif is_instance_valid(case.prop):
-			returns += int(case.prop.get_meta(&"solid_returns", 0))
+			var times := int(case.prop.get_meta(&"solid_returns", 0))
+			returns += times
+			if times > 3 and only != "":
+				print("[MAP_SWEEP] guard returned %s %d times, now at %s" % [case.id, times, case.prop.global_position])
 			case.prop.free()
 	await physics_frame
 
@@ -294,30 +297,33 @@ func _supported(case: Case, stage: Node3D) -> bool:
 
 ## Follow the body's centre from tick to tick. A brief dip into a deck is a hard
 ## landing. Ending up a third of a metre below it is a fall-through.
+## Moving solids are left out: a sail sweeps past a fighter instead of holding one.
 func _watch_decks(case: Case, space: PhysicsDirectSpaceState3D) -> void:
 	var body: Node3D = case.fighter.pelvis if case.fighter else case.prop
 	if not is_instance_valid(body):
 		return
 	var p := body.global_position
+	var inner := false # crossed since the last reading, clear of the deck's ends
 	if case.last.is_finite() and p.y < case.last.y:
-		var ray := PhysicsRayQueryParameters3D.create(case.last, p, 2 | 256)
+		var ray := PhysicsRayQueryParameters3D.create(case.last, p, 2)
 		ray.hit_back_faces = false
 		var hit := space.intersect_ray(ray)
 		if not hit.is_empty() and hit.normal.y > 0.5:
 			if hit.position.y > case.deck_y:
 				case.deck_y = hit.position.y
-				# Away from the ends there is no edge to slip over.
-				case.deck_inner = [-0.35, 0.35].all(func(dx: float) -> bool:
+				inner = [-0.35, 0.35].all(func(dx: float) -> bool:
 					var at: Vector3 = hit.position + Vector3(dx, 0.4, 0)
-					return not _ray(space, at, at + Vector3.DOWN * 0.8, 2 | 256).is_empty())
+					return not _ray(space, at, at + Vector3.DOWN * 0.8, 2).is_empty())
 	# This reads the pose before the stage's own tick. The guard acts in it, so
 	# only a hip that is still below on the next reading has fallen through.
 	case.deck_low = case.deck_low + 1 if p.y < case.deck_y - 0.35 else 0
 	if p.y > case.deck_y:
 		case.deck_y = -INF
+	elif case.deck_low == 1:
+		case.deck_through = inner or not _ray(space, p, Vector3(p.x, case.deck_y + 0.3, p.z), 2).is_empty()
 	elif case.deck_low >= 2:
-		# Near an end, with no deck overhead, it went over the edge instead.
-		if not case.deck_inner and _ray(space, p, Vector3(p.x, case.deck_y + 0.3, p.z), 2 | 256).is_empty():
+		# Sliding along the top and off the end is not a fall-through.
+		if not case.deck_through:
 			case.deck_y = -INF
 		else:
 			case.faults["fell through a deck"] = "%.2f m below, guard fired %d times" % [
