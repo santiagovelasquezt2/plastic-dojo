@@ -243,6 +243,7 @@ func _decide() -> void:
 	_select_target()
 	if target < 0:
 		# Every rival is beaten and waiting to return. Pace instead of freezing.
+		# Our own choice: no reference bot has been measured during this wait.
 		state = &"Wait"
 		release = _self.guarding
 		if not _self.airborne and _self.action == &"":

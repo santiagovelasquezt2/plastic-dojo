@@ -571,7 +571,8 @@ func _reveal_winner() -> void:
 	vfx.audio.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.clear()
 	for player in mode.winners:
-		# The leader can be lying beaten when time runs out.
+		# The leader can be lying beaten when time runs out. Bringing them back
+		# for the winner shot is our own choice, no reference take shows this case.
 		if fighters[player - 1].health <= 0:
 			_respawn(player - 1)
 		var winner := fighters[player - 1]
