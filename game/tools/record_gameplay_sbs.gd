@@ -981,7 +981,7 @@ func _pot_take(f: int, edge: bool) -> void:
 	if edge and f == 6:
 		p1.press(&"grab", Vector2(-1, -1))
 	p1.set_move(-.66 if f >= 0 and f < 38 else (1.0 if f >= 38 and f < 58 else 0.0))
-	if edge and f == 49:
+	if edge and f == 48:
 		p1.press(&"throw", Vector2(1, .10))
 	var close := smoothstep(40, 90, f)
 	arena.camera.position = Vector3(.12, 1.24, 6.36).lerp(Vector3(1.21, .84, 4.25), close)
@@ -998,7 +998,7 @@ func _drive_prop_runup(f: int, edge: bool) -> void:
 			arena.mode.handle_input(0, &"grab", Vector2.DOWN)
 		else:
 			p1.press(&"grab", Vector2(1, -1))
-	var cast := {"fish_arc": 43, "staff_slide": 49, "pot_pair": 50}
+	var cast := {"fish_arc": 43, "staff_slide": 49, "pot_pair": 49}
 	if edge and f == cast.get(shot):
 		var aim := Vector2(1, .17)
 		if shot == "fish_arc":
@@ -1045,7 +1045,7 @@ func _throw_at_target(thrower: ActiveRagdollFighter, f: int, edge: bool) -> void
 	elif shot == "staff_slide":
 		thrower.set_move(.85 if f >= 61 and f < 130 else 0.0)
 	elif shot == "pot_pair":
-		thrower.set_move(.55 if f >= 44 and f < 61 else (-.65 if f >= 84 else 0.0))
+		thrower.set_move(.55 if f >= 42 and f < 61 else (-.65 if f >= 84 else 0.0))
 		if edge and f == 55:
 			second_pot = _loose("clay_pot", -.37, .36)
 		if edge and f == 96:
@@ -1055,7 +1055,7 @@ func _throw_at_target(thrower: ActiveRagdollFighter, f: int, edge: bool) -> void
 	if shot != "fish_arc" and edge and f == pickup:
 		thrower.press(&"grab", Vector2(1, -1) if shot == "staff_slide" else Vector2.ZERO)
 	var release := 72 if shot == "pot_arc" else (62 if shot == "staff_slide" else 58)
-	if edge and f == release - 8:
+	if edge and f == release - (9 if shot in ["pot_arc", "pot_pair"] else 8):
 		var aim := Vector2(1, .31 if shot == "pot_arc" else .21)
 		if shot == "fish_arc":
 			aim = Vector2(1, .41)
@@ -1705,7 +1705,7 @@ func _drive_move(f: int, edge: bool) -> void:
 				arena.camera.position = Vector3(.78, 1.93, 9.2).lerp(Vector3(2.39, 1.16, 6.45), follow)
 				if p1.held_prop and not p1.grounded and p1.pelvis.global_position.y < 4:
 					_once("descent")
-				if edge and f == 87:
+				if edge and f == 86:
 					p1.press(&"throw", Vector2(1, .22))
 			else:
 				p1.set_move(-1.0 if f >= 27 and f < 85 else 0.0)
@@ -1952,7 +1952,8 @@ func _drive_recovery(f: int, edge: bool) -> void:
 		if f > 1:
 			prop = _recovery_pot(-.65)
 		p1.press(&"grab", Vector2(1 if f == 1 else -1, -.85))
-	if edge and f in [38, 143]:
+	# Pressed one full wind-up ahead of the releases at 46 and 151.
+	if edge and f in [37, 142]:
 		p1.press(&"throw", Vector2(1, .08))
 	var forward := (f >= 15 and f < 57) or (f >= 114 and f < 179)
 	var retreat := f >= 71 and f < 100
@@ -2023,7 +2024,7 @@ func _drive() -> void:
 			p2.set_move(-1.0 if f > 90 and gap > 2.9 else 0.0)
 			if edge and f == 112:
 				_equip("gold_pot")
-			if edge and f in [44, 148]:
+			if edge and f in [43, 147]:
 				p1.press(&"throw", Vector2(1, -.1))
 		"recovery_c3":
 			_drive_recovery(f, edge)
@@ -2514,7 +2515,7 @@ func _ceramic_throw(f: int, edge: bool) -> void:
 		track.pose.clear()
 	if edge and f == 23:
 		p1.press(&"grab", Vector2(-1, -.85))
-	if edge and f == 68:
+	if edge and f == 67:
 		p1.press(&"throw", Vector2(1, .08))
 	if impact_tick >= 0:
 		var age := (tick - impact_tick) / float(ticks_per_frame)
