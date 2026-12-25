@@ -16,8 +16,13 @@ const LIGHT_PUNCH := 15.5
 ## Most speed that a contact gives its own segment. T 6603-6608: the head still
 ## moves at 3.6 m/s once the neck has shared the blow (a 0.65 share on this rig).
 const WHIP_SPEED := 5.5
-## One catching step. V 13838-13862: the belt stalls 0.40 m behind the contact.
-const STRIDE := 0.40
+## Fastest roll that a blow gives the body, in rad/s. T 6632-6652: 113 degrees
+## in a third of a second. The limbs fold, so a low sweep cannot turn the trunk
+## like a rigid bar.
+const TURN_SPEED := 6.0
+## Distance that catching steps can cover. V 13838-13862: a heavy blow drives the
+## belt 0.76 m back over three shoe catches and the fighter does not fall.
+const STRIDE := 0.76
 
 # Design values. Reference footage brackets the outcome, not the number.
 ## Half the length of a shoe, added outside the two sole centres.
@@ -35,7 +40,7 @@ const LIMP := 0.05
 ## Tone returns to the belt first, then outward along the limbs (seconds).
 const CORE_TIME := 0.06
 const HOP_TIME := 0.03
-## A blow that needs a full stride to catch multiplies those times by 1 + this.
+## A blow at the edge of a fall multiplies those times by 1 + this.
 const DEBT_LAG := 3.0
 ## Belt and chest tone at which the fighter can act again.
 const CONTROL := 0.80
@@ -44,7 +49,7 @@ const CONTROL := 0.80
 var tone: PackedFloat64Array
 ## Worst outcome since the body was last at rest.
 var severity := Severity.NONE
-## Share of the available support and stride that balance now needs.
+## Share of the available grip and stride that balance now needs.
 var debt := 0.0
 ## Held by a knockdown until gather().
 var limp := false
@@ -82,33 +87,36 @@ func strike(bodies: Array[RigidBody3D], point: Vector3, impulse: Vector3,
 		var r := body.global_position - com
 		inertia += body.inertia.z + body.mass * (r.x * r.x + r.y * r.y)
 		turning += body.inertia.z * _spin(body) + _cross(r, _linear(body) * body.mass)
-	var lever := point - com
+	# Lift has no lever: the trunk stays upright for twelve ticks after the
+	# uppercut at T 6621. Only the sideways part of a blow turns the body. A low
+	# one sends the head toward the attacker (T 3801, 6621, 6739), a high one away.
+	var target := bodies[segment]
+	var contact := _on_axis(target, point)
+	var lever := com.y - contact.y
 
-	var need := _balance_need(mass, inertia, com, momentum, turning + _cross(lever, impulse), impulse, soles, gravity)
+	var need := _balance_need(mass, inertia, com, momentum, turning + lever * impulse.x, impulse, soles, gravity)
 	var result := Severity.FLINCH
 	if soles.is_empty() or need.y >= 1.0:
 		result = Severity.LAUNCH
 	elif need.x >= 1.0:
 		result = Severity.KNOCKDOWN
-	elif need.x >= need.z:
+	elif need.z >= 1.0:
 		result = Severity.STAGGER
 	severity = maxi(severity, result) as Severity
 	debt = maxf(debt, minf(need.x, 1.0))
 
-	# The struck segment takes the whip. The rest of the impulse turns and
-	# carries the whole body about the same contact point, so the sum keeps
-	# the linear momentum J and the angular momentum r x J.
-	var target := bodies[segment]
+	# The struck segment takes the whip. The body carries the rest and turns
+	# about its centre of mass, so together they add exactly the blow's momentum.
 	var whip := impulse.limit_length(WHIP_SPEED * target.mass)
 	var carried := impulse - whip
 	var speed := carried / mass
-	var spin := _cross(lever, carried) / inertia
+	var spin := clampf(lever * carried.x / inertia, -TURN_SPEED, TURN_SPEED)
 	for body in bodies:
 		var r := body.global_position - com
 		body.apply_central_impulse((speed + Vector3(-spin * r.y, spin * r.x, 0)) * body.mass)
 		body.apply_torque_impulse(Vector3.BACK * body.inertia.z * spin)
 	target.apply_central_impulse(whip)
-	target.apply_torque_impulse(Vector3.BACK * _cross(point - target.global_position, whip))
+	target.apply_torque_impulse(Vector3.BACK * _cross(contact - target.global_position, whip))
 
 	# Tone multiplies, so a second blow deepens the first and never resets it.
 	var shock := impulse.length() / target.mass
@@ -174,13 +182,13 @@ func slacken(bodies: Array[RigidBody3D], angular: Array[float], drives: Array[Ve
 		body.apply_central_impulse((mean - drives[i] * lost) * body.mass * dt)
 
 
-## x: fall ratio, 1 when neither the grip nor one stride can hold the body.
+## x: fall ratio, 1 when neither the grip nor the catching steps can hold the body.
 ## y: lift ratio, 1 when the blow raises the body clear of the floor.
-## z: fall ratio above which a flinch needs that stride.
+## z: step ratio, 1 when the body can no longer be caught over the planted shoes.
 func _balance_need(mass: float, inertia: float, com: Vector3, momentum: Vector3, turning: float,
 		impulse: Vector3, soles: Array[Vector3], gravity: float) -> Vector3:
 	if soles.is_empty():
-		return Vector3(1, 1, 1)
+		return Vector3.ONE
 	var pivot := Vector3.ZERO
 	for sole in soles:
 		pivot += sole / soles.size()
@@ -200,7 +208,7 @@ func _balance_need(mass: float, inertia: float, com: Vector3, momentum: Vector3,
 	var slip := absf(-topple * height * mass - after.x) / mass
 	var rise := maxf(0.0, after.y / mass)
 	return Vector3(maxf(capture / (base + STRIDE), slip / GRIP_SPEED),
-		rise * rise / (2.0 * gravity * LIFT_RISE), base / (base + STRIDE))
+		rise * rise / (2.0 * gravity * LIFT_RISE), capture / base)
 
 
 func _rest() -> void:
@@ -215,15 +223,22 @@ static func struck(bodies: Array[RigidBody3D], point: Vector3) -> int:
 	var best := 0
 	var nearest := INF
 	for i in bodies.size():
-		var capsule: CapsuleShape3D = bodies[i].shape_owner_get_shape(0, 0)
-		var axis := bodies[i].global_basis.y * (capsule.height * 0.5 - capsule.radius)
-		var centre := bodies[i].global_position
-		var flat := Vector3(point.x, point.y, centre.z)
-		var gap := flat.distance_to(Geometry3D.get_closest_point_to_segment(flat, centre - axis, centre + axis)) - capsule.radius
+		var axis := _on_axis(bodies[i], point)
+		var gap := Vector2(point.x - axis.x, point.y - axis.y).length() - _capsule(bodies[i]).radius
 		if gap < nearest:
 			nearest = gap
 			best = i
 	return best
+
+
+static func _on_axis(body: RigidBody3D, point: Vector3) -> Vector3:
+	var half := body.global_basis.y * (_capsule(body).height * 0.5 - _capsule(body).radius)
+	var centre := body.global_position
+	return Geometry3D.get_closest_point_to_segment(Vector3(point.x, point.y, centre.z), centre - half, centre + half)
+
+
+static func _capsule(body: RigidBody3D) -> CapsuleShape3D:
+	return body.shape_owner_get_shape(0, 0)
 
 
 static func _distance(parents: Array[int], a: int, b: int) -> int:
