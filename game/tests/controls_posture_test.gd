@@ -387,6 +387,34 @@ func _staff_moving(facing: int) -> void:
 	await _hold_nothing()
 
 
+## The shuffle under the body is for standing. A lunge or a landing keeps its feet.
+func _staff_feet_stay(fighter: Fighter, facing: int) -> void:
+	for move in ["button turn", "landing"]:
+		if move == "landing":
+			fighter.press(&"jump")
+		else:
+			fighter.swing_prop(Vector2(facing, 0), true)
+		var before := {}
+		var slid := 0.0
+		var seen := 0
+		for tick in roundi(1.5 * hz):
+			await _hold(fighter, 1.0 / hz, Vector2.ZERO)
+			var busy: bool = fighter._fixed_turn() if move != "landing" else \
+					fighter.grounded and fighter._motion.clip == Fighter.Motion.JUMP
+			if busy:
+				for i in fighter._plants:
+					if before.has(i):
+						slid = maxf(slid, absf(fighter._plants[i].x - before[i]))
+						seen += 1
+			before.clear()
+			if busy:
+				for i in fighter._plants:
+					before[i] = fighter._plants[i].x
+		print("[POSTURE] %d Hz staff %s facing %d: planted feet slide %.3f m a tick, %d samples" % [hz, move, facing, slid, seen])
+		_check(seen > 0, "feet were down in the " + move)
+		_check(slid < .002, "feet stay put in the " + move, slid)
+
+
 ## After a stop or a turn the feet stand under the body, soles on the ground.
 func _staff_feet(facing: int) -> void:
 	var fighter := _spawn(0, facing)
@@ -394,6 +422,8 @@ func _staff_feet(facing: int) -> void:
 	root.add_child(staff)
 	await _hold(fighter, .6, Vector2.ZERO)
 	_check(staff.pickup(fighter), "staff feet pickup")
+	await _hold(fighter, 1.0, Vector2.ZERO)
+	var tall: float = (await _sample(fighter, Vector2.ZERO)).pelvis
 	for way: int in [facing, -facing, facing]:
 		for tick in roundi(.5 * hz):
 			fighter.set_move(way, true)
@@ -401,20 +431,28 @@ func _staff_feet(facing: int) -> void:
 			await physics_frame
 		await _hold(fighter, .6, Vector2.ZERO)
 		var out := 0.0
+		var wide := 0.0
 		var high := 0.0
 		var hip := 0.0
 		for tick in hz:
 			await _hold(fighter, 1.0 / hz, Vector2.ZERO)
 			var mid := 0.0
+			var apart := 0.0
 			for part in ["ShinL", "ShinR"]:
 				var sole: Vector3 = fighter.bodies[part].to_global(Vector3.DOWN * 53.5 * Fighter.PX)
 				mid += (sole.x - fighter.pelvis.global_position.x) / 2
+				apart = absf(sole.x - apart)
 				high = maxf(high, sole.y - fighter._ground_y)
 			out = maxf(out, absf(mid))
+			wide = maxf(wide, apart)
 			hip += fighter.pelvis.global_position.y / hz
-		print("[POSTURE] %d Hz staff feet facing %d after running %d: %.2f m from under the hips, soles up to %.2f m high, hip %.2f" % [hz, facing, way, out, high, hip])
+		print("[POSTURE] %d Hz staff feet facing %d after running %d: %.2f m from under the hips, %.2f m apart, soles up to %.2f m high, hip %.2f of %.2f" % [hz, facing, way, out, wide, high, hip, tall])
 		_check(out < .16, "feet under the body facing %d after %d" % [facing, way], out)
 		_check(high < .08, "soles on the ground facing %d after %d" % [facing, way], high)
+		# Two soles at the .13 m limit each, plus the .06 m slack.
+		_check(wide < .32, "feet not left wide facing %d after %d" % [facing, way], wide)
+		_check(absf(hip - tall) < .04, "stands tall again facing %d after %d" % [facing, way], hip - tall)
+	await _staff_feet_stay(fighter, facing)
 	staff.queue_free()
 	fighter.queue_free()
 	await _hold_nothing()

@@ -767,9 +767,13 @@ func _posture_tick(dt: float) -> void:
 
 ## Straight legs have no slack, so feet left far out or wide apart by a run
 ## shuffle back under the body before it stands tall. True once they are there.
+## A lunge or a landing keeps its feet: only a standing pair is moved.
 func _feet_under(dt: float) -> bool:
 	if _plants.is_empty():
 		return false
+	var step := 2.5 * dt
+	if _plants.size() < 2 or _fixed_turn() or _motion.clip not in [Motion.IDLE, Motion.WALK]:
+		step = 0.0
 	var hip := pelvis.global_position.x
 	var mid := 0.0
 	for i in _plants:
@@ -780,7 +784,8 @@ func _feet_under(dt: float) -> bool:
 				+ clampf(_plants[i].x - hip - mid, -STANCE_HALF, STANCE_HALF)
 		# A run can leave a plant further off than any leg reaches.
 		var from := clampf(_plants[i].x, hip - STANCE_REACH, hip + STANCE_REACH)
-		_plants[i].x = move_toward(from, goal, 2.5 * dt)
+		if step > 0:
+			_plants[i].x = move_toward(from, goal, step)
 		there = there and absf(_plants[i].x - goal) < STANCE_SLACK
 	return there
 
