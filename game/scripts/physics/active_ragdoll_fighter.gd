@@ -33,6 +33,7 @@ const DOWN_G := 2.0 * HEIGHT / (FALL * FALL)
 const RUN := 4.0 * H
 const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
+const WALL_KICK_G := 33.0
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
 # Lead upper/lower and rear upper/lower arm, world degrees, with the rim in both hands.
@@ -997,7 +998,7 @@ func _physics_process(dt: float) -> void:
 		_wall_brace = maxf(0, _wall_brace - dt * 60)
 		if _wall_brace == 0 or grounded:
 			var planted := grounded and direction_track != null
-			_push_off_wall()
+			_push_off_wall(dt)
 			if planted:
 				_jumping = false
 				grounded = true
@@ -1099,6 +1100,19 @@ func _cast_ray(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(_ray)
 
 
+# The side rays of _cast_support bridge mesh seams. Past the end of a deck only
+# one of them hits, and a falling fighter whose hips have cleared it is airborne.
+# The stage's one-way support uses the same rule, so contact and state agree.
+func _over_deck(deck: Object, from: Vector3, bottom: float) -> bool:
+	var down := Vector3.UP * (bottom - from.y)
+	if _cast_ray(from, from + down, PLATFORM).get("collider") == deck:
+		return true
+	for offset in [Vector3(-0.025, 0, 0.001), Vector3(0.025, 0, -0.001)]:
+		if _cast_ray(from + offset, from + offset + down, PLATFORM).get("collider") != deck:
+			return false
+	return true
+
+
 # FT-2: twin off-axis rays prevent a triangle seam on a one-way quad grid
 # from slipping past the pelvis probe and clearing deck collision for a tick.
 func _cast_support(start: Vector3, finish: Vector3, mask: int) -> Dictionary:
@@ -1145,7 +1159,8 @@ func _probe_floor() -> void:
 	if _drop_time <= 0 and (was_on_deck and not _jumping or pelvis.linear_velocity.y <= 0.5) and not is_instance_valid(grip):
 		var top_y := maxf(start.y, _prev_pelvis_y) + 0.05
 		var deck := _cast_support(Vector3(start.x, top_y, start.z), start + Vector3.DOWN * FLOOR_REACH, PLATFORM)
-		if not deck.is_empty():
+		if not deck.is_empty() and (was_on_deck or knocked_down or _rise_time > 0
+				or _over_deck(deck.collider, Vector3(start.x, top_y, start.z), start.y - FLOOR_REACH)):
 			var prev_gap: float = _prev_pelvis_y - deck.position.y
 			var cur_gap: float = start.y - deck.position.y
 			var min_gap := 0.0 if knocked_down or _rise_time > 0 else (0.15 if was_on_deck else 0.71)
@@ -1334,14 +1349,15 @@ func _start(move: StringName, dt: float) -> void:
 	_previous_tip = _tip()
 
 
-func _push_off_wall() -> void:
+func _push_off_wall(dt: float) -> void:
 	_wall_brace = 0
 	_jump_clock = 6
 	grounded = false
 	_jumping = true
 	_flight_time = 0
 	var kick := direction_track.wall_kick if direction_track else Vector2(8.3, 5.7)
-	_launch(Vector3(facing * kick.x, kick.y, 0))
+	# Half a step of gravity keeps the rise equal at 60 and 120 Hz.
+	_launch(Vector3(facing * kick.x, kick.y + WALL_KICK_G * dt * .5, 0))
 	var contact := pelvis.global_position
 	contact.x = _wall_x
 	contact.y -= .46
@@ -1372,22 +1388,25 @@ func _air_jump(move: StringName, dt: float) -> void:
 		var hit := _wall_contact_ray()
 		if hit:
 			var wall := int(signf(hit.normal.x))
-			if wall == _wall_jump_side:
+			if wall != _wall_jump_side:
+				_clear_motion()
+				_jump_take = 0
+				_wall_jump_side = wall
+				_wall_x = hit.position.x
+				_wall_brace = 3.0 if v.y > 0 else 33.0
+				facing = wall
+				_jump_clock = 6
+				_jumping = true
+				if move == &"wall_jump":
+					_push_off_wall(dt)
 				return
-			_clear_motion()
-			_jump_take = 0
-			_wall_jump_side = wall
-			_wall_x = hit.position.x
-			_wall_brace = 3.0 if v.y > 0 else 33.0
-			facing = wall
-			_jump_clock = 6
-			_jumping = true
-			if move == &"wall_jump":
-				_push_off_wall()
-			return
+			# The same wall gives no second kick, but it must not swallow
+			# an unspent second jump.
 	if move == &"wall_jump" or _extra_jump:
 		return
-	if move == &"jump" and v.y > 0 and _flight_time < 12.0 / 60:
+	# Refuse through frame 12 itself. The margin keeps float error from deciding
+	# that frame differently at 60 and 120 Hz (physics_gameplay_1to1 no_air_charge).
+	if move == &"jump" and v.y > 0 and _flight_time < 12.0 / 60 + .001:
 		return
 	_clear_motion()
 	_jump_take = 1
@@ -1398,10 +1417,13 @@ func _air_jump(move: StringName, dt: float) -> void:
 	_flight_time = 0
 	# A running second push goes across the gap. A vertical climb
 	# (Ninja Hideout) needs the full rise and fine horizontal control.
-	_bridge_jump = absf(v.x) > WALK and _axis * v.x > 0
+	# Facing a wall there is no gap to cross, and driving into it at running
+	# speed would spend the climb on friction.
+	var blocked := _axis * _wall_normal() < 0
+	_bridge_jump = absf(v.x) > WALK and _axis * v.x > 0 and not blocked
 	var lift := UP_G * RISE if move == &"double_jump" else 13.8
 	if move == &"jump" and absf(_axis) > .05:
-		v.x = _axis * RUN
+		v.x = 0.0 if blocked else _axis * RUN
 		facing = 1 if _axis > 0 else -1
 	if _bridge_jump:
 		lift = maxf(5.5, v.y + 1.1)
@@ -2887,6 +2909,9 @@ func _try_grip() -> void:
 	add_child(grip)
 	action = &""
 	_jumping = false
+	# A hang is support: it rearms the second jump like the ground does.
+	_extra_jump = false
+	_wall_jump_side = 0
 
 
 func _release_grip() -> void:
@@ -4070,6 +4095,13 @@ func _ground_height() -> float:
 	return y
 
 
+# True for the one tick that queued a wall kick or second jump. The velocity read
+# that tick predates the impulse, so steering or wall sliding on it would add a
+# correction that scales with the tick length.
+func _launching(dt: float) -> bool:
+	return _jump_take in [0, 1] and _jumping and not grounded and _wall_brace == 0 and _flight_time < dt * 1.5
+
+
 func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if is_instance_valid(grip):
 		var radius := pelvis.global_position - grip.global_position
@@ -4177,6 +4209,8 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if _jump_take == 0 and not grounded and _jump_clock < 17 and action == &"":
 		speed = facing * 8.3
 		rate = 10
+	if _launching(dt):
+		rate = 0
 	if _air_strike() and not grounded:
 		# A running kick crosses the bridge gap. On release the feet draw
 		# back under the hips instead of hanging at the jump apex.
@@ -4411,7 +4445,7 @@ func _balance(dt: float) -> void:
 	if _jump_take in [0, 1] and _jumping and action == &"":
 		# V2 3439–3467. About 28 ticks from the running push to the
 		# right planks, with a 1.2 m loss from the second launch.
-		gravity = 33.0 if _jump_take == 0 else (48.0 if _bridge_jump else UP_G)
+		gravity = WALL_KICK_G if _jump_take == 0 else (48.0 if _bridge_jump else UP_G)
 	if _air_strike() and not grounded:
 		gravity = 34.0 if _air_take == 0 else 43.0
 	if direction_track and direction_track.gravity > 0 and not grounded:
@@ -4424,8 +4458,11 @@ func _balance(dt: float) -> void:
 		# Probe ahead while running in. A neutral vertical jump needs
 		# actual shoulder contact, even within reach of a wall kick.
 		var wall := _wall_normal(0.30 if _standing_jump and is_zero_approx(_axis) else 0.52)
-		var pushing_off := wall == _wall_jump_side and _jump_take == 0 and _jump_clock < 12
-		if wall and not pushing_off and velocity.x * wall < 0.5:
+		var pushing_off := wall == _wall_jump_side \
+			and (_jump_take == 0 and _jump_clock < 12 or _jump_take == 1 and velocity.y > 0)
+		if pushing_off and _jump_take == 1 and accel.x * wall < 0:
+			accel.x = 0
+		if wall and not pushing_off and not _launching(dt) and velocity.x * wall < 0.5:
 			# Cancel the climb, then ease into a bounded descent. Correct
 			# the whole rig so a single clamped link cannot stretch the hip.
 			# Start down gently to overcome wall friction and the upward

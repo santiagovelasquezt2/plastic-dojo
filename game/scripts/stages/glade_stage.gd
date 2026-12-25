@@ -257,9 +257,10 @@ class Contacts:
 				var prev_gap: float = prev_y - hit.position.y
 				var retained: bool = (fighter._solid_deck == deck) or fighter.pelvis.get_collision_mask_value(ActiveRagdollFighter.PLATFORM)
 				var jumping_off := fighter._jumping and rising_fast
+				var past_end: bool = not retained and not recovering and not fighter._over_deck(deck, start, p.y - 1.65)
 				# Never turn on a one-way deck or its downward SolidSlab while a
 				# non-retained fighter is still rising through it from below.
-				if not jumping_off and not (not retained and rising_fast):
+				if not jumping_off and not past_end and not (not retained and rising_fast):
 					if retained and gap < 0.93:
 						catch_deck = true
 						active_deck = deck
