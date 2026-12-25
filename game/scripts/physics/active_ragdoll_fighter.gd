@@ -1257,9 +1257,9 @@ func _physics_process(dt: float) -> void:
 	_stick_tick(dt)
 	if is_instance_valid(held_by):
 		_flail_time += dt
-		# It also braces while it is swept (14217-14227) or thrown. The stick hold is tuned with loose, kicking legs.
+		# It also braces while it is swept (14217-14227) or thrown.
 		_braced = held_by._held_swing >= 0
-		var stirred := _escape_meter > _thrash_meter or held_by.action == &"throw" or _stick_held()
+		var stirred := _escape_meter > _thrash_meter or held_by.action == &"throw"
 		_thrash = 1.0 if stirred else maxf(0, _thrash - dt * 2)
 		_thrash_meter = _escape_meter
 		if _escape_meter >= 0.99999:
@@ -2912,6 +2912,8 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		targets = direction_track.pose
 	var strength := _motor_strength()
 	var tense := 1.0 if _braced else _thrash
+	if struggle > 0 and not _braced:
+		tense = maxf(tense, held_by._load.mix) # The stick hold is tuned with loose, kicking legs.
 	var curl := _motion and _motion.clip == Motion.FLOP and (_roll_return or absf(_slide_speed) > FAST_SWEEP)
 	var flop_tuck := _motion and _motion.clip == Motion.FLOP and not curl and not _throw_flight and not _wall_slammed and not direction_track
 	var launch_tuck := knocked_down and _hit_state == HitTier.LAUNCH and _flight == Combat.Flight.FREE
@@ -2997,7 +2999,7 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		b.apply_torque_impulse(impulse)
 		parent.apply_torque_impulse(-impulse)
 	if struggle > 0 and held_by._swept:
-		_settle_spin(1 - exp(-dt * (BRACE_DAMP if _braced else LIMP_DAMP * (1 - _thrash))))
+		_settle_spin(1 - exp(-dt * (BRACE_DAMP if _braced else LIMP_DAMP * (1 - tense))))
 
 
 # Pull every part towards the spin of the whole body. Joint by joint, the three
@@ -3288,9 +3290,10 @@ func _take_slam(source: ActiveRagdollFighter, amount: int) -> void:
 		source._drop()
 
 
-## True while a carrier's right stick swings this body. A kick sweep takes over from the stick.
+## True while a carrier's right stick swings this body. A kick sweep takes over from the stick, and a stick
+## that was let go hands back halfway: its last few percent hold nothing, but kept the plain hold's rules off.
 func _stick_held() -> bool:
-	return is_instance_valid(held_by) and held_by.carrying == self and held_by._load.mix > 0 and held_by._held_swing < 0
+	return is_instance_valid(held_by) and held_by.carrying == self and held_by._load.mix > .5 and held_by._held_swing < 0
 
 
 ## Turn the held trunk as one piece about its own centre. A couple on the head

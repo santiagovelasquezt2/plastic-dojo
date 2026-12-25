@@ -14,11 +14,13 @@ func _run() -> void:
 	step = hz / 60
 	# Gap, aim and whether the pot reaches the knees. The same list at both rates: near the
 	# cut a throw used to trip at one rate and give a back-fall at the other.
-	for throw in [[1.6, 0.0, false], [1.6, -0.3, false], [2.0, -0.6, false], [2.6, 0.0, false], [2.6, -0.3, false],
-			[2.6, -0.4, true], [2.6, -0.5, true], [3.0, -0.3, true], [3.0, -0.4, true], [3.6, 0.0, false]]:
+	# Measured again after the carry pose began to let go of the pot lower: aims that fell just
+	# short of the floor before now break on it.
+	for throw in [[1.6, 0.0, false], [1.6, -0.3, false], [2.0, -0.4, false], [2.6, 0.0, false], [2.6, -0.2, false],
+			[2.0, -0.6, true], [2.6, -0.3, true], [2.6, -0.4, true], [3.6, -0.2, true], [3.6, 0.0, false]]:
 		for side: int in [-1, 1]:
 			await _throw_at(throw[0], side, Vector2(side, throw[1]), throw[2])
-	for down: float in [0.0, -0.5]:
+	for down: float in [0.0, -0.4]:
 		await _beaten(Vector2(1, down))
 	await _broken_guard()
 	lab.free()
