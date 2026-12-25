@@ -823,13 +823,13 @@ def masked():
         pucker = (.9*sin(12*a+.18*y)+.5*sin(19*a+.28*y))*exp(-((y-186)/17)**2)
         return x,y+notch,z+cos(a)*(.24*billow+.68*chest+.48*tuck+.22*pucker)-notch*.28
     loft(torso,'Vest',coat,[(157.18,18.31,16),(160.45,23.6,18),(165.5,33.5,21.4),(170,39.4,23.4),(174.5,40.6,24.4),(182,39.4,25),
-         (195,38.4,26),(208,36,22.6),(219,34.8,21.6),(223.6,34.8,21.8),(225,33,20)],5,66,vest)
+         (195,37.4,26),(206,33.6,22.8),(219,32.5,21.6),(223.6,32.6,21.8),(225,31,20)],5,66,vest)
     # A shallow triangle of the peg remains above the V of the vest.
     grid(torso,'Throat',skin,[[(-w,y,z),(0,y,z+.38),(w,y,z)]
          for y,w,z in [(155,5,14),(158,2.72,15),(159.8,1.41,16),(160.91,.26,17.5)]],False)
     joint(torso,'Waist',sash,(26,12,18),81,1.25,axis=(0,-1,0))
-    loft(torso,'Belt',sash,[(223,31,19),(225,32,20),(229,31,21),(231,29,20)])
-    loft(pelvis,'WaistRoll',coat,[(230,28,19),(233.5,34,21),(243,35,23),
+    loft(torso,'Belt',sash,[(223,29.5,19),(225,30.4,20),(229,30,21),(231,28,20)])
+    loft(pelvis,'WaistRoll',coat,[(230,27,19),(233.5,32,21),(243,34,23),
          (246,34,22),(246,29,19)])
     loft(pelvis,'Seat',cloth,[(244,31,19),(251,34,19),(259,30,16),(268,12,10)])
 
@@ -1285,14 +1285,14 @@ def kit_hips():
         for i,a in enumerate(np.linspace(-.12,2.05,38)):
             back = max(0,(a-1.45)/.6)
             y = 238+4*exp(-(a+.12)/.22)*(1-t)+t*(6+20*(1-exp(-(max(0,a)/.52)**1.6))-11*back**2)
-            free = min(1,max(0,(y-241)/17))
+            free = min(1,max(0,(y-240)/13))
             free = free*free*(3-2*free)
             sag = 1.5*sin(pi*t)+2.3*t**2-3.2*max(0,(t-.86)/.14)**2
             groove = 4.2*exp(-((t-.52+.06*sin(3*a))/.12)**2)*min(1,max(0,(a+.05)/.25))*(1-.5*back)
             out = max(1.1,free*(sag+3-groove)*min(1,i/5)+1.1)
             if k == 0 or i == 0:
                 out = -3
-            row.append(((27.4+7.4*free+out*.8)*sin(a),y,(19.8+4.8*free+out)*cos(a)))
+            row.append(((27.4+7.4*free+out*.8)*sin(a),y,(19.8+7*free+out)*cos(a)))
         rows.append(row)
     flap = grid(pelvis,'HipFlap',cloth,rows,False)
     flap.modifiers.new('Fabric','SOLIDIFY').thickness = SCALE*1.6
