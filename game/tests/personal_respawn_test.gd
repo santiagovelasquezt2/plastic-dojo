@@ -226,6 +226,40 @@ func _camera() -> void:
 	await physics_frame
 
 
+# A duel and a full match on every stage: the shot is already open when the
+# fighter returns (B 79.8 s, M 106.8-108.3 s), so nobody appears off screen.
+func _in_picture(stage: String, count: int) -> void:
+	var label := "%s %dP" % [stage, count]
+	var arena: Node3D = MATCH.instantiate()
+	if stage != "glade":
+		arena.select_stage(load("res://scenes/stages/%s.tscn" % stage))
+	arena.player_count = count
+	arena.mode_name = "Deathmatch"
+	arena.bot_seats.assign([])
+	root.add_child(arena)
+	for tick in hz:
+		await physics_frame
+	arena.fighters[1].receive_hit(arena.fighters[0], 100, Vector3(3, 4, 0), false)
+	_check(await _wait_refill(arena, 1) > 0, label + " refilled")
+	var screen := root.get_visible_rect()
+	var last: Vector3 = arena.camera.global_position
+	var step := 0.0
+	var lost := 0
+	for tick in 2 * hz:
+		for part: String in ["Pelvis", "Head"]:
+			var body: Node3D = arena.fighters[1].pelvis if part == "Pelvis" else arena.fighters[1].bodies.Head
+			if not screen.has_point(arena.camera.unproject_position(body.global_position)):
+				lost += 1
+		await physics_frame
+		var at: Vector3 = arena.camera.global_position
+		step = maxf(step, at.distance_to(last) * hz / 60.0)
+		last = at
+	_check(lost == 0, label + " refill in the picture from the first tick", lost)
+	_check(step < .45, label + " lens never jumps on a refill", step)
+	arena.free()
+	await physics_frame
+
+
 # Time runs out while the leader is beaten, once by a hit, once by a ring-out,
 # and once as the waiting partner of a winning team.
 func _dead_winner(teams: bool, ring_out: bool) -> void:
@@ -284,6 +318,9 @@ func _run() -> void:
 	await _all_marks_taken()
 	await _double_ko()
 	await _camera()
+	for stage: String in ["glade", "windmill", "lion_temple", "ninja_hideout", "village", "city_park", "staring_forest", "whale_restaurant"]:
+		for count: int in [2, 4]:
+			await _in_picture(stage, count)
 	await _dead_winner(false, false)
 	await _dead_winner(false, true)
 	await _dead_winner(true, false)

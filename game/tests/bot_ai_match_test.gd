@@ -308,9 +308,9 @@ func _round(game: int, seed_index: int, duel := []) -> String:
 		digest.update(_sample(arena))
 		if arena.mode.winner >= 0:
 			break
-		# A KO wait is not play time. It used to be the arena reset.
-		var waiting: bool = arena._reset_delay > 0 or arena._respawn_left[0] > 0 or arena._respawn_left[1] > 0
 		for i in 2:
+			# Only the beaten seat is excused. The survivor has to keep playing.
+			var waiting: bool = arena._reset_delay > 0 or arena._respawn_left[i] > 0
 			var fighter: ActiveRagdollFighter = arena.fighters[i]
 			var pos := fighter.pelvis.global_position
 			if game == 0 and not waiting:

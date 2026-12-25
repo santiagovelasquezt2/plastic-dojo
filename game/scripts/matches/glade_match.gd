@@ -114,6 +114,8 @@ const DODGEBALL_RESPAWN_TICKS := 84.0
 const CLEAR_ROOM := 1.25 * Fighter.H
 const RESPAWN_DROP := 0.6 * Fighter.H
 var _respawn_left := PackedInt32Array([0, 0, 0, 0])
+# Chosen shortly before the refill, so the camera can open towards it.
+var _respawn_marks := {}
 var _winner_hold := 0
 var _rays: ShaderMaterial
 var _spotlight: MeshInstance3D
@@ -303,6 +305,7 @@ func _spawn_fighters(count: int) -> void:
 	_held_modifiers.clear()
 	_stances.clear()
 	_respawn_left.fill(0)
+	_respawn_marks.clear()
 	for i in count:
 		_pending_inputs.append([])
 		_held_modifiers.append({})
@@ -360,8 +363,13 @@ func _tick_respawns(ticks: int) -> void:
 		if _respawn_left[i] > 0:
 			if fighters[i].health > 0: # Something else already refilled this seat.
 				_respawn_left[i] = 0
+				_respawn_marks.erase(i)
+				camera.arrived(i)
 				continue
 			_respawn_left[i] -= ticks
+			if not i in _respawn_marks and _respawn_left[i] <= roundi(camera.EXPECT_SECONDS * Engine.physics_ticks_per_second):
+				_respawn_marks[i] = _open_mark(i)
+				camera.expect(i, _respawn_marks[i], RESPAWN_DROP)
 			if _respawn_left[i] <= 0:
 				_respawn_left[i] = 0
 				_respawn(i)
@@ -409,7 +417,12 @@ func _respawn(i: int) -> void:
 		body.held_by._drop()
 	if is_instance_valid(body.held_prop):
 		body.held_prop.drop()
-	var spawn := _open_mark(i) + Vector3.UP * RESPAWN_DROP
+	# Keep the announced mark unless a survivor has walked onto it since.
+	var mark: Vector3 = _respawn_marks.get(i, Vector3.INF)
+	if not mark.is_finite() or _room_at(mark, i) < CLEAR_ROOM:
+		mark = _open_mark(i)
+	_respawn_marks.erase(i)
+	var spawn := mark + Vector3.UP * RESPAWN_DROP
 	var gone := body.pelvis.global_position
 	body.free()
 	if gone.y > -Fighter.H:
@@ -418,7 +431,7 @@ func _respawn(i: int) -> void:
 	fighters[i].grant_spawn_shield()
 	mode.respawn_seat(i)
 	camera.set_fighters(fighters)
-	camera.ease_in(fighters[i])
+	camera.arrived(i)
 	_combo_counts[i] = 0
 	_combo_timers[i] = 0.0
 	_brains.erase(i)
