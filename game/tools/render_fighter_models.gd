@@ -5,6 +5,7 @@ extends SceneTree
 ## turn  : selector finish, 0/45/90/180/-45/-70 degrees, orthographic selector ruler (1 px = 1 build unit x3)
 ## bend  : match finish, limbs folded about the PHYSICS pivots, the way a match folds them
 ## match : match finish turnaround at rest
+## guard : selector finish, one view in the guard of reference 5bf 61.5 s
 ## GLBs are parsed from disk, so a rebuilt model needs no re-import.
 
 const CHARS := {
@@ -90,9 +91,19 @@ func _load(id: String, selector: bool) -> Node3D:
 
 
 func _sheet(id: String, mode: String) -> void:
-	var rig := _load(id, mode == "turn")
+	var rig := _load(id, mode in ["turn", "guard"])
 	studio.add_child(rig)
 	await process_frame
+	if mode == "guard":
+		_guard(rig)
+		var target := Vector3(0, (420 - 225) * PX, 0)
+		camera.look_at_from_position(target + Vector3.BACK * 6, target)
+		for frame in 3:
+			await RenderingServer.frame_post_draw
+		studio.get_texture().get_image().save_png(out.path_join("guard_%s.png" % id))
+		print("[MODELS] guard ", id)
+		rig.free()
+		return
 	if mode == "bend":
 		_bend(rig)
 	var sheet := Image.create_empty(CELL.x * YAWS.size(), CELL.y, false, Image.FORMAT_RGB8)
@@ -134,3 +145,54 @@ func _turn(rig: Node3D, node: Node3D, anchor: Vector3, degrees: float) -> void:
 	var turn := Transform3D(Basis(Vector3.BACK, deg_to_rad(degrees)), Vector3.ZERO)
 	turn.origin = anchor - turn.basis * anchor
 	node.global_transform = rig.global_transform * turn * rig.global_transform.affine_inverse() * node.global_transform
+
+
+## Joint offsets measured on the reference frame, in build units: x right, y up as
+## seen on screen. Depth follows from the bone length, z gives only its sign.
+## The last vector is where the bone's front (legs) or outer side (arms) looks.
+func _guard(rig: Node3D) -> void:
+	var pelvis := rig.get_node("Pelvis") as Node3D
+	var torso := pelvis.get_node("Torso") as Node3D
+	pelvis.global_basis = Basis(Vector3.UP, deg_to_rad(-20))
+	torso.global_basis = Basis(Vector3.UP, deg_to_rad(-32))
+	(torso.get_node("Head") as Node3D).global_basis = (Basis(Vector3.BACK, deg_to_rad(6))
+			* Basis(Vector3.UP, deg_to_rad(-8)))
+	var legs := {
+		"L": [Vector3(18.6, -37, 1), Vector3(18, -59, -1), Vector3(.2, 0, 1), Vector3(-.15, -.5, .85)],
+		"R": [Vector3(-30.6, -50, 1), Vector3(40, -39, -1), Vector3(-.7, 0, .7), Vector3(-.97, -.12, .15)],
+	}
+	for side: String in legs:
+		var row: Array = legs[side]
+		var thigh := pelvis.get_node("Thigh" + side) as Node3D
+		var shin := thigh.get_node("Shin" + side) as Node3D
+		var foot := shin.get_node("Foot" + side) as Node3D
+		_aim(thigh, shin.position, Vector3.BACK, row[0], row[2])
+		_aim(shin, foot.position, Vector3.BACK, row[1], row[2])
+		var ahead: Vector3 = row[3].normalized()
+		var across := Vector3.UP.cross(ahead).normalized()
+		foot.global_basis = Basis(across, ahead.cross(across), ahead)
+	var arms := {
+		"L": [Vector3(7, -9, 1), Vector3(16, 7, 1), Vector3(.5, -.1, .86)],
+		"R": [Vector3(-11, -28, 1), Vector3(10, 17, 1), Vector3(.35, 0, .94)],
+	}
+	for side: String in arms:
+		var row: Array = arms[side]
+		var outer := Vector3.RIGHT if side == "L" else Vector3.LEFT
+		var upper := torso.get_node("UpperArm" + side) as Node3D
+		var lower := upper.get_node("LowerArm" + side) as Node3D
+		var hand := lower.get_node("Hand" + side) as Node3D
+		_aim(upper, lower.position, outer, row[0], outer + Vector3.UP)
+		_aim(lower, hand.position, outer, row[1], Vector3.UP)
+		hand.global_basis = _frame(row[2], Vector3.UP) * _frame(Vector3.DOWN, outer).inverse()
+
+
+func _aim(node: Node3D, bone: Vector3, rest_side: Vector3, seen: Vector3, side: Vector3) -> void:
+	var flat := Vector2(seen.x, seen.y) * PX
+	var depth := sqrt(maxf(0, bone.length_squared() - flat.length_squared())) * signf(seen.z)
+	node.global_basis = _frame(Vector3(flat.x, flat.y, depth), side) * _frame(bone, rest_side).inverse()
+
+
+func _frame(along: Vector3, side: Vector3) -> Basis:
+	var y := along.normalized()
+	var x := y.cross(side).normalized()
+	return Basis(x, y, x.cross(y))

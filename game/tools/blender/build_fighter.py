@@ -1141,7 +1141,7 @@ def alternate_leg(s,side):
     foot = part('Foot'+side,shin,(26*s,383,0))
     pink = slot == 3
     joint(thigh,'Hip',cloth,13 if slot==2 else 11,80,1.1,side)
-    joint(shin,'Knee',cloth,11 if kit else (14.6,9.9,13)[slot-2],78,.5,side,(5*s,KNEE-HIP,0))
+    joint(shin,'Knee',cloth,11 if kit else (14.6,9.9,13)[slot-2],56 if slot == 2 else 78,.5,side,(5*s,KNEE-HIP,0))
     ankle = skin if slot == 2 or kit else material('Ankle peg','#654124',.41)
     if pink:
         ankle = material('Sandal strap','#75411e',.45)
@@ -1177,8 +1177,8 @@ def alternate_leg(s,side):
     if slot == 2:
         loft(thigh,'PuffedLeg',cloth,[(242,15,18,15*s),(260,19.45,22,17*s-1),
              (273,18.41,19,18*s-1),(284,17.8,17,19*s-1,2),(291,18,18,20*s-1,3),
-             (302,18,18,21*s,2.6),(307,15.6,15.8,21*s,1)],6,36,folds,caps=(0,))
-        loft(shin,'KneeCuff',cloth,[(305,14.8,15,21*s-1,1),(313,17.55,18,22*s-1,2),
+             (302,18,18,21*s,2.6),(306.6,15.8,16,21*s,1),(307,14.6,14.8,21*s),(305.6,11.6,11.8,21*s)],6,36,folds,caps=(0,))
+        loft(shin,'KneeCuff',cloth,[(307,11.6,11.8,21*s),(305.4,14,14.2,21*s-.6),(305.8,15.2,15.4,21*s-1,1),(313,17.55,18,22*s-1,2),
              (326,18,18,25*s-3,3),(334,15,15,25*s-3,2),(336,12,12,25*s-3,2)],3,24,folds,caps=(-1,))
         for i,(y,r,end,r2) in enumerate([(333,14.2,347,12.8),(347,11.3,355,10.8),
                                          (355,11.4,366,10.9),(366,9.4,377,8.4)]):
@@ -1264,15 +1264,21 @@ def kit_hips():
     # crotch fold, with no second garment line across the hips.
     loft(pelvis,'Seat',cloth,[(228,21,15),(232,25,18),(240,27.4,19.6),
          (245,27,18.6),(250,21,14),(256,12,9),(262,4,6)],3,32)
+    # It grows out of the crotch fold, sags in two rolls and hangs level at the
+    # hip, with a rounded lower edge.
     rows = []
-    for t in np.linspace(0,1,16):
+    for t in np.linspace(0,1,28):
         row = []
-        for a in np.linspace(-.35,2.05,34):
-            u = (a+.35)/2.4
-            drop = (4+31*(1-exp(-(max(0,a+.25)/.8)**2)))*(1-.35*max(0,(u-.7)/.3)**2)
-            out = 1.1*sin(pi*t)+1.6*t**3-1.2*max(0,u-.85)*6*t
-            ruck = .62*sin(6*t*pi-3.2*a)*sin(pi*t)
-            row.append(((25.6+10.4*t**.75+out*.7)*sin(a),232+t*drop,(18.9+6.2*t**.8+out+ruck)*cos(a)))
+        for a in np.linspace(-.12,2.05,38):
+            root = min(1,max(0,(a+.12)/.5))
+            root = root*root*(3-2*root)
+            back = max(0,(a-1.45)/.6)
+            drop = 9+24*(1-exp(-(max(0,a)/.52)**1.6))-11*back**2
+            sag = 1.5*sin(pi*t)+2.3*t**2-3.2*max(0,(t-.86)/.14)**2
+            groove = 2.3*exp(-((t-.5+.06*sin(3*a))/.085)**2)*min(1,max(0,a/.3))*(1-.5*back)
+            out = root*(sag-groove+1.2)-1.5*(1-root)
+            y = 231+t*drop
+            row.append(((25.4+9.4*t**.75+out*.8)*sin(a),y,(19+5.6*t**.8+out)*cos(a)))
         rows.append(row)
     flap = grid(pelvis,'HipFlap',cloth,rows,False)
     flap.modifiers.new('Fabric','SOLIDIFY').thickness = SCALE*1.6

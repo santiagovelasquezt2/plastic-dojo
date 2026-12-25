@@ -47,6 +47,23 @@ for i, (who, image, (top, bottom, x), name) in enumerate(pairs):
     draw.text((x0+8, 8), name, fill='white')
     draw.text((x0+568, 8), f'OURS {who}', fill='white')
 board.save(out/'front_pairs.png')
+
+# Guard of 5bf 61.5 s. Same squeeze, same ruler: hat tip to the lower sole.
+if (out/'guard_duel.png').exists():
+    guard = Image.open(refs/'sel_guard.png').convert('RGB')
+    guard = guard.resize((round(guard.width*1.084), guard.height), Image.LANCZOS)
+    image = Image.open(out/'guard_duel.png').convert('RGB')
+    px = np.asarray(image).astype(int)
+    ys, xs = np.nonzero(np.abs(px-px[2, 2]).sum(2) > 40)
+    hat = xs[ys < ys.min()+30].mean()
+    pair = Image.new('RGB', (1500, H+110), '#1d1f24')
+    pair.paste(fit(guard, 220, 571, 514, 740), (0, 30))
+    pair.paste(fit(image, ys.min(), ys.max(), hat, 740), (760, 30))
+    pen = ImageDraw.Draw(pair)
+    pen.text((8, 8), 'REFERENCE 5bf 61.5', fill='white')
+    pen.text((768, 8), 'OURS duel', fill='white')
+    pair.save(out/'guard_pair.png')
+
 turns = Image.new('RGB', (6*400, 2*750))
 for r, who in enumerate(('duel', 'p2')):
     for k in range(6):
