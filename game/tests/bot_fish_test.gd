@@ -57,6 +57,14 @@ func _run() -> void:
 				_check(result.hash == replay.hash, "fresh 2v2 replay differs")
 		print("[BOTFISH] ", STAGES[stage], " points=", total)
 		_check(total > 0, "no live goals on " + STAGES[stage])
+	# Each difficulty also plays its own level. A goal takes the fish away
+	# for 3.84 s, so a mixed round above holds one goal and the better seat
+	# takes it: Easy got 2, 0 and 1 of them with three seed sets.
+	var bench: PackedScene = load("res://scenes/stages/%s.tscn" % STAGES[0])
+	for tier in 5:
+		var result := await _round(bench, 0, 0, false, tier)
+		digest.update(result.hash)
+		_check(result.points > 0, "no live goal for difficulty %d against its own level" % tier)
 	for key in [&"Chase fish", &"Carry fish", &"Shoot fish", &"Screen", &"Pass fish",
 			&"Intercept", &"Evade hazard"]:
 		_check(states.has(key), "missing live decision " + key)
@@ -69,7 +77,9 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dictionary:
+## `tier` from 0 gives all seats that difficulty. The default is the mixed
+## table of the lineup.
+func _round(level: PackedScene, stage: int, lineup: int, replay := false, tier := -1) -> Dictionary:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
 	root.add_child(viewport)
@@ -82,12 +92,17 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 	arena.bot_difficulty.assign([1, 0, 1, 2] if arena.team else
 			[(stage + lineup) % 5, (stage + 3) % 5, lineup + 1, 4])
 	arena.bot_seed = 29 if arena.team else 307 * stage + 59 * lineup + 11
+	if tier >= 0:
+		arena.bot_difficulty.assign([tier, tier, tier, tier])
+		arena.bot_seed = 4001 + 97 * tier
 	arena.mode_name = MODE
 	arena.seconds = SECONDS[stage]
 	viewport.add_child(arena)
 	var m: Fish = arena.mode
 	var label := "%s %dP team=%s seed=%d" % [STAGES[stage], n, arena.team, arena.bot_seed]
-	if lineup == 0:
+	if tier >= 0:
+		label += " difficulty=%d" % tier
+	elif lineup == 0:
 		_controls(BotWorld.new(arena.stage).snapshot(arena, []), stage)
 	var trace := HashingContext.new()
 	trace.start(HashingContext.HASH_SHA256)
@@ -174,7 +189,7 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 		points += expected[i]
 		if not replay:
 			scored[arena.bot_difficulty[i]] += expected[i] / 10
-	if not replay:
+	if not replay and tier < 0:
 		goals[lineup] += points / 10
 	print("[BOTFISH] ", label, " ", m.scores, " idle=", worst, " carry=", longest)
 	_check(m.winner >= 0 and not bad_credit, label + " rim crossing, thrower or shared total")
