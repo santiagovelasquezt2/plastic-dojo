@@ -163,6 +163,7 @@ func _hill(rate: int) -> void:
 	await _hill_cadence(rate)
 	for place: Array in HILLS:
 		await _hill_place(rate, place)
+	await _hill_routes(rate)
 
 
 ## Each tick on which P1's score changed during `seconds`, and the largest
@@ -227,29 +228,31 @@ func _hill_cadence(rate: int) -> void:
 # three spawn points in fighter heights: one on the hill where the old 3 H
 # hill at the stage origin did not reach, one for P2 off the hill (null = the
 # stage's own P2 spawn), and one on that old hill which reference does not score
-# (null = the old hill was in the air, or inside the reference hill).
+# (null = the old hill was inside the reference hill).
 const HILLS := [
 	# Audit O5. 1ueveCIqD-Q 38.4 s: the strip covers the paved lane between the
 	# benches, about 5.9 H. The old hill was 3.0 H wide.
 	["city_park", Vector2(-0.492, 0), 5.8, Vector2(1.95, .05), Vector2(2.95, .45), null],
 	# Audit O6. ItGUEhym2Q0 and gYKXwta95RE 633 s: the hanging beam in front of
-	# the stone face. The old hill was in the air at the stage origin.
-	["staring_forest", Vector2(-0.378, 2.867), 3.06, Vector2(.9, 2.95), null, null],
+	# the stone face. The old hill was on the floor below the beam.
+	["staring_forest", Vector2(-0.378, 2.867), 3.06, Vector2(.9, 2.95), null, Vector2(0, .1)],
 	# Audit O6. qrnCbBZ-pWc 1830 s and 7e9uzJ1p0DY 120 s: the left end of the
 	# upper balcony of the right tower. The old hill was on the low bridge.
 	["ninja_hideout", Vector2(2.147, 180.0 / 34), 2.46, Vector2(1.3, 5.35), null, Vector2(.4, .1)],
 ]
 
 
-## A match on another stage. Spawn points are in fighter heights.
-func _stage_arena(file: String, mode: String, p1: Vector2, p2: Variant = null) -> Node:
+## A match on another stage. Spawn points are in fighter heights. A null
+## point keeps the spawn of the stage.
+func _stage_arena(file: String, mode: String, p1: Variant, p2: Variant = null) -> Node:
 	var arena := MATCH.instantiate()
 	arena.mode_name = mode
 	arena.seconds = 30
 	arena.select_stage(load("res://scenes/stages/%s.tscn" % file))
 	# Staring Forest alone is authored in metres and drops the stage scale.
 	var unit := 1.7 if file == "staring_forest" else 1.0
-	arena.stage.get_node("SpawnP1").position = Vector3(p1.x, p1.y, 0) * unit
+	if p1 != null:
+		arena.stage.get_node("SpawnP1").position = Vector3(p1.x, p1.y, 0) * unit
 	if p2 != null:
 		arena.stage.get_node("SpawnP2").position = Vector3(p2.x, p2.y, 0) * unit
 	root.add_child(arena)
@@ -282,6 +285,104 @@ func _hill_place(rate: int, place: Array) -> void:
 		await physics_frame
 	_check(arena.fighters[0].grounded and arena.mode.holder == -1 and arena.hud.scores[0] == 0,
 			"%s: the old hill place does not score: %s" % [file, arena.hud.scores])
+	arena.free()
+
+
+## Hold `keys` until `done` is true for P1. The step fails after `limit` s.
+## The route checks are about the decks: loose gear leaves the round, because
+## a grab takes a pot on the deck above before it takes the deck.
+func _drive(arena: Node, keys: Array, done: Callable, limit: float, rate: int, what: String) -> void:
+	for key: Key in keys:
+		_hold(key, true)
+	var ticks := 0
+	while not done.call(arena.fighters[0]) and ticks < limit * rate:
+		await physics_frame
+		ticks += 1
+		for prop: Node in get_nodes_in_group(WeaponProp.GROUP):
+			if arena.is_ancestor_of(prop):
+				prop.queue_free()
+	for key: Key in keys:
+		_hold(key, false)
+	_check(ticks < limit * rate, "%s. P1 is at %s" % [what, arena.fighters[0].pelvis.global_position])
+
+
+## One press of the jump key.
+func _jump_key(rate: int) -> void:
+	_hold(KEY_W, true)
+	for tick in rate / 20:
+		await physics_frame
+	_hold(KEY_W, false)
+
+
+## The reference way up to a high deck. rACwTMDssIE 203 s, lesson card "Grabbing
+## Platforms": "GRAB the high platform [...] RELEASE by PRESSING X when
+## swinging upwards." A jump, a held grab that catches the deck above, then a
+## jump from the grip. `toward` is the stick direction on the way up.
+func _climb(arena: Node, rate: int, toward: Key, what: String) -> void:
+	await _drive(arena, [], func(f: Node) -> bool: return f.grounded and absf(f.pelvis.linear_velocity.x) < .4, 2.0, rate,
+			"%s: P1 stands below the deck" % what)
+	var below: float = arena.fighters[0].pelvis.global_position.y
+	await _jump_key(rate)
+	_hold(KEY_H, true)
+	await _drive(arena, [], func(f: Node) -> bool: return is_instance_valid(f.grip), 2.0, rate,
+			"%s: a jump and a held grab catch the deck above" % what)
+	if toward != KEY_NONE:
+		_hold(toward, true)
+	for tick in rate / 5:
+		await physics_frame
+	await _jump_key(rate)
+	_hold(KEY_H, false)
+	await _drive(arena, [], func(f: Node) -> bool: return f.grounded and f.pelvis.global_position.y > below + 3.0, 4.0, rate,
+			"%s: a jump from the grip puts P1 on the deck" % what)
+	if toward != KEY_NONE:
+		_hold(toward, false)
+
+
+## P1 must hold the hill and get a point within two seconds.
+func _takes_hill(arena: Node, rate: int, what: String) -> void:
+	var points: int = arena.hud.scores[0]
+	await _drive(arena, [], func(_f: Node) -> bool: return arena.mode.holder == 0 and arena.hud.scores[0] > points, 2.0, rate,
+			"%s: P1 holds the hill and scores" % what)
+
+
+## The reference hills on Staring Forest and Ninja Hideout are on high decks. A
+## jump needs the floor or a grip (there is no second jump in the air), so a
+## fighter must get from its own spawn to each hill with the reference moves.
+## Real keys move P1. P2 does not move.
+func _hill_routes(rate: int) -> void:
+	# gYKXwta95RE 633 s: the holder is on the hanging beam, 4.9 m above the
+	# floor. One climb from the floor below it.
+	var arena := _stage_arena("staring_forest", "King of the Hill", null)
+	var hill: Node3D = arena.mode.zone
+	await _drive(arena, [], func(f: Node) -> bool: return f.grounded, 2.0, rate, "forest: P1 stands at its spawn")
+	_check(arena.fighters[0].pelvis.global_position.y < hill.global_position.y - 2.5 and arena.mode.holder == -1,
+			"forest: the spawn is on the floor below the hill")
+	await _drive(arena, [KEY_D], func(f: Node) -> bool: return f.pelvis.global_position.x > hill.global_position.x - 1.4, 4.0, rate,
+			"forest: P1 walks below the beam")
+	await _climb(arena, rate, KEY_NONE, "forest")
+	await _takes_hill(arena, rate, "forest")
+	arena.free()
+	# The upper balcony of the right tower, 9.0 m above the floor. P1 starts
+	# on the left cliff. Two climbs: floor to the lower right balcony, then
+	# that balcony to the hill.
+	arena = _stage_arena("ninja_hideout", "King of the Hill", null)
+	hill = arena.mode.zone
+	await _drive(arena, [], func(f: Node) -> bool: return f.grounded, 2.0, rate, "ninja: P1 stands at its spawn")
+	_check(arena.fighters[0].pelvis.global_position.y < hill.global_position.y - 2.5 and arena.mode.holder == -1,
+			"ninja: the spawn is below the hill")
+	var at_tower := func(f: Node) -> bool:
+		var at: Vector3 = f.pelvis.global_position
+		return f.grounded and at.x > hill.global_position.x - 1.05 and at.y < 1.5
+	await _drive(arena, [KEY_D], at_tower, 10.0, rate, "ninja: P1 walks off the cliff and along the floor to the right tower")
+	await _climb(arena, rate, KEY_D, "ninja, lower balcony")
+	_check(arena.mode.holder == -1 and arena.hud.scores[0] == 0, "ninja: the lower balcony is not the hill")
+	# The hand goes ahead of the body: come to the hill side with the face to the left.
+	await _drive(arena, [KEY_D], func(f: Node) -> bool: return f.pelvis.global_position.x > hill.global_position.x + 3.75, 4.0, rate,
+			"ninja: P1 walks along the lower balcony")
+	await _drive(arena, [KEY_A], func(f: Node) -> bool: return f.pelvis.global_position.x < hill.global_position.x + 3.35, 4.0, rate,
+			"ninja: P1 turns below the hill")
+	await _climb(arena, rate, KEY_A, "ninja, upper balcony")
+	await _takes_hill(arena, rate, "ninja")
 	arena.free()
 
 
