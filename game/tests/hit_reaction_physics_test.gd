@@ -383,8 +383,8 @@ func _check_combo(side: int) -> void:
 	fast.lab.free()
 
 
-## KYnpr34hca0 17.651 to 18.385 s: the victim of a chain already moves back at up
-## to 1.6 m/s, takes the next blows and does not fall.
+## KYnpr34hca0 17.651 to 18.385 s: three blows of a chain push the victim back at
+## up to 1.6 m/s and the victim does not fall.
 func _check_moving_victim(side: int) -> void:
 	var got := {}
 	for shoes: String in ["at rest", "moving along", "planted"]:
