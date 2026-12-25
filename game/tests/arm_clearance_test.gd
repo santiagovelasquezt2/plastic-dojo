@@ -63,6 +63,7 @@ func _run() -> void:
 
 # Upper arm and forearm angles in the trunk's plane. 0 hangs down.
 func _pose(side: String, facing: int, upper: float, forearm: float, back := 0.0) -> void:
+	fighter.facing = facing
 	torso.global_basis = Basis(Vector3.UP, deg_to_rad(32 * facing))
 	var mirror := -1 if side == "L" else 1
 	var lean := Basis(Vector3.RIGHT, deg_to_rad(back))
