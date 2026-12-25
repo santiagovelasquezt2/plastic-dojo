@@ -6,6 +6,7 @@ extends SceneTree
 const OUTFITS := {
 	"p1": preload("res://scenes/characters/fighter_p1.tscn"),
 	"p2": preload("res://scenes/characters/fighter_p2.tscn"),
+	"p2_duel": preload("res://scenes/characters/fighter_p2_duel.tscn"),
 	"p3": preload("res://scenes/characters/fighter_p3.tscn"),
 	"p4": preload("res://scenes/characters/fighter_p4.tscn"),
 	"bao": preload("res://scenes/characters/master_bao.tscn"),
