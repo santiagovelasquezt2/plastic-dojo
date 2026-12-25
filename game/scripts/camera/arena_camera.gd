@@ -82,9 +82,15 @@ const BRAWL_FILL := 0.84
 const STACKED_PAD := 1.6 * H
 # Share of the tracking zoom speed left while the KO lens is moving, so the
 # two never stack into one lurch.
-const KO_TRACKING := 0.6
+const KO_TRACKING := 0.45
+# Fastest zoom-in of a KO shot, in ln per second. Reference's 4P push-in
+# p99 is 0.94 and its KO punch-in peaks at 1.03, so only a snap is limited: a
+# released visibility barrier must not drop the lens back onto its spring.
+const CLOSE_RATE := 1.1
 # A KO'd body eases out of the composition once its one-second focus ends.
 const KO_RELEASE := 0.30
+# Its visibility box takes longer: it can shrink by the width of the stage.
+const KO_BOX_RELEASE := 0.45
 
 class Subject:
 	var floor_y: float
@@ -138,6 +144,8 @@ var _ko_elapsed := KO_ZOOM_SECONDS
 # Lens value and tracked depth when the current KO zoom began.
 var _ko_from := 1.0
 var _ko_base := 0.0
+# Depth of the previous picture while the zoom-in limit applies, else 0.
+var _closing_from := 0.0
 var _age := 0.0
 var _kick_age := INF
 var _kick_base := 0.0
@@ -199,6 +207,7 @@ func set_fighters(fighters: Array) -> void:
 func frame_opening(force := false) -> void:
 	if force or _fighters.size() >= 3 or (_fighters.size() == 2 and not hold_opening):
 		_initialized = false
+		_closing_from = 0.0
 		_barrier_latched = false
 		_physics_process(0)
 		# Outside a physics tick, unproject_position otherwise sees the
@@ -244,6 +253,7 @@ func reset_tracking(center: Vector3) -> void:
 	_barrier_dv = 0.0
 	_barrier_latched = false
 	_dropping = false
+	_closing_from = 0.0
 	_shown = Vector3.INF
 	for fighter in _subjects.keys():
 		_unwatch(fighter)
@@ -318,11 +328,12 @@ func _impact(knockout: bool, fighter: Node3D) -> void:
 	var damage: int = subject.health - fighter.health
 	subject.health = fighter.health
 	if knockout:
-		subject.ko_left = KO_SECONDS + KO_RELEASE
+		subject.ko_left = KO_SECONDS + KO_BOX_RELEASE
 		# A second KO continues from the lens on screen instead of snapping it.
 		_ko_from = _ko_zoom()
-		if _ko_elapsed >= KO_ZOOM_SECONDS:
-			_ko_base = _center.z
+		# While pulled back, rebase at the depth on screen if tracking has since
+		# widened past the first KO's pull-back.
+		_ko_base = _center.z if _ko_from >= 1.0 else maxf(_ko_base, _center.z * _ko_from)
 		_ko_elapsed = 0.0
 		hold_opening = false
 		shake(true)
@@ -537,7 +548,8 @@ func _physics_process(dt: float) -> void:
 	for subject in framed:
 		if subject.health > 0:
 			continue
-		var hold := smoothstep(0.0, KO_RELEASE, subject.ko_left)
+		var hold := smoothstep(KO_BOX_RELEASE - KO_RELEASE, KO_BOX_RELEASE, subject.ko_left)
+		var box_hold := smoothstep(0.0, KO_BOX_RELEASE, subject.ko_left)
 		var belt := subject.belt
 		if alive_low.is_finite():
 			belt = belt.clamp(alive_low, alive_high).lerp(belt, hold)
@@ -547,8 +559,8 @@ func _physics_process(dt: float) -> void:
 			var bottom := subject.bottom
 			var top := subject.top
 			if alive_safe_low.is_finite():
-				bottom = bottom.clamp(alive_safe_low, alive_safe_high).lerp(bottom, hold)
-				top = top.clamp(alive_safe_low, alive_safe_high).lerp(top, hold)
+				bottom = bottom.clamp(alive_safe_low, alive_safe_high).lerp(bottom, box_hold)
+				top = top.clamp(alive_safe_low, alive_safe_high).lerp(top, box_hold)
 			_safe_low = _safe_low.min(bottom)
 			_safe_high = _safe_high.max(top)
 
@@ -602,8 +614,13 @@ func _physics_process(dt: float) -> void:
 		var depth := minf(max_distance, _ko_depth())
 		var kick := _shake_offset(dt, depth)
 		global_position = Vector3(_center.x, _center.y, depth) + kick
+		var floor_z := _closing_from * exp(-CLOSE_RATE * dt)
 		if fighters.size() >= 3 or _duel:
-			_keep_in_view(dt)
+			_keep_in_view(dt, floor_z)
+		global_position.z = maxf(global_position.z, floor_z)
+		# Past the KO zoom the limit stays only until the shot has caught up.
+		var limited := _ko_elapsed < KO_ZOOM_SECONDS or global_position.z <= floor_z + 0.0001
+		_closing_from = global_position.z if limited else 0.0
 		_shown = global_position - kick
 
 
@@ -636,7 +653,8 @@ static func _soft_clamp_range(value: float, lo: float, hi: float, cushion: float
 
 # Limit spring lag and the transient KO punch-in smoothly without brick-wall
 # snaps. Work in the optical plane so Glade offsets count towards the margins.
-func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
+# The room for panning counts any extra depth the zoom-in limit (floor_z) holds.
+func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 	if not _safe_low.is_finite():
 		return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
@@ -661,7 +679,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	var z_cushion := maxf(0.06 * z_need, 0.35) if (_brawl or _duel) else 0.0
 	var z_soft := _soft_min_bound(global_position.z, z_need, z_cushion)
 	var depth := clampf(z_soft, 0.0 if _duel else min_distance, max_distance)
-	var height := depth * aperture
+	var height := maxf(depth, floor_z) * aperture
 	var half_width := height * aspect * (0.5 * width_frac)
 	var mid := (_safe_low + _safe_high) * .5
 	var room_x := maxf(0.0, half_width - span.x * .5)

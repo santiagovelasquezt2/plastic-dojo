@@ -17,6 +17,7 @@ const MAX_SPEED := 36.0
 const OPEN_STEP := 0.15
 # Spring peak speed D*omega/e for a 2-3 m reveal is under 12 m/s; a hard clamp is a one-tick jump.
 const RELEASE_SPEED := 12.0
+const CLOSE_RATE := 1.15
 # About one pixel at 720p and 10 m depth (0.63 * 10 / 720).
 const PIXEL := 0.009
 
@@ -105,6 +106,7 @@ func _run() -> void:
 			_ko(count, true)
 			_all_ko(count)
 			_ring_out(count)
+			_launch_ko(count)
 			if count > 2:
 				_double_ko(count)
 			_winner(count)
@@ -124,6 +126,7 @@ func _run() -> void:
 	tag = "glade"
 	await _opening("glade", 2, "King of the Hill")
 	await _double_opening()
+	await _presentation()
 	await _solo(Game.Mode.SURVIVAL, "survival")
 	await _solo(Game.Mode.ACROBATICS, "acrobatics")
 	if failures == 0:
@@ -323,6 +326,48 @@ func _all_ko(count: int) -> void:
 	_check(moved < 0.001 and _finite(), "all KO %dP holds the picture" % count, "moved %.3f m" % moved)
 
 
+# KO'd by a launching hit in play: the body flies, lands and its focus runs out
+# before the 1.2 s respawn. The lens must neither jump nor slam shut behind it.
+func _launch_ko(count: int) -> void:
+	for v0: Vector2 in [Vector2(6, 3), Vector2(9, 9), Vector2(12, 6), Vector2(16, 4)]:
+		for side: float in [-1.0, 1.0]:
+			_make(count)
+			_settle(3.0)
+			var label := "launch KO %dP %s" % [count, str(v0 * Vector2(side, 1))]
+			var victim: Rig = fighters[count - 1]
+			var p := victim.global_position
+			var v := Vector3(v0.x * side, v0.y, 0)
+			victim.health = 0
+			victim.knocked_down = true
+			victim.grounded = false
+			victim._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
+			victim.impact.emit(true)
+			var worst := 0.0
+			var closing := 0.0
+			var at := 0
+			var lost := 0
+			for i in 2 * hz:
+				v.y -= 9.8 * dt
+				p += v * dt
+				if p.y < floor_y + 0.3:
+					p.y = floor_y + 0.3
+					v = Vector3.ZERO
+				victim.place(p)
+				var previous := cam.global_position
+				_tick()
+				worst = maxf(worst, cam.global_position.distance_to(previous))
+				var rate := log(previous.z / cam.global_position.z) / dt
+				if rate > closing:
+					closing = rate
+					at = i
+				for k in count - 1:
+					lost += 0 if _framed(fighters[k]) else 1
+			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m in one tick" % worst)
+			# Reference's fastest KO push-in is 1.148 in 12 ticks, 1.03/s at its peak.
+			_check(closing <= CLOSE_RATE, label + " zoom-in rate", "%.2f/s at %.2f s" % [closing, at * dt])
+			_check(lost == 0, label + " survivors framed", "%d fighter-ticks lost" % lost)
+
+
 # Two KOs less than one KO zoom (1.5 s) apart, at every phase of the lens.
 func _double_ko(count: int) -> void:
 	for gap: float in [0.1, 0.3, 0.6, 0.85, 1.2]:
@@ -349,8 +394,19 @@ func _ring_out(count: int) -> void:
 			_make(count)
 			_settle(2.0)
 			var label := "live ring-out %dP %+d %.0f m" % [count, int(side), dist]
-			fighters[0].place(_home(side * (edge + dist)))
-			_settle(3.0)
+			# Fly out at MAX_SPEED's 15 m/s launch, then on; the far cases finish by teleport.
+			var worst := 0.0
+			for i in 4 * hz:
+				var x := minf(absf(fighters[0].global_position.x - origin) + 15.0 * dt, edge + dist)
+				var jumped := x > edge + 20.0
+				if jumped:
+					x = edge + dist
+				fighters[0].place(_home(side * x))
+				var previous := cam.global_position
+				_tick()
+				if not jumped:
+					worst = maxf(worst, cam.global_position.distance_to(previous))
+			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m in one tick" % worst)
 			_check(_finite() and cam.global_position.z <= cam.max_distance + 0.001, label + " bounded")
 			_check(absf(cam.global_position.x - origin) <= edge + 0.05, label + " camera inside kill_x",
 					"camera x %.2f, edge %.2f" % [cam.global_position.x - origin, edge])
@@ -715,8 +771,14 @@ func _pit(name: String) -> void:
 	var shift := Vector3(0, -2.0 * H - 0.2 - victim.pelvis.global_position.y, 0)
 	var stage_node: Node3D = arena.stage
 	if stage_node.has_method("is_out_of_bounds"):
+		# The side limit can lie well past kill_x, which frames the camera.
 		var kx: float = stage_node.kill_x
-		shift = Vector3(stage_node.global_position.x + kx + 0.2 - victim.pelvis.global_position.x, 0, 0)
+		var at: Vector3 = victim.pelvis.global_position
+		at.x = stage_node.global_position.x + kx + 0.2
+		while not stage_node.is_out_of_bounds(at) and kx < 100.0:
+			kx += 1.0
+			at.x += 1.0
+		shift = Vector3(at.x - victim.pelvis.global_position.x, 0, 0)
 	for part: RigidBody3D in victim.bodies.values():
 		part.global_position += shift
 		part.linear_velocity = Vector3.ZERO
@@ -739,6 +801,22 @@ func _pit(name: String) -> void:
 	_check(seen.count(true) == 1, "pit emits exactly one impact(true)", "got %s" % str(seen))
 	_check(focused, "pit starts the camera KO focus")
 	_check(worst <= MAX_SPEED * dt, "pit KO camera step", "%.3f m > %.3f m" % [worst, MAX_SPEED * dt])
+	arena.free()
+
+
+# KOTH leaves the hill out of the shot, and each marker sits over the drawn head.
+func _presentation() -> void:
+	var arena = await _arena("glade", 2, "King of the Hill")
+	_check(not arena.mode.focus.is_empty() and arena.camera.objectives.is_empty(), "KOTH does not frame the hill")
+	for i in hz / 2:
+		await physics_frame
+	await process_frame
+	arena._process(0.0)
+	for i in 2:
+		var head: Node3D = arena.fighters[i].bodies.Head
+		var above := head.get_global_transform_interpolated().origin + Vector3.UP * 0.55
+		var gap: float = (arena.hud._markers[i + 1] as Vector2).distance_to(arena.camera.unproject_position(above))
+		_check(gap < 0.5, "marker P%d on the drawn head" % (i + 1), "%.2f px off" % gap)
 	arena.free()
 
 
