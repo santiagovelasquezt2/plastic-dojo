@@ -170,7 +170,7 @@ static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: 
 			if spans:
 				# 4FB 1064: the skirt is one smooth bell. A sash is shorter and stiffer.
 				# Both hang from the belt and tilt until the hem rests on the thigh.
-				var hang := 0.75 * smoothstep(238.0, 294.0, y) if skirt else 0.78 * smoothstep(233.0, 267.0, y)
+				var hang := 0.62 * smoothstep(238.0, 294.0, y) if skirt else 0.78 * smoothstep(233.0, 267.0, y)
 				# At the hip they lie on the leg. They bend at least as far as it does.
 				var hip := smoothstep(0.5, 1.1, absf(atan2(v.x, v.z)))
 				leg = lerpf(hang, maxf(hang, leg), hip * (0.6 if skirt else 1.0))

@@ -181,7 +181,7 @@ def sweep(parent,name,mat,keys,axis=(1,0,0),steps=4,n=12,flute=0):
 ink = material('Socket umber', '#69402b', .43)
 skin = material('Honey vinyl', '#c79661', .333)
 limb = material('Honey vinyl', '#dc9a45', .333) # G 40.75: arms and shins are yellower than the head.
-palm = material('Hand vinyl', '#9a6031', .42)
+palm = material('Hand vinyl', '#dc9a45', .42) # G 40.75: one tan from the forearm to the knuckles.
 bronze = material('Foot patina', '#a05b22', .415)
 whisker = material('Whisker', '#efd5ca', .429)
 amber = material('Golden temple', '#bb884f', .46)

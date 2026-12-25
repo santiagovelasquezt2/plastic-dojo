@@ -1106,9 +1106,9 @@ def wrap_outfit():
             fold += 3*exp(-((crease-.21)/.22)**2)
             # Keep the underlap behind the returning outside hem.
             tucked = 2.6*exp(-((a-.51)/.74)**4)
-            return x,y+t*(1.72*sin(4*a)-4.2*max(0,cos(a))**14),z+(.59*fold-tucked)*cos(a)
-        loft(pelvis,'Pleats',coat,[(236,23,20),(241,26,23),(264,34,27),
-             (281,38.6,29.4),(287,39.6,30.4),(291.5,38.8,29.6),(294.2,35.6,26.4),(294,31,22),(291,27,19)],5,72,pleats)
+            return x,y+t*(1.72*sin(4*a)-2.9*max(0,cos(a))**12),z+(.59*fold-tucked)*cos(a)
+        loft(pelvis,'Pleats',coat,[(236,23,20),(241,26,22),(264,34,24.2),
+             (277.6,37.5,25),(280.6,39,26.6),(287,39.4,27.1),(291.5,39,26.8),(294.2,35.6,24),(294,31,20),(291,27,17)],5,72,pleats)
         # The overlapping skirt hangs from the obi and turns under toward
         # the right hip. Its free edge shadows the pleats underneath.
         rows = []
@@ -1117,16 +1117,17 @@ def wrap_outfit():
             for u in np.linspace(0,1,31):
                 a = wrap_edge(t)+u*(1.8-.4*t*t)
                 radius = 24+13*sin(1.45*t)
-                fold = 2.07*sin(14*a-3*t)*exp(-2.8*t)+1.44*sin(8*t+2*a)+.36*cos(7*a+22*t)
+                fold = 2.07*sin(14*a-3*t)*exp(-2.8*t)+0.6*sin(8*t+2*a)+.36*cos(7*a+22*t)
                 fold += 1.6*exp(-((t+.26*u-.8)/.18)**2)
                 # The hem balloons over the thigh, then turns back under itself.
-                bubble = 2.6*exp(-((t-.84)/.13)**2)-5.5*max(0,(t-.9)/.1)**2
+                # 4FB 1064: the hem is a thick band turned up on the outside.
+                bubble = 1.7/(1+math.exp(-(t-.76)/.02))-5.5*max(0,(t-.9)/.1)**2
                 # A full rounded lip stands along the edge.
                 bubble += 1.5*exp(-((u-.09)/.09)**2)*min(1,4*t)
-                bubble -= 1.6*exp(-((t+.3*u-.62)/.07)**2)
-                z = (25.91+8.7*sin(1.6*t)+fold+bubble)*cos(a) + 2.62*sin(t*pi)
+                bubble -= .7*exp(-((t+.3*u-.62)/.07)**2)
+                z = (24.6+4.6*sin(1.6*t)+fold+bubble)*cos(a) + 1.2*sin(t*pi)
                 # G 34: the hem lifts into a notch where the two halves meet.
-                notch = 3.6*exp(-((a-.12)/.2)**2)*t**5
+                notch = 2.2*exp(-((a-.12)/.2)**2)*t**5
                 row.append((radius*sin(a)+1,236+54*t+3.5*sin(pi*u)*t-notch,z))
             rows.append(row)
         overlap = grid(pelvis,'WrapFold',coat,rows,False)
@@ -1222,7 +1223,7 @@ def alternate_leg(s,side):
     if pink:
         ankle = material('Sandal strap','#75411e',.45)
     # G 34: her ankle ball is bare skin under a dark ring.
-    joint(foot,'Ankle',material('BareFeet','#e6b689',.5) if pink else ankle,(5.9 if slot == 4 and not kit else 6.6) if slot >= 3 else 7.3,44,1.2 if slot >= 3 else .8,side,(7*s,383-KNEE,-4))
+    joint(foot,'Ankle',material('BareFeet','#e6b689',.5) if pink else ankle,(5.1 if slot == 4 and not kit else 6.6) if slot >= 3 else 7.3,44,1.2 if slot >= 3 else .8,side,(7*s,383-KNEE,-4))
 
     def folds(x,y,z,a):
         if slot == 2:
@@ -1288,7 +1289,7 @@ def alternate_leg(s,side):
         else:
             # cOZ 39.62: a pale band, then a slim dark ankle down into the shoe.
             loft(shin,'AnkleTrim',edge,[(373,8,8,26*s),(376,7.7,7.7,26*s),(377.2,7,7,26*s),(377.4,5,5,26*s)],2,28)
-            loft(shin,'AnklePeg',ankle,[(376,6,6,26*s),(381,5.9,5.9,26*s),(383,5.4,5.4,26*s)],2,24)
+            loft(shin,'AnklePeg',ankle,[(376,5.6,5.6,26*s),(383,5.6,5.6,26*s),(385,5.3,5.3,26*s)],2,24)
 
     if kit:
         slip_on(foot,s)
@@ -1323,11 +1324,11 @@ def alternate_leg(s,side):
         # cOZ 39.62: a low slope from the ankle to the toe, with one raised
         # band across it that ends in a lip above the toe cap.
         def vamp(x,y,z,a):
-            band = .5*(math.tanh((z-12)/.9)-math.tanh((z-21)/.5))*(.55+.45*min(1,max(0,(z-12)/9)))*min(1,max(0,(414-y)/5))
-            return turnout(x+1.7*band*sin(a),y-3.3*band,z+.9*band,a)
-        loft(foot,'Instep',shoe,[(386.4,5,5.4,26*s),(388,6.2,6.4,26*s),(394,6.6,7,26*s,.3),
-             (400,7.9,9.6,26.6*s,2.2),(405,10.4,14.6,27.8*s,5.4),(409,13.6,19.2,28.8*s,8.4),
-             (412.4,15.2,21.2,29*s,9.8),(414.6,15.4,21.4,29*s,10),(416,14.4,20.6,29*s,10)],9,64,vamp)
+            band = .5*(math.tanh((z-12)/.45)-math.tanh((z-20.5)/.45))*min(1,max(0,(415-y)/4))
+            return turnout(x+1.2*band*sin(a),y-1.9*band,z+.7*band,a)
+        loft(foot,'Instep',shoe,[(385.4,4.9,5.3,26*s),(386.6,5.8,6.2,26*s),(391,6.2,6.9,26*s,.5),
+             (397,7.6,10,26.6*s,2.8),(401,9.6,14,27.4*s,5.4),(405,11.8,17.6,28*s,7.8),
+             (409,13.8,20.4,28.8*s,9.3),(412.4,15.1,21.5,29*s,10),(414.6,15.4,21.6,29*s,10),(416,14.4,20.6,29*s,10)],10,72,vamp)
         loft(foot,'Sole',sole,[(414.2,14,21,29*s,10),(415.2,18.1,23.6,29*s,10),(418,17.9,23.4,29*s,10),
              (420,13.7,22,29*s,10)],1,24,turnout)
         return
