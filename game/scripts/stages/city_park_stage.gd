@@ -106,6 +106,9 @@ func _ready() -> void:
 	$Floor.physics_material_override = PhysicsMaterial.new()
 	$Floor.physics_material_override.friction = 0.78
 	Contacts.seal_walls($Walls)
+	# The houses carry the tiles, so they must not grip harder than the roofs.
+	$Walls.physics_material_override = PhysicsMaterial.new()
+	$Walls.physics_material_override.friction = 0.30
 	$Floor/Lane.disabled = true
 	var path := PackedVector2Array([Vector2(-248, 0) / SCALE_PX, Vector2(185, 0) / SCALE_PX])
 	if hill_rise > 0:

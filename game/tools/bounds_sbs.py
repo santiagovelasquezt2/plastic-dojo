@@ -19,6 +19,8 @@ PLATES = {
 }
 COLOURS = {"wall": (255, 60, 60), "floor": (60, 255, 90), "deck": (255, 225, 40), "water": (70, 150, 255)}
 SIZE = (960, 540)
+# V1 was filmed with a black border. Fractions of the plate that hold the picture.
+PICTURE = {"village": (0.049, 0.06, 0.951, 0.94)}
 
 
 def overlay(image, shapes):
@@ -43,7 +45,12 @@ def main():
         sheet = Image.new("RGB", (SIZE[0] * 2, SIZE[1] + 30), (15, 15, 15))
         pair = [ROOT / plate, out / "src" / f"{stage}.png"]
         for column, source in enumerate(pair):
-            image = Image.open(source).convert("RGB").resize(SIZE)
+            image = Image.open(source).convert("RGB")
+            if column == 0 and stage in PICTURE:
+                box = PICTURE[stage]
+                image = image.crop((int(box[0] * image.width), int(box[1] * image.height),
+                                    int(box[2] * image.width), int(box[3] * image.height)))
+            image = image.resize(SIZE)
             sheet.paste(overlay(image, data[stage]["shapes"]), (column * SIZE[0], 30))
         text = ImageDraw.Draw(sheet)
         text.text((12, 9), f"REFERENCE console - {stage} - our colliders drawn on top", fill="white")

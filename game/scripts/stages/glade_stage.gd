@@ -215,32 +215,42 @@ class Contacts:
 		return true
 
 	# A limb driven into a corner by the joint motors can stay inside a solid
-	# after the solver has given up. Steer it back out of the face it entered.
-	# Ordinary contacts resolve sooner and never reach this.
+	# after the solver has given up, or end up under a thin floor. Steer it back
+	# out of the face it went through. Ordinary contacts resolve sooner.
 	const LIMB_GRACE := 0.05 # s
 	const LIMB_EXIT := 3.0 # m/s
+	const LIMB_REACH := 1.0 # m. A longer step is a teleport.
 
 	static func expel_limbs(fighter: ActiveRagdollFighter, dt: float) -> void:
-		var held := is_instance_valid(fighter.held_by) or is_instance_valid(fighter.carrying) or is_instance_valid(fighter.grip)
+		var free := not (is_instance_valid(fighter.held_by) or is_instance_valid(fighter.carrying) or is_instance_valid(fighter.grip))
 		var space := fighter.get_world_3d().direct_space_state
+		var hip := fighter.pelvis.global_position
 		var probe := PhysicsPointQueryParameters3D.new()
 		probe.collision_mask = ActiveRagdollFighter.WORLD
 		for part in fighter._parts:
 			var p := part.global_position
+			var outside: Vector3 = part.get_meta(&"_outside", p)
 			probe.position = p
-			if held or space.intersect_point(probe, 1).is_empty():
+			var embedded := not space.intersect_point(probe, 1).is_empty()
+			var entry := {}
+			if not outside.is_equal_approx(p) and outside.distance_to(p) < LIMB_REACH:
+				entry = _world_ray(space, outside, p)
+			# A limb the hip can see has only gone round an edge.
+			if not embedded and (entry.is_empty() or _world_ray(space, hip, p).is_empty()):
 				part.set_meta(&"_outside", p)
 				part.set_meta(&"_inside_t", 0.0)
 				continue
+			if not free:
+				continue # The grip owns the pose. Keep the last clear point.
 			var inside: float = part.get_meta(&"_inside_t", 0.0) + dt
 			part.set_meta(&"_inside_t", inside)
-			var outside: Vector3 = part.get_meta(&"_outside", p)
-			if inside < LIMB_GRACE or outside.is_equal_approx(p):
-				continue
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(outside, p, ActiveRagdollFighter.WORLD))
-			if not hit.is_empty():
-				var normal: Vector3 = hit.normal
+			if inside >= LIMB_GRACE and not entry.is_empty():
+				var normal: Vector3 = entry.normal
 				part.linear_velocity += normal * maxf(0.0, LIMB_EXIT - part.linear_velocity.dot(normal))
+				fighter.set_meta(&"limb_exits", int(fighter.get_meta(&"limb_exits", 0)) + 1)
+
+	static func _world_ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
+		return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, ActiveRagdollFighter.WORLD))
 
 	# Put the whole body back in its standing bind pose. The pose at the moment
 	# of rescue can be stretched or folded, which would leave limbs in the floor.
@@ -274,6 +284,8 @@ class Contacts:
 				var joint := fighter._parts[parent].global_transform * (fighter._anchors[i] - fighter._rest[parent])
 				at.origin = joint + at.basis * (fighter._rest[i] - fighter._anchors[i])
 			_place(fighter._parts[i], at)
+			fighter._parts[i].set_meta(&"_outside", at.origin)
+			fighter._parts[i].set_meta(&"_inside_t", 0.0)
 		for i in gear.size():
 			_place(prop._parts[i], hand.global_transform * gear[i])
 		fighter._prev_pelvis_y = hip.y

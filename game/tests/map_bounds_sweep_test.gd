@@ -38,6 +38,8 @@ class Case:
 	var prop: WeaponProp
 	var parts: Array = []
 	var inside := {}
+	var under := {} # part -> [height of the solid top it crossed, ticks below it]
+	var seen := {} # part -> position last tick
 	var faults := {}
 	var legal_ko := false
 	var last := Vector3.INF
@@ -112,7 +114,7 @@ func _span(stage: Node3D, label: String) -> Vector2:
 		if not hit.is_empty():
 			span[0 if side < 0 else 1] = hit.position.x
 	assertions += 1
-	if label != "whale_restaurant" and not (is_finite(span.x) and is_finite(span.y)):
+	if label not in OPEN and not (is_finite(span.x) and is_finite(span.y)):
 		failed += 1
 		printerr("[MAP_SWEEP] FAIL %s has an open side %s" % [label, span])
 	return span
@@ -255,7 +257,8 @@ func _supported(case: Case, stage: Node3D) -> bool:
 	# Draped over a deck edge: the hip hangs past it while a limb rests on top.
 	for part: RigidBody3D in case.parts:
 		var p := part.global_position
-		if not _ray(space, p, p + Vector3.DOWN * 0.35, 1 | 2 | 256).is_empty():
+		var rest := _ray(space, p, p + Vector3.DOWN * 0.35, 1 | 2 | 256)
+		if not rest.is_empty() and rest.normal.y > 0.5:
 			return true
 	return false
 
@@ -301,6 +304,19 @@ func _watch(case: Case, stage: Node3D, label: String, span: Vector2) -> void:
 		query.collision_mask = 1
 		var deep := not space.intersect_point(query, 1).is_empty()
 		case.inside[part] = case.inside.get(part, 0) + 1 if deep else 0
+		# A thin floor hides a limb that went right through, so follow crossings.
+		var was: Vector3 = case.seen.get(part, p)
+		case.seen[part] = p
+		if p.y < was.y and case.fighter:
+			var top := _ray(space, was, p, 1)
+			if not top.is_empty() and top.normal.y > 0.5 and not case.under.has(part):
+				case.under[part] = [top.position.y, 0]
+		if case.under.has(part):
+			case.under[part][1] += 1
+			if p.y > case.under[part][0] or case.fighter.pelvis.global_position.y < case.under[part][0]:
+				case.under.erase(part)
+			elif case.under[part][1] >= roundi(EMBED * hz):
+				case.faults["%s under a floor" % part.name] = true
 		if case.inside[part] >= roundi(EMBED * hz):
 			case.faults["%s inside a solid" % part.name] = snappedf(case.inside[part] / float(hz), 0.01)
 	if case.fighter:
@@ -309,7 +325,8 @@ func _watch(case: Case, stage: Node3D, label: String, span: Vector2) -> void:
 		if case.fighter.health <= 0 and not case.legal_ko:
 			var hip := case.fighter.pelvis.global_position
 			# Rescues are counted above, so a KO below an open stage is a side fall.
-			case.legal_ko = label in OPEN and hip.y < 0
+			# It must be in the open: a floor overhead means it went through.
+			case.legal_ko = label in OPEN and hip.y < 0 and _ray(space, hip + Vector3.UP * 20, hip, 1).is_empty()
 			if not case.legal_ko:
 				case.faults["KO"] = true
 	elif is_instance_valid(case.prop) and label not in OPEN and case.prop.global_position.y < -0.6:

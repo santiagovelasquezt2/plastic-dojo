@@ -17,7 +17,7 @@ const SEGMENTS := [
 	["Floor",490,282.88,528,259.2], ["Floor",528,259.2,552,246], ["Floor",552,246,608,240]],
 	[["Floor",73,325,504,325],
 	 ["LeftRoof",0,157,102,204], ["RightRoof",475,207,640,147]],
-	[["Floor",205,318,277,318], ["Floor",282,316,359,311], ["Floor",362,310,401,310],
+	[["Floor",205,318,277,318], ["Floor",282,316,359,311], ["Floor",362,310,401,310], ["Floor",401,310,469,310],
 	["LeftCliff",116,249,211,249], ["LowerLeft",210,179,281,183], ["UpperLeft",208,74,292,80],
 	["LowerRight",379,224,519,224], ["UpperRight",351,134,499,134],
 	["LeftBar",295,106,309,109], ["RightBar",325,112,348,117]]
@@ -104,10 +104,19 @@ func _profiles() -> void:
 
 func _bounds() -> void:
 	for side in [-1, 1]:
-		var end := Vector3(side * stage.kill_x, 5.5, 0)
+		# The Hideout is open: no wall in the air, and no KO before the fall.
+		var open := &"OPEN_LIMIT" in stage
+		var end := Vector3(side * (stage.OPEN_LIMIT if open else stage.kill_x), 5.5, 0)
 		var hit := _ray(stage.to_global(Vector3.UP * 5.5), stage.to_global(end), 1)
-		_check("wall/%d" % side, hit.get("collider") == stage.get_node("Walls")
-			and hit.normal.x * side < -0.99, hit)
+		if open:
+			_check("open_air/%d" % side, hit.is_empty(), hit)
+			var flyer := _spawn(stage.to_global(Vector3(side * (stage.kill_x + 0.6), 5.5, 0)))
+			await _wait(4)
+			_check("flight/%d" % side, flyer.health == 100, flyer.pelvis.global_position)
+			flyer.free()
+		else:
+			_check("wall/%d" % side, hit.get("collider") == stage.get_node("Walls")
+				and hit.normal.x * side < -0.99, hit)
 		var escaped := _spawn(stage.to_global(end + Vector3.RIGHT * side * 0.1))
 		var ko := []
 		escaped.impact.connect(func(dead): ko.append(dead))

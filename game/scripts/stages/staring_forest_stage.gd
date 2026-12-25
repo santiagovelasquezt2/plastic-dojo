@@ -153,12 +153,13 @@ class StageContacts extends Node:
 
 	func _physics_process(dt: float) -> void:
 		var stage := get_parent() as Node3D
+		var limit: float = stage.OPEN_LIMIT if &"OPEN_LIMIT" in stage else stage.kill_x
 		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
 			if f.get_world_3d() != stage.get_world_3d() or not f.can_process() or f.health <= 0:
 				continue
 			var p := f.pelvis.global_position
 			var local := stage.to_local(p)
-			if local.y < stage.kill_y or absf(local.x) > stage.kill_x:
+			if local.y < stage.kill_y or absf(local.x) > limit:
 				f._interrupt()
 				f.health = 0
 				f.impact.emit(true)
