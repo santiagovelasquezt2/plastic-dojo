@@ -928,14 +928,11 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3)
 			var transfer := clampf(absf(velocity.x) * mass * 1.8 / target._mass, .5, 3.5)
 			return target.receive_hit(_source, 10, Vector3.RIGHT * side * transfer, true, false,
 					ActiveRagdollFighter.HitTier.LIGHT, Vector3.ZERO, side * 4.25)
-		if tumble_on_hit:
+		# Reference takes the target off its feet in all three clear throws. A pot
+		# into the legs trips it into a low tumble (rAC 3904). One into the trunk,
+		# arms or head puts it on its back (rAC 3801, 4019), as a direct throw does.
+		if tumble_on_hit or body.name.begins_with("Shin") or body.name.begins_with("Thigh"):
 			return target.receive_pop(_source, 10, Vector3(side * 1.5, 2.45, 0), true)
-		# Only the belly-height push gives a short, planted recoil.
-		# Direct ceramic hits retain the knockdown and supine recovery.
-		ceramic = false
-		tier = ActiveRagdollFighter.HitTier.LIGHT
-		slide = side * 1.1
-		launch = Vector3.RIGHT * slide
 	elif kind == &"staff":
 		if _skimming and target.grounded:
 			tier = ActiveRagdollFighter.HitTier.LIGHT
