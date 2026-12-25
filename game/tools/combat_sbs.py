@@ -1,0 +1,67 @@
+"""Reference-left / ours-right strips for the combat lane.
+python3 game/tools/combat_sbs.py SHEET REFERENCE_DIR OURS_DIR OUT.jpg
+Reference stills are single decoded frames named by source and frame number.
+The pot pickup is aligned on the start of the reach (3957, our tick 4).
+Both sides are cropped to the same multiple of standing height."""
+import sys
+from PIL import Image, ImageDraw, ImageFont
+import numpy as np
+
+FONT = ImageFont.load_default(17)
+# label, reference still, our tick, reference standing height in px, optional reference centre
+SHEETS = {
+    'pot': ('pot_turn', [('reach +5', 'T3962', 9, 178), ('reach +8', 'T3965', 12, 178),
+                         ('reach +14', 'T3971', 18, 178), ('reach +17', 'T3974', 21, 178),
+                         ('reach +20', 'T3977', 24, 178),
+                         ('carry', 'T3986', 30, 178), ('deepest draw', 'T4003', 42, 178), ('swing', 'T4006', 44, 178),
+                         ('release', 'T4008', 46, 178), ('+3', 'T4011', 48, 178), ('+5 knee peak', 'T4013', 51, 178),
+                         ('+8', 'T4016', 54, 178)]),
+    'chain': ('chain', [('jab, full', 'T6586', 14, 273), ('cross, wind-up', 'T6593', 24, 273), ('cross, full', 'T6596', 28, 273),
+                        ('cross, held', 'T6605', 36, 273), ('uppercut, low', 'T6545', 44, 273),
+                        ('uppercut, rising', 'T6549', 46, 273), ('uppercut, full', 'T6555', 52, 273),
+                        ('uppercut, return', 'T6563', 58, 273)]),
+    'heavy_punch': ('heavy_punch', [('wind-up', 'T2655', 2, 200), ('contact', 'T2659', 6, 200),
+                                    ('held', 'T2662', 10, 200), ('follow-through', 'T2676', 20, 200)]),
+    'throw': ('throw', [('wind-up', 'Q10288', 60, 266, (636, 400)), ('deepest', 'Q10294', 68, 266, (678, 400)),
+                        ('swing', 'Q10299', 74, 266, (650, 430)), ('release', 'Q10306', 80, 266, (610, 405)),
+                        ('+5', 'Q10311', 86, 266, (565, 410)), ('guard', 'Q10316', 90, 266, (488, 410))]),
+}
+
+
+def hat_and_trousers(im):
+    a = np.asarray(im).astype(int)
+    pink = (a[..., 0] > 140) & (a[..., 1] < 90) & (a[..., 2] > 80)
+    blue = (a[..., 2] > 130) & (a[..., 0] < 90) & (a[..., 1] < 140)
+    blue[:250], pink[:250] = False, False  # the HUD row has blue chi orbs
+    best = np.argwhere(blue)
+    cx, cy = np.median(best[:, 1]), np.median(best[:, 0])
+    near = np.argwhere(pink | blue)
+    near = near[(abs(near[:, 1] - cx) < 110) & (abs(near[:, 0] - cy) < 170)]
+    return float(np.percentile(near[:, 1], [3, 97]).mean()), float(np.percentile(near[:, 0], [3, 97]).mean())
+
+
+def main():
+    move, pairs = SHEETS[sys.argv[1]]
+    size, cols = 250, 4
+    rows = (len(pairs) + cols - 1) // cols
+    sheet = Image.new('RGB', (cols * (2 * size + 10), rows * (size + 26)))
+    draw = ImageDraw.Draw(sheet)
+    for i, (label, still, tick, height, *centre) in enumerate(pairs):
+        im = Image.open(f'{sys.argv[2]}/{still}.jpg').convert('RGB')
+        x, y = centre[0] if centre else hat_and_trousers(im)
+        half = height * .85
+        left = im.crop((int(x - half), int(y - half), int(x + half), int(y + half))).resize((size, size), 3)
+        ours = Image.open(f'{sys.argv[3]}/{move}/t{tick:03d}.jpg').convert('RGB')
+        # The probe camera sees 3.4 m from top to bottom, centred just above the
+        # hips, and a standing fighter is 1.70 m.
+        cx, cy = ours.size[0] / 2, ours.size[1] / 2
+        h = ours.size[1] / 3.4 * 1.70 * .85
+        right = ours.crop((int(cx - h), int(cy - h), int(cx + h), int(cy + h))).resize((size, size), 3)
+        px, py = i % cols * (2 * size + 10), i // cols * (size + 26)
+        sheet.paste(left, (px, py + 24))
+        sheet.paste(right, (px + size, py + 24))
+        draw.text((px + 3, py + 2), f'{label}   REFERENCE {still} | OURS t{tick}', fill='yellow', font=FONT)
+    sheet.save(sys.argv[4], quality=88)
+
+
+main()

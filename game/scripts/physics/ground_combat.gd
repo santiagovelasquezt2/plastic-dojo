@@ -250,7 +250,7 @@ static func sling_height(t: float) -> float:
 ## then the whole trunk drives through the release at frame 20.
 static func heave(t: float, down: float) -> Array[float]:
 	var draw := smoothstep(0, 7, t)
-	var cast := smoothstep(10, 19, t)
+	var cast := smoothstep(8, 17, t)  # the trunk trails its motor by about two ticks
 	var guard := smoothstep(22, 29, t)
 	var settle := smoothstep(28, 38, t)
 	var pitch := (30 * draw - 68 * cast) * (1 - guard)
