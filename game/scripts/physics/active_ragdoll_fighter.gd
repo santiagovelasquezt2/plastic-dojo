@@ -876,6 +876,8 @@ func _sweep_tick(dt: float) -> void:
 		_pose_right = Vector2.ZERO
 		if not is_instance_valid(carrying):
 			_arm_aim = Vector2.ZERO
+	# Quicker than the aim: film drops the hips in .13 s, spring lag included.
+	alpha = Stick.exp_alpha(dt, .03)
 	_pose_left = _ease_stick(_pose_left, _ls if posing else Vector2.ZERO, alpha)
 	_pose_right = _ease_stick(_pose_right, _rs if posing else Vector2.ZERO, alpha)
 

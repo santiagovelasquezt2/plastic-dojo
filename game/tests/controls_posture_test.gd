@@ -315,7 +315,8 @@ func _hand_dip(facing: int) -> void:
 	print("[POSTURE] %d Hz %ships %.3f idle %.3f tall, drop %.3f in %.3f s, up in %.3f s, one hand %.3f, level %.3f" % [hz, label, rest, tall, deep, down, rise, one, level])
 	_check(deep > .27 and deep < .41, label + "depth", deep)
 	_check(down > .05 and down < .20 and rise > .05 and rise < .24, label + "speed", [down, rise])
-	_check(tall - rest > .05 and tall - rest < .14, label + "raised hands stand tall", tall - rest)
+	# controls-truth.md 7: both hands up, belt at .52 to .53 of body height.
+	_check(tall > rest + .05 and absf(tall - .525 * 1.70) < .04, label + "raised hands stand tall", tall)
 	_check(one > .10 and one < deep * .8, label + "one low hand goes part way", one)
 	_check(absf(level) < .06, label + "level hands stay up", level)
 	fighter.free_pose = false

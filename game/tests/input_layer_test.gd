@@ -242,7 +242,11 @@ func _analog() -> void:
 		pads.simulate_button(5, JOY_BUTTON_DPAD_LEFT, false)
 		_check(_state(0, &"move_up", true) and _state(0, &"aim_up", true), "positive Y")
 		_stick(5, true, Vector2.RIGHT)
-		_check(_state(0, &"move_up", true) and _state(0, &"aim_right", true), "independent direction actions")
+		# "AIM with the left stick": the right one steers on its own but does not re-aim.
+		_check(_state(0, &"move_up", true) and _state(0, &"aim_up", true) and _state(0, &"aim_right", false)
+				and pads.get_sweep(0).is_equal_approx(Vector2.RIGHT), "independent sticks")
+		_stick(5, false, Vector2.ZERO)
+		_check(_state(0, &"move_up", false) and _state(0, &"aim_right", true), "right stick aims alone")
 		for axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
 			for step in [[.49, false], [.5, true], [.9, true], [.49, true], [.351, true], [.35, false], [.4, false]]:
 				pads.simulate_motion(5, axis, step[0])
