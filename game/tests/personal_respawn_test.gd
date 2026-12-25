@@ -176,7 +176,7 @@ func _dead_winner(teams: bool, ring_out: bool) -> void:
 	var label := "winner teams=%s ring_out=%s" % [teams, ring_out]
 	var arena: Node3D = MATCH.instantiate()
 	arena.player_count = 4 if teams else 2
-	arena.set("teams", teams)
+	arena.team = teams
 	arena.bot_seats.assign([])
 	root.add_child(arena)
 	for tick in hz / 2:
@@ -197,6 +197,7 @@ func _dead_winner(teams: bool, ring_out: bool) -> void:
 		if not is_instance_valid(arena) or arena._rays:
 			break
 	_check(arena.mode.winner == 1, label + " result", arena.mode.winner)
+	_check(arena.mode.winners.size() == (2 if teams else 1), label + " winners", arena.mode.winners)
 	for tick in hz:
 		await physics_frame
 	for player: int in arena.mode.winners:

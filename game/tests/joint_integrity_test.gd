@@ -32,6 +32,8 @@ func _run() -> void:
 	for rate: int in [60, 120]:
 		hz = rate
 		Engine.physics_ticks_per_second = rate
+		await _case("mirrored slide", [], Vector3.ZERO, Vector3(-6, 1, 0), -1)
+		await _case("mirrored wall", [Rect2(-4, 0, 1, 12)], Vector3(0, 1.5, 0), Vector3(-14, 2, 0), -1)
 		await _case("floor drop", [], Vector3(0, 4, 0), Vector3(0, -10, 0))
 		await _case("slide", [], Vector3.ZERO, Vector3(6, 1, 0))
 		await _case("wall", [Rect2(3, 0, 1, 12)], Vector3(0, 1.5, 0), Vector3(14, 2, 0))
@@ -42,15 +44,15 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 
-func _fighter(at: Vector3) -> ActiveRagdollFighter:
+func _fighter(at: Vector3, facing := 1) -> ActiveRagdollFighter:
 	var fighter: ActiveRagdollFighter = FighterScene.instantiate()
 	fighter.position = at
-	fighter.facing = 1
+	fighter.facing = facing
 	arena.add_child(fighter)
 	return fighter
 
 
-func _case(label: String, extra: Array, at: Vector3, velocity: Vector3) -> void:
+func _case(label: String, extra: Array, at: Vector3, velocity: Vector3, facing := 1) -> void:
 	seed(42)
 	arena = Node3D.new()
 	root.add_child(arena)
@@ -64,7 +66,7 @@ func _case(label: String, extra: Array, at: Vector3, velocity: Vector3) -> void:
 		body.position = Vector3(box.get_center().x, box.get_center().y, 0)
 		arena.add_child(body)
 	var attacker := _fighter(Vector3(150, 0, 0))
-	var f := _fighter(at)
+	var f := _fighter(at, facing)
 	for i in (hz if at.y <= 0 else 1):
 		await physics_frame
 	f.receive_hit(attacker, 1, velocity, false, false, ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN)
@@ -90,7 +92,11 @@ func _case(label: String, extra: Array, at: Vector3, velocity: Vector3) -> void:
 				joint = child.name
 			gap = maxf(gap, open)
 			var bend := parent.global_basis.x.signed_angle_to(child.global_basis.x, Vector3.BACK)
-			past = maxf(past, rad_to_deg(absf(bend) - child.limit))
+			# Knees fold one way only: 7.99 degrees forward, the full limit back.
+			var over: float = absf(bend) - child.limit
+			if child.knee:
+				over = maxf(bend * f.facing - deg_to_rad(7.99), -bend * f.facing - child.limit)
+			past = maxf(past, rad_to_deg(over))
 		open_ticks += int(gap > OPEN_M)
 	var open_f60 := open_ticks * 60.0 / hz
 	print("[JOINT_INTEGRITY] %d Hz %s worst=%.3f %s open=%.1f past=%.1f" % [hz, label, worst, joint, open_f60, past])

@@ -315,9 +315,22 @@ func _spawn_fighters(count: int) -> void:
 	_brains.clear()
 
 
-func _make_fighter(i: int, spawn: Vector3) -> Fighter:
+# Middle of the fighters still standing, so a refill faces them.
+func _others_x(i: int, fallback: float) -> float:
+	var sum := 0.0
+	var count := 0
+	for k in fighters.size():
+		if k != i and fighters[k].health > 0:
+			sum += fighters[k].pelvis.global_position.x
+			count += 1
+	return sum / count if count else fallback
+
+
+func _make_fighter(i: int, spawn: Vector3, look_x := INF) -> Fighter:
 	var center: float = stage.global_position.x
-	if player_count == 2:
+	if look_x != INF:
+		center = look_x
+	elif player_count == 2:
 		center = (_spawn_point(0).x + _spawn_point(1).x) * .5
 	var fighter: Fighter = RAGDOLL.instantiate()
 	vfx.watch(fighter, stage)
@@ -344,6 +357,9 @@ func _make_fighter(i: int, spawn: Vector3) -> Fighter:
 func _tick_respawns(ticks: int) -> void:
 	for i in fighters.size():
 		if _respawn_left[i] > 0:
+			if fighters[i].health > 0: # Something else already refilled this seat.
+				_respawn_left[i] = 0
+				continue
 			_respawn_left[i] -= ticks
 			if _respawn_left[i] <= 0:
 				_respawn_left[i] = 0
@@ -388,7 +404,7 @@ func _respawn(i: int) -> void:
 	body.free()
 	if gone.y > -Fighter.H:
 		vfx.trigger(&"smoke", gone)
-	fighters[i] = _make_fighter(i, spawn)
+	fighters[i] = _make_fighter(i, spawn, _others_x(i, spawn.x))
 	fighters[i].grant_spawn_shield()
 	mode.respawn_seat(i)
 	camera.set_fighters(fighters)

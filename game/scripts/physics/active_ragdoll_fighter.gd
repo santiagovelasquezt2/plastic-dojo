@@ -446,14 +446,17 @@ class Link extends RigidBody3D:
 		# the trunk short of its slam.
 		var space: PhysicsDirectSpaceState3D = state.get_space_state()
 		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
-		query.collision_mask = collision_mask & (WORLD | PLATFORM | ONE_WAY_SOLID)
-		var skip: Array[RID] = [get_rid()]
-		for other: PhysicsBody3D in get_collision_exceptions():
-			skip.append(other.get_rid())
-		query.exclude = skip
 		var out: Vector3 = Vector3.ZERO
 		for i: int in (0 if fighter._throw_flight else count):
-			var capsule: CapsuleShape3D = (fighter._parts[i].get_child(0) as CollisionShape3D).shape as CapsuleShape3D
+			# Only the shins stand on decks, so each part keeps its own rules.
+			var part: RigidBody3D = fighter._parts[i]
+			query.collision_mask = part.collision_mask & (WORLD | PLATFORM | ONE_WAY_SOLID)
+			var skip: Array[RID] = [part.get_rid()]
+			for other in part.get_collision_exceptions():
+				if other is CollisionObject3D:
+					skip.append(other.get_rid())
+			query.exclude = skip
+			var capsule: CapsuleShape3D = (part.get_child(0) as CollisionShape3D).shape as CapsuleShape3D
 			var half: float = capsule.height * 0.5 - capsule.radius
 			for end: float in [-half, half]:
 				var from: Vector3 = was[i] * Vector3(0, end, 0)
