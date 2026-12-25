@@ -401,7 +401,8 @@ class Link extends RigidBody3D:
 			if not is_instance_valid(fighter.grip) and fighter.held_by == null and fighter.carrying == null:
 				_seat(state, parent_state, pose, angle - clamped)
 				return
-			if fighter.held_by != null:
+			# The downstroke of a carried sweep keeps its reference-matched force.
+			if fighter.held_by != null and not fighter.held_by._sweeping_down():
 				_share_spin(state, parent_state, angle - clamped)
 			var spine_down := (fighter.knocked_down or (fighter._getup_clip != &"" and fighter._getup_clock < 10)) and near_floor and name in [&"Head", &"Torso"]
 			if not fighter._throw_flight and not spine_down and not (fighter._throw_roll and fighter._getup_clock < 10):
@@ -2635,8 +2636,10 @@ func _carry(dt: float) -> void:
 	# a target behind the body has no turning direction, and the load could go
 	# round the wrong way. Lead it by at most 75 degrees, back over the top.
 	var tilt := Vector3.UP.signed_angle_to(axis, Vector3.BACK)
-	var lead := clampf(deg_to_rad(pitch * facing) - tilt, -CARRY_LEAD, CARRY_LEAD)
-	var desired := Vector3.UP.rotated(Vector3.BACK, tilt + lead) * .64
+	var aim := deg_to_rad(pitch * facing)
+	if not _sweeping_down():
+		aim = tilt + clampf(aim - tilt, -CARRY_LEAD, CARRY_LEAD)
+	var desired := Vector3.UP.rotated(Vector3.BACK, aim) * .64
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
 	var couple := correction.limit_length(270) * dt / (1.0 / head.mass + 1.0 / belt.mass)
 	head.apply_central_impulse(couple)
@@ -2651,6 +2654,10 @@ func _carry(dt: float) -> void:
 		_held_swing += dt * 60
 		if _held_swing >= 22:
 			_held_swing = -1
+
+
+func _sweeping_down() -> bool:
+	return _held_swing >= 0 and _held_swing < 13
 
 
 func _check_held_impact() -> void:
