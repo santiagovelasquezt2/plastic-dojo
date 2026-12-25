@@ -3887,7 +3887,9 @@ func _pose() -> Array[float]:
 				if grounded:
 					# A hand on the shaft leans into it. A full swing stands tall.
 					var wind := clampf(held_prop.angular_velocity.z * facing / 10, -1, 1) * (1 - _staff_quick)
-					wind *= 1 - _staff_run # T 79.33-79.53 s: upright on the run.
+					# T 79.33-79.53 s: upright on the run. A landing on the spot still leans.
+					if _motion.clip != Motion.JUMP or not is_zero_approx(_axis):
+						wind *= 1 - _staff_run
 					lean += 16 * wind
 					thigh += 22 * absf(wind)
 					shin -= 11 * absf(wind)
