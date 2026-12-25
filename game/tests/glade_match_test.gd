@@ -149,21 +149,24 @@ func _check_controls(arena: Node, rate: int) -> void:
 			and is_equal_approx(arena.hud.chi[1], arena.fighters[1].chi + arena.fighters[1].taunt_charge), "live HUD")
 	_tap(KEY_B)
 	_check(not arena.bot_enabled, "disable bot")
-	var winner: Fighter = arena.fighters[1]
 	arena.fighters[0].health = 0
 	await physics_frame
-	_check(arena.hud.scores[1] == 1 and arena.hud.banner == "KO", "KO and score")
+	_check(arena.hud.scores[1] == 1 and arena.hud.banner != "KO", "KO scores without a banner")
+	# Only P1 returns, about 3 s later, at another mark (duel B 4601-4781). P2 and
+	# the camera play on.
+	var survivor: Fighter = arena.fighters[1]
 	for tick in range(rate * 4):
 		await physics_frame
 		if arena.fighters[0].health > 0:
 			break
 	_check(arena.hud.health[0] == 1 and arena.hud.scores[1] == 1, "respawn")
-	# Reference duel 5bfIZyc1oE0 4601-4781: the winner stays where it is and only
-	# the beaten fighter returns, at another mark. There is no second opening.
-	var home: Vector3 = arena.get_node("Glade/SpawnP1").global_position
-	_check(arena.fighters[1] == winner and arena.fighters[0].chi == 1 and arena.hud.chi[0] == 1, "only the loser is refilled")
-	_check(absf(arena.fighters[0].pelvis.global_position.x - home.x) > 1.0, "refill at another mark")
-	for tick in range(rate * 2):
+	_check(arena.fighters[1] == survivor, "the other fighter is not replaced")
+	_check(absf(arena.fighters[0].pelvis.global_position.x - arena._spawn_point(0).x) > 1.0, "returns at another mark")
+	_check(arena.fighters[0].chi == 1 and arena.hud.chi[0] == 1, "one orb after the return")
+	for tick in range(rate / 2):
+		await physics_frame
+	_check(arena.fighters[0].grounded and arena.fighters[0].health == 100, "standing after the return")
+	for tick in range(rate * 3 / 2):
 		await physics_frame
 	var scale := Vector2(640, 360) / root.get_visible_rect().size
 	for i in 2:

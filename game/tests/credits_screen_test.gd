@@ -113,7 +113,7 @@ func _run() -> void:
 
 	_test_content(screen)
 	await _test_scroll(screen)
-	await _test_fast_forward(screen)
+	await _test_constant_speed(screen)
 	await _test_cancel(screen, host)
 	await _test_finish(screen)
 	await _test_music(screen)
@@ -162,10 +162,10 @@ func _test_scroll(screen: Credits) -> void:
 	screen.close()
 
 
-func _test_fast_forward(screen: Credits) -> void:
+## Reference has no way to speed up the roll.
+func _test_constant_speed(screen: Credits) -> void:
 	screen.open()
 	var normal := screen.scroll_length / 395.0
-	_expect(Credits.FAST_FORWARD >= 4, "fast forward is a clear multiple")
 	var holds := {
 		"Enter": [_key.bind(KEY_ENTER, true), _key.bind(KEY_ENTER, false)],
 		"Down key": [_key.bind(KEY_DOWN, true), _key.bind(KEY_DOWN, false)],
@@ -176,34 +176,8 @@ func _test_fast_forward(screen: Credits) -> void:
 	}
 	for label in holds:
 		holds[label][0].call()
-		_near(await _advance(screen, .5), normal * Credits.FAST_FORWARD * .5, label + " held")
+		_near(await _advance(screen, .5), normal * .5, label + " held keeps speed")
 		holds[label][1].call()
-		_near(await _advance(screen, .5), normal * .5, label + " released")
-	# Echo repeats neither release nor stack the hold.
-	_key(KEY_DOWN, true)
-	_key(KEY_DOWN, true, true)
-	_near(await _advance(screen, .25), normal * Credits.FAST_FORWARD * .25, "echo keeps speed")
-	_key(KEY_DOWN, false)
-	_expect(not screen.fast_forwarding(), "one release ends an echoed hold")
-	# Two holds: releasing one keeps the other.
-	_key(KEY_ENTER, true)
-	_button(JOY_BUTTON_A, true)
-	_key(KEY_ENTER, false)
-	_expect(screen.fast_forwarding(), "second hold survives")
-	_button(JOY_BUTTON_A, false)
-	_expect(not screen.fast_forwarding(), "last release restores speed")
-	_stick(-1.0)
-	_expect(not screen.fast_forwarding(), "stick up does not fast forward")
-	_stick(0.0)
-	_key(KEY_DOWN, true)
-	screen.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	_expect(not screen.fast_forwarding(), "focus loss releases the hold")
-	_key(KEY_DOWN, false)
-	_button(JOY_BUTTON_A, true)
-	screen.close()
-	screen.open()
-	_expect(not screen.fast_forwarding(), "a new visit needs a new press")
-	_button(JOY_BUTTON_A, false)
 	screen.close()
 
 
@@ -240,18 +214,16 @@ func _test_finish(screen: Credits) -> void:
 	_order.clear()
 	var closed := _closed
 	var finished := _finished
-	_button(JOY_BUTTON_A, true)
 	# Jump near the end: the speed checks above cover the rest of the roll.
 	var expected := 6.0
-	var pace := screen.scroll_length / 395.0 * Credits.FAST_FORWARD
+	var pace := screen.scroll_length / 395.0
 	screen.scroll = screen.scroll_length - pace * expected
 	var frames := 0
 	var limit := roundi(expected * 1.1 / _delta)
 	while screen.visible and frames < limit:
 		await process_frame
 		frames += 1
-	_button(JOY_BUTTON_A, false)
-	_near(frames * _delta, expected, "time to the end at fast forward")
+	_near(frames * _delta, expected, "time to the end")
 	_expect(_finished == finished + 1 and _closed == closed + 1, "auto end signals once")
 	_expect(_order == ["finished", "closed"], "completion before return")
 	_expect(screen.scroll == screen.scroll_length, "ends at the end")
@@ -315,10 +287,4 @@ func _test_framing(screen: Credits) -> void:
 		screen.scroll += 100
 	for line in screen.lines:
 		_expect(seen.has(line.text), "fully readable at some point: " + line.text)
-	for kind in [&"playstation", &"xbox", &"generic", &"keyboard"]:
-		pads.prompt_kind = kind
-		var rect := TV.prompt_rect(kind, screen.prompt_items(), Credits.PROMPT_CENTER, 800)
-		_expect(safe.grow(-20).encloses(rect) and rect.position.y > Credits.CLIP_BOTTOM,
-				"prompt framed for %s" % kind)
-	pads.prompt_kind = &"playstation"
 	screen.close()

@@ -310,7 +310,7 @@ func _round(game: int, seed_index: int, duel := []) -> String:
 			break
 		for i in 2:
 			# Only the beaten seat is excused. The survivor has to keep playing.
-			var waiting: bool = arena._reset_delay > 0 or arena._respawn_left[i] > 0
+			var waiting: bool = arena._reset_delay > 0 or arena._respawn_ticks[i] > 0
 			var fighter: ActiveRagdollFighter = arena.fighters[i]
 			var pos := fighter.pelvis.global_position
 			if game == 0 and not waiting:

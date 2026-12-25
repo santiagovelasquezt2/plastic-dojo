@@ -112,7 +112,7 @@ func _capture_sp3_respawn(out: String) -> void:
 	var respawn_tick := -1
 	for tick in 720:
 		await physics_frame
-		if not captured.has("ko") and arena._respawn_left[1] > 0 and tick >= 8:
+		if not captured.has("ko") and arena._respawn_ticks[1] > 0 and tick >= 8:
 			captured["ko"] = tick
 			await _save(out.path_join("sp3_0_ko.png"))
 		if arena.fighters[1].spawn_shield > 0.0 and respawn_tick < 0:

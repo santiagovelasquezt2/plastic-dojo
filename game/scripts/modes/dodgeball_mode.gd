@@ -29,6 +29,7 @@ func respawn() -> void:
 	prop.armed = false
 
 
+# The new fighter can be hit by a ball that is still in flight.
 func respawn_seat(i: int) -> void:
 	super(i)
 	_hit_victims.erase(i)

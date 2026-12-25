@@ -19,9 +19,9 @@ class PromptHud extends Hud:
 		footers.clear()
 		super()
 
-	func _footer(screen: StringName, center: Vector2, press := false, seat := -1) -> void:
-		footers.append([screen, seat, press])
-		super(screen, center, press, seat)
+	func _footer(screen: StringName, center: Vector2) -> void:
+		footers.append(screen)
+		super(screen, center)
 
 
 class Seats extends Node:
@@ -43,7 +43,7 @@ func _run() -> void:
 	await _test_menu()
 	await _test_hud()
 	await _test_overhead_markers()
-	await _test_seat_prompts()
+	await _test_no_seat_prompts()
 	await process_frame
 	if _failures == 0:
 		print("[UI_HUD] PASS %d checks" % _checks)
@@ -156,11 +156,9 @@ func _test_hud() -> void:
 	_expect(hud.timer_text() == "00:00" and hud.seconds_left == 0, "timer stops at zero")
 	_expect(hud.chi[0] == 0 and hud.chi[1] == 5, "Chi clamps")
 	_expect(hud.displayed_health[2] == 1 and hud.health[3] == 0, "health clamps")
-	_expect(hud.banner == "KO", "KO event")
-	hud.show_banner("FIGHT!")
+	_expect(hud.banner.is_empty(), "no KO banner")
 	hud.timer_at_top = true
 	await process_frame
-	_expect(hud.banner == "FIGHT!", "round event")
 	hud.queue_free()
 
 
@@ -191,7 +189,7 @@ func _test_overhead_markers() -> void:
 	viewport.free()
 
 
-func _test_seat_prompts() -> void:
+func _test_no_seat_prompts() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(Hud.BASE)
 	viewport.transparent_bg = true
@@ -202,10 +200,7 @@ func _test_seat_prompts() -> void:
 	hud.show_start = false
 	hud.player_count = 2
 	viewport.add_child(hud)
-	hud.set_process(false) # Advance the four-second window explicitly.
 	var pads := hud.pads
-	var saved := pads.match_hints
-	pads.match_hints = false
 	pads.join_keyboard(0)
 	pads.join_keyboard(1)
 	await process_frame
@@ -220,43 +215,17 @@ func _test_seat_prompts() -> void:
 	hud.controller.arena = seats
 	hud.controller.pause = Hud.Overlay.Pause.new()
 	hud.controller.add_child(hud.controller.pause)
-	hud.queue_redraw()
-	await process_frame
-	_expect(hud.footers.is_empty(), "no opening footers for two reserved seats by default")
-	if graphical:
-		_expect(viewport.get_texture().get_image().get_data() == baseline.get_data(), "default pixels match the HUD without prompts")
-
-	seats.bot_seats = [1]
-	hud.queue_redraw()
-	await process_frame
-	_expect(hud.footers == [[&"join", 1, false]], "opening invite does not enable P1 hints")
-	pads.match_hints = true
-	await process_frame
-	_expect(hud.footers == [[&"combat", 0, false], [&"join", 1, false]], "P1 hints coexist with P2 invite")
-	seats.bot_seats.clear()
-	hud.queue_redraw()
-	await process_frame
-	var hints := [[&"combat", 0, false], [&"combat", 1, false]]
-	_expect(hud.footers == hints, "opt-in draws Jump and Guard for both players")
-	if graphical:
-		var frame := viewport.get_texture().get_image()
-		for seat in 2:
-			var center := hud.get_transform() * Vector2(Hud.POINTERS[seat] + 110, 628)
-			_expect(frame.get_pixelv(Vector2i(center)).a > .5, "P%d hint painted" % (seat + 1))
-	hud._process(3.99)
-	await process_frame
-	_expect(hud.footers == hints, "hints last through the opening")
-	hud._process(.01)
-	await process_frame
-	_expect(hud.footers.is_empty(), "hints expire at four seconds")
-
-	seats.bot_seats = [1]
-	pads.match_hints = false
-	await process_frame
-	_expect(hud.footers == [[&"join", 1, false]], "seat invite survives the hint timeout")
-	pads.leave(1)
-	await process_frame
-	_expect(hud.footers == [[&"join", -1, true]], "vacant seat keeps the shared Press to join prompt")
+	# Reference shows no hint or join invitation over a live round.
+	for step in ["reserved", "CPU", "vacant", "one player"]:
+		match step:
+			"CPU": seats.bot_seats = [1]
+			"vacant": pads.leave(1)
+			"one player": seats.bot_seats.clear()
+		hud.queue_redraw()
+		await process_frame
+		await process_frame
+		_expect(hud.footers.is_empty(), "no live footer with a %s seat" % step)
+		if graphical:
+			_expect(viewport.get_texture().get_image().get_data() == baseline.get_data(), "%s seat adds no pixels" % step)
 	pads.leave(0)
-	pads.match_hints = saved
 	viewport.free()

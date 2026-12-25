@@ -171,7 +171,7 @@ func _all_marks_taken() -> void:
 	arena.fighters[1].receive_hit(arena.fighters[0], 100, Vector3.UP, false)
 	_shift(arena.fighters[2], own.x + .3)
 	for tick in 5 * hz:
-		if arena._respawn_left[1] == 1:
+		if arena._respawn_ticks[1] == 1:
 			break
 		await physics_frame
 	var best := 0.0

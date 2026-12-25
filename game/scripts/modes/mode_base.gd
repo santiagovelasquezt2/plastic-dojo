@@ -55,7 +55,7 @@ func respawn() -> void:
 		respawn_seat(i)
 
 
-## One fighter has been replaced. The objective and the others stay live.
+## One seat has a new fighter. Scores and the other seats do not change.
 func respawn_seat(i: int) -> void:
 	var fighter := fighters[i]
 	_previous_health[i] = fighter.health
@@ -171,6 +171,7 @@ func tick(dt: float, resetting: bool) -> bool:
 				if _credit_left[i] <= 0:
 					_last_attacker[i] = -1
 	_remaining_ticks = maxi(0, _remaining_ticks - ticks)
+	# A KO does not stop the match: later hits still score.
 	_resetting = resetting
 	_resolve()
 	return ko

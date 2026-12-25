@@ -503,12 +503,12 @@ func _drive() -> void:
 		_frame_replay(float(tick) / steps)
 	if number == 46:
 		arena.hud.enemy_health = arena.fighters[1].health / 100.0
-	if number == 65 and arena._respawn_left[1] > 0:
+	if number == 65 and arena._respawn_ticks.count(0) < arena._respawn_ticks.size():
 		# The cut stays on the other exchange through each individual KO.
-		# Let Deathmatch award the point, then skip P2's drop back in.
-		arena._respawn_left[1] = 0
+		# Deathmatch has awarded the point. Hide the banner and keep P2 in.
 		arena.hud.banner = ""
-		arena.fighters[1].health = 100
+		if arena.fighters[1].health == 0:
+			arena.fighters[1].health = 100
 	if f < 180 and arena._reset_delay == 0 and arena.mode.winner < 0:
 		if arena.mode_name == "Dodgeball":
 			_dodgeball(f)

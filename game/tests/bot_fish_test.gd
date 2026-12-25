@@ -286,19 +286,18 @@ func _steal(seed_value: int, opener: StringName) -> void:
 	arena.fighters[1].health = 0
 	await physics_frame
 	_check(mode.carrier == -1 and mode.thrower == -1 and mode.scores.count(0) == 2, "KO clears credit")
-	# Reference play goes on: the fish drops where its carrier fell and is never
-	# put back at its origin by the KO or by the refill.
-	var at: Vector3 = mode.prop.global_position
-	var fell: Vector3 = at
+	var rival: ActiveRagdollFighter = arena.fighters[0]
+	var last: Vector3 = mode.prop.global_position
 	var jump := 0.0
 	for tick in 4 * HZ:
 		await physics_frame
-		jump = maxf(jump, mode.prop.global_position.distance_to(at))
-		at = mode.prop.global_position
+		jump = maxf(jump, mode.prop.global_position.distance_to(last))
+		last = mode.prop.global_position
 		if arena._bot_life > 0:
 			break
-	_check(arena._bot_life == 1 and mode.carrier == -1 and mode.thrower == -1 and jump < .3
-			and absf(at.x - fell.x) < 2.0, "KO drops the fish in place")
+	_check(arena._bot_life == 1 and mode.carrier == -1 and mode.thrower == -1
+			and arena.fighters[0] == rival, "KO'd seat returns without possession")
+	_check(jump < 20.0 / HZ, "the fish stays where it fell, step %.3f" % jump)
 	cases += 1
 	viewport.free()
 

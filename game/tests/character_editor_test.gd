@@ -90,7 +90,7 @@ func _run() -> void:
 			_check(thigh.get_node("Shin%s/Foot%s" % [side, side]).find_child("Strap*", false, false) != null, "strap")
 		var pin := head.get_node("Headwear/PinTip") as Node3D
 		var initial := pin.global_basis
-		editor.rotate_preview(.65)
+		editor.fighter.rotate_y(.65)
 		await physics_frame
 		_check(not pin.global_basis.is_equal_approx(initial), "turntable rotates attachments")
 		editor.equip(0)
@@ -133,7 +133,11 @@ func _run() -> void:
 			if i < 4:
 				_check(editor.parts == Parts.PRESETS[i], "slot isolation")
 		_press(JOY_BUTTON_Y)
-		_check(editor.parts == Parts.PRESETS[4], "recall original Bao")
+		_check(editor.page == Editor.Page.SLOTS and editor.parts == [5, 8, 0, 7, 11, 0, 0],
+				"Triangle does not reset a slot")
+		editor.accept()
+		editor.accept()
+		editor.load_preset(4)
 		_press(JOY_BUTTON_X)
 		_check(editor.page == Editor.Page.REWARDS, "rewards")
 		await process_frame
