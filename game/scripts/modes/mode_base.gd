@@ -29,6 +29,11 @@ var _last_attacker := PackedInt32Array()
 var _credit_left := PackedInt32Array()
 
 
+## What the shared camera keeps in the shot besides the fighters.
+func camera_targets() -> Array[Node3D]:
+	return focus
+
+
 func setup(level: Node3D, players: Array[Fighter], seconds: int, score_limit: int) -> void:
 	stage = level
 	fighters = players
@@ -157,6 +162,8 @@ func tick(dt: float, resetting: bool) -> bool:
 					self_knockout(i)
 				fighters[i].audio_cue.emit(&"ring_out", fighters[i].pelvis.global_position)
 				fighters[i].health = 0
+				# Same KO response (camera punch-in, shake) as a stage monitor KO.
+				fighters[i].impact.emit(true)
 				ko = true
 			_previous_health[i] = fighters[i].health
 			if fighters.size() > 2:
