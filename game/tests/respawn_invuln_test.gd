@@ -17,9 +17,11 @@ const REFERENCE := {
 	"ninja_hideout": [["Floor", .83, 23], ["LowerRight", .91, 25], ["LeftCliff", .69, 23]],
 	"whale_restaurant": [["Balcony", 1.18, 0], ["RightLower", .85, 24]],
 	"windmill": [["Floor", .95, 27], ["MillDeck", 2.05, 40], ["Floor", 1.20, 29], ["RightDeck", 1.70, 35]],
-	"glade": [["UpperDeck", 3.27, 48], ["Floor", 4.2, 0]],
+	"glade": [["UpperDeck", 3.27, 48], ["Floor", 4.2, 53]],
 	"lion_temple": [], "staring_forest": [], "village": [], "city_park": [],
 }
+# Mean of 9 reference falls in H/s2 (11.7 to 15.8). Ours is 11.8.
+const REFERENCE_GRAVITY := 13.4
 
 var hz := 60
 var assertions := 0
@@ -62,6 +64,7 @@ func _run() -> void:
 		var unit := H / stage.scale.y # Staring Forest sets its own scale.
 		_choice(label, marks, unit)
 		var points := Policy.return_points(label, marks, unit)
+		_check(Policy.return_points(stage.name, marks, unit) == points, "%s points by node name" % stage.name)
 		for i in points.size():
 			var reference: Array = REFERENCE[label][i] if i < REFERENCE[label].size() else ["", 0, 0]
 			_place(stage, label, points[i], reference[0], reference[1])
@@ -95,7 +98,7 @@ func _protection() -> void:
 
 func _bubble() -> void:
 	# 7050 and 7622, on a dark wall: first light at 3, full by 9, gone at 32. The
-	# last radius is the mean of 8 returns (.51 to .57).
+	# last radius is .52, .53 and .54 with three rulers.
 	for frame in [0, 1, 2, 32, 60]:
 		_check(Policy.bubble(_age(frame), hz).y == 0.0, "no bubble at frame %d" % frame)
 	for row in [[4, .41], [6, .88], [12, 1.0], [20, 1.0], [25, .75], [27, .49], [30, .27]]:
@@ -211,10 +214,13 @@ func _drop(stage: Node3D, label: String, point: Vector3, landing: int) -> void:
 				and fighter.bodies.Head.global_position.y > fighter.pelvis.global_position.y + .45
 		standing = standing + 1 if stands else 0
 	if landing:
-		print("[RESPAWN_INVULN] %d Hz %s lands at frame %.1f, reference %d" % [hz, name, landed, landing])
-		# Our gravity is 11.8 H/s2 and the reference falls show about 13.4. This makes
-		# the longest fall 3 frames later. The height and the landing are read to 2.
-		_check(absf(landed - landing) <= 7, "%s lands at frame %.1f, reference %d" % [name, landed, landing])
+		# The reference landing, for a fall with our gravity. The height and the landing
+		# are read to 2 frames each.
+		var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity")) / H
+		var expected: float = Policy.HOLD + (landing - Policy.HOLD) * sqrt(REFERENCE_GRAVITY / gravity)
+		var result := "%s lands at frame %.1f, reference %d, %.1f with our gravity" % [name, landed, landing, expected]
+		print("[RESPAWN_INVULN] %d Hz %s" % [hz, result])
+		_check(absf(landed - expected) <= 5, result)
 	_check(standing >= _age(12), "%s stands up (at %s)" % [name, fighter.pelvis.global_position])
 	_check(fighter.health == 100, "%s takes no damage from the drop" % name)
 	fighter.free()

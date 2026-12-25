@@ -33,7 +33,7 @@ const RETURN_POINTS := {
 	"glade": [Vector3(2.00, 5.78, 0), Vector3(-3.45, 4.48, 0)],
 }
 ## The other stages have no measured return. They use their start marks, raised
-## by 0.9 H: the middle value of the seven returns close above a surface (0.7 to
+## by 0.9 H: the middle value of the seven points close above a surface (0.7 to
 ## 1.2 H).
 const LIFT := .9
 
@@ -41,7 +41,7 @@ const LIFT := .9
 ## move until this frame (8.0 to 10.7 in 9 returns). After that it falls under
 ## gravity. There is no curve.
 const HOLD := 9
-## A dodgeball touches the new body at frame 9 and has no effect. The same ball
+## A dodgeball touches the returned body at 9 and has no effect. The same ball
 ## KOs it at frame 54. The value is an estimate between these two limits: the
 ## frame at which the bubble is almost gone.
 const PROTECTION := 30
@@ -85,7 +85,7 @@ static func pick_return_point(stage: String, marks: Array[Vector3], unit: float,
 	return points[rng.randi_range(0, points.size() - 1)]
 
 
-## True while the new body stays still in the air.
+## True while the returned body stays still in the air.
 static func is_held(age: int, hz: int) -> bool:
 	return age * 60 < HOLD * hz
 
