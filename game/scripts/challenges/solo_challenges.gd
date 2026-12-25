@@ -228,6 +228,9 @@ func start_challenge(row: int) -> void:
 			if arena.stage.name == &"Glade":
 				arena.camera.global_position = Vector3(0, 3.4, 13.3)
 			_highlight_deck()
+			if arena.camera.has_method("set_fighters"):
+				# Open on the player and the first lit deck together.
+				arena.camera.frame_opening(true)
 	if DRILLS.has(row):
 		drill = DRILLS[row].new()
 		drill.solo = self

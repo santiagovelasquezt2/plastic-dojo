@@ -192,7 +192,7 @@ func _ready() -> void:
 	if mode.has_signal(&"goal"):
 		mode.goal.connect(func(seat: int) -> void: hud.call_score(seat + 1))
 	mode.setup(stage, fighters, seconds, score_limit)
-	camera.objectives = mode.focus
+	camera.objectives = mode.camera_targets()
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
 		_watch_prop(prop)
 	get_tree().node_added.connect(_watch_prop)
@@ -350,6 +350,15 @@ func _update_player(i: int, dt: float) -> void:
 	var above := fighter.bodies.Head.global_position + Vector3.UP * 0.55
 	var view: Camera3D = intro if intro else camera
 	hud.set_marker(i + 1, view.unproject_position(above))
+
+
+# Follow the drawn pose. Physics ticks and pictures do not line up, and the
+# winner hold moves the lens after the last tick.
+func _process(_dt: float) -> void:
+	for i in fighters.size():
+		var head: Node3D = fighters[i].bodies.Head
+		var above := head.get_global_transform_interpolated().origin + Vector3.UP * 0.55
+		hud.set_marker(i + 1, camera.unproject_position(above))
 
 
 func _on_fighter_damaged(source: Fighter, amount: int, victim_idx: int) -> void:
