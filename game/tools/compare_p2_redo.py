@@ -58,6 +58,9 @@ if (out/'guard_duel.png').exists():
     hat = xs[ys < ys.min()+30].mean()
     pair = Image.new('RGB', (1500, H+110), '#1d1f24')
     pair.paste(fit(guard, 220, 571, 514, 740), (0, 30))
+    wide = Image.new('RGB', (image.width+400, image.height), image.getpixel((2, 2)))
+    wide.paste(image, (200, 0))
+    image, hat = wide, hat+200
     pair.paste(fit(image, ys.min(), ys.max(), hat, 740), (760, 30))
     pen = ImageDraw.Draw(pair)
     pen.text((8, 8), 'REFERENCE 5bf 61.5', fill='white')

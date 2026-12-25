@@ -681,11 +681,12 @@ def arm(s,side):
 
     loft(lower,'BellSleeve',coat,[(225,8,8,51*s),(222.5,9,9,51*s),
         (222.5,11.5,11.5,51*s),(225,12.5,12.5,52*s),(239,16,16,55*s),
-        (247,18.7,18.7,57*s),(249,18.9,18.9,57*s),(249.6,17.4,17.4,57*s)],
+        (247,18.7,18.7,57*s),(249,18.9,18.9,57*s),(249.6,17.4,17.4,57*s),
+        (248.4,15.3,15.3,57*s)],
         3,24,sleeve_cut,caps=(0,))
     loft(lower,'CuffLining',edge,[(246,15.4,15.4,57*s),(249,16.6,16.6,57*s),
         (252,16.8,16.8,57*s),(254.2,16.3,16.3,57*s)],1,24,sleeve_cut,caps=())
-    cuff_mouth(lower,edge,57*s,255,16.6,12.6,sleeve_cut)
+    cuff_mouth(lower,edge,57*s,255,16.6,10.4 if kit else 12.6,sleeve_cut)
     loft(lower,'WristPeg',skin if kit else mitt,[(240,6.8,6.8,wrist_x-1.5*s),(251,6.8,6.8,wrist_x)],2)
     make_fist(hand,s,wrist_x,wrist_y)
 
@@ -729,13 +730,22 @@ def slip_on(foot,s):
         return (x*(1+.19*cos(a))+(.32*s-.08)*z-1.72*min(1,(y-386)/20),
                 y+5*max(0,cos(a))**2*exp(-((y-393)/4)**2),z*(1+.29*sin(a)**2))
 
+    def low(x,y,z,a):
+        # 5bf 61.5 shows the duel slip-on from the side: long, flat, low heel.
+        x,y,z = turnout(x,y,z,a)
+        if kit:
+            # Toe 60 units ahead of the ankle, heel 12 behind.
+            z *= 1+min(1,max(0,z/16))*min(1,max(0,(y-392)/16))
+            y += .14*(420-y)*min(1,max(0,(y-386)/8))
+        return x,y,z
+
     loft(foot,'Instep',skin,[(386,6,7,26*s),(391,7.7,9,26*s),
-         (395,8,10,26*s),(401,9,12,27*s,2)],2,24,turnout)
+         (395,8,10,26*s),(401,9,12,27*s,2)],2,24,low)
     loft(foot,'Slipper',shoe,[(391,8.2,10,26*s),(395,10.2,12,26*s),
          (400,12,15.5,27*s,3),(405,15.2,20,30*s-1,8),(412,16.8,24,31*s-2,11),
-         (415,16.5,24,31*s-2,11),(417,16.1,24,31*s-2,11)],2,28,turnout)
+         (415,16.5,24,31*s-2,11),(417,16.1,24,31*s-2,11)],2,28,low)
     loft(foot,'Outsole',sole,[(416,16.2,24,31*s-2,11),(417,16.8,24.5,31*s-2,11),
-         (419,16.5,24,31*s-2,11),(420,15.3,23,31*s-2,11)],1,28,turnout)
+         (419,16.5,24,31*s-2,11),(420,15.3,23,31*s-2,11)],1,28,low)
 
 
 def masked():
@@ -1141,7 +1151,7 @@ def alternate_leg(s,side):
     foot = part('Foot'+side,shin,(26*s,383,0))
     pink = slot == 3
     joint(thigh,'Hip',cloth,13 if slot==2 else 11,80,1.1,side)
-    joint(shin,'Knee',cloth,11 if kit else (14.6,9.9,13)[slot-2],56 if slot == 2 else 78,.5,side,(5*s,KNEE-HIP,0))
+    joint(shin,'Knee',cloth,12.1 if kit else (14.6,9.9,13)[slot-2],40 if kit else 56 if slot == 2 else 78,.5,side,(5*s,KNEE-HIP,0))
     ankle = skin if slot == 2 or kit else material('Ankle peg','#654124',.41)
     if pink:
         ankle = material('Sandal strap','#75411e',.45)
@@ -1197,8 +1207,9 @@ def alternate_leg(s,side):
     else:
         k = 1.82*s
         loft(thigh,'Breeches',cloth,[(243,13,16,14.5*s),(253,16.2,19,15.6*s,.6),(265,16.9,18.6,17.4*s-k*.7,1),
-             (286,16.2,17.2,19.6*s-k*.7,1.2),(KNEE,13.9,13.9,21*s-k*.4,.4)],6,44,folds,caps=(0,))
-        loft(shin,'Gather',cloth,[(KNEE,13.9,13.9,21*s-k*.4,.4),(334,12.8,13.4,23*s-k,1.2),
+             (286,16.2,17.2,19.6*s-k*.7,1.2),(KNEE,13.9,13.9,21*s-k*.4,.4)]
+             +([(KNEE+1,13.4,13.4,21*s-k*.3),(KNEE+.6,11,11,21*s)] if kit else []),6,44,folds,caps=(0,))
+        loft(shin,'Gather',cloth,([(KNEE-.6,11,11,21*s),(KNEE-1,13.4,13.4,21*s-k*.3)] if kit else [])+[(KNEE,13.9,13.9,21*s-k*.4,.4),(334,12.8,13.4,23*s-k,1.2),
              (359,13.6,14,23.46*s-1.06),(369,12.2,11.6,24.47*s-1.11),(375,9.7,9.2,26*s)],5,36,folds,caps=(-1,))
         if kit:
             loft(shin,'AnkleTrim',sash,[(370,5.6,5.6,25.4*s),(377.4,5.8,5.8,26*s),(379,4.6,4.6,26*s)])
@@ -1262,7 +1273,7 @@ def kit_hips():
     """5bf 59.25: white trousers, one soft flap from the navel over the left hip."""
     # The seat ends under the jacket hem. Below it the two legs meet in one
     # crotch fold, with no second garment line across the hips.
-    loft(pelvis,'Seat',cloth,[(228,21,15),(232,25,18),(240,27.4,19.6),
+    loft(pelvis,'Seat',cloth,[(226,21,15),(228.6,25.6,18.4,0,1),(232,26,18.5,0,1),(240,27.4,19,0,.8),
          (245,27,18.6),(250,21,14),(256,12,9),(262,4,6)],3,32)
     # It grows out of the crotch fold, sags in two rolls and hangs level at the
     # hip, with a rounded lower edge.
@@ -1270,15 +1281,18 @@ def kit_hips():
     for t in np.linspace(0,1,28):
         row = []
         for a in np.linspace(-.12,2.05,38):
-            root = min(1,max(0,(a+.12)/.5))
+            root = min(1,max(0,(a+.12)/.22))
             root = root*root*(3-2*root)
             back = max(0,(a-1.45)/.6)
-            drop = 9+24*(1-exp(-(max(0,a)/.52)**1.6))-11*back**2
-            sag = 1.5*sin(pi*t)+2.3*t**2-3.2*max(0,(t-.86)/.14)**2
-            groove = 2.3*exp(-((t-.5+.06*sin(3*a))/.085)**2)*min(1,max(0,a/.3))*(1-.5*back)
-            out = root*(sag-groove+1.2)-1.5*(1-root)
+            drop = 13+20*(1-exp(-(max(0,a)/.52)**1.6))-11*back**2
             y = 231+t*drop
-            row.append(((25.4+9.4*t**.75+out*.8)*sin(a),y,(19+5.6*t**.8+out)*cos(a)))
+            # Stay under the jacket until its hem, then swell out below it.
+            free = min(1,max(0,(y-235)/16))
+            free = free*free*(3-2*free)
+            sag = 1.5*sin(pi*t)+2.3*t**2-3.2*max(0,(t-.86)/.14)**2
+            groove = 2.3*exp(-((t-.55+.06*sin(3*a))/.085)**2)*min(1,max(0,a/.3))*(1-.5*back)
+            out = root*free**2*(sag-groove+1.2)-3*(1-root)
+            row.append(((24+11*free+out*.8)*sin(a),y,(17+7.6*free+out)*cos(a)))
         rows.append(row)
     flap = grid(pelvis,'HipFlap',cloth,rows,False)
     flap.modifiers.new('Fabric','SOLIDIFY').thickness = SCALE*1.6
@@ -1362,6 +1376,10 @@ def bake_recesses():
                 # along its edge.
                 light = max(light,.55)
                 visible = max(visible,.4*len(samples))
+            if kit and ob.active_material == cloth and abs(420-(ob.matrix_world @ v.co).z/SCALE-KNEE) < 9:
+                # The legging runs through the knee without a visible seam.
+                light = max(light,.95)
+                visible = len(samples)
             if ob.name.startswith(('ElbowBall','KneeBall','HipBall','Shorts')):
                 # Hidden at rest, on show once the limb folds.
                 light = max(light,.84)

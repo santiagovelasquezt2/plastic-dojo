@@ -7,6 +7,12 @@ const SKIN := "8a463f"
 # P2's whole outfit is modelled (build_fighter.py, outfit 5). Only P1's bell hat
 # costume is still dressed over the roster rig below.
 const DUEL := preload("res://scenes/characters/fighter_p2_duel.tscn")
+# Linear gain per material, from matched patches of 5bf 362.5 against our frame.
+# The golden Glade light drains the blue that reference keeps in this costume.
+const DUEL_TONES := {
+	"Trousers": Vector3(1.4, 1.4, 2.3), "Shoe": Vector3(.7, .95, 2.3),
+	"Jacket": Vector3(.7, .7, 2.6), "Straw": Vector3(1.5, 1.8, 3.2),
+}
 
 
 # Glade [07]. The two outer markers intersect the shelf fungi. Bias only
@@ -51,6 +57,8 @@ func _update_player(i: int, dt: float) -> void:
 	if dt == 0.0:
 		if bronze:
 			_dress(rig)
+		else:
+			_tone(rig)
 		# Fit the opening guard to the new soles, in the visual rig only.
 		for leg in stance._legs:
 			var x := (-.032 if leg.lead else -.035) if bronze else (.082 if leg.lead else .188)
@@ -70,6 +78,10 @@ func _update_player(i: int, dt: float) -> void:
 	var torso := hips.get_node("Torso") as Node3D
 	var head := torso.get_node("Head") as Node3D
 	hips.position.y += (-.159 if bronze else .047) * guard
+	if not bronze:
+		# 5bf 362.5: open to the camera, leaning back off the hips.
+		hips.global_basis = hips.global_basis.slerp(Basis(Vector3.UP, .75), guard)
+		torso.global_basis = torso.global_basis.slerp(Basis(Vector3.BACK, .15) * Basis(Vector3.UP, .35), guard)
 	if bronze:
 		head.global_position.y += .16 * guard
 	for leg in stance._legs:
@@ -85,9 +97,10 @@ func _update_player(i: int, dt: float) -> void:
 		_guard_arm(torso, "L", Vector3(-.049, -.034, .177), Vector3(.173, .009, .067), guard)
 		_guard_arm(torso, "R", Vector3(.057, -.046, .167), Vector3(-.19, .028, .064), guard)
 	else:
-		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .144) * Basis(Vector3.UP, 1.13), guard)
-		_guard_arm(torso, "R", Vector3(.063, .109, .154), Vector3(.185, -.026, -.067), guard)
-		_guard_arm(torso, "L", Vector3(.143, .068, .115), Vector3(.099, -.032, -.147), guard)
+		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .27) * Basis(Vector3.UP, .6)
+				* Basis(Vector3.RIGHT, .2), guard)
+		_guard_arm(torso, "R", Vector3(-.02, -.17, .07), Vector3(.13, .13, .03), guard)
+		_guard_arm(torso, "L", Vector3(.12, -.06, .13), Vector3(-.17, .04, .07), guard)
 	var above: Vector3 = fighters[i].bodies.Head.global_position
 	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
 	above.y += .55 + guard * (-.111 if bronze else .214)
@@ -102,6 +115,20 @@ func _guard_arm(torso: Node3D, side: String, reach: Vector3, curl: Vector3, weig
 	var elbow := Basis(Quaternion(hand.position.normalized(), curl.normalized()))
 	upper.global_basis = upper.global_basis.slerp(shoulder, weight)
 	lower.global_basis = lower.global_basis.slerp(elbow, weight)
+
+
+func _tone(rig: Node3D) -> void:
+	var done := {}
+	for part: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		var mat := part.material_override as ShaderMaterial
+		var source := part.mesh.surface_get_material(0)
+		if not mat or not source or done.has(mat):
+			continue
+		done[mat] = true
+		var gain: Vector3 = DUEL_TONES.get(source.resource_name.get_slice(".", 0), Vector3.ONE)
+		var paint := (mat.get_shader_parameter("pigment") as Color).srgb_to_linear()
+		mat.set_shader_parameter("pigment",
+				Color(paint.r * gain.x, paint.g * gain.y, paint.b * gain.z).linear_to_srgb())
 
 
 func _dress(rig: Node3D) -> void:

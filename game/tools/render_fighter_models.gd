@@ -97,11 +97,14 @@ func _sheet(id: String, mode: String) -> void:
 	if mode == "guard":
 		_guard(rig)
 		var target := Vector3(0, (420 - 225) * PX, 0)
-		camera.look_at_from_position(target + Vector3.BACK * 6, target)
+		# The selector lens enlarges the fists that reach towards it.
+		camera.set_perspective(rad_to_deg(2 * atan(225 * PX / 3)), .1, 50)
+		camera.look_at_from_position(target + Vector3.BACK * 3, target)
 		for frame in 3:
 			await RenderingServer.frame_post_draw
 		studio.get_texture().get_image().save_png(out.path_join("guard_%s.png" % id))
 		print("[MODELS] guard ", id)
+		camera.set_orthogonal(450 * PX, .05, 4000)
 		rig.free()
 		return
 	if mode == "bend":
@@ -155,11 +158,11 @@ func _guard(rig: Node3D) -> void:
 	var torso := pelvis.get_node("Torso") as Node3D
 	pelvis.global_basis = Basis(Vector3.UP, deg_to_rad(-20))
 	torso.global_basis = Basis(Vector3.UP, deg_to_rad(-32))
-	(torso.get_node("Head") as Node3D).global_basis = (Basis(Vector3.BACK, deg_to_rad(6))
-			* Basis(Vector3.UP, deg_to_rad(-8)))
+	(torso.get_node("Head") as Node3D).global_basis = (Basis(Vector3.BACK, deg_to_rad(9))
+			* Basis(Vector3.UP, deg_to_rad(-8)) * Basis(Vector3.RIGHT, deg_to_rad(17)))
 	var legs := {
 		"L": [Vector3(18.6, -37, 1), Vector3(18, -59, -1), Vector3(.2, 0, 1), Vector3(-.15, -.5, .85)],
-		"R": [Vector3(-30.6, -50, 1), Vector3(40, -39, -1), Vector3(-.7, 0, .7), Vector3(-.97, -.12, .15)],
+		"R": [Vector3(-30.6, -50, 1), Vector3(40, -39, -1), Vector3(-.7, 0, .7), Vector3(-.99, -.06, .1)],
 	}
 	for side: String in legs:
 		var row: Array = legs[side]
@@ -172,8 +175,8 @@ func _guard(rig: Node3D) -> void:
 		var across := Vector3.UP.cross(ahead).normalized()
 		foot.global_basis = Basis(across, ahead.cross(across), ahead)
 	var arms := {
-		"L": [Vector3(7, -9, 1), Vector3(16, 7, 1), Vector3(.5, -.1, .86)],
-		"R": [Vector3(-11, -28, 1), Vector3(10, 17, 1), Vector3(.35, 0, .94)],
+		"L": [Vector3(2, -13, 1), Vector3(8, 3, 1), Vector3(.5, -.1, .86)],
+		"R": [Vector3(-11, -28, 1), Vector3(10, 25, 1), Vector3(.35, 0, .94)],
 	}
 	for side: String in arms:
 		var row: Array = arms[side]
