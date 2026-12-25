@@ -1252,8 +1252,8 @@ def alternate_leg(s,side):
                  (y+1,r,r,26*s),(end-1,r2,r2,26*s),(end,r2-1,r2-1,26*s)],2,28,
                  lambda x,y,z,a:(x-2.61*min(1,(378-y)/17),y+.52*sin(3*a+.16*y)+.093*x*s,z))
     elif pink:
-        loft(thigh,'Shorts',coat,[(247,11,13,14*s),(264,12.5,14.5,16*s),
-             (284,13.6,15,18*s),(290,13.6,14.6,18*s),(292,12,13,18*s)],4,24,folds)
+        loft(thigh,'Shorts',coat,[(247,10,11.5,14*s),(264,11.5,13,16*s),
+             (284,12.6,13.8,18*s),(290,12.6,13.6,18*s),(292,11.4,12.4,18*s)],4,24,folds)
         # Match the tangent and diameter across the articulated knee.
         loft(thigh,'Tights',cloth,[(284,13,14,18*s),(301,11.67,12.1,19*s,1.6),
              (KNEE,11.2,11.8,20*s,.6)],2,24,caps=(0,))

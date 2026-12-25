@@ -16,9 +16,12 @@ const HEM_LIFT := 13.0 * PX
 ## A point moves along its own line of sight, so its place on screen is unchanged.
 const HEM_VERTEX := """
 void vertex() {
-	if (PROJECTION_MATRIX[3][3] == 0.0) {
-		vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
-		VERTEX += normalize(eye - VERTEX) * UV2.x;
+	if (!IN_SHADOW_PASS) {
+		mat4 into = inverse(MODEL_MATRIX);
+		vec3 eye = PROJECTION_MATRIX[3][3] == 0.0
+				? (into * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz - VERTEX
+				: mat3(into) * INV_VIEW_MATRIX[2].xyz;
+		VERTEX += normalize(eye) * UV2.x;
 	}
 }
 """
@@ -36,10 +39,16 @@ class Piece:
 var _bones: Array[Node3D] = []
 var _unbind: Array[Transform3D] = [] # From pelvis space at rest to each bone.
 var _pieces: Array[Piece] = []
+var _sash := false
 
 
 static func rests_on_legs(part: Node) -> bool:
 	return part.name.get_slice("_", 0) in ["SkirtPanel", "Pleats", "WrapFold"]
+
+
+## Trousers that a sash covers at the hip. Drawn further back there.
+static func under_sash(part: Node) -> bool:
+	return part.name.get_slice("_", 0) in ["Seat", "Breeches"]
 
 
 static func over_legs(base: Shader) -> Shader:
@@ -56,6 +65,7 @@ func _init(pelvis: Node3D) -> void:
 	name = "SoftCloth"
 	process_priority = 100
 	process_mode = PROCESS_MODE_ALWAYS
+	_sash = pelvis.has_node(^"SkirtPanel") and not pelvis.has_node(^"Pleats")
 	for path in DRIVERS:
 		var bone := pelvis.get_node(path) as Node3D
 		_bones.append(bone)
@@ -85,7 +95,7 @@ func _add(part: MeshInstance3D, bone: int) -> void:
 	var key := [part.mesh, to_pelvis, bone]
 	if not _weighted.has(key):
 		_weighted[key] = _weigh(part.mesh, to_pelvis, bone, spans, spans and _bones[0].has_node(^"Pleats"),
-				HEM_LIFT if rests_on_legs(part) else 0.0)
+				HEM_LIFT if rests_on_legs(part) else -HEM_LIFT if _sash and under_sash(part) else 0.0)
 	part.mesh = _weighted[key]
 	part.extra_cull_margin = 1.0
 	var piece := Piece.new()
@@ -157,12 +167,13 @@ static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: 
 			# The leg takes over along the crease from the crotch to the hip.
 			var crease := 244.0 + 20.0 * (1.0 - exp(-pow(absf(atan2(v.x, v.z)) / .52, 1.6)))
 			var leg := smoothstep(crease - 13.0, crease + 15.0, y)
-			if skirt:
-				# 4FB 1064: one smooth bell. It tilts with the legs, evenly all round.
-				leg = 0.62 * smoothstep(238.0, 294.0, y)
-			elif spans:
-				# A sash hangs from the belt. Its hem tilts until it rests on the thigh.
-				leg = 0.78 * smoothstep(233.0, 267.0, y)
+			if spans:
+				# 4FB 1064: the skirt is one smooth bell. A sash is shorter and stiffer.
+				# Both hang from the belt and tilt until the hem rests on the thigh.
+				var hang := 0.75 * smoothstep(238.0, 294.0, y) if skirt else 0.78 * smoothstep(233.0, 267.0, y)
+				# At the hip they lie on the leg. They bend at least as far as it does.
+				var hip := smoothstep(0.5, 1.1, absf(atan2(v.x, v.z)))
+				leg = lerpf(hang, maxf(hang, leg), hip * (0.6 if skirt else 1.0))
 			# The gusset between the legs stays with the pelvis.
 			if not spans:
 				leg *= lerpf(smoothstep(0.0, 9.0, out), 1.0, smoothstep(277.0, 289.0, y))
@@ -170,18 +181,20 @@ static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: 
 				lifts.append(Vector2(lift * smoothstep(234.0, 248.0, y), 0.0))
 				# Kaito's sash parts left of centre in front and is whole behind.
 				var front := smoothstep(0.0, 12.0, v.z / PX)
-				var half := 60.0 if skirt else lerpf(9.0, 12.0, front)
+				var half := 38.0 if skirt else lerpf(9.0, 12.0, front)
 				var left := smoothstep(-half, half, x if skirt else x + 5.0 * front)
 				bones.append_array([0, 1, 3, 0])
 				weights.append_array([1.0 - leg, leg * left, leg * (1.0 - left), 0.0])
 				continue
+			var covered := smoothstep(0.7, 1.1, absf(atan2(v.x, v.z))) * (1.0 - smoothstep(246.0, 257.0, y))
+			lifts.append(Vector2(lift * covered, 0.0))
 			var shin := smoothstep(KNEE - KNEE_BLEND, KNEE + KNEE_BLEND, y)
 			var side := (1 if v.x > 0 else 3) if bone == 0 else (1 if bone < 3 else 3)
 			bones.append_array([0, side, side + 1, 0])
 			weights.append_array([1.0 - leg, leg * (1.0 - shin), leg * shin, 0.0])
 		arrays[Mesh.ARRAY_BONES] = bones
 		arrays[Mesh.ARRAY_WEIGHTS] = weights
-		if lift > 0.0:
+		if lift != 0.0:
 			arrays[Mesh.ARRAY_TEX_UV2] = lifts
 		mesh.add_surface_from_arrays(source.surface_get_primitive_type(surface), arrays)
 		mesh.surface_set_material(surface, source.surface_get_material(surface))

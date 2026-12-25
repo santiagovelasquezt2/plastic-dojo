@@ -20,7 +20,7 @@ func _ready() -> void:
 	for mesh_instance: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		# Editor parts can supply a tint or a procedural mesh via the override.
 		var source := mesh_instance.get_active_material(0) as StandardMaterial3D
-		var key := [source, SoftCloth.rests_on_legs(mesh_instance)]
+		var key := [source, SoftCloth.rests_on_legs(mesh_instance) or SoftCloth.under_sash(mesh_instance)]
 		if not finishes.has(key):
 			var material := ShaderMaterial.new()
 			material.shader = SELECTOR if selector_finish else match_shader
