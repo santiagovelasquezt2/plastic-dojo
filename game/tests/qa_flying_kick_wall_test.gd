@@ -47,7 +47,7 @@ func _kick(stage: String, side: int, gap: float) -> bool:
 	arena.fighters[1].process_mode = Node.PROCESS_MODE_DISABLED
 	var from := player.pelvis.global_position + Vector3.UP * .6
 	var ray := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 2, from + Vector3(side * 40, 2, 0), 1)
-	var hit := arena.get_world_3d().direct_space_state.intersect_ray(ray)
+	var hit: Dictionary = arena.get_world_3d().direct_space_state.intersect_ray(ray)
 	var label := "%s side %d gap %.1f" % [stage, side, gap]
 	if hit.is_empty():
 		_check(false, label + ": no wall found")

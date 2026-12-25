@@ -248,7 +248,7 @@ func _interrupted() -> void:
 		await process_frame
 		await process_frame
 		var place: Transform2D = arena.intro._caption.hint.place
-		var inset := Vector2(128, 72) * unit * (step / 4.0)
+		var inset: Vector2 = Vector2(128, 72) * unit * (step / 4.0)
 		_check(is_equal_approx(place.get_scale().x, unit * (1 - .2 * step / 4.0)) and place.origin.x >= inset.x
 				and (place * Vector2(0, 90)).y <= root.get_visible_rect().size.y - inset.y, "the hint stays in the safe area, step %d at %s" % [step, place])
 	pads.overscan = margin

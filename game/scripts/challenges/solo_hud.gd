@@ -372,19 +372,23 @@ func _result_meter(x: int, y: int, points: int) -> void:
 	if thresholds.is_empty():
 		return
 	if medal >= 3:
-		_meter(x, y, points, thresholds[2], thresholds.slice(2, 4), 3)
+		_meter(x, y, points, thresholds[2], thresholds.slice(2, 4), 3, true)
 	else:
-		_meter(x, y, points, 0, thresholds.slice(0, 3), 1)
+		_meter(x, y, points, 0, thresholds.slice(0, 3), 1, true)
 
 
-func _meter(x: int, y: int, points: int, from: int, marks: Array, first_tier: int) -> void:
+func _meter(x: int, y: int, points: int, from: int, marks: Array, first_tier: int, raised := false) -> void:
 	var span := float(marks[-1] - from)
 	draw_rect(Rect2(x, y, 518, 17), Color("fffbd1"))
 	draw_rect(Rect2(x + 2, y + 2, 514, 13), Color("fb941a"))
 	draw_rect(Rect2(x + 2, y + 2, 514 * clampf((points - from) / span, 0, 1), 13), Color("3065d0"))
 	draw_rect(Rect2(x + 2, y + 2, 514, 4), Color(1, 1, 1, .38))
 	for i in marks.size():
-		_fist(Vector2(x + 2 + 514.0 * (marks[i] - from) / span, y + 8), first_tier + i)
+		var at := Vector2(x + 2 + 514.0 * (marks[i] - from) / span, y + 8)
+		if raised: # S 531 and 629 s: on the card the fists stand over the bar, each on a tick.
+			draw_rect(Rect2(at + Vector2(-1.5, -16), Vector2(3, 29)), Color("fffbd1"))
+			at.y -= 37
+		_fist(at, first_tier + i)
 
 
 func _panel(rect: Rect2, tail := false, tail_left := false) -> void:

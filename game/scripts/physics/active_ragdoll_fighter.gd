@@ -3803,7 +3803,9 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		speed = 0
 	elif grounded and action == &"" and _strike == &"":
 		if _motion.clip == Motion.IDLE:
-			if is_inf(_idle_x) or absf(velocity.x) > 0.75:
+			# Moved well away without a run, he stands where he is now instead of
+			# gliding back to the old spot.
+			if is_inf(_idle_x) or absf(velocity.x) > 0.75 or absf(_idle_x - pelvis.global_position.x) > .5:
 				_idle_x = pelvis.global_position.x
 			var x_error := clampf(_idle_x - pelvis.global_position.x, -0.1, 0.1)
 			speed += 4.5 * x_error + (_motion.root.x * 7 + _motion.velocity.x) * facing
