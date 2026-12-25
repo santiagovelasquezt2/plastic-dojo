@@ -333,7 +333,7 @@ const POSTURE_TAU := 0.06
 const DIP_LOW := .28 * H
 const DIP_HIGH := .52 * H
 const DIP_FOLLOW := .27
-const DIP_LEAN := deg_to_rad(20.0)
+const DIP_LEAN := deg_to_rad(12.0)
 const POSTURE_LEAN := deg_to_rad(30.0)
 const POSTURE_CROUCH_LEAN := deg_to_rad(10.0)
 const POSTURE_REACH := deg_to_rad(150.0)
@@ -4121,10 +4121,11 @@ func _stick_pose(angles: Array[float]) -> Array[float]:
 		angles[1] += lean
 		return angles
 	if _pose_left != Vector2.ZERO or _pose_right != Vector2.ZERO:
-		# Each stick is a hand, measured from the neck in screen space.
+		# Each stick is the hand on its own side of the screen, measured from the
+		# neck. The fighter faces the player, so pushing both apart opens the arms.
 		var neck := bodies.Torso.to_global(_anchors[2] - _rest[1])
 		for arm: int in [3, 7]:
-			var stick := _pose_right if arm == 3 else _pose_left
+			var stick := _pose_left if arm == 3 else _pose_right
 			# Full tilt is the end of the reach on every bearing.
 			var reach := _arm_reach(arm, neck, stick.normalized())
 			var goal := neck + Vector3(stick.x, stick.y, 0) * reach - _shoulder(arm)

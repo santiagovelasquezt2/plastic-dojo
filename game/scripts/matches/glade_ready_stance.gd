@@ -4,6 +4,8 @@ extends RefCounted
 
 const ContactShadow := preload("res://scenes/characters/contact_shadow.gd")
 
+const POSE_STANCE := .11  # m, half the gap between the feet in Free Pose
+
 var _pose: Dictionary[Node3D, Transform3D] = {}
 var _legs: Array[Leg] = []
 var released := false
@@ -278,6 +280,7 @@ func _lotus(leg: Leg, side: int, fighter: ActiveRagdollFighter) -> void:
 func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 	var directed := fighter.action != &"" and fighter.action == ActiveRagdollFighter.Motion.directed_take
 	var planted := front and (_throw_guard > 0 or fighter.action in [&"taunt", &"victory", &"lightning_ball", &"slam"])
+	var posing := front and fighter.free_pose and fighter.action == &"" and _throw_guard == 0
 	var t := fighter._action_tick
 	var shift := 0.0
 	var reach := .086
@@ -350,12 +353,16 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 		var tilt := clampf(fighter._motion.targets()[1], -15, 15)
 		_torso.global_basis = _torso.global_basis.slerp(Basis(Vector3.BACK, deg_to_rad(tilt)), _frontal)
 		_head.global_basis = _head.global_basis.slerp(Basis(Vector3.BACK, deg_to_rad(tilt * .47)), _frontal)
+	elif posing:
+		# The belt height is the fighter's own, so the knees fold with the dip.
+		_pelvis.global_basis = _pelvis.global_basis.slerp(Basis.IDENTITY, _frontal)
+		_body(rad_to_deg(fighter.bodies.Torso.rotation.z) * .5, 0, 0)
 	elif lotus:
 		_pelvis.global_position.y += fighter.hover_offset() * _frontal
 		_pelvis.global_basis = _pelvis.global_basis.slerp(Basis.IDENTITY, _frontal)
 		_body(1.8 * sin(t * .09), 0, 0, 4 + 7 * fighter.heal_pulse())
 	var angles: Array[float] = []
-	if front and not planted and not lotus:
+	if front and not planted and not lotus and not posing:
 		angles = fighter._motion.targets()
 	for leg in _legs:
 		var side := 1 if leg.hip_socket.x > 0 else -1
@@ -369,6 +376,11 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 						_cast(leg, side, fighter)
 					&"slam":
 						_slam_arms(leg, side, t, fighter.facing)
+		elif posing:
+			_plant_frontal(leg, side, fighter._ground_y, POSE_STANCE)
+			# The hands stay where the sticks hold the physical arms.
+			for arm: Node3D in [leg.upper, leg.lower]:
+				arm.global_basis = arm.global_basis.slerp(fighter.bodies[arm.name].global_basis.orthonormalized(), _frontal)
 		elif lotus:
 			_lotus(leg, side, fighter)
 		elif front:
@@ -577,7 +589,9 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 		_throw_guard = maxf(0, _throw_guard - dt)
 	else:
 		_throw_guard = 0
-	front = front or _throw_guard > 0
+	# 4FBm7 364-390 s. Free Pose faces the player, feet planted, arms wide.
+	var posing := fighter.free_pose and fighter.action == &"" and fighter.grounded and not fighter.knocked_down
+	front = front or _throw_guard > 0 or posing
 	var turning := _frontal > 0.0
 	_frontal = move_toward(_frontal, 1.0 if front else 0.0, dt * 10.0)
 	var profile := fighter.facing * (1.0 - _frontal)

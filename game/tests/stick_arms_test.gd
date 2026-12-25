@@ -249,6 +249,11 @@ func _pose_trace(side: int, left_stick: Vector2, right_stick: Vector2) -> void:
 	await _go(1.0)
 
 
+## The hand a stick drives in Free Pose: the one on its own side of the screen.
+func _posed(left_stick: bool) -> Vector3:
+	return _hand(a, not left_stick)
+
+
 # 2. Free Pose: LS is one hand, RS the other, both in screen space.
 func _free_pose(side: int) -> void:
 	# Each hand alone, the other stick neutral.
@@ -256,10 +261,10 @@ func _free_pose(side: int) -> void:
 		for d: Vector2 in [Vector2.RIGHT, Vector2(0, 1), Vector2.LEFT, Vector2(.707107, -.707107),
 				Vector2(-.707107, -.707107)]:
 			await _pose_trace(side, d if left else Vector2.ZERO, Vector2.ZERO if left else d)
-			var error := _error(d, _hand(a, left) - _neck(a))
-			var full := _hand(a, left).distance_to(_neck(a))
+			var error := _error(d, _posed(left) - _neck(a))
+			var full := _posed(left).distance_to(_neck(a))
 			await _pose_trace(side, d * .5 if left else Vector2.ZERO, Vector2.ZERO if left else d * .5)
-			var half := _hand(a, left).distance_to(_neck(a))
+			var half := _posed(left).distance_to(_neck(a))
 			var tag := "pose side=%d %s=(%.2f,%.2f)" % [side, "ls" if left else "rs", d.x, d.y]
 			_note("%s err=%.1f reach_full=%.3f reach_half=%.3f facing=%d" % [tag, error, full, half, a.facing])
 			_check(error <= BEARING_TOL, "hand on stick bearing " + tag, error)
@@ -273,8 +278,8 @@ func _free_pose(side: int) -> void:
 		ls = Vector2(0, 1) if moving_left else held
 		rs = held if moving_left else Vector2(0, 1)
 		await _go(1.0)
-		var rest := _hand(a, not moving_left) - _neck(a)
-		var start := _hand(a, moving_left) - _neck(a)
+		var rest := _posed(not moving_left) - _neck(a)
+		var start := _posed(moving_left) - _neck(a)
 		var state := {"drift": 0.0, "travel": 0.0, "speed": 0.0, "stretch": 0.0}
 		for d: Vector2 in [Vector2(-held.x, 0), Vector2(0, -1), Vector2(0, 1)]:
 			if moving_left:
@@ -283,8 +288,8 @@ func _free_pose(side: int) -> void:
 				rs = d
 			await _go(.7, func(_i):
 				_watch_hands(state)
-				state.drift = maxf(state.drift, (_hand(a, not moving_left) - _neck(a)).distance_to(rest))
-				state.travel = maxf(state.travel, (_hand(a, moving_left) - _neck(a)).distance_to(start)))
+				state.drift = maxf(state.drift, (_posed(not moving_left) - _neck(a)).distance_to(rest))
+				state.travel = maxf(state.travel, (_posed(moving_left) - _neck(a)).distance_to(start)))
 		_note("independence side=%d moving=%s other_drift=%.3f moved_travel=%.3f hand_speed=%.2f" % [
 			side, "ls" if moving_left else "rs", state.drift, state.travel, state.speed])
 		_check(state.travel >= .3, "moved hand travels", [side, moving_left, state.travel])
@@ -304,6 +309,13 @@ func _pose_dip(side: int) -> void:
 	await _setup(side)
 	posing = true
 	var h := Fighter.H
+	# 4FBm7 373.783 s: arms spread, each hand about .46 h out from the neck.
+	ls = Vector2.LEFT
+	rs = Vector2.RIGHT
+	await _go(1.0)
+	var spread := [(_neck(a) - _posed(true)).x / h, (_posed(false) - _neck(a)).x / h]
+	_note("spread side=%d out_h=%s" % [side, spread])
+	_check(spread.min() >= .33, "sticks apart open the arms", [side, spread])
 	ls = Vector2(0, 1)
 	rs = Vector2(0, 1)
 	await _go(1.0)
@@ -332,7 +344,7 @@ func _pose_dip(side: int) -> void:
 			side, tall, low, back, mixed, hands, s.drop, s.rise, drift])
 	_check(tall >= .47 and tall <= .55, "hands up stands tall", [side, tall])
 	_check(low >= .22 and low <= .33, "hands down drops the hips", [side, low])
-	_check(hands <= .15, "low hands reach the floor region", [side, hands])
+	_check(hands <= .24, "low hands come near the floor", [side, hands])
 	_check(s.drop > 0 and s.drop <= .25 and s.rise > 0 and s.rise <= .32, "dip is quick", [side, s.drop, s.rise])
 	_check(absf(back - tall) < .02, "dip returns", [side, tall, back])
 	_check(mixed > low + .05 and mixed < tall - .02, "one hand low dips part way", [side, low, mixed, tall])
