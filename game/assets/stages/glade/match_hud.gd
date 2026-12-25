@@ -35,21 +35,26 @@ void fragment() {
 # At 720p the name and health bar sit two pixels lower in Glade.
 # Keep the tracked markers in camera coordinates and shift the score
 # and chi row by only one pixel.
-func _draw_player(i: int, leading: bool) -> void:
+func _draw_player(i: int, leading: bool, shift := 0) -> void:
 	if not _glade:
-		super(i, leading)
+		super(i, leading, shift)
 		return
 	var unit := size / BASE
 	draw_set_transform(Vector2(0, 2 * unit.y), 0, unit)
-	super(i, leading)
+	super(i, leading, shift)
 	draw_set_transform(Vector2.ZERO, 0, unit)
 
 
 # The opening in [05] shows scores and markers before the clock appears.
 func _digit(ch: String, x: int, y: int) -> void:
-	if _glade and y != 84 and seconds_left > get_node("../..").seconds - 1.0:
+	# After introductions it comes on with "Go!" at 00:59 (4Rph 11.3 s).
+	if _glade and y != 84 and not get_node("../..").introduce and seconds_left > get_node("../..").seconds - 1.0:
 		return
 	super(ch, x, y - 1 if _glade and y == 84 else y)
+
+
+func _digit_slice(index: int, x: int, y: int, from: int, to: int, down: int) -> void:
+	super(index, x, y - 1 if _glade else y, from, to, down)
 
 
 func _stamp(texture: Texture2D, src: Rect2, center: Vector2, factor := 1.0, tint := Color.WHITE) -> void:

@@ -66,6 +66,7 @@ func _run() -> void:
 func _soak() -> void:
 	var outside := _census()
 	solo = SOLO.instantiate()
+	solo.save_path = "" # Never the player's own progress.
 	root.add_child(solo)
 	await _flush()
 
@@ -259,7 +260,7 @@ func _restart_storm() -> void:
 		_check(_live_arenas() == 0, "storm: arena survives the menu")
 	await _flush()
 	await _start_fresh(Game.Mode.SURVIVAL, "after storm")
-	for row in [-1, 3, 5, 8, 99]:
+	for row in [-1, 9, 99]: # 3 to 8 are playable now
 		var arena: Node = solo.arena
 		solo.start_challenge(row)
 		_check(solo.arena == arena and solo.mode == Game.Mode.SURVIVAL and solo.active,
@@ -297,8 +298,11 @@ func _dirty_survival() -> void:
 	await _ticks(.05)
 	_check(solo.seconds_left == 0 and not solo.active, "survival: timeout")
 	# Leave the result card through real input.
-	_key(KEY_ENTER)
-	_key(KEY_ENTER, false)
+	# Results, Statistics, then Quit to Menu (4FBm7_KmQbI 629-635 s).
+	for key in [KEY_ENTER, KEY_ENTER, KEY_DOWN, KEY_ENTER]:
+		_check(solo.arena != null, "survival: result pages stay up")
+		_key(key)
+		_key(key, false)
 	_check(solo.menu.visible and solo.arena == null, "survival: result card returns to menu")
 
 

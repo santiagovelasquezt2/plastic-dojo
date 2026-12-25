@@ -174,6 +174,7 @@ var _strike: StringName
 var _strike_clock := 0.0
 var _strike_origin := 0.0
 var _flying := false
+var _kick_stall := 0.0 # Seconds a flying kick has made no headway.
 var _jump_clock := -1.0
 var _standing_jump := false
 var _turn_from_facing := 1
@@ -1291,9 +1292,9 @@ func _probe_floor() -> void:
 		else:
 			grounded = not _jumping and not (knocked_down and (_hit_state == HitTier.LAUNCH or _low_tumble))
 	if _on_deck != was_on_deck:
-		var mask := WORLD | PLATFORM | ONE_WAY_SOLID if _on_deck else WORLD
-		bodies.ShinL.collision_mask = mask
-		bodies.ShinR.collision_mask = mask
+		# The stage makes the deck solid for each limb once it is above the boards.
+		for shin: RigidBody3D in [bodies.ShinL, bodies.ShinR]:
+			shin.collision_mask = WORLD | PLATFORM | shin.collision_mask & ONE_WAY_SOLID if _on_deck else WORLD
 	_prev_pelvis_y = start.y
 
 
@@ -1421,6 +1422,7 @@ func _start(move: StringName, dt: float) -> void:
 	_strike_clock = 0
 	_strike_origin = pelvis.global_position.x
 	_flying = action == &"heavy_kick" and grounded and _aim.y > 0.5
+	_kick_stall = 0
 	_prop_throw = action == &"throw" and not carrying
 	_throw_take = -1
 	if _prop_throw and is_instance_valid(held_prop):
@@ -1539,7 +1541,7 @@ func _advance(dt: float) -> void:
 		_flight_time = 0
 		_launch(Vector3(6 * facing, 11.8, 0))
 	if _flying and frame >= 33 and frame < 35:
-		if not grounded:
+		if not grounded and _kick_stall < 1.0: # Something that is not ground may hold it up.
 			return
 		frame = 35
 		_strike_clock = 35
@@ -4138,7 +4140,9 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		speed = 0
 	elif grounded and action == &"" and _strike == &"":
 		if _motion.clip == Motion.IDLE:
-			if is_inf(_idle_x) or absf(velocity.x) > 0.75:
+			# Moved well away without a run, he stands where he is now instead of
+			# gliding back to the old spot.
+			if is_inf(_idle_x) or absf(velocity.x) > 0.75 or absf(_idle_x - pelvis.global_position.x) > .5:
 				_idle_x = pelvis.global_position.x
 			var x_error := clampf(_idle_x + POSTURE_COUNTER * _posture.x - pelvis.global_position.x, -0.1, 0.1)
 			speed += 4.5 * x_error + (_motion.root.x * 7 + _motion.velocity.x) * facing
@@ -4251,7 +4255,13 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		return (_direction * _dash_speed() - velocity - swing * 0.55) / dt
 	if action == &"grab" and _turning:
 		accel.x = (_axis * RUN * 1.06 - velocity.x) * 24
+	# Pushing on into a wall would pin the kick there: friction beats gravity and it
+	# never lands. Once a wall or anything else has stopped it, it just falls.
 	if _flying and _jumping:
+		_kick_stall = _kick_stall + dt if velocity.x * facing < 1.0 else 0.0
+	if _flying and _jumping and velocity.x * facing < 1.0 and (_kick_stall > .15 or facing * _wall_normal(1.1) < 0):
+		accel.x = 0
+	elif _flying and _jumping:
 		accel.x = ((5.35 + smoothstep(8, 20, _motion.tick) * 1.25) * facing - velocity.x) * 21
 	if grounded or action == &"meditate":
 		var error := lerpf(_ground_height(), .30, _scoop_weight()) + _posture_height() + _ground_y - pelvis.global_position.y

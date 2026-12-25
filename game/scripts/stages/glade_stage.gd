@@ -59,8 +59,13 @@ func _ready() -> void:
 		return
 	process_physics_priority = 1
 	if four_player_opening:
-		$SpawnP1.position = Vector3(3.55, 0.2152, 0)
+		# Seat order of 4Rph 1-10 s, left to right: P2, P1, P3 on the upper deck, P4.
+		$SpawnP1.position = Vector3(-1.6, 0.029239, 0)
 		$SpawnP2.position = Vector3(-3.62, 0.293284, 0)
+		if has_node("SpawnP3"):
+			$SpawnP3.position = Vector3(2.1, 2.47604, 0)
+		if has_node("SpawnP4"):
+			$SpawnP4.position = Vector3(3.55, 0.2152, 0)
 	Contacts.strip($Floor, PATH, 1.0)
 	Contacts.strip($LowerDeck, LOWER, 0.63)
 	Contacts.strip($UpperDeck, UPPER, 0.63)
@@ -264,7 +269,7 @@ class Contacts:
 					if retained and gap < 0.93:
 						catch_deck = true
 						active_deck = deck
-					elif prev_gap >= -0.05 and (recovering or gap >= 0.71 or (eff_vy < -1.0 and prev_gap >= 0.0)):
+					elif prev_gap >= 0.0 and (recovering or gap >= 0.71 or (eff_vy < -1.0 and prev_gap >= 0.0)):
 						catch_deck = true
 						active_deck = deck
 					elif recovering and gap >= 0.0:
@@ -281,13 +286,21 @@ class Contacts:
 				active_deck = fighter._solid_deck
 		else:
 			fighter._deck_grace_t = 0.0
+		var changed: bool = catch_deck and fighter._solid_deck != active_deck
 		fighter.set_solid_deck(active_deck if catch_deck else null, decks)
 		for part: RigidBody3D in fighter.bodies.values():
 			var mask := part.collision_mask
 			if moving:
 				mask |= MOVING
 			if catch_deck:
-				mask |= ActiveRagdollFighter.PLATFORM | ActiveRagdollFighter.ONE_WAY_SOLID
+				mask |= ActiveRagdollFighter.PLATFORM
+				# The slab would lock in a limb that still hangs through the deck,
+				# and the next launch would tear it off. It joins once it is above.
+				# What was clear of the last deck may hang under this one.
+				if changed:
+					mask &= ~ActiveRagdollFighter.ONE_WAY_SOLID
+				if mask & ActiveRagdollFighter.ONE_WAY_SOLID == 0 and not hangs_under(part, active_deck, p.y):
+					mask |= ActiveRagdollFighter.ONE_WAY_SOLID
 			else:
 				mask &= ~ActiveRagdollFighter.ONE_WAY_SOLID
 				if part != fighter.bodies.ShinL and part != fighter.bodies.ShinR:
@@ -297,6 +310,26 @@ class Contacts:
 			if part.collision_mask != mask:
 				part.collision_mask = mask
 		fighter._prev_pelvis_y = p.y
+
+	static func hangs_under(part: RigidBody3D, deck: StaticBody3D, hip_y: float) -> bool:
+		# The hips can be below the boards too, and a slope can stand higher at the
+		# limb. Start well above both and look past any other deck on the way.
+		var at := part.global_position
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(at.x, maxf(at.y, hip_y) + 1.5, at.z), at,
+				ActiveRagdollFighter.PLATFORM)
+		var others: Array[RID] = []
+		for offset in [Vector3.ZERO, Vector3(0.025, 0, 0.001)]: # a ray can slip through a mesh seam
+			ray.from += offset
+			ray.to += offset
+			for i in 4:
+				ray.exclude = others
+				var hit := part.get_world_3d().direct_space_state.intersect_ray(ray)
+				if hit.is_empty():
+					break
+				if hit.collider == deck:
+					return true
+				others.append(hit.rid)
+		return false
 
 	# Each limb enters separately. Resolve one blow per actor, allowing Jolt to
 	# supply any part of the outgoing speed already transferred by the solid.

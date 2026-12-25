@@ -88,7 +88,7 @@ func _update_player(i: int, dt: float) -> void:
 	var above: Vector3 = fighters[i].bodies.Head.global_position
 	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
 	above.y += .55 + guard * (-.111 if bronze else .214)
-	hud.set_marker(i + 1, camera.unproject_position(above))
+	_mark(i, above)
 
 
 func _guard_arm(torso: Node3D, side: String, elbow: Vector3, wrist: Vector3, knuckles: Vector3, weight: float) -> void:

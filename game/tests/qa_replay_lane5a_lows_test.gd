@@ -168,13 +168,22 @@ func _replay(scenario: String) -> void:
 					if f == 42:
 						var hoop: Node3D = arena.mode.basket
 						_check(is_equal_approx(hoop.rotation.z, PI / 2) and arena.mode.scores[1] == 17, "side hoop scored")
-						_check(hoop._label.visible and hoop._label.font_size * hoop._label.pixel_size < .4 and hoop._glow.visible
-								and hoop._glow.material_override.albedo_color.a < .6, "compact score flash")
-						var label_uv := arena.camera.unproject_position(hoop._label.global_position) / root.get_visible_rect().size
-						_check(hoop._label.text == "Score!" and hoop._label.no_depth_test
-								and hoop._label.modulate.r > .9 and hoop._label.modulate.g > .85 and hoop._label.modulate.b < .6
-								and label_uv.x > .1 and label_uv.x < .95 and label_uv.y > .08 and label_uv.y < .92,
-								"yellow Score! callout clearly visible", label_uv)
+						_check(hoop._glow.visible and hoop._glow.material_override.albedo_color.a < .6, "compact score flash")
+						# f7fM 36 and 78 s: "Score!" is white under the scorer's own strip, not over the basket.
+						var hud = arena.hud
+						_check(hud.is_visible_in_tree() and hud._callouts.keys() == [1], "one callout, for the scorer", hud._callouts)
+						if hud._callouts.has(1):
+							var call: Dictionary = hud._callouts[1]
+							var ink: Vector2 = hud._bold.get_string_size(call.text, HORIZONTAL_ALIGNMENT_LEFT, -1, call.height) * Vector2(.66, 1)
+							var unit: Vector2 = hud.size / hud.BASE
+							var box: Rect2 = hud.get_transform() * Rect2((call.center - ink * .5) * unit, ink * unit)
+							var view := root.get_visible_rect()
+							_check(call.text == "Score!" and call.color == Color.WHITE and hud.modulate.a == 1 and call.height >= 36,
+									"white Score! callout", call)
+							_check(view.encloses(box) and box.size.x > view.size.x * .04, "callout fully on screen", box)
+							var strip: float = hud.POINTERS[1]
+							_check(call.center.x > strip and call.center.x < strip + 230 and call.center.y > 97 and call.center.y < 150,
+									"callout under Player 2's strip", call.center)
 				"fish":
 					if f == 14:
 						_check(prop.global_position.y > a[f].y + .72 and lens[f].z > 10, "high backswing in wide shot")

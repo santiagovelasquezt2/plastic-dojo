@@ -1,6 +1,8 @@
 extends SceneTree
 ## Bounds rules shared by all eight stages, at match scale:
 ## - a fighter who tunnels through a solid floor returns to it without damage
+## - a limb hanging through a one-way deck at touchdown comes up with its owner
+## - a downed fighter who barely clears a deck ends on it or under it, in one piece
 ## - entering the space under a floor from its open side is still a fatal fall
 const FIGHTER := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const STAGES := ["glade", "staring_forest", "village", "windmill",
@@ -42,6 +44,13 @@ func _run() -> void:
 			await _tunnel(stage, label, speed)
 		if label in OPEN:
 			await _side_fall(stage, label)
+		if label == "glade":
+			for deck in ["LowerDeck", "UpperDeck"]:
+				for side in ["L", "R"]:
+					await _hanging_arm(stage, deck, side)
+				for apex in [0.0, .05, .15]:
+					await _low_rise(stage, deck, apex)
+			await _deck_change(stage)
 		stage.free()
 		await physics_frame
 	print("[MAP_BOUNDS] %s %d Hz assertions=%d failures=%d" % [
@@ -104,5 +113,166 @@ func _side_fall(stage: Node3D, label: String) -> void:
 	await _ticks(roundi(1.2 * hz))
 	_check(fighter.health == 0, "%s still KOs a legal side fall (hp=%d at=%s)" % [
 		label, fighter.health, fighter.pelvis.global_position])
+	fighter.free()
+	await physics_frame
+
+
+## Lands with one arm below the deck, as after a jump from underneath. Locked
+## under the solid slab, that arm used to be torn off by the next launch.
+func _hanging_arm(stage: Node3D, deck_name: String, side: String) -> void:
+	var deck: StaticBody3D = stage.get_node(deck_name)
+	var x := Vector2(INF, -INF)
+	for shape: CollisionShape3D in deck.get_node("SolidSlab").get_children():
+		var box := shape.shape.get_debug_mesh().get_aabb()
+		for corner in 8:
+			var at := (shape.global_transform * box.get_endpoint(corner)).x
+			x = Vector2(minf(x.x, at), maxf(x.y, at))
+	var middle := (x.x + x.y) * .5
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(middle, 14, 0), Vector3(middle, -4, 0), 2)
+	if deck_name == "LowerDeck":
+		ray.from.y = 5.0
+	var top: float = root.world_3d.direct_space_state.intersect_ray(ray).position.y
+	var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
+	fighter.position = Vector3(middle, top + .1, 0)
+	root.add_child(fighter)
+	await _ticks(roundi(0.5 * hz))
+	var what := "%s, arm %s: " % [deck_name, side]
+	_check(fighter.grounded and absf(fighter.pelvis.global_position.y - top) < 1.0, what + "stands on the deck")
+	# Just above the boards, in the air, with the arm through them.
+	_move(fighter, fighter.pelvis.global_position + Vector3.UP * .2, Vector3.DOWN)
+	fighter._solid_deck = null
+	fighter._on_deck = false
+	for part: RigidBody3D in fighter.bodies.values():
+		part.collision_mask = ActiveRagdollFighter.WORLD
+	var forearm: RigidBody3D = fighter.bodies["LowerArm" + side]
+	var drop := top - .3 - forearm.global_position.y
+	for id in ["UpperArm" + side, "LowerArm" + side]:
+		fighter.bodies[id].global_position.y += drop
+	var trapped := false
+	for i in roundi(0.75 * hz):
+		await physics_frame
+		var solid := forearm.collision_mask & ActiveRagdollFighter.ONE_WAY_SOLID != 0
+		trapped = trapped or solid and forearm.global_position.y < top - .1
+	_check(not trapped, what + "never locked under the deck")
+	var worst := _widest_joint(fighter)
+	_check(fighter.grounded and forearm.global_position.y > top and worst < .1,
+			what + "up again, forearm %.2f m over the deck, widest joint %.2f m" % [forearm.global_position.y - top, worst])
+	_check(fighter.bodies.Torso.collision_mask & ActiveRagdollFighter.ONE_WAY_SOLID != 0
+			and forearm.collision_mask & ActiveRagdollFighter.ONE_WAY_SOLID != 0, what + "the deck is solid for him again")
+	fighter.free()
+	await physics_frame
+
+
+func _widest_joint(fighter: ActiveRagdollFighter) -> float:
+	var worst := 0.0
+	for i in range(1, fighter._parts.size()):
+		var parent: int = fighter._parents[i]
+		var a := fighter._parts[parent].to_global(fighter._anchors[i] - fighter._rest[parent])
+		var b := fighter._parts[i].to_global(fighter._anchors[i] - fighter._rest[i])
+		worst = maxf(worst, a.distance_to(b))
+	return worst
+
+
+## Middle of a deck and the height of its top there.
+func _deck_top(deck: StaticBody3D) -> Vector2:
+	var x := Vector2(INF, -INF)
+	for shape: CollisionShape3D in deck.get_node("SolidSlab").get_children():
+		var box := shape.shape.get_debug_mesh().get_aabb()
+		for corner in 8:
+			var at := (shape.global_transform * box.get_endpoint(corner)).x
+			x = Vector2(minf(x.x, at), maxf(x.y, at))
+	var middle := (x.x + x.y) * .5
+	return Vector2(middle, _height(deck, middle))
+
+
+func _height(deck: StaticBody3D, x: float) -> float:
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(x, 14, 0), Vector3(x, -4, 0), 2)
+	var others: Array[RID] = []
+	for i in 8:
+		ray.exclude = others
+		var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+		if hit.is_empty():
+			break
+		if hit.collider == deck:
+			return hit.position.y
+		others.append(hit.rid)
+	return -INF
+
+
+## Limbs that the deck is solid for while they hang under it.
+func _locked(fighter: ActiveRagdollFighter, deck: StaticBody3D) -> Array:
+	var found := []
+	if fighter._solid_deck == deck:
+		for id in fighter.bodies:
+			var part: RigidBody3D = fighter.bodies[id]
+			var depth := _height(deck, part.global_position.x) - part.global_position.y
+			if part.collision_mask & ActiveRagdollFighter.ONE_WAY_SOLID != 0 and depth > .1 and depth < 1.2:
+				found.append(id)
+	return found
+
+
+## Knocked up through the boards from below, hips topping out apex metres over them.
+func _low_rise(stage: Node3D, deck_name: String, apex: float) -> void:
+	var deck: StaticBody3D = stage.get_node(deck_name)
+	var at := _deck_top(deck)
+	var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
+	fighter.position = Vector3(at.x, at.y + .1, 0)
+	root.add_child(fighter)
+	await _ticks(roundi(0.5 * hz))
+	fighter._solid_deck = null
+	fighter._on_deck = false
+	fighter.grounded = false
+	fighter._deck_grace_t = 0.0
+	for part: RigidBody3D in fighter.bodies.values():
+		part.collision_mask = ActiveRagdollFighter.WORLD
+	var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+	_move(fighter, Vector3(at.x, at.y - .9, 0), Vector3.UP * sqrt(2 * gravity * (apex + .9)))
+	fighter._prev_pelvis_y = at.y - .9
+	fighter.knocked_down = true
+	fighter._down_time = .4
+	fighter._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
+	var locked := {}
+	for i in roundi(2.5 * hz):
+		await physics_frame
+		for id in _locked(fighter, deck):
+			locked[id] = true
+	var what := "%s, hips %.2f m over it: " % [deck_name, apex]
+	_check(locked.is_empty(), what + "never locked under the deck, was %s" % [locked.keys()])
+	var hip := fighter.pelvis.global_position.y - at.y
+	_check(hip > .5 or hip < -1.0, what + "ends on the deck or below it, hips at %.2f m" % hip)
+	fighter._launch(Vector3(0, 9, 0))
+	var worst := 0.0
+	for i in roundi(0.4 * hz):
+		await physics_frame
+		worst = maxf(worst, _widest_joint(fighter))
+	_check(worst < .2, what + "the next launch keeps him together, widest joint %.2f m" % worst)
+	fighter.free()
+	await physics_frame
+
+
+## Straight from one deck to another: limbs clear of the first may hang under the next.
+func _deck_change(stage: Node3D) -> void:
+	var deck: StaticBody3D = stage.get_node("UpperDeck")
+	var lower: StaticBody3D = stage.get_node("LowerDeck")
+	var at := _deck_top(lower)
+	var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
+	fighter.position = Vector3(at.x, at.y + .1, 0)
+	root.add_child(fighter)
+	await _ticks(roundi(0.5 * hz))
+	_check(fighter._solid_deck == lower, "deck change: stands on the lower deck")
+	at = _deck_top(deck)
+	_move(fighter, Vector3(at.x, at.y + .1, 0), Vector3.DOWN)
+	fighter._prev_pelvis_y = at.y + .1
+	fighter.knocked_down = true
+	fighter._down_time = .4
+	var locked := {}
+	var caught := false
+	for i in roundi(0.5 * hz):
+		await physics_frame
+		caught = caught or fighter._solid_deck == deck
+		for id in _locked(fighter, deck):
+			locked[id] = true
+	_check(caught, "deck change: the upper deck catches him")
+	_check(locked.is_empty(), "deck change: nothing locked under the upper deck, was %s" % [locked.keys()])
 	fighter.free()
 	await physics_frame

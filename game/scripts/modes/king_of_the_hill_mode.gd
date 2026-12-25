@@ -9,6 +9,9 @@ const DECKS := {
 	&"WhaleRestaurant": Vector3(1.0 / 38, 100.0 / 38, 124.0 / 38),
 	&"Windmill": Vector3(-38.5 / 39, 138.0 / 39, 109.0 / 39),
 	&"Village": Vector3(0, 0.08, 3.0),
+	# 1uev 29 s: the strip runs from house wall to house wall. Forest and Ninja
+	# Hideout were never filmed in this mode and use the fallback in build().
+	&"CityPark": Vector3(-0.492, 0, 6.766),
 }
 # The multiplier and multiplayer tick rate are estimates (09b §3.7).
 @export var points_per_second := 2.5
@@ -22,6 +25,10 @@ func build() -> void:
 	var deck: Vector3 = DECKS.get(stage.name, Vector3(0, 0, 3))
 	zone = HILL.instantiate()
 	zone.width = deck.z * H
+	if stage.name == &"LionTemple":
+		zone.front = 1.6 # the corner blocks reach 0.91 heights forward
+		(stage.get_node(^"Lens/Diffusion") as ColorRect).material.set_shader_parameter(&"hill", 1.0)
+	zone.worn = stage.name == &"CityPark"
 	zone.position = Vector3(deck.x, deck.y, 0) * H
 	if stage.name == &"Glade":
 		zone.rotation.z = atan2(0.24, 2.02)
@@ -75,4 +82,6 @@ func play(dt: float) -> void:
 		_fraction += dt * points_per_second * (pose_multiplier if fighters[holder].free_pose else 1.0)
 		var whole := floori(_fraction + 0.000001)
 		scores[holder] += whole
+		if whole > 0:
+			zone.pop_crown(fighters[holder].pelvis.global_position + Vector3.UP * .55)
 		_fraction -= whole

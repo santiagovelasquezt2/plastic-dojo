@@ -3,10 +3,18 @@ extends "res://scripts/matches/glade_match.gd"
 ## The owning lesson or challenge samples the result after the fighter tick.
 
 signal pause_exit
+## Reconnect player signals here. The old fighter has been freed.
+signal player_respawned
 
 const BAO := preload("res://scenes/characters/master_bao.tscn")
 
 var player: Fighter
+## Metres under the lowest solid floor. Low enough for a Firefly rescue.
+const FALL_MARGIN := 3.0 * Fighter.H
+var fall_line := -FALL_MARGIN
+var _player_spawn: Vector3
+## Overrides where the player starts. Set it before setup().
+var start_at := Vector3.INF
 var frozen := false
 var grab_held := false
 var _disc_time := 0.0
@@ -39,6 +47,8 @@ func _stop_input(seat: int) -> void:
 	super._stop_input(seat)
 
 
+## track uses the live match camera, which frames every fighter and objective.
+## Lessons and Sharpshooter keep the fixed lens authored in their stage.
 func setup(stage_id: String, guide := false, track := false) -> void:
 	var path := "res://scenes/stages/%s.tscn" % stage_id
 	# City Park and Ninja Hideout land separately. Glade has playable decks
@@ -46,10 +56,13 @@ func setup(stage_id: String, guide := false, track := false) -> void:
 	if stage_id != "glade" and ResourceLoader.exists(path):
 		stage.free()
 		stage = load(path).instantiate()
-		# Reference Survival and Acrobatics pan and zoom with the player, so
-		# those use the live match tracker. Lessons keep their fixed shots.
+		# Reference challenges pan and zoom with the player. Lessons and
+		# Sharpshooter keep their fixed shots.
 		if track:
 			stage.get_node("Camera3D").set_script(CAMERA)
+		if stage_id != "staring_forest":
+			# Scale first. Jolt builds the floors once, at their final size.
+			stage.scale = Vector3.ONE * Fighter.H
 		add_child(stage)
 		camera = stage.get_node("Camera3D")
 	if stage_id != "staring_forest":
@@ -73,9 +86,13 @@ func setup(stage_id: String, guide := false, track := false) -> void:
 		spawn = Vector3(-1.29, .035, 0)
 	elif stage_id == "staring_forest":
 		spawn = Vector3(-0.64, 129 * Fighter.H / 45, 0)
+	elif start_at.is_finite():
+		spawn = start_at
 	elif stage.name == &"NinjaHideout":
 		spawn = stage.get_node("SpawnP3").global_position
+	_player_spawn = spawn
 	player = _spawn(outfits[0], spawn, 1)
+	fall_line = _lowest_floor() - FALL_MARGIN
 	if guide:
 		_spawn(BAO, Vector3(1.42, .16, 0), -1)
 	elif track and camera.has_method("set_fighters"):
@@ -89,13 +106,96 @@ func setup(stage_id: String, guide := false, track := false) -> void:
 	ArenaVoices.attach(self, guide)
 
 
-func _spawn(outfit: PackedScene, at: Vector3, direction: int) -> Fighter:
+func _lowest_floor() -> float:
+	var lowest := 0.0
+	for shape: CollisionShape3D in stage.find_children("*", "CollisionShape3D", true, false):
+		var body := shape.get_parent() as StaticBody3D
+		if body and shape.shape and body.collision_layer & (Fighter.WORLD | Fighter.PLATFORM):
+			var box: AABB = shape.global_transform * shape.shape.get_debug_mesh().get_aabb()
+			if box.size.x >= box.size.y:
+				lowest = minf(lowest, box.end.y)
+	return lowest
+
+
+## Put an opponent in slot 1, 2 or 3, replacing whoever is there. Slots fill in
+## order. All opponents share a team, so they fight the player, not each other.
+func spawn_enemy(slot: int, at: Vector3, level := 1, outfit: PackedScene = null) -> Fighter:
+	assert(slot >= 1 and slot <= mini(3, fighters.size()))
+	if slot < fighters.size():
+		if fighters[slot].held_by:
+			fighters[slot].held_by._drop()
+		if fighters[slot].carrying:
+			fighters[slot]._drop()
+		fighters[slot].free()
+	var facing := 1 if at.x < player.pelvis.global_position.x else -1
+	var fighter := _spawn(outfit if outfit else outfits[slot], at, facing,
+			slot if slot < fighters.size() else -1)
+	player.team = 0
+	fighter.team = 1
+	if bot_difficulty.size() <= slot:
+		bot_difficulty.resize(slot + 1)
+	bot_difficulty[slot] = level
+	hud.enemy_seats = fighters.size() - 1
+	_brains.erase(slot)
+	_bot_life += 1
+	if camera.has_method("set_fighters"):
+		camera.set_fighters(fighters)
+		camera.set_physics_process(true)
+	return fighter
+
+
+## One AI step for every living opponent. Call from Drill.tick().
+func spar_all(dt: float) -> void:
+	var sides: Array[int] = []
+	for i in fighters.size():
+		sides.append(mini(i, 1))
+	var view := {}
+	for i in range(1, fighters.size()):
+		var enemy := fighters[i]
+		if enemy.health <= 0:
+			enemy.set_move(0)
+			continue
+		if not _brains.has(i):
+			_brains[i] = Brain.new(bot_seed + 65537 * _bot_life + i, _difficulty(i), i, 1)
+			if mode:
+				_brains[i].mode_input = mode.handle_input
+		if view.is_empty():
+			if not _bot_world:
+				_bot_world = World.new(stage)
+			view = _bot_world.snapshot(self, sides, sim_tick)
+		if _brains[i].think(dt, enemy, view) and _brains[i].state != &"Observe":
+			_stances[i].release()
+	sim_tick += roundi(dt * Engine.physics_ticks_per_second)
+
+
+## Return the player to the start after a KO or a fall, keeping the run alive.
+func respawn_player() -> void:
+	var side := player.team
+	if player.held_by:
+		player.held_by._drop()
+	if player.carrying:
+		player._drop()
+	player.free()
+	player = _spawn(outfits[0], _player_spawn, 1, 0)
+	player.team = side
+	grab_held = false
+	player.grant_spawn_shield()
+	if camera.has_method("set_fighters"):
+		camera.set_fighters(fighters)
+	player_respawned.emit()
+
+
+func _spawn(outfit: PackedScene, at: Vector3, direction: int, slot := -1) -> Fighter:
+	if slot < 0:
+		slot = fighters.size()
+		fighters.append(null)
+		_stances.append(null)
 	var fighter: Fighter = RAGDOLL.instantiate()
-	fighter.name = "P%d" % (fighters.size() + 1)
+	fighter.name = "P%d" % (slot + 1)
 	fighter.position = to_local(at)
 	fighter.facing = direction
 	vfx.watch(fighter, stage)
-	var rig := _outfit(fighters.size()) if _custom_parts.has(fighters.size()) else outfit.instantiate()
+	var rig := _outfit(slot) if _custom_parts.has(slot) else outfit.instantiate()
 	if outfit == BAO and stage.name == &"Glade":
 		# In the target and guard lessons the hands stay readable
 		# against the tree, including the instructor's unlit side.
@@ -109,9 +209,9 @@ func _spawn(outfit: PackedScene, at: Vector3, direction: int) -> Fighter:
 	fighter.add_child(rig)
 	add_child(fighter)
 	fighter.bind_visual_rig(rig)
-	_stances.append(ReadyStance.new(rig, fighter.facing))
-	fighters.append(fighter)
-	_update_player(fighters.size() - 1, 0.0)
+	_stances[slot] = ReadyStance.new(rig, fighter.facing)
+	fighters[slot] = fighter
+	_update_player(slot, 0.0)
 	fighter.reset_physics_interpolation()
 	return fighter
 
@@ -151,6 +251,12 @@ func break_air_target(point: Vector3, count: int) -> void:
 	_disc_time = 39
 
 
+## Keep the figures of an objective card in stance. No input reaches them.
+func pose(dt: float) -> void:
+	for i in fighters.size():
+		_update_player(i, dt)
+
+
 func tick(dt := 0.0) -> void:
 	if dt <= 0.0:
 		dt = get_physics_process_delta_time()
@@ -168,6 +274,8 @@ func tick(dt := 0.0) -> void:
 	_pose_input(0, axis)
 	if not _stances.is_empty() and (axis.length() > 0.05 or player.free_pose):
 		_stances[0].release()
+	if player.free_pose: # The stick moves the arms, as in Versus.
+		axis.x = 0
 	var running := absf(axis.x) > Actions.THRESHOLDS.x
 	if pads.keyboard_direction(0).x == 0 and pads.keyboard_direction(1).x == 0:
 		running = pads.running(0, axis.x)
@@ -270,6 +378,9 @@ func _aim(i: int) -> Vector2:
 
 func command(event: InputEvent) -> StringName:
 	var action := pads.solo_command(event, frozen)
+	# E is Firefly in the other challenges but Free Pose on the hill. T still fires.
+	if action == &"firefly" and event is InputEventKey and Actions.key(event) == KEY_E and mode_name == "King of the Hill":
+		return &""
 	if action == &"back" and event is InputEventJoypadButton and event.is_pressed() and not frozen:
 		_pause.pause()
 		get_viewport().set_input_as_handled()

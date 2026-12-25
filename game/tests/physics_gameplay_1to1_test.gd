@@ -552,7 +552,8 @@ func _modes() -> void:
 	_reset()
 	_floor()
 	lab.name = "CityPark"
-	var a := _actor(-6)
+	# The courtyard hill ends 6.6 m left of the origin (1uev 29 s). Wait outside it.
+	var a := _actor(-7.6)
 	var b := _actor()
 	var hill = _mode("King of the Hill",a,b)
 	await _ticks(30*step)
