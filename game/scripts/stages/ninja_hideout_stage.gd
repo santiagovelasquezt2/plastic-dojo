@@ -6,13 +6,22 @@ const StageContacts := preload("res://scripts/stages/staring_forest_stage.gd").S
 # Local fighter heights. No exact boundary is visible in the capture.
 @export var kill_x := 7.6
 @export var kill_y := -2.0
+# Nothing stands beyond the cliffs. In 4E_mzoBrWxg f_00094 and f_00140 fighters
+# fly far past either side and drop, so only the fall decides. kill_x frames
+# the camera. This limit just ends a flight that would never come down.
+const OPEN_LIMIT := 28.0
 
 # N1 projected endpoints in the Z = 0 lane. The bridge shares a single mesh
 # with both landings. Short bevels join the 1–2 pixel height differences
 # without presenting a vertical edge to a moving foot.
 const PIXELS_PER_METRE := 34.0
 const FLOOR := [Vector2(204, 318), Vector2(278, 318), Vector2(282, 316),
-	Vector2(359, 311), Vector2(362, 310), Vector2(402, 310)]
+	Vector2(359, 311), Vector2(362, 310), Vector2(470, 310)]
+# The railed ledge right of the bridge is floor up to the rock: fighters stand
+# on it in 5bfIZyc1oE0 f_00098 and f_00103. The cliffs are solid rock under
+# their tops, so nobody drops through the drawn stone at either end.
+const ROCKS := [Rect2(116, 249, 88, 0), Rect2(470, 224, 49, 0)]
+const ROCK_BASE := -6.0
 const SHELVES := {
 	&"LeftCliff": [Vector2(116, 249), Vector2(211, 249)],
 	&"LowerLeft": [Vector2(210, 179), Vector2(281, 183)],
@@ -71,18 +80,16 @@ func _ready() -> void:
 		path.append(Vector2(p.x, p.y))
 	StageContacts.floor_slabs($Floor, path, 0.32)
 	add_child(StageContacts.new())
-	# Leave the exterior fall lanes open beyond both cliff edges.
-	var walls := StaticBody3D.new()
-	walls.name = "Walls"
-	walls.collision_mask = 0
-	add_child(walls)
-	for side in [-1, 1]:
+	for rock: Rect2 in ROCKS:
+		var left := _point(rock.position, 0)
+		var right := _point(rock.position + Vector2(rock.size.x, 0), 0)
+		var top := left.y - 0.01 # just under the deck that carries the feet
 		var shape := CollisionShape3D.new()
-		var wall := BoxShape3D.new()
-		wall.size = Vector3(0.4, 16, 2)
-		shape.shape = wall
-		shape.position = Vector3(side * 7.2, 6, 0)
-		walls.add_child(shape)
+		var stone := BoxShape3D.new()
+		stone.size = Vector3(right.x - left.x, top - ROCK_BASE, 0.9)
+		shape.shape = stone
+		shape.position = Vector3((left.x + right.x) * 0.5, (top + ROCK_BASE) * 0.5, 0)
+		$Floor.add_child(shape)
 	for key in SHELVES:
 		var ends: Array = SHELVES[key]
 		StageContacts.platform(get_node(NodePath(key)), _point(ends[0], 0), _point(ends[1], 0), 0.45)

@@ -67,7 +67,8 @@ func _ray(start: Vector3, end: Vector3, mask: int) -> Dictionary:
 
 
 func _bounds() -> void:
-	var x: float = stage.kill_x
+	# The Whale shelves overhang open water, so its side limit is the sea's edge.
+	var x: float = stage.SEA_LIMIT if &"SEA_LIMIT" in stage else stage.kill_x
 	var y: float = stage.kill_y
 	for side in [-1, 1]:
 		for dx in [-0.01, 0.01]:

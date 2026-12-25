@@ -57,7 +57,7 @@ const STAGES := {
 	&"Village": {
 		"reference": {"fish": true, "hill": false, "dodgeball": true},
 		"fish_spawn": Vector3(0, 0.73, 0),
-		"baskets": [{"position": Vector3(5.7, 2.7, 0), "team": -1, "slot": 0,
+		"baskets": [{"position": Vector3(5.7, 3.5, 0), "team": -1, "slot": 0,
 			"height_clearance": 2.42, "tilt": PI / 2}],
 		"koth_hills": [{"center": Vector3(0, 0.08, 0),
 			"half_extents": Vector3(1.5, HILL_TOLERANCE, 1.0),

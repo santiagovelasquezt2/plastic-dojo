@@ -5,10 +5,13 @@ extends SceneTree
 ## - a downed fighter who barely clears a deck ends on it or under it, in one piece
 ## - entering the space under a floor from its open side is still a fatal fall
 const FIGHTER := preload("res://scenes/combat/ragdoll_fighter.tscn")
+const STAFF := preload("res://scenes/props/staff.tscn")
 const STAGES := ["glade", "staring_forest", "village", "windmill",
 	"whale_restaurant", "lion_temple", "ninja_hideout", "city_park"]
 # Stages whose floor has an open end over water or a drop.
 const OPEN := ["whale_restaurant", "ninja_hideout"]
+# Solids carried by a one-way deck: both cliffs, both houses.
+const DECKED := {"ninja_hideout": [-8.0, 9.0], "city_park": [-9.0, 7.5]}
 
 var hz := 60
 var assertions := 0
@@ -42,6 +45,9 @@ func _run() -> void:
 		await _ticks(3)
 		for speed in [0.0, 25.0]:
 			await _tunnel(stage, label, speed)
+		if label in DECKED:
+			for x: float in DECKED[label]:
+				await _tunnel(stage, label, 25.0, x)
 		if label in OPEN:
 			await _side_fall(stage, label)
 		if label == "glade":
@@ -51,6 +57,7 @@ func _run() -> void:
 				for apex in [0.0, .05, .15]:
 					await _low_rise(stage, deck, apex)
 			await _deck_change(stage)
+		await _orphaned_prop(stage, label)
 		stage.free()
 		await physics_frame
 	print("[MAP_BOUNDS] %s %d Hz assertions=%d failures=%d" % [
@@ -88,16 +95,23 @@ func _move(fighter: ActiveRagdollFighter, to: Vector3, velocity: Vector3) -> voi
 		part.linear_velocity = velocity
 
 
-func _tunnel(stage: Node3D, label: String, speed: float) -> void:
+func _tunnel(stage: Node3D, label: String, speed: float, at_x := INF) -> void:
 	var extent := _floor_extent(stage)
 	# Spawn columns are clear of the sail and the pendulum.
 	var column: float = stage.get_node("SpawnP1").global_position.x
-	var fighter := await _stand(stage, clampf(column, extent.x + 0.8, extent.y - 0.8))
+	var fighter := await _stand(stage, at_x if is_finite(at_x) else clampf(column, extent.x + 0.8, extent.y - 0.8))
 	var safe := fighter.pelvis.global_position
 	_move(fighter, safe + Vector3.DOWN * 3.2, Vector3.DOWN * speed)
 	await _ticks(roundi(0.6 * hz))
 	var at := fighter.pelvis.global_position
-	_check(fighter.health == 100 and at.distance_to(safe) < 0.5,
+	var back := at.distance_to(safe) < 0.5
+	if is_finite(at_x):
+		# The tiles are pitched and slippery, so a rescued fighter may slide on.
+		# They must still be standing height above the solid, not inside it.
+		var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 12, at + Vector3.DOWN * 1.2, 1)
+		var top := root.world_3d.direct_space_state.intersect_ray(ray)
+		back = not top.is_empty() and at.y - top.position.y > 0.4 and absf(at.x - safe.x) < 1.0
+	_check(fighter.health == 100 and back,
 		"%s returns a tunnelled fighter at %.0f m/s (hp=%d at=%s)" % [label, speed, fighter.health, at])
 	fighter.free()
 	await physics_frame
@@ -110,7 +124,11 @@ func _side_fall(stage: Node3D, label: String) -> void:
 	_move(fighter, Vector3(extent.y + 1.0, top, 0), Vector3.ZERO)
 	await _ticks(2)
 	_move(fighter, Vector3(extent.y + 1.0, top - 2.6, 0), Vector3(-6, -3, 0))
-	await _ticks(roundi(1.2 * hz))
+	# The Hideout cliff is 7 m from its top to the KO plane, partly down the face.
+	for _t in roundi(3.0 * hz):
+		if fighter.health == 0:
+			break
+		await physics_frame
 	_check(fighter.health == 0, "%s still KOs a legal side fall (hp=%d at=%s)" % [
 		label, fighter.health, fighter.pelvis.global_position])
 	fighter.free()
@@ -275,4 +293,29 @@ func _deck_change(stage: Node3D) -> void:
 	_check(caught, "deck change: the upper deck catches him")
 	_check(locked.is_empty(), "deck change: nothing locked under the upper deck, was %s" % [locked.keys()])
 	fighter.free()
+	await physics_frame
+
+
+# A weapon ignores the limbs of the fighter who held it. When that fighter is
+# removed first, containment must still return the weapon to the floor.
+func _orphaned_prop(stage: Node3D, label: String) -> void:
+	var fighter := await _stand(stage, stage.get_node("SpawnP1").global_position.x)
+	var prop: WeaponProp = STAFF.instantiate()
+	prop.position = fighter.pelvis.global_position
+	root.add_child(prop)
+	await physics_frame
+	_check(prop.pickup(fighter), "%s hands over the staff" % label)
+	await _ticks(2)
+	prop.drop()
+	fighter.free()
+	await _ticks(2)
+	var top := prop.global_position
+	var ray := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 4, 1)
+	var floor_y: float = root.world_3d.direct_space_state.intersect_ray(ray).position.y
+	prop.global_position.y = floor_y - 0.4
+	prop.linear_velocity = Vector3.DOWN * 5.0
+	await _ticks(3)
+	_check(prop.global_position.y > floor_y - 0.05,
+		"%s returns a weapon whose last holder is gone (y=%.2f floor=%.2f)" % [label, prop.global_position.y, floor_y])
+	prop.free()
 	await physics_frame

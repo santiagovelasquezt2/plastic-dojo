@@ -11,12 +11,13 @@ const PITCH := [45.0, 40.0, 64.0, 34.0]
 const SEGMENTS := [
 	[["Floor", 1,209,91,209], ["Floor",93,273,139,273], ["Floor",160,301,220,317],
 	["Floor",220,317,264,328], ["Floor",304,330,409,330], ["Floor",516,241,639,241],
-	["Beam",234,201,372,201], ["LeftBranch",168,259,222,256], ["RightBranch",391,257,436,259]],
+	["Beam",234,201,372,201]],
 	[["Floor",49,255,92,267], ["Floor",92,267,127,283], ["Floor",127,283,154,292],
-	["Floor",154,292,358,288], ["Floor",358,288,538,281], ["Floor",538,281,608,270]],
-	[["Floor",73,325,504,325], ["LeftBench",72,303,102,303], ["RightBench",475,303,505,303],
+	["Floor",154,292,358,288], ["Floor",358,288,490,282.88],
+	["Floor",490,282.88,528,259.2], ["Floor",528,259.2,552,246], ["Floor",552,246,608,240]],
+	[["Floor",73,325,504,325],
 	 ["LeftRoof",0,157,102,204], ["RightRoof",475,207,640,147]],
-	[["Floor",205,318,277,318], ["Floor",282,316,359,311], ["Floor",362,310,401,310],
+	[["Floor",205,318,277,318], ["Floor",282,316,359,311], ["Floor",362,310,401,310], ["Floor",401,310,469,310],
 	["LeftCliff",116,249,211,249], ["LowerLeft",210,179,281,183], ["UpperLeft",208,74,292,80],
 	["LowerRight",379,224,519,224], ["UpperRight",351,134,499,134],
 	["LeftBar",295,106,309,109], ["RightBar",325,112,348,117]]
@@ -103,10 +104,19 @@ func _profiles() -> void:
 
 func _bounds() -> void:
 	for side in [-1, 1]:
-		var end := Vector3(side * stage.kill_x, 5.5, 0)
+		# The Hideout is open: no wall in the air, and no KO before the fall.
+		var open := &"OPEN_LIMIT" in stage
+		var end := Vector3(side * (stage.OPEN_LIMIT if open else stage.kill_x), 5.5, 0)
 		var hit := _ray(stage.to_global(Vector3.UP * 5.5), stage.to_global(end), 1)
-		_check("wall/%d" % side, hit.get("collider") == stage.get_node("Walls")
-			and hit.normal.x * side < -0.99, hit)
+		if open:
+			_check("open_air/%d" % side, hit.is_empty(), hit)
+			var flyer := _spawn(stage.to_global(Vector3(side * (stage.kill_x + 0.6), 5.5, 0)))
+			await _wait(4)
+			_check("flight/%d" % side, flyer.health == 100, flyer.pelvis.global_position)
+			flyer.free()
+		else:
+			_check("wall/%d" % side, hit.get("collider") == stage.get_node("Walls")
+				and hit.normal.x * side < -0.99, hit)
 		var escaped := _spawn(stage.to_global(end + Vector3.RIGHT * side * 0.1))
 		var ko := []
 		escaped.impact.connect(func(dead): ko.append(dead))
@@ -161,7 +171,12 @@ func _deck(label: String, p: Vector3) -> void:
 		if speed == 0:
 			f.press(&"jump", Vector2(0, -1))
 			await _wait(24)
-			_check("drop/" + label, f.pelvis.global_position.y < p.y, f.pelvis.global_position)
+			if label == "LeftCliff":
+				# Solid rock: asking to drop must not send anyone into the void.
+				var hip := f.pelvis.global_position.y - p.y
+				_check("rock/" + label, f.health == 100 and hip > 0.5 and hip < 1.0, hip)
+			else:
+				_check("drop/" + label, f.pelvis.global_position.y < p.y, f.pelvis.global_position)
 		f.free()
 
 
@@ -280,11 +295,13 @@ func _fall() -> void:
 
 func _park() -> void:
 	for side in [-1, 1]:
-		var seat := _point(87 if side < 0 else 490, 303)
-		var sitter := _spawn(seat + Vector3.UP * 0.24)
+		# Under the eave a fighter lands on the paving, as at K 517 and K 600.
+		var recess := _point(92 if side < 0 else 485, 325)
+		var stander := _spawn(recess + Vector3.UP * 0.24)
 		await _wait(35)
-		_check("seat/%d" % side, sitter.grounded and absf(sitter.pelvis.global_position.y - seat.y - 0.795) < 0.10)
-		sitter.free()
+		_check("recess/%d" % side, stander.grounded and not stander._on_deck
+			and absf(stander.pelvis.global_position.y - recess.y - 0.795) < 0.10, stander.pelvis.global_position)
+		stander.free()
 		var origin := _point(28, 157 + 28 * 47.0 / 102) if side < 0 else _point(595, 207 - 120 * 60.0 / 165)
 		var prop := _crate(origin + Vector3.UP * 0.48, Vector3.ZERO)
 		prop.lock_rotation = true
@@ -330,8 +347,6 @@ func _run() -> void:
 				0:
 					await _deck("Beam", _point(303,201))
 					await _knockdown(_point(303,201))
-					await _deck("LeftBranch", _point(195,257.5))
-					await _deck("RightBranch", _point(413.5,258))
 				1:
 					await _village()
 					await _throw_at_charm()

@@ -77,35 +77,14 @@ func _ready() -> void:
 		for pixel in TRACK:
 			var point := _point(pixel, 0)
 			path.append(Vector2(point.x, point.y))
+		Contacts.seal_walls($Walls)
 		StageContacts.floor_slabs($Floor, path, 1.0)
 		add_child(StageContacts.new())
 		StageContacts.platform($Beam, _point(BEAM[0], 0), _point(BEAM[1], 0), 0.62)
-		# Stepping branches put the beam within one more ordinary jump.
-		_branch("LeftBranch", Vector2(168, 259), Vector2(222, 256))
-		_branch("RightBranch", Vector2(391, 257), Vector2(436, 259))
 
 
 func _point(pixel: Vector2, z: float) -> Vector3:
 	return Vector3((pixel.x - 320.0) / PIXELS_PER_METRE, (330.0 - pixel.y) / PIXELS_PER_METRE, z)
-
-
-func _branch(label: String, start: Vector2, end: Vector2) -> void:
-	var a := _point(start, 0)
-	var b := _point(end, 0)
-	var branch := StageContacts.new_deck(self, label)
-	StageContacts.platform(branch, a, b, 0.42)
-	var limb := MeshInstance3D.new()
-	var timber := CylinderMesh.new()
-	timber.top_radius = 0.10
-	timber.bottom_radius = 0.14
-	timber.height = a.distance_to(b)
-	limb.mesh = timber
-	var bark := StandardMaterial3D.new()
-	bark.albedo_color = Color("725033")
-	limb.material_override = bark
-	limb.rotation.z = atan2(b.y - a.y, b.x - a.x) - PI / 2
-	limb.position = (a + b) / 2 + Vector3.DOWN * 0.12
-	branch.add_child(limb)
 
 
 func set_drop_through(fighter: PhysicsBody3D, deck: StaticBody3D, dropping: bool) -> void:
@@ -169,17 +148,18 @@ class StageContacts extends Node:
 	func _ready() -> void:
 		# Run after the fighter's narrow standing probe and mode scoring.
 		process_physics_priority = 30
+		var rescue := FloorRescue.new()
+		add_child(rescue)
 
 	func _physics_process(dt: float) -> void:
 		var stage := get_parent() as Node3D
+		var limit: float = stage.OPEN_LIMIT if &"OPEN_LIMIT" in stage else stage.kill_x
 		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
 			if f.get_world_3d() != stage.get_world_3d() or not f.can_process() or f.health <= 0:
 				continue
-			if Contacts.rescue_tunnelled(f):
-				continue
 			var p := f.pelvis.global_position
 			var local := stage.to_local(p)
-			if local.y < stage.kill_y or absf(local.x) > stage.kill_x:
+			if local.y < stage.kill_y or absf(local.x) > limit:
 				f._interrupt()
 				f.health = 0
 				f.impact.emit(true)
@@ -187,3 +167,17 @@ class StageContacts extends Node:
 				continue
 
 			Contacts.sync_one_way_support(stage, f, false, true, dt)
+
+
+# Runs before the mode (priority 20) can score a tunnelled fighter.
+class FloorRescue extends Node:
+	func _ready() -> void:
+		process_physics_priority = 1
+
+	func _physics_process(dt: float) -> void:
+		var stage := get_parent().get_parent() as Node3D
+		Contacts.contain_props(stage)
+		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
+			if f.get_world_3d() == stage.get_world_3d() and f.can_process() and f.health > 0:
+				if not Contacts.rescue_tunnelled(f):
+					Contacts.expel_limbs(f, dt)

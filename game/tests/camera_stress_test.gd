@@ -961,23 +961,21 @@ func _pit(name: String) -> void:
 	var victim = arena.fighters[1]
 	var seen: Array[bool] = []
 	victim.impact.connect(func(knockout: bool) -> void: seen.append(knockout))
-	# Just below the mode's -2 H ring-out line. A body dropped through a solid floor
-	# is a tunnelling fault and gets rescued, so on those stages leave by the side.
-	var shift := Vector3(0, -2.0 * H - 0.2 - victim.pelvis.global_position.y, 0)
+	# A body dropped through a solid floor is a tunnelling fault and gets rescued,
+	# so leave by the side. Past kill_x is out on a closed stage. An open one
+	# (Whale, Hideout) lets a flight go on there: only the fall below it decides.
 	var stage_node: Node3D = arena.stage
-	if stage_node.has_method("is_out_of_bounds"):
-		# The side limit can lie well past kill_x, which frames the camera.
-		var kx: float = stage_node.kill_x
-		var at: Vector3 = victim.pelvis.global_position
-		at.x = stage_node.global_position.x + kx + 0.2
-		while not stage_node.is_out_of_bounds(at) and kx < 100.0:
-			kx += 1.0
-			at.x += 1.0
-		shift = Vector3(at.x - victim.pelvis.global_position.x, 0, 0)
-	for part: RigidBody3D in victim.bodies.values():
-		part.global_position += shift
-		part.linear_velocity = Vector3.ZERO
-		part.reset_physics_interpolation()
+	var edge: float = stage_node.kill_x
+	if not stage_node.has_method("is_out_of_bounds"):
+		edge *= stage_node.global_basis.x.length()
+	var out: float = stage_node.global_position.x + edge + 0.2 - victim.pelvis.global_position.x
+	_shift_body(victim, Vector3(out, 0, 0))
+	if &"OPEN_LIMIT" in stage_node or &"SEA_LIMIT" in stage_node:
+		for i in 2:
+			await physics_frame
+		_check(victim.health == 100, "open side is not a KO in the air")
+		# Just below the mode's -2 H ring-out line.
+		_shift_body(victim, Vector3(0, -2.0 * H - 0.2 - victim.pelvis.global_position.y, 0))
 	# Compose the shot around the moved body before time resumes. The jump is
 	# the test's own teleport, not a motion the game can produce.
 	lens.hold_opening = false
@@ -997,6 +995,13 @@ func _pit(name: String) -> void:
 	_check(focused, "pit starts the camera KO focus")
 	_check(worst <= MAX_SPEED * dt, "pit KO camera step", "%.3f m > %.3f m" % [worst, MAX_SPEED * dt])
 	arena.free()
+
+
+func _shift_body(fighter: Node3D, shift: Vector3) -> void:
+	for part: RigidBody3D in fighter.bodies.values():
+		part.global_position += shift
+		part.linear_velocity = Vector3.ZERO
+		part.reset_physics_interpolation()
 
 
 # KOTH leaves the hill out of the shot, and each marker sits over the drawn head.
