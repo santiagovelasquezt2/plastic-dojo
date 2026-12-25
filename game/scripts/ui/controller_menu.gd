@@ -52,11 +52,6 @@ func open(roster := false) -> void:
 	queue_redraw()
 
 
-func _process(delta: float) -> void:
-	if notices.tick(delta):
-		queue_redraw()
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or event.is_echo():
 		return
@@ -71,6 +66,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if notices.tick(delta):
+		queue_redraw()
 	var event := _repeat_due(delta)
 	if event:
 		_navigate(event)
