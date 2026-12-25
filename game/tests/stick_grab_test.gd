@@ -369,6 +369,9 @@ func _dip(side: int) -> void:
 
 ## However the load is lost out of a lunge, the feet come back under the belt.
 func _lunge_ends(side: int) -> void:
+	await _pair(side, 3.0)
+	await _go(1.0)
+	var idle := _stance()
 	for way in ["escape", "ko", "drop", "throw"]:
 		await _grab(side)
 		rs = Vector2(0, -1)
@@ -390,8 +393,8 @@ func _lunge_ends(side: int) -> void:
 		_check(a.carrying == null, "load is gone", [side, way])
 		_check(wide > .30 * 1.70, "was in a lunge before " + way, [side, wide])
 		await _go(1.0)
-		_note("lunge ends side=%d %s stance=%.3f/%.3f belt=%.3f" % [side, way, wide, _stance(), a.pelvis.global_position.y])
-		_check(_stance() > 0 and _stance() < .30 * 1.70, "feet come back after " + way, [side, wide, _stance()])
+		_note("lunge ends side=%d %s stance=%.3f/%.3f idle=%.3f belt=%.3f" % [side, way, wide, _stance(), idle, a.pelvis.global_position.y])
+		_check(_stance() > 0 and _stance() < maxf(idle, .22) + .06, "feet come back after " + way, [side, wide, _stance(), idle])
 		_check(not a.knocked_down and a.pelvis.global_position.y > .38 * 1.70, "stands after " + way, [side, a.pelvis.global_position.y])
 
 
@@ -436,7 +439,10 @@ func _lunge_ground(side: int) -> void:
 		_note("lunge on %s side=%d stance=%.3f ahead=%.3f hip_moved=%.3f off_ground=%.3f" % [kind, side, _stance(), ahead, moved, off])
 		_check(a.carrying == b and a.grounded and not a.knocked_down, "keeps footing on a " + kind, side)
 		# The captive lies across the feet and needs room beside a wall.
-		_check(ahead_by < .15 and ahead_by > (-.25 if kind == "wall" else -.15), "hips stay put on a " + kind, [side, ahead_by])
+		_check(ahead_by < .15 and ahead_by > (-.20 if kind == "wall" else -.15), "hips stay put on a " + kind, [side, ahead_by])
+		var settled := a.pelvis.global_position.x
+		await _go(2.0)
+		_check(absf(a.pelvis.global_position.x - settled) < .05, "hips do not creep on a " + kind, [side, a.pelvis.global_position.x - settled])
 		if kind == "slope":
 			_check(off < .04 and _stance() > .34 * 1.70, "both soles rest on the slope", [side, off, _stance()])
 		else:

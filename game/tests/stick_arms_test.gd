@@ -178,10 +178,11 @@ func _watch_hands(state: Dictionary) -> void:
 		state.stretch = maxf(state.stretch, _hand(a, left).distance_to(_shoulder(a, left)))
 
 
-# 1. Empty hands: the leading hand follows the right stick, feet stay put.
+# 1. Empty hands: a hand follows the right stick, feet stay put. In front and
+# overhead that is the leading hand, behind the back the rear one.
 func _aim_hands(side: int) -> void:
-	var left := side > 0
 	for d: Vector2 in DIRECTIONS:
+		var left := (side > 0) == (d.x * side > -.5)
 		await _setup(side)
 		await _go(.5)
 		var idle := [_hand(a, true) - a.pelvis.global_position, _hand(a, false) - a.pelvis.global_position]
@@ -209,7 +210,7 @@ func _aim_hands(side: int) -> void:
 		var tag := "aim side=%d rs=(%.2f,%.2f)" % [side, d.x, d.y]
 		_note("%s err@0.4=%.1f err@1.2=%.1f first_in_tol_s=%.3f reach=%.3f slide=%.3f hand_speed=%.2f release_off=%.3f" % [
 			tag, at_time, settled, state.first, reach, state.slide, state.speed, back])
-		_check(at_time <= BEARING_TOL, "lead hand on bearing within 0.4 s " + tag, at_time)
+		_check(at_time <= BEARING_TOL, "hand on bearing within 0.4 s " + tag, at_time)
 		_check(settled <= SETTLED_TOL, "settled bearing at this rate " + tag, settled)
 		# The idle fist can already hang near the bearing. Time only real swings.
 		if start > 60:
@@ -371,6 +372,22 @@ func _pose_dip(side: int) -> void:
 	var mixed := a.pelvis.global_position.y / h
 	_note("dip side=%d tall=%.3f low=%.3f back=%.3f mixed=%.3f hands_low=%.3f drop_s=%.3f rise_s=%.3f foot_drift=%.3f" % [
 			side, tall, low, back, mixed, hands, s.drop, s.rise, drift])
+	# Letting go of a squat: no hop, no slide, back to the idle height.
+	ls = down
+	rs = down
+	await _go(.8)
+	feet = [_foot(a, &"ShinL").x, _foot(a, &"ShinR").x]
+	ls = Vector2.ZERO
+	rs = Vector2.ZERO
+	var free := {"top": 0.0, "slide": 0.0, "air": 0}
+	await _go(1.0, func(_i):
+		free.top = maxf(free.top, a.pelvis.global_position.y)
+		free.slide = maxf(free.slide, maxf(absf(_foot(a, &"ShinL").x - feet[0]), absf(_foot(a, &"ShinR").x - feet[1])))
+		free.air += int(not a.grounded))
+	var rest := a.pelvis.global_position.y
+	_note("release side=%d rest=%.3f %s" % [side, rest, free])
+	_check(free.air == 0 and free.top - rest < .06, "no hop on release", [side, rest, free])
+	_check(free.slide < .2, "feet stay on release", [side, free])
 	_check(tall >= .47 and tall <= .55, "hands up stands tall", [side, tall])
 	_check(low >= .22 and low <= .33, "hands down drops the hips", [side, low])
 	_check(hands <= .24, "low hands come near the floor", [side, hands])
@@ -458,29 +475,34 @@ func _handoff(side: int) -> void:
 					worst = maxf(worst, absf(rad_to_deg(angle_difference(base[i][k], moved[i][k]))))
 			_note("handoff side=%d %s pose=%s samples=%d/%d worst_deg=%.1f" % [side, state, pose, base.size(), moved.size(), worst])
 			_check(base.size() > 0 and moved.size() > 0 and worst <= 12.0, "stick gives way to " + state, [side, pose, worst])
-	# The body too: a punch out of a held stick lands like one from rest.
-	var hits := []
-	for held: int in 3:
-		await _setup(side, .8)
-		if held > 0:
-			posing = held == 1
-			ls = Vector2(-.72, .69) if posing else Vector2.ZERO
-			rs = Vector2(.72, .69)
-		await _go(.8)
-		a.press(&"punch", Vector2(side, 0))
-		var full := b.health
-		var landed := {"at": -1.0}
-		await _go(.5, func(i):
-			if landed.at < 0 and b.health < full:
-				landed.at = float(i + 1) / hz)
-		hits.append([landed.at, full - b.health])
-	_note("punch from rest, Free Pose, aim side=%d [s, damage]=%s" % [side, hits])
-	# With side -1 the aimed arm points up and behind. The shoulder stop makes it
-	# swing down and round, some 225 deg, so that fist is late but must still land.
-	for held in [1, 2]:
-		var late: float = hits[held][0] - hits[0][0]
-		_check(hits[0][1] > 0 and hits[held][1] == hits[0][1] and hits[held][0] > 0
-				and absf(late) <= (.02 if held == 1 else (.035 if side == 1 else .12)), "punch lands from a held stick", [side, held, hits])
+	# The body too: a punch out of any held stick lands like one from rest, near
+	# the edge of its range as well.
+	for move: StringName in [&"punch", &"heavy_punch"]:
+		for gap: float in [.8, .95]:
+			var base := []
+			for stick: Array in [[false, Vector2.ZERO], [true, Vector2(.72, .69)], [false, Vector2(.72, .69)],
+					[false, Vector2(-.72, .69)], [false, Vector2.LEFT], [false, Vector2.RIGHT],
+					[false, Vector2(-.707, -.707)], [false, Vector2(.707, -.707)], [false, Vector2.UP * -1]]:
+				await _setup(side, gap)
+				posing = stick[0]
+				ls = Vector2(-stick[1].x, stick[1].y) if posing else Vector2.ZERO
+				rs = stick[1]
+				await _go(.8)
+				var full := b.health
+				var landed := {"at": -1.0}
+				a.press(move, Vector2(side, 0))
+				await _go(.6, func(i):
+					if landed.at < 0 and b.health < full:
+						landed.at = float(i + 1) / hz)
+				var got := [landed.at, full - b.health]
+				if base.is_empty():
+					base = got
+					_note("%s side=%d gap=%.2f from rest [s, damage]=%s" % [move, side, gap, got])
+					_check(gap > .8 or got[1] > 0, "punch from rest lands", [side, move, got])
+					continue
+				_note("%s side=%d gap=%.2f from %s [s, damage]=%s" % [move, side, gap, stick, got])
+				_check(got[1] == base[1] and absf(got[0] - base[0]) <= .035, "punch lands from a held stick",
+						[side, move, gap, stick, base, got])
 	for left in [true, false]:
 		var idle := []
 		for d: Vector2 in [Vector2(0, 1), Vector2(1 if left else -1, 0), Vector2(0, -1)]:

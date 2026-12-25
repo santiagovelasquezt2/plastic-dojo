@@ -38,6 +38,7 @@ func _run() -> void:
 	var arena := MATCH.instantiate()
 	arena.player_count = 2
 	root.add_child(arena)
+	RenderingServer.render_loop_enabled = false # Software drawing is slow. Draw kept ticks only.
 	for tick in 60:
 		await physics_frame
 	var who: ActiveRagdollFighter = arena.fighters[0]
@@ -68,6 +69,7 @@ func _run() -> void:
 				pads.simulate_button(4, int(cue[2]), bool(cue[3]))
 			else:
 				pads.simulate_motion(4, int(cue[2]), float(cue[3]))
+		RenderingServer.render_loop_enabled = shots.any(func(shot: float) -> bool: return int(shot) == i)
 		await physics_frame
 		var hip := who.pelvis.global_position
 		var spot: Vector2 = arena.camera.unproject_position(hip)

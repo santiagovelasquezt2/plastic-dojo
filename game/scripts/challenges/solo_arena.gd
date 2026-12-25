@@ -177,13 +177,10 @@ func tick(dt := 0.0) -> void:
 		player.press(&"grab", _aim(0), true)
 
 
-# In the high deck shots Bao can occupy the bottom quarter of the frame.
-# Start the bank blur just below the projected lane, even during the descent.
+# The stage also does this every frame. Repeat it here so the lens matches the
+# camera within the tick, even during the descent.
 func _frame_decks() -> void:
-	var bank := camera.unproject_position(Vector3.UP * .18)
-	var height := get_viewport().get_visible_rect().size.y
-	var lens: ShaderMaterial = stage.get_node("Lens/Diffusion").material
-	lens.set_shader_parameter("bank_start", clampf(bank.y / height - .025, .718, 1.0))
+	stage.focus_lane(camera)
 	if not player.grip:
 		if not hud.lip.is_empty():
 			hud.lip.clear()

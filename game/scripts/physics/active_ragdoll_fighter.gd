@@ -218,13 +218,15 @@ var _staff_turn := false
 # T 77.00-77.55 s. A turning staff rides up from the belt to the chest with
 # both hands spread along it. 0 at rest, 1 in a full swing.
 const STAFF_RISE := .18
+const STAFF_STAND_TAU := .25
 const STAFF_STAND := .13  # rAC 01:17.0: nearly straight legs with a staff in hand
 var _staff_side := 1.0  # which half of a stick-turned shaft the front hand holds
 var _staff_grip := 1.0
 var _staff_quick := 0.0  # 1 while the shaft turns fast: no crouch, no lean
 var _staff_sweep_angle := 0.0  # rad turned one way without a pause
 var staff_lift := 0.0
-var _staff_run := 0.0  # 1 while walking or running with the shaft in both hands
+var _staff_run := 0.0  # 1 while running or flying with the shaft in both hands
+var staff_drop := 0.0  # m the shaft hangs towards the belt on the run
 var _whip_turn := false
 var _whip_cross := false
 var _whip_plant := 0.0
@@ -297,9 +299,12 @@ const RECOVER_MIN_HEIGHT := .55
 # Voluntary airborne lean toward the steering stick, degrees (A_m6 1.83–2.47 s).
 const AIR_LEAN_MAX := 24.0
 const STAFF_AIR_LEAN := -10.0
-# T 78.90-79.55 s. On the move the shaft rides just above the belt, hands wide.
+# T 78.90-79.55 s: on the run the shaft rides at the belt, hands wide.
+# T 79.96-80.45 s: in flight it stays across the ribs, .2 to .3 m above the belt.
+const STAFF_BELT := 0.20
+const STAFF_PALM := -0.04  # palms onto the shaft's own line
+const STAFF_STEEP := 0.8  # a steep shaft hardly drops, or the low hand runs out of reach
 # Far enough ahead that the rear elbow never folds onto its stop.
-const STAFF_RUN_RISE := -0.25
 const STAFF_RUN_AHEAD := 0.30
 const AIR_LEAN_TAU := .07
 var _air_recover := -1.0
@@ -338,7 +343,6 @@ var _pose_left := Vector2.ZERO
 var _pose_right := Vector2.ZERO
 var _dip_now := Vector2.ZERO  # eased weight and belt height, see _dip
 var _dip_sticks: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]  # unfiltered Free Pose sticks
-var _arm_catch := false  # a strike began with the arms out on a stick
 var _stepped := false  # the feet are, or were left, apart by a lunge
 # Left-stick posture of a standing body: x leans, y stretches or crouches.
 const POSTURE_TAU := 0.06
@@ -718,10 +722,20 @@ func _has_staff() -> bool:
 	return is_instance_valid(held_prop) and held_prop.kind == &"staff"
 
 
+## The 54-tick button turn is playing. The flag alone outlives it.
+func _fixed_turn() -> bool:
+	return _staff_turn and _weapon_clock >= 0
+
+
+## 1 while the pickup arm is the one ahead, -1 once the holder has turned round.
+func _staff_near() -> float:
+	return 1.0 if _right_arm_leads() == (facing < 0) else -1.0
+
+
 func _staff_tick(dt: float) -> void:
 	var turning := 0.0
 	var quick := 0.0
-	if _has_staff() and action == &"" and not _staff_turn:
+	if _has_staff() and action == &"" and not _fixed_turn():
 		var spin := held_prop.angular_velocity.z
 		if spin * _staff_sweep_angle < 0 or absf(spin) < 3:
 			_staff_sweep_angle = 0.0
@@ -730,18 +744,24 @@ func _staff_tick(dt: float) -> void:
 		# quarter turn brings the shaft up in front of the chest.
 		quick = smoothstep(4, 9, absf(spin))
 		turning = quick * smoothstep(1.35, 1.85, absf(_staff_sweep_angle))
+	# T 79.33 and 79.53 s: a turn on the run stays at the belt.
+	if grounded and not is_zero_approx(_axis):
+		turning = 0.0
 	_staff_quick = lerpf(_staff_quick, quick, Stick.exp_alpha(dt, .06 if quick > _staff_quick else .15))
 	staff_lift = lerpf(staff_lift, turning, Stick.exp_alpha(dt, .06 if turning > staff_lift else .15))
 	if turning == 0 and staff_lift < 1e-3:
 		staff_lift = 0.0
-	var moving := 1.0 if _has_staff() and grounded and action == &"" and not _staff_turn and not is_zero_approx(_axis) else 0.0
-	_staff_run = lerpf(_staff_run, moving, Stick.exp_alpha(dt, .08))
-	if moving == 0 and _staff_run < 1e-3:
+	var moving := _has_staff() and action == &"" and not _fixed_turn() and not (grounded and is_zero_approx(_axis))
+	_staff_run = lerpf(_staff_run, 1.0 if moving else 0.0, Stick.exp_alpha(dt, .08))
+	staff_drop = lerpf(staff_drop, STAFF_BELT if moving and grounded else 0.0, Stick.exp_alpha(dt, .08))
+	if not moving and _staff_run < 1e-3:
 		_staff_run = 0.0
+	if staff_drop < 1e-3 and not (moving and grounded):
+		staff_drop = 0.0
 	if _has_staff():
 		# Swap ends once the shaft is well past vertical, so that a steep hold
 		# near vertical keeps the hands apart.
-		if cos(held_prop.rotation.z) * _staff_side < -.35:
+		if cos(held_prop.rotation.z) * _staff_side * _staff_near() < -.35:
 			_staff_side *= -1
 		_staff_grip = lerpf(_staff_grip, _staff_side, Stick.exp_alpha(dt, .03))
 
@@ -759,10 +779,14 @@ func _posture_tick(dt: float) -> void:
 	var target := Vector2.ZERO
 	if _sticks_live() and takes_posture() and is_zero_approx(_axis):
 		target = Vector2(clampf(_ls.x / InputMapping.C_WALK_ON, -1, 1), _ls.y) * POSTURE_LS
+	var tau := POSTURE_TAU
 	# T 77.00-77.55 s. The legs stay nearly straight under a staff, turning or not.
 	if _has_staff() and _sticks_live() and target.y >= 0 and takes_posture() and is_zero_approx(_axis):
 		target.y = 1.0
-	_posture = _posture.lerp(target, Stick.exp_alpha(dt, POSTURE_TAU))
+		# Straighten up gradually. A snap here kicks the body into a quick throw.
+		if _posture.y >= 0:
+			tau = STAFF_STAND_TAU
+	_posture = _posture.lerp(target, Stick.exp_alpha(dt, tau))
 	# Land on exact zero so a neutral stick leaves the pose untouched.
 	if target == Vector2.ZERO and _posture.length() < 1e-4:
 		_posture = Vector2.ZERO
@@ -883,7 +907,8 @@ func _step_foot(i: int, z: float) -> void:
 
 
 func _apply_dip(angles: Array[float]) -> void:
-	if _dip_now.x == 0 or _dip().x == 0:
+	# Let go of the sticks and the legs stay planted until the belt is back up.
+	if _dip_now.x == 0 or (_dip().x == 0 and not pose_ready()):
 		return
 	var low := _dip_depth()
 	if not is_instance_valid(carrying):
@@ -916,14 +941,10 @@ func _sweep_tick(dt: float) -> void:
 		# A strike or reaction owns the arms from its first tick. The clip
 		# cross-fade hides the hand-over.
 		posing = false
-		if _arm_aim != Vector2.ZERO or _pose_left != Vector2.ZERO or _pose_right != Vector2.ZERO:
-			_arm_catch = true
 		_pose_left = Vector2.ZERO
 		_pose_right = Vector2.ZERO
 		if not is_instance_valid(carrying):
 			_arm_aim = Vector2.ZERO
-	else:
-		_arm_catch = false
 	# The hips follow the sticks themselves: film drops them in .13 s, spring lag
 	# included. Arms that quick overshoot and jam behind the shoulder stop.
 	_dip_sticks[0] = _ls.limit_length() if posing else Vector2.ZERO
@@ -3290,7 +3311,7 @@ func _staff_arm(target: Vector2, lead: bool) -> Vector2:
 
 
 # Both arms for a turning shaft: front upper, front lower, rear upper, rear lower.
-func _staff_hands(shaft: Vector2, lean: float, rise: float, grip := INF, ahead := 0.22) -> Array[float]:
+func _staff_hands(shaft: Vector2, lean: float, rise: float, grip := INF, ahead := 0.22, near := 1.0) -> Array[float]:
 	# Slide across centre at each hand-off so the pinned hand
 	# stays above the lower tip through both vertical passes.
 	var span := shaft * 0.33
@@ -3304,7 +3325,7 @@ func _staff_hands(shaft: Vector2, lean: float, rise: float, grip := INF, ahead :
 	if span.x < 0 and not is_finite(grip):
 		span.x = -span.x
 		span.y *= 1 - 2 * smoothstep(0, 0.20, span.x)
-	var shoulder := Vector2.RIGHT.rotated(deg_to_rad(lean)) * 44 * PX
+	var shoulder := Vector2.RIGHT.rotated(deg_to_rad(lean)) * 44 * PX * near
 	var front := _staff_arm(centre + span - shoulder, true)
 	var back := _staff_arm(centre - span + shoulder, false)
 	return [front.x, front.y, back.x, back.y]
@@ -4174,6 +4195,7 @@ func _pose() -> Array[float]:
 				if grounded:
 					# A hand on the shaft leans into it. A full swing stands tall.
 					var wind := clampf(held_prop.angular_velocity.z * facing / 10, -1, 1) * (1 - _staff_quick)
+					wind *= 1 - _staff_run # T 79.33-79.53 s: upright on the run.
 					lean += 16 * wind
 					thigh += 22 * absf(wind)
 					shin -= 11 * absf(wind)
@@ -4185,13 +4207,14 @@ func _pose() -> Array[float]:
 				var spread := maxf(staff_lift, _staff_run)
 				if spread < .05:
 					# Start the turn from the half the front hand already holds.
-					_staff_side = signf(_staff_lead(upper, lower).dot(Vector2.RIGHT.rotated(held_prop.rotation.z * facing)))
+					var ahead := _staff_lead(upper, lower) + Vector2.RIGHT * 88 * PX * (_staff_near() - 1)
+					_staff_side = signf(ahead.dot(Vector2.RIGHT.rotated(held_prop.rotation.z * facing)))
 					_staff_grip = _staff_side
 				if spread > 0:
 					var phase: float = held_prop.rotation.z * facing + held_prop.angular_velocity.z * facing / 30.0
 					var hands := _staff_hands(Vector2.from_angle(phase), lean,
-							lerpf(STAFF_RUN_RISE, STAFF_RISE, staff_lift / spread), _staff_grip,
-							lerpf(STAFF_RUN_AHEAD, 0.22, staff_lift / spread))
+							lerpf(STAFF_PALM - staff_drop, STAFF_RISE, staff_lift / spread), _staff_grip,
+							lerpf(STAFF_RUN_AHEAD, 0.22, staff_lift / spread), _staff_near())
 					upper = rad_to_deg(lerp_angle(deg_to_rad(upper), deg_to_rad(hands[0]), spread))
 					lower = rad_to_deg(lerp_angle(deg_to_rad(lower), deg_to_rad(hands[1]), spread))
 					rear_upper = rad_to_deg(lerp_angle(deg_to_rad(rear_upper), deg_to_rad(hands[2]), spread))
@@ -4282,8 +4305,11 @@ func _stick_pose(angles: Array[float]) -> Array[float]:
 			_reach_arm(angles, lead, goal - _shoulder(lead), mix)
 			_reach_arm(angles, 10 - lead, goal - _shoulder(10 - lead), mix)
 		else:
-			_reach_arm(angles, lead, goal, mix)
-			_reach_arm(angles, 10 - lead, goal * .62, mix * .8)
+			# Behind the back the rear arm does the reaching. The striking arm
+			# keeps its guard, or a punch would start half a turn away.
+			var front := smoothstep(-.6, -.1, _arm_aim.x * facing / tilt)
+			_reach_arm(angles, lead, goal, mix * front)
+			_reach_arm(angles, 10 - lead, goal * lerpf(1, .62, front), mix * lerpf(1, .8, front))
 		angles[1] -= deg_to_rad(10) * _arm_aim.x
 		angles[2] -= deg_to_rad(6) * _arm_aim.x
 	return angles
@@ -5077,9 +5103,6 @@ func _balance(dt: float) -> void:
 			zeta = .81
 		if direction_track and i in [1, 2]:
 			k *= direction_track.spine
-		if _arm_catch and punching and leading_arm:
-			# Fetch an arm that was held out on a stick, or the fist comes late.
-			k *= 1 + 1.8 * smoothstep(.5, 1.5, absf(turn))
 		var torque := turn * 1150 * k - spin * (2 * zeta * sqrt(1150 * k))
 		_angular[i] = torque
 	# During a fast extension, include the forearm's reflected inertia

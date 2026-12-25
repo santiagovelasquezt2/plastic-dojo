@@ -452,6 +452,11 @@ func _face_camera(fighter: ActiveRagdollFighter, front: bool) -> void:
 		leg.foot.basis = Basis.IDENTITY.slerp(leg.shin.global_basis.inverse() * toe, _frontal)
 
 
+# 1 with the left palm on the shaft's + half, -1 once the hands have swapped ends.
+var _staff_palm := 1.0
+var _staff_end := 1.0
+
+
 # Match the palms after torso yaw. A planar physics pin alone leaves the
 # rendered fist behind the pole, particularly during the opening guard.
 func _weapon_arm(side: String, prop: WeaponProp, support: bool) -> void:
@@ -473,7 +478,7 @@ func _weapon_arm(side: String, prop: WeaponProp, support: bool) -> void:
 		var to_shoulder := upper.global_position - centre
 		var along := to_shoulder.dot(shaft)
 		var radius := sqrt(maxf(0, (a + b) ** 2 - to_shoulder.length_squared() + along * along))
-		var grip := .385 if side == "L" else -.385
+		var grip := (.385 if side == "L" else -.385) * _staff_palm
 		target = centre + shaft * clampf(grip, along - radius, along + radius)
 	var span := target - upper.global_position
 	var d := clampf(span.length(), absf(b - a) + .001, a + b - .001)
@@ -658,8 +663,21 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 		if fighter.held_prop.kind == &"staff":
 			# Rotate the shoulder line with the grip pair. The palms
 			# exchange screen sides without jumping across the shaft.
-			yaw = -12 + rad_to_deg(fighter.held_prop.rotation.z) * fighter.facing
-			if (not fighter._staff_turn or fighter._weapon_clock < 0) and fighter.action == &"":
+			var steered: bool = fighter.action == &"" and not fighter._fixed_turn()
+			var shaft: float = fighter.held_prop.rotation.z
+			# The chest faces the camera whichever way the feet run, so only the
+			# shaft decides. Swap well past vertical, never on a steep hold.
+			# The button turn winds the shoulders round with the shaft, so there the
+			# left palm keeps the + half once the shaft has come over to it.
+			if fighter._fixed_turn():
+				if cos(shaft) > 0:
+					_staff_end = 1.0
+			elif cos(shaft) * _staff_end < -.35:
+				_staff_end *= -1
+			_staff_palm = lerpf(_staff_palm, _staff_end, 1 - exp(-dt / .03))
+			# With the ends swapped the same line of the shaft reads half a turn back.
+			yaw = -12 + rad_to_deg(lerpf(angle_difference(PI, shaft), shaft, (_staff_palm + 1) / 2)) * fighter.facing
+			if steered:
 				yaw *= .4
 		if fighter.action == &"throw":
 			yaw += 42 * (1 - smoothstep(3, 8, fighter.frame))
