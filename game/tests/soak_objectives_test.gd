@@ -39,7 +39,7 @@ const DRIFT := 0.05
 const LANES := 16 # independent live props per mode sharing one arena
 const SEED := 1224
 const NAMES: Array[String] = ["fish", "ball"]
-const CLEARED := [.12, .22] # centre above a deck that counts as on it
+const CLEARED := [.135, .24] # centre above a deck that counts as on it: just under the height at rest
 const TOP_SPEED := [15.0, 23.5]
 
 var hz: int
@@ -332,6 +332,16 @@ func _jobs(arena: Node, columns: Dictionary, kind: int, stage_index: int) -> Arr
 	return jobs
 
 
+## True while a moving hazard touches the prop.
+func _pressed(prop: RigidBody3D, core: Shape3D) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = core
+	query.transform = prop.global_transform * (prop.find_children("*", "CollisionShape3D", true, false)[0] as Node3D).transform
+	query.margin = .1
+	query.collision_mask = Fighter.MOVING
+	return not space.intersect_shape(query, 1).is_empty()
+
+
 ## Every live hazard, deck and wall of the stage with many loose props at once.
 func _soak(index: int, stage: String, roofs: bool) -> void:
 	var arena := _arena("Capture the Fish", stage, roofs)
@@ -397,7 +407,7 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 			if lane.age < 0:
 				# A throw carries its owner (goals and hits are live), a drop does not.
 				mode._release(job.velocity, 0 if job.mode > 0 else -1)
-				lane.merge({age = 0, last = job.at, anchor = job.at, quiet = 0, buried = 0, fault = "", crest = INF}, true)
+				lane.merge({age = 0, last = job.at, anchor = job.at, quiet = 0, buried = 0, fault = "", crest = INF, crossing = {}}, true)
 				continue
 			lane.age += 1
 			var before := prop.global_position
@@ -415,19 +425,26 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 				var last: Vector3 = lane.last
 				if absf(at.z) > .05 and lane.fault == "":
 					lane.fault = "left z=0 (%.2f)" % at.z
-				# A prop thrown up at a one-way deck may poke through and drop back.
-				# It is on the deck only once its centre has cleared the top by about
-				# the thickness it rests at (fish .14, ball .25). Solid floors have no
-				# such excuse.
+				# A prop thrown up at a one-way deck may poke through and drop back. It is
+				# on the deck only once its centre has cleared the top by about the height
+				# it rests at. A sail that catches it there may press it through.
 				if last != at and at.y > last.y and not _cast(at, last, 2).is_empty():
 					lane.crest = -INF
 				lane.crest = maxf(lane.crest, at.y)
 				var crossed := _cast(last, at, 3) if last != at else {}
-				if not crossed.is_empty() and crossed.normal.y > .5 and at.y < last.y and lane.fault == "" \
+				if not crossed.is_empty() and crossed.normal.y > .5 and at.y < last.y and lane.crossing.is_empty() \
 						and not _cast(Vector3(at.x, last.y, 0), at, 3).is_empty():
 					var one_way: bool = crossed.collider.is_in_group(&"one_way_platform")
-					if not one_way or lane.crest - crossed.position.y >= CLEARED[kind]:
-						lane.fault = "passed down through floor %s at %s" % [crossed.collider.name, crossed.position]
+					if not one_way or lane.crest - crossed.position.y >= CLEARED[kind] and not _pressed(prop, cores[kind]):
+						lane.crossing = {y = crossed.position.y, age = lane.age,
+								text = "passed down through floor %s at %s" % [crossed.collider.name, crossed.position]}
+				# The temple bob can pinch it a few millimetres into the floor for a tick.
+				# Through means that it stays under.
+				if not lane.crossing.is_empty():
+					if at.y > lane.crossing.y:
+						lane.crossing = {}
+					elif lane.age - lane.crossing.age >= hz / 6 and lane.fault == "":
+						lane.fault = lane.crossing.text
 				lane.buried = lane.buried + 1 if _inside(at, 1) else 0
 				if lane.buried == hz / 6 and lane.fault == "":
 					lane.fault = "centre inside solid at %s" % at
@@ -458,6 +475,8 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 				continue
 			if verdict == "":
 				verdict = "ok"
+			if not is_reset and lane.fault == "" and not lane.crossing.is_empty():
+				lane.fault = lane.crossing.text
 			if verdict == "ok" and lane.fault != "":
 				verdict = lane.fault
 			done[kind] += 1

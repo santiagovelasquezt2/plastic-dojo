@@ -69,6 +69,7 @@ func _tint() -> void:
 	for node in _emblem:
 		node.material_override.albedo_color = color.lerp(Color(.5, .88, .95), .75)
 	_emblem[0].material_override.albedo_color = color * Color(.08, .5, .58)
+	_emblem[1].material_override.albedo_color = color.lerp(Color("eafcff"), .6)
 
 
 func set_holder(index: int) -> void:
@@ -88,32 +89,53 @@ func pop_crown(head: Vector3) -> void:
 			rise = Vector3(_random.randf_range(-.24, .24), .62, .25)})
 
 
-## S 1207 s, close up: a crown about as tall as wide, broader at the top, with five
-## prongs that fan out to round tips. at is its middle. The light is palest across the top
-## (1uev 4 and 27 s) and falls to shade at the foot.
+## S 1207 s, close up, and 1uev 4.3-4.6 s: a solid block about as tall as wide with a
+## slight waist. Five fat round tips run together, the notches between them are shallow,
+## and a white rim goes all the way round. at is its middle. The light is palest across
+## the top and falls to shade at the foot.
 static func _crown(parent: Node3D, at: Vector3, color: Color, shade := Color.WHITE) -> Array[MeshInstance3D]:
 	var made: Array[MeshInstance3D] = []
-	var points := PackedVector2Array([Vector2(-.17, -.26), Vector2(.17, -.26)])
-	for i in range(4, -1, -1):
-		var tip := _prong(i)
-		points.append(tip + Vector2(.028, -.02))
-		points.append(tip + Vector2(-.028, -.02))
-		if i > 0:
-			points.append(Vector2((i - 2.5) * .098, .045))
+	var body := _outline(0.0)
+	var rim := SurfaceTool.new()
+	rim.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_fill(rim, _outline(.017), Color.WHITE, Color.WHITE)
+	made.append(_luminous(parent, rim.commit(), at + Vector3.FORWARD * .006, color.lerp(Color.WHITE, .6)))
 	var block := SurfaceTool.new()
 	block.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for corner in Geometry2D.triangulate_polygon(points):
-		block.set_color(shade.lerp(Color.WHITE, .6 * smoothstep(-.2, .17, points[corner].y)))
-		block.add_vertex(Vector3(points[corner].x, points[corner].y, 0))
+	_fill(block, body, shade, shade.lerp(Color.WHITE, .45))
+	# A pale band over the foot and pale streaks between the tips.
+	_bar(block, Vector2(0, -.115), Vector2(.17, .022), shade.lerp(Color.WHITE, .8))
+	for i in 4:
+		_bar(block, Vector2((i - 1.5) * .1, .12), Vector2(.012, .05), shade.lerp(Color.WHITE, .85))
 	made.append(_luminous(parent, block.commit(), at, color))
-	for i in 5:
-		made.append(Parts.part(parent, SphereMesh.new(), at + Vector3(_prong(i).x, _prong(i).y, 0),
-				Vector3(.085, .085, .05), color, true))
 	return made
 
 
-static func _prong(i: int) -> Vector2:
-	return Vector2((i - 2) * .122, .215 - (i - 2) * (i - 2) * .018)
+static func _outline(grow: float) -> PackedVector2Array:
+	var points := PackedVector2Array([Vector2(-.2, -.24), Vector2(.2, -.24), Vector2(.185, -.1), Vector2(.2, .02)])
+	for i in range(4, -1, -1):
+		var centre := Vector2((i - 2) * .102, .185 - (i - 2) * (i - 2) * .012)
+		for step in 7:
+			var turn := lerpf(-.12, 1.12, step / 6.0) * PI
+			points.append(centre + Vector2(cos(turn), sin(turn)) * .056)
+	points.append(Vector2(-.2, .02))
+	points.append(Vector2(-.185, -.1))
+	if grow > 0:
+		points = Geometry2D.offset_polygon(points, grow, Geometry2D.JOIN_ROUND)[0]
+	return points
+
+
+## A plain bar just in front of the block.
+static func _bar(tool: SurfaceTool, at: Vector2, half: Vector2, color: Color) -> void:
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		tool.set_color(color)
+		tool.add_vertex(Vector3(at.x + corner.x * half.x, at.y + corner.y * half.y, .004))
+
+
+static func _fill(tool: SurfaceTool, points: PackedVector2Array, foot: Color, top: Color) -> void:
+	for corner in Geometry2D.triangulate_polygon(points):
+		tool.set_color(foot.lerp(top, smoothstep(-.2, .17, points[corner].y)))
+		tool.add_vertex(Vector3(points[corner].x, points[corner].y, 0))
 
 
 static func _luminous(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
