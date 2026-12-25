@@ -95,6 +95,7 @@ var takes := {}  # case: rate: side: numbers
 var cost := {}  # What a punch and a kick cost a standing victim.
 var gaps := {}  # Known defects seen in this run.
 var tape: HashingContext
+var ended := true  # The current case reached its last checks.
 
 
 func _initialize() -> void:
@@ -139,6 +140,7 @@ func _run() -> void:
 		await _rebound_hit(side)
 	await _crossed_blows()
 	await _battered()
+	_check(ended, "the last case ran to its end")
 	_compare()
 	lab.free()
 	for name in gaps:
@@ -175,6 +177,8 @@ func _box(at: Vector3, size: Vector3) -> void:
 
 ## A fresh floor, and a wall whose face stands `face` metres from the attacker.
 func _lab(face := INF) -> void:
+	_check(ended, "the case before this one ran to its end")  # A script error stops a case early.
+	ended = false
 	if lab:
 		lab.free()
 	lab = Node3D.new()
@@ -278,6 +282,7 @@ func _widest_gap(f: Fighter, poses: Array) -> float:
 ## Close a case. The dolls stay finite, in the plane, above the floor and short of
 ## the wall. No joint bursts, none is drawn open and nobody hangs in the air.
 func _sound(label: String) -> void:
+	ended = true
 	widest = maxf(widest, peak.gap)
 	_check(peak.finite, label + " finite")
 	_check(peak.plane <= .002, label + " in the plane", peak.plane)
@@ -310,15 +315,17 @@ func _launched(f: Fighter) -> int:
 ## reference a doll crosses 3.4 m after the wall at a speed that changes by 3 %
 ## (rACwTMDssIE f5624-5672, 93.83-94.63 s).
 func _flight(f: Fighter, first: int, side: int, label: String, push := 0, glides := true) -> Dictionary:
-	await _until(160, func() -> bool: return film[f][-1].grounded and _now() > first + 6 * step)
+	await _until(160, func() -> bool: return film[f][-1].grounded and _now() > first + 10 * step)
 	var shots: Array = film[f]
 	var from: Vector3 = shots[first - 1].at
 	var last := shots.size() - 1
+	while last > first + 1 and shots[last - 1].grounded:
+		last -= 1
 	var top := first
 	for i in range(first, last + 1):
 		if shots[i].at.y > shots[top].at.y:
 			top = i
-	var free := first + push * step
+	var free := mini(first + push * step, last - 1)
 	var end := last - 1
 	while end > free + 1 and shots[end].low < .3:
 		end -= 1
@@ -401,6 +408,7 @@ func _standing_cost(move: StringName) -> int:
 	a.press(move, Vector2.RIGHT)
 	await _until(40, func() -> bool: return b.health < 100)
 	_check(b.health < 100, "%s costs health" % move)
+	_sound("standing victim")
 	return 100 - b.health
 
 
@@ -735,6 +743,8 @@ func _cross_in_air(side: int) -> void:
 			if b.grounded and _now() > first + 6 * step:
 				break
 		falls.append(film[b].map(func(shot: Dictionary) -> float: return shot.at.y))
+		await _recovers(b, 1.0, "juggled victim")
+		_sound("juggled victim")
 	_check(absf(falls[0].max() - falls[1].max()) < .02 and absi(falls[0].size() - falls[1].size()) <= step,
 		"Cross does not lift a juggled victim", [falls[0].max(), falls[1].max(), falls[0].size(), falls[1].size()])
 
