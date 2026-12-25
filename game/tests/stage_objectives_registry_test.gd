@@ -111,6 +111,12 @@ func _bounds(stage: Node3D) -> AABB:
 				for box: AABB in _shape_boxes(child):
 					left = minf(left, box.position.x)
 					right = maxf(right, box.end.x)
+		# Ninja Hideout has open sky past both cliffs (5bfIZyc1oE0 about 75 s,
+		# 4E_mzoBrWxg 303 s) and the reference net hangs over the left abyss
+		# (15XpiA3d4AU). The air out to the stage's own side limit is in play.
+		if stage.name == &"NinjaHideout":
+			left = minf(left, -stage.kill_x * stage.global_basis.x.length())
+			right = maxf(right, stage.kill_x * stage.global_basis.x.length())
 	var floor_y := INF
 	for box: AABB in _shape_boxes(stage.get_node("Floor")):
 		for i in range(1, 20):

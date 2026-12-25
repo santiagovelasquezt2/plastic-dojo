@@ -11,15 +11,25 @@ const PITCH := [45.0, 40.0, 64.0, 34.0]
 const SEGMENTS := [
 	[["Floor", 1,209,91,209], ["Floor",93,273,139,273], ["Floor",160,301,220,317],
 	["Floor",220,317,264,328], ["Floor",304,330,409,330], ["Floor",516,241,639,241],
-	["Beam",234,201,372,201], ["LeftBranch",168,259,222,256], ["RightBranch",391,257,436,259]],
+	["Beam",234,201,372,201]],
 	[["Floor",49,255,92,267], ["Floor",92,267,127,283], ["Floor",127,283,154,292],
 	["Floor",154,292,358,288], ["Floor",358,288,538,281], ["Floor",538,281,608,270]],
-	[["Floor",73,325,504,325], ["LeftBench",72,303,102,303], ["RightBench",475,303,505,303],
+	[["Floor",73,325,504,325],
 	 ["LeftRoof",0,157,102,204], ["RightRoof",475,207,640,147]],
 	[["Floor",205,318,277,318], ["Floor",282,316,359,311], ["Floor",362,310,401,310],
 	["LeftCliff",116,249,211,249], ["LowerLeft",210,179,281,183], ["UpperLeft",208,74,292,80],
 	["LowerRight",379,224,519,224], ["UpperRight",351,134,499,134],
 	["LeftBar",295,106,309,109], ["RightBar",325,112,348,117]]
+]
+# Old spans of surfaces that no reference capture has. They must stay open air.
+# Forest: no stub between the floor and the beam (cOZJkHw1MEw 363 s and 403 s,
+# o4eBB6kru-w 3 s). Village: one open lane, no platform (6sVX6rUR6i0 36 s and
+# 58 s). City Park: no bench under the eaves (vI8rW2C8cbY 35 s).
+const REMOVED := [
+	[["LeftBranch",168,259,222,256], ["RightBranch",391,257,436,259]],
+	[["LeftRoof",100,227.2,244,227.2], ["RightRoof",266,170.4,402,170.4]],
+	[["LeftBench",72,303,102,303], ["RightBench",475,303,505,303]],
+	[]
 ]
 var stage: Node3D
 var index: int
@@ -99,19 +109,57 @@ func _profiles() -> void:
 		if deck:
 			var center := a.lerp(b, 0.5)
 			_check("underside/" + segment[0], _ray(center - Vector3.UP * 0.2, center + Vector3.UP * 0.2, 3).is_empty())
+	for segment in REMOVED[index]:
+		_check("absent/" + segment[0], not stage.has_node(segment[0]))
+		var a := _point(segment[1], segment[2])
+		var b := _point(segment[3], segment[4])
+		for fraction in [0.1, 0.5, 0.9]:
+			var p := a.lerp(b, fraction)
+			for way in [Vector3.UP, Vector3.DOWN]:
+				_check("absent/%s/%s/%d" % [segment[0], fraction, way.y],
+					_ray(p + way * 0.25, p - way * 0.25, 0xFFFFFFFF).is_empty())
 
 
 func _bounds() -> void:
+	# Ninja Hideout has open sky past both outer cliffs: N3 (5bfIZyc1oE0
+	# B 4500, about 75 s) on the left, 4E_mzoBrWxg 303 s on the right. Only
+	# the fall scores there (B 4601-4607). The other three arenas have ends.
+	var open := index == 3
 	for side in [-1, 1]:
 		var end := Vector3(side * stage.kill_x, 5.5, 0)
 		var hit := _ray(stage.to_global(Vector3.UP * 5.5), stage.to_global(end), 1)
-		_check("wall/%d" % side, hit.get("collider") == stage.get_node("Walls")
-			and hit.normal.x * side < -0.99, hit)
+		if open:
+			_check("open_side/%d" % side, not stage.has_node("Walls") and hit.is_empty(), hit)
+			for height in [0.5, 2.5, 8.5, 11.5]:
+				var far := Vector3(side * (stage.kill_x + 4.0), height, 0)
+				_check("open_side/%d/%s" % [side, height], _ray(stage.to_global(Vector3.UP * height),
+					stage.to_global(far), 0xFFFFFFFF & ~(2 | ActiveRagdollFighter.ONE_WAY_SOLID)).is_empty())
+		else:
+			_check("wall/%d" % side, hit.get("collider") == stage.get_node("Walls")
+				and hit.normal.x * side < -0.99, hit)
 		var escaped := _spawn(stage.to_global(end + Vector3.RIGHT * side * 0.1))
 		var ko := []
 		escaped.impact.connect(func(dead): ko.append(dead))
 		await _wait(4)
-		_check("outside/%d" % side, escaped.health == 0 and ko == [true], ko)
+		if open:
+			_check("outside_live/%d" % side, escaped.health == 100 and ko.is_empty(), ko)
+			var ticks := 0
+			var live_above := 0
+			var live_below := 0
+			while escaped.health > 0 and ticks < rate * 4:
+				if stage.to_local(escaped.pelvis.global_position).y < stage.kill_y:
+					live_below += 1
+				else:
+					live_above += 1
+				await physics_frame
+				ticks += 1
+			# The KO comes once, on the first tick below the fall plane and
+			# not before it, after more than a second in the open air.
+			_check("outside_fall/%d" % side, escaped.health == 0 and ko == [true]
+				and live_below == 1 and live_above > rate, [ko, live_above, live_below])
+			_compare("outside_fall/%d" % side, float(ticks) / rate, 0.05)
+		else:
+			_check("outside/%d" % side, escaped.health == 0 and ko == [true], ko)
 		escaped.free()
 	for x in [-1, 0, 1]:
 		var edge := stage.to_global(Vector3(x, stage.kill_y, 0))
@@ -165,6 +213,48 @@ func _deck(label: String, p: Vector3) -> void:
 		f.free()
 
 
+# A body released at the old point of an invented deck finds open air and
+# stands on the reference floor below.
+func _open(label: String, p: Vector3) -> void:
+	for speed in [0, 12, 25]:
+		var f := _spawn(p + Vector3.UP * 0.56, Vector3.DOWN * speed)
+		await _wait(78)
+		var belt := f.pelvis.global_position
+		var ground := _ray(belt, belt + Vector3.DOWN * 3, 1)
+		var y: float = belt.y - ground.get("position", Vector3.INF).y
+		_check("open/%s/%d" % [label, speed], f.grounded and f.health == 100
+			and y > 0.66 and y < 1.0 and belt.y - 0.66 < p.y, [y, belt])
+		_compare("open/%s/%d" % [label, speed], y, 0.051)
+		f.free()
+
+
+# Without the stubs the beam needs no second jump: one running jump from the
+# bank lands on it.
+func _beam_route() -> void:
+	var f := _spawn(_point(116, 273) + Vector3.UP * 0.1)
+	await _wait(30)
+	f.set_move(1, true)
+	var jumps := 0
+	var landed := -1
+	for tick in range(rate * 4):
+		await physics_frame
+		var belt := f.pelvis.global_position
+		if jumps == 0 and belt.x > _point(140, 0).x - 0.25:
+			f.press(&"jump")
+			jumps += 1
+		if jumps == 1 and f.grounded and belt.x > _point(234, 0).x and belt.x < _point(372, 0).x \
+				and belt.y > _point(0, 201).y + 0.66:
+			landed = tick
+			break
+	f.set_move(0)
+	await _wait(40)
+	var rest := f.pelvis.global_position - _point(303, 201)
+	_check("beam_route", landed > 0 and f.grounded and f.health == 100 and rest.y > 0.66 and rest.y < 1.0
+		and absf(rest.x) < 1.6 * H, [landed, rest])
+	_compare("beam_route", float(landed) / rate, 0.1)
+	f.free()
+
+
 func _knockdown(point: Vector3) -> void:
 	var attacker := _spawn(point + Vector3.LEFT)
 	var victim := _spawn(point)
@@ -197,32 +287,41 @@ func _swing(label: String, point: Vector3) -> void:
 	f.free()
 
 
+# Reference Village is one open lane: no Chi charm hangs over the centre and no
+# platform appears (6sVX6rUR6i0 36 s and 58 s; research village_1.jpg). The
+# small Chi statue is a Tutorial Glade item (rACwTMDssIE T 7540).
 func _village() -> void:
 	var f := _spawn(Vector3(-0.75,0.16,0))
 	f.health = 61
 	f.chi = 0
 	await _wait(24)
-	var charm: WeaponProp = stage.get_node("ChiStatue")
-	_check("pass", f.health == 61 and f.chi == 0 and charm.available())
-	var times := []
-	var start := Engine.get_physics_frames()
+	_check("pass", f.health == 61 and f.chi == 0)
+	_check("no_charm", not stage.has_node("ChiStatue") and _statues() == 0, _statues())
+	var pulses := []
 	f.combat_cue.connect(func(cue, _pos):
 		if cue == &"chi_pulse":
-			times.append(Engine.get_physics_frames() - start))
+			pulses.append(Engine.get_physics_frames()))
 	f.press(&"grab", Vector2.RIGHT)
 	await _wait(65)
-	_check("collected", not is_instance_valid(charm) and not is_instance_valid(f.held_prop))
-	_check("statue.full", f.health == 61 and f.chi == 5 and times.size() == 5, times)
-	for i in 5:
-		var expected: int = [0, 10, 18, 28, 37][i]
-		_check("statue.lit/%d" % i, times.size() > i and (times[i] - times[0]) * 60 == expected * rate, times)
+	_check("no_pickup", f.health == 61 and f.chi == 0 and pulses.is_empty()
+		and not is_instance_valid(f.held_prop), [f.health, f.chi, pulses])
 	f.free()
-	if stage.has_node("LeftRoof"):
-		await _deck("LeftRoof", stage.get_node("LeftRoof").global_position)
-		await _deck("RightRoof", stage.get_node("RightRoof").global_position)
+	_check("no_roofs", not stage.has_node("LeftRoof") and not stage.has_node("RightRoof"))
+	for segment in REMOVED[1]:
+		await _open(segment[0], _point(segment[1], segment[2]).lerp(_point(segment[3], segment[4]), 0.5))
 
 
-func _throw_at_charm() -> void:
+func _statues() -> int:
+	var count := 0
+	for prop: WeaponProp in root.get_tree().get_nodes_in_group(WeaponProp.GROUP):
+		if prop.kind == &"chi_statue":
+			count += 1
+	return count
+
+
+# A crate thrown through the old charm point meets nothing: it breaks no
+# statue, opens no platform and gives no Chi.
+func _throw_over_centre() -> void:
 	stage.free()
 	stage = load("res://scenes/stages/village.tscn").instantiate()
 	stage.scale = Vector3.ONE * H
@@ -233,28 +332,47 @@ func _throw_at_charm() -> void:
 	await _wait(25)
 	var prop := _crate(Vector3(-1.5, 0.7, 0), Vector3.ZERO)
 	_check("crate_pickup", prop.pickup(thrower))
-	var target: Vector3 = stage.get_node("ChiStatue").global_position
+	var target: Vector3 = stage.to_global(Vector3(0, 0.74, 0))
 	var delta := target - prop.global_position
 	_check("throw", prop.throw_prop(Vector2(delta.x, delta.y + 0.22)))
-	await _wait(65)
-	_check("prop_break", not stage.has_node("ChiStatue") and stage.has_node("RightRoof"))
-	_check("throw_credit", thrower.chi == 5 and bystander.chi == 1, [thrower.chi, bystander.chi])
+	var nearest := INF
+	var speed := 0.0
+	for tick in range(65 * rate / 60):
+		await physics_frame
+		var gap := prop.global_position.distance_to(target)
+		if gap < nearest:
+			nearest = gap
+			speed = prop.linear_velocity.length()
+	_check("throw_passes", nearest < 0.3 and speed > 4.0, [nearest, speed])
+	_compare("throw_passes", nearest, 0.06)
+	_check("nothing_opens", is_instance_valid(prop) and _statues() == 0
+		and not stage.has_node("LeftRoof") and not stage.has_node("RightRoof"))
+	_check("no_throw_credit", thrower.chi == 0 and bystander.chi == 1, [thrower.chi, bystander.chi])
 	prop.free()
 	thrower.free()
 	bystander.free()
 
 
-func _fall() -> void:
-	stage.free()
+# Deathmatch fall outside either end. Left: B 4440 hit, B 4500 outside the
+# cliff, B 4554 still yellow 1.66 m below the low landing, B 4601 red,
+# B 4607 score 3:0 (5bfIZyc1oE0, 74-77 s). Right: the mirror of it, from the
+# reference P3 point on the right shelf (4E_mzoBrWxg 303 s shows that side open).
+func _fall(side: int) -> void:
+	if is_instance_valid(stage):
+		stage.free()
 	var arena := preload("res://scenes/matches/glade_match.tscn").instantiate()
 	arena.select_stage(load("res://scenes/stages/ninja_hideout.tscn"))
 	arena.damage_scoring = true
+	if side > 0:
+		arena.stage.get_node("SpawnP1").position = arena.stage.get_node("SpawnP3").position
 	root.add_child(arena)
+	var label := "" if side < 0 else "right/"
 	var victim: ActiveRagdollFighter = arena.fighters[0]
 	var other: ActiveRagdollFighter = arena.fighters[1]
 	await _wait(22)
-	victim.receive_hit(other, 1, Vector3(-10, 1, 0), false)
+	victim.receive_hit(other, 1, Vector3(side * 10, 1, 0), false)
 	var live_below := false
+	var live_outside := 0.0
 	var fall_tick := 0
 	for tick in range(rate * 2):
 		await physics_frame
@@ -263,23 +381,32 @@ func _fall() -> void:
 			break
 		if victim.pelvis.global_position.y < -1.86:
 			live_below = true
-	_check("outside_live", live_below)
-	_check("fall_ko", fall_tick > 0 and victim.pelvis.global_position.y < -3.4, victim.pelvis.global_position)
-	_check("fall_score", arena.mode.scores == PackedInt32Array([0, 3]), arena.mode.scores)
-	_compare("fall_seconds", float(fall_tick) / rate, 0.05)
+		live_outside = maxf(live_outside, arena.stage.to_local(victim.pelvis.global_position).x * side)
+	# 7.0 was the face of the removed wall. The outer cliff ends at 6.0.
+	_check(label + "outside_open", live_outside > 7.0, live_outside)
+	_check(label + "outside_live", live_below)
+	_check(label + "fall_ko", fall_tick > 0 and victim.pelvis.global_position.y < -3.4, victim.pelvis.global_position)
+	_check(label + "fall_score", arena.mode.scores == PackedInt32Array([0, 3]), arena.mode.scores)
+	_compare(label + "fall_seconds", float(fall_tick) / rate, 0.05)
+	print("[GP_HAZARDS_BATCH2] ", rate, " Hz ninja fall side=", side, " hit_to_ko_s=", float(fall_tick) / rate,
+		" outside=", live_outside)
 	await _wait(100)
-	_check("return", arena.fighters[0].health == 100 and arena.fighters[0].grounded)
-	_check("single_credit", arena.mode.scores == PackedInt32Array([0, 3]), arena.mode.scores)
+	_check(label + "return", arena.fighters[0].health == 100 and arena.fighters[0].grounded)
+	_check(label + "single_credit", arena.mode.scores == PackedInt32Array([0, 3]), arena.mode.scores)
 	arena.free()
 	stage = null
 
 
 func _park() -> void:
 	for side in [-1, 1]:
+		# No bench under the eaves (vI8rW2C8cbY 35 s; research city_park_1.jpg):
+		# a body released at the old seat stands on the paving.
 		var seat := _point(87 if side < 0 else 490, 303)
 		var sitter := _spawn(seat + Vector3.UP * 0.24)
 		await _wait(35)
-		_check("seat/%d" % side, sitter.grounded and absf(sitter.pelvis.global_position.y - seat.y - 0.795) < 0.10)
+		var paving := _point(87 if side < 0 else 490, 325)
+		_check("no_seat/%d" % side, sitter.grounded and sitter.health == 100
+			and absf(sitter.pelvis.global_position.y - paving.y - 0.795) < 0.10, sitter.pelvis.global_position)
 		sitter.free()
 		var origin := _point(28, 157 + 28 * 47.0 / 102) if side < 0 else _point(595, 207 - 120 * 60.0 / 165)
 		var prop := _crate(origin + Vector3.UP * 0.48, Vector3.ZERO)
@@ -326,11 +453,12 @@ func _run() -> void:
 				0:
 					await _deck("Beam", _point(303,201))
 					await _knockdown(_point(303,201))
-					await _deck("LeftBranch", _point(195,257.5))
-					await _deck("RightBranch", _point(413.5,258))
+					await _open("LeftBranch", _point(195,257.5))
+					await _open("RightBranch", _point(413.5,258))
+					await _beam_route()
 				1:
 					await _village()
-					await _throw_at_charm()
+					await _throw_over_centre()
 				2:
 					await _park()
 				3:
@@ -342,7 +470,8 @@ func _run() -> void:
 							await _swing(segment[0], mid)
 						else:
 							await _deck(segment[0], mid)
-					await _fall()
+					await _fall(-1)
+					await _fall(1)
 			if is_instance_valid(stage):
 				stage.free()
 			await physics_frame

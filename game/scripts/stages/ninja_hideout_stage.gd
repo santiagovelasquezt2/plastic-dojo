@@ -3,7 +3,8 @@ extends Node3D
 
 const Contacts := preload("res://scripts/stages/glade_stage.gd").Contacts
 const StageContacts := preload("res://scripts/stages/staring_forest_stage.gd").StageContacts
-# Local fighter heights. No exact boundary is visible in the capture.
+# Local fighter heights. No capture localizes a KO plane. With open sides
+# the fall alone scores (StageContacts): kill_x only bounds the camera pan.
 @export var kill_x := 7.6
 @export var kill_y := -2.0
 
@@ -71,18 +72,9 @@ func _ready() -> void:
 		path.append(Vector2(p.x, p.y))
 	StageContacts.floor_slabs($Floor, path, 0.32)
 	add_child(StageContacts.new())
-	# Leave the exterior fall lanes open beyond both cliff edges.
-	var walls := StaticBody3D.new()
-	walls.name = "Walls"
-	walls.collision_mask = 0
-	add_child(walls)
-	for side in [-1, 1]:
-		var shape := CollisionShape3D.new()
-		var wall := BoxShape3D.new()
-		wall.size = Vector3(0.4, 16, 2)
-		shape.shape = wall
-		shape.position = Vector3(side * 7.2, 6, 0)
-		walls.add_child(shape)
+	# Open sky beyond both outer cliffs, with no wall: N3 (5bfIZyc1oE0 B 4500,
+	# about 75 s) has a fighter 0.8 H outside the left cliff and 4E_mzoBrWxg
+	# 303 s has a thrown enemy 0.7 H outside the right one, both still falling.
 	for key in SHELVES:
 		var ends: Array = SHELVES[key]
 		StageContacts.platform(get_node(NodePath(key)), _point(ends[0], 0), _point(ends[1], 0), 0.45)
