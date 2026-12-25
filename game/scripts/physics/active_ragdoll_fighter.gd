@@ -286,7 +286,7 @@ const STAFF_AIR_LEAN := -10.0
 # T 78.90-79.55 s: on the run the shaft rides at the belt, hands wide.
 # T 79.96-80.45 s: in flight it stays across the ribs, .2 to .3 m above the belt.
 const STAFF_BELT := 0.20
-const STAFF_WAIST := 0.13  # T 76.0-77.07 s: at rest it lies level at the waist
+const STAFF_WAIST := 0.17  # T 76.0-77.07 s: at rest it lies level at the waist
 const STAFF_PALM := -0.04  # palms onto the shaft's own line
 const STAFF_STEEP := 0.8  # a steep shaft hardly drops, or the low hand runs out of reach
 # Far enough ahead that the rear elbow never folds onto its stop.
