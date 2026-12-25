@@ -197,7 +197,7 @@ var _escape_meter := 0.0
 var _flail_time := 0.0
 var _thrash := 0.0 # 1 on every escape input, then fades. A captive that does not struggle hangs limp.
 var _thrash_meter := 0.0
-var _braced := false # In the carrier's sweep or throw it tenses up, and goes limp as soon as that ends.
+var _braced := false # In the carrier's sweep it tenses up, and goes limp as soon as that ends.
 const LIMP_DAMP := 50.0 # per second. Without it the hanging legs swing and tip the load.
 const BRACE_DAMP := 80.0 # A tense body turns as one piece. Undamped, a sweep winds the pelvis up against its joint stops.
 var _buffered_throw := Vector3.INF
@@ -1066,8 +1066,8 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(held_by):
 		_flail_time += dt
 		# It also braces while it is swept (14217-14227) or thrown.
-		_braced = held_by._held_swing >= 0 or held_by.action == &"throw"
-		_thrash = 1.0 if _escape_meter > _thrash_meter else maxf(0, _thrash - dt * 2)
+		_braced = held_by._held_swing >= 0
+		_thrash = 1.0 if _escape_meter > _thrash_meter or held_by.action == &"throw" else maxf(0, _thrash - dt * 2)
 		_thrash_meter = _escape_meter
 		if _escape_meter >= 0.99999:
 			var carrier := held_by
@@ -2795,16 +2795,17 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		var speed := b.angular_velocity.z - parent.angular_velocity.z
 		var torque := delta * 1150 * k - speed * (1.3 if knee else 0.8) * sqrt(1150 * k)
 		if struggle > 0:
-			torque *= float(not i in [5, 9])
+			torque = torque * float(not i in [5, 9]) - speed * LIMP_DAMP * (1 - tense) * float(not held_by._swept)
 		var impulse := Vector3.BACK * torque * dt / (1.0 / b.inertia.z + 1.0 / parent.inertia.z)
 		b.apply_torque_impulse(impulse)
 		parent.apply_torque_impulse(-impulse)
-	if struggle > 0:
+	if struggle > 0 and held_by._swept:
 		_settle_spin(1 - exp(-dt * (BRACE_DAMP if _braced else LIMP_DAMP * (1 - _thrash))))
 
 
 # Pull every part towards the spin of the whole body. Joint by joint, the three
-# joints on the light pelvis together overshoot at 60 Hz.
+# joints on the light pelvis together overshoot at 60 Hz. A hold without a sweep is
+# never that fast, and keeps the joint damping its throws were matched with.
 func _settle_spin(share: float) -> void:
 	var spin := 0.0
 	var inertia := 0.0
