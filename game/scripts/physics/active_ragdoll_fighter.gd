@@ -139,6 +139,7 @@ var _parts: Array[RigidBody3D] = []
 var _rest: Array[Vector3] = []
 var _parents: Array[int] = []
 var _anchors: Array[Vector3] = []
+const SOCKET_SLACK := 0.005
 var _mass := 0.0
 var _visuals: Dictionary[Node3D, Transform3D] = {}
 var _axis := 0.0
@@ -524,10 +525,10 @@ func _sync_visuals() -> void:
 			node.global_transform = poses[_parts.find(bodies[node.name])] * _visuals[node]
 
 
-## The pose to draw: one transform per part, every ball joint seated. Jolt lets
-## the light distal bodies leave their sockets for a few ticks on hard contacts,
-## and reference never shows that. Only the drawing is corrected: moving the bodies
-## changes hits, carries, wall jumps and floor contact.
+## The pose to draw: one transform per part, every ball joint seated within
+## SOCKET_SLACK. Jolt lets the light distal bodies leave their sockets for a few
+## ticks on hard contacts, and reference never shows that. Only the drawing is
+## corrected: moving the bodies changes hits, carries, wall jumps and contacts.
 func seated_poses() -> Array[Transform3D]:
 	var poses: Array[Transform3D] = []
 	for part in _parts:
@@ -540,7 +541,9 @@ func seated_poses() -> Array[Transform3D]:
 		lows.append(_low_point(i, poses[i]))
 		var p := _parents[i]
 		if p >= 0:
-			poses[i].origin = poses[p] * (_anchors[i] - _rest[p]) - poses[i].basis * (_anchors[i] - _rest[i])
+			var gap: Vector3 = poses[p] * (_anchors[i] - _rest[p]) - poses[i] * (_anchors[i] - _rest[i])
+			# Close only what can be seen. A smaller gap draws as simulated.
+			poses[i].origin += gap - gap.limit_length(SOCKET_SLACK)
 		after += poses[i].origin * _parts[i].mass
 	# Spread the correction about the centre of mass, then keep a doll on the
 	# deck from being drawn into it.
