@@ -255,7 +255,7 @@ static func _legs(index: int) -> Node3D:
 static func _hand(index: int, side: String, base: int) -> Node3D:
 	var donor: int = [BAO if base == BAO else P1, P3, P1, P2, P4, P1, P3, P1, BAO, -1, -1, P1][index]
 	var hand := _segment(donor, "Hand" + side)
-	var tint := {2: "70441f", 5: "96522d", 6: "b1a18c", 7: "724639", 8: "639527", 11: "942f18"}
+	var tint := {2: "8f5c2c", 5: "96522d", 6: "b1a18c", 7: "724639", 8: "639527", 11: "942f18"}
 	if tint.has(index):
 		_paint(hand, tint[index])
 	if index == 3:
