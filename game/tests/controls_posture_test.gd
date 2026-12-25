@@ -399,6 +399,17 @@ func _staff_carry(facing: int) -> void:
 		var aim := Vector2.from_angle(deg_to_rad(bearing))
 		for way: int in [facing, -facing, facing]:
 			await _carry_run(fighter, staff, way, aim, "facing %d, running %d, shaft at %d" % [facing, way, bearing])
+	var top := -INF
+	for tick in hz:
+		var aim := Vector2.from_angle(9.0 * tick / hz * facing)
+		fighter.set_move(facing, true)
+		fighter.set_sticks(Vector2(facing, 0), aim)
+		fighter.swing_prop(aim)
+		await physics_frame
+		if tick > .3 * hz:
+			top = maxf(top, _shaft_height(fighter, staff))
+	print("[POSTURE] %d Hz staff turning on the run facing %d: highest %.2f above hip" % [hz, facing, top])
+	_check(top < .32, "a turn on the run stays below the chest facing %d" % facing, top)
 	# Bots swing with the button turn and never send the sticks.
 	fighter.swing_prop(Vector2.RIGHT, true)
 	for tick in roundi(1.2 * hz):

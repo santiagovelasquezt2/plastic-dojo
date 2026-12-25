@@ -708,6 +708,9 @@ func _staff_tick(dt: float) -> void:
 		quick = smoothstep(4, 9, absf(spin))
 		turning = quick * smoothstep(1.35, 1.85, absf(_staff_sweep_angle))
 		quick *= smoothstep(.35, .8, absf(_staff_sweep_angle))
+	# T 79.33 and 79.53 s: a turn on the run stays at the belt.
+	if grounded and not is_zero_approx(_axis):
+		turning = 0.0
 	_staff_quick = lerpf(_staff_quick, quick, Stick.exp_alpha(dt, .06 if quick > _staff_quick else .15))
 	staff_lift = lerpf(staff_lift, turning, Stick.exp_alpha(dt, .06 if turning > staff_lift else .15))
 	if turning == 0 and staff_lift < 1e-3:
