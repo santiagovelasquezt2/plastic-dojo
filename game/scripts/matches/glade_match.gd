@@ -373,10 +373,11 @@ func _tick_respawns(ticks: int) -> void:
 
 # Reference never returned a fighter to its own mark in M 6415, M 6462 or B 4781:
 # it used another one away from the fight. Its exact pick is unknown. Take the
-# mark with the most room to the nearest fighter still standing.
+# mark with the most room to the nearest fighter still standing. Its own mark
+# is the last resort, for when somebody is standing on every other one.
 func _open_mark(i: int) -> Vector3:
 	var best := _spawn_point(i)
-	var most := -1.0
+	var most := 1.25 * Fighter.H
 	for k in 4:
 		if k == i or not stage.has_node("SpawnP%d" % (k + 1)):
 			continue

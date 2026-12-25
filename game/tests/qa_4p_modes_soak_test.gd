@@ -809,7 +809,13 @@ func _live(mode_name: String) -> void:
 	for fighter in arena.fighters:
 		_check(fighter.health == 100 and not fighter.holding_prop, "live fresh fighter")
 	if &"prop" in mode:
-		_check(mode.carrier == -1 and mode.thrower == -1, "live prop reset")
+		_check(mode.carrier == -1, "nobody holds the live prop")
+		# Play went on, so the ball may still be rolling. It must go dead by itself.
+		for i in 3 * hz:
+			if mode.thrower == -1:
+				break
+			await physics_frame
+		_check(mode.thrower == -1, "live prop goes dead")
 	for i in 4:
 		# The hill keeps paying whoever still holds it after the respawn.
 		_check(mode.scores[i] >= scored[i] and (mode_name == "King of the Hill" or mode.scores[i] == scored[i]),

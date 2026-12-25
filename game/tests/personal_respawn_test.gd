@@ -43,6 +43,8 @@ func _personal(count: int, mode_name: String, expected: float) -> void:
 		await physics_frame
 	var alive: Object = arena.fighters[0]
 	var body: Object = arena.fighters[1]
+	if count == 4: # Leave mark 3 free, away from the fight.
+		_shift(arena.fighters[2], alive.pelvis.global_position.x - 1.2)
 	alive.health = 63
 	alive.chi = 3
 	body.chi = 4
@@ -146,16 +148,33 @@ func _shift(fighter: Object, x: float) -> void:
 		part.global_position += by
 
 
+# Everyone stands on their own mark: no refill on top of a survivor.
+func _crowded() -> void:
+	var arena := _arena(4, "Deathmatch")
+	for tick in hz / 2:
+		await physics_frame
+	arena.fighters[1].receive_hit(arena.fighters[0], 100, Vector3(3, 4, 0), false)
+	_check(await _wait_refill(arena, 1) > 0, "crowded refilled")
+	var at: Vector3 = arena.fighters[1].pelvis.global_position
+	for i in [0, 2, 3]:
+		_check(at.distance_to(arena.fighters[i].pelvis.global_position) > 1.7, "crowded refill clear of seat %d" % i, at)
+	arena.free()
+	await physics_frame
+
+
 # Survivors bunched together, refill far away: the lens widens, never cuts.
 func _camera() -> void:
 	var arena := _arena(4, "Deathmatch")
 	for tick in hz / 2:
 		await physics_frame
 	var x: float = arena.fighters[0].pelvis.global_position.x
-	_shift(arena.fighters[2], x + .9)
-	_shift(arena.fighters[3], x + 1.8)
+	# To the left: the deck ends just right of mark 1.
+	_shift(arena.fighters[2], x - .9)
+	_shift(arena.fighters[3], x - 1.8)
 	arena.fighters[1].receive_hit(arena.fighters[0], 100, Vector3.UP, false)
 	_check(await _wait_refill(arena, 1) > 0, "camera fixture refilled")
+	for i in [0, 2, 3]:
+		_check(arena.fighters[i].health > 0 and arena.fighters[i].pelvis.global_position.y > 0, "camera survivor %d on the stage" % i)
 	var last: Vector3 = arena.camera.global_position
 	var step := 0.0
 	var from := last
@@ -210,16 +229,21 @@ func _dead_winner(teams: bool, ring_out: bool) -> void:
 
 
 func _run() -> void:
-	# --fixed-fps sets the frame cadence only, so set the Jolt tick rate too.
-	var arg := OS.get_cmdline_args().find("--fixed-fps")
-	if arg >= 0:
-		hz = int(OS.get_cmdline_args()[arg + 1])
+	# Godot consumes --fixed-fps, so read the rate back from the frame time and
+	# set the Jolt tick rate to match.
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	if hz not in [60, 120]:
+		_check(false, "run with --fixed-fps 60 or 120", hz)
+		quit(1)
+		return
 	Engine.physics_ticks_per_second = hz
 	await _personal(2, "Deathmatch", 180)
 	await _personal(4, "Deathmatch", 180)
 	await _personal(2, "Dodgeball", 84)
 	await _staggered()
 	await _held()
+	await _crowded()
 	await _camera()
 	await _dead_winner(false, false)
 	await _dead_winner(false, true)
