@@ -66,8 +66,7 @@ func _ready() -> void:
 	super()
 	_bar_row = float(selection)
 	visibility_changed.connect(_on_visibility_changed)
-	visibility_changed.connect(_restore_lobby)
-	tree_exiting.connect(_restore_lobby.bind(true))
+	tree_exiting.connect(return_seat)
 
 
 func _on_visibility_changed() -> void:
@@ -85,20 +84,19 @@ func _process(delta: float) -> void:
 				_bar_row = target
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if menu and is_visible_in_tree() and event is InputEventJoypadButton and pads.ui_action(event) == &"ui_accept":
-		if owner_device >= 0 and event.device != owner_device:
-			return
-		_borrowed = pads.event_seat(event)
-		if _borrowed > 0:
-			_keyboard_owner = 0 in pads.keyboard_seats
-			if _keyboard_owner:
-				pads.leave(0)
-			pads.swap_pad_slots(_borrowed)
+## A run is played from seat 0. Lend it to the selecting pad until the menu is back.
+func lend_seat(seat: int) -> void:
+	if seat <= 0 or _borrowed > 0:
+		return
+	_borrowed = seat
+	_keyboard_owner = 0 in pads.keyboard_seats
+	if _keyboard_owner:
+		pads.leave(0)
+	pads.swap_pad_slots(seat)
 
 
-func _restore_lobby(exiting := false) -> void:
-	if _borrowed > 0 and (visible or exiting):
+func return_seat() -> void:
+	if _borrowed > 0:
 		if 0 in pads.keyboard_seats:
 			pads.leave(0)
 		pads.swap_pad_slots(_borrowed)

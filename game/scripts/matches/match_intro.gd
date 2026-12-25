@@ -108,7 +108,7 @@ func _finish() -> void:
 ## White condensed "Player N" under the fighter's feet. It stays with the
 ## fighter while the camera pans and keeps one size on screen.
 class Caption extends Control:
-	const STEM := 8.5 # Pixels at 720p, with 48 px capitals.
+	const STEM := 7.8 # Pixels at 720p, with 48 px capitals.
 	const WORD := [
 		[Vector2(4.25, 0), Vector2(4.25, 48)], # P
 		[Vector2(4.25, 4.25), Vector2(14, 4.25), Vector2(16.5, 7), Vector2(16.5, 22), Vector2(14, 25), Vector2(4.25, 25)],

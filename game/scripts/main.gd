@@ -90,6 +90,8 @@ func _open_scene(path: String, start_mode := -1) -> void:
 		var solo: SoloChallenges = screen as SoloChallenges
 		if solo:
 			solo.start_mode = start_mode
+	if front and screen is SoloChallenges:
+		screen.owner_seat = maxi(0, front.menu_owner)
 	music.set_context(path.get_file().get_basename())
 	if screen.has_signal("back_requested"):
 		screen.start_in_slots = true

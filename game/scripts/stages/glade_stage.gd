@@ -60,10 +60,12 @@ func _ready() -> void:
 	process_physics_priority = 1
 	if four_player_opening:
 		# Seat order of 4Rph 1-10 s, left to right: P2, P1, P3 on the upper deck, P4.
-		$SpawnP1.position = $SpawnP3.position
+		$SpawnP1.position = Vector3(-1.6, 0.029239, 0)
 		$SpawnP2.position = Vector3(-3.62, 0.293284, 0)
-		$SpawnP3.position = $SpawnP4.position
-		$SpawnP4.position = Vector3(3.55, 0.2152, 0)
+		if has_node("SpawnP3"):
+			$SpawnP3.position = Vector3(2.1, 2.47604, 0)
+		if has_node("SpawnP4"):
+			$SpawnP4.position = Vector3(3.55, 0.2152, 0)
 	Contacts.strip($Floor, PATH, 1.0)
 	Contacts.strip($LowerDeck, LOWER, 0.63)
 	Contacts.strip($UpperDeck, UPPER, 0.63)

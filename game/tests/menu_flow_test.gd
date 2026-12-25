@@ -846,6 +846,17 @@ func _second_seat_owner(device: int) -> void:
 				"locked Accept leaves seats alone, P1=%d P2=%d" % [pads.seat_device(0), pads.seat_device(1)])
 	await _teardown()
 
+	other = await _boot_second_seat(device, "P2 tutorial")
+	while title.cursor != Item.TUTORIAL:
+		_tap("down")
+	_tap("ok")
+	await _frames()
+	_check(_solo() != null and pads.seat_device(0) == ids[other], "the Tutorial borrows seat 0")
+	_solo().show_menu()
+	await _frames()
+	_check(pads.seat_device(1) == ids[other] and pads.seat_device(0) < 0, "seat returned after the Tutorial")
+	await _teardown()
+
 	other = await _boot_second_seat(device, "P2 run")
 	solo = await _open_challenges()
 	if solo:

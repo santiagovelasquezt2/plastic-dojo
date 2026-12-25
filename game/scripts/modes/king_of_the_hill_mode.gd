@@ -25,6 +25,7 @@ func build() -> void:
 	var deck: Vector3 = DECKS.get(stage.name, Vector3(0, 0, 3))
 	zone = HILL.instantiate()
 	zone.width = deck.z * H
+	zone.worn = stage.name == &"CityPark"
 	zone.position = Vector3(deck.x, deck.y, 0) * H
 	if stage.name == &"Glade":
 		zone.rotation.z = atan2(0.24, 2.02)

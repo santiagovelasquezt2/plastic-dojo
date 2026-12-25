@@ -8,6 +8,7 @@ const PERIOD := 0.9
 const CYCLE := [[0.0, "70cb80"], [.06, "80f190"], [.13, "9bfbcc"], [.24, "bcfbf9"], [.36, "e2fafc"],
 	[.42, "fcfbfd"], [.72, "fcfbfd"], [.80, "d0effd"], [.88, "bce4fb"], [.95, "82d3cc"], [1.0, "70cb80"]]
 var width := 4.0
+var worn := false # City Park's courtyard edge; the other decks are cut straight
 var stripe: MeshInstance3D
 var halo: MeshInstance3D
 var holder := -1
@@ -24,8 +25,8 @@ func _ready() -> void:
 	_gradient.offsets = PackedFloat32Array(CYCLE.map(func(stop: Array) -> float: return stop[0]))
 	_gradient.colors = PackedColorArray(CYCLE.map(func(stop: Array) -> Color: return Color(stop[1])))
 	var center := Vector3(0, 0.05, 0.59)
-	stripe = Parts.part(self, BoxMesh.new(), center, Vector3(width, .05, .08), Color.WHITE, true)
-	halo = Parts.glow(self, center + Vector3.BACK * .08, Vector2(width * 1.12, .34), Color.WHITE)
+	stripe = _luminous(self, _edge(), center, Color.WHITE)
+	halo = Parts.glow(self, center + Vector3(0, .05, .08), Vector2(width * 1.12, .42), Color.WHITE)
 	var at := Vector3(0, .42, .65)
 	_emblem.append(Parts.glow(self, at, Vector2(.95, .95), Color.WHITE))
 	_emblem.append_array(_crown(self, at, Color.WHITE))
@@ -53,7 +54,8 @@ func _physics_process(dt: float) -> void:
 func _tint() -> void:
 	var color := _gradient.sample(_clock / PERIOD)
 	stripe.material_override.albedo_color = color
-	halo.material_override.albedo_color = color
+	# A violet fringe stays above the edge through the whole cycle (1uev 4-5 s).
+	halo.material_override.albedo_color = color.lerp(Color("8f6cff"), .55 if worn else .2) * .55
 	# The emblem keeps a cyan body while the edge goes white (S 1208, 1uev 4 s).
 	for node in _emblem:
 		node.material_override.albedo_color = color * Color(.36, .86, .9)
@@ -77,15 +79,59 @@ func pop_crown(head: Vector3) -> void:
 			rise = Vector3(_random.randf_range(-.24, .24), .62, .25)})
 
 
+## 1uev 27 s: a chunky block about as tall as wide, broader at the top, with
+## five short round tips. at is its middle.
 static func _crown(parent: Node3D, at: Vector3, color: Color) -> Array[MeshInstance3D]:
 	var made: Array[MeshInstance3D] = []
-	made.append(Parts.part(parent, BoxMesh.new(), at + Vector3.DOWN * .12, Vector3(.34, .11, .08), color, true))
+	var points := PackedVector2Array([Vector2(-.17, -.26), Vector2(.17, -.26)])
+	for i in range(4, -1, -1):
+		points.append(Vector2((i - 2) * .115, .17 - absf(i - 2) * .015))
+		if i > 0:
+			points.append(Vector2((i - 2.5) * .115, .13))
+	var block := SurfaceTool.new()
+	block.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for corner in Geometry2D.triangulate_polygon(points):
+		block.add_vertex(Vector3(points[corner].x, points[corner].y, 0))
+	made.append(_luminous(parent, block.commit(), at, color))
 	for i in 5:
-		var lean := (i - 2) * .24
-		var up := Vector3(sin(lean), cos(lean), 0)
-		var root_at := at + Vector3((i - 2) * .07, -.07, 0)
-		var prong := Parts.part(parent, BoxMesh.new(), root_at + up * .09, Vector3(.062, .2, .06), color, true)
-		prong.rotation.z = -lean
-		made.append(prong)
-		made.append(Parts.part(parent, SphereMesh.new(), root_at + up * .2, Vector3.ONE * .085, color, true))
+		made.append(Parts.part(parent, SphereMesh.new(), at + Vector3((i - 2) * .115, .17 - absf(i - 2) * .015, 0),
+				Vector3(.115, .1, .05), color, true))
 	return made
+
+
+static func _luminous(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.vertex_color_use_as_albedo = true
+	material.albedo_color = color
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.mesh = mesh
+	node.material_override = material
+	node.position = at
+	parent.add_child(node)
+	return node
+
+
+## In City Park the light catches a worn stone lip, so it runs thick and thin, bright and dim
+## along the deck (1uev 4-5 s). Each end tapers to a point.
+func _edge() -> Mesh:
+	var steps := maxi(8, ceili(width / .12))
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in steps + 1:
+		var x := width * (float(i) / steps - .5)
+		var end := smoothstep(0, .3, width * .5 - absf(x))
+		if not worn:
+			for y in [.02, -.03]:
+				strip.set_color(Color.WHITE)
+				strip.add_vertex(Vector3(x, y * lerpf(.4, 1.0, end), 0))
+			continue
+		var wear := .5 + .3 * sin(x * 2.3 + 1.0) + .2 * sin(x * 5.9)
+		var light := lerpf(.5, 1.0, .5 + .5 * sin(x * 1.7 + .4)) * lerpf(.6, 1.0, end)
+		strip.set_color(Color(light, light, light))
+		strip.add_vertex(Vector3(x, .018, 0))
+		strip.set_color(Color(light, light, light))
+		strip.add_vertex(Vector3(x, .018 - lerpf(.008, .05, wear) * lerpf(.3, 1.0, end), 0))
+	return strip.commit()

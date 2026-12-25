@@ -315,7 +315,7 @@ func _assert_drivable(seat: int, tag: String) -> void:
 	_check(fighter._axis == 0.0, "stick releases after " + tag, [seat + 1, fighter._axis])
 	_tap(seat, &"punch")
 	await _ticks(2)
-	_check(fighter.action in [&"punch", &"throw"], "button works after " + tag, [seat + 1, fighter.action])
+	_check(fighter.action in [&"punch", &"throw"], "button works after " + tag, _state(seat))
 
 
 ## Removes a bot's bodies from the space so it cannot disturb a staged setup.
@@ -350,13 +350,25 @@ func _until_respawn(old: Fighter) -> void:
 	_check(arena._reset_delay == 0 and not is_instance_valid(old), "match proceeds to respawn")
 
 
+## Why a fighter does or does not answer.
+func _state(seat: int) -> Dictionary:
+	var f := _f(seat)
+	return {seat = seat + 1, action = f.action, frame = f.frame, request = f._request, hold = f._hold, down = f.knocked_down,
+		stun = f.in_hitstun(), grounded = f.grounded, held = f.held_by != null, carrying = f.carrying != null,
+		prop = f.holding_prop, weapon = f.held_prop != null, at = f.pelvis.global_position, hp = f.health,
+		reset = arena._reset_delay, queue = arena._pending_inputs[seat].duplicate()}
+
+
 func _give_prop(seat: int) -> bool:
+	# A ball in flight cannot be picked up. Stop it, and let the mode see that.
+	arena.mode.prop.linear_velocity = Vector3.ZERO
+	await _ticks(2)
 	arena.mode.prop.global_position = _f(seat).pelvis.global_position
 	arena.mode.prop.linear_velocity = Vector3.ZERO
 	arena.mode.previous = arena.mode.prop.global_position
 	_tap(seat, &"grab")
 	await _ticks(2)
-	return _check(arena.mode.carrier == seat, "setup carry", [seat + 1, arena.mode.carrier, _f(seat).action])
+	return _check(arena.mode.carrier == seat, "setup carry", [arena.mode.carrier, arena.mode.thrower, _state(seat)])
 
 
 ## Real walk up and grab, using only the grabber's device.
@@ -831,7 +843,7 @@ func _takeover() -> void:
 		if devices[toggler].type == "ps5":
 			_button(toggler, &"heavy", false)
 		await _ticks(3)
-		_check(1 in arena.bot_seats, "takeover to bot", round_index)
+		_check(1 in arena.bot_seats, "takeover to bot", [round_index, arena.bot_seats, paused, arena._reset_delay, arena.mode.carrier])
 		_check(arena.mode.carrier == -1 or arena.mode.carrier == 1 and _f(1).holding_prop, "carry consistent under bot")
 		_button(1, &"kick", true)
 		_button(1, &"kick", false)
@@ -922,7 +934,7 @@ func _mash_all() -> void:
 	for seat: int in seats:
 		_check(not pads.is_pressed(seat, &"guard") and not pads.is_pressed(seat, &"grab"), "router released", seat + 1)
 		_quiet(seat, "after mash")
-		_check(_f(seat).action == &"" or _f(seat).grip != null, "action finished", [seat + 1, _f(seat).action])
+		_check(_f(seat).action == &"" or _f(seat).grip != null, "action finished", _state(seat))
 
 
 func _sane(tag: String) -> void:

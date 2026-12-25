@@ -81,9 +81,12 @@ var _lightning_hits := 0
 var _firefly_hits := 0
 var _first_wave := true
 var _combo_time := 0.0
+## The seat that drives the menu. Player 2 can host with seat 0 empty.
+var owner_seat := 0
 var _owner_device := -1
 var _hold_dir := 0
 var _hold_owner := -2
+var _hold_stick := false
 var _hold_timer := 0.0
 
 
@@ -104,18 +107,20 @@ func _ready() -> void:
 	_sync_owner()
 	pads.seat_disconnected.connect(_on_seat_disconnected)
 	if start_mode >= 0:
+		if _owner_device >= 0:
+			menu.lend_seat(owner_seat)
 		start_challenge(start_mode)
 
 
 func _on_seat_disconnected(seat: int) -> void:
-	if seat == 0 and pads.seat_device(0) < 0:
+	if seat in [0, owner_seat] and pads.seat_device(seat) < 0:
 		_owner_device = -1
 		menu.owner_device = -1
 		_clear_hold()
 
 
 func _sync_owner() -> void:
-	_owner_device = pads.seat_device(0)
+	_owner_device = pads.seat_device(owner_seat)
 	menu.owner_device = _owner_device
 
 
@@ -130,11 +135,14 @@ func _step_menu(delta: int) -> void:
 	menu.selection = posmod(menu.selection + delta, menu.ROWS.size())
 
 
-func show_menu() -> void:
+## Rows also pass through here on their way in. They keep a borrowed seat.
+func show_menu(leaving := true) -> void:
 	active = false
 	briefing = false
 	mode = -1
 	_clear_hold()
+	if leaving:
+		menu.return_seat()
 	_sync_owner()
 	for scene in [arena, tutorial]:
 		if is_instance_valid(scene):
@@ -151,7 +159,7 @@ func brief_challenge(row: int) -> void:
 	if not Brief.CARDS.has(row):
 		start_challenge(row)
 		return
-	show_menu()
+	show_menu(false)
 	mode = row
 	menu.selection = row
 	menu.hide()
@@ -167,8 +175,7 @@ func brief_challenge(row: int) -> void:
 func start_challenge(row: int) -> void:
 	if row not in Mode.values():
 		return
-	show_menu()
-	_clear_hold()
+	show_menu(false)
 	mode = row
 	menu.selection = row
 	menu.hide()
@@ -562,11 +569,11 @@ func _menu_input(event: InputEvent) -> void:
 				_clear_hold()
 		return
 	if event is InputEventJoypadButton and not event.is_pressed():
-		if _hold_owner == event.device and pads.event_action(event) in [&"move_up", &"move_down"]:
+		if _hold_owner == event.device and not _hold_stick and pads.event_action(event) in [&"move_up", &"move_down"]:
 			_clear_hold()
 		return
 	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_Y and absf(event.axis_value) < Router.Actions.MENU_RELEASE:
-		if _hold_owner == event.device:
+		if _hold_owner == event.device and _hold_stick:
 			_clear_hold()
 		return
 	var action := pads.ui_action(event, pads.swap_confirm_back, true)
@@ -574,17 +581,22 @@ func _menu_input(event: InputEvent) -> void:
 		return
 	if is_joy and _owner_device < 0:
 		_owner_device = event.device
+		if pads.event_seat(event) >= 0:
+			owner_seat = pads.event_seat(event)
 		menu.owner_device = _owner_device
 	if action in [&"ui_up", &"ui_down"]:
 		var delta := -1 if action == &"ui_up" else 1
 		_step_menu(delta)
 		_hold_dir = delta
 		_hold_owner = -1 if event is InputEventKey else event.device
+		_hold_stick = event is InputEventJoypadMotion
 		_hold_timer = REPEAT_DELAY
 	elif action == &"ui_accept":
 		_clear_hold()
 		if Progress.unlocked(menu.selection, menu.awards):
 			VoiceBank.cue(&"challenge.page")
+			if is_joy:
+				menu.lend_seat(pads.event_seat(event))
 			brief_challenge(menu.selection)
 		else:
 			VoiceBank.cue(&"menu.back")
