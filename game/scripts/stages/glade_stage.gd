@@ -224,7 +224,7 @@ class Contacts:
 	# out of the face it went through. Ordinary contacts resolve sooner.
 	const LIMB_GRACE := 0.05 # s
 	const LIMB_EXIT := 3.0 # m/s
-	const LIMB_REACH := 1.0 # m. A longer step is a teleport.
+	const LIMB_STEP := 1.0 # m in one tick. A longer step is a teleport.
 
 	static func expel_limbs(fighter: ActiveRagdollFighter, dt: float) -> void:
 		var free := not (is_instance_valid(fighter.held_by) or is_instance_valid(fighter.carrying) or is_instance_valid(fighter.grip))
@@ -235,11 +235,18 @@ class Contacts:
 		for part in fighter._parts:
 			var p := part.global_position
 			var outside: Vector3 = part.get_meta(&"_outside", p)
+			var last: Vector3 = part.get_meta(&"_limb_prev", p)
+			part.set_meta(&"_limb_prev", p)
+			if last.distance_to(p) > LIMB_STEP:
+				outside = p
+				part.set_meta(&"_outside", p)
 			probe.position = p
 			var embedded := not space.intersect_point(probe, 1).is_empty()
 			var entry := {}
-			if not outside.is_equal_approx(p) and outside.distance_to(p) < LIMB_REACH:
+			if not outside.is_equal_approx(p):
 				entry = _world_ray(space, outside, p)
+			if embedded and entry.is_empty():
+				entry = _world_ray(space, hip, p) # no clear point known: leave towards the hip
 			# A limb the hip can see has only gone round an edge.
 			if not embedded and (entry.is_empty() or _world_ray(space, hip, p).is_empty()):
 				part.set_meta(&"_outside", p)
@@ -290,6 +297,7 @@ class Contacts:
 				at.origin = joint + at.basis * (fighter._rest[i] - fighter._anchors[i])
 			_place(fighter._parts[i], at)
 			fighter._parts[i].set_meta(&"_outside", at.origin)
+			fighter._parts[i].set_meta(&"_limb_prev", at.origin)
 			fighter._parts[i].set_meta(&"_inside_t", 0.0)
 		for i in gear.size():
 			_place(prop._parts[i], hand.global_transform * gear[i])

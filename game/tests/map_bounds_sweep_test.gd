@@ -18,6 +18,7 @@ const OPEN := ["whale_restaurant", "ninja_hideout"] # a drop or water beside the
 const WORLDS := 24
 const SECONDS := 1.8
 const EMBED := 0.2 # s; at twice game speed the solver may need a few ticks to push a limb out
+const MAX_RETURNS := 45
 const FAST := 30.0 # m/s, above any speed the game's own hits reach (17.6)
 
 var hz := 60
@@ -44,6 +45,7 @@ class Case:
 	var faults := {}
 	var legal_ko := false
 	var last := Vector3.INF
+	var deck_inner := false # that crossing was clear of the deck's ends
 	var deck_y := -INF # top of a deck the body has passed through from above
 
 
@@ -87,6 +89,7 @@ func _sweep(label: String) -> void:
 	var span := _span(worlds[0], label)
 	var todo := _cases(worlds[0], span)
 	var bad := 0
+	var returned := returns
 	var total := todo.size()
 	while not todo.is_empty():
 		var batch: Array = todo.slice(0, WORLDS)
@@ -100,6 +103,12 @@ func _sweep(label: String) -> void:
 	for stage: Node3D in worlds:
 		stage.get_parent().free()
 	await physics_frame
+	# The guard is a last resort. At 30 m/s it returned up to 28 props on a
+	# stage. Far more would mean the props' own collision has stopped working.
+	assertions += 1
+	if returns - returned > MAX_RETURNS:
+		bad += 1
+		printerr("[MAP_SWEEP] FAIL %d Hz %s guard returned %d props" % [hz, label, returns - returned])
 	cases += total
 	failed += bad
 	print("[MAP_SWEEP] %d Hz %-17s cases=%d failed=%d x=[%.2f, %.2f] %.0fs" % [
@@ -285,12 +294,17 @@ func _watch_decks(case: Case, space: PhysicsDirectSpaceState3D) -> void:
 		ray.hit_back_faces = false
 		var hit := space.intersect_ray(ray)
 		if not hit.is_empty() and hit.normal.y > 0.5:
-			case.deck_y = maxf(case.deck_y, hit.position.y)
+			if hit.position.y > case.deck_y:
+				case.deck_y = hit.position.y
+				# Away from the ends there is no edge to slip over.
+				case.deck_inner = [-0.35, 0.35].all(func(dx: float) -> bool:
+					var at: Vector3 = hit.position + Vector3(dx, 0.4, 0)
+					return not _ray(space, at, at + Vector3.DOWN * 0.8, 2 | 256).is_empty())
 	if p.y > case.deck_y:
 		case.deck_y = -INF
 	elif p.y < case.deck_y - 0.35:
-		# With no deck overhead it went over the edge rather than through.
-		if _ray(space, p, Vector3(p.x, case.deck_y + 0.3, p.z), 2 | 256).is_empty():
+		# Near an end, with no deck overhead, it went over the edge instead.
+		if not case.deck_inner and _ray(space, p, Vector3(p.x, case.deck_y + 0.3, p.z), 2 | 256).is_empty():
 			case.deck_y = -INF
 		else:
 			case.faults["fell through a deck"] = true
