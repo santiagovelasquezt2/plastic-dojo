@@ -1,16 +1,19 @@
 extends SceneTree
 ## Stills of the Survival result pages, to set beside 4FBm7_KmQbI 531-535 and
-## 629-631 s. Usage: -- <directory>
+## 629-631 s. Usage: -- <directory> [none|bronze|gold]
 
 const SOLO := preload("res://scenes/challenges/solo_challenges.tscn")
 
 var out := "user://pages"
+var args_only := ""
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
 		out = args[0]
+	if args.size() > 1:
+		args_only = args[1]
 	DirAccess.make_dir_recursive_absolute(out)
 	_run.call_deferred()
 
@@ -25,6 +28,8 @@ func _shot(label: String, wait := 1.5) -> void:
 func _run() -> void:
 	# Same scores as the film: 930 without a fist, 2463 for Bronze, then a Gold.
 	for run: Array in [["none", 930], ["bronze", 2463], ["gold", 12500]]:
+		if args_only != "" and run[0] != args_only:
+			continue
 		var solo := SOLO.instantiate()
 		solo.save_path = ""
 		root.add_child(solo)

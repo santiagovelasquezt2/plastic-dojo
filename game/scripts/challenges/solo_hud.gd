@@ -261,6 +261,12 @@ func _draw() -> void:
 	if brief:
 		_objective()
 		return
+	if results: # S 531-535 s: no strip, clock or pointer around the pages.
+		match page:
+			Page.RESULTS: _results()
+			Page.STATISTICS: _run_statistics()
+			Page.AGAIN: _again()
+		return
 	if tutorial:
 		if not speech:
 			_layout_markers()
@@ -308,12 +314,7 @@ func _draw() -> void:
 				combo_badge_alpha(combo_age) if (combo_anchor.is_finite() or target_popup) else 1.0)
 	if _score_left[0] > 0 and not launch_strip:
 		_heading("Score!", Vector2(206, 104), 41, Color.WHITE)
-	if results:
-		match page:
-			Page.RESULTS: _results()
-			Page.STATISTICS: _run_statistics()
-			Page.AGAIN: _again()
-	elif not title.is_empty():
+	if not title.is_empty():
 		_lesson()
 	if not toast.is_empty():
 		_draw_toast()
@@ -361,13 +362,29 @@ func _progress(x: int, y: int, points: int) -> void:
 	if thresholds.is_empty():
 		return
 	var last := mini(medal, 3)
-	var limit: int = thresholds[last]
+	_meter(x, y, points, 0, thresholds.slice(0, last + 1), 1)
+
+
+## Results fill towards Gold with all three fists marked: 930 of 12500 is 7 %
+## (S 531 s), 3522 of 10500 a third (S 1049 s). From Gold on the bar runs from
+## Gold to Plastic (rACwTMDssIE 232 s).
+func _result_meter(x: int, y: int, points: int) -> void:
+	if thresholds.is_empty():
+		return
+	if medal >= 3:
+		_meter(x, y, points, thresholds[2], thresholds.slice(2, 4), 3)
+	else:
+		_meter(x, y, points, 0, thresholds.slice(0, 3), 1)
+
+
+func _meter(x: int, y: int, points: int, from: int, marks: Array, first_tier: int) -> void:
+	var span := float(marks[-1] - from)
 	draw_rect(Rect2(x, y, 518, 17), Color("fffbd1"))
 	draw_rect(Rect2(x + 2, y + 2, 514, 13), Color("fb941a"))
-	draw_rect(Rect2(x + 2, y + 2, 514 * minf(1, float(points) / limit), 13), Color("3065d0"))
+	draw_rect(Rect2(x + 2, y + 2, 514 * clampf((points - from) / span, 0, 1), 13), Color("3065d0"))
 	draw_rect(Rect2(x + 2, y + 2, 514, 4), Color(1, 1, 1, .38))
-	for i in last + 1:
-		_fist(Vector2(x + 2 + 514.0 * thresholds[i] / limit, y + 8), i + 1)
+	for i in marks.size():
+		_fist(Vector2(x + 2 + 514.0 * (marks[i] - from) / span, y + 8), first_tier + i)
 
 
 func _panel(rect: Rect2, tail := false, tail_left := false) -> void:
@@ -441,9 +458,10 @@ func _results() -> void:
 			var digits := str(scores[0] if i == 0 else maxi(scores[0], previous_best))
 			for j in digits.length():
 				_digit(digits[j], 772 + j * 18, 210 + i * 56)
-		_progress(380, 532, scores[0])
+		_result_meter(380, 532, scores[0])
 	if medal:
 		draw_string(_bold, Vector2(270, 332), "You've earned the Fists of %s!" % NAMES[medal], 1, 740, Prompts.TV.BODY, INK)
+		_draw_figure_sunburst(Vector2(640, 403), 78)
 		_fist(Vector2(640, 403), medal, 3)
 		if held == 0 and challenge >= 0 and challenge < ROWS.size() - 1:
 			draw_string(_bold, Vector2(270, 476), UNLOCK_COPY, 1, 740, Prompts.TV.BODY, INK)
@@ -464,7 +482,7 @@ func _run_statistics() -> void:
 		y += 43
 	if rewards_open():
 		_wells()
-	Prompts.draw(self, pads, &"lesson", Vector2(790, 591))
+	Prompts.draw(self, pads, &"page", Vector2(790, 591))
 	_end_panel()
 
 
