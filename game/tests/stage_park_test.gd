@@ -110,12 +110,12 @@ func _finishes() -> void:
 			_check(bounds.position.x <= _point(73, 325).x and bounds.end.x >= _point(504, 325).x
 					and bounds.position.z < 0 and bounds.end.z > 0, "Paving spans lane")
 	# No unseen perches: the two tiled roofs are the only one-way decks.
-	var decks: Array[String] = []
+	var decks := []
 	for node in stage.get_children():
 		if node.is_in_group("one_way_platform"):
-			decks.append(node.name)
+			decks.append(String(node.name))
 	decks.sort()
-	_check(decks == ["LeftRoof", "RightRoof"] as Array[String], "One-way decks %s" % [decks])
+	_check(decks == ["LeftRoof", "RightRoof"], "One-way decks %s" % [decks])
 
 
 func _traverse(name: String, pos: Vector3, slope: float, rate: int) -> void:
