@@ -444,7 +444,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			var axis := _aim(i)
 			_pose_input(i, axis)
-			if axis.length() > 0.05 or fighters[i].free_pose:
+			if axis.length() > 0.05 or _right_stick(i, axis).length() > 0.05 or fighters[i].free_pose:
 				_stances[i].release()
 			var movement := _walk_split(i, axis.x)
 			fighters[i].set_move(movement, pads.running(i, movement))
@@ -672,9 +672,8 @@ func _drain_input() -> void:
 		var queue := _pending_inputs[i]
 		if queue.is_empty():
 			continue
-		var aim := pads.get_sweep(i)
-		if aim.is_zero_approx():
-			aim = _aim(i)
+		# The left stick aims everything ("Move/Aim" on the controls card).
+		var aim := _aim(i)
 		for move: StringName in queue:
 			if move == &"toggle_bot":
 				if roster_locked:

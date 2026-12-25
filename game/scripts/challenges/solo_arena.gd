@@ -163,7 +163,7 @@ func tick(dt := 0.0) -> void:
 			_frame_decks()
 	var axis := _movement()
 	_pose_input(0, axis)
-	if not _stances.is_empty() and (axis.length() > 0.05 or player.free_pose):
+	if not _stances.is_empty() and (axis.length() > 0.05 or _right_stick(0, axis).length() > 0.05 or player.free_pose):
 		_stances[0].release()
 	var running := absf(axis.x) > Actions.THRESHOLDS.x
 	if pads.keyboard_direction(0).x == 0 and pads.keyboard_direction(1).x == 0:
@@ -263,9 +263,8 @@ func _movement() -> Vector2:
 	return (pads.get_move(0) + pads.keyboard_direction(1)).limit_length()
 
 
-func _aim(i: int) -> Vector2:
-	var sweep := pads.get_sweep(i)
-	return _movement() if sweep.is_zero_approx() else sweep
+func _aim(_i: int) -> Vector2:
+	return _movement()
 
 
 func command(event: InputEvent) -> StringName:

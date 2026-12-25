@@ -47,7 +47,7 @@ func _run() -> void:
 		if arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=").split(",")
 	for side in [1, -1]:
-		for section: Callable in [_aim_hands, _circle_sweep, _free_pose, _ignored, _prop, _neutral]:
+		for section: Callable in [_aim_hands, _circle_sweep, _free_pose, _pose_dip, _ignored, _prop, _neutral]:
 			if only.is_empty() or String(section.get_method()).trim_prefix("_") in only:
 				await section.call(side)
 	print("[STICK_ARMS] %s %d Hz assertions=%d failures=%d" % [
@@ -295,6 +295,49 @@ func _free_pose(side: int) -> void:
 		await _go(.8)
 		_check(not a.free_pose and a._pose_left == Vector2.ZERO and a._pose_right == Vector2.ZERO,
 				"pose releases", [side, a._pose_left, a._pose_right])
+
+
+# 3. The belt rides on the mean height of the hands: 4FBm7 364-390 s, belt =
+# min(.52, .28 + .27 * hands) in body heights, about .04 either way. Down in
+# .12 s, up in .16 s.
+func _pose_dip(side: int) -> void:
+	await _setup(side)
+	posing = true
+	var h := Fighter.H
+	ls = Vector2(0, 1)
+	rs = Vector2(0, 1)
+	await _go(1.0)
+	var tall := a.pelvis.global_position.y / h
+	var feet := [_foot(a, &"ShinL").x, _foot(a, &"ShinR").x]
+	var down := Vector2(0, -1)
+	ls = down
+	rs = down
+	var s := {"drop": -1.0, "rise": -1.0}
+	await _go(.8, func(i):
+		if s.drop < 0 and a.pelvis.global_position.y / h < tall - .15:
+			s.drop = float(i + 1) / hz)
+	var low := a.pelvis.global_position.y / h
+	var hands := (_hand(a, true).y + _hand(a, false).y) * .5 / h
+	var drift := maxf(absf(_foot(a, &"ShinL").x - feet[0]), absf(_foot(a, &"ShinR").x - feet[1]))
+	ls = Vector2(0, 1)
+	rs = Vector2(0, 1)
+	await _go(.8, func(i):
+		if s.rise < 0 and a.pelvis.global_position.y / h > tall - .05:
+			s.rise = float(i + 1) / hz)
+	var back := a.pelvis.global_position.y / h
+	rs = down
+	await _go(.8)
+	var mixed := a.pelvis.global_position.y / h
+	_note("dip side=%d tall=%.3f low=%.3f back=%.3f mixed=%.3f hands_low=%.3f drop_s=%.3f rise_s=%.3f foot_drift=%.3f" % [
+			side, tall, low, back, mixed, hands, s.drop, s.rise, drift])
+	_check(tall >= .47 and tall <= .55, "hands up stands tall", [side, tall])
+	_check(low >= .22 and low <= .33, "hands down drops the hips", [side, low])
+	_check(hands <= .15, "low hands reach the floor region", [side, hands])
+	_check(s.drop > 0 and s.drop <= .25 and s.rise > 0 and s.rise <= .32, "dip is quick", [side, s.drop, s.rise])
+	_check(absf(back - tall) < .02, "dip returns", [side, tall, back])
+	_check(mixed > low + .05 and mixed < tall - .02, "one hand low dips part way", [side, low, mixed, tall])
+	_check(drift <= .15 * h, "feet stay near the spot", [side, drift])
+	_check(_finite(a), "finite dip", side)
 
 
 func _snapshot(f: Fighter) -> Array:

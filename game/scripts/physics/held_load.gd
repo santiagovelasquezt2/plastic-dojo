@@ -1,9 +1,9 @@
 extends RefCounted
 ## Right-stick control of a held opponent. Reference twirls, lifts and slams the
 ## captive with RS (docs/fp1224/stick-arms-grab-original-rules.md).
-## In the tutorial clip (rACwTMDssIE 1:30) the captive stays level and passes in
-## front of the carrier, from overhead down to the waist. The hands move it. It
-## does not wheel round the carrier. So the stick is a place for the hands: a
+## In the tutorial clip (rACwTMDssIE 1:30) the captive passes in front of the
+## carrier, from overhead down to the waist. The hands move it. It does not wheel
+## round the carrier. So the stick is a place for the hands: a
 ## goal chased with bounded speed and acceleration, which gives the load weight.
 ## ActiveRagdollFighter._carry follows it with forces. Nothing here touches a
 ## node, and a neutral stick leaves mix at exactly zero.
@@ -20,6 +20,7 @@ const TAU_MIX := .08
 const STEP := 1.0 / 240.0
 const COOLDOWN := .65  # prototype SwingThrowDMGCooldown
 const HURT_SPEED := 2.5
+const HANG := deg_to_rad(75.0)
 
 var at := REST  # goal of the held body's centre, from CENTER
 var speed := Vector2.ZERO
@@ -59,6 +60,13 @@ func tick(dt: float, stick: Vector2, agility := 1.0) -> void:
 		mix = 1.0
 	elif mix < .005 and not engaged:
 		mix = 0.0
+
+
+## Turn of the held body from level, radians. Overhead and in front it lies
+## across both hands. Out to one side and low it hangs: head down on the side of
+## its head, upright on the side of its feet (4FBm7 225.0-226.6 s).
+static func hang(place: Vector2) -> float:
+	return -HANG * clampf(place.x / .55, -1, 1) * (1 - smoothstep(-.1, .5, place.y))
 
 
 ## Damage from the closing speed into a surface, m/s. The prototype caps

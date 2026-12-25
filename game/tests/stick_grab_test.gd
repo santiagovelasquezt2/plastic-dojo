@@ -39,7 +39,7 @@ func _run() -> void:
 	_pure_load()
 	for side in [1, -1]:
 		for section: Callable in [_directions, _neutral, _whirl, _slam, _gentle, _escape_and_regrab,
-				_drop_and_regrab, _throws, _reaim, _strike_aim, _team]:
+				_drop_and_regrab, _dip, _throws, _reaim, _strike_aim, _team]:
 			if only.is_empty() or String(section.get_method()).trim_prefix("_") in only:
 				await section.call(side)
 	print("[STICK_GRAB] %s %d Hz assertions=%d failures=%d" % [
@@ -153,16 +153,23 @@ func _directions(side: int) -> void:
 		_check(a.carrying == b, "hold while aimed", [side, d])
 		_check(absf(error) <= 20.0, "load bearing follows stick", [side, d, error])
 		_check(rel.length() >= .55 and rel.length() <= 1.05, "load radius", [side, d, rel.length()])
-		# Reference keeps the body level, head behind (rACwTMDssIE 1:30-1:31).
+		# Overhead the body lies level, head behind (rACwTMDssIE 1:30-1:31). Out to
+		# a side it hangs: head down on the head side, feet down on the other
+		# (4FBm7 225.0 and 225.8-226.6 s, read by eye to about 15 degrees).
 		var axis := b.bodies.Head.global_position - b.pelvis.global_position
-		var s := {"slant": 0.0, "turn": 0.0, "last": Vector2(axis.x, axis.y)}
+		var s := {"least": INF, "most": -INF, "turn": 0.0, "last": Vector2(axis.x, axis.y)}
 		await _go(1.0, func(_i):
-			s.slant = maxf(s.slant, absf(_slant(side)))
+			s.least = minf(s.least, _slant(side))
+			s.most = maxf(s.most, _slant(side))
 			var line := b.bodies.Head.global_position - b.pelvis.global_position
 			s.turn += s.last.angle_to(Vector2(line.x, line.y))
 			s.last = Vector2(line.x, line.y))
-		_note("level side=%d rs=%s worst_slant=%.1f turned=%.1f" % [side, d, s.slant, rad_to_deg(s.turn)])
-		_check(s.slant <= 35.0, "held body stays level", [side, d, s.slant])
+		_note("tilt side=%d rs=%s slant=%.1f..%.1f turned=%.1f" % [side, d, s.least, s.most, rad_to_deg(s.turn)])
+		if d.x == 0:
+			_check(maxf(absf(s.least), absf(s.most)) <= 35.0, "overhead body lies level", [side, s.least, s.most])
+		else:
+			var hang := [s.least * -d.x, s.most * -d.x]
+			_check(hang.min() >= 45.0 and hang.max() <= 100.0, "body hangs out to the side", [side, d, hang])
 		_check(absf(s.turn) <= deg_to_rad(45), "no somersault at a steady stick", [side, d, rad_to_deg(s.turn)])
 	# Continuous sweep across all three without a fresh grab.
 	await _grab(side)
@@ -321,6 +328,32 @@ func _gentle(side: int) -> void:
 		_check(s.low < .35, "gentle load reaches the floor region", [side, way, s.low])
 
 
+# The hips follow the hands down (4FBm7 225.2-225.8 s: a deep lunge or squat
+# with the load at the belt or lower, standing again once it is at the chest).
+func _dip(side: int) -> void:
+	await _grab(side)
+	rs = Vector2(0, 1)
+	await _go(.8)
+	var tall := a.pelvis.global_position.y
+	rs = Vector2(0, -1)
+	var s := {"half": -1.0, "low": INF}
+	await _go(1.0, func(i):
+		if s.half < 0 and a.pelvis.global_position.y < tall - .12:
+			s.half = float(i + 1) / hz
+		s.low = minf(s.low, _lowest(b)))
+	var squat := a.pelvis.global_position.y
+	var kept := a.carrying == b
+	rs = Vector2(0, 1)
+	await _go(.8)
+	var back := a.pelvis.global_position.y
+	_note("dip side=%d tall=%.3f squat=%.3f back=%.3f half_s=%.3f load_low=%.3f" % [side, tall, squat, back, s.half, s.low])
+	_check(kept and a.carrying == b, "hold survives the dip", side)
+	_check(tall - squat >= .24 and squat > .30, "hips sink with a low load", [side, tall, squat])
+	_check(s.half > 0 and s.half <= .35, "hips sink quickly", [side, s.half])
+	_check(s.low < .25, "low load reaches the floor", [side, s.low])
+	_check(absf(back - tall) < .05, "hips rise with the load", [side, tall, back])
+
+
 func _regrab(side: int, rest: Vector2, label: String) -> void:
 	_check(a._load.mix == 0.0, label + " clears load mix", [side, a._load.mix])
 	rs = Vector2.ZERO
@@ -440,7 +473,7 @@ func _after_release(side: int, change: bool) -> Array[Vector3]:
 	return trace
 
 
-# Contract 7, throws.
+# Contract 7, throws. The left stick aims, the right one only moves the load.
 func _reaim(side: int) -> void:
 	for stick in ["rs", "ls"]:
 		for aim: Vector2 in [Vector2(-side, 0), Vector2(0, 1)]:
@@ -452,7 +485,7 @@ func _reaim(side: int) -> void:
 					else:
 						ls = aim)
 			_note("reaim %s side=%d to=%s launch=(%.3f, %.3f)" % [stick, side, aim, v.x, v.y])
-			_check_retail(v, aim, side, "reaim_" + stick)
+			_check_retail(v, aim if stick == "ls" else Vector2(side, 0), side, "reaim_" + stick)
 	var base := await _after_release(side, false)
 	var moved := await _after_release(side, true)
 	var worst := 0.0

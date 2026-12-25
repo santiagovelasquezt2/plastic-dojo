@@ -328,6 +328,12 @@ var _pose_left := Vector2.ZERO
 var _pose_right := Vector2.ZERO
 # Left-stick posture of a standing body: x leans, y stretches or crouches.
 const POSTURE_TAU := 0.06
+# 4FBm7 364-390 s: the belt rides on the mean height of the two hands,
+# belt = min(.52, .28 + .27 * hands), in body heights (controls-truth.md 7).
+const DIP_LOW := .28 * H
+const DIP_HIGH := .52 * H
+const DIP_FOLLOW := .27
+const DIP_LEAN := deg_to_rad(20.0)
 const POSTURE_LEAN := deg_to_rad(30.0)
 const POSTURE_CROUCH_LEAN := deg_to_rad(10.0)
 const POSTURE_REACH := deg_to_rad(150.0)
@@ -756,20 +762,26 @@ func _apply_posture(angles: Array[float]) -> void:
 	if not _posing_stance():
 		return
 	var lean := -POSTURE_LEAN * _posture.x - POSTURE_CROUCH_LEAN * maxf(0, -_posture.y) * facing
-	angles[0] += lean * 0.4
-	angles[1] += lean
-	angles[2] += lean * 0.4
-	for i in [3, 4, 7, 8]:
-		angles[i] += lean
+	_lean_trunk(angles, lean)
 	var up := clampf(_posture.y, 0, 1)
 	if up > 0 and not held_prop and not holding_prop:
 		for i in [3, 7]:
 			angles[i] = lerpf(angles[i], POSTURE_REACH * facing, up)
 			angles[i + 1] = lerpf(angles[i + 1], (POSTURE_REACH + deg_to_rad(15)) * facing, up)
-	if _motion.clip != Motion.IDLE:
-		return
-	# Keep both soles where they stand while the belt rises or sinks.
-	var weight := smoothstep(0, 0.35, absf(_posture.y))
+	if _motion.clip == Motion.IDLE:
+		_plant_legs(angles, smoothstep(0, 0.35, absf(_posture.y)))
+
+
+func _lean_trunk(angles: Array[float], lean: float) -> void:
+	angles[0] += lean * 0.4
+	angles[1] += lean
+	angles[2] += lean * 0.4
+	for i in [3, 4, 7, 8]:
+		angles[i] += lean
+
+
+# Keep both soles where they stand while the belt rises or sinks.
+func _plant_legs(angles: Array[float], weight: float) -> void:
 	for i in [5, 9]:
 		var hip := pelvis.global_position + (_anchors[i] - _rest[0]).rotated(Vector3.BACK, angles[0])
 		var sole_x: float = hip.x + sin(angles[i]) * THIGH_LENGTH + sin(angles[i + 1]) * SHIN_LENGTH
@@ -779,6 +791,36 @@ func _apply_posture(angles: Array[float]) -> void:
 				THIGH_LENGTH, SHIN_LENGTH, -facing, 0.30)
 		angles[i] = lerp_angle(angles[i], legs.x, weight)
 		angles[i + 1] = lerp_angle(angles[i + 1], legs.y, weight)
+
+
+## How far the driven hands take over the height of the belt: x is the weight,
+## y the belt height above the floor. Hands low, hips low. No crouch button.
+func _dip() -> Vector2:
+	if not grounded or health <= 0 or knocked_down or in_hitstun() or is_instance_valid(held_by):
+		return Vector2.ZERO
+	if is_instance_valid(carrying) and not overhead_grab and _load.mix > 0:
+		# The palms are just under the load, so belt and hands move together.
+		var over := HeldLoad.CENTER.y - .10 + _load.at.y
+		var belt := (DIP_LOW + DIP_FOLLOW * over) / (1.0 - DIP_FOLLOW)
+		return Vector2(_load.mix, minf(belt, _ground_height()))
+	var tilt := maxf(_pose_left.length(), _pose_right.length())
+	if tilt == 0 or action != &"":
+		return Vector2.ZERO
+	# Full tilt down is the floor. Straight arms overhead reach past the cap.
+	var hands := .54 * H * (1.0 + (_pose_left.y + _pose_right.y) * .5)
+	return Vector2(smoothstep(0, .3, tilt), minf(DIP_LOW + DIP_FOLLOW * hands, DIP_HIGH))
+
+
+func _apply_dip(angles: Array[float]) -> void:
+	var dip := _dip()
+	if dip.x == 0:
+		return
+	var low := smoothstep(_ground_height(), DIP_LOW, dip.y) * dip.x
+	if not is_instance_valid(carrying):
+		_lean_trunk(angles, -DIP_LEAN * low * facing)
+	# Walking legs keep their gait and only fold.
+	if is_zero_approx(_axis):
+		_plant_legs(angles, dip.x)
 
 
 # WP3: RS manipulation of a held opponent or prop (design section B).
@@ -840,15 +882,14 @@ func _shake_loose() -> void:
 		_escape_meter += 0.25
 
 
-# WP5: a hold or throw follows the stick until it commits. RS leads, else LS,
-# the same priority the press uses. Strikes keep the aim of their press.
+# WP5: a hold or throw follows the left stick until it commits ("AIM with
+# [L]", in-game card). RS only moves the load. Strikes keep their press aim.
 func _aim_tick(dt: float) -> void:
 	if action not in [&"grab", &"throw"] or not _sticks_live() or frame >= _window().x:
 		return
-	var stick := _rs if _rs.length() >= .2 else _ls
-	if stick.length() < .5:
+	if _ls.length() < .5:
 		return
-	var turn := _direction.signed_angle_to(Vector3(stick.x, stick.y, 0), Vector3.BACK)
+	var turn := _direction.signed_angle_to(Vector3(_ls.x, _ls.y, 0), Vector3.BACK)
 	_direction = _direction.rotated(Vector3.BACK, clampf(turn, -AIM_RATE * dt, AIM_RATE * dt))
 	_default_throw = false
 
@@ -2860,7 +2901,8 @@ func _carry(dt: float) -> void:
 		target = pelvis.global_position + Vector3(place.x, place.y, 0)
 		if _load_side == 0:
 			_load_side = facing
-		var heading := lerpf(PI / 2 + deg_to_rad(pitch * facing), PI / 2 + _load_side * PI / 2, mix)
+		var heading := lerpf(PI / 2 + deg_to_rad(pitch * facing),
+				PI / 2 + _load_side * PI / 2 + HeldLoad.hang(_load.at), mix)
 		if grounded:
 			# Leave room for the half of the body that hangs below its centre.
 			target.y = maxf(target.y, _ground_y + .18 + .32 * absf(sin(heading)))
@@ -4511,8 +4553,10 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if _flying and _jumping:
 		accel.x = ((5.35 + smoothstep(8, 20, _motion.tick) * 1.25) * facing - velocity.x) * 21
 	if grounded or action == &"meditate":
-		var error := lerpf(_ground_height(), .30, _scoop_weight()) + _posture_height() + _ground_y - pelvis.global_position.y
-		var braking := -100.0 if _rise_time > 0 or _motion.clip == Motion.JUMP or _scoop_weight() > 0 else -25.0
+		var dip := _dip()
+		var height := lerpf(lerpf(_ground_height(), .30, _scoop_weight()) + _posture_height(), dip.y, dip.x)
+		var error := height + _ground_y - pelvis.global_position.y
+		var braking := -100.0 if _rise_time > 0 or _motion.clip == Motion.JUMP or _scoop_weight() > 0 or dip.x > 0 else -25.0
 		var damping := 25 if _motion.clip == Motion.JUMP and velocity.y < 0 else 33
 		accel.y = clampf(gravity + error * 520 - velocity.y * damping, braking, 115)
 		if _motion.clip in [Motion.SUPINE, Motion.PRONE]:
@@ -4657,6 +4701,7 @@ func _balance(dt: float) -> void:
 	var angles := _pose()
 	_apply_scoop(angles)
 	_apply_posture(angles)
+	_apply_dip(angles)
 	angles = _stick_pose(angles)
 	var gravity := _world_gravity
 	var gather := _gather()
