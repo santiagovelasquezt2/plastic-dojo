@@ -172,6 +172,7 @@ func _hill() -> void:
 		var due := 20 if posed else 10
 		_check(absi(ticks - due) <= 1, "4 s alone %s is %d King Points, got %d, lapses %s, hits %d, each second at %s, top %s" % ["posing" if posed else "standing", due, ticks, lapses, hits[0], trail, top])
 		_check(hits[0] == 0, "nobody disturbs the hill")
+		_check(absf(trail[-1].x - trail[0].x) < .35, "stands still on the hill, %s" % [trail])
 	# A sideways stick poses the arms. It must not walk the player off the hill.
 	pads.simulate_motion(0, JOY_AXIS_LEFT_Y, 0.0)
 	pads.simulate_motion(0, JOY_AXIS_LEFT_X, 1.0)

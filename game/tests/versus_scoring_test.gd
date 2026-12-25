@@ -107,6 +107,32 @@ func _dodgeball() -> void:
 	mode._self_hit_victims.append(3)
 	mode.self_knockout(3)
 	_check(mode.scores[3] == 0, "never below zero", mode.scores)
+	# The ball sweeps a victim and a guarding fighter in one tick. The guard ends
+	# the flight, but the knockout is still a ball knockout.
+	mode.respawn()
+	mode.scores.fill(0)
+	var victim = arena.fighters[1]
+	var guard = arena.fighters[2]
+	var at: Vector3 = arena.fighters[0].pelvis.global_position + Vector3(6, 6, 0)
+	for i in 2:
+		var other = [victim, guard][i]
+		var by: Vector3 = at + Vector3(i * 1.2, 0, 0) - other.pelvis.global_position
+		for part: RigidBody3D in other.bodies.values():
+			part.global_position += by
+	guard.facing = -1
+	guard.action = &"guard"
+	guard.frame = 5
+	mode.carrier = -1
+	mode.thrower = 0
+	mode._outbound_x = 23.5
+	mode.previous = at + Vector3.LEFT * 1.5
+	mode.prop.global_position = at + Vector3.RIGHT * 2.5
+	mode.prop.linear_velocity = Vector3.RIGHT * 23.5
+	mode.in_flight(1.0 / hz)
+	_check(victim.health == 0 and mode.thrower == 2, "one tick hits the victim and meets the guard", [victim.health, mode.thrower])
+	mode.knockout(0, 1)
+	_check(mode.scores == PackedInt32Array([5, 0, 0, 0]), "a guard in the same tick keeps the 5", mode.scores)
+	_check(mode._ball_kills.is_empty(), "the credit is spent")
 	arena.free()
 
 
