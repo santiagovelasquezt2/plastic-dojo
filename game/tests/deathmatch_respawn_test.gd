@@ -233,7 +233,16 @@ func _sudden_death() -> void:
 	_check(arena.mode.winner == 0 and not arena.mode.overtime, "0-0 stays a tie", arena.mode.winner)
 	arena.free()
 
+	# Reference default: a tie at time up is final.
+	arena = await _arena(4, 2)
+	arena.mode.scores[0] = 1
+	arena.mode.scores[1] = 1
+	await _wait(2)
+	_check(arena.mode.winner == 0 and not arena.mode.overtime, "default tie", arena.mode.winner)
+	arena.free()
+
 	arena = await _arena(4, 4)
+	arena.mode.sudden_death = true
 	_hit(arena, 0, 2, 100)
 	_hit(arena, 1, 3, 100)
 	await _step()
@@ -251,6 +260,7 @@ func _sudden_death() -> void:
 
 	# A leader's self KO also breaks the tie.
 	arena = await _arena(4, 2)
+	arena.mode.sudden_death = true
 	arena.mode.scores[0] = 2
 	arena.mode.scores[1] = 2
 	await _wait(2)
@@ -276,6 +286,7 @@ func _sudden_death() -> void:
 
 func _teams() -> void:
 	var arena: Arena = await _arena(4, 2, null, true)
+	arena.mode.sudden_death = true
 	# Two teammates level with each other are one leading side.
 	arena.mode.scores[0] = 1
 	arena.mode.scores[2] = 1
@@ -283,6 +294,7 @@ func _teams() -> void:
 	_check(arena.mode.winner == 1 and not arena.mode.overtime, "team lead is not a tie", arena.mode.winner)
 	arena.free()
 	arena = await _arena(4, 2, null, true)
+	arena.mode.sudden_death = true
 	arena.mode.scores[0] = 1
 	arena.mode.scores[1] = 1
 	await _wait(2)
