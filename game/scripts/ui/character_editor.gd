@@ -374,6 +374,13 @@ func _row(index: int) -> int:
 	return floori(index / 4.0)
 
 
+## Travel of the scroll thumb, 0 at the top to 1 at the bottom. The original
+## moves it by the focused row, not by the tile: rACwTMDssIE 283 s and 323 s
+## show rows 2 and 4 of the seven rows of legs at 1/6 and 3/6 of the travel,
+## and 263 s shows the last row of heads at the bottom.
+func scroll_thumb() -> float:
+	return float(_row(cursor)) / maxi(1, _row(Parts.GRID[category].size() - 1))
+
 
 func move_cursor(dx: int, dy: int) -> void:
 	match page:
@@ -645,8 +652,7 @@ func _draw_parts() -> void:
 		draw_polyline(triangle, Color.WHITE, 2, true)
 	draw_rect(Rect2(757, 219, 19, 358), Color("fffa12"))
 	draw_style_box(_rail, Rect2(756, 211, 22, 376))
-	var fraction: float = float(cursor) / (Parts.GRID[category].size() - 1)
-	_stamp(WORDS, Rect2(157, 0, 39, 70), 750, 202 + 320 * fraction)
+	_stamp(WORDS, Rect2(157, 0, 39, 70), 750, 202 + 320 * scroll_thumb())
 	_draw_footer()
 
 

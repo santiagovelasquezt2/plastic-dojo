@@ -69,6 +69,57 @@ func _check_busts(editor: Editor) -> void:
 				_check(mesh.material_override is ShaderMaterial, "bust %d studio finish on %s" % [i, mesh.name])
 
 
+# The blue wrap is royal blue on the figure and navy in the grid. The tile
+# has a median of #0e1239 (hue 234 degrees) with a pale collar at
+# rACwTMDssIE 263.5 s (research/spec/frames/characters/editor_tops.jpg, row
+# 2, column 1). The icon pigment must not follow the worn fabric.
+func _check_blue_wrap_icon(editor: Editor) -> void:
+	editor.change_category(Parts.TOP - editor.category)
+	var navy := Color("0e1239")
+	var icon := editor.get_node("Tiles/Items").get_child(4) as Node3D
+	var worn := Parts.piece(Parts.TOP, 4)
+	var cloth := 0
+	for mesh: MeshInstance3D in icon.find_children("*", "MeshInstance3D", true, false):
+		var pigment: Color = mesh.material_override.get_shader_parameter("pigment")
+		var twin := worn.find_child(mesh.name, true, false) as MeshInstance3D
+		var fabric := (twin.get_active_material(0) as StandardMaterial3D)
+		if fabric.resource_name != "Jacket":
+			# Collar, belt and lining keep the brightness of the worn part.
+			_check(pigment.v > fabric.albedo_color.v * .75, "wrap icon trim is not darkened: " + mesh.name)
+			continue
+		cloth += 1
+		_check(fabric.albedo_color.b > .6 and twin.material_override == null, "worn wrap keeps the fighter fabric")
+		_check(absf(pigment.h - navy.h) < .02 and pigment.v < .34 and pigment.v > .18,
+			"wrap icon is navy on %s: %s" % [mesh.name, pigment.to_html(false)])
+		_check(pigment.is_equal_approx(Color(Parts.ICON_TINT[Parts.TOP][4]["Jacket"])), "wrap icon has its own pigment")
+	_check(cloth >= 10, "wrap icon cloth surfaces: %d" % cloth)
+	worn.free()
+	editor.change_category(Parts.HEAD - editor.category)
+
+
+# The scroll thumb follows the focused row (rACwTMDssIE): the top of the pill
+# is at y 224 on rows 1 (303 s, 343 s), 277 on row 2 of 7 (283 s), 380 on row
+# 4 of 7 (323 s) and 536 on the last row of heads (263 s). That is 1/6, 3/6
+# and 6/6 of the 312 px travel. A move inside one row leaves it in position
+# (cOZJkHw1MEw 523 s and 543 s: tiles 3 and 1 of row 1, the same thumb).
+func _check_scroll_thumb(editor: Editor) -> void:
+	editor.change_category(Parts.LEGS - editor.category)
+	var rows := ceili(Parts.GRID[Parts.LEGS].size() / 4.0)
+	_check(rows == 7 and editor.scroll_thumb() == 0.0, "thumb at the top on row 1")
+	for column in 3:
+		editor.move_cursor(1, 0)
+		_check(editor.scroll_thumb() == 0.0, "thumb does not move inside a row")
+	for row in range(1, rows):
+		editor.move_cursor(0, 1)
+		_check(is_equal_approx(editor.scroll_thumb(), row / 6.0), "thumb on legs row %d: %.3f" % [row + 1, editor.scroll_thumb()])
+	_check(absf(224 + 312 * 1 / 6.0 - 277) < 2 and absf(224 + 312 * 3 / 6.0 - 380) < 2, "reference thumb samples")
+	editor.change_category(Parts.HEAD - editor.category)
+	editor.move_cursor(0, -1)
+	_check(editor.scroll_thumb() == 1.0, "thumb at the bottom on the last row of heads")
+	editor.move_cursor(0, 1)
+	_check(editor.scroll_thumb() == 0.0, "thumb returns to the top")
+
+
 # Footer rows as the reference frames show them: the left edge of each glyph at
 # 1280 x 720, the glyph and the label. cOZJkHw1MEw (Circle selects) shows the
 # slot row at 515 s, the parts row at 523 s and the same parts row under the
@@ -230,6 +281,8 @@ func _run() -> void:
 		_check(editor.page == Editor.Page.REWARDS, "rewards")
 		await process_frame
 		editor.back()
+		_check_scroll_thumb(editor)
+		_check_blue_wrap_icon(editor)
 		for tab in 7:
 			for index in Parts.GRID[tab].size():
 				if index > 0 and index % 4 == 0:
