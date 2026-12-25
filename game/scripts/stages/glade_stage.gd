@@ -358,6 +358,8 @@ class Contacts:
 		var free := not (is_instance_valid(fighter.held_by) or is_instance_valid(fighter.carrying) or is_instance_valid(fighter.grip))
 		var space := fighter.get_world_3d().direct_space_state
 		var hip := fighter.pelvis.global_position
+		if free:
+			_unhook(fighter, space, hip, dt)
 		for part in fighter._parts:
 			var p := part.global_position
 			var outside: Vector3 = part.get_meta(&"_outside", p)
@@ -391,6 +393,35 @@ class Contacts:
 				var normal: Vector3 = entry.normal
 				part.linear_velocity += normal * maxf(0.0, LIMB_EXIT - part.linear_velocity.dot(normal))
 				fighter.set_meta(&"limb_exits", int(fighter.get_meta(&"limb_exits", 0)) + 1)
+
+	# Only a grip holds a fighter up. With nothing under the hips he loses
+	# HOOK_DROP in 0.32 s of free fall. One who has not hangs by a limb hooked over
+	# a ledge. His weight pins that limb, so the whole body moves off the ledge
+	# together until the limb slides free. Height is the measure because the push
+	# makes him swing, and a swing has speed both ways.
+	const HOOK_TIME := 0.4 # s
+	const HOOK_DROP := 0.5 # m
+
+	static func _unhook(fighter: ActiveRagdollFighter, space: PhysicsDirectSpaceState3D, hip: Vector3, dt: float) -> void:
+		var hung: float = fighter.get_meta(&"_hook_time", 0.0) + dt
+		var from: float = fighter.get_meta(&"_hook_y", hip.y)
+		if fighter.grounded or hip.y > from or hip.y < from - HOOK_DROP \
+				or not cast_support(space, hip, hip + Vector3.DOWN * 1.2, ActiveRagdollFighter.WORLD | ActiveRagdollFighter.PLATFORM).is_empty():
+			hung = 0.0
+			fighter.set_meta(&"_hook_y", hip.y)
+		fighter.set_meta(&"_hook_time", hung)
+		if hung < HOOK_TIME:
+			return
+		for limb in fighter._parts:
+			if limb.global_position.y < hip.y + RESCUE_DEPTH:
+				continue
+			var side := _world_ray(space, hip, limb.global_position)
+			if side.is_empty() or absf(side.normal.x) <= 0.7:
+				continue
+			var off := Vector3(signf(side.normal.x), 0, 0)
+			for part in fighter._parts:
+				part.linear_velocity += off * maxf(0.0, LIMB_EXIT - part.linear_velocity.dot(off))
+			return
 
 	static func _world_ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
 		return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, ActiveRagdollFighter.WORLD))
