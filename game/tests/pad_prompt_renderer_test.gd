@@ -129,9 +129,12 @@ func _textures() -> void:
 		_check(Renderer.glyph_image(pad, &"confirm", 48, true).get_data()
 				== Renderer.glyph_image(pad, &"east", 48).get_data(), "%s swapped art" % pad)
 	Renderer.clear_cache()
-	for pixels in range(8, 150):
-		Renderer.glyph_texture(&"xbox", &"south", pixels)
-	_check(Renderer.cache_size() <= 128, "bounded cache")
+	for i in 600:
+		Renderer.key_texture(str(i), 8)
+	_check(Renderer.cache_size() <= 512, "bounded cache")
+	for caption in ["Q", "E", "R", "Home", "Tab", "Up", "F1", "C/V", "A/D", "Shift", "0123456789"]:
+		_check(Renderer.key_texture(caption, 32) != null, "keycap " + caption)
+	_check(Renderer.key_image("", 32) == null and Renderer.key_image("?", 32) == null, "uncovered keycap")
 	Renderer.clear_cache()
 
 

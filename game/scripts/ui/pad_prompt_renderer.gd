@@ -40,7 +40,8 @@ const _CAP_INK := Color("e9ebee")
 
 const MIN_PIXELS := 8
 const MAX_PIXELS := 256
-const _CACHE_LIMIT := 128
+# Canvas commands hold texture RIDs, so the limit stays far above live use.
+const _CACHE_LIMIT := 512
 
 # Strokes on a 4 x 6 grid, y down. Each entry is a list of polylines.
 const _STROKES := {
@@ -63,7 +64,25 @@ const _STROKES := {
 	"W": [[0, 0, 1, 6, 2, 3, 3, 6, 4, 0]],
 	"X": [[0, 0, 4, 6], [4, 0, 0, 6]],
 	"Y": [[0, 0, 2, 3, 4, 0], [2, 3, 2, 6]],
+	"D": [[0, 0, 2, 0, 4, 2, 4, 4, 2, 6, 0, 6, 0, 0]],
+	"J": [[4, 0, 4, 5, 3, 6, 1, 6, 0, 5]],
+	"K": [[0, 0, 0, 6], [4, 0, 0, 4], [1, 3, 4, 6]],
+	"Q": [[1, 0, 3, 0, 4, 1, 4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0], [2, 4, 4, 6]],
+	"U": [[0, 0, 0, 5, 1, 6, 3, 6, 4, 5, 4, 0]],
+	"V": [[0, 0, 2, 6, 4, 0]],
+	"Z": [[0, 0, 4, 0, 0, 6, 4, 6]],
+	"0": [[1, 0, 3, 0, 4, 1, 4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0], [1, 4, 3, 2]],
 	"1": [[1, 1, 2, 0, 2, 6], [1, 6, 3, 6]],
+	"2": [[0, 1, 1, 0, 3, 0, 4, 1, 4, 2, 0, 6, 4, 6]],
+	"3": [[0, 0, 4, 0, 2, 2, 4, 4, 4, 5, 3, 6, 1, 6, 0, 5]],
+	"4": [[3, 6, 3, 0, 0, 4, 4, 4]],
+	"5": [[4, 0, 0, 0, 0, 3, 3, 3, 4, 4, 4, 5, 3, 6, 0, 6]],
+	"6": [[3, 0, 1, 0, 0, 1, 0, 5, 1, 6, 3, 6, 4, 5, 4, 4, 3, 3, 0, 3]],
+	"7": [[0, 0, 4, 0, 1, 6]],
+	"8": [[1, 0, 3, 0, 4, 1, 4, 2, 3, 3, 1, 3, 0, 2, 0, 1, 1, 0],
+			[1, 3, 0, 4, 0, 5, 1, 6, 3, 6, 4, 5, 4, 4, 3, 3]],
+	"9": [[4, 3, 1, 3, 0, 2, 0, 1, 1, 0, 3, 0, 4, 1, 4, 5, 3, 6, 1, 6]],
+	"/": [[0, 6, 4, 0]],
 }
 
 static var _cache := {}
@@ -131,12 +150,11 @@ static func glyph_image(family: StringName, action: StringName, pixels: int,
 	# The swapped button decides the artwork. Keyboard keys never swap.
 	var shape_key: StringName = action if family == KEYBOARD else button
 	var w := int(glyph_size(family, shape_key, h).x)
+	if family == KEYBOARD:
+		return key_image(caption, h)
 	var image := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 	var c := Vector2(w, h) * 0.5
-	if family == KEYBOARD:
-		_cap(image, c, Vector2(w, h), 0.16 * h)
-		_text(image, caption.to_upper(), c, _cap_height(caption) * h, _CAP_INK)
-	elif button in [&"l1", &"r1"] or (button == &"start" and family == PLAYSTATION):
+	if button in [&"l1", &"r1"] or (button == &"start" and family == PLAYSTATION):
 		_cap(image, c, Vector2(w, h * 0.86), 0.30 * h)
 		var text := "OPTIONS" if button == &"start" else caption
 		_text(image, text, c, _cap_height(text) * h, _CAP_INK)
@@ -154,6 +172,23 @@ static func glyph_image(family: StringName, action: StringName, pixels: int,
 	return image
 
 
+## A keycap for any key caption, or null if a character has no strokes.
+static func key_image(caption: String, pixels: int) -> Image:
+	var text := caption.to_upper()
+	if text.is_empty():
+		return null
+	for letter in text:
+		if not _STROKES.has(letter):
+			return null
+	var h := clampi(pixels, MIN_PIXELS, MAX_PIXELS)
+	var w := int(roundf(maxf(1.0, _text_units(text, _cap_height(text)) + 0.46) * h))
+	var image := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	var c := Vector2(w, h) * 0.5
+	_cap(image, c, Vector2(w, h), 0.16 * h)
+	_text(image, text, c, _cap_height(text) * h, _CAP_INK)
+	return image
+
+
 ## Cached texture with mipmaps, so a badge stays clean when drawn smaller.
 static func glyph_texture(family: StringName, action: StringName, pixels: int,
 		swap_confirm_back := false) -> ImageTexture:
@@ -161,7 +196,17 @@ static func glyph_texture(family: StringName, action: StringName, pixels: int,
 			int(swap_confirm_back)]
 	if _cache.has(key):
 		return _cache[key]
-	var image := glyph_image(family, action, pixels, swap_confirm_back)
+	return _store(key, glyph_image(family, action, pixels, swap_confirm_back))
+
+
+static func key_texture(caption: String, pixels: int) -> ImageTexture:
+	var key := "key/%s/%d" % [caption.to_upper(), clampi(pixels, MIN_PIXELS, MAX_PIXELS)]
+	if _cache.has(key):
+		return _cache[key]
+	return _store(key, key_image(caption, pixels))
+
+
+static func _store(key: String, image: Image) -> ImageTexture:
 	if image == null:
 		return null
 	image.generate_mipmaps()
@@ -169,6 +214,11 @@ static func glyph_texture(family: StringName, action: StringName, pixels: int,
 		_cache.clear()
 	_cache[key] = ImageTexture.create_from_image(image)
 	return _cache[key]
+
+
+## Keys of the textures built since the last clear.
+static func cached_keys() -> Array:
+	return _cache.keys()
 
 
 static func cache_size() -> int:
