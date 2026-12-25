@@ -323,6 +323,7 @@ const POSTURE_TAU := 0.06
 # .34 m down from there.
 const POSE_STAND := 0.10
 const POSE_DIP := 0.8  # of POSTURE_DOWN
+const STAND_TAU := .1
 const DIP_TAU := 0.015  # the hips trail the hands by a frame or two
 const POSTURE_LEAN := deg_to_rad(30.0)
 const POSTURE_CROUCH_LEAN := deg_to_rad(10.0)
@@ -704,10 +705,8 @@ func _staff_tick(dt: float) -> void:
 		_staff_sweep_angle = clampf(_staff_sweep_angle + spin * dt, -TAU, TAU)
 		# A flick to a steep angle keeps the plain grip. A swing past a
 		# quarter turn brings the shaft up in front of the chest.
-		# The short wind-up of a throw is no turn and keeps its lean.
 		quick = smoothstep(4, 9, absf(spin))
 		turning = quick * smoothstep(1.35, 1.85, absf(_staff_sweep_angle))
-		quick *= smoothstep(.35, .8, absf(_staff_sweep_angle))
 	# T 79.33 and 79.53 s: a turn on the run stays at the belt.
 	if grounded and not is_zero_approx(_axis):
 		turning = 0.0
@@ -745,7 +744,8 @@ func _posture_tick(dt: float) -> void:
 		target = Vector2(clampf(_ls.x / InputMapping.C_WALK_ON, -1, 1), _ls.y) * POSTURE_LS
 	elif _dips():
 		target.y = lerpf(1.0, -POSE_DIP, _hands_low(_ls.y, _rs.y))
-		tau = DIP_TAU
+		# Squeezing the trigger with the sticks at rest eases up to full height.
+		tau = DIP_TAU if target.y < 0 or _posture.y < 0 else STAND_TAU
 	# T 77.00-77.55 s. The legs stay nearly straight under a staff, turning or not.
 	if _has_staff() and _sticks_live() and target.y >= 0 and takes_posture() and is_zero_approx(_axis):
 		target.y = 1.0

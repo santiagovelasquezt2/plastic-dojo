@@ -653,8 +653,11 @@ func apply(dt: float, fighter: ActiveRagdollFighter) -> void:
 			var shaft: float = fighter.held_prop.rotation.z
 			# The chest faces the camera whichever way the feet run, so only the
 			# shaft decides. Swap well past vertical, never on a steep hold.
-			if not steered:
-				_staff_end = 1.0
+			# The button turn winds the shoulders round with the shaft, so there the
+			# left palm keeps the + half once the shaft has come over to it.
+			if fighter._fixed_turn():
+				if cos(shaft) > 0:
+					_staff_end = 1.0
 			elif cos(shaft) * _staff_end < -.35:
 				_staff_end *= -1
 			_staff_palm = lerpf(_staff_palm, _staff_end, 1 - exp(-dt / .03))
