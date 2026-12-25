@@ -95,7 +95,9 @@ func _round(level: PackedScene, stage: int, game: int) -> PackedByteArray:
 	arena.stage.get_node("SpawnP2").global_position = _floor(arena, x + 3.5 * side)
 	# Start the objective outside the rotating sail and pendulum sweeps.
 	# An incoming ball must preempt a weapon throw (covered by _handoff).
-	if "prop" in arena.mode and arena.stage.name in [&"Windmill", &"LionTemple"]:
+	# The Staring Forest fish starts on the right ledge, out of this lane
+	# (audit O7 and the objectives registry: inferred, no reference capture).
+	if "prop" in arena.mode and arena.stage.name in [&"Windmill", &"LionTemple", &"StaringForest"]:
 		arena.mode.origin = _floor(arena, x + 3.1 * side) + Vector3.UP * .45
 	for tier in 5:
 		var kind: StringName = throws[(game + tier) % throws.size()]
