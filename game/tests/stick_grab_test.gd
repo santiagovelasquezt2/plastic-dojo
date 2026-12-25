@@ -15,6 +15,7 @@ var b: Fighter
 var ls := Vector2.ZERO
 var rs := Vector2.ZERO
 var sticks := true
+var ground: StaticBody3D
 
 
 func _initialize() -> void:
@@ -39,7 +40,7 @@ func _run() -> void:
 	_pure_load()
 	for side in [1, -1]:
 		for section: Callable in [_directions, _neutral, _whirl, _slam, _gentle, _escape_and_regrab,
-				_drop_and_regrab, _dip, _throws, _reaim, _strike_aim, _team]:
+				_drop_and_regrab, _dip, _lunge_ends, _lunge_ground, _throws, _reaim, _strike_aim, _team]:
 			if only.is_empty() or String(section.get_method()).trim_prefix("_") in only:
 				await section.call(side)
 	print("[STICK_GRAB] %s %d Hz assertions=%d failures=%d" % [
@@ -90,6 +91,7 @@ func _pair(side: int, gap := .86, team := -1) -> void:
 	floor_body.position = Vector3.DOWN * .5
 	floor_body.add_child(shape)
 	lab.add_child(floor_body)
+	ground = floor_body
 	a = Fighter.new()
 	b = Fighter.new()
 	a.facing = side
@@ -356,13 +358,82 @@ func _dip(side: int) -> void:
 	var back := a.pelvis.global_position.y
 	var narrow := _stance()
 	_note("dip side=%d tall=%.3f squat=%.3f back=%.3f half_s=%.3f load_low=%.3f stance=%.3f/%.3f" % [side, tall, squat, back, s.half, s.low, wide, narrow])
-	_check(wide > .34 * 1.70 and wide < .60 * 1.70, "holder lunges under a low load", [side, wide])
-	_check(narrow > 0 and narrow < .26 * 1.70, "feet come back under a raised load", [side, narrow])
+	_check(wide > .42 * 1.70 and wide < .54 * 1.70, "holder lunges under a low load", [side, wide])
+	_check(narrow > 0 and narrow < .17 * 1.70, "feet come back under a raised load", [side, narrow])
 	_check(kept and a.carrying == b, "hold survives the dip", side)
 	_check(tall - squat >= .24 and squat > .30, "hips sink with a low load", [side, tall, squat])
 	_check(s.half > 0 and s.half <= .35, "hips sink quickly", [side, s.half])
 	_check(s.low < .25, "low load reaches the floor", [side, s.low])
 	_check(absf(back - tall) < .05, "hips rise with the load", [side, tall, back])
+
+
+## However the load is lost out of a lunge, the feet come back under the belt.
+func _lunge_ends(side: int) -> void:
+	for way in ["escape", "ko", "drop", "throw"]:
+		await _grab(side)
+		if way == "ko":
+			b.health = 1
+			rs = Vector2(0, 1)
+			await _go(.5)
+		rs = Vector2(0, -1)
+		await _go(.12 if way == "ko" else .7)
+		var wide := _stance()
+		match way:
+			"escape":
+				b._escape_meter = 1.0
+			"drop":
+				a._drop()
+			"throw":
+				rs = Vector2.ZERO
+				a.press(&"throw", Vector2(side, 0))
+		await _go(1.0)
+		rs = Vector2.ZERO
+		_check(a.carrying == null, "load is gone", [side, way])
+		await _go(1.0)
+		_note("lunge ends side=%d %s stance=%.3f/%.3f belt=%.3f" % [side, way, wide, _stance(), a.pelvis.global_position.y])
+		_check(_stance() > 0 and _stance() < .30 * 1.70, "feet come back after " + way, [side, wide, _stance()])
+		_check(not a.knocked_down and a.pelvis.global_position.y > .38 * 1.70, "stands after " + way, [side, a.pelvis.global_position.y])
+
+
+## A lunge keeps each foot on its own ground: a slope, a wall and a ledge.
+func _lunge_ground(side: int) -> void:
+	for kind in ["slope", "wall", "ledge"]:
+		await _grab(side)
+		var x := a.pelvis.global_position.x
+		match kind:
+			"slope":
+				var tilt := Basis(Vector3.BACK, deg_to_rad(10))
+				ground.transform = Transform3D(tilt, Vector3(x, 0, 0) + tilt * Vector3(0, -.5, 0))
+			"wall":
+				var wall := StaticBody3D.new()
+				var shape := CollisionShape3D.new()
+				shape.shape = BoxShape3D.new()
+				shape.shape.size = Vector3(.4, .5, 5)
+				wall.add_child(shape)
+				wall.position = Vector3(x + side * (.28 + .2), .25, 0)
+				lab.add_child(wall)
+			"ledge":
+				ground.position.x = x + side * (.25 - 45)
+		await _go(.5)
+		x = a.pelvis.global_position.x
+		rs = Vector2(0, -1)
+		await _go(1.0)
+		var soles := []
+		for part in ["ShinL", "ShinR"]:
+			soles.append(a.bodies[part].to_global(Vector3.DOWN * 53.5 * Fighter.PX))
+		var ahead := maxf((soles[0].x - x) * side, (soles[1].x - x) * side)
+		var moved := absf(a.pelvis.global_position.x - x)
+		var off := 0.0
+		if kind == "slope":
+			for sole: Vector3 in soles:
+				off = maxf(off, absf((ground.transform.affine_inverse() * sole).y - .5))
+		_note("lunge on %s side=%d stance=%.3f ahead=%.3f hip_moved=%.3f off_ground=%.3f" % [kind, side, _stance(), ahead, moved, off])
+		_check(a.carrying == b and a.grounded and not a.knocked_down, "keeps footing on a " + kind, side)
+		_check(moved < .15, "hips stay put on a " + kind, [side, moved])
+		if kind == "slope":
+			_check(off < .05 and _stance() > .34 * 1.70, "both soles rest on the slope", [side, off, _stance()])
+		else:
+			_check(ahead < .32, "foot stops at the " + kind, [side, ahead])
 
 
 func _regrab(side: int, rest: Vector2, label: String) -> void:

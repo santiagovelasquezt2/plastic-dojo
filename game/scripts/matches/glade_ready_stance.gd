@@ -154,7 +154,7 @@ func _standing_guard(fighter: ActiveRagdollFighter, front: bool, armed: bool, dt
 		_rest = 0.0
 	var struck := fighter.action != &"" or fighter.in_hitstun() or fighter.knocked_down \
 		or is_instance_valid(fighter.held_by)
-	_rest = move_toward(_rest, 1.0 if ready and _rest_facing == fighter.facing else 0.0, dt * (18.0 if struck else 8.0))
+	_rest = move_toward(_rest, 1.0 if ready and _rest_facing == fighter.facing else 0.0, dt * (18.0 if struck or fighter._arm_aim != Vector2.ZERO or fighter._posture != Vector2.ZERO else 8.0))
 	if _rest == 0.0:
 		_rest_facing = fighter.facing
 	_open = move_toward(_open, 1.0 if ready else 0.0, dt * (8.0 if ready else 18.0))

@@ -337,6 +337,7 @@ var _arm_aim := Vector2.ZERO
 var _pose_left := Vector2.ZERO
 var _pose_right := Vector2.ZERO
 var _dip_now := Vector2.ZERO  # eased weight and belt height, see _dip
+var _stepped := false  # the feet are, or were left, apart by a lunge
 # Left-stick posture of a standing body: x leans, y stretches or crouches.
 const POSTURE_TAU := 0.06
 # 4FBm7 364-390 s: the belt rides on the mean height of the two hands,
@@ -806,7 +807,8 @@ func _plant_legs(angles: Array[float], weight: float) -> void:
 		var sole_x: float = hip.x + sin(angles[i]) * THIGH_LENGTH + sin(angles[i + 1]) * SHIN_LENGTH
 		if _plants.has(i + 1):
 			sole_x = _plants[i + 1].x
-		var legs := Stick.two_bone(Vector2(sole_x - hip.x, _ground_y - hip.y),
+		var floor_y: float = _plants[i + 1].y if _stepped and _plants.has(i + 1) else _ground_y
+		var legs := Stick.two_bone(Vector2(sole_x - hip.x, floor_y - hip.y),
 				THIGH_LENGTH, SHIN_LENGTH, -facing, 0.30)
 		angles[i] = lerp_angle(angles[i], legs.x, weight)
 		angles[i + 1] = lerp_angle(angles[i + 1], legs.y, weight)
@@ -840,6 +842,11 @@ func _dip_tick(dt: float) -> void:
 	_dip_now.x = lerpf(_dip_now.x, goal.x, Stick.exp_alpha(dt, .03))
 	if knocked_down or not grounded or (goal.x == 0 and _dip_now.x < 1e-3):
 		_dip_now = Vector2.ZERO
+	# However the load is lost, the feet come back under the belt.
+	if _lunging():
+		_stepped = true
+	elif not (_plants.has(6) and _plants.has(10)) or absf(_plants[10].x - _plants[6].x) < .24:
+		_stepped = false
 
 
 func _dip_depth() -> float:
@@ -849,6 +856,28 @@ func _dip_depth() -> float:
 ## The feet step apart under a load that goes low. False leaves them alone.
 func _lunging() -> bool:
 	return is_instance_valid(carrying) and _dip_now.x > 0 and _dip().x > 0 and is_zero_approx(_axis)
+
+
+# Move one planted foot toward its place in the lunge, or back under the belt.
+# It stops short of a wall, stays on a ledge and rests on its own piece of floor.
+func _step_foot(i: int, z: float) -> void:
+	var side := 1 if i == 10 else -1
+	var hip := pelvis.global_position.x
+	var reach := lerpf(.11, LUNGE, _dip_depth()) if _lunging() else .11
+	var shin := Vector3(hip, _ground_y + .25, z)
+	var wall := _cast_ray(shin, shin + Vector3.RIGHT * side * (reach + .08), WORLD)
+	if not wall.is_empty() and absf(wall.normal.x) > .7:
+		reach = maxf(0, absf(wall.position.x - hip) - .08)
+	for attempt in 4:
+		var over := Vector3(hip + side * reach, _ground_y + .3, z)
+		var ground := _cast_ray(over, over + Vector3.DOWN * .6, WORLD | PLATFORM)
+		if not ground.is_empty():
+			var at: Vector3 = _plants[i]
+			at.x = move_toward(at.x, over.x, 3.6 / Engine.physics_ticks_per_second)
+			at.y = lerpf(_ground_y, ground.position.y, clampf(absf(at.x - hip) / maxf(reach, .01), 0, 1))
+			_plants[i] = at
+			return
+		reach *= .65
 
 
 func _apply_dip(angles: Array[float]) -> void:
@@ -4765,8 +4794,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		planted = true
 	if carrying and _motion.clip == Motion.GRAB and _motion.tick >= 48 and absf(_axis) > 0.05:
 		planted = false
-	var lunge := _lunging()
-	if not planted and not lunge:
+	if not planted and not _lunging():
 		_plants.erase(i)
 		return Vector3.ZERO
 	var sole := body.to_global(Vector3.DOWN * 53.5 * PX)
@@ -4778,14 +4806,11 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 			and held_prop and held_prop.kind == &"nunchaku":
 		var foot := _whip_plant + (.12 if i == 10 else -.12)
 		_plants[i].x = move_toward(_plants[i].x, foot, 2.4 / Engine.physics_ticks_per_second)
-	if lunge:
-		var foot := pelvis.global_position.x + lerpf(.11, LUNGE, _dip_depth()) * (1 if i == 10 else -1)
-		var over := Vector3(foot, _ground_y + .3, sole.z)
-		# No step off a ledge or into a wall.
-		if not _cast_ray(over, over + Vector3.DOWN * .5, WORLD | PLATFORM).is_empty():
-			_plants[i].x = move_toward(_plants[i].x, foot, 3.6 / Engine.physics_ticks_per_second)
+	if _lunging() or (_stepped and action == &"" and is_zero_approx(_axis)):
+		_step_foot(i, sole.z)
 	var delta: Vector3 = _plants[i] - sole
-	delta.y = _ground_y - sole.y
+	if not _stepped:
+		delta.y = _ground_y - sole.y
 	var speed := body.linear_velocity + body.angular_velocity.cross(sole - body.global_position)
 	var support := (delta * 370 - speed * 10).limit_length(36)
 	if absf(_separating) > 8 and support.x * _separating < 0:

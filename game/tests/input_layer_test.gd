@@ -246,6 +246,7 @@ func _analog() -> void:
 		# the right one steers on its own but does not re-aim.
 		_check(_state(0, &"move_up", true) and _state(0, &"aim_up", true) and _state(0, &"aim_right", false)
 				and pads.get_sweep(0).is_equal_approx(Vector2.RIGHT), "independent sticks")
+		# Our choice, not a reference fact: the right stick may aim while the left rests.
 		_stick(5, false, Vector2.ZERO)
 		_check(_state(0, &"move_up", false) and _state(0, &"aim_right", true), "right stick aims alone")
 		for axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:

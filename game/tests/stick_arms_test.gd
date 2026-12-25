@@ -47,7 +47,7 @@ func _run() -> void:
 		if arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=").split(",")
 	for side in [1, -1]:
-		for section: Callable in [_aim_hands, _circle_sweep, _free_pose, _pose_dip, _handoff, _ignored, _prop, _neutral]:
+		for section: Callable in [_aim_hands, _circle_sweep, _free_pose, _pose_dip, _pose_armed, _pose_air, _handoff, _ignored, _prop, _neutral]:
 			if only.is_empty() or String(section.get_method()).trim_prefix("_") in only:
 				await section.call(side)
 	print("[STICK_ARMS] %s %d Hz assertions=%d failures=%d" % [
@@ -323,7 +323,9 @@ func _pose_dip(side: int) -> void:
 	for left in [true, false]:
 		var reach := _posed(left).distance_to(_shoulder(a, not left)) / Fighter.ARM_SPAN
 		_note("raised side=%d %s reach=%.2f" % [side, "ls" if left else "rs", reach])
-		_check(reach >= .93, "raised arm is straight", [side, left, reach])
+		var arm := 3 if left else 7
+		var elbow := absf(rad_to_deg(angle_difference(a._parts[arm].rotation.z, a._parts[arm + 1].rotation.z)))
+		_check(reach >= .97 and elbow <= 20.0, "raised arm is straight", [side, left, reach, elbow])
 	# A held pose holds still from every start. Overshooting the shoulder stop
 	# used to send the arm round without end.
 	for goal: Array in [[Vector2(-.72, .69), Vector2(.60, .80)], [Vector2(-1, .05), Vector2(.60, .80)],
@@ -380,6 +382,46 @@ func _pose_dip(side: int) -> void:
 	_check(_finite(a), "finite dip", side)
 
 
+## Free Pose works with a weapon in hand. The right stick moves the hand that holds it.
+func _pose_armed(side: int) -> void:
+	await _setup(side, 0, "nunchaku")
+	if not is_instance_valid(a.held_prop):
+		return
+	posing = true
+	var left: bool = a.held_prop._hand == a.bodies.LowerArmL
+	var at := []
+	for d: Vector2 in [Vector2(.3, .95), Vector2(.3, -.95)]:
+		ls = Vector2.LEFT
+		rs = d
+		await _go(1.0)
+		at.append([(_hand(a, left) - _neck(a)).y, (_hand(a, not left) - _neck(a)).y])
+	_note("armed pose side=%d holds_left=%s heights=%s" % [side, left, at])
+	_check(a.held_prop == prop, "Free Pose keeps the weapon", side)
+	_check(at[0][0] - at[1][0] > .4, "right stick moves the armed hand", [side, at])
+	_check(absf(at[0][1] - at[1][1]) < .2, "other hand stays with the left stick", [side, at])
+
+
+## The hip rule lets go in the air and takes over again on the floor.
+func _pose_air(side: int) -> void:
+	await _setup(side)
+	posing = true
+	ls = Vector2(0, -1)
+	rs = Vector2(0, -1)
+	await _go(.6)
+	var low := a.pelvis.global_position.y
+	a.press(&"jump")
+	var s := {"top": 0.0, "air": 0, "held": 0}
+	await _go(1.8, func(_i):
+		s.top = maxf(s.top, a.pelvis.global_position.y)
+		if not a.grounded:
+			s.air += 1
+			s.held += int(a._dip_now != Vector2.ZERO))
+	_note("air pose side=%d low=%.3f top=%.3f air=%d back=%.3f" % [side, low, s.top, s.air, a.pelvis.global_position.y])
+	_check(s.air > 0 and s.top > low + .8, "jumps out of a low pose", [side, s])
+	_check(s.held <= 1, "no hip rule in the air", [side, s])
+	_check(a.grounded and not a.knocked_down and absf(a.pelvis.global_position.y - low) < .05, "lands back in the pose", [side, low])
+
+
 ## Arm goals through a punch or a stagger, entered from a held stick or not.
 func _handoff_trace(side: int, state: String, held: bool, pose: bool) -> Array:
 	await _setup(side, 3.0)
@@ -416,6 +458,26 @@ func _handoff(side: int) -> void:
 					worst = maxf(worst, absf(rad_to_deg(angle_difference(base[i][k], moved[i][k]))))
 			_note("handoff side=%d %s pose=%s samples=%d/%d worst_deg=%.1f" % [side, state, pose, base.size(), moved.size(), worst])
 			_check(base.size() > 0 and moved.size() > 0 and worst <= 12.0, "stick gives way to " + state, [side, pose, worst])
+	# The body too: a punch out of a held stick lands like one from rest.
+	var hits := []
+	for held: int in 3:
+		await _setup(side, .8)
+		if held > 0:
+			posing = held == 1
+			ls = Vector2(-.72, .69) if posing else Vector2.ZERO
+			rs = Vector2(.72, .69)
+		await _go(.8)
+		a.press(&"punch", Vector2(side, 0))
+		var full := b.health
+		var landed := {"at": -1.0}
+		await _go(.5, func(i):
+			if landed.at < 0 and b.health < full:
+				landed.at = float(i + 1) / hz)
+		hits.append([landed.at, full - b.health])
+	_note("punch from rest, Free Pose, aim side=%d [s, damage]=%s" % [side, hits])
+	for held in [1, 2]:
+		_check(hits[0][1] > 0 and hits[held][1] == hits[0][1] and absf(hits[held][0] - hits[0][0]) <= .035,
+				"punch lands the same from a held stick", [side, held, hits])
 	for left in [true, false]:
 		var idle := []
 		for d: Vector2 in [Vector2(0, 1), Vector2(1 if left else -1, 0), Vector2(0, -1)]:
