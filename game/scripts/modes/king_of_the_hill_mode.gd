@@ -25,6 +25,8 @@ func build() -> void:
 	var deck: Vector3 = DECKS.get(stage.name, Vector3(0, 0, 3))
 	zone = HILL.instantiate()
 	zone.width = deck.z * H
+	if stage.name == &"LionTemple":
+		zone.front = 1.6 # the corner blocks reach 0.91 heights forward
 	zone.worn = stage.name == &"CityPark"
 	zone.position = Vector3(deck.x, deck.y, 0) * H
 	if stage.name == &"Glade":

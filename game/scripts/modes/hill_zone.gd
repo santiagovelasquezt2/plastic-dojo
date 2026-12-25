@@ -8,6 +8,7 @@ const PERIOD := 0.9
 const CYCLE := [[0.0, "70cb80"], [.06, "80f190"], [.13, "9bfbcc"], [.24, "bcfbf9"], [.36, "e2fafc"],
 	[.42, "fcfbfd"], [.72, "fcfbfd"], [.80, "d0effd"], [.88, "bce4fb"], [.95, "82d3cc"], [1.0, "70cb80"]]
 var width := 4.0
+var front := 0.59 # just clear of the deck's front face
 var worn := false # City Park's courtyard edge; the other decks are cut straight
 var stripe: MeshInstance3D
 var halo: MeshInstance3D
@@ -24,9 +25,9 @@ var _random := RandomNumberGenerator.new() # never disturbs the match's own dice
 func _ready() -> void:
 	_gradient.offsets = PackedFloat32Array(CYCLE.map(func(stop: Array) -> float: return stop[0]))
 	_gradient.colors = PackedColorArray(CYCLE.map(func(stop: Array) -> Color: return Color(stop[1])))
-	var center := Vector3(0, 0.05, 0.59)
+	var center := Vector3(0, 0.05, front)
 	stripe = _luminous(self, _edge(), center, Color.WHITE)
-	halo = Parts.glow(self, center + Vector3(0, .05, .08), Vector2(width * 1.12, .42), Color.WHITE)
+	halo = Parts.glow(self, center + Vector3(0, .05, .08), Vector2(width * 1.05, .42), Color.WHITE)
 	var at := Vector3(0, .42, .65)
 	_emblem.append(Parts.glow(self, at, Vector2(.95, .95), Color.WHITE))
 	_emblem.append_array(_crown(self, at, Color.WHITE))
@@ -124,7 +125,7 @@ func _edge() -> Mesh:
 		var x := width * (float(i) / steps - .5)
 		var end := smoothstep(0, .3, width * .5 - absf(x))
 		if not worn:
-			for y in [.02, -.03]:
+			for y in [.02, -.11]: # S 1230 s: a full bar on the front face
 				strip.set_color(Color.WHITE)
 				strip.add_vertex(Vector3(x, y * lerpf(.4, 1.0, end), 0))
 			continue
