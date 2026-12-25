@@ -3,6 +3,7 @@ extends SceneTree
 const Bank := preload("res://scripts/audio/audio_bank.gd")
 const FX := preload("res://scenes/vfx/combat_vfx.tscn")
 const POT := preload("res://scenes/props/clay_pot.tscn")
+const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const Fighter := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const IMPACTS := ["punch_light", "kick_body", "wall_slam", "ko_hit", "ceramic_break", "lightning_zap"]
 var failed := false
@@ -366,6 +367,148 @@ func _arena() -> void:
 	_check(ref.get_ref() == null, "player outlived arena")
 
 
+## Audit B12. A step, a get-up, a loose limb and a loose pot must not borrow
+## the staff pick-up click (staff_lift) or a landing (land_soft, land_plank,
+## land_hard). Reference shows no sound of their own above the mix: rACwTMDssIE
+## 1:33.54 (limbs in a carry, no onset, 0 dB step), 1:34.75 (head and feet on
+## the floor, +2.5 dB), 0:37.7 (path steps, lift -6.8 to -1.4 dB). The study
+## grades these rows C, so they stay silent until a listening review confirms
+## them. Each still plays its own studied recording for that review.
+func _detail_routes() -> void:
+	var level := Node3D.new()
+	root.add_child(level)
+	var fx := FX.instantiate()
+	level.add_child(fx)
+	var f: ActiveRagdollFighter = Fighter.instantiate()
+	fx.watch(f, level)
+	level.add_child(f)
+	var pot: WeaponProp = POT.instantiate()
+	level.add_child(pot)
+	var bank: Bank = fx.audio
+	var state: Dictionary = fx.sounds.actors[f]
+	var step := func(stage: StringName, running: bool) -> void:
+		fx.sounds.stage = stage
+		f.grounded = true
+		f._run = running
+		f.pelvis.linear_velocity = Vector3(3, 0, 0)
+		state.step = 0
+		state.step_at = -1000
+		f._gait_clock = 11
+		fx.sounds._motion(f, state)
+		f.pelvis.linear_velocity = Vector3.ZERO
+	var stop := func(part: StringName) -> void:
+		# A falling part comes to a hard stop at the floor line.
+		f.knocked_down = true
+		f._ground_y = f.bodies[part].global_position.y
+		state.velocities = {part: -6.0}
+		fx.sounds._motion(f, state)
+	var rise := func() -> void:
+		f.knocked_down = true
+		state.velocities = {}
+		fx.sounds._motion(f, state)
+		f.knocked_down = false
+		f.grounded = true
+		fx.sounds._motion(f, state)
+	var bounce := func() -> void:
+		pot.combat_cue.emit(&"plastic_clack", Vector3.ZERO)
+	# Trigger, its own studied cue, and the recording that the old code borrowed.
+	var routes := [
+		[step.bind(&"Glade", false), &"walk_glade", &"land_soft"],
+		[step.bind(&"Glade", true), &"run_glade", &"land_soft"],
+		[step.bind(&"StaringForest", false), &"step_grass", &"land_soft"],
+		[step.bind(&"LionTemple", false), &"step_stone", &"staff_lift"],
+		[step.bind(&"WhaleRestaurant", false), &"step_dock", &"land_plank"],
+		[stop.bind(&"Torso"), &"floor_back", &"land_hard"],
+		[stop.bind(&"Head"), &"floor_head", &"staff_lift"],
+		[stop.bind(&"ShinL"), &"limb_clack", &"staff_lift"],
+		[rise, &"getup", &"land_soft"],
+		[bounce, &"pot_bounce", &"land_plank"],
+	]
+	for route in routes:
+		var own: StringName = route[1]
+		_check(Bank.manifest[own].muted and Bank.manifest[own].confidence == "C"
+				and not Bank.manifest[route[2]].muted, "%s is the reserved row" % own)
+		for audition in [false, true]:
+			bank.stop_all()
+			bank.audition_reserved = audition
+			route[0].call()
+			var live := bank._voices.filter(func(v: Bank.Slot) -> bool: return v.token > 0)
+			if audition:
+				_check(live.size() == 1 and live[0].event == own,
+						"audition: %s plays its own recording" % own)
+			else:
+				_check(live.is_empty(), "mix: %s is silent, not %s" % [own, route[2]])
+	bank.audition_reserved = false
+	level.free()
+
+
+## The same rule in a real Glade match.
+func _contacts(hz: int) -> void:
+	var landing := [&"land_soft", &"land_plank", &"land_hard"]
+	var landings := [0, 0]
+	for audition in [false, true]:
+		var scene := MATCH.instantiate()
+		scene.bot_enabled = false
+		root.add_child(scene)
+		var bank: Bank = scene.vfx.audio
+		bank.audition_reserved = audition
+		var p1: ActiveRagdollFighter = scene.fighters[0]
+		var p2: ActiveRagdollFighter = scene.fighters[1]
+		var dust := [0]
+		for f in [p1, p2]:
+			f.combat_cue.connect(func(kind: StringName, _point: Vector3) -> void:
+				if kind == &"dust":
+					dust[0] += 1)
+		var seen := {}
+		var heard: Array[StringName] = []
+		var step := func(seconds: float, axis := 0.0, running := false, until := Callable()) -> void:
+			for i in roundi(seconds * hz):
+				if axis != 0.0:
+					p1.set_move(axis, running)
+				await physics_frame
+				for v in bank._voices:
+					if v.token > 0 and not seen.has(v.token):
+						seen[v.token] = true
+						heard.append(v.event)
+				if until.is_valid() and until.call():
+					return
+		var label := "audition: " if audition else "mix: "
+		await step.call(.5)
+		var x := p1.pelvis.global_position.x
+		await step.call(2.0, 1.0)
+		_check(p1.pelvis.global_position.x - x > 3, label + "the fighter walked")
+		var walked := heard.duplicate()
+		x = p1.pelvis.global_position.x
+		await step.call(2.0, -1.0, true)
+		_check(x - p1.pelvis.global_position.x > 6, label + "the fighter ran")
+		p1.set_move(0.0)
+		var moved := heard.duplicate()
+		# Launch the other fighter. It lands and stands up.
+		p2.spawn_shield = 0.0
+		p2.receive_hit(p1, 4, Vector3(3, 12, 0), false, false, ActiveRagdollFighter.HitTier.LAUNCH)
+		await step.call(2.0, 0.0, false, func() -> bool: return not p2.grounded)
+		_check(p2.knocked_down and not p2.grounded, label + "the launched fighter is in the air")
+		await step.call(5.0, 0.0, false, func() -> bool: return p2.grounded and not p2.knocked_down)
+		_check(p2.grounded and not p2.knocked_down, label + "the fighter landed and stood up")
+		await step.call(.3)
+		landings[int(audition)] = heard.filter(func(e: StringName) -> bool: return e in landing).size()
+		_check(not heard.has(&"staff_lift"), label + "no pick-up click for a step or a contact")
+		_check(landings[int(audition)] == dust[0] and dust[0] > 0,
+				label + "a landing recording only for a landing (%d of %d)" % [landings[int(audition)], dust[0]])
+		if audition:
+			_check(walked.has(&"walk_glade") and not walked.has(&"run_glade"), "audition: walk plays walk_glade")
+			_check(moved.has(&"run_glade"), "audition: run plays run_glade")
+			_check(heard.count(&"getup") == 1, "audition: one getup")
+		else:
+			_check(moved.filter(func(e: StringName) -> bool: return e in landing).is_empty(),
+					"mix: steps are silent " + str(moved))
+			for e in heard:
+				_check(not Bank.manifest[e].muted, "mix: reserved cue %s stays silent" % e)
+		scene.free()
+		await physics_frame
+	_check(landings[0] == landings[1], "mix and audition have the same landings")
+
+
 func _run() -> void:
 	_reflections()
 	for hz in [60, 120]:
@@ -379,6 +522,8 @@ func _run() -> void:
 		bank.free()
 		_punch_and_ko(hz)
 		_arena()
+		_detail_routes()
+		await _contacts(hz)
 		if failed:
 			quit(1)
 			return
