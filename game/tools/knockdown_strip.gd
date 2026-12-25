@@ -1,7 +1,8 @@
 extends SceneTree
-## A pot thrown by button at a fighter on the Glade floor, framed like reference rAC 3807-3835: one
-## crop every 4 ticks from contact + 5. Needs a window and --fixed-fps 60:
-##   ./play.sh --fixed-fps 60 --script res://tools/knockdown_strip.gd -- --out /tmp/strip.jpg
+## A pot thrown by button at a fighter on the Glade floor, one crop every 4 ticks from contact + 5.
+## --gap 1.8 hits the trunk, as in reference rAC 3801. --gap 3 has dropped to the knees, as in rAC 3904.
+## --away turns the target's back to the thrower. Needs a window and --fixed-fps 60:
+##   ./play.sh --fixed-fps 60 --script res://tools/knockdown_strip.gd -- --out /tmp/strip.jpg --gap 1.8
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const PPM := 88.0
@@ -14,23 +15,26 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var out := "/tmp/knockdown_strip.jpg"
+	var gap := 3.0
 	var args := OS.get_cmdline_user_args()
 	for i in args.size() - 1:
 		if args[i] == "--out":
 			out = args[i + 1]
+		elif args[i] == "--gap":
+			gap = float(args[i + 1])
 	root.size = Vector2i(1280, 720)
 	physics_interpolation = false
 	seed(3801)
 	var arena: Node3D = MATCH.instantiate()
 	arena.player_count = 2
 	arena.bot_seats.assign([])
-	(arena.get_node("Glade/SpawnP1") as Node3D).position.x = -1.6
+	(arena.get_node("Glade/SpawnP1") as Node3D).position.x = 1.4 - gap
 	(arena.get_node("Glade/SpawnP2") as Node3D).position = Vector3(1.4, 0.2, 0)
 	root.add_child(arena)
 	arena.get_node("Overlay").visible = false
 	var thrower: ActiveRagdollFighter = arena.fighters[0]
 	var victim: ActiveRagdollFighter = arena.fighters[1]
-	victim.facing = -1
+	victim.facing = 1 if "--away" in args else -1
 	var camera: Camera3D = arena.camera
 	camera.set_physics_process(false)
 	# Draw only the frames that are saved.
@@ -62,6 +66,12 @@ func _run() -> void:
 		var k: int = (tick - hit - 5) / 4
 		if k >= 8:
 			break
+		var line := "[STRIP] +%d" % (tick - hit)
+		var trunk := victim.bodies.Head.global_position - victim.pelvis.global_position
+		for arm: String in ["L", "R"]:
+			var hand: Vector3 = victim.bodies["LowerArm" + arm].to_global(Vector3.DOWN * 40 * ActiveRagdollFighter.PX)
+			line += "  hand %s %.2f" % [arm, (hand - victim.pelvis.global_position).dot(trunk) / trunk.length_squared()]
+		print(line)
 		RenderingServer.force_draw()
 		var shot := root.get_texture().get_image()
 		shot.convert(Image.FORMAT_RGB8)
