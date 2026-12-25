@@ -138,8 +138,8 @@ def fuse(shells, centers, scale, names, knee, rise, voxel=1.1, smooth=6, swell=0
         mesh.materials.append(mat)
         mesh.polygons.foreach_set('use_smooth',[True]*len(mesh.polygons))
         uv = mesh.uv_layers.new()
-        # One tile along: the shader cuts hair strands out of UVs below zero.
-        flat = np.stack([1+(co[used][:,0]-co[used][:,1])/scale/90,co[used][:,2]/scale/90],1)
+        # Stay within -.5 to 1.5. The shaders keep other tiles for hair and hat.
+        flat = np.stack([.5+(co[used][:,0]-co[used][:,1])/scale/90,co[used][:,2]/scale/90],1)
         index = np.empty(len(mesh.loops),int)
         mesh.loops.foreach_get('vertex_index',index)
         uv.data.foreach_set('uv',flat[index].astype(np.float32).ravel())

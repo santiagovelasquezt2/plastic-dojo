@@ -737,7 +737,7 @@ def leg(s,side):
          (366,16,16,25*s),(366,10,10,25*s),(365,9,9,25*s)],1,warp=crease)
     loft(shin,'AnkleStem',material('Peg','#946436',.56),[(365,9,9,25*s),(372,6,6,26*s),
          (374,5,5,26*s),(375,4,4,26*s),(378,4,4,26*s)],2)
-    joint(foot,'Ankle',material('Ankle','#a37c55',.5),7,44,1.2,side,(7*s,383-KNEE,-4))
+    joint(foot,'Ankle',mitt,7,44,1.2,side,(7*s,383-KNEE,-4))
 
     slip_on(foot,s)
 
@@ -757,7 +757,7 @@ def slip_on(foot,s):
             y += .14*(420-y)*min(1,max(0,(y-386)/8))
         return x,y,z
 
-    loft(foot,'Instep',skin,[(386,6,7,26*s),(391,7.7,9,26*s),
+    loft(foot,'Instep',skin if kit else mitt,[(386,6,7,26*s),(391,7.7,9,26*s),
          (395,8,10,26*s),(401,9,12,27*s,2)],2,24,low)
     loft(foot,'Slipper',shoe,[(391,8.2,10,26*s),(395,10.2,12,26*s),
          (400,12,15.5,27*s,3),(405,15.2,20,30*s-1,8),(412,16.8,24,31*s-2,11),
@@ -1417,7 +1417,7 @@ def fuse_trousers():
     uv = cloth_mesh.uv_layers.new()
     for loop in cloth_mesh.loops:
         u = co[loop.vertex_index]
-        uv.data[loop.index].uv = (1+(u[0]-u[1])/90,u[2]/90)
+        uv.data[loop.index].uv = (.5+(u[0]-u[1])/90,u[2]/90)
     skin = bpy.data.objects.new('TrouserSkin',cloth_mesh)
     bpy.context.collection.objects.link(skin)
     skin.parent = pelvis
@@ -1727,5 +1727,5 @@ for build in args.slots:
         bpy.context.view_layer.update()
         names = {1:('Yoke','Breeches','Flare'),3:(None,'Tights','Leggings'),4:('Seat','Breeches','Gather')}[slot]
         shells = [ob for ob in bpy.context.scene.objects if ob.name.startswith(tuple(n for n in names if n))]
-        cloth_fuse.fuse(shells,centers,SCALE,names,KNEE,258,swell=.25 if slot == 4 else 0)
+        cloth_fuse.fuse(shells,centers,SCALE,names,KNEE,258,smooth=8 if slot == 1 else 6,swell=(.35,0,0,.25)[slot-1])
     export(slot,'fighter_p2_duel.glb' if kit else f'fighter_p{slot}.glb')

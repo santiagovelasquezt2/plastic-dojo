@@ -180,6 +180,7 @@ def sweep(parent,name,mat,keys,axis=(1,0,0),steps=4,n=12,flute=0):
 
 ink = material('Socket umber', '#69402b', .43)
 skin = material('Honey vinyl', '#c79661', .333)
+limb = material('Honey vinyl', '#dc9a45', .333) # G 40.75: arms and shins are yellower than the head.
 bronze = material('Foot patina', '#a05b22', .415)
 whisker = material('Whisker', '#efd5ca', .429)
 amber = material('Golden temple', '#bb884f', .46)
@@ -187,7 +188,7 @@ ivory = material('Ivory hair', '#f7dfbf', .375)
 tooth = material('Enamel', '#ccb1a9', .479)
 gum = material('Gums', '#854639', .46)
 cream = material('Cream jacket', '#ead8cc', .36)
-pants = material('Ivory trousers', '#eed6bf', .43)
+pants = material('Ivory trousers', '#f6e0c9', .43)
 seam = material('Recesses', '#88664f', .44)
 band = material('Waist binding', '#90774a', .36)
 green = material('Olive panels', '#637321', .39)
@@ -536,7 +537,7 @@ def jacket():
               (0,y,z+.55,1.1),(5,y,z,1.05),(6,y,z,.3)],axis=(0,1,0))
 
     loft(pelvis,'Seat',pants,[(236,23,16),(240,27,18),(250,30,20),
-         (256,28,15.5),(263,25,13.5),(269,14,11),(273.5,5,7)],3,28,
+         (256,28,15.5),(263,25,13.5),(269,17,11),(272,11,9),(273,5,6)],3,28,
          lambda x,y,z,a: (x,y,z-1.7*sin(a*6+.26*y)*sin((y-236)*.085)))
     for phase in (0, pi):
         strand = []
@@ -589,10 +590,10 @@ def arm(s,side):
         (231,10.6,10.6,52.2*s),(234.6,10.3,10.3,52.8*s),(235.4,9.6,9.6,52.9*s),(234,8.4,8.4,52.8*s)],2,20,
         rumple,caps=())
     loft(lower,'CuffHollow',ink,[(234.6,8.5,8.5,52.8*s),(230,7,7,52.2*s)],1,20,rumple,caps=(-1,))
-    loft(lower,'Forearm',skin,[(229,6.4,6.4,52*s),(236,6.9,6.9,53*s),
+    loft(lower,'Forearm',limb,[(229,6.4,6.4,52*s),(236,6.9,6.9,53*s),
         (247,6.3,6.3,55*s,1),(251,6.3,6.3,55*s,2)],2)
     # The shared fist with the old man's thinner fingers and raised tendons.
-    fist_fit.fit(hand,s,SCALE,skin,socket_mat=ink,opening=44,bony=True,
+    fist_fit.fit(hand,s,SCALE,limb,socket_mat=ink,opening=44,bony=True,
                  axis=centers[lower]-centers[hand])
 
 
@@ -609,8 +610,8 @@ def leg(s,side):
         front = .5+.5*cos(a)
         v = y+.67*x*s
         w = y-.77*x*s
-        f = (1.9*exp(-((v-288)/4.6)**2)-1.4*exp(-((v-295)/4)**2)
-             + 1.7*exp(-((w-298)/4)**2)-1.1*exp(-((w-303.5)/3.4)**2))*front
+        f = (2.7*exp(-((v-288)/4.6)**2)-2.1*exp(-((v-295)/4)**2)
+             + 2.4*exp(-((w-298)/4)**2)-1.7*exp(-((w-303.5)/3.4)**2))*front
         f += .55*sin(4*a+.05*y)-1.6*exp(-((x*s+7-.49*(y-262))/4)**2-((y-269)/15)**2)*front
         f *= 1-.9*exp(-((y-KNEE)/5)**2)
         return x+f*sin(a),y,z+f*cos(a)
@@ -623,10 +624,10 @@ def leg(s,side):
     loft(shin,'ShinCuff',pants,[(KNEE,11.2,11.6,21*s),(312.5,10.9,11.3,21*s),(315.5,9.6,9.9,21*s),
          (317,9.2,9.4,21*s),(318.4,9.1,9.2,21*s),(319.3,8.2,8.2,21*s),(318.2,6.9,6.9,21*s)],2,24,
          lambda x,y,z,a:(x*(1+.02*sin(9*a)*min(1,(y-KNEE)/5)),y+.5*sin(3*a+s)*min(1,(y-KNEE)/5),z),caps=(-1,))
-    loft(shin,'Shank',skin,[(316,6.6,6.7,21*s,.6),(323,5.8,6.1,21.2*s,.8),
+    loft(shin,'Shank',limb,[(316,6.6,6.7,21*s,.6),(323,5.8,6.1,21.2*s,.8),
          (339,4.6,5.1,22*s,.8),(362,3.9,4.2,24*s),(373,4.9,5,25*s),
          (377,6.65,6.6,25*s),(378,4,4,26*s)],3,28)
-    joint(foot,'Ankle',skin,6.45,49,.85,side,(5*s,67,-1))
+    joint(foot,'Ankle',limb,6.45,49,.85,side,(5*s,67,-1))
     loft(foot,'Instep',bronze,[(387,5.4,6,26*s),(391,6.9,9,26*s),
          (398,8,14,27*s,4),(405,11,18,29*s,9),(411,12,18,30*s,10),
          (415,11,17,30*s,10),(416.9,8,14,30*s,10)],3,36)
@@ -699,7 +700,7 @@ def bake_recesses():
                     light *= 1-.49*exp(-((y-164)/8.4)**2-(v.co.x/(24*SCALE))**2)
                 elif ob.parent.name.startswith('UpperArm'):
                     light += .37*(1-light)
-            elif ob.active_material in (pants, skin, bronze, green):
+            elif ob.active_material in (skin, bronze, green):
                 light *= rng.uniform(.81, 1.0)
             if ob.name == 'PaintedFace':
                 # Bounce within the sockets keeps the closed eyelids visible.
@@ -755,3 +756,6 @@ for node in centers:
 bpy.ops.export_scene.gltf(filepath=str(OUT/'master_bao.glb'), export_format='GLB',
     export_apply=True, export_yup=True, export_animations=False, export_cameras=False,
     export_lights=False, export_texcoords=True, export_vertex_color='ACTIVE')
+# The editor tints both skins by one finish name.
+glb = OUT/'master_bao.glb'
+glb.write_bytes(glb.read_bytes().replace(b'"Honey vinyl.001"',b'"Honey vinyl"    '))
