@@ -321,13 +321,13 @@ def shoe_boot(g):
     keys = [(-.070, 0, .022, -.130, -.180), (-.054, 0, .042, -.090, FLOOR), (-.020, 0, .048, -.066, FLOOR),
             (.025, 0, .048, -.078, FLOOR), (.070, 0, .051, -.110, FLOOR), (.125, 0, .057, -.130, FLOOR),
             (.180, -.002, .056, -.142, FLOOR), (.196, -.003, .052, -.146, FLOOR)]
-    # One boot: the shaft grows out of the shoe, flares and closes round the shin.
+    # One boot: a straight shaft in line with the heel that closes round the shin.
     parts = [body(g, black, keys, flat=.3), loft(g, 'Shaft', black, [
-        (-.13, .044, .054, 0, .002), (-.09, .045, .052, 0, -.004), (-.05, .049, .055, 0, -.008),
-        (-.01, .055, .062, 0, -.010), (.026, .059, .066, 0, -.010), (.034, .050, .056, 0, -.010),
-        (.030, .034, .038, 0, -.006)], 3, 24)]
+        (-.14, .048, .066, 0, .000), (-.09, .049, .063, 0, -.004), (-.05, .050, .061, 0, -.008),
+        (-.01, .051, .061, 0, -.011), (.026, .052, .062, 0, -.013), (.034, .045, .054, 0, -.013),
+        (.030, .034, .038, 0, -.008)], 3, 24)]
     fuse(parts, black, .0036, 4, 2800, 'Upper')
-    sweep(g, 'Cuff', fold, [(.0605*sin(a), .022, -.010+.0675*cos(a), .010, .004) for a in np.linspace(-pi, pi, 25)],
+    sweep(g, 'Cuff', fold, [(.0530*sin(a), .022, -.013+.0630*cos(a), .010, .004) for a in np.linspace(-pi, pi, 25)],
           axis=(0, 1, 0), steps=1, n=8, caps=False)
     sole(g, trim, keys, FLOOR, -.171, .005)
     band(g, trim, keys, .058, .017, .0055, -1.7, 1.7, .004)
@@ -397,7 +397,7 @@ foot(5, lambda g: pointed(g, mat('Black', '#141117', .3), mat('BlackDark', '#0c0
                           mat('BlackSkin', '#7b4f37')))
 foot(6, slide)
 foot(7, plain_sock('#b0a5a9', 'PaleSock', .36))
-foot(8, bare_foot('#8f6446', 'TanBare'))
+foot(8, bare_foot('#835f52', 'TanBare'))
 foot(9, plain_sock('#343136', 'Charcoal'))
 foot(10, plain_sock('#33528a', 'BlueSock', .26))
 foot(11, bare_foot('#94713f', 'GoldBare'))

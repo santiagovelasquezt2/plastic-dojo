@@ -67,12 +67,12 @@ def waistband(parent, mat, waist=.142, y=.034, h=.013, z=.103):
         (y+h*.8, waist+.006, z+.001), (y+h, waist, z-.004)], steps=2, n=56)
 
 
-def cord(parent, mat, tilt=.020, y=.004, w=.0052):
+def cord(parent, mat, tilt=.020, y=.004, w=.0066):
     # Lies on the yoke at every height instead of standing off at the hips.
     keys = []
     for a in np.linspace(-pi, pi, 33):
         h = y-tilt*sin(a)
-        wide, deep = (float(np.interp(h, (-.025, .02, .05), v))+.0035 for v in ((.158, .151, .143), (.102, .106, .100)))
+        wide, deep = (float(np.interp(h, (-.025, .02, .05), v))+.0035 for v in ((.166, .157, .147), (.108, .109, .101)))
         keys.append((wide*sin(a), h, deep*cos(a), w))
     return sweep(parent, 'Cord', mat, keys, axis=(0, 1, 0), steps=2, n=8, caps=False)
 

@@ -49,7 +49,7 @@ def finish(piece, g):
             copy.parent = icon
             for v in copy.data.vertices:
                 v.co.x += side*x*(.86 if joint != 'Torso' else 1)
-                v.co.z = min(v.co.z+y, .318)
+                v.co.z = v.co.z+y if ob.name.startswith('Collar') else min(v.co.z+y, .318)
                 # Reference's icons slope from the collar, taper to the waist and splay the arms.
                 out, up = abs(v.co.x), v.co.z
                 if joint == 'Torso':
@@ -565,17 +565,18 @@ def top12():
     linen = material(piece+' linen', '#bdbbb6', .48)
     sash = material(piece+' sash', '#17130f', .45)
     skin = material(piece+' skin', '#6e4732', .4)
-    JACKET.skin(g['Torso'], 'Body', ochre, -.012, .314, 56, 42)
+    JACKET.skin(g['Torso'], 'Body', ochre, .010, .314, 56, 42)
     neck(g['Torso'], skin)
-    panel(JACKET, g['Torso'], 'Shirt', linen, [(.15, -.008, .0), (.22, -.058, .048), (.285, -.084, .078),
-          (.31, -.072, .068)], .006)
+    # A deep V, open almost to the sash.
+    panel(JACKET, g['Torso'], 'Shirt', linen, [(.112, -.006, .0), (.15, -.040, .030), (.22, -.080, .070),
+          (.285, -.104, .096), (.31, -.098, .090)], .006)
     panel(JACKET, g['Torso'], 'Chest', skin, [(.262, -.006, .004), (.29, -.026, .024), (.312, -.036, .034)], .009)
     # crossover: the figure's right side passes over the left
-    for keys, off in [([(-.082, .31), (-.056, .24), (-.008, .166), (.05, .09), (.108, .034)], .012),
-                      ([(.074, .31), (.05, .24), (.006, .168)], .009)]:
+    for keys, off in [([(-.106, .31), (-.086, .24), (-.040, .155), (.020, .095), (.078, .062)], .012),
+                      ([(.098, .31), (.078, .24), (.032, .155), (.002, .118)], .009)]:
         JACKET.line(g['Torso'], 'Lapel', fur if off < .01 else ochre, keys, .017, .007, off, n=12)
-    JACKET.line(g['Torso'], 'Lapel edge', fur, [(-.098, .306), (-.074, .24), (-.026, .166), (.03, .09),
-                (.09, .036)], .006, off=.014)
+    JACKET.line(g['Torso'], 'Lapel edge', fur, [(-.122, .306), (-.104, .24), (-.058, .155), (.004, .090),
+                (.070, .054)], .006, off=.014)
 
     def tuft(x, y, z, w, h):
         return (x, y, z, w, h)

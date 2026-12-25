@@ -48,6 +48,7 @@ const TAB_NAMES := ["Head", "Top", "Hand", "Legs", "Foot", "Eyes", "Hair"]
 const ICON_TURN := {
 	TOP: {4: Vector3(.08, -.62, 0), 5: Vector3(.08, -.62, 0), 6: Vector3(.08, -.7, 0),
 		10: Vector3(.08, -.7, 0), 11: Vector3(.08, -.7, 0), 17: Vector3(.08, -.62, 0)},
+	EYES: {7: Vector3(.09, .60, 0)},
 	HAIR: {1: Vector3(.12, 3.2, 0), 4: Vector3(.12, -1.15, -.5), 5: Vector3(.58, 0, .42),
 		7: Vector3(.17, -.36, .03), 10: Vector3(.05, -.36, -.03), 13: Vector3(.10, -.36, -.36),
 		14: Vector3.ZERO, 18: Vector3(.12, -.36, .02)},
@@ -56,29 +57,18 @@ const ICON_TURN := {
 const ICON_BOX := [Vector2(106, 81), Vector2(100, 73), Vector2(88, 69), Vector2(62, 74), Vector2(90, 69),
 	Vector2(94, 78), Vector2(98, 74)]
 ## The original's icons are darker than the worn part by a different amount each.
+## One brightness each: a hue shift here would also tint skin and trim.
 const ICON_SHADE := {
-	EYES: {1: Color(1.28, 1.29, 1.16), 3: Color(1.49, 1.53, 1.53)},
-	FEET: {1: Color(0.92, 0.93, 0.86), 2: Color(1.02, 1.10, 1.14), 3: Color(0.82, 0.82, 0.82),
-		4: Color(0.73, 0.71, 0.80), 6: Color(0.95, 0.94, 0.75), 7: Color(0.81, 0.82, 0.80),
-		8: Color(0.93, 0.90, 0.83), 9: Color(0.83, 0.84, 0.80), 10: Color(0.85, 0.81, 0.75),
-		12: Color(0.91, 1.07, 0.86), 14: Color(0.61, 0.54, 0.64)},
-	HAIR: {1: Color(1.38, 1.27, 0.98), 2: Color(1.53, 1.53, 1.16), 3: Color(1.05, 1.27, 1.08),
-		4: Color(0.84, 0.91, 0.91), 5: Color(1.04, 1.37, 1.53), 6: Color(1.42, 1.44, 1.26),
-		7: Color(1.10, 1.17, 1.37), 8: Color(0.92, 0.91, 0.91), 9: Color(0.95, 0.93, 0.91),
-		10: Color(0.80, 0.80, 0.80), 11: Color(1.40, 1.53, 1.26), 18: Color(1.11, 1.30, 1.22)},
-	HANDS: {0: Color(1.07, 1.10, 1.07), 2: Color(1.08, 1.07, 0.98), 3: Color(1.10, 1.07, 1.15),
-		4: Color(0.88, 0.91, 0.99), 5: Color(1.07, 1.06, 1.09), 6: Color(0.96, 0.94, 0.88),
-		7: Color(1.13, 1.11, 0.93), 8: Color(1.43, 1.19, 1.45), 11: Color(0.72, 0.69, 0.70)},
-	LEGS: {1: Color(1.30, 1.31, 1.28), 2: Color(0.89, 1.20, 1.14), 3: Color(1.53, 1.53, 1.53),
-		4: Color(0.44, 0.44, 0.48), 5: Color(0.88, 0.89, 0.92), 6: Color(0.62, 0.54, 0.93),
-		7: Color(1.30, 1.36, 1.36), 8: Color(0.57, 0.53, 0.81), 9: Color(0.80, 0.74, 0.67),
-		10: Color(0.78, 0.77, 0.94), 11: Color(0.93, 0.79, 0.85), 14: Color(1.22, 1.00, 0.93),
-		15: Color(0.97, 1.08, 0.91), 18: Color(1.15, 1.15, 1.15)},
-	TOP: {1: Color(1.00, 1.04, 1.11), 2: Color(0.96, 1.16, 1.22), 4: Color(0.61, 0.53, 0.54),
-		5: Color(0.85, 0.85, 0.88), 6: Color(0.79, 0.66, 0.73), 8: Color(0.81, 0.79, 0.79),
-		9: Color(0.93, 1.11, 1.03), 10: Color(0.77, 0.88, 0.70), 11: Color(0.79, 0.77, 0.83),
-		13: Color(1.37, 1.42, 1.15), 15: Color(1.04, 1.06, 1.36), 17: Color(1.53, 1.53, 1.40),
-		18: Color(0.92, 0.88, 0.96), 23: Color(1.12, 1.13, 1.16)},
+	EYES: {1: 1.27, 3: 1.51},
+	FEET: {1: 0.92, 2: 1.07, 3: 0.82, 4: 0.72, 6: 0.90, 7: 0.81, 8: 0.91, 9: 0.83, 10: 0.81, 12: 0.99,
+		14: 0.59},
+	HAIR: {1: 1.24, 2: 1.44, 3: 1.15, 4: 0.88, 5: 1.20, 6: 1.41, 7: 1.15, 8: 0.91, 9: 0.93, 10: 0.80,
+		11: 1.40, 18: 1.24},
+	HANDS: {0: 1.09, 2: 1.07, 3: 1.09, 4: 0.90, 5: 1.07, 6: 0.94, 7: 1.09, 8: 1.25, 11: 0.70},
+	LEGS: {1: 1.30, 2: 1.05, 3: 1.53, 4: 0.45, 5: 0.89, 6: 0.63, 7: 1.34, 8: 0.55, 9: 0.75, 10: 0.78,
+		11: 0.83, 14: 1.01, 15: 1.01, 18: 1.15},
+	TOP: {1: 1.03, 2: 1.07, 4: 0.54, 5: 0.85, 6: 0.78, 8: 0.80, 9: 1.04, 10: 0.85, 11: 0.79, 13: 1.32,
+		15: 1.07, 17: 1.50, 18: 0.89, 23: 1.13},
 }
 static var _library := {}
 const TOP_TINT := {1: "ac744c", 3: "74442e", 5: "e8e2e2", 8: "c18a33", 9: "241c20",
@@ -294,7 +284,7 @@ static func _top(index: int) -> Node3D:
 
 
 static func _legs(index: int) -> Node3D:
-	var donor: int = [P1, P2, P3, P1, P4, P4, P2, BAO, BAO, BAO, P2, P2, -1, P3, P1, P4, BAO, -1, P3][index]
+	var donor: int = [P1, P2, P3, P1, P4, P4, P2, BAO, P1, P1, P2, P2, -1, P3, P1, P4, P1, -1, P3][index]
 	var legs := _segment(donor, "Pelvis")
 	for joint in ["Torso", "FootL", "FootR"]:
 		_socket(legs.find_child(joint, true, false))
@@ -313,7 +303,7 @@ static func _legs(index: int) -> Node3D:
 static func _hand(index: int, side: String, base: int) -> Node3D:
 	var donor: int = [BAO if base == BAO else P1, P3, P1, P1, P1, P1, P1, P1, P1, -1, -1, P1][index]
 	var hand := _segment(donor, "Hand" + side)
-	var tint := {1: "c6bcc4", 2: "5f4434", 3: "151114", 4: "a87650", 5: "80604f", 6: "7a5238", 7: "251a2b", 8: "527a22", 11: "942f18"}
+	var tint := {1: "c6bcc4", 2: "5f4434", 3: "151114", 4: "a87650", 5: "80604f", 6: "7a5238", 7: "251a2b", 8: "527a22", 11: "84503e"}
 	if tint.has(index):
 		_paint(hand, tint[index])
 	return hand
