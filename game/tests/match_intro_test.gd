@@ -81,7 +81,7 @@ func _four() -> void:
 		if seat == 0:
 			# An attack does nothing. Triggers plus sticks pose.
 			var hp: float = arena.fighters[1].health
-			_tap(arena, KEY_F)
+			_tap(KEY_F)
 			await physics_frame
 			await physics_frame
 			_check(arena.fighters[0].action == &"" and arena.fighters[1].health == hp, "attacks wait for Go")
@@ -107,13 +107,9 @@ func _four() -> void:
 	arena.free()
 
 
-func _tap(_arena_node: Node, key: Key) -> void:
-	for down in [true, false]:
-		var event := InputEventKey.new()
-		event.keycode = key
-		event.physical_keycode = key
-		event.pressed = down
-		root.push_input(event)
+func _tap(key: Key) -> void:
+	_hold(key, true)
+	_hold(key, false)
 
 
 func _pair() -> void:
@@ -166,7 +162,9 @@ func _hold(key: Key, down: bool) -> void:
 	event.keycode = key
 	event.physical_keycode = key
 	event.pressed = down
-	root.push_input(event)
+	# The router believes only keys the engine also sees as held.
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 ## A pose still held at "Go!" must not take the controls away.
