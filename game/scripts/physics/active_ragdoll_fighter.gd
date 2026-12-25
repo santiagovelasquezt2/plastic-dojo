@@ -4248,7 +4248,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	var planted := _motion.lead_planted() if lead else _motion.rear_planted()
 	if _motion.clip == Motion.WHIP and absf(_axis) < .05:
 		planted = true
-	if not lead and (_strike == &"kick_heavy" and not _flying or _strike == &"punch_heavy" and _motion.tick <= 11 or (action == &"throw" and _throw_take < 0)):
+	if not lead and (_strike == &"kick_heavy" and not _flying or _strike == &"punch_heavy" and _motion.tick <= 11 or (action == &"throw" and _throw_take < 0 and frame >= 6)):
 		planted = true
 	if _strike == Motion.COMBO or (_strike == &"kick_heavy" and not _flying):
 		planted = not action.ends_with("kick") or body != _limb()
