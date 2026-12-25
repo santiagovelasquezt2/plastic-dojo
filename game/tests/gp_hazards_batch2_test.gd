@@ -138,9 +138,14 @@ func _bounds() -> void:
 			flyer.free()
 			_check("open_side/%d" % side, not stage.has_node("Walls") and hit.is_empty(), hit)
 			for height in [0.5, 2.5, 8.5, 11.5]:
+				# The cliffs are rock up to their tops, as drawn, and only the air
+				# above them is open (compare/fp1224/map-bounds/v4, 5bfIZyc1oE0 f_00098).
 				var far := Vector3(side * (stage.kill_x + 4.0), height, 0)
-				_check("open_side/%d/%s" % [side, height], _ray(stage.to_global(Vector3.UP * height),
-					stage.to_global(far), 0xFFFFFFFF & ~(2 | ActiveRagdollFighter.ONE_WAY_SOLID)).is_empty())
+				var cliff: float = stage._point(stage.SHELVES[&"LeftCliff" if side < 0 else &"LowerRight"][0], 0).y
+				var past := _ray(stage.to_global(Vector3.UP * height), stage.to_global(far),
+					0xFFFFFFFF & ~(2 | ActiveRagdollFighter.ONE_WAY_SOLID))
+				_check("open_side/%d/%s" % [side, height], past.is_empty() if height > cliff
+					else past.get("collider") == stage.get_node("Floor"), past)
 		else:
 			_check("wall/%d" % side, hit.get("collider") == stage.get_node("Walls")
 				and hit.normal.x * side < -0.99, hit)

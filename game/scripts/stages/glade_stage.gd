@@ -470,9 +470,11 @@ class Contacts:
 		for fighter: ActiveRagdollFighter in stage.get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
 			if fighter.get_world_3d() != stage.get_world_3d() or fighter.health <= 0:
 				continue
-			if rescue_tunnelled(fighter):
-				continue
-			expel_limbs(fighter, dt)
+			# Below the kill height he has fallen, and the fall counts.
+			if fighter.pelvis.global_position.y >= stage.global_position.y + stage.kill_y:
+				if rescue_tunnelled(fighter):
+					continue
+				expel_limbs(fighter, dt)
 			if stage.is_out_of_bounds(fighter.pelvis.global_position):
 				fighter.receive_hit(fighter, fighter.health, fighter.pelvis.linear_velocity, false)
 				continue

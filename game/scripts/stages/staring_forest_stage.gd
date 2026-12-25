@@ -183,5 +183,8 @@ class FloorRescue extends Node:
 		Contacts.contain_props(stage)
 		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
 			if f.get_world_3d() == stage.get_world_3d() and f.can_process() and f.health > 0:
+				# Below the kill height he has fallen, and the fall counts.
+				if stage.to_local(f.pelvis.global_position).y < stage.kill_y:
+					continue
 				if not Contacts.rescue_tunnelled(f):
 					Contacts.expel_limbs(f, dt)

@@ -390,7 +390,8 @@ func _case_damage_ko(stage: String) -> void:
 	_check(f.health == 0, "damage knocks out (hp=%d)" % f.health)
 	_check(arena.mode.scores[0] == SCORE and arena.mode.scores[1] == SCORE + 1,
 			"attacker scores one (%d/%d)" % [arena.mode.scores[0], arena.mode.scores[1]])
-	_check(arena._reset_delay > 0, "round reset scheduled")
+	# Each seat comes back by itself; the round goes on (main 788b91f4).
+	_check(arena._respawn_ticks[0] > 0 and arena._respawn_ticks[1] == 0, "only the knocked-out seat returns")
 	await _close(arena, "hp=%d scores %d/%d" % [f.health, arena.mode.scores[0], arena.mode.scores[1]])
 
 
