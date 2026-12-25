@@ -316,6 +316,33 @@ func _pose_dip(side: int) -> void:
 	var spread := [(_neck(a) - _posed(true)).x / h, (_posed(false) - _neck(a)).x / h]
 	_note("spread side=%d out_h=%s" % [side, spread])
 	_check(spread.min() >= .33, "sticks apart open the arms", [side, spread])
+	# 4FBm7 372.117 s: both arms up in a straight V.
+	ls = Vector2(-.72, .69)
+	rs = Vector2(.72, .69)
+	await _go(1.0)
+	for left in [true, false]:
+		var reach := _posed(left).distance_to(_shoulder(a, not left)) / Fighter.ARM_SPAN
+		_note("raised side=%d %s reach=%.2f" % [side, "ls" if left else "rs", reach])
+		_check(reach >= .93, "raised arm is straight", [side, left, reach])
+	# A held pose holds still from every start. Overshooting the shoulder stop
+	# used to send the arm round without end.
+	for goal: Array in [[Vector2(-.72, .69), Vector2(.60, .80)], [Vector2(-1, .05), Vector2(.60, .80)],
+			[Vector2(-.3, .95), Vector2(.3, .95)], [Vector2.LEFT, Vector2.RIGHT]]:
+		for from: Array in [[Vector2.ZERO, Vector2.ZERO], [Vector2(0, -1), Vector2(0, -1)], [Vector2(1, .3), Vector2(-1, .3)]]:
+			ls = from[0]
+			rs = from[1]
+			await _go(.5)
+			ls = goal[0]
+			rs = goal[1]
+			await _go(.8)
+			var held := [_posed(true) - _neck(a), _posed(false) - _neck(a)]
+			var still := {"worst": 0.0}
+			await _go(.8, func(_i):
+				still.worst = maxf(still.worst, maxf((_posed(true) - _neck(a)).distance_to(held[0]),
+						(_posed(false) - _neck(a)).distance_to(held[1]))))
+			if still.worst > .06:
+				_note("unsteady side=%d from=%s to=%s drift=%.3f" % [side, from, goal, still.worst])
+			_check(still.worst <= .10, "held pose is steady", [side, from, goal, still.worst])
 	ls = Vector2(0, 1)
 	rs = Vector2(0, 1)
 	await _go(1.0)

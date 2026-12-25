@@ -18,6 +18,7 @@ const POSE := [
 	["pose_spread", 40, Vector2(-.85, -.50), Vector2(1, .05)],
 ]
 var out := "/tmp"
+var trace := false  # --trace logs the arms every 4 ticks
 var arena: Node
 var pads: Node
 var outfits := ["res://scenes/characters/fighter_p3.tscn", "res://scenes/characters/fighter_p4.tscn"]
@@ -32,6 +33,7 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out = arg.trim_prefix("--out=")
+		trace = trace or arg == "--trace"
 	Engine.physics_ticks_per_second = 60
 	# Software drawing is slow. Only the captured frames are drawn.
 	RenderingServer.render_loop_enabled = false
@@ -98,6 +100,8 @@ func _shoot(a: ActiveRagdollFighter, shot: Array, px_per_m: float, posing: bool)
 		pads.simulate_motion(4, k * 2 + 1, -stick.y)
 	for i in int(shot[1]):
 		await physics_frame
+		if posing and trace and i % 4 == 0:
+			_arms(a, "%s t%d" % [shot[0], i])
 	var belt := a.pelvis.global_position
 	var foot := Vector3(belt.x, a._ground_y, belt.z)
 	view.global_position = foot + Vector3(0, .9, 360.0 / px_per_m / tan(deg_to_rad(15)))
@@ -112,4 +116,15 @@ func _shoot(a: ActiveRagdollFighter, shot: Array, px_per_m: float, posing: bool)
 	if is_instance_valid(a.carrying):
 		var c := (a.carrying.bodies.Head.global_position + a.carrying.pelvis.global_position) * .5 - belt
 		load = Vector2(c.x, c.y) / a.H
+	if posing:
+		_arms(a, shot[0])
 	print("[SAG] %s foot=%.0f,%.0f belt_H=%.3f load_H=%.2f,%.2f" % [shot[0], at.x, at.y, (belt.y - foot.y) / a.H, load.x, load.y])
+
+
+# Arm angles against their goals, and the palm from the shoulder.
+func _arms(a: ActiveRagdollFighter, label: String) -> void:
+	for arm: int in [3, 7]:
+		var palm: Vector3 = a._parts[arm + 1].to_global(Vector3.DOWN * 21 * a.PX) - a._shoulder(arm)
+		print("[ARM] %s %s upper %.0f/%.0f fore %.0f/%.0f palm %.2f m at %.0f deg" % [label, "RL"[int(arm == 7)],
+				a._parts[arm].rotation_degrees.z, rad_to_deg(a._last_angles[arm]), a._parts[arm + 1].rotation_degrees.z,
+				rad_to_deg(a._last_angles[arm + 1]), palm.length(), rad_to_deg(atan2(palm.y, palm.x))])

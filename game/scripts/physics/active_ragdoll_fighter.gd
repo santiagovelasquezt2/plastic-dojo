@@ -39,6 +39,7 @@ const CARRY_LIFT_TICKS := 13
 const ARM_UPPER := 37.5 * PX
 const ARM_LOWER := 63.7 * PX
 const ARM_SPAN := ARM_UPPER + ARM_LOWER
+const ARM_INNER := deg_to_rad(150)  # furthest a Free Pose arm rises across the body
 const ARM_STOP := deg_to_rad(168)  # inside the 175 degree shoulder stop
 const LOAD_READY := 23.0  # _grab_clock once the load is overhead
 const LOAD_LEAD := 1.2  # rad the turning couple may lead the held body
@@ -4146,7 +4147,7 @@ func _stick_pose(angles: Array[float]) -> Array[float]:
 			# Full tilt is the end of the reach on every bearing.
 			var reach := _arm_reach(arm, neck, stick.normalized())
 			var goal := neck + Vector3(stick.x, stick.y, 0) * reach - _shoulder(arm)
-			_reach_arm(angles, arm, goal, smoothstep(0, .2, stick.length()))
+			_reach_arm(angles, arm, goal, smoothstep(0, .2, stick.length()), true)
 		return angles
 	if _arm_aim != Vector2.ZERO:
 		var tilt := _arm_aim.length()
@@ -4178,7 +4179,7 @@ func _shoulder(arm: int) -> Vector3:
 # angles so neither joint can take a short cut through its stop. An overhead
 # goal can lie on either side of the stop and either way round the elbow, so
 # take the reachable solution nearest the arm, which also keeps it from flipping.
-func _reach_arm(angles: Array[float], arm: int, goal: Vector3, weight: float) -> void:
+func _reach_arm(angles: Array[float], arm: int, goal: Vector3, weight: float, open := false) -> void:
 	var side := 1 if arm == 7 else -1
 	var skew := Vector2(atan2(6, 37), atan2(5, 63.5)) * side
 	var hand := Vector2(goal.x, goal.y).limit_length(ARM_SPAN - .002)
@@ -4200,6 +4201,10 @@ func _reach_arm(angles: Array[float], arm: int, goal: Vector3, weight: float) ->
 			var tip := Stick.two_bone_tip(Vector2(upper, upper - skew.x + elbow + skew.y), ARM_UPPER, ARM_LOWER)
 			var cost := 4 * tip.distance_to(hand) / ARM_SPAN + .25 * absf(shoulder - now.x) \
 					+ .1 * absf(elbow - now.y) + (0.0 if bend == facing else .3)
+			# An open arm raised across the body jams at the stop with a bent
+			# elbow. Send it round its own outer side.
+			if open and turn * side < -ARM_INNER:
+				cost += 3.0
 			if cost < least:
 				least = cost
 				best = Vector2(shoulder, elbow)
@@ -4827,6 +4832,9 @@ func _balance(dt: float) -> void:
 		_motion.clip == Motion.CARRY or _motion.clip == Motion.PROP_THROW or turning_staff)
 	var reaching := (_posture.y > 0 and _posing_stance()) or _arm_aim != Vector2.ZERO \
 			or _pose_left != Vector2.ZERO or _pose_right != Vector2.ZERO
+	# An undamped forearm carries the shoulder past its stop, and the arm then
+	# goes round and round.
+	var posing := _pose_left != Vector2.ZERO or _pose_right != Vector2.ZERO
 	var mean := Vector3.ZERO
 	for i in _parts.size():
 		var body := _parts[i]
@@ -4871,7 +4879,7 @@ func _balance(dt: float) -> void:
 		var drive := Vector3.ZERO
 		if not distal:
 			drive = error * (420 * k) - relative * (2 * damping * sqrt(420 * k))
-		if (loaded or pressing) and forearm:
+		if (loaded or pressing or posing) and forearm:
 			# Drive the loaded forearm toward its goal. Keep the other
 			# hand under the rim without adding a second hard joint.
 			drive += (error * 680 - relative * 38).limit_length(120)
