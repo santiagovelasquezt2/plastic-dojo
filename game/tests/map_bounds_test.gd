@@ -93,7 +93,14 @@ func _tunnel(stage: Node3D, label: String, speed: float, at_x := INF) -> void:
 	_move(fighter, safe + Vector3.DOWN * 3.2, Vector3.DOWN * speed)
 	await _ticks(roundi(0.6 * hz))
 	var at := fighter.pelvis.global_position
-	_check(fighter.health == 100 and at.distance_to(safe) < 0.5,
+	var back := at.distance_to(safe) < 0.5
+	if is_finite(at_x):
+		# The tiles are pitched and slippery, so a rescued fighter may slide on.
+		# They must still be standing height above the solid, not inside it.
+		var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 12, at + Vector3.DOWN * 1.2, 1)
+		var top := root.world_3d.direct_space_state.intersect_ray(ray)
+		back = not top.is_empty() and at.y - top.position.y > 0.4 and absf(at.x - safe.x) < 1.0
+	_check(fighter.health == 100 and back,
 		"%s returns a tunnelled fighter at %.0f m/s (hp=%d at=%s)" % [label, speed, fighter.health, at])
 	fighter.free()
 	await physics_frame
