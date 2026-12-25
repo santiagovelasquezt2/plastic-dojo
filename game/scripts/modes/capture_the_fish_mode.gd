@@ -8,7 +8,8 @@ const GOALS := {
 	&"WhaleRestaurant": Vector3(-183.0 / 38, 21.0 / 38, 0),
 	&"LionTemple": Vector3(5.1, 4.6, PI / 2),
 	&"Windmill": Vector3(-1.6, 4.2, 0),
-	&"Village": Vector3(5.7, 2.7, PI / 2),
+	# Mid-upper trunk. The rim keeps 2.4 H above the rock mound below it.
+	&"Village": Vector3(5.7, 3.5, PI / 2),
 	&"Glade": Vector3(1.46, 3.04, 0),
 	# Ninja Hideout has no entry, by intent. The reference bowl is on the left
 	# face of the left cliff, below the ledge, with its mouth to the left over

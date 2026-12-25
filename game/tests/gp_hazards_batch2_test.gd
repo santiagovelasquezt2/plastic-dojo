@@ -13,10 +13,11 @@ const SEGMENTS := [
 	["Floor",220,317,264,328], ["Floor",304,330,409,330], ["Floor",516,241,639,241],
 	["Beam",234,201,372,201]],
 	[["Floor",49,255,92,267], ["Floor",92,267,127,283], ["Floor",127,283,154,292],
-	["Floor",154,292,358,288], ["Floor",358,288,538,281], ["Floor",538,281,608,270]],
+	["Floor",154,292,358,288], ["Floor",358,288,490,282.88],
+	["Floor",490,282.88,528,259.2], ["Floor",528,259.2,552,246], ["Floor",552,246,608,240]],
 	[["Floor",73,325,504,325],
 	 ["LeftRoof",0,157,102,204], ["RightRoof",475,207,640,147]],
-	[["Floor",205,318,277,318], ["Floor",282,316,359,311], ["Floor",362,310,401,310],
+	[["Floor",205,318,277,318], ["Floor",282,316,359,311], ["Floor",362,310,401,310], ["Floor",401,310,469,310],
 	["LeftCliff",116,249,211,249], ["LowerLeft",210,179,281,183], ["UpperLeft",208,74,292,80],
 	["LowerRight",379,224,519,224], ["UpperRight",351,134,499,134],
 	["LeftBar",295,106,309,109], ["RightBar",325,112,348,117]]
@@ -124,11 +125,17 @@ func _bounds() -> void:
 	# Ninja Hideout has open sky past both outer cliffs: N3 (5bfIZyc1oE0
 	# B 4500, about 75 s) on the left, 4E_mzoBrWxg 303 s on the right. Only
 	# the fall scores there (B 4601-4607). The other three arenas have ends.
-	var open := index == 3
 	for side in [-1, 1]:
-		var end := Vector3(side * stage.kill_x, 5.5, 0)
+		# The Hideout is open: no wall in the air, and no KO before the fall.
+		var open := &"OPEN_LIMIT" in stage
+		var end := Vector3(side * (stage.OPEN_LIMIT if open else stage.kill_x), 5.5, 0)
 		var hit := _ray(stage.to_global(Vector3.UP * 5.5), stage.to_global(end), 1)
 		if open:
+			_check("open_air/%d" % side, hit.is_empty(), hit)
+			var flyer := _spawn(stage.to_global(Vector3(side * (stage.kill_x + 0.6), 5.5, 0)))
+			await _wait(4)
+			_check("flight/%d" % side, flyer.health == 100, flyer.pelvis.global_position)
+			flyer.free()
 			_check("open_side/%d" % side, not stage.has_node("Walls") and hit.is_empty(), hit)
 			for height in [0.5, 2.5, 8.5, 11.5]:
 				var far := Vector3(side * (stage.kill_x + 4.0), height, 0)
@@ -137,7 +144,7 @@ func _bounds() -> void:
 		else:
 			_check("wall/%d" % side, hit.get("collider") == stage.get_node("Walls")
 				and hit.normal.x * side < -0.99, hit)
-		var escaped := _spawn(stage.to_global(end + Vector3.RIGHT * side * 0.1))
+		var escaped := _spawn(stage.to_global(Vector3(side * (stage.kill_x + 0.1), 5.5, 0)))
 		var ko := []
 		escaped.impact.connect(func(dead): ko.append(dead))
 		await _wait(4)
@@ -209,7 +216,12 @@ func _deck(label: String, p: Vector3) -> void:
 		if speed == 0:
 			f.press(&"jump", Vector2(0, -1))
 			await _wait(24)
-			_check("drop/" + label, f.pelvis.global_position.y < p.y, f.pelvis.global_position)
+			if label == "LeftCliff":
+				# Solid rock: asking to drop must not send anyone into the void.
+				var hip := f.pelvis.global_position.y - p.y
+				_check("rock/" + label, f.health == 100 and hip > 0.5 and hip < 1.0, hip)
+			else:
+				_check("drop/" + label, f.pelvis.global_position.y < p.y, f.pelvis.global_position)
 		f.free()
 
 
@@ -403,6 +415,13 @@ func _fall(side: int) -> void:
 
 func _park() -> void:
 	for side in [-1, 1]:
+		# Under the eave a fighter lands on the paving, as at K 517 and K 600.
+		var recess := _point(92 if side < 0 else 485, 325)
+		var stander := _spawn(recess + Vector3.UP * 0.24)
+		await _wait(35)
+		_check("recess/%d" % side, stander.grounded and not stander._on_deck
+			and absf(stander.pelvis.global_position.y - recess.y - 0.795) < 0.10, stander.pelvis.global_position)
+		stander.free()
 		# No bench under the eaves (vI8rW2C8cbY 35 s; research city_park_1.jpg):
 		# a body released at the old seat stands on the paving.
 		var seat := _point(87 if side < 0 else 490, 303)
