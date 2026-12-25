@@ -150,7 +150,8 @@ def joint(driver, name, mat, radius, opening, wall, side='', axis=(0,1,0)):
             unit = radial*sin(a) - t*cos(a)
             row.append(pivot + radii*unit + unit*offset)
         rows.append(row)
-    grid(driver.parent, name+'Socket'+side, ink, rows)
+    # A cup in the garment's own colour cannot print a dark tear through it.
+    grid(driver.parent, name+'Socket'+side, mat if name in ('Hip','Knee','Shoulder','Elbow') else ink, rows)
 
 
 def sweep(parent,name,mat,keys,axis=(1,0,0),steps=4,n=12,flute=0):
@@ -598,7 +599,7 @@ def leg(s,side):
     thigh = part('Thigh'+side,pelvis,(16*s,HIP,0))
     shin = part('Shin'+side,thigh,(21*s,KNEE,0))
     foot = part('Foot'+side,shin,(26*s,383,0))
-    joint(thigh,'Hip',pants,13.7,77,1,side)
+    joint(thigh,'Hip',pants,12.6,77,.6,side)
     joint(shin,'Knee',pants,10.3,74,.5,side,(5*s,KNEE-HIP,0))
 
     def wrinkle(x,y,z,a):

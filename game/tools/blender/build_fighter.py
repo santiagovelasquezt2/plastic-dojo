@@ -323,8 +323,10 @@ def joint(driver, name, mat, radius, opening, wall, side='', axis=(0,1,0)):
             row.append(pivot + radii*unit + unit*offset)
         rows.append(row)
     lining = mat if name in ('Knee','Shoulder','Hip','Wrist','Elbow') else ink
-    if name == 'Neck' and slot <= 2:
+    if name == 'Neck' and slot != 3:
         lining = skin_shadow
+    if name == 'Ankle' and slot == 4:
+        lining = mat
     grid(driver.parent, name+'Socket'+side, lining, rows)
 
 
@@ -935,11 +937,15 @@ def wrap_outfit():
                  - 2.2*exp(-(x/4)**2-((y-190)/9)**2))
         if not pink:
             along = x+.7*(y-180)
-            flap = 3.13*exp(-((along-3)/4.7)**2)-3.22*exp(-((along+1)/1.68)**2)
+            flap = 3.13*exp(-((along-3)/4.7)**2)-3.22*exp(-((along+1)/2.3)**2)
             folds += flap*exp(-((y-189)/24)**4)*max(0,min(1,2.5*cos(a)))
+            # The hem closes evenly over the sash.
+            folds *= .5-.5*math.tanh((y-212)/3)
         return x,y,z+cos(a)*(.39 if pink else .94)*folds
     wrap = loft(torso,'Wrap',coat,[(161,13,13),(167,22,18),(177,35.3,21),(187,35.9,24,0,2),
-         (194,32 if pink else 32.8,22,0,2),(202,25 if pink else 30.3,19),(214,23 if pink else 28.6,17),(223,22 if pink else 24.5,16)],6,84,jacket_fold)
+         (194,32 if pink else 32.8,22,0,2),(202,25 if pink else 30.3,19),*([(214,23,17),(223,22,16)] if pink else
+          # cOZ 39.62: the tunic hangs over the sash all the way round.
+          [(212,28.9,20.5),(217.5,27.6,22.3),(219.4,26.8,22),(220,24,18)])],8,132,jacket_fold)
     # The V lies on the cloth. Above it, the same sheet hugs the neck stem, so
     # neither the inset nor the lapels stand off the shoulders from the side.
     hull = np.array([(150,10.4,13.2,0),(158,11,14.4,0),(161,13.4,14.6,0),(167,22,18,0),
@@ -956,9 +962,12 @@ def wrap_outfit():
         z = jacket_fold(x,y,rz*cos(a),a)[2] if y > 161 else rz*cos(a)
         z += cz
         origin = xyz((rx*sin(a),y,60))-centers[torso]
-        hit = cloth_tree.ray_cast(origin,Vector((0,1,0)))[0]
-        if hit is not None and hit.y < 0:
-            z = max(z,-hit.y/SCALE)
+        # Rest on the highest fold nearby, not in the trough between two.
+        for dx in (-1.2,0,1.2):
+            for dy in (-1.2,0,1.2):
+                hit = cloth_tree.ray_cast(origin+Vector((dx,0,dy))*SCALE,Vector((0,1,0)))[0]
+                if hit is not None and hit.y < 0:
+                    z = max(z,-hit.y/SCALE)
         return rx*sin(a),y,z+lift
 
     top,bottom,wide = (161.4,167.4,14.6) if pink else (162.2,183,16.2)
@@ -1082,7 +1091,7 @@ def wrap_outfit():
 
 def alternate_arm(s,side):
     bare = slot == 2
-    shell = skin if bare else coat
+    shell = skin if bare else silk if slot == 3 else coat
     upper = part('UpperArm'+side,torso,(44*s,185,0))
     lower = part('LowerArm'+side,upper,(50*s,222,0))
     x,y = (56.61,55.31,56.73)[slot-2]*s-1.67,(259.5,256.8,260.1)[slot-2]-1.6*s
@@ -1102,11 +1111,11 @@ def alternate_arm(s,side):
         def bias(u,v,z,a):
             scale = .94 if slot == 3 else 1+.046*max(0,(v-222)/30)
             return u*scale-2.06*s,v-.29*s*u+.57*sin(a*4),z*scale+cos(a)*1.48*sin(5*a+.134*v*s)
-        loft(lower,'Bell',coat,[(219.5,8.2,8.2,51*s),(222,9.8,9.8,51.5*s),
+        loft(lower,'Bell',shell,[(219.5,8.2,8.2,51*s),(222,9.8,9.8,51.5*s),
              (233,11.3,11.3,54*s),(246,15,15,x),(249.4,15.3,15.3,x)],2,24,bias,caps=(0,))
         # Cream piping on Kaito. Master Mei's mouth turns in without a trim.
         # 4FB 1070 s looks into her sleeve: a dull teal lining.
-        cuff_mouth(lower,edge if slot==4 else coat,x,251,15.6,12.2 if slot==4 else 13.4,bias,
+        cuff_mouth(lower,edge if slot==4 else shell,x,251,15.6,12.2 if slot==4 else 13.4,bias,
                    hollow=None if slot==4 else material('SleeveLining','#46605c',.5))
         loft(lower,'WristPeg',mitt,[(238,6.6,6.6,x-1.5*s),(y-6,6.6,6.6,x)],2)
     make_fist(hand,s,x,y)
@@ -1118,11 +1127,11 @@ def alternate_leg(s,side):
     foot = part('Foot'+side,shin,(26*s,383,0))
     pink = slot == 3
     joint(thigh,'Hip',cloth,13 if slot==2 else 11,80,1.1,side)
-    joint(shin,'Knee',cloth,(13.4,9.9,13)[slot-2],78,.5,side,(5*s,KNEE-HIP,0))
+    joint(shin,'Knee',cloth,(14.6,9.9,13)[slot-2],78,.5,side,(5*s,KNEE-HIP,0))
     ankle = skin if slot == 2 else material('Ankle peg','#654124',.41)
     if pink:
         ankle = material('Sandal strap','#75411e',.45)
-    joint(foot,'Ankle',ankle,6.6 if slot >= 3 else 7.3,44,1.2,side,(7*s,383-KNEE,-4))
+    joint(foot,'Ankle',ankle,6.6 if slot >= 3 else 7.3,44,1.2 if slot >= 3 else .8,side,(7*s,383-KNEE,-4))
 
     def folds(x,y,z,a):
         if slot == 2:
@@ -1148,8 +1157,8 @@ def alternate_leg(s,side):
     if slot == 2:
         loft(thigh,'PuffedLeg',cloth,[(242,15,18,15*s),(260,19.45,22,17*s-1),
              (273,18.41,19,18*s-1),(284,17.8,17,19*s-1,2),(291,18,18,20*s-1,3),
-             (302,18,18,21*s,2.6),(307,15,15,21*s,2.2)],6,36,folds,caps=(0,))
-        loft(shin,'KneeCuff',cloth,[(305,14,14,21*s-1,1.6),(313,17.55,18,22*s-1,2),
+             (302,18,18,21*s,2.6),(307,15.6,15.8,21*s,1)],6,36,folds,caps=(0,))
+        loft(shin,'KneeCuff',cloth,[(305,14.8,15,21*s-1,1),(313,17.55,18,22*s-1,2),
              (326,18,18,25*s-3,3),(334,15,15,25*s-3,2),(336,12,12,25*s-3,2)],3,24,folds,caps=(-1,))
         for i,(y,r,end,r2) in enumerate([(333,14.2,347,12.8),(347,11.3,355,10.8),
                                          (355,11.4,366,10.9),(366,9.4,377,8.4)]):
@@ -1190,15 +1199,15 @@ def alternate_leg(s,side):
              (407.1,11,16,28*s,6)],2,20,turnout)
         return
     if slot == 4:
-        loft(foot,'Instep',shoe,[(388,5,6,26*s),(390,6.5,6.5,26*s),(396,6.3,7,26*s),
-             (401.5,7,9.4,26.6*s,1),(406,10.6,15,28*s,5),(409.5,14.3,21,29*s,9),
-             (414,15.5,22,29*s,10),(416,14,21,29*s,10)],3,28,turnout)
-        loft(foot,'Sole',sole,[(415,15.7,22.4,29*s,10),(418,15.6,22.5,29*s,10),
+        loft(foot,'Instep',shoe,[(388,5,6,26*s),(390,6.5,6.5,26*s),(396,7.6,8,26*s),
+             (402,10.4,11.6,26.8*s,2),(407,13,16.6,28*s,5.5),(410.5,15,20.6,29*s,9),
+             (414.6,15.6,21.4,29*s,10),(416,14.4,20.6,29*s,10)],3,28,turnout)
+        loft(foot,'Sole',sole,[(414.2,14,21,29*s,10),(415.2,17.2,23.2,29*s,10),(418,17,23,29*s,10),
              (420,13.7,22,29*s,10)],1,24,turnout)
         return
     # The pale foot in G 41.25 has one deep split next to the big toe.
     # Sink the smaller toes into a continuous rounded forefoot.
-    loft(foot,'Instep',top,[(379.5,7,6.8,26*s),(385,8.8,8.2,26*s),(391,9.6,9.2,26*s),
+    loft(foot,'Instep',top,[(379.5,6.9,7.4,26*s),(384,8.2,9.1,26*s),(391,9.6,9.2,26*s),
          (400,11.2,14,27*s,3),(410,15.14,19,29*s,7),
          (415,16.38,20.11,29*s,8),(419,16.41,18.6,29*s,8),
          (420,15,16,29*s,7)],3,32,turnout)
@@ -1281,6 +1290,11 @@ def bake_recesses():
                 visible = len(samples)
             if slot == 2 and ob.name == 'Vest':
                 light *= .78+.22*min(1,abs(v.co.z/SCALE-70)/18)
+            if slot >= 3 and ob.active_material == coat and ob.parent == torso:
+                # Cloth tucked under the collar must not print black teeth
+                # along its edge.
+                light = max(light,.55)
+                visible = max(visible,.4*len(samples))
             if ob.name.startswith(('ElbowBall','KneeBall','HipBall','Shorts')):
                 # Hidden at rest, on show once the limb folds.
                 light = max(light,.84)
@@ -1407,6 +1421,9 @@ def export(slot):
     bpy.ops.export_scene.gltf(export_vertex_color="ACTIVE", filepath=str(OUT/f'fighter_p{slot}.glb'), export_format='GLB',
         export_apply=True, export_yup=True, export_animations=False, export_cameras=False,
         export_lights=False, export_tangents=False, export_texcoords=True)
+    # The editor tints by finish name, and Blender numbers the second Jacket.
+    glb = OUT/f'fighter_p{slot}.glb'
+    glb.write_bytes(glb.read_bytes().replace(b'"Jacket.001"',b'"Jacket"    '))
 
 
 # Reuse the same neutral rig for all four exports. Every build starts empty.
@@ -1426,6 +1443,8 @@ for slot in args.slots:
     raven = material('Hair', '#1c1009' if slot == 1 else '#200e08', .49 if slot == 1 else .501)
     lock = material('HairHigh', '#1a100b' if slot == 1 else '#1d0c07', .398 if slot == 1 else .452)
     coat = material('Jacket', ('#100a09','#b21211','#a3465e','#193ec4')[slot-1], (.391,.386,.468,.356)[slot-1])
+    # G 34: Master Mei's sleeves are a redder plastic than her rose bodice.
+    silk = material('Jacket','#b44346',.44)
     cloth = material('Trousers', ('#0c0707','#a01614','#622819','#1d40a6')[slot-1], (.416,.302,.421,.365)[slot-1])
     hinge = material('Joint', '#110b09', .50)
     edge = material('Piping', '#fde1bf', .48)
