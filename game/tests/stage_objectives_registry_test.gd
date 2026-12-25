@@ -48,6 +48,11 @@ func _run() -> void:
 		var stage: Node3D = load("res://scenes/stages/%s.tscn" % SCENES[id]).instantiate()
 		_check(stage.name == id, "%s matches the scene root name %s" % [id, stage.name])
 		stage.scale = Vector3.ONE * H
+		if id == &"Windmill":
+			# Timed against the sail contacts before they moved onto the drawn
+			# sails (cOZJkHw1MEw M1, about 107 s). 38.7 degrees keeps that
+			# timing: a sail rail sweeps the left end of this hill.
+			stage.opening_degrees = 38.7
 		root.add_child(stage)
 		await _ticks(3)
 		var entry := Registry.objectives(id)

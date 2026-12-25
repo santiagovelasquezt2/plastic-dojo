@@ -60,6 +60,12 @@ const RADIUS := 194.0 / PIXELS_PER_METRE
 # -154.7 = 205.3 degrees, M1 (cOZJkHw1MEw f_00061) end bar at 206 degrees.
 # Local Y offsets of the drafting "side" axis change sign for the same reason.
 const START := deg_to_rad(-154.7)
+## Rotor angle at load, counterclockwise from the M1 opening picture. The
+## drawn sails and their contacts turn together.
+@export var opening_degrees := 0.0:
+	set(value):
+		_angle = wrapf(_angle + deg_to_rad(value - opening_degrees), 0.0, TAU)
+		opening_degrees = value
 var _contacts := Contacts.new()
 var _sails: Array[AnimatableBody3D] = []
 var _hub := Vector3.ZERO
@@ -98,12 +104,14 @@ func _ready() -> void:
 	_hub = _point(Vector2(296, 65), 0.0)
 	for i in 4:
 		_add_sail(i)
+	$Scenery/sailwood.rotation.z = _angle
+	$Scenery/canvas.rotation.z = _angle
 
 
 func _add_sail(index: int) -> void:
 	var sail := AnimatableBody3D.new()
 	sail.name = "Sail%d" % (index + 1)
-	sail.transform = Transform3D(Basis(Vector3.BACK, START + index * PI / 2), _hub)
+	sail.transform = Transform3D(Basis(Vector3.BACK, START + index * PI / 2 + _angle), _hub)
 	# The rotor crosses the stationary decks. Keep its solid contacts
 	# separate from architecture-only floor and wall queries.
 	sail.collision_layer = Contacts.MOVING

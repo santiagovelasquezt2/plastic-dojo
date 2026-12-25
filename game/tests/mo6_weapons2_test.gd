@@ -28,6 +28,9 @@ func _run() -> void:
 func _windmill(turn: bool) -> void:
 	var arena = MATCH.instantiate()
 	arena.select_stage(preload("res://scenes/stages/windmill.tscn"))
+	# Timed against the sail contacts before they moved onto the drawn sails
+	# (cOZJkHw1MEw M1, about 107 s). 38.7 degrees keeps that contact timing.
+	arena.stage.opening_degrees = 38.7
 	arena.stage.get_node("SpawnP1").position = Vector3(-2.08, 3.52, 0)
 	arena.stage.get_node("SpawnP2").position = Vector3(.10, 3.48, 0)
 	root.add_child(arena)
