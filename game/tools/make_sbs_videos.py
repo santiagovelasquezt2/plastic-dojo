@@ -55,14 +55,14 @@ REELS = {
     "05_stage_hazards": [
         Shot("whale_restaurant", "Whale Restaurant", "0q06WJR4-4k", 214.2, 72, ("punch", "punch", "punch")),
         Shot("lion_temple", "Lion Temple", "f7fM3VLyGVg", 2.15, 75, ("dash", "kick", "P1 hp 0")),
-        Shot("windmill", "Windmill", "cOZJkHw1MEw", 107.0, 72, ("deck", "punch", "punch", "lightning_explosion")),
+        Shot("windmill", "Windmill", "cOZJkHw1MEw", 107.0, 72, ("respawn", "deck", "punch", "punch", "block")),
     ],
     "06_stage_showcase": [
         Shot("glade", "Glade", "4FBm7_KmQbI", 100.0, 45),
         Shot("village", "Village", "XWpCd-M4ljI", 35.0, 45, warmup=24),
         Shot("staring_forest", "Staring Forest", "cOZJkHw1MEw", 322.0, 45),
         Shot("city_park", "City Park", "1ueveCIqD-Q", 42.0, 45),
-        Shot("ninja_hideout", "Ninja Hideout", "A_m6GoQq-tA", 105.0, 45),
+        Shot("ninja_hideout", "Ninja Hideout", "A_m6GoQq-tA", 105.0, 45, ("release", "ledge"), warmup=40),
     ],
     "07_aerial_walljump": [
         # Align the aerial contacts to T 2496 and V2 3052.

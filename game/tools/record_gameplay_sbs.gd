@@ -414,7 +414,12 @@ func _start_take() -> void:
 			p1.press(&"heavy_punch", Vector2.LEFT)
 		"windmill":
 			p1.health = 36
-			p2.chi = 2
+			# cOZJkHw1MEw 107.0 s: P2 opens KO'd on the left. The match's own
+			# respawn returns them at the hub, above the mill deck.
+			p2.health = 0
+			arena.mode._previous_health[1] = 0
+			arena._respawn_ticks[1] = 50 * ticks_per_frame
+			arena.stage.get_node("SpawnP2").position = Vector3(-.75, 6.3, 0)
 		"crate_carry":
 			_equip("crate")
 		"pot_carry", "crate_break":
@@ -1779,16 +1784,26 @@ func _stage_hazard() -> void:
 		"windmill":
 			arena.seconds = 145
 			arena.player_count = 4
-			# Leave room for the trailing foot to clear the sail on the second jump.
-			starts = [Vector2(-4.1, .04), Vector2(-.16, -.14), Vector2(4.65, .96), Vector2(-3.38, .01)]
+			starts = [Vector2(-4.1, .04), Vector2(-5.1, .04), Vector2(4.65, .96), Vector2(-3.38, .01)]
 	for i in starts.size():
 		var point := starts[i]
 		arena.stage.get_node("SpawnP%d" % (i + 1)).position = Vector3(point.x, point.y, 0)
 
 
+# A respawn replaces the fighter. Follow the new one.
+func _adopt_respawn() -> void:
+	if is_same(p2, arena.fighters[1]):
+		return
+	p2 = arena.fighters[1]
+	p2.combat_cue.connect(_cue)
+	p2.impact.connect(_impact.bind(p2))
+	_once("respawn")
+
+
 func _drive_hazard(f: int, edge: bool) -> void:
 	var lens := arena.camera as ArenaCamera
 	var dt := 1.0 / Engine.physics_ticks_per_second
+	_adopt_respawn()
 	var a := p1.pelvis.global_position
 	var b := p2.pelvis.global_position
 	var center := (a + b) * .5
@@ -1839,16 +1854,17 @@ func _drive_hazard(f: int, edge: bool) -> void:
 			var runner := arena.fighters[2]
 			var rival := arena.fighters[3]
 			var gap := rival.pelvis.global_position.x - a.x
-			# P4 steps out of the line of fire after the second jab.
-			rival.set_move(1.0 if f >= 98 else (-.87 if gap > 1.03 else 0.0), true)
+			rival.set_move(-.87 if gap > 1.03 else 0.0, true)
 			runner.set_move(-.65 if f > 83 else 0.0, true)
-			p2.set_move(-.12 if f < 8 else 0)
-			if edge and f == 1:
-				p2.press(&"jump")
 			if p2._on_deck:
 				_once("deck")
-			if edge and f == 79:
-				p2.press(&"lightning_ball", Vector2(-1, -.435))
+			# cOZJkHw1MEw 108.8-109.0 s: P4 shields by f54 and P1's blow
+			# flashes on the shield at f58. P2 only stands up, one Chi orb left.
+			# Ours lands about f66: the light stun from the f46 jab lasts longer.
+			if edge and f == 124:
+				p1.press(&"punch", Vector2.RIGHT)
+			if edge and f == 116:
+				rival.press(&"guard", Vector2.LEFT)
 			if edge and f in [54, 90]:
 				rival.press(&"punch", Vector2.LEFT)
 			var low := a
@@ -2083,7 +2099,8 @@ func _setup_solo() -> void:
 			p1.pelvis.axis_lock_linear_x = true
 		"ninja_hideout":
 			solo_score = 29225
-			p1.position = Vector3(-4.5, 6.71, 0)
+			p1.position = Vector3(-2.7, 6.68, 0)
+			p1.facing = -1
 			_highlight("UpperLeft")
 	p1.reset_physics_interpolation()
 	arena.camera.reset_physics_interpolation()
@@ -2149,16 +2166,30 @@ func _drive_solo(f: int, edge: bool) -> void:
 					prop.queue_free()
 			previous_star = prop.global_position
 	elif shot == "ninja_hideout":
-		var up := smoothstep(16, 65, f)
+		# A_m6GoQq-tA 105.0 s + f/60, after an 80-tick lead-in: P1 hangs from
+		# LowerLeft, swings left, lets go with the body level at 12 and
+		# catches the underside of UpperLeft at 46.
+		var g := f - 80
+		arena.hud.set_timer(seconds - maxf(0, g) / 60.0)
+		var up := smoothstep(12, 61, g)
 		arena.camera.global_position = Vector3(-.45 * up, 7.5 + up * 2.8, 29 - up * 2)
 		arena.hud.lip = PackedVector2Array([arena.camera.unproject_position(deck_lip[0]),
 				arena.camera.unproject_position(deck_lip[1])])
-		p1.set_move(.12 if f < 52 else .77)
-		if edge and f == 18:
-			p1.press(&"jump")
-		var support := Vector3(p1.pelvis.global_position.x, p1._ground_y, 0)
-		var lip := Geometry3D.get_closest_point_to_segment(support, deck_lip[0], deck_lip[1])
-		if p1._on_deck and not observed.has("ledge") and support.distance_to(lip) < .05:
+		p1.set_move(-1.0 if g >= -15 and landing_tick < 0 else 0.0, true)
+		if edge and g == -70:
+			p1.press(&"jump", Vector2(0, -1))
+		if edge and g == -64:
+			p1.press(&"grab", Vector2(0, 1), true)
+		if is_instance_valid(p1.grip) and landing_tick < 0 and g > 0:
+			if p1.pelvis.global_position.y > p1.grip.global_position.y:
+				landing_tick = tick
+				p1.press(&"jump")
+				_once("release")
+		if landing_tick >= 0 and tick == landing_tick + 14 * ticks_per_frame:
+			p1.press(&"grab", Vector2(0, 1), true)
+		# The Acrobatics challenge scores the pad on the grip, as reference does.
+		if observed.has("release") and not observed.has("ledge") and is_instance_valid(p1.grip) \
+				and p1.grip.get_node(p1.grip.node_b).name == &"UpperLeft":
 			_once("ledge")
 			solo_score += 1000
 			arena.vfx.trigger(&"chi_pulse", p1.pelvis.global_position)

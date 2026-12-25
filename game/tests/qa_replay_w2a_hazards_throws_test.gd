@@ -85,6 +85,8 @@ func _replay(scenario: String) -> void:
 	var flight_samples := 0
 	var first_angle := 0.0
 	for f in range(-preroll, DURATIONS[shot]):
+		if shot == "windmill":
+			_adopt_respawn()
 		if f >= 0:
 			a.append(p1.pelvis.global_position)
 			lens.append(arena.camera.global_position)
@@ -154,7 +156,13 @@ func _replay(scenario: String) -> void:
 						first_angle = arena.stage._angle
 						_check(arena.fighters.size() == 4 and p1.health < 50 and absf(arena.mode.remaining - 145) < 1,
 								"four-player opening")
-					if f in [30, 46, 64]:
+					# cOZJkHw1MEw 107.0 s + f: KO'd to f23, at the hub by f25,
+					# on the mill deck from f43 to f45.
+					if f == 18:
+						_check(p2.health == 0 and b[f].y < 2, "KO'd on the ground", b[f])
+					if f == 27:
+						_check(p2.health == 100 and not p2._on_deck and b[f].y > 8, "respawn at the hub", b[f])
+					if f in [46, 64]:
 						_check(p2._on_deck and b[f].y > 6 and arena.stage._angle > first_angle + .7, "moving mill", f)
 		for i in hz / 30:
 			_drive()
@@ -225,10 +233,12 @@ func _replay(scenario: String) -> void:
 			_expect("P1 hp 0", 65, 2)
 			_check(a[54].x - a[65].x > 2.5 and p2._on_deck, "ring-out leaves attacker on shelf")
 		"windmill":
+			_expect("respawn", 24, 2)
+			_expect("deck", 44, 3)
 			_expect("punch", 28)
 			_expect("punch", 46, 1, 1)
-			_expect("lightning_explosion", 64, 2)
-			_check(p1.health == 8 and events.get("P1 hp 8") == events.get("lightning_explosion")
-					and lens[11].z > lens[28].z * 1.2, "mill fight and zoom")
+			_expect("block", 66, 2) # reference f58, known gap: our light stun is longer
+			_check(p1.health == 24 and arena.fighters[3].health == 100 and p2.chi == 1
+					and not events.has("lightning_explosion") and lens[11].z > lens[28].z * 1.2, "mill fight and zoom")
 	print("[HAZARDS_THROWS] ", shot, " events (30 fps) ", events.keys().map(func(k): return "%s@%d" % [k, _frame(k)]))
 	completed += 1

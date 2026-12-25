@@ -24,9 +24,9 @@ const LEVELS := [
 	{reaction=.20, accuracy=.81, confirm=.65, pace=Vector2i(16, 27), guard=.38,
 		grab=.18, combo=3, props=.58, hesitate=.16, recovery=.79, band=Vector2(.55, .91), block=Vector2(0, .35)},
 	{reaction=.15, accuracy=.88, confirm=.75, pace=Vector2i(14, 24), guard=.46,
-		grab=.22, combo=3, props=.69, hesitate=.11, recovery=.86, band=Vector2(.52, .85), block=Vector2(0, .30)},
+		grab=.22, combo=3, props=.69, hesitate=.11, recovery=.86, band=Vector2(.52, .89), block=Vector2(0, .30)},
 	{reaction=.12, accuracy=.93, confirm=.84, pace=Vector2i(12, 21), guard=.65,
-		grab=.25, combo=3, props=.78, hesitate=.07, recovery=.92, band=Vector2(.49, .81), block=Vector2(0, .25)},
+		grab=.25, combo=3, props=.78, hesitate=.07, recovery=.92, band=Vector2(.49, .88), block=Vector2(0, .25)},
 ]
 
 

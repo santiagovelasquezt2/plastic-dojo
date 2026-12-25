@@ -28,6 +28,9 @@ const FALL := 0.603
 const HEIGHT := 3.55
 const UP_G := 2.0 * HEIGHT / (RISE * RISE)
 const DOWN_G := 2.0 * HEIGHT / (FALL * FALL)
+# Share of a swing's upward speed kept by a release. A_m6GoQq-tA 105.17-105.77 s:
+# let go with the body level, the head rises about 4.7 m (hips about 4 m) to the next ledge.
+const SWING_LIFT := 0.35
 const RUN := 4.0 * H
 const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
@@ -972,6 +975,7 @@ func _start(move: StringName, dt: float) -> void:
 		var from_grip := is_instance_valid(grip)
 		var grip_y := grip.global_position.y if from_grip else 0.0
 		var grip_x := grip.global_position.x if from_grip else 0.0
+		var upswing := clampf(_velocity().y, 0, 9.4) if from_grip else 0.0
 		if from_grip:
 			_release_grip()
 		elif action != &"" or (_jump_clock >= 0 and _jump_clock < 7):
@@ -1002,6 +1006,7 @@ func _start(move: StringName, dt: float) -> void:
 				if absf(_axis) > .05:
 					horizontal = clampf(horizontal, -6, 6)
 				lift += clampf((grip_y - pelvis.global_position.y - 1.6) * 2, 0, 2.5)
+				lift += SWING_LIFT * upswing
 			_launch(Vector3(horizontal, lift, 0))
 			if carrying:
 				carrying._launch(Vector3(horizontal, lift, 0))
