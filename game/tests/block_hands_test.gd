@@ -32,6 +32,14 @@ func _expect(rig: Node3D, open: bool, label: String) -> void:
 		_check((_shown(hand, ["Fist"]) == 0) == open, label + " fist " + side)
 
 
+# The hand nearest the camera is raised, the far one stays low.
+func _expect_raised(rig: Node3D, facing: int, label: String) -> void:
+	var near := rig.find_child("HandR" if facing > 0 else "HandL", true, false) as Node3D
+	var far := rig.find_child("HandL" if facing > 0 else "HandR", true, false) as Node3D
+	var lift := near.global_position.y - far.global_position.y
+	_check(lift > .03, label + " near hand only %.3f m above the far one" % lift)
+
+
 # A cuff or wraps leave the fingers free. A boxing glove has none to open.
 func _editor_hands() -> void:
 	for case: Array in [[3, true, "Cuff"], [6, true, "Wrap"], [11, false, "BoxingGlove"]]:
@@ -56,7 +64,8 @@ func _editor_hands() -> void:
 		_check(fighter.action == &"guard", label + " is not blocking")
 		_expect(rig, case[1], label)
 		# Turn round behind the shield. The arms swing across, never jump.
-		fighter.set_aim(Vector2(-fighter.facing, 0))
+		var faced := fighter.facing
+		fighter.set_aim(Vector2(-faced, 0))
 		var hand := rig.find_child("HandL", true, false) as Node3D
 		var arm := hand.get_parent().get_parent() as Node3D
 		var last := hand.global_position - arm.global_position
@@ -67,6 +76,8 @@ func _editor_hands() -> void:
 			var now := hand.global_position - arm.global_position
 			jump = maxf(jump, now.distance_to(last))
 			last = now
+		_check(fighter.facing == -faced, label + " did not turn round")
+		_expect_raised(rig, fighter.facing, label + " turned")
 		_check(jump < .2 * 60 / ticks + .06, label + " arm jumped %.2f m on a turn" % jump)
 		arena.queue_free()
 		await process_frame
@@ -90,6 +101,7 @@ func _run() -> void:
 			await process_frame
 			_check(fighter.action == &"guard", "P%d is not blocking" % (i + 1))
 			_expect(rig, true, "block P%d" % (i + 1))
+			_expect_raised(rig, fighter.facing, "block P%d" % (i + 1))
 			fighter.release_action()
 			for k in ticks / 30:
 				await physics_frame
