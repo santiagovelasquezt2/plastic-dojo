@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fighter x action clipping matrix from clip_audit.py CSVs, and reference-left / ours-right pair sheets.
   clip_matrix.py matrix <out_prefix> <audit.csv>...          -> <out_prefix>.csv, .md
-  clip_matrix.py pairs <out.jpg> <reference.png> <ours.png> <label> [<reference> <ours> <label> ...]
+  clip_matrix.py pairs <out.jpg> <listing.txt>               -> see pairs()
 """
 import csv, sys
 from collections import defaultdict
@@ -43,25 +43,31 @@ def matrix(out, paths):
     print(len(rows), "rows")
 
 
-def pairs(out, args):
+def pairs(out, listing):
+    """Listing lines: label | reference.png [crop] | ours.png [crop] | ours.png [crop] ...   crop = x0,y0,x1,y1 in 0..1"""
     from PIL import Image, ImageDraw
-    H, tiles = 420, []
-    for i in range(0, len(args), 3):
-        both = []
-        for p in args[i:i + 2]:
-            im = Image.open(p).convert("RGB")
-            both.append(im.resize((round(im.width * H / im.height), H)))
-        t = Image.new("RGB", (both[0].width + both[1].width + 6, H + 24), "black")
-        t.paste(both[0], (0, 24)); t.paste(both[1], (both[0].width + 6, 24))
-        d = ImageDraw.Draw(t)
-        d.text((4, 6), "REFERENCE  " + args[i + 2], fill="yellow"); d.text((both[0].width + 10, 6), "OURS", fill="yellow")
-        tiles.append(t)
-    sheet = Image.new("RGB", (max(t.width for t in tiles), sum(t.height for t in tiles)), "black")
+    H, strips = 380, []
+    for line in filter(str.strip, open(listing)):
+        label, *cells = [c.strip() for c in line.split("|")]
+        images = []
+        for cell in cells:
+            path, *crop = cell.split()
+            im = Image.open(path).convert("RGB")
+            if crop:
+                x0, y0, x1, y1 = map(float, crop[0].split(","))
+                im = im.crop((int(x0 * im.width), int(y0 * im.height), int(x1 * im.width), int(y1 * im.height)))
+            images.append(im.resize((round(im.width * H / im.height), H)))
+        t = Image.new("RGB", (sum(i.width + 6 for i in images), H + 20), "black")
+        d, x = ImageDraw.Draw(t), 0
+        for name, im in zip(["REFERENCE  " + label, "OURS main", "OURS with arm clearance"], images):
+            t.paste(im, (x, 20)); d.text((x + 4, 4), name, fill="yellow"); x += im.width + 6
+        strips.append(t)
+    sheet = Image.new("RGB", (max(t.width for t in strips), sum(t.height for t in strips)), "black")
     y = 0
-    for t in tiles:
+    for t in strips:
         sheet.paste(t, (0, y)); y += t.height
     sheet.save(out, quality=90); print(out, sheet.size)
 
 
 if __name__ == "__main__":
-    matrix(sys.argv[2], sys.argv[3:]) if sys.argv[1] == "matrix" else pairs(sys.argv[2], sys.argv[3:])
+    matrix(sys.argv[2], sys.argv[3:]) if sys.argv[1] == "matrix" else pairs(sys.argv[2], sys.argv[3])

@@ -18,12 +18,16 @@ var _lift := {"L": 0.0, "R": 0.0}
 
 func apply(rig: Node3D, fighter: ActiveRagdollFighter, dt: float) -> void:
 	var torso := rig.get_node("Pelvis/Torso") as Node3D
-	# Grips and carries place the hands themselves.
-	var gripping := is_instance_valid(fighter.held_prop) or is_instance_valid(fighter.carrying)
+	var prop := fighter.held_prop if is_instance_valid(fighter.held_prop) else null
+	var one_handed: bool = prop != null and prop.kind in [&"nunchaku", &"fish", &"shuriken"]
 	for side: String in _lift:
 		var upper := torso.get_node("UpperArm" + side) as Node3D
 		var lower := upper.get_node("LowerArm" + side) as Node3D
 		var hand := lower.get_node("Hand" + side) as Node3D
+		# A carried fighter hangs limp and does overlap in the original.
+		# Grips and carries place their hands themselves. A free hand is still ours.
+		var gripping: bool = is_instance_valid(fighter.carrying) or is_instance_valid(fighter.held_by) or (prop != null
+			and not (one_handed and prop._hand != fighter.bodies["LowerArm" + side]))
 		var want := 0.0 if gripping else _needed(torso, lower, hand)
 		_lift[side] = move_toward(_lift[side], want, dt * (RISE if want > _lift[side] else FALL))
 		if _lift[side] > .001 and not gripping:
