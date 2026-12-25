@@ -14,14 +14,14 @@ Connect the Mac to the TV over HDMI. Choose the TV as the main display, select i
 Graphical launches open **Press Start**. Either `--couch` or a controller detected at boot selects fullscreen and hides the pointer. `--windowed` wins over both fullscreen triggers. With neither trigger the game starts in a window. Headless runs keep their existing entry point. Direct `--players` launches skip the title.
 
 1. Press Options on PlayStation, Menu on Xbox, or Cross / A on either pad to take the first free seat and control the menus. Use the D-pad or left stick, Cross / A to confirm and Circle / B to go back. Back from the main menu releases the seats and returns to Press Start.
-2. **Quick Match** is highlighted. Confirm twice to play Deathmatch against one Normal CPU on a seeded random stage. Before the second press, use up/down to choose a row and left/right to change it. The game remembers the last bot count (1–3), difficulty (Easy through Master Bao) and stage, including Random. You can also change the mode for this round.
-3. For a group, open **Players**. Friends join with Start or confirm and leave with Back. The host uses up/down to select a CPU and left/right to cycle its difficulty. Host confirm or Start plays immediately with all four seats filled. Triangle / Y closes the lobby without starting. Use **Multiplayer** to pick the stage, mode and rules.
+2. Choose **Multiplayer**, then the level, the game mode and the rules.
+3. On **Select Character** friends press confirm to join an empty well and Back to leave. Triangle / Y opens **Dummy AI**, where left/right sets a CPU level for each empty well. Each player confirms a fighter, then Start begins the match.
 4. In a match, Start opens Pause. On the results screen choose **Rematch** to repeat the stage, rules, seats and bot settings, or **Back to menu**. Triangle / Y shows scores.
-5. If the TV cuts off the edges, open **Settings → Adjust Screen**, press confirm and use left/right until all four corners are visible. Choose 0%, 2.5%, 5% (default), 7.5% or 10% per edge. Confirm or Back closes the pattern. Changes save immediately in `user://input.cfg`. The 3D camera stays fixed relative to the game viewport.
+5. If the TV cuts off the edges, open **Options → Adjust Screen** from the main menu and use left/right until all four corners are visible. Choose 0%, 2.5%, 5% (default), 7.5% or 10% per edge. Confirm or Back closes the pattern. Changes save immediately in `user://input.cfg`. The 3D camera stays fixed relative to the game viewport.
 
 **Character Editor** uses five numbered slots. Choose a slot, confirm the preview, change categories with the shoulders and equip with confirm. Back opens the save dialog. Select Save and Exit to keep the design without entering a name. **Challenges** opens the tutorial and the available timed challenges.
 
-Preview the [title](compare/controllers/couch_title.png), [main menu](compare/controllers/couch_main_menu.png), [Quick Match defaults](compare/controllers/couch_quick_match.png), [PlayStation](compare/controllers/couch_quick_match_ps5.png) and [Xbox](compare/controllers/couch_quick_match_xbox.png) prompts, [CPU lobby](compare/controllers/couch_lobby_botfill.png) and [TV pattern](compare/controllers/couch_safe_area_pattern.png). End-to-end mixed-pad flow frames: [title](compare/controllers/e2e_title.png), [main menu](compare/controllers/e2e_main_menu.png), [Quick Match](compare/controllers/e2e_quick_match.png), [PS5+Xbox+CPU lobby](compare/controllers/e2e_lobby.png), [4P HUD](compare/controllers/e2e_in_match_hud.png), [reconnect claim](compare/controllers/e2e_pause_claim.png) and [results](compare/controllers/e2e_results.png).
+Preview the [TV pattern](compare/controllers/couch_safe_area_pattern.png), and the menus and HUD [before and after the PC-only extras were removed](compare/fp1224/audit-fixes/pc-extras/REPORT.md). Older frames under `compare/controllers/` still show the removed screens.
 
 ## Play with two to four fighters
 
@@ -84,13 +84,11 @@ Run the import on a fresh checkout and after updates. On Linux set GODOT_BIN to 
 
 ## Controllers
 
-From the level or mode card, open **Players** with Triangle, Y or Home. Open **Options** with Square, X or Tab. The pad's Options or Menu button also opens Options. Choose Challenges, Character Editor, Main Controls or Controller Settings there. You can still start a match directly by confirming the level, mode and rules.
+Players join on **Select Character**. Nothing on screen announces a controller being connected, lost or returned.
 
-- **Players** shows four slots. Press confirm or Start on a new pad to join and cancel to leave. A disconnected pad keeps its reservation. Use 1 and 2 to toggle keyboard reservations. The host can use Triangle / Y or Tab to finish without starting, or Start or confirm to play immediately.
-- **Prompts** in Players, Controller Settings and the HUD use each seat's layout. Shared prompts follow the last key, pad button or deliberate stick or trigger input. By default, confirm and back are Cross and Circle on PlayStation, A and B on Xbox, B and A on Switch Pro, and 1 and 2 on a generic pad. Enter and Esc stay fixed. Main Controls also shows the combat bindings. Use the shoulders or Q and E to switch pages.
-- **During play**, press Start or confirm on the joining device to take an open seat. The first press only joins. Options or Menu on a joined pad, or F1, opens Pause/Options. Select Main Controls or Controller Settings, or resume with the pause button. Esc remains the quick exit during play. On the winner screen use Triangle, Y or Home for Details. Choose Rematch or Back to menu. Direct scripted matches retain the timed return.
-- **Controller Settings** saves immediately. Left and right change the selected value. Set rumble strength in 25% steps. Loose ignores more stick movement near center, Tight responds sooner, and Default uses the device profile. Select Identify, choose a player with left or right and confirm to flash its marker and pulse its pad if rumble is on.
-- **Match hints** are off by default. Turn them on in [Controller Settings](compare/controllers/ui_settings.png) to show Jump and Guard for each connected human player during the first four seconds of a multiplayer match. Join and reconnect prompts work with either setting.
+- **Prompts** follow the last key, pad button or deliberate stick or trigger input. By default, confirm and back are Cross and Circle on PlayStation, A and B on Xbox, B and A on Switch Pro, and 1 and 2 on a generic pad. Enter and Esc stay fixed. **Pause → Controls** shows the combat bindings. Use the shoulders or Q and E to switch pages.
+- **During play**, press Start or confirm on a new pad to take over a lost player's seat or, if there is none, a CPU seat. The first press only joins. Options or Menu on a joined pad, or F1, opens Pause. Esc remains the quick exit during play. On the winner screen use Triangle, Y or Home for Details. Choose Rematch or Back to menu. Direct scripted matches retain the timed return.
+- **Tuning** has no screen. Rumble, its strength, stick deadzone (Loose, Default or Tight) and swapped confirm/back are read from `user://input.cfg`, described below.
 
 ### Playing with PS5 / Xbox controllers on a Mac
 
@@ -101,7 +99,7 @@ Open **System Settings > Bluetooth**, put the controller in pairing mode and sel
 - On a powered-off DualSense or DualSense Edge, hold **Create + PS** until the light bar flashes. On DualShock 4 use **Share + PS**. A USB-C data cable also works with DualSense. See [Apple’s PlayStation instructions](https://support.apple.com/en-us/111100).
 - On an Xbox Series or Bluetooth-capable Xbox One controller, turn it on and hold the **pairing button** until the Xbox button flashes. See [Apple’s Xbox instructions](https://support.apple.com/en-us/111101). For wired play, use a data cable appropriate to the controller, such as USB-C on Series. Xbox 360 and older non-Bluetooth One controllers need a compatible wired connection or receiver that macOS and SDL recognize.
 
-Launch with `./play.sh`. Open Players to mix Bluetooth and USB pads. Join in player order with Start or confirm. The terminal prints the player number, controller name, family and current device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
+Launch with `./play.sh`. Bluetooth and USB pads mix freely. Join in player order with Start or confirm. The terminal prints the player number, controller name, family and current device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
 
 Find your player label at the top of the screen and follow the matching triangle above your fighter. P1 is green, P2 blue, P3 yellow and P4 red. The overhead triangles have no numbers, even in team matches.
 
@@ -123,30 +121,29 @@ Find your player label at the top of the screen and follow the matching triangle
 | Free Pose in King of the Hill | Either trigger + stick | Either trigger + stick | E + direction | U + direction |
 | Taunt | L3 | LS click | Q | P |
 | Pause / resume | Options | Menu / Start | F1 | F1 |
-| Toggle P2 sparring bot | Hold R3 + Create / Share | View / Back | B | B |
+| Toggle P2 sparring bot | — | — | B | B |
 
 W and Up also aim upward. Aim down and jump to drop through a raised platform. With a staff, a light attack swings it and a heavy attack throws it. In solo challenges the tutorial uses L1/LB for Lightning Ball, L3/LS for Firefly, R3/RS for Slam and D-pad down for meditation. Use Create/View or Tab to review a lesson.
 
-**Disconnects and pause.** A missing pad keeps its seat in Players and pauses a live match. Reconnect all missing pads to resume. A manual pause survives reconnection. A guest pad must wait while paused. To release the missing seat, use the keyboard or a remaining player’s pad to choose Continue with CPU. The CPU keeps the existing difficulty. A guest can then join. For P1 or P2 press K on the disconnect card to use that player's keyboard layout. Solo offers a keyboard replacement. Quit to Menu ends the session.
+**Disconnects.** Losing a pad shows nothing and does not pause. Its held buttons are released, the fighter stands idle and the seat stays reserved. The same pad gets its seat back as soon as it returns. A different pad takes the seat with Start or confirm. A manual pause stays open through all of this. If the menu host's pad is lost, another player's Start or confirm takes over the menus. On Select Character a lost pad frees its well at once.
 
-**Identical pads.** Reconnect in any order. A recognized serial, device path or unique name and GUID restores the seat automatically, including known Bluetooth and USB variants. If several players match, the [reconnect card](compare/controllers/identical_pads_claim.png) highlights one player at a time. Check the number, colour and controller. Use D-pad left or right to change players, then press a button on that player's controller. Each returning player claims once, including the last one. The same prompts work in Players and the menus.
+**Identical pads.** Reconnect in any order. A recognized serial, device path or unique name and GUID restores the seat automatically, including known Bluetooth and USB variants. If several players match, nothing is shown: each returning pad takes the lowest waiting seat on its first button press, so press in player order.
 
-Back or 30 seconds without a claim stops the prompt and keeps the seats reserved. Press the displayed confirm button to try again, then press to claim. Play waits for every missing player or an explicit handoff. A different model or conflicting serial cannot take a reserved seat. If an extra pad reports exactly the same identity, only the players can tell it apart, so leave that pad idle during claims.
+If an extra pad reports exactly the same identity, only the players can tell it apart, so leave that pad idle until everyone is back.
 
 **Mac hot-plug checklist**
 
-- Join a DualSense and an Xbox pad over Bluetooth. Plug a USB-C data cable into each in turn, then unplug it. Check that each pad keeps one player number and that **Identify** pulses the right pad. A charge-only cable should leave play unchanged.
+- Join a DualSense and an Xbox pad over Bluetooth. Plug a USB-C data cable into each in turn, then unplug it. Check that each pad keeps one player number. A charge-only cable should leave play unchanged.
 - Let both pads sleep. Wake them in reverse order, with one on USB. Centre the sticks and release the triggers. Check for drift, extra players and accidental menu selections from Guide, Share or the touchpad.
-- Repeat during the opening hints, manual pause and results. Confirm that a missing player pauses play, a manual pause stays open after reconnection, and Rematch keeps the players and CPU levels.
+- Repeat in play, during a manual pause and on results. Confirm that losing a pad never pauses, a manual pause stays open after reconnection, and Rematch keeps the players and CPU levels.
 
 When both connections report the same unit serial or path, Pads prefers USB and falls back to Bluetooth if it is still connected. If macOS exposes two anonymous connections for one pad, use one transport at a time. A controller name and GUID can be shared by two real pads.
 
-**Saved settings.** The router stores these defaults in `user://input.cfg`. On macOS use Finder's **Go > Go to Folder** with `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/`. Swapping confirm and back leaves combat actions unchanged.
+**Saved settings.** The router stores these defaults in `user://input.cfg`. On macOS use Finder's **Go > Go to Folder** with `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/`. Edit the file while the game is closed. Deadzone is "Loose", "Default" or "Tight". Swapping confirm and back leaves combat actions unchanged.
 
 ```ini
 [input]
 swap_confirm_back=false
-match_hints=false
 rumble=true
 rumble_intensity=1.0
 deadzone="Default"
@@ -179,23 +176,15 @@ Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a play
 
 ## Controller prompt review
 
-Compare the [mixed Players panel](compare/controllers/mixed_lobby_ps5_xbox.png) and [opening HUD with Match hints ON](compare/controllers/mixed_hud_prompts.png). Both show the keyboard, DualSense, Xbox and a generic pad in the same order. The review script enables hints in memory for the capture and leaves your saved preference alone. The [reconnect card](compare/controllers/identical_pads_claim.png) shows two identical Xbox pads with Player 2 selected first. Run the following on a graphical Linux host to refresh the three frames.
-
-```sh
-/workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --script res://tests/mixed_pads_test.gd -- --review
-/workspace/plastic-dojo-rebuild/with_render_slot.sh xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 --script res://tests/identical_pads_test.gd -- --review
-```
-
 The [glyph sheets](compare/controllers/glyph_sheet_all.png) show the procedural legends at 24, 48 and 96 px. The keyboard sheet follows the rebuild's P1 bindings in `glade_match.gd` (W, F, G, R, H, T and E), with Enter and Esc in menus.
 
 In a canvas draw callback, pass the seat's device kind to `PadGlyphs.action_button` and use the returned button in a `[button, text]` pair. `PadGlyphs.prompt_row` takes the top-left origin and glyph height, and returns the row bounds. Pass a null canvas to measure first. `PadGlyphs.controls_text(kind)` returns pairs for the controls screen.
 
-The [PlayStation](compare/controllers/ui_ps5.png), [Xbox](compare/controllers/ui_xbox.png), [Players](compare/controllers/ui_lobby.png) and [disconnect](compare/controllers/ui_disconnect.png) previews are software replays of the UI drawing commands. The disconnect background uses the rebuild's offline Glade preview. The [settings preview with Match hints OFF](compare/controllers/ui_settings.png) comes from the OpenGL viewport. To refresh all five from the viewport, run the second command on a graphical Linux host.
+To refresh the glyph sheets on a graphical Linux host:
 
 ```sh
 slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
 "$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --script res://tools/render_pad_glyphs_sheet.gd
-"$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --fixed-fps 60 --script res://tests/controller_ui_test.gd -- --review
 ```
 
 ## Verify a checkout

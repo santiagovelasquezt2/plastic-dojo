@@ -42,15 +42,15 @@ func _run() -> void:
 	if "--review" in OS.get_cmdline_user_args():
 		await _review()
 	else:
-		for screen in ["menu", "lobby", "match"]:
+		for screen in ["menu", "match"]:
 			_matrix(screen)
 			await process_frame
-		_check(fleets == 3072, "all permutations, bus changes, screens and claim orders")
+		_check(fleets == 2048, "all permutations, bus changes, screens and claim orders")
 		print("[IDPAD] %d reconnect sequences" % fleets)
 		_identified()
 		_history()
 		_mixed_groups()
-		_lobby_to_match()
+		_menu_to_match()
 		await _interruptions()
 	_clear()
 	await process_frame
@@ -107,9 +107,6 @@ func _matrix(screen: String) -> void:
 		host.begin_title()
 		_connect(7, MODELS[0], 0)
 		_tap(7, JOY_BUTTON_START)
-		if screen == "lobby":
-			_tap(7, JOY_BUTTON_A) # Multiplayer
-			_tap(7, JOY_BUTTON_Y) # Players lobby
 		_clear()
 	for count in range(2, 5):
 		for order in _orders(range(count)):
@@ -136,48 +133,44 @@ func _sequence(screen: String, order: Array, model: Array, usb: int, flip: int, 
 		_check(pads.join(seat, seat) == seat, "reserve")
 	for seat in count:
 		pads.simulate_disconnect(count - seat - 1)
-	_check(paused == live and pads.claim_seat < 0, "wait for a matching connection")
+	_check(not paused and pads.claim_seat < 0, "wait for a matching connection")
 	for id in count:
 		# SDL reuses the first index for the first physical pad to return.
 		var seat: int = order[id]
 		_connect(id, model, usb ^ ((flip >> seat) & 1))
 		_check(pads.is_claimant(id) and pads.join(id) == -1, "no implicit join")
 		_check(pads.claim_seats() == range(count) and pads.claim_seat == 0, "ordered pending seats")
-		_check(pads.disconnected(seat) and paused == live, "no reconnect by arrival")
+		_check(pads.disconnected(seat) and not paused, "no reconnect by arrival")
+	# Seats go out lowest first, in the order the players press a button.
 	var waiting := range(count)
-	for seat in (order if choose else range(count)):
-		var id := order.find(seat)
-		_check(pads.claim_seat == waiting[0], "lowest unclaimed seat")
-		for step in waiting.find(seat):
-			_tap(id, JOY_BUTTON_DPAD_RIGHT)
-		_check(pads.claim_seat == seat and pads.claim_seats() == waiting, "selected seat")
-		_check(not live or (overlay.visible and overlay.missing == seat), "overlay tracks selection")
-		var kind := Prompts.kind_for(pads, seat)
-		var controls := Prompts.claim_controls(pads)
-		_check(kind == model[0] and Prompts.claim_text(pads).begins_with("Player %d," % (seat + 1)), "claim glyph family")
-		_check(Prompts.Glyphs.label(kind, controls.back()[0]) == model[4 if choose else 5], "mapped cancel glyph")
-		_check(controls.size() == (3 if waiting.size() > 1 else 1), "cycle only with a choice")
+	var owners := {}
+	for id in (range(count - 1, -1, -1) if choose else range(count)):
+		var seat: int = waiting[0]
+		_check(pads.claim_seat == seat and pads.claim_seats() == waiting, "lowest unclaimed seat")
+		_check(not live or not overlay.visible, "nothing shown over the match")
+		_check(Prompts.kind_for(pads, seat) == model[0], "reserved glyph family")
 		pads.rumble_preset(seat, &"hit")
 		_check(Input.get_joy_vibration_strength(id).is_zero_approx(), "unclaimed motor silent")
 		var button: JoyButton = [JOY_BUTTON_START, JOY_BUTTON_B if choose else JOY_BUTTON_A,
 				JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER][seat]
 		pads.simulate_button(id, button, true)
 		waiting.erase(seat)
+		owners[seat] = id
 		_check(pads.seat_device(seat) == id and not pads.is_claimant(id), "seat follows physical press")
 		_check(not pads.is_pressed(seat, Router.Actions.BUTTONS[button]), "no held action on claim")
 		pads.simulate_button(id, button, false)
-		_check(paused == (live and not waiting.is_empty()), "resume on last claim only")
+		_check(not paused, "claim press never pauses")
 		_check(pads.claim_seats() == waiting and Lobby.human_seats() == range(count), "reservations intact")
 		if not live:
-			_check(host.front.menu_owner == 0 and host.menu.controllers.players == (screen == "lobby")
-					and not host.front.title.quick.visible and not host.has_node("GladeMatch"), "preserve screen and host")
+			_check(host.front.menu_owner == 0 and host.front.title.visible and not host.front.title.waiting
+					and not host.has_node("GladeMatch"), "preserve screen and host")
 		pads.rumble_preset(seat, &"throw")
 		for other in count:
 			_check((Input.get_joy_vibration_strength(other).length() > 0) == (other == id), "only claimed motor")
 			if other not in waiting:
-				_check(pads.seat_device(other) == order.find(other), "no swap after another claim")
+				_check(pads.seat_device(other) == owners[other], "no swap after another claim")
 		pads.stop_rumble(seat)
-	_check(pads.claim_seat < 0 and not paused, "no stale prompt")
+	_check(pads.claim_seat < 0 and not paused, "no stale claim")
 	_clear()
 
 
@@ -251,11 +244,7 @@ func _mixed_groups() -> void:
 	_connect(3, MODELS[0], 0)
 	_connect(2, MODELS[1], 1)
 	_tap(2, JOY_BUTTON_A)
-	_check(pads.claim_seat == 0 and pads.disconnected(0), "wrong family cannot take active seat")
-	_tap(2, JOY_BUTTON_DPAD_RIGHT)
-	_check(pads.claim_seat == 1 and Prompts.kind_for(pads, 1) == &"xbox", "switch prompt and glyph family")
-	_tap(2, JOY_BUTTON_A)
-	_check(pads.seat_device(1) == 2 and pads.claim_seats() == [0, 2], "only eligible seats remain")
+	_check(pads.disconnected(0) and pads.seat_device(1) == 2 and pads.claim_seats() == [0, 2], "only eligible seats remain")
 	pads.leave(0)
 	pads.join_keyboard(0)
 	_tap(3, JOY_BUTTON_X)
@@ -267,27 +256,24 @@ func _mixed_groups() -> void:
 	_clear()
 
 
-func _lobby_to_match() -> void:
-	context = "lobby to match"
+func _menu_to_match() -> void:
+	context = "menu to match"
 	host = MAIN.instantiate()
 	root.add_child(host)
-	host.menu.controllers.open(true)
 	for id in 2:
 		_connect(id, MODELS[0], 0)
-		_tap(id, JOY_BUTTON_START)
+		pads.join(id)
 	for id in 2:
 		pads.simulate_disconnect(id)
 	_connect(2, MODELS[0], 1)
-	_tap(2, JOY_BUTTON_DPAD_LEFT)
 	_tap(2, JOY_BUTTON_START)
-	_check(host.menu.controllers.players and pads.seat_device(1) == 2, "claim P2 first without closing lobby")
+	_check(host.menu.visible and pads.seat_device(0) == 2, "claim in the menu")
 	_connect(3, MODELS[0], 0)
-	_check(pads.claim_seat == 0 and pads.disconnected(0), "late last return still needs press")
-	_tap(2, JOY_BUTTON_START)
+	_check(pads.claim_seat == 1 and pads.disconnected(1), "late last return still needs press")
 	_start_match(2)
-	_check(paused and overlay.missing == 0, "match starts with outstanding claim")
+	_check(not paused and not overlay.visible, "match starts with an outstanding claim")
 	_tap(3, JOY_BUTTON_A)
-	_check(not paused and pads.seat_device(0) == 3, "finish claim in match")
+	_check(not paused and pads.seat_device(1) == 3, "finish claim in match")
 	host.free()
 	_clear()
 
@@ -313,33 +299,22 @@ func _interruptions() -> void:
 		_connect(4, guest, 0, "stranger")
 		for button in [JOY_BUTTON_A, JOY_BUTTON_START, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN]:
 			_tap(4, button)
-			_check(paused and pads.claim_seats() == [0, 1] and not pads.claim_cancelled
-					and overlay.cursor == 0 and pads.seat_device(2) < 0, "stranger cannot claim, replace or join")
+			_check(paused and pads.claim_seats() == [0, 1] and overlay.cursor == 0
+					and pads.seat_device(2) < 0, "stranger cannot claim, replace or join")
 		pads.simulate_disconnect(4)
 	pads.simulate_motion(2, JOY_AXIS_LEFT_X, 1)
 	for button in [JOY_BUTTON_GUIDE, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_MISC1]:
 		_tap(2, button)
 		_check(pads.claim_seat == 0 and pads.disconnected(0), "system buttons and drift ignored")
-	for cancel in [JOY_BUTTON_B, JOY_BUTTON_BACK, -1]:
-		if cancel == -1:
-			pads._process(Router.CLAIM_TIMEOUT)
-		else:
-			_tap(2, cancel)
-		_check(paused and pads.claim_cancelled and pads.claim_seats() == [0, 1], "cancel keeps seats")
-		_check(Prompts.claim_controls(pads) == [[&"south", "Try again"]], "retry glyph")
-		_tap(2, JOY_BUTTON_X)
-		_check(pads.claim_cancelled and pads.disconnected(0), "stale press ignored")
-		_tap(2, JOY_BUTTON_A)
-		_check(not pads.claim_cancelled and pads.disconnected(0), "explicit retry does not claim")
 	pads.simulate_disconnect(2)
 	_connect(2, MODELS[0], 0)
 	_tap(2, JOY_BUTTON_A)
 	_check(not pads.is_claimant(2) and pads.disconnected(0), "reused index loses eligibility")
 	_tap(3, JOY_BUTTON_X)
-	_check(paused and overlay.missing == 1 and pads.claim_seat < 0, "remaining owner still away")
+	_check(paused and pads.seat_device(0) == 3 and pads.disconnected(1) and pads.claim_seat < 0, "remaining owner still away")
 	_connect(5, MODELS[1], 0)
 	_tap(5, JOY_BUTTON_START)
-	_check(paused and overlay.missing == -1 and pads.seat_device(1) == 5, "manual pause survives")
+	_check(paused and pads.seat_device(1) == 5, "manual pause survives")
 	_tap(5, JOY_BUTTON_START)
 	_check(not paused, "owner resumes")
 	await physics_frame
@@ -381,8 +356,7 @@ func _review() -> void:
 		pads.simulate_disconnect(id)
 	for id in 2:
 		_connect(id, MODELS[1], 0)
-	_tap(1, JOY_BUTTON_DPAD_RIGHT)
-	_check(paused and overlay.missing == 1 and pads.claim_seats() == [0, 1], "two Xbox pads, P2 highlighted")
+	_check(not paused and not overlay.visible and pads.claim_seats() == [0, 1], "two Xbox pads return, nothing shown")
 	for frame in 3:
 		await RenderingServer.frame_post_draw
 	var shot := root.get_texture().get_image()

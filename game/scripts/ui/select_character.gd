@@ -54,10 +54,10 @@ func _ready() -> void:
 	for seat in 4:
 		if human(seat):
 			_joined(seat)
-		elif ai[seat] >= 0:
-			_refresh(seat) # A CPU carried over from the Players lobby.
+	_drop_lost()
 	pads.seat_joined.connect(_joined)
 	pads.seat_disconnected.connect(_disconnected)
+	pads.connections_settled.connect(_drop_lost)
 
 
 func _exit_tree() -> void:
@@ -65,25 +65,13 @@ func _exit_tree() -> void:
 		pads.auto_join = _auto_join
 
 
-## Carry the Players lobby's CPU wells into the screen before it enters the tree.
-## Without the lobby (front.party == false), AI Setup starts at None as in
-## reference (I1-dojo-menus-019). Seat 0 is never an AI row (P2-P4 only).
-func carry_ai(bot_seats: Array[int], difficulty: Array[int], count: int) -> void:
-	for seat in range(1, 4):
-		if seat < count and seat in bot_seats and seat < difficulty.size():
-			ai[seat] = clampi(difficulty[seat], 0, LEVELS.size() - 2)
-		else:
-			ai[seat] = -1
-
-
 func human(seat: int) -> bool:
 	return not pads.remembered_kind(seat).is_empty()
 
 
 ## Reference shows PRESS START only once every joined player is ready
-## (I1-dojo-menus-018). Neither a browsing nor a disconnected human may be
-## launched on whatever fighter happens to be under their slider, and at least
-## one connected human must be seated to press Start.
+## (I1-dojo-menus-018). A browsing human may not be launched on whatever fighter
+## happens to be under their slider, and at least one human must be seated.
 func can_start() -> bool:
 	var count := 0
 	var humans := 0
@@ -91,7 +79,7 @@ func can_start() -> bool:
 		if ai[seat] >= 0:
 			count += 1
 		elif human(seat):
-			if pads.disconnected(seat) or not locked[seat]:
+			if not locked[seat]:
 				return false
 			humans += 1
 			count += 1
@@ -108,12 +96,29 @@ func _joined(seat: int) -> void:
 	_refresh(seat)
 
 
+## A lost pad gives its well back at once, so it cannot hold up Start. The well
+## keeps its slider, and any pad can press to join it again.
 func _disconnected(seat: int) -> void:
+	# One scan can retire and restore the same pad under a new index.
+	if _closing or pads.reconciling:
+		return
 	if ai_open and _editor == seat:
 		ai_open = false
-	if locked[seat]:
-		locked[seat] = false
-		previews[seat].pose(seat, false)
+	locked[seat] = false
+	pads.leave(seat)
+	if owner_seat == seat:
+		owner_seat = -1
+		for other in 4:
+			if human(other):
+				owner_seat = other
+				break
+	_refresh(seat)
+
+
+func _drop_lost() -> void:
+	for seat in 4:
+		if pads.disconnected(seat):
+			_disconnected(seat)
 
 
 func _refresh(seat: int) -> void:
@@ -236,6 +241,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if 1 in pads.keyboard_seats and key in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_J, KEY_I]:
 			seat = 1
 		match key:
+			KEY_2:
+				# A second person on the same keyboard joins P2.
+				if not ai_open and ai[1] < 0:
+					pads.join_keyboard(1)
+				return
 			KEY_F: action = &"ui_preset"
 			KEY_A: action = &"ui_left"
 			KEY_D: action = &"ui_right"
@@ -305,9 +315,7 @@ func _draw_well(seat: int) -> void:
 	draw_texture_rect(texture, frame, false)
 	if ai[seat] >= 0 or locked[seat]:
 		return
-	if pads.disconnected(seat):
-		draw_string(face, Vector2(x, 174), "Reconnect", HORIZONTAL_ALIGNMENT_CENTER, 232, 23, BERRY)
-	elif choices[seat] >= CUSTOM:
+	if choices[seat] >= CUSTOM:
 		var slot := choices[seat] - CUSTOM
 		var label := "Custom %d%s" % [slot + 1, "*" if slot == 0 else ""]
 		draw_string(face, Vector2(x, 174), label, HORIZONTAL_ALIGNMENT_CENTER, 232, 23, BERRY)
