@@ -313,11 +313,14 @@ var _rs := Vector2.ZERO
 var _sticks_tick := -1
 # Left-stick posture of a standing body: x leans, y stretches or crouches.
 const POSTURE_TAU := 0.06
+const DIP_TAU := 0.015  # the hips trail the hands by a frame or two
 const POSTURE_LEAN := deg_to_rad(30.0)
 const POSTURE_CROUCH_LEAN := deg_to_rad(10.0)
-const POSTURE_REACH := deg_to_rad(150.0)
 const POSTURE_UP := 0.07
 const POSTURE_DOWN := 0.30
+# controls-truth 7: reference shows no crouch or lean on the left stick alone, so
+# it only hints at one. The deep dip belongs to hands driven low in Free Pose.
+const POSTURE_LS := 0.4
 const POSTURE_COUNTER := -0.05
 const THIGH_LENGTH := 60.2 * PX
 const SHIN_LENGTH := 107.0 * PX
@@ -709,15 +712,33 @@ func _stick_tick(dt: float) -> void:
 
 func _posture_tick(dt: float) -> void:
 	var target := Vector2.ZERO
+	var tau := POSTURE_TAU
 	if _sticks_live() and takes_posture() and is_zero_approx(_axis):
-		target = Vector2(clampf(_ls.x / InputMapping.C_WALK_ON, -1, 1), _ls.y)
+		target = Vector2(clampf(_ls.x / InputMapping.C_WALK_ON, -1, 1), _ls.y) * POSTURE_LS
+	elif _dips():
+		target.y = -_hands_low(_ls.y, _rs.y)
+		tau = DIP_TAU
 	# T 77.00-77.55 s. The legs stay nearly straight under a staff, turning or not.
 	if _has_staff() and _sticks_live() and target.y >= 0 and takes_posture() and is_zero_approx(_axis):
 		target.y = 1.0
-	_posture = _posture.lerp(target, Stick.exp_alpha(dt, POSTURE_TAU))
+	_posture = _posture.lerp(target, Stick.exp_alpha(dt, tau))
 	# Land on exact zero so a neutral stick leaves the pose untouched.
 	if target == Vector2.ZERO and _posture.length() < 1e-4:
 		_posture = Vector2.ZERO
+
+
+## Free Pose on the ground: the hips follow the hands.
+func _dips() -> bool:
+	return free_pose and _sticks_live() and grounded and action == &"" and health > 0 \
+			and not knocked_down and not in_hitstun() and not is_instance_valid(held_by) \
+			and not is_instance_valid(grip)
+
+
+## How far the driven hands pull the hips down, 0 to 1. F 364-390 s: both hands
+## on the planks take the hips down .20 H, one hand low takes them part way and
+## level or raised hands leave them up.
+static func _hands_low(a: float, b: float) -> float:
+	return clampf(-(.65 * minf(a, b) + .35 * maxf(a, b)), 0, 1)
 
 
 ## Only a free standing or strolling body bends to the stick. Strikes, hits and
@@ -741,13 +762,9 @@ func _apply_posture(angles: Array[float]) -> void:
 	angles[0] += lean * 0.4
 	angles[1] += lean
 	angles[2] += lean * 0.4
-	for i in [3, 4, 7, 8]:
-		angles[i] += lean
-	var up := clampf(_posture.y, 0, 1)
-	if up > 0 and not held_prop and not holding_prop:
-		for i in [3, 7]:
-			angles[i] = lerpf(angles[i], POSTURE_REACH * facing, up)
-			angles[i + 1] = lerpf(angles[i + 1], (POSTURE_REACH + deg_to_rad(15)) * facing, up)
+	if not free_pose: # There the sticks alone place the arms.
+		for i in [3, 4, 7, 8]:
+			angles[i] += lean
 	if _motion.clip != Motion.IDLE:
 		return
 	# Keep both soles where they stand while the belt rises or sinks.

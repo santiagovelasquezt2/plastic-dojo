@@ -264,8 +264,8 @@ func _movement() -> Vector2:
 
 
 func _aim(i: int) -> Vector2:
-	var sweep := pads.get_sweep(i)
-	return _movement() if sweep.is_zero_approx() else sweep
+	var movement := _movement()
+	return pads.get_sweep(i) if movement.is_zero_approx() else movement
 
 
 func command(event: InputEvent) -> StringName:
