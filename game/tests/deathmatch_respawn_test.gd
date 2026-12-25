@@ -94,7 +94,8 @@ func _continuity() -> void:
 	staff.position = Vector3(0, 6, 0)
 	arena.add_child(staff)
 	arena.fighters[0].press(&"taunt")
-	arena.fighters[2].press(&"jump", Vector2.UP)
+	# P3 stands on the upper deck, where a jump with the stick down drops through.
+	arena.fighters[2].press(&"jump", Vector2.ZERO)
 	await _wait(.3)
 	var action := arena.fighters[0].action
 	var rising := arena.fighters[2].pelvis.linear_velocity.y
@@ -124,6 +125,8 @@ func _continuity() -> void:
 	while arena.fighters[1].health == 0 and waited < 5 * hz:
 		await physics_frame
 		waited += 1
+		if waited == hz: # Off the deck, so that one mark away from the fight is free.
+			arena.fighters[2].press(&"jump", Vector2.UP)
 		for n in others.size():
 			var at := arena.fighters[others[n]].pelvis.global_position
 			largest_step = maxf(largest_step, at.distance_to(last[n]))
@@ -229,24 +232,24 @@ func _credit() -> void:
 func _hill() -> void:
 	var arena: Arena = await _arena(4, 60, null, false, "King of the Hill")
 	var mode := arena.mode
-	# P4 starts on the Glade deck.
-	var fighter := arena.fighters[3]
+	# 4Rph 1-10 s: P3 starts on the upper deck, which is Glade's hill.
+	var fighter := arena.fighters[2]
 	await _wait(.5)
-	_check(mode.holder == 3, "P4 holds", mode.holder)
-	var score := mode.scores[3]
+	_check(mode.holder == 2, "P3 holds", mode.holder)
+	var score := mode.scores[2]
 	var spot := fighter.pelvis.global_position
 	_hit(arena, 0, 1, 100)
 	await _step()
 	_check(await _until_respawn(arena, 1) >= 0, "hill respawn")
-	_check(arena.fighters[3] == fighter and fighter.pelvis.global_position.distance_to(spot) < .3,
+	_check(arena.fighters[2] == fighter and fighter.pelvis.global_position.distance_to(spot) < .3,
 			"holder does not move", fighter.pelvis.global_position)
-	_check(mode.holder == 3 and mode.scores[3] >= score + 5, "holder scores during the wait",
-			[mode.holder, score, mode.scores[3]])
+	_check(mode.holder == 2 and mode.scores[2] >= score + 5, "holder scores during the wait",
+			[mode.holder, score, mode.scores[2]])
 	# A dead holder loses the hill.
-	_hit(arena, 1, 3, 100)
+	_hit(arena, 1, 2, 100)
 	await _step()
 	await _step()
-	_check(mode.holder != 3, "dead holder released", mode.holder)
+	_check(mode.holder != 2, "dead holder released", mode.holder)
 	arena.free()
 
 

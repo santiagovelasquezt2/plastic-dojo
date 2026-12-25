@@ -61,6 +61,7 @@ func _boundaries() -> void:
 ## UI-1 / UI-2: the pink focus strip exists and the cursor walks all nine rows.
 func _menu_nav() -> void:
 	var solo := SOLO.instantiate()
+	solo.save_path = "" # Never the player's own progress.
 	root.add_child(solo)
 	var menu = solo.menu
 	var bar: Image = menu.OPTIONS.get_image()
@@ -103,12 +104,20 @@ func _menu_nav() -> void:
 
 func _challenges() -> void:
 	var solo := SOLO.instantiate()
+	solo.save_path = "" # Never the player's own progress.
 	root.add_child(solo)
 	_input_key(KEY_ENTER)
 	_check(solo.tutorial != null, "menu launches Tutorial")
 	_input_key(KEY_ESCAPE)
 	_check(solo.menu.visible and solo.tutorial == null, "tutorial return")
 	_input_key(KEY_DOWN)
+	_input_key(KEY_ENTER)
+	_check(not solo.briefing and solo.menu.visible, "Survival waits for the Tutorial")
+	_input_key(KEY_UP)
+	solo.menu.awards = {0: 4}
+	_input_key(KEY_DOWN)
+	_input_key(KEY_ENTER)
+	_check(solo.briefing and not solo.active, "objective card first")
 	_input_key(KEY_ENTER)
 	_check(solo.mode == Game.Mode.SURVIVAL and solo.seconds_left == 600, "Survival selection")
 	await _ticks(.25)
@@ -124,6 +133,10 @@ func _challenges() -> void:
 	solo.arena.player.health = 0
 	await physics_frame
 	_check(not solo.active and solo.arena.hud.results, "player KO")
+	_input_key(KEY_ENTER)
+	_check(solo.arena.hud.run_statistics.get("Enemies Defeated") == 1, "statistics page")
+	_input_key(KEY_ENTER)
+	_input_key(KEY_DOWN)
 	_input_key(KEY_ENTER)
 	_check(solo.menu.visible and solo.menu.records.get(1) == 250, "result and record")
 	solo.start_challenge(Game.Mode.SHARPSHOOTER)

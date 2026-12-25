@@ -1,6 +1,6 @@
 extends Node3D
 ## ui_hud [20]. Broad glowing edge, a crown that stands on the deck and small
-## gold crowns that rise over a holder who poses.
+## gold crowns that rise over the holder, one for each point.
 const Parts := preload("res://scripts/modes/prop_mesh.gd")
 ## The edge runs through one colour cycle, whoever stands there. Read frame by
 ## frame from 4FBm7_KmQbI 1206.5-1209 and 1237.4-1240 s: the green returns every
@@ -8,10 +8,6 @@ const Parts := preload("res://scripts/modes/prop_mesh.gd")
 const PERIOD := 52.0 / 60
 const CYCLE := [[0.0, "70cb80"], [.06, "80f190"], [.13, "9bfbcc"], [.24, "bcfbf9"], [.36, "e2fafc"],
 	[.42, "fcfbfd"], [.72, "fcfbfd"], [.80, "d0effd"], [.88, "bce4fb"], [.95, "82d3cc"], [1.0, "70cb80"]]
-## Multipliers on the cycle colour, so the white phase reads cyan-white in the
-## middle and lavender at the ends (monitor-2338 hill_edge_versus_27f5537f).
-const CENTRE_TINT := Color("d8f8ff")
-const END_TINT := Color("d8c8ff")
 ## The emblem and the rising crowns are one glyph: a crown. Read pixel by pixel
 ## from gYKXwta95RE 3 s (42 px high, 44 px wide): two upright inner prongs and
 ## two shorter splayed outer prongs with round tips, a body that narrows to a
@@ -66,8 +62,11 @@ const GOLD_PRONGS := Color("f7f164")
 const GOLD_OUTLINE := Color("fffaa0")
 static var _glyph: Array[ImageTexture] = []
 var width := 4.0
+var front := 0.59 # just clear of the deck's front face
+var worn := false # City Park's courtyard edge; the other decks are cut straight
 var stripe: MeshInstance3D
 var halo: MeshInstance3D
+var _bloom: MeshInstance3D # Soft light in front of the City Park edge.
 var emblem: Node3D
 var holder := -1
 var _gradient := Gradient.new()
@@ -79,9 +78,18 @@ var _crown_count := 0
 func _ready() -> void:
 	_gradient.offsets = PackedFloat32Array(CYCLE.map(func(stop: Array) -> float: return stop[0]))
 	_gradient.colors = PackedColorArray(CYCLE.map(func(stop: Array) -> Color: return Color(stop[1])))
-	var center := Vector3(0, 0.05, 0.63)
-	stripe = _band(center, Vector2(width * 1.08, .2), .5, .95)
-	halo = _band(center + Vector3.BACK * -.01, Vector2(width * 1.16, .58), .5, .65)
+	var center := Vector3(0, 0.05, front)
+	if worn:
+		stripe = _luminous(self, _edge(), center, Color.WHITE)
+		halo = Parts.glow(self, center + Vector3(0, .05, .08), Vector2(width * 1.05, .62), Color.WHITE)
+	else:
+		# 4FBm7 1196-1229 s: at every zoom the light is 0.15-0.17 units thick at half its
+		# brightness, and full up to the last 0.025 of its length at each end. The core clips
+		# to white. The violet round it reaches a little further, so it also shows at the ends.
+		stripe = _band(center, Vector2(width * 1.03, .3), .452, 1.7)
+		halo = _band(center + Vector3.BACK * -.01, Vector2(width * 1.05, .58), .338, 1.69)
+	if worn:
+		_bloom = Parts.glow(self, center + Vector3(0, 0, .1), Vector2(width * 1.05, .2), Color.WHITE)
 	emblem = _crown(EMBLEM_HEIGHT, Vector3.UP * EMBLEM_HEIGHT * .5)
 	emblem.name = "Emblem"
 	emblem.position = EMBLEM_AT
@@ -93,7 +101,7 @@ func set_holder(index: int) -> void:
 
 
 ## One gold crown that rises from `at` (world) and fades. The mode sends one for
-## each point of a holder who poses.
+## each point.
 func spawn_crown(at: Vector3) -> void:
 	# Mode ticks can run ahead of drawn frames (benches, the winner hold).
 	if _crowns.size() >= 8:
@@ -132,9 +140,17 @@ func _physics_process(dt: float) -> void:
 
 func _tint() -> void:
 	var color := _gradient.sample(_clock / PERIOD)
-	stripe.material_override.albedo_color = color
-	# A violet fringe stays around the edge through the whole turn (1ueveCIqD-Q 4-5 s).
-	halo.material_override.albedo_color = color.lerp(Color("8a5cff"), .5) * .9
+	stripe.material_override.albedo_color = color.lerp(Color("8f96ff"), .4) if worn else color
+	if worn:
+		_bloom.material_override.albedo_color = color.lerp(Color("8a7bff"), .5) * .7
+		# A violet fringe stays above the edge through the whole cycle (1uev 4-5 s).
+		halo.material_override.albedo_color = color.lerp(Color("8a5cff"), .8) * .85
+	else:
+		# Violet beside the white, more of it beside the blue, none beside the green, which is
+		# also the narrowest (4FBm7 1207-1208.2 s, 1uev 4.2-4.8 s).
+		stripe.scale.y = lerpf(.6, 1, color.r) - 4 * maxf(0, color.b - color.g)
+		halo.material_override.albedo_color = Color(color.lerp(Color("4d1aff"), clampf(.35 + 3.5 * (color.b - color.g), 0, 1)),
+				clampf(1.8 * color.r - .5, 0, 1))
 	_paint(emblem, emblem_color(), emblem_prongs(), emblem_outline(), 1.0)
 
 
@@ -244,17 +260,49 @@ func _paint(crown: Node3D, block: Color, prongs: Color, outline: Color, alpha: f
 		piece.material_override.albedo_color = Color(colors[layer], alpha)
 
 
-## A soft horizontal band: Gaussian across, faded tips along.
+static func _luminous(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.vertex_color_use_as_albedo = true
+	material.albedo_color = color
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.mesh = mesh
+	node.material_override = material
+	node.position = at
+	parent.add_child(node)
+	return node
+
+
+## In City Park the light catches a worn stone lip, so it runs thick and thin, bright and dim
+## along the deck (1uev 4-5 s). Each end tapers to a point.
+func _edge() -> Mesh:
+	var steps := maxi(8, ceili(width / .12))
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in steps + 1:
+		var x := width * (float(i) / steps - .5)
+		var end := smoothstep(0, .3, width * .5 - absf(x))
+		var wear := .5 + .3 * sin(x * 2.3 + 1.0) + .2 * sin(x * 5.9)
+		var light := lerpf(.5, 1.0, .5 + .5 * sin(x * 1.7 + .4)) * lerpf(.6, 1.0, end)
+		strip.set_color(Color(light, light, light))
+		strip.add_vertex(Vector3(x, .018, 0))
+		strip.set_color(Color(light, light, light))
+		strip.add_vertex(Vector3(x, .018 - lerpf(.008, .05, wear) * lerpf(.3, 1.0, end), 0))
+	return strip.commit()
+
+
+## A soft horizontal band: Gaussian across and clipped at full, faded tips along.
 func _band(at: Vector3, size: Vector2, spread: float, strength: float) -> MeshInstance3D:
 	var image := Image.create(256, 64, false, Image.FORMAT_RGBA8)
 	for x in 256:
 		var u := absf(x / 255.0 * 2.0 - 1.0)
-		var tint := CENTRE_TINT.lerp(END_TINT, smoothstep(0.15, 0.8, u))
-		var fade := 1.0 - smoothstep(0.84, 1.0, u)
+		var fade := 1.0 - smoothstep(0.93, 1.0, u)
 		for y in 64:
 			var v := absf((y - 31.5) / 32.0)
-			var alpha := exp(-pow(v / spread, 2.0)) * (1.0 - smoothstep(0.75, 1.0, v))
-			image.set_pixel(x, y, Color(tint, alpha * fade * strength))
+			var alpha := minf(1, exp(-pow(v / spread, 2.0)) * strength) * (1.0 - smoothstep(0.75, 1.0, v))
+			image.set_pixel(x, y, Color(1, 1, 1, alpha * fade))
 	image.generate_mipmaps()
 	var quad := QuadMesh.new()
 	quad.size = size

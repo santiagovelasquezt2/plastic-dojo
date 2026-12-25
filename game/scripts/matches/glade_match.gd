@@ -18,6 +18,7 @@ const MODES := {
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
 const Rig := preload("res://scenes/characters/fighter_p1.gd")
+const Intro := preload("res://scripts/matches/match_intro.gd")
 const ReadyStance := preload("res://scripts/matches/glade_ready_stance.gd")
 const RAGDOLL := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const Router := preload("res://scripts/input/pad_router.gd")
@@ -83,6 +84,10 @@ var _roster_locked_set := false
 
 @export var mode_name := "Deathmatch"
 @export var damage_scoring := false
+## Show each fighter before "Go!". A rematch starts at once.
+@export var introduce := false
+var intro: Intro
+var _intro_poses := {} # Seat to position, for fighters that posed before "Go!".
 var mode: Mode
 var stage: Node3D
 @onready var pads: Router = get_node("/root/Pads")
@@ -198,6 +203,11 @@ func _ready() -> void:
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
 		_watch_prop(prop)
 	get_tree().node_added.connect(_watch_prop)
+	if introduce:
+		intro = Intro.new()
+		intro.arena = self
+		intro.finished.connect(func() -> void: intro = null)
+		add_child(intro)
 	ArenaVoices.attach(self)
 
 
@@ -305,6 +315,7 @@ func _spawn_fighters(count: int) -> void:
 	_pending_inputs.clear()
 	_held_modifiers.clear()
 	_stances.clear()
+	_intro_poses.clear()
 	_respawn_ticks.fill(0)
 	_respawn_marks.clear()
 	for i in count:
@@ -428,6 +439,7 @@ func _respawn_seat(i: int) -> void:
 	_combo_counts[i] = 0
 	_combo_timers[i] = 0.0
 	_brains.erase(i)
+	_intro_poses.erase(i)
 	_bot_life += 1
 	mode.respawn_seat(i)
 	_update_player(i, 0.0)
@@ -478,8 +490,18 @@ func _update_player(i: int, dt: float) -> void:
 	hud.set_health(i + 1, fighter.health / 100.0)
 	hud.set_chi(i + 1, fighter.chi + fighter.taunt_charge)
 	hud.track_taunt(i + 1, fighter.action, fighter.frame, dt)
-	var above := fighter.bodies.Head.global_position + Vector3.UP * 0.55
-	hud.set_marker(i + 1, camera.unproject_position(above))
+	_mark(i, fighter.bodies.Head.global_position + Vector3.UP * 0.55)
+
+
+# Pointers, bars and badges belong to the picture, so they go through the lens
+# that draws it. The introductions bring their own.
+func _lens() -> Camera3D:
+	var lens := get_viewport().get_camera_3d()
+	return lens if lens else camera
+
+
+func _mark(i: int, above: Vector3) -> void:
+	hud.set_marker(i + 1, _lens().unproject_position(above))
 
 
 # Follow the drawn pose. Physics ticks and pictures do not line up, and the
@@ -487,8 +509,7 @@ func _update_player(i: int, dt: float) -> void:
 func _process(_dt: float) -> void:
 	for i in fighters.size():
 		var head: Node3D = fighters[i].bodies.Head
-		var above := head.get_global_transform_interpolated().origin + Vector3.UP * 0.55
-		hud.set_marker(i + 1, camera.unproject_position(above))
+		_mark(i, head.get_global_transform_interpolated().origin + Vector3.UP * 0.55)
 
 
 func _on_fighter_damaged(source: Fighter, amount: int, victim_idx: int) -> void:
@@ -505,10 +526,11 @@ func _on_fighter_damaged(source: Fighter, amount: int, victim_idx: int) -> void:
 	if not hud.has_method("spawn_combo_badge") or hud.get("combo_marker") != null:
 		return
 	var anchor := victim.bodies.Head.global_position + Vector3.UP * 0.25
-	if camera.is_position_behind(anchor):
+	var lens := _lens()
+	if lens.is_position_behind(anchor):
 		return
 	var side := signf(victim.pelvis.global_position.x - source.pelvis.global_position.x)
-	hud.spawn_combo_badge(_combo_counts[attacker_idx], camera.unproject_position(anchor), side * 30.0)
+	hud.spawn_combo_badge(_combo_counts[attacker_idx], lens.unproject_position(anchor), side * 30.0)
 
 
 func _physics_process(dt: float) -> void:
@@ -526,6 +548,17 @@ func _physics_process(dt: float) -> void:
 		if _reset_delay <= 0:
 			_finish()
 		return
+	if intro:
+		# The clock, the modes and the CPUs wait. Players can only pose.
+		intro.advance(dt)
+		for i in fighters.size():
+			if i not in bot_seats:
+				_pose_input(i, _aim(i))
+			if fighters[i].free_pose:
+				_stances[i].release()
+				_intro_poses[i] = fighters[i].pelvis.global_position.x
+			_update_player(i, dt)
+		return
 	sim_tick += ticks
 	mode.tick(dt, _reset_delay > 0)
 	hud.set_timer(mode.remaining)
@@ -536,7 +569,7 @@ func _physics_process(dt: float) -> void:
 				_combo_counts[i] = 0
 	for i in fighters.size():
 		_update_player(i, dt)
-		if _stances[i].released:
+		if _stances[i].released and not _still_posed(i):
 			camera.hold_opening = false
 		hud.set_score(i + 1, mode.score_for(i))
 	if mode.winner >= 0:
@@ -588,6 +621,14 @@ func _swing_input(i: int) -> void:
 	# The staff follows the stick all the way round. Only the flexible
 	# weapons wind up into a separate heavy whip.
 	fighter.swing_prop(sweep, fighter.held_prop.kind != &"staff" and sweep.length() > Actions.SWEEP_HEAVY)
+
+
+## Posing in the introduction ends the ready stance but does not start the
+## fight, so the opening shot holds until the fighter acts or moves.
+func _still_posed(i: int) -> bool:
+	return i in _intro_poses and fighters[i].action == &"" and not fighters[i].in_hitstun() \
+			and fighters[i].grounded and not fighters[i].held_by \
+			and absf(fighters[i].pelvis.global_position.x - _intro_poses[i]) < .35
 
 
 func _stop_input(seat: int) -> void:
@@ -751,7 +792,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_pause.pause()
 		return
-	if _reset_delay > 0:
+	if intro:
+		return
+	# No new moves while a KO resolves, but letting go still ends a hold.
+	if _reset_delay > 0 and (event.is_pressed() or mode.winner >= 0):
 		return
 	if event is InputEventKey and event.is_pressed() and move == &"bot_toggle":
 		_queue_input(1, &"toggle_bot")

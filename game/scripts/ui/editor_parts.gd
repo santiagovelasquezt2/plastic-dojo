@@ -218,6 +218,10 @@ static func _socket(node: Node3D) -> void:
 static func _paint(node: Node3D, tint: String, materials := []) -> void:
 	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		var source := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+		if not source: # Match costumes carry their finish on the instance.
+			source = mesh.get_active_material(0) as StandardMaterial3D
+		if not source:
+			source = StandardMaterial3D.new()
 		# Blender numbers the second side (Ankle bronze.001).
 		if materials.is_empty() or source.resource_name.get_slice(".", 0) in materials:
 			var finish := source.duplicate() as StandardMaterial3D

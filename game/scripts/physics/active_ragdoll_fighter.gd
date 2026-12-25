@@ -51,7 +51,7 @@ const CRATE_HOLD: Array[float] = [-111.0, -196.0, 109.0, 194.0]
 # rAC 01:06.0. The body folds to the floor in about four 60 Hz ticks, takes the
 # pot at once and is upright again about twelve ticks after the catch.
 const SCOOP_DOWN := 4.0
-const SCOOP_UP := 9.0
+const SCOOP_UP := 7.0
 const SCOOP_LOW := 7.0  # earliest rise, so a quick catch still folds all the way
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
@@ -181,6 +181,7 @@ var _strike: StringName
 var _strike_clock := 0.0
 var _strike_origin := 0.0
 var _flying := false
+var _kick_stall := 0.0 # Seconds a flying kick has made no headway.
 var _jump_clock := -1.0
 var _standing_jump := false
 var _turn_from_facing := 1
@@ -212,6 +213,9 @@ var _dive_burst := false
 var _jump_take := -1
 var _swing_tick := 0.0
 var _throw_take := -1
+var _slung := false  # two-handed pot or crate throw drawn back past the hip
+var _sling_stride := 0.0  # 1 when its rear foot has to step back first
+var _sling_walk := false  # thrown on the move; fixed at the start of the throw
 var _carry_clock := 0.0
 var _carry_base: Motion.Pose
 var _weapon_clock := -1.0
@@ -1323,9 +1327,9 @@ func _probe_floor() -> void:
 		else:
 			grounded = not _jumping and not (knocked_down and (_hit_state == HitTier.LAUNCH or _low_tumble))
 	if _on_deck != was_on_deck:
-		var mask := WORLD | PLATFORM | ONE_WAY_SOLID if _on_deck else WORLD
-		bodies.ShinL.collision_mask = mask
-		bodies.ShinR.collision_mask = mask
+		# The stage makes the deck solid for each limb once it is above the boards.
+		for shin: RigidBody3D in [bodies.ShinL, bodies.ShinR]:
+			shin.collision_mask = WORLD | PLATFORM | shin.collision_mask & ONE_WAY_SOLID if _on_deck else WORLD
 	_prev_pelvis_y = start.y
 
 
@@ -1455,12 +1459,23 @@ func _start(move: StringName, dt: float) -> void:
 	_strike_clock = 0
 	_strike_origin = pelvis.global_position.x
 	_flying = action == &"heavy_kick" and grounded and _aim.y > 0.5
+	_kick_stall = 0
 	_prop_throw = action == &"throw" and not carrying
 	_throw_take = -1
+	_slung = false
 	if _prop_throw and is_instance_valid(held_prop):
 		match held_prop.kind:
 			&"clay_pot", &"gold_pot", &"crate":
 				_throw_take = 3 if _aim.y > 0.7 else 0
+				_slung = _throw_take == 0 and held_prop.braced
+				if _slung:
+					# A turn mirrors the knees one tick later and leaves the rear
+					# leg behind already. Judge by the thigh, not the sole.
+					var rear := bodies.ThighR if facing > 0 else bodies.ThighL
+					var behind := wrapf(rear.global_rotation.z, -PI, PI) * facing < deg_to_rad(-20)
+					# The stick aims the throw too, so go by the body's speed.
+					_sling_walk = absf(pelvis.linear_velocity.x) > .6
+					_sling_stride = 1.0 if grounded and not behind and not _sling_walk else 0.0
 			&"shuriken":
 				_throw_take = 1
 			&"staff":
@@ -1517,7 +1532,7 @@ func _window() -> Vector3i:
 	if _flying:
 		return Vector3i(25, 5, 16)
 	if _prop_throw and action == &"throw":
-		return Vector3i(8, 1, 24)
+		return Vector3i(Combat.SLING_RELEASE if _slung else 8, 1, 24)
 	if _combo_step > 0:
 		var link: Vector4i = _links()[_combo_step]
 		return Vector3i(link.y, link.z, link.w - link.y - link.z)
@@ -1573,7 +1588,7 @@ func _advance(dt: float) -> void:
 		_flight_time = 0
 		_launch(Vector3(6 * facing, 11.8, 0))
 	if _flying and frame >= 33 and frame < 35:
-		if not grounded:
+		if not grounded and _kick_stall < 1.0: # Something that is not ground may hold it up.
 			return
 		frame = 35
 		_strike_clock = 35
@@ -3239,7 +3254,7 @@ func _timeline(dt: float) -> Motion.Pose:
 			_standing_jump = false
 	else:
 		base = _locomotion(step)
-	if held_prop and held_prop.braced and action in [&"", &"grab"]:
+	if held_prop and held_prop.braced and (action in [&"", &"grab"] or action == &"throw" and _slung):
 		# The hand can dip during pickup. Keep the hull centred on
 		# the pin until the lift clears the floor.
 		if _carry_clock >= CARRY_LIFT_TICKS and held_prop.global_position.y > _ground_y + .84:
@@ -3625,29 +3640,16 @@ func _pose() -> Array[float]:
 				pose_angles[10] = lerpf(gait[10], -32, bend)
 			return _oriented(pose_angles)
 		Motion.PROP_THROW:
-			if _throw_take == 0 and held_prop and not held_prop.braced:
+			if _throw_take == 0 and not _slung:
 				# Push from the belly hold. Lead the physical wrist by a few ticks.
-				var extension := smoothstep(1, 6, _action_tick)
+				var extension := smoothstep(1, 6, _action_tick) * (1 - smoothstep(14, 24, _action_tick))
 				pose_angles[7] = lerpf(-22, 75, extension)
 				pose_angles[8] = lerpf(68, 89 + aim, extension)
 				pose_angles[3] = lerpf(12, 65, extension)
 				pose_angles[4] = lerpf(94, 92 + aim, extension)
 			elif _throw_take == 0:
-				# The eight-tick release stays on the calibrated window.
-				# Extend both arms and retain the lunge through the break.
-				var back := smoothstep(0, 3, frame)
-				var cast := smoothstep(3, 8, frame)
-				var recover := smoothstep(14, 24, frame)
-				lean = (31 * back - 63 * cast) * (1 - recover)
 				var hold := CRATE_HOLD if held_prop and held_prop.kind == &"crate" else POT_HOLD
-				upper = lerpf(lerpf(hold[0], -128, back), -147, cast)
-				lower = lerpf(lerpf(hold[1], -178, back), -269 + aim * .5, cast)
-				rear_upper = lerpf(lerpf(hold[2], 101, back), 76, cast)
-				rear_lower = lerpf(lerpf(hold[3], 194, back), 112 + aim * .5, cast)
-				return _oriented([lean * .4, lean, lean * .45, lerpf(rear_upper, -5, recover),
-					lerpf(rear_lower, 129, recover), -20 * cast * (1 - recover), -39,
-					lerpf(upper, 43, recover), lerpf(lower, -94, recover),
-					32 + 35 * cast * (1 - recover), -15])
+				return _oriented(Combat.sling(frame, aim, hold, _sling_stride))
 			elif _throw_take == 1:
 				# Q6 3367–72. Draw behind the near shoulder, extend past
 				# the brim, then let the hand fall before returning to guard.
@@ -3830,10 +3832,14 @@ func _pose() -> Array[float]:
 			thigh = legs[9]
 			shin = legs[10]
 		else:
-			thigh = 39 + 47 * fold
-			shin = -10 - 18 * fold
-			rear_thigh = 2 + 20 * fold
-			rear_shin = -32 - 19 * fold
+			# rAC 5423: once the captive is up the feet are planted well apart.
+			# The rear knee picks its foot up so it can step there.
+			var brace := smoothstep(33, 42, t)
+			var step := smoothstep(30, 34, t) * (1 - smoothstep(38, 43, t))
+			thigh = lerpf(39 + 47 * fold, 30, brace)
+			shin = lerpf(-10 - 18 * fold, 8, brace)
+			rear_thigh = lerpf(2 + 20 * fold, -24, brace)
+			rear_shin = lerpf(-32 - 19 * fold, -34, brace) - 62 * step
 		return _oriented([lean * .48, lean, head, rear_upper, rear_lower, rear_thigh, rear_shin, upper, lower, thigh, shin])
 
 	var aim_angle := aim
@@ -3873,25 +3879,7 @@ func _pose() -> Array[float]:
 				upper += aim * 0.5 * smoothstep(45, 90, aim)
 			lower = upper + 14
 	if action == &"throw" and not _prop_throw:
-		var draw := smoothstep(0, 7, frame)
-		var cast := smoothstep(9, 19, frame)
-		var guard := smoothstep(20, 27, frame)
-		var settle := smoothstep(28, 38, frame)
-		var down := smoothstep(0, .7, -_direction.y)
-		lean = (14 * draw - 37 * cast) * (1 - guard)
-		head = lean * .48
-		upper = lerpf(129 + 15 * draw, 112 - 68 * down, cast)
-		lower = lerpf(170 + 22 * draw, 124 - 78 * down, cast)
-		rear_upper = lerpf(136 + 15 * draw, 121 - 75 * down, cast)
-		rear_lower = lerpf(194 + 9 * draw, 140 - 90 * down, cast)
-		upper = lerpf(upper, 74 - 34 * settle, guard)
-		lower = lerpf(lower, 169 - 33 * settle, guard)
-		rear_upper = lerpf(rear_upper, 89 - 82 * settle, guard)
-		rear_lower = lerpf(rear_lower, 188 - 55 * settle, guard)
-		thigh = 23 + 30 * cast - 20 * guard
-		shin = -6
-		rear_thigh = -13 * cast
-		rear_shin = -26 - 15 * cast
+		return _oriented(Combat.heave(frame, smoothstep(0, .7, -_direction.y)))
 	if holding_prop and action != &"throw":
 		lean = 0
 		head = 0
@@ -4067,6 +4055,20 @@ func _apply_scoop(angles: Array[float]) -> void:
 		angles[i] = lerp_angle(angles[i], low[i], fold)
 
 
+## Both palms are on the load. After a turn it still hangs from the pickup arm,
+## which is folded across the chest and cannot draw back, so the other takes it.
+func _lead_palm(prop: WeaponProp) -> bool:
+	var palm := bodies.LowerArmL if facing > 0 else bodies.LowerArmR
+	if prop._hand == palm or not is_instance_valid(prop.grip):
+		return false
+	prop._hand = palm
+	prop.grip.node_a = NodePath()
+	prop.global_position = palm.to_global(Vector3.DOWN * 21 * PX)
+	prop.linear_velocity = palm.linear_velocity
+	prop.grip.node_a = prop.grip.get_path_to(palm)
+	return true
+
+
 func _lifting_prop() -> bool:
 	return _is_load(held_prop)
 
@@ -4132,6 +4134,8 @@ func _ground_height() -> float:
 		Motion.LIGHTNING, Motion.PROP_THROW:
 			if action == &"lightning_ball" and _action_tick >= 24:
 				return lerpf(0.7, 0.79, smoothstep(24, 36, _action_tick))
+			if action == &"throw" and _slung and grounded:
+				return Combat.sling_height(frame)
 			return clampf(y + datum, 0.32, 0.86)
 		Motion.PRONE:
 			if _sweep_rise:
@@ -4208,7 +4212,9 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		speed = 0
 	elif grounded and action == &"" and _strike == &"":
 		if _motion.clip == Motion.IDLE:
-			if is_inf(_idle_x) or absf(velocity.x) > 0.75:
+			# Moved well away without a run, he stands where he is now instead of
+			# gliding back to the old spot.
+			if is_inf(_idle_x) or absf(velocity.x) > 0.75 or absf(_idle_x - pelvis.global_position.x) > .5:
 				_idle_x = pelvis.global_position.x
 			var x_error := clampf(_idle_x + POSTURE_COUNTER * _posture.x - pelvis.global_position.x, -0.1, 0.1)
 			speed += 4.5 * x_error + (_motion.root.x * 7 + _motion.velocity.x) * facing
@@ -4321,7 +4327,13 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		return (_direction * _dash_speed() - velocity - swing * 0.55) / dt
 	if action == &"grab" and _turning:
 		accel.x = (_axis * RUN * 1.06 - velocity.x) * 24
+	# Pushing on into a wall would pin the kick there: friction beats gravity and it
+	# never lands. Once a wall or anything else has stopped it, it just falls.
 	if _flying and _jumping:
+		_kick_stall = _kick_stall + dt if velocity.x * facing < 1.0 else 0.0
+	if _flying and _jumping and velocity.x * facing < 1.0 and (_kick_stall > .15 or facing * _wall_normal(1.1) < 0):
+		accel.x = 0
+	elif _flying and _jumping:
 		accel.x = ((5.35 + smoothstep(8, 20, _motion.tick) * 1.25) * facing - velocity.x) * 21
 	if grounded or action == &"meditate":
 		var error := lerpf(_ground_height(), .30, _scoop_weight()) + _posture_height() + _ground_y - pelvis.global_position.y
@@ -4407,8 +4419,16 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	var planted := _motion.lead_planted() if lead else _motion.rear_planted()
 	if _motion.clip == Motion.WHIP and absf(_axis) < .05:
 		planted = true
-	if not lead and (_strike == &"kick_heavy" and not _flying or _strike == &"punch_heavy" and _motion.tick <= 11 or (action == &"throw" and _throw_take < 0)):
+	if not lead and (_strike == &"kick_heavy" and not _flying or _strike == &"punch_heavy" and _motion.tick <= 11):
 		planted = true
+	elif lead and action == &"throw" and _slung:
+		planted = frame > Combat.SLING_RELEASE + 12  # rAC 4000-4022: the front foot is off the floor through the sling
+	elif not lead and action == &"throw" and _slung:
+		# rAC 3992-4021: from a stand it steps back under the draw, then the
+		# whole sling turns over it.
+		planted = frame >= 4 or _sling_stride == 0
+	elif not lead and action == &"throw" and _throw_take < 0:
+		planted = _prop_throw or frame >= 9  # it steps back under the wind-up, then takes the drive
 	if _strike == Motion.COMBO or (_strike == &"kick_heavy" and not _flying):
 		planted = not action.ends_with("kick") or body != _limb()
 		if lead and _landing_target and _combo_extended and action == &"punch":
@@ -4429,10 +4449,26 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 			and held_prop and held_prop.kind == &"nunchaku":
 		var foot := _whip_plant + (.12 if i == 10 else -.12)
 		_plants[i].x = move_toward(_plants[i].x, foot, 2.4 / Engine.physics_ticks_per_second)
+	# rAC 3999-4021: feet .65 H apart, the rear one stays put under the throw.
+	# On the walk it is caught mid-stride, so it finishes its step under the
+	# draw and is held there against the recoil until the load has left. From a
+	# stand it is held down firmly but not sideways, or the lunge folds up.
+	var sling := not lead and action == &"throw" and _slung and frame < Combat.SLING_RELEASE + (1 if _sling_walk else 12)
+	if sling and _sling_walk and frame < 4:
+		var back: float = (pelvis.global_position.x - _plants[i].x) * facing
+		if back > .26:
+			_plants[i].x = pelvis.global_position.x - .26 * facing
 	var delta: Vector3 = _plants[i] - sole
 	delta.y = _ground_y - sole.y
 	var speed := body.linear_velocity + body.angular_velocity.cross(sole - body.global_position)
 	var support := (delta * 370 - speed * 10).limit_length(36)
+	if sling and _sling_walk:
+		support = (delta * 900 - speed * 20).limit_length(120)
+	if sling:
+		# This foot is well behind the hip, so take the floor under the foot.
+		var top := sole + Vector3.UP * .4
+		var floor_hit := _cast_support(top, sole + Vector3.DOWN * .4, WORLD | PLATFORM if _on_deck else WORLD)
+		support.y = clampf((floor_hit.position.y - sole.y) * 900 - speed.y * 20, -120, 120) if floor_hit else 0.0
 	if absf(_separating) > 8 and support.x * _separating < 0:
 		_plants[i].x = sole.x
 		support.x = 0

@@ -108,6 +108,12 @@ func apply_translucency() -> void:
 code = "shader_type canvas_item;
 render_mode unshaded, blend_disabled;
 uniform sampler2D scene : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+// 1 while the King of the Hill edge lies on the temple, whose light is not the sunset's.
+uniform float hill = 0.0;
+// The warm share of a light: stone and sky keep green under 0.9 of red and blue under 0.7.
+float sun(vec3 c) {
+	return c.g - hill * max(0.0, max(c.g-0.9*c.r, c.b-0.7*c.r)) / 0.42;
+}
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	float edge = smoothstep(0.54, 1.38, length(2.0 * uv - 1.0));
@@ -126,10 +132,14 @@ void fragment() {
 	// Use the bright portion of the pyramid for wide-angle scatter and
 	// a finer radius to wrap the sunlight over the edge of a carving.
 	vec3 corona = textureLod(scene, uv, scale + 2.12).rgb;
-	float spill = 0.54 * max(0.0,light.g-0.304) + 0.67 * max(0.0,veil.g-0.245)
-			   + 0.67 * max(0.0,wide.g-0.22)
-			   + 0.74 * max(0.0,corona.g-col.g-0.062);
+	float spill = 0.54 * max(0.0,sun(light)-0.304) + 0.67 * max(0.0,sun(veil)-0.245)
+			   + 0.67 * max(0.0,sun(wide)-0.22)
+			   + 0.74 * max(0.0,sun(corona)-col.g-0.062);
 	vec3 warm = vec3(1.0,0.78,0.56);
+	// Light that is bright and saturated outshines the haze: the hill's cyan, green and gold.
+	float cool = smoothstep(0.03,0.12,max(col.g,col.b)-col.r) * smoothstep(0.5,0.7,max(col.g,col.b));
+	float gold = smoothstep(0.3,0.5,min(col.r,col.g)-col.b) * smoothstep(0.6,0.85,min(col.r,col.g));
+	spill *= 1.0 - hill * max(cool,gold);
 	col += max(vec3(0.0), warm-col) * min(0.82,spill);
 	col += vec3(0.029,0.068,0.048) * smoothstep(0.62,0.97,col.r)
 		 * smoothstep(0.16,0.33,uv.y);
@@ -146,6 +156,7 @@ void fragment() {
 }"
 
 [sub_resource type="ShaderMaterial" id="Material_lens"]
+resource_local_to_scene = true
 shader = SubResource("Shader_lens")
 
 [node name="LionTemple" type="Node3D"]

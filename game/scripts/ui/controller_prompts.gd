@@ -18,6 +18,7 @@ const ROWS := {
 	&"controls": [["previous", "Previous"], ["next", "Next"], ["cancel", "Exit"]],
 	&"results": [["details", "Details"], ["confirm", "Ok"]],
 	&"ok": [["confirm", "Ok"]],
+	&"page": [["cancel", "Back"], ["confirm", "Ok"]],
 	&"lesson": [["confirm", "Ok"], ["cancel", "Back"]],
 }
 # Controller button, keyboard cap. These are menu shortcuts, separate from

@@ -1,5 +1,7 @@
 extends SceneTree
-## Unlock toast lifecycle and the post-match Results -> Statistics -> Rewards flow.
+## Unlock toast lifecycle and the post-match pages. 4FBm7_KmQbI 400, 531-535,
+## 629-635 and 1049-1053 s: Results (Ok), Statistics (Back, Ok), Retry / Quit to
+## Menu. Bronze and medal-less runs show no wells; cOZJkHw1MEw 498 s has them.
 
 const SOLO := preload("res://scenes/challenges/solo_challenges.tscn")
 const Hud := preload("res://scripts/challenges/solo_hud.gd")
@@ -44,10 +46,15 @@ func _pad(button: JoyButton) -> void:
 
 
 func _value(hud: Hud, label: String) -> String:
-	for row in hud.details_rows():
-		if row[0] == label:
-			return row[1]
-	return "<missing>"
+	return str(hud.run_statistics.get(label, "<missing>"))
+
+
+## Down to Quit to Menu on the last card, then Ok.
+func _quit_to_menu(solo: Node) -> void:
+	_check(solo.arena.hud.page == Hud.Page.AGAIN and not solo.arena.hud.quit, "Retry has the focus")
+	_key(KEY_DOWN)
+	_check(solo.arena.hud.quit, "Quit to Menu has the focus")
+	_key(KEY_ENTER)
 
 
 func _wells(hud: Hud) -> Array:
@@ -74,6 +81,7 @@ func _run() -> void:
 
 func _solo(row: int) -> Node:
 	var solo := SOLO.instantiate()
+	solo.save_path = "" # Never the player's own progress.
 	root.add_child(solo)
 	solo.start_challenge(row)
 	return solo
@@ -150,6 +158,7 @@ func _live_toasts() -> void:
 	await _close(solo)
 	# Medals saved by an earlier run do not announce twice.
 	solo = SOLO.instantiate()
+	solo.save_path = ""
 	root.add_child(solo)
 	solo.menu.awards[1] = 2
 	solo.start_challenge(1)
@@ -167,41 +176,50 @@ func _medal_flow() -> void:
 	solo._award(12500)
 	solo.seconds_left = .001
 	await _wait(.05)
-	_check(hud.results and hud.page == Hud.Page.FINISHED, "Results page first")
+	_check(hud.results and hud.page == Hud.Page.RESULTS, "Results page first")
 	_check(hud.toast.is_empty() and hud.toasts.is_empty(), "cards clear for Results")
 	await _wait(.3)
-	_check(hud.page == Hud.Page.FINISHED, "Results waits for the player")
-	_key(KEY_HOME)
-	_check(hud.page == Hud.Page.DETAILS and not solo.menu.visible, "Details opens Statistics")
-	await _wait(Hud.DETAILS_HOLD * .5)
-	_check(hud.page == Hud.Page.DETAILS, "Statistics holds")
-	await _wait(Hud.DETAILS_HOLD)
-	_check(hud.page == Hud.Page.REWARDS, "wells rise on their own")
-	_check(_wells(hud) == [&"new", &"new", &"new", &"locked"], "new and locked wells %s" % [_wells(hud)])
+	_check(hud.page == Hud.Page.RESULTS, "Results waits for the player")
 	_key(KEY_ENTER)
+	_check(hud.page == Hud.Page.STATISTICS and not solo.menu.visible, "Ok opens Statistics")
+	await _wait(Hud.REWARDS_HOLD * .5)
+	_check(hud.page == Hud.Page.STATISTICS and not hud.rewards_open(), "Statistics holds")
+	await _wait(Hud.REWARDS_HOLD)
+	_check(hud.page == Hud.Page.STATISTICS and hud.rewards_open(), "wells rise on their own")
+	_check(_wells(hud) == [&"new", &"new", &"new", &"locked"], "new and locked wells %s" % [_wells(hud)])
+	_key(KEY_ESCAPE)
+	_check(hud.page == Hud.Page.RESULTS and not hud.rewards_open(), "Back returns to Results")
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	_quit_to_menu(solo)
 	_check(solo.menu.visible and solo.menu.records.get(1) == 12500
-			and solo.menu.awards.get(1) == 3, "Ok returns to the list")
-	# Second run: earlier medals are owned, and Ok skips the wait.
+			and solo.menu.awards.get(1) == 3, "Quit returns to the list")
+	# Second run: earlier medals are owned, and Ok does not wait for the wells.
 	solo.start_challenge(1)
 	hud = solo.arena.hud
-	_check(hud.page == Hud.Page.FINISHED and not hud.results and hud.toast.is_empty(), "restart is clean")
+	_check(hud.page == Hud.Page.RESULTS and not hud.results and hud.toast.is_empty(), "restart is clean")
 	solo._award(20000)
 	solo.arena.player.health = 0
 	await _wait(.05)
-	_key(KEY_HOME)
 	_key(KEY_ENTER)
-	_check(hud.page == Hud.Page.REWARDS and not solo.menu.visible, "Ok skips to the wells")
 	_check(_wells(hud) == [&"owned", &"owned", &"owned", &"new"], "owned wells %s" % [_wells(hud)])
-	_key(KEY_ESCAPE)
-	_check(solo.menu.visible, "Back leaves from the wells")
-	# Confirm and Back on Results leave at once, medal or not.
-	for key in [KEY_ENTER, KEY_SPACE, KEY_ESCAPE]:
-		solo.start_challenge(1)
-		solo._award(20000)
-		solo.arena.player.health = 0
-		await _wait(.05)
+	_check(hud.won_reward() and not hud.rewards_open(), "wells still to come")
+	_key(KEY_ENTER)
+	_check(hud.page == Hud.Page.AGAIN and not solo.menu.visible, "Ok skips the wait")
+	_key(KEY_ENTER)
+	_check(solo.active and solo.mode == 1 and solo.score == 0 and not solo.arena.hud.results, "Retry starts over")
+	# The third run repeats a held Plastic, so nothing is new.
+	hud = solo.arena.hud
+	solo._award(20000)
+	_check(hud.held == 4 and hud.toast.is_empty(), "held Plastic is silent")
+	# Every confirm key turns the page.
+	solo.arena.player.health = 0
+	await _wait(.05)
+	for key in [KEY_ENTER, KEY_SPACE]:
 		_key(key)
-		_check(solo.menu.visible, "%s leaves Results with a medal" % OS.get_keycode_string(key))
+	_check(hud.page == Hud.Page.AGAIN and not hud.won_reward(), "Enter and Space turn the page")
+	_quit_to_menu(solo)
+	_check(solo.menu.visible, "Quit leaves with a medal")
 	await _close(solo)
 
 
@@ -211,18 +229,26 @@ func _plain_flow() -> void:
 	solo._award(100)
 	solo.arena.player.health = 0
 	await _wait(.05)
-	_key(KEY_HOME)
-	_check(hud.page == Hud.Page.DETAILS and not solo.menu.visible, "Details key")
-	await _wait(Hud.DETAILS_HOLD + .1)
-	_check(hud.page == Hud.Page.REWARDS
-			and _wells(hud) == [&"locked", &"locked", &"locked", &"locked"], "all wells locked")
 	_key(KEY_ENTER)
-	_check(solo.menu.visible, "Ok leaves")
+	_check(hud.page == Hud.Page.STATISTICS and not solo.menu.visible, "Ok opens Statistics")
+	await _wait(Hud.REWARDS_HOLD + .1)
+	_check(not hud.rewards_open()
+			and _wells(hud) == [&"locked", &"locked", &"locked", &"locked"], "no medal, no wells")
+	_key(KEY_ENTER)
+	_quit_to_menu(solo)
+	_check(solo.menu.visible, "Quit leaves")
+	# S 631 s: Bronze brings the next challenge but no reward.
 	solo.start_challenge(1)
+	hud = solo.arena.hud
+	solo._award(1500)
 	solo.arena.player.health = 0
 	await _wait(.05)
 	_key(KEY_ENTER)
-	_check(solo.menu.visible, "no medal, Ok leaves at once")
+	await _wait(Hud.REWARDS_HOLD + .1)
+	_check(hud.medal == 1 and not hud.rewards_open(), "Bronze shows no wells")
+	_key(KEY_ENTER)
+	_quit_to_menu(solo)
+	_check(solo.menu.visible, "Quit leaves with Bronze")
 	await _close(solo)
 
 
@@ -237,21 +263,24 @@ func _statistics() -> void:
 	await _wait(.7)
 	solo.seconds_left = 61.0
 	await _wait(.05)
-	_check(_value(hud, "Hits / Throws") == "1 / 2", "throws " + _value(hud, "Hits / Throws"))
-	_check(_value(hud, "Score") == "100" and _value(hud, "Longest Combo") == "1", "score and combo")
-	_check(_value(hud, "Large Targets") == "1", "target size")
-	_check(_value(hud, "Time Remaining") == "01:00", "time " + _value(hud, "Time Remaining"))
+	_check(solo.score == 100 and solo.longest_combo == 1, "score and combo")
+	solo.seconds_left = .001
+	await _wait(.05)
+	_check(_value(hud, "Large Targets") == "1" and _value(hud, "Medium Targets") == "0"
+			and _value(hud, "Longest Combo") == "1", "Sharpshooter rows %s" % hud.run_statistics)
 	solo.start_challenge(1)
 	hud = solo.arena.hud
 	solo.arena.fighters[1].health = 0
 	await _wait(.1)
-	_check(_value(hud, "Enemies Defeated") == "1" and _value(hud, "Firefly Hits") == "0", "Survival rows")
+	solo.arena.player.health = 0
+	await _wait(.05)
+	# S 533 s lists these three and nothing else.
+	_check(hud.run_statistics == {"Enemies Defeated": 1, "Lightning Ball Hits": 0, "Firefly Hits": 0},
+			"Survival rows %s" % hud.run_statistics)
 	solo.start_challenge(4)
 	hud = solo.arena.hud
-	solo.set_physics_process(false)
-	solo.combo = 1
-	await _wait(.05)
-	solo.combo = 2
+	solo.platforms = 2
+	solo.arena.player.health = 0
 	await _wait(.05)
 	_check(_value(hud, "Platforms Grabbed") == "2", "platforms " + _value(hud, "Platforms Grabbed"))
 	await _close(solo)
@@ -266,7 +295,7 @@ func _tutorial() -> void:
 			and hud.toasts[2].copy == "Master Bao's Finery", "one card per tier")
 	hud.results = true
 	_check(hud.toast.is_empty() and _wells(hud) == [&"new", &"new", &"new", &"new"], "Tutorial wells")
-	_check(hud.details_rows().is_empty(), "no combat statistics for lessons")
+	_check(hud.run_statistics.is_empty(), "no combat statistics for lessons")
 	await _close(solo)
 
 
@@ -279,11 +308,18 @@ func _controller() -> void:
 	var hud: Hud = solo.arena.hud
 	solo.arena.player.health = 0
 	await _wait(.05)
+	# S 531 s offers Ok alone. Triangle Details belongs to the versus card.
 	_pad(JOY_BUTTON_Y)
-	_check(hud.page == Hud.Page.DETAILS, "Triangle opens Statistics")
+	_check(hud.page == Hud.Page.RESULTS, "Triangle does nothing")
+	_pad(JOY_BUTTON_A)
+	_check(hud.page == Hud.Page.STATISTICS and not solo.menu.visible, "Cross confirms")
 	_pad(JOY_BUTTON_B)
-	_check(hud.page == Hud.Page.REWARDS and not solo.menu.visible, "Circle continues")
-	_pad(JOY_BUTTON_B)
-	_check(solo.menu.visible, "Circle leaves")
+	_check(hud.page == Hud.Page.RESULTS, "Circle goes back")
+	_pad(JOY_BUTTON_A)
+	_pad(JOY_BUTTON_A)
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	_check(hud.quit, "Down reaches Quit to Menu")
+	_pad(JOY_BUTTON_A)
+	_check(solo.menu.visible, "Cross leaves")
 	await _close(solo)
 	pads.simulate_disconnect(0)

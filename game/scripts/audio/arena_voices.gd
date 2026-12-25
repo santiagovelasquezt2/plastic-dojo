@@ -31,9 +31,16 @@ func _ready() -> void:
 	bank.start_ambience(arena.stage.name, arena)
 	if arena.mode:
 		arena.mode.round_ended.connect(_finish)
-		bank.play_event(&"round.go")
+		if arena.intro:
+			arena.intro.finished.connect(_go)
+		else:
+			_go()
 	elif not _guide:
 		bank.play_event(&"challenge.release", {gain_db = -3})
+
+
+func _go() -> void:
+	bank.play_event(&"round.go")
 
 
 func _exit_tree() -> void:

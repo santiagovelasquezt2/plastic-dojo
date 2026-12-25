@@ -674,6 +674,8 @@ func _dodgeball() -> void:
 	_cross(arena, 0)
 	_expect(arena, [10, 5, 1, 0], "ball KO and melee KO on one tick")
 
+	# Your own ball costs five, not below zero: J9Au 70 s, 10 to 5; GDZt 120 s, 95 to 90.
+	mode.scores = PackedInt32Array([10, 5, 11, 0])
 	await _new_round(arena)
 	_throw(arena, 2)
 	mode.prop.linear_velocity.x = -mode.prop.linear_velocity.x
@@ -681,7 +683,14 @@ func _dodgeball() -> void:
 	_hit(arena, 1, 2, 10)
 	_cross(arena, 2)
 	_check(arena.fighters[2].health == 0, "a rebound can hit the thrower")
-	_expect(arena, [10, 5, 1, 0], "own rebound pays nobody")
+	_expect(arena, [10, 5, 6, 0], "own rebound costs the thrower five and pays nobody")
+
+	mode.scores = PackedInt32Array([10, 5, 1, 0])
+	await _new_round(arena)
+	_throw(arena, 2)
+	mode.prop.linear_velocity.x = -mode.prop.linear_velocity.x
+	_cross(arena, 2)
+	_expect(arena, [10, 5, 0, 0], "own rebound stops at zero")
 
 	await _new_round(arena)
 	_throw(arena, 0)
@@ -693,7 +702,7 @@ func _dodgeball() -> void:
 	_check(guard.health == 100 and mode.thrower == 3, "guard takes possession")
 	_cross(arena, 0)
 	_check(arena.fighters[0].health == 0, "returned ball hits")
-	_expect(arena, [10, 5, 1, 5], "guarding seat scores the return")
+	_expect(arena, [10, 5, 0, 5], "guarding seat scores the return")
 
 	await _new_round(arena)
 	_throw(arena, 0)
@@ -768,7 +777,8 @@ func _live(mode_name: String) -> void:
 			await physics_frame
 			_expect(arena, [1, 0, 1, 0], "live double KO")
 		"King of the Hill":
-			_check(mode.holder == 3 and mode.scores[3] >= 2, "seat 4 opens on the hill and holds it")
+			# 4Rph 1-10 s: P3 starts on the upper deck, which is Glade's hill.
+			_check(mode.holder == 2 and mode.scores[2] >= 2, "seat 3 opens on the hill and holds it")
 		"Capture the Fish":
 			_grab(arena, 0)
 			_grab(arena, 0)
@@ -816,6 +826,13 @@ func _live(mode_name: String) -> void:
 		if arena._respawn_ticks.count(0) == 4:
 			break
 		await physics_frame
+		# The ball is still live and can come back off a wall to its thrower. That costs him
+		# five and his fighter (J9Au 70 s). Nothing else may knock anybody out here.
+		for seat: int in standing.keys():
+			if arena.fighters[seat].health <= 0:
+				_check(mode_name == "Dodgeball" and seat in mode._self_hit_victims, "seat %d fell to his own ball" % seat)
+				standing.erase(seat)
+				scored[seat] = maxi(0, scored[seat] - 5)
 	_check(arena._respawn_ticks.count(0) == 4 and not is_instance_valid(old), "KO'd fighter respawned")
 	for i in 4:
 		var fighter := arena.fighters[i]
@@ -864,6 +881,7 @@ func _soak(mode_name: String, team: bool) -> void:
 	var mode: Node = arena.mode
 	var last := _scores(arena)
 	var waiting := [false, false, false, false]
+	var own_ball: Array = [] # seats that their own throw had hit by the last tick
 	for tick in 5 * hz:
 		await probe.stepped
 		var now := _scores(arena)
@@ -879,10 +897,12 @@ func _soak(mode_name: String, team: bool) -> void:
 				"Deathmatch":
 					_check(change >= -1, "only a self KO may cost a point, got %d" % change)
 				"Capture the Fish":
-					# 10 for a goal and 3 for each KO (f7fM3VLyGVg frames 0007-0009).
-					_check(change in [0, 3, 6, 9, 10, 13, 16], "fish step %d" % change)
+					# One goal at most a tick, and three for each rival knocked out.
+					_check(change in [0, 3, 6, 9, 10, 13, 16, 19], "fish step %d" % change)
 				"Dodgeball":
-					_check(change >= 0, "ball score fell %d" % change)
+					var own: bool = i in own_ball or i in mode._self_hit_victims
+					_check(change >= 0 or (change >= -5 and own and arena.fighters[i].health == 0),
+							"ball score fell %d, own ball %s: only an own ball may cost five" % [change, own])
 			_check(arena.hud.scores[i] == mode.score_for(i), "HUD score %d" % i)
 			var fighter := arena.fighters[i]
 			_check(fighter.pelvis.global_position.is_finite() and fighter.pelvis.linear_velocity.is_finite(), "finite body %d" % i)
@@ -898,6 +918,11 @@ func _soak(mode_name: String, team: bool) -> void:
 			var down: bool = arena._respawn_ticks[i] > 0
 			bot_kos += int(down and not waiting[i] and mode.winner < 0)
 			waiting[i] = down
+		if mode_name == "Dodgeball":
+			own_ball = mode._self_hit_victims.duplicate()
+			for i: int in mode._ball_kills:
+				if mode._ball_kills[i]:
+					own_ball.append(i)
 		last = now
 		if mode.winner >= 0:
 			break

@@ -192,13 +192,13 @@ func _steady(ticks: PackedInt32Array, gap: int) -> bool:
 ## Reference cadence, 1ueveCIqD-Q at 29.97 fps. Plain hold: frames 1356-1417,
 ## 52 -> 57 in 2.035 s (2.46 points per second, one point each 0.4 s). Free
 ## Pose: frames 1108-1174, 32 -> 43 in 2.203 s (4.99 points per second, one
-## point each 0.2 s). Gold crowns rise from the holder only at the pose rate
-## (36-39 s, 50-53 s, gYKXwta95RE 633 s; none at 00:51 in research frame 0015).
+## point each 0.2 s). A gold crown rises for each point at both rates (45.2-47.2 s
+## in a fight, 36-39 s in a pose).
 func _hill_cadence(rate: int) -> void:
 	var arena := _arena("King of the Hill", Vector3(1.46,2.4,0), Vector3(-3.1,.21,0))
 	var plain: Dictionary = await _score_ticks(arena, 2.0, rate)
 	_check(_steady(plain.ticks, roundi(.4 * rate)), "one point each 0.4 s on the hill: %s" % [plain.ticks])
-	_check(plain.crowns == 0, "no crowns at the plain rate: %d" % plain.crowns)
+	_check(plain.crowns >= 1 and plain.crowns <= 2, "a crown for each point at the plain rate: %d" % plain.crowns)
 	# Free Pose is the pose button with a stick direction. The fighter stays put.
 	var x: float = arena.fighters[0].pelvis.global_position.x
 	_hold(KEY_E, true)
@@ -220,7 +220,10 @@ func _hill_cadence(rate: int) -> void:
 	_check(not arena.fighters[0].free_pose, "pose release")
 	after.ticks.remove_at(0)
 	_check(_steady(after.ticks, roundi(.4 * rate)), "the plain rate returns after the pose: %s" % [after.ticks])
-	_check(arena.mode.zone.crowns().is_empty(), "crowns stop with the pose")
+	_check(arena.mode.zone.crowns().size() <= 2, "fewer crowns after the pose")
+	arena.mode.points_per_second = 0
+	await _score_ticks(arena, .8, rate)
+	_check(arena.mode.zone.crowns().is_empty(), "crowns stop with the points")
 	arena.free()
 
 
@@ -230,9 +233,9 @@ func _hill_cadence(rate: int) -> void:
 # stage's own P2 spawn), and one on that old hill which reference does not score
 # (null = the old hill was inside the reference hill).
 const HILLS := [
-	# Audit O5. 1ueveCIqD-Q 38.4 s: the strip covers the paved lane between the
-	# benches, about 5.9 H. The old hill was 3.0 H wide.
-	["city_park", Vector2(-0.492, 0), 5.8, Vector2(1.95, .05), Vector2(2.95, .45), null],
+	# Audit O5. 1ueveCIqD-Q 29 and 38.4 s: the strip runs from wall to wall, 1.18
+	# times the gap between the eaves. The old hill was 3.0 H wide.
+	["city_park", Vector2(-0.492, 0), 6.766, Vector2(1.95, .05), Vector2(3.9, 2.5), null], # P2 waits on the right roof.
 	# Audit O6. ItGUEhym2Q0 and gYKXwta95RE 633 s: the hanging beam in front of
 	# the stone face. The old hill was on the floor below the beam.
 	["staring_forest", Vector2(-0.378, 2.867), 3.06, Vector2(.9, 2.95), null, Vector2(0, .1)],

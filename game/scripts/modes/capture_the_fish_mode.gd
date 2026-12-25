@@ -54,6 +54,7 @@ const RETURN_LANDING := 3.84
 ## fish 1.2 H. The returned fish lands without a rebound.
 const LANDING_SETTLE := 0.3
 var goal_points := GOAL_POINTS
+var knockout_points := KO_POINTS
 var basket: Node3D
 var callout: ScoreCallout
 ## Timed free throw. Solve once when the hand actually opens, including
@@ -181,7 +182,7 @@ func handle_input(i: int, move: StringName, aim: Vector2) -> bool:
 
 func knockout(attacker: int, victim: int) -> void:
 	if attacker >= 0 and attacker != victim and (teams.is_empty() or teams[attacker] != teams[victim]):
-		scores[attacker] += KO_POINTS
+		scores[attacker] += knockout_points
 
 
 func play(dt: float) -> void:

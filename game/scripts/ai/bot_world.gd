@@ -108,12 +108,11 @@ func snapshot(arena: Node, teams: Array[int], sim_tick := -1) -> Dictionary:
 		goal = {pos=xy(mode.zone.global_position), width=mode.zone.width}
 	elif mode and "prop" in mode:
 		goal = {pos=xy(mode.prop.global_position), vel=xy(mode.prop.linear_velocity),
-			carrier=mode.carrier, armed=mode.is_armed()}
+			carrier=mode.carrier, armed=mode.is_armed(), thrower=mode.thrower}
 		if "basket" in mode:
 			goal.basket = xy(mode.basket.global_position)
 			goal.side = absf(mode.basket.rotation.z) > 1
 			goal.radius = mode.basket.radius
-			goal.thrower = mode.thrower
 			if not hazards.is_empty():
 				var tick := sim_tick if sim_tick >= 0 else (int(arena.sim_tick) if "sim_tick" in arena else 0)
 				goal.sweeps = _sweeps(tick)

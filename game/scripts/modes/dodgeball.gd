@@ -5,10 +5,11 @@ var trail: MeshInstance3D
 
 
 func _ready() -> void:
-	Parts.part(self, SphereMesh.new(), Vector3.ZERO, Vector3.ONE * .42, Color("168cff"), true)
-	Parts.glow(self, Vector3.BACK * .22, Vector2(1.18,1.18), Color("31aaff"))
-	Parts.glow(self, Vector3(-.04,.04,.23), Vector2(.38,.38), Color.WHITE)
-	trail = Parts.glow(self, Vector3.ZERO, Vector2(1.8,.48), Color("5eeaff"))
+	# Median over 91 frames of J9Au: #5b57fb. A third of a fighter tall (230 s).
+	Parts.part(self, SphereMesh.new(), Vector3.ZERO, Vector3.ONE * .5, Color("5b57fb"), true)
+	Parts.glow(self, Vector3.BACK * .26, Vector2(1.05, 1.05), Color("2a26a8"))
+	Parts.glow(self, Vector3(-.05, .08, .27), Vector2(.36, .36), Color("5a5a78"))
+	trail = Parts.glow(self, Vector3.ZERO, Vector2(1.9, .55), Color("6a58ff"))
 	trail.visible = false
 
 

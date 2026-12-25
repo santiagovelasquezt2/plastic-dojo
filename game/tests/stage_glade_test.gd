@@ -218,9 +218,9 @@ func _run() -> void:
 	await physics_frame
 	for i in 4:
 		var marker := stage.get_node("SpawnP%d" % (i+1)) as Marker3D
-		var x: float = [3.55, -3.62, -1.6, 2.1][i]
+		var x: float = [-1.6, -3.62, 2.1, 3.55][i] # 4RphqKqOZOE 1-10 s
 		_check(is_equal_approx(marker.position.x, x), "Four-player marker " + marker.name)
-		_surface(Vector2(x, marker.position.y), stage.get_node("UpperDeck" if i == 3 else "Floor"), 3)
+		_surface(Vector2(x, marker.position.y), stage.get_node("UpperDeck" if i == 2 else "Floor"), 3)
 	if not failed:
 		print("[STAGE_GLADE] PASS")
 	quit(1 if failed else 0)
