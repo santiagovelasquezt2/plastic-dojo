@@ -201,11 +201,7 @@ func save_preset() -> Error:
 	var pending := target + ".tmp"
 	var error := next.save(pending)
 	if error == OK:
-		var store := hdd_slots()
-		# Keep the slot's stored name and colour swatches.
-		var record: Dictionary = store.load_slot(slot)["record"]
-		record["parts"] = Slots.from_parts(parts)
-		error = store.save_slot(slot, record)["error"]
+		error = hdd_slots().save_slot(slot, {"parts": Slots.from_parts(parts)})["error"]
 	if error == OK:
 		error = DirAccess.rename_absolute(pending, target)
 	if error != OK and FileAccess.file_exists(pending):

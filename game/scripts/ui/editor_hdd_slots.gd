@@ -1,17 +1,17 @@
 extends RefCounted
-## HDD save slots for custom fighters: eight JSON files, each with a backup.
+## HDD save slots for custom fighters: five JSON files, each with a backup.
 ## Part IDs are the reference grid indices of editor_parts.gd (the catalog).
-## The captured reference menu shows five slots and no colour tab. Eight slots and
-## stored swatches are project requirements (research/spec/characters_tang_custom.md).
+## The reference list has five fixed entries, "Custom 1*" to "Custom 5", with Back
+## and Select as its only controls (cOZJkHw1MEw 515 s). The part strip has no
+## colour tab (523 s). A slot thus holds the worn parts and nothing else.
 ##
 ## Reading never discards data: unknown or locked parts are replaced in the
 ## returned record only. The file keeps them until the next save() of that slot.
 
 const Parts := preload("res://scripts/ui/editor_parts.gd")
 
-const SLOT_COUNT := 8
+const SLOT_COUNT := 5
 const VERSION := 1
-const NAME_MAX := 16
 const MAX_BYTES := 65536
 const SAVE_DIR := "user://editor_hdd"
 
@@ -32,18 +32,6 @@ const LOCKS := {
 	"torso": {8: "tang_fishing_garb", 9: "tang_finery"},
 	"arms": {11: "boxing_gloves"},
 }
-
-const SWATCHES: Array[String] = ["skin", "primary", "secondary", "accent"]
-## Stock costumes, in Parts.PRESETS order. Swatches for Bao are the lit
-## samples in the spec. The others are close readings of the stock outfits.
-const PRESET_NAMES: Array[String] = ["Fighter 1", "Fighter 2", "Fighter 3", "Fighter 4", "Master Bao"]
-const PRESET_COLORS := [
-	["#c98f62", "#1a171d", "#e8ddc8", "#2a0002"],
-	["#c3b6b3", "#805669", "#73475b", "#2a0002"],
-	["#c98f62", "#2957b5", "#b9a9c4", "#ac9b4f"],
-	["#7f6150", "#20191c", "#0b050a", "#52301a"],
-	["#dca16a", "#f4e5db", "#ffe9cc", "#737022"],
-]
 
 ## Unlock flags the host has granted. Challenges and medals own the progress.
 var unlocks := {}
@@ -126,44 +114,18 @@ static func to_parts(record: Dictionary) -> Array:
 	return result
 
 
-static func default_name(index: int) -> String:
-	return "Custom %d" % (index + 1)
-
-
-## Removes control characters and outer spaces, then limits the length.
-static func clean_name(text: String) -> String:
-	var result := ""
-	for i in text.length():
-		var code := text.unicode_at(i)
-		if code >= 32 and (code < 127 or code > 159):
-			result += String.chr(code)
-	return result.strip_edges().left(NAME_MAX).strip_edges()
-
-
 ## A new record with a stock costume. Locked parts are kept. save() gates them.
 static func preset(index: int) -> Dictionary:
 	if index < 0 or index >= Parts.PRESETS.size():
 		return {}
-	var colors := {}
-	for i in SWATCHES.size():
-		colors[SWATCHES[i]] = PRESET_COLORS[index][i]
-	return {"name": PRESET_NAMES[index], "parts": from_parts(Parts.PRESETS[index]),
-		"colors": colors, "timestamp": 0}
+	return {"parts": from_parts(Parts.PRESETS[index]), "timestamp": 0}
 
 
 ## Returns {"record": a complete legal record, "issues": what was replaced}.
-func validate(data: Variant, index: int) -> Dictionary:
+## Other keys, such as the name and swatches of older files, are not read.
+func validate(data: Variant) -> Dictionary:
 	var issues := PackedStringArray()
 	var source: Dictionary = data if data is Dictionary else {}
-	var name := ""
-	if source.get("name") is String:
-		name = clean_name(source["name"])
-	if name == "":
-		name = default_name(index)
-		issues.append("name")
-	elif name != source["name"]:
-		issues.append("name")
-
 	var worn: Variant = source.get("parts")
 	if not worn is Dictionary:
 		worn = {}
@@ -182,25 +144,11 @@ func validate(data: Variant, index: int) -> Dictionary:
 		issues.append("conflict:accessories")
 		parts["accessories"] = 0
 
-	var swatches: Variant = source.get("colors")
-	if not swatches is Dictionary:
-		swatches = {}
-	var colors := {}
-	for i in SWATCHES.size():
-		var key := SWATCHES[i]
-		var value: Variant = swatches.get(key)
-		if value is String and _is_hex(value):
-			colors[key] = (value as String).to_lower()
-		else:
-			issues.append("color:" + key)
-			colors[key] = PRESET_COLORS[0][i]
-
 	var stamp := _whole(source.get("timestamp"))
 	if stamp < 0:
 		issues.append("timestamp")
 		stamp = 0
-	return {"record": {"name": name, "parts": parts, "colors": colors, "timestamp": stamp},
-		"issues": issues}
+	return {"record": {"parts": parts, "timestamp": stamp}, "issues": issues}
 
 
 func slot_path(index: int) -> String:
@@ -218,13 +166,7 @@ func load_slot(index: int) -> Dictionary:
 	if not _in_range(index):
 		return {"status": "invalid", "record": {}, "issues": PackedStringArray()}
 	var found := _stored(index)
-	if found["data"] == null:
-		var stock := preset(index % Parts.PRESETS.size())
-		stock["name"] = default_name(index)
-		var checked := validate(stock, index)
-		checked["status"] = found["status"]
-		return checked
-	var result := validate(found["data"], index)
+	var result := validate(preset(index) if found["data"] == null else found["data"])
 	result["status"] = found["status"]
 	return result
 
@@ -243,7 +185,7 @@ func save_slot(index: int, record: Dictionary) -> Dictionary:
 		return {"error": ERR_PARAMETER_RANGE_ERROR, "record": {}, "issues": PackedStringArray()}
 	var stamped := record.duplicate(true)
 	stamped["timestamp"] = clock.call()
-	var result := validate(stamped, index)
+	var result := validate(stamped)
 	result["error"] = _write(index, result["record"])
 	return result
 
@@ -254,26 +196,6 @@ func clone_preset(preset_index: int, slot: int) -> Dictionary:
 	if stock.is_empty():
 		return {"error": ERR_PARAMETER_RANGE_ERROR, "record": {}, "issues": PackedStringArray()}
 	return save_slot(slot, stock)
-
-
-## Changes only the name and timestamp. Stored locked parts stay stored.
-func rename_slot(index: int, new_name: String) -> Error:
-	if not _in_range(index):
-		return ERR_PARAMETER_RANGE_ERROR
-	var cleaned := clean_name(new_name)
-	if cleaned == "":
-		return ERR_INVALID_PARAMETER
-	var found := _stored(index)
-	if found["data"] == null:
-		return ERR_FILE_CORRUPT if found["status"] == "corrupt" else ERR_DOES_NOT_EXIST
-	var data: Dictionary = found["data"]
-	data["name"] = cleaned
-	data["timestamp"] = clock.call()
-	# JSON numbers load as floats. Write whole numbers back as integers.
-	for field: Variant in data["parts"]:
-		if _whole(data["parts"][field]) >= 0:
-			data["parts"][field] = _whole(data["parts"][field])
-	return _write(index, data)
 
 
 ## Removes the slot and its backup. An empty slot gives ERR_DOES_NOT_EXIST.
@@ -374,10 +296,6 @@ static func _whole(value: Variant) -> int:
 	if value is float and value >= 0 and value <= 9007199254740992.0 and value == floorf(value):
 		return int(value)
 	return -1
-
-
-static func _is_hex(value: String) -> bool:
-	return value.length() == 7 and value[0] == "#" and value.substr(1).is_valid_hex_number()
 
 
 # Godot prints errors when it decodes bad UTF-8 or NUL, so check first.
