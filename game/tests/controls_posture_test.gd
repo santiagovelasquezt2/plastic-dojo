@@ -76,6 +76,7 @@ func _run() -> void:
 		await _staff_stance(facing)
 		await _staff_moving(facing)
 		await _staff_carry(facing)
+		await _staff_feet(facing)
 		await _hand_dip(facing)
 	await _staff_palms()
 	await _struggles()
@@ -238,6 +239,7 @@ func _staff_stance(facing: int) -> void:
 	_check(held.pelvis - bare.pelvis > .06 and held.pelvis - bare.pelvis < .2, label + "stands tall", held.pelvis - bare.pelvis)
 	_check(held.low > -.05, label + "keeps its soles down", held.low)
 	var rest: float = staff.get_node("Collision").global_position.y - fighter.pelvis.global_position.y
+	_check(rest > .1 and rest < .25, label + "shaft at the waist at rest", rest)
 	var top := -INF
 	var step := 0.0
 	var last := INF
@@ -385,6 +387,39 @@ func _staff_moving(facing: int) -> void:
 	await _hold_nothing()
 
 
+## After a stop or a turn the feet stand under the body, soles on the ground.
+func _staff_feet(facing: int) -> void:
+	var fighter := _spawn(0, facing)
+	var staff: WeaponProp = load("res://scenes/props/staff.tscn").instantiate()
+	root.add_child(staff)
+	await _hold(fighter, .6, Vector2.ZERO)
+	_check(staff.pickup(fighter), "staff feet pickup")
+	for way: int in [facing, -facing, facing]:
+		for tick in roundi(.5 * hz):
+			fighter.set_move(way, true)
+			fighter.set_sticks(Vector2(way, 0), Vector2.ZERO)
+			await physics_frame
+		await _hold(fighter, .6, Vector2.ZERO)
+		var out := 0.0
+		var high := 0.0
+		var hip := 0.0
+		for tick in hz:
+			await _hold(fighter, 1.0 / hz, Vector2.ZERO)
+			var mid := 0.0
+			for part in ["ShinL", "ShinR"]:
+				var sole: Vector3 = fighter.bodies[part].to_global(Vector3.DOWN * 53.5 * Fighter.PX)
+				mid += (sole.x - fighter.pelvis.global_position.x) / 2
+				high = maxf(high, sole.y - fighter._ground_y)
+			out = maxf(out, absf(mid))
+			hip += fighter.pelvis.global_position.y / hz
+		print("[POSTURE] %d Hz staff feet facing %d after running %d: %.2f m from under the hips, soles up to %.2f m high, hip %.2f" % [hz, facing, way, out, high, hip])
+		_check(out < .16, "feet under the body facing %d after %d" % [facing, way], out)
+		_check(high < .08, "soles on the ground facing %d after %d" % [facing, way], high)
+	staff.queue_free()
+	fighter.queue_free()
+	await _hold_nothing()
+
+
 ## Reference 01:18.90-01:20.45: belt height on the run, ribs in flight, hands apart
 ## in flight. Holds after a turn round, a button swing and a fresh pickup. The gap
 ## printed here is the hidden physics arms; _staff_palms checks the drawn ones.
@@ -473,6 +508,7 @@ func _staff_palms() -> void:
 		var wide := 0.0
 		var off := 0.0
 		var turn_gap := INF
+		var near := 0
 		for tick in roundi(.9 * hz):
 			fighter.set_move(leg[0], true)
 			fighter.set_sticks(Vector2(leg[0], 0), aim)
@@ -481,6 +517,7 @@ func _staff_palms() -> void:
 			await process_frame
 			var palms := _drawn_palms(fighter)
 			turn_gap = minf(turn_gap, palms[0].distance_to(palms[1]))
+			near += int(palms[0].distance_to(palms[1]) < .34)
 			if tick < .55 * hz: # The steady hold starts once a turn round has finished.
 				continue
 			for side in 2:
@@ -491,6 +528,7 @@ func _staff_palms() -> void:
 		print("[POSTURE] %d Hz drawn palms running %d shaft %d: %.2f to %.2f m apart, %.2f off the shaft, closest while turning %.2f" % [hz, leg[0], leg[1], gap, wide, off, turn_gap])
 		# Turning round with the stick held still. When the shaft itself flips end
 		# for end the hands have to pass each other. mo6_weapons2 also asks .34 m.
+		_check(near <= .05 * hz, "drawn hands pass each other quickly %s" % [leg], near)
 		if leg[1] == was:
 			_check(turn_gap > .34, "drawn palms never meet in a turn round %s" % [leg], turn_gap)
 		was = leg[1]
@@ -515,12 +553,14 @@ func _staff_palms() -> void:
 				var near := 0
 				var closest := INF
 				var trail := ""
+				var tilt := 0.0
 				for tick in roundi((.8 if move == "turn" else .3) * hz):
 					await physics_frame
 					await process_frame
 					if fighter.held_prop != staff:
 						break
 					held += 1
+					tilt = rad_to_deg(angle_difference(0, staff.rotation.z * 2) / 2)
 					var palms := _drawn_palms(fighter)
 					var apart := palms[0].distance_to(palms[1])
 					closest = minf(closest, apart)
@@ -528,7 +568,9 @@ func _staff_palms() -> void:
 					if tick % (hz / 60) == 0 and move == "throw":
 						trail += " %.2f@%.0f" % [apart, rad_to_deg(staff.rotation.z)]
 				print("[POSTURE] %d Hz drawn palms, %s facing %d from a shaft at %.0f: closest %.2f m, %d of %d ticks under .34%s" % [hz, move, facing, rad_to_deg(start.angle()), closest, near, held, trail])
-				_check(held > .03 * hz and near <= .1 * hz, "drawn palms part again in a %s facing %d" % [move, facing], near)
+				_check(held > .03 * hz and near <= .05 * hz, "drawn palms part again in a %s facing %d" % [move, facing], near)
+				if move == "throw":
+					_check(absf(tilt) < 25, "the staff leaves along the throw, facing %d from %.0f" % [facing, rad_to_deg(start.angle())], tilt)
 				if fighter.held_prop != staff:
 					staff.queue_free()
 					staff = load("res://scenes/props/staff.tscn").instantiate()

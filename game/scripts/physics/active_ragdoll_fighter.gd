@@ -286,6 +286,7 @@ const STAFF_AIR_LEAN := -10.0
 # T 78.90-79.55 s: on the run the shaft rides at the belt, hands wide.
 # T 79.96-80.45 s: in flight it stays across the ribs, .2 to .3 m above the belt.
 const STAFF_BELT := 0.20
+const STAFF_WAIST := 0.13  # T 76.0-77.07 s: at rest it lies level at the waist
 const STAFF_PALM := -0.04  # palms onto the shaft's own line
 const STAFF_STEEP := 0.8  # a steep shaft hardly drops, or the low hand runs out of reach
 # Far enough ahead that the rear elbow never folds onto its stop.
@@ -332,6 +333,7 @@ const POSTURE_DOWN := 0.30
 # controls-truth 7: reference shows no crouch or lean on the left stick alone, so
 # it only hints at one. The deep dip belongs to hands driven low in Free Pose.
 const POSTURE_LS := 0.4
+const STANCE_SLACK := 0.06
 const POSTURE_COUNTER := -0.05
 const THIGH_LENGTH := 60.2 * PX
 const SHIN_LENGTH := 107.0 * PX
@@ -716,10 +718,13 @@ func _staff_tick(dt: float) -> void:
 		staff_lift = 0.0
 	var moving := _has_staff() and action == &"" and not _fixed_turn() and not (grounded and is_zero_approx(_axis))
 	_staff_run = lerpf(_staff_run, 1.0 if moving else 0.0, Stick.exp_alpha(dt, .08))
-	staff_drop = lerpf(staff_drop, STAFF_BELT if moving and grounded else 0.0, Stick.exp_alpha(dt, .08))
+	var hang := 0.0
+	if grounded and _has_staff() and action == &"" and not _fixed_turn():
+		hang = STAFF_BELT if moving else STAFF_WAIST
+	staff_drop = lerpf(staff_drop, hang, Stick.exp_alpha(dt, .08))
 	if not moving and _staff_run < 1e-3:
 		_staff_run = 0.0
-	if staff_drop < 1e-3 and not (moving and grounded):
+	if staff_drop < 1e-3 and hang == 0:
 		staff_drop = 0.0
 	if _has_staff():
 		# Swap ends once the shaft is well past vertical, so that a steep hold
@@ -748,7 +753,7 @@ func _posture_tick(dt: float) -> void:
 		tau = DIP_TAU if target.y < 0 or _posture.y < 0 else STAND_TAU
 	# T 77.00-77.55 s. The legs stay nearly straight under a staff, turning or not.
 	if _has_staff() and _sticks_live() and target.y >= 0 and takes_posture() and is_zero_approx(_axis):
-		target.y = 1.0
+		target.y = 1.0 if _feet_under(dt) else 0.0
 		# Straighten up gradually. A snap here kicks the body into a quick throw.
 		if _posture.y >= 0:
 			tau = STAFF_STAND_TAU
@@ -756,6 +761,20 @@ func _posture_tick(dt: float) -> void:
 	# Land on exact zero so a neutral stick leaves the pose untouched.
 	if target == Vector2.ZERO and _posture.length() < 1e-4:
 		_posture = Vector2.ZERO
+
+
+## Straight legs have no slack, so feet planted far out after a run shuffle back
+## under the body before it stands tall. True once they are there.
+func _feet_under(dt: float) -> bool:
+	if _plants.is_empty():
+		return false
+	var out := 0.0
+	for i in _plants:
+		out += (_plants[i].x - pelvis.global_position.x) / _plants.size()
+	var back := clampf(absf(out) - STANCE_SLACK, 0, 2.5 * dt) * signf(out)
+	for i in _plants:
+		_plants[i].x -= back
+	return absf(out) < 2 * STANCE_SLACK
 
 
 ## Free Pose on the ground: the hips follow the hands.
@@ -3616,7 +3635,9 @@ func _pose() -> Array[float]:
 					var pitch := 24 * load + (aim - 24) * cast
 					if _direction.y < -.95:
 						pitch = -5 * cast
-					held_prop.swing(Vector2.from_angle(deg_to_rad(pitch * facing)))
+					# Both ends are alike. Point the nearer one, or the shaft leaves half turned.
+					var line := Vector2.from_angle(deg_to_rad(pitch * facing))
+					held_prop.swing(line if line.dot(Vector2.from_angle(held_prop.rotation.z)) >= 0 else -line)
 			return _oriented(pose_angles)
 		Motion.WHIP, Motion.TAUNT, Motion.LIGHTNING, Motion.MEDITATE:
 			if action == &"slam":
