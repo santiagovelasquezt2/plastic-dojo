@@ -76,6 +76,10 @@ const LAUNCH_KICK_HOLD := 0.50
 const LAUNCH_KICK_FALL := 2.80
 const DUEL_KICK_OUT_OMEGA := 5.5
 const BARRIER_OMEGA := 5.0
+# Fastest 2P pull-out while following a drop, in ln per second (reference's
+# pooled pull-out p99 is 1.17). Launches need the room at once, so they add to it.
+const DROP_OPEN_RATE := 1.5
+const LAUNCH_OPEN_RATE := 60.0
 # Reference held openings (camera_footage_static.md): the outer belts of a 4P shot
 # fill 81-86% of the width, and a stacked 2P pair keeps about 1.6 H of headroom.
 const BRAWL_FILL := 0.84
@@ -159,6 +163,8 @@ var _kick_base := 0.0
 var _barrier_dz := 0.0
 var _barrier_dv := 0.0
 var _barrier_latched := false
+# The pull-out limit is holding the lens back; keep it until it has caught up.
+var _opening_capped := false
 var _dropping := false
 # Last composed picture without shake.
 var _shown := Vector3.INF
@@ -214,6 +220,7 @@ func frame_opening(force := false) -> void:
 		_initialized = false
 		_closing_from = 0.0
 		_barrier_latched = false
+		_opening_capped = false
 		_physics_process(0)
 		# Outside a physics tick, unproject_position otherwise sees the
 		# interpolated stage camera for one draw after the opening cut.
@@ -257,6 +264,7 @@ func reset_tracking(center: Vector3) -> void:
 	_barrier_dz = 0.0
 	_barrier_dv = 0.0
 	_barrier_latched = false
+	_opening_capped = false
 	_dropping = false
 	_closing_from = 0.0
 	_shown = Vector3.INF
@@ -698,7 +706,11 @@ func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 	var z_cushion := maxf(0.06 * z_need, 0.35) if (_brawl or _duel) else 0.0
 	var z_soft := _soft_min_bound(global_position.z, z_need, z_cushion)
 	var depth := clampf(z_soft, 0.0 if _duel else min_distance, max_distance)
-	var height := maxf(depth, floor_z) * aperture
+	# While the barrier is sprung the lens can be wider than the limit asks.
+	var room_z := maxf(depth, floor_z)
+	if _duel and not _brawl and _barrier_latched:
+		room_z = maxf(room_z, minf(max_distance, global_position.z + _barrier_dz))
+	var height := room_z * aperture
 	var half_width := height * aspect * (0.5 * width_frac)
 	var mid := (_safe_low + _safe_high) * .5
 	var room_x := maxf(0.0, half_width - span.x * .5)
@@ -749,6 +761,12 @@ func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 		_barrier_latched = false
 		_barrier_dz = 0.0
 		_barrier_dv = 0.0
+	if _duel and not _brawl and (_barrier_latched or _opening_capped) and _shown.is_finite():
+		var widest := _shown.z * exp((DROP_OPEN_RATE + LAUNCH_OPEN_RATE * _launch_blend) * dt)
+		_opening_capped = target.z > widest
+		target.z = minf(target.z, minf(widest, max_distance))
+	else:
+		_opening_capped = false
 	global_position = target
 
 
