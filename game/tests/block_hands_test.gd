@@ -55,7 +55,7 @@ func _editor_hands() -> void:
 		# Turn round behind the shield. The arms swing across, never jump.
 		fighter.set_aim(Vector2(-fighter.facing, 0))
 		var hand := rig.find_child("HandL", true, false) as Node3D
-		var arm := hand.get_parent().get_parent().get_parent() as Node3D
+		var arm := hand.get_parent().get_parent() as Node3D
 		var last := hand.global_position - arm.global_position
 		var jump := 0.0
 		for i in ticks / 4:

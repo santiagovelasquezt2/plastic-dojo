@@ -170,15 +170,14 @@ func _block_hands(fighter: ActiveRagdollFighter, dt: float) -> void:
 	# Strikes and hits take the arms back faster.
 	var struck := not block and (fighter.action not in [&"", &"guard"] or fighter.in_hitstun() or fighter.knocked_down \
 		or is_instance_valid(fighter.held_by))
+	if _block == 0.0:
+		_block_side = fighter.facing
 	_block = move_toward(_block, 1.0 if block else 0.0, dt * (18.0 if block or struck else 6.0))
 	if fighter.held_prop or fighter.carrying:
 		_block = 0.0
 	if _block == 0.0:
-		_block_side = 0.0
 		return
-	if _block_side == 0.0:
-		_block_side = fighter.facing
-	elif block:
+	if block:
 		_block_side = move_toward(_block_side, fighter.facing, dt * 20.0)
 	var mirror := Vector3(_block_side, 1, 1)
 	for leg in _legs:
