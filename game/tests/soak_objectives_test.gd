@@ -33,7 +33,9 @@ const COLUMN := 0.15
 const JUMP_X := 2.5
 const JUMP_MARGIN := 0.3
 const WALK_STEP := 0.3
-const SETTLE := 12.0 # seconds to reset or come to rest
+const SETTLE := 12.0 # seconds to reset or come to rest after the last blow of a sail or other moving hazard
+const LONGEST := 3 * SETTLE # seconds with any number of blows; more is a trap
+const BLOW := 2.0 # m/s that a moving hazard adds or takes in one tick
 const QUIET := 1.0 # seconds within DRIFT that count as rest
 const DRIFT := 0.05
 const LANES := 16 # independent live props per mode sharing one arena
@@ -335,11 +337,15 @@ func _jobs(arena: Node, columns: Dictionary, kind: int, stage_index: int) -> Arr
 	return jobs
 
 
+func _shape(prop: RigidBody3D) -> CollisionShape3D:
+	return prop.find_children("*", "CollisionShape3D", true, false)[0]
+
+
 ## True while a moving hazard touches the prop.
 func _pressed(prop: RigidBody3D, core: Shape3D) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = core
-	query.transform = prop.global_transform * (prop.find_children("*", "CollisionShape3D", true, false)[0] as Node3D).transform
+	query.transform = prop.global_transform * _shape(prop).transform
 	query.margin = .1
 	query.collision_mask = Fighter.MOVING
 	return not space.intersect_shape(query, 1).is_empty()
@@ -445,9 +451,12 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 			if lane.age < 0:
 				# A throw carries its owner (goals and hits are live), a drop does not.
 				mode._release(job.velocity, 0 if job.mode > 0 else -1)
-				lane.merge({age = 0, last = job.at, anchor = job.at, quiet = 0, buried = 0, fault = "", crest = INF, crossing = {}, still = 0, rested = null}, true)
+				lane.merge({age = 0, last = job.at, anchor = job.at, quiet = 0, buried = 0, fault = "", crest = INF, crossing = {}, still = 0, rested = null, struck = 0, speed = job.velocity}, true)
 				continue
 			lane.age += 1
+			if (prop.linear_velocity - lane.speed).length() > BLOW and _pressed(prop, _shape(prop).shape):
+				lane.struck = lane.age
+			lane.speed = prop.linear_velocity
 			var before := prop.global_position
 			mode.play(dt)
 			var at := prop.global_position
@@ -490,7 +499,7 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 							verdict = "rests embedded"
 					if verdict == "":
 						verdict = "ok"
-				elif lane.age >= SETTLE * hz:
+				elif lane.age - lane.struck >= SETTLE * hz or lane.age >= LONGEST * hz:
 					verdict = "never settles"
 					job.gap = _nearest(reach, at)
 			if verdict == "" and not is_reset:
@@ -504,6 +513,9 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 			done[kind] += 1
 			var took := float(lane.age) / hz
 			slowest[kind] = maxf(slowest[kind], took)
+			if took > SETTLE:
+				print("[SOAK_OBJ] %s: %s seed=%d took %.1f s, last struck by a moving hazard at %.1f s" % [
+						label, NAMES[kind], job.seed, took, float(lane.struck) / hz])
 			var text := "%s seed=%d %s from (%.2f, %.2f) v=(%.2f, %.2f) end=(%.2f, %.2f) end_v=(%.2f, %.2f) after %.2f s%s" % [
 					NAMES[kind], job.seed, job.source, job.at.x, job.at.y, job.velocity.x, job.velocity.y,
 					at.x, at.y, prop.linear_velocity.x, prop.linear_velocity.y, took,
@@ -560,14 +572,16 @@ func _on_his_feet(arena: Node) -> Node:
 	return arena.fighters[0]
 
 
-## Flags, rest, reach, then a real grab by a fighter put on that spot.
-func _takeable(arena: Node, reach: Array[Vector2], after: String) -> void:
+## Flags, rest, reach, then a real grab by a fighter put on that spot. A prop that seat 1
+## threw, or a fish that he let go of, is still his, but nothing may be armed at rest.
+func _takeable(arena: Node, reach: Array[Vector2], after: String, his := false) -> void:
 	var mode: Node = arena.mode
 	var prop: RigidBody3D = mode.prop
-	_check(mode.carrier == -1 and mode.thrower == -1 and not prop.freeze and not mode.is_armed()
-			and (not "armed" in prop or not prop.armed),
+	_check(mode.carrier == -1 and not prop.freeze and (his and mode.thrower == 0
+			or mode.thrower == -1 and not mode.is_armed() and (not "armed" in prop or not prop.armed)),
 			"%s: carrier=%d thrower=%d frozen=%s" % [after, mode.carrier, mode.thrower, prop.freeze])
 	var still := await _rest(prop)
+	_check(not mode.is_armed() and (not "armed" in prop or not prop.armed), after + ": armed at rest")
 	var at := prop.global_position
 	var gap := _nearest(reach, at)
 	_check(still and gap <= GRAB, "%s: prop at (%.2f, %.2f) rest=%s reach_gap=%.2f origin=(%.2f, %.2f)" % [
@@ -609,12 +623,20 @@ func _takeable(arena: Node, reach: Array[Vector2], after: String) -> void:
 	await physics_frame
 
 
-func _respawn(arena: Node, what: String) -> void:
+## A knockout returns only the fighter who lost. The other one keeps what he carries,
+## unless a sail or another hazard knocks it out of his hands meanwhile.
+func _respawn(arena: Node, what: String, carried: bool) -> void:
+	var holder: Node = arena.fighters[0]
 	var old: Node = arena.fighters[1]
 	old.health = 0
 	for i in 8 * hz:
 		await physics_frame
+		if carried and (arena.mode.carrier != 0 or not arena.mode.prop.freeze or not holder.holding_prop):
+			carried = false
+			_check(holder.in_hitstun() or holder.knocked_down or holder.health <= 0, what + ": the carrier lost it unhurt")
+			print("[SOAK_OBJ] %s: %s: knocked out of the carrier's hands" % [label, what])
 		if arena.fighters[1] != old:
+			_check(arena.fighters[0] == holder, what + ": the other fighter was replaced as well")
 			return
 	_check(false, what + ": no respawn")
 
@@ -661,8 +683,10 @@ func _recoveries(stage: String, roofs: bool) -> void:
 			if flying and got:
 				mode._release(Vector3(-4, 9, 0), 0)
 				await physics_frame
-			await _respawn(arena, what)
-			await _takeable(arena, reach, what)
+			await _respawn(arena, what, got and not flying)
+			if mode.carrier == 0:
+				mode.drop(0)
+			await _takeable(arena, reach, what, true)
 		await _close(arena)
 
 

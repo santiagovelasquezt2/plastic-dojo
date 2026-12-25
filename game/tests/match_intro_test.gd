@@ -271,11 +271,22 @@ func _interrupted() -> void:
 	pads.simulate_disconnect(0)
 	await process_frame
 	await process_frame
-	_check(paused and not arena.intro._caption.visible, "a lost pad pauses under its own card")
+	# Reference has no card for a lost pad. The match goes on, and nobody is left posing.
+	_check(not paused and arena.intro._caption.visible, "a lost pad neither pauses nor hides the caption")
+	for i in 4:
+		await physics_frame
+	_check(not arena.fighters[0].free_pose, "a lost pad lets go of the pose")
 	_plug(7, 0)
 	for i in maxi(4, hz / 10):
 		await process_frame
-	_check(not paused, "reconnecting resumes")
+	_check(not paused and arena.intro != null, "a returning pad does not disturb the introduction")
+	pads.simulate_motion(7, JOY_AXIS_LEFT_X, 1.0)
+	pads.simulate_motion(7, JOY_AXIS_TRIGGER_LEFT, 1.0)
+	for i in 4:
+		await physics_frame
+	_check(arena.fighters[0].free_pose, "a returning pad has its seat back and poses")
+	pads.simulate_motion(7, JOY_AXIS_LEFT_X, 0.0)
+	pads.simulate_motion(7, JOY_AXIS_TRIGGER_LEFT, 0.0)
 	while arena.intro:
 		await physics_frame
 	await physics_frame
