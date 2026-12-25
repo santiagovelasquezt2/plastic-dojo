@@ -705,7 +705,10 @@ func _catch_ends() -> void:
 	var reach := global_basis.x * STAFF_REACH
 	var ends := PackedVector3Array([centre + reach, centre - reach])
 	var lift := 0.0
-	if _ends.size() == 2 and not sleeping:
+	# Feet can press a resting staff into the floor. That is a shove, not a spin;
+	# lifting it back out against the feet would keep it bouncing forever.
+	var pressed := get_colliding_bodies().any(func(body: Node) -> bool: return body.get_parent() is ActiveRagdollFighter)
+	if _ends.size() == 2 and not sleeping and not pressed:
 		var space := get_world_3d().direct_space_state
 		for i in 2:
 			if ends[i].y >= _ends[i].y:
