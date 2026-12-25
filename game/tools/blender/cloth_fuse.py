@@ -10,6 +10,8 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.interpolate import poly_3d_calc
 
 PIXEL = 1.70/335
 
@@ -148,3 +150,136 @@ def fuse(shells, centers, scale, names, knee, rise, voxel=1.1, smooth=6, swell=0
         bpy.context.collection.objects.link(part)
         part.parent = parent
     bpy.data.meshes.remove(whole)
+
+
+CLOTH = ('Seat','Yoke','Breeches','Flare','Tights','Leggings','Gather','KneeCuff','ShinCuff')
+KEEP = ('PaintedFace','Fist','Glove','Ball','Socket')
+
+
+def _thin(ob, target):
+    """Collapse to about `target` vertices, then read the normals back from the
+    dense surface, so the lighter mesh shades like the one it came from."""
+    if ob.modifiers:  # Apply them once, here, instead of again at export.
+        whole = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        name = ob.data.name
+        ob.modifiers.clear()
+        ob.data = whole
+        whole.name = name
+    dense = ob.data
+    count = len(dense.vertices)
+    if count <= target:
+        return
+    dense.calc_loop_triangles()
+    tris = [tuple(t.vertices) for t in dense.loop_triangles]
+    points = [v.co.copy() for v in dense.vertices]
+    normals = [Vector() for _ in points]
+    for loop,corner in zip(dense.loops,dense.corner_normals):
+        normals[loop.vertex_index] += corner.vector
+    tree = BVHTree.FromPolygons(points,tris)
+    step = ob.modifiers.new('Thin','DECIMATE')
+    step.ratio = target/count
+    bpy.context.view_layer.update()
+    light = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    ob.modifiers.remove(step)
+    name = dense.name
+    ob.data = light
+    bpy.data.meshes.remove(dense)
+    light.name = name
+    light.polygons.foreach_set('use_smooth',[True]*len(light.polygons))
+    found = []
+    for v in light.vertices:
+        spot,_,face,_ = tree.find_nearest(v.co)
+        near = tris[face]
+        share = poly_3d_calc([points[i] for i in near],spot)
+        found.append(sum((normals[i].normalized()*w for i,w in zip(near,share)),Vector()).normalized())
+    light.normals_split_custom_set_from_vertices(found)
+
+
+def thin(objects, targets, cloth_target):
+    """Run after the bake. targets: name prefix to vertex count. The pieces cut
+    from one fused garment are thinned as one skin and cut again along shared
+    vertices, so the seams still meet. Faces, hands and joints stay as built.
+    """
+    bpy.context.view_layer.update()
+    garment = [ob for ob in objects if ob.name.startswith(CLOTH)] if cloth_target else []
+    for ob in objects:
+        goal = next((n for key,n in targets.items() if ob.name.startswith(key)),0)
+        if goal and ob not in garment and not any(k in ob.name for k in KEEP):
+            _thin(ob,goal)
+    if not garment:
+        return
+    rows,verts,faces,owner = [],[],[],[]
+    place = {}
+    for k,ob in enumerate(garment):
+        mesh,mat = ob.data,ob.matrix_world
+        tone = mesh.color_attributes.active_color
+        uv = mesh.uv_layers.active.data
+        normal = [Vector() for _ in mesh.vertices]
+        flat = [None]*len(mesh.vertices)
+        for loop,corner in zip(mesh.loops,mesh.corner_normals):
+            normal[loop.vertex_index] += corner.vector
+            flat[loop.vertex_index] = uv[loop.index].uv[:]
+        index = []
+        for v in mesh.vertices:
+            co = mat @ v.co
+            key = tuple(round(c/PIXEL*200) for c in co)
+            if key not in place:
+                place[key] = len(verts)
+                verts.append(co)
+                rows.append((tone.data[v.index].color[:],flat[v.index]))
+            index.append(place[key])
+        for p in mesh.polygons:
+            f = [index[i] for i in p.vertices]
+            if len(set(f)) == len(f):
+                faces.append(f)
+                owner.append(k)
+    whole = bpy.data.meshes.new('Garment')
+    whole.from_pydata(verts,[],faces)
+    whole.polygons.foreach_set('use_smooth',[True]*len(faces))
+    whole.attributes.new('owner','INT','FACE').data.foreach_set('value',owner)
+    tones = whole.color_attributes.new('Color','FLOAT_COLOR','POINT')
+    tones.data.foreach_set('color',[c for t,_ in rows for c in t])
+    chart = whole.uv_layers.new()
+    chart.data.foreach_set('uv',[c for l in whole.loops for c in rows[l.vertex_index][1]])
+    skin = bpy.data.objects.new('Garment',whole)
+    bpy.context.collection.objects.link(skin)
+    before = len(verts)
+    _thin(skin,cloth_target)
+    whole = skin.data
+    normal = [Vector() for _ in whole.vertices]
+    for loop,corner in zip(whole.loops,whole.corner_normals):
+        normal[loop.vertex_index] += corner.vector
+    flat = [None]*len(whole.vertices)
+    for loop in whole.loops:
+        flat[loop.vertex_index] = whole.uv_layers.active.data[loop.index].uv[:]
+    tone = [d.color[:] for d in whole.color_attributes['Color'].data]
+    owners = [d.value for d in whole.attributes['owner'].data]
+    # The thigh seam runs on the centre line. Both legs weigh it the same there.
+    sides = [set(),set()]
+    for p in whole.polygons:
+        name = garment[owners[p.index]].parent.name
+        if name.startswith('Thigh'):
+            sides[name.endswith('R')].update(p.vertices)
+    for i in sides[0] & sides[1]:
+        whole.vertices[i].co.x = 0
+    print('THIN garment',before,'to',len(whole.vertices))
+    for k,ob in enumerate(garment):
+        mine = [tuple(p.vertices) for p in whole.polygons if owners[p.index] == k]
+        used = sorted({i for f in mine for i in f})
+        local = {i:n for n,i in enumerate(used)}
+        back = ob.matrix_world.inverted()
+        old,name = ob.data,ob.data.name
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata([back @ whole.vertices[i].co for i in used],[],[[local[i] for i in f] for f in mine])
+        mesh.materials.append(old.materials[0])
+        mesh.polygons.foreach_set('use_smooth',[True]*len(mine))
+        bake = mesh.color_attributes.new(old.color_attributes.active_color.name,'FLOAT_COLOR','POINT')
+        bake.data.foreach_set('color',[c for i in used for c in tone[i]])
+        mesh.color_attributes.active_color = bake
+        layer = mesh.uv_layers.new()
+        layer.data.foreach_set('uv',[c for l in mesh.loops for c in flat[used[l.vertex_index]]])
+        mesh.normals_split_custom_set_from_vertices([normal[i].normalized() for i in used])
+        ob.data = mesh
+        bpy.data.meshes.remove(old)
+        mesh.name = name
+    bpy.data.objects.remove(skin)

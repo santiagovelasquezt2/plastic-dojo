@@ -100,7 +100,7 @@ func _strike(side: int, move: StringName) -> void:
 	_check(minimum >= .88, "separation", minimum)
 	_check(pitch >= (30 if kick else 59), "trunk", pitch)
 	_check(tuck >= 65 if kick else arm < 28, "fold or extension", [tuck, arm])
-	_check(b.health == (92 if kick else 94) and f.chi == 2, "one live hit", [side, move, b.health])
+	_check(b.health == (92 if kick else 94) and f.chi == 1 and is_equal_approx(f.taunt_charge, 0.30), "one live hit", [side, move, b.health])
 	_check((f.pelvis.position.x - start.x) * side > .22, "forward carry", f.pelvis.position)
 	_check(cues.get(&"air_hit", []).size() == 1, "single tip burst", cues)
 	_check(f.action == &"", "window ends")
@@ -108,35 +108,30 @@ func _strike(side: int, move: StringName) -> void:
 	b.free()
 
 
+## Cross again after a standing jump does nothing at all.
 func _double(side: int) -> void:
-	var f := _fighter(side)
-	cues.clear()
-	f.combat_cue.connect(_cue)
-	await _wait(30)
-	f.press(&"jump")
-	await _wait(9)
-	f.press(&"jump")
-	await _wait(3)
-	_check(not f._extra_jump, "debounce")
-	await _wait(10)
-	_check(f._velocity().y > 0, "still ascending")
-	f.set_move(side, true)
-	f.press(&"jump")
-	await _wait(2)
-	_check(f._extra_jump and f._velocity().y > 10, "second push from jump button", f._velocity())
-	f.press(&"double_jump")
-	var start := f.pelvis.position
-	var pitch := 0.0
-	for i in 42:
-		await _wait(1)
-		_check_links(f)
-		pitch = maxf(pitch, rad_to_deg(f.bodies.Torso.rotation.z) * side)
-	_check(pitch > 86, "back layout", pitch)
-	_check((f.pelvis.position.x - start.x) * side > 2.8, "cross toward bridge", f.pelvis.position)
-	_check(cues.get(&"air_step", []).size() == 1, "one impulse only", cues)
-	await _wait(45)
-	_check(not f._extra_jump and f.grounded, "ground rearms jump")
-	f.free()
+	var peaks := []
+	for again: bool in [false, true]:
+		var f := _fighter(side)
+		cues.clear()
+		f.combat_cue.connect(_cue)
+		await _wait(30)
+		var floor_y := f.pelvis.position.y
+		f.press(&"jump")
+		var peak := floor_y
+		for i in 100:
+			if again and i in [12, 25, 27]:
+				f.set_move(side, true)
+				f.press(&"jump")
+				f.set_move(0)
+			await _wait(1)
+			_check_links(f)
+			peak = maxf(peak, f.pelvis.position.y)
+		peaks.append(peak - floor_y)
+		_check(cues.get(&"air_step", []).is_empty() and f.grounded, "no second impulse", cues)
+		f.free()
+	print("[MO6_AERIAL] jump_rise plain=%.3f pressed=%.3f" % [peaks[0], peaks[1]])
+	_check(absf(peaks[0] - peaks[1]) <= .01, "Cross in the air adds no height", peaks)
 
 
 func _running_jump(side: int) -> void:
@@ -154,36 +149,37 @@ func _running_jump(side: int) -> void:
 	var v := f._velocity()
 	f.press(&"jump")
 	await _wait(1)
-	_check(f._bridge_jump and v.y > 0 and f._velocity().y > v.y, "running rise", [v, f._velocity()])
-	_check(f._velocity().x * side > 5, "lateral push")
-	await _wait(19)
-	_check(absf(f.bodies.Torso.rotation.z) > 1.4, "layout on descent", f.bodies.Torso.rotation.z)
+	_check(v.y > 0 and f._velocity().y < v.y, "no second rise", [v, f._velocity()])
 	f.free()
 
 
 func _bridge(side: int) -> void:
-	# Step up by the Glade's plank height, with a running second press
-	# 14 ticks after leaving the lower deck. Measure contact, not the pose clock.
-	var ledge := _block(Vector3(side * 4.25, 1.44, 0), Vector3(3.2, .12, 1), Fighter.PLATFORM)
-	var f := _fighter(side, Vector3.LEFT * side * 1.4)
-	await _wait(24)
-	f.set_move(side, true)
-	await _wait(16)
-	f.press(&"jump")
-	await _wait(14)
-	f.press(&"jump")
-	var landed := -1
-	var layout := 0.0
-	for i in 38:
-		await _wait(1)
-		_check_links(f)
-		layout = maxf(layout, rad_to_deg(f.bodies.Torso.rotation.z) * side)
-		if f.grounded and f._on_deck and landed < 0:
-			landed = i + 1
-	_check(layout >= 74 and layout < 105, "horizontal crossing", layout)
-	_check(landed >= 24 and landed <= 33, "plant on right planks", landed)
-	f.free()
-	ledge.free()
+	# A running second press 14 ticks after takeoff must leave the flight
+	# exactly as it was.
+	var paths := []
+	for again: bool in [false, true]:
+		var ledge := _block(Vector3(side * 4.25, 1.44, 0), Vector3(3.2, .12, 1), Fighter.PLATFORM)
+		var f := _fighter(side, Vector3.LEFT * side * 1.4)
+		await _wait(24)
+		f.set_move(side, true)
+		await _wait(16)
+		f.press(&"jump")
+		await _wait(14)
+		if again:
+			f.press(&"jump")
+		var path := []
+		for i in 38:
+			await _wait(1)
+			_check_links(f)
+			path.append(f.pelvis.position)
+		paths.append(path)
+		f.free()
+		ledge.free()
+	var drift := 0.0
+	for i in paths[0].size():
+		drift = maxf(drift, paths[0][i].distance_to(paths[1][i]))
+	print("[MO6_AERIAL] gap_press side=%d drift=%.4f" % [side, drift])
+	_check(drift <= .01, "Cross over a gap changes nothing", drift)
 
 
 func _wall(side: int) -> void:
@@ -193,41 +189,25 @@ func _wall(side: int) -> void:
 	f.combat_cue.connect(_cue)
 	f._launch(Vector3.DOWN * 4)
 	await _wait(2)
-	f.press(&"jump")
-	await _wait(7)
-	_check(f._wall_brace > 0 and f.facing == -side and not f._extra_jump, "face away")
 	var start := f.pelvis.position
-	for i in 14:
+	var peak := start.y
+	for i in 28:
+		if i % 7 == 0:
+			f.press(&"jump")
 		await _wait(1)
 		_check_links(f)
-		_check(f._wall_brace > 0 and f._velocity().y >= -8, "braked slide", f._velocity())
-		_check(absf(f.pelvis.global_position.x - .42 * side) < .37, "wall gap", f.pelvis.global_position)
-	_check(f.pelvis.position.y < start.y - .7, "slide downward")
-	_check(absf(f.bodies.Torso.rotation.z) < .33, "guard upright", f.bodies.Torso.rotation.z)
-	var compression := 0.0
-	var pressed := 0
-	for i in 14:
-		await _wait(1)
-		compression = maxf(compression, -side * rad_to_deg(f.bodies.Torso.rotation.z))
-		pressed += 1
-		if cues.has(&"wall_dust"):
-			break
-	_check(pressed >= 9, "stay through the lower trunk", pressed)
-	_check(compression > 10, "shoulders roll before release", compression)
-	_check(cues.get(&"wall_dust", []).size() == 1, "dust on push", cues)
-	if cues.has(&"wall_dust"):
-		_check(absf(cues.wall_dust[0].x - side * .42) < .02, "dust on bark", cues.wall_dust)
-	await _wait(2)
-	var v := f._velocity()
-	_check(v.x * side < -6.0 and v.y > 2 and v.y < absf(v.x), "low diagonal", v)
-	var peak := f.pelvis.position.y
-	for i in 55:
-		await _wait(1)
 		peak = maxf(peak, f.pelvis.position.y)
-	_check(peak < start.y and f.grounded, "recover below approach", peak)
+		_check(f._velocity().y >= -8 and f._velocity().x * side > -1, "slide, no push", f._velocity())
+		if not f.grounded:
+			_check(f._wall_normal() == -side, "stays on the wall", f.pelvis.global_position)
+	_check(peak <= start.y + .01, "no height from Cross", [peak, start.y])
+	_check(f.pelvis.position.y < start.y - .7, "slide downward")
+	_check(cues.get(&"wall_dust", []).is_empty(), "no kick dust", cues)
+	await _wait(55)
+	_check(f.grounded and f.pelvis.position.y < start.y, "lands below approach", f.pelvis.position)
 	f.set_move(side)
 	await _wait(8)
-	_check(f.facing == side and f._jump_take == -1, "release wall facing")
+	_check(f.facing == side and f._jump_take == -1, "faces the stick")
 	f.free()
 	wall.free()
 
@@ -312,7 +292,7 @@ func _effects() -> void:
 				_check((box.get_center() - at).slide(Vector3.BACK).length() < .12, "spray at tip", box)
 			fx.advance(1.0 / (step * 60))
 			_check(fx.mesh.get_surface_count() == 0, "no delayed shock", move)
-	for kind in [&"air_hit", &"wall_dust", &"air_step", &"dive_burst", &"dive_band", &"swing_wake", &"disc_chips"]:
+	for kind in [&"air_hit", &"wall_dust", &"dive_burst", &"dive_band", &"swing_wake", &"disc_chips"]:
 		var point := Vector3(1.8, 2.4, 0)
 		if kind == &"air_hit":
 			fx.trigger(&"kick", point)

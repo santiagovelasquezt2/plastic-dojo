@@ -31,6 +31,15 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform bool mapped = true;
 uniform float response = 0.16;
+uniform vec3 hung_centre = vec3(0.0);
+uniform vec3 hung_reach = vec3(0.0);
+uniform vec3 hung_shift = vec3(0.0);
+void vertex() {
+	vec3 arm = abs(VERTEX - hung_centre);
+	if (arm.x < hung_reach.x && arm.y < hung_reach.y && arm.z < hung_reach.z) {
+		VERTEX += hung_shift;
+	}
+}
 void fragment() {
 	vec4 sample_rgba = mapped ? texture(grain, UV) : vec4(0.502,0.502,0.502,1.0);
 	if (sample_rgba.a < 0.38) { discard; }
@@ -41,6 +50,19 @@ void fragment() {
 	ALBEDO = base * response * (OUTPUT_IS_SRGB ? 1.0 : 2.1);
 }
 """
+
+# research/spec/frames/glade/02-basin-survey.jpg (console): the drum of the left
+# hanging dummy has its ends at v 110 and 171.5 and its middle at u 145.5.
+# Through that lens (59.35 px for each fighter height on the lane; both deck
+# tips and the right dummy agree within 3 px) the model draws the drum 16 px
+# to the right of and 14 px below that place. The model holds the drum in the
+# timber batch and its rope in the bark batch, with the light painted in, so
+# the shader moves the two together. Each box holds that one part and no other.
+const LEFT_DUMMY_SHIFT := Vector3(-0.29, 0.25, 0.0)
+const LEFT_DUMMY := {
+	&"timber": [Vector3(-2.663, 2.55, -0.58), Vector3(1.0, 0.625, 1.0)],
+	&"bark": [Vector3(-2.7075, 6.0, -0.543), Vector3(0.2, 3.1, 0.2)],
+}
 
 # Safety limits in metres from the stage origin. No paired crossing/KO in the captures.
 @export var kill_x := 8.0
@@ -81,6 +103,10 @@ func _paint_scenery() -> void:
 			mat.set_shader_parameter("response", 0.0)
 		elif mesh.name == &"moss":
 			mat.set_shader_parameter("response", 0.055)
+		if LEFT_DUMMY.has(mesh.name):
+			mat.set_shader_parameter("hung_centre", LEFT_DUMMY[mesh.name][0])
+			mat.set_shader_parameter("hung_reach", LEFT_DUMMY[mesh.name][1])
+			mat.set_shader_parameter("hung_shift", LEFT_DUMMY_SHIFT)
 		mesh.material_override = mat
 
 

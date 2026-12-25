@@ -141,7 +141,6 @@ func apply_strike(impulse_vec: Vector3, hit_height: float) -> Dictionary:
 		var point := frame * (_direction(angle) * lever)
 		hit.emit(point, result.hit_strength)
 		combat_cue.emit(&"wood_clack", point)
-		_clack(point, result.hit_strength)
 	return result
 
 
@@ -233,17 +232,6 @@ static func _basis_for(swing: Vector2) -> Basis:
 func _apply_pose() -> void:
 	if _swing:
 		_swing.basis = _basis_for(display_angle())
-
-
-func _clack(point: Vector3, strength: float) -> void:
-	var node := get_parent()
-	while node:
-		var bank := node.get_node_or_null("AudioBank") as AudioBank
-		if bank:
-			bank.play_event(&"wood_thump",
-				{position = point, source = get_instance_id(), intensity = strength})
-			return
-		node = node.get_parent()
 
 
 func _on_body_entered(body: Node3D) -> void:

@@ -1,4 +1,9 @@
 extends SceneTree
+## Reference sources for the slot format (https://www.youtube.com/watch?v=cOZJkHw1MEw):
+## 515 s lists five fixed entries, "Custom 1*" to "Custom 5", with Back and
+## Select as the only controls. 523 s shows the part strip, which has seven
+## tabs and no colour tab. A slot thus holds the worn parts only: this suite
+## had eight slots, names and four colour swatches before that correction.
 
 const Slots := preload("res://scripts/ui/editor_hdd_slots.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
@@ -49,15 +54,17 @@ func _wipe(folder: String) -> void:
 
 func _outfit(index: int) -> Dictionary:
 	var record := Slots.preset(index % 4)
-	record["name"] = "Doll %d" % index
-	record["colors"]["accent"] = "#00000%d" % index
 	record["parts"]["legs"] = index
 	return record
 
 
+func _json(path: String) -> Dictionary:
+	return JSON.parse_string(_bytes(path).get_string_from_utf8())
+
+
 func _test_catalog() -> void:
 	var store := _store(base.path_join("catalog"))
-	_check(Slots.SLOT_COUNT == 8, "eight slots")
+	_check(Slots.SLOT_COUNT == 5 and Slots.SLOT_COUNT == Parts.PRESETS.size(), "five slots")
 	for category in Parts.GRID.size():
 		for id in range(-1, Parts.GRID[category].size() + 1):
 			var listed := Parts.available(category, id)
@@ -86,60 +93,57 @@ func _test_lifecycle(folder: String) -> void:
 	var store := _store(folder)
 	store.unlock_all()
 	now = 1000
-	for i in 8:
+	for i in 5:
 		var fresh := store.load_slot(i)
-		_check(fresh["status"] == "empty" and fresh["record"]["name"] == "Custom %d" % (i + 1), "empty slot")
-		_check(Slots.to_parts(fresh["record"]) == Parts.PRESETS[i % 5], "empty slot costume")
+		_check(fresh["status"] == "empty", "empty slot")
+		# Until the first save, slot N shows stock costume N.
+		_check(Slots.to_parts(fresh["record"]) == Parts.PRESETS[i], "empty slot costume")
 		_check(fresh["issues"].is_empty(), "empty slot is clean")
-		_check(store.rename_slot(i, "x") == ERR_DOES_NOT_EXIST, "rename empty")
+		_check(fresh["record"].keys() == ["parts", "timestamp"], "a slot holds the worn parts only")
 		_check(store.delete_slot(i) == ERR_DOES_NOT_EXIST, "delete empty")
 	_check(not DirAccess.dir_exists_absolute(folder), "reading writes nothing")
-	for i in 8:
+	for i in 5:
 		now = 1000 + i
 		var saved := store.save_slot(i, _outfit(i))
 		_check(saved["error"] == OK and saved["issues"].is_empty(), "save %d" % i)
+		var keys := _json(store.slot_path(i)).keys()
+		keys.sort()
+		_check(keys == ["parts", "slot", "timestamp", "version"], "file holds no name or swatch: %s" % [keys])
+		_check('"legs": %d,' % i in _bytes(store.slot_path(i)).get_string_from_utf8(), "part IDs are integers")
 	var reopened := _store(folder)
 	reopened.unlock_all()
 	var all := reopened.list_slots()
-	_check(all.size() == 8, "list size")
-	for i in 8:
+	_check(all.size() == 5, "list size")
+	for i in 5:
 		var expected := _outfit(i)
 		expected["timestamp"] = 1000 + i
 		_check(all[i]["status"] == "ok" and all[i]["record"] == expected, "persisted %d" % i)
 		_check(_bytes(reopened.slot_path(i)) == _bytes(reopened.backup_path(i)), "backup mirrors")
 	now = 2000
-	for i in 8:
-		var other := _outfit((i + 1) % 8)
+	for i in 5:
+		var other := _outfit((i + 1) % 5)
 		_check(store.save_slot(i, other)["error"] == OK, "overwrite %d" % i)
 		var loaded: Dictionary = store.load_slot(i)["record"]
-		_check(loaded["name"] == other["name"] and loaded["timestamp"] == 2000, "overwritten %d" % i)
-	now = 3000
-	for i in 8:
-		var before: Dictionary = store.load_slot(i)["record"]
-		_check(store.rename_slot(i, "  New\n%d  " % i) == OK, "rename %d" % i)
-		var after: Dictionary = store.load_slot(i)["record"]
-		before["name"] = "New%d" % i
-		before["timestamp"] = 3000
-		_check(after == before, "rename keeps the rest %d" % i)
-		_check('"legs": %d,' % before["parts"]["legs"] in _bytes(store.slot_path(i)).get_string_from_utf8(),
-			"rename keeps integers")
-		_check(store.rename_slot(i, " \t ") == ERR_INVALID_PARAMETER, "blank rename")
-	_check(store.rename_slot(0, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") == OK, "long rename")
-	_check(store.load_slot(0)["record"]["name"] == "ABCDEFGHIJKLMNOP", "name limit")
-	_check(store.rename_slot(0, "Táng 龍 🥋") == OK and store.load_slot(0)["record"]["name"] == "Táng 龍 🥋",
-		"unicode name")
-	for i in 8:
+		_check(loaded["parts"] == other["parts"] and loaded["timestamp"] == 2000, "overwritten %d" % i)
+	# The reference list ends at Custom 5. A file of the former slots 6 to 8 is
+	# not a slot: it is not listed, not read and not changed.
+	var former := _bytes(store.slot_path(0))
+	for bad in [5, 6, 7]:
+		_put(store.slot_path(bad), former)
+	_check(store.list_slots().size() == 5, "former slots are not listed")
+	for i in 5:
 		_check(store.delete_slot(i) == OK, "delete %d" % i)
 		_check(store.load_slot(i)["status"] == "empty", "deleted slot empty")
 		_check(not FileAccess.file_exists(store.backup_path(i)), "backup deleted")
-		for other in range(i + 1, 8):
+		for other in range(i + 1, 5):
 			_check(store.load_slot(other)["status"] == "ok", "delete is isolated")
-	for bad in [-1, 8]:
+	for bad in [-1, 5, 6, 7, 8]:
 		_check(store.load_slot(bad)["status"] == "invalid", "load range")
 		_check(store.save_slot(bad, _outfit(0))["error"] == ERR_PARAMETER_RANGE_ERROR, "save range")
-		_check(store.rename_slot(bad, "x") == ERR_PARAMETER_RANGE_ERROR, "rename range")
 		_check(store.delete_slot(bad) == ERR_PARAMETER_RANGE_ERROR, "delete range")
 		_check(store.clone_preset(0, bad)["error"] == ERR_PARAMETER_RANGE_ERROR, "clone range")
+	for bad in [5, 6, 7]:
+		_check(_bytes(store.slot_path(bad)) == former, "former slot file %d left alone" % bad)
 
 
 func _test_unlocks() -> void:
@@ -169,28 +173,25 @@ func _test_unlocks() -> void:
 	var gated := store.load_slot(1)
 	_check(gated["record"]["parts"]["head"] == 0 and "locked:head" in gated["issues"], "gated load")
 	_check(_bytes(store.slot_path(1)) == original, "gated load keeps file")
-	_check(store.rename_slot(1, "Old Man") == OK, "rename while locked")
 	store.unlock_all()
-	_check(store.load_slot(1)["record"]["parts"]["head"] == 5, "locked part survives rename")
+	_check(store.load_slot(1)["record"]["parts"]["head"] == 5, "locked part survives a gated load")
 
 	store.unlocks.clear()
 	var bao := store.clone_preset(4, 2)
 	_check(bao["error"] == OK and bao["record"]["parts"]["head"] == 0, "locked preset clone")
-	_check(bao["record"]["name"] == "Master Bao", "clone name")
 
 
 func _test_presets() -> void:
 	var store := _store(base.path_join("presets"))
 	store.unlock_all()
-	for slot in 8:
-		var which := slot % 5
+	for slot in 5:
+		var which := (slot + 2) % 5
 		var cloned := store.clone_preset(which, slot)
 		_check(cloned["error"] == OK and cloned["issues"].is_empty(), "clone %d" % slot)
 		_check(Slots.to_parts(store.load_slot(slot)["record"]) == Parts.PRESETS[which], "clone parts")
-		cloned["record"]["parts"]["legs"] = 0
-		cloned["record"]["colors"]["skin"] = "#000000"
+		cloned["record"]["parts"]["legs"] = 27
 		_check(Slots.to_parts(Slots.preset(which)) == Parts.PRESETS[which], "preset not aliased")
-		_check(Slots.preset(which)["colors"]["skin"] == Slots.PRESET_COLORS[which][0], "colors not aliased")
+		_check(Slots.preset(which).keys() == ["parts", "timestamp"], "preset holds the worn parts only")
 	for bad in [-1, 5]:
 		_check(store.clone_preset(bad, 0)["error"] == ERR_PARAMETER_RANGE_ERROR, "bad preset")
 	# Every costume that leaves the store must be buildable.
@@ -215,12 +216,24 @@ func _test_validation() -> void:
 	_check(record["parts"] == Slots.default_parts(), "bad IDs give defaults")
 	for field in Slots.FIELDS:
 		_check("unknown:" + field in result["issues"], "report " + field)
-	_check(record["name"] == "Custom 1" and record["timestamp"] == 0, "name and time defaults")
-	_check(record["colors"]["skin"] == "#abcdef", "valid swatch kept")
-	for i in range(1, 4):
-		var key := Slots.SWATCHES[i]
-		_check(record["colors"][key] == Slots.PRESET_COLORS[0][i] and "color:" + key in result["issues"],
-			"swatch default " + key)
+	_check(record["timestamp"] == 0 and "timestamp" in result["issues"], "time default")
+	# The name and swatches of an older file are not part of a slot.
+	_check(record.keys() == ["parts", "timestamp"], "older keys are not read: %s" % [record.keys()])
+	for issue in result["issues"]:
+		_check(issue == "timestamp" or issue.begins_with("unknown:"), "no name or swatch report: " + issue)
+	# A slot written with a name and swatches keeps its parts. The next save drops the rest.
+	var older := {"version": 1, "slot": 3, "name": "Old Crane", "timestamp": 77,
+		"parts": Slots.from_parts(Parts.PRESETS[2]),
+		"colors": {"skin": "#c98f62", "primary": "#2957b5", "secondary": "#b9a9c4", "accent": "#ac9b4f"}}
+	_put(store.slot_path(3), JSON.stringify(older).to_utf8_buffer())
+	var kept := store.load_slot(3)
+	_check(kept["status"] == "ok" and kept["issues"].is_empty(), "older file loads clean")
+	_check(kept["record"] == {"parts": Slots.from_parts(Parts.PRESETS[2]), "timestamp": 77}, "older file parts")
+	_check(_json(store.slot_path(3)).has("name"), "loading does not rewrite the older file")
+	_check(store.save_slot(3, kept["record"])["error"] == OK, "save over the older file")
+	var rewritten := _json(store.slot_path(3))
+	_check(not rewritten.has("name") and not rewritten.has("colors"), "next save drops name and swatches")
+	_check(Slots.to_parts(store.load_slot(3)["record"]) == Parts.PRESETS[2], "parts survive the rewrite")
 	var both := Slots.preset(0)
 	both["parts"]["mask"] = 1
 	both["parts"]["accessories"] = 3
@@ -236,12 +249,20 @@ func _test_recovery() -> void:
 	store.unlock_all()
 	now = 4000
 	var record := _outfit(3)
-	record["name"] = "Táng 龍"
 	store.save_slot(0, record)
 	var main := store.slot_path(0)
 	var backup := store.backup_path(0)
-	var good := _bytes(main)
+	# An older file can hold a name with multi-byte characters.
+	var legacy := _json(main)
+	legacy["name"] = "Táng 龍"
+	for field: String in legacy["parts"]:
+		legacy["parts"][field] = int(legacy["parts"][field])
+	var good := (JSON.stringify(legacy, "\t") + "\n").to_utf8_buffer()
+	_put(main, good)
+	_put(backup, good)
 	var expected: Dictionary = store.load_slot(0)["record"]
+	_check(expected["parts"] == record["parts"] and good.size() > good.get_string_from_utf8().length(),
+		"multi-byte fixture")
 
 	# Cut at every byte, which includes the middle of a UTF-8 character.
 	for length in good.size() - 1:
@@ -272,9 +293,7 @@ func _test_recovery() -> void:
 	_put(main, "{".to_utf8_buffer())
 	var lost := store.load_slot(0)
 	_check(lost["status"] == "corrupt" and Slots.to_parts(lost["record"]) == Parts.PRESETS[0], "both bad")
-	_check(lost["record"]["name"] == "Custom 1", "corrupt fallback name")
 	_check(_bytes(main) == "{".to_utf8_buffer(), "corrupt file left for inspection")
-	_check(store.rename_slot(0, "x") == ERR_FILE_CORRUPT, "rename corrupt")
 	_check(store.save_slot(0, record)["error"] == OK and store.load_slot(0)["status"] == "ok", "save over corrupt")
 	_put(main, "{".to_utf8_buffer())
 	_check(store.delete_slot(0) == OK and store.load_slot(0)["status"] == "empty", "delete corrupt")
@@ -291,12 +310,11 @@ func _test_recovery() -> void:
 	DirAccess.make_dir_recursive_absolute(main + ".tmp")
 	now = 5000
 	_check(store.save_slot(0, _outfit(1))["error"] != OK, "failed write reported")
-	_check(store.rename_slot(0, "x") != OK, "failed rename reported")
 	_check(_bytes(main) == kept and _bytes(backup) == kept, "failed write keeps save")
 	DirAccess.remove_absolute(main + ".tmp")
 	DirAccess.make_dir_recursive_absolute(backup + ".tmp")
 	_check(store.save_slot(0, _outfit(1))["error"] == OK, "backup failure still saves")
-	_check(store.load_slot(0)["record"]["name"] == "Doll 1", "new save readable")
+	_check(store.load_slot(0)["record"]["parts"] == _outfit(1)["parts"], "new save readable")
 	_check(_bytes(backup) == kept, "older backup remains")
 	DirAccess.remove_absolute(backup + ".tmp")
 
@@ -306,17 +324,18 @@ func _replay(folder: String) -> Array[PackedByteArray]:
 	var store := _store(folder)
 	store.unlock_all()
 	now = 6000
-	for i in 8:
-		store.clone_preset(i % 5, i)
+	for i in 5:
+		store.clone_preset(i, i)
 		await physics_frame
 		now += 1
 		store.save_slot(i, _outfit(i))
 		await physics_frame
-	store.rename_slot(2, "Again")
-	store.delete_slot(5)
+	store.save_slot(2, _outfit(4))
+	store.delete_slot(3)
 	var files: Array[PackedByteArray] = []
-	for i in 8:
-		files.append(_bytes(store.slot_path(i)) if i != 5 else PackedByteArray())
+	for i in 5:
+		files.append(_bytes(store.slot_path(i)) if i != 3 else PackedByteArray())
+	_check(files[0].size() > 0 and files[2] != files[1], "replay wrote the slots")
 	return files
 
 

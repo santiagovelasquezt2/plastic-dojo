@@ -35,7 +35,7 @@ func _run() -> void:
 	_duel_reference()
 	_brawl()
 	await _matrix()
-	_check(launches == 96, "8 stages x 4 modes x 3 lineups")
+	_check(launches == 81, "27 reference pairs x 3 lineups")
 	print("[4P] %d Hz, %d full rounds, %d active four-seat ticks, mean %.3f ms/tick" % [
 			hz, launches, live_ticks, live_usec / maxf(1, live_ticks) / 1000.0])
 	if not failures:
@@ -44,17 +44,24 @@ func _run() -> void:
 
 
 # Measured from origin/main d8f3a9a, Glade at 16:9. Drive the actual pair
-# through guard hold, release, separation, jump, shake and recovery.
+# through guard hold, release, separation, jump, slam and recovery.
+# Ticks 30-180 are from the fp1224 camera lane 09.
+# - The slam at tick 114 no longer moves the lens. Reference has no impact shake
+#   (largest fast residual 0.96 px at 720p with no oscillator or decay,
+#   research/motion/camera_impact_shake/study.md; 4RphqKqOZOE 36.2-36.8 s).
+# - A wide pair is framed as at reference: the belts 67-76% of the width apart
+#   (rACwTMDssIE 214.08 s, 5bfIZyc1oE0 363 s and 376.68 s), not 54-59%, and a
+#   jump opens the lens to scale 0.656 (rACwTMDssIE 214.95 s), not 0.54.
 const DUEL := {
 	0: Vector3(-1.785000205, 1.462000251, 8.908001900),
 	19: Vector3(-1.785000205, 1.462000251, 8.908001900),
-	30: Vector3(-1.264154911, 1.477008343, 10.291130066),
-	53: Vector3(-0.323738366, 1.744522333, 15.796316147),
-	72: Vector3(-0.178832710, 2.659894466, 19.822145462),
-	102: Vector3(-0.144050986, 2.848555803, 23.221679688),
-	117: Vector3(-0.132717922, 2.262570381, 23.579868317),
-	140: Vector3(-0.137884110, 1.809851885, 23.260574341),
-	180: Vector3(1.077997088, 1.513233662, 20.070930481),
+	30: Vector3(-0.954258442, 1.443748116, 10.442523003),
+	53: Vector3(0.191962421, 1.542541146, 15.227006912),
+	72: Vector3(0.466109961, 2.203272104, 17.706472397),
+	102: Vector3(0.541279197, 2.292452812, 18.671697617),
+	117: Vector3(0.386662900, 1.811786771, 19.086120605),
+	140: Vector3(0.626970053, 1.483663917, 18.898984909),
+	180: Vector3(1.461411595, 1.398301721, 16.428970337),
 }
 
 
@@ -131,6 +138,9 @@ func _matrix() -> void:
 	menu.damage_scoring = true
 	for stage in menu.STAGES.size():
 		for game in menu.MODES.size():
+			# Reference fades five pairs. game_modes_test checks that they cannot be picked.
+			if not menu.is_mode_available(stage, game):
+				continue
 			for count in range(2, 5):
 				menu.stage_index = stage
 				menu.mode_index = game
@@ -170,7 +180,11 @@ func _opening(arena: Arena, count: int, label: String) -> void:
 		var f := arena.fighters[i]
 		var rig := f.get_node("FighterP%d" % (i + 1))
 		var mark := arena.stage.get_node("SpawnP%d" % (i + 1)) as Marker3D
-		_check(rig.scene_file_path == "res://scenes/characters/fighter_p%d.tscn" % (i + 1)
+		# 5bf 362.5: in the two-player Glade duel the masked fighter wears his second
+		# costume, the ochre jacket over off-white trousers. Everywhere else, the red one.
+		var duel: bool = i == 1 and count == 2 and arena.stage.name == &"Glade"
+		_check(rig.scene_file_path == ("res://scenes/characters/fighter_p2_duel.tscn" if duel
+				else "res://scenes/characters/fighter_p%d.tscn" % (i + 1))
 				and f.global_position.is_equal_approx(mark.global_position) and f.opening_guard,
 				label + " outfit, guard and spawn %d" % i)
 		_check(hud.ORBS[i].size() == 5 and hud._markers.has(i + 1) and hud.chi[i] == 1

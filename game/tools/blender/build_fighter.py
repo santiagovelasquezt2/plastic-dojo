@@ -1696,6 +1696,9 @@ def export(slot, name):
                     active.data.rename(active.name, mode='ALWAYS')
 
     bake_recesses()
+    meshes = [ob for ob in bpy.context.scene.objects if ob.type == 'MESH']
+    cloth_fuse.thin(meshes,{'Crown':3000,'Fringe':3500,'Wrap':5000,'Instep':1500,'TrouserSkin':9000,
+        'SkirtPanel':1800,'Pleats':2200,'Coil':1700,'Roll':1400},{1:9500,3:8000,4:8500}.get(slot,0))
     bpy.ops.export_scene.gltf(export_vertex_color="ACTIVE", filepath=str(OUT/name), export_format='GLB',
         export_apply=True, export_yup=True, export_animations=False, export_cameras=False,
         export_lights=False, export_tangents=False, export_texcoords=True)

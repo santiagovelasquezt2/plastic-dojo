@@ -5,6 +5,7 @@ extends SceneTree
 ## also saves each screen.
 
 const MAIN := preload("res://scenes/main.tscn")
+const Settings := preload("res://scripts/ui/controller_settings.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
 const Prompts := preload("res://scripts/ui/controller_prompts.gd")
 const Renderer := Prompts.Renderer
@@ -102,8 +103,6 @@ func _run() -> void:
 
 	await _main_menu()
 	await _options()
-	await _players()
-	await _couch()
 	_slots()
 
 	host.free()
@@ -132,7 +131,7 @@ func _main_menu() -> void:
 			_check(_cap(keys, "ENTER") and _cap(keys, "ESC"), "main keyboard %s" % [keys])
 			_check(not _has(keys, &"playstation", &"south") and not _has(keys, &"xbox", &"south"), "main stale pad")
 		else:
-			for button in [&"south", &"east", &"west", &"north"]:
+			for button in [&"south", &"east"]:
 				_check(_has(keys, kind, button), "main %s %s %s" % [kind, button, keys])
 		await _shot("main_%s" % kind)
 	_use(&"generic")
@@ -141,7 +140,8 @@ func _main_menu() -> void:
 
 
 func _options() -> void:
-	var menu: CanvasItem = host.menu.controllers
+	var menu := Settings.new()
+	root.add_child(menu)
 	menu.open()
 	for kind: StringName in [&"playstation", &"xbox", &"keyboard"]:
 		_use(kind)
@@ -157,45 +157,7 @@ func _options() -> void:
 	_check(swapped[0][0] == &"east" and swapped[1][0] == &"south", "swapped row")
 	_check((await _repaint(menu)).size() == 2, "swapped badges")
 	pads.swap_confirm_back = false
-
-
-func _players() -> void:
-	var menu: CanvasItem = host.menu.controllers
-	menu.open(true)
-	for kind: StringName in [&"playstation", &"xbox", &"keyboard"]:
-		_use(kind)
-		var keys: Array = await _repaint(menu)
-		if kind == &"keyboard":
-			_check(_cap(keys, "ENTER") and _cap(keys, "TAB"), "players keyboard %s" % [keys])
-			# The 46 unit "Press" badge in an empty well.
-			_check("key/ENTER/92" in keys, "empty well keycap %s" % [keys])
-		else:
-			_check("%s/south/92/0" % kind in keys, "empty well %s %s" % [kind, keys])
-			_check(_has(keys, kind, &"start"), "players %s Done" % kind)
-		await _shot("players_%s" % kind)
-	menu.players = false
-	menu.hide()
-	pads.auto_join = true
-
-
-func _couch() -> void:
-	var menu: CanvasItem = host.menu.controllers
-	menu.couch = true
-	menu.owner_seat = -1
-	menu.open(true)
-	for kind: StringName in [&"playstation", &"xbox", &"keyboard"]:
-		_use(kind)
-		var keys: Array = await _repaint(menu)
-		# The CPU / None toggle sits under the selected empty seat.
-		if kind == &"keyboard":
-			_check(_cap(keys, "R"), "couch keyboard toggle %s" % [keys])
-		else:
-			_check(_has(keys, kind, &"west"), "couch %s toggle %s" % [kind, keys])
-		await _shot("couch_%s" % kind)
-	menu.players = false
-	menu.couch = false
-	menu.hide()
-	pads.auto_join = true
+	menu.free()
 
 
 # Every footer token is either a badge that fits its slot or a shared glyph.
