@@ -269,6 +269,8 @@ func tick(dt := 0.0) -> void:
 	var axis := _movement()
 	if not _stances.is_empty() and absf(axis.x) > 0.05:
 		_stances[0].release()
+	if player.free_pose: # The stick moves the arms, as in Versus.
+		axis.x = 0
 	var running := absf(axis.x) > Actions.THRESHOLDS.x
 	if pads.keyboard_direction(0).x == 0 and pads.keyboard_direction(1).x == 0:
 		running = pads.running(0, axis.x)
@@ -368,6 +370,9 @@ func _aim(i: int) -> Vector2:
 
 func command(event: InputEvent) -> StringName:
 	var action := pads.solo_command(event, frozen)
+	# E is Firefly in the other challenges but Free Pose on the hill. T still fires.
+	if action == &"firefly" and event is InputEventKey and Actions.key(event) == KEY_E and mode_name == "King of the Hill":
+		return &""
 	if action == &"back" and event is InputEventJoypadButton and event.is_pressed() and not frozen:
 		_pause.pause()
 		get_viewport().set_input_as_handled()

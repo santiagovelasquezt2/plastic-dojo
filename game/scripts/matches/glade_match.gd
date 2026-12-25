@@ -480,6 +480,7 @@ func _physics_process(dt: float) -> void:
 ## fight, so the opening shot holds until the fighter acts or moves.
 func _still_posed(i: int) -> bool:
 	return i in _intro_poses and fighters[i].action == &"" and not fighters[i].in_hitstun() \
+			and fighters[i].grounded and not fighters[i].held_by \
 			and absf(fighters[i].pelvis.global_position.x - _intro_poses[i]) < .35
 
 

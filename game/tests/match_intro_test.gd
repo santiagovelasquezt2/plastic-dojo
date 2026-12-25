@@ -178,6 +178,8 @@ func _held_pose() -> void:
 			await physics_frame
 		var player = arena.fighters[0]
 		_check(player.free_pose, mode + ": a player poses during the introduction")
+		await process_frame
+		_check(arena.intro._caption.hint.get("kind") == &"keyboard", mode + ": the hint shows keys to a keyboard player")
 		while arena.intro:
 			await physics_frame
 		for i in ceili(.2 * hz):
@@ -210,6 +212,13 @@ func _opening_shot() -> void:
 	for i in hz / 4:
 		await physics_frame
 	_check(arena._stances[0].released and arena.camera.hold_opening, "a pose keeps the opening picture")
+	arena._intro_poses[1] = arena.fighters[1].pelvis.global_position.x
+	arena._stances[1].release()
+	await physics_frame
+	_check(arena.camera.hold_opening and arena._still_posed(1), "standing after a pose still holds it")
+	arena.fighters[1].grounded = false
+	_check(not arena._still_posed(1), "a jump ends the hold")
+	arena.fighters[1].grounded = true
 	_hold(KEY_D, true)
 	for i in hz:
 		await physics_frame
@@ -229,6 +238,20 @@ func _interrupted() -> void:
 		pads.join(id, id)
 	var arena := _arena(2, [])
 	await _until(arena, 2.5)
+	await process_frame
+	var unit: float = root.get_visible_rect().size.y / 720
+	var hint: Dictionary = arena.intro._caption.hint
+	_check(hint.get("kind") == &"xbox" and hint.player == 0, "the hint shows a pad to a pad player")
+	var margin: int = pads.overscan
+	for step in [0, 4]: # Adjust Screen at 0 and 10 percent.
+		pads.overscan = step
+		await process_frame
+		await process_frame
+		var place: Transform2D = arena.intro._caption.hint.place
+		var inset := Vector2(128, 72) * unit * (step / 4.0)
+		_check(is_equal_approx(place.get_scale().x, unit * (1 - .2 * step / 4.0)) and place.origin.x >= inset.x
+				and (place * Vector2(0, 90)).y <= root.get_visible_rect().size.y - inset.y, "the hint stays in the safe area, step %d at %s" % [step, place])
+	pads.overscan = margin
 	var age: float = arena.intro.age
 	arena._pause.pause()
 	for i in hz / 2:

@@ -62,6 +62,13 @@ func _dump() -> void:
 		if is_instance_valid(f):
 			print("  P%d action '%s' hp %s down %s grounded %s held_by %s carrying %s at %s" % [seat + 1, f.action,
 					f.health, f.knocked_down, f.grounded, f.held_by != null, f.carrying != null, f.pelvis.global_position])
+			if not f.grounded:
+				for prop in get_nodes_in_group(&"weapon_props"):
+					if prop.global_position.distance_to(f.pelvis.global_position) < 2.5:
+						print("     near %s layer %d at %s" % [prop.name, prop.collision_layer, prop.global_position])
+				for part: RigidBody3D in f.bodies.values():
+					for body in part.get_colliding_bodies():
+						print("     %s touches %s of %s" % [part.name, body.name, body.get_parent().name])
 
 
 func _run() -> void:
@@ -304,7 +311,7 @@ func _assert_drivable(seat: int, tag: String) -> void:
 	# The seat answers again through the device it now owns.
 	var fighter := _f(seat)
 	for i in hz * 2:
-		if fighter.action == &"" and not fighter.knocked_down and fighter.grounded and not fighter.held_by:
+		if fighter.action == &"" and not fighter.knocked_down and fighter.grounded and not fighter.held_by and not fighter.in_hitstun():
 			break
 		await physics_frame
 	_stick(seat, float(fighter.facing))
@@ -316,6 +323,11 @@ func _assert_drivable(seat: int, tag: String) -> void:
 	_tap(seat, &"punch")
 	await _ticks(2)
 	_check(fighter.action in [&"punch", &"throw"], "button works after " + tag, _state(seat))
+	# Neighbours start side by side. Let this punch end before the next seat is tried.
+	for i in hz * 2:
+		if fighter.action == &"":
+			break
+		await physics_frame
 
 
 ## Removes a bot's bodies from the space so it cannot disturb a staged setup.
@@ -357,6 +369,14 @@ func _state(seat: int) -> Dictionary:
 		stun = f.in_hitstun(), grounded = f.grounded, held = f.held_by != null, carrying = f.carrying != null,
 		prop = f.holding_prop, weapon = f.held_prop != null, at = f.pelvis.global_position, hp = f.health,
 		reset = arena._reset_delay, queue = arena._pending_inputs[seat].duplicate()}
+
+
+## Buttons are ignored while a knockout resolves.
+func _until_playing() -> void:
+	for i in hz * 4:
+		if arena._reset_delay <= 0:
+			break
+		await physics_frame
 
 
 func _give_prop(seat: int) -> bool:
@@ -520,6 +540,7 @@ func _unplug_prop() -> void:
 	_check(arena.mode.carrier == -1 and not _f(seat).holding_prop, "carried prop can be thrown", arena.mode.carrier)
 	# And the other way out: pick up again, drop with grab.
 	await _wait(.5)
+	await _until_playing()
 	if await _give_prop(seat):
 		_tap(seat, &"grab")
 		await _ticks(3)
@@ -837,6 +858,7 @@ func _takeover() -> void:
 	_stick(1, float(_f(1).facing))
 	await _ticks(3)
 	for round_index in 3:
+		await _until_playing() # A CPU with the ball can knock somebody out.
 		if devices[toggler].type == "ps5":
 			_button(toggler, &"heavy", true)
 		_tap(toggler, &"back")
@@ -848,6 +870,7 @@ func _takeover() -> void:
 		_button(1, &"kick", true)
 		_button(1, &"kick", false)
 		await _wait(.5)
+		await _until_playing()
 		if devices[toggler].type == "ps5":
 			_button(toggler, &"heavy", true)
 		_tap(toggler, &"back")

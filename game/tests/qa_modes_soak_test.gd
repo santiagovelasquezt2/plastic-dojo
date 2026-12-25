@@ -184,7 +184,7 @@ func _limit_and_scores() -> void:
 	_check(r.winner == 0, "simultaneous KO tie %s" % [r])
 	# Dodgeball with seat 0 eliminated must credit seat 1 exactly.
 	var dodge := func(arena: Node) -> void:
-		arena.fighters[0].health = 0
+		arena.fighters[0].receive_hit(arena.fighters[1], 1000, Vector3(4, 4, 0), false)
 	r = await _play(main, "Glade", "Dodgeball", 1, 60, dodge)
 	_check(r.winner == 2 and r.scores[1] >= 1 and r.scores[0] == 0, "dodgeball KO credit %s" % [r])
 	# Zero clock and zero limit: a timed round still resolves.

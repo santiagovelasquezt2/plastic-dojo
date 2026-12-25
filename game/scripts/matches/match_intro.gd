@@ -144,6 +144,7 @@ class Caption extends Control:
 		Vector2(2, 62), Vector2(6, 28)]
 	const Prompts := preload("res://scripts/ui/controller_prompts.gd")
 	var intro: Camera3D
+	var hint := {} # The pad hint as last drawn.
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -174,6 +175,7 @@ class Caption extends Control:
 	## cOZ 62-70 s, lower left: both triggers plus both sticks, inside the HUD's
 	## safe area. Matches with only CPUs have nobody to tell.
 	func _draw_pose_hint(unit: float) -> void:
+		hint = {}
 		# Slides up 0.25 s after the first caption and away after the last.
 		var last: float = WIDE + EACH * intro.arena.fighters.size()
 		var shown := smoothstep(WIDE + .25, WIDE + .5, intro.age) * (1 - smoothstep(last, last + .25, intro.age))
@@ -186,9 +188,10 @@ class Caption extends Control:
 		if player < 0:
 			return
 		var place := Transform2D(0, Vector2.ONE * unit, 0, Vector2(10, 612 + 124 * (1 - shown)) * unit)
-		draw_set_transform_matrix(intro.arena.hud.get_transform() * place)
-		var pads: Node = intro.arena.pads
-		if Prompts.kind_for(pads, player) == &"keyboard":
+		place = intro.arena.hud.get_transform() * place
+		draw_set_transform_matrix(place)
+		hint = {place = place, kind = Prompts.kind_for(intro.arena.pads, player), player = player}
+		if hint.kind == &"keyboard":
 			_draw_pose_keys(player)
 			return
 		var pad := PackedVector2Array(PAD)

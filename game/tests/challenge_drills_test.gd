@@ -163,8 +163,22 @@ func _hill() -> void:
 		var ticks: int = solo.drill.king - start
 		var due := 20 if posed else 10
 		_check(absi(ticks - due) <= 1, "4 s alone %s is %d King Points, got %d, lapses %s, at %s from %s" % ["posing" if posed else "standing", due, ticks, lapses, player.pelvis.global_position, top])
-	pads.simulate_motion(0, JOY_AXIS_TRIGGER_LEFT, 0.0)
+	# A sideways stick poses the arms. It must not walk the player off the hill.
 	pads.simulate_motion(0, JOY_AXIS_LEFT_Y, 0.0)
+	pads.simulate_motion(0, JOY_AXIS_LEFT_X, 1.0)
+	var stood: float = player.pelvis.global_position.x
+	for i in rate:
+		away.call()
+		player.health = 100
+		await physics_frame
+	var drift: float = absf(player.pelvis.global_position.x - stood)
+	_check(player.free_pose and drift < .35, "posing sideways stays put, moved %.2f" % drift)
+	pads.simulate_motion(0, JOY_AXIS_TRIGGER_LEFT, 0.0)
+	pads.simulate_motion(0, JOY_AXIS_LEFT_X, 0.0)
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_E
+	key.pressed = true
+	_check(arena.command(key) == &"", "E poses on the hill, so it does not also throw a Firefly")
 	pads.leave(0)
 	pads.simulate_disconnect(0)
 	_check(is_equal_approx(mode.points_per_second * mode.pose_multiplier, 5.0), "Free Pose doubles the rate")

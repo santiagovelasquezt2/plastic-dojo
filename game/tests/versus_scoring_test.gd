@@ -26,18 +26,33 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = hz
 	await _fish()
 	await _dodgeball()
+	await _duel_falls()
 	await _hill()
 	if failed == 0:
 		print("[VERSUS] PASS %d checks at %d Hz" % [checks, hz])
 	quit(int(failed > 0))
 
 
-func _open(mode: String, stage := "") -> Node:
+## Two players: a fall nobody caused pays nobody, a real hit still does.
+func _duel_falls() -> void:
+	for mode in ["Capture the Fish", "Dodgeball"]:
+		var arena := await _open(mode, "", 2)
+		arena.fighters[0].health = 0
+		arena.mode.tick(1.0 / hz, false)
+		_check(arena.mode.scores == PackedInt32Array([0, 0]), mode + ": an unforced fall pays nobody", arena.mode.scores)
+		arena.free()
+		arena = await _open(mode, "", 2)
+		_knock_out(arena, 1, 0)
+		_check(arena.mode.scores[0] == 0 and arena.mode.scores[1] > 0, mode + ": a hit pays the rival", arena.mode.scores)
+		arena.free()
+
+
+func _open(mode: String, stage := "", count := 4) -> Node:
 	var arena := MATCH.instantiate()
 	if stage:
 		arena.select_stage(load(stage))
 	arena.mode_name = mode
-	arena.player_count = 4
+	arena.player_count = count
 	arena.seconds = 600
 	root.add_child(arena)
 	await physics_frame
@@ -111,7 +126,7 @@ func _hill() -> void:
 	for i in ceili(.3 * hz):
 		zone._physics_process(1.0 / hz)
 	_check(zone._gold.is_empty(), "and is gone after 0.55 s")
-	# One turn of the edge colour: mostly white, green for a fifth (S 1206-1240 s), nobody's seat colour.
+	# One turn of the edge colour: mostly white, green for 11 of 49 frames (S 1207-1209 s), nobody's seat colour.
 	var white := 0
 	var green := 0
 	var steps := roundi(zone.PERIOD * hz)

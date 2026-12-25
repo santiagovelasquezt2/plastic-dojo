@@ -3,8 +3,9 @@ extends Node3D
 ## crown. Both run through one colour cycle whoever stands there. Each point pops
 ## a small gold crown out of the scorer's head (S 1211-1213 s).
 const Parts := preload("res://scripts/modes/prop_mesh.gd")
-## Read frame by frame from S 1206.5-1209 and 1237.4-1240 s: 0.85-0.9 s a turn.
-const PERIOD := 0.9
+## Read frame by frame from S 1206.5-1209 and 1237.4-1240 s. The green returns every
+## 49 frames at 60 fps and lasts 11 of them.
+const PERIOD := 49.0 / 60
 const CYCLE := [[0.0, "70cb80"], [.06, "80f190"], [.13, "9bfbcc"], [.24, "bcfbf9"], [.36, "e2fafc"],
 	[.42, "fcfbfd"], [.72, "fcfbfd"], [.80, "d0effd"], [.88, "bce4fb"], [.95, "82d3cc"], [1.0, "70cb80"]]
 var width := 4.0
@@ -63,7 +64,7 @@ func _tint() -> void:
 	if worn:
 		_bloom[1].material_override.albedo_color = color.lerp(Color("8a7bff"), .5) * .7
 	# A violet fringe stays above the edge through the whole cycle (1uev 4-5 s).
-	halo.material_override.albedo_color = color.lerp(Color("8a5cff"), .8 if worn else .2) * (.85 if worn else .55)
+	halo.material_override.albedo_color = color.lerp(Color("8a5cff"), .8 if worn else .5) * (.85 if worn else .7)
 	# The emblem keeps a cyan body while the edge goes white (S 1208, 1uev 4 s).
 	for node in _emblem:
 		node.material_override.albedo_color = color.lerp(Color(.5, .88, .95), .75)
@@ -87,16 +88,18 @@ func pop_crown(head: Vector3) -> void:
 			rise = Vector3(_random.randf_range(-.24, .24), .62, .25)})
 
 
-## 1uev 27 s: a chunky block about as tall as wide, broader at the top, with
-## five short round tips. at is its middle. The light is palest across the top
+## S 1207 s, close up: a crown about as tall as wide, broader at the top, with five
+## prongs that fan out to round tips. at is its middle. The light is palest across the top
 ## (1uev 4 and 27 s) and falls to shade at the foot.
 static func _crown(parent: Node3D, at: Vector3, color: Color, shade := Color.WHITE) -> Array[MeshInstance3D]:
 	var made: Array[MeshInstance3D] = []
 	var points := PackedVector2Array([Vector2(-.17, -.26), Vector2(.17, -.26)])
 	for i in range(4, -1, -1):
-		points.append(Vector2((i - 2) * .115, .17 - absf(i - 2) * .015))
+		var tip := _prong(i)
+		points.append(tip + Vector2(.028, -.02))
+		points.append(tip + Vector2(-.028, -.02))
 		if i > 0:
-			points.append(Vector2((i - 2.5) * .115, .13))
+			points.append(Vector2((i - 2.5) * .098, .045))
 	var block := SurfaceTool.new()
 	block.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for corner in Geometry2D.triangulate_polygon(points):
@@ -104,9 +107,13 @@ static func _crown(parent: Node3D, at: Vector3, color: Color, shade := Color.WHI
 		block.add_vertex(Vector3(points[corner].x, points[corner].y, 0))
 	made.append(_luminous(parent, block.commit(), at, color))
 	for i in 5:
-		made.append(Parts.part(parent, SphereMesh.new(), at + Vector3((i - 2) * .115, .17 - absf(i - 2) * .015, 0),
-				Vector3(.115, .1, .05), color, true))
+		made.append(Parts.part(parent, SphereMesh.new(), at + Vector3(_prong(i).x, _prong(i).y, 0),
+				Vector3(.085, .085, .05), color, true))
 	return made
+
+
+static func _prong(i: int) -> Vector2:
+	return Vector2((i - 2) * .122, .215 - (i - 2) * (i - 2) * .018)
 
 
 static func _luminous(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
