@@ -34,11 +34,12 @@ func _expect(rig: Node3D, open: bool, label: String) -> void:
 
 # A cuff or wraps leave the fingers free. A boxing glove has none to open.
 func _editor_hands() -> void:
-	for case: Array in [[3, true], [6, true], [11, false]]:
+	for case: Array in [[3, true, "Cuff"], [6, true, "Wrap"], [11, false, "BoxingGlove"]]:
 		var arena := MATCH.instantiate()
 		arena.player_count = 2
 		var parts := [4, 6, case[0], 6, 1, 0, 5]
 		arena.selection = [{"preset": 1, "parts": parts}, {"preset": 0, "parts": []}] as Array[Dictionary]
+		arena.custom_slots = [1, 0] as Array[int]
 		root.add_child(arena)
 		var ticks := Engine.physics_ticks_per_second
 		for i in ticks:
@@ -46,6 +47,8 @@ func _editor_hands() -> void:
 		var fighter: ActiveRagdollFighter = arena.fighters[0]
 		var rig := fighter.get_node("FighterP1") as Node3D
 		var label := "hands %d" % case[0]
+		var worn := rig.find_child("HandL", true, false).get_node_or_null(String(case[2]))
+		_check(worn != null, label + " is not wearing " + case[2])
 		fighter.press(&"guard", Vector2(fighter.facing, 0), true)
 		for i in ticks / 6:
 			await physics_frame
