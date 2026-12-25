@@ -156,11 +156,22 @@ func _run() -> void:
 			var thigh := rig.get_node("Pelvis/Thigh" + side)
 			_check(thigh.find_child("KneeCuff*", false, false) != null, "Bao trousers")
 			_check(thigh.get_node("Shin%s/Foot%s" % [side, side]).find_child("Strap*", false, false) != null, "strap")
+		# A held right stick turns the figure and its attachments together
+		# (cOZJkHw1MEw 563.5 to 566.8 s: hairpins, beard and gloves turn as one).
 		var pin := head.get_node("Headwear/PinTip") as Node3D
 		var initial := pin.global_basis
-		editor.rotate_preview(.65)
-		await physics_frame
-		_check(not pin.global_basis.is_equal_approx(initial), "turntable rotates attachments")
+		var pads := root.get_node("Pads")
+		pads.simulate_connect(4, "Xbox")
+		pads.simulate_motion(4, JOY_AXIS_RIGHT_X, .5) # A new pad's axis starts from a part deflection.
+		pads.simulate_motion(4, JOY_AXIS_RIGHT_X, 1.0)
+		for i in 20:
+			await process_frame
+		_check(editor.preview_turn() > .3 and editor.preview_turn() < Editor.TURN_LIMIT,
+			"held stick turns the figure: %.3f" % editor.preview_turn())
+		_check(pin.global_basis.is_equal_approx(Basis(Vector3.UP, editor.preview_turn()) * initial),
+			"turntable rotates attachments")
+		pads.simulate_motion(4, JOY_AXIS_RIGHT_X, 0.0)
+		pads.simulate_disconnect(4)
 		editor.equip(0)
 		_check(not editor.fighter.has_node("Pelvis/Torso/Head/Headwear"), "clear hat")
 		editor.change_category(-1)

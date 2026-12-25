@@ -1,6 +1,6 @@
 extends Control
 ## Standalone browser. The host can open the HDD list with show_slots().
-## Q/E or L1/R1 change tabs. A/D and the right stick rotate the figure.
+## Q/E or L1/R1 change tabs. A/D or the right stick turn the figure while held.
 ## The slot screen has two controls only, Back and Select (cOZJkHw1MEw 515 s).
 
 signal back_requested
@@ -64,18 +64,16 @@ const INSPECT := [Vector2(0.0, 0.7982), 0.9, 0.0,
 	[Vector2(0.0, -15.9), Vector2(0.0, -7.7), Vector2(0.0, -3.4), Vector2(0.0, -6.2), Vector2(0.0, -10.0)],
 	[Vector2(0.0, 15.9), Vector2(0.0, 13.1), Vector2(0.0, 4.2), Vector2(0.0, 4.5), Vector2(0.0, 10.0)],
 ]
-# Camera orbit as (study tick, equivalent model yaw in degrees).
-const TURN := [
-	Vector2(101, 0), Vector2(107, 0.14112), Vector2(108, 1.35664), Vector2(111, 11.21553),
-	Vector2(115, 22.9521), Vector2(121, 34.44255), Vector2(129, 42.91332), Vector2(141, 48.36374),
-	Vector2(157, 51.38324), Vector2(178, 52.00566), Vector2(179, 51.65814), Vector2(180, 46.55965),
-	Vector2(183, 27.67274), Vector2(186, 9.44524), Vector2(188, 0.24614), Vector2(191, -14.11213),
-	Vector2(195, -27.54455), Vector2(201, -40.17437), Vector2(211, -51.73844), Vector2(221, -55.77775),
-	Vector2(229, -57.23901), Vector2(230, -57.00475), Vector2(232, -51.877), Vector2(234, -43.23838),
-	Vector2(237, -33.5238), Vector2(241, -24.5813), Vector2(245, -16.33429), Vector2(247, -13.17763),
-	Vector2(251, -8.11463), Vector2(253, -6.12793), Vector2(257, -4.35482), Vector2(273, -1.20126),
-	Vector2(301, -0.14221),
-]
+# The figure turns while the player holds a direction and comes back to the
+# front on release. research/motion/menu_editor_poses (cOZJkHw1MEw 563.50 to
+# 566.83 s, ticks 101 to 301) measures three eased approaches with one time
+# constant: to +52 degrees, to -57 degrees, then to the front. rACwTMDssIE
+# 303 s shows the same turned view. The figure faces the front on the other
+# frames of this page (cOZJkHw1MEw 520, 523, 543 and 563 s, rACwTMDssIE 263 to
+# 343 s), so the page has no turn of its own. Fit of the samples: 1.4 degrees
+# RMS for the two values below.
+const TURN_LIMIT := deg_to_rad(58.0)
+const TURN_TIME := .195 # Seconds for 63 % of an approach.
 
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")
@@ -321,22 +319,9 @@ func _pose(pose: Array, rig := fighter) -> void:
 	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-func _turn(tick: float) -> void:
-	for i in range(1, TURN.size()):
-		var b: Vector2 = TURN[i]
-		if tick <= b.x:
-			var a: Vector2 = TURN[i - 1]
-			_turntable.rotation.y = deg_to_rad(lerpf(a.y, b.y, inverse_lerp(a.x, b.x, tick)))
-			_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
-			return
-
-
-func rotate_preview(radians: float) -> void:
-	if page != Page.PARTS:
-		return
-	_preview_tick = TURN[-1].x
-	_turntable.rotate_y(radians)
-	_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+## Yaw of the figure in the case, in radians. Positive faces screen right.
+func preview_turn() -> float:
+	return _turntable.rotation.y
 
 
 func _process(delta: float) -> void:
@@ -356,19 +341,19 @@ func _process(delta: float) -> void:
 		return
 	if page != Page.PARTS:
 		return
-	var speed := pads.preview_rotation()
-	if not is_zero_approx(speed):
-		rotate_preview(speed * delta * 2.6)
-	elif _preview_tick < TURN[-1].x:
-		_preview_tick = minf(TURN[-1].x, _preview_tick + delta * 60.0)
-		_turn(_preview_tick)
+	var target := clampf(pads.preview_rotation(), -1.0, 1.0) * TURN_LIMIT
+	var yaw := lerpf(target, _turntable.rotation.y, exp(-delta / TURN_TIME))
+	if absf(yaw - target) < .0002:
+		yaw = target
+	if yaw != _turntable.rotation.y:
+		_turntable.rotation.y = yaw
+		_preview.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _browse() -> void:
 	if page == Page.SLOTS:
 		_fade = 0.0
 		_pose(INSPECT)
-	_preview_tick = TURN[0].x
 	page = Page.PARTS
 	_dialog.hide()
 	$Grid.show()
@@ -387,6 +372,7 @@ func change_category(step: int) -> void:
 
 func _row(index: int) -> int:
 	return floori(index / 4.0)
+
 
 
 func move_cursor(dx: int, dy: int) -> void:
