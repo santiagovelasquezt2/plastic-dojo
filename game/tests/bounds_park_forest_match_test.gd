@@ -382,7 +382,7 @@ func _case_staff(stage: String) -> void:
 
 
 ## Control: the match still knocks out and scores by damage. Only the beaten seat
-## waits, and it refills after 3 s (5bfIZyc1oE0 B 7442-7622). The round goes on.
+## waits, and it refills after 3 s (5bfIZyc1oE0 B 7442-7622, a fall). The round goes on.
 func _case_damage_ko(stage: String) -> void:
 	var arena := await _open(stage, "control-damage-ko")
 	var f: Fighter = arena.fighters[0]

@@ -12,12 +12,17 @@ const StageContacts := preload("res://scripts/stages/staring_forest_stage.gd").S
 # the camera. This limit just ends a flight that would never come down.
 const OPEN_LIMIT := 28.0
 
-# N1 projected endpoints in the Z = 0 lane. The bridge shares a single mesh
-# with both landings. Short bevels join the 1–2 pixel height differences
-# without presenting a vertical edge to a moving foot.
+# N1 projected endpoints in the Z = 0 lane. Short bevels join the 1–2 pixel
+# height differences without presenting a vertical edge to a moving foot.
 const PIXELS_PER_METRE := 34.0
-const FLOOR := [Vector2(204, 318), Vector2(278, 318), Vector2(282, 316),
-	Vector2(359, 311), Vector2(362, 310), Vector2(470, 310)]
+const LANDINGS := [
+	[Vector2(204, 318), Vector2(278, 318), Vector2(282, 316)],
+	[Vector2(359, 311), Vector2(362, 310), Vector2(470, 310)],
+]
+# The planks between the landings let a fighter drop through, and the gap below
+# is fatal: in 5bfIZyc1oE0 122.6-124.2 s P2 lies on them at full health, untouched,
+# sinks through and loses a point (4 to 3).
+const BRIDGE := [Vector2(282, 316), Vector2(359, 311)]
 # The railed ledge right of the bridge is floor up to the rock: fighters stand
 # on it in 5bfIZyc1oE0 f_00098 and f_00103. The cliffs are solid rock under
 # their tops, so nobody drops through the drawn stone at either end.
@@ -75,11 +80,13 @@ func _ready() -> void:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if Engine.is_editor_hint():
 		return
-	var path := PackedVector2Array()
-	for pixel in FLOOR:
-		var p := _point(pixel, 0)
-		path.append(Vector2(p.x, p.y))
-	StageContacts.floor_slabs($Floor, path, 0.32)
+	for landing: Array in LANDINGS:
+		var path := PackedVector2Array()
+		for pixel: Vector2 in landing:
+			var p := _point(pixel, 0)
+			path.append(Vector2(p.x, p.y))
+		StageContacts.floor_slabs($Floor, path, 0.32)
+	StageContacts.platform(StageContacts.new_deck(self, "Bridge"), _point(BRIDGE[0], 0), _point(BRIDGE[1], 0), 0.32)
 	add_child(StageContacts.new())
 	for rock: Rect2 in ROCKS:
 		var left := _point(rock.position, 0)

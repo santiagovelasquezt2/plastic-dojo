@@ -17,7 +17,7 @@ const SEGMENTS := [
 	["Floor",490,282.88,528,259.2], ["Floor",528,259.2,552,246], ["Floor",552,246,608,240]],
 	[["Floor",73,325,504,325],
 	 ["LeftRoof",0,157,102,204], ["RightRoof",475,207,640,147]],
-	[["Floor",205,318,277,318], ["Floor",282,316,359,311], ["Floor",362,310,401,310], ["Floor",401,310,469,310],
+	[["Floor",205,318,277,318], ["Bridge",282,316,359,311], ["Floor",362,310,401,310], ["Floor",401,310,469,310],
 	["LeftCliff",116,249,211,249], ["LowerLeft",210,179,281,183], ["UpperLeft",208,74,292,80],
 	["LowerRight",379,224,519,224], ["UpperRight",351,134,499,134],
 	["LeftBar",295,106,309,109], ["RightBar",325,112,348,117]]
@@ -208,7 +208,7 @@ func _landings() -> void:
 		f.free()
 	for x in [-1.8, -0.8, 0.7, 1.7]:
 		var point := Vector3(x, 0, 0)
-		var ground := _ray(point + Vector3.UP, point - Vector3.UP, 1)
+		var ground := _ray(point + Vector3.UP, point - Vector3.UP, 1 | 2) # the Hideout bridge is a deck
 		var top: Vector3 = ground.position
 		var prop := _crate(top + Vector3.UP * 1.1, Vector3.DOWN * 25)
 		await _wait(24)

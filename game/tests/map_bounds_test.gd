@@ -61,6 +61,10 @@ func _run() -> void:
 				for apex in [0.0, .05, .15]:
 					await _low_rise(stage, deck, apex)
 			await _deck_change(stage)
+		if label == "ninja_hideout":
+			await _bridge_drop(stage)
+		await _beaten_over_decks(stage, label)
+		await _slid_prop(stage, label)
 		await _orphaned_prop(stage, label)
 		stage.free()
 		await physics_frame
@@ -81,8 +85,8 @@ func _floor_extent(stage: Node3D) -> Vector2:
 	return x
 
 
-func _stand(stage: Node3D, x: float) -> ActiveRagdollFighter:
-	var ray := PhysicsRayQueryParameters3D.create(Vector3(x, 14, 0), Vector3(x, -4, 0), 1)
+func _stand(stage: Node3D, x: float, mask := 1) -> ActiveRagdollFighter:
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(x, 14, 0), Vector3(x, -4, 0), mask)
 	var top: Vector3 = root.world_3d.direct_space_state.intersect_ray(ray).position
 	var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
 	fighter.position = top + Vector3.UP * 0.1
@@ -220,6 +224,83 @@ func _widest_joint(fighter: ActiveRagdollFighter) -> float:
 		var b := fighter._parts[i].to_global(fighter._anchors[i] - fighter._rest[i])
 		worst = maxf(worst, a.distance_to(b))
 	return worst
+
+
+## 5bfIZyc1oE0 122.6-124.2 s: down through the planks, out of the picture, a fall.
+func _bridge_drop(stage: Node3D) -> void:
+	var fighter: ActiveRagdollFighter = await _stand(stage, 0.0, 1 | 2)
+	await _ticks(hz / 2)
+	var top := _deck_top(stage.get_node("Bridge")).y
+	_check(fighter.grounded and fighter._on_deck and fighter.health == 100, "bridge carries a standing fighter")
+	fighter.press(&"jump", Vector2(0, -1))
+	var t := 0
+	while t < 3 * hz and fighter.health > 0:
+		await physics_frame
+		t += 1
+	_check(fighter.health <= 0 and fighter.pelvis.global_position.y < top - 1.0 and not fighter.has_meta(&"floor_rescues"),
+		"a drop through the bridge is a fatal fall (hp %d, hips %+.2f m, %.2f s)" % [
+			fighter.health, fighter.pelvis.global_position.y - top, t / float(hz)])
+	fighter.free()
+	await physics_frame
+
+
+## A knocked-out body on its way down stays on every deck, also one that dies
+## while a throw or wall slam is still running.
+func _beaten_over_decks(stage: Node3D, label: String) -> void:
+	for deck: StaticBody3D in get_nodes_in_group(&"one_way_platform"):
+		if not stage.is_ancestor_of(deck) or not deck.has_node("SolidSlab") or deck.name.ends_with("Bar"):
+			continue
+		var top := _deck_top(deck)
+		for slammed in [false, true]:
+			var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
+			fighter.position = Vector3(top.x, top.y + 0.6, 0)
+			root.add_child(fighter)
+			await physics_frame
+			fighter.receive_hit(fighter, fighter.health, Vector3.ZERO, false)
+			if slammed:
+				fighter._wall_slammed = true
+				fighter._throw_floor = top.y - 4.0
+			var lowest := INF
+			for i in hz * 3 / 2:
+				await physics_frame
+				# Off its end is a fall like any other.
+				if absf(fighter.pelvis.global_position.x - top.x) < 0.4:
+					lowest = minf(lowest, fighter.pelvis.global_position.y - _height(deck, fighter.pelvis.global_position.x))
+			_check(lowest > -0.35, "%s %s: beaten body stays on the boards (slammed %s, lowest %.2f m)" % [label, deck.name, slammed, lowest])
+			fighter.free()
+			await physics_frame
+
+
+## A prop that slid along while pressed in or held comes up where it is now.
+func _slid_prop(stage: Node3D, label: String) -> void:
+	const Contacts := preload("res://scripts/stages/glade_stage.gd").Contacts
+	var staff: WeaponProp = STAFF.instantiate()
+	var x := 1.0
+	var from := _solid_top(x)
+	var to := _solid_top(x + 1.5)
+	if from == -INF or to == -INF or absf(from - to) > 0.3:
+		staff.free()
+		return
+	staff.position = Vector3(x, from + 0.1, 0)
+	root.add_child(staff)
+	staff.freeze = true
+	await physics_frame
+	for state in [Vector2(x, from + 0.1), Vector2(x + 0.5, _solid_top(x + 0.5) - 0.02), Vector2(x + 1.5, to - 0.02)]:
+		staff.global_position = Vector3(state.x, state.y, 0)
+		Contacts._contain(stage, staff, staff._parts, true)
+	staff.global_position = Vector3(x + 1.5, to - 0.10, 0)
+	Contacts._contain(stage, staff, staff._parts, false)
+	var at := staff.global_position
+	_check(absf(at.x - x - 1.5) < 0.15 and at.y > to, "%s: a slid prop comes up in place, moved %.2f m sideways, %+.2f m from the floor" % [
+		label, at.x - x - 1.5, at.y - to])
+	staff.free()
+	await physics_frame
+
+
+func _solid_top(x: float) -> float:
+	var hit := root.world_3d.direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(Vector3(x, 14, 0), Vector3(x, -4, 0), 1))
+	return hit.position.y if hit else -INF
 
 
 ## Middle of a deck and the height of its top there.

@@ -44,8 +44,10 @@ func _support(pixel: Vector2, path: String) -> void:
 
 
 func _layout() -> void:
+	# The planks let a fighter through (5bfIZyc1oE0 122.6-124.2 s).
+	for pixel in [Vector2(282.5, 315.968), Vector2(320.5, 313.5), Vector2(358.5, 311.032)]:
+		_support(pixel, "Bridge")
 	for pixel in [Vector2(204.5, 318), Vector2(262, 318), Vector2(280, 317),
-			Vector2(282.5, 315.968), Vector2(320.5, 313.5), Vector2(358.5, 311.032),
 			Vector2(360.5, 310.5), Vector2(401.5, 310),
 			# Fighters stand along the railing in 5bfIZyc1oE0 f_00098 and f_00103.
 			Vector2(403, 310), Vector2(436, 310), Vector2(469, 310)]:

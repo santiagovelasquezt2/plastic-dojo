@@ -235,7 +235,8 @@ class Contacts:
 		return local.y < stage.kill_y or absf(local.x) > (stage.OPEN_LIMIT if &"OPEN_LIMIT" in stage else stage.kill_x)
 
 	# No body, alive or knocked out, may pass through a solid or stay in one. A
-	# knocked-out body lies in view for about 3 s (5bfIZyc1oE0 B 7442-7622).
+	# beaten fighter is refilled after 3 s (5bfIZyc1oE0 B 7442-7622), so the body
+	# has to stay sound that long.
 	# True when the body was put somewhere else on this tick.
 	static func guard_body(stage: Node3D, fighter: ActiveRagdollFighter, dt: float) -> bool:
 		if rescue_tunnelled(stage, fighter) or free_buried(stage, fighter, dt):
@@ -296,6 +297,9 @@ class Contacts:
 	static func free_buried(stage: Node3D, fighter: ActiveRagdollFighter, dt: float) -> bool:
 		var space := fighter.get_world_3d().direct_space_state
 		var hip := fighter.pelvis.global_position
+		# Put down here rather than moved here, so there is no face to go back to.
+		if hip.distance_to(fighter.pelvis.get_meta(&"_limb_prev", hip)) > 2.0:
+			fighter.pelvis.remove_meta(&"_outside")
 		if is_instance_valid(fighter.held_by) or not _is_solid(space, hip):
 			fighter.set_meta(&"_buried_time", 0.0)
 			return false
@@ -437,6 +441,8 @@ class Contacts:
 	# Move a body in the pose it has. Whatever it holds comes along, or the joint
 	# between them would jerk.
 	static func _shift(fighter: ActiveRagdollFighter, by: Vector3) -> void:
+		if is_instance_valid(fighter.grip):
+			fighter._release_grip()
 		var way := by.normalized()
 		var moved: Array = fighter._parts.duplicate()
 		if is_instance_valid(fighter.held_prop):
@@ -471,7 +477,22 @@ class Contacts:
 	# A fighter that stands on a staff presses the 4 cm shaft a few millimetres
 	# past its centre into the floor. The solver holds it there against the load.
 	# Lifting it out would drop the fighter on it again, over and over.
+	# With nothing on it a prop has no reason to stay there, so it is freed.
 	const SQUEEZE := 0.05 # m
+	const SUNK_TIME := 0.1 # s
+
+	static func _is_pressed(space: PhysicsDirectSpaceState3D, part: RigidBody3D, own: Array[RID]) -> bool:
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.collision_mask = WeaponProp.FIGHTER | WeaponProp.PROP | WeaponProp.PICKUP
+		query.exclude = own
+		query.margin = 0.02
+		for child in part.get_children():
+			if child is CollisionShape3D and not child.disabled:
+				query.shape = child.shape
+				query.transform = child.global_transform
+				if not space.intersect_shape(query, 1).is_empty():
+					return true
+		return false
 
 	static func _contain(stage: Node3D, root: RigidBody3D, parts: Array, guided: bool) -> void:
 		var space := root.get_world_3d().direct_space_state
@@ -487,7 +508,10 @@ class Contacts:
 					part.set_meta(&"_solid_clear", p)
 				elif not guided and not clear.is_finite():
 					# It appeared inside, or a hand let go of it there.
-					_unwedge(root, parts, Vector3.LEFT * signf(p.x - stage.global_position.x), [])
+					var now := Engine.get_physics_frames()
+					if now >= int(root.get_meta(&"_unwedge_next", 0)) \
+							and not _unwedge(root, parts, Vector3.LEFT * signf(p.x - stage.global_position.x), []):
+						root.set_meta(&"_unwedge_next", now + Engine.physics_ticks_per_second / 4)
 				continue
 			if p.is_equal_approx(clear):
 				continue
@@ -500,18 +524,36 @@ class Contacts:
 			var hit := space.intersect_ray(ray)
 			var normal: Vector3 = hit.get("normal", Vector3.UP)
 			var depth: float = (hit.position - p).dot(normal) if hit else 0.0
-			if hit and depth <= SQUEEZE:
-				continue
+			var back: Vector3 = hit.get("position", p) + normal * 0.08
 			if hit and not clear.is_equal_approx(prev):
-				# Squeezed for a while, then moved on. Past the end of the face it
-				# has left the solid; the straight line from there cuts the corner.
-				ray.from = p + normal * (depth + 0.02)
-				if space.intersect_ray(ray).is_empty() and not _is_solid(space, p):
+				# Squeezed or held for a while and moved along since. The line from
+				# there cuts across, so look for the face right above it now. With
+				# none, it is past the end and has left the solid.
+				ray.from = p + normal * (maxf(depth, 0.0) + 0.3)
+				var near := space.intersect_ray(ray)
+				if near:
+					normal = near.normal
+					depth = (near.position - p).dot(normal)
+				elif not _is_solid(space, p):
 					hit = {}
+				back = p + normal * (depth + 0.08)
+			if hit and depth <= SQUEEZE:
+				var own: Array[RID] = []
+				for link: RigidBody3D in parts:
+					own.append(link.get_rid())
+				var sunk := 0
+				if _is_solid(space, p) and not _is_pressed(space, part, own):
+					sunk = int(part.get_meta(&"_sunk", 0)) + 1
+				part.set_meta(&"_sunk", sunk)
+				if sunk >= roundi(SUNK_TIME * Engine.physics_ticks_per_second) and _unwedge(root, parts, normal, open):
+					part.set_meta(&"_sunk", 0)
+					root.set_meta(&"solid_returns", int(root.get_meta(&"solid_returns", 0)) + 1)
+					return
+				continue
+			part.set_meta(&"_sunk", 0)
 			if hit.is_empty():
 				part.set_meta(&"_solid_clear", p)
 				continue
-			var back: Vector3 = hit.position + normal * 0.08
 			# The root brings its chain along. A chained part returns alone.
 			for moved: RigidBody3D in (parts if part == root else [part]):
 				moved.global_position += back - p
@@ -526,7 +568,7 @@ class Contacts:
 			var since := tick - int(root.get_meta(&"_return_tick", -1000))
 			if since == 0:
 				continue # several links of one chain count once a tick
-			var streak: int = int(root.get_meta(&"_return_streak", 0)) + 1 if since < Engine.physics_ticks_per_second / 4 else 1
+			var streak: int = int(root.get_meta(&"_return_streak", 0)) + 1 if since < Engine.physics_ticks_per_second / 2 else 1
 			root.set_meta(&"_return_tick", tick)
 			root.set_meta(&"_return_streak", streak % 3)
 			if streak >= 3 and _unwedge(root, parts, normal, open):
