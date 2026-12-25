@@ -466,7 +466,7 @@ func _guard_bypass_aim() -> Vector2:
 
 func _defend() -> bool:
 	var threat: StringName = &""
-	if _seen.mode == "Deathmatch" and not _self.airborne and not _enemy.knocked_down \
+	if target >= 0 and _seen.mode == "Deathmatch" and not _self.airborne and not _enemy.knocked_down \
 			and _delta.length() < 2.8 and _enemy.vel.x * _side < -2.0:
 		# A visible rush sometimes draws an early shield. Waiting for a
 		# delayed strike alone misses nearly every live startup.
