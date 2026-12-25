@@ -19,7 +19,9 @@ const DECKS := {
 	# the right tower.
 	&"NinjaHideout": Vector3(2.147, 180.0 / 34, 2.46),
 }
-# The multiplier and multiplayer tick rate are estimates (09b §3.7).
+# 1ueveCIqD-Q frames 1356-1417: the score goes 52 to 57 in 2.04 s, one point
+# each 0.4 s. Frames 1108-1174, in a Free Pose: 32 to 43 in 2.2 s, one point
+# each 0.2 s.
 @export var points_per_second := 2.5
 @export var pose_multiplier := 2.0
 var zone: Node3D
