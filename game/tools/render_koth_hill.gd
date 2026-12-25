@@ -1,5 +1,5 @@
 extends SceneTree
-## King of the Hill floor strip and fist at 1920x1080: --out path [--stage name] [--holder N] [--frames N]
+## King of the Hill floor strip and fist at 1920x1080: --out path [--stage name] [--holder N] [--frames N] [--turn prefix]
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 
 
@@ -25,6 +25,17 @@ func _run() -> void:
 		arena.mode.set_process(false)
 		arena.mode.zone.set_holder(int(opt["--holder"]))
 		await RenderingServer.frame_post_draw
+	var zone: Node3D = arena.mode.zone
+	zone.set_physics_process(false)
+	# White phase by default: 30 of the 52 frames.
+	var phases := [30] if not opt.has("--turn") else [0, 9, 18, 30, 40, 48]
+	for phase: int in phases:
+		zone._clock = phase / 60.0
+		zone._tint()
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		if opt.has("--turn"):
+			root.get_texture().get_image().save_png("%s_%02d.png" % [opt["--turn"], phase])
 	if root.get_texture().get_image().save_png(opt["--out"]) != OK:
 		quit(1)
 		return
