@@ -243,7 +243,7 @@ func _draw_players() -> void:
 		else:
 			full = false
 			_label("Press", Vector2(x, 310), Prompts.TV.PROMPT_TEXT, BERRY)
-			Glyphs.draw(self, pads.prompt_kind, Prompts.button(pads, "confirm"), Vector2(x, 363), 46)
+			Prompts.glyph(self, pads.prompt_kind, Prompts.button(pads, "confirm"), Vector2(x, 363), 46)
 		var caption := Lobby.seat_caption(pads, i, levels[i], closed[i])
 		_label(caption, Vector2(x, 438), 29, Color.WHITE if chosen else INK, BERRY if chosen else Color.TRANSPARENT, 226)
 		if chosen:
@@ -251,7 +251,7 @@ func _draw_players() -> void:
 				_label("‹   Difficulty   ›", Vector2(x, 480), 27, CREAM, BERRY)
 			if i > 0:
 				var toggle := [[Prompts.button(pads, &"rewards", owner_seat), "CPU / None"]]
-				Prompts.TV.prompt(self, Prompts.kind_for(pads, owner_seat), toggle, Vector2(x, 520), 216)
+				Prompts.prompt(self, Prompts.kind_for(pads, owner_seat), toggle, Vector2(x, 520), 216)
 		var status := Lobby.status_text(pads, i, notices.text(i))
 		if couch and i == owner_seat:
 			status = "Host  " + status
