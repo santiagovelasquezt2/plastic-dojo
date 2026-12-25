@@ -69,6 +69,8 @@ func _impact(knockout: bool, fighter: Fighter) -> void:
 	var calls := ["voice.oof", "voice.ouch", "voice.ow_high"]
 	if heavy:
 		calls = ["voice.ouch", "voice.squeal", "voice.ow_high"]
+	# The crowd answers the white burst of a Chi Slam, not each launch.
+	if _slammed(fighter):
 		bank.play_event(&"crowd.big_hit", {owner = arena, gain_db = -5})
 	if _guide and i == 1:
 		calls = ["bao.pot_short", "bao.oh", "bao.yow", "bao.grunt", "bao.strain"]
@@ -79,6 +81,14 @@ func _impact(knockout: bool, fighter: Fighter) -> void:
 	var index: int = (_hurt_index[i] + i) % calls.size()
 	_hurt_index[i] += 1
 	bank.play_event(calls[index], context)
+
+
+## The Slam wave lists each fighter in _hit just before it strikes them.
+func _slammed(victim: Fighter) -> bool:
+	for other: Fighter in arena.fighters:
+		if other != victim and other.action == &"slam" and other._hit.has(victim):
+			return true
+	return false
 
 
 func _physics_process(_dt: float) -> void:

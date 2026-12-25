@@ -41,6 +41,7 @@ func _run() -> void:
 		_awards()
 		events.clear()
 		_arena()
+		_crowd()
 	_menus_and_solo()
 	if failed:
 		quit(1)
@@ -301,6 +302,63 @@ func _arena() -> void:
 	_check(bank._beds.is_empty() and bank._active.is_empty(), "match cleanup")
 
 
+## Audit B10. The crowd answers a Chi Slam (tutorial Slam: rACwTMDssIE hit
+## 3:13.28, cheer 3:13.59; hit 3:15.88, cheer 3:16.11). A launch or a sweep
+## without a Slam gets none: the study has 6 probable cheers in about 5.5 h
+## of video, and a cheer on each launch gave 16 in one 22 s match.
+func _crowd() -> void:
+	var bank := root.get_node("Voices") as Bank
+	bank.stop_all()
+	var cheers := []
+	var logger := func(key, _ticket, _take):
+		if key == &"crowd.big_hit":
+			cheers.append(bank._clock)
+	bank.event_started.connect(logger)
+	var scene := MATCH.instantiate()
+	scene.bot_enabled = true
+	scene.player_count = 4
+	root.add_child(scene)
+	var attacker: ActiveRagdollFighter = scene.fighters[0]
+	for fighter in scene.fighters:
+		fighter.spawn_shield = 0.0
+	# A busy exchange: 12 launches and sweeps in 6 s on three victims.
+	for n in 12:
+		attacker.action = [&"heavy_kick", &"heavy_punch", &"kick", &"throw"][n % 4]
+		var tier: int = [ActiveRagdollFighter.HitTier.LAUNCH, ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN][n % 2]
+		var landed: bool = scene.fighters[1 + n % 3].receive_hit(attacker, 4, Vector3(2, 9, 0), false, false, tier)
+		_check(landed, "launch %d landed" % n)
+		for i in hz / 2:
+			bank._physics_process(1.0 / hz)
+	_check(cheers.is_empty(), "no crowd cheer for launches and sweeps")
+	# One Chi Slam wave reaches all three on the same tick, as Fighter._wave() does.
+	attacker.action = &"slam"
+	attacker._charges = 2
+	var at := bank._clock
+	for i in range(1, 4):
+		attacker._hit.append(scene.fighters[i])
+		var landed: bool = scene.fighters[i].receive_hit(attacker, 10 * attacker._charges,
+				Vector3(2, 5, 0) * ActiveRagdollFighter.H, true, false,
+				ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN)
+		_check(landed, "Slam wave landed on seat %d" % i)
+	for i in hz:
+		bank._physics_process(1.0 / hz)
+	_check(cheers.size() == 1, "one crowd cheer for one Chi Slam")
+	_check(cheers.size() == 1 and absf(cheers[0] - at - 270) < 1000.0 / hz + .01,
+			"cheer 0.27 s after the Slam hit")
+	# The Slam is over. The next launch is quiet again.
+	attacker.action = &"kick"
+	attacker._hit.clear()
+	scene.fighters[1].receive_hit(attacker, 4, Vector3(2, 9, 0), false, false,
+			ActiveRagdollFighter.HitTier.LAUNCH)
+	for i in hz:
+		bank._physics_process(1.0 / hz)
+	_check(cheers.size() == 1, "no cheer after the Slam ends")
+	bank.event_started.disconnect(logger)
+	scene.free()
+	bank._physics_process(.65)
+	bank.stop_all()
+
+
 func _menus_and_solo() -> void:
 	var bank := root.get_node("Voices") as Bank
 	bank.stop_all()
@@ -357,6 +415,18 @@ func _menus_and_solo() -> void:
 	solo.tutorial.bao.impact.emit(false)
 	bank._physics_process(.18)
 	_check(bank._stage == "bed.glade" and played.has("bao.oh"), "tutorial and Bao")
+	# The tutorial Slam on Master Bao is where reference shows the crowd cheer
+	# (rACwTMDssIE 3:13.28 hit, 3:13.59 cheer).
+	_check(not played.has("crowd.big_hit"), "no cheer for an ordinary hit on Bao")
+	var student: ActiveRagdollFighter = solo.tutorial.player
+	student.action = &"slam"
+	student._hit.append(solo.tutorial.bao)
+	solo.tutorial.bao.impact.emit(false)
+	bank._physics_process(.3)
+	_check(played.has("bao.slam") and played.count("crowd.big_hit") == 1,
+			"tutorial Slam: Bao's cry and one crowd cheer")
+	student.action = &""
+	student._hit.clear()
 	solo.free()
 	bank.event_started.disconnect(logger)
 	bank._physics_process(2)
