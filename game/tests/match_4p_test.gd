@@ -44,7 +44,11 @@ func _run() -> void:
 
 
 # Measured from origin/main d8f3a9a, Glade at 16:9. Drive the actual pair
-# through guard hold, release, separation, jump, shake and recovery.
+# through guard hold, release, separation, jump, slam and recovery.
+# Ticks 117-180 are from the fp1224 camera lane 09: the slam at tick 114 no
+# longer moves the lens. Reference has no impact shake (largest fast residual
+# 0.96 px at 720p with no oscillator or decay,
+# research/motion/camera_impact_shake/study.md; 4RphqKqOZOE 36.2-36.8 s).
 const DUEL := {
 	0: Vector3(-1.785000205, 1.462000251, 8.908001900),
 	19: Vector3(-1.785000205, 1.462000251, 8.908001900),
@@ -52,9 +56,9 @@ const DUEL := {
 	53: Vector3(-0.323738366, 1.744522333, 15.796316147),
 	72: Vector3(-0.178832710, 2.659894466, 19.822145462),
 	102: Vector3(-0.144050986, 2.848555803, 23.221679688),
-	117: Vector3(-0.132717922, 2.262570381, 23.579868317),
-	140: Vector3(-0.137884110, 1.809851885, 23.260574341),
-	180: Vector3(1.077997088, 1.513233662, 20.070930481),
+	117: Vector3(-0.141856968, 2.257906914, 23.579868317),
+	140: Vector3(-0.138927788, 1.808815241, 23.260574341),
+	180: Vector3(1.078005433, 1.513253808, 20.070930481),
 }
 
 

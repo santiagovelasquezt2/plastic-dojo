@@ -11,13 +11,25 @@ const Game := preload("res://scripts/challenges/solo_challenges.gd")
 const H := 1.70
 const STAGES: Array[String] = ["glade", "city_park", "lion_temple", "ninja_hideout",
 		"staring_forest", "village", "whale_restaurant", "windmill"]
-# Twice a ~15 m/s launch plus the KO zoom stays under 36 m/s; teleport snaps exceed 100 m/s.
+# Twice a ~15 m/s launch stays under 36 m/s; teleport snaps exceed 100 m/s.
 const MAX_SPEED := 36.0
 # Springs from rest move under 1% of their error per tick (<= 0.12 m for 12 m); audited pops were >= 0.6 m.
 const OPEN_STEP := 0.15
 # Spring peak speed D*omega/e for a 2-3 m reveal is under 12 m/s; a hard clamp is a one-tick jump.
 const RELEASE_SPEED := 12.0
-const CLOSE_RATE := 1.15
+# Fastest zoom-in after a KO, in ln per second. Reference has no KO push-in
+# (4RphqKqOZOE 36.2-36.8 s: scale 0.993-1.007) and reframes a survivor by 1.26
+# in 2.2 s (5bfIZyc1oE0 114.8-117.0 s); its 4P push-in p99 in play is 0.94
+# (docs/feel/camera_motion.md).
+const CLOSE_RATE := 0.94
+# Lowest floor top of each stage in world metres at the match scale: the
+# stage colliders, read independently of the camera.
+const FLOORS := {"glade": 0.0, "city_park": 0.0, "lion_temple": 0.0, "ninja_hideout": -0.2,
+		"staring_forest": 0.0, "village": 0.0, "whale_restaurant": 0.0, "windmill": -0.348}
+# How far under that floor the centre of the picture may go: ArenaCamera.PIT_VIEW
+# plus 5 cm. Reference keeps the floor line of Ninja Hideout at 0.39-0.48 of the
+# frame height when fighters fall out (5bfIZyc1oE0 113.0 s, 129.5-130.5 s).
+const PIT_VIEW := 0.35 * H + 0.05
 # About one pixel at 720p and 10 m depth (0.63 * 10 / 720).
 const PIXEL := 0.009
 
@@ -49,19 +61,6 @@ class Rig extends Fighter:
 		bodies.Head.global_position = p + Vector3(0, 0.55, 0)
 		bodies.Foot.global_position = p - Vector3(0.1, 0.9, 0)
 
-# A rig whose pelvis is a real rigid body, for the camera-side wall probe.
-class WallRig extends Fighter:
-	var _wall_slammed := false
-
-	func _init() -> void:
-		var body := RigidBody3D.new()
-		body.freeze = true
-		body.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
-		body.collision_layer = 0
-		body.collision_mask = 0
-		add_child(body)
-		pelvis = body
-
 var hz := 60
 var dt := 1.0 / 60.0
 var checks := 0
@@ -75,6 +74,7 @@ var origin := 0.0
 var edge := 0.0
 var pit := 0.0
 var floor_y := 0.0
+var ground := 0.0
 
 
 func _initialize() -> void:
@@ -104,6 +104,7 @@ func _run() -> void:
 		for count: int in [2, 3, 4]:
 			_ko(count, false)
 			_ko(count, true)
+			_respawn(count)
 			_all_ko(count)
 			_ring_out(count)
 			_launch_ko(count)
@@ -115,8 +116,7 @@ func _run() -> void:
 		_drops()
 		_pause()
 		_rates()
-		_shake_priority()
-		await _wall_probe()
+		_no_shake()
 		root.remove_child(stage)
 		stage.free()
 		fighters.clear()
@@ -165,6 +165,7 @@ func _load_stage(name: String) -> void:
 	pit = stage.global_position.y + ky * unit
 	var spawn: Node3D = stage.get_node("SpawnP1")
 	floor_y = spawn.global_position.y
+	ground = stage.global_position.y + float(FLOORS[name])
 
 
 func _home(x: float, up := 1.0) -> Vector3:
@@ -223,6 +224,21 @@ func _where(f: Fighter) -> String:
 			str(cam.global_position)]
 
 
+# Fastest speed of a critically damped spring that starts from rest and
+# travels this far: D * omega / e, with zoom 4.2 in and 8.4 out, pan and lift 10.8.
+func _glide(travel: Vector3) -> float:
+	var omega := 8.4 if travel.z > 0.0 else 4.2
+	return Vector3(travel.x * 10.8, travel.y * 10.8, travel.z * omega).length() / exp(1.0)
+
+
+# Two compositions of the same cast agree within the dead zones of the live
+# framing (docs/feel/camera_motion.md): at most 0.112 m of pan, 0.043 m of
+# lift and 5% of zoom, by which a shot that arrives from the other side stops
+# short, and the soft visibility cushion on top of the zoom.
+func _same_shot(a: Vector3, b: Vector3) -> bool:
+	return absf(a.x - b.x) <= 0.12 and absf(a.y - b.y) <= 0.05 and absf(a.z - b.z) <= 0.07 * b.z
+
+
 func _finite() -> bool:
 	return cam.global_position.is_finite() and cam._center.is_finite() and cam._velocity.is_finite() \
 			and cam.global_basis.is_finite()
@@ -248,11 +264,31 @@ func _walls() -> void:
 
 # ---- 3. KO bodies (F5, F6) -------------------------------------------------
 
+# A fighter leaves the arena by the side or by the pit and is KO'd at the
+# plane. Reference (Ninja Hideout, 5bfIZyc1oE0): the camera stays on the survivor
+# and an edge triangle shows the absent player (112.5-114.5 s); the faller
+# leaves through the bottom edge at scale 1.00 while the floor line rises from
+# 0.64 to 0.39 of the frame height (112.5-113.0 s); the survivor is reframed in
+# about two seconds (114.8-117.0 s).
 func _ko(count: int, sideways: bool) -> void:
-	_make(count)
 	var label := "KO %dP %s" % [count, "sideways" if sideways else "fall"]
+	# The picture of the fighters in play alone: the last seat is never in it.
+	_make(count)
+	var start := _home(edge - 3.0) if sideways else _home((count - 1) * 1.0)
+	fighters[count - 1].health = 0
+	fighters[count - 1].place(start)
+	_reset()
+	_settle()
+	var alone := cam.global_position
+	# The same fall stopped at the arena floor: the lens may open this far.
+	var stopped := PackedVector3Array()
+	if not sideways:
+		stopped = _fall(count, start, true, [])
+	var events := [-1, -1]
+	var trace := _fall(count, start, false, events) if not sideways else PackedVector3Array()
+	_make(count)
 	var victim := fighters[count - 1]
-	var p := _home(edge - 3.0) if sideways else _home((count - 1) * 1.0)
+	var p := start
 	var v := Vector3(15.0, 4.0, 0) if sideways else Vector3.ZERO
 	victim.place(p)
 	_settle()
@@ -262,14 +298,18 @@ func _ko(count: int, sideways: bool) -> void:
 	var dead_ticks := 0
 	var worst := 0.0
 	var worst_at := 0
+	var half := -1
 	var over_x := 0.0
 	var under_y := 0.0
+	var under_floor := 0.0
 	var lost := 0
 	var first_lost := ""
 	var brawl_dropped := -1
 	var finite := true
 	var previous := cam.global_position
-	# 4 s covers the KO focus (1 s), KO zoom (1.5 s) and every respawn delay (<= 3.03 s).
+	var at_ko := Vector3.INF
+	var later := Vector3.INF
+	# 4 s covers the release of the KO'd fighter (1.5 s) and every respawn delay (<= 3.03 s).
 	for i in 4 * hz:
 		victim.grounded = false
 		v.y -= 9.8 * dt
@@ -288,12 +328,19 @@ func _ko(count: int, sideways: bool) -> void:
 			worst_at = dead_ticks if dead else -1
 		over_x = maxf(over_x, absf(cam.global_position.x - origin) - edge)
 		under_y = maxf(under_y, pit - cam.global_position.y)
+		under_floor = maxf(under_floor, ground - cam.global_position.y - cam.v_offset)
 		for k in count - 1:
 			if not _framed(fighters[k]):
 				lost += 1
 				if first_lost.is_empty():
 					first_lost = "tick %d after KO, P%d %s" % [dead_ticks if dead else -1, k + 1, _where(fighters[k])]
 		if dead:
+			if dead_ticks == 0:
+				at_ko = cam.global_position
+			elif half < 0 and cam.global_position.distance_to(alone) <= 0.5 * at_ko.distance_to(alone):
+				half = dead_ticks
+			if dead_ticks == hz:
+				later = cam.global_position
 			dead_ticks += 1
 			if count >= 3 and brawl_dropped < 0 and not cam._brawl:
 				brawl_dropped = dead_ticks
@@ -301,13 +348,137 @@ func _ko(count: int, sideways: bool) -> void:
 	_check(finite, label + " finite")
 	_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m > %.3f m at tick %d after KO" % [
 			worst, MAX_SPEED * dt, worst_at])
-	# 5 cm covers shake amplitude.
+	# 5 cm covers the soft cushion at the planes.
 	_check(over_x <= 0.05, label + " camera inside kill_x", "%.2f m past" % over_x)
 	_check(under_y <= 0.05, label + " camera above kill_y", "%.2f m under" % under_y)
+	_check(under_floor <= PIT_VIEW, label + " picture stays on the arena", "centre %.2f m under the floor" % under_floor)
 	_check(lost == 0, label + " survivors framed", "%d fighter-ticks lost; first %s" % [lost, first_lost])
 	if count >= 3:
 		_check(brawl_dropped < 0, label + " stays in brawl framing until respawn",
 				"dropped %.2f s after KO" % (brawl_dropped * dt))
+	# The body flies on for 3 s and more. The shot does not go with it: it
+	# eases to the picture of the fighters in play and stays there. Reference
+	# takes about two seconds (5bfIZyc1oE0 114.8-117.0 s), so the shot is half
+	# of the way back 0.5 to 1.5 s after the KO. A cut is there at once, and
+	# springs alone are half of the way in 0.4 s at most.
+	if at_ko.distance_to(alone) > 0.3:
+		_check(half * dt >= 0.5 and half * dt <= 1.5, label + " eased release",
+				"half of the way after %.2f s, %.2f m to go at the KO" % [half * dt, at_ko.distance_to(alone)])
+	_check(later.distance_to(alone) < at_ko.distance_to(alone) + 0.01, label + " shot returns from the KO",
+			"%.2f m from the survivors at the KO, %.2f m a second later" % [
+			at_ko.distance_to(alone), later.distance_to(alone)])
+	_check(_same_shot(cam.global_position, alone), label + " ends on the fighters in play",
+			"%s, alone %s, body at %s" % [str(cam.global_position), str(alone), str(victim.global_position)])
+	if not sideways:
+		# Under the arena floor the lens does not open for the faller, and the
+		# picture goes down with him.
+		var opened := 0.0
+		for i in range(events[0], events[1]):
+			opened = maxf(opened, trace[i].z - stopped[i].z)
+		_check(events[0] >= 0 and events[1] > events[0], label + " faller passes the floor before the plane")
+		_check(opened <= 0.02, label + " lens does not open under the floor", "%.3f m wider" % opened)
+		var down := stopped[events[1]].y - trace[events[1]].y
+		_check(down > 0.2, label + " picture goes down with the faller", "%.2f m lower at the plane" % down)
+
+
+# The pit fall of _ko, picture by picture. `stop` ends the fall at the arena
+# floor. `events` receives the ticks of the floor crossing and of the KO.
+func _fall(count: int, start: Vector3, stop: bool, events: Array) -> PackedVector3Array:
+	_make(count)
+	var victim := fighters[count - 1]
+	var p := start
+	var v := Vector3.ZERO
+	victim.place(p)
+	_settle()
+	var trace := PackedVector3Array()
+	victim.grounded = false
+	for i in 4 * hz:
+		v.y -= 9.8 * dt
+		p += v * dt
+		if stop:
+			p.y = maxf(p.y, ground)
+		elif events[0] < 0 and p.y < ground:
+			events[0] = i
+		victim.place(p)
+		if victim.health > 0 and p.y < pit:
+			victim.health = 0
+			events[1] = i
+		_tick()
+		trace.append(cam.global_position)
+	return trace
+
+
+# Only the KO'd fighter returns, 3.0 s after the KO, and the camera does not
+# cut (reference 5bfIZyc1oE0: KO 76.68 s, back 79.68 s, no cut at 75-81 s; KO
+# 124.16 s, back 127.16 s). glade_match.gd frees the old fighter, spawns a new
+# one at the seat's spawn point and hands the new list to set_fighters.
+func _respawn(count: int) -> void:
+	for seat: int in [0, count - 1]:
+		var label := "respawn %dP seat %d" % [count, seat + 1]
+		# The picture of the whole cast once the fighter is back.
+		_make(count)
+		var spawn: Node3D = stage.get_node("SpawnP%d" % (seat + 1))
+		var back_at := spawn.global_position + Vector3.UP
+		fighters[seat].place(back_at)
+		_reset()
+		_settle()
+		var together := cam.global_position
+		_make(count)
+		_settle(3.0)
+		var victim := fighters[seat]
+		victim.health = 0
+		victim.impact.emit(true)
+		var p := victim.global_position
+		var v := Vector3(9.0, 6.0, 0)
+		var lost := 0
+		for i in 3 * hz:
+			v.y -= 9.8 * dt
+			p += v * dt
+			victim.place(p)
+			_tick()
+			for k in count:
+				lost += 0 if k == seat or _framed(fighters[k]) else 1
+		var survivors: Array[Vector3] = []
+		for f: Fighter in fighters:
+			survivors.append(f.global_position)
+		var back := Rig.new()
+		stage.add_child(back)
+		back.place(back_at)
+		victim.free()
+		fighters[seat] = back
+		var list: Array = []
+		list.append_array(fighters)
+		cam.set_fighters(list)
+		var previous := cam.global_position
+		var start := previous
+		var first := 0.0
+		var worst := 0.0
+		var seen := -1
+		for i in 2 * hz:
+			_tick()
+			var step := cam.global_position.distance_to(previous)
+			previous = cam.global_position
+			if i == 0:
+				first = step
+			worst = maxf(worst, step)
+			if seen < 0 and _framed(back):
+				seen = i
+			for k in count:
+				lost += 0 if k == seat or _framed(fighters[k]) else 1
+		for k in count:
+			if k != seat:
+				_check(fighters[k].global_position == survivors[k] and fighters[k].health > 0,
+						label + " leaves P%d as he is" % (k + 1))
+		# The springs take the shot to the returning fighter from rest: a first
+		# step of about 1% of the way, and never faster than their glide.
+		var limit := maxf(MAX_SPEED, _glide(cam.global_position - start) * 1.05) * dt
+		_check(first <= OPEN_STEP, label + " is no cut", "%.3f m on the first tick" % first)
+		_check(worst <= limit, label + " camera step", "%.3f m > %.3f m" % [worst, limit])
+		_check(lost == 0, label + " survivors framed from KO to return", "%d fighter-ticks lost" % lost)
+		_check(seen >= 0 and seen * dt <= 1.0, label + " frames the fighter within a second",
+				"after %.2f s, %s" % [seen * dt, _where(back)])
+		_check(_same_shot(cam.global_position, together), label + " ends on the whole cast",
+				"%s, whole cast %s" % [str(cam.global_position), str(together)])
 
 
 func _all_ko(count: int) -> void:
@@ -326,10 +497,33 @@ func _all_ko(count: int) -> void:
 		moved = maxf(moved, cam.global_position.distance_to(held))
 	# A held picture is exact; 1 mm allows float rounding only.
 	_check(moved < 0.001 and _finite(), "all KO %dP holds the picture" % count, "moved %.3f m" % moved)
+	# The first fighter back takes the shot over without a cut.
+	var back := Rig.new()
+	stage.add_child(back)
+	back.place((stage.get_node("SpawnP1") as Node3D).global_position + Vector3.UP)
+	fighters[0].free()
+	fighters[0] = back
+	var list: Array = []
+	list.append_array(fighters)
+	cam.set_fighters(list)
+	var previous := cam.global_position
+	var first := 0.0
+	var worst := 0.0
+	for i in 2 * hz:
+		_tick()
+		var step := cam.global_position.distance_to(previous)
+		previous = cam.global_position
+		if i == 0:
+			first = step
+		worst = maxf(worst, step)
+	var limit := maxf(MAX_SPEED, _glide(cam.global_position - held) * 1.05) * dt
+	_check(first <= OPEN_STEP and worst <= limit, "all KO %dP first fighter back is no cut" % count,
+			"%.3f m on the first tick, %.3f m at most, limit %.3f m" % [first, worst, limit])
+	_check(_framed(back), "all KO %dP first fighter back is framed" % count, _where(back))
 
 
-# KO'd by a launching hit in play: the body flies, lands and its focus runs out
-# before the 1.2 s respawn. The lens must neither jump nor slam shut behind it.
+# KO'd by a launching hit in play: the body flies and lands, and is no target
+# from the tick of the KO. The lens must neither jump nor slam shut behind it.
 func _launch_ko(count: int) -> void:
 	for v0: Vector2 in [Vector2(6, 3), Vector2(9, 9), Vector2(12, 6), Vector2(16, 4)]:
 		for side: float in [-1.0, 1.0]:
@@ -365,7 +559,6 @@ func _launch_ko(count: int) -> void:
 				for k in count - 1:
 					lost += 0 if _framed(fighters[k]) else 1
 			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m in one tick" % worst)
-			# Reference's fastest KO push-in is 1.148 in 12 ticks, 1.03/s at its peak.
 			_check(closing <= CLOSE_RATE, label + " zoom-in rate", "%.2f/s at %.2f s" % [closing, at * dt])
 			_check(lost == 0, label + " survivors framed", "%d fighter-ticks lost" % lost)
 
@@ -377,7 +570,7 @@ func _late_ko(count: int) -> void:
 	var cases := [["side", 0.0], ["pit", 0.0]]
 	if tag == "whale_restaurant":
 		cases.append_array([["side", 1.5], ["side", 3.0], ["side", 12.0]])
-	# Longest respawn delay in glade_match.gd, after which the shot is cut.
+	# Watch until the fighter would return: 182 frames on Windmill, 84 frames at the least.
 	var respawn := 182.0 / 60 if tag == "windmill" else 84.0 / 60
 	for row: Array in cases:
 		for sprawl: float in [0.0, 1.0]:
@@ -459,7 +652,7 @@ func _drops() -> void:
 			_check(lost[1] * dt <= 0.1, label + " faller framed", "%.2f s off screen" % (lost[1] * dt))
 
 
-# Two KOs less than one KO zoom (1.5 s) apart, at every phase of the lens.
+# Two KOs less than one release (1.5 s) apart, at every phase of the first.
 func _double_ko(count: int) -> void:
 	for gap: float in [0.1, 0.3, 0.6, 0.85, 1.2]:
 		_make(count)
@@ -726,57 +919,31 @@ func _reversals(count: int) -> void:
 			_check(moved < 0.002, label + " still " + name, "moved %.4f m" % moved)
 
 
-# ---- shake (F7) ------------------------------------------------------------
+# ---- no impact shake (audit row 24) ----------------------------------------
 
-func _shake_priority() -> void:
-	_make(2)
-	_settle(1.0)
-	cam.shake_tier(&"pot")
-	_tick()
-	cam.shake_tier(&"light")
-	_check(cam._tier == &"pot", "shake light does not cut a live pot", str(cam._tier))
-	_settle(1.0)
-	cam.shake_tier(&"slam")
-	_tick(3)
-	var age := cam._age
-	cam.shake_tier(&"wall_slam")
-	_check(cam._age >= age, "shake repeated slam does not restart", "age %.3f -> %.3f" % [age, cam._age])
-
-
-func _wall_probe() -> void:
-	var wall := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(0.2, 2.0, 2.0)
-	shape.shape = box
-	wall.add_child(shape)
-	stage.add_child(wall)
-	# High above the scenery so only this wall can answer the ray.
-	wall.scale = Vector3.ONE / H
-	wall.global_position = _home(0.5, 60.0)
-	await physics_frame
-	await physics_frame
-	for flagged: bool in [false, true]:
-		for f: Fighter in fighters:
-			f.free()
-		fighters.clear()
-		var probe := WallRig.new()
-		stage.add_child(probe)
-		probe.global_position = _home(0.0, 60.0)
-		probe.knocked_down = true
-		probe._wall_slammed = flagged
-		fighters.append(probe)
-		_reset()
-		var body: RigidBody3D = probe.pelvis
-		body.linear_velocity = Vector3(8, 0, 0)
-		_tick()
-		body.linear_velocity = Vector3.ZERO
-		_tick()
-		if flagged:
-			_check(cam._tier == &"", "wall probe silent when the fighter cued the slam", str(cam._tier))
-		else:
-			_check(cam._tier == &"slam", "wall probe control", str(cam._tier))
-	wall.free()
+# Reference has no impact shake: research/motion/camera_impact_shake/study.md finds
+# a fast residual under 1 px at 720p (largest 0.96 px, baselines 0.08-0.38 px)
+# with "No stable oscillator or exponential decay". Hits, slams and wall
+# contacts must leave a settled picture exactly where it is.
+func _no_shake() -> void:
+	for count: int in [2, 4]:
+		_make(count)
+		_settle()
+		var rest := cam.global_position
+		var moved := 0.0
+		# Ten hits in the second at either rate; nobody is KO'd.
+		var every := hz / 10
+		for i in hz:
+			if i % every == 0:
+				var struck := fighters[i / every % count]
+				struck.health -= 6 if i / every % 2 == 0 else 14
+				struck.impact.emit(false)
+				struck.combat_cue.emit(&"slam", struck.global_position)
+				struck.combat_cue.emit(&"wall_slam", struck.global_position)
+			_tick()
+			moved = maxf(moved, cam.global_position.distance_to(rest))
+		# 0.5 mm is 0.06 px at 720p and 10 m; the removed kicks were 0.2-0.95 px.
+		_check(moved < 0.0005 and _finite(), "no impact shake %dP" % count, "moved %.4f m" % moved)
 
 
 # ---- 2. openings (F2, F8, F9) ----------------------------------------------
@@ -817,10 +984,7 @@ func _opening(name: String, count: int, mode: String) -> void:
 			at = i
 	# The wide establishing shots dolly in 15-25 m. A critically damped spring from
 	# rest peaks at D * omega / e: zoom 4.2 in and 8.4 out, pan and lift 10.8.
-	var travel := previous - start
-	var omega := 8.4 if travel.z > 0.0 else 4.2
-	var glide := Vector3(travel.x * 10.8, travel.y * 10.8, travel.z * omega).length() / exp(1.0)
-	var limit := maxf(RELEASE_SPEED, glide) * dt
+	var limit := maxf(RELEASE_SPEED, _glide(previous - start)) * dt
 	_check(worst <= limit, label + " no pop in first second",
 			"%.3f m > %.3f m at tick %d, moved %.2f m" % [worst, limit, at, start.distance_to(previous)])
 	# A round cut inside the same match behaves the same as the first one.
@@ -879,19 +1043,61 @@ func _pit(name: String) -> void:
 	lens.hold_opening = false
 	for i in 4 * hz:
 		lens._physics_process(dt)
+	var survivor = arena.fighters[0]
+	var size := lens.get_viewport().get_visible_rect().size
 	var previous := lens.global_position
 	var worst := 0.0
-	var focused := false
-	# 0.9 s stays inside the 1.2 s respawn delay.
-	for i in roundi(0.9 * hz):
+	var lost := 0
+	var returned := -1
+	var alone := Vector3.INF
+	var delay: int = arena._respawn_delay()
+	# The match returns the KO'd fighter alone after its respawn delay (3.0 s;
+	# reference 5bfIZyc1oE0 76.68 -> 79.68 s and 124.16 -> 127.16 s).
+	for i in delay + hz / 2:
+		var stood: Vector3 = survivor.pelvis.global_position
 		await physics_frame
-		if i == 0:
-			focused = lens._subjects.has(victim) and lens._subjects[victim].ko_left > 0.0
+		if arena.fighters[1] != victim:
+			returned = i
+			_check(arena.fighters[0] == survivor and survivor.health > 0
+					and survivor.pelvis.global_position.distance_to(stood) < 0.05,
+					"pit respawn leaves the survivor as he is",
+					"moved %.3f m" % survivor.pelvis.global_position.distance_to(stood))
+			break
+		alone = lens.global_position
 		worst = maxf(worst, lens.global_position.distance_to(previous))
 		previous = lens.global_position
+		var uv := lens.unproject_position(survivor.pelvis.global_position) / size
+		lost += 0 if Rect2(0, 0, 1, 1).has_point(uv) else 1
 	_check(seen.count(true) == 1, "pit emits exactly one impact(true)", "got %s" % str(seen))
-	_check(focused, "pit starts the camera KO focus")
 	_check(worst <= MAX_SPEED * dt, "pit KO camera step", "%.3f m > %.3f m" % [worst, MAX_SPEED * dt])
+	_check(lost == 0, "pit KO camera stays on the survivor", "%d ticks out of the frame" % lost)
+	# The dead fighter is no target: before the return the shot is the
+	# survivor's alone, whatever became of the body.
+	_check(absf(alone.z - lens.min_distance) < 0.05, "pit KO shot is the survivor's alone before the return",
+			"lens %.2f m, alone %.2f m, body %s" % [alone.z, lens.min_distance,
+			str(victim.pelvis.global_position) if is_instance_valid(victim) else "freed"])
+	_check(returned >= delay - 2 and returned <= delay + 2, "pit KO fighter returns after the respawn delay",
+			"tick %d, delay %d" % [returned, delay])
+	# No cut on the return (reference 5bfIZyc1oE0 75-81 s): the shot eases out to
+	# the fighter and holds the survivor all the way.
+	var first := lens.global_position.distance_to(previous)
+	worst = first
+	previous = lens.global_position
+	lost = 0
+	for i in hz:
+		await physics_frame
+		worst = maxf(worst, lens.global_position.distance_to(previous))
+		previous = lens.global_position
+		var uv := lens.unproject_position(survivor.pelvis.global_position) / size
+		lost += 0 if Rect2(0, 0, 1, 1).has_point(uv) else 1
+	# The springs take the shot out to the fighter from rest.
+	var limit := maxf(MAX_SPEED, _glide(lens.global_position - alone) * 1.05) * dt
+	_check(first <= OPEN_STEP, "pit respawn is no cut", "%.3f m on the respawn tick" % first)
+	_check(worst <= limit, "pit respawn camera step", "%.3f m > %.3f m" % [worst, limit])
+	_check(lost == 0, "pit respawn keeps the survivor in the frame", "%d ticks out" % lost)
+	for f in arena.fighters:
+		var uv := lens.unproject_position(f.pelvis.global_position) / size
+		_check(Rect2(0, 0, 1, 1).has_point(uv), "pit respawn frames both fighters after a second", str(uv))
 	arena.free()
 
 

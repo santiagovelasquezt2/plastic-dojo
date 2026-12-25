@@ -1,6 +1,6 @@
 extends SceneTree
 ## Quantitative camera feel verification suite (docs/feel/camera_motion.md).
-## Verifies C1-smooth visibility barriers, KO zoom tail, progressive 2P duel
+## Verifies C1-smooth visibility barriers, KO and respawn framing, progressive 2P duel
 ## framing, zoom stillness/hysteresis, 150-235 ms jump apex lag, knockdown
 ## launch protection, 4P wide framing, live bot-match kinematics, byte-identical
 ## determinism, and 60 Hz / 120 Hz cross-rate parity.
@@ -38,7 +38,7 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = hz
 	await physics_frame
 	_soft_barrier_calculus()
-	_ko_zoom_curve_and_smoothness()
+	_ko_and_respawn_duel()
 	_close_to_mid_duel_progression()
 	_zoom_hysteresis_and_stillness()
 	_jump_vertical_apex_lag()
@@ -141,40 +141,111 @@ func _soft_barrier_calculus() -> void:
 	_check(absf(rl_l - 1.0) < 0.002 and absf(rl_r - 1.0) < 0.002, "soft_clamp_range C1 lower entry")
 
 
-func _ko_zoom_curve_and_smoothness() -> void:
+# A KO and the return of the KO'd fighter in a live 2P match, on the match's
+# own per-seat respawn. Reference:
+# - no KO zoom pulse (4RphqKqOZOE 36.2-36.8 s: scale 0.993-1.007);
+# - the dead fighter is no target (5bfIZyc1oE0 347.25 s: victim out of frame
+#   0.25 s after the KO) and the camera stays on the survivor (112.5-114.5 s);
+# - the survivor is reframed in about two seconds (114.8-117.0 s);
+# - only the KO'd fighter returns, 3.0 s later, with no camera cut
+#   (76.68 -> 79.68 s and 124.16 -> 127.16 s; no cut at 75-81 s).
+func _ko_and_respawn_duel() -> void:
 	var arena: Arena = MATCH.instantiate()
 	root.add_child(arena)
 	var cam: ArenaCamera = arena.camera
 	cam.hold_opening = false
-	var samples := PackedFloat64Array()
-	for tick in 96:
-		cam._ko_elapsed = float(tick) / 60.0
-		samples.append(cam._ko_zoom())
-	_check(is_equal_approx(samples[0], 1.0), "KO zoom t=0 is 1.0")
-	_check(absf(samples[12] - 1.148) < 0.0005, "KO zoom peak 1.148 at tick 12", samples[12])
-	_check(absf(samples[52] - 0.768) < 0.0005, "KO zoom pullback 0.768 at tick 52", samples[52])
-	_check(is_equal_approx(samples[90], 1.0) and is_equal_approx(samples[95], 1.0), "KO zoom settles to 1.0 by tick 90")
-	# Check monotonicity on each phase (0..12 up, 12..52 down, 52..90 smooth up).
-	for tick in range(1, 13):
-		_check(samples[tick] >= samples[tick - 1] - 1e-6, "KO punch-in monotone tick %d" % tick)
-	for tick in range(13, 53):
-		_check(samples[tick] <= samples[tick - 1] + 1e-6, "KO pullback monotone tick %d" % tick)
-	var max_tail_rate := 0.0
-	var max_tail_accel := 0.0
-	var prev_rate := 0.0
-	for tick in range(53, 91):
-		_check(samples[tick] >= samples[tick - 1] - 1e-6, "KO tail monotone tick %d" % tick)
-		var rate := (log(samples[tick]) - log(samples[tick - 1])) * 60.0
-		max_tail_rate = maxf(max_tail_rate, absf(rate))
-		if tick > 53:
-			max_tail_accel = maxf(max_tail_accel, absf(rate - prev_rate) * 60.0)
-		prev_rate = rate
-	_check(max_tail_rate < 0.72, "KO tail peak rate <= 0.72/s (no 3.25/s snap)", max_tail_rate)
-	_check(max_tail_accel < 6.0, "KO tail peak accel <= 6.0/s2", max_tail_accel)
-	# Verify reset_tracking restores neutral KO zoom.
-	cam._ko_elapsed = 0.2
-	cam.reset_tracking(Vector3(0.0, 1.5, cam.min_distance))
-	_check(is_equal_approx(cam._ko_zoom(), 1.0), "reset_tracking clears KO zoom")
+	var p1: ActiveRagdollFighter = arena.fighters[0]
+	var p2: ActiveRagdollFighter = arena.fighters[1]
+	var dt := 1.0 / float(hz)
+	var size := root.get_visible_rect().size
+	# The KO'd seat returns at its spawn point. Keep the survivor on the other side.
+	var side := -signf(arena._spawn_point(1).x - arena.stage.global_position.x)
+	_pose_fighter(p1, Vector3(side * 0.6, 0.9, 0.0), true, false)
+	_pose_fighter(p2, Vector3(-side * 0.6, 0.9, 0.0), true, false)
+	cam.reset_tracking(Vector3(0.0, 1.3, 9.5))
+	cam._initialized = false
+	cam._physics_process(0.0)
+	for _t in hz:
+		cam._physics_process(dt)
+	var duel := cam.global_position
+	_check(cam._duel, "close duel framing before the KO")
+
+	# The last hit sends the body away from the survivor at 12 m/s.
+	p2.health = 0
+	var previous := duel
+	var out_at := -1.0
+	var max_step := 0.0
+	var first_step := 0.0
+	for step in int(2.2 * hz):
+		var t := float(step + 1) * dt
+		_pose_fighter(p2, Vector3(-side * (0.6 + 12.0 * t), maxf(0.3, 0.9 + 3.0 * t - 6.0 * t * t), 0.0), false, true)
+		cam._physics_process(dt)
+		var pos := cam.global_position
+		_check(pos.z >= previous.z - 0.0005, "no KO zoom-in at %.2f s" % t, [previous.z, pos.z])
+		_check((pos.x - duel.x) * side > -0.002, "the shot never goes with the body at %.2f s" % t, pos.x)
+		_check(is_equal_approx(pos.z, cam._center.z), "no KO lens on top of tracking at %.2f s" % t)
+		var moved := pos.distance_to(previous) * float(hz) / 60.0
+		max_step = maxf(max_step, moved)
+		if step == 0:
+			first_step = moved
+		var uv := cam.unproject_position(p2.pelvis.global_position) / size
+		if out_at < 0.0 and (uv.x > 1.0 or uv.x < 0.0 or uv.y > 1.0 or uv.y < 0.0):
+			out_at = t
+		var keep := cam.unproject_position(p1.pelvis.global_position) / size
+		_check(SAFE.has_point(keep), "survivor stays in the shot at %.2f s" % t, keep)
+		previous = pos
+	_check(out_at > 0.0 and out_at <= 0.40, "dead body is out of frame within 0.4 s", out_at)
+	_check(first_step < 0.01, "the KO tick does not move the picture", first_step)
+	_check(max_step < 0.08, "eased reframe to the survivor (no cut)", max_step)
+	var centred := cam.unproject_position(p1.pelvis.global_position).x / size.x
+	_check(absf(centred - 0.5) < 0.03 and absf(previous.z - cam.min_distance) < 0.15,
+			"survivor reframed 2.2 s after the KO", [centred, previous.z])
+	print("[FEEL_CAMERA] info KO: body out of frame at %.2f s, lens %.2f -> %.2f m, peak step %.3f m" % [
+			out_at, duel.z, previous.z, max_step])
+
+	# The survivor walks on to his side of the glade while the KO'd fighter waits.
+	for step in int(0.8 * hz):
+		_pose_fighter(p1, Vector3(side * (0.6 + 4.0 * float(step + 1) * dt), 0.9, 0.0), true, false)
+		cam._physics_process(dt)
+	previous = cam.global_position
+	var alone := previous
+	var survivor_at := p1.pelvis.global_position
+	arena._respawn_seat(1)
+	var back: ActiveRagdollFighter = arena.fighters[1]
+	_check(arena.fighters[0] == p1 and p1.pelvis.global_position == survivor_at and p1.health > 0,
+			"the respawn does not reset the survivor")
+	_check(not is_instance_valid(p2) and back.health > 0, "only the KO'd seat returns")
+	var gap := absf(back.pelvis.global_position.x - survivor_at.x)
+	_check(gap > 4.1 * H, "the fighter returns far from the survivor", gap)
+	var seen_at := -1.0
+	max_step = 0.0
+	for step in int(2.0 * hz):
+		var t := float(step + 1) * dt
+		cam._physics_process(dt)
+		var pos := cam.global_position
+		var moved := pos.distance_to(previous) * float(hz) / 60.0
+		max_step = maxf(max_step, moved)
+		if step == 0:
+			first_step = moved
+		_check(pos.z >= previous.z - 0.0005, "the lens only widens for the returning fighter at %.2f s" % t,
+				[previous.z, pos.z])
+		var keep := cam.unproject_position(p1.pelvis.global_position) / size
+		_check(SAFE.has_point(keep), "survivor stays in the shot during the return at %.2f s" % t, keep)
+		var uv := cam.unproject_position(back.pelvis.global_position) / size
+		if seen_at < 0.0 and SAFE.has_point(uv):
+			seen_at = t
+		previous = pos
+	# A critically damped spring starts a move of d metres with a first step of
+	# about d * (omega * dt)^2 / 2: centimetres here. A cut would be metres.
+	_check(first_step < 0.10, "the respawn tick is no cut", first_step)
+	_check(max_step < 0.60, "the shot eases to the returning fighter", max_step)
+	_check(seen_at > 0.0 and seen_at <= 1.0, "returning fighter framed within one second", seen_at)
+	_check(previous.z > alone.z + 1.0, "the lens has widened for the pair", [alone.z, previous.z])
+	for f: ActiveRagdollFighter in arena.fighters:
+		var uv := cam.unproject_position(f.pelvis.global_position) / size
+		_check(SAFE.has_point(uv), "both fighters framed after the return", uv)
+	print("[FEEL_CAMERA] info respawn: gap %.2f m, lens %.2f -> %.2f m, framed at %.2f s, peak step %.3f m" % [
+			gap, alone.z, previous.z, seen_at, max_step])
 	arena.free()
 
 

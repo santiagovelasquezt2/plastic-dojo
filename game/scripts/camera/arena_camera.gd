@@ -18,22 +18,6 @@ const LIFT_SLOP := 0.003
 const BODY_WIDTH := 0.35 * H
 const CLOSE_HEIGHT := 0.43
 
-# camera_impact_shake, 720p. Peak vector displacement, relative axis
-# amplitudes, frequency and decay. Wall contacts share the slam response.
-const DEFAULT_STRENGTH := 0.0042
-const SHAKE_SPEC := {
-	&"light": {"peak": 0.48, "axes": Vector2(1, 0.32), "hz": 5.0, "decay": 12.0},
-	&"heavy": {"peak": 0.53, "axes": Vector2(0.67, 1), "hz": 10.0, "decay": 14.0},
-	&"pot": {"peak": 0.95, "axes": Vector2(0.55, 1), "hz": 10.0, "decay": 11.0},
-	&"slam": {"peak": 0.60, "axes": Vector2(0.77, 1), "hz": 10.0, "decay": 12.0},
-	&"ko": {"peak": 0.20, "axes": Vector2(0.60, 1), "hz": 7.5, "decay": 13.0},
-}
-const KO_SECONDS := 1.0
-# A duel eases out across the one-second mark, so the shot is back on the
-# survivor 1.75 s after the hit (ragdoll_physics_test). 3P and 4P shots cross
-# more of the stage and need the full hold to stay within the step limit.
-const KO_SECONDS_DUEL := 0.85
-const KO_ZOOM_SECONDS := 90.0 / 60.0
 const WINNER_HOLD := 30.0 / 60.0
 
 # Live-match feel calibration (docs/feel/camera_motion.md).
@@ -87,34 +71,54 @@ const DROP_OPEN_SPEED := 34.0
 # fill 81-86% of the width, and a stacked 2P pair keeps about 1.6 H of headroom.
 const BRAWL_FILL := 0.84
 const STACKED_PAD := 1.6 * H
-# Share of the tracking zoom speed left while the KO lens is moving, so the
-# two never stack into one lurch.
-const KO_TRACKING := 0.45
-# Fastest zoom-in of a KO shot, in ln per second. Reference's 4P push-in
-# p99 is 0.94 and its KO punch-in peaks at 1.03, so only a snap is limited: a
-# released visibility barrier must not drop the lens back onto its spring.
-const CLOSE_RATE := 1.1
-# A KO'd body eases out of the composition once its one-second focus ends.
-const KO_RELEASE := 0.30
+# A KO'd fighter leaves the shot at once: the body is never followed (reference
+# 5bfIZyc1oE0 347.25 s, victim already out of frame; no zoom pulse at
+# 4RphqKqOZOE 36.2-36.8 s). Reference returns only the KO'd fighter, with no cut
+# (5bfIZyc1oE0 76.7-80.1 s). The shot is composed for the fighters in play from
+# the tick the cast changes; the difference eases out over this many seconds,
+# which with the zoom spring reframes a survivor in about two seconds
+# (5bfIZyc1oE0 114.8-117.0 s, scale 1.00 to 1.26).
+const CAST_EASE := 1.5
+# The springs answer a fighter who joins a running shot at once (reference has
+# him back in view 0.15 s after his bar refills, with no cut: 5bfIZyc1oE0
+# 79.76-79.91 s). The visibility limit takes him on over the time the zoom-out
+# spring needs for 99% of a step: (1 + x) exp(-x) = 0.01 at x = 6.64.
+const JOIN_SECONDS := 6.64 / OUT_OMEGA
+# Share of the frame, each way, in which the visibility limit is soft.
+const VIEW_CUSHION := 0.04
 # How far past the side planes a live body still leads the visibility box.
 const LIVE_REACH := 3.0
-# On a KO that lead, and the limbs beyond it, ease back to the planes.
-const KO_REACH_FADE := 0.6
-const LIMB_REACH := 1.5
-# Its visibility box takes longer: it can shrink by the width of the stage.
-const KO_BOX_RELEASE := 0.45
+# Under the arena floor there is nothing to land on. The picture goes down with
+# a fighter who falls there, but its centre stays within this distance of the
+# floor and the lens does not open for him: on Ninja Hideout the floor line
+# rises from 0.64 to 0.39 of the frame height at scale 1.00 and the faller
+# leaves through the bottom edge (5bfIZyc1oE0 112.5-113.0 s; 0.40-0.48 with
+# both fighters under the frame at 129.5-130.5 s).
+const PIT_VIEW := 0.35 * H
+# The last part of that distance is taken softly, so the picture does not stop dead.
+const PIT_CUSHION := 0.15 * H
+# Probe spacing for the lowest floor of the arena, in metres.
+const FLOOR_PROBE_STEP := 0.25
 
 class Subject:
 	var floor_y: float
-	var health: int
-	var speed_x := 0.0
-	var ko_left := 0.0
+	# In play: alive.
+	var live := false
+	# Seconds since this fighter joined a shot that was already running.
+	var joined := INF
 	var launched := false
-	# Framing points this tick: pelvis, and the rig's padded silhouette.
-	var belt := Vector3.ZERO
+	# The rig's padded silhouette on its last tick in play.
 	var bottom := Vector2.ZERO
 	var top := Vector2.ZERO
 	var boxed := false
+
+
+## The silhouette a KO'd fighter leaves in the visibility limit while it
+## closes on the fighters in play.
+class Leaver:
+	var bottom: Vector2
+	var top: Vector2
+	var left := CAST_EASE
 
 
 @export var min_distance := 5.60 * H
@@ -123,10 +127,14 @@ class Subject:
 @export_range(0.0, 0.4) var vertical_margin := 0.16
 @export var zoom_half_life := HALF_STEP / OUT_OMEGA
 @export var pan_half_life := HALF_STEP / PAN_OMEGA
-# Retain the legacy strength control in metres as a gain on the calibrated kick.
-@export var shake_strength := DEFAULT_STRENGTH
 
 var objectives: Array[Node3D] = []
+## Holds the authored opening shot of a 2P match until the match releases it.
+## glade_match.gd sets it for the Glade duel only and releases it when a
+## fighter leaves the guard. Reference has no such special shot (5bfIZyc1oE0
+## 357.4-363.6 s: the usual spawn group shot, held until "Go!"). The recording
+## tools and their replay tests use the hold to keep a directed lens still, so
+## the flag goes with the match intro wiring in the lane hook patch.
 var hold_opening := false
 var winner_zoom := 1.0
 var _fighters: Array = []
@@ -134,6 +142,10 @@ var _fighters: Array = []
 var _subjects: Dictionary[Variant, Subject] = {}
 var _safe_low := Vector2.INF
 var _safe_high := -Vector2.INF
+# The same limit for the fighters in play alone, without the silhouettes of
+# fighters who are out.
+var _play_low := Vector2.INF
+var _play_high := -Vector2.INF
 var _top_margin := .06
 var _duel := false
 var _duel_blend := 0.0
@@ -151,14 +163,6 @@ var _headroom := 0.23 * H
 var _takeoff_distance := 0.0
 var _deepest_drop := 0.0
 var _padding := 1.0
-var _tier: StringName
-var _ko_elapsed := KO_ZOOM_SECONDS
-# Lens value and tracked depth when the current KO zoom began.
-var _ko_from := 1.0
-var _ko_base := 0.0
-# Depth of the previous picture while the zoom-in limit applies, else 0.
-var _closing_from := 0.0
-var _age := 0.0
 var _kick_age := INF
 var _kick_base := 0.0
 # Visibility-barrier push (extra dolly beyond the spring) is itself sprung so a
@@ -169,8 +173,26 @@ var _barrier_latched := false
 # The pull-out limit is holding the lens back; keep it until it has caught up.
 var _opening_capped := false
 var _dropping := false
-# Last composed picture without shake.
+# Last composed picture.
 var _shown := Vector3.INF
+# Top of the lowest floor of the arena in world metres, once probed.
+var _floor := -INF
+var _floor_probes := 0
+# The arena floor this tick, and how far under it the middle of the shot is.
+var _ground := -INF
+var _sink := 0.0
+# Fighters in play the last time there were any, and the box they filled.
+var _cast := 0
+var _cast_low := Vector3.INF
+var _cast_high := -Vector3.INF
+# A fighter went out on this tick.
+var _recast := false
+# The aim and distance the springs follow, what a KO'd fighter added to them,
+# and the seconds left to ease that out.
+var _goal := Vector3.ZERO
+var _release_offset := Vector3.ZERO
+var _release := 0.0
+var _leavers: Array[Leaver] = []
 
 
 func _ready() -> void:
@@ -210,6 +232,37 @@ func _stage_floor_limit() -> float:
 	return stage.global_position.y + drop
 
 
+## Top of the lowest floor between the side planes, in world metres: the
+## lowest surface a fighter can stand on. Probed once from the stage colliders
+## (world and one-way decks); the ring-out plane stands in until they exist.
+func _arena_floor(dt: float) -> float:
+	var pit := _stage_floor_limit()
+	if is_finite(_floor) or _floor_probes >= 3 or dt <= 0.0 or not is_finite(pit):
+		return maxf(_floor, pit)
+	_floor_probes += 1
+	var edge := _stage_half_width()
+	var origin := (get_parent() as Node3D).global_position.x
+	var space := get_world_3d().direct_space_state
+	var found := INF
+	var x := origin - edge
+	while x <= origin + edge:
+		# The top face of each body in this column, from the highest down.
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(x, pit + 80.0, 0), Vector3(x, pit, 0), 3)
+		var seen: Array[RID] = []
+		for body in 16:
+			ray.exclude = seen
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty():
+				break
+			if hit.collider is StaticBody3D and hit.normal.y > 0.7:
+				found = minf(found, hit.position.y)
+			seen.append(hit.rid)
+		x += FLOOR_PROBE_STEP
+	if is_finite(found):
+		_floor = found
+	return maxf(_floor, pit)
+
+
 func set_fighters(fighters: Array) -> void:
 	_fighters = fighters.duplicate()
 
@@ -221,7 +274,6 @@ func set_fighters(fighters: Array) -> void:
 func frame_opening(force := false) -> void:
 	if force or _fighters.size() >= 3 or (_fighters.size() == 2 and not hold_opening):
 		_initialized = false
-		_closing_from = 0.0
 		_barrier_latched = false
 		_opening_capped = false
 		_physics_process(0)
@@ -244,6 +296,7 @@ func _resume_tracking(previous: Node.PhysicsInterpolationMode) -> void:
 func reset_tracking(center: Vector3) -> void:
 	hold_opening = false
 	_safe_low = Vector2.INF
+	_play_low = Vector2.INF
 	_duel = false
 	_duel_blend = 0.0
 	_launch_blend = 0.0
@@ -259,24 +312,28 @@ func reset_tracking(center: Vector3) -> void:
 	_deepest_drop = 0.0
 	_initialized = true
 	_padding = 1.0
-	_tier = &""
-	_ko_elapsed = KO_ZOOM_SECONDS
 	winner_zoom = 1.0
-	_age = 0.0
 	_kick_age = INF
 	_barrier_dz = 0.0
 	_barrier_dv = 0.0
 	_barrier_latched = false
 	_opening_capped = false
 	_dropping = false
-	_closing_from = 0.0
 	_shown = Vector3.INF
+	_sink = 0.0
+	_cast = 0
+	_recast = false
+	_release = 0.0
+	_leavers.clear()
 	for fighter in _subjects.keys():
 		_unwatch(fighter)
 	global_position = center
 	reset_physics_interpolation()
 
 
+## Recording aid, not part of the game: no game code calls it. Only
+## tools/record_gameplay_sbs.gd and the replay tests that extend that tool
+## direct their takes with it. It moves into the tool with the lane hook patch.
 ## A directed camera can frame a moving subject more tightly than the
 ## match tracker. Keep a safety margin even for a fast reversal at a wall.
 func follow_action(focus: Vector3, depth: float, dt: float, response := 6.0, keep_group := true) -> void:
@@ -292,72 +349,16 @@ func follow_action(focus: Vector3, depth: float, dt: float, response := 6.0, kee
 	global_position = next
 
 
-func shake(knockout := false) -> void:
-	shake_tier(&"ko" if knockout else &"heavy")
-
-
-func shake_tier(tier: StringName) -> void:
-	if tier == &"wall_slam":
-		tier = &"slam"
-	if not SHAKE_SPEC.has(tier):
-		return
-	# A shatter or slam can also deal damage on the same or a later tick.
-	# Never let a weaker kick (or a repeat of the same one) cut a live shake.
-	if _tier != &"" and tier != &"ko":
-		if _tier == &"ko" and _age == 0.0:
-			return
-		var live: float = SHAKE_SPEC[_tier].peak * exp(-SHAKE_SPEC[_tier].decay * _age)
-		if live >= SHAKE_SPEC[tier].peak or (tier == _tier and _age < 0.1):
-			return
-	_tier = tier
-	_age = 0.0
-
-
-func _shake_offset(dt: float, depth: float) -> Vector3:
-	if _tier == &"":
-		return Vector3.ZERO
-	_age += dt
-	if _age >= 0.6:
-		_tier = &""
-		return Vector3.ZERO
-	var spec: Dictionary = SHAKE_SPEC[_tier]
-	var phase: float = TAU * spec.hz * _age
-	var wave: Vector2 = Vector2(sin(phase), sin(phase + 0.7)) * spec.axes
-	var envelope := smoothstep(0, 0.025, _age) * exp(-spec.decay * _age)
-	# Normalize the damped first lobe, then cap the combined axes even
-	# when an old scene overrides shake_strength.
-	var gain := maxf(shake_strength, 0.0) / DEFAULT_STRENGTH
-	var pixels := (wave * envelope * 1.65 * gain).limit_length() * float(spec.peak)
-	return Vector3(pixels.x, pixels.y, 0) * depth * (2 * tan(deg_to_rad(fov / 2)) / 720)
+## Reference has no impact shake: the camera_impact_shake study finds a fast
+## residual under one 720p pixel with no oscillator or decay, the same size as
+## its compression and tracking noise. glade_match.gd still calls this on a pot
+## break; it does nothing and goes with that call (see the lane hook patch).
+func shake_tier(_tier: StringName) -> void:
+	pass
 
 
 func _unwatch(fighter) -> void:
-	if is_instance_valid(fighter):
-		fighter.impact.disconnect(_impact.bind(fighter))
-		if fighter.has_signal(&"combat_cue"):
-			fighter.combat_cue.disconnect(_cue)
 	_subjects.erase(fighter)
-
-
-func _impact(knockout: bool, fighter: Node3D) -> void:
-	var subject := _subjects[fighter]
-	var damage: int = subject.health - fighter.health
-	subject.health = fighter.health
-	if knockout:
-		subject.ko_left = _ko_focus()
-		# A second KO continues from the lens on screen instead of snapping it.
-		_ko_from = _ko_zoom()
-		# While pulled back, rebase at the depth on screen if tracking has since
-		# widened past the first KO's pull-back.
-		_ko_base = _center.z if _ko_from >= 1.0 else maxf(_ko_base, _center.z * _ko_from)
-		_ko_elapsed = 0.0
-		# The zoom-in limit holds from the picture before the KO.
-		if _shown.is_finite():
-			_closing_from = _shown.z
-		hold_opening = false
-		shake(true)
-	else:
-		shake_tier(&"light" if damage > 0 and damage <= 8 else &"heavy")
 
 
 # True on the tick a fighter is struck into a launch (not a sweep, trip or
@@ -387,57 +388,6 @@ func launch_kick() -> float:
 	return LAUNCH_KICK_LN * (1.0 - smoothstep(LAUNCH_KICK_HOLD, LAUNCH_KICK_HOLD + LAUNCH_KICK_FALL, _kick_age))
 
 
-func _cue(kind: StringName, _point: Vector3) -> void:
-	if kind in [&"slam", &"wall_slam"]:
-		shake_tier(kind)
-
-
-# There is no fighter wall-contact signal. Confirm an abrupt horizontal
-# stop against a solid wall before adding a camera-only slam.
-func _wall_contact(fighter: Node3D, subject: Subject) -> void:
-	if not fighter.pelvis is RigidBody3D or &"knocked_down" not in fighter:
-		return
-	var incoming := subject.speed_x
-	subject.speed_x = fighter.pelvis.linear_velocity.x
-	# The fighter emits its own wall_slam cue for fast contacts.
-	if &"_wall_slammed" in fighter and fighter._wall_slammed:
-		return
-	if not fighter.knocked_down or absf(incoming) < 5 or subject.speed_x / incoming > 0.25:
-		return
-	var belt: Vector3 = fighter.pelvis.global_position
-	var probe := Vector3.RIGHT * signf(incoming) * H * 0.4
-	var ray := PhysicsRayQueryParameters3D.create(belt, belt + probe, 1)
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	if not hit.is_empty() and absf(hit.normal.x) > 0.8:
-		shake_tier(&"slam")
-
-
-# camera_slowmo_timing: no in-round simulation retiming. The flash is
-# F8, the peak F20. Let the lens open on the bounce, then hand back to
-# ordinary tracking before the one-second focus expires.
-func _ko_zoom() -> float:
-	var tick := _ko_elapsed * 60.0
-	if tick < 12.0:
-		return lerpf(_ko_from, 1.148, smoothstep(0.0, 12.0, tick))
-	if tick < 52.0:
-		return lerpf(1.148, 0.768, smoothstep(12.0, 52.0, tick))
-	return lerpf(0.768, 1.0, smoothstep(52.0, 90.0, tick))
-
-
-# The measured 0.768 pull-back is reference's whole zoom-out, so tracking that
-# also widens after the KO counts towards it instead of adding to it.
-func _ko_depth() -> float:
-	var zoom := _ko_zoom()
-	if zoom >= 1.0:
-		return _center.z / zoom
-	return maxf(_center.z, minf(_center.z, _ko_base) / zoom)
-
-
-# Seconds a KO'd body stays part of the shot, easing included.
-func _ko_focus() -> float:
-	return (KO_SECONDS_DUEL if _subjects.size() == 2 else KO_SECONDS) + KO_BOX_RELEASE
-
-
 func hold_winner() -> void:
 	winner_zoom = 1.20
 	hold_opening = false
@@ -447,13 +397,13 @@ func hold_winner() -> void:
 	# cannot fit, never beyond the picture already shown.
 	var shown := global_position
 	var depth := shown.z / winner_zoom
-	if not _safe_low.is_finite():
+	if not _play_low.is_finite():
 		global_position.z = depth
 		reset_physics_interpolation()
 		return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	var aperture := 2.0 * tan(deg_to_rad(fov * .5))
-	var span := _safe_high - _safe_low
+	var span := _play_high - _play_low
 	var width_frac := 1.0 - 2.0 * SIDE_MARGIN_LIVE
 	var vertical := 1.0 - _top_margin - BOTTOM_MARGIN_LIVE
 	var needed := maxf(span.x / (width_frac * aspect), span.y / vertical) / aperture
@@ -462,7 +412,7 @@ func hold_winner() -> void:
 	var room := Vector2(
 			maxf(0.0, (height * aspect * width_frac - span.x) * .5),
 			maxf(0.0, (height * vertical - span.y) * .5))
-	var mid := (_safe_low + _safe_high) * .5
+	var mid := (_play_low + _play_high) * .5
 	mid.y += (_top_margin - BOTTOM_MARGIN_LIVE) * height * .5
 	global_position = Vector3(
 			clampf(shown.x + h_offset, mid.x - room.x, mid.x + room.x) - h_offset,
@@ -481,17 +431,32 @@ func _physics_process(dt: float) -> void:
 
 	var low := Vector3.INF
 	var high := -Vector3.INF
+	var deep_low := INF
+	var deep_high := -INF
 	var rise := 0.0
 	var fall := 0.0
 	var live := 0
 	var rigs := 0
 	var seat_rigs := 0
 	var launched := false
-	var framed: Array[Subject] = []
+	var joining := 1.0
+	var pair: Array[Subject] = []
 	var edge := _stage_half_width()
 	var origin := (get_parent() as Node3D).global_position.x if edge > 0.0 else 0.0
 	var reach := edge if edge > 0.0 else INF
 	var pit := _stage_floor_limit()
+	_ground = _arena_floor(dt)
+	# What the last picture showed well inside the visibility limit. A
+	# fighter who joins a running shot starts from it.
+	var seen_low := Vector2.INF
+	var seen_high := -Vector2.INF
+	if dt > 0.0 and _shown.is_finite():
+		var height := _shown.z * 2.0 * tan(deg_to_rad(fov * .5))
+		var half_width := height * get_viewport().get_visible_rect().size.aspect() \
+				* (0.5 - SIDE_MARGIN_LIVE - VIEW_CUSHION)
+		var eye := Vector2(_shown.x + h_offset, _shown.y + v_offset)
+		seen_low = eye - Vector2(half_width, height * (0.5 - BOTTOM_MARGIN_LIVE - VIEW_CUSHION))
+		seen_high = eye + Vector2(half_width, height * (0.5 - _top_margin - VIEW_CUSHION))
 	_safe_low = Vector2.INF
 	_safe_high = -Vector2.INF
 	_top_margin = .06
@@ -501,48 +466,61 @@ func _physics_process(dt: float) -> void:
 			continue
 		var belt: Vector3 = fighter.pelvis.global_position
 		if not _subjects.has(fighter):
-			fighter.impact.connect(_impact.bind(fighter))
-			if fighter.has_signal(&"combat_cue"):
-				fighter.combat_cue.connect(_cue)
 			_subjects[fighter] = Subject.new()
-			_subjects[fighter].floor_y = belt.y
 		var subject := _subjects[fighter]
-		subject.health = fighter.health
-		if &"bodies" in fighter:
+		var rig: bool = &"bodies" in fighter
+		if rig:
 			seat_rigs += 1
-		if fighter.health <= 0 and subject.ko_left < 0.000001:
+		if fighter.health <= 0:
+			# A KO'd fighter is out of the shot from this tick, and the body
+			# is never followed. Only his last silhouette closes on the rest.
+			if subject.live:
+				subject.live = false
+				subject.launched = false
+				hold_opening = false
+				_recast = true
+				if subject.boxed:
+					var leaver := Leaver.new()
+					leaver.bottom = subject.bottom
+					leaver.top = subject.top
+					_leavers.append(leaver)
 			continue
-		subject.ko_left = maxf(0, subject.ko_left - dt)
-		_wall_contact(fighter, subject)
+		if not subject.live:
+			subject.live = true
+			subject.floor_y = belt.y
+			subject.joined = 0.0 if seen_low.is_finite() else INF
+		else:
+			subject.joined += dt
+		joining = minf(joining, smoothstep(0.0, JOIN_SECONDS, subject.joined))
+		live += 1
 		if _launch_edge(fighter, subject) and fighters.size() == 2:
 			_start_launch_kick()
-		live += 1
 		if &"grounded" in fighter and fighter.grounded:
 			subject.floor_y = belt.y
-		rise = maxf(rise, belt.y - subject.floor_y)
-		fall = maxf(fall, subject.floor_y - belt.y)
 		# A ring-out is over at the kill planes. Never chase a body past them.
 		# A live one still counts at full width for the zoom: _pan_goal already
 		# holds the pan, and its visibility box stops LIVE_REACH past the plane.
-		var out: bool = fighter.health <= 0
-		var lead := 1.0
-		if out:
-			lead -= smoothstep(0.0, KO_REACH_FADE, _ko_focus() - subject.ko_left)
-		var led := reach + LIVE_REACH * lead
-		var inside := Vector3(clampf(belt.x, origin - led, origin + led), maxf(belt.y, pit), belt.z)
-		var past := Vector2(belt.x - inside.x, belt.y - inside.y)
-		if out:
-			belt.x = inside.x
-		belt.y = inside.y
-		subject.belt = belt
-		subject.boxed = false
-		framed.append(subject)
-		if fighters.size() >= 3 or &"bodies" in fighter:
+		var led := reach + LIVE_REACH
+		var past := belt.x - clampf(belt.x, origin - led, origin + led)
+		belt.y = maxf(belt.y, pit)
+		var sink := maxf(0.0, _ground - belt.y)
+		rise = maxf(rise, belt.y - subject.floor_y)
+		# A drop counts down to the arena floor and fades out under it.
+		fall = maxf(fall, subject.floor_y - belt.y - 2.0 * sink)
+		deep_low = minf(deep_low, belt.y)
+		deep_high = maxf(deep_high, belt.y)
+		# The box that sets the zoom stops at the arena floor.
+		belt.y += sink
+		low = low.min(belt)
+		high = high.max(belt)
+		pair.append(subject)
+		subject.boxed = fighters.size() >= 3 or rig
+		if subject.boxed:
 			# Simple subjects supply only their belt. For a full rig, also
 			# protect the soles and the overhead marker below the HUD strip.
-			var bottom := Vector2(fighter.pelvis.global_position.x, fighter.pelvis.global_position.y)
+			var bottom := Vector2(belt.x, fighter.pelvis.global_position.y)
 			var top := bottom
-			if &"bodies" in fighter:
+			if rig:
 				rigs += 1
 				launched = launched or fighter.knocked_down
 				var head: Vector3 = fighter.bodies.Head.global_position
@@ -556,67 +534,66 @@ func _physics_process(dt: float) -> void:
 						var p := Vector2(part.global_position.x, part.global_position.y)
 						bottom = bottom.min(p - Vector2(0.18, 0.18))
 						top = top.max(p + Vector2(0.18, 0.18))
-			bottom -= past
-			top -= past
-			if out:
-				var limb := LIMB_REACH * lead
-				var side := led + 0.42 + limb
-				bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78 - limb))
-				top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit - limb))
+			bottom = Vector2(bottom.x - past, maxf(bottom.y, _ground))
+			top = Vector2(top.x - past, maxf(top.y, _ground))
 			subject.bottom = bottom
 			subject.top = top
-			subject.boxed = true
-
-	# Survivors first, then the KO'd bodies, which shrink into the survivors'
-	# box before their focus expires so nothing leaves the shot in one tick.
-	for subject in framed:
-		if subject.health > 0:
-			low = low.min(subject.belt)
-			high = high.max(subject.belt)
-			if subject.boxed:
-				_safe_low = _safe_low.min(subject.bottom)
-				_safe_high = _safe_high.max(subject.top)
-	var alive_low := low
-	var alive_high := high
-	var alive_safe_low := _safe_low
-	var alive_safe_high := _safe_high
-	for subject in framed:
-		if subject.health > 0:
-			continue
-		var hold := smoothstep(KO_BOX_RELEASE - KO_RELEASE, KO_BOX_RELEASE, subject.ko_left)
-		var box_hold := smoothstep(0.0, KO_BOX_RELEASE, subject.ko_left)
-		var belt := subject.belt
-		if alive_low.is_finite():
-			belt = belt.clamp(alive_low, alive_high).lerp(belt, hold)
-		low = low.min(belt)
-		high = high.max(belt)
-		if subject.boxed:
-			var bottom := subject.bottom
-			var top := subject.top
-			if alive_safe_low.is_finite():
-				bottom = bottom.clamp(alive_safe_low, alive_safe_high).lerp(bottom, box_hold)
-				top = top.clamp(alive_safe_low, alive_safe_high).lerp(top, box_hold)
+			if subject.joined < JOIN_SECONDS and seen_low.is_finite():
+				# The visibility limit takes a newcomer on from the picture
+				# already shown.
+				var taken := smoothstep(0.0, JOIN_SECONDS, subject.joined)
+				bottom = bottom.clamp(seen_low, seen_high).lerp(bottom, taken)
+				top = top.clamp(seen_low, seen_high).lerp(top, taken)
 			_safe_low = _safe_low.min(bottom)
 			_safe_high = _safe_high.max(top)
+	_sink = maxf(0.0, (low.y + high.y - deep_low - deep_high) * 0.5) if live > 0 else 0.0
+
+	_play_low = _safe_low
+	_play_high = _safe_high
+	# The silhouettes of KO'd fighters close on the fighters in play. With
+	# nobody in play they stay, and so does the shot.
+	if live > 0 and dt > 0.0:
+		_release = maxf(0.0, _release - dt)
+		var alive_low := _safe_low
+		var alive_high := _safe_high
+		for leaver in _leavers:
+			# The share of the way back that is left after this tick.
+			var before := smoothstep(0.0, CAST_EASE, leaver.left)
+			leaver.left = maxf(0.0, leaver.left - dt)
+			var keep := smoothstep(0.0, CAST_EASE, leaver.left) / before if before > 0.0 else 0.0
+			if alive_low.is_finite():
+				leaver.bottom = leaver.bottom.clamp(alive_low, alive_high).lerp(leaver.bottom, keep)
+				leaver.top = leaver.top.clamp(alive_low, alive_high).lerp(leaver.top, keep)
+		_leavers = _leavers.filter(func(leaver: Leaver) -> bool: return leaver.left > 0.0)
+	for leaver in _leavers:
+		_safe_low = _safe_low.min(leaver.bottom)
+		_safe_high = _safe_high.max(leaver.top)
 
 	# Keep the wide opening on its calibrated spring. Smoothly blend duel
 	# framing below 4.1 H and protect launches cleanly through landing.
-	_fighter_span = high - low
+	if live > 0:
+		_fighter_span = high - low
 	_deck_span = 0.0
 	if fighters.size() == 2 and rigs == 2:
-		_deck_span = absf(framed[0].floor_y - framed[1].floor_y)
+		_deck_span = absf(pair[0].floor_y - pair[1].floor_y)
 	_dropping = fighters.size() == 2 and fall > 0.0
 	if dt <= 0.0:
 		_launch_blend = 1.0 if launched else 0.0
 	else:
 		_launch_blend = move_toward(_launch_blend, 1.0 if launched else 0.0,
 				dt / (LAUNCH_RAMP_IN if launched else LAUNCH_RAMP_OUT))
-	# A KO'd seat waiting to respawn still belongs to the 3P/4P shot.
-	_brawl = fighters.size() >= 3 and seat_rigs == fighters.size() and live > 0
-	if fighters.size() == 2 and rigs == 2 and not hold_opening:
-		_duel_blend = maxf(_launch_blend, 1.0 - smoothstep(DUEL_BLEND_NEAR, DUEL_BLEND_FAR, _fighter_span.x))
-	elif fighters.size() == 2 and rigs == 1 and not hold_opening and dt > 0.0:
-		# Smoothly release duel framing after a KO expires instead of snapping.
+	if live > 0:
+		_cast = live
+	# A KO'd seat waiting to return still belongs to the 3P/4P shot.
+	_brawl = fighters.size() >= 3 and seat_rigs == fighters.size() and _cast > 0
+	if hold_opening:
+		_duel_blend = 0.0
+	elif fighters.size() == 2 and rigs == 2:
+		# A fighter who has just come back eases into the duel framing.
+		_duel_blend = minf(joining, maxf(_launch_blend,
+				1.0 - smoothstep(DUEL_BLEND_NEAR, DUEL_BLEND_FAR, _fighter_span.x)))
+	elif fighters.size() == 2 and seat_rigs == 2 and dt > 0.0:
+		# A fighter is out: the visibility limit lets go smoothly, not at once.
 		_duel_blend = move_toward(_duel_blend, 0.0, dt / LAUNCH_RAMP_OUT)
 	else:
 		_duel_blend = 0.0
@@ -638,27 +615,30 @@ func _physics_process(dt: float) -> void:
 					var point := Vector2(objective.global_position.x, objective.global_position.y)
 					_safe_low = _safe_low.min(point - Vector2(.25, .25))
 					_safe_high = _safe_high.max(point + Vector2(.25, .25))
-		_track(low, high, rise, fall, live, dt)
+		_cast_low = low
+		_cast_high = high
+	if _cast > 0:
+		# With a fighter of a pair out, the shot is composed for the one in
+		# play; only the visibility limit still fades.
+		var guard := _duel_blend
+		if rigs < 2:
+			_duel_blend = 0.0
+			_duel = false
+		if live > 0:
+			_track(low, high, rise, fall, live, dt)
+		else:
+			# Everyone is out: the shot stays where the last fighters were, as
+			# at reference 5bfIZyc1oE0 130.0-130.5 s, until one of them returns.
+			_track(_cast_low, _cast_high, 0.0, 0.0, _cast, dt)
+		_duel_blend = guard
+		_duel = guard > 0.0
 	if _initialized:
-		if live == 0 and _shown.is_finite():
-			# Everyone is out: hold the last picture until the round cut.
-			global_position = _shown
-			return
-		# Presentation never feeds back into the spring or takeoff reference.
-		_ko_elapsed = minf(KO_ZOOM_SECONDS, _ko_elapsed + dt)
-		var depth := minf(max_distance, _ko_depth())
-		var kick := _shake_offset(dt, depth)
-		global_position = Vector3(_center.x, _center.y, depth) + kick
-		var floor_z := _closing_from * exp(-CLOSE_RATE * dt)
+		global_position = Vector3(_center.x, _center.y, minf(max_distance, _center.z))
 		if fighters.size() >= 3 or _duel:
-			_keep_in_view(dt, floor_z)
+			_keep_in_view(dt)
 		elif _barrier_dz > 0.0 or _opening_capped:
 			_release_barrier(dt)
-		global_position.z = maxf(global_position.z, floor_z)
-		# Past the KO zoom the limit stays only until the shot has caught up.
-		var limited := _ko_elapsed < KO_ZOOM_SECONDS or global_position.z <= floor_z + 0.0001
-		_closing_from = global_position.z if limited else 0.0
-		_shown = global_position - kick
+		_shown = global_position
 
 
 # C1-continuous rational soft barriers: identity in the interior, exact slope 1
@@ -688,8 +668,8 @@ static func _soft_clamp_range(value: float, lo: float, hi: float, cushion: float
 	return value
 
 
-# Limit spring lag and the transient KO punch-in smoothly without brick-wall
-# snaps. Work in the optical plane so Glade offsets count towards the margins.
+# Limit spring lag smoothly without brick-wall snaps. Work in the optical
+# plane so Glade offsets count towards the margins.
 # Critically damped step of the barrier's own dolly push.
 func _spring_barrier(goal: float, omega: float, dt: float) -> void:
 	var d := _barrier_dz - goal
@@ -713,8 +693,7 @@ func _release_barrier(dt: float) -> void:
 	global_position.z = minf(goal, widest)
 
 
-# The room for panning counts any extra depth the zoom-in limit (floor_z) holds.
-func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
+func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	if not _safe_low.is_finite():
 		return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
@@ -740,7 +719,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 	var z_soft := _soft_min_bound(global_position.z, z_need, z_cushion)
 	var depth := clampf(z_soft, 0.0 if _duel else min_distance, max_distance)
 	# While the barrier is sprung the lens can be wider than the limit asks.
-	var room_z := maxf(depth, floor_z)
+	var room_z := depth
 	var widest := minf(max_distance, _shown.z + DROP_OPEN_SPEED * dt)
 	if _duel and not _brawl and _barrier_latched:
 		room_z = maxf(room_z, minf(widest, global_position.z + _barrier_dz))
@@ -754,9 +733,9 @@ func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 	if _brawl or _duel:
 		clamped = Vector3(
 			_soft_clamp_range(global_position.x + h_offset, mid.x - room_x, mid.x + room_x,
-					0.04 * height * aspect) - h_offset,
+					VIEW_CUSHION * height * aspect) - h_offset,
 			_soft_clamp_range(global_position.y + v_offset, mid.y - room_y, mid.y + room_y,
-					0.04 * height) - v_offset,
+					VIEW_CUSHION * height) - v_offset,
 			depth)
 	else:
 		clamped = Vector3(
@@ -801,7 +780,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0, floor_z := 0.0) -> void:
 func _framing_distance(span: Vector3, count: int, aperture: float, aspect: float) -> float:
 	var group := count > 1
 	# Keep the available side clearance on cuts into an already tight
-	# tracking shot. A held Glade opening always releases into full padding.
+	# tracking shot.
 	var slope := minf(span.y * span.y / (0.7 * H), 0.35 * H)
 	var cut := _initialized and not _focus.is_finite() and not hold_opening
 	if cut and group and _center.z > min_distance and not is_equal_approx(_center.z, min_distance):
@@ -901,6 +880,23 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 	var aim := Vector2(
 			_pan_goal(mid.x, span.x, distance * aperture * aspect * 0.5, group),
 			mid.y + lift)
+	if _sink > 0.0:
+		# The middle of the picture is v_offset from the camera. A shot that
+		# is already under the limit stays where it is.
+		var deepest := minf(aim.y, _ground - PIT_VIEW - v_offset)
+		aim.y = _soft_min_bound(aim.y - _sink, deepest, minf(PIT_CUSHION, aim.y - deepest))
+	# A KO or a return recomposes the shot for the fighters in play. Carry the
+	# difference over and ease it out, so the picture never jumps or waits.
+	if _recast:
+		_recast = false
+		if _initialized and _focus.is_finite():
+			_release_offset = _goal - Vector3(aim.x, aim.y, distance)
+			_release = CAST_EASE
+	if _release > 0.0:
+		var held := _release_offset * smoothstep(0.0, CAST_EASE, _release)
+		aim += Vector2(held.x, held.y)
+		distance += held.z
+	_goal = Vector3(aim.x, aim.y, distance)
 
 	var pan_slop := PAN_SLOP
 	var lift_slop := LIFT_SLOP
@@ -962,8 +958,6 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 		# Follow the descending belt through the jump's measured late
 		# crest. Grounded convergence uses the slower 3P cadence.
 		zoom_speed *= (AIR_RECOVERY_OMEGA if maxf(rise, fall) > 0 else IN_OMEGA) / OUT_OMEGA
-	if _ko_elapsed < KO_ZOOM_SECONDS:
-		zoom_speed *= KO_TRACKING
 	_spring(Vector3.AXIS_X, _focus.x, pan_speed, dt)
 	_spring(Vector3.AXIS_Y, _focus.y, lift_speed, dt)
 	# Only stop the spring at the zoom floor. A shot already closer than the
