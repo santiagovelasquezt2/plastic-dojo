@@ -253,6 +253,8 @@ static func heave(t: float, down: float) -> Array[float]:
 	var cast := smoothstep(8, 17, t)  # the trunk trails its motor by about two ticks
 	var guard := smoothstep(22, 29, t)
 	var settle := smoothstep(28, 38, t)
+	# The rear foot has to leave the floor to get back under two bodies.
+	var step := smoothstep(-1, 2, t) * (1 - smoothstep(5, 9, t))
 	var pitch := (30 * draw - 68 * cast) * (1 - guard)
 	var upper := lerpf(129 + 15 * draw, 112 - 68 * down, cast)
 	var lower := lerpf(170 + 22 * draw, 124 - 78 * down, cast)
@@ -260,6 +262,6 @@ static func heave(t: float, down: float) -> Array[float]:
 	var rear_lower := lerpf(194 + 9 * draw, 140 - 90 * down, cast)
 	return [pitch - clampf(pitch * .6, -37, 37), pitch, pitch * .55,
 		lerpf(rear_upper, 89 - 82 * settle, guard), lerpf(rear_lower, 188 - 55 * settle, guard),
-		lerpf(-40 * draw - 5 * cast, 0, guard), lerpf(-32 - 13 * cast, -26, guard),
+		lerpf(-45 * smoothstep(1, 6, t), 0, guard), lerpf(-32 - 13 * cast - 62 * step, -26, guard),
 		lerpf(upper, 74 - 34 * settle, guard), lerpf(lower, 169 - 33 * settle, guard),
 		lerpf(23 + 24 * draw - 28 * cast, 33, guard), lerpf(-6 + 34 * draw - 70 * cast, -6, guard)]
