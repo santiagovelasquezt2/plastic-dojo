@@ -441,7 +441,7 @@ func _carry_hand() -> void:
 			var reach := Vector3(holder.facing * (height + 0.35), -0.09, 0)
 			# Drawn back, the load hangs under the palm and trails it a little
 			# instead of tipping ahead with the forearm.
-			var trail := global_basis.inverse() * Vector3(-holder.facing * .12, -height, 0)
+			var trail := global_basis.inverse() * Vector3(-holder.facing * .2, -height, 0)
 			var hang := (Vector3.DOWN * height).lerp(trail, smoothstep(0, 3, holder.frame))
 			_rim_offset = hang.lerp(global_basis.inverse() * reach, push)
 			_rim_offset.z = height + .01

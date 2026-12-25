@@ -24,6 +24,10 @@ const MOVES := {
 	"throw": {"gap": .86, "ticks": 170, "cues": [[0, 0, "grab", [1, 0]], [60, 0, "throw", [1, .2]]]},
 	"pot": {"gap": 4.0, "ticks": 90, "pot": .7, "cues": [[4, 0, "grab", [0, 0]], [38, 0, "throw", [1, 0]]]},
 	"pot_solo": {"gap": 4.0, "ticks": 90, "pot": .7, "solo": true, "cues": [[4, 0, "grab", [0, 0]], [38, 0, "throw", [1, 0]]]},
+	# As a player throws: the stick that aims also walks. "move" cues set the stick.
+	"pot_stick": {"gap": 4.0, "ticks": 80, "pot": .7, "cues": [[4, 0, "grab", [0, 0]], [38, 0, "move", [1, 0]], [38, 0, "throw", [1, 0]]]},
+	"pot_walk": {"gap": 4.0, "ticks": 80, "pot": .7, "cues": [[4, 0, "grab", [0, 0]], [26, 0, "move", [.6, 0]], [38, 0, "throw", [1, 0]]]},
+	"pot_uphill": {"gap": 4.0, "ticks": 80, "pot": -.7, "cues": [[4, 0, "grab", [-1, 0]], [38, 0, "throw", [1, 0]]]},
 	"pot_turn": {"gap": 4.0, "ticks": 80, "pot": -.7, "cues": [[4, 0, "grab", [-1, 0]], [38, 0, "throw", [-1, 0]]]},
 }
 var arena: Node
@@ -94,7 +98,10 @@ func _run() -> void:
 		for cue: Array in play.cues:
 			if cue[0] == t:
 				var who: ActiveRagdollFighter = team[cue[1]]
-				who.press(StringName(cue[2]), Vector2(cue[3][0] * who.facing, cue[3][1]))
+				if cue[2] == "move":
+					who.set_move(cue[3][0] * who.facing)
+				else:
+					who.press(StringName(cue[2]), Vector2(cue[3][0] * who.facing, cue[3][1]))
 		for i in step:
 			await physics_frame
 		for id in 2:

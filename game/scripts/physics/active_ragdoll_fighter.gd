@@ -198,6 +198,7 @@ var _swing_tick := 0.0
 var _throw_take := -1
 var _slung := false  # two-handed pot or crate throw drawn back past the hip
 var _sling_stride := 0.0  # 1 when its rear foot has to step back first
+var _sling_walk := false  # thrown on the move; fixed at the start of the throw
 var _carry_clock := 0.0
 var _carry_base: Motion.Pose
 var _weapon_clock := -1.0
@@ -1447,7 +1448,9 @@ func _start(move: StringName, dt: float) -> void:
 					# leg behind already. Judge by the thigh, not the sole.
 					var rear := bodies.ThighR if facing > 0 else bodies.ThighL
 					var behind := wrapf(rear.global_rotation.z, -PI, PI) * facing < deg_to_rad(-20)
-					_sling_stride = 0.0 if behind or absf(_axis) > .05 else 1.0
+					# The stick aims the throw too, so go by the body's speed.
+					_sling_walk = absf(pelvis.linear_velocity.x) > .6
+					_sling_stride = 1.0 if grounded and not behind and not _sling_walk else 0.0
 			&"shuriken":
 				_throw_take = 1
 			&"staff":
@@ -4491,9 +4494,8 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	# On the walk it is caught mid-stride, so it finishes its step under the
 	# draw and is held there against the recoil until the load has left. From a
 	# stand it is held down firmly but not sideways, or the lunge folds up.
-	var walked := absf(_axis) > .05
-	var sling := not lead and action == &"throw" and _slung and frame < (9 if walked else 20)
-	if sling and walked and frame < 4:
+	var sling := not lead and action == &"throw" and _slung and frame < (9 if _sling_walk else 20)
+	if sling and _sling_walk and frame < 4:
 		var back: float = (pelvis.global_position.x - _plants[i].x) * facing
 		if back > .26:
 			_plants[i].x = pelvis.global_position.x - .26 * facing
@@ -4501,10 +4503,13 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	delta.y = _ground_y - sole.y
 	var speed := body.linear_velocity + body.angular_velocity.cross(sole - body.global_position)
 	var support := (delta * 370 - speed * 10).limit_length(36)
-	if sling and walked:
+	if sling and _sling_walk:
 		support = (delta * 900 - speed * 20).limit_length(120)
 	elif sling:
-		support.y = clampf(delta.y * 900 - speed.y * 20, -120, 120)
+		# This foot is well behind the hip, so take the floor under the foot.
+		var top := sole + Vector3.UP * .4
+		var floor_hit := _cast_support(top, sole + Vector3.DOWN * .4, WORLD | PLATFORM if _on_deck else WORLD)
+		support.y = clampf((floor_hit.position.y - sole.y) * 900 - speed.y * 20, -120, 120) if floor_hit else 0.0
 	if absf(_separating) > 8 and support.x * _separating < 0:
 		_plants[i].x = sole.x
 		support.x = 0
