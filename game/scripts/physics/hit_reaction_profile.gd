@@ -81,6 +81,11 @@ func strike(bodies: Array[RigidBody3D], point: Vector3, impulse: Vector3,
 		com += body.global_position * body.mass
 		momentum += _linear(body) * body.mass
 	com /= mass
+	# In a step or a slide the shoes travel with the body. Only the speed
+	# relative to them can tip it over.
+	for sole in soles:
+		var shoe := bodies[struck(bodies, sole)]
+		momentum.x -= (_linear(shoe).x - _spin(shoe) * (sole.y - shoe.global_position.y)) * mass / soles.size()
 	var inertia := 0.0
 	var turning := 0.0
 	for body in bodies:

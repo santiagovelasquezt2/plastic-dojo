@@ -54,12 +54,14 @@ func _run() -> void:
 	seed(77)
 	for side in [-1, 1]:
 		await _check_head_flinch(side)
+		await _check_body_blow(side)
 		await _check_low_and_limb_hits(side)
 		await _check_stagger(side)
 		await _check_thresholds(side)
 		await _check_launches(side)
 		await _check_sweep(side)
 		await _check_combo(side)
+		await _check_moving_victim(side)
 		await _check_slack_is_internal(side)
 	await _check_recovery()
 	await _check_rest_is_neutral()
@@ -126,7 +128,7 @@ func _com(fighter: Fighter) -> Vector3:
 	return sum / fighter._mass
 
 
-## Limbs are named for a fighter that faces right. His mirror image leads with
+## Limbs are named for a fighter that faces right. The mirror image leads with
 ## the other side.
 func _part(part: String, side: int) -> String:
 	if side > 0 or part[-1] not in "LR":
@@ -142,7 +144,7 @@ func _strike(stand: Dictionary, part: String, impulse: Vector3, up := 0.0) -> in
 		impulse * Vector3(side, 1, 1), _soles(fighter), GRAVITY)
 
 
-## Off his feet, the fighter runs only the weak hinge motors of a doll.
+## Off its feet, the fighter runs only the weak hinge motors of a doll.
 func _go_limp(stand: Dictionary, tier: int) -> void:
 	var fighter: Fighter = stand.fighter
 	stand.muscles.set_physics_process(false)
@@ -157,7 +159,7 @@ func _watch(stand: Dictionary, ticks: int) -> Dictionary:
 	var fighter: Fighter = stand.fighter
 	var side: int = stand.side
 	var out := {"lean": PackedFloat64Array(), "belt": PackedFloat64Array(), "head": 0.0, "head_at": 0, "torso": 0.0,
-		"torso_at": 0, "slide": 0.0, "step": 0.0, "lift": 0.0, "gap": 0.0, "low": INF, "control": -1, "bytes": PackedByteArray()}
+		"torso_at": 0, "neck": 0.0, "neck_at": 0, "slide": 0.0, "step": 0.0, "lift": 0.0, "gap": 0.0, "low": INF, "control": -1, "bytes": PackedByteArray()}
 	var before := _soles(fighter)
 	for tick in ticks + 1:
 		if tick:
@@ -171,6 +173,10 @@ func _watch(stand: Dictionary, ticks: int) -> Dictionary:
 			if turn > out[key]:
 				out[key] = turn
 				out[key + "_at"] = tick
+		var neck: float = rad_to_deg(fighter.bodies.Head.rotation.z - fighter.bodies.Torso.rotation.z) * side
+		if neck < out.neck:
+			out.neck = neck
+			out.neck_at = tick
 		var soles := _soles(fighter)
 		var shifts := [absf(soles[0].x - before[0].x), absf(soles[1].x - before[1].x)]
 		out.slide = maxf(out.slide, shifts.min())  # one shoe holds the ground
@@ -200,7 +206,6 @@ func _peak(values: PackedFloat64Array) -> int:
 
 ## rACwTMDssIE 110.183 s: the head-to-belt line leans 25 degrees more at +6
 ## ticks and 13 at +12, both shoes hold and the hip moves less than 0.05 m.
-## sD5j8GSyq4k 170.150 s: the head turns first and farthest, the spine follows.
 func _check_head_flinch(side: int) -> void:
 	var stand := await _stand(side)
 	_check(_strike(stand, "Head", PUNCH) == Reaction.Severity.FLINCH, "light punch is a flinch", side)
@@ -216,10 +221,23 @@ func _check_head_flinch(side: int) -> void:
 		[side, seen.head, seen.head_at, seen.torso, seen.torso_at])
 	_check(seen.slide < .03 and seen.lift < .02, "shoes hold the ground", [side, seen.slide, seen.lift])
 	_check(seen.belt[_peak(seen.belt)] < .14 and seen.low > .6, "belt stays over the shoes", [side, seen.low])
-	# 5bfIZyc1oE0 365.717 and 365.950 s: a struck fighter lands his own blow 14
+	# 5bfIZyc1oE0 365.717 and 365.950 s: a struck fighter lands a blow 14
 	# ticks later and starts an uppercut at +16.
 	_check(seen.control >= 6 and seen.control <= 14, "control returns inside the reference bound", [side, seen.control])
 	_check(seen.gap < .03, "whip keeps the joints together", [side, seen.gap])
+	stand.lab.free()
+
+
+## sD5j8GSyq4k 170.150 s: a blow on the body leaves the head behind. The neck
+## bends 57 degrees toward the attacker by +9, the chest tips 49 away by +15.
+func _check_body_blow(side: int) -> void:
+	var stand := await _stand(side)
+	_strike(stand, "Torso", Vector3.LEFT * 70, .08)
+	var seen := await _watch(stand, 40)
+	_check(seen.neck < -25 and seen.neck > -60, "neck bends toward the attacker", [side, seen.neck])
+	_check(seen.torso > 25 and seen.torso < 50, "chest tips away from the attacker", [side, seen.torso])
+	_check(seen.neck_at < seen.torso_at and seen.torso_at <= 15, "neck bends before the chest", [side, seen.neck_at, seen.torso_at])
+	_check(seen.belt[_peak(seen.belt)] < .25 and seen.low > .6, "body blow leaves the fighter standing", [side, seen.low])
 	stand.lab.free()
 
 
@@ -301,7 +319,7 @@ func _check_launches(side: int) -> void:
 	]:
 		var stand := await _stand(side)
 		var fighter: Fighter = stand.fighter
-		# The victim steps into the blow. His own momentum must survive it.
+		# The victim steps into the blow. That momentum must survive it.
 		for body in fighter._parts:
 			body.linear_velocity = Vector3(.8 * side, 0, 0)
 		var start := _com(fighter)
@@ -363,6 +381,27 @@ func _check_combo(side: int) -> void:
 	_check(deeper.lean[_peak(deeper.lean)] > alone.lean[_peak(alone.lean)] + 5, "second blow bends the body further",
 		[side, deeper.lean[_peak(deeper.lean)]])
 	fast.lab.free()
+
+
+## KYnpr34hca0 17.651 to 18.385 s: the victim of a chain already moves back at up
+## to 1.6 m/s, takes the next blows and does not fall.
+func _check_moving_victim(side: int) -> void:
+	var got := {}
+	for shoes: String in ["at rest", "moving along", "planted"]:
+		var stand := await _stand(side)
+		var fighter: Fighter = stand.fighter
+		for body in fighter._parts:
+			if shoes == "moving along" or (shoes == "planted" and not body.name.begins_with("Shin")):
+				body.linear_velocity = Vector3(-1.7 * side, 0, 0)
+		got[shoes] = _strike(stand, "Torso", Vector3.LEFT * 75)
+		if shoes == "moving along":
+			var seen := await _watch(stand, 60)
+			_check(seen.torso < 57 and seen.low > .6 and absf(seen.lean[60]) < 8, "moving victim stays on the feet",
+				[side, seen.torso, seen.low, seen.lean[60]])
+		stand.lab.free()
+	_check(got["at rest"] == Reaction.Severity.STAGGER and got["moving along"] == Reaction.Severity.STAGGER,
+		"a step does not turn a stagger into a fall", [side, got])
+	_check(got.planted == Reaction.Severity.KNOCKDOWN, "a body that already tips over its shoes falls", [side, got])
 
 
 ## Weaker motors change the pose. They must not push the whole body.
