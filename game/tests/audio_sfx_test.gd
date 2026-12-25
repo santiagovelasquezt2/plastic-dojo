@@ -9,6 +9,10 @@ var failed := false
 var count := 0
 
 
+class DodgeballCourt extends Node3D:
+	var mode_name := "Dodgeball"
+
+
 class VoiceStub extends Node:
 	var last: StringName
 	func play_event(event: StringName, _ctx: Dictionary) -> int:
@@ -286,25 +290,45 @@ func _punch_and_ko(hz: int) -> void:
 		_check(levels.size() >= 4 and pitches.size() >= 4, String(key) + " take variation")
 		bank.stop_all()
 
-	# A known future flash can include the pressure lead. An unexpected
-	# elimination must sound immediately and suppress the redundant strike.
+	# A known future flash can include the pressure lead.
 	bank.play_event(&"ko_hit", {delay_ms = 200, offset_ms = -44})
 	_check(is_equal_approx(bank._voices.back().due - bank._clock, 102), "54 ms lead on timed KO")
 	bank.stop_all()
-	fx.sounds.cue(&"ko", Vector3.LEFT)
-	var hit: Bank.Slot = bank._voices[-2]
-	var rays: Bank.Slot = bank._voices.back()
-	_check(hit.event == &"ko_hit" and hit.token > 0 and not hit.pending, "live KO")
-	_check(rays.event == &"ko_rays" and rays.pending and rays.pan == hit.pan, "KO rays")
-	_check(is_equal_approx(rays.due - hit.due, 199.7), "KO ray timing")
-	var last := rays.token
-	fx.sounds.cue(&"punch", Vector3.LEFT)
-	_check(bank._voices.back().token == last, "duplicate final strike")
-	fx.sounds.cue(&"punch", Vector3.RIGHT * 5)
-	_check(bank._voices.back().event == &"punch_light", "simultaneous distant punch")
-	for tick in ceili(.21 * hz):
-		bank._physics_process(1.0 / hz)
-	_check(not rays.pending and hit.token > 0, "rays overlap the KO tail")
+	# One knockout is one round sting. Reference plays one gesture, two contacts
+	# and a low roll, as the rays open (audit B9: cOZJkHw1MEw 3:14.7,
+	# 4RphqKqOZOE 0:36.1, b1Yoawu3YB0 0:48.0). The voice study (round.ko) and
+	# the SFX study (ko_hit, then ko_rays) recorded those same moments, so
+	# only one of them may sound. It must also be immediate, in each mode and
+	# below the floor, and the finishing strike must not stack on it.
+	var voices := root.get_node("Voices") as VoiceBank
+	var stings := []
+	var logger := func(key: StringName, _ticket: int, _take: int): stings.append(key)
+	voices.event_started.connect(logger)
+	var ball_court := DodgeballCourt.new()
+	root.add_child(ball_court)
+	var victim: ActiveRagdollFighter = Fighter.instantiate()
+	ball_court.add_child(victim)
+	for case in [[Vector3.LEFT, null], [Vector3.LEFT, victim], [Vector3.DOWN * 2, null]]:
+		var label := "KO at %s%s" % [case[0], " in Dodgeball" if case[1] else ""]
+		voices.stop_all()
+		stings.clear()
+		fx.trigger(&"ko", case[0], case[1])
+		_check(stings == [&"round.ko"], label + " is one round sting")
+		_check(bank._voices.all(func(v): return v.token == 0), label + " adds no SFX layer")
+		fx.sounds.cue(&"punch", case[0])
+		_check(bank._voices.all(func(v): return v.token == 0), label + " hides the final strike")
+		fx.sounds.cue(&"punch", case[0] + Vector3.RIGHT * 5)
+		_check(bank._voices.back().event == &"punch_light" and bank._voices.back().token > 0,
+				label + " leaves a distant punch")
+		bank.stop_all()
+		for tick in ceili(.5 * hz):
+			bank._physics_process(1.0 / hz)
+			voices._physics_process(1.0 / hz)
+		_check(stings == [&"round.ko"] and bank._voices.all(func(v): return v.token == 0),
+				label + " has no delayed second layer")
+	voices.event_started.disconnect(logger)
+	voices.stop_all()
+	ball_court.free()
 	fx.free()
 
 

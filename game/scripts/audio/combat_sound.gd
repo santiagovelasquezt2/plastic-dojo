@@ -133,16 +133,13 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 			bank.play_event(&"lightning_zap", ctx)
 			bank.play_event(&"lightning_bass", ctx)
 		&"ko":
+			# One knockout is one sound. The rays already send round.ko, the
+			# complete gesture (two contacts and a low roll), to the round mix
+			# from CombatVfx.trigger(). ko_hit, ko_rays and ball_ko are the SFX
+			# study's records of that same reference gesture, so they stay silent
+			# here. Only mark the tick: the finishing strike must not stack on it.
 			_ko_tick = Engine.get_physics_frames()
 			_ko_point = point
-			if f and f.get_parent().get("mode_name") == "Dodgeball":
-				bank.play_event(&"ball_ko", ctx)
-			elif point.y < -.8 or stage == &"WhaleRestaurant" and f and f.pelvis.global_position.y < 0:
-				bank.play_event(&"ring_out", ctx)
-			else:
-				bank.play_event(&"ko_hit", ctx)
-				ctx.delay_ms = 210
-				bank.play_event(&"ko_rays", ctx)
 
 
 func _swing(f: Fighter, ctx: Dictionary) -> void:

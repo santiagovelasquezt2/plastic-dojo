@@ -274,9 +274,10 @@ func _arena() -> void:
 		bank._physics_process(1.0/hz)
 	victim.impact.emit(true)
 	victim.combat_cue.emit(&"ko", Vector3.ZERO)
+	# One KO is one round sting plus the victim's cry. The SFX bank adds no
+	# second KO layer (audit B9: cOZJkHw1MEw 3:14.7, 4RphqKqOZOE 0:36.1).
 	var sfx: AudioBank = scene.vfx.audio
-	var effects := sfx._voices.map(func(slot): return slot.event)
-	_check(effects == [&"ko_hit", &"ko_rays"], "KO effects")
+	_check(sfx._voices.is_empty(), "KO adds no SFX layer")
 	scene.mode.round_ended.emit(1)
 	for i in 3*hz:
 		bank._physics_process(1.0/hz)

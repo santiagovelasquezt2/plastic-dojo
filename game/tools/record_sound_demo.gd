@@ -136,7 +136,7 @@ func _combo() -> void:
 		var p2 = arena.fighters[1]
 		p2.health = 10
 		_reposition(0.72)
-		arena.vfx.sounds.cue(&"ko", p2.pelvis.global_position, p2)
+		arena.vfx.trigger(&"ko", p2.pelvis.global_position, p2)
 		root.get_node("Voices").play_event(&"voice.fall", {fighter = 1, priority = 5, owner = arena}))
 
 
