@@ -13,7 +13,7 @@ const HOLD := [
 ]
 const POSE := [
 	["pose_up", 50, Vector2(-.92, .39), Vector2(.83, .56)],
-	["pose_side_up", 40, Vector2(-1, .05), Vector2(.83, .56)],
+	["pose_side_up", 40, Vector2(-.96, -.27), Vector2(.83, .56)],
 	["pose_down", 40, Vector2(-.12, -.99), Vector2(.12, -.99)],
 	["pose_spread", 40, Vector2(-.85, -.50), Vector2(1, .05)],
 ]

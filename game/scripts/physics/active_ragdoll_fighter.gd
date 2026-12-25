@@ -4211,8 +4211,9 @@ func _stick_pose(angles: Array[float]) -> Array[float]:
 		var lead := 7 if facing > 0 else 3
 		_reach_arm(angles, lead, belt.lerp(chest, .5) - _shoulder(lead), mix)
 		_reach_arm(angles, 10 - lead, belt - _shoulder(10 - lead), mix)
-		# Lean away from the weight.
-		var lean := deg_to_rad(16) * _load.at.x / HeldLoad.RADIUS * mix
+		# Lean away from the weight, about 25 deg over the lunge (4FBm7 225.2 s)
+		# and nearly upright with the load at the chest (226.6 s).
+		var lean := deg_to_rad(16 + 36 * _dip_depth()) * _load.at.x / HeldLoad.RADIUS * mix
 		angles[0] += lean * .4
 		angles[1] += lean
 		return angles
