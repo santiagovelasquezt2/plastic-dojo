@@ -14,6 +14,7 @@ const HALF := .32
 const FOREARM := .07
 const FIST := .075
 const REACH := .125                # Wrist to the middle of the fist.
+const FIST_GAP := .17              # Centre to centre when the fists touch.
 const REST := .004
 const RISE := 20.0                 # Smoothing rates, 1/s.
 const FALL := 6.0
@@ -33,24 +34,54 @@ func apply(rig: Node3D, fighter: ActiveRagdollFighter, dt: float) -> void:
 		or is_instance_valid(fighter.carrying) or fighter.holding_prop or fighter.action in POSED
 	var prop := fighter.held_prop if is_instance_valid(fighter.held_prop) else null
 	var one_handed: bool = prop != null and prop.kind in [&"nunchaku", &"fish", &"shuriken"]
+	var before := {}
+	var after := {}
 	for side: String in _lift:
-		var upper := torso.get_node("UpperArm" + side) as Node3D
-		var lower := upper.get_node("LowerArm" + side) as Node3D
+		var lower := torso.get_node("UpperArm%s/LowerArm%s" % [side, side]) as Node3D
 		var hand := lower.get_node("Hand" + side) as Node3D
 		# A grip places its own hand. The free hand is still ours.
 		var grips: bool = prop != null and (not one_handed or prop._hand == fighter.bodies["LowerArm" + side])
 		var free := idle or grips
-		var arm: Array[Vector3] = [upper.global_position, lower.global_position, hand.global_position]
+		var arm: Array[Vector3] = [(lower.get_parent() as Node3D).global_position, lower.global_position, hand.global_position]
 		var want := 0.0 if free else _wanted(torso, arm, side)
 		if not _started:
 			_lift[side] = want
 		var rate := LET_GO if free else (RISE if absf(want) > absf(_lift[side]) else FALL)
 		_lift[side] = lerpf(_lift[side], want, 1.0 - exp(-rate * dt))
-		if absf(_lift[side]) > .001:
-			var moved := _place(arm, _lift[side])
-			upper.global_basis = _swing(arm[1] - arm[0], moved[1] - arm[0]) * upper.global_basis
-			lower.global_basis = _swing(hand.global_position - lower.global_position, moved[2] - moved[1]) * lower.global_basis
+		before[side] = arm
+		after[side] = _place(arm, _lift[side]) if absf(_lift[side]) > .001 else arm
 	_started = true
+	if not idle and prop == null:
+		_part_fists(after, fighter.facing)
+	for side: String in _lift:
+		if before[side] == after[side]:
+			continue
+		var upper := torso.get_node("UpperArm" + side) as Node3D
+		var lower := upper.get_node("LowerArm" + side) as Node3D
+		var hand := lower.get_node("Hand" + side) as Node3D
+		upper.global_basis = _swing(before[side][1] - before[side][0], after[side][1] - after[side][0]) * upper.global_basis
+		lower.global_basis = _swing(hand.global_position - lower.global_position,
+			after[side][2] - after[side][1]) * lower.global_basis
+
+
+# Two arms lifted to the same spot would share it. Swing the forearms apart on
+# screen until the fists touch. The far fist goes over the near one on a tie.
+func _part_fists(arms: Dictionary, facing: int) -> void:
+	var fists := {}
+	for side: String in arms:
+		fists[side] = arms[side][2] + (arms[side][2] - arms[side][1]).normalized() * REACH
+	var gap: Vector3 = fists.L - fists.R
+	var apart := Vector2(gap.x, gap.y)
+	var share := minf(1.0, maxf(absf(_lift.L), absf(_lift.R)) / .1)
+	var push := maxf(0, sqrt(maxf(0, FIST_GAP * FIST_GAP - gap.z * gap.z)) - apart.length()) * .5 * share
+	if push < .001:
+		return
+	var way := (apart + Vector2(0, .05 * signf(facing))).normalized() * push
+	for side: String in arms:
+		var arm: Array[Vector3] = arms[side].duplicate()
+		var line: Vector3 = fists[side] + Vector3(way.x, way.y, 0) * (1 if side == "L" else -1) - arm[1]
+		arm[2] = arm[1] + line.normalized() * arm[1].distance_to(arm[2])
+		arms[side] = arm
 
 
 ## Smallest signed lift that frees the forearm and fist, or the best one found.

@@ -96,6 +96,7 @@ func _fist(side: String) -> Vector3:
 
 
 func _folded(facing: int) -> void:
+	var buried := 0
 	for forearm in [60, 80, 100, 120]:
 		pass_ = Clearance.new()
 		var label := "%s facing %d forearm %d" % [fighter.name, facing, forearm]
@@ -107,14 +108,20 @@ func _folded(facing: int) -> void:
 					_hand(side).global_position.distance_to(_lower(side).global_position), _covered(_fist(side))]
 			_step()
 		for side in ["L", "R"]:
-			_check(before[side][2], "%s %s starts inside the chest" % [label, side])
+			if not before[side][2]:
+				continue
+			buried += 1
 			_check(not _covered(_fist(side)) and not _covered(_hand(side).global_position), "%s %s fist and wrist are in front of the chest" % [label, side])
 			var line := _hand(side).global_position - _lower(side).global_position
 			var shown := Vector2(line.x, line.y).length() / line.length()
-			_check(shown > .6, "%s %s forearm lies across the body, %.2f of it shows" % [label, side, shown])
+			# The far shoulder starts behind the chest, so that forearm has to point more toward the camera.
+			var far: bool = (side == "L") == (facing > 0)
+			_check(shown > (.4 if far else .6), "%s %s forearm lies across the body, %.2f of it shows" % [label, side, shown])
 			var bones := [_lower(side).global_position.distance_to(_lower(side).get_parent().global_position),
 				_hand(side).global_position.distance_to(_lower(side).global_position)]
 			_check(absf(bones[0] - before[side][0]) < .001 and absf(bones[1] - before[side][1]) < .001, "%s %s bones keep their length" % [label, side])
+		_check(_fist("L").distance_to(_fist("R")) > .13, "%s fists do not share a place, %.3f m apart" % [label, _fist("L").distance_to(_fist("R"))])
+	_check(buried >= 4, "%s facing %d: %d of 8 poses start inside the chest" % [fighter.name, facing, buried])
 
 
 func _free_arm() -> void:

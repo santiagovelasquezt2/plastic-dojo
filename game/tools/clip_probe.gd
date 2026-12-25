@@ -225,7 +225,8 @@ func _drive() -> void:
 
 
 func _clear(dt: float) -> void:
-	if not fix or not is_instance_valid(arena):
+	# A frozen scene never resets the arms, so the lift would pile up in the photograph.
+	if not fix or not is_instance_valid(arena) or arena.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
 	for fighter: ActiveRagdollFighter in [p1, p2]:
 		if not is_instance_valid(fighter):
