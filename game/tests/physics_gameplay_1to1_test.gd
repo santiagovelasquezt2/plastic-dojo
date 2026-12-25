@@ -623,6 +623,10 @@ func _modes() -> void:
 			arena.mode_name = "Dodgeball"
 			arena.get_node("Glade/SpawnP1").position = Vector3(.2,.02,0)
 			arena.get_node("Glade/SpawnP2").position = Vector3(2.35,.18,0)
+			# A refill takes the open mark. Keep it on this flat lane for the
+			# rebound below instead of the upper deck.
+			for mark in ["P3","P4"]:
+				arena.get_node("Glade/Spawn"+mark).position = Vector3(2.35,.18,0)
 		else:
 			arena.select_stage(load("res://scenes/stages/windmill.tscn"))
 		lab.add_child(arena)
@@ -838,7 +842,9 @@ func _duel(label: String, spec: Array, side: int, lane: int, complete: Array) ->
 		a.press(&"jump")
 		b.press(&"jump")
 		await _ticks(17*step)
-	a.chi = 5 if spec[3] >= 16 else 1
+	# Chi moves start with full orbs. The slam row is the charged one.
+	var spends: bool = label == "slam" or spec[3] >= 16
+	a.chi = 5 if spends else 1
 	a.press(move)
 	var active := -1
 	var hit := -1
@@ -886,7 +892,7 @@ func _duel(label: String, spec: Array, side: int, lane: int, complete: Array) ->
 		var outer := reach + (0.22 if move==&"grab" else 0.145)
 		_record(id+"reach", absf(outer-lengths[label]) <= 0.2*lengths[label], outer, [lengths[label],0.2])
 	_record(id+"contact", hit>=0 and hit>=active and b.health==100-spec[3] and finite,[hit,b.health,reach],100-spec[3])
-	if spec[3] < 16 and move != &"grab":
+	if not spends and move != &"grab":
 		_record(id+"gain",a.chi==1 and is_equal_approx(a.taunt_charge,0.30) and side*chord.x>0,[a.chi,a.taunt_charge,chord],"0.30 orb, forward")
 	if side==1:
 		match label:

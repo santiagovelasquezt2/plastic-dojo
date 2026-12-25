@@ -394,58 +394,94 @@ class Link extends RigidBody3D:
 			var fighter := get_parent() as ActiveRagdollFighter
 			var delta := offset - pose.basis * pivot
 			var near_floor := fighter.grounded and delta.y < 0.0 and pose.origin.y + delta.y < fighter._ground_y
+			# Grabbed and carrying pairs follow the grip joint (throw and carry
+			# poses press limbs toward the floor), so they keep the plain shift.
+			if not is_instance_valid(fighter.grip) and fighter.held_by == null and fighter.carrying == null:
+				_seat(state, parent_state, pose, angle - clamped)
+				return
 			var spine_down := (fighter.knocked_down or (fighter._getup_clip != &"" and fighter._getup_clock < 10)) and near_floor and name in [&"Head", &"Torso"]
 			if not fighter._throw_flight and not spine_down and not (fighter._throw_roll and fighter._getup_clock < 10):
-				# FT-1: always enforce the angular stop/knee clamp, then guard
-				# the origin shift and rotated capsule bottom tip against
-				# entering a solid floor or active one-way deck.
-				# Grabbed/carrying pairs follow the grip joint (throw & carry
-				# poses legitimately press limbs toward the floor), so keep the
-				# original unguarded correction for them.
-				if is_instance_valid(fighter.grip) or fighter.held_by != null or fighter.carrying != null:
-					pose.origin += delta
-				else:
-					pose.origin += _safe_shift(state, pose, delta)
+				pose.origin += delta
 			state.transform = pose
 
-	func _safe_shift(state: PhysicsDirectBodyState3D, next_pose: Transform3D, shift: Vector3) -> Vector3:
-		var space := state.get_space_state()
-		if space == null:
-			return shift
-		var mask := collision_mask & (WORLD | PLATFORM | ONE_WAY_SOLID)
-		if mask == 0:
-			return shift
-		var at := state.transform.origin
-		var excl: Array[RID] = [get_rid()]
-		for exc in get_collision_exceptions():
-			if exc is CollisionObject3D:
-				excl.append(exc.get_rid())
-		var query := PhysicsRayQueryParameters3D.new()
-		query.collision_mask = mask
-		query.exclude = excl
-		query.hit_back_faces = false
-		var applied := shift
-		if shift.length_squared() >= 1e-8:
-			query.from = at
-			query.to = at + shift.normalized() * (shift.length() + 0.14)
-			if not space.intersect_ray(query).is_empty():
-				applied = Vector3.ZERO
-		var col := get_child(0) as CollisionShape3D
-		if col and col.shape is CapsuleShape3D:
-			var cap := col.shape as CapsuleShape3D
-			var half := cap.height * 0.5
-			var low_now: Vector3 = at + state.transform.basis.y * (-half if state.transform.basis.y.y >= 0.0 else half)
-			var next_origin := at + applied
-			var low_next: Vector3 = next_origin + next_pose.basis.y * (-half if next_pose.basis.y.y >= 0.0 else half)
-			var top_y := maxf(at.y, low_now.y) + 0.12
-			query.from = Vector3(low_next.x, top_y, low_next.z)
-			query.to = Vector3(low_next.x, low_next.y - 0.05, low_next.z)
-			var hit := space.intersect_ray(query)
-			if not hit.is_empty() and hit.normal.y > 0.55 and hit.position.y <= top_y:
-				var min_y: float = hit.position.y + cap.radius * 0.25
-				if low_next.y < min_y and hit.position.y <= maxf(at.y, low_now.y) + 0.08:
-					applied.y += min_y - low_next.y
-		return applied
+	# Hold the stop without opening a joint. Share the closing spin with the
+	# parent, seat this link on its pivot, and bring the links beyond it along.
+	# The whole body then shifts so its centre of mass stays where it was.
+	func _seat(state: PhysicsDirectBodyState3D, parent_state: PhysicsDirectBodyState3D, pose: Transform3D, past: float) -> void:
+		var fighter: ActiveRagdollFighter = get_parent() as ActiveRagdollFighter
+		var closing: float = state.angular_velocity.z - parent_state.angular_velocity.z
+		if closing * past > 0.0:
+			var impulse: float = closing / (1.0 / inertia.z + 1.0 / proximal.inertia.z)
+			state.angular_velocity -= Vector3.BACK * (impulse / inertia.z)
+			parent_state.angular_velocity += Vector3.BACK * (impulse / proximal.inertia.z)
+		var count: int = fighter._parts.size()
+		var states: Array[PhysicsDirectBodyState3D] = []
+		var was: Array[Transform3D] = []
+		var next: Array[Transform3D] = []
+		for part: RigidBody3D in fighter._parts:
+			var body_state: PhysicsDirectBodyState3D = PhysicsServer3D.body_get_direct_state(part.get_rid())
+			states.append(body_state)
+			was.append(body_state.transform)
+			next.append(body_state.transform)
+		var me: int = fighter._parts.find(self)
+		next[me].basis = pose.basis
+		var carried: Array[bool] = []
+		carried.resize(count)
+		carried.fill(false)
+		var drift: Vector3 = Vector3.ZERO
+		for i: int in range(me, count):
+			var up: int = fighter._parents[i]
+			if i != me and not carried[up]:
+				continue
+			carried[i] = true
+			var anchor: Vector3 = fighter._anchors[i]
+			next[i].origin = next[up] * (anchor - fighter._rest[up]) - next[i].basis * (anchor - fighter._rest[i])
+			drift += (next[i].origin - was[i].origin) * fighter._parts[i].mass
+		drift /= fighter._mass
+		for i: int in count:
+			next[i].origin -= drift
+		# Push the body back out of any surface a limb end was carried through.
+		# A thrown body skips this: hands that meet the wall first would hold
+		# the trunk short of its slam.
+		var space: PhysicsDirectSpaceState3D = state.get_space_state()
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+		query.collision_mask = collision_mask & (WORLD | PLATFORM | ONE_WAY_SOLID)
+		var skip: Array[RID] = [get_rid()]
+		for other: PhysicsBody3D in get_collision_exceptions():
+			skip.append(other.get_rid())
+		query.exclude = skip
+		var out: Vector3 = Vector3.ZERO
+		for i: int in (0 if fighter._throw_flight else count):
+			var capsule: CapsuleShape3D = (fighter._parts[i].get_child(0) as CollisionShape3D).shape as CapsuleShape3D
+			var half: float = capsule.height * 0.5 - capsule.radius
+			for end: float in [-half, half]:
+				var from: Vector3 = was[i] * Vector3(0, end, 0)
+				var to: Vector3 = next[i] * Vector3(0, end, 0)
+				var travel: Vector3 = to - from
+				if travel.length_squared() < 1e-6:
+					continue
+				query.from = from
+				query.to = to + travel.normalized() * capsule.radius
+				var hit: Dictionary = space.intersect_ray(query)
+				if hit.is_empty():
+					continue
+				var normal: Vector3 = hit.normal
+				var depth: float = capsule.radius - normal.dot(to - hit.position)
+				# Undo only what this correction added, never an older overlap.
+				depth = minf(depth, -normal.dot(travel))
+				if depth > normal.dot(out):
+					# Wedged between two surfaces: no shift clears both. Turn the
+					# link in place and let the joint solver draw it back.
+					if normal.dot(out) < -0.001:
+						state.transform = Transform3D(pose.basis, was[me].origin)
+						return
+					out += normal * (depth - normal.dot(out))
+		out.z = 0.0
+		for i: int in count:
+			next[i].origin += out
+			states[i].transform = next[i]
+			if i != me:
+				fighter._parts[i].global_transform = next[i]
 
 
 func _part(id: StringName, x: int, y: float, length_px: float, radius: float, kg: float,

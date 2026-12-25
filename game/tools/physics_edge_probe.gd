@@ -131,6 +131,7 @@ func _joints(f: ActiveRagdollFighter) -> Array:
 	var gap := 0.0
 	var over := 0.0
 	var who := &""
+	var bent := ""
 	for i in f._parts.size():
 		var p: int = f._parents[i]
 		if p < 0:
@@ -146,9 +147,13 @@ func _joints(f: ActiveRagdollFighter) -> Array:
 		var angle := parent.global_basis.x.signed_angle_to(child.global_basis.x, Vector3.BACK)
 		if child.knee:
 			angle *= f.facing
-			over = maxf(over, rad_to_deg(angle) - 8.0)
-		over = maxf(over, rad_to_deg(absf(angle) - child.limit))
-	return [gap, over, who]
+			if rad_to_deg(angle) - 8.0 > over:
+				over = rad_to_deg(angle) - 8.0
+				bent = "%s forward facing %d" % [child.name, f.facing]
+		if rad_to_deg(absf(angle) - child.limit) > over:
+			over = rad_to_deg(absf(angle) - child.limit)
+			bent = child.name
+	return [gap, over, who, bent]
 
 
 func _com(f: ActiveRagdollFighter) -> Vector3:
@@ -204,6 +209,7 @@ func _watch(label: String, all: Array) -> void:
 	var deep_ticks := 0
 	var gap := 0.0
 	var over := 0.0
+	var over_note := ""
 	var gap_part := &""
 	var gap_at := 0
 	var gap_ticks := 0
@@ -234,7 +240,9 @@ func _watch(label: String, all: Array) -> void:
 				var bend := rad_to_deg(child.proximal.global_basis.x.signed_angle_to(child.global_basis.x, Vector3.BACK))
 				print("TRACE|%d|%s|%d|%s gap=%.3f bend=%.1f spin=%.1f/%.1f grounded=%s clip=%s" % [hz, label, tick, j[2], j[0],
 						bend, child.angular_velocity.z, child.proximal.angular_velocity.z, f.grounded, f._motion.clip if f._motion else &""])
-			over = maxf(over, j[1])
+			if j[1] > over:
+				over = j[1]
+				over_note = "%s@%.0f" % [j[3], tick * 60.0 / hz]
 			for body: RigidBody3D in f._parts:
 				finite = finite and body.global_position.is_finite()
 				fast = maxf(fast, body.linear_velocity.length())
@@ -251,7 +259,7 @@ func _watch(label: String, all: Array) -> void:
 		if tick >= 4 * hz:
 			tail = maxf(tail, v.length())
 	var f: ActiveRagdollFighter = all[0]
-	print("EDGE|%d|%s|deep=%.3f %s ticks=%.1f gap=%.3f %s at=%.0f open_f60=%.0f over=%.1f fastest=%.1f vx=%.2f..%.2f vy=%.2f..%.2f travel=%.2f end=(%.2f,%.2f) up=%s up_f60=%.0f still_f60=%.0f tail=%.2f finite=%s" % [
-			hz, label, deep, part, deep_ticks * 60.0 / hz, gap, gap_part, gap_at * 60.0 / hz, gap_ticks * 60.0 / hz, over, fast, low.x, high.x, low.y, high.y,
+	print("EDGE|%d|%s|deep=%.3f %s ticks=%.1f gap=%.3f %s at=%.0f open_f60=%.0f over=%.1f %s fastest=%.1f vx=%.2f..%.2f vy=%.2f..%.2f travel=%.2f end=(%.2f,%.2f) up=%s up_f60=%.0f still_f60=%.0f tail=%.2f finite=%s" % [
+			hz, label, deep, part, deep_ticks * 60.0 / hz, gap, gap_part, gap_at * 60.0 / hz, gap_ticks * 60.0 / hz, over, over_note, fast, low.x, high.x, low.y, high.y,
 			_com(f).x - start.x, f.pelvis.global_position.x, f.pelvis.global_position.y, up,
 			up_at * 60.0 / hz, still_at * 60.0 / hz, tail, finite])
