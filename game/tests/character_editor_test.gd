@@ -34,6 +34,74 @@ func _press(button: JoyButton) -> void:
 	root.push_input(event)
 
 
+# The prompts the screen draws under the current page, left to right.
+func _footer(editor: Editor) -> String:
+	var row := PackedStringArray()
+	for entry: Array in editor.footer():
+		row.append("%d %s %s" % [entry[0], entry[1], entry[2]])
+	return "|".join(row)
+
+
+# cOZJkHw1MEw 515 s: a large cropped bust on each side of the slot list. The
+# left head is centred near (150, 231) and the right near (1163, 251) at
+# 1280 x 720, and each face is some 150 px wide. The bounding box of the
+# turned head mesh is then about 300 px wide (the former full figures: 70).
+func _check_busts(editor: Editor) -> void:
+	var items := editor.get_node("Tiles/Items")
+	_check(items.get_child_count() == 2, "two busts beside the slot list")
+	var view := editor.get_node("Tiles") as SubViewport
+	var camera := view.get_camera_3d()
+	var shown := Editor.BUST_VIEW.size.x / view.size.x # The page draws the top of this viewport.
+	for i in items.get_child_count():
+		var bust := items.get_child(i) as Node3D
+		var face := bust.get_node("Pelvis/Torso/Head/PaintedFace") as MeshInstance3D
+		var box := face.global_transform * face.get_aabb()
+		var centre := camera.unproject_position(box.get_center()) * shown + Editor.BUST_VIEW.position
+		_check(centre.distance_to([Vector2(150, 231), Vector2(1163, 251)][i]) < 3, "bust %d head at %s" % [i, centre])
+		var low := camera.unproject_position(box.position) * shown
+		var high := camera.unproject_position(box.end) * shown
+		_check(absf(high.x - low.x) > 250 and absf(high.x - low.x) < 340, "bust %d head box width %.0f" % [i, absf(high.x - low.x)])
+		var feet := camera.unproject_position(bust.global_position).y * shown + Editor.BUST_VIEW.position.y
+		_check(feet > Editor.BUST_VIEW.end.y + 200, "bust %d is cropped above the waist" % i)
+		# The stock material shows the occlusion bake as red and yellow paint.
+		for mesh: MeshInstance3D in bust.find_children("*", "MeshInstance3D", true, false):
+			if mesh.get_active_material(0):
+				_check(mesh.material_override is ShaderMaterial, "bust %d studio finish on %s" % [i, mesh.name])
+
+
+# Footer rows as the reference frames show them: the left edge of each glyph at
+# 1280 x 720, the glyph and the label. cOZJkHw1MEw (Circle selects) shows the
+# slot row at 515 s, the parts row at 523 s and the same parts row under the
+# exit choices at 574 s. rACwTMDssIE 263 s (Cross selects) has the same
+# columns and labels with the two glyphs exchanged.
+func _check_footers() -> void:
+	var pads := root.get_node("Pads")
+	pads.simulate_connect(0, "DualSense")
+	pads.simulate_button(0, JOY_BUTTON_DPAD_UP, true) # The last device used sets the glyph family.
+	pads.simulate_button(0, JOY_BUTTON_DPAD_UP, false)
+	var editor := _open()
+	editor.show_slots()
+	for circle in [true, false]:
+		pads.swap_confirm_back = circle
+		var select := "east" if circle else "south"
+		var cancel := "south" if circle else "east"
+		_check(editor.page == Editor.Page.SLOTS, "footer: slot page")
+		var slots := "496 %s Back|726 %s Select" % [cancel, select]
+		_check(_footer(editor) == slots, "slot footer: " + _footer(editor))
+		editor.accept()
+		editor.accept()
+		var parts := "49 l1 Previous|319 r1 Next|603 %s Select|808 %s Back|1012 west Rewards" % [select, cancel]
+		_check(editor.page == Editor.Page.PARTS and _footer(editor) == parts, "parts footer: " + _footer(editor))
+		editor.back()
+		_check(editor.page == Editor.Page.EXIT and _footer(editor) == parts, "exit keeps the parts footer: " + _footer(editor))
+		editor.move_cursor(0, 1) # Exit without saving.
+		editor.accept()
+	editor.free()
+	pads.swap_confirm_back = false
+	pads.leave(0)
+	pads.simulate_disconnect(0)
+
+
 func _check_framing(editor: Editor) -> void:
 	var camera := editor.get_node("Preview").get_camera_3d() as Camera3D
 	var bounds := AABB()
@@ -122,6 +190,11 @@ func _run() -> void:
 
 		editor = _open()
 		_check(editor.slot == 4 and editor.parts == [5, 8, 0, 7, 11, 0, 0], "active slot survives reload")
+		editor.show_slots()
+		_check_busts(editor)
+		editor.accept()
+		editor.accept()
+		_check(editor.page == Editor.Page.PARTS, "slot opens")
 		editor.equip(0)
 		editor.back()
 		editor.move_cursor(0, 1)
@@ -132,8 +205,16 @@ func _run() -> void:
 			_check(editor.slot == i, "slot wrap")
 			if i < 4:
 				_check(editor.parts == Parts.PRESETS[i], "slot isolation")
-		_press(JOY_BUTTON_Y)
-		_check(editor.parts == Parts.PRESETS[4], "recall original Bao")
+		# The slot screen has Back and Select only (cOZJkHw1MEw 515 s, footer
+		# "Cross Back, Circle Select"). Triangle, Square and the shoulder
+		# buttons must leave the slot and its saved outfit alone.
+		for button in [JOY_BUTTON_Y, JOY_BUTTON_X, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+			_press(button)
+			_check(editor.page == Editor.Page.SLOTS and editor.slot == 4
+				and editor.parts == [5, 8, 0, 7, 11, 0, 0], "slot screen ignores button %d" % button)
+		editor.accept() # Select starts the flash.
+		editor.accept() # A second press skips to the parts.
+		_check(editor.page == Editor.Page.PARTS and editor.parts == [5, 8, 0, 7, 11, 0, 0], "Select opens the saved outfit")
 		_press(JOY_BUTTON_X)
 		_check(editor.page == Editor.Page.REWARDS, "rewards")
 		await process_frame
@@ -153,6 +234,7 @@ func _run() -> void:
 		editor = _open()
 		_check(editor.slot == 0 and editor.parts == Parts.PRESETS[0], "invalid preset fallback")
 		editor.free()
+		_check_footers()
 		_check(DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK, "temporary save cleanup")
 		print("[CHARACTER_EDITOR] Checked %d Hz" % rate)
 	if failures == 0:
