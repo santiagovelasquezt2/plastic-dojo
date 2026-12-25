@@ -40,6 +40,7 @@ const LANES := 16 # independent live props per mode sharing one arena
 const SEED := 1224
 const NAMES: Array[String] = ["fish", "ball"]
 const CLEARED := [.135, .24] # centre above a deck that counts as on it: just under the height at rest
+const PINCH := .05 # the temple bob squeezes a prop 9 mm into the floor for a tick; deeper is through it
 const TOP_SPEED := [15.0, 23.5]
 
 var hz: int
@@ -49,6 +50,7 @@ var rise := 0.0 # measured: standing jump, air jump, firefly
 var stand := 0.0 # measured: pelvis height over the floor
 var label := ""
 var space: PhysicsDirectSpaceState3D
+var pressed_through := 0 # falls through a one-way deck excused by a sail or other moving hazard
 var traps := {} # "stage|prop|reason|x|y" -> [count, example]
 var _point_query := PhysicsPointQueryParameters3D.new()
 
@@ -87,6 +89,7 @@ func _run() -> void:
 	_print_traps()
 	print("[SOAK_OBJ] %d Hz, %d passed, %d failed, %.1f s" % [hz, cases - failures, failures,
 			(Time.get_ticks_msec() - began) / 1000.0])
+	print("[SOAK_OBJ] %d falls through a one-way deck pressed by a moving hazard" % pressed_through)
 	if not failures:
 		print("[SOAK_OBJ] PASS %d cases" % cases)
 	quit(int(failures > 0))
@@ -342,6 +345,41 @@ func _pressed(prop: RigidBody3D, core: Shape3D) -> bool:
 	return not space.intersect_shape(query, 1).is_empty()
 
 
+## Notes in lane.fault when the prop has gone down through a floor on its way to at.
+func _watch_floor(lane: Dictionary, at: Vector3, core: Shape3D) -> void:
+	var last: Vector3 = lane.last
+	# A prop thrown up at a one-way deck may poke through and drop back. It is on the
+	# deck once it has lain there, or once its centre has cleared the top by about the
+	# height it rests at. A sail that catches it there may press it through.
+	if last != at and at.y > last.y and not _cast(at, last, 2).is_empty():
+		lane.crest = -INF
+		lane.rested = null
+	lane.crest = maxf(lane.crest, at.y)
+	lane.still = lane.still + 1 if at.distance_to(last) * hz < .3 else 0
+	if lane.still >= hz / 15:
+		var under := _cast(at, at + Vector3.DOWN * .4, 2)
+		if not under.is_empty():
+			lane.rested = under.collider
+	var crossed := _cast(last, at, 3) if last != at else {}
+	if not crossed.is_empty() and crossed.normal.y > .5 and at.y < last.y and lane.crossing.is_empty() \
+			and not _cast(Vector3(at.x, last.y, 0), at, 3).is_empty():
+		var one_way: bool = crossed.collider.is_in_group(&"one_way_platform")
+		var on_it: bool = lane.rested == crossed.collider or lane.crest - crossed.position.y >= CLEARED[lane.kind]
+		if not one_way or on_it:
+			if one_way and _pressed(lane.mode.prop, core):
+				pressed_through += 1
+				print("[SOAK_OBJ] %s: %s pressed through %s at %s by a moving hazard" % [
+						label, NAMES[lane.kind], crossed.collider.name, crossed.position])
+			else:
+				lane.crossing = {y = crossed.position.y, age = lane.age,
+						text = "passed down through floor %s at %s" % [crossed.collider.name, crossed.position]}
+	if not lane.crossing.is_empty():
+		if at.y > lane.crossing.y:
+			lane.crossing = {}
+		elif lane.fault == "" and (lane.crossing.y - at.y > PINCH or lane.age - lane.crossing.age >= hz / 6):
+			lane.fault = lane.crossing.text
+
+
 ## Every live hazard, deck and wall of the stage with many loose props at once.
 func _soak(index: int, stage: String, roofs: bool) -> void:
 	var arena := _arena("Capture the Fish", stage, roofs)
@@ -407,7 +445,7 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 			if lane.age < 0:
 				# A throw carries its owner (goals and hits are live), a drop does not.
 				mode._release(job.velocity, 0 if job.mode > 0 else -1)
-				lane.merge({age = 0, last = job.at, anchor = job.at, quiet = 0, buried = 0, fault = "", crest = INF, crossing = {}}, true)
+				lane.merge({age = 0, last = job.at, anchor = job.at, quiet = 0, buried = 0, fault = "", crest = INF, crossing = {}, still = 0, rested = null}, true)
 				continue
 			lane.age += 1
 			var before := prop.global_position
@@ -417,34 +455,18 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 			var is_reset: bool = mode.carrier < 0 and at != before
 			if is_reset:
 				resets[kind] += 1
+				# The reset must not hide a fall through the floor that led to it.
+				_watch_floor(lane, before, cores[kind])
+				if lane.fault == "" and not lane.crossing.is_empty():
+					lane.fault = lane.crossing.text
 				if mode.thrower != -1 or prop.freeze or (kind == 1 and (prop.armed and mode.is_armed())):
 					verdict = "dirty state after reset"
 			elif not at.is_finite() or not prop.linear_velocity.is_finite():
 				verdict = "non-finite"
 			else:
-				var last: Vector3 = lane.last
 				if absf(at.z) > .05 and lane.fault == "":
 					lane.fault = "left z=0 (%.2f)" % at.z
-				# A prop thrown up at a one-way deck may poke through and drop back. It is
-				# on the deck only once its centre has cleared the top by about the height
-				# it rests at. A sail that catches it there may press it through.
-				if last != at and at.y > last.y and not _cast(at, last, 2).is_empty():
-					lane.crest = -INF
-				lane.crest = maxf(lane.crest, at.y)
-				var crossed := _cast(last, at, 3) if last != at else {}
-				if not crossed.is_empty() and crossed.normal.y > .5 and at.y < last.y and lane.crossing.is_empty() \
-						and not _cast(Vector3(at.x, last.y, 0), at, 3).is_empty():
-					var one_way: bool = crossed.collider.is_in_group(&"one_way_platform")
-					if not one_way or lane.crest - crossed.position.y >= CLEARED[kind] and not _pressed(prop, cores[kind]):
-						lane.crossing = {y = crossed.position.y, age = lane.age,
-								text = "passed down through floor %s at %s" % [crossed.collider.name, crossed.position]}
-				# The temple bob can pinch it a few millimetres into the floor for a tick.
-				# Through means that it stays under.
-				if not lane.crossing.is_empty():
-					if at.y > lane.crossing.y:
-						lane.crossing = {}
-					elif lane.age - lane.crossing.age >= hz / 6 and lane.fault == "":
-						lane.fault = lane.crossing.text
+				_watch_floor(lane, at, cores[kind])
 				lane.buried = lane.buried + 1 if _inside(at, 1) else 0
 				if lane.buried == hz / 6 and lane.fault == "":
 					lane.fault = "centre inside solid at %s" % at
@@ -552,26 +574,37 @@ func _takeable(arena: Node, reach: Array[Vector2], after: String) -> void:
 			after, at.x, at.y, still, gap, mode.origin.x, mode.origin.y])
 	if not still or gap > GRAB:
 		return
-	var fighter = await _on_his_feet(arena)
-	at = prop.global_position
+	# A sail can sweep the very spot. Being floored by it is no failed pick-up: get up and
+	# try again. Any other refusal is.
+	var fighter: Node
+	var got := false
 	var spot := Vector2.ZERO
-	var best := INF
-	for p in reach:
-		var d := Vector2(at.x - p.x, at.y - p.y - stand).length()
-		if d < best:
-			best = d
-			spot = p
-	var shift: Vector3 = Vector3(spot.x, spot.y + stand, 0) - fighter.pelvis.global_position
-	for part: RigidBody3D in fighter.bodies.values():
-		part.global_position += shift
-		part.linear_velocity = Vector3.ZERO
-		part.reset_physics_interpolation()
-	fighter._prev_pelvis_y = INF
-	await physics_frame
-	var got: bool = mode.handle_input(0, &"grab", Vector2.ZERO)
-	_check(got and mode.carrier == 0, "%s: real grab from (%.2f, %.2f) failed, prop (%.2f, %.2f) pelvis %s action=%s" % [
-			after, spot.x, spot.y, prop.global_position.x, prop.global_position.y,
-			fighter.pelvis.global_position, fighter.action])
+	var tries := 0
+	while true:
+		tries += 1
+		fighter = await _on_his_feet(arena)
+		at = prop.global_position
+		var best := INF
+		for p in reach:
+			var d := Vector2(at.x - p.x, at.y - p.y - stand).length()
+			if d < best:
+				best = d
+				spot = p
+		var shift: Vector3 = Vector3(spot.x, spot.y + stand, 0) - fighter.pelvis.global_position
+		for part: RigidBody3D in fighter.bodies.values():
+			part.global_position += shift
+			part.linear_velocity = Vector3.ZERO
+			part.reset_physics_interpolation()
+		fighter._prev_pelvis_y = INF
+		await physics_frame
+		got = mode.handle_input(0, &"grab", Vector2.ZERO)
+		if got or tries == 5 or not (fighter.knocked_down or fighter.health <= 0):
+			break
+	_check(got and mode.carrier == 0, "%s: real grab from (%.2f, %.2f) failed, prop (%.2f, %.2f) pelvis %s action=%s down=%s stun=%s hp=%d carrier=%d tries=%d" % [
+			after, spot.x, spot.y, prop.global_position.x, prop.global_position.y, fighter.pelvis.global_position,
+			fighter.action, fighter.knocked_down, fighter.in_hitstun(), fighter.health, mode.carrier, tries])
+	if tries > 1:
+		print("[SOAK_OBJ] %s: %s took %d tries, floored by a hazard" % [label, after, tries])
 	mode.reset_prop()
 	await physics_frame
 
