@@ -49,8 +49,8 @@ const LOAD_TURN_DAMP := 48.0
 const LOAD_TURN_MAX := 260.0  # rad/s^2
 const LOAD_BRACE := 460.0  # 1/s^2, waist and neck of the held body
 const LOAD_BRACE_DAMP := 30.0
-const LOAD_HIP := 160.0  # 1/s^2, soft: the legs still trail and swing
-const LOAD_HIP_DAMP := 14.0
+const LOAD_HIP := 70.0  # 1/s^2, soft: the legs still trail and swing
+const LOAD_HIP_DAMP := 9.0
 const AIM_RATE := 12.0  # rad/s of right-stick aim during a wind-up
 # Lead upper/lower and rear upper/lower arm, world degrees, with the rim in both hands.
 const POT_HOLD: Array[float] = [-76.0, -206.0, 75.0, 205.0]
