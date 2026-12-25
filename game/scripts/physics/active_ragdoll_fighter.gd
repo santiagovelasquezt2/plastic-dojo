@@ -3505,6 +3505,8 @@ func _pose() -> Array[float]:
 			elif _throw_take == 0:
 				# The eight-tick release stays on the calibrated window.
 				var hold := CRATE_HOLD if held_prop and held_prop.kind == &"crate" else POT_HOLD
+				if held_prop:
+					_lead_palm(held_prop)
 				return _oriented(Combat.sling(frame, aim, hold))
 			elif _throw_take == 1:
 				# Q6 3367–72. Draw behind the near shoulder, extend past
@@ -3901,6 +3903,19 @@ func _apply_scoop(angles: Array[float]) -> void:
 		if i in [3, 4, 7, 8] and is_instance_valid(held_prop):
 			continue
 		angles[i] = lerp_angle(angles[i], low[i], fold)
+
+
+## Both palms are on the load. After a turn it still hangs from the pickup arm,
+## which is folded across the chest and cannot draw back, so the other takes it.
+func _lead_palm(prop: WeaponProp) -> void:
+	var palm := bodies.LowerArmL if facing > 0 else bodies.LowerArmR
+	if prop._hand == palm or not is_instance_valid(prop.grip):
+		return
+	prop._hand = palm
+	prop.grip.node_a = NodePath()
+	prop.global_position = palm.to_global(Vector3.DOWN * 21 * PX)
+	prop.linear_velocity = palm.linear_velocity
+	prop.grip.node_a = prop.grip.get_path_to(palm)
 
 
 func _lifting_prop() -> bool:

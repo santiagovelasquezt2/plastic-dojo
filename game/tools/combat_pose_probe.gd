@@ -111,7 +111,8 @@ func _row(t: int, id: int, who: ActiveRagdollFighter, prop: WeaponProp) -> void:
 	for part: StringName in PARTS:
 		values.append("%d" % roundi(wrapf(rad_to_deg(who.bodies[part].global_rotation.z) * who.facing, -180, 180)))
 	var hip := who.pelvis.global_position
-	var load_at := (prop.global_position - hip) * Vector3(who.facing, 1, 1) if prop else Vector3.ZERO
+	# The body origin is the palm pin. The shell and hull hang off it.
+	var load_at: Vector3 = (prop.get_node("Collision").global_position - hip) * Vector3(who.facing, 1, 1) if prop else Vector3.ZERO
 	print("[POSE] %d,%d,%s,%.1f,%d,%.3f,%.3f,%.3f,%s,%.2f,%.2f,%d" % [t, id, who.action if who.action else &"-", who.frame,
 		who.facing, hip.x, hip.y, hip.y - who._ground_y, ",".join(values), load_at.x, load_at.y,
 		int(prop != null and prop.holder == who)])
