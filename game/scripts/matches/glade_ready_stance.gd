@@ -196,11 +196,14 @@ func _block_hands(fighter: ActiveRagdollFighter, dt: float) -> void:
 
 # Paint the open hands with whatever the fists wear. Boxing gloves and claws
 # keep their own shape. Cuffs and wraps sit on the wrist, clear of the fingers.
+# An editor glove's Cover is a fingerless glove moulded to the closed fist: the
+# open palm wears its paint instead. A Cover that ends at the wrist stays on.
 func _fit_palms() -> void:
 	var source := OPEN_HANDS.instantiate()
 	for leg in _legs:
 		var skin: MeshInstance3D
 		var glove: MeshInstance3D
+		var studs: Array[MeshInstance3D] = []
 		var extra := false
 		for part in leg.hand.get_children():
 			var label := String(part.name)
@@ -208,6 +211,11 @@ func _fit_palms() -> void:
 				skin = part
 			elif label.begins_with("Glove"):
 				glove = part
+			elif label.begins_with("Cover"):
+				if part.get_aabb().position.y < -.1:
+					glove = part
+			elif label.begins_with("Diamond"):
+				studs.append(part)
 			elif not (label.begins_with("WristBall") or label.contains("Cuff") or label.contains("Wrap")):
 				extra = true
 		if not skin or extra:
@@ -219,12 +227,12 @@ func _fit_palms() -> void:
 			part.owner = null
 			part.reparent(leg.hand, false)
 			var dress := glove if glove and (full or label == "Palm") else skin
-			part.material_override = dress.material_override
+			part.material_override = dress.material_override if dress.material_override else dress.get_active_material(0)
 			part.layers = dress.layers
 			part.cast_shadow = dress.cast_shadow
 			part.hide()
 			_palms.append(part)
-		for part: MeshInstance3D in [skin, glove]:
+		for part: MeshInstance3D in [skin, glove] + studs:
 			if part and part.visible:
 				_fists.append(part)
 	source.free()

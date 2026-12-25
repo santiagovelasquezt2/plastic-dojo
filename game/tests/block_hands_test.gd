@@ -29,7 +29,7 @@ func _expect(rig: Node3D, open: bool, label: String) -> void:
 	for side: String in ["L", "R"]:
 		var hand := rig.find_child("Hand" + side, true, false) as Node3D
 		_check(_shown(hand, ["Palm", "Fingers"]) == (2 if open else 0), label + " open hand " + side)
-		_check((_shown(hand, ["Fist"]) == 0) == open, label + " fist " + side)
+		_check((_shown(hand, ["Fist", "Mitt"]) == 0) == open, label + " fist " + side)
 
 
 # The hand nearest the camera is raised, the far one stays low.
@@ -40,9 +40,11 @@ func _expect_raised(rig: Node3D, facing: int, label: String) -> void:
 	_check(lift > .03, label + " near hand only %.3f m above the far one" % lift)
 
 
-# A cuff or wraps leave the fingers free. A boxing glove has none to open.
+# Wraps, a wrist band or a fingerless glove leave the fingers free. The glove is
+# moulded to the fist, so its colour moves to the open palm. A boxing mitt has
+# no fingers to open.
 func _editor_hands() -> void:
-	for case: Array in [[3, true, "Cuff"], [6, true, "Wrap"], [11, false, "BoxingGlove"]]:
+	for case: Array in [[3, true, "Cover"], [4, true, "Cover"], [6, true, "Wrap"], [7, true, "Cover"], [11, false, "Mitt_leather"]]:
 		var arena := MATCH.instantiate()
 		arena.player_count = 2
 		var parts := [4, 6, case[0], 6, 1, 0, 5]
@@ -63,6 +65,14 @@ func _editor_hands() -> void:
 		await process_frame
 		_check(fighter.action == &"guard", label + " is not blocking")
 		_expect(rig, case[1], label)
+		if case[0] in [3, 4, 6, 7]:
+			for side: String in ["L", "R"]:
+				var bare := rig.find_child("Hand" + side, true, false) as Node3D
+				_check(_shown(bare, ["Cover", "Diamond"]) == (1 if case[0] == 7 else 0), label + " moulded glove " + side)
+				var palm := bare.get_node("Palm" + side) as MeshInstance3D
+				var fingers := bare.get_node("Fingers" + side) as MeshInstance3D
+				_check(palm.material_override != null and fingers.material_override != null, label + " painted " + side)
+				_check((palm.material_override == fingers.material_override) == (case[0] == 7), label + " palm wears the glove " + side)
 		# Turn round behind the shield. The arms swing across, never jump.
 		var faced := fighter.facing
 		fighter.set_aim(Vector2(-faced, 0))
