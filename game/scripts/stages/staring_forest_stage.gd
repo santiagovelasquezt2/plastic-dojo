@@ -157,20 +157,18 @@ class StageContacts extends Node:
 
 	func _physics_process(dt: float) -> void:
 		var stage := get_parent() as Node3D
-		var limit: float = stage.OPEN_LIMIT if &"OPEN_LIMIT" in stage else stage.kill_x
 		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
-			if f.get_world_3d() != stage.get_world_3d() or not f.can_process() or f.health <= 0:
+			if f.get_world_3d() != stage.get_world_3d() or not f.can_process():
 				continue
 			var p := f.pelvis.global_position
-			var local := stage.to_local(p)
-			if local.y < stage.kill_y or absf(local.x) > limit:
+			if f.health > 0 and Contacts.is_out(stage, p):
 				f._interrupt()
 				f.health = 0
 				f.impact.emit(true)
 				f.combat_cue.emit(&"ko", p)
 				continue
 
-			Contacts.sync_one_way_support(stage, f, false, true, dt)
+			Contacts.sync_one_way_support(stage, f, false, f.health > 0, dt)
 
 
 # Runs before the mode (priority 20) can score a tunnelled fighter.
@@ -182,9 +180,5 @@ class FloorRescue extends Node:
 		var stage := get_parent().get_parent() as Node3D
 		Contacts.contain_props(stage)
 		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
-			if f.get_world_3d() == stage.get_world_3d() and f.can_process() and f.health > 0:
-				# Below the kill height he has fallen, and the fall counts.
-				if stage.to_local(f.pelvis.global_position).y < stage.kill_y:
-					continue
-				if not Contacts.rescue_tunnelled(f):
-					Contacts.expel_limbs(f, dt)
+			if f.get_world_3d() == stage.get_world_3d() and f.can_process():
+				Contacts.guard_body(stage, f, dt)

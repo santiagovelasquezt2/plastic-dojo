@@ -216,8 +216,9 @@ func _check_not_scored(arena: Node3D) -> void:
 	_check(arena.mode.scores[0] == SCORE and arena.mode.scores[1] == SCORE,
 			"scores unchanged (%d/%d, were %d/%d)" %
 			[arena.mode.scores[0], arena.mode.scores[1], SCORE, SCORE])
-	_check(ring_outs == 0 and arena._reset_delay == 0,
-			"no ring-out declared (cues=%d reset_delay=%d)" % [ring_outs, arena._reset_delay])
+	_check(ring_outs == 0 and arena._reset_delay == 0 and arena._respawn_ticks[0] == 0,
+			"no ring-out declared (cues=%d reset_delay=%d refill=%d)" %
+			[ring_outs, arena._reset_delay, arena._respawn_ticks[0]])
 
 
 ## Watch 2 s after the rescue: clear of the floor, calm, and back on its feet.
@@ -380,19 +381,35 @@ func _case_staff(stage: String) -> void:
 	await _close(arena, note)
 
 
-## Control: the match still knocks out and scores by damage.
+## Control: the match still knocks out and scores by damage. Only the beaten seat
+## waits, and it refills after 3 s (5bfIZyc1oE0 B 7442-7622). The round goes on.
 func _case_damage_ko(stage: String) -> void:
 	var arena := await _open(stage, "control-damage-ko")
 	var f: Fighter = arena.fighters[0]
+	var other: Fighter = arena.fighters[1]
 	_precondition(f)
-	f.receive_hit(arena.fighters[1], f.health, Vector3(3, 2, 0), false)
+	f.receive_hit(other, f.health, Vector3(3, 2, 0), false)
 	await _ticks(3)
 	_check(f.health == 0, "damage knocks out (hp=%d)" % f.health)
 	_check(arena.mode.scores[0] == SCORE and arena.mode.scores[1] == SCORE + 1,
 			"attacker scores one (%d/%d)" % [arena.mode.scores[0], arena.mode.scores[1]])
-	# Each seat comes back by itself; the round goes on (main 788b91f4).
-	_check(arena._respawn_ticks[0] > 0 and arena._respawn_ticks[1] == 0, "only the knocked-out seat returns")
-	await _close(arena, "hp=%d scores %d/%d" % [f.health, arena.mode.scores[0], arena.mode.scores[1]])
+	_check(arena._respawn_ticks[0] > 0 and arena._respawn_ticks[1] == 0 and arena._reset_delay == 0,
+			"refill scheduled for this seat only (%s, reset %d)" % [arena._respawn_ticks, arena._reset_delay])
+	var waited := 3
+	var deepest := INF
+	while is_instance_valid(f) and arena.fighters[0] == f and waited < _seconds(4.0):
+		for part: RigidBody3D in f.bodies.values():
+			deepest = minf(deepest, part.global_position.y - _surface(part.global_position.x))
+		await physics_frame
+		waited += 1
+	_check(absf(waited / float(hz) - 3.0) < 0.05, "seat refilled after 3 s (%.3f s)" % (waited / float(hz)))
+	_check(arena.fighters[0].health == 100 and arena._respawn_ticks[0] == 0, "refilled at full health")
+	_check(arena.fighters[1] == other and other.health == 100 and arena._reset_delay == 0, "the other fighter plays on")
+	_check(deepest > 0.0, "beaten body stays above the floor (%.3f m)" % deepest)
+	_check(arena.mode.scores[0] == SCORE and arena.mode.scores[1] == SCORE + 1,
+			"scored once (%d/%d)" % [arena.mode.scores[0], arena.mode.scores[1]])
+	await _close(arena, "refill %.3f s, body clear by %.3f m, scores %d/%d" % [waited / float(hz), deepest,
+			arena.mode.scores[0], arena.mode.scores[1]])
 
 
 ## Control: leaving the stage sideways and falling is still a ring-out.
