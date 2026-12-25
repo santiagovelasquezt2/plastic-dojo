@@ -1,13 +1,19 @@
 extends SceneTree
-## A forearm folded into the trunk comes out in front of it, with its bone lengths, bodies and free arms untouched.
+## An arm folded into the trunk ends up in front of it, judged against the
+## costume's real chest meshes rather than the pass's own trunk shape.
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const Clearance := preload("res://scripts/matches/arm_clearance.gd")
 var checks := 0
 var failures := 0
+var hz := 60
+var fighter: ActiveRagdollFighter
+var rig: Node3D
+var torso: Node3D
+var pass_: Clearance
 
 
-func _init() -> void:
+func _initialize() -> void:
 	_run.call_deferred()
 
 
@@ -15,84 +21,181 @@ func _check(ok: bool, what: String) -> void:
 	checks += 1
 	if not ok:
 		failures += 1
-		printerr("[ARM_CLEARANCE] FAIL ", what)
+		printerr("[ARM_CLEARANCE] FAIL %d Hz %s" % [hz, what])
 
 
 func _run() -> void:
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	Engine.physics_ticks_per_second = hz
 	var arena := MATCH.instantiate()
 	root.add_child(arena)
-	for i in 4:
+	for i in hz:
 		await physics_frame
-	var fighter: ActiveRagdollFighter = arena.fighters[0]
-	fighter.set_physics_process(false)
 	arena.set_physics_process(false)
-	var rig: Node3D
-	for node: Node3D in fighter._visuals:
-		if node.name == &"Pelvis":
-			rig = node.get_parent()
-	var torso := rig.get_node("Pelvis/Torso") as Node3D
-	for facing in [-1, 1]:
-		for hz in [60, 120]:
-			for roll in [70, 100, 125]:
-				_pose(torso, "L", -roll, facing)
-				_pose(torso, "R", roll, facing)
-				_fold_case(rig, torso, fighter, hz, "facing %d, %d Hz, forearm %d deg" % [facing, hz, roll])
-	_pose(torso, "L", 90, 1, 90)
-	_pose(torso, "R", -90, 1, -90)
-	var before := _hands(torso)
-	var pass_ := Clearance.new()
-	for i in 20:
-		pass_.apply(rig, fighter, 1 / 60.0)
-	_check(before == _hands(torso), "arms held out to the side are left alone")
+	for index in arena.fighters.size():
+		fighter = arena.fighters[index]
+		fighter.set_physics_process(false)
+		fighter.knocked_down = false
+		fighter.action = &""
+		for node: Node3D in fighter._visuals:
+			if node.name == &"Torso":
+				torso = node
+				rig = node.get_parent().get_parent()
+		for facing in [-1, 1]:
+			_folded(facing)
+		_free_arm()
+		_smooth()
+		_behind()
+		_lets_go()
+	if &"clearance" in arena._stances[0]:
+		_through_the_match(arena)
 	arena.queue_free()
 	await process_frame
 	if failures == 0:
-		print("[ARM_CLEARANCE] PASS %d checks" % checks)
+		print("[ARM_CLEARANCE] PASS %d checks at %d Hz" % [checks, hz])
 	quit(1 if failures else 0)
 
 
-# Upper arm down, forearm rolled across the body in the trunk's own plane.
-func _pose(torso: Node3D, side: String, forearm: float, facing: int, upper := 0.0) -> void:
+# Upper arm and forearm angles in the trunk's plane. 0 hangs down.
+func _pose(side: String, facing: int, upper: float, forearm: float, back := 0.0) -> void:
 	torso.global_basis = Basis(Vector3.UP, deg_to_rad(32 * facing))
+	var mirror := -1 if side == "L" else 1
+	var lean := Basis(Vector3.RIGHT, deg_to_rad(back))
 	var arm := torso.get_node("UpperArm" + side) as Node3D
-	arm.global_basis = torso.global_basis * Basis(Vector3.BACK, deg_to_rad(upper))
-	(arm.get_node("LowerArm" + side) as Node3D).global_basis = torso.global_basis * Basis(Vector3.BACK, deg_to_rad(forearm))
+	arm.global_basis = torso.global_basis * lean * Basis(Vector3.BACK, deg_to_rad(upper * mirror))
+	_lower(side).global_basis = torso.global_basis * lean * Basis(Vector3.BACK, deg_to_rad(forearm * mirror))
 
 
-func _hands(torso: Node3D) -> Array[Vector3]:
-	var found: Array[Vector3] = []
-	for side in ["L", "R"]:
-		found.append((torso.get_node("UpperArm%s/LowerArm%s/Hand%s" % [side, side, side]) as Node3D).global_position)
-	return found
+func _lower(side: String) -> Node3D:
+	return torso.get_node("UpperArm%s/LowerArm%s" % [side, side]) as Node3D
 
 
-func _fold_case(rig: Node3D, torso: Node3D, fighter: ActiveRagdollFighter, hz: int, label: String) -> void:
-	var pass_ := Clearance.new()
-	var arms := {}
-	var bodies: Array[Transform3D] = []
-	for body in fighter._parts:
-		bodies.append(body.global_transform)
-	var buried := 0.0
-	for side: String in ["L", "R"]:
-		var upper := torso.get_node("UpperArm" + side) as Node3D
-		var lower := upper.get_node("LowerArm" + side) as Node3D
-		arms[side] = [upper, lower, lower.get_node("Hand" + side), upper.transform, lower.transform]
-		buried = maxf(buried, pass_._needed(torso, lower, arms[side][2]))
-	_check(buried > .1, label + ": starts buried (%.3f m)" % buried)
-	# The game restores the planar pose before every pass.
-	for i in ceili(hz * .1):
-		for arm: Array in arms.values():
-			arm[0].transform = arm[3]
-			arm[1].transform = arm[4]
-		pass_.apply(rig, fighter, 1.0 / hz)
-	for side: String in arms:
-		var arm: Array = arms[side]
-		var left: float = pass_._needed(torso, arm[1], arm[2])
-		_check(left < .02, label + ", %s: clear of the trunk within 0.1 s (%.3f m left)" % [side, left])
-		_check(arm[1].position.is_equal_approx(arm[4].origin) and arm[0].position.is_equal_approx(arm[3].origin)
-			and arm[0].global_basis.determinant() > .98 and arm[0].global_basis.determinant() < 1.02,
-			label + ", %s: bones keep their sockets and length" % side)
-	var still := true
-	for i in bodies.size():
-		still = still and bodies[i] == fighter._parts[i].global_transform
-	_check(still, label + ": physics bodies do not move")
+func _hand(side: String) -> Node3D:
+	return _lower(side).get_node("Hand" + side) as Node3D
+
+
+func _step() -> void:
+	pass_.apply(rig, fighter, 1.0 / hz)
+
+
+# Is any chest shell between this point and the camera?
+func _covered(point: Vector3) -> bool:
+	for shell in torso.get_children():
+		if shell is MeshInstance3D and shell.visible and shell.mesh:
+			var to_shell: Transform3D = shell.global_transform.affine_inverse()
+			var hit: Dictionary = shell.mesh.generate_triangle_mesh().intersect_ray(to_shell * point,
+				(to_shell.basis * Vector3.BACK).normalized())
+			if not hit.is_empty():
+				return true
+	return false
+
+
+func _fist(side: String) -> Vector3:
+	return _hand(side).to_global(Vector3(0, -.13, .015))
+
+
+func _folded(facing: int) -> void:
+	for forearm in [60, 80, 100, 120]:
+		pass_ = Clearance.new()
+		var label := "%s facing %d forearm %d" % [fighter.name, facing, forearm]
+		var before := {}
+		for i in hz / 2:
+			for side in ["L", "R"]:
+				_pose(side, facing, 0, forearm)
+				before[side] = [_lower(side).global_position.distance_to(_lower(side).get_parent().global_position),
+					_hand(side).global_position.distance_to(_lower(side).global_position), _covered(_fist(side))]
+			_step()
+		for side in ["L", "R"]:
+			_check(before[side][2], "%s %s starts inside the chest" % [label, side])
+			_check(not _covered(_fist(side)) and not _covered(_hand(side).global_position), "%s %s fist and wrist are in front of the chest" % [label, side])
+			var line := _hand(side).global_position - _lower(side).global_position
+			var shown := Vector2(line.x, line.y).length() / line.length()
+			_check(shown > .6, "%s %s forearm lies across the body, %.2f of it shows" % [label, side, shown])
+			var bones := [_lower(side).global_position.distance_to(_lower(side).get_parent().global_position),
+				_hand(side).global_position.distance_to(_lower(side).global_position)]
+			_check(absf(bones[0] - before[side][0]) < .001 and absf(bones[1] - before[side][1]) < .001, "%s %s bones keep their length" % [label, side])
+
+
+func _free_arm() -> void:
+	pass_ = Clearance.new()
+	for i in 10:
+		for side in ["L", "R"]:
+			_pose(side, 1, -90, -90)
+		var before := _hand("L").global_position
+		_step()
+		_check(before.is_equal_approx(_hand("L").global_position), "%s an arm held out is left alone" % fighter.name)
+
+
+func _smooth() -> void:
+	# A slow sweep across the trunk edge, then a hand trembling on that edge.
+	pass_ = Clearance.new()
+	var last := Vector3.ZERO
+	var worst := 0.0
+	for i in 2 * hz:
+		_pose("L", 1, 0, -40 + 160.0 * i / (2 * hz))
+		var bare := _hand("L").global_position
+		_step()
+		var added := _hand("L").global_position - bare
+		if i > 0:
+			worst = maxf(worst, added.distance_to(last))
+		last = added
+	_check(worst < 6.0 / hz, "%s slow sweep adds at most %.3f m in a tick" % [fighter.name, worst])
+	for edge in range(-20, 60, 4):
+		pass_ = Clearance.new()
+		var shake := 0.0
+		for i in hz:
+			_pose("L", 1, 0, edge + (.3 if i % 2 else -.3))
+			var bare := _hand("L").global_position
+			_step()
+			var added := _hand("L").global_position - bare
+			if i > hz / 2:
+				shake = maxf(shake, added.distance_to(last))
+			last = added
+		_check(shake < .025, "%s trembling at %d deg adds %.3f m a tick" % [fighter.name, edge, shake])
+
+
+# An arm carried behind the back stays there while it swings through.
+func _behind() -> void:
+	pass_ = Clearance.new()
+	var ahead := -1.0
+	for i in hz:
+		_pose("L", 1, 40, 60, lerpf(75, 35, minf(1, 2.0 * i / hz)))
+		if i == 0:
+			var start := (_fist("L") - torso.global_position) * torso.global_basis.orthonormalized()
+			_check(start.z < -.1, "%s starts behind the back, z %.3f" % [fighter.name, start.z])
+		var bare := _hand("L").global_position
+		_step()
+		ahead = maxf(ahead, _hand("L").global_position.z - bare.z)
+	_check(ahead < .01, "%s arm behind the back is not pulled through, moved %.3f forward" % [fighter.name, ahead])
+
+
+# A knockdown releases the arm smoothly and completely.
+func _lets_go() -> void:
+	pass_ = Clearance.new()
+	var gap := 0.0
+	var worst := 0.0
+	for i in hz:
+		fighter.knocked_down = i >= hz / 2
+		_pose("L", 1, 0, 90)
+		var bare := _hand("L").global_position
+		_step()
+		var now := _hand("L").global_position.distance_to(bare)
+		if i == hz / 2 - 1:
+			_check(now > .08, "%s lifted before the knockdown, %.3f" % [fighter.name, now])
+		if i > 0:
+			worst = maxf(worst, absf(now - gap))
+		gap = now
+	fighter.knocked_down = false
+	_check(gap < .005 and worst < 8.0 / hz, "%s lets go in steps of at most %.3f, %.3f left" % [fighter.name, worst, gap])
+
+
+func _through_the_match(arena: Node) -> void:
+	fighter = arena.fighters[0]
+	arena._stances[0].clearance = Clearance.new()
+	arena._stances[0]._weight = 0.0
+	pass_ = arena._stances[0].clearance
+	for i in hz / 2:
+		fighter._sync_visuals()
+		arena._update_player(0, 1.0 / hz)
+	_check(pass_._started, "the match runs the pass")

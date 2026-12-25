@@ -1,86 +1,126 @@
 extends RefCounted
 ## Last visual pass on the arms. The physics arms are planar, so an arm that
-## crosses the body has no depth of its own and would pass through the chest.
-## The original always carries it in front (rACw 122.456-123.056, 37 of 37 frames).
-## Lifts the forearm and fist toward the camera, only as far as the trunk needs,
-## and refits the elbow with the real bone lengths. Bodies and hitboxes do not move.
-## Hats are left alone: in the original a punch goes straight through the brim.
+## crosses the body has no depth of its own and sinks into the chest. No reference
+## frame studied shows that, and a turn carries both forearms in front of the
+## chest (rACw 122.64-122.74). Each arm gets the smallest lift toward the camera
+## that frees it: the elbow swings forward, the forearm stays across the body, and
+## the bone lengths hold.
+## Bodies and hitboxes do not move. Hats are left alone: in the original a punch
+## goes straight through the wearer's brim.
 
-const TRUNK := Vector2(.175, .125)       # Half width and depth, m. Chest shells are .18-.19 x .13.
-const SPAN := Vector4(-.30, -.18, .30, .42) # Fade in, full, full, fade out along the spine.
-const FOREARM := .045
+const TRUNK := Vector2(.175, .125) # Half width and depth, m.
+const MIDDLE := .08                # Centre and half height, chest to hips.
+const HALF := .32
+const FOREARM := .07
 const FIST := .075
-const RISE := 6.0                        # m/s. A crossing arm clears within three frames.
-const FALL := 3.0
+const REACH := .125                # Wrist to the middle of the fist.
+const REST := .004
+const RISE := 20.0                 # Smoothing rates, 1/s.
+const FALL := 6.0
+const LET_GO := 25.0
+# Poses with their own depth. They turn the shells, not the trunk node.
+const POSED: Array[StringName] = [&"taunt", &"victory", &"slam", &"meditate", &"lightning_ball"]
 
 var _lift := {"L": 0.0, "R": 0.0}
+var _way := {"L": 1.0, "R": 1.0} # +1 passes in front of the body, -1 behind it.
+var _started := false
 
 
 func apply(rig: Node3D, fighter: ActiveRagdollFighter, dt: float) -> void:
 	var torso := rig.get_node("Pelvis/Torso") as Node3D
+	# Limp, carried and posed fighters overlap in the original too.
+	var idle: bool = fighter.knocked_down or fighter.in_hitstun() or is_instance_valid(fighter.held_by) \
+		or is_instance_valid(fighter.carrying) or fighter.holding_prop or fighter.action in POSED
 	var prop := fighter.held_prop if is_instance_valid(fighter.held_prop) else null
 	var one_handed: bool = prop != null and prop.kind in [&"nunchaku", &"fish", &"shuriken"]
 	for side: String in _lift:
 		var upper := torso.get_node("UpperArm" + side) as Node3D
 		var lower := upper.get_node("LowerArm" + side) as Node3D
 		var hand := lower.get_node("Hand" + side) as Node3D
-		# A carried fighter hangs limp and does overlap in the original.
-		# Grips and carries place their hands themselves. A free hand is still ours.
-		var gripping: bool = is_instance_valid(fighter.carrying) or is_instance_valid(fighter.held_by) or (prop != null
-			and not (one_handed and prop._hand != fighter.bodies["LowerArm" + side]))
-		var want := 0.0 if gripping else _needed(torso, lower, hand)
-		_lift[side] = move_toward(_lift[side], want, dt * (RISE if want > _lift[side] else FALL))
-		if _lift[side] > .001 and not gripping:
-			_raise(upper, lower, hand, _lift[side])
-			# Foreshortening moves the hand over a thicker part of the trunk.
-			var left := _needed(torso, lower, hand) * minf(1.0, _lift[side] / maxf(want, .001))
-			if left > .001:
-				_raise(upper, lower, hand, left)
+		# A grip places its own hand. The free hand is still ours.
+		var grips: bool = prop != null and (not one_handed or prop._hand == fighter.bodies["LowerArm" + side])
+		var free := idle or grips
+		var arm: Array[Vector3] = [upper.global_position, lower.global_position, hand.global_position]
+		var want := 0.0 if free else _wanted(torso, arm, side)
+		if not _started:
+			_lift[side] = want
+		var rate := LET_GO if free else (RISE if absf(want) > absf(_lift[side]) else FALL)
+		_lift[side] = lerpf(_lift[side], want, 1.0 - exp(-rate * dt))
+		if absf(_lift[side]) > .001:
+			var moved := _place(arm, _lift[side])
+			upper.global_basis = _swing(arm[1] - arm[0], moved[1] - arm[0]) * upper.global_basis
+			lower.global_basis = _swing(hand.global_position - lower.global_position, moved[2] - moved[1]) * lower.global_basis
+	_started = true
 
 
-# How far the wrist must come forward for the forearm and fist to leave the trunk.
-func _needed(torso: Node3D, lower: Node3D, hand: Node3D) -> float:
-	var elbow := lower.global_position
-	var wrist := hand.global_position
-	var need := maxf(_exit(torso, wrist, FOREARM), _exit(torso, hand.to_global(Vector3(0, -.13, .015)), FIST))
-	for share in [.5, .75]:
-		need = maxf(need, _exit(torso, elbow.lerp(wrist, share), FOREARM) / share)
-	return minf(need, .38)
-
-
-# Distance from a point inside the trunk to its front surface, toward the camera.
-func _exit(torso: Node3D, point: Vector3, radius: float) -> float:
-	var frame := torso.global_basis.orthonormalized()
-	var at := (point - torso.global_position) * frame
-	var along := Vector3.BACK * frame
-	var size := TRUNK + Vector2(radius, radius)
-	var p := Vector2(at.x, at.z) / size
-	var d := Vector2(along.x, along.z) / size
-	var inside := 1.0 - p.length_squared()
-	if inside <= 0 or d.length_squared() < .01:
+## Smallest signed lift that frees the forearm and fist, or the best one found.
+func _wanted(torso: Node3D, arm: Array[Vector3], side: String) -> float:
+	var depth := _depth(torso, arm, 0.0)
+	if depth <= 0:
+		if absf(_lift[side]) < REST:
+			# Remember which side of the body a free arm is on. It never crosses through.
+			var fist := _local(torso, arm[2] + (arm[2] - arm[1]).normalized() * REACH)
+			_way[side] = -1.0 if fist.z < -.6 * TRUNK.y and absf(fist.x) < TRUNK.x else 1.0
 		return 0.0
-	var b := p.dot(d)
-	var reach := (-b + sqrt(b * b + d.length_squared() * inside)) / d.length_squared()
-	return reach * smoothstep(SPAN.x, SPAN.y, at.y) * (1.0 - smoothstep(SPAN.z, SPAN.w, at.y))
+	var best := 0.0
+	var low := 0.0
+	var high := -1.0
+	for i in range(1, 8):
+		var lift := i * .04
+		var now := _depth(torso, arm, lift * _way[side])
+		if now < depth:
+			depth = now
+			best = lift
+		if now <= 0:
+			high = lift
+			break
+		low = lift
+	if high < 0:
+		return best * _way[side]
+	for i in 5:
+		var half := (low + high) * .5
+		if _depth(torso, arm, half * _way[side]) > 0:
+			low = half
+		else:
+			high = half
+	return high * _way[side]
 
 
-# Swing the upper arm forward first so the forearm still lies across the chest,
-# as in rACw 122.689. Only what the elbow cannot give is taken by the forearm.
-func _raise(upper: Node3D, lower: Node3D, hand: Node3D, lift: float) -> void:
-	var arm := lower.global_position - upper.global_position
-	var forearm := hand.global_position - lower.global_position
-	var raised := _forward(arm, lift, .8)
-	upper.global_basis = _swing(arm, raised) * upper.global_basis
-	lower.global_basis = _swing(hand.global_position - lower.global_position,
-		_forward(forearm, lift - (raised.z - arm.z), .9)) * lower.global_basis
+# Above zero while any part of the lifted forearm or fist is inside the trunk.
+func _depth(torso: Node3D, arm: Array[Vector3], lift: float) -> float:
+	var moved := _place(arm, lift)
+	var bone := moved[2] - moved[1]
+	var deepest := _inside(_local(torso, moved[2] + bone.normalized() * REACH), FIST)
+	for share: float in [.3, .65, 1.0]:
+		deepest = maxf(deepest, _inside(_local(torso, moved[1] + bone * share), FOREARM))
+	return deepest
 
 
-# Same length, `gain` further forward, up to `most` of the bone's length.
+func _local(torso: Node3D, point: Vector3) -> Vector3:
+	return (point - torso.global_position) * torso.global_basis.orthonormalized()
+
+
+func _inside(at: Vector3, radius: float) -> float:
+	return 1.0 - (at.x / (TRUNK.x + radius)) ** 2 - (at.z / (TRUNK.y + radius)) ** 2 \
+		- ((at.y - MIDDLE) / (HALF + radius)) ** 4
+
+
+# Shoulder, elbow and wrist once the arm is lifted. The upper arm swings forward
+# first, so the forearm keeps lying across the body and only adds what is missing.
+func _place(arm: Array[Vector3], lift: float) -> Array[Vector3]:
+	var upper := arm[1] - arm[0]
+	var raised := _forward(upper, lift, .85)
+	var forearm := _forward(arm[2] - arm[1], lift - (raised.z - upper.z), .9)
+	return [arm[0], arm[0] + raised, arm[0] + raised + forearm]
+
+
+# The same bone with `gain` more depth, up to `most` of its length.
 func _forward(bone: Vector3, gain: float, most: float) -> Vector3:
 	var length := bone.length()
-	var z := maxf(bone.z, minf(bone.z + gain, length * most))
+	var z := maxf(bone.z, minf(bone.z + gain, length * most)) if gain > 0 \
+		else minf(bone.z, maxf(bone.z + gain, -length * most))
 	var flat := Vector3(bone.x, bone.y, 0)
-	if flat.length_squared() < 1e-6:
+	if flat.length() < .001:
 		flat = Vector3.DOWN
 	return flat.normalized() * sqrt(maxf(0, length * length - z * z)) + Vector3.BACK * z
 
