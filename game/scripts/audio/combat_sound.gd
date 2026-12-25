@@ -83,7 +83,6 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 						event = &"low_contact"
 					elif event == &"punch_light" and point.y >= victim.bodies.Head.global_position.y - .1:
 						event = &"head_contact"
-			_foley(kind, event, ctx)
 			bank.play_event(event, ctx)
 		&"hit":
 			# A held slam has no separate damage signal. Generic prop flashes
@@ -134,36 +133,13 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 			bank.play_event(&"lightning_zap", ctx)
 			bank.play_event(&"lightning_bass", ctx)
 		&"ko":
+			# One knockout is one sound. The rays already send round.ko, the
+			# complete gesture (two contacts and a low roll), to the round mix
+			# from CombatVfx.trigger(). ko_hit, ko_rays and ball_ko are the SFX
+			# study's records of that same reference gesture, so they stay silent
+			# here. Only mark the tick: the finishing strike must not stack on it.
 			_ko_tick = Engine.get_physics_frames()
 			_ko_point = point
-			if f and f.get_parent().get("mode_name") == "Dodgeball":
-				bank.play_event(&"ball_ko", ctx)
-			elif point.y < -.8 or stage == &"WhaleRestaurant" and f and f.pelvis.global_position.y < 0:
-				bank.play_event(&"ring_out", ctx)
-			else:
-				bank.play_event(&"ko_hit", ctx)
-				ctx.delay_ms = 210
-				bank.play_event(&"ko_rays", ctx)
-
-
-## Kung-fu film layers (AU-1/AU-2). Reference string hits keep one level, so a
-## mid-string contact adds a varied wood/leather/cloth tap and eases the
-## studied crack by 5 dB. Only launchers and finishers get the held wood thock.
-## Delay the foley layer to lock onto the main event's measured attack edge.
-func _foley(kind: StringName, event: StringName, ctx: Dictionary) -> void:
-	match event:
-		&"combo_follow":
-			var layer := ctx.duplicate()
-			var offset := float(bank.manifest.get(event, {}).get("onset_offset_ms", 0.0))
-			if offset > 0.0:
-				layer.delay_ms = float(layer.get("delay_ms", 0.0)) + offset
-			bank.play_event(&"tap_punch" if kind == &"punch" else &"tap_kick", layer)
-			ctx.gain_db = float(ctx.get("gain_db", 0)) - 5
-		&"punch_rise", &"kick_launch":
-			var layer := ctx.duplicate()
-			var offset := maxf(0.0, float(bank.manifest.get(event, {}).get("onset_offset_ms", 0.0)))
-			layer.delay_ms = float(layer.get("delay_ms", 0.0)) + (offset if event == &"punch_rise" else 20.0)
-			bank.play_event(&"wood_thump", layer)
 
 
 func _swing(f: Fighter, ctx: Dictionary) -> void:
@@ -251,9 +227,9 @@ func _motion(f: Fighter, state: Dictionary) -> void:
 		state.velocities.clear()
 		state.down = false
 		if f.health > 0 and f.grounded:
-			_detail(&"getup", &"land_soft", ctx, -6)
+			_detail(&"getup", ctx)
 	# One step per support change on the two gait loops. Keep incidental steps
-	# sparse and quiet (PSX Extreme / I5-4) so 4P deck movement never swamps hits.
+	# sparse (PSX Extreme / I5-4) so 4P deck movement never swamps hits.
 	var step := -1
 	if f.grounded and f.action == &"" and not state.down and absf(f.pelvis.linear_velocity.x) > 1:
 		step = floori(f._gait_clock / 11)
@@ -268,20 +244,19 @@ func _motion(f: Fighter, state: Dictionary) -> void:
 			if f._on_deck or stage in [&"WhaleRestaurant", &"Village"]:
 				surface = &"step_dock"
 			ctx.intensity = absf(f.pelvis.linear_velocity.x) / 8
-			var proxy := &"land_soft"
-			if surface == &"step_dock":
-				proxy = &"land_plank"
-			elif surface == &"step_stone":
-				proxy = &"staff_lift"
-			_detail(surface, proxy,
-					ctx, -25 if surface == &"step_grass" else -22)
+			_detail(surface, ctx)
 	state.step = step
 
 
-func _detail(reserved: StringName, proxy: StringName, ctx: Dictionary, trim: float) -> void:
-	ctx.gain_db = trim
+## Steps, get-ups, loose-limb and loose-prop contacts. Each plays its own
+## studied recording at the catalogue level, and never another event's
+## recording in its place. The footage study grades these rows C: reference
+## shows no sound of their own above the mix (rACwTMDssIE 1:33.5 limbs in a
+## carry, 0:37.7 path steps). The bank keeps a C row silent until a listening
+## review confirms it. Set audition_reserved to hear the candidates.
+func _detail(event: StringName, ctx: Dictionary) -> void:
 	ctx.priority = 1
-	bank.play_event(reserved if bank.audition_reserved else proxy, ctx)
+	bank.play_event(event, ctx)
 
 
 func _ragdoll(f: Fighter, velocities: Dictionary) -> void:
@@ -301,9 +276,9 @@ func _ragdoll(f: Fighter, velocities: Dictionary) -> void:
 	if part:
 		var ctx := {position = part.global_position, source = f.get_instance_id(), intensity = peak / 12}
 		if part == f.bodies.Torso:
-			_detail(&"floor_back", &"land_hard", ctx, -4)
+			_detail(&"floor_back", ctx)
 		else:
-			_detail(&"floor_head" if part == f.bodies.Head else &"limb_clack", &"staff_lift", ctx, -7)
+			_detail(&"floor_head" if part == f.bodies.Head else &"limb_clack", ctx)
 
 
 func _listen(node: Node) -> void:
@@ -356,13 +331,14 @@ func _prop_cue(kind: StringName, point: Vector3, prop: Prop) -> void:
 			if prop.shattered_already:
 				return
 			ctx.intensity = float(impacts.get(prop, 5)) / 14
-			ctx.gain_db = -6
 			if prop.kind == &"shuriken":
+				ctx.gain_db = -6
 				bank.play_event(&"star_zip", ctx)
 			elif prop.kind == &"fish":
+				ctx.gain_db = -6
 				bank.play_event(&"fish_land", ctx)
 			elif not prop.holder:
-				_detail(&"pot_bounce", &"land_plank", ctx, -6)
+				_detail(&"pot_bounce", ctx)
 
 
 func _broken(point: Vector3, impulse: float, prop: Prop) -> void:

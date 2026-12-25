@@ -109,13 +109,20 @@ var sim_tick := 0
 var _reset_delay := 0
 # Ticks until each KO'd seat returns. 0 while the seat is standing.
 var _respawn_ticks := PackedInt32Array([0, 0, 0, 0])
+# The mark each waiting seat returns to, announced to the camera beforehand.
+var _respawn_marks := {}
+const CLEAR_ROOM := 1.25 * Fighter.H
+# The refilled fighter drops in from above the mark (B 4781-4796).
+const RESPAWN_DROP := 0.6 * Fighter.H
 var _winner_hold := 0
 var _rays: ShaderMaterial
 var _spotlight: MeshInstance3D
 @onready var _pause := Pause.new()
 var _input_tick := -1
+var solo_keys := false
 var _pending_inputs: Array[Array] = []
 var _held_modifiers: Array[Dictionary] = []
+var _walking: Array[bool] = [false, false, false, false]
 var _combo_counts := PackedInt32Array([0, 0, 0, 0])
 var _combo_timers := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 
@@ -294,10 +301,12 @@ func _spawn_fighters(count: int) -> void:
 	for fighter in fighters:
 		fighter.free()
 	fighters.clear()
+	_walking.fill(false)
 	_pending_inputs.clear()
 	_held_modifiers.clear()
 	_stances.clear()
 	_respawn_ticks.fill(0)
+	_respawn_marks.clear()
 	for i in count:
 		_pending_inputs.append([])
 		_held_modifiers.append({})
@@ -312,14 +321,17 @@ func _spawn_fighters(count: int) -> void:
 	_brains.clear()
 
 
-func _spawn_fighter(i: int, count: int) -> void:
+func _spawn_fighter(i: int, count: int, spawn := Vector3.INF, look_x := INF) -> void:
 	var center: float = stage.global_position.x
-	if count == 2:
+	if look_x != INF:
+		center = look_x
+	elif count == 2:
 		center = (_spawn_point(0).x + _spawn_point(1).x) * .5
 	var fighter: Fighter = RAGDOLL.instantiate()
 	vfx.watch(fighter, stage)
 	fighter.name = "P%d" % (i + 1)
-	var spawn := _spawn_point(i)
+	if not spawn.is_finite():
+		spawn = _spawn_point(i)
 	fighter.position = to_local(spawn)
 	fighter.facing = 1 if spawn.x < center else -1
 	var rig := _outfit(i)
@@ -335,6 +347,51 @@ func _spawn_fighter(i: int, count: int) -> void:
 	fighter.damaged_by.connect(_on_fighter_damaged.bind(i))
 	fighters[i] = fighter
 	fighter.reset_physics_interpolation()
+
+
+# Middle of the fighters still standing, so a refill faces them. INF if none are.
+func _others_x(i: int) -> float:
+	var sum := 0.0
+	var count := 0
+	for k in fighters.size():
+		if k != i and fighters[k].health > 0:
+			sum += fighters[k].pelvis.global_position.x
+			count += 1
+	return sum / count if count else INF
+
+
+# Reference never returned a fighter to its own mark in M 6415, M 6462 or B 4781:
+# it used another one away from the fight. Its exact pick is unknown. Take the
+# mark with the most room to the nearest fighter still standing, never one
+# already promised to another seat. Its own mark counts only when every other
+# one is crowded, and then the roomiest wins. CLEAR_ROOM is our own choice, not
+# a reference measurement.
+func _open_mark(i: int) -> Vector3:
+	var promised := []
+	for seat in _respawn_marks:
+		if seat != i:
+			promised.append(_respawn_marks[seat])
+	var own := _spawn_point(i)
+	var most := -1.0 if own in promised else _room_at(own, i)
+	var other := own
+	var other_room := -1.0
+	for k in 4:
+		if k == i or not stage.has_node("SpawnP%d" % (k + 1)):
+			continue
+		var mark := _spawn_point(k)
+		var room := _room_at(mark, i)
+		if room > other_room and not mark in promised:
+			other_room = room
+			other = mark
+	return other if other_room >= minf(most, CLEAR_ROOM) else own
+
+
+func _room_at(mark: Vector3, i: int) -> float:
+	var room := INF
+	for other in fighters:
+		if other != fighters[i] and other.health > 0:
+			room = minf(room, mark.distance_to(other.pelvis.global_position))
+	return room
 
 
 # Reference returns only the KO'd fighter. The other fighters, the loose props,
@@ -353,10 +410,19 @@ func _respawn_seat(i: int) -> void:
 			prop._source = null
 		if prop._dropper == old:
 			prop._dropper = null
+	# Always the announced mark, even if a survivor has walked onto it since:
+	# the shot is already there, and the refill has its shield.
+	var mark: Vector3 = _respawn_marks[i] if i in _respawn_marks else _open_mark(i)
+	_respawn_marks.erase(i)
+	var look_x := _others_x(i)
+	var gone := old.pelvis.global_position
 	old.free()
 	fighters[i] = null
-	_spawn_fighter(i, fighters.size())
+	if gone.y > -Fighter.H:
+		vfx.trigger(&"smoke", gone)
+	_spawn_fighter(i, fighters.size(), mark + Vector3.UP * RESPAWN_DROP, look_x)
 	camera.set_fighters(fighters)
+	camera.arrived(i)
 	_pending_inputs[i].clear()
 	_held_modifiers[i].clear()
 	_combo_counts[i] = 0
@@ -386,6 +452,8 @@ func _step_respawns(ticks: int) -> void:
 		var fighter := fighters[i]
 		if fighter.health > 0:
 			_respawn_ticks[i] = 0
+			if _respawn_marks.erase(i): # Something else already refilled this seat.
+				camera.arrived(i)
 		elif _respawn_ticks[i] == 0:
 			# A ring-out or hazard KO can leave a live grip, carry or weapon.
 			fighter.release_action()
@@ -398,6 +466,9 @@ func _step_respawns(ticks: int) -> void:
 			_respawn_ticks[i] = maxi(0, _respawn_ticks[i] - ticks)
 			if _respawn_ticks[i] == 0:
 				_respawn_seat(i)
+			elif not i in _respawn_marks and _respawn_ticks[i] <= roundi(camera.EXPECT_SECONDS * Engine.physics_ticks_per_second):
+				_respawn_marks[i] = _open_mark(i)
+				camera.expect(i, _respawn_marks[i], RESPAWN_DROP)
 
 
 func _update_player(i: int, dt: float) -> void:
@@ -499,14 +570,24 @@ func _physics_process(dt: float) -> void:
 		else:
 			var axis := _aim(i)
 			_pose_input(i, axis)
-			if absf(axis.x) > 0.05 or fighters[i].free_pose:
+			if axis.length() > 0.05 or fighters[i].free_pose:
 				_stances[i].release()
-			var movement := 0.0 if fighters[i].free_pose else axis.x
+			var movement := _walk_split(i, axis.x)
 			fighters[i].set_move(movement, pads.running(i, movement))
+			fighters[i].set_sticks(axis, _right_stick(i, axis))
 			fighters[i].set_aim(pads.get_aim(i))
-			if is_instance_valid(fighters[i].held_prop) and not fighters[i].free_pose:
-				var sweep := pads.get_sweep(i)
-				fighters[i].swing_prop(sweep, sweep.length() > Actions.SWEEP_HEAVY)
+			_swing_input(i)
+
+
+# The right stick swings whatever the seat is holding.
+func _swing_input(i: int) -> void:
+	var fighter := fighters[i]
+	if not is_instance_valid(fighter.held_prop):
+		return
+	var sweep := pads.get_sweep(i)
+	# The staff follows the stick all the way round. Only the flexible
+	# weapons wind up into a separate heavy whip.
+	fighter.swing_prop(sweep, fighter.held_prop.kind != &"staff" and sweep.length() > Actions.SWEEP_HEAVY)
 
 
 func _stop_input(seat: int) -> void:
@@ -532,6 +613,10 @@ func _reveal_winner() -> void:
 	vfx.audio.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.clear()
 	for player in mode.winners:
+		# The leader can be lying beaten when time runs out. Bringing them back
+		# for the winner shot is our own choice, no reference take shows this case.
+		if fighters[player - 1].health <= 0:
+			_respawn_seat(player - 1)
 		var winner := fighters[player - 1]
 		winner.process_mode = Node.PROCESS_MODE_INHERIT
 		winner.celebrate()
@@ -590,13 +675,30 @@ func _follow_winner(dt: float) -> void:
 	_rays.set_shader_parameter("phase", (2.5 - float(_reset_delay) / Engine.physics_ticks_per_second) * deg_to_rad(78))
 
 
-func _pose_input(i: int, axis: Vector2) -> void:
-	if mode_name != "King of the Hill":
-		return
+# A gentle tilt leans or lowers a standing body. A firm one walks. Every other
+# state (airborne, striking, carrying, struggling) keeps the whole axis.
+func _walk_split(i: int, x: float) -> float:
 	var fighter := fighters[i]
-	var pose := pads.is_pressed(i, &"pose")
-	var other := pads.get_sweep(i)
-	fighter.free_pose = pose and fighter.action == &"" and (axis.length() > .2 or other.length() > .2)
+	# Track the tilt through every state, so a lean held across a punch or a
+	# jump is still a lean afterwards.
+	var walk := 0.0 if fighter.free_pose else Actions.walk_axis(x, _walking[i])
+	_walking[i] = walk != 0.0
+	return walk if fighter.free_pose or fighter.takes_posture() else x
+
+
+# Without a second stick, WASD alone moves both arms as a mirrored pair.
+func _right_stick(i: int, left: Vector2) -> Vector2:
+	var right := pads.get_sweep(i)
+	if right.is_zero_approx() and pads.keyboard_posing(i, solo_keys):
+		return Vector2(-left.x, left.y)
+	return right
+
+
+func _pose_input(i: int, axis: Vector2) -> void:
+	var fighter := fighters[i]
+	var other := _right_stick(i, axis)
+	fighter.free_pose = pads.posing(i, solo_keys) and fighter.action == &"" and not fighter.carrying \
+			and not fighter.held_by and (axis.length() > .2 or other.length() > .2)
 	if fighter.free_pose:
 		fighter.pose_sticks = Vector2(90 + rad_to_deg(axis.angle()), -90 - rad_to_deg(other.angle()))
 
@@ -661,6 +763,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	# change the hold, or let an ordinary L1 release cancel keyboard Z.
 	var buttons := _held_modifiers[i]
 	if event.is_pressed():
+		# W and Up raise the arms while a pose key is down. Decide on the key
+		# edge: a short tap is already up again when the queue drains.
+		if event is InputEventKey and move == &"jump" and pads.keyboard_posing(i):
+			get_viewport().set_input_as_handled()
+			return
 		var resolved := pads.combat_action(event, move)
 		if resolved != move and resolved in Actions.HELD:
 			buttons[move] = resolved
@@ -695,14 +802,15 @@ func _drain_input() -> void:
 		var queue := _pending_inputs[i]
 		if queue.is_empty():
 			continue
-		var aim := pads.get_sweep(i)
+		var aim := _aim(i)
 		if aim.is_zero_approx():
-			aim = _aim(i)
+			aim = pads.get_sweep(i)
 		for move: StringName in queue:
 			if move == &"toggle_bot":
 				if roster_locked:
 					continue
 				bot_enabled = not bot_enabled
+				_walking[i] = false
 				_prefer_human_seats()
 				fighter.free_pose = false
 				fighter.release_action()
@@ -713,7 +821,7 @@ func _drain_input() -> void:
 				if fighter.action == held or fighter._request == held or (held == "grab" and fighter.grip) \
 						or (held == "guard" and fighter.guarding_slam()):
 					fighter.release_action()
-			else:
+			elif fighter.health > 0:
 				_press(i, move, aim)
 		queue.clear()
 

@@ -14,6 +14,10 @@ const TRIGGER_PRESS := 0.5
 const TRIGGER_RELEASE := 0.35
 const MENU_PRESS := 0.55
 const MENU_RELEASE := 0.35
+# Curved LS x walk hysteresis (controls-design A). Curved 0.24 is raw ~0.50,
+# the prototype dragNeededToWalk; below it LS drives posture instead.
+const C_WALK_ON := 0.24
+const C_WALK_OFF := 0.16
 
 const BUTTONS := {
 	JOY_BUTTON_A: &"jump", JOY_BUTTON_X: &"punch", JOY_BUTTON_Y: &"kick",
@@ -30,11 +34,13 @@ const KEYS := [
 		KEY_F: &"punch", KEY_G: &"kick", KEY_H: &"grab", KEY_R: &"guard", KEY_T: &"firefly",
 		KEY_C: &"heavy_punch", KEY_V: &"heavy_kick", KEY_E: &"pose", KEY_SHIFT: &"run",
 		KEY_Q: &"taunt", KEY_Z: &"lightning_ball", KEY_Y: &"slam", KEY_X: &"meditate",
-		KEY_ESCAPE: &"pause", KEY_B: &"bot_toggle"},
+		KEY_ESCAPE: &"pause", KEY_B: &"bot_toggle", KEY_QUOTELEFT: &"pose_alt",
+		KEY_3: &"sweep_left", KEY_4: &"sweep_down", KEY_5: &"sweep_up", KEY_6: &"sweep_right"},
 	{KEY_LEFT: &"move_left", KEY_RIGHT: &"move_right", KEY_DOWN: &"move_down", KEY_UP: &"jump",
 		KEY_J: &"punch", KEY_K: &"kick", KEY_L: &"grab", KEY_I: &"guard", KEY_O: &"firefly",
 		KEY_N: &"heavy_punch", KEY_M: &"heavy_kick", KEY_U: &"pose", KEY_PERIOD: &"run", KEY_P: &"taunt",
-		KEY_SEMICOLON: &"lightning_ball", KEY_SLASH: &"slam", KEY_COMMA: &"meditate"},
+		KEY_SEMICOLON: &"lightning_ball", KEY_SLASH: &"slam", KEY_COMMA: &"meditate",
+		KEY_7: &"sweep_left", KEY_8: &"sweep_down", KEY_9: &"sweep_up", KEY_0: &"sweep_right"},
 ]
 const MODIFIED := {&"punch": &"pad_punch", &"kick": &"pad_kick", &"guard": &"slam",
 	&"firefly": &"lightning_ball", &"taunt": &"meditate"}
@@ -69,9 +75,25 @@ static func curve(stick: Vector2, kind: StringName, power: float, preset := 0) -
 	return stick / radius * pow(minf(1, (radius - inner) / (OUTER - inner)), power)
 
 
+## Walk/posture split on the already-curved LS x. Returns x unchanged while
+## walking, else 0. The caller keeps walking = (result != 0) per seat.
+## Digital input (|x| = 1) always walks.
+static func walk_axis(x_curved: float, walking: bool) -> float:
+	var x := absf(x_curved)
+	if x >= C_WALK_ON or (walking and x >= C_WALK_OFF):
+		return x_curved
+	return 0.0
+
+
 static func direction(held: Dictionary) -> Vector2:
 	return Vector2(int(held.has(&"move_right")) - int(held.has(&"move_left")),
 		int(held.has(&"move_up")) - int(held.has(&"move_down")))
+
+
+## The keyboard stand-in for the right stick.
+static func sweep_direction(held: Dictionary) -> Vector2:
+	return Vector2(int(held.has(&"sweep_right")) - int(held.has(&"sweep_left")),
+		int(held.has(&"sweep_up")) - int(held.has(&"sweep_down")))
 
 
 static func action_name(seat: int, action: StringName) -> StringName:

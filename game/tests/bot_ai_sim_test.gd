@@ -263,7 +263,6 @@ func _sample(own: Dictionary, foe: Dictionary, gap := .7, extras := {}, seed_val
 func _controls() -> void:
 	var guarded := false
 	var early_blocks := 0
-	var jumped := false
 	var chains := {}
 	for seed_value in 100:
 		var rush := _sample({}, {vel=Vector2(-4, 0)}, 2.3, {}, seed_value)
@@ -278,10 +277,10 @@ func _controls() -> void:
 			chains[hit.chain] = true
 			_check(hit.button == Sim.Brain.CHAINS[hit.chain][0], "wrong chain opener")
 		var fall := _sample({pos=Vector2(6.2, .5), vel=Vector2(1, -3), airborne=true}, {}, 1.0, {}, seed_value)
-		jumped = jumped or fall.button == &"jump"
+		_check(fall.button != &"jump", "no jump in free fall")
 		_check(fall.move < 0, "steer away from drop")
 	_check(early_blocks in range(12, 55), "occasional anticipatory guard")
-	_check(guarded and jumped and chains.size() == 6, "coverage of guard, jump, six openers")
+	_check(guarded and chains.size() == 6, "coverage of guard and six openers")
 	var recovering := _sample({knocked_down=true}, {})
 	_check(recovering.button == &"" and recovering.state == &"Get up", "respect knockdown")
 	var grapple := _sample({carrying=true, pos=Vector2(-2, .8)}, {})
@@ -300,3 +299,5 @@ func _controls() -> void:
 	_check(heal.button == &"meditate", "heal at distance")
 	var dash := _sample({airborne=true, pos=Vector2(-6.4, -.6), vel=Vector2(0, -1)}, {})
 	_check(dash.button == &"firefly" and dash.aim.x > 0, "recover below deck")
+	var spent := _sample({airborne=true, pos=Vector2(-6.4, -.6), vel=Vector2(0, -1), chi=0}, {})
+	_check(spent.button == &"" and spent.move > 0, "no Chi: steer back, press nothing")

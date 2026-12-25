@@ -2303,9 +2303,8 @@ func _run_pillar_gravity_fall() -> void:
 		)
 		_free_vp(env_a.vp)
 
-	# Special aerial states: double jump, flying kick, air punch, air kick, firefly dash, wall slide (6 cases).
+	# Special aerial states: flying kick, air punch, air kick, firefly dash, wall slide (5 cases).
 	for sp_mv in [
-		{"id": "double_jump", "expect_g": Fighter.UP_G},
 		{"id": "flying_heavy_kick", "expect_g": 36.8},
 		{"id": "air_punch", "expect_g": 34.0},
 		{"id": "air_kick", "expect_g": 43.0},
@@ -2355,9 +2354,7 @@ func _run_pillar_gravity_fall() -> void:
 			fs.press(&"jump", Vector2.UP)
 			for _k in range(10 * step_f60):
 				await physics_frame
-			if sp_mv.id == "double_jump":
-				fs.press(&"jump", Vector2.UP)
-			elif sp_mv.id == "flying_heavy_kick":
+			if sp_mv.id == "flying_heavy_kick":
 				fs.press(&"kick", Vector2(0.5, 0.86))
 			elif sp_mv.id == "air_punch":
 				fs.press(&"punch", Vector2.RIGHT)

@@ -21,6 +21,7 @@ var _lead: Vector3
 
 
 func _ready() -> void:
+	solo_keys = true
 	# The owner selects the stage before spawning. Don't run the 2P match loop.
 	set_physics_process(false)
 	set_process_unhandled_input(false)
@@ -164,13 +165,17 @@ func tick(dt := 0.0) -> void:
 		if stage.name == &"Glade" and _focus == &"":
 			_frame_decks()
 	var axis := _movement()
-	if not _stances.is_empty() and absf(axis.x) > 0.05:
+	_pose_input(0, axis)
+	if not _stances.is_empty() and (axis.length() > 0.05 or player.free_pose):
 		_stances[0].release()
 	var running := absf(axis.x) > Actions.THRESHOLDS.x
 	if pads.keyboard_direction(0).x == 0 and pads.keyboard_direction(1).x == 0:
 		running = pads.running(0, axis.x)
-	player.set_move(axis.x, running)
+	var movement := _walk_split(0, axis.x)
+	player.set_move(movement, running and movement != 0.0)
+	player.set_sticks(axis, _right_stick(0, axis))
 	player.set_aim(_aim(0))
+	_swing_input(0)
 	if grab_held and player.action == &"" and not player.grip and not player.carrying:
 		player.press(&"grab", _aim(0), true)
 
@@ -259,8 +264,8 @@ func _movement() -> Vector2:
 
 
 func _aim(i: int) -> Vector2:
-	var sweep := pads.get_sweep(i)
-	return _movement() if sweep.is_zero_approx() else sweep
+	var movement := _movement()
+	return pads.get_sweep(i) if movement.is_zero_approx() else movement
 
 
 func command(event: InputEvent) -> StringName:
@@ -268,6 +273,10 @@ func command(event: InputEvent) -> StringName:
 	if action == &"back" and event is InputEventJoypadButton and event.is_pressed() and not frozen:
 		_pause.pause()
 		get_viewport().set_input_as_handled()
+		return &""
+	# W raises the arms while the pose key is down. Space still jumps.
+	if not frozen and action == &"jump" and event is InputEventKey and event.is_pressed() \
+			and Actions.key(event) == KEY_W and pads.keyboard_posing(0, true):
 		return &""
 	if player and player.has_melee_weapon() and action in RISING_ATTACKS:
 		action = pads.combat_action(event, action)
