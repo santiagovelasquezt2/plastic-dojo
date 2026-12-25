@@ -203,6 +203,8 @@ func _surface() -> String:
 			if kind == "challenges" and found[0].start_mode >= 0:
 				return "tutorial"
 			return kind
+	if front.credits.visible:
+		return "credits"
 	var title := front.title
 	if title.visible:
 		if title.settings.visible:
@@ -239,8 +241,9 @@ func _invariants() -> void:
 		overlays += _children_of_kind(kind).size()
 	_check(overlays <= 1, "%d overlay scenes" % overlays)
 	_check(name != "none", "no active surface")
-	_check(int(title.visible) + int(menu.visible) + int(overlays > 0) == 1,
-			"surfaces stacked: title %s menu %s overlays %d" % [title.visible, menu.visible, overlays])
+	_check(int(title.visible) + int(menu.visible) + int(front.credits.visible) + int(overlays > 0) == 1,
+			"surfaces stacked: title %s menu %s credits %s overlays %d" % [title.visible, menu.visible,
+			front.credits.visible, overlays])
 	_check(not (title.settings.visible and title.quick.visible), "title sub-pages stacked")
 	_check(title.get_child_count() == 2, "title children %d" % title.get_child_count())
 	# AudioBank and the Options card. The card owns a claim layer and settings.
@@ -263,7 +266,9 @@ func _invariants() -> void:
 	_check(title.quick.stage >= -1 and title.quick.stage < Menu.STAGES.size(), "quick stage")
 	_check(title.quick.mode >= 0 and title.quick.mode < Menu.MODES.size(), "quick mode")
 	for settings in [title.settings, card.settings]:
-		_check(settings.cursor >= 0 and settings.cursor < settings.LABELS.size(), "settings cursor")
+		# The title screen's panel has one more row, Credits. The pause panel does not.
+		_check(settings.cursor >= 0 and settings.cursor < settings.LABELS.size() + int(settings.offer_credits),
+				"settings cursor %d" % settings.cursor)
 	_check(card.cursor >= 0 and card.cursor < card.CHOICES.size(), "options cursor %d" % card.cursor)
 	_check(menu.stage_index >= 0 and menu.stage_index < Menu.STAGES.size(), "stage index")
 	_check(menu.mode_index >= 0 and menu.mode_index < Menu.MODES.size()
