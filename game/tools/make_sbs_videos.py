@@ -70,9 +70,9 @@ REELS = {
         Shot("mo6_air_punch", "Aerial punch on the upper deck", TUTORIAL, 41.175, 32, ("air_punch", "punch", "break", "upper_deck"), warmup=10),
         Shot("air_kick", "Aerial kick", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick", "break", "upper_deck"), warmup=10),
         # The study uses the tree turn and the two plank launches as pose references.
-        Shot("wall_jump", "Wall jump", TUTORIAL_V2, 51.8, 36, ("brace", "wall_dust", "wall_jump"), warmup=10),
-        Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49,
-             ("double_jump", "layout", "upper_deck", "deck_visible"), warmup=10),
+        Shot("trunk_slide", "Trunk slide", TUTORIAL_V2, 51.8, 36, ("slide", "land"), warmup=10),
+        Shot("plank_jumps", "Plank to plank", TUTORIAL_V2, 56.733333, 49,
+             ("layout", "upper_deck", "deck_visible"), warmup=10),
         Shot("ledge_swing", "Ledge catch and release", TUTORIAL, 215.1149, 129,
              ("pin", "inversion", "return", "release", "crossed"), warmup=10),
         Shot("air_dive", "Diving strike", "gZvqGoZZ3Ys", 233.8, 41, ("dive", "dive_burst"), warmup=25),
@@ -180,8 +180,6 @@ REELS = {
     "17_aerial_duels": [
         Shot("duel_air_punch", "Aerial punch duel", TUTORIAL, 41.175, 32, ("air_punch", "punch")),
         Shot("duel_air_kick", "Aerial kick duel", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick")),
-        Shot("duel_wall_jump", "Wall rebound", TUTORIAL_V2, 51.8, 36, ("wall_jump",)),
-        Shot("duel_double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49, ("double_jump",)),
     ],
 }
 

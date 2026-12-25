@@ -861,7 +861,7 @@ func _special_actions() -> void:
 
 
 func _jumps() -> void:
-	for move in [&"double_jump", &"wall_jump", &"grab"]:
+	for move in [&"air_cross", &"wall_cross", &"grab"]:
 		var f := _fighter(0, 1)
 		var platform := StaticBody3D.new()
 		var collider := CollisionShape3D.new()
@@ -870,25 +870,25 @@ func _jumps() -> void:
 		box.size = Vector3(3, 0.15, 1) if ledge else Vector3(0.1, 8, 1)
 		collider.shape = box
 		platform.add_child(collider)
-		platform.position = Vector3(0, 2.8, 0) if ledge else Vector3(0.48 if move == &"wall_jump" else 8, 4, 0)
+		platform.position = Vector3(0, 2.8, 0) if ledge else Vector3(0.48 if move == &"wall_cross" else 8, 4, 0)
 		platform.collision_layer = Fighter.PLATFORM if ledge else Fighter.WORLD
 		platform.collision_mask = 0
 		root.add_child(platform)
 		await _wait(30)
 		f.press(&"jump")
 		await _wait(3 if ledge else 22)
-		f.press(move, Vector2(0, 1), ledge)
+		var before := f._velocity()
+		f.press(&"grab" if ledge else &"jump", Vector2(0, 1), ledge)
 		await _wait(56 if ledge else 5)
-		_check(f._motion.clip == Motion.SWING, move + " motion", f._motion.clip)
+		_check((f._motion.clip == Motion.SWING) == ledge, move + " motion", f._motion.clip)
 		if ledge:
 			_check(is_instance_valid(f.grip) and f._motion.tick >= 180, "ledge suspension")
 			f.press(&"jump")
 			await _wait(5)
 			_check(not f.grip and f._motion.tick >= 365 and f._velocity().y > 0, "swing release")
-		elif move == &"wall_jump":
-			_check(f._motion.tick < 52 and f._velocity().x < -2, "wall rebound")
 		else:
-			_check(f._motion.tick >= 163 and f._motion.tick <= 175 and f._velocity().y > 10, "second launch")
+			_check(f._velocity().y <= maxf(before.y, 0) and f._velocity().x > -.5, move + " adds no launch",
+					[before, f._velocity()])
 		f.free()
 		platform.free()
 
