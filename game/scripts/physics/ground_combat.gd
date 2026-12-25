@@ -217,24 +217,25 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 ## hold: lead upper/lower and rear upper/lower arm while carrying.
 ## stride: 1 when the rear foot starts under the body and has to step back.
 ## Grounded reference throws take 10, 12, 13 and 18 ticks from the start of the
-## wind-up to the release (C4_spec, T2 T3 Q2 T4): about eight back, five through.
-const SLING_RELEASE := 13
-const SLING_CAST := SLING_RELEASE - 8.0  # the draw is held this long before the cast
+## wind-up to the release (C4_spec, T2 T3 Q2 T4). mo6_grab_throw wants the load
+## gone within ten, and it leaves the hands one tick after this frame.
+const SLING_RELEASE := 9
+const SLING_CAST := SLING_RELEASE - 8.0  # the cast below is timed for a release at 8
 
 
 static func sling(t: float, aim: float, hold: Array[float], stride: float) -> Array[float]:
 	# The motors follow about three ticks late, so the draw is aimed early and
-	# past the measured pose to peak on time inside the eight tick window.
-	var draw := smoothstep(-1, 4, t)
+	# past the measured pose to peak on time inside the window.
+	var draw := smoothstep(-2, 2, t)
 	var step := stride * smoothstep(-1, 1, t) * (1 - smoothstep(1, 4, t))
-	t -= SLING_CAST  # from here on, the release is at 8
-	var cast := smoothstep(3, 6, t)
+	t -= SLING_CAST
+	var cast := smoothstep(3.6, 6.5, t)
 	var after := smoothstep(8, 12, t)
 	var knee := smoothstep(8, 12, t) * (1 - smoothstep(14, 20, t))
 	var settle := smoothstep(18, 30, t)
-	var drive := smoothstep(2, 5.5, t)
+	var drive := smoothstep(2.5, 5.5, t)
 	var rise := smoothstep(10, 13, t)  # rAC 4013-4016: down to five ticks after the release, upright by eight
-	var pitch := (28 * draw - 66 * drive) * (1 - rise) + 35 * rise * (1 - smoothstep(15, 21, t))
+	var pitch := (60 * draw - 104 * drive) * (1 - rise) + 35 * rise * (1 - smoothstep(15, 21, t))
 	# rAC 4008-4022: chin down from the release to +5, level by +8, then a second, weaker nod.
 	# The neck trails by about four ticks and wraps the long way if aimed past -120.
 	var nod := 20 * draw - 110 * smoothstep(1, 4, t)
@@ -242,8 +243,8 @@ static func sling(t: float, aim: float, hold: Array[float], stride: float) -> Ar
 	var head := nod * (1 - smoothstep(7, 10, t)) + lift - 110 * smoothstep(17, 21, t) * (1 - settle)
 	# The elbow stays high behind the load. Past the release the arm drops
 	# to a level reach while the other fist comes back to the chest.
-	var upper := lerpf(lerpf(hold[0], -88, draw), -186 + aim * .5, cast)
-	var lower := lerpf(lerpf(hold[1], -135, draw), -274 + aim * .5, cast)
+	var upper := lerpf(lerpf(hold[0], -92, draw), -186 + aim * .5, cast)
+	var lower := lerpf(lerpf(hold[1], -88, draw), -274 + aim * .5, cast)
 	if t > 8:
 		upper = lerpf(lerpf(174 + aim * .5, 88 + aim, after), 43, settle)
 		lower = lerpf(86 + aim * .5, 84 + aim, after) + 40 * settle
