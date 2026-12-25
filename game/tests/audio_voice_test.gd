@@ -119,6 +119,9 @@ func _assets(bank: Bank) -> void:
 				decoder.stop()
 			_check(peak > .001 and peak < .999, key + " silence/clipping")
 	_check(bank.stream_for("promo.credit").get_length() > 3.3, "long phrase joined")
+	# The studies found no spoken match call or medal name in reference play (audit C1).
+	_check(not bank.manifest.keys().any(func(key): return String(key).begins_with("call.")),
+			"no spoken call in the bank")
 	_check(bank.stream_for("missing") == null and bank.play_event("missing") == 0, "unknown")
 	_check(bank.stream_for("voice.ouch", -1) == null, "invalid take")
 	_check(bank.play_event(null) == 0 and bank.play_event("round.go", null) == 0, "null-safe")
@@ -188,11 +191,18 @@ func _awards() -> void:
 
 func _limits(bank: Bank) -> void:
 	bank.duck_requested.connect(func(db, attack, release): ducks.append([db, attack, release]))
-	var first := bank.play_event(&"call.round", {priority = 3})
-	_check(bank.play_event(&"call.fight") == 0, "lower priority")
-	var second := bank.play_event(&"call.winner", {priority = 4})
-	_check(second > first and bank._active.size() == 1 and bank._active.has(second), "MC steal")
-	_check(ducks.size() == 2 and ducks[0] == [2.0, .01, .18], "duck shape")
+	# A full group refuses a lower priority and gives its oldest slot to a
+	# higher one. The three sting slots show it. Reference has no spoken MC
+	# (audit C1), so no one-voice announcer group is left to show it.
+	var first := bank.play_event(&"round.go", {priority = 3, delay_ms = 0})
+	bank.play_event(&"round.ko", {priority = 3, delay_ms = 0})
+	bank.play_event(&"round.winner_roll", {priority = 3, delay_ms = 0})
+	_check(bank._active.size() == 3, "sting cap filled")
+	_check(bank.play_event(&"reward.bronze", {delay_ms = 0}) == 0, "lower priority")
+	var second := bank.play_event(&"round.winner_hit", {priority = 4, delay_ms = 0})
+	_check(second > first and bank._active.size() == 3 and bank._active.has(second)
+			and not bank._active.has(first), "sting steal")
+	_check(ducks.size() == 1 and ducks[0] == [2.0, .01, .18], "duck shape")
 	bank.stop_all()
 	for i in 5:
 		bank.play_event(&"voice.oof", {fighter = i, delay_ms = 0})
@@ -248,7 +258,6 @@ func _loops(bank: Bank) -> void:
 func _arena() -> void:
 	var bank := root.get_node("Voices") as Bank
 	bank.stop_all()
-	bank.spoken_calls = true
 	var logger := func(key, _ticket, _take): events.append([key, bank._clock])
 	bank.event_started.connect(logger)
 	var scene := MATCH.instantiate()
@@ -275,14 +284,16 @@ func _arena() -> void:
 	for event in events:
 		_check(not when.has(event[0]), "duplicate " + event[0])
 		when[event[0]] = event[1]
-	for key in ["round.go", "call.round", "call.fight", "menu.ready", "voice.ready_roar",
-			"voice.ouch", "voice.fall",
-			"round.ko", "call.ko", "round.finish_cheer", "call.finish", "call.winner",
-			"round.winner_hit", "voice.yeah"]:
+	for key in ["round.go", "menu.ready", "voice.ready_roar", "voice.ouch", "voice.fall",
+			"round.ko", "round.finish_cheer", "round.winner_hit", "voice.yeah"]:
 		_check(when.has(key), "match " + key)
 	_check(absf(when.get("round.winner_hit", 0) - when.get("round.finish_cheer", 0) - 1400)
 			< 1000.0/hz + .01, "finish spacing")
-	_check(when.get("call.finish", 0) - when.get("call.ko", 0) >= 970, "complete final KO line")
+	# Reference matches have no spoken Round, Fight, KO, Finish or Winner call
+	# (audit C1: cOZJkHw1MEw 1:11.8 gong only, 3:14.7 KO, 4:15.9 to 4:17.3 end).
+	for key in when:
+		_check(not String(key).begins_with("call.") and bank.manifest[key].group != "announcer",
+				"no spoken match call " + key)
 	bank.event_started.disconnect(logger)
 	scene.free()
 	bank._physics_process(.65)
@@ -292,7 +303,6 @@ func _arena() -> void:
 func _menus_and_solo() -> void:
 	var bank := root.get_node("Voices") as Bank
 	bank.stop_all()
-	bank.spoken_calls = false
 	var played := []
 	var logger := func(key, _ticket, _take): played.append(String(key))
 	bank.event_started.connect(logger)
@@ -339,7 +349,8 @@ func _menus_and_solo() -> void:
 	solo._award(200)
 	solo._end()
 	bank._physics_process(.3)
-	_check(played.count("reward.bronze") == 1 and not played.has("call.bronze"), "one threshold")
+	_check(played.count("reward.bronze") == 1, "one threshold")
+	_check(not played.any(func(key): return key.begins_with("call.")), "no spoken medal name")
 	_check(played.has("results.rattle") and played.has("results.bronze"), "result accents")
 	solo.start_challenge(solo.Mode.TUTORIAL)
 	solo.tutorial.bao.impact.emit(false)

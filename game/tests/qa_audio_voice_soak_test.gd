@@ -432,8 +432,6 @@ func _music_storm() -> void:
 ## Real fighters, CombatSound, ArenaVoices and props. The second match is
 ## created in the same tick the first one is destroyed.
 func _arena_storm() -> void:
-	var spoken := voices.spoken_calls
-	voices.spoken_calls = true
 	var director := Director.new()
 	root.add_child(director)
 	for round_index in 2:
@@ -495,7 +493,6 @@ func _arena_storm() -> void:
 	for request in voices._active.values():
 		_check(typeof(request.owner) == TYPE_NIL or is_instance_valid(request.owner),
 				"no voice keeps a destroyed owner")
-	voices.spoken_calls = spoken
 	voices.stop_all()
 
 

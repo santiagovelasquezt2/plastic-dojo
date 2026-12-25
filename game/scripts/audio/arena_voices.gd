@@ -13,7 +13,6 @@ var _hurt_index := [0, 0, 0, 0]
 var _pose_index := [0, 0, 0, 0]
 var _guide := false
 var _ended := false
-var _ko_call := 0
 
 
 static func attach(host: Node, guide := false) -> void:
@@ -33,8 +32,6 @@ func _ready() -> void:
 	if arena.mode:
 		arena.mode.round_ended.connect(_finish)
 		bank.play_event(&"round.go")
-		bank.announce("round", 0, 1, arena)
-		bank.announce("fight", 690, 1, arena)
 	elif not _guide:
 		bank.play_event(&"challenge.release", {gain_db = -3})
 
@@ -68,7 +65,6 @@ func _impact(knockout: bool, fighter: Fighter) -> void:
 	if knockout:
 		context.priority = 5
 		bank.play_event(&"voice.fall", context)
-		_ko_call = bank.announce("ko", 45, 2, arena)
 		return
 	var calls := ["voice.oof", "voice.ouch", "voice.ow_high"]
 	if heavy:
@@ -146,14 +142,11 @@ func _finish(winner: int) -> void:
 	# The game returns to the menu at 3 seconds. Keep the double hit at the
 	# measured offset from cheer even though the rays here arrive earlier.
 	bank.play_event(&"round.finish_cheer", {delay_ms = 100, owner = arena, priority = 3})
-	var after_ko := bank.has_ticket(_ko_call)
-	bank.announce("finish", 1040 if after_ko else 160, 3, arena)
 	for ticket in _hums.values():
 		bank.stop(ticket)
 	_hums.clear()
 	if winner > 0:
 		bank.play_event(&"round.winner_hit", {delay_ms = 1500, owner = arena, priority = 4})
-		bank.announce("winner", 1890 if after_ko else 1720, 4, arena)
 		var poses := ["voice.yeah", "voice.ready_roar", "win.mask_high", "voice.ready_laugh"]
 		bank.play_event(poses[winner-1], {fighter = winner-1, owner = arena,
 				delay_ms = 1970, priority = 4, gain_db = -3})
