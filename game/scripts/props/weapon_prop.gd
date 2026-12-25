@@ -69,6 +69,8 @@ var _spinning := false
 var _grace := 0.0
 var _thrown := false
 var _belly_throw := false
+var _release_point := Vector3.ZERO
+var _release_speed := Vector3.ZERO
 var _parts: Array[RigidBody3D] = []
 var _speeds: Dictionary[RigidBody3D, Vector3] = {}
 var _struck: Array[Node] = []
@@ -562,6 +564,8 @@ func throw_prop(aim: Vector2, belly_throw := false) -> bool:
 	_detach(kind == &"staff" and holder.action != &"throw")
 	_thrown = true
 	_belly_throw = belly_throw
+	_release_point = global_position
+	_release_speed = velocity
 	if kind == &"clay_pot":
 		physics_material_override.bounce = 0.0
 	_struck.clear()
@@ -933,7 +937,14 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3, point: Vector3) -> bool:
 	var side := signf(velocity.x)
 	var belt := target.pelvis.global_position.y
-	var height := (point.y - belt) / maxf(belt - target._ground_y, .1)
+	var reach := point.y
+	if kind == &"clay_pot" and _thrown and absf(_release_speed.x) > 1:
+		# The first touch is seen up to a tick late and after the pot has slid along
+		# a limb. Its free arc at the front of the body is the same at 60 and 120 Hz.
+		var front := target.pelvis.global_position.x - side * .35
+		var t := maxf(0, (front - _release_point.x) / _release_speed.x)
+		reach = _release_point.y + _release_speed.y * t - .5 * GRAVITY[kind] * t * t
+	var height := (reach - belt) / maxf(belt - target._ground_y, .1)
 	var ceramic := kind in [&"clay_pot", &"gold_pot"]
 	var launch := Vector3(side * 2.4, 2.33 if ceramic else 2.8, 0) * H
 	var tier := -1
@@ -955,8 +966,11 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3,
 		# Reference takes the target off its feet in all three clear throws. A pot at
 		# the knees trips it into a low tumble (rAC 3904). A higher one puts it on
 		# its back (rAC 3801, 4019), as a direct throw does.
-		if tumble_on_hit or height < TRIP_HEIGHT:
+		# A beaten fighter always takes the full knockback.
+		if (tumble_on_hit or height < TRIP_HEIGHT) and target.health > 10:
 			return target.receive_pop(_source, 10, Vector3(side * 1.5, 2.45, 0), true)
+		# A broken guard staggers, as it does against every other strike.
+		ceramic = not target._blocking((_source.pelvis.global_position - target.pelvis.global_position).normalized())
 	elif kind == &"staff":
 		if _skimming and target.grounded:
 			tier = ActiveRagdollFighter.HitTier.LIGHT
