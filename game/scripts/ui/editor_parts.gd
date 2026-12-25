@@ -56,6 +56,8 @@ const ICON_TURN := {
 ## Largest icon in each tab, in pixels at 1280 by 720.
 const ICON_BOX := [Vector2(106, 81), Vector2(100, 73), Vector2(88, 69), Vector2(62, 74), Vector2(90, 69),
 	Vector2(94, 78), Vector2(98, 74)]
+## The frog's flat fan is drawn larger than the other hands.
+const ICON_SCALE := {HANDS: {8: 1.1}}
 ## The original's icons are darker than the worn part by a different amount each.
 ## One brightness each: a hue shift here would also tint skin and trim.
 const ICON_SHADE := {
