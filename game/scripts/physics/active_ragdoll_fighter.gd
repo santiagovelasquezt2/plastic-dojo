@@ -194,6 +194,9 @@ var _diagonal_hold := false
 var _grab_clock := 0.0
 var _escape_meter := 0.0
 var _flail_time := 0.0
+var _thrash := 0.0 # 1 on every escape input, then fades. A captive that does not struggle hangs limp.
+var _thrash_meter := 0.0
+const LIMP_DAMP := 50.0 # rad/s2 per rad/s. Without it the hanging legs swing and tip the load.
 var _buffered_throw := Vector3.INF
 var _buffered_load: Node  # the body or item that throw was pressed for
 var _scooping := false  # this grab goes for something on the floor
@@ -1056,6 +1059,10 @@ func _physics_process(dt: float) -> void:
 	_stick_tick(dt)
 	if is_instance_valid(held_by):
 		_flail_time += dt
+		# It also braces while it is swept (14217-14227).
+		var braced := _escape_meter > _thrash_meter or held_by._held_swing >= 0
+		_thrash = 1.0 if braced else maxf(0, _thrash - dt * 2)
+		_thrash_meter = _escape_meter
 		if _escape_meter >= 0.99999:
 			var carrier := held_by
 			carrier._drop()
@@ -1942,6 +1949,8 @@ func _contact() -> void:
 				other.held_by = self
 				other._escape_meter = 0
 				other._flail_time = 0
+				other._thrash = 0
+				other._thrash_meter = 0
 				other.knocked_down = false
 				if overhead_grab:
 					_lift_time = 0
@@ -2693,7 +2702,7 @@ func _passive(dt: float, struggle := 0.0) -> void:
 	for i in range(1, _parts.size()):
 		if i == 1 and not (curl and _step_into_hit > 0):
 			continue
-		if i in [5, 9] and not curl and not flop_tuck:
+		if i in [5, 9] and not curl and not flop_tuck and not (struggle > 0 and _thrash < 1):
 			continue
 		var b := _parts[i]
 		var p := _parents[i]
@@ -2761,8 +2770,13 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		if strength < 1:
 			k = strength
 		var delta := deg_to_rad(target * facing) - angle_difference(parent.rotation.z, b.rotation.z)
+		if struggle > 0:
+			# bYC 13332-13376: a captive that gives no input hangs still, legs down.
+			delta = 0.0 if i in [5, 9] else delta * _thrash
 		var speed := b.angular_velocity.z - parent.angular_velocity.z
 		var torque := delta * 1150 * k - speed * (1.3 if knee else 0.8) * sqrt(1150 * k)
+		if struggle > 0:
+			torque = torque * float(not i in [5, 9]) - speed * LIMP_DAMP * (1 - _thrash)
 		var impulse := Vector3.BACK * torque * dt / (1.0 / b.inertia.z + 1.0 / parent.inertia.z)
 		b.apply_torque_impulse(impulse)
 		parent.apply_torque_impulse(-impulse)
