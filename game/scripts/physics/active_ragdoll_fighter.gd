@@ -4272,9 +4272,11 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		planted = true
 	if not lead and (_strike == &"kick_heavy" and not _flying or _strike == &"punch_heavy" and _motion.tick <= 11):
 		planted = true
-	elif lead and action == &"throw" and _throw_take == 0 and _prop_throw:
+	elif not lead and action == &"throw" and _slung:
+		planted = true  # rAC 4000-4021: the whole sling turns over this foot
+	elif lead and action == &"throw" and _slung:
 		planted = frame > 20  # rAC 4000-4022: the front foot is off the floor through the sling
-	elif not lead and action == &"throw" and _throw_take < 0:
+	elif not lead and action == &"throw" and _throw_take < 0 and not _prop_throw:
 		planted = frame >= 9  # it steps back under the wind-up, then takes the drive
 	if _strike == Motion.COMBO or (_strike == &"kick_heavy" and not _flying):
 		planted = not action.ends_with("kick") or body != _limb()
