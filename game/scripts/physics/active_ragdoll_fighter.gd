@@ -873,9 +873,16 @@ func _dip_tick(dt: float) -> void:
 		_stepped = true
 	elif not grounded or knocked_down or not is_zero_approx(_axis):
 		_stepped = false
-	elif _plants.has(6) and _plants.has(10) and absf(_plants[10].x - _plants[6].x) < .24:
-		# A foot that only lifts for a moment is still on its way back.
+	elif _plants.has(6) and _plants.has(10) and absf(_plants[10].x - _plants[6].x) < .24 and _soles_apart() < .24:
+		# The soles trail their plants. Left to the idle pose early, the legs stay
+		# wide apart. A foot that only lifts for a moment is
+		# still on its way back too.
 		_stepped = false
+
+
+func _soles_apart() -> float:
+	var sole := Vector3.DOWN * 53.5 * PX
+	return absf(_parts[10].to_global(sole).x - _parts[6].to_global(sole).x)
 
 
 func _dip_depth() -> float:
@@ -910,6 +917,10 @@ func _step_foot(i: int, z: float) -> void:
 
 
 func _apply_dip(angles: Array[float]) -> void:
+	# Out of a lunge the legs follow the feet until they are back under the belt.
+	if _stepped and not is_instance_valid(carrying) and pose_ready() and is_zero_approx(_axis):
+		_plant_legs(angles, 1.0)
+		return
 	# Let go of the sticks and the legs stay planted until the belt is back up.
 	if _dip_now.x == 0 or (_dip().x == 0 and not pose_ready()):
 		return
