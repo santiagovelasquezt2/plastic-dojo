@@ -38,6 +38,10 @@ const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
+# bYC 14221-14229: upright 4 ticks after contact, head level with the carrier's at 12.
+const SWEEP_TURN := Vector2(10, 16)
+const SWEEP_LIFT := Vector2(11, 18)
+const CARRY_LEAD := deg_to_rad(75)
 # Lead upper/lower and rear upper/lower arm, world degrees, with the rim in both hands.
 const POT_HOLD: Array[float] = [-76.0, -206.0, 75.0, 205.0]
 const CRATE_HOLD: Array[float] = [-111.0, -196.0, 109.0, 194.0]
@@ -194,6 +198,7 @@ var _scooping := false  # this grab goes for something on the floor
 var _scoop := 0.0
 var _scoop_clock := 0.0
 var _held_swing := -1.0
+var _swept := false # The hold has had its carried sweep.
 var _swing_hit := false
 var _action_tick := 0.0
 var _air_take := -1
@@ -461,6 +466,10 @@ class Link extends RigidBody3D:
 			# can project the head through the floor after contact.
 			var fighter := get_parent() as ActiveRagdollFighter
 			var delta := offset - pose.basis * pivot
+			# Only a sweep turns a captive fast enough to need this. A plain
+			# hold and its throw keep their reference-matched motion.
+			if fighter.held_by != null and fighter.held_by._swept:
+				_share_spin(state, parent_state, angle - clamped)
 			var near_floor := fighter.grounded and delta.y < 0.0 and pose.origin.y + delta.y < fighter._ground_y
 			var spine_down := (fighter.knocked_down or (fighter._getup_clip != &"" and fighter._getup_clock < 10)) and near_floor and name in [&"Head", &"Torso"]
 			if not fighter._throw_flight and not spine_down and not (fighter._throw_roll and fighter._getup_clock < 10):
@@ -475,6 +484,18 @@ class Link extends RigidBody3D:
 				else:
 					pose.origin += _safe_shift(state, pose, delta)
 			state.transform = pose
+
+	# A swept captive has no floor to lean on, so a stop must not turn it. Share the
+	# closing spin with the parent, and give the parent the reaction to the turn
+	# the stop writes into this link. Without it that turn is an outside torque
+	# and spins the whole captive.
+	func _share_spin(state: PhysicsDirectBodyState3D, parent_state: PhysicsDirectBodyState3D, past: float) -> void:
+		var share := inertia.z / (inertia.z + proximal.inertia.z)
+		var closing: float = state.angular_velocity.z - parent_state.angular_velocity.z
+		if closing * past > 0.0:
+			state.angular_velocity.z -= closing * (1.0 - share)
+			parent_state.angular_velocity.z += closing * share
+		parent_state.angular_velocity.z += past / state.step * share
 
 	func _safe_shift(state: PhysicsDirectBodyState3D, next_pose: Transform3D, shift: Vector3) -> Vector3:
 		var space := state.get_space_state()
@@ -1359,6 +1380,7 @@ func _start(move: StringName, dt: float) -> void:
 		if carrying and move == &"kick" and grounded and _grab_clock >= 48 and _held_swing < 0:
 			spawn_shield = 0.0
 			_held_swing = 0
+			_swept = true
 			_swing_hit = false
 			return
 		if move != &"throw" and move != &"punch":
@@ -1912,6 +1934,7 @@ func _contact() -> void:
 			if not is_instance_valid(carrying) and other.spawn_shield <= 0.0:
 				other._interrupt()
 				carrying = other
+				_swept = false
 				_diagonal_hold = _aim == Vector3.ZERO
 				other.held_by = self
 				other._escape_meter = 0
@@ -2856,9 +2879,9 @@ func _carry(dt: float) -> void:
 		offset.y -= down * .77 * smoothstep(12, 20, frame)
 		pitch = 90 + 14 * draw - (17 + down * 62) * cast
 	elif swing:
-		var amount := smoothstep(0, 5, _held_swing) * (1 - smoothstep(13, 21, _held_swing))
+		var amount := _sweep_depth(SWEEP_LIFT)
 		offset = offset.lerp(Vector2(.78, _ground_y - pelvis.global_position.y - .1), amount)
-		pitch -= 180 * amount
+		pitch -= 180 * _sweep_depth(SWEEP_TURN)
 	elif _grab_clock >= 18:
 		var fold := smoothstep(17, 23, _grab_clock) * (1 - smoothstep(24, 34, _grab_clock))
 		offset += Vector2(.16, -.11) * fold
@@ -2875,7 +2898,14 @@ func _carry(dt: float) -> void:
 	var accel := (target - center) * 680 + (pelvis.linear_velocity - velocity) * 40
 	var step := (accel + Vector3.UP * _world_gravity).limit_length(235) * dt
 	carrying._push(step)
-	var desired := Vector3.UP.rotated(Vector3.BACK, deg_to_rad(pitch * facing)) * .64
+	# A sweep flips the target by half a turn in a few ticks. Aiming straight at
+	# a target behind the body has no turning direction, and the load could go
+	# round the wrong way. Lead it by at most 75 degrees, over the front.
+	var tilt := Vector3.UP.signed_angle_to(axis, Vector3.BACK)
+	var aim := deg_to_rad(pitch * facing)
+	if _swept:
+		aim = tilt + clampf(aim - tilt, -CARRY_LEAD, CARRY_LEAD)
+	var desired := Vector3.UP.rotated(Vector3.BACK, aim) * .64
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
 	var couple := correction.limit_length(270) * dt / (1.0 / head.mass + 1.0 / belt.mass)
 	head.apply_central_impulse(couple)
@@ -2890,6 +2920,11 @@ func _carry(dt: float) -> void:
 		_held_swing += dt * 60
 		if _held_swing >= 22:
 			_held_swing = -1
+
+
+## How far a carried sweep is down: 0 overhead, 1 at the floor. back: ticks in which it returns.
+func _sweep_depth(back: Vector2) -> float:
+	return smoothstep(0, 5, _held_swing) * (1 - smoothstep(back.x, back.y, _held_swing))
 
 
 func _check_held_impact() -> void:
@@ -3743,7 +3778,7 @@ func _pose() -> Array[float]:
 		var t := _motion.tick
 		var fold := smoothstep(14, 21, t) * (1 - smoothstep(23, 33, t))
 		var press := smoothstep(12, 19, t)
-		var sweep := smoothstep(0, 5, _held_swing) * (1 - smoothstep(13, 21, _held_swing))
+		var sweep := _sweep_depth(SWEEP_LIFT)
 		lean = -7 - 60 * fold - 25 * sweep
 		head = -3 - 22 * fold
 		rear_upper = lerpf(80, 135, press) - 58 * fold - 115 * sweep
