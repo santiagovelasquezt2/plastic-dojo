@@ -124,11 +124,13 @@ func _traverse(path: String, rate: int) -> void:
 	var a: Vector2 = LEDGES[path][0]
 	var position := _position(a.lerp(LEDGES[path][1], 0.5))
 	var body := _probe()
-	body.position = position + Vector3.DOWN * 0.32
+	# The left cliff is a rock, not a board: there is no way up or down through it.
+	var rock := path == "LeftCliff"
+	body.position = position + (Vector3.UP * 0.48 if rock else Vector3.DOWN * 0.32)
 	root.add_child(body)
 	await physics_frame
 	var step := Vector3.UP * (4.0 / rate)
-	for tick in range(rate / 5):
+	for tick in range(0 if rock else rate / 5):
 		body.move_and_collide(step)
 		await physics_frame
 	_check(body.position.y > position.y + 0.45, "Rise through " + path)
@@ -143,7 +145,10 @@ func _traverse(path: String, rate: int) -> void:
 	stage.set_drop_through(body, deck, true)
 	await physics_frame
 	body.move_and_collide(Vector3.DOWN * 0.48)
-	_check(body.position.y < position.y - 0.37, "Drop through " + path)
+	if rock:
+		_check(body.position.y > position.y + PROBE_RADIUS - 0.03, "Solid rock " + path)
+	else:
+		_check(body.position.y < position.y - 0.37, "Drop through " + path)
 	stage.set_drop_through(body, deck, false)
 	_check(not body.get_collision_exceptions().has(deck), "Restore " + path)
 	body.queue_free()
