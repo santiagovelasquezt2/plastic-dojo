@@ -197,7 +197,9 @@ var _escape_meter := 0.0
 var _flail_time := 0.0
 var _thrash := 0.0 # 1 on every escape input, then fades. A captive that does not struggle hangs limp.
 var _thrash_meter := 0.0
-const LIMP_DAMP := 50.0 # rad/s2 per rad/s. Without it the hanging legs swing and tip the load.
+var _braced := false # In the carrier's sweep or throw it tenses up, and goes limp as soon as that ends.
+const LIMP_DAMP := 50.0 # per second. Without it the hanging legs swing and tip the load.
+const BRACE_DAMP := 80.0 # A tense body turns as one piece. Undamped, a sweep winds the pelvis up against its joint stops.
 var _buffered_throw := Vector3.INF
 var _buffered_load: Node  # the body or item that throw was pressed for
 var _scooping := false  # this grab goes for something on the floor
@@ -1064,8 +1066,8 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(held_by):
 		_flail_time += dt
 		# It also braces while it is swept (14217-14227) or thrown.
-		var braced := _escape_meter > _thrash_meter or held_by._held_swing >= 0 or held_by.action == &"throw"
-		_thrash = 1.0 if braced else maxf(0, _thrash - dt * 2)
+		_braced = held_by._held_swing >= 0 or held_by.action == &"throw"
+		_thrash = 1.0 if _escape_meter > _thrash_meter else maxf(0, _thrash - dt * 2)
 		_thrash_meter = _escape_meter
 		if _escape_meter >= 0.99999:
 			var carrier := held_by
@@ -1965,6 +1967,7 @@ func _contact() -> void:
 				other._escape_meter = 0
 				other._flail_time = 0
 				other._thrash = 0
+				other._braced = false
 				other._thrash_meter = 0
 				other.knocked_down = false
 				if overhead_grab:
@@ -2711,13 +2714,14 @@ func _passive(dt: float, struggle := 0.0) -> void:
 	if knocked_down and direction_track and direction_track.pose:
 		targets = direction_track.pose
 	var strength := _motor_strength()
+	var tense := 1.0 if _braced else _thrash
 	var curl := _motion and _motion.clip == Motion.FLOP and (_roll_return or absf(_slide_speed) > FAST_SWEEP)
 	var flop_tuck := _motion and _motion.clip == Motion.FLOP and not curl and not _throw_flight and not _wall_slammed and not direction_track
 	var launch_tuck := knocked_down and _hit_state == HitTier.LAUNCH and _flight == Combat.Flight.FREE
 	for i in range(1, _parts.size()):
 		if i == 1 and not (curl and _step_into_hit > 0):
 			continue
-		if i in [5, 9] and not curl and not flop_tuck and not (struggle > 0 and _thrash < 1):
+		if i in [5, 9] and not curl and not flop_tuck and not (struggle > 0 and tense < 1):
 			continue
 		var b := _parts[i]
 		var p := _parents[i]
@@ -2787,14 +2791,29 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		var delta := deg_to_rad(target * facing) - angle_difference(parent.rotation.z, b.rotation.z)
 		if struggle > 0:
 			# bYC 13332-13376: a captive that gives no input hangs still, legs down.
-			delta = 0.0 if i in [5, 9] else delta * _thrash
+			delta = 0.0 if i in [5, 9] else delta * tense
 		var speed := b.angular_velocity.z - parent.angular_velocity.z
 		var torque := delta * 1150 * k - speed * (1.3 if knee else 0.8) * sqrt(1150 * k)
 		if struggle > 0:
-			torque = torque * float(not i in [5, 9]) - speed * LIMP_DAMP * (1 - _thrash)
+			torque *= float(not i in [5, 9])
 		var impulse := Vector3.BACK * torque * dt / (1.0 / b.inertia.z + 1.0 / parent.inertia.z)
 		b.apply_torque_impulse(impulse)
 		parent.apply_torque_impulse(-impulse)
+	if struggle > 0:
+		_settle_spin(1 - exp(-dt * (BRACE_DAMP if _braced else LIMP_DAMP * (1 - _thrash))))
+
+
+# Pull every part towards the spin of the whole body. Joint by joint, the three
+# joints on the light pelvis together overshoot at 60 Hz.
+func _settle_spin(share: float) -> void:
+	var spin := 0.0
+	var inertia := 0.0
+	for part in _parts:
+		spin += part.angular_velocity.z * part.inertia.z
+		inertia += part.inertia.z
+	spin /= inertia
+	for part in _parts:
+		part.apply_torque_impulse(Vector3.BACK * part.inertia.z * (spin - part.angular_velocity.z) * share)
 
 
 func _clear_sweep() -> void:
