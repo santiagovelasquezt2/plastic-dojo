@@ -9,14 +9,15 @@ const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const H := Fighter.H
 
-# For each return point: the platform below the fighter in the reference frames, and
-# the reference landing in frames after the refill. 0 is a landing that the capture
-# does not show. An empty list is a stage with no measured return.
-const LANDS_ON := {
-	"ninja_hideout": [["Floor", 23], ["LowerRight", 25], ["LeftCliff", 23]],
-	"whale_restaurant": [["Balcony", 0], ["RightLower", 24]],
-	"windmill": [["Floor", 27], ["MillDeck", 40], ["Floor", 29], ["RightDeck", 35]],
-	"glade": [["UpperDeck", 48], ["Floor", 0]],
+# For each return point, from the reference frames: the platform below the fighter,
+# the height of the body above it in H, and the landing in frames after the refill.
+# 0 is a landing that the capture does not show. An empty list is a stage with no
+# measured return.
+const REFERENCE := {
+	"ninja_hideout": [["Floor", .83, 23], ["LowerRight", .91, 25], ["LeftCliff", .69, 23]],
+	"whale_restaurant": [["Balcony", 1.18, 0], ["RightLower", .85, 24]],
+	"windmill": [["Floor", .95, 27], ["MillDeck", 2.05, 40], ["Floor", 1.20, 29], ["RightDeck", 1.70, 35]],
+	"glade": [["UpperDeck", 3.27, 48], ["Floor", 4.2, 0]],
 	"lion_temple": [], "staring_forest": [], "village": [], "city_park": [],
 }
 
@@ -44,7 +45,7 @@ func _run() -> void:
 	_protection()
 	_bubble()
 	_marker()
-	for label: String in LANDS_ON:
+	for label: String in REFERENCE:
 		var stage: Node3D = load("res://scenes/stages/%s.tscn" % label).instantiate()
 		stage.scale = Vector3.ONE * H
 		root.add_child(stage)
@@ -62,9 +63,9 @@ func _run() -> void:
 		_choice(label, marks, unit)
 		var points := Policy.return_points(label, marks, unit)
 		for i in points.size():
-			var reference: Array = LANDS_ON[label][i] if i < LANDS_ON[label].size() else ["", 0]
-			_place(stage, label, points[i], reference[0])
-			await _drop(stage, label, points[i], reference[1])
+			var reference: Array = REFERENCE[label][i] if i < REFERENCE[label].size() else ["", 0, 0]
+			_place(stage, label, points[i], reference[0], reference[1])
+			await _drop(stage, label, points[i], reference[2])
 		stage.free()
 		await physics_frame
 	await _no_blink()
@@ -93,12 +94,13 @@ func _protection() -> void:
 
 
 func _bubble() -> void:
-	# 7050 and 7622, on a dark wall: first light at 3, full by 9, gone at 32.
+	# 7050 and 7622, on a dark wall: first light at 3, full by 9, gone at 32. The
+	# last radius is the mean of 8 returns (.51 to .57).
 	for frame in [0, 1, 2, 32, 60]:
 		_check(Policy.bubble(_age(frame), hz).y == 0.0, "no bubble at frame %d" % frame)
 	for row in [[4, .41], [6, .88], [12, 1.0], [20, 1.0], [25, .75], [27, .49], [30, .27]]:
 		_check(absf(Policy.bubble(_age(row[0]), hz).y - row[1]) < .1, "bubble light at frame %d" % row[0])
-	for row in [[3, .34], [5, .44], [10, .57], [20, .63], [30, .65]]:
+	for row in [[3, .28], [5, .37], [10, .47], [20, .52], [30, .54]]:
 		_check(absf(Policy.bubble(_age(row[0]), hz).x - row[1]) < .03, "bubble radius at frame %d" % row[0])
 	for age in range(1, _age(32)):
 		_check(Policy.bubble(age, hz).x >= Policy.bubble(age - 1, hz).x, "bubble grows at tick %d" % age)
@@ -119,8 +121,8 @@ func _marker() -> void:
 
 func _choice(label: String, marks: Array[Vector3], unit: float) -> void:
 	var points := Policy.return_points(label, marks, unit)
-	var measured: bool = not LANDS_ON[label].is_empty()
-	_check(points.size() == (LANDS_ON[label].size() if measured else marks.size()), label + " point count")
+	var measured: bool = not REFERENCE[label].is_empty()
+	_check(points.size() == (REFERENCE[label].size() if measured else marks.size()), label + " point count")
 	for point in points:
 		for mark in marks:
 			_check(point.distance_to(mark) > .5 * unit, "%s returns in the air, not on a start mark" % label)
@@ -138,8 +140,8 @@ func _choice(label: String, marks: Array[Vector3], unit: float) -> void:
 	_check(counts.size() == points.size(), label + " uses only its points")
 
 
-# Free space around the body, and the reference platform below it.
-func _place(stage: Node3D, label: String, point: Vector3, platform: String) -> void:
+# Free space around the body, and the reference platform and height below it.
+func _place(stage: Node3D, label: String, point: Vector3, platform: String, height: float) -> void:
 	var at := stage.to_global(point)
 	var space := PhysicsShapeQueryParameters3D.new()
 	space.shape = SphereShape3D.new()
@@ -156,6 +158,8 @@ func _place(stage: Node3D, label: String, point: Vector3, platform: String) -> v
 	var top := _ray(at, deck.collision_layer)
 	_check(top.get("collider") == deck and absf(top.position.y - below.position.y) < .02,
 			"%s %s is above %s, not %s" % [label, point, platform, below.collider.name])
+	var over: float = (at.y - below.position.y) / H
+	_check(absf(over - height) < .1, "%s %s is %.2f H above the surface, reference %.2f" % [label, point, over, height])
 
 
 func _ray(from: Vector3, mask: int) -> Dictionary:
@@ -208,9 +212,9 @@ func _drop(stage: Node3D, label: String, point: Vector3, landing: int) -> void:
 		standing = standing + 1 if stands else 0
 	if landing:
 		print("[RESPAWN_INVULN] %d Hz %s lands at frame %.1f, reference %d" % [hz, name, landed, landing])
-		# A point is read to 0.3 H, 4 frames of fall. Our gravity is 11.8 H/s2 and
-		# the reference falls show about 14, which adds up to 4 more.
-		_check(absf(landed - landing) <= 8, "%s lands at frame %.1f, reference %d" % [name, landed, landing])
+		# Our gravity is 11.8 H/s2 and the reference falls show about 13.4. This makes
+		# the longest fall 3 frames later. The height and the landing are read to 2.
+		_check(absf(landed - landing) <= 7, "%s lands at frame %.1f, reference %d" % [name, landed, landing])
 	_check(standing >= _age(12), "%s stands up (at %s)" % [name, fighter.pelvis.global_position])
 	_check(fighter.health == 100, "%s takes no damage from the drop" % name)
 	fighter.free()

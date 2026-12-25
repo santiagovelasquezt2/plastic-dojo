@@ -18,25 +18,28 @@ const DODGEBALL_WAIT := 84
 
 ## Where the middle of the limp body appears. The points are fixed, in the air,
 ## above solid ground, and the same for all seats: P1 and P2 both return at the
-## mill hub. They are not the start marks. Read to about 0.3 H.
+## mill hub. They are not the start marks. x is read to about 0.2 H. y is our
+## surface plus the reference height above the surface, read to about 0.1 H.
 const RETURN_POINTS := {
 	# Refill frames 4781, 5359 + 7050, 7622. A fourth point (3.43, 1.00), frame
 	# 5792, is above a fenced terrace that our stage does not have yet.
-	"ninja_hideout": [Vector3(-2.20, .93, 0), Vector3(5.20, 3.54, 0), Vector3(-3.56, 2.73, 0)],
+	"ninja_hideout": [Vector3(-2.20, .71, 0), Vector3(5.50, 3.55, 0), Vector3(-3.50, 2.60, 0)],
 	# 12064, 13285.
-	"whale_restaurant": [Vector3(-.50, 4.00, 0), Vector3(4.30, 2.95, 0)],
+	"whale_restaurant": [Vector3(-.50, 3.80, 0), Vector3(4.45, 2.74, 0)],
 	# 17140, 17755 + 18195 + 18573 (the hub), 20152, 20529.
-	"windmill": [Vector3(-.60, .93, 0), Vector3(-.62, 5.55, 0), Vector3(-5.86, 1.26, 0),
-		Vector3(5.13, 5.19, 0)],
+	"windmill": [Vector3(-1.05, .85, 0), Vector3(-.60, 5.55, 0), Vector3(-5.86, 1.26, 0),
+		Vector3(5.15, 5.17, 0)],
 	# 22404, 22989.
 	"glade": [Vector3(2.00, 5.78, 0), Vector3(-3.45, 4.48, 0)],
 }
-## The other stages have no measured return. Six of the points above are over a
-## start mark, so these stages use their marks, raised by the lowest such height.
+## The other stages have no measured return. They use their start marks, raised
+## by 0.9 H: the middle value of the seven returns close above a surface (0.7 to
+## 1.2 H).
 const LIFT := .9
 
-## The new body is limp and horizontal and does not move until this frame
-## (8.0 to 10.7 in 9 returns). Then it falls under gravity. There is no curve.
+## The return moves the same limp body and keeps its pose. The body then does not
+## move until this frame (8.0 to 10.7 in 9 returns). After that it falls under
+## gravity. There is no curve.
 const HOLD := 9
 ## A dodgeball touches the new body at frame 9 and has no effect. The same ball
 ## KOs it at frame 54. The value is an estimate between these two limits: the
@@ -102,7 +105,7 @@ static func bubble(age: int, hz: int) -> Vector2:
 		var b := BUBBLE_LIGHT[i]
 		if frame >= a.x and frame < b.x:
 			light = remap(frame, a.x, b.x, a.y, b.y)
-	return Vector2(.65 - .31 * exp(-maxf(frame - 3, 0) / 4.5), light)
+	return Vector2(.54 - .26 * exp(-maxf(frame - 3, 0) / 4.5), light)
 
 
 ## The middle of a player marker. Each axis stops by itself, so a marker at the
