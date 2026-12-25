@@ -260,6 +260,104 @@ func _in_picture(stage: String, count: int) -> void:
 	await physics_frame
 
 
+# The announced mark is final. "run": the survivor runs onto it during the last
+# second. "clash": two fighters fall together while the same mark is the best for
+# both. Each lands on its own announced mark, in the picture, without a lens jump.
+func _announced(stage: String, kind: String) -> void:
+	var label := "%s %s" % [stage, kind]
+	var count := 2 if kind == "run" else 4
+	var arena: Node3D = MATCH.instantiate()
+	if stage != "glade":
+		arena.select_stage(load("res://scenes/stages/%s.tscn" % stage))
+	arena.player_count = count
+	arena.mode_name = "Deathmatch"
+	arena.bot_seats.assign([])
+	root.add_child(arena)
+	for tick in hz:
+		await physics_frame
+	var beaten: Array = [1]
+	if kind == "clash":
+		beaten = _clash(arena)
+		_check(beaten.size() == 2, label + " fixture found")
+		if beaten.size() != 2:
+			arena.free()
+			await physics_frame
+			return
+		for tick in hz / 2:
+			await physics_frame
+	var standing: Array = range(count).filter(func(k: int) -> bool: return k not in beaten)
+	for i: int in beaten:
+		arena.fighters[i].receive_hit(arena.fighters[standing[0]], 100, Vector3.UP, false)
+	var marks := {}
+	var landed := {}
+	var last: Vector3 = arena.camera.global_position
+	var step := 0.0
+	var lost := 0
+	var crowded := false
+	for tick in 5 * hz:
+		if kind == "run" and marks.has(1) and not landed.has(1):
+			var runner: Object = arena.fighters[0]
+			var way: float = marks[1].x - runner.pelvis.global_position.x
+			runner.set_move(signf(way) if absf(way) > .5 else 0.0, true)
+		await physics_frame
+		for i: int in arena._respawn_marks:
+			if marks.has(i):
+				_check(marks[i] == arena._respawn_marks[i], label + " mark never changes")
+			marks[i] = arena._respawn_marks[i]
+		for i: int in beaten:
+			var fighter: Object = arena.fighters[i]
+			if tick < hz or fighter.health <= 0:
+				continue
+			if not landed.has(i):
+				landed[i] = tick
+				_check(absf(fighter.pelvis.global_position.x - marks[i].x) < .3, label + " seat %d lands on its mark" % i,
+						[fighter.pelvis.global_position, marks[i]])
+				crowded = crowded or arena._room_at(marks[i], i) < arena.CLEAR_ROOM
+			if not root.get_visible_rect().has_point(arena.camera.unproject_position(fighter.pelvis.global_position)):
+				lost += 1
+		var at: Vector3 = arena.camera.global_position
+		if tick >= 2 * hz - 2:
+			step = maxf(step, at.distance_to(last))
+		last = at
+	_check(landed.size() == beaten.size(), label + " refilled", landed)
+	if marks.size() == 2:
+		_check(marks[beaten[0]] != marks[beaten[1]], label + " two different marks", marks)
+	if kind == "run" and stage == "glade":
+		_check(crowded, label + " the runner reaches the mark")
+	for fighter in arena.fighters:
+		_check(fighter.health == 100 and not fighter.knocked_down, label + " nobody is hurt by the landing")
+	# The limit of camera_stress_test: 36 m/s.
+	_check(step <= 36.0 / hz, label + " lens never jumps", step)
+	_check(lost == 0, label + " refill in the picture", lost)
+	arena.free()
+	await physics_frame
+
+
+# Stand two survivors together where the other two seats would share a mark.
+func _clash(arena: Node3D) -> Array:
+	for a in 4:
+		for b in range(a + 1, 4):
+			var standing: Array = range(4).filter(func(k: int) -> bool: return k != a and k != b)
+			for s in 4:
+				var spot: Vector3 = arena._spawn_point(s) + Vector3.UP * .87
+				var pick := []
+				for i in [a, b]:
+					var best := -1
+					for k in 4:
+						if k != i and (best < 0 or arena._spawn_point(k).distance_to(spot) > arena._spawn_point(best).distance_to(spot)):
+							best = k
+					pick.append(best)
+				if pick[0] == pick[1]:
+					for n in 2:
+						var to := spot + Vector3(n * (-1.0 if spot.x > 0 else 1.0), 0, 0)
+						var body: Object = arena.fighters[standing[n]]
+						var by: Vector3 = to - body.pelvis.global_position
+						for part: RigidBody3D in body._parts:
+							part.global_position += by
+					return [a, b]
+	return []
+
+
 # Time runs out while the leader is beaten, once by a hit, once by a ring-out,
 # and once as the waiting partner of a winning team.
 func _dead_winner(teams: bool, ring_out: bool) -> void:
@@ -321,6 +419,8 @@ func _run() -> void:
 	for stage: String in ["glade", "windmill", "lion_temple", "ninja_hideout", "village", "city_park", "staring_forest", "whale_restaurant"]:
 		for count: int in [2, 4]:
 			await _in_picture(stage, count)
+		await _announced(stage, "run")
+		await _announced(stage, "clash")
 	await _dead_winner(false, false)
 	await _dead_winner(false, true)
 	await _dead_winner(true, false)

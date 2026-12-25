@@ -382,23 +382,28 @@ func _tick_respawns(ticks: int) -> void:
 
 # Reference never returned a fighter to its own mark in M 6415, M 6462 or B 4781:
 # it used another one away from the fight. Its exact pick is unknown. Take the
-# mark with the most room to the nearest fighter still standing. Its own mark
-# counts only when every other one is crowded, and then the roomiest of the four
-# wins. CLEAR_ROOM is our own choice, not a reference measurement.
+# mark with the most room to the nearest fighter still standing, never one
+# already promised to another seat. Its own mark counts only when every other
+# one is crowded, and then the roomiest wins. CLEAR_ROOM is our own choice, not
+# a reference measurement.
 func _open_mark(i: int) -> Vector3:
-	var best := _spawn_point(i)
-	var most := _room_at(best, i)
-	var other := best
+	var promised := []
+	for seat in _respawn_marks:
+		if seat != i:
+			promised.append(_respawn_marks[seat])
+	var own := _spawn_point(i)
+	var most := -1.0 if own in promised else _room_at(own, i)
+	var other := own
 	var other_room := -1.0
 	for k in 4:
 		if k == i or not stage.has_node("SpawnP%d" % (k + 1)):
 			continue
 		var mark := _spawn_point(k)
 		var room := _room_at(mark, i)
-		if room > other_room:
+		if room > other_room and not mark in promised:
 			other_room = room
 			other = mark
-	return other if other_room >= minf(most, CLEAR_ROOM) else best
+	return other if other_room >= minf(most, CLEAR_ROOM) else own
 
 
 func _room_at(mark: Vector3, i: int) -> float:
@@ -417,10 +422,9 @@ func _respawn(i: int) -> void:
 		body.held_by._drop()
 	if is_instance_valid(body.held_prop):
 		body.held_prop.drop()
-	# Keep the announced mark unless a survivor has walked onto it since.
-	var mark: Vector3 = _respawn_marks.get(i, Vector3.INF)
-	if not mark.is_finite() or _room_at(mark, i) < CLEAR_ROOM:
-		mark = _open_mark(i)
+	# Always the announced mark, even if a survivor has walked onto it since:
+	# the shot is already there, and the refill has its shield.
+	var mark: Vector3 = _respawn_marks[i] if i in _respawn_marks else _open_mark(i)
 	_respawn_marks.erase(i)
 	var spawn := mark + Vector3.UP * RESPAWN_DROP
 	var gone := body.pelvis.global_position

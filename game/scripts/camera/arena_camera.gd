@@ -232,6 +232,9 @@ func set_fighters(fighters: Array) -> void:
 
 ## Open the shot towards the mark where a seat returns in EXPECT_SECONDS.
 func expect(seat: int, mark: Vector3, drop: float) -> void:
+	# A last landing may still be easing out of the shot. Let it finish.
+	if _expected.has(seat):
+		_expected[-1 - seat] = _expected[seat]
 	var arrival := Arrival.new()
 	arrival.point = mark
 	arrival.drop = drop
