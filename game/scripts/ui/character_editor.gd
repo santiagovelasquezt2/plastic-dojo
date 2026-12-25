@@ -10,6 +10,7 @@ signal save_failed(error: Error)
 enum Page { PARTS, SLOTS, EXIT, REWARDS }
 
 const Parts := preload("res://scripts/ui/editor_parts.gd")
+const Slots := preload("res://scripts/ui/editor_hdd_slots.gd")
 const FACE_PRINTS := {
 	0: preload("res://scenes/ui/portrait_0.png"),
 	1: preload("res://scenes/ui/portrait_1.png"),
@@ -142,11 +143,28 @@ func _ready() -> void:
 		show_slots()
 
 
+# The HDD slots hold the custom fighters. The older file at save_path stays as
+# a copy, because the selector and the match read it. Another save_path gets
+# its own HDD folder, so tools and tests do not touch the player's slots.
+func hdd_slots() -> Slots:
+	var store := Slots.new(Slots.SAVE_DIR if save_path == Parts.SAVE_PATH else save_path + ".hdd")
+	store.unlock_all() # This screen gates equipping with locked_heads.
+	return store
+
+
+# An HDD slot wins. The older file supplies outfits saved before HDD slots.
+func _saved_parts(index: int) -> Variant:
+	var found := hdd_slots().load_slot(index)
+	if found["status"] in ["ok", "recovered"]:
+		return Slots.to_parts(found["record"])
+	return _file.get_value("custom", str(index), [])
+
+
 func load_preset(index: int, factory := false) -> void:
 	if index < 0 or index >= Parts.PRESETS.size():
 		return
 	slot = index
-	var saved: Variant = _file.get_value("custom", str(slot), [])
+	var saved: Variant = _saved_parts(slot)
 	parts = saved.duplicate() if not factory and Parts.valid(saved) else Parts.PRESETS[slot].duplicate()
 	_preview_tick = 0.0
 	_turntable.rotation.y = 0
@@ -160,15 +178,21 @@ func save_preset() -> Error:
 		return ERR_INVALID_DATA
 	var next := ConfigFile.new()
 	for i in Parts.PRESETS.size():
-		var data: Variant = _file.get_value("custom", str(i), [])
-		if i == slot or Parts.valid(data):
-			next.set_value("custom", str(i), parts.duplicate() if i == slot else data)
+		var data: Variant = parts.duplicate() if i == slot else _saved_parts(i)
+		if Parts.valid(data):
+			next.set_value("custom", str(i), data)
 	next.set_value("editor", "slot", slot)
-	# Replace only after a successful write, preserving the other slots
-	# and the last complete file if a save fails.
+	# Stage the copy, write the HDD slot, then replace the copy. A failure
+	# keeps the other slots and the last complete files.
 	var target := ProjectSettings.globalize_path(save_path)
 	var pending := target + ".tmp"
 	var error := next.save(pending)
+	if error == OK:
+		var store := hdd_slots()
+		# Keep the slot's stored name and colour swatches.
+		var record: Dictionary = store.load_slot(slot)["record"]
+		record["parts"] = Slots.from_parts(parts)
+		error = store.save_slot(slot, record)["error"]
 	if error == OK:
 		error = DirAccess.rename_absolute(pending, target)
 	if error != OK and FileAccess.file_exists(pending):
