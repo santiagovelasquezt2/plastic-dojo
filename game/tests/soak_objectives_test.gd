@@ -39,6 +39,7 @@ const DRIFT := 0.05
 const LANES := 16 # independent live props per mode sharing one arena
 const SEED := 1224
 const NAMES: Array[String] = ["fish", "ball"]
+const CLEARED := [.12, .22] # centre above a deck that counts as on it
 const TOP_SPEED := [15.0, 23.5]
 
 var hz: int
@@ -99,7 +100,10 @@ func _arena(mode: String, stage: String, roofs: bool) -> Node:
 		arena.select_stage(load(Menu.stage_path(stage)))
 	root.add_child(arena)
 	if roofs:
-		arena.stage._open_roofs(Vector3.ZERO, 0.0)
+		# Break the charm as a hit does. Opening the roofs alone leaves it hanging,
+		# and a stray prop then breaks it a second time.
+		var charm: Node = arena.stage.get_node("ChiStatue")
+		charm.shatter(charm.break_impulse)
 	return arena
 
 
@@ -393,7 +397,7 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 			if lane.age < 0:
 				# A throw carries its owner (goals and hits are live), a drop does not.
 				mode._release(job.velocity, 0 if job.mode > 0 else -1)
-				lane.merge({age = 0, last = job.at, anchor = job.at, quiet = 0, buried = 0, fault = ""}, true)
+				lane.merge({age = 0, last = job.at, anchor = job.at, quiet = 0, buried = 0, fault = "", crest = INF}, true)
 				continue
 			lane.age += 1
 			var before := prop.global_position
@@ -411,10 +415,19 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 				var last: Vector3 = lane.last
 				if absf(at.z) > .05 and lane.fault == "":
 					lane.fault = "left z=0 (%.2f)" % at.z
+				# A prop thrown up at a one-way deck may poke through and drop back.
+				# It is on the deck only once its centre has cleared the top by about
+				# the thickness it rests at (fish .14, ball .25). Solid floors have no
+				# such excuse.
+				if last != at and at.y > last.y and not _cast(at, last, 2).is_empty():
+					lane.crest = -INF
+				lane.crest = maxf(lane.crest, at.y)
 				var crossed := _cast(last, at, 3) if last != at else {}
 				if not crossed.is_empty() and crossed.normal.y > .5 and at.y < last.y and lane.fault == "" \
 						and not _cast(Vector3(at.x, last.y, 0), at, 3).is_empty():
-					lane.fault = "passed down through floor %s at %s" % [crossed.collider.name, crossed.position]
+					var one_way: bool = crossed.collider.is_in_group(&"one_way_platform")
+					if not one_way or lane.crest - crossed.position.y >= CLEARED[kind]:
+						lane.fault = "passed down through floor %s at %s" % [crossed.collider.name, crossed.position]
 				lane.buried = lane.buried + 1 if _inside(at, 1) else 0
 				if lane.buried == hz / 6 and lane.fault == "":
 					lane.fault = "centre inside solid at %s" % at
@@ -493,6 +506,19 @@ func _rest(prop: RigidBody3D) -> bool:
 	return false
 
 
+## A mill sail may have floored him while the prop came to rest, and a downed
+## fighter cannot pick anything up. Getting up has to work within the time limit.
+func _on_his_feet(arena: Node) -> Node:
+	for i in roundi(SETTLE * hz):
+		var fighter: Node = arena.fighters[0]
+		if fighter.health > 0 and not fighter.knocked_down and not fighter.in_hitstun() \
+				and fighter.grounded and fighter.action == &"":
+			return fighter
+		await physics_frame
+	_check(false, "seat 1 never got back on his feet")
+	return arena.fighters[0]
+
+
 ## Flags, rest, reach, then a real grab by a fighter put on that spot.
 func _takeable(arena: Node, reach: Array[Vector2], after: String) -> void:
 	var mode: Node = arena.mode
@@ -507,6 +533,8 @@ func _takeable(arena: Node, reach: Array[Vector2], after: String) -> void:
 			after, at.x, at.y, still, gap, mode.origin.x, mode.origin.y])
 	if not still or gap > GRAB:
 		return
+	var fighter = await _on_his_feet(arena)
+	at = prop.global_position
 	var spot := Vector2.ZERO
 	var best := INF
 	for p in reach:
@@ -514,7 +542,6 @@ func _takeable(arena: Node, reach: Array[Vector2], after: String) -> void:
 		if d < best:
 			best = d
 			spot = p
-	var fighter = arena.fighters[0]
 	var shift: Vector3 = Vector3(spot.x, spot.y + stand, 0) - fighter.pelvis.global_position
 	for part: RigidBody3D in fighter.bodies.values():
 		part.global_position += shift
@@ -574,7 +601,8 @@ func _recoveries(stage: String, roofs: bool) -> void:
 		# KO respawn while the other fighter carries, then while it flies.
 		for flying: bool in [false, true]:
 			what = "%s respawn with prop %s" % [game, "thrown" if flying else "carried"]
-			prop.global_position = arena.fighters[0].pelvis.global_position + Vector3.UP * .4
+			var taker := await _on_his_feet(arena)
+			prop.global_position = taker.pelvis.global_position + Vector3.UP * .4
 			await physics_frame
 			var got: bool = mode.handle_input(0, &"grab", Vector2.ZERO)
 			_check(got, what + ": setup grab")

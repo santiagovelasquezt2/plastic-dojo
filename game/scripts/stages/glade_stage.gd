@@ -292,7 +292,11 @@ class Contacts:
 			if moving:
 				mask |= MOVING
 			if catch_deck:
-				mask |= ActiveRagdollFighter.PLATFORM | ActiveRagdollFighter.ONE_WAY_SOLID
+				mask |= ActiveRagdollFighter.PLATFORM
+				# The slab would lock in a limb that still hangs through the deck,
+				# and the next launch would tear it off. It joins once it is above.
+				if mask & ActiveRagdollFighter.ONE_WAY_SOLID == 0 and not hangs_under(part, active_deck, p.y):
+					mask |= ActiveRagdollFighter.ONE_WAY_SOLID
 			else:
 				mask &= ~ActiveRagdollFighter.ONE_WAY_SOLID
 				if part != fighter.bodies.ShinL and part != fighter.bodies.ShinR:
@@ -302,6 +306,12 @@ class Contacts:
 			if part.collision_mask != mask:
 				part.collision_mask = mask
 		fighter._prev_pelvis_y = p.y
+
+	static func hangs_under(part: RigidBody3D, deck: StaticBody3D, hip_y: float) -> bool:
+		var at := part.global_position
+		var top := Vector3(at.x, maxf(at.y, hip_y) + 0.12, at.z)
+		var hit := cast_support(part.get_world_3d().direct_space_state, top, at, ActiveRagdollFighter.PLATFORM)
+		return not hit.is_empty() and hit.collider == deck
 
 	# Each limb enters separately. Resolve one blow per actor, allowing Jolt to
 	# supply any part of the outgoing speed already transferred by the solid.

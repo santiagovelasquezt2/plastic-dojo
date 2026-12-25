@@ -582,16 +582,17 @@ func _fish() -> void:
 	_hit(arena, 0, 2)
 	_tick(arena)
 	_check(mode.carrier == -1, "KO releases the fish")
-	_expect(arena, [10, 10, 10, 10], "KOs are worth nothing in fish")
+	# f7fM 30.4 s: a knockout moves the attacker from 10 to 13.
+	_expect(arena, [13, 10, 10, 10], "a KO is worth three in fish")
 	_grab(arena, 1)
 	await _new_round(arena)
 
-	# A dunk on the last tick beats the clock and breaks the four-way tie.
+	# A dunk on the last tick beats the clock and beats the leader.
 	mode.remaining = 1.0
 	_tick(arena, hz - 1)
 	_dunk(arena, 2)
-	_expect(arena, [10, 10, 20, 10], "buzzer dunk")
-	_check(mode.winner == 3 and mode.remaining == 0 and Array(mode.ranks) == [2, 2, 1, 2], "buzzer winner")
+	_expect(arena, [13, 10, 20, 10], "buzzer dunk")
+	_check(mode.winner == 3 and mode.remaining == 0 and Array(mode.ranks) == [2, 3, 1, 3], "buzzer winner")
 	_frozen(arena, "fish")
 	await _drop(arena)
 
@@ -663,6 +664,8 @@ func _dodgeball() -> void:
 	_cross(arena, 0)
 	_expect(arena, [10, 5, 1, 0], "ball KO and melee KO on one tick")
 
+	# Your own ball costs five, not below zero: J9Au 70 s, 10 to 5; GDZt 120 s, 95 to 90.
+	mode.scores = PackedInt32Array([10, 5, 11, 0])
 	await _new_round(arena)
 	_throw(arena, 2)
 	mode.prop.linear_velocity.x = -mode.prop.linear_velocity.x
@@ -670,7 +673,14 @@ func _dodgeball() -> void:
 	_hit(arena, 1, 2, 10)
 	_cross(arena, 2)
 	_check(arena.fighters[2].health == 0, "a rebound can hit the thrower")
-	_expect(arena, [10, 5, 1, 0], "own rebound pays nobody")
+	_expect(arena, [10, 5, 6, 0], "own rebound costs the thrower five and pays nobody")
+
+	mode.scores = PackedInt32Array([10, 5, 1, 0])
+	await _new_round(arena)
+	_throw(arena, 2)
+	mode.prop.linear_velocity.x = -mode.prop.linear_velocity.x
+	_cross(arena, 2)
+	_expect(arena, [10, 5, 0, 0], "own rebound stops at zero")
 
 	await _new_round(arena)
 	_throw(arena, 0)
@@ -682,7 +692,7 @@ func _dodgeball() -> void:
 	_check(guard.health == 100 and mode.thrower == 3, "guard takes possession")
 	_cross(arena, 0)
 	_check(arena.fighters[0].health == 0, "returned ball hits")
-	_expect(arena, [10, 5, 1, 5], "guarding seat scores the return")
+	_expect(arena, [10, 5, 0, 5], "guarding seat scores the return")
 
 	await _new_round(arena)
 	_throw(arena, 0)
@@ -757,7 +767,8 @@ func _live(mode_name: String) -> void:
 			await physics_frame
 			_expect(arena, [1, 0, 1, 0], "live double KO")
 		"King of the Hill":
-			_check(mode.holder == 3 and mode.scores[3] >= 2, "seat 4 opens on the hill and holds it")
+			# 4Rph 1-10 s: P3 starts on the upper deck, which is Glade's hill.
+			_check(mode.holder == 2 and mode.scores[2] >= 2, "seat 3 opens on the hill and holds it")
 		"Capture the Fish":
 			_grab(arena, 0)
 			_grab(arena, 0)
@@ -848,9 +859,11 @@ func _soak(mode_name: String, team: bool) -> void:
 				"Deathmatch":
 					_check(change >= -1, "only a self KO may cost a point, got %d" % change)
 				"Capture the Fish":
-					_check(change == 0 or change == 10, "fish step %d" % change)
+					# One goal at most a tick, and three for each rival knocked out.
+					_check(change in [0, 3, 6, 9, 10, 13, 16, 19], "fish step %d" % change)
 				"Dodgeball":
-					_check(change >= 0, "ball score fell %d" % change)
+					_check(change >= 0 or (change >= -5 and arena.fighters[i].health == 0),
+							"ball score fell %d, only an own ball may cost five" % change)
 			_check(arena.hud.scores[i] == mode.score_for(i), "HUD score %d" % i)
 			var fighter := arena.fighters[i]
 			_check(fighter.pelvis.global_position.is_finite() and fighter.pelvis.linear_velocity.is_finite(), "finite body %d" % i)
