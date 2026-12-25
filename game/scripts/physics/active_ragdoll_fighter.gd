@@ -37,6 +37,10 @@ const CARRY_LIFT_TICKS := 13
 const FLOOR_REACH := .93
 const SLAM_REACH := 2.79
 const SLAM_GATHER := 27
+# Two-orb Slam: G 16986-17015 (gZvqGoZZ3Ys) takes 21.7 and 20 px off two
+# 144 px bars, 14-15%. The one-orb wave is not seen landing, so 10 is unmeasured.
+const SLAM_DAMAGE := [0, 10, 15]
+const FIREFLY_DAMAGE := 16
 const SLAM_TRAVEL_TICKS := 4.0
 const SLIDE_DECEL := 8.81
 const SLIDE_DISTANCE := 0.42
@@ -87,6 +91,9 @@ const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 # bound. It ends early once the fighter attacks. Down and get-up protection
 # is unmeasured and deliberately not modelled (PLAYBOOK UNKNOWN-MEASURE).
 const SPAWN_SHIELD := 1.5
+# Orb share per landed strike. Reference rAC 6603-6871: four hits fill the first
+# orb and the next three fill the second, so 2/7 <= share < 1/3.
+const HIT_CHI := 0.30
 const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"throw",
 	&"firefly", &"lightning_ball", &"slam", &"dive"]
 var spawn_shield := 0.0
@@ -1261,13 +1268,20 @@ func _next_link() -> void:
 	_previous_tip = _tip()
 
 
+## Fill the next orb. Partial orbs persist; only whole orbs are spendable.
+func gain_chi(amount: float) -> void:
+	if chi >= 5:
+		return
+	taunt_charge += amount
+	# Ten hits are three orbs. Do not lose the third to rounding.
+	if taunt_charge >= 1 - 1e-6:
+		taunt_charge = maxf(0, taunt_charge - 1)
+		chi += 1
+
+
 func _advance(dt: float) -> void:
 	if action == &"taunt" and chi < 5:
-		# Retain partial orbs across gestures. Only whole orbs are spendable.
-		taunt_charge += dt * 60 * .003
-		if taunt_charge >= 1:
-			taunt_charge -= 1
-			chi += 1
+		gain_chi(dt * 60 * .003)
 	if action == &"victory" and _hold:
 		frame = fposmod(frame + dt * 60, 82)
 		return
@@ -1711,7 +1725,7 @@ func _contact() -> void:
 			tier = HitTier.SWEEP_KNOCKDOWN
 			launch = direction_track.knockdown / H
 		if action == &"firefly":
-			damage = 16
+			damage = FIREFLY_DAMAGE
 			tier = HitTier.SWEEP_KNOCKDOWN
 			launch = _direction * 5.0 + Vector3.UP * 2.0
 			_dash_end = frame + WINDOWS[&"firefly"].z
@@ -1751,7 +1765,7 @@ func _contact() -> void:
 							chest.z)
 						strike_after_throw = other.thrown_age < 2.5
 						combat_cue.emit(&"kick" if kick else &"punch", anchor)
-				chi += 1
+				gain_chi(HIT_CHI)
 		if action == &"firefly":
 			return
 
@@ -1811,7 +1825,7 @@ func _wave(progress: float) -> void:
 					var edge := smoothstep(2.1, SLAM_REACH, distance)
 					impulse = Vector3(side * lerpf(2, .55, edge), lerpf(5, 2.48, edge), 0)
 					tier = HitTier.SWEEP_KNOCKDOWN
-				other.receive_hit(self, 10 * _charges, impulse * H, true, false, tier)
+				other.receive_hit(self, SLAM_DAMAGE[mini(_charges, 2)], impulse * H, true, false, tier)
 
 
 func _update_balls(dt: float) -> void:
