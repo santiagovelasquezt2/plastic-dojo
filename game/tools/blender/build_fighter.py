@@ -1277,22 +1277,22 @@ def kit_hips():
          (245,27,18.6),(250,21,14),(256,12,9),(262,4,6)],3,32)
     # It grows out of the crotch fold, sags in two rolls and hangs level at the
     # hip, with a rounded lower edge.
+    # The first row and column start inside the seat, so the cloth leaves it
+    # along one clean line.
     rows = []
-    for t in np.linspace(0,1,28):
+    for k,t in enumerate([0,*np.linspace(0,1,26)]):
         row = []
-        for a in np.linspace(-.12,2.05,38):
-            root = min(1,max(0,(a+.12)/.22))
-            root = root*root*(3-2*root)
+        for i,a in enumerate(np.linspace(-.12,2.05,38)):
             back = max(0,(a-1.45)/.6)
-            drop = 13+20*(1-exp(-(max(0,a)/.52)**1.6))-11*back**2
-            y = 231+t*drop
-            # Stay under the jacket until its hem, then swell out below it.
-            free = min(1,max(0,(y-235)/16))
+            y = 238+4*exp(-(a+.12)/.22)*(1-t)+t*(6+20*(1-exp(-(max(0,a)/.52)**1.6))-11*back**2)
+            free = min(1,max(0,(y-241)/17))
             free = free*free*(3-2*free)
             sag = 1.5*sin(pi*t)+2.3*t**2-3.2*max(0,(t-.86)/.14)**2
-            groove = 2.3*exp(-((t-.55+.06*sin(3*a))/.085)**2)*min(1,max(0,a/.3))*(1-.5*back)
-            out = root*free**2*(sag-groove+1.2)-3*(1-root)
-            row.append(((24+11*free+out*.8)*sin(a),y,(17+7.6*free+out)*cos(a)))
+            groove = 4.2*exp(-((t-.52+.06*sin(3*a))/.12)**2)*min(1,max(0,(a+.05)/.25))*(1-.5*back)
+            out = max(1.1,free*(sag+3-groove)*min(1,i/5)+1.1)
+            if k == 0 or i == 0:
+                out = -3
+            row.append(((27.4+7.4*free+out*.8)*sin(a),y,(19.8+4.8*free+out)*cos(a)))
         rows.append(row)
     flap = grid(pelvis,'HipFlap',cloth,rows,False)
     flap.modifiers.new('Fabric','SOLIDIFY').thickness = SCALE*1.6
@@ -1379,8 +1379,11 @@ def bake_recesses():
             if kit and ob.active_material == cloth and abs(420-(ob.matrix_world @ v.co).z/SCALE-KNEE) < 9:
                 # The legging runs through the knee without a visible seam.
                 light = max(light,.95)
-                visible = len(samples)
-            if ob.name.startswith(('ElbowBall','KneeBall','HipBall','Shorts')):
+                around = ob.matrix_world.to_3x3() @ v.normal
+                around.z = 0
+                lit = max(0,min(1,around.normalized().dot(key)/.3))
+                visible = max(visible,len(samples)*lit)
+            elif ob.name.startswith(('ElbowBall','KneeBall','HipBall','Shorts')):
                 # Hidden at rest, on show once the limb folds.
                 light = max(light,.84)
                 visible = max(visible,.8*len(samples))

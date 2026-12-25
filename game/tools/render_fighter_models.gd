@@ -161,7 +161,7 @@ func _guard(rig: Node3D) -> void:
 	(torso.get_node("Head") as Node3D).global_basis = (Basis(Vector3.BACK, deg_to_rad(9))
 			* Basis(Vector3.UP, deg_to_rad(-8)) * Basis(Vector3.RIGHT, deg_to_rad(17)))
 	var legs := {
-		"L": [Vector3(18.6, -37, 1), Vector3(18, -59, -1), Vector3(.2, 0, 1), Vector3(-.15, -.5, .85)],
+		"L": [Vector3(18.6, -37, 1), Vector3(18, -59, -1), Vector3(.2, 0, 1), Vector3(-.15, -.28, .93)],
 		"R": [Vector3(-30.6, -50, 1), Vector3(40, -39, -1), Vector3(-.7, 0, .7), Vector3(-.99, -.06, .1)],
 	}
 	for side: String in legs:

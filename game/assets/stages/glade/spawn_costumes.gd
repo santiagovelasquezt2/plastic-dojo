@@ -10,8 +10,10 @@ const DUEL := preload("res://scenes/characters/fighter_p2_duel.tscn")
 # Linear gain per material, from matched patches of 5bf 362.5 against our frame.
 # The golden Glade light drains the blue that reference keeps in this costume.
 const DUEL_TONES := {
-	"Trousers": Vector3(1.4, 1.4, 2.3), "Shoe": Vector3(.7, .95, 2.3),
-	"Jacket": Vector3(.7, .7, 2.6), "Straw": Vector3(1.5, 1.8, 3.2),
+	"Trousers": Vector3(1.4, 1.4, 2.3), "Shoe": Vector3(.25, .35, 1.2),
+	"Jacket": Vector3(.7, .7, 2.6), "Straw": Vector3(1.5, 2, 6),
+	# The brim keeps his face in shadow.
+	"Expression": Vector3(.35, .25, .3), "RedSilk": Vector3(.5, .5, .7),
 }
 
 
@@ -99,8 +101,8 @@ func _update_player(i: int, dt: float) -> void:
 	else:
 		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .27) * Basis(Vector3.UP, .6)
 				* Basis(Vector3.RIGHT, .2), guard)
-		_guard_arm(torso, "R", Vector3(-.02, -.17, .07), Vector3(.13, .13, .03), guard)
-		_guard_arm(torso, "L", Vector3(.12, -.06, .13), Vector3(-.17, .04, .07), guard)
+		_guard_arm(torso, "R", Vector3(.02, -.17, 0), Vector3(.12, .155, -.01), guard)
+		_guard_arm(torso, "L", Vector3(.1, -.04, .16), Vector3(-.18, .02, .06), guard)
 	var above: Vector3 = fighters[i].bodies.Head.global_position
 	above.x = lerpf(above.x, hips.global_position.x, .48 * guard)
 	above.y += .55 + guard * (-.111 if bronze else .214)
