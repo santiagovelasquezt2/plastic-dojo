@@ -62,7 +62,9 @@ func _run() -> void:
 					await _low_rise(stage, deck, apex)
 			await _deck_change(stage)
 		if label == "ninja_hideout":
-			await _bridge_drop(stage)
+			# The middle, and both ends, where an arm can swing into the landing.
+			for x in [0.0, -1.8, -1.7, -1.5, 1.5, 1.75, 1.88]:
+				await _bridge_drop(stage, x)
 		await _beaten_over_decks(stage, label)
 		await _slid_prop(stage, label)
 		await _orphaned_prop(stage, label)
@@ -227,19 +229,19 @@ func _widest_joint(fighter: ActiveRagdollFighter) -> float:
 
 
 ## 5bfIZyc1oE0 122.6-124.2 s: down through the planks, out of the picture, a fall.
-func _bridge_drop(stage: Node3D) -> void:
-	var fighter: ActiveRagdollFighter = await _stand(stage, 0.0, 1 | 2)
+func _bridge_drop(stage: Node3D, x: float) -> void:
+	var fighter: ActiveRagdollFighter = await _stand(stage, x, 1 | 2)
 	await _ticks(hz / 2)
 	var top := _deck_top(stage.get_node("Bridge")).y
-	_check(fighter.grounded and fighter._on_deck and fighter.health == 100, "bridge carries a standing fighter")
+	_check(fighter.grounded and fighter._on_deck and fighter.health == 100, "bridge carries a standing fighter at %.2f" % x)
 	fighter.press(&"jump", Vector2(0, -1))
 	var t := 0
 	while t < 3 * hz and fighter.health > 0:
 		await physics_frame
 		t += 1
 	_check(fighter.health <= 0 and fighter.pelvis.global_position.y < top - 1.0 and not fighter.has_meta(&"floor_rescues"),
-		"a drop through the bridge is a fatal fall (hp %d, hips %+.2f m, %.2f s)" % [
-			fighter.health, fighter.pelvis.global_position.y - top, t / float(hz)])
+		"a drop through the bridge at %.2f is a fatal fall (hp %d, hips %+.2f m, %.2f s)" % [
+			x, fighter.health, fighter.pelvis.global_position.y - top, t / float(hz)])
 	fighter.free()
 	await physics_frame
 
@@ -275,11 +277,12 @@ func _beaten_over_decks(stage: Node3D, label: String) -> void:
 func _slid_prop(stage: Node3D, label: String) -> void:
 	const Contacts := preload("res://scripts/stages/glade_stage.gd").Contacts
 	var staff: WeaponProp = STAFF.instantiate()
-	var x := 1.0
+	var x := 2.5 if label == "ninja_hideout" else 1.0 # beside the bridge
 	var from := _solid_top(x)
 	var to := _solid_top(x + 1.5)
 	if from == -INF or to == -INF or absf(from - to) > 0.3:
 		staff.free()
+		print("[MAP_BOUNDS] %s: no level floor for a slid prop at %.1f, skipped" % [label, x])
 		return
 	staff.position = Vector3(x, from + 0.1, 0)
 	root.add_child(staff)

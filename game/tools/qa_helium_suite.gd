@@ -1651,8 +1651,8 @@ func _authored_seam_xs(stage_id: String) -> Array[float]:
 			for i in range(1, VillageStage.FLOOR_TRACE.size() - 1):
 				xs.append(VillageStage.FLOOR_TRACE[i].x * Fighter.H)
 		"ninja_hideout":
-			for i in range(1, HideoutStage.FLOOR.size() - 1):
-				var p: Vector2 = HideoutStage.FLOOR[i]
+			# Every joint of the crossing: the bevels and both ends of the bridge.
+			for p: Vector2 in HideoutStage.LANDINGS[0].slice(1) + HideoutStage.LANDINGS[1].slice(0, -1):
 				xs.append((p.x - 320.0) / HideoutStage.PIXELS_PER_METRE * Fighter.H)
 		"windmill":
 			for i in range(1, WindmillStage.TRACK.size() - 1):

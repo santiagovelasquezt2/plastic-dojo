@@ -255,6 +255,9 @@ class Contacts:
 		var p := fighter.pelvis.global_position
 		var prev: Vector3 = fighter.get_meta(&"_floor_prev", p)
 		fighter.set_meta(&"_floor_prev", p)
+		if p.distance_to(prev) > 4.0: # 240 m/s at 60 Hz: put there, not fallen there
+			fighter.set_meta(&"_floor_crossed", false)
+			return false
 		var space := fighter.get_world_3d().direct_space_state
 		var crossed: bool = fighter.get_meta(&"_floor_crossed", false)
 		if not crossed and p.y < prev.y:
@@ -376,6 +379,12 @@ class Contacts:
 				continue
 			if not free:
 				continue # The grip owns the pose. Keep the last clear point.
+			# An arm that trails a falling body into the side of a ledge came over the
+			# top. Lifting it back up there would leave the body hanging from it.
+			if embedded and not entry.is_empty() and entry.normal.y > 0.7 and hip.y < entry.position.y - RESCUE_DEPTH:
+				var side := _world_ray(space, hip, p)
+				if not side.is_empty() and absf(side.normal.x) > 0.7:
+					entry = side
 			var inside: float = part.get_meta(&"_inside_t", 0.0) + dt
 			part.set_meta(&"_inside_t", inside)
 			if inside >= LIMB_GRACE and not entry.is_empty():
@@ -545,7 +554,7 @@ class Contacts:
 				if _is_solid(space, p) and not _is_pressed(space, part, own):
 					sunk = int(part.get_meta(&"_sunk", 0)) + 1
 				part.set_meta(&"_sunk", sunk)
-				if sunk >= roundi(SUNK_TIME * Engine.physics_ticks_per_second) and _unwedge(root, parts, normal, open):
+				if sunk > 0 and sunk % roundi(SUNK_TIME * Engine.physics_ticks_per_second) == 0 and _unwedge(root, parts, normal, open):
 					part.set_meta(&"_sunk", 0)
 					root.set_meta(&"solid_returns", int(root.get_meta(&"solid_returns", 0)) + 1)
 					return
