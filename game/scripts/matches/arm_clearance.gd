@@ -28,6 +28,10 @@ func apply(rig: Node3D, fighter: ActiveRagdollFighter, dt: float) -> void:
 		_lift[side] = move_toward(_lift[side], want, dt * (RISE if want > _lift[side] else FALL))
 		if _lift[side] > .001 and not gripping:
 			_raise(upper, lower, hand, _lift[side])
+			# Foreshortening moves the hand over a thicker part of the trunk.
+			var left := _needed(torso, lower, hand) * minf(1.0, _lift[side] / maxf(want, .001))
+			if left > .001:
+				_raise(upper, lower, hand, left)
 
 
 # How far the wrist must come forward for the forearm and fist to leave the trunk.
@@ -56,24 +60,27 @@ func _exit(torso: Node3D, point: Vector3, radius: float) -> float:
 	return reach * smoothstep(SPAN.x, SPAN.y, at.y) * (1.0 - smoothstep(SPAN.z, SPAN.w, at.y))
 
 
-# Two-bone refit. The elbow keeps its side and swings forward with the wrist.
+# Swing the upper arm forward first so the forearm still lies across the chest,
+# as in rACw 122.689. Only what the elbow cannot give is taken by the forearm.
 func _raise(upper: Node3D, lower: Node3D, hand: Node3D, lift: float) -> void:
-	var shoulder := upper.global_position
-	var span := hand.global_position + Vector3.BACK * lift - shoulder
-	var a := lower.position.length()
-	var b := hand.position.length()
-	var length := clampf(span.length(), absf(a - b) + .001, a + b - .001)
-	var axis := span.normalized()
-	var along := (length * length + a * a - b * b) / (2 * length)
-	var pole := (lower.global_position - shoulder + Vector3.BACK * lift * .5).slide(axis)
-	if pole.length_squared() < 1e-6:
-		pole = Vector3.DOWN.slide(axis)
-	var elbow := axis * along + pole.normalized() * sqrt(maxf(0, a * a - along * along))
-	upper.global_basis = _swing(upper, lower.position, elbow)
-	lower.global_basis = _swing(lower, hand.position, axis * length - elbow)
+	var arm := lower.global_position - upper.global_position
+	var forearm := hand.global_position - lower.global_position
+	var raised := _forward(arm, lift, .8)
+	upper.global_basis = _swing(arm, raised) * upper.global_basis
+	lower.global_basis = _swing(hand.global_position - lower.global_position,
+		_forward(forearm, lift - (raised.z - arm.z), .9)) * lower.global_basis
 
 
-# Smallest turn that points a bone along `line`, so sleeves and fists keep their roll.
-func _swing(joint: Node3D, bone: Vector3, line: Vector3) -> Basis:
-	var now := (joint.global_basis * bone).normalized()
-	return Basis(Quaternion(now, line.normalized())) * joint.global_basis
+# Same length, `gain` further forward, up to `most` of the bone's length.
+func _forward(bone: Vector3, gain: float, most: float) -> Vector3:
+	var length := bone.length()
+	var z := maxf(bone.z, minf(bone.z + gain, length * most))
+	var flat := Vector3(bone.x, bone.y, 0)
+	if flat.length_squared() < 1e-6:
+		flat = Vector3.DOWN
+	return flat.normalized() * sqrt(maxf(0, length * length - z * z)) + Vector3.BACK * z
+
+
+# Smallest turn between two directions, so sleeves and fists keep their roll.
+func _swing(from: Vector3, to: Vector3) -> Basis:
+	return Basis(Quaternion(from.normalized(), to.normalized()))
