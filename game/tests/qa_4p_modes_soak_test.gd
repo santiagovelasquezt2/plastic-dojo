@@ -855,6 +855,7 @@ func _soak(mode_name: String, team: bool) -> void:
 	var mode: Node = arena.mode
 	var last := _scores(arena)
 	var waiting := [false, false, false, false]
+	var own_ball: Array = [] # seats that their own throw had hit by the last tick
 	for tick in 5 * hz:
 		await probe.stepped
 		var now := _scores(arena)
@@ -873,8 +874,9 @@ func _soak(mode_name: String, team: bool) -> void:
 					# One goal at most a tick, and three for each rival knocked out.
 					_check(change in [0, 3, 6, 9, 10, 13, 16, 19], "fish step %d" % change)
 				"Dodgeball":
-					_check(change >= 0 or (change >= -5 and arena.fighters[i].health == 0),
-							"ball score fell %d, only an own ball may cost five" % change)
+					var own: bool = i in own_ball or i in mode._self_hit_victims
+					_check(change >= 0 or (change >= -5 and own and arena.fighters[i].health == 0),
+							"ball score fell %d, own ball %s: only an own ball may cost five" % [change, own])
 			_check(arena.hud.scores[i] == mode.score_for(i), "HUD score %d" % i)
 			var fighter := arena.fighters[i]
 			_check(fighter.pelvis.global_position.is_finite() and fighter.pelvis.linear_velocity.is_finite(), "finite body %d" % i)
@@ -890,6 +892,11 @@ func _soak(mode_name: String, team: bool) -> void:
 			var down: bool = arena._respawn_ticks[i] > 0
 			bot_kos += int(down and not waiting[i] and mode.winner < 0)
 			waiting[i] = down
+		if mode_name == "Dodgeball":
+			own_ball = mode._self_hit_victims.duplicate()
+			for i: int in mode._ball_kills:
+				if mode._ball_kills[i]:
+					own_ball.append(i)
 		last = now
 		if mode.winner >= 0:
 			break
