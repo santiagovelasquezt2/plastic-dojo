@@ -352,6 +352,52 @@ class Contacts:
 				moved.angular_velocity *= 0.5
 			part.set_meta(&"_solid_prev", back)
 			root.set_meta(&"solid_returns", int(root.get_meta(&"solid_returns", 0)) + 1)
+			# A long prop can come to rest with its ends still in the rock. The
+			# solver then drives the centre back in, over and over. Free it whole.
+			var tick := Engine.get_physics_frames()
+			var recent := tick - int(root.get_meta(&"_return_tick", -1000)) < Engine.physics_ticks_per_second / 4
+			var streak: int = int(root.get_meta(&"_return_streak", 0)) + 1 if recent else 1
+			root.set_meta(&"_return_tick", tick)
+			root.set_meta(&"_return_streak", streak)
+			if streak >= 3 and _unwedge(root, parts, normal, open):
+				root.set_meta(&"_return_streak", 0)
+				return
+
+	# Move a wedged prop to the nearest pose in which all of it is clear.
+	static func _unwedge(root: RigidBody3D, parts: Array, normal: Vector3, open: Array[RID]) -> bool:
+		var space := root.get_world_3d().direct_space_state
+		var home := root.global_transform.affine_inverse()
+		var shapes: Array[CollisionShape3D] = []
+		for part: RigidBody3D in parts:
+			for child in part.get_children():
+				if child is CollisionShape3D and not child.disabled:
+					shapes.append(child)
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.collision_mask = WeaponProp.WORLD
+		query.exclude = open
+		var from := root.global_position
+		for step in 32:
+			for way: Vector3 in [normal, Vector3.UP]:
+				var to := from + way * 0.1 * step
+				var path := PhysicsRayQueryParameters3D.create(from, to, WeaponProp.WORLD)
+				path.exclude = open
+				if step > 0 and not space.intersect_ray(path).is_empty():
+					continue
+				for angle in [root.global_rotation.z, 0.0, PI / 2, PI / 4, -PI / 4]:
+					var at := Transform3D(Basis(Vector3.BACK, angle - root.global_rotation.z) * root.global_basis, to)
+					var clear := true
+					for shape in shapes:
+						query.shape = shape.shape
+						query.transform = at * home * shape.global_transform
+						clear = clear and space.intersect_shape(query, 1).is_empty()
+					if not clear:
+						continue
+					var targets := parts.map(func(part: RigidBody3D) -> Transform3D: return at * home * part.global_transform)
+					for i in parts.size():
+						_place(parts[i], targets[i])
+						parts[i].set_meta(&"_solid_prev", targets[i].origin)
+					return true
+		return false
 
 	# End walls keep their surveyed inner face. Outward depth and height are
 	# collision safety only, so nothing can pass through, over or stand on them.

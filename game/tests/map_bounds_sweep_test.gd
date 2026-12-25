@@ -19,6 +19,7 @@ const WORLDS := 24
 const SECONDS := 1.8
 const EMBED := 0.2 # s; at twice game speed the solver may need a few ticks to push a limb out
 const MAX_RETURNS := 45
+const MAX_PROP_RETURNS := 6 # one prop returned more often than this is stuck
 const MAX_CATCHES := 4 # fighters lifted back onto a deck, per stage
 const FAST := 30.0 # m/s, above any speed the game's own hits reach (17.6)
 
@@ -259,6 +260,8 @@ func _run_batch(batch: Array, worlds: Array, label: String, span: Vector2) -> vo
 		elif is_instance_valid(case.prop):
 			var times := int(case.prop.get_meta(&"solid_returns", 0))
 			returns += times
+			if times > MAX_PROP_RETURNS:
+				case.faults["stuck: returned %d times" % times] = true
 			if times > 3 and only != "":
 				print("[MAP_SWEEP] guard returned %s %d times, now at %s" % [case.id, times, case.prop.global_position])
 			case.prop.free()
