@@ -43,10 +43,13 @@ func apply(rig: Node3D, fighter: ActiveRagdollFighter, dt: float) -> void:
 		var grips: bool = prop != null and (not one_handed or prop._hand == fighter.bodies["LowerArm" + side])
 		var free := idle or grips
 		var arm: Array[Vector3] = [(lower.get_parent() as Node3D).global_position, lower.global_position, hand.global_position]
-		var want := 0.0 if free else _wanted(torso, arm, side)
+		var bare := _depth(torso, arm, 0.0)
+		var want := 0.0 if free else _wanted(torso, arm, side, bare)
 		if not _started:
 			_lift[side] = want
-		var rate := LET_GO if free else (RISE if absf(want) > absf(_lift[side]) else FALL)
+		var rate := LET_GO if free else (RISE if absf(want) > absf(_lift[side])
+			# Settle slowly on the trunk's edge, where the need flickers. Let go at once further out.
+			else lerpf(FALL, LET_GO, clampf(-bare, 0.0, 1.0)))
 		_lift[side] = lerpf(_lift[side], want, 1.0 - exp(-rate * dt))
 		before[side] = arm
 		after[side] = _place(arm, _lift[side]) if absf(_lift[side]) > .001 else arm
@@ -85,8 +88,8 @@ func _part_fists(arms: Dictionary, facing: int) -> void:
 
 
 ## Smallest signed lift that frees the forearm and fist, or the best one found.
-func _wanted(torso: Node3D, arm: Array[Vector3], side: String) -> float:
-	var depth := _depth(torso, arm, 0.0)
+func _wanted(torso: Node3D, arm: Array[Vector3], side: String, bare: float) -> float:
+	var depth := bare
 	if depth <= 0:
 		if absf(_lift[side]) < REST:
 			# Remember which side of the body a free arm is on. It never crosses through.

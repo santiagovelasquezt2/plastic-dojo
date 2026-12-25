@@ -48,6 +48,7 @@ func _run() -> void:
 		_smooth()
 		_behind()
 		_lets_go()
+		_swings_away()
 	if &"clearance" in arena._stances[0]:
 		_through_the_match(arena)
 	arena.queue_free()
@@ -195,6 +196,19 @@ func _lets_go() -> void:
 		gap = now
 	fighter.knocked_down = false
 	_check(gap < .005 and worst < 8.0 / hz, "%s lets go in steps of at most %.3f, %.3f left" % [fighter.name, worst, gap])
+
+
+# A fist thrown up beside the head must not keep the chest's lift, or it comes out through the hat.
+func _swings_away() -> void:
+	pass_ = Clearance.new()
+	var gap := 0.0
+	for i in hz / 2 + hz / 6:
+		var up := clampf((i - hz / 2) / (hz * .08), 0, 1)
+		_pose("L", 1, lerpf(0, -120, up), lerpf(90, -170, up))
+		var bare := _hand("L").global_position
+		_step()
+		gap = _hand("L").global_position.distance_to(bare)
+	_check(gap < .02, "%s raised fist is back in place after 0.17 s, %.3f off" % [fighter.name, gap])
 
 
 func _through_the_match(arena: Node) -> void:
