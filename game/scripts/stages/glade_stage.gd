@@ -332,6 +332,21 @@ class Contacts:
 			body.apply_central_impulse(direction * speed * body.mass)
 
 
+func _process(_dt: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera and not Engine.is_editor_hint():
+		focus_lane(camera)
+
+
+# The bank blur softens the ground in front of the lane. When the camera rises
+# with a jump the lane drops to the bottom of the frame, and console keeps the fighter
+# there sharp (qDTqTf1FLE8 2753-2767). Start the blur just below the lane.
+func focus_lane(camera: Camera3D) -> void:
+	var bank := camera.unproject_position(global_position + Vector3.UP * .18)
+	var height := get_viewport().get_visible_rect().size.y
+	$Lens/Diffusion.material.set_shader_parameter("bank_start", clampf(bank.y / height - .025, .718, 1.0))
+
+
 func _physics_process(_dt: float) -> void:
 	if not Engine.is_editor_hint():
 		Contacts.update_actors(self)

@@ -165,6 +165,50 @@ func _glade_edge() -> void:
 	await physics_frame
 
 
+## Never set means the shader's own default.
+func _bank_start(lens: ShaderMaterial) -> float:
+	var value: Variant = lens.get_shader_parameter("bank_start")
+	return .718 if value == null else value
+
+
+## The soft foreground bank must start below the lane, or it smears a fighter who
+## lands while the camera is still high. console lens heights and distances from
+## qDTqTf1FLE8 ticks 0, 35, 69 and 74 prove it. The live jump first is a smoke
+## check: this camera may never bring the lane low enough to tell.
+func _lane_focus() -> void:
+	var arena: Node = preload("res://scenes/matches/glade_match.tscn").instantiate()
+	root.add_child(arena)
+	current_scene = arena
+	var camera: Camera3D = arena.camera
+	var lens: ShaderMaterial = arena.stage.get_node("Lens/Diffusion").material
+	var height := root.get_visible_rect().size.y
+	await _wait(60)
+	var lowest := 0.0
+	arena.fighters[0].press(&"jump")
+	for i in 90 * step:
+		await physics_frame
+		await process_frame
+		var lane := camera.unproject_position(Vector3.ZERO).y / height
+		lowest = maxf(lowest, lane)
+		var start := _bank_start(lens)
+		if start < minf(lane, 1.0) - .06:
+			_check(false, "live lane stays sharp", [i, lane, start])
+			break
+	print("[JAR] live lane reaches %.3f of the frame height" % lowest)
+	camera.set_physics_process(false)
+	camera.h_offset = 0
+	camera.v_offset = 0
+	for shot: Vector2 in [Vector2(3.69, 17.55), Vector2(4.48, 14.61), Vector2(4.12, 14.66), Vector2(3.84, 15.39)]:
+		camera.global_position = Vector3(0, shot.x, shot.y)
+		await process_frame
+		await process_frame
+		var lane := camera.unproject_position(Vector3.ZERO).y / height
+		var start := _bank_start(lens)
+		_check(lane > .8 and start >= minf(lane, 1.0) - .06, "console lens keeps the lane sharp", [shot, lane, start])
+	arena.free()
+	await process_frame
+
+
 ## First frame, in 60 Hz frames after the press, that accepts a second press.
 func _debounce(side: int) -> int:
 	for frame in range(10, 16):
@@ -203,5 +247,6 @@ func _run() -> void:
 		if node is StaticBody3D:
 			node.free()
 	await _glade_edge()
+	await _lane_focus()
 	print("[JAR] %s %d Hz checks=%d failures=%d" % ["PASS" if failures == 0 else "[FAIL]", hz, checks, failures])
 	quit(int(failures > 0))

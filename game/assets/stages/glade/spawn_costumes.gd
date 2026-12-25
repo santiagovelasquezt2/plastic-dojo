@@ -77,7 +77,7 @@ func _update_player(i: int, dt: float) -> void:
 	if bronze:
 		# [05]: pale near forearm level across the chest, back of the fist to
 		# the camera. The lead fist waits ahead.
-		_guard_arm(torso, "L", Vector3(-.049, -.034, .177), Vector3(.173, .009, .067), Vector3(0, .5, 1), guard)
+		_guard_arm(torso, "L", Vector3(-.15, -.03, .1), Vector3(.173, .009, .067), Vector3(0, .5, 1), guard)
 		_guard_arm(torso, "R", Vector3(.057, -.046, .167), Vector3(-.19, .028, .064), Vector3(.3, 1, 0), guard)
 	else:
 		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .144) * Basis(Vector3.UP, 1.13), guard)
@@ -140,9 +140,11 @@ func _dress(rig: Node3D, bronze: bool) -> void:
 			if bronze:
 				# Bare-handed, both fists pale beside the darker far forearm.
 				paint = "efb292"
+			elif part.get_parent().name == "HandL":
+				paint = "a16439" # Only the near hand is gloved in black.
 			_surface(part, paint)
 			# The dark glove keeps a soft sheen (glade [05]).
-			part.material_override.set_shader_parameter("matte", .8 if key == "Glove" else 1.0)
+			part.material_override.set_shader_parameter("matte", .8 if paint == "17131e" else 1.0)
 		elif key in ["Seat", "Yoke", "WaistBall"] or key.begins_with("HipBall"):
 			part.scale *= Vector3(.92, .96, .88)
 			_surface(part, cloth, true)

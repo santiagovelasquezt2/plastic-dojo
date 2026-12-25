@@ -116,13 +116,7 @@ func _select(item: int) -> void:
 
 
 func roster(humans: Array[int]) -> void:
-	menu.player_count = 4 if party else maxi(2, humans.max() + 1 if humans else 2)
-	menu.keyboard_p1 = 0 in pads.keyboard_seats
-	menu.bot_seats.clear()
-	for seat in menu.player_count:
-		if seat not in humans:
-			menu.bot_seats.append(seat)
-	menu.bot_difficulty.assign(panel.levels)
+	Lobby.seat_roster(menu, pads, humans, panel.levels, panel.closed, party)
 
 
 func _lobby_closed(play: bool) -> void:
@@ -177,7 +171,10 @@ func before_match(restart: Callable, selected := false) -> void:
 	title.hide()
 	pads.auto_join = true
 	if not quick_play and not replaying and not selected:
-		roster(Lobby.human_seats())
+		if party:
+			menu_owner = Lobby.start_roster(menu, pads, panel.levels, panel.closed, menu_owner)
+		else:
+			roster(Lobby.human_seats())
 	replaying = false
 
 
