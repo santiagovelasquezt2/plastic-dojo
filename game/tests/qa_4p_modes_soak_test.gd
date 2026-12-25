@@ -784,20 +784,28 @@ func _live(mode_name: String) -> void:
 					break
 			_expect(arena, [5, 0, 0, 0], "live ball KO under physics")
 
-	# A KO must lead to a clean next round in every mode.
+	# A KO is personal in every mode: only the beaten seat comes back, the others
+	# play on (reference cOZJkHw1MEw 6282-6464, 5bfIZyc1oE0 4601-4781).
 	var scored := _scores(arena)
 	var old: Fighter = arena.fighters[3]
-	if arena._reset_delay == 0:
+	if old.health > 0:
 		old.health = 0
 		await physics_frame
 		await physics_frame
 		scored = _scores(arena)
-	_check(arena._reset_delay > 0, "KO starts a reset")
-	for i in 3 * hz:
-		if arena._reset_delay == 0:
+	var standing := {}
+	for i in 4:
+		if arena.fighters[i].health > 0:
+			standing[i] = arena.fighters[i]
+	_check(arena._respawn_left[3] > 0 and arena._reset_delay == 0, "KO starts a refill, not a reset")
+	for i in 4 * hz:
+		if not is_instance_valid(old):
 			break
 		await physics_frame
-	_check(arena._reset_delay == 0 and not is_instance_valid(old), "fighters respawned")
+	_check(not is_instance_valid(old) and arena._respawn_left[3] == 0, "beaten fighter refilled")
+	_check(standing.size() >= 2, "other seats still standing")
+	for i: int in standing:
+		_check(arena.fighters[i] == standing[i], "seat %d plays on through the KO" % i)
 	for fighter in arena.fighters:
 		_check(fighter.health == 100 and not fighter.holding_prop, "live fresh fighter")
 	if &"prop" in mode:
@@ -832,7 +840,7 @@ func _soak(mode_name: String, team: bool) -> void:
 	var arena := _arena(mode_name, team, 4, 0, mode_name == "Deathmatch" and team, [0, 1, 2, 3])
 	var mode: Node = arena.mode
 	var last := _scores(arena)
-	var seen: Fighter = arena.fighters[0]
+	var waiting := PackedByteArray([0, 0, 0, 0])
 	for tick in 5 * hz:
 		await probe.stepped
 		var now := _scores(arena)
@@ -862,11 +870,10 @@ func _soak(mode_name: String, team: bool) -> void:
 				hands += int(fighter.holding_prop)
 			if mode.winner < 0:
 				_check(hands == int(mode.carrier >= 0), "carrier and hands disagree")
-		if arena._reset_delay > 0 and mode.winner < 0 and arena.fighters[0] == seen:
-			bot_kos += 1
-			seen = null
-		elif arena._reset_delay == 0 and arena.fighters[0] != seen:
-			seen = arena.fighters[0]
+		for i in 4:
+			var out := int(arena._respawn_left[i] > 0)
+			bot_kos += int(out > waiting[i])
+			waiting[i] = out
 		last = now
 		if mode.winner >= 0:
 			break
