@@ -72,7 +72,7 @@ def cord(parent, mat, tilt=.020, y=.004, w=.0066):
     keys = []
     for a in np.linspace(-pi, pi, 33):
         h = y-tilt*sin(a)
-        wide, deep = (float(np.interp(h, (-.025, .02, .05), v))+.0035 for v in ((.166, .157, .147), (.108, .109, .101)))
+        wide, deep = (float(np.interp(h, (-.025, .02, .05), v))+.0035 for v in ((.161, .162, .155), (.107, .111, .108)))
         keys.append((wide*sin(a), h, deep*cos(a), w))
     return sweep(parent, 'Cord', mat, keys, axis=(0, 1, 0), steps=2, n=8, caps=False)
 
@@ -134,7 +134,7 @@ finish(piece)
 # ----------------------------------------------------------- 08, 09 knee breeches
 def breeches(piece, cloth, rope, skin, baggy):
     p, t, s = begin(piece)
-    hips(p, cloth, .143, .166, crease=1.3)
+    hips(p, cloth, .152, .168, crease=1.3, depth=.121)   # clear of the bare torso
     cord(p, rope)
     creases = folds((-.09, .35, .007, .10, .012, .5), (-.12, -.4, .007, -.10, .012, .5),
         (-.19, .1, .009, .09, .013, .6), (-.235, -.35, .010, -.07, .013, .6), (-.28, .4, .009, .05, .013, .7),
@@ -202,7 +202,7 @@ finish(piece)
 piece = 'Legs_16'
 p, t, s = begin(piece)
 frog = material(piece+'Skin', '#5e8232', .27)
-hips(p, frog, .146, .168, low=-.11, crease=0, depth=.122)
+hips(p, frog, .152, .168, low=-.11, crease=0, depth=.122)
 shell(t, 'Haunch', frog, [(.028, .062, .078), (-.02, .086, .104, .003), (-.10, .083, .098, .008, .004),
     (-.20, .064, .072, .012, .010), (-.29, .049, .053, .014, .018), (-.318, .046, .049, .015, .02)], steps=6)
 shell(t, 'Cuff', frog, [(-.300, .046, .049, .015, .019), (-.305, .055, .058, .015, .019),

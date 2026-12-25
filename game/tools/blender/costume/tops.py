@@ -565,7 +565,7 @@ def top12():
     linen = material(piece+' linen', '#bdbbb6', .48)
     sash = material(piece+' sash', '#17130f', .45)
     skin = material(piece+' skin', '#6e4732', .4)
-    JACKET.skin(g['Torso'], 'Body', ochre, .010, .314, 56, 42)
+    JACKET.skin(g['Torso'], 'Body', ochre, .024, .314, 56, 42)
     neck(g['Torso'], skin)
     # A deep V, open almost to the sash.
     panel(JACKET, g['Torso'], 'Shirt', linen, [(.112, -.006, .0), (.15, -.040, .030), (.22, -.080, .070),
@@ -596,7 +596,6 @@ def top12():
                      * (1+float(rng.uniform(-.16, .16))) for k in range(14)])
     surface(g['Torso'], 'Fur', fur, rows)
     band(g['Torso'], 'Sash', sash, -.04, .034, .152, .146, ribs=0, n=64, flat=.73)
-    JACKET.line(g['Torso'], 'Knot', fur, [(-.13, .03), (0, .022), (.13, .03)], .006, off=.008)
 
     def gathers(y, a):
         return .0058*abs(sin(62*y+.25*sin(a)))-.002

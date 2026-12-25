@@ -284,7 +284,8 @@ static func _top(index: int) -> Node3D:
 
 
 static func _legs(index: int) -> Node3D:
-	var donor: int = [P1, P2, P3, P1, P4, P4, P2, BAO, P1, P1, P2, P2, -1, P3, P1, P4, P1, -1, P3][index]
+	# Bare knees take P3's joints, the slimmest on the shared skeleton.
+	var donor: int = [P1, P2, P3, P1, P4, P4, P2, BAO, P3, P3, P2, P2, -1, P3, P1, P4, P3, -1, P3][index]
 	var legs := _segment(donor, "Pelvis")
 	for joint in ["Torso", "FootL", "FootR"]:
 		_socket(legs.find_child(joint, true, false))
