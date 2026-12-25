@@ -883,10 +883,14 @@ def pinned_hair():
     # knot sits on top of it, set back from the roll.
     def roll(x,y,z,a):
         t = min(1,max(0,(y-75)/33))
-        base = min(131, 94.93 + 68*(1-cos(a)) + 2.29*exp(-(x/5)**2) + .67*sin(15*a)+.26*cos(25*a))
+        # Swept up off the ear on each side, down again at the nape (4FB 1064).
+        low = 131-12.5*exp(-((abs(math.atan2(sin(a),cos(a)))-1.3)/.42)**4)
+        base = min(low, 94.93 + 68*(1-cos(a)) + 2.29*exp(-(x/5)**2) + .67*sin(15*a)+.26*cos(25*a))
         billow = .4*sin(9*a+.11*y) + .26*sin(16*a-.07*y)
         # Combed vertical strand ridges catch the strip light down the dome.
         billow += .13*cos(31*a+.44*sin(y*.12)+.2*sin(a*4)) + .07*cos(47*a+.08*y)
+        # G 34: the sides swell straight into the puffs, one mass from the crown.
+        x *= 1+.21*abs(sin(a))**5*exp(-((y-104)/11.5)**2)
         return (x+.64, y+(base-108)*t*t-.39*t,
                 z+billow*sin(pi*t)+.71*exp(-((y-84)/4.42)**2)+1.09*exp(-((y-74)/2.1)**2))
     # The tall front dome tapers up into a second, narrower crown dome.
@@ -903,24 +907,21 @@ def pinned_hair():
     for s in (-1,1):
         # Wide side puffs flare out horizontally beneath the front roll.
         # Tucked high and tight against the temples, no droop below the ear.
-        sweep(head,'Roll',raven,[(s*10,88,10,10),(s*25,98+s,9,11.6),
-              (s*34.85+.35,101.6+1.56*s,4,10.18),(s*35.34+.13,108.61+1.51*s,3,9.69),
-              (s*34.16+.07,114.54+1.14*s,2,7.27),(s*33.22+.39,125,1,4.09),
-              (s*28.73+.68,135.41,1,2.63)],steps=3,n=30,flute=.053)
-        sweep(head,'Twist',lock,[(s*22,91,17,3),(s*34,99,12,3),
-              (s*37,106,9,3),(s*33,112,11,1.8),(s*28,117,12,.3)],n=10)
-        sweep(head,'Wisp',lock,[(s*30,106,15,3),(s*27.7,120,14,1.58),
-              (s*26,136,11,.95),(s*24,149+s,11,.33)],n=9)
-        sweep(head,'Curl',raven,[(s*35,113,10,1.9),(s*32,125,11,1.55),
-              (s*29,132,12,1.14),(s*25,136,12,.1)],n=8)
+        # They grow out of the roll, so no second lump shows from the side.
+        sweep(head,'Roll',raven,[(s*8,93,3,9),(s*22,100+s,2,11),
+              (s*33.4+.35,103.9+1.56*s,0,10),(s*34.7+.13,109.6+1.51*s,-1,9.5),
+              (s*33.6+.07,116+1.14*s,-1,7.9),(s*31.9+.39,125,-2,5.4),
+              (s*28.4+.68,135.41,-3,2.4)],steps=5,n=40,flute=.022)
+        sweep(head,'Wisp',lock,[(s*29,111,11,.4),(s*28.3,119,12,1.5),(s*27,128,12.4,1.3),
+              (s*25.6,138,11.4,.9),(s*24,149+s,11,.33)],n=9)
         # Tiny linked drops catch light against the temple wisps.
         ball(head,'Stud',bone,(s*26.5,132,13),(1.16,1.42,.94))
         sweep(head,'Earring',brass,[(s*26.5,132,13,.43),(s*25,140,13,.34),
               (s*24,148+s,13,.41)],n=8)
         ball(head,'Drop',brass,(s*24,149+s,13),(.76,1.33,.74))
-    # Ivory catch at the left root of the horizontal pin, G 34.
-    sweep(head,'Clasp',bone,[(-36.7,94,17,.65),(-35.3,92.1,18,1.67),
-          (-34.7,89.2,18,1.18),(-33.7,88,17,.45)],n=10)
+    # G 34 and 4FB 1064: an ivory collar round the root of the level pin.
+    sweep(head,'Clasp',bone,[(-39,91.2,-7,1.9),(-38.5,91.2,-7,2.9),(-34.5,91.45,-6.6,3),(-31,91.7,-6.4,2.6)],
+          axis=(0,0,1),n=14)
     # Two skew pairs, measured at the outer ferrules in G 34. The shafts
     # run behind the rolls. Only the exposed ends have the wider gold cap.
     for x,y,dy in [(-70.45,89.23,-.063),(-54.94,140.82,.63),(61.43,79.36,-.435),(64.65,105.75,-.074)]:
@@ -1005,8 +1006,9 @@ def wrap_outfit():
                  + 2.16*sin(a*8-.13*y)*exp(-((y-177)/16)**2)
                  - 2.2*exp(-(x/4)**2-((y-190)/9)**2))
         if not pink:
+            folds *= .5
             along = x+.7*(y-180)
-            flap = 3.13*exp(-((along-3)/4.7)**2)-3.22*exp(-((along+1)/2.3)**2)
+            flap = 2.7*exp(-((along-4.4)/5.6)**2)-2.5*exp(-((along+2)/3.7)**2)
             folds += flap*exp(-((y-189)/24)**4)*max(0,min(1,2.5*cos(a)))
             # The hem closes evenly over the sash.
             folds *= .5-.5*math.tanh((y-212)/3)
@@ -1014,7 +1016,7 @@ def wrap_outfit():
     wrap = loft(torso,'Wrap',coat,[(161,13,13),(167,22,18),(177,35.3,21),(187,35.9,24,0,2),
          (194,32 if pink else 32.8,22,0,2),(202,25 if pink else 30.3,19),*([(214,23,17),(223,22,16)] if pink else
           # cOZ 39.62: the tunic hangs over the sash all the way round.
-          [(212,28.9,20.5),(217.5,27.6,22.3),(219.4,26.8,22),(220,24,18)])],8,132,jacket_fold)
+          [(212,28.9,20.5),(217.5,27.6,22.3),(219.4,26.8,22),(220,24,18)])],8 if pink else 10,132 if pink else 180,jacket_fold)
     # The V lies on the cloth. Above it, the same sheet hugs the neck stem, so
     # neither the inset nor the lapels stand off the shoulders from the side.
     hull = np.array([(150,10.4,13.2,0),(158,11,14.4,0),(161,13.4,14.6,0),(167,22,18,0),
@@ -1041,10 +1043,13 @@ def wrap_outfit():
 
     top,bottom,wide = (161.4,167.4,14.6) if pink else (162.2,183,16.2)
     rows = []
-    for y in [*np.linspace(top-8,top,4,endpoint=False),*np.linspace(top,bottom,24)]:
+    # Her skin sheet starts below the neck ring and rises out of the stem.
+    above = [160.7,161] if pink else np.linspace(top-8,top,4,endpoint=False)
+    for y in [*above,*np.linspace(top,bottom,24)]:
         t = max(0,(y-top)/(bottom-top))
         w = wide*(1-.98*t) if y >= top else 10.2
-        rows.append([on_cloth(w*u,y,.7) for u in np.linspace(-1,1,25)])
+        lift = .7-2.2*max(0,1-(y-160.7)/1.6) if pink else .7
+        rows.append([on_cloth(w*u,y,lift) for u in np.linspace(-1,1,25)])
     inset = material('Inset','#c49a99' if pink else '#d1ac9c',.51)
     grid(torso,'Inset',inset,rows,False)
     if pink:
@@ -1101,9 +1106,9 @@ def wrap_outfit():
             fold += 3*exp(-((crease-.21)/.22)**2)
             # Keep the underlap behind the returning outside hem.
             tucked = 2.6*exp(-((a-.51)/.74)**4)
-            return x,y+t*(1.72*sin(4*a)-2.7*cos(a)**8),z+(.59*fold-tucked)*cos(a)
+            return x,y+t*(1.72*sin(4*a)-4.2*max(0,cos(a))**14),z+(.59*fold-tucked)*cos(a)
         loft(pelvis,'Pleats',coat,[(236,23,20),(241,26,23),(264,34,27),
-             (281,38.3,29),(288,38.8,29.3),(292,37,27),(293.4,31,24)],5,56,pleats)
+             (281,38.6,29.4),(287,39.6,30.4),(291.5,38.8,29.6),(294.2,35.6,26.4),(294,31,22),(291,27,19)],5,72,pleats)
         # The overlapping skirt hangs from the obi and turns under toward
         # the right hip. Its free edge shadows the pleats underneath.
         rows = []
@@ -1115,15 +1120,17 @@ def wrap_outfit():
                 fold = 2.07*sin(14*a-3*t)*exp(-2.8*t)+1.44*sin(8*t+2*a)+.36*cos(7*a+22*t)
                 fold += 1.6*exp(-((t+.26*u-.8)/.18)**2)
                 # The hem balloons over the thigh, then turns back under itself.
-                bubble = 1.2*exp(-((t-.74)/.17)**2)-2*max(0,(t-.9)/.1)**2
+                bubble = 2.6*exp(-((t-.84)/.13)**2)-5.5*max(0,(t-.9)/.1)**2
                 # A full rounded lip stands along the edge.
                 bubble += 1.5*exp(-((u-.09)/.09)**2)*min(1,4*t)
                 bubble -= 1.6*exp(-((t+.3*u-.62)/.07)**2)
                 z = (25.91+8.7*sin(1.6*t)+fold+bubble)*cos(a) + 2.62*sin(t*pi)
-                row.append((radius*sin(a)+1,236+54*t+3.5*sin(pi*u)*t,z))
+                # G 34: the hem lifts into a notch where the two halves meet.
+                notch = 3.6*exp(-((a-.12)/.2)**2)*t**5
+                row.append((radius*sin(a)+1,236+54*t+3.5*sin(pi*u)*t-notch,z))
             rows.append(row)
         overlap = grid(pelvis,'WrapFold',coat,rows,False)
-        overlap.modifiers.new('Rolled hem','SOLIDIFY').thickness = SCALE*1.9
+        overlap.modifiers.new('Rolled hem','SOLIDIFY').thickness = SCALE*2.4
     for s in (-1,1):
         rows = []
         for t in np.linspace(0,1,11 if pink else 41):
@@ -1153,12 +1160,16 @@ def wrap_outfit():
                     # from the knot, every layer lapping over the next.
                     fan = min(1,max(0,(a-start)/.5))*(1-rear)
                     step = sum(1.45*max(0,1-(e-t)/.3)/(1+math.exp((t-e)/.014)) for e in (.4,.7))*fan
-                    depth = (22.5+4.5*t+step+.5*sin(3*a+5*t)-4*max(0,(t-.85)/.15)**2)*cos(a)-4*rear
+                    depth = (22.5+4.5*t+step+.5*sin(3*a+5*t)-2.2*max(0,(t-.85)/.15)**2)*cos(a)-4*rear
                     r += .7*step
-                    row.append((s*r*sin(a)+1.32,230+t*hem+2.12,depth+2+1.1*s))
+                    # The top edge turns in under the belt. Nothing to look into.
+                    tuck = exp(-(t/.05)**2)
+                    r -= 5*tuck
+                    depth -= 9*tuck*cos(a)
+                    row.append((s*r*sin(a)+1.32,230+t*hem+2.12-1.4*tuck,depth+2+1.1*s))
             rows.append(row)
         panel = grid(pelvis,'SkirtPanel',material('HipFlap','#cdb497',.4) if pink else sash,rows,False,s<0)
-        panel.modifiers.new('Fabric','SOLIDIFY').thickness = SCALE*(1.5 if pink else 1)
+        panel.modifiers.new('Fabric','SOLIDIFY').thickness = SCALE*(1.5 if pink else 1.5)
         if pink:
             hem = [r[0] for r in rows]+rows[-1][1:-1]+[r[-1] for r in rows[::-1]]
             sweep(pelvis,'PanelHem',piping,[(*p,.75) for p in hem],steps=1)
@@ -1172,11 +1183,15 @@ def alternate_arm(s,side):
     x,y = (56.61,55.31,56.73)[slot-2]*s-1.67,(255.5,256.8,260.1)[slot-2]-1.6*s
     hand = part('Hand'+side,lower,(x,y,0))
     joint(upper,'Shoulder',shell,8.11,67,1.09,side,(s,0,0))
+    cap = 10.7 if slot == 4 else 9.55
     loft(upper,'ShoulderCap',shell,[(175.76,2,2,42*s),(177.81,6,6,43*s),(183,8.63,8.74,43*s),(190,8,8,44*s),
-         (201,9,9,46*s),(203,10,10,46*s),(204,7,7,46*s)],2,32,
+         *([(201,9,9,46*s),(203,10,10,46*s),(204,7,7,46*s)] if bare else
+           # A clean rim: it clears the swivel segment below on every side.
+           [(197,cap-.75,cap-.75,46.3*s),(202.6,cap,cap,47.5*s),(203.6,cap-.15,cap-.15,47.6*s),(204,cap-.6,cap-.6,47.6*s),(204,7,7,47.6*s)])],2,32,
          warp=lambda x,y,z,a:(x*(1.07 if bare else .98)-1.7*s,y+.13*s*x,z))
     radius = 8.95 if bare else 10 if slot == 4 else 8.8
-    loft(upper,'Biceps',shell,[(198,6,6,46*s),(204.6,radius-.3,radius-.3,46*s),(211,radius,radius,47*s),
+    top = 46 if bare else 45.2
+    loft(upper,'Biceps',shell,[(198,6,6,top*s),(204.6,radius-(.3 if bare else .7),radius-(.3 if bare else .7),top*s),(211,radius,radius,47*s),
          (219,radius,radius,49.6*s),(221.5,7,7,50.5*s)],2,20)
     joint(lower,'Elbow',shell,8.2,76,.6,side,(7*s,37,0))
     if bare:
@@ -1203,11 +1218,11 @@ def alternate_leg(s,side):
     pink = slot == 3
     joint(thigh,'Hip',cloth,10,80,1.1,side)
     joint(shin,'Knee',cloth,10.6 if kit else (11,8,8.4)[slot-2],40 if kit else 56 if slot == 2 else 78,.5,side,(5*s,KNEE-HIP,0))
-    ankle = skin if slot == 2 or kit else material('Ankle peg','#654124',.41)
+    ankle = skin if slot == 2 or kit else material('Ankle peg','#654124' if slot == 2 or kit else '#21140c',.41)
     if pink:
         ankle = material('Sandal strap','#75411e',.45)
     # G 34: her ankle ball is bare skin under a dark ring.
-    joint(foot,'Ankle',material('BareFeet','#e6b689',.5) if pink else ankle,6.6 if slot >= 3 else 7.3,44,1.2 if slot >= 3 else .8,side,(7*s,383-KNEE,-4))
+    joint(foot,'Ankle',material('BareFeet','#e6b689',.5) if pink else ankle,(5.9 if slot == 4 and not kit else 6.6) if slot >= 3 else 7.3,44,1.2 if slot >= 3 else .8,side,(7*s,383-KNEE,-4))
 
     def folds(x,y,z,a):
         if slot == 2:
@@ -1271,7 +1286,9 @@ def alternate_leg(s,side):
         if kit:
             loft(shin,'AnkleTrim',sash,[(370,5.6,5.6,25.4*s),(377.4,5.8,5.8,26*s),(379,4.6,4.6,26*s)])
         else:
-            loft(shin,'AnkleTrim',edge,[(373,8,8,26*s),(377,6,6,26*s),(380,5,5,26*s)])
+            # cOZ 39.62: a pale band, then a slim dark ankle down into the shoe.
+            loft(shin,'AnkleTrim',edge,[(373,8,8,26*s),(376,7.7,7.7,26*s),(377.2,7,7,26*s),(377.4,5,5,26*s)],2,28)
+            loft(shin,'AnklePeg',ankle,[(376,6,6,26*s),(381,5.9,5.9,26*s),(383,5.4,5.4,26*s)],2,24)
 
     if kit:
         slip_on(foot,s)
@@ -1303,9 +1320,14 @@ def alternate_leg(s,side):
                                   for b in np.linspace(-1.52,1.52,15)],axis=(0,0,1),steps=1,n=8)
         return
     if slot == 4:
-        loft(foot,'Instep',shoe,[(388,5,6,26*s),(390,6.5,6.5,26*s),(396,6.7,7.2,26*s),
-             (402,8.1,9.4,26.8*s,2),(407,11.6,15.6,28*s,5.5),(410.5,15,20.6,29*s,9),
-             (414.6,15.6,21.4,29*s,10),(416,14.4,20.6,29*s,10)],3,28,turnout)
+        # cOZ 39.62: a low slope from the ankle to the toe, with one raised
+        # band across it that ends in a lip above the toe cap.
+        def vamp(x,y,z,a):
+            band = .5*(math.tanh((z-12)/.9)-math.tanh((z-21)/.5))*(.55+.45*min(1,max(0,(z-12)/9)))*min(1,max(0,(414-y)/5))
+            return turnout(x+1.7*band*sin(a),y-3.3*band,z+.9*band,a)
+        loft(foot,'Instep',shoe,[(386.4,5,5.4,26*s),(388,6.2,6.4,26*s),(394,6.6,7,26*s,.3),
+             (400,7.9,9.6,26.6*s,2.2),(405,10.4,14.6,27.8*s,5.4),(409,13.6,19.2,28.8*s,8.4),
+             (412.4,15.2,21.2,29*s,9.8),(414.6,15.4,21.4,29*s,10),(416,14.4,20.6,29*s,10)],9,64,vamp)
         loft(foot,'Sole',sole,[(414.2,14,21,29*s,10),(415.2,18.1,23.6,29*s,10),(418,17.9,23.4,29*s,10),
              (420,13.7,22,29*s,10)],1,24,turnout)
         return
@@ -1570,7 +1592,8 @@ def bake_recesses():
                     visible *= 1-.3*exp(-((x+23)/8)**2)
             if slot == 4 and ob.name.startswith('SkirtPanel'):
                 # The flaps fall into the shade of the band and the tunic.
-                light *= .84
+                light = .84*max(light,.62)
+                visible = max(visible,.5*len(samples))
             if slot == 4 and ob.name.startswith('Inset'):
                 y = 230-v.co.z/SCALE
                 lift = .5+.5*math.tanh((y-162)/3)
@@ -1630,6 +1653,18 @@ def bake_recesses():
                 light *= 1-mesh['creases'][v.index]
             porcelain = float(slot >= 3 and ob.active_material == face)
             attribute.data[v.index].color = (light, visible/len(samples), porcelain, 1)
+        if slot == 4 and not kit and ob.name == 'Wrap':
+            # Nine shadow rays step from vertex to vertex along the wrap line.
+            # Average the bake over neighbours so it reads as soft shade.
+            tone = np.array([d.color[:] for d in attribute.data])
+            a,b = np.array([e.vertices[:] for e in mesh.edges]).T
+            for _ in range(12):
+                total,count = tone.copy(),np.ones(len(tone))
+                np.add.at(total,a,tone[b]); np.add.at(total,b,tone[a])
+                np.add.at(count,a,1); np.add.at(count,b,1)
+                tone = total/count[:,None]
+            for d,c in zip(attribute.data,tone):
+                d.color = c
 
 
 def export(slot, name):
@@ -1684,7 +1719,7 @@ for build in args.slots:
     mitt = material('Mitt', ('#bd976e','#261a16','#efd2b6','#362119')[slot-1], .341 if slot == 2 else .427)
     raven = material('Hair', '#1c1009' if slot == 1 else '#200e08', .49 if slot == 1 else .501)
     lock = material('HairHigh', '#1a100b' if slot == 1 else '#1d0c07', .398 if slot == 1 else .452)
-    coat = material('Jacket', ('#100a09','#b21211','#a3465e','#193ec4')[slot-1], (.391,.386,.468,.356)[slot-1])
+    coat = material('Jacket', ('#100a09','#b21211','#a3465e','#193ec4')[slot-1], (.391,.386,.468,.4)[slot-1])
     # G 34: Master Mei's sleeves are a redder plastic than her rose bodice.
     silk = material('Jacket','#b44346',.44)
     cloth = material('Trousers', ('#0c0707','#a01614','#5e2320','#1d40a6')[slot-1], (.416,.302,.421,.365)[slot-1])

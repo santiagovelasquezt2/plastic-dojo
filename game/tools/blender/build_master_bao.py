@@ -597,8 +597,8 @@ def arm(s,side):
         (231,10.6,10.6,52.2*s),(234.6,10.3,10.3,52.8*s),(235.4,9.6,9.6,52.9*s),(234,8.4,8.4,52.8*s)],2,20,
         rumple,caps=())
     loft(lower,'CuffHollow',ink,[(234.6,8.5,8.5,52.8*s),(230,7,7,52.2*s)],1,20,rumple,caps=(-1,))
-    loft(lower,'Forearm',limb,[(229,6.4,6.4,52*s),(236,6.9,6.9,53*s),
-        (247,6.3,6.3,55*s,1),(251,6.3,6.3,55*s,2)],2)
+    loft(lower,'Forearm',limb,[(229,6.3,6.3,52*s),(236,6.45,6.45,53*s),
+        (247,5.8,5.8,55*s,1),(251,5.9,5.9,55*s,2)],2)
     # The shared fist with the old man's thinner fingers and raised tendons.
     fist_fit.fit(hand,s,SCALE,palm,socket_mat=ink,opening=44,bony=True,
                  axis=centers[lower]-centers[hand])
