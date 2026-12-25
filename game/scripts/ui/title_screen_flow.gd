@@ -4,9 +4,11 @@ extends Node
 const Title := preload("res://scripts/ui/title_screen.gd")
 const Lobby := preload("res://scripts/ui/controller_lobby.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
+const Credits := preload("res://scripts/ui/credits_screen.gd")
 const SoloChallenges := preload("res://scripts/challenges/solo_challenges.gd")
 
 var title := Title.new()
+var credits := Credits.new()
 @onready var host := get_parent()
 @onready var menu: Control = host.menu
 @onready var pads: Router = menu.pads
@@ -42,6 +44,13 @@ func _ready() -> void:
 	title.quick.cancelled.connect(_quick_cancelled)
 	menu.quick_requested.connect(_quick_from_menu)
 	add_child(title)
+	# A sibling after the cover: it draws on top, takes input first and applies
+	# the TV safe area once.
+	title.settings.offer_credits = true
+	title.settings.credits_requested.connect(_open_credits)
+	credits.music = host.music
+	credits.closed.connect(title.show)
+	add_child(credits)
 
 
 func _exit_tree() -> void:
@@ -113,6 +122,12 @@ func _select(item: int) -> void:
 		Title.Item.TUTORIAL: host._open_scene("res://scenes/challenges/solo_challenges.tscn",
 				SoloChallenges.Mode.TUTORIAL)
 		Title.Item.EDITOR: host._open_scene("res://scenes/ui/character_editor.tscn")
+
+
+func _open_credits() -> void:
+	# The cover keeps its Options panel and cursor for the return.
+	title.hide()
+	credits.open()
 
 
 func roster(humans: Array[int]) -> void:
