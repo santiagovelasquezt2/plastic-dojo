@@ -420,6 +420,20 @@ func _lunge_pressed(side: int) -> void:
 	_note("lunge pressed side=%d stance=%.3f gap=%.3f stepped=%s" % [side, _stance(),
 			absf(b.pelvis.global_position.x - a.pelvis.global_position.x), a._stepped])
 	_check(a.carrying == null and not a._stepped, "legs are free again between wall and rival", side)
+	# The rival above only just touches. Hold one foot out for certain: the time
+	# limit alone has to free the legs.
+	await _grab(side)
+	rs = Vector2(0, -1)
+	await _go(.7)
+	a._drop()
+	rs = Vector2.ZERO
+	var s := {"held": 0.0}
+	await _go(Fighter.STEP_BACK + .3, func(_i):
+		if a._stepped:
+			s.held += 1.0 / hz
+			a._plants[6] = Vector3(a.pelvis.global_position.x - .40, a._ground_y, a.bodies.ShinR.global_position.z))
+	_note("lunge foot held out side=%d for %.2f s stepped=%s" % [side, s.held, a._stepped])
+	_check(s.held > .8 and not a._stepped, "a foot held out frees the legs in time", [side, s.held])
 
 
 ## Straight from a lost load into a Free Pose squat: the trunk leans in smoothly.
