@@ -2,7 +2,8 @@ extends "res://tests/mo6_grab_throw_test.gd"
 ## After a carried sweep the captive comes back up and stays level over the carrier. It used to turn full
 ## circles there: a joint stop turned the captive's limbs without a reaction on the rest of the body.
 ## Six kick timings on both sides, because a single sweep can miss the fault. Before the fix 9 of 12 sweeps
-## turned round at 60 Hz and 12 of 12 at 120 Hz. One is allowed: the start of a sweep is chaotic.
+## turned round at 60 Hz and 12 of 12 at 120 Hz.
+## Reference bYC 14221-14227: 12 ticks after ground contact the captive's head is level with the carrier's.
 
 func _run() -> void:
 	await process_frame
@@ -15,6 +16,7 @@ func _run() -> void:
 	step = hz / 60
 	var spun := 0
 	var sagging := 0
+	var rise := 0.0
 	for late in 6:
 		for side in [-1, 1]:
 			seed(618)
@@ -25,21 +27,29 @@ func _run() -> void:
 			a.press(&"kick")
 			var turned := 0.0
 			var last := 0.0
+			var hit := -1
 			for i in 110 * step:
 				await physics_frame
 				_check(b.held_by == a, "grip kept", [side, late, i])
+				if hit < 0 and a._swing_hit:
+					hit = i
+				if hit >= 0 and i == hit + 12 * step:
+					rise += (b.bodies.Head.global_position.y - a.bodies.Head.global_position.y) / 12
 				var axis: Vector3 = b.bodies.Head.global_position - b.pelvis.global_position
 				var tilt := Vector3.UP.signed_angle_to(axis, Vector3.BACK)
 				if i >= 30 * step:
 					turned += angle_difference(last, tilt)
 					sagging += int(_clearance() < .24)
 				last = tilt
+			_check(hit >= 0, "reaches the ground", [side, late])
 			spun += int(absf(turned) > PI)
 			_check(_clearance() > .24, "level at the end", [side, late, _clearance()])
-	_check(spun <= 1, "captive turns round", spun)
+	_check(spun == 0, "captive turns round", spun)
 	# 80 ticks watched in each of 12 sweeps. Before: 121 at 60 Hz, 175 at 120 Hz.
-	_check(sagging <= 40 * step, "captive sinks to the carrier's head, in ticks", sagging / step)
+	_check(sagging <= 5 * step, "captive sinks to the carrier's head, in ticks", sagging / step)
+	# Mean of 12 sweeps. Before: about 0.45 m below at both rates.
+	_check(absf(rise) <= .25, "head level with the carrier's 12 ticks after contact", rise)
 	lab.free()
-	print("[CARRIED_SWEEP] %s %d Hz spun=%d sagging=%d assertions=%d failures=%d" % [
-		"PASS" if failures == 0 else "[FAIL]", hz, spun, sagging / step, checks, failures])
+	print("[CARRIED_SWEEP] %s %d Hz spun=%d sagging=%d rise=%.2f assertions=%d failures=%d" % [
+		"PASS" if failures == 0 else "[FAIL]", hz, spun, sagging / step, rise, checks, failures])
 	quit(int(failures > 0))
