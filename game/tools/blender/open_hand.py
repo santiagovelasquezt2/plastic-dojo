@@ -10,7 +10,7 @@ import numpy as np
 YAW = -19.0                    # same turn as the fist (fist_retail.YAW)
 SCALE = 1.70 / 335             # build_fighter.SCALE
 BALL_R = 8.4                   # hidden inside the fighter's own wrist ball
-LEN = 88.0
+LEN = 81.0                     # 8% under the flat palm: the blocking hand reads smaller
 TRIS, VOXEL = 4200, .8
 PLUMP = 1.02                   # the block hands read fuller than the flat palm outline
 U = LEN / 820
@@ -21,10 +21,10 @@ PALM = [(960, 428, 572, 7.8, 0), (850, 426, 574, 7.8, 0), (822, 422, 580, 7.7, 0
 WEB = [(300, 440), (350, 428), (385, 420), (430, 402), (475, 397), (520, 396), (560, 404), (610, 440), (655, 480)]   # palm end line
 # Tips are fanned wider than the flat palm: the blocking hand is splayed (5bf 243.35 s).
 # fingers: root (x, y) px, tip end (x, y) px, radii root / mid joint / end joint / tip, root depth, joint bends towards the palm
-FING = [((612, 480), (650, 150), (3.95, 3.8, 3.6, 3.1), 1.9, (5, 9, 8)),
-        ((521, 470), (522, 78), (3.95, 3.8, 3.6, 3.15), 2.5, (4, 10, 9)),
-        ((432, 475), (378, 122), (3.9, 3.7, 3.5, 3.05), 2.1, (6, 11, 9)),
-        ((353, 490), (268, 252), (3.5, 3.05, 2.85, 2.55), 1.2, (8, 11, 9))]
+FING = [((612, 480), (650, 150), (3.95, 3.8, 3.6, 3.1), 1.9, (6, 12, 11)),
+        ((521, 470), (522, 78), (3.95, 3.8, 3.6, 3.15), 2.5, (6, 13, 12)),
+        ((432, 475), (378, 122), (3.9, 3.7, 3.5, 3.05), 2.1, (8, 14, 13)),
+        ((353, 490), (268, 252), (3.5, 3.05, 2.85, 2.55), 1.2, (10, 15, 13))]
 SEG = (.44, .31, .25)
 # thumb: (x, y) px, depth, radius
 # The thumb swings toward the palm, so it shows ahead of the fingers from the side.
@@ -93,7 +93,7 @@ def _grad(P):
 
 def _tetra():
     """Marching tetrahedra: always a closed manifold."""
-    lo = np.array([-28., -34., -LEN - 3]); n = np.ceil((np.array([14., 32., 13.]) - lo) / VOXEL).astype(int) + 1
+    lo = np.array([-34., -34., -LEN - 3]); n = np.ceil((np.array([14., 32., 13.]) - lo) / VOXEL).astype(int) + 1
     ax = [lo[i] + np.arange(n[i]) * VOXEL for i in range(3)]
     G = np.stack(np.meshgrid(*ax, indexing='ij'), -1).reshape(-1, 3); D = field(G); D[np.abs(D) < 1e-6] = 1e-6
     I = np.arange(n.prod()).reshape(n); h = (slice(None, -1), slice(1, None))

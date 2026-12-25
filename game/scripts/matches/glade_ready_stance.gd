@@ -183,12 +183,12 @@ func _block_hands(fighter: ActiveRagdollFighter, dt: float) -> void:
 	for leg in _legs:
 		var near := .5 + .5 * _block_side * (1 if leg.label == "R" else -1)
 		var elbow := Vector3(-.03, -.17, .07).lerp(Vector3(.15, -.085, .1), near)
-		var wrist := Vector3(.17, .03, .09).lerp(Vector3(.15, .055, .06), near)
+		var wrist := Vector3(.17, .03, .09).lerp(Vector3(.16, .03, .08), near)
 		var back := Vector3(-.25, .2, -1).lerp(Vector3(-1, .5, .55), near)
 		fold_arm(leg.upper, leg.lower, leg.hand, elbow * mirror, wrist * mirror, back * mirror, smoothstep(0.0, 1.0, _block))
 		if block:
 			var forearm := (leg.hand.global_position - leg.lower.global_position).normalized()
-			var bend := Vector3(.1, .1, .4).lerp(Vector3(0, .5, 0), near)
+			var bend := Vector3(.1, .1, .4).lerp(Vector3(0, .43, .03), near)
 			leg.hand.global_basis = _hand_basis(signf(leg.upper.position.x), forearm + bend * mirror, back * mirror)
 
 
