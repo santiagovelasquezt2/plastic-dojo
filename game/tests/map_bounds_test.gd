@@ -87,8 +87,8 @@ func _floor_extent(stage: Node3D) -> Vector2:
 	return x
 
 
-func _stand(stage: Node3D, x: float, mask := 1) -> ActiveRagdollFighter:
-	var ray := PhysicsRayQueryParameters3D.create(Vector3(x, 14, 0), Vector3(x, -4, 0), mask)
+func _stand(stage: Node3D, x: float) -> ActiveRagdollFighter:
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(x, 14, 0), Vector3(x, -4, 0), 1)
 	var top: Vector3 = root.world_3d.direct_space_state.intersect_ray(ray).position
 	var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
 	fighter.position = top + Vector3.UP * 0.1
@@ -230,8 +230,11 @@ func _widest_joint(fighter: ActiveRagdollFighter) -> float:
 
 ## 5bfIZyc1oE0 122.6-124.2 s: down through the planks, out of the picture, a fall.
 func _bridge_drop(stage: Node3D, x: float) -> void:
-	var fighter: ActiveRagdollFighter = await _stand(stage, x, 1 | 2)
-	await _ticks(hz / 2)
+	# Balconies hang over both ends, so start right above the planks.
+	var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
+	fighter.position = Vector3(x, _height(stage.get_node("Bridge"), x) + 0.1, 0)
+	root.add_child(fighter)
+	await _ticks(hz)
 	var top := _deck_top(stage.get_node("Bridge")).y
 	_check(fighter.grounded and fighter._on_deck and fighter.health == 100, "bridge carries a standing fighter at %.2f" % x)
 	fighter.press(&"jump", Vector2(0, -1))
