@@ -1,0 +1,931 @@
+extends SceneTree
+## ArenaCamera regression suite (docs/fp1224/camera_static_audit.md).
+## Scripted kinematic stubs on the eight real stage scenes, scaled as in
+## glade_match.gd, plus real-match checks. No physics randomness in the stubs.
+## Run with --fixed-fps 60 and --fixed-fps 120.
+
+const CAMERA := preload("res://scripts/camera/arena_camera.gd")
+const MATCH := preload("res://scenes/matches/glade_match.tscn")
+const SOLO := preload("res://scenes/challenges/solo_challenges.tscn")
+const Game := preload("res://scripts/challenges/solo_challenges.gd")
+const H := 1.70
+const STAGES: Array[String] = ["glade", "city_park", "lion_temple", "ninja_hideout",
+		"staring_forest", "village", "whale_restaurant", "windmill"]
+# Twice a ~15 m/s launch plus the KO zoom stays under 36 m/s; teleport snaps exceed 100 m/s.
+const MAX_SPEED := 36.0
+# Springs from rest move under 1% of their error per tick (<= 0.12 m for 12 m); audited pops were >= 0.6 m.
+const OPEN_STEP := 0.15
+# Spring peak speed D*omega/e for a 2-3 m reveal is under 12 m/s; a hard clamp is a one-tick jump.
+const RELEASE_SPEED := 12.0
+const CLOSE_RATE := 1.15
+# About one pixel at 720p and 10 m depth (0.63 * 10 / 720).
+const PIXEL := 0.009
+
+class Fighter extends Node3D:
+	signal impact(knockout: bool)
+	signal combat_cue(kind: StringName, point: Vector3)
+	var health := 100
+	var grounded := true
+	var knocked_down := false
+	var pelvis: Node3D = self
+
+	func place(p: Vector3) -> void:
+		global_position = p
+
+class Rig extends Fighter:
+	var bodies := {}
+	var _hit_state := 0
+
+	func _init() -> void:
+		for part: String in ["Head", "Foot"]:
+			var body := RigidBody3D.new()
+			body.freeze = true
+			body.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+			bodies[part] = body
+			add_child(body)
+
+	func place(p: Vector3) -> void:
+		global_position = p
+		bodies.Head.global_position = p + Vector3(0, 0.55, 0)
+		bodies.Foot.global_position = p - Vector3(0.1, 0.9, 0)
+
+# A rig whose pelvis is a real rigid body, for the camera-side wall probe.
+class WallRig extends Fighter:
+	var _wall_slammed := false
+
+	func _init() -> void:
+		var body := RigidBody3D.new()
+		body.freeze = true
+		body.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+		body.collision_layer = 0
+		body.collision_mask = 0
+		add_child(body)
+		pelvis = body
+
+var hz := 60
+var dt := 1.0 / 60.0
+var checks := 0
+var failures := 0
+var tag := ""
+var stage: Node3D
+var cam: ArenaCamera
+var fighters: Array[Fighter] = []
+var opening := Vector3.ZERO
+var origin := 0.0
+var edge := 0.0
+var pit := 0.0
+var floor_y := 0.0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String, detail: String = "") -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("[CAMERA_STRESS] FAIL %d Hz %s %s (%s)" % [hz, tag, label, detail])
+
+
+func _run() -> void:
+	await process_frame
+	hz = roundi(1.0 / root.get_process_delta_time())
+	if hz != 60 and hz != 120:
+		hz = 60
+	dt = 1.0 / hz
+	Engine.physics_ticks_per_second = hz
+	await physics_frame
+	await physics_frame
+	for name: String in STAGES:
+		tag = name
+		_load_stage(name)
+		_walls()
+		for count: int in [2, 3, 4]:
+			_ko(count, false)
+			_ko(count, true)
+			_all_ko(count)
+			_ring_out(count)
+			_launch_ko(count)
+			_late_ko(count)
+			if count > 2:
+				_double_ko(count)
+			_winner(count)
+			_reversals(count)
+		_drops()
+		_pause()
+		_rates()
+		_shake_priority()
+		await _wall_probe()
+		root.remove_child(stage)
+		stage.free()
+		fighters.clear()
+	for name: String in STAGES:
+		tag = name
+		for count: int in [2, 3, 4]:
+			await _opening(name, count, "Deathmatch")
+		await _pit(name)
+	tag = "glade"
+	await _opening("glade", 2, "King of the Hill")
+	await _double_opening()
+	await _presentation()
+	await _solo(Game.Mode.SURVIVAL, "survival")
+	await _solo(Game.Mode.ACROBATICS, "acrobatics")
+	if failures == 0:
+		print("[CAMERA_STRESS] PASS %d Hz %d checks" % [hz, checks])
+	else:
+		printerr("[CAMERA_STRESS] FAILED %d Hz %d/%d checks" % [hz, failures, checks])
+	quit(1 if failures > 0 else 0)
+
+
+# ---- stub helpers ----------------------------------------------------------
+
+func _load_stage(name: String) -> void:
+	var scene := load("res://scenes/stages/%s.tscn" % name) as PackedScene
+	stage = scene.instantiate()
+	stage.scale = Vector3.ONE * H
+	stage.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var node := stage.get_node("Camera3D")
+	node.set_script(CAMERA)
+	cam = node
+	if name == "glade":
+		# Authored in glade_match.tscn.
+		cam.h_offset = 0.153
+		cam.v_offset = -0.221
+	root.add_child(stage)
+	cam.set_physics_process(false)
+	opening = cam.global_position - Vector3(cam.h_offset, cam.v_offset, 0)
+	origin = stage.global_position.x
+	# World-metre ring-out planes, derived independently of the camera.
+	# StageContacts stages test stage-local units; Staring Forest resets its own scale to 1.
+	var unit := 1.0 if stage.has_method("is_out_of_bounds") else stage.global_basis.x.length()
+	var kx: float = stage.kill_x
+	var ky: float = stage.kill_y
+	edge = kx * unit
+	pit = stage.global_position.y + ky * unit
+	var spawn: Node3D = stage.get_node("SpawnP1")
+	floor_y = spawn.global_position.y
+
+
+func _home(x: float, up := 1.0) -> Vector3:
+	return Vector3(origin + x, floor_y + up, 0)
+
+
+func _make(count: int) -> void:
+	for f: Fighter in fighters:
+		f.free()
+	fighters.clear()
+	for i in count:
+		var f := Rig.new()
+		stage.add_child(f)
+		f.place(_home((i - (count - 1) * 0.5) * 2.0))
+		fighters.append(f)
+	_reset()
+
+
+func _reset() -> void:
+	var list: Array = []
+	list.append_array(fighters)
+	cam.hold_opening = false
+	cam.set_fighters(list)
+	cam.reset_tracking(opening)
+	cam.frame_opening()
+
+
+func _tick(n := 1) -> void:
+	for i in n:
+		cam._physics_process(dt)
+
+
+func _settle(seconds := 6.0) -> void:
+	_tick(roundi(seconds * hz))
+
+
+func _visible(world: Vector3) -> bool:
+	if cam.is_position_behind(world):
+		return false
+	var uv := cam.unproject_position(world) / cam.get_viewport().get_visible_rect().size
+	return uv.x >= 0.0 and uv.y >= 0.0 and uv.x <= 1.0 and uv.y <= 1.0
+
+
+func _framed(f: Fighter) -> bool:
+	var rig: Rig = f
+	var head: RigidBody3D = rig.bodies.Head
+	return _visible(f.global_position) and _visible(head.global_position)
+
+
+func _where(f: Fighter) -> String:
+	var size := cam.get_viewport().get_visible_rect().size
+	var belt := cam.unproject_position(f.global_position) / size
+	var head := cam.unproject_position(f.global_position + Vector3(0, 0.55, 0)) / size
+	return "x=%.2f y=%.2f belt_uv=(%.3f,%.3f) head_uv=(%.3f,%.3f) cam=%s" % [
+			f.global_position.x - origin, f.global_position.y, belt.x, belt.y, head.x, head.y,
+			str(cam.global_position)]
+
+
+func _finite() -> bool:
+	return cam.global_position.is_finite() and cam._center.is_finite() and cam._velocity.is_finite() \
+			and cam.global_basis.is_finite()
+
+
+# ---- 1. kill_x units (F1) --------------------------------------------------
+
+func _walls() -> void:
+	# 95% of the ring-out line is where the audited side walls stand.
+	var wall := edge * 0.95
+	for side: float in [-1.0, 1.0]:
+		_make(1)
+		fighters[0].place(_home(side * wall))
+		_settle()
+		_check(_framed(fighters[0]), "solo wall %+d framed" % int(side), _where(fighters[0]))
+		_make(2)
+		fighters[0].place(_home(side * wall))
+		fighters[1].place(_home(side * (wall - 4.5 * H)))
+		_settle()
+		for i in 2:
+			_check(_framed(fighters[i]), "pair 4.5H wall %+d P%d framed" % [int(side), i + 1], _where(fighters[i]))
+
+
+# ---- 3. KO bodies (F5, F6) -------------------------------------------------
+
+func _ko(count: int, sideways: bool) -> void:
+	_make(count)
+	var label := "KO %dP %s" % [count, "sideways" if sideways else "fall"]
+	var victim := fighters[count - 1]
+	var p := _home(edge - 3.0) if sideways else _home((count - 1) * 1.0)
+	var v := Vector3(15.0, 4.0, 0) if sideways else Vector3.ZERO
+	victim.place(p)
+	_settle()
+	for i in count - 1:
+		_check(_framed(fighters[i]), label + " precondition survivor P%d framed" % (i + 1), _where(fighters[i]))
+	var dead := false
+	var dead_ticks := 0
+	var worst := 0.0
+	var worst_at := 0
+	var over_x := 0.0
+	var under_y := 0.0
+	var lost := 0
+	var first_lost := ""
+	var brawl_dropped := -1
+	var finite := true
+	var previous := cam.global_position
+	# 4 s covers the KO focus (1 s), KO zoom (1.5 s) and every respawn delay (<= 3.03 s).
+	for i in 4 * hz:
+		victim.grounded = false
+		v.y -= 9.8 * dt
+		p += v * dt
+		victim.place(p)
+		if not dead and (absf(p.x - origin) > edge or p.y < pit):
+			dead = true
+			victim.health = 0
+			victim.impact.emit(true)
+		_tick()
+		finite = finite and _finite()
+		var step := cam.global_position.distance_to(previous)
+		previous = cam.global_position
+		if step > worst:
+			worst = step
+			worst_at = dead_ticks if dead else -1
+		over_x = maxf(over_x, absf(cam.global_position.x - origin) - edge)
+		under_y = maxf(under_y, pit - cam.global_position.y)
+		for k in count - 1:
+			if not _framed(fighters[k]):
+				lost += 1
+				if first_lost.is_empty():
+					first_lost = "tick %d after KO, P%d %s" % [dead_ticks if dead else -1, k + 1, _where(fighters[k])]
+		if dead:
+			dead_ticks += 1
+			if count >= 3 and brawl_dropped < 0 and not cam._brawl:
+				brawl_dropped = dead_ticks
+	_check(dead, label + " victim crossed the kill plane")
+	_check(finite, label + " finite")
+	_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m > %.3f m at tick %d after KO" % [
+			worst, MAX_SPEED * dt, worst_at])
+	# 5 cm covers shake amplitude.
+	_check(over_x <= 0.05, label + " camera inside kill_x", "%.2f m past" % over_x)
+	_check(under_y <= 0.05, label + " camera above kill_y", "%.2f m under" % under_y)
+	_check(lost == 0, label + " survivors framed", "%d fighter-ticks lost; first %s" % [lost, first_lost])
+	if count >= 3:
+		_check(brawl_dropped < 0, label + " stays in brawl framing until respawn",
+				"dropped %.2f s after KO" % (brawl_dropped * dt))
+
+
+func _all_ko(count: int) -> void:
+	_make(count)
+	_settle(3.0)
+	for f: Fighter in fighters:
+		f.health = 0
+		f.impact.emit(true)
+	_settle(3.0)
+	var held := cam.global_position
+	var moved := 0.0
+	for i in hz:
+		for f: Fighter in fighters:
+			f.place(f.global_position + Vector3(6.0 * dt, -20.0 * dt, 0))
+		_tick()
+		moved = maxf(moved, cam.global_position.distance_to(held))
+	# A held picture is exact; 1 mm allows float rounding only.
+	_check(moved < 0.001 and _finite(), "all KO %dP holds the picture" % count, "moved %.3f m" % moved)
+
+
+# KO'd by a launching hit in play: the body flies, lands and its focus runs out
+# before the 1.2 s respawn. The lens must neither jump nor slam shut behind it.
+func _launch_ko(count: int) -> void:
+	for v0: Vector2 in [Vector2(6, 3), Vector2(9, 9), Vector2(12, 6), Vector2(16, 4)]:
+		for side: float in [-1.0, 1.0]:
+			_make(count)
+			_settle(3.0)
+			var label := "launch KO %dP %s" % [count, str(v0 * Vector2(side, 1))]
+			var victim: Rig = fighters[count - 1]
+			var p := victim.global_position
+			var v := Vector3(v0.x * side, v0.y, 0)
+			victim.health = 0
+			victim.knocked_down = true
+			victim.grounded = false
+			victim._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
+			victim.impact.emit(true)
+			var worst := 0.0
+			var closing := 0.0
+			var at := 0
+			var lost := 0
+			for i in 2 * hz:
+				v.y -= 9.8 * dt
+				p += v * dt
+				if p.y < floor_y + 0.3:
+					p.y = floor_y + 0.3
+					v = Vector3.ZERO
+				victim.place(p)
+				var previous := cam.global_position
+				_tick()
+				worst = maxf(worst, cam.global_position.distance_to(previous))
+				var rate := log(previous.z / cam.global_position.z) / dt
+				if rate > closing:
+					closing = rate
+					at = i
+				for k in count - 1:
+					lost += 0 if _framed(fighters[k]) else 1
+			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m in one tick" % worst)
+			# Reference's fastest KO push-in is 1.148 in 12 ticks, 1.03/s at its peak.
+			_check(closing <= CLOSE_RATE, label + " zoom-in rate", "%.2f/s at %.2f s" % [closing, at * dt])
+			_check(lost == 0, label + " survivors framed", "%d fighter-ticks lost" % lost)
+
+
+# KO'd with sprawled limbs at a plane, or well past it (over the sea the water
+# decides, not the plane). Turning into a KO'd body must not move the shot at once.
+func _late_ko(count: int) -> void:
+	# Every stage KOs at its plane; Whale's side limit is moving out to sea.
+	var cases := [["side", 0.0], ["pit", 0.0]]
+	if tag == "whale_restaurant":
+		cases.append_array([["side", 1.5], ["side", 3.0], ["side", 12.0]])
+	# Longest respawn delay in glade_match.gd, after which the shot is cut.
+	var respawn := 182.0 / 60 if tag == "windmill" else 84.0 / 60
+	for row: Array in cases:
+		for sprawl: float in [0.0, 1.0]:
+			_make(count)
+			var label := "late KO %dP %s +%.1f m, limb %.0f m out" % [count, row[0], row[1], sprawl]
+			var victim: Rig = fighters[count - 1]
+			var falling: bool = row[0] == "pit"
+			var p := _home((count - 1) * 1.0) if falling else _home(edge - 3.0)
+			var v := Vector3(0, -4, 0) if falling else Vector3(15, 0, 0)
+			var limb := Vector3(0, -sprawl, 0) if falling else Vector3(sprawl, 0, 0)
+			victim.place(p)
+			_settle(3.0)
+			victim.grounded = false
+			var dead_for := 0.0
+			var worst := 0.0
+			var worst_at := 0.0
+			while dead_for < respawn:
+				p += v * dt
+				if falling or victim.health <= 0:
+					v.y -= 9.8 * dt
+				victim.place(p)
+				for body: RigidBody3D in victim.bodies.values():
+					body.global_position += limb
+				if victim.health > 0 and (p.y < pit if falling else p.x - origin > edge + float(row[1])):
+					victim.health = 0
+					victim.impact.emit(true)
+				var previous := cam.global_position
+				_tick()
+				if victim.health <= 0:
+					dead_for += dt
+					var step := cam.global_position.distance_to(previous)
+					if step > worst:
+						worst = step
+						worst_at = dead_for
+			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m, %.2f s after the KO" % [worst, worst_at])
+
+
+# 2P deck drops: straight, drifting apart past the duel range (4.1 H), and
+# struck into a launch on the way down. Smooth, and nobody is lost from the shot.
+func _drops() -> void:
+	for kind: String in ["straight", "drift", "launch"]:
+		for vy: float in [0.0, -6.0]:
+			_make(2)
+			var label := "2P %s drop, %.0f m/s down" % [kind, -vy]
+			var mover: Rig = fighters[1]
+			fighters[0].place(_home(-3.0))
+			var p := _home(2.0, 8.0)
+			mover.place(p)
+			_settle(4.0)
+			mover.grounded = false
+			var v := Vector3(5.0 if kind == "drift" else 0.0, vy, 0)
+			var worst := 0.0
+			var at := 0.0
+			var lost := [0, 0]
+			for i in 3 * hz:
+				if kind == "launch" and i == roundi(0.35 * hz):
+					v = Vector3(5, 7, 0)
+					mover.knocked_down = true
+					mover._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
+					mover.impact.emit(false)
+				v.y -= 9.8 * dt
+				p += v * dt
+				if p.y <= floor_y + 1.0:
+					p.y = floor_y + 1.0
+					v = Vector3.ZERO
+					mover.grounded = true
+					mover.knocked_down = false
+				mover.place(p)
+				var previous := cam.global_position
+				_tick()
+				var step := cam.global_position.distance_to(previous)
+				if step > worst:
+					worst = step
+					at = i * dt
+				for k in 2:
+					lost[k] += 0 if _visible(fighters[k].global_position) else 1
+			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m at %.2f s" % [worst, at])
+			_check(lost[0] == 0, label + " survivor framed", "%d ticks lost" % lost[0])
+			_check(lost[1] * dt <= 0.1, label + " faller framed", "%.2f s off screen" % (lost[1] * dt))
+
+
+# Two KOs less than one KO zoom (1.5 s) apart, at every phase of the lens.
+func _double_ko(count: int) -> void:
+	for gap: float in [0.1, 0.3, 0.6, 0.85, 1.2]:
+		_make(count)
+		_settle(3.0)
+		var worst := 0.0
+		for i in 3 * hz:
+			for k in 2:
+				if i == roundi(gap * hz) * k:
+					fighters[k].health = 0
+					fighters[k].impact.emit(true)
+			var previous := cam.global_position
+			_tick()
+			worst = maxf(worst, cam.global_position.distance_to(previous))
+		_check(worst <= MAX_SPEED * dt, "double KO %dP %.2f s apart" % [count, gap],
+				"%.3f m in one tick" % worst)
+
+
+# A live body past the ring-out planes (thrown out, not yet scored) must not
+# drag the shot off the stage or lose the fighters still in play.
+func _ring_out(count: int) -> void:
+	for side: float in [-1.0, 1.0]:
+		for dist: float in [3.0, 30.0, 1000.0]:
+			_make(count)
+			_settle(2.0)
+			var label := "live ring-out %dP %+d %.0f m" % [count, int(side), dist]
+			# Fly out at MAX_SPEED's 15 m/s launch, then on; the far cases finish by teleport.
+			var worst := 0.0
+			for i in 4 * hz:
+				var x := minf(absf(fighters[0].global_position.x - origin) + 15.0 * dt, edge + dist)
+				var jumped := x > edge + 20.0
+				if jumped:
+					x = edge + dist
+				fighters[0].place(_home(side * x))
+				var previous := cam.global_position
+				_tick()
+				if not jumped:
+					worst = maxf(worst, cam.global_position.distance_to(previous))
+			_check(worst <= MAX_SPEED * dt, label + " camera step", "%.3f m in one tick" % worst)
+			_check(_finite() and cam.global_position.z <= cam.max_distance + 0.001, label + " bounded")
+			_check(absf(cam.global_position.x - origin) <= edge + 0.05, label + " camera inside kill_x",
+					"camera x %.2f, edge %.2f" % [cam.global_position.x - origin, edge])
+			for i in range(1, count):
+				_check(_framed(fighters[i]), label + " P%d framed" % (i + 1), _where(fighters[i]))
+	_make(count)
+	_settle(2.0)
+	fighters[0].place(Vector3(origin, pit - 30.0, 0))
+	_settle(3.0)
+	_check(cam.global_position.y >= pit - 0.05, "live pit fall %dP camera above kill_y" % count,
+			"camera y %.2f, pit %.2f" % [cam.global_position.y, pit])
+
+
+# ---- 4. winner hold (F4) ---------------------------------------------------
+
+func _winner(count: int) -> void:
+	for pose: String in ["close", "wide", "jump", "launch"]:
+		_make(count)
+		var label := "winner %dP %s" % [count, pose]
+		if pose == "wide":
+			for i in count:
+				fighters[i].place(_home(lerpf(-0.9, 0.9, float(i) / (count - 1)) * edge))
+		_settle()
+		if pose == "jump" or pose == "launch":
+			var mover := fighters[count - 1]
+			var rig: Rig = mover
+			mover.grounded = false
+			if pose == "launch":
+				mover.knocked_down = true
+				rig._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
+				mover.impact.emit(false)
+			var p := mover.global_position
+			var v := Vector3(9.0, 12.0, 0) if pose == "launch" else Vector3(0, 8.0, 0)
+			for i in roundi(0.4 * hz):
+				v.y -= 9.8 * dt
+				p += v * dt
+				mover.place(p)
+				_tick()
+		var before: Array[bool] = []
+		for f: Fighter in fighters:
+			before.append(_framed(f))
+			if pose == "close" or pose == "wide":
+				_check(before[-1], label + " precondition framed", _where(f))
+		var depth := cam.global_position.z
+		cam.hold_winner()
+		# 1 mm: zoom-in may be refused but must never become a zoom-out.
+		_check(cam.global_position.z <= depth + 0.001, label + " never zooms out",
+				"%.3f -> %.3f m" % [depth, cam.global_position.z])
+		for i in count:
+			if before[i]:
+				_check(_framed(fighters[i]), label + " P%d stays framed" % (i + 1), _where(fighters[i]))
+		var held := cam.global_position
+		_tick(hz / 2)
+		_check(cam.global_position.is_equal_approx(held) and _finite(), label + " held")
+
+
+# ---- 5. pause --------------------------------------------------------------
+
+func _pause() -> void:
+	# [name, ticks of motion before the pause, in seconds]
+	for row: Array in [["walk", 0.3], ["launch ramp", 0.04], ["landing ramp", 0.7], ["drop", 0.3], ["ko", 0.1]]:
+		for count: int in [2, 4]:
+			_make(count)
+			var kind: String = row[0]
+			var seconds: float = row[1]
+			var label := "pause %dP %s" % [count, kind]
+			var mover := fighters[count - 1]
+			var rig: Rig = mover
+			_settle(3.0)
+			var p := mover.global_position
+			var v := Vector3(8.0, 0, 0)
+			if kind == "launch ramp" or kind == "landing ramp":
+				mover.knocked_down = true
+				mover.grounded = false
+				rig._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
+				mover.impact.emit(false)
+				v = Vector3(6.0, 12.0, 0)
+			elif kind == "drop":
+				mover.grounded = false
+				v = Vector3(2.0, -6.0, 0)
+			elif kind == "ko":
+				mover.health = 0
+				mover.impact.emit(true)
+			for i in maxi(1, roundi(seconds * hz)):
+				# The landing case stops the launch at 0.5 s, then pauses mid ramp-out.
+				if kind == "landing ramp" and i == roundi(0.5 * hz):
+					mover.knocked_down = false
+					mover.grounded = true
+					v = Vector3.ZERO
+				if kind == "launch ramp" or (kind == "landing ramp" and mover.knocked_down):
+					v.y -= 9.8 * dt
+				p += v * dt
+				mover.place(p)
+				_tick()
+			var held := cam.global_position
+			var moved := 0.0
+			for i in 10:
+				cam._physics_process(0.0)
+				moved = maxf(moved, cam.global_position.distance_to(held))
+			_check(moved <= PIXEL and _finite(), label + " dt=0 holds still", "moved %.3f m" % moved)
+			held = cam.global_position
+			_tick()
+			var step := cam.global_position.distance_to(held)
+			_check(step <= MAX_SPEED * dt, label + " resumes without a jump", "%.3f m" % step)
+
+
+# ---- 6. rate independence (F3) ---------------------------------------------
+
+func _rates() -> void:
+	for scene_name: String in ["2P blend band", "2P launch", "3P KO", "4P roam"]:
+		var a := _trace(scene_name, 60)
+		var b := _trace(scene_name, 120)
+		var worst := 0.0
+		var at := 0
+		for i in a.size():
+			var d := a[i].distance_to(b[i])
+			if d > worst:
+				worst = d
+				at = i
+		var first := 0
+		while first < a.size() - 1 and a[first].distance_to(b[first]) < 0.04:
+			first += 1
+		_check(worst < 0.08, "rate %s 60/120" % scene_name, "%.3f m at t=%.2f s: %s vs %s; over 4 cm from t=%.2f s: %s vs %s" % [
+				worst, (at + 1) / 60.0, a[at], b[at], (first + 1) / 60.0, a[first], b[first]])
+
+
+# Sampled every 1/60 s; positions are pure functions of t.
+func _trace(kind: String, rate: int) -> PackedVector3Array:
+	var count := 4 if kind.begins_with("4P") else (3 if kind.begins_with("3P") else 2)
+	_make(count)
+	var step := 1.0 / rate
+	for i in rate * 3:
+		cam._physics_process(step)
+	var out := PackedVector3Array()
+	var sub := rate / 60
+	for i in range(1, rate * 4 + 1):
+		var t := float(i) / rate
+		if kind == "2P blend band":
+			# Spacing sweeps the 3.5-4.1 H partial-blend range and beyond.
+			var half := (3.8 + 0.6 * sin(t * 1.7)) * H * 0.5
+			fighters[0].place(_home(-half))
+			fighters[1].place(_home(half))
+		elif kind == "2P launch":
+			var mover := fighters[1]
+			var rig: Rig = mover
+			var air := t - 0.5
+			# Events land at the start of the same 1/60 s interval at both rates.
+			if i == rate / 2 - sub + 1:
+				mover.knocked_down = true
+				mover.grounded = false
+				rig._hit_state = ActiveRagdollFighter.HitTier.LAUNCH
+				mover.impact.emit(false)
+			if air >= 0.0 and air < 1.6:
+				mover.place(_home(1.0 + 3.0 * air, 1.0 + 7.84 * air - 4.9 * air * air))
+			if i == roundi(2.1 * 60) * sub - sub + 1:
+				mover.knocked_down = false
+				mover.grounded = true
+		elif kind == "3P KO":
+			if i == rate / 2 - sub + 1:
+				fighters[2].health = 0
+				fighters[2].impact.emit(true)
+			fighters[0].place(_home(-2.0 - 2.0 * sin(t)))
+			fighters[1].place(_home(2.0 * sin(t * 1.3)))
+		else:
+			for k in count:
+				fighters[k].place(_home((k - 1.5) * 2.0 + 2.0 * sin(t * (0.8 + 0.2 * k)), 1.0 + 0.5 * (1.0 + sin(t * 2.0 + k))))
+		cam._physics_process(step)
+		if i % sub == 0:
+			out.append(cam.global_position)
+	return out
+
+
+# ---- 7. fast reversals -----------------------------------------------------
+
+func _pose(count: int, spread: float) -> void:
+	for k in count:
+		var u := lerpf(-1.0, 1.0, float(k) / (count - 1))
+		fighters[k].place(_home(u * spread))
+
+
+func _reversals(count: int) -> void:
+	var cluster := 0.8
+	var wide := edge * 0.9
+	var reference := {}
+	for spread: float in [cluster, wide]:
+		# Walk out from a settled cluster: a cut straight onto a wide pair keeps
+		# the opening's tighter side padding by design.
+		_make(count)
+		_pose(count, cluster)
+		_settle(4.0)
+		_pose(count, spread)
+		_settle(8.0)
+		reference[spread] = cam.global_position
+	for freq: int in [1, 3, 5, 10]:
+		# Largest swing a fighter can make: 15 m/s, the launch speed used above.
+		var swing := minf(wide - cluster, 2.0 * 15.0 / (TAU * freq))
+		_make(count)
+		_pose(count, cluster + swing)
+		_settle(4.0)
+		var finite := true
+		var worst := 0.0
+		var previous := cam.global_position
+		for i in 2 * hz:
+			_pose(count, cluster + swing * (0.5 + 0.5 * cos(TAU * freq * i * dt)))
+			_tick()
+			finite = finite and _finite()
+			worst = maxf(worst, cam.global_position.distance_to(previous))
+			previous = cam.global_position
+		var label := "reversal %dP %d Hz" % [count, freq]
+		_check(finite, label + " finite")
+		_check(worst <= MAX_SPEED * dt, label + " step", "%.3f m > %.3f m" % [worst, MAX_SPEED * dt])
+		for spread: float in [cluster, wide]:
+			var name := "cluster" if spread == cluster else "wide"
+			_pose(count, spread)
+			_settle(5.0)
+			var rest := cam.global_position
+			var want: Vector3 = reference[spread]
+			# Largest zoom dead band is 5% of depth; 6% adds spring residue.
+			_check(absf(rest.z - want.z) <= want.z * 0.06, label + " no stuck zoom " + name,
+					"depth %.2f m, fresh settle %.2f m" % [rest.z, want.z])
+			var moved := 0.0
+			for i in hz:
+				_tick()
+				moved = maxf(moved, cam.global_position.distance_to(rest))
+			# 2 mm over a second is invisible; any oscillation exceeds it.
+			_check(moved < 0.002, label + " still " + name, "moved %.4f m" % moved)
+
+
+# ---- shake (F7) ------------------------------------------------------------
+
+func _shake_priority() -> void:
+	_make(2)
+	_settle(1.0)
+	cam.shake_tier(&"pot")
+	_tick()
+	cam.shake_tier(&"light")
+	_check(cam._tier == &"pot", "shake light does not cut a live pot", str(cam._tier))
+	_settle(1.0)
+	cam.shake_tier(&"slam")
+	_tick(3)
+	var age := cam._age
+	cam.shake_tier(&"wall_slam")
+	_check(cam._age >= age, "shake repeated slam does not restart", "age %.3f -> %.3f" % [age, cam._age])
+
+
+func _wall_probe() -> void:
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.2, 2.0, 2.0)
+	shape.shape = box
+	wall.add_child(shape)
+	stage.add_child(wall)
+	# High above the scenery so only this wall can answer the ray.
+	wall.scale = Vector3.ONE / H
+	wall.global_position = _home(0.5, 60.0)
+	await physics_frame
+	await physics_frame
+	for flagged: bool in [false, true]:
+		for f: Fighter in fighters:
+			f.free()
+		fighters.clear()
+		var probe := WallRig.new()
+		stage.add_child(probe)
+		probe.global_position = _home(0.0, 60.0)
+		probe.knocked_down = true
+		probe._wall_slammed = flagged
+		fighters.append(probe)
+		_reset()
+		var body: RigidBody3D = probe.pelvis
+		body.linear_velocity = Vector3(8, 0, 0)
+		_tick()
+		body.linear_velocity = Vector3.ZERO
+		_tick()
+		if flagged:
+			_check(cam._tier == &"", "wall probe silent when the fighter cued the slam", str(cam._tier))
+		else:
+			_check(cam._tier == &"slam", "wall probe control", str(cam._tier))
+	wall.free()
+
+
+# ---- 2. openings (F2, F8, F9) ----------------------------------------------
+
+func _arena(name: String, count: int, mode: String) -> Node:
+	var arena = MATCH.instantiate()
+	arena.player_count = count
+	arena.mode_name = mode
+	if name != "glade":
+		arena.select_stage(load("res://scenes/stages/%s.tscn" % name))
+	await physics_frame
+	root.add_child(arena)
+	return arena
+
+
+func _opening(name: String, count: int, mode: String) -> void:
+	var arena = await _arena(name, count, mode)
+	var lens: ArenaCamera = arena.camera
+	var label := "opening %dP %s" % [count, mode]
+	var previous := lens.global_position
+	await physics_frame
+	_check(arena.sim_tick == 1, label + " sampled exactly one tick", "sim_tick %d" % arena.sim_tick)
+	var step := lens.global_position.distance_to(previous)
+	_check(step <= OPEN_STEP and lens.global_position.is_finite(), label + " first tick is a spring step",
+			"%.3f m (depth %.3f -> %.3f)" % [step, previous.z, lens.global_position.z])
+	# Release the authored hold, if any, and watch the reveal.
+	lens.hold_opening = false
+	var worst := 0.0
+	var at := 0
+	previous = lens.global_position
+	var start := previous
+	for i in hz:
+		await physics_frame
+		var d := lens.global_position.distance_to(previous)
+		previous = lens.global_position
+		if d > worst:
+			worst = d
+			at = i
+	# The wide establishing shots dolly in 15-25 m. A critically damped spring from
+	# rest peaks at D * omega / e: zoom 4.2 in and 8.4 out, pan and lift 10.8.
+	var travel := previous - start
+	var omega := 8.4 if travel.z > 0.0 else 4.2
+	var glide := Vector3(travel.x * 10.8, travel.y * 10.8, travel.z * omega).length() / exp(1.0)
+	var limit := maxf(RELEASE_SPEED, glide) * dt
+	_check(worst <= limit, label + " no pop in first second",
+			"%.3f m > %.3f m at tick %d, moved %.2f m" % [worst, limit, at, start.distance_to(previous)])
+	# A round cut inside the same match behaves the same as the first one.
+	arena._spawn_pair()
+	previous = lens.global_position
+	await physics_frame
+	step = lens.global_position.distance_to(previous)
+	_check(step <= OPEN_STEP, label + " respawn first tick",
+			"%.3f m (depth %.3f -> %.3f)" % [step, previous.z, lens.global_position.z])
+	arena.free()
+
+
+func _double_opening() -> void:
+	var arena = await _arena("glade", 4, "Deathmatch")
+	var lens: ArenaCamera = arena.camera
+	await process_frame
+	var mode := lens.physics_interpolation_mode
+	lens.frame_opening()
+	lens.frame_opening()
+	await physics_frame
+	await physics_frame
+	_check(lens.physics_interpolation_mode == mode, "double frame_opening restores interpolation",
+			"%d -> %d" % [mode, lens.physics_interpolation_mode])
+	arena.free()
+
+
+# ---- 8. pit ring-out through the mode (F5) ---------------------------------
+
+func _pit(name: String) -> void:
+	var arena = await _arena(name, 2, "Deathmatch")
+	var lens: ArenaCamera = arena.camera
+	for i in hz / 2:
+		await physics_frame
+	var victim = arena.fighters[1]
+	var seen: Array[bool] = []
+	victim.impact.connect(func(knockout: bool) -> void: seen.append(knockout))
+	# Just below the mode's -2 H ring-out line. A body dropped through a solid floor
+	# is a tunnelling fault and gets rescued, so on those stages leave by the side.
+	var shift := Vector3(0, -2.0 * H - 0.2 - victim.pelvis.global_position.y, 0)
+	var stage_node: Node3D = arena.stage
+	if stage_node.has_method("is_out_of_bounds"):
+		# The side limit can lie well past kill_x, which frames the camera.
+		var kx: float = stage_node.kill_x
+		var at: Vector3 = victim.pelvis.global_position
+		at.x = stage_node.global_position.x + kx + 0.2
+		while not stage_node.is_out_of_bounds(at) and kx < 100.0:
+			kx += 1.0
+			at.x += 1.0
+		shift = Vector3(at.x - victim.pelvis.global_position.x, 0, 0)
+	for part: RigidBody3D in victim.bodies.values():
+		part.global_position += shift
+		part.linear_velocity = Vector3.ZERO
+		part.reset_physics_interpolation()
+	# Compose the shot around the moved body before time resumes. The jump is
+	# the test's own teleport, not a motion the game can produce.
+	lens.hold_opening = false
+	for i in 4 * hz:
+		lens._physics_process(dt)
+	var previous := lens.global_position
+	var worst := 0.0
+	var focused := false
+	# 0.9 s stays inside the 1.2 s respawn delay.
+	for i in roundi(0.9 * hz):
+		await physics_frame
+		if i == 0:
+			focused = lens._subjects.has(victim) and lens._subjects[victim].ko_left > 0.0
+		worst = maxf(worst, lens.global_position.distance_to(previous))
+		previous = lens.global_position
+	_check(seen.count(true) == 1, "pit emits exactly one impact(true)", "got %s" % str(seen))
+	_check(focused, "pit starts the camera KO focus")
+	_check(worst <= MAX_SPEED * dt, "pit KO camera step", "%.3f m > %.3f m" % [worst, MAX_SPEED * dt])
+	arena.free()
+
+
+# KOTH leaves the hill out of the shot, and each marker sits over the drawn head.
+func _presentation() -> void:
+	var arena = await _arena("glade", 2, "King of the Hill")
+	_check(not arena.mode.focus.is_empty() and arena.camera.objectives.is_empty(), "KOTH does not frame the hill")
+	for i in hz / 2:
+		await physics_frame
+	await process_frame
+	arena._process(0.0)
+	for i in 2:
+		var head: Node3D = arena.fighters[i].bodies.Head
+		var above := head.get_global_transform_interpolated().origin + Vector3.UP * 0.55
+		var gap: float = (arena.hud._markers[i + 1] as Vector2).distance_to(arena.camera.unproject_position(above))
+		_check(gap < 0.5, "marker P%d on the drawn head" % (i + 1), "%.2f px off" % gap)
+	arena.free()
+
+
+# ---- solo tracking (F13) ---------------------------------------------------
+
+func _solo(row: int, name: String) -> void:
+	tag = name
+	var solo = SOLO.instantiate()
+	solo.start_mode = row
+	await physics_frame
+	root.add_child(solo)
+	var lens: Camera3D = solo.arena.camera
+	var previous := lens.global_position
+	await physics_frame
+	var step := lens.global_position.distance_to(previous)
+	_check(step <= OPEN_STEP, "solo opening first tick", "%.3f m" % step)
+	_check(lens.global_basis.is_equal_approx(Basis.IDENTITY), "solo lens basis is identity",
+			"scale %s" % str(lens.global_basis.get_scale()))
+	solo.queue_free()
+	await physics_frame
+	await physics_frame
