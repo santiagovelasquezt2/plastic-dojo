@@ -181,6 +181,7 @@ def sweep(parent,name,mat,keys,axis=(1,0,0),steps=4,n=12,flute=0):
 ink = material('Socket umber', '#69402b', .43)
 skin = material('Honey vinyl', '#c79661', .333)
 limb = material('Honey vinyl', '#dc9a45', .333) # G 40.75: arms and shins are yellower than the head.
+palm = material('Hand vinyl', '#9a6031', .42)
 bronze = material('Foot patina', '#a05b22', .415)
 whisker = material('Whisker', '#efd5ca', .429)
 amber = material('Golden temple', '#bb884f', .46)
@@ -599,7 +600,7 @@ def arm(s,side):
     loft(lower,'Forearm',limb,[(229,6.4,6.4,52*s),(236,6.9,6.9,53*s),
         (247,6.3,6.3,55*s,1),(251,6.3,6.3,55*s,2)],2)
     # The shared fist with the old man's thinner fingers and raised tendons.
-    fist_fit.fit(hand,s,SCALE,limb,socket_mat=ink,opening=44,bony=True,
+    fist_fit.fit(hand,s,SCALE,palm,socket_mat=ink,opening=44,bony=True,
                  axis=centers[lower]-centers[hand])
 
 
@@ -706,7 +707,7 @@ def bake_recesses():
                     light *= 1-.49*exp(-((y-164)/8.4)**2-(v.co.x/(24*SCALE))**2)
                 elif ob.parent.name.startswith('UpperArm'):
                     light += .37*(1-light)
-            elif ob.active_material in (skin, bronze, green):
+            elif ob.active_material in (skin, palm, bronze, green):
                 light *= rng.uniform(.81, 1.0)
             if ob.name == 'PaintedFace':
                 # Bounce within the sockets keeps the closed eyelids visible.

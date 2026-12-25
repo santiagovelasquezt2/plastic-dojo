@@ -4,9 +4,11 @@ extends Node
 const Title := preload("res://scripts/ui/title_screen.gd")
 const Lobby := preload("res://scripts/ui/controller_lobby.gd")
 const Router := preload("res://scripts/input/pad_router.gd")
+const Credits := preload("res://scripts/ui/credits_screen.gd")
 const SoloChallenges := preload("res://scripts/challenges/solo_challenges.gd")
 
 var title := Title.new()
+var credits := Credits.new()
 @onready var host := get_parent()
 @onready var menu: Control = host.menu
 @onready var pads: Router = menu.pads
@@ -42,6 +44,13 @@ func _ready() -> void:
 	title.quick.cancelled.connect(_quick_cancelled)
 	menu.quick_requested.connect(_quick_from_menu)
 	add_child(title)
+	# A sibling after the cover: it draws on top, takes input first and applies
+	# the TV safe area once.
+	title.settings.offer_credits = true
+	title.settings.credits_requested.connect(_open_credits)
+	credits.music = host.music
+	credits.closed.connect(title.show)
+	add_child(credits)
 
 
 func _exit_tree() -> void:
@@ -115,14 +124,14 @@ func _select(item: int) -> void:
 		Title.Item.EDITOR: host._open_scene("res://scenes/ui/character_editor.tscn")
 
 
+func _open_credits() -> void:
+	# The cover keeps its Options panel and cursor for the return.
+	title.hide()
+	credits.open()
+
+
 func roster(humans: Array[int]) -> void:
-	menu.player_count = 4 if party else maxi(2, humans.max() + 1 if humans else 2)
-	menu.keyboard_p1 = 0 in pads.keyboard_seats
-	menu.bot_seats.clear()
-	for seat in menu.player_count:
-		if seat not in humans:
-			menu.bot_seats.append(seat)
-	menu.bot_difficulty.assign(panel.levels)
+	Lobby.seat_roster(menu, pads, humans, panel.levels, panel.closed, party)
 
 
 func _lobby_closed(play: bool) -> void:
@@ -177,7 +186,10 @@ func before_match(restart: Callable, selected := false) -> void:
 	title.hide()
 	pads.auto_join = true
 	if not quick_play and not replaying and not selected:
-		roster(Lobby.human_seats())
+		if party:
+			menu_owner = Lobby.start_roster(menu, pads, panel.levels, panel.closed, menu_owner)
+		else:
+			roster(Lobby.human_seats())
 	replaying = false
 
 
