@@ -80,8 +80,9 @@ const BARRIER_OMEGA := 5.0
 # fill 81-86% of the width, and a stacked 2P pair keeps about 1.6 H of headroom.
 const BRAWL_FILL := 0.84
 const STACKED_PAD := 1.6 * H
-# Share of the zoom-in speed left while the KO lens is still easing back.
-const KO_CLOSING := 0.6
+# Share of the tracking zoom speed left while the KO lens is moving, so the
+# two never stack into one lurch.
+const KO_TRACKING := 0.6
 # A KO'd body eases out of the composition once its one-second focus ends.
 const KO_RELEASE := 0.30
 
@@ -134,6 +135,9 @@ var _deepest_drop := 0.0
 var _padding := 1.0
 var _tier: StringName
 var _ko_elapsed := KO_ZOOM_SECONDS
+# Lens value and tracked depth when the current KO zoom began.
+var _ko_from := 1.0
+var _ko_base := 0.0
 var _age := 0.0
 var _kick_age := INF
 var _kick_base := 0.0
@@ -315,6 +319,10 @@ func _impact(knockout: bool, fighter: Node3D) -> void:
 	subject.health = fighter.health
 	if knockout:
 		subject.ko_left = KO_SECONDS + KO_RELEASE
+		# A second KO continues from the lens on screen instead of snapping it.
+		_ko_from = _ko_zoom()
+		if _ko_elapsed >= KO_ZOOM_SECONDS:
+			_ko_base = _center.z
 		_ko_elapsed = 0.0
 		hold_opening = false
 		shake(true)
@@ -380,10 +388,19 @@ func _wall_contact(fighter: Node3D, subject: Subject) -> void:
 func _ko_zoom() -> float:
 	var tick := _ko_elapsed * 60.0
 	if tick < 12.0:
-		return lerpf(1.0, 1.148, smoothstep(0.0, 12.0, tick))
+		return lerpf(_ko_from, 1.148, smoothstep(0.0, 12.0, tick))
 	if tick < 52.0:
 		return lerpf(1.148, 0.768, smoothstep(12.0, 52.0, tick))
 	return lerpf(0.768, 1.0, smoothstep(52.0, 90.0, tick))
+
+
+# The measured 0.768 pull-back is reference's whole zoom-out, so tracking that
+# also widens after the KO counts towards it instead of adding to it.
+func _ko_depth() -> float:
+	var zoom := _ko_zoom()
+	if zoom >= 1.0:
+		return _center.z / zoom
+	return maxf(_center.z, minf(_center.z, _ko_base) / zoom)
 
 
 func hold_winner() -> void:
@@ -470,10 +487,11 @@ func _physics_process(dt: float) -> void:
 		rise = maxf(rise, belt.y - subject.floor_y)
 		fall = maxf(fall, subject.floor_y - belt.y)
 		# A ring-out is over at the kill planes. Never chase a body past them.
-		var out: bool = fighter.health <= 0
-		if out:
+		# A live one still counts at full width for the zoom: _pan_goal already
+		# holds the pan, and the visibility box below stops at the planes.
+		if fighter.health <= 0:
 			belt.x = clampf(belt.x, origin - reach, origin + reach)
-			belt.y = maxf(belt.y, pit)
+		belt.y = maxf(belt.y, pit)
 		subject.belt = belt
 		subject.boxed = false
 		framed.append(subject)
@@ -496,10 +514,9 @@ func _physics_process(dt: float) -> void:
 						var p := Vector2(part.global_position.x, part.global_position.y)
 						bottom = bottom.min(p - Vector2(0.18, 0.18))
 						top = top.max(p + Vector2(0.18, 0.18))
-			if out:
-				var side := reach + 0.42
-				bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78))
-				top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit))
+			var side := reach + 0.42
+			bottom = Vector2(clampf(bottom.x, origin - side, origin + side), maxf(bottom.y, pit - 0.78))
+			top = Vector2(clampf(top.x, origin - side, origin + side), maxf(top.y, pit))
 			subject.bottom = bottom
 			subject.top = top
 			subject.boxed = true
@@ -582,7 +599,7 @@ func _physics_process(dt: float) -> void:
 			return
 		# Presentation never feeds back into the spring or takeoff reference.
 		_ko_elapsed = minf(KO_ZOOM_SECONDS, _ko_elapsed + dt)
-		var depth := minf(max_distance, _center.z / _ko_zoom())
+		var depth := minf(max_distance, _ko_depth())
 		var kick := _shake_offset(dt, depth)
 		global_position = Vector3(_center.x, _center.y, depth) + kick
 		if fighters.size() >= 3 or _duel:
@@ -862,8 +879,8 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 		# Follow the descending belt through the jump's measured late
 		# crest. Grounded convergence uses the slower 3P cadence.
 		zoom_speed *= (AIR_RECOVERY_OMEGA if maxf(rise, fall) > 0 else IN_OMEGA) / OUT_OMEGA
-	if closing and _ko_elapsed < KO_ZOOM_SECONDS:
-		zoom_speed *= KO_CLOSING
+	if _ko_elapsed < KO_ZOOM_SECONDS:
+		zoom_speed *= KO_TRACKING
 	_spring(Vector3.AXIS_X, _focus.x, pan_speed, dt)
 	_spring(Vector3.AXIS_Y, _focus.y, lift_speed, dt)
 	# Only stop the spring at the zoom floor. A shot already closer than the

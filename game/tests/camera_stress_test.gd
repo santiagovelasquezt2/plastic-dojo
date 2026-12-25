@@ -104,6 +104,9 @@ func _run() -> void:
 			_ko(count, false)
 			_ko(count, true)
 			_all_ko(count)
+			_ring_out(count)
+			if count > 2:
+				_double_ko(count)
 			_winner(count)
 			_reversals(count)
 		_pause()
@@ -318,6 +321,47 @@ func _all_ko(count: int) -> void:
 		moved = maxf(moved, cam.global_position.distance_to(held))
 	# A held picture is exact; 1 mm allows float rounding only.
 	_check(moved < 0.001 and _finite(), "all KO %dP holds the picture" % count, "moved %.3f m" % moved)
+
+
+# Two KOs less than one KO zoom (1.5 s) apart, at every phase of the lens.
+func _double_ko(count: int) -> void:
+	for gap: float in [0.1, 0.3, 0.6, 0.85, 1.2]:
+		_make(count)
+		_settle(3.0)
+		var worst := 0.0
+		for i in 3 * hz:
+			for k in 2:
+				if i == roundi(gap * hz) * k:
+					fighters[k].health = 0
+					fighters[k].impact.emit(true)
+			var previous := cam.global_position
+			_tick()
+			worst = maxf(worst, cam.global_position.distance_to(previous))
+		_check(worst <= MAX_SPEED * dt, "double KO %dP %.2f s apart" % [count, gap],
+				"%.3f m in one tick" % worst)
+
+
+# A live body past the ring-out planes (thrown out, not yet scored) must not
+# drag the shot off the stage or lose the fighters still in play.
+func _ring_out(count: int) -> void:
+	for side: float in [-1.0, 1.0]:
+		for dist: float in [3.0, 30.0, 1000.0]:
+			_make(count)
+			_settle(2.0)
+			var label := "live ring-out %dP %+d %.0f m" % [count, int(side), dist]
+			fighters[0].place(_home(side * (edge + dist)))
+			_settle(3.0)
+			_check(_finite() and cam.global_position.z <= cam.max_distance + 0.001, label + " bounded")
+			_check(absf(cam.global_position.x - origin) <= edge + 0.05, label + " camera inside kill_x",
+					"camera x %.2f, edge %.2f" % [cam.global_position.x - origin, edge])
+			for i in range(1, count):
+				_check(_framed(fighters[i]), label + " P%d framed" % (i + 1), _where(fighters[i]))
+	_make(count)
+	_settle(2.0)
+	fighters[0].place(Vector3(origin, pit - 30.0, 0))
+	_settle(3.0)
+	_check(cam.global_position.y >= pit - 0.05, "live pit fall %dP camera above kill_y" % count,
+			"camera y %.2f, pit %.2f" % [cam.global_position.y, pit])
 
 
 # ---- 4. winner hold (F4) ---------------------------------------------------
