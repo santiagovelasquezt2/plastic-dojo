@@ -1,6 +1,7 @@
 @tool
 extends Node3D
 
+const Contacts := preload("res://scripts/stages/glade_stage.gd").Contacts
 const StageContacts := preload("res://scripts/stages/staring_forest_stage.gd").StageContacts
 # Local fighter heights. No exact boundary is visible in the capture.
 @export var kill_x := 7.9

@@ -333,10 +333,8 @@ func _steal(seed_value: int, opener: StringName) -> void:
 	_check(loose and mode.carrier == 1 and mode.scores.count(0) == 2, "disarm and steal with " + opener)
 	arena.fighters[1].health = 0
 	await physics_frame
-	# The KO clears the fish credit and gives the rival 3 points
-	# (f7fM3VLyGVg research frames 0007 to 0009: 10 -> 13).
-	_check(mode.carrier == -1 and mode.thrower == -1 and mode.scores == PackedInt32Array([KO_POINTS, 0]),
-			"KO clears credit")
+	# Nobody hit him here, so nobody is paid. game_modes_test covers the 3 for a real hit.
+	_check(mode.carrier == -1 and mode.thrower == -1 and mode.scores.count(0) == 2, "KO clears credit, scores %s" % mode.scores)
 	var rival: ActiveRagdollFighter = arena.fighters[0]
 	var last: Vector3 = mode.prop.global_position
 	var fell := last
