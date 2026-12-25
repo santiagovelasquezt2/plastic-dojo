@@ -217,17 +217,17 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 	# The motors follow about three ticks late, so the draw is aimed early and
 	# past the measured pose to peak on time inside the eight tick window.
-	var draw := smoothstep(-1, 1.5, t)
-	var cast := smoothstep(3.5, 7, t)
+	var draw := smoothstep(-2, 1, t)
+	var cast := smoothstep(4, 7, t)
 	var after := smoothstep(8, 12, t)
 	var knee := smoothstep(8, 12, t) * (1 - smoothstep(14, 20, t))
 	var settle := smoothstep(18, 30, t)
-	var pitch := (52 * draw - 92 * cast) * (1 - settle)
-	var head := (20 * draw - 56 * cast) * (1 - settle)
+	var pitch := (55 * draw - 103 * cast) * (1 - settle)
+	var head := (20 * draw - 68 * cast) * (1 - settle)
 	# The elbow stays high behind the load. Past the release the arm drops
 	# to a level reach while the other fist comes back to the chest.
-	var upper := lerpf(lerpf(hold[0], -118, draw), -186 + aim * .5, cast)
-	var lower := lerpf(lerpf(hold[1], -122, draw), -274 + aim * .5, cast)
+	var upper := lerpf(lerpf(hold[0], -95, draw), -186 + aim * .5, cast)
+	var lower := lerpf(lerpf(hold[1], -60, draw), -274 + aim * .5, cast)
 	if t > 8:
 		upper = lerpf(lerpf(174 + aim * .5, 88 + aim, after), 43, settle)
 		lower = lerpf(86 + aim * .5, 84 + aim, after) + 40 * settle

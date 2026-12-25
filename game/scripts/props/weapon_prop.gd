@@ -428,10 +428,14 @@ func _carry_hand() -> void:
 		if _rim_offset != Vector3.ZERO and holder.action == &"throw" and holder._throw_take == 0:
 			# Roll the palm from the upper rim to the back of the load
 			# as both arms extend, keeping shell and hull together.
-			var push := smoothstep(2, 8, holder.frame)
+			var push := smoothstep(5, 8, holder.frame)
 			var height := _rim_height()
 			var reach := Vector3(holder.facing * height, -.24, 0)
-			_rim_offset = (Vector3.DOWN * height).lerp(global_basis.inverse() * reach, push)
+			# Drawn back, the load hangs under the palm and trails it a little
+			# instead of tipping ahead with the forearm.
+			var trail := global_basis.inverse() * Vector3(-holder.facing * .12, -height, 0)
+			var hang := (Vector3.DOWN * height).lerp(trail, smoothstep(0, 3, holder.frame))
+			_rim_offset = hang.lerp(global_basis.inverse() * reach, push)
 			_rim_offset.z = height + .01
 			$Model.position = _rim_offset
 			$Collision.position = _rim_offset
