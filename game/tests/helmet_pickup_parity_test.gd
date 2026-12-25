@@ -88,7 +88,8 @@ func _model() -> void:
 			_check(paint != null and (id == "Liner" or paint.roughness < .35 and paint.clearcoat_enabled),
 					"glossy vinyl", id)
 	var shell: AABB = model.get_node("Shell").get_aabb()
-	_check(absf(shell.size.x - 2 * Helmet.BRIM_RADIUS) < .01 and shell.end.y > .2, "shell size", shell)
+	_check(absf(shell.size.x - 2 * Helmet.BRIM_RADIUS) < .01 and shell.size.x * Helmet.SIZE < .5
+			and shell.end.y > .2, "shell size", shell)
 	# Back-face culling hides any triangle wound the wrong way.
 	for id in ["Shell", "Liner", "CrestRidge", "Visor"]:
 		var arrays: Array = model.get_node(id).mesh.surface_get_arrays(0)
@@ -270,7 +271,12 @@ func _fighters() -> void:
 	arena.add_child(helmet)
 	_check(helmet.try_pickup(f) and helmet.holder_id == f.get_instance_id(), "pickup in reach")
 	var model := helmet.get_model()
-	_check(model.get_parent() == head, "worn on the head body")
+	var rig_head: Node3D = f.get_node("FighterP1/Pelvis/Torso/Head")
+	_check(rig_head.is_ancestor_of(model), "worn on the visible head", model.get_parent())
+	var hat: Node3D = rig_head.find_child("BellHat", true, false)
+	_check(hat != null and not hat.visible, "helmet replaces the hat")
+	var face: MeshInstance3D = rig_head.find_child("PaintedFace", true, false)
+	var seat := model.position
 	var health := f.health
 	var moved := 0.0
 	var start := head.global_position
@@ -278,8 +284,11 @@ func _fighters() -> void:
 	for i in hz:
 		await physics_frame
 		moved = maxf(moved, head.global_position.distance_to(start))
-		_check_quiet(model.position.is_equal_approx(Helmet.HEAD_OFFSET), "seated on the head", model.position)
-		_check_quiet((model.basis.x.x < 0) == (f.facing < 0), "visor faces forward", f.facing)
+		var crown: AABB = face.global_transform * face.get_aabb()
+		_check_quiet(model.position.is_equal_approx(seat), "seated on the head", model.position)
+		_check_quiet(model.global_position.distance_to(crown.get_center()) < .2, "stays at the face",
+				model.global_position - crown.get_center())
+		_check_quiet(model.global_basis.x.dot(rig_head.global_basis.z) > .95, "visor faces forward")
 		_check_quiet(helmet.global_position.distance_to(model.global_position) < .25, "body tracks model")
 	_check(moved > .02, "the head moved during the follow check", moved)
 	var hit := helmet.absorb_hit(10, 4.0, true)
@@ -289,7 +298,8 @@ func _fighters() -> void:
 	f.health = 0
 	await physics_frame
 	await physics_frame
-	_check(helmet.get_state() == "popped" and model.get_parent() == helmet, "KO pops it off")
+	_check(helmet.get_state() == "popped" and model.get_parent() == helmet and hat.visible,
+			"KO pops it off and the hat returns", [helmet.get_state(), hat.visible])
 
 	# A freed wearer must not take the helmet's model along.
 	var other := Node3D.new()
@@ -297,7 +307,7 @@ func _fighters() -> void:
 	arena.add_child(other)
 	var second := Helmet.new()
 	arena.add_child(second)
-	_check(second.equip_to(other.get_instance_id(), Helmet.HEAD_OFFSET), "equip a plain node")
+	_check(second.equip_to(other.get_instance_id(), Vector3.ZERO), "equip a plain node")
 	other.free()
 	await physics_frame
 	await physics_frame
@@ -308,9 +318,11 @@ func _fighters() -> void:
 	f.health = 100
 	var third := Helmet.new()
 	arena.add_child(third)
-	third.equip_to(f.get_instance_id(), Helmet.HEAD_OFFSET)
+	third.equip_to(f.get_instance_id(), Vector3.ZERO)
+	_check(not hat.visible, "hat hidden again")
 	third.free()
 	await process_frame
 	await process_frame
-	_check(head.get_node_or_null("HelmetModel") == null, "no orphan model")
+	_check(rig_head.find_child("HelmetModel", true, false) == null and hat.visible,
+			"no orphan model, hat restored")
 	arena.free()

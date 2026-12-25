@@ -36,8 +36,16 @@ const FLIP_HOP := 2.8
 const BOUNCE := .45
 const FRICTION := .55
 
-## Head-local seat of the rim plane, for the current fighter head (crown +.25 m).
-const HEAD_OFFSET := Vector3(0, .07, 0)
+## The mesh is authored large and shrunk to fit the rig's .13 m painted face.
+const SIZE := .72
+## Rim plane on a bare physics head, and on a rig head with no painted face.
+const BODY_SEAT := Vector3(0, .09, 0)
+const RIG_SEAT := Vector3(0, .26, .02)
+## Rim plane below the top of the painted face.
+const BROW_DEPTH := .075
+## Headgear that the helmet replaces, as reference team hats do.
+const HEADGEAR: Array[String] = ["BellHat", "ConicalHat", "BrimBinding", "Crown", "Fringe",
+		"Fringe_001", "Coil", "Roll", "PinTip"]
 const DOME_RADIUS := .265
 const DOME_HEIGHT := .23
 const BRIM_RADIUS := .335
@@ -59,6 +67,8 @@ var _model: Node3D
 var _holder: Node
 var _anchor: Node3D
 var _offset := Vector3.ZERO
+var _on_rig := false
+var _hidden: Array[Node3D] = []
 var _last_holder_id := 0
 var _lockout := 0.0
 var _rest := 0.0
@@ -80,7 +90,7 @@ func _init() -> void:
 	max_contacts_reported = 4
 	# The weight sits low, near the rim.
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, .04, 0)
+	center_of_mass = Vector3(0, .03, 0)
 	physics_material_override = PhysicsMaterial.new()
 	physics_material_override.bounce = BOUNCE
 	physics_material_override.friction = FRICTION
@@ -99,7 +109,7 @@ func _ready() -> void:
 	for ring: Vector2 in [Vector2(0, DOME_HEIGHT), Vector2(DOME_RADIUS * .72, DOME_HEIGHT * .72),
 			Vector2(DOME_RADIUS, DOME_HEIGHT * .25), Vector2(BRIM_RADIUS, -BRIM_DROP)]:
 		for i in 12:
-			points.append(Vector3(cos(TAU * i / 12.0) * ring.x, ring.y, sin(TAU * i / 12.0) * ring.x))
+			points.append(Vector3(cos(TAU * i / 12.0) * ring.x, ring.y, sin(TAU * i / 12.0) * ring.x) * SIZE)
 	hull.points = points
 	collider.shape = hull
 	add_child(collider)
@@ -108,8 +118,10 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	# A worn model lives under the head. Do not leave it there.
-	if what == NOTIFICATION_PREDELETE and is_instance_valid(_model) and _model.get_parent() != self:
-		_model.queue_free()
+	if what == NOTIFICATION_PREDELETE:
+		_show_headgear()
+		if is_instance_valid(_model) and _model.get_parent() != self:
+			_model.queue_free()
 
 
 func get_state() -> String:
@@ -134,12 +146,13 @@ func try_pickup(fighter: Node3D) -> bool:
 	var parts: Array = fighter.bodies.values() if fighter.get("bodies") is Dictionary else [fighter]
 	for part: Node3D in parts:
 		if part.global_position.distance_to(global_position) <= PICK_RADIUS:
-			return equip_to(fighter.get_instance_id(), HEAD_OFFSET)
+			return equip_to(fighter.get_instance_id(), Vector3.ZERO)
 	return false
 
 
-## holder_id is the instance id of a fighter (worn on bodies.Head) or of any
-## Node3D. An id with no node is a bare seat: head_offset is then a world point.
+## holder_id is the instance id of a fighter or of any Node3D. head_offset moves
+## the helmet from the head socket. An id with no node is a bare seat, and
+## head_offset is then a world point.
 func equip_to(new_holder_id: int, head_offset: Vector3) -> bool:
 	if not can_be_picked_up() or new_holder_id == 0:
 		return false
@@ -153,12 +166,7 @@ func equip_to(new_holder_id: int, head_offset: Vector3) -> bool:
 	# Object ids start above the 24 slot bits, so a small seat number is not one.
 	var is_object := (new_holder_id < 0 or new_holder_id >= 1 << 24) and is_instance_id_valid(new_holder_id)
 	_holder = instance_from_id(new_holder_id) as Node if is_object else null
-	_anchor = null
-	if _holder:
-		if _holder.get("bodies") is Dictionary:
-			_anchor = _holder.bodies.get("Head")
-		else:
-			_anchor = _holder as Node3D
+	_find_socket()
 	_state = "equipped"
 	age = 0.0
 	_rest = 0.0
@@ -169,6 +177,7 @@ func equip_to(new_holder_id: int, head_offset: Vector3) -> bool:
 	angular_velocity = Vector3.ZERO
 	_model.scale = Vector3.ONE
 	if _anchor:
+		_offset += head_offset
 		_model.reparent(_anchor, false)
 	else:
 		_place(Transform3D(Basis.IDENTITY, head_offset))
@@ -210,10 +219,11 @@ func pop_off(knock_vel: Vector3) -> void:
 	var pose := _model.global_transform
 	var mirrored: bool = _model.global_basis.x.x < 0
 	var tilt := 0.0
-	if is_instance_valid(_anchor):
-		tilt = _anchor.global_rotation.z
+	if is_instance_valid(_holder) and _holder.get("bodies") is Dictionary:
+		tilt = _holder.bodies.Head.global_rotation.z
 	if _model.get_parent() != self:
 		_model.reparent(self, false)
+	_show_headgear()
 	_model.transform = Transform3D(Basis(Vector3.UP, PI if mirrored else 0.0), Vector3.ZERO)
 	_last_holder_id = holder_id
 	_lockout = REGRAB_LOCKOUT
@@ -251,15 +261,59 @@ func _place(pose: Transform3D) -> void:
 	reset_physics_interpolation()
 
 
-func _follow() -> void:
-	var mirrored: bool = is_instance_valid(_holder) and _holder.get("facing") != null and _holder.facing < 0
-	var seat := Transform3D(Basis(Vector3.UP, PI if mirrored else 0.0), _offset)
-	if is_instance_valid(_anchor):
-		_model.transform = seat
-		# The idle body tracks the wearer so queries and pop-off start there.
-		global_position = _anchor.global_transform * _offset
+# The fighter the player sees is a rig beside the physics bodies. Seat on the
+# painted face when there is one, so costume and stance offsets carry the hat.
+func _find_socket() -> void:
+	_anchor = null
+	_on_rig = false
+	_offset = Vector3.ZERO
+	if not _holder:
+		return
+	for child in _holder.get_children():
+		var head := child.get_node_or_null("Pelvis/Torso/Head") as Node3D
+		if not head:
+			continue
+		_on_rig = true
+		_anchor = head
+		_offset = RIG_SEAT
+		var face := head.find_child("PaintedFace", true, false) as MeshInstance3D
+		if face:
+			_anchor = face.get_parent()
+			var box := face.transform * face.get_aabb()
+			_offset = Vector3(box.get_center().x, box.end.y - BROW_DEPTH, box.get_center().z)
+		for id in HEADGEAR:
+			var gear := head.find_child(id, true, false) as Node3D
+			if gear and gear.visible:
+				gear.visible = false
+				_hidden.append(gear)
+		return
+	if _holder.get("bodies") is Dictionary:
+		_anchor = _holder.bodies.get("Head")
+		_offset = BODY_SEAT
 	else:
-		_model.transform = Transform3D(seat.basis, Vector3.ZERO)
+		_anchor = _holder as Node3D
+
+
+func _show_headgear() -> void:
+	for gear in _hidden:
+		if is_instance_valid(gear):
+			gear.visible = true
+	_hidden.clear()
+
+
+func _follow() -> void:
+	var yaw := 0.0
+	if _on_rig:
+		# The rig faces its own +Z. The visor is on the model's +X.
+		yaw = -PI / 2
+	elif is_instance_valid(_holder) and _holder.get("facing") != null and _holder.facing < 0:
+		yaw = PI
+	if is_instance_valid(_anchor):
+		_model.transform = Transform3D(Basis(Vector3.UP, yaw), _offset)
+		# The idle body tracks the wearer so queries and pop-off start there.
+		global_position = _model.global_position
+	else:
+		_model.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3.ZERO)
 
 
 func _physics_process(dt: float) -> void:
@@ -366,7 +420,8 @@ func _part(id: String, mesh: Mesh, material: Material, at := Vector3.ZERO) -> vo
 	piece.name = id
 	piece.mesh = mesh
 	piece.material_override = material
-	piece.position = at
+	piece.position = at * SIZE
+	piece.scale = Vector3.ONE * SIZE
 	_model.add_child(piece)
 
 
@@ -458,7 +513,7 @@ static func _visor() -> ArrayMesh:
 		var a := lerpf(-.85, .85, float(i) / steps)
 		var reach := .085 * cos(a * 1.55)
 		var dir := Vector3(cos(a), 0, sin(a))
-		var root := dir * (DOME_RADIUS - .004) + Vector3.UP * .075
+		var root := dir * (DOME_RADIUS - .018) + Vector3.UP * .075
 		var lip := dir * (DOME_RADIUS + .030 + reach) + Vector3.UP * .040
 		rows.append(PackedVector3Array([root, lip, lip + Vector3.DOWN * SHELL, root + Vector3.DOWN * SHELL]))
 	for i in steps:
