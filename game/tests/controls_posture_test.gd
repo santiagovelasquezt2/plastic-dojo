@@ -74,6 +74,8 @@ func _run() -> void:
 	await _yield_to_actions()
 	for facing in [1, -1]:
 		await _staff_stance(facing)
+		await _staff_moving(facing)
+		await _hand_dip(facing)
 	await _struggles()
 	if failures == 0:
 		print("[POSTURE] PASS %d Hz %d cases" % [hz, checks])
@@ -109,18 +111,14 @@ func _postures(facing: int) -> void:
 		_check(got.low > -.05, label + shape[0] + " stays above the floor", got.low)
 		match shape[0]:
 			"crouch":
-				_check(rest.pelvis - got.pelvis > .24 and rest.pelvis - got.pelvis < .33, label + "crouch depth", rest.pelvis - got.pelvis)
+				_check(rest.pelvis - got.pelvis > .09 and rest.pelvis - got.pelvis < .18, label + "crouch depth", rest.pelvis - got.pelvis)
 			"half crouch":
-				_check(rest.pelvis - got.pelvis > .11 and rest.pelvis - got.pelvis < .18, label + "analog crouch depth", rest.pelvis - got.pelvis)
+				_check(rest.pelvis - got.pelvis > .04 and rest.pelvis - got.pelvis < .10, label + "analog crouch depth", rest.pelvis - got.pelvis)
 			"right", "left":
 				var side := signf(ls.x)
-				_check((got.tilt - rest.tilt) * side > 20 and (got.tilt - rest.tilt) * side < 36, label + shape[0] + " lean", got.tilt - rest.tilt)
+				_check((got.tilt - rest.tilt) * side > 7 and (got.tilt - rest.tilt) * side < 17, label + shape[0] + " lean", got.tilt - rest.tilt)
 			"reach":
-				_check(got.pelvis - rest.pelvis > .03 and got.pelvis - rest.pelvis < .09, label + "stretch", got.pelvis - rest.pelvis)
-				# The arm is 0.51 m from shoulder to wrist and the crown sits
-				# 0.51 m over the shoulder, so a raised wrist ends near its level.
-				# The minimum over a second also rejects a spinning arm.
-				_check(got.hands > -.03, label + "both hands stay up", got.hands)
+				_check(got.pelvis - rest.pelvis > .005 and got.pelvis - rest.pelvis < .06, label + "stretch", got.pelvis - rest.pelvis)
 	await _hold(fighter, 0.6, Vector2.ZERO)
 	_check(fighter._posture == Vector2.ZERO, label + "returns to exact neutral", fighter._posture)
 	var back := await _sample(fighter, Vector2.ZERO)
@@ -265,6 +263,119 @@ func _staff_stance(facing: int) -> void:
 	await _hold(fighter, .3, Vector2(0, -1))
 	await _hold(fighter, .3, Vector2(0, -1))
 	_check(held.pelvis - fighter.pelvis.global_position.y > .2, label + "stick down still crouches", fighter.pelvis.global_position.y)
+	staff.queue_free()
+	fighter.queue_free()
+	await _hold_nothing()
+
+
+func _pose(fighter: Fighter, left: Vector2, right: Vector2) -> void:
+	fighter.free_pose = true
+	fighter.pose_sticks = Vector2(90 + rad_to_deg(left.angle()), -90 - rad_to_deg(right.angle()))
+	fighter.set_move(0)
+	fighter.set_sticks(left, right)
+	await physics_frame
+
+
+## Reference 4FBm7 06:12.2-06:12.9, the fake crouch. In Free Pose the hips follow
+## the hands: .20 H (.34 m) down with both hands low, back up with them raised.
+func _hand_dip(facing: int) -> void:
+	var label := "hand dip facing %d " % facing
+	var fighter := _spawn(0, facing)
+	await _hold(fighter, 1.0, Vector2.ZERO)
+	var up := Vector2(.35, .93)
+	var tall := 0.0
+	for tick in 2 * hz:
+		await _pose(fighter, Vector2(-up.x, up.y), up)
+		tall += fighter.pelvis.global_position.y / hz if tick >= hz else 0.0
+	var feet := [fighter.bodies.ShinL.to_global(Vector3.DOWN * 53.5 * Fighter.PX).x,
+			fighter.bodies.ShinR.to_global(Vector3.DOWN * 53.5 * Fighter.PX).x]
+	var trace: Array[float] = []
+	for tick in roundi(.5 * hz):
+		await _pose(fighter, Vector2(-.1, -1).normalized(), Vector2(.1, -1).normalized())
+		trace.append(tall - fighter.pelvis.global_position.y)
+	var deep: float = trace.back()
+	var down := trace.find_custom(func(d: float) -> bool: return d > deep * .9) / float(hz)
+	for side: int in 2:
+		var x: float = fighter.bodies[["ShinL", "ShinR"][side]].to_global(Vector3.DOWN * 53.5 * Fighter.PX).x
+		_check(absf(x - feet[side]) < .15, label + "feet stay", x - feet[side])
+	var low := fighter.pelvis.global_position.y
+	trace.clear()
+	for tick in roundi(.5 * hz):
+		await _pose(fighter, Vector2(-up.x, up.y), up)
+		trace.append(fighter.pelvis.global_position.y - low)
+	var rise := trace.find_custom(func(d: float) -> bool: return d > deep * .9) / float(hz)
+	_check(absf(trace.back() - deep) < .05, label + "stands back up", trace.back())
+	for tick in roundi(.6 * hz):
+		await _pose(fighter, Vector2(-.1, -1).normalized(), Vector2(up.x, up.y))
+	var one := tall - fighter.pelvis.global_position.y
+	for tick in roundi(.6 * hz):
+		await _pose(fighter, Vector2.LEFT, Vector2.RIGHT)
+	var level := tall - fighter.pelvis.global_position.y
+	print("[POSTURE] %d Hz %sdrop %.3f in %.3f s, up in %.3f s, one hand %.3f, level %.3f" % [hz, label, deep, down, rise, one, level])
+	_check(deep > .27 and deep < .41, label + "depth", deep)
+	_check(down > .05 and down < .20 and rise > .05 and rise < .24, label + "speed", [down, rise])
+	_check(one > .04 and one < deep * .75, label + "one low hand goes part way", one)
+	_check(absf(level) < .06, label + "level hands stay up", level)
+	fighter.free_pose = false
+	await _hold(fighter, .8, Vector2.ZERO)
+	_check(fighter._posture == Vector2.ZERO and not fighter.knocked_down, label + "returns to neutral", fighter._posture)
+	fighter.queue_free()
+	await _hold_nothing()
+
+
+func _wrist_gap(fighter: Fighter) -> float:
+	var at := func(part: String) -> Vector3:
+		return fighter.bodies[part].to_global(Vector3.DOWN * 31.75 * Fighter.PX)
+	return at.call("LowerArmL").distance_to(at.call("LowerArmR"))
+
+
+## Reference 01:18.90-01:20.44. The right stick keeps steering the shaft on the run
+## and in the air. The hands stay about .6 m apart and the trunk never lies back.
+func _staff_moving(facing: int) -> void:
+	var label := "staff on the move facing %d " % facing
+	var fighter := _spawn(0, facing)
+	var staff: WeaponProp = load("res://scenes/props/staff.tscn").instantiate()
+	root.add_child(staff)
+	await _hold(fighter, .6, Vector2.ZERO)
+	_check(staff.pickup(fighter), label + "pickup")
+	await _hold(fighter, .5, Vector2.ZERO)
+	var drive := func(aim: Vector2) -> void:
+		fighter.set_move(facing, true)
+		fighter.set_sticks(Vector2(facing, 0), aim)
+		fighter.swing_prop(aim)
+		await physics_frame
+	for tick in roundi(.6 * hz):
+		await drive.call(Vector2.RIGHT)
+	var gap := INF
+	var wide := 0.0
+	var worst := 0.0
+	for bearing: float in [0, 60, 20, -40, 0]:
+		var aim := Vector2.from_angle(deg_to_rad(bearing))
+		for tick in roundi(.3 * hz):
+			await drive.call(aim)
+			gap = minf(gap, _wrist_gap(fighter))
+			wide = maxf(wide, _wrist_gap(fighter))
+		worst = maxf(worst, absf(rad_to_deg(angle_difference(staff.rotation.z * 2, aim.angle() * 2) / 2)))
+	_check(gap > .4 and wide < .95, label + "hands apart on the run", [gap, wide])
+	_check(worst < 6, label + "shaft follows the stick on the run", worst)
+	fighter.press(&"jump", Vector2(facing, 0))
+	var back := -INF
+	var turned := 0.0
+	var air := 0
+	for tick in roundi(.7 * hz):
+		var aim := Vector2.from_angle(deg_to_rad(-60 if tick > .3 * hz else 0))
+		await drive.call(aim)
+		if fighter.grounded:
+			continue
+		air += 1
+		turned = absf(rad_to_deg(angle_difference(staff.rotation.z * 2, aim.angle() * 2) / 2))
+		if tick > .2 * hz:
+			var trunk: Vector3 = fighter.bodies.Head.global_position - fighter.pelvis.global_position
+			back = maxf(back, -rad_to_deg(atan2(trunk.x, trunk.y)) * facing)
+	print("[POSTURE] %d Hz %sgap %.2f to %.2f steer error %.1f run %.1f air, lean back %.0f" % [hz, label, gap, wide, worst, turned, back])
+	_check(air > .4 * hz, label + "airborne", air)
+	_check(back < 5, label + "trunk never lies back in the air", back)
+	_check(turned < 6, label + "shaft follows the stick in the air", turned)
 	staff.queue_free()
 	fighter.queue_free()
 	await _hold_nothing()

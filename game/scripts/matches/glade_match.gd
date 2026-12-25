@@ -456,7 +456,7 @@ func _physics_process(dt: float) -> void:
 # The right stick swings whatever the seat is holding.
 func _swing_input(i: int) -> void:
 	var fighter := fighters[i]
-	if not is_instance_valid(fighter.held_prop) or fighter.free_pose:
+	if not is_instance_valid(fighter.held_prop):
 		return
 	var sweep := pads.get_sweep(i)
 	# The staff follows the stick all the way round. Only the flexible
@@ -672,8 +672,9 @@ func _drain_input() -> void:
 		var queue := _pending_inputs[i]
 		if queue.is_empty():
 			continue
-		# The left stick aims everything ("Move/Aim" on the controls card).
 		var aim := _aim(i)
+		if aim.is_zero_approx():
+			aim = pads.get_sweep(i)
 		for move: StringName in queue:
 			if move == &"toggle_bot":
 				if roster_locked:

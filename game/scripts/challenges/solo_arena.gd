@@ -263,8 +263,9 @@ func _movement() -> Vector2:
 	return (pads.get_move(0) + pads.keyboard_direction(1)).limit_length()
 
 
-func _aim(_i: int) -> Vector2:
-	return _movement()
+func _aim(i: int) -> Vector2:
+	var movement := _movement()
+	return pads.get_sweep(i) if movement.is_zero_approx() else movement
 
 
 func command(event: InputEvent) -> StringName:
