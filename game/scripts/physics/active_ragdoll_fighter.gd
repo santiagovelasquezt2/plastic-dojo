@@ -495,6 +495,10 @@ class Link extends RigidBody3D:
 					pose.origin += delta
 				else:
 					pose.origin += _safe_shift(state, pose, delta)
+			elif knee and fighter.grounded:
+				# A folded shin under a thrown body that lies down was pressed
+				# through the floor. Only lift it out, without closing the joint.
+				pose.origin += _safe_shift(state, pose, Vector3.ZERO)
 			state.transform = pose
 
 	# A swept captive has no floor to lean on, so a stop must not turn it. Share the
