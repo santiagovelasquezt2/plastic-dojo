@@ -1,6 +1,6 @@
 extends SceneTree
-## Adversarial UI navigation and focus-loss soak: Title Screen, Mode/Level
-## Select, Controller Lobby and Controller Menu, driven through the real
+## Adversarial UI navigation and focus-loss soak: Title Screen, Options and
+## Mode/Level Select, driven through the real
 ## main.tscn front end. Run with --fixed-fps 60 and 120.
 ##
 ## These cards draw their own cursor. They do not use Godot GUI focus. Here,
@@ -32,20 +32,15 @@ const ROUTES := {
 	"title": [A],
 	"title_settings": [A, UP, A],
 	"level": [A, A],
-	"quick": [A, A, R1],
 	"mode": [A, A, A],
 	"rules": [A, A, A, A],
 	"selector": [A, A, A, A, A],
-	"options": [A, A, START],
-	"card_settings": [A, A, START, UP, A],
-	"lobby": [A, A, Y],
 	"challenges": [A, DOWN, A],
 	"tutorial": [A, DOWN, DOWN, A],
 	"editor": [A, DOWN, DOWN, DOWN, A],
 }
 ## Surfaces owned by the four screens under test.
-const OWNED := ["press_start", "title", "title_settings", "level", "quick", "mode", "rules",
-		"options", "card_settings", "lobby"]
+const OWNED := ["press_start", "title", "title_settings", "level", "mode", "rules"]
 
 var pads: Front.Router
 var host: Node
@@ -58,7 +53,6 @@ var events := 0
 var matches := 0
 var externals := 0
 var visited := {}
-var noted_page := false
 var _last_match := 0
 
 
@@ -91,8 +85,7 @@ func _run() -> void:
 	await _overlay_bursts()
 	await _focus_loss()
 	await _held_stick_focus_loss()
-	await _lobby_launch()
-	await _quick_launch()
+	await _selector_launch()
 	await _keyboard_two_host()
 	await _soak()
 	await _teardown(baseline)
@@ -118,9 +111,7 @@ func _boot() -> void:
 	host.begin_title()
 	front = host.front
 	var config := scratch.get_current_dir().path_join("input.cfg")
-	front.title.quick.settings_path = config
 	front.title.settings.settings_path = config
-	host.menu.controllers.settings.settings_path = config
 
 
 func _reset_pads() -> void:
@@ -133,7 +124,6 @@ func _reset_pads() -> void:
 	pads.rumble_intensity = 1.0
 	pads.deadzone = 0
 	pads.overscan = 2
-	pads.match_hints = false
 	pads.auto_join = true
 	for id in 2:
 		pads.simulate_connect(id, PAD_NAMES[id])
@@ -209,16 +199,9 @@ func _surface() -> String:
 	if title.visible:
 		if title.settings.visible:
 			return "title_settings"
-		if title.quick.visible:
-			return "quick"
 		return "press_start" if title.waiting else "title"
 	var menu: Menu = host.menu
 	if menu.visible:
-		var card: Control = menu.controllers
-		if card.visible:
-			if card.settings.visible:
-				return "card_settings"
-			return "lobby" if card.players else "options"
 		return ["level", "mode", "rules"][menu.page]
 	return "none"
 
@@ -235,7 +218,6 @@ func _invariants() -> void:
 	visited[name] = true
 	var title := front.title
 	var menu: Menu = host.menu
-	var card: Control = menu.controllers
 	var overlays := 0
 	for kind in ["match", "selector", "challenges", "editor"]:
 		overlays += _children_of_kind(kind).size()
@@ -244,32 +226,22 @@ func _invariants() -> void:
 	_check(int(title.visible) + int(menu.visible) + int(front.credits.visible) + int(overlays > 0) == 1,
 			"surfaces stacked: title %s menu %s credits %s overlays %d" % [title.visible, menu.visible,
 			front.credits.visible, overlays])
-	_check(not (title.settings.visible and title.quick.visible), "title sub-pages stacked")
-	_check(title.get_child_count() == 2, "title children %d" % title.get_child_count())
-	# AudioBank and the Options card. The card owns a claim layer and settings.
-	_check(menu.get_child_count() == 2 and card.get_child_count() == 2, "menu child duplicated")
+	_check(title.get_child_count() == 1, "title children %d" % title.get_child_count())
+	_check(menu.get_child_count() == 1, "menu child duplicated") # AudioBank
 	_check(_count_titles() == 1, "title duplicated")
 	if name in OWNED:
 		if title.visible:
 			_check(title.can_process() and title.is_processing_unhandled_input(), "title deaf")
 		else:
-			_check(menu.can_process() and menu.is_processing_unhandled_input()
-					and card.is_processing_unhandled_input(), "menu deaf")
+			_check(menu.can_process() and menu.is_processing_unhandled_input(), "menu deaf")
 	if name == "match":
 		var id := _children_of_kind("match")[0].get_instance_id()
 		if id != _last_match:
 			_last_match = id
 			matches += 1
 	_check(title.cursor >= 0 and title.cursor < title.CHOICES.size(), "title cursor %d" % title.cursor)
-	_check(title.quick.cursor >= 0 and title.quick.cursor < title.quick.LABELS.size(), "quick cursor")
-	_check(title.quick.count in [1, 2, 3], "quick bot count")
-	_check(title.quick.stage >= -1 and title.quick.stage < Menu.STAGES.size(), "quick stage")
-	_check(title.quick.mode >= 0 and title.quick.mode < Menu.MODES.size(), "quick mode")
-	for settings in [title.settings, card.settings]:
-		# The title screen's panel has one more row, Credits. The pause panel does not.
-		_check(settings.cursor >= 0 and settings.cursor < settings.LABELS.size() + int(settings.offer_credits),
-				"settings cursor %d" % settings.cursor)
-	_check(card.cursor >= 0 and card.cursor < card.CHOICES.size(), "options cursor %d" % card.cursor)
+	_check(title.settings.cursor >= 0 and title.settings.cursor < title.settings.LABELS.size(),
+			"settings cursor %d" % title.settings.cursor)
 	_check(menu.stage_index >= 0 and menu.stage_index < Menu.STAGES.size(), "stage index")
 	_check(menu.mode_index >= 0 and menu.mode_index < Menu.MODES.size()
 			and menu.is_mode_available(menu.stage_index, menu.mode_index), "unavailable mode selected")
@@ -304,12 +276,6 @@ func _escape() -> void:
 					await _wait(.1)
 				else:
 					selector.back_requested.emit()
-			"lobby":
-				# Each seated player may only leave their own seat.
-				_tap(B, step % 2)
-				if step % 3 == 2:
-					# Escape cannot free keyboard P2; see _keyboard_two_host().
-					_key(KEY_2 if 1 in pads.keyboard_seats else KEY_ESCAPE)
 			_:
 				# Only the menu owner's pad is heard; the keyboard always is.
 				if step % 3 == 2:
@@ -326,12 +292,7 @@ func _escape() -> void:
 func _go(name: String) -> void:
 	await _escape()
 	_reset_pads()
-	# When an empty lobby closes, the menu keeps its page (title_screen_flow.gd,
-	# _lobby_closed). Routes start at Level, so step back first.
 	var menu: Menu = host.menu
-	if menu.page != Menu.Page.LEVEL and not noted_page:
-		noted_page = true
-		print("[NAVSOAK] NOTE Multiplayer reopens on page %d, not Level, after the lobby empties" % menu.page)
 	while menu.page != Menu.Page.LEVEL:
 		menu.back()
 	for button in ROUTES[name]:
@@ -371,9 +332,8 @@ func _overlay_bursts() -> void:
 func _state() -> Array:
 	var title := front.title
 	var menu: Menu = host.menu
-	return [_surface(), title.cursor, title.quick.cursor, title.settings.cursor,
-			menu.stage_index, menu.mode_index, menu.page, menu.setting,
-			menu.controllers.cursor, menu.controllers.settings.cursor]
+	return [_surface(), title.cursor, title.settings.cursor,
+			menu.stage_index, menu.mode_index, menu.page, menu.setting]
 
 
 func _lose_focus() -> void:
@@ -419,90 +379,78 @@ func _focus_loss() -> void:
 		_check(_surface() == "title", "input dead after focus loss on " + name)
 
 
-## The Options card repeats a held stick. Focus loss must end that repeat.
+## A held stick moves the Options cursor once, through focus loss and unplug.
 func _held_stick_focus_loss() -> void:
-	for name in ["options", "card_settings"]:
-		await _go(name)
-		var card: Control = host.menu.controllers
-		var list: Control = card.settings if name == "card_settings" else card
-		var count: int = list.LABELS.size() if name == "card_settings" else list.CHOICES.size()
-		var start: int = list.cursor
-		_stick(0, JOY_AXIS_LEFT_Y, 1.0)
-		_check(list.cursor == posmod(start + 1, count), "stick edge on " + name)
-		await _wait(.62)
-		_check(list.cursor != posmod(start + 1, count), "stick repeats on " + name)
-		_lose_focus()
-		var held: int = list.cursor
-		await _wait(1.0)
-		_check(list.cursor == held, "repeat survived focus loss on " + name)
-		_regain_focus()
-		await _wait(1.0)
-		_check(list.cursor == held, "repeat resumed without a new push on " + name)
-		_stick(0, JOY_AXIS_LEFT_Y, 0.0)
-		_stick(0, JOY_AXIS_LEFT_Y, 1.0)
-		_check(list.cursor == posmod(held + 1, count), "new push dead on " + name)
-		_stick(0, JOY_AXIS_LEFT_Y, 0.0)
-		# Unplug the host pad mid-repeat: the card stays usable from the keys.
-		_stick(0, JOY_AXIS_LEFT_Y, -1.0)
-		held = list.cursor
-		pads.simulate_disconnect(0)
-		await _wait(.8)
-		_check(list.cursor == held, "repeat survived unplug on " + name)
-		_key(KEY_DOWN)
-		_check(list.cursor == posmod(held + 1, count), "keyboard dead after unplug on " + name)
+	await _go("title_settings")
+	var list: Control = front.title.settings
+	var count: int = list.LABELS.size()
+	var steps := [0]
+	var last := [list.cursor]
+	var watch := func() -> void:
+		if list.cursor != last[0]:
+			last[0] = list.cursor
+			steps[0] += 1
+	process_frame.connect(watch)
+	var start: int = list.cursor
+	_stick(0, JOY_AXIS_LEFT_Y, 1.0)
+	_check(list.cursor == posmod(start + 1, count), "stick edge")
+	await _wait(.62)
+	_check(steps[0] == 1, "held stick moves once")
+	_lose_focus()
+	var held: int = list.cursor
+	await process_frame
+	steps[0] = 0
+	await _wait(1.0)
+	_check(steps[0] == 0, "moved while unfocused")
+	_regain_focus()
+	await _wait(1.0)
+	_check(steps[0] == 0, "moved without a new push")
+	_stick(0, JOY_AXIS_LEFT_Y, 0.0)
+	_stick(0, JOY_AXIS_LEFT_Y, 1.0)
+	_check(list.cursor == posmod(held + 1, count), "new push dead")
+	_stick(0, JOY_AXIS_LEFT_Y, 0.0)
+	# Unplug the host pad with the stick held: the panel stays usable from the keys.
+	_stick(0, JOY_AXIS_LEFT_Y, -1.0)
+	held = list.cursor
+	pads.simulate_disconnect(0)
+	await process_frame
+	steps[0] = 0
+	await _wait(.8)
+	_check(steps[0] == 0, "moved after unplug")
+	_key(KEY_DOWN)
+	_check(list.cursor == posmod(held + 1, count), "keyboard dead after unplug")
+	process_frame.disconnect(watch)
 	await _escape()
 
 
-## Host Confirm mash on the lobby launches one match, not two.
-func _lobby_launch() -> void:
-	await _go("lobby")
-	_tap(A, 1) # Second human.
+## Mashing Start on a ready lineup launches one match, not two.
+func _selector_launch() -> void:
+	await _go("selector")
+	var before := matches
+	_tap(A, 1) # Second human joins,
 	_check(Lobby.human_seats() == [0, 1], "two humans seated")
-	var before := matches
+	_tap(A, 1) # then both are ready.
+	_tap(A)
 	for i in 6:
-		_tap(A)
-	_check(_surface() == "match" and matches == before + 1, "lobby launches exactly one match")
-	await process_frame
-	_invariants()
+		_tap(START)
+	await _wait(1.0)
+	_check(_surface() == "match" and matches == before + 1, "Select Character launches exactly one match")
 	await _escape()
 
 
-## Same for Quick Match: the second Confirm lands in the arena, not on the card.
-func _quick_launch() -> void:
-	await _go("quick")
-	var before := matches
-	for i in 6:
-		_tap(A)
-	_check(_surface() == "match" and matches == before + 1, "Quick Match launches exactly one match")
-	await process_frame
-	_invariants()
-	await _escape()
-
-
-## Keyboard P2 can become the lobby host (join with 2, then P1 leaves). The
-## lobby reads every key as seat 0, so Escape and Tab do not reach that host
-## (controller_menu.gd, _party_input). The 2 key must always free the seat.
+## With keyboard only, a second person joins with 2 and the menus stay usable.
 func _keyboard_two_host() -> void:
 	await _escape()
 	_reset_pads()
-	for key in [KEY_ENTER, KEY_ENTER, KEY_HOME, KEY_2, KEY_1]:
+	for key in [KEY_ENTER, KEY_ENTER, KEY_ENTER, KEY_ENTER, KEY_ENTER, KEY_2]:
 		_key(key)
 		await process_frame
-	var card: Control = host.menu.controllers
-	_check(_surface() == "lobby" and card.owner_seat == 1 and pads.keyboard_seats == [1],
-			"keyboard P2 hosts the lobby")
-	_key(KEY_ESCAPE)
-	_key(KEY_TAB)
-	if _surface() == "lobby" and card.owner_seat == 1:
-		print("[NAVSOAK] NOTE keyboard P2 host: Escape and Tab are ignored; 2 leaves")
-	if _surface() == "lobby" and 1 in pads.keyboard_seats:
-		_key(KEY_2)
-		_check(pads.keyboard_seats.is_empty() and card.owner_seat == -1, "2 frees the P2 host seat")
-		_key(KEY_ESCAPE)
-	_check(_surface() == "press_start", "keyboard P2 host can get out, on " + _surface())
+	_check(_surface() == "selector" and pads.keyboard_seats == [0, 1], "two keyboard players")
+	await _escape()
+	_check(_surface() == "press_start", "two keyboard players can get out, on " + _surface())
 
 
-## Seeded random input on the four screens: two pads, keyboard, sticks, focus
+## Seeded random input on the menu screens: two pads, keyboard, sticks, focus
 ## loss and hotplug. A match or sub-scene that opens is closed at once.
 func _soak() -> void:
 	await _escape()
@@ -516,7 +464,7 @@ func _soak() -> void:
 		if events >= next_route:
 			_regain_focus()
 			focused = true
-			# Cycle all ten surfaces so none depends on the dice.
+			# Cycle every surface so none depends on the dice.
 			await _go(starts[route % starts.size()])
 			route += 1
 			next_route = events + 110
@@ -576,14 +524,14 @@ func _collect(node: Node, into: Array) -> void:
 		_collect(child, into)
 
 
-## Free the front end while the lobby and its overlays are up, then compare
+## Free the front end while the Options panel is up, then compare
 ## with the state before boot.
 func _teardown(baseline: Dictionary) -> void:
-	await _go("lobby")
+	await _go("title_settings")
 	_stick(0, JOY_AXIS_LEFT_Y, 1.0)
 	var owned := []
 	_collect(host, owned)
-	_check(owned.size() > 10, "teardown census %d" % owned.size())
+	_check(owned.size() > 5, "teardown census %d" % owned.size())
 	host.free()
 	host = null
 	front = null

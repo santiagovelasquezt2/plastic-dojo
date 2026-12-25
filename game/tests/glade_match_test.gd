@@ -151,7 +151,7 @@ func _check_controls(arena: Node, rate: int) -> void:
 	_check(not arena.bot_enabled, "disable bot")
 	arena.fighters[0].health = 0
 	await physics_frame
-	_check(arena.hud.scores[1] == 1 and arena.hud.banner == "KO", "KO and score")
+	_check(arena.hud.scores[1] == 1 and arena.hud.banner != "KO", "KO scores without a banner")
 	for tick in range(rate * 2):
 		await physics_frame
 		if arena.fighters[0].health > 0:

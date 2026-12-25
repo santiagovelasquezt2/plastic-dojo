@@ -150,17 +150,11 @@ func _editor() -> void:
 	editor.equip(5)
 	_pose(editor.fighter, 301)
 	var before: Basis = editor.fighter.global_basis
-	editor.rotate_preview(.4)
+	editor._preview_tick = editor.TURN[-1].x # End the intro turn.
+	editor._turntable.rotate_y(.4)
 	editor.equip(0)
 	await process_frame
 	_check(editor.fighter.global_basis.is_equal_approx(Basis(Vector3.UP, .4) * before), "equip keeps turn")
-	editor.show_slots()
-	editor.accept()
-	editor.accept()
-	editor.rotate_preview(-.3)
-	for i in 12 * step:
-		await process_frame
-	_check(is_equal_approx(editor.fighter.global_rotation.y, -.3), "manual override")
 	editor.free()
 
 

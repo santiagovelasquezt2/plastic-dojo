@@ -68,7 +68,7 @@ func _controllers() -> void:
 		_tap(i, JOY_BUTTON_START)
 		_check(not paused, "resume")
 	pads.simulate_disconnect(0)
-	_check(paused, "P4 hot unplug")
+	_check(not paused and pads.disconnected(3), "P4 hot unplug keeps the match and seat")
 	pads.simulate_connect(4, "Xbox", "seat0")
 	_check(not paused and pads.seat_device(3) == 4, "P4 reconnect")
 	arena._finish()
