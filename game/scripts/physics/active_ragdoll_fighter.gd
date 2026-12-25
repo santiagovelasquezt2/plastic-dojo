@@ -3919,7 +3919,11 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 		return (_direction * _dash_speed() - velocity - swing * 0.55) / dt
 	if action == &"grab" and _turning:
 		accel.x = (_axis * RUN * 1.06 - velocity.x) * 24
-	if _flying and _jumping:
+	# Pushing on into a wall would pin the kick there: friction beats gravity and it
+	# never lands. Once the wall has stopped it, it just falls.
+	if _flying and _jumping and velocity.x * facing < 1.0 and facing * _wall_normal(1.1) < 0:
+		accel.x = 0
+	elif _flying and _jumping:
 		accel.x = ((5.35 + smoothstep(8, 20, _motion.tick) * 1.25) * facing - velocity.x) * 21
 	if grounded or action == &"meditate":
 		var error := _ground_height() + _ground_y - pelvis.global_position.y

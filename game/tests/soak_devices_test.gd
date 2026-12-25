@@ -67,8 +67,12 @@ func _dump() -> void:
 					if prop.global_position.distance_to(f.pelvis.global_position) < 2.5:
 						print("     near %s layer %d at %s" % [prop.name, prop.collision_layer, prop.global_position])
 				for part: RigidBody3D in f.bodies.values():
-					for body in part.get_colliding_bodies():
-						print("     %s touches %s of %s" % [part.name, body.name, body.get_parent().name])
+					var ray := PhysicsRayQueryParameters3D.create(part.global_position, part.global_position + Vector3.DOWN * .5)
+					ray.exclude = f.bodies.values().map(func(body: RigidBody3D) -> RID: return body.get_rid())
+					var hit := part.get_world_3d().direct_space_state.intersect_ray(ray)
+					if hit:
+						print("     under %s: %s of %s, layer %d, normal %s, gap %.2f" % [part.name, hit.collider.name, hit.collider.get_parent().name,
+								hit.collider.collision_layer, hit.normal, part.global_position.y - hit.position.y])
 
 
 func _run() -> void:
