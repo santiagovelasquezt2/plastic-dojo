@@ -197,6 +197,7 @@ var _bridge_jump := false
 var _swing_tick := 0.0
 var _throw_take := -1
 var _slung := false  # two-handed pot or crate throw drawn back past the hip
+var _sling_stride := 0.0  # 1 when its rear foot has to step back first
 var _carry_clock := 0.0
 var _carry_base: Motion.Pose
 var _weapon_clock := -1.0
@@ -1441,6 +1442,12 @@ func _start(move: StringName, dt: float) -> void:
 			&"clay_pot", &"gold_pot", &"crate":
 				_throw_take = 3 if _aim.y > 0.7 else 0
 				_slung = _throw_take == 0 and held_prop.braced
+				if _slung:
+					# A turn mirrors the knees one tick later and leaves the rear
+					# leg behind already. Judge by the thigh, not the sole.
+					var rear := bodies.ThighR if facing > 0 else bodies.ThighL
+					var behind := wrapf(rear.global_rotation.z, -PI, PI) * facing < deg_to_rad(-20)
+					_sling_stride = 0.0 if behind or absf(_axis) > .05 else 1.0
 			&"shuriken":
 				_throw_take = 1
 			&"staff":
@@ -3673,7 +3680,7 @@ func _pose() -> Array[float]:
 				var hold := CRATE_HOLD if held_prop and held_prop.kind == &"crate" else POT_HOLD
 				if held_prop:
 					_lead_palm(held_prop)
-				return _oriented(Combat.sling(frame, aim, hold))
+				return _oriented(Combat.sling(frame, aim, hold, _sling_stride))
 			elif _throw_take == 1:
 				# Q6 3367–72. Draw behind the near shoulder, extend past
 				# the brim, then let the hand fall before returning to guard.
@@ -4457,7 +4464,7 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 	elif not lead and action == &"throw" and _slung:
 		# rAC 3992-4021: from a stand it steps back under the draw, then the
 		# whole sling turns over it.
-		planted = frame >= 4 or absf(_axis) > .05
+		planted = frame >= 4 or _sling_stride == 0
 	elif not lead and action == &"throw" and _throw_take < 0:
 		planted = _prop_throw or frame >= 9  # it steps back under the wind-up, then takes the drive
 	if _strike == Motion.COMBO or (_strike == &"kick_heavy" and not _flying):
@@ -4482,16 +4489,22 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		_plants[i].x = move_toward(_plants[i].x, foot, 2.4 / Engine.physics_ticks_per_second)
 	# rAC 3999-4021: feet .65 H apart, the rear one stays put under the throw.
 	# On the walk it is caught mid-stride, so it finishes its step under the
-	# draw and is held there against the recoil until the load has left.
-	var sling := not lead and action == &"throw" and _slung and absf(_axis) > .05 and frame < 9
-	if sling and frame < 4:
+	# draw and is held there against the recoil until the load has left. From a
+	# stand it is held down firmly but not sideways, or the lunge folds up.
+	var walked := absf(_axis) > .05
+	var sling := not lead and action == &"throw" and _slung and frame < (9 if walked else 20)
+	if sling and walked and frame < 4:
 		var back: float = (pelvis.global_position.x - _plants[i].x) * facing
 		if back > .26:
 			_plants[i].x = pelvis.global_position.x - .26 * facing
 	var delta: Vector3 = _plants[i] - sole
 	delta.y = _ground_y - sole.y
 	var speed := body.linear_velocity + body.angular_velocity.cross(sole - body.global_position)
-	var support := (delta * 900 - speed * 20).limit_length(120) if sling else (delta * 370 - speed * 10).limit_length(36)
+	var support := (delta * 370 - speed * 10).limit_length(36)
+	if sling and walked:
+		support = (delta * 900 - speed * 20).limit_length(120)
+	elif sling:
+		support.y = clampf(delta.y * 900 - speed.y * 20, -120, 120)
 	if absf(_separating) > 8 and support.x * _separating < 0:
 		_plants[i].x = sole.x
 		support.x = 0

@@ -215,7 +215,8 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 ## then swings it level past the chest. The front knee drives up and
 ## peaks five ticks after the release at frame 8.
 ## hold: lead upper/lower and rear upper/lower arm while carrying.
-static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
+## stride: 1 when the rear foot starts under the body and has to step back.
+static func sling(t: float, aim: float, hold: Array[float], stride: float) -> Array[float]:
 	# The motors follow about three ticks late, so the draw is aimed early and
 	# past the measured pose to peak on time inside the eight tick window.
 	var draw := smoothstep(-2, 1, t)
@@ -240,10 +241,10 @@ static func sling(t: float, aim: float, hold: Array[float]) -> Array[float]:
 	rear_lower = lerpf(rear_lower, lerpf(62, 129, settle), after)
 	var thigh := lerpf(34, 135, draw) - 80 * smoothstep(6, 9, t) + 80 * knee
 	# The rear foot has to clear the floor to get back under the draw.
-	var step := smoothstep(-1, 1, t) * (1 - smoothstep(2, 5, t))
+	var step := stride * smoothstep(-1, 1, t) * (1 - smoothstep(1, 3, t))
 	var shin := lerpf(-10, 62, draw) - 70 * smoothstep(5, 9, t) - 12 * knee
 	return [pitch * .4, pitch, head, rear_upper, rear_lower,
-		lerpf(3, -80, draw) + 26 * smoothstep(5, 8, t) + 52 * settle, lerpf(-30, -44, draw) - 70 * step + 14 * settle,
+		lerpf(3, -54, draw) - 40 * stride * draw * (1 - smoothstep(3, 6, t)) + 52 * settle, lerpf(-30, -40, draw) - 60 * step + 10 * settle,
 		upper, lower, lerpf(thigh, 34, settle), lerpf(shin, -6, settle)]
 
 
