@@ -724,7 +724,10 @@ func _flow_multiplayer_all_modes() -> void:
 		_check(menu.page == Menu.Page.MODE, "advanced to Mode page")
 
 		# Select target mode on Page.MODE.
-		for _i in posmod(mode_idx - menu.mode_index, Menu.MODES.size()):
+		# The menu skips a mode the stage fades, so press until it is reached.
+		for _i in Menu.MODES.size():
+			if menu.mode_index == mode_idx:
+				break
 			_tap(0, DOWN)
 		_check(menu.mode_index == mode_idx, "selected mode " + mode_name)
 		_confirm(0)

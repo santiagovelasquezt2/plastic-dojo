@@ -12,8 +12,8 @@ enum Page { LEVEL, MODE, SETTINGS }
 const STAGES := ["Whale Restaurant", "Lion Temple", "Glade", "Staring Forest",
 		"Village", "City Park", "Windmill", "Ninja Hideout"]
 const MODES := ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
-# Bits in menu order, from research/reference/stages.md section 1.2.
-const AVAILABLE := [15, 15, 11, 15, 13, 3, 15, 7]
+# The reference stage x mode rules. STAGES and MODES share its menu order.
+const Matrix := preload("res://scripts/modes/stage_mode_matrix.gd")
 const CARD := preload("res://scenes/ui/multiplayer.png")
 const ART := [
 	preload("res://scenes/ui/previews.png"), preload("res://scenes/ui/preview_1.png"),
@@ -33,8 +33,6 @@ const SCORE_LIMITS := [0, 1, 2, 3, 4, 5, 10]
 const MODE_WIDTHS := [130, 161, 179, 105]
 const ROW_Y := [212, 256, 299, 342, 386, 429, 472, 516]
 
-## The standalone card retains the captured availability matrix.
-@export var all_modes_on_merged_stages := false
 # Party selection state. Keep the existing confirmed signal for standalone cards.
 @export_range(2, 4) var player_count := 2:
 	set(value): player_count = clampi(value, 2, 4)
@@ -88,8 +86,7 @@ static func stage_path(stage: String) -> String:
 
 func is_mode_available(stage: int, mode: int) -> bool:
 	return stage >= 0 and stage < STAGES.size() and mode >= 0 and mode < MODES.size() \
-			and ((AVAILABLE[stage] & (1 << mode)) != 0 or
-				(all_modes_on_merged_stages and ResourceLoader.exists(stage_path(STAGES[stage]))))
+			and Matrix.is_supported(STAGES[stage], MODES[mode])
 
 
 func move_cursor(step: int) -> void:
