@@ -211,6 +211,7 @@ var _staff_quick := 0.0  # 1 while the shaft turns fast: no crouch, no lean
 var _staff_sweep_angle := 0.0  # rad turned one way without a pause
 var staff_lift := 0.0
 var _staff_run := 0.0  # 1 while running or flying with the shaft in both hands
+var _staff_upright := 0.0  # 1 while the run or the flight holds the trunk up
 var staff_drop := 0.0  # m the shaft hangs towards the belt on the run
 var _whip_turn := false
 var _whip_cross := false
@@ -336,6 +337,7 @@ const POSTURE_DOWN := 0.30
 const POSTURE_LS := 0.4
 const STANCE_SLACK := 0.06
 const STANCE_HALF := 0.13  # each sole from the middle of the stance
+const STANCE_MIN := 0.06  # T 76.8 s: even crossed, they are two feet, not one
 const STANCE_REACH := 0.6
 const POSTURE_COUNTER := -0.05
 const THIGH_LENGTH := 60.2 * PX
@@ -760,11 +762,16 @@ func _staff_tick(dt: float) -> void:
 	staff_lift = lerpf(staff_lift, turning, Stick.exp_alpha(dt, .06 if turning > staff_lift else .15))
 	if turning == 0 and staff_lift < 1e-3:
 		staff_lift = 0.0
-	# T 80.45-80.86 s: a landing keeps the flight's hold, hands wide and the shaft across the ribs.
-	var landing := grounded and _motion != null and _motion.clip == Motion.JUMP
+	# T 80.42-80.65 s: the hands stay wide through a landing, not in the wind-up.
+	# Known gap: reference drops the shaft to the belt and the thighs there. Ours keeps
+	# its flight height, because the staff jump lands 7 frames before reference's.
+	var landing := grounded and _motion != null and _motion.clip == Motion.JUMP and _jump_clock >= 69
 	var moving := _has_staff() and action == &"" and not _fixed_turn() \
 			and (landing or not (grounded and is_zero_approx(_axis)))
 	_staff_run = lerpf(_staff_run, 1.0 if moving else 0.0, Stick.exp_alpha(dt, .08))
+	# T 79.33-79.53 s: upright on the run. A landing on the spot folds (T 80.45-80.48 s).
+	var upright := moving and not (landing and is_zero_approx(_axis))
+	_staff_upright = lerpf(_staff_upright, 1.0 if upright else 0.0, Stick.exp_alpha(dt, .08))
 	var hang := 0.0
 	if grounded and not landing and _has_staff() and action == &"" and not _fixed_turn():
 		# A swing from standing lifts it off the waist at once (T 77.07-77.15 s).
@@ -826,8 +833,10 @@ func _feet_under(dt: float) -> bool:
 		mid += (_plants[i].x - hip) / _plants.size()
 	var there := true
 	for i in _plants:
+		var out: float = _plants[i].x - hip - mid
+		var side := signf(out) if absf(out) > .005 else (1.0 if i == 10 else -1.0)
 		var goal: float = hip + clampf(mid, -STANCE_SLACK, STANCE_SLACK) \
-				+ clampf(_plants[i].x - hip - mid, -STANCE_HALF, STANCE_HALF)
+				+ side * clampf(absf(out), STANCE_MIN, STANCE_HALF)
 		# A run can leave a plant further off than any leg reaches.
 		var from := clampf(_plants[i].x, hip - STANCE_REACH, hip + STANCE_REACH)
 		if step > 0:
@@ -3929,9 +3938,7 @@ func _pose() -> Array[float]:
 				if grounded:
 					# A hand on the shaft leans into it. A full swing stands tall.
 					var wind := clampf(held_prop.angular_velocity.z * facing / 10, -1, 1) * (1 - _staff_quick)
-					# T 79.33-79.53 s: upright on the run. A landing on the spot still leans.
-					if _motion.clip != Motion.JUMP or not is_zero_approx(_axis):
-						wind *= 1 - _staff_run
+					wind *= 1 - _staff_upright
 					lean += 16 * wind
 					thigh += 22 * absf(wind)
 					shin -= 11 * absf(wind)

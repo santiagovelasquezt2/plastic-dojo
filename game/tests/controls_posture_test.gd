@@ -432,6 +432,7 @@ func _staff_feet(facing: int) -> void:
 		await _hold(fighter, .6, Vector2.ZERO)
 		var out := 0.0
 		var wide := 0.0
+		var narrow := INF
 		var high := 0.0
 		var hip := 0.0
 		for tick in hz:
@@ -445,12 +446,14 @@ func _staff_feet(facing: int) -> void:
 				high = maxf(high, sole.y - fighter._ground_y)
 			out = maxf(out, absf(mid))
 			wide = maxf(wide, apart)
+			narrow = minf(narrow, apart)
 			hip += fighter.pelvis.global_position.y / hz
-		print("[POSTURE] %d Hz staff feet facing %d after running %d: %.2f m from under the hips, %.2f m apart, soles up to %.2f m high, hip %.2f of %.2f" % [hz, facing, way, out, wide, high, hip, tall])
+		print("[POSTURE] %d Hz staff feet facing %d after running %d: %.2f m from under the hips, %.2f to %.2f m apart, soles up to %.2f m high, hip %.2f of %.2f" % [hz, facing, way, out, narrow, wide, high, hip, tall])
 		_check(out < .16, "feet under the body facing %d after %d" % [facing, way], out)
 		_check(high < .08, "soles on the ground facing %d after %d" % [facing, way], high)
 		# Two soles at the .13 m limit each, plus the .06 m slack.
 		_check(wide < .32, "feet not left wide facing %d after %d" % [facing, way], wide)
+		_check(narrow > .08, "two feet, not one, facing %d after %d" % [facing, way], narrow)
 		_check(absf(hip - tall) < .04, "stands tall again facing %d after %d" % [facing, way], hip - tall)
 	await _staff_feet_stay(fighter, facing)
 	staff.queue_free()
