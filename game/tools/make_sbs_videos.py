@@ -55,14 +55,14 @@ REELS = {
     "05_stage_hazards": [
         Shot("whale_restaurant", "Whale Restaurant", "0q06WJR4-4k", 214.2, 72, ("punch", "punch", "punch")),
         Shot("lion_temple", "Lion Temple", "f7fM3VLyGVg", 2.15, 75, ("dash", "kick", "P1 hp 0")),
-        Shot("windmill", "Windmill", "cOZJkHw1MEw", 107.0, 72, ("deck", "punch", "punch", "lightning_explosion")),
+        Shot("windmill", "Windmill", "cOZJkHw1MEw", 107.0, 72, ("respawn", "deck", "punch", "punch", "block")),
     ],
     "06_stage_showcase": [
         Shot("glade", "Glade", "4FBm7_KmQbI", 100.0, 45),
         Shot("village", "Village", "XWpCd-M4ljI", 35.0, 45, warmup=24),
         Shot("staring_forest", "Staring Forest", "cOZJkHw1MEw", 322.0, 45),
         Shot("city_park", "City Park", "1ueveCIqD-Q", 42.0, 45),
-        Shot("ninja_hideout", "Ninja Hideout", "A_m6GoQq-tA", 105.0, 45),
+        Shot("ninja_hideout", "Ninja Hideout", "A_m6GoQq-tA", 105.0, 45, ("release", "ledge"), warmup=40),
     ],
     "07_aerial_walljump": [
         # Align the aerial contacts to T 2496 and V2 3052.
@@ -70,9 +70,9 @@ REELS = {
         Shot("mo6_air_punch", "Aerial punch on the upper deck", TUTORIAL, 41.175, 32, ("air_punch", "punch", "break", "upper_deck"), warmup=10),
         Shot("air_kick", "Aerial kick", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick", "break", "upper_deck"), warmup=10),
         # The study uses the tree turn and the two plank launches as pose references.
-        Shot("wall_jump", "Wall jump", TUTORIAL_V2, 51.8, 36, ("brace", "wall_dust", "wall_jump"), warmup=10),
-        Shot("double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49,
-             ("double_jump", "layout", "upper_deck", "deck_visible"), warmup=10),
+        Shot("trunk_slide", "Trunk slide", TUTORIAL_V2, 51.8, 36, ("slide", "land"), warmup=10),
+        Shot("plank_jumps", "Plank to plank", TUTORIAL_V2, 56.733333, 49,
+             ("layout", "upper_deck", "deck_visible"), warmup=10),
         Shot("ledge_swing", "Ledge catch and release", TUTORIAL, 215.1149, 129,
              ("pin", "inversion", "return", "release", "crossed"), warmup=10),
         Shot("air_dive", "Diving strike", "gZvqGoZZ3Ys", 233.8, 41, ("dive", "dive_burst"), warmup=25),
@@ -180,8 +180,6 @@ REELS = {
     "17_aerial_duels": [
         Shot("duel_air_punch", "Aerial punch duel", TUTORIAL, 41.175, 32, ("air_punch", "punch")),
         Shot("duel_air_kick", "Aerial kick duel", TUTORIAL_V2, 50.367, 33, ("air_kick", "kick")),
-        Shot("duel_wall_jump", "Wall rebound", TUTORIAL_V2, 51.8, 36, ("wall_jump",)),
-        Shot("duel_double_jump", "Double jump", TUTORIAL_V2, 56.733333, 49, ("double_jump",)),
     ],
 }
 

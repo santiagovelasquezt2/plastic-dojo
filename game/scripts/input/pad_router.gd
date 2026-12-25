@@ -663,15 +663,29 @@ func get_move(seat: int) -> Vector2:
 
 
 func get_sweep(seat: int) -> Vector2:
-	if seat_device(seat) < 0:
-		return Vector2.ZERO
-	var pad := _seats[seat]
-	return Actions.curve(pad.right, pad.kind, Actions.AIM_POWER, deadzone)
+	var sweep := Actions.sweep_direction(_keys[seat]) if seat in [0, 1] else Vector2.ZERO
+	if seat_device(seat) >= 0:
+		var pad := _seats[seat]
+		sweep += Actions.curve(pad.right, pad.kind, Actions.AIM_POWER, deadzone)
+	return sweep.limit_length()
 
 
+## True while a Free Pose key is held. E is Firefly in the solo modes, so
+## only the backquote alias poses there.
+func keyboard_posing(seat: int, solo := false) -> bool:
+	return seat in [0, 1] and (_keys[seat].has(&"pose_alt") or (not solo and _keys[seat].has(&"pose")))
+
+
+## True while Free Pose is held on the seat's trigger or keys.
+func posing(seat: int, solo := false) -> bool:
+	return keyboard_posing(seat, solo) or (seat_device(seat) >= 0 and _seats[seat].held.has(&"pose"))
+
+
+## "AIM with the left stick" (four reference cards). The right stick only fills in
+## while the left one rests.
 func get_aim(seat: int) -> Vector2:
-	var sweep := get_sweep(seat)
-	return get_move(seat) if sweep.is_zero_approx() else sweep
+	var move := get_move(seat)
+	return get_sweep(seat) if move.is_zero_approx() else move
 
 
 func running(seat: int, movement: float) -> bool:

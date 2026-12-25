@@ -2,7 +2,7 @@ extends "res://tools/record_gameplay_sbs.gd"
 ## Replay the public shots on Jolt. All sampling and assertions below are
 ## in visible 30 fps frames, including the two different preroll lengths.
 const LENGTHS := {"city_park": 45, "glade": 45, "staff": 78, "staff_duel": 78,
-	"double_jump": 49, "wall_jump": 36, "whale_restaurant": 72,
+	"plank_jumps": 49, "trunk_slide": 36, "whale_restaurant": 72,
 	"nunchaku": 35, "shuriken": 36, "clay_pot": 72}
 var hz := 60
 var checks := 0
@@ -64,7 +64,7 @@ func _run() -> void:
 func _replay(scenario: String) -> void:
 	seed(42)
 	events.clear()
-	warmup = 10 if scenario in ["wall_jump", "double_jump"] else 2
+	warmup = 10 if scenario in ["trunk_slide", "plank_jumps"] else 2
 	_start_shot(scenario)
 	if shot == "nunchaku":
 		p1.combat_cue.connect(func(kind, point):
@@ -90,7 +90,7 @@ func _replay(scenario: String) -> void:
 				floor_frame = f
 			if floor_frame < 0 and a[f].y > a[apex].y:
 				apex = f
-			if f == 0 and shot in ["staff", "staff_duel", "clay_pot", "double_jump", "wall_jump", "glade"]:
+			if f == 0 and shot in ["staff", "staff_duel", "clay_pot", "plank_jumps", "trunk_slide", "glade"]:
 				_check(arena.hud is SoloHud and arena.hud.player_count == 1 and arena.hud.tutorial
 						and not arena.hud.countdown, "single tutorial strip")
 			match shot:
@@ -148,26 +148,26 @@ func _replay(scenario: String) -> void:
 					if f == LENGTHS[shot] - 1:
 						_check(not prop._thrown and not prop.holder and targets.discs.is_empty()
 								and events.has("flat"), "cast stops on deck")
-				"double_jump":
+				"plank_jumps":
 					if f == 7:
 						_check(not p2 and p1.grounded and p1.bodies.Torso.rotation_degrees.z < -23, "solo crouch")
 					if f in range(15, 31):
 						_check(absf(p1.bodies.Torso.rotation_degrees.z) < 78 and absf(lens[f].z - lens[f - 1].z) < .09,
 								"controlled pitch and zoom", f)
 					if f == 28:
-						_check(p1._extra_jump and a[f].y < a[21].y and p1.bodies.Torso.rotation_degrees.z < -45, "dive")
+						_check(not p1.grounded and a[f].y < a[21].y and p1.bodies.Torso.rotation_degrees.z < -45, "dive")
 					if f == 35:
-						_check(p1.grounded and p1._on_deck and not p1._extra_jump and a[f].x > 1, "right walkway reset")
+						_check(p1.grounded and p1._on_deck and a[f].x > 1, "right walkway reset")
 					if f == 45:
 						_check(not p1.grounded and a[f].y > a[38].y + 1.2 and lens[f].z < lens[0].z, "second launch")
-				"wall_jump":
+				"trunk_slide":
 					if f in range(9, 26):
 						_check(a[f].y < a[f-1].y - .01, "no hover", f)
 					if f == 21:
-						_check(p1._wall_brace > 0 and p1._wall_normal() < 0 and p1._velocity().y >= -6.5, "physical slide")
+						_check(not p1.grounded and p1._wall_normal() < 0 and p1._velocity().y >= -6.5, "physical slide")
 					if f == 34:
-						_check(p1.action == &"kick" and a[f].x < a[25].x - .8 and a[f].x - b[f].x > 2
-								and lens[f].z < .91 * lens[0].z and _burst(&"dust"), "separated sliding kick")
+						_check(p1.grounded and p1._wall_normal(1.0) < 0 and absf(a[f].x - a[25].x) < .5
+								and lens[f].z < .91 * lens[0].z and _burst(&"dust"), "lands at the trunk")
 				"whale_restaurant":
 					if f == 28:
 						_check(p2.action != &"guard" and a[14].x - a[f].x > 2 and lens[0].z > 29, "unguarded approach")
@@ -256,12 +256,12 @@ func _replay(scenario: String) -> void:
 			_expect("throw", 55 if shot == "staff" else 73)
 			_check(first_air in range(14, 17) and apex in range(25, 32) and a[apex].y - a[0].y > 1.2 * p1.H
 					and floor_frame in range(38, 42), "platform arc", [first_air, apex, floor_frame])
-		"double_jump":
+		"plank_jumps":
 			_check(first_air in range(8, 11) and apex in range(16, 22) and floor_frame in range(31, 36)
 					and a[apex].y - a[0].y > 1.5 * p1.H and a[apex].y - a[0].y < 2 * p1.H,
 					"two-deck arc", [first_air, apex, floor_frame])
-		"wall_jump":
-			_expect("brace", 18)
+		"trunk_slide":
+			_expect("slide", 18)
 			_expect("land", 27)
 			_check(floor_frame in range(26, 29), "first support", floor_frame)
 		"whale_restaurant":

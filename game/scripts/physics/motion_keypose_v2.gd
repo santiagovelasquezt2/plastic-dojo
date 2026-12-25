@@ -394,10 +394,8 @@ class Direction:
 	var height := -1.0
 	var stop_ticks := 0.0
 	var lift := 0.0
-	var air_lift := 0.0
 	var gravity := 0.0
 	var spine := 1.0
-	var wall_kick := Vector2(8.3, 5.7)
 	var knockdown := Vector3.ZERO
 
 

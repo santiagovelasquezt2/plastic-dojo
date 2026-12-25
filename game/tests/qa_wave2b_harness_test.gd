@@ -168,7 +168,7 @@ func _verify_events() -> void:
 			_expect("throw P2", 99)
 			_expect("shatter gold_pot", 106, 3)
 			_expect("recovery_ring P2", 130, 6)
-			_check(not observed.has("double_jump") and not observed.has("down"), "extra hop or down")
+			_check(not observed.has("down"), "captive down")
 		65:
 			_expect("ko P2", 15)
 			_expect("hit P4", 34)

@@ -3,7 +3,7 @@ extends "res://tools/record_gameplay_sbs.gd"
 ## step. Report frames are 30 fps, action ticks are 60 Hz.
 const H := ActiveRagdollFighter.H
 const VFX := preload("res://scenes/vfx/combat_vfx.tscn")
-const PREROLL := {"meditate": 15, "victory": 38, "village": 24}
+const PREROLL := {"meditate": 15, "victory": 38, "village": 24, "ninja_hideout": 40}
 var hz: int
 var checks := 0
 var failures := 0
