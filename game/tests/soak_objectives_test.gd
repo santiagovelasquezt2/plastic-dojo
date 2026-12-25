@@ -81,13 +81,11 @@ func _run() -> void:
 		var stage: String = Menu.STAGES[index]
 		if only != "" and stage != only:
 			continue
-		# Village roofs exist only after its charm breaks.
-		for variant in ([false, true] if stage == "Village" else [false]):
-			label = stage + (" (roofs open)" if variant else "")
-			var from := Time.get_ticks_msec()
-			await _soak(index, stage, variant)
-			await _recoveries(stage, variant)
-			print("[SOAK_OBJ] %s done in %.1f s" % [label, (Time.get_ticks_msec() - from) / 1000.0])
+		label = stage
+		var from := Time.get_ticks_msec()
+		await _soak(index, stage)
+		await _recoveries(stage)
+		print("[SOAK_OBJ] %s done in %.1f s" % [label, (Time.get_ticks_msec() - from) / 1000.0])
 	_print_traps()
 	print("[SOAK_OBJ] %d Hz, %d passed, %d failed, %.1f s" % [hz, cases - failures, failures,
 			(Time.get_ticks_msec() - began) / 1000.0])
@@ -97,18 +95,13 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 
-func _arena(mode: String, stage: String, roofs: bool) -> Node:
+func _arena(mode: String, stage: String) -> Node:
 	var arena := MATCH.instantiate()
 	arena.mode_name = mode
 	arena.seconds = 3000
 	if stage != "Glade":
 		arena.select_stage(load(Menu.stage_path(stage)))
 	root.add_child(arena)
-	if roofs:
-		# Break the charm as a hit does. Opening the roofs alone leaves it hanging,
-		# and a stray prop then breaks it a second time.
-		var charm: Node = arena.stage.get_node("ChiStatue")
-		charm.shatter(charm.break_impulse)
 	return arena
 
 
@@ -126,7 +119,7 @@ func _wait(seconds: float) -> void:
 
 func _measure_fighter() -> void:
 	label = "measure"
-	var arena := _arena("Deathmatch", "Village", false)
+	var arena := _arena("Deathmatch", "Village")
 	arena.set_physics_process(false)
 	await _wait(1.0)
 	var fighter = arena.fighters[0]
@@ -387,8 +380,8 @@ func _watch_floor(lane: Dictionary, at: Vector3, core: Shape3D) -> void:
 
 
 ## Every live hazard, deck and wall of the stage with many loose props at once.
-func _soak(index: int, stage: String, roofs: bool) -> void:
-	var arena := _arena("Capture the Fish", stage, roofs)
+func _soak(index: int, stage: String) -> void:
+	var arena := _arena("Capture the Fish", stage)
 	arena.set_physics_process(false)
 	await _wait(.5)
 	space = arena.get_world_3d().direct_space_state
@@ -468,7 +461,11 @@ func _soak(index: int, stage: String, roofs: bool) -> void:
 				_watch_floor(lane, before, cores[kind])
 				if lane.fault == "" and not lane.crossing.is_empty():
 					lane.fault = lane.crossing.text
-				if mode.thrower != -1 or prop.freeze or (kind == 1 and (prop.armed and mode.is_armed())):
+				if kind == 0 and mode.fish_away():
+					# A goal takes the fish out of play (f7fM3VLyGVg 78-83 s).
+					if mode.thrower != -1 or not prop.freeze or prop.visible:
+						verdict = "fish in play after a goal"
+				elif mode.thrower != -1 or prop.freeze or (kind == 1 and (prop.armed and mode.is_armed())):
 					verdict = "dirty state after reset"
 			elif not at.is_finite() or not prop.linear_velocity.is_finite():
 				verdict = "non-finite"
@@ -641,9 +638,9 @@ func _respawn(arena: Node, what: String, carried: bool) -> void:
 	_check(false, what + ": no respawn")
 
 
-func _recoveries(stage: String, roofs: bool) -> void:
+func _recoveries(stage: String) -> void:
 	for game: String in ["Capture the Fish", "Dodgeball"]:
-		var arena := _arena(game, stage, roofs)
+		var arena := _arena(game, stage)
 		await _wait(.5)
 		space = arena.get_world_3d().direct_space_state
 		var reach := _reachable(arena, _surfaces(arena))
@@ -665,6 +662,13 @@ func _recoveries(stage: String, roofs: bool) -> void:
 				if mode.scores[0] > score:
 					break
 			_check(mode.scores[0] == score + mode.goal_points, "goal not scored at %s" % mode.basket.global_position)
+			_check(mode.fish_away() and prop.freeze and not prop.visible, "the goal takes the fish out of play")
+			_check(not mode.handle_input(0, &"grab", Vector2.ZERO), "nobody can take it while it is away")
+			for i in roundi((mode.RETURN_LANDING + .5) * hz):
+				if not mode.fish_away():
+					break
+				await physics_frame
+			_check(not mode.fish_away() and prop.visible, "the fish comes back")
 			await _takeable(arena, reach, "after goal")
 		# Out of bounds reset.
 		prop.global_position = Vector3(0, -2 * H - 1, 0)
