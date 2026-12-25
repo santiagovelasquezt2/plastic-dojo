@@ -9,6 +9,15 @@ const DECKS := {
 	&"WhaleRestaurant": Vector3(1.0 / 38, 100.0 / 38, 124.0 / 38),
 	&"Windmill": Vector3(-38.5 / 39, 138.0 / 39, 109.0 / 39),
 	&"Village": Vector3(0, 0.08, 3.0),
+	# 1ueveCIqD-Q 38.4 s (K 1150): the strip covers the whole paved lane between
+	# the benches, about 5.9 H. Lane ends: stages_all P1, 0 to 5.8 H.
+	&"CityPark": Vector3(-0.492, 0, 5.8),
+	# gYKXwta95RE 633 s and ItGUEhym2Q0: the hanging beam in front of the stone
+	# face. The strip runs the whole beam.
+	&"StaringForest": Vector3(-0.378, 2.867, 3.06),
+	# qrnCbBZ-pWc 1830 s and 7e9uzJ1p0DY 120 s: left end of the upper balcony of
+	# the right tower.
+	&"NinjaHideout": Vector3(2.147, 180.0 / 34, 2.46),
 }
 # The multiplier and multiplayer tick rate are estimates (09b §3.7).
 @export var points_per_second := 2.5
@@ -72,7 +81,14 @@ func play(dt: float) -> void:
 			occupant = i
 	_set_holder(occupant)
 	if holder != -1:
-		_fraction += dt * points_per_second * (pose_multiplier if fighters[holder].free_pose else 1.0)
+		var posing := fighters[holder].free_pose
+		_fraction += dt * points_per_second * (pose_multiplier if posing else 1.0)
 		var whole := floori(_fraction + 0.000001)
 		scores[holder] += whole
 		_fraction -= whole
+		# 1ueveCIqD-Q 36-39 s, 50-53 s and gYKXwta95RE 633 s: gold crowns rise
+		# from the holder while the pose rate applies. The plain rate shows
+		# none (1ueveCIqD-Q research frame 0015, 00:51).
+		if posing:
+			for point in whole:
+				zone.spawn_crown(fighters[holder].bodies.Head.global_position + Vector3.UP * 0.25)

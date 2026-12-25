@@ -43,6 +43,16 @@ func _tap(key: Key) -> void:
 	root.push_input(event)
 
 
+## A real key hold. The pad router reads holds from the physical key state.
+func _hold(key: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
 func _launch_matrix() -> void:
 	var main := MAIN.instantiate()
 	root.add_child(main)
@@ -140,6 +150,129 @@ func _hill(rate: int) -> void:
 	for tick in rate:
 		await physics_frame
 	_check(arena.mode.holder == -1 and arena.hud.scores[0] + arena.hud.scores[1] == 0, "contested")
+	arena.free()
+	await _hill_cadence(rate)
+	for place: Array in HILLS:
+		await _hill_place(rate, place)
+
+
+## Each tick on which P1's score changed during `seconds`, and the largest
+## number of crowns in the air in that time.
+func _score_ticks(arena: Node, seconds: float, rate: int) -> Dictionary:
+	var ticks := PackedInt32Array()
+	var last: int = arena.hud.scores[0]
+	var crowns := 0
+	for tick in roundi(seconds * rate):
+		await physics_frame
+		if arena.hud.scores[0] != last:
+			_check(arena.hud.scores[0] == last + 1, "the hill gives one point at a time")
+			last = arena.hud.scores[0]
+			ticks.append(tick)
+		crowns = maxi(crowns, arena.mode.zone.crowns().size())
+	return {ticks = ticks, crowns = crowns}
+
+
+func _steady(ticks: PackedInt32Array, gap: int) -> bool:
+	for i in range(1, ticks.size()):
+		if ticks[i] - ticks[i - 1] != gap:
+			return false
+	return ticks.size() >= 4
+
+
+## Reference cadence, 1ueveCIqD-Q at 29.97 fps. Plain hold: frames 1356-1417,
+## 52 -> 57 in 2.035 s (2.46 points per second, one point each 0.4 s). Free
+## Pose: frames 1108-1174, 32 -> 43 in 2.203 s (4.99 points per second, one
+## point each 0.2 s). Gold crowns rise from the holder only at the pose rate
+## (36-39 s, 50-53 s, gYKXwta95RE 633 s; none at 00:51 in research frame 0015).
+func _hill_cadence(rate: int) -> void:
+	var arena := _arena("King of the Hill", Vector3(1.46,2.4,0), Vector3(-3.1,.21,0))
+	var plain: Dictionary = await _score_ticks(arena, 2.0, rate)
+	_check(_steady(plain.ticks, roundi(.4 * rate)), "one point each 0.4 s on the hill: %s" % [plain.ticks])
+	_check(plain.crowns == 0, "no crowns at the plain rate: %d" % plain.crowns)
+	# Free Pose is the pose button with a stick direction. The fighter stays put.
+	var x: float = arena.fighters[0].pelvis.global_position.x
+	_hold(KEY_E, true)
+	_hold(KEY_D, true)
+	var posed: Dictionary = await _score_ticks(arena, 2.0, rate)
+	_check(arena.fighters[0].free_pose and absf(arena.fighters[0].pelvis.global_position.x - x) < .3,
+			"Free Pose holds the fighter on the hill")
+	posed.ticks.remove_at(0) # The point in progress when the pose started.
+	_check(_steady(posed.ticks, roundi(.2 * rate)), "one point each 0.2 s in a Free Pose: %s" % [posed.ticks])
+	_check(posed.crowns >= 3 and posed.crowns <= 4, "three or four crowns over a posing holder: %d" % posed.crowns)
+	var head: Vector3 = arena.fighters[0].bodies.Head.global_position
+	for crown: Node3D in arena.mode.zone.crowns():
+		var rise := crown.global_position.y - head.y
+		_check(absf(crown.global_position.x - head.x) < .45 and rise > .1 and rise < 1.5,
+				"crowns rise over the holder's head: %s" % [crown.global_position - head])
+	_hold(KEY_E, false)
+	_hold(KEY_D, false)
+	var after: Dictionary = await _score_ticks(arena, 2.0, rate)
+	_check(not arena.fighters[0].free_pose, "pose release")
+	after.ticks.remove_at(0)
+	_check(_steady(after.ticks, roundi(.4 * rate)), "the plain rate returns after the pose: %s" % [after.ticks])
+	_check(arena.mode.zone.crowns().is_empty(), "crowns stop with the pose")
+	arena.free()
+
+
+# Stage file, hill centre x and deck height, width (fighter heights), then
+# three spawn points in fighter heights: one on the hill where the old 3 H
+# hill at the stage origin did not reach, one for P2 off the hill (null = the
+# stage's own P2 spawn), and one on that old hill which reference does not score
+# (null = the old hill was in the air, or inside the reference hill).
+const HILLS := [
+	# Audit O5. 1ueveCIqD-Q 38.4 s: the strip covers the paved lane between the
+	# benches, about 5.9 H. The old hill was 3.0 H wide.
+	["city_park", Vector2(-0.492, 0), 5.8, Vector2(1.95, .05), Vector2(2.95, .45), null],
+	# Audit O6. ItGUEhym2Q0 and gYKXwta95RE 633 s: the hanging beam in front of
+	# the stone face. The old hill was in the air at the stage origin.
+	["staring_forest", Vector2(-0.378, 2.867), 3.06, Vector2(.9, 2.95), null, null],
+	# Audit O6. qrnCbBZ-pWc 1830 s and 7e9uzJ1p0DY 120 s: the left end of the
+	# upper balcony of the right tower. The old hill was on the low bridge.
+	["ninja_hideout", Vector2(2.147, 180.0 / 34), 2.46, Vector2(1.3, 5.35), null, Vector2(.4, .1)],
+]
+
+
+## A match on another stage. Spawn points are in fighter heights.
+func _stage_arena(file: String, mode: String, p1: Vector2, p2: Variant = null) -> Node:
+	var arena := MATCH.instantiate()
+	arena.mode_name = mode
+	arena.seconds = 30
+	arena.select_stage(load("res://scenes/stages/%s.tscn" % file))
+	# Staring Forest alone is authored in metres and drops the stage scale.
+	var unit := 1.7 if file == "staring_forest" else 1.0
+	arena.stage.get_node("SpawnP1").position = Vector3(p1.x, p1.y, 0) * unit
+	if p2 != null:
+		arena.stage.get_node("SpawnP2").position = Vector3(p2.x, p2.y, 0) * unit
+	root.add_child(arena)
+	return arena
+
+
+func _hill_place(rate: int, place: Array) -> void:
+	var file: String = place[0]
+	var arena := _stage_arena(file, "King of the Hill", place[3], place[4])
+	var zone: Node3D = arena.mode.zone
+	var h: float = arena.fighters[0].H
+	_check(zone.global_position.distance_to(Vector3(place[1].x, place[1].y, 0) * h) < .02
+			and absf(zone.width - place[2] * h) < .02, "%s hill place and width: %s %s" % [file, zone.global_position / h, zone.width / h])
+	# The hill is a deck that a fighter can stand on, along its whole width.
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = arena.get_world_3d().direct_space_state
+	for along in [-.45, 0.0, .45]:
+		var top: Vector3 = zone.to_global(Vector3(along * zone.width, .6, 0))
+		var query := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 1.2, 3)
+		_check(not space.intersect_ray(query).is_empty(), "%s hill has a deck under it at %.2f" % [file, along])
+	for tick in rate - 1:
+		await physics_frame
+	_check(arena.mode.holder == 0 and arena.hud.scores[0] == 2 and arena.hud.scores[1] == 0,
+			"%s: a fighter on the reference hill scores: %s" % [file, arena.hud.scores])
+	arena.free()
+	if place[5] == null:
+		return
+	arena = _stage_arena(file, "King of the Hill", place[5], place[4])
+	for tick in rate:
+		await physics_frame
+	_check(arena.fighters[0].grounded and arena.mode.holder == -1 and arena.hud.scores[0] == 0,
+			"%s: the old hill place does not score: %s" % [file, arena.hud.scores])
 	arena.free()
 
 
