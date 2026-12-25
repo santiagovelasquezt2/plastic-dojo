@@ -250,8 +250,8 @@ func _check_low_and_limb_hits(side: int) -> void:
 		stand.lab.free()
 
 
-## bYCJoRnUvY8 461.267 s: the whole body leaves at 5.1 m/s, the chest tips away
-## from the blow by 43 degrees, shoes step back to catch it and nobody falls.
+## bYCJoRnUvY8 461.267 s: the belt leaves at 5.1 m/s, the chest tips away from
+## the blow by 43 degrees, the shoes catch it and the fighter does not fall.
 func _check_stagger(side: int) -> void:
 	var stand := await _stand(side)
 	var fighter: Fighter = stand.fighter

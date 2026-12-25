@@ -20,8 +20,8 @@ const WHIP_SPEED := 5.5
 ## in a third of a second. The limbs fold, so a low sweep cannot turn the trunk
 ## like a rigid bar.
 const TURN_SPEED := 6.0
-## Distance that catching steps can cover. V 13838-13862: a heavy blow drives the
-## belt 0.76 m back over three shoe catches and the fighter does not fall.
+## Distance that catching steps can cover. V 13838-13862: two heavy blows put the
+## belt 0.76 m behind its start and the fighter does not fall. A lower bound.
 const STRIDE := 0.76
 
 # Design values. Reference footage brackets the outcome, not the number.
