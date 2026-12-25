@@ -45,20 +45,23 @@ func _run() -> void:
 
 # Measured from origin/main d8f3a9a, Glade at 16:9. Drive the actual pair
 # through guard hold, release, separation, jump, slam and recovery.
-# Ticks 117-180 are from the fp1224 camera lane 09: the slam at tick 114 no
-# longer moves the lens. Reference has no impact shake (largest fast residual
-# 0.96 px at 720p with no oscillator or decay,
-# research/motion/camera_impact_shake/study.md; 4RphqKqOZOE 36.2-36.8 s).
+# Ticks 30-180 are from the fp1224 camera lane 09.
+# - The slam at tick 114 no longer moves the lens. Reference has no impact shake
+#   (largest fast residual 0.96 px at 720p with no oscillator or decay,
+#   research/motion/camera_impact_shake/study.md; 4RphqKqOZOE 36.2-36.8 s).
+# - A wide pair is framed as at reference: the belts 67-76% of the width apart
+#   (rACwTMDssIE 214.08 s, 5bfIZyc1oE0 363 s and 376.68 s), not 54-59%, and a
+#   jump opens the lens to scale 0.656 (rACwTMDssIE 214.95 s), not 0.54.
 const DUEL := {
 	0: Vector3(-1.785000205, 1.462000251, 8.908001900),
 	19: Vector3(-1.785000205, 1.462000251, 8.908001900),
-	30: Vector3(-1.264154911, 1.477008343, 10.291130066),
-	53: Vector3(-0.323738366, 1.744522333, 15.796316147),
-	72: Vector3(-0.178832710, 2.659894466, 19.822145462),
-	102: Vector3(-0.144050986, 2.848555803, 23.221679688),
-	117: Vector3(-0.141856968, 2.257906914, 23.579868317),
-	140: Vector3(-0.138927788, 1.808815241, 23.260574341),
-	180: Vector3(1.078005433, 1.513253808, 20.070930481),
+	30: Vector3(-0.954258442, 1.443748116, 10.442523003),
+	53: Vector3(0.191962421, 1.542541146, 15.227006912),
+	72: Vector3(0.466109961, 2.203272104, 17.706472397),
+	102: Vector3(0.541279197, 2.292452812, 18.671697617),
+	117: Vector3(0.386662900, 1.811786771, 19.086120605),
+	140: Vector3(0.626970053, 1.483663917, 18.898984909),
+	180: Vector3(1.461411595, 1.398301721, 16.428970337),
 }
 
 

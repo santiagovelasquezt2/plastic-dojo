@@ -42,6 +42,7 @@ func _run() -> void:
 	_close_to_mid_duel_progression()
 	_zoom_hysteresis_and_stillness()
 	_jump_vertical_apex_lag()
+	_retail_jump_with_real_fighters()
 	_launch_knockdown_visibility_and_smoothness()
 	_launch_pullback_matches_retail()
 	_brawl_4p_framing_and_smoothness()
@@ -501,6 +502,123 @@ func _jump_vertical_apex_lag() -> void:
 		_check(min_head_uv > 0.02 and max_head_uv < 0.95, "jumper head in viewport gap=%.1f" % gap, [min_head_uv, max_head_uv])
 		_check(max_jump_dy_jump < 1.2, "no vertical clamp velocity snap gap=%.1f" % gap, max_jump_dy_jump)
 	arena.free()
+
+
+## Reference jump, frame by frame (rACwTMDssIE frames 12832-12894, 214.08-215.11 s,
+## research/motion/camera_tracking_smoothing). The match camera test replays it
+## with two bare nodes. This is the same jump with the fighters of a real Glade
+## match, so the camera of the game itself must give the reference picture.
+const JUMP_STUDY := "res://../research/motion/camera_tracking_smoothing/keyposes.json"
+
+
+func _study_slope(keys: Array, i: int, axis: int) -> float:
+	var a: Dictionary = keys[maxi(0, i - 1)]
+	var b: Dictionary = keys[i]
+	var c: Dictionary = keys[mini(i + 1, keys.size() - 1)]
+	var left: float = b.frame_60hz - a.frame_60hz
+	var right: float = c.frame_60hz - b.frame_60hz
+	if left == 0 or right == 0:
+		return (c.root_pos_m[axis] - a.root_pos_m[axis]) / (left + right)
+	var prev: float = (b.root_pos_m[axis] - a.root_pos_m[axis]) / left
+	var next: float = (c.root_pos_m[axis] - b.root_pos_m[axis]) / right
+	if prev * next <= 0.0:
+		return 0.0
+	return 3 * (left + right) / ((left + 2 * right) / prev + (2 * left + right) / next)
+
+
+# Shape-preserving Hermite interpolation between the measured belt marks.
+func _study_belt(keys: Array, tick: float, i: int) -> Vector3:
+	var a: Dictionary = keys[i]
+	var b: Dictionary = keys[i + 1]
+	var duration: float = b.frame_60hz - a.frame_60hz
+	var u: float = (tick - a.frame_60hz) / duration
+	var from := Vector3(a.root_pos_m[0], a.root_pos_m[1], 0.0)
+	var to := Vector3(b.root_pos_m[0], b.root_pos_m[1], 0.0)
+	var belt := from.lerp(to, u * u * (3 - 2 * u))
+	for axis in 2:
+		belt[axis] += duration * u * (1 - u) * ((1 - u) * _study_slope(keys, i, axis) - u * _study_slope(keys, i + 1, axis))
+	return belt
+
+
+func _retail_jump_with_real_fighters() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path(JUMP_STUDY)))
+	if not data is Dictionary or data.get("keyframes", []).size() != 20:
+		_check(false, "reference jump study is missing")
+		return
+	var keys: Array = data.keyframes
+	var arena: Arena = MATCH.instantiate()
+	root.add_child(arena)
+	var cam: ArenaCamera = arena.camera
+	cam.hold_opening = false
+	var p1: ActiveRagdollFighter = arena.fighters[0]
+	var p2: ActiveRagdollFighter = arena.fighters[1]
+	var dt := 1.0 / float(hz)
+	var size := root.get_visible_rect().size
+	# The study has its stage axis 1.7 m left of the picture centre, and the
+	# standing tutor 7.18 m right of the jumper. Our belt stands 0.2 m higher.
+	var shift := Vector3(1.7, 0.2, 0.0)
+	var start := Vector3(keys[0].root_pos_m[0], keys[0].root_pos_m[1], 0.0) + shift
+	var tutor := Vector3(start.x + 7.18, 0.9, 0.0)
+	_pose_fighter(p1, start, true, false)
+	_pose_fighter(p2, tutor, true, false)
+	cam.reset_tracking(Vector3(0.0, 1.3, 9.5))
+	cam._initialized = false
+	cam._physics_process(0.0)
+	for _s in 2 * hz:
+		cam._physics_process(dt)
+	var first := cam.global_position
+	var retail_first: float = keys[0].camera.pos_m[2]
+	# Reference holds this pair of 7.18 m at 9.53 m: the belts are 67% of the
+	# picture width apart (69% on Glade after "Go!", 5bfIZyc1oE0 363 s).
+	_check(absf(first.z - retail_first) < 0.02 * retail_first, "live shot of the reference pair before the jump", first.z)
+	var apart := (cam.unproject_position(p2.pelvis.global_position).x - cam.unproject_position(p1.pelvis.global_position).x) / size.x
+	_check(apart > 0.62 and apart < 0.76, "wide pair fills 62-76% of the width", apart)
+	var stride := hz / 60
+	var zs := PackedFloat64Array([first.z])
+	var ys := PackedFloat64Array([first.y])
+	var i := 0
+	var head_low := 1.0
+	for step in range(1, 62 * stride + 1):
+		var tick := float(step) / stride
+		while tick > keys[i + 1].frame_60hz:
+			i += 1
+		_pose_fighter(p1, _study_belt(keys, tick, i) + shift, tick <= 9.0, false)
+		_pose_fighter(p2, tutor, true, false)
+		cam._physics_process(dt)
+		head_low = minf(head_low, cam.unproject_position(p1.bodies.Head.global_position).y / size.y)
+		if step % stride == 0:
+			zs.append(cam.global_position.z)
+			ys.append(cam.global_position.y)
+	arena.free()
+	var worst := 0.0
+	var crest := 0
+	var widest := 0
+	for tick in zs.size():
+		if ys[tick] > ys[crest]:
+			crest = tick
+		if zs[tick] > zs[widest]:
+			widest = tick
+	for key: Dictionary in keys:
+		var tick := int(key.frame_60hz)
+		var reference: float = retail_first / key.camera.pos_m[2]
+		var ours: float = first.z / zs[tick]
+		worst = maxf(worst, absf(ours - reference))
+		_check(absf(ours - reference) < 0.02, "live jump scale at reference tick %d" % tick, [ours, reference])
+	print("[FEEL_CAMERA] info reference jump with real fighters: start %.2f m (reference %.2f), scale error <= %.3f, crest tick %d (reference 49), widest tick %d at scale %.3f (reference 52 at 0.656), head no higher than %.3f" % [
+			first.z, retail_first, worst, crest, widest, first.z / zs[widest], head_low])
+	# The lens starts to open with the first airborne frames (reference scale 0.982
+	# at tick 14 and 0.940 at tick 18; takeoff is tick 10).
+	_check(first.z / zs[14] < 0.992 and first.z / zs[18] < 0.955, "live jump: the lens opens from takeoff",
+			[first.z / zs[14], first.z / zs[18]])
+	_check(absi(widest - 52) <= 2 and widest > crest, "live jump: widest view at reference tick 52", widest)
+	_check(absf(first.z / zs[widest] - 0.656) < 0.01, "live jump: reference smallest scale 0.656", first.z / zs[widest])
+	# Row 27: the view goes on up after the belt's apex (ticks 36-40) and
+	# crests at tick 49, 150-217 ms later.
+	_check(absi(crest - 49) <= 2, "live jump: camera crest at reference tick 49", crest)
+	_check(first.z / zs[62] > first.z / zs[widest] + 0.015, "live jump: the lens comes back in after the widest view",
+			first.z / zs[62])
+	# Reference lets the hat reach the HUD strip, and the head stays in the picture.
+	_check(head_low > 0.0, "live jump: the head stays in the picture", head_low)
 
 
 func _launch_knockdown_visibility_and_smoothness() -> void:

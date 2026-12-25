@@ -68,9 +68,12 @@ const BARRIER_OMEGA := 5.0
 # read calmer but loses a fast faller from the frame.
 const DROP_OPEN_SPEED := 34.0
 # Reference held openings (camera_footage_static.md): the outer belts of a 4P shot
-# fill 81-86% of the width, and a stacked 2P pair keeps about 1.6 H of headroom.
+# fill 81-86% of the width.
 const BRAWL_FILL := 0.84
-const STACKED_PAD := 1.6 * H
+# Height a pair's shot keeps beyond the distance between the two belts: the
+# stacked 2P openings (5bfIZyc1oE0 70.5 s Ninja Hideout, 178.0 s Whale) and the
+# widest view of the tutorial jump (rACwTMDssIE 214.95 s, scale 0.656).
+const PAIR_PAD_Y := 1.6 * H
 # A KO'd fighter leaves the shot at once: the body is never followed (reference
 # 5bfIZyc1oE0 347.25 s, victim already out of frame; no zoom pulse at
 # 4RphqKqOZOE 36.2-36.8 s). Reference returns only the KO'd fighter, with no cut
@@ -152,8 +155,6 @@ var _duel_blend := 0.0
 var _launch_blend := 0.0
 var _brawl := false
 var _fighter_span := Vector3.ZERO
-# Height between the decks a live 2P pair stands on. Jumps do not change it.
-var _deck_span := 0.0
 var _initialized := false
 var _center := Vector3.ZERO
 var _velocity := Vector3.ZERO
@@ -161,8 +162,13 @@ var _focus := Vector2.INF
 var _zoom_focus := INF
 var _headroom := 0.23 * H
 var _takeoff_distance := 0.0
+# Height between the two belts when the pair was last on the ground.
+var _takeoff_span := 0.0
 var _deepest_drop := 0.0
 var _padding := 1.0
+# The visibility limit holds for every pair of full rigs, close or wide.
+var _guard := false
+var _guard_blend := 0.0
 var _kick_age := INF
 var _kick_base := 0.0
 # Visibility-barrier push (extra dolly beyond the spring) is itself sprung so a
@@ -299,6 +305,8 @@ func reset_tracking(center: Vector3) -> void:
 	_play_low = Vector2.INF
 	_duel = false
 	_duel_blend = 0.0
+	_guard = false
+	_guard_blend = 0.0
 	_launch_blend = 0.0
 	_brawl = false
 	# An authored opening wider than the tracker's range would be clamped
@@ -309,6 +317,7 @@ func reset_tracking(center: Vector3) -> void:
 	_focus = Vector2.INF
 	_zoom_focus = INF
 	_takeoff_distance = 0.0
+	_takeoff_span = 0.0
 	_deepest_drop = 0.0
 	_initialized = true
 	_padding = 1.0
@@ -440,7 +449,6 @@ func _physics_process(dt: float) -> void:
 	var seat_rigs := 0
 	var launched := false
 	var joining := 1.0
-	var pair: Array[Subject] = []
 	var edge := _stage_half_width()
 	var origin := (get_parent() as Node3D).global_position.x if edge > 0.0 else 0.0
 	var reach := edge if edge > 0.0 else INF
@@ -513,7 +521,6 @@ func _physics_process(dt: float) -> void:
 		belt.y += sink
 		low = low.min(belt)
 		high = high.max(belt)
-		pair.append(subject)
 		subject.boxed = fighters.size() >= 3 or rig
 		if subject.boxed:
 			# Simple subjects supply only their belt. For a full rig, also
@@ -573,9 +580,6 @@ func _physics_process(dt: float) -> void:
 	# framing below 4.1 H and protect launches cleanly through landing.
 	if live > 0:
 		_fighter_span = high - low
-	_deck_span = 0.0
-	if fighters.size() == 2 and rigs == 2:
-		_deck_span = absf(pair[0].floor_y - pair[1].floor_y)
 	_dropping = fighters.size() == 2 and fall > 0.0
 	if dt <= 0.0:
 		_launch_blend = 1.0 if launched else 0.0
@@ -598,9 +602,20 @@ func _physics_process(dt: float) -> void:
 	else:
 		_duel_blend = 0.0
 	_duel = _duel_blend > 0.0
+	if hold_opening:
+		_guard_blend = 0.0
+	elif fighters.size() == 2 and rigs == 2:
+		# The limit comes on smoothly, as it lets go, except on the opening cut.
+		var on := 1.0 if dt <= 0.0 else move_toward(_guard_blend, 1.0, dt / LAUNCH_RAMP_OUT)
+		_guard_blend = minf(joining, on)
+	elif fighters.size() == 2 and seat_rigs == 2 and dt > 0.0:
+		_guard_blend = move_toward(_guard_blend, 0.0, dt / LAUNCH_RAMP_OUT)
+	else:
+		_guard_blend = 0.0
+	_guard = _guard_blend > 0.0
 	if _brawl:
 		_top_margin = TOP_MARGIN_BRAWL
-	elif _duel:
+	elif _guard:
 		_top_margin = lerpf(TOP_MARGIN_DUEL, TOP_MARGIN_LAUNCH, _launch_blend)
 	elif rigs > 0:
 		_top_margin = TOP_MARGIN_BRAWL
@@ -621,9 +636,12 @@ func _physics_process(dt: float) -> void:
 		# With a fighter of a pair out, the shot is composed for the one in
 		# play; only the visibility limit still fades.
 		var guard := _duel_blend
+		var limit := _guard_blend
 		if rigs < 2:
 			_duel_blend = 0.0
 			_duel = false
+			_guard_blend = 0.0
+			_guard = false
 		if live > 0:
 			_track(low, high, rise, fall, live, dt)
 		else:
@@ -632,9 +650,11 @@ func _physics_process(dt: float) -> void:
 			_track(_cast_low, _cast_high, 0.0, 0.0, _cast, dt)
 		_duel_blend = guard
 		_duel = guard > 0.0
+		_guard_blend = limit
+		_guard = limit > 0.0
 	if _initialized:
 		global_position = Vector3(_center.x, _center.y, minf(max_distance, _center.z))
-		if fighters.size() >= 3 or _duel:
+		if fighters.size() >= 3 or _guard:
 			_keep_in_view(dt)
 		elif _barrier_dz > 0.0 or _opening_capped:
 			_release_barrier(dt)
@@ -699,29 +719,35 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	var aperture := 2.0 * tan(deg_to_rad(fov * .5))
 	var span := _safe_high - _safe_low
-	var bottom_margin := BOTTOM_MARGIN_LIVE if (_brawl or _duel) else 0.06
+	var bottom_margin := BOTTOM_MARGIN_LIVE if (_brawl or _guard) else 0.06
 	var width_frac := 1.0 - 2.0 * SIDE_MARGIN_LIVE
 	var vertical := 1.0 - _top_margin - bottom_margin
-	var required := maxf(span.x / (width_frac * aspect), span.y / vertical) / aperture
+	var across := span.x / (width_frac * aspect * aperture)
+	var required := maxf(across, span.y / (vertical * aperture))
 	var z_need := required
 	# During unlaunched 2P jumps, let dolly Z smoothly absorb top/bottom edge
 	# pressure before Y cushioning engages so the Y spring preserves its
 	# console-calibrated +150-217 ms vertical apex lag even in close duels.
-	if _duel and not _brawl and _launch_blend < 1.0:
+	if _guard and not _brawl and _launch_blend < 1.0:
 		var opt_y := global_position.y + v_offset
 		var req_top := (_safe_high.y - opt_y) / ((0.5 - _top_margin - 0.01) * aperture)
 		var req_bot := (opt_y - _safe_low.y) / ((0.5 - bottom_margin - 0.01) * aperture)
 		var z_vert := minf(max_distance, maxf(required, maxf(req_top, req_bot)))
 		z_need = lerpf(z_vert, required, _launch_blend)
-	if not _duel:
+	# A wide pair follows the measured jump response (rACwTMDssIE
+	# 214.08-215.11 s: the head comes within 6% of the top edge and the lens
+	# does not hurry). The limit holds such a pair only from side to side.
+	var upright := 1.0 if (_brawl or not _guard) else _duel_blend
+	z_need = lerpf(across, z_need, upright)
+	if not _guard:
 		z_need = maxf(z_need, min_distance)
-	var z_cushion := maxf(0.06 * z_need, 0.35) if (_brawl or _duel) else 0.0
+	var z_cushion := maxf(0.06 * z_need, 0.35) if (_brawl or _guard) else 0.0
 	var z_soft := _soft_min_bound(global_position.z, z_need, z_cushion)
-	var depth := clampf(z_soft, 0.0 if _duel else min_distance, max_distance)
+	var depth := clampf(z_soft, 0.0 if _guard else min_distance, max_distance)
 	# While the barrier is sprung the lens can be wider than the limit asks.
 	var room_z := depth
 	var widest := minf(max_distance, _shown.z + DROP_OPEN_SPEED * dt)
-	if _duel and not _brawl and _barrier_latched:
+	if _guard and not _brawl and _barrier_latched:
 		room_z = maxf(room_z, minf(widest, global_position.z + _barrier_dz))
 	var height := room_z * aperture
 	var half_width := height * aspect * (0.5 * width_frac)
@@ -730,7 +756,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	var room_y := maxf(0.0, (vertical * height - span.y) * .5)
 	mid.y += (_top_margin - bottom_margin) * height * .5
 	var clamped: Vector3
-	if _brawl or _duel:
+	if _brawl or _guard:
 		clamped = Vector3(
 			_soft_clamp_range(global_position.x + h_offset, mid.x - room_x, mid.x + room_x,
 					VIEW_CUSHION * height * aspect) - h_offset,
@@ -742,14 +768,15 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 			clampf(global_position.x + h_offset, mid.x - room_x, mid.x + room_x) - h_offset,
 			clampf(global_position.y + v_offset, mid.y - room_y, mid.y + room_y) - v_offset,
 			depth)
-	var blend := 1.0 if (_brawl or not _duel) else _duel_blend
+	clamped.y = lerpf(global_position.y, clamped.y, upright)
+	var blend := 1.0 if (_brawl or not _guard) else _guard_blend
 	# global_position is rebuilt from the spring centre every tick, so this is
 	# a static partial correction, not a filter: identical at any tick rate
 	# and on the dt = 0 opening cut.
 	var target := global_position.lerp(clamped, clampf(blend, 0.0, 1.0))
-	if _duel and not _brawl and dt <= 0.0 and _barrier_latched:
+	if _guard and not _brawl and dt <= 0.0 and _barrier_latched:
 		target.z = global_position.z + maxf(0.0, _barrier_dz)
-	elif _duel and not _brawl and dt > 0.0:
+	elif _guard and not _brawl and dt > 0.0:
 		# A fast platform drop can move the visibility limit far faster than
 		# reference's measured pull-out rate. While a fighter is falling (and until
 		# the lag has been absorbed) spring the barrier's own dolly push. Jumps
@@ -769,7 +796,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 		_barrier_latched = false
 		_barrier_dz = 0.0
 		_barrier_dv = 0.0
-	if _duel and not _brawl and (_barrier_latched or _opening_capped) and _shown.is_finite():
+	if _guard and not _brawl and (_barrier_latched or _opening_capped) and _shown.is_finite():
 		_opening_capped = target.z > widest
 		target.z = minf(target.z, widest)
 	else:
@@ -783,14 +810,21 @@ func _framing_distance(span: Vector3, count: int, aperture: float, aspect: float
 	# tracking shot.
 	var slope := minf(span.y * span.y / (0.7 * H), 0.35 * H)
 	var cut := _initialized and not _focus.is_finite() and not hold_opening
-	if cut and group and _center.z > min_distance and not is_equal_approx(_center.z, min_distance):
-		var room := _center.z * aperture * aspect * (1 - 2 * side_margin)
-		_padding = clampf((room - span.x - slope) / (1.15 * H), 0, 1)
-	# Reclaim padding as a tight pair closes.
-	if group:
-		_padding = maxf(_padding, 1.0 - smoothstep(3 * H, 4.1 * H, span.x))
+	if count == 2:
+		# A pair's side padding follows its width alone, so the game frames a
+		# wide pair as the replays of the reference shots do.
+		_padding = 1.0 - smoothstep(3 * H, 4.1 * H, span.x)
+	else:
+		if cut and group and _center.z > min_distance and not is_equal_approx(_center.z, min_distance):
+			var room := _center.z * aperture * aspect * (1 - 2 * side_margin)
+			_padding = clampf((room - span.x - slope) / (1.15 * H), 0, 1)
+		# Reclaim padding as a tight group closes.
+		if group:
+			_padding = maxf(_padding, 1.0 - smoothstep(3 * H, 4.1 * H, span.x))
 	var pad_x := 1.15 * H * _padding if group else 0.65 * H
 	var pad_y := (1.45 + _padding) * H if group else 1.85 * H
+	if count == 2:
+		pad_y = PAIR_PAD_Y
 	# The 3P and 4P canopy shots let the belts occupy up to 60% vertically.
 	if count >= 3:
 		pad_y = maxf(1.15 * H, 2.45 * H - 0.85 * span.y)
@@ -801,7 +835,6 @@ func _framing_distance(span: Vector3, count: int, aperture: float, aspect: float
 		# The widest duels use more of the screen (76% between belts).
 		var wide := maxf(5 * H / (1 - 2 * side_margin), span.x / 0.76)
 		width = lerpf(minf(width, wide), width, _padding)
-		pad_y = lerpf(pad_y, minf(pad_y, STACKED_PAD), smoothstep(0.6 * H, 1.6 * H, _deck_span))
 	elif _brawl:
 		width = minf(width, maxf(5 * H / (1 - 2 * side_margin), span.x / BRAWL_FILL))
 	var height := (span.y + pad_y) / (1.0 - 2.0 * vertical_margin)
@@ -824,24 +857,34 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 	var aperture := 2.0 * tan(deg_to_rad(fov * 0.5))
 	var span := high - low
 	var distance := _framing_distance(span, count, aperture, aspect)
-	var nearest := minf(min_distance, H / (CLOSE_HEIGHT * aperture)) if _duel else min_distance
+	var nearest := min_distance
+	if _duel:
+		# Only a close pair goes nearer than the usual shot.
+		var near := 1.0 - smoothstep(CLOSE_NEAR, CLOSE_FAR, _fighter_span.x)
+		nearest = lerpf(nearest, minf(min_distance, H / (CLOSE_HEIGHT * aperture)), near * _duel_blend)
 	# Open from the last grounded composition. During a jump from below a
 	# platform the vertical span initially shrinks even as the belt climbs.
 	if maxf(rise, fall) <= 0.0:
 		_deepest_drop = 0.0
 		_takeoff_distance = clampf(minf(distance, _center.z), nearest, max_distance)
+		_takeoff_span = span.y
 	else:
 		# Recover the extra drop clearance as the low belt rebounds.
 		_deepest_drop = maxf(_deepest_drop, fall)
 		var clearance := minf(0.8 * _deepest_drop, H) - 1.4 * (_deepest_drop - fall)
-		# A jump toward a higher deck can actually shrink the pair's
-		# bounds. With both rigs present, fit that change directly.
-		if not _duel:
-			distance = maxf(distance, _takeoff_distance + maxf(1.4 * rise, clearance))
+		# The lens opens 1.4 m for each metre of a jump, from the first airborne
+		# frame (rACwTMDssIE 214.25-214.95 s: scale 0.982 four frames after
+		# takeoff, 0.656 at the widest). A pair of full rigs in duel range opens
+		# only for the height the jump puts between the two: a jump up to a
+		# partner on a higher deck brings the pair together.
+		var opening := maxf(1.4 * rise, clearance)
+		if _duel:
+			opening = lerpf(opening, 1.4 * minf(rise, maxf(0.0, span.y - _takeoff_span)), _duel_blend)
+		distance = maxf(distance, _takeoff_distance + opening)
 	# Feed visibility pressure into the spring goal before integration so the
 	# spring itself handles almost all framing changes without post-clamp snaps.
 	var req_hard := 0.0
-	if (_brawl or _duel) and _safe_low.is_finite():
+	if (_brawl or _guard) and _safe_low.is_finite():
 		var safe_span := _safe_high - _safe_low
 		var vertical := 1.0 - _top_margin - BOTTOM_MARGIN_LIVE
 		var width_frac := 1.0 - 2.0 * SIDE_MARGIN_LIVE
@@ -949,7 +992,7 @@ func _track(low: Vector3, high: Vector3, rise: float, fall: float, count: int, d
 			var study_in := zoom_speed * ((AIR_RECOVERY_OMEGA if air else IN_OMEGA) / OUT_OMEGA)
 			zoom_speed = lerpf(study_in, DUEL_AIR_IN_OMEGA if air else DUEL_IN_OMEGA, _duel_blend)
 		else:
-			var duel_out := lerpf(zoom_speed, DUEL_OUT_OMEGA, _duel_blend)
+			var duel_out := lerpf(zoom_speed, zoom_speed if rise > 0.0 else DUEL_OUT_OMEGA, _duel_blend)
 			var urgency := smoothstep(0.90, 1.15, req_hard / maxf(_center.z, 0.1))
 			zoom_speed = lerpf(duel_out, DUEL_URGENT_OUT_OMEGA, urgency * _duel_blend)
 			if _kick_age < LAUNCH_KICK_HOLD:

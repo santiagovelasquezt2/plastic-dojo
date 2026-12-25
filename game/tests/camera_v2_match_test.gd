@@ -234,7 +234,9 @@ func _steps() -> void:
 	tutor.position = Vector3(-30, 3, 0)
 	for opening in [true, false]:
 		var start := camera.min_distance if opening else camera.max_distance
-		var end := camera.max_distance if opening else 2.45 * Camera.H / (0.68 * _aperture())
+		# Two fighters at one place are held at the usual shot distance. The old
+		# value, 2.45 H / 0.68 of picture height, came with the padded framing.
+		var end := camera.max_distance if opening else camera.min_distance
 		var omega := 8.4 if opening else 4.2
 		if not opening:
 			tutor.position = player.position
@@ -266,8 +268,13 @@ func _targets() -> void:
 	var width := root.get_visible_rect().size.x
 	var left := camera.unproject_position(tutor.position).x / width
 	var right := camera.unproject_position(player.position).x / width
-	var gap := 0.5 - 0.35 * 7 / (7 + 1.15 * Camera.H)
-	_check(absf(left - gap) < 0.001 and absf(right - (1 - gap)) < 0.001, "padded group framing")
+	# Reference frames a pair of about 7 m at 9.5 m, the belts 67% of the width
+	# apart (rACwTMDssIE 214.08 s, 7.18 m at 9.53 m; Glade after "Go!" 69%,
+	# 5bfIZyc1oE0 363 s; 74% held before it, 362.0 s). The old value here was
+	# 54.7%: 1.15 H of side padding that only the game, never a replay, had.
+	var gap := 0.5 - 3.5 / (camera.min_distance * _aperture() * root.get_visible_rect().size.aspect())
+	_check(absf(left - gap) < 0.001 and absf(right - (1 - gap)) < 0.001, "wide pair framing")
+	_check(right - left > 0.62 and right - left < 0.76, "wide pair fills 62-76% of the width")
 	camera.set_fighters([player])
 	for i in rate * 2:
 		camera._physics_process(1.0 / rate)
