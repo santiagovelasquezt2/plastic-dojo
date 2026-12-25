@@ -255,7 +255,8 @@ class Contacts:
 		var p := fighter.pelvis.global_position
 		var prev: Vector3 = fighter.get_meta(&"_floor_prev", p)
 		fighter.set_meta(&"_floor_prev", p)
-		if p.distance_to(prev) > 4.0: # 240 m/s at 60 Hz: put there, not fallen there
+		# Moved there (240 m/s at 60 Hz) with no safe place to go back to: meant.
+		if p.distance_to(prev) > 4.0 and not fighter._last_safe_pos.is_finite():
 			fighter.set_meta(&"_floor_crossed", false)
 			return false
 		var space := fighter.get_world_3d().direct_space_state
