@@ -217,6 +217,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 	process_physics_priority = 1
+	Contacts.seal_walls($Walls)
 	_surface($Floor, -LIMIT, LIMIT, 0.0, 1.0)
 	_surface($LeftShelf, -227.0/H, -99.0/H, SIDE_Y, 0.65)
 	_surface($RightShelf, 99.0/H, 227.0/H, SIDE_Y, 0.65)
