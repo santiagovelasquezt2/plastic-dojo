@@ -11,6 +11,13 @@ const ICE := Color("a7e5fc")
 const BLUE := Color("527fe4")
 const FILAMENT := Color("bde6ff")
 const ALPHA_BURSTS := [&"dust", &"mist", &"wall_dust", &"air_step", &"ceramic_dust"]
+# Kinds that follow a moving source through track(). All other kinds are
+# one-shot bursts. The capture scene and the tests read this list.
+const TRACKED := [&"staff_trail", &"whip_trail", &"taunt", &"guard", &"charge", &"palm", &"chi_aura", &"firefly", &"lightning_ball"]
+# Kinds drawn from Effect.origin to Effect.end. track(), throw_trail(),
+# fire_trail() and lightning_arc() give the two points. trigger() has only
+# one point, so it draws nothing for these kinds.
+const TWO_POINT := [&"staff_trail", &"whip_trail", &"throw_trail", &"fire_trail", &"lightning_arc"]
 const LENGTH := {
 	&"paper_trail": 38, &"park_hit": 12, &"park_flash": 13, &"red_slash": 6, &"down_guard": 15, &"wood_dust": 21,
 	&"grab": 9, &"wall_slam": 24,
@@ -105,6 +112,9 @@ var _surface_material: StandardMaterial3D
 var _surface_open := false
 var _serial := 0
 var _center: Vector3
+# Calls of advance() in one 60 Hz frame. track() leaves one trail smear per
+# call, so this is also the count of smears on the path of one 60 Hz frame.
+var _ticks_per_frame := Engine.physics_ticks_per_second / 60.0
 
 
 func _ready() -> void:
@@ -276,6 +286,10 @@ func watch(fighter: ActiveRagdollFighter, stage: Node3D) -> void:
 
 func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = null) -> void:
 	sounds.cue(kind, point, fighter)
+	# One point cannot place a two-point kind. Its end would stay at the
+	# world origin and the effect would draw a streak across the stage.
+	if kind in TWO_POINT:
+		return
 	# The fighter sends the impact and smoke cues two ticks after the
 	# rebound. Route only that contact to the trunk burst. Lightning
 	# trails and ordinary punch flashes may coexist on the same tick.
@@ -424,7 +438,7 @@ func _spawn(kind: StringName, point: Vector3) -> Effect:
 
 
 func track(kind: StringName, point: Vector3, source: Object) -> void:
-	if kind not in [&"staff_trail", &"whip_trail", &"taunt", &"guard", &"charge", &"palm", &"chi_aura", &"firefly", &"lightning_ball"]:
+	if kind not in TRACKED:
 		return
 	var id := source.get_instance_id()
 	var effect: Effect = _tracked.get(id)
@@ -511,6 +525,9 @@ func _physics_process(delta: float) -> void:
 func advance(delta: float) -> void:
 	_batch.clear_surfaces()
 	var step := delta * 60.0
+	# A zero step redraws the effects and does not change their age.
+	if step > 0.0:
+		_ticks_per_frame = 1.0 / step
 	_surface_material = _light
 	var translucent := false
 	for source in _tracked.keys():
@@ -922,7 +939,7 @@ func _draw_burst(effect: Effect) -> void:
 			var d := (effect.end - effect.origin) / H
 			var whip := effect.kind == &"whip_trail"
 			var tint := Color("daedff") if whip else Color("ffb5a8")
-			var alpha := fade * fade * 60.0 / Engine.physics_ticks_per_second
+			var alpha := trail_weight(fade, effect.duration(), _ticks_per_frame)
 			var axis := Vector2.from_angle(effect.angle)
 			for i in 3:
 				var centre := Vector2(d.x, d.y) * (i / 3.0) + axis * .14
@@ -1100,6 +1117,21 @@ func _draw_burst(effect: Effect) -> void:
 			_stamp(GLOW, Vector2.ZERO, Vector2(1.3, 1.7), Color("ffae42"), .45, 0, -.25)
 		&"ko":
 			_knockout(f, effect.phase)
+
+
+## Opacity of one weapon trail smear. `fade` is 1 at the start of the smear
+## and 0 after `length` frames. `ticks` is the count of smears that track()
+## leaves in one 60 Hz frame. These smears lie on the path of one 60 Hz
+## smear. For an equal summed opacity at each whole 60 Hz age, the weights
+## w of the smears of one frame must obey
+##   w(fade) + w(fade - s) + ... + w(fade - (ticks - 1) * s) = fade * fade
+## with s = 1 / (ticks * length), the fade that a smear loses in one tick.
+## The quadratic below is the exact solution. At 60 Hz it is fade * fade.
+## The old weight, fade * fade / ticks, ignored that the later smears of a
+## frame are older and thus dimmer: the 120 Hz trail was 15 % too dark.
+static func trail_weight(fade: float, length: float, ticks: float) -> float:
+	var lag := (ticks - 1.0) / (ticks * length)
+	return (fade * fade + fade * lag + lag * (ticks - 2.0) / (6.0 * ticks * length)) / ticks
 
 
 func _wall_flash(age: float, phase: float) -> void:
