@@ -377,7 +377,7 @@ func _lunge_ends(side: int) -> void:
 			await _go(.5)
 		rs = Vector2(0, -1)
 		await _go(.12 if way == "ko" else .7)
-		var wide := _stance()
+		var widest := {"gap": _stance()}
 		match way:
 			"escape":
 				b._escape_meter = 1.0
@@ -386,9 +386,12 @@ func _lunge_ends(side: int) -> void:
 			"throw":
 				rs = Vector2.ZERO
 				a.press(&"throw", Vector2(side, 0))
-		await _go(1.0)
+		# A slam KO comes while the stick is still down.
+		await _go(1.0, func(_i): widest.gap = maxf(widest.gap, _stance()))
+		var wide: float = widest.gap
 		rs = Vector2.ZERO
 		_check(a.carrying == null, "load is gone", [side, way])
+		_check(wide > .30 * 1.70, "was in a lunge before " + way, [side, wide])
 		await _go(1.0)
 		_note("lunge ends side=%d %s stance=%.3f/%.3f belt=%.3f" % [side, way, wide, _stance(), a.pelvis.global_position.y])
 		_check(_stance() > 0 and _stance() < .30 * 1.70, "feet come back after " + way, [side, wide, _stance()])
@@ -425,13 +428,18 @@ func _lunge_ground(side: int) -> void:
 		var moved := absf(a.pelvis.global_position.x - x)
 		var off := 0.0
 		if kind == "slope":
-			for sole: Vector3 in soles:
-				off = maxf(off, absf((ground.transform.affine_inverse() * sole).y - .5))
+			# Clearance of the round end of each shin, which is what touches.
+			for part in ["ShinL", "ShinR"]:
+				var hull: CollisionShape3D = a.bodies[part].get_child(0)
+				var end := hull.to_global(Vector3.DOWN * (hull.shape.height * .5 - hull.shape.radius))
+				var gap: float = (ground.transform.affine_inverse() * end).y - .5 - hull.shape.radius
+				_note("slope %s clearance=%.3f" % [part, gap])
+				off = maxf(off, absf(gap))
 		_note("lunge on %s side=%d stance=%.3f ahead=%.3f hip_moved=%.3f off_ground=%.3f" % [kind, side, _stance(), ahead, moved, off])
 		_check(a.carrying == b and a.grounded and not a.knocked_down, "keeps footing on a " + kind, side)
 		_check(moved < .15, "hips stay put on a " + kind, [side, moved])
 		if kind == "slope":
-			_check(off < .05 and _stance() > .34 * 1.70, "both soles rest on the slope", [side, off, _stance()])
+			_check(off < .04 and _stance() > .34 * 1.70, "both soles rest on the slope", [side, off, _stance()])
 		else:
 			_check(ahead < .32, "foot stops at the " + kind, [side, ahead])
 
