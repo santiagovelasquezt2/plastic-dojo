@@ -522,10 +522,23 @@ func _draw_survival_bar() -> void:
 
 
 func _enemy_bar() -> void:
-	if _markers.has(2) and enemy_health > 0:
-		var pos: Vector2 = Prompts.TV.projected(self, _markers[2]) - Vector2(30, 0)
-		draw_rect(Rect2(pos, Vector2(60, 11)), Color("230f12"))
-		draw_rect(Rect2(pos + Vector2(3, 3), Vector2(54 * clampf(enemy_health, 0, 1), 5)), Color("e31730"))
+	_overhead_bar(2, enemy_health)
+
+
+## 4FBm7 1188-1250 s: a bar follows its owner's head all the way down the picture
+## (1221 s). At the top it stops 22 px in and slides along (1190 and 1213 s). It leaves
+## with its owner through the sides and the foot, so nobody out of sight has one there.
+func overhead_bar(seat: int) -> Rect2:
+	var at := Prompts.TV.unclamped(self, _markers[seat])
+	return Rect2(at.x - 30, maxf(22, at.y), 60, 11)
+
+
+func _overhead_bar(seat: int, fill: float) -> void:
+	if fill <= 0 or not _markers.has(seat):
+		return
+	var box := overhead_bar(seat)
+	draw_rect(box, Color("230f12"))
+	draw_rect(Rect2(box.position + Vector2(3, 3), Vector2(54 * minf(fill, 1), 5)), Color("e31730"))
 
 
 func _health_color(amount: float) -> Color:

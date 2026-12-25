@@ -321,15 +321,10 @@ func _draw() -> void:
 
 
 func _enemy_bar() -> void:
-	for seat in range(2, 5):
-		# enemy_health is the single sparring partner. Drills with several
-		# opponents fill health[] through arena._update_player instead.
-		var fill: float = health[seat - 1] if enemy_seats > 0 else enemy_health
-		if seat > maxi(2, enemy_seats + 1) or not _markers.has(seat) or fill <= 0:
-			continue
-		var pos: Vector2 = Prompts.TV.projected(self, _markers[seat]) - Vector2(30, 0)
-		draw_rect(Rect2(pos, Vector2(60, 11)), Color("230f12"))
-		draw_rect(Rect2(pos + Vector2(3, 3), Vector2(54 * fill, 5)), Color("e31730"))
+	# enemy_health is the single sparring partner. Drills with several
+	# opponents fill health[] through arena._update_player instead.
+	for seat in range(2, maxi(2, enemy_seats + 1) + 1):
+		_overhead_bar(seat, health[seat - 1] if enemy_seats > 0 else enemy_health)
 
 
 func _solo_strip() -> void:

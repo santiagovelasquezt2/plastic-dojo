@@ -421,9 +421,18 @@ func _update_player(i: int, dt: float) -> void:
 	hud.set_health(i + 1, fighter.health / 100.0)
 	hud.set_chi(i + 1, fighter.chi + fighter.taunt_charge)
 	hud.track_taunt(i + 1, fighter.action, fighter.frame, dt)
-	var above := fighter.bodies.Head.global_position + Vector3.UP * 0.55
-	var view: Camera3D = intro if intro else camera
-	hud.set_marker(i + 1, view.unproject_position(above))
+	_mark(i, fighter.bodies.Head.global_position + Vector3.UP * 0.55)
+
+
+# Pointers, bars and badges belong to the picture, so they go through the lens
+# that draws it. The introductions bring their own.
+func _lens() -> Camera3D:
+	var lens := get_viewport().get_camera_3d()
+	return lens if lens else camera
+
+
+func _mark(i: int, above: Vector3) -> void:
+	hud.set_marker(i + 1, _lens().unproject_position(above))
 
 
 # Follow the drawn pose. Physics ticks and pictures do not line up, and the
@@ -431,8 +440,7 @@ func _update_player(i: int, dt: float) -> void:
 func _process(_dt: float) -> void:
 	for i in fighters.size():
 		var head: Node3D = fighters[i].bodies.Head
-		var above := head.get_global_transform_interpolated().origin + Vector3.UP * 0.55
-		hud.set_marker(i + 1, camera.unproject_position(above))
+		_mark(i, head.get_global_transform_interpolated().origin + Vector3.UP * 0.55)
 
 
 func _on_fighter_damaged(source: Fighter, amount: int, victim_idx: int) -> void:
@@ -449,10 +457,11 @@ func _on_fighter_damaged(source: Fighter, amount: int, victim_idx: int) -> void:
 	if not hud.has_method("spawn_combo_badge") or hud.get("combo_marker") != null:
 		return
 	var anchor := victim.bodies.Head.global_position + Vector3.UP * 0.25
-	if camera.is_position_behind(anchor):
+	var lens := _lens()
+	if lens.is_position_behind(anchor):
 		return
 	var side := signf(victim.pelvis.global_position.x - source.pelvis.global_position.x)
-	hud.spawn_combo_badge(_combo_counts[attacker_idx], camera.unproject_position(anchor), side * 30.0)
+	hud.spawn_combo_badge(_combo_counts[attacker_idx], lens.unproject_position(anchor), side * 30.0)
 
 
 func _physics_process(dt: float) -> void:

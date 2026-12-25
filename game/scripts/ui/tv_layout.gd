@@ -26,9 +26,12 @@ static func factor(step: int) -> Vector2:
 
 
 static func projected(control: Control, screen: Vector2) -> Vector2:
+	return unclamped(control, screen).clamp(Vector2(40, 60), Vector2(1240, 664))
+
+
+static func unclamped(control: Control, screen: Vector2) -> Vector2:
 	# Marker anchors still refer to the unmodified 3D camera projection.
-	return (control.get_transform().affine_inverse() * screen * BASE / control.size
-			).clamp(Vector2(40, 60), Vector2(1240, 664))
+	return control.get_transform().affine_inverse() * screen * BASE / control.size
 
 
 static func prompt_rect(kind: StringName, items: Array, center: Vector2, width: float,
