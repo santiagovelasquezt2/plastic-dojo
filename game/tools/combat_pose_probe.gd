@@ -86,6 +86,7 @@ func _run() -> void:
 		for i in 20 * step:
 			await physics_frame
 	if out:
+		RenderingServer.render_loop_enabled = false  # draw only the saved ticks
 		arena.camera.set_physics_process(false)
 		arena.camera.set_process(false)
 		lens = Camera3D.new()
@@ -110,11 +111,13 @@ func _run() -> void:
 			var hip: Vector3 = team[subject].pelvis.global_position
 			lens.current = true
 			lens.global_position = hip + Vector3(0, .12, width / (2 * tan(deg_to_rad(12))))
+			RenderingServer.render_loop_enabled = true
 			if t == shots[0]:
 				await process_frame  # the first view after the camera cut is stale
 			await process_frame
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_jpg("%s/t%03d.jpg" % [out, t], .95)
+			RenderingServer.render_loop_enabled = false
 	quit()
 
 
