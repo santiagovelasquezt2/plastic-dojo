@@ -144,6 +144,15 @@ func _start_shot(name: String) -> bool:
 	elif entry.mode != "Survival":
 		arena.mode_name = entry.mode
 	arena.select_stage(load("res://scenes/stages/%s.tscn" % setup[0]))
+	if number in [55, 57, 58, 59, 60, 61]:
+		# A sail touches a fighter in these Windmill takes. They were timed
+		# when the sail contacts led the drawn sails by 38.7 degrees: the
+		# contacts were the mirror image of the sails (M1, cOZJkHw1MEw at
+		# about 107 s). The contacts are now on the drawn sails. Hold the
+		# rotor at that phase, so that each take keeps its contact timing.
+		# At the opening pose a sail end crosses P3's head in take 60 at
+		# frame 11, before its jump at frame 35.
+		arena.stage.opening_degrees = 38.7
 	if number == 65:
 		arena.stage.scale *= GLADE_SCALE
 		arena.stage.kill_x *= GLADE_SCALE
