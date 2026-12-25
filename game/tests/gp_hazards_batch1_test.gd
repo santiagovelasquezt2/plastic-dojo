@@ -438,6 +438,106 @@ func _water(side: int) -> void:
 		absf(prop.linear_velocity.y) < 0.2, [prop.position, prop.linear_velocity])
 
 
+# 0q06WJR4-4k W 6840-6927 (228.2-231.1 s): the spokes of the water wheel pass
+# clockwise behind the brace, 2.30 +/- 0.25 of them each second. Nothing in
+# that take touches the wheel. The wheel is drawn in the timber and enamel
+# batches and turns in their vertex stage, so read what turns from the mesh.
+func _wheel() -> void:
+	_load_stage("whale_restaurant")
+	await _ticks(2)
+	var hub := Vector3.ZERO
+	var reach := 0.0
+	var depth := Vector2.ZERO
+	var spokes := 0
+	var torn := 0
+	var turning := 0
+	for label in ["timber", "enamel"]:
+		var piece: MeshInstance3D = stage.get_node("Scenery/" + label)
+		var material: ShaderMaterial = piece.material_override
+		hub = material.get_shader_parameter("wheel_hub")
+		depth = material.get_shader_parameter("wheel_depth")
+		var limit: float = material.get_shader_parameter("wheel_reach")
+		reach = maxf(reach, limit)
+		var arrays := piece.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var turns := PackedByteArray()
+		turns.resize(points.size())
+		for i in points.size():
+			var arm := points[i] - hub
+			if Vector2(arm.x, arm.y).length() < limit and arm.z > depth.x and arm.z < depth.y:
+				turns[i] = 1
+				turning += 1
+		# A triangle with a corner on each side of the limit would stretch.
+		var group := {}
+		for t in range(0, index.size(), 3):
+			var sum := turns[index[t]] + turns[index[t + 1]] + turns[index[t + 2]]
+			if sum == 0:
+				continue
+			if sum < 3:
+				torn += 1
+			var root_id := -1
+			for k in 3:
+				var id := index[t + k]
+				while group.has(id) and group[id] != id:
+					id = group[id]
+				if root_id < 0:
+					root_id = id
+				group[id] = root_id
+				group[index[t + k]] = root_id
+		# A spoke is one part that runs from the hub to the rim.
+		var span := {}
+		for id: int in group:
+			var top: int = id
+			while group[top] != top:
+				top = group[top]
+			var arm := points[id] - hub
+			var r := Vector2(arm.x, arm.y).length()
+			var ends: Vector2 = span.get(top, Vector2(INF, 0.0))
+			span[top] = Vector2(minf(ends.x, r), maxf(ends.y, r))
+		for top: int in span:
+			if span[top].x < 0.3 and span[top].y > 1.3:
+				spokes += 1
+	_check("W/wheel/whole", torn == 0 and turning > 3000, [torn, turning])
+	_check("W/wheel/spokes", spokes == stage.WHEEL_SPOKES, spokes)
+	# The lens looks along -Z, so a negative turn about Z is clockwise in the picture.
+	var lens: Camera3D = stage.get_node("Camera3D")
+	var wood: ShaderMaterial = stage.get_node("Scenery/timber").material_override
+	var iron: ShaderMaterial = stage.get_node("Scenery/enamel").material_override
+	var last: float = stage.wheel_degrees
+	var first_turn: float = wood.get_shader_parameter("wheel_turn")
+	var seen := 0.0
+	var together := true
+	for i in hz:
+		await process_frame
+		seen += fposmod(stage.wheel_degrees - last, 360.0)
+		last = stage.wheel_degrees
+		var turn: float = wood.get_shader_parameter("wheel_turn")
+		together = together and is_equal_approx(turn, -deg_to_rad(last)) \
+				and is_equal_approx(iron.get_shader_parameter("wheel_turn"), turn)
+	var passes := seen / 360.0 * spokes
+	_check("W/wheel/passes_per_s", absf(passes - 2.30) < 0.05, passes)
+	_check("W/wheel/clockwise", together and seen > 0.0 and first_turn <= 0.0
+			and lens.global_basis.z.dot(stage.global_basis.z.normalized()) > 0.9, [seen, first_turn])
+	# Sight only: no body or area where the wheel is drawn, and a fighter in
+	# front of it on the dock keeps its health and its place.
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.0 * reach, 2.0 * reach, depth.y - depth.x) * H
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform = Transform3D(Basis.IDENTITY, stage.to_global(hub + Vector3(0, 0, (depth.x + depth.y) / 2.0)))
+	query.collision_mask = 0xFFFFFFFF
+	query.collide_with_areas = true
+	var hits := root.world_3d.direct_space_state.intersect_shape(query)
+	var actor := _fighter(Vector3(hub.x * H, 0.1, 0))
+	await _ticks(hz / 2)
+	var place := actor.pelvis.global_position.x
+	await _ticks(2 * hz)
+	_check("W/wheel/sight_only", hits.is_empty() and actor.health == 100 and not actor.knocked_down
+			and absf(actor.pelvis.global_position.x - place) < 0.05,
+			[hits.size(), actor.health, actor.pelvis.global_position.x - place])
+
+
 func _run() -> void:
 	await process_frame
 	hz = roundi(1.0 / root.get_process_delta_time())
@@ -459,6 +559,7 @@ func _run() -> void:
 	await _motion()
 	await _ride()
 	await _parity()
+	await _wheel()
 	for side in [-1, 1]:
 		await _water(side)
 		await _knock_off(side)
