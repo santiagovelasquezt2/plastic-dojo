@@ -102,8 +102,17 @@ func _run() -> void:
 		_check(editor.fighter.has_node("Pelvis/Torso/Head/Beard"), "Bao preset")
 		editor.change_category(1)
 		editor.equip(8)
-		var closure := editor.fighter.get_node("Pelvis/Torso/Closure") as MeshInstance3D
-		_check(closure.material_override.albedo_color == Color("c18a33"), "ochre garment")
+		# The dyed jacket is lit as (178, 158, 33) in the case at C 532 s.
+		var torso := editor.fighter.get_node("Pelvis/Torso")
+		_check(torso.has_node("Closure"), "ochre toggles")
+		var jacket := torso.get_node("Jacket") as MeshInstance3D
+		var dye: Image = jacket.material_override.get_shader_parameter("artwork").get_image()
+		_check(jacket.material_override.get_shader_parameter("pigment") == Color.WHITE, "dye is not tinted")
+		if dye.is_compressed():
+			dye.decompress()
+		dye.resize(1, 1, Image.INTERPOLATE_LANCZOS)
+		var mean := dye.get_pixel(0, 0)
+		_check(absf(mean.h - .144) < .015 and mean.s > .65 and mean.v > .6, "ochre garment")
 		editor.back()
 		await process_frame
 		_press(JOY_BUTTON_B)
