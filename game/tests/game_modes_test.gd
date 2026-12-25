@@ -333,6 +333,7 @@ func _fish(rate: int) -> void:
 			"Score! moves under the panel of the seat that scored: %s" % callout.box())
 	arena.free()
 	await _fish_ko(rate)
+	await _fish_last_goal(rate)
 	for place: Array in FISH_PLACES:
 		await _fish_place(rate, place)
 
@@ -431,6 +432,32 @@ func _fish_ko(rate: int) -> void:
 		_check(victim.health == 0 and arena.mode.scores == want and arena.hud.scores[2] == want[2],
 				"a KO gives the attacker 3 points, a death with no attacker gives none: %s" % arena.mode.scores)
 		arena.free()
+
+
+## The goal that ends the round shows its "Score!" with the last picture. The
+## result screen replaces the player panels, so the text goes with them.
+func _fish_last_goal(rate: int) -> void:
+	var arena := MATCH.instantiate()
+	arena.mode_name = "Capture the Fish"
+	arena.seconds = 30
+	arena.score_limit = 10
+	root.add_child(arena)
+	for tick in rate / 2:
+		await physics_frame
+	_dunk(arena, 0)
+	for tick in 3:
+		await physics_frame
+	var callout: Control = arena.mode.callout
+	_check(arena.mode.winner == 1 and callout.visible and callout.seat == 0,
+			"the goal that wins the round shows Score!: winner %d" % arena.mode.winner)
+	for tick in 8 * rate:
+		await physics_frame
+		if arena.hud.result >= 0:
+			break
+	for tick in 3:
+		await physics_frame
+	_check(arena.hud.result == 1 and not callout.visible, "no Score! on the result screen")
+	arena.free()
 
 
 ## Stage, rim centre and fish start in fighter heights, angle of the bowl.
