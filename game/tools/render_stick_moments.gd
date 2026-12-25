@@ -9,7 +9,7 @@ const HOLD := [
 	["hold_over", 48, Vector2.ZERO, Vector2(0, .62)],
 	["hold_left_low", 24, Vector2.ZERO, Vector2(-.65, -.49)],
 	["hold_under", 30, Vector2.ZERO, Vector2(0, -.59)],
-	["hold_right", 40, Vector2.ZERO, Vector2(.88, .30)],
+	["hold_right", 40, Vector2.ZERO, Vector2(.75, .30)],
 ]
 const POSE := [
 	["pose_up", 50, Vector2(-.92, .39), Vector2(.83, .56)],
