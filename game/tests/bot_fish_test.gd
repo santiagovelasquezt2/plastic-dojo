@@ -8,6 +8,13 @@ const STAGES := ["glade", "village", "windmill", "whale_restaurant",
 	"lion_temple", "staring_forest", "city_park", "ninja_hideout"]
 const MODE := "Capture the Fish"
 const HZ := 120
+## Round lengths, one for each stage. A goal takes the fish away for 3.84 s
+## (f7fM3VLyGVg frames 2351-2466 and 2751-2867), so a short round holds one
+## goal. City Park gives the second goal of a round time. Staring Forest has
+## the goal far from the fish.
+const SECONDS := [4, 4, 6, 6, 6, 9, 6, 4]
+## f7fM3VLyGVg research frames 0007 to 0009 and 0013: a KO gives 3 points.
+const KO_POINTS := 3
 var cases := 0
 var failures := 0
 var states := {}
@@ -50,6 +57,14 @@ func _run() -> void:
 				_check(result.hash == replay.hash, "fresh 2v2 replay differs")
 		print("[BOTFISH] ", STAGES[stage], " points=", total)
 		_check(total > 0, "no live goals on " + STAGES[stage])
+	# Each difficulty also plays its own level. A goal takes the fish away
+	# for 3.84 s, so a mixed round above holds one goal and the better seat
+	# takes it: Easy got 2, 0 and 1 of them with three seed sets.
+	var bench: PackedScene = load("res://scenes/stages/%s.tscn" % STAGES[0])
+	for tier in 5:
+		var result := await _round(bench, 0, 0, false, tier)
+		digest.update(result.hash)
+		_check(result.points > 0, "no live goal for difficulty %d against its own level" % tier)
 	for key in [&"Chase fish", &"Carry fish", &"Shoot fish", &"Screen", &"Pass fish",
 			&"Intercept", &"Evade hazard"]:
 		_check(states.has(key), "missing live decision " + key)
@@ -62,7 +77,9 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dictionary:
+## `tier` from 0 gives all seats that difficulty. The default is the mixed
+## table of the lineup.
+func _round(level: PackedScene, stage: int, lineup: int, replay := false, tier := -1) -> Dictionary:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
 	root.add_child(viewport)
@@ -75,18 +92,26 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 	arena.bot_difficulty.assign([1, 0, 1, 2] if arena.team else
 			[(stage + lineup) % 5, (stage + 3) % 5, lineup + 1, 4])
 	arena.bot_seed = 29 if arena.team else 307 * stage + 59 * lineup + 11
+	if tier >= 0:
+		arena.bot_difficulty.assign([tier, tier, tier, tier])
+		arena.bot_seed = 4001 + 97 * tier
 	arena.mode_name = MODE
-	arena.seconds = 6 if stage in [2, 3, 4] else 4
+	arena.seconds = SECONDS[stage]
 	viewport.add_child(arena)
 	var m: Fish = arena.mode
 	var label := "%s %dP team=%s seed=%d" % [STAGES[stage], n, arena.team, arena.bot_seed]
-	if lineup == 0:
+	if tier >= 0:
+		label += " difficulty=%d" % tier
+	elif lineup == 0:
 		_controls(BotWorld.new(arena.stage).snapshot(arena, []), stage)
 	var trace := HashingContext.new()
 	trace.start(HashingContext.HASH_SHA256)
 	var idle := [0, 0, 0, 0]
 	var anchors := [Vector3.INF, Vector3.INF, Vector3.INF, Vector3.INF]
 	var expected := m.scores.duplicate()
+	var paid := m.scores.duplicate()
+	var alive := [true, true, true, true]
+	var deaths := []
 	var bad_credit := false
 	var ally := false
 	var worst := 0
@@ -101,7 +126,29 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 		ticks += 1
 		var sample := [m.remaining, m.scores, m.winner, arena._reset_delay, m.carrier, m.thrower,
 				m.prop.global_transform, m.prop.linear_velocity, m.prop.angular_velocity]
-		bad_credit = bad_credit or m.scores != expected
+		# Points come from a rim crossing (10, to the thrower) or from the KO
+		# of another seat (3). KO points arrive with the death or one tick
+		# later. No other change of score is permitted.
+		for i in n:
+			var dead: bool = arena.fighters[i].health <= 0
+			if dead and alive[i]:
+				deaths.append([i, ticks])
+			alive[i] = not dead
+		deaths = deaths.filter(func(death): return death[1] >= ticks - 2)
+		for i in n:
+			var extra: int = m.scores[i] - expected[i] - paid[i]
+			while extra >= KO_POINTS:
+				var victim := -1
+				for death in deaths:
+					if death[0] != i:
+						victim = deaths.find(death)
+						break
+				if victim < 0:
+					break
+				deaths.remove_at(victim)
+				paid[i] += KO_POINTS
+				extra -= KO_POINTS
+			bad_credit = bad_credit or extra != 0
 		for i in n:
 			var f: ActiveRagdollFighter = arena.fighters[i]
 			var pos := f.pelvis.global_position
@@ -136,12 +183,13 @@ func _round(level: PackedScene, stage: int, lineup: int, replay := false) -> Dic
 			var z := m.basket.to_local(m.prop.global_position)
 			if a.y > 0 and z.y <= 0 and absf((a.y * z.x - z.y * a.x) / (a.y - z.y)) < m.basket.radius:
 				expected[m.thrower] += 10
+	# Count goals only. KO points are not goals.
 	var points := 0
 	for i in n:
-		points += m.scores[i]
+		points += expected[i]
 		if not replay:
-			scored[arena.bot_difficulty[i]] += m.scores[i] / 10
-	if not replay:
+			scored[arena.bot_difficulty[i]] += expected[i] / 10
+	if not replay and tier < 0:
 		goals[lineup] += points / 10
 	print("[BOTFISH] ", label, " ", m.scores, " idle=", worst, " carry=", longest)
 	_check(m.winner >= 0 and not bad_credit, label + " rim crossing, thrower or shared total")
@@ -285,7 +333,10 @@ func _steal(seed_value: int, opener: StringName) -> void:
 	_check(loose and mode.carrier == 1 and mode.scores.count(0) == 2, "disarm and steal with " + opener)
 	arena.fighters[1].health = 0
 	await physics_frame
-	_check(mode.carrier == -1 and mode.thrower == -1 and mode.scores.count(0) == 2, "KO clears credit")
+	# The KO clears the fish credit and gives the rival 3 points
+	# (f7fM3VLyGVg research frames 0007 to 0009: 10 -> 13).
+	_check(mode.carrier == -1 and mode.thrower == -1 and mode.scores == PackedInt32Array([KO_POINTS, 0]),
+			"KO clears credit")
 	var rival: ActiveRagdollFighter = arena.fighters[0]
 	var last: Vector3 = mode.prop.global_position
 	var fell := last

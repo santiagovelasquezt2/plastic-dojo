@@ -168,13 +168,17 @@ func _replay(scenario: String) -> void:
 					if f == 42:
 						var hoop: Node3D = arena.mode.basket
 						_check(is_equal_approx(hoop.rotation.z, PI / 2) and arena.mode.scores[1] == 17, "side hoop scored")
-						_check(hoop._label.visible and hoop._label.font_size * hoop._label.pixel_size < .4 and hoop._glow.visible
-								and hoop._glow.material_override.albedo_color.a < .6, "compact score flash")
-						var label_uv := arena.camera.unproject_position(hoop._label.global_position) / root.get_visible_rect().size
-						_check(hoop._label.text == "Score!" and hoop._label.no_depth_test
-								and hoop._label.modulate.r > .9 and hoop._label.modulate.g > .85 and hoop._label.modulate.b < .6
-								and label_uv.x > .1 and label_uv.x < .95 and label_uv.y > .08 and label_uv.y < .92,
-								"yellow Score! callout clearly visible", label_uv)
+						# Reference shows a white "Score!" under the HUD panel of the scorer and
+						# nothing at the hoop: f7fM3VLyGVg 23 s (P2: x 444 to 517, y 104 to
+						# 139 at 1280x720) and research frame 0015 (P1).
+						var callout: Control = arena.mode.callout
+						_check(callout.visible and callout.seat == 1 and callout.get_parent() == arena.hud
+								and hoop.find_children("*", "Label3D", true, false).is_empty(), "score callout on the HUD, none at the hoop")
+						var box: Rect2 = callout.box()
+						_check(callout.text == "Score!" and callout.ink == Color.WHITE
+								and absf(box.position.x - 444) < 4 and absf(box.end.x - 517) < 4
+								and absf(box.position.y - 104) < 4 and absf(box.end.y - 139) < 4,
+								"white Score! callout under the P2 panel", box)
 				"fish":
 					if f == 14:
 						_check(prop.global_position.y > a[f].y + .72 and lens[f].z > 10, "high backswing in wide shot")
