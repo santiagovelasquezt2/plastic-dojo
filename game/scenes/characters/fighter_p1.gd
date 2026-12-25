@@ -33,9 +33,7 @@ func _ready() -> void:
 				material.set_shader_parameter("print_map", source.albedo_texture)
 			finishes[source] = material
 		mesh_instance.material_override = finishes[source]
-	var trousers := get_node_or_null("Pelvis/TrouserSkin") as MeshInstance3D
-	if trousers:
-		add_child(SoftCloth.new(trousers))
+	add_child(SoftCloth.new($Pelvis))
 	if combat_stance:
 		_guard()
 	add_child(ContactShadow.new($Pelvis/ThighL/ShinL/FootL, sun_direction))

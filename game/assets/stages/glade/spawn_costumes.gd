@@ -100,7 +100,7 @@ func _update_player(i: int, dt: float) -> void:
 		_guard_arm(torso, "L", Vector3(-.049, -.034, .177), Vector3(.173, .009, .067), guard)
 		_guard_arm(torso, "R", Vector3(.057, -.046, .167), Vector3(-.19, .028, .064), guard)
 	else:
-		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .27) * Basis(Vector3.UP, .6)
+		head.global_basis = head.global_basis.slerp(Basis(Vector3.BACK, .27) * Basis(Vector3.UP, .7)
 				* Basis(Vector3.RIGHT, .2), guard)
 		_guard_arm(torso, "R", Vector3(.02, -.17, 0), Vector3(.12, .155, -.01), guard)
 		_guard_arm(torso, "L", Vector3(.1, -.04, .16), Vector3(-.18, .02, .06), guard)

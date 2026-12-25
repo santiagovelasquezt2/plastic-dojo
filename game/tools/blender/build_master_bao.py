@@ -614,7 +614,8 @@ def leg(s,side):
         f *= 1-.9*exp(-((y-KNEE)/5)**2)
         return x+f*sin(a),y,z+f*cos(a)
 
-    loft(thigh,'Trousers',pants,[(243,12.4,14.6,14.6*s),(HIP,14.9,16.6,14.4*s),
+    # The top is round about the hip pivot. A square one lifts over the cord.
+    loft(thigh,'Trousers',pants,[(239.5,3,3,15*s),(243,9.8,10.4,15*s),(247,13,13.8,14.6*s),(HIP,14.9,16.2,14.4*s),
          (262,15.8,16.8,14.4*s),(275,15.2,16,16*s),(289,14.1,14.8,18.6*s),(299,13.2,14,20*s),
          (KNEE,11.2,11.6,21*s)],4,26,wrinkle,caps=(0,))
     # The editor narrows this band by name. It sits inside the knee ball.

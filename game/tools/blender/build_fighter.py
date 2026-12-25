@@ -610,8 +610,8 @@ def jacket():
         if kit:
             path = []
             for p in (r[i] for r in rows):
-                turned = exp(-((p[1]-169)/6)**2)*(p[0] > 0)
-                path.append((p[0]+1.7*turned,p[1],p[2]+.35*turned,.42+.2*sin(p[1]*.47)+2.6*turned,.5+.2*turned))
+                turned = exp(-((p[1]-168.5)/8.5)**4)*(p[0] > 0)
+                path.append((p[0]+2.6*turned,p[1],p[2]+.5*turned,.42+.2*sin(p[1]*.47)*(1-turned)+3.4*turned,.5+.25*turned))
         sweep(torso,'LapelBinding',binding,path,steps=1,n=6)
         for y in () if kit else (205,219):
             x,_,z = min(path,key=lambda p:abs(p[1]-y))[:3]
@@ -1090,11 +1090,14 @@ def wrap_outfit():
         for t in np.linspace(0,1,26):
             row = []
             for u in np.linspace(0,1,31):
-                a = -.39+.64*t**2+u*(1.62-.35*t*t)
+                a = -.57+.6*t**3+u*(1.8-.4*t*t)
                 radius = 24+13*sin(1.45*t)
                 fold = 2.07*sin(14*a-3*t)*exp(-2.8*t)+1.44*sin(8*t+2*a)+.36*cos(7*a+22*t)
                 fold += 2.8*exp(-((t+.26*u-.8)/.18)**2)
-                z = (25.91+8.7*sin(1.6*t)+fold)*cos(a) + 2.62*sin(t*pi)
+                # The hem balloons over the thigh, then turns back under itself.
+                bubble = 3.4*exp(-((t-.74)/.17)**2)-4.5*max(0,(t-.88)/.12)**2
+                bubble -= 1.6*exp(-((t+.3*u-.62)/.07)**2)
+                z = (25.91+8.7*sin(1.6*t)+fold+bubble)*cos(a) + 2.62*sin(t*pi)
                 row.append((radius*sin(a)+1,236+54*t+3.5*sin(pi*u)*t,z))
             rows.append(row)
         overlap = grid(pelvis,'WrapFold',coat,rows,False)
@@ -1185,7 +1188,8 @@ def alternate_leg(s,side):
     ankle = skin if slot == 2 or kit else material('Ankle peg','#654124',.41)
     if pink:
         ankle = material('Sandal strap','#75411e',.45)
-    joint(foot,'Ankle',ankle,6.6 if slot >= 3 else 7.3,44,1.2 if slot >= 3 else .8,side,(7*s,383-KNEE,-4))
+    # G 34: her ankle ball is bare skin under a dark ring.
+    joint(foot,'Ankle',material('BareFeet','#e6b689',.5) if pink else ankle,6.6 if slot >= 3 else 7.3,44,1.2 if slot >= 3 else .8,side,(7*s,383-KNEE,-4))
 
     def folds(x,y,z,a):
         if slot == 2:
@@ -1207,7 +1211,7 @@ def alternate_leg(s,side):
                 ridge *= 1-(1 if kit else .92)*exp(-((y-KNEE)/(6 if kit else 9))**2)
                 if kit:
                     # 5bf 59.25: slimmer, softer cloth with one long front crease.
-                    ridge *= 1.5
+                    ridge *= .5
                     ridge += 1.5*exp(-((x*s+3-.1*(y-262))/2.6)**2)*max(0,cos(a))*exp(-((y-276)/20)**2)
                     ridge -= 1.3*exp(-((x*s-1.6-.1*(y-262))/2.2)**2)*max(0,cos(a))*exp(-((y-272)/19)**2)
                     ridge -= 1.75*max(0,min(1,(y-250)/22))*(1-max(0,min(1,(y-284)/20)))
@@ -1221,8 +1225,9 @@ def alternate_leg(s,side):
         loft(thigh,'PuffedLeg',cloth,[(242,15,18,15*s),(260,19.45,22,17*s-1),
              (273,18.2,19,18.4*s-1),(284,17.3,17,19.6*s-1,2),(291,18,18,20*s-1,3),
              (302,18,18,21*s,2.6),(306.6,15.8,16,21*s,1),(307,14.6,14.8,21*s),(305.6,11.6,11.8,21*s)],6,36,folds,caps=(0,))
-        loft(shin,'KneeCuff',cloth,[(307,11.6,11.8,21*s),(305.4,14,14.2,21*s-.6),(305.8,15.2,15.4,21*s-1,1),(313,17.55,18,22*s-1,2),
-             (326,18,18,25*s-3,3),(334,15,15,25*s-3,2),(336,12,12,25*s-3,2)],3,24,folds,caps=(-1,))
+        # A closed dome about the knee pivot, so a bent knee shows no rim.
+        loft(shin,'KneeCuff',cloth,[(297.4,3,3,21*s),(300,9.6,9.8,21*s),(303.5,13.2,13.4,21*s-.5,.5),(307,15.4,15.6,21*s-1,1),(313,17.55,18,22*s-1,2),
+             (326,18,18,25*s-3,3),(334,15,15,25*s-3,2),(336,12,12,25*s-3,2)],3,24,folds,caps=(0,-1))
         for i,(y,r,end,r2) in enumerate([(333,14.2,347,12.8),(347,11.3,355,10.8),
                                          (355,11.4,366,10.9),(366,9.4,377,8.4)]):
             loft(shin,'ShinBand',hinge if i%2==0 else edge,[(y,r-1,r-1,26*s),
@@ -1267,10 +1272,10 @@ def alternate_leg(s,side):
         # Compact sandal around the ankle, with exposed stem and toe joints.
         loft(foot,'Instep',top,[(384,4.9,5,26*s),(397,6,7,26*s),
              (406,9,12,27*s,2),(411,11.8,17,28*s,6),(415,11,16,28*s,6)],2,20,turnout)
-        loft(foot,'Sole',sole,[(414,12,18,28*s,7),(416,13.1,19,28*s,7),
-             (419,12.2,18,28*s,7),(420,10,15,28*s,7)],1,24,turnout)
+        loft(foot,'Sole',sole,[(413.6,13,20.5,28*s,8),(415.4,14,22.4,28*s,8.4),
+             (419,13.6,22,28*s,8.4),(420,11.5,19,28*s,8)],1,24,turnout)
         for i in range(5):
-            ball(foot,'Toe',top,((25+4*i)*s-2.3,413.1,26-i),(2.47-.14*i,3.35,4.69),8)
+            ball(foot,'Toe',top,((24.6+3.8*i)*s-2.3,412.3,23.4-1.1*i),(2.5-.16*i,3-.15*i,5.2),12)
         loft(foot,'Strap',ankle,[(405,8,12,27*s,3),(406,10,16,28*s,5),
              (407.1,11,16,28*s,6)],2,20,turnout)
         return
@@ -1364,11 +1369,11 @@ def fuse_trousers():
     top = np.interp(x,[-1,2,13,24,34],[243,244.6,249,254,257])
     on = ramp(x,1,10)*ramp(z,-9,1)*ramp(outward,.05,.4)
     drop = np.clip((y-top)/(hem-top),0,1)
-    lift = on*2.1*drop**.7/(1+np.exp(np.clip((y-hem)/.7,-40,40)))
-    creases = on*.42*np.exp(-((y-hem-1.3)/1.5)**2)
+    lift = on*3.2*drop**.8/(1+np.exp(np.clip((y-hem)/.7,-40,40)))
+    creases = on*.6*np.exp(-((y-hem-1.4)/1.9)**2)
     lines = [ # points, depth, width, shade
-        ([(2,244.6),(13,249),(24,254),(34,257)],1.0,1.7,.2),
-        ([(-1.5,246),(-2,257),(-1,268)],.6,1.7,.18),
+        ([(-1,243.5),(5,246.5),(13,251),(24,256.5),(34,259)],2.1,1.6,.42),
+        ([(-1.5,246),(-2,257),(-1,268)],.7,2,.22),
         ([(-2,249),(-7,262),(-9.5,271)],.6,1.9,.13),
         ([(-15,256),(-12.7,267),(-13.5,283),(-15,296)],1.0,2.6,.22),
         ([(6,266),(10.8,276.7),(17,287.6),(17,300),(14.7,316),(17,333)],1.05,2.4,.22),
@@ -1573,6 +1578,11 @@ def bake_recesses():
                 rear = .5+.5*math.tanh(v.co.y/SCALE/4)
                 light += rear*(plain[0]-light)
                 visible += rear*(plain[1]-visible)
+            if ob.active_material == cloth and ob.name.startswith(('Breeches','Flare','Gather','Tights','Leggings')):
+                y = 420-(ob.matrix_world @ v.co).z/SCALE
+                knee = exp(-((y-KNEE)/7)**4)
+                light += knee*(.96-light)
+                visible += knee*(len(samples)-visible)
             if ob.name == 'TrouserSkin':
                 light *= 1-mesh['creases'][v.index]
             porcelain = float(slot >= 3 and ob.active_material == face)
@@ -1634,7 +1644,7 @@ for build in args.slots:
     coat = material('Jacket', ('#100a09','#b21211','#a3465e','#193ec4')[slot-1], (.391,.386,.468,.356)[slot-1])
     # G 34: Master Mei's sleeves are a redder plastic than her rose bodice.
     silk = material('Jacket','#b44346',.44)
-    cloth = material('Trousers', ('#0c0707','#a01614','#622819','#1d40a6')[slot-1], (.416,.302,.421,.365)[slot-1])
+    cloth = material('Trousers', ('#0c0707','#a01614','#5e2320','#1d40a6')[slot-1], (.416,.302,.421,.365)[slot-1])
     hinge = material('Joint', '#110b09', .34 if slot == 2 else .50)
     edge = material('Piping', '#fde1bf', .48)
     ink = material('Recess', '#0d0808', .65)
@@ -1642,7 +1652,7 @@ for build in args.slots:
     trim = material('Fold', '#95837c', .585)
     sash = material('Band', ('#3b302b','#710906','#9f8776','#8382be')[slot-1], (.42,.39,.376,.431)[slot-1])
     shoe = material('Shoe', '#2c1b0e' if slot == 4 else '#433010', .386 if slot == 4 else .64)
-    sole = material('Sole', '#745863' if slot == 4 else '#432e13', .56)
+    sole = material('Sole', '#745863' if slot == 4 else '#5a2a17' if slot == 3 else '#432e13', .56)
 
     if kit:
         coat = material('Jacket','#925418',.48)
