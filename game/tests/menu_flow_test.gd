@@ -119,6 +119,12 @@ func _hold(what: String, pressed: bool, device := dev) -> void:
 		pads.simulate_button(ids[device], BUTTONS[what], pressed)
 
 
+func _button(id: int) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.device = id
+	return event
+
+
 func _tap(what: String, device := dev) -> void:
 	_hold(what, true, device)
 	_hold(what, false, device)
@@ -170,7 +176,6 @@ func _boot(device: int, tag: String) -> void:
 	title = host.front.title
 	menu = host.menu
 	title.settings.settings_path = cfg_path
-	menu.controllers.settings.settings_path = cfg_path
 	await process_frame
 	_tap("start")
 	_check(not title.waiting and title.cursor == Item.MULTIPLAYER, "join from Press Start")
@@ -463,7 +468,10 @@ func _ai_sheet_hotplug(device: int) -> void:
 	_tap("ok")
 	_check(not select.ai_open and select.ai.count(-1) == 3, "sheet still accepts")
 	_connect_pad(other, 9)
-	_check(pads.seat_device(1) == 9, "guest reclaims the well under a new ID")
+	_check(pads.seat_device(1) < 0 and not select.human(1), "a lost pad gives its well back")
+	_tap("ok", other)
+	var guest: int = pads.event_seat(_button(9))
+	_check(guest > 0 and select.human(guest) and not select.locked[guest], "guest rejoins under a new ID")
 
 	# The editor is unplugged with its sheet open.
 	var applied: Array = select.ai.duplicate()
@@ -471,11 +479,14 @@ func _ai_sheet_hotplug(device: int) -> void:
 	_tap("right")
 	_unplug()
 	_check(not select.ai_open and select.ai == applied, "losing the editor cancels the draft")
-	_check(not select.can_start(), "cannot start with a missing host")
+	_check(not select.human(0) and select.owner_seat == guest, "the guest hosts the screen")
+	_check(not select.can_start(), "cannot start before anyone is ready")
 	_tap("ok", other)
-	_check(select.locked[1], "the other pad still works")
+	_check(select.locked[guest], "the other pad still works")
 	_connect_pad(device, 11)
-	_check(pads.seat_device(0) == 11, "editor reclaims the host well")
+	_tap("ok")
+	_check(pads.seat_device(0) == 11 and not select.locked[0], "editor rejoins the empty first well")
+	_check(not select.can_start(), "cannot start while the editor is choosing")
 	_tap("preset")
 	_check(select.ai_open, "sheet reopens")
 	_tap("back")
@@ -729,28 +740,31 @@ func _run_hotplug(device: int) -> void:
 	_unlock_all(solo)
 	_tap("down")
 	await _start_row(solo, 1)
+	# Losing a pad is silent: no card, no pause, and the seat stays reserved.
 	_unplug()
-	_check(paused and solo.arena.hud.controller.visible, "run pauses on unplug")
+	_check(not paused and not solo.arena.hud.controller.visible and solo.active, "unplug is silent in a run")
 	var left := solo.seconds_left
 	await _seconds(.2)
-	_check(solo.seconds_left == left, "clock holds")
+	_check(solo.seconds_left < left, "clock runs on")
 	_connect_pad(device, 8)
-	_check(not paused and not solo.arena.hud.controller.visible, "reconnect resumes")
-	await _seconds(.1)
-	_check(solo.seconds_left < left, "clock runs again")
+	_check(not paused and pads.seat_device(0) == 8 and _running(solo, 1), "the pad gets its seat back in the run")
+	_tap("start")
+	_check(paused, "the returned pad can pause")
+	_tap("start")
+	_check(not paused, "and resume")
 
 	context = "results hotplug " + NAMES[device]
 	await _finish_run(solo)
 	_unplug()
-	_check(paused and solo.arena.hud.controller.visible, "results show the disconnect card")
+	_check(not paused and solo.arena.hud.results and not solo.arena.hud.controller.visible, "unplug is silent on results")
 	_connect_pad(device, 9)
-	_check(not paused and solo.arena.hud.results and not solo.arena.hud.controller.visible, "back on results")
+	_check(pads.seat_device(0) == 9 and solo.arena.hud.results, "still on results")
 	await _leave_results(solo)
 	_check(solo.menu.visible and solo.menu.selection == 1, "results dismiss after reconnect")
 	_tap("down")
 	_check(solo.menu.selection == 2, "menu navigates after results hotplug")
 
-	context = "results keyboard fallback " + NAMES[device]
+	context = "results retry " + NAMES[device]
 	_tap("up")
 	await _start_row(solo, 1)
 	await _finish_run(solo)
@@ -759,53 +773,46 @@ func _run_hotplug(device: int) -> void:
 		_tap("ok")
 	await _frames()
 	_check(_running(solo, 1) and not solo.arena.hud.results and solo.score == 0, "Retry starts over")
-	await _finish_run(solo)
-	_unplug()
-	_tap("ok", KB) # Continue with Keyboard.
-	_check(not paused and pads.keyboard_seats == [0], "keyboard takes the seat")
-	await _leave_results(solo, KB)
-	_check(solo.menu.visible, "keyboard closes results")
-	_tap("down", KB)
-	_check(solo.menu.selection == 2, "keyboard navigates")
-	_tap("back", KB)
-	await _frames()
-	_check(title.visible, "keyboard leaves Challenges")
+	_quit_run(1)
 	await _teardown()
 
-	# The pad never returns: quit from the card, then a different pad takes over.
+	# The pad never returns: Escape leaves the run, then a different pad takes over.
 	await _boot(device, "dead pad")
 	solo = await _open_challenges()
 	_unlock_all(solo)
 	_tap("down")
 	await _start_row(solo, 1)
 	_unplug()
-	_tap("down", KB)
-	_tap("ok", KB) # Quit to Menu.
+	_tap("back", KB)
 	await _frames()
-	_check(solo.menu.visible and not paused and solo.arena == null, "quit from the disconnect card")
+	_check(solo.menu.visible and not paused and solo.arena == null, "Escape leaves a run without its pad")
 	var other := XBOX if device == PS else PS
 	_connect_pad(other, 6)
 	_tap("ok", other) # Claims the menu.
 	_check(pads.seat_device(0) == 6 and solo.menu.visible, "replacement pad claims the seat")
+	var before: int = solo.menu.selection
 	_tap("down", other)
-	_check(solo.menu.selection == 2, "replacement pad navigates")
+	_check(solo.menu.selection == before + 1, "replacement pad navigates")
 	_tap("back", other)
 	await _frames()
 	_check(title.visible, "replacement pad leaves Challenges")
 	await _teardown()
 
 
-## Two pads in the Players lobby, then P1 leaves: P2 hosts with seat 0 empty.
+## Two pads on Select Character, then P1's drops out: P2 hosts with seat 0 empty.
 func _boot_second_seat(device: int, tag: String) -> int:
 	await _boot(device, tag)
 	var other := XBOX if device == PS else PS
 	_connect_pad(other, other + 1)
-	_tap("ok")
-	_tap("preset") # Players
-	_tap("start", other)
-	_tap("back") # P1 leaves.
-	_tap("preset", other) # Close the lobby.
+	await _open_select()
+	_tap("ok", other)
+	_unplug()
+	_check(host.selector != null and host.selector.owner_seat == 1, "P2 hosts Select Character")
 	_tap("back", other)
+	await _seconds(.4)
+	for i in 3:
+		_tap("back", other)
+	await _frames()
 	dev = other
 	_check(title.visible and host.front.menu_owner == 1 and pads.seat_device(0) < 0
 			and pads.seat_device(1) == ids[other], "P2 hosts the Main Menu")
