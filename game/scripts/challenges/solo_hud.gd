@@ -14,6 +14,35 @@ const METALS := [Color("af6a46"), Color("beb9d0"), Color("ffbe39"), Color("ff88a
 const NAMES := ["", "Bronze", "Silver", "Gold", "Plastic"]
 const ROWS := ["Tutorial", "Survival", "Sharpshooter", "Capture the Fish", "Acrobatics",
 	"King of the Hill", "Way of the Firefly", "Cleaning Up", "Kung Fu Juggling"]
+## Silver, Gold and Plastic unlocks by menu row (research/09c §1.2). An empty
+## name is a reward that no capture or guide identifies.
+const REWARDS := [
+	["Master Bao Action Figure", "Master Bao Fishing Garb", "Master Bao's Finery"],
+	["Blue Ninja Gear", "Master Kaito Black Outfit", "White Ninja Gear"],
+	["Hero Shaolin Apprentice Gear", "", "Top Knot Hair"],
+	["Hip Party Outfit", "", ""],
+	["Master Ling Spring Dress", "", ""],
+	["Master Master Mei Action Figure", "", ""],
+	["Hero Cobra Style Gear", "", ""],
+	["Master Sin Action Figure", "", "Lobster Torso"],
+	["Frog Suit", "", "Lobster Head"],
+]
+const UNLOCK_COPY := "You unlocked the next challenge!"
+## S 531-535 and 629-635 s: Results, this run's Statistics, then Retry or Quit to Menu.
+enum Page { RESULTS, STATISTICS, AGAIN }
+# 21-challenge-hud.jpg: the card runs off the lower-right safe area.
+const TOAST := Rect2(736, 536, 530, 184)
+const TOAST_IN := 0.3
+const TOAST_HOLD := 3.0
+const TOAST_OUT := 0.25
+const TOAST_TRAVEL := 560.0
+const PANEL_IN := 0.17
+const REWARDS_HOLD := 0.8
+const REVEAL := 0.25
+# cO.498: the panel rides 60 px higher to seat four wells at 388,372,504,100.
+const LIFT := 60.0
+const WELLS := Rect2(388, 372, 504, 100)
+const WELL_WIDTH := 112.0
 
 var tutorial := false
 var menu := false
@@ -28,21 +57,43 @@ var records := {}
 var statistics := {}
 var awards := {}
 var thresholds: Array = []
-var medal := 0
+## Menu row of the running challenge and the medal saved before this run.
+var challenge := -1
+var held := 0
+var medal := 0:
+	set(value):
+		medal = value
+		_announce()
 var results := false:
 	set(value):
-		if value and not results and medal > 0 and controller:
-			controller.feedback.victory(1)
+		if value == results:
+			return
 		results = value
+		page = Page.RESULTS
+		# The finished arena is disabled. The result pages still animate,
+		# though a tree pause holds them like any other screen.
+		process_mode = Node.PROCESS_MODE_PAUSABLE if value else Node.PROCESS_MODE_INHERIT
+		if value:
+			# The wells take over from any card still on screen.
+			toasts.clear()
+			toast = {}
+			if medal > 0 and controller:
+				controller.feedback.victory(1)
 var previous_best := 0
-enum Page { RESULTS, STATISTICS, AGAIN }
-var page := Page.RESULTS
+var page := Page.RESULTS:
+	set(value):
+		page = value
+		page_age = 0.0
+		queue_redraw()
+var page_age := 0.0
+var toast := {}
+var toasts: Array[Dictionary] = []
+var toast_age := 0.0
+var _announced := 0
+var _shift := Vector2.ZERO
 var quit := false # cursor on Quit to Menu
 var run_statistics := {}
-var unlocked_next := false
 var brief := 0 # challenge row whose objective card is up
-const NOTICE_SECONDS := 4.0 # estimate
-var _notice := {}
 ## Two reference HUDs exist. The 2009 launch build (L, W, C, J) names the player and
 ## keeps the score under the pointer. The later build (S) has the fist bar instead.
 var launch_strip := false
@@ -67,6 +118,21 @@ func _ready() -> void:
 	_bar_row = float(selection)
 	visibility_changed.connect(_on_visibility_changed)
 	tree_exiting.connect(return_seat)
+	_bind_challenge()
+
+
+# The owning challenge is not passed in, so read it from the ancestors.
+func _bind_challenge() -> void:
+	var node := get_parent()
+	while node:
+		if "mode" in node and "menu" in node:
+			challenge = node.mode
+			if node.menu and node.menu != self:
+				held = node.menu.awards.get(challenge, 0)
+			return
+		if "lesson" in node:
+			challenge = 0
+		node = node.get_parent()
 
 
 func _on_visibility_changed() -> void:
@@ -76,6 +142,9 @@ func _on_visibility_changed() -> void:
 
 func _process(delta: float) -> void:
 	super(delta)
+	advance_toasts(delta)
+	if results:
+		page_age += delta
 	if menu and is_visible_in_tree():
 		var target := float(selection)
 		if absf(target - _bar_row) > 0.002:
@@ -105,17 +174,77 @@ func return_seat() -> void:
 			pads.join_keyboard(0)
 
 
-## S 02:49: a fist earned in play slides a card in at the lower right.
-func announce(row: int, tier: int, unlocks: bool) -> void:
-	_notice = {title = "Challenge %d: %s" % [row + 1, NAMES[tier]], tier = tier, left = NOTICE_SECONDS,
-		text = "You unlocked the next challenge!" if unlocks else "You've earned the Fists of %s!" % NAMES[tier]}
+## S 02:49: a fist earned in play slides a card in at the lower right. It never takes input or stops the clock.
+func push_toast(heading: String, copy: String, tier: int, reward := "") -> void:
+	toasts.append({"title": heading, "copy": copy, "tier": clampi(tier, 1, 4), "reward": reward})
+	if toast.is_empty():
+		_next_toast()
+
+
+func _announce() -> void:
+	if menu or results or challenge < 0 or challenge >= ROWS.size():
+		return
+	for tier in range(maxi(held, _announced) + 1, mini(medal, 4) + 1):
+		_announced = tier
+		var heading := "Tutorial: %s" % NAMES[tier] if challenge == 0 \
+				else "Challenge %d: %s" % [challenge + 1, NAMES[tier]]
+		var reward := reward_name(tier)
+		var copy := reward
+		if tier == 1:
+			if challenge == ROWS.size() - 1:
+				copy = "You've earned the Fists of Bronze!"
+			else:
+				copy = UNLOCK_COPY
+		elif reward.is_empty():
+			copy = "%s Reward" % NAMES[tier]
+		push_toast(heading, copy, tier, reward)
+
+
+func _next_toast() -> void:
+	toast = {} if toasts.is_empty() else toasts.pop_front()
+	toast_age = 0.0
+
+
+func advance_toasts(delta: float) -> void:
+	if toast.is_empty():
+		return
+	toast_age += delta
+	if toast_age >= TOAST_IN + TOAST_HOLD + TOAST_OUT:
+		_next_toast()
+
+
+## Horizontal distance of the card from its resting place.
+func toast_offset() -> float:
+	if toast_age < TOAST_IN:
+		return TOAST_TRAVEL * pow(1.0 - toast_age / TOAST_IN, 3)
+	var out := clampf((toast_age - TOAST_IN - TOAST_HOLD) / TOAST_OUT, 0, 1)
+	return TOAST_TRAVEL * out * out * out
+
+
+func reward_name(tier: int) -> String:
+	if tier < 2 or tier > 4 or challenge < 0 or challenge >= REWARDS.size():
+		return ""
+	return REWARDS[challenge][tier - 2]
+
+
+## State of the well for tier 1..4: &"new", &"owned" or &"locked".
+func well_state(tier: int) -> StringName:
+	if tier <= held:
+		return &"owned"
+	return &"new" if tier <= medal else &"locked"
+
+
+## True once Statistics has lifted to make room for the wells. S 631 and 1053 s
+## (Bronze) and 533 s (nothing) show no wells, so they need a reward to show.
+func rewards_open() -> bool:
+	return results and page == Page.STATISTICS and page_age >= REWARDS_HOLD and won_reward()
+
+
+func won_reward() -> bool:
+	return medal > maxi(held, 1)
 
 
 func _physics_process(dt: float) -> void:
-	if not _notice.is_empty():
-		_notice.left -= dt
-		if _notice.left <= 0:
-			_notice = {}
 	if combo_anchor.is_finite() and combo > 0:
 		combo_age += dt
 	elif combo_marker != 1 and combo > 0:
@@ -179,11 +308,6 @@ func _draw() -> void:
 				combo_badge_alpha(combo_age) if (combo_anchor.is_finite() or target_popup) else 1.0)
 	if _score_left[0] > 0 and not launch_strip:
 		_heading("Score!", Vector2(206, 104), 41, Color.WHITE)
-	if not _notice.is_empty() and not results:
-		_panel(Rect2(737, 537, 530, 180))
-		_heading_left(_notice.title, Vector2(769, 567), 34)
-		_fist(Vector2(811, 638), _notice.tier, 2.4)
-		draw_multiline_string(_bold, Vector2(878, 634), _notice.text, 0, 360, Prompts.TV.BODY, -1, INK)
 	if results:
 		match page:
 			Page.RESULTS: _results()
@@ -191,6 +315,8 @@ func _draw() -> void:
 			Page.AGAIN: _again()
 	elif not title.is_empty():
 		_lesson()
+	if not toast.is_empty():
+		_draw_toast()
 
 
 func _enemy_bar() -> void:
@@ -267,8 +393,10 @@ func _panel(rect: Rect2, tail := false, tail_left := false) -> void:
 		draw_rect(Rect2(face.position + Vector2(0, i * face.size.y / 96), Vector2(face.size.x, face.size.y / 96 + .25)), tint)
 
 
-func _heading_left(text: String, at: Vector2, height: int) -> void:
-	_heading(text, at + Vector2(_bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x * .33, 0), height)
+# The result panel slides, and headings set their own transform.
+func _heading(text: String, center: Vector2, height := 36, color := BERRY) -> void:
+	super(text, center + _shift, height, color)
+	draw_set_transform(_shift * size / BASE, 0, size / BASE)
 
 
 func _lesson() -> void:
@@ -287,9 +415,24 @@ func _lesson() -> void:
 	Prompts.draw(self, pads, &"lesson", Vector2(center, 630), Prompts.TV.PROMPT, 411)
 
 
-func _results() -> void:
+func _result_panel() -> void:
 	draw_rect(Prompts.TV.BLEED, Color(0, 0, 0, .35))
+	if page == Page.RESULTS:
+		# The card drops in from above.
+		_shift.y = -630.0 * pow(1.0 - clampf(page_age / PANEL_IN, 0, 1), 3)
+	elif rewards_open():
+		_shift.y = -LIFT * smoothstep(0, REVEAL, page_age - REWARDS_HOLD)
+	draw_set_transform(_shift * size / BASE, 0, size / BASE)
 	_panel(Rect2(268, 90, 744, 540))
+
+
+func _end_panel() -> void:
+	_shift = Vector2.ZERO
+	draw_set_transform(Vector2.ZERO, 0, size / BASE)
+
+
+func _results() -> void:
+	_result_panel()
 	_heading("Results", Vector2(640, 146), 43)
 	if not tutorial:
 		_heading("Score", Vector2(504, 205), 32, Color.WHITE)
@@ -302,15 +445,15 @@ func _results() -> void:
 	if medal:
 		draw_string(_bold, Vector2(270, 332), "You've earned the Fists of %s!" % NAMES[medal], 1, 740, Prompts.TV.BODY, INK)
 		_fist(Vector2(640, 403), medal, 3)
-	if unlocked_next:
-		draw_string(_bold, Vector2(270, 476), "You unlocked the next challenge!", 1, 740, Prompts.TV.BODY, INK)
+		if held == 0 and challenge >= 0 and challenge < ROWS.size() - 1:
+			draw_string(_bold, Vector2(270, 476), UNLOCK_COPY, 1, 740, Prompts.TV.BODY, INK)
 	Prompts.draw(self, pads, &"ok", Vector2(860, 591))
+	_end_panel()
 
 
 ## S 630 s. This run's counts, not the best run's.
 func _run_statistics() -> void:
-	draw_rect(Prompts.TV.BLEED, Color(0, 0, 0, .35))
-	_panel(Rect2(268, 90, 744, 540))
+	_result_panel()
 	_heading("Statistics", Vector2(640, 160), 43)
 	var y := 244
 	for label: String in run_statistics:
@@ -319,7 +462,96 @@ func _run_statistics() -> void:
 		for j in digits.length():
 			_digit(digits[j], 878 - 18 * (digits.length() - 1 - j), y - 8)
 		y += 43
+	if rewards_open():
+		_wells()
 	Prompts.draw(self, pads, &"lesson", Vector2(790, 591))
+	_end_panel()
+
+
+func _wells() -> void:
+	_heading("Rewards", Vector2(640, 415), 30)
+	var won := PackedStringArray()
+	for i in 4:
+		var tier := i + 1
+		var state := well_state(tier)
+		# Wells are given in screen space. Undo the panel's lift.
+		var step := (WELLS.size.x - WELL_WIDTH) / 3.0
+		var well := Rect2(WELLS.position + Vector2(step * i, LIFT), Vector2(WELL_WIDTH, WELLS.size.y))
+		var box := StyleBoxFlat.new()
+		box.set_corner_radius_all(14)
+		box.set_border_width_all(3)
+		box.bg_color = Color("c9860f") if state == &"locked" else Color("fff7a8")
+		box.border_color = Color(1, 1, .7, .7)
+		if state == &"new":
+			box.border_color = BERRY
+			box.set_border_width_all(5)
+			box.shadow_color = Color(1, 1, .8, .5 + .3 * sin(_pulse))
+			box.shadow_size = 10
+		draw_style_box(box, well)
+		var middle := well.get_center() - Vector2(0, 10)
+		if state == &"locked":
+			_padlock(middle)
+		else:
+			_reward_icon(middle, tier, reward_name(tier))
+		draw_string(_bold, Vector2(well.position.x, well.end.y - 6), NAMES[tier], 1, well.size.x, 18, INK)
+		if state == &"new" and not reward_name(tier).is_empty():
+			won.append(reward_name(tier))
+	# One centred list: long names do not fit under a single well.
+	var names := "  \u00b7  ".join(won)
+	var font_size := 22
+	while font_size > 12 and _bold.get_string_size(names, 0, -1, font_size).x > 700:
+		font_size -= 1
+	draw_string(_bold, Vector2(290, 556), names, 1, 700, font_size, INK)
+
+
+func _draw_toast() -> void:
+	var at := TOAST.position + Vector2(toast_offset(), 0)
+	_panel(Rect2(at, TOAST.size))
+	var font_size := 34
+	draw_set_transform((at + Vector2(32, 44)) * size / BASE, 0, size / BASE * Vector2(.66, 1))
+	draw_string_outline(_bold, Vector2.ZERO, toast.title, 0, -1, font_size, 5, Color.WHITE)
+	draw_string(_bold, Vector2.ZERO, toast.title, 0, -1, font_size, BERRY)
+	draw_set_transform(Vector2.ZERO, 0, size / BASE)
+	_reward_icon(at + Vector2(76, 101), toast.tier, toast.reward, 1.25)
+	draw_multiline_string(_bold, at + Vector2(141, 90), toast.copy, 0, 350, Prompts.TV.BODY, 3, INK)
+
+
+# A sticker of the unlock: a head, a jacket, or the fist when neither fits.
+func _reward_icon(at: Vector2, tier: int, reward: String, factor := 1.0) -> void:
+	if reward.is_empty():
+		_fist(at, tier, 2.3 * factor)
+		return
+	var cloth := Color("34251f")
+	for entry in [["Fishing", "6f6428"], ["Blue", "3057a8"], ["White", "e9e4da"], ["Spring", "5f9a48"],
+			["Party", "b23a86"], ["Apprentice", "a96b32"], ["Cobra", "7a8a22"], ["Frog", "4f9b34"],
+			["Lobster", "c4321f"]]:
+		if entry[0] in reward:
+			cloth = Color(entry[1])
+	draw_set_transform((at + _shift) * size / BASE, 0, size / BASE * factor)
+	if "Figure" in reward or "Head" in reward or "Hair" in reward:
+		draw_circle(Vector2(0, 2), 25, Color.WHITE, true, -1, true)
+		draw_circle(Vector2(0, 2), 22, Color("d9a066"), true, -1, true)
+		draw_circle(Vector2(0, -20), 11, cloth, true, -1, true)
+		for x in [-8, 8]:
+			draw_circle(Vector2(x, 0), 3, INK, true, -1, true)
+		if not "Hair" in reward:
+			draw_colored_polygon(PackedVector2Array([Vector2(-12, 11), Vector2(12, 11), Vector2(0, 30)]), cloth)
+	else:
+		var jacket := PackedVector2Array([Vector2(-13, -27), Vector2(0, -18), Vector2(13, -27),
+				Vector2(31, -13), Vector2(25, 9), Vector2(17, 5), Vector2(20, 28), Vector2(-20, 28),
+				Vector2(-17, 5), Vector2(-25, 9), Vector2(-31, -13)])
+		draw_colored_polygon(jacket, cloth)
+		jacket.append(jacket[0])
+		draw_polyline(jacket, Color.WHITE, 3, true)
+		draw_line(Vector2(0, -18), Vector2(0, 28), cloth.lightened(.45), 3, true)
+	draw_set_transform(_shift * size / BASE, 0, size / BASE)
+
+
+func _padlock(at: Vector2) -> void:
+	var metal := Color("7a4d08")
+	draw_arc(at + Vector2(0, -6), 11, PI, TAU, 16, metal, 6, true)
+	draw_rect(Rect2(at + Vector2(-17, -6), Vector2(34, 27)), metal)
+	draw_circle(at + Vector2(0, 7), 4, Color("eeb12a"), true, -1, true)
 
 
 ## S 535 s. The focused line is orange.

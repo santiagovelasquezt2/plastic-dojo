@@ -254,8 +254,6 @@ func _award(points: int) -> void:
 	medal = medal_for(mode, score)
 	if medal > previous_medal:
 		get_node("/root/Voices").award(medal)
-		arena.hud.announce(mode, medal, previous_medal == Medal.NONE and mode < Mode.JUGGLING
-				and not Progress.unlocked(mode + 1, menu.awards))
 	longest_combo = maxi(longest_combo, combo)
 	_combo_time = .65
 	arena.hud.set_score(1, score)
@@ -276,8 +274,6 @@ func _end() -> void:
 		Mode.ACROBATICS:
 			run = {"Platforms Grabbed": platforms, "Longest Combo": longest_combo}
 	arena.hud.run_statistics = run
-	arena.hud.unlocked_next = medal > Medal.NONE and mode < Mode.JUGGLING \
-			and not Progress.unlocked(mode + 1, menu.awards)
 	if score >= menu.records.get(mode, 0):
 		menu.records[mode] = score
 		menu.statistics[mode] = run
