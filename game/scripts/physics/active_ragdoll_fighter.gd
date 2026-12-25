@@ -313,6 +313,10 @@ var _rs := Vector2.ZERO
 var _sticks_tick := -1
 # Left-stick posture of a standing body: x leans, y stretches or crouches.
 const POSTURE_TAU := 0.06
+# F 364-390 s: raised hands stand the body tall, hips .52 H. Low hands take them
+# .34 m down from there.
+const POSE_STAND := 0.10
+const POSE_DIP := 0.8  # of POSTURE_DOWN
 const DIP_TAU := 0.015  # the hips trail the hands by a frame or two
 const POSTURE_LEAN := deg_to_rad(30.0)
 const POSTURE_CROUCH_LEAN := deg_to_rad(10.0)
@@ -716,7 +720,7 @@ func _posture_tick(dt: float) -> void:
 	if _sticks_live() and takes_posture() and is_zero_approx(_axis):
 		target = Vector2(clampf(_ls.x / InputMapping.C_WALK_ON, -1, 1), _ls.y) * POSTURE_LS
 	elif _dips():
-		target.y = -_hands_low(_ls.y, _rs.y)
+		target.y = lerpf(1.0, -POSE_DIP, _hands_low(_ls.y, _rs.y))
 		tau = DIP_TAU
 	# T 77.00-77.55 s. The legs stay nearly straight under a staff, turning or not.
 	if _has_staff() and _sticks_live() and target.y >= 0 and takes_posture() and is_zero_approx(_axis):
@@ -738,7 +742,7 @@ func _dips() -> bool:
 ## on the planks take the hips down .20 H, one hand low takes them part way and
 ## level or raised hands leave them up.
 static func _hands_low(a: float, b: float) -> float:
-	return clampf(-(.65 * minf(a, b) + .35 * maxf(a, b)), 0, 1)
+	return clampf(-(.85 * minf(a, b) + .15 * maxf(a, b)), 0, 1)
 
 
 ## Only a free standing or strolling body bends to the stick. Strikes, hits and
@@ -751,7 +755,9 @@ func _posing_stance() -> bool:
 func _posture_height() -> float:
 	if not _posing_stance():
 		return 0.0
-	return _posture.y * ((STAFF_STAND if _has_staff() else POSTURE_UP) if _posture.y > 0 else POSTURE_DOWN)
+	if _posture.y <= 0:
+		return _posture.y * POSTURE_DOWN
+	return _posture.y * (STAFF_STAND if _has_staff() else POSE_STAND if free_pose else POSTURE_UP)
 
 
 # Bend the oriented motor targets. The joints still do all the moving.

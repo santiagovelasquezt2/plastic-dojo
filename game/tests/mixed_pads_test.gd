@@ -260,7 +260,7 @@ func _bindings() -> void:
 					_check(pads.get_move(0).is_zero_approx() and pads.get_sweep(0).is_zero_approx(), reason + " drift")
 					pads.simulate_motion(5, JOY_AXIS_LEFT_X, radius + .02)
 					pads.simulate_motion(5, JOY_AXIS_RIGHT_Y, radius + .02)
-					_check(pads.get_move(0).x > 0 and pads.get_aim(0).y < 0, reason + " deadzone")
+					_check(pads.get_move(0).x > 0 and pads.get_sweep(0).y < 0 and pads.get_aim(0) == pads.get_move(0), reason + " deadzone")
 				pads.simulate_motion(5, JOY_AXIS_RIGHT_Y, 0)
 				pads.simulate_motion(5, JOY_AXIS_RIGHT_X, -1)
 				for axis in [JOY_AXIS_TRIGGER_RIGHT, JOY_AXIS_TRIGGER_LEFT]:

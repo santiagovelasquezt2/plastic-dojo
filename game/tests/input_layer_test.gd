@@ -224,7 +224,10 @@ func _analog() -> void:
 				var aim := pads.get_sweep(0)
 				_check(move.distance_to(direction * pow(ratio, 1.5)) < .00001, label + " move")
 				_check(aim.distance_to(direction * pow(ratio, 1.05)) < .00001, label + " sweep")
-				_check(pads.get_aim(0).distance_to(aim) < .00001, label + " right aim")
+				# Reference cards: "AIM with the left stick". The right one aims alone.
+				_check(pads.get_aim(0).distance_to(move) < .00001, label + " left aims first")
+				_stick(5, false, Vector2.ZERO)
+				_check(pads.get_aim(0).distance_to(aim) < .00001, label + " right aims alone")
 		_stick(5, true, Vector2.ZERO)
 		for x in [-1.0, -.851, -.85, -.5, 0, .5, .85, .851, 1.0]:
 			_stick(5, false, Vector2(x, 0))
