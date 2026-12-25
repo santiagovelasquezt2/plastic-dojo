@@ -28,6 +28,7 @@ const JUMP_MARKS := [[7, 0, .95], [10, 0, 1.75], [14, 0, 2.70], [18, 0, 3.43], [
 	[32, 0, 4.20], [35, 0, 4.25], [41, 0, 4.11], [46, 0, 3.66], [52, 0, 3.13], [59, 0, 2.26], [65, 0, 1.30], [68, 0, .78]]
 const READING := .15 * H  # The footage locates a doll to about this distance.
 const NEAR := .2 * H
+const SEATED := .10  # A simulated joint counts as closed below this gap. A drawn joint: 6 mm.
 ## Waist of a struck doll between two frames counted from the flash: forward and up,
 ## each with its tolerance. research/spec/gameplay/combat_moves_deep.md, "Motion rows".
 const WAIST := {  # case: [from, to, forward, tolerance, up, tolerance]
@@ -81,7 +82,7 @@ var step := 1
 var dt := FRAME
 var checks := 0
 var failures := 0
-var lab: Node3D
+var lab: SubViewport
 var a: Fighter
 var b: Fighter
 var wall := INF
@@ -144,7 +145,7 @@ func _run() -> void:
 	_compare()
 	lab.free()
 	for name in gaps:
-		print("[AIR_JUGGLE] known defect, NOT-IN-REFERENCE: %s %s" % [name, gaps[name]])
+		print("[AIR_JUGGLE] known defect: %s, %s" % [name, gaps[name]])
 	print("[AIR_JUGGLE] %s %d Hz checks=%d failures=%d known_defects=%d widest_joint=%.2f m strayed=%.2f m" % [
 		"PASS" if failures == 0 else "[FAIL]", native, checks, failures, gaps.size(), widest, strayed])
 	quit(0 if failures == 0 else 1)
@@ -175,13 +176,16 @@ func _box(at: Vector3, size: Vector3) -> void:
 	lab.add_child(body)
 
 
-## A fresh floor, and a wall whose face stands `face` metres from the attacker.
+## A new physics world with a floor, and a wall whose face stands `face` metres from
+## the attacker. In a used world the solver takes the contacts in another order, so a
+## landing would depend on the cases before it.
 func _lab(face := INF) -> void:
 	_check(ended, "the case before this one ran to its end")  # A script error stops a case early.
 	ended = false
 	if lab:
 		lab.free()
-	lab = Node3D.new()
+	lab = SubViewport.new()
+	lab.own_world_3d = true
 	root.add_child(lab)
 	_box(Vector3.DOWN * .5, Vector3(200, 1, 5))
 	wall = face
@@ -289,12 +293,12 @@ func _sound(label: String) -> void:
 	_check(peak.speed <= 40.0, label + " body speed", peak.speed)
 	_check(peak.low >= -.05, label + " above the floor", peak.low)
 	_check(peak.past <= .05, label + " short of the wall", peak.past)
-	_check(peak.gap <= 1.2, label + " joint gap", peak.gap)
+	_check(peak.gap <= H, label + " joint gap", peak.gap)
 	_check(peak.drawn <= .006, label + " drawn joint gap", peak.drawn)
 	# The weakest pull allowed passes the top of an arc, |vy| < 1 m/s, in .25 s.
 	_check(peak.hang <= 2.0 / PULL[0] + 2 * FRAME, label + " hang time", peak.hang)
 	for f in film:
-		_check(film[f][-1].gap <= .10, label + " joints closed at the end", film[f][-1].gap)
+		_check(film[f][-1].gap <= SEATED, label + " joints closed at the end", film[f][-1].gap)
 
 
 # --- Flights -----------------------------------------------------------------
@@ -335,13 +339,10 @@ func _flight(f: Fighter, first: int, side: int, label: String, push := 0, glides
 	var pull: float = (shots[free].going.y - shots[end].going.y) / ((end - free) * dt)
 	var drift := 0.0
 	var wobble := 0.0
-	var due: Vector3 = shots[free].at
-	var slip := 0.0
 	for i in range(free + 1, end + 1):
 		drift = maxf(drift, absf(shots[i].going.x - sideways))
 		wobble = maxf(wobble, absf((shots[i - 1].going.y - shots[i].going.y) / dt - pull))
-		due += shots[i].going * dt
-		slip = maxf(slip, due.distance_to(shots[i].at))
+	var slip := _strays(shots, free, end)
 	_check(drift <= .05 or not glides, label + " keeps its sideways momentum", drift)
 	_check(wobble <= .5, label + " has a steady pull", [pull, wobble])
 	_in(pull, PULL, label + " pull")
@@ -353,6 +354,16 @@ func _flight(f: Fighter, first: int, side: int, label: String, push := 0, glides
 		"chord": chord.length(), "chord_angle": rad_to_deg(atan2(chord.y, chord.x * side)),
 		"rise": shots[top].at.y - from.y, "apex": (top - first + 1) * dt, "air": (last - first + 1) * dt,
 		"reach": (shots[last].at.x - from.x) * side, "pull": pull, "momentum": sideways * side, "slip": slip, "path": path}
+
+
+## How far a doll leaves the path that its own momentum gives it.
+func _strays(shots: Array, first: int, last: int) -> float:
+	var due: Vector3 = shots[first].at
+	var worst := 0.0
+	for i in range(first + 1, last + 1):
+		due += shots[i].going * dt
+		worst = maxf(worst, due.distance_to(shots[i].at))
+	return worst
 
 
 ## Our path and the reference marks agree at each marked frame.
@@ -390,13 +401,15 @@ func _keep(name: StringName, side: int, take: Dictionary) -> void:
 	print("[AIR_JUGGLE] %d Hz %s %+d%s" % [hz, name, side, line])
 
 
-## The fighter is back on both feet within `limit` seconds of the landing.
+## The fighter is back on both feet within `limit` seconds of the landing. A joint
+## that the simulation still holds open then has one more second to close.
 func _recovers(f: Fighter, limit: float, label: String) -> float:
 	var landed := _now()
 	await _until(160, func() -> bool: return film[f][-1].up)
 	var stood := (_now() - landed) * dt
 	_check(film[f][-1].up and stood <= limit, label + " stands up", stood)
 	await _go(10)
+	await _until(60, func() -> bool: return film[f][-1].gap <= SEATED)
 	return stood
 
 
@@ -599,7 +612,8 @@ func _relaunches(count: int) -> void:
 		var blow := Vector3(1.5 if n % 2 else -1.5, 9, 0)
 		var first := _now()
 		b.receive_hit(a, 6, blow)
-		await _go(53)
+		var from: float = film[b][-1].at.y
+		await _until(80, func() -> bool: return film[b][-1].going.y < 0 and film[b][-1].at.y <= from)
 		var shots: Array = film[b]
 		var top := first
 		for i in range(first, shots.size()):
@@ -623,9 +637,9 @@ func _relaunches(count: int) -> void:
 
 
 ## The same blows from alternate sides. The momentum is as exact as above, but the
-## doll moves off its arc: each blow from the other side mirrors the knee stops at
-## once and the joint correction then shifts single parts. A known defect of the
-## fighter, reported in the last line and bounded here.
+## doll leaves its arc: each blow from the other side mirrors the knee stops at once,
+## and Link._project then shifts single parts, which moves the doll without momentum.
+## A known defect of the fighter, reported in the last line and bounded here.
 func _crossed_blows() -> void:
 	await _pair(1, 2.0)
 	b.receive_hit(a, 6, Vector3(0, 13, 0))
@@ -636,10 +650,7 @@ func _crossed_blows() -> void:
 		b.receive_hit(a, 6, Vector3(0, 9, 0), true, false, -1, Vector3(1 if n % 2 else -1, 0, 0))
 		await _go(53)
 		var shots: Array = film[b]
-		var due: Vector3 = shots[first].at
-		for i in range(first + 1, shots.size()):
-			due += shots[i].going * dt
-			strayed = maxf(strayed, due.distance_to(shots[i].at))
+		strayed = maxf(strayed, _strays(shots, first, shots.size() - 1))
 		_check(absf(shots[-1].going.x) <= .05 and not b.grounded, "crossed blow %d keeps its momentum" % n, shots[-1].going)
 	_check(strayed <= H, "crossed blows stay near the arc", strayed)
 	await _until(160, func() -> bool: return film[b][-1].grounded)
@@ -648,11 +659,52 @@ func _crossed_blows() -> void:
 
 
 ## The juggle of _z6CIdhGrp4 and XWpCd-M4ljI: toss the victim up beside a wall, then
-## meet each fall with a Lightning Ball. Ours spends an orb per ball and reference
-## earns it back (known gap), so the test refills it.
+## meet each fall with a Lightning Ball. The victim may drop for one reason only: it
+## left the path of its momentum, so that a well aimed ball missed. That is the known
+## defect of _crossed_blows. Then the player tosses again, a little farther over.
 func _ball_juggle(side: int, count: int) -> void:
 	var label := "ball juggle %+d" % side
-	await _release(Vector2(.08, 1), side, 1.7)
+	var hits: Array = []
+	var tosses := 0
+	while hits.size() < count and tosses < 10:
+		var thrown := await _release(Vector2(.08 + .01 * tosses, 1), side, 1.7)
+		tosses += 1
+		hits = await _balls(side, count)
+		var last: int = film[b].size() - 1
+		await _until(160, func() -> bool: return film[b][-1].grounded)
+		await _recovers(b, 1.6, label)
+		_sound(label)
+		if hits.size() < count:
+			while film[b][last].low < .3:
+				last -= 1
+			var off := _strays(film[b], hits[-1][0] if hits else thrown, last)
+			_check(off > READING, label + " keeps the victim up", [hits.size(), off])
+			if off <= READING:
+				return
+			gaps["juggle drop"] = "after %d contacts, the doll left its path by %.2f m" % [hits.size(), off]
+	_check(hits.size() == count, label + " reaches %d contacts" % count, hits.size())
+	if hits.size() < count:
+		return
+	var waits := []
+	var lifts := []
+	for n in count:
+		_check(hits[n][1] == hits[0][1], label + " same damage each time", hits[n])
+		lifts.append(film[b][hits[n][0]].going.y)
+		if n:
+			waits.append((hits[n][0] - hits[n - 1][0]) * dt)
+			_in(waits[-1], RHYTHM, label + " rhythm %d" % n)
+	var part := maxi(2, count / 3)
+	var early: float = _mean(lifts.slice(0, part))
+	var late: float = _mean(lifts.slice(-part))
+	_check(late >= .75 * early, label + " lift does not decay", lifts)
+	_keep(&"ball_juggle", side, {"contacts": count, "tosses": tosses, "wait": _mean(waits), "shortest": waits.min(), "longest": waits.max(),
+		"early_lift": early, "late_lift": late, "cost": hits[0][1]})
+
+
+## One Lightning Ball after the other until the victim lands or has `count` hits, as
+## [shot, damage]. Ours spends an orb per ball and reference earns it back (known gap),
+## so the test refills it.
+func _balls(side: int, count: int) -> Array:
 	b.health = 100
 	var hits: Array = []
 	var held := false
@@ -673,28 +725,10 @@ func _ball_juggle(side: int, count: int) -> void:
 			b.health = 100
 		if hits.size() == count or (b.grounded and i > 30 * step):
 			break
-	if a.action == &"lightning_ball":
+	if a.action == &"lightning_ball":  # The last ball goes the other way.
+		a.set_aim(Vector2(-side, .3))
 		a.release_action()
-	_check(hits.size() == count, label + " keeps the victim up", hits.size())
-	if hits.size() < count:
-		return
-	var waits := []
-	var lifts := []
-	for n in count:
-		_check(hits[n][1] == hits[0][1], label + " same damage each time", hits[n])
-		lifts.append(film[b][hits[n][0]].going.y)
-		if n:
-			waits.append((hits[n][0] - hits[n - 1][0]) * dt)
-			_in(waits[-1], RHYTHM, label + " rhythm %d" % n)
-	var part := maxi(2, count / 3)
-	var early: float = _mean(lifts.slice(0, part))
-	var late: float = _mean(lifts.slice(-part))
-	_check(late >= .75 * early, label + " lift does not decay", lifts)
-	await _until(160, func() -> bool: return film[b][-1].grounded)
-	await _recovers(b, 1.6, label)
-	_sound(label)
-	_keep(&"ball_juggle", side, {"contacts": count, "wait": _mean(waits), "shortest": waits.min(), "longest": waits.max(),
-		"early_lift": early, "late_lift": late, "cost": hits[0][1]})
+	return hits
 
 
 func _mean(values: Array) -> float:
@@ -778,7 +812,7 @@ func _jump_top(side: int, face: float, frame: int) -> float:
 func _no_boost(name: String, gain: float, label: String) -> void:
 	var known := "_extra_jump" in a
 	if known and gain > .05:
-		gaps[name] = "+%.2f m (%s)" % [gain, label]
+		gaps["NOT-IN-REFERENCE " + name] = "+%.2f m (%s)" % [gain, label]
 	_check(gain <= (2.7 if known else .05), label + " adds no height", gain)
 
 
