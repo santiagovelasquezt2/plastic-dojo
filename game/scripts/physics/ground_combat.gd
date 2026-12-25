@@ -227,24 +227,25 @@ static func sling(t: float, aim: float, hold: Array[float], stride: float) -> Ar
 	# The motors follow about three ticks late, so the draw is aimed early and
 	# past the measured pose to peak on time inside the window.
 	var draw := smoothstep(-2, 2, t)
+	var split := smoothstep(-2, 0, t)  # the legs open first
 	var step := stride * smoothstep(-1, 1, t) * (1 - smoothstep(1, 4, t))
 	t -= SLING_CAST
-	var cast := smoothstep(3.6, 6.5, t)
+	var cast := smoothstep(4, 6.6, t)
 	var after := smoothstep(8, 12, t)
 	var knee := smoothstep(8, 12, t) * (1 - smoothstep(14, 20, t))
 	var settle := smoothstep(18, 30, t)
-	var drive := smoothstep(2.5, 5.5, t)
+	var drive := smoothstep(2.2, 5.5, t)
 	var rise := smoothstep(10, 13, t)  # rAC 4013-4016: down to five ticks after the release, upright by eight
-	var pitch := (60 * draw - 104 * drive) * (1 - rise) + 35 * rise * (1 - smoothstep(15, 21, t))
+	var pitch := (48 * draw - 92 * drive) * (1 - rise) + 35 * rise * (1 - smoothstep(15, 21, t))
 	# rAC 4008-4022: chin down from the release to +5, level by +8, then a second, weaker nod.
 	# The neck trails by about four ticks and wraps the long way if aimed past -120.
-	var nod := 20 * draw - 110 * smoothstep(1, 4, t)
+	var nod := 26 * draw - 104 * smoothstep(3, 6, t)
 	var lift := 160 * smoothstep(9, 12, t) * (1 - smoothstep(15, 19, t))
 	var head := nod * (1 - smoothstep(7, 10, t)) + lift - 110 * smoothstep(17, 21, t) * (1 - settle)
 	# The elbow stays high behind the load. Past the release the arm drops
 	# to a level reach while the other fist comes back to the chest.
-	var upper := lerpf(lerpf(hold[0], -92, draw), -186 + aim * .5, cast)
-	var lower := lerpf(lerpf(hold[1], -88, draw), -274 + aim * .5, cast)
+	var upper := lerpf(lerpf(hold[0], -98, draw), -186 + aim * .5, cast)
+	var lower := lerpf(lerpf(hold[1], -72, draw), -274 + aim * .5, cast)
 	if t > 8:
 		upper = lerpf(lerpf(174 + aim * .5, 88 + aim, after), 43, settle)
 		lower = lerpf(86 + aim * .5, 84 + aim, after) + 40 * settle
@@ -252,13 +253,13 @@ static func sling(t: float, aim: float, hold: Array[float], stride: float) -> Ar
 	var rear_lower := lerpf(lerpf(hold[3], 194, draw), 112 + aim * .5, cast)
 	rear_upper = lerpf(rear_upper, lerpf(-46, -5, settle), after)
 	rear_lower = lerpf(rear_lower, lerpf(62, 129, settle), after)
-	var thigh := lerpf(34, 104, draw) - 52 * smoothstep(5, 8, t) + 72 * knee
+	var thigh := lerpf(34, 150, split) - 98 * smoothstep(4, 8, t) + 72 * knee
 	# The rear foot has to clear the floor to get back under the draw.
 	# Its knee only bends back, so the shin is never aimed ahead of the thigh.
-	var back := 30 * stride * draw * (1 - smoothstep(3, 6, t))
-	var shin := lerpf(-10, 36, draw) - 70 * smoothstep(5, 9, t) - 12 * knee
+	var back := 30 * stride * split * (1 - smoothstep(3, 6, t))
+	var shin := lerpf(-10, 50, split) - 84 * smoothstep(5, 9, t) - 12 * knee
 	return [pitch * .4, pitch, head, rear_upper, rear_lower,
-		lerpf(3, -54, draw) - back + 52 * settle, lerpf(-30, -56, draw) - back - 45 * step + 26 * settle,
+		lerpf(3, -62, split) - back + 52 * settle, lerpf(-30, -56, split) - back - 45 * step + 26 * settle,
 		upper, lower, lerpf(thigh, 34, settle), lerpf(shin, -6, settle)]
 
 
