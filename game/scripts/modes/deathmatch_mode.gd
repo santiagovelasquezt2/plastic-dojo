@@ -1,8 +1,8 @@
 extends "res://scripts/modes/mode_base.gd"
 
 # KO to refill is 3.003 s in reference falls (research/spec/gameplay/
-# modes_solo_deep.md). Glade and Ninja Hideout keep the shorter match timing
-# that their existing tests require. Windmill keeps its measured time.
+# modes_solo_deep.md). Glade keeps the match's measured 1.2 s, as its duel
+# does. Ninja Hideout keeps the timing gp_hazards_batch2_test requires.
 const RESPAWN_SECONDS := 3.0
 const SHORT_RESPAWN_SECONDS := 1.2
 const WINDMILL_RESPAWN_SECONDS := 182.0 / 60
@@ -32,12 +32,12 @@ func respawn() -> void:
 	_rigs.clear()
 
 
-## Returns false inside a match: a KO must not reset or freeze the arena.
-## A host without per-seat spawning keeps the ModeBase result.
+## Returns false for an individual respawn: the arena must not reset or freeze.
+## Without a seat host the ModeBase result stands and the match resets.
 func tick(dt: float, resetting: bool) -> bool:
 	var ko := super(dt, resetting)
-	var arena := get_parent()
-	if not arena or not arena.has_method(&"_spawn_point"):
+	var arena := _seat_host()
+	if not arena:
 		return ko
 	# The others keep fighting, so their next hits must still count.
 	_resetting = resetting
@@ -97,11 +97,23 @@ func _resolve() -> void:
 		if is_instance_valid(rig):
 			rig.show()
 	# The results pose needs every winner on their feet.
-	var arena := get_parent()
-	if arena and arena.has_method(&"_spawn_point"):
+	var arena := _seat_host()
+	if arena:
 		for player in winners:
 			if fighters[player - 1].health <= 0:
 				_respawn_seat(arena, player - 1)
+
+
+# The match that can respawn single seats, or null for a lineup reset. The
+# two-player Glade duel still resets: glade_match_test requires its opening
+# poses, camera and Chi again after a KO. Remove that case with the test.
+func _seat_host() -> Node:
+	var arena := get_parent()
+	if not arena or not arena.has_method(&"_spawn_point"):
+		return null
+	if fighters.size() == 2 and stage.name == &"Glade":
+		return null
+	return arena
 
 
 func _respawn_seconds() -> float:

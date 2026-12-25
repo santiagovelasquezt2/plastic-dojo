@@ -29,6 +29,7 @@ func _run() -> void:
 	_check(hz in [60, 120], "physics rate", hz)
 	await physics_frame
 	await _continuity()
+	await _duels()
 	await _delays()
 	await _credit()
 	await _sudden_death()
@@ -170,6 +171,28 @@ func _continuity() -> void:
 	await _wait(.1)
 	_check(arena.fighters[1].spawn_shield == 0 and arena.fighters[1].get_node("FighterP2").visible,
 			"attack ends shield and blink")
+	arena.free()
+
+
+func _duels() -> void:
+	# The Glade duel keeps the match's lineup reset (see _seat_host).
+	var arena: Arena = await _arena(2)
+	var survivor := arena.fighters[0].get_instance_id()
+	_hit(arena, 0, 1, 100)
+	await _step()
+	_check(arena._reset_delay > 0, "Glade duel queues a lineup reset", arena._reset_delay)
+	await _until_respawn(arena, 1)
+	_check(arena.fighters[0].get_instance_id() != survivor, "Glade duel resets both")
+	arena.free()
+
+	# Every other duel respawns one seat.
+	arena = await _arena(2, 60, PARK)
+	survivor = arena.fighters[0].get_instance_id()
+	_hit(arena, 0, 1, 100)
+	await _step()
+	_check(arena._reset_delay == 0, "other duels queue no reset", arena._reset_delay)
+	_check(await _until_respawn(arena, 1) >= 0 and arena.fighters[0].get_instance_id() == survivor,
+			"duel survivor kept")
 	arena.free()
 
 
