@@ -219,7 +219,7 @@ func _ko_to_reconverge(mode: String, game: Match) -> void:
 	_check(early > 0.08 and early < 0.13, mode + " the widen starts at once", early)
 	_check(_reversals(unknown, RESPAWN, GATHER) == 0, mode + " the widen has one direction")
 	var arrived := respawn
-	while share.call(arrived) < 0.9:
+	while arrived < roundi(GATHER * hz) and share.call(arrived) < 0.9:
 		arrived += 1
 	var seconds := float(arrived - respawn) / hz
 	_check(seconds > 0.55 and seconds < 0.90, mode + " the widen takes approximately 0.7 s", seconds)
