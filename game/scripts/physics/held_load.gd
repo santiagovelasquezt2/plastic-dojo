@@ -66,7 +66,7 @@ func tick(dt: float, stick: Vector2, agility := 1.0) -> void:
 ## across both hands. Out to one side and low it hangs: head down on the side of
 ## its head, upright on the side of its feet (4FBm7 225.0-226.6 s).
 static func hang(place: Vector2) -> float:
-	return -HANG * clampf(place.x / .55, -1, 1) * (1 - smoothstep(-.1, .5, place.y))
+	return -HANG * clampf(place.x / .55, -1, 1) * (1 - smoothstep(0, .6, place.y))
 
 
 ## Damage from the closing speed into a surface, m/s. The prototype caps
