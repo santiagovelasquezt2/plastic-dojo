@@ -29,6 +29,10 @@ const SHAKE_SPEC := {
 	&"ko": {"peak": 0.20, "axes": Vector2(0.60, 1), "hz": 7.5, "decay": 13.0},
 }
 const KO_SECONDS := 1.0
+# A duel eases out across the one-second mark, so the shot is back on the
+# survivor 1.75 s after the hit (ragdoll_physics_test). 3P and 4P shots cross
+# more of the stage and need the full hold to stay within the step limit.
+const KO_SECONDS_DUEL := 0.85
 const KO_ZOOM_SECONDS := 90.0 / 60.0
 const WINNER_HOLD := 30.0 / 60.0
 
@@ -340,7 +344,7 @@ func _impact(knockout: bool, fighter: Node3D) -> void:
 	var damage: int = subject.health - fighter.health
 	subject.health = fighter.health
 	if knockout:
-		subject.ko_left = KO_SECONDS + KO_BOX_RELEASE
+		subject.ko_left = _ko_focus()
 		# A second KO continues from the lens on screen instead of snapping it.
 		_ko_from = _ko_zoom()
 		# While pulled back, rebase at the depth on screen if tracking has since
@@ -427,6 +431,11 @@ func _ko_depth() -> float:
 	if zoom >= 1.0:
 		return _center.z / zoom
 	return maxf(_center.z, minf(_center.z, _ko_base) / zoom)
+
+
+# Seconds a KO'd body stays part of the shot, easing included.
+func _ko_focus() -> float:
+	return (KO_SECONDS_DUEL if _subjects.size() == 2 else KO_SECONDS) + KO_BOX_RELEASE
 
 
 func hold_winner() -> void:
@@ -518,7 +527,7 @@ func _physics_process(dt: float) -> void:
 		var out: bool = fighter.health <= 0
 		var lead := 1.0
 		if out:
-			lead -= smoothstep(0.0, KO_REACH_FADE, KO_SECONDS + KO_BOX_RELEASE - subject.ko_left)
+			lead -= smoothstep(0.0, KO_REACH_FADE, _ko_focus() - subject.ko_left)
 		var led := reach + LIVE_REACH * lead
 		var inside := Vector3(clampf(belt.x, origin - led, origin + led), maxf(belt.y, pit), belt.z)
 		var past := Vector2(belt.x - inside.x, belt.y - inside.y)
