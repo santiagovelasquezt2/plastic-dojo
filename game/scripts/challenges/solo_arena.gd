@@ -274,12 +274,11 @@ func tick(dt := 0.0) -> void:
 	_pose_input(0, axis)
 	if not _stances.is_empty() and (axis.length() > 0.05 or player.free_pose):
 		_stances[0].release()
-	if player.free_pose: # The stick moves the arms, as in Versus.
-		axis.x = 0
-	var running := absf(axis.x) > Actions.THRESHOLDS.x
+	var walk := 0.0 if player.free_pose else axis.x # The stick moves the arms, as in Versus.
+	var running := absf(walk) > Actions.THRESHOLDS.x
 	if pads.keyboard_direction(0).x == 0 and pads.keyboard_direction(1).x == 0:
-		running = pads.running(0, axis.x)
-	var movement := _walk_split(0, axis.x)
+		running = pads.running(0, walk)
+	var movement := _walk_split(0, walk)
 	player.set_move(movement, running and movement != 0.0)
 	player.set_sticks(axis, _right_stick(0, axis))
 	player.set_aim(_aim(0))
