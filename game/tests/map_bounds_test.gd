@@ -7,6 +7,8 @@ const STAGES := ["glade", "staring_forest", "village", "windmill",
 	"whale_restaurant", "lion_temple", "ninja_hideout", "city_park"]
 # Stages whose floor has an open end over water or a drop.
 const OPEN := ["whale_restaurant", "ninja_hideout"]
+# Solids carried by a one-way deck: both cliffs, both houses.
+const DECKED := {"ninja_hideout": [-8.0, 9.0], "city_park": [-9.0, 7.5]}
 
 var hz := 60
 var assertions := 0
@@ -40,6 +42,9 @@ func _run() -> void:
 		await _ticks(3)
 		for speed in [0.0, 25.0]:
 			await _tunnel(stage, label, speed)
+		if label in DECKED:
+			for x: float in DECKED[label]:
+				await _tunnel(stage, label, 25.0, x)
 		if label in OPEN:
 			await _side_fall(stage, label)
 		stage.free()
@@ -79,11 +84,11 @@ func _move(fighter: ActiveRagdollFighter, to: Vector3, velocity: Vector3) -> voi
 		part.linear_velocity = velocity
 
 
-func _tunnel(stage: Node3D, label: String, speed: float) -> void:
+func _tunnel(stage: Node3D, label: String, speed: float, at_x := INF) -> void:
 	var extent := _floor_extent(stage)
 	# Spawn columns are clear of the sail and the pendulum.
 	var column: float = stage.get_node("SpawnP1").global_position.x
-	var fighter := await _stand(stage, clampf(column, extent.x + 0.8, extent.y - 0.8))
+	var fighter := await _stand(stage, at_x if is_finite(at_x) else clampf(column, extent.x + 0.8, extent.y - 0.8))
 	var safe := fighter.pelvis.global_position
 	_move(fighter, safe + Vector3.DOWN * 3.2, Vector3.DOWN * speed)
 	await _ticks(roundi(0.6 * hz))
@@ -101,7 +106,11 @@ func _side_fall(stage: Node3D, label: String) -> void:
 	_move(fighter, Vector3(extent.y + 1.0, top, 0), Vector3.ZERO)
 	await _ticks(2)
 	_move(fighter, Vector3(extent.y + 1.0, top - 2.6, 0), Vector3(-6, -3, 0))
-	await _ticks(roundi(1.2 * hz))
+	# The Hideout cliff is 7 m from its top to the KO plane, partly down the face.
+	for _t in roundi(3.0 * hz):
+		if fighter.health == 0:
+			break
+		await physics_frame
 	_check(fighter.health == 0, "%s still KOs a legal side fall (hp=%d at=%s)" % [
 		label, fighter.health, fighter.pelvis.global_position])
 	fighter.free()

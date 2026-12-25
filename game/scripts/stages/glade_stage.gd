@@ -210,6 +210,11 @@ class Contacts:
 		if is_instance_valid(fighter.held_by):
 			return false
 		var safe := fighter._last_safe_pos
+		# The deck sweep can mark a body already inside the rock as standing.
+		# Whatever solid covers the safe point carries the fighter instead.
+		var cover := cast_support(space, safe + Vector3.UP * 12.0, safe, ActiveRagdollFighter.WORLD)
+		if not cover.is_empty():
+			safe.y = cover.position.y + fighter._rest[0].y
 		print("[FALL_RESCUE] fighter=%s from=%s to=%s" % [fighter.name, p, safe])
 		_stand_at(fighter, space, safe)
 		return true
