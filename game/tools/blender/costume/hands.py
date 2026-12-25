@@ -199,7 +199,7 @@ for args in [(0, '#977761'), (1, '#aeaaa9'), (2, '#4a3326'), (3, '#3f2a20', 'cuf
 
 
 # --- Hand_11: boxing glove ----------------------------------------------------
-def glove(piece, joint, turn, size=1.14, node=None):
+def glove(piece, joint, turn, size=1.14, node=None, spread=0):
     g = group(piece, joint)
     leather = bpy.data.materials.get('GloveLeather') or material('GloveLeather', '#7c3a26', .3)
     seam = bpy.data.materials.get('GloveSeam') or material('GloveSeam', '#4a1a14', .45)
@@ -207,9 +207,9 @@ def glove(piece, joint, turn, size=1.14, node=None):
     body = [sweep(g, 'Mitt', leather, [(0, 0, .050, .046, .044), (.004, -.004, .090, .068, .064),
                 (.012, -.010, .145, .090, .087), (.014, -.008, .195, .094, .089),
                 (.010, .010, .232, .078, .072), (.006, .026, .248, .044, .042)], steps=4, n=28),
-            sweep(g, 'Thumb', leather, [(-.040, .020, .070, .034), (-.102, .048, .112, .038),
-                (-.112, .058, .165, .035), (-.078, .062, .198, .027)], steps=4, n=16),
-            ball(g, 'ThumbTip', leather, (-.078, .062, .198), .027, 14)]
+            sweep(g, 'Thumb', leather, [(-.040, .020, .070, .034), (-.102-spread, .048, .112, .038),
+                (-.112-1.5*spread, .058, .165, .035), (-.078-1.2*spread, .062, .198, .027)], steps=4, n=16),
+            ball(g, 'ThumbTip', leather, (-.078-1.2*spread, .062, .198), .027, 14)]
     mitt = moulded(body, .0058, 3)
     made = regions(mitt, [], lambda x, y, z: 'leather', {'leather': leather})
     made.append(sweep(g, 'Cuff', band, [(0, 0, .016, .050, .048), (0, 0, .030, .057, .054),
@@ -231,7 +231,7 @@ def glove(piece, joint, turn, size=1.14, node=None):
 
 glove('Hand_11', 'HandL', aim((0, -1, 0), (0, 0, 1)))
 mirror('Hand_11', 'HandL', 'HandR')
-glove('Hand_11', 'Icon', aim((.86, -.42, .10), (0, -.2, -1)), 1.0, grid_frame())
+glove('Hand_11', 'Icon', aim((.86, -.42, .10), (0, -.2, -1)), 1.0, grid_frame(), .016)
 
 # --- Hand_06 worn: cloth wraps laid over the donor fist ----------------------
 # Mounted under the wrist ball (same origin as the hand) so that the fist stays.

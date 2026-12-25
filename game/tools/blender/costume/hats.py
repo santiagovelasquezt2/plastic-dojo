@@ -270,7 +270,28 @@ for mat, dz, dy, scale in ((pale, 0.0, 0.0, 1.0), (grey, -.055, -.012, .85), (gr
          (.278, .192+dy, .036+dz, .037*scale, .028), (.32, .196+dy, .032+dz, .029*scale, .024),
          (.329, .238+dy, .029+dz, .019*scale, .017), (.302, .252+dy, .027+dz, .005, .005)], outward,
          groove=.34)
-icon('Hair_08', -1.15)
+# The grid lays the hair out as one combed wave: a point on the left, long locks
+# falling from the ridge and a curl that rolls over on the right.
+wave = group('Hair_08', 'Icon')
+front = lambda p: Vector((.12*p.x, .25, 1)).normalized()
+RIDGE = [(-.20, .335), (-.10, .385), (.02, .372), (.14, .392), (.26, .372)]
+for k in range(13):
+    t = k/12
+    x0, y0 = -.17+.38*t, lerp(RIDGE, -.17+.38*t)
+    x1 = -.125+.27*t
+    drop = lerp([(0, .21), (.35, .115), (.5, .075), (.62, .105), (1, .20)], t)
+    mat = (pale, grey, pale, shade)[k % 4]
+    lock(wave, 'Wave', mat, [(x0+.03, y0+.004, -.05, .012, .01), (x0, y0-.02, .02, .024, .018),
+         (x0*.96, (y0+drop)/2+.05, .075-.02*(k % 2), .027, .02), (x1, drop+.05, .06, .022, .015),
+         (x1+.012, drop, .035, .003, .003)], front, n=14, groove=.4)
+for dz, scale, mat in ((.05, 1.0, pale), (.02, 1.18, grey), (-.02, 1.05, pale)):
+    c = Vector((.232, .272, dz))
+    lock(wave, 'Curl', mat, [(.10, .375, dz+.02, .02, .016), (.19, .386, dz+.03, .034, .022), (.262, .352, dz+.03, .036*scale, .024),
+         (.290, .285, dz+.02, .032, .022), (.268, .232, dz+.02, .024, .018), (.232, .232, dz+.03, .014, .012),
+         (.226, .256, dz+.03, .003, .003)], front, n=14, groove=.4)
+for dy, mat in ((0, pale), (-.03, grey)):
+    lock(wave, 'Tail', mat, [(-.06, .372+dy, .03, .02, .014), (-.15, .345+dy, .05, .03, .018), (-.215, .292+dy, .05, .022, .013),
+         (-.262, .262+dy, .04, .003, .003)], front, n=14, groove=.4)
 
 
 # --- Hair_09: faceted blue helmet-hood ----------------------------------------

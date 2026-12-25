@@ -144,7 +144,7 @@ def breeches(piece, cloth, rope, skin, baggy):
     finish(piece)
 
 
-breeches('Legs_08', material('Legs_08Dye', '#ffffff', .36, mottle('#caa41e', '#54420e', '#dcc04a', 4, blotch=.62)),
+breeches('Legs_08', material('Legs_08Dye', '#ffffff', .36, mottle('#c6a01e', '#80671a', '#d6b93e', 4, blotch=.55)),
          material('Legs_08Cord', '#7a5a2a', .4), material('Legs_08Skin', '#c08f6e', .32), True)
 breeches('Legs_09', material('Legs_09Cloth', '#17141a', .42),
          material('Legs_09Cord', '#9c2620', .4), material('Legs_09Skin', '#d6ac86', .32), False)

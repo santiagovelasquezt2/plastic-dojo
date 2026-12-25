@@ -187,7 +187,7 @@ func _available(tab: int, index: int) -> bool:
 
 # Apply the studio only to instances in the editor. Tinted variants, fabric
 # prints and attachments supply their source through the material override.
-func _studio(model: Node3D, portrait := false, head_index := -1, shade := 1.0) -> void:
+func _studio(model: Node3D, portrait := false, head_index := -1, shade := Color.WHITE) -> void:
 	if head_index in [6, 7]:
 		head_index = 4 # The three mask colors share one face.
 	var finishes := {}
@@ -211,7 +211,7 @@ func _studio(model: Node3D, portrait := false, head_index := -1, shade := 1.0) -
 						pigment = Color("11111d")
 				"Mitt", "HandSkin", "Vinyl", "Expression":
 					pigment = pigment.lerp(Color(pigment.v, pigment.v, pigment.v), .18)
-			finish.set_shader_parameter("pigment", Color(pigment.r * shade, pigment.g * shade, pigment.b * shade))
+			finish.set_shader_parameter("pigment", pigment * shade)
 			finish.set_shader_parameter("loose_part", portrait and head_index < 0)
 			finish.set_shader_parameter("portrait", portrait)
 			finish.set_shader_parameter("gloss", clampf(1.55 - 2.45 * source.roughness, .12, .68))
@@ -479,7 +479,7 @@ func _thumbnails() -> void:
 			item.get_node("NeckBall").free()
 			if page == Page.REWARDS and index == 7:
 				item.add_child(Parts.piece(Parts.HAIR, 5))
-		_studio(item, true, index if tab == Parts.HEAD else -1, Parts.ICON_SHADE.get(tab, {}).get(index, 1.0))
+		_studio(item, true, index if tab == Parts.HEAD else -1, Parts.ICON_SHADE.get(tab, {}).get(index, Color.WHITE))
 		_items.add_child(item)
 		item.position = Vector3.ZERO
 		item.rotation = Parts.ICON_TURN.get(tab, {}).get(index, [Vector3(.07, -.36, 0), Vector3(.08, .28, 0), Vector3(.35, .35, -.68),

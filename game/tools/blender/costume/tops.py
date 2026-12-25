@@ -663,16 +663,16 @@ def toggled(piece, cloth, dark, green, cord, bar, skin):
     bare_neck(torso, skin)
     body.skin(torso, 'Jacket', cloth, -.036, .312, 72, 40, 0, neckline, caps=False, thickness=.005)
     ring = [(*body.at(angle, neckline(angle), .003), .013, .010) for angle in np.linspace(-pi, pi, 61)]
-    sweep(torso, 'Collar', cloth, ring, axis=(0, 1, 0), steps=1, n=10, caps=False)
+    sweep(torso, 'Jacket', cloth, ring, axis=(0, 1, 0), steps=1, n=10, caps=False)
     for s in (-1, 1):                                     # turned lapels
         keys = [(s*.090, .300, .012), (s*.068, .272, .026), (s*.042, .244, .024), (s*.016, .220, .006)]
-        sweep(torso, 'Lapel', cloth, [(*body.point(x, y, .010), w, .006) for x, y, w in keys],
+        sweep(torso, 'Jacket', cloth, [(*body.point(x, y, .010), w, .006) for x, y, w in keys],
               axis=(1, 0, 0), steps=4, n=10)
     body.line(torso, 'Placket', dark, [(0, .218), (.002, .12), (0, -.03)], .0025, off=.001)
     for y in (.198, .168, .138, .108):
-        body.line(torso, 'Toggle', bar, [(-.034, y+.002), (0, y), (.034, y+.002)], .0042, off=.004, n=6)
+        body.line(torso, 'Closure', bar, [(-.034, y+.002), (0, y), (.034, y+.002)], .0042, off=.004, n=6)
         for x in (-.034, .034):
-            ball(torso, 'Knot', bar, body.point(x, y+.002, .005), .0068, 8)
+            ball(torso, 'Closure', bar, body.point(x, y+.002, .005), .0068, 8)
     # Green sash ends: a broad leaf across the figure's right flank and a strip on the left.
     for keys in ([(-.150, .170, .010), (-.128, .125, .030), (-.090, .070, .036), (-.052, .018, .028),
                   (-.020, -.030, .008)],
@@ -691,7 +691,7 @@ def toggled(piece, cloth, dark, green, cord, bar, skin):
     finish(piece, g)
 
 
-toggled('Top_08', material('Ochre dye', '#ffffff', .34, mottle('#dfbd28', '#6a5510', '#ecd664', 11, blotch=.62)),
+toggled('Top_08', material('Ochre dye', '#ffffff', .34, mottle('#dab726', '#8a701a', '#e8cf55', 11, blotch=.55)),
         material('Ochre seam', '#5d4a12', .45), material('Ochre sash', '#2f7a4c', .32), material('Ochre cord', '#8a6a35', .4),
         material('Ochre toggles', '#d9cfae', .4), material('Ochre skin', '#c08e66', .34))
 toggled('Top_09', material('Ink cloth', '#201c20', .4), material('Ink seam', '#0c0a0c', .45),

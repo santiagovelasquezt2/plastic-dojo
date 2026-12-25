@@ -223,6 +223,13 @@ def foot(index, build):
                 if v.co.z > -.11:
                     v.co.z = -.11+(v.co.z+.11)*.58
         copy.data.transform(in_blender)
+    # In the case reference's foot is .106 m across, broader than its thumbnail.
+    for side in 'LR':
+        for ob in bpy.data.objects[f'{name}__Foot{side}'].children:
+            if not ob.name.startswith('AnkleKnob'):
+                for v in ob.data.vertices:
+                    t = max(0, min(1, (-.05-v.co.z)/.07))
+                    v.co.x *= 1+.30*t*t*(3-2*t)
 
 
 def slipper(g):
@@ -270,7 +277,7 @@ def strap_sandal(g):
         sweep(g, 'Thong', black, [(-.014, -.140, .150, .0055), (-.006+side*.022, -.122, .105, .008),
                                    (side*.047, -.135, .070, .009), (side*.052, -.166, .052, .008)],
               axis=(0, 0, 1), steps=5, n=8)
-    sweep(g, 'Post', black, [(-.014, -.170, .150, .005), (-.014, -.138, .150, .005)], steps=2, n=8)
+    sweep(g, 'StrapPost', black, [(-.014, -.170, .150, .005), (-.014, -.138, .150, .005)], steps=2, n=8)
     knob(g, skin)
 
 

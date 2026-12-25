@@ -55,7 +55,30 @@ const ICON_TURN := {
 const ICON_BOX := [Vector2(106, 81), Vector2(100, 71), Vector2(88, 70), Vector2(62, 70), Vector2(90, 67),
 	Vector2(94, 74), Vector2(98, 70)]
 ## The original's icons are darker than the worn part by a different amount each.
-const ICON_SHADE := {}
+const ICON_SHADE := {
+	EYES: {1: Color(1.28, 1.29, 1.16), 3: Color(1.49, 1.53, 1.53)},
+	FEET: {1: Color(0.92, 0.93, 0.86), 2: Color(1.02, 1.10, 1.14), 3: Color(0.82, 0.82, 0.82),
+		4: Color(0.73, 0.71, 0.80), 6: Color(0.95, 0.94, 0.75), 7: Color(0.81, 0.82, 0.80),
+		8: Color(0.93, 0.90, 0.83), 9: Color(0.83, 0.84, 0.80), 10: Color(0.85, 0.81, 0.75),
+		12: Color(0.91, 1.07, 0.86), 14: Color(0.61, 0.54, 0.64)},
+	HAIR: {1: Color(1.38, 1.27, 0.98), 2: Color(1.53, 1.53, 1.16), 3: Color(1.05, 1.27, 1.08),
+		4: Color(0.84, 0.91, 0.91), 5: Color(1.04, 1.37, 1.53), 6: Color(1.42, 1.44, 1.26),
+		7: Color(1.10, 1.17, 1.37), 8: Color(0.92, 0.91, 0.91), 9: Color(0.95, 0.93, 0.91),
+		10: Color(0.77, 0.74, 0.97), 11: Color(1.40, 1.53, 1.26), 18: Color(1.11, 1.30, 1.22)},
+	HANDS: {0: Color(1.07, 1.10, 1.07), 2: Color(1.08, 1.07, 0.98), 3: Color(1.10, 1.07, 1.15),
+		4: Color(0.88, 0.91, 0.99), 5: Color(1.07, 1.06, 1.09), 6: Color(0.96, 0.94, 0.88),
+		7: Color(1.13, 1.11, 0.93), 8: Color(1.43, 1.19, 1.45), 11: Color(0.72, 0.69, 0.70)},
+	LEGS: {1: Color(1.30, 1.31, 1.28), 2: Color(0.89, 1.20, 1.14), 3: Color(1.53, 1.53, 1.53),
+		4: Color(0.44, 0.44, 0.48), 5: Color(0.88, 0.89, 0.92), 6: Color(0.62, 0.54, 0.93),
+		7: Color(1.30, 1.36, 1.36), 8: Color(0.57, 0.53, 0.81), 9: Color(0.80, 0.74, 0.67),
+		10: Color(0.78, 0.77, 0.94), 11: Color(0.93, 0.79, 0.85), 14: Color(1.22, 1.00, 0.93),
+		15: Color(0.97, 1.08, 0.91), 18: Color(1.15, 1.15, 1.15)},
+	TOP: {1: Color(1.00, 1.04, 1.11), 2: Color(0.96, 1.16, 1.22), 4: Color(0.61, 0.53, 0.54),
+		5: Color(0.85, 0.85, 0.88), 6: Color(0.79, 0.66, 0.73), 8: Color(0.81, 0.79, 0.79),
+		9: Color(0.93, 1.11, 1.03), 10: Color(0.77, 0.88, 0.70), 11: Color(0.79, 0.77, 0.83),
+		13: Color(1.37, 1.42, 1.15), 15: Color(1.04, 1.06, 1.36), 17: Color(1.53, 1.53, 1.40),
+		18: Color(0.92, 0.88, 0.96), 23: Color(1.12, 1.13, 1.16)},
+}
 static var _library := {}
 const TOP_TINT := {1: "ac744c", 3: "74442e", 5: "e8e2e2", 8: "c18a33", 9: "241c20",
 	10: "458c22", 11: "202c52", 12: "af771d", 13: "322695", 14: "178165", 15: "855135",
@@ -177,6 +200,11 @@ static func _mount(parent: Node3D, meshes: Array) -> void:
 static func _dress(segment: Node3D, category: int, index: int) -> bool:
 	var groups := _costume(category, index)
 	for joint: String in groups:
+		# Wraps are laid over the donor's fist, which stays.
+		if joint.begins_with("WristBall"):
+			if joint.right(1) == String(segment.name).right(1):
+				_mount(segment, groups[joint])
+			continue
 		var target := segment if segment.name == joint else segment.find_child(joint, true, false) as Node3D
 		if not target:
 			continue
@@ -256,7 +284,6 @@ static func _donor_piece(category: int, index: int, side: String, base: int) -> 
 		HANDS: return _hand(index, side, base)
 		LEGS: return _legs(index)
 		FEET: return _foot(index, side)
-		EYES: return _eyes(index)
 		HAIR: return _hair(index)
 	return null
 
@@ -269,34 +296,10 @@ static func _head(index: int) -> Node3D:
 	if index in [6, 7]:
 		_paint(head, "368220" if index == 6 else "0a1137", ["RedSilk", "Trousers"])
 	if index in [2, 8, 9]:
-		_paint(head, {2: "a98778", 8: "ceaa93", 9: "b6a0db"}[index], ["Expression", "Vinyl"])
-	if index in [2, 9]:
-		for s in [-1, 1]:
-			_shape(head, "Moustache", "231718", Vector3(.035 * s, .091, .14),
-				Vector3(.092, .027, .03)).rotation.z = -.25 * s
-			if index == 9:
-				_shape(head, "Beard", "271d2e", Vector3(.029 * s, .012, .125), Vector3(.05, .15, .044))
+		_paint(head, {2: "b7bdb4", 8: "ceaa93", 9: "a0c0ff"}[index], ["Expression", "Vinyl"])
+	# Facial hair and a smooth crown sit over the finished face.
+	_mount(head, _costume(HEAD, index).get("Extra", []))
 	return head
-
-
-# The print has to follow the sleeves around the back during rotation.
-static func _print_cloth(torso: Node3D, index: int) -> void:
-	var tile := Image.create_empty(64, 64, true, Image.FORMAT_RGBA8)
-	var cloth := Color(TOP_TINT[index])
-	var ink := Color("929adf" if index == 13 else "512d20")
-	for y in 64:
-		for x in 64:
-			var uv := Vector2(x + .5, y + .5)
-			var d := minf(uv.distance_to(Vector2(16, 16)), uv.distance_to(Vector2(48, 48)))
-			tile.set_pixel(x, y, cloth.lerp(ink, 1.0 - smoothstep(11, 13, d)))
-	tile.generate_mipmaps()
-	var texture := ImageTexture.create_from_image(tile)
-	for mesh: MeshInstance3D in torso.find_children("*", "MeshInstance3D", true, false):
-		var finish := mesh.material_override as StandardMaterial3D
-		if finish and finish.resource_name == "Jacket":
-			finish.albedo_color = Color.WHITE
-			finish.albedo_texture = texture
-			finish.uv1_scale = Vector3(14, 5, 1) if mesh.get_parent() == torso else Vector3(6, 3, 1)
 
 
 static func _top(index: int) -> Node3D:
@@ -310,16 +313,6 @@ static func _top(index: int) -> Node3D:
 		if index in [1, 3, 15, 16, 18]:
 			surfaces.append("Vinyl")
 		_paint(torso, TOP_TINT[index], surfaces)
-	if index in [1, 3, 15, 16]:
-		for s in [-1, 1]:
-			_shape(torso, "Chest", TOP_TINT[index], Vector3(s * .082, .235, .088), Vector3(.195, .14, .105))
-	if index == 18:
-		_shape(torso, "Shell", "80a24e", Vector3(0, .19, 0), Vector3(.54, .42, .39))
-	if index in [13, 16]:
-		_print_cloth(torso, index)
-	if index in [5, 17]:
-		_shape(torso, "Crest", "963d4c" if index == 5 else "ceb9d4",
-			Vector3(.093, .24, .116), Vector3(.08, .08, .02))
 	return torso
 
 
@@ -344,12 +337,6 @@ static func _hand(index: int, side: String, base: int) -> Node3D:
 		_paint(hand, tint[index])
 	if index == 3:
 		_shape(hand, "Cuff", "151016", Vector3(0, -.062, 0), Vector3(.143, .09, .14), .73)
-	if index == 6:
-		for i in 4:
-			_shape(hand, "Wrap", "ddcdb0", Vector3(0, -.045 - i * .026, 0), Vector3(.138 + .018 * i, .029, .14 + .012 * i), .96)
-	if index == 11:
-		_shape(hand, "BoxingGlove", "942919", Vector3(0, -.174, 0), Vector3(.255, .27, .242))
-		_shape(hand, "Thumb", "a73724", Vector3(-.11 if side == "L" else .11, -.14, .065), Vector3(.09, .14, .112))
 	return hand
 
 
@@ -359,46 +346,7 @@ static func _foot(index: int, side: String) -> Node3D:
 		10: "3b609b", 12: "191420", 13: "518124", 14: "171642", 15: "131419"}
 	if tint.has(index):
 		_paint(foot, tint[index], ["Honey vinyl", "Shoe"])
-	if index == 12:
-		_shape(foot, "Boot", "211821", Vector3(0, .035, 0), Vector3(.14, .2, .15), 1.15)
-	if index == 14:
-		_shape(foot, "Trim", "ab1922", Vector3(0, -.065, .065), Vector3(.14, .038, .18))
 	return foot
-
-
-static func _eyes(index: int) -> Node3D:
-	var eyes := Node3D.new()
-	eyes.name = "Eyewear"
-	if index in [1, 3]:
-		for s in [-1, 1]:
-			var center := Vector3(.072 * s, .161, .151)
-			if index == 1:
-				var rim := MeshInstance3D.new()
-				var ring := TorusMesh.new()
-				ring.inner_radius = .025
-				ring.outer_radius = .081
-				rim.mesh = ring
-				rim.position = center
-				rim.rotation.x = PI / 2
-				rim.scale = Vector3(1, .45, .68)
-				var finish := StandardMaterial3D.new()
-				finish.albedo_color = Color("19161b")
-				rim.material_override = finish
-				eyes.add_child(rim)
-			else:
-				_shape(eyes, "Lens", "1d1013", center, Vector3(.134, .113, .04))
-			_shape(eyes, "Arm", "171119", Vector3(.135 * s, .18, .075), Vector3(.018, .022, .18))
-		_shape(eyes, "Bridge", "1b1317", Vector3(0, .176, .17), Vector3(.07, .028, .028))
-	elif index in [2, 7]:
-		var smile := index == 7
-		_shape(eyes, "Mask", "e1ce36" if smile else "765494", Vector3(0, .161, .139), Vector3(.29, .38, .147))
-		for s in [-1, 1]:
-			var eye := _shape(eyes, "Eye", "24151c", Vector3(.06 * s, .173, .205), Vector3(.058, .014, .018))
-			eye.rotation.z = (-.12 if smile else .54) * s
-			var mouth := _shape(eyes, "Mouth", "98141a" if smile else "321d42",
-				Vector3(.034 * s, .081, .2), Vector3(.084, .017, .018))
-			mouth.rotation.z = (.42 if smile else -.42) * s
-	return eyes
 
 
 static func _hair(index: int) -> Node3D:
@@ -411,45 +359,8 @@ static func _hair(index: int) -> Node3D:
 			if child.name not in HAIR_MESHES:
 				child.free()
 		if index in [2, 14]:
-			for child: MeshInstance3D in hair.get_children():
-				if child.name.begins_with("PinTip") or child.name.begins_with("Hairpin"):
-					_paint(child, "b4aeae")
+			_paint(hair, "b4aeae", ["Pins", "Antique brass"])
 		if index in [8, 14]:
 			_paint(hair, "bbb7ad" if index == 8 else "93243b", ["Hair", "HairHigh", "Blonde", "BlondeHigh"])
 		return hair
-	var hat := Node3D.new()
-	hat.name = "Headwear"
-	match index:
-		3:
-			_shape(hat, "Afro", "1c1519", Vector3(0, .328, -.035), Vector3(.57, .428, .51))
-			for i in 24:
-				var angle := i * TAU / 24
-				_shape(hat, "Curl", "21191e", Vector3(.225 * cos(angle), .33 + .16 * sin(angle), -.018),
-					Vector3(.129, .112, .29))
-		6, 7, 13:
-			var tint: String = {6: "17161c", 7: "422c1e", 13: "881e79"}[index]
-			var width := .79 if index == 13 else .514
-			_shape(hat, "Brim", tint, Vector3(0, .274, 0), Vector3(width, .025, width), 1)
-			if index == 6:
-				_shape(hat, "Crown", tint, Vector3(0, .318, 0), Vector3(.378, .28, .38))
-			else:
-				var height := .314 if index == 7 else .139
-				_shape(hat, "Crown", tint, Vector3(0, .284 + height / 2, 0), Vector3(.353, height, .35), 1.05)
-			_shape(hat, "Band", "c398a8" if index == 13 else "221718", Vector3(0, .31, 0), Vector3(.38, .046, .39), 1)
-		9, 10, 11, 18:
-			var tint: String = {9: "2f3386", 10: "714332", 11: "501a70", 18: "17121d"}[index]
-			_shape(hat, "Hood", tint, Vector3(0, .227, -.054), Vector3(.395, .39, .335))
-			for s in [-1, 1]:
-				_shape(hat, "Flap", tint, Vector3(.153 * s, .13, 0), Vector3(.094, .298, .26))
-				if index == 10:
-					_shape(hat, "Ear", tint, Vector3(.166 * s, .38, 0), Vector3(.178, .164, .129))
-					_shape(hat, "EarInset", "cfa898", Vector3(.166 * s, .38, .048), Vector3(.115, .104, .073))
-				if index == 9:
-					_shape(hat, "Ridge", "46437b", Vector3(.101 * s, .337, 0), Vector3(.068, .195, .35))
-			if index == 11:
-				_shape(hat, "Point", tint, Vector3(0, .439, 0), Vector3(.37, .219, .37), .025)
-			if index == 18:
-				for i in 9:
-					_shape(hat, "Guard", "514654", Vector3(0, .05 + .026 * i, .169), Vector3(.309, .016, .021))
-				_shape(hat, "Bar", "633039", Vector3(0, .156, .174), Vector3(.02, .29, .018))
-	return hat
+	return null
