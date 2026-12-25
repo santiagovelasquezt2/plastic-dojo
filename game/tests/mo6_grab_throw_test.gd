@@ -125,6 +125,18 @@ func _hold(side: int) -> void:
 		_check(b.held_by == a, "retained sweep", i)
 	_check(low < .55 and cues.count(&"hit") == 1, "sweep contact", [low, cues])
 	_check(_clearance() > .24, "reload after sweep", _clearance())
+	# The load swings back up and stays there. It never goes round the carrier.
+	var turned := 0.0
+	var axis := b.bodies.Head.global_position - b.pelvis.global_position
+	var lowest := INF
+	for i in 45 * step:
+		await physics_frame
+		var now := b.bodies.Head.global_position - b.pelvis.global_position
+		turned += axis.signed_angle_to(now, Vector3.BACK)
+		axis = now
+		lowest = minf(lowest, _clearance())
+	_check(absf(turned) < PI, "no full turn after a sweep", [side, rad_to_deg(turned)])
+	_check(lowest > .0, "load stays above the carrier", [side, lowest])
 	for tap in 4:
 		b.press(&"punch")
 		await physics_frame

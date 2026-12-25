@@ -162,6 +162,43 @@ func _crowded() -> void:
 	await physics_frame
 
 
+# Every mark is taken, the beaten fighter's own as well: take the roomiest.
+func _all_marks_taken() -> void:
+	var arena := _arena(4, "Deathmatch")
+	for tick in hz / 2:
+		await physics_frame
+	var own: Vector3 = arena._spawn_point(1)
+	arena.fighters[1].receive_hit(arena.fighters[0], 100, Vector3.UP, false)
+	_shift(arena.fighters[2], own.x + .3)
+	for tick in 5 * hz:
+		if arena._respawn_left[1] == 1:
+			break
+		await physics_frame
+	var best := 0.0
+	for k in 4:
+		best = maxf(best, arena._room_at(arena._spawn_point(k), 1))
+	var picked: float = arena._room_at(arena._open_mark(1), 1)
+	_check(picked >= minf(best, arena.CLEAR_ROOM) - .01, "refill takes a clear or the roomiest mark", [picked, best])
+	arena.free()
+	await physics_frame
+
+
+# Both beaten on the same tick: each returns facing the middle of the stage.
+func _double_ko() -> void:
+	var arena := _arena(2, "Deathmatch")
+	for tick in hz / 2:
+		await physics_frame
+	arena.fighters[0].health = 0
+	arena.fighters[1].health = 0
+	_check(await _wait_refill(arena, 0) > 0 and await _wait_refill(arena, 1) > 0, "double KO refilled")
+	var middle: float = (arena._spawn_point(0).x + arena._spawn_point(1).x) * .5
+	var first: Object = arena.fighters[0]
+	_check(signf(middle - first.pelvis.global_position.x) == first.facing, "double KO faces the stage",
+			[first.pelvis.global_position.x, middle, first.facing])
+	arena.free()
+	await physics_frame
+
+
 # Survivors bunched together, refill far away: the lens widens, never cuts.
 func _camera() -> void:
 	var arena := _arena(4, "Deathmatch")
@@ -244,6 +281,8 @@ func _run() -> void:
 	await _staggered()
 	await _held()
 	await _crowded()
+	await _all_marks_taken()
+	await _double_ko()
 	await _camera()
 	await _dead_winner(false, false)
 	await _dead_winner(false, true)

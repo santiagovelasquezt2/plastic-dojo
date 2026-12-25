@@ -177,6 +177,7 @@ var _escape_meter := 0.0
 var _flail_time := 0.0
 var _buffered_throw := Vector3.INF
 var _held_swing := -1.0
+var _since_sweep := INF
 var _swing_hit := false
 var _action_tick := 0.0
 var _air_take := -1
@@ -399,7 +400,7 @@ class Link extends RigidBody3D:
 			# Grabbed and carrying pairs follow the grip joint (throw and carry
 			# poses press limbs toward the floor), so they keep the plain shift.
 			if not is_instance_valid(fighter.grip) and fighter.held_by == null and fighter.carrying == null:
-				_seat(state, parent_state, pose, angle - clamped)
+				_seat(pose)
 				return
 			# The downstroke of a carried sweep keeps its reference-matched force.
 			if fighter.held_by != null and not fighter.held_by._sweeping_down():
@@ -419,12 +420,13 @@ class Link extends RigidBody3D:
 			parent_state.angular_velocity += Vector3.BACK * (impulse / proximal.inertia.z)
 
 
-	# Hold the stop without opening a joint. Share the closing spin with the
-	# parent, seat this link on its pivot, and bring the links beyond it along.
-	# The whole body then shifts so its centre of mass stays where it was.
-	func _seat(state: PhysicsDirectBodyState3D, parent_state: PhysicsDirectBodyState3D, pose: Transform3D, past: float) -> void:
+	# Hold the stop without opening a joint. Seat this link on its pivot and
+	# bring the links beyond it along. The whole body then shifts so its centre
+	# of mass stays where it was. Spin and contacts are left to the solver:
+	# sharing spin or pushing limbs out of the floor here spoilt reference-matched
+	# get-ups and left landed bodies with their falling speed.
+	func _seat(pose: Transform3D) -> void:
 		var fighter: ActiveRagdollFighter = get_parent() as ActiveRagdollFighter
-		_share_spin(state, parent_state, past)
 		var count: int = fighter._parts.size()
 		var states: Array[PhysicsDirectBodyState3D] = []
 		var was: Array[Transform3D] = []
@@ -451,13 +453,20 @@ class Link extends RigidBody3D:
 		drift /= fighter._mass
 		for i: int in count:
 			next[i].origin -= drift
-		# Push the body back out of any surface a limb end was carried through.
-		# A thrown body skips this: hands that meet the wall first would hold
-		# the trunk short of its slam.
+		if _enters_surface(fighter, states[me], was, next):
+			states[me].transform = Transform3D(pose.basis, was[me].origin)
+			return
+		for i: int in count:
+			states[i].transform = next[i]
+			if i != me:
+				fighter._parts[i].global_transform = next[i]
+
+	# Would this correction carry a limb end into something solid? Then only
+	# turn the link and let the solver close the joint.
+	func _enters_surface(fighter: ActiveRagdollFighter, state: PhysicsDirectBodyState3D, was: Array[Transform3D], next: Array[Transform3D]) -> bool:
 		var space: PhysicsDirectSpaceState3D = state.get_space_state()
 		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
-		var out: Vector3 = Vector3.ZERO
-		for i: int in (0 if fighter._throw_flight else count):
+		for i: int in was.size():
 			# Only the shins stand on decks, so each part keeps its own rules.
 			var part: RigidBody3D = fighter._parts[i]
 			query.collision_mask = part.collision_mask & (WORLD | PLATFORM | ONE_WAY_SOLID)
@@ -480,22 +489,10 @@ class Link extends RigidBody3D:
 				if hit.is_empty():
 					continue
 				var normal: Vector3 = hit.normal
-				var depth: float = capsule.radius - normal.dot(to - hit.position)
-				# Undo only what this correction added, never an older overlap.
-				depth = minf(depth, -normal.dot(travel))
-				if depth > normal.dot(out):
-					# Wedged between two surfaces: no shift clears both. Turn the
-					# link in place and let the joint solver draw it back.
-					if normal.dot(out) < -0.001:
-						state.transform = Transform3D(pose.basis, was[me].origin)
-						return
-					out += normal * (depth - normal.dot(out))
-		out.z = 0.0
-		for i: int in count:
-			next[i].origin += out
-			states[i].transform = next[i]
-			if i != me:
-				fighter._parts[i].global_transform = next[i]
+				# An older overlap does not count, only what this adds.
+				if capsule.radius - normal.dot(to - hit.position) > 0.0 and normal.dot(travel) < 0.0:
+					return true
+		return false
 
 
 func _part(id: StringName, x: int, y: float, length_px: float, radius: float, kg: float,
@@ -2587,6 +2584,7 @@ func _press_overhead(dt: float) -> void:
 # head-to-belt axis separately. A common impulse moves the load without
 # folding its spine. Only the end corrections rotate it, leaving limbs free.
 func _carry(dt: float) -> void:
+	_since_sweep += dt * 60
 	if overhead_grab:
 		_press_overhead(dt)
 		return
@@ -2637,7 +2635,7 @@ func _carry(dt: float) -> void:
 	# round the wrong way. Lead it by at most 75 degrees, back over the top.
 	var tilt := Vector3.UP.signed_angle_to(axis, Vector3.BACK)
 	var aim := deg_to_rad(pitch * facing)
-	if not _sweeping_down():
+	if _held_swing >= 13 or _since_sweep < 30:
 		aim = tilt + clampf(aim - tilt, -CARRY_LEAD, CARRY_LEAD)
 	var desired := Vector3.UP.rotated(Vector3.BACK, aim) * .64
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
@@ -2654,6 +2652,7 @@ func _carry(dt: float) -> void:
 		_held_swing += dt * 60
 		if _held_swing >= 22:
 			_held_swing = -1
+			_since_sweep = 0
 
 
 func _sweeping_down() -> bool:
@@ -2676,6 +2675,7 @@ func _check_held_impact() -> void:
 
 func _drop() -> void:
 	_held_swing = -1
+	_since_sweep = INF
 	_buffered_throw = Vector3.INF
 	if is_instance_valid(held_prop):
 		held_prop.drop()

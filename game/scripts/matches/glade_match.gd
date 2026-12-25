@@ -111,6 +111,7 @@ var _reset_delay := 0
 const RESPAWN_TICKS := 180.0
 const DODGEBALL_RESPAWN_TICKS := 84.0
 # The refilled fighter drops in from above the mark (B 4781-4796).
+const CLEAR_ROOM := 1.25 * Fighter.H
 const RESPAWN_DROP := 0.6 * Fighter.H
 var _respawn_left := PackedInt32Array([0, 0, 0, 0])
 var _winner_hold := 0
@@ -315,15 +316,15 @@ func _spawn_fighters(count: int) -> void:
 	_brains.clear()
 
 
-# Middle of the fighters still standing, so a refill faces them.
-func _others_x(i: int, fallback: float) -> float:
+# Middle of the fighters still standing, so a refill faces them. INF if none are.
+func _others_x(i: int) -> float:
 	var sum := 0.0
 	var count := 0
 	for k in fighters.size():
 		if k != i and fighters[k].health > 0:
 			sum += fighters[k].pelvis.global_position.x
 			count += 1
-	return sum / count if count else fallback
+	return sum / count if count else INF
 
 
 func _make_fighter(i: int, spawn: Vector3, look_x := INF) -> Fighter:
@@ -374,22 +375,30 @@ func _tick_respawns(ticks: int) -> void:
 # Reference never returned a fighter to its own mark in M 6415, M 6462 or B 4781:
 # it used another one away from the fight. Its exact pick is unknown. Take the
 # mark with the most room to the nearest fighter still standing. Its own mark
-# is the last resort, for when somebody is standing on every other one.
+# counts only when every other one is crowded, and then the roomiest of the four
+# wins. CLEAR_ROOM is our own choice, not a reference measurement.
 func _open_mark(i: int) -> Vector3:
 	var best := _spawn_point(i)
-	var most := 1.25 * Fighter.H
+	var most := _room_at(best, i)
+	var other := best
+	var other_room := -1.0
 	for k in 4:
 		if k == i or not stage.has_node("SpawnP%d" % (k + 1)):
 			continue
 		var mark := _spawn_point(k)
-		var room := INF
-		for other in fighters:
-			if other != fighters[i] and other.health > 0:
-				room = minf(room, mark.distance_to(other.pelvis.global_position))
-		if room > most:
-			most = room
-			best = mark
-	return best
+		var room := _room_at(mark, i)
+		if room > other_room:
+			other_room = room
+			other = mark
+	return other if other_room >= minf(most, CLEAR_ROOM) else best
+
+
+func _room_at(mark: Vector3, i: int) -> float:
+	var room := INF
+	for other in fighters:
+		if other != fighters[i] and other.health > 0:
+			room = minf(room, mark.distance_to(other.pelvis.global_position))
+	return room
 
 
 func _respawn(i: int) -> void:
@@ -405,7 +414,7 @@ func _respawn(i: int) -> void:
 	body.free()
 	if gone.y > -Fighter.H:
 		vfx.trigger(&"smoke", gone)
-	fighters[i] = _make_fighter(i, spawn, _others_x(i, spawn.x))
+	fighters[i] = _make_fighter(i, spawn, _others_x(i))
 	fighters[i].grant_spawn_shield()
 	mode.respawn_seat(i)
 	camera.set_fighters(fighters)
