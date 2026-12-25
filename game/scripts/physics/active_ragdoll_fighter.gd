@@ -937,7 +937,7 @@ func _sweep_tick(dt: float) -> void:
 	elif _load.mix > 0:
 		_load.reset()
 	var alpha := Stick.exp_alpha(dt, .05)
-	var aiming := _rs if live and _arms_free() and not free_pose else Vector2.ZERO
+	var aiming := _rs if live and _swings_prop() and not free_pose else Vector2.ZERO
 	_arm_aim = _ease_stick(_arm_aim, aiming, alpha)
 	var posing := live and free_pose
 	if not pose_ready():
@@ -972,9 +972,11 @@ func pose_ready() -> bool:
 			and not is_instance_valid(grip)
 
 
-## The empty arms answer the right stick.
-func _arms_free() -> bool:
-	return pose_ready() and not has_melee_weapon() and direction_track == null
+## The right stick moves a pot or crate. Empty hands ignore it: the game's own
+## card gives it only "Swing Weapon or Object". Arms move freely in Free Pose.
+func _swings_prop() -> bool:
+	return pose_ready() and (holding_prop or is_instance_valid(held_prop)) \
+			and not has_melee_weapon() and direction_track == null
 
 
 # Any stick axis thrown from side to side works the hold loose.
@@ -4297,25 +4299,14 @@ func _stick_pose(angles: Array[float]) -> Array[float]:
 			_reach_arm(angles, arm, goal, smoothstep(0, .2, stick.length()), true)
 		return angles
 	if _arm_aim != Vector2.ZERO:
-		var tilt := _arm_aim.length()
-		var goal := Vector3(_arm_aim.x, _arm_aim.y, 0) * ARM_SPAN
-		var mix := smoothstep(.05, .45, tilt)
+		var mix := smoothstep(.05, .45, _arm_aim.length())
+		# The palms close on one point, so the load lies on the bearing.
+		var chest := (_shoulder(3) + _shoulder(7)) * .5
+		var bearing := _arm_aim.normalized()
+		var goal := chest + Vector3(_arm_aim.x, _arm_aim.y, 0) * minf(_arm_reach(3, chest, bearing), _arm_reach(7, chest, bearing))
 		var lead := 7 if facing > 0 else 3
-		# Loads need both palms. Empty fists keep the rear one in guard.
-		var both := holding_prop or is_instance_valid(held_prop)
-		if both:
-			# The palms close on one point, so the load lies on the bearing.
-			var chest := (_shoulder(3) + _shoulder(7)) * .5
-			var bearing := _arm_aim.normalized()
-			goal = chest + Vector3(_arm_aim.x, _arm_aim.y, 0) * minf(_arm_reach(3, chest, bearing), _arm_reach(7, chest, bearing))
-			_reach_arm(angles, lead, goal - _shoulder(lead), mix)
-			_reach_arm(angles, 10 - lead, goal - _shoulder(10 - lead), mix)
-		else:
-			# Behind the back the rear arm does the reaching. The striking arm
-			# keeps its guard, or a punch would start half a turn away.
-			var front := smoothstep(-.6, -.1, _arm_aim.x * facing / tilt)
-			_reach_arm(angles, lead, goal, mix * front)
-			_reach_arm(angles, 10 - lead, goal * lerpf(1, .62, front), mix * lerpf(1, .8, front))
+		_reach_arm(angles, lead, goal - _shoulder(lead), mix)
+		_reach_arm(angles, 10 - lead, goal - _shoulder(10 - lead), mix)
 		angles[1] -= deg_to_rad(10) * _arm_aim.x
 		angles[2] -= deg_to_rad(6) * _arm_aim.x
 	return angles

@@ -6,12 +6,9 @@ extends SceneTree
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const Actions := preload("res://scripts/input/input_actions.gd")
 
-const AIM_TIME := .4
 const BEARING_TOL := 25.0  # deg, hand against stick
-const SETTLED_TOL := 25.0  # deg, both rates against the stick bearing itself
 const PROP_TOL := 35.0  # deg, a load hangs off the palm
 const HAND_SPEED := 15.0  # m/s; a snapped pose would cross the arm span in a tick
-const SLIDE := .1
 const DIRECTIONS: Array[Vector2] = [Vector2.RIGHT, Vector2(0, 1), Vector2.LEFT,
 	Vector2(-.707107, -.707107), Vector2(.707107, -.707107)]
 
@@ -47,7 +44,7 @@ func _run() -> void:
 		if arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=").split(",")
 	for side in [1, -1]:
-		for section: Callable in [_aim_hands, _circle_sweep, _free_pose, _pose_dip, _pose_armed, _pose_air, _handoff, _ignored, _prop, _neutral]:
+		for section: Callable in [_free_pose, _pose_dip, _pose_armed, _pose_air, _handoff, _ignored, _prop, _neutral]:
 			if only.is_empty() or String(section.get_method()).trim_prefix("_") in only:
 				await section.call(side)
 	print("[STICK_ARMS] %s %d Hz assertions=%d failures=%d" % [
@@ -176,70 +173,6 @@ func _watch_hands(state: Dictionary) -> void:
 			state.speed = maxf(state.speed, now.distance_to(state[key]) * hz)
 		state[key] = now
 		state.stretch = maxf(state.stretch, _hand(a, left).distance_to(_shoulder(a, left)))
-
-
-# 1. Empty hands: a hand follows the right stick, feet stay put. In front and
-# overhead that is the leading hand, behind the back the rear one.
-func _aim_hands(side: int) -> void:
-	for d: Vector2 in DIRECTIONS:
-		var left := (side > 0) == (d.x * side > -.5)
-		await _setup(side)
-		await _go(.5)
-		var idle := [_hand(a, true) - a.pelvis.global_position, _hand(a, false) - a.pelvis.global_position]
-		var feet := [_foot(a, &"ShinL"), _foot(a, &"ShinR")]
-		var state := {"speed": 0.0, "stretch": 0.0, "slide": 0.0, "turned": false, "first": -1.0}
-		var start := _error(d, _hand(a, left) - _shoulder(a, left))
-		var watch := func(i):
-			_watch_hands(state)
-			state.slide = maxf(state.slide, maxf(absf(_foot(a, &"ShinL").x - feet[0].x),
-					absf(_foot(a, &"ShinR").x - feet[1].x)))
-			state.turned = state.turned or a.facing != side
-			if state.first < 0 and _error(d, _hand(a, left) - _shoulder(a, left)) <= BEARING_TOL:
-				state.first = float(i + 1) / hz
-		_watch_hands(state)
-		rs = d
-		await _go(AIM_TIME, watch)
-		var at_time := _error(d, _hand(a, left) - _shoulder(a, left))
-		await _go(.8, watch)
-		var settled := _error(d, _hand(a, left) - _shoulder(a, left))
-		var reach := _hand(a, left).distance_to(_shoulder(a, left))
-		rs = Vector2.ZERO
-		await _go(.8, watch)
-		var back := maxf((_hand(a, true) - a.pelvis.global_position).distance_to(idle[0]),
-				(_hand(a, false) - a.pelvis.global_position).distance_to(idle[1]))
-		var tag := "aim side=%d rs=(%.2f,%.2f)" % [side, d.x, d.y]
-		_note("%s err@0.4=%.1f err@1.2=%.1f first_in_tol_s=%.3f reach=%.3f slide=%.3f hand_speed=%.2f release_off=%.3f" % [
-			tag, at_time, settled, state.first, reach, state.slide, state.speed, back])
-		_check(at_time <= BEARING_TOL, "hand on bearing within 0.4 s " + tag, at_time)
-		_check(settled <= SETTLED_TOL, "settled bearing at this rate " + tag, settled)
-		# The idle fist can already hang near the bearing. Time only real swings.
-		if start > 60:
-			_check(state.first < 0 or state.first >= .05, "motors, not a snap " + tag, state.first)
-		_check(state.speed <= HAND_SPEED, "bounded hand motion " + tag, state.speed)
-		_check(state.stretch <= Fighter.ARM_SPAN * 1.15, "arm not stretched " + tag, state.stretch)
-		_check(state.slide <= SLIDE, "feet do not slide " + tag, state.slide)
-		_check(not state.turned, "facing unchanged " + tag)
-		_check(back <= .12, "release returns to idle " + tag, back)
-
-
-# 1b. Two full turns of the stick in each sense: no flip, snap or lost footing.
-func _circle_sweep(side: int) -> void:
-	for spin in [1, -1]:
-		await _setup(side)
-		var x := a.pelvis.global_position.x
-		var state := {"speed": 0.0, "stretch": 0.0, "finite": true}
-		await _go(3.0, func(i):
-			rs = Vector2.from_angle(spin * TAU * (i + 1) / (1.5 * hz))
-			_watch_hands(state)
-			state.finite = state.finite and _finite(a))
-		var drift := absf(a.pelvis.global_position.x - x)
-		_note("circle side=%d spin=%d hand_speed=%.2f stretch=%.3f drift=%.3f" % [
-			side, spin, state.speed, state.stretch, drift])
-		_check(state.finite, "finite stick circles", [side, spin])
-		_check(state.speed <= HAND_SPEED, "no hand snap over stick circles", [side, spin, state.speed])
-		_check(state.stretch <= Fighter.ARM_SPAN * 1.15, "arm not stretched in circles", [side, spin, state.stretch])
-		_check(drift <= SLIDE and a.facing == side and not a.knocked_down, "stays planted in circles",
-				[side, spin, drift, a.facing])
 
 
 func _pose_trace(side: int, left_stick: Vector2, right_stick: Vector2) -> void:
@@ -555,6 +488,8 @@ func _state_trace(side: int, state: String, stick: Vector2) -> Array:
 	var subject := a
 	var inside := Callable()
 	match state:
+		"idle":
+			inside = func(): return true
 		"punch":
 			a.press(&"punch")
 			inside = func(): return a.action == &"punch"
@@ -586,11 +521,12 @@ func _state_trace(side: int, state: String, stick: Vector2) -> Array:
 	return trace
 
 
-# 3. RS changes nothing while the fighter cannot use the arms.
+# 3. RS changes nothing with empty hands (no reference source gives it a use there,
+# controls-truth.md 3), nor while the fighter cannot use the arms.
 func _ignored(side: int) -> void:
-	for state: String in ["punch", "hitstun", "down", "held"]:
+	for state: String in ["idle", "punch", "hitstun", "down", "held"]:
 		var base := await _state_trace(side, state, Vector2.ZERO)
-		for stick: Vector2 in [Vector2(0, 1), Vector2(-side, 0)]:
+		for stick: Vector2 in (DIRECTIONS if state == "idle" else [Vector2(0, 1), Vector2(-side, 0)]):
 			var moved := await _state_trace(side, state, stick)
 			var first := _first_difference(base, moved)
 			var control := -1
