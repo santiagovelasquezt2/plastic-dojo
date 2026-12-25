@@ -9,6 +9,9 @@ const DECKS := {
 	&"WhaleRestaurant": Vector3(1.0 / 38, 100.0 / 38, 124.0 / 38),
 	&"Windmill": Vector3(-38.5 / 39, 138.0 / 39, 109.0 / 39),
 	&"Village": Vector3(0, 0.08, 3.0),
+	# 1uev 29 s: the strip runs from house wall to house wall. Forest and Ninja
+	# Hideout were never filmed in this mode and use the fallback in build().
+	&"CityPark": Vector3(-0.492, 0, 6.766),
 }
 # The multiplier and multiplayer tick rate are estimates (09b §3.7).
 @export var points_per_second := 2.5

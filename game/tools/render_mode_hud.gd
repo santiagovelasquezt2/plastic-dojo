@@ -8,8 +8,8 @@ const Menu := preload("res://scripts/ui/mode_level_select.gd")
 ## health %, chi, score and clock are read off the reference frame.
 const VERSUS := {
 	fish_goal = {mode = "Capture the Fish", stage = "Windmill", hp = [38, 38], chi = [1, .6], score = [0, 0], clock = 79},
-	hill_versus = {mode = "King of the Hill", stage = "Lion Temple", hp = [100, 22], chi = [1, 1.4], score = [0, 17], clock = 68},
-	dodgeball = {mode = "Dodgeball", stage = "Whale Restaurant", hp = [100, 36, 74, 100], chi = [1, 3, 5, 1], score = [350, 95, 160, 80], clock = 63},
+	hill_versus = {mode = "King of the Hill", stage = "City Park", hp = [40, 36], chi = [.5, 2], score = [8, 20], clock = 60},
+	dodgeball = {mode = "Dodgeball", stage = "Glade", hp = [100, 100, 100, 94], chi = [1, 1, 5, 1.5], score = [70, 5, 0, 30], clock = 122},
 	deathmatch = {mode = "Deathmatch", stage = "Glade", hp = [48, 37, 12, 5], chi = [4, 3.6, 5, 5], score = [17, 4, 7, 5], clock = 35},
 }
 var out := ""
@@ -78,7 +78,7 @@ func _versus(label: String, want: Dictionary) -> void:
 			await _shot("%s_roll%d" % [label, i])
 		await _ticks(12)
 	elif label == "hill_versus":
-		_shift(arena.fighters[1], mode.zone.global_position + Vector3(.7, .85, 0))
+		_shift(arena.fighters[1], mode.zone.global_position + Vector3(1.0, .85, 0))
 		await _ticks(110)
 	await _shot(label)
 	arena.free()

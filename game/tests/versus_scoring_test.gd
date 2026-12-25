@@ -32,8 +32,10 @@ func _run() -> void:
 	quit(int(failed > 0))
 
 
-func _open(mode: String) -> Node:
+func _open(mode: String, stage := "") -> Node:
 	var arena := MATCH.instantiate()
+	if stage:
+		arena.select_stage(load(stage))
 	arena.mode_name = mode
 	arena.player_count = 4
 	arena.seconds = 600
@@ -114,4 +116,13 @@ func _hill() -> void:
 		white += int(minf(c.r, minf(c.g, c.b)) > .8)
 		green += int(c.g > c.r + .1 and c.g > c.b + .1)
 	_check(white > steps * .4 and green < steps * .2, "edge is mostly white", [white, green, steps])
+	arena.free()
+	# City Park: the hill is the courtyard from wall to wall (1uev 29 s).
+	arena = await _open("King of the Hill", "res://scenes/stages/city_park.tscn")
+	zone = arena.mode.zone
+	var lane: CollisionShape3D = arena.stage.get_node("Floor/Lane")
+	var middle := lane.global_position.x
+	var wide: float = lane.shape.size.x * lane.global_basis.get_scale().x
+	_check(absf(zone.global_position.x - middle) < .05 and absf(zone.width - wide) < .1,
+			"City Park hill spans the courtyard", [zone.global_position.x, middle, zone.width, wide])
 	arena.free()
