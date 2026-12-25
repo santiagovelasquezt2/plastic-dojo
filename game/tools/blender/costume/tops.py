@@ -32,6 +32,15 @@ def finish(piece, g):
     for part in ['UpperArm', 'LowerArm']:
         if part+'R' not in g:
             g[part+'R'] = mirror(piece, part+'L', part+'R')
+    # One seam rule for every outfit: a fitted top ends at the top edge of the
+    # trousers (y .050 on the pelvis, whose torso socket is at .064). Overlapping
+    # hems nearly touch the waistband and the two surfaces show through each other.
+    # The frog shell hangs clear of every waistband and keeps its length.
+    if piece != 'Top_18':
+        for ob in g['Torso'].children:
+            for v in ob.data.vertices:
+                if v.co.z < .03:
+                    v.co.z = .03-(.03-v.co.z)*.043/.070
     bpy.context.view_layer.update()
     icon = group(piece, 'Icon')
     for joint in JOINTS:
