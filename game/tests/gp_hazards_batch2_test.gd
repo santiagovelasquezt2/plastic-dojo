@@ -171,7 +171,12 @@ func _deck(label: String, p: Vector3) -> void:
 		if speed == 0:
 			f.press(&"jump", Vector2(0, -1))
 			await _wait(24)
-			_check("drop/" + label, f.pelvis.global_position.y < p.y, f.pelvis.global_position)
+			if label == "LeftCliff":
+				# Solid rock: asking to drop must not send anyone into the void.
+				var hip := f.pelvis.global_position.y - p.y
+				_check("rock/" + label, f.health == 100 and hip > 0.5 and hip < 1.0, hip)
+			else:
+				_check("drop/" + label, f.pelvis.global_position.y < p.y, f.pelvis.global_position)
 		f.free()
 
 
