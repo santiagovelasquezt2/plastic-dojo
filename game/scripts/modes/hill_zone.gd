@@ -6,8 +6,8 @@ const TINTS := [Color("61eaff"), Color("09ff00"), Color("385aff"), Color("fff807
 const CORE := Color("d0fbff")
 const ENDS := Color("c3b4f6")
 const BLOOM := Color("7868c4")
-# Solid fist relative to a standing fighter: 0.31 in reference, 0.34 before plus bloom.
-const ICON_SCALE := 0.75
+# Fist scale from fighter-height ratios and the monitor-2338 reference frame (estimate).
+const ICON_SCALE := 0.8
 var width := 4.0
 var stripe: MeshInstance3D
 var _neutral := _strip_texture(false)
