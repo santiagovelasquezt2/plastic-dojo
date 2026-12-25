@@ -112,6 +112,12 @@ var _inset := StyleBoxFlat.new()
 
 
 func _ready() -> void:
+	# A viewport does not inherit the interpolation mode of its parent: its own
+	# mode is "on". The figure and the icons would thus stay interpolated, and
+	# the one render that follows a pose or a turn would show the transforms of
+	# the frame before (the pose before). selection_preview.gd sets the same.
+	_preview.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+	_tiles.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	Prompts.TV.fit(self)
 	pads.prompts_changed.connect(queue_redraw)
 	_bold.base_font = ThemeDB.fallback_font

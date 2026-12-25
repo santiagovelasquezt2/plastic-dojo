@@ -153,6 +153,22 @@ func _check_footers() -> void:
 	pads.simulate_disconnect(0)
 
 
+# The editor draws its two 3D views once for each pose, turn or new grid. An
+# interpolated node is drawn at the transform of the frame before, so the
+# case showed the pose of the step before: the confirmed pose stayed on the
+# parts page. A viewport has its own interpolation mode, so the mode of the
+# editor root does not reach the figure, the busts and the icons.
+func _check_drawn_now(editor: Editor, label: String) -> void:
+	var views := 0
+	var late := 0
+	for holder: Node in [editor.get_node("Preview/Turntable"), editor.get_node("Tiles/Items")]:
+		var nodes := holder.find_children("*", "Node3D", true, false)
+		views += int(not nodes.is_empty())
+		for node: Node in nodes + [holder]:
+			late += int(node.is_physics_interpolated())
+	_check(views == 2 and late == 0, "%s: %d interpolated nodes in %d views" % [label, late, views])
+
+
 func _check_framing(editor: Editor) -> void:
 	var camera := editor.get_node("Preview").get_camera_3d() as Camera3D
 	var bounds := AABB()
@@ -172,6 +188,7 @@ func _run() -> void:
 		var editor := _open()
 		_check(editor.parts == Parts.PRESETS[0], "default fighter")
 		_check_framing(editor)
+		_check_drawn_now(editor, "parts page")
 		_press(JOY_BUTTON_LEFT_SHOULDER)
 		_check(editor.category == Parts.HAIR, "first to last")
 		_check(editor.equip(0), "remove P1 hair")
@@ -254,6 +271,7 @@ func _run() -> void:
 		_check(editor.slot == 4 and editor.parts == [5, 8, 0, 7, 11, 0, 0], "active slot survives reload")
 		editor.show_slots()
 		_check_busts(editor)
+		_check_drawn_now(editor, "slot page")
 		editor.accept()
 		editor.accept()
 		_check(editor.page == Editor.Page.PARTS, "slot opens")
