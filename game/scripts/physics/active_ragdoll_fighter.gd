@@ -771,12 +771,14 @@ func _staff_tick(dt: float) -> void:
 	_staff_run = lerpf(_staff_run, 1.0 if moving else 0.0, Stick.exp_alpha(dt, .08))
 	# T 79.33-79.53 s: upright on the run. A landing on the spot folds (T 80.45-80.48 s).
 	var upright := moving and not (landing and is_zero_approx(_axis))
-	_staff_upright = lerpf(_staff_upright, 1.0 if upright else 0.0, Stick.exp_alpha(dt, .08))
+	# The fold follows touchdown within 2 to 4 frames.
+	_staff_upright = lerpf(_staff_upright, 1.0 if upright else 0.0, Stick.exp_alpha(dt, .08 if upright else .03))
 	var hang := 0.0
 	if grounded and not landing and _has_staff() and action == &"" and not _fixed_turn():
 		# A swing from standing lifts it off the waist at once (T 77.07-77.15 s).
 		hang = STAFF_BELT if moving else STAFF_WAIST * (1 - _staff_quick)
-	staff_drop = lerpf(staff_drop, hang, Stick.exp_alpha(dt, .08))
+	# A wind-up lifts the shaft clear of the waist before it lets go.
+	staff_drop = lerpf(staff_drop, hang, Stick.exp_alpha(dt, .08 if action == &"" else .03))
 	if not moving and _staff_run < 1e-3:
 		_staff_run = 0.0
 	if staff_drop < 1e-3 and hang == 0:

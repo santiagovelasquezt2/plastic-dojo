@@ -438,12 +438,13 @@ func _staff_feet(facing: int) -> void:
 		for tick in hz:
 			await _hold(fighter, 1.0 / hz, Vector2.ZERO)
 			var mid := 0.0
-			var apart := 0.0
+			var soles: Array[float] = []
 			for part in ["ShinL", "ShinR"]:
 				var sole: Vector3 = fighter.bodies[part].to_global(Vector3.DOWN * 53.5 * Fighter.PX)
 				mid += (sole.x - fighter.pelvis.global_position.x) / 2
-				apart = absf(sole.x - apart)
+				soles.append(sole.x)
 				high = maxf(high, sole.y - fighter._ground_y)
+			var apart := absf(soles[0] - soles[1])
 			out = maxf(out, absf(mid))
 			wide = maxf(wide, apart)
 			narrow = minf(narrow, apart)
