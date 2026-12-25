@@ -19,6 +19,8 @@ extends SceneTree
 ## 633 s, ui_hud [20]).
 
 const HILL := preload("res://scenes/modes/hill_zone.tscn")
+const MODE := preload("res://scripts/modes/king_of_the_hill_mode.gd")
+const TEMPLE := preload("res://scenes/stages/lion_temple.tscn")
 const H := 1.7
 var failures := 0
 var _images := {}
@@ -48,6 +50,7 @@ func _run() -> void:
 			var turn := []
 			var white := 0
 			var green := 0
+			var thick := 0.0
 			for i in steps + 1:
 				zone._physics_process(1.0 / rate)
 				var color: Color = zone.stripe.material_override.albedo_color
@@ -57,10 +60,12 @@ func _run() -> void:
 					break
 				white += int(minf(color.r, minf(color.g, color.b)) > .8)
 				green += int(color.g > color.r + .1 and color.g > color.b + .1)
+				thick = maxf(thick, _thickness(zone.stripe))
 			_check(white > steps * .4, "the edge is mostly white", [seat, white, steps])
 			_check(_deep > 0, "the turn reaches the deep green of gYKXwta95RE 633 s", seat)
 			_deep = 0
 			_check(green > 0 and green < steps * .25, "the green is short", [seat, green, steps])
+			_check(thick > .14 and thick < .18, "the light is as thick as filmed", [seat, thick])
 			_check(turn[0].is_equal_approx(turn[steps]) or absf(turn[0].g - turn[steps].g) < .02,
 					"the turn repeats after 52 frames", [turn[0], turn[steps]])
 			turns.append(turn)
@@ -70,6 +75,7 @@ func _run() -> void:
 		_emblem_is_a_crown()
 		_emblem_stands()
 		_crowns_rise(rate)
+	_lens()
 	print("[HILL_EDGE] %s" % ("FAIL" if failures else "PASS"))
 	quit(int(failures > 0))
 
@@ -304,3 +310,29 @@ func _crowns_rise(rate: int) -> void:
 		zone._physics_process(1.0 / rate)
 	_check(zone.crowns().is_empty(), "crowns are gone 0.75 s after the last point", zone.crowns().size())
 	zone.free()
+
+
+## In units, where the light is at least half as bright as at its middle.
+func _thickness(band: MeshInstance3D) -> float:
+	var image: Image = band.material_override.albedo_texture.get_image()
+	var rows := 0
+	for y in image.get_height():
+		rows += int(image.get_pixel(image.get_width() / 2, y).a > .5)
+	return float(rows) / image.get_height() * band.mesh.size.y * band.scale.y
+
+
+## The mode tells the temple's lens about the hill, and the next match starts without it.
+func _lens() -> void:
+	var hill: Node3D = TEMPLE.instantiate()
+	root.add_child(hill)
+	var mode: Node = MODE.new()
+	mode.stage = hill
+	root.add_child(mode)
+	mode.build()
+	var other: Node3D = TEMPLE.instantiate()
+	var seen := [hill, other].map(func(stage: Node3D) -> Variant:
+		return (stage.get_node(^"Lens/Diffusion") as ColorRect).material.get_shader_parameter(&"hill"))
+	_check(seen[0] == 1.0 and not seen[1], "only the hill's own temple lets its light through", seen)
+	mode.free()
+	hill.free()
+	other.free()

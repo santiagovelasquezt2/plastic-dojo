@@ -244,8 +244,14 @@ func _decide() -> void:
 	if target < 0:
 		# Every rival is beaten and waiting to return. Pace instead of freezing.
 		# Our own choice: no reference bot has been measured during this wait.
+		# The ball that beat the last rival is often still on its way back.
+		if _self.guarding:
+			state = &"Guard"
+			release = decisions >= _guard_until
+			return
+		if _self.action == &"" and _defend():
+			return
 		state = &"Wait"
-		release = _self.guarding
 		if not _self.airborne and _self.action == &"":
 			move = 1 if (decisions / 36) % 2 == 0 else -1
 			if not _supported(_self.pos.x + move * 1.5):
@@ -460,14 +466,19 @@ func _guard_bypass_aim() -> Vector2:
 
 func _defend() -> bool:
 	var threat: StringName = &""
-	if _seen.mode == "Deathmatch" and not _self.airborne and not _enemy.knocked_down \
+	if target >= 0 and _seen.mode == "Deathmatch" and not _self.airborne and not _enemy.knocked_down \
 			and _delta.length() < 2.8 and _enemy.vel.x * _side < -2.0:
 		# A visible rush sometimes draws an early shield. Waiting for a
 		# delayed strike alone misses nearly every live startup.
 		threat = &"rush"
-	if _seen.mode == "Dodgeball" and _seen.goal.armed:
-		var offset: Vector2 = _seen.goal.pos - _self.pos
-		if offset.dot(_seen.goal.vel) < 0 and offset.length() < 8:
+	# A CPU expects its own ball back off a wall, so it follows that one without
+	# the reaction delay and waits until the shield will meet it.
+	var own: bool = _live.mode == "Dodgeball" and _live.goal.armed and _live.goal.get("thrower", -1) == seat
+	var ball: Dictionary = _live.goal if own else _seen.goal
+	if _seen.mode == "Dodgeball" and ball.armed:
+		var offset: Vector2 = ball.pos - _self.pos
+		var reach: float = maxf(1.5, ball.vel.length() * .3) if own else 8.0
+		if offset.dot(ball.vel) < 0 and offset.length() < reach:
 			threat = &"ball"
 			aim = offset.normalized()
 	var fresh := threat != &"" and threat != _threat
@@ -477,6 +488,8 @@ func _defend() -> bool:
 	var cover := _cover
 	_cover = false
 	var chance: float = profile.guard * (.6 if threat == &"rush" else 1.0)
+	if own and threat == &"ball":
+		chance = profile.recovery
 	if cover or _rng.randf() < chance:
 		state = &"Guard"
 		button = &"guard"

@@ -9,9 +9,9 @@ const DECKS := {
 	&"WhaleRestaurant": Vector3(1.0 / 38, 100.0 / 38, 124.0 / 38),
 	&"Windmill": Vector3(-38.5 / 39, 138.0 / 39, 109.0 / 39),
 	&"Village": Vector3(0, 0.08, 3.0),
-	# 1ueveCIqD-Q 38.4 s (K 1150): the strip covers the whole paved lane between
-	# the benches, about 5.9 H. Lane ends: stages_all P1, 0 to 5.8 H.
-	&"CityPark": Vector3(-0.492, 0, 5.8),
+	# 1ueveCIqD-Q 29 and 38.4 s: the strip runs from house wall to house wall,
+	# 1.18 times the gap between the eaves (515 against 435 px).
+	&"CityPark": Vector3(-0.492, 0, 6.766),
 	# gYKXwta95RE 633 s and ItGUEhym2Q0: the hanging beam in front of the stone
 	# face. The strip runs the whole beam.
 	&"StaringForest": Vector3(-0.378, 2.867, 3.06),
@@ -33,6 +33,10 @@ func build() -> void:
 	var deck: Vector3 = DECKS.get(stage.name, Vector3(0, 0, 3))
 	zone = HILL.instantiate()
 	zone.width = deck.z * H
+	if stage.name == &"LionTemple":
+		zone.front = 1.6 # the corner blocks reach 0.91 heights forward
+		(stage.get_node(^"Lens/Diffusion") as ColorRect).material.set_shader_parameter(&"hill", 1.0)
+	zone.worn = stage.name == &"CityPark"
 	zone.position = Vector3(deck.x, deck.y, 0) * H
 	if stage.name == &"Glade":
 		zone.rotation.z = atan2(0.24, 2.02)
@@ -88,9 +92,7 @@ func play(dt: float) -> void:
 		var whole := floori(_fraction + 0.000001)
 		scores[holder] += whole
 		_fraction -= whole
-		# 1ueveCIqD-Q 36-39 s, 50-53 s and gYKXwta95RE 633 s: gold crowns rise
-		# from the holder while the pose rate applies. The plain rate shows
-		# none (1ueveCIqD-Q research frame 0015, 00:51).
-		if posing:
-			for point in whole:
-				zone.spawn_crown(fighters[holder].bodies.Head.global_position + Vector3.UP * 0.25)
+		# A gold crown for each point, posing or not: 1ueveCIqD-Q 45.2-47.2 s
+		# (52 to 57 in a fight, one crown each 0.4 s) and 36-39 s (a pose).
+		for point in whole:
+			zone.spawn_crown(fighters[holder].bodies.Head.global_position + Vector3.UP * 0.25)

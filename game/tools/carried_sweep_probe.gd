@@ -1,4 +1,4 @@
-## Known bug: after a carried sweep the captive can turn full circles. Prints its height over the carrier every 5 F60.
+## After a carried sweep the captive could turn full circles (fixed Dec 25). Prints its height over the carrier every 5 F60.
 extends "res://tests/mo6_grab_throw_test.gd"
 func _run() -> void:
 	await process_frame

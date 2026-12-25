@@ -258,7 +258,8 @@ func _projectile(side: int, kind: String) -> void:
 	var flight := float(elapsed) / step
 	# Smaller 0.78 clay pot radius (Review 89) adds ~0.5-1 tick over 3.2 m flight.
 	_check(absf(flight - (11.5 if staff else 8.0)) <= 1, kind + " flight ticks", flight)
-	_check(b.health == 90 and not b.knocked_down, kind + " standing hit", [b.health, b._hit_state])
+	# A staff only staggers. A clay pot takes the target off its feet (rAC 3801, 3904, 4019).
+	_check(b.health == 90 and b.knocked_down != staff, kind + " hit", [b.health, b._hit_state])
 	var contact := b.pelvis.position
 	if staff:
 		_check(item.linear_velocity.x * side < -3 and -item.angular_velocity.z * side > 8,
@@ -268,16 +269,19 @@ func _projectile(side: int, kind: String) -> void:
 		_check(shift >= .6 and b.health == 90, "staff stagger travel", shift)
 		return
 	_check(not is_instance_valid(item) or item.shattered_already, "clay shatters")
-	var planted := true
-	var lean := 0.0
-	for i in 28 * step:
-		planted = planted and b.grounded and not b.knocked_down and b.pelvis.position.y < contact.y + .15
-		lean = maxf(lean, absf(b.bodies.Torso.rotation_degrees.z))
+	var ring := [false]
+	b.combat_cue.connect(func(cue, _at): ring[0] = ring[0] or cue == &"recovery_ring")
+	var after := 0
+	var low := INF
+	while after < 60 * step and not ring[0]:
+		low = minf(low, b.bodies.Head.global_position.y)
 		await physics_frame
-	var travel := b.pelvis.position - contact
-	_check(planted and lean >= 15 and lean <= 30, "grounded clay recoil", lean)
-	_check(not b.in_hitstun() and travel.x * side > .1 and travel.x * side <= .6,
-		"short clay recovery", travel)
+		after += 1
+	# Reference shows the green ring 30-36 F60 after the flash, read from every sixth frame.
+	_check(ring[0] and after >= 25 * step and after <= 41 * step, "clay knockdown to ring", float(after) / step)
+	_check(low < .35 and (b.pelvis.position.x - contact.x) * side > .1, "laid out away from the thrower", low)
+	await _wait(60)
+	_check(b.grounded and not b.knocked_down and not b.in_hitstun() and b.health == 90, "clay target stands again")
 
 
 func _carry(side: int, kind: String) -> void:

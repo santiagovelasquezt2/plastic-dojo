@@ -199,15 +199,30 @@ func _walk(guest: int) -> void:
 				_tap(OKAY)
 				_check(not solo.active and solo.menu.visible, "locked row 3 stays on menu")
 				_tap(DOWN)
+			# A row opens with a medal in the one above. Then its objective card comes first,
+			# and Ok starts the run.
 			_tap(OKAY)
-			_check(solo.active and solo.mode == row, "start challenge %d" % row)
+			_check(not solo.briefing and not solo.active and solo.menu.visible, "row %d waits for a medal" % row)
+			solo.menu.awards[row - 1] = 1
+			_tap(OKAY)
+			_check(solo.briefing and not solo.active and solo.mode == row, "objective card %d" % row)
+			_safe_root(solo.arena.hud)
+			_tap(OKAY)
+			_check(solo.active and not solo.briefing and solo.mode == row, "start challenge %d" % row)
 			solo.seconds_left = .001
 			await physics_frame
 			await physics_frame
 			_check(solo.arena.hud.results, "timed results")
 			_safe_root(solo.arena.hud)
+			# Results, Statistics, then Retry or Quit.
 			_tap(OKAY)
-			_check(solo.menu.visible, "challenge results exit")
+			_safe_root(solo.arena.hud)
+			_tap(OKAY)
+			_safe_root(solo.arena.hud)
+			_check(solo.arena.hud.results and not solo.menu.visible, "the pages wait for an answer")
+			_tap(DOWN)
+			_tap(OKAY)
+			_check(solo.menu.visible and solo.arena == null, "challenge results exit")
 		_tap(BACK)
 		await process_frame
 	_check(title.visible, "return from solo")

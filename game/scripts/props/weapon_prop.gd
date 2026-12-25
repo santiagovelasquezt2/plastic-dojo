@@ -38,6 +38,9 @@ const SPIN := {
 	&"clay_pot": -6.8, &"gold_pot": -6.8, &"staff": -.84, &"fish": -8.0,
 	&"crate": -2.38, &"nunchaku": -14.49, &"shuriken": -43.0,
 }
+# Share of the way from the belt to the floor. In reference a pot .28 down gives a
+# back-fall (rAC 4015) and one .53 down a trip (rAC 3899). The cut is midway.
+const TRIP_HEIGHT := -.4
 const POT_BOUNCE := .45
 const POT_FRICTION := .55
 const GRAVITY := {&"clay_pot": 21.56, &"gold_pot": 21.56, &"crate": 19.55, &"fish": 21.79}
@@ -897,7 +900,7 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 		if speed >= 3 and target.health > 0:
 			_struck.append(target)
 			_since_hit = 0.0
-			if _hit_fighter(target, body, velocity):
+			if _hit_fighter(target, body, velocity, point):
 				if kind in [&"staff", &"fish", &"nunchaku", &"shuriken"]:
 					if holder:
 						holder._weapon_pause = 2.0
@@ -927,8 +930,10 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 		_cue(&"plastic_clack", point)
 
 
-func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3) -> bool:
+func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3, point: Vector3) -> bool:
 	var side := signf(velocity.x)
+	var belt := target.pelvis.global_position.y
+	var height := (point.y - belt) / maxf(belt - target._ground_y, .1)
 	var ceramic := kind in [&"clay_pot", &"gold_pot"]
 	var launch := Vector3(side * 2.4, 2.33 if ceramic else 2.8, 0) * H
 	var tier := -1
@@ -947,14 +952,11 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3)
 			var transfer := clampf(absf(velocity.x) * mass * 1.8 / target._mass, .5, 3.5)
 			return target.receive_hit(_source, 10, Vector3.RIGHT * side * transfer, true, false,
 					ActiveRagdollFighter.HitTier.LIGHT, Vector3.ZERO, side * 4.25)
-		if tumble_on_hit:
+		# Reference takes the target off its feet in all three clear throws. A pot at
+		# the knees trips it into a low tumble (rAC 3904). A higher one puts it on
+		# its back (rAC 3801, 4019), as a direct throw does.
+		if tumble_on_hit or height < TRIP_HEIGHT:
 			return target.receive_pop(_source, 10, Vector3(side * 1.5, 2.45, 0), true)
-		# Only the belly-height push gives a short, planted recoil.
-		# Direct ceramic hits retain the knockdown and supine recovery.
-		ceramic = false
-		tier = ActiveRagdollFighter.HitTier.LIGHT
-		slide = side * 1.1
-		launch = Vector3.RIGHT * slide
 	elif kind == &"staff":
 		if _skimming and target.grounded:
 			tier = ActiveRagdollFighter.HitTier.LIGHT
