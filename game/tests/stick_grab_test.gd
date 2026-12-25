@@ -328,6 +328,13 @@ func _gentle(side: int) -> void:
 		_check(s.low < .35, "gentle load reaches the floor region", [side, way, s.low])
 
 
+## Gap between the soles, signed so that crossed feet read negative.
+func _stance() -> float:
+	var at := func(part: String) -> float:
+		return a.bodies[part].to_global(Vector3.DOWN * 53.5 * Fighter.PX).x
+	return at.call("ShinL") - at.call("ShinR")
+
+
 # The hips follow the hands down (4FBm7 225.2-225.8 s: a deep lunge or squat
 # with the load at the belt or lower, standing again once it is at the chest).
 func _dip(side: int) -> void:
@@ -343,10 +350,14 @@ func _dip(side: int) -> void:
 		s.low = minf(s.low, _lowest(b)))
 	var squat := a.pelvis.global_position.y
 	var kept := a.carrying == b
+	var wide := _stance()
 	rs = Vector2(0, 1)
 	await _go(.8)
 	var back := a.pelvis.global_position.y
-	_note("dip side=%d tall=%.3f squat=%.3f back=%.3f half_s=%.3f load_low=%.3f" % [side, tall, squat, back, s.half, s.low])
+	var narrow := _stance()
+	_note("dip side=%d tall=%.3f squat=%.3f back=%.3f half_s=%.3f load_low=%.3f stance=%.3f/%.3f" % [side, tall, squat, back, s.half, s.low, wide, narrow])
+	_check(wide > .34 * 1.70 and wide < .60 * 1.70, "holder lunges under a low load", [side, wide])
+	_check(narrow > 0 and narrow < .26 * 1.70, "feet come back under a raised load", [side, narrow])
 	_check(kept and a.carrying == b, "hold survives the dip", side)
 	_check(tall - squat >= .24 and squat > .30, "hips sink with a low load", [side, tall, squat])
 	_check(s.half > 0 and s.half <= .35, "hips sink quickly", [side, s.half])

@@ -6,14 +6,14 @@ extends SceneTree
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 # name, settle ticks, left stick, right stick
 const HOLD := [
-	["hold_over", 48, Vector2.ZERO, Vector2(0, .47)],
+	["hold_over", 48, Vector2.ZERO, Vector2(0, .62)],
 	["hold_left_low", 24, Vector2.ZERO, Vector2(-.65, -.49)],
 	["hold_under", 30, Vector2.ZERO, Vector2(0, -.59)],
-	["hold_right", 40, Vector2.ZERO, Vector2(.60, .04)],
+	["hold_right", 40, Vector2.ZERO, Vector2(.88, .30)],
 ]
 const POSE := [
-	["pose_up", 50, Vector2(-.72, .69), Vector2(.60, .80)],
-	["pose_side_up", 40, Vector2(-1, .05), Vector2(.60, .80)],
+	["pose_up", 50, Vector2(-.92, .39), Vector2(.83, .56)],
+	["pose_side_up", 40, Vector2(-1, .05), Vector2(.83, .56)],
 	["pose_down", 40, Vector2(-.12, -.99), Vector2(.12, -.99)],
 	["pose_spread", 40, Vector2(-.85, -.50), Vector2(1, .05)],
 ]

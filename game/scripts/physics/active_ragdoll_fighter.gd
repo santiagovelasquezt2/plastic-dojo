@@ -344,6 +344,8 @@ const DIP_HIGH := .52 * H
 const DIP_FOLLOW := .27
 const HANDS_LEVEL := .78 * H  # neck height of a standing fighter
 const DIP_LEAN := deg_to_rad(12.0)
+# 4FBm7 225.2 s: a body held low puts the holder in a lunge, soles .47 H apart.
+const LUNGE := .235 * H
 const POSTURE_LEAN := deg_to_rad(30.0)
 const POSTURE_CROUCH_LEAN := deg_to_rad(10.0)
 const POSTURE_UP := 0.07
@@ -838,10 +840,19 @@ func _dip_tick(dt: float) -> void:
 		_dip_now = Vector2.ZERO
 
 
+func _dip_depth() -> float:
+	return smoothstep(_ground_height(), DIP_LOW, _dip_now.y) * _dip_now.x
+
+
+## The feet step apart under a load that goes low. False leaves them alone.
+func _lunging() -> bool:
+	return is_instance_valid(carrying) and _dip_now.x > 0 and _dip().x > 0 and is_zero_approx(_axis)
+
+
 func _apply_dip(angles: Array[float]) -> void:
 	if _dip_now.x == 0 or _dip().x == 0:
 		return
-	var low := smoothstep(_ground_height(), DIP_LOW, _dip_now.y) * _dip_now.x
+	var low := _dip_depth()
 	if not is_instance_valid(carrying):
 		_lean_trunk(angles, -DIP_LEAN * low * facing)
 	# Walking legs keep their gait and only fold.
@@ -4741,7 +4752,8 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 		planted = true
 	if carrying and _motion.clip == Motion.GRAB and _motion.tick >= 48 and absf(_axis) > 0.05:
 		planted = false
-	if not planted:
+	var lunge := _lunging()
+	if not planted and not lunge:
 		_plants.erase(i)
 		return Vector3.ZERO
 	var sole := body.to_global(Vector3.DOWN * 53.5 * PX)
@@ -4753,6 +4765,12 @@ func _support(i: int, body: RigidBody3D) -> Vector3:
 			and held_prop and held_prop.kind == &"nunchaku":
 		var foot := _whip_plant + (.12 if i == 10 else -.12)
 		_plants[i].x = move_toward(_plants[i].x, foot, 2.4 / Engine.physics_ticks_per_second)
+	if lunge:
+		var foot := pelvis.global_position.x + lerpf(.11, LUNGE, _dip_depth()) * (1 if i == 10 else -1)
+		var over := Vector3(foot, _ground_y + .3, sole.z)
+		# No step off a ledge or into a wall.
+		if not _cast_ray(over, over + Vector3.DOWN * .5, WORLD | PLATFORM).is_empty():
+			_plants[i].x = move_toward(_plants[i].x, foot, 3.6 / Engine.physics_ticks_per_second)
 	var delta: Vector3 = _plants[i] - sole
 	delta.y = _ground_y - sole.y
 	var speed := body.linear_velocity + body.angular_velocity.cross(sole - body.global_position)

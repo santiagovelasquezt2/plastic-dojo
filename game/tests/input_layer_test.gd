@@ -242,7 +242,8 @@ func _analog() -> void:
 		pads.simulate_button(5, JOY_BUTTON_DPAD_LEFT, false)
 		_check(_state(0, &"move_up", true) and _state(0, &"aim_up", true), "positive Y")
 		_stick(5, true, Vector2.RIGHT)
-		# "AIM with the left stick": the right one steers on its own but does not re-aim.
+		# "AIM with the left stick" (cards rACwTMDssIE 0:33, 0:55; n7a2gDxcmUo 22:17, 37:01):
+		# the right one steers on its own but does not re-aim.
 		_check(_state(0, &"move_up", true) and _state(0, &"aim_up", true) and _state(0, &"aim_right", false)
 				and pads.get_sweep(0).is_equal_approx(Vector2.RIGHT), "independent sticks")
 		_stick(5, false, Vector2.ZERO)
