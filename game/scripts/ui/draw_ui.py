@@ -59,10 +59,12 @@ FONT = {
     'B': (12, '2,0 2,30|2,2 8,2 10,4 10,12 8,14 2,14 8,14 10,16 10,26 8,28 2,28'),
     'C': (12, '10,11 10,4 8,2 4,2 2,4 2,26 4,28 8,28 10,26 10,18'),
     'D': (12, '2,0 2,30|2,2 7,2 10,5 10,25 7,28 2,28'),
+    'E': (11, '11,2 2,2 2,28 11,28|2,14 10,14'),
     'F': (10, '2,30 2,2 10,2|2,14 9,14'),
     'G': (12, '10,11 10,4 8,2 4,2 2,4 2,26 4,28 8,28 10,26 10,16 6,16|10,24 10,30'),
     'H': (12, '2,0 2,30|10,0 10,30|2,14 10,14'),
     'I': (5, '2,0 2,30'),
+    'J': (11, '9,0 9,24 7,28 4,28 2,25 2,21'),
     'K': (13, '2,0 2,30|11,0 3,16 7,11 11,30'),
     'L': (10, '2,0 2,28 10,28'),
     'M': (18, '2,30 2,2 4,2 9,24 14,2 16,2 16,30'),
@@ -151,19 +153,19 @@ def logo():
     canvas.paste('#9c6907', (50*S, 32*S), outline.filter(ImageFilter.GaussianBlur(3*S)))
     canvas.paste('white', (50*S, 28*S), outline)
     canvas.paste('black', (50*S, 28*S), mask)
-    for text, y, height, color in [('Plastic Dojo', 38, 24, '#ff0323'),
-                                   ('Plastic Dojo', 64, 10, '#ffeb54')]:
+    for text, y, height, color in [('PLASTIC DOJO', 37, 25, '#ff0323'),
+                                   ('ACTION BRAWLER', 64, 10, '#ffeb54')]:
         for i, ch in enumerate(text):
             if ch == ' ':
                 continue
             t = i - (len(text) - 1) / 2
             upper = height > 10
-            stamp = lettering(ch, 12 if upper else 9, height + (i%3 if upper else 0),
-                              color, 'black', False, 5.4 if upper else 7)
-            stamp = stamp.rotate((sin(i*3.6)*9 if upper else 0)-t * (3.6 if upper else 2.8), expand=True)
-            x = 124 + t * (7.8 if upper else 6)
-            canvas.alpha_composite(stamp, (round(x*S-stamp.width/2), round((y+t*t*(.245 if upper else .12))*S)))
-    line('#f00428', 1.6, 119, 44, 126, 51, 124, 54, 120, 52, 126, 45)
+            w = (8 if ch == 'I' else 14) if upper else (5 if ch == 'I' else 9)
+            stamp = lettering(ch, w, height + (i%3 if upper else 0),
+                              color, 'black', False, 5.2 if upper else 7)
+            stamp = stamp.rotate((sin(i*3.6)*7 if upper else 0)-t * (4.1 if upper else 3.0), expand=True)
+            x = 124 + t * (10.2 if upper else 6.6)
+            canvas.alpha_composite(stamp, (round(x*S-stamp.width/2), round((y+t*t*(.36 if upper else .14))*S)))
 
 
 def shell(editor=False):
