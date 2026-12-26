@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var out := "/tmp/knockdown_strip.jpg"
+	var out := OS.get_temp_dir().path_join("knockdown_strip.jpg")
 	var gap := 3.0
 	var args := OS.get_cmdline_user_args()
 	for i in args.size() - 1:

@@ -6,6 +6,7 @@ enum { HEAD, TOP, HANDS, LEGS, FEET, EYES, HAIR }
 enum { P1, P2, P3, P4, BAO }
 
 const SAVE_PATH := "user://character_editor.cfg"
+const MAX_SAVE_BYTES := 65536
 const Rig := preload("res://scenes/characters/fighter_p1.gd")
 const MODELS := [
 	preload("res://scenes/characters/fighter_p1.tscn"),
@@ -105,8 +106,10 @@ static func valid(parts: Variant) -> bool:
 # matches can fall back to their stage's default costume for that seat.
 static func read_slots(path := SAVE_PATH) -> Array[Array]:
 	var file := ConfigFile.new()
-	if FileAccess.file_exists(path) and file.load(path) != OK:
-		file.clear()
+	if not path.is_empty() and FileAccess.file_exists(path):
+		var probe := FileAccess.open(path, FileAccess.READ)
+		if not probe or probe.get_length() > MAX_SAVE_BYTES or file.load(path) != OK:
+			file.clear()
 	var slots: Array[Array] = []
 	for slot in PRESETS.size():
 		var parts: Variant = file.get_value("custom", str(slot), PRESETS[slot])

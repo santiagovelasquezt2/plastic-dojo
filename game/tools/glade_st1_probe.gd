@@ -12,7 +12,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var out_dir := args[0] if args.size() > 0 else "/tmp/glade_st1"
+	var out_dir := args[0] if args.size() > 0 else OS.get_temp_dir().path_join("glade_st1")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var stage := STAGE.instantiate()
 	stage.scale = Vector3.ONE * H

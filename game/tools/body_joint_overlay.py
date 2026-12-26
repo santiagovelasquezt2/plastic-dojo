@@ -43,6 +43,7 @@ import json
 import math
 import os
 import sys
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -1695,7 +1696,7 @@ def build_parser() -> argparse.ArgumentParser:
     pa.add_argument("--space", choices=["local", "world"], default="local", help="Joint angle space")
     pa.add_argument("--hz", type=float, default=60.0, help="Resampling rate (Hz)")
     pa.add_argument("--plots", action="store_true", help="Save multi-panel reference trajectory PNGs")
-    pa.add_argument("--out-dir", type=str, default="/tmp/body_research_check", help="Output directory")
+    pa.add_argument("--out-dir", type=str, default=str(Path(tempfile.gettempdir()) / "body_research_check"), help="Output directory")
     pa.set_defaults(func=cmd_analyze)
 
     po = sub.add_parser("overlay", help="Overlay simulated Godot telemetry JSON onto console reference")
@@ -1713,7 +1714,7 @@ def build_parser() -> argparse.ArgumentParser:
     po.set_defaults(func=cmd_overlay)
 
     pv = sub.add_parser("verify", help="Run end-to-end self-test on console data + synthetic telemetry overlay")
-    pv.add_argument("--out-dir", type=str, default="/tmp/body_research_check", help="Output directory")
+    pv.add_argument("--out-dir", type=str, default=str(Path(tempfile.gettempdir()) / "body_research_check"), help="Output directory")
     pv.set_defaults(func=cmd_verify)
 
     return p

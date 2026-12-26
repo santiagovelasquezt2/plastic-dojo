@@ -2,6 +2,7 @@
 """Record the live match, align with local console footage and verify each reel."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -9,7 +10,7 @@ import tempfile
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_REF = Path("/workspace/plastic-dojo-rebuild-ref/videos")
+DEFAULT_REF = Path(os.environ.get("PLASTIC_DOJO_REF_VIDEOS", str(ROOT.parent / "plastic-dojo-ref" / "videos")))
 FPS = 30
 # Skip startup and interpolation warmup on the Godot side.
 WARMUP = 2  # output frames
@@ -223,8 +224,19 @@ def capture(shot, work, args):
     return movie
 
 
+def _escape_drawtext(text: str) -> str:
+    return (text.replace("\\", r"\\")
+            .replace(":", r"\:")
+            .replace("'", r"\'")
+            .replace("%", r"\%")
+            .replace(";", r"\;")
+            .replace("[", r"\[")
+            .replace("]", r"\]"))
+
+
 def panel(index, title, frames, output):
-    label = (f"drawtext=font='DejaVu Sans Bold':text='{title}':fontsize=14:"
+    safe = _escape_drawtext(title)
+    label = (f"drawtext=font='DejaVu Sans Bold':text='{safe}':fontsize=14:"
              "fontcolor=white:box=1:boxcolor=black@0.78:boxborderw=6:x=18:y=h-46")
     return (f"[{index}:v:0]fps={FPS},trim=end_frame={frames},setpts=PTS-STARTPTS,"
             "scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2:"

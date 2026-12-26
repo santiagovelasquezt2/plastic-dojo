@@ -5,10 +5,8 @@ Wraps game/tools/make_sbs_videos.py so baseline and Wave 2 physics branches
 render identical side-by-side (Original console vs Our Rebuild) videos and 4x4
 contact sheets into <out>/<case>/{sbs.mp4,sheet_4x4.png,meta.json}.
 
-Example (always wrap OpenGL/Xvfb renders with with_render_slot.sh):
-  /workspace/plastic-dojo-rebuild/with_render_slot.sh \
-      python3 game/tools/render_body_qa.py \
-      --out /workspace/plastic-dojo-rebuild/compare/body_qa/baseline
+Example:
+  python3 game/tools/render_body_qa.py --out compare/body_qa/baseline
 """
 
 import argparse
@@ -184,7 +182,7 @@ def main() -> None:
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path("/workspace/plastic-dojo-rebuild/compare/body_qa/baseline"),
+        default=ROOT / "compare/body_qa/baseline",
         help="Output directory receiving <case>/{sbs.mp4,sheet_4x4.png,meta.json}",
     )
     parser.add_argument(

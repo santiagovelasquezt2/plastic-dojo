@@ -9,15 +9,25 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var opt := {"--out": "/tmp/koth.png", "--stage": "village", "--holder": "-1", "--frames": "60"}
+	var opt := {"--out": OS.get_temp_dir().path_join("koth.png"), "--stage": "village", "--holder": "-1", "--frames": "60"}
 	for i in range(0, args.size() - 1, 2):
 		opt[args[i]] = args[i + 1]
+	var stage_name: String = opt["--stage"]
+	if stage_name.contains("/") or stage_name.contains("\\") or stage_name.contains(".."):
+		printerr("[KOTH] Invalid stage name: ", stage_name)
+		quit(1)
+		return
+	var stage_path := "res://scenes/stages/%s.tscn" % stage_name
+	if not ResourceLoader.exists(stage_path):
+		printerr("[KOTH] Unknown stage: ", stage_name)
+		quit(1)
+		return
 	root.get_node("/root/Pads").overscan = 0
 	root.size = Vector2i(1920, 1080)
 	var arena := MATCH.instantiate()
 	arena.player_count = 2
 	arena.mode_name = "King of the Hill"
-	arena.select_stage(load("res://scenes/stages/%s.tscn" % opt["--stage"]))
+	arena.select_stage(load(stage_path))
 	root.add_child(arena)
 	for draw in int(opt["--frames"]):
 		await RenderingServer.frame_post_draw

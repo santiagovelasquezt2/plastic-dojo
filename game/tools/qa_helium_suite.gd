@@ -63,7 +63,7 @@ var hz := 120
 var step_f60 := 2
 var quick := false
 var filter_pillar := ""
-var out_path := "/tmp/qa_helium_report.json"
+var out_path := OS.get_temp_dir().path_join("qa_helium_report.json")
 var results: Array[Dictionary] = []
 var _case_seq := 0
 

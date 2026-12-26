@@ -82,7 +82,9 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	_rng.seed = SEED
 	if manifest.is_empty():
-		manifest = JSON.parse_string(FileAccess.get_file_as_string(DIRECTORY + "sfx_manifest.json"))
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIRECTORY + "sfx_manifest.json"))
+		if parsed is Dictionary:
+			manifest = parsed
 	set_physics_process(false)
 
 
@@ -187,6 +189,8 @@ func _choose(event: StringName, row: Dictionary, ctx: Dictionary) -> int:
 
 func _stream(row: Dictionary, take: int) -> AudioStreamWAV:
 	var file: String = row.files[take]
+	if file.contains("..") or file.begins_with("/") or file.contains("://"):
+		return null
 	if not _streams.has(file):
 		var wav := load(DIRECTORY + file) as AudioStreamWAV
 		if row.has("loop_begin"):

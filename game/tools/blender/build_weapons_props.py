@@ -1,4 +1,4 @@
-"""/workspace/plastic-dojo-rebuild/with_render_slot.sh blender -b -t 2 -P game/tools/blender/build_weapons_props.py
+"""blender -b -t 2 -P game/tools/blender/build_weapons_props.py
 
 Metres, Z up, front -Y. T/P/M are the supplied physics_vfx_audio takes.
 Generates geometry, albedo and roughness maps without reading references.

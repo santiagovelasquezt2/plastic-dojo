@@ -5,6 +5,7 @@ Writes sbs.mp4 (ORIGINAL (console) | OURS, 1280x360, 30 fps) and sheet_4x4.png.
 Wrap the whole call in with_render_slot.sh: it runs Godot and ffmpeg.
 """
 import argparse
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -12,7 +13,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-REF = Path("/workspace/plastic-dojo-rebuild-ref")
+REF = Path(os.environ.get("PLASTIC_DOJO_REF_DIR", str(ROOT.parent / "plastic-dojo-ref")))
 FPS = 30
 WARMUP = 6  # output frames of ours skipped before the take
 # name, source file, first source frame, source fps, output frames, title
@@ -48,7 +49,7 @@ def label(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", type=Path, default=Path("/workspace/plastic-dojo-rebuild/compare/feel_walk_legs/v4"))
+    ap.add_argument("--out", type=Path, default=ROOT / "compare/feel_walk_legs/v4")
     ap.add_argument("--work", type=Path)
     ap.add_argument("--reuse", action="store_true")
     args = ap.parse_args()

@@ -13,7 +13,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var out := "/tmp/sag/held"
+	var out := OS.get_temp_dir().path_join("sag/held")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out = arg.trim_prefix("--out=")

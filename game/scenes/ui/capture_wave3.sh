@@ -4,10 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 version=${1:?Specify a version, for example v5}
 [[ $version =~ ^v[0-9]+$ ]] || exit 2
-slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
-refs=/workspace/plastic-dojo-rebuild-ref/frames/cOZJkHw1MEw
-out=/workspace/plastic-dojo-rebuild/compare/ui/$version
-shots=$(mktemp -d /tmp/dojo-ui.XXXXXXXX)
+slot="${RENDER_SLOT_CMD:-}"
+refs="${REF_FRAMES:?Set REF_FRAMES to the directory containing reference frames (f_00XXX.jpg)}"
+out="${OUT_DIR:-compare/ui/$version}"
+shots="$(mktemp -d "${TMPDIR:-/tmp}/dojo-ui.XXXXXXXX")"
+chmod 700 "$shots"
+trap 'rm -rf "$shots"' EXIT
 echo "Raw shots in $shots"
 
 # Frame 11 is a specific save. Frame 17 has four active in-world pointers.
@@ -40,9 +42,13 @@ SCENE
 capture_ui_frame() {
     local name=$1 frame=$2 title=$3 scene=${4:-"$shots/view.tscn"}
     local shot="$shots/$name.png"
-    UI_FRAME="$frame" "$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
+    local cmd=(xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
         --fixed-fps 60 --script res://tools/render_shot.gd -- --scene "$scene" \
-        --width 1280 --height 720 --frames 15 --out "$shot" || return 1
+        --width 1280 --height 720 --frames 15 --out "$shot")
+    if [ -n "$slot" ]; then
+        cmd=("$slot" "${cmd[@]}")
+    fi
+    UI_FRAME="$frame" "${cmd[@]}" || return 1
     python3 game/tools/make_compare.py --ref "$refs/f_00$frame.jpg" --ours "$shot" \
         --out "$out/${name}_$version.png" --title "$title"
 }

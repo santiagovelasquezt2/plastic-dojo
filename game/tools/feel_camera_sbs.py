@@ -17,6 +17,7 @@ import argparse
 import json
 import math
 import subprocess
+import tempfile
 from pathlib import Path
 
 import matplotlib
@@ -67,8 +68,19 @@ def ours_series(rows, event_tick, hz):
     return out
 
 
+def _escape_drawtext(text: str) -> str:
+    return (text.replace("\\", r"\\")
+            .replace(":", r"\:")
+            .replace("'", r"\'")
+            .replace("%", r"\%")
+            .replace(";", r"\;")
+            .replace("[", r"\[")
+            .replace("]", r"\]"))
+
+
 def panel(idx, title, frames, name):
-    label = (f"drawtext=font='DejaVu Sans Bold':text='{title}':fontsize=14:fontcolor=white:"
+    safe = _escape_drawtext(title)
+    label = (f"drawtext=font='DejaVu Sans Bold':text='{safe}':fontsize=14:fontcolor=white:"
              "box=1:boxcolor=black@0.78:boxborderw=6:x=14:y=h-40")
     return (f"[{idx}:v:0]fps={FPS},trim=end_frame={frames},setpts=PTS-STARTPTS,"
             "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,"
@@ -113,22 +125,22 @@ def main():
 
     # Contact sheet: 8 event-relative stills, reference over ours.
     offsets = [-0.8, -0.2, 0.2, 0.6, 1.0, 1.5, 2.0, 2.5]
-    still = []
-    for who, src, base in (("reference", a.reference, a.retail_event), ("ours", a.ours_avi, ours_t)):
-        for i, off in enumerate(offsets):
-            f = out / f".{a.name}_{who}_{i}.png"
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{base + off:.4f}", "-i", src,
-                            "-frames:v", "1", "-vf", "scale=400:225:force_original_aspect_ratio=decrease,"
-                            f"pad=400:225:(ow-iw)/2:(oh-ih)/2,drawtext=font='DejaVu Sans Mono':text='{off:+.1f}s':"
-                            "fontsize=16:fontcolor=yellow:x=6:y=6:box=1:boxcolor=black@0.6", str(f)], check=True)
-            still.append(f)
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y"] +
-                   sum([["-i", str(f)] for f in still], []) +
-                   ["-filter_complex", "xstack=inputs=16:layout=" + "|".join(
-                       f"{(i % 8) * 400}_{(i // 8) * 225}" for i in range(16)),
-                    "-frames:v", "1", str(out / f"{a.name}_sheet.png")], check=True)
-    for f in still:
-        f.unlink()
+    with tempfile.TemporaryDirectory(prefix="feel-camera-sbs-") as scratch:
+        scratch_dir = Path(scratch)
+        still = []
+        for who, src, base in (("reference", a.reference, a.retail_event), ("ours", a.ours_avi, ours_t)):
+            for i, off in enumerate(offsets):
+                f = scratch_dir / f"{who}_{i}.png"
+                subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{base + off:.4f}", "-i", src,
+                                "-frames:v", "1", "-vf", "scale=400:225:force_original_aspect_ratio=decrease,"
+                                f"pad=400:225:(ow-iw)/2:(oh-ih)/2,drawtext=font='DejaVu Sans Mono':text='{off:+.1f}s':"
+                                "fontsize=16:fontcolor=yellow:x=6:y=6:box=1:boxcolor=black@0.6", str(f)], check=True)
+                still.append(f)
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y"] +
+                       sum([["-i", str(f)] for f in still], []) +
+                       ["-filter_complex", "xstack=inputs=16:layout=" + "|".join(
+                           f"{(i % 8) * 400}_{(i // 8) * 225}" for i in range(16)),
+                        "-frames:v", "1", str(out / f"{a.name}_sheet.png")], check=True)
 
     # Traces.
     rt = retail_trace(a.retail_json, a.retail_seg, a.retail_event)

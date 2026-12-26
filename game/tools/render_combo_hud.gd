@@ -40,7 +40,7 @@ func _save(path: String) -> void:
 
 func _run() -> void:
 	var mode := _arg("mode", "badges")
-	var out_dir := _arg("out", "/workspace/plastic-dojo-rebuild/compare/combo_hud")
+	var out_dir := _arg("out", ProjectSettings.globalize_path("res://../compare/combo_hud").simplify_path())
 	match mode:
 		"badges":
 			await _render_badges(out_dir)

@@ -13,7 +13,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var out := args[0] if args.size() > 0 else "/tmp/feel_camera_probe.json"
+	var out := args[0] if args.size() > 0 else OS.get_temp_dir().path_join("feel_camera_probe.json")
 	var seconds := int(args[1]) if args.size() > 1 else 40
 	Engine.physics_ticks_per_second = 60
 	await physics_frame

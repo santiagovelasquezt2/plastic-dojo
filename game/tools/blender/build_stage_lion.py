@@ -1,6 +1,6 @@
 """Build Lion Temple from the L1/L4 measurements, without reading images.
 
-/workspace/plastic-dojo-rebuild/with_render_slot.sh blender -b -t 4 --python-exit-code 1 -P game/tools/blender/build_stage_lion.py
+blender -b -t 4 --python-exit-code 1 -P game/tools/blender/build_stage_lion.py
 """
 from collections import defaultdict
 from math import cos, sin, tau, pi, exp, radians, tan

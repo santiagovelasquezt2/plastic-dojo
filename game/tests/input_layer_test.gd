@@ -354,6 +354,19 @@ func _settings() -> void:
 	pads.rumble_enabled = true
 	pads.load_settings(path)
 	_check(pads.swap_confirm_back and not pads.rumble_enabled, "config round trip")
+	# Tampered/type-confused/NaN/oversized settings must fall back safely without errors.
+	var bad := FileAccess.open(path, FileAccess.WRITE)
+	bad.store_string("[input]\noverscan_step=\"bad\"\nswap_confirm_back=\"yes\"\nrumble=123\nrumble_intensity=nan\ndeadzone=[1, 2]\n")
+	bad.close()
+	pads.load_settings(path)
+	_check(pads.overscan == 2 and not pads.swap_confirm_back and pads.rumble_enabled
+			and is_equal_approx(pads.rumble_intensity, 1.0) and pads.deadzone == 0,
+			"corrupt type-confused config falls back safely")
+	var huge := FileAccess.open(path, FileAccess.WRITE)
+	huge.store_string("[input]\nswap_confirm_back=true\n; " + "x".repeat(Router.SETTINGS_MAX_BYTES + 64) + "\n")
+	huge.close()
+	pads.load_settings(path)
+	_check(not pads.swap_confirm_back, "oversized config rejected safely")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	pads.simulate_disconnect(7)
 	pads.leave(0)

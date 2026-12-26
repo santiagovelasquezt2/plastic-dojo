@@ -8,11 +8,13 @@ looked up in the other's grid, both ways round; the larger depth is the pair's d
 Usage: clip_audit.py <dumpdir> <out.csv> [stem ...]
 """
 import csv, glob, hashlib, json, os, sys
+from pathlib import Path
 import numpy as np
 from numba import njit, prange, set_num_threads
 
 set_num_threads(1)
-GRID, SAMPLES, CACHE = 30, 500, "/tmp/gclip/sdf"
+_DEFAULT_CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "plastic-dojo" / "gclip-sdf"
+GRID, SAMPLES, CACHE = 30, 500, os.environ.get("CLIP_CACHE_DIR", str(_DEFAULT_CACHE))
 JOINTS = [("Pelvis", "Torso"), ("Torso", "Head"), ("Torso", "UpperArm"), ("UpperArm", "LowerArm"),
           ("LowerArm", "Hand"), ("Pelvis", "Thigh"), ("Thigh", "Shin"), ("Shin", "Foot")]
 
@@ -92,8 +94,9 @@ class Shell:
         size = hi - lo + 2 * pad
         self.dims = np.clip(np.ceil(size / size.max() * GRID * 1.4), 14, 42).astype(np.int64)
         self.step = size / (self.dims - 1)
-        key = f"{CACHE}/{hashlib.md5(tri.astype(np.float32).tobytes() + self.dims.tobytes()).hexdigest()}.npy"
-        if os.path.exists(key): self.grid = np.load(key)
+        os.makedirs(CACHE, mode=0o700, exist_ok=True)
+        key = os.path.join(CACHE, f"{hashlib.sha256(tri.astype(np.float32).tobytes() + self.dims.tobytes()).hexdigest()[:32]}.npy")
+        if os.path.exists(key): self.grid = np.load(key, allow_pickle=False)
         else:
             self.grid = bake(tri, self.lo, self.step, self.dims)
             np.save(key, self.grid)

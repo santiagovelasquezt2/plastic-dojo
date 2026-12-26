@@ -3,18 +3,15 @@
 
 compare_fighter_tones.py <render dir>   writes tones.md. Boxes are panel pixels.
 """
-import importlib.util
 import sys
 from pathlib import Path
 
 import numpy as np
 
-spec = importlib.util.spec_from_file_location('models', Path(__file__).with_name('compare_fighter_models.py'))
-models = importlib.util.module_from_spec(spec)
-argv, sys.argv = sys.argv, ['', '']
-source = Path(spec.origin).read_text().replace('\nmain()\n', '\n')
-exec(compile(source, spec.origin, 'exec'), models.__dict__)
-sys.argv = argv
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import compare_fighter_models as models  # noqa: E402
+
+argv = sys.argv
 
 BOXES = {
     'p1': {'jacket': (126, 178, 138, 236), 'shirt': (150, 176, 170, 212), 'trousers': (130, 285, 152, 350),

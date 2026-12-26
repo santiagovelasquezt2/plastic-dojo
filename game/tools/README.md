@@ -12,7 +12,7 @@ an OpenGL 3 driver. Godot's `--headless` uses a dummy renderer. Use Xvfb for
 screenshots and reserve `--headless` for tests.
 
 ```sh
-xvfb-run -a /home/box/.local/bin/godot --path game --rendering-driver opengl3 \
+xvfb-run -a ./play.sh --rendering-driver opengl3 \
   --script res://tools/render_shot.gd -- \
   --scene res://scenes/main.tscn --out /tmp/out.png \
   --width 1280 --height 720 --frames 15
@@ -37,7 +37,7 @@ before `--script` for repeatable frame timing in animated scenes.
 
 ```sh
 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1920x1080x24" \
-  /home/box/.local/bin/godot --path game --rendering-driver opengl3 --audio-driver Dummy \
+  ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
   --script res://tools/render_shot.gd -- \
   --scene res://scenes/main.tscn --out /tmp/shot-1080.png \
   --width 1920 --height 1080 --frames 15 \
@@ -83,7 +83,7 @@ done
 From the repository root, import the project once with Godot 4.8. Install
 FFmpeg with libx264, drawtext, DejaVu Sans and ffprobe. The Python driver
 uses the standard library. It reads the original MP4s directly from
-`/workspace/plastic-dojo-rebuild-ref/videos` or the directory passed to
+`$PLASTIC_DOJO_REF_VIDEOS` or the directory passed to
 `--references`. All source footage stays outside the Godot project.
 
 ```sh

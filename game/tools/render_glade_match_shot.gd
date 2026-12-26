@@ -12,18 +12,22 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var out := "/tmp/glade_match.png"
+	var out := OS.get_temp_dir().path_join("glade_match.png")
 	var frames := 40
 	var overscan := 0
 	var i := 0
 	while i < args.size():
-		if args[i] == "--out":
+		if args[i] == "--out" and i + 1 < args.size():
 			out = args[i + 1]
-		elif args[i] == "--frames":
+			i += 2
+		elif args[i] == "--frames" and i + 1 < args.size():
 			frames = int(args[i + 1])
-		elif args[i] == "--overscan":
+			i += 2
+		elif args[i] == "--overscan" and i + 1 < args.size():
 			overscan = int(args[i + 1])
-		i += 1
+			i += 2
+		else:
+			i += 1
 	root.get_node("/root/Pads").overscan = overscan
 	root.size = Vector2i(1280, 720)
 	var arena := MATCH.instantiate()

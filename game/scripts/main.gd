@@ -126,7 +126,8 @@ func _debug_launch(args: PackedStringArray) -> void:
 	menu.mode_index = menu.MODES.find(mode)
 	menu.team = options.has("teams")
 	menu.keyboard_p1 = options.has("keyboard")
-	menu.bot_seed = int(options.get("seed", "1"))
+	var raw_seed: String = options.get("seed", "1")
+	menu.bot_seed = int(raw_seed) if raw_seed.is_valid_int() else 1
 	bot_seats.clear()
 	if options.has("bots"):
 		for token in options.bots.split(",", false):
@@ -140,11 +141,16 @@ func _debug_launch(args: PackedStringArray) -> void:
 	var levels: PackedStringArray = options.get("difficulty", "1").split(",")
 	bot_difficulty.clear()
 	for i in player_count:
-		bot_difficulty.append(clampi(int(levels[mini(i, levels.size() - 1)]), 0, 4))
+		var lvl_tok: String = levels[mini(i, levels.size() - 1)]
+		bot_difficulty.append(clampi(int(lvl_tok) if lvl_tok.is_valid_int() else 1, 0, 4))
 	menu.custom_slots.clear()
 	for slot in options.get("custom", "").split(",", false):
-		menu.custom_slots.append(int(slot))
-	var duration := clampi(int(options.get("seconds", "180")), 1, 5999)
+		if slot.is_valid_int():
+			var idx := int(slot)
+			if idx >= -1 and idx < Selector.Parts.PRESETS.size():
+				menu.custom_slots.append(idx)
+	var raw_seconds: String = options.get("seconds", "180")
+	var duration := clampi(int(raw_seconds) if raw_seconds.is_valid_int() else 180, 1, 5999)
 	_start_match(stage, mode, menu.team, duration, 0, false)
 
 

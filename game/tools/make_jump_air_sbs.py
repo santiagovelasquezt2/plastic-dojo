@@ -6,6 +6,7 @@ sides. Writes sbs.mp4 (half speed), sheet.jpg and belt_height.txt. Wrap in
 with_render_slot.sh.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -15,7 +16,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/qDTqTf1FLE8.mp4"
+REF_DIR = Path(os.environ.get("PLASTIC_DOJO_REF_DIR", str(ROOT.parent / "plastic-dojo-ref")))
+SRC = str(REF_DIR / "videos_motion_v2" / "qDTqTf1FLE8.mp4")
 FIRST, WARMUP, COUNT = 2685, 24, 83
 MOMENTS = [(6, "last loaded frame"), (10, "rising"), (18, "rising"), (23, "legs split"), (35, "apex"),
            (46, "falling"), (59, "falling"), (68, "last airborne"), (69, "touchdown"), (74, "lowest crouch"),

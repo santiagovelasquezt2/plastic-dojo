@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var out := "/tmp/carried_sweep_strip.jpg"
+	var out := OS.get_temp_dir().path_join("carried_sweep_strip.jpg")
 	var args := OS.get_cmdline_user_args()
 	for i in args.size() - 1:
 		if args[i] == "--out":

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Compose Top 10 QA Helium side-by-side PNGs (Original console vs Our Rebuild)
-plus a 2x5 summary contact sheet into /workspace/plastic-dojo-rebuild/compare/qa-helium/.
+plus a 2x5 summary contact sheet into compare/qa-helium/.
 """
 
 import argparse
+import os
 import subprocess
 import tempfile
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-REF_ROOT = Path("/workspace/plastic-dojo-rebuild-ref")
 REPO_ROOT = Path(__file__).resolve().parents[2]
+REF_ROOT = Path(os.environ.get("PLASTIC_DOJO_REF_DIR", str(REPO_ROOT.parent / "plastic-dojo-ref")))
 
 
 def load_font(size: int, bold: bool = False):
@@ -81,7 +82,7 @@ def make_sbs(ref_path: Path, ours_path: Path, out_path: Path, title: str, subtit
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ours-dir", type=Path, required=True)
-    parser.add_argument("--out-dir", type=Path, default=Path("/workspace/plastic-dojo-rebuild/compare/qa-helium"))
+    parser.add_argument("--out-dir", type=Path, default=REPO_ROOT / "compare/qa-helium")
     args = parser.parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
 

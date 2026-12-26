@@ -1,7 +1,6 @@
 extends SceneTree
 ## Live Godot 1280x720 screenshot captures for the Top 10 QA Helium findings.
-## Must be run under a real renderer (e.g. xvfb-run -a ./play.sh --rendering-driver opengl3)
-## wrapped in /workspace/plastic-dojo-rebuild/with_render_slot.sh.
+## Must be run under a real renderer (e.g. xvfb-run -a ./play.sh --rendering-driver opengl3).
 ##
 ## Usage:
 ##   xvfb-run -a ./play.sh --rendering-driver opengl3 --fixed-fps 120 \
@@ -13,7 +12,7 @@ const SoloGame := preload("res://scripts/challenges/solo_challenges.gd")
 const MATCH_SCENE := preload("res://scenes/matches/glade_match.tscn")
 const GLADE_SCENE := preload("res://scenes/stages/glade.tscn")
 
-var out_dir := "/tmp/qa_helium_ours"
+var out_dir := OS.get_temp_dir().path_join("qa_helium_ours")
 var dry_run := false
 var skip_existing := false
 
