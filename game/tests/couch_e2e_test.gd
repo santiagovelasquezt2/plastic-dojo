@@ -2,7 +2,7 @@ extends SceneTree
 ## End-to-end couch flow test driving the real main.tscn scene with simulated
 ## controller events only (DualSense + Xbox, Bluetooth + USB, hot-plug).
 ## Run with -- --windowed --review under xvfb-run + opengl3 to capture
-## compare/controllers/e2e_*.png.
+## review screenshots into <temp>/plastic-dojo-review/e2e_*.png.
 
 const MAIN := preload("res://scenes/main.tscn")
 const Arena := preload("res://scripts/matches/glade_match.gd")
@@ -1051,7 +1051,7 @@ func _flow_seeded_couch_sessions() -> void:
 
 
 ## Graphical review capture: renders real OpenGL screenshots of the complete couch
-## E2E flow into compare/controllers/e2e_*.png.
+## E2E flow into <temp>/plastic-dojo-review/e2e_*.png.
 func _run_review() -> void:
 	context = "review_shots"
 	if DisplayServer.get_name() == "headless":

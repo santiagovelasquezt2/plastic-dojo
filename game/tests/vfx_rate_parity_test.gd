@@ -230,8 +230,7 @@ func _record_trail(kind: StringName, hz: int) -> Dictionary:
 	return {rows = rows, left = left}
 
 
-## advance(0) draws the effects again and does not change their age. It must
-## not change the trail opacity: tools/render_combo_hud.gd uses this call.
+## advance(0) draws the effects again without changing their age or trail opacity.
 func _check_zero_step(hz: int) -> void:
 	var source := RefCounted.new()
 	for i in range(6 * hz / 60):

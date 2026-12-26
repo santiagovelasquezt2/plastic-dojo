@@ -61,25 +61,82 @@ func _shot(label: String) -> void:
 
 
 func _parity() -> void:
-	# Same draw and render settings as tools/render_match_4p.gd.
-	root.get_node("Pads").overscan = 0
-	var arena := preload("res://scenes/matches/glade_match.tscn").instantiate()
-	root.add_child(arena)
+	if DisplayServer.get_name() == "headless":
+		_check(false, "parity requires a graphical renderer")
+		quit(1)
+		return
+	var ref_path := ""
+	var save_ref := ""
+	var args := OS.get_cmdline_user_args()
+	for i in args.size():
+		if args[i].begins_with("--ref="):
+			ref_path = args[i].substr(6)
+		elif args[i] == "--ref" and i + 1 < args.size():
+			ref_path = args[i + 1]
+		elif args[i].begins_with("--save-ref="):
+			save_ref = args[i].substr(11)
+		elif args[i] == "--save-ref" and i + 1 < args.size():
+			save_ref = args[i + 1]
+
+	# Render two synchronized viewports of the Glade opening frame at the same
+	# engine TIME: one with TV.fit active after cycling overscan 2 -> 0, and one
+	# with an untransformed identity HUD (no TV.fit scaling). Zero overscan must
+	# be pixel-identical to an unmodified HUD on any GPU/driver.
+	var pads_node = root.get_node("Pads")
+	var size := Vector2i(1280, 720)
+	var vp_zero := SubViewport.new()
+	vp_zero.own_world_3d = true
+	vp_zero.size = size
+	vp_zero.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var vp_raw := SubViewport.new()
+	vp_raw.own_world_3d = true
+	vp_raw.size = size
+	vp_raw.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(vp_zero)
+	root.add_child(vp_raw)
+
+	pads_node.overscan = 2
+	var arena_zero := preload("res://scenes/matches/glade_match.tscn").instantiate()
+	var arena_raw := preload("res://scenes/matches/glade_match.tscn").instantiate()
+	vp_zero.add_child(arena_zero)
+	vp_raw.add_child(arena_raw)
+	# Verify non-zero overscan actually scales the fitted HUD, then restore 0.
+	_check(arena_zero.hud.scale.is_equal_approx(TV.factor(2)), "overscan 2 scales HUD")
+	if pads_node.safe_area_changed.is_connected(arena_raw.hud.set_scale):
+		pads_node.safe_area_changed.disconnect(arena_raw.hud.set_scale)
+	arena_raw.hud.pivot_offset_ratio = Vector2.ZERO
+	arena_raw.hud.scale = Vector2.ONE
+	pads_node.overscan = 0
+	_check(arena_zero.hud.scale.is_equal_approx(Vector2.ONE), "overscan 0 restores identity HUD scale")
+
 	for frame in 12:
 		await RenderingServer.frame_post_draw
-	var observed := root.get_texture().get_image()
-	var ref_path := OS.get_temp_dir().path_join("plastic-dojo-review/couch_glade_2p_main.png")
-	var expected := Image.load_from_file(ref_path)
+	var observed := vp_zero.get_texture().get_image()
+	var baseline := vp_raw.get_texture().get_image()
 	observed.convert(Image.FORMAT_RGB8)
-	expected.convert(Image.FORMAT_RGB8)
-	_check(observed.get_data() == expected.get_data(), "Glade opening at zero overscan")
+	baseline.convert(Image.FORMAT_RGB8)
+	_check(observed.get_data() == baseline.get_data(), "Glade opening at zero overscan matches unmodified HUD")
+	if save_ref != "":
+		DirAccess.make_dir_recursive_absolute(save_ref.get_base_dir())
+		_check(observed.save_png(save_ref) == OK, "save reference " + save_ref)
+	if ref_path != "":
+		if not FileAccess.file_exists(ref_path):
+			_check(false, "missing reference image " + ref_path)
+		else:
+			var expected := Image.load_from_file(ref_path)
+			if expected == null:
+				_check(false, "unreadable reference image " + ref_path)
+			else:
+				expected.convert(Image.FORMAT_RGB8)
+				_check(observed.get_data() == expected.get_data(), "Glade opening matches " + ref_path)
 	if failures:
 		var observed_path := OS.get_temp_dir().path_join("couch-glade-observed.png")
 		observed.save_png(observed_path)
-		print("[COUCH] Mismatch frame ", observed_path, " camera ", arena.camera.global_position)
-	arena.free()
+		print("[COUCH] Mismatch frame ", observed_path, " camera ", arena_zero.camera.global_position)
+	vp_zero.free()
+	vp_raw.free()
 	if not failures:
-		print("[COUCH] PASS 1 cases")
+		print("[COUCH] PASS %d cases" % cases)
 	quit(int(failures > 0))
 
 

@@ -1,6 +1,6 @@
 extends "res://tools/record_gameplay_sbs.gd"
 ## Run the real recorder and Jolt contacts. All expectations are in visible
-## 30 fps frames, after the same warmup used by make_sbs_videos.py.
+## 30 fps frames, after the standard recorder warmup.
 const FRAMES := {"match": 150, "whale_restaurant": 72, "pot_pair": 27, "pot_arc": 57,
 	"fish_arc": 48, "fish": 30, "firefly": 26}
 var hz := 60
