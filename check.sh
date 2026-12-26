@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Plastic Dojo 1:1 Rebuild Gate — runs headless checks at 60 Hz and 120 Hz physics.
+# Plastic Dojo QA Gate — runs headless checks at 60 Hz and 120 Hz physics.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 if [ ! -f game/project.godot ]; then
-  echo "[CHECK] No game/project.godot yet (pre-bootstrap reference phase). OK."
-  exit 0
+  echo "[CHECK] ERROR: game/project.godot not found." >&2
+  exit 1
 fi
 
 logs="$(mktemp -d "${TMPDIR:-/tmp}/plastic-dojo-check.XXXXXXXX")"

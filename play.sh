@@ -5,12 +5,14 @@ GODOT_BIN="${GODOT_BIN:-}"
 if [ -z "$GODOT_BIN" ]; then
   if command -v godot >/dev/null 2>&1; then
     GODOT_BIN="$(command -v godot)"
-  elif [ -x /home/box/.local/bin/godot ]; then
-    GODOT_BIN="/home/box/.local/bin/godot"
-  elif [ -x /workspace/plastic-dojo-monitor/godot/Godot_v4.8-stable_linux.x86_64 ]; then
-    GODOT_BIN="/workspace/plastic-dojo-monitor/godot/Godot_v4.8-stable_linux.x86_64"
+  elif command -v godot4 >/dev/null 2>&1; then
+    GODOT_BIN="$(command -v godot4)"
+  elif [ -x "${HOME:-}/.local/bin/godot" ]; then
+    GODOT_BIN="${HOME}/.local/bin/godot"
+  elif [ -x /Applications/Godot.app/Contents/MacOS/Godot ]; then
+    GODOT_BIN="/Applications/Godot.app/Contents/MacOS/Godot"
   else
-    echo "ERROR: Godot 4.8 binary not found" >&2
+    echo "ERROR: Godot 4.8 binary not found. Install Godot 4.8 or set GODOT_BIN." >&2
     exit 1
   fi
 fi
