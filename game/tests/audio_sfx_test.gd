@@ -32,8 +32,8 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _assets() -> void:
-	var path := ProjectSettings.globalize_path("res://").path_join("../research/audio/events_sfx.json")
-	var study: Array = JSON.parse_string(FileAccess.get_file_as_string(path.simplify_path()))
+	var path := "res://tests/fixtures/audio/events_sfx.json"
+	var study: Array = JSON.parse_string(FileAccess.get_file_as_string(path))
 	_check(study.size() == 113 and Bank.manifest.size() == study.size(), "manifest length")
 	var total := 0
 	var forwarded := 0

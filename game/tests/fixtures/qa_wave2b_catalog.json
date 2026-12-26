@@ -1,0 +1,602 @@
+[
+  {
+    "id": "qa_038_glade_4p_opening_rush___jab_trade",
+    "shot_name": "glade_4p_opening_rush___jab_trade",
+    "wave": "Wave 2B",
+    "category": "Combat Strikes",
+    "title": "Ninja Hideout 2P - Guard and counter on the bridge",
+    "stage": "Ninja Hideout",
+    "player_count": 2,
+    "mode": "Deathmatch",
+    "fighters": "2P Deathmatch",
+    "events": [
+      "block",
+      "punch",
+      "heavy_punch",
+      "hit"
+    ]
+  },
+  {
+    "id": "qa_039_glade_4p_grab___toss_into_pile",
+    "shot_name": "glade_4p_grab___toss_into_pile",
+    "wave": "Wave 2B",
+    "category": "Grabs & Throws",
+    "title": "Ninja Hideout 2P - Jump to the balcony and toss left",
+    "stage": "Ninja Hideout",
+    "player_count": 2,
+    "mode": "Deathmatch",
+    "fighters": "2P Deathmatch",
+    "events": [
+      "jump",
+      "grab",
+      "throw"
+    ]
+  },
+  {
+    "id": "qa_040_glade_4p_jump_kick_over_obstacle",
+    "shot_name": "glade_4p_jump_kick_over_obstacle",
+    "wave": "Wave 2B",
+    "category": "Grabs & Throws",
+    "title": "Ninja Hideout 2P - Carry jump and balcony throw",
+    "stage": "Ninja Hideout",
+    "player_count": 2,
+    "mode": "Deathmatch",
+    "fighters": "2P Deathmatch",
+    "events": [
+      "grab",
+      "jump",
+      "throw",
+      "shatter"
+    ]
+  },
+  {
+    "id": "qa_041_glade_4p_weapon_pickup___melee_clash",
+    "shot_name": "glade_4p_weapon_pickup___melee_clash",
+    "wave": "Wave 2B",
+    "category": "Weapons & Props",
+    "title": "Whale Restaurant 2P - Staff pickup and dock strike",
+    "stage": "Whale Restaurant",
+    "player_count": 2,
+    "mode": "Deathmatch",
+    "fighters": "2P Deathmatch",
+    "events": [
+      "pickup",
+      "swing",
+      "weapon_hit"
+    ]
+  },
+  {
+    "id": "qa_042_glade_4p_chi_slam_crowd_scatter",
+    "shot_name": "glade_4p_chi_slam_crowd_scatter",
+    "wave": "Wave 2B",
+    "category": "Combat Strikes",
+    "title": "Whale Restaurant 2P - Drop from the balcony and launch",
+    "stage": "Whale Restaurant",
+    "player_count": 2,
+    "mode": "Deathmatch",
+    "fighters": "2P Deathmatch",
+    "events": [
+      "punch",
+      "heavy_punch",
+      "down"
+    ]
+  },
+  {
+    "id": "qa_043_glade_4p_heavy_knockback___tumble",
+    "shot_name": "glade_4p_heavy_knockback___tumble",
+    "wave": "Wave 2B",
+    "category": "Knockdown & Getup",
+    "title": "Whale Restaurant 2P - Close kicks and backward tumble",
+    "stage": "Whale Restaurant",
+    "player_count": 2,
+    "mode": "Deathmatch",
+    "fighters": "2P Deathmatch",
+    "events": [
+      "kick",
+      "heavy_kick",
+      "down",
+      "rise"
+    ]
+  },
+  {
+    "id": "qa_044_glade_4p_corner_scramble___wall_rebo",
+    "shot_name": "glade_4p_corner_scramble___wall_rebo",
+    "wave": "Wave 2B",
+    "category": "Dodgeball Mode",
+    "title": "Windmill 2P - Jump throw toward the sail",
+    "stage": "Windmill",
+    "player_count": 2,
+    "mode": "Dodgeball",
+    "fighters": "2P Dodgeball",
+    "events": [
+      "ball_pickup",
+      "jump",
+      "ball_throw"
+    ]
+  },
+  {
+    "id": "qa_045_glade_standing_jab_kick_exchange",
+    "shot_name": "glade_standing_jab_kick_exchange",
+    "wave": "Wave 2B",
+    "category": "Combat Strikes",
+    "title": "Glade 2P - Jab and rising kick by the tree",
+    "stage": "Glade",
+    "player_count": 2,
+    "mode": "Tutorial",
+    "fighters": "2P Tutorial",
+    "events": [
+      "punch",
+      "kick"
+    ]
+  },
+  {
+    "id": "qa_046_standing_guard___block_pushback",
+    "shot_name": "standing_guard___block_pushback",
+    "wave": "Wave 2B",
+    "category": "Defense & Block",
+    "title": "City Park 2P - Guard against an advancing kick",
+    "stage": "City Park",
+    "player_count": 2,
+    "mode": "Survival",
+    "fighters": "2P Survival",
+    "events": [
+      "kick",
+      "block"
+    ]
+  },
+  {
+    "id": "qa_047_mid_arena_grab_lift___directional_th",
+    "shot_name": "mid_arena_grab_lift___directional_th",
+    "wave": "Wave 2B",
+    "category": "Grabs & Throws",
+    "title": "Glade 2P - Carry jump and upward toss",
+    "stage": "Glade",
+    "player_count": 2,
+    "mode": "Tutorial",
+    "fighters": "2P Tutorial",
+    "events": [
+      "grab",
+      "lift",
+      "jump",
+      "throw"
+    ]
+  },
+  {
+    "id": "qa_048_high_jump_arc___diving_kick",
+    "shot_name": "high_jump_arc___diving_kick",
+    "wave": "Wave 2B",
+    "category": "Aerial & Jump",
+    "title": "Glade 2P - Dive from the high branch",
+    "stage": "Glade",
+    "player_count": 2,
+    "mode": "Tutorial",
+    "fighters": "2P Tutorial",
+    "events": [
+      "jump",
+      "air_dive"
+    ]
+  },
+  {
+    "id": "qa_049_staff_melee_combo___disarm",
+    "shot_name": "staff_melee_combo___disarm",
+    "wave": "Wave 2B",
+    "category": "Weapons & Props",
+    "title": "Glade 2P - Staff pickup and drop by the tree",
+    "stage": "Glade",
+    "player_count": 2,
+    "mode": "Tutorial",
+    "fighters": "2P Tutorial",
+    "events": [
+      "pickup",
+      "drop"
+    ]
+  },
+  {
+    "id": "qa_050_lightning_ball_charge___dodge",
+    "shot_name": "lightning_ball_charge___dodge",
+    "wave": "Wave 2B",
+    "category": "Chi & Specials",
+    "title": "City Park 2P - Lightning charge and launch",
+    "stage": "City Park",
+    "player_count": 2,
+    "mode": "Survival",
+    "fighters": "2P Survival",
+    "events": [
+      "lightning_ball",
+      "down",
+      "rise",
+      "jump"
+    ]
+  },
+  {
+    "id": "qa_051_prone_knockback_slide___recovery_rol",
+    "shot_name": "prone_knockback_slide___recovery_rol",
+    "wave": "Wave 2B",
+    "category": "Knockdown & Getup",
+    "title": "City Park 2P - Knockback and recovery",
+    "stage": "City Park",
+    "player_count": 2,
+    "mode": "Survival",
+    "fighters": "2P Survival",
+    "events": [
+      "heavy_punch",
+      "down",
+      "rise"
+    ]
+  },
+  {
+    "id": "qa_052_stage_edge_ring_out___ko_launch",
+    "shot_name": "stage_edge_ring_out___ko_launch",
+    "wave": "Wave 2B",
+    "category": "Multi-Fighter Match",
+    "title": "City Park 2P - Finishing kick at the wall",
+    "stage": "City Park",
+    "player_count": 2,
+    "mode": "Survival",
+    "fighters": "2P Survival",
+    "events": [
+      "heavy_kick",
+      "ko"
+    ]
+  },
+  {
+    "id": "qa_053_clay_pot_toss___ceramic_shatter",
+    "shot_name": "clay_pot_toss___ceramic_shatter",
+    "wave": "Wave 2B",
+    "category": "Weapons & Props",
+    "title": "Glade 2P - Clay pot toss at the instructor",
+    "stage": "Glade",
+    "player_count": 2,
+    "mode": "Tutorial",
+    "fighters": "2P Tutorial",
+    "events": [
+      "pickup",
+      "throw",
+      "shatter"
+    ]
+  },
+  {
+    "id": "qa_054_firefly_dash_through_mid_air_target",
+    "shot_name": "firefly_dash_through_mid_air_target",
+    "wave": "Wave 2B",
+    "category": "Aerial & Jump",
+    "title": "City Park 2P - Rooftop jump and aerial kick",
+    "stage": "City Park",
+    "player_count": 2,
+    "mode": "Survival",
+    "fighters": "2P Survival",
+    "events": [
+      "jump",
+      "air_kick",
+      "kick"
+    ]
+  },
+  {
+    "id": "qa_055_windmill_lower_deck_melee_trade",
+    "shot_name": "windmill_lower_deck_melee_trade",
+    "wave": "Wave 2B",
+    "category": "Combat Strikes",
+    "title": "Windmill 4P - Two pairs trading blows",
+    "stage": "Windmill",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "punch",
+      "kick"
+    ]
+  },
+  {
+    "id": "qa_056_windmill_platform_jump___ledge_climb",
+    "shot_name": "windmill_platform_jump___ledge_climb",
+    "wave": "Wave 2B",
+    "category": "Aerial & Jump",
+    "title": "Windmill 4P - Jump and air strike at the post",
+    "stage": "Windmill",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "jump",
+      "air_kick"
+    ]
+  },
+  {
+    "id": "qa_057_windmill_throw_off_elevated_beam",
+    "shot_name": "windmill_throw_off_elevated_beam",
+    "wave": "Wave 2B",
+    "category": "Grabs & Throws",
+    "title": "Windmill 4P - Lift and toss toward the mill",
+    "stage": "Windmill",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "grab",
+      "lift",
+      "throw"
+    ]
+  },
+  {
+    "id": "qa_058_heavy_charged_punch_launch",
+    "shot_name": "heavy_charged_punch_launch",
+    "wave": "Wave 2B",
+    "category": "Combat Strikes",
+    "title": "Windmill 4P - Shed fight and ground knockdown",
+    "stage": "Windmill",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "heavy_punch",
+      "down"
+    ]
+  },
+  {
+    "id": "qa_059_staring_forest_slope_tumble___bounce",
+    "shot_name": "staring_forest_slope_tumble___bounce",
+    "wave": "Wave 2B",
+    "category": "Chi & Specials",
+    "title": "Windmill 4P - Ground slam scatters the group",
+    "stage": "Windmill",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "chi_charge",
+      "slam",
+      "down"
+    ]
+  },
+  {
+    "id": "qa_060_meditation_chi_heal_in_live_match",
+    "shot_name": "meditation_chi_heal_in_live_match",
+    "wave": "Wave 2B",
+    "category": "Chi & Specials",
+    "title": "Windmill 4P - Chi recovery by the shed",
+    "stage": "Windmill",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "meditate",
+      "chi_pulse",
+      "jump"
+    ]
+  },
+  {
+    "id": "qa_061_end_of_round_flurry___ko_slowmo",
+    "shot_name": "end_of_round_flurry___ko_slowmo",
+    "wave": "Wave 2B",
+    "category": "Multi-Fighter Match",
+    "title": "Windmill 4P - Flurry and knockout near the shed",
+    "stage": "Windmill",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "punch",
+      "kick",
+      "ko"
+    ]
+  },
+  {
+    "id": "qa_062_city_park_hill_entry___contest",
+    "shot_name": "city_park_hill_entry___contest",
+    "wave": "Wave 2B",
+    "category": "King of the Hill",
+    "title": "City Park 2P - Hill entry and close combo",
+    "stage": "City Park",
+    "player_count": 2,
+    "mode": "King of the Hill",
+    "fighters": "2P King of the Hill",
+    "events": [
+      "hill",
+      "kick",
+      "punch"
+    ]
+  },
+  {
+    "id": "qa_063_city_park_throw_out_of_hill_zone",
+    "shot_name": "city_park_throw_out_of_hill_zone",
+    "wave": "Wave 2B",
+    "category": "Grabs & Throws",
+    "title": "City Park 2P - Lift and toss beside the hill",
+    "stage": "City Park",
+    "player_count": 2,
+    "mode": "King of the Hill",
+    "fighters": "2P King of the Hill",
+    "events": [
+      "hill",
+      "grab",
+      "throw"
+    ]
+  },
+  {
+    "id": "qa_064_city_park_double_jump_re_entry",
+    "shot_name": "city_park_double_jump_re_entry",
+    "wave": "Wave 2B",
+    "category": "Aerial & Jump",
+    "title": "City Park 2P - Jump into the hill and strike",
+    "stage": "City Park",
+    "player_count": 2,
+    "mode": "King of the Hill",
+    "fighters": "2P King of the Hill",
+    "events": [
+      "hill",
+      "jump",
+      "kick"
+    ]
+  },
+  {
+    "id": "qa_065_deathmatch_opening_4p_clash",
+    "shot_name": "deathmatch_opening_4p_clash",
+    "wave": "Wave 2B",
+    "category": "Multi-Fighter Match",
+    "title": "Glade 4P - Opening clash beneath the branches",
+    "stage": "Glade",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "punch",
+      "kick"
+    ]
+  },
+  {
+    "id": "qa_066_deathmatch_weapon_throw___bounce",
+    "shot_name": "deathmatch_weapon_throw___bounce",
+    "wave": "Wave 2B",
+    "category": "Weapons & Props",
+    "title": "Glade 4P - Left flank knockout and pot pickup",
+    "stage": "Glade",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "kick",
+      "ko",
+      "pickup"
+    ]
+  },
+  {
+    "id": "qa_067_deathmatch_multi_hit_ragdoll_tumble",
+    "shot_name": "deathmatch_multi_hit_ragdoll_tumble",
+    "wave": "Wave 2B",
+    "category": "Knockdown & Getup",
+    "title": "Glade 4P - Knockdown below the branch",
+    "stage": "Glade",
+    "player_count": 4,
+    "mode": "Deathmatch",
+    "fighters": "4P Deathmatch",
+    "events": [
+      "punch",
+      "kick",
+      "down"
+    ]
+  },
+  {
+    "id": "qa_068_dodgeball_pickup___fast_windup_throw",
+    "shot_name": "dodgeball_pickup___fast_windup_throw",
+    "wave": "Wave 2B",
+    "category": "Dodgeball Mode",
+    "title": "Whale Restaurant 4P - Quick throw across the dock",
+    "stage": "Whale Restaurant",
+    "player_count": 4,
+    "mode": "Dodgeball",
+    "fighters": "4P Dodgeball",
+    "events": [
+      "ball_pickup",
+      "ball_throw"
+    ]
+  },
+  {
+    "id": "qa_069_dodgeball_jump_dodge___catch",
+    "shot_name": "dodgeball_jump_dodge___catch",
+    "wave": "Wave 2B",
+    "category": "Dodgeball Mode",
+    "title": "Whale Restaurant 4P - Jump and guarded dock return",
+    "stage": "Whale Restaurant",
+    "player_count": 4,
+    "mode": "Dodgeball",
+    "fighters": "4P Dodgeball",
+    "events": [
+      "jump",
+      "ball_pickup",
+      "ball_throw",
+      "redirect"
+    ]
+  },
+  {
+    "id": "qa_070_dodgeball_ricochet_ko_hit",
+    "shot_name": "dodgeball_ricochet_ko_hit",
+    "wave": "Wave 2B",
+    "category": "Dodgeball Mode",
+    "title": "Whale Restaurant 4P - Close throw at the right edge",
+    "stage": "Whale Restaurant",
+    "player_count": 4,
+    "mode": "Dodgeball",
+    "fighters": "4P Dodgeball",
+    "events": [
+      "ball_pickup",
+      "ball_throw",
+      "ko"
+    ]
+  },
+  {
+    "id": "qa_071_dodgeball_charged_power_throw",
+    "shot_name": "dodgeball_charged_power_throw",
+    "wave": "Wave 2B",
+    "category": "Dodgeball Mode",
+    "title": "Whale Restaurant 4P - Long throw to the dock edge",
+    "stage": "Whale Restaurant",
+    "player_count": 4,
+    "mode": "Dodgeball",
+    "fighters": "4P Dodgeball",
+    "events": [
+      "ball_throw",
+      "ko"
+    ]
+  },
+  {
+    "id": "qa_072_dodgeball_2p_throw_exchange",
+    "shot_name": "dodgeball_2p_throw_exchange",
+    "wave": "Wave 2B",
+    "category": "Dodgeball Mode",
+    "title": "Glade 4P - Guarded return under the tree",
+    "stage": "Glade",
+    "player_count": 4,
+    "mode": "Dodgeball",
+    "fighters": "4P Dodgeball",
+    "events": [
+      "ball_throw",
+      "redirect"
+    ]
+  },
+  {
+    "id": "qa_073_dodgeball_aerial_throw",
+    "shot_name": "dodgeball_aerial_throw",
+    "wave": "Wave 2B",
+    "category": "Dodgeball Mode",
+    "title": "Glade 4P - Aerial throw over the branch",
+    "stage": "Glade",
+    "player_count": 4,
+    "mode": "Dodgeball",
+    "fighters": "4P Dodgeball",
+    "events": [
+      "jump",
+      "ball_throw"
+    ]
+  },
+  {
+    "id": "qa_074_dodgeball_direct_hit_knockback",
+    "shot_name": "dodgeball_direct_hit_knockback",
+    "wave": "Wave 2B",
+    "category": "Dodgeball Mode",
+    "title": "Glade 4P - Direct hit and knockdown",
+    "stage": "Glade",
+    "player_count": 4,
+    "mode": "Dodgeball",
+    "fighters": "4P Dodgeball",
+    "events": [
+      "ball_throw",
+      "ko",
+      "down"
+    ]
+  },
+  {
+    "id": "qa_075_dodgeball_wall_bank_shot",
+    "shot_name": "dodgeball_wall_bank_shot",
+    "wave": "Wave 2B",
+    "category": "Dodgeball Mode",
+    "title": "Glade 4P - Right wall bank toward the branch",
+    "stage": "Glade",
+    "player_count": 4,
+    "mode": "Dodgeball",
+    "fighters": "4P Dodgeball",
+    "events": [
+      "ball_throw",
+      "wall_bounce"
+    ]
+  }
+]

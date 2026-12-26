@@ -10,7 +10,7 @@ const MODELS := [
 	[&"playstation", "PS5 Controller", "DualSense Wireless Controller", "4c050000e60c", "Cross", "Circle"],
 	[&"xbox", "Xbox Wireless Controller", "Xbox Series X Controller", "5e040000130b", "A", "B"],
 ]
-const SHOT := "res://../compare/controllers/identical_pads_claim.png"
+const SHOT_FILE := "identical_pads_claim.png"
 var pads: Router
 var host: Node
 var overlay: Control
@@ -360,5 +360,7 @@ func _review() -> void:
 	for frame in 3:
 		await RenderingServer.frame_post_draw
 	var shot := root.get_texture().get_image()
-	_check(shot != null and shot.save_png(ProjectSettings.globalize_path(SHOT).simplify_path()) == OK, "review image")
+	var dir := OS.get_temp_dir().path_join("plastic-dojo-review")
+	DirAccess.make_dir_recursive_absolute(dir)
+	_check(shot != null and shot.save_png(dir.path_join(SHOT_FILE)) == OK, "review image")
 	host.free()

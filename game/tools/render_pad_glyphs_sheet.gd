@@ -28,7 +28,11 @@ func _render() -> void:
 		push_error("Use a graphical display or xvfb-run to render the glyph sheets.")
 		quit(1)
 		return
-	var dir := ProjectSettings.globalize_path("res://../compare/controllers").simplify_path()
+	var dir := OS.get_temp_dir().path_join("plastic-dojo-glyphs")
+	var args := OS.get_cmdline_user_args()
+	for i in args.size() - 1:
+		if args[i] == "--out":
+			dir = args[i + 1]
 	if DirAccess.make_dir_recursive_absolute(dir) != OK:
 		push_error("Could not create " + dir)
 		quit(1)

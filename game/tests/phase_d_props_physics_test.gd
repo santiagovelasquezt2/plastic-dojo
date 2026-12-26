@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run with --fixed-fps 60 or 120. Each replay builds fresh Jolt bodies.
 ## Chords constrain launches, not impact thresholds or input timing.
-const STUDY := "../research/physics/object_grab_throw/measurements.json"
+const STUDY := "res://tests/fixtures/physics/object_grab_throw.json"
 const ITEMS := ["clay_pot", "crate", "fish", "staff", "nunchaku", "shuriken"]
 const SLIDES := {"crate": "box_drop", "staff": "staff_floor", "fish": "deck"}
 const SPINS := {
@@ -36,7 +36,7 @@ func _near(actual: float, expected: float, tolerance: float, label: String) -> v
 func _run() -> void:
 	await process_frame
 	hz = roundi(1.0 / root.get_process_delta_time())
-	var path := ProjectSettings.globalize_path("res://").path_join(STUDY)
+	var path := STUDY
 	var study = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if hz not in [60, 120] or not study is Dictionary or study.get("schema") != "observational-1":
 		printerr("[PHASE_D_PROPS] requires 60/120 Hz and ", path)

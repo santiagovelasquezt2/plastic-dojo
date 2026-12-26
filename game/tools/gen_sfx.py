@@ -10,7 +10,7 @@ from scipy.io import wavfile
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "game/assets/audio/sfx"
-STUDY = ROOT / "research/audio/events_sfx.json"
+STUDY = ROOT / "game/tests/fixtures/audio/events_sfx.json"
 RATE = 44100
 # The SFX study also identified these layers. One owner for each sound.
 VOICE = {

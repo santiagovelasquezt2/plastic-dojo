@@ -51,7 +51,7 @@ func _run() -> void:
 
 
 func _assets(bank: Bank) -> void:
-	var file := ProjectSettings.globalize_path("res://") + "../research/audio/events_voice_ui.json"
+	var file := "res://tests/fixtures/audio/events_voice_ui.json"
 	var catalog = JSON.parse_string(FileAccess.get_file_as_string(file))
 	_check(catalog is Array and catalog.size() == 110, "study count")
 	for entry in catalog:

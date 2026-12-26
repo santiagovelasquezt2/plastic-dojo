@@ -5,7 +5,7 @@ const MAIN := preload("res://scenes/main.tscn")
 const Front := preload("res://scripts/ui/title_screen_flow.gd")
 const TV := preload("res://scripts/ui/tv_layout.gd")
 const Prompts := preload("res://scripts/ui/controller_prompts.gd")
-const OUT := "res://../compare/controllers/couch_"
+const OUT_PREFIX := "couch_"
 const SCREENS := [Vector2(1280, 720), Vector2(1920, 1080), Vector2(3840, 2160),
 		Vector2(1728, 1080), Vector2(2520, 1080)]
 const MODELS := ["DualSense Wireless Controller", "Xbox Wireless Controller"]
@@ -55,7 +55,9 @@ func _shot(label: String) -> void:
 		return
 	for frame in 3:
 		await RenderingServer.frame_post_draw
-	_check(root.get_texture().get_image().save_png(OUT + label + ".png") == OK, label)
+	var dir := OS.get_temp_dir().path_join("plastic-dojo-review")
+	DirAccess.make_dir_recursive_absolute(dir)
+	_check(root.get_texture().get_image().save_png(dir.path_join(OUT_PREFIX + label + ".png")) == OK, label)
 
 
 func _parity() -> void:
@@ -66,7 +68,8 @@ func _parity() -> void:
 	for frame in 12:
 		await RenderingServer.frame_post_draw
 	var observed := root.get_texture().get_image()
-	var expected := Image.load_from_file("res://../compare/controllers/couch_glade_2p_main.png")
+	var ref_path := OS.get_temp_dir().path_join("plastic-dojo-review/couch_glade_2p_main.png")
+	var expected := Image.load_from_file(ref_path)
 	observed.convert(Image.FORMAT_RGB8)
 	expected.convert(Image.FORMAT_RGB8)
 	_check(observed.get_data() == expected.get_data(), "Glade opening at zero overscan")

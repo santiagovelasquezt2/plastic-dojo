@@ -652,7 +652,7 @@ func _jump_vertical_apex_lag() -> void:
 ## research/motion/camera_tracking_smoothing). The match camera test replays it
 ## with two bare nodes. This is the same jump with the fighters of a real Glade
 ## match, so the camera of the game itself must give the reference picture.
-const JUMP_STUDY := "res://../research/motion/camera_tracking_smoothing/keyposes.json"
+const JUMP_STUDY := "res://tests/fixtures/motion/camera_tracking_smoothing.json"
 
 
 func _study_slope(keys: Array, i: int, axis: int) -> float:
@@ -685,7 +685,7 @@ func _study_belt(keys: Array, tick: float, i: int) -> Vector3:
 
 
 func _retail_jump_with_real_fighters() -> void:
-	var data = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path(JUMP_STUDY)))
+	var data = JSON.parse_string(FileAccess.get_file_as_string(JUMP_STUDY))
 	if not data is Dictionary or data.get("keyframes", []).size() != 20:
 		_check(false, "reference jump study is missing")
 		return

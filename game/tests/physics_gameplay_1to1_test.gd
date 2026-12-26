@@ -30,16 +30,16 @@ func _run() -> void:
 	hz = roundi(1.0 / root.get_process_delta_time())
 	Engine.physics_ticks_per_second = hz
 	step = hz / 60
-	var path := ProjectSettings.globalize_path("res://").path_join("../research/spec/gameplay_physics_1to1.md")
-	var blocks := FileAccess.get_file_as_string(path).split("```json")
-	if blocks.size() != 4 or hz not in [60, 120] or root.world_3d.direct_space_state.get_class() != "JoltPhysicsDirectSpaceState3D":
+	var path := "res://tests/fixtures/physics/gameplay_physics_1to1.json"
+	var spec = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not spec is Dictionary or hz not in [60, 120] or root.world_3d.direct_space_state.get_class() != "JoltPhysicsDirectSpaceState3D":
 		printerr("[PHYSICS_1TO1] FAIL requires spec JSON, Jolt and 60 or 120 Hz")
 		quit(1)
 		return
-	tracks = JSON.parse_string(blocks[1].get_slice("```", 0))
-	for row in JSON.parse_string(blocks[2].get_slice("```", 0)):
+	tracks = spec.tracks
+	for row in spec.events:
 		events[row[0]] = row
-	probes = JSON.parse_string(blocks[3].get_slice("```", 0))
+	probes = spec.probes
 	seed(int(probes.seed))
 	print("Jolt ", Engine.get_version_info().string, " ", OS.get_processor_name(),
 		" separate_thread=", ProjectSettings.get_setting("physics/3d/run_on_separate_thread"), " seed=", probes.seed)

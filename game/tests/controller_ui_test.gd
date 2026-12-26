@@ -436,7 +436,8 @@ func _capture(label: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
-	var dir := ProjectSettings.globalize_path("res://../compare/controllers").simplify_path()
+	var dir := OS.get_temp_dir().path_join("plastic-dojo-review")
+	DirAccess.make_dir_recursive_absolute(dir)
 	_check(img != null and img.save_png(dir.path_join("ui_" + label + ".png")) == OK, "capture " + label)
 
 

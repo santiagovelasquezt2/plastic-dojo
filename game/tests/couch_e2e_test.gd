@@ -15,7 +15,7 @@ const Lobby := preload("res://scripts/ui/controller_lobby.gd")
 const Profiles := preload("res://scripts/ai/bot_profiles.gd")
 const Router := Prompts.Router
 
-const OUT := "res://../compare/controllers/e2e_"
+const OUT_PREFIX := "e2e_"
 const DOWN := JOY_BUTTON_DPAD_DOWN
 const UP := JOY_BUTTON_DPAD_UP
 const RIGHT := JOY_BUTTON_DPAD_RIGHT
@@ -342,7 +342,9 @@ func _shot(label: String) -> void:
 		if img.get_width() > 1280 or img.get_height() > 720:
 			img.resize(1280, 720, Image.INTERPOLATE_LANCZOS)
 		img.convert(Image.FORMAT_RGB8)
-		_check(img.save_png(OUT + label + ".png") == OK, "save " + label)
+		var dir := OS.get_temp_dir().path_join("plastic-dojo-review")
+		DirAccess.make_dir_recursive_absolute(dir)
+		_check(img.save_png(dir.path_join(OUT_PREFIX + label + ".png")) == OK, "save " + label)
 
 
 func _run() -> void:

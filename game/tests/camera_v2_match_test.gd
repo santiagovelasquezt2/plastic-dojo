@@ -5,7 +5,7 @@ extends SceneTree
 const Camera := preload("res://scripts/camera/arena_camera.gd")
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const POT := preload("res://scenes/props/clay_pot.tscn")
-const STUDY := "res://../research/motion/camera_%s/keyposes.json"
+const STUDY := "res://tests/fixtures/motion/camera_%s.json"
 const PIXELS_PER_METRE := 115.0
 
 class Stage extends Node3D:
@@ -41,7 +41,7 @@ func _check(ok: bool, label: String) -> void:
 
 
 func _study(name: String, count: int) -> Dictionary:
-	var path := ProjectSettings.globalize_path(STUDY % name)
+	var path := STUDY % name
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not data is Dictionary or data.get("keyframes", []).size() != count:
 		_check(false, "missing or incomplete " + name)

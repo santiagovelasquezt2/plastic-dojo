@@ -1,0 +1,819 @@
+{
+  "move_id": "weapon_staff_swing",
+  "category": "weapon",
+  "source_videos": [
+    {
+      "video_id": "rACwTMDssIE",
+      "path": "/workspace/plastic-dojo-rebuild-ref/videos/rACwTMDssIE.mp4",
+      "fps": 59.94005994005994,
+      "frame_range": [4698, 4751]
+    },
+    {
+      "video_id": "4RphqKqOZOE",
+      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/4RphqKqOZOE.mp4",
+      "fps": 29.97002997002997,
+      "frame_range": [2102, 2110]
+    }
+  ],
+  "total_frames_60hz": 54,
+  "phases": [
+    {
+      "name": "anticipation",
+      "start_frame": 0,
+      "end_frame": 3
+    },
+    {
+      "name": "startup",
+      "start_frame": 4,
+      "end_frame": 11
+    },
+    {
+      "name": "active",
+      "start_frame": 12,
+      "end_frame": 43
+    },
+    {
+      "name": "overshoot",
+      "start_frame": 44,
+      "end_frame": 49
+    },
+    {
+      "name": "recovery",
+      "start_frame": 50,
+      "end_frame": 53
+    }
+  ],
+  "plastic_toy_signature": {
+    "limb_stiffness": 0.958,
+    "joint_jitter_deg": 0.13,
+    "overshoot_deg": 16.8,
+    "notes": "Projected grip spacing varies by 4.2% RMS. Both hands turn with one straight shaft as the elbows fold. Wrist line peaks at T4747 then backs off 16.8 degrees by T4751. Jitter is a shaft residual from T4600\u20134618 and includes tracking noise. Stiffness is a grip consistency proxy. Unresolved depth axes are neutral."
+  },
+  "keyframes": [
+    {
+      "frame_60hz": 0,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4698,
+      "pts_sec": 78.3783,
+      "phase": "anticipation",
+      "root_pos_m": [0.0, 0.7407, 0.0],
+      "root_vel_mps": [5.6499, 0.5533, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": false
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -15.0],
+        "spine": [0.0, 0.0, -10.8],
+        "shoulder_L": [0.0, 0.0, 51.3],
+        "shoulder_R": [0.0, 0.0, -45.0],
+        "elbow_L": [0.0, 0.0, 44.0],
+        "elbow_R": [0.0, 0.0, -36.9],
+        "wrist_L": [0.0, 0.0, 0.0],
+        "wrist_R": [0.0, 0.0, 0.0],
+        "hip_L": [0.0, 0.0, 15.5],
+        "hip_R": [0.0, 0.0, 36.9],
+        "knee_L": [0.0, 0.0, -26.6],
+        "knee_R": [0.0, 0.0, -10.0],
+        "ankle_L": [0.0, 0.0, -24.9],
+        "ankle_R": [0.0, 0.0, -23.5]
+      },
+      "camera": {
+        "pos_m": [-3.0648, 1.8889, 10.572],
+        "target_m": [-3.0648, 1.8889, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 4,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4702,
+      "pts_sec": 78.445033,
+      "phase": "startup",
+      "root_pos_m": [0.377, 0.7777, 0.0],
+      "root_vel_mps": [4.5586, 1.199, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -3.0],
+        "spine": [0.0, 0.0, -4.4],
+        "shoulder_L": [0.0, 0.0, 86.8],
+        "shoulder_R": [0.0, 0.0, -68.2],
+        "elbow_L": [0.0, 0.0, 96.9],
+        "elbow_R": [0.0, 0.0, 123.7],
+        "wrist_L": [0.0, 0.0, 4.6],
+        "wrist_R": [0.0, 0.0, 4.6],
+        "hip_L": [0.0, 0.0, -24.7],
+        "hip_R": [0.0, 0.0, 37.3],
+        "knee_L": [0.0, 0.0, -43.2],
+        "knee_R": [0.0, 0.0, 39.3],
+        "ankle_L": [0.0, 0.0, -27.3],
+        "ankle_R": [0.0, 0.0, -39.3]
+      },
+      "camera": {
+        "pos_m": [-3.0654, 1.8852, 10.5375],
+        "target_m": [-3.0654, 1.8852, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 7,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4705,
+      "pts_sec": 78.495089,
+      "phase": "startup",
+      "root_pos_m": [0.5642, 0.8619, 0.0],
+      "root_vel_mps": [3.0865, 1.3127, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, 1.0],
+        "spine": [0.0, 0.0, -10.5],
+        "shoulder_L": [0.0, 0.0, 136.2],
+        "shoulder_R": [0.0, 0.0, -94.8],
+        "elbow_L": [0.0, 0.0, 119.6],
+        "elbow_R": [0.0, 0.0, 101.5],
+        "wrist_L": [0.0, 0.0, 29.1],
+        "wrist_R": [0.0, 0.0, 29.1],
+        "hip_L": [0.0, 0.0, 12.7],
+        "hip_R": [0.0, 0.0, 20.7],
+        "knee_L": [0.0, 0.0, -83.7],
+        "knee_R": [0.0, 0.0, 25.2],
+        "ankle_L": [0.0, 0.0, -41.0],
+        "ankle_R": [0.0, 0.0, -36.5]
+      },
+      "camera": {
+        "pos_m": [-3.0647, 1.8975, 10.4633],
+        "target_m": [-3.0647, 1.8975, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 10,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4708,
+      "pts_sec": 78.545133,
+      "phase": "startup",
+      "root_pos_m": [0.686, 0.9091, 0.0],
+      "root_vel_mps": [3.8086, -0.7027, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -6.0],
+        "spine": [0.0, 0.0, -5.9],
+        "shoulder_L": [0.0, 0.0, 147.3],
+        "shoulder_R": [0.0, 0.0, 4.4],
+        "elbow_L": [0.0, 0.0, 144.3],
+        "elbow_R": [0.0, 0.0, 89.2],
+        "wrist_L": [0.0, 0.0, 65.6],
+        "wrist_R": [0.0, 0.0, 65.6],
+        "hip_L": [0.0, 0.0, 70.6],
+        "hip_R": [0.0, 0.0, 4.9],
+        "knee_L": [0.0, 0.0, -53.5],
+        "knee_R": [0.0, 0.0, 22.6],
+        "ankle_L": [0.0, 0.0, -12.5],
+        "ankle_R": [0.0, 0.0, -38.7]
+      },
+      "camera": {
+        "pos_m": [-3.0617, 1.9121, 10.4113],
+        "target_m": [-3.0617, 1.9121, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 13,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4711,
+      "pts_sec": 78.595189,
+      "phase": "active",
+      "root_pos_m": [0.9455, 0.7915, 0.0],
+      "root_vel_mps": [5.1303, -1.2838, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -12.0],
+        "spine": [0.0, 0.0, 2.8],
+        "shoulder_L": [0.0, 0.0, 123.7],
+        "shoulder_R": [0.0, 0.0, 13.5],
+        "elbow_L": [0.0, 0.0, -149.4],
+        "elbow_R": [0.0, 0.0, 54.6],
+        "wrist_L": [0.0, 0.0, 90.6],
+        "wrist_R": [0.0, 0.0, 90.6],
+        "hip_L": [0.0, 0.0, 76.0],
+        "hip_R": [0.0, 0.0, -4.9],
+        "knee_L": [0.0, 0.0, -15.9],
+        "knee_R": [0.0, 0.0, -14.5],
+        "ankle_L": [0.0, 0.0, -7.4],
+        "ankle_R": [0.0, 0.0, -41.6]
+      },
+      "camera": {
+        "pos_m": [-3.0552, 1.9125, 10.4053],
+        "target_m": [-3.0552, 1.9125, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 16,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4714,
+      "pts_sec": 78.645233,
+      "phase": "active",
+      "root_pos_m": [1.1995, 0.7805, 0.0],
+      "root_vel_mps": [2.668, 0.7839, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -7.0],
+        "spine": [0.0, 0.0, 14.3],
+        "shoulder_L": [0.0, 0.0, 141.3],
+        "shoulder_R": [0.0, 0.0, 34.1],
+        "elbow_L": [0.0, 0.0, -67.7],
+        "elbow_R": [0.0, 0.0, 51.8],
+        "wrist_L": [0.0, 0.0, 106.6],
+        "wrist_R": [0.0, 0.0, 106.6],
+        "hip_L": [0.0, 0.0, 46.8],
+        "hip_R": [0.0, 0.0, -29.7],
+        "knee_L": [0.0, 0.0, 1.6],
+        "knee_R": [0.0, 0.0, -25.9],
+        "ankle_L": [0.0, 0.0, -27.3],
+        "ankle_R": [0.0, 0.0, -35.3]
+      },
+      "camera": {
+        "pos_m": [-3.0314, 1.9088, 10.3889],
+        "target_m": [-3.0314, 1.9088, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 19,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4717,
+      "pts_sec": 78.695289,
+      "phase": "active",
+      "root_pos_m": [1.2125, 0.87, 0.0],
+      "root_vel_mps": [-0.0397, 2.0651, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -8.0],
+        "spine": [0.0, 0.0, -6.5],
+        "shoulder_L": [0.0, 0.0, 120.1],
+        "shoulder_R": [0.0, 0.0, 58.0],
+        "elbow_L": [0.0, 0.0, -137.4],
+        "elbow_R": [0.0, 0.0, 74.4],
+        "wrist_L": [0.0, 0.0, 127.8],
+        "wrist_R": [0.0, 0.0, 127.8],
+        "hip_L": [0.0, 0.0, 31.6],
+        "hip_R": [0.0, 0.0, -30.6],
+        "knee_L": [0.0, 0.0, 10.7],
+        "knee_R": [0.0, 0.0, -16.7],
+        "ankle_L": [0.0, 0.0, -24.1],
+        "ankle_R": [0.0, 0.0, -48.2]
+      },
+      "camera": {
+        "pos_m": [-2.9946, 1.9082, 10.3975],
+        "target_m": [-2.9946, 1.9082, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 22,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4720,
+      "pts_sec": 78.745333,
+      "phase": "active",
+      "root_pos_m": [1.1956, 0.9873, 0.0],
+      "root_vel_mps": [-1.2948, 0.055, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -16.0],
+        "spine": [0.0, 0.0, -14.7],
+        "shoulder_L": [0.0, 0.0, -111.3],
+        "shoulder_R": [0.0, 0.0, 73.1],
+        "elbow_L": [0.0, 0.0, -158.0],
+        "elbow_R": [0.0, 0.0, 103.9],
+        "wrist_L": [0.0, 0.0, 150.2],
+        "wrist_R": [0.0, 0.0, 150.2],
+        "hip_L": [0.0, 0.0, 34.0],
+        "hip_R": [0.0, 0.0, -25.6],
+        "knee_L": [0.0, 0.0, -14.4],
+        "knee_R": [0.0, 0.0, -18.4],
+        "ankle_L": [0.0, 0.0, -15.9],
+        "ankle_R": [0.0, 0.0, -49.9]
+      },
+      "camera": {
+        "pos_m": [-2.9495, 1.9256, 10.4015],
+        "target_m": [-2.9495, 1.9256, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 23,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4721,
+      "pts_sec": 78.762022,
+      "phase": "active",
+      "root_pos_m": [1.1687, 0.9754, 0.0],
+      "root_vel_mps": [-1.9634, -1.0352, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -16.0],
+        "spine": [0.0, 0.0, -15.9],
+        "shoulder_L": [0.0, 0.0, -111.3],
+        "shoulder_R": [0.0, 0.0, 71.0],
+        "elbow_L": [0.0, 0.0, -142.3],
+        "elbow_R": [0.0, 0.0, 116.9],
+        "wrist_L": [0.0, 0.0, 156.4],
+        "wrist_R": [0.0, 0.0, 156.4],
+        "hip_L": [0.0, 0.0, 35.8],
+        "hip_R": [0.0, 0.0, -24.7],
+        "knee_L": [0.0, 0.0, -32.5],
+        "knee_R": [0.0, 0.0, -16.5],
+        "ankle_L": [0.0, 0.0, -17.9],
+        "ankle_R": [0.0, 0.0, -49.9]
+      },
+      "camera": {
+        "pos_m": [-2.9433, 1.9258, 10.4332],
+        "target_m": [-2.9433, 1.9258, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 26,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4724,
+      "pts_sec": 78.812067,
+      "phase": "active",
+      "root_pos_m": [1.0179, 0.8745, 0.0],
+      "root_vel_mps": [-3.3233, -2.1438, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -17.0],
+        "spine": [0.0, 0.0, -24.9],
+        "shoulder_L": [0.0, 0.0, -50.7],
+        "shoulder_R": [0.0, 0.0, 79.0],
+        "elbow_L": [0.0, 0.0, -135.6],
+        "elbow_R": [0.0, 0.0, 116.3],
+        "wrist_L": [0.0, 0.0, 176.4],
+        "wrist_R": [0.0, 0.0, 176.4],
+        "hip_L": [0.0, 0.0, 29.7],
+        "hip_R": [0.0, 0.0, -17.7],
+        "knee_L": [0.0, 0.0, -58.2],
+        "knee_R": [0.0, 0.0, -9.2],
+        "ankle_L": [0.0, 0.0, -28.8],
+        "ankle_R": [0.0, 0.0, -53.1]
+      },
+      "camera": {
+        "pos_m": [-2.9324, 1.9261, 10.4406],
+        "target_m": [-2.9324, 1.9261, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 28,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4726,
+      "pts_sec": 78.845433,
+      "phase": "active",
+      "root_pos_m": [0.9001, 0.8001, 0.0],
+      "root_vel_mps": [-3.4751, -1.9495, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -13.0],
+        "spine": [0.0, 0.0, -22.7],
+        "shoulder_L": [0.0, 0.0, -10.3],
+        "shoulder_R": [0.0, 0.0, 78.7],
+        "elbow_L": [0.0, 0.0, -95.4],
+        "elbow_R": [0.0, 0.0, 79.8],
+        "wrist_L": [0.0, 0.0, -169.0],
+        "wrist_R": [0.0, 0.0, -169.0],
+        "hip_L": [0.0, 0.0, 26.6],
+        "hip_R": [0.0, 0.0, -15.9],
+        "knee_L": [0.0, 0.0, -59.0],
+        "knee_R": [0.0, 0.0, 5.2],
+        "ankle_L": [0.0, 0.0, -29.5],
+        "ankle_R": [0.0, 0.0, -48.8]
+      },
+      "camera": {
+        "pos_m": [-2.9256, 1.927, 10.3755],
+        "target_m": [-2.9256, 1.927, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 31,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4729,
+      "pts_sec": 78.895489,
+      "phase": "active",
+      "root_pos_m": [0.7303, 0.7235, 0.0],
+      "root_vel_mps": [-2.6761, -0.6253, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -6.0],
+        "spine": [0.0, 0.0, -23.2],
+        "shoulder_L": [0.0, 0.0, -22.9],
+        "shoulder_R": [0.0, 0.0, 70.5],
+        "elbow_L": [0.0, 0.0, -51.3],
+        "elbow_R": [0.0, 0.0, 84.2],
+        "wrist_L": [0.0, 0.0, -153.1],
+        "wrist_R": [0.0, 0.0, -153.1],
+        "hip_L": [0.0, 0.0, 19.9],
+        "hip_R": [0.0, 0.0, 13.4],
+        "knee_L": [0.0, 0.0, -14.5],
+        "knee_R": [0.0, 0.0, -47.3],
+        "ankle_L": [0.0, 0.0, -49.1],
+        "ankle_R": [0.0, 0.0, -36.9]
+      },
+      "camera": {
+        "pos_m": [-2.9365, 1.9095, 10.3373],
+        "target_m": [-2.9365, 1.9095, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 34,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4732,
+      "pts_sec": 78.945533,
+      "phase": "active",
+      "root_pos_m": [0.6322, 0.7375, 0.0],
+      "root_vel_mps": [-2.3452, 0.3137, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": false
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -3.0],
+        "spine": [0.0, 0.0, -25.4],
+        "shoulder_L": [0.0, 0.0, -28.1],
+        "shoulder_R": [0.0, 0.0, 76.5],
+        "elbow_L": [0.0, 0.0, -33.5],
+        "elbow_R": [0.0, 0.0, 94.6],
+        "wrist_L": [0.0, 0.0, -132.2],
+        "wrist_R": [0.0, 0.0, -132.2],
+        "hip_L": [0.0, 0.0, 23.8],
+        "hip_R": [0.0, 0.0, -31.0],
+        "knee_L": [0.0, 0.0, -45.0],
+        "knee_R": [0.0, 0.0, 11.8],
+        "ankle_L": [0.0, 0.0, -30.0],
+        "ankle_R": [0.0, 0.0, -40.6]
+      },
+      "camera": {
+        "pos_m": [-2.9652, 1.8759, 10.3985],
+        "target_m": [-2.9652, 1.8759, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 37,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4735,
+      "pts_sec": 78.995589,
+      "phase": "active",
+      "root_pos_m": [0.4955, 0.7549, 0.0],
+      "root_vel_mps": [-3.3896, 0.0871, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": false
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -10.0],
+        "spine": [0.0, 0.0, -15.4],
+        "shoulder_L": [0.0, 0.0, 1.9],
+        "shoulder_R": [0.0, 0.0, 93.4],
+        "elbow_L": [0.0, 0.0, -25.7],
+        "elbow_R": [0.0, 0.0, 98.8],
+        "wrist_L": [0.0, 0.0, -99.3],
+        "wrist_R": [0.0, 0.0, -99.3],
+        "hip_L": [0.0, 0.0, 29.7],
+        "hip_R": [0.0, 0.0, -49.3],
+        "knee_L": [0.0, 0.0, -20.1],
+        "knee_R": [0.0, 0.0, -24.1],
+        "ankle_L": [0.0, 0.0, -34.3],
+        "ankle_R": [0.0, 0.0, -7.1]
+      },
+      "camera": {
+        "pos_m": [-2.9951, 1.8548, 10.3789],
+        "target_m": [-2.9951, 1.8548, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 40,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4738,
+      "pts_sec": 79.045633,
+      "phase": "active",
+      "root_pos_m": [0.2929, 0.7463, 0.0],
+      "root_vel_mps": [-3.7663, -0.9586, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": false
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -15.0],
+        "spine": [0.0, 0.0, -15.1],
+        "shoulder_L": [0.0, 0.0, 16.3],
+        "shoulder_R": [0.0, 0.0, -104.9],
+        "elbow_L": [0.0, 0.0, 23.9],
+        "elbow_R": [0.0, 0.0, 92.2],
+        "wrist_L": [0.0, 0.0, -49.5],
+        "wrist_R": [0.0, 0.0, -49.5],
+        "hip_L": [0.0, 0.0, 40.0],
+        "hip_R": [0.0, 0.0, -52.9],
+        "knee_L": [0.0, 0.0, 0.0],
+        "knee_R": [0.0, 0.0, -35.4],
+        "ankle_L": [0.0, 0.0, -29.7],
+        "ankle_R": [0.0, 0.0, 18.4]
+      },
+      "camera": {
+        "pos_m": [-3.0358, 1.8408, 10.3279],
+        "target_m": [-3.0358, 1.8408, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 42,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4740,
+      "pts_sec": 79.079,
+      "phase": "active",
+      "root_pos_m": [0.1735, 0.6968, 0.0],
+      "root_vel_mps": [-3.8675, -0.595, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -14.0],
+        "spine": [0.0, 0.0, -14.0],
+        "shoulder_L": [0.0, 0.0, 38.3],
+        "shoulder_R": [0.0, 0.0, -32.0],
+        "elbow_L": [0.0, 0.0, 64.1],
+        "elbow_R": [0.0, 0.0, 57.0],
+        "wrist_L": [0.0, 0.0, -10.0],
+        "wrist_R": [0.0, 0.0, -10.0],
+        "hip_L": [0.0, 0.0, 45.0],
+        "hip_R": [0.0, 0.0, -48.6],
+        "knee_L": [0.0, 0.0, 17.0],
+        "knee_R": [0.0, 0.0, -35.4],
+        "ankle_L": [0.0, 0.0, -21.4],
+        "ankle_R": [0.0, 0.0, 21.8]
+      },
+      "camera": {
+        "pos_m": [-3.0732, 1.8304, 10.3549],
+        "target_m": [-3.0732, 1.8304, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 43,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4741,
+      "pts_sec": 79.095689,
+      "phase": "active",
+      "root_pos_m": [0.1066, 0.6943, 0.0],
+      "root_vel_mps": [-3.8508, -0.0357, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -13.0],
+        "spine": [0.0, 0.0, -11.0],
+        "shoulder_L": [0.0, 0.0, 50.9],
+        "shoulder_R": [0.0, 0.0, -16.3],
+        "elbow_L": [0.0, 0.0, 77.0],
+        "elbow_R": [0.0, 0.0, 24.2],
+        "wrist_L": [0.0, 0.0, 9.0],
+        "wrist_R": [0.0, 0.0, 9.0],
+        "hip_L": [0.0, 0.0, 43.2],
+        "hip_R": [0.0, 0.0, -47.9],
+        "knee_L": [0.0, 0.0, 7.1],
+        "knee_R": [0.0, 0.0, -34.6],
+        "ankle_L": [0.0, 0.0, -30.6],
+        "ankle_R": [0.0, 0.0, 21.8]
+      },
+      "camera": {
+        "pos_m": [-3.0941, 1.8245, 10.3233],
+        "target_m": [-3.0941, 1.8245, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 46,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4744,
+      "pts_sec": 79.145733,
+      "phase": "overshoot",
+      "root_pos_m": [-0.0619, 0.7098, 0.0],
+      "root_vel_mps": [-4.4484, 0.5318, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -5.0],
+        "spine": [0.0, 0.0, -10.2],
+        "shoulder_L": [0.0, 0.0, 36.9],
+        "shoulder_R": [0.0, 0.0, -1.9],
+        "elbow_L": [0.0, 0.0, -172.8],
+        "elbow_R": [0.0, 0.0, 17.0],
+        "wrist_L": [0.0, 0.0, 53.3],
+        "wrist_R": [0.0, 0.0, 53.3],
+        "hip_L": [0.0, 0.0, 18.4],
+        "hip_R": [0.0, 0.0, -33.0],
+        "knee_L": [0.0, 0.0, -60.1],
+        "knee_R": [0.0, 0.0, -31.0],
+        "ankle_L": [0.0, 0.0, -37.4],
+        "ankle_R": [0.0, 0.0, -35.2]
+      },
+      "camera": {
+        "pos_m": [-3.1565, 1.8047, 10.3315],
+        "target_m": [-3.1565, 1.8047, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 49,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4747,
+      "pts_sec": 79.195789,
+      "phase": "overshoot",
+      "root_pos_m": [-0.3387, 0.7475, 0.0],
+      "root_vel_mps": [-5.7508, 0.1169, 0.0],
+      "foot_plants": {
+        "left": false,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 16.8,
+      "joints_deg": {
+        "head": [0.0, 0.0, -9.0],
+        "spine": [0.0, 0.0, -14.7],
+        "shoulder_L": [0.0, 0.0, 47.3],
+        "shoulder_R": [0.0, 0.0, 11.3],
+        "elbow_L": [0.0, 0.0, -171.2],
+        "elbow_R": [0.0, 0.0, 22.1],
+        "wrist_L": [0.0, 0.0, 71.0],
+        "wrist_R": [0.0, 0.0, 71.0],
+        "hip_L": [0.0, 0.0, 0.0],
+        "hip_R": [0.0, 0.0, -16.1],
+        "knee_L": [0.0, 0.0, -82.7],
+        "knee_R": [0.0, 0.0, 7.6],
+        "ankle_L": [0.0, 0.0, -51.7],
+        "ankle_R": [0.0, 0.0, -51.8]
+      },
+      "camera": {
+        "pos_m": [-3.2085, 1.7894, 10.4351],
+        "target_m": [-3.2085, 1.7894, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    },
+    {
+      "frame_60hz": 53,
+      "source_video": "rACwTMDssIE",
+      "source_frame": 4751,
+      "pts_sec": 79.262522,
+      "phase": "recovery",
+      "root_pos_m": [-0.7421, 0.6987, 0.0],
+      "root_vel_mps": [-6.0439, -0.7319, 0.0],
+      "foot_plants": {
+        "left": true,
+        "right": true
+      },
+      "squash_scale": [1.0, 1.0, 1.0],
+      "overshoot_deg": 0.0,
+      "joints_deg": {
+        "head": [0.0, 0.0, -20.0],
+        "spine": [0.0, 0.0, -21.8],
+        "shoulder_L": [0.0, 0.0, 36.9],
+        "shoulder_R": [0.0, 0.0, -2.0],
+        "elbow_L": [0.0, 0.0, -171.0],
+        "elbow_R": [0.0, 0.0, 11.4],
+        "wrist_L": [0.0, 0.0, 54.2],
+        "wrist_R": [0.0, 0.0, 54.2],
+        "hip_L": [0.0, 0.0, -38.5],
+        "hip_R": [0.0, 0.0, 32.7],
+        "knee_L": [0.0, 0.0, -56.6],
+        "knee_R": [0.0, 0.0, 30.1],
+        "ankle_L": [0.0, 0.0, -43.4],
+        "ankle_R": [0.0, 0.0, 29.7]
+      },
+      "camera": {
+        "pos_m": [-3.3093, 1.7767, 10.4312],
+        "target_m": [-3.3093, 1.7767, 0.0],
+        "fov_deg": 35.0,
+        "shake_m": [0.0, 0.0, 0.0],
+        "time_scale": 1.0
+      }
+    }
+  ],
+  "tolerances": {
+    "joint_angle_deg": 12.0,
+    "root_pos_m": 0.15,
+    "timing_frames_60hz": 2
+  }
+}

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Wave 2B. Run with --fixed-fps 60 (or 120) --script res://tools/record_replay_qa.gd
 ## -- <shot_name>. Movie duration is controlled by --quit-after.
-const CATALOG := "/workspace/plastic-dojo-rebuild/logs/qa/catalog.json"
+const CATALOG := "res://tests/fixtures/qa_wave2b_catalog.json"
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const Arena := preload("res://scripts/matches/glade_match.gd")
 const H := ActiveRagdollFighter.H

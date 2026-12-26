@@ -51,7 +51,7 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = hz
 	step = hz / 60
 	for id in MOVES.keys() + REACTIONS + SPECIAL:
-		var path := ProjectSettings.globalize_path("res://").path_join("../research/motion/%s/keyposes.json" % id)
+		var path := "res://assets/motion/%s.json" % id
 		studies[id] = JSON.parse_string(FileAccess.get_file_as_string(path))
 		_source(id, studies[id])
 		_anatomy(id)

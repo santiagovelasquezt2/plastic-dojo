@@ -71,8 +71,7 @@ func _check(ok: bool, label: String, detail = null) -> void:
 
 
 func _study(folder: String) -> Dictionary:
-	var path := ProjectSettings.globalize_path("res://").path_join(
-			"../research/physics/%s/measurements.json" % folder)
+	var path := "res://tests/fixtures/physics/%s.json" % folder
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	return data if data is Dictionary else {}
 

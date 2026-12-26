@@ -419,7 +419,7 @@ static func data(id: StringName) -> Dictionary:
 		or (id == TAUNT and directed_take in [&"taunt", &"victory"])
 	var cache := _directed_clips if directed else _clips
 	if not cache.has(id):
-		var path := ProjectSettings.globalize_path("res://").path_join("../research/motion/%s/keyposes.json" % id)
+		var path := "res://assets/motion/%s.json" % id
 		var clip: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 		assert(clip.move_id == id and not clip.keyframes.is_empty(), "Invalid motion study " + path)
 		cache[id] = clip

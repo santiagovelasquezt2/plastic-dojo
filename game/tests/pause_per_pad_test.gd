@@ -16,7 +16,7 @@ const FLEET := [
 const SPARE := ["PS5 Controller", "050000004c050000e60c000000010000", "ps-spare"]
 const PS5_USB := ["DualSense Wireless Controller", "030000004c050000e60c000000010000", "ps-a"]
 const PAUSE_BUTTON := JOY_BUTTON_START
-const REVIEW_DIR := "res://../../compare/controllers_helium"
+const REVIEW_SUBDIR := "plastic-dojo-review"
 var pads: Router
 var cases := 0
 var failures := 0
@@ -332,7 +332,7 @@ func _review() -> void:
 	if DisplayServer.get_name() == "headless":
 		_check(false, "review needs a graphical viewport")
 		return
-	var dir := ProjectSettings.globalize_path(REVIEW_DIR).simplify_path()
+	var dir := OS.get_temp_dir().path_join(REVIEW_SUBDIR)
 	_check(DirAccess.make_dir_recursive_absolute(dir) == OK, "create review dir")
 	var host := MAIN.instantiate()
 	root.add_child(host)

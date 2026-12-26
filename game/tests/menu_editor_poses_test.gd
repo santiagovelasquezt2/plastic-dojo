@@ -3,7 +3,7 @@ extends SceneTree
 ## and 120 so process, physics and the interpolated half-ticks are all covered.
 const EDITOR := preload("res://scenes/ui/character_editor.tscn")
 const LESSON := preload("res://scenes/challenges/solo_tutorial.tscn")
-const SOURCE := "../research/motion/menu_editor_poses/keyposes.json"
+const SOURCE := "res://tests/fixtures/motion/menu_editor_poses.json"
 const Editor := preload("res://scripts/ui/character_editor.gd")
 const PAD := 4
 # The editor turn (https://www.youtube.com/watch?v=cOZJkHw1MEw 563.50 to
@@ -45,7 +45,7 @@ func _check(ok: bool, label: String, actual = null) -> void:
 func _run() -> void:
 	await process_frame
 	hz = roundi(1.0 / root.get_process_delta_time())
-	var path := ProjectSettings.globalize_path("res://").path_join(SOURCE)
+	var path := SOURCE
 	var study = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if hz not in [60, 120] or not study is Dictionary:
 		printerr("Requires --fixed-fps 60 or 120 and ", path)
