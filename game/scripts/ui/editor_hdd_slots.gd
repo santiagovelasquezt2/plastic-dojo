@@ -1,8 +1,8 @@
 extends RefCounted
 ## HDD save slots for custom fighters: five JSON files, each with a backup.
-## Part IDs are the reference grid indices of editor_parts.gd (the catalog).
-## The reference list has five fixed entries, "Custom 1*" to "Custom 5", with Back
-## and Select as its only controls (cOZJkHw1MEw 515 s). The part strip has no
+## Part IDs are the catalog grid indices of editor_parts.gd.
+## The slot list has five fixed entries, "Custom 1*" to "Custom 5", with Back
+## and Select as its only controls. The part strip has no
 ## colour tab (523 s). A slot thus holds the worn parts and nothing else.
 ##
 ## Reading never discards data: unknown or locked parts are replaced in the
@@ -18,7 +18,7 @@ const SAVE_DIR := "user://editor_hdd"
 const FIELDS: Array[String] = ["head", "hat", "mask", "torso", "arms", "legs", "feet", "accessories"]
 const CATEGORY := {"head": Parts.HEAD, "hat": Parts.HAIR, "mask": Parts.EYES, "torso": Parts.TOP,
 	"arms": Parts.HANDS, "legs": Parts.LEGS, "feet": Parts.FEET, "accessories": Parts.EYES}
-## Reference has one "eyewear and face accessories" grid. It is split here, and
+## Eyewear and face accessories share one grid slot; it is split here, and
 ## only one of the two fields can be worn at a time (0 is the red X).
 const MASKS: Array[int] = [0, 1, 2, 7] # none, eye mask, purple scowl, yellow
 const ACCESSORIES: Array[int] = [0, 3] # none, shades

@@ -24,7 +24,7 @@ Run `game/scenes/ui/capture_wave3.sh v5` to replace that version’s three previ
 
 ## Level and round start
 
-The first capture corresponds to [03](../../../research/spec/frames/ui/03-level.jpg). The second catches the “Go!” burst in [17](../../../research/spec/frames/ui/17-go.jpg) at full size. The HUD is a transparent Control and the standalone capture has the project's clear color behind it. Compare the overlay against the original gameplay, excluding the background. Keep the default 16:9 framing and omit camera overrides.
+The first capture corresponds to [03](../../../research/spec/frames/ui/03-level.jpg). The second catches the “Go!” burst in [17](../../../research/spec/frames/ui/17-go.jpg) at full size. The HUD is a transparent Control and the standalone capture has the project's clear color behind it. Compare the overlay against the reference gameplay capture, excluding the background. Keep the default 16:9 framing and omit camera overrides.
 
 ```sh
 out=/tmp/dojo-ui

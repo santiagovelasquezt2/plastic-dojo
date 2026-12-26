@@ -8,7 +8,7 @@ const SKIN := "8a463f"
 # costume is still dressed over the roster rig below.
 const DUEL := preload("res://scenes/characters/fighter_p2_duel.tscn")
 # Gain per material, from matched patches of 5bf 362.5 against our frame.
-# The golden Glade light drains the blue that reference keeps in this costume.
+# The golden Glade light drains blue, so boost cool tones in this costume.
 const DUEL_TONES := {
 	"Trousers": Vector3(1.55, 1.62, 2.12), "Shoe": Vector3(1.4, 1.97, 3.5),
 	"Jacket": Vector3(.81, .82, 1.45), "Straw": Vector3(1.6, 1.0, .73),

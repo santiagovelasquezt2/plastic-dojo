@@ -10,7 +10,7 @@ const GOALS := {
 	&"Windmill": Vector3(-1.6, 4.2, 0),
 	&"Village": Vector3(5.7, 2.7, PI / 2),
 	&"Glade": Vector3(1.46, 3.04, 0),
-	# Ninja Hideout has no entry, by intent. The reference bowl is on the left
+	# Ninja Hideout has no entry, by intent. The goal bowl is on the left
 	# face of the left cliff, below the ledge, with its mouth to the left over
 	# the drop: Vector3(-6.4, 0.24, PI / 2). Its rim is 0.45 H left of the ledge
 	# tip (ours is at -5.96) and its centre is 1.67 H below the ledge top (ours
@@ -21,8 +21,8 @@ const GOALS := {
 	# has the hand on the mouth plane, so a throw cannot come in from outside.
 	# Only a rebound from the wall can score. The goal keeps the default place
 	# until the stage has the open lane.
-	# Reference has the mode here, but no capture shows the goal (09c). Inferred,
-	# as the objectives registry: on the left rock ledge, far from the fish.
+	# Placed on the left rock ledge, far from the fish, matching the objectives
+	# registry.
 	&"StaringForest": Vector3(-6.1, 3.37, 0),
 }
 # Where the fish starts and where it comes back, in stage heights.

@@ -25,7 +25,7 @@ const Router := preload("res://scripts/input/pad_router.gd")
 const Actions := preload("res://scripts/input/input_actions.gd")
 const Pause := preload("res://scripts/input/pad_pause.gd")
 const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
-# Matches reference combo + juggle gap (0.27-0.43 s string links, 0.9-1.3 s juggles).
+# Matches target combo + juggle gap (0.27-0.43 s string links, 0.9-1.3 s juggles).
 const COMBO_RESET_TIME := 1.5
 
 @export var outfits: Array[PackedScene]
@@ -371,12 +371,10 @@ func _others_x(i: int) -> float:
 	return sum / count if count else INF
 
 
-# Reference never returned a fighter to its own mark in M 6415, M 6462 or B 4781:
-# it used another one away from the fight. Its exact pick is unknown. Take the
+# Prefer returning a fighter to an open mark away from the fight. Take the
 # mark with the most room to the nearest fighter still standing, never one
 # already promised to another seat. Its own mark counts only when every other
-# one is crowded, and then the roomiest wins. CLEAR_ROOM is our own choice, not
-# a reference measurement.
+# one is crowded, and then the roomiest wins. CLEAR_ROOM is a tuned clearance.
 func _open_mark(i: int) -> Vector3:
 	var promised := []
 	for seat in _respawn_marks:
@@ -405,7 +403,7 @@ func _room_at(mark: Vector3, i: int) -> float:
 	return room
 
 
-# Reference returns only the KO'd fighter. The other fighters, the loose props,
+# Return only the KO'd fighter. The other fighters, the loose props,
 # the ball or fish, the hill holder and the clock continue.
 func _respawn_seat(i: int) -> void:
 	var old := fighters[i]
@@ -654,8 +652,8 @@ func _reveal_winner() -> void:
 	vfx.audio.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.clear()
 	for player in mode.winners:
-		# The leader can be lying beaten when time runs out. Bringing them back
-		# for the winner shot is our own choice, no reference take shows this case.
+		# The leader can be lying beaten when time runs out; bring them back
+		# for the winner shot.
 		if fighters[player - 1].health <= 0:
 			_respawn_seat(player - 1)
 		var winner := fighters[player - 1]

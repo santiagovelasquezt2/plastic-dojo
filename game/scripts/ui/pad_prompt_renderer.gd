@@ -100,7 +100,7 @@ static func classify(device_name: String) -> StringName:
 	return KEYBOARD
 
 
-## Accepts a footer action or a physical button. Reference builds show both face
+## Accepts a footer action or a physical button. Supports both face-button
 ## conventions, so the caller can swap Confirm and Back.
 static func action_button(action: StringName, swap_confirm_back := false) -> StringName:
 	match action:
@@ -349,7 +349,7 @@ class PromptBar:
 	# The outer script, loaded at run time to avoid a self-preload cycle.
 	const _PATH := "res://scripts/ui/pad_prompt_renderer.gd"
 	const AXIS_THRESHOLD := 0.5
-	# Ratios of the badge height, measured on the reference footers.
+	# Ratios of the badge height for footer prompt layout.
 	const LABEL_GAP := 0.40
 	const ITEM_GAP := 0.85
 	const LABEL_SIZE := 0.66

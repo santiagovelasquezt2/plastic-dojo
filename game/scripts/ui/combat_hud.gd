@@ -103,7 +103,7 @@ func set_score(player: int, score: int) -> void:
 		scores[player - 1] = maxi(score, 0)
 
 
-## Reference Versus clip f7fM 36 s: "Score!" under the strip of whoever scored.
+## Shows "Score!" under the HUD strip of whoever scored.
 func call_score(player := 1) -> void:
 	if player in range(1, 5):
 		_score_left[player - 1] = SCORE_SECONDS
@@ -188,7 +188,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## Spawn an independent floating reference Nx badge (coexisting badges stack and drift).
+## Spawn an independent floating Nx combo badge (coexisting badges stack and drift).
 func spawn_combo_badge(count: int, screen_pos: Vector2, drift_x := 0.0) -> void:
 	if count <= 0 or not screen_pos.is_finite():
 		return
@@ -237,7 +237,7 @@ func combo_badge_scale(age: float) -> float:
 
 
 func combo_badge_alpha(age: float) -> float:
-	# Reference badges pop in at full opacity on frame 0 while scaling up, then fade
+	# Combo badges pop in at full opacity on frame 0 while scaling up, then fade
 	# cleanly over the final ~0.16 s (no translucent pinkish spawn frame).
 	var fade_out := 1.0 - smoothstep(0.56, COMBO_LIFETIME, age)
 	return clampf(fade_out, 0.0, 1.0)

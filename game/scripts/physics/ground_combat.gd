@@ -122,8 +122,8 @@ static func kick(t: float, aim: float, rear: bool) -> Array[float]:
 
 
 static func flinch(t: float) -> Array[float]:
-	# S 6406-6426. The head snaps, the chest follows about two ticks later and
-	# folds 30 deg: reference reaches 45, mo6_combat3 holds a standing recoil under 32.
+	# The head snaps, the chest follows about two ticks later and folds 30 deg
+	# (keeping standing recoil under 32 deg).
 	# The arms trail out wide. Both feet keep the stance.
 	var recoil := smoothstep(0, 6, t) * (1 - smoothstep(8, 19, t))
 	var nod := smoothstep(0, 2, t) * (1 - smoothstep(4, 16, t))
@@ -158,8 +158,8 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 				lerpf(-6.0, -22.0, stride), lerpf(-42.0, -56.0, stride),
 				lerpf(36.0, 68.0, stride), lerpf(126.0, 114.0, stride),
 				lerpf(22.0, 44.0, stride), lerpf(-18.0, -6.0, stride)]
-		# Reference (sD5j8GSyq4k 9269-9283, getup_prone/study.md) lies flat until the
-		# right shoe loads, then snaps the trunk 85 -> 9 deg in ~12 ticks, then spends
+		# Prone get-up lies flat until the right shoe loads, then snaps the trunk
+		# 85 -> 9 deg in ~12 ticks, then spends
 		# the rest of the clip in the stride. Front-load the push-up/crouch with an
 		# ease-out clock that rejoins real time at t=23, where the turned stride starts.
 		var tw := 23.0 * (1.0 - pow(1.0 - clampf(t / 23.0, 0.0, 1.0), PRONE_RISE_EASE)) if t < 23.0 else t
@@ -216,8 +216,8 @@ static func rise(t: float, prone: bool, turned := false) -> Array[float]:
 ## peaks five ticks after the release.
 ## hold: lead upper/lower and rear upper/lower arm while carrying.
 ## stride: 1 when the rear foot starts under the body and has to step back.
-## Grounded reference throws take 10, 12, 13 and 18 ticks from the start of the
-## wind-up to the release (C4_spec, T2 T3 Q2 T4). mo6_grab_throw wants the load
+## Grounded throws take 10, 12, 13 and 18 ticks from the start of the
+## wind-up to the release. mo6_grab_throw wants the load
 ## gone within ten, and it leaves the hands one tick after this frame.
 const SLING_RELEASE := 9
 const SLING_CAST := SLING_RELEASE - 8.0  # the cast below is timed for a release at 8

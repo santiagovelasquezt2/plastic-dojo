@@ -350,7 +350,7 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 				effect.floor_recovery = true
 				effect.facing = fighter.facing
 		effect.compact = small_sparks and kind in [&"hit", &"punch"]
-		# Mid-air righting: reference's halo hugs the curled fighter, soft and pale.
+		# Mid-air righting: the halo hugs the curled fighter, soft and pale.
 		if kind == &"recovery_ring" and fighter and not fighter.grounded:
 			effect.airborne = true
 		if kind in [&"punch", &"kick"] and fighter:
@@ -382,10 +382,10 @@ func trigger(kind: StringName, point: Vector3, fighter: ActiveRagdollFighter = n
 						effect.origin.y = maxf(effect.origin.y, victim.pelvis.global_position.y)
 			effect.follow_up = fighter.strike_after_throw
 			if effect.follow_up:
-				# Reference's strike on a just-landed toss victim is the full flash;
+				# Strike on a just-landed toss victim gets the full flash;
 				# the grounded-combo glint damping above must not shrink it.
 				effect.strength = 1.0
-				# Review 118: reference's strike on a thrown victim is the tall pale plume
+				# Strike on a thrown victim uses the tall pale plume
 				# (_melee/_melee_plume), not the compact grounded-combo orb; it also
 				# lands on the impact frame with no grounded delay.
 				effect.grounded_strike = false
@@ -1020,7 +1020,6 @@ func _draw_burst(effect: Effect) -> void:
 			_glow(mid, .34 * heat, Color("ff8014"), .65 * heat)
 			_stamp(FLAME, mid, Vector2.ONE * (.24 * heat), Color("ffd84a"), .75 * heat, effect.phase + f * .2)
 		&"pot_hit":
-			# Reference rAC f3801-3810 & S f79950-79963 (Reviews 91, 93-94, 97):
 			# Full wide warm orange-gold fiery bloom immediately on f=0 enveloping
 			# torso, head, and nearby pot chunks (1.72-1.96 H soft^2 outer halo +
 			# soft WASH skirt) while staying translucent and depth-tested so large
@@ -1040,7 +1039,7 @@ func _draw_burst(effect: Effect) -> void:
 				var dir := Vector2.from_angle(effect.phase + i * 2.6 + .3)
 				_stamp(PLUME, dir * (.16 + .14 * t), Vector2(.46, .22), Color("ffbe48"), hot * .20, dir.angle())
 			for i in 12:
-				# Irregular non-ring cinder scatter matching reference dusty wisps (Reviews 93-94, 97).
+				# Irregular non-ring cinder scatter with dusty wisps.
 				var jitter := sin(i * 7.13 + effect.phase * 1.9) * 0.45
 				var axis := Vector2.from_angle(effect.phase + i * 2.39996 + jitter)
 				var speed := 0.40 + 0.85 * fmod(i * 0.381966 + absf(sin(effect.phase + i)), 1.0)
@@ -1183,7 +1182,7 @@ func _guard(side: float, angle: float, growth: float, fade: float, age: float) -
 
 
 func _recovery(f: float, effect: Effect) -> void:
-	# Reference two-phase curve (qDTqTf1FLE8, exact 60 fps):
+	# Two-phase recovery curve (60 fps):
 	# Phase 1: crisp expanding emerald rim peaks at +0..+2 F60 and fades by +5..+6.
 	# Phase 2: sheer rising green wisps peak around +7..+10 F60 and vanish by +15..+17
 	# (leaving only a faint <0.03 trace through tick 23).
@@ -1198,14 +1197,14 @@ func _recovery(f: float, effect: Effect) -> void:
 	if effect.prone_wash:
 		_recovery_prone(f, effect)
 		return
-	# Review 101: on a face-up get-up reference seats the ring lower so the torso
+	# On a face-up get-up, seat the ring lower so the torso
 	# sits inside its bottom arc, with a thinner softer rim, a lighter fill and
 	# an asymmetric white-lime burst on the legs side that dies by ~+5 F60.
 	var anchor := Vector2(0.0, ANCHOR_FLOOR_RING) if floor_ring else Vector2.ZERO
 	var rim_gain := .80 if floor_ring else 1.0
 	var fill_gain := .55 if floor_ring else 1.0
 	if floor_ring:
-		# Review 111: reference's expanding rim is still visible a beat later.
+		# Keep the expanding rim visible a beat later.
 		rim_fade = pow(1.0 - smoothstep(1.5, 13.0, f), 2.0)
 		# S 9254 & T 3832. Wide crisp floor-faded emerald ring keeping the fighter readable.
 		diameter = lerpf(1.00, 1.21, 1.0 - exp(-f * .34)) + .20 * smoothstep(5.0, 16.0, f)
@@ -1213,7 +1212,7 @@ func _recovery(f: float, effect: Effect) -> void:
 		_glow(anchor + Vector2(.08 * effect.facing, .02), diameter * .68, Color("3ce054"), rim_fade * .10 * fill_gain)
 		var burst := pow(1.0 - smoothstep(0.0, 5.0, f), 1.4)
 		var side := effect.facing
-		# Review 105: reference's burst sits a little taller/brighter in the upper
+		# The burst sits a little taller/brighter in the upper
 		# quadrant above the legs/feet.
 		_glow(anchor + Vector2(side * .30, .07), .66, Color("c8ff58"), burst * .38)
 		_stamp(CLOUD, anchor + Vector2(side * .32, .10), Vector2(.46, .40), Color("a8f444"), burst * .30, 0.0)
@@ -1227,12 +1226,12 @@ func _recovery(f: float, effect: Effect) -> void:
 	_stamp(HALO, anchor, squash * diameter, rim_tint, rim_fade * .49 * rim_gain)
 	_stamp(HALO, anchor, squash * diameter * .98, Color("7dff74"), rim_fade * .24 * rim_gain)
 	_stamp(HALO, anchor, squash * diameter * .96, Color("30db46"), rim_fade * .30 * rim_gain * fill_gain)
-	# Reference's lit torso reads warm lime inside the emerald rim; a short inner
+	# The lit torso reads warm lime inside the emerald rim; a short inner
 	# highlight that dies with phase 1 (shared by KO refill and spawn shield).
 	var lime_fade := pow(1.0 - smoothstep(0.0, 7.0, f), 1.6) * fill_gain
 	_glow(anchor + Vector2(0.0, .05), diameter * .50, Color("b8f04a"), lime_fade * .17)
 	_stamp(HALO, anchor + Vector2(0.0, .04), Vector2.ONE * diameter * .66, Color("c4f65a"), lime_fade * .26)
-	# Review 95: reference leaves a faint dissipating green puff at the feet one
+	# Leave a faint dissipating green puff at the feet one
 	# beat after the rim has cleared; fade it out over the 24-tick clip.
 	var puff := smoothstep(1.0, 5.0, f) * (1.0 - smoothstep(6.0, 23.0, f))
 	_stamp(CLOUD, anchor + Vector2(0.0, -.06), Vector2(.74, .24), Color("3fd058"), puff * .10, 0.0)
@@ -1240,7 +1239,7 @@ func _recovery(f: float, effect: Effect) -> void:
 	# Phase 2 wisps spread toward the ring perimeter so the fighter stays clear.
 	var wisp_fade := smoothstep(0.0, 2.5, f) * (1.0 - smoothstep(8.5, 16.5, f))
 	var tail := 0.03 * (1.0 - travel)
-	# Face-up: reference has no symmetric vertical flames; keep wisps faint and
+	# Face-up: avoid symmetric vertical flames; keep wisps faint and
 	# biased to the legs side so they read as dissipating burst residue.
 	var wisp_gain := .5 if floor_ring else 1.0
 	for i in 5:
@@ -1258,8 +1257,8 @@ func _recovery(f: float, effect: Effect) -> void:
 		_stamp(CLOUD, anchor + wisp_pos, Vector2(.13, .24), Color("46db5c"), (wisp_fade * .17 + tail) * wisp_gain, .12 * sin(angle))
 		_stamp(BEAD, anchor + wisp_pos + Vector2(0, .05), Vector2(.022, .052), Color("88f590"), (wisp_fade * .24 + tail * .5) * wisp_gain, .08 * cos(angle))
 
-# Review 108 (sD5j8GSyq4k 154.13 s): face-down get-up. Reference shows a large, soft,
-# translucent emerald sphere seated behind the prone body that grows well past
+# Face-down get-up: a large, soft, translucent emerald sphere seated behind
+# the prone body that grows well past
 # fighter height, then leaves a visible green mist hanging over the deck.
 func _recovery_prone(f: float, effect: Effect) -> void:
 	var travel := clampf(f / 24.0, 0.0, 1.0)
@@ -1272,7 +1271,7 @@ func _recovery_prone(f: float, effect: Effect) -> void:
 	# Broad translucent body; no hot core, rim only a soft hint.
 	_stamp(CLOUD, center, Vector2.ONE * diameter * .80, emerald, core_fade * .12, effect.phase)
 	_glow(center, diameter * .82, Color("2fd04a"), core_fade * .13)
-	# Review 111: reference's rim is tight and legible against the dark deck.
+	# Keep the rim tight and legible against the dark deck.
 	var rim_fade := 1.0 - smoothstep(7.0, 17.0, f)
 	_stamp(HALO, center, Vector2.ONE * diameter, Color("49f552"), rim_fade * .50)
 	_stamp(HALO, center, Vector2.ONE * diameter * .97, Color("7dff74"), rim_fade * .26)
@@ -1299,8 +1298,7 @@ func _ground_contact(effect: Effect) -> void:
 	if effect.under_shin:
 		size *= .71
 	_stamp(CLOUD, Vector2.ZERO, Vector2.ONE * size * .77, Color("ff6314"), intensity, effect.phase)
-	# v8 (reference rACwTMDssIE combo f24/f30 vs ours, same-radius pixel means): reference's
-	# core is pure white with a pale cream-gold halo ((250,242,219) at r14-22 px,
+	# Core is pure white with a pale cream-gold halo ((250,242,219) at r14-22 px,
 	# (233,210,178) at r22-32); ours was (254,254,141) / (203,152,87). Same flash
 	# size, so only the two inner colours move toward cream and the white core widens.
 	_glow(Vector2.ZERO, size * .81, Color("ffc863"), intensity)
@@ -1313,8 +1311,8 @@ func _ground_contact(effect: Effect) -> void:
 		_stamp(BEAD, offset, Vector2(.045, .03), Color("ffb153"), 1 - smoothstep(6, 15, age), a)
 
 
-# Mid-air righting halo (Review 104 #1, reference rACwTMDssIE-style ring at the
-# canopy): ~.55 H across, a soft pale-green wash with no crisp outer rim.
+# Mid-air righting halo: ~.55 H across, a soft pale-green wash with no crisp
+# outer rim.
 func _recovery_air(f: float, phase: float) -> void:
 	var diameter := lerpf(.48, .86, 1 - exp(-f * .24))
 	var glow := smoothstep(-1, 3, f) * (1 - smoothstep(5, 18, f))
@@ -1334,8 +1332,8 @@ func _recovery_air(f: float, phase: float) -> void:
 # organic rolling clouds + directional smear, NO regular 5-pointed star),
 # and lateral flying embers clearing +/-0.5 H by f=10.
 func _melee(f: float, phase: float, spread: float, kick := false, follow_up := false) -> void:
-	# Review 110, follow-up strikes on a thrown victim only: reference keeps a bright golden cloud through
-	# n=127 (f=4 after the n=123 peak), so the fade tail runs ~3 frames longer.
+	# Follow-up strikes on a thrown victim keep a bright golden cloud through
+	# f=4 after the peak, so the fade tail runs ~3 frames longer.
 	var burst := 1.0 - smoothstep(6.5, 14.5, f) if follow_up else 1.0 - smoothstep(4.5, 11.5, f)
 	var core := 1.0 - smoothstep(3.0, 10.0, f) if follow_up else 1.0 - smoothstep(2.0, 8.0, f)
 	var flare := 0.56 if kick else 0.48
@@ -1343,19 +1341,19 @@ func _melee(f: float, phase: float, spread: float, kick := false, follow_up := f
 		if follow_up:
 			_melee_plume(f, phase, burst, kick)
 		var swell := 0.86 + 0.24 * smoothstep(0.0, 3.0, f)
-		# Review 118: reference's follow-up flash reads pale cream / white-gold, so
+		# Follow-up flash reads pale cream / white-gold, so
 		# the saturated orange layers are pulled toward cream there.
 		var cream := Color("ffe9bb")
 		var k := 0.55 if follow_up else 0.0
-		# Review 107: reference's follow-up strike (qDTqTf1FLE8 T 193+3.9 s) sits in a
-		# soft warm halo about 1.5-2x the orange fireball. Pale, low alpha.
+		# Follow-up strike sits in a soft warm halo about 1.5-2x the orange
+		# fireball. Pale, low alpha.
 		_glow(Vector2.ZERO, flare * (1.3 if kick else 1.62) * swell, Color("ffc46a"), burst * 0.30)
 		_glow(Vector2.ZERO, flare * 1.48, Color("ff4f14").lerp(cream, k), burst * 0.62)
 		_glow(Vector2(0.02, 0.01), flare * 1.08, Color("ff9a22").lerp(cream, k), burst * 0.72)
 		_stamp(CLOUD, Vector2(-0.02, 0.01), Vector2(0.84, 0.76) * flare * swell, Color("ff7c1c").lerp(cream, k), burst * 0.56, -phase - f * 0.06)
 		_stamp(FLAME, Vector2(0.02, -0.01), Vector2(0.76, 0.72) * flare * swell, Color("ffb428").lerp(cream, k), burst * 0.68, phase + f * 0.08)
 		_stamp(VAPOR, Vector2.ZERO, Vector2(0.90, 0.74) * flare * swell, Color("ff8c24").lerp(cream, k), burst * 0.34, phase * 1.7 + f * 0.05)
-		# Soft directional wash matching reference combo_60's broad glowing streak.
+		# Soft directional wash for a broad glowing combo streak.
 		var axis := 0.48 if kick else 0.08
 		_stamp(GLOW, Vector2.ZERO, Vector2(flare * 1.44 * swell, flare * 0.46), Color("ffdfa0"), burst * 0.48, axis)
 	if core > 0.0:
@@ -1372,9 +1370,9 @@ func _melee(f: float, phase: float, spread: float, kick := false, follow_up := f
 			_stamp(CINDER, p, Vector2(0.056, 0.024), WARM.lerp(GOLD, burst), fade, a)
 
 
-# Tall billowing plume of the follow-up strike (Review 118 vs qDTqTf1FLE8 n=123-127):
-# reference erupts to near-full ~1.5 H on the impact frame itself, as a vertical
-# column rising through and above the 1x badge, pale cream / white-gold with a
+# Tall billowing plume of the follow-up strike: erupts to near-full ~1.5 H on
+# the impact frame itself, as a vertical column rising through and above the 1x
+# badge, pale cream / white-gold with a
 # soft bloom (no saturated orange rim). Two bright lobes on the first frames.
 # Vertical stamps keep the width inside the combo_hud_test bounds (< 1.0 H at f=4).
 func _melee_plume(f: float, phase: float, burst: float, kick: bool) -> void:

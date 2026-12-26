@@ -94,8 +94,8 @@ var _shift := Vector2.ZERO
 var quit := false # cursor on Quit to Menu
 var run_statistics := {}
 var brief := 0 # challenge row whose objective card is up
-## Two reference HUDs exist. The 2009 launch build (L, W, C, J) names the player and
-## keeps the score under the pointer. The later build (S) has the fist bar instead.
+## Two solo HUD layouts exist: one names the player and keeps the score under
+## the pointer, while the alternate layout uses the fist bar instead.
 var launch_strip := false
 var title := ""
 var lines: Array = []

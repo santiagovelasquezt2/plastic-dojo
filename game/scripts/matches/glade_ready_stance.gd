@@ -7,7 +7,7 @@ const ArmClearance := preload("res://scripts/matches/arm_clearance.gd")
 
 const POSE_STANCE := .11  # m, half the gap between the feet in Free Pose
 const OPEN_HANDS := preload("res://assets/characters/open_hands.glb") # tools/blender/open_hand.py
-const FIST_YAW := deg_to_rad(19.0) # YAW in tools/blender/fist_retail.py
+const FIST_YAW := deg_to_rad(19.0) # YAW in tools/blender/fist_shape.py
 
 var clearance := ArmClearance.new()
 var _pose: Dictionary[Node3D, Transform3D] = {}
@@ -155,8 +155,8 @@ static func _hand_basis(side: float, wrist: Vector3, knuckles: Vector3) -> Basis
 	return Basis(out, along, out.cross(along)) * bind.inverse()
 
 
-# Reference opens both hands for exactly as long as the block shield is held, with
-# no frame in between (5bfIZyc1oE0 242.9-244.1 s). The hand nearest the camera
+# Open both hands for exactly as long as the block shield is held, with
+# no frame in between. The hand nearest the camera
 # rises with its palm to the shield. The far one shows its palm to the camera.
 func _block_hands(fighter: ActiveRagdollFighter, dt: float) -> void:
 	var block := fighter.action == &"guard" and fighter._hold and not fighter.held_prop

@@ -1,5 +1,5 @@
 extends Camera3D
-## Introduces each fighter before "Go!", as reference 4RphqKqOZOE 0-12 s does.
+## Introduces each fighter before "Go!".
 ## The arena camera keeps tracking underneath, so play resumes on its own shot.
 
 signal finished

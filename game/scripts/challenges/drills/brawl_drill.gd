@@ -1,6 +1,6 @@
 extends "res://scripts/challenges/drills/solo_drill.gd"
 ## Opponents, hit points and knockouts shared by Fish, Hill and Cleaning Up.
-## Reference pays 3 a hit (C 160-300 s, 1645 -> 1648 -> 1651) and 100 a knockout.
+## Pays 3 points per hit and 100 per knockout.
 
 const HIT_POINTS := 3
 const KO_POINTS := 100
@@ -16,7 +16,7 @@ func crowd() -> int:
 	return 1
 
 
-## Bot level, 0 to 3. Reference opponents get tougher as the run goes on.
+## Bot level, 0 to 3. Opponents get tougher as the run goes on.
 func level() -> int:
 	return clampi(floori(defeated / 5.0), 0, 3)
 

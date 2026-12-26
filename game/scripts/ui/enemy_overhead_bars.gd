@@ -13,7 +13,7 @@ const BASE := Vector2(1280, 720)
 
 # Measured on research/spec/frames/ui/21-challenge-hud.jpg (two enemy bars).
 const BAR_SIZE := Vector2(60, 10)
-# No reference boss bar is on record. This is a modest enlargement.
+# Modest enlargement for boss overhead bars.
 const BOSS_SIZE := Vector2(84, 12)
 const BORDER := 2.0
 const EDGE := Color("220000")
@@ -218,7 +218,7 @@ static func health_color(amount: float) -> Color:
 	return Color(HEALTH_COLORS[-1])
 
 
-## Layout of one reference name-free group: triangle, health bar, five chi orbs.
+## Layout of one name-free enemy overhead group: triangle, health bar, five chi orbs.
 ## slot_index is 0..3. It never contains a "Player N" label.
 static func format_minimal_hud_slot(slot_index: int, hp_ratio: float, chi_orbs: float,
 		show_score_digit := false) -> Dictionary:

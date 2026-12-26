@@ -9,8 +9,7 @@ extends Node3D
 ## drum where glade.glb bakes its static dummies.
 ##
 ## angle.x swings toward +X in the fighting plane, angle.y toward +Z (depth).
-## Reference pivot, free length, maximum swing and damage are unresolved in the
-## footage, so the exports below are tuned values.
+## Pivot, free length, maximum swing and damage use the tuned exports below.
 
 signal hit(point: Vector3, strength: float)
 ## Same shape as the fighter and prop cues. kind is always &"wood_clack".
