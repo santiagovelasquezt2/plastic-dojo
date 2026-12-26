@@ -20,7 +20,7 @@ const CUE_KINDS := [&"punch", &"kick", &"hit", &"whoosh", &"block", &"parry", &"
 		&"firefly_burst", &"lightning_explosion", &"ko"]
 const TRACK_KINDS := [&"charge", &"chi_aura", &"lightning_ball", &"firefly"]
 const SCREENS := [&"title", &"mode_select", &"editor", &"match", &"results", &"loading",
-		&"pause", &"survival", &"sharpshooter", &"xmb", &"not_a_screen"]
+		&"pause", &"survival", &"sharpshooter", &"preview", &"not_a_screen"]
 
 
 class Trap:

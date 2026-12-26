@@ -112,7 +112,7 @@ func _check_scroll_thumb(editor: Editor) -> void:
 	for row in range(1, rows):
 		editor.move_cursor(0, 1)
 		_check(is_equal_approx(editor.scroll_thumb(), row / 6.0), "thumb on legs row %d: %.3f" % [row + 1, editor.scroll_thumb()])
-	_check(absf(224 + 312 * 1 / 6.0 - 277) < 2 and absf(224 + 312 * 3 / 6.0 - 380) < 2, "reference thumb samples")
+	_check(absf(224 + 312 * 1 / 6.0 - 277) < 2 and absf(224 + 312 * 3 / 6.0 - 380) < 2, "scroll thumb samples")
 	editor.change_category(Parts.HEAD - editor.category)
 	editor.move_cursor(0, -1)
 	_check(editor.scroll_thumb() == 1.0, "thumb at the bottom on the last row of heads")
@@ -120,11 +120,8 @@ func _check_scroll_thumb(editor: Editor) -> void:
 	_check(editor.scroll_thumb() == 0.0, "thumb returns to the top")
 
 
-# Footer rows as the reference frames show them: the left edge of each glyph at
-# 1280 x 720, the glyph and the label. cOZJkHw1MEw (Circle selects) shows the
-# slot row at 515 s, the parts row at 523 s and the same parts row under the
-# exit choices at 574 s. rACwTMDssIE 263 s (Cross selects) has the same
-# columns and labels with the two glyphs exchanged.
+# Footer rows: the left edge of each glyph at 1280 x 720, the glyph and the
+# label, checking both Cross-selects and swapped Circle-selects layouts.
 func _check_footers() -> void:
 	var pads := root.get_node("Pads")
 	pads.simulate_connect(0, "DualSense")

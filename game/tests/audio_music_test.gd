@@ -17,7 +17,7 @@ const STAGES := {
 const CHALLENGES := {
 	"Tutorial": "tutorial", "Survival": "reeds", "Sharpshooter": "forest",
 	"Capture the Fish": "groove", "Acrobatics": "plucks", "King of the Hill": "reeds",
-	"Way of the Firefly": "twang", "Cleaning Up": "plucks", "Kung Fu Juggling": "twang",
+	"Way of the Firefly": "twang", "Cleaning Up": "plucks", "Dojo Juggling": "twang",
 }
 var failed := false
 
@@ -164,7 +164,7 @@ func _check_routing() -> void:
 	director.set_context(&"loading")
 	director._process(1.3)
 	_check(not a.stream and not b.stream, "loading gap")
-	_check(director.set_context(&"xmb") == &"editor", "preview")
+	_check(director.set_context(&"preview") == &"editor", "preview")
 	director.stop()
 	for stage in STAGES:
 		var found := []
@@ -270,7 +270,7 @@ func _check_host() -> void:
 		_check(music.current_cue == cue, "match draw %d" % round_id)
 		music._process(1.0)
 		var channel := music.get_child(music._active) as AudioStreamPlayer
-		# Reference AU-3: no ducking on regular combat hits; announcer/KO/winner voice cues still duck.
+		# AU-3: no ducking on regular combat hits; announcer/KO/winner voice cues still duck.
 		arena.fighters[0].combat_cue.emit(&"hit", Vector3.ZERO)
 		music._process(.01)
 		_check(is_equal_approx(channel.volume_db, music.volume_db) and is_zero_approx(music._duck_db),

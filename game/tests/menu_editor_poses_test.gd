@@ -143,7 +143,7 @@ func _pose(rig: Node3D, tick: float, anchor := 0.0) -> void:
 			var planted: bool = tick >= 302 and (link[0] == thigh or link[0] == shin) \
 					and a.foot_plants["left" if side == "L" else "right"]
 			_direction(local * ray, Vector3.DOWN, angles[key], label + key, planted)
-		# Editor wrists continue along the angled donor socket. Bao uses
+		# Editor wrists continue along the angled donor socket. Master Bao uses
 		# a separate wrist rotation referenced to the canonical down axis.
 		var wrist := hand.global_basis * (hand.position.normalized() if tick < 302 else Vector3.DOWN)
 		_direction(local * wrist, Vector3.DOWN, angles["wrist_" + side], label + "wrist " + side)

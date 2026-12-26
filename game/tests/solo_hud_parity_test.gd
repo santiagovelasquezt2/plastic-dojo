@@ -150,7 +150,7 @@ func _live_toasts() -> void:
 	_check(solo._shot != null or solo.arena.player.action == &"punch", "input still reaches the fighter")
 	solo._award(10000)
 	_check(hud.toasts.size() == 1 and hud.toasts[0].title == "Challenge 3: Silver"
-			and hud.toasts[0].copy == "Hero Shaolin Apprentice Gear", "Silver waits its turn")
+			and hud.toasts[0].copy == "Dojo Apprentice Gear", "Silver waits its turn")
 	solo._award(10)
 	_check(hud.toasts.size() == 1, "one card per medal")
 	await _wait(Hud.TOAST_IN + Hud.TOAST_HOLD + Hud.TOAST_OUT)
@@ -166,7 +166,7 @@ func _live_toasts() -> void:
 	solo._award(5000)
 	_check(hud.held == 2 and hud.toast.is_empty(), "held Silver is silent")
 	solo._award(7500)
-	_check(hud.toast.get("copy") == "Master Kaito Black Outfit" and hud.toasts.is_empty(), "new Gold only")
+	_check(hud.toast.get("copy") == "Master Ren Black Outfit" and hud.toasts.is_empty(), "new Gold only")
 	await _close(solo)
 
 

@@ -121,19 +121,19 @@ func _interfaces() -> void:
 	for sensor in ["Motion Sensors", "Gyroscope", "Accel", "Touch Pad", "IMU", "Battery", "Charging Only"]:
 		for raw in [false, true]:
 			var label: String = "DualSense " + sensor
-			pads.simulate_connect(0, "PS5 Controller" if raw else label, guid, 0, 0, "sony",
+			pads.simulate_connect(0, "PS5 Controller" if raw else label, guid, 0, 0, "ps5-serial",
 					"", label if raw else "DualSense")
 			_tap(0, JOY_BUTTON_START)
 			pads.simulate_motion(0, JOY_AXIS_LEFT_X, .88)
 			_check(not pads.has_pads() and pads.join(0) < 0 and pads.prompt_kind == &"keyboard",
 					"reject " + label)
 	pads.simulate_connect(0, "")
-	pads.simulate_connect(1, "DualSense", guid, 0, 0, "sony", "", "", 0)
+	pads.simulate_connect(1, "DualSense", guid, 0, 0, "ps5-serial", "", "", 0)
 	_tap(0, JOY_BUTTON_A)
 	_tap(1, JOY_BUTTON_A)
 	_check(not pads.has_pads() and pads.seat_device(0) < 0, "no identity or zero buttons")
 	var settle_start := Engine.get_physics_frames()
-	pads.simulate_connect(2, "", guid, 0, 0, "sony")
+	pads.simulate_connect(2, "", guid, 0, 0, "ps5-serial")
 	_check(pads._connected[2]._settle_until == settle_start + Device._settle_ticks(),
 			"startup settle uses fixed physics ticks")
 	_check(pads.join(2) == 0 and not pads.seat_label(0).is_empty() and pads.device_kind(0) == &"playstation",
@@ -156,7 +156,7 @@ func _interfaces() -> void:
 	_check(pads.get_move(0) == Vector2.RIGHT and pads.get_sweep(0) == Vector2(0, -1)
 			and pads.is_pressed(0, &"pose"), "independent neutral rearm")
 	pads.simulate_disconnect(2)
-	pads.simulate_connect(3, "DualSense", guid, 0, 0, "sony", "", "", -1, false)
+	pads.simulate_connect(3, "DualSense", guid, 0, 0, "ps5-serial", "", "", -1, false)
 	pads.simulate_motion(3, JOY_AXIS_LEFT_X, .9)
 	_tap(3, JOY_BUTTON_GUIDE)
 	_check(pads.disconnected(0) and not pads.has_pads(), "unmapped axis-only device cannot resume")
@@ -168,14 +168,14 @@ func _interfaces() -> void:
 	_check(pads.get_move(0) == Vector2.ZERO and pads.get_sweep(0) == Vector2.ZERO
 			and not pads.is_pressed(0, &"pose"), "no stale or auxiliary axes after reconnection")
 	pads.simulate_disconnect(3)
-	pads.simulate_connect(4, "", "", 0, 0, "sony")
+	pads.simulate_connect(4, "", "", 0, 0, "ps5-serial")
 	_check(pads.seat_device(0) == 4 and pads.device_kind(0) == &"playstation"
 			and pads.seat_label(0) == "DualSense", "serial-only wake keeps player and glyphs")
 	pads.simulate_motion(4, JOY_AXIS_RIGHT_X, -.8)
 	pads.simulate_motion(4, JOY_AXIS_TRIGGER_RIGHT, .6)
 	_check(pads.get_sweep(0).is_zero_approx() and not pads.is_pressed(0, &"pose"), "wake noise")
 	pads.simulate_disconnect(4)
-	pads.simulate_connect(4, "DualShock 4", "", 0, 0, "sony")
+	pads.simulate_connect(4, "DualShock 4", "", 0, 0, "ps5-serial")
 	_check(pads.disconnected(0), "incompatible model cannot reuse a serial")
 	_clear()
 

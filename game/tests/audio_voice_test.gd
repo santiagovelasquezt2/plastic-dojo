@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Bank := preload("res://scripts/audio/voice_bank.gd")
+const SfxBank := preload("res://scripts/audio/audio_bank.gd")
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 
 var failed := false
@@ -51,11 +52,9 @@ func _run() -> void:
 
 
 func _assets(bank: Bank) -> void:
-	var file := ProjectSettings.globalize_path("res://") + "../research/audio/events_voice_ui.json"
-	var catalog = JSON.parse_string(FileAccess.get_file_as_string(file))
-	_check(catalog is Array and catalog.size() == 110, "study count")
-	for entry in catalog:
-		_check(bank.manifest.has(entry.id), entry.id)
+	_check(SfxBank.VOICE_KEYS.size() == 110, "voice catalog count")
+	for key in SfxBank.VOICE_KEYS:
+		_check(bank.manifest.has(key), key)
 	var unique := {}
 	for key in bank.manifest:
 		var entry: Dictionary = bank.manifest[key]
@@ -120,7 +119,7 @@ func _assets(bank: Bank) -> void:
 				decoder.stop()
 			_check(peak > .001 and peak < .999, key + " silence/clipping")
 	_check(bank.stream_for("promo.credit").get_length() > 3.3, "long phrase joined")
-	# The studies found no spoken match call or medal name in reference play (audit C1).
+	# No spoken match call or medal name is played in matches.
 	_check(not bank.manifest.keys().any(func(key): return String(key).begins_with("call.")),
 			"no spoken call in the bank")
 	_check(bank.stream_for("missing") == null and bank.play_event("missing") == 0, "unknown")
@@ -193,8 +192,8 @@ func _awards() -> void:
 func _limits(bank: Bank) -> void:
 	bank.duck_requested.connect(func(db, attack, release): ducks.append([db, attack, release]))
 	# A full group refuses a lower priority and gives its oldest slot to a
-	# higher one. The three sting slots show it. Reference has no spoken MC
-	# (audit C1), so no one-voice announcer group is left to show it.
+	# higher one. The three sting slots show it. Matches have no spoken MC,
+	# so no one-voice announcer group is left to show it.
 	var first := bank.play_event(&"round.go", {priority = 3, delay_ms = 0})
 	bank.play_event(&"round.ko", {priority = 3, delay_ms = 0})
 	bank.play_event(&"round.winner_roll", {priority = 3, delay_ms = 0})
@@ -291,8 +290,7 @@ func _arena() -> void:
 		_check(when.has(key), "match " + key)
 	_check(absf(when.get("round.winner_hit", 0) - when.get("round.finish_cheer", 0) - 1400)
 			< 1000.0/hz + .01, "finish spacing")
-	# Reference matches have no spoken Round, Fight, KO, Finish or Winner call
-	# (audit C1: cOZJkHw1MEw 1:11.8 gong only, 3:14.7 KO, 4:15.9 to 4:17.3 end).
+	# Matches have no spoken Round, Fight, KO, Finish or Winner call.
 	for key in when:
 		_check(not String(key).begins_with("call.") and bank.manifest[key].group != "announcer",
 				"no spoken match call " + key)
@@ -415,8 +413,7 @@ func _menus_and_solo() -> void:
 	solo.tutorial.bao.impact.emit(false)
 	bank._physics_process(.18)
 	_check(bank._stage == "bed.glade" and played.has("bao.oh"), "tutorial and Bao")
-	# The tutorial Slam on Master Bao is where reference shows the crowd cheer
-	# (rACwTMDssIE 3:13.28 hit, 3:13.59 cheer).
+	# The tutorial Slam on Master Bao triggers the crowd cheer.
 	_check(not played.has("crowd.big_hit"), "no cheer for an ordinary hit on Bao")
 	var student: ActiveRagdollFighter = solo.tutorial.player
 	student.action = &"slam"

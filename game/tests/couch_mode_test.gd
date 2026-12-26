@@ -297,7 +297,7 @@ func _walk(guest: int) -> void:
 	if arena:
 		_tap(START)
 		_check(paused, "manual pause")
-		# Pause menu is 4 console items (Resume, Controls, Record, End Session).
+		# Pause menu has 4 items (Resume, Controls, Record, End Session).
 		# Controls (index 1) opens the Main Controls pages.
 		_tap(DOWN)
 		_tap(OKAY)

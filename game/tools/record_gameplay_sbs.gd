@@ -1199,10 +1199,10 @@ func _drive_fighter(f: int, edge: bool) -> void:
 				feet_frame = f
 			_once("feet")
 		if observed.has("recover"):
-			# Reference follows the toss with a strike on the landed fighter
+			# Follow the toss with a strike on the landed fighter
 			# (combo popup + gold contact flash): close in while the victim
 			# falls and throw the punch ~2 ticks before touchdown so the flash
-			# peaks 3 frames after the feet land (reference n=123, qDTqTf1FLE8).
+			# peaks 3 frames after the feet land.
 			var gap := p2.pelvis.global_position.x - p1.pelvis.global_position.x
 			p1.set_move(signf(gap) if absf(gap) > .55 * p1.H else 0, true)
 			var landing := p2.pelvis.global_position.y < 1.45 or observed.has("feet")
@@ -2192,7 +2192,7 @@ func _drive_solo(f: int, edge: bool) -> void:
 				_once("release")
 		if landing_tick >= 0 and tick == landing_tick + 23 * ticks_per_frame:
 			p1.press(&"grab", Vector2(0, 1), true)
-		# The Acrobatics challenge scores the pad on the grip, as reference does.
+		# The Acrobatics challenge scores the pad on the grip.
 		if observed.has("release") and not observed.has("ledge") and is_instance_valid(p1.grip) \
 				and p1.grip.get_node(p1.grip.node_b).name == &"UpperLeft":
 			_once("ledge")
@@ -2256,8 +2256,7 @@ const CROUCH := [-14., -37., -11., -44., 15., 48., -63., 31., 98., 81., -24.]
 
 
 func _wall_descent(f: int, edge: bool) -> void:
-	# qDTqTf1FLE8 3116-3188: off the branch, into the trunk, a slide down
-	# to the floor. Reference never pushes off.
+	# Off the branch, into the trunk, a slide down to the floor without pushing off.
 	var hip := p1.pelvis.global_position
 	var track := p1.direction_track
 	var camera := arena.camera

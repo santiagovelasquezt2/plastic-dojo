@@ -13,7 +13,7 @@ const NAMES := {
 }
 const DEVICES := {
 	"DualSense Wireless Controller": &"playstation", "PS5 Controller": &"playstation",
-	"console Controller": &"playstation", "Sony Interactive Entertainment Wireless Controller": &"playstation",
+	"PS4 Controller": &"playstation", "Sony Interactive Entertainment Wireless Controller": &"playstation",
 	"DUALSHOCK 4": &"playstation", "ps4 pad": &"playstation",
 	"Xbox Series X Controller": &"xbox", "XInput Gamepad": &"xbox", "xbox 360 pad": &"xbox",
 	"Generic X-Input": &"xbox", "USB Gamepad": &"keyboard", "Pro Controller": &"keyboard",
@@ -361,7 +361,7 @@ func _layout(hz: int) -> void:
 	bar.free()
 
 
-# Reference footer yellow behind every badge, for eyes rather than assertions.
+# Footer yellow behind every badge, for eyes rather than assertions.
 func _sheet(path: String) -> void:
 	var sheet := Image.create_empty(1500, 330, false, Image.FORMAT_RGBA8)
 	sheet.fill(Color("ffd401"))

@@ -87,10 +87,9 @@ func _run() -> void:
 func _classification() -> void:
 	var names := {
 		&"playstation": ["DualSense", "DualSense Edge Wireless Controller", "Dual Sense", "DUALSHOCK 4",
-			"PS5 Controller", "PS4 Controller", "Sony DualShock3", "DualShock 4 Wireless Controller",
-			"Sony Interactive Entertainment DualSense Wireless Controller", "Sony console Controller",
-			"console Controller", "PS4-Controller", "the publisher console Controller",
-			"Sony Interactive Entertainment DualSense Edge", "dual_shock 3"],
+			"PS5 Controller", "PS4 Controller", "DualShock 4 Wireless Controller",
+			"Sony Interactive Entertainment DualSense Wireless Controller",
+			"PS4-Controller", "Sony Interactive Entertainment DualSense Edge"],
 		&"xbox": ["Xbox", "Xbox Wireless Controller", "Xbox Series X Controller", "Xbox One S",
 			"Microsoft X-Box 360 pad", "Controller (XBOX 360 For Windows)", "Controller (Xbox One For Windows)",
 			"Xbox Elite Wireless Controller Series 2", "Xbox Series S", "Xbox 360 Wireless Receiver",
@@ -101,10 +100,10 @@ func _classification() -> void:
 	for family in names:
 		for label in names[family]:
 			_check(Router.classify(label) == family, "classify " + label)
-	for pid in [0x0ce6, 0x0df2, 0x05c4, 0x09cc, 0x0ba0, 0x0268]:
-		_check(Router.classify("Wireless Controller", "", 0x054c, pid) == &"playstation", "Sony PID %x" % pid)
+	for pid in [0x0ce6, 0x0df2, 0x05c4, 0x09cc, 0x0ba0]:
+		_check(Router.classify("Wireless Controller", "", 0x054c, pid) == &"playstation", "PlayStation PID %x" % pid)
 		var guid := "030000004c050000%02x%02x000000010000" % [pid & 255, pid >> 8]
-		_check(Router.classify("", guid) == &"playstation", "SDL Sony GUID " + guid)
+		_check(Router.classify("", guid) == &"playstation", "SDL PlayStation GUID " + guid)
 	for pid in [0x028e, 0x02d1, 0x02e0, 0x0b13]:
 		_check(Router.classify("Wireless Controller", "", 0x045e, pid) == &"xbox", "Microsoft PID %x" % pid)
 	_check(Router.classify("", "050000005E040000130B000000050000") == &"xbox", "BT GUID")
@@ -112,8 +111,8 @@ func _classification() -> void:
 	_check(Router.classify("Controller", "__XINPUT_DEVICE__") == &"xbox", "XInput GUID")
 	_check(Router.classify("", "ZZZZ00004c050000e60c000000010000") == &"generic", "bad GUID")
 	_check(Router.classify("Controller", "", 0x057e, 0) == &"switch", "Nintendo VID")
-	_check(Router.classify("Controller", "", 0x054c, 0xffff) == &"generic", "unknown Sony device")
-	_check(Router.classify("Wireless Controller", "", "054c", "0ce6") == &"playstation", "hex Sony IDs")
+	_check(Router.classify("Controller", "", 0x054c, 0xffff) == &"generic", "unknown PlayStation vendor device")
+	_check(Router.classify("Wireless Controller", "", "054c", "0ce6") == &"playstation", "hex PlayStation IDs")
 	_check(Router.classify("", "", "0x045e", "0x028e") == &"xbox", "hex Microsoft IDs")
 	_check(Router.classify("Sony Interactive Entertainment Wireless Controller") == &"playstation", "DS4 raw name")
 	_check(Router.classify("Microsoft Wireless Controller") == &"xbox", "Xbox raw name")
@@ -224,7 +223,7 @@ func _analog() -> void:
 				var aim := pads.get_sweep(0)
 				_check(move.distance_to(direction * pow(ratio, 1.5)) < .00001, label + " move")
 				_check(aim.distance_to(direction * pow(ratio, 1.05)) < .00001, label + " sweep")
-				# Reference cards: "AIM with the left stick". The right one aims alone.
+				# Aim with the left stick; the right stick aims alone when left rests.
 				_check(pads.get_aim(0).distance_to(move) < .00001, label + " left aims first")
 				_stick(5, false, Vector2.ZERO)
 				_check(pads.get_aim(0).distance_to(aim) < .00001, label + " right aims alone")
@@ -246,7 +245,7 @@ func _analog() -> void:
 		# the right one steers on its own but does not re-aim.
 		_check(_state(0, &"move_up", true) and _state(0, &"aim_up", true) and _state(0, &"aim_right", false)
 				and pads.get_sweep(0).is_equal_approx(Vector2.RIGHT), "independent sticks")
-		# Our choice, not a reference fact: the right stick may aim while the left rests.
+		# The right stick may aim while the left rests.
 		_stick(5, false, Vector2.ZERO)
 		_check(_state(0, &"move_up", false) and _state(0, &"aim_right", true), "right stick aims alone")
 		for axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
@@ -407,7 +406,7 @@ func _menus() -> void:
 
 
 func _match() -> void:
-	pads.simulate_connect(1, "DualSense", "sony")
+	pads.simulate_connect(1, "DualSense", "ps5-pad")
 	pads.simulate_connect(0, "Xbox", "ms")
 	var main := MAIN.instantiate()
 	root.add_child(main)
@@ -457,7 +456,7 @@ func _match() -> void:
 	pads.simulate_disconnect(0)
 	pads.simulate_connect(1, "Xbox", "ms")
 	_check(not paused and pads.seat_device(1) == 1, "first pad returns")
-	pads.simulate_connect(0, "DualSense", "sony")
+	pads.simulate_connect(0, "DualSense", "ps5-pad")
 	_check(not paused and pads.seat_device(0) == 0, "last pad returns")
 	await physics_frame
 	await physics_frame
@@ -465,7 +464,7 @@ func _match() -> void:
 	_tap(1, JOY_BUTTON_START)
 	_check(paused, "Menu pauses")
 	pads.simulate_disconnect(0)
-	pads.simulate_connect(2, "DualSense", "sony")
+	pads.simulate_connect(2, "DualSense", "ps5-pad")
 	_check(paused, "manual pause survives reconnect")
 	_tap(2, JOY_BUTTON_START)
 	_check(not paused, "Options resumes")

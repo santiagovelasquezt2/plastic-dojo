@@ -1,9 +1,7 @@
 extends SceneTree
-## Reference sources for the slot format (https://www.youtube.com/watch?v=cOZJkHw1MEw):
-## 515 s lists five fixed entries, "Custom 1*" to "Custom 5", with Back and
-## Select as the only controls. 523 s shows the part strip, which has seven
-## tabs and no colour tab. A slot thus holds the worn parts only: this suite
-## had eight slots, names and four colour swatches before that correction.
+## Slot format: five fixed entries, "Custom 1*" to "Custom 5", with Back and
+## Select controls. The part strip has seven tabs and no colour tab, so each
+## slot holds the worn parts only.
 
 const Slots := preload("res://scripts/ui/editor_hdd_slots.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
@@ -125,7 +123,7 @@ func _test_lifecycle(folder: String) -> void:
 		_check(store.save_slot(i, other)["error"] == OK, "overwrite %d" % i)
 		var loaded: Dictionary = store.load_slot(i)["record"]
 		_check(loaded["parts"] == other["parts"] and loaded["timestamp"] == 2000, "overwritten %d" % i)
-	# The reference list ends at Custom 5. A file of the former slots 6 to 8 is
+	# The slot list ends at Custom 5. A file of the former slots 6 to 8 is
 	# not a slot: it is not listed, not read and not changed.
 	var former := _bytes(store.slot_path(0))
 	for bad in [5, 6, 7]:

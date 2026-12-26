@@ -256,7 +256,7 @@ func _turn(trace: Array, sprint: bool) -> void:
 			flipped_at = i
 	_check(flipped_at > 95 and flipped_at < 145, tag + " facing flip tick", flipped_at)
 	if sprint:
-		# console run_cycle/study.md: belt rises ~0.18 m through the gathered turn.
+		# Run cycle study: belt rises ~0.18 m through the gathered turn.
 		var rise := py_max - py_min
 		_check(rise >= 0.11 and rise <= 0.28, tag + " belt rise m", rise)
 	var end_vx: float = trace[170].vx
