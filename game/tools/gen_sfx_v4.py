@@ -2,7 +2,6 @@
 """Generate selected combat impacts from seeded oscillators and collision noise.
 
 No recording inputs. The existing manifest supplies filenames and routing.
-See research/audio/v4_sfx_spec/strikes.md for the observations and audition.
 """
 import argparse
 import json

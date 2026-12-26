@@ -742,7 +742,7 @@ func _run() -> void:
 	await physics_frame
 
 	if out_path == "":
-		out_path = "/tmp/body_baseline_telemetry_%d.json" % hz
+		out_path = OS.get_temp_dir().path_join("body_baseline_telemetry_%d.json" % hz)
 
 	var harness := Harness.new(self, hz)
 	var data := await harness.run_all()

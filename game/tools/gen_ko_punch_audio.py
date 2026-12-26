@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Generate the punch and knockout families. No recordings or spectral frames.
 
-See research/audio/v3_sfx_spec/ko_punch.md. OUTPUT is a staging directory
-or an existing SFX bank. Run after gen_sfx.py with the 'installed' selection
-to reproduce the shipped rows, or select individual IDs or entire families
-(punch, ko, floor) to audition related sounds in a separate directory.
+OUTPUT is a staging directory or an existing SFX bank. Run after gen_sfx.py
+with the 'installed' selection to reproduce the shipped rows, or select
+individual IDs or entire families (punch, ko, floor) to audition related
+sounds in a separate directory.
 """
 import argparse
 import json

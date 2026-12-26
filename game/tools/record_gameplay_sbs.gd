@@ -1,6 +1,7 @@
 extends SceneTree
 ## Drive the live match before each Jolt tick. Times below are in 60 Hz frames.
-## make_sbs_videos.py supplies the scenario and owns the recording duration.
+## Shared deterministic scenario harness extended by replay regression tests
+## and runnable standalone with `-- <scenario>` and `--quit-after`.
 ## Prefix air_punch, fish, staff, nunchaku or a FOLLOW_THROWS name with mo6_ to replay the
 ## original motion takes with their own inputs, staging and camera tracks.
 

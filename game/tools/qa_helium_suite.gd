@@ -1,8 +1,8 @@
 extends SceneTree
 ## Plastic Dojo — Replay QA Judge (Helium) automated scenario suite.
 ##
-## Tests live Jolt physics & gameplay against reference dojo footage benchmarks
-## documented in research/ and docs/research/PLAYBOOK.md (fidelity-audited).
+## Tests live Jolt physics & gameplay across 5 automated QA pillars
+## (spam_vs_bot, combos, grab_throw, stages_collision, gravity_fall).
 ## Does NOT modify gameplay code.
 ##
 ## Run at 60 Hz and 120 Hz:
@@ -43,8 +43,7 @@ const REFERENCE_COMBOS := {
 	"K-K-P": {"name": "Plastic Ram", "inputs": [&"kick", &"kick", &"punch"], "expect": "backward hard"},
 	"K-K-K": {"name": "Back Kick", "inputs": [&"kick", &"kick", &"kick"], "expect": "back kick away"},
 }
-# Reference prop release speeds from research/physics/object_grab_throw/measurements.json
-# and PLAYBOOK.md GR-3.
+# Reference prop release speeds from res://tests/fixtures/physics/object_grab_throw.json.
 const PROP_REFERENCE_SPEED := {
 	"clay_pot": 16.75, "gold_pot": 16.75, "crate": 12.0,
 	"staff": 16.29, "fish": 14.60, "shuriken": 31.40,
@@ -63,7 +62,7 @@ var hz := 120
 var step_f60 := 2
 var quick := false
 var filter_pillar := ""
-var out_path := "/tmp/qa_helium_report.json"
+var out_path := OS.get_temp_dir().path_join("qa_helium_report.json")
 var results: Array[Dictionary] = []
 var _case_seq := 0
 
@@ -1030,7 +1029,7 @@ func _run_pillar_combos() -> void:
 			"Contact cadence for %s vs reference 16-22 F60" % key,
 			"BORROWED-FITS",
 			status,
-			"PLAYBOOK CB-4; research/motion/combo_strings/study.md (gaps 18/20, 22/16/20 F60)",
+			"combo_strings.json cadence benchmark (gaps 18/20, 22/16/20 F60)",
 			"16-22 F60",
 			"gaps=%s (ticks=%s)" % [str(gaps), str(hit_ticks)],
 			snappedf(worst_gap_err, 0.1),
@@ -2171,7 +2170,7 @@ func _run_pillar_stages_collision() -> void:
 
 func _run_pillar_gravity_fall() -> void:
 	print("[QA_HELIUM] Pillar 5: gravity_fall")
-	# Standard standing jump (research/motion/jump_arc/study.md: qDT 2685-2767).
+	# Standard standing jump (res://assets/motion/jump_arc.json).
 	var env := _make_flat_arena(12.0)
 	var f := _spawn_fighter(env.vp, 0.0, 1)
 	for _k in range(15 * step_f60):

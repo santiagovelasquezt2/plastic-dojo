@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the combat bank from oscillators and deterministic filtered noise.
 
-Run with Python, NumPy and SciPy. No input files. See research/review/vfx_audio.md
-for the mixed-recording measurements behind the mode and envelope choices.
+Run with Python, NumPy and SciPy. No external audio input files.
 """
 from pathlib import Path
 

@@ -596,7 +596,9 @@ func _fling(f: Fighter, to: Vector3) -> void:
 func _flow() -> void:
 	sid = "flow"
 	var solo = SOLO.instantiate()
-	solo.save_path = "/tmp/mc_bounds/progress.cfg"
+	var save_dir := OS.get_temp_dir().path_join("plastic-dojo-bounds")
+	DirAccess.make_dir_recursive_absolute(save_dir)
+	solo.save_path = save_dir.path_join("progress.cfg")
 	root.add_child(solo)
 	for row_f: float in _list("PROBE_ROWS", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]):
 		var row := int(row_f)

@@ -4,7 +4,6 @@
 All sounds are generated deterministically from fixed seeds using numpy/scipy
 oscillators, formant/modal resonators, swept filters, granular/Poisson noise,
 and frequency-dependent room diffusion. No footage audio enters synthesis.
-See research/audio/n2_sfx_spec/study_n2.md for 48 kHz multi-instance specs.
 """
 import argparse
 import json

@@ -39,12 +39,16 @@ xvfb-run -a ./play.sh --rendering-driver opengl3 \
   --script res://tools/render_pad_glyphs_sheet.gd -- --out /tmp/glyphs
 ```
 
-## Automated tests and diagnostics
+## Automated tests, harnesses, and diagnostics
+
+`game/export_presets.cfg` excludes `tests/*` and `tools/*`, so none of these scripts ship in exported game builds.
 
 - `./check.sh` — runs headless asset import, main-scene boot smoke check, and the full `game/tests/*_test.gd` suite at both 60 Hz and 120 Hz.
 - `game/tools/check_bot_replays.sh` — verifies cross-process, cross-rate (60 Hz vs 120 Hz) bot replay determinism.
+- `game/tools/record_gameplay_sbs.gd` (+ `weapon_outfits.cfg`), `game/tools/record_replay_qa.gd`, `game/tools/qa_helium_suite.gd`, and `game/tools/body_telemetry_probe.gd` — shared headless scenario harnesses extended/preloaded by regression tests in `game/tests/` (and runnable standalone).
 - `game/tools/record_sound_demo.gd` — deterministic audio/music/voice cue runner (`combo`, `menu`, `editor`, `match`).
-- `game/tools/camera_fuzz.gd`, `fall_matrix_probe.gd`, `physics_edge_probe.gd`, `solo_bounds_probe.gd`, `body_telemetry_probe.gd` — targeted headless physics, bounds, and camera diagnostics.
+- `game/tests/audio_call_ui_listen.gd` and `game/tests/audio_music_audition.gd` — standalone audio cue dispatch and music loop validation scripts.
+- `game/tools/camera_fuzz.gd`, `fall_matrix_probe.gd`, `physics_edge_probe.gd`, `solo_bounds_probe.gd` — targeted headless physics, bounds, and camera diagnostics.
 
 ## Procedural asset generators
 

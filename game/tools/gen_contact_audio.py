@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Procedural contact sounds. See research/audio/v5_sfx_spec/contacts.md."""
+"""Procedural contact sounds synthesized from seeded physical models."""
 import argparse
 from pathlib import Path
 

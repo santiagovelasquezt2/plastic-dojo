@@ -1,8 +1,8 @@
 """Plastic Dojo voices and interface. Run with NumPy and SciPy, no audio inputs.
 
 Time arguments are milliseconds. The only external process is the Vorbis
-encoder for longer mono cues and stereo loops. See research/audio-study-voice-ui.md for
-listening notes. Never use a gameplay mix as an oscillator or noise source.
+encoder for longer mono cues and stereo loops. Never use a gameplay mix as
+an oscillator or noise source.
 """
 import argparse
 import json
