@@ -4,13 +4,11 @@
   "source_videos": [
     {
       "video_id": "I7P-Lvms5Lg",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/I7P-Lvms5Lg.mp4",
       "fps": 29.97002997002997,
       "frame_range": [450, 469]
     },
     {
       "video_id": "n7a2gDxcmUo",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos/n7a2gDxcmUo.mp4",
       "fps": 59.94005994005994,
       "frame_range": [84298, 84318]
     }

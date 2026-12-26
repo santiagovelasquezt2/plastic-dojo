@@ -4,31 +4,26 @@
   "source_videos": [
     {
       "video_id": "sD5j8GSyq4k",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/sD5j8GSyq4k.mp4",
       "fps": 60.0,
       "frame_range": [5409, 5440]
     },
     {
       "video_id": "sD5j8GSyq4k",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/sD5j8GSyq4k.mp4",
       "fps": 60.0,
       "frame_range": [6035, 6066]
     },
     {
       "video_id": "4FBm7_KmQbI",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos/4FBm7_KmQbI.mp4",
       "fps": 60.0,
       "frame_range": [7902, 7933]
     },
     {
       "video_id": "qDTqTf1FLE8",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/qDTqTf1FLE8.mp4",
       "fps": 60.0,
       "frame_range": [20281, 20312]
     },
     {
       "video_id": "sD5j8GSyq4k",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/sD5j8GSyq4k.mp4",
       "fps": 60.0,
       "frame_range": [6579, 6610]
     }

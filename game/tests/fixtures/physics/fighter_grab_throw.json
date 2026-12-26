@@ -4,7 +4,6 @@
   "sources": {
     "r": {
       "id": "rACwTMDssIE",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos/rACwTMDssIE.mp4",
       "fps": "60000/1001",
       "size": [
         1280,
@@ -13,7 +12,6 @@
     },
     "q": {
       "id": "qDTqTf1FLE8",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/qDTqTf1FLE8.mp4",
       "fps": "60/1",
       "size": [
         1280,
@@ -22,7 +20,6 @@
     },
     "b": {
       "id": "bYCJoRnUvY8",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/bYCJoRnUvY8.mp4",
       "fps": "30/1",
       "size": [
         1280,
@@ -31,7 +28,6 @@
     },
     "Q": {
       "id": "Q6nyGszGClM",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos/Q6nyGszGClM.mp4",
       "fps": "30/1",
       "size": [
         1920,

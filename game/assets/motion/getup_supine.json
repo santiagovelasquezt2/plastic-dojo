@@ -4,19 +4,16 @@
   "source_videos": [
     {
       "video_id": "qDTqTf1FLE8",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/qDTqTf1FLE8.mp4",
       "fps": 60.0,
       "frame_range": [13990, 14040]
     },
     {
       "video_id": "rACwTMDssIE",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos/rACwTMDssIE.mp4",
       "fps": 59.94005994005994,
       "frame_range": [5680, 5716]
     },
     {
       "video_id": "RVYR4NezlQ4",
-      "path": "/workspace/plastic-dojo-rebuild-ref/videos_motion_v2/RVYR4NezlQ4.mp4",
       "fps": 29.97002997002997,
       "frame_range": [1212, 1226]
     }

@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "revision": "0ba4d2f",
-  "video_root": "/workspace/plastic-dojo-rebuild-ref",
   "sources": {
     "cOZ": {"file": "videos/cOZJkHw1MEw.mp4", "video_id": "cOZJkHw1MEw", "size_px": [1280, 720], "rate": "60/1"},
     "UMZ": {"file": "videos/UMZvqgxK3S8.mp4", "video_id": "UMZvqgxK3S8", "size_px": [1280, 720], "rate": "30000/1001"},
@@ -26,7 +25,7 @@
     "window": "startup, active, recovery counts. Visible includes windup and follow-through. Code is nominal and uses half-open active interval.",
     "null": "unidentified or inapplicable, never a zero",
     "calibration": "per clip height / 1.70 scaled by inverse camera depth or registration. low references 3934, airP and airK use reference cameras. See study.md.",
-    "motion_paths": "research/motion/{motion}/keyposes.json",
+    "motion_paths": "res://assets/motion/{motion}.json",
     "status": "All geometry in code_* and responses is current implementation. Visible pose, projected marks and finite differences are estimates. No observed console damage windows, 3D volumes, impulses or input locks."
   },
   "columns": {
@@ -5563,12 +5562,10 @@
     "game/scripts/stages/*_stage.gd",
     "game/project.godot"
   ],
-  "supplementary_sources": ["research/motion/{motion}/study.md", "research/spec/gameplay_physics_1to1.md sections 3–5"],
   "phase_note": "For combo links local_ticks and active_pose_ticks refer to the enclosing take. Attacker offset .20299 assumes _jumping. code_airborne_response refers to an unguarded airborne defender. Combo mappings are hypotheses.",
   "motion_trace_note": "Root origin changes per clip. Y in sweep uses local support. Angles are signed stored roll. Do not interpolate across clips.",
   "landmarks": {
     "jab": {
-      "source": "research/motion/punch_light/study.md",
       "columns": ["frame", "leftward_fist_x_stabilized_px", "leftward_fist_x_m"],
       "samples": [
         [6590, -72, -0.4619],
@@ -5594,7 +5591,6 @@
       ]
     },
     "low": {
-      "source": "research/motion/kick_light/study.md",
       "columns": ["frame", "belt_x", "belt_y", "toe_x", "toe_y", "leftward_m", "up_m"],
       "samples": [
         [3925, 721, 388, 750, 462, -0.2386, -0.6089],
@@ -5620,7 +5616,6 @@
       ]
     },
     "pole": {
-      "source": "research/motion/weapon_staff_swing/study.md",
       "columns": ["frame", "belt_x", "belt_y", "grip_R_x", "grip_R_y", "grip_L_x", "grip_L_y", "unwrapped_shaft_deg"],
       "samples": [
         [4698, 971, 484, 947, 478, 1018, 478, 0.0],
@@ -5646,7 +5641,6 @@
       ]
     },
     "whip": {
-      "source": "research/motion/weapon_nunchaku_fish/study.md",
       "columns": ["frame", "belt_x", "belt_y", "grip_x", "grip_y", "A_x", "A_y", "B_x", "B_y", "chord_m", "belt_to_B_m"],
       "samples": [
         [450, 168, 199, 78, 183, 80, 209, 121, 242, 0.5959, 0.7212],
@@ -5672,7 +5666,6 @@
       ]
     },
     "fish": {
-      "source": "research/motion/weapon_nunchaku_fish/study.md",
       "columns": ["frame", "belt_x", "belt_y", "grip_x", "grip_y", "A_x", "A_y", "B_x", "B_y", "chord_m", "belt_to_B_m"],
       "samples": [
         [84298, 596, 322, 573, 268, 594, 281, 545, 295, 0.6251, 0.7078],
