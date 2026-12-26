@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://scenes/characters/master_bao.tscn" id="1_tang"]
+[ext_resource type="PackedScene" path="res://scenes/characters/master_bao.tscn" id="1_bao"]
 
 [ext_resource type="Shader" path="res://scenes/characters/master_bao_selector.gdshader" id="2_card"]
 
@@ -56,7 +56,7 @@ light_color = Color(1, 0.895, 0.79, 1)
 light_energy = 0.244
 light_angular_distance = 3.0
 
-[node name="MasterBao" parent="." instance=ExtResource("1_tang")]
+[node name="MasterBao" parent="." instance=ExtResource("1_bao")]
 
 [node name="FrontCamera" type="Camera3D" parent="."]
 position = Vector3(-0.005, 1.503, 6)

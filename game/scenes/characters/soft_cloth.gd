@@ -143,7 +143,7 @@ static func _rest(node: Node3D, pelvis: Node3D) -> Transform3D:
 static func _is_cloth(part: MeshInstance3D, bone: int) -> bool:
 	if "Ball" in part.name or "Socket" in part.name:
 		return false
-	# Bao's belt cord is a ring about the hips. It keeps its shape.
+	# Master Bao's belt cord is a ring about the hips. It keeps its shape.
 	if part.name.begins_with("HipCord") or part.name.begins_with("Twine"):
 		return false
 	# On the shins, only what reaches up into the knee.
@@ -179,7 +179,7 @@ static func _weigh(source: ArrayMesh, to_pelvis: Transform3D, bone: int, spans: 
 				leg *= lerpf(smoothstep(0.0, 9.0, out), 1.0, smoothstep(277.0, 289.0, y))
 			if spans:
 				lifts.append(Vector2(lift * smoothstep(234.0, 248.0, y), 0.0))
-				# Kaito's sash parts left of centre in front and is whole behind.
+				# P4's sash parts left of centre in front and is whole behind.
 				var front := smoothstep(0.0, 12.0, v.z / PX)
 				var half := 38.0 if skirt else lerpf(9.0, 12.0, front)
 				var left := smoothstep(-half, half, x if skirt else x + 5.0 * front)

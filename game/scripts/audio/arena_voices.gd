@@ -121,14 +121,14 @@ func _physics_process(_dt: float) -> void:
 					if i < _pose_index.size():
 						_pose_index[i] += 1
 					var poses := [
-						["intro.hip", "intro.rising_vowel"],
+						["intro.fen", "intro.rising_vowel"],
 						["intro.mask_growl", "intro.nasal"],
 						["intro.trill", "intro.falsetto"],
 						["intro.chatter", "intro.burble"],
 					]
 					if action == &"victory":
 						poses = [
-							["win.tang_rise", "win.tang_reply"],
+							["win.bao_rise", "win.bao_reply"],
 							["win.mask_roar"],
 							["win.mask_high"],
 							["win.mask_babble"],

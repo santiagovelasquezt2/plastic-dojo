@@ -61,7 +61,7 @@ static func stage(arena: Node3D, row: int) -> void:
 		if card.parts:
 			arena._custom_parts[1] = card.parts
 		var host: Node3D = arena._spawn(arena.outfits[card.preset % 4], middle + Vector3.RIGHT * GAP * card.side, -card.side)
-		if row == 2: # S 700 s: Bao's wide hat is black here.
+		if row == 2: # Master Bao's wide hat is black here.
 			Parts._paint(host.find_child("Headwear", true, false), "17130f")
 	var tall := 2.5
 	var lens: Camera3D = arena.camera

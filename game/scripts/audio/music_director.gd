@@ -19,7 +19,7 @@ const STAGE_POOLS := {
 # Index is the Tutorial/Challenges menu row, including the tutorial at zero.
 const CHALLENGES := [
 	"tutorial", "survival", "sharpshooter", "capture_the_fish", "acrobatics",
-	"king_of_the_hill", "way_of_the_firefly", "cleaning_up", "kung_fu_juggling",
+	"king_of_the_hill", "way_of_the_firefly", "cleaning_up", "dojo_juggling",
 ]
 const SOLO_CUES := [
 	&"tutorial", &"reeds", &"forest", &"groove", &"plucks",
@@ -125,7 +125,7 @@ func set_context(screen: StringName, stage: StringName = &"", match_counter := 0
 	if key in MENUS:
 		return _transition(&"menu", 0.85)
 	match key:
-		"editor", "character_editor", "xmb":
+		"editor", "character_editor", "preview":
 			return _transition(&"editor", 0.36)
 		"match":
 			return play_match(stage, match_counter)

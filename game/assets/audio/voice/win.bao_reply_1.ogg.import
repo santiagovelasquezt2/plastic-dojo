@@ -3,12 +3,12 @@
 importer="oggvorbisstr"
 type="AudioStreamOggVorbis"
 uid="uid://dsjdgnsesbnvk"
-path="res://.godot/imported/win.tang_reply_1.ogg-272ed95db6755b469c45feaf077014df.oggvorbisstr"
+path="res://.godot/imported/win.bao_reply_1.ogg-272ed95db6755b469c45feaf077014df.oggvorbisstr"
 
 [deps]
 
-source_file="res://assets/audio/voice/win.tang_reply_1.ogg"
-dest_files=["res://.godot/imported/win.tang_reply_1.ogg-272ed95db6755b469c45feaf077014df.oggvorbisstr"]
+source_file="res://assets/audio/voice/win.bao_reply_1.ogg"
+dest_files=["res://.godot/imported/win.bao_reply_1.ogg-272ed95db6755b469c45feaf077014df.oggvorbisstr"]
 
 [params]
 

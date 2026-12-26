@@ -8,7 +8,7 @@ signal lesson_changed(lesson: StringName)
 
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const STEPS := [&"move", &"jump", &"punch", &"kick", &"staff", &"lightning_ball", &"firefly", &"slam"]
-const TITLES := ["Kung Fu Lessons", "Kung Fu Lessons", "Kung Fu Lessons", "Kung Fu Lessons",
+const TITLES := ["Dojo Lessons", "Dojo Lessons", "Dojo Lessons", "Dojo Lessons",
 	"Staff", "Lightning Ball", "Firefly", "Slam"]
 # Action rows resolve to the current device at draw time, even while frozen.
 const INSTRUCTIONS := [
@@ -187,7 +187,7 @@ func _teach() -> void:
 	var b: Array = keys[i]
 	var t := minf(1.0, inverse_lerp(a[0], b[0], _teaching_tick))
 	var belt: Vector2 = a[1].lerp(b[1], t)
-	# Register each shot to Bao's shorter legs. The hip tilt compensates
+	# Register each shot to Master Bao's shorter legs. The hip tilt compensates
 	# for the different reach of the two legs with both soles on the floor.
 	_joints.Pelvis.position = Vector3(_anchor_x + belt.x, belt.y + (.071 if entering else .022), 0)
 	_joints.Pelvis.basis = Basis(Vector3.BACK, .50 if entering else .10)

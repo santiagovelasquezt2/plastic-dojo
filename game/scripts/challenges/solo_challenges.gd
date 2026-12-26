@@ -46,7 +46,7 @@ const REPEAT_INTERVAL := 0.11
 
 @export_enum("Menu:-1", "Tutorial:0", "Survival:1", "Sharpshooter:2",
 	"Capture the Fish:3", "Acrobatics:4", "King of the Hill:5", "Way of the Firefly:6",
-	"Cleaning Up:7", "Kung Fu Juggling:8") var start_mode := -1
+	"Cleaning Up:7", "Dojo Juggling:8") var start_mode := -1
 @export var save_path := Progress.SAVE_PATH
 const Router := preload("res://scripts/input/pad_router.gd")
 @onready var pads: Router = get_node("/root/Pads")

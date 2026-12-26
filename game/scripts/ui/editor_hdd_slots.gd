@@ -26,10 +26,10 @@ const ACCESSORIES: Array[int] = [0, 3] # none, shades
 ## field -> {part ID: unlock flag}. Only links that the spec or the existing
 ## Rewards page establish. Rewards with no identified part are not listed.
 const LOCKS := {
-	"head": {5: "tang_figure", 6: "mover_and_shaker", 7: "blue_ninja_gear"},
-	"hat": {10: "ragdoll_apprentice"},
-	"mask": {2: "ragdoll_expert"},
-	"torso": {8: "tang_fishing_garb", 9: "tang_finery"},
+	"head": {5: "bao_figure", 6: "dojo_challenger", 7: "blue_ninja_gear"},
+	"hat": {10: "dojo_apprentice"},
+	"mask": {2: "dojo_expert"},
+	"torso": {8: "bao_fishing_garb", 9: "bao_finery"},
 	"arms": {11: "boxing_gloves"},
 }
 

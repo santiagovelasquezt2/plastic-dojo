@@ -651,15 +651,15 @@
       0.96
     ]
   },
-  "intro.hip": {
+  "intro.fen": {
     "files": [
-      "voice/intro.hip_1.ogg"
+      "voice/intro.fen_1.ogg"
     ],
     "frames": [
       61960
     ],
     "group": "character",
-    "id": "intro.hip",
+    "id": "intro.fen",
     "loop": false,
     "lufs": [
       -23.2
@@ -731,7 +731,7 @@
   },
   "intro.quiet": {
     "files": [
-      "voice/intro.tang_1.ogg"
+      "voice/intro.bao_1.ogg"
     ],
     "frames": [
       71221
@@ -783,7 +783,7 @@
   },
   "intro.bao": {
     "files": [
-      "voice/intro.tang_v4.ogg"
+      "voice/intro.bao_v4.ogg"
     ],
     "frames": [
       71221
@@ -2749,15 +2749,15 @@
       0.96
     ]
   },
-  "win.tang_reply": {
+  "win.bao_reply": {
     "files": [
-      "voice/win.tang_reply_1.ogg"
+      "voice/win.bao_reply_1.ogg"
     ],
     "frames": [
       118849
     ],
     "group": "character",
-    "id": "win.tang_reply",
+    "id": "win.bao_reply",
     "loop": false,
     "lufs": [
       -26.5
@@ -2775,15 +2775,15 @@
       0.96
     ]
   },
-  "win.tang_rise": {
+  "win.bao_rise": {
     "files": [
-      "voice/win.tang_rise_1.ogg"
+      "voice/win.bao_rise_1.ogg"
     ],
     "frames": [
       121716
     ],
     "group": "character",
-    "id": "win.tang_rise",
+    "id": "win.bao_rise",
     "loop": false,
     "lufs": [
       -23.7

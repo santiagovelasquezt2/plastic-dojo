@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c3nbgsv5422hi"
-path="res://.godot/imported/tang_face.png-c9a5b17185f81bafa842f79864371c5c.ctex"
+path="res://.godot/imported/bao_face.png-c9a5b17185f81bafa842f79864371c5c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/master_bao/textures/tang_face.png"
-dest_files=["res://.godot/imported/tang_face.png-c9a5b17185f81bafa842f79864371c5c.ctex"]
+source_file="res://assets/characters/master_bao/textures/bao_face.png"
+dest_files=["res://.godot/imported/bao_face.png-c9a5b17185f81bafa842f79864371c5c.ctex"]
 
 [params]
 

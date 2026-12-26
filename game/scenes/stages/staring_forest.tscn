@@ -120,7 +120,7 @@ void fragment() {
 	col = mix(col, tight_halo, red * 0.10 * (1.0 - smoothstep(0.18, 0.40, sharp.r)));
 	col += vec3(0.20, 0.025, 0.052) * max(tight_halo.r - tight_halo.g - 0.032, 0.0);
 	col *= 1.0 - 0.25 * edge;
-	// Match console shadow-floor toe & global mean RGB ([22.2, 22.2, 16.0], ~38% <10L).
+	// Shadow-floor toe & global mean RGB ([22.2, 22.2, 16.0], ~38% <10L).
 	col += vec3(0.034, 0.034, 0.036) * (1.0 - smoothstep(0.02, 0.26, col.g));
 	// Faint scattered light at the foot of the moss bank.
 	float foot = smoothstep(0.83, 0.99, uv.y) * (1.0 - smoothstep(0.035, 0.112, col.g));
