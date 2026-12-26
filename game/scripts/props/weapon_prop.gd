@@ -806,6 +806,10 @@ func _cue(id: StringName, point: Vector3) -> void:
 
 # The manifold can have several points on one rim. Sum their normal
 # impulses once per step so a flat landing and an edge hit use the same units.
+# Jolt rates each manifold as if it alone stopped the body. Where two static
+# faces lie under one landing (a deck on rock, a roof on its house, the joint of
+# two floor slabs) the same stop would count twice, so only the hardest of the
+# static faces that push the same way counts.
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if shattered_already or state.get_contact_count() == 0:
 		return
@@ -815,6 +819,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var supported := false
 	var strongest := 0.0
 	var index := 0
+	var faces := {} # static collider and shape -> [normal, impulse]
 	for i in state.get_contact_count():
 		var normal := state.get_contact_local_normal(i)
 		if stop_on_contact and _thrown and state.get_contact_collider_object(i) is StaticBody3D:
@@ -837,11 +842,22 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 				and not state.get_contact_collider_object(i) is AnimatableBody3D):
 			continue
 		var normal_impulse := absf(state.get_contact_impulse(i).dot(normal))
-		impulse += normal_impulse
+		if state.get_contact_collider_object(i) is StaticBody3D:
+			var face: Array = faces.get_or_add([state.get_contact_collider(i), state.get_contact_collider_shape(i)], [normal, 0.0])
+			face[1] += normal_impulse
+		else:
+			impulse += normal_impulse
 		if normal_impulse > strongest or (normal_impulse == strongest and strongest > 0 \
 				and _prefer_contact(state, i, index)):
 			strongest = normal_impulse
 			index = i
+	var counted: Array[Vector3] = []
+	var hardest := faces.values()
+	hardest.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	for face: Array in hardest:
+		if counted.all(func(normal: Vector3) -> bool: return normal.dot(face[0]) < 0.9):
+			counted.append(face[0])
+			impulse += face[1]
 	# A thrown clay rim fractures on first fighter contact, including a
 	# glancing brush that contributes little to the normal impulse.
 	if kind == &"clay_pot" and _thrown:

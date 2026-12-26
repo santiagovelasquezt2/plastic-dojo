@@ -119,7 +119,26 @@ func _check_v11_steering(camera: Camera3D) -> void:
 			min_x = minf(min_x, v.x)
 			max_x = maxf(max_x, v.x)
 			max_z = maxf(max_z, v.z)
-	_check(daisy_count >= 200 and (max_x - min_x) >= 1.1 and max_z >= 1.45,
+	# Three blooms, centres solved from plates 02, 04 and 10 and 4RphqKqOZOE 9.0 and
+	# 9.8 s. Nothing else purple stands there, or it hides the right-hand start.
+	var strays := 0
+	var petals := [0, 0, 0]
+	var blooms := [Vector4(3.75, .61, 2.51, .36), Vector4(4.05, 1.03, 1.60, .18), Vector4(4.31, 1.20, 3.01, .29)]
+	for i in verts.size():
+		var v := verts[i]
+		var c := cols[i]
+		if v.x < 2.8 or v.x > 5.4 or v.z < 0.9 or c.r <= c.g * 1.15 or c.b <= c.g * 1.15:
+			continue
+		var owner := -1
+		for k in 3:
+			if v.distance_to(Vector3(blooms[k].x, blooms[k].y, blooms[k].z)) < blooms[k].w:
+				owner = k
+		if owner < 0:
+			strays += 1
+		else:
+			petals[owner] += 1
+	_check(strays == 0 and petals.min() >= 200, "Three reference blooms petals=%s strays=%d" % [petals, strays])
+	_check(daisy_count >= 200 and (max_x - min_x) >= 0.9 and max_z >= 1.45,
 		"Right foreground purple daisies count=%d span=%.2f max_z=%.2f" % [daisy_count, max_x - min_x, max_z])
 	# (2) Bright golden backlit sky bloom in sky texture.
 	var sky_mesh := stage.get_node("Scenery/sky") as MeshInstance3D

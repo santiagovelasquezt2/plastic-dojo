@@ -7,13 +7,27 @@ const StageContacts := preload("res://scripts/stages/staring_forest_stage.gd").S
 # the fall alone scores (StageContacts): kill_x only bounds the camera pan.
 @export var kill_x := 7.6
 @export var kill_y := -2.0
+# Nothing stands beyond the cliffs. In 4E_mzoBrWxg f_00094 and f_00140 fighters
+# fly far past either side and drop, so only the fall decides. kill_x frames
+# the camera. This limit just ends a flight that would never come down.
+const OPEN_LIMIT := 28.0
 
-# N1 projected endpoints in the Z = 0 lane. The bridge shares a single mesh
-# with both landings. Short bevels join the 1–2 pixel height differences
-# without presenting a vertical edge to a moving foot.
+# N1 projected endpoints in the Z = 0 lane. Short bevels join the 1–2 pixel
+# height differences without presenting a vertical edge to a moving foot.
 const PIXELS_PER_METRE := 34.0
-const FLOOR := [Vector2(204, 318), Vector2(278, 318), Vector2(282, 316),
-	Vector2(359, 311), Vector2(362, 310), Vector2(402, 310)]
+const LANDINGS := [
+	[Vector2(204, 318), Vector2(278, 318), Vector2(282, 316)],
+	[Vector2(359, 311), Vector2(362, 310), Vector2(470, 310)],
+]
+# The planks between the landings let a fighter drop through, and the gap below
+# is fatal: in 5bfIZyc1oE0 122.6-124.2 s P2 lies on them at full health, untouched,
+# sinks through and loses a point (4 to 3).
+const BRIDGE := [Vector2(282, 316), Vector2(359, 311)]
+# The railed ledge right of the bridge is floor up to the rock: fighters stand
+# on it in 5bfIZyc1oE0 f_00098 and f_00103. The cliffs are solid rock under
+# their tops, so nobody drops through the drawn stone at either end.
+const ROCKS := [Rect2(116, 249, 88, 0), Rect2(470, 224, 49, 0)]
+const ROCK_BASE := -6.0
 const SHELVES := {
 	&"LeftCliff": [Vector2(116, 249), Vector2(211, 249)],
 	&"LowerLeft": [Vector2(210, 179), Vector2(281, 183)],
@@ -66,12 +80,24 @@ func _ready() -> void:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if Engine.is_editor_hint():
 		return
-	var path := PackedVector2Array()
-	for pixel in FLOOR:
-		var p := _point(pixel, 0)
-		path.append(Vector2(p.x, p.y))
-	StageContacts.floor_slabs($Floor, path, 0.32)
+	for landing: Array in LANDINGS:
+		var path := PackedVector2Array()
+		for pixel: Vector2 in landing:
+			var p := _point(pixel, 0)
+			path.append(Vector2(p.x, p.y))
+		StageContacts.floor_slabs($Floor, path, 0.32)
+	StageContacts.platform(StageContacts.new_deck(self, "Bridge"), _point(BRIDGE[0], 0), _point(BRIDGE[1], 0), 0.32)
 	add_child(StageContacts.new())
+	for rock: Rect2 in ROCKS:
+		var left := _point(rock.position, 0)
+		var right := _point(rock.position + Vector2(rock.size.x, 0), 0)
+		var top := left.y - 0.01 # just under the deck that carries the feet
+		var shape := CollisionShape3D.new()
+		var stone := BoxShape3D.new()
+		stone.size = Vector3(right.x - left.x, top - ROCK_BASE, 0.9)
+		shape.shape = stone
+		shape.position = Vector3((left.x + right.x) * 0.5, (top + ROCK_BASE) * 0.5, 0)
+		$Floor.add_child(shape)
 	# Open sky beyond both outer cliffs, with no wall: N3 (5bfIZyc1oE0 B 4500,
 	# about 75 s) has a fighter 0.8 H outside the left cliff and 4E_mzoBrWxg
 	# 303 s has a thrown enemy 0.7 H outside the right one, both still falling.

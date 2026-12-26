@@ -1236,12 +1236,14 @@ func _physics_process(dt: float) -> void:
 	_drop_time = maxf(0, _drop_time - dt)
 	# A tossed ragdoll passes back through high one-way platforms it
 	# crossed from below. Restore deck support within the landing probe.
-	if (_up_toss or _wall_slammed) and pelvis.global_position.y > _throw_floor + FLOOR_REACH:
+	# A knocked-out body keeps those states, but on the way down the boards hold it.
+	var may_pass := health > 0 or _velocity().y > 0
+	if may_pass and (_up_toss or _wall_slammed) and pelvis.global_position.y > _throw_floor + FLOOR_REACH:
 		_drop_time = maxf(_drop_time, dt)
 	# A rising shin must clear the one-way surface before the deck
 	# probe can accept it. A short pop returns through the same gap.
 	if knocked_down and _flight != Combat.Flight.FREE:
-		if _flight == Combat.Flight.POP or _velocity().y > 0:
+		if may_pass and _flight == Combat.Flight.POP or _velocity().y > 0:
 			_drop_time = maxf(_drop_time, dt)
 	var landing := not grounded and pelvis.linear_velocity.y < -1.0
 	_probe_floor()
