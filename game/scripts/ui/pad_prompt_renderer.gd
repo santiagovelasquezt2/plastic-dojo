@@ -4,10 +4,8 @@ extends RefCounted
 ## distance fields and a small stroke alphabet. No image or font asset is used
 ## for the badges.
 ##
-## Proportions and colours follow the reference footers in research/spec/frames/ui
-## (15, 16, 22, 24, 03, 08): a near-black moulded cap, a grey reflected rim on
-## top and a thin coloured symbol. Square does not appear in a colour footer, so
-## its pink is the standard console pad colour.
+## Proportions and colours use a near-black moulded cap, a grey reflected rim on
+## top and a thin coloured symbol, with pink for the PlayStation Square button.
 
 const PadGlyphs := preload("res://scripts/input/pad_glyphs.gd")
 
@@ -96,7 +94,7 @@ static func classify(device_name: String) -> StringName:
 	for token in ["xbox", "xinput", "x-input"]:
 		if text.contains(token):
 			return XBOX
-	for token in ["dualsense", "dualshock", "playstation", "sony", "ps5", "ps4", "console"]:
+	for token in ["dualsense", "dualshock", "playstation", "sony", "ps5", "ps4"]:
 		if text.contains(token):
 			return PLAYSTATION
 	return KEYBOARD

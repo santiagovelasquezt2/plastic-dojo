@@ -251,8 +251,7 @@ func _draw_combo_badges() -> void:
 		draw_combo_badge(pos, int(badge["count"]), age)
 
 
-## Reference console shows 1x-9x numeric badges, then switches to "Yeah!" (10) and "Woah!" (11+)
-## verified against rACwTMDssIE (6x f=4838, 7x f~4909) and XWpCd-M4ljI (1x-9x, Yeah!, Woah!).
+## Shows 1x-9x numeric badges, then switches to "Yeah!" (10) and "Woah!" (11+).
 static func combo_badge_label(count: int) -> String:
 	if count <= 0:
 		return ""
@@ -261,7 +260,7 @@ static func combo_badge_label(count: int) -> String:
 	return "Yeah!" if count == 10 else "Woah!"
 
 
-## Draw a single console-style bold yellow-face, neon-magenta-outlined Nx (1x-9x) or
+## Draw a single bold yellow-face, neon-magenta-outlined Nx (1x-9x) or
 ## exclamation ("Yeah!"/"Woah!") badge centered near pos (in 1280x720 design coordinates).
 func draw_combo_badge(pos: Vector2, count: int, age: float, font_size := COMBO_FONT_SIZE,
 		alpha_override := -1.0) -> void:
@@ -311,7 +310,7 @@ func show_result(winner: int) -> void:
 	result = winner
 	_result_age = 0.0
 	if winner > 0:
-		# Tight dark iris matching console 23-winner.jpg so the yellow-and-black
+		# Tight dark iris so the yellow-and-black
 		# starburst reads cleanly without distracting edge scenery.
 		_aperture = GradientTexture2D.new()
 		_aperture.fill = GradientTexture2D.FILL_RADIAL

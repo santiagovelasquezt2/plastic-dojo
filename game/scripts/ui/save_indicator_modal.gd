@@ -1,5 +1,5 @@
 extends Control
-## console save / highscore progress modal with a procedural yin-yang spinner.
+## Save / highscore progress modal with a procedural yin-yang spinner.
 ## Geometry is measured in research/spec/ui_hud.md (cO.500, cO.576, n7.50) in
 ## 1280 x 720 space. Timing, spin speed and the reset wording are estimates.
 ##

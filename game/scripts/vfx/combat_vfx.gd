@@ -688,7 +688,7 @@ func _draw_source(effect: Effect) -> void:
 				var pos := Vector2(.26 * sin(i * 4.7 + age * 3), age * .95 - .1)
 				_stamp(BEAD, pos, Vector2(.028, .05), Color("d5ff8c"), sin(age * PI) * .6, i + age * 5)
 		&"chi_aura":
-			# Compact electric-blue lotus hug (console meditate) — keep the torso
+			# Compact electric-blue lotus hug during meditate — keep the torso
 			# and face readable instead of washing them out with a wide white disc.
 			_stamp(GLOW, Vector2.ZERO, Vector2(0.84, 0.80), Color("5278e8"),
 					effect.strength * 0.42 * (0.93 + 0.06 * sin(phase)), 0, -0.13)

@@ -1,6 +1,6 @@
 # Master Bao selector capture
 
-The [standing reference](../../../../research/spec/frames/characters/fighter_wraps.jpg) is the right panel of G 40.75. Use the front camera in the showcase. The selector card and lights belong to that scene only. The separate [face](../../../../research/spec/frames/characters/tang_face.jpg), [turn](../../../../research/spec/frames/characters/tang_turn.jpg), [profile](../../../../research/spec/frames/characters/tang_side.jpg) and [rear](../../../../research/spec/frames/characters/tang_back.jpg) views show the raised-arm trailer pose and different lighting.
+The [standing reference](../../../../research/spec/frames/characters/fighter_wraps.jpg) is the right panel of G 40.75. Use the front camera in the showcase. The selector card and lights belong to that scene only. The separate [face](../../../../research/spec/frames/characters/bao_face.jpg), [turn](../../../../research/spec/frames/characters/bao_turn.jpg), [profile](../../../../research/spec/frames/characters/bao_side.jpg) and [rear](../../../../research/spec/frames/characters/bao_back.jpg) views show the raised-arm trailer pose and different lighting.
 
 The [generator](../../../tools/blender/build_master_bao.py) writes a self-contained GLB and two procedural paint maps here. Keep the import sidecar so Godot uses embedded textures and preserves the hand-tuned topology. The [character scene](../../../scenes/characters/master_bao.tscn) loads this version. Build from the worktree root with Blender 4.3, NumPy, Pillow and Godot 4.8.
 

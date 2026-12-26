@@ -102,7 +102,7 @@ Earlier comparisons and independent scores are recorded in the [Village review](
 
 ### V10 checks
 
-The [native V1 pair](/workspace/plastic-dojo-rebuild/compare/village/v10/village_1_v10.png) uses the same console panel as v9, verified pixel for pixel. Both native controls used the default camera, 1280 × 720, 15 frames at fixed 60 fps, and Godot 4.8 OpenGL3 Compatibility through the Wayland helper. The table gives mean absolute RGB error in 8-bit levels at 640 × 360. The whole panel includes the HUD, fighters and effects.
+The [native V1 pair](/workspace/plastic-dojo-rebuild/compare/village/v10/village_1_v10.png) uses the same reference panel as v9, verified pixel for pixel. Both native controls used the default camera, 1280 × 720, 15 frames at fixed 60 fps, and Godot 4.8 OpenGL3 Compatibility through the Wayland helper. The table gives mean absolute RGB error in 8-bit levels at 640 × 360. The whole panel includes the HUD, fighters and effects.
 
 | Region | Supplied v9 preview | Native v9 | Native v10 |
 |---|---:|---:|---:|
@@ -118,7 +118,7 @@ The Village, hazards batch 2, physics gameplay 1:1, fighter model, fighter roste
 
 I decoded the local gameplay videos before changing the model. The closest frame to V1 in `XWpCd-M4ljI` was at 35.469 s. The camera tracks the fighters from 34 to 38 s. The blue streak crosses the statue and leaves, revealing a thin highlight along the rolled cuff. The comparisons below use the exact V10 left panel. Luma uses the OpenCV 8-bit grayscale conversion. Rectangles give x, y, width and height. Coordinates start at the top left of its 640 × 360 active picture.
 
-| Measurement | console | V10 | V11 |
+| Measurement | Ref | V10 | V11 |
 | --- | ---: | ---: | ---: |
 | Torii post troughs, rows 172–199 | x355, 399 | x353, 398 | x355, 398 |
 | Torii top and lower beam, right half | y154, 165 | y153, 165 | y153, 165 |
@@ -141,7 +141,7 @@ The scene retains its existing camera and canvas order. The stage installs the d
 
 ### V11 native output
 
-[console and Godot OpenGL3 comparison](/workspace/plastic-dojo-rebuild/compare/village/v11/village_1_v11.png). V11 uses the V10 capture command above with the version changed in the output path and title. Godot 4.8 captured the default camera at 1280 × 720 on frame 15. The console panel matches the V10 reference pixel for pixel. The model is 4,996,572 bytes. The import cache checksums match the GLB and five maps.
+[Reference and Godot OpenGL3 comparison](/workspace/plastic-dojo-rebuild/compare/village/v11/village_1_v11.png). V11 uses the V10 capture command above with the version changed in the output path and title. Godot 4.8 captured the default camera at 1280 × 720 on frame 15. The reference panel matches the V10 baseline pixel for pixel. The model is 4,996,572 bytes. The import cache checksums match the GLB and five maps.
 
 Mean absolute RGB error on the same 640 × 360 panels, in 8-bit levels, is a registration check. Strict Neon scores the visible result separately.
 
@@ -162,17 +162,17 @@ All 20 direct test scripts passed at each of 60 and 120 Hz in a temporary copy o
 
 I checked the supplied gameplay sequences before editing. The review below separates visual differences in the wide view from details resolved by camera movement.
 
-* `XWpCd-M4ljI` at 33–39 s shows the blue trail passing over the chest. The exposed cuff has a fine bright return. V11 already has an open hand with four fingers and a thumb. In V1 the highlight merges into a spot centred around y145, about five pixels above the brightest part of the console palm. The closer `bYCJoRnUvY8` views at 307–311 s show separated fingertips and a bright thumb pad, plus a narrow fillet below the hair. I kept the fillet and reshaped the hand, cheek, lids and robes.
+* `XWpCd-M4ljI` at 33–39 s shows the blue trail passing over the chest. The exposed cuff has a fine bright return. V11 already has an open hand with four fingers and a thumb. In V1 the highlight merges into a spot centred around y145, about five pixels above the brightest part of the reference palm. The closer `bYCJoRnUvY8` views at 307–311 s show separated fingertips and a bright thumb pad, plus a narrow fillet below the hair. I kept the fillet and reshaped the hand, cheek, lids and robes.
 * `VrqiVEV3JlU` at 37.8 and 39.04 s shows the angled face cut and an olive boulder under the large stone torso. There is no clear view through to a bright background there. The two ledges on the nearby trunk are real. The pan in `bYCJoRnUvY8` at 310 s also shows shelf growths on the left. I kept the rock and ledges, softened the brow shadow and broke up the regular ledge spacing.
 * `6sVX6rUR6i0` at 12–19 s shows a high ridge with flared corners, two wings, a banded approach and two pagodas. V11 already has curled tips. The footage supports deeper returns and shadow beneath them. A full second storey on the central building is uncertain.
-* The close shots show distinct daisy rays, warm centres, a dark right bloom and a ribbed lantern cap. The V1 right bloom is still visible. Mean luma in (340,268,17,15) is about 46 on console and 60 in V11, so reducing the whole bloom by 50–60% would overshoot. The new lens treats the low flower bed separately from the raised hand at a similar depth.
-* The sky already has procedural wisps. The directional glow and the softness vary by region. For example, at 640 × 360, the standard deviation of luma minus a 1.5 px Gaussian is 1.9 on console versus 3.7 in V11 at the rock lantern (473,157,23,32) and 3.0 versus 2.6 at the gate (344,149,70,60). Compression, transient highlights and different silhouettes all affect edge tests. I used the footage to choose separate blur falloffs for each depth range.
+* The close shots show distinct daisy rays, warm centres, a dark right bloom and a ribbed lantern cap. The V1 right bloom is still visible. Mean luma in (340,268,17,15) is about 46 in ref and 60 in V11, so reducing the whole bloom by 50–60% would overshoot. The new lens treats the low flower bed separately from the raised hand at a similar depth.
+* The sky already has procedural wisps. The directional glow and the softness vary by region. For example, at 640 × 360, the standard deviation of luma minus a 1.5 px Gaussian is 1.9 in ref versus 3.7 in V11 at the rock lantern (473,157,23,32) and 3.0 versus 2.6 at the gate (344,149,70,60). Compression, transient highlights and different silhouettes all affect edge tests. I used the footage to choose separate blur falloffs for each depth range.
 
 ### V12 native output
 
 [V1 comparison](/workspace/plastic-dojo-rebuild/compare/village/v12/village_1_v12.png). The capture follows the V10 Wayland command with V12 in the title and path. Godot 4.8 OpenGL3 Compatibility rendered frame 15 at 1280 × 720. Both 640 × 360 panels were verified against their sources. The left panel matches V11 exactly. The 5,051,492-byte GLB and all five texture maps match the import cache. The default camera, combat plane and collision survey are unchanged.
 
-| Measurement in 8-bit levels | console | V11 | V12 |
+| Measurement in 8-bit levels | Ref | V11 | V12 |
 | --- | ---: | ---: | ---: |
 | Palm mean luma (231,132,20,26) | 44.4 | 37.5 | 44.3 |
 | Chest mean luma (249,139,38,24) | 86.5 | 80.3 | 86.5 |
@@ -193,9 +193,9 @@ I reviewed moving sequences from the supplied recordings before editing. Positio
 | --- | --- |
 | The raised fingers form a closed thumb–index loop | `VrqiVEV3JlU` at 37.6 s and `bYCJoRnUvY8` at 307.4 and 310.5 s show an open palm, a separate thumb and several distinct fingertips. I kept them separate and brought the tips closer together. |
 | A circular mouth and an open gap between legs are missing | `VrqiVEV3JlU` around 38.9–39.1 s shows an oblique chisel cut and a rounded mossy stone under the torso. V12 already had both. I deepened the cut and relit its lower lip. The carving behind the stone is obscured. |
-| The gate and both pagodas are 6–10 px too far right | At 35.2–35.9 s in `XWpCd-M4ljI`, the camera pans rapidly. At V1 the two post shadows average x355 and x399 on console versus x355 and x398 in V12 over rows 172–199. At y79 the large tower spans x433–457 versus x430–460 below luma 142. At y122 the small one spans x383–398 versus x384–397 below luma 168. Their centres already agree. |
+| The gate and both pagodas are 6–10 px too far right | At 35.2–35.9 s in `XWpCd-M4ljI`, the camera pans rapidly. At V1 the two post shadows average x355 and x399 in ref versus x355 and x398 in V12 over rows 172–199. At y79 the large tower spans x433–457 versus x430–460 below luma 142. At y122 the small one spans x383–398 versus x384–397 below luma 168. Their centres already agree. |
 | The guardian and trunk need large translations | At y48 the guardian begins at x526 versus x525 in V12. At y9 the trunk spans x35–82 versus x34–86, both at luma 100. The shelf growths are visible during the pan. I kept them and broke up their highlights. |
-| The floor has half the detail and the sky lacks any bloom or wisps | The timer affects the ground statistic. In a clear patch at (173,303) of size 131 × 52, the average absolute luma change between neighbours along both axes is 0.54 on console and 0.79 in V12. The large bands of light still differ. V12 already had procedural clouds and two bloom scales. I adjusted their intensity and the amount of daylight reaching dark edges. |
+| The floor has half the detail and the sky lacks any bloom or wisps | The timer affects the ground statistic. In a clear patch at (173,303) of size 131 × 52, the average absolute luma change between neighbours along both axes is 0.54 in ref and 0.79 in V12. The large bands of light still differ. V12 already had procedural clouds and two bloom scales. I adjusted their intensity and the amount of daylight reaching dark edges. |
 
 `6sVX6rUR6i0` from 11–19 s shows the separate roof wings and the hill behind the gate. The higher view exposed sky below the large tower in the rebuild. V13 extends both foundations behind the moving crest. The new test projects the imported stage from the V2 camera position. The V3 recording has a darker exposure. All three checks use the same stage materials, lighting and optics.
 

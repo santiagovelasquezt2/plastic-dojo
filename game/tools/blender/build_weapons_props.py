@@ -557,7 +557,7 @@ def pot(mat, broken, finishes=None, *, gold=False):
     split_row = 10 if gold else 9
     for part in range(6 if broken else 1):
         body = Mesh(mat)
-        # Review 78 & 89: match console pot-to-torso scale in Glade 17/22 and T 3958.
+        # Match target pot-to-torso scale in Glade.
         # Clay stays ~0.78 and gold ~0.88 (~1.13x fuller than clay).
         body.scale = GOLD_POT_SCALE if gold else POT_SCALE
         top = part >= 3

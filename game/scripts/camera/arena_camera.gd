@@ -875,7 +875,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	var z_need := required
 	# During unlaunched 2P jumps, let dolly Z smoothly absorb top/bottom edge
 	# pressure before Y cushioning engages so the Y spring preserves its
-	# console-calibrated +150-217 ms vertical apex lag even in close duels.
+	# calibrated +150-217 ms vertical apex lag even in close duels.
 	if _guard and not _brawl and _launch_blend < 1.0:
 		var opt_y := global_position.y + v_offset
 		var req_top := (_safe_high.y - opt_y) / ((0.5 - _top_margin - 0.01) * aperture)

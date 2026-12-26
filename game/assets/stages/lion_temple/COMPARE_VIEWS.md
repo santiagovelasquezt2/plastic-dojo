@@ -120,7 +120,7 @@ The L4 bridge and shelf contact spans above already agree within five pixels. Ke
 - In `UMZvqgxK3S8` at 52 s the open west jaw has teeth in shadow. At 64.3–64.7 s its forehead faces the camera more directly than the eastern profile. The footage does not support closing both mouths or pitching both heads by the same angle.
 - The same 52 s shot shows narrow shoulder plates separate from the face and a broad cuirass with a thin horizontal lip. At 42–43 s the weight has cracks and a bright moving reflection. A central set of rivets is not visible. The large pink flower by the pier fills about 22 pixels in the L1 survey, close to its previous size.
 - In `Q6nyGszGClM` near 312 s the four exposed rear blocks are partly screened on the left by flowers. They are separate from the projecting paving along the front. At 314 s there are still dark, spaced recesses behind the horizontal wall bands. The front edges of the ledges turn up in short segmented curbs.
-- In the L1 panels, counting pixels with R > 192 and G > 138 within x 264–383, y 0–131 gives 2,702 on console, 3,388 in V12 and 2,535 in V13. In the lower part of that opening (rows 84–131), the counts are 1,671, 2,217 and 1,752 respectively. This measures bright sky and glare together. V13 still has slightly too little sky above the eastern brow. The L4 opening at row 164 starts within six pixels of the original, and the gong centres coincide to within a few pixels. V13 uses the same cameras.
+- In the L1 panels, counting pixels with R > 192 and G > 138 within x 264–383, y 0–131 gives 2,702 in ref, 3,388 in V12 and 2,535 in V13. In the lower part of that opening (rows 84–131), the counts are 1,671, 2,217 and 1,752 respectively. This measures bright sky and glare together. V13 still has slightly too little sky above the eastern brow. The L4 opening at row 164 starts within six pixels of the original, and the gong centres coincide to within a few pixels. V13 uses the same cameras.
 
 The V13 export is 5,691,456 bytes with 173,424 triangles across ten meshes. The lion mesh has two closed components with 30,256 and 22,924 triangles. The L1 and L4 captures retain the V12 layout of two 640 × 360 panels under a 64-pixel header.
 
@@ -139,7 +139,7 @@ The three new sculpts are the bowed west lion, the east lion in profile and the 
 
 The GLB contains 175,210 triangles across ten unique meshes and occupies 5,689,532 bytes. The lion mesh has two connected shells with 20,018 and 14,806 vertices. All 104,580 edges have two adjacent triangles. The stage test checks the east mane, upper lip and chin positions and both shoulder spans in addition to the previous tests.
 
-| Measurement at 640 × 360 | console | V13 | V14 |
+| Measurement at 640 × 360 | Ref | V13 | V14 |
 | --- | ---: | ---: | ---: |
 | L1 fifth percentile of display luma | 12.78 | 8.13 | 10.92 |
 | L4 fifth percentile of display luma | 10.50 | 7.92 | 10.27 |
@@ -156,7 +156,7 @@ Use the same L1 and L4 cameras, frame counts, 1280 × 720 viewport and 640 × 36
 
 - Three consecutive frames from `UMZvqgxK3S8` at 64.40 s and two frames from `Q6nyGszGClM` at 286.43 s show warm brown carved planes and large overlapping mane lobes. The west forehead rolls forward. The east profile has a break between the brow and the lip. There is a rising stone return behind the jaw. The heavy, bright collar in V14 overstated it.
 - The east brow already reached about x355 in L1. Above row 45 the central opening had **less** glare in V14 than in the footage, 598 pixels against 839. Rows 84–131 had 2,271 against 1,671. The excess was concentrated under the eaves. Enlarging both heads would have narrowed the top further.
-- In L4 at row 9, the bright strip at the left edge occupied x62–77 on console and x52–57 in V14, counting G > 102. The gateway and jamb both contribute to the gap. The foreground was already filtered by the depth shader on `Focus`. Its previous Z scale kept the near blur weak. The piers use baked lighting, so changing SSAO would miss their main shadow.
+- In L4 at row 9, the bright strip at the left edge occupied x62–77 in ref and x52–57 in V14, counting G > 102. The gateway and jamb both contribute to the gap. The foreground was already filtered by the depth shader on `Focus`. Its previous Z scale kept the near blur weak. The piers use baked lighting, so changing SSAO would miss their main shadow.
 - The close views at 282.40–282.60 s show worn diagonal and paired marks on some courses. V14 cut those into the geometry. V21 leaves plain faces and horizontal trim as directed. The east cap shows the two faces of a corner in the hill footage near 314.33 s. V21 carries both faces down to the slab.
 - Two bridge blossoms are visible in the trailer and in the hill pan through 314.33 s. The main floor flower spans about 21 pixels on the central L1 scanline against 23 in V14. A 25–35% reduction would undersize it. The projecting western shelf also has a short raised curb.
 - At 52 s in the trailer and 312.22 s in the hill footage the guard has a short crest, central strap and a raised clasp. V14 already had a small buckle. The large fracture and moving glint on the drum are visible in trailer frame `f_00043.jpg`. A pattern of face rivets could not be verified.
@@ -167,7 +167,7 @@ The additional stage checks measure the near corners of the east post and cap an
 
 The export occupies 5,696,920 bytes across ten meshes with 173,362 triangles. Each of the 104,052 edges in the two lion carvings has two adjacent triangles. The left panels match the decoded survey frames. The right panels match the 1280 × 720 Godot OpenGL3 captures downsampled with the repo comparison tool.
 
-| Region in the 640 × 360 panels | console | V14 | V21 |
+| Region in the 640 × 360 panels | Ref | V14 | V21 |
 | --- | ---: | ---: | ---: |
 | L1 central sky and glare using the V13 threshold | 2,702 | 3,081 | 2,664 |
 | L1 sky and glare in rows 84–131 | 1,671 | 2,271 | 1,682 |

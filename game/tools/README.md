@@ -125,8 +125,8 @@ Both play at normal speed. `record_gameplay_sbs.gd` drives fighter inputs in
 - The Glade opening uses two-player Dodgeball. The tutorial comparisons align
   the first punch, pot knockdown, staff contact and ceramic hit. The opponents,
   subsequent actions and HUD can differ. Props start equipped in these takes.
-- The stage reel pairs the same locations and moving scenery. The console dock
+- The stage reel pairs the same locations and moving scenery. The reference dock
   view establishes the setting. The rebuild shows water entry and the match
-  KO. The footage does not establish an identical console water penalty.
+  KO. The footage does not establish an identical reference water penalty.
 - Stage shots use fixed cameras to keep the scenery in frame. The showcase
   compares five additional stages for 1.5 seconds each.

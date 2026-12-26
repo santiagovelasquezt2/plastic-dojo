@@ -69,8 +69,8 @@ func human(seat: int) -> bool:
 	return not pads.remembered_kind(seat).is_empty()
 
 
-## Reference shows PRESS START only once every joined player is ready
-## (I1-dojo-menus-018). A browsing human may not be launched on whatever fighter
+## Shows PRESS START only once every joined player is ready.
+## A browsing human may not be launched on whatever fighter
 ## happens to be under their slider, and at least one human must be seated.
 func can_start() -> bool:
 	var count := 0

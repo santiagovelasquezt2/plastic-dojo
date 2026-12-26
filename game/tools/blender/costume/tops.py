@@ -676,7 +676,7 @@ top23()
 
 for root in [o for o in bpy.context.scene.objects if o.type == 'EMPTY' and o.name.endswith(('Torso', 'UpperArmL', 'LowerArmL'))]:
     print('[COSTUME] verts', root.name, sum(len(o.data.vertices) for o in root.children))
-# ---- Top_08 and Top_09: Bao's toggled jacket in yellow and black dyes
+# ---- Top_08 and Top_09: Master Bao's toggled jacket in yellow and black dyes
 
 def toggled(piece, cloth, dark, green, cord, bar, skin):
     g = begin(piece)

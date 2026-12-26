@@ -69,7 +69,7 @@ def textures():
     save("stone", 128+13*noise(9,4)+8*noise(27,11)+noise(79))
     # Sky plane spans x +/-60, y +36 to -24, behind the two rock walls.
     u, v = 120*x-60, 36-60*y
-    # Luminous golden-cream backlit opening preserving console's warm golden sunset gradient.
+    # Luminous golden-cream backlit opening preserving the warm golden sunset gradient.
     aperture = np.exp(-((u-2.0)/20.5)**2 - ((v-10.2)/22.5)**2)
     glow = 1 - (1-aperture)**2
     glow *= 1-.05*np.exp(-((u+13)/5.5)**2-((v-16.5)/7.5)**2)
@@ -625,7 +625,7 @@ def sides():
                      (r(.18,.29),.049,.167),(28,34,18),rough=.186)
         # Foreground purple daisy blossoms:
         # On the right (sign > 0), place large soft-focus dusty-purple blossoms directly in front of
-        # the dark foreground tree trunk (matching console across right-panned duels & wide basin views).
+        # the dark foreground tree trunk (matching the lighting across right-panned duels & wide basin views).
         if sign > 0:
             daisy_specs = [
                 (3.62, 0.34, 1.58, 0.42),

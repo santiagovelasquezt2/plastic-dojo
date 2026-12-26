@@ -91,7 +91,7 @@ python3 game/tools/make_compare.py \
 
 These are per-channel RGB medians from the comparison sheets. Rectangles use x, y, width and height relative to the top left of each 960 × 540 panel. They sample the same areas across versions. Lighting, motion and pose also affect the readings.
 
-| Sample | Rectangle | console | v9 | v10 |
+| Sample | Rectangle | Ref | v9 | v10 |
 | --- | --- | --- | --- | --- |
 | Fish flank | 619, 62, 32, 19 | 73, 109, 56 | 32, 94, 49 | 70, 110, 54 |
 | Gold belly | 577, 246, 99, 39 | 117, 96, 27 | 171, 128, 25 | 117, 93, 32 |

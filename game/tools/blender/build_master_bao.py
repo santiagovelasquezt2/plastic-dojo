@@ -313,7 +313,7 @@ def expression(y, angle, paint=False):
             noise = rng.normal(0,contrast,(resolution,resolution)).astype('float32')
             grain = Image.fromarray(noise).resize((512,512), Image.Resampling.BICUBIC)
             rgb += np.asarray(grain)[:,:,None] * (.37+.82*g(71,306,146,135))[:,:,None]
-        Image.fromarray(rgb.clip(0,255).astype('uint8')).save(TEX/'tang_face.png')
+        Image.fromarray(rgb.clip(0,255).astype('uint8')).save(TEX/'bao_face.png')
         return
 
     z = .5*((1+f)*np.interp(y,lat,front) + (1-f)*np.interp(y,lat,back))
@@ -346,7 +346,7 @@ def expression(y, angle, paint=False):
 
 def sculpt():
     expression(np.linspace(0,500,512)[:,None], np.linspace(-pi,pi,512), True)
-    face = material('Golden face', 'tang_face.png', .414)
+    face = material('Golden face', 'bao_face.png', .414)
     y = np.r_[lat[0:64:4], np.arange(82,218,4.), np.arange(218,465,3.5), np.linspace(465,500,8)]
     # Finer latitude spacing through the expression. UVs track true height.
     a = np.r_[np.linspace(-pi,-1.25,10,endpoint=False),
@@ -434,8 +434,8 @@ def hair():
     phase = a+.057*np.sin(4*a+5*t)+.023*np.sin(10*t)
     strands = .061*np.sin(61*phase) + .041*np.cos(103*phase+4*t)
     dye = 1.007 + strands - .18*((1-ribs(a,t))*.5)**2 - .184*t**4 - .23*(1-t)**4
-    Image.fromarray((dye[:,:,None]*[211,202,211]).astype('uint8')).save(TEX/'tang_beard.png')
-    beard = material('Ivory ridges','tang_beard.png',.47)
+    Image.fromarray((dye[:,:,None]*[211,202,211]).astype('uint8')).save(TEX/'bao_beard.png')
+    beard = material('Ivory ridges','bao_beard.png',.47)
     keys = [(455,10,10,182),(477,29,16,184),(497,41,24,186),
             (508,51,33,188),(555,65,39,189),(606,67,42,188),
             (666,63,37,182),(709,56,31,176),(730,46,22,174),(739,21,11,174)]

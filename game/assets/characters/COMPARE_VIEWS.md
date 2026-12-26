@@ -27,7 +27,7 @@ Use the four equal 320 × 450 panels in this order. These are project slot assig
 | P1 | [Black jacket, left](../../../research/spec/frames/characters/fighter_jackets.jpg) | 38,704 |
 | P2 | [Red mask and conical hat, left](../../../research/spec/frames/characters/fighter_masks.jpg) | 25,572 |
 | P3 | [Master Mei, right](../../../research/spec/frames/characters/fighter_jackets.jpg) | 40,668 |
-| P4 | [Kaito, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 37,902 |
+| P4 | [Master Ren, left](../../../research/spec/frames/characters/fighter_wraps.jpg) | 37,902 |
 
 The lineup uses one orthographic camera with 7° of downward pitch and a 2.26656 m vertical span. This projects the upright 335-unit ruler onto 335 pixels. Each 320 px slot is 1.611776 m wide. The pitch is estimated from the visible shoe tops and brim. The showcase expands the viewport to fit the capture aspect. A shared selector shader calculates vinyl reflections in view space and a separate shader draws the yellow panel behind the figures. The live match adds a warm fill on the fighters only. Check contact patches there, where the floor and decks supply collision surfaces.
 
@@ -84,7 +84,7 @@ capture_fighter_view guard 1280 720 0,1.12,3.65 0,0.81,0 29
 
 ## Make paired PNGs
 
-Run in the same shell. The following crops are for review only and stay outside the game. Each PNG puts the console panel on the left.
+Run in the same shell. The following crops are for review only and stay outside the game. Each PNG puts the reference panel on the left.
 
 ```bash
 refs=research/spec/frames/characters
@@ -106,9 +106,9 @@ Godot headless tests use the dummy renderer. Compare real captures from both ren
 
 ## Face review v5
 
-The [five-face review](../../../research/review/fighter_faces_v5.md) includes the selector times, gameplay checks and scorecards. For the high-resolution comparison, use the roster command above at 3840 × 1350 and the [Bao front scene](master_bao/COMPARE_VIEWS.md) at 2400 × 1350. Allow eight frames for each capture.
+The [five-face review](../../../research/review/fighter_faces_v5.md) includes the selector times, gameplay checks and scorecards. For the high-resolution comparison, use the roster command above at 3840 × 1350 and the [Master Bao front scene](master_bao/COMPARE_VIEWS.md) at 2400 × 1350. Allow eight frames for each capture.
 
-Each fighter occupies a 960 × 1350 panel. Extract the middle 960 × 1350 of Bao’s capture at x = 720. For the main grid, resample each panel to 320 × 450 with Lanczos. Crop 186 × 120 from x = 67 and y = 51 for P1–P4 or y = 77 for Bao. Use identical crop coordinates in the reference panels and enlarge both sides threefold with bicubic sampling. To inspect the underlying render detail, multiply the crop coordinates and dimensions by three and crop the original rendered panels directly.
+Each fighter occupies a 960 × 1350 panel. Extract the middle 960 × 1350 of Master Bao’s capture at x = 720. For the main grid, resample each panel to 320 × 450 with Lanczos. Crop 186 × 120 from x = 67 and y = 51 for P1–P4 or y = 77 for Master Bao. Use identical crop coordinates in the reference panels and enlarge both sides threefold with bicubic sampling. To inspect the underlying render detail, multiply the crop coordinates and dimensions by three and crop the original rendered panels directly.
 
 
 ## Face review v6
@@ -131,7 +131,7 @@ done
 
 ## Face review v7
 
-The [v7 validation notes](../../../research/review/fighter_faces_v7.md) cover the preserved P2 panel, Master Mei’s pins and the preview lighting. To rebuild the three updated roster slots, append `-- --slots 1 3 4` to the Blender command above. The default still builds all four. Build Bao separately with `build_master_bao.py`. For an engine capture use the v6 commands with the output directory changed to `v7`.
+The [v7 validation notes](../../../research/review/fighter_faces_v7.md) cover the preserved P2 panel, Master Mei’s pins and the preview lighting. To rebuild the three updated roster slots, append `-- --slots 1 3 4` to the Blender command above. The default still builds all four. Build Master Bao separately with `build_master_bao.py`. For an engine capture use the v6 commands with the output directory changed to `v7`.
 
 ## Face review v9
 
@@ -139,4 +139,4 @@ The [v9 record](../../../research/review/fighter_faces_v9.md) covers the targete
 
 ## Face review v10
 
-The [v10 record](../../../research/review/fighter_faces_v10.md) covers the targeted fixes from the strict v9 critique. The v10 PNGs come from the v6 Godot capture commands (output directory `v10`), with the same panel sizes, reference times and crop rectangles as v5. The Bao showcase key light casts a hard brow shadow in the Compatibility renderer. Changing `shadow_opacity` or `shadow_normal_bias` has no visible effect there, so judge the eye area with that in mind.
+The [v10 record](../../../research/review/fighter_faces_v10.md) covers the targeted fixes from the strict v9 critique. The v10 PNGs come from the v6 Godot capture commands (output directory `v10`), with the same panel sizes, reference times and crop rectangles as v5. The Master Bao showcase key light casts a hard brow shadow in the Compatibility renderer. Changing `shadow_opacity` or `shadow_normal_bias` has no visible effect there, so judge the eye area with that in mind.

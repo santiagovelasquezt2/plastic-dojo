@@ -1,5 +1,5 @@
 extends RefCounted
-## Reference console stage x mode availability (GAP-275). A faded pair cannot be
+## Stage x mode availability table. A faded pair cannot be
 ## confirmed in Level Select and random stage selection never picks it.
 ## Source: multiplayer Level screen capture cOZJkHw1MEw 00:19-00:28, as
 ## recorded in docs/BACKLOG.md.

@@ -37,7 +37,7 @@ def _full_glove(p):
 
 
 def _fingerless(p):
-    # Kaito. Wrist and back, cut on the diagonal from the thumb root down to
+    # Master Ren. Wrist and back, cut on the diagonal from the thumb root down to
     # the little finger. Every finger and the thumb base are bare.
     d, w, z = p.T
     return z - np.maximum(-23.9 - .6*d + .46*w, -33)

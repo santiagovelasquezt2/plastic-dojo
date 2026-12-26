@@ -2639,7 +2639,7 @@ func _flop(dt: float) -> void:
 		return
 	if not skim and not _throw_flight and pelvis.global_position.y - _ground_y < .24 and absf(_velocity().x) > 3.8 and sin(bodies.Torso.rotation.z) * facing >= 0:
 		# Bleed excess flat-floor skid speed on low sweeps (e.g. staff) so
-		# recovery settles around console timing (~31-36 ticks) instead of dragging.
+		# recovery settles around target timing (~31-36 ticks) instead of dragging.
 		var vx := _velocity().x
 		_push(Vector3.RIGHT * (move_toward(vx, 0, GETUP_BLEED * dt) - vx))
 	if absf(_velocity().x) > (6.8 if skim else 3.8):
@@ -3873,8 +3873,8 @@ func _pose() -> Array[float]:
 	var thigh := pose_angles[9]
 	var shin := pose_angles[10]
 	if _turning and _motion.clip == Motion.RUN and action == &"" and facing != _turn_from_facing:
-		# The leg hinges follow their targets a few ticks late, so the console
-		# stride opening (A 7365-7372) landed after the frame. Aim the legs
+		# The leg hinges follow their targets a few ticks late, so the
+		# stride opening landed after the frame. Aim the legs
 		# ahead by the follow lag; trunk and belt stay on the true clock.
 		var lead := TURN_LEG_LEAD * smoothstep(19, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
 		if lead > 0.0:
@@ -4125,15 +4125,15 @@ func _pose() -> Array[float]:
 		rear_lower = rear_upper - 12
 
 	if _turning and _motion.clip == Motion.RUN and action == &"":
-		# Keep the console upper-body turn lag without whipping into a stiff ~39 deg
+		# Keep upper-body turn lag without whipping into a stiff ~39 deg
 		# backward board while the belt is elevated through the turn.
-		# Keep the console clamp window (measured peak lag matches A 7368 +33 deg)
-		# and keep the head over the shoulders like the grounded console squat.
+		# Keep the clamp window (peak lag ~+33 deg)
+		# and keep the head over the shoulders like the grounded squat.
 		var lag := smoothstep(15, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
 		lean = lerpf(lean, clampf(lean, -29.0, 29.0), lag)
 		head = lerpf(head, lean * 0.60, lag * 0.6)
 		if facing != _turn_from_facing:
-			# A 7376: the console torso snaps from +33 to -8 deg in 4 ticks; the
+			# The torso snaps from +33 to -8 deg in 4 ticks; the
 			# trunk hinge trails its target ~3 ticks, so aim ahead on the rebound.
 			var rebound := smoothstep(28, 31, _motion.tick) * (1.0 - smoothstep(38, 44, _motion.tick))
 			if rebound > 0.0:
@@ -4539,7 +4539,7 @@ func _ground_height() -> float:
 	if _turning:
 		if action == &"grab":
 			return 0.99
-		# console run_cycle/study.md (A 7342-7376): belt rises ~0.18 m through the
+		# Belt rises ~0.18 m through the
 		# gathered turn (t=10..26), then drops ~0.20 m back into the sprint
 		# base by t=34 (the t=7..10 dip already lives in the knee bend).
 		var t := _motion.tick if _motion else _gait_clock

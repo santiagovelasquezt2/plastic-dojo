@@ -5,10 +5,9 @@ extends RefCounted
 ## Nothing here knows about a stage. The caller supplies the RNG, the break
 ## point and the floor height, then draws a mesh at position/scale/yaw.
 ##
-## Evidence: the prototype DropTables/test.xml weighs HealthPickup .6 and Sword
-## .4, with random, empty, health and weapon pots in DeathMatch.xml. The console
-## Tutorial gives full Chi for the statue, which a vase can supply. A fighter
-## at full health cannot eat noodles (the First Aid award rule).
+## Drop weights: HealthPickup .6 and Sword .4, with random, empty, health
+## and weapon pots in Deathmatch. The Tutorial gives full Chi for the statue,
+## which a vase can supply. A fighter at full health cannot eat noodles.
 ## Estimates: the statue's share of RANDOM, and every timing and size below.
 
 enum PotType { EMPTY, RANDOM, HEALTH, CHI_STATUE, WEAPON }

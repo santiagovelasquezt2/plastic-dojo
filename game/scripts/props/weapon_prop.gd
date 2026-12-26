@@ -132,8 +132,8 @@ func _ready() -> void:
 	if kind == &"staff":
 		$Model.scale = Vector3(1, .86, .86)
 	if kind == &"clay_pot":
-		# Match console Glade backlit ceramic rim separation against the dark tree trunk
-		# (rAC f=3794–3802) without mutating the shared GLB material resource.
+		# Backlit ceramic rim separation against the dark tree trunk
+		# without mutating the shared GLB material resource.
 		var pot_mesh := $Model.get_node_or_null("Pot") as MeshInstance3D
 		if pot_mesh and pot_mesh.mesh and pot_mesh.mesh.get_surface_count() > 0:
 			if _clay_rim_mat == null:

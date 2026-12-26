@@ -2,7 +2,7 @@
 
 Each mask is one moulded shell: an outline with eye holes, triangulated and
 lifted onto a face surface. ENV is the front envelope of the five editor heads
-(largest z over P1-P4 and Bao), so one mask clears every face.
+(largest z over P1-P4 and Master Bao), so one mask clears every face.
 """
 import sys
 from pathlib import Path

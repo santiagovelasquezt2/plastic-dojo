@@ -3,7 +3,7 @@ extends RefCounted
 ## after unplugging a device. The next connection can reuse its integer ID.
 
 const Actions := preload("res://scripts/input/input_actions.gd")
-const SONY_PRODUCTS := [0x0ce6, 0x0df2, 0x05c4, 0x09cc, 0x0ba0, 0x0268]
+const PLAYSTATION_PRODUCTS := [0x0ce6, 0x0df2, 0x05c4, 0x09cc, 0x0ba0]
 
 var id: int
 var label: String
@@ -115,13 +115,13 @@ static func classify(pad_name: String, pad_guid: String, vendor: int, product: i
 
 
 static func _family(compact: String, pad_guid: String, ids: Vector2i) -> StringName:
-	if ids.x == 0x054c and ids.y in SONY_PRODUCTS:
+	if ids.x == 0x054c and ids.y in PLAYSTATION_PRODUCTS:
 		return &"playstation"
 	if ids.x == 0x045e or pad_guid.begins_with("__xinput"):
 		return &"xbox"
 	if ids.x == 0x057e:
 		return &"switch"
-	for token in ["dualsense", "dualshock", "playstation", "ps5controller", "ps4controller", "ps3controller"]:
+	for token in ["dualsense", "dualshock", "playstation", "ps5controller", "ps4controller"]:
 		if token in compact:
 			return &"playstation"
 	if "sony" in compact and "wirelesscontroller" in compact:
