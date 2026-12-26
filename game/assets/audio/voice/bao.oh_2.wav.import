@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://1xu5d10hh6sw"
-path="res://.godot/imported/bao.oh_2.wav-74416cb9765ab75e06b639317ec27543.sample"
+path="res://.godot/imported/bao.oh_2.wav-bf13239a1fc4cc5f28b54dd4904a7d48.sample"
 
 [deps]
 
 source_file="res://assets/audio/voice/bao.oh_2.wav"
-dest_files=["res://.godot/imported/bao.oh_2.wav-74416cb9765ab75e06b639317ec27543.sample"]
+dest_files=["res://.godot/imported/bao.oh_2.wav-bf13239a1fc4cc5f28b54dd4904a7d48.sample"]
 
 [params]
 
