@@ -287,12 +287,18 @@ func _match() -> void:
 	var overlay: Overlay = arena.hud.controller
 	_tap(1, JOY_BUTTON_START)
 	_check(paused and overlay.visible, "manual pause")
-	# Pause menu has 4 items (Resume, Controls, Record, End Session).
+	# Pause menu has 4 items (Resume, Controls, Moves, End Session).
 	# Controls (index 1) opens the Main Controls pages.
 	_tap(1, JOY_BUTTON_DPAD_DOWN)
 	_tap(1, JOY_BUTTON_A)
 	_check(overlay.settings.visible and overlay.settings.controls, "Main Controls while paused")
 	_key(KEY_ESCAPE)
+	_tap(1, JOY_BUTTON_DPAD_DOWN)
+	_tap(1, JOY_BUTTON_A)
+	_check(paused and overlay.settings.visible and overlay.settings.controls and overlay.settings._page == 1,
+			"Moves opens the second controls page while paused")
+	_tap(1, JOY_BUTTON_B)
+	_check(paused and not overlay.settings.visible and overlay.cursor == 2, "Back returns to Moves")
 	pads.simulate_disconnect(0)
 	pads.simulate_disconnect(1)
 	_check(paused and overlay.visible and pads.remembered_kind(0) == &"playstation", "remember lost device")

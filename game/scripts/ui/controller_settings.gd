@@ -20,12 +20,12 @@ func _ready() -> void:
 	hide()
 
 
-func open(help := false, in_solo := false) -> void:
+func open(help := false, in_solo := false, moves := false) -> void:
 	pattern = false
 	controls = help
 	solo = in_solo
 	cursor = 0
-	_page = 0
+	_page = 1 if moves else 0
 	show()
 	queue_redraw()
 

@@ -947,7 +947,7 @@ func _flow_host_loss_and_title_reset() -> void:
 			var full_ov = full_arena.hud.controller
 			_tap(0, START) # PS5 P2 opens Pause/Options
 			_check(paused and full_ov.visible, "P2 paused 4-human match")
-			_tap(0, DOWN) # 4 pause items: Resume, Controls, Record, End Session
+			_tap(0, DOWN) # 4 pause items: Resume, Controls, Moves, End Session
 			_confirm(0) # Controls -> Main Controls
 			_check(full_ov.settings.visible and full_ov.settings.controls, "Main Controls opened from Pause")
 			_tap(0, RIGHT)
