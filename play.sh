@@ -12,34 +12,44 @@ if [ -n "$GODOT_BIN" ]; then
     fi
   fi
 else
-  if command -v godot >/dev/null 2>&1; then
-    GODOT_BIN="$(command -v godot)"
-  elif command -v godot4 >/dev/null 2>&1; then
-    GODOT_BIN="$(command -v godot4)"
-  elif [ -n "${HOME:-}" ] && [ -x "$HOME/.local/bin/godot" ]; then
-    GODOT_BIN="$HOME/.local/bin/godot"
-  elif [ -x /Applications/Godot.app/Contents/MacOS/Godot ]; then
-    GODOT_BIN="/Applications/Godot.app/Contents/MacOS/Godot"
-  else
-    echo "ERROR: Godot 4.8 binary not found. Install Godot 4.8 on PATH or set GODOT_BIN." >&2
-    exit 1
-  fi
+  source tools/godot.sh
 fi
 # Godot consumes --windowed before scripts can see it. Forward both couch
 # switches as user arguments and keep engine options before the separator.
 engine=()
 game=()
+import_only=false
 separator=false
 for option in "$@"; do
   if $separator; then
     game+=("$option")
   else
     case "$option" in
+      --import) import_only=true ;;
       --) separator=true ;;
       --couch|--windowed) game+=("$option") ;;
       *) engine+=("$option") ;;
     esac
   fi
 done
+# A fresh checkout needs both the imported resources and global class cache.
+stamp=game/.godot/plastic-dojo-import
+revision=$(git rev-parse HEAD 2>/dev/null || echo unpacked)
+if $import_only || [[ ! -d game/.godot/imported || ! -s game/.godot/global_script_class_cache.cfg ||
+                     ! -f $stamp || $(cat "$stamp") != "$revision" ]]; then
+  echo "Importing Plastic Dojo..." >&2
+  rm -f "$stamp"
+  log=$(mktemp)
+  trap 'rm -f "$log"' EXIT
+  if ! "$GODOT_BIN" --path game --headless --import >"$log" 2>&1 || grep -q 'ERROR:' "$log"; then
+    cat "$log" >&2
+    exit 1
+  fi
+  echo "$revision" > "$stamp"
+  if $import_only; then cat "$log"; exit 0; fi
+  rm -f "$log"
+  trap - EXIT
+fi
+
 # Empty-array expansion also works on the Bash 3.2 shipped with macOS.
 exec "$GODOT_BIN" --path game ${engine[@]+"${engine[@]}"} -- ${game[@]+"${game[@]}"}
