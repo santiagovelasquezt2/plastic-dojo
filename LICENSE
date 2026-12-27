@@ -1,25 +1,21 @@
-TODO: Select a license for Plastic Dojo before making this repository public.
+MIT License
 
 Copyright (c) 2026 Santiago Velasquez
 
-No license is granted by this placeholder file. Until a license is selected and
-this file is replaced, all rights are reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-Before flipping the repository to public on GitHub, replace this file with the
-full text of your chosen license. Common options:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-  - MIT License (permissive; allows commercial/private use, modification, and
-    distribution with attribution and no warranty)
-  - Apache License 2.0 (permissive with an explicit patent grant and notice
-    requirements)
-  - GNU GPL v3.0 (strong copyleft; derivative works must also be released
-    under GPL-3.0)
-  - All Rights Reserved (source-available; others may view the code, but may
-    not copy, modify, or redistribute without permission)
-
-Note: For game repositories, you may also choose to license source code and
-creative assets (3D models, textures, shaders, audio) separately (for example,
-MIT for scripts and All Rights Reserved or Creative Commons for assets).
-
-See https://choosealicense.com/ for a side-by-side comparison and full license
-texts.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
