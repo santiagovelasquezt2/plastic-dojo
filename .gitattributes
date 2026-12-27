@@ -1,0 +1,3 @@
+*.sh text eol=lf
+godot.sha512 text eol=lf
+play.cmd text eol=crlf

@@ -34,6 +34,7 @@ run_check() {
 }
 
 run_check import --import
+export DOJO_IMPORTED=1
 run_check main --quit-after 8
 
 if [ -d game/tests ]; then
