@@ -61,7 +61,7 @@ Plug in PlayStation 5 DualSense, Xbox, or Switch controllers alongside a keyboar
 
 ## Launch options
 
-The launcher targets x86-64 and ARM64 desktops. Use a graphics driver that supports Godot Forward+. Linux uses Bash, curl, sha512sum and unzip. macOS uses built-in tools. On Windows 10/11 use Git for Windows with Git on PATH. Substitute `.\play.cmd` for `./play.sh` in the examples below.
+The launcher targets x86-64 and ARM64 desktops. Use a graphics driver that supports Godot Forward+. Linux uses Bash, curl (or GNU Wget), sha512sum and unzip. macOS uses built-in tools. On Windows 10/11 use Git for Windows with Git on PATH. Substitute `.\play.cmd` for `./play.sh` in the examples below.
 
 The engine is cached under `~/.cache/plastic-dojo` (or `$XDG_CACHE_HOME/plastic-dojo`). Repeat launches work offline. To use your own Godot 4.8 executable instead, set `GODOT_BIN` to its path. The launcher imports again when the checkout revision changes. After local asset edits, force a refresh with `./play.sh --headless --import`.
 

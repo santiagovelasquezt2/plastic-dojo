@@ -31,8 +31,12 @@ if [[ ! -x "$GODOT_BIN" ]]; then
     trap 'rm -rf "$stage"' EXIT
     zip=$stage/engine.zip
     echo "Downloading $name.zip" >&2
-    curl -q --fail --location --proto '=https' --retry 2 --silent --show-error \
-      "https://github.com/godotengine/godot-builds/releases/download/$version/$name.zip" -o "$zip"
+    url=https://github.com/godotengine/godot-builds/releases/download/$version/$name.zip
+    if command -v curl >/dev/null; then
+      curl -q --fail --location --proto '=https' --retry 2 --silent --show-error "$url" -o "$zip"
+    else
+      wget --no-config --https-only --tries=3 -nv -O "$zip" "$url"
+    fi
     if command -v sha512sum >/dev/null; then
       digest=$(sha512sum < "$zip")
     else
