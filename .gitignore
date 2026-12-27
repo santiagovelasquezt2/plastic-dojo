@@ -65,3 +65,6 @@ Desktop.ini
 *.swo
 .vscode/
 .idea/
+
+# Verified local Godot downloads
+/.engine/
