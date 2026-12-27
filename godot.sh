@@ -7,8 +7,6 @@ case "$(uname -s)" in
   Darwin) platform=macos ;;
   MINGW*|MSYS*)
     platform=windows
-    # Keep res:// paths and game arguments intact when invoking native Godot.
-    export MSYS2_ARG_CONV_EXCL='*'
     case "${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-}}" in
       ARM64) arch=arm64 ;;
       AMD64) arch=x86_64 ;;
@@ -41,7 +39,7 @@ fetch_engine() (
   url="https://github.com/godotengine/godot-builds/releases/download/$version/$asset.zip"
   echo "Downloading $asset.zip ..." >&2
   if command -v curl >/dev/null; then
-    curl -q --proto '=https' -fsSL --retry 2 -o "$tmp/engine.zip" "$url"
+    (cd "$tmp" && curl -q --proto '=https' -fsSL --retry 2 -o engine.zip "$url")
   else
     wget --https-only -O "$tmp/engine.zip" "$url"
   fi
@@ -57,7 +55,7 @@ fetch_engine() (
   mkdir "$tmp/engine"
   if [[ $platform == windows ]]; then
     # Git may put GNU tar ahead of Windows' ZIP-capable bsdtar.
-    tar_exe=$(cygpath -u "$SYSTEMROOT/System32/tar.exe")
+    tar_exe=$(cygpath -u "${SYSTEMROOT:-${SystemRoot:-C:/Windows}}/System32/tar.exe")
     (cd "$tmp" && "$tar_exe" -xf engine.zip -C engine)
   elif command -v unzip >/dev/null; then
     unzip -q "$tmp/engine.zip" -d "$tmp/engine"
@@ -87,3 +85,6 @@ else
     exit 1
   fi
 fi
+
+# Disable MSYS path rewriting only for Godot (res:// paths and game arguments).
+if [[ $platform == windows ]]; then export MSYS2_ARG_CONV_EXCL='*'; fi
