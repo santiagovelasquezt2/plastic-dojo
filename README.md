@@ -1,17 +1,32 @@
 # Plastic Dojo
 
-## Play
+## Quickstart
+
+Clone with Git, then run the command for your desktop.
 
 ```sh
 git clone --depth 1 https://github.com/santiagovelasquezt2/plastic-dojo.git
 cd plastic-dojo
 ```
 
-Run **`./play.sh`** on macOS or Linux, or **`.\play.cmd`** on Windows (Git for Windows, PowerShell or cmd).
+| macOS, Linux or Git Bash | Windows PowerShell or Command Prompt |
+| --- | --- |
+| **`./play.sh`** | **`.\play.cmd`** |
 
-Press **Enter** to join. Use **arrows** and **Enter** to choose a mode and fighter, **Esc** to go back. **WASD** moves and aims, **W** jumps, **F** punches, **G** kicks, **H** grabs and **R** blocks. [All controls](#controls)
+Leave the terminal open. The first launch downloads official Godot 4.8 stable, verifies its SHA-512 checksum, imports the assets and opens the title screen. Later launches work offline. No separate Godot install or account is needed.
 
-The first run downloads official Godot 4.8 stable, checks its SHA-512 digest and imports the game. Leave the terminal open while it works. No global install. For a machine without a display, use `./play.sh --headless --verbose --quit-after 8` (Windows `.\play.cmd --headless --verbose --quit-after 8`).
+Press **Enter** (PlayStation **Cross** / Xbox **A**). Use the arrows and Enter to choose **Tutorial** or **Multiplayer**. On Select Character, press **2** to join as P2 on the same keyboard or **F** to add bots through Dummy AI.
+
+| Match controls | Move | Jump | Punch / Kick | Grab | Guard | Pause |
+| --- | --- | --- | --- | --- | --- | --- |
+| P1 | A / D | W | F / G | H | R | F1 |
+| P2 | ← / → | ↑ | J / K | L | I | F1 |
+| PlayStation | Left stick | Cross | Square / Triangle | R1 | Circle | Options |
+| Xbox | Left stick | A | X / Y | RB | B | Menu |
+
+**Esc exits a match.** For a quick fight against a bot, run `./play.sh -- --players=2 --keyboard --bots=1`. On Windows substitute `.\play.cmd` for `./play.sh` throughout.
+
+[Full controls](#controls) · [Launch options](#launch-options) · [Headless boot and tests](AGENTS.md) · [MIT license](LICENSE)
 
 <div align="center">
 
@@ -61,9 +76,12 @@ Plug in PlayStation 5 DualSense, Xbox, or Switch controllers alongside a keyboar
 
 ## Launch options
 
-The launcher targets x86-64 and ARM64 desktops. Use a graphics driver that supports Godot Forward+. Linux uses Bash, curl (or GNU Wget), sha512sum and unzip. macOS uses built-in tools. On Windows 10/11 use Git for Windows with Git on PATH. Substitute `.\play.cmd` for `./play.sh` in the examples below.
+Use an x86-64 or ARM64 desktop with graphics drivers for Godot Forward+. If Vulkan is unavailable on Linux, try `./play.sh --rendering-driver opengl3`.
 
-The engine is cached under `~/.cache/plastic-dojo` (or `$XDG_CACHE_HOME/plastic-dojo`). Repeat launches work offline. To use your own Godot 4.8 executable instead, set `GODOT_BIN` to its path. The launcher imports again when the checkout revision changes. After local asset edits, force a refresh with `./play.sh --headless --import`.
+- macOS uses built-in tools. Linux uses Bash, curl or GNU Wget, sha512sum (or shasum) and gzip. The engine goes in `~/.cache/plastic-dojo` or `$XDG_CACHE_HOME/plastic-dojo`.
+- Windows 10/11 uses built-in Windows PowerShell 5.1 and caches the engine in `%LOCALAPPDATA%\plastic-dojo`. You can also double-click `play.cmd`.
+
+The launcher checks the [official download](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable) against [pinned hashes](tools/godot.sha512). To use a local Godot 4.8 executable, set `GODOT_BIN` to its absolute path. Imports refresh after a pull that changes `game/`. After local asset or global class edits, run `./play.sh --headless --import`.
 
 ### Couch / TV Mode
 
@@ -140,7 +158,7 @@ Each player is tracked by a color-coded HUD bar and overhead marker: **P1 Green*
 
 - **Upward attacks & weapons:** Aiming upward while tapping Punch/Kick triggers a rising heavy strike. While holding a melee weapon (such as a Bo Staff), light attacks swing it and heavy attacks throw it. `W` and `Up` also aim upward.
 - **Solo Tutorial & Challenges:** Uses dedicated Chi shortcuts—on gamepad, `L1`/`LB` charges Lightning Ball, `L3`/`LS` launches Firefly, `R3`/`RS` triggers Slam, `D-pad Down` meditates, and `Create`/`View` reviews the current lesson. On keyboard, `W` or `Space` jumps, `Q` charges Lightning Ball, `E` launches Firefly, `C` triggers Slam, `M` meditates, `Z` taunts, and `Tab` reviews a lesson.
-- **In-game reference:** Open **Pause → Controls** during any match to view dynamic control diagrams tailored to your active controller or keyboard.
+- **In-game reference:** Open **Pause → Controls** or **Pause → Moves** during any match to view dynamic control diagrams tailored to your active controller or keyboard.
 
 ## Controller Setup
 
@@ -168,7 +186,7 @@ overscan_step=2
 ```text
 plastic-dojo/
 ├── play.sh                       # Godot 4.8 launcher & argument wrapper
-├── play.cmd                      # Windows entry point via Git for Windows
+├── play.cmd                      # Windows entry point via PowerShell
 ├── tools/                        # Engine bootstrap and pinned SHA-512 hashes
 ├── check.sh                      # Headless import, boot & full test suite runner (60 Hz & 120 Hz)
 ├── LICENSE                       # MIT license
@@ -196,7 +214,7 @@ plastic-dojo/
 
 ## Running Tests
 
-Run the full headless verification gate with [`check.sh`](check.sh):
+In Bash (Git Bash on Windows), run the full headless verification gate with [`check.sh`](check.sh):
 
 ```sh
 ./check.sh
