@@ -52,8 +52,9 @@ func _run() -> void:
 
 
 func _floor(arena: Node3D, x: float) -> Vector3:
+	# The middle of the Hideout lane is a one-way deck: the bridge.
 	var query := PhysicsRayQueryParameters3D.create(Vector3(x, 1.2, 0),
-			Vector3(x, -1.2, 0), ActiveRagdollFighter.WORLD)
+			Vector3(x, -1.2, 0), ActiveRagdollFighter.WORLD | ActiveRagdollFighter.PLATFORM)
 	return arena.get_world_3d().direct_space_state.intersect_ray(query).position
 
 

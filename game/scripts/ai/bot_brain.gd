@@ -320,6 +320,15 @@ func _supported(x: float, platforms := []) -> bool:
 	return decks.is_empty() and x >= bounds.x and x <= bounds.y
 
 
+# A drop through a one-way deck needs a lower floor. Below the Ninja Hideout
+# bridge there is only the pit, and below Whale Restaurant decks there is water.
+func _floor_below() -> bool:
+	for deck: Vector3 in _seen.platforms:
+		if _self.pos.x >= deck.x and _self.pos.x <= deck.y and deck.z < _self.pos.y - 1.5:
+			return true
+	return false
+
+
 func _recover() -> bool:
 	var x: float = _self.pos.x
 	var edge: float = clampf(x + _self.vel.x * .18, x - .95, x + .95)
@@ -376,7 +385,7 @@ func _travel(offset: Vector2, stop: float) -> void:
 	if offset.y > 1.15 and dx < 3.8:
 		if not _self.airborne:
 			_jump()
-	elif offset.y < -1.3 and not _self.airborne and dx < 2.2:
+	elif offset.y < -1.3 and not _self.airborne and dx < 2.2 and _floor_below():
 		_jump(true)
 	aim = Vector2(side, 0) if button == &"" else aim
 

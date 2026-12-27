@@ -14,6 +14,9 @@ const STAGES := ["glade", "lion_temple", "ninja_hideout", "whale_restaurant",
 	"windmill", "village", "city_park", "staring_forest"]
 # Stages with a floor that ends over water or a drop. All others are wall to wall.
 const OPEN := ["ninja_hideout", "whale_restaurant"]
+# The pit under the Ninja Hideout bridge, in world metres. Its boards are a
+# one-way deck ("Bridge"), and each landing is a solid Floor span of its own.
+const PITS := {"ninja_hideout": [Vector2(-1.90, 1.95), "Bridge"]}
 const SLAM := 18.0
 const SOLID := ActiveRagdollFighter.WORLD | ActiveRagdollFighter.PLATFORM
 const PROBE_RADII := [0.05, 0.2]
@@ -25,6 +28,7 @@ const LIMB_DEPTH := 0.3
 const FIGHTER_MIN_WIDTH := 1.2
 
 var hz := 60
+var pit := Vector2.ZERO # x from, x to. Equal: the floor has no gap.
 var assertions := 0
 var failures := 0
 
@@ -120,9 +124,16 @@ func _span(body: Node) -> Vector2:
 	return span
 
 
-# Vertex columns: the joints between slabs, where a seam miss would occur.
-func _seams(body: Node) -> Array:
+# The floors of a body: one, or one on each side of the pit.
+func _spans(body: Node) -> Array:
 	var span := _span(body)
+	if body.name == &"Floor" and pit.x < pit.y:
+		return [Vector2(span.x, pit.x), Vector2(pit.y, span.y)]
+	return [span]
+
+
+# Vertex columns: the joints between slabs, where a seam miss would occur.
+func _seams(body: Node, span: Vector2) -> Array:
 	var seams := []
 	for shape: CollisionShape3D in _shapes(body):
 		for point in _points(shape):
@@ -238,6 +249,8 @@ func _static_audit(stage: Node3D, label: String, tag: String) -> void:
 				floored = hit.normal.y > 0.5
 				if floored:
 					break
+			if x > pit.x and x < pit.y: # no rock below, and whole boards above
+				floored = not floored and not is_nan(_top(stage.get_node(PITS[label][1]), x, z))
 			if not floored:
 				holes.append(snappedf(x, 0.01))
 		x += 0.02
@@ -267,8 +280,9 @@ func _probe(at: Vector3, radius: float, mask: int) -> RigidBody3D:
 
 
 # A subject stops being judged when it slides past the end of its surface.
-func _subject(parts: Array, surface: StaticBody3D, label: String) -> Dictionary:
-	return {parts = parts, surface = surface, span = _span(surface), label = label,
+func _subject(parts: Array, surface: StaticBody3D, label: String, x := 0.0) -> Dictionary:
+	var spans := _spans(surface)
+	return {parts = parts, surface = surface, span = spans[-1] if x > spans[0].y else spans[0], label = label,
 		left = false, reached = false, deepest = -INF, bad = ""}
 
 
@@ -303,10 +317,11 @@ func _sample(subject: Dictionary, lead: RigidBody3D, lead_depth: float, other_de
 func _slam_probes(stage: Node3D, tag: String) -> void:
 	var subjects := []
 	for surface: StaticBody3D in _surfaces(stage):
-		var span := _span(surface)
-		var columns := [span.x + 0.06, lerpf(span.x, span.y, 0.25), lerpf(span.x, span.y, 0.5),
-			lerpf(span.x, span.y, 0.75), span.y - 0.06]
-		columns.append_array(_seams(surface))
+		var columns := []
+		for span: Vector2 in _spans(surface):
+			columns.append_array([span.x + 0.06, lerpf(span.x, span.y, 0.25), lerpf(span.x, span.y, 0.5),
+				lerpf(span.x, span.y, 0.75), span.y - 0.06])
+			columns.append_array(_seams(surface, span))
 		for x: float in columns:
 			var top := _top(surface, x)
 			if not _check(not is_nan(top), "%s %s has a top face at x=%.2f" % [tag, surface.name, x]):
@@ -318,7 +333,7 @@ func _slam_probes(stage: Node3D, tag: String) -> void:
 				# Drop from just above, so no other platform is in the path.
 				var probe := _probe(Vector3(x, top + radius + 0.55, 0), radius, mask)
 				subjects.append(_subject([probe], surface,
-					"%s %s r=%.2f x=%.2f" % [tag, surface.name, radius, x]))
+					"%s %s r=%.2f x=%.2f" % [tag, surface.name, radius, x], x))
 	for _i in roundi(0.8 * hz):
 		await physics_frame
 		for s: Dictionary in subjects:
@@ -383,22 +398,22 @@ func _slam_fighters(stage: Node3D, tag: String) -> void:
 			targets.append([hit.collider, at.x, "SpawnP%d" % (i + 1)])
 	var skipped := []
 	for surface: StaticBody3D in _surfaces(stage):
-		var span := _span(surface)
-		if span.y - span.x < FIGHTER_MIN_WIDTH:
+		if _span(surface).y - _span(surface).x < FIGHTER_MIN_WIDTH:
 			skipped.append(String(surface.name))
 			continue
-		var columns := [lerpf(span.x, span.y, 0.5), span.x + 0.5, span.y - 0.5]
-		if surface.name == &"Floor":
-			# Each joint, and both sides of it: this covers the riser edges.
-			for seam: float in _seams(surface):
-				columns.append_array([seam - 0.65, seam, seam + 0.65])
-		for x: float in columns:
-			if x < span.x + 0.5 - 0.001 or x > span.y - 0.5 + 0.001:
-				continue
-			var top := _top(surface, x)
-			if _covered(surface, x, top) or (surface.name == &"Floor" and not _clear(x, top)):
-				continue
-			targets.append([surface, x, "x=%.2f" % x])
+		for span: Vector2 in _spans(surface):
+			var columns := [lerpf(span.x, span.y, 0.5), span.x + 0.5, span.y - 0.5]
+			if surface.name == &"Floor":
+				# Each joint, and both sides of it: this covers the riser edges.
+				for seam: float in _seams(surface, span):
+					columns.append_array([seam - 0.65, seam, seam + 0.65])
+			for x: float in columns:
+				if x < span.x + 0.5 - 0.001 or x > span.y - 0.5 + 0.001:
+					continue
+				var top := _top(surface, x)
+				if _covered(surface, x, top) or (surface.name == &"Floor" and not _clear(x, top)):
+					continue
+				targets.append([surface, x, "x=%.2f" % x])
 	var subjects := []
 	var fighters := []
 	for target: Array in targets:
@@ -412,7 +427,7 @@ func _slam_fighters(stage: Node3D, tag: String) -> void:
 		fighters.append(fighter)
 		_launch(fighter, fighter.global_position)
 		var s := _subject(fighter.bodies.values(), surface,
-			"%s %s %s" % [tag, surface.name, target[2]])
+			"%s %s %s" % [tag, surface.name, target[2]], target[1])
 		s.fighter = fighter
 		subjects.append(s)
 	for _i in roundi(1.0 * hz):
@@ -431,6 +446,7 @@ func _slam_fighters(stage: Node3D, tag: String) -> void:
 
 func _audit(label: String, tag: String, props := {}) -> void:
 	var stage := await _load_stage(label, props)
+	pit = PITS[label][0] if label in PITS else Vector2.ZERO
 	_static_audit(stage, label, tag)
 	await _slam_probes(stage, tag)
 	await _slam_fighters(stage, tag)

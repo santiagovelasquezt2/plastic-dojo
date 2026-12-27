@@ -1484,16 +1484,21 @@ func _probe_floor() -> void:
 		_prev_pelvis_y = start.y
 	var floor_hit := _cast_support(start, start + Vector3.DOWN * FLOOR_REACH, WORLD)
 	var was_on_deck := _on_deck
+	var stood := (grounded or was_on_deck) and not _jumping
+	var falling := pelvis.linear_velocity.y <= 0.5
 	_on_deck = false
-	if _drop_time <= 0 and (was_on_deck and not _jumping or pelvis.linear_velocity.y <= 0.5) and not is_instance_valid(grip):
+	if _drop_time <= 0 and (stood or falling) and not is_instance_valid(grip):
 		var top_y := maxf(start.y, _prev_pelvis_y) + 0.05
 		var deck := _cast_support(Vector3(start.x, top_y, start.z), start + Vector3.DOWN * FLOOR_REACH, PLATFORM)
-		if not deck.is_empty() and (was_on_deck or knocked_down or _rise_time > 0
-				or _over_deck(deck.collider, Vector3(start.x, top_y, start.z), start.y - FLOOR_REACH)):
+		# Boards level with the floor underfoot carry the next step too. A walk dips
+		# below the landing height of 0.71 m where rock meets bridge (Ninja Hideout).
+		var carried := was_on_deck or stood and not deck.is_empty() and absf(deck.position.y - _ground_y) < 0.2
+		if not deck.is_empty() and (carried or falling and (knocked_down or _rise_time > 0
+				or _over_deck(deck.collider, Vector3(start.x, top_y, start.z), start.y - FLOOR_REACH))):
 			var prev_gap: float = _prev_pelvis_y - deck.position.y
 			var cur_gap: float = start.y - deck.position.y
-			var min_gap := 0.0 if knocked_down or _rise_time > 0 else (0.15 if was_on_deck else 0.71)
-			if cur_gap >= min_gap or (prev_gap >= 0.0 and (was_on_deck or ((knocked_down or _rise_time > 0 or pelvis.linear_velocity.y < -1.0) and pelvis.linear_velocity.y <= 0.5))):
+			var min_gap := 0.0 if knocked_down or _rise_time > 0 else (0.15 if carried else 0.71)
+			if cur_gap >= min_gap or (prev_gap >= 0.0 and (carried or ((knocked_down or _rise_time > 0 or pelvis.linear_velocity.y < -1.0) and pelvis.linear_velocity.y <= 0.5))):
 				floor_hit = deck
 				_on_deck = true
 	if _on_deck:
