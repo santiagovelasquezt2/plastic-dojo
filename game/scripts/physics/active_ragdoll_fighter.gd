@@ -395,6 +395,8 @@ var _struggle_age := INF
 var _hold := false
 var _requested_hold := false
 var _held_frames := 0.0
+var _taken_prop: WeaponProp
+var _grab_spent := false
 var _phase_started := false
 var _hit: Array[Node] = []
 var _previous_tip := Vector3.ZERO
@@ -1222,6 +1224,7 @@ func _physics_process(dt: float) -> void:
 	if spawn_shield > 0.0:
 		spawn_shield = 0.0 if action in STRIKES else maxf(0.0, spawn_shield - dt)
 	_update_balls(dt)
+	_eat_on_pickup()
 	if held_prop and held_prop.kind == &"staff" and held_prop._swinging:
 		_staff_sweep(held_prop)
 	_drop_time = maxf(0, _drop_time - dt)
@@ -1678,6 +1681,7 @@ func _start(move: StringName, dt: float) -> void:
 	elif move == &"slam":
 		combat_cue.emit(&"chi_charge", pelvis.global_position)
 	_hold = from_guard if move == &"slam" else _requested_hold
+	_grab_spent = false
 	_held_frames = 0
 	frame = 0
 	_phase_started = false
@@ -1804,7 +1808,7 @@ func _advance(dt: float) -> void:
 			return
 		frame = minf(frame, reach)
 	# A low reach can touch a loose prop before the two-hand latch.
-	if action == &"grab" and frame < reach and _direction.y < -0.3 and not held_prop:
+	if action == &"grab" and frame < reach and _direction.y < -0.3 and not held_prop and not _grab_spent:
 		var loose := _nearest_prop(_tip(), 0.86)
 		if loose:
 			loose.pickup(self)
@@ -2121,7 +2125,7 @@ func _contact() -> void:
 	if action == &"firefly" and _hit:
 		return
 	if action == &"grab":
-		if is_instance_valid(held_prop) or is_instance_valid(carrying) or holding_prop:
+		if is_instance_valid(held_prop) or is_instance_valid(carrying) or holding_prop or _grab_spent:
 			return
 		var prop := _nearest_prop(_tip(), H * .59)
 		if not prop and _direction.y < -0.3:
@@ -2346,6 +2350,17 @@ func _update_balls(dt: float) -> void:
 
 func _receive(source: ActiveRagdollFighter, damage: int, velocity: Vector3, blockable := true) -> bool:
 	return receive_hit(source, damage, velocity, blockable)
+
+
+# On pickup, a hurt fighter eats noodles immediately (+20 HP). A full-health
+# fighter keeps the carton as a throwable. The grab that eats is spent so it
+# cannot also grab a second prop or fighter in the same reach.
+func _eat_on_pickup() -> void:
+	var prop := held_prop if is_instance_valid(held_prop) else null
+	if prop and prop != _taken_prop and prop.kind == &"noodles" and prop.consume():
+		prop = null
+		_grab_spent = true
+	_taken_prop = prop
 
 
 func in_hitstun() -> bool:

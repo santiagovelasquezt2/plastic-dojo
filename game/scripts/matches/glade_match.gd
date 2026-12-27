@@ -641,6 +641,16 @@ func _stop_input(seat: int) -> void:
 	fighter.set_move(0)
 
 
+# The pad router drops all held keys/buttons on window focus loss without
+# emitting release events. Stop each human seat's active input so guard, grip,
+# Meditation, or Lightning Ball cannot stay stuck held.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pause:
+		for seat in mini(_pause.players, fighters.size()):
+			if seat not in bot_seats and is_instance_valid(fighters[seat]):
+				_stop_input(seat)
+
+
 func _reveal_winner() -> void:
 	for prop in get_tree().get_nodes_in_group(&"weapon_props"):
 		if is_ancestor_of(prop):
