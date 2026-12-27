@@ -174,7 +174,7 @@ func _verify_events() -> void:
 			_expect("hit P4", 34)
 			_expect("ko P4", 72)
 			_expect("hit P2", 94, 2, 1)
-			# Reference-timed 0.16 s dwell + flat skid bleed rises ~29 ticks after
+			# Tuned 0.16 s dwell + flat skid bleed rises ~29 ticks after
 			# heavy_kick (94 -> 123; ring fires at clip tick 3 / 127) vs old 140.
 			_expect("rise P2", 123, 6, 1)
 	if number in [39, 40]:

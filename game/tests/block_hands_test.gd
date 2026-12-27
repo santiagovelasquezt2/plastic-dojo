@@ -1,6 +1,6 @@
 extends SceneTree
-## Reference opens both hands exactly while the block shield is held
-## (5bfIZyc1oE0 242.9-244.1 s) and shows fists the moment it drops.
+## Both hands open exactly while the block shield is held
+## and return to fists the moment it drops.
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 
 var _failed := 0

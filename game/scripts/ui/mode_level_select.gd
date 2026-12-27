@@ -12,7 +12,7 @@ enum Page { LEVEL, MODE, SETTINGS }
 const STAGES := ["Whale Restaurant", "Lion Temple", "Glade", "Staring Forest",
 		"Village", "City Park", "Windmill", "Ninja Hideout"]
 const MODES := ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
-# The reference stage x mode rules. STAGES and MODES share its menu order.
+# Stage x mode availability rules. STAGES and MODES share its menu order.
 const Matrix := preload("res://scripts/modes/stage_mode_matrix.gd")
 const CARD := preload("res://scenes/ui/multiplayer.png")
 const ART := [

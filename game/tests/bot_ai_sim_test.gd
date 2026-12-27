@@ -4,7 +4,7 @@ const Sim = preload("res://scripts/ai/bot_sim.gd")
 const Profiles = preload("res://scripts/ai/bot_profiles.gd")
 const MODES := ["Deathmatch", "Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
 const PAIRS := 200
-# Broad regression envelopes for this model, not measured console probabilities.
+# Broad regression envelopes for this model.
 # Each row gives completed strikes/second, idle share, shield share, miss share.
 # Shield shares reflect SP-2 prototype reaction-based guarding (5 m trigger,
 # no forced 0.30 s post-guard gap, continuous hold while threat is live).

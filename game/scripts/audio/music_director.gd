@@ -19,7 +19,7 @@ const STAGE_POOLS := {
 # Index is the Tutorial/Challenges menu row, including the tutorial at zero.
 const CHALLENGES := [
 	"tutorial", "survival", "sharpshooter", "capture_the_fish", "acrobatics",
-	"king_of_the_hill", "way_of_the_firefly", "cleaning_up", "kung_fu_juggling",
+	"king_of_the_hill", "way_of_the_firefly", "cleaning_up", "dojo_juggling",
 ]
 const SOLO_CUES := [
 	&"tutorial", &"reeds", &"forest", &"groove", &"plucks",
@@ -37,7 +37,7 @@ const MENUS := [
 		bus = value
 		for player in _players:
 			player.bus = bus
-## Reference default mix (PLAYBOOK AU-3): VolumeMusic 0.7 (~-3.1 dB below AudioBank -5.5 dB).
+## Default mix (AU-3): VolumeMusic 0.7 (~-3.1 dB below AudioBank -5.5 dB).
 @export_range(-60, 0) var volume_db := -8.6:
 	set(value):
 		volume_db = value
@@ -85,8 +85,8 @@ func _on_voice_duck(amount_db: float, attack: float, release: float) -> void:
 
 func _on_node_added(node: Node) -> void:
 	# Includes respawned solo opponents. Ignore signals in unrelated scenes.
-	# No combat-hit ducking: PLAYBOOK AU-3 / I5-10 confirm reference does not duck
-	# music on normal combat impacts (only announcer / KO / winner cues duck).
+	# No combat-hit ducking: normal combat impacts do not duck music
+	# (only announcer / KO / winner cues duck).
 	if node.name == &"VoiceBank" or node.name == &"Voices":
 		if node.get_parent() == get_tree().root or get_parent().is_ancestor_of(node):
 			_connect_voice(node)
@@ -125,7 +125,7 @@ func set_context(screen: StringName, stage: StringName = &"", match_counter := 0
 	if key in MENUS:
 		return _transition(&"menu", 0.85)
 	match key:
-		"editor", "character_editor", "xmb":
+		"editor", "character_editor", "preview":
 			return _transition(&"editor", 0.36)
 		"match":
 			return play_match(stage, match_counter)

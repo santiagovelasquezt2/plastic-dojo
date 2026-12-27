@@ -220,7 +220,7 @@ func _test_challenges_nav() -> void:
 	await process_frame
 	_check(solo.menu.menu and solo.menu.visible, "Challenges menu opened")
 	_check(solo.menu.selection == 0 and is_equal_approx(solo.menu._bar_row, 0.0), "starts on Tutorial")
-	_check(solo.menu.ROWS.size() == 9, "all 9 reference rows listed")
+	_check(solo.menu.ROWS.size() == 9, "all 9 challenge rows listed")
 
 	# Non-owner pad cannot move the cursor or accept.
 	pads.simulate_button(1, JOY_BUTTON_DPAD_DOWN, true)

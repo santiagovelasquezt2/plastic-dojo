@@ -38,7 +38,7 @@ func fell_out(_seat: int) -> bool:
 	return false
 
 
-## Put the multiplier where the hit landed, as reference does (W 1:56, J 1:47).
+## Put the multiplier where the hit landed.
 func badge(at: Vector3) -> void:
 	arena.hud.combo_anchor = arena.camera.unproject_position(at)
 	arena.hud.combo_age = 0.0

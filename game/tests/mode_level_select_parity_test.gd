@@ -72,7 +72,7 @@ func _run() -> void:
 
 
 func _names_and_matrix() -> void:
-	_expect(Menu.STAGES == STAGES, "reference stage names and order")
+	_expect(Menu.STAGES == STAGES, "stage names and order")
 	_expect(Menu.MODES == MODES, "mode names and order")
 	for i in STAGES.size():
 		_expect(_menu.stage_index == i, "stage carousel %s" % STAGES[i])

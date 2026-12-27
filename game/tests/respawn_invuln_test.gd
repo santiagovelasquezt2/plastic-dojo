@@ -1,6 +1,5 @@
 extends SceneTree
-## Return to play after a KO, against 15 returns in the reference capture
-## 5bfIZyc1oE0 (docs/fp1224/cod27/08_respawn_invuln_timing.md): the wait, the
+## Return to play after a KO, against 15 calibrated returns: the wait, the
 ## return points on the real stages, the drop of a real fighter, the protection
 ## limits, the bubble, the marker limits, and no blink in a real match.
 const Policy := preload("res://scripts/matches/respawn_policy.gd")
@@ -9,19 +8,19 @@ const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const H := Fighter.H
 
-# For each return point, from the reference frames: the platform below the fighter,
+# For each return point: the platform below the fighter,
 # the height of the body above it in H, and the landing in frames after the refill.
 # 0 is a landing that the capture does not show. An empty list is a stage with no
 # measured return.
-const REFERENCE := {
+const EXPECTED_RETURNS := {
 	"ninja_hideout": [["Floor", .83, 23], ["LowerRight", .91, 25], ["LeftCliff", .69, 23]],
 	"whale_restaurant": [["Balcony", 1.18, 0], ["RightLower", .85, 24]],
 	"windmill": [["Floor", .95, 27], ["MillDeck", 2.05, 40], ["Floor", 1.20, 29], ["RightDeck", 1.70, 35]],
 	"glade": [["UpperDeck", 3.27, 48], ["Floor", 4.2, 53]],
 	"lion_temple": [], "staring_forest": [], "village": [], "city_park": [],
 }
-# Mean of 9 reference falls in H/s2 (11.7 to 15.8). Ours is 11.8.
-const REFERENCE_GRAVITY := 13.4
+# Reference fall acceleration in H/s2 (11.7 to 15.8). Ours is 11.8.
+const REF_GRAVITY := 13.4
 
 var hz := 60
 var assertions := 0
@@ -47,7 +46,7 @@ func _run() -> void:
 	_protection()
 	_bubble()
 	_marker()
-	for label: String in REFERENCE:
+	for label: String in EXPECTED_RETURNS:
 		var stage: Node3D = load("res://scenes/stages/%s.tscn" % label).instantiate()
 		stage.scale = Vector3.ONE * H
 		root.add_child(stage)
@@ -66,9 +65,9 @@ func _run() -> void:
 		var points := Policy.return_points(label, marks, unit)
 		_check(Policy.return_points(stage.name, marks, unit) == points, "%s points by node name" % stage.name)
 		for i in points.size():
-			var reference: Array = REFERENCE[label][i] if i < REFERENCE[label].size() else ["", 0, 0]
-			_place(stage, label, points[i], reference[0], reference[1])
-			await _drop(stage, label, points[i], reference[2])
+			var spec: Array = EXPECTED_RETURNS[label][i] if i < EXPECTED_RETURNS[label].size() else ["", 0, 0]
+			_place(stage, label, points[i], spec[0], spec[1])
+			await _drop(stage, label, points[i], spec[2])
 		stage.free()
 		await physics_frame
 	await _no_blink()
@@ -77,7 +76,7 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-# A reference frame number after the refill, as an age in ticks.
+# A 60 Hz frame number after the refill, as an age in ticks.
 func _age(frame: float) -> int:
 	return roundi(frame * hz / 60.0)
 
@@ -90,7 +89,7 @@ func _wait() -> void:
 
 func _protection() -> void:
 	# 22989: the ball touches P2 nine frames after the refill, without effect.
-	_check(Policy.is_protected(0, hz) and Policy.is_protected(_age(9), hz), "protected at the reference ball contact")
+	_check(Policy.is_protected(0, hz) and Policy.is_protected(_age(9), hz), "protected at early ball contact")
 	# The same ball KOs P2 at 54. In Deathmatch 5359, P2 takes damage at 73.
 	for frame in [54, 73, 180]:
 		_check(not Policy.is_protected(_age(frame), hz), "a hit counts at frame %d" % frame)
@@ -116,7 +115,7 @@ func _marker() -> void:
 			[Vector2(-900, 300), Vector2(41.3, 300)], [Vector2(3000, 300), Vector2(1238.9, 300)],
 			[Vector2(-50, 800), Vector2(41.3, 696.6)]]:
 		var at := Policy.clamp_marker(row[0], view)
-		_check(at.distance_to(row[1]) < 1, "marker for %s is at %s, reference %s" % [row[0], at, row[1]])
+		_check(at.distance_to(row[1]) < 1, "marker for %s is at %s, expected %s" % [row[0], at, row[1]])
 		_check(Policy.clamp_marker(row[0] * 1.5, view * 1.5).distance_to(at * 1.5) < .01, "same limit at 1080p")
 	for point in [Vector2(640, 360), Vector2(60, 690), Vector2(1230, 30)]:
 		_check(Policy.clamp_marker(point, view) == point, "marker on the screen does not move")
@@ -124,8 +123,8 @@ func _marker() -> void:
 
 func _choice(label: String, marks: Array[Vector3], unit: float) -> void:
 	var points := Policy.return_points(label, marks, unit)
-	var measured: bool = not REFERENCE[label].is_empty()
-	_check(points.size() == (REFERENCE[label].size() if measured else marks.size()), label + " point count")
+	var measured: bool = not EXPECTED_RETURNS[label].is_empty()
+	_check(points.size() == (EXPECTED_RETURNS[label].size() if measured else marks.size()), label + " point count")
 	for point in points:
 		for mark in marks:
 			_check(point.distance_to(mark) > .5 * unit, "%s returns in the air, not on a start mark" % label)
@@ -143,7 +142,7 @@ func _choice(label: String, marks: Array[Vector3], unit: float) -> void:
 	_check(counts.size() == points.size(), label + " uses only its points")
 
 
-# Free space around the body, and the reference platform and height below it.
+# Free space around the body, and the target platform and height below it.
 func _place(stage: Node3D, label: String, point: Vector3, platform: String, height: float) -> void:
 	var at := stage.to_global(point)
 	var space := PhysicsShapeQueryParameters3D.new()
@@ -162,7 +161,7 @@ func _place(stage: Node3D, label: String, point: Vector3, platform: String, heig
 	_check(top.get("collider") == deck and absf(top.position.y - below.position.y) < .02,
 			"%s %s is above %s, not %s" % [label, point, platform, below.collider.name])
 	var over: float = (at.y - below.position.y) / H
-	_check(absf(over - height) < .1, "%s %s is %.2f H above the surface, reference %.2f" % [label, point, over, height])
+	_check(absf(over - height) < .1, "%s %s is %.2f H above the surface, expected %.2f" % [label, point, over, height])
 
 
 func _ray(from: Vector3, mask: int) -> Dictionary:
@@ -171,7 +170,7 @@ func _ray(from: Vector3, mask: int) -> Dictionary:
 
 
 # A real fighter, limp and horizontal at the return point: still for the hold,
-# then a free fall, a landing at the reference frame, and up without damage.
+# then a free fall, a landing at the expected frame, and up without damage.
 func _drop(stage: Node3D, label: String, point: Vector3, landing: int) -> void:
 	var name := "%s %s" % [label, point]
 	var fighter: Fighter = FIGHTER.instantiate()
@@ -205,7 +204,7 @@ func _drop(stage: Node3D, label: String, point: Vector3, landing: int) -> void:
 			var fell := start.y - fighter.pelvis.global_position.y
 			var free: float = .5 * float(ProjectSettings.get_setting("physics/3d/default_gravity")) * .15 * .15
 			_check(absf(fell / free - 1) < .3, "%s falls %.3f m in 9 frames, free fall is %.3f m" % [name, fell, free])
-		# The same measure as on the reference marker: half of the highest fall speed.
+		# Half of the highest fall speed, matching the marker criterion.
 		var speed := -fighter.pelvis.linear_velocity.y
 		fastest = maxf(fastest, speed)
 		if landed == 0 and age > _age(18) and speed < .5 * fastest:
@@ -214,11 +213,11 @@ func _drop(stage: Node3D, label: String, point: Vector3, landing: int) -> void:
 				and fighter.bodies.Head.global_position.y > fighter.pelvis.global_position.y + .45
 		standing = standing + 1 if stands else 0
 	if landing:
-		# The reference landing, for a fall with our gravity. The height and the landing
+		# Target landing adjusted for our gravity. The height and the landing
 		# are read to 2 frames each.
 		var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity")) / H
-		var expected: float = Policy.HOLD + (landing - Policy.HOLD) * sqrt(REFERENCE_GRAVITY / gravity)
-		var result := "%s lands at frame %.1f, reference %d, %.1f with our gravity" % [name, landed, landing, expected]
+		var expected: float = Policy.HOLD + (landing - Policy.HOLD) * sqrt(REF_GRAVITY / gravity)
+		var result := "%s lands at frame %.1f, ref %d, %.1f with our gravity" % [name, landed, landing, expected]
 		print("[RESPAWN_INVULN] %d Hz %s" % [hz, result])
 		_check(absf(landed - expected) <= 5, result)
 	_check(standing >= _age(12), "%s stands up (at %s)" % [name, fighter.pelvis.global_position])
@@ -227,7 +226,7 @@ func _drop(stage: Node3D, label: String, point: Vector3, landing: int) -> void:
 	await physics_frame
 
 
-# Reference draws the returned fighter in every frame.
+# Returned fighters stay visible on every frame (no blink).
 func _no_blink() -> void:
 	var arena := MATCH.instantiate()
 	root.add_child(arena)

@@ -3,19 +3,19 @@ extends RefCounted
 ## Camera maths for a KO, the wait and the respawn in a 2P or 4P match.
 ##
 ## A shot is Vector3(centre x, centre y, lens distance) in metres on the
-## side-view play plane. Reference frames one point for each seat: the live
+## side-view play plane. Each seat contributes one point: the live
 ## fighter, then the KO'd body for one second, then the place where the seat
 ## returns. So the view widens during the wait, and the respawn moves nothing.
-## Reference evidence and error limits:
+## Reference math and error limits:
 ## docs/fp1224/cod27/09_camera_respawn_math.md.
 
 const H := 1.70
 
-# Time that a KO'd body keeps its point. Reference is between 0.87 s and 1.13 s.
+# Time that a KO'd body keeps its point (target band: 0.87 s to 1.13 s).
 const BODY_SECONDS := 1.0
 
-# Part of the remaining error that the shot closes, per second. Reference is first
-# order: it starts at full speed and slows down. There is no velocity to store,
+# Part of the remaining error that the shot closes, per second. First-order
+# response: starts at full speed and slows down. There is no velocity to store,
 # so a KO or a respawn has no camera state to reset.
 const PAN_RATE := 5.4
 const WIDEN_RATE := 3.2

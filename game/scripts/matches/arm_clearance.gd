@@ -1,7 +1,7 @@
 extends RefCounted
 ## Last visual pass on the arms. The physics arms are planar, so an arm that
-## crosses the body has no depth of its own and sinks into the chest. No reference
-## frame studied shows that, and a turn carries both forearms in front of the
+## crosses the body has no depth of its own and sinks into the chest. A turn
+## should carry both forearms cleanly in front of the torso instead.
 ## chest (rACw 122.64-122.74). Each arm gets the smallest lift toward the camera
 ## that frees it: the elbow swings forward, the forearm stays across the body, and
 ## the bone lengths hold.

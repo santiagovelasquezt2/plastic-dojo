@@ -105,7 +105,7 @@ func _emblem_follows(zone: Node3D, edge: Color, seat: int) -> void:
 		_check(block.g > block.r + .45 and block.g > block.b + .3, "deep green body on the deep green edge", [seat, block])
 		_check(outline.g > outline.r + .4, "the light is green on the deep green edge", [seat, outline])
 		if block.b < .45:
-			# As deep as the reference frame (blue .39 to .40): the light is darker.
+			# Deep blue tone (.39 to .40): the light is darker.
 			_deep += 1
 			_check(outline.v < block.v - .1 and outline.v > .65, "the light is a darker green than the body", [seat, outline, block])
 	if edge_white:
@@ -116,7 +116,7 @@ func _emblem_follows(zone: Node3D, edge: Color, seat: int) -> void:
 				"near-white light on the white edge", [seat, outline])
 		_check(prongs.s < (block.s + outline.s) * .5, "the prongs are nearer to the light than to the body on the white edge",
 				[seat, prongs])
-	# No reference frame shows a blue emblem: cyan (180 degrees) is the limit.
+	# Never allow a blue emblem: cyan (180 degrees) is the limit.
 	_check(block.h <= .505 and block.h > .3, "the body is green to cyan, never blue", [seat, block, edge])
 	_check(block.s >= .49 and block.v > .97, "the body is always a deep bright colour", [seat, block])
 	_check(prongs.s <= block.s + .01 and prongs.s >= minf(outline.s, block.s) - .01, "the prongs are between the light and the body",
@@ -251,8 +251,7 @@ func _emblem_stands() -> void:
 	_check(glow[0] > levels[0] - .14 * H and glow[1] < levels[1] + .14 * H, "the soft light ends near the outline", [glow, levels])
 	var wide := _runs(crown, "Light", (levels[0] + levels[1]) * .5, .04)
 	_check(wide.size() == 1 and wide[0][1] - wide[0][0] < levels[1] - levels[0] + .2 * H, "the soft light is narrow", wide)
-	# Each reference frame shows the whole crown, foot band included, clear of the
-	# strip light (gYKXwta95RE 3 s rows 273-281).
+	# Keep the whole crown, foot band included, clear of the strip light.
 	for piece: MeshInstance3D in crown.get_children():
 		_check(piece.material_override.render_priority > zone.stripe.material_override.render_priority
 				and piece.material_override.render_priority > zone.halo.material_override.render_priority,

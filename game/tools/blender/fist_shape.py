@@ -16,7 +16,7 @@ ROWS=[((7.9,-3.0),(-7.9,-3.0),  7.9, -7.9,0.0,0.0),
       ((16.4,-39.5),(-1.4,-33.5),18.6,-18.4,0.9,.3)]
 # --- fingers: index, middle, ring, little:  w centre, half width, size scale, dorsal shift, bottom shift
 FING=[(13.0,5.0,.99,-.5,.9),(4.3,5.0,1.03,.3,-.6),(-4.5,4.9,.98,-.3,.6),(-12.7,4.6,.85,-2.2,2.4)]
-# sideways spread of each finger down the knuckle face, reference 4FB / cOZ 50.0
+# sideways spread of each finger down the knuckle face
 FAN=[.9,.3,-.5,-1.6]
 # finger rings in (d,z): outer point, inner point (surface), width factor
 RINGS=[((15.3,-43.0),(7.0,-35.0),1.07),

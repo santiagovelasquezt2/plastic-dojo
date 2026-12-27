@@ -526,12 +526,12 @@ func _place_flush(a: Fighter, b: Fighter) -> void:
 	a.reset_physics_interpolation()
 
 
-# SP-3: spawn protection lasts 1.5 s (<= 2.30 s reference bound), blocks hits
+# SP-3: spawn protection lasts 1.5 s (<= 2.30 s target bound), blocks hits
 # while active, survives movement/guard, ends on expiry, and ends immediately
 # when the protected fighter starts an attack, grab, or weapon swing.
 func _test_spawn_protection_live(hz: int) -> void:
 	_check(Fighter.SPAWN_SHIELD > 0.0 and Fighter.SPAWN_SHIELD <= 2.30,
-		"SPAWN_SHIELD must stay within reference <=2.30 s bound", Fighter.SPAWN_SHIELD)
+		"SPAWN_SHIELD must stay within <=2.30 s bound", Fighter.SPAWN_SHIELD)
 	var arena := MATCH.instantiate()
 	arena.bot_seats.assign([])
 	root.add_child(arena)

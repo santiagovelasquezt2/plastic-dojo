@@ -130,8 +130,9 @@ func _run() -> void:
 
 func _test_content(screen: Credits) -> void:
 	var text: Array = screen.lines.map(func(line): return line.text)
-	for wanted in ["CAST", "Bao", "Master Mei", "Plastic Dojo", "Game Design", "Björn Sunesson",
-			"MUSIC", "Credits Music", "Peter W", "Santiago Velasquez", "SPECIAL THANKS"]:
+	for wanted in ["PLASTIC DOJO", "Santiago Velasquez", "Created By", "DOJO CAST",
+			"Master Bao", "Master Mei", "MUSIC", "Plastic Dojo Theme", "BUILT WITH",
+			"Godot Engine", "SPECIAL THANKS"]:
 		_expect(wanted in text, "roll lists " + wanted)
 	for i in range(1, screen.lines.size()):
 		var above: Dictionary = screen.lines[i - 1]
@@ -145,7 +146,7 @@ func _test_scroll(screen: Credits) -> void:
 	_expect(screen.visible and screen.scroll == 0, "opens at the start")
 	var first: Array = screen.visible_lines()
 	_expect(not first.is_empty() and first[0].text == "CREDITS", "title visible on entry")
-	var speed := screen.scroll_length / 395.0
+	var speed := screen.scroll_length / Credits.ROLL_SECONDS
 	_near(await _advance(screen, 1.0), speed, "one second of travel")
 	_near(await _advance(screen, 2.0), speed * 2, "two seconds of travel")
 	var later: Array = screen.visible_lines()
@@ -162,10 +163,10 @@ func _test_scroll(screen: Credits) -> void:
 	screen.close()
 
 
-## Reference has no way to speed up the roll.
+## The credits roll runs at a constant speed with no fast-forward input.
 func _test_constant_speed(screen: Credits) -> void:
 	screen.open()
-	var normal := screen.scroll_length / 395.0
+	var normal := screen.scroll_length / Credits.ROLL_SECONDS
 	var holds := {
 		"Enter": [_key.bind(KEY_ENTER, true), _key.bind(KEY_ENTER, false)],
 		"Down key": [_key.bind(KEY_DOWN, true), _key.bind(KEY_DOWN, false)],
@@ -216,7 +217,7 @@ func _test_finish(screen: Credits) -> void:
 	var finished := _finished
 	# Jump near the end: the speed checks above cover the rest of the roll.
 	var expected := 6.0
-	var pace := screen.scroll_length / 395.0
+	var pace := screen.scroll_length / Credits.ROLL_SECONDS
 	screen.scroll = screen.scroll_length - pace * expected
 	var frames := 0
 	var limit := roundi(expected * 1.1 / _delta)

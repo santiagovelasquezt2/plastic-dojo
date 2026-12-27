@@ -1,8 +1,8 @@
 extends SceneTree
 ## Measures jump, air and gravity numbers at the live physics rate and prints
 ## them as `[JAG] key=value`. Each scenario runs twice and must be identical.
-## The standing jump is held to the reference take, wall slide and fall to derived
-## values. Cross in the air must add no height, in the open or at a wall. The running jump is held to our own captured values (no reference take),
+## The standing jump is held to calibrated targets, wall slide and fall to derived
+## values. Cross in the air must add no height, in the open or at a wall. The running jump is held to captured values,
 ## so it guards rate and mirror parity only.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 var hz: int
@@ -236,13 +236,13 @@ func _run() -> void:
 	_check(r.travel_x > 1.0, "running travel", r.travel_x)
 	_check(absf(d.apex_height - s.apex_height) <= .005 and absf(d.airtime_s - s.airtime_s) <= .001,
 			"Cross in the air adds no height", [d.apex_height, s.apex_height])
-	# Reference qDTqTf1FLE8 2685-2767: release 2692, crest 2720.5, contact 2754,
-	# next launch 13 ticks later. Rise 3.42 m, pixel scale good to about 5%.
+	# Standing jump calibration: 62 ticks airtime, 3.42 m rise, 33.5 ticks descent,
+	# next launch 13 ticks later.
 	for arc in [s]:
-		_check(absf(arc.airtime_s - 62.0 / 60) <= .034, "reference airtime", arc.airtime_s)
-		_check(absf(arc.apex_height - 3.42) <= .17, "reference rise", arc.apex_height)
-		_check(absf(arc.apex_to_land_s - 33.5 / 60) <= .05, "reference descent", arc.apex_to_land_s)
-		_check(absf(arc.recover_s - 13.0 / 60) <= .034, "reference landing recovery", arc.recover_s)
+		_check(absf(arc.airtime_s - 62.0 / 60) <= .034, "target airtime", arc.airtime_s)
+		_check(absf(arc.apex_height - 3.42) <= .17, "target rise", arc.apex_height)
+		_check(absf(arc.apex_to_land_s - 33.5 / 60) <= .05, "target descent", arc.apex_to_land_s)
+		_check(absf(arc.recover_s - 13.0 / 60) <= .034, "target landing recovery", arc.recover_s)
 	for side in [-1, 1]:
 		var quiet: Dictionary = report["wall_slide%d_false" % side]
 		var held: Dictionary = report["wall_slide%d_true" % side]

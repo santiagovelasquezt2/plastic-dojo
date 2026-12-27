@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, fog_disabled;
 
 uniform float phase;
-// Bold console-style yellow-and-black radial starburst behind the winner so the
+// Bold yellow-and-black radial starburst behind the winner so the
 // spokes read crisply even over bright skies (Windmill, Glade).
 uniform vec3 ray_color : source_color = vec3(0.96, 0.90, 0.19);
 uniform vec3 gap_color : source_color = vec3(0.05, 0.035, 0.01);

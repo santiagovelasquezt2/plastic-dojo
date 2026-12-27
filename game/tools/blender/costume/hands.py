@@ -213,7 +213,7 @@ FIST_MESH = None
 
 def studs(g, hand):
     """Four square studs on the knuckle band. They are placed as fractions of
-    the icon's outline on screen, where reference shows them."""
+    the icon's outline on screen."""
     # The meshes are still in screen space; the grid undo sits on the object.
     points, faces = [], []
     for ob in hand:
@@ -281,7 +281,7 @@ def icon_hand(index, skin, style=''):
             made.append(sweep(g, 'Claw', mats['nail'], [(end[0], -.030, end[2]-.008, .0085, .005),
                 (end[0]+spread*.15, -.050, end[2]+.010, .0062, .004),
                 (end[0]+spread*.25, -.068, end[2]+.017, .0008, .0008)], steps=4, n=10))
-    for ob in made:                       # reference shows the thumb below, nearest the viewer
+    for ob in made:                       # thumb sits below, nearest the viewer
         ob.data.transform(Matrix.Diagonal((-1, 1, 1, 1)))
         ob.data.flip_normals()
         place(ob, aim((-.89, -.42, .16), (-.25, .62, .74)), grid_frame())
@@ -332,7 +332,7 @@ mirror('Hand_11', 'HandL', 'HandR')
 
 
 def glove_icon(piece):
-    """The reference icon: wrist knob up and left, a round mitt hanging low and
+    """The thumbnail icon: wrist knob up and left, a round mitt hanging low and
     right, and the thumb hooked over it with a narrow slot between."""
     g = group(piece, 'Icon')
     leather = material(piece+'Leather', '#7d3d2b', .32)

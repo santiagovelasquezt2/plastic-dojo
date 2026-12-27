@@ -224,7 +224,7 @@ func _struggles() -> void:
 	pair.map(func(node): node.free())
 
 
-## Reference 01:17.0: legs nearly straight with a staff in hand. The shaft comes up
+## Standing posture: legs nearly straight with a staff in hand. The shaft comes up
 ## in front of the chest on a sustained turn and settles again after it.
 func _staff_stance(facing: int) -> void:
 	var label := "staff facing %d " % facing
@@ -280,8 +280,8 @@ func _pose(fighter: Fighter, left: Vector2, right: Vector2) -> void:
 	await physics_frame
 
 
-## Reference 4FBm7 06:12.2-06:12.9, the fake crouch. In Free Pose the hips follow
-## the hands: .20 H (.34 m) down with both hands low, back up with them raised.
+## Free Pose dip: the hips follow the hands, .20 H (.34 m) down with both hands
+## low, back up with them raised.
 func _hand_dip(facing: int) -> void:
 	var label := "hand dip facing %d " % facing
 	var fighter := _spawn(0, facing)
@@ -336,7 +336,7 @@ func _wrist_gap(fighter: Fighter) -> float:
 	return at.call("LowerArmL").distance_to(at.call("LowerArmR"))
 
 
-## Reference 01:18.90-01:20.44. The right stick keeps steering the shaft on the run
+## Running staff steering: the right stick keeps steering the shaft on the run
 ## and in the air. The hands stay about .6 m apart and the trunk never lies back.
 func _staff_moving(facing: int) -> void:
 	var label := "staff on the move facing %d " % facing
@@ -463,7 +463,7 @@ func _staff_feet(facing: int) -> void:
 	await _hold_nothing()
 
 
-## Reference 01:18.90-01:20.45: belt height on the run, ribs in flight, hands apart
+## Staff flight posture: belt height on the run, ribs in flight, hands apart
 ## in flight. Holds after a turn round, a button swing and a fresh pickup. The gap
 ## printed here is the hidden physics arms; _staff_palms checks the drawn ones.
 func _staff_carry(facing: int) -> void:
@@ -533,7 +533,7 @@ func _staff_carry(facing: int) -> void:
 	await _hold_nothing()
 
 
-## The drawn arms are solved apart from the physics ones. Reference keeps the palms
+## The drawn arms are solved apart from the physics ones, keeping the palms
 ## .40 to .47 H (.68 to .80 m) apart whichever way the shaft points.
 func _staff_palms() -> void:
 	var arena = load("res://scenes/matches/glade_match.tscn").instantiate()

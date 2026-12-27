@@ -1,6 +1,6 @@
 extends RefCounted
-## Right-stick control of a held opponent. Reference twirls, lifts and slams the
-## captive with RS (docs/fp1224/stick-arms-grab-original-rules.md).
+## Right-stick control of a held opponent: twirls, lifts and slams the captive
+## with the right stick.
 ## In the tutorial clip (rACwTMDssIE 1:30) the captive passes in front of the
 ## carrier, from overhead down to the waist. The hands move it. It does not wheel
 ## round the carrier. So the stick is a place for the hands: a

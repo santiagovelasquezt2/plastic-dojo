@@ -1,6 +1,6 @@
 extends RefCounted
-## Indices follow the four-column grids in characters_tang_custom.md.
-## Empty entries are locks. Combine the revealed cells across R, C and V.
+## Four-column part catalog grids for the character editor.
+## Empty entries are locked slots.
 
 enum { HEAD, TOP, HANDS, LEGS, FEET, EYES, HAIR }
 enum { P1, P2, P3, P4, BAO }
@@ -124,7 +124,7 @@ static func visual_rig(base: int, parts: Array = [], selector := false) -> Node3
 	return model
 
 
-# Use the donor's actual socket positions. Bao's wrists and ankles are at
+# Use the donor's actual socket positions. Master Bao's wrists and ankles are at
 # different heights from P1–4. The receiving limb owns the joint transform.
 static func _replace(socket: Node3D, part: Node3D) -> void:
 	var joint := socket.transform

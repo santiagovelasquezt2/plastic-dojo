@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://b5q8ne8kuc8p"
-path="res://.godot/imported/bao.grunt_2.wav-41b57a84e5f238bcc2e4cbd204e68868.sample"
+path="res://.godot/imported/bao.grunt_2.wav-a482a9c249f6c8b13e6758a098e9459f.sample"
 
 [deps]
 
 source_file="res://assets/audio/voice/bao.grunt_2.wav"
-dest_files=["res://.godot/imported/bao.grunt_2.wav-41b57a84e5f238bcc2e4cbd204e68868.sample"]
+dest_files=["res://.godot/imported/bao.grunt_2.wav-a482a9c249f6c8b13e6758a098e9459f.sample"]
 
 [params]
 

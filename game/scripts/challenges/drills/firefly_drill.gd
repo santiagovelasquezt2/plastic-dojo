@@ -41,7 +41,7 @@ func _place(at: Vector3, size: int) -> void:
 	_frame()
 
 
-# Reference keeps every target in the picture (S 1395 s, W 1:18).
+# Keep every target in the picture.
 func _frame() -> void:
 	arena.camera.objectives.assign(targets.discs)
 

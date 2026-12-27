@@ -78,10 +78,9 @@ func _duel() -> void:
 				return
 	_check(a.grounded and b.grounded, "standing")
 	_check(a.bodies.size() == 11 and a.find_children("*", "Generic6DOFJoint3D", false, false).size() == 10, "articulation")
-	# Reference frames a pair of about 7 m at 9.5 m, 5.6 H (rACwTMDssIE 214.08 s:
-	# 7.18 m at 9.53 m; 5bfIZyc1oE0 362.0-363 s: 6.97 m at 8.4-9.0 m). The value
-	# here was 6.69 H: side padding that only the game had, never a reference shot.
-	_check(absf(camera.position.z / Fighter.H - 5.6) < 0.2, "reference duel spawn zoom")
+	# Frames a pair of about 7 m at 9.5 m, 5.6 H (down from an earlier 6.69 H
+	# side-padded value).
+	_check(absf(camera.position.z / Fighter.H - 5.6) < 0.2, "duel spawn zoom")
 	_check(absf(camera.position.x - 2.05 * Fighter.H) < 0.08, "camera center")
 
 	var start := a.pelvis.global_position.x
@@ -91,7 +90,7 @@ func _duel() -> void:
 	var walk := a.pelvis.global_position.x - start
 	_check(walk > 3.5 and walk < 4.1, "walk")
 	await _frames(30)
-	# The lens now starts at the reference 5.6 H, so it is nearer than that after
+	# The lens now starts at 5.6 H, so it is nearer than that after
 	# the approach. The window keeps its width of 0.3 H.
 	_check(camera.position.z / Fighter.H >= 5.25 and camera.position.z / Fighter.H < 5.55, "camera closes on approach")
 	var floor_y := a.pelvis.global_position.y

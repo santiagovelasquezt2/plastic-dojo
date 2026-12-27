@@ -242,7 +242,7 @@ static func _symbol(canvas: CanvasItem, c: Vector2, s: float, button: StringName
 			d.x = -d.x
 			canvas.draw_line(c - d, c + d, blue, stroke, true)
 		&"east":
-			# Soft red halo like the original console "Press O" prompt.
+			# Soft red halo around the Circle prompt.
 			var red := Color("ff2141") * tint
 			for i in 4:
 				var t := float(4 - i) / 4.0

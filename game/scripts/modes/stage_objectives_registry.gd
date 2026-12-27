@@ -1,5 +1,5 @@
 extends RefCounted
-## Objective geometry for the eight reference stages (GAP-278).
+## Objective geometry for all eight stages.
 ##
 ## Units: stage-local fighter heights, +Y up, Z = 0 is the fighting plane.
 ## Match world position = value * H. This is the unit of the mode GOALS and
@@ -15,12 +15,8 @@ extends RefCounted
 ##   koth_hills: {center (on the deck surface), half_extents (x = half strip,
 ##                y = hip tolerance, z = deck half depth), tilt (deck slope),
 ##                elevated_platform_name (collision node that carries it)}
-##   reference: {fish, hill, dodgeball}: false where reference dims the mode. Those
-##   stages still carry usable geometry, so no caller needs a default.
-##
-## Reference sources: research/09c-content-completeness.md (stage table) and
-## research/spec/stages_all.md (plate measurements). "Inferred" marks a
-## position that no capture shows.
+##   available: {fish, hill, dodgeball}: false where the stage dims the mode.
+##   Those stages still carry usable geometry, so no caller needs a default.
 
 const H := 1.70
 ## Opening radius of goal_basket.gd (1.1 m).
@@ -29,10 +25,10 @@ const BASKET_RADIUS := 1.1 / H
 const HILL_TOLERANCE := 0.25 / H
 
 const STAGES := {
-	# Dim CTF in reference. Hill on the high right branch. The basket keeps the
+	# CTF dimmed on Glade. Hill on the high right branch. The basket keeps the
 	# existing match placement above that branch.
 	&"Glade": {
-		"reference": {"fish": false, "hill": true, "dodgeball": true},
+		"available": {"fish": false, "hill": true, "dodgeball": true},
 		"fish_spawn": Vector3(0, 0.65, 0),
 		"baskets": [{"position": Vector3(1.46, 3.04, 0), "team": -1, "slot": 0,
 			"height_clearance": 0.64, "tilt": 0.0}],
@@ -44,7 +40,7 @@ const STAGES := {
 	# ItGUEhym2Q0: hill on the hanging beam. The CTF basket is Inferred: it
 	# hangs over the left rock ledge, with the fish on the right ledge.
 	&"StaringForest": {
-		"reference": {"fish": true, "hill": true, "dodgeball": true},
+		"available": {"fish": true, "hill": true, "dodgeball": true},
 		"fish_spawn": Vector3(5.6, 2.35, 0),
 		"baskets": [{"position": Vector3(-6.1, 3.65, 0), "team": -1, "slot": 0,
 			"height_clearance": 0.96, "tilt": 0.0}],
@@ -53,9 +49,9 @@ const STAGES := {
 			"tilt": 0.0, "elevated_platform_name": &"Beam"}],
 		"dodgeball_spawn": Vector3(0, 0.65, 0),
 	},
-	# 2jKRaqpi5BQ: side basket out of the right trunk. Hill is dim in reference.
+	# Side basket out of the right trunk. Hill is dimmed on Village.
 	&"Village": {
-		"reference": {"fish": true, "hill": false, "dodgeball": true},
+		"available": {"fish": true, "hill": false, "dodgeball": true},
 		"fish_spawn": Vector3(0, 0.73, 0),
 		"baskets": [{"position": Vector3(5.7, 2.7, 0), "team": -1, "slot": 0,
 			"height_clearance": 2.42, "tilt": PI / 2}],
@@ -67,7 +63,7 @@ const STAGES := {
 	# ML4cwbS-XUo: bowl high on the mill, in the sail sweep. The hill position
 	# is from qGP-nHIt2RE (central shelf).
 	&"Windmill": {
-		"reference": {"fish": true, "hill": true, "dodgeball": true},
+		"available": {"fish": true, "hill": true, "dodgeball": true},
 		"fish_spawn": Vector3(4.9, 4.0, 0),
 		"baskets": [{"position": Vector3(-1.6, 4.2, 0), "team": -1, "slot": 0,
 			"height_clearance": 0.69, "tilt": 0.0}],
@@ -79,7 +75,7 @@ const STAGES := {
 	# Low bowl at the far left of the dock. Hill on the balcony over the wheel.
 	# Fish on the upper right slats (W1).
 	&"WhaleRestaurant": {
-		"reference": {"fish": true, "hill": true, "dodgeball": true},
+		"available": {"fish": true, "hill": true, "dodgeball": true},
 		"fish_spawn": Vector3(4.6, 4.95, 0),
 		"baskets": [{"position": Vector3(-183.0 / 38, 21.0 / 38, 0), "team": -1, "slot": 0,
 			"height_clearance": 0.553, "tilt": 0.0}],
@@ -91,7 +87,7 @@ const STAGES := {
 	# Side basket high on the right, fish below it. Hill on the stone bridge.
 	# The ball starts on the bridge, clear of the pendulum (Inferred).
 	&"LionTemple": {
-		"reference": {"fish": true, "hill": true, "dodgeball": true},
+		"available": {"fish": true, "hill": true, "dodgeball": true},
 		"fish_spawn": Vector3(4.2, 0.6, 0),
 		"baskets": [{"position": Vector3(5.1, 4.6, 0), "team": -1, "slot": 0,
 			"height_clearance": 4.6, "tilt": PI / 2}],
@@ -101,10 +97,9 @@ const STAGES := {
 		"dodgeball_spawn": Vector3(0, 3.85, 0),
 	},
 	# 15XpiA3d4AU: net out over the left abyss, fish by the right tower.
-	# qrnCbBZ-pWc t=1830: hill on the left end of the upper right balcony.
-	# Dodgeball is dim in reference.
+	# Hill on the left end of the upper right balcony. Dodgeball is dimmed.
 	&"NinjaHideout": {
-		"reference": {"fish": true, "hill": true, "dodgeball": false},
+		"available": {"fish": true, "hill": true, "dodgeball": false},
 		"fish_spawn": Vector3(3.8, 3.1, 0),
 		"baskets": [{"position": Vector3(-6.3, 3.1, 0), "team": -1, "slot": 0,
 			"height_clearance": 3.1, "tilt": 0.0}],
@@ -114,9 +109,9 @@ const STAGES := {
 		"dodgeball_spawn": Vector3(0, 0.65, 0),
 	},
 	# Hill is the lit central lane, between the two benches. CTF and Dodgeball
-	# are dim in reference. That basket is Inferred, over the left house roof.
+	# are dimmed here. The basket sits over the left house roof.
 	&"CityPark": {
-		"reference": {"fish": false, "hill": true, "dodgeball": false},
+		"available": {"fish": false, "hill": true, "dodgeball": false},
 		"fish_spawn": Vector3(0, 0.65, 0),
 		"baskets": [{"position": Vector3(-4.7, 4.0, 0), "team": -1, "slot": 0,
 			"height_clearance": 1.51, "tilt": 0.0}],

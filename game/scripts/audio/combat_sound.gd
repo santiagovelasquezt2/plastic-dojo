@@ -135,9 +135,9 @@ func cue(kind: StringName, point: Vector3, f: Fighter = null) -> void:
 		&"ko":
 			# One knockout is one sound. The rays already send round.ko, the
 			# complete gesture (two contacts and a low roll), to the round mix
-			# from CombatVfx.trigger(). ko_hit, ko_rays and ball_ko are the SFX
-			# study's records of that same reference gesture, so they stay silent
-			# here. Only mark the tick: the finishing strike must not stack on it.
+			# from CombatVfx.trigger(). ko_hit, ko_rays and ball_ko cover that
+			# same finishing gesture, so they stay silent here. Only mark the
+			# tick: the finishing strike must not stack on it.
 			_ko_tick = Engine.get_physics_frames()
 			_ko_point = point
 
@@ -250,8 +250,7 @@ func _motion(f: Fighter, state: Dictionary) -> void:
 
 ## Steps, get-ups, loose-limb and loose-prop contacts. Each plays its own
 ## studied recording at the catalogue level, and never another event's
-## recording in its place. The footage study grades these rows C: reference
-## shows no sound of their own above the mix (rACwTMDssIE 1:33.5 limbs in a
+## recording in its place. These rows stay silent above the ambient mix.
 ## carry, 0:37.7 path steps). The bank keeps a C row silent until a listening
 ## review confirms it. Set audition_reserved to hear the candidates.
 func _detail(event: StringName, ctx: Dictionary) -> void:

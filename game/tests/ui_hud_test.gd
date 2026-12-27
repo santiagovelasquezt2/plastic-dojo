@@ -215,7 +215,7 @@ func _test_no_seat_prompts() -> void:
 	hud.controller.arena = seats
 	hud.controller.pause = Hud.Overlay.Pause.new()
 	hud.controller.add_child(hud.controller.pause)
-	# Reference shows no hint or join invitation over a live round.
+	# Show no hint or join invitation over a live round.
 	for step in ["reserved", "CPU", "vacant", "one player"]:
 		match step:
 			"CPU": seats.bot_seats = [1]

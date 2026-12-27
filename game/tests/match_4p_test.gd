@@ -35,7 +35,7 @@ func _run() -> void:
 	_duel_reference()
 	_brawl()
 	await _matrix()
-	_check(launches == 81, "27 reference pairs x 3 lineups")
+	_check(launches == 81, "27 available stage-mode pairs x 3 lineups")
 	print("[4P] %d Hz, %d full rounds, %d active four-seat ticks, mean %.3f ms/tick" % [
 			hz, launches, live_ticks, live_usec / maxf(1, live_ticks) / 1000.0])
 	if not failures:
@@ -46,11 +46,9 @@ func _run() -> void:
 # Measured from origin/main d8f3a9a, Glade at 16:9. Drive the actual pair
 # through guard hold, release, separation, jump, slam and recovery.
 # Ticks 30-180 are from the fp1224 camera lane 09.
-# - The slam at tick 114 no longer moves the lens. Reference has no impact shake
-#   (largest fast residual 0.96 px at 720p with no oscillator or decay,
-#   research/motion/camera_impact_shake/study.md; 4RphqKqOZOE 36.2-36.8 s).
-# - A wide pair is framed as at reference: the belts 67-76% of the width apart
-#   (rACwTMDssIE 214.08 s, 5bfIZyc1oE0 363 s and 376.68 s), not 54-59%, and a
+# - The slam at tick 114 no longer moves the lens (no impact shake;
+#   largest fast residual < 1 px at 720p with no oscillator or decay).
+# - A wide pair is framed with the belts 67-76% of the width apart, not 54-59%, and a
 #   jump opens the lens to scale 0.656 (rACwTMDssIE 214.95 s), not 0.54.
 const DUEL := {
 	0: Vector3(-1.785000205, 1.462000251, 8.908001900),
@@ -138,7 +136,7 @@ func _matrix() -> void:
 	menu.damage_scoring = true
 	for stage in menu.STAGES.size():
 		for game in menu.MODES.size():
-			# Reference fades five pairs. game_modes_test checks that they cannot be picked.
+			# Five stage-mode pairs are dimmed. game_modes_test checks that they cannot be picked.
 			if not menu.is_mode_available(stage, game):
 				continue
 			for count in range(2, 5):

@@ -118,8 +118,7 @@ func _cycle(path: String) -> void:
 
 	# A save rebuilds the older file. A slot that an earlier build wrote with
 	# a name and colour swatches keeps its parts and loses the rest: the
-	# reference editor has no name entry and no colour tab (cOZJkHw1MEw 515 s
-	# and 523 s).
+	# character editor has no name entry and no colour tab.
 	_go_to(editor, 2)
 	var older: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(store.slot_path(2)))
 	older["name"] = "Old Crane"

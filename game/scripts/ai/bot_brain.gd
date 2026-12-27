@@ -243,7 +243,6 @@ func _decide() -> void:
 	_select_target()
 	if target < 0:
 		# Every rival is beaten and waiting to return. Pace instead of freezing.
-		# Our own choice: no reference bot has been measured during this wait.
 		# The ball that beat the last rival is often still on its way back.
 		if _self.guarding:
 			state = &"Guard"
@@ -691,7 +690,7 @@ func _fight() -> void:
 			state = &"Meditate"
 			button = &"meditate"
 			return
-		# Reference pays 0.30 orb per hit, so two orbs are rare in a short bout.
+		# Strikes pay 0.30 orb per hit, so two orbs are rare in a short bout.
 		# Now and then spend a lone one on Firefly, the one-orb attack. The
 		# separate stream leaves every other choice of a seeded bot as it was.
 		if _self.chi == 1 and distance > 2.1 and distance <= 4.2 \

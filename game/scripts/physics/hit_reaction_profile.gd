@@ -5,11 +5,10 @@ extends RefCounted
 ## The only input is the contact: a point and an impulse. The head whip, the
 ## stagger, the knockdown and the tumble follow from momentum, balance and
 ## weaker motors. No pose is keyed and no damage number is read.
-## Reference evidence and derivations: docs/fp1224/cod27/10_hit_reactions.md
 
 enum Severity { NONE = -1, FLINCH, STAGGER, KNOCKDOWN, LAUNCH }
 
-# Fitted to reference footage.
+# Calibrated hit impulses.
 ## Impulse of one light punch, in N s. T 6603-6609: the head-to-belt line leans
 ## 25 degrees in six to eight ticks while both shoes stay down.
 const LIGHT_PUNCH := 15.5
@@ -24,7 +23,7 @@ const TURN_SPEED := 6.0
 ## belt 0.76 m behind its start and the fighter does not fall. A lower bound.
 const STRIDE := 0.76
 
-# Design values. Reference footage brackets the outcome, not the number.
+# Design values bracketing the target hit response.
 ## Half the length of a shoe, added outside the two sole centres.
 const SHOE := 0.09
 ## Sole grip in m/s of whole-body speed: friction 0.9 x 20 m/s2 for the six

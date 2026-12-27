@@ -35,8 +35,7 @@ func _contact(u: float, v: float, node: String, layer: int) -> void:
 func _geometry() -> void:
 	for x in [73, 102, 320, 475, 504]:
 		_contact(x, 325, "Floor", 1)
-	# Reference has no bench under the eaves (vI8rW2C8cbY 35 s; research
-	# city_park_1.jpg). The old seat line is open air above the paving.
+	# No bench sits under the eaves; the old seat line is open air above the paving.
 	for offset in [-14, 0, 14]:
 		for u in [87 + offset, 490 + offset]:
 			var seat := _point(u, 303)

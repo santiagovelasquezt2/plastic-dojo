@@ -7,7 +7,7 @@ var _visuals: Array[MeshInstance3D] = []
 var _base_scales: Array[Vector3] = []
 # Fragment scenes share immutable meshes. Identical names on different props
 # need not describe the same hull.
-# Review 97: curved pot halves read larger than the small chips (reference).
+# Curved pot halves read larger than the small ceramic chips.
 const CHIP_SCALE := .76
 const HALF_INDICES := [0, 4, 5]
 const HALF_SCALE := 1.24

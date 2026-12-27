@@ -1,6 +1,6 @@
 extends SceneTree
-## Challenge cameras (docs/fp1224/camera.md). Reference Survival and Acrobatics
-## track the player; Sharpshooter holds its wide shot. Walk P1 to both stage
+## Challenge cameras: Survival and Acrobatics track the player; Sharpshooter
+## holds its wide shot. Walk P1 to both stage
 ## ends and verify the live fighters and the lit Acrobatics lip stay framed,
 ## the lens moves without snaps, and nothing errors (Survival bot included).
 

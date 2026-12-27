@@ -51,7 +51,7 @@ void fragment() {
 }
 """
 
-# research/spec/frames/glade/02-basin-survey.jpg (console): the drum of the left
+# Basin survey: the drum of the left
 # hanging dummy has its ends at v 110 and 171.5 and its middle at u 145.5.
 # Through that lens (59.35 px for each fighter height on the lane; both deck
 # tips and the right dummy agree within 3 px) the model draws the drum 16 px
@@ -473,8 +473,8 @@ func _process(_dt: float) -> void:
 
 
 # The bank blur softens the ground in front of the lane. When the camera rises
-# with a jump the lane drops to the bottom of the frame, and console keeps the fighter
-# there sharp (qDTqTf1FLE8 2753-2767). Start the blur just below the lane.
+# with a jump the lane drops to the bottom of the frame, keeping the fighter
+# there sharp. Start the blur just below the lane.
 func focus_lane(camera: Camera3D) -> void:
 	var bank := camera.unproject_position(global_position + Vector3.UP * .18)
 	var height := get_viewport().get_visible_rect().size.y

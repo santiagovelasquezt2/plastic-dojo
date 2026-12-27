@@ -8,8 +8,7 @@ const Actions := preload("res://scripts/input/input_actions.gd")
 
 const BEARING_TOL := 25.0  # deg, hand against stick
 const PROP_TOL := 35.0  # deg, a load hangs off the palm
-# Reference feet drift under .15 H while the arms are driven (Free Pose film,
-# controls-truth.md 6). No film shows a pot being swung, so it borrows that.
+# Feet drift under .15 H while the arms are driven in Free Pose.
 const SLIDE := .15 * 1.70
 const HAND_SPEED := 15.0  # m/s; a snapped pose would cross the arm span in a tick
 const DIRECTIONS: Array[Vector2] = [Vector2.RIGHT, Vector2(0, 1), Vector2.LEFT,
@@ -558,8 +557,7 @@ func _state_trace(side: int, state: String, stick: Vector2) -> Array:
 	return trace
 
 
-# 3. RS changes nothing with empty hands (no reference source gives it a use there,
-# controls-truth.md 3), nor while the fighter cannot use the arms.
+# 3. RS changes nothing with empty hands, nor while the fighter cannot use the arms.
 func _ignored(side: int) -> void:
 	for state: String in ["idle", "punch", "hitstun", "down", "held"]:
 		var base := await _state_trace(side, state, Vector2.ZERO)

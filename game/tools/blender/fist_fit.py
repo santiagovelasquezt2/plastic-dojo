@@ -1,6 +1,6 @@
-"""Seat the reference-matched fist on a fighter rig. Shared by both character builders.
+"""Seat the sculpted fist on a fighter rig. Shared by both character builders.
 
-The shape lives in fist_retail.py alone. To swap it, replace that file with
+The shape lives in fist_shape.py alone. To swap it, replace that file with
 any module exposing build(side) -> [(verts, faces, '#hex', roughness)]: left
 hand hanging, origin at the wrist ball centre, +X away from the body, -Y to
 the front, -Z down, one unit per selector pixel. Its colours are ignored.
@@ -12,10 +12,10 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-import fist_retail
+import fist_shape
 
-YAW = math.radians(getattr(fist_retail, 'YAW', 15.0))
-BALL_R = getattr(fist_retail, 'BALL_R', 9.0)
+YAW = math.radians(getattr(fist_shape, 'YAW', 15.0))
+BALL_R = getattr(fist_shape, 'BALL_R', 9.0)
 THICK = .7  # Moulded relief of a covering above the skin.
 
 
@@ -37,7 +37,7 @@ def _full_glove(p):
 
 
 def _fingerless(p):
-    # Kaito. Wrist and back, cut on the diagonal from the thumb root down to
+    # Master Ren. Wrist and back, cut on the diagonal from the thumb root down to
     # the little finger. Every finger and the thumb base are bare.
     d, w, z = p.T
     return z - np.maximum(-23.9 - .6*d + .46*w, -33)
@@ -151,10 +151,10 @@ def fit(hand, side, scale, skin, cover='bare', cover_mat=None, ball_mat=None,
     """side is +1 for the left hand, -1 for the right. axis points up the forearm."""
     label = 'L' if side > 0 else 'R'
     ball_mat = ball_mat or skin
-    pieces = fist_retail.build('L', bony=bony)
+    pieces = fist_shape.build('L', bony=bony)
     balls = [p for p in pieces if np.linalg.norm(p[0], axis=1).max() < BALL_R*1.1]
     if len(balls) != 1:
-        raise ValueError('fist_retail.build() must return exactly one wrist ball')
+        raise ValueError('fist_shape.build() must return exactly one wrist ball')
     verts, faces = balls[0][:2]
     _object(hand, 'WristBall'+label, ball_mat, verts, faces, side, scale)
     _socket(hand, 'WristSocket'+label, socket_mat or ball_mat, axis, opening, scale)

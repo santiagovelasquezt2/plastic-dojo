@@ -6,16 +6,13 @@ const NAMES := ["Easy", "Normal", "Hard", "Expert", "Master Bao"]
 # Reaction in seconds, band in metres. Pace is the time between new
 # commitments in 30 Hz decisions. Linked attacks share one commitment.
 # Even Master Bao can hesitate, miss, drop guard or fumble a link.
-# Footage M 2900–2990 shows the Bao outfit on Hard. Expert and Master
-# Bao are local extensions of Hard, independent of costume or tutorial.
+# Expert and Master Bao extend Hard, independent of costume or tutorial.
 # Master Bao's guard trait (proactive cover chance) is .65, above Expert's .46:
 # its 0-.25 s block draw often parries, which ends an exchange early, so the
 # extra cover keeps its live guard time above Hard's under a masher.
-# See research/spec/bot_ai_footage_evidence.md for the measured exchanges.
-# Block is the reaction to each incoming strike in seconds, drawn per strike
-# (prototype aiNPCSettings minBlockReactionTime..maxBlockReactionTime). Easy
-# is NPCSimple 0.1-0.4 s and Hard is NPCHard 0.0-0.35 s. Normal sits between.
-# Expert and Master Bao narrow the Hard maximum (local extensions).
+# Block is the reaction to each incoming strike in seconds, drawn per strike.
+# Easy uses 0.1-0.4 s and Hard uses 0.0-0.35 s; Normal sits between.
+# Expert and Master Bao narrow the Hard maximum.
 const LEVELS := [
 	{reaction=.55, accuracy=.48, confirm=.24, pace=Vector2i(24, 39), guard=.15,
 		grab=.09, combo=2, props=.28, hesitate=.32, recovery=.52, band=Vector2(.61, 1.14), block=Vector2(.10, .40)},

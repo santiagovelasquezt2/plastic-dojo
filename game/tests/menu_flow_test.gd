@@ -275,7 +275,7 @@ func _main_menu(device: int) -> void:
 				_check(solo != null and solo.tutorial != null, "Tutorial runs straight from the Main Menu")
 				_tap("back")
 				await _frames()
-				# It currently lands on the Challenges menu first. Reference: UNKNOWN.
+				# Lands on the Challenges menu first.
 				if _solo() and _solo().menu.visible:
 					_check(_solo().menu.selection == 0, "Tutorial row focused after the lesson")
 					_tap("back")

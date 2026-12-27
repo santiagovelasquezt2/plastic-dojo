@@ -52,14 +52,14 @@ def finish(piece, g):
                 x, y = x+ELBOW[0], y+ELBOW[1]
         for ob in list(g[joint].children):
             if ob.name.startswith('Neck') and not ob.name.startswith('Neckline'):
-                continue                              # reference's icons stop at the collar
+                continue                              # icons stop at the collar
             copy = bpy.data.objects.new(ob.name, ob.data.copy())
             bpy.context.collection.objects.link(copy)
             copy.parent = icon
             for v in copy.data.vertices:
                 v.co.x += side*x*(.86 if joint != 'Torso' else 1)
                 v.co.z = v.co.z+y if ob.name.startswith('Collar') else min(v.co.z+y, .318)
-                # Reference's icons slope from the collar, taper to the waist and splay the arms.
+                # Icons slope from the collar, taper to the waist and splay the arms.
                 out, up = abs(v.co.x), v.co.z
                 if joint == 'Torso':
                     v.co.x *= 1-.13*(1-smooth(.02, .20, up))
@@ -676,7 +676,7 @@ top23()
 
 for root in [o for o in bpy.context.scene.objects if o.type == 'EMPTY' and o.name.endswith(('Torso', 'UpperArmL', 'LowerArmL'))]:
     print('[COSTUME] verts', root.name, sum(len(o.data.vertices) for o in root.children))
-# ---- Top_08 and Top_09: Bao's toggled jacket in yellow and black dyes
+# ---- Top_08 and Top_09: Master Bao's toggled jacket in yellow and black dyes
 
 def toggled(piece, cloth, dark, green, cord, bar, skin):
     g = begin(piece)

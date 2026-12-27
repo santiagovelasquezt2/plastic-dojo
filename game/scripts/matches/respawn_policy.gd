@@ -1,6 +1,6 @@
 extends RefCounted
-## Reference rules from a KO to the return to play. Pure: no nodes and no clock.
-## Measured on 15 returns in 5bfIZyc1oE0. One capture frame is one 60 Hz tick.
+## Rules from a KO to the return to play. Pure: no nodes and no clock.
+## One tick is 1/60 s at 60 Hz.
 ## Frames, methods, limits and open points are in
 ## docs/fp1224/cod27/08_respawn_invuln_timing.md.
 ##
@@ -19,7 +19,7 @@ const DODGEBALL_WAIT := 84
 ## Where the middle of the limp body appears. The points are fixed, in the air,
 ## above solid ground, and the same for all seats: P1 and P2 both return at the
 ## mill hub. They are not the start marks. x is read to about 0.2 H. y is our
-## surface plus the reference height above the surface, read to about 0.1 H.
+## surface plus the clearance height above the surface, read to about 0.1 H.
 const RETURN_POINTS := {
 	# Refill frames 4781, 5359 + 7050, 7622. A fourth point (3.43, 1.00), frame
 	# 5792, is above a fenced terrace that our stage does not have yet.
@@ -46,7 +46,7 @@ const HOLD := 9
 ## frame at which the bubble is almost gone.
 const PROTECTION := 30
 
-## Reference does not blink: the body is drawn in every frame. The only flash is one
+## Respawning fighters do not blink: the body is drawn in every frame. The only flash is one
 ## bubble. Frame, then light from 0 to 1. Linear between the entries.
 const BUBBLE_LIGHT: Array[Vector2] = [Vector2(2, 0), Vector2(6, .88), Vector2(9, 1),
 	Vector2(20, 1), Vector2(25, .75), Vector2(28, .4), Vector2(32, 0)]
@@ -76,8 +76,8 @@ static func return_points(stage: String, marks: Array[Vector3], unit: float) -> 
 	return points
 
 
-## One of the return points, each with the same chance. Reference has no "far from
-## the enemy" rule and no "away from the sails" rule: one fighter returned 1.6 H
+## One of the return points, each with the same chance. There is no "far from
+## the enemy" rule and no "away from the sails" rule: a fighter may return 1.6 H
 ## from the enemy, and three returned on the mill hub.
 static func pick_return_point(stage: String, marks: Array[Vector3], unit: float,
 		rng: RandomNumberGenerator) -> Vector3:

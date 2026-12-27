@@ -62,8 +62,8 @@ func _ready() -> void:
 		if piece.name in [&"grain", &"foliage"]:
 			mat.set_shader_parameter("gain", 255.0 / 128.0)
 		elif piece.name == &"upright":
-			# v17: the centre face reads the same brightness in the tight and wide plates
-			# (reference F3/F1 face ratio 1.2); the exposure lift stays on the other pieces.
+			# Keep the centre face at the same brightness in tight and wide shots
+			# (target F3/F1 face ratio 1.2); the exposure lift stays on the other pieces.
 			mat.set_shader_parameter("close_lift", 0.0)
 		elif piece.name == &"moss":
 			mat.set_shader_parameter("diffuse", 0.24)

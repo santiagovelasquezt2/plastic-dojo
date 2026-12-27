@@ -55,8 +55,7 @@ const SIDE_MARGIN_LIVE := 0.06
 const LAUNCH_RAMP_IN := 0.08
 const LAUNCH_RAMP_OUT := 0.40
 
-# Launch pull-back (reference Glade 5bfIZyc1oE0 hits at 366.33 s, 372.33 s and
-# 380.78 s): the 2P lens starts widening within two frames of a launching
+# Launch pull-back: the 2P lens starts widening within two frames of a launching
 # hit, before the victim has left the frame, and recovers over ~3 s. A
 # critically damped step of 0.34 ln-zoom at omega 5.5 reproduces the clean
 # take (-0.12 @ +0.2 s, -0.26 @ +0.4 s, bottom -0.37 @ +0.7 s); bigger
@@ -69,23 +68,21 @@ const BARRIER_OMEGA := 5.0
 # Fastest 2P pull-out while following a drop, in metres per second. Slower would
 # read calmer but loses a fast faller from the frame.
 const DROP_OPEN_SPEED := 34.0
-# Reference held openings (camera_footage_static.md): the outer belts of a 4P shot
-# fill 81-86% of the width.
+# Held openings: the outer belts of a 4P shot fill 81-86% of the width.
 const BRAWL_FILL := 0.84
 # Height a pair's shot keeps beyond the distance between the two belts: the
 # stacked 2P openings (5bfIZyc1oE0 70.5 s Ninja Hideout, 178.0 s Whale) and the
 # widest view of the tutorial jump (rACwTMDssIE 214.95 s, scale 0.656).
 const PAIR_PAD_Y := 1.6 * H
-# A KO'd fighter leaves the shot at once: the body is never followed (reference
-# 5bfIZyc1oE0 347.25 s, victim already out of frame; no zoom pulse at
-# 4RphqKqOZOE 36.2-36.8 s). Reference returns only the KO'd fighter, with no cut
-# (5bfIZyc1oE0 76.7-80.1 s). The shot is composed for the fighters in play from
+# A KO'd fighter leaves the shot at once: the body is never followed, with no
+# zoom pulse. Respawns return only the KO'd fighter, with no cut.
+# The shot is composed for the fighters in play from
 # the tick the cast changes; the difference eases out over this many seconds,
 # which with the zoom spring reframes a survivor in about two seconds
 # (5bfIZyc1oE0 114.8-117.0 s, scale 1.00 to 1.26).
 const CAST_EASE := 1.5
-# The springs answer a fighter who joins a running shot at once (reference has
-# him back in view 0.15 s after his bar refills, with no cut: 5bfIZyc1oE0
+# The springs answer a fighter who joins a running shot at once (back in view
+# ~0.15 s after respawn refill, with no cut).
 # 79.76-79.91 s). The visibility limit takes him on over the time the zoom-out
 # spring needs for 99% of a step: (1 + x) exp(-x) = 0.01 at x = 6.64.
 const JOIN_SECONDS := 6.64 / OUT_OMEGA
@@ -146,8 +143,7 @@ class Leaver:
 var objectives: Array[Node3D] = []
 ## Holds the authored opening shot of a 2P match until the match releases it.
 ## glade_match.gd sets it for the Glade duel only and releases it when a
-## fighter leaves the guard. Reference has no such special shot (5bfIZyc1oE0
-## 357.4-363.6 s: the usual spawn group shot, held until "Go!"). The recording
+## fighter leaves the guard. Standard play uses the usual spawn group shot, held until "Go!". The recording
 ## tools and their replay tests use the hold to keep a directed lens still, so
 ## the flag goes with the match intro wiring in the lane hook patch.
 var hold_opening := false
@@ -202,7 +198,7 @@ var _guard_blend := 0.0
 var _kick_age := INF
 var _kick_base := 0.0
 # Visibility-barrier push (extra dolly beyond the spring) is itself sprung so a
-# fast platform drop cannot snap the lens faster than the reference pull-out rate.
+# fast platform drop cannot snap the lens faster than the calibrated pull-out rate.
 var _barrier_dz := 0.0
 var _barrier_dv := 0.0
 var _barrier_latched := false
@@ -324,7 +320,7 @@ func arrived(seat: int) -> void:
 		_expected[seat].age = 0.0
 
 
-# Reference's first picture after the mode card is already the spawn group shot.
+# The first picture after the mode card is already the spawn group shot.
 # Cut directly to it before the first draw, then use the usual springs. Only
 # the Glade duel holds its authored lens.
 # Solo challenges also open on a cut to the player (force).
@@ -415,8 +411,8 @@ func follow_action(focus: Vector3, depth: float, dt: float, response := 6.0, kee
 	global_position = next
 
 
-## Reference has no impact shake: the camera_impact_shake study finds a fast
-## residual under one 720p pixel with no oscillator or decay, the same size as
+## No impact shake: the camera stays steady on strikes (sub-pixel residual,
+## no oscillator or decay).
 ## its compression and tracking noise. glade_match.gd still calls this on a pot
 ## break; it does nothing and goes with that call (see the lane hook patch).
 func shake_tier(_tier: StringName) -> void:
@@ -455,8 +451,7 @@ func launch_kick() -> float:
 
 
 ## Match end: the lens leaves the other fighters and closes on the winners,
-## with its usual springs. Reference does so from the moment the clock runs out
-## (4RphqKqOZOE 71.47-72.91 s; cOZJkHw1MEw 255.9-257.6 s) and after the last KO
+## with its usual springs, from the moment the clock runs out and after the last KO
 ## (5bfIZyc1oE0 346.9-348.4 s). There is no cut and no step in the zoom.
 func close_on(winners: Array) -> void:
 	_finalists = winners.duplicate()
@@ -468,7 +463,7 @@ func close_on(winners: Array) -> void:
 	_recast = _recast or _release > 0.0
 
 
-## Match end: the picture shown stays (reference 4RphqKqOZOE 72.907-73.374 s).
+## Match end: the picture shown stays held.
 func hold_winner() -> void:
 	_held = true
 	hold_opening = false
@@ -584,8 +579,8 @@ func _physics_process(dt: float) -> void:
 		else:
 			subject.joined += dt
 		if is_finite(subject.land_y):
-			# Reference does not move the shot when the fighter drops in: its goal
-			# is the place of return (cOZJkHw1MEw 107.53-107.93 s, distance
+			# Keep the shot steady when the fighter drops in: its goal
+			# is already the place of return.
 			# x1.000-1.002). The visibility limit below keeps the real body.
 			if (&"grounded" in fighter and fighter.grounded) or not (shares.has(seat) and _expected[seat].landing):
 				subject.land_y = INF
@@ -696,8 +691,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			# The place of return is a member of the cast from the tick it is
 			# known, and the shot goes there at OPEN_SPEED. So the shot is at
-			# rest when the fighter comes: reference does not move the lens at a
-			# return, near or far (cOZJkHw1MEw 107.53-107.93 s, distance
+			# rest when the fighter comes: do not move the lens at a return, near or far.
 			# x1.000-1.002; 1ueveCIqD-Q 36.4-38.2 s, a return across the
 			# stage, scale 0.985-1.00).
 			expecting = maxf(expecting, share)
@@ -792,8 +786,8 @@ func _physics_process(dt: float) -> void:
 		if live > 0:
 			_track(low, high, rise, fall, seats, dt)
 		else:
-			# Everyone is out: the shot stays where the last fighters were, as
-			# at reference 5bfIZyc1oE0 130.0-130.5 s, until one of them returns.
+			# Everyone is out: the shot stays where the last fighters were
+			# until one of them returns.
 			_track(_cast_low, _cast_high, 0.0, 0.0, _cast, dt)
 		_duel_blend = duel
 		_duel = duel > 0.0
@@ -875,7 +869,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 	var z_need := required
 	# During unlaunched 2P jumps, let dolly Z smoothly absorb top/bottom edge
 	# pressure before Y cushioning engages so the Y spring preserves its
-	# console-calibrated +150-217 ms vertical apex lag even in close duels.
+	# calibrated +150-217 ms vertical apex lag even in close duels.
 	if _guard and not _brawl and _launch_blend < 1.0:
 		var opt_y := global_position.y + v_offset
 		var req_top := (_safe_high.y - opt_y) / ((0.5 - _top_margin - 0.01) * aperture)
@@ -905,7 +899,7 @@ func _keep_in_view(dt: float = 1.0 / 60.0) -> void:
 		dolly = global_position.z + maxf(0.0, _barrier_dz)
 	elif _guard and not _brawl and dt > 0.0:
 		# A fast platform drop can move the visibility limit far faster than
-		# reference's measured pull-out rate. While a fighter is falling (and until
+		# the calibrated pull-out rate. While a fighter is falling (and until
 		# the lag has been absorbed) spring the barrier's own dolly push. Jumps
 		# and launches keep the exact limit so framing stays strict.
 		var goal := dolly - global_position.z
@@ -963,8 +957,8 @@ func _framing_distance(span: Vector3, count: int, aperture: float, aspect: float
 	var slope := minf(span.y * span.y / (0.7 * H), 0.35 * H)
 	var cut := _initialized and not _focus.is_finite() and not hold_opening
 	if count == 2:
-		# A pair's side padding follows its width alone, so the game frames a
-		# wide pair as the replays of the reference shots do.
+		# A pair's side padding follows its width alone, keeping wide pairs
+		# cleanly framed.
 		_padding = 1.0 - smoothstep(3 * H, 4.1 * H, span.x)
 	else:
 		if cut and group and _center.z > min_distance and not is_equal_approx(_center.z, min_distance):

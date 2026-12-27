@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://die8mw0cukam0"
-path="res://.godot/imported/tang_beard.png-a701b803c3a15c227800644ebc392357.ctex"
+path="res://.godot/imported/bao_beard.png-b325582f326a6405a33a9d4df77ec479.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/master_bao/textures/tang_beard.png"
-dest_files=["res://.godot/imported/tang_beard.png-a701b803c3a15c227800644ebc392357.ctex"]
+source_file="res://assets/characters/master_bao/textures/bao_beard.png"
+dest_files=["res://.godot/imported/bao_beard.png-b325582f326a6405a33a9d4df77ec479.ctex"]
 
 [params]
 

@@ -54,7 +54,7 @@ func _run() -> void:
 
 
 func _flash() -> void:
-	# Matches reference rACwTMDssIE 109.95s @ 60 fps (Reviews 89-91): ~11.5 F60 soft
+	# Target flash timing @ 60 fps: ~11.5 F60 soft
 	# orange-gold bloom wash bounded under 1.0 H (with lateral embers decaying after).
 	var fx: CombatVFX = VFX.instantiate()
 	root.add_child(fx)

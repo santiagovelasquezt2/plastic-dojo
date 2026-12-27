@@ -143,8 +143,8 @@ func _glow() -> void:
 					_check(absf(bounds.get_center().x - at.x) < .06, "socket-centred flash")
 		fx.advance(1.0 / hz)
 		_check(fx.mesh.get_surface_count() == 0, "no lingering geometry", cue)
-	# Review 104: the mid-air righting halo hugs the curled fighter (reference
-	# ~.55 H across) and is much softer than the ground ring. Same cue, airborne flag.
+	# The mid-air righting halo hugs the curled fighter (~.55 H across)
+	# and is much softer than the ground ring. Same cue, airborne flag.
 	var ground_widest := 0.0
 	fx.trigger(&"recovery_ring", at)
 	for i in 24 * step:
@@ -200,10 +200,10 @@ func _rises(facing: int) -> void:
 			if clip == Motion.PRONE and p1._motion.tick < 4:
 				_check(absf(angle_difference(last, p1.bodies.Torso.rotation.z)) < PI / 4, "no entry flip")
 		_check(clip == (Motion.PRONE if side < 0 else Motion.SUPINE), "physical orientation", clip)
-		# Non-sweep supine opens the reference ring at clip tick 3 (qDT 13993 / rACw 3832);
+		# Non-sweep supine opens the recovery ring at clip tick 3;
 		# prone knockdowns keep the ring ahead of the rise.
 		var ring_ok: bool = ring >= 0 and (ring >= enter and ring <= enter + 4 * step if clip == Motion.SUPINE else ring < enter)
-		_check(ring_ok and events.count(&"recovery_ring") == 1, "one reference-timed recovery halo", [clip, ring, enter])
+		_check(ring_ok and events.count(&"recovery_ring") == 1, "one timed recovery halo", [clip, ring, enter])
 		_check(p1.grounded and not p1.in_hitstun(), "standing")
 		lab.free()
 

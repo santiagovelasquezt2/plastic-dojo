@@ -1,7 +1,7 @@
 extends Node3D
 ## Local origin is the centre of the open rim. Positive Y faces the shooter.
 ##
-## Reference goals are one smooth cream bowl, upright on the Windmill and on its
+## Goals are one smooth cream bowl, upright on the Windmill and on its
 ## side on the Lion Temple wall and the Ninja Hideout cliff:
 ## - f7fM3VLyGVg 43 s and research frame 0015 (Windmill): thin rounded lip,
 ##   convex sides, flat base. Depth is 0.43 of the rim diameter and the base is

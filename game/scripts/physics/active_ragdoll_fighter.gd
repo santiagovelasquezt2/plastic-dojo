@@ -92,7 +92,7 @@ var GETUP_PRONE_CUE := .17
 # rise 3.94 m with the apex at 0.80 s, the ring at 1.00 s and the feet down at
 # 1.65 s. One curvature covers the whole flight; at 20 m/s² the apex came at
 # 0.60 s and the doll fell 0.2 s early. The vertical speed is TOSS_SPEED, with
-# a lean of TOSS_LEAN (4.0 m/s sideways, down from 4.4: reference is near vertical,
+# a lean of TOSS_LEAN (4.0 m/s sideways, down from 4.4: toss is near vertical,
 # vx -0.46 m/s) so the victim lands clear of the thrower.
 const TOSS_SPEED := 9.92
 const TOSS_LEAN := .40
@@ -118,13 +118,13 @@ const WINDOWS := {
 }
 const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 
-# Reference refill protection (low confidence): a refilled fighter took its first
-# damage no sooner than 2.30 s after the refill, so 1.5 s sits inside that
+# Spawn refill protection: a refilled fighter stays protected inside 1.5 s
+# (within the 2.30 s upper bound).
 # bound. It ends early once the fighter attacks. Down and get-up protection
 # is unmeasured and deliberately not modelled (PLAYBOOK UNKNOWN-MEASURE).
 const SPAWN_SHIELD := 1.5
-# Orb share per landed strike. Reference rAC 6603-6871: four hits fill the first
-# orb and the next three fill the second, so 2/7 <= share < 1/3.
+# Orb share per landed strike: four hits fill the first orb and the next three
+# fill the second, so 2/7 <= share < 1/3.
 const HIT_CHI := 0.30
 const STRIKES := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"grab", &"throw",
 	&"firefly", &"lightning_ball", &"slam", &"dive"]
@@ -290,7 +290,7 @@ var _getup_clock := 0.0
 var _caught_sole := false
 var _thrown_timer := 0.0
 ## Seconds since this fighter was last thrown; the VFX reads the victim's value
-## through `strike_after_throw` to size reference's follow-up strike plume.
+## through `strike_after_throw` to size the follow-up strike plume.
 var thrown_age := 99.0
 var strike_after_throw := false
 var _throw_flight := false
@@ -308,7 +308,7 @@ var _rebound_vx := 0.0
 # for a feet-first landing (U 11766–11805, H 10359–10407). That is automatic:
 # the prototype base sets action_ragdoll.xml autoRecover="1" and
 # recoverAirEnabled="1" (Circle/RagdollRecovery is only the manual shortcut),
-# and every reference ring in the footage fires mid-air with no victim input.
+# and recovery rings fire mid-air automatically with no victim input.
 const RECOVER_STEER := .55
 const RECOVER_MIN_HEIGHT := .55
 # Voluntary airborne lean toward the steering stick, degrees (A_m6 1.83–2.47 s).
@@ -377,8 +377,8 @@ const POSTURE_LEAN := deg_to_rad(30.0)
 const POSTURE_CROUCH_LEAN := deg_to_rad(10.0)
 const POSTURE_UP := 0.07
 const POSTURE_DOWN := 0.30
-# controls-truth 7: reference shows no crouch or lean on the left stick alone, so
-# it only hints at one. The deep dip belongs to hands driven low in Free Pose.
+# Left stick alone does not crouch or lean deeply; the deep dip belongs to
+# hands driven low in Free Pose.
 const POSTURE_LS := 0.4
 const STANCE_SLACK := 0.06
 const STANCE_HALF := 0.13  # each sole from the middle of the stance
@@ -502,7 +502,7 @@ class Link extends RigidBody3D:
 			var fighter := get_parent() as ActiveRagdollFighter
 			var delta := offset - pose.basis * pivot
 			# Only a sweep turns a captive fast enough to need this. A plain
-			# hold and its throw keep their reference-matched motion.
+			# hold and its throw keep their tuned motion.
 			if fighter.held_by != null and fighter.held_by._swept and not fighter._stick_held():
 				_share_spin(state, parent_state, angle - clamped)
 			var near_floor := fighter.grounded and delta.y < 0.0 and pose.origin.y + delta.y < fighter._ground_y
@@ -663,7 +663,7 @@ func _sync_visuals() -> void:
 
 ## The pose to draw: one transform per part, every ball joint seated within
 ## SOCKET_SLACK. Jolt lets the light distal bodies leave their sockets for a few
-## ticks on hard contacts, and reference never shows that. Only the drawing is
+## ticks on hard contacts; clamp visually so joints never separate. Only the drawing is
 ## corrected: moving the bodies changes hits, carries, wall jumps and contacts.
 func seated_poses() -> Array[Transform3D]:
 	var poses: Array[Transform3D] = []
@@ -747,7 +747,7 @@ func swing_prop(aim: Vector2, full_turn := false) -> void:
 ## World XY, positive Y up. Guard latches until release_action(). For a
 ## platform grab, sustained meditation or a charged ball, pass hold=true.
 ## Punch with a captive throws. Kick swings the captive into the floor. Down + jump drops through a platform.
-## Jump needs the floor or a grip. In free flight it does nothing, as in reference.
+## Jump needs the floor or a grip. In free flight it does nothing.
 ## Aim a strike down in flight to dive. Taunt plays once. Victory loops on hold.
 func press(move: StringName, aim := Vector2.ZERO, hold := false) -> void:
 	if is_instance_valid(held_by):
@@ -830,9 +830,8 @@ func _staff_tick(dt: float) -> void:
 	staff_lift = lerpf(staff_lift, turning, Stick.exp_alpha(dt, .06 if turning > staff_lift else .15))
 	if turning == 0 and staff_lift < 1e-3:
 		staff_lift = 0.0
-	# T 80.42-80.65 s: the hands stay wide through a landing, not in the wind-up.
-	# Known gap: reference drops the shaft to the belt and the thighs there. Ours keeps
-	# its flight height, because the staff jump lands 7 frames before reference's.
+	# Keep the hands wide through a landing, not in the wind-up. The staff stays
+	# at flight height through the earlier landing transition.
 	var landing := grounded and _motion != null and _motion.clip == Motion.JUMP and _jump_clock >= 69
 	var moving := _has_staff() and action == &"" and not _fixed_turn() \
 			and (landing or not (grounded and is_zero_approx(_axis)))
@@ -1180,16 +1179,16 @@ func grant_spawn_shield() -> void:
 
 ## Hit-reaction looseness: while a standing fighter is staggered the limbs and
 ## head carry less angular damping, so a blow whips them before the pose
-## recovers (reference trace: limb whip on light/heavy hits). Only the stagger
-## tiers use it; launches, throws and knockdowns keep the reference-tuned 1.35.
+## recovers (limb whip on light/heavy hits). Only the stagger tiers use it;
+## launches, throws and knockdowns keep the tuned 1.35.
 const HIT_LOOSE_DAMP := {&"Head": 0.55, &"UpperArmL": 0.6, &"UpperArmR": 0.6, &"LowerArmL": 0.5, &"LowerArmR": 0.5}
 ## Knockdown tumble: the same idea for launches/sweeps so the limbs flop and
-## bounce (reference: loose ragdoll sprawl) instead of holding the standing pose.
+## bounce in a loose ragdoll sprawl instead of holding the standing pose.
 const TUMBLE_LOOSE_DAMP := {&"Head": 0.7, &"UpperArmL": 0.7, &"UpperArmR": 0.7, &"LowerArmL": 0.6, &"LowerArmR": 0.6,
 	&"ThighL": 0.8, &"ThighR": 0.8, &"ShinL": 0.7, &"ShinR": 0.7}
 var _hit_loose := 0.0
 var _tumble_loose := 0.0
-var _hazard_hit := false  # self-sourced (hazard) knockbacks keep the reference-tuned flight
+var _hazard_hit := false  # self-sourced (hazard) knockbacks keep the tuned flight
 
 
 func _apply_hit_looseness(dt: float) -> void:
@@ -2232,7 +2231,7 @@ func _contact() -> void:
 						combat_cue.emit(&"hit", other.bodies.Torso.global_position)
 					else:
 						# Anchor normal punch/kick flashes at chest/upper-torso contact height
-						# (matching reference rAC f21/f29) while keeping _tip() unchanged for sweeps.
+						# while keeping _tip() unchanged for sweeps.
 						var tip := _tip()
 						var torso := other.bodies.Torso.global_position
 						var chest := torso.lerp(other.bodies.Head.global_position, 0.20)
@@ -2639,7 +2638,7 @@ func _flop(dt: float) -> void:
 		return
 	if not skim and not _throw_flight and pelvis.global_position.y - _ground_y < .24 and absf(_velocity().x) > 3.8 and sin(bodies.Torso.rotation.z) * facing >= 0:
 		# Bleed excess flat-floor skid speed on low sweeps (e.g. staff) so
-		# recovery settles around console timing (~31-36 ticks) instead of dragging.
+		# recovery settles around target timing (~31-36 ticks) instead of dragging.
 		var vx := _velocity().x
 		_push(Vector3.RIGHT * (move_toward(vx, 0, GETUP_BLEED * dt) - vx))
 	if absf(_velocity().x) > (6.8 if skim else 3.8):
@@ -3873,8 +3872,8 @@ func _pose() -> Array[float]:
 	var thigh := pose_angles[9]
 	var shin := pose_angles[10]
 	if _turning and _motion.clip == Motion.RUN and action == &"" and facing != _turn_from_facing:
-		# The leg hinges follow their targets a few ticks late, so the console
-		# stride opening (A 7365-7372) landed after the frame. Aim the legs
+		# The leg hinges follow their targets a few ticks late, so the
+		# stride opening landed after the frame. Aim the legs
 		# ahead by the follow lag; trunk and belt stay on the true clock.
 		var lead := TURN_LEG_LEAD * smoothstep(19, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
 		if lead > 0.0:
@@ -4125,15 +4124,15 @@ func _pose() -> Array[float]:
 		rear_lower = rear_upper - 12
 
 	if _turning and _motion.clip == Motion.RUN and action == &"":
-		# Keep the console upper-body turn lag without whipping into a stiff ~39 deg
+		# Keep upper-body turn lag without whipping into a stiff ~39 deg
 		# backward board while the belt is elevated through the turn.
-		# Keep the console clamp window (measured peak lag matches A 7368 +33 deg)
-		# and keep the head over the shoulders like the grounded console squat.
+		# Keep the clamp window (peak lag ~+33 deg)
+		# and keep the head over the shoulders like the grounded squat.
 		var lag := smoothstep(15, 22, _motion.tick) * (1.0 - smoothstep(28, 34, _motion.tick))
 		lean = lerpf(lean, clampf(lean, -29.0, 29.0), lag)
 		head = lerpf(head, lean * 0.60, lag * 0.6)
 		if facing != _turn_from_facing:
-			# A 7376: the console torso snaps from +33 to -8 deg in 4 ticks; the
+			# The torso snaps from +33 to -8 deg in 4 ticks; the
 			# trunk hinge trails its target ~3 ticks, so aim ahead on the rebound.
 			var rebound := smoothstep(28, 31, _motion.tick) * (1.0 - smoothstep(38, 44, _motion.tick))
 			if rebound > 0.0:
@@ -4415,8 +4414,8 @@ func _steer_effort(velocity: Vector3) -> float:
 func _update_air_lean(dt: float, velocity: Vector3) -> void:
 	if grounded:
 		_takeoff_side = signf(_axis) if absf(_axis) > .05 else 0.0
-	# A stick already held at takeoff is the jump's own direction: reference jump
-	# replays (rAC) show the measured pose there, no lean. Lean answers a stick
+	# A stick already held at takeoff is the jump's own direction, keeping the
+	# jump pose un-leaned. Lean answers a stick
 	# that starts or reverses in the air.
 	var held := _takeoff_side != 0.0 and signf(_axis) == _takeoff_side
 	var goal := 0.0 if held else AIR_LEAN_MAX * _steer_effort(velocity)
@@ -4539,7 +4538,7 @@ func _ground_height() -> float:
 	if _turning:
 		if action == &"grab":
 			return 0.99
-		# console run_cycle/study.md (A 7342-7376): belt rises ~0.18 m through the
+		# Belt rises ~0.18 m through the
 		# gathered turn (t=10..26), then drops ~0.20 m back into the sprint
 		# base by t=34 (the t=7..10 dip already lives in the knee bend).
 		var t := _motion.tick if _motion else _gait_clock

@@ -38,8 +38,8 @@ const SPIN := {
 	&"clay_pot": -6.8, &"gold_pot": -6.8, &"staff": -.84, &"fish": -8.0,
 	&"crate": -2.38, &"nunchaku": -14.49, &"shuriken": -43.0,
 }
-# Share of the way from the belt to the floor. In reference a pot .28 down gives a
-# back-fall (rAC 4015) and one .53 down a trip (rAC 3899). The cut is midway.
+# Share of the way from the belt to the floor: a pot .28 down gives a
+# back-fall and one .53 down a trip. The cut is midway.
 const TRIP_HEIGHT := -.4
 const POT_BOUNCE := .45
 const POT_FRICTION := .55
@@ -132,8 +132,8 @@ func _ready() -> void:
 	if kind == &"staff":
 		$Model.scale = Vector3(1, .86, .86)
 	if kind == &"clay_pot":
-		# Match console Glade backlit ceramic rim separation against the dark tree trunk
-		# (rAC f=3794–3802) without mutating the shared GLB material resource.
+		# Backlit ceramic rim separation against the dark tree trunk
+		# without mutating the shared GLB material resource.
 		var pot_mesh := $Model.get_node_or_null("Pot") as MeshInstance3D
 		if pot_mesh and pot_mesh.mesh and pot_mesh.mesh.get_surface_count() > 0:
 			if _clay_rim_mat == null:
@@ -955,7 +955,7 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 					var vfx_point := point
 					if kind in [&"clay_pot", &"gold_pot"]:
 						# Anchor pot shatter wash around victim torso/head (slightly toward
-						# the incoming pot side) to match reference rAC pot hit f29/f31.
+						# the incoming pot side).
 						var torso := target.bodies.Torso.global_position
 						var chest := torso.lerp(target.bodies.Head.global_position, 0.18)
 						var dx := clampf((point.x - chest.x) * 0.25, -0.14, 0.14)
@@ -995,8 +995,8 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3,
 			var transfer := clampf(absf(velocity.x) * mass * 1.8 / target._mass, .5, 3.5)
 			return target.receive_hit(_source, 10, Vector3.RIGHT * side * transfer, true, false,
 					ActiveRagdollFighter.HitTier.LIGHT, Vector3.ZERO, side * 4.25)
-		# Reference takes the target off its feet in all three clear throws. A pot at
-		# the knees trips it into a low tumble (rAC 3904). A higher one puts it on
+		# A thrown pot takes the target off its feet. A pot at the knees trips
+		# it into a low tumble; a higher one puts it on its back.
 		# its back (rAC 3801, 4019), as a direct throw does.
 		if tumble_on_hit or height < TRIP_HEIGHT:
 			return target.receive_pop(_source, 10, Vector3(side * 1.5, 2.45, 0), true)

@@ -56,7 +56,7 @@ func setup(stage_id: String, guide := false, track := false) -> void:
 	if stage_id != "glade" and ResourceLoader.exists(path):
 		stage.free()
 		stage = load(path).instantiate()
-		# Reference challenges pan and zoom with the player. Lessons and
+		# Solo challenges pan and zoom with the player. Lessons and
 		# Sharpshooter keep their fixed shots.
 		if track:
 			stage.get_node("Camera3D").set_script(CAMERA)

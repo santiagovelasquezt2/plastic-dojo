@@ -2,7 +2,7 @@
 
 Each mask is one moulded shell: an outline with eye holes, triangulated and
 lifted onto a face surface. ENV is the front envelope of the five editor heads
-(largest z over P1-P4 and Bao), so one mask clears every face.
+(largest z over P1-P4 and Master Bao), so one mask clears every face.
 """
 import sys
 from pathlib import Path
@@ -137,7 +137,7 @@ def line(parent, name, mat, zf, path, h=.0035, lift=.0012, depth=.0022, taper=Tr
 
 
 def icon(piece, yaw, keep=lambda p: True):
-    """Turned copy for the grid, which reference shows nearer three-quarter."""
+    """Turned copy for the grid, shown nearer three-quarter."""
     target = group(piece, 'Icon')
     for ob in list(bpy.data.objects[f'{piece}__Head'].children):
         copy = bpy.data.objects.new(ob.name, ob.data.copy())

@@ -271,8 +271,8 @@ func _check_flop_and_rises(side: int) -> Dictionary:
 		_check(rings.size() == 1, "single recovery ring", [name, side, rings])
 		_check(control > 0 and p2.grounded and not p2.in_hitstun(), "returns to grounded control", [name, side, control])
 		if name != "launch":
-			# Reference: the green ring opens at tick 3 of the face-up rise (T 13993 / rACw 3832),
-			# before the hips have left the dirt. Other knockdowns keep it ahead of the rise.
+			# The green ring opens at tick 3 of the face-up rise, before the
+			# hips have left the dirt. Other knockdowns keep it ahead of the rise.
 			var late_ring: bool = name in ["plain", "staff"]
 			var ring_ok: bool = enter > 0 and rings.size() == 1 and (rings[0] >= enter - 1.0 and rings[0] <= enter + 5.0 if late_ring else rings[0] < enter)
 			_check(ring_ok, "ring timing vs rise entry", [name, side, rings, enter])
@@ -283,7 +283,7 @@ func _check_flop_and_rises(side: int) -> Dictionary:
 		else:
 			_check(max_kL >= 50.0 and max_kR >= 50.0, "launch aerial knee curl (baseline hung one leg at 13-21 deg)", [side, max_kL, max_kR])
 		if name == "staff":
-			_check(rings.size() == 1 and rings[0] <= 46.0, "staff low-sweep settles near console timing", [side, rings])
+			_check(rings.size() == 1 and rings[0] <= 46.0, "staff low-sweep settles near target timing", [side, rings])
 			_check(control <= 94.0, "staff total recovery brisk", [side, control])
 		summary[name] = {
 			"ring": rings[0] if not rings.is_empty() else -1.0,

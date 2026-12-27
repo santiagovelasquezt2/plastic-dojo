@@ -4,10 +4,8 @@ extends RefCounted
 ## distance fields and a small stroke alphabet. No image or font asset is used
 ## for the badges.
 ##
-## Proportions and colours follow the reference footers in research/spec/frames/ui
-## (15, 16, 22, 24, 03, 08): a near-black moulded cap, a grey reflected rim on
-## top and a thin coloured symbol. Square does not appear in a colour footer, so
-## its pink is the standard console pad colour.
+## Proportions and colours use a near-black moulded cap, a grey reflected rim on
+## top and a thin coloured symbol, with pink for the PlayStation Square button.
 
 const PadGlyphs := preload("res://scripts/input/pad_glyphs.gd")
 
@@ -96,13 +94,13 @@ static func classify(device_name: String) -> StringName:
 	for token in ["xbox", "xinput", "x-input"]:
 		if text.contains(token):
 			return XBOX
-	for token in ["dualsense", "dualshock", "playstation", "sony", "ps5", "ps4", "console"]:
+	for token in ["dualsense", "dualshock", "playstation", "sony", "ps5", "ps4"]:
 		if text.contains(token):
 			return PLAYSTATION
 	return KEYBOARD
 
 
-## Accepts a footer action or a physical button. Reference builds show both face
+## Accepts a footer action or a physical button. Supports both face-button
 ## conventions, so the caller can swap Confirm and Back.
 static func action_button(action: StringName, swap_confirm_back := false) -> StringName:
 	match action:
@@ -351,7 +349,7 @@ class PromptBar:
 	# The outer script, loaded at run time to avoid a self-preload cycle.
 	const _PATH := "res://scripts/ui/pad_prompt_renderer.gd"
 	const AXIS_THRESHOLD := 0.5
-	# Ratios of the badge height, measured on the reference footers.
+	# Ratios of the badge height for footer prompt layout.
 	const LABEL_GAP := 0.40
 	const ITEM_GAP := 0.85
 	const LABEL_SIZE := 0.66

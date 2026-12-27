@@ -195,7 +195,7 @@ func _glade() -> void:
 
 # Hub-relative centres of the four drawn end bars, in the rotor's own frame:
 # the outermost vertices of the visible sail timber, one group per blade.
-# Reference plate research/spec/frames/glade/02-basin-survey.jpg (640 x 360).
+# Reference plate framing (640 x 360).
 # The lens follows from the two deck tips of that plate: 59.35 px for each
 # fighter height on the lane, lens at (0.178, 2.105, 9.62) fighter heights.
 const PLATE_LENS := Vector3(0.178, 2.105, 9.62)
@@ -220,8 +220,8 @@ func _drum_box(points: Array, from_row: float, to_row: float) -> Array:
 	return box
 
 
-# The two hanging dummies are drawn where the reference plate has them. Edges of
-# the reference drums, read from the luminance of the plate (strongest gradient,
+# The two hanging dummies sit at the calibrated screen coordinates. Edges of
+# the drums in the reference plate (strongest gradient,
 # 3-row mean). Left drum: top v 110, bottom v 171.5; middle u 144.7 at row 130
 # and u 146.1 at row 166, so u 145.5 at half height. Right drum: bottom v
 # 115.5; sides u 455.7 and u 488.0 in rows 102 to 110. The model has the left
@@ -279,7 +279,7 @@ func _dummies() -> void:
 	var middle: float = (top[0] + top[2] + bottom[0] + bottom[2]) * 0.25
 	_check("dummy/left_ends", absf(ends[1] - 110.0) < 2.5 and absf(ends[3] - 171.5) < 2.5, ends)
 	_check("dummy/left_middle", absf(middle - 145.5) < 2.5, middle)
-	# The same lens puts the right drum, which is not moved, on its reference
+	# The same lens puts the right drum, which is not moved, on its expected
 	# edges: 3.3 px to the right, with a lens that is good to about 2 px there.
 	var right_ends := _drum_box(right_drum, -INF, INF)
 	var right_bottom := _drum_box(right_drum, right_ends[3] - 12.0, INF)

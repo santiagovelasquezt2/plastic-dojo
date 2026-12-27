@@ -91,7 +91,7 @@ def carving(lean):
         ox, oy, scale, depth = 320+(ox-320)*k, 180+(oy-180)*k, scale*k, LEAN_DEPTH
     def point(u,v,d):
         if lean:
-            u *= .95  # v18: reference's tilted head is narrower
+            u *= .95  # v18: tilted head is narrower
         x = ox + scale*(u*cos(angle)-v*sin(angle))
         y = oy + scale*(u*sin(angle)+v*cos(angle))
         # The inward turn of the temple foreshortens the far jamb.
@@ -190,7 +190,7 @@ def carving(lean):
     for course in (-119,-111,-100):
         crown += 4*ridge(y-course,1.55)-2*ridge(y-course-2.1,1)
     if lean:
-        # Compact two-row carved frieze fitting inside console's exact height (-104..-85):
+        # Compact two-row carved frieze fitting inside the reference exact height (-104..-85):
         # lower vertical lotus-dentil row (-94..-85) + upper carved glyph cartouche row (-104..-94.5).
         dentil = 4.2*ridge(((x+3)%5.8)-2.9, 1.05)*ridge(y+89.5, 3.6)
         dentil += 3.0*ridge(y+85.8, 1.1) + 3.4*ridge(y+94.2, 1.15)
@@ -352,7 +352,7 @@ def carving(lean):
         power *= 1-.32*spot(0,3,18,5)-.24*spot(-9,18,7,6)
         power *= 1-.34*spot(-22,42,10,19)-.17*spot(3,46,14,4)
         power *= 1-.11*spot(2,14,4,8)
-        # v12: console's centre face has deeper relief shadow than flat key light gives:
+        # v12: the reference centre face has deeper relief shadow than flat key light gives:
         # stretch local contrast about the face's mid-tone and drop the flanks of the
         # nose and the underside of the lower lip into shade.
         power *= 1-.30*spot(-17,12,7,17)-.26*spot(18,10,8,15)-.40*ridge(lip-9.5,2.4)*ridge(x,20)
@@ -414,7 +414,7 @@ def carving(lean):
     filtered = smooth_band(np.minimum(power,180),1)
     grooves = filtered-smooth_band(filtered,3)
     power = np.where(ornament,.21*power+.79*filtered+.65*grooves,power)
-    # Deepen the dense baroque scrolls and match console's warm bronze luminance (p95 ~78).
+    # Deepen the dense baroque scrolls and match the reference warm bronze luminance (p95 ~78).
     jamb = (ax>87) & (y>-85)
     power *= 1-jamb*(.58*ridge(np.abs(sc_u)-2.5,1.8)*ridge(np.sin(y*.36),0.32)+.55*ridge(ax-88,1.2))
     jamb_scroll = (31*ridge(vine,1.35) + 25*ridge(vine2,1.25)
@@ -425,7 +425,7 @@ def carving(lean):
         # Deepen the shadowed inner ear recess while preserving the weathered outer lobe rim.
         ear_in = (x > 62) & (x < 87) & (ear < 0.78)
         power = np.where(ear_in, power*(0.40 + 0.34*ridge(ear-.66,.12)), power)
-        # Weather & darken the left archway scroll to match console's dimmer warmer bronze.
+        # Weather & darken the left archway scroll to match the reference dimmer warmer bronze.
         left_arch = (x < -48) & (y < -85)
         power = np.where(left_arch, power*0.74*(0.88 + 0.18*patina), power)
         # Sculpted thick lower lip & protruding chin boss catchlights (balanced, not white-hot).
@@ -490,7 +490,7 @@ def carving(lean):
         if joint == 35:
             seam -= 3.45*ridge(x,17)
         # Wider, softer beveled groove instead of razor-thin black pencil line.
-        power *= 1-(.37+.09*np.tanh(wear)+(.15 if not lean else 0))*ridge(seam,2.25)  # v18: deeper reference block seams
+        power *= 1-(.37+.09*np.tanh(wear)+(.15 if not lean else 0))*ridge(seam,2.25)  # v18: deeper block seams
         power += wet*ridge(seam-2.3,1.05)*(.17*power+7)
         power += wet*ridge(seam+2.5,1.05)*(.08*power+3)
     # Soft eroded vertical masonry grooves (matching block joints without darkening the brow).
@@ -588,7 +588,7 @@ def carving(lean):
         power += 63*spot(-33,-21,6,1.2)+57*spot(6,12,5,1.9)
         power += 53*spot(29,-44,7,1.25)+44*spot(7,42,4,1.3)
         power += .37*(power-smooth_band(power,5))
-        # v14: console's tilted face is greener with crisper carving; ours was already as bright.
+        # v14: the reference tilted face is greener with crisper carving; ours was already as bright.
     else:
         power *= 1-.23*spot(4,7,11,9)-.14*spot(25,6,15,8)
         power *= 1-.22*spot(-49,-18,12,40)-.17*spot(75,-5,16,38)
@@ -606,7 +606,7 @@ def carving(lean):
         power += 37*spot(38,-26,1.5,1.4)+29*spot(34,-23,1.6,2.2)
         power *= 1-.21*spot(1,47,12,4)-.26*spot(92,39,10,26)
     if not lean:
-        # v13: console's centre face is soft, low-resolution relief. Blend the
+        # v13: the reference centre face is soft, low-resolution relief. Blend the
         # pitted grit toward a wide-filtered copy so the nose block, cheeks
         # and lips read as rounded forms, and lift the mouth slit so the lips
         # separate by light as two lumps rather than one black bar.
@@ -625,7 +625,7 @@ def carving(lean):
         cheek = np.clip(1.25*spot(48,39,17,9),0,1)
         wide = smooth_band(smooth_band(power,4),4)
         power = power*(1-.8*cheek)+np.maximum(power,wide+10)*.8*cheek
-        # v18: reference's nostril and mouth crevices are deep shadow; the carved ear scroll on
+        # v18: nostril and mouth crevices are deep shadow; the carved ear scroll on
         # the right edge is soft, warm-lit relief rather than a starker concentric oval ring.
         power *= 1-.50*spot(9.5,25.5,4.6,2.6)-.50*spot(-9.5,25.5,4.6,2.6)
         power *= 1-.30*ridge(lip,1.5)*ridge(x,15)
@@ -636,7 +636,7 @@ def carving(lean):
     gold = smooth_band(np.minimum(power,176),1)
     gold += .32*(gold-smooth_band(gold,4))
     power = np.where(ornament,.76*gold+.24*power,power)
-    # v19: block-scale local contrast. Reference's stone faces swing from near-black crevices to
+    # v19: block-scale local contrast. Stone faces swing from near-black crevices to
     # yellow-green planes (F1 face std 24.8, F3 tilted brow 26.1); ours were evenly lit. Unsharp
     # against a wide blur (mean preserving), then restore the tilted brow's lost luminance.
     wide_mid = smooth_band(smooth_band(power,WIDE_STRIDE),WIDE_STRIDE)
@@ -656,7 +656,7 @@ def carving(lean):
         rgb += spot(-41,4,53,70)[...,None]*[3,5,6]
         # v15: F3 shows the tilted face brightly lit yellow-green; lift highlights.
         rgb += (.15*np.maximum(power-58,0))[...,None]*[.95,1.0,.38]
-        rgb *= (.935-.17*np.clip(spot(-34,34,62,52)+.6*spot(60,30,40,60),0,1))[...,None]  # v18 deeper shadow; v17: head is larger in F3 (nearer seat) so less dark gap; trim to reference mean
+        rgb *= (.935-.17*np.clip(spot(-34,34,62,52)+.6*spot(60,30,40,60),0,1))[...,None]  # v18 deeper shadow; v17: head is larger in F3 (nearer seat) so less dark gap; trim to target mean
     else:
         rgb += spot(-64,-111,18,29)[...,None]*[7,2,7]
         rgb += spot(72,7,13,46)[...,None]*[5,2,-4]  # v18: warm-lit ear scroll (was cool)
@@ -723,7 +723,7 @@ def carving(lean):
         (35,75,[left,-62,0,62,109])]:
         for a,b in zip(cuts,cuts[1:]):
             block(a,b,top,bottom)
-    # Broken upper row. On the tilted head, keep console's exact top silhouette (-104)
+    # Broken upper row. On the tilted head, keep the reference exact top silhouette (-104)
     # with both compact frieze rows (lower dentils + upper glyph cartouches) inside -104..-85.
     if lean:
         block(-98,0,-104,-85)
@@ -823,7 +823,7 @@ def timber():
               for t in np.linspace(0,1,35)],(15,16,10),12,1,-2.25,True,True,matte=True)
     # v19: +d is farther from the camera and cast() keeps the F1 screen position fixed, so the
     # far underside edge (never seen from the wide cameras) only moves the close F3 view. Pull it
-    # nearer so the F3 camera sees ~reference's thin underside band instead of a 12 px slab.
+    # nearer so the F3 camera sees a thin underside band instead of a 12 px slab.
     FAR_BOTTOM = 7
     rows = []
     timber_rng = random.Random(91)
@@ -847,7 +847,7 @@ def timber():
             if j>=3:
                 c = tint((c[0]*.92,c[1]*1.14,c[2]*.96),.84+.42*abs(x-293)/79)
                 if j in (3,4,5):
-                    # v11b: lift the visible front face to console's dull warm brown.
+                    # v11b: lift the visible front face to the reference dull warm brown.
                     c = (c[0]*2.25,c[1]*1.75,c[2]*1.55)
             light = (0.94 if j<3 else 0.96)*k*timber_rng.uniform(.74,1.12)
             # Keep the front and back sections in order around the chipped end.
@@ -860,7 +860,7 @@ def timber():
     for i in (0,-1):
         cap = rows[i]
         quad([cap[j][0] for j in (0,2,5,7)],(9,9,7))
-    # v15: reference shows a thin lit stone ledge just under the beam's lower edge.
+    # v15: thin lit stone ledge just under the beam's lower edge.
     ledge_rng = random.Random(15)
     xs = list(range(264,368,6))
     rows = []
@@ -890,7 +890,7 @@ def stairs():
     def place(i,t):
         return (rear[i]+(front[i]-rear[i])*t,top[i]+(bottom[i]-top[i])*t,76-t*39+fan[i])
     def stone(i):
-        # Grungy, weathered desaturated greenish-slate matching console's luminance (p95 ~56).
+        # Grungy, weathered desaturated greenish-slate matching the reference luminance (p95 ~56).
         return tint((53,61,51),[.46,.52,.59,.68,.92,1.02,.88,.63][i])
     for i in range(len(rear)-1):
         for step in range(3):
@@ -1086,7 +1086,7 @@ def basin():
     quad([cast(x,y,d) for x,y,d in [(432,324,23),(449,304,22),(460,315,17),(458,327,15)]],
          [(18,17,13),(32,31,25),(12,11,8),(8,8,6)])
     # Thick, heavily shadowed gnarled roots hugging the deck and moss bank.
-    # Includes console's broad stubby dark root curling onto the right edge of the deck.
+    # Includes the reference broad stubby dark root curling onto the right edge of the deck.
     root_specs = [
         (3.4, [(131,277,6),(144,282,-5),(151,289,-11),(157,294,-16),(158,300,-21),
                (155,305,-25),(154,310,-31),(160,315,-36),(168,320,-42)]),
@@ -1104,7 +1104,7 @@ def basin():
         (2.2, [(228,305,2),(236,305,1),(242,302,1),(249,308,0),(263,311,-1)]),
     ]
     for width, path in root_specs:
-        # v13: console's right-hand root is a thin, dark matte grey-brown stub with a
+        # v13: the reference right-hand root is a thin, dark matte grey-brown stub with a
         # pointed tip lying at the deck foot, not a broad lit olive limb.
         right_root = path[0][0] > 300
         if right_root:
@@ -1142,7 +1142,7 @@ def boulder(x,y,d,w,h,col,rim=0):
         ]):
             row = []
             for j, (rx, rz, lift) in enumerate(ring_pts):
-                # Tilt the upper ridge down-right like console's faceted bottom-right slabs.
+                # Tilt the upper ridge down-right like the reference faceted bottom-right slabs.
                 px = x + w * rx * sc + h * (0.14 if i >= 2 else -0.08)
                 py = y + h * (y_off + 0.14 * rx - 0.18 * lift * (1.0 - i / 4.0))
                 p = cast(px, py, d)
@@ -1151,7 +1151,7 @@ def boulder(x,y,d,w,h,col,rim=0):
                 facing = max(0.0, -0.72 * rx - 0.55 * rz + 0.25)
                 if i <= 1:
                     c = tint(col, shade * (0.72 + 0.55 * facing))
-                    # v14: console's rocks are rounder purple-grey with a warm top rim-light.
+                    # v14: the reference rocks are rounder purple-grey with a warm top rim-light.
                     # v15: neutral cool charcoal (not lavender) with a crisp pale top rim.
                     c = (c[0]*.88, c[1]*.88, c[2]*.88)
                     top = max(0.0, -rz) ** 2.4 * (1.7 if i == 1 else .8)
@@ -1239,9 +1239,9 @@ def background():
     color *= (1-.16*bell(u,v,225,140,28,18))[...,None]
     color += bell(u,v,278,28,79,41)[...,None]*[10,11,5]
     # v11b: kill the flat pale glow wall above the beam and the valley glow's upward tail
-    # left of the pale trunk (console L~9 at x 210-238, L~15-25 at x 270-350, y 55-75).
+    # left of the pale trunk (reference L~9 at x 210-238, L~15-25 at x 270-350, y 55-75).
     color *= (1-.60*bell(u,v,305,63,82,15)-.66*bell(u,v,222,64,20,15))[...,None]
-    # Two narrow backlit streaks glimpsed through the leaves (console L~35-42).
+    # Two narrow backlit streaks glimpsed through the leaves (reference L~35-42).
     color += (bell(u,v,292,70,13,3.5)+.8*bell(u,v,311,59,5,4))[...,None]*[15,16,8]
     # Two sheared layers of rolling mist catch the green light. Use the
     # broad bank to warp the fine wisps so their outlines coil together.
@@ -1313,7 +1313,7 @@ def background():
             tube([(bx + side*reach*t, 270 + 29*t + 2.2*sin(t*4), bd - 5*t,
                    3.5*(1 - .62*t), .82 - .32*t) for t in (0, .25, .55, .8, 1.0)],
                  bc, 9, 1, -1.6, True, misty=True)
-    # Right mist-gap trunk: exact console X alignment (center x=505 at y=215, gentle leftward lean)
+    # Right mist-gap trunk: exact reference X alignment (center x=505 at y=215, gentle leftward lean)
     # with textured dark mossy bark (no harsh specular highlight shifting its silhouette).
     tube([(512,294,130,15.5,.44),(512,269,130,11.0,.50),(511,255,131,9.5,.56),
           (510,240,131,9.4,.68),(507,220,131,9.3,.92),(505,205,131,9.6,.94),
@@ -1335,7 +1335,7 @@ def background():
     tube([(101,237,45,1.3,.45),(101,219,45,2.3,.86),(102,207,45,1.4,.47),
           (106,193,78,.2,.2)],(106,77,50),8)
     # Recessed dark rock base behind the translucent right ground-fog wisp
-    # (removed the bulky foreground dark blobs that hid console's pale milky fog curl).
+    # (removed the bulky foreground dark blobs that hid the reference pale milky fog curl).
     boulder(512,288,48,14,14,(22,26,20),-.6)
     # Two glowing white eyes peeping through the right canopy (crisper & brighter)
     # beneath a dimly lit diagonal branch ridge.
@@ -1425,7 +1425,7 @@ def canopy():
         return ((u0, v0), (u0+0.5, v0), (u0+0.5, v0+0.5), (u0, v0+0.5))
 
     # Main canopy masses:
-    # - Semi-dense dark interior cores matching console's ~38% <10L pixel floor + subtle olive interior depth.
+    # - Semi-dense dark interior cores matching the reference ~38% <10L pixel floor + subtle olive interior depth.
     # - Airy lacy alpha-masked leaf clusters strictly along outer margins/overhangs (left valley, crown, right clearing).
     for x,y,w,h,d,c,layers,dense in [
         # Left canopy interior core (dense dark with subtle olive depth) + lacy outer edge over misty valley
@@ -1515,7 +1515,7 @@ def canopy():
           (650,58,63,14,.88),(677,12,63,26,.76)],(12,13,10),12,1,-1.6,True)
     tube([(586,88,65,3.8,.62),(609,77,65,2.6,.82),(633,61,65,1.4,1.05)],(72,78,30),9)
 
-    # v15: reference's red eyes are a soft, blurred crimson glow sunk inside dense
+    # v15: red eyes are a soft, blurred crimson glow sunk inside dense
     # foliage. Smooth radial vertex falloff (no hard slit edges), set behind the
     # near leaf cards (d 36..47) so the foliage occludes parts of the glow.
     for x,y,slope,hw,hh,bars,amp in [(149,122,.25,11.5,4.2,5,1.25),(446,163.5,-.18,8.0,4.2,4,1.1)]:
@@ -1535,7 +1535,7 @@ def canopy():
 def flowers():
     # Matte, dusty-violet woodland blossom clusters (no glossy white specular dots).
     for x,y,s,k,stem in [(116,239,.80,0.78,-11),(131,252,.58,0.74,-8),
-                         (581,208,.78,.42,24),(571,224,.76,.40,30)]:  # v19: smaller, dimmer, stems lean down-right like reference F1/F2
+                         (581,208,.78,.42,24),(571,224,.76,.40,30)]:  # v19: smaller, dimmer, stems lean down-right
         base = 273 if x<200 else 241
         tube([(x+stem*t,y+(base-y)*t,32,1.13-.49*sin(pi*t),.88)
               for t in (0,.21,.46,.83,1)],(29,28,21),7)

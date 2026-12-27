@@ -1,5 +1,5 @@
 extends SceneTree
-## The shipping scene enforces the reference stage x mode matrix (GAP-275).
+## The shipping scene enforces the stage x mode matrix.
 ## Boots res://scenes/main.tscn and drives Level Select and Mode Select with
 ## pad events.
 const MAIN := preload("res://scenes/main.tscn")
@@ -11,7 +11,7 @@ const UP := JOY_BUTTON_DPAD_UP
 const ACCEPT := JOY_BUTTON_A
 const CANCEL := JOY_BUTTON_B
 const PAD := 0
-# Menu mode indices per menu stage, written out from the reference Level screen.
+# Menu mode indices per menu stage for the Level Select screen.
 const ALLOWED := [[0, 1, 2, 3], [0, 1, 2, 3], [0, 1, 3], [0, 1, 2, 3],
 		[0, 2, 3], [0, 1], [0, 1, 2, 3], [0, 1, 2]]
 

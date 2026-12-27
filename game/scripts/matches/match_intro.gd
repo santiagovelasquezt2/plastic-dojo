@@ -1,5 +1,5 @@
 extends Camera3D
-## Introduces each fighter before "Go!", as reference 4RphqKqOZOE 0-12 s does.
+## Introduces each fighter before "Go!".
 ## The arena camera keeps tracking underneath, so play resumes on its own shot.
 
 signal finished
@@ -22,7 +22,7 @@ const POSE_FROM := 0.5
 const POSE_TO := 1.85
 const POSES := [[Vector2(120, -120), Vector2(150, -60)], [Vector2(90, -90), Vector2(60, -60)],
 		[Vector2(130, -60), Vector2(60, -130)], [Vector2(150, -150), Vector2(120, -120)]]
-const CALLS := [&"intro.hip", &"intro.mask_growl", &"intro.trill", &"intro.chatter"]
+const CALLS := [&"intro.fen", &"intro.mask_growl", &"intro.trill", &"intro.chatter"]
 
 var arena: Node
 var age := 0.0

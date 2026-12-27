@@ -28,7 +28,7 @@ const SIZE := Vector2(1280, 720)
 const CASE := preload("res://scenes/ui/case.png")
 const REWARDS := [
 	["Master Bao Action Figure", "Master Bao Fishing Garb", "Master Bao's Finery"],
-	["Blue Ninja Gear", "Master Kaito Black Outfit", "White Ninja Gear"],
+	["Blue Ninja Gear", "Master Ren Black Outfit", "White Ninja Gear"],
 ]
 const REWARD_PARTS := [[0, 5], [1, 8], [1, 9], [0, 7], [], []]
 # The original spaces its footer prompts in fixed columns. Left edge of each

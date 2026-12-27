@@ -44,8 +44,8 @@ const OUTLINE_SHADE := .22
 const PRONG_DEPTH := [.3, .6]
 ## Lit outline 0.28 to 0.35 H high in those frames. Its base is on the deck, in
 ## front of the fighters and behind the edge strip (1ueveCIqD-Q 73 s: base
-## 0.13 H below the feet line and 0.2 H above the strip). No reference frame has
-## a limb over the emblem: it stands clear of a posed leg, 0.18 m from the strip.
+## 0.13 H below the feet line and 0.2 H above the strip). Keep limbs clear
+## of the emblem: it stands clear of a posed leg, 0.18 m from the strip.
 const EMBLEM_AT := Vector3(0, 0, 0.45)
 const EMBLEM_HEIGHT := 0.53
 ## Crowns: the same glyph at half the size of the emblem (12 against 24 px at

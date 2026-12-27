@@ -281,10 +281,9 @@ func _wait_for_rematch(old_arena: Arena) -> Arena:
 	return host.get_node_or_null("GladeMatch") as Arena
 
 
-## Reference puts the 4-well Select Character card between the Rules card and the
-## match (BACKLOG GAP-050; I1-dojo-menus-014..019). Guests press Confirm to join,
-## Dummy AI fills CPU wells, each human confirms into a fighting stance, then
-## PRESS START launches.
+## Select Character puts the 4-well card between the Rules card and the match.
+## Guests press Confirm to join, Dummy AI fills CPU wells, each human confirms
+## into a fighting stance, then PRESS START launches.
 func _select_characters(host_id: int, guests: Dictionary, tiers: Dictionary) -> Arena:
 	var selector = host.selector
 	_check(selector != null and selector.is_visible_in_tree() and not menu.visible, "Select Character open after Rules")
@@ -511,7 +510,7 @@ func _flow_match_and_settings() -> void:
 						"returned to main menu")
 
 			# Settings -> Adjust Screen (overscan 0%..10%) -> back to Main menu.
-			# The Main Menu has 5 console lines; from cursor 0 UP wraps to the last
+			# The Main Menu has 5 lines; from cursor 0 UP wraps to the last
 			# line, OPTIONS, which opens the settings panel.
 			_tap(lead_re_id, UP) # wraps from 0 -> 4 (OPTIONS)
 			_check(title.cursor == Front.Title.Item.OPTIONS, "cursor on OPTIONS")
@@ -617,9 +616,8 @@ func _flow_three_players_and_twins() -> void:
 		await _teardown_main()
 
 
-## Flow 2b: Select Character starts AI Setup
-## at None (I1-dojo-menus-019), keeps PRESS START hidden with one locked human,
-## and Back returns cleanly to the Rules sheet.
+## Flow 2b: Select Character starts AI Setup at None, keeps PRESS START hidden
+## with one locked human, and Back returns cleanly to the Rules sheet.
 func _flow_select_character_defaults() -> void:
 	context = "select_character_defaults"
 	await _boot_main()
@@ -949,7 +947,7 @@ func _flow_host_loss_and_title_reset() -> void:
 			var full_ov = full_arena.hud.controller
 			_tap(0, START) # PS5 P2 opens Pause/Options
 			_check(paused and full_ov.visible, "P2 paused 4-human match")
-			_tap(0, DOWN) # 4 console items: Resume, Controls, Record, End Session
+			_tap(0, DOWN) # 4 pause items: Resume, Controls, Record, End Session
 			_confirm(0) # Controls -> Main Controls
 			_check(full_ov.settings.visible and full_ov.settings.controls, "Main Controls opened from Pause")
 			_tap(0, RIGHT)

@@ -362,7 +362,7 @@ KNEE_X = 21
 def cuff_mouth(lower, rim, x, y, outer, inner, warp, depth=13, hollow=None):
     """A thin rolled rim around a dark hollow, with the forearm peg inside.
 
-    Reference Kaito at cOZ 50.0 s: rim 3-4 units, mouth 24 across, wrist 16.
+    P4 cuff profile: rim 3-4 units, mouth 24 across, wrist 16.
     """
     loft(lower,'CuffRim',rim,[(y-3,outer-.9,outer-.9,x),(y-.6,outer,outer,x),(y+.6,outer-.1,outer-.1,x),
          (y+1.1,(outer+inner)/2,(outer+inner)/2,x),(y+.5,inner,inner,x),(y-1.6,inner-.2,inner-.2,x)],
@@ -654,14 +654,14 @@ def jacket():
 
 
 def make_fist(hand,s,x,y):
-    """Reference-matched fist with its own wrist ball. fist_fit places the mesh.
+    """Sculpted fist with its own wrist ball. fist_fit places the mesh.
 
     The black jacket and Master Mei are bare-handed. The red mask wears a
-    black glove over a bare ball, thumb and fingertips. Kaito's fingerless
+    black glove over a bare ball, thumb and fingertips. Master Ren's fingerless
     glove also covers the ball.
     """
     cover = ('bare','full_glove','bare','fingerless')[slot-1]
-    # Kaito's knuckles are cooler than the face paint.
+    # Master Ren's knuckles are cooler than the face paint.
     bare = material('HandSkin','#b5886a',.427) if slot == 4 else skin if slot == 2 else mitt
     fist_fit.fit(hand,s,SCALE,bare,cover,mitt,mitt if slot == 4 else bare,
                  axis=centers[hand.parent]-centers[hand])
@@ -987,7 +987,7 @@ def blonde_hair():
 
 
 def wrap_edge(t):
-    """Angle of Master Mei's skirt edge, t from obi to hem. Traced on G 34."""
+    """Angle of Master Mei's skirt edge, t from obi to hem."""
     return float(np.interp(t,[0,.3,.5,.62,.73,.87,1],[-.6,-.6,-.43,-.24,-.05,.1,.17]))
 
 
@@ -1204,7 +1204,7 @@ def alternate_arm(s,side):
             return u*scale-2.06*s,v-.29*s*u+.57*sin(a*4),z*scale+cos(a)*1.48*sin(5*a+.134*v*s)
         loft(lower,'Bell',shell,[(219.5,8.2,8.2,51*s),(222,9.8,9.8,51.5*s),
              (233,11.3,11.3,54*s),(246,15,15,x),(249.4,15.3,15.3,x)],2,24,bias,caps=(0,))
-        # Cream piping on Kaito. Master Mei's mouth turns in without a trim.
+        # Cream piping on Master Ren. Master Mei's mouth turns in without a trim.
         # 4FB 1070 s looks into her sleeve: a dull teal lining.
         cuff_mouth(lower,edge if slot==4 else shell,x,251,15.6,12.2 if slot==4 else 13.4,bias,
                    hollow=None if slot==4 else material('SleeveLining','#46605c',.5))
@@ -1237,8 +1237,8 @@ def alternate_leg(s,side):
             if pink:
                 ridge *= .3
             if slot == 4:
-                # Kaito's trousers hang in long, shallow vertical creases.
-                # Reference shows two or three per leg and a short diagonal at the crotch.
+                # Master Ren's trousers hang in long, shallow vertical creases.
+                # Two or three creases per leg and a short diagonal at the crotch.
                 ridge = .16*ridge + .72*sin(5*a+1.7*s+.022*y)*max(0,cos(a))**.5
                 ridge += .6*sin(3*a-.12*y*s)*exp(-((y-272)/11)**2)
                 ridge += .45*sin(8*a+.32*y*s)*exp(-((y-360)/12)**2)
@@ -1728,7 +1728,7 @@ for build in args.slots:
     raven = material('Hair', '#1c1009' if slot == 1 else '#200e08', .49 if slot == 1 else .501)
     lock = material('HairHigh', '#1a100b' if slot == 1 else '#1d0c07', .398 if slot == 1 else .452)
     coat = material('Jacket', ('#100a09','#b21211','#a3465e','#193ec4')[slot-1], (.391,.386,.468,.4)[slot-1])
-    # G 34: Master Mei's sleeves are a redder plastic than her rose bodice.
+    # Master Mei's sleeves are a redder plastic than her rose bodice.
     silk = material('Jacket','#b44346',.44)
     cloth = material('Trousers', ('#0c0707','#a01614','#5e2320','#1d40a6')[slot-1], (.416,.302,.421,.365)[slot-1])
     hinge = material('Joint', '#110b09', .34 if slot == 2 else .50)

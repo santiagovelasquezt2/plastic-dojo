@@ -13,18 +13,18 @@ const BERRY := Color("8e0034")
 const METALS := [Color("af6a46"), Color("beb9d0"), Color("ffbe39"), Color("ff88a8")]
 const NAMES := ["", "Bronze", "Silver", "Gold", "Plastic"]
 const ROWS := ["Tutorial", "Survival", "Sharpshooter", "Capture the Fish", "Acrobatics",
-	"King of the Hill", "Way of the Firefly", "Cleaning Up", "Kung Fu Juggling"]
-## Silver, Gold and Plastic unlocks by menu row (research/09c §1.2). An empty
-## name is a reward that no capture or guide identifies.
+	"King of the Hill", "Way of the Firefly", "Cleaning Up", "Dojo Juggling"]
+## Silver, Gold and Plastic unlocks by menu row. An empty name is reserved for
+## future rewards.
 const REWARDS := [
 	["Master Bao Action Figure", "Master Bao Fishing Garb", "Master Bao's Finery"],
-	["Blue Ninja Gear", "Master Kaito Black Outfit", "White Ninja Gear"],
-	["Hero Shaolin Apprentice Gear", "", "Top Knot Hair"],
-	["Hip Party Outfit", "", ""],
-	["Master Ling Spring Dress", "", ""],
-	["Master Master Mei Action Figure", "", ""],
-	["Hero Cobra Style Gear", "", ""],
-	["Master Sin Action Figure", "", "Lobster Torso"],
+	["Blue Ninja Gear", "Master Ren Black Outfit", "White Ninja Gear"],
+	["Dojo Apprentice Gear", "", "Top Knot Hair"],
+	["Master Fen Party Outfit", "", ""],
+	["Master Mei Spring Dress", "", ""],
+	["Master Goro Action Figure", "", ""],
+	["Dojo Cobra Style Gear", "", ""],
+	["Master Kuro Action Figure", "", "Lobster Torso"],
 	["Frog Suit", "", "Lobster Head"],
 ]
 const UNLOCK_COPY := "You unlocked the next challenge!"
@@ -94,8 +94,8 @@ var _shift := Vector2.ZERO
 var quit := false # cursor on Quit to Menu
 var run_statistics := {}
 var brief := 0 # challenge row whose objective card is up
-## Two reference HUDs exist. The 2009 launch build (L, W, C, J) names the player and
-## keeps the score under the pointer. The later build (S) has the fist bar instead.
+## Two solo HUD layouts exist: one names the player and keeps the score under
+## the pointer, while the alternate layout uses the fist bar instead.
 var launch_strip := false
 var title := ""
 var lines: Array = []
@@ -192,7 +192,7 @@ func _announce() -> void:
 		var copy := reward
 		if tier == 1:
 			if challenge == ROWS.size() - 1:
-				copy = "You've earned the Fists of Bronze!"
+				copy = "You've earned the Bronze Medal!"
 			else:
 				copy = UNLOCK_COPY
 		elif reward.is_empty():
@@ -535,7 +535,7 @@ func _results() -> void:
 				_digit(digits[j], 772 + j * 19, 210 + i * 58)
 		_result_meter(380, 532, scores[0])
 	if medal:
-		draw_string(_bold, Vector2(270, 332), "You've earned the Fists of %s!" % NAMES[medal], 1, 740, Prompts.TV.BODY, INK)
+		draw_string(_bold, Vector2(270, 332), "You've earned the %s Medal!" % NAMES[medal], 1, 740, Prompts.TV.BODY, INK)
 		_draw_figure_sunburst(Vector2(640, 403), 78)
 		_fist(Vector2(640, 403), medal, 3)
 		if held == 0 and challenge >= 0 and challenge < ROWS.size() - 1:

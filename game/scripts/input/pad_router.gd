@@ -681,7 +681,7 @@ func posing(seat: int, solo := false) -> bool:
 	return keyboard_posing(seat, solo) or (seat_device(seat) >= 0 and _seats[seat].held.has(&"pose"))
 
 
-## "AIM with the left stick" (four reference cards). The right stick only fills in
+## "AIM with the left stick". The right stick only fills in
 ## while the left one rests.
 func get_aim(seat: int) -> Vector2:
 	var move := get_move(seat)

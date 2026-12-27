@@ -1,10 +1,7 @@
 extends "res://scripts/ui/controller_panel.gd"
-## Options > Credits (BACKLOG GAP-001). Layout and colors follow still frames
-## of the reference roll (video ZY6Std_lk_c, 6:35): a centered column, white
-## headings with a black drop shadow, black names, a red to yellow sky with
-## rays from the horizon, low karst peaks, junk boats on water and a small logo
-## badge top-left.
-## Names and music cues: research/04 §3 and §5, research/09c §3.1.
+## Options > Credits. Centered column, white headings with a black drop shadow,
+## black names, a red to yellow sky with rays from the horizon, low karst
+## peaks, junk boats on water and a small logo badge top-left.
 ##
 ## Add as a child of the menu and call open(). While open it takes all key and
 ## pad input. Cancel returns. `closed`
@@ -15,7 +12,7 @@ signal finished
 
 enum Kind { TITLE, SECTION, ROLE, NAME, NOTE }
 
-const ROLL_SECONDS := 395.0
+const ROLL_SECONDS := 75.0
 const START_Y := 500.0
 const CLIP_TOP := 52.0
 const CLIP_BOTTOM := 628.0
@@ -26,161 +23,50 @@ const LOGO_CENTER := Vector2(118, 58)
 const HORIZON := 620.0
 const MUSIC_CONTEXT := &"credits"
 const MUSIC_RETURN := &"options"
-# Font height and line advance, indexed by Kind. Reference spacing at 720p: names
-# every 26 px, 32 px below a heading, 72 px from a name to the next heading.
+# Font height and line advance, indexed by Kind. At 720p: names every 26 px,
+# 32 px below a heading, 72 px from a name to the next heading.
 const SIZES := [36, 30, 24, 24, 24]
 const ADVANCES := [56.0, 44.0, 32.0, 26.4, 30.0]
 const GAP_BEFORE := [0.0, 88.0, 46.0, 0.0, 0.0]
 
 ## [section, [[role, [names]], ...]]
 const ROLL := [
-	["CAST", [["", ["Hero", "Bao", "Hip", "Master Mei", "Master Mei",
-			"Kaito", "Sin"]],
-		["Kaito", ["Santiago Velasquez"]]]],
-	["Plastic Dojo", [
-		["Producer", ["Mattias Nygren"]],
-		["Game Design", ["Björn Sunesson"]],
-		["Art Director", ["Per Bergman"]],
-		["Artists", ["Felix Eliasson", "Christer Johansson", "Henrik Larsson",
-				"Patrik Lindkvist", "Marcus Ottvall"]],
-		["Lead Gameplay Programmer", ["Nikolaos Theologou"]],
-		["Gameplay Programmers", ["Carl Carenvall", "Magnus Giritzlehner", "Mattias Ottvall"]],
-		["AI Programmer", ["Mattias Ivarsson"]],
-		["Network Programmer", ["Ingmar Olsson"]],
-		["Lead Engine Programmer", ["Andreas Johnsson"]],
-		["Engine Programmers", ["Sebastian Karlsson", "Pixie Johan Anderson"]],
-		["Additional Programming", ["David Simonsson"]],
-		["Audio Director", ["Gustav Landbecker"]],
+	["PLASTIC DOJO", [
+		["Created By", ["Santiago Velasquez"]],
+		["Game Design & Direction", ["Santiago Velasquez"]],
+		["Physics, Combat & Gameplay", ["Santiago Velasquez"]],
+		["Art, Stages & Action Figures", ["Santiago Velasquez"]],
+		["UI, Menus & Controller Support", ["Santiago Velasquez"]],
+		["Audio & Sound Design", ["Santiago Velasquez"]],
+	]],
+	["DOJO CAST", [
+		["Masters & Fighters", [
+			"Kaito", "Master Bao", "Master Fen", "Master Mei",
+			"Master Goro", "Master Ren", "Master Kuro",
+		]],
+		["Dojo Announcer", ["The Grandmaster"]],
 	]],
 	["MUSIC", [
-		["Music Production", ["SharpNine Music", "SiFu", "Sonix Music"]],
-		["SharpNine", ["Plastic Dojo", "Kung Fu Theme", "City Park",
-				"Master Fen’s Fishy Theme", "Master Master Mei’s Temple Tune",
-				"Ninja Hideout Theme", "Master Bao’s Kung Fu Remix"]],
-		["SiFu", ["Master Bao’s Theme", "Sharp Shooter Theme"]],
-		["Credits Music", ["Peter W"]],
+		["Original Soundtrack", [
+			"Plastic Dojo Theme",
+			"Glade Morning",
+			"Bamboo Reeds",
+			"Lantern Groove",
+			"Staring Forest Mist",
+			"Mountain Plucks",
+			"Temple Twang",
+			"Dojo Workshop",
+		]],
 	]],
-	["publisher WORLDWIDE STUDIOS", [
-		["President", ["Shuhei Yoshida"]],
-		["Senior Vice President", ["Michael Denny"]],
-		["Director, XDev Studio Europe", ["John Rostron"]],
-		["Executive Producer", ["Peter Smith"]],
-		["Senior Producer", ["Phil Gaskell"]],
-		["Associate Producer", ["Thomas O’Connor"]],
-		["External Development", ["Angela Kaston", "Joanne Richardson"]],
-		["Creative Director", ["Eric Matthews"]],
-		["Art Director", ["Sam Coates"]],
-		["Usability", ["David Tisserand"]],
-		["Creative Services Manager", ["Dan Bardino"]],
-		["Audiovisual Manager", ["Tim Roe"]],
-		["Project Manager", ["Petra Cattanach"]],
-		["Sound Design", ["Ash Sargant", "Stephen O’Callaghan"]],
-		["Video Editing", ["Michael Bowyer", "Arran Green", "Andy Robinson"]],
-	]],
-	["publisher QUALITY ASSURANCE", [
-		["Head of First Party QA", ["David Parkinson"]],
-		["QA Coordinator", ["Sara Shaw"]],
-		["Planning Coordinator", ["Shaun Leach"]],
-		["Test Manager", ["Gareth Spencer"]],
-		["Localisation Test Manager", ["Nadine Martin"]],
-		["Functional Test Supervisor", ["Fraser McLachlan"]],
-		["Lead Tester", ["Jenny Newby"]],
-		["Testers", ["Andrew Conlan", "Peter Fell", "Sean Moran", "Rachael Sumner"]],
-		["Technical Requirements Supervisor", ["Paul French"]],
-		["Technical Requirements Leads", ["David Hill", "John Hale"]],
-		["Localisation", ["Vanessa Shallcross", "Sandra Raue", "Kristie Wang"]],
-		["Localisation Test Supervisors", ["Alberto Pérez", "Pauline Brisoux"]],
-		["Localisation Test Lead", ["Katharina Scharpf"]],
-		["Localisation Testers", ["Gianni Bianchini", "Rosa Crespo", "Benoît Provôt"]],
-		["QA Support", ["Anthony Gill", "Neil Moran", "Andrew Ormandy"]],
-		["Technical QA", ["Christian Hopley", "Barry Fearns", "Michael Bishop"]],
-		["Online QA", ["Michael Kennedy", "Nick Wilkie"]],
-		["Format QA and Submissions", ["Geoff Rens", "Dave Bennett"]],
-	]],
-	["publisher MARKETING", [
-		["Heads of Marketing", ["Simon Rutter", "Mark Hardy"]],
-		["Software Manager", ["Toby Morrish"]],
-		["Public Relations", ["Araceli Perez", "Thelma Badu"]],
-		["Product Manager", ["Cristina Guiliano"]],
-		["Release Manager", ["Robert Walker"]],
-	]],
-	["publisher SANTA MONICA", [
-		["Producer", ["Josh Miller"]],
-		["Managing Producer", ["Petro Piaseckyj"]],
-		["International Software Development", ["Barbara House"]],
-		["Product Development", ["Allan Becker", "Scott Rohde"]],
-		["Global Platform Vice President", ["Charles Connoy"]],
-		["Operations Manager", ["Ken Miyaki"]],
-		["Integration", ["David Cottrell", "Mohammed Khan", "Baylor Triplett"]],
-		["Development Managers", ["Sree Santhosh", "Russ Patterson", "Mark Jacob"]],
-		["Senior Engineers", ["Simon Dawson", "Rolando Simeon"]],
-		["Database", ["Ed O’Leary"]],
-		["QA Directors", ["Ritchard Markelz", "Jeff Wilkerson"]],
-		["Test Management", ["Tim Vanlaw", "Andrew Vecchio Moore", "Sean D. Valencia"]],
-		["Test Leads", ["Ian Jones", "Guillermo Garcia"]],
-		["Lab Technician", ["Vince Loughney"]],
-		["Game Analysts", ["Robert Boggs", "Joshua Ellington", "Ben Fisher", "Eric Malaver",
-				"Michael McDonald", "Jorge Rivera", "David Santos", "Shaun Sweeney"]],
-		["Network Testing", ["J. Cruz Garcia", "Paul J. Flannigan", "Greg Hicks",
-				"Robby Cheverton", "Will Cao", "Esau Garcia"]],
-		["Technical Requirements Lead", ["Chris Scott"]],
-		["Sr. Quality Assurance Tester, TRC Test Team", ["Johnathin Morse"]],
-		["Quality Assurance Testers, TRC Test Team", ["Daniel Carrigan", "Antel Powell"]],
-		["Contingent Game Test Analysts, TRC Test Team", ["Sean Davis", "Joseph Petronaci",
-				"Shaun Distor", "Ryan Page", "John Elberson", "Dan Griego", "Matt Morgan",
-				"Nathan Alschbach", "Noah Versluis", "Ryan Halvorson", "Edmund Campbell"]],
-		["QA Support", ["Christian Davis", "Chris Cromwell", "Derek Baurmann", "Andre Curtis",
-				"Daniel Armendariz", "Michael J. Brown", "Brandon Fenton", "Tad Goddard",
-				"Edward O’Neill", "Joseph Schmedding", "Dave Smith"]],
-		["Program and Release", ["Jim Wallace", "Matt Harper", "Eric Ippolito",
-				"Justin Flores", "Ronald Pascucci"]],
-		["DevSuite Web Services", ["John Hirai"]],
-		["Infrastructure", ["Adam Harris", "Monique Fraser", "Derrell Jenkins",
-				"Steven Kirk", "Tom Perrine", "David Thach"]],
-		["Marketing", ["Scott A. Steinberg", "Chip Blundell", "Stephanie Yoshimoto",
-				"Asad Qizilbash", "Brian Chou", "Brian Dunn"]],
-		["PlayStation Network", ["Susan Nourai Panico", "Eric Lempel", "Grace Chen",
-				"Rommel Hernandez", "Jen Woldman", "Nick Colberg", "Christopher Cabcabin",
-				"Noel Silvia", "James Riordan", "Richard Daniels"]],
-	]],
-	["JAPAN STUDIO", [
-		["Supervisor", ["Yasuhide Kobayashi"]],
-		["Vice President", ["YeonKyung Kim"]],
-		["Producer", ["Jonah Masaru Nagai"]],
-		["Associate Producer", ["Reiko Sekine"]],
-		["Logo Design", ["Hironori Komiya", "Yasuko Nii", "Sei Kokubu"]],
-		["QA", ["Tatsuo Shinozaki", "Takahito Endou", "Takanori Honda", "Kahori Ito",
-				"Haruyuki Kinoshita", "Yusuke Yoshii"]],
-	]],
-	["publisher JAPAN AND ASIA", [
-		["Supervisors", ["Shawn Layden", "Seigi Sasaki"]],
-		["Marketing", ["Taku Nishijima", "Kazuhiro Noya"]],
-		["PlayStation Store", ["Kiyomi Funatsu", "Katsuhiro Miki", "Yoshichika Koike"]],
-		["Executive Producer, Asia", ["Katsuhiko Kanazawa"]],
-		["Chinese Localisation", ["Yuen-Yuen Chen", "Shao-Chu Chou", "Hakuki Lin",
-				"Ming-Lung Liou", "Sheng-Jung Yu"]],
-		["Korean Production", ["Yong-Hyuk Charles Chang", "Tammy Kim"]],
-		["Korean QA", ["Ki-Bong Kim", "Tae-Min Kim", "Jae-Sang Cho", "Boas Kim",
-				"Byoung-Joon Kim"]],
-		["Manufacturing", ["Yoshinori Akiyama", "Takashi Fujii"]],
-		["Graphic Design", ["Seung-Yeon Lee", "Jin-Hee Park"]],
-		["Korean Marketing", ["Seung-Jun Ha", "Chul-Yoon Jung", "Yoon-Hee Kang"]],
-		["Korean Public Relations", ["Seo-Yun Park"]],
+	["BUILT WITH", [
+		["Engine & Physics", ["Godot Engine", "Jolt Physics"]],
+		["3D & Asset Tools", ["Blender"]],
 	]],
 	["SPECIAL THANKS", [
-		["Plastic Dojo", ["Marcus Bengtsson", "Freddie Hogblad", "Oskar Johansson",
-				"Richard Nevén", "Maria Nilsson", "Erik Sjöblom", "Frida Tinglöf",
-				"Patrik Vörén", "Pete", "Phil", "Tom", "GamePort",
-				"Näringslivsstiftelsen", "and all testers"]],
-		["publisher", ["Jim Bass", "Sally Buchanan", "Peter Dille", "Rob Dyer", "Kaz Hirai",
-				"Ian Jackson", "Glenn Nash", "Phil Rosenberg", "Riley R. Russell III",
-				"Jack Tretton", "Shuhei Yoshida"]],
-		["Friends and Colleagues", ["Jon Anning", "Sam Bennett", "Lee Clare", "Leo Cubbin",
-				"Phil Gaskell", "Stephen Griffiths", "Santiago Velasquez", "Scott Johnson",
-				"Robert Karp", "Jon Kay", "Ray Khalastchi", "Mike Kavallierou",
-				"Simon Livesey", "John McLaughlin", "Paul Miller", "Mark O’Connor",
-				"Matthew Knight", "Jean-Paul Roberts", "Tim Roe", "Naomi Summerscales",
-				"Stuart Tilley", "Lee Travers"]],
+		["Playtesters & Friends", [
+			"Everyone who picked up a controller",
+			"and stepped into the Plastic Dojo",
+		]],
 	]],
 ]
 
@@ -207,9 +93,9 @@ func _layout() -> void:
 	lines.clear()
 	var y := 0.0
 	y = _line("CREDITS", Kind.TITLE, y)
-	y = _line("The original Plastic Dojo: Plastic Dojo", Kind.NOTE, y)
-	y = _line("console, 2009", Kind.NOTE, y)
-	y = _line("Plastic Dojo is an unofficial fan recreation", Kind.NOTE, y)
+	y = _line("Plastic Dojo", Kind.NOTE, y)
+	y = _line("An original action-figure martial arts brawler", Kind.NOTE, y)
+	y = _line("by Santiago Velasquez", Kind.NOTE, y)
 	for section in ROLL:
 		y = _line(section[0], Kind.SECTION, y)
 		for group in section[1]:

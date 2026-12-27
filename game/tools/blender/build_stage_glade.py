@@ -47,7 +47,7 @@ def textures():
     cross = np.maximum(0, noise(37, 80)-1.5)
     bark = (127+11*grain(11, 4)+12*grain(180, 29)+8*noise(480)
             - 74*cracks + 49*np.roll(cracks, 5, 1) - 43*cross)
-    # Reference bark is rough and mottled, not long smooth facets: add blotchy pits and
+    # Bark is rough and mottled, not long smooth facets: add blotchy pits and
     # cross-grain flakes from a private stream so later textures keep their draws.
     state = np_rng.bit_generator.state
     np_rng.bit_generator.state = np.random.default_rng(777).bit_generator.state
@@ -69,7 +69,7 @@ def textures():
     save("stone", 128+13*noise(9,4)+8*noise(27,11)+noise(79))
     # Sky plane spans x +/-60, y +36 to -24, behind the two rock walls.
     u, v = 120*x-60, 36-60*y
-    # Luminous golden-cream backlit opening preserving console's warm golden sunset gradient.
+    # Luminous golden-cream backlit opening preserving the warm golden sunset gradient.
     aperture = np.exp(-((u-2.0)/20.5)**2 - ((v-10.2)/22.5)**2)
     glow = 1 - (1-aperture)**2
     glow *= 1-.05*np.exp(-((u+13)/5.5)**2-((v-16.5)/7.5)**2)
@@ -112,7 +112,7 @@ def textures():
                    [(81,261),(77,328),(65,356),(42,379),(20,390)],
                    [(80,331),(103,367),(134,385)]]:
         gdraw.line(points,fill=255,width=13,joint="curve")
-    # Reference's glyphs are low-contrast and soft: blur the strokes on their own layer.
+    # Glyphs are low-contrast and soft: blur the strokes on their own layer.
     sign.paste(Image.new("RGB",(160,480),(96,84,76)),(0,0),glyphs.filter(ImageFilter.GaussianBlur(2.3)).point(lambda v:int(v*.9)))
     for a in (24,136):
         for b in (24,455):
@@ -415,7 +415,7 @@ def tree():
     # Dark recess collar first (slightly larger), then the tan patch: broad flat base
     # tapering to a pointed arch, nestled between dark ridges.
     for scale,col,dz in [(1.2,(30,23,19),.0),(1.0,(90,73,54),-.008)]:
-        wide = 1.3  # reference's patch is a broad belly, not a thin leaf
+        wide = 1.3  # patch is a broad belly, not a thin leaf
         rows = []
         # Narrow, tall, irregular patch: round belly low, notched on the left, thin top lobe.
         for b,hl,hr in [(.9,.04,.05),(.94,.07,.085),(1.0,.085,.1),(1.1,.09,.11),(1.18,.07,.115),
@@ -511,7 +511,7 @@ def decks():
                 back = max(back, -.63)
                 front += [.0,.055,.015,.06,.035,.06,.063,.018,0][i]
                 tilt = max(.01,min(.036,tilt+.012))
-                slope += [0,.05,0,-.05,.06,-.04,.05,-.05,.03][i]  # reference's boards rake unevenly
+                slope += [0,.05,0,-.05,.06,-.04,.05,-.05,.03][i]  # boards rake unevenly
                 if i==2:
                     slope,tilt = -.16,.039
                 if i==0:
@@ -526,7 +526,7 @@ def decks():
                        (nick,front-r(.012,.067)),(nick-.011,front-.008),
                        (-w,front-r(0,.042 if high or i else 0))]
             depth = r(.028,.038) if high else r(.029,.037)
-            # Reference's left branch planks are chunkier, darker blocks with clear
+            # Left branch planks are chunkier, darker blocks with clear
             # gaps and a slight upward curve at the tip. Scale only (no new r() draws).
             lift = 0.0
             if not high:
@@ -535,7 +535,7 @@ def decks():
                 lift = .026*(max(0,3-i)/3)**2 + .008*sin(i*2.7+.6)
             tone = tint((84,66,44) if high else (92,88,56),r(.79,1.12)*(.78 if high else .8))
             if not high and i == 8:
-                tone = tint(tone,.74)  # reference's end board next to the trunk is as dark as its neighbours
+                tone = tint(tone,.74)  # end board next to the trunk is as dark as its neighbours
             # Planar n-gons retain the concave notch when Blender triangulates.
             verts, uvs, colors, faces = batches["timber"]
             for dy,c in [(0,tone),(-depth,(37,29,23) if high else (41,30,22))]:
@@ -625,7 +625,7 @@ def sides():
                      (r(.18,.29),.049,.167),(28,34,18),rough=.186)
         # Foreground purple daisy blossoms:
         # On the right (sign > 0), place large soft-focus dusty-purple blossoms directly in front of
-        # the dark foreground tree trunk (matching console across right-panned duels & wide basin views).
+        # the dark foreground tree trunk (matching the lighting across right-panned duels & wide basin views).
         if sign > 0:
             daisy_specs = [
                 (3.62, 0.34, 1.58, 0.42),
@@ -757,7 +757,7 @@ def accents():
               (x0-.043,1.36,z0-.112,width),(x0+.053,.78,z0-.016,width*.9),
               (x0*1.47,.39,z0+.046,width*1.27),(x0*2.48,.14,z0+.138,width*.74),
               (x0*2.75,.066,z0+.182,.014)],(47,35,30),sides=15,rough=.055)
-    # Reference's upper-right bough carries a bare forked twig that dips below it toward
+    # Upper-right bough carries a bare forked twig that dips below it toward
     # right-centre, plus a spur running on to the right. Stage-local, in front of the bough.
     for path in [[(1.25,2.03,.1,.05),(1.35,1.93,.12,.044),(1.45,1.83,.13,.038),
                   (1.55,1.77,.13,.03),(1.65,1.73,.13,.019),(1.73,1.76,.13,.006)],
