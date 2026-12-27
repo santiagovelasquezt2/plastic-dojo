@@ -1,6 +1,6 @@
 # Mac controller setup (PS5 + Xbox, Bluetooth or USB-C)
 
-For Santiago: Mac as the console, HDMI to the TV, up to four people (pads, keyboard, CPU players).
+Use a Mac as a couch console over HDMI to a TV, with up to four players mixing gamepads, keyboard, and CPU fighters.
 
 ## 1. Pair or plug in
 
@@ -30,7 +30,7 @@ For Santiago: Mac as the console, HDMI to the TV, up to four people (pads, keybo
 4. **Sleep and wake.** Let a pad sleep, wake it in a different order. Stick drift or Guide, Share or touchpad presses must not select menu items or add a player.
 5. **Pause per pad.** Press Options (PS5) or Menu (Xbox) on each pad in turn: pause and resume work. Turn one pad off mid-match: play goes on, nothing is shown and that fighter stands idle. Turn it back on: the same player controls it again. A manual pause stays open through this.
 6. **CPU players.** Give a seat to the CPU on Select Character. It should keep its difficulty through a pad disconnect, a reconnect and a rematch. A new pad pressing Start takes a lost player's seat first, then a CPU seat.
-7. **TV.** Check the Press Start screen against the [TV safe-area pattern](../compare/controllers/couch_safe_area_pattern.png) and adjust the margin under **Options > Adjust Screen**. Nothing important should touch the edge. Note any input lag (try game mode and 60 Hz).
+7. **TV.** Check the Press Start screen and adjust the margin under **Options > Adjust Screen** so all four corner markers stay visible. Nothing important should touch the edge. Enable your TV's game mode at 60 Hz for lowest input lag.
 
 ## 4. If something is off
 
@@ -41,4 +41,4 @@ For Santiago: Mac as the console, HDMI to the TV, up to four people (pads, keybo
 
 ## 5. What is only tested in simulation
 
-The router, identity matching, claims, pause and prompts are tested headless at 60 and 120 Hz with simulated SDL reports. Real Bluetooth, real HDMI timing, real battery sleep, DualSense motors and what macOS reports for names, GUIDs and serials still need the hardware pass above. Send the `[Pads]` lines and any odd moment to the controllers lane.
+The router, identity matching, claims, pause and prompts are tested headless at 60 and 120 Hz with simulated SDL reports. Real Bluetooth, real HDMI timing, real battery sleep, DualSense motors and macOS device metadata (names, GUIDs and serials) depend on real hardware. If a controller behaves unexpectedly on your Mac, include the `[Pads]` lines printed in your terminal when reporting the issue.
