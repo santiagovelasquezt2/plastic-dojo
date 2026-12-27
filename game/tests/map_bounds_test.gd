@@ -61,6 +61,9 @@ func _run() -> void:
 				for apex in [0.0, .05, .15]:
 					await _low_rise(stage, deck, apex)
 			await _deck_change(stage)
+		if label == "lion_temple":
+			for side in [-1.0, 1.0]:
+				await _arch_hang(stage, side)
 		if label == "ninja_hideout":
 			# The middle, and both ends, where an arm can swing into the landing.
 			for x in [0.0, -1.8, -1.7, -1.5, 1.5, 1.75, 1.88]:
@@ -226,6 +229,34 @@ func _widest_joint(fighter: ActiveRagdollFighter) -> float:
 		var b := fighter._parts[i].to_global(fighter._anchors[i] - fighter._rest[i])
 		worst = maxf(worst, a.distance_to(b))
 	return worst
+
+
+## A fighter who slips off either end of Lion Temple's bridge while pressing
+## inward against the static Arch stone (layer MOVING) must slide free and fall
+## rather than hanging by a shoulder/arm on the arch corner.
+func _arch_hang(stage: Node3D, side: float) -> void:
+	var bridge: StaticBody3D = stage.get_node("Bridge")
+	var top := _deck_top(bridge).y
+	var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
+	fighter.position = Vector3(side * 3.28, top - 1.1, 0)
+	root.add_child(fighter)
+	await physics_frame
+	_move(fighter, Vector3(side * 3.28, top - 0.35, 0), Vector3.ZERO)
+	for id in ["UpperArmL", "LowerArmL", "UpperArmR", "LowerArmR"]:
+		var part: RigidBody3D = fighter.bodies[id]
+		if signf(part.global_position.x - fighter.pelvis.global_position.x) == -side:
+			part.global_position = Vector3(side * 3.12, top + 0.08, 0)
+	fighter.grounded = false
+	fighter._on_deck = false
+	# Press inward against the arch while the upper arm sits near the top corner.
+	fighter.set_move(-side, true)
+	for _i in roundi(2.0 * hz):
+		await physics_frame
+	_check(fighter.pelvis.global_position.y < top - 1.2,
+		"lion_temple arch %+d: fighter slides off arch corner (hips %.2f m from bridge top)" % [
+			side, fighter.pelvis.global_position.y - top])
+	fighter.free()
+	await physics_frame
 
 
 ## 5bfIZyc1oE0 122.6-124.2 s: down through the planks, out of the picture, a fall.

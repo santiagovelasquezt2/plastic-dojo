@@ -413,16 +413,43 @@ class Contacts:
 		fighter.set_meta(&"_hook_time", hung)
 		if hung < HOOK_TIME:
 			return
+		var off := Vector3.ZERO
 		for limb in fighter._parts:
 			if limb.global_position.y < hip.y + RESCUE_DEPTH:
 				continue
-			var side := _world_ray(space, hip, limb.global_position)
-			if side.is_empty() or absf(side.normal.x) <= 0.7:
-				continue
-			var off := Vector3(signf(side.normal.x), 0, 0)
+			var side := _static_ray(space, hip, limb.global_position)
+			if not side.is_empty() and absf(side.normal.x) > 0.7:
+				off = Vector3(signf(side.normal.x), 0, 0)
+				break
+		if off == Vector3.ZERO:
+			# A shoulder or arm capsule can rest on the lip of a ledge or static
+			# arch (e.g. Lion Temple Arch on MOVING) while its centre stays just
+			# outside the vertical face. Check a short side ray against a corner
+			# that clears above at limb height so tall end walls are excluded.
+			var top_y := hip.y
+			for limb in fighter._parts:
+				top_y = maxf(top_y, limb.global_position.y)
+			if top_y >= hip.y + RESCUE_DEPTH:
+				for lift: float in [0.0, 0.25]:
+					var origin := hip + Vector3.UP * lift
+					for dir: float in [-1.0, 1.0]:
+						var side := _static_ray(space, origin, origin + Vector3(dir * 0.45, 0, 0))
+						if side.is_empty() or absf(side.normal.x) <= 0.7:
+							continue
+						var above := Vector3(origin.x, top_y, origin.z)
+						var over := Vector3(side.position.x - side.normal.x * 0.15, top_y, origin.z)
+						if _static_ray(space, above, over).is_empty():
+							off = Vector3(signf(side.normal.x), 0, 0)
+							break
+					if off != Vector3.ZERO:
+						break
+		if off != Vector3.ZERO:
 			for part in fighter._parts:
 				part.linear_velocity += off * maxf(0.0, LIMB_EXIT - part.linear_velocity.dot(off))
-			return
+
+	static func _static_ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, ActiveRagdollFighter.WORLD | MOVING))
+		return hit if not hit.is_empty() and hit.collider is StaticBody3D else {}
 
 	static func _world_ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
 		return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, ActiveRagdollFighter.WORLD))
