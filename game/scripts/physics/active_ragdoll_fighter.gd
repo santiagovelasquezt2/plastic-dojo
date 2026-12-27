@@ -117,6 +117,16 @@ const WINDOWS := {
 	&"dive": Vector3i(38, 18, 25),
 }
 const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
+# A blow pressed during a blow waits for the end of it, as a string link does.
+const BLOWS := [&"punch", &"kick", &"heavy_punch", &"heavy_kick"]
+const BLOW_MEMORY := 24.0
+# "Do not mash the hand and foot buttons, it easily breaks the combo" (Bahamut guide to
+# the console game, A1-037 and A2-019 in docs/research). It gives no number and no footage
+# shows the buttons. A player on the reference beat presses every 16 to 26 frames.
+const MASH_GAP := 8.0
+# KYnpr34hca0 f687-691 (30 fps). The shield is up again 8 frames after a light hit,
+# early in the reaction. It takes WINDOWS.guard.x of them to come up.
+const GUARD_RETURN := 5.0
 
 # Reference refill protection (low confidence): a refilled fighter took its first
 # damage no sooner than 2.30 s after the refill, so 1.5 s sits inside that
@@ -188,6 +198,19 @@ var _gait: StringName = Motion.IDLE
 var _gait_clock := 0.0
 const TURN_LEG_LEAD := 3.0
 const TURN_TORSO_LEAD := 5.0
+# A thumb needs 30 to 100 ms to take a stick from one edge to the other or to let it
+# go. On the way the stick is in the walk zone and in the centre. For this many 60 Hz
+# frames after a run that still belongs to the run: he turns or stops as a runner.
+const FLICK := 8.0
+# rAC 7340-7349: the belt still gains speed, 2.5 to 7.4 m/s. The turn begins when the
+# right shoe catches (7349, tick 7), and he is at rest at 7355 (tick 13).
+const TURN_CATCH := 7.0
+const TURN_REST := 13.0
+var _since_run := INF
+var _run_speed := 0.0
+var _stick_rest := 0.0 # For how long the stick has been in the centre.
+# No faster than this into the turn: a body that brakes already does not surge again.
+var _turn_pace := INF
 var _turning := false
 var _stopping := false
 var _strike: StringName
@@ -203,6 +226,8 @@ var _blend_from: Array[float] = []
 var _blend_ticks := 0.0
 var _prop_throw := false
 var _guard_age := 0.0
+# How long the button had been down when this guard came up. A parry is timed from the button.
+var _guard_wait := 0.0
 var _guard_hp := 30.0
 var _diagonal_hold := false
 var _grab_clock := 0.0
@@ -211,6 +236,7 @@ var _flail_time := 0.0
 var _buffered_throw := Vector3.INF
 var _buffered_load: Node  # the body or item that throw was pressed for
 var _scooping := false  # this grab goes for something on the floor
+var _fetches := false # The stick was level or at rest, and the hand goes down for an object.
 var _scoop := 0.0
 var _scoop_clock := 0.0
 var _held_swing := -1.0
@@ -263,6 +289,16 @@ var _combo_window := 0.0
 # Start, startup, active, duration. Take B begins with a kick input.
 const STRING_A := [Vector4i(0,8,8,22), Vector4i(24,2,8,20), Vector4i(42,4,8,35)]
 const STRING_B := [Vector4i(77,4,8,20), Vector4i(97,6,10,20), Vector4i(117,2,12,20), Vector4i(137,2,10,33)]
+# 5bfIZyc1oE0 364.9-366.2 s: he runs up to 1.1 m from his rival, stops there within .21 m
+# and stays for two punches. rACwTMDssIE T 6686-6700: his rival is out of reach, he closes in.
+const REACH := 1.1
+const FOLLOW := 2.4 # Farther away no blow out of a run ever landed.
+# T 6620-6626 (at once at full speed) and 5bfIZyc1oE0 366.27-366.32 s: 3 to 6 frames after
+# the last punch has launched his rival he is on his way beneath him.
+const LEGS_FREE := 5.0
+# T 6736-6761 and 6870-6895: the last kick is in. 25 frames later he steps off or stands.
+# A step shows 3 frames after the stick has the legs.
+const STEP_OFF := 22.0
 
 enum HitTier { LIGHT, HEAVY_STAGGER, LAUNCH, SWEEP_KNOCKDOWN }
 var _hit_state := -1
@@ -345,6 +381,14 @@ var _plants := {}
 var _plant_facing := 0
 var _idle_x := INF
 var _request: StringName
+# For how many more 60 Hz frames the press waits for a busy body, and how long it has
+# waited. Bots and direct callers leave no time: the move starts on this tick or never.
+var _request_left := 0.0
+var _request_age := 0.0
+# The press that shared its tick with a jump: move, aim, hold, memory.
+var _after_jump := []
+var _blow_gap := INF
+var _string_broken := false
 var _direction := Vector3.RIGHT
 var _steer := Vector3.ZERO
 var _default_throw := false
@@ -353,6 +397,7 @@ var _aim := Vector3.ZERO
 # frame they arrived on. Bots and direct set_move/press callers never set them.
 var _ls := Vector2.ZERO
 var _rs := Vector2.ZERO
+var _guard_down := false
 var _sticks_tick := -1
 var _load := HeldLoad.new()
 var _load_velocity := Vector3.ZERO
@@ -404,6 +449,10 @@ var _taken_prop: WeaponProp
 var _grab_spent := false
 var _phase_started := false
 var _hit: Array[Node] = []
+var _landed := INF # Frame of the present blow at which it touched its first rival.
+var _struck_back := false # The present blow started with a turn.
+var _run_in := 0.0 # Speed at which he came into the present blow.
+var _walks_in := false # He was on his way as the blow started, or the stick has moved since.
 var _previous_tip := Vector3.ZERO
 var _dash_tip := Vector3.ZERO
 var _coast_tick := -1.0
@@ -725,6 +774,10 @@ func set_move(axis: float, running := false) -> void:
 	_run = running
 
 
+func runs_toward(axis: float) -> bool:
+	return _run and _axis * axis > 0
+
+
 func has_melee_weapon() -> bool:
 	return is_instance_valid(held_prop) and held_prop.kind in [&"staff", &"nunchaku", &"fish"]
 
@@ -760,16 +813,71 @@ func swing_prop(aim: Vector2, full_turn := false) -> void:
 ## Punch with a captive throws. Kick swings the captive into the floor. Down + jump drops through a platform.
 ## Jump needs the floor or a grip. In free flight it does nothing, as in reference.
 ## Aim a strike down in flight to dive. Taunt plays once. Victory loops on hold.
-func press(move: StringName, aim := Vector2.ZERO, hold := false) -> void:
+## memory: for how many 60 Hz frames the press may wait for a busy body. See _must_wait().
+func press(move: StringName, aim := Vector2.ZERO, hold := false, memory := 0.0) -> void:
 	if is_instance_valid(held_by):
 		_escape_meter += 0.25
 		return
-	if _air_take < 0 and move in [&"punch", &"kick"] and action in [&"punch", &"kick"] and frame >= _window().x:
-		_combo_buffer = move
-		return
+	if move in [&"punch", &"kick"]:
+		var links: bool = _air_take < 0 and action in [&"punch", &"kick"]
+		if memory <= 0:
+			if links and frame >= _window().x:
+				_combo_buffer = move
+				return
+		else:
+			if links and _blow_gap < MASH_GAP:
+				_string_broken = true
+			if links:
+				_combo_buffer = &"" if _string_broken else move
+			_blow_gap = 0
+	if memory > 0 and _request != &"" and _request_age == 0 and not _must_wait(&"jump"):
+		# Two buttons at once. The jump takes this tick and the other one the next.
+		if _request == &"jump":
+			_after_jump = [move, aim, hold, memory]
+			return
+		if move == &"jump":
+			_after_jump = [_request, Vector2(_aim.x, _aim.y), _requested_hold, _request_left]
 	_request = move
 	_aim = Vector3(aim.x, aim.y, 0).normalized()
 	_requested_hold = hold or move == &"guard"
+	_request_left = memory
+	_request_age = 0
+	if memory > 0 and move in BLOWS and action in BLOWS:
+		_request_left = maxf(memory, BLOW_MEMORY)
+
+
+## The press that waits for the body, if there is one.
+func waiting() -> StringName:
+	return _request if _request_left > 0 and _request_age > 0 else &""
+
+
+func forget_press() -> void:
+	_request = &""
+	_after_jump = []
+
+
+# Busy with something that ends by itself. Every other refusal is final: no chi,
+# nothing to throw, hanging from a deck.
+func _must_wait(move: StringName) -> bool:
+	if is_instance_valid(grip):
+		return false
+	if move == &"jump":
+		return action != &"" or not grounded or (_jump_clock >= 0 and _jump_clock < 7)
+	if move == &"slam" and action == &"guard" and _hold and frame >= 3:
+		return false
+	return action != &"" or (not grounded and move in [&"slam", &"meditate", &"taunt"])
+
+
+func _keep_waiting(dt: float) -> void:
+	_request_left -= dt * 60
+	_request_age += dt * 60
+	if _request_left <= 0:
+		forget_press()
+
+
+# The hands have caught something since the button went down. Do not let go of it.
+func _caught_since() -> bool:
+	return _request_age > 0 and (is_instance_valid(grip) or (_request == &"grab" and is_instance_valid(held_prop)))
 
 
 ## Update the aim of a held ball or steer during Firefly travel.
@@ -788,9 +896,12 @@ func set_aim(aim: Vector2) -> void:
 ## Human seats only: the curved left and right sticks, once per physics tick
 ## after set_move. Stores state only; every stick-driven behaviour stays inert
 ## for callers that never use it (bots, tests driving set_move or press).
-func set_sticks(ls: Vector2, rs: Vector2) -> void:
+## guard_down: the guard button is held. The guard then comes up again whenever the
+## body is free, so a block survives the hit or the strike that took it down.
+func set_sticks(ls: Vector2, rs: Vector2, guard_down := false) -> void:
 	_ls = ls.limit_length()
 	_rs = rs.limit_length()
+	_guard_down = guard_down
 	_sticks_tick = Engine.get_physics_frames()
 
 
@@ -1153,14 +1264,20 @@ func _shake_loose() -> void:
 
 # WP5: a hold or throw follows the left stick until it commits ("AIM with
 # [L]", in-game card). RS only moves the load. Strikes keep their press aim.
+# A level stick walks. It sent the hand down to the object, so it leaves it there.
 func _aim_tick(dt: float) -> void:
 	if action not in [&"grab", &"throw"] or not _sticks_live() or frame >= _window().x:
 		return
-	if _ls.length() < .5:
+	if _ls.length() < .5 or (_fetches and _is_level(_ls)):
 		return
 	var turn := _direction.signed_angle_to(Vector3(_ls.x, _ls.y, 0), Vector3.BACK)
 	_direction = _direction.rotated(Vector3.BACK, clampf(turn, -AIM_RATE * dt, AIM_RATE * dt))
 	_default_throw = false
+
+
+static func _is_level(aim: Variant) -> bool:
+	var y: float = aim.normalized().y
+	return y >= -.3 and y < .5
 
 
 func celebrate() -> void:
@@ -1173,8 +1290,25 @@ func celebrate() -> void:
 	press(&"victory", Vector2.ZERO, true)
 
 
-func release_action() -> void:
-	_requested_hold = false
+## The button of a move came up, or without a move every button.
+func release_action(move := &"") -> void:
+	if move == &"" or _request in [&"", move]:
+		_requested_hold = false
+	var follows: bool = not _after_jump.is_empty() and _after_jump[0] == move
+	if move == &"":
+		if _request_left > 0:
+			forget_press()
+	elif move in [&"guard", &"meditate"]:
+		# Nobody wants a block that comes up after the button.
+		if waiting() == move:
+			forget_press()
+		if follows:
+			_after_jump = []
+	elif follows:
+		_after_jump[2] = false
+	if move not in [&"", action] and not (move == &"grab" and is_instance_valid(grip)) \
+			and not (move == &"guard" and guarding_slam()):
+		return
 	_hold = false
 	if action == &"guard":
 		frame = maxf(frame, 5)
@@ -1254,6 +1388,7 @@ func _physics_process(dt: float) -> void:
 	if action != &"guard" and not guarding_slam():
 		_guard_hp = minf(30, _guard_hp + dt * 9)
 	_combo_window = maxf(0, _combo_window - dt * 60)
+	_blow_gap += dt * 60
 	# Before the held/KO/hitstun early returns so every stick tick sees each frame.
 	_stick_tick(dt)
 	if is_instance_valid(held_by):
@@ -1276,7 +1411,7 @@ func _physics_process(dt: float) -> void:
 	if _request in AIR_ACTS and can_act_in_air():
 		_wake_in_air()
 	if knocked_down and _hit_state != HitTier.LAUNCH:
-		_request = &""
+		_keep_waiting(dt)
 		_flop(dt)
 		return
 	if _pending_pop != Vector3.ZERO and _hit_clock >= (7 if _low_tumble else 4):
@@ -1307,8 +1442,12 @@ func _physics_process(dt: float) -> void:
 		if _low_tumble:
 			_flop(dt)
 			return
+	if _guards_out_of_hit():
+		_hit_state = -1
+		_recoil_start = -1
+		_blend_start()
 	if in_hitstun():
-		_request = &""
+		_keep_waiting(dt)
 		_balance(dt)
 		# Keep the landing side through the very last motor sample.
 		if _sweep_rise and not in_hitstun():
@@ -1331,21 +1470,61 @@ func _physics_process(dt: float) -> void:
 		_request = &"throw"
 		_aim = _buffered_throw
 		_buffered_throw = Vector3.INF
+	_stick_rest = 0.0 if absf(_axis) > 0.05 else _stick_rest + dt * 60
+	if _held_turn() and _stick_rest > (0.0 if _request != &"" else FLICK * .5):
+		# A tap to the other side was enough. The next blow goes there.
+		facing = -facing
+		_turning = false
+		_gait_clock = 0
+		_blend_start()
 	if _request != &"":
 		if action == &"grab" and (carrying or _lifting_prop()) and _request in [&"throw", &"punch"]:
 			_buffered_throw = _aim
 			_buffered_load = carrying if carrying else held_prop
+			_request = &""
+		elif _request_left > 0 and _must_wait(_request):
+			_keep_waiting(dt)
 		else:
-			_start(_request, dt)
-		_request = &""
+			if not _caught_since():
+				if _request == &"guard":
+					_guard_wait = _request_age
+				_start(_request, dt)
+			_request = &""
+			if _after_jump:
+				var after := _after_jump
+				_after_jump = []
+				press.callv(after)
+	elif _wants_guard() and action == &"" and not (_jump_clock >= 0 and _jump_clock < 7):
+		_aim = Vector3(_ls.x, _ls.y, 0).normalized()
+		_requested_hold = true
+		_guard_wait = INF # A parry takes a new press.
+		_start(&"guard", dt)
 	if is_instance_valid(grip):
 		_balance(dt)
 		return
+	if _run and _axis * facing > 0 and grounded and action == &"":
+		_since_run = 0.0
+		_run_speed = _velocity().x * facing
+	else:
+		_since_run += dt * 60
 	if action == &"" and absf(_axis) > 0.05 and not carrying:
-		if not _turning and _gait == Motion.RUN and _run and grounded and facing * _axis < 0:
+		if _turning and _sticks_live() and _axis * _turn_from_facing > 0:
+			# The stick is back on the first side.
+			_turning = false
+			_blend_start()
+			_gait_clock = 0
+		if not _turning and grounded and facing * _axis < 0 and _turns_out_of_run():
 			_turn_from_facing = facing
 			_turning = true
 			_gait_clock = 0
+			_turn_pace = INF
+			if _sticks_live():
+				# It began when the stick left the edge. The less speed, the less to brake.
+				_gait_clock = minf(_since_run + remap(minf(_run_speed, .9 * RUN), WALK, .9 * RUN, TURN_REST, TURN_CATCH), TURN_REST)
+				_turn_pace = maxf(0, _velocity().x * facing)
+				_gait = Motion.RUN
+				_stopping = false
+				_blend_start()
 		if _turning:
 			if _gait_clock >= 19 and facing == _turn_from_facing:
 				_blend_start()
@@ -1368,6 +1547,18 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(carrying):
 		_carry(dt)
 	_balance(dt)
+
+
+## He brakes and still faces the side he came from.
+func _held_turn() -> bool:
+	return _turning and _sticks_live() and facing == _turn_from_facing and action == &"" and not carrying
+
+
+func _turns_out_of_run() -> bool:
+	if not _sticks_live():
+		return _gait == Motion.RUN and _run
+	# One who is no faster than a walker turns on the spot like a walker.
+	return _since_run <= FLICK and _run_speed > WALK
 
 
 func _floor_point() -> Vector3:
@@ -1614,17 +1805,19 @@ func _start(move: StringName, dt: float) -> void:
 			chi -= 1
 		_charges = 1
 		_next_pulse = 64 if move == &"meditate" else (48 if move == &"slam" else 24)
-	if _aim.x * facing < 0:
+	_struck_back = _aim.x * facing < 0
+	if _struck_back:
 		_combo_window = 0
 	if absf(_aim.x) > (0.25 if move == &"guard" else 0.01):
 		facing = 1 if _aim.x > 0 else -1
 	_direction = _aim if _aim != Vector3.ZERO else Vector3.RIGHT * facing
-	if move == &"grab" and grounded and _direction.y >= -.3 and _direction.y < .5 \
-			and (_aim == Vector3.ZERO or not _rival_ahead()):
+	_fetches = false
+	if move == &"grab" and grounded and _is_level(_direction) and (_aim == Vector3.ZERO or not _rival_ahead()):
 		# T 3739–3745, rAC 01:06.0. Reach down for loose objects with a neutral
 		# or sideways stick. A rival in arm's reach still gets the level grab.
 		var low := _nearest_prop(_floor_point() + Vector3(.52 * facing, .18, 0), .64)
 		if low:
+			_fetches = true
 			_direction = Vector3(facing, -.85, 0).normalized()
 	# Only pots and crates pull the body down. Weapons come up to the hand.
 	_scooping = move == &"grab" and grounded and _direction.y < -.3 and _is_load(
@@ -1657,6 +1850,10 @@ func _start(move: StringName, dt: float) -> void:
 			_launch(v)
 	_strike_clock = 0
 	_strike_origin = pelvis.global_position.x
+	_run_in = maxf(_velocity().x * facing, 0)
+	_walks_in = _run_in > 1.5
+	if _sticks_live() and _run_in > WALK:
+		_strike_origin += facing * _run_in / 30 # The blow steps from where the run ends.
 	_flying = action == &"heavy_kick" and grounded and _aim.y > 0.5
 	_kick_stall = 0
 	_prop_throw = action == &"throw" and not carrying
@@ -1690,6 +1887,7 @@ func _start(move: StringName, dt: float) -> void:
 		_combo_extended = action == &"kick"
 		_landing_target = null
 	_combo_window = 0
+	_string_broken = false
 	if move in [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"throw"]:
 		combat_cue.emit(&"whoosh", pelvis.global_position)
 	elif move == &"slam":
@@ -1700,6 +1898,7 @@ func _start(move: StringName, dt: float) -> void:
 	frame = 0
 	_phase_started = false
 	_hit.clear()
+	_landed = INF
 	_previous_tip = _tip()
 
 
@@ -1743,11 +1942,18 @@ func _next_link() -> void:
 	_combo_step += 1
 	if _combo_buffer != &"":
 		action = _combo_buffer
+	# This was the press that waits, not another one.
+	if _request == _combo_buffer:
+		_request = &""
 	_combo_buffer = &""
+	_string_broken = false
 	_strike = Motion.COMBO
+	_struck_back = false
 	_strike_clock = _links()[_combo_step].x
 	_strike_origin = pelvis.global_position.x
+	_run_in = 0
 	_hit.clear()
+	_landed = INF
 	_phase_started = false
 	frame = 0
 	_previous_tip = _tip()
@@ -1865,8 +2071,9 @@ func _advance(dt: float) -> void:
 		if frame >= link_end:
 			_next_link()
 			return
-	if frame >= end + window.z:
-		if _air_take < 0 and action in [&"punch", &"kick"] and _hit and _combo_step < _links().size() - 1:
+	if frame >= end + window.z or _steps_off():
+		if _air_take < 0 and action in [&"punch", &"kick"] and _hit and _combo_step < _links().size() - 1 \
+				and not _string_broken:
 			_combo_window = 11
 		else:
 			_combo_step = 0
@@ -1875,6 +2082,43 @@ func _advance(dt: float) -> void:
 		_strike = &""
 		_flying = false
 		_air_take = -1
+
+
+## With the stick held he runs out of the follow-through of a finishing blow.
+func _steps_off() -> bool:
+	return action in [&"punch", &"kick"] and frame - _landed >= STEP_OFF and _sticks_live() and absf(_axis) > 0.05 \
+			and _stride_in_blow() == 0
+
+
+## Speed that a held stick gives to a fighter who strikes. A run carries the start of the
+## blow, and he follows a rival who is out of reach. In reach his feet are planted.
+func _stride_in_blow() -> float:
+	var window := _window()
+	var goal := maxf(_axis * facing, 0) * (RUN if _run else WALK)
+	var starts := frame < window.x
+	if starts:
+		if _struck_back: # After a turn the leg starts behind him: he steps into it.
+			return goal
+	else:
+		if frame < minf(_landed + LEGS_FREE, window.x + window.y): # The blow is out.
+			return 0.0
+		var last := _combo_step == _links().size() - 1
+		if last and action == &"punch":
+			return goal
+		if last or action not in [&"punch", &"kick"]: # He stands on one leg.
+			return 0.0
+	var gap := INF
+	for other: ActiveRagdollFighter in get_tree().get_nodes_in_group(GROUP):
+		if other == self or other.get_world_3d() != get_world_3d() or other.health <= 0 or (team >= 0 and other.team == team):
+			continue
+		var to := other.pelvis.global_position - pelvis.global_position
+		if to.x * facing > 0 and absf(to.y) < .9:
+			gap = minf(gap, to.x * facing)
+	if gap <= REACH:
+		return 0.0
+	if gap <= FOLLOW:
+		return goal
+	return minf(goal, _run_in) if starts else 0.0
 
 
 func _stop_meditating() -> void:
@@ -2159,6 +2403,8 @@ func _contact() -> void:
 	for other: ActiveRagdollFighter in contacts:
 		if _hit.has(other) or is_instance_valid(other.held_by):
 			continue
+		if _hit.is_empty():
+			_landed = frame
 		_hit.append(other)
 		if action == &"grab":
 			if not is_instance_valid(carrying) and other.spawn_shield <= 0.0:
@@ -2344,7 +2590,7 @@ func _update_balls(dt: float) -> void:
 		if not blocked and not victims.is_empty():
 			var target: ActiveRagdollFighter = victims[0]
 			var incoming := -ball.velocity.normalized()
-			if target._blocking(incoming) and target._guard_age <= 6:
+			if target._blocking(incoming) and target._parrying():
 				target.combat_cue.emit(&"parry", finish)
 				ball.velocity *= -1
 				ball.position = start
@@ -2389,6 +2635,21 @@ func guarding_slam() -> bool:
 func _blocking(incoming: Vector3) -> bool:
 	var guarding := (action == &"guard" and _hold and frame >= 3) or guarding_slam()
 	return guarding and incoming.dot(_direction) > 0.35
+
+
+func _parrying() -> bool:
+	return _guard_age + _guard_wait <= 6
+
+
+func _wants_guard() -> bool:
+	return _request == &"guard" if _request != &"" else _guard_down and _sticks_live()
+
+
+# Only for a player who holds or has just pressed the button, and only after a blow that
+# hurt: a parry keeps the time that it wins. Bots react on their own terms.
+func _guards_out_of_hit() -> bool:
+	return _hit_state == HitTier.LIGHT and _recoil_start >= 0 and _hit_clock >= GUARD_RETURN \
+			and _pending_pop == Vector3.ZERO and _wants_guard() and (_request == &"" or _request_left > 0)
 
 
 # The shaft travels in front of the fighter. Sweep both ends in the
@@ -2449,7 +2710,7 @@ func receive_hit(source: ActiveRagdollFighter, damage: int, velocity: Vector3,
 	if incoming == Vector3.ZERO:
 		incoming = (source.pelvis.global_position - pelvis.global_position).normalized()
 	if blockable and _blocking(incoming):
-		if _guard_age <= 6:
+		if _parrying():
 			_push(velocity * 0.03)
 			combat_cue.emit(&"parry", _tip())
 			source.receive_hit(self, 0, incoming * 1.45 * H, false, false, HitTier.LIGHT)
@@ -3082,7 +3343,7 @@ func _interrupt(keep_weapon := false) -> void:
 	for part in _parts:
 		part.gravity_scale = 1
 	action = &""
-	_request = &""
+	forget_press()
 	_jumping = false
 	_release_grip()
 	if not keep_weapon:
@@ -3508,7 +3769,9 @@ func _blend_start() -> void:
 
 func _locomotion(step: float) -> Motion.Pose:
 	var gait := Motion.IDLE if absf(_axis) <= 0.05 else (Motion.RUN if _run else Motion.WALK)
-	if gait == Motion.IDLE and _gait == Motion.WALK and not _stopping:
+	if _held_turn() and _axis * facing <= 0:
+		gait = Motion.RUN # The stick may still be on its way to one of the edges.
+	if gait == Motion.IDLE and _gait == Motion.WALK and not _stopping and not (_sticks_live() and _since_run <= FLICK):
 		_stopping = true
 		_mirror_stop = _motion.right
 		_blend_start()
@@ -4701,9 +4964,18 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	if not grounded or _motion.clip != Motion.IDLE or action != &"" or _rise_time > 0:
 		_idle_x = INF
 	if _turning and _motion.clip == Motion.RUN and action == &"":
-		speed = _turn_from_facing * _motion.velocity.x
+		speed = _turn_from_facing * minf(_motion.velocity.x, _turn_pace)
 		rate = 35
-	if _stopping:
+		if _sticks_live() and _motion.tick >= 26:
+			# The runner of this take stops beside his rival (A 7372-7376). One who runs on does not.
+			speed = minf(speed * _turn_from_facing, -absf(_axis) * RUN) * _turn_from_facing
+	# The end of a walk used to go on in the blow and threw a kick .6 m back.
+	_walks_in = _walks_in or _axis != 0
+	var strikes := _walks_in and _sticks_live() and grounded and _strike != &"" and _air_take < 0 and not _flying
+	if strikes:
+		speed = facing * _stride_in_blow()
+		rate = 30
+	elif _stopping:
 		speed = velocity.x * 0.78
 		rate = 16
 	if action in [&"meditate", &"slam"]:
@@ -4735,6 +5007,8 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 				speed = clampf((goal - pelvis.global_position.x) * 22, -3, 5)
 			Motion.COMBO:
 				speed += facing * clampf(_motion.velocity.x * _motion.direction(), 0, 3.5)
+		if strikes and _axis * facing > 0:
+			speed = facing * maxf(speed * facing, 0) # He does not give ground to a held stick.
 		rate = 30
 	if _motion.clip == Motion.WHIP and _motion.tick >= 40 and grounded and not _whip_turn and not _whip_cross:
 		speed = 0
@@ -5115,6 +5389,11 @@ func _balance(dt: float) -> void:
 	# An undamped forearm carries the shoulder past its stop, and the arm then
 	# goes round and round.
 	var posing := _pose_left != Vector2.ZERO or _pose_right != Vector2.ZERO
+	var trailing := -1 # Shin of a kicking leg that starts far behind him.
+	var fold := 0.0
+	if grounded and _air_take < 0 and action in [&"kick", &"heavy_kick"] and _motion.phase != &"recovery":
+		trailing = _parts.find(_limb())
+		fold = smoothstep(35, 50, -rad_to_deg(angle_difference(pelvis.rotation.z, _parts[trailing - 1].rotation.z)) * facing)
 	var mean := Vector3.ZERO
 	for i in _parts.size():
 		var body := _parts[i]
@@ -5174,6 +5453,10 @@ func _balance(dt: float) -> void:
 			var hinge := angle_difference(_parts[p].rotation.z, body.rotation.z)
 			var target := angle_difference(angles[p], angles[i])
 			turn = clampf(target - hinge + angle_difference(_parts[p].rotation.z, angles[p]), -PI, PI)
+			if i == trailing:
+				# The shin is light and gets forward first. The knee locks, the shoe catches on
+				# the floor and the kick never comes. Fold it and swing the leg through.
+				turn = lerpf(turn, -deg_to_rad(95) * facing - hinge, fold)
 		if _flying and i == lead + 3 and _motion.tick >= 24 and _motion.tick <= 30:
 			turn += 2.3 * (angle_difference(angles[p], angles[i]) - angle_difference(_parts[p].rotation.z, body.rotation.z))
 		var zeta := (0.46 if i == 2 else 0.52) if distal else damping
