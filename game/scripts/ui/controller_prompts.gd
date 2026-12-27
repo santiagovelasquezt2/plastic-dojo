@@ -130,8 +130,9 @@ static func prompt(canvas: Control, kind: StringName, items: Array, center: Vect
 static func controls(pads: Router, solo: bool) -> Array:
 	var items := Glyphs.controls_text(pads.prompt_kind)
 	items[9][0] = button(pads, "pause")
-	if solo:
+	if solo or pads.prompt_kind == &"keyboard":
 		items[2][1] = "Block"
+	if solo:
 		items[7] = [button(pads, "solo_slam"), "Slam"]
 		items[8] = [button(pads, "fly"), "Firefly"]
 	return items

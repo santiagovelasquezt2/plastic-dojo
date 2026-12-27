@@ -297,6 +297,17 @@ func _match() -> void:
 	_tap(1, JOY_BUTTON_A)
 	_check(paused and overlay.settings.visible and overlay.settings.controls and overlay.settings._page == 1,
 			"Moves opens the second controls page while paused")
+	_check([&"l1", "Hold RS for Lightning Ball"] in overlay.settings._moves()
+			and [&"l3", "Hold RS to meditate"] in overlay.settings._moves(), "Xbox Chi modifiers")
+	_key(KEY_SHIFT)
+	_check(Prompts.controls(pads, false)[2] == [&"east", "Block"], "R only blocks on keyboard")
+	var moves := overlay.settings._moves()
+	for entry in [["Slam", "Y"], ["Hold for Lightning Ball", "Z"], ["Hold to meditate", "X"]]:
+		var found := false
+		for row in moves:
+			if row[1] == entry[0] and Glyphs.label(&"keyboard", row[0]) == entry[1]:
+				found = true
+		_check(found, "match keyboard shortcut for " + entry[0])
 	_tap(1, JOY_BUTTON_B)
 	_check(paused and not overlay.settings.visible and overlay.cursor == 2, "Back returns to Moves")
 	pads.simulate_disconnect(0)

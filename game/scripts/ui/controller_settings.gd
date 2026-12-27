@@ -126,9 +126,15 @@ func _moves() -> Array:
 		return rows
 	var modifier := Glyphs.label(pads.prompt_kind, &"r3")
 	var moves := [[&"west", "Throw a held object"], [&"r1", "Hold to grab"], [&"r3", "Heavy punch / kick"]]
-	if not keys:
+	if keys:
+		moves.append([&"match_slam", "Slam"])
+		moves.append([&"match_lightning", "Hold for Lightning Ball"])
+		moves.append([&"match_meditate", "Hold to meditate"])
+	else:
 		moves[2] = [&"west", "Hold %s for heavy punch" % modifier]
 		moves.append([&"north", "Hold %s for heavy kick" % modifier])
 		moves.append([&"east", "Hold %s for Slam" % modifier])
+		moves.append([&"l1", "Hold %s for Lightning Ball" % modifier])
+		moves.append([&"l3", "Hold %s to meditate" % modifier])
 	moves.append([&"south", "Aim down to drop through"])
 	return moves

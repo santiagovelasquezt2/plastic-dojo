@@ -47,6 +47,7 @@ const _KEYBOARD := {
 	&"p2_jump": "Up", &"p2_guard": "I",
 	&"previous": "Q", &"next": "E", &"rewards": "R", &"preset": "Home",
 	&"tab": "Tab", &"pause_key": "F1",
+	&"match_slam": "Y", &"match_lightning": "Z", &"match_meditate": "X",
 	&"solo_slam": "C", &"meditate": "M",
 	&"south": "W", &"east": "R", &"west": "F", &"north": "G",
 	&"l1": "T", &"r1": "H", &"l2": "E", &"r2": "E", &"l3": "Shift", &"r3": "C/V",
