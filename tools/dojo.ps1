@@ -6,7 +6,7 @@ $version, $pins = Get-Content tools/godot.lock
 
 function Get-Engine {
     if ($env:GODOT_BIN) {
-        return (Get-Command $env:GODOT_BIN -CommandType Application).Source
+        return (Get-Command $env:GODOT_BIN -CommandType Application | Select-Object -First 1).Source
     }
     $arch = $env:PROCESSOR_ARCHITEW6432
     if (!$arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
@@ -41,14 +41,18 @@ function Get-Engine {
 }
 
 $godot = Get-Engine
+$stamp = 'game/.godot/dojo-import'
+$revision = "$version $(git rev-parse HEAD:game)"
 function Invoke-Check($label, [string[]]$flags) {
     $log = Join-Path $logs "$label.log"
     Write-Host $label
     # Windows PowerShell treats redirected native stderr as error records.
     $ErrorActionPreference = 'Continue'
-    & $godot --path game --headless @flags 2>&1 | ForEach-Object { "$_" } | Set-Content -LiteralPath $log
+    $global:LASTEXITCODE = 1
+    $output = & $godot --path game --headless @flags 2>&1
     $status = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
+    Set-Content -LiteralPath $log -Value $output
     if ($status -ne 0 -or (Select-String -LiteralPath $log -Pattern 'ERROR:|SCRIPT ERROR:|\] FAIL')) {
         Get-Content -LiteralPath $log
         throw "$label failed. Logs kept in $logs"
@@ -60,6 +64,7 @@ if ($task -eq 'check') {
     [void][IO.Directory]::CreateDirectory($logs)
     Write-Host "QA logs in $logs"
     Invoke-Check import @('--import')
+    Set-Content $stamp $revision -Encoding Ascii
     Invoke-Check main @('--quit-after', '8')
     $tests = Get-ChildItem game/tests -File -Filter '*_test.gd' | Sort-Object Name
     if (!$tests) { throw 'No test suites found' }
@@ -82,8 +87,6 @@ foreach ($option in $options) {
     else { $engine += $option }
 }
 
-$stamp = 'game/.godot/dojo-import'
-$revision = "$version $(git rev-parse HEAD)"
 if (!($engine | Where-Object { $_ -in '--import','--version','--help','-h' }) -and
     (!(Test-Path game/.godot/global_script_class_cache.cfg) -or !(Test-Path $stamp) -or
     (Get-Content $stamp -First 1) -ne $revision)) {
@@ -94,4 +97,6 @@ if (!($engine | Where-Object { $_ -in '--import','--version','--help','-h' }) -a
 }
 # Pipe to wait for the GUI executable even when started from a console.
 & $godot --path game @engine '--' @game | Out-Host
-exit $LASTEXITCODE
+$status = $LASTEXITCODE
+if (!$status -and $engine -contains '--import') { Set-Content $stamp $revision -Encoding Ascii }
+exit $status
