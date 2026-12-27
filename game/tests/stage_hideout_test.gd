@@ -44,13 +44,19 @@ func _support(pixel: Vector2, path: String) -> void:
 
 
 func _layout() -> void:
+	# The planks let a fighter through (5bfIZyc1oE0 122.6-124.2 s).
+	for pixel in [Vector2(282.5, 315.968), Vector2(320.5, 313.5), Vector2(358.5, 311.032)]:
+		_support(pixel, "Bridge")
 	for pixel in [Vector2(204.5, 318), Vector2(262, 318), Vector2(280, 317),
-			Vector2(282.5, 315.968), Vector2(320.5, 313.5), Vector2(358.5, 311.032),
-			Vector2(360.5, 310.5), Vector2(401.5, 310)]:
+			Vector2(360.5, 310.5), Vector2(401.5, 310),
+			# Fighters stand along the railing in 5bfIZyc1oE0 f_00098 and f_00103.
+			Vector2(403, 310), Vector2(436, 310), Vector2(469, 310)]:
 		_support(pixel, "Floor")
-	for x in [203, 403]:
-		_check(_ray(_position(Vector2(x, 307)), _position(Vector2(x, 327)), 1).is_empty(),
-			"Floor extends beyond landing at %d" % x)
+	# The drawn rock stops a fighter at both ends of the crossing.
+	for end in [[250, 204], [440, 470]]:
+		var hit := _ray(_position(Vector2(end[0], 290)), _position(Vector2(end[1] * 2 - end[0], 290)), 1)
+		_check(hit.get("collider") == stage.get_node("Floor")
+			and absf(hit.position.x - _position(Vector2(end[1], 0)).x) < 0.002, "Rock face at %d" % end[1])
 	for path in LEDGES:
 		var a: Vector2 = LEDGES[path][0]
 		var b: Vector2 = LEDGES[path][1]
@@ -120,11 +126,13 @@ func _traverse(path: String, rate: int) -> void:
 	var a: Vector2 = LEDGES[path][0]
 	var position := _position(a.lerp(LEDGES[path][1], 0.5))
 	var body := _probe()
-	body.position = position + Vector3.DOWN * 0.32
+	# The left cliff is a rock, not a board: there is no way up or down through it.
+	var rock := path == "LeftCliff"
+	body.position = position + (Vector3.UP * 0.48 if rock else Vector3.DOWN * 0.32)
 	root.add_child(body)
 	await physics_frame
 	var step := Vector3.UP * (4.0 / rate)
-	for tick in range(rate / 5):
+	for tick in range(0 if rock else rate / 5):
 		body.move_and_collide(step)
 		await physics_frame
 	_check(body.position.y > position.y + 0.45, "Rise through " + path)
@@ -139,7 +147,10 @@ func _traverse(path: String, rate: int) -> void:
 	stage.set_drop_through(body, deck, true)
 	await physics_frame
 	body.move_and_collide(Vector3.DOWN * 0.48)
-	_check(body.position.y < position.y - 0.37, "Drop through " + path)
+	if rock:
+		_check(body.position.y > position.y + PROBE_RADIUS - 0.03, "Solid rock " + path)
+	else:
+		_check(body.position.y < position.y - 0.37, "Drop through " + path)
 	stage.set_drop_through(body, deck, false)
 	_check(not body.get_collision_exceptions().has(deck), "Restore " + path)
 	body.queue_free()

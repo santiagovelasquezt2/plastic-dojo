@@ -649,6 +649,14 @@ func _notification(what: int) -> void:
 			pad.clear()
 		for seat in Actions.SEATS:
 			_refresh(seat)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		# A stick held at the rim sends nothing new. Without this the fighter would
+		# stand still until the thumb moves. Buttons wait for a new press.
+		for pad: Device in _connected.values():
+			pad.left = pad.reads(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+			pad.right = pad.reads(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+		for seat in Actions.SEATS:
+			_refresh(seat)
 
 
 func keyboard_direction(seat: int) -> Vector2:
@@ -704,6 +712,12 @@ func running(seat: int, movement: float) -> bool:
 			raw += pad.left
 		movement = raw.limit_length().x
 	return absf(movement) > Actions.THRESHOLDS.x
+
+
+## A run that has begun goes on with less tilt than running() asks for. Keys have no
+## tilt: there the run key alone decides.
+func keeps_running(seat: int, movement: float) -> bool:
+	return absf(movement) >= Actions.C_RUN_OFF and seat_device(seat) >= 0 and keyboard_direction(seat).x == 0
 
 
 func is_pressed(seat: int, action: StringName) -> bool:

@@ -18,6 +18,12 @@ const MENU_RELEASE := 0.35
 # the prototype dragNeededToWalk; below it LS drives posture instead.
 const C_WALK_ON := 0.24
 const C_WALK_OFF := 0.16
+# A run begins at THRESHOLDS.x and lasts down to this curved LS x: level at raw ~0.71,
+# or 56 degrees up at the rim. Below it a run would be slower than a walk can be
+# (Fighter.WALK / Fighter.RUN). With one threshold for both, the noise of a stick held
+# at 0.85 changed the gait up to 45 times in 40 frames, and full tilt more than 32
+# degrees up was a walk, so nobody could aim a rising attack (33 degrees) from a run.
+const C_RUN_OFF := 0.5625
 
 const BUTTONS := {
 	JOY_BUTTON_A: &"jump", JOY_BUTTON_X: &"punch", JOY_BUTTON_Y: &"kick",
@@ -45,6 +51,10 @@ const KEYS := [
 const MODIFIED := {&"punch": &"pad_punch", &"kick": &"pad_kick", &"guard": &"slam",
 	&"firefly": &"lightning_ball", &"taunt": &"meditate"}
 const HELD := [&"guard", &"grab", &"lightning_ball", &"meditate"]
+# For how long a press waits for a busy body, in 60 Hz frames. No footage shows the
+# buttons, so reference has no number for this. Ours is long enough for a press made a
+# little early and too short for a move that nobody expects any more.
+const PRESS_MEMORY := 8.0
 const COMBAT := [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"heavy_punch", &"heavy_kick", &"taunt",
 	&"lightning_ball", &"slam", &"meditate"]
 const SOLO_KEYS := {KEY_ENTER: &"ok", KEY_SPACE: &"jump", KEY_ESCAPE: &"back", KEY_TAB: &"review",

@@ -69,11 +69,15 @@ var _spinning := false
 var _grace := 0.0
 var _thrown := false
 var _belly_throw := false
+var _release_point := Vector3.ZERO
+var _release_speed := Vector3.ZERO
 var _parts: Array[RigidBody3D] = []
 var _speeds: Dictionary[RigidBody3D, Vector3] = {}
 var _struck: Array[Node] = []
 # A staff whirled in one direction may strike the same body again only after
-# this long. A reversal is a new pass at once.
+# this long. A reversal is a new pass at once. A nunchaku has no such reversal:
+# its chain shakes on contact, and each shake otherwise counted as a fresh pass
+# (five debits in 0.2 s, emptying a full health bar in 1.2 s).
 const WHIRL_REHIT := 0.65
 var _since_hit := INF
 var _socket_side := 1.0  # the holder's facing, eased
@@ -603,6 +607,8 @@ func throw_prop(aim: Vector2, belly_throw := false) -> bool:
 	_detach(kind == &"staff" and holder.action != &"throw")
 	_thrown = true
 	_belly_throw = belly_throw
+	_release_point = global_position
+	_release_speed = velocity
 	if kind == &"clay_pot":
 		physics_material_override.bounce = 0.0
 	_struck.clear()
@@ -728,7 +734,7 @@ func _physics_process(dt: float) -> void:
 			# A fresh pass can land after reversal or half a continuous turn.
 			elif absf(speed) > 5 and (not _swinging or speed * _sweep_angle < 0 or absf(_sweep_angle) >= PI):
 				# Keep the fractional step across consecutive half turns.
-				var whirling := kind == &"staff" and _swinging and speed * _sweep_angle > 0
+				var whirling := kind == &"nunchaku" or kind == &"staff" and _swinging and speed * _sweep_angle > 0
 				_sweep_angle = fmod(_sweep_angle, PI) if _swinging and speed * _sweep_angle > 0 else 0.0
 				_swinging = true
 				# One full turn may reverse or pass through PI without a new stroke.
@@ -802,6 +808,10 @@ func _cue(id: StringName, point: Vector3) -> void:
 
 # The manifold can have several points on one rim. Sum their normal
 # impulses once per step so a flat landing and an edge hit use the same units.
+# Jolt rates each manifold as if it alone stopped the body. Where two static
+# faces lie under one landing (a deck on rock, a roof on its house, the joint of
+# two floor slabs) the same stop would count twice, so only the hardest of the
+# static faces that push the same way counts.
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if shattered_already or state.get_contact_count() == 0:
 		return
@@ -811,6 +821,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var supported := false
 	var strongest := 0.0
 	var index := 0
+	var faces := {} # static collider and shape -> [normal, impulse]
 	for i in state.get_contact_count():
 		var normal := state.get_contact_local_normal(i)
 		if stop_on_contact and _thrown and state.get_contact_collider_object(i) is StaticBody3D:
@@ -833,11 +844,22 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 				and not state.get_contact_collider_object(i) is AnimatableBody3D):
 			continue
 		var normal_impulse := absf(state.get_contact_impulse(i).dot(normal))
-		impulse += normal_impulse
+		if state.get_contact_collider_object(i) is StaticBody3D:
+			var face: Array = faces.get_or_add([state.get_contact_collider(i), state.get_contact_collider_shape(i)], [normal, 0.0])
+			face[1] += normal_impulse
+		else:
+			impulse += normal_impulse
 		if normal_impulse > strongest or (normal_impulse == strongest and strongest > 0 \
 				and _prefer_contact(state, i, index)):
 			strongest = normal_impulse
 			index = i
+	var counted: Array[Vector3] = []
+	var hardest := faces.values()
+	hardest.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	for face: Array in hardest:
+		if counted.all(func(normal: Vector3) -> bool: return normal.dot(face[0]) < 0.9):
+			counted.append(face[0])
+			impulse += face[1]
 	# A thrown clay rim fractures on first fighter contact, including a
 	# glancing brush that contributes little to the normal impulse.
 	if kind == &"clay_pot" and _thrown:
@@ -912,7 +934,7 @@ func _contact(body: Node3D, part: RigidBody3D) -> void:
 func _flush_contacts() -> void:
 	for i in range(_contacts.size() - 1, -1, -1):
 		var hit := _contacts[i]
-		if not is_instance_valid(hit.body) or not hit.body.is_inside_tree() \
+		if not is_instance_valid(hit.body) or not _in_play(hit.body) \
 				or not is_instance_valid(hit.part) or not hit.part.is_inside_tree():
 			_contacts.remove_at(i)
 	if _contacts.size() > 1:
@@ -926,8 +948,15 @@ func _flush_contacts() -> void:
 # cannot be passed to a typed argument. Look it up by id instead.
 func _resolve_later(id: int, point: Vector3, velocity: Vector3, impulse: float) -> void:
 	var body := instance_from_id(id) as Node3D
-	if body:
+	if body and _in_play(body):
 		_resolve(body, point, velocity, impulse)
+
+
+# A fighter that returns is a new node, and the final bell takes all bodies out
+# of the physics space. A blow deferred across that boundary is void.
+static func _in_play(body: Node3D) -> bool:
+	return body.is_inside_tree() and (not body is PhysicsBody3D
+			or PhysicsServer3D.body_get_space(body.get_rid()).is_valid())
 
 
 func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -> void:
@@ -976,7 +1005,14 @@ func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -
 func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3, point: Vector3) -> bool:
 	var side := signf(velocity.x)
 	var belt := target.pelvis.global_position.y
-	var height := (point.y - belt) / maxf(belt - target._ground_y, .1)
+	var reach := point.y
+	if kind == &"clay_pot" and _thrown and absf(_release_speed.x) > 1:
+		# The first touch is seen up to a tick late and after the pot has slid along
+		# a limb. Its free arc at the front of the body is the same at 60 and 120 Hz.
+		var front := target.pelvis.global_position.x - side * .35
+		var t := maxf(0, (front - _release_point.x) / _release_speed.x)
+		reach = _release_point.y + _release_speed.y * t - .5 * GRAVITY[kind] * t * t
+	var height := (reach - belt) / maxf(belt - target._ground_y, .1)
 	var ceramic := kind in [&"clay_pot", &"gold_pot"]
 	var launch := Vector3(side * 2.4, 2.33 if ceramic else 2.8, 0) * H
 	var tier := -1
@@ -998,8 +1034,11 @@ func _hit_fighter(target: ActiveRagdollFighter, body: Node3D, velocity: Vector3,
 		# A thrown pot takes the target off its feet. A pot at the knees trips
 		# it into a low tumble; a higher one puts it on its back.
 		# its back (rAC 3801, 4019), as a direct throw does.
-		if tumble_on_hit or height < TRIP_HEIGHT:
+		# A beaten fighter always takes the full knockback.
+		if (tumble_on_hit or height < TRIP_HEIGHT) and target.health > 10:
 			return target.receive_pop(_source, 10, Vector3(side * 1.5, 2.45, 0), true)
+		# A broken guard staggers, as it does against every other strike.
+		ceramic = not target._blocking((_source.pelvis.global_position - target.pelvis.global_position).normalized())
 	elif kind == &"staff":
 		if _skimming and target.grounded:
 			tier = ActiveRagdollFighter.HitTier.LIGHT

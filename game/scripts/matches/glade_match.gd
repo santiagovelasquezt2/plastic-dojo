@@ -128,6 +128,11 @@ var solo_keys := false
 var _pending_inputs: Array[Array] = []
 var _held_modifiers: Array[Dictionary] = []
 var _walking: Array[bool] = [false, false, false, false]
+# The guard button is down, from its own press on. Closing a menu with it is no guard.
+var _guard_down: Array[bool] = [false, false, false, false]
+# What _stick_state() said when each seat's fighter was last told.
+const AT_REST := [Vector2.ZERO, Vector2.ZERO, false, false, false, false]
+var _sticks_read: Array[Array] = [AT_REST, AT_REST, AT_REST, AT_REST]
 var _combo_counts := PackedInt32Array([0, 0, 0, 0])
 var _combo_timers := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 
@@ -312,6 +317,7 @@ func _spawn_fighters(count: int) -> void:
 		fighter.free()
 	fighters.clear()
 	_walking.fill(false)
+	_guard_down.fill(false)
 	_pending_inputs.clear()
 	_held_modifiers.clear()
 	_stances.clear()
@@ -551,7 +557,7 @@ func _physics_process(dt: float) -> void:
 		intro.advance(dt)
 		for i in fighters.size():
 			if i not in bot_seats:
-				_pose_input(i, _aim(i))
+				_read_sticks(i)
 			if fighters[i].free_pose:
 				_stances[i].release()
 				_intro_poses[i] = fighters[i].pelvis.global_position.x
@@ -599,15 +605,37 @@ func _physics_process(dt: float) -> void:
 		if i in bot_seats:
 			_spar(dt, i)
 		else:
-			var axis := _aim(i)
-			_pose_input(i, axis)
-			if axis.length() > 0.05 or _right_stick(i, axis).length() > 0.05 or fighters[i].free_pose:
-				_stances[i].release()
-			var movement := _walk_split(i, axis.x)
-			fighters[i].set_move(movement, pads.running(i, movement))
-			fighters[i].set_sticks(axis, _right_stick(i, axis))
-			fighters[i].set_aim(pads.get_aim(i))
-			_swing_input(i)
+			_read_sticks(i)
+
+
+## Everything about a seat's sticks that its fighter is told.
+func _stick_state(i: int) -> Array:
+	var axis := _aim(i)
+	return [axis, pads.get_sweep(i), pads.running(i, axis.x), pads.keeps_running(i, axis.x),
+			pads.posing(i, solo_keys), _holds_guard(i)]
+
+
+func _runs(i: int, movement: float) -> bool:
+	return pads.running(i, movement) or (fighters[i].runs_toward(movement) and pads.keeps_running(i, movement))
+
+
+func _holds_guard(i: int) -> bool:
+	return _guard_down[i] and pads.is_pressed(i, &"guard")
+
+
+func _read_sticks(i: int) -> void:
+	_sticks_read[i] = _stick_state(i)
+	var axis := _aim(i)
+	_pose_input(i, axis)
+	if intro: # Players can only pose until "Go!".
+		return
+	if axis.length() > 0.05 or _right_stick(i, axis).length() > 0.05 or fighters[i].free_pose:
+		_stances[i].release()
+	var movement := _walk_split(i, axis.x)
+	fighters[i].set_move(movement, _runs(i, movement))
+	fighters[i].set_sticks(axis, _right_stick(i, axis), _holds_guard(i))
+	fighters[i].set_aim(pads.get_aim(i))
+	_swing_input(i)
 
 
 # The right stick swings whatever the seat is holding.
@@ -633,10 +661,21 @@ func _stop_input(seat: int) -> void:
 	if seat < _pending_inputs.size(): # SoloArena uses immediate input.
 		_pending_inputs[seat].clear()
 		_held_modifiers[seat].clear()
+	_guard_down[seat] = false
 	var fighter := fighters[seat]
 	fighter.release_action()
 	fighter.free_pose = false
 	fighter.set_move(0)
+
+
+# The pad router drops all held keys/buttons on window focus loss without
+# emitting release events. Stop each human seat's active input so guard, grip,
+# Meditation, or Lightning Ball cannot stay stuck held.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pause:
+		for seat in mini(_pause.players, fighters.size()):
+			if seat not in bot_seats and is_instance_valid(fighters[seat]):
+				_stop_input(seat)
 
 
 func _reveal_winner() -> void:
@@ -791,6 +830,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pause.pause()
 		return
 	if intro:
+		# A guard button that is still down at "Go!" guards from then on.
+		if move == &"guard":
+			_guard_down[i] = event.is_pressed() and pads.combat_action(event, move) == move
 		return
 	# No new moves while a KO resolves, but letting go still ends a hold.
 	if _reset_delay > 0 and (event.is_pressed() or mode.winner >= 0):
@@ -836,6 +878,19 @@ func _queue_input(i: int, move: StringName) -> void:
 func _begin_input_step() -> void:
 	_input_tick = Engine.get_physics_frames()
 	_drain_input()
+	if mode.winner >= 0:
+		return
+	# The sticks were read when the last tick ended. One that has moved since then
+	# acts on this tick, like a button. Otherwise it would trail its buttons by one.
+	for i in fighters.size():
+		if i in bot_seats or fighters[i].health <= 0:
+			continue
+		if _sticks_read[i] != _stick_state(i):
+			_read_sticks(i)
+		# A grab that waited for the body can now take the ball or the fish.
+		if fighters[i].waiting() == &"grab" and mode.handle_input(i, &"grab", _aim(i)):
+			_stances[i].release()
+			fighters[i].forget_press()
 
 
 func _drain_input() -> void:
@@ -853,18 +908,22 @@ func _drain_input() -> void:
 					continue
 				bot_enabled = not bot_enabled
 				_walking[i] = false
+				_guard_down[i] = false
 				_prefer_human_seats()
 				fighter.free_pose = false
 				fighter.release_action()
 			elif i in bot_seats:
 				continue
 			elif move.begins_with("release_"):
-				var held := move.trim_prefix("release_")
-				if fighter.action == held or fighter._request == held or (held == "grab" and fighter.grip) \
-						or (held == "guard" and fighter.guarding_slam()):
-					fighter.release_action()
-			elif fighter.health > 0:
-				_press(i, move, aim)
+				var held := StringName(move.trim_prefix("release_"))
+				if held == &"guard":
+					_guard_down[i] = false
+				fighter.release_action(held)
+			else:
+				if move == &"guard":
+					_guard_down[i] = true
+				if fighter.health > 0:
+					_press(i, move, aim)
 		queue.clear()
 
 
@@ -887,7 +946,7 @@ func _press(i: int, move: StringName, aim: Vector2) -> void:
 	if mode.handle_input(i, move, aim):
 		_stances[i].release()
 	else:
-		fighter.press(move, aim, move in Actions.HELD)
+		fighter.press(move, aim, move in Actions.HELD, Actions.PRESS_MEMORY)
 
 
 func _finish() -> void:

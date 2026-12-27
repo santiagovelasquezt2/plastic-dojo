@@ -97,6 +97,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 	process_physics_priority = 1
+	Contacts.seal_walls($Walls)
 	_surface($Floor, TRACK, 1.0)
 	_surface($MillDeck, MILL, 0.52)
 	_surface($RightDeck, RIGHT, 0.52)
@@ -149,6 +150,8 @@ func _sail_contact(body: Node3D, sail: AnimatableBody3D) -> void:
 		body.collision_mask |= Contacts.MOVING
 		var fighter := body.get_parent() as ActiveRagdollFighter
 		if fighter:
+			if fighter.get_meta(&"_off_sails", false):
+				return
 			# A feet-first landing above a shallow rail is support. Let the
 			# moving Jolt contact carry the rider until it tips or they jump.
 			var hip := sail.to_local(fighter.pelvis.global_position)
@@ -172,7 +175,7 @@ func _sail_contact(body: Node3D, sail: AnimatableBody3D) -> void:
 # acceleration needed to keep pace with a rotating support at the feet.
 func _carry_riders(delta: float) -> void:
 	for fighter: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
-		if fighter.get_world_3d() != get_world_3d() or fighter.knocked_down or fighter.health <= 0:
+		if not Contacts.is_live(self, fighter) or fighter.knocked_down or fighter.health <= 0:
 			continue
 		var start := fighter.pelvis.global_position
 		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN, Contacts.MOVING)
@@ -192,11 +195,39 @@ func _carry_riders(delta: float) -> void:
 		fighter._push(hit.normal * accel * delta)
 
 
+# The lane has no depth, so a knocked-down fighter cannot take an arm back round
+# a rail and could otherwise ride the wheel for up to 39 s. Slip off after 0.6 s.
+const HOOKED := 0.6 # s at the speed of the sail
+const SLIP := 2.0 # m/s
+
+
+func _drop_hooked(delta: float) -> void:
+	for fighter: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
+		if not Contacts.is_live(self, fighter):
+			continue
+		var off: bool = fighter.get_meta(&"_off_sails", false)
+		var time := 0.0
+		if fighter.knocked_down and not fighter.grounded and not off:
+			var arm := fighter.pelvis.global_position - _sails[0].global_position
+			if (fighter._velocity() - Vector3.BACK.cross(arm) * _speed()).length() < SLIP:
+				time = fighter.get_meta(&"_hooked", 0.0) + delta
+		fighter.set_meta(&"_hooked", time)
+		if time > HOOKED or off and not fighter.knocked_down:
+			fighter.set_meta(&"_off_sails", not off)
+			for part: RigidBody3D in fighter.bodies.values():
+				for sail in _sails:
+					if off:
+						part.remove_collision_exception_with(sail)
+					else:
+						part.add_collision_exception_with(sail)
+
+
 func _physics_process(delta: float) -> void:
 	if Engine.is_editor_hint():
 		return
 	Contacts.update_actors(self, true)
 	_carry_riders(delta)
+	_drop_hooked(delta)
 	_contacts.tick(delta)
 	_angle = wrapf(_angle + _speed() * delta, 0.0, TAU)
 	for i in _sails.size():

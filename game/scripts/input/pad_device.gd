@@ -244,7 +244,8 @@ func deliberate_press() -> void:
 # play without having pressed a button, so guard smaller deflections too.
 func _settling(axis: JoyAxis, value: float) -> bool:
 	if _blocked_axes.has(axis):
-		if absf(value) > Actions.inner_radius(kind, 2):
+		# The widest dead zone, or a worn stick that rests at .12 would never be free.
+		if value * _blocked_axes[axis] > Actions.inner_radius(kind, 1):
 			return true
 		_blocked_axes.erase(axis)
 		_active_axes[axis] = true
@@ -253,11 +254,17 @@ func _settling(axis: JoyAxis, value: float) -> bool:
 		return false
 	var threshold := Actions.TRIGGER_PRESS if axis >= JOY_AXIS_TRIGGER_LEFT else Actions.OUTER
 	if absf(value) >= (Actions.MENU_RELEASE if _returning else threshold):
-		_blocked_axes[axis] = true
+		_blocked_axes[axis] = signf(value)
 		return true
 	if absf(value) >= Actions.MENU_RELEASE:
 		_active_axes[axis] = true
 	return false
+
+
+## The present position of a stick, except on an axis in quarantine.
+func reads(x: JoyAxis, y: JoyAxis) -> Vector2:
+	return Vector2(0.0 if _blocked_axes.has(x) else Input.get_joy_axis(id, x),
+			0.0 if _blocked_axes.has(y) else -Input.get_joy_axis(id, y))
 
 
 # SDL maps the raw HID axes to Godot's right stick and trigger constants.

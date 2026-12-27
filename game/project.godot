@@ -26,6 +26,12 @@ window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 
+[input_devices]
+
+; Hand each pad event to the next physics step. By default Godot flushes its buffer
+; before it polls the pads on macOS and Linux, so every press waits one whole frame.
+buffering/agile_event_flushing=true
+
 [layer_names]
 
 3d_physics/layer_1="World"

@@ -17,6 +17,7 @@ var _player_spawn: Vector3
 var start_at := Vector3.INF
 var frozen := false
 var grab_held := false
+var _in_control := false
 var _disc_time := 0.0
 var _focus := &""
 var _focus_tick := 0.0
@@ -40,11 +41,22 @@ func _ready() -> void:
 	_pause.exit_requested.connect(pause_exit.emit)
 	_pause.interrupted.connect(_stop_input)
 	add_child(_pause)
+	var input_step := InputStep.new()
+	input_step.process_physics_priority = -1
+	add_child(input_step)
 
 
 func _stop_input(seat: int) -> void:
 	grab_held = false
 	super._stop_input(seat)
+
+
+# Each tick() gives the player control up to the next one. A stick that has moved
+# since then acts before the fighters move, as in a match.
+func _begin_input_step() -> void:
+	if _in_control and _sticks_read[0] != _stick_state(0):
+		_read_sticks(0)
+	_in_control = false
 
 
 ## track uses the live match camera, which frames every fighter and objective.
@@ -232,10 +244,12 @@ func replace_enemy() -> void:
 
 func set_frozen(value: bool) -> void:
 	frozen = value
+	_in_control = false
 	if value:
 		_focus = &""
 		get_node("/root/Voices").freeze_hums()
 		grab_held = false
+		_guard_down[0] = false
 		player.release_action()
 		player.set_move(0)
 	# Pausing the subtree also suspends Jolt, including mid-air card reviews.
@@ -270,6 +284,18 @@ func tick(dt := 0.0) -> void:
 		_follow_chi(dt)
 		if stage.name == &"Glade" and _focus == &"":
 			_frame_decks()
+	_read_sticks(0)
+	_in_control = true
+	if grab_held and player.action == &"" and not player.grip and not player.carrying and player.waiting() == &"":
+		player.press(&"grab", _aim(0), true)
+
+
+func _stick_state(i: int) -> Array:
+	return super(i) + [_movement()]
+
+
+func _read_sticks(_i: int) -> void:
+	_sticks_read[0] = _stick_state(0)
 	var axis := _movement()
 	_pose_input(0, axis)
 	if not _stances.is_empty() and (axis.length() > 0.05 or _right_stick(0, axis).length() > 0.05 or player.free_pose):
@@ -277,14 +303,12 @@ func tick(dt := 0.0) -> void:
 	var walk := 0.0 if player.free_pose else axis.x # The stick moves the arms, as in Versus.
 	var running := absf(walk) > Actions.THRESHOLDS.x
 	if pads.keyboard_direction(0).x == 0 and pads.keyboard_direction(1).x == 0:
-		running = pads.running(0, walk)
+		running = _runs(0, walk)
 	var movement := _walk_split(0, walk)
 	player.set_move(movement, running and movement != 0.0)
-	player.set_sticks(axis, _right_stick(0, axis))
+	player.set_sticks(axis, _right_stick(0, axis), _holds_guard(0))
 	player.set_aim(_aim(0))
 	_swing_input(0)
-	if grab_held and player.action == &"" and not player.grip and not player.carrying:
-		player.press(&"grab", _aim(0), true)
 
 
 # The stage also does this every frame. Repeat it here so the lens matches the
@@ -396,6 +420,8 @@ func command(event: InputEvent) -> StringName:
 func control(move: StringName, pressed: bool) -> void:
 	if move == &"grab":
 		grab_held = pressed
+	elif move == &"guard":
+		_guard_down[0] = pressed
 	if pressed:
 		if move in RISING_ATTACKS and player.has_melee_weapon():
 			var aim := _aim(0)
@@ -404,6 +430,6 @@ func control(move: StringName, pressed: bool) -> void:
 			return
 		if move in [&"heavy_punch", &"heavy_kick", &"pad_punch", &"pad_kick"] and player.has_melee_weapon():
 			move = &"throw"
-		player.press(move, _aim(0), move in Actions.HELD)
-	elif move in Actions.HELD and (player.action in [move, &""] or (move == &"guard" and player.guarding_slam())):
-		player.release_action()
+		player.press(move, _aim(0), move in Actions.HELD, Actions.PRESS_MEMORY)
+	elif move in Actions.HELD:
+		player.release_action(move)

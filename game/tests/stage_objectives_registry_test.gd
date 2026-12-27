@@ -93,7 +93,8 @@ func _validator() -> void:
 
 
 # Arena limits in fighter heights, read from the live collision shapes. Walls
-# give the X limits. The open Whale dock uses the reach of its floor and decks.
+# give the X limits. The open Whale dock uses the reach of its floor and decks,
+# the open Hideout its camera limit: its basket hangs over the left drop.
 func _bounds(stage: Node3D) -> AABB:
 	var left := INF
 	var right := -INF
@@ -116,11 +117,11 @@ func _bounds(stage: Node3D) -> AABB:
 				for box: AABB in _shape_boxes(child):
 					left = minf(left, box.position.x)
 					right = maxf(right, box.end.x)
+	if &"OPEN_LIMIT" in stage:
 		# Ninja Hideout has open sky past both cliffs and the goal net hangs over
 		# the left abyss. The air out to the stage's own side limit is in play.
-		if stage.name == &"NinjaHideout":
-			left = minf(left, -stage.kill_x * stage.global_basis.x.length())
-			right = maxf(right, stage.kill_x * stage.global_basis.x.length())
+		left = -stage.kill_x * H
+		right = stage.kill_x * H
 	var floor_y := INF
 	for box: AABB in _shape_boxes(stage.get_node("Floor")):
 		for i in range(1, 20):

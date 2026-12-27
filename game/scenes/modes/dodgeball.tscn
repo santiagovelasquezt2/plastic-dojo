@@ -9,7 +9,7 @@ bounce = 0.69
 [sub_resource type="SphereShape3D" id="Ball"]
 radius = 0.25
 
-[node name="Dodgeball" type="RigidBody3D"]
+[node name="Dodgeball" type="RigidBody3D" groups=["contained"]]
 script = ExtResource("1")
 mass = 0.45
 collision_layer = 32

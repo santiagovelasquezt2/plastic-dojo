@@ -1223,14 +1223,14 @@ def grove():
 
 
 # V1 standing contour. Distances in metres from the centre of the active image.
-TRACK = [(32,252),(49,255),(92,267),(127,283),(154,292),(358,288),(538,281),(608,270)]
+TRACK = [(32,252),(49,255),(92,267),(127,283),(154,292),(358,288),(490,282.9),(528,259.2),(552,246),(608,240)]
 
 
 def floor_y(x):
     for (a,b),(c,d) in zip(TRACK,TRACK[1:]):
         if a <= x <= c:
             return b+(x-a)*(d-b)/(c-a)
-    return 252 if x < 32 else 270
+    return 252 if x < 32 else 240
 
 
 def ground():
@@ -1265,6 +1265,8 @@ def ground():
             sun *= 1-.56*exp(-((x-588)/33)**2-((z-3)/54)**2)
             sun *= 1-.55*min(1,back/52)-.23*min(1,front/62)
             sun *= 1-.18*min(1,front/111)**3
+            # The rock mound lies in the shade of the right trunk.
+            sun *= 1-.55*min(1,max(0,(x-492)/34))
             sun *= 1-.62*exp(-((x-274)/84)**2-((z+39)/34)**2)
             sun *= 1-.42*exp(-((x-182)/43)**2-((z+12)/27)**2)
             sun *= 1-.19*exp(-((x-350)/38)**2-((z+8)/19)**2)
@@ -1280,6 +1282,19 @@ def ground():
         col = scale((57,60,31),rand(.86,1.16)*blade_light)
         grid('grass', [[((x+u+lean*v,y-height*v,z),u,v,col)
                         for u in (-.49*(1-v),.49*(1-v))] for v in (0,.99)])
+
+
+def mound():
+    """Weathered rock under the raised right end, kept below the lane."""
+    state = rng.getstate()
+    layer(0)
+    # Panel units: x = 320 + X*40/.9, y = 180 + (2.7 - Y)/.0225
+    for X,Y,w,h,z,light,tilt in [(4.75,.14,21,17,15,.95,-.35),(5.25,.36,23,21,19,.88,-.3),
+                                 (5.85,.55,26,24,16,.8,-.12),(6.5,.62,27,26,21,.72,.08),
+                                 (5.0,.45,19,16,-24,.9,-.3),(5.6,.85,24,18,-27,.85,-.2),
+                                 (6.35,1.0,28,20,-25,.72,.05)]:
+        boulder(320+X*40/.9, 180+(2.7-Y)/.0225, w, h, z, light, tilt, turf=True)
+    rng.setstate(state)
 
 
 def export():
@@ -1308,4 +1323,5 @@ grove()
 statue()
 garden()
 ground()
+mound()
 export()

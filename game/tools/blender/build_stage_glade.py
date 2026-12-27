@@ -623,9 +623,10 @@ def sides():
             for j in range(4):
                 lump((a+r(-.23,.12),.61+j*.237+r(-.086,.091),z),
                      (r(.18,.29),.049,.167),(28,34,18),rough=.186)
-        # Foreground purple daisy blossoms:
-        # On the right (sign > 0), place large soft-focus dusty-purple blossoms directly in front of
-        # the dark foreground tree trunk (matching the lighting across right-panned duels & wide basin views).
+        # Foreground purple daisy blossoms. The right-hand group is built by right_corner();
+        # the old specs still run here and are trimmed below so the seeded layout
+        # downstream keeps its random draws.
+        kept = {name: [len(part) for part in lists] for name,lists in batches.items()}
         if sign > 0:
             daisy_specs = [
                 (3.62, 0.34, 1.58, 0.42),
@@ -653,6 +654,61 @@ def sides():
                 grid("solid",rows)
             lump(center+V((0,0,.055)),(size*.25,size*.25,size*.16),(104,76,38),"moss",.04)
             lump(center+V((0,0,.080)),(size*.14,size*.14,size*.10),(56,34,26),"moss",.03)
+        if sign > 0:
+            for name,lists in batches.items():
+                for part,count in zip(lists,kept.get(name,(0,0,0,0))):
+                    del part[count:]
+
+
+# Right-hand corner: three daisies, a mossy rock and a toadstool. Centres solved
+# together from plates 02, 04 and 10 and 4RphqKqOZOE 9.0 and 9.8 s, which agree
+# on one place for each to about 3 px in 640. Yaw is read from the foreshortened
+# hearts: the flowers look left, away from the trunk.
+corner_rng = random.Random(907)  # private stream, as grit_rng
+
+
+def daisy(center, size, yaw, glow=1):
+    q = corner_rng.uniform
+    side,face = V((cos(yaw),0,sin(yaw))),V((-sin(yaw),0,cos(yaw)))
+    up = V((0,1,0))
+    for j in range(21):
+        ang = (j+q(-.14,.14))*tau/21
+        length = size*q(.93,1.04)
+        u = side*sin(ang)+up*cos(ang)
+        v = (side*cos(ang)-up*sin(ang))*size*q(.098,.118)
+        lift,c = -q(.18,.36),tint((114,58,100),glow*q(.86,1.12))  # swept back
+        rows = []
+        # Long parallel petals with blunt, rounded tips.
+        for rad,w in ((.14,.34),(.42,.84),(.70,1),(.88,.86),(.97,.52),(1,.14)):
+            rows.append([(center+u*length*rad+v*w*k+face*size*lift*rad*rad,(k,rad),
+                          tint(c,.42+.58*rad-.16*abs(k))) for k in (-1,0,1)])
+        grid("solid",rows)
+    rows = []
+    for ring in range(5):
+        b = ring/4*pi/2
+        rows.append([(center+(side*sin(a)+up*cos(a))*size*.25*cos(b)+face*size*(.04+.15*sin(b)),
+                      (i/12,ring/4),tint((112,78,34),.62+.4*sin(b)+.1*cos(a)))
+                     for i,a in enumerate(k*tau/12 for k in range(13))])
+    grid("moss",rows)
+
+
+def right_corner():
+    global r
+    shared,r = r,corner_rng.uniform
+    daisy(V((3.75,.61,2.51)),.315,.66)
+    daisy(V((4.05,1.03,1.60)),.15,.85,1.4)
+    daisy(V((4.31,1.20,3.01)),.25,.62)
+    lump((4.09,.46,1.36),(.42,.47,.32),(29,29,17),rough=.12,count=16,rings=8)
+    # Toadstool: a drooping cone on a stalk that spreads into the moss.
+    tube([(4.70,-.2,1.42,.50),(4.68,.35,1.42,.40),(4.65,.80,1.42,.25),(4.64,1.26,1.42,.19)],
+         (36,32,22),"moss",16,.06)
+    rows = []
+    for rad,h in ((.03,1.50),(.13,1.47),(.26,1.37),(.37,1.25),(.43,1.16),(.41,1.13),(.20,1.19)):
+        rows.append([((4.64+rad*sin(a)*(1+.04*sin(3*a)),h+.02*sin(2*a+1),1.42+rad*cos(a)),
+                      (i/9,h),tint((40,34,30),.70+.9*(h-1.13)+.12*sin(a+2.4)+.05*sin(9*a)))
+                     for i,a in enumerate(k*tau/18 for k in range(19))])
+    grid("solid",rows)
+    r = shared
 
 
 def details():
@@ -910,6 +966,7 @@ decks()
 dummy(-2.663,2.545,-.58,-.094)
 dummy(2.785,3.74,-.06,-.067)
 sides()
+right_corner()
 details()
 coast()
 accents()

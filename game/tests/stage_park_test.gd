@@ -35,6 +35,13 @@ func _contact(u: float, v: float, node: String, layer: int) -> void:
 func _geometry() -> void:
 	for x in [73, 102, 320, 475, 504]:
 		_contact(x, 325, "Floor", 1)
+	# Fighters stand on the paving under both eaves, so nothing may
+	# catch a body between the eave and the lane, on any solid or deck layer.
+	for offset in [-14, 0, 14]:
+		for centre in [87, 490]:
+			var hit := _ray(_point(centre + offset, 230), _point(centre + offset, 335), 3)
+			_check(hit.get("collider") == stage.get_node("Floor") and absf(hit.position.y) < 0.002,
+				"Open recess at %s" % (centre + offset))
 	# No bench sits under the eaves; the old seat line is open air above the paving.
 	for offset in [-14, 0, 14]:
 		for u in [87 + offset, 490 + offset]:
@@ -109,12 +116,15 @@ func _finishes() -> void:
 			_check(maxf(-bounds.position.y, bounds.end.y) <= 2.0 / 64.0, "Paving contact height")
 			_check(bounds.position.x <= _point(73, 325).x and bounds.end.x >= _point(504, 325).x
 					and bounds.position.z < 0 and bounds.end.z > 0, "Paving spans lane")
+	# No unseen perches: the two tiled roofs are the only one-way decks.
+	var decks := []
+	for node in stage.get_children():
+		if node.is_in_group("one_way_platform"):
+			decks.append(String(node.name))
+	decks.sort()
+	_check(decks == ["LeftRoof", "RightRoof"], "One-way decks %s" % [decks])
 	for seat in ["LeftBench", "RightBench"]:
 		_check(not stage.has_node(seat), "No " + seat)
-	var decks := stage.get_tree().get_nodes_in_group("one_way_platform").filter(
-		func(deck: Node) -> bool: return stage.is_ancestor_of(deck))
-	_check(decks.size() == 2 and stage.get_node("LeftRoof") in decks and stage.get_node("RightRoof") in decks,
-		"The two roofs are the only one-way decks")
 
 
 func _traverse(name: String, pos: Vector3, slope: float, rate: int) -> void:

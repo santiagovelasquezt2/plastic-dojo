@@ -77,7 +77,7 @@ func _run() -> void:
 		vp.add_child(stage)
 		await physics_frame
 		var space := stage.get_world_3d().direct_space_state
-		var q := PhysicsRayQueryParameters3D.create(Vector3(0.0, 12.0, 0.0), Vector3(0.0, -6.0, 0.0), Fighter.WORLD)
+		var q := PhysicsRayQueryParameters3D.create(Vector3(0.0, 12.0, 0.0), Vector3(0.0, -6.0, 0.0), Fighter.WORLD | (Fighter.PLATFORM if stage_id == "ninja_hideout" else 0)) # its crossing is a deck
 		var hit := space.intersect_ray(q)
 		_check(not hit.is_empty() and hit.position.is_finite(), "center floor ray on " + stage_id)
 		for node in stage.find_children("*", "StaticBody3D", true, false):
