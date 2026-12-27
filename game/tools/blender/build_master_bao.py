@@ -20,7 +20,8 @@ import cloth_fuse
 import fist_fit
 
 OUT = Path(__file__).resolve().parents[2] / 'assets/characters/master_bao'
-TEX = OUT / 'textures'
+# These painted textures are embedded in the GLB during export.
+TEX = Path(__file__).resolve().parents[3] / 'build/textures/master_bao'
 TEX.mkdir(parents=True, exist_ok=True)
 SCALE = 1.70 / 334
 bpy.ops.wm.read_factory_settings(use_empty=True)

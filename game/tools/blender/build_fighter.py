@@ -20,7 +20,8 @@ import cloth_fuse
 import fist_fit
 
 OUT = Path(__file__).resolve().parents[2] / 'assets/characters'
-TEX = OUT / 'textures'
+# These painted textures are embedded in the GLB during export.
+TEX = Path(__file__).resolve().parents[3] / 'build/textures/fighter'
 TEX.mkdir(parents=True, exist_ok=True)
 SCALE = 1.70 / 335
 
@@ -194,7 +195,7 @@ def paint(slot, skin_rgb, filename):
     if slot == 1:
         rng = np.random.default_rng(453)
         grain = rng.normal(127, 5, (512,512))
-        Image.fromarray(grain.clip(0,255).astype('uint8')).save(TEX/'grain.png')
+        Image.fromarray(grain.clip(0,255).astype('uint8')).save(OUT/'textures/grain.png')
 
 
 def material(name, color, roughness):
