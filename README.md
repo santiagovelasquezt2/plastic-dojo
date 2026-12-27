@@ -1,6 +1,22 @@
-<div align="center">
-
 # Plastic Dojo
+
+## Quickstart
+
+```sh
+git clone https://github.com/santiagovelasquezt2/plastic-dojo.git
+cd plastic-dojo
+```
+
+| Desktop | Run one command |
+| --- | --- |
+| Windows (PowerShell or Command Prompt) | `.\play.cmd` |
+| macOS or Linux | `./play.sh` |
+
+The first run downloads Godot 4.8 stable, checks its SHA-256 and imports assets. Leave the terminal open until the title screen appears. Subsequent launches reuse the local engine offline.
+
+**Press Enter** (Cross / A on a controller). Use arrows and Enter for menus, Esc to go back. In character select, press **F** for bots or **2** to join on the keyboard. Fight with **WASD** (W jumps), **F** punch, **G** kick, **H** grab and **R** guard. [All controls](#controls)
+
+<div align="center">
 
 **An articulated-ragdoll martial arts party brawler built with Godot 4.8 and Jolt Physics.**
 
@@ -46,29 +62,11 @@ Plug in PlayStation 5 DualSense, Xbox, or Switch controllers alongside a keyboar
 - **Solo Mode & Character Editor:** Learn the ropes in the interactive **Tutorial**, chase Bronze through Plastic medals across **8 timed solo challenges** (*Survival*, *Sharpshooter*, *Capture the Fish*, *Acrobatics*, *King of the Hill*, *Way of the Firefly*, *Cleaning Up*, and *Dojo Juggling*), and build custom fighters across 7 part categories saved in 5 local slots.
 - **Drop-In Controllers & Smart CPU Bots:** Mix DualSense, DualShock 4, Xbox, Switch Pro, and keyboard seats seamlessly with automatic per-player button glyphs, two-motor rumble, TV safe-area adjustment, and 5 CPU difficulty tiers (*Easy*, *Medium*, *Hard*, *Expert*, *Master*).
 
-## Getting Started
+## Launcher details
 
-### Prerequisites
-
-- **[Godot Engine 4.8](https://godotengine.org/)** (Standard build with Forward+ / Jolt Physics support)
-- **macOS** or **Linux** with Bash for [`play.sh`](play.sh) and [`check.sh`](check.sh) (on Windows, open [`game/project.godot`](game/project.godot) directly in Godot 4.8)
-
-### Clone, Import, and Play
-
-```sh
-git clone https://github.com/santiagovelasquezt2/plastic-dojo.git
-cd plastic-dojo
-
-# If Godot 4.8 is not on your PATH, point GODOT_BIN to the binary.
-# macOS example:
-export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
-
-# Import project assets once on a fresh clone (and after pulling updates)
-./play.sh --headless --import
-
-# Launch Plastic Dojo
-./play.sh
-```
+- Supported builds cover x64 and ARM64. Windows uses built-in Windows PowerShell with a process-only execution policy. macOS uses Bash and system utilities. Linux needs Bash, curl or wget, sha256sum and unzip. Playing requires a graphical desktop and compatible graphics drivers.
+- [Version and archive checksums](tools/godot.lock) pin the official Godot builds from GitHub. Delete `.engine/` to fetch again. Set `GODOT_BIN` to an existing Godot 4.8 executable to skip downloading.
+- On Windows substitute `.\play.cmd` for `./play.sh` and `.\check.cmd` for `./check.sh` below. For a machine without a display use `./play.sh --headless --quit-after 8` or `.\play.cmd --headless --quit-after 8`.
 
 ### Couch / TV Mode
 
@@ -172,9 +170,10 @@ overscan_step=2
 
 ```text
 plastic-dojo/
-├── play.sh                       # Godot 4.8 launcher & argument wrapper
-├── check.sh                      # Headless import, boot & full test suite runner (60 Hz & 120 Hz)
-├── LICENSE                       # License placeholder (pending selection before public release)
+├── play.cmd / play.sh            # Launch and import on first run
+├── check.cmd / check.sh          # Full headless gate
+├── tools/                        # Engine pins and launch helpers
+├── LICENSE                       # MIT license
 ├── docs/
 │   ├── MAC_CONTROLLER_SETUP.md   # macOS Bluetooth / USB-C controller & TV setup guide
 │   └── screenshots/              # In-game screenshots
@@ -220,4 +219,4 @@ To run an individual test suite directly:
 
 Copyright (c) 2026 Santiago Velasquez.
 
-A license has not yet been selected for this repository. Until [`LICENSE`](LICENSE) is replaced with a final license text prior to public release, all rights are reserved.
+Licensed under the [MIT License](LICENSE).
