@@ -13,7 +13,7 @@ const HZ := 120
 ## goal. City Park gives the second goal of a round time. Staring Forest has
 ## the goal far from the fish.
 const SECONDS := [4, 4, 6, 6, 6, 9, 6, 4]
-## f7fM3VLyGVg research frames 0007 to 0009 and 0013: a KO gives 3 points.
+## A KO gives 3 points in Capture the Fish.
 const KO_POINTS := 3
 var cases := 0
 var failures := 0

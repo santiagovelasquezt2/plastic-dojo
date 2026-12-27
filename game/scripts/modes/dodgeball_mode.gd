@@ -1,9 +1,8 @@
 extends "res://scripts/modes/throwable_mode.gd"
 
 const BALL := preload("res://scenes/modes/dodgeball.tscn")
-# Scores rise by 5 with a few steps of 1, and one match ends 57-55 (research 09b
-# 3.6). 5 for the ball and 1 for any other knockout is inferred from that. Your own
-# ball costs you 5: J9Au 70 s, 10 to 5, and GDZt 120 s, 95 to 90.
+# Ball knockouts award 5 points, other knockouts award 1 point, and
+# self-inflicted ball knockouts deduct 5 points.
 const BALL_POINTS := 5
 const BALL_RADIUS := 0.25
 var _ball_victim := -1

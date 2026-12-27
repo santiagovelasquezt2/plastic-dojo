@@ -42,8 +42,7 @@ const FISH_SPAWNS := {
 	&"StaringForest": Vector2(5.6, 2.35),
 }
 const GOAL_POINTS := 10
-## f7fM3VLyGVg research frames 0007 to 0009: P2 goes 10 -> 13 while P1 dies and
-## returns. Frame 0013 shows 13. gYKXwta95RE 318 s agrees: 33 = 3 goals + 1 KO.
+## A KO awards 3 points (in addition to 10 points per goal).
 const KO_POINTS := 3
 ## f7fM3VLyGVg frames 2351-2426 and 2751-2826: the fish is gone while "Score!"
 ## shows, 2.503 s. Then it falls from the sky above its start and is on the
@@ -69,8 +68,7 @@ var _bounce := 0.0
 
 ## "Score!" under the HUD panel of the seat that scored. White, heavy and
 ## narrow, with a dark shadow to the lower right. Measured at 1280x720:
-## P1 x 135-212, y 103-138 (f7fM3VLyGVg research frame 0015, gYKXwta95RE 723 s);
-## P2 x 444-517 (f7fM3VLyGVg 23 s). The left edge is 66 px right of the panel.
+## P1 x 135-212, y 103-138; P2 x 444-517. The left edge is 66 px right of the panel.
 class ScoreCallout extends Control:
 	const BASE := Vector2(1280, 720)
 	const PANELS := [69, 376, 683, 990]
@@ -229,7 +227,7 @@ func _take_fish() -> void:
 	reset_prop()
 	prop.freeze = true
 	prop.hide()
-	# The camera stays with the fighters and the goal (research frame 0015).
+	# The camera stays with the fighters and the goal.
 	focus.erase(prop)
 	var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity")) * prop.gravity_scale
 	var fall := RETURN_LANDING - RETURN_DELAY

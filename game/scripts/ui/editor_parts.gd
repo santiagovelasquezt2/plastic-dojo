@@ -75,8 +75,7 @@ const ICON_SHADE := {
 }
 ## Icons whose pigment the original does not share with the worn part, as
 ## {surface: pigment}. The blue wrap is royal blue on the figure and navy in
-## the grid: the tile has a median of #0e1239 and a pale collar (rACwTMDssIE
-## 263.5 s, research/spec/frames/characters/editor_tops.jpg). One brightness
+## the grid: the tile has a median of #0e1239 and a pale collar. One brightness
 ## for the whole icon gave the wrong hue and a dark collar, and it followed
 ## every change of the worn fabric.
 const ICON_TINT := {TOP: {4: {"Jacket": "151a4b"}}}

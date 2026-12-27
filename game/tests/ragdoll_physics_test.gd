@@ -109,9 +109,8 @@ func _duel() -> void:
 			break
 	var t_peak := float(apex) / rate
 	var t_land := float(landed) / rate
-	# research/motion/jump_arc/study.md, qDT 2685–2754. Standing input
-	# includes six load ticks. Compare floor-relative belt Y since the take
-	# enters from a step. The T 2877 moving launch stays in the 1:1 suite.
+	# Standing jump arc: input includes six load ticks. Compare floor-relative
+	# belt Y since the take enters from a step; moving launch stays in the 1:1 suite.
 	_check(absf(floor_y + peak - 4.25) <= 0.15, "jump height")
 	_check(t_peak * 60 >= 33 and t_peak * 60 <= 38, "jump apex")
 	_check(absf(t_land * 60 - 69) <= 2, "jump duration")

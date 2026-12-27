@@ -1,6 +1,6 @@
 extends "res://scripts/modes/mode_base.gd"
 
-# research/02, Mode 1. Carry partial tens across hits and respawns.
+# Deathmatch damage scoring: carry partial tens across hits and respawns.
 var _remainder := PackedInt32Array()
 
 

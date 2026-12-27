@@ -1,7 +1,7 @@
 class_name ArenaCamera
 extends Camera3D
 ## Shared side-on camera. All tracking is in metres on the Z = 0 play plane.
-## See research/motion/camera_* for lens, tracking and impact calibration.
+## Lens, tracking, and impact calibration constants are defined below.
 
 const H := 1.70
 # (1 + t) exp(-t) = 0.5 at this many spring time constants.

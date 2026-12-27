@@ -1,7 +1,6 @@
 extends SceneTree
 ## KO, wait, respawn and re-converge framing in 2P and 4P, and replays of a
 ## reference KO, respawn and jump.
-## Evidence: docs/fp1224/cod27/09_camera_respawn_math.md.
 
 const Framing := preload("res://scripts/camera/respawn_framing_math.gd")
 const H := 1.70
@@ -24,8 +23,7 @@ const MAX_REF_ZOOM := 2.97
 const MAX_REF_WIDTH := 0.87
 const MAX_REF_HEIGHT := 1.60
 
-# Reference KO replay (60 fps). The body and the camera come
-# from research/motion/camera_slowmo_timing, in its metres (a fighter is 1.4 m
+# Reference KO replay (60 fps) in reference metres (a fighter is 1.4 m
 # high). Columns: tick after the KO, KO'd body x and y, camera x and y.
 const KO_REPLAY := [
 	[0, 0.10, 0.20, 1.11, -0.21],
@@ -46,8 +44,7 @@ const KO_P1 := Vector2(1.545, -0.595)
 const KO_P1_SPEED := Vector2(-3.7, -4.9)
 const KO_P1_FALL := Vector2(0, -16.5)  # The match gravity, 20 m/s2.
 
-# Reference jump replay, from
-# research/motion/camera_tracking_smoothing in its metres. Columns: tick (60 Hz,
+# Reference jump replay in reference metres. Columns: tick (60 Hz,
 # takeoff at 10), belt height, camera height, camera distance.
 const JUMP_REPLAY := [
 	[10, 0.97, 1.06, 9.60],

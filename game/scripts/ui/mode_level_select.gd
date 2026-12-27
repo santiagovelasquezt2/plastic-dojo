@@ -50,7 +50,7 @@ const Prompts := preload("res://scripts/ui/controller_prompts.gd")
 var circle_selects := true:
 	get: return pads.swap_confirm_back if pads and pads.has_pads() else circle_selects
 
-## Observed presets from research/09c §4.3 and the four-minute Dodgeball capture.
+## Match time-limit presets in seconds.
 @export var time_limits := PackedInt32Array([180, 240, 300, 900, 120])
 var stage_index := 0
 var mode_index := 0
@@ -58,7 +58,7 @@ var page := Page.LEVEL
 var team := false
 var score_limit := 0
 var damage_scoring := false
-## Capture the Fish only (research/09c section 4.3). The default is unobserved.
+## Capture the Fish only: whether carriers may enter the goal basket directly.
 var allow_player_in_basket := true
 var time_index := 0
 var setting := 0

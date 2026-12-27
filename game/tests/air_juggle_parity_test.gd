@@ -3,8 +3,7 @@ extends SceneTree
 ## runs at the native physics rate. The cases with a repeatable path run again at
 ## the other rate (60 or 120 Hz) and must fly the same way. Every case uses the
 ## fighter's public controls and judges what a viewer can see: the path of the
-## mass centre, health, cues and joints. Video ids, frames, limits and known gaps:
-## docs/fp1224/cod27/16_air_juggle_tests.md
+## mass centre, health, cues and joints.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const H := 1.70
 const FRAME := 1.0 / 60
@@ -12,7 +11,7 @@ const PUNCH := &"punch"
 const KICK := &"kick"
 
 ## Centre of the reference fighter in metres from the release: [frame, forward, up].
-## Tracks H, U and R of research/physics/fighter_grab_throw/measurements.json.
+## Tracks H, U and R from res://tests/fixtures/physics/fighter_grab_throw.json.
 const LEVEL_MARKS := [  # qDTqTf1FLE8 f10307-10350, 171.78-172.50 s, off a deck end
 	[3, .69, .24], [7, 1.54, .44], [11, 2.28, .54], [14, 2.84, .61], [16, 2.91, .65], [19, 2.74, .71],
 	[23, 2.56, .66], [27, 2.41, .63], [31, 2.25, .51], [35, 2.07, .39], [39, 1.90, .16], [43, 1.70, -.07]]
@@ -22,15 +21,14 @@ const TOSS_MARKS := [  # qDTqTf1FLE8 f11706-11764, 195.10-196.07 s
 const RISING_MARKS := [  # rACwTMDssIE f5617-5660, 93.71-94.43 s, off a tree
 	[1, .19, .15], [2, .30, .28], [3, .36, .45], [5, .18, .62], [7, -.02, .69], [11, -.36, .80], [15, -.54, .96],
 	[19, -.85, 1.14], [23, -1.13, 1.22], [27, -1.47, 1.21], [31, -1.72, 1.13], [35, -1.96, 1.04], [39, -2.26, .83], [43, -2.60, .60]]
-## Belt height after the press, qDTqTf1FLE8 f2685-2753, 44.75-45.88 s
-## (research/motion/jump_arc/keyposes.json).
+## Belt height after the jump press (res://assets/motion/jump_arc.json).
 const JUMP_MARKS := [[7, 0, .95], [10, 0, 1.75], [14, 0, 2.70], [18, 0, 3.43], [23, 0, 3.82], [28, 0, 4.08],
 	[32, 0, 4.20], [35, 0, 4.25], [41, 0, 4.11], [46, 0, 3.66], [52, 0, 3.13], [59, 0, 2.26], [65, 0, 1.30], [68, 0, .78]]
 const READING := .15 * H  # The footage locates a doll to about this distance.
 const NEAR := .2 * H
 const SEATED := .10  # A simulated joint counts as closed below this gap. A drawn joint: 6 mm.
 ## Waist of a struck doll between two frames counted from the flash: forward and up,
-## each with its tolerance. research/spec/gameplay/combat_moves_deep.md, "Motion rows".
+## each with its tolerance.
 const WAIST := {  # case: [from, to, forward, tolerance, up, tolerance]
 	&"uppercut": [-3, 7, .28, .21, .92, .31],  # rACwTMDssIE f6618-6628, 110.41-110.58 s
 	&"jump_kick": [0, 8, .76, .39, .97, .42]}  # Poq5SXcB1sU f367-371, 12.25-12.38 s

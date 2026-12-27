@@ -1,6 +1,5 @@
 extends Node3D
-## Menu row numbers match ui_hud.md §6. Timers and cutoffs follow the later
-## capture audit research/09b §2.6 (Survival Plastic still guide-only).
+## Challenge menu order, timers, and medal cutoffs (Survival Plastic is endless).
 
 signal finished
 signal scored(points: int, medal: int)

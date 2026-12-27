@@ -29,7 +29,8 @@ const LIGHTNING := [Vector2(-2.8, 2.7), Vector2(-1.45, 3.6), Vector2(0, 3.9),
 	Vector2(1.45, 3.6), Vector2(2.8, 2.7)]
 const FIREFLY := [Vector2(-2.55, 2.55), Vector2(-0.1, 3.35), Vector2(2.45, 1.3)]
 
-# research/motion/menu_editor_poses/keyposes.json. Each row gives the 60 Hz
+# Keyposes for the tutorial stances (res://tests/fixtures/motion/menu_editor_poses.json).
+# Each row gives the 60 Hz
 # tick, belt XY (m), head and spine rolls, then R and L pitch/roll pairs
 # for shoulder, elbow, hip and knee (degrees). Wrists track elbows and toe
 # yaws stay at -74/-23. Keep the two excerpts separate at the cut.

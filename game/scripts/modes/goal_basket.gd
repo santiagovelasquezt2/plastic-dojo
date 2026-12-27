@@ -3,19 +3,17 @@ extends Node3D
 ##
 ## Goals are one smooth cream bowl, upright on the Windmill and on its
 ## side on the Lion Temple wall and the Ninja Hideout cliff:
-## - f7fM3VLyGVg 43 s and research frame 0015 (Windmill): thin rounded lip,
-##   convex sides, flat base. Depth is 0.43 of the rim diameter and the base is
-##   0.55 of it. The body reads (165, 140, 90) in the evening sun.
-## - f7fM3VLyGVg 3 s and 23 s (Lion Temple): mouth to the left. The depth reads
-##   0.48 to 0.61 of the mouth, with the base in the wall. The inside is in
-##   shadow: (75, 52, 24) against (173, 141, 86) for the body.
-## - gYKXwta95RE 318 s (Ninja Hideout): the same bowl, 1.58 H across.
-## - Rim diameter 1.52 to 1.58 H: f7fM3VLyGVg frame 1395 (rim 129 px, fighter
-##   85 px) and spec frame windmill_4 (134 px). Two fighters stand in it.
-## No frame with "Score!" on the HUD shows a label or a halo at the bowl
-## (f7fM3VLyGVg 23 s, research frame 0015).
-## The Village goal is a brown woven basket on its side (research 09c row 5,
-## 2jKRaqpi5BQ and 8Ta0RguAzY8). `woven` keeps the coiled model for it.
+## - Windmill: thin rounded lip, convex sides, flat base. Depth is 0.43 of the
+##   rim diameter and the base is 0.55 of it. The body reads (165, 140, 90) in
+##   the evening sun.
+## - Lion Temple: mouth to the left. Depth is 0.48 to 0.61 of the mouth, with
+##   the base in the wall and the inside in shadow: (75, 52, 24) against
+##   (173, 141, 86) for the body.
+## - Ninja Hideout: the same bowl, 1.58 H across.
+## - Rim diameter is 1.52 to 1.58 H (wide enough for two fighters to stand in).
+## No label or halo is drawn at the bowl when "Score!" appears on the HUD.
+## The Village goal is a brown woven basket on its side (`woven` keeps the
+## coiled model for it).
 const Parts := preload("res://scripts/modes/prop_mesh.gd")
 const CREAM := Color("e2d6aa")
 ## The light comes from above. It does not reach into a bowl on its side.

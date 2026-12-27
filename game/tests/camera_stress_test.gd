@@ -1,5 +1,5 @@
 extends SceneTree
-## ArenaCamera regression suite (docs/fp1224/camera_static_audit.md).
+## ArenaCamera regression suite.
 ## Scripted kinematic stubs on the eight real stage scenes, scaled as in
 ## glade_match.gd, plus real-match checks. No physics randomness in the stubs.
 ## Run with --fixed-fps 60 and --fixed-fps 120.

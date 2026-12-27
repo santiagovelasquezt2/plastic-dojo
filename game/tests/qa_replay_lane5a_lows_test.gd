@@ -170,7 +170,7 @@ func _replay(scenario: String) -> void:
 						_check(is_equal_approx(hoop.rotation.z, PI / 2) and arena.mode.scores[1] == 17, "side hoop scored")
 						# Shows a white "Score!" under the HUD panel of the scorer and
 						# nothing at the hoop (P2: x 444 to 517, y 104 to
-						# 139 at 1280x720) and research frame 0015 (P1).
+						# 139 at 1280x720 for P2, and symmetrically under P1).
 						var callout: Control = arena.mode.callout
 						_check(callout.visible and callout.seat == 1 and callout.get_parent() == arena.hud
 								and hoop.find_children("*", "Label3D", true, false).is_empty(), "score callout on the HUD, none at the hoop")

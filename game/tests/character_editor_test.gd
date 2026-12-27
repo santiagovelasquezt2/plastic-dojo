@@ -70,9 +70,8 @@ func _check_busts(editor: Editor) -> void:
 
 
 # The blue wrap is royal blue on the figure and navy in the grid. The tile
-# has a median of #0e1239 (hue 234 degrees) with a pale collar at
-# rACwTMDssIE 263.5 s (research/spec/frames/characters/editor_tops.jpg, row
-# 2, column 1). The icon pigment must not follow the worn fabric.
+# has a median of #0e1239 (hue 234 degrees) with a pale collar.
+# The icon pigment must not follow the worn fabric.
 func _check_blue_wrap_icon(editor: Editor) -> void:
 	editor.change_category(Parts.TOP - editor.category)
 	var navy := Color("0e1239")

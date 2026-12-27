@@ -1,8 +1,6 @@
 extends RefCounted
 ## Rules from a KO to the return to play. Pure: no nodes and no clock.
 ## One tick is 1/60 s at 60 Hz.
-## Frames, methods, limits and open points are in
-## docs/fp1224/cod27/08_respawn_invuln_timing.md.
 ##
 ## `age` is the number of physics ticks since the health bar refilled. Frame
 ## constants are in 1/60 s. Lengths are in fighter heights (H).

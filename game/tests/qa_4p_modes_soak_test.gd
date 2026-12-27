@@ -591,8 +591,7 @@ func _fish() -> void:
 	_hit(arena, 0, 2)
 	_tick(arena)
 	_check(mode.carrier == -1, "KO releases the fish")
-	# f7fM3VLyGVg research frames 0007 to 0009 and 0013: a KO takes P2 from 10
-	# to 13. gYKXwta95RE 318 s shows 33.
+	# A KO in Capture the Fish awards 3 points (taking P2 from 10 to 13).
 	_expect(arena, [13, 10, 10, 10], "a KO is worth 3 in fish")
 	_grab(arena, 1)
 	await _new_round(arena)

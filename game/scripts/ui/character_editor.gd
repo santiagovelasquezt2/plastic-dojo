@@ -48,7 +48,7 @@ const SLOT_PROMPTS := [[496, "cancel", "Back"], [726, "confirm", "Select"]]
 const PART_PROMPTS := [[49, "previous", "Previous"], [319, "next", "Next"], [603, "confirm", "Select"],
 	[808, "cancel", "Back"], [1012, "rewards", "Rewards"]]
 
-# research/motion/menu_editor_poses/keyposes.json, ticks 0, 65 and 101.
+# Menu/editor poses (res://tests/fixtures/motion/menu_editor_poses.json), ticks 0, 65 and 101.
 # Root XY (m), head/spine roll, then anatomical R/L in degrees. Each side
 # stores pitch/roll for upper arm, forearm (also wrist), thigh and shin,
 # then toe pitch/yaw. All omitted axes are zero. See menu_editor_poses_test.
@@ -65,13 +65,8 @@ const INSPECT := [Vector2(0.0, 0.7982), 0.9, 0.0,
 	[Vector2(0.0, 15.9), Vector2(0.0, 13.1), Vector2(0.0, 4.2), Vector2(0.0, 4.5), Vector2(0.0, 10.0)],
 ]
 # The figure turns while the player holds a direction and comes back to the
-# front on release. research/motion/menu_editor_poses (cOZJkHw1MEw 563.50 to
-# 566.83 s, ticks 101 to 301) measures three eased approaches with one time
-# constant: to +52 degrees, to -57 degrees, then to the front. rACwTMDssIE
-# 303 s shows the same turned view. The figure faces the front on the other
-# frames of this page (cOZJkHw1MEw 520, 523, 543 and 563 s, rACwTMDssIE 263 to
-# 343 s), so the page has no turn of its own. Fit of the samples: 1.4 degrees
-# RMS for the two values below.
+# front on release, using an eased approach with one time constant (~58 deg
+# turn limit, 0.195 s to 63% approach). The page has no idle turn of its own.
 const TURN_LIMIT := deg_to_rad(58.0)
 const TURN_TIME := .195 # Seconds for 63 % of an approach.
 

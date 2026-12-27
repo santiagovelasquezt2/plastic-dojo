@@ -11,7 +11,7 @@ const TRIM := preload("res://scenes/ui/details.png")
 const TYPE := preload("res://scenes/ui/start.png")
 const BASE := Vector2(1280, 720)
 
-# Measured on research/spec/frames/ui/21-challenge-hud.jpg (two enemy bars).
+# Standard enemy overhead bar size in 1280x720 base space.
 const BAR_SIZE := Vector2(60, 10)
 # Modest enlargement for boss overhead bars.
 const BOSS_SIZE := Vector2(84, 12)

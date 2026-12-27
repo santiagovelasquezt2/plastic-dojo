@@ -1,7 +1,7 @@
 extends RefCounted
-## Static helpers for the analog stick to active-ragdoll driver
-## (docs/fp1224/controls-design.md). Nothing here touches nodes or holds
-## fighter state. Every helper is exact in dt, so 60 Hz and 120 Hz agree.
+## Static helpers for the analog stick to active-ragdoll driver.
+## Nothing here touches nodes or holds fighter state. Every helper is exact in
+## dt, so 60 Hz and 120 Hz agree.
 ##
 ## Angles follow the fighter convention: a body angle is rotation.z in
 ## radians, where 0 hangs along -Y. For a world vector d, theta(d) =

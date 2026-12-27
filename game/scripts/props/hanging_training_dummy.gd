@@ -2,8 +2,8 @@ class_name HangingTrainingDummy
 extends Node3D
 ## Rope-hung wooden training dummy (GAP-272). The node origin is the pivot.
 ## The body hangs under it: a turned drum with a flared lip, a front socket,
-## two tiers of pegs and a domed cap (research/spec/stage_glade.md, plates 02,
-## 14 and 21). All geometry is built here; nothing is loaded from disk.
+## two tiers of pegs and a domed cap. All geometry is built here; nothing is
+## loaded from disk.
 ##
 ## Place the pivot at (-2.663, 6.07, -0.58) or (2.785, 7.27, -0.06) to put the
 ## drum where glade.glb bakes its static dummies.

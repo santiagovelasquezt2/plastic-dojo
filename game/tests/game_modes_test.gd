@@ -464,7 +464,7 @@ func _dunk(arena: Node, seat: int) -> void:
 ## Goal timing on Windmill:
 ## - "Score!" shows from frame 2351 to 2426 and from 2751 to 2826: 2.503 s.
 ##   It is white, under the panel of the scorer: x 135 to 212, y 103 to 138 at
-##   1280x720 (research frame 0015). There is no label at the bowl.
+##   1280x720. There is no label at the bowl.
 ## - 47 to 48 s (stages_all M4, windmill_4.jpg) and 79 s: the cavity of the
 ##   bowl glows warm white at a goal. 23 s: no glow later in the "Score!" time.
 ## - The fish is gone in that time. It then falls from above the picture: it
@@ -538,8 +538,7 @@ func _fish_return(arena: Node, rate: int) -> void:
 	_check(rebound < .6 and drift < .5, "the fish stays where it falls: rebound %.2f m, drift %.2f m" % [rebound, drift])
 
 
-## f7fM3VLyGVg research frames 0007 to 0009: P2 goes 10 -> 13 while P1 dies and
-## returns. Frame 0013 shows 13. gYKXwta95RE 318 s shows 33. A KO gives 3.
+## A KO gives 3 points in Capture the Fish.
 func _fish_ko(rate: int) -> void:
 	for attacked in [true, false]:
 		var arena := MATCH.instantiate()

@@ -440,7 +440,7 @@ func _park() -> void:
 		_check("recess/%d" % side, stander.grounded and not stander._on_deck
 			and absf(stander.pelvis.global_position.y - recess.y - 0.795) < 0.10, stander.pelvis.global_position)
 		stander.free()
-		# No bench under the eaves (vI8rW2C8cbY 35 s; research city_park_1.jpg):
+		# No bench under the eaves:
 		# a body released at the old seat stands on the paving.
 		var seat := _point(87 if side < 0 else 490, 303)
 		var sitter := _spawn(seat + Vector3.UP * 0.24)

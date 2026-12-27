@@ -1,7 +1,6 @@
 extends SceneTree
 ## Right-stick control of a held opponent: swing, slam, escape, drop, throw
 ## aim, team rules and the pure HeldLoad helper at both tick rates.
-## Evidence: docs/fp1224/stick-arms-grab-original-rules.md.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const HeldLoad := preload("res://scripts/physics/held_load.gd")
 

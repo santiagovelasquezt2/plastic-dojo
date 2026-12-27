@@ -6,7 +6,7 @@ const MENU_SCENE := preload("res://scenes/ui/mode_level_select.tscn")
 const STAGES := ["Whale Restaurant", "Lion Temple", "Glade", "Staring Forest",
 		"Village", "City Park", "Windmill", "Ninja Hideout"]
 const MODES := ["Deathmatch", "King of the Hill", "Capture the Fish", "Dodgeball"]
-# research/reference/stages.md section 1.2.
+# Allowed mode indices per stage.
 const ALLOWED := [[0, 1, 2, 3], [0, 1, 2, 3], [0, 1, 3], [0, 1, 2, 3],
 		[0, 2, 3], [0, 1], [0, 1, 2, 3], [0, 1, 2]]
 

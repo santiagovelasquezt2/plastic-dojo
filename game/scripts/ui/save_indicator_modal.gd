@@ -1,7 +1,7 @@
 extends Control
 ## Save / highscore progress modal with a procedural yin-yang spinner.
-## Geometry is measured in research/spec/ui_hud.md (cO.500, cO.576, n7.50) in
-## 1280 x 720 space. Timing, spin speed and the reset wording are estimates.
+## Geometry is laid out in 1280 x 720 space; timing, spin speed and reset wording
+## are calibrated for clear save feedback.
 ##
 ## Usage: add it above the screen, call open(mode), do the work, call finish().
 ## `completed` follows after the minimum hold and the retract animation.

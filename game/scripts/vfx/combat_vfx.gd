@@ -2,7 +2,7 @@ class_name CombatVFX
 extends MeshInstance3D
 ## Side-view arena, world positions. Call trigger once at contact. Call track
 ## once per physics tick per source (hand, projectile or torso) while active.
-## Ages are in 60 Hz frames throughout research/spec/physics_vfx_audio.md.
+## Ages are in 60 Hz frames.
 
 const H := 1.70
 const WARM := Color("f5a765")

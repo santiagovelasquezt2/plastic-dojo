@@ -6,8 +6,6 @@ extends RefCounted
 ## side-view play plane. Each seat contributes one point: the live
 ## fighter, then the KO'd body for one second, then the place where the seat
 ## returns. So the view widens during the wait, and the respawn moves nothing.
-## Reference math and error limits:
-## docs/fp1224/cod27/09_camera_respawn_math.md.
 
 const H := 1.70
 
