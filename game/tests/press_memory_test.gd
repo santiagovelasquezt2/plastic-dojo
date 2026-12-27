@@ -2,8 +2,7 @@ extends SceneTree
 ## No press of a player gets lost, and none comes back too late. DualSense in seat 1
 ## and Xbox pad in seat 2, both at once, in a real match. Before this suite a press
 ## made one tick before the body was free did nothing, a held Circle did not survive
-## a hit, two buttons on one tick were one button, and mashing completed every string
-## (numbers in compare/fp1224/controls-response).
+## a hit, two buttons on one tick were one button, and mashing completed every string.
 
 const Router := preload("res://scripts/input/pad_router.gd")
 const Actions := preload("res://scripts/input/input_actions.gd")
@@ -276,8 +275,8 @@ func _same_tick() -> void:
 			_check(not rows[-1][id].hold and rows[-1][id].move != &"guard", "%s %s and %s inside one tick leave no guard" % [PADS[id], pair[0], pair[1]], rows[-1][id])
 
 
-## "Mashing easily breaks the combo", says the guide to the console game. Blows on the
-## reference beat (16 to 20 frames for punches, 22 to 26 for kicks) always finish it.
+## Rapid mashing breaks the combo, while blows on the target beat
+## (16 to 20 frames for punches, 22 to 26 for kicks) always finish it.
 func _strings() -> void:
 	for case in [[&"punch", 3, false], [&"punch", 4, false], [&"punch", 16, true], [&"punch", 18, true], [&"punch", 20, true],
 			[&"kick", 4, false], [&"kick", 22, true], [&"kick", 24, true], [&"kick", 26, true]]:

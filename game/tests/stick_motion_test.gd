@@ -3,7 +3,6 @@ extends SceneTree
 ## other or back to the centre, it never holds the stick quite level, and the sensor
 ## is noisy. All of this must feel like the clean input that the moves were made with.
 ## DualSense in seat 1, Xbox pad in seat 2, in a real match. Times are 60 Hz frames.
-## Measured before this suite: compare/fp1224/controls-response.
 
 const Router := preload("res://scripts/input/pad_router.gd")
 const Device := preload("res://scripts/input/pad_device.gd")
@@ -175,7 +174,7 @@ func _reverse() -> void:
 			for k in 4:
 				_check(absf(times[k] - clean[id][k]) <= 2, label + "%s like the clean flip" % ["rest", "facing", "half speed", "90 %"][k],
 						[times, clean[id]])
-			_check(absf(times[2] - rest - 8.3) <= 2 and absf(times[3] - rest - 11.5) <= 2.5, label + "drives off as in reference", times)
+			_check(absf(times[2] - rest - 8.3) <= 2 and absf(times[3] - rest - 11.5) <= 2.5, label + "drives off on target", times)
 			var low: float = rows[id].filter(func(r): return r.t > times[3]).map(func(r): return -r.v).min()
 			_check(low > .82 * RUN, label + "no hole in the speed after the turn", low)
 			var over: float = rows[id].map(func(r): return r.x).max()

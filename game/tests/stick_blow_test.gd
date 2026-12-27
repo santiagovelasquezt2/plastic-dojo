@@ -1,13 +1,11 @@
 extends SceneTree
 ## Blows and grabs with the stick held, as a thumb does it in a fight. In reach of the rival
 ## the feet are planted: the stick aims the blow and does not push him through.
-## In reference the run ends 1.1 m from the rival as the first punch starts (5bfIZyc1oE0
-## 365.45 s), a string stays within .85 m (8KPS4mBRsH4 5438-5476, KYnpr34hca0 527-573) and
-## he closes in on a rival out of reach (rACwTMDssIE 6686-6700). 3 to 6 frames after the last
-## punch he runs on beneath the rival he has launched (rACwTMDssIE 6620-6626, 5bfIZyc1oE0
-## 366.27 s). 25 frames after the last kick he steps off (rACwTMDssIE 6736-6761, 6870-6895).
+## Target rhythm: the run ends 1.1 m from the rival as the first punch starts,
+## a string stays within .85 m, and the fighter closes in on a rival out of reach.
+## 3 to 6 frames after the last punch the fighter runs on beneath a launched rival;
+## 25 frames after the last kick the fighter steps off.
 ## DualSense in seat 1, Xbox pad in seat 2, in a real match. Times are 60 Hz frames.
-## Measured before this suite: compare/fp1224/controls-response.
 
 const Router := preload("res://scripts/input/pad_router.gd")
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")

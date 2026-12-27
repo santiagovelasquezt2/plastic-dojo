@@ -51,9 +51,8 @@ const KEYS := [
 const MODIFIED := {&"punch": &"pad_punch", &"kick": &"pad_kick", &"guard": &"slam",
 	&"firefly": &"lightning_ball", &"taunt": &"meditate"}
 const HELD := [&"guard", &"grab", &"lightning_ball", &"meditate"]
-# For how long a press waits for a busy body, in 60 Hz frames. No footage shows the
-# buttons, so reference has no number for this. Ours is long enough for a press made a
-# little early and too short for a move that nobody expects any more.
+# For how long a press waits for a busy body, in 60 Hz frames. Long enough for
+# a press made a little early and too short for a move that nobody expects any more.
 const PRESS_MEMORY := 8.0
 const COMBAT := [&"jump", &"punch", &"kick", &"grab", &"guard", &"firefly", &"heavy_punch", &"heavy_kick", &"taunt",
 	&"lightning_ball", &"slam", &"meditate"]

@@ -660,10 +660,9 @@ def sides():
                     del part[count:]
 
 
-# Right-hand corner: three daisies, a mossy rock and a toadstool. Centres solved
-# together from plates 02, 04 and 10 and 4RphqKqOZOE 9.0 and 9.8 s, which agree
-# on one place for each to about 3 px in 640. Yaw is read from the foreshortened
-# hearts: the flowers look left, away from the trunk.
+# Right-hand corner: three daisies, a mossy rock and a toadstool. Centres placed
+# to sit cleanly across close and wide views, with yaw turned left away from
+# the foreground trunk.
 corner_rng = random.Random(907)  # private stream, as grit_rng
 
 

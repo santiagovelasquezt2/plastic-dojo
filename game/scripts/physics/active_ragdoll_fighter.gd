@@ -120,9 +120,8 @@ const DASH_END := WINDOWS[&"firefly"].x + WINDOWS[&"firefly"].y
 # A blow pressed during a blow waits for the end of it, as a string link does.
 const BLOWS := [&"punch", &"kick", &"heavy_punch", &"heavy_kick"]
 const BLOW_MEMORY := 24.0
-# "Do not mash the hand and foot buttons, it easily breaks the combo" (Bahamut guide to
-# the console game, A1-037 and A2-019 in docs/research). It gives no number and no footage
-# shows the buttons. A player on the reference beat presses every 16 to 26 frames.
+# Rapid button mashing breaks combo chains; deliberate inputs on the combo beat
+# land every 16 to 26 frames.
 const MASH_GAP := 8.0
 # KYnpr34hca0 f687-691 (30 fps). The shield is up again 8 frames after a light hit,
 # early in the reaction. It takes WINDOWS.guard.x of them to come up.

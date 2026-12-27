@@ -2,9 +2,8 @@ extends SceneTree
 ## How soon a pad moves the body. DualSense in seat 1, Xbox pad in seat 2, both
 ## used at the same moment in a real match. Each case runs from the same spawn
 ## with and without the input. The simulation is deterministic, so the first
-## difference is the exact first response. Baseline before this suite: buttons 1
-## tick, sticks 2 ticks, plus one whole frame that the engine held every event
-## (compare/fp1224/controls-response).
+## difference is the exact first response. Baseline before these fixes: buttons
+## 1 tick, sticks 2 ticks, plus one whole frame that the engine held every event.
 
 const Router := preload("res://scripts/input/pad_router.gd")
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
