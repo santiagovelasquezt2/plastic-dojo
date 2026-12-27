@@ -232,7 +232,7 @@ func _replay(scenario: String) -> void:
 												and shard.linear_velocity.length() < 4.0,
 												"settling ceramic", [shard.global_position, shard.linear_velocity])
 						if f == 43:
-							# Reference pot_pair/pot_arc shatter fans curved shells both
+							# pot_pair/pot_arc shatter fans curved shells both
 							# back toward the thrower and forward past the victim.
 							_check(rebound_x >= 1 and forward_x >= 1,
 									"radial rebound debris", [rebound_x, forward_x])

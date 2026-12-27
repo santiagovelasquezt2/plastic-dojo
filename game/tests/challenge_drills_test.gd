@@ -1,6 +1,6 @@
 extends SceneTree
-## The five drill challenges against the reference score readings in
-## docs/fp1224/challenges.md. Launch at --fixed-fps 60 and 120. One row can be
+## The five drill challenges against the target score tables.
+## Launch at --fixed-fps 60 and 120. One row can be
 ## run alone with -- --row=6
 
 const SOLO := preload("res://scenes/challenges/solo_challenges.tscn")
@@ -67,14 +67,14 @@ func _ladders() -> void:
 		total = 0
 		for n in range(1, step[0] + 1):
 			total += FireflyDrill.points(n, 0)
-		_check(total == step[1], "firefly chain %d totals %d, reference %d" % [step[0], total, step[1]])
+		_check(total == step[1], "firefly chain %d totals %d, expected %d" % [step[0], total, step[1]])
 	_check(FireflyDrill.points(40, 2) == 675 and FireflyDrill.points(40, 1) == 450, "late firefly steps 675 and 450")
 	total = 8575 # J 1:56 -> 1:35, one unbroken chain
 	var n := 0
-	for reference in [8600, 8650, 8750, 9000, 9500, 10200, 11000, 12000, 13300, 14800, 16550, 18550, 21050, 24050, 27550, 32050, 36550]:
+	for target in [8600, 8650, 8750, 9000, 9500, 10200, 11000, 12000, 13300, 14800, 16550, 18550, 21050, 24050, 27550, 32050, 36550]:
 		n += 1
 		total += JugglingDrill.points(n)
-		_check(total == reference, "juggle hit %d totals %d, reference %d" % [n, total, reference])
+		_check(total == target, "juggle hit %d totals %d, expected %d" % [n, total, target])
 
 
 func _fish() -> void:

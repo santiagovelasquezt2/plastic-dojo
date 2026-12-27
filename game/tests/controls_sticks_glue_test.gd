@@ -713,7 +713,7 @@ func _multi_pad() -> void:
 	await _ticks()
 	_check(fighter._axis > 0.0, "walking before unplug", fighter._axis)
 	pads.simulate_disconnect(5)
-	# Reference shows nothing for a lost pad. silent_hotplug_test covers the rule.
+	# A lost pad shows no modal. silent_hotplug_test covers the rule.
 	_check(not paused, "unplug is silent")
 	_check(fighter._axis == 0.0 and not fighter.free_pose, "unplug stops", fighter._axis)
 	for i in 5:
@@ -771,7 +771,7 @@ func _staff() -> void:
 			turned += angle_difference(last, staff.rotation.z)
 			last = staff.rotation.z
 		_check(turned > TAU * 1.7, label + " whirl", turned / TAU)
-		# Free Pose keeps the weapon on the right stick (reference challenge guide).
+		# Free Pose keeps the weapon on the right stick.
 		_stick(4, false, Vector2(-.7, .7))
 		_stick(4, true, Vector2(.5, .85))
 		_trigger(4, 1.0)

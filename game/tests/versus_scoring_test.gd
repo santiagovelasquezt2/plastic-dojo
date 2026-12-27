@@ -1,5 +1,5 @@
 extends SceneTree
-## What each Versus event is worth and how the strip shows it, against reference:
+## What each Versus event is worth and how the strip shows it:
 ## f7fM3VLyGVg (Capture the Fish), J9AukvdDzvQ and GDZtyUstCy8 (Dodgeball),
 ## 1ueveCIqD-Q and 4FBm7_KmQbI (King of the Hill).
 

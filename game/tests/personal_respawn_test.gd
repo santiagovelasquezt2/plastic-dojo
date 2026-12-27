@@ -1,6 +1,6 @@
 extends SceneTree
-## Reference KO rule (cOZJkHw1MEw 6282-6464 four players, 5bfIZyc1oE0 4601-4781 duel):
-## only the beaten fighter leaves. It lies where it fell for 3.0 s (Dodgeball
+## Personal KO respawn rule: only the beaten fighter leaves and lies where it
+## fell for 3.0 s (Dodgeball
 ## 1.4 s), then drops in with full health and one orb. Everyone else plays on.
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")

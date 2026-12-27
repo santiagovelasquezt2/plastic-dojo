@@ -268,7 +268,7 @@ func _targets() -> void:
 	var width := root.get_visible_rect().size.x
 	var left := camera.unproject_position(tutor.position).x / width
 	var right := camera.unproject_position(player.position).x / width
-	# Reference frames a pair of about 7 m at 9.5 m, the belts 67% of the width
+	# Frame a pair of about 7 m at 9.5 m, the belts 67% of the width
 	# apart (rACwTMDssIE 214.08 s, 7.18 m at 9.53 m; Glade after "Go!" 69%,
 	# 5bfIZyc1oE0 363 s; 74% held before it, 362.0 s). The old value here was
 	# 54.7%: 1.15 H of side padding that only the game, never a replay, had.
@@ -288,8 +288,7 @@ func _targets() -> void:
 		camera._physics_process(1.0 / rate)
 	_check(absf(camera.position.x) < 0.015 and camera.position.z > 8.8, "objective in frame")
 	var settled := camera.position
-	# Reference has no KO zoom pulse: the scale stays at 0.993-1.007 through the
-	# KO at 4RphqKqOZOE 36.2-36.8 s (audit row 9).
+	# No KO zoom pulse: the scale stays at 0.993-1.007 through the KO.
 	player.health = 0
 	player.impact.emit(true)
 	camera._physics_process(1.0 / rate)
@@ -433,8 +432,8 @@ func _framing(keys: Array) -> void:
 		cast[i].free()
 
 
-# Reference has no impact shake (audit row 24). The study's own residuals stay
-# under one 720p pixel for every event class (largest 0.96 px, with 0.08-0.38 px
+# No impact shake: reference residuals stay under one 720p pixel for every
+# event class (largest 0.96 px, with 0.08-0.38 px
 # of baseline noise) and show "No stable oscillator or exponential decay".
 # The lens must therefore stay exactly on its tracking springs through a
 # light hit, a heavy hit, a Chi Slam cue, a wall-slam cue and a knockout.
@@ -476,7 +475,7 @@ func _no_shake(keys: Array) -> void:
 
 
 # Replays the KO of camera_slowmo_timing (4FBm7_KmQbI 457.40-458.40 s) with a
-# survivor two metres to the right. Reference keeps the clock at 1.0x, has no KO
+# survivor two metres to the right. The clock stays at 1.0x with no KO
 # zoom pulse (4RphqKqOZOE 36.2-36.8 s: scale 0.993-1.007; the study's zoom-in
 # starts 0.4 s before the flash, so it is tracking), does not hold the dead
 # fighter as a target (5bfIZyc1oE0 347.25 s: victim already out of frame) and
@@ -588,8 +587,7 @@ func _winner() -> void:
 	await physics_frame
 	var held: Vector3 = arena.camera.global_position
 	var belt: Vector3 = arena.fighters[0].pelvis.global_position
-	# Reference has no step in the zoom when a match ends (4RphqKqOZOE: 00:00 from
-	# 70.44 s, the view closes smoothly from 71.47 s; 5bfIZyc1oE0 346.6-348.4 s
+	# No step in the zoom when a match ends: the view closes smoothly.
 	# "smooth, no dip"). The check here was an instant 1.2x punch-in.
 	_check(held.distance_to(play) < 0.01, "no zoom step at the end of the match")
 	for step in range(rate / 2):

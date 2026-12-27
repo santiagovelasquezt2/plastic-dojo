@@ -21,7 +21,7 @@ const SEGMENTS := [
 	["LowerRight",379,224,519,224], ["UpperRight",351,134,499,134],
 	["LeftBar",295,106,309,109], ["RightBar",325,112,348,117]]
 ]
-# Old spans of surfaces that no reference capture has. They must stay open air.
+# Removed placeholder spans that must stay open air.
 # Forest: no stub between the floor and the beam (cOZJkHw1MEw 363 s and 403 s,
 # o4eBB6kru-w 3 s). Village: one open lane, no platform (6sVX6rUR6i0 36 s and
 # 58 s). City Park: no bench under the eaves (vI8rW2C8cbY 35 s).
@@ -213,8 +213,8 @@ func _deck(label: String, p: Vector3) -> void:
 		f.free()
 
 
-# A body released at the old point of an invented deck finds open air and
-# stands on the reference floor below.
+# A body released at the old point of a removed deck finds open air and
+# stands on the floor below.
 func _open(label: String, p: Vector3) -> void:
 	for speed in [0, 12, 25]:
 		var f := _spawn(p + Vector3.UP * 0.56, Vector3.DOWN * speed)
@@ -287,8 +287,8 @@ func _swing(label: String, point: Vector3) -> void:
 	f.free()
 
 
-# Reference Village is one open lane: no Chi charm hangs over the centre and no
-# platform appears (6sVX6rUR6i0 36 s and 58 s; research village_1.jpg). The
+# Village is one open lane: no Chi charm hangs over the centre and no
+# extra platform appears. The
 # small Chi statue is a Tutorial Glade item (rACwTMDssIE T 7540).
 func _village() -> void:
 	var f := _spawn(Vector3(-0.75,0.16,0))
@@ -355,8 +355,7 @@ func _throw_over_centre() -> void:
 
 # Deathmatch fall outside either end. Left: B 4440 hit, B 4500 outside the
 # cliff, B 4554 still yellow 1.66 m below the low landing, B 4601 red,
-# B 4607 score 3:0 (5bfIZyc1oE0, 74-77 s). Right: the mirror of it, from the
-# reference P3 point on the right shelf (4E_mzoBrWxg 303 s shows that side open).
+# Mirror check from the P3 point on the right shelf.
 func _fall(side: int) -> void:
 	if is_instance_valid(stage):
 		stage.free()

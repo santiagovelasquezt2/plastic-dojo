@@ -233,8 +233,8 @@ func _punch_and_ko(hz: int) -> void:
 	var bank: Bank = fx.audio
 	var attacker: ActiveRagdollFighter = Fighter.instantiate()
 	attacker.action = &"punch"
-	# One studied voice per contact. Reference string hits have no added film
-	# layer and no level cut on the follow hit (audit C3; PLAYBOOK AU-1/AU-2
+	# One studied voice per contact. String hits have no added film
+	# layer and no level cut on the follow hit (AU-1/AU-2).
 	# mark both BORROWED-FITS). KYnpr34hca0: opener 0:17.65 at -10.5 LUFS,
 	# follow hits 0:18.05, 0:18.32, 0:18.69 at -10.6, -10.9, -10.0 LUFS.
 	var chain := [&"punch_light", &"combo_follow", &"punch_rise"]
@@ -295,8 +295,8 @@ func _punch_and_ko(hz: int) -> void:
 	bank.play_event(&"ko_hit", {delay_ms = 200, offset_ms = -44})
 	_check(is_equal_approx(bank._voices.back().due - bank._clock, 102), "54 ms lead on timed KO")
 	bank.stop_all()
-	# One knockout is one round sting. Reference plays one gesture, two contacts
-	# and a low roll, as the rays open (audit B9: cOZJkHw1MEw 3:14.7,
+	# One knockout is one round sting: one gesture, two contacts
+	# and a low roll, as the rays open.
 	# 4RphqKqOZOE 0:36.1, b1Yoawu3YB0 0:48.0). The voice study (round.ko) and
 	# the SFX study (ko_hit, then ko_rays) recorded those same moments, so
 	# only one of them may sound. It must also be immediate, in each mode and
@@ -369,8 +369,7 @@ func _arena() -> void:
 
 ## Audit B12. A step, a get-up, a loose limb and a loose pot must not borrow
 ## the staff pick-up click (staff_lift) or a landing (land_soft, land_plank,
-## land_hard). Reference shows no sound of their own above the mix: rACwTMDssIE
-## 1:33.54 (limbs in a carry, no onset, 0 dB step), 1:34.75 (head and feet on
+## land_hard). These secondary impacts stay silent above the ambient mix.
 ## the floor, +2.5 dB), 0:37.7 (path steps, lift -6.8 to -1.4 dB). The study
 ## grades these rows C, so they stay silent until a listening review confirms
 ## them. Each still plays its own studied recording for that review.

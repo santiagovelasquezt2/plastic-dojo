@@ -277,7 +277,7 @@ func _projectile(side: int, kind: String) -> void:
 		low = minf(low, b.bodies.Head.global_position.y)
 		await physics_frame
 		after += 1
-	# Reference shows the green ring 30-36 F60 after the flash, read from every sixth frame.
+	# The green ring appears 30-36 F60 after the flash.
 	_check(ring[0] and after >= 25 * step and after <= 41 * step, "clay knockdown to ring", float(after) / step)
 	_check(low < .35 and (b.pelvis.position.x - contact.x) * side > .1, "laid out away from the thrower", low)
 	await _wait(60)

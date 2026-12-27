@@ -84,7 +84,7 @@ func _test_eight_enemies() -> void:
 		_expect(state.visible and state.alpha == 1.0 and state.hp == 1.0, "bar %d is shown" % i, state)
 		_expect(state.rect.get_center().is_equal_approx(Vector2(100 + 130 * i, 300)),
 				"bar %d sits on its anchor" % i, state.rect)
-		_expect(state.rect.size == Bars.BAR_SIZE, "reference bar size")
+		_expect(state.rect.size == Bars.BAR_SIZE, "standard bar size")
 	var boss: Array[Dictionary] = [_enemy(0, 300, 300, 1, true)]
 	bars.sync_enemies(boss)
 	_expect(bars.bar_state(0).rect.size == Bars.BOSS_SIZE, "boss bar is larger")

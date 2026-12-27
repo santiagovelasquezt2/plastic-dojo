@@ -1,8 +1,7 @@
 extends SceneTree
 ## Hit reactions of the real fighter in Jolt: light flinch, stagger, knockdown
 ## and launch. HitReactionProfile strikes an unmodified fighter and weakens the
-## motors that the fighter runs. The limits come from the reference takes in
-## docs/fp1224/cod27/10_hit_reactions.md. Runs at --fixed-fps 60 and 120.
+## motors that the fighter runs. Runs at --fixed-fps 60 and 120.
 const Fighter := preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const Reaction := preload("res://scripts/physics/hit_reaction_profile.gd")
 
@@ -214,7 +213,7 @@ func _check_head_flinch(side: int) -> void:
 	var top := _peak(seen.lean)
 	var peak: float = seen.lean[top]
 	_check(peak >= 20 and peak <= 32, "light punch leans the body 25 degrees", [side, peak])
-	_check(top >= 5 and top <= 9, "lean peaks at the reference tick", [side, top])
+	_check(top >= 5 and top <= 9, "lean peaks at the target tick", [side, top])
 	_check(seen.lean[12] > peak * .3 and seen.lean[12] < peak * .8, "body is halfway back at +12", [side, seen.lean[12], peak])
 	_check(absf(seen.lean[23]) < 6, "guard is back by +23", [side, seen.lean[23]])
 	_check(seen.head > seen.torso * 2 and seen.head_at <= seen.torso_at, "head whips before the spine",
@@ -223,7 +222,7 @@ func _check_head_flinch(side: int) -> void:
 	_check(seen.belt[_peak(seen.belt)] < .14 and seen.low > .6, "belt stays over the shoes", [side, seen.low])
 	# 5bfIZyc1oE0 365.717 and 365.950 s: a struck fighter lands a blow 14
 	# ticks later and starts an uppercut at +16.
-	_check(seen.control >= 6 and seen.control <= 14, "control returns inside the reference bound", [side, seen.control])
+	_check(seen.control >= 6 and seen.control <= 14, "control returns inside the target bound", [side, seen.control])
 	_check(seen.gap < .03, "whip keeps the joints together", [side, seen.gap])
 	stand.lab.free()
 
@@ -276,8 +275,8 @@ func _check_stagger(side: int) -> void:
 	_check(_strike(stand, "Torso", Vector3.LEFT * 5.1 * fighter._mass, -.1) == Reaction.Severity.STAGGER, "heavy blow staggers", side)
 	var seen := await _watch(stand, 60)
 	var retreat: float = seen.belt[_peak(seen.belt)]
-	_check(seen.belt[2] > .1 and seen.belt[2] < .2, "belt gives way at the reference speed", [side, seen.belt[2]])
-	_check(retreat > .22 and retreat < .76, "belt goes back no farther than in reference", [side, retreat])
+	_check(seen.belt[2] > .1 and seen.belt[2] < .2, "belt gives way at the target speed", [side, seen.belt[2]])
+	_check(retreat > .22 and retreat < .76, "belt goes back inside the target range", [side, retreat])
 	_check(seen.torso > 15 and seen.torso < 50, "chest tips away from the blow", [side, seen.torso])
 	_check(seen.step > .1, "a shoe steps back to catch the body", [side, seen.step])
 	_check(seen.low > .6 and absf(seen.lean[60]) < 6, "stagger ends on the feet", [side, seen.low, seen.lean[60]])
@@ -309,7 +308,7 @@ func _check_thresholds(side: int) -> void:
 	stand.lab.free()
 
 
-## Measured reference launch speeds, with the contact at the flash.
+## Calibrated launch speeds, with the contact at the flash.
 func _check_launches(side: int) -> void:
 	for take in [
 		["rACwTMDssIE 110.417 s uppercut", "ThighL", Vector3(-1.67, 5.52, 0), -1],
@@ -324,7 +323,7 @@ func _check_launches(side: int) -> void:
 			body.linear_velocity = Vector3(.8 * side, 0, 0)
 		var start := _com(fighter)
 		var got := _strike(stand, take[1], take[2] * fighter._mass)
-		_check(got == Reaction.Severity.LAUNCH and stand.reaction.stunned(), "reference launch leaves the ground", [side, take[0], got])
+		_check(got == Reaction.Severity.LAUNCH and stand.reaction.stunned(), "launch hit leaves the ground", [side, take[0], got])
 		var want: Vector3 = (take[2] + Vector3(.8, 0, 0)) * Vector3(side, 1, 1)
 		_check(_com_velocity(fighter).distance_to(want) < .05, "blow adds to the victim's momentum",
 			[side, take[0], _com_velocity(fighter), want])
@@ -418,7 +417,7 @@ func _check_slack_is_internal(side: int) -> void:
 	stand.lab.free()
 
 
-## Ring to stand takes 14 to 21 ticks in reference. Tone must be back by then, from
+## Ring to stand takes 14 to 21 ticks. Tone must be back by then, from
 ## the belt outward, and the curve must not depend on the step length.
 func _check_recovery() -> void:
 	var stand := await _stand(1)
@@ -446,7 +445,7 @@ func _check_recovery() -> void:
 				if ticks[i] < 0 and reaction.tone[i] >= Reaction.CONTROL:
 					ticks[i] = tick
 		_check(ticks[0] < ticks[1] and ticks[1] < ticks[2] and ticks[3] < ticks[4], "strength returns from the belt outward", ticks)
-		_check(ticks[4] <= 21 and ticks[6] <= 21 and ticks[2] <= 21, "strength is back inside the reference stand-up", ticks)
+		_check(ticks[4] <= 21 and ticks[6] <= 21 and ticks[2] <= 21, "strength is back inside the stand-up window", ticks)
 		_check(reaction.severity == Reaction.Severity.NONE and not reaction.stunned(), "recovery ends", reaction.severity)
 		back[rate] = curve
 	for i in back[60].size():

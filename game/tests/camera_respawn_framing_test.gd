@@ -1,6 +1,6 @@
 extends SceneTree
 ## KO, wait, respawn and re-converge framing in 2P and 4P, and replays of a
-## reference KO, a reference respawn and a reference jump.
+## reference KO, respawn and jump.
 ## Evidence: docs/fp1224/cod27/09_camera_respawn_math.md.
 
 const Framing := preload("res://scripts/camera/respawn_framing_math.gd")
@@ -19,13 +19,12 @@ const GATHER := 5.2
 const GATHERED := 7.0
 const END := 12.0
 
-# The fastest reference reframes on record, per second: 0q06WJR4-4k 215.8 s (zoom
-# in ln, and height) and rACwTMDssIE 65.76 s (width).
-const REFERENCE_ZOOM := 2.97
-const REFERENCE_WIDTH := 0.87
-const REFERENCE_HEIGHT := 1.60
+# Fastest reference reframe rates per second (zoom in ln, width, height).
+const MAX_REF_ZOOM := 2.97
+const MAX_REF_WIDTH := 0.87
+const MAX_REF_HEIGHT := 1.60
 
-# Reference KO, 4FBm7_KmQbI 457.533-457.950 s (60 fps). The body and the camera come
+# Reference KO replay (60 fps). The body and the camera come
 # from research/motion/camera_slowmo_timing, in its metres (a fighter is 1.4 m
 # high). Columns: tick after the KO, KO'd body x and y, camera x and y.
 const KO_REPLAY := [
@@ -47,7 +46,7 @@ const KO_P1 := Vector2(1.545, -0.595)
 const KO_P1_SPEED := Vector2(-3.7, -4.9)
 const KO_P1_FALL := Vector2(0, -16.5)  # The match gravity, 20 m/s2.
 
-# Reference jump, rACwTMDssIE 214.25-215.12 s, from
+# Reference jump replay, from
 # research/motion/camera_tracking_smoothing in its metres. Columns: tick (60 Hz,
 # takeoff at 10), belt height, camera height, camera distance.
 const JUMP_REPLAY := [
@@ -70,8 +69,7 @@ const JUMP_REPLAY := [
 	[62, 2.86, 2.27, 13.99],
 ]
 
-# Reference 4P respawn, cOZJkHw1MEw 107.0-109.3 s. Pixels of a 640x360 picture in
-# the frame of 107.7 s, x right and y down. Columns: video frame (30 fps), then
+# Reference 4P respawn replay. Pixels of a 640x360 picture, x right and y down.
 # the player markers P1, P2, P3, P4, then the camera centre and distance ratio.
 # P2 is dead until frame 22: its marker is on the body, bottom left.
 const REPLAY := [
@@ -194,9 +192,9 @@ func _run() -> void:
 
 	_everyone_down()
 	_jump()
-	var ko := _retail_ko()
-	var respawn := _retail_respawn()
-	var jump := _retail_jump()
+	var ko := _ref_ko()
+	var respawn := _ref_respawn()
+	var jump := _ref_jump()
 	if failures == 0:
 		print("[RESPAWN_FRAMING] PASS %d Hz %d checks, %s, %s, %s" % [hz, checks, ko, respawn, jump])
 	quit(1 if failures > 0 else 0)
@@ -247,7 +245,7 @@ func _ko_to_reconverge(mode: String, game: Match) -> void:
 	_check(Vector2(pan.x - from.x, pan.y - from.y).length() > 0.5 * Vector2(to.x - from.x, to.y - from.y).length(),
 			mode + " the shot moves to the place of return", [from, pan, to])
 
-	# The old 1.148 / 0.768 KO pulse is not in reference, and this check must find it.
+	# The old 1.148 / 0.768 KO pulse must not occur, and this check must find it.
 	_check(_reversals(known, KO, RUN) == 0, mode + " no zoom dip after the KO")
 	_check(_reversals(unknown, KO, RUN) == 0, mode + " no zoom dip after the KO, survivors only")
 	_check(_reversals(_with_old_pulse(known), KO, RUN) > 0, mode + " the dip check finds the old KO pulse")
@@ -309,7 +307,7 @@ func _ko_to_reconverge(mode: String, game: Match) -> void:
 		# A moving goal is sampled 1/240 s apart on average: less than 2 px of 360.
 		_check(apart < 0.005, "%s 60 Hz and 120 Hz agree while the fighters move%s" % [mode, run[0]], apart)
 	var speed := _largest_step(known) * hz
-	_check(speed.x < REFERENCE_WIDTH and speed.y < REFERENCE_HEIGHT and speed.z < REFERENCE_ZOOM,
+	_check(speed.x < MAX_REF_WIDTH and speed.y < MAX_REF_HEIGHT and speed.z < MAX_REF_ZOOM,
 			mode + " not faster than the fastest reference reframe", speed)
 
 	# Re-converge: the KO leaves no trace. The shot is the one of a match that
@@ -361,7 +359,7 @@ func _jump() -> void:
 ## Drive follow() with a reference jump. The lesson has one player and a larger
 ## pad, so the pad and the belt weight fit this shot. The gain and the rates do
 ## not change.
-func _retail_jump() -> String:
+func _ref_jump() -> String:
 	var shot := Vector3(0, JUMP_REPLAY[0][2], JUMP_REPLAY[0][3])
 	var widest := 0.0
 	var widest_tick := 0.0
@@ -388,11 +386,11 @@ func _retail_jump() -> String:
 
 ## Drive the maths with a reference KO: P1 and the body of the KO'd fighter. The
 ## control removes the body at the KO and must not fit.
-func _retail_ko() -> String:
+func _ref_ko() -> String:
 	var rule := _ko_error(0.0)
 	var no_body := _ko_error(10.0)
 	_check(rule < 0.08, "reference KO, mean error in fighter heights", rule)
-	_check(no_body > 5.0 * rule, "reference does not drop the body at the KO", no_body)
+	_check(no_body > 5.0 * rule, "framing does not drop the body at the KO", no_body)
 	return "reference KO error %.2f fighters (without the body %.2f)" % [rule, no_body]
 
 
@@ -415,16 +413,16 @@ func _ko_error(down_at_ko: float) -> float:
 	return sqrt(sum / (KO_REPLAY.size() - 1)) / 1.4
 
 
-## Drive the maths with the reference fighters and compare it with the reference
+## Drive the maths with the reference fighters and compare it with the target
 ## camera. The two other target rules are controls: they must not fit.
-func _retail_respawn() -> String:
+func _ref_respawn() -> String:
 	var rule := _replay_error(REPLAY_PLACE)
 	var survivors_only := _replay_error(Vector2.INF)
 	var with_body := _replay_error(Vector2(-188, 88))
 	_check(rule.x < 3.5, "reference respawn, mean error in px of 360", rule.x)
 	_check(rule.y < 9.0, "reference respawn, largest error in px of 360", rule.y)
-	_check(survivors_only.x > 5.0 * rule.x, "reference does not frame the survivors only", survivors_only.x)
-	_check(with_body.x > 5.0 * rule.x, "reference does not frame the dead body", with_body.x)
+	_check(survivors_only.x > 5.0 * rule.x, "framing does not frame the survivors only", survivors_only.x)
+	_check(with_body.x > 5.0 * rule.x, "framing does not frame the dead body", with_body.x)
 	return "reference respawn error %.1f px of 360 (survivors only %.0f, dead body %.0f)" % [rule.x, survivors_only.x, with_body.x]
 
 
@@ -459,9 +457,9 @@ func _replay_error(dead_target: Vector2) -> Vector2:
 				APERTURE, ASPECT, Framing.BRAWL_FILL, 0.1, 1000.0)
 		shot = Framing.follow(shot, goal, 1.0 / hz)
 		if tick % (hz / 10) == 0:
-			var reference: Array = REPLAY[tick / (hz / 10)]
-			for error: float in [shot.x / metres - reference[9], -shot.y / metres - reference[10],
-					shot.z * APERTURE / metres - 360.0 * reference[11]]:
+			var ref: Array = REPLAY[tick / (hz / 10)]
+			for error: float in [shot.x / metres - ref[9], -shot.y / metres - ref[10],
+					shot.z * APERTURE / metres - 360.0 * ref[11]]:
 				sum += error * error
 				largest = maxf(largest, absf(error))
 	return Vector2(sqrt(sum / (3.0 * (REPLAY.size() - 1))), largest)

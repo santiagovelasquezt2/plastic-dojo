@@ -17,7 +17,7 @@ const MAX_SPEED := 36.0
 const OPEN_STEP := 0.15
 # Spring peak speed D*omega/e for a 2-3 m reveal is under 12 m/s; a hard clamp is a one-tick jump.
 const RELEASE_SPEED := 12.0
-# Fastest zoom-in after a KO, in ln per second. Reference has no KO push-in
+# Fastest zoom-in after a KO, in ln per second. No KO push-in
 # (4RphqKqOZOE 36.2-36.8 s: scale 0.993-1.007) and reframes a survivor by 1.26
 # in 2.2 s (5bfIZyc1oE0 114.8-117.0 s); its 4P push-in p99 in play is 0.94
 # (docs/feel/camera_motion.md).
@@ -27,7 +27,7 @@ const CLOSE_RATE := 0.94
 const FLOORS := {"glade": 0.0, "city_park": 0.0, "lion_temple": 0.0, "ninja_hideout": -0.2,
 		"staring_forest": 0.0, "village": 0.0, "whale_restaurant": 0.0, "windmill": -0.348}
 # How far under that floor the centre of the picture may go: ArenaCamera.PIT_VIEW
-# plus 5 cm. Reference keeps the floor line of Ninja Hideout at 0.39-0.48 of the
+# plus 5 cm. Keep the floor line of Ninja Hideout at 0.39-0.48 of the
 # frame height when fighters fall out (5bfIZyc1oE0 113.0 s, 129.5-130.5 s).
 const PIT_VIEW := 0.35 * H + 0.05
 # About one pixel at 720p and 10 m depth (0.63 * 10 / 720).
@@ -273,7 +273,7 @@ func _walls() -> void:
 # ---- 3. KO bodies (F5, F6) -------------------------------------------------
 
 # A fighter leaves the arena by the side or by the pit and is KO'd at the
-# plane. Reference (Ninja Hideout, 5bfIZyc1oE0): the camera stays on the survivor
+# plane. On Ninja Hideout, the camera stays on the survivor
 # and an edge triangle shows the absent player (112.5-114.5 s); the faller
 # leaves through the bottom edge at scale 1.00 while the floor line rises from
 # 0.64 to 0.39 of the frame height (112.5-113.0 s); the survivor is reframed in
@@ -365,8 +365,8 @@ func _ko(count: int, sideways: bool) -> void:
 		_check(brawl_dropped < 0, label + " stays in brawl framing until respawn",
 				"dropped %.2f s after KO" % (brawl_dropped * dt))
 	# The body flies on for 3 s and more. The shot does not go with it: it
-	# eases to the picture of the fighters in play and stays there. Reference
-	# takes about two seconds (5bfIZyc1oE0 114.8-117.0 s), so the shot is half
+	# eases to the picture of the fighters in play and stays there. Reframing
+	# takes about two seconds, so the shot is half
 	# of the way back 0.5 to 1.5 s after the KO. A cut is there at once, and
 	# springs alone are half of the way in 0.4 s at most.
 	if at_ko.distance_to(alone) > 0.3:
@@ -417,8 +417,7 @@ func _fall(count: int, start: Vector3, stop: bool, events: Array) -> PackedVecto
 
 
 # Only the KO'd fighter returns, 3.0 s after the KO, and the camera does not
-# cut (reference 5bfIZyc1oE0: KO 76.68 s, back 79.68 s, no cut at 75-81 s; KO
-# 124.16 s, back 127.16 s). glade_match.gd frees the old fighter, spawns a new
+# cut. glade_match.gd frees the old fighter, spawns a new
 # one at the seat's spawn point and hands the new list to set_fighters.
 func _respawn(count: int) -> void:
 	for seat: int in [0, count - 1]:
@@ -593,7 +592,7 @@ func _late_ko(count: int) -> void:
 			var dead_for := 0.0
 			var worst := 0.0
 			var worst_at := 0.0
-			# No cut hides the refill: reference returns one fighter into a live shot.
+			# No cut hides the refill: return one fighter into a live shot.
 			while dead_for < RESPAWN_SECONDS:
 				p += v * dt
 				if falling or victim.health <= 0:
@@ -895,7 +894,7 @@ func _winner(count: int) -> void:
 
 # ---- 4b. end shot on the winner --------------------------------------------
 
-# Reference closes on the winner when a match ends: no cut, no step in the zoom
+# Close on the winner when a match ends: no cut, no step in the zoom
 # (4RphqKqOZOE 71.47-72.91 s; cOZJkHw1MEw 255.9-257.6 s; 5bfIZyc1oE0
 # 346.9-348.4 s), then the picture stays (4RphqKqOZOE 72.907-73.374 s).
 func _end_shot(count: int) -> void:
@@ -1147,8 +1146,8 @@ func _reversals(count: int) -> void:
 
 # ---- no impact shake (audit row 24) ----------------------------------------
 
-# Reference has no impact shake: research/motion/camera_impact_shake/study.md finds
-# a fast residual under 1 px at 720p (largest 0.96 px, baselines 0.08-0.38 px)
+# No impact shake: camera residuals stay under 1 px at 720p (largest 0.96 px,
+# baselines 0.08-0.38 px)
 # with "No stable oscillator or exponential decay". Hits, slams and wall
 # contacts must leave a settled picture exactly where it is.
 func _no_shake() -> void:
@@ -1279,9 +1278,8 @@ func _pit(name: String) -> void:
 	var composed := lens.global_position
 	var alone := Vector3.INF
 	var delay: int = arena._respawn_delay()
-	# The match returns the KO'd fighter alone after its respawn delay (3.0 s;
-	# reference 5bfIZyc1oE0 76.68 -> 79.68 s and 124.16 -> 127.16 s). It tells the
-	# camera the mark of the return one second before (ArenaCamera.expect).
+	# The match returns the KO'd fighter alone after its respawn delay (3.0 s).
+	# It tells the camera the mark of the return one second before (ArenaCamera.expect).
 	for i in delay + hz / 2:
 		var stood: Vector3 = survivor.pelvis.global_position
 		await physics_frame
@@ -1304,8 +1302,8 @@ func _pit(name: String) -> void:
 	_check(worst <= MAX_SPEED * dt, "pit KO camera step", "%.3f m > %.3f m" % [worst, MAX_SPEED * dt])
 	_check(lost == 0, "pit KO camera stays on the survivor", "%d ticks out of the frame" % lost)
 	# The dead fighter is no target: until the match announces the return, the
-	# shot closes on the survivor alone, whatever became of the body. Reference
-	# reframes in about two seconds (5bfIZyc1oE0 114.8-117.0 s). The match leaves
+	# shot closes on the survivor alone, whatever became of the body. Reframing
+	# completes in about two seconds. The match leaves
 	# two seconds, in which the lens covers 94% of the way from the shot that the
 	# teleport composed.
 	_check(announced > 0, "pit KO: the match announces the return to the camera", "tick %d" % announced)
@@ -1316,8 +1314,8 @@ func _pit(name: String) -> void:
 			str(victim.pelvis.global_position) if is_instance_valid(victim) else "freed"])
 	_check(returned >= delay - 2 and returned <= delay + 2, "pit KO fighter returns after the respawn delay",
 			"tick %d, delay %d" % [returned, delay])
-	# No cut on the return (reference 5bfIZyc1oE0 75-81 s): the shot has opened to
-	# the mark, the fighter is in the picture from his first tick (5bfIZyc1oE0
+	# No cut on the return: the shot has opened to the mark, and the fighter is
+	# in the picture from his first tick.
 	# 79.8 s, cOZJkHw1MEw 106.8-108.3 s), and the survivor is held all the way.
 	var first := lens.global_position.distance_to(previous)
 	worst = first

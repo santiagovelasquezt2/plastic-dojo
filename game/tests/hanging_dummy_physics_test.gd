@@ -328,9 +328,7 @@ func _engine_contacts(rate: int) -> void:
 	idle.free()
 
 
-# No reference clip shows a hanging dummy being hit, so it has no studied sound
-# (cloud-reference-audit row 6). The only sound it had was the borrowed kung-fu
-# film thock, which is not in reference (audio audit C3, PLAYBOOK AU-1/AU-2).
+# Hanging dummy impacts have no dedicated SFX row (AU-1/AU-2).
 # Inside a level with a sound bank the blow stays a signal and plays nothing.
 func _audio() -> void:
 	var level := Node3D.new()

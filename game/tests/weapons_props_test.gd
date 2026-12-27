@@ -354,8 +354,8 @@ func _check_pot_fx() -> void:
 				saw_orange = true
 			if c.r > 0.80 and c.g > 0.65 and c.a > 0.15:
 				saw_spark = true
-	# Reviews 91-97 (reference rAC f3801-3813) keep a warm orange bloom through f=10, so
-	# only the gold sparks are asserted here (supersedes the Review 89 "no orange" rule).
+	# Keep a warm orange bloom through f=10, so
+	# only the gold sparks are asserted here.
 	_check(saw_spark, "f=10 keeps gold sparks (warm bloom per Reviews 91-97)")
 	# Standalone floor/wall shatter emits pot_hit + ceramic_dust.
 	vfx_node.clear()

@@ -587,7 +587,7 @@ func _modes() -> void:
 		b = _actor(6)
 		lab.name = "LionTemple" if side else "Windmill"
 		var fish = _mode("Capture the Fish",a,b)
-		# The reference Windmill fish starts in the left field (f7fM3VLyGVg 83 s).
+		# The Windmill fish starts in the left field.
 		# This bench has the fish next to the actor.
 		fish.origin = Vector3(0, 1.1, 0)
 		fish.reset_prop()
@@ -672,7 +672,7 @@ func _modes() -> void:
 			lab.add_child(wall)
 			# A KO no longer resets the ball. Settle it so P2 can take it.
 			arena.mode.reset_prop()
-			# The event is P1's change across P2's rebound: reference stays 5 and 0. P1's own
+			# The event is P1's change across P2's rebound: expected scores stay 5 and 0. P1's own
 			# first ball may have come back and cost him his 5 points before this.
 			var before: int = arena.hud.scores[0]
 			arena.mode.prop.position = b.pelvis.global_position

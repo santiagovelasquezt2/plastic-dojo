@@ -1,6 +1,5 @@
 extends SceneTree
-## Fighter introductions before "Go!", reference 4RphqKqOZOE 0-12 s and
-## cOZJkHw1MEw 60-72 s. Run at --fixed-fps 60 and 120.
+## Fighter introductions before "Go!". Run at --fixed-fps 60 and 120.
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const MAIN := preload("res://scenes/main.tscn")
@@ -272,7 +271,7 @@ func _interrupted() -> void:
 	pads.simulate_disconnect(0)
 	await process_frame
 	await process_frame
-	# Reference has no card for a lost pad. The match goes on, and nobody is left posing.
+	# A lost pad shows no modal card. The match goes on, and nobody is left posing.
 	_check(not paused and arena.intro._caption.visible, "a lost pad neither pauses nor hides the caption")
 	for i in 4:
 		await physics_frame

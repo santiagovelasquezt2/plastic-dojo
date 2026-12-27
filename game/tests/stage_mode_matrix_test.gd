@@ -1,5 +1,5 @@
 extends SceneTree
-## Reference stage x mode availability (GAP-275): all 32 pairs, random selection
+## Stage x mode availability matrix: all 32 pairs, random selection
 ## and id normalisation.
 const Matrix := preload("res://scripts/modes/stage_mode_matrix.gd")
 

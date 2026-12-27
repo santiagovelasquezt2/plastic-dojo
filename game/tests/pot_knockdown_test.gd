@@ -1,6 +1,6 @@
 extends "res://tests/mo6_grab_throw_test.gd"
-## A clay pot thrown by button takes a standing fighter off its feet, as in all three clear reference throws
-## (rACwTMDssIE 3801, 3904, 4019). The green ring follows 30-36 F60 after the flash there; 25-41 is allowed here.
+## A clay pot thrown by button takes a standing fighter off its feet.
+## The green ring follows 30-36 F60 after the flash; 25-41 is allowed here.
 ## It used to leave a grounded target standing with a short recoil.
 
 func _run() -> void:

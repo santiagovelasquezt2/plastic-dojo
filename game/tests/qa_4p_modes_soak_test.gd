@@ -537,8 +537,8 @@ func _sweep_basket(arena: Arena, from: Vector3, to: Vector3) -> void:
 
 
 func _dunk(arena: Arena, seat: int) -> void:
-	# Reference takes the fish out of play after a goal: it is gone for 2.5 s and
-	# then falls back from the sky (f7fM3VLyGVg frames 2351-2466, 2751-2867).
+	# Take the fish out of play after a goal: it is gone for 2.5 s and
+	# then falls back from the sky.
 	if arena.mode.fish_away():
 		_check(not _grab(arena, seat) and arena.mode.carrier == -1, "no grab while the fish is away")
 		for i in 4 * hz:
@@ -805,8 +805,7 @@ func _live(mode_name: String) -> void:
 					break
 			_expect(arena, [5, 0, 0, 0], "live ball KO under physics")
 
-	# A KO returns that seat alone in every mode, as reference does (4RphqKqOZOE
-	# 33-38 s). Everyone still standing keeps playing.
+	# A KO returns that seat alone in every mode. Everyone still standing keeps playing.
 	var scored := _scores(arena)
 	var old: Fighter = arena.fighters[3]
 	if old.health > 0:

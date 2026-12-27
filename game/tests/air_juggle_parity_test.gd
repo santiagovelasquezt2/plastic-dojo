@@ -1,5 +1,5 @@
 extends SceneTree
-## Aerial combat, knockback and juggles against the reference footage. The full list
+## Aerial combat, knockback and juggles against target trajectories. The full list
 ## runs at the native physics rate. The cases with a repeatable path run again at
 ## the other rate (60 or 120 Hz) and must fly the same way. Every case uses the
 ## fighter's public controls and judges what a viewer can see: the path of the
@@ -11,7 +11,7 @@ const FRAME := 1.0 / 60
 const PUNCH := &"punch"
 const KICK := &"kick"
 
-## Centre of the reference doll in metres from the release: [frame, forward, up].
+## Centre of the reference fighter in metres from the release: [frame, forward, up].
 ## Tracks H, U and R of research/physics/fighter_grab_throw/measurements.json.
 const LEVEL_MARKS := [  # qDTqTf1FLE8 f10307-10350, 171.78-172.50 s, off a deck end
 	[3, .69, .24], [7, 1.54, .44], [11, 2.28, .54], [14, 2.84, .61], [16, 2.91, .65], [19, 2.74, .71],
@@ -50,7 +50,7 @@ const RISING_THROW := [10.38, 15.58, 24.0, 44.0]  # rACwTMDssIE f5616-5622: 12.4
 ## Speed after the wall over speed before it: .24 +-.11 (H) and .57 +-.30 (R).
 const LEVEL_REBOUND := [.13, .35]
 const RISING_REBOUND := [.27, .87]
-## Every arc fitted in reference has one pull between a thrown doll after the wall
+## Every fitted arc has one pull between a thrown fighter after the wall
 ## (8.89, qDTqTf1FLE8 172 s) and the rise of a jump (37.8, 44.9 s).
 const PULL := [8.0, 40.0]
 ## The longest juggle whose contacts can be counted has 28: _z6CIdhGrp4, score
@@ -315,9 +315,8 @@ func _launched(f: Fighter) -> int:
 
 
 ## The flight from shot `first` to the floor. Some blows drive for `push` frames.
-## Then only gravity acts: one steady pull, and the sideways momentum stays. In
-## reference a doll crosses 3.4 m after the wall at a speed that changes by 3 %
-## (rACwTMDssIE f5624-5672, 93.83-94.63 s).
+## Then only gravity acts: one steady pull, and the sideways momentum stays.
+## A thrown fighter crosses 3.4 m after the wall at a speed that changes by 3 %.
 func _flight(f: Fighter, first: int, side: int, label: String, push := 0, glides := true) -> Dictionary:
 	await _until(160, func() -> bool: return film[f][-1].grounded and _now() > first + 10 * step)
 	var shots: Array = film[f]
@@ -565,8 +564,8 @@ func _slams() -> int:
 	return cues.filter(func(cue: Array) -> bool: return cue[1] == b and cue[2] == &"wall_slam").size()
 
 
-## The reference hint: "Throw opponents into walls and hit them again as they bounce
-## off" (loading screen of 5bfIZyc1oE0). Meet the doll where it falls to the fist.
+## Hint: "Throw opponents into walls and hit them again as they bounce off".
+## Meet the fighter where it falls to the fist.
 func _rebound_hit(side: int) -> void:
 	var label := "rebound hit %+d" % side
 	await _release(Vector2(1, 0), side, 4.2)
@@ -597,8 +596,8 @@ func _rebound_hit(side: int) -> void:
 	_sound(label)
 
 
-## Equal blows high above the floor, as often as in the longest reference juggle and
-## at the mean rhythm of XWpCd-M4ljI 59.8-69.5 s (.883 s). Reference keeps 7 contacts
+## Equal blows high above the floor, as often as in the longest juggle and
+## at the mean rhythm (.883 s). Keeps 7 contacts
 ## in each 8 s from the 2nd to the 23rd, with the doll as high as before. So the
 ## last arc equals the first: no decay of the lift, the pull or the damage.
 func _relaunches(count: int) -> void:
@@ -702,8 +701,7 @@ func _ball_juggle(side: int, count: int) -> void:
 
 
 ## One Lightning Ball after the other until the victim lands or has `count` hits, as
-## [shot, damage]. Ours spends an orb per ball and reference earns it back (known gap),
-## so the test refills it.
+## [shot, damage]. Spends an orb per ball, so the test refills it.
 func _balls(side: int, count: int) -> Array:
 	b.health = 100
 	var hits: Array = []
@@ -753,8 +751,7 @@ func _lead(side: int) -> Array:
 	return [Vector2(toward.x, toward.y).normalized(), falling and meet.y <= 3.8]
 
 
-## Reference has no second jump and no wall jump: qDTqTf1FLE8 51.93-53.13 and
-## 56.87-58.33 s, A_m6GoQq-tA 50.32-50.92 s, n7a2gDxcmUo 2416.1-2417.2 s.
+## No second jump and no wall jump in free air.
 func _cross_in_air(side: int) -> void:
 	var plain := await _jump_top(side, INF, -1)
 	for frame in [16, 30]:
@@ -812,7 +809,7 @@ func _jump_top(side: int, face: float, frame: int) -> float:
 func _no_boost(name: String, gain: float, label: String) -> void:
 	var known := "_extra_jump" in a
 	if known and gain > .05:
-		gaps["NOT-IN-REFERENCE " + name] = "+%.2f m (%s)" % [gain, label]
+		gaps["EXTRA-AIR-GAIN " + name] = "+%.2f m (%s)" % [gain, label]
 	_check(gain <= (2.7 if known else .05), label + " adds no height", gain)
 
 

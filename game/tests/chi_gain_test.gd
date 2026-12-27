@@ -1,6 +1,5 @@
 extends SceneTree
-## Reference chi economy, measured on rACwTMDssIE (59.94 fps): landed strikes at
-## frames 6603, 6618, 6712, 6736 fill orb one; 6823, 6845, 6871 fill orb two.
+## Chi economy: four landed strikes fill orb one, three more fill orb two.
 
 const FighterScene := preload("res://scenes/combat/ragdoll_fighter.tscn")
 
@@ -30,7 +29,7 @@ func _run() -> void:
 		if f.chi > before:
 			fills.append(hit)
 	var expected: Array[int] = [4, 7, 10]
-	_check(fills == expected, "reference fill hits, got %s" % [fills])
+	_check(fills == expected, "chi orb fill hits, got %s" % [fills])
 	f.chi = 5
 	f.gain_chi(ActiveRagdollFighter.HIT_CHI)
 	_check(f.chi == 5 and f.taunt_charge == 0.0, "full bar holds no partial orb")

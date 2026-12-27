@@ -1,6 +1,6 @@
 extends SceneTree
 ## Picking a pot up off the floor with the left stick at rest or held sideways.
-## Reference: rAC 01:06.0, fold in about 4 ticks, standing again about 13 later.
+## Target cadence: fold in about 4 ticks, standing again about 13 later.
 ## Run with --fixed-fps 60 and 120. Every bound must hold at both rates.
 const Fighter = preload("res://scripts/physics/active_ragdoll_fighter.gd")
 const Scene = preload("res://scenes/combat/ragdoll_fighter.tscn")

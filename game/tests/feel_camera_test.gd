@@ -43,9 +43,9 @@ func _run() -> void:
 	_close_to_mid_duel_progression()
 	_zoom_hysteresis_and_stillness()
 	_jump_vertical_apex_lag()
-	_retail_jump_with_real_fighters()
+	_ref_jump_with_real_fighters()
 	_launch_knockdown_visibility_and_smoothness()
-	_launch_pullback_matches_retail()
+	_launch_pullback_matches_target()
 	_brawl_4p_framing_and_smoothness()
 	_scripted_bot_like_match()
 	await _live_bot_match_feel_envelope()
@@ -144,7 +144,7 @@ func _soft_barrier_calculus() -> void:
 
 
 # A KO and the return of the KO'd fighter in a live 2P match, on the match's
-# own per-seat respawn. Reference:
+# own per-seat respawn:
 # - no KO zoom pulse (4RphqKqOZOE 36.2-36.8 s: scale 0.993-1.007);
 # - the dead fighter is no target (5bfIZyc1oE0 347.25 s: victim out of frame
 #   0.25 s after the KO) and the camera stays on the survivor (112.5-114.5 s);
@@ -215,7 +215,7 @@ func _ko_and_respawn_duel() -> void:
 
 	# The match returns only the KO'd seat, at a mark away from the fight, and
 	# tells the camera the mark one second before (glade_match.gd
-	# _step_respawns). Its own count runs here to that tick. Reference: the bar is
+	# _step_respawns). Its own count runs here to that tick: the bar is
 	# back 3.0 s after the KO and the fighter is in the picture from his first
 	# visible frame, with no cut (5bfIZyc1oE0 76.760 -> 79.763 s, in view
 	# 79.8-79.9 s, landed 80.163 s; cOZJkHw1MEw 106.8-108.3 s). The zoom is flat
@@ -294,8 +294,7 @@ func _ko_and_respawn_duel() -> void:
 	arena.free()
 
 
-# Reference match end. 4RphqKqOZOE (4P Glade, time limit, 30000/1001 fps): the
-# clock shows 00:00 from frame 2111 (70.44 s) for the last second of the match.
+# Match end (4P Glade, time limit): the clock shows 00:00 for the last second.
 # There is no step in the zoom. From 71.47 s the view closes on the winner. At
 # 72.4 s the winner is in the middle of the picture (49.8% across), 40-42% of
 # the picture height tall, the soles 74% down, and two of the others are out of
@@ -313,8 +312,8 @@ func _match_end_shot() -> void:
 		cam.hold_opening = false
 		var label := "%dP match end" % count
 		var winner: ActiveRagdollFighter = arena.fighters[0]
-		# The reference picture at 71.2 s: winner and one opponent together on the
-		# right, the others on and above the branch on the left.
+		# Winner and one opponent together on the right, the others on and above
+		# the branch on the left.
 		var spots: Array[Vector3] = [Vector3(3.0, 0.78, 0), Vector3(3.6, 0.78, 0),
 				Vector3(-3.6, 2.7, 0), Vector3(-3.3, 4.4, 0)]
 		if count == 2:
@@ -373,7 +372,7 @@ func _match_end_shot() -> void:
 			_check(play.z / previous.z > 1.10, label + ": smooth zoom-in after the last KO", play.z / previous.z)
 		print("[FEEL_CAMERA] info %s: lens %.2f -> %.2f m at 1.47 s, winner at %.3f across, %.3f tall, soles %.3f down, peak step %.3f m" % [
 				label, play.z, previous.z, soles.x, soles.y - top.y, soles.y, max_step])
-		# The last picture stays for the half second of the reference freeze.
+		# The last picture stays for the half-second winner freeze.
 		cam.hold_winner()
 		var held := cam.global_position
 		for step in hz / 2:
@@ -648,10 +647,9 @@ func _jump_vertical_apex_lag() -> void:
 	arena.free()
 
 
-## Reference jump, frame by frame (rACwTMDssIE frames 12832-12894, 214.08-215.11 s,
-## research/motion/camera_tracking_smoothing). The match camera test replays it
-## with two bare nodes. This is the same jump with the fighters of a real Glade
-## match, so the camera of the game itself must give the reference picture.
+## Reference jump, frame by frame. The match camera test replays it with two
+## bare nodes. This is the same jump with the fighters of a real Glade match,
+## so the camera of the game itself must match the reference trajectory.
 const JUMP_STUDY := "res://../research/motion/camera_tracking_smoothing/keyposes.json"
 
 
@@ -684,7 +682,7 @@ func _study_belt(keys: Array, tick: float, i: int) -> Vector3:
 	return belt
 
 
-func _retail_jump_with_real_fighters() -> void:
+func _ref_jump_with_real_fighters() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path(JUMP_STUDY)))
 	if not data is Dictionary or data.get("keyframes", []).size() != 20:
 		_check(false, "reference jump study is missing")
@@ -711,10 +709,10 @@ func _retail_jump_with_real_fighters() -> void:
 	for _s in 2 * hz:
 		cam._physics_process(dt)
 	var first := cam.global_position
-	var retail_first: float = keys[0].camera.pos_m[2]
-	# Reference holds this pair of 7.18 m at 9.53 m: the belts are 67% of the
-	# picture width apart (69% on Glade after "Go!", 5bfIZyc1oE0 363 s).
-	_check(absf(first.z - retail_first) < 0.02 * retail_first, "live shot of the reference pair before the jump", first.z)
+	var ref_first: float = keys[0].camera.pos_m[2]
+	# Holds this pair of 7.18 m at 9.53 m: the belts are 67% of the
+	# picture width apart.
+	_check(absf(first.z - ref_first) < 0.02 * ref_first, "live shot of the reference pair before the jump", first.z)
 	var apart := (cam.unproject_position(p2.pelvis.global_position).x - cam.unproject_position(p1.pelvis.global_position).x) / size.x
 	_check(apart > 0.62 and apart < 0.76, "wide pair fills 62-76% of the width", apart)
 	var stride := hz / 60
@@ -744,24 +742,24 @@ func _retail_jump_with_real_fighters() -> void:
 			widest = tick
 	for key: Dictionary in keys:
 		var tick := int(key.frame_60hz)
-		var reference: float = retail_first / key.camera.pos_m[2]
+		var ref_scale: float = ref_first / key.camera.pos_m[2]
 		var ours: float = first.z / zs[tick]
-		worst = maxf(worst, absf(ours - reference))
-		_check(absf(ours - reference) < 0.02, "live jump scale at reference tick %d" % tick, [ours, reference])
-	print("[FEEL_CAMERA] info reference jump with real fighters: start %.2f m (reference %.2f), scale error <= %.3f, crest tick %d (reference 49), widest tick %d at scale %.3f (reference 52 at 0.656), head no higher than %.3f" % [
-			first.z, retail_first, worst, crest, widest, first.z / zs[widest], head_low])
-	# The lens starts to open with the first airborne frames (reference scale 0.982
+		worst = maxf(worst, absf(ours - ref_scale))
+		_check(absf(ours - ref_scale) < 0.02, "live jump scale at tick %d" % tick, [ours, ref_scale])
+	print("[FEEL_CAMERA] info reference jump with real fighters: start %.2f m (ref %.2f), scale error <= %.3f, crest tick %d (ref 49), widest tick %d at scale %.3f (ref 52 at 0.656), head no higher than %.3f" % [
+			first.z, ref_first, worst, crest, widest, first.z / zs[widest], head_low])
+	# The lens starts to open with the first airborne frames (target scale 0.982
 	# at tick 14 and 0.940 at tick 18; takeoff is tick 10).
 	_check(first.z / zs[14] < 0.992 and first.z / zs[18] < 0.955, "live jump: the lens opens from takeoff",
 			[first.z / zs[14], first.z / zs[18]])
-	_check(absi(widest - 52) <= 2 and widest > crest, "live jump: widest view at reference tick 52", widest)
-	_check(absf(first.z / zs[widest] - 0.656) < 0.01, "live jump: reference smallest scale 0.656", first.z / zs[widest])
+	_check(absi(widest - 52) <= 2 and widest > crest, "live jump: widest view at tick 52", widest)
+	_check(absf(first.z / zs[widest] - 0.656) < 0.01, "live jump: smallest scale 0.656", first.z / zs[widest])
 	# Row 27: the view goes on up after the belt's apex (ticks 36-40) and
 	# crests at tick 49, 150-217 ms later.
-	_check(absi(crest - 49) <= 2, "live jump: camera crest at reference tick 49", crest)
+	_check(absi(crest - 49) <= 2, "live jump: camera crest at tick 49", crest)
 	_check(first.z / zs[62] > first.z / zs[widest] + 0.015, "live jump: the lens comes back in after the widest view",
 			first.z / zs[62])
-	# Reference lets the hat reach the HUD strip, and the head stays in the picture.
+	# The hat may reach the HUD strip, and the head stays in the picture.
 	_check(head_low > 0.0, "live jump: the head stays in the picture", head_low)
 
 
@@ -819,8 +817,8 @@ func _launch_knockdown_visibility_and_smoothness() -> void:
 	arena.free()
 
 
-# Reference Glade 5bfIZyc1oE0 (hits at 366.33 s, 372.33 s, 380.78 s): the lens
-# widens within two frames of a launching hit (ln zoom -0.12 @ +0.2 s, -0.26
+# Glade launch pull-back: the lens widens within two frames of a launching
+# hit (ln zoom -0.12 @ +0.2 s, -0.26
 # @ +0.4 s, -0.37 bottom @ +0.7 s, still -0.2 @ +2 s) and the vertical pan
 # rises at once to ~+0.16 view heights without overshoot.
 func _launch_trace(tier: int, with_kick_flag := true) -> Dictionary:
@@ -865,7 +863,7 @@ func _at(series: Array, t: float) -> float:
 	return series[clampi(roundi(t * hz) - 1, 0, series.size() - 1)]
 
 
-func _launch_pullback_matches_retail() -> void:
+func _launch_pullback_matches_target() -> void:
 	var tr := _launch_trace(ActiveRagdollFighter.HitTier.LAUNCH)
 	var lnz: Array = tr.lnz
 	var peak_up := -INF
@@ -878,14 +876,14 @@ func _launch_pullback_matches_retail() -> void:
 		peak_up = maxf(peak_up, tr.vy[i])
 	# Immediate: no push-in on the hit, wide by +0.2 s / +0.4 s.
 	_check(first_push < 0.01, "launch: no push-in during first 0.3 s", first_push)
-	_check(_at(lnz, 0.2) < -0.07, "launch: ln zoom already <= -0.07 at +0.2 s (reference -0.12)", _at(lnz, 0.2))
-	_check(_at(lnz, 0.4) < -0.17, "launch: ln zoom <= -0.17 at +0.4 s (reference -0.26)", _at(lnz, 0.4))
-	_check(_at(lnz, 0.7) < -0.28, "launch: ln zoom <= -0.28 at +0.7 s (reference -0.37)", _at(lnz, 0.7))
-	_check(deepest > -0.62, "launch: pull-back stays inside reference depth for a ground launch", deepest)
+	_check(_at(lnz, 0.2) < -0.07, "launch: ln zoom already <= -0.07 at +0.2 s (target -0.12)", _at(lnz, 0.2))
+	_check(_at(lnz, 0.4) < -0.17, "launch: ln zoom <= -0.17 at +0.4 s (target -0.26)", _at(lnz, 0.4))
+	_check(_at(lnz, 0.7) < -0.28, "launch: ln zoom <= -0.28 at +0.7 s (target -0.37)", _at(lnz, 0.7))
+	_check(deepest > -0.62, "launch: pull-back stays inside target depth for a ground launch", deepest)
 	_check(_at(lnz, 3.8) > -0.12, "launch: zoom recovers by +3.8 s", _at(lnz, 3.8))
-	# Vertical pan rises at once and never exceeds reference's +0.16..+0.25.
+	# Vertical pan rises at once and never exceeds +0.16..+0.25.
 	_check(_at(tr.vy, 0.2) > 0.02, "launch: vertical pan has begun rising by +0.2 s", _at(tr.vy, 0.2))
-	_check(peak_up < 0.24, "launch: vertical pan peak below +0.24 view heights (reference +0.16..0.25)", peak_up)
+	_check(peak_up < 0.24, "launch: vertical pan peak below +0.24 view heights (target +0.16..0.25)", peak_up)
 	# Only a launch tier widens the lens; a sweep knockdown does not.
 	var sweep := _launch_trace(ActiveRagdollFighter.HitTier.SWEEP_KNOCKDOWN)
 	var kicked := 0.0
@@ -1253,9 +1251,8 @@ func _live_bot_match_feel_envelope() -> void:
 	# real bot play. If a lane merge shifts bot trajectories and one of these
 	# fails, FIRST compare with the fixture line: fixture green = bot-path drift,
 	# fixture red = camera regression. Do not relax these; re-pool seeds instead.
-	# Bounds: docs/feel/camera_motion.md section 6. Bots hop platforms far more
-	# than reference players, so the pooled p90 may reach reference's own pooled p99
-	# pull-out (1.17/s); the accel p95 bound is the unchanged 8.5/s2 at BOTH Hz.
+	# Bounds: bots hop platforms far more than human players, so the pooled p90
+	# may reach the pooled p99 pull-out (1.17/s); the accel p95 bound is 8.5/s2.
 	_check(still_ratio >= 0.05, "live 2P zoom still >= 0.05", still_ratio)
 	_check(zin_p90 <= 0.95, "live 2P push-in p90 <= 0.95/s", zin_p90)
 	_check(zout_p90 <= 1.20, "live 2P pull-out p90 <= 1.20/s", zout_p90)

@@ -583,7 +583,7 @@ func _release(aim: Vector2, during := Callable()) -> Vector3:
 	return Vector3.ZERO
 
 
-func _check_retail(v: Vector3, aim: Vector2, side: int, label: String) -> void:
+func _check_throw(v: Vector3, aim: Vector2, side: int, label: String) -> void:
 	var want := Vector2(signf(aim.x) * 11.92, 4.64)
 	if aim.y > 0:
 		want = Vector2(0, 9.92)
@@ -591,9 +591,9 @@ func _check_retail(v: Vector3, aim: Vector2, side: int, label: String) -> void:
 		want = aim.normalized() * 12.51
 	_note("throw %s side=%d aim=%s launch=(%.3f, %.3f) speed=%.3f want_speed=%.3f" % [
 		label, side, aim, v.x, v.y, Vector2(v.x, v.y).length(), want.length()])
-	_check(absf(Vector2(v.x, v.y).length() - want.length()) < .01, "reference throw speed " + label,
+	_check(absf(Vector2(v.x, v.y).length() - want.length()) < .01, "throw speed " + label,
 		[side, aim, v.length()])
-	_check(Vector2(v.x, v.y).distance_to(want) < .15, "reference throw direction " + label, [side, aim, v])
+	_check(Vector2(v.x, v.y).distance_to(want) < .15, "throw direction " + label, [side, aim, v])
 
 
 # Contract 6.
@@ -612,7 +612,7 @@ func _throws(side: int) -> void:
 				rs = aim.normalized()
 				await _go(.1)
 			var v := await _release(aim)
-			_check_retail(v, aim, side, mode)
+			_check_throw(v, aim, side, mode)
 			if aim.x != 0:
 				_check(v.x * aim.x > 0, "throw goes toward aim", [side, aim, mode, v])
 
@@ -642,7 +642,7 @@ func _reaim(side: int) -> void:
 					else:
 						ls = aim)
 			_note("reaim %s side=%d to=%s launch=(%.3f, %.3f)" % [stick, side, aim, v.x, v.y])
-			_check_retail(v, aim if stick == "ls" else Vector2(side, 0), side, "reaim_" + stick)
+			_check_throw(v, aim if stick == "ls" else Vector2(side, 0), side, "reaim_" + stick)
 	var base := await _after_release(side, false)
 	var moved := await _after_release(side, true)
 	var worst := 0.0

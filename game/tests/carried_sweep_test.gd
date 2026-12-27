@@ -3,7 +3,7 @@ extends "res://tests/mo6_grab_throw_test.gd"
 ## circles there: a joint stop turned the captive's limbs without a reaction on the rest of the body.
 ## Six kick timings on both sides, because a single sweep can miss the fault. Before the fix 9 of 12 sweeps
 ## turned round at 60 Hz and 12 of 12 at 120 Hz.
-## Reference bYC 14221-14227: 12 ticks after ground contact the captive's head is level with the carrier's.
+## Twelve ticks after ground contact the captive's head is level with the carrier's.
 
 func _run() -> void:
 	await process_frame

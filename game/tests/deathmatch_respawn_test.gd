@@ -144,7 +144,7 @@ func _continuity() -> void:
 	_check(fresh.spawn_shield > 1.4, "spawn shield", fresh.spawn_shield)
 	_check(not fresh.receive_hit(arena.fighters[0], 20, Vector3.ZERO) and fresh.health == 100,
 			"invulnerable on arrival")
-	# Reference used another mark in M 6415, M 6462 and B 4781, never the own one.
+	# Respawn picks another open mark away from the fight, never the fighter's own one.
 	var near := range(4).filter(func(k): return absf(fresh.pelvis.global_position.x - arena._spawn_point(k).x) < .3)
 	_check(not near.is_empty() and not 1 in near, "returns to another mark", [near, fresh.pelvis.global_position])
 	await _wait(1.7)

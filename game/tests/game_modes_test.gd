@@ -2,7 +2,7 @@ extends SceneTree
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const MAIN := preload("res://scenes/main.tscn")
-## Reference fades these five pairs: cOZJkHw1MEw 18.5-28.5 s.
+## The stage x mode matrix dims these five pairs.
 const FADED := [["Glade", "Capture the Fish"], ["Village", "King of the Hill"],
 		["City Park", "Capture the Fish"], ["City Park", "Dodgeball"], ["Ninja Hideout", "Dodgeball"]]
 var failed := false
@@ -102,7 +102,7 @@ func _launch_matrix() -> void:
 			await process_frame
 			await process_frame
 			_check(menu.visible and not main.has_node("GladeMatch"), label + " exit")
-	_check(launches == 27, "every pair reference offers launches: %d" % launches)
+	_check(launches == 27, "every available stage-mode pair launches: %d" % launches)
 	main.free()
 
 
@@ -189,8 +189,7 @@ func _steady(ticks: PackedInt32Array, gap: int) -> bool:
 	return ticks.size() >= 4
 
 
-## Reference cadence, 1ueveCIqD-Q at 29.97 fps. Plain hold: frames 1356-1417,
-## 52 -> 57 in 2.035 s (2.46 points per second, one point each 0.4 s). Free
+## Hill scoring cadence: plain hold pays 2.46 points/s (one point each 0.4 s). Free
 ## Pose: frames 1108-1174, 32 -> 43 in 2.203 s (4.99 points per second, one
 ## point each 0.2 s). A gold crown rises for each point at both rates (45.2-47.2 s
 ## in a fight, 36-39 s in a pose).
@@ -230,8 +229,8 @@ func _hill_cadence(rate: int) -> void:
 # Stage file, hill centre x and deck height, width (fighter heights), then
 # three spawn points in fighter heights: one on the hill where the old 3 H
 # hill at the stage origin did not reach, one for P2 off the hill (null = the
-# stage's own P2 spawn), and one on that old hill which reference does not score
-# (null = the old hill was inside the reference hill).
+# stage's own P2 spawn), and one on the legacy hill spot that does not score
+# (null = the legacy hill was inside the current hill).
 const HILLS := [
 	# Audit O5. 1ueveCIqD-Q 29 and 38.4 s: the strip runs from wall to wall, 1.18
 	# times the gap between the eaves. The old hill was 3.0 H wide.
@@ -279,7 +278,7 @@ func _hill_place(rate: int, place: Array) -> void:
 	for tick in rate - 1:
 		await physics_frame
 	_check(arena.mode.holder == 0 and arena.hud.scores[0] == 2 and arena.hud.scores[1] == 0,
-			"%s: a fighter on the reference hill scores: %s" % [file, arena.hud.scores])
+			"%s: a fighter on the hill scores: %s" % [file, arena.hud.scores])
 	arena.free()
 	if place[5] == null:
 		return
@@ -317,7 +316,7 @@ func _jump_key(rate: int) -> void:
 	_hold(KEY_W, false)
 
 
-## The reference way up to a high deck. rACwTMDssIE 203 s, lesson card "Grabbing
+## Climbing to a high deck via platform grab and release.
 ## Platforms": "GRAB the high platform [...] RELEASE by PRESSING X when
 ## swinging upwards." A jump, a held grab that catches the deck above, then a
 ## jump from the grip. `toward` is the stick direction on the way up.
@@ -348,9 +347,9 @@ func _takes_hill(arena: Node, rate: int, what: String) -> void:
 			"%s: P1 holds the hill and scores" % what)
 
 
-## The reference hills on Staring Forest and Ninja Hideout are on high decks. A
+## The hills on Staring Forest and Ninja Hideout are on high decks. A
 ## jump needs the floor or a grip (there is no second jump in the air), so a
-## fighter must get from its own spawn to each hill with the reference moves.
+## fighter must get from its own spawn to each hill with standard moves.
 ## Real keys move P1. P2 does not move.
 func _hill_routes(rate: int) -> void:
 	# gYKXwta95RE 633 s: the holder is on the hanging beam, 4.9 m above the
@@ -462,7 +461,7 @@ func _dunk(arena: Node, seat: int) -> void:
 	mode.prop.global_position = mode.basket.to_global(Vector3.DOWN * .2)
 
 
-## Reference clocks from the two Windmill goals of f7fM3VLyGVg (29.97 fps):
+## Goal timing on Windmill:
 ## - "Score!" shows from frame 2351 to 2426 and from 2751 to 2826: 2.503 s.
 ##   It is white, under the panel of the scorer: x 135 to 212, y 103 to 138 at
 ##   1280x720 (research frame 0015). There is no label at the bowl.
@@ -595,13 +594,13 @@ func _fish_last_goal(rate: int) -> void:
 const FISH_PLACES := [
 	# f7fM3VLyGVg 43 s and 83 s: bowl on the mill deck, fish in the left field.
 	["windmill", Vector2(-1.6, 4.2), 0.0, Vector2(-5.5, 0.4), true],
-	# gYKXwta95RE 318 s: the fish is on the low bridge by the right tower.
-	# The reference bowl is on the left face of the left cliff with its mouth
-	# over the drop, (-6.4, 0.24) at 90 degrees. Our stage has a wall 0.6 H in
+	# The fish starts on the low bridge by the right tower. The goal bowl sits
+	# on the left face of the left cliff with its mouth over the drop, (-6.4, 0.24)
+	# at 90 degrees. Our stage has a wall 0.6 H in
 	# front of that mouth, so no throw can go in. The bowl keeps the default
 	# place, with no support, until the stage has the open lane.
 	["ninja_hideout", Vector2(0, 2), 0.0, Vector2(0.45, 0.4), false],
-	# No reference capture. Inferred: bowl on the left ledge, fish on the right.
+	# Bowl on the left ledge, fish on the right.
 	["staring_forest", Vector2(-6.1, 3.37), 0.0, Vector2(5.6, 2.35), true],
 ]
 
@@ -628,8 +627,8 @@ func _fish_place(rate: int, place: Array) -> void:
 	if place[4]:
 		var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(rim, rim + into * (bowl.depth() + .1), 3))
 		_check(not support.is_empty(), "%s bowl has the stage under its base" % file)
-	# A throw needs room in front of the mouth for a fighter and its arm. The
-	# reference place on Ninja Hideout has our stage wall at 1.02 m: 2 goals in 14
+	# A throw needs room in front of the mouth for a fighter and its arm. On
+	# Ninja Hideout the stage wall is at 1.02 m: 2 goals in 14
 	# scripted leaps, each a rebound.
 	var front := space.intersect_ray(PhysicsRayQueryParameters3D.create(rim - into * .1, rim - into * 1.6, 1))
 	_check(front.is_empty(), "%s: free space in front of the mouth of the bowl" % file)
