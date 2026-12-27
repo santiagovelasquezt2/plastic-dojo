@@ -173,7 +173,7 @@ func _sail_contact(body: Node3D, sail: AnimatableBody3D) -> void:
 # acceleration needed to keep pace with a rotating support at the feet.
 func _carry_riders(delta: float) -> void:
 	for fighter: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
-		if fighter.get_world_3d() != get_world_3d() or fighter.knocked_down or fighter.health <= 0:
+		if not Contacts.is_live(self, fighter) or fighter.knocked_down or fighter.health <= 0:
 			continue
 		var start := fighter.pelvis.global_position
 		var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.DOWN, Contacts.MOVING)

@@ -503,16 +503,20 @@ class Contacts:
 		part.angular_velocity = Vector3.ZERO
 		part.reset_physics_interpolation()
 
+	# The stage plays on behind the result, where the match has stopped all bodies
+	# but the winner's. A stopped body is not in the physics space.
+	static func is_live(stage: Node3D, actor: Node3D) -> bool:
+		return actor.get_world_3d() == stage.get_world_3d() and actor.can_process()
+
 	# Loose equipment gets the same guarantee. The centre of a prop, a chained
 	# part or a dodgeball can only sink into a solid by tunnelling, so return it
 	# to the face it went through. A deck it was told to drop through stays open.
 	static func contain_props(stage: Node3D) -> void:
-		var world := stage.get_world_3d()
 		for prop: WeaponProp in stage.get_tree().get_nodes_in_group(WeaponProp.GROUP):
-			if prop.get_world_3d() == world:
+			if is_live(stage, prop):
 				_contain(stage, prop, prop._parts, is_instance_valid(prop.holder) or prop.freeze)
 		for ball: RigidBody3D in stage.get_tree().get_nodes_in_group(&"contained"):
-			if ball.get_world_3d() == world:
+			if is_live(stage, ball):
 				_contain(stage, ball, [ball], ball.freeze)
 
 	# A fighter that stands on a staff presses the 4 cm shaft a few millimetres
@@ -679,7 +683,7 @@ class Contacts:
 					prop.collision_mask |= MOVING
 		var dt := stage.get_physics_process_delta_time()
 		for fighter: ActiveRagdollFighter in stage.get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
-			if fighter.get_world_3d() != stage.get_world_3d() or guard_body(stage, fighter, dt):
+			if not is_live(stage, fighter) or guard_body(stage, fighter, dt):
 				continue
 			if fighter.health > 0 and stage.is_out_of_bounds(fighter.pelvis.global_position):
 				fighter.receive_hit(fighter, fighter.health, fighter.pelvis.linear_velocity, false)

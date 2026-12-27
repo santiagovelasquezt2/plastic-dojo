@@ -158,7 +158,7 @@ class StageContacts extends Node:
 	func _physics_process(dt: float) -> void:
 		var stage := get_parent() as Node3D
 		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
-			if f.get_world_3d() != stage.get_world_3d() or not f.can_process():
+			if not Contacts.is_live(stage, f):
 				continue
 			var p := f.pelvis.global_position
 			if f.health > 0 and Contacts.is_out(stage, p):
@@ -180,5 +180,5 @@ class FloorRescue extends Node:
 		var stage := get_parent().get_parent() as Node3D
 		Contacts.contain_props(stage)
 		for f: ActiveRagdollFighter in get_tree().get_nodes_in_group(ActiveRagdollFighter.GROUP):
-			if f.get_world_3d() == stage.get_world_3d() and f.can_process():
+			if Contacts.is_live(stage, f):
 				Contacts.guard_body(stage, f, dt)

@@ -15,6 +15,11 @@ func _init() -> void:
 
 func respawn() -> void:
 	super()
+	# The Lion Temple swinging weight knocks loose props away via its own strike.
+	# Excluding its solid body prevents a fish or dodgeball from balancing on it
+	# out of reach indefinitely (from origin/integ/r11-lanes d1037110).
+	if stage.name == &"LionTemple" and &"_bob" in stage and stage._bob is PhysicsBody3D:
+		prop.add_collision_exception_with(stage._bob)
 	reset_prop()
 
 
