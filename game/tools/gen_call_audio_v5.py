@@ -183,7 +183,7 @@ def whistle(v):
         v.breath(405, 1950, [at, at+17, at+52, at+120, at+186], [-69, -38, -35, -49, -83])
 
 
-def hip(v):
+def fen(v):
     t = [0, 23, 54, 105, 156, 216, 281, 322, 367, 397, 451, 510, 567, 611, 673, 750,
          791, 858, 919, 946, 974, 1017, 1084, 1136, 1190]
     f = [252, 276, 288, 294, 302, 281, 310, 316, 297, 233, 204, 191, 201, 203, 195, 172,
@@ -262,7 +262,7 @@ def hum(v):
 
 VOICES = {
     'intro.bao': (82111, entrance, -24.2),
-    'win.tang_rise': (82349, rise, -23.7),
+    'win.bao_rise': (82349, rise, -23.7),
     'intro.chatter': (82379, chatter, -23.6),
     'win.mask_high': (82625, falsetto, -25.3),
     'effort.hum': (84640, hum, -18.7),
@@ -270,9 +270,9 @@ VOICES = {
     'intro.rising_vowel': (83634, climbing, -23.7),
     'intro.nasal': (84175, nasal, -23.4),
     'intro.falsetto': (84019, whistle, -21.6),
-    'win.tang_reply': (83159, reply, -24.9),
+    'win.bao_reply': (83159, reply, -24.9),
     'win.mask_roar': (83526, roar, -22.5),
     'intro.burble': (83824, burble, -25.6),
-    'intro.hip': (84047, hip, -22.1),
+    'intro.fen': (84047, fen, -22.1),
     'intro.trill': (84211, trill, -22.2),
 }

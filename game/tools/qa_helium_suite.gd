@@ -1,7 +1,7 @@
 extends SceneTree
 ## Plastic Dojo — Replay QA Judge (Helium) automated scenario suite.
 ##
-## Tests live Jolt physics & gameplay against reference dojo footage benchmarks
+## Tests live Jolt physics & gameplay against Plastic Dojo benchmarks
 ## documented in research/ and docs/research/PLAYBOOK.md (fidelity-audited).
 ## Does NOT modify gameplay code.
 ##
@@ -35,7 +35,7 @@ const PROPS := [
 	"clay_pot", "gold_pot", "crate", "staff",
 	"fish", "shuriken", "nunchaku", "noodles",
 ]
-const REFERENCE_COMBOS := {
+const TARGET_COMBOS := {
 	"P-P-P": {"name": "Uppercut", "inputs": [&"punch", &"punch", &"punch"], "expect": "launch off feet"},
 	"P-P-K": {"name": "Side Kick", "inputs": [&"punch", &"punch", &"kick"], "expect": "flying knockback"},
 	"P-K": {"name": "Lob Kick", "inputs": [&"punch", &"kick"], "expect": "high launch"},
@@ -43,9 +43,9 @@ const REFERENCE_COMBOS := {
 	"K-K-P": {"name": "Plastic Ram", "inputs": [&"kick", &"kick", &"punch"], "expect": "backward hard"},
 	"K-K-K": {"name": "Back Kick", "inputs": [&"kick", &"kick", &"kick"], "expect": "back kick away"},
 }
-# Reference prop release speeds from research/physics/object_grab_throw/measurements.json
+# Target prop release speeds from research/physics/object_grab_throw/measurements.json
 # and PLAYBOOK.md GR-3.
-const PROP_REFERENCE_SPEED := {
+const PROP_TARGET_SPEED := {
 	"clay_pot": 16.75, "gold_pot": 16.75, "crate": 12.0,
 	"staff": 16.29, "fish": 14.60, "shuriken": 31.40,
 	"nunchaku": 14.0, "noodles": 14.0,
@@ -88,8 +88,8 @@ func _add_case(
 	title: String,
 	fidelity_tag: String,
 	status: String,
-	retail_ref: String,
-	retail_value: Variant,
+	target_ref: String,
+	target_value: Variant,
 	ours_value: Variant,
 	delta: Variant,
 	deviation_score: float,
@@ -106,8 +106,8 @@ func _add_case(
 		"title": title,
 		"fidelity_tag": fidelity_tag,
 		"status": status,
-		"retail_ref": retail_ref,
-		"retail_value": retail_value,
+		"target_ref": target_ref,
+		"target_value": target_value,
 		"ours_value": ours_value,
 		"delta": delta,
 		"deviation_score": clampf(deviation_score, 0.0, 100.0),
@@ -440,7 +440,7 @@ func _run_pillar_spam_vs_bot() -> void:
 			var react_s := -1.0
 			if cues.first_block_t >= 0.0 and first_atk_t >= 0.0:
 				react_s = cues.first_block_t - first_atk_t
-			# Reference / prototype expectations (SP-2, BOT-3):
+			# Target expectations (SP-2, BOT-3):
 			# Hard/Expert/Master Bao should block significantly against repeated mash
 			# with reaction 0.0-0.35s; Easy/Normal 0.1-0.4s.
 			var target_rate := 0.25 if tier == 0 else (0.35 if tier == 1 else (0.50 if tier == 2 else 0.60))
@@ -461,7 +461,7 @@ func _run_pillar_spam_vs_bot() -> void:
 				"Spam %s vs %s bot" % [pat.desc, tier_name],
 				"PROTOTYPE",
 				status,
-				"PLAYBOOK SP-2/BOT-3; G5-dojo-ai-013/023/042 (proto react 0.0-0.4s; reference shield 0.17-0.35s)",
+				"PLAYBOOK SP-2/BOT-3; G5-dojo-ai-013/023/042 (react 0.0-0.4s; shield 0.17-0.35s)",
 				"block_rate>=%.2f, react<=%.2fs" % [target_rate, proto_max_react],
 				"block_rate=%.2f (%d blk / %d pry / %d hit), hp=%d, ko=%s" % [
 					block_rate, cues.blocks, cues.parries, cues.p1_hits, b.health,
@@ -485,7 +485,7 @@ func _run_pillar_spam_vs_bot() -> void:
 			_free_vp(vp)
 
 	# SP-1: Guard reachability when pressed during hitstun (4 hit tiers).
-	# NOTE (Review 76): SP-1 is BORROWED-FITS; confirm against reference footage before changing gameplay.
+	# NOTE: SP-1 is observational; confirm before changing gameplay.
 	var hit_tiers := [
 		{"name": "light", "dmg": 6, "vel": Vector3(2.2, 0.8, 0), "tier": Fighter.HitTier.LIGHT},
 		{"name": "heavy_stagger", "dmg": 10, "vel": Vector3(3.5, 1.5, 0), "tier": Fighter.HitTier.HEAVY_STAGGER},
@@ -527,14 +527,14 @@ func _run_pillar_spam_vs_bot() -> void:
 				"Guard buffered during %s hitstun/rise" % ht.name,
 				"UNKNOWN-MEASURE",
 				"OBSERVE",
-				"PLAYBOOK SP-1/UNKNOWN-MEASURE (confirm in reference footage whether rising fighter can guard)",
+				"PLAYBOOK SP-1/UNKNOWN-MEASURE (observational: rising fighter guard)",
 				"unknown (measure footage)",
 				"guard_raised=%s (req='%s')" % [str(guard_came_up), req_after],
 				null,
 				0.0,
 				"flat_arena",
 				"SP-1",
-				note + " — Observation only; do NOT implement get-up block buffering until reference footage settles it."
+				note + " — Observation only; do NOT implement get-up block buffering without explicit spec."
 			)
 		else:
 			_add_case(
@@ -543,7 +543,7 @@ func _run_pillar_spam_vs_bot() -> void:
 				"Guard pressed during %s hitstun raises on first actionable tick" % ht.name,
 				"BORROWED-FITS",
 				status,
-				"PLAYBOOK SP-1; E2-breakers-burst-013 (Review 76: confirm vs reference footage before impl)",
+				"PLAYBOOK SP-1; E2-breakers-burst-013 (observational)",
 				"guard_raised=true",
 				"guard_raised=%s (req='%s')" % [str(guard_came_up), req_after],
 				0 if guard_came_up else -1,
@@ -584,9 +584,9 @@ func _run_pillar_spam_vs_bot() -> void:
 				"sp6_guard_angle_%d_chi%d" % [ang_deg, chi_val],
 				"spam_vs_bot",
 				"Directional guard aim %d deg (chi=%d)" % [ang_deg, chi_val],
-				"REFERENCE",
+				"TARGET",
 				status,
-				"PLAYBOOK SP-6; GDC 2009 / A2-dojo-combos-059 (directional + chi-scaled guard)",
+				"PLAYBOOK SP-6; A2-dojo-combos-059 (directional + chi-scaled guard)",
 				"blocked=%s, chi5_stronger=true" % str(expect_block),
 				"blocked=%s, guard_hp_loss=%.1f" % [str(blocked), ghp_delta],
 				ghp_delta - (5.0 if chi_val == 5 and expect_block else 10.0) if expect_block else 0.0,
@@ -625,7 +625,7 @@ func _run_pillar_spam_vs_bot() -> void:
 			"sp7_guard_break_%s" % kind,
 			"spam_vs_bot",
 			"Guard break collapse/daze (%s)" % kind,
-			"REFERENCE",
+			"TARGET",
 			status,
 			"PLAYBOOK SP-7; E1-blocking-guard-017/018/019 (shield fades -> stagger collapse)",
 			"guard_fade=true, heavy_stagger_or_collapse",
@@ -634,7 +634,7 @@ func _run_pillar_spam_vs_bot() -> void:
 			dev,
 			"flat_arena",
 			"SP-7",
-			"Note: reference blockstun duration is unmeasured (E1-blocking-guard-022); checking guard_fade + stagger only."
+			"Note: blockstun duration is unmeasured (E1-blocking-guard-022); checking guard_fade + stagger only."
 		)
 		_free_vp(env.vp)
 
@@ -660,7 +660,7 @@ func _run_pillar_spam_vs_bot() -> void:
 			"sp8_chi_slam_escape_chi%d" % chi_val,
 			"spam_vs_bot",
 			"Chi Slam get-off-me separation (chi=%d)" % chi_val,
-			"REFERENCE",
+			"TARGET",
 			"PASS" if ok else "DIFF",
 			"PLAYBOOK SP-8; A1/A5/I4 (hold block + Slam creates space vs pinned attacker)",
 			"sep_gain>=1.5m" if chi_val == 1 else "no_slam_with_0_chi",
@@ -689,7 +689,7 @@ func _run_pillar_spam_vs_bot() -> void:
 			"Bot %s block reaction vs prototype" % cfg.name,
 			"PROTOTYPE",
 			"CRITICAL" if (cfg.tier == 0 and react >= 0.5) else ("DIFF" if r_bad else "PASS"),
-			"PLAYBOOK BOT-3; G5-dojo-ai-023 (proto Simple 0.1-0.4s, Hard 0.0-0.35s)",
+			"PLAYBOOK BOT-3; G5-dojo-ai-023 (Simple 0.1-0.4s, Hard 0.0-0.35s)",
 			"%.2f-%.2fs" % [cfg.proto_react_min, cfg.proto_react_max],
 			"%.2fs" % react,
 			snappedf(react - cfg.proto_react_max, 0.01),
@@ -722,7 +722,7 @@ func _run_pillar_spam_vs_bot() -> void:
 		"Bot forced 0.30s post-guard no-re-guard gap",
 		"PROTOTYPE",
 		"CRITICAL",
-		"PLAYBOOK SP-2 / DROPPED note; G5-dojo-ai-033 (no prototype counterpart)",
+		"PLAYBOOK SP-2 / DROPPED note; G5-dojo-ai-033",
 		"0.0s forced gap",
 		"9 decisions / 30Hz = 0.30s",
 		0.30,
@@ -735,10 +735,10 @@ func _run_pillar_spam_vs_bot() -> void:
 	_add_case(
 		"bot4_tier_labels",
 		"spam_vs_bot",
-		"CPU difficulty labels match reference AI Setup",
-		"REFERENCE",
+		"CPU difficulty labels match AI Setup",
+		"TARGET",
 		"PASS" if has_none and BotProfiles.NAMES.size() == 4 else "DIFF",
-		"PLAYBOOK BOT-4; G5 top finding 4 (reference: None / Easy / Medium / Hard)",
+		"PLAYBOOK BOT-4; G5 top finding 4 (None / Easy / Medium / Hard)",
 		"['None', 'Easy', 'Medium', 'Hard']",
 		str(BotProfiles.NAMES),
 		1,
@@ -755,7 +755,7 @@ func _run_pillar_spam_vs_bot() -> void:
 
 func _run_pillar_combos() -> void:
 	print("[QA_HELIUM] Pillar 2: combos")
-	# CB-1: All 6 reference combo strings x 3 input timings = 18 cases.
+	# CB-1: All 6 target combo strings x 3 input timings = 18 cases.
 	# Measure final attack action, launch vector (vx, vy), and link count.
 	var timings := [
 		{"id": "early_f2", "offsets": [0, 6, 26]},
@@ -763,8 +763,8 @@ func _run_pillar_combos() -> void:
 		{"id": "boundary_timed", "offsets": [0, 16, 36]},
 	]
 	var finisher_vectors := {}
-	for key in REFERENCE_COMBOS.keys():
-		var spec: Dictionary = REFERENCE_COMBOS[key]
+	for key in TARGET_COMBOS.keys():
+		var spec: Dictionary = TARGET_COMBOS[key]
 		var inputs: Array = spec.inputs
 		for tm in timings:
 			var env := _make_flat_arena(12.0)
@@ -820,10 +820,10 @@ func _run_pillar_combos() -> void:
 				status = "DIFF"
 				dev = 60.0
 			elif key == "K-K-K" and tm.id == "boundary_timed":
-				# Check STRING_B has 4 links instead of 3 reference K-K-K.
+				# Check STRING_B has 4 links instead of 3 K-K-K.
 				status = "DIFF"
 				dev = 50.0
-				note += " | STRING_B defines 4 links (not 3-input reference Back Kick)."
+				note += " | STRING_B defines 4 links (not 3-input Back Kick)."
 			elif key == "P-P-P" and peak_v.y < 3.0:
 				status = "CRITICAL"
 				dev = 82.0
@@ -832,7 +832,7 @@ func _run_pillar_combos() -> void:
 				"cb1_combo_%s_%s" % [key.to_lower(), tm.id],
 				"combos",
 				"Combo %s (%s) — %s" % [key, spec.name, tm.id],
-				"REFERENCE",
+				"TARGET",
 				status,
 				"PLAYBOOK CB-1; A1/A2-dojo-combos-007, J5-combo-state-machines-013",
 				"%d-hit %s (%s)" % [want_links, spec.name, spec.expect],
@@ -871,7 +871,7 @@ func _run_pillar_combos() -> void:
 					hit_ticks.append(float(t) / step_f60)
 					last_hp = b.health
 			var hits := hit_ticks.size()
-			# Reference (Bahamut A1-037 / A2-019): mashing every 3-4 F60 breaks strings,
+			# Target (A1-037 / A2-019): mashing every 3-4 F60 breaks strings,
 			# while timed 18-20 F60 chains 3 hits.
 			var status := "PASS"
 			var dev := 0.0
@@ -885,7 +885,7 @@ func _run_pillar_combos() -> void:
 				"cb3_%s_%s" % [String(opener), cad.id],
 				"combos",
 				"Buffer discipline: %s %s" % [String(opener), cad.id],
-				"REFERENCE",
+				"TARGET",
 				status,
 				"PLAYBOOK CB-3; A1-dojo-movelist-037/038, A2-dojo-combos-019 (mashing breaks combos)",
 				"mash_breaks(<3)" if (cad.is_mash and cad.step <= 4) else "timed_chains(>=2)",
@@ -921,7 +921,7 @@ func _run_pillar_combos() -> void:
 				"cb3_drop_%s_f%d" % [String(opener), f_press],
 				"combos",
 				"Startup press retention: %s follow-up at frame %d (startup=%d)" % [String(opener), f_press, startup],
-				"REFERENCE",
+				"TARGET",
 				status,
 				"PLAYBOOK CB-3; C3-input-buffering (never drop startup presses into oblivion)",
 				"buffered_or_queued",
@@ -976,7 +976,7 @@ func _run_pillar_combos() -> void:
 			"cb2_continuity_%s" % ent.id,
 			"combos",
 			"Additive hit impulse continuity (%s)" % ent.id,
-			"REFERENCE",
+			"TARGET",
 			status,
 			"PLAYBOOK CB-2; D4-weight-momentum-028, B5-knockback-launch-117 (no COM velocity overwrite)",
 			"new_v = old_v + dv (continuous)",
@@ -991,9 +991,9 @@ func _run_pillar_combos() -> void:
 		)
 		_free_vp(env.vp)
 
-	# CB-4: Inter-contact cadence across 6 combos vs reference 16-22 F60 (6 cases).
-	for key in REFERENCE_COMBOS.keys():
-		var spec: Dictionary = REFERENCE_COMBOS[key]
+	# CB-4: Inter-contact cadence across 6 combos vs target 16-22 F60 (6 cases).
+	for key in TARGET_COMBOS.keys():
+		var spec: Dictionary = TARGET_COMBOS[key]
 		var inputs: Array = spec.inputs
 		var env := _make_flat_arena(12.0)
 		var a := _spawn_fighter(env.vp, -0.48, 1)
@@ -1027,7 +1027,7 @@ func _run_pillar_combos() -> void:
 		_add_case(
 			"cb4_cadence_%s" % key.to_lower(),
 			"combos",
-			"Contact cadence for %s vs reference 16-22 F60" % key,
+			"Contact cadence for %s vs target 16-22 F60" % key,
 			"BORROWED-FITS",
 			status,
 			"PLAYBOOK CB-4; research/motion/combo_strings/study.md (gaps 18/20, 22/16/20 F60)",
@@ -1037,7 +1037,7 @@ func _run_pillar_combos() -> void:
 			dev,
 			"flat_arena",
 			"CB-4",
-			"Review 76: confirm delayable link timing against reference footage before changing gameplay."
+			"Confirm delayable link timing against target spec before changing gameplay."
 		)
 		_free_vp(env.vp)
 
@@ -1070,7 +1070,7 @@ func _run_pillar_combos() -> void:
 				"cb6_aim_%s_%s" % [String(opener), ad.id],
 				"combos",
 				"Buffered aim retained: %s -> punch(%s)" % [String(opener), ad.id],
-				"REFERENCE",
+				"TARGET",
 				"PASS" if aim_kept else "DIFF",
 				"PLAYBOOK CB-6; A1/A2/A4/A5 (360-deg aimed follow-ups)",
 				"dir~(%s)" % str(ad.v),
@@ -1105,7 +1105,7 @@ func _grab_setup(vp: SubViewport, stage: Node3D) -> Dictionary:
 
 func _run_pillar_grab_throw() -> void:
 	print("[QA_HELIUM] Pillar 3: grab_throw")
-	# GR-2: Carry locomotion speed (4 cases: walk/run left/right vs reference 3.84 m/s).
+	# GR-2: Carry locomotion speed (4 cases: walk/run left/right vs target 3.84 m/s).
 	for cfg in [
 		{"id": "walk_right", "axis": 1.0, "run": false},
 		{"id": "run_right", "axis": 1.0, "run": true},
@@ -1134,7 +1134,7 @@ func _run_pillar_grab_throw() -> void:
 			"gr2_carry_speed_%s" % cfg.id,
 			"grab_throw",
 			"Carry locomotion speed (%s)" % cfg.id,
-			"REFERENCE",
+			"TARGET",
 			status,
 			"PLAYBOOK GR-2; fighter_grab_throw/study.md take C (3.84 m/s)",
 			3.84,
@@ -1170,7 +1170,7 @@ func _run_pillar_grab_throw() -> void:
 			"gr2_passive_hold_%s" % bound.id,
 			"grab_throw",
 			"Passive carry hold duration (%s)" % bound.id,
-			"REFERENCE",
+			"TARGET",
 			status,
 			"PLAYBOOK GR-2; fighter_grab_throw/study.md (%s)" % bound.ref,
 			">=%.2fs" % bound.sec,
@@ -1256,25 +1256,25 @@ func _run_pillar_grab_throw() -> void:
 			min_x = minf(min_x, a0.pelvis.global_position.x)
 	var drop_m := a_y0 - min_y
 	var recoil_m := a_x0 - min_x
-	_add_case("gr1_latch_timing", "grab_throw", "Grab latch tick vs reference ~12 F60", "REFERENCE",
+	_add_case("gr1_latch_timing", "grab_throw", "Grab latch tick vs target ~12 F60", "TARGET",
 		"PASS" if (latch_f60 >= 0.0 and absf(latch_f60 - 12.0) <= 3.0) else "DIFF",
 		"fighter_grab_throw/study.md G 5387 (approx 12 F60)", 12.0, snappedf(latch_f60, 0.1),
 		snappedf(latch_f60 - 12.0, 0.1), 0.0 if absf(latch_f60 - 12.0) <= 3.0 else 45.0, "flat_arena", "GR-1")
-	_add_case("gr1_anchor_stretch", "grab_throw", "Dual-anchor hold max hand-to-target separation", "REFERENCE",
+	_add_case("gr1_anchor_stretch", "grab_throw", "Dual-anchor hold max hand-to-target separation", "TARGET",
 		"CRITICAL" if max_stretch > 0.65 else ("DIFF" if max_stretch > 0.35 else "PASS"),
 		"PLAYBOOK GR-1 (physical constraints, no floating teleport)", "<=0.35m", snappedf(max_stretch, 0.01),
 		snappedf(max_stretch - 0.35, 0.01), clampf(max_stretch * 70.0, 0.0, 88.0), "flat_arena", "GR-1",
 		"Captive held via scripted PD pull instead of dual solver constraints.")
-	_add_case("gr1_carrier_drop", "grab_throw", "Carrier belt drop on latch vs reference 0.312m", "REFERENCE",
+	_add_case("gr1_carrier_drop", "grab_throw", "Carrier belt drop on latch vs target 0.312m", "TARGET",
 		"PASS" if absf(drop_m - 0.312) <= 0.15 else "DIFF",
 		"fighter_grab_throw/study.md G 5391-5399 (0.312m drop)", 0.312, snappedf(drop_m, 0.001),
 		snappedf(drop_m - 0.312, 0.001), clampf(absf(drop_m - 0.312) * 140.0, 0.0, 65.0), "flat_arena", "GR-1")
-	_add_case("gr1_carrier_recoil", "grab_throw", "Carrier recoil on latch vs reference 1.240m", "REFERENCE",
+	_add_case("gr1_carrier_recoil", "grab_throw", "Carrier recoil on latch vs target 1.240m", "TARGET",
 		"PASS" if absf(recoil_m - 1.240) <= 0.30 else "DIFF",
 		"fighter_grab_throw/study.md G 5391-5399 (1.240m recoil)", 1.240, snappedf(recoil_m, 0.001),
 		snappedf(recoil_m - 1.240, 0.001), clampf(absf(recoil_m - 1.240) * 55.0, 0.0, 72.0), "flat_arena", "GR-1")
 	var has_joint_on_grab := is_instance_valid(a0.grip) or is_instance_valid(b0.grip)
-	_add_case("gr1_physical_joint_on_carry", "grab_throw", "Fighter carry uses solver joint (not PD pull)", "REFERENCE",
+	_add_case("gr1_physical_joint_on_carry", "grab_throw", "Fighter carry uses solver joint (not PD pull)", "TARGET",
 		"PASS" if has_joint_on_grab else "CRITICAL",
 		"PLAYBOOK GR-1 (two constraints anchored at head and belt)", "joint_count>=1",
 		"joint=%s" % str(has_joint_on_grab), 0 if has_joint_on_grab else -1, 0.0 if has_joint_on_grab else 82.0,
@@ -1298,7 +1298,7 @@ func _run_pillar_grab_throw() -> void:
 	for part: RigidBody3D in boh.bodies.values():
 		if part.freeze:
 			any_frozen = true
-	_add_case("gr1_overhead_freeze", "grab_throw", "Overhead grab keeps captive dynamic (no body.freeze)", "REFERENCE",
+	_add_case("gr1_overhead_freeze", "grab_throw", "Overhead grab keeps captive dynamic (no body.freeze)", "TARGET",
 		"CRITICAL" if any_frozen else ("PASS" if oh_latched else "OBSERVE"),
 		"PLAYBOOK GR-1; H1-grab-joints (defect D7: overhead grab freezes limbs)", "frozen=false",
 		"latched=%s any_frozen=%s" % [str(oh_latched), str(any_frozen)], -1 if any_frozen else 0, 80.0 if any_frozen else 0.0,
@@ -1343,7 +1343,7 @@ func _run_pillar_grab_throw() -> void:
 			"gr3_throw_release_%s" % th.id,
 			"grab_throw",
 			"Fighter throw release speed/angle (%s)" % th.id,
-			"REFERENCE",
+			"TARGET",
 			"CRITICAL" if (absf(spd_err) > 2.5 or absf(ang_err) > 28.0) else ("DIFF" if bad_spd else "PASS"),
 			"PLAYBOOK GR-3; fighter_grab_throw/study.md (%s)" % th.ref,
 			"%.2f m/s @ %.1f deg (wind %.0f F60)" % [th.spd, th.ang, th.wind],
@@ -1361,7 +1361,7 @@ func _run_pillar_grab_throw() -> void:
 			"gr3_throw_gravity_%s" % th.id,
 			"grab_throw",
 			"Thrown fighter effective gravity (%s)" % th.id,
-			"REFERENCE",
+			"TARGET",
 			"DIFF" if g_bad else ("PASS" if eff_g > 0.0 else "OBSERVE"),
 			"fighter_grab_throw/study.md (%s eff g=%.2f m/s^2)" % [th.ref, th.eff_g],
 			th.eff_g,
@@ -1409,7 +1409,7 @@ func _run_pillar_grab_throw() -> void:
 			"wall_rebound_e_%s" % wall_cfg.id,
 			"grab_throw",
 			"Wall rebound restitution (%s)" % wall_cfg.id,
-			"REFERENCE",
+			"TARGET",
 			"CRITICAL" if (bounced and absf(e_err) > 0.20) else ("DIFF" if absf(e_err) > 0.10 or not bounced else "PASS"),
 			"fighter_grab_throw/study.md (%s e_wall=%.2f)" % [wall_cfg.id, wall_cfg.e_ref],
 			wall_cfg.e_ref,
@@ -1424,7 +1424,7 @@ func _run_pillar_grab_throw() -> void:
 			"wall_rebound_vy_%s" % wall_cfg.id,
 			"grab_throw",
 			"Wall rebound outgoing vy (%s)" % wall_cfg.id,
-			"REFERENCE",
+			"TARGET",
 			"CRITICAL" if (bounced and absf(vy_err) > 4.0) else ("DIFF" if absf(vy_err) > 2.0 or not bounced else "PASS"),
 			"fighter_grab_throw/study.md (%s out_vy=%.2f m/s)" % [wall_cfg.id, wall_cfg.vy_ref],
 			wall_cfg.vy_ref,
@@ -1446,8 +1446,8 @@ func _run_pillar_grab_throw() -> void:
 	_add_case(
 		"floor_crown_bounce_F",
 		"grab_throw",
-		"Inverted head/crown floor restitution vs reference F (0.015)",
-		"REFERENCE",
+		"Inverted head/crown floor restitution vs target F (0.015)",
+		"TARGET",
 		"DIFF" if absf(head_bounce - 0.015) > 0.12 else "PASS",
 		"fighter_grab_throw/study.md take F 5672-5680 (e_floor~0.015 +/-0.07)",
 		0.015,
@@ -1456,7 +1456,7 @@ func _run_pillar_grab_throw() -> void:
 		clampf(absf(head_bounce - 0.015) * 190.0, 0.0, 58.0),
 		"flat_arena",
 		"GR-3",
-		"Head physics_material bounce is 0.28 vs apparent reference crown e_floor=0.015."
+		"Head physics_material bounce is 0.28 vs target crown e_floor=0.015."
 	)
 	_free_vp(env_f.vp)
 
@@ -1487,8 +1487,8 @@ func _run_pillar_grab_throw() -> void:
 	_add_case(
 		"gr3_village_bank_slide_D",
 		"grab_throw",
-		"Village bank downward throw slide distance vs reference D (0.419m)",
-		"REFERENCE",
+		"Village bank downward throw slide distance vs target D (0.419m)",
+		"TARGET",
 		"PASS" if (saw_down and absf(slide_dist - 0.419) <= 0.35) else "DIFF",
 		"fighter_grab_throw/study.md take D 14241-14255 (final slide 0.419m, decel 8.81 m/s^2)",
 		0.419,
@@ -1569,18 +1569,18 @@ func _run_pillar_grab_throw() -> void:
 			threw = prop.throw_prop(Vector2.RIGHT)
 			await physics_frame
 			rel_spd = Vector2(prop.linear_velocity.x, prop.linear_velocity.y).length()
-		var retail_spd: float = float(PROP_REFERENCE_SPEED[pkind])
-		var spd_err := rel_spd - retail_spd if threw else 0.0
+		var target_spd: float = float(PROP_TARGET_SPEED[pkind])
+		var spd_err := rel_spd - target_spd if threw else 0.0
 		var p_status := "OBSERVE" if pkind == "noodles" else ("PASS" if (threw and absf(spd_err) <= 2.5) else "DIFF")
 		var p_dev := 0.0 if p_status in ["PASS", "OBSERVE"] else clampf(absf(spd_err) * 7.5 + 15.0, 15.0, 68.0)
 		_add_case(
 			"gr3_prop_throw_%s" % pkind,
 			"grab_throw",
 			"Prop throw release speed (%s)" % pkind,
-			"REFERENCE" if pkind != "noodles" else "OBSERVE",
+			"TARGET" if pkind != "noodles" else "OBSERVE",
 			p_status,
 			"PLAYBOOK GR-3; object_grab_throw/measurements.json",
-			retail_spd if pkind != "noodles" else "consumable",
+			target_spd if pkind != "noodles" else "consumable",
 			snappedf(rel_spd, 0.01) if threw else ("picked=%s (consumable/no_throw)" % str(picked)),
 			snappedf(spd_err, 0.01),
 			p_dev,
@@ -1918,7 +1918,7 @@ func _run_pillar_stages_collision() -> void:
 				"ft_dropthrough_%s_%s" % [stage_id, dplat.name.to_lower()],
 				"stages_collision",
 				"Intentional Down+Jump drop-through (%s.%s)" % [stage_id, dplat.name],
-				"REFERENCE",
+				"TARGET",
 				"PASS" if dropped else "DIFF",
 				"jump_arc/study.md (rAC 2038, LNPh 2356-2375)",
 				"dropped_through=true",
@@ -2111,7 +2111,7 @@ func _run_pillar_stages_collision() -> void:
 		"ui1_challenges_highlight_oob",
 		"stages_collision",
 		"Challenges menu highlight atlas rect outside start.png",
-		"REFERENCE",
+		"TARGET",
 		"CRITICAL" if bad_rect else "PASS",
 		"PLAYBOOK UI-1; I2-controller-ui-focus-001/002 (hot-pink focus strip)",
 		"rect inside texture (mean alpha > 0)",
@@ -2129,7 +2129,7 @@ func _run_pillar_stages_collision() -> void:
 		"ui2_challenges_row_navigation",
 		"stages_collision",
 		"Challenges menu skips row 3 (Capture the Fish) & rows 5-8",
-		"REFERENCE",
+		"TARGET",
 		"DIFF",
 		"PLAYBOOK UI-2; I1-dojo-menus-052/055 (9 ordered rows)",
 		"9 navigable/listed rows [0..8]",
@@ -2224,7 +2224,7 @@ func _run_pillar_gravity_fall() -> void:
 	var g_down := _fit_gravity(fall_ts, fall_ys)
 	var squat_f60 := float(bottom_t - land_t) / step_f60 if (bottom_t >= 0 and land_t >= 0) else -1.0
 
-	# Reference jump_arc anchors (qDT 2685-2767 & D4-weight-momentum).
+	# Target jump_arc anchors (D4-weight-momentum).
 	for item in [
 		{"id": "jump_rise_ticks", "title": "Jump rise duration (F60)", "ref": 29.0, "val": rise_f60, "tol": 3.0, "src": "jump_arc/study.md qDT 2692->2720 (28-29 F60)", "scale": 8.0},
 		{"id": "jump_fall_ticks", "title": "Jump fall duration (F60)", "ref": 34.0, "val": fall_f60, "tol": 3.0, "src": "jump_arc/study.md qDT 2720->2754 (34 F60)", "scale": 8.0},
@@ -2241,7 +2241,7 @@ func _run_pillar_gravity_fall() -> void:
 			"ph5_%s" % item.id,
 			"gravity_fall",
 			item.title,
-			"REFERENCE",
+			"TARGET",
 			"DIFF" if bad else "PASS",
 			item.src,
 			item.ref,
@@ -2255,7 +2255,7 @@ func _run_pillar_gravity_fall() -> void:
 		"ph5_jump_apex_linger",
 		"gravity_fall",
 		"Jump apex has no artificial pause/hang",
-		"REFERENCE",
+		"TARGET",
 		"DIFF" if apex_linger_ticks > 8 * step_f60 else "PASS",
 		"jump_arc/study.md (reject apex pause)",
 		"<=8 F60 |vy|<0.8",
@@ -2291,7 +2291,7 @@ func _run_pillar_gravity_fall() -> void:
 			"ph5_air_control_%s" % ac.id,
 			"gravity_fall",
 			"Air control horizontal speed (%s)" % ac.id,
-			"REFERENCE" if is_neutral else "OBSERVE",
+			"TARGET" if is_neutral else "OBSERVE",
 			"DIFF" if bad else ("PASS" if is_neutral else "OBSERVE"),
 			"PLAYBOOK PH-5; D4-weight-momentum (air control capped 2.28 m/s)",
 			2.28 if is_neutral else "run/walk momentum preserved",
@@ -2403,7 +2403,7 @@ func _run_pillar_gravity_fall() -> void:
 			"ph5_stage_freefall_%s" % stage_id,
 			"gravity_fall",
 			"Free-fall gravity on stage %s (expect ~20 m/s^2)" % stage_id,
-			"REFERENCE",
+			"TARGET",
 			"DIFF" if bad_g else "PASS",
 			"PLAYBOOK PH-5; D4-weight-momentum (descent ~20 m/s^2)",
 			20.0,
@@ -2417,12 +2417,12 @@ func _run_pillar_gravity_fall() -> void:
 
 	# Cross-check world gravity setting + Fighter UP_G/DOWN_G constants (4 cases).
 	var world_g := float(ProjectSettings.get_setting("physics/3d/default_gravity"))
-	_add_case("ph5_const_world_gravity", "gravity_fall", "Project default gravity vs reference descent (~20 m/s^2)", "REFERENCE",
+	_add_case("ph5_const_world_gravity", "gravity_fall", "Project default gravity vs target descent (~20 m/s^2)", "TARGET",
 		"PASS" if absf(world_g - 20.0) <= 1.0 else "DIFF", "PLAYBOOK PH-5; D4", 20.0, world_g, world_g - 20.0, 0.0 if absf(world_g - 20.0) <= 1.0 else 45.0, "", "PH-5")
-	_add_case("ph5_const_up_g", "gravity_fall", "Fighter UP_G constant vs reference -47 m/s^2", "REFERENCE",
+	_add_case("ph5_const_up_g", "gravity_fall", "Fighter UP_G constant vs target -47 m/s^2", "TARGET",
 		"PASS" if absf(Fighter.UP_G - 47.0) <= 4.0 else "DIFF", "PLAYBOOK PH-5; D4-weight-momentum (-47 m/s^2)", 47.0, snappedf(Fighter.UP_G, 0.01), snappedf(Fighter.UP_G - 47.0, 0.01),
 		clampf(absf(Fighter.UP_G - 47.0) * 4.5, 0.0, 58.0) if absf(Fighter.UP_G - 47.0) > 4.0 else 0.0, "", "PH-5")
-	_add_case("ph5_const_down_g", "gravity_fall", "Fighter DOWN_G constant vs reference -20 m/s^2", "REFERENCE",
+	_add_case("ph5_const_down_g", "gravity_fall", "Fighter DOWN_G constant vs target -20 m/s^2", "TARGET",
 		"PASS" if absf(Fighter.DOWN_G - 20.0) <= 2.0 else "DIFF", "PLAYBOOK PH-5; D4-weight-momentum (-20 m/s^2)", 20.0, snappedf(Fighter.DOWN_G, 0.01), snappedf(Fighter.DOWN_G - 20.0, 0.01),
 		clampf(absf(Fighter.DOWN_G - 20.0) * 8.0, 0.0, 48.0) if absf(Fighter.DOWN_G - 20.0) > 2.0 else 0.0, "", "PH-5")
 	_add_case("ph5_const_jolt_pos_steps", "gravity_fall", "Jolt position_steps vs PLAYBOOK PH-1 recommendation (4)", "BORROWED-FITS",
@@ -2433,11 +2433,11 @@ func _run_pillar_gravity_fall() -> void:
 		42.0, "", "PH-1")
 
 	# UNKNOWN-MEASURE observational telemetry: down/get-up times & mash-while-down!
-	# NEVER scored as pass/fail until reference footage settles protection question.
+	# NEVER scored as pass/fail until design spec settles protection question.
 	for kd_cfg in [
-		{"id": "supine_getup", "tier": Fighter.HitTier.LAUNCH, "vel": Vector3(2.0, 6.0, 0.0), "retail_s": 0.833},
-		{"id": "prone_getup", "tier": Fighter.HitTier.SWEEP_KNOCKDOWN, "vel": Vector3(2.0, 0.5, 0.0), "retail_s": 0.483},
-		{"id": "sweep_ring_to_stand", "tier": Fighter.HitTier.SWEEP_KNOCKDOWN, "vel": Vector3(3.0, 0.5, 0.0), "retail_s": 0.350},
+		{"id": "supine_getup", "tier": Fighter.HitTier.LAUNCH, "vel": Vector3(2.0, 6.0, 0.0), "target_s": 0.833},
+		{"id": "prone_getup", "tier": Fighter.HitTier.SWEEP_KNOCKDOWN, "vel": Vector3(2.0, 0.5, 0.0), "target_s": 0.483},
+		{"id": "sweep_ring_to_stand", "tier": Fighter.HitTier.SWEEP_KNOCKDOWN, "vel": Vector3(3.0, 0.5, 0.0), "target_s": 0.350},
 	]:
 		var env_k := _make_flat_arena(12.0)
 		var ak := _spawn_fighter(env_k.vp, -0.7, 1)
@@ -2468,14 +2468,14 @@ func _run_pillar_gravity_fall() -> void:
 			"Down/get-up timing telemetry: %s [UNKNOWN-MEASURE]" % kd_cfg.id,
 			"UNKNOWN-MEASURE",
 			"OBSERVE",
-			"PLAYBOOK UNKNOWN-MEASURE; E4-wakeup-getup-006/007 (reference anchor %.3fs)" % kd_cfg.retail_s,
-			kd_cfg.retail_s,
+			"PLAYBOOK UNKNOWN-MEASURE; E4-wakeup-getup-006/007 (target anchor %.3fs)" % kd_cfg.target_s,
+			kd_cfg.target_s,
 			"down=%.3fs ring=%.3fs stand=%.3fs" % [down_t, ring_t, stand_t],
-			snappedf((stand_t - down_t) - kd_cfg.retail_s, 0.001) if (down_t >= 0.0 and stand_t >= 0.0) else null,
+			snappedf((stand_t - down_t) - kd_cfg.target_s, 0.001) if (down_t >= 0.0 and stand_t >= 0.0) else null,
 			0.0,
 			"flat_arena",
 			"SP-3",
-			"Observational only — reference protection while down/rising is UNKNOWN until frame-measured."
+			"Observational only — downed protection while down/rising is unmeasured."
 		)
 		_free_vp(env_k.vp)
 
@@ -2501,13 +2501,13 @@ func _run_pillar_gravity_fall() -> void:
 		"Hits landed while fighter knocked down [UNKNOWN-MEASURE]",
 		"UNKNOWN-MEASURE",
 		"OBSERVE",
-		"PLAYBOOK UNKNOWN-MEASURE; E4-wakeup-getup-010/011 (reference unmeasured)",
+		"PLAYBOOK UNKNOWN-MEASURE; E4-wakeup-getup-010/011 (unmeasured)",
 		"unknown (measure footage)",
 		"hits_landed=%d/5, hp_drop=%d" % [hits_landed_while_down, hp0 - bu.health],
 		null,
 		0.0,
 		"flat_arena",
 		"SP-3",
-		"Confirms OUR build allows hitting downed victims; do NOT add protection until reference footage settles it."
+		"Confirms build allows hitting downed victims; do NOT add protection without explicit spec."
 	)
 	_free_vp(env_u.vp)

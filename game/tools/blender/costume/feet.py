@@ -194,7 +194,7 @@ def foot(index, build):
     name = f'Foot_{index:02d}'
     g = group(name, 'FootL')
     build(g)
-    # Reference's feet are broad: widen below the heel and leave the neck slim.
+    # Feet are broad: widen below the heel and leave the neck slim.
     for ob in g.children:
         if not ob.name.startswith('AnkleKnob'):
             for v in ob.data.vertices:
@@ -202,7 +202,7 @@ def foot(index, build):
                 v.co.x *= 1+.22*t*t*(3-2*t)
     mirror(name, 'FootL', 'FootR')
     icon = group(name, 'Icon')
-    # The editor shows the grid at yaw -1, pitch .18. Reference looks down harder.
+    # The editor shows the grid at yaw -1, pitch .18, looking down steeper.
     editor = Matrix.Rotation(-1.0, 3, 'Y') @ Matrix.Rotation(.18, 3, 'X')
     want = Matrix.Rotation(.70, 3, 'X') @ Matrix.Rotation(-1.08, 3, 'Y')
     turn = editor.transposed() @ want
@@ -212,7 +212,7 @@ def foot(index, build):
         copy = bpy.data.objects.new(ob.name, ob.data.copy())
         bpy.context.collection.objects.link(copy)
         copy.parent = icon
-        # Reference's grid shows a shorter neck under the ball than the worn rig
+        # The grid shows a shorter neck under the ball than the worn rig
         # allows, so the thumbnail alone is squashed above the heel.
         if ob.name.startswith('AnkleKnob'):
             for v in copy.data.vertices:
@@ -222,10 +222,10 @@ def foot(index, build):
             for v in copy.data.vertices:
                 if v.co.z > -.11:
                     v.co.z = -.11+(v.co.z+.11)*.58
-                v.co.x *= .82                         # reference's grid feet are long and slim
+                v.co.x *= .82                         # grid feet are long and slim
                 v.co.y *= 1.10
         copy.data.transform(in_blender)
-    # In the case reference's foot is .106 m across, broader than its thumbnail.
+    # In the case the foot is .106 m across, broader than its thumbnail.
     for side in 'LR':
         for ob in bpy.data.objects[f'{name}__Foot{side}'].children:
             if not ob.name.startswith('AnkleKnob'):

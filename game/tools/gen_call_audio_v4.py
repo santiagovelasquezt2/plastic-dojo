@@ -268,7 +268,7 @@ VOICES = {
     'intro.trill': (60385, trill, -22.3),
     'intro.chatter': (63721, chatter, -24.9),
     'intro.bao': (64199, murmur, -25.1),
-    'win.tang_rise': (66418, rise, -23.1),
+    'win.bao_rise': (66418, rise, -23.1),
     'win.mask_high': (68061, high_call, -25.4),
     'win.mask_babble': (69543, babble, -24.1),
     'effort.hum': (70917, hum, -18.3),
@@ -277,10 +277,10 @@ VOICES = {
     'bao.slam': (46093, slam, -16.8),
     'bao.throw_fall': (46902, falling, -19.5),
 }
-SECONDS = {'effort.hum': 3.15, 'win.mask_babble': 3.6, 'win.tang_rise': 2.76}
+SECONDS = {'effort.hum': 3.15, 'win.mask_babble': 3.6, 'win.bao_rise': 2.76}
 APPROVED_VOICES = {key: VOICES[key] for key in (
     'intro.trill', 'intro.chatter', 'intro.bao',
-    'win.tang_rise', 'win.mask_high', 'win.mask_babble', 'effort.hum',
+    'win.bao_rise', 'win.mask_high', 'win.mask_babble', 'effort.hum',
     'bao.grunt', 'bao.strain', 'bao.slam', 'bao.throw_fall',
 )}
 # Keep the original audition patches available, and rebuild the current
@@ -298,7 +298,7 @@ def build(out, keys, voices=VOICES):
             row['frames'] = [round(FS*SECONDS[key])]
         if key == 'intro.bao':
             # Keep the original shared file for the quiet pose.
-            row['files'] = ['voice/intro.tang_v4.ogg']
+            row['files'] = ['voice/intro.bao_v4.ogg']
         for take, name in enumerate(row['files']):
             frames = row['frames'][take]
             if key in voices:

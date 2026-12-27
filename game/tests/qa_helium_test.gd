@@ -56,12 +56,12 @@ func _run() -> void:
 	_check(root.world_3d.direct_space_state.get_class() == "JoltPhysicsDirectSpaceState3D", "Jolt required")
 	await physics_frame
 
-	# 1. Verify catalog completeness (8 stages, 8 props, 6 reference combos).
+	# 1. Verify catalog completeness (8 stages, 8 props, 6 target combos).
 	_check(Suite.STAGES.size() == 8, "expected 8 stages")
 	_check(Suite.PROPS.size() == 8, "expected 8 props")
-	_check(Suite.REFERENCE_COMBOS.size() == 6, "expected 6 reference combos")
+	_check(Suite.TARGET_COMBOS.size() == 6, "expected 6 target combos")
 	for p_name in ["P-P-P", "P-P-K", "P-K", "K-P", "K-K-P", "K-K-K"]:
-		_check(Suite.REFERENCE_COMBOS.has(p_name), "missing combo " + p_name)
+		_check(Suite.TARGET_COMBOS.has(p_name), "missing combo " + p_name)
 
 	# 2. Verify all 8 stages load cleanly, expose finite kill bounds, and raycast floor.
 	var total_platforms := 0

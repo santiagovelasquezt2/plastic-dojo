@@ -61,7 +61,7 @@ func _capture(seed_value: int, output: String) -> bool:
 	for draw in (21 if seed_value == 2 else 13):
 		await RenderingServer.frame_post_draw
 		var elapsed := Engine.get_physics_frames() - start
-		var name := "tang_%d_%03d.png" % [seed_value, elapsed]
+		var name := "bao_%d_%03d.png" % [seed_value, elapsed]
 		print("[BOT] ", name, " ", fighter.action, " ", fighter.frame)
 		if root.get_texture().get_image().save_png(output.path_join(name)) != OK:
 			arena.free()

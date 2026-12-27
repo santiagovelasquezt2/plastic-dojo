@@ -106,7 +106,7 @@ def stripes(width=256, height=64):
 
 
 def recolor(node, swaps):
-    """The grid lights parts harder than reference did, so some icons get deeper pigment."""
+    """The grid lights parts strongly, so some icons get deeper pigment."""
     for ob in node.children:
         mat = ob.data.materials[0]
         if mat.name in swaps:
@@ -373,7 +373,7 @@ def hood_point(a, s, c, radii, hole, inset=0.0, box=2.3):
 
 def hood(parent, name, mat, c, radii, hole, thick=.014, n=56, m=18, box=2.3, lined=True):
     if not lined:
-        # Single sided: the grid sees through the opening, as reference does.
+        # Single sided: the grid sees through the opening.
         rows = [[hood_point(angle(i, n), s, c, radii, hole, 0, box) for i in range(n)]
                 for s in np.linspace(0, 1, m)]
         return loop(parent, name, mat, rows)

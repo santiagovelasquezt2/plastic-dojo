@@ -654,7 +654,7 @@ def jacket():
 
 
 def make_fist(hand,s,x,y):
-    """Reference-matched fist with its own wrist ball. fist_fit places the mesh.
+    """Sculpted fist with its own wrist ball. fist_fit places the mesh.
 
     The black jacket and Master Mei are bare-handed. The red mask wears a
     black glove over a bare ball, thumb and fingertips. Master Ren's fingerless
@@ -1238,7 +1238,7 @@ def alternate_leg(s,side):
                 ridge *= .3
             if slot == 4:
                 # Master Ren's trousers hang in long, shallow vertical creases.
-                # Reference shows two or three per leg and a short diagonal at the crotch.
+                # Two or three creases per leg and a short diagonal at the crotch.
                 ridge = .16*ridge + .72*sin(5*a+1.7*s+.022*y)*max(0,cos(a))**.5
                 ridge += .6*sin(3*a-.12*y*s)*exp(-((y-272)/11)**2)
                 ridge += .45*sin(8*a+.32*y*s)*exp(-((y-360)/12)**2)

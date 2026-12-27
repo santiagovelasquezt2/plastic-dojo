@@ -1,20 +1,20 @@
-"""OPEN hand (reference block / flat palm pose), partner of the caged fist. One closed skin over a lofted palm + tapered tubes.
+"""OPEN hand (block / flat palm pose), partner of the caged fist. One closed skin over a lofted palm + tapered tubes.
 Run `blender -b --python open_hand.py` to write game/assets/characters/open_hands.glb: PalmL/R and FingersL/R, split
-where the fingerless glove ends. glade_ready_stance.gd swaps them in while a fighter blocks (reference 5bf 242.9-244.1 s).
+where the fingerless glove ends. glade_ready_stance.gd swaps them in while a fighter blocks.
 LEFT hand hanging, units = reference px, origin = wrist-ball centre, +X outward, -Y front, -Z down.
 Hand frame before YAW: x = back of hand(+)/palm(-), w = index(+)/little(-), z = -fingertips.
-Outline numbers were read off the reference flat palm (UMZ 26.093 s), ball centre to middle tip = 820 px = LEN units."""
+Outline numbers represent a flat palm profile, ball centre to middle tip = 820 px = LEN units."""
 import math
 import numpy as np
 
-YAW = -19.0                    # same turn as the fist (fist_retail.YAW)
+YAW = -19.0                    # same turn as the fist (fist_shape.YAW)
 SCALE = 1.70 / 335             # build_fighter.SCALE
 BALL_R = 8.4                   # hidden inside the fighter's own wrist ball
 LEN = 81.0                     # 8% under the flat palm: the blocking hand reads smaller
 TRIS, VOXEL = 4200, .8
 PLUMP = 1.02                   # the block hands read fuller than the flat palm outline
 U = LEN / 820
-# palm: image row y, little-side edge, index-side edge (reference px), half thickness (units), centre depth x (units)
+# palm: image row y, little-side edge, index-side edge (px), half thickness (units), centre depth x (units)
 PALM = [(960, 428, 572, 7.8, 0), (850, 426, 574, 7.8, 0), (822, 422, 580, 7.7, 0), (790, 398, 602, 7.6, .2), (750, 372, 620, 7.5, .5),
         (700, 347, 654, 7.4, .8), (650, 331, 672, 7.7, .8), (600, 321, 668, 7.4, 1.0), (550, 317, 657, 6.7, 1.2), (500, 316, 649, 5.6, 1.5),
         (450, 316, 645, 4.3, 1.8), (400, 316, 650, 3.2, 1.9), (330, 309, 650, 2.6, 2.0)]

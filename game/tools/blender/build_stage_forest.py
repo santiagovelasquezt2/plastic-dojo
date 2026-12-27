@@ -91,7 +91,7 @@ def carving(lean):
         ox, oy, scale, depth = 320+(ox-320)*k, 180+(oy-180)*k, scale*k, LEAN_DEPTH
     def point(u,v,d):
         if lean:
-            u *= .95  # v18: reference's tilted head is narrower
+            u *= .95  # v18: tilted head is narrower
         x = ox + scale*(u*cos(angle)-v*sin(angle))
         y = oy + scale*(u*sin(angle)+v*cos(angle))
         # The inward turn of the temple foreshortens the far jamb.
@@ -490,7 +490,7 @@ def carving(lean):
         if joint == 35:
             seam -= 3.45*ridge(x,17)
         # Wider, softer beveled groove instead of razor-thin black pencil line.
-        power *= 1-(.37+.09*np.tanh(wear)+(.15 if not lean else 0))*ridge(seam,2.25)  # v18: deeper reference block seams
+        power *= 1-(.37+.09*np.tanh(wear)+(.15 if not lean else 0))*ridge(seam,2.25)  # v18: deeper block seams
         power += wet*ridge(seam-2.3,1.05)*(.17*power+7)
         power += wet*ridge(seam+2.5,1.05)*(.08*power+3)
     # Soft eroded vertical masonry grooves (matching block joints without darkening the brow).
@@ -625,7 +625,7 @@ def carving(lean):
         cheek = np.clip(1.25*spot(48,39,17,9),0,1)
         wide = smooth_band(smooth_band(power,4),4)
         power = power*(1-.8*cheek)+np.maximum(power,wide+10)*.8*cheek
-        # v18: reference's nostril and mouth crevices are deep shadow; the carved ear scroll on
+        # v18: nostril and mouth crevices are deep shadow; the carved ear scroll on
         # the right edge is soft, warm-lit relief rather than a starker concentric oval ring.
         power *= 1-.50*spot(9.5,25.5,4.6,2.6)-.50*spot(-9.5,25.5,4.6,2.6)
         power *= 1-.30*ridge(lip,1.5)*ridge(x,15)
@@ -636,7 +636,7 @@ def carving(lean):
     gold = smooth_band(np.minimum(power,176),1)
     gold += .32*(gold-smooth_band(gold,4))
     power = np.where(ornament,.76*gold+.24*power,power)
-    # v19: block-scale local contrast. Reference's stone faces swing from near-black crevices to
+    # v19: block-scale local contrast. Stone faces swing from near-black crevices to
     # yellow-green planes (F1 face std 24.8, F3 tilted brow 26.1); ours were evenly lit. Unsharp
     # against a wide blur (mean preserving), then restore the tilted brow's lost luminance.
     wide_mid = smooth_band(smooth_band(power,WIDE_STRIDE),WIDE_STRIDE)
@@ -656,7 +656,7 @@ def carving(lean):
         rgb += spot(-41,4,53,70)[...,None]*[3,5,6]
         # v15: F3 shows the tilted face brightly lit yellow-green; lift highlights.
         rgb += (.15*np.maximum(power-58,0))[...,None]*[.95,1.0,.38]
-        rgb *= (.935-.17*np.clip(spot(-34,34,62,52)+.6*spot(60,30,40,60),0,1))[...,None]  # v18 deeper shadow; v17: head is larger in F3 (nearer seat) so less dark gap; trim to reference mean
+        rgb *= (.935-.17*np.clip(spot(-34,34,62,52)+.6*spot(60,30,40,60),0,1))[...,None]  # v18 deeper shadow; v17: head is larger in F3 (nearer seat) so less dark gap; trim to target mean
     else:
         rgb += spot(-64,-111,18,29)[...,None]*[7,2,7]
         rgb += spot(72,7,13,46)[...,None]*[5,2,-4]  # v18: warm-lit ear scroll (was cool)
@@ -823,7 +823,7 @@ def timber():
               for t in np.linspace(0,1,35)],(15,16,10),12,1,-2.25,True,True,matte=True)
     # v19: +d is farther from the camera and cast() keeps the F1 screen position fixed, so the
     # far underside edge (never seen from the wide cameras) only moves the close F3 view. Pull it
-    # nearer so the F3 camera sees ~reference's thin underside band instead of a 12 px slab.
+    # nearer so the F3 camera sees a thin underside band instead of a 12 px slab.
     FAR_BOTTOM = 7
     rows = []
     timber_rng = random.Random(91)
@@ -860,7 +860,7 @@ def timber():
     for i in (0,-1):
         cap = rows[i]
         quad([cap[j][0] for j in (0,2,5,7)],(9,9,7))
-    # v15: reference shows a thin lit stone ledge just under the beam's lower edge.
+    # v15: thin lit stone ledge just under the beam's lower edge.
     ledge_rng = random.Random(15)
     xs = list(range(264,368,6))
     rows = []
@@ -1515,7 +1515,7 @@ def canopy():
           (650,58,63,14,.88),(677,12,63,26,.76)],(12,13,10),12,1,-1.6,True)
     tube([(586,88,65,3.8,.62),(609,77,65,2.6,.82),(633,61,65,1.4,1.05)],(72,78,30),9)
 
-    # v15: reference's red eyes are a soft, blurred crimson glow sunk inside dense
+    # v15: red eyes are a soft, blurred crimson glow sunk inside dense
     # foliage. Smooth radial vertex falloff (no hard slit edges), set behind the
     # near leaf cards (d 36..47) so the foliage occludes parts of the glow.
     for x,y,slope,hw,hh,bars,amp in [(149,122,.25,11.5,4.2,5,1.25),(446,163.5,-.18,8.0,4.2,4,1.1)]:
@@ -1535,7 +1535,7 @@ def canopy():
 def flowers():
     # Matte, dusty-violet woodland blossom clusters (no glossy white specular dots).
     for x,y,s,k,stem in [(116,239,.80,0.78,-11),(131,252,.58,0.74,-8),
-                         (581,208,.78,.42,24),(571,224,.76,.40,30)]:  # v19: smaller, dimmer, stems lean down-right like reference F1/F2
+                         (581,208,.78,.42,24),(571,224,.76,.40,30)]:  # v19: smaller, dimmer, stems lean down-right
         base = 273 if x<200 else 241
         tube([(x+stem*t,y+(base-y)*t,32,1.13-.49*sin(pi*t),.88)
               for t in (0,.21,.46,.83,1)],(29,28,21),7)
