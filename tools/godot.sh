@@ -32,7 +32,11 @@ if [[ ! -x "$GODOT_BIN" ]]; then
     if command -v curl >/dev/null; then
       curl -q --fail --location --proto '=https' --retry 2 --silent --show-error "$url" -o "$zip"
     elif command -v wget >/dev/null; then
-      wget --no-config --https-only --tries=3 -nv -O "$zip" "$url"
+      # Even -nv prints the full signed redirect URL on success.
+      if ! wget --no-config --https-only --tries=3 -q -O "$zip" "$url"; then
+        echo "Could not download $url with wget." >&2
+        exit 1
+      fi
     else
       echo "Need curl or wget to fetch Godot, or set GODOT_BIN." >&2
       exit 1
