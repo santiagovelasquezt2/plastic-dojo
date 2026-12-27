@@ -1,5 +1,7 @@
 # Plastic Dojo
 
+![Plastic Dojo](docs/media/plastic-dojo-title.png)
+
 ## Quickstart
 
 Clone with Git, then run the command for your desktop.
