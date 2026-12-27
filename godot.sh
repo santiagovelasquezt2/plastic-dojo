@@ -56,14 +56,18 @@ fetch_engine() (
   fi
   mkdir "$tmp/engine"
   if [[ $platform == windows ]]; then
-    (cd "$tmp" && tar.exe -xf engine.zip -C engine)
+    # Git may put GNU tar ahead of Windows' ZIP-capable bsdtar.
+    tar_exe=$(cygpath -u "$SYSTEMROOT/System32/tar.exe")
+    (cd "$tmp" && "$tar_exe" -xf engine.zip -C engine)
   elif command -v unzip >/dev/null; then
     unzip -q "$tmp/engine.zip" -d "$tmp/engine"
   else
     python3 -m zipfile -e "$tmp/engine.zip" "$tmp/engine"
   fi
   chmod +x "$tmp/engine/$binary"
-  mv "$tmp/engine" "$destination"
+  if [[ ! -x $destination/$binary ]]; then
+    mv "$tmp/engine" "$destination"
+  fi
 )
 
 if [[ -z ${GODOT_BIN:-} ]]; then
@@ -77,5 +81,9 @@ if [[ -z ${GODOT_BIN:-} ]]; then
   GODOT_BIN=$destination/$binary
   if [[ ! -x $GODOT_BIN ]]; then fetch_engine; fi
 else
-  GODOT_BIN=$(command -v "$GODOT_BIN") || { echo "Cannot find GODOT_BIN" >&2; exit 1; }
+  if [[ $platform == windows ]]; then GODOT_BIN=$(cygpath -u "$GODOT_BIN"); fi
+  if [[ ! -x $GODOT_BIN ]] && ! command -v "$GODOT_BIN" >/dev/null; then
+    echo "Cannot execute GODOT_BIN: $GODOT_BIN" >&2
+    exit 1
+  fi
 fi
