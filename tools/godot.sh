@@ -46,8 +46,9 @@ if [[ ! -x "$GODOT_BIN" ]]; then
     mkdir "$stage/$name"
     case "$build" in
       macos.*) ditto -x -k "$zip" "$stage/$name" ;;
-      *.exe) tar.exe -xf "$zip" -C "$stage/$name" ;;
-      *) unzip -q "$zip" -d "$stage/$name" && chmod +x "$stage/$name/$name" ;;
+      *.exe) "$(cygpath -S)/tar.exe" -xf "$zip" -C "$stage/$name" ;;
+      *) unzip -q "$zip" -d "$stage/$name"
+         chmod +x "$stage/$name/$name" ;;
     esac
     if [[ ! -x "$stage/${GODOT_BIN#"$cache/"}" ]]; then
       echo "Missing executable in $name.zip" >&2

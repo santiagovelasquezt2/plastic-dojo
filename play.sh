@@ -41,7 +41,11 @@ if $import_only || [[ ! -d game/.godot/imported || ! -s game/.godot/global_scrip
   rm -f "$stamp"
   log=$(mktemp)
   trap 'rm -f "$log"' EXIT
-  if ! "$GODOT_BIN" --path game --headless --import >"$log" 2>&1 || grep -q 'ERROR:' "$log"; then
+  import_args=(--headless --import)
+  if $import_only; then
+    import_args+=(${engine[@]+"${engine[@]}"})
+  fi
+  if ! "$GODOT_BIN" --path game "${import_args[@]}" >"$log" 2>&1 || grep -q 'ERROR:' "$log"; then
     cat "$log" >&2
     exit 1
   fi
