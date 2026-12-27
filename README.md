@@ -1,6 +1,19 @@
-<div align="center">
-
 # Plastic Dojo
+
+## Quickstart
+
+```sh
+git clone https://github.com/santiagovelasquezt2/plastic-dojo.git
+cd plastic-dojo
+```
+
+**Run `./play.sh` on macOS or Linux. On Windows run `.\play.cmd` in PowerShell or Command Prompt** (or double-click `play.cmd`). Windows uses the Bash included with Git for Windows.
+
+The first launch downloads Godot 4.8 stable, checks its SHA-512, imports assets and opens the title screen. Give it a few minutes. No separate engine install or setup command. Subsequent launches work offline.
+
+**Press Enter to start.** Use arrows and Enter in menus, Esc to go back. On Select Character, press F for Dummy AI or 2 to join on a shared keyboard. In battle, use WASD to move and aim, W to jump, F to punch, G to kick, H to grab and R to guard. F1 pauses.
+
+<div align="center">
 
 **An articulated-ragdoll martial arts party brawler built with Godot 4.8 and Jolt Physics.**
 
@@ -46,29 +59,11 @@ Plug in PlayStation 5 DualSense, Xbox, or Switch controllers alongside a keyboar
 - **Solo Mode & Character Editor:** Learn the ropes in the interactive **Tutorial**, chase Bronze through Plastic medals across **8 timed solo challenges** (*Survival*, *Sharpshooter*, *Capture the Fish*, *Acrobatics*, *King of the Hill*, *Way of the Firefly*, *Cleaning Up*, and *Dojo Juggling*), and build custom fighters across 7 part categories saved in 5 local slots.
 - **Drop-In Controllers & Smart CPU Bots:** Mix DualSense, DualShock 4, Xbox, Switch Pro, and keyboard seats seamlessly with automatic per-player button glyphs, two-motor rumble, TV safe-area adjustment, and 5 CPU difficulty tiers (*Easy*, *Medium*, *Hard*, *Expert*, *Master*).
 
-## Getting Started
+## Launcher details
 
-### Prerequisites
-
-- **[Godot Engine 4.8](https://godotengine.org/)** (Standard build with Forward+ / Jolt Physics support)
-- **macOS** or **Linux** with Bash for [`play.sh`](play.sh) and [`check.sh`](check.sh) (on Windows, open [`game/project.godot`](game/project.godot) directly in Godot 4.8)
-
-### Clone, Import, and Play
-
-```sh
-git clone https://github.com/santiagovelasquezt2/plastic-dojo.git
-cd plastic-dojo
-
-# If Godot 4.8 is not on your PATH, point GODOT_BIN to the binary.
-# macOS example:
-export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
-
-# Import project assets once on a fresh clone (and after pulling updates)
-./play.sh --headless --import
-
-# Launch Plastic Dojo
-./play.sh
-```
+- Supported targets are x86-64 and ARM64 desktops with graphics support for Godot 4.8. Linux uses Bash, curl or wget, sha512sum, and unzip (or an existing Python 3). macOS uses built-in utilities. Use Windows 10 (1803+) or 11 with Git for Windows.
+- [Archive checksums](godot.sha512) come from the [official release](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable). The engine lives under `~/.cache/plastic-dojo` (or `$XDG_CACHE_HOME/plastic-dojo`). Set `GODOT_BIN` to a trusted local Godot 4.8 executable to bypass the download. The launcher ignores unrelated Godot versions on PATH.
+- Changes under `game/` trigger another import. To force one, run `./play.sh --headless --import`. For the examples below, substitute `.\play.cmd` in Windows terminals. Run `./check.sh` in Git Bash on Windows.
 
 ### Couch / TV Mode
 
@@ -220,4 +215,4 @@ To run an individual test suite directly:
 
 Copyright (c) 2026 Santiago Velasquez.
 
-A license has not yet been selected for this repository. Until [`LICENSE`](LICENSE) is replaced with a final license text prior to public release, all rights are reserved.
+Released under the [MIT License](LICENSE).
