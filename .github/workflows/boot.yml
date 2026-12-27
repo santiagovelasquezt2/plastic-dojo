@@ -1,0 +1,60 @@
+name: Fresh checkout
+
+on:
+  push:
+    branches: [main]
+    paths: &boot_paths
+      - 'game/**'
+      - 'play.sh'
+      - 'play.cmd'
+      - 'tools/godot.*'
+      - '.gitattributes'
+      - '.github/workflows/boot.yml'
+  pull_request:
+    branches: [main]
+    paths: *boot_paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: boot-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Download, import and boot from an empty cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GODOT_BIN
+          export XDG_CACHE_HOME="$PWD/tmp/cache"
+          launch=(./play.sh)
+          if [[ $RUNNER_OS == Windows ]]; then
+            launch=(cmd.exe //d //c play.cmd)
+          fi
+          "${launch[@]}" --headless --verbose --quit-after 8 2>&1 | tee boot.log
+          grep -F 'Verified SHA-512' boot.log
+          grep -F 'Godot Engine v4.8.stable.official' boot.log
+          grep -F "Completed load for: 'res://scenes/main.tscn'" boot.log
+          if grep -E 'ERROR:|\] FAIL' boot.log; then exit 1; fi
+      - name: Read back the main viewport with software OpenGL
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export XDG_CACHE_HOME="$PWD/tmp/cache"
+          xvfb-run -a ./play.sh --rendering-driver opengl3 --audio-driver Dummy \
+            --fixed-fps 60 --script res://tools/render_shot.gd -- \
+            --scene res://scenes/main.tscn --out "$RUNNER_TEMP/main.png" \
+            --width 1280 --height 720 --frames 15
+          test -s "$RUNNER_TEMP/main.png"
