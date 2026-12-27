@@ -2,15 +2,15 @@
 """Reference-vs-ours camera side-by-side, with event-aligned zoom/pan traces.
 
 For each shot this renders
-  <out>/<name>_sbs.mp4     reference | ours (live ArenaCamera), aligned on the event
-  <out>/<name>_sheet.png   contact sheet, reference row over ours row
+  <out>/<name>_sbs.mp4     ref | ours (live ArenaCamera), aligned on the event
+  <out>/<name>_sheet.png   contact sheet, ref row over ours row
   <out>/<name>_trace.png   ln(zoom), horizontal and vertical pan vs time
 
-Reference traces come from feel_camera_measure.py (--reference-json); ours from the
+Reference traces come from feel_camera_measure.py (--ref-json); ours from the
 `[CAM]` lines of record_camera_sbs.gd (--ours-log). Zoom is S = 1/z relative to
 the event, pan is in view widths / heights so both sources share units.
-Usage: feel_camera_sbs.py NAME --reference VIDEO --reference-event SEC
-         --reference-json J --reference-seg N --ours-avi A --ours-log L
+Usage: feel_camera_sbs.py NAME --ref VIDEO --ref-event SEC
+         --ref-json J --ref-seg N --ours-avi A --ours-log L
          [--ours-hz 120] [--pre 1.0] [--post 2.5] [--out DIR]
 """
 import argparse
@@ -28,7 +28,7 @@ ASPECT = 16 / 9
 FPS = 60
 
 
-def retail_trace(path, seg, event):
+def ref_trace(path, seg, event):
     d = json.load(open(path))
     rows = [r for r in d["rows"] if r["seg"] == seg]
     ref = min(rows, key=lambda r: abs(r["pts"] - event))
@@ -78,10 +78,10 @@ def panel(idx, title, frames, name):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("name")
-    ap.add_argument("--reference", required=True)
-    ap.add_argument("--reference-event", type=float, required=True)
-    ap.add_argument("--reference-json", required=True)
-    ap.add_argument("--reference-seg", type=int, required=True)
+    ap.add_argument("--ref", required=True)
+    ap.add_argument("--ref-event", type=float, required=True)
+    ap.add_argument("--ref-json", required=True)
+    ap.add_argument("--ref-seg", type=int, required=True)
     ap.add_argument("--ours-avi", required=True)
     ap.add_argument("--ours-log", required=True)
     ap.add_argument("--ours-hz", type=int, default=120)
@@ -100,11 +100,11 @@ def main():
     frames = int((a.pre + a.post) * FPS)
     title = a.title or a.name
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y",
-           "-ss", f"{a.retail_event - a.pre:.4f}", "-i", a.reference,
+           "-ss", f"{a.ref_event - a.pre:.4f}", "-i", a.ref,
            "-ss", f"{max(0.0, ours_t - a.pre):.4f}", "-i", a.ours_avi,
            "-filter_complex",
-           panel(0, "Original console - " + title, frames, "l") + ";" +
-           panel(1, "Our Rebuild - live ArenaCamera", frames, "r") + ";"
+           panel(0, "Reference - " + title, frames, "l") + ";" +
+           panel(1, "Plastic Dojo - live ArenaCamera", frames, "r") + ";"
            f"[l][r]hstack=inputs=2,drawtext=font='DejaVu Sans Mono':text='event %{{eif\\:t-{a.pre}\\:d\\:2}} s':"
            "fontsize=16:fontcolor=yellow:x=(w-tw)/2:y=10:box=1:boxcolor=black@0.6[o]",
            "-map", "[o]", "-an", "-c:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p",
@@ -114,7 +114,7 @@ def main():
     # Contact sheet: 8 event-relative stills, reference over ours.
     offsets = [-0.8, -0.2, 0.2, 0.6, 1.0, 1.5, 2.0, 2.5]
     still = []
-    for who, src, base in (("reference", a.reference, a.retail_event), ("ours", a.ours_avi, ours_t)):
+    for who, src, base in (("ref", a.ref, a.ref_event), ("ours", a.ours_avi, ours_t)):
         for i, off in enumerate(offsets):
             f = out / f".{a.name}_{who}_{i}.png"
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{base + off:.4f}", "-i", src,
@@ -131,12 +131,12 @@ def main():
         f.unlink()
 
     # Traces.
-    rt = retail_trace(a.retail_json, a.retail_seg, a.retail_event)
+    rt = ref_trace(a.ref_json, a.ref_seg, a.ref_event)
     ot = ours_series(rows, tick, a.ours_hz)
     fig, ax = plt.subplots(3, 1, figsize=(9, 8), sharex=True)
     names = ["ln zoom (+ = push in)", "horizontal pan (view widths)", "vertical pan (view heights)"]
     for i in range(3):
-        ax[i].plot([r[0] for r in rt], [r[i + 1] for r in rt], label="reference (optical flow)", color="#d55e00")
+        ax[i].plot([r[0] for r in rt], [r[i + 1] for r in rt], label="ref (optical flow)", color="#d55e00")
         ax[i].plot([r[0] for r in ot], [r[i + 1] for r in ot], label="ours (live ArenaCamera)", color="#0072b2")
         ax[i].axvline(0, color="k", lw=0.6, ls="--")
         ax[i].set_ylabel(names[i])

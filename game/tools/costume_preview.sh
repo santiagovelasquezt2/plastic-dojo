@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild one costume file, import it and capture it beside reference.
+# Rebuild one costume file, import it and capture it beside reference frames.
 # usage: costume_preview.sh <hats|masks|tops|legs|feet|hands|none> <tabs, e.g. hair,eyes> <output directory> [name=h,t,ha,l,f,e,hr ...]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."

@@ -2,7 +2,7 @@
 """Analyze 60 Hz & 120 Hz qa_helium_suite.gd JSON reports.
 
 Computes cross-rate parity, ranks failing/divergent cases by distance from
-reference dojo footage (honoring PLAYBOOK.md fidelity tags), and emits a compact
+target tuning values (honoring PLAYBOOK.md fidelity tags), and emits a compact
 ranked JSON summary plus Markdown tables ready for docs/qa/helium_findings.md.
 """
 
@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 FIDELITY_WEIGHT = {
-    "REFERENCE": 1.00,
+    "TARGET": 1.00,
     "PROTOTYPE": 0.85,
     "BORROWED-FITS": 0.80,
     "UNKNOWN-MEASURE": 0.0,
@@ -31,7 +31,7 @@ def load_report(path: Path) -> dict:
 
 
 def rank_key(case: dict) -> float:
-    tag = case.get("fidelity_tag", "REFERENCE")
+    tag = case.get("fidelity_tag", "TARGET")
     status = case.get("status", "PASS")
     if status in ("PASS", "OBSERVE") or tag in ("UNKNOWN-MEASURE", "BORROWED-DROP"):
         return -1.0
@@ -88,7 +88,7 @@ def main() -> None:
                 "pillar": p,
                 "title": primary["title"],
                 "fidelity_tag": primary["fidelity_tag"],
-                "retail_value": primary["retail_value"],
+                "target_value": primary["target_value"],
                 "ours_60": c60["ours_value"] if c60 else None,
                 "ours_120": c120["ours_value"] if c120 else None,
                 "notes": primary.get("notes", ""),
@@ -106,8 +106,8 @@ def main() -> None:
             "status_120": st120,
             "status_60": st60,
             "stage": primary.get("stage", ""),
-            "retail_ref": primary.get("retail_ref", ""),
-            "retail_value": primary.get("retail_value"),
+            "target_ref": primary.get("target_ref", ""),
+            "target_value": primary.get("target_value"),
             "ours_120": c120["ours_value"] if c120 else None,
             "ours_60": c60["ours_value"] if c60 else None,
             "delta_120": c120["delta"] if c120 else None,

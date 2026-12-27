@@ -1,6 +1,6 @@
 extends SceneTree
 ## Play one standing jump in Glade for compare/fp1224/jump-air-gravity, framed
-## like console qDTqTf1FLE8 2685-2767. Frame WARMUP is source 2685. Real key events.
+## like the reference standing jump take. Frame WARMUP is source 2685. Real key events.
 ## make_jump_air_sbs.py pairs the capture with the source, reference on the left.
 
 const WARMUP := 24

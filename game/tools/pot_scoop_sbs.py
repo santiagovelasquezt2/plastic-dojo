@@ -23,5 +23,5 @@ for k,(name,r,o) in enumerate(pairs):
     y-=.15*p
     R=g.crop((int(x-w),int(y-w),int(x+w),int(y+w))).resize((S,S),3)
     X=(k%5)*(2*S+12);Y=(k//5)*(S+34)
-    out.paste(L,(X,Y+34));out.paste(R,(X+S,Y+34)); d.text((X+4,Y+6),f'{name}  REFERENCE f{r} | OURS t{o}',fill='yellow',font=F)
+    out.paste(L,(X,Y+34));out.paste(R,(X+S,Y+34)); d.text((X+4,Y+6),f'{name}  REF f{r} | OURS t{o}',fill='yellow',font=F)
 D='/workspace/plastic-dojo-rebuild/compare/fp1224/controls/v3'; os.makedirs(D,exist_ok=True); out.save(D+'/pot_scoop_throw_matched.jpg',quality=88); print(out.size)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compose Top 10 QA Helium side-by-side PNGs (Original console vs Our Rebuild)
+"""Compose Top 10 QA Helium side-by-side PNGs (Reference vs Plastic Dojo)
 plus a 2x5 summary contact sheet into /workspace/plastic-dojo-rebuild/compare/qa-helium/.
 """
 
@@ -52,7 +52,7 @@ def make_st1_composite(low_png: Path, high_png: Path, out_png: Path) -> None:
 
 
 def make_sbs(ref_path: Path, ours_path: Path, out_path: Path, title: str, subtitle: str,
-             left_label: str = "Original console", right_label: str = "Our Rebuild (main d8c2930)") -> None:
+             left_label: str = "Reference", right_label: str = "Plastic Dojo (main d8c2930)") -> None:
     pw = 800
     ph = 450
     hdr = 94
@@ -99,8 +99,8 @@ def main() -> None:
             ("01_ui1_challenges_highlight.png",
              ("file", REPO_ROOT / "research/spec/frames/ui/13-challenges.jpg"),
              args.ours_dir / "01_ui1_challenges.png",
-             "#1 [CRITICAL · UI-1 · REFERENCE] Challenges Menu Highlight Invisible",
-             "Reference: solid hot-pink strip on focused row | Ours: Rect2(0,540,283,48) outside 448x328 start.png"),
+             "#1 [CRITICAL · UI-1 · TARGET] Challenges Menu Highlight Invisible",
+             "Target: solid hot-pink strip on focused row | Ours: Rect2(0,540,283,48) outside 448x328 start.png"),
             ("02_bug_survival_bot_crash.png",
              ("vid", REF_ROOT / "videos/Q6nyGszGClM.mp4", 69.60),
              args.ours_dir / "02_bug_survival_bot.png",
@@ -109,21 +109,21 @@ def main() -> None:
             ("03_cb1_combo_branching.png",
              ("vid", REF_ROOT / "videos/8KPS4mBRsH4.mp4", 182.25),
              args.ours_dir / "03_cb1_combo_branch.png",
-             "#3 [CRITICAL · CB-1 · REFERENCE] Combo Branching Ignores Follow-Up Buttons",
-             "Reference: 6 named strings (P-K Lob, K-K-P Plastic Ram...) | Ours: opener-only STRING_A / STRING_B"),
+             "#3 [CRITICAL · CB-1 · TARGET] Combo Branching Ignores Follow-Up Buttons",
+             "Target: 6 named strings (P-K Lob, K-K-P Plastic Ram...) | Ours: opener-only STRING_A / STRING_B"),
             ("04_cb3_mash_buffer.png",
              ("vid", REF_ROOT / "videos_motion_v2/KYnpr34hca0.mp4", 18.05),
              args.ours_dir / "04_cb3_mash_chain.png",
-             "#4 [CRITICAL · CB-3 · REFERENCE] 3 F60 Button Mashing Chains Full 3-Hit Combo",
-             "Reference: mashing breaks combos (Bahamut) | Ours: 3/3 hits [5.0, 26.5, 46.0]; startup presses dropped"),
+             "#4 [CRITICAL · CB-3 · TARGET] 3 F60 Button Mashing Chains Full 3-Hit Combo",
+             "Target: mashing breaks combos (Bahamut) | Ours: 3/3 hits [5.0, 26.5, 46.0]; startup presses dropped"),
             ("05_gr1_grab_anchor_stretch.png",
              ("vid", REF_ROOT / "videos/rACwTMDssIE.mp4", 89.87),
              args.ours_dir / "05_gr1_grab_stretch.png",
-             "#5 [CRITICAL · GR-1 · REFERENCE] Dual-Anchor Grab Stretch & No Solver Joint",
-             "Reference: tight head+belt grip | Ours: PD pull, max stretch 1.55m, joint=false, overhead freezes limbs"),
+             "#5 [CRITICAL · GR-1 · TARGET] Dual-Anchor Grab Stretch & No Solver Joint",
+             "Target: tight head+belt grip | Ours: PD pull, max stretch 1.55m, joint=false, overhead freezes limbs"),
             ("06_sp2_spam_vs_master_bao.png",
              ("vid", REF_ROOT / "videos/rACwTMDssIE.mp4", 191.20),
-             args.ours_dir / "06_sp2_spam_vs_tang.png",
+             args.ours_dir / "06_sp2_spam_vs_bao.png",
              "#6 [CRITICAL · SP-2 · PROTOTYPE] Button Spam Crushes Master Bao Bot",
              "Prototype: 0.0-0.35s guard reaction | Ours: Master Bao blocked 4/41 (~9.8%); forced 0.30s re-guard gap"),
             ("07_ft1_one_way_deck_tunnel.png",

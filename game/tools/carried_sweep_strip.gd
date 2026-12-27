@@ -1,5 +1,5 @@
 extends SceneTree
-## A carried sweep on the Glade floor, framed like reference bYC 14221-14227: one crop at ground contact + 0, 4, 8, 12 ticks
+## A carried sweep on the Glade floor: one crop at ground contact + 0, 4, 8, 12 ticks
 ## and one of the steady hold at + 60. Needs a window and --fixed-fps 60:
 ##   ./play.sh --fixed-fps 60 --script res://tools/carried_sweep_strip.gd -- --out /tmp/strip.jpg
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pair our standing jump with console qDTqTf1FLE8 2685-2767, reference LEFT, ours RIGHT.
+"""Pair our standing jump with reference qDTqTf1FLE8 2685-2767, ref LEFT, ours RIGHT.
 
 Our lens replays the reference lens, so one crop size has the same metres on both
 sides. Writes sbs.mp4 (half speed), sheet.jpg and belt_height.txt. Wrap in
@@ -28,7 +28,7 @@ out.mkdir(parents=True, exist_ok=True)
 keys = {k["frame_60hz"]: k for k in json.loads((ROOT / "research/motion/jump_arc/keyposes.json").read_text())["keyframes"]}
 
 
-def retail_pixel(tick):
+def ref_pixel(tick):
     """Belt pixel through the study's lens, between keys if needed."""
     lo, hi = max(t for t in keys if t <= tick), min(t for t in keys if t >= tick)
     w = (tick - lo) / (hi - lo) if hi > lo else 0
@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory(prefix="jump-air-") as tmp:
     ours = {}
     for m in re.finditer(r"\[JUMP\] (-?\d+) y=(\S+) x=(\S+) grounded=(\w+) px=(\S+) py=(\S+)", text):
         ours[int(m[1])] = (float(m[2]), m[4] == "true", float(m[5]), float(m[6]))
-    for name, src, start in (("reference", SRC, FIRST), ("ours", movie, WARMUP)):
+    for name, src, start in (("ref", SRC, FIRST), ("ours", movie, WARMUP)):
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{(start - .5) / 60:.5f}", "-i", str(src),
                         "-frames:v", str(COUNT), "-vf", "scale=1280:720", "-q:v", "2", str(tmp / f"{name}%03d.jpg")], check=True, timeout=90)
     font = ImageFont.truetype(FONT, 15)
@@ -67,22 +67,22 @@ with tempfile.TemporaryDirectory(prefix="jump-air-") as tmp:
     sheet = Image.new("RGB", (3 * (2 * w + 12), 4 * (h + 48)), (18, 18, 18))
     draw = ImageDraw.Draw(sheet)
     for i, (tick, name) in enumerate(MOMENTS):
-        rx, ry, height = retail_pixel(tick)
+        rx, ry, height = ref_pixel(tick)
         y, grounded, ox, oy = ours[tick]
         x0, y0 = i % 3 * (2 * w + 12), i // 3 * (h + 48)
-        sheet.paste(crop(Image.open(tmp / f"reference{tick + 1:03d}.jpg"), rx, ry), (x0, y0 + 44))
+        sheet.paste(crop(Image.open(tmp / f"ref{tick + 1:03d}.jpg"), rx, ry), (x0, y0 + 44))
         sheet.paste(crop(Image.open(tmp / f"ours{tick + 1:03d}.jpg"), ox, oy), (x0 + w, y0 + 44))
         draw.text((x0 + 6, y0 + 4), f"tick {tick}: {name}", fill=(255, 220, 90), font=font)
-        draw.text((x0 + 6, y0 + 24), f"REFERENCE belt {height:.2f} m", fill="white", font=font)
+        draw.text((x0 + 6, y0 + 24), f"REF belt {height:.2f} m", fill="white", font=font)
         draw.text((x0 + w + 6, y0 + 24), f"OURS belt {y:.2f} m {'ground' if grounded else 'air'}", fill="white", font=font)
     sheet.save(out / "sheet.jpg", quality=86)
     label = f"fontfile={FONT}:fontcolor=white:box=1:boxcolor=black@0.7:fontsize=18:y=50"
-    graph = (f"[0:v]scale=640:360,drawtext={label}:text='REFERENCE console':x=12[l];[1:v]scale=640:360,drawtext={label}:text='OURS':x=12[r];"
+    graph = (f"[0:v]scale=640:360,drawtext={label}:text='REFERENCE':x=12[l];[1:v]scale=640:360,drawtext={label}:text='OURS':x=12[r];"
              "[l][r]hstack,setpts=2*PTS[v]")
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-framerate", "60", "-i", str(tmp / "reference%03d.jpg"),
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-framerate", "60", "-i", str(tmp / "ref%03d.jpg"),
                     "-framerate", "60", "-i", str(tmp / "ours%03d.jpg"), "-filter_complex", graph, "-map", "[v]", "-c:v", "libx264",
                     "-crf", "23", "-r", "30", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out / "sbs.mp4")], check=True, timeout=90)
-rows = ["tick retail_y ours_y delta ours_grounded"]
+rows = ["tick ref_y ours_y delta ours_grounded"]
 rows += [f"{t} {k['root_pos_m'][1]:.2f} {ours[t][0]:.2f} {ours[t][0] - k['root_pos_m'][1]:+.2f} {ours[t][1]}" for t, k in keys.items()]
 (out / "belt_height.txt").write_text("\n".join(rows) + "\n")
 print("\n".join(rows))

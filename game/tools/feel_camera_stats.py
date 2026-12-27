@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarise zoom and pan kinematics from feel_camera_measure.py (console) and
+"""Summarise zoom and pan kinematics from feel_camera_measure.py (reference) and
 feel_camera_probe.gd (ours) so both are reported in the same units.
 
 Zoom rate  z' = d ln S / dt  (1/s, + = pushing in, - = pulling out).
@@ -9,7 +9,7 @@ sign above 0.03/s. For each we report duration, total ln change and the
 normalised time of peak rate (0 = start, 1 = end). A critically damped
 spring step peaks early (~0.2-0.3), a symmetric ease near 0.5.
 
-Usage: feel_camera_stats.py console A.json [B.json ...]
+Usage: feel_camera_stats.py ref A.json [B.json ...]
        feel_camera_stats.py ours PROBE.json
 """
 import json
@@ -29,7 +29,7 @@ def smooth(x, n=5):
     return np.convolve(x, k, mode="same")
 
 
-def ps3_series(path):
+def ref_series(path):
     d = json.load(open(path))
     fps = d["fps"]
     w = d["work_width"]
@@ -140,14 +140,14 @@ def report(label, series):
 
 def main():
     kind = sys.argv[1]
-    if kind == "console":
+    if kind == "ref":
         allseries = []
         for path in sys.argv[2:]:
-            s = ps3_series(path)
+            s = ref_series(path)
             report(path.split("/")[-1], s)
             allseries += s
         if len(sys.argv) > 3:
-            report("ALL console", allseries)
+            report("ALL REF", allseries)
     else:
         for name, s in ours_series(sys.argv[2]).items():
             report(name, s)

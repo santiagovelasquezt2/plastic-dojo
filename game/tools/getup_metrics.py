@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run feel_getup_probe.gd for scenarios and print the reference-derived timing metrics.
+"""Run feel_getup_probe.gd for scenarios and print the reference timing metrics.
 Reference anchors (research/motion/getup_supine, rACwTMDssIE 3828-3852, qDTqTf1FLE8 13990-14040):
   flat->ring 3-4 ticks, ring->upright (trunk ~0 deg) ~20 ticks, pelvis crest leads peak forward
   lean by ~7 ticks, peak forward lean ~+12 deg, trunk rises monotonically out of the flat pose."""

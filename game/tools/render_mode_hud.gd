@@ -1,5 +1,5 @@
 extends SceneTree
-## One frame per mode at the moment of a reference reference frame, for the HUD checklist.
+## One frame per mode at the moment of a reference frame, for the HUD checklist.
 ## --fixed-fps 60 --resolution 1280x720 -- <output directory> [shot ...]
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")

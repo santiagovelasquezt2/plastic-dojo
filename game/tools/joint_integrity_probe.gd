@@ -1,5 +1,5 @@
 extends SceneTree
-## A knocked-down fighter stays in one piece. Reference bodies never part at a
+## A knocked-down fighter stays in one piece. Bodies never part at a
 ## joint (rACwTMDssIE 3792-3867, 6732-6822). Each case launches a knockdown on
 ## plain boxes and watches every joint, stop and limb end.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Record the walk/run/brake/turn shots and pair them with the console takes.
+"""Record the walk/run/brake/turn shots and pair them with the reference takes.
 
-Writes sbs.mp4 (ORIGINAL (console) | OURS, 1280x360, 30 fps) and sheet_4x4.png.
+Writes sbs.mp4 (REFERENCE | OURS, 1280x360, 30 fps) and sheet_4x4.png.
 Wrap the whole call in with_render_slot.sh: it runs Godot and ffmpeg.
 """
 import argparse
@@ -64,7 +64,7 @@ def main():
                 movie = capture(name, frames, work)
             cmd += ["-ss", f"{first / fps:.6f}", "-i", str(src), "-ss", f"{WARMUP / FPS:.4f}", "-i", str(movie)]
             common = f"fps={FPS},trim=end_frame={frames},setpts=PTS-STARTPTS,scale=640:360:flags=lanczos,setsar=1,format=yuv420p"
-            filters.append(f"[{2*i}:v]{common},{label('ORIGINAL (console)')},"
+            filters.append(f"[{2*i}:v]{common},{label('REFERENCE')},"
                            f"drawtext=fontfile={FONT}:text='{title}':fontsize=13:fontcolor=white:box=1:"
                            f"boxcolor=black@0.6:boxborderw=4:x=12:y=h-28[l{i}]")
             filters.append(f"[{2*i+1}:v]{common},{label('OURS')}[r{i}]")
@@ -74,7 +74,7 @@ def main():
         subprocess.run(cmd + ["-filter_complex", ";".join(filters), "-map", "[out]", "-an", "-c:v", "libx264",
                               "-crf", "24", "-preset", "slow", "-pix_fmt", "yuv420p", "-r", str(FPS),
                               "-movflags", "+faststart", str(sbs)], check=True, timeout=120)
-        # 4x4 sheet: 16 evenly spaced moments, each cell ORIGINAL above OURS.
+        # 4x4 sheet: 16 evenly spaced moments, each cell REFERENCE above OURS.
         total = sum(s[4] for s in SHOTS)
         frames_dir = work / "sheet"
         frames_dir.mkdir(exist_ok=True)
@@ -95,7 +95,7 @@ def main():
             right = img.crop((640, 0, 1280, 360)).resize((cw, ch), Image.LANCZOS)
             x, y = (k % 4) * cw, (k // 4) * (2 * ch + 22)
             shot = max(j for j in range(len(SHOTS)) if starts[j] <= p)
-            draw.text((x + 6, y + 3), f"{SHOTS[shot][0]}  +{(p - starts[shot]) / FPS:.2f}s  console/OURS",
+            draw.text((x + 6, y + 3), f"{SHOTS[shot][0]}  +{(p - starts[shot]) / FPS:.2f}s  REF/OURS",
                       fill=(255, 220, 90), font=font)
             sheet.paste(left, (x, y + 22))
             sheet.paste(right, (x, y + 22 + ch))

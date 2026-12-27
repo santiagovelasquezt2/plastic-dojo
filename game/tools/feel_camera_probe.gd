@@ -1,6 +1,6 @@
 extends SceneTree
 ## Log the live ArenaCamera through bot matches so its statistics can be
-## compared with feel_camera_measure.py traces of the console footage.
+## compared with feel_camera_measure.py traces of the reference footage.
 ## Usage: play.sh --headless --fixed-fps 60 --script res://tools/feel_camera_probe.gd -- OUT.json [seconds]
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 

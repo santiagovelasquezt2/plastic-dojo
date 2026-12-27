@@ -2,7 +2,7 @@
 """Render full-body physics QA SBS reels + 4x4 contact sheets.
 
 Wraps game/tools/make_sbs_videos.py so baseline and Wave 2 physics branches
-render identical side-by-side (Original console vs Our Rebuild) videos and 4x4
+render identical side-by-side (Reference vs Plastic Dojo) videos and 4x4
 contact sheets into <out>/<case>/{sbs.mp4,sheet_4x4.png,meta.json}.
 
 Example (always wrap OpenGL/Xvfb renders with with_render_slot.sh):
@@ -197,7 +197,7 @@ def main() -> None:
         "--references",
         type=Path,
         default=sbs.DEFAULT_REF,
-        help="Directory of console reference MP4s",
+        help="Directory of reference MP4s",
     )
     parser.add_argument(
         "--display",

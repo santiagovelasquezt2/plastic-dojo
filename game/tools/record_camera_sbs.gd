@@ -71,7 +71,7 @@ func _gap() -> float:
 
 
 # P1 closes to melee range, then lands a heavy kick that sends P2 across the
-# stage. The reference Glade take (5bfIZyc1oE0) frames the same exchange.
+# stage. The reference Glade take frames the same exchange.
 func _drive_launch(t: float) -> void:
 	if t < 0.4:
 		return

@@ -1,5 +1,5 @@
 """Reference-left / ours-right strips for the combat lane.
-python3 game/tools/combat_sbs.py SHEET REFERENCE_DIR OURS_DIR OUT.jpg [mirror]
+python3 game/tools/combat_sbs.py SHEET REF_DIR OURS_DIR OUT.jpg [mirror]
 Reference stills are single decoded frames named by source and frame number.
 The pot pickup is aligned on the start of the reach (3957, our tick 4).
 Both sides are cropped to the same multiple of standing height."""
@@ -16,7 +16,7 @@ def throw_pairs(deepest):
         ('+5 knee peak', 'T4013', 8), ('+8', 'T4016', 11)]]
 
 
-# label, reference still, our tick, reference standing height in px, optional reference centre
+# label, ref still, our tick, ref standing height in px, optional ref centre
 SHEETS = {
     'pot': ('pot_turn', [('reach +5', 'T3962', 9, 178), ('reach +8', 'T3965', 12, 178, (785, 500)),
                          ('reach +14', 'T3971', 18, 178), ('reach +17', 'T3974', 21, 178, (765, 485)),
@@ -95,7 +95,7 @@ def main():
         px, py = i % cols * (2 * size + 10), i // cols * (size + 26)
         sheet.paste(left, (px, py + 24))
         sheet.paste(right, (px + size, py + 24))
-        draw.text((px + 3, py + 2), f'{label}   REFERENCE {still} | OURS t{tick}', fill='yellow', font=FONT)
+        draw.text((px + 3, py + 2), f'{label}   REF {still} | OURS t{tick}', fill='yellow', font=FONT)
     sheet.save(sys.argv[4], quality=88)
 
 

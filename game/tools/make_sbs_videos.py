@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record the live match, align with local console footage and verify each reel."""
+"""Record the live match, align with local reference footage and verify each reel."""
 import argparse
 import json
 from pathlib import Path
@@ -260,8 +260,8 @@ def build(dest, shots, work, args):
         movie = capture(shot, work, args)
         for source, start in [(reference, shot.start), (movie, shot.warmup / FPS)]:
             cmd += ["-threads", "2", "-ss", str(start), "-i", source]
-        filters += [panel(2*i, "Original console", shot.frames, f"left{i}"),
-                    panel(2*i+1, f"Our Rebuild — {shot.title}", shot.frames, f"right{i}"),
+        filters += [panel(2*i, "Reference", shot.frames, f"left{i}"),
+                    panel(2*i+1, f"Plastic Dojo — {shot.title}", shot.frames, f"right{i}"),
                     f"[left{i}][right{i}]hstack=inputs=2:shortest=1[pair{i}]"]
     pairs = "".join(f"[pair{i}]" for i in range(len(shots)))
     filters.append(f"{pairs}concat=n={len(shots)}:v=1:a=0[out]")
@@ -288,7 +288,7 @@ def build(dest, shots, work, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", action="append", choices=REELS, help="Repeat for multiple reels")
-    parser.add_argument("--references", type=Path, default=DEFAULT_REF, help="Directory of console MP4s")
+    parser.add_argument("--references", type=Path, default=DEFAULT_REF, help="Directory of reference MP4s")
     parser.add_argument("--output", type=Path, default=ROOT / "compare/gameplay_sbs")
     parser.add_argument("--display", choices=["xvfb", "current", "offscreen"], default="xvfb")
     parser.add_argument("--capture-fps", type=int, choices=[30, 60], default=60)

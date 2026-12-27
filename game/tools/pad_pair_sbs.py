@@ -1,6 +1,6 @@
 """Reference-left, ours-right pairs from a clip and a render_pad_script run.
 
-pad_pair_sbs.py video ours_dir ours.log out.jpg retail_px_per_m half_m t:tick:hipx,hipy:label ...
+pad_pair_sbs.py video ours_dir ours.log out.jpg ref_px_per_m half_m t:tick:hipx,hipy:label ...
 hipx,hipy is the reference belt in source pixels. Both halves cover the same metres.
 """
 import subprocess, sys
@@ -39,6 +39,6 @@ for k, spec in enumerate(pairs):
     X, Y = k % cols * (2 * S + 10), k // cols * (S + H)
     sheet.paste(left, (X, Y + H))
     sheet.paste(right, (X + S, Y + H))
-    draw.text((X + 4, Y + 5), f"REFERENCE {float(t):.2f}s | OURS t{tick}  {label}", fill="yellow", font=font)
+    draw.text((X + 4, Y + 5), f"REF {float(t):.2f}s | OURS t{tick}  {label}", fill="yellow", font=font)
 sheet.save(out, quality=88)
 print(out, sheet.size)

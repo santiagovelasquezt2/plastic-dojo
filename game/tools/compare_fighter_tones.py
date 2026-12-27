@@ -40,7 +40,7 @@ def tones(image, box):
 
 folder = Path(argv[1])
 out = ['Luma of the 10 / 50 / 85 / 98.5 percentile and mid colour. The highlight-minus-mid gap is the gloss.', '',
-       '| part | reference luma | ours luma | reference mid | ours mid | mid diff | gloss reference/ours |', '|---|---|---|---|---|---:|---|']
+       '| part | ref luma | ours luma | ref mid | ours mid | mid diff | gloss ref/ours |', '|---|---|---|---|---|---:|---|']
 for who in argv[2:] or BOXES:
     a, b = models.reference(who), models.ours(folder, who)
     for part, box in BOXES[who].items():

@@ -20,9 +20,9 @@ ROWS = {'hair/hat': (90, 106), 'face': (118, 140), 'chest+arms': (180, 198), 'bi
         'ankles': (374, 386), 'feet': (400, 414)}
 
 
-def background(rgb, reference):
+def background(rgb, is_ref):
     r, g, b = (rgb[..., i].astype(int) for i in range(3))
-    if reference:
+    if is_ref:
         return (r > 205) & (g > 165) & (b < 75) & (r-g < 75)
     return (abs(r-rgb[2, 2, 0].astype(int)) + abs(g-rgb[2, 2, 1].astype(int)) + abs(b-rgb[2, 2, 2].astype(int))) < 24
 
@@ -41,8 +41,8 @@ def ours(folder, who, view=0):
     return panel
 
 
-def figure(image, is_retail):
-    mask = ~background(np.asarray(image), is_retail)
+def figure(image, is_ref):
+    mask = ~background(np.asarray(image), is_ref)
     # The panel frame and slider lie outside the figure.
     mask[:, :66] = mask[:, 256:] = False
     mask[:50] = mask[424:] = False
@@ -66,7 +66,7 @@ def main():
                    for t in [np.roll(mb, (dy, dx), (0, 1))])
         mb = np.roll(mb, best[1:], (0, 1))
         lines += [f'### {who}  IoU {best[0]:.3f}  (shift y {best[1]:+d}, x {best[2]:+d}; sole {ya}/{yb})', '',
-                  '| rows | reference | ours | diff |', '|---|---:|---:|---:|']
+                  '| rows | ref | ours | diff |', '|---|---:|---:|---:|']
         for label, (lo, hi) in ROWS.items():
             wa, wb = ma[lo:hi].sum(1).mean(), mb[lo:hi].sum(1).mean()
             lines.append(f'| {label} {lo}-{hi} | {wa:.1f} | {wb:.1f} | {100*(wb-wa)/wa:+.1f}% |')
@@ -77,8 +77,8 @@ def main():
         over[ma & mb] = (90, 90, 90)
         over[ma & ~mb] = (255, 60, 40)
         over[mb & ~ma] = (60, 150, 255)
-        for i, (im, text) in enumerate([(a, f'REFERENCE {who}'), (b, f'OURS {who}'),
-                                        (Image.fromarray(over), 'red: reference only, blue: ours only')]):
+        for i, (im, text) in enumerate([(a, f'REF {who}'), (b, f'OURS {who}'),
+                                        (Image.fromarray(over), 'red: ref only, blue: ours only')]):
             pair.paste(im.resize((320*k, 450*k), Image.BICUBIC), (i*320*k, 30))
             ImageDraw.Draw(pair).text((i*320*k+8, 8), text, fill='white')
         pair.save(folder/f'front_{who}.png')

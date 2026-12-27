@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Throws and air control: console footage beside our build played with matching inputs.
+"""Throws and air control: reference footage beside our build played with matching inputs.
 
-Writes sbs.mp4 (1280x360, 30 fps, ORIGINAL (console) | OURS) and sheet_4x4.png.
+Writes sbs.mp4 (1280x360, 30 fps, REFERENCE | OURS) and sheet_4x4.png.
 Wrap in /workspace/plastic-dojo-rebuild/with_render_slot.sh.
 """
 import argparse
@@ -53,7 +53,7 @@ def main():
         for source, start in [(reference, shot.start), (movie, shot.warmup / sbs.FPS)]:
             cmd += ["-ss", str(start), "-i", str(source)]
         for side, name in [(0, f"l{i}"), (1, f"r{i}")]:
-            text = "ORIGINAL (console)" if side == 0 else f"OURS - {shot.title}"
+            text = "REFERENCE" if side == 0 else f"OURS - {shot.title}"
             filters.append(
                 f"[{2 * i + side}:v:0]fps={sbs.FPS},trim=end_frame={shot.frames},setpts=PTS-STARTPTS,"
                 "scale=640:360:force_original_aspect_ratio=decrease:flags=lanczos,"

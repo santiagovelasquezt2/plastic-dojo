@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Biomechanical joint-angle analyzer and simulation telemetry overlay tool.
 
-Parses console Plastic Dojo: Plastic Dojo frame-by-frame reference studies
-(`research/motion/*/keyposes.json`), computes first-principles joint dynamics:
+Parses reference motion study keyposes (`research/motion/*/keyposes.json`),
+computes first-principles joint dynamics:
   - Unwrapped local hinge and world-space angular trajectories at 60 Hz
   - Angular velocity (deg/s) and angular acceleration (deg/s^2)
   - Peak overshoot (deg), settle time (ms), logarithmic decrement & 2nd-order
@@ -12,7 +12,7 @@ Parses console Plastic Dojo: Plastic Dojo frame-by-frame reference studies
     elbow, knee vs hip, ankle vs knee)
 
 Overlays simulated Godot fighter telemetry JSON (e.g. from body_telemetry_probe.gd)
-onto console reference trajectories and outputs annotated PNG overlay plots with
+onto reference trajectories and outputs annotated PNG overlay plots with
 RMSE, phase lag, overshoot delta, and damping delta metrics.
 
 Usage examples:
@@ -25,7 +25,7 @@ Usage examples:
       --clip bodypart_head_spine_arms --take 1 \
       --out-dir /tmp/body_research_check
 
-  # Overlay simulated telemetry JSON onto a console reference clip
+  # Overlay simulated telemetry JSON onto a reference clip
   python3 game/tools/body_joint_overlay.py overlay \
       --clip punch_light --take 0 \
       --sim /path/to/sim_telemetry.json \
@@ -1178,7 +1178,7 @@ def compare_trajectories(
     space: str = "local",
     auto_align: bool = False,
 ) -> Tuple[List[OverlayComparison], Dict[str, np.ndarray], float]:
-    """Compare simulated joint trajectories against a console reference take.
+    """Compare simulated joint trajectories against a reference take.
 
     Returns (list of OverlayComparison, resampled sim curves on ref.t_sec, time_shift_ms).
     """
@@ -1269,7 +1269,7 @@ def plot_reference_take(
     joints: Optional[Sequence[str]] = None,
     space: str = "local",
 ) -> None:
-    """Render a clean multi-panel PNG of console reference joint trajectories + 2nd-order fits."""
+    """Render a clean multi-panel PNG of reference joint trajectories + 2nd-order fits."""
     angles_map = traj.local_deg if space == "local" else traj.world_deg
     if joints is None:
         # Pick up to 8 most active joints
@@ -1312,7 +1312,7 @@ def plot_reference_take(
             )
 
         y = angles_map[j]
-        ax.plot(t_ms, y, color="#1f4e79", lw=2.1, label="console ref")
+        ax.plot(t_ms, y, color="#1f4e79", lw=2.1, label="Ref")
 
         jm = analysis["joints"][j]
         so = jm.get("second_order")
@@ -1370,7 +1370,7 @@ def plot_reference_take(
         line2 = "  |  ".join(top_lags[2:4])
         footer = f"Phase lags: {line1}" + (f"\n{line2}" if line2 else "")
     fig.suptitle(
-        f"console Reference: {traj.clip} [{traj.take_id}] — "
+        f"Reference: {traj.clip} [{traj.take_id}] — "
         f"{traj.source_video} #{traj.source_frame_range[0]}–{traj.source_frame_range[1]} "
         f"(PTS {traj.pts_range[0]:.2f}–{traj.pts_range[1]:.2f}s)",
         fontsize=10.5,
@@ -1393,7 +1393,7 @@ def plot_overlay(
     sim_label: str = "Simulated Fighter",
     time_shift_ms: float = 0.0,
 ) -> None:
-    """Output clean multi-panel PNG overlaying simulated telemetry on console reference curves."""
+    """Output clean multi-panel PNG overlaying simulated telemetry on reference curves."""
     if not comparisons:
         raise ValueError("No overlapping joints between reference and simulation telemetry")
 
@@ -1423,8 +1423,8 @@ def plot_overlay(
                 )
 
         # ±12 deg study tolerance band
-        ax.fill_between(t_ms, r_ang - 12.0, r_ang + 12.0, color="#9ecae1", alpha=0.28, label="console ±12° band")
-        ax.plot(t_ms, r_ang, color="#08519c", lw=2.2, label="console Reference")
+        ax.fill_between(t_ms, r_ang - 12.0, r_ang + 12.0, color="#9ecae1", alpha=0.28, label="Ref ±12° band")
+        ax.plot(t_ms, r_ang, color="#08519c", lw=2.2, label="Reference")
         ax.plot(t_ms, s_ang, color="#d94801", lw=2.0, ls="--", label=sim_label)
 
         badge_col = "#2b8a3e" if comp.within_12deg_tol else "#c92a2a"
@@ -1597,7 +1597,7 @@ def cmd_overlay(args: argparse.Namespace) -> int:
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
-    """Self-test both reference analysis and simulation telemetry overlay on console data."""
+    """Self-test both reference analysis and simulation telemetry overlay on reference data."""
     root = find_repo_root()
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1685,10 +1685,10 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="console dojo biomechanical analyzer & Godot telemetry overlay tool")
+    p = argparse.ArgumentParser(description="Biomechanical analyzer & Godot telemetry overlay tool")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    pa = sub.add_parser("analyze", help="Analyze console reference keyposes.json curves")
+    pa = sub.add_parser("analyze", help="Analyze reference keyposes.json curves")
     pa.add_argument("--clip", type=str, help="Motion clip ID under research/motion/")
     pa.add_argument("--all", action="store_true", help="Analyze all 21 core motion clips")
     pa.add_argument("--take", type=int, default=None, help="Specific take index (default: all takes in clip)")
@@ -1698,8 +1698,8 @@ def build_parser() -> argparse.ArgumentParser:
     pa.add_argument("--out-dir", type=str, default="/tmp/body_research_check", help="Output directory")
     pa.set_defaults(func=cmd_analyze)
 
-    po = sub.add_parser("overlay", help="Overlay simulated Godot telemetry JSON onto console reference")
-    po.add_argument("--clip", type=str, required=True, help="console reference clip ID")
+    po = sub.add_parser("overlay", help="Overlay simulated Godot telemetry JSON onto reference")
+    po.add_argument("--clip", type=str, required=True, help="Reference clip ID")
     po.add_argument("--take", type=int, default=0, help="Take index in reference clip")
     po.add_argument("--sim", type=str, required=True, help="Path to simulated telemetry JSON")
     po.add_argument("--scenario", type=str, default=None, help="Scenario key if JSON holds multiple scenarios")
@@ -1712,7 +1712,7 @@ def build_parser() -> argparse.ArgumentParser:
     po.add_argument("--out", type=str, required=True, help="Output PNG path")
     po.set_defaults(func=cmd_overlay)
 
-    pv = sub.add_parser("verify", help="Run end-to-end self-test on console data + synthetic telemetry overlay")
+    pv = sub.add_parser("verify", help="Run end-to-end self-test on reference data + synthetic telemetry overlay")
     pv.add_argument("--out-dir", type=str, default="/tmp/body_research_check", help="Output directory")
     pv.set_defaults(func=cmd_verify)
 

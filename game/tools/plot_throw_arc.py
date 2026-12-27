@@ -21,7 +21,7 @@ ROW = re.compile(r"^\s*(\d+) x=\s*(-?[\d.]+) y=\s*(-?[\d.]+) vx=\s*(-?[\d.]+) vy
                  r"torso=\s*(-?[\d.]+) head-feet=\s*(-?[\d.]+) .* kd=(\d) gr=(\d) air=(\S+) .*?(\[.*\])?$")
 
 # U 11706-11805 (qDTqTf1FLE8, 60 fps), docs/feel/throws_air_control.md
-REFERENCE = {"v": 9.91, "g": 12.46, "apex": 0.80, "ring": 1.00, "head_up": 1.30, "feet": 1.65}
+REF_FIT = {"v": 9.91, "g": 12.46, "apex": 0.80, "ring": 1.00, "head_up": 1.30, "feet": 1.65}
 
 
 def load(path):
@@ -52,7 +52,7 @@ def main():
     args = parser.parse_args()
     fig, (top, bottom) = plt.subplots(2, 1, figsize=(10, 7), sharex=True, gridspec_kw={"height_ratios": [3, 2]})
     ts = [i / 60 for i in range(0, 125)]
-    top.plot(ts, [REFERENCE["v"] * t - .5 * REFERENCE["g"] * t * t for t in ts], "k--", lw=2,
+    top.plot(ts, [REF_FIT["v"] * t - .5 * REF_FIT["g"] * t * t for t in ts], "k--", lw=2,
              label="reference fit  9.91 m/s on 12.46 m/s²")
     summary = []
     for name, path, color in [("ours, passive", args.still, "tab:red"), ("ours, press at the ring", args.tech, "tab:blue")]:
@@ -66,16 +66,16 @@ def main():
             if ev[key] is not None:
                 top.plot(ev[key] / 60, rows[ev[key]]["y"] - y0, mark, color=color, ms=9)
     for key, mark in [("apex", "^"), ("ring", "o"), ("feet", "s")]:
-        top.axvline(REFERENCE[key], color="k", ls=":", lw=1)
-        top.text(REFERENCE[key] + .01, top.get_ylim()[1] * .92, "reference " + key, rotation=90, va="top", fontsize=8)
+        top.axvline(REF_FIT[key], color="k", ls=":", lw=1)
+        top.text(REF_FIT[key] + .01, top.get_ylim()[1] * .92, "ref " + key, rotation=90, va="top", fontsize=8)
     top.set_ylim(-2.5, 4.6)
     top.axhline(0, color="gray", lw=.5)
     top.set_ylabel("belt height above release (m)")
     top.set_title("Up toss: reference fit vs ours (markers: apex ^, ring o, feet down s)")
     top.legend(loc="lower right")
     bottom.axhline(0, color="gray", lw=.5)
-    bottom.axvline(REFERENCE["head_up"], color="k", ls=":")
-    bottom.text(REFERENCE["head_up"] + .01, bottom.get_ylim()[1] * .5, "reference head over belt\nring + 0.30 s", fontsize=8)
+    bottom.axvline(REF_FIT["head_up"], color="k", ls=":")
+    bottom.text(REF_FIT["head_up"] + .01, bottom.get_ylim()[1] * .5, "ref head over belt\nring + 0.30 s", fontsize=8)
     bottom.set_ylabel("head minus feet (m)")
     bottom.set_xlabel("seconds from release")
     bottom.legend(loc="lower right")

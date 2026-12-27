@@ -1,5 +1,5 @@
 """Catalogue of every editor option: reference crop beside ours, median colour, size.
-usage: editor_catalog_table.py <reference frames dir> <captures dir> <output dir>
+usage: editor_catalog_table.py <ref frames dir> <captures dir> <output dir>
 Writes catalog_<tab>.jpg (reference left, ours right in each pair) and catalog.tsv.
 """
 import sys
@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 ref, ours, out = map(Path, sys.argv[1:4])
 out.mkdir(parents=True, exist_ok=True)
 R, C, V = "rACwTMDssIE", "cOZJkHw1MEw", "VW8aosiPlMI"
-# reference frame, first visible row, columns/rows of the parts to take from it
+# ref frame, first visible row, columns/rows of the parts to take from it
 SOURCES = {
     "head": [(f"{R}_259", 0, range(10))],
     "top": [(f"{R}_263.5", 0, range(12)), (f"{R}_268", 3, [13, 14, 15, 17, 18, 23]), (f"{V}_568.94", 1, [12]),
@@ -56,11 +56,11 @@ def text(c):
     return "#" + "".join(f"{int(v):02x}" for v in c)
 
 
-lines = ["tab\tindex\tretail median\tours median\tretail p85\tours p85\tretail size\tours size"]
+lines = ["tab\tindex\tref median\tours median\tref p85\tours p85\tref size\tours size"]
 for tab, sources in SOURCES.items():
     cells = []
     for frame, first, indices in sources:
-        reference = Image.open(ref / f"{frame}.jpg").convert("RGB")
+        ref_img = Image.open(ref / f"{frame}.jpg").convert("RGB")
         for index in indices:
             row, col = index // 4, index % 4
             page = next(p for p in (sorted(ours.glob(f"{tab}_r*.png"), key=lambda p: -int(p.stem.split("_r")[1])))
@@ -71,7 +71,7 @@ for tab, sources in SOURCES.items():
             else:
                 x, y = 181+152*col, 254+144*(row-first)
             box = lambda cx, cy: (cx-64, cy-54, cx+64, cy+54)
-            a = reference.crop(box(x, y))
+            a = ref_img.crop(box(x, y))
             b = Image.open(page).convert("RGB").crop(box(183+153*col, 259+144*top))
             cells.append((index, a, b))
             m, n = shape(a), shape(b)
@@ -86,7 +86,7 @@ for tab, sources in SOURCES.items():
     pen = ImageDraw.Draw(sheet)
     for k, (index, a, b) in enumerate(cells):
         x, y = k % wide*(2*192+12), k//wide*(162+18)
-        pen.text((x+4, y+3), f"{tab} {index}: REFERENCE | OURS", fill="black")
+        pen.text((x+4, y+3), f"{tab} {index}: REF | OURS", fill="black")
         sheet.paste(a.resize((192, 162), 3), (x, y+18))
         sheet.paste(b.resize((192, 162), 3), (x+194, y+18))
     sheet.save(out / f"catalog_{tab}.jpg", quality=88)

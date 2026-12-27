@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """P2 in both outfits: reference left, ours right, equal body height.
 
-compare_p2_redo.py <render dir> <reference frame dir>
+compare_p2_redo.py <render dir> <ref frame dir>
 Reference frames are looked at only. Heights are hat tip to sole.
 """
 import sys
@@ -38,7 +38,7 @@ duel = duel.resize((round(duel.width*1.084), duel.height), Image.LANCZOS)
 red = Image.open(ROOT/'fighter_masks.jpg').convert('RGB')
 board = Image.new('RGB', (4*560+30, H+80+30), '#1d1f24')
 draw = ImageDraw.Draw(board)
-pairs = [('duel', duel, (190, 547, 538), 'REFERENCE 5bf 59.25'), ('p2', red, (64, 423, 158), 'REFERENCE G 41.25')]
+pairs = [('duel', duel, (190, 547, 538), 'REF 5bf 59.25'), ('p2', red, (64, 423, 158), 'REF G 41.25')]
 for i, (who, image, (top, bottom, x), name) in enumerate(pairs):
     x0 = i*(2*560+30)
     board.paste(fit(image, top, bottom, x), (x0, 30))
@@ -63,7 +63,7 @@ if (out/'guard_duel.png').exists():
     image, hat = wide, hat+200
     pair.paste(fit(image, ys.min(), ys.max(), hat, 740), (760, 30))
     pen = ImageDraw.Draw(pair)
-    pen.text((8, 8), 'REFERENCE 5bf 61.5', fill='white')
+    pen.text((8, 8), 'REF 5bf 61.5', fill='white')
     pen.text((768, 8), 'OURS duel', fill='white')
     pair.save(out/'guard_pair.png')
 

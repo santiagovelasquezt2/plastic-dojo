@@ -44,7 +44,7 @@ def matrix(out, paths):
 
 
 def pairs(out, listing):
-    """Listing lines: label | reference.png [crop] | ours.png [crop] | ours.png [crop] ...   crop = x0,y0,x1,y1 in 0..1"""
+    """Listing lines: label | ref.png [crop] | ours.png [crop] | ours.png [crop] ...   crop = x0,y0,x1,y1 in 0..1"""
     from PIL import Image, ImageDraw
     H, strips = 380, []
     for line in filter(str.strip, open(listing)):
@@ -59,7 +59,7 @@ def pairs(out, listing):
             images.append(im.resize((round(im.width * H / im.height), H)))
         t = Image.new("RGB", (sum(i.width + 6 for i in images), H + 20), "black")
         d, x = ImageDraw.Draw(t), 0
-        for name, im in zip(["REFERENCE  " + label, "OURS main", "OURS with arm clearance"], images):
+        for name, im in zip(["REF  " + label, "OURS main", "OURS with arm clearance"], images):
             t.paste(im, (x, 20)); d.text((x + 4, 4), name, fill="yellow"); x += im.width + 6
         strips.append(t)
     sheet = Image.new("RGB", (max(t.width for t in strips), sum(t.height for t in strips)), "black")

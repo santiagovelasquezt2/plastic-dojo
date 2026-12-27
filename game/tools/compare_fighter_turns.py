@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reference left, ours right, at the nearest camera yaw. Body height is equalised.
 
-compare_fighter_turns.py <render dir> <reference crop dir>   writes turnaround_<who>.png
+compare_fighter_turns.py <render dir> <ref crop dir>   writes turnaround_<who>.png
 A view without reference footage says so instead of showing ours alone as a match.
 """
 import sys
@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]/'research/spec/frames/characters'
 YAWS = [0, 45, 90, 180, -45, -70]
-# view: (reference file, crop or None, our yaw, note)
+# view: (ref file, crop or None, our yaw, note)
 VIEWS = {
     'p1': [('fighter_jackets.jpg', (0, 0, 320, 450), 0, 'front, G 36'), ('p1_34.png', None, 45, '3/4, 4FB 656.07'),
            ('p1_side.png', None, -70, 'side about 70 deg, 4FB 655.27'), (None, None, 180, 'back')],
@@ -21,11 +21,11 @@ VIEWS = {
     'p3': [('fighter_jackets.jpg', (320, 0, 640, 450), 0, 'front, G 34'), (None, None, 45, '3/4 standing'),
            ('p3_side.png', None, 45, 'side in play, gZv 192.6, arms raised'), (None, None, 180, 'back')],
     'p4': [('fighter_wraps.jpg', (0, 0, 320, 450), 0, 'front, cOZ 41'), ('p4_34_spin.png', None, -45, '3/4, cOZ 39.62'),
-           ('p4_side_spin_bald.png', None, -70, 'side, cOZ 39.60, hair not loaded in reference'), (None, None, 180, 'back')],
-    'bao': [('fighter_wraps.jpg', (320, 0, 640, 450), 0, 'front, G 40.75'), ('tang_turn.jpg', None, 45, '3/4 bust, U 19.03'),
-             ('tang_side.jpg', None, 90, 'side bust, U 19.165'), ('tang_back.jpg', None, 180, 'back bust, U 19.35')],
+           ('p4_side_spin_bald.png', None, -70, 'side, cOZ 39.60, hair not loaded in ref'), (None, None, 180, 'back')],
+    'bao': [('fighter_wraps.jpg', (320, 0, 640, 450), 0, 'front, G 40.75'), ('bao_turn.jpg', None, 45, '3/4 bust, U 19.03'),
+            ('bao_side.jpg', None, 90, 'side bust, U 19.165'), ('bao_back.jpg', None, 180, 'back bust, U 19.35')],
 }
-BUST = {'tang_turn.jpg', 'tang_side.jpg', 'tang_back.jpg'}
+BUST = {'bao_turn.jpg', 'bao_side.jpg', 'bao_back.jpg'}
 W, H = 420, 900
 
 
@@ -57,22 +57,22 @@ for who, views in VIEWS.items():
         k = YAWS.index(yaw)
         mine = sheet.crop((k*720, 0, (k+1)*720, 1350))
         if name:
-            reference = Image.open((ROOT if name.endswith('.jpg') else refs)/name).convert('RGB')
-            reference = reference.crop(crop) if crop else reference
+            ref_img = Image.open((ROOT if name.endswith('.jpg') else refs)/name).convert('RGB')
+            ref_img = ref_img.crop(crop) if crop else ref_img
             if name in BUST:
-                reference = reference.crop((0, 0, reference.width//2, reference.height)) if reference.width > 1000 else reference
+                ref_img = ref_img.crop((0, 0, ref_img.width//2, ref_img.height)) if ref_img.width > 1000 else ref_img
                 mine = body(mine)
                 mine = mine.crop((0, 0, mine.width, int(mine.height*.52)))
             elif crop:
-                reference, mine = reference.crop((66, 50, 254, 430)), body(mine)
+                ref_img, mine = ref_img.crop((66, 50, 254, 430)), body(mine)
             else:
                 mine = body(mine)
-            board.paste(fit(reference), (x, 34))
+            board.paste(fit(ref_img), (x, 34))
         else:
             draw.text((x+90, 450), 'NO REFERENCE FOOTAGE FOUND\nfor this view', fill='#ff9080')
             mine = body(mine)
         board.paste(fit(mine), (x+W, 34))
-        draw.text((x+8, 10), f'REFERENCE {who} {note}' if name else f'{who} {note}: ours is inferred', fill='white')
+        draw.text((x+8, 10), f'REF {who} {note}' if name else f'{who} {note}: ours is inferred', fill='white')
         draw.text((x+W+8, 10), f'OURS yaw {yaw}', fill='white')
     board.save(out/f'turnaround_{who}.png')
     print('saved', out/f'turnaround_{who}.png')

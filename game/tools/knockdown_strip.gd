@@ -1,6 +1,6 @@
 extends SceneTree
 ## A pot thrown by button at a fighter on the Glade floor, one crop every 4 ticks from contact + 5.
-## --gap 1.8 hits the trunk, as in reference rAC 3801. --gap 3 has dropped to the knees, as in rAC 3904.
+## --gap 1.8 hits the trunk; --gap 3 has dropped to the knees.
 ## --away turns the target's back to the thrower. Needs a window and --fixed-fps 60:
 ##   ./play.sh --fixed-fps 60 --script res://tools/knockdown_strip.gd -- --out /tmp/strip.jpg --gap 1.8
 

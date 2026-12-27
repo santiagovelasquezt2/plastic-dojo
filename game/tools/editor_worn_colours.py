@@ -1,6 +1,6 @@
 """Median colour of worn parts in the case, reference against ours.
 Plain vinyl uses a 14 px sample away from glints. Folded or dyed cloth uses the whole garment.
-usage: editor_worn_colours.py <reference frames dir> <captures dir>   prints a markdown table
+usage: editor_worn_colours.py <ref frames dir> <captures dir>   prints a markdown table
 """
 import sys
 from pathlib import Path
@@ -9,9 +9,9 @@ from PIL import Image
 
 ref, ours = map(Path, sys.argv[1:3])
 R, C, F = "rACwTMDssIE", "cOZJkHw1MEw", "4FBm7_KmQbI"
-# part: reference point, our point (from 870,190). The figures stand a few pixels apart.
+# part: ref point, our point (from 870,190). The figures stand a few pixels apart.
 FIGURES = {
-    (f"{C}_567", "pins_tang"): {"top 3 dark chest": ((122, 170), (135, 172)), "legs 8 breeches": ((120, 235), (118, 245)),
+    (f"{C}_567", "pins_bao"): {"top 3 dark chest": ((122, 170), (135, 172)), "legs 8 breeches": ((120, 235), (118, 245)),
         "hands 1 pale": ((74, 235), (72, 240)), "legs 8 shin": ((112, 305), (113, 310)), "feet 7 pale": ((104, 356), (106, 368))},
     (f"{R}_269", "frog"): {"top 18 shell": ((98, 172), (98, 172)), "legs 14 crops": ((108, 255), (112, 250)),
         "hair 13 hat": ((118, 48), (118, 46)), "feet 7 pale": ((88, 355), (106, 368))},
@@ -21,7 +21,7 @@ FIGURES = {
         "hands 0 tan": ((74, 238), (72, 240))},
 }
 
-# part: reference box, our box (full frame), and the cloth's own colours inside them
+# part: ref box, our box (full frame), and the cloth's own colours inside them
 GARMENTS = {
     (f"{R}_294", "bear", "legs 5 trousers"): ((945, 385, 1030, 520), (960, 385, 1050, 525),
         lambda r, g, b: (abs(r-b) < 30) & (r > 80) & (b-r < 14)),

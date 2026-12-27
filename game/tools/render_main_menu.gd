@@ -1,6 +1,6 @@
 extends SceneTree
-## Capture the 5-item console Main Menu with --fixed-fps 60 --resolution 1280x720 -- <output directory>.
-## Produces per-item frames, a sheet.png of all states, and sbs.png vs the original reference.
+## Capture the 5-item Main Menu with --fixed-fps 60 --resolution 1280x720 -- <output directory>.
+## Produces per-item frames, a sheet.png of all states, and sbs.png vs the reference frame.
 const MAIN := preload("res://scenes/main.tscn")
 const Router := preload("res://scripts/input/pad_router.gd")
 const REF := "res://../research/spec/frames/ui/02-menu.jpg"
@@ -99,7 +99,7 @@ func _run() -> void:
 		var img := await _capture("menu_%s" % ITEMS[i])
 		shots.append(img)
 		labels.append(ITEMS[i])
-	# Side-by-side: original reference vs our default MULTIPLAYER-selected frame.
+	# Side-by-side: reference frame vs our default MULTIPLAYER-selected frame.
 	var ref := Image.load_from_file(ProjectSettings.globalize_path(REF))
 	if ref == null or ref.is_empty():
 		push_error("Could not load reference: " + REF)

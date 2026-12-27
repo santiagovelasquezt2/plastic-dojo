@@ -2,7 +2,7 @@ extends SceneTree
 ## The hovering meditation from the match, front view, one image per fighter.
 ## ./play.sh --rendering-driver opengl3 --audio-driver Dummy --fixed-fps 60 \
 ##   --script res://tools/render_fighter_lotus.gd -- <outdir> [who,who]
-## Pair with reference rACw 138.60, where both palms are up and the body is clear.
+## Pair with reference clip rACw 138.60, where both palms are up and the body is clear.
 
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
 const TICKS := 78

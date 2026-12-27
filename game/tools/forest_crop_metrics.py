@@ -14,7 +14,7 @@ REGIONS = {  # x0,y0,x1,y1 in 640x360
 # F2 has its own regions (effect/HUD-free areas of the reference frame; same box for both images).
 REGIONS[2] = {"tilted_head": (160,165,250,275), "cheek": (335,225,420,275), "steps": (170,285,470,325),
               "left_trunks": (60,150,150,260), "clearing": (440,200,500,260)}
-# F3 is a tighter camera: (reference box, our box) per region, 640x360 space.
+# F3 is a tighter camera: (ref box, our box) per region, 640x360 space.
 REGIONS[3] = {"left_face": ((20,30,150,160),(46,50,186,150)), "stone_face": ((190,10,410,190),(215,10,420,170)),
               "right_clearing": ((500,30,570,110),(505,25,600,100)), "ribs": ((150,180,520,225),(170,165,560,215)),
               "left_canopy": ((20,8,150,44),(26,22,150,58))}

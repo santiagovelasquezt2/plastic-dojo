@@ -1,6 +1,6 @@
 extends SceneTree
 ## Play the Glade match from the keyboard for compare/feel/walk_legs. Each shot
-## mirrors one console locomotion take: inputs are real key events (A/D, Shift),
+## mirrors one reference locomotion take: inputs are real key events (A/D, Shift),
 ## and the lens follows P1 at the take's measured framing. Times are 60 Hz
 ## frames. make_feel_walk_sbs.py pairs each capture with the source clip.
 ## xvfb-run -a ./play.sh --rendering-driver opengl3 --resolution 640x360 \
@@ -108,7 +108,7 @@ func _drive() -> void:
 			want[KEY_SHIFT] = want[KEY_SHIFT] or row[3]
 	for code in want:
 		_key(code, want[code])
-	# Trail the belt like the console lens: about 0.2 s behind on a sprint.
+	# Trail the belt like the reference lens: about 0.2 s behind on a sprint.
 	_place_lens(1.0 - exp(-1.0 / 120 / .22))
 	if tick % 2 == 0:
 		print("[FEEL] %d x=%.3f vx=%.2f clip=%s tick=%.1f face=%d" % [f, p1.pelvis.global_position.x,

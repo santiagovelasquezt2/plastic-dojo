@@ -157,7 +157,7 @@ func _run() -> void:
 	await _snap("05_gr1_grab_stretch.png")
 	await _clean()
 
-	# 06: SP-2 — Button spam vs Master Bao bot (live defense failure).
+	# 06: SP-2 — Button spam vs Master Bao bot (live defense check).
 	var a6 := MATCH_SCENE.instantiate()
 	a6.bot_enabled = true
 	a6.bot_difficulty[1] = 4
@@ -177,7 +177,7 @@ func _run() -> void:
 			a6.fighters[0].set_move(signf(dx) if absf(dx) > 0.9 else 0.0, true)
 			a6.fighters[0].press(&"punch", Vector2(signf(dx), 0.0))
 		await physics_frame
-	await _snap("06_sp2_spam_vs_tang.png")
+	await _snap("06_sp2_spam_vs_bao.png")
 	await _clean()
 
 	# 07: FT-1 — One-way deck tunneling on Glade LowerDeck @ 20 m/s drop.

@@ -1,11 +1,11 @@
 """Reference-left, ours-right sheet for render_grab_throw.gd.
-Usage: grab_throw_sbs.py REFERENCE_DIR OURS_DIR OUT.jpg
+Usage: grab_throw_sbs.py REF_DIR OURS_DIR OUT.jpg
 Reference: frames g_<n>.jpg of rACwTMDssIE and h_<n>.jpg of qDTqTf1FLE8 (native frame numbers)."""
 import re, sys
 from PIL import Image, ImageDraw, ImageFont
 ret, ours, out = sys.argv[1:4]
 F = ImageFont.load_default(17)
-# ours, reference frame, reference ground point under the belt (by eye), px/m, phase, half width and shift in metres
+# ours, ref frame, ref ground point under the belt (by eye), px/m, phase, half width and shift in metres
 P = [("grab_latch", "g_5387", (600, 532), 141.18, "latch", 1.5, 0),
      ("grab_drop", "g_5395", (500, 524), 141.18, "latch +8 ticks", 1.5, 0),
      ("grab_lift", "g_5404", (576, 524), 141.18, "latch +17", 1.5, 0),
@@ -25,5 +25,5 @@ for k, (name, frame, spot, ppm, phase, half, shift) in enumerate(P):
         cx += shift * ppm
         box = [int(v) for v in (cx - half, cy - 1.7 * half, cx + half, cy + .3 * half)]
         sheet.paste(Image.open(path).convert("RGB").crop(box).resize((S, S), Image.LANCZOS), (x + j * S, y + L))
-    d.text((x + 6, y + 5), f"REFERENCE {frame}  |  OURS {name}  ({phase})", fill="yellow", font=F)
+    d.text((x + 6, y + 5), f"REF {frame}  |  OURS {name}  ({phase})", fill="yellow", font=F)
 sheet.save(out, quality=90)

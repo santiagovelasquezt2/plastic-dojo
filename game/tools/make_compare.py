@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pair a console reference and a Godot capture without cropping either image."""
+"""Pair a reference image and a Godot capture without cropping either image."""
 
 import argparse
 from pathlib import Path
@@ -26,7 +26,7 @@ def compare(ref, ours, title, width):
         title = title[:-2] + "…"
     draw.text((width, header * 0.32), title, font=title_font, fill="white", anchor="mm")
 
-    for x, path, label in [(0, ref, "Original console"), (width, ours, "Our Rebuild")]:
+    for x, path, label in [(0, ref, "Reference"), (width, ours, "Plastic Dojo")]:
         draw.text((x + width // 2, header * 0.75), label, font=label_font,
                   fill="#c4cbd6", anchor="mm")
         with Image.open(path) as source:
