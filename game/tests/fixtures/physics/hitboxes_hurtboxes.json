@@ -26,7 +26,7 @@
     "null": "unidentified or inapplicable, never a zero",
     "calibration": "per clip height / 1.70 scaled by inverse camera depth or registration. low references 3934, airP and airK use reference cameras. See study.md.",
     "motion_paths": "res://assets/motion/{motion}.json",
-    "status": "All geometry in code_* and responses is current implementation. Visible pose, projected marks and finite differences are estimates. No observed console damage windows, 3D volumes, impulses or input locks."
+    "status": "All geometry in code_* and responses is current implementation. Visible pose, projected marks and finite differences are estimates. No observed reference damage windows, 3D volumes, impulses or input locks."
   },
   "columns": {
     "samples": ["source_frame", "pts_s", "local_tick", "pose_phase", "px_per_m", "mean_abs_gray_change_from_previous"],
@@ -3099,7 +3099,7 @@
         "metric": "belt to fist X"
       },
       "cue": {"video": "rAC", "frame": 6605, "pts_s": 110.193422, "event": "first flare after overlap at 6595"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3129,7 +3129,7 @@
       "delta_code_minus_visible": [0, 0, -22],
       "reach": {"video": "rAC", "frame": 2664, "pts_s": 44.4444, "px": 129, "px_per_m": 132.8568, "m": 0.971, "metric": "belt to fist X"},
       "cue": {"video": "rAC", "frame": 2660, "pts_s": 44.377667, "event": "disc split after disappearance at 2659"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3159,7 +3159,7 @@
       "delta_code_minus_visible": [0, 1, -14],
       "reach": {"video": "rAC", "frame": 3934, "pts_s": 65.632233, "px": 117, "px_per_m": 127.0588, "m": 0.9208, "metric": "belt to toe X"},
       "cue": {"video": "rAC", "frame": 3934, "pts_s": 65.632233, "event": "horizontal shin, pot still distant"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3189,7 +3189,7 @@
       "delta_code_minus_visible": [0, 1, -8],
       "reach": {"video": "qDT", "frame": 3054, "pts_s": 50.9, "px": 71, "px_per_m": 93.7606, "m": 0.7572, "metric": "belt to toe X"},
       "cue": {"video": "qDT", "frame": 3053, "pts_s": 50.883333, "event": "disc visibly split after disappearance at 3052"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3228,7 +3228,7 @@
         "metric": "belt to flare vicinity X"
       },
       "cue": {"video": "8KP", "frame": 5442, "pts_s": 181.582, "event": "score motion, flash next picture"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3257,7 +3257,7 @@
       "delta_code_minus_visible": [0, -2, 2],
       "reach": {"video": "8KP", "frame": 5452, "pts_s": 181.915, "px": 48, "px_per_m": 48.0, "m": 1.0, "metric": "belt to fist X"},
       "cue": {"video": "8KP", "frame": 5451, "pts_s": 181.882, "event": "second score motion"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3286,7 +3286,7 @@
       "delta_code_minus_visible": [0, 0, 0],
       "reach": {"video": "8KP", "frame": 5464, "pts_s": 182.316, "px": 81, "px_per_m": 48.0, "m": 1.6875, "metric": "belt to high fist Y"},
       "cue": {"video": "8KP", "frame": 5461, "pts_s": 182.216, "event": "third score motion, low flare at 5462"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3315,7 +3315,7 @@
       "delta_code_minus_visible": [3, -4, 3],
       "reach": {"video": "KYn", "frame": 529, "pts_s": 17.651, "px": 48, "px_per_m": 54.5215, "m": 0.8804, "metric": "belt to flash X"},
       "cue": {"video": "KYn", "frame": 529, "pts_s": 17.651, "event": "first flare"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3344,7 +3344,7 @@
       "delta_code_minus_visible": [0, 0, 0],
       "reach": {"video": "KYn", "frame": 541, "pts_s": 18.051, "px": 58, "px_per_m": 55.4781, "m": 1.0455, "metric": "belt to wrist X"},
       "cue": {"video": "KYn", "frame": 540, "pts_s": 18.018, "event": "health shifts"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3373,7 +3373,7 @@
       "delta_code_minus_visible": [0, 0, 0],
       "reach": {"video": "KYn", "frame": 549, "pts_s": 18.318, "px": 46, "px_per_m": 55.4781, "m": 0.8292, "metric": "belt to flash X"},
       "cue": {"video": "KYn", "frame": 548, "pts_s": 18.285, "event": "chest reach, flash at 549"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3402,7 +3402,7 @@
       "delta_code_minus_visible": [0, 0, 0],
       "reach": {"video": "KYn", "frame": 560, "pts_s": 18.685, "px": 45, "px_per_m": 55.4781, "m": 0.8111, "metric": "belt to flare X"},
       "cue": {"video": "KYn", "frame": 558, "pts_s": 18.619, "event": "health changes, flare at 560"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3431,7 +3431,7 @@
       "delta_code_minus_visible": [-7, 5, 1],
       "reach": {"video": "rAC", "frame": 2498, "pts_s": 41.674967, "px": 57, "px_per_m": 90.6192, "m": 0.629, "metric": "belt to fist X"},
       "cue": {"video": "rAC", "frame": 2496, "pts_s": 41.6416, "event": "split, fist near disc"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3461,7 +3461,7 @@
       "delta_code_minus_visible": [-7, -1, -13],
       "reach": {"video": "qDT", "frame": 3054, "pts_s": 50.9, "px": 67, "px_per_m": 88.6684, "m": 0.7556, "metric": "belt to toe X"},
       "cue": {"video": "qDT", "frame": 3053, "pts_s": 50.883333, "event": "same target as fly"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3499,7 +3499,7 @@
         "metric": "belt to core X at detachment"
       },
       "cue": {"video": "rAC", "frame": 9510, "pts_s": 158.6585, "event": "clear gap, last overlap 9509"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3537,7 +3537,7 @@
         "metric": "belt gap X before flare"
       },
       "cue": {"video": "qDT", "frame": 20163, "pts_s": 336.05, "event": "victim flash four ticks after hands reach floor"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3574,7 +3574,7 @@
         "metric": "belt to bright leading region X"
       },
       "cue": {"video": "qDT", "frame": 19148, "pts_s": 319.133333, "event": "burst after disk starts breaking"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3611,7 +3611,7 @@
         "metric": "belt to low end X"
       },
       "cue": {"video": "rAC", "frame": 4721, "pts_s": 78.762022, "event": "flare after foot crossing at 4717–18"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3674,7 +3674,7 @@
       "delta_code_minus_visible": null,
       "reach": {"video": "I7P", "frame": 458, "pts_s": 15.282, "px": 73, "px_per_m": 88.3235, "m": 0.8265, "metric": "belt to free cap X"},
       "cue": {"video": "I7P", "frame": 459, "pts_s": 15.315, "event": "cap crest three pictures after grip crest"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3711,7 +3711,7 @@
         "metric": "belt to snout X"
       },
       "cue": {"video": "n7a", "frame": 84306, "pts_s": 1406.5051, "event": "fork overhead, snout down"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3748,7 +3748,7 @@
         "metric": "belt to pot center X"
       },
       "cue": {"video": "qDT", "frame": 6673, "pts_s": 111.216667, "event": "clear gap after last overlap at 6672"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3778,7 +3778,7 @@
       "delta_code_minus_visible": null,
       "reach": null,
       "cue": null,
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3812,7 +3812,7 @@
         "metric": "belt to shaft end X"
       },
       "cue": {"video": "qDT", "frame": 7290, "pts_s": 121.5, "event": "clear gap, ambiguous flare at 7287"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -3850,7 +3850,7 @@
         "metric": "belt to detached star Y"
       },
       "cue": {"video": "Q6n", "frame": 3370, "pts_s": 112.333333, "event": "separate star above hat, hand still glints"},
-      "console": {
+      "reference": {
         "input_startup_ticks": null,
         "damage_active_ticks": null,
         "actionable_recovery_ticks": null,
@@ -4811,7 +4811,7 @@
         "shell_proxy": {"shape": "capsule", "radius_m": 0.1941, "total_height_m": 0.4471},
         "span_width_px": [76, 66],
         "segment": "crown to neck without beard or side tufts",
-        "ps3_shape": null
+        "reference_shape": null
       },
       "Torso": {
         "code": {"shape": "capsule", "radius_m": 0.1319, "total_height_m": 0.3501},
@@ -4819,7 +4819,7 @@
         "shell_proxy": {"shape": "capsule", "radius_m": 0.1647, "total_height_m": 0.4118},
         "span_width_px": [70, 56],
         "segment": "shoulder line to sash",
-        "ps3_shape": null
+        "reference_shape": null
       },
       "Pelvis": {
         "code": {"shape": "capsule", "radius_m": 0.0812, "total_height_m": 0.2081},
@@ -4827,7 +4827,7 @@
         "shell_proxy": {"shape": "capsule", "radius_m": 0.1588, "total_height_m": 0.2},
         "span_width_px": [34, 54],
         "segment": "waist to leg split, includes cloth",
-        "ps3_shape": null
+        "reference_shape": null
       },
       "UpperArm": {
         "code": {"shape": "capsule", "radius_m": 0.0507, "total_height_m": 0.203},
@@ -4835,7 +4835,7 @@
         "shell_proxy": {"shape": "capsule", "radius_m": 0.0588, "total_height_m": 0.2176},
         "span_width_px": [37, 20],
         "segment": "rightward sleeve to elbow",
-        "ps3_shape": null
+        "reference_shape": null
       },
       "LowerArm": {
         "code": {"shape": "capsule", "radius_m": 0.0812, "total_height_m": 0.4313},
@@ -4843,7 +4843,7 @@
         "shell_proxy": {"shape": "capsule", "radius_m": 0.0765, "total_height_m": 0.4588},
         "span_width_px": [78, 26],
         "segment": "elbow to far end of crossed fist, depth uncertain",
-        "ps3_shape": null
+        "reference_shape": null
       },
       "Thigh": {
         "code": {"shape": "capsule", "radius_m": 0.071, "total_height_m": 0.3248},
@@ -4851,7 +4851,7 @@
         "shell_proxy": {"shape": "capsule", "radius_m": 0.0765, "total_height_m": 0.3},
         "span_width_px": [51, 26],
         "segment": "crotch to bent knee, pants",
-        "ps3_shape": null
+        "reference_shape": null
       },
       "Shin": {
         "code": {"shape": "capsule", "radius_m": 0.071, "total_height_m": 0.543},
@@ -4859,7 +4859,7 @@
         "shell_proxy": {"shape": "capsule", "radius_m": 0.0382, "total_height_m": 0.4235},
         "span_width_px": [72, 13],
         "segment": "knee to near sole, narrow bare shin width",
-        "ps3_shape": null
+        "reference_shape": null
       }
     },
     "profiles": {
@@ -4982,7 +4982,7 @@
         "deflection": "passive solver, no explicit velocity reversal on prop guard",
         "mode_managed": "bypasses normal processing, check mode rules separately"
       },
-      "unresolved": "console speed, deflection, stun, self-hit, damage and disarm thresholds"
+      "unresolved": "Reference speed, deflection, stun, self-hit, damage and disarm thresholds"
     },
     "fracture": {
       "observed": [
@@ -5008,7 +5008,7 @@
         "mass_kg": {"clay_pot": 0.65, "gold_pot": 0.65, "crate": 0.85},
         "method": "sum absolute normal impulses per integration step, ignore below mass times 0.8, strongest contact chooses recipient. Deferred one-shot shatter after resolve guards."
       },
-      "unresolved": "Individual console material thresholds"
+      "unresolved": "Individual reference material thresholds"
     },
     "pot_vs_pot": {
       "observed": [
@@ -5252,7 +5252,7 @@
           "city_park": [7, -2]
         }
       },
-      "unresolved": "All console trigger shapes, damage and kill planes. Exports do not prove runtime activation."
+      "unresolved": "All reference trigger shapes, damage and kill planes. Exports do not prove runtime activation."
     },
     "guard": {
       "observed": [
@@ -5294,7 +5294,7 @@
         "counter_mps": 2.465,
         "ball": "early guard reverses integrated velocity and transfers owner. Other ball hits recheck attacker direction."
       },
-      "unresolved": "console parry and guard vulnerability frames, arc width, chip and stun",
+      "unresolved": "Reference parry and guard vulnerability frames, arc width, chip and stun",
       "dodgeball_marker_gap_px": [[2752, 85], [2754, 54], [2755, 52], [2756, 59], [2760, 79]],
       "pose_only_active_ticks": [[6, 8], [50, 53]]
     },
@@ -5346,7 +5346,7 @@
         "getup_ticks": {"prone": 30, "supine": 51, "supine_move": 35},
         "launch_clock": "73 until grounded descending at >=76 then 103 to exit 139"
       },
-      "unresolved": "No single console knockdown or actionability threshold"
+      "unresolved": "No single reference knockdown or actionability threshold"
     },
     "body_spacing": {
       "observed": [
@@ -5530,7 +5530,7 @@
           "normal_Ns": [0, 3.59, 3.6, 3.61, 7.19, 7.2, 7.21]
         },
         "cases": 1512,
-        "oracle": "For isolated _resolve with valid source, unblocked live target and no prior hits, active relative speed >=3 scores once. For pot and crate compare injected impulse to own threshold. For nonfighter pairs log solver outcome, skip console assertions."
+        "oracle": "For isolated _resolve with valid source, unblocked live target and no prior hits, active relative speed >=3 scores once. For pot and crate compare injected impulse to own threshold. For nonfighter pairs log solver outcome, skip reference assertions."
       },
       {
         "id": "deck",

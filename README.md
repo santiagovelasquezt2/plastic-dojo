@@ -43,7 +43,7 @@ Plug in PlayStation 5 DualSense, Xbox, or Switch controllers alongside a keyboar
   - **Dodgeball:** Grab and rocket the ball across the arena for 5-point knockouts—time a guard to deflect it and flip possession.
 - **Eight Interactive Arenas:** *Whale Restaurant*, *Lion Temple*, *Glade*, *Staring Forest*, *Village*, *City Park*, *Windmill*, and *Ninja Hideout*—featuring multi-tier ledges, moving windmill sails, swinging temple hazards, waterfront docks, and dynamic per-stage music.
 - **Weapons, Props & Chi Powers:** Pick up and swing or throw Bo Staves, Nunchaku, Shuriken, Clay & Gold Pots, Crates, Fish, and healing Noodles. Build up to five Chi orbs to unleash **Firefly** dashes, charged **Lightning Balls**, **Ground Slams**, or **Meditate** to recover health.
-- **Solo Mode & Character Editor:** Learn the ropes in the interactive **Tutorial**, chase Bronze through Plastic medals across **8 timed solo challenges** (*Survival*, *Sharpshooter*, *Capture the Fish*, *Acrobatics*, *King of the Hill*, *Way of the Firefly*, *Cleaning Up*, and *Kung Fu Juggling*), and build custom fighters across 7 part categories saved in 5 local slots.
+- **Solo Mode & Character Editor:** Learn the ropes in the interactive **Tutorial**, chase Bronze through Plastic medals across **8 timed solo challenges** (*Survival*, *Sharpshooter*, *Capture the Fish*, *Acrobatics*, *King of the Hill*, *Way of the Firefly*, *Cleaning Up*, and *Dojo Juggling*), and build custom fighters across 7 part categories saved in 5 local slots.
 - **Drop-In Controllers & Smart CPU Bots:** Mix DualSense, DualShock 4, Xbox, Switch Pro, and keyboard seats seamlessly with automatic per-player button glyphs, two-motor rumble, TV safe-area adjustment, and 5 CPU difficulty tiers (*Easy*, *Medium*, *Hard*, *Expert*, *Master*).
 
 ## Getting Started
@@ -208,7 +208,7 @@ Run the full headless verification gate with [`check.sh`](check.sh):
 `check.sh` runs:
 1. A clean headless asset import (`./play.sh --headless --import`).
 2. A main scene startup smoke check (`./play.sh --headless --quit-after 8`).
-3. Every `*_test.gd` suite under [`game/tests/`](game/tests/) (covering active-ragdoll physics, combat, weapons, stage hazards, modes, bot AI, camera framing, audio, UI, and controller routing) at **both 60 Hz and 120 Hz** fixed frame rates, writing per-suite logs to a printed temporary directory.
+3. Every `*_test.gd` suite under [`game/tests/`](game/tests/) (covering active-ragdoll physics, combat, weapons, stage hazards, modes, bot AI, camera framing, audio, UI, and controller routing) at **both 60 Hz and 120 Hz** fixed frame rates, writing per-suite logs to a temporary directory (cleaned up on pass unless `KEEP_LOGS=1`, and preserved on failure).
 
 To run an individual test suite directly:
 

@@ -28,7 +28,7 @@ const KICK_LEAD_MS := 90.0
 const THROW_LEAD_MS := 86.0
 const HEAVY_LEAD_MS := 66.0
 const ROOM := &"Dojo SFX room"
-# Exact external keys from events_voice_ui.json. Avoid sending unrelated names
+# Exact external voice/UI keys matching voice_manifest.json. Avoid sending unrelated names
 # to optional nodes or making this bank depend on another lane's assets.
 const VOICE_KEYS := [
 	"promo.credit", "promo.claim", "promo.echo", "promo.challenge", "promo.elastic", "promo.laugh",

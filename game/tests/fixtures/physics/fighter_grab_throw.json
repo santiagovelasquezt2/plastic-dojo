@@ -48,7 +48,7 @@
     "pixel_axes": "right, down in reference frame. source_px = scale * registered_px + offset_xy.",
     "timing": "60 Hz equivalents. Visual events only.",
     "delta": "observed minus stated static comparator. Null for unmatched quantities. No simulation results.",
-    "tolerance": "Absolute replay screening margins, not console parameters or statistical confidence. See study for rationale. Lower bounds are one-sided.",
+    "tolerance": "Absolute replay screening margins, not reference parameters or statistical confidence. See study for rationale. Lower bounds are one-sided.",
     "proxy": "H/R/U use midpoint of head and belt. D uses red costume centroid. G carrier belt. C uses staff-relative belt x."
   },
   "tracks": {
