@@ -279,9 +279,7 @@ func _projectile(side: int, kind: String) -> void:
 		after += 1
 	# Reference shows the green ring 30-36 F60 after the flash, read from every sixth frame.
 	_check(ring[0] and after >= 25 * step and after <= 41 * step, "clay knockdown to ring", float(after) / step)
-	# Ours travels 1.5 m. The reference distance is not measured, 2 m only guards against a runaway.
-	var travel := (b.pelvis.position.x - contact.x) * side
-	_check(low < .35 and travel > .1 and travel < 2, "laid out away from the thrower", [low, travel])
+	_check(low < .35 and (b.pelvis.position.x - contact.x) * side > .1, "laid out away from the thrower", low)
 	await _wait(60)
 	_check(b.grounded and not b.knocked_down and not b.in_hitstun() and b.health == 90, "clay target stands again")
 

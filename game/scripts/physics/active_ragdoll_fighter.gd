@@ -39,12 +39,9 @@ const WALK := 2.25 * H
 const WALL_SLIDE_SPEED := 2.0 * H
 const CARRY_SPEED := 3.84
 const CARRY_LIFT_TICKS := 13
-# Carried sweep, in ticks after the load meets the floor (bYC 14217-14229 and 13380-13387).
-# It lands on its back, head to the carrier, is upright at 4 and over the shoulder at 12.
-const SWEEP_TILT := Vector2(2, 15) # Aimed upright until the first, level again at the second.
-const SWEEP_RISE := 18.0
-const SWEEP_TURN := Vector3(1200, 65, 3000) # Stiffness, damping, limit in rad/s2.
-const SWEEP_REACH := 9.0 # Ticks after the kick when it comes up without having met a floor.
+# bYC 14221-14229: upright 4 ticks after contact, head level with the carrier's at 12.
+const SWEEP_TURN := Vector2(10, 16)
+const SWEEP_LIFT := Vector2(11, 18)
 const CARRY_LEAD := deg_to_rad(75)
 const ARM_UPPER := 37.5 * PX
 const ARM_LOWER := 63.7 * PX
@@ -211,18 +208,12 @@ var _diagonal_hold := false
 var _grab_clock := 0.0
 var _escape_meter := 0.0
 var _flail_time := 0.0
-var _thrash := 0.0 # 1 on every escape input, then fades. A captive that does not struggle hangs limp.
-var _thrash_meter := 0.0
-var _braced := false # In the carrier's sweep it tenses up, and goes limp as soon as that ends.
-const LIMP_DAMP := 50.0 # per second. Without it the hanging legs swing and tip the load.
-const BRACE_DAMP := 80.0 # A tense body turns as one piece. Undamped, a sweep winds the pelvis up against its joint stops.
 var _buffered_throw := Vector3.INF
 var _buffered_load: Node  # the body or item that throw was pressed for
 var _scooping := false  # this grab goes for something on the floor
 var _scoop := 0.0
 var _scoop_clock := 0.0
 var _held_swing := -1.0
-var _since_floor := 0.0 # Ticks since the load met the floor.
 var _swept := false # The hold has had its carried sweep.
 var _swing_hit := false
 var _action_tick := 0.0
@@ -534,10 +525,6 @@ class Link extends RigidBody3D:
 					pose.origin += delta
 				else:
 					pose.origin += _safe_shift(state, pose, delta)
-			elif knee and fighter.grounded:
-				# A folded shin under a thrown body that lies down was pressed
-				# through the floor. Only lift it out, without closing the joint.
-				pose.origin += _safe_shift(state, pose, Vector3.ZERO)
 			state.transform = pose
 
 	# A swept captive has no floor to lean on, so a stop must not turn it. Share the
@@ -1259,11 +1246,6 @@ func _physics_process(dt: float) -> void:
 	_stick_tick(dt)
 	if is_instance_valid(held_by):
 		_flail_time += dt
-		# It also braces while it is swept (14217-14227) or thrown.
-		_braced = held_by._held_swing >= 0
-		var stirred := _escape_meter > _thrash_meter or held_by.action == &"throw"
-		_thrash = 1.0 if stirred else maxf(0, _thrash - dt * 2)
-		_thrash_meter = _escape_meter
 		if _escape_meter >= 0.99999:
 			var carrier := held_by
 			carrier._drop()
@@ -1591,7 +1573,6 @@ func _start(move: StringName, dt: float) -> void:
 		if carrying and move == &"kick" and grounded and _grab_clock >= 48 and _held_swing < 0:
 			spawn_shield = 0.0
 			_held_swing = 0
-			_since_floor = 0
 			_swept = true
 			_swing_hit = false
 			return
@@ -2165,9 +2146,6 @@ func _contact() -> void:
 				other.held_by = self
 				other._escape_meter = 0
 				other._flail_time = 0
-				other._thrash = 0
-				other._braced = false
-				other._thrash_meter = 0
 				other.knocked_down = false
 				if overhead_grab:
 					_lift_time = 0
@@ -2551,13 +2529,6 @@ func _tumble(spin: float) -> void:
 		part.apply_central_impulse(Vector3.BACK.cross(r) * spin * part.mass)
 
 
-## Adds a rigid turn about the centre of mass, spin in rad/s. No net push.
-func _turn_body(spin: float) -> void:
-	_tumble(spin)
-	for part in _parts:
-		part.apply_torque_impulse(Vector3.BACK * part.inertia.z * spin)
-
-
 func _wall_contact(dt: float) -> void:
 	thrown_age = minf(thrown_age + dt, 99.0)
 	_thrown_timer -= dt
@@ -2913,16 +2884,13 @@ func _passive(dt: float, struggle := 0.0) -> void:
 	if knocked_down and direction_track and direction_track.pose:
 		targets = direction_track.pose
 	var strength := _motor_strength()
-	var tense := 1.0 if _braced else _thrash
-	if struggle > 0 and not _braced:
-		tense = maxf(tense, held_by._load.mix) # The stick hold is tuned with loose, kicking legs.
 	var curl := _motion and _motion.clip == Motion.FLOP and (_roll_return or absf(_slide_speed) > FAST_SWEEP)
 	var flop_tuck := _motion and _motion.clip == Motion.FLOP and not curl and not _throw_flight and not _wall_slammed and not direction_track
 	var launch_tuck := knocked_down and _hit_state == HitTier.LAUNCH and _flight == Combat.Flight.FREE
 	for i in range(1, _parts.size()):
 		if i == 1 and not (curl and _step_into_hit > 0):
 			continue
-		if i in [5, 9] and not curl and not flop_tuck and not (struggle > 0 and tense < 1):
+		if i in [5, 9] and not curl and not flop_tuck:
 			continue
 		var b := _parts[i]
 		var p := _parents[i]
@@ -2990,32 +2958,11 @@ func _passive(dt: float, struggle := 0.0) -> void:
 		if strength < 1:
 			k = strength
 		var delta := deg_to_rad(target * facing) - angle_difference(parent.rotation.z, b.rotation.z)
-		if struggle > 0:
-			# bYC 13332-13376: a captive that gives no input hangs still, legs down.
-			delta = 0.0 if i in [5, 9] else delta * tense
 		var speed := b.angular_velocity.z - parent.angular_velocity.z
 		var torque := delta * 1150 * k - speed * (1.3 if knee else 0.8) * sqrt(1150 * k)
-		if struggle > 0:
-			torque = torque * float(not i in [5, 9]) - speed * LIMP_DAMP * (1 - tense) * float(not held_by._swept)
 		var impulse := Vector3.BACK * torque * dt / (1.0 / b.inertia.z + 1.0 / parent.inertia.z)
 		b.apply_torque_impulse(impulse)
 		parent.apply_torque_impulse(-impulse)
-	if struggle > 0 and held_by._swept:
-		_settle_spin(1 - exp(-dt * (BRACE_DAMP if _braced else LIMP_DAMP * (1 - tense))))
-
-
-# Pull every part towards the spin of the whole body. Joint by joint, the three
-# joints on the light pelvis together overshoot at 60 Hz. A hold without a sweep is
-# never that fast, and keeps the joint damping its throws were matched with.
-func _settle_spin(share: float) -> void:
-	var spin := 0.0
-	var inertia := 0.0
-	for part in _parts:
-		spin += part.angular_velocity.z * part.inertia.z
-		inertia += part.inertia.z
-	spin /= inertia
-	for part in _parts:
-		part.apply_torque_impulse(Vector3.BACK * part.inertia.z * (spin - part.angular_velocity.z) * share)
 
 
 func _clear_sweep() -> void:
@@ -3139,9 +3086,9 @@ func _carry(dt: float) -> void:
 		offset.y -= down * .77 * smoothstep(12, 20, frame)
 		pitch = 90 + 14 * draw - (17 + down * 62) * cast
 	elif swing:
-		var amount := _sweep_depth()
+		var amount := _sweep_depth(SWEEP_LIFT)
 		offset = offset.lerp(Vector2(.78, _ground_y - pelvis.global_position.y - .1), amount)
-		pitch -= 100 * float(_since_floor > 0) * (1 - smoothstep(SWEEP_TILT.x, SWEEP_TILT.y, _since_floor))
+		pitch -= 180 * _sweep_depth(SWEEP_TURN)
 	elif _grab_clock >= 18:
 		var fold := smoothstep(17, 23, _grab_clock) * (1 - smoothstep(24, 34, _grab_clock))
 		offset += Vector2(.16, -.11) * fold
@@ -3201,15 +3148,8 @@ func _carry(dt: float) -> void:
 	carrying._push(step)
 	var correction := (desired - axis) * 530 - (head.linear_velocity - belt.linear_velocity) * 29
 	var couple := correction.limit_length(270) * (1 - mix) * dt / (1.0 / head.mass + 1.0 / belt.mass)
-	# Pushing the light head alone only bends the neck, so a sweep turns the whole
-	# load up from the floor and then hands over to the steady hold.
-	var whip := float(swing and _since_floor > 0) * (1 - smoothstep(SWEEP_TILT.y, SWEEP_RISE, _since_floor))
-	if whip > 0:
-		var spin := axis.cross(head.linear_velocity - belt.linear_velocity).z / axis.length_squared()
-		var turn := (aim - tilt) * SWEEP_TURN.x - spin * SWEEP_TURN.y
-		carrying._turn_body(clampf(turn, -SWEEP_TURN.z, SWEEP_TURN.z) * whip * dt)
-	head.apply_central_impulse(couple * (1 - whip))
-	belt.apply_central_impulse(-couple * (1 - whip))
+	head.apply_central_impulse(couple)
+	belt.apply_central_impulse(-couple)
 	if mix > 0:
 		_turn_load(twist, mix, dt)
 		_brake_load(dt)
@@ -3221,15 +3161,13 @@ func _carry(dt: float) -> void:
 		if not _swing_hit:
 			_check_held_impact()
 		_held_swing += dt * 60
-		if _swing_hit or _held_swing > SWEEP_REACH:
-			_since_floor += dt * 60
-		if _since_floor >= SWEEP_RISE:
+		if _held_swing >= 22:
 			_held_swing = -1
 
 
-## How far a carried sweep is down: 0 overhead, 1 at the floor.
-func _sweep_depth() -> float:
-	return smoothstep(0, 5, _held_swing) * pow(1 - clampf(_since_floor / SWEEP_RISE, 0, 1), 2.2)
+## How far a carried sweep is down: 0 overhead, 1 at the floor. back: ticks in which it returns.
+func _sweep_depth(back: Vector2) -> float:
+	return smoothstep(0, 5, _held_swing) * (1 - smoothstep(back.x, back.y, _held_swing))
 
 
 ## Contacts of a stick-driven load with the floor, walls and rivals. Damage
@@ -3292,10 +3230,9 @@ func _take_slam(source: ActiveRagdollFighter, amount: int) -> void:
 		source._drop()
 
 
-## True while a carrier's right stick swings this body. A kick sweep takes over from the stick, and a stick
-## that was let go hands back halfway: its last few percent hold nothing, but kept the plain hold's rules off.
+## True while a carrier's right stick swings this body.
 func _stick_held() -> bool:
-	return is_instance_valid(held_by) and held_by.carrying == self and held_by._load.mix > .5 and held_by._held_swing < 0
+	return is_instance_valid(held_by) and held_by.carrying == self and held_by._load.mix > 0
 
 
 ## Turn the held trunk as one piece about its own centre. A couple on the head
@@ -4217,7 +4154,7 @@ func _pose() -> Array[float]:
 		var t := _motion.tick
 		var fold := smoothstep(14, 21, t) * (1 - smoothstep(23, 33, t))
 		var press := smoothstep(12, 19, t)
-		var sweep := _sweep_depth()
+		var sweep := _sweep_depth(SWEEP_LIFT)
 		lean = -7 - 60 * fold - 25 * sweep
 		head = -3 - 22 * fold
 		rear_upper = lerpf(80, 135, press) - 58 * fold - 115 * sweep
