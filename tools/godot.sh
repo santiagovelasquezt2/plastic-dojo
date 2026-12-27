@@ -19,6 +19,9 @@ esac
 name=Godot_v${version}_$build
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/plastic-dojo
 GODOT_BIN=$cache/$name/$name
+if [[ $build == *.exe ]]; then
+  GODOT_BIN=$cache/$name/${name%.exe}_console.exe
+fi
 if [[ $build == macos.* ]]; then
   GODOT_BIN=$cache/$name/Godot.app/Contents/MacOS/Godot
 fi
@@ -34,8 +37,11 @@ if [[ ! -x "$GODOT_BIN" ]]; then
     url=https://github.com/godotengine/godot-builds/releases/download/$version/$name.zip
     if command -v curl >/dev/null; then
       curl -q --fail --location --proto '=https' --retry 2 --silent --show-error "$url" -o "$zip"
-    else
+    elif command -v wget >/dev/null; then
       wget --no-config --https-only --tries=3 -nv -O "$zip" "$url"
+    else
+      echo "Need curl or wget to fetch Godot, or set GODOT_BIN." >&2
+      exit 1
     fi
     if command -v sha512sum >/dev/null; then
       digest=$(sha512sum < "$zip")
@@ -51,8 +57,10 @@ if [[ ! -x "$GODOT_BIN" ]]; then
     case "$build" in
       macos.*) ditto -x -k "$zip" "$stage/$name" ;;
       *.exe) "$(cygpath -S)/tar.exe" -xf "$zip" -C "$stage/$name" ;;
-      *) unzip -q "$zip" -d "$stage/$name"
-         chmod +x "$stage/$name/$name" ;;
+      # Each pinned Linux archive contains one deflated executable.
+      linux.*)
+        gzip -dc "$zip" > "$stage/$name/$name"
+        chmod +x "$stage/$name/$name" ;;
     esac
     if [[ ! -x "$stage/${GODOT_BIN#"$cache/"}" ]]; then
       echo "Missing executable in $name.zip" >&2

@@ -34,12 +34,12 @@ for option in "$@"; do
 done
 # A fresh checkout needs both the imported resources and global class cache.
 stamp=game/.godot/plastic-dojo-import
-revision=$(git rev-parse HEAD 2>/dev/null || echo unpacked)
+revision=$(git rev-parse --verify HEAD:game 2>/dev/null || echo unpacked)
 if $import_only || [[ ! -d game/.godot/imported || ! -s game/.godot/global_script_class_cache.cfg ||
                      ! -f $stamp || $(cat "$stamp") != "$revision" ]]; then
   echo "Importing Plastic Dojo..." >&2
   rm -f "$stamp"
-  log=$(mktemp)
+  log=$(mktemp "${TMPDIR:-/tmp}/dojo-import.XXXXXXXX")
   trap 'rm -f "$log"' EXIT
   import_args=(--headless --import)
   if $import_only; then
