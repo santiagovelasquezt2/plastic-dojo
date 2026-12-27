@@ -1,6 +1,19 @@
-<div align="center">
-
 # Plastic Dojo
+
+## Play
+
+```sh
+git clone --depth 1 https://github.com/santiagovelasquezt2/plastic-dojo.git
+cd plastic-dojo
+```
+
+Run **`./play.sh`** on macOS or Linux, or **`.\play.cmd`** on Windows (Git for Windows, PowerShell or cmd).
+
+Press **Enter** to join. Use **arrows** and **Enter** to choose a mode and fighter, **Esc** to go back. **WASD** moves and aims, **W** jumps, **F** punches, **G** kicks, **H** grabs and **R** blocks. [All controls](#controls)
+
+The first run downloads official Godot 4.8 stable, checks its SHA-512 digest and imports the game. Leave the terminal open while it works. No global install. For a machine without a display, use `./play.sh --headless --verbose --quit-after 8` (Windows `.\play.cmd --headless --verbose --quit-after 8`).
+
+<div align="center">
 
 **An articulated-ragdoll martial arts party brawler built with Godot 4.8 and Jolt Physics.**
 
@@ -46,29 +59,11 @@ Plug in PlayStation 5 DualSense, Xbox, or Switch controllers alongside a keyboar
 - **Solo Mode & Character Editor:** Learn the ropes in the interactive **Tutorial**, chase Bronze through Plastic medals across **8 timed solo challenges** (*Survival*, *Sharpshooter*, *Capture the Fish*, *Acrobatics*, *King of the Hill*, *Way of the Firefly*, *Cleaning Up*, and *Dojo Juggling*), and build custom fighters across 7 part categories saved in 5 local slots.
 - **Drop-In Controllers & Smart CPU Bots:** Mix DualSense, DualShock 4, Xbox, Switch Pro, and keyboard seats seamlessly with automatic per-player button glyphs, two-motor rumble, TV safe-area adjustment, and 5 CPU difficulty tiers (*Easy*, *Medium*, *Hard*, *Expert*, *Master*).
 
-## Getting Started
+## Launch options
 
-### Prerequisites
+The launcher targets x86-64 and ARM64 desktops. Use a graphics driver that supports Godot Forward+. Linux uses Bash, curl, sha512sum and unzip. macOS uses built-in tools. On Windows 10/11 use Git for Windows with Git on PATH. Substitute `.\play.cmd` for `./play.sh` in the examples below.
 
-- **[Godot Engine 4.8](https://godotengine.org/)** (Standard build with Forward+ / Jolt Physics support)
-- **macOS** or **Linux** with Bash for [`play.sh`](play.sh) and [`check.sh`](check.sh) (on Windows, open [`game/project.godot`](game/project.godot) directly in Godot 4.8)
-
-### Clone, Import, and Play
-
-```sh
-git clone https://github.com/santiagovelasquezt2/plastic-dojo.git
-cd plastic-dojo
-
-# If Godot 4.8 is not on your PATH, point GODOT_BIN to the binary.
-# macOS example:
-export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
-
-# Import project assets once on a fresh clone (and after pulling updates)
-./play.sh --headless --import
-
-# Launch Plastic Dojo
-./play.sh
-```
+The engine is cached under `~/.cache/plastic-dojo` (or `$XDG_CACHE_HOME/plastic-dojo`). Repeat launches work offline. To use your own Godot 4.8 executable instead, set `GODOT_BIN` to its path. The launcher imports again when the checkout revision changes. After local asset edits, force a refresh with `./play.sh --headless --import`.
 
 ### Couch / TV Mode
 
@@ -173,8 +168,10 @@ overscan_step=2
 ```text
 plastic-dojo/
 ├── play.sh                       # Godot 4.8 launcher & argument wrapper
+├── play.cmd                      # Windows entry point via Git for Windows
+├── tools/                        # Engine bootstrap and pinned SHA-512 hashes
 ├── check.sh                      # Headless import, boot & full test suite runner (60 Hz & 120 Hz)
-├── LICENSE                       # License placeholder (pending selection before public release)
+├── LICENSE                       # MIT license
 ├── docs/
 │   ├── MAC_CONTROLLER_SETUP.md   # macOS Bluetooth / USB-C controller & TV setup guide
 │   └── screenshots/              # In-game screenshots
@@ -206,7 +203,7 @@ Run the full headless verification gate with [`check.sh`](check.sh):
 ```
 
 `check.sh` runs:
-1. A clean headless asset import (`./play.sh --headless --import`).
+1. A headless asset import (`./play.sh --headless --import`).
 2. A main scene startup smoke check (`./play.sh --headless --quit-after 8`).
 3. Every `*_test.gd` suite under [`game/tests/`](game/tests/) (covering active-ragdoll physics, combat, weapons, stage hazards, modes, bot AI, camera framing, audio, UI, and controller routing) at **both 60 Hz and 120 Hz** fixed frame rates, writing per-suite logs to a temporary directory (cleaned up on pass unless `KEEP_LOGS=1`, and preserved on failure).
 
@@ -220,4 +217,4 @@ To run an individual test suite directly:
 
 Copyright (c) 2026 Santiago Velasquez.
 
-A license has not yet been selected for this repository. Until [`LICENSE`](LICENSE) is replaced with a final license text prior to public release, all rights are reserved.
+Released under the [MIT License](LICENSE).
