@@ -151,10 +151,12 @@ func _ready() -> void:
 	camera.far = 1000
 	_tiles.add_child(camera)
 	$Grid.texture = _tiles.get_texture()
-	if FileAccess.file_exists(save_path) and _file.load(save_path) == OK:
-		var last: Variant = _file.get_value("editor", "slot", 0)
-		if last is int and last >= 0 and last < Parts.PRESETS.size():
-			slot = last
+	if FileAccess.file_exists(save_path):
+		var probe := FileAccess.open(save_path, FileAccess.READ)
+		if probe and probe.get_length() <= Slots.MAX_BYTES and _file.load(save_path) == OK:
+			var last: Variant = _file.get_value("editor", "slot", 0)
+			if last is int and last >= 0 and last < Parts.PRESETS.size():
+				slot = last
 	load_preset(slot)
 	if start_in_slots:
 		show_slots()

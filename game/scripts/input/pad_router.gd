@@ -23,6 +23,7 @@ var overscan := 2:
 const Actions := preload("res://scripts/input/input_actions.gd")
 const Device := preload("res://scripts/input/pad_device.gd")
 const SETTINGS := "user://input.cfg"
+const SETTINGS_MAX_BYTES := 65536
 # Weak motor, strong motor, seconds.
 const RUMBLE := {
 	&"hit": Vector3(.42, .18, .08), &"big_hit": Vector3(.56, .66, .15),
@@ -787,27 +788,56 @@ func solo_command(event: InputEvent, reviewing: bool) -> StringName:
 	return action if action in Actions.COMBAT else &""
 
 
+static func _readable_config(path: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	return file != null and file.get_length() <= SETTINGS_MAX_BYTES
+
+
 func load_settings(path := SETTINGS) -> void:
 	var config := ConfigFile.new()
-	var error := config.load(path)
-	overscan = int(config.get_value("input", "overscan_step", 2))
-	swap_confirm_back = config.get_value("input", "swap_confirm_back", false)
-	rumble_enabled = config.get_value("input", "rumble", true)
-	rumble_intensity = float(config.get_value("input", "rumble_intensity", 1.0))
-	deadzone = DEADZONES.find(config.get_value("input", "deadzone", "Default"))
+	var error: Error = ERR_FILE_NOT_FOUND
+	if FileAccess.file_exists(path):
+		error = config.load(path) if _readable_config(path) else ERR_FILE_CORRUPT
+	var raw_overscan: Variant = config.get_value("input", "overscan_step", 2)
+	if raw_overscan is int:
+		overscan = raw_overscan
+	elif raw_overscan is float and is_finite(raw_overscan) and raw_overscan == floorf(raw_overscan):
+		overscan = int(raw_overscan)
+	else:
+		overscan = 2
+	var raw_swap: Variant = config.get_value("input", "swap_confirm_back", false)
+	swap_confirm_back = raw_swap if raw_swap is bool else false
+	var raw_rumble: Variant = config.get_value("input", "rumble", true)
+	rumble_enabled = raw_rumble if raw_rumble is bool else true
+	var raw_intensity: Variant = config.get_value("input", "rumble_intensity", 1.0)
+	if (raw_intensity is float or raw_intensity is int) and is_finite(float(raw_intensity)):
+		rumble_intensity = float(raw_intensity)
+	else:
+		rumble_intensity = 1.0
+	var raw_deadzone: Variant = config.get_value("input", "deadzone", "Default")
+	deadzone = maxi(0, DEADZONES.find(raw_deadzone)) if raw_deadzone is String else 0
 	if error == ERR_FILE_NOT_FOUND:
 		save_settings(path)
 
 
 func save_settings(path := SETTINGS) -> Error:
 	var config := ConfigFile.new()
-	config.load(path) # Preserve other sections.
+	if FileAccess.file_exists(path) and _readable_config(path):
+		config.load(path) # Preserve other sections.
 	config.set_value("input", "overscan_step", overscan)
 	config.set_value("input", "swap_confirm_back", swap_confirm_back)
 	config.set_value("input", "rumble", rumble_enabled)
 	config.set_value("input", "rumble_intensity", rumble_intensity)
 	config.set_value("input", "deadzone", DEADZONES[deadzone])
-	return config.save(path)
+	var target := ProjectSettings.globalize_path(path)
+	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
+	var pending := target + ".tmp"
+	var error := config.save(pending)
+	if error == OK:
+		error = DirAccess.rename_absolute(pending, target)
+	if error != OK and FileAccess.file_exists(pending):
+		DirAccess.remove_absolute(pending)
+	return error
 
 
 func rumble(seat: int, weak: float, strong: float, duration: float) -> void:

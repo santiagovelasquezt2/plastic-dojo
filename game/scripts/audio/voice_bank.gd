@@ -80,7 +80,10 @@ func stream_for(id: StringName, take := 0) -> AudioStream:
 	var entry: Dictionary = manifest.get(String(id), {})
 	if entry.is_empty() or take < 0 or take >= int(entry.takes):
 		return null
-	var path: String = ROOT + entry.files[take]
+	var rel_file: String = String(entry.files[take])
+	if rel_file.contains("..") or rel_file.begins_with("/") or rel_file.contains("://"):
+		return null
+	var path: String = ROOT + rel_file
 	if _cache.has(path):
 		return _cache[path]
 	if not ResourceLoader.exists(path):
@@ -93,7 +96,10 @@ func stream_for(id: StringName, take := 0) -> AudioStream:
 	if clip is AudioStreamWAV:
 		var pcm: PackedByteArray = clip.data
 		for part in entry.parts[take]:
-			var next := load(ROOT + part) as AudioStreamWAV
+			var rel_part := String(part)
+			if rel_part.contains("..") or rel_part.begins_with("/") or rel_part.contains("://"):
+				return null
+			var next := load(ROOT + rel_part) as AudioStreamWAV
 			if not next:
 				return null
 			pcm.append_array(next.data)

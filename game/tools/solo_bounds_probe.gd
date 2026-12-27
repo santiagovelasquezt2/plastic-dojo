@@ -596,7 +596,7 @@ func _fling(f: Fighter, to: Vector3) -> void:
 func _flow() -> void:
 	sid = "flow"
 	var solo = SOLO.instantiate()
-	var save_dir := OS.get_temp_dir().path_join("plastic-dojo-bounds")
+	var save_dir := OS.get_temp_dir().path_join("plastic-dojo-bounds-%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(save_dir)
 	solo.save_path = save_dir.path_join("progress.cfg")
 	root.add_child(solo)

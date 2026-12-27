@@ -2,17 +2,26 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 GODOT_BIN="${GODOT_BIN:-}"
-if [ -z "$GODOT_BIN" ]; then
+if [ -n "$GODOT_BIN" ]; then
+  if [ ! -x "$GODOT_BIN" ]; then
+    if resolved="$(command -v "$GODOT_BIN" 2>/dev/null)"; then
+      GODOT_BIN="$resolved"
+    else
+      echo "ERROR: GODOT_BIN is not executable: $GODOT_BIN" >&2
+      exit 1
+    fi
+  fi
+else
   if command -v godot >/dev/null 2>&1; then
     GODOT_BIN="$(command -v godot)"
   elif command -v godot4 >/dev/null 2>&1; then
     GODOT_BIN="$(command -v godot4)"
-  elif [ -x "${HOME:-}/.local/bin/godot" ]; then
-    GODOT_BIN="${HOME}/.local/bin/godot"
+  elif [ -n "${HOME:-}" ] && [ -x "$HOME/.local/bin/godot" ]; then
+    GODOT_BIN="$HOME/.local/bin/godot"
   elif [ -x /Applications/Godot.app/Contents/MacOS/Godot ]; then
     GODOT_BIN="/Applications/Godot.app/Contents/MacOS/Godot"
   else
-    echo "ERROR: Godot 4.8 binary not found. Install Godot 4.8 or set GODOT_BIN." >&2
+    echo "ERROR: Godot 4.8 binary not found. Install Godot 4.8 on PATH or set GODOT_BIN." >&2
     exit 1
   fi
 fi

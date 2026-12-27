@@ -9,6 +9,16 @@ if [ ! -f game/project.godot ]; then
 fi
 
 logs="$(mktemp -d "${TMPDIR:-/tmp}/plastic-dojo-check.XXXXXXXX")"
+chmod 700 "$logs"
+cleanup() {
+  local rc=$?
+  if [ "$rc" -eq 0 ] && [ "${KEEP_LOGS:-0}" != "1" ]; then
+    rm -rf "$logs"
+  else
+    echo "QA logs kept in $logs" >&2
+  fi
+}
+trap cleanup EXIT
 echo "QA logs in $logs"
 
 run_check() {
@@ -31,7 +41,7 @@ if [ -d game/tests ]; then
     while IFS= read -r test_file; do
       name="$(basename "$test_file" .gd)"
       run_check "${name}-${rate}hz" --fixed-fps "$rate" --script "res://tests/${name}.gd"
-    done < <(find game/tests -maxdepth 1 -name '*_test.gd' | sort)
+    done < <(find game/tests -maxdepth 1 -name '*_test.gd' | LC_ALL=C sort)
   done
 fi
 echo "[CHECK] ALL PASSED"

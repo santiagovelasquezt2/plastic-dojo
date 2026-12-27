@@ -5,6 +5,7 @@ extends RefCounted
 const SAVE_PATH := "user://challenges.cfg"
 const ROWS := 9
 const VERSION := 1
+const MAX_BYTES := 65536
 
 
 ## Headless runs must not read or replace the local player's records. Tests
@@ -18,6 +19,11 @@ static func read(path: String) -> Dictionary:
 	path = resolve(path)
 	if path.is_empty() or not FileAccess.file_exists(path):
 		return data
+	var probe := FileAccess.open(path, FileAccess.READ)
+	if not probe or probe.get_length() > MAX_BYTES:
+		push_warning("Challenge records could not be read. Starting with an empty list.")
+		return data
+	probe.close()
 	var file := ConfigFile.new()
 	if file.load(path) != OK:
 		push_warning("Challenge records could not be read. Starting with an empty list.")
@@ -48,10 +54,14 @@ static func write(path: String, records: Dictionary, awards: Dictionary, statist
 		file.set_value(section, "record", int(records.get(row, 0)))
 		file.set_value(section, "medal", int(awards.get(row, 0)))
 		file.set_value(section, "statistics", statistics.get(row, {}))
-	var error := file.save(path + ".tmp")
+	var target := ProjectSettings.globalize_path(path)
+	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
+	var pending := target + ".tmp"
+	var error := file.save(pending)
 	if error == OK:
-		error = DirAccess.rename_absolute(ProjectSettings.globalize_path(path + ".tmp"),
-				ProjectSettings.globalize_path(path))
+		error = DirAccess.rename_absolute(pending, target)
+	if error != OK and FileAccess.file_exists(pending):
+		DirAccess.remove_absolute(pending)
 	if error != OK:
 		push_warning("Challenge records could not be saved: %s" % error_string(error))
 	return error

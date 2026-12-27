@@ -412,16 +412,24 @@ static func _vector(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
 
 
+static func _study_path(id: StringName) -> String:
+	assert(CLIP_SPEC.has(id), "Unknown motion study: " + String(id))
+	return "res://assets/motion/%s.json" % id
+
+
 static func data(id: StringName) -> Dictionary:
+	assert(CLIP_SPEC.has(id), "Unknown motion study: " + String(id))
 	# A recorder may play both versions in the same process. Never reuse
 	# the hinge projections of a directed take for the live match.
 	var directed := (id == MEDITATE and directed_take == &"meditate") \
 		or (id == TAUNT and directed_take in [&"taunt", &"victory"])
 	var cache := _directed_clips if directed else _clips
 	if not cache.has(id):
-		var path := "res://assets/motion/%s.json" % id
-		var clip: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
-		assert(clip.move_id == id and not clip.keyframes.is_empty(), "Invalid motion study " + path)
+		var path := _study_path(id)
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		assert(parsed is Dictionary, "Missing or unreadable motion study " + path)
+		var clip: Dictionary = parsed
+		assert(clip.get("move_id") == id and not clip.get("keyframes", []).is_empty(), "Invalid motion study " + path)
 		cache[id] = clip
 		clip.hinges = _bake(id, directed)
 	return cache[id]
