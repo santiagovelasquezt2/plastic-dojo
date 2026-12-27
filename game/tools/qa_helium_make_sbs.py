@@ -115,7 +115,7 @@ def main() -> None:
              ("vid", REF_ROOT / "videos_motion_v2/KYnpr34hca0.mp4", 18.05),
              args.ours_dir / "04_cb3_mash_chain.png",
              "#4 [CRITICAL · CB-3 · TARGET] 3 F60 Button Mashing Chains Full 3-Hit Combo",
-             "Target: mashing breaks combos (Bahamut) | Ours: 3/3 hits [5.0, 26.5, 46.0]; startup presses dropped"),
+             "Target: mashing breaks combos | Ours: 3/3 hits [5.0, 26.5, 46.0]; startup presses dropped"),
             ("05_gr1_grab_anchor_stretch.png",
              ("vid", REF_ROOT / "videos/rACwTMDssIE.mp4", 89.87),
              args.ours_dir / "05_gr1_grab_stretch.png",

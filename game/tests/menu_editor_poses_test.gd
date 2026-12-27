@@ -6,8 +6,7 @@ const LESSON := preload("res://scenes/challenges/solo_tutorial.tscn")
 const SOURCE := "../research/motion/menu_editor_poses/keyposes.json"
 const Editor := preload("res://scripts/ui/character_editor.gd")
 const PAD := 4
-# The editor turn (https://www.youtube.com/watch?v=cOZJkHw1MEw 563.50 to
-# 566.83 s, study ticks 101 to 301) is three eased approaches: to +52 degrees
+# The editor turn (study ticks 101 to 301) is three eased approaches: to +52 degrees
 # from tick 108, to -57 degrees from tick 180 and to the front from tick 231.
 # That is a held direction, not a clip: the figure faces the front at 520,
 # 523, 543 and 563 s of the same page. The test thus plays the inferred stick

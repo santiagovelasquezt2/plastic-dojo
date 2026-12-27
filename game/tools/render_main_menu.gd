@@ -38,10 +38,10 @@ func _sbs(ref: Image, ours: Image) -> Image:
 	# Scale reference to 720p height to match our 1280x720 frame.
 	var rh := 720
 	var rw := int(round(float(ref.get_width()) * rh / float(ref.get_height())))
-	var ref_scaled := ref.duplicate()
+	var ref_scaled := ref.duplicate() as Image
 	ref_scaled.convert(Image.FORMAT_RGBA8)
 	ref_scaled.resize(rw, rh, Image.INTERPOLATE_LANCZOS)
-	var ours_rgba := ours.duplicate()
+	var ours_rgba := ours.duplicate() as Image
 	ours_rgba.convert(Image.FORMAT_RGBA8)
 	var gap := 8
 	var w := rw + gap + ours_rgba.get_width()
