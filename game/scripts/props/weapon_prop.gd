@@ -75,7 +75,9 @@ var _parts: Array[RigidBody3D] = []
 var _speeds: Dictionary[RigidBody3D, Vector3] = {}
 var _struck: Array[Node] = []
 # A staff whirled in one direction may strike the same body again only after
-# this long. A reversal is a new pass at once.
+# this long. A reversal is a new pass at once. A nunchaku has no such reversal:
+# its chain shakes on contact, and each shake otherwise counted as a fresh pass
+# (five debits in 0.2 s, emptying a full health bar in 1.2 s).
 const WHIRL_REHIT := 0.65
 var _since_hit := INF
 var _socket_side := 1.0  # the holder's facing, eased
@@ -732,7 +734,7 @@ func _physics_process(dt: float) -> void:
 			# A fresh pass can land after reversal or half a continuous turn.
 			elif absf(speed) > 5 and (not _swinging or speed * _sweep_angle < 0 or absf(_sweep_angle) >= PI):
 				# Keep the fractional step across consecutive half turns.
-				var whirling := kind == &"staff" and _swinging and speed * _sweep_angle > 0
+				var whirling := kind == &"nunchaku" or kind == &"staff" and _swinging and speed * _sweep_angle > 0
 				_sweep_angle = fmod(_sweep_angle, PI) if _swinging and speed * _sweep_angle > 0 else 0.0
 				_swinging = true
 				# One full turn may reverse or pass through PI without a new stroke.
@@ -932,7 +934,7 @@ func _contact(body: Node3D, part: RigidBody3D) -> void:
 func _flush_contacts() -> void:
 	for i in range(_contacts.size() - 1, -1, -1):
 		var hit := _contacts[i]
-		if not is_instance_valid(hit.body) or not hit.body.is_inside_tree() \
+		if not is_instance_valid(hit.body) or not _in_play(hit.body) \
 				or not is_instance_valid(hit.part) or not hit.part.is_inside_tree():
 			_contacts.remove_at(i)
 	if _contacts.size() > 1:
@@ -946,8 +948,15 @@ func _flush_contacts() -> void:
 # cannot be passed to a typed argument. Look it up by id instead.
 func _resolve_later(id: int, point: Vector3, velocity: Vector3, impulse: float) -> void:
 	var body := instance_from_id(id) as Node3D
-	if body:
+	if body and _in_play(body):
 		_resolve(body, point, velocity, impulse)
+
+
+# A fighter that returns is a new node, and the final bell takes all bodies out
+# of the physics space. A blow deferred across that boundary is void.
+static func _in_play(body: Node3D) -> bool:
+	return body.is_inside_tree() and (not body is PhysicsBody3D
+			or PhysicsServer3D.body_get_space(body.get_rid()).is_valid())
 
 
 func _resolve(body: Node3D, point: Vector3, velocity: Vector3, impulse: float) -> void:

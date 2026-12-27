@@ -325,6 +325,11 @@ const STAFF_RUN_AHEAD := 0.30
 const AIR_LEAN_TAU := .07
 var _air_recover := -1.0
 var _ring_age := 0.0
+# What a tumbling fighter can start in the air once the green recovery ring has
+# shown, and how soon (6 ticks at 60 Hz).
+const AIR_ACTS := [&"punch", &"kick", &"heavy_punch", &"heavy_kick", &"dive", &"firefly", &"grab"]
+const RING_TO_ACT := 6.0
+var _halo_age := -1.0 # F60 since the ring of this tumble, -1 before it
 var _air_lean := 0.0
 var _takeoff_side := 0.0
 var _last_angles: Array[float] = []
@@ -1266,6 +1271,10 @@ func _physics_process(dt: float) -> void:
 		if knocked_down:
 			_passive(dt)
 		return
+	if _halo_age >= 0:
+		_halo_age += dt * 60
+	if _request in AIR_ACTS and can_act_in_air():
+		_wake_in_air()
 	if knocked_down and _hit_state != HitTier.LAUNCH:
 		_request = &""
 		_flop(dt)
@@ -1992,6 +2001,7 @@ func _take_throw(source: ActiveRagdollFighter, velocity: Vector3) -> void:
 	receive_hit(source, 14, velocity, false, false, HitTier.SWEEP_KNOCKDOWN)
 	_thrown_timer = 1.1
 	thrown_age = 0.0
+	_halo_age = -1.0
 	_throw_flight = true
 	_throw_floor = source._ground_y
 	_up_toss = toss
@@ -2729,6 +2739,30 @@ func _flop(dt: float) -> void:
 	_plants.clear()
 
 
+## Hit or thrown, still in the air, and the green recovery ring has shown: the
+## body can act again (e.g. Firefly back from over a pit).
+func can_act_in_air() -> bool:
+	return knocked_down and not grounded and health > 0 and _halo_age >= RING_TO_ACT \
+			and not _sliding and not _high_rebound and not is_instance_valid(held_by)
+
+
+# An input ends the tumble. Without one it runs on to the floor as before.
+func _wake_in_air() -> void:
+	var from: Array[float] = []
+	for part in _parts:
+		from.append(part.rotation_degrees.z * facing)
+	Motion.Pose._clamp_anatomical(from)
+	_clear_motion()
+	for part in _parts:
+		part.gravity_scale = 1
+	_blend_from.clear()
+	for angle in from:
+		_blend_from.append(deg_to_rad(angle) * facing)
+	_blend_ticks = 4
+	knocked_down = false
+	_down_time = 0
+
+
 # The ring has shown while the thrown body is still clear of the floor.
 func _can_air_recover() -> bool:
 	if not _throw_flight or not _throw_ring or grounded or _sliding or health <= 0 or _high_rebound:
@@ -2800,6 +2834,7 @@ func _settle_throw(dt: float) -> void:
 	if not _throw_ring and not grounded and ring_due:
 		combat_cue.emit(&"recovery_ring", bodies.Torso.global_position)
 		_throw_ring = true
+		_halo_age = 0.0
 	if not grounded:
 		# Limit an up-toss to a short drift. On a wall rebound let the
 		# body clear the thrower before slowing down for the landing.
@@ -3029,6 +3064,7 @@ func _clear_motion() -> void:
 	_rise_time = 0
 	_caught_on_landing = false
 	_caught_sole = false
+	_halo_age = -1.0
 	_end_throw()
 	_throw_ring = false
 	_strike = &""
@@ -3479,7 +3515,9 @@ func _locomotion(step: float) -> Motion.Pose:
 		_gait_clock = 15
 	if _stopping and (gait != Motion.IDLE or _gait_clock >= 29):
 		_stopping = false
-	if _turning and (gait != Motion.RUN or _gait_clock >= 35):
+	# A ground turn needs support; past a ledge its drive pulled the body back
+	# below the deck against the stick (e.g. left cliff of Ninja Hideout).
+	if _turning and (gait != Motion.RUN or _gait_clock >= 35 or not grounded):
 		_turning = false
 		_blend_start()
 		_gait_clock = 0
@@ -3505,6 +3543,7 @@ func _gather() -> float:
 
 func _recovery_halo() -> void:
 	_caught_sole = true
+	_halo_age = 0.0
 	var center := pelvis.global_position.lerp(bodies.Torso.global_position, .85 if absf(_slide_speed) > FAST_SWEEP else .35)
 	if grounded:
 		center.y = maxf(center.y, _ground_y + (.43 if _sweep_rise else .28) * H)
