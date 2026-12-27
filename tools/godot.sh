@@ -10,18 +10,12 @@ esac
 case "$(uname -s)" in
   Darwin) build=macos.$arch ;;
   Linux) build=linux.$arch ;;
-  MINGW*|MSYS*)
-    build=win64.exe
-    if [[ $arch == arm64 ]]; then build=windows_arm64.exe; fi ;;
   *) echo "Unsupported OS. Set GODOT_BIN." >&2; exit 1 ;;
 esac
 
 name=Godot_v${version}_$build
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/plastic-dojo
 GODOT_BIN=$cache/$name/$name
-if [[ $build == *.exe ]]; then
-  GODOT_BIN=$cache/$name/${name%.exe}_console.exe
-fi
 if [[ $build == macos.* ]]; then
   GODOT_BIN=$cache/$name/Godot.app/Contents/MacOS/Godot
 fi
@@ -56,7 +50,6 @@ if [[ ! -x "$GODOT_BIN" ]]; then
     mkdir "$stage/$name"
     case "$build" in
       macos.*) ditto -x -k "$zip" "$stage/$name" ;;
-      *.exe) "$(cygpath -S)/tar.exe" -xf "$zip" -C "$stage/$name" ;;
       # Each pinned Linux archive contains one deflated executable.
       linux.*)
         gzip -dc "$zip" > "$stage/$name/$name"

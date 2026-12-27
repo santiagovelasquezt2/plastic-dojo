@@ -40,13 +40,21 @@ jobs:
           export XDG_CACHE_HOME="$PWD/tmp/cache"
           launch=(./play.sh)
           if [[ $RUNNER_OS == Windows ]]; then
-            launch=(cmd.exe //d //c play.cmd)
+            launch=(env -u HOME cmd.exe //d //c play.cmd)
           fi
           "${launch[@]}" --headless --verbose --quit-after 8 2>&1 | tee boot.log
           grep -F 'Verified SHA-512' boot.log
           grep -F 'Godot Engine v4.8.stable.official' boot.log
           grep -F "Completed load for: 'res://scenes/main.tscn'" boot.log
           if grep -E 'ERROR:|\] FAIL' boot.log; then exit 1; fi
+      - name: Check the warm Git Bash entry point
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./play.sh --headless --fixed-fps 120 --script res://tests/bootstrap_smoke_test.gd 2>&1 | tee suite.log
+          grep -F '[BOOTSTRAP] PASS' suite.log
+          if grep -E 'Downloading Godot|Importing Plastic Dojo|ERROR:|\] FAIL' suite.log; then exit 1; fi
       - name: Read back the main viewport with software OpenGL
         if: runner.os == 'Linux'
         env:

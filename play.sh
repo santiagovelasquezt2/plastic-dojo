@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+# Use the same Windows launcher from Git Bash and cmd. Keep res:// paths intact.
+case "$(uname -s)" in
+  MINGW*|MSYS*)
+    if [[ -n ${GODOT_BIN:-} && -x $GODOT_BIN ]]; then
+      export GODOT_BIN="$(cygpath -aw "$GODOT_BIN")"
+    fi
+    MSYS2_ARG_CONV_EXCL='*' exec powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/godot.ps1 "$@" ;;
+esac
 GODOT_BIN="${GODOT_BIN:-}"
 if [ -n "$GODOT_BIN" ]; then
   if [ ! -x "$GODOT_BIN" ]; then
