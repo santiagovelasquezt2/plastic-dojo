@@ -28,12 +28,17 @@ Play Plastic Dojo on a Mac connected to a TV over HDMI with up to four players (
 2. **Two identical pads.** If two identical pads unplug and reconnect, each pad claims the lowest waiting seat on its first button press — press in player order. Guide, Touchpad, and Capture buttons are ignored.
 3. **Bluetooth to USB-C.** Plugging or unplugging a pad's USB-C data cable mid-session preserves its player seat when the OS reports the same device serial/path.
 4. **Sleep and wake.** Waking a sleeping pad reconnects cleanly without triggering spurious menu selections from stick drift or system buttons.
-5. **Pause and disconnects.** Press **Options** (PS5) or **Menu** (Xbox) on any joined pad to pause and resume. If a pad disconnects mid-match, play continues without interruption and that fighter stands idle until the pad returns.
+5. **Pause and disconnects.** Press **Options** (PS5) or **Menu** (Xbox) on any joined pad to pause and resume. If a pad disconnects mid-match, play continues without interruption and that fighter stands idle until the pad returns. A manual pause stays open through disconnects and reconnects.
 6. **CPU players.** CPU seats configured on **Select Character** keep their difficulty across disconnects, reconnects, and rematches. A new pad pressing Start takes a disconnected human seat first, then a CPU seat.
-7. **TV safe area.** Open **Options > Adjust Screen** from the main menu and adjust the overscan margin (0%–10% per edge) until all four corner guides sit comfortably inside your TV frame.
+7. **TV safe area.** Open **Options > Adjust Screen** from the main menu and adjust the overscan margin (0%–10% per edge) until all four corner guides sit comfortably inside your TV frame. Enable your TV's game mode at 60 Hz for lowest input lag.
 
 ## 4. Troubleshooting & advanced settings
 
 - **Swapped seats after reconnecting identical pads:** unplug both, reconnect, and press a button in player order.
+- **Extra seat appears when a pad wakes:** note the pad model, transport (Bluetooth or USB), and the terminal `[Pads]` lines.
 - **Identical anonymous pads:** if two pads report identical device metadata with no serial, leave any spare pad idle until active players have reclaimed their seats.
 - **Additional controller settings:** rumble, rumble intensity, stick deadzone (`Loose`, `Default`, `Tight`), swapped confirm/back, and TV overscan step are stored in `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/input.cfg`. Edit this file with the game closed if you want to customize those defaults.
+
+## 5. What is only tested in simulation
+
+The router, identity matching, claims, pause, and prompts are tested headless at 60 and 120 Hz with simulated SDL reports. Real Bluetooth, real HDMI timing, real battery sleep, DualSense motors, and macOS device metadata (names, GUIDs, and serials) depend on real hardware. If a controller behaves unexpectedly on your Mac, include the `[Pads]` lines printed in your terminal when reporting the issue.

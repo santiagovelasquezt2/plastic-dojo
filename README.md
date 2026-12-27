@@ -1,145 +1,161 @@
+<div align="center">
+
 # Plastic Dojo
 
-An original local party brawler with articulated toy fighters. Godot 4.8 runs Jolt at 120 Hz. The target display is a 60 Hz TV.
+**An articulated-ragdoll martial arts party brawler built with Godot 4.8 and Jolt Physics.**
 
-## Couch mode
+`Godot 4.8 (Forward+)` · `120 Hz Jolt Physics` · `2–4 Local Players + Bots` · `PlayStation / Xbox / Keyboard`
 
-Connect the Mac to the TV over HDMI. Choose the TV as the main display, select its audio output and enable the TV's game mode and full-pixel picture setting if available. Pair the [controllers](#playing-with-ps5--xbox-controllers-on-a-mac) before launch. For a fresh checkout, follow [Play on a Mac](#play-on-a-mac) first.
+![4-player Deathmatch chaos in the Glade](docs/screenshots/glade-brawl.png)
 
-```sh
-./play.sh --couch
-./play.sh --windowed
-```
+*Four articulated toy fighters clashing in the Glade — live ragdoll momentum, mid-air combos, and Chi bursts.*
 
-Graphical launches open **Press Start**. Either `--couch` or a controller detected at boot selects fullscreen and hides the pointer. `--windowed` wins over both fullscreen triggers. With neither trigger the game starts in a window. Headless runs keep their existing entry point. Direct `--players` launches skip the title.
+</div>
 
-1. Press Options on PlayStation, Menu on Xbox, or Cross / A on either pad to take the first free seat and control the menus. Use the D-pad or left stick, Cross / A to confirm and Circle / B to go back. Back from the main menu releases the seats and returns to Press Start.
-2. Choose **Multiplayer**, then the level, the game mode and the rules.
-3. On **Select Character** friends press confirm to join an empty well and Back to leave. Triangle / Y opens **Dummy AI**, where left/right sets a CPU level for each empty well. Each player confirms a fighter, then Start begins the match.
-4. In a match, Start opens Pause. On the results screen choose **Rematch** to repeat the stage, rules, seats and bot settings, or **Back to menu**. Triangle / Y shows scores.
-5. If the TV cuts off the edges, open **Options → Adjust Screen** from the main menu and use left/right until all four corners are visible. Choose 0%, 2.5%, 5% (default), 7.5% or 10% per edge. Confirm or Back closes the pattern. Changes save immediately in `user://input.cfg`. The 3D camera stays fixed relative to the game viewport.
+---
 
-**Character Editor** uses five numbered slots. Choose a slot, confirm the preview, change categories with the shoulders and equip with confirm. Back opens the save dialog. Select Save and Exit to keep the design without entering a name. **Challenges** opens the tutorial and the available timed challenges.
+**Plastic Dojo** is a local multiplayer martial arts brawler starring glossy, articulated action figures. Every punch, kick, grab, throw, weapon swing, and tumble is driven by active-ragdoll physics running at 120 Hz on Jolt—turning every match into fast, physical couch chaos for up to four players (or solo play against bots and timed challenges).
 
-Preview the [TV pattern](compare/controllers/couch_safe_area_pattern.png), and the menus and HUD [before and after the PC-only extras were removed](compare/fp1224/audit-fixes/pc-extras/REPORT.md). Older frames under `compare/controllers/` still show the removed screens.
+Plug in PlayStation 5 DualSense, Xbox, or Switch controllers alongside a keyboard, hook up to a TV with `./play.sh --couch`, and fight across eight multi-tier arenas in four party modes.
 
-## Play with two to four fighters
+## Screenshots
 
-**B on the keyboard**, **R3 + Create** on PlayStation or **View** on Xbox switches P2 between human and CPU.
+| Aerial Weapon Combat — City Park | Chi Powers & Props — Village |
+| :---: | :---: |
+| ![Mid-air Bo Staff strike in moonlit City Park](docs/screenshots/city-park-combat.png) | ![Four fighters trading Lightning Ball and Gold Pot blows in the Village](docs/screenshots/village-chi-brawl.png) |
+| *Moonlit rooftops, glowing lanterns, and physics-driven mid-air Bo Staff clashes.* | *Charge a crackling Lightning Ball or hurl a Gold Pot across the hillside.* |
 
-To choose a lineup directly, put match arguments after `--`. The first three examples put you against one, two and three bots.
+<div align="center">
 
-```sh
-./play.sh -- --players=2 --bots=1 --mode=Dodgeball --stage=Windmill
-./play.sh -- --players=3 --bots=1,2 --mode="Capture the Fish" --stage=Village
-./play.sh -- --players=4 --bots=1,2,3 --difficulty=2 --mode=Deathmatch --stage=Glade --seed=7
-./play.sh -- --players=4 --bots= --teams --mode="King of the Hill" --stage="City Park"
-./play.sh -- --players=4 --keyboard --bots=
-```
+![2v2 Capture the Fish on the Windmill](docs/screenshots/windmill-capture-the-fish.png)
 
-- **Seats use zero-based indices.** `--bots=1,3` puts CPUs in P2 and P4. An empty `--bots=` selects all humans. On a regular graphical launch, omit the flag to fill open seats after counting connected pads and reserving at least one human.
-- Use `--keyboard` to reserve P1 for the keyboard when joining with up to three pads. Without it, the two keyboard layouts share P1 and P2 with their pads. Up to four fighters play at a time.
-- `--difficulty=2` sets every CPU to Hard. A list such as `--difficulty=1,0,2,3` follows absolute seat order. Levels run from 0 Easy through 1 Normal, 2 Hard, 3 Expert and 4 Master Bao.
-- `--teams` with four seats pairs P1 and P3 in Red against P2 and P4 in Blue. Teammates share the score and cannot damage each other. Smaller matches use individual scores.
-- `--custom=-1,2,-1,4` equips P2 and P4 from editor slots 2 and 4. Slots run from 0 to 4. Use `-1` for a seat's usual outfit. Unsaved slots use editor presets.
-- `--seconds=30` starts a short round. For automated playback, add `--headless --fixed-fps 120 --quit-after 4100` **before** the `--` separator. For a 30-second round this includes the result and menu return.
+*2v2 **Capture the Fish** on the **Windmill** — scramble across rotating wooden sails and sink the fish into the basket.*
 
-See [match checks and review frames](PROGRESS.md#live-matches) for coverage and [Bots](PROGRESS.md#bots) for the CPU behaviour study. The archived lobby notes below describe an older build.
+</div>
 
-## Bots
+## Features
 
-Easy pauses often and swings wide. Normal will sometimes back off, jump in or grab a nearby item. Hard links more strikes. Expert and Master Bao close gaps sooner, but still drop their guard and miss. Each CPU reads a delayed view of the fight and uses the same movement, grab, throw and Chi controls as a player.
+- **Active-Ragdoll Physics Combat (120 Hz Jolt):** Physics-driven articulated toy fighters with light and heavy strikes, directional air juggles, grabs, overhead throws, wall rebounds, knockdowns, get-ups, and Free Pose stances.
+- **Four Local Party Modes (2–4 Players, Free-for-All or 2v2 Teams):**
+  - **Deathmatch:** Score via knockouts and ring-outs, with an optional Damage Scoring toggle.
+  - **King of the Hill:** Control the lit scoring zone to rack up crowns; hold **Free Pose** on the hill to double your score rate, or KO leaders to steal points.
+  - **Capture the Fish:** Wrestle over a slippery fish and launch or drop it into the open basket for 10 points, with full 2v2 passing and team scoring.
+  - **Dodgeball:** Grab and rocket the ball across the arena for 5-point knockouts—time a guard to deflect it and flip possession.
+- **Eight Interactive Arenas:** *Whale Restaurant*, *Lion Temple*, *Glade*, *Staring Forest*, *Village*, *City Park*, *Windmill*, and *Ninja Hideout*—featuring multi-tier ledges, moving windmill sails, swinging temple hazards, waterfront docks, and dynamic per-stage music.
+- **Weapons, Props & Chi Powers:** Pick up and swing or throw Bo Staves, Nunchaku, Shuriken, Clay & Gold Pots, Crates, Fish, and healing Noodles. Build up to five Chi orbs to unleash **Firefly** dashes, charged **Lightning Balls**, **Ground Slams**, or **Meditate** to recover health.
+- **Solo Mode & Character Editor:** Learn the ropes in the interactive **Tutorial**, chase Bronze through Plastic medals across **8 timed solo challenges** (*Survival*, *Sharpshooter*, *Capture the Fish*, *Acrobatics*, *King of the Hill*, *Way of the Firefly*, *Cleaning Up*, and *Kung Fu Juggling*), and build custom fighters across 7 part categories saved in 5 local slots.
+- **Drop-In Controllers & Smart CPU Bots:** Mix DualSense, DualShock 4, Xbox, Switch Pro, and keyboard seats seamlessly with automatic per-player button glyphs, two-motor rumble, TV safe-area adjustment, and 5 CPU difficulty tiers (*Easy*, *Medium*, *Hard*, *Expert*, *Master*).
 
-**Expert (3) and Master Bao (4)** extend the three recorded settings. In the [Windmill footage](research/spec/bot_ai_footage_evidence.md#expert-and-master-bao), the fighter dressed as Bao plays on Hard. He throws a pot, shields briefly and charges a Lightning Ball from across the arena. The [side-by-side comparison](compare/bot_ai/master_bao.jpg) shows how the level 4 CPU handles similar situations. Picking the difficulty leaves the outfit unchanged. The tutorial teacher follows the lesson script.
+## Getting Started
 
-Matches with a CPU can drop loose equipment in all eight arenas and all four party modes. Anyone can grab it. A CPU may stop for a pot or a crate, close in with a staff, nunchaku or fish, or throw a star. It can also eat noodles when hurt. On the hill, CPUs look for gear along the climb and stay on the scoring strip once they reach it. In Capture the Fish and Dodgeball, they free a hand when the objective comes within reach.
+### Prerequisites
 
-**Capture the Fish** works with two to four fighters in all eight arenas. CPUs chase the loose fish, attack or grab the carrier, dodge on the way to the basket and go after rebounds. In 2v2 they can also protect the carrier or run ahead for a pass. A throw or deliberate drop through the open rim earns **10 points** for the last player to release it. Teams pool those points. Holding the fish, knocking it loose and completing a pass earn zero.
+- **[Godot Engine 4.8](https://godotengine.org/)** (Standard build with Forward+ / Jolt Physics support)
+- **macOS** or **Linux** with Bash for [`play.sh`](play.sh) and [`check.sh`](check.sh) (on Windows, open [`game/project.godot`](game/project.godot) directly in Godot 4.8)
 
-Use these commands for repeatable four-CPU matches. The second plays the Windmill 2v2 round in the [Fish review frames](compare/bot_ai/fish.jpg). The third uses the same four-second round as the Expert and Master Bao replay test.
+### Clone, Import, and Play
 
 ```sh
-./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,1,2 --stage=Windmill --seed=29
-./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,1,2 --stage=Windmill --seed=29 --mode="Capture the Fish" --teams
-./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,3,4 --stage=Windmill --seconds=4 --seed=29
-```
+git clone https://github.com/santiagovelasquezt2/plastic-dojo.git
+cd plastic-dojo
 
-With `--seed` or a headless launch, the default is P1 human and CPU opponents in the remaining seats, independent of host pads. Specify every seat in `--bots` for hands-off playback. An explicit seed or an all-bot lineup locks the roster (`roster_locked`, also defaulted on direct all-bot launches of `glade_match.tscn`), ignoring the P2 shortcut, mid-match takeovers and controller pause/join input from CPU seats while leaving human seats and keyboard pause/exit intact. Omit `--seed` for ordinary couch play. Headless playback uses factory pad settings and built-in outfit presets.
-
-[Footage notes](research/spec/bot_ai_footage_evidence.md) · [Windmill comparison](compare/bot_ai/windmill.jpg) · [Equipment in all eight arenas](compare/bot_ai/equipment.jpg) · [Replays and measured behaviour](PROGRESS.md#bots)
-
-## Play on a Mac
-
-From your existing checkout with Godot 4.8 in Applications, run
-
-```sh
-git switch main
-git pull --ff-only origin main
+# If Godot 4.8 is not on your PATH, point GODOT_BIN to the binary.
+# macOS example:
 export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
+
+# Import project assets once on a fresh clone (and after pulling updates)
 ./play.sh --headless --import
+
+# Launch Plastic Dojo
 ./play.sh
 ```
 
-Run the import on a fresh checkout and after updates. On Linux set GODOT_BIN to your Godot 4.8 executable. Use `./play.sh --couch` to force fullscreen.
+### Couch / TV Mode
 
-## Controllers
+Connect your computer to a TV over HDMI, enable the TV's Game Mode, pair your controllers, and launch fullscreen with a hidden pointer:
 
-Players join on **Select Character**. Nothing on screen announces a controller being connected, lost or returned.
+```sh
+./play.sh --couch     # Fullscreen with hidden mouse cursor
+./play.sh --windowed  # Force windowed mode (overrides --couch and gamepad auto-fullscreen)
+```
 
-- **Prompts** follow the last key, pad button or deliberate stick or trigger input. By default, confirm and back are Cross and Circle on PlayStation, A and B on Xbox, B and A on Switch Pro, and 1 and 2 on a generic pad. Enter and Esc stay fixed. **Pause → Controls** shows the combat bindings. Use the shoulders or Q and E to switch pages.
-- **During play**, press Start or confirm on a new pad to take over a lost player's seat or, if there is none, a CPU seat. The first press only joins. Options or Menu on a joined pad, or F1, opens Pause. Esc remains the quick exit during play. On the winner screen use Triangle, Y or Home for Details. Choose Rematch or Back to menu. Direct scripted matches retain the timed return.
-- **Tuning** has no screen. Rumble, its strength, stick deadzone (Loose, Default or Tight) and swapped confirm/back are read from `user://input.cfg`, described below.
+> **Tip:** Any gamepad detected at startup automatically launches fullscreen with the cursor hidden unless `--windowed` is passed. If your TV crops the edges of the HUD, open **Options → Adjust Screen** from the main menu to set a per-edge safe-area margin (`0%`, `2.5%`, `5%` default, `7.5%`, or `10%`).
 
-### Playing with PS5 / Xbox controllers on a Mac
+### Direct Match Launch (CLI)
 
-Short checklist for the TV setup: [docs/MAC_CONTROLLER_SETUP.md](docs/MAC_CONTROLLER_SETUP.md).
+To jump straight past the menus into a specific match setup, pass match arguments after `--`:
 
-Open **System Settings > Bluetooth**, put the controller in pairing mode and select it under Nearby Devices.
+```sh
+# 1v1 Dodgeball against a CPU on Windmill
+./play.sh -- --players=2 --bots=1 --mode=Dodgeball --stage=Windmill
 
-- On a powered-off DualSense or DualSense Edge, hold **Create + PS** until the light bar flashes. On DualShock 4 use **Share + PS**. A USB-C data cable also works with DualSense. See [Apple’s PlayStation instructions](https://support.apple.com/en-us/111100).
-- On an Xbox Series or Bluetooth-capable Xbox One controller, turn it on and hold the **pairing button** until the Xbox button flashes. See [Apple’s Xbox instructions](https://support.apple.com/en-us/111101). For wired play, use a data cable appropriate to the controller, such as USB-C on Series. Xbox 360 and older non-Bluetooth One controllers need a compatible wired connection or receiver that macOS and SDL recognize.
+# 4-player Deathmatch against 3 Hard bots in the Glade
+./play.sh -- --players=4 --bots=1,2,3 --difficulty=2 --mode=Deathmatch --stage=Glade --seed=7
 
-Launch with `./play.sh`. Bluetooth and USB pads mix freely. Join in player order with Start or confirm. The terminal prints the player number, controller name, family and current device ID, for example `[Pads] P1 PS5 Controller (playstation, device 2)`. The router holds four seats across rematches and menu visits. Both keyboard layouts stay active on their human seats.
+# 2v2 Capture the Fish (all-CPU exhibition on Windmill)
+./play.sh -- --players=4 --bots=0,1,2,3 --difficulty=1,0,1,2 --stage=Windmill --mode="Capture the Fish" --teams --seed=29
 
-Find your player label at the top of the screen and follow the matching triangle above your fighter. P1 is green, P2 blue, P3 yellow and P4 red. The overhead triangles have no numbers, even in team matches.
+# 4-player human-only King of the Hill on City Park
+./play.sh -- --players=4 --bots= --teams --mode="King of the Hill" --stage="City Park"
 
-| Action | PlayStation | Xbox | P1 keyboard | P2 keyboard |
-|---|---|---|---|---|
-| Navigate | D-pad or left stick | D-pad or left stick | Arrows | Arrows |
-| Confirm / back | Cross / Circle | A / B | Enter / Esc | Enter / Esc |
-| Move and aim | Left stick or D-pad | Left stick or D-pad | WASD | Arrows |
-| Run | Push past 85% horizontally | Push past 85% horizontally | Hold Shift | Hold period |
-| Sweep a held object or override aim | Right stick | Right stick | — | — |
-| Jump | Cross | A | W | Up |
-| Punch or throw | Square | X | F | J |
-| Kick | Triangle | Y | G | K |
-| Heavy punch / kick | Hold R3 + Square / Triangle | Hold RS + X / Y | C / V | N / M |
-| Guard | Circle | B | R | I |
-| Ground Slam with Chi | Hold R3 + Circle | Hold RS + B | — | — |
-| Grab or drop | R1 | RB | H | L |
-| Chi / Firefly | L1 | LB | T | O |
-| Free Pose in King of the Hill | Either trigger + stick | Either trigger + stick | E + direction | U + direction |
-| Taunt | L3 | LS click | Q | P |
-| Pause / resume | Options | Menu / Start | F1 | F1 |
-| Toggle P2 sparring bot | — | — | B | B |
+# Reserve P1 for the keyboard alongside up to three gamepads
+./play.sh -- --players=4 --keyboard --bots=
+```
 
-W and Up also aim upward. Aim down and jump to drop through a raised platform. With a staff, a light attack swings it and a heavy attack throws it. In solo challenges the tutorial uses L1/LB for Lightning Ball, L3/LS for Firefly, R3/RS for Slam and D-pad down for meditation. Use Create/View or Tab to review a lesson.
+| Flag | Description |
+| --- | --- |
+| `--players=2\|3\|4` | Number of fighters in the match (triggers direct launch). |
+| `--stage="<name>"` | Stage name (`Whale Restaurant`, `Lion Temple`, `Glade`, `Staring Forest`, `Village`, `City Park`, `Windmill`, `Ninja Hideout`). Defaults to `Glade`. |
+| `--mode="<name>"` | Party mode (`Deathmatch`, `King of the Hill`, `Capture the Fish`, `Dodgeball`). Defaults to `Deathmatch`. |
+| `--bots=0,1,...` | Zero-based CPU seat indices (`--bots=` for all humans; omit to fill vacant seats automatically). |
+| `--difficulty=0..4` | Single level or comma-separated per-seat list: `0` Easy, `1` Medium, `2` Hard, `3` Expert, `4` Master. Defaults to `1`. |
+| `--teams` | Enables 2v2 teams (P1 + P3 Red vs. P2 + P4 Blue) in 4-player matches. |
+| `--keyboard` | Reserves seat 0 (P1) for the keyboard when mixing with controllers. |
+| `--custom=-1,2,-1,4` | Equips Character Editor slots `0..4` per seat (`-1` keeps the default outfit). |
+| `--seconds=180` | Round length in seconds (`1..5999`). |
+| `--seed=7` | Deterministic seed for AI and item drops (locks roster takeovers for repeatable runs). |
 
-**Disconnects.** Losing a pad shows nothing and does not pause. Its held buttons are released, the fighter stands idle and the seat stays reserved. The same pad gets its seat back as soon as it returns. A different pad takes the seat with Start or confirm. A manual pause stays open through all of this. If the menu host's pad is lost, another player's Start or confirm takes over the menus. On Select Character a lost pad frees its well at once.
+## Controls
 
-**Identical pads.** Reconnect in any order. A recognized serial, device path or unique name and GUID restores the seat automatically, including known Bluetooth and USB variants. If several players match, nothing is shown: each returning pad takes the lowest waiting seat on its first button press, so press in player order.
+On the title screen, press **Options** (PlayStation), **Menu** (Xbox), **Cross / A**, or **Enter** to claim P1 and navigate menus. On **Select Character**, additional players press confirm (`2` joins P2 on a shared keyboard) to enter an empty well, and **Triangle / Y** (`F` on keyboard) opens **Dummy AI** to add CPU fighters.
 
-If an extra pad reports exactly the same identity, only the players can tell it apart, so leave that pad idle until everyone is back.
+Each player is tracked by a color-coded HUD bar and overhead marker: **P1 Green**, **P2 Blue**, **P3 Yellow**, and **P4 Red**.
 
-**Mac hot-plug checklist**
+| Action | PlayStation (PS5 / PS4) | Xbox (Series / One) | P1 Keyboard | P2 Keyboard |
+| --- | --- | --- | --- | --- |
+| **Navigate menus** | D-pad / Left stick | D-pad / Left stick | Arrow keys | Arrow keys |
+| **Confirm / Back** | Cross / Circle | A / B | `Enter` / `Esc` | `Enter` / `Esc` (`J` / `I` on Select) |
+| **Move & aim** | Left stick / D-pad | Left stick / D-pad | `W` `A` `S` `D` | Arrow keys |
+| **Run** | Push stick past 85% | Push stick past 85% | Hold `Shift` | Hold `.` |
+| **Jump / Drop through** | Cross *(Down + Cross)* | A *(Down + A)* | `W` *(`S` + `W`)* | `Up` *(`Down` + `Up`)* |
+| **Punch / Throw** | Square | X | `F` | `J` |
+| **Kick** | Triangle | Y | `G` | `K` |
+| **Heavy punch / kick** | Hold `R3` + Square / Triangle | Hold `RS` + X / Y | `C` / `V` | `N` / `M` |
+| **Guard / Block** | Circle | B | `R` | `I` |
+| **Grab / Pick up / Drop** | `R1` | `RB` | `H` | `L` |
+| **Swing weapon / Aim override** | Right stick | Right stick | `3` `4` `5` `6` *(L/D/U/R)* | `7` `8` `9` `0` *(L/D/U/R)* |
+| **Firefly (Chi dash)** | `L1` | `LB` | `T` | `O` |
+| **Lightning Ball (Chi)** | Hold `R3` + `L1` | Hold `RS` + `LB` | Hold `Z` | Hold `;` |
+| **Ground Slam (Chi)** | Hold `R3` + Circle | Hold `RS` + B | `Y` | `/` |
+| **Meditate (Chi → health)** | Hold `R3` + `L3` | Hold `RS` + `LS` | Hold `X` | Hold `,` |
+| **Free Pose** | `L2` or `R2` + stick | `LT` or `RT` + stick | `E` *(or `` ` ``)* + dir | `U` + dir |
+| **Taunt** | `L3` | `LS` click | `Q` | `P` |
+| **Pause / Resume** | `Options` | `Menu` | `F1` *(`Esc` exits match)* | `F1` |
+| **Toggle P2 human / CPU** | — | — | `B` | `B` |
 
-- Join a DualSense and an Xbox pad over Bluetooth. Plug a USB-C data cable into each in turn, then unplug it. Check that each pad keeps one player number. A charge-only cable should leave play unchanged.
-- Let both pads sleep. Wake them in reverse order, with one on USB. Centre the sticks and release the triggers. Check for drift, extra players and accidental menu selections from Guide, Share or the touchpad.
-- Repeat in play, during a manual pause and on results. Confirm that losing a pad never pauses, a manual pause stays open after reconnection, and Rematch keeps the players and CPU levels.
+- **Upward attacks & weapons:** Aiming upward while tapping Punch/Kick triggers a rising heavy strike. While holding a melee weapon (such as a Bo Staff), light attacks swing it and heavy attacks throw it. `W` and `Up` also aim upward.
+- **Solo Tutorial & Challenges:** Uses dedicated Chi shortcuts—on gamepad, `L1`/`LB` charges Lightning Ball, `L3`/`LS` launches Firefly, `R3`/`RS` triggers Slam, `D-pad Down` meditates, and `Create`/`View` reviews the current lesson. On keyboard, `W` or `Space` jumps, `Q` charges Lightning Ball, `E` launches Firefly, `C` triggers Slam, `M` meditates, `Z` taunts, and `Tab` reviews a lesson.
+- **In-game reference:** Open **Pause → Controls** during any match to view dynamic control diagrams tailored to your active controller or keyboard.
 
-When both connections report the same unit serial or path, Pads prefers USB and falls back to Bluetooth if it is still connected. If macOS exposes two anonymous connections for one pad, use one transport at a time. A controller name and GUID can be shared by two real pads.
+## Controller Setup
 
-**Saved settings.** The router stores these defaults in `user://input.cfg`. On macOS use Finder's **Go > Go to Folder** with `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/`. Edit the file while the game is closed. Deadzone is "Loose", "Default" or "Tight". Swapping confirm and back leaves combat actions unchanged.
+Plastic Dojo supports **PlayStation 5 DualSense / DualSense Edge**, **DualShock 4**, **Xbox Series / Bluetooth Xbox One**, **Switch Pro**, and generic SDL gamepads over **Bluetooth or USB-C**, and lets you mix controllers and keyboards freely.
+
+- **macOS pairing & TV checklist:** See [`docs/MAC_CONTROLLER_SETUP.md`](docs/MAC_CONTROLLER_SETUP.md) for Bluetooth pairing, USB-C data cable tips, hot-plugging, and couch-play verification.
+- **Hot-plug & disconnects:** Disconnecting a controller mid-match releases its held buttons silently without pausing play and keeps its seat reserved. Reconnecting the same pad restores control automatically (preferring USB over Bluetooth when both are present). Pressing **Start** or confirm on a new pad takes over a disconnected seat first, then a CPU seat.
+- **Input & rumble preferences:** Stored in `user://input.cfg` (edit while the game is closed):
+  - **macOS:** `~/Library/Application Support/Godot/app_userdata/Plastic Dojo/input.cfg`
+  - **Linux:** `~/.local/share/godot/app_userdata/Plastic Dojo/input.cfg`
 
 ```ini
 [input]
@@ -150,52 +166,58 @@ deadzone="Default"
 overscan_step=2
 ```
 
-Generic pads use SDL face positions. On Nintendo-style labels the south button may say B. Standard two-motor vibration follows each human fighter's hits, knockdowns, grabs, throws and wins. The build does not use adaptive triggers, advanced haptics, gyro or touchpad gestures.
+`deadzone` accepts `"Default"`, `"Loose"`, or `"Tight"`. Two-motor rumble fires on strikes, knockdowns, grabs, throws, and victories.
 
-<details>
-<summary>Archived club and party menu notes from the previous build</summary>
+## Project Layout
 
-**Deathmatch** fills open seats with bots. On one pad press D-pad down three times from Play Match and confirm with Cross or A. The selecting pad takes P1. To include a keyboard with one to three pads, accept with Enter. Four pads use all four seats.
-
-**Local Multiplayer** starts a smaller match. Confirm with a pad for two or more pad players, or use the keyboard alongside a single pad. **Play Match** starts a bot duel. **Sandbox Practice** lets you try props with 1–4, cycle the opponent with 5 and reset with R. Play Match and Sandbox prefer a connected controller.
-
-**Party Rules** starts four-seat matches. Switch Teams on and use left or right on the D-pad or arrow keys to choose a teammate for P1. Teams share points and wear matching colors. Open seats use bots. Rematch keeps the chosen teams and seats.
-
-| Game | How to score |
-|---|---|
-| Deathmatch | Knockouts and ring-outs. Pause to enable damage scoring. |
-| King of the Hill | Keep opponents off the lit strip while standing on it. Free Pose doubles the rate. |
-| Capture the Fish | The old build used two points or three after a pass. See [current Fish scoring](#bots). |
-| Dodgeball | A knockout with the ball scores. Guard to return it. Tap Chi for a spare in place of Lightning Ball, then punch to throw. |
-
-**Challenges & More** opens nine timed challenges, stage selection, Customize, music volume and fullscreen. Start with Enter for keyboard or Cross/A for that pad. Master Bao’s Tutorial guides you through twelve moves. Acrobatics takes you through a six-hoop route. In Catch & Cast, catching a serve earns one point and hitting the server earns two more.
-
-Four medal tiers unlock gold leaf, a chef hat, a crown and a hood. Choose a player, edit one of five shared designs and select Wear this design. The numbers beside a design identify other players wearing it. Changes affect everyone wearing that design, including CPUs. Stage, music, best scores and outfits are stored locally in Godot's user://dojo_club.cfg.
-
-</details>
-
-## Controller prompt review
-
-The [glyph sheets](compare/controllers/glyph_sheet_all.png) show the procedural legends at 24, 48 and 96 px. The keyboard sheet follows the rebuild's P1 bindings in `glade_match.gd` (W, F, G, R, H, T and E), with Enter and Esc in menus.
-
-In a canvas draw callback, pass the seat's device kind to `PadGlyphs.action_button` and use the returned button in a `[button, text]` pair. `PadGlyphs.prompt_row` takes the top-left origin and glyph height, and returns the row bounds. Pass a null canvas to measure first. `PadGlyphs.controls_text(kind)` returns pairs for the controls screen.
-
-To refresh the glyph sheets on a graphical Linux host:
-
-```sh
-slot=/workspace/plastic-dojo-rebuild/with_render_slot.sh
-"$slot" xvfb-run -a ./play.sh --rendering-driver opengl3 --script res://tools/render_pad_glyphs_sheet.gd
+```text
+plastic-dojo/
+├── play.sh                       # Godot 4.8 launcher & argument wrapper
+├── check.sh                      # Headless import, boot & full test suite runner (60 Hz & 120 Hz)
+├── LICENSE                       # License placeholder (pending selection before public release)
+├── docs/
+│   ├── MAC_CONTROLLER_SETUP.md   # macOS Bluetooth / USB-C controller & TV setup guide
+│   └── screenshots/              # In-game screenshots
+└── game/                         # Godot 4.8 project (project.godot)
+    ├── scenes/                   # Main flow, 8 stages, fighters, weapons/props, modes, UI & VFX
+    ├── scripts/                  # GDScript gameplay systems
+    │   ├── physics/              # Active-ragdoll fighter rig, hit reactions, ground combat & carry physics
+    │   ├── matches/              # Match controller, intros, respawns & ready stances
+    │   ├── modes/                # Deathmatch, King of the Hill, Capture the Fish & Dodgeball
+    │   ├── ai/                   # Bot decision brains, pickup logic & difficulty profiles
+    │   ├── input/                # Multi-pad router, hot-plug identity matching, glyphs & rumble
+    │   ├── camera/               # Dynamic framing, zoom, respawn lookahead & impact shake
+    │   ├── audio/                # Music director, voice cues & combat SFX
+    │   ├── challenges/           # Tutorial & 8 timed solo challenge drills
+    │   ├── props/                # Weapons, shatterable pots, crates, fish & debris
+    │   ├── stages/               # Stage scripts, platforms & environmental hazards
+    │   ├── ui/                   # Menus, Character Select, Character Editor, HUD & TV safe-area layout
+    │   └── vfx/                  # Combat impacts, Chi effects & winner spotlight
+    ├── assets/                   # 3D models, toy/cloth shaders, stage art & audio
+    └── tests/                    # Automated headless test suites (*_test.gd)
 ```
 
-## Verify a checkout
+## Running Tests
+
+Run the full headless verification gate with [`check.sh`](check.sh):
 
 ```sh
 ./check.sh
-./check.sh --long
 ```
 
-Choose one. Both import, launch the main scene, test the audio mix and run gameplay probes at 60 and 120 fixed presentation rates. The extended series uses four three-minute mixed party rounds and four three-minute two- and four-fighter bot matches. Logs stay in the printed temporary directory. See the [Cloud playtest](research/13-cloud-playtest.md) for exact probes, render commands and hardware checks.
+`check.sh` runs:
+1. A clean headless asset import (`./play.sh --headless --import`).
+2. A main scene startup smoke check (`./play.sh --headless --quit-after 8`).
+3. Every `*_test.gd` suite under [`game/tests/`](game/tests/) (covering active-ragdoll physics, combat, weapons, stage hazards, modes, bot AI, camera framing, audio, UI, and controller routing) at **both 60 Hz and 120 Hz** fixed frame rates, writing per-suite logs to a printed temporary directory.
 
-See the [club and party test log](research/14-club-playtest.md) for team controls, layout checks, rendered Chi tests and long runs.
+To run an individual test suite directly:
 
-The [review frames](game/tools/review_frames) include a synthetic score and marker stress test in frame 06. [Blender sources](game/tools/blender/README.md) and [historical research](research/README.md) document the original assets and design background.
+```sh
+./play.sh --headless --fixed-fps 120 --script res://tests/bootstrap_smoke_test.gd
+```
+
+## License
+
+Copyright (c) 2026 Santiago Velasquez.
+
+A license has not yet been selected for this repository. Until [`LICENSE`](LICENSE) is replaced with a final license text prior to public release, all rights are reserved.
