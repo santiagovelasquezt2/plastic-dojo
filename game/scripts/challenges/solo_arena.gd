@@ -18,7 +18,8 @@ var start_at := Vector3.INF
 var frozen := false
 var grab_held := false
 var _in_control := false
-var _disc_time := 0.0
+## Show the multiplier of a party match. Set it before setup().
+var count_juggles := false
 var _focus := &""
 var _focus_tick := 0.0
 var _return_tick := 0.0
@@ -222,6 +223,9 @@ func _spawn(outfit: PackedScene, at: Vector3, direction: int, slot := -1) -> Fig
 	add_child(fighter)
 	fighter.bind_visual_rig(rig)
 	_stances[slot] = ReadyStance.new(rig, fighter.facing)
+	if count_juggles:
+		fighter.damaged_by.connect(_count_juggle.bind(slot))
+	_juggled[slot] = 0
 	fighters[slot] = fighter
 	_update_player(slot, 0.0)
 	fighter.reset_physics_interpolation()
@@ -257,12 +261,10 @@ func set_frozen(value: bool) -> void:
 	hud.queue_redraw()
 
 
-func break_air_target(point: Vector3, count: int) -> void:
+func break_air_target(point: Vector3) -> void:
 	player.air_contact(point)
 	vfx.trigger(&"disc_chips", point)
 	vfx.audio.play_event(&"target_bare", {position = point})
-	hud.combo = count if count > 1 else 0
-	_disc_time = 39
 
 
 ## Keep the figures of an objective card in stance. No input reaches them.
@@ -276,11 +278,8 @@ func tick(dt := 0.0) -> void:
 		dt = get_physics_process_delta_time()
 	for i in fighters.size():
 		_update_player(i, dt)
+	_step_juggles()
 	if hud.tutorial:
-		if _disc_time > 0:
-			_disc_time = maxf(0, _disc_time - 60 * dt)
-			if _disc_time == 0:
-				hud.combo = 0
 		_follow_chi(dt)
 		if stage.name == &"Glade" and _focus == &"":
 			_frame_decks()

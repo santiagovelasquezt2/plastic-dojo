@@ -11,6 +11,7 @@ var completed := 0
 var events := {}
 var warmup := 2
 var contact := Vector3.ZERO
+var chest := Vector3.INF # The player's at the last broken target
 
 
 func _initialize() -> void:
@@ -26,6 +27,8 @@ func _check(ok: bool, detail: String, value = null) -> void:
 
 
 func _mark(event: String) -> void:
+	if event in ["target", "ground_target"]:
+		chest = p1.bodies.Torso.global_position
 	if not events.has(event):
 		events[event] = []
 	events[event].append(tick)
@@ -125,7 +128,12 @@ func _replay(scenario: String) -> void:
 								_check(chip.global_position.x < -4.12 and chip.global_position.y > 0.35
 										and chip.global_position.y < 1.8 and chip.linear_velocity.length() < 6.5,
 										"bounded bouncing fragments", [chip.global_position, chip.linear_velocity])
-						_check(arena.hud.combo == 1 and arena.hud.combo_age > (.4 if f == 39 else .05), "rising 1x")
+						var badge = arena.badges.tosses.back()
+						_check(arena.badges.tosses.size() == 1 and badge.count == 1 and badge.origin == chest
+								and badge.age > (.4 if f == 39 else .05), "one 1x out of the puncher's chest")
+						_check(badge.label.global_position.y > chest.y + (1.5 if f == 39 else .5)
+								and absf(badge.label.global_position.x - chest.x) < .001,
+								"rising 1x", badge.label.global_position - chest)
 					if f == 31:
 						_check(_burst(&"target_break") and a[0].x - a[f].x > 2.4, "follow-up sparks and travel")
 				"staff", "staff_duel":
@@ -139,8 +147,10 @@ func _replay(scenario: String) -> void:
 					if f == 28:
 						_check(absf(prop.rotation_degrees.z) > 15 and lens[f].y > lens[0].y + 1, "diagonal and rising camera")
 					if f == 50:
-						_check(p1._on_deck and arena.hud.combo == 6 and p1.held_prop == prop and _burst(&"staff_break"),
-								"platform combo", arena.hud.combo)
+						var badge = arena.badges.tosses.back()
+						_check(p1._on_deck and badge and badge.count == 6 and badge.origin == chest
+								and p1.held_prop == prop and _burst(&"staff_break"),
+								"platform combo", badge.count if badge else 0)
 					if f == 58 and shot == "staff":
 						_check(not prop._thrown and not prop.holder and events.has("flat"), "first contact ends flight")
 					if f == 69 and shot == "staff_duel":

@@ -175,7 +175,7 @@ func _start_fresh(row: int, label: String) -> void:
 	_check(arena != null and solo.mode == row and not solo.menu.visible, what + ": launch")
 	_check(solo.score == 0 and solo.combo == 0 and solo.longest_combo == 0 and solo.defeats == 0
 			and solo.medal == Game.Medal.NONE, what + ": score state")
-	_check(solo._respawn == 0 and solo._combo_time == 0 and solo._shot == null and not solo._throwing
+	_check(solo._respawn == 0 and solo._shot == null and not solo._throwing
 			and solo._last_platform == null, what + ": pending action state")
 	_check(solo._hits == [0, 0, 0] and solo._lightning_hits == 0 and solo._firefly_hits == 0
 			and solo._first_wave, what + ": hit counters")
@@ -183,7 +183,9 @@ func _start_fresh(row: int, label: String) -> void:
 	_check(player.chi == 1 and player.taunt_charge == 0, what + ": Chi %d" % player.chi)
 	_check(player.health == 100 and player.action == &"" and player.grip == null
 			and not player.carrying, what + ": player state")
-	_check(not arena.hud.results and arena.hud.combo == 0, what + ": HUD results and combo")
+	_check(not arena.hud.results, what + ": HUD results")
+	_check(arena.badges.tosses.is_empty() and arena.badges.get_child_count() == 0
+			and arena._juggled == PackedInt32Array([0, 0, 0, 0]), what + ": badges and juggles")
 	_check(arena.hud.scores[0] == 0 and arena.hud.medal == 0, what + ": HUD score")
 	_check(arena.fighters.size() == (2 if row in [Game.Mode.TUTORIAL, Game.Mode.SURVIVAL] else 1),
 			what + ": %d fighters" % arena.fighters.size())

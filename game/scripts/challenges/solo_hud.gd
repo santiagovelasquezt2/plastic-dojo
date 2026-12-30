@@ -100,10 +100,6 @@ var launch_strip := false
 var title := ""
 var lines: Array = []
 var speech := false
-var combo := 0
-var combo_marker := 1
-var combo_age := 0.0
-var combo_anchor := Vector2.INF
 var sparring_clock := false
 var enemy_seats := 0
 var lip := PackedVector2Array()
@@ -244,15 +240,6 @@ func won_reward() -> bool:
 	return medal > maxi(held, 1)
 
 
-func _physics_process(dt: float) -> void:
-	if combo_anchor.is_finite() and combo > 0:
-		combo_age += dt
-	elif combo_marker != 1 and combo > 0:
-		combo_age += dt
-		if combo_age >= .68:
-			combo = 0
-
-
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, size / BASE)
 	if menu:
@@ -294,24 +281,6 @@ func _draw() -> void:
 		if seconds_left >= 8 or seconds_left <= 0 or fmod(seconds_left, 1.0) < 0.58:
 			for i in 5:
 				_digit(timer_text()[i], [599, 622, 641, 663, 686][i], 674)
-	if not _combo_badges.is_empty():
-		_draw_combo_badges()
-	if combo > 0 and _markers.has(combo_marker):
-		var pos: Vector2 = Prompts.TV.projected(self, _markers[combo_marker]).clamp(Vector2(40, 80), Vector2(1150, 664)) - Vector2(0, 38)
-		var target_popup := combo_marker != 1
-		if combo_anchor.is_finite():
-			pos = Prompts.TV.projected(self, combo_anchor) + combo_badge_offset(combo_age)
-			pos.y = maxf(46.0, pos.y)
-		elif tutorial:
-			if target_popup:
-				pos += Vector2(36, 8) + combo_badge_offset(combo_age)
-			else:
-				pos += Vector2(-38, -6)
-			pos.y = maxf(46.0, pos.y)
-		var badge_age := combo_age if (combo_anchor.is_finite() or target_popup) else 0.14
-		var badge_size := COMBO_FONT_SIZE if target_popup else 42
-		draw_combo_badge(pos, combo, badge_age, badge_size,
-				combo_badge_alpha(combo_age) if (combo_anchor.is_finite() or target_popup) else 1.0)
 	if _score_left[0] > 0 and not launch_strip:
 		_heading("Score!", Vector2(206, 104), 41, Color.WHITE)
 	if not title.is_empty():

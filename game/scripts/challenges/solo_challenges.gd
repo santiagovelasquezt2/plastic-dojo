@@ -79,7 +79,6 @@ var _hits := [0, 0, 0]
 var _lightning_hits := 0
 var _firefly_hits := 0
 var _first_wave := true
-var _combo_time := 0.0
 ## The seat that drives the menu. Player 2 can host with seat 0 empty.
 var owner_seat := 0
 var _owner_device := -1
@@ -185,7 +184,6 @@ func start_challenge(row: int) -> void:
 	platforms = 0
 	medal = Medal.NONE
 	_respawn = 0
-	_combo_time = 0
 	_last_platform = null
 	_throwing = false
 	_shot = null
@@ -205,6 +203,9 @@ func start_challenge(row: int) -> void:
 	add_child(arena)
 	if row == Mode.CLEANING:
 		arena.start_at = Vector3(1.2, .12, 0) # C 0 s: on the low bridge, under the first opponent
+	# The reference shows the count on an airborne fighter in these three, and never in the
+	# Fish challenge.
+	arena.count_juggles = row in [Mode.SURVIVAL, Mode.CLEANING, Mode.HILL]
 	# Sharpshooter keeps the fixed wide shot that holds the whole target arc.
 	arena.setup(STAGES[row], false, row != Mode.SHARPSHOOTER)
 	arena.pause_exit.connect(show_menu)
@@ -257,7 +258,6 @@ func _award(points: int) -> void:
 	if medal > previous_medal:
 		get_node("/root/Voices").award(medal)
 	longest_combo = maxi(longest_combo, combo)
-	_combo_time = .65
 	arena.hud.set_score(1, score)
 	arena.hud.medal = medal
 	scored.emit(score, medal)
@@ -282,7 +282,6 @@ func _end() -> void:
 	menu.awards[mode] = maxi(medal, menu.awards.get(mode, 0))
 	_save()
 	arena.hud.results = true
-	arena.hud.combo = 0
 	arena.set_frozen(true)
 	get_node("/root/Voices").results(medal)
 	challenge_completed.emit(mode, score, medal)
@@ -314,10 +313,6 @@ func _physics_process(dt: float) -> void:
 		Mode.SHARPSHOOTER: _sharpshooter(dt)
 		Mode.ACROBATICS: _acrobatics()
 		_: drill.tick(dt)
-	if not active:
-		return
-	_combo_time = maxf(0, _combo_time - dt)
-	arena.hud.combo = combo if _combo_time > 0 else 0
 
 
 ## No challenge may leave a fighter dropping below the world until the clock runs
@@ -394,7 +389,7 @@ func _sharpshooter(dt: float) -> void:
 			if hit:
 				combo += 1
 				arena.vfx.audio.play_event(&"star_hit", {position = start})
-				arena.vfx.audio.play_event(&"combo_ping", {position = start, step = combo})
+				arena.show_multiplier(combo, player)
 				if combo % 4 == 0:
 					VoiceBank.cue(&"crowd.target", {owner = arena, gain_db = -6})
 				var size_index := roundi((.85 - targets.hit_radius) / .17)
@@ -404,6 +399,8 @@ func _sharpshooter(dt: float) -> void:
 					_first_wave = false
 			else:
 				VoiceBank.cue(&"score.return", {owner = arena, gain_db = -6})
+				if combo:
+					arena.show_multiplier(0, player)
 				combo = 0
 	if not _first_wave and targets.discs.size() < 2:
 		# M 320–330 s switches to scattered targets. Later size changes
@@ -472,6 +469,7 @@ func _acrobatics() -> void:
 		platforms += 1
 		player.chi += 1
 		arena.vfx.audio.play_event(&"acrobatics_pad", {position = player.pelvis.global_position})
+		arena.badges.toss(combo, player.bodies.Torso.global_position) # The pad has its own bell.
 		# A 1–4 s: 50, then 125. Late streaks advance by 1,000 (09b).
 		_award(mini(1000, 25 * (1 + combo)))
 

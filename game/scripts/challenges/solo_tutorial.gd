@@ -349,13 +349,14 @@ func _power(kind: StringName, point: Vector3, source: Object) -> void:
 		var remaining: int = targets.discs.size()
 		targets.strike_ball(kind, point, source, player)
 		if targets.discs.size() < remaining:
-			arena.vfx.audio.play_event(&"combo_ping", {position = point, step = LIGHTNING.size() - targets.discs.size()})
+			arena.show_multiplier(LIGHTNING.size() - targets.discs.size(), player)
 
 
 func _impact(_ko: bool) -> void:
 	bao.health = 100
 	if not arena.frozen and lesson == &"slam" and player.action == &"slam":
 		slam_hits += 1
+		arena.show_multiplier(slam_hits, bao)
 
 
 func _physics_process(dt: float) -> void:
@@ -396,12 +397,12 @@ func _physics_process(dt: float) -> void:
 						if move == &"firefly":
 							player.firefly_contact(tip)
 						elif player._air_strike():
-							arena.break_air_target(tip, BASIC.size() - targets.discs.size())
+							arena.break_air_target(tip)
 						else:
 							arena.vfx.trigger(&"disc_break" if drive else &"hit", tip)
 							arena.vfx.audio.play_event(&"target_bare", {position = tip})
 						var count := FIREFLY.size() if move == &"firefly" else BASIC.size()
-						arena.vfx.audio.play_event(&"combo_ping", {position = tip, step = count - targets.discs.size()})
+						arena.show_multiplier(count - targets.discs.size(), player)
 						_kicked = _kicked or strike == &"kick"
 						if lesson == &"punch" or targets.discs.is_empty():
 							_next()

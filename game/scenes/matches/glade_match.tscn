@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://assets/stages/glade/match_hud.gd" id="8_clock"]
 [ext_resource type="PackedScene" path="res://scenes/characters/fighter_p3.tscn" id="9_pink"]
 [ext_resource type="PackedScene" path="res://scenes/characters/fighter_p4.tscn" id="10_blue"]
+[ext_resource type="Script" path="res://scripts/vfx/multiplier_badge.gd" id="11_badge"]
 
 [node name="GladeMatch" type="Node3D"]
 process_physics_priority = 20
@@ -26,6 +27,9 @@ h_offset = 0.153
 v_offset = -0.221
 
 [node name="CombatVFX" parent="." instance=ExtResource("7_vfx")]
+
+[node name="MultiplierBadge" type="Node3D" parent="."]
+script = ExtResource("11_badge")
 
 [node name="Overlay" type="CanvasLayer" parent="."]
 layer = 1

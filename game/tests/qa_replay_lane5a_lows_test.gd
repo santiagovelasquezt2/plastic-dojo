@@ -10,6 +10,7 @@ var completed := 0
 var events := {}
 var warmup: int
 var contact_height := INF
+var chest := Vector3.INF # Master Bao's at the contact
 
 
 func _initialize() -> void:
@@ -42,6 +43,10 @@ func _burst(kind: StringName) -> bool:
 		if effect.kind == kind:
 			return true
 	return false
+
+
+func _counts() -> Array:
+	return arena.badges.tosses.map(func(badge): return badge.count)
 
 
 func _knee_flex() -> float:
@@ -82,6 +87,7 @@ func _replay(scenario: String) -> void:
 		prop.struck.connect(func(body, point, _speed):
 			if prop._thrown and body.get_parent() == p2:
 				contact_height = absf(point.y - p2.bodies.Torso.global_position.y))
+		p2.damaged_by.connect(func(_source, _amount): chest = p2.bodies.Torso.global_position)
 	var lens: Array[Vector3] = []
 	var a: Array[Vector3] = []
 	var b: Array[Vector3] = []
@@ -145,12 +151,16 @@ func _replay(scenario: String) -> void:
 					if f == hit + 6:
 						_check(_knee_flex() > 70 and not p2.grounded, "airborne tuck", _knee_flex())
 					if f == hit + 9:
-						_check(arena.hud.combo == (2 if pair else 4) and arena.hud.combo_marker == 2, "target combo")
+						_check(_counts() == [2 if pair else 4] and arena.badges.tosses[0].origin == chest,
+								"one lesson count out of Master Bao's chest", [_counts(), chest])
 						_check(p2.knocked_down and p2._curl and b[f].x > b[hit].x + .13 and b[f].y > b[hit].y,
 								"lifted curl", b[f] - b[hit])
 						_check(lens[f].z > 8.9 if pair else lens[f].z < lens[32].z * .86, "impact framing", lens[f])
 					if pair and f == hit + 13:
-						_check(arena.hud.combo == 2 and arena.hud.combo_marker == 2, "2x popup stays visible")
+						var label: MeshInstance3D = arena.badges.tosses[0].label
+						var path := label.global_position - chest
+						_check(label.visible and path.y > 1.4 and path.y < 1.8 and absf(path.x) < .001,
+								"2x still rises straight up", path)
 					if pair and f == 23:
 						_check(_burst(&"recovery_ring"), "recovery orb glow visible")
 				"fish_arc":
@@ -208,7 +218,8 @@ func _replay(scenario: String) -> void:
 						_check(targets.get_child_count() == 5 and offset.x > .25 and offset.y > .15
 								and offset.y < offset.x, "disc breaks up and right", offset)
 					if f == 21:
-						_check(target_hits == 3 and arena.hud.combo == 3 and targets.discs.is_empty(), "three-hit disc")
+						_check(target_hits == 3 and targets.discs.is_empty(), "three-hit disc")
+						_check(_counts() == [3], "one 3x for the third target", _counts())
 						_check(a[f].x > a[11].x + 1 and p1._velocity().y < -8 and lens[f].y < 2.2, "dive to bridge", lens[f])
 		for step in hz / 30:
 			_drive()

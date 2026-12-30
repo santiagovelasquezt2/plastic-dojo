@@ -1374,7 +1374,7 @@ func _melee(f: float, phase: float, spread: float, kick := false, follow_up := f
 # the impact frame itself, as a vertical column rising through and above the 1x
 # badge, pale cream / white-gold with a
 # soft bloom (no saturated orange rim). Two bright lobes on the first frames.
-# Vertical stamps keep the width inside the combo_hud_test bounds (< 1.0 H at f=4).
+# Vertical stamps keep the width inside the hit_feedback_test bounds (< 1.0 H at f=4).
 func _melee_plume(f: float, phase: float, burst: float, kick: bool) -> void:
 	# Snap: ~75% of full reach already on f=0, full by f=2.
 	var rise := 0.75 + 0.25 * smoothstep(0.0, 2.0, f)

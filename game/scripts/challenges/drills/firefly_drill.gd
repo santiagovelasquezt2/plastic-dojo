@@ -70,12 +70,11 @@ func tick(dt: float) -> void:
 func _break(size: int, at: Vector3) -> void:
 	broken[size] += 1
 	_frame()
-	badge(at)
 	solo.combo += 1
 	player.firefly_contact(at)
 	player.chi += 1 # "Each destroyed Target earns you more Chi"
 	arena.vfx.audio.play_event(&"target_bare", {position = at})
-	arena.vfx.audio.play_event(&"combo_ping", {position = at, step = solo.combo})
+	arena.show_multiplier(solo.combo, player)
 	solo._award(points(solo.combo, size))
 
 

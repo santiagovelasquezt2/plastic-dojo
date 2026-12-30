@@ -22,6 +22,8 @@ const HAZARDS := ["windmill", "lion_temple", "whale_restaurant"]
 const FOLLOW_THROWS := ["grip_lift", "wall_rebound", "bank_slide", "fish_arc", "pot_arc", "pot_pair", "staff_slide"]
 const TRACKED := ["city_park", "combo", "duel_air_punch", "duel_air_kick",
 	"duel_firefly", "duel_slam", "duel_lightning", "fish_launch", "clay_pot"]
+# The pot lesson counts every hit on Master Bao: 2x, 3x and 4x.
+const POT_COUNTS := {"pot_pair": 2, "recovery": 2, "clay_pot": 4, "pot_arc": 4, "pot_carry": 4}
 const Arena := preload("res://scripts/matches/glade_match.gd")
 const Parts := preload("res://scripts/ui/editor_parts.gd")
 var previous_star: Vector3
@@ -183,12 +185,14 @@ func _start_take() -> void:
 		overlay.set_script(SoloHud)
 		overlay.show_start = false
 		overlay.tutorial = true
-		overlay.combo_marker = 2
 	root.add_child(arena)
 	current_scene = arena
 	if arena.hud is SoloHud and not arena is Solo:
 		arena.hud.player_count = 1
 		arena.hud.countdown = false
+		# Lessons and the Fish challenge do not use the count of the party modes.
+		for fighter in arena.fighters:
+			fighter.damaged_by.disconnect(arena._count_juggle)
 	if arena is Solo:
 		_start_lesson(arena)
 	p1 = arena.fighters[0]
@@ -568,7 +572,8 @@ func _drive_chi() -> void:
 				if tick >= next_dash_hit and targets.strike(last_tip, tip, .32, Vector3(5.6, 4.7, 0)):
 					target_hits += 1
 					next_dash_hit = tick + 6 * ticks_per_frame
-					arena.hud.combo = target_hits
+					if target_hits == 1: # The third target of the lesson.
+						arena.show_multiplier(3, p1)
 					arena.vfx.trigger(&"disc_chips", tip)
 					p1.firefly_contact(tip, not targets.discs.is_empty())
 			last_tip = tip
@@ -931,9 +936,9 @@ func _mark(event: String) -> void:
 
 
 func _cue(kind: StringName, _point: Vector3) -> void:
-	if kind == &"hit" and shot in ["pot_arc", "pot_pair", "clay_pot", "pot_carry"] and arena.hud is SoloHud:
-		arena.hud.combo = 2 if shot == "pot_pair" else 4
-		arena.hud.combo_age = 0
+	if kind == &"hit" and shot in POT_COUNTS and (arena.hud is SoloHud or shot == "recovery"):
+		arena.show_multiplier(POT_COUNTS[shot] + target_hits, p2)
+		target_hits += 1
 	if shot == "whale_restaurant":
 		if kind == &"block":
 			p1.combat_cue.emit(&"hit", p1._tip())
@@ -1295,7 +1300,8 @@ func _drive_air(f: int, edge: bool) -> void:
 			var tip := p1._tip()
 			if p1._air_strike() and p1._phase_started and p1.frame <= p1._window().x + p1._window().y:
 				if targets.strike(last_tip, tip, .18):
-					(arena as Solo).break_air_target(tip, 4 if boot else 3)
+					(arena as Solo).break_air_target(tip)
+					arena.show_multiplier(4 if boot else 3, p1)
 					_once("break")
 			last_tip = tip
 			var pan := smoothstep(9, 60, f)
@@ -2200,6 +2206,7 @@ func _drive_solo(f: int, edge: bool) -> void:
 			solo_score += 1000
 			arena.vfx.trigger(&"chi_pulse", p1.pelvis.global_position)
 			arena.vfx.audio.play_event(&"acrobatics_pad", {position = p1.pelvis.global_position})
+			arena.badges.toss(12, p1.bodies.Torso.global_position)
 			_highlight("LowerLeft")
 	else:
 		_drive_targets(f, edge)
@@ -2216,8 +2223,6 @@ func _drive_targets(f: int, edge: bool) -> void:
 			p1.press(&"punch", Vector2(1, .38))
 		if edge and f % 2 == 0 and not p1.grounded:
 			arena.vfx.trigger(&"chi_spark", p1.pelvis.global_position)
-		if edge and f == 41 and target_hits:
-			arena.hud.combo = 2 + target_hits
 		if p1._air_take == 0 and not p1.grounded:
 			_once("air_punch")
 	elif forest:
@@ -2241,9 +2246,11 @@ func _drive_targets(f: int, edge: bool) -> void:
 			p1.combat_cue.emit(&"punch", hand)
 			# Rebound from the disc under the aerial punch's 34 m/s² gravity.
 			p1._launch(Vector3(p1._velocity().x, 4.5, 0))
+			arena.show_multiplier(2 + target_hits, p1)
 		else:
 			arena.vfx.trigger(&"punch", hand, p1)
-			arena.hud.combo = target_hits
+			if target_hits < 3: # 8x and 9x, nothing after them.
+				arena.show_multiplier(7 + target_hits, p1)
 		arena.vfx.audio.play_event(&"star_hit", {position = hand})
 		if forest:
 			solo_score += [290, 53, 267][target_hits - 1]
@@ -2368,12 +2375,10 @@ func _glade_chain(f: int, edge: bool) -> void:
 			_mark("target")
 			arena.vfx.trigger(&"paper_trail", hand)
 			arena.vfx.audio.play_event(&"star_hit", {position = hand})
+			arena.show_multiplier(1, p1)
 		elif target_hits and edge and f in [58, 62, 64, 80]:
 			arena.vfx.trigger(&"target_break", hand)
 			arena.vfx.trigger(&"chi_spark", hand)
-	if impact_tick >= 0 and tick - impact_tick == 4 * ticks_per_frame:
-		arena.hud.combo = 1
-		arena.hud.combo_anchor = arena.camera.unproject_position(targets.hit_center + Vector3(1.23, 1.25, 0))
 	last_hand = hand
 
 
@@ -2426,7 +2431,7 @@ func _platform_staff(f: int, edge: bool) -> void:
 			impact_tick = tick
 			_mark("ground_target" if ground else "target")
 			target_hits += 1
-			arena.hud.combo = 2 + target_hits
+			arena.show_multiplier(2 + target_hits, p1)
 			if not ground:
 				_mark("hit")
 			arena.vfx.trigger(&"staff_break", targets.hit_center)

@@ -232,7 +232,18 @@ func _firefly() -> void:
 	await _seconds(.25)
 	var flights := 0
 	var longest := 0
+	var chest := [Vector3.ZERO]
+	var seen := {}
+	# Each break shows its count over the player.
+	var watch := func() -> void:
+		for badge in arena.badges.tosses:
+			if badge not in seen:
+				_check(badge.count == 1 or seen and badge.count == seen.values().back() + 1, "%dx after %s" % [badge.count, seen.values()])
+				_check(badge.origin.is_equal_approx(chest[0]), "%dx leaves the chest" % badge.count)
+				seen[badge] = badge.count
 	for i in 20 * rate:
+		watch.call()
+		chest[0] = player.bodies.Torso.global_position
 		if drill.targets.discs.is_empty():
 			await physics_frame
 			continue
@@ -248,7 +259,9 @@ func _firefly() -> void:
 		player.set_aim(aim)
 		longest = maxi(longest, solo.combo)
 		await physics_frame
+	watch.call()
 	var broken: int = drill.broken[0] + drill.broken[1] + drill.broken[2]
+	_check(seen.size() == broken, "one badge for each target: %s" % [seen.values()])
 	print("[DRILLS] firefly: %d flights, %d breaks, best chain %d, score %d, chi %d" % [
 			flights, broken, longest, solo.score, player.chi])
 	_check(broken >= 5, "20 s of Firefly breaks targets: %d" % broken)
@@ -298,20 +311,32 @@ func _juggling() -> void:
 	var arena = solo.arena
 	var drill = solo.drill
 	var player: Fighter = arena.player
+	var badges = arena.badges
 	await _seconds(1)
 	_check(solo.score == 0 and solo.combo == 0, "nothing scored at rest")
 	drill.frog.receive_hit(player, 3, Vector3(0, 9, 0), false)
-	_check(solo.score == 0, "a hit on the ground does not score")
+	_check(solo.score == 0 and badges.tosses.is_empty(), "a hit on the ground does not score")
 	await _seconds(.25)
 	var expected := 0
 	for hit in 6:
 		drill.frog.receive_hit(player, 3, Vector3(0, 8, 0), false)
 		expected += JugglingDrill.points(hit + 1)
 		_check(solo.combo == hit + 1 and solo.score == expected, "air hit %d: combo %d score %d" % [hit + 1, solo.combo, solo.score])
+		var badge = badges.tosses.back()
+		_check(badge and badge.count == hit + 1 and badge.origin == drill.frog.bodies.Torso.global_position,
+				"%dx leaves the frog" % (hit + 1))
 		await _seconds(.2)
 	_check(solo.score == 1625, "six air hits total 1625: %d" % solo.score)
-	await _seconds(4)
+	# One 0x where the frog comes down, and no second one.
+	var resets := {}
+	for i in roundi(4 * rate):
+		await physics_frame
+		for badge in badges.tosses:
+			if badge.count == 0 and badge not in resets:
+				_check(not drill.frog.aloft(), "no 0x before he lands")
+				resets[badge] = badge.origin.distance_to(drill.frog.bodies.Torso.global_position)
 	_check(solo.combo == 0, "landing resets the chain")
+	_check(resets.size() == 1 and resets.values()[0] < .5, "one 0x out of his chest: %s" % [resets.values()])
 	_check(drill.frog.health == 100 and solo.active, "the frog cannot be knocked out")
 	player.chi = 0
 	await _seconds(2.6)

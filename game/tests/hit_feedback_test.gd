@@ -1,10 +1,9 @@
 extends SceneTree
+## Hit sparks, the pot flash and their place on the victim.
+## The multiplier badge has its own rules in multiplier_badge_test.gd.
 
-const Hud := preload("res://scripts/ui/combat_hud.gd")
-const SoloHud := preload("res://scripts/challenges/solo_hud.gd")
 const FX := preload("res://scripts/vfx/combat_vfx.gd")
 const Match := preload("res://scripts/matches/glade_match.gd")
-const HUD_SCENE := preload("res://scenes/ui/combat_hud.tscn")
 const VFX_SCENE := preload("res://scenes/vfx/combat_vfx.tscn")
 const MATCH_SCENE := preload("res://scenes/matches/glade_match.tscn")
 
@@ -20,7 +19,7 @@ func _expect(ok: bool, msg: String, extra: Variant = null) -> void:
 	_checks += 1
 	if not ok:
 		_failures += 1
-		printerr("[COMBO_HUD] FAIL %d Hz %s%s" % [
+		printerr("[HIT_FEEDBACK] FAIL %d Hz %s%s" % [
 			Engine.physics_ticks_per_second, msg, "" if extra == null else " (%s)" % str(extra)
 		])
 
@@ -30,136 +29,14 @@ func _run() -> void:
 		Engine.physics_ticks_per_second = hz
 		await process_frame
 		await physics_frame
-		await _test_multi_badges()
-		await _test_badge_colors_and_bounds()
-		await _test_solo_hud_compat()
-		await _test_match_combo_trigger(hz)
 		_test_vfx_sparks_and_pot_orb(hz)
 		await _test_hit_anchor_heights(hz)
 		if _failures > 0:
 			break
-		print("[COMBO_HUD] %d Hz passed (%d checks so far)" % [hz, _checks])
+		print("[HIT_FEEDBACK] %d Hz passed (%d checks so far)" % [hz, _checks])
 	if _failures == 0:
-		print("[COMBO_HUD] PASS %d checks" % _checks)
+		print("[HIT_FEEDBACK] PASS %d checks" % _checks)
 	quit(0 if _failures == 0 else 1)
-
-
-func _test_multi_badges() -> void:
-	var hud: Hud = HUD_SCENE.instantiate()
-	hud.show_start = false
-	root.add_child(hud)
-	await process_frame
-	hud.spawn_combo_badge(1, Vector2(640, 360), 20.0)
-	hud.advance_combo_badges(0.18)
-	hud.spawn_combo_badge(2, Vector2(680, 390), 25.0)
-	_expect(hud._combo_badges.size() == 2, "coexisting 1x and 2x badges")
-	var off1 := hud.combo_badge_offset(0.0)
-	var off2 := hud.combo_badge_offset(0.25)
-	var off3 := hud.combo_badge_offset(0.55)
-	_expect(off1 == Vector2.ZERO and off2.y < off1.y and off3.y < off2.y,
-			"badge rises monotonically", [off1, off2, off3])
-	_expect((off3.y - off2.y) / 0.30 > (off2.y - off1.y) / 0.25,
-			"rise decelerates smoothly")
-	_expect(hud.combo_badge_scale(0.0) < hud.combo_badge_scale(0.06), "initial pop-in")
-	_expect(hud.combo_badge_scale(0.55) > hud.combo_badge_scale(0.14), "gentle badge swell")
-	_expect(hud.combo_badge_alpha(0.0) == 1.0 and hud.combo_badge_alpha(0.20) > 0.99 and hud.combo_badge_alpha(0.72) == 0.0,
-			"opaque frame-0 pop then hold and fade-out")
-	# Advance past 1x expiry (0.72s total) while 2x is still alive (0.56s).
-	hud.advance_combo_badges(0.56)
-	_expect(hud._combo_badges.size() == 1 and int(hud._combo_badges[0]["count"]) == 2,
-			"1x expires independently of 2x", hud._combo_badges)
-	hud.advance_combo_badges(0.20)
-	_expect(hud._combo_badges.is_empty(), "2x expires cleanly at COMBO_LIFETIME")
-	for k in 20:
-		hud.spawn_combo_badge(k + 1, Vector2(640, 360))
-	_expect(hud._combo_badges.size() == Hud.COMBO_MAX_BADGES, "badge cap enforced")
-	hud.clear_combo_badges()
-	_expect(hud._combo_badges.is_empty(), "clear_combo_badges empties array")
-	hud.spawn_combo_badge(4, Vector2(640, 360))
-	hud.show_result(1)
-	_expect(hud._combo_badges.is_empty(), "show_result clears stray combo badges")
-	# Combo badges show 1x-9x numeric, then Yeah! (10) / Woah! (11+).
-	_expect(Hud.combo_badge_label(6) == "6x" and Hud.combo_badge_label(7) == "7x" and Hud.combo_badge_label(9) == "9x",
-			"numeric badges continue through 9x")
-	_expect(Hud.combo_badge_label(10) == "Yeah!" and Hud.combo_badge_label(11) == "Woah!" and Hud.combo_badge_label(14) == "Woah!",
-			"switches from 9x to Yeah!/Woah! at 10+")
-	# Colors match the 1280x720 HUD palette.
-	_expect(Hud.COMBO_FILL.r > 0.95 and Hud.COMBO_FILL.g > 0.80 and Hud.COMBO_FILL.b < 0.55,
-			"warm yellow face", Hud.COMBO_FILL)
-	_expect(Hud.COMBO_OUTLINE.r > 0.70 and Hud.COMBO_OUTLINE.b > 0.70 and Hud.COMBO_OUTLINE.g < 0.45,
-			"magenta neon outline", Hud.COMBO_OUTLINE)
-	hud.free()
-
-
-func _test_badge_colors_and_bounds() -> void:
-	# Verify draw calls emit yellow glyph + magenta outline pixels in headless mode too
-	# (dummy renderer won't rasterize, so verify geometry/metrics via FontVariation).
-	var hud: Hud = HUD_SCENE.instantiate()
-	hud.show_start = false
-	root.add_child(hud)
-	await process_frame
-	hud.spawn_combo_badge(3, Vector2(920, 340), 0.0)
-	hud.advance_combo_badges(0.20)
-	var num_sz := hud._combo_font.get_string_size("3", HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.COMBO_FONT_SIZE)
-	var x_sz := hud._combo_font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(Hud.COMBO_FONT_SIZE * 0.84))
-	var gap := maxf(4.0, Hud.COMBO_FONT_SIZE * 0.14)
-	var est_w := num_sz.x + gap + x_sz.x + 13.0
-	var est_h := Hud.COMBO_FONT_SIZE + 13.0
-	_expect(hud._combo_font.variation_transform.x.x >= 1.05,
-			"combo badge glyphs are wide rather than condensed", hud._combo_font.variation_transform.x.x)
-	_expect(est_w >= 56.0 and est_w <= 102.0, "3x badge width envelope", est_w)
-	_expect(est_h >= 46.0 and est_h <= 72.0, "3x badge height envelope", est_h)
-	hud.free()
-
-
-func _test_solo_hud_compat() -> void:
-	var hud := SoloHud.new()
-	hud.size = Hud.BASE
-	hud.show_start = false
-	hud.tutorial = true
-	hud.combo_marker = 2
-	hud.combo = 2
-	hud.combo_age = 0.2
-	hud.set_marker(2, Vector2(820, 320))
-	root.add_child(hud)
-	await process_frame
-	_expect(hud.has_method("draw_combo_badge"), "SoloHud inherits shared badge drawer")
-	_expect(hud.combo == 2 and hud.combo_marker == 2, "SoloHud properties preserved")
-	hud.queue_redraw()
-	await process_frame
-	hud.free()
-
-
-func _test_match_combo_trigger(hz: int) -> void:
-	var match_node: Match = MATCH_SCENE.instantiate()
-	match_node.player_count = 2
-	match_node.bot_seats = []
-	root.add_child(match_node)
-	await physics_frame
-	var p1 := match_node.fighters[0]
-	var p2 := match_node.fighters[1]
-	# Self-damage does not trigger a badge.
-	p2.damaged_by.emit(p2, 10)
-	_expect(match_node.hud._combo_badges.is_empty(), "self-damage emits no badge")
-	# Zero-amount hit does not trigger a badge.
-	p2.damaged_by.emit(p1, 0)
-	_expect(match_node.hud._combo_badges.is_empty(), "zero-damage emits no badge")
-	# Two consecutive hits spawn coexisting 1x and 2x badges.
-	p2.damaged_by.emit(p1, 8)
-	_expect(match_node.hud._combo_badges.size() == 1 and int(match_node.hud._combo_badges[0]["count"]) == 1,
-			"first hit spawns 1x badge")
-	for i in roundi(0.25 * hz):
-		match_node._physics_process(1.0 / hz)
-	p2.damaged_by.emit(p1, 10)
-	_expect(match_node.hud._combo_badges.size() == 2 and int(match_node.hud._combo_badges[1]["count"]) == 2,
-			"second hit within combo window spawns 2x badge", match_node._combo_counts)
-	# Wait past COMBO_RESET_TIME (1.5 s) -> next hit resets to 1x.
-	for i in roundi(1.6 * hz):
-		match_node._physics_process(1.0 / hz)
-	_expect(match_node._combo_counts[0] == 0, "combo count resets after COMBO_RESET_TIME")
-	p2.damaged_by.emit(p1, 8)
-	_expect(int(match_node.hud._combo_badges.back()["count"]) == 1, "post-reset hit starts at 1x")
-	match_node.free()
 
 
 func _test_vfx_sparks_and_pot_orb(hz: int) -> void:

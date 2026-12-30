@@ -5,7 +5,6 @@ extends "res://scripts/challenges/drills/solo_drill.gd"
 const LADDER := [25, 50, 100, 250, 500, 700, 800, 1000, 1300, 1500, 1750, 2000,
 	2500, 3000, 3500, 4500]
 const FROG := preload("res://scenes/characters/frog.tscn")
-const CLEAR := .62 * H
 const CHI_SECONDS := .5 # estimate: the orbs are full again a second after a ball
 
 var frog: Fighter
@@ -28,23 +27,11 @@ func _enter(at: Vector3) -> void:
 	frog.damaged_by.connect(_hit)
 
 
-## Clear of whatever floor is under him now. The bank on the left is a metre and
-## a half higher than the lane, so the last floor he stood on is no reference.
-func _aloft() -> bool:
-	if frog.grounded:
-		return false
-	var hip := frog.pelvis.global_position
-	var ray := PhysicsRayQueryParameters3D.create(hip, hip + Vector3.DOWN * CLEAR,
-			Fighter.WORLD | Fighter.PLATFORM)
-	return arena.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
-
-
 func _hit(source: Fighter, _amount: int) -> void:
-	if source != player or player.action == &"firefly" or not _aloft():
+	if source != player or player.action == &"firefly" or not frog.aloft():
 		return
 	solo.combo += 1
-	arena.vfx.audio.play_event(&"combo_ping", {position = frog.pelvis.global_position, step = solo.combo})
-	badge(frog.bodies.Head.global_position)
+	arena.show_multiplier(solo.combo, frog)
 	solo._award(points(solo.combo))
 
 
@@ -52,8 +39,9 @@ func tick(dt: float) -> void:
 	if frog.pelvis.global_position.y <= arena.fall_line:
 		_enter(arena.stage.get_node("SpawnP2").global_position)
 	frog.health = 100
-	if not _aloft() and not frog.held_by:
+	if solo.combo and not frog.aloft() and not frog.held_by:
 		solo.combo = 0
+		arena.show_multiplier(0, frog) # As his feet touch down.
 	_chi_wait += dt
 	if player.chi >= 5 or player.action == &"lightning_ball":
 		_chi_wait = 0

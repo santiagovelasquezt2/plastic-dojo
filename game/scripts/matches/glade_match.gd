@@ -25,8 +25,6 @@ const Router := preload("res://scripts/input/pad_router.gd")
 const Actions := preload("res://scripts/input/input_actions.gd")
 const Pause := preload("res://scripts/input/pad_pause.gd")
 const RISING_ATTACKS := {&"punch": &"heavy_punch", &"kick": &"heavy_kick"}
-# Matches target combo + juggle gap (0.27-0.43 s string links, 0.9-1.3 s juggles).
-const COMBO_RESET_TIME := 1.5
 
 @export var outfits: Array[PackedScene]
 @export_range(0.0, 1.0) var fighter_fill := 0.0
@@ -94,6 +92,7 @@ var stage: Node3D
 @onready var camera: Camera3D = stage.get_node("Camera3D")
 @onready var hud := $Overlay/CombatHUD
 @onready var vfx := $CombatVFX
+@onready var badges := $MultiplierBadge
 var fighters: Array[Fighter] = []
 var _custom_parts := {}
 var _stances: Array[ReadyStance] = []
@@ -133,8 +132,8 @@ var _guard_down: Array[bool] = [false, false, false, false]
 # What _stick_state() said when each seat's fighter was last told.
 const AT_REST := [Vector2.ZERO, Vector2.ZERO, false, false, false, false]
 var _sticks_read: Array[Array] = [AT_REST, AT_REST, AT_REST, AT_REST]
-var _combo_counts := PackedInt32Array([0, 0, 0, 0])
-var _combo_timers := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+# Hits on each fighter since they left the ground. -1 while an opponent holds them.
+var _juggled := PackedInt32Array([0, 0, 0, 0])
 
 
 # Match scoring and HUD run after the fighters and the camera (priority 20).
@@ -307,10 +306,7 @@ func _spawn_pair() -> void:
 
 func _spawn_fighters(count: int) -> void:
 	vfx.clear()
-	if hud.has_method("clear_combo_badges"):
-		hud.clear_combo_badges()
-	_combo_counts.fill(0)
-	_combo_timers.fill(0.0)
+	badges.clear()
 	camera.reset_tracking(_opening_center)
 	camera.hold_opening = count == 2 and stage.name == &"Glade" and mode_name == "Deathmatch"
 	for fighter in fighters:
@@ -361,7 +357,8 @@ func _spawn_fighter(i: int, count: int, spawn := Vector3.INF, look_x := INF) -> 
 	add_child(fighter)
 	fighter.bind_visual_rig(rig)
 	_stances[i] = ReadyStance.new(rig, fighter.facing)
-	fighter.damaged_by.connect(_on_fighter_damaged.bind(i))
+	fighter.damaged_by.connect(_count_juggle.bind(i))
+	_juggled[i] = 0
 	fighters[i] = fighter
 	fighter.reset_physics_interpolation()
 
@@ -440,8 +437,6 @@ func _respawn_seat(i: int) -> void:
 	camera.arrived(i)
 	_pending_inputs[i].clear()
 	_held_modifiers[i].clear()
-	_combo_counts[i] = 0
-	_combo_timers[i] = 0.0
 	_brains.erase(i)
 	_intro_poses.erase(i)
 	_bot_life += 1
@@ -497,7 +492,7 @@ func _update_player(i: int, dt: float) -> void:
 	_mark(i, fighter.bodies.Head.global_position + Vector3.UP * 0.55)
 
 
-# Pointers, bars and badges belong to the picture, so they go through the lens
+# Pointers and bars belong to the picture, so they go through the lens
 # that draws it. The introductions bring their own.
 func _lens() -> Camera3D:
 	var lens := get_viewport().get_camera_3d()
@@ -516,25 +511,34 @@ func _process(_dt: float) -> void:
 		_mark(i, head.get_global_transform_interpolated().origin + Vector3.UP * 0.55)
 
 
-func _on_fighter_damaged(source: Fighter, amount: int, victim_idx: int) -> void:
-	if amount <= 0 or source == null or victim_idx < 0 or victim_idx >= fighters.size():
+## The multiplier jumps out of the chest of the fighter it belongs to, with a bell that
+## rises with the count. 0 is the cyan reset of a solo challenge.
+func show_multiplier(count: int, fighter: Fighter) -> void:
+	var chest: Vector3 = fighter.bodies.Torso.global_position
+	badges.toss(count, chest)
+	if count > 0:
+		vfx.audio.play_event(&"combo_ping", {position = chest, step = count})
+
+
+# Every party mode counts the hits on a fighter in the air. A hit on a grounded fighter
+# shows nothing, also when it launches them.
+func _count_juggle(source: Fighter, _amount: int, seat: int) -> void:
+	var victim := fighters[seat]
+	if source == victim or not victim.aloft():
 		return
-	var victim := fighters[victim_idx]
-	if source == victim:
-		return
-	var attacker_idx := fighters.find(source)
-	if attacker_idx < 0 or attacker_idx >= _combo_counts.size():
-		return
-	_combo_counts[attacker_idx] += 1
-	_combo_timers[attacker_idx] = COMBO_RESET_TIME
-	if not hud.has_method("spawn_combo_badge") or hud.get("combo_marker") != null:
-		return
-	var anchor := victim.bodies.Head.global_position + Vector3.UP * 0.25
-	var lens := _lens()
-	if lens.is_position_behind(anchor):
-		return
-	var side := signf(victim.pelvis.global_position.x - source.pelvis.global_position.x)
-	hud.spawn_combo_badge(_combo_counts[attacker_idx], lens.unproject_position(anchor), side * 30.0)
+	_juggled[seat] += 1
+	if _juggled[seat] > 0:
+		show_multiplier(_juggled[seat], victim)
+
+
+# The count ends without a sign when the fighter lands. The release of a throw also
+# deals damage. Starting at -1 makes it a launch, not the first hit.
+func _step_juggles() -> void:
+	for i in fighters.size():
+		if is_instance_valid(fighters[i].held_by):
+			_juggled[i] = -1
+		elif _juggled[i] and not fighters[i].aloft():
+			_juggled[i] = 0
 
 
 func _physics_process(dt: float) -> void:
@@ -566,11 +570,7 @@ func _physics_process(dt: float) -> void:
 	sim_tick += ticks
 	mode.tick(dt, _reset_delay > 0)
 	hud.set_timer(mode.remaining)
-	for i in _combo_timers.size():
-		if _combo_timers[i] > 0.0:
-			_combo_timers[i] = maxf(0.0, _combo_timers[i] - dt)
-			if _combo_timers[i] == 0.0:
-				_combo_counts[i] = 0
+	_step_juggles()
 	for i in fighters.size():
 		_update_player(i, dt)
 		if _stances[i].released and not _still_posed(i):
@@ -690,6 +690,7 @@ func _reveal_winner() -> void:
 	vfx.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.audio.process_mode = Node.PROCESS_MODE_INHERIT
 	vfx.clear()
+	badges.clear()
 	for player in mode.winners:
 		# The leader can be lying beaten when time runs out; bring them back
 		# for the winner shot.

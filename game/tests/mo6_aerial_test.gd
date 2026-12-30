@@ -22,7 +22,11 @@ func _check(ok: bool, label: String, value = null) -> void:
 
 
 func _wait(frames: int) -> void:
-	for i in frames * step:
+	await _wait_ticks(frames * step)
+
+
+func _wait_ticks(ticks: int) -> void:
+	for i in ticks:
 		await physics_frame
 
 
@@ -343,11 +347,21 @@ func _deck_view() -> void:
 	f.press(&"punch", Vector2.RIGHT)
 	await _wait(6)
 	_check(f._air_strike(), "airborne strike after release")
-	solo.break_air_target(f._tip(), 3)
-	for i in 39 * step:
-		_check(solo.hud.combo == 3, "count stays with the target break")
-		solo.tick(1.0 / (step * 60))
-	_check(solo.hud.combo == 0, "count expires")
+	solo.break_air_target(f._tip())
+	_check(solo.badges.tosses.is_empty(), "the break itself has no count")
+	var chest: Vector3 = f.bodies.Torso.global_position
+	solo.show_multiplier(3, f)
+	var badge = solo.badges.tosses[0]
+	# .025 s to the award and 1 s of flight are 61.5 frames.
+	for i in 61 * step:
+		_check(solo.badges.tosses == [badge] and badge.count == 3 and badge.origin == chest,
+				"count stays where the target broke", i)
+		_check(is_equal_approx(badge.label.global_position.x, chest.x)
+				and badge.label.global_position.y >= chest.y, "straight up from there", i)
+		await _wait_ticks(1)
+	_check(f.bodies.Torso.global_position.distance_to(chest) > .3, "the fighter moved on")
+	await _wait_ticks(step)
+	_check(solo.badges.tosses.is_empty(), "count expires")
 	solo.free()
 
 

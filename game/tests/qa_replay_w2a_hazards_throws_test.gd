@@ -15,6 +15,7 @@ var events := {}
 var a: Array[Vector3] = []
 var b: Array[Vector3] = []
 var lens: Array[Vector3] = []
+var chest := Vector3.INF # The player's at the last broken target
 
 
 func _initialize() -> void:
@@ -51,6 +52,8 @@ func _check(ok: bool, label: String, value = null) -> void:
 
 
 func _mark(event: String) -> void:
+	if event == "target":
+		chest = p1.bodies.Torso.global_position
 	if not events.has(event):
 		events[event] = []
 	events[event].append(tick)
@@ -99,7 +102,8 @@ func _replay(scenario: String) -> void:
 					if f == 0:
 						_check(not p1.grounded and p1._velocity().y > 0 and targets.discs.size() >= 2, "canopy ascent")
 					if f == 20:
-						_check(arena.hud.combo == 3, "canopy combo")
+						_check(arena.badges.tosses.size() == 1 and arena.badges.tosses[0].count == 3
+								and arena.badges.tosses[0].origin == chest, "canopy combo", chest)
 					if f == 24:
 						_check(not p1.grounded and a[f].y >= a[16].y - .25, "post-hit hang", a[f])
 				"fish":

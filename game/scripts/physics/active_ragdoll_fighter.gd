@@ -1640,6 +1640,27 @@ func _over_deck(deck: Object, from: Vector3, bottom: float) -> bool:
 	return true
 
 
+## In the air, free of a grip. `grounded` only looks under the hips, so it is also true
+## for a body that flies low. A ragdoll lands when the first part of it touches a floor.
+func aloft() -> bool:
+	if is_instance_valid(held_by):
+		return false
+	if not knocked_down:
+		return not grounded
+	for part in _parts:
+		var fall := part.linear_velocity.y
+		if fall > .5: # On its way up, from the floor or through a one-way deck.
+			continue
+		var shape: CapsuleShape3D = part.get_child(0).shape
+		var axis := part.global_basis.y * (shape.height * .5 - shape.radius)
+		var end := part.global_position - axis * signf(axis.y)
+		var reach := shape.radius + .03 + maxf(0, -fall) * get_physics_process_delta_time()
+		var hit := _cast_ray(end, end + Vector3.DOWN * reach, WORLD | PLATFORM)
+		if not hit.is_empty() and hit.normal.y > .55:
+			return false
+	return true
+
+
 # FT-2: twin off-axis rays prevent a triangle seam on a one-way quad grid
 # from slipping past the pelvis probe and clearing deck collision for a tick.
 func _cast_support(start: Vector3, finish: Vector3, mask: int) -> Dictionary:

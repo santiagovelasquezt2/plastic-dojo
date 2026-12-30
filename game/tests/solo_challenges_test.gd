@@ -18,9 +18,27 @@ func _check(ok: bool, reason: String) -> void:
 		failed = true
 
 
+func _counts(badges: Node3D) -> Array:
+	return badges.tosses.map(func(badge): return badge.count)
+
+
 func _ticks(seconds: float) -> void:
 	for i in ceili(rate * seconds):
 		await physics_frame
+
+
+## Counts that appear in this time. Each badge must leave the chest of this fighter.
+func _new_badges(seconds: float, badges: Node3D, fighter: Fighter) -> Array:
+	var known: Array = badges.tosses.duplicate()
+	var counts := []
+	for i in ceili(rate * seconds):
+		await physics_frame
+		for badge in badges.tosses:
+			if badge not in known:
+				known.append(badge)
+				counts.append(badge.count)
+				_check(badge.origin.distance_to(fighter.bodies.Torso.global_position) < .35, "%dx leaves the chest" % badge.count)
+	return counts
 
 
 func _input_key(key: Key, pressed := true) -> void:
@@ -142,15 +160,29 @@ func _challenges() -> void:
 	solo.start_challenge(Game.Mode.SHARPSHOOTER)
 	_check(solo.seconds_left == 180 and solo.targets.discs.size() == 5, "Sharpshooter setup")
 	await _ticks(.15)
+	var badges = solo.arena.badges
 	for expected in [100, 250]:
 		solo.targets.discs[0].global_position = solo.arena.player.pelvis.global_position + Vector3(2.4, .24, 0)
 		_input_key(KEY_F)
 		await _ticks(.5)
 		_check(solo.score == expected, "shuriken score %d, got %d" % [expected, solo.score])
+		# The count leaves the thrower, not the target.
+		var badge = badges.tosses.back()
+		_check(badge and badge.count == solo.combo and badge.age < .5
+				and badge.origin.distance_to(solo.arena.player.bodies.Torso.global_position) < .5,
+				"%dx rises over the thrower" % solo.combo)
 	_check(solo.combo == 2 and solo.targets.discs.size() == 3, "one break per throw")
 	_input_key(KEY_F)
 	await _ticks(.7)
 	_check(solo.combo == 0 and solo.score == 250, "miss resets combo")
+	var reset = badges.tosses.back()
+	_check(reset and reset.count == 0
+			and reset.origin.distance_to(solo.arena.player.bodies.Torso.global_position) < .5,
+			"the miss tosses a 0x over the thrower")
+	await _ticks(1)
+	_input_key(KEY_F)
+	await _ticks(.7)
+	_check(solo._shot == null and badges.tosses.is_empty(), "no 0x without a combo to lose")
 	solo._award(4750)
 	_check(solo.medal == Game.Medal.BRONZE and solo.arena.hud.medal == 1, "Bronze")
 	solo.seconds_left = 1.0
@@ -167,6 +199,8 @@ func _challenges() -> void:
 	player.press(&"grab", Vector2(0, 1), true)
 	await _ticks(.55)
 	_check(player.grip != null and solo.score == 50, "jump into a Jolt grip")
+	badges = solo.arena.badges
+	_check(_counts(badges) == [1], "1x at the first grip")
 	if not player.grip:
 		solo.free()
 		return
@@ -185,9 +219,15 @@ func _challenges() -> void:
 	solo._acrobatics()
 	player.release_action()
 	_check(solo.combo == 2 and solo.score == 125, "two distinct platforms, no repeat credit")
+	_check(_counts(badges) == [1, 2]
+			and badges.tosses[1].origin == player.bodies.Torso.global_position,
+			"2x leaves the chest of the player")
+	_check(not solo.arena.vfx.audio._voices.any(func(voice) -> bool: return voice.token > 0 and voice.event == &"combo_ping"),
+			"a pad rings its own bell only")
 	player.grounded = true
 	solo._acrobatics()
 	_check(solo.combo == 0 and solo.score == 125, "landing resets streak")
+	_check(_counts(badges) == [1, 2], "no 0x at the landing")
 	solo.free()
 	await process_frame
 
@@ -216,6 +256,9 @@ func _tutorial() -> void:
 	_check(lesson.lesson == &"punch", "jump")
 	_input_key(KEY_ENTER)
 	await _ticks(1.3)
+	var badges = lesson.arena.badges
+	_check(badges.tosses.is_empty(), "no badge before the first target")
+	var broken := 0
 	# Align targets with the live limb/projectile for deterministic contacts.
 	# The player must still perform the action and enter its active window.
 	for move in [&"punch", &"kick", &"lightning_ball", &"firefly"]:
@@ -242,6 +285,8 @@ func _tutorial() -> void:
 			_input_key(KEY_ENTER)
 		await _ticks(.6)
 		var count: int = lesson.targets.discs.size()
+		if move != &"kick": # Punch and kick share seven targets.
+			broken = 0
 		for i in count:
 			if lesson.lesson != move:
 				break
@@ -250,7 +295,13 @@ func _tutorial() -> void:
 			_input_key({&"punch": KEY_F, &"kick": KEY_G, &"lightning_ball": KEY_Q, &"firefly": KEY_E}[move])
 			if move == &"lightning_ball":
 				_input_key(KEY_Q, false)
-			await _ticks(.95)
+			# The count is the targets of the lesson. A kick can break two that hang close together.
+			var counts := await _new_badges(.95, badges, player)
+			_check(counts.size() > 0 and counts == range(broken + 1, broken + 1 + counts.size()),
+					"%s after %d targets: %s" % [move, broken, counts])
+			broken += counts.size()
+		_check(broken == {&"punch": 1, &"kick": 7, &"lightning_ball": 5, &"firefly": 3}[move],
+				"%s counts every target: %d" % [move, broken])
 	_check(lesson.lesson == &"slam", "slam lesson")
 	if failed:
 		lesson.free()
@@ -264,8 +315,9 @@ func _tutorial() -> void:
 			body.linear_velocity = Vector3.ZERO
 		await _ticks(.45)
 		_input_key(KEY_C)
-		await _ticks(2.4)
-		_check(lesson.slam_hits == i + 1, "slam hit %d" % i)
+		# 2x over Master Bao for the second Slam of the lesson.
+		var counts := await _new_badges(2.4, badges, lesson.bao)
+		_check(lesson.slam_hits == i + 1 and counts == [i + 1], "slam hit %d: %s" % [i, counts])
 	_check(lesson.lesson == &"complete" and lesson.arena.hud.medal == 4, "tutorial completion")
 	lesson.free()
 	await process_frame
