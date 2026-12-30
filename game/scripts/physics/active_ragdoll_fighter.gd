@@ -208,8 +208,6 @@ const TURN_REST := 13.0
 var _since_run := INF
 var _run_speed := 0.0
 var _stick_rest := 0.0 # For how long the stick has been in the centre.
-# No faster than this into the turn: a body that brakes already does not surge again.
-var _turn_pace := INF
 var _turning := false
 var _stopping := false
 var _strike: StringName
@@ -251,7 +249,7 @@ var _slung := false  # two-handed pot or crate throw drawn back past the hip
 var _sling_stride := 0.0  # 1 when its rear foot has to step back first
 var _sling_walk := false  # thrown on the move; fixed at the start of the throw
 var _carry_clock := 0.0
-var _carry_base: Motion.Pose
+var _legs: Motion.Pose # What the legs do while the hands carry or swing something.
 var _weapon_clock := -1.0
 var _staff_turn := false
 # T 77.00-77.55 s. A turning staff rides up from the belt to the chest with
@@ -1393,6 +1391,7 @@ func _physics_process(dt: float) -> void:
 		_guard_hp = minf(30, _guard_hp + dt * 9)
 	_combo_window = maxf(0, _combo_window - dt * 60)
 	_blow_gap += dt * 60
+	_since_run += dt * 60
 	# Before the held/KO/hitstun early returns so every stick tick sees each frame.
 	_stick_tick(dt)
 	if is_instance_valid(held_by):
@@ -1509,8 +1508,6 @@ func _physics_process(dt: float) -> void:
 	if _run and _axis * facing > 0 and grounded and action == &"":
 		_since_run = 0.0
 		_run_speed = _velocity().x * facing
-	else:
-		_since_run += dt * 60
 	if action == &"" and absf(_axis) > 0.05 and not carrying:
 		if _turning and _sticks_live() and _axis * _turn_from_facing > 0:
 			# The stick is back on the first side.
@@ -1521,11 +1518,9 @@ func _physics_process(dt: float) -> void:
 			_turn_from_facing = facing
 			_turning = true
 			_gait_clock = 0
-			_turn_pace = INF
 			if _sticks_live():
 				# It began when the stick left the edge. The less speed, the less to brake.
 				_gait_clock = minf(_since_run + remap(minf(_run_speed, .9 * RUN), WALK, .9 * RUN, TURN_REST, TURN_CATCH), TURN_REST)
-				_turn_pace = maxf(0, _velocity().x * facing)
 				_gait = Motion.RUN
 				_stopping = false
 				_blend_start()
@@ -1559,6 +1554,9 @@ func _held_turn() -> bool:
 
 
 func _turns_out_of_run() -> bool:
+	# A landing or the end of a dash moves the legs itself and holds the clock of the turn.
+	if _jump_clock >= 0 or _coast_tick >= 0:
+		return false
 	if not _sticks_live():
 		return _gait == Motion.RUN and _run
 	# One who is no faster than a walker turns on the spot like a walker.
@@ -3316,7 +3314,7 @@ func _clear_motion() -> void:
 	_jump_take = -1
 	_air_take = -1
 	_carry_clock = 0
-	_carry_base = null
+	_legs = null
 	_combo_step = 0
 	_landing_target = null
 	_combo_buffer = &""
@@ -3925,6 +3923,7 @@ func _timeline(dt: float) -> Motion.Pose:
 			_standing_jump = false
 	else:
 		base = _locomotion(step)
+	_legs = base
 	if held_prop and held_prop.braced and (action in [&"", &"grab"] or action == &"throw" and _slung):
 		# The hand can dip during pickup. Keep the hull centred on
 		# the pin until the lift clears the floor.
@@ -4030,7 +4029,6 @@ func _special_pose(step: float, base: Motion.Pose) -> Motion.Pose:
 	if held_prop.kind in [&"clay_pot", &"gold_pot", &"crate"] and action in [&"", &"grab"]:
 		# The take turns at 34. Rock through its steady section while the
 		# locomotion clock continues to supply the legs and sole contacts.
-		_carry_base = base
 		var tick := 9 + _carry_clock
 		if tick > 22:
 			tick = 22 + pingpong(tick - 22, 12 if absf(_axis) > 0.05 else 4)
@@ -4283,7 +4281,7 @@ func _pose() -> Array[float]:
 				pose_angles[limb + 1] += aim
 			return _oriented(pose_angles)
 		Motion.CARRY:
-			var gait := _carry_base.targets()
+			var gait := _legs.targets()
 			for i in [5, 6, 9, 10]:
 				pose_angles[i] = gait[i]
 			if not held_prop.braced:
@@ -4855,9 +4853,9 @@ func _scoop_weight() -> float:
 
 
 func _carry_landing() -> float:
-	if not _carry_base or _carry_base.clip != Motion.JUMP:
+	if not _legs or _legs.clip != Motion.JUMP:
 		return 0
-	var t := _carry_base.tick
+	var t := _legs.tick
 	return smoothstep(68, 73, t) * (1 - smoothstep(73, 82, t))
 
 
@@ -4874,7 +4872,7 @@ func _ground_height() -> float:
 		# Belt rises ~0.18 m through the
 		# gathered turn (t=10..26), then drops ~0.20 m back into the sprint
 		# base by t=34 (the t=7..10 dip already lives in the knee bend).
-		var t := _motion.tick if _motion else _gait_clock
+		var t := _legs.tick if _legs else _gait_clock
 		return 0.78 + 0.13 * smoothstep(10, 26, t) - 0.14 * smoothstep(26, 34, t)
 	var y := _motion.root.y
 	var datum: float = Motion.CLIP_SPEC[_motion.clip].datum_y
@@ -4967,10 +4965,10 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	var rate := 14.0 if grounded else 3.6
 	if not grounded or _motion.clip != Motion.IDLE or action != &"" or _rise_time > 0:
 		_idle_x = INF
-	if _turning and _motion.clip == Motion.RUN and action == &"":
-		speed = _turn_from_facing * minf(_motion.velocity.x, _turn_pace)
+	if _turning and _legs.clip == Motion.RUN and action == &"":
+		speed = _turn_from_facing * _legs.velocity.x
 		rate = 35
-		if _sticks_live() and _motion.tick >= 26:
+		if _sticks_live() and _legs.tick >= 26:
 			# The runner of this take stops beside his rival (A 7372-7376). One who runs on does not.
 			speed = minf(speed * _turn_from_facing, -absf(_axis) * RUN) * _turn_from_facing
 	# The end of a walk used to go on in the blow and threw a kick .6 m back.
@@ -4982,8 +4980,8 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 	elif _stopping:
 		speed = velocity.x * 0.78
 		rate = 16
-	if action in [&"meditate", &"slam"]:
-		speed = 0
+	if action in [&"meditate", &"slam"] or (grounded and action in [&"lightning_ball", &"taunt", &"victory"]):
+		speed = 0 # Both feet stay down. The stick aims the ball.
 	elif grounded and action == &"" and _strike == &"":
 		if _motion.clip == Motion.IDLE:
 			# Moved well away without a run, he stands where he is now instead of

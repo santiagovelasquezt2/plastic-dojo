@@ -62,6 +62,10 @@ func _run() -> void:
 	await _tap()
 	await _double_flick()
 	await _slow_flick()
+	await _turn_on_a_landing()
+	await _turn_with_full_hands()
+	await _struck_runner()
+	await _planted_moves()
 	await _run_threshold()
 	await _aim_from_a_run()
 	await _same_gaits()
@@ -252,6 +256,145 @@ func _slow_flick() -> void:
 		_check(not rows[id].any(func(r): return r.turning), PADS[id] + " stop, then the other way: no turn")
 		var fast := _first(rows[id], func(r): return r.v <= -.9 * RUN)
 		_check(fast <= 20 + 13, PADS[id] + " stop, then the other way: 90% of the speed", fast)
+
+
+func _place(f: Fighter, x: float) -> void:
+	var shift := x - f.pelvis.global_position.x
+	for part in f._parts:
+		part.global_position.x += shift
+
+
+## How fast the belt goes to the new side while he still looks to the old one. The end of a
+## turn drives off with up to 1.8 m/s before he comes round. A run is 6.8.
+static func _backwards(rows: Array) -> float:
+	return rows.filter(func(r): return r.facing > 0).reduce(func(most, r): return maxf(most, -r.v), 0.0)
+
+
+## The other side a few frames after a jump lands. The steps of the landing held the turn
+## up: he ran backwards at 6 m/s for up to 20 frames.
+func _turn_on_a_landing() -> void:
+	var id := 0
+	for ms in [0, 33, 67]:
+		for after in [0, 2, 6, 10, 14]:
+			id = 1 - id
+			var label := "%s flick in %d ms, %d frames after a landing: " % [PADS[id], ms, after]
+			await _fresh()
+			var f: Fighter = arena.fighters[id]
+			_place(f, -6.0)
+			_place(arena.fighters[1 - id], 5.3)
+			_stick(id, Vector2(WAY, 0))
+			for i in 16 * hz / 60:
+				await physics_frame
+			pads.simulate_button(id, JOY_BUTTON_A, true)
+			await _until(func(): return not f.grounded, 10)
+			pads.simulate_button(id, JOY_BUTTON_A, false)
+			_check(await _until(func(): return f.grounded, 80), label + "he lands")
+			for i in after * hz / 60:
+				await physics_frame
+			var rows: Array = (await _play([[0, 1.0], [ms, -1.0]], 30))[id]
+			_check(_backwards(rows) < 2.5, label + "does not run backwards", _backwards(rows))
+			var fast := _first(rows, func(r): return r.v <= -.9 * RUN)
+			_check(fast <= 21, label + "90% of the speed", fast)
+
+
+func _until(test: Callable, frames: int) -> bool:
+	for i in frames * hz / 60:
+		await physics_frame
+		if test.call():
+			return true
+	return false
+
+
+## A pot in the hands or a weapon that swings has a pose of its own. The legs still turn
+## like those of a runner, and the belt goes with them.
+func _turn_with_full_hands() -> void:
+	for kind in ["clay_pot", "crate", "nunchaku", "staff"]:
+		for ms in [0, 67]:
+			await _fresh()
+			var props := []
+			for f: Fighter in arena.fighters:
+				var prop: WeaponProp = load("res://scenes/props/%s.tscn" % kind).instantiate()
+				arena.add_child(prop)
+				prop.global_position = f.pelvis.global_position
+				_check(prop.pickup(f), kind + " in the hands")
+				props.append(prop)
+			for i in 30 * hz / 60:
+				await physics_frame
+			for id in 2:
+				_stick(id, Vector2(WAY, 0))
+				if kind in ["nunchaku", "staff"]:
+					pads.simulate_motion(id, JOY_AXIS_RIGHT_X, WAY)
+			for i in RUN_UP * hz / 60:
+				await physics_frame
+			var rows := await _play([[0, 1.0], [ms, -1.0]], 30)
+			for id in 2:
+				var label := "%s %s, flick in %d ms: " % [PADS[id], kind, ms]
+				_check(rows[id].any(func(r): return r.turning), label + "plays the turn")
+				_check(_backwards(rows[id]) < 2.5, label + "does not run backwards", _backwards(rows[id]))
+				if kind != "staff": # Its full swing steps back and forth.
+					var fast := _first(rows[id], func(r): return r.v <= -.9 * RUN)
+					_check(fast <= 22, label + "90% of the speed", fast)
+				pads.simulate_motion(id, JOY_AXIS_RIGHT_X, 0)
+			for prop in props:
+				if is_instance_valid(prop):
+					prop.drop()
+					prop.free()
+
+
+## A blow ends a run. He gets up where he was struck and starts anew: a runner's turn from
+## a standstill took 28 frames, and he looked the wrong way all the time.
+func _struck_runner() -> void:
+	for id in 2:
+		for side in [1, -1]:
+			for hurt in [6, 10]:
+				await _fresh()
+				var f: Fighter = arena.fighters[id]
+				var other: Fighter = arena.fighters[1 - id]
+				_place(f, -3.0)
+				_stick(id, Vector2(WAY, 0))
+				for i in 14 * hz / 60:
+					await physics_frame
+				_place(other, f.pelvis.global_position.x - 1.0 * side)
+				f.receive_hit(other, hurt, Vector3(3 * side, 0, 0))
+				_place(other, 5.3 if side > 0 else -6.0)
+				var label := "%s run, %d damage from %s: " % [PADS[id], hurt, "behind" if side > 0 else "the front"]
+				_check(f.in_hitstun() and await _until(func(): return not f.in_hitstun(), 60), label + "comes free")
+				var faces := INF
+				var turned := false
+				for i in 14 * hz / 60:
+					turned = turned or f._turning
+					if faces == INF and f.facing == WAY:
+						faces = i * 60.0 / hz
+					await physics_frame
+				_check(faces <= 2 and not turned, label + "goes the way of the stick at once", [faces, turned])
+				_check(f._velocity().x * WAY > .85 * RUN, label + "runs again", f._velocity().x)
+
+
+## L3 and R3 + L1 with the stick held, to aim the ball. He used to glide over the floor
+## at the speed of a run with both feet together.
+func _planted_moves() -> void:
+	for chord in [[JOY_BUTTON_LEFT_STICK], [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_LEFT_SHOULDER]]:
+		for run_up in [0, 14]:
+			await _fresh(run_up)
+			for id in 2:
+				arena.fighters[id].chi = 3
+				_stick(id, Vector2(WAY, 0))
+				for button in chord:
+					pads.simulate_button(id, button, true)
+			for i in 2:
+				await physics_frame
+			var move := &"taunt" if chord.size() == 1 else &"lightning_ball"
+			var from: Array = arena.fighters.map(func(f): return f.pelvis.global_position.x)
+			for i in 40 * hz / 60:
+				await physics_frame
+			for id in 2:
+				var f: Fighter = arena.fighters[id]
+				var label := "%s %s with the stick held after %d frames of run: " % [PADS[id], move, run_up]
+				_check(f.action == move, label + "runs", f.action)
+				var way: float = (f.pelvis.global_position.x - from[id]) * WAY
+				_check(way < (.65 if run_up else .3), label + "stays on his spot", way)
+				for button in chord:
+					pads.simulate_button(id, button, false)
 
 
 func _hold(ticks: int, stick: Callable) -> Array:
