@@ -384,6 +384,8 @@ var _request: StringName
 # waited. Bots and direct callers leave no time: the move starts on this tick or never.
 var _request_left := 0.0
 var _request_age := 0.0
+# What he held when the button went down. Not what the grab of that moment has just caught.
+var _request_load: WeaponProp
 # The press that shared its tick with a jump: move, aim, hold, memory.
 var _after_jump := []
 var _blow_gap := INF
@@ -836,11 +838,14 @@ func press(move: StringName, aim := Vector2.ZERO, hold := false, memory := 0.0) 
 			return
 		if move == &"jump":
 			_after_jump = [_request, Vector2(_aim.x, _aim.y), _requested_hold, _request_left]
+	elif memory > 0:
+		_after_jump = [] # The newer press counts.
 	_request = move
 	_aim = Vector3(aim.x, aim.y, 0).normalized()
 	_requested_hold = hold or move == &"guard"
 	_request_left = memory
 	_request_age = 0
+	_request_load = null if action == &"grab" else held_prop
 	if memory > 0 and move in BLOWS and action in BLOWS:
 		_request_left = maxf(memory, BLOW_MEMORY)
 
@@ -876,7 +881,8 @@ func _keep_waiting(dt: float) -> void:
 
 # The hands have caught something since the button went down. Do not let go of it.
 func _caught_since() -> bool:
-	return _request_age > 0 and (is_instance_valid(grip) or (_request == &"grab" and is_instance_valid(held_prop)))
+	return _request_age > 0 and (is_instance_valid(grip) \
+			or (_request == &"grab" and is_instance_valid(held_prop) and held_prop != _request_load))
 
 
 ## Update the aim of a held ball or steer during Firefly travel.

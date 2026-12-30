@@ -54,9 +54,13 @@ func _run() -> void:
 	await _landing()
 	await _light_hit()
 	await _same_tick()
+	await _newer_press()
 	await _strings()
+	await _mash_border()
 	await _catches()
+	await _lets_go()
 	await _others()
+	await _pause()
 	await _match("Dodgeball")
 	await _ball()
 	main.free()
@@ -275,6 +279,20 @@ func _same_tick() -> void:
 			_check(not rows[-1][id].hold and rows[-1][id].move != &"guard", "%s %s and %s inside one tick leave no guard" % [PADS[id], pair[0], pair[1]], rows[-1][id])
 
 
+## Cross and Square on one tick during a hit, then Triangle. The newest press counts. The
+## Square used to come out as a punch by itself after the kick.
+func _newer_press() -> void:
+	for striker in 2:
+		var other := 1 - striker
+		var hit := _first(await _play(_tap(0, &"punch", striker), 20 * step, REACH), other, func(s): return s.health < 100)
+		var at := hit + 18 * step
+		var rows := await _play(_tap(0, &"punch", striker) + _tap(at, &"jump", other) + _tap(at, &"punch", other)
+				+ _tap(at + 1, &"kick", other), at + 60 * step, REACH)
+		_check(rows[at - 1][other].hit >= 0 and _start_of(rows, other, &"kick", at) > 0, PADS[other] + " Triangle after a hit kicks", hit)
+		_check(_start_of(rows, other, &"punch", at) < 0 and _start_of(rows, other, &"jump", at) < 0,
+				PADS[other] + " and the older presses are gone", [_start_of(rows, other, &"punch", at), _start_of(rows, other, &"jump", at)])
+
+
 ## Rapid mashing breaks the combo, while blows on the target beat
 ## (16 to 20 frames for punches, 22 to 26 for kicks) always finish it.
 func _strings() -> void:
@@ -291,6 +309,17 @@ func _strings() -> void:
 		var launched := _first(rows, 1 - striker, func(s): return s.hit == Fighter.HitTier.LAUNCH) >= 0
 		_check(launched == case[2], "%s every %d frames: finisher %s" % [case[0], case[1], case[2]], launched)
 		_check(rows[-1][1 - striker].health < 100, "%s every %d frames: the first blow lands" % [case[0], case[1]])
+
+
+## Eight frames between two presses are a rhythm, seven are mashing.
+func _mash_border() -> void:
+	for every in [7, 8]:
+		var events := []
+		for at in range(0, 56, every):
+			events += _tap(at * step, &"punch", 0)
+		var rows := await _play(events, 62 * step, REACH)
+		var launched := _first(rows, 1, func(s): return s.hit == Fighter.HitTier.LAUNCH) >= 0
+		_check(launched == (every == 8), "a punch every %d frames: finisher" % every, launched)
 
 
 ## A second press, meant for the empty hands, must not let go of what they caught.
@@ -326,6 +355,38 @@ func _catches() -> void:
 	_check(tapped[-1][0].grip, "Cross just before the catch does not let go again")
 
 
+## R1 a little before the end of a move drops what he held all the time. The hands caught
+## nothing new, so this press is no slip.
+func _lets_go() -> void:
+	for case in [[&"kick", preload("res://scenes/props/crate.tscn")], [&"guard", STAFF]]:
+		var move: StringName = case[0]
+		var props := []
+		var take := func(tick: int) -> void:
+			if tick > 0:
+				return
+			for item in props:
+				if is_instance_valid(item):
+					item.free()
+			props.clear()
+			for f: Fighter in arena.fighters:
+				var item: WeaponProp = case[1].instantiate()
+				arena.add_child(item)
+				item.global_position = f.pelvis.global_position
+				item.pickup(f)
+				props.append(item)
+		var alone := await _play(_tap(2 * step, move), 44 * step, 0, take)
+		var free := _first(alone, 0, func(s): return s.move == &"", 4 * step)
+		_check(alone[2 * step][0].move == move and alone[-1][0].prop, "%s with full hands" % move, [free, alone[2 * step][0].move])
+		for early in [1, 3 * step, 7 * step]:
+			var rows := await _play(_tap(2 * step, move) + _tap(free + 1 - early, &"grab"), 44 * step, 0, take)
+			for id in 2:
+				_check(rows[free - early][id].prop and not rows[free + 2][id].prop, "%s R1 %d ticks before the end of a %s empties the hands" % [PADS[id], early, move],
+						_first(rows, id, func(s): return not s.prop))
+		for item in props:
+			if is_instance_valid(item):
+				item.free()
+
+
 ## Bots and direct callers get what they always got: now or never. A pause forgets.
 func _others() -> void:
 	var direct := func(tick: int) -> void:
@@ -342,6 +403,34 @@ func _others() -> void:
 	rows = await _play(_tap(0, &"punch") + _hold(21 * step, &"jump"), 40 * step, 0, pause)
 	for id in 2:
 		_check(rows[21 * step][id].waits == &"jump" and _start_of(rows, id, &"jump", 21 * step) < 0, PADS[id] + " a pause forgets the press that waits")
+
+
+## Cross waits for the end of a punch, or for the next tick, when Options stops the game.
+## Nobody wants the jump after the menu. A guard whose button stays down is still up.
+func _pause() -> void:
+	for case in [["in a punch", JOY_BUTTON_START], ["in a punch", JOY_BUTTON_A], ["between two ticks", JOY_BUTTON_START]]:
+		var punches: bool = case[0] == "in a punch"
+		await _play((_tap(0, &"punch", 0) if punches else []) + _hold(0, &"guard", 1), 21 * step)
+		if not punches:
+			await process_frame
+		for button in [JOY_BUTTON_A, JOY_BUTTON_START]:
+			pads.simulate_button(0, button, true)
+			if punches:
+				await physics_frame
+		_check(paused, "Options stops the game, Cross %s" % case[0])
+		for i in 10:
+			await process_frame
+		for button in [JOY_BUTTON_START, JOY_BUTTON_A]:
+			pads.simulate_button(0, button, false)
+		pads.simulate_button(0, case[1], true)
+		pads.simulate_button(0, case[1], false)
+		_check(not paused, "the game goes on, closed with button %d" % case[1])
+		var left := false
+		for i in 30 * step:
+			await physics_frame
+			left = left or not arena.fighters[0].grounded
+		_check(not left, "no jump after the menu, Cross %s, closed with button %d" % case)
+		_check(_state(arena.fighters[1]).blocks, "the guard of the other player stays up", _state(arena.fighters[1]))
 
 
 ## R1 a little too early still takes the ball.

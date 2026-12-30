@@ -40,6 +40,7 @@ func _ready() -> void:
 	_pause.players = 1
 	_pause.exit_requested.connect(pause_exit.emit)
 	_pause.interrupted.connect(_stop_input)
+	_pause.changed.connect(_forget_presses)
 	add_child(_pause)
 	var input_step := InputStep.new()
 	input_step.process_physics_priority = -1

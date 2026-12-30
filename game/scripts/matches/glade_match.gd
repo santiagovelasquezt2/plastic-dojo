@@ -196,6 +196,7 @@ func _ready() -> void:
 	_pause.players = fighters.size()
 	_pause.exit_requested.connect(_finish)
 	_pause.interrupted.connect(_stop_input)
+	_pause.changed.connect(_forget_presses)
 	add_child(_pause)
 	mode = MODES[mode_name].new()
 	add_child(mode)
@@ -666,6 +667,16 @@ func _stop_input(seat: int) -> void:
 	fighter.release_action()
 	fighter.free_pose = false
 	fighter.set_move(0)
+
+
+# A press that waits for the body or for the next tick must not come out after the pause menu.
+func _forget_presses(_paused: bool) -> void:
+	for seat in mini(_pause.players, fighters.size()):
+		if seat not in bot_seats and is_instance_valid(fighters[seat]):
+			fighters[seat].forget_press()
+			if seat < _pending_inputs.size(): # SoloArena uses immediate input.
+				var queue := _pending_inputs[seat]
+				queue.assign(queue.filter(func(move: StringName): return move.begins_with("release_")))
 
 
 # The pad router drops all held keys/buttons on window focus loss without
