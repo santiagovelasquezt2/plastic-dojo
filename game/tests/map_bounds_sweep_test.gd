@@ -156,13 +156,6 @@ func _tops(space: PhysicsDirectSpaceState3D, x: float) -> Array:
 		if hit.collider.collision_layer & 1:
 			break
 		y = hit.position.y - 0.05
-		# A deck can lie on rock. Ground that runs on inside the rock is no place
-		# to stand.
-		var below := PhysicsPointQueryParameters3D.new()
-		below.position = Vector3(x, y, 0)
-		below.collision_mask = 1
-		if not space.intersect_point(below, 1).is_empty():
-			break
 	return tops
 
 
