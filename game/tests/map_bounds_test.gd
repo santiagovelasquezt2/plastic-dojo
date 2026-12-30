@@ -5,6 +5,7 @@ extends SceneTree
 ## - a downed fighter who barely clears a deck ends on it or under it, in one piece
 ## - a body tumbling past a deck's end gets up again or falls, and never sticks in the boards
 ## - entering the space under a floor from its open side is still a fatal fall
+## - a leg pinched between a floor and the foot of a cliff is soon free, and solid again
 const FIGHTER := preload("res://scenes/combat/ragdoll_fighter.tscn")
 const STAFF := preload("res://scenes/props/staff.tscn")
 const STAGES := ["glade", "staring_forest", "village", "windmill",
@@ -13,6 +14,12 @@ const STAGES := ["glade", "staring_forest", "village", "windmill",
 const OPEN := ["whale_restaurant", "ninja_hideout"]
 # Solids carried by a one-way deck: both cliffs, both houses.
 const DECKED := {"ninja_hideout": [-8.0, 9.0], "city_park": [-9.0, 7.5]}
+# Two bodies that sit at the foot of the Hideout's right cliff with both shins in
+# the seam between the landing and the rock: the hips, and the angle of each part.
+const PINCHED := [
+	[Vector2(7.182, 0.303), [-0.55, 0.08, 0.03, 0.27, 1.42, 1.68, 0.10, -1.71, 0.36, 1.68, -0.34]],
+	[Vector2(7.102, 0.348), [-1.57, -0.87, -0.04, -0.13, 2.14, 0.66, 0.10, -2.99, -0.51, 0.66, 0.03]],
+]
 
 var hz := 60
 var assertions := 0
@@ -68,6 +75,8 @@ func _run() -> void:
 			# The middle, and both ends, where an arm can swing into the landing.
 			for x in [0.0, -1.8, -1.7, -1.5, 1.5, 1.75, 1.88]:
 				await _bridge_drop(stage, x)
+			for pose: Array in PINCHED:
+				await _cliff_foot(pose[0], pose[1])
 		await _beaten_over_decks(stage, label)
 		await _slid_prop(stage, label)
 		await _orphaned_prop(stage, label)
@@ -217,6 +226,43 @@ func _draped(stage: Node3D, deck_name: String, side: float) -> void:
 	await _ticks(roundi(4.0 * hz))
 	_check(fighter.health <= 0 or not fighter.knocked_down, "%s %s %+d: he gets up or falls out, never stuck in the boards (hips %.2f m from the top)" % [
 		stage.name, deck_name, side, fighter.pelvis.global_position.y - top])
+	fighter.free()
+	await physics_frame
+
+
+## The landing and the cliff each push a shin in their seam into the other one.
+func _cliff_foot(hips: Vector2, angles: Array) -> void:
+	var fighter: ActiveRagdollFighter = FIGHTER.instantiate()
+	fighter.position = Vector3(hips.x, hips.y, 0)
+	root.add_child(fighter)
+	await physics_frame
+	fighter.knocked_down = true
+	fighter._down_time = 0.4
+	for i in fighter._parts.size():
+		var part := fighter._parts[i]
+		var at := Vector3(hips.x, hips.y, 0)
+		if i > 0:
+			var parent: int = fighter._parents[i]
+			at = fighter._parts[parent].global_position
+			at += (fighter._anchors[i] - fighter._rest[parent]).rotated(Vector3.BACK, angles[parent])
+			at += (fighter._rest[i] - fighter._anchors[i]).rotated(Vector3.BACK, angles[i])
+		part.global_transform = Transform3D(Basis(Vector3.BACK, angles[i]), at)
+		part.linear_velocity = Vector3.ZERO
+		part.angular_velocity = Vector3.ZERO
+	var query := PhysicsPointQueryParameters3D.new()
+	query.collision_mask = ActiveRagdollFighter.WORLD
+	var held := 0.0 # s, until the last limb left the rock
+	for i in 2 * hz:
+		await physics_frame
+		for part in fighter._parts:
+			query.position = part.global_position
+			if not root.world_3d.direct_space_state.intersect_point(query, 1).is_empty():
+				held = (i + 1) / float(hz)
+	var what := "ninja_hideout, sits at x=%.2f in the seam: " % hips.x
+	_check(held > 0.0 and held < 1.0, what + "legs in the rock for %.2f s" % held)
+	_check(fighter._parts.all(func(part: RigidBody3D) -> bool:
+		return part.collision_mask & ActiveRagdollFighter.WORLD != 0), what + "every limb is solid again")
+	_check(fighter.grounded and not fighter.knocked_down and fighter.health == 100, what + "stands up again")
 	fighter.free()
 	await physics_frame
 
