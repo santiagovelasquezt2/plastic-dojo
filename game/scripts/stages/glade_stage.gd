@@ -351,7 +351,10 @@ class Contacts:
 	# A limb driven into a corner by the joint motors can stay inside a solid
 	# after the solver has given up, or end up under a thin floor. Steer it back
 	# out of the face it went through. Ordinary contacts resolve sooner.
+	# Two solids can also pinch a limb, as a floor and the foot of a wall do. Each
+	# pushes it into the other one, so it passes through both until it is free.
 	const LIMB_GRACE := 0.05 # s
+	const LIMB_PINCHED := 0.1 # s
 	const LIMB_EXIT := 3.0 # m/s
 	const LIMB_STEP := 1.0 # m in one tick. A longer step is a teleport.
 
@@ -379,6 +382,8 @@ class Contacts:
 			if not embedded and (entry.is_empty() or _world_ray(space, hip, p).is_empty()):
 				part.set_meta(&"_outside", p)
 				part.set_meta(&"_inside_t", 0.0)
+				if part.collision_mask & ActiveRagdollFighter.WORLD == 0 and not _dips(space, part):
+					part.collision_mask |= ActiveRagdollFighter.WORLD
 				continue
 			if not free:
 				continue # The grip owns the pose. Keep the last clear point.
@@ -394,6 +399,14 @@ class Contacts:
 				var normal: Vector3 = entry.normal
 				part.linear_velocity += normal * maxf(0.0, LIMB_EXIT - part.linear_velocity.dot(normal))
 				fighter.set_meta(&"limb_exits", int(fighter.get_meta(&"limb_exits", 0)) + 1)
+				if inside >= LIMB_PINCHED and part != fighter.pelvis:
+					part.collision_mask &= ~ActiveRagdollFighter.WORLD
+
+	# One end of the limb is in a solid.
+	static func _dips(space: PhysicsDirectSpaceState3D, limb: RigidBody3D) -> bool:
+		var shape: CapsuleShape3D = limb.get_child(0).shape
+		var axis := limb.global_basis.y * (shape.height * 0.5 - shape.radius)
+		return _is_solid(space, limb.global_position + axis) or _is_solid(space, limb.global_position - axis)
 
 	# Only a grip holds a fighter up. With nothing under the hips he loses
 	# HOOK_DROP in 0.32 s of free fall. One who has not hangs by a limb hooked over
