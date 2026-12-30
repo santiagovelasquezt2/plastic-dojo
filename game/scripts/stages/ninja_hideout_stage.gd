@@ -14,10 +14,12 @@ const OPEN_LIMIT := 28.0
 
 # N1 projected endpoints in the Z = 0 lane. Short bevels join the 1–2 pixel
 # height differences without presenting a vertical edge to a moving foot.
+# The outer ends run on 15 pixels under the cliffs. Two solids that only touch
+# leave a seam, and each of them holds a limb in it against the other.
 const PIXELS_PER_METRE := 34.0
 const LANDINGS := [
-	[Vector2(204, 318), Vector2(278, 318), Vector2(282, 316)],
-	[Vector2(359, 311), Vector2(362, 310), Vector2(470, 310)],
+	[Vector2(189, 318), Vector2(278, 318), Vector2(282, 316)],
+	[Vector2(359, 311), Vector2(362, 310), Vector2(485, 310)],
 ]
 # The planks between the landings let a fighter drop through, and the gap below
 # is fatal: in 5bfIZyc1oE0 122.6-124.2 s P2 lies on them at full health, untouched,
