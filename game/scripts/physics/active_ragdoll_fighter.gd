@@ -2103,8 +2103,8 @@ func _stride_in_blow() -> float:
 	if starts:
 		if _struck_back: # After a turn the leg starts behind him: he steps into it.
 			return goal
-	else:
-		if frame < minf(_landed + LEGS_FREE, window.x + window.y): # The blow is out.
+	elif _landed < INF or frame >= window.x + window.y:
+		if frame < minf(_landed + LEGS_FREE, window.x + window.y): # It has landed.
 			return 0.0
 		var last := _combo_step == _links().size() - 1
 		if last and action == &"punch":
@@ -5012,7 +5012,8 @@ func _drive_root(dt: float, velocity: Vector3, gravity: float) -> Vector3:
 			Motion.COMBO:
 				speed += facing * clampf(_motion.velocity.x * _motion.direction(), 0, 3.5)
 		if strikes and _axis * facing > 0:
-			speed = facing * maxf(speed * facing, 0) # He does not give ground to a held stick.
+			# He does not give ground to a held stick. The step of a blow does not add to a run.
+			speed = facing * clampf(speed * facing, 0, RUN if _run_in > WALK else INF)
 		rate = 30
 	if _motion.clip == Motion.WHIP and _motion.tick >= 40 and grounded and not _whip_turn and not _whip_cross:
 		speed = 0

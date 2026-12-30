@@ -58,6 +58,7 @@ func _run() -> void:
 	await _one_blow()
 	await _let_go_early()
 	await _strings()
+	await _long_step()
 	await _follows()
 	await _steps_off()
 	await _air()
@@ -118,7 +119,7 @@ func _strike(id: int, button: JoyButton, links: int, way: String, gap: float, af
 			if (b.pelvis.global_position.x - a.pelvis.global_position.x) * dir <= gap:
 				break
 			await physics_frame
-	var got := {hits = [], path = [], free = INF, hurt = b.health, launched = false, leaves = INF, struck = false}
+	var got := {hits = [], path = [], free = INF, hurt = b.health, launched = false, leaves = INF, struck = false, top = 0.0}
 	var from := a.pelvis.global_position.x
 	var step := hz / 60
 	var left := 0
@@ -138,6 +139,7 @@ func _strike(id: int, button: JoyButton, links: int, way: String, gap: float, af
 				_stick(id, Vector2(dir * after, 0))
 		got.launched = got.launched or b._hit_state == Fighter.HitTier.LAUNCH
 		got.struck = got.struck or a.action != &""
+		got.top = maxf(got.top, a._velocity().x * dir)
 		if got.leaves == INF and got.hits.size() == links and a._velocity().x * dir * after > .5 * Fighter.RUN:
 			got.leaves = now
 		if got.free == INF:
@@ -236,6 +238,24 @@ func _strings() -> void:
 				_check(_approach(got) < (1.3 if button == PUNCH else 1.9), label + "stays on the rival", _approach(got))
 				if button == KICK:
 					_check(got.path[-1] < 2, label + "stands on his leg after the last kick", got.path[-1])
+
+
+## A rival 2.0 to 2.3 m away. He keeps closing in while the fist is out, until it lands.
+## With his feet planted by then he stopped short, and the string lost its launch. Out of a
+## run the step of the punch does not add to the run: 10 m/s looked like a dash.
+func _long_step() -> void:
+	var id := 0
+	for way in ["held", "run"]:
+		for gap in [2.0, 2.15, 2.3]:
+			id = 1 - id
+			var label := "%s punch, stick %s, %.2f m: " % [PADS[id], way, gap]
+			var got := await _strike(id, PUNCH, 1, way, gap)
+			_check(got.hits.size() == 1, label + "lands", got.hits)
+			_check(got.path[-1] < gap - .65, label + "stops in front of him", got.path[-1])
+			if way == "run":
+				_check(got.top < 1.1 * Fighter.RUN, label + "no faster than the run", got.top)
+			got = await _strike(id, PUNCH, 3, way, gap)
+			_check(got.hits.size() == 3 and got.hurt == DAMAGE[PUNCH] and got.launched, label + "the string launches", [got.hits, got.hurt])
 
 
 ## The first blow sends the rival out of reach. With the stick to him the next one still
