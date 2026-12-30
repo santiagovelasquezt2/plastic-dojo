@@ -159,6 +159,7 @@ Each player is tracked by a color-coded HUD bar and overhead marker: **P1 Green*
 | **Toggle P2 human / CPU** | — | — | `B` | `B` |
 
 - **Upward attacks & weapons:** Aiming upward while tapping Punch/Kick triggers a rising heavy strike. While holding a melee weapon (such as a Bo Staff), light attacks swing it and heavy attacks throw it. `W` and `Up` also aim upward.
+- **Strings & rhythm:** Three steady punches or four steady kicks end in a launcher. Rapid mashing breaks the string and never launches. A press made just before a move ends acts as soon as the body is free.
 - **Solo Tutorial & Challenges:** Uses dedicated Chi shortcuts—on gamepad, `L1`/`LB` charges Lightning Ball, `L3`/`LS` launches Firefly, `R3`/`RS` triggers Slam, `D-pad Down` meditates, and `Create`/`View` reviews the current lesson. On keyboard, `W` or `Space` jumps, `Q` charges Lightning Ball, `E` launches Firefly, `C` triggers Slam, `M` meditates, `Z` taunts, and `Tab` reviews a lesson.
 - **In-game reference:** Open **Pause → Controls** or **Pause → Moves** during any match to view dynamic control diagrams tailored to your active controller or keyboard.
 

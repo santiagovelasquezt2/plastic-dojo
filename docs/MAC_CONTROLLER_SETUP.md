@@ -31,6 +31,13 @@ Play Plastic Dojo on a Mac connected to a TV over HDMI with up to four players (
 5. **Pause and disconnects.** Press **Options** (PS5) or **Menu** (Xbox) on any joined pad to pause and resume. If a pad disconnects mid-match, play continues without interruption and that fighter stands idle until the pad returns. A manual pause stays open through disconnects and reconnects.
 6. **CPU players.** CPU seats configured on **Select Character** keep their difficulty across disconnects, reconnects, and rematches. A new pad pressing Start takes a disconnected human seat first, then a CPU seat.
 7. **TV safe area.** Open **Options > Adjust Screen** from the main menu and adjust the overscan margin (0%–10% per edge) until all four corner guides sit comfortably inside your TV frame. Enable your TV's game mode at 60 Hz for lowest input lag.
+8. **Short delay.** A press acts on the next physics step of the game. The pad, macOS, and the TV add their own delay on top. A USB-C data cable is the safest choice. On Bluetooth, macOS **Game Mode** (Apple silicon, macOS Sonoma 14 or later) reads the pads twice as often ([Apple](https://support.apple.com/105118)). It turns on by itself for a game in full screen and shows a controller icon in the menu bar. If macOS does not treat Godot as a game, that icon stays away: use cables.
+9. **Feel.** Try this on both kinds of pads:
+   - Run, then push the stick hard to the other side. He brakes, turns over the planted foot, and runs back.
+   - Run, then let go of the stick. He stands after about half a metre.
+   - Hold the stick toward a rival and press Square / X three times in a steady rhythm. The third punch launches him. Mashing does not.
+   - Hold Circle / B while a rival hits you with light blows. The guard comes back up after the first one.
+   - Press a button just before a move ends. It acts when the move ends.
 
 ## 4. Troubleshooting & advanced settings
 
