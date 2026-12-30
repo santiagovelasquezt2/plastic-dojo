@@ -62,7 +62,9 @@ func scatter(scene: PackedScene, pose: Transform3D, velocity: Vector3, crate: bo
 		body.continuous_cd = true
 		var collider := CollisionShape3D.new()
 		if not _hulls.has(piece.mesh):
-			var hull := piece.mesh.create_convex_shape(true, true)
+			# Made by shard_import.gd. This moment is no time to compute it.
+			var hull: ConvexPolygonShape3D = piece.get_meta(&"hull").duplicate() if piece.has_meta(&"hull") \
+					else piece.mesh.create_convex_shape(true, true)
 			if not crate:
 				var points := hull.points
 				for i in points.size():

@@ -9,6 +9,7 @@ var selector: Selector
 var editor_save_path := Selector.Parts.SAVE_PATH
 var _seeded := false
 const MATCH := preload("res://scenes/matches/glade_match.tscn")
+const Takes := preload("res://scripts/physics/motion_keypose_v2.gd")
 # The menu owns the lineup across rounds. Keep the host API for callers
 # that configure a match directly before entering the tree.
 var player_count: int:
@@ -30,6 +31,7 @@ var introductions := DisplayServer.get_name() != "headless"
 
 
 func _ready() -> void:
+	Takes.load_all()
 	var args := OS.get_cmdline_user_args()
 	_seeded = Array(args).any(func(arg: String): return arg.get_slice("=", 0) == "--seed")
 	var connected: int = 0 if _seeded else menu.pads.pad_count()

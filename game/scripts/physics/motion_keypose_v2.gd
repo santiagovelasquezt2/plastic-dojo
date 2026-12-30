@@ -435,6 +435,13 @@ static func data(id: StringName) -> Dictionary:
 	return cache[id]
 
 
+# The first use of a take reads and projects it, which needs 2 to 40 ms. The game does
+# this for all of them when it starts (.2 s). A first wall jump must not stop a fight.
+static func load_all() -> void:
+	for id: StringName in CLIP_SPEC:
+		data(id)
+
+
 # Project once at capture rate. Work in hinge space, where opposite sides
 # of a folded elbow are far apart. Keep cuts independent and spread abrupt
 # changes over adjacent frames without shifting the whole take in time.
