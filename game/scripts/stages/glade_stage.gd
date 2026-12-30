@@ -392,8 +392,22 @@ class Contacts:
 			part.set_meta(&"_inside_t", inside)
 			if inside >= LIMB_GRACE and not entry.is_empty():
 				var normal: Vector3 = entry.normal
+				if embedded and not outside.is_equal_approx(p) and not _leads_out(space, part, entry):
+					normal = p.direction_to(outside) # Back the way it came.
 				part.linear_velocity += normal * maxf(0.0, LIMB_EXIT - part.linear_velocity.dot(normal))
 				fighter.set_meta(&"limb_exits", int(fighter.get_meta(&"limb_exits", 0)) + 1)
+
+	# Where two solids meet, the face that a limb came through can lead into the other
+	# one. Pushed that way, the limb stays in the seam.
+	static func _leads_out(space: PhysicsDirectSpaceState3D, part: RigidBody3D, face: Dictionary) -> bool:
+		var capsule := (part.get_child(0) as CollisionShape3D).shape as CapsuleShape3D
+		var half := part.global_basis.y * (capsule.height * 0.5 - capsule.radius)
+		var normal: Vector3 = face.normal
+		var core := [part.global_position - half, part.global_position, part.global_position + half]
+		var depth := 0.0
+		for at: Vector3 in core:
+			depth = maxf(depth, (face.position - at).dot(normal))
+		return core.all(func(at: Vector3) -> bool: return not _is_solid(space, at + normal * (depth + 0.01)))
 
 	# Only a grip holds a fighter up. With nothing under the hips he loses
 	# HOOK_DROP in 0.32 s of free fall. One who has not hangs by a limb hooked over
